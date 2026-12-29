@@ -65,7 +65,7 @@
         <Row title={s('common.mouse')} help={s('souris.autoSwitchesToTheGame')} class="haut2"><Seg label={s('common.mouse')} options={facts.mouse.options} value={facts.mouse.value} onpick={(value) => ask({ do: 'mouse', value })} {refuse} /></Row>
       {/if}
       {#if facts.touch}
-        <Row title={s('common.touch')} help={s('toucher.touchpadTheWholeScreenMoves')} class="haut2"><Seg label={s('common.touch')} options={facts.touch.options} value={facts.touch.value} onpick={(value) => ask({ do: 'touch', value })} /></Row>
+        <Row title={s('common.touch')} help={facts.touch.help ?? s('toucher.touchpadTheWholeScreenMoves')} class="haut2"><Seg label={s('common.touch')} options={facts.touch.options} value={facts.touch.value} onpick={(value) => ask({ do: 'touch', value })} /></Row>
       {/if}
       {#if facts.autoKeyboard}<Switch title={tx('settings', 'setting.clavauto.label')} flip={facts.autoKeyboard} onflip={(on) => ask({ do: 'auto-keyboard', on })} />{/if}
       {#if facts.screenPad}<Row title={s('common.onScreenController')}><Seg label={s('common.onScreenController')} options={facts.screenPad.options} value={facts.screenPad.value} onpick={(value) => ask({ do: 'screen-pad', value })} /></Row>{/if}

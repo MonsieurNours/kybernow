@@ -7,6 +7,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte'
   import { theme } from '$cristal'
+  import type { NoticeFacts } from '$cristal/session'
   import { SessionDeck, SessionEdge, SessionFloating, SessionGrip, SessionSigns } from '$cristal/session'
   import '$cristal/session/touch.css'
   import { tx } from '$cristal/texts'
@@ -103,13 +104,30 @@
       firstImage,
       textField: onTextField,
       closeChrome: () => deck?.closeBar(),
-      notify: (text, ms) => deck?.notify({ text, ms }, true),
+      notify: (text, ms) => notify({ text, ms }),
       pyroWarning: (kind) => desk.pyroWarning(kind),
       hold: (on) => (on ? stage.hold() : stage.release()),
     },
   })
   const stage = new Stage(() => s.canvasSize)
+  /** Un avis demandé avant que la barre soit là, ou sous la pièce qui s'ouvre encore : il attend de pouvoir être lu. */
+  let waiting: NoticeFacts[] = []
+  const readable = $derived(!!deck && room.scene === 'session')
+  function notify(n: NoticeFacts) {
+    if (readable) deck?.notify(n, true)
+    else waiting.push(n)
+  }
+  $effect(() => {
+    if (!readable) return
+    untrack(() => {
+      const all = waiting
+      waiting = []
+      for (const n of all) deck?.notify(n, true)
+      arrival()
+    })
+  })
   const desk = new Desk(s, {
+    notify,
     deck: () => deck,
     fullscreen: () => void toggleFullscreen(),
     keyboard: (on) => (on ? void openKeyboard() : closeKeyboard()),
@@ -119,7 +137,10 @@
     settings: () => openSettings(),
   })
   const reveal = new Reveal(() => deck, () => s.phase === 'live')
-  $effect(() => void loadSessionTexts(i18n.lang))
+  $effect(() => {
+    const lang = i18n.lang
+    untrack(() => void loadSessionTexts(lang))
+  })
   /** L'image est là, ou c'est encore la dernière pendant qu'elle se relance. */
   const shown = $derived(s.phase === 'live' || s.relaunching)
   // Les étapes, l'échec et la fin s'écrivent dans la pièce, à côté du bloc (Room.svelte) ; la session vient dessous
@@ -160,6 +181,12 @@
     deck?.openBar()
     look()
   }
+  // Le menu change de forme pendant qu'il est ouvert : la colonne naît du bouton qui vient d'apparaître.
+  $effect(() => {
+    const el = floatEl
+    if (floating && el) untrack(() => open && (handle = spot(el)))
+    else if (!floating && !isTouch) untrack(() => (handle = null))
+  })
   function toggleBar() {
     if (deck?.isOpen()) deck.closeBar()
     else void openBar()
@@ -189,7 +216,6 @@
   function firstImage() {
     // Une relance demandée depuis un panneau ne lui prend pas le clavier.
     if (!deck?.isOpen()) canvas()?.focus()
-    arrival()
     tick().then(() => {
       if (!touch || !stage.touchLayer) return
       const r = stage.touchLayer.getBoundingClientRect()
@@ -381,6 +407,14 @@
       }
       return
     }
+    // Échap remonte d'un niveau même quand le bouton touché vient de disparaître avec le focus.
+    if (e.key === 'Escape' && open && !isOwn(e.target)) {
+      e.preventDefault()
+      e.stopPropagation()
+      if (desk.sheet) desk.shortcuts(false)
+      else deck?.closePanel()
+      return look()
+    }
     if (!(e.ctrlKey && e.altKey && e.shiftKey)) return void (chord = false)
     if (mod) {
       releasePointer()
@@ -423,8 +457,8 @@
       count = 3
     }
     const place = isTouch ? 'pullTheMenuInFrom' : floating ? 'theMenuIsInThis' : 'theMenuIsAtThe'
-    if (count < 3 && !(s.controls.gameMouse && !isTouch)) deck?.notify({ text: tx('session', `arrival.${place}`), ms: 5000 }, true)
-    else if (!isTouch) deck?.notify({ text: t('cristal.web.shortcutsHint', { keys: `${tx('session', 'shortcuts.ctrlAltShift')}/` }), icon: 'clavier', low: true, ms: 5000 }, true)
+    if (count < 3 && !(s.controls.gameMouse && !isTouch)) notify({ text: tx('session', `arrival.${place}`), ms: 5000 })
+    else if (!isTouch) notify({ text: t('cristal.web.shortcutsHint', { keys: `${tx('session', 'shortcuts.ctrlAltShift')}/` }), icon: 'clavier', low: true, ms: 5000 })
   }
 
   /** Ce qu'on vise ou tape dans la barre, un panneau ou les réglages reste à la page. */
@@ -503,7 +537,7 @@
     }
     // Tout clic ou toute touche est un geste : le son peut y reprendre.
     const gesture = () => void s.controls.soundGesture()
-    const leave = () => s.leavePage()
+    const closing = () => s.leavePage()
     // Onglet qui passe en arrière-plan : un signal tout de suite, et le débit plafonné jusqu'au retour.
     const visibility = () => {
       if (document.visibilityState === 'hidden' && s.heartbeat.running) s.heartbeat.now()
@@ -513,8 +547,8 @@
       [window, 'keydown', shortcut as EventListener, true],
       [window, 'keyup', shortcut as EventListener, true],
       [document, 'pointerlockchange', () => reveal.lock()],
-      [document, 'click', () => setTimeout(look)],
-      [document, 'keyup', () => setTimeout(look)],
+      [window, 'click', () => setTimeout(look), true],
+      [window, 'keyup', () => setTimeout(look), true],
       [window, 'resize', resize],
       [window, 'scroll', stage.forgetRect, true],
       [window.visualViewport, 'resize', viewport],
@@ -524,7 +558,7 @@
       [window, 'pointerdown', gesture],
       [window, 'keydown', gesture],
       [window, 'keydown', watchHardware as EventListener, true],
-      [window, 'pagehide', leave],
+      [window, 'pagehide', closing],
       [document, 'visibilitychange', visibility],
     ]
     for (const [target, type, fn, capture] of listen) target?.addEventListener(type, fn, capture)
@@ -590,6 +624,8 @@
     {/if}
   </div>
 
+  <!-- La base commune (.kn) : sans elle, un bouton garde l'allure du navigateur. -->
+  <div class="kn chrome">
   {#if shown}
     <SessionSigns signs={floating ? [] : desk.signs} pinned={panel === 'stats' ? undefined : desk.figures} tint="spectre" open={open && !isTouch} touch={isTouch} />
     {#if isTouch}
@@ -658,6 +694,8 @@
       {/if}
     </div>
   {/if}
+
+  </div>
 
   {#if s.hosting && s.mode}
     <div class="kn sheets" data-theme={theme.now} data-tint="spectre">
@@ -817,6 +855,13 @@
     bottom: auto;
     height: var(--keys-h);
     background: #0b1016;
+  }
+
+  .chrome {
+    position: absolute;
+    inset: 0;
+    background: none;
+    pointer-events: none;
   }
 
   .sheets {

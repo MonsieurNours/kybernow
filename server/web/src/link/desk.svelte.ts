@@ -2,6 +2,7 @@
 // disent (`facts`), ce qu'ils demandent (`ask`). Ce que ce navigateur ne sait pas faire n'a pas de fait : sa ligne ne se
 // montre pas (caméra, HDR, écrans, consoles). La page (Session.svelte) porte la barre ; la session n'en sait rien.
 
+import { untrack } from 'svelte'
 import qrcode from 'qrcode-generator'
 import { lang, tx } from '$cristal/texts'
 import type { Asks, BarFacts, CardFacts, ControlsFacts, NoticeFacts, Panel, PictureFacts, SessionFacts, ShareFacts, ShareTab, ShortcutFacts, Sign, SoundFacts, StatsFacts } from '$cristal/session'
@@ -44,7 +45,9 @@ const spaced = (code: string) => (code.length === 6 ? `${code.slice(0, 3)} ${cod
 
 /** Ce que la page sait faire pour le pont. */
 export interface Page {
-  deck: () => { openBar(p?: Panel): void; closeBar(): void; isOpen(): boolean; current(): Panel | null; notify(n: NoticeFacts, after?: boolean): void; endNotice(): void } | null
+  deck: () => { closeBar(): void; current(): Panel | null; notify(n: NoticeFacts, after?: boolean): void } | null
+  /** Un avis à la suite de celui qui se lit ; il attend l'image si elle n'est pas là. */
+  notify(n: NoticeFacts): void
   fullscreen(): void
   keyboard(open: boolean): void
   keyboardOpen(): boolean
@@ -78,8 +81,15 @@ export class Desk {
     private page: Page,
   ) {
     this.clipboard = s.prefs.clipboard
-    $effect(() => this.watchRequests())
-    $effect(() => this.watchLink())
+    // Un avis se dessine tout de suite : hors du suivi, pour qu'il ne relance pas ce qui l'a demandé.
+    $effect(() => {
+      const [asked, slot] = [this.asked, this.starting]
+      untrack(() => this.tell(asked, slot))
+    })
+    $effect(() => {
+      const cut = !!this.s.reconnecting && this.s.phase === 'live'
+      untrack(() => this.watchLink(cut))
+    })
   }
 
   /** Chaque seconde pendant l'image : les durées et les manettes branchées. */
@@ -93,13 +103,13 @@ export class Desk {
     return this.page.deck()
   }
   notify(n: NoticeFacts, after = false) {
-    this.deck?.notify(n, after)
+    if (after || !this.deck) this.page.notify(n)
+    else this.deck.notify(n)
   }
 
   // ── Ce qui se dit sans qu'on le demande ───────────────────────────────────
   /** La liaison coupée, puis revenue. */
-  private watchLink() {
-    const cut = !!this.s.reconnecting && this.s.phase === 'live'
+  private watchLink(cut: boolean) {
     if (cut && !this.wasCut) this.cutAt = Date.now()
     if (!cut && this.wasCut && this.s.phase === 'live') this.notify({ text: s('connectionLost.youreBackAfterAS', { n: Math.max(1, Math.round((Date.now() - this.cutAt) / 1000)) }), icon: 'ok' })
     this.wasCut = cut
@@ -116,13 +126,21 @@ export class Desk {
   }
 
   /** Quelqu'un demande à rejoindre ou à emprunter : l'avis suffit pour répondre ; le panneau ouvert le montre déjà. */
-  private watchRequests() {
+  private readonly asked = $derived.by(() => {
     const host = this.s.hosting
-    if (!host || this.s.phase !== 'live') return
-    const asked = [
-      ...shareRequests(host.share).map((q) => ({ tab: 'share' as const, id: q.id, title: s('share.wantsToJoin', { n: q.name }), detail: this.from(q) })),
-      ...(host.accepted ? [] : askingRequests(host.lend)).map((q) => ({ tab: 'lend' as const, id: q.id, title: t('lend.requests.asks', { name: q.name }), detail: [this.from(q), t('lend.requests.sessionCloses')].filter(Boolean).join(' · ') })),
+    if (!host || this.s.phase !== 'live') return []
+    return [
+      ...shareRequests(host.share).map((q) => ({ tab: 'share' as ShareTab, id: q.id, title: s('share.wantsToJoin', { n: q.name }), detail: this.from(q) })),
+      ...(host.accepted ? [] : askingRequests(host.lend)).map((q) => ({ tab: 'lend' as ShareTab, id: q.id, title: t('lend.requests.asks', { name: q.name }), detail: [this.from(q), t('lend.requests.sessionCloses')].filter(Boolean).join(' · ') })),
     ]
+  })
+  /** Le créneau d'un ami qui commence, et son heure. */
+  private readonly starting = $derived.by(() => {
+    const lend = this.s.hosting?.lend
+    const name = this.s.phase === 'live' ? slotStarting(lend) : null
+    return name === null ? null : { name, key: `${name} ${lend?.notice?.at}` }
+  })
+  private tell(asked: { tab: ShareTab; id: string; title: string; detail: string }[], slot: { name: string; key: string } | null) {
     const ids = new Set(asked.map((q) => `${q.tab}:${q.id}`))
     for (const id of this.known) if (!ids.has(id)) this.known.delete(id)
     for (const q of asked) {
@@ -146,10 +164,8 @@ export class Desk {
           true,
         )
     }
-    const slot = slotStarting(host.lend)
-    const key = slot === null ? '' : `${slot} ${host.lend?.notice?.at}`
-    if (key && key !== this.slot) this.notify({ text: t('lend.requests.slot', { name: slot! }), icon: 'cle', ms: 15000 }, true)
-    this.slot = key
+    if (slot && slot.key !== this.slot) this.notify({ text: t('lend.requests.slot', { name: slot.name }), icon: 'cle', ms: 15000 }, true)
+    this.slot = slot?.key ?? ''
   }
 
   /** PyroWave commence sans câble connu, ou par le relais. */
@@ -292,7 +308,7 @@ export class Desk {
     return {
       keys: canKbm ? (stationMac ? MAC : PC).map((k, i) => [String(i), ...k.split(':')]).map(([id, k, does]) => ({ id, name: s(`keys.${k}`), does: s(`keys.${does}`) })) : [],
       mouse: canKbm && !isTouch ? { options: mouse.map((value) => ({ value, label: s(`mouseChoice.${MOUSE[value]}`) })), value: controls.mouseMode } : undefined,
-      touch: canKbm && isTouch ? { options: [{ value: 'trackpad', label: s('touch.touchpad') }, { value: 'direct', label: s('touch.directTouch') }], value: this.page.touch() } : undefined,
+      touch: canKbm && isTouch ? { options: [{ value: 'trackpad', label: s('touch.touchpad') }, { value: 'direct', label: s('touch.directTouch') }], value: this.page.touch(), help: t(this.page.touch() === 'trackpad' ? 'session.touch.guideTrackpad' : 'session.touch.guideDirect') } : undefined,
       autoKeyboard: canKbm && isTouch ? { on: prefs.autoKeyboard, help: t('web.settings.autoKeyboardHelp') } : undefined,
       controlIsCommand: host && stationMac && !isAppleDevice ? { on: prefs.controlAsCommand, help: s('ctrlCmd.copyPasteAndTheMacs') } : undefined,
       menu: isTouch ? undefined : sessionMenu(this.s.hostname),
