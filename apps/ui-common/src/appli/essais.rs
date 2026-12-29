@@ -344,3 +344,42 @@ fn la_recherche_avec_des_identifiants_a_deux_points() {
     t.key(Key::Enter);
     assert!(t.orders().iter().any(|o| matches!(o, Order::Connect { machine, title: Some(x) } if machine == "aa:bb:%3A" && x == "steam:42")));
 }
+
+/// Au doigt : glisser fait défiler sans rien choisir, toucher choisit, tenir un titre le met en favori.
+#[test]
+fn le_doigt_defile_touche_et_tient() {
+    let mut t = Try::new(Place::Desk);
+    let mut w = world();
+    if let Titles::Ready(l) = &mut w.machines[0].titles { *l = (0..60).map(|i| entry(&format!("t{i}"), i, false)).collect() }
+    t.ui.set_world(w);
+    t.wait(100.0);
+    t.click("[data-a=tout]");
+    t.wait(600.0);
+    t.ui.frame(&mut t.win, t.now);
+    let at = |t: &Try| t.win.rect(t.win.find(".tout [data-v=t9]")).unwrap();
+    let r = at(&t);
+    let (x, y) = (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+    t.send(Event::Finger(Touch::Down, x, y));
+    t.send(Event::Finger(Touch::Move, x, y - 5.0));
+    for i in 1..12 { t.send(Event::Finger(Touch::Move, x, y - 10.0 * i as f32)); t.wait(16.0); }
+    t.wait(700.0);
+    t.send(Event::Finger(Touch::Up, x, y - 110.0));
+    t.wait(400.0);
+    t.ui.frame(&mut t.win, t.now);
+    assert!(at(&t)[1] < r[1] - 60.0, "la grille a suivi le doigt : {} puis {}", r[1], at(&t)[1]);
+    assert!(t.orders().is_empty(), "ni titre ouvert, ni favori");
+    let r = at(&t);
+    let (x, y) = (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+    t.send(Event::Finger(Touch::Down, x, y));
+    t.wait(700.0);
+    t.send(Event::Finger(Touch::Up, x, y));
+    assert!(matches!(&t.orders()[..], [Order::Favourite { title, on: true, .. }] if title == "t9"));
+    // Le favori est passé devant ; un autre, encore à l'écran.
+    t.wait(300.0);
+    t.ui.frame(&mut t.win, t.now);
+    let r = t.win.rect(t.win.find(".tout [data-v=t12]")).unwrap();
+    let (x, y) = (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+    t.send(Event::Finger(Touch::Down, x, y));
+    t.send(Event::Finger(Touch::Up, x + 3.0, y));
+    assert!(matches!(&t.orders()[..], [Order::Connect { title: Some(x), .. }] if x == "t12"));
+}
