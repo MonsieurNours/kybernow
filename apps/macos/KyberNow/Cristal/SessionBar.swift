@@ -73,8 +73,8 @@ enum SessionInk {
 /// la même couleur que les maquettes sur une image claire, sombre ou vive.
 ///
 /// Sur Mac, jamais de flou : macOS le referait à chaque image du flux, jusqu'à 160 fois par
-/// seconde, et deux écrans se sont bloqués avec une telle surface par-dessus la vidéo (le
-/// 3 novembre et le 29 décembre 2026). La même encre à la même densité, sans le flou.
+/// seconde. Un écran à 160 Hz s'est bloqué à l'ouverture d'un tel panneau le 3 novembre 2026,
+/// et de nouveau le 29 décembre, où c'est la cause probable, pas prouvée. La même encre à la même densité, sans le flou.
 struct SessionGlass<S: Shape>: View {
     let shape: S
     let density: Double
