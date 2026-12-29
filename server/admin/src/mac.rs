@@ -47,16 +47,24 @@ pub fn kyber_plist() -> Option<&'static Path> {
             }
             // L'installateur Mac le pose dans les LaunchAgents de l'utilisateur
             // et le redit à Admin par `KYBERNOW_KYBER_PLIST`.
-            // Les tests ne regardent pas la Station installée sur le Mac qui les lance.
-            let installed = (!cfg!(test)).then(|| crate::system::home().join(format!("Library/LaunchAgents/{KYBER_LABEL}.plist")));
-            let path = std::env::var_os(PLIST_ENV)
-                .filter(|p| !p.is_empty())
-                .map(PathBuf::from)
-                .or(installed)
-                .unwrap_or_else(|| PathBuf::from(format!("/Library/LaunchAgents/{KYBER_LABEL}.plist")));
+            let given = std::env::var_os(PLIST_ENV).filter(|p| !p.is_empty()).map(PathBuf::from);
+            // Sans cette variable, seul l'Admin de l'app installée cherche la
+            // Station de ce Mac : ni les essais, ni un Admin compilé pour
+            // travailler, qui la redémarreraient avec d'autres réglages.
+            let ours = std::env::current_exe().is_ok_and(|exe| in_app(&exe));
+            let path = given.or_else(|| {
+                let file = format!("Library/LaunchAgents/{KYBER_LABEL}.plist");
+                let user = crate::system::home().join(&file);
+                ours.then(|| if user.is_file() { user } else { Path::new("/").join(file) })
+            })?;
             path.is_file().then_some(path)
         })
         .as_deref()
+}
+
+/// Cet exécutable est dans une app (`….app/Contents/MacOS/`), pas dans un dossier de compilation.
+fn in_app(exe: &Path) -> bool {
+    exe.parent().is_some_and(|d| d.ends_with("Contents/MacOS")) && exe.ancestors().any(|d| d.extension().is_some_and(|e| e == "app"))
 }
 
 /// Le domaine launchd de la Station : `gui/<uid>` du compte qui fait tourner
@@ -288,6 +296,20 @@ mod launchd {
 mod tests {
     use super::launchd::{Relaunch, failed, parse_pid, parse_state};
     use crate::service::ServiceState;
+
+    /// Un Admin compilé pour travailler ne prend jamais la Station installée.
+    #[test]
+    fn only_the_installed_app_looks_for_the_station() {
+        use super::{PLIST_ENV, in_app, kyber_plist};
+        use std::path::Path;
+        assert!(in_app(Path::new("/Applications/KyberNow Station.app/Contents/MacOS/kyber-admin")));
+        for exe in ["/code/server/admin/target/debug/kyber-admin", "/code/target/release/kyber-admin", "/x/Contents/MacOS/kyber-admin", "/x/Essai.app/kyber-admin", "kyber-admin"] {
+            assert!(!in_app(Path::new(exe)), "{exe}");
+        }
+        if std::env::var_os(PLIST_ENV).is_none() {
+            assert_eq!(kyber_plist(), None);
+        }
+    }
 
     #[test]
     fn reads_the_launchctl_state() {
