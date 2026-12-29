@@ -51,6 +51,8 @@ enum SessionRules {
 enum SessionFate: Equatable {
     /// Voulue ici : retour à l'accueil.
     case leave
+    /// Un invité ou un ami, sans aucune raison : l'accueil, et un avis bref.
+    case stopped
     /// Subie : sa raison reste à l'écran.
     case fail(String)
     /// Un ordinateur prêté qui ne répond plus : « Revenir » est possible.
@@ -75,7 +77,7 @@ enum SessionFate: Equatable {
         if let said = [idle, share, lend, reason].lazy.compactMap({ $0 }).first(where: { !$0.isEmpty }) { return .fail(said) }
         if givingBack { return .leave }
         if comesBack { return .lost }
-        return visitor ? .leave : .elsewhere
+        return visitor ? .stopped : .elsewhere
     }
 }
 
