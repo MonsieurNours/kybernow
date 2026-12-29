@@ -188,6 +188,8 @@ struct BannerView: View {
     let banner: HomeBanner
     /// Sur téléphone : plus serré, et une croix à la place du second bouton.
     var compact = false
+    /// Sa hauteur au moins, hors téléphone.
+    var least: CGFloat = 52
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -228,7 +230,7 @@ struct BannerView: View {
             }
         }
         .padding(EdgeInsets(top: 5 * u, leading: 16 * u, bottom: 5 * u, trailing: 6 * u))
-        .frame(minHeight: 52 * u)
+        .frame(minHeight: least * u)
         .modifier(BannerGround())
     }
 
