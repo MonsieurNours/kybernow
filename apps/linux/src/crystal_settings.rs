@@ -1043,6 +1043,7 @@ pub fn act(ui: &mut Ui, app: &mut App, id: &str, name: &str, value: &str) -> Vec
             call(id, "PUT", format!("titles/{}", escaped(value)), Some(body))
         }
         "lire" | "telecharger" => {
+            if !crate::computer::video_name(value) { app.toast(crate::computer::not_a_video().into()); return Vec::new() }
             let d = app.desks.entry(id.into()).or_default();
             if d.downloads.contains_key(value) { return Vec::new() }
             d.downloads.insert(value.into(), Some(0.0));
@@ -1084,10 +1085,12 @@ pub fn replied(app: &mut App, host: &str, r: crate::computer::Reply) -> Vec<Acti
     let played = match &r { Reply::Downloaded { path, play, .. } => Some((path.clone(), *play)), _ => None };
     let (said, ask) = app.desks.entry(host.to_string()).or_default().take(r);
     if let Some(t) = said { app.toast(t) }
-    if let Some((text, path, body)) = ask { app.confirm = Some(Confirm::Computer { host: host.into(), text, path, body }) }
+    // La page quittée entre-temps : rien ne s'ouvre et rien ne se demande par-dessus ce que l'on fait.
+    let here = open(app) && !app.settings_global && app.selected().is_some_and(|h| h.id == host);
+    if let Some((text, path, body)) = ask.filter(|_| here) { app.confirm = Some(Confirm::Computer { host: host.into(), text, path, body }) }
     match played {
-        Some((path, true)) => vec![Action::OpenUrl(path)],
-        Some((path, false)) => {
+        Some((path, true)) if here => vec![Action::OpenUrl(path)],
+        Some((path, _)) => {
             app.toast(format!("{} {path}", tr("Vidéo enregistrée\u{202f}:", "Video saved:")));
             Vec::new()
         }

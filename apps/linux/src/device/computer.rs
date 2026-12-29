@@ -100,6 +100,8 @@ fn read(c: &Console, turn: u64, section: &str) -> Reply {
 
 /// Une vidéo dans Téléchargements, sous un nom libre.
 fn download(c: &Console, name: String, play: bool, say: &dyn Fn(Reply)) -> Reply {
+    use crate::computer::{holds_video, not_a_video, video_name};
+    if !video_name(&name) { return Reply::NotDownloaded { text: not_a_video().into(), name } }
     let Some(dir) = crate::journal::downloads_dir().filter(|d| std::fs::create_dir_all(d).is_ok()) else {
         return Reply::NotDownloaded { text: crate::i18n::tr("Le dossier Téléchargements n'est pas accessible.", "The Downloads folder can't be reached.").into(), name };
     };
@@ -114,13 +116,17 @@ fn download(c: &Console, name: String, play: bool, say: &dyn Fn(Reply)) -> Reply
         true
     });
     match r {
+        Ok(Download::Done) if !holds_video(&to) => {
+            let _ = std::fs::remove_file(&to);
+            Reply::NotDownloaded { name, text: not_a_video().into() }
+        }
         Ok(Download::Done) => Reply::Downloaded { name, path: to.display().to_string(), play },
         Ok(_) => Reply::NotDownloaded { name, text: String::new() },
         Err(e) => Reply::NotDownloaded { name, text: e.text(lang()) },
     }
 }
 
-/// Le premier nom libre : « partie.mp4 », puis « partie 2.mp4 ». Le nom vient de l'ordinateur : seul son dernier morceau sert.
+/// Le premier nom libre : « partie.mp4 », puis « partie 2.mp4 ». Le nom est déjà contrôlé (`video_name`).
 fn free(p: PathBuf) -> PathBuf {
     if !p.exists() { return p }
     let part = |x: Option<&std::ffi::OsStr>| x.map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();

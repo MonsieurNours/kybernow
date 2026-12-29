@@ -64,6 +64,22 @@ pub enum Reply {
     NotDownloaded { name: String, text: String },
 }
 
+/// Le nom d'une vidéo, tel que l'ordinateur le donne : un nom de fichier seul, visible, en `.mp4`.
+pub fn video_name(name: &str) -> bool {
+    let odd = |c: char| c.is_control() || r#"\/:*?"<>|"#.contains(c) || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+    !name.starts_with(['.', ' ', '-']) && name.len() <= 255 && name.to_ascii_lowercase().ends_with(".mp4") && !name.chars().any(odd) && std::path::Path::new(name).file_name().is_some_and(|f| f == name)
+}
+/// Le fichier commence comme un MP4 : une boîte `ftyp`.
+pub fn holds_video(file: &std::path::Path) -> bool {
+    use std::io::Read;
+    let mut head = [0; 8];
+    std::fs::File::open(file).and_then(|mut f| f.read_exact(&mut head)).is_ok() && &head[4..] == b"ftyp"
+}
+/// Ce que l'on dit d'un fichier qui n'en est pas une.
+pub fn not_a_video() -> &'static str {
+    crate::i18n::tr("Ce fichier n’est pas une vidéo : il n’a pas été gardé.", "This file isn’t a video: it wasn’t kept.")
+}
+
 /// Ce que l'on sait des réglages d'un ordinateur.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Desk {
@@ -238,6 +254,18 @@ pub fn extra(section: &str) -> &'static [(&'static str, &'static str)] {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn une_video_a_un_nom_de_fichier_et_un_contenu_de_video() {
+        assert!(video_name("2026-12-28 21-14.mp4") && video_name("Partie d'été.MP4"));
+        for no in ["", ".mp4", ".partie.mp4", "partie.sh", "partie.mp4.sh", "a/b.mp4", "/tmp/a.mp4", "../a.mp4", "a\\b.mp4", "a\n.mp4", "a\u{202e}4pm.mp4", "-o.mp4", "a\u{200b}.mp4"] { assert!(!video_name(no), "{no:?}") }
+        let f = std::env::temp_dir().join(format!("kybernow-ftyp-{}", std::process::id()));
+        for (bytes, yes) in [(&b"\0\0\0\x18ftypisom"[..], true), (b"#!/bin/sh\n", false), (b"ftyp", false)] {
+            std::fs::write(&f, bytes).unwrap();
+            assert_eq!(holds_video(&f), yes);
+        }
+        std::fs::remove_file(f).unwrap();
+    }
+
     use super::*;
 
     fn desk() -> Desk {

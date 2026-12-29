@@ -69,7 +69,7 @@ fn notice(app: &App) -> Option<Notice> {
         let (title, text, yes, _) = crate::ui::settings::confirm_texts(app, c);
         return Some(match c {
             crate::app::Confirm::Force { kind: crate::app::StationKind::Update, .. } => Notice::Busy { title },
-            _ => Notice::Question { title, text, acts: vec![command("oui", yes, true), command("ferme", tx("link.start.common.cancel"), false)] },
+            _ => Notice::Question { title, text, careful: matches!(c, crate::app::Confirm::Remove { .. } | crate::app::Confirm::SignOut { .. } | crate::app::Confirm::RemovePsAccount { .. }), acts: vec![command("oui", yes, true), command("ferme", tx("link.start.common.cancel"), false)] },
         });
     }
     if let Some(n) = journal(app) { return Some(n) }
@@ -117,7 +117,7 @@ fn journal(app: &App) -> Option<Notice> {
     };
     // Pendant l'enregistrement, la fenêtre du bureau a la main.
     let acts = if matches!(step, J::Saving { .. }) { Vec::new() } else if step.downloadable().is_some() || step.retries() { vec![command("oui", step.button(), true), command("ferme", crate::journal::done(), false)] } else { vec![command("ferme", if step.busy() { tx("link.start.common.cancel") } else { crate::journal::done() }, !step.busy())] };
-    Some(Notice::Question { title, text, acts })
+    Some(Notice::Question { title, text, acts, careful: false })
 }
 
 /// La réponse.
@@ -1076,6 +1076,7 @@ pub(crate) mod tests {
         t.app.session_by_mut(id).unwrap().phase = Phase::Ended { error: Some("le décodeur ne répond pas.".into()) };
         t.run(200.0);
         assert!(t.text().contains("La connexion a échoué") && t.text().contains("Le décodeur ne répond pas."), "{}", t.text());
+        t.run(500.0);
         let acts = t.choose("[data-a=relier]");
         assert!(matches!(&acts[..], [Action::Connect { .. }]), "{acts:?}");
         assert!(t.app.sessions.is_empty(), "l'ancienne session est fermée");
@@ -1457,5 +1458,66 @@ pub(crate) mod tests {
         assert!(t.app.friend_added(b, Default::default(), "x".into()).is_empty() && t.app.store.borrowed.len() == n);
         t.app.friend_failed("Non.".into());
         assert_eq!(t.app.friend.message, None);
+    }
+
+    /// La session finit pendant que l'on joue : un appui déjà parti ne reprend pas la main.
+    #[test]
+    fn reprendre_la_main_ne_repond_pas_a_un_appui_deja_parti() {
+        for layout in [Layout::Desktop, Layout::Handheld, Layout::Tv] {
+            let mut t = Test::new(layout);
+            let id = t.open();
+            let s = t.app.session_by_mut(id).unwrap();
+            (s.phase, s.opened_at) = (Phase::Streaming, Some(std::time::Instant::now()));
+            t.run(900.0);
+            let s = t.app.session_by_mut(id).unwrap();
+            (s.elsewhere, s.phase) = (true, Phase::Ended { error: Some("un autre appareil a pris la main.".into()) });
+            t.run(100.0);
+            assert!(t.has("[data-a=relier]"), "{layout:?} : {}", t.text());
+            assert!(t.choose("[data-a=relier]").is_empty() && t.has("[data-a=relier]"), "{layout:?} : trop tôt");
+            t.run(600.0);
+            assert!(t.choose("[data-a=relier]").iter().any(|a| matches!(a, Action::Connect { .. })), "{layout:?}");
+        }
+    }
+
+    /// Retirer un ordinateur, se déconnecter d'un compte : « Annuler » a le foyer, et « oui » attend une demi-seconde.
+    #[test]
+    fn ce_qui_se_retire_se_confirme_a_tete_reposee() {
+        use crate::app::Confirm;
+        for layout in [Layout::Desktop, Layout::Handheld, Layout::Tv] {
+            for c in [Confirm::Remove { host: "a".into(), name: "PC".into() }, Confirm::SignOut { account: "x".into(), name: "Camille".into() }] {
+                let mut t = Test::new(layout);
+                t.app.confirm = Some(c.clone());
+                t.run(100.0);
+                let n = &t.win.dom.nodes[t.win.focused()];
+                let at = n.attr("data-id").or(n.attr("data-a")).unwrap_or("").to_string();
+                assert_eq!(at, "ferme", "{layout:?} {c:?}");
+                let yes = if layout == Layout::Desktop { "[data-a=oui]" } else { "[data-id=oui]" };
+                t.choose(yes);
+                assert!(t.app.confirm.is_some() && t.app.store.host("a").is_some(), "{layout:?} {c:?} : trop tôt");
+                t.run(700.0);
+                t.choose(yes);
+                assert!(t.app.confirm.is_none(), "{layout:?} {c:?}");
+            }
+        }
+    }
+
+    /// Le nom, la couleur et le profil changés pendant une session restent quand elle finit.
+    #[test]
+    fn ce_qui_change_pendant_une_session_reste() {
+        let mut t = Test::new(Layout::Desktop);
+        let id = t.open();
+        t.app.session_by_mut(id).unwrap().phase = Phase::Streaming;
+        t.run(300.0);
+        let h = t.app.store.host_mut("a").unwrap();
+        (h.name, h.tint, h.settings.profile) = ("Mon PC".into(), "glacier".into(), Profile::Max);
+        t.run(300.0);
+        t.app.store.host_mut("a").unwrap().settings.keep_last_image = false;
+        t.app.session_by_mut(id).unwrap().phase = Phase::Ending;
+        t.run(300.0);
+        t.app.close_session(id);
+        t.app.go(Screen::Home);
+        t.run(900.0);
+        let h = t.app.store.host("a").unwrap();
+        assert_eq!((h.name.as_str(), h.tint.as_str(), h.settings.profile, h.settings.keep_last_image), ("Mon PC", "glacier", Profile::Max, false));
     }
 }

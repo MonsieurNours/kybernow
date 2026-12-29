@@ -282,7 +282,7 @@ fn un_refus_et_une_confirmation() {
     let mut t = on(Layout::Desktop, "veille");
     flip_it(&mut t, "demarrer");
     replied(&mut t.app, "a", Reply::Refused { text: "Une fois éteint, il faudra l'allumer.".into(), confirm: Some(("startup".into(), json!({ "with_computer": false }))) });
-    t.run(400.0);
+    t.run(700.0);
     assert!(t.text().contains("Une fois éteint"), "{}", t.text());
     let acts = click(&mut t, "[data-a=oui]");
     assert_eq!(asked(&acts), [("PUT", "startup".to_string(), json!({ "with_computer": false, "confirm": true }))]);
@@ -350,7 +350,7 @@ fn telecharger_le_journal() {
     assert!(pick(&mut t, "journal", 0).contains(&Action::SendLog));
     let id = t.app.journal_id;
     t.app.journal_done(id, JournalDone::Download("/tmp/journal.txt".into()));
-    t.run(300.0);
+    t.run(700.0);
     assert!(t.text().contains("Télécharger le journal"), "{}", t.text());
     assert_eq!(click(&mut t, "[data-a=oui]"), [Action::DownloadLog("/tmp/journal.txt".into())]);
     t.app.journal_done(id, JournalDone::Saved("/home/moi/journal.txt".into()));
@@ -646,4 +646,20 @@ fn redemarrer_la_station_dit_pourquoi_non() {
     assert!(help(&|a| live(a, &|l| l.online = Online::Away)).contains(crate::app::station_via_relay_text()));
     let t = help(&|a| live(a, &|l| l.online = Online::Offline));
     assert!(t.contains("L’ordinateur est éteint ou en veille."), "{t}");
+}
+
+/// La réponse arrive après que l'on a quitté la page : la vidéo est gardée sans s'ouvrir, et rien ne se demande.
+#[test]
+fn une_reponse_apres_la_page_n_ouvre_rien() {
+    let got = || Reply::Downloaded { name: "partie.mp4".into(), path: "/tmp/partie.mp4".into(), play: true };
+    let asks = || Reply::Refused { text: "Une fois éteint, il faudra l'allumer.".into(), confirm: Some(("startup".into(), json!({ "with_computer": false }))) };
+    let mut t = on(Layout::Desktop, "videos");
+    assert_eq!(replied(&mut t.app, "a", got()), [Action::OpenUrl("/tmp/partie.mp4".into())]);
+    t.app.go(Screen::Home);
+    t.run(500.0);
+    assert!(replied(&mut t.app, "a", got()).is_empty() && t.app.toast.as_ref().is_some_and(|x| x.0.contains("partie.mp4")));
+    assert!(replied(&mut t.app, "a", asks()).is_empty() && t.app.confirm.is_none());
+    // Un nom qui n'est pas celui d'une vidéo ne se demande même pas.
+    let mut t = on(Layout::Desktop, "videos");
+    assert!(act(&mut t.c.ui, &mut t.app, "a", "lire", "../partie.sh").is_empty());
 }

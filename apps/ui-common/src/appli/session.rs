@@ -285,6 +285,8 @@ pub struct Board {
     asked: f64,
     /// Les réponses de l'avis sur la taille comptent à partir d'ici.
     gate: f64,
+    /// Une page vient d'arriver par-dessus l'image : ce qui était déjà parti n'y répond pas.
+    fresh: f64,
     reveal: Option<(&'static str, &'static str)>,
     formed: bool,
 }
@@ -314,6 +316,7 @@ impl Board {
             slowed: None,
             asked: f64::NEG_INFINITY,
             gate: f64::NEG_INFINITY,
+            fresh: f64::NEG_INFINITY,
             reveal: None,
             formed: false,
         };
@@ -615,6 +618,8 @@ impl Board {
         self.close();
         self.hush();
         self.never(Later::ModalGone);
+        // « Vous êtes toujours là ? » répond tout de suite.
+        self.fresh = if matches!(m, Modal::Lost(_) | Modal::Elsewhere | Modal::ConsoleStopped) { self.now + GATE } else { f64::NEG_INFINITY };
         self.view.modal = Some((m, Move { since: self.now, closing: false }));
         self.want = Some((".ks-modal .ks-bt.pr\n.ks-modal .ks-x".into(), true));
     }
@@ -888,6 +893,7 @@ impl Board {
             "voir" => { self.hush(); self.panel(Pan::Image, true, None) }
             "garderTaille" | "adapter" if value.is_empty() && self.now < self.gate => {}
             "garderTaille" | "adapter" => { self.hush(); self.send(Command::MatchWindow(name == "adapter")) }
+            "reessayer" | "main" | "accueil" if self.view.modal.is_some() && self.now < self.fresh => {}
             "reessayer" => self.send(Command::Retry),
             "main" => { self.unask(); self.send(Command::TakeOver); self.toast(plain("relance", tx("session.connectionLost.reconnecting").into()), 900.0) }
             "accueil" => { self.unask(); self.send(Command::Home) }
