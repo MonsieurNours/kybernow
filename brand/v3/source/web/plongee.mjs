@@ -81,6 +81,8 @@ export class Block {
   setPictures(on) { if (on !== this.pictures) { this.#dissolve(V.block.crossfade, EASE_OUT); this.pictures = on; } }
   /** Rien ne peut être dessiné : les gestes deviennent des fondus, les phases avancent quand même. */
   setStill(on) { this.still = on; }
+  /** De 0, fermé, à 1, entièrement ouvert. */
+  get opening() { return this.v.opening.now; }
   get #calm() { return this.reduced || this.still || this.thumbnail; }
   /** Créé en vignette, ou à zéro avant la mise en page : vivant dès qu'on lui donne une vraie taille, et pour de bon. */
   #grow(side) { if (side > THUMBNAIL) this.thumbnail = false; }
@@ -370,9 +372,9 @@ const PATIENCE = 1500, PICTURE_WAIT = 500;
 /** Le bloc dans une page : il remplit `el`, dont il est le premier enfant, et se dessine seul. Décoratif : l'état est écrit à côté.
  *  Quoi qu'il arrive au dessin, les phases avancent et `onphase` est appelé : une connexion ne l'attend jamais. */
 export class BlockView {
-  /** @param o ceux de Block, plus `url(nom)` : l'adresse d'un fichier de produits (« textures/g-cle », « images/g-nuit », « stele/d-rubis-nuit »), `veil`, `fixed`, `still` (jamais de WebGL). */
+  /** @param o ceux de Block, plus `url(nom)` : l'adresse d'un fichier de produits (« textures/g-cle », « images/g-nuit », « stele/d-rubis-nuit »), `veil`, `fixed`, `pictures` (le bloc en images : lui seul se lit), `still` (jamais de WebGL). */
   constructor(el, o) {
-    this.el = el; this.url = o.url; this.raw = new Block(o); this.raw.setVeil(o.veil ?? 1); this.raw.setFixed(!!o.fixed);
+    this.el = el; this.url = o.url; this.raw = new Block(o); this.raw.setVeil(o.veil ?? 1); this.raw.setFixed(!!o.fixed); this.raw.setPictures(!!o.pictures);
     this.off = new AbortController(); this.source = null; this.pending = undefined; this.visible = true; this.queue = null; this.born = performance.now(); this.phase = "rest"; this.failed = !!o.still;
     const c = this.canvas = document.createElement("canvas"), b = this.raw; c.setAttribute("aria-hidden", "true"); c.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none"; this.to = c.getContext("2d", { alpha: false }); el.prepend(c);
     this.#engine();

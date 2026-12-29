@@ -21,7 +21,7 @@ export async function prepare(q: URLSearchParams): Promise<() => Promise<void>> 
     static now = () => NOW + Real.now() - from
   } as DateConstructor
   Object.defineProperty(navigator, 'languages', { value: [lang === 'fr' ? 'fr-FR' : 'en-GB'] })
-  setLangChoice(lang)
+  await setLangChoice(lang)
   setAppearance(q.get('theme') === 'clair' ? 'light' : 'dark')
   const all = await (await fetch('/_vitrine/donnees.json')).json()
   const id = q.get('vitrine') ?? ''

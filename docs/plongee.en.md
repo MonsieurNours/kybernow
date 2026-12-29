@@ -289,7 +289,7 @@ const view = new BlockView(element, { place: { x: 232, y: 250, side: 318 }, dark
 view.picture(image); view.block.setStage(area); view.block.open();
 ```
 
-`url` receives "textures/g-cle", "images/g-nuit", "stele/d-rubis-nuit": map them to the files with the build tool. `element` must be positioned; the canvas is its first child, so the video goes **before** `element`. Without WebGL 2, the still fallback sets itself up. `view.onphase` follows the phases. Windows: the session is another window; show it in the "inside" phase, with its first frame, in the same place.
+`url` receives "textures/g-cle", "images/g-nuit", "stele/d-rubis-nuit": map them to the files with the build tool. `element` must be positioned; the canvas is its first child, so the video goes **before** `element`. Without WebGL 2, the still fallback sets itself up. `view.onphase` follows the phases. `pictures: true` from the start: the block in pictures, so the live block's textures are never read. Web client: during the opening, the page is cut out along the band the halves uncover (`server/web/src/link/hole.ts`), and the video already shows there. Windows: the session is another window; show it in the "inside" phase, with its first frame, in the same place.
 
 ### Linux, Raspberry Pi, LG
 
