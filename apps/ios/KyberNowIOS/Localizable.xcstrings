@@ -977,6 +977,22 @@
         }
       }
     },
+    "aujourd'hui, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "today, %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aujourd'hui, %@"
+          }
+        }
+      }
+    },
     "AV1 : cet iPad ne le décode pas en matériel." : {
       "localizations" : {
         "en" : {
@@ -2177,6 +2193,22 @@
         }
       }
     },
+    "à l'instant" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "just now"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "à l'instant"
+          }
+        }
+      }
+    },
     "Baisse le débit quand le réseau sature, puis le remonte. Coupé, le débit ne bouge jamais." : {
       "localizations" : {
         "en" : {
@@ -2305,6 +2337,26 @@
         }
       }
     },
+    "Chez vous" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At home"
+          }
+        }
+      }
+    },
+    "Choisissez l'ordinateur" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the computer"
+          }
+        }
+      }
+    },
     "Clavier complet" : {
       "localizations" : {
         "en" : {
@@ -2365,6 +2417,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Entrée"
+          }
+        }
+      }
+    },
+    "hier, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "yesterday, %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hier, %@"
+          }
+        }
+      }
+    },
+    "KyberNow Link" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Link"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Link"
+          }
+        }
+      }
+    },
+    "la Station ne répond pas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the Station isn't responding"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "la Station ne répond pas"
           }
         }
       }
@@ -6566,7 +6666,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The update will end its session."
+            "value" : "The update will cut its session off."
           }
         },
         "fr" : {
@@ -9382,7 +9482,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Restarting the Station will end its session."
+            "value" : "Restarting the Station will cut its session off."
           }
         },
         "fr" : {

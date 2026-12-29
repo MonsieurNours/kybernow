@@ -15,6 +15,8 @@ final class AppModel: ObservableObject {
         case join(ShareJoinLink?)
         case settings(UUID)
         case appSettings
+        /// Le lecteur de QR code, ouvert d'emblée.
+        case scan
         /// Prêter l'ordinateur : le lien d'invitation d'un ami (`kybernow://borrow`).
         case invite(LendInvite)
         /// Le mot de passe d'un ordinateur prêté, demandé à « Emprunter ».
@@ -25,6 +27,7 @@ final class AppModel: ObservableObject {
         var id: String {
             switch self {
             case .addHost: return "add"
+            case .scan: return "scan"
             case .join: return "join"
             case let .settings(id): return "settings-\(id)"
             case .appSettings: return "app"
@@ -36,7 +39,9 @@ final class AppModel: ObservableObject {
     }
 
     /// Fiche par-dessus l'accueil.
-    @Published var sheet: Sheet?
+    @Published var sheet: Sheet? {
+        didSet { if case .addHost? = sheet {} else if codeAsk != nil { codeAsk = nil } }
+    }
     /// L'écran « Réglage du HDR » ouvert depuis l'accueil (démonstration) ;
     /// les réglages l'ouvrent eux-mêmes, par-dessus leur fiche.
     @Published var calibrating = false
@@ -53,11 +58,52 @@ final class AppModel: ObservableObject {
     /// Le lancement animé (une fois par démarrage de l'app).
     @Published var launched = false
     @Published var toast: String?
+    /// Le dernier avis, le temps qu'il se referme, et son signe.
+    private(set) var lastToast = ""
+    private(set) var toastWarning = false
+    private(set) var toastIcon = KN.Icon.ok
+    private var toastCount = 0
+    /// Ce que montre l'accueil : lui-même, un mot de passe changé, une Station réinstallée.
+    @Published var homePage: HomePage = .home
+    /// La feuille ou le menu ouvert par-dessus l'accueil.
+    @Published var panel: HomePanel?
+    @Published var menu: HomeMenu?
+    /// « Retirer », « Se déconnecter du compte » : à confirmer.
+    @Published var removing: HomeRemoval?
+    @Published var signingOut: KyberAccount?
+    /// Clair, sombre, ou comme l'appareil.
+    @Published var appearance = KNAppearance(rawValue: UserDefaults.standard.string(forKey: "appearance") ?? "") ?? .system {
+        didSet { UserDefaults.standard.set(appearance.rawValue, forKey: "appearance") }
+    }
+    /// La rubrique à ouvrir dans les réglages d'un ordinateur.
+    var settingsSection: ComputerSection?
+    /// L'ordinateur à qui demander l'accès avec un code (mot de passe changé).
+    /// Gardé ici, avec son code : une fenêtre d'iPad qui change de largeur refait la page.
+    @Published var codeAsk: CodeAsk?
+    /// La place de l'ordinateur montré, dans la suite de l'accueil.
+    var lastIndex = 0
+    /// Le bloc de cristal : né avec l'app, jamais pendant une session (docs/plongee.md).
+    let stage = StageDirector()
+    let titles = TitleStore()
+    #if DEBUG
+    /// Vitrine : les listes de l'accueil et leurs noms.
+    var demoLists: [UUID: String] = [:]
+    var demoHomeList: String?
+    var demoMenu: String?
+    @Published var vitrine: VitrinePage?
+    @Published var vitrineInstant: Double?
+    @Published var vitrineBanner: HomeBanner?
+    @Published var vitrineState: String?
+    #endif
     /// Ordinateur à ouvrir une fois l'accord donné : l'appareil est en
     /// données mobiles et « Sessions en données mobiles » est coupé.
     @Published var mobileDataAsk: UUID?
     /// La question des données mobiles posée pour « Regarder » : l'accord regarde.
     private var watchAfterMobileData: UUID?
+    /// Le titre choisi avant cette question : il s'ouvre avec la session.
+    var titleAfterMobileData: GameTitle?
+    /// Un titre choisi attend son ordinateur (Cristal/Modele.swift).
+    var plannedWatch: AnyCancellable?
 
     let store: HostStore
     /// Les comptes KyberNow de cet appareil et leurs ordinateurs (Accounts.swift).
@@ -81,7 +127,7 @@ final class AppModel: ObservableObject {
 
     init() {
         #if DEBUG && targetEnvironment(simulator)
-        let demo = UserDefaults.standard.bool(forKey: "demo")
+        let demo = UserDefaults.standard.bool(forKey: "demo") || TouchVitrine.on
         #else
         let demo = false
         #endif
@@ -95,6 +141,11 @@ final class AppModel: ObservableObject {
         // L'écran du test du profil Auto : celui de l'appareil (« Comme cet écran »).
         autoTest = AutoTestModel(store: store)
         autoTest.screen = { _ in DeviceDisplay.native() }
+        // L'accueil suit l'état de ses ordinateurs ; pendant une session, rien ne le redessine.
+        store.objectWillChange.sink { [weak self] _ in
+            guard let self, HomeRules.redraws(session: session != nil, console: consoleSession != nil) else { return }
+            objectWillChange.send()
+        }.store(in: &bag)
         borrowed.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         playstation.attach(hosts: store)
         playstation.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
@@ -120,9 +171,13 @@ final class AppModel: ObservableObject {
         accounts.onNotice = { [weak self] in self?.show($0) }
         welcome.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         welcome.onNotice = { [weak self] in self?.show($0) }
-        discovery.start()
         defer { Self.shared = self }
-        path.start(queue: DispatchQueue(label: "fr.leslignesclaires.kybernow.path"))
+        #if DEBUG
+        // La vitrine ne parle ni n'écoute le réseau : aucun vrai ordinateur sur une photographie.
+        if !TouchVitrine.on { listen() }
+        #else
+        listen()
+        #endif
         selected = store.ordered.first?.id
         // iCloud : les ordinateurs du Mac arrivent tout seuls si la synchro est
         // active (pas en démonstration : ses ordinateurs restent les siens).
@@ -153,6 +208,7 @@ final class AppModel: ObservableObject {
         // Mise à jour des Stations : la version lancée, et l'avis au premier
         // lancement après une mise à jour de l'app (LinkUI.swift).
         store.stationNoticeAtLaunch()
+        startTitles()
         #if DEBUG && targetEnvironment(simulator)
         // Vérification des écrans sans Station (simulateur) : `-demo YES`, les
         // ordinateurs de démonstration de LinkUI.swift (`-demoState`, `-demoStation`,
@@ -172,6 +228,11 @@ final class AppModel: ObservableObject {
         // `-demoLendRequest Léa`) : le panneau « Prêter l'ordinateur… » ; `-demoLent YES` : le premier
         // ordinateur prêté à Léa (`-demoLent notice` : pendant le préavis de reprise).
         guard demo else { return }
+        // La vitrine pose ses propres données (Cristal/VitrineTouch.swift).
+        if TouchVitrine.on {
+            DispatchQueue.main.async { TouchVitrine.run(self) }
+            return
+        }
         store.loadDemo()
         // `-demoPlayStation YES` : deux comptes PSN, une console associée avec les deux, une autre sur le réseau.
         if UserDefaults.standard.bool(forKey: "demoPlayStation") { playstation.loadDemo() }
@@ -252,6 +313,12 @@ final class AppModel: ObservableObject {
         #endif
     }
 
+    /// Les ordinateurs annoncés sur ce réseau, et le chemin par lequel on y est.
+    private func listen() {
+        discovery.start()
+        path.start(queue: DispatchQueue(label: "fr.leslignesclaires.kybernow.path"))
+    }
+
     #if DEBUG && targetEnvironment(simulator)
     /// Réglages de la manette à l'écran de démonstration (`-demoPad…`).
     private func demoPad(_ host: Host) {
@@ -316,11 +383,13 @@ final class AppModel: ObservableObject {
 
     /// `mobileDataOK` : l'accord est donné (alerte de l'accueil), la session
     /// part même en données mobiles.
-    func connect(_ id: UUID, mobileDataOK: Bool = false, synced: Bool = false) {
+    /// `title` : le jeu ou l'app à ouvrir au début de la session.
+    func connect(_ id: UUID, title: GameTitle? = nil, mobileDataOK: Bool = false, synced: Bool = false) {
         // Une session à la fois : pas d'ordinateur pendant une partie sur console.
         guard session == nil, consoleSession == nil, let host = store.host(id) else { return }
         if !mobileDataOK, !prefs.allowCellular, onMobileData {
             watchAfterMobileData = nil
+            titleAfterMobileData = title
             mobileDataAsk = id
             return
         }
@@ -338,15 +407,17 @@ final class AppModel: ObservableObject {
         if !synced, let accounts = store.accounts, accounts.syncsBeforeSession(host) {
             Task {
                 await accounts.beforeSession(host)
-                connect(id, mobileDataOK: true, synced: true)
+                connect(id, title: title, mobileDataOK: true, synced: true)
             }
             return
         }
         selected = id
         sheet = nil
         let controller = SessionController(host: host, store: store) { [weak self] _ in
-            withAnimation(Theme.join) { self?.session = nil }
+            self?.session = nil
         }
+        controller.openedTitle = title ?? titleAfterMobileData
+        titleAfterMobileData = nil
         session = controller
         controller.start()
     }
@@ -364,7 +435,7 @@ final class AppModel: ObservableObject {
         selected = id
         sheet = nil
         let controller = SessionController(watch: host, store: store) { [weak self] _ in
-            withAnimation(Theme.join) { self?.session = nil }
+            self?.session = nil
         }
         session = controller
         #if DEBUG && targetEnvironment(simulator)
@@ -375,6 +446,13 @@ final class AppModel: ObservableObject {
         }
         #endif
         controller.start()
+    }
+
+    /// Aucun réseau, ou le réseau mobile seul : ce qu'un échec doit dire.
+    var offline: Bool { path.currentPath.status == .unsatisfied }
+    var cellularOnly: Bool {
+        let p = path.currentPath
+        return p.status == .satisfied && p.usesInterfaceType(.cellular)
     }
 
     /// Données mobiles, ou partage de connexion d'un iPhone (Wi-Fi « coûteux »
@@ -396,7 +474,7 @@ final class AppModel: ObservableObject {
         }
         sheet = nil
         let controller = SessionController(guest: found, store: store) { [weak self] _ in
-            withAnimation(Theme.join) { self?.session = nil }
+            self?.session = nil
         }
         session = controller
         #if DEBUG && targetEnvironment(simulator)
@@ -431,7 +509,7 @@ final class AppModel: ObservableObject {
         guard session == nil else { return }
         sheet = nil
         let controller = SessionController(borrow: source, store: store) { [weak self] _ in
-            withAnimation(Theme.join) { self?.session = nil }
+            self?.session = nil
             // La carte de l'accueil dit de nouveau l'état de l'ordinateur.
             if let id = source.computer, let self, let c = self.borrowed.computer(id) { Task { await self.borrowed.refresh(c) } }
         }
@@ -490,7 +568,12 @@ final class AppModel: ObservableObject {
     }
 
     /// Les avis des consoles PlayStation (comme le Mac : `warning`, sans effet ici).
-    func show(_ text: String, warning: Bool) { show(text) }
+    func show(_ text: String, warning: Bool) { show(text, warning: warning, icon: .ok) }
+
+    func present(_ p: HomePanel) {
+        menu = nil
+        panel = p
+    }
 
     /// « Réglages de {nom} » d'une console, depuis l'accueil ou la barre de la partie.
     func openConsoleSettings(_ c: PlayStationConsole) {
@@ -500,11 +583,17 @@ final class AppModel: ObservableObject {
     /// Une session (ordinateur ou console) est à l'écran.
     var inSession: Bool { session != nil || consoleSession != nil }
 
-    func show(_ text: String) {
-        withAnimation(Theme.easeOut) { toast = text }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
-            guard self?.toast == text else { return }
-            withAnimation(.easeIn(duration: 0.3)) { self?.toast = nil }
+    func show(_ text: String, warning: Bool = false, icon: KN.Icon = .ok) {
+        toastWarning = warning
+        toastIcon = icon
+        lastToast = text
+        toast = text
+        toastCount += 1
+        let count = toastCount
+        UIAccessibility.post(notification: .announcement, argument: text)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (warning ? 8 : 4)) { [weak self] in
+            // Un avis plus récent garde sa durée entière.
+            if let self, self.toastCount == count { self.toast = nil }
         }
     }
 }

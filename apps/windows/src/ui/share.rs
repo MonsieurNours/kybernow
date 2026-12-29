@@ -172,6 +172,25 @@ pub fn share_link_code(link: String) -> Result<String, String> {
     share::parse_link(&link).map(|l| l.code).ok_or_else(|| t("errors.share_link", &[]))
 }
 
+/// Un partage qu'on n'a pas rejoint : ce que l'écran sait dire lui-même (`ShareError::kind`), et le texte du cœur.
+#[derive(Serialize)]
+pub struct Refusal {
+    kind: &'static str,
+    text: String,
+}
+
+impl From<&share::ShareError> for Refusal {
+    fn from(e: &share::ShareError) -> Self {
+        Self { kind: e.kind(), text: e.text(i18n::lang()) }
+    }
+}
+
+impl From<String> for Refusal {
+    fn from(text: String) -> Self {
+        Self { kind: "other", text }
+    }
+}
+
 /// « Rejoindre » : le code part aux Stations du réseau **et en même temps** au
 /// relais public (`share.kybernow.app`, sans port : le 443) et à ceux des
 /// ordinateurs de l'app (`share::join_anywhere`) ;
@@ -195,16 +214,16 @@ pub fn share_link_code(link: String) -> Result<String, String> {
 /// ce PC ne lit pas lui vaut une image à part. Bloque 8 s au plus, sans compter
 /// l'attente de l'hôte.
 #[tauri::command(async)]
-pub fn share_join(app: AppHandle, code: String, name: String, quality: String, link: Option<String>) -> Result<JoinOutcome, String> {
+pub fn share_join(app: AppHandle, code: String, name: String, quality: String, link: Option<String>) -> Result<JoinOutcome, Refusal> {
     let state = app.state::<UiState>();
     if state.quitting.load(Ordering::Relaxed) {
-        return Err(t("errors.session_not_ready", &[]));
+        return Err(t("errors.session_not_ready", &[]).into());
     }
     // Les quatre sessions ne se comptent qu'après la réponse : une invitation
     // n'ouvre pas de session et passe toujours (docs/invitations.md).
-    let code = share::normalize_code(&code).ok_or_else(|| t("errors.share_code", &[]))?;
+    let code = share::normalize_code(&code).ok_or_else(|| Refusal::from(t("errors.share_code", &[])))?;
     let link = match link.as_deref().map(str::trim).filter(|l| !l.is_empty()) {
-        Some(l) => Some(share::parse_link(l).ok_or_else(|| t("errors.share_link", &[]))?),
+        Some(l) => Some(share::parse_link(l).ok_or_else(|| Refusal::from(t("errors.share_link", &[])))?),
         None => None,
     };
     let device = system::device_info();
@@ -212,7 +231,7 @@ pub fn share_join(app: AppHandle, code: String, name: String, quality: String, l
         n if n.is_empty() => sharing::proposed_name(None, &device.name),
         n => n,
     };
-    let quality = ShareQuality::parse(&quality).ok_or_else(|| t("errors.unknown_quality", &[]))?;
+    let quality = ShareQuality::parse(&quality).ok_or_else(|| Refusal::from(t("errors.unknown_quality", &[])))?;
     let pc = this_pc_of(&state);
     let caps = capabilities(&pc);
     // « Auto » : l'écran de ce PC, tel qu'il est maintenant, et ce que sa carte décode.
@@ -252,7 +271,7 @@ pub fn share_join(app: AppHandle, code: String, name: String, quality: String, l
         }
         Err(e) => {
             log::info!("partage : refusé ({})", e.kind());
-            return Err(e.text(i18n::lang()));
+            return Err(Refusal::from(&e));
         }
     };
     // Une session d'invité ou d'emprunt compte parmi les quatre : refusée
@@ -269,7 +288,7 @@ pub fn share_join(app: AppHandle, code: String, name: String, quality: String, l
             Err(_) => {}
         }
         log::info!("partage : refusé, quatre sessions déjà ouvertes");
-        return Err(t("errors.four_at_most", &[]));
+        return Err(t("errors.four_at_most", &[]).into());
     }
     // Le prénom et la qualité de l'image sont retenus pour la fois suivante.
     update_prefs(&state, |p| {
@@ -435,7 +454,7 @@ pub fn share_watch_display(app: AppHandle, id: String) -> Option<u32> {
 /// le refus en toutes lettres : « L'hôte a refusé. », « L'hôte n'a pas répondu. »
 /// (120 s sans réponse), « Le relais ne répond pas. ».
 #[tauri::command(async)]
-pub fn share_wait(app: AppHandle, wait: u64) -> Result<WaitOutcome, String> {
+pub fn share_wait(app: AppHandle, wait: u64) -> Result<WaitOutcome, Refusal> {
     let state = app.state::<UiState>();
     let (pending, quality, cancelled) = match state.join_wait.locked().as_ref() {
         Some(w) if w.id == wait => (w.pending.clone(), w.quality, w.cancelled.clone()),
@@ -466,7 +485,7 @@ pub fn share_wait(app: AppHandle, wait: u64) -> Result<WaitOutcome, String> {
         Err(e) => {
             finished(&state);
             log::info!("partage : demande finie ({})", e.kind());
-            Err(e.text(i18n::lang()))
+            Err(Refusal::from(&e))
         }
     }
 }
@@ -931,8 +950,8 @@ fn notice_with(app: &AppHandle, id: &str, title: &str, text: &str, panel: Option
             show_bar_notice(&a, &id, hwnd, Some(text), panel, icon);
         } else {
             let launch = match panel {
-                // Les bandeaux de PyroWave et du profil Auto n'ouvrent aucun panneau.
-                Some(p) if p.starts_with("pyrowave") || p == "auto_network" => "kybernow://open".to_string(),
+                // Les bandeaux de PyroWave et du profil Auto, et la reprise de l'ordinateur, n'ouvrent aucun panneau.
+                Some(p) if p.starts_with("pyrowave") || p == "auto_network" || p == "loan_end" => "kybernow://open".to_string(),
                 // Caméra refusée par Windows : la notification ouvre ses paramètres.
                 Some("camera_settings") => shell::CAMERA_PRIVACY.to_string(),
                 Some(p) => format!("kybernow://{p}?id={id}"),

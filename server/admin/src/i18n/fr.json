@@ -469,6 +469,7 @@
     "noRight": "Votre compte KyberNow n'a pas le droit d'administrer cet ordinateur.",
     "lent": "L'ordinateur est prêté à {name} : ses réglages attendent la fin du prêt.",
     "inUse": "{name} se sert de l'ordinateur en ce moment.",
+    "noProof": "Cet appareil n'a pas pu prouver que c'est bien lui. Mettez KyberNow Link à jour, puis réessayez.",
     "networkOnly": "À faire sur le réseau de l'ordinateur, ou dans Admin.",
     "adminOnly": "À faire dans Admin.",
     "unknown": "Cet appareil n'est plus dans la liste.",

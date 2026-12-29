@@ -192,6 +192,12 @@ final class CrystalBlock: @unchecked Sendable {
             try? $0.engine?.library.prepare($0.look, live: false)
         }
     }
+    #if DEBUG
+    /// Vitrine : l'horloge avance jusqu'à cet instant, puis s'arrête. Avant la première image.
+    func hold(at ms: Double) { change { $0.held = ms } }
+    private var held: Double?
+    private var played = -16.0
+    #endif
     /// Opacité de l'accueil et sa descente restante, à `ms` de la première image.
     static func home(first: Bool = false, at ms: Double) -> (opacity: Double, shift: Double) {
         var o = 0.0, s = 0.0
@@ -243,8 +249,10 @@ final class CrystalBlock: @unchecked Sendable {
         guard spare == nil else { return }
         beat = CACurrentMediaTime()
         let t = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + 0.1, 0.05, 0, 0) { [weak self] _ in
-            // Au repos, rien ne presse : un démarrage attend d'être vu.
-            guard let self, CACurrentMediaTime() - self.beat > 0.1, kn_block_phase(self.state) != 0 else { return }
+            guard let self, CACurrentMediaTime() - self.beat > 0.1 else { return }
+            // Fenêtre cachée, au repos : rien ne presse, un démarrage attend d'être vu. Cette
+            // horloge s'arrête ; le prochain appel, ou la fenêtre revenue (`refresh`), la relance.
+            guard kn_block_phase(self.state) != 0 else { return self.rest() }
             self.step(CACurrentMediaTime(), draws: false)
         }
         CFRunLoopAddTimer(CFRunLoopGetCurrent(), t, .commonModes)
@@ -253,6 +261,10 @@ final class CrystalBlock: @unchecked Sendable {
 
     private func sleep() {
         clock?.isPaused = true
+        rest()
+    }
+
+    private func rest() {
         if let spare { CFRunLoopTimerInvalidate(spare) }
         spare = nil
     }
@@ -264,7 +276,11 @@ final class CrystalBlock: @unchecked Sendable {
 
     private func step(_ time: CFTimeInterval, draws: Bool) {
         var f = KnBlockFrame()
-        kn_block_tick(state, time * 1000, &f)
+        var ms = time * 1000
+        #if DEBUG
+        if let end = held { (played, ms) = (min(played + 16, end), min(played + 16, end)) }
+        #endif
+        kn_block_tick(state, ms, &f)
         dirty = false
         let now = Phase(rawValue: f.phase) ?? .rest
         if let still {
