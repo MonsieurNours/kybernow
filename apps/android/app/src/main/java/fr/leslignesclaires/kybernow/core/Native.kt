@@ -453,6 +453,12 @@ object Native {
     /** « ABC » sur le pavé du code PIN : vrai, passer aux touches [KeyboardKeys.PASSWORD]. */
     @JvmStatic external fun sessionKeyboardLetters(handle: Long): Boolean
 
+    // Sessions inactives (docs/sessions-inactives.md).
+    /** « Rester », et toute action que l'ordinateur ne reçoit pas : barre et menus ; touches et touchers de qui regarde sans jouer. */
+    @JvmStatic external fun sessionStay(handle: Long)
+    /** La personne est prévenue de l'avis [IdleNotice.id] : affiché, ou notification si la session n'est pas à l'écran. À chaque `onIdle`. */
+    @JvmStatic external fun sessionIdleWarned(handle: Long, id: Long)
+
     // Stylet (docs/link-ui.md, « Stylet » ; docs/stylet.md).
     /**
      * « Stylet : Pression / Souris » de l'ordinateur (`pressure`, `mouse` ; une autre clé : « Pression ») : juste après
@@ -656,6 +662,14 @@ interface SessionListener {
     fun onCameraOffer(offered: Boolean) {}
     /** Clavier de l'appareil à ouvrir avec ces touches ([KeyboardKeys]), ou à refermer ([keys] vide) ; docs/clavier-automatique.md. */
     fun onKeyboard(keys: String) {}
+    /**
+     * « Vous êtes toujours là ? » à montrer sur l'image ([IdleNotice]), redit à chaque signe de vie, ou `null` : l'enlever.
+     * Répondre à chaque fois par [Native.sessionIdleWarned] une fois la personne prévenue : sans cela, le décompte n'avance pas.
+     * Seulement avec `warns_idle` dans les paramètres ; sans lui, l'ordinateur ne ferme jamais la session (docs/sessions-inactives.md).
+     */
+    fun onIdle(json: String?) {}
+    /** La session se ferme faute d'activité, juste avant [onShareEnd] ou [onLendEnd] et la fin ([IdleEnd]). */
+    fun onIdleEnd(json: String) {}
     /**
      * Par le relais, la session finit faute de joindre l'ordinateur, juste avant la fin : `code` 32 accès coupé dans
      * Admin, 31 éteint ou en veille, 30 relais muet ; `text` : la raison de la fin (link-ui). Choisir l'état de

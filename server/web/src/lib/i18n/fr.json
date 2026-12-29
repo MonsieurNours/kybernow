@@ -28,6 +28,22 @@
     "mode": "{width} × {height} à {refresh} Hz"
   },
   "session": {
+    "idle": {
+      "title": "Vous êtes toujours là ?",
+      "away": "{computer} : vous êtes toujours là ?",
+      "host": "Rien n'a bougé depuis {minutes} minutes. Sans réponse, la session se ferme ; vos fenêtres restent ouvertes.",
+      "guest": "Rien n'a bougé depuis {minutes} minutes. Sans réponse, vous quittez le partage.",
+      "borrower": "Rien n'a bougé depuis {minutes} minutes. Sans réponse, l'ordinateur est rendu à {host}.",
+      "recording": "Rien n'a bougé depuis {minutes} minutes. La session reste ouverte tant que l'ordinateur enregistre, et se fermera ensuite.",
+      "stay": "Rester",
+      "left": "Il reste {time}",
+      "comeBack": "Revenir",
+      "ended": {
+        "host": "Session fermée après {minutes} minutes sans activité.",
+        "guest": "Vous avez quitté le partage après {minutes} minutes sans activité.",
+        "borrower": "L'ordinateur a été rendu à {host} après {minutes} minutes sans activité."
+      }
+    },
     "aria": "Session sur {host}",
     "error": {
       "expired": "Votre connexion à KyberNow Admin a expiré (elle dure 12 h). Revenez à l'accueil et saisissez à nouveau le mot de passe.",
@@ -1001,6 +1017,14 @@
       "restarted": "La Station a redémarré.",
       "timeout": "La Station n'a pas redémarré en 3 minutes : voyez C:\\ProgramData\\KyberNow\\station\\redemarrage.log."
     },
+    "idle": {
+      "title": "Sessions inactives",
+      "never": "Une session dure jusqu'à ce que quelqu'un y mette fin.",
+      "after": "Après {warn} min sans rien faire, un avis demande « Vous êtes toujours là ? ». Sans réponse, la session se ferme à {end} min.",
+      "help": "Un invité inactif part seul, un prêt inactif rend l'ordinateur, et un enregistrement en cours repousse la fin. Un film qui joue ne compte pas comme une activité. Une app KyberNow Link plus ancienne, qui ne sait pas prévenir, n'est jamais coupée.",
+      "off": "Jamais",
+      "minutes": "{minutes} min"
+    },
     "awake": {
       "title": "Rester éveillé pendant une session",
       "help": "L'ordinateur ne se met pas en veille de lui-même tant qu'un appareil est connecté. Le prêt activé le garde éveillé tout le temps. L'écran, lui, reste allumé pendant toute la session, quel que soit ce réglage."
@@ -1590,6 +1614,7 @@
           "taken_back": "Repris par vous",
           "time_up": "Fin de la durée",
           "slot_end": "Fin du créneau",
+          "idle": "Rendu faute d'activité",
           "stopped": "Arrêté"
         }
       },
