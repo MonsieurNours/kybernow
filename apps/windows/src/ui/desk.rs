@@ -63,8 +63,12 @@ pub(super) fn lay(bar: &tauri::WebviewWindow, hwnd: isize) -> bool {
 }
 
 /// La page se cache. Sa surface, grande comme l'écran, est rendue : toute petite tant qu'elle ne sert pas.
+///
+/// Montrée sans prendre le clavier (`share::show_without_focus`), Tauri la croit encore cachée et son `hide` ne fait
+/// rien : elle restait là, vide, et les avis suivants la croyaient occupée. Windows la cache donc lui-même, aussi.
 pub(super) fn away(bar: &tauri::WebviewWindow) {
     let _ = bar.hide();
+    share::hide(bar);
     let _ = bar.set_size(tauri::PhysicalSize::new(320, 64));
 }
 

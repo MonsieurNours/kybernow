@@ -33,7 +33,7 @@ use std::sync::{Arc, Mutex};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{SW_SHOWNA, ShowWindow};
+use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNA, ShowWindow};
 
 use kybernow_core::console::{Console, ConsoleError, Mode};
 use kybernow_core::profile::{Profile, StreamSettings};
@@ -897,6 +897,13 @@ pub fn show_without_focus(bar: &tauri::WebviewWindow) {
         Err(_) => {
             let _ = bar.show();
         }
+    }
+}
+
+/// L'inverse de [`show_without_focus`], que Tauri n'a pas vu passer.
+pub fn hide(bar: &tauri::WebviewWindow) {
+    if let Ok(h) = bar.hwnd() {
+        let _ = unsafe { ShowWindow(HWND(h.0 as *mut _), SW_HIDE) };
     }
 }
 
