@@ -905,20 +905,8 @@ final class HostStore: ObservableObject {
     @discardableResult
     func addInvited(_ invited: Invited, computer: String) -> Host {
         let name = !invited.hostname.isEmpty ? invited.hostname : (computer.isEmpty ? invited.address : computer)
-        if let fingerprint = invited.fingerprint,
-           var host = hosts.first(where: { $0.consoleFingerprint.map { Fingerprint.same($0, fingerprint) } ?? false }) {
-            host.username = invited.username
-            if !invited.address.isEmpty {
-                host.address = invited.address
-                if invited.port != 0 { host.consolePort = invited.port }
-            }
-            if let relay = invited.relay { host.relay = relay }
-            host.pairedByCode = true
-            // Le mot de passe d'abord : `update` publie, avec lui.
-            setPassword(invited.password, for: host.id)
-            update(host)
-            Task { await refresh(host) }
-            return host
+        if let known = same(invited.fingerprint) {
+            return renew(known, address: invited.address, port: invited.port, username: invited.username, password: invited.password, relay: invited.relay, byCode: true)
         }
         // Sans port dit par Admin : celui d'Admin par défaut.
         var host = Host(name: name, address: invited.address, consolePort: invited.port != 0 ? invited.port : Host.adminPort, username: invited.username)
@@ -927,6 +915,30 @@ final class HostStore: ObservableObject {
         // Compte créé par Admin pour cet appareil, comme à l'accord d'un appairage par code.
         host.pairedByCode = true
         add(host, password: invited.password)
+        return host
+    }
+
+    /// L'ordinateur déjà là, reconnu à l'empreinte d'Admin.
+    func same(_ fingerprint: String?) -> Host? {
+        guard let fingerprint else { return nil }
+        return hosts.first { $0.consoleFingerprint.map { Fingerprint.same($0, fingerprint) } ?? false }
+    }
+
+    /// Un nouvel accès à un ordinateur déjà là : il garde son nom, ses réglages
+    /// et ses statistiques. Adresse vide, port 0 : ceux d'avant.
+    func renew(_ known: Host, address: String, port: UInt16, username: String, password: String, relay: RelayInfo? = nil, byCode: Bool) -> Host {
+        var host = known
+        host.username = username
+        if !address.isEmpty {
+            host.address = address
+            if port != 0 { host.consolePort = port }
+        }
+        if let relay { host.relay = relay }
+        host.pairedByCode = byCode
+        // Le mot de passe d'abord : `update` publie, avec lui.
+        setPassword(password, for: host.id)
+        update(host)
+        Task { await refresh(host) }
         return host
     }
 

@@ -5,12 +5,14 @@
 <script lang="ts" module>
   import type { IconName } from '../../../brand/v3/produits/web/symboles.js'
 
-  export type NoticeText = { text: string; icon?: IconName }
+  /** `ok` : l'avis reste jusqu'à ce bouton (« OK »). */
+  export type NoticeText = { text: string; icon?: IconName; ok?: string }
 </script>
 
 <script lang="ts">
   import { onDestroy, tick, untrack } from 'svelte'
   import { close, open } from '../../../brand/v3/produits/web/mouvement.js'
+  import Button from './Button.svelte'
   import Icon from './Icon.svelte'
   import { hideNotice, showNotice } from './layer'
 
@@ -28,7 +30,7 @@
   $effect(() => {
     const next = notice
     untrack(() => (next ? say(next) : shown && hush()))
-    if (!next) return
+    if (!next || next.ok) return
     const timer = setTimeout(() => onend(), ms)
     return () => clearTimeout(timer)
   })
@@ -60,8 +62,8 @@
 <div data-kn-live bind:this={zone}>
   <!-- La zone vit toujours : un lecteur d'écran n'annonce qu'un changement dans une zone déjà là. -->
   <div class="kn-sr" role="status">{shown?.text ?? ''}</div>
-  <div class="kn-layer say" popover="manual" data-theme="dark" data-tint={tint} aria-hidden="true" bind:this={layerEl}>
-    {#if shown}<p bind:this={el}><Icon name={shown.icon ?? 'ok'} /><span>{shown.text}</span></p>{/if}
+  <div class="kn-layer say" popover="manual" data-theme="dark" data-tint={tint} aria-hidden={shown?.ok ? undefined : 'true'} bind:this={layerEl}>
+    {#if shown}<p class:asks={!!shown.ok} bind:this={el}><Icon name={shown.icon ?? 'ok'} /><span aria-hidden="true">{shown.text}</span>{#if shown.ok}<Button size="small" onclick={onend}>{shown.ok}</Button>{/if}</p>{/if}
   </div>
 </div>
 
@@ -77,6 +79,7 @@
   }
   p {
     position: absolute;
+    margin: 0;
     left: 50%;
     bottom: 104px;
     translate: -50% 0;
@@ -93,6 +96,10 @@
     box-shadow: inset 0 0 0 1px var(--kn-line-strong);
     font-weight: 550;
     text-shadow: none;
+  }
+  .asks {
+    padding-right: 8px;
+    pointer-events: auto;
   }
   p :global(.kn-pic) {
     color: var(--kn-accent);

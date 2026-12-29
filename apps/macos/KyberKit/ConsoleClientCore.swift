@@ -533,7 +533,10 @@ public final class ConsoleClient: @unchecked Sendable {
     public init(host: String, port: UInt16, username: String, password: String, fingerprint: String?, relay: RelayRoute? = nil) {
         pinned = fingerprint
         // En démonstration, une console qui ne mène nulle part : chaque appel échoue ici.
-        let host = RealNetwork.reaches(host) ? host : RealNetwork.nowhere
+        guard RealNetwork.reaches(host) else {
+            console = kn_console_new(RealNetwork.nowhere, port, username, password, fingerprint)
+            return
+        }
         if let relay, RealNetwork.allowed {
             console = kn_console_new_relay(host, port, username, password, fingerprint, relay.json)
         } else {

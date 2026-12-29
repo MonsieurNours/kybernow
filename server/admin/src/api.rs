@@ -55,6 +55,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         // Comptes KyberNow depuis l'installateur de la Station (docs/comptes.md, « Dans les installateurs »).
         .route("/api/local/account", get(crate::accounts::local_get))
         .route("/api/local/account/relay", put(crate::accounts::local_relay))
+        .route("/api/local/password", put(crate::accounts::local_password))
         .route("/api/local/account/attach", post(crate::accounts::local_attach).delete(crate::accounts::local_cancel))
         .route("/api/local/account/enroll", post(crate::accounts::local_enroll))
         // KyberNow Share depuis le PC (icône près de l'horloge, ou accueil d'Admin avec sa session).
@@ -333,7 +334,7 @@ async fn setup(
         }
     };
     s.auth.note_success(peer.ip());
-    s.update_settings(|st| st.admin_password_hash = Some(hash))?;
+    s.save_password(hash)?;
     tracing::info!("mot de passe administrateur défini");
     Ok(with_new_session(&s))
 }
@@ -405,7 +406,7 @@ async fn change_password(State(s): State<AppState>, ConnectInfo(peer): ConnectIn
         }
     };
     s.auth.note_success(peer.ip());
-    s.update_settings(|st| st.admin_password_hash = Some(hash))?;
+    s.save_password(hash)?;
     Ok(with_new_session(&s))
 }
 
@@ -2423,7 +2424,7 @@ pub(crate) async fn apply_pending_access(s: &AppState, except: Option<&str>, con
 /// redémarrage : tout de suite (en arrière-plan) si personne n'est connecté,
 /// sinon dès que Kyber redevient libre (`supervise_access`), ou à la première
 /// connexion de l'appareil (`stream_prepare`). Vrai si Kyber redémarre maintenant.
-async fn apply_accounts(s: &AppState, account: &str, device: &str, grant: bool) -> bool {
+pub(crate) async fn apply_accounts(s: &AppState, account: &str, device: &str, grant: bool) -> bool {
     s.pending_access.add(account, device, grant, s.service.run_id());
     let running = s.service.state().ok() == Some(service::ServiceState::Running);
     if running && kyber_busy(s, None).await {

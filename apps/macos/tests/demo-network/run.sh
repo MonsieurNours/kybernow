@@ -3,8 +3,9 @@
 #   1. le code : tout appel du cœur ou du système qui sort de l'appareil passe
 #      par RealNetwork (KyberKit, commun au Mac, à l'iPhone, à l'iPad et à l'Apple TV) ;
 #   2. la découverte reste éteinte en démonstration, et marche sans elle ;
-#   3. avec une app Debug en argument : lancée en démonstration, elle n'ouvre aucun socket.
-# Rien n'est envoyé, rien à construire avant (sauf pour 3).
+#   3. avec une app Debug en argument : une vraie console en démonstration ne frappe pas à un
+#      port de ce Mac, et l'app lancée en démonstration n'ouvre aucun socket.
+# Rien n'est envoyé hors de ce Mac, rien à construire avant (sauf pour 3).
 #   run.sh [chemin/de/l'app.app]
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -16,6 +17,10 @@ xcrun swiftc -Onone -swift-version 5 -D DEBUG -module-name KyberKit -suppress-wa
     "$HERE/main.swift" "$HERE/stubs.swift" "$HERE/../../KyberNow/Discovery.swift" "$HERE/../../KyberKit/RealNetwork.swift"
 "$WORK/demo"
 [ $# -gt 0 ] || exit 0
+xcrun swiftc -Onone -swift-version 5 -target "$(uname -m)-apple-macos14.0" -module-name Essai -suppress-warnings -o "$WORK/console" "$HERE/console.swift" \
+    -F "$(dirname "$1")" -framework KyberKit -I "$HERE/../../Vendor/KyberNow/include" -I "$HERE/../../Vendor/include" -I "$ROOT/apps/block/include" -I "$HERE/../../PyroWave/module" \
+    -Xlinker -rpath -Xlinker "$1/Contents/Frameworks"
+"$WORK/console"
 BIN="$1/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$1/Contents/Info.plist")"
 "$BIN" -demo YES -demoWelcome 3 >/dev/null 2>&1 &
 PID=$!

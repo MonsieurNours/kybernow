@@ -66,6 +66,12 @@ struct JourneyView: View {
                 KNButton(t("compareCode.askForANewCode"), kind: .primary, size: .large) { model.ask() }.keyboardShortcut(.defaultAction)
                 KNButton(t("wrongComputer.backToTheList"), size: .large) { model.list() }
             }
+        case .expired:
+            JourneyHead(t("compareCode.theRequestHasExpired"), t("compareCode.nobodyAcceptedItInTime", ["n": model.name]))
+            JourneyActions {
+                KNButton(t("compareCode.askForANewCode"), kind: .primary, size: .large) { model.ask() }.keyboardShortcut(.defaultAction)
+                KNButton(t("wrongComputer.backToTheList"), size: .large) { model.list() }
+            }
         case .link:
             JourneyHead(t("scan.pasteTheLink"), t("scan.onTheComputerOpenAdmin"))
             JourneyField(t("scan.adminLink"), text: $model.link, prompt: "kybernow://", error: model.error, mono: true, starts: true) { model.open(link: model.link) }
@@ -171,6 +177,7 @@ private struct ComputerList: View {
     @ObservedObject var playstation: PlayStationStore
     /// Rien trouvé après quelques secondes : ce qu'il faut sur l'ordinateur.
     @State private var late = false
+    @Environment(\.listGate) private var gate
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -180,11 +187,13 @@ private struct ComputerList: View {
         VStack(alignment: .leading, spacing: 0) {
             if news.isEmpty, known.isEmpty, consoles.isEmpty {
                 JourneyWait(t("add.searchingThisNetwork"), late ? t("add.kybernowStationHasToBe") : nil)
+                    // La place du premier trouvé.
+                    .frame(minHeight: 78 * u, alignment: .topLeading)
             } else {
                 VStack(spacing: 8 * u) {
-                    ForEach(news) { n in FoundRow(name: n.name, detail: t("add.onThisNetwork")) { model.choose(n.candidate) } }
+                    ForEach(news) { n in FoundRow(name: n.name, detail: t("add.onThisNetwork")) { gate.run { model.choose(n.candidate) } } }
                     ForEach(consoles, id: \.hostID) { c in
-                        FoundRow(name: c.name, detail: t("add.onThisNetwork"), stele: true) { model.close(); playstation.pairing = PairTarget(found: c) }
+                        FoundRow(name: c.name, detail: t("add.onThisNetwork"), stele: true) { gate.run { model.close(); playstation.pairing = PairTarget(found: c) } }
                     }
                     ForEach(known, id: \.id) { h in KnownRow(host: h, picture: app.store.imagery.thumbnail(h.id)) }
                 }
@@ -193,21 +202,21 @@ private struct ComputerList: View {
             KNText(t("add.notInTheList"), .body(16, weight: 600, leading: 1.06), color: kn.textSecond).padding(.top, 22 * u).padding(.bottom, 8 * u).accessibilityAddTraits(.isHeader)
             VStack(spacing: 8 * u) {
                 HStack(spacing: 8 * u) {
-                    OptionRow(icon: .biais, paired: true, title: t("add.pasteALink"), text: t("add.theOneInAdminOn")) { model.pasteLink() }
-                    OptionRow(icon: .network, paired: true, title: t("add.enterAnAddress"), text: t("add.throughAVpnOrAnother")) { model.enterAddress() }
+                    OptionRow(icon: .biais, paired: true, title: t("add.pasteALink"), text: t("add.theOneInAdminOn")) { gate.run { model.pasteLink() } }
+                    OptionRow(icon: .network, paired: true, title: t("add.enterAnAddress"), text: t("add.throughAVpnOrAnother")) { gate.run { model.enterAddress() } }
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 8 * u) {
-                    OptionRow(icon: .accounts, paired: true, title: t("add.connectAnAccount"), text: t("add.yourComputersArriveByThemselves")) { model.signIn() }
-                    OptionRow(icon: .code, paired: true, title: t("add.joinWithACode"), text: t("add.someoneIsSharingOrLending")) { model.join() }
+                    OptionRow(icon: .accounts, paired: true, title: t("add.connectAnAccount"), text: t("add.yourComputersArriveByThemselves")) { gate.run { model.signIn() } }
+                    OptionRow(icon: .code, paired: true, title: t("add.joinWithACode"), text: t("add.someoneIsSharingOrLending")) { gate.run { model.join() } }
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.top, 24 * u)
         HStack(spacing: 26 * u) {
-            JourneyLink(t("add.addAPlaystationConsole")) { model.close(); app.addConsole() }
-            JourneyLink(lend("withAFriendAccount")) { model.borrow(nil) }
+            JourneyLink(t("add.addAPlaystationConsole")) { gate.run { model.close(); app.addConsole() } }
+            JourneyLink(lend("withAFriendAccount")) { gate.run { model.borrow(nil) } }
         }
         .padding(.top, 18 * u)
         .task { try? await Task.sleep(for: .seconds(6)); late = true }
@@ -277,13 +286,15 @@ private struct CheckComputer: View {
             VStack(alignment: .leading, spacing: 10 * u) {
                 KNText(t("checkComputer.onThisDevice"), .body(15), color: kn.muted)
                 FingerprintGroups(fingerprint: model.seen)
+                KNText(t("checkComputer.compareWithWhatAdminShows"), .body(15), color: kn.muted)
             }
             VStack(alignment: .leading, spacing: 10 * u) {
                 KNText(t("checkComputer.inAdmin"), .body(15), color: kn.muted)
                 VStack(alignment: .leading, spacing: 10 * u) {
                     kn.line.frame(height: 1).padding(.horizontal, -10 * u).padding(.top, 15 * u)
                     HStack(spacing: 7 * u) { ForEach(0..<3, id: \.self) { i in RoundedRectangle(cornerRadius: 2.5 * u).fill(i == 1 ? kn.accent : kn.lineStrong).frame(width: 34 * u, height: 5 * u) } }
-                    FingerprintGroups(fingerprint: model.seen, size: 13, mini: true)
+                    // Jamais l'empreinte reçue : les deux côtés seraient toujours identiques.
+                    FingerprintGroups(fingerprint: nil, size: 13, mini: true)
                 }
                 .padding(.horizontal, 10 * u).padding(.bottom, 10 * u)
                 .frame(width: 226 * u, alignment: .leading)
@@ -475,6 +486,7 @@ struct WelcomePage: View {
     @ObservedObject var accounts: AccountStore
     @ObservedObject var found: FoundComputers
     let layout: HomeLayout
+    @Environment(\.listGate) private var gate
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -514,9 +526,9 @@ struct WelcomePage: View {
             VStack(alignment: .leading, spacing: 8 * u) {
                 let news = found.newcomers(app.store)
                 if news.isEmpty { JourneyWait(t("add.searchingThisNetwork")).padding(.bottom, -8 * u) }
-                ForEach(news) { n in FoundRow(name: n.name, detail: t("welcomeScreen3.onThisNetwork")) { welcome.finish(); app.add(link: n.candidate) } }
-                OptionRow(icon: .code, title: t("welcomeScreen3.didAFriendGiveYou"), text: t("welcomeScreen3.enterItToOpenTheir")) { welcome.finish(); app.join() }.fixedSize(horizontal: false, vertical: true)
-                OptionRow(icon: .telecharger, title: t("welcomeScreen3.stationNotInstalledYet"), text: t("welcomeScreen3.wwwKybernowAppEnDownload"), trailing: .biais) { welcome.openStationDownload() }.fixedSize(horizontal: false, vertical: true)
+                ForEach(news) { n in FoundRow(name: n.name, detail: t("welcomeScreen3.onThisNetwork")) { gate.run { app.add(link: n.candidate) } } }
+                OptionRow(icon: .code, title: t("welcomeScreen3.didAFriendGiveYou"), text: t("welcomeScreen3.enterItToOpenTheir")) { gate.run { app.join() } }.fixedSize(horizontal: false, vertical: true)
+                OptionRow(icon: .telecharger, title: t("welcomeScreen3.stationNotInstalledYet"), text: t("welcomeScreen3.wwwKybernowAppEnDownload"), trailing: .biais) { gate.run { welcome.openStationDownload() } }.fixedSize(horizontal: false, vertical: true)
             }
             .padding(.top, 24 * u)
         }

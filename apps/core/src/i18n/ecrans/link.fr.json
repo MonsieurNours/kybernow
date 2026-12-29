@@ -417,7 +417,10 @@
       "imNotAtTheComputer": "Je ne suis pas devant l’ordinateur",
       "theRequestWasDeclinedOn": "La demande a été refusée sur {n}",
       "ifThatWasAMistake": "Si c’est une erreur, envoyez-en une autre et vérifiez que les deux codes sont les mêmes.",
-      "askForANewCode": "Demander un nouveau code"
+      "askForANewCode": "Demander un nouveau code",
+      "theRequestHasExpired": "La demande a expiré",
+      "nobodyAcceptedItInTime": "Personne ne l’a acceptée à temps sur {n}.",
+      "tooManyRequests": "Trop de demandes en peu de temps. Réessayez dans une minute."
     },
     "scan": {
       "scanTheQrCode": "Scannez le QR code",
@@ -444,7 +447,8 @@
       "inAdmin": "Dans Admin",
       "theyMatch": "Ce sont les mêmes",
       "theyreDifferent": "Ils sont différents",
-      "adminCallsThemTheFingerprint": "Admin les appelle l’empreinte. Vous ne les comparez qu’une fois."
+      "adminCallsThemTheFingerprint": "Admin les appelle l’empreinte. Vous ne les comparez qu’une fois.",
+      "compareWithWhatAdminShows": "Comparez avec ce qu’affiche Admin"
     },
     "wrongComputer": {
       "dontGoAnyFurther": "N’allez pas plus loin",
