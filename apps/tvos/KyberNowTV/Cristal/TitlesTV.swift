@@ -253,7 +253,9 @@ private struct TVHalo: ViewModifier {
             .background {
                 if on {
                     ZStack {
-                        r.inset(by: -10 * u).fill(KN.color(0xE3EDF0)).shadow(color: KN.color(0x05070A, 0.6), radius: 25 * u, y: 22 * u)
+                        // L'ombre est celle de la jaquette, pas de son contour.
+                        r.fill(.black).shadow(color: KN.color(0x05070A, 0.6), radius: 25 * u, y: 22 * u)
+                        r.inset(by: -10 * u).fill(KN.color(0xE3EDF0))
                         r.inset(by: -5 * u).fill(KN.color(0x05070A))
                     }
                 } else if shadow {
@@ -434,7 +436,7 @@ struct TVField: View {
         }
         .frame(width: width * u, height: height * u, alignment: .leading)
         .background { r.fill(ground ?? kn.band).overlay { r.strokeBorder(bad ? kn.bad : kn.lineStrong, lineWidth: bad ? 2 : 1) } }
-        .overlay { if on { RoundedRectangle(cornerRadius: 18 * u, style: .circular).strokeBorder(KN.color(0xE3EDF0), lineWidth: 4 * u).padding(-8 * u) } }
+        .overlay { if on { RoundedRectangle(cornerRadius: 22 * u, style: .circular).strokeBorder(KN.color(0xE3EDF0), lineWidth: 4 * u).padding(-8 * u) } }
         .clipShape(Rectangle().inset(by: -10 * u))
         .onChange(of: mine) { _, on in page.moved(id, on) }
     }

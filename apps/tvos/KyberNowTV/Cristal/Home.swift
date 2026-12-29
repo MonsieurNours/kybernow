@@ -63,7 +63,7 @@ struct TVHome: View {
                         .focusSection()
                     TVHero(hero: hero, board: board, welcome: welcome, app: app, wide: !withTitles, focus: $focus)
                         .padding(.leading, (withTitles ? 706 : 830) * u)
-                        .frame(width: 1920 - 96 * u, alignment: .leading)
+                        .frame(width: 1920 - 84 * u, alignment: .leading)
                         // Sur toute la largeur : haut, depuis les titres ou les ordinateurs, y mène avant le bandeau du haut.
                         .focusSection()
                         .padding(.top, top(hero) * u)
@@ -108,7 +108,7 @@ struct TVHome: View {
                 settle(place, facing: false, moving: true)
             }
             .onAppear {
-                settle(place, facing: (tv.shown ?? main(hero)) == "connect", moving: false)
+                settle(place, facing: (tv.shown ?? main(hero)) == main(hero) && hero.actions.first?.kind == .primary, moving: false)
                 // Un appui parti de la page d'avant ne choisit rien ici.
                 tv.settles()
                 welcome.showIfNeeded()
@@ -117,7 +117,7 @@ struct TVHome: View {
             .onChange(of: "\(app.vitrineFocus ?? "")|\(main(hero))|\(board.index)|\(app.vitrineInstant ?? 0)", initial: true) { _, _ in
                 guard TVVitrine.on else { return }
                 tv.shown = app.vitrineFocus ?? main(hero)
-                (state.level, state.title, state.shift, state.deep, state.kept) = (0, nil, 0, false, nil)
+                (state.level, state.title, state.shift, state.deep, state.kept, state.back) = (0, nil, 0, false, nil, nil)
                 focused(tv.shown!, true, hero: hero, place: place)
             }
             .onChange(of: withTitles) { _, _ in if TVVitrine.on { state.kept = nil; focused(tv.shown ?? "", true, hero: hero, place: place) } }
@@ -169,7 +169,7 @@ struct TVHome: View {
         state.title = title ? id : nil
         state.deep = id != first?.id
         if row { state.kept = id }
-        settle(place, facing: id == "connect", moving: true)
+        settle(place, facing: id == first?.id && first?.kind == .primary, moving: true)
     }
 
     /// La rangée a encore cet élément.
