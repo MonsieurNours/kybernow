@@ -109,6 +109,10 @@ New, depending on what the Station allows this device ([docs/droits.md](../../do
 | Controller test | Four player slots, the drawn controller that lights up, "Try every button" (the buttons then no longer drive the app; hold B for one second to finish), "Test rumble" (one motor, the other, both) |
 | Notice of Stations to update | A dialog; the same choices |
 
+**Startup** (`ui/home/Startup.kt`; [docs/mouvement.md](../../docs/mouvement.md), "Démarrage"): Android first shows the unlit block, in the system's theme, always dark on a TV; before Android 12, it is the window's background. The app shows the same picture in the same place until the block has drawn, then the block lights up and moves to its place while home appears: 640 ms, 560 on the first opening. Home responds as soon as it can be seen. Started from the Android TV row, the app opens the computer without showing home. Reduced motion: a 200 ms fade. "Reading your computers…", designed for a slow start, does not exist here: the list is read before the first frame.
+
+**Icon, banner and startup picture**: taken from `brand/v3/produits` at build time (`knResources`, `app/build.gradle.kts`). Nothing is copied into `res/`.
+
 **Showcase and bench**: `VitrineActivity` (Debug only) shows each screen with the mockups' data; [tests/maquettes](../../tests/maquettes/README.en.md) photographs and compares it (`node banc.mjs essaie android '…'`, `android-tablette`, `androidtv`). `PassageActivity` (Debug) plays the transition in front of a fake video and logs late frames and leftover views.
 
 **Trial APK next to the app**: `./gradlew :app:assembleEssai` (another identifier, another name, no self-update, signed with the debug key).

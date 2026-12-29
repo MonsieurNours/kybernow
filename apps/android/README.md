@@ -109,6 +109,10 @@ Nouveau, d'après ce que la Station permet à cet appareil ([docs/droits.md](../
 | Test des manettes | Quatre places de joueur, la manette dessinée qui s'allume, « Essayer toutes les touches » (les touches ne pilotent alors plus l'app ; garder B appuyé une seconde pour finir), « Faire vibrer » (un moteur, l'autre, les deux) |
 | Avis des Stations à mettre à jour | Une fenêtre ; les mêmes choix |
 
+**Démarrage** (`ui/home/Startup.kt` ; [docs/mouvement.md](../../docs/mouvement.md), « Démarrage ») : Android montre d'abord le bloc éteint, au thème du système, toujours sombre à la télé ; avant Android 12, c'est le fond de la fenêtre. L'app reprend la même image au même endroit jusqu'à ce que le bloc ait dessiné, puis il s'allume et rejoint sa place pendant que l'accueil paraît : 640 ms, 560 à la première ouverture. L'accueil répond dès qu'il se voit. Lancée depuis la rangée d'Android TV, l'app ouvre l'ordinateur sans montrer l'accueil. Mouvement réduit : un fondu de 200 ms. « Lecture de vos ordinateurs… », prévu pour un démarrage lent, n'existe pas ici : la liste est lue avant la première image.
+
+**Icône, bannière et image de démarrage** : prises dans `brand/v3/produits` à la construction (`knResources`, `app/build.gradle.kts`). Rien n'est copié dans `res/`.
+
 **Vitrine et banc** : `VitrineActivity` (Debug seulement) montre chaque écran avec les données des maquettes ; [tests/maquettes](../../tests/maquettes/README.md) la photographie et compare (`node banc.mjs essaie android '…'`, `android-tablette`, `androidtv`). `PassageActivity` (Debug) joue le passage devant une fausse vidéo et écrit au journal les images en retard et les vues restantes.
 
 **APK d'essai à côté de l'app** : `./gradlew :app:assembleEssai` (autre identifiant, autre nom, sans mise à jour automatique, signé par la clé de débogage).

@@ -1,22 +1,9 @@
 package fr.leslignesclaires.kybernow
 
-import androidx.lifecycle.lifecycleScope
-import fr.leslignesclaires.kybernow.core.Core
-import fr.leslignesclaires.kybernow.playstation.PsConsole
-import fr.leslignesclaires.kybernow.playstation.PsRemote
-import fr.leslignesclaires.kybernow.playstation.PsStatus
-import fr.leslignesclaires.kybernow.session.PsSessionActivity
-import fr.leslignesclaires.kybernow.ui.playstation.PsHomeActions
-import fr.leslignesclaires.kybernow.ui.settings.ConsoleSettingsScreen
-import kotlinx.coroutines.launch
-
 import android.content.Intent
-import fr.leslignesclaires.kybernow.session.Handovers
-import fr.leslignesclaires.kybernow.session.noTransition
-import fr.leslignesclaires.kybernow.ui.connection.PasswordRoute
-import fr.leslignesclaires.kybernow.ui.connection.ReinstalledRoute
-import fr.leslignesclaires.kybernow.ui.home.HomeBlock
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -31,58 +18,79 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import fr.leslignesclaires.kybernow.block.CrystalBlockView
 import fr.leslignesclaires.kybernow.core.Accounts
-import fr.leslignesclaires.kybernow.core.FormFactor
-import fr.leslignesclaires.kybernow.ui.account.AccountCodeScreen
-import fr.leslignesclaires.kybernow.ui.account.AccountRelayScreen
-import fr.leslignesclaires.kybernow.ui.account.LocalLastRelay
 import fr.leslignesclaires.kybernow.core.BorrowAsk
+import fr.leslignesclaires.kybernow.core.Core
+import fr.leslignesclaires.kybernow.core.FormFactor
 import fr.leslignesclaires.kybernow.core.Lend
 import fr.leslignesclaires.kybernow.core.LendInvite
 import fr.leslignesclaires.kybernow.core.Loan
 import fr.leslignesclaires.kybernow.core.Share
 import fr.leslignesclaires.kybernow.core.ShareFound
 import fr.leslignesclaires.kybernow.core.ShareLink
+import fr.leslignesclaires.kybernow.core.Welcome
+import fr.leslignesclaires.kybernow.model.Gamepads
 import fr.leslignesclaires.kybernow.model.Host
+import fr.leslignesclaires.kybernow.playstation.PsConsole
+import fr.leslignesclaires.kybernow.playstation.PsRemote
+import fr.leslignesclaires.kybernow.playstation.PsStatus
+import fr.leslignesclaires.kybernow.session.Handovers
+import fr.leslignesclaires.kybernow.session.PsSessionActivity
 import fr.leslignesclaires.kybernow.session.SessionActivity
+import fr.leslignesclaires.kybernow.session.noTransition
 import fr.leslignesclaires.kybernow.tv.TvChannel
-import androidx.compose.ui.Modifier
 import fr.leslignesclaires.kybernow.ui.AppFrame
 import fr.leslignesclaires.kybernow.ui.AppModel
-import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
-import fr.leslignesclaires.kybernow.ui.home.HomeBlockSurface
-import fr.leslignesclaires.kybernow.ui.home.rememberHomeBlock
 import fr.leslignesclaires.kybernow.ui.AutoTestActions
 import fr.leslignesclaires.kybernow.ui.AutoTestPanel
-import androidx.compose.runtime.collectAsState
 import fr.leslignesclaires.kybernow.ui.KnTheme
 import fr.leslignesclaires.kybernow.ui.StationNoticeActions
 import fr.leslignesclaires.kybernow.ui.StationNoticePanel
+import fr.leslignesclaires.kybernow.ui.account.AccountCodeScreen
+import fr.leslignesclaires.kybernow.ui.account.AccountRelayScreen
+import fr.leslignesclaires.kybernow.ui.account.LocalLastRelay
 import fr.leslignesclaires.kybernow.ui.add.AddHostScreen
 import fr.leslignesclaires.kybernow.ui.add.PairingLink
 import fr.leslignesclaires.kybernow.ui.add.Target
+import fr.leslignesclaires.kybernow.ui.connection.PasswordRoute
+import fr.leslignesclaires.kybernow.ui.connection.ReinstalledRoute
+import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
 import fr.leslignesclaires.kybernow.ui.gamepads.GamepadsScreen
-import fr.leslignesclaires.kybernow.model.Gamepads
 import fr.leslignesclaires.kybernow.ui.gamepads.PadMonitor
 import fr.leslignesclaires.kybernow.ui.home.HomeActions
+import fr.leslignesclaires.kybernow.ui.home.HomeBlock
+import fr.leslignesclaires.kybernow.ui.home.HomeBlockSurface
 import fr.leslignesclaires.kybernow.ui.home.HomeScreen
-import fr.leslignesclaires.kybernow.ui.share.JoinScreen
-import fr.leslignesclaires.kybernow.core.Welcome
-import fr.leslignesclaires.kybernow.ui.welcome.WelcomeActions
+import fr.leslignesclaires.kybernow.ui.home.Startup
+import fr.leslignesclaires.kybernow.ui.home.StartupClock
+import fr.leslignesclaires.kybernow.ui.home.StartupCover
+import fr.leslignesclaires.kybernow.ui.home.rememberHomeBlock
+import fr.leslignesclaires.kybernow.ui.home.startupReveal
 import fr.leslignesclaires.kybernow.ui.home.tint
+import fr.leslignesclaires.kybernow.ui.playstation.PsHomeActions
+import fr.leslignesclaires.kybernow.ui.settings.AppSettingsScreen
+import fr.leslignesclaires.kybernow.ui.settings.ConsoleSettingsScreen
+import fr.leslignesclaires.kybernow.ui.settings.HostSettingsScreen
+import fr.leslignesclaires.kybernow.ui.share.JoinScreen
 import fr.leslignesclaires.kybernow.ui.start.Arrival
 import fr.leslignesclaires.kybernow.ui.start.AwayQuestion
 import fr.leslignesclaires.kybernow.ui.start.ConnectedPage
 import fr.leslignesclaires.kybernow.ui.start.ManagePage
 import fr.leslignesclaires.kybernow.ui.start.WelcomePages
+import fr.leslignesclaires.kybernow.ui.welcome.WelcomeActions
 import fr.leslignesclaires.kybernow.ui.welcome.WelcomeUi
-import fr.leslignesclaires.kybernow.ui.settings.AppSettingsScreen
-import fr.leslignesclaires.kybernow.ui.settings.HostSettingsScreen
+import kotlinx.coroutines.launch
 
 /** Les écrans hors session. */
 sealed class Route {
@@ -175,6 +183,10 @@ sealed class Route {
 
 class MainActivity : AppCompatActivity() {
     private val model: AppModel by viewModels()
+    /** Le démarrage en cours ; nul quand l'écran est recréé. */
+    private var startup by mutableStateOf<Startup?>(null)
+    /** L'ordinateur à ouvrir dès le lancement (rangée d'Android TV) : quand le bloc est posé. */
+    private var toOpen: Host? = null
     /** Le bloc de l'accueil : la session le reprend au même endroit, et le rend au retour. */
     private var homeBlock: HomeBlock? = null
     private var route by mutableStateOf<Route>(Route.Home)
@@ -189,6 +201,8 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // L'app montre elle-même l'image du système : celle-ci s'en va d'un coup, sans fondu.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) splashScreen.setOnExitAnimationListener { it.remove() }
         // Recréée (langue changée…) : le lien qui l'avait ouverte est déjà traité, il ne se rejoue pas (AND-24).
         if (savedInstanceState == null) handle(intent)
         else Route.restore(savedInstanceState.getString("route"))?.let { route = it }
@@ -196,6 +210,8 @@ class MainActivity : AppCompatActivity() {
         // Au premier lancement, et une fois après la mise à jour qui l'apporte, sans compte : l'accueil en trois écrans
         // (pas par-dessus un lien qui ouvre un autre écran).
         if (route == Route.Home && app.welcome.shouldShow(app.accounts.accounts.value.isNotEmpty())) route = Route.Welcome()
+        if (savedInstanceState == null && app.form != FormFactor.TV) app.appearance.tellSystem()
+        if (savedInstanceState == null) startup = Startup(if (toOpen != null) CrystalBlockView.Startup.Title else if (route is Route.Welcome || app.hosts.hosts.value.isEmpty()) CrystalBlockView.Startup.First else CrystalBlockView.Startup.Normal)
         // Les avis brefs des comptes (« Connecté à {compte}. », « Ce compte a été déconnecté de cet appareil… »).
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -232,6 +248,12 @@ class MainActivity : AppCompatActivity() {
                     homeBlock = block
                     Box(Modifier.fillMaxSize().background(LocalCristal.current.background)) {
                         HomeBlockSurface(block)
+                        // L'image fixe de la fenêtre ne sert qu'au lancement : ensuite, une couleur unie (une fenêtre qu'on agrandit la montre).
+                        val ground = LocalCristal.current.background.toArgb()
+                        LaunchedEffect(ground, startup?.covered != true) { if (startup?.covered != true) window.setBackgroundDrawable(ColorDrawable(ground)) }
+                        startup?.let { StartupClock(it, block) }
+                        LaunchedEffect(startup?.covered == false) { if (startup?.covered == false) toOpen?.let { toOpen = null; connect(it) } }
+                        Box(Modifier.fillMaxSize().startupReveal(startup)) {
                         if (route == Route.Home) HomeScreen(
                         model,
                         HomeActions(
@@ -335,7 +357,7 @@ class MainActivity : AppCompatActivity() {
                             is Route.ManageAccount -> {
                                 val accounts by app.accounts.accounts.collectAsState()
                                 val a = accounts.firstOrNull { it.key == r.key }
-                                if (a == null) androidx.compose.runtime.LaunchedEffect(Unit) { route = r.back }
+                                if (a == null) LaunchedEffect(Unit) { route = r.back }
                                 else ManagePage(block, Accounts.summary(a), signOut = { app.accounts.signOut(a.key); route = r.back }, back = { route = r.back })
                             }
                             Route.Gamepads -> {
@@ -348,6 +370,8 @@ class MainActivity : AppCompatActivity() {
                             }
                             Route.Home -> {}
                         }
+                        }
+                        startup?.let { StartupCover(it) }
                         // « Hors de chez vous ? » (sans compte), par-dessus l'accueil.
                         AwayQuestion(
                             awayHint?.first?.name,
@@ -387,7 +411,7 @@ class MainActivity : AppCompatActivity() {
         val app = KyberNowApp.instance
         val accounts by app.accounts.accounts.collectAsState()
         // Un compte de plus qu'à l'ouverture : la connexion a réussi, l'accueil se termine (ses ordinateurs arrivent).
-        androidx.compose.runtime.LaunchedEffect(accounts.size) { if (accounts.size > r.accounts) finishWelcome(Route.Home) }
+        LaunchedEffect(accounts.size) { if (accounts.size > r.accounts) finishWelcome(Route.Home) }
         val announced by model.announced.collectAsState()
         val signingIn by app.accounts.signingIn.collectAsState()
         var attempt by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
@@ -469,7 +493,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         TvChannel.hostIdOf(data)?.let { id ->
-            KyberNowApp.instance.hosts.get(id)?.let { connect(it) }
+            KyberNowApp.instance.hosts.get(id)?.let { if (homeBlock == null) toOpen = it else connect(it) }
             return
         }
         // `kybernow://join?host=…&port=…&fp=…&code=…` : « Rejoindre avec un code », la Station et le code remplis.

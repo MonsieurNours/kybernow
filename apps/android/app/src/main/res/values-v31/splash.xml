@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12 et après : l'écran de démarrage du système, le bloc dans le cercle qu'il laisse voir. -->
+    <style name="Theme.KyberNow" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@drawable/splash_window</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">@bool/splash_light</item>
+        <item name="android:windowLightNavigationBar">@bool/splash_light</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:windowSplashScreenBackground">@color/kn_splash_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/kn_splash_block</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
+    </style>
+</resources>

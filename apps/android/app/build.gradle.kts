@@ -122,8 +122,18 @@ val knAssets by tasks.registering(Gather::class) {
     from.from(plan.map { it.values.flatten() })
 }
 val knResources by tasks.registering(Gather::class) {
-    val drawables = repository.resolve("brand/v3/produits/android/res/drawable")
-    plan.set(mapOf("drawable" to drawables.listFiles { f -> f.name.startsWith("kn_mark_link_") || f.name.startsWith("kn_mark_kybernow_") || f.name.startsWith("kn_logo_") }.orEmpty().sorted()))
+    val brand = repository.resolve("brand/v3/produits/android/res")
+    val splash = repository.resolve("brand/v3/produits/demarrage/android/res")
+    fun files(dir: File) = dir.listFiles { f -> f.isFile && !f.name.startsWith(".") }.orEmpty().sorted()
+    val marks = listOf("kn_mark_link_", "kn_mark_kybernow_", "kn_logo_", "ic_launcher_")
+    // Symboles, logos, icône et bannière de la 0.90 ; l'image fixe du démarrage, claire, sombre et pour la télé.
+    plan.set(
+        splash.listFiles { f -> f.isDirectory }.orEmpty().sorted().associate { it.name to files(it) } + mapOf(
+            "drawable" to files(brand.resolve("drawable")).filter { f -> marks.any(f.name::startsWith) },
+            "drawable-xhdpi" to files(brand.resolve("drawable-xhdpi")) + files(splash.resolve("drawable-xhdpi")),
+            "mipmap-anydpi-v26" to files(brand.resolve("mipmap-anydpi-v26")),
+        ),
+    )
     from.from(plan.map { it.values.flatten() })
 }
 androidComponents.onVariants { v ->
