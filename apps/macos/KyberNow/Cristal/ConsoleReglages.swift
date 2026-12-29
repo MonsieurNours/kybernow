@@ -233,7 +233,7 @@ struct ConsoleSettingsPage: View {
                 }
                 .scrollIndicators(Available.everything ? .hidden : .automatic)
                 .onChange(of: aimed) { _, a in if let a { withAnimation { proxy.scrollTo(a, anchor: .center) } } }
-                .onAppear { if scrolled > 0 { proxy.scrollTo(scrolled == 1 ? "dpad_up" : "souris", anchor: scrolled == 1 ? .top : .bottom) } }
+                .onAppear { if scrolled > 0 { proxy.scrollTo(scrolled == 1 ? "r1" : "souris", anchor: scrolled == 1 ? UnitPoint(x: 0, y: 26 / 508) : .bottom) } }
             }
             .frame(width: 392 * u)
         }
@@ -356,8 +356,8 @@ private struct ConsoleRow<Control: View>: View {
             }
         }
         .padding(.vertical, 10 * u).padding(.top, 1).frame(minHeight: 66 * u)
-        .overlay(alignment: .top) { kn.line.frame(height: 1) }
         .padding(.leading, inset ? 20 * u : 0)
+        .overlay(alignment: .top) { kn.line.frame(height: 1) }
         .accessibilityElement(children: .contain).knItem()
     }
 }
