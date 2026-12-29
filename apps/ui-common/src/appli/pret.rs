@@ -1,6 +1,7 @@
 //! Le prêt à l'écran : la vue montrée, ce qui s'y tape, et ce qui se demande à l'app ([`LoanAsk`]). L'app décide de la
 //! suite, sauf ce qui ne regarde que l'écran : ouvrir ou fermer une fenêtre, choisir une app du lanceur, confirmer.
 
+use super::parcours::GUARD;
 use super::{Mode, Order, Ui, bloc};
 use crate::cristal::{Html, NONE, Window};
 use crate::vues::Place as Device;
@@ -58,8 +59,9 @@ pub enum LoanAsk {
 pub struct LoanPage {
     pub view: View,
     pub loan: Loan,
-    /// La vue est là depuis.
+    /// La vue est là depuis, avec cette demande.
     since: f64,
+    request: String,
 }
 
 /// Le temps de lire « Bonne partie » avant l'image.
@@ -75,7 +77,8 @@ impl Ui {
         let before = self.loan.as_ref().filter(|_| self.mode == Mode::Lend).map(|p| (p.view, p.since));
         let same = before.is_some_and(|b| b.0 == view);
         let picture = loan.picture.clone();
-        self.loan = Some(LoanPage { view, loan, since: if same { before.unwrap().1 } else { self.now } });
+        let request = if same { self.loan.as_ref().map(|p| p.request.clone()).unwrap_or_default() } else { loan.request.clone() };
+        self.loan = Some(LoanPage { view, loan, since: if same { before.unwrap().1 } else { self.now }, request });
         if same { return }
         self.close_all();
         self.journey = None;
@@ -134,6 +137,12 @@ impl Ui {
         if p.view.over_video() { self.mode = Mode::Session } else { self.go_home() }
     }
 
+    /// Une autre demande a pris la place de la première : ses réponses attendent un peu, elles aussi.
+    pub(super) fn watch_loan(&mut self) {
+        let now = self.now;
+        if let Some(p) = self.loan.as_mut().filter(|p| p.request != p.loan.request) { (p.request, p.since) = (p.loan.request.clone(), now) }
+    }
+
     fn lend(&mut self, a: LoanAsk) {
         self.orders.push(Order::Lend(a));
     }
@@ -156,7 +165,7 @@ impl Ui {
         let l = &mut p.loan;
         let i = value.parse::<usize>().unwrap_or(0);
         // Une demande arrive sans prévenir : un appui déjà parti n'y répond pas.
-        if matches!(v, View::Request | View::Slot | View::NoticeRequest | View::NoticeSlot) && self.now < p.since + super::ASK_GUARD { return true }
+        if matches!(v, View::Request | View::Slot | View::NoticeRequest | View::NoticeSlot) && self.now < p.since + GUARD { return true }
         match name {
             "champ" => {}
             "station" => if let Some(n) = l.near.get(i) { (l.address, l.wrong, l.told) = (n.1.clone(), false, None); self.sound("notch") },

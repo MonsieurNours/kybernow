@@ -126,8 +126,11 @@ pub struct Loan {
     pub clock: String,
     /// Quand finit ce qui se décompte, à l'heure de l'app (millisecondes).
     pub ends: Option<f64>,
-    /// Ce qui vient de se passer, chez l'hôte : une demande refusée, expirée, un créneau annulé.
+    /// Ce qui vient de se passer, chez l'hôte : une demande refusée, expirée, un créneau annulé ; sur une demande, pourquoi
+    /// la réponse n'est pas partie.
     pub said: String,
+    /// Ce qui désigne la demande montrée : une autre à sa place attend comme si elle arrivait.
+    pub request: String,
     /// D'où vient la demande : « iPhone · hors de chez vous ».
     pub from: String,
     pub apps: Vec<App>,
@@ -288,7 +291,7 @@ fn segment(name: &str, act: &str, values: &str, on: usize) -> Html {
     html!("<div class=\"h-seg\"><span>{}</span>{}</div>", name, choix(name, &list(&format!("settings.lend.{values}")), Some(on), act, ""))
 }
 fn request(l: &Loan, left: u32) -> Html {
-    html!("<p class=\"h-etat\">{}<span class=\"d2\">{}</span></p><h2>{}</h2><p>{}</p>{}{}<div class=\"h-bts\">{}{}</div>", voyant("veille"), l.from, l.v("wantsToBorrowTheComputer"), t("ifYouAcceptYourSession"), l.told.as_ref().map(|t| html!("<p>{}</p>", t)), time(left as f64 / 120.0, ""), big(tx("system.request.accept"), "accepter"), bt(tx("system.request.decline"), "refuser", "gr", ""))
+    html!("<p class=\"h-etat\">{}<span class=\"d2\">{}</span></p><h2>{}</h2><p>{}</p>{}{}{}<div class=\"h-bts\">{}{}</div>", voyant("veille"), l.from, l.v("wantsToBorrowTheComputer"), t("ifYouAcceptYourSession"), l.told.as_ref().map(|t| html!("<p>{}</p>", t)), when(!l.said.is_empty(), || html!("<p class=\"p-err\" role=\"alert\">{}</p>", l.said)), time(left as f64 / 120.0, ""), main_bt(l, tx("system.request.accept"), "accepter"), super::bt_off(tx("system.request.decline"), "refuser", "gr", "", l.busy))
 }
 fn slot(l: &Loan, left: u32) -> Html {
     html!("<p class=\"h-etat\">{}<b>{}</b></p><h2>{}</h2><p>{}</p>{}<div class=\"h-bts\">{}{}</div>", voyant("veille"), l.v("sTimeSlot"), l.at("theComputerIsLentTo", &clock(left)), if has(Fonction::PasCetteFois) { t("yourSessionWillCloseNot") } else { tr("Votre session se fermera.", "Your session will close.") }, time(left as f64 / 120.0, ""), big(t("gotIt"), "compris"), when(has(Fonction::PasCetteFois), || bt(t("notThisTime"), "pasfois", "gr", "")))

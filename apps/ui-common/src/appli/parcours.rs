@@ -17,7 +17,7 @@ pub struct Journey {
 }
 
 /// Le temps de voir qu'une page, ou sa liste, vient de changer : un clic parti avant n'y choisit rien.
-const GUARD: f64 = 500.0;
+pub(super) const GUARD: f64 = 500.0;
 
 fn ids(f: &Form) -> Vec<String> {
     f.found.iter().map(|c| c.id.clone()).collect()

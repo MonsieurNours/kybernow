@@ -88,8 +88,8 @@ fn add(app: &App, mut f: Form) -> Option<(View, Form)> {
             if !a.busy { f.error = a.message.clone().unwrap_or_default() }
             View::A5
         }
-        AddStep::Verify { .. } if a.differs => View::A7,
-        AddStep::Verify { address, fingerprint, .. } => {
+        AddStep::Verify { .. } | AddStep::FriendVerify { .. } if a.differs => View::A7,
+        AddStep::Verify { address, fingerprint, .. } | AddStep::FriendVerify { address, fingerprint, .. } => {
             f.name = app.found.iter().find(|x| x.address == *address).map_or_else(|| address.clone(), |x| x.name.clone());
             f.now = kybernow_rules::fingerprint::short(fingerprint).split([' ', '-', ':']).filter(|g| !g.is_empty()).map(String::from).collect();
             View::A6
@@ -255,7 +255,12 @@ pub fn obey(app: &mut App, act: &str, value: &str, quality: usize) -> Vec<Action
             (app.add.only, app.add.name) = (only, name);
             vec![Action::StopPairing, Action::StartPairing]
         }
-        (Screen::Add, "va", "a7") => { app.add.differs = true; Vec::new() }
+        (Screen::Add, "va", "a7") => {
+            app.add.differs = true;
+            // Ce n'est pas lui : le mot de passe tapé pour lui s'oublie.
+            if let AddStep::FriendVerify { .. } = app.add.step { app.friend = Default::default() }
+            Vec::new()
+        }
         (Screen::Add, "va", "a8") => t(app, Target::VerifyOk),
         (Screen::Add, "relier", _) => {
             app.go(Screen::Home);

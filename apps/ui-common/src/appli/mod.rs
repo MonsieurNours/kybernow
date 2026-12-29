@@ -1890,6 +1890,7 @@ impl Ui {
     pub fn update(&mut self, win: &mut Window, now: f64) {
         self.tick(now);
         self.watch_list();
+        self.watch_loan();
         win.mark_focus = !self.desk() && (self.mode == Mode::Journey || self.case.is_some() || self.typing.is_some()) || self.loan_view() == Some(crate::vues::pret::View::Launcher);
         for _ in 0..3 {
             let h = self.html();
