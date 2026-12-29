@@ -102,6 +102,7 @@ pub struct FakeStation {
     pub headers: Arc<Mutex<Vec<StreamHeader>>>,
     /// La cible de chaque flux UDP demandé (`None` : Kyber).
     pub flow_targets: Arc<Mutex<Vec<Option<ConsoleTarget>>>>,
+    pub flow_holders: Arc<Mutex<Vec<Option<String>>>>,
     pub udp_echo: SocketAddr,
     /// Les `attached` reçus du relais (comptes KyberNow).
     pub attached: Arc<Mutex<Vec<kybernow_tunnel::msg::Attached>>>,
@@ -267,6 +268,8 @@ pub fn fake_station_with(identity: Arc<StationIdentity>, relay: RelayAddr, roots
     let seen = headers.clone();
     let flow_targets = Arc::new(Mutex::new(Vec::new()));
     let targets = flow_targets.clone();
+    let flow_holders = Arc::new(Mutex::new(Vec::new()));
+    let holders = flow_holders.clone();
     let attached = Arc::new(Mutex::new(Vec::new()));
     let detached = Arc::new(AtomicU32::new(0));
     let (got_attached, got_detached) = (attached.clone(), detached.clone());
@@ -326,6 +329,7 @@ pub fn fake_station_with(identity: Arc<StationIdentity>, relay: RelayAddr, roots
                 }
                 Incoming::Flow(req) => {
                     targets.lock().unwrap().push(req.console.clone());
+                    holders.lock().unwrap().push(req.holder.clone());
                     if let Some(c) = req.console.clone() {
                         if c.host_id != CONSOLE {
                             req.refuse("console_unknown");
@@ -349,7 +353,7 @@ pub fn fake_station_with(identity: Arc<StationIdentity>, relay: RelayAddr, roots
             }
         }
     });
-    FakeStation { agent, identity, admin_fp: admin.fp, headers, flow_targets, udp_echo: udp_echo_addr, attached, checks, detached, station_roots, tasks: vec![task, echo_task] }
+    FakeStation { agent, identity, admin_fp: admin.fp, headers, flow_targets, flow_holders, udp_echo: udp_echo_addr, attached, checks, detached, station_roots, tasks: vec![task, echo_task] }
 }
 
 impl FakeStation {

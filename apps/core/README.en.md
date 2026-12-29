@@ -21,6 +21,7 @@ The core depends on no system: nothing in it calls AppKit, UIKit, Win32 or Core 
 | `src/share.rs` | KyberNow Share (below): roles, exchange with Admin, link and code, format check, the sharing Station looked for on the network (`join`) |
 | `src/recording.rs` | Session recording ([docs/enregistrement.en.md](../../docs/enregistrement.en.md)): the state read in the heartbeats (host and guest, `recording`), `Platform::on_recording` (when it changes, with link-ui's brief notice), the Station's time (`clock`, “02:14”), the texts of the bar, the tiles and the icon menu (`label`, `tooltip`, `tile`, `menu_item`, `ui_json` for the bridges), `Console::recording` (start, stop) and its refusals (`RecordingError::text`); tested (`cargo test -p kybernow-core recording`, `… enregistrement`) |
 | `src/idle.rs` | Inactive sessions ([docs/sessions-inactives.en.md](../../docs/sessions-inactives.en.md)): the heartbeat exchange and the texts of the notice and the end; what counts as an action is in `src/input/presence.rs` |
+| `src/near.rs` | Nearby devices ([docs/ecran-en-plus.en.md](../../docs/ecran-en-plus.en.md)): introducing itself to the computers and waiting for a request (`Watch`), asking, answering, seeing and removing the Station's consents, and those kept on the device (`Consents`); every call signed (`src/signed.rs`) |
 | `src/titles.rs` | Games and apps on the home screen ([docs/titres.en.md](../../docs/titres.en.md)): a computer's list, the row, the search, the wording, the copy kept on the device (`Store`), the settings; `SessionParams::title` and `Platform::on_title`; `call_json` for the bridges |
 | `src/screens.rs` | Multiple displays (below): the device's displays, plan of the virtual displays (resolution, refresh rate, layout on the Windows desktop) |
 | `src/latency.rs` | End-to-end latency, Kyber's clock |
@@ -385,6 +386,10 @@ Texts: [docs/link-ui.en.md](../../docs/link-ui.en.md), “Statistics”; bitrate
 - **In each app**: under “Bitrate” in the statistics, the “Target bitrate” line with this text, and on the bitrate graph a line at `bitrate` (second by second, like the graph). Nothing without `target`.
 - **Bridges.** C: `KnSecond.has_target`, `target_bitrate`, `target_profile`, `target_reason` (`KN_TARGET_AUTO` 0, `LOWERED` 1, `MANUAL` 2, `PYROWAVE_PAUSED` 3, `APP_CAPPED` 4, `FALLBACK` 5 = `TargetReason::code`), `char *kn_target_bitrate_text(uint32_t bitrate, uint32_t profile, uint32_t reason)`, `char *kn_target_bitrate_label(void)`. JNI: values 22, 23, 24 of `onSecond` (bitrate, profile bitrate, reason; -1 without), `Native.targetBitrateText(bitrate: Long, profile: Long, reason: Int): String?`, `Native.targetBitrateLabel(): String` (to declare in `Native.kt`). Windows, Linux, webOS: the Rust struct.
 - **Tests**: `cargo test -p kybernow-core debit_vise` (reasons, precedence, FR and EN texts) and `… debit_automatique` (the session: Auto, lowered, fallback, app cap, by hand, PyroWave paused), `… image_de_l_invite` (no target bitrate on the host's picture).
+
+## Upscaling the received picture (`src/upscale.rs`)
+
+When to upscale the picture to the screen's size, how sharp, when to give up and when to say so: [docs/agrandissement.en.md](../../docs/agrandissement.en.md). A pure rule, with no clock or graphics chip, for computers and consoles; the app provides the upscaler.
 
 ## Feedback channel (`src/latency.rs`, `src/adaptive.rs`, `src/session.rs`)
 

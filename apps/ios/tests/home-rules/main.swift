@@ -39,6 +39,14 @@ check(!HomeRules.forgets(since: start, now: start.addingTimeInterval(119)), "il 
 check(HomeRules.forgets(since: start, now: start.addingTimeInterval(121)), "deux minutes : oublié")
 check(HomeRules.forgets(since: start, now: start.addingTimeInterval(3600)), "une heure après : jamais de session seule")
 
+// Une réponse qui tarde n'ouvre rien si la personne est partie ailleurs.
+let (one, two) = (UUID(), UUID())
+let asked = HomePlace(page: "accueil", selected: one, covered: false)
+check(asked == HomePlace(page: "accueil", selected: one, covered: false), "restée devant le même ordinateur : la réponse compte")
+check(asked != HomePlace(page: "accueil", selected: two, covered: false), "passée à un autre ordinateur")
+check(asked != HomePlace(page: "accueil", selected: one, covered: true), "les réglages, une feuille ou un parcours ouverts")
+check(asked != HomePlace(page: "mot de passe", selected: one, covered: false), "une autre page")
+
 // Un ordinateur prêté : ni rangée de titres, ni session.
 check(!HomeRules.showsTitles(available: true, lent: true), "pas de rangée")
 check(HomeRules.showsTitles(available: true, lent: false), "la rangée, sinon")
@@ -54,8 +62,8 @@ check(HomeRules.index(["a", "c"], selected: "b", last: 1) == 1, "au milieu : mê
 check(HomeRules.index(["a", "b"], selected: nil, last: 1) == 0, "rien de choisi : le premier")
 check(HomeRules.index([String](), selected: "a", last: 3) == 0, "plus personne")
 
-// Couché : une partie sur console ; pour un ordinateur, la session décide.
-check(HomeRules.locksLandscape(session: false, console: true) == true, "console couchée")
+// Couché : la session ou la partie décide.
+check(HomeRules.locksLandscape(session: false, console: true) == nil, "une partie garde son verrou")
 check(HomeRules.locksLandscape(session: true, console: false) == nil, "la manette à l'écran garde son verrou")
 check(HomeRules.locksLandscape(session: false, console: false) == false, "à l'accueil, comme on le tient")
 

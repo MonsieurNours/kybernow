@@ -60,6 +60,35 @@ fn view(id: &str, utc_offset: i64) -> Value {
     v
 }
 
+/// Les quatre derniers jeux et apps ouverts, tous ordinateurs confondus, pour l'icône : seulement là où cet appareil peut
+/// les lancer. Relu toutes les dix secondes au plus : un panneau ouvert se redessine chaque seconde.
+pub(super) fn recents(computers: &[crate::menu::Computer]) -> Vec<crate::menu::Recent> {
+    type Kept = (std::time::Instant, String, Vec<crate::menu::Recent>);
+    static KEPT: std::sync::Mutex<Option<Kept>> = std::sync::Mutex::new(None);
+    let key = computers.iter().map(|c| format!("{} {} {}", c.id, c.name, c.lent.is_some())).collect::<Vec<_>>().join("\n");
+    let mut kept = KEPT.locked();
+    if let Some((at, k, list)) = kept.as_ref()
+        && *k == key
+        && at.elapsed() < std::time::Duration::from_secs(10)
+    {
+        return list.clone();
+    }
+    let mut all = Vec::new();
+    for c in computers.iter().filter(|c| c.lent.is_none() && c.watch.as_ref().is_none_or(|w| !w.only)) {
+        let Some(list) = store().load(&c.id).filter(|t| t.show && t.can_launch) else { continue };
+        for t in &list.titles {
+            let Some(opened) = t.opened else { continue };
+            let drawn = titles::drawn(&t.name);
+            let image = t.image.as_deref().filter(|i| store().image(&c.id, i).is_some()).map(|i| format!("http://{}.localhost/titre/{}/{i}", super::IMAGE_SCHEME, c.id));
+            all.push((opened.at, crate::menu::Recent { computer: c.id.clone(), on: c.name.clone(), title: t.id.clone(), name: t.name.clone(), image, initials: drawn.initials, tint: drawn.tint }));
+        }
+    }
+    all.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+    let list: Vec<_> = all.into_iter().take(4).map(|(_, r)| r).collect();
+    *kept = Some((std::time::Instant::now(), key, list.clone()));
+    list
+}
+
 /// La rangée et « Tout voir » de cet ordinateur. `utc_offset` : en secondes, pour « hier ».
 #[tauri::command(async)]
 pub fn titles_view(id: String, utc_offset: i64) -> Value {

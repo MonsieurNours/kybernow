@@ -32,7 +32,6 @@ import fr.leslignesclaires.kybernow.model.PadLink
 import fr.leslignesclaires.kybernow.model.Mic
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import java.util.concurrent.atomic.AtomicLong
 
@@ -332,6 +331,8 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
      * toujours pour une Station qui n'enregistre pas (ni bouton, ni pastille, ni tuile).
      */
     val recording = MutableStateFlow<RecordingState?>(null)
+    /** Quelqu'un demande à rejoindre ou à emprunter : l'identifiant de sa demande (Toc toc). */
+    @Volatile var onRequest: ((String) -> Unit)? = null
     /** L'horloge du temps de l'enregistrement (ms, monotone) ; les essais en donnent une. */
     internal var clockMs: () -> Long = { android.os.SystemClock.elapsedRealtime() }
 
@@ -552,6 +553,19 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         }
     }
 
+    /** Capteurs et lumière des manettes (docs/dualsense.md) : posé par l'activité, qui tient la session. */
+    @Volatile var padExtras: fr.leslignesclaires.kybernow.model.PadExtras? = null
+
+    override fun onPadLight(pad: Int, color: Int) {
+        val p = gamepads.pads.value.firstOrNull { it.slot == pad && !it.onScreen } ?: return
+        padExtras?.light(p.deviceId, color)
+    }
+
+    override fun onPadMotion(pad: Int, wanted: Boolean) {
+        val p = gamepads.pads.value.firstOrNull { it.slot == pad && !it.onScreen } ?: return
+        padExtras?.wanted(p.deviceId, wanted)
+    }
+
     override fun onKeyboard(keys: String) {
         main.post { onKeyboard?.invoke(KeyboardKeys.parse(keys)) }
     }
@@ -568,6 +582,7 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         share.value = now
         // Une nouvelle demande venue par le relais : son prénom dans une capsule (« Léa demande à rejoindre »), le temps de
         // rouvrir la barre et d'y répondre ; le panneau et la pastille « 1 demande » la montrent ensuite.
+        now?.requests?.filter { it.id !in known }?.forEach { onRequest?.invoke(it.id) }
         now?.requests?.firstOrNull { it.id !in known }?.let { show(Capsule.ShareRequest(it.name), 6000) }
     }
 
@@ -646,6 +661,7 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         lend.value = now
         // Une nouvelle demande : son prénom dans une capsule (« Léa veut emprunter l'ordinateur. ») ; la choisir ouvre le panneau.
         val known = before?.requests.orEmpty().map { it.id }
+        now?.requests?.filter { it.id !in known && !it.slot }?.forEach { onRequest?.invoke(it.id) }
         now?.requests?.firstOrNull { it.id !in known }?.let { show(Capsule.LendRequest(it.name, it.slot), 8000); return }
         // Le créneau d'un ami commence : l'avis du cœur, une fois.
         val notice = now?.notice

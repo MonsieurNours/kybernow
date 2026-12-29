@@ -71,19 +71,29 @@ enum SessionInk {
 /// l'image floue dessous. Le flou du système éteint et éclaircit ce qu'il
 /// montre (mesuré : 23 + 0,54 × l'image) ; l'encre est corrigée d'autant, pour
 /// la même couleur que les maquettes sur une image claire, sombre ou vive.
+///
+/// Sur Mac, jamais de flou : macOS le referait à chaque image du flux, jusqu'à 160 fois par
+/// seconde. Un écran à 160 Hz s'est bloqué à l'ouverture d'un tel panneau le 3 novembre 2026,
+/// et de nouveau le 29 décembre, où c'est la cause probable, pas prouvée. La même encre à la même densité, sans le flou.
 struct SessionGlass<S: Shape>: View {
     let shape: S
     let density: Double
     @Environment(\.sessionFlat) private var flat
     @Environment(\.sessionStill) private var still
+    #if os(macOS)
+    private static var blurs: Bool { false }
+    #else
+    private static var blurs: Bool { true }
+    #endif
 
     var body: some View {
         let through = (1 - density) / 0.54
         func ink(_ shift: UInt32) -> Double {
             // Le matériau du système tire un peu vers le rouge : un niveau de vert, un et demi de bleu.
-            // Sur iOS il est plus clair : deux à quatre niveaux de trop, mesurés sur les captures.
+            // Sur iOS il est plus clair : deux à quatre niveaux de trop au verre du tiroir (0,89), mesurés
+            // sur les captures ; d'autant moins que le verre est plus dense.
             #if os(iOS)
-            let c = Double(KN.Fixed.sessionGlass >> shift & 0xFF) + (shift == 8 ? -3.4 : shift == 0 ? -1.8 : -2.2)
+            let c = Double(KN.Fixed.sessionGlass >> shift & 0xFF) + (shift == 8 ? -3.4 : shift == 0 ? -1.8 : -2.2) * min(1, through / 0.204)
             #else
             let c = Double(KN.Fixed.sessionGlass >> shift & 0xFF) + (shift == 8 ? 1 : shift == 0 ? 1.6 : 0)
             #endif
@@ -93,7 +103,7 @@ struct SessionGlass<S: Shape>: View {
             if flat {
                 // Sans flou, ce qui est écrit dessous gênerait la lecture.
                 shape.fill(KN.color(KN.Fixed.sessionGlass, max(density, 0.97)))
-            } else if still {
+            } else if still || !Self.blurs {
                 shape.fill(KN.color(KN.Fixed.sessionGlass, density))
             } else {
                 shape.fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
@@ -488,7 +498,9 @@ struct SessionBarView<Slot: View>: View {
 private struct RecordingDot: View {
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.knCalm) private var calm
+    private var reduce: Bool { reduceMotion || calm }
     @State private var dim = false
     var body: some View {
         Circle().fill(kn.bad).frame(width: 8.3 * u, height: 8.3 * u)

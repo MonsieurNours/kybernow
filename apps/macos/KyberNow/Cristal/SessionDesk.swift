@@ -83,8 +83,15 @@ extension SessionController {
         if NSScreen.screens.count > 1 || s.screens != .auto {
             facts.displays = .init(options: (0..<3).map { .init(id: $0, title: r("value.vus.\($0)")) }, selection: ScreensChoice.allCases.firstIndex(of: s.screens))
         }
-        // Sans écran virtuel, l'ordinateur garde sa définition.
-        if s.display == .physical { facts.definition.selection = nil; facts.refresh.selection = nil }
+        if Available.sharpUpscale, let state = upscaleState {
+            facts.upscale = .init(on: s.upscales && !state.cut, help: state.help, warns: state.cut)
+            facts.sharpness = (Double(s.sharpness) / 100, t("common.pct", ["n": "\(s.sharpness)"]))
+        }
+        // Sans écran virtuel, l'ordinateur garde ses écrans : rien ne se choisit, et on dit pourquoi.
+        if s.display == .physical {
+            facts.definition.refuse(SettingsText.ownDefinition)
+            facts.refresh.refuse(SettingsText.ownRefresh)
+        }
         return facts
     }
 
@@ -113,7 +120,8 @@ extension SessionController {
             let step = Double(max(1, ConnectionSettings.bitrateStep)), mbps = Int((lo * pow(hi / lo, v) / step).rounded() * step)
             byHand(live: done) { $0.bitrateMbps = CoreValues.clampManual(max(range.lowerBound, mbps), codec: $0.codec) }
         case let .adaptive(on): edit { $0.adaptive = on }
-        case .upscale, .sharpness: break
+        case let .upscale(on): editUpscale(again: on) { $0.upscale = on }
+        case let .sharpness(v, _): editUpscale { $0.sharpness = Int((v * 20).rounded()) * 5 }
         case let .format(id):
             if id == "auto" { if let p = host.settings.profileBase { select(p) }; return }
             let codec: VideoCodec = id == "h264" ? .h264 : id == "av1" ? .av1 : id == "pyrowave" ? .pyrowave : .hevc

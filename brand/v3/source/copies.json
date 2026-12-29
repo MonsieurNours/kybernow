@@ -17,6 +17,16 @@
     { "de": "../../apps/core/src/i18n/ecrans/relay.fr.json", "vers": "server/relay/assets/textes/relay.fr.json" },
     { "de": "../../apps/core/src/i18n/ecrans/admin.fr.json", "vers": "server/relay/assets/textes/admin.fr.json" },
     { "de": "../../apps/core/src/i18n/ecrans/relay.en.json", "vers": "server/relay/assets/textes/relay.en.json" },
-    { "de": "../../apps/core/src/i18n/ecrans/admin.en.json", "vers": "server/relay/assets/textes/admin.en.json" }
+    { "de": "../../apps/core/src/i18n/ecrans/admin.en.json", "vers": "server/relay/assets/textes/admin.en.json" },
+    { "de": "produits/icones-app/tvos/App Icon & Top Shelf Image.brandassets/App Icon - App Store.imagestack/Back.imagestacklayer/Content.imageset/back.png", "vers": "apps/tvos/KyberNowTV/Assets.xcassets/App Icon & Top Shelf Image.brandassets/App Icon - App Store.imagestack/Back.imagestacklayer/Content.imageset/back.png" },
+    { "de": "produits/icones-app/tvos/App Icon & Top Shelf Image.brandassets/App Icon - App Store.imagestack/Front.imagestacklayer/Content.imageset/front.png", "vers": "apps/tvos/KyberNowTV/Assets.xcassets/App Icon & Top Shelf Image.brandassets/App Icon - App Store.imagestack/Front.imagestacklayer/Content.imageset/front.png" },
+    { "de": "produits/icones-app/tvos/App Icon & Top Shelf Image.brandassets/App Icon.imagestack/Back.imagestacklayer/Content.imageset/back.png", "vers": "apps/tvos/KyberNowTV/Assets.xcassets/App Icon & Top Shelf Image.brandassets/App Icon.imagestack/Back.imagestacklayer/Content.imageset/back.png" },
+    { "de": "produits/icones-app/tvos/App Icon & Top Shelf Image.brandassets/App Icon.imagestack/Back.imagestacklayer/Content.imageset/back@2x.png", "vers": "apps/tvos/KyberNowTV/Assets.xcassets/App Icon & Top Shelf Image.brandassets/App Icon.imagestack/Back.imagestacklayer/Content.imageset/back@2x.png" },
+    { "de": "produits/icones-app/tvos/App Icon & Top Shelf Image.brandassets/App Icon.imagestack/Front.imagestacklayer/Content.imageset/front.png", "vers": "apps/tvos/KyberNowTV/Assets.xcassets/App Icon & Top Shelf Image.brandassets/App Icon.imagestack/Front.imagestacklayer/Content.imageset/front.png" },
+    { "de": "produits/icones-app/tvos/App Icon & Top Shelf Image.brandassets/App Icon.imagestack/Front.imagestacklayer/Content.imageset/front@2x.png", "vers": "apps/tvos/KyberNowTV/Assets.xcassets/App Icon & Top Shelf Image.brandassets/App Icon.imagestack/Front.imagestacklayer/Content.imageset/front@2x.png" },
+    { "de": "produits/icones-app/tvos/App Icon & Top Shelf Image.brandassets/Top Shelf Image Wide.imageset/top-shelf-image-wide.png", "vers": "apps/tvos/KyberNowTV/Assets.xcassets/App Icon & Top Shelf Image.brandassets/Top Shelf Image Wide.imageset/top-shelf-image-wide.png" },
+    { "de": "produits/icones-app/tvos/App Icon & Top Shelf Image.brandassets/Top Shelf Image Wide.imageset/top-shelf-image-wide@2x.png", "vers": "apps/tvos/KyberNowTV/Assets.xcassets/App Icon & Top Shelf Image.brandassets/Top Shelf Image Wide.imageset/top-shelf-image-wide@2x.png" },
+    { "de": "produits/icones-app/tvos/App Icon & Top Shelf Image.brandassets/Top Shelf Image.imageset/top-shelf-image.png", "vers": "apps/tvos/KyberNowTV/Assets.xcassets/App Icon & Top Shelf Image.brandassets/Top Shelf Image.imageset/top-shelf-image.png" },
+    { "de": "produits/icones-app/tvos/App Icon & Top Shelf Image.brandassets/Top Shelf Image.imageset/top-shelf-image@2x.png", "vers": "apps/tvos/KyberNowTV/Assets.xcassets/App Icon & Top Shelf Image.brandassets/Top Shelf Image.imageset/top-shelf-image@2x.png" }
   ]
 }

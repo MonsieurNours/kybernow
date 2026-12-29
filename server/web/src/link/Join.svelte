@@ -16,6 +16,7 @@
   import { Button, Choice, Dot, Field } from '$cristal'
   import { backend, JoinRefusal, type GuestJoin, type GuestPending } from './backend'
   import { supportedCodecs } from './engine'
+  import { play } from '../lib/sounds.svelte'
   import { isIsolated } from './device'
   import { setRelay } from './plan'
   import { autoCaps, digits, groupCode, joinRefusalText, leaveShare, loadName, loadQuality, QUALITIES, qualityName, saveName, saveQuality, unreadableFormat, type GuestStart } from './share'
@@ -145,6 +146,7 @@
         setRelay(true)
         const accepted = await waitForHost(answer)
         if (!accepted) return
+        play('key')
         join = accepted
       } else {
         join = answer
@@ -176,6 +178,7 @@
         return
       }
       error = joinRefusalText(e)
+      play('snag')
       if (e instanceof JoinRefusal && e.kind === 'too_many') {
         waiting = true
         waitTimer = setTimeout(() => (waiting = false), Math.min(e.retryAfter ?? 60, 90) * 1000)

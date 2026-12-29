@@ -67,7 +67,7 @@ fun HomeView(state: HomeState, actions: HomeActions, block: HomeBlock?, modifier
         val start = insets.calculateStartPadding(LayoutDirection.Ltr)
         val end = insets.calculateEndPadding(LayoutDirection.Ltr)
         if (item == null) {
-            LaunchedEffect(form, maxWidth, maxHeight) { block?.lay(form.blockPlace(JourneyBlock.Large, maxWidth.value.toDouble(), maxHeight.value.toDouble())) }
+            LaunchedEffect(form, maxWidth, maxHeight, bars.top) { block?.lay(form.blockPlace(JourneyBlock.Large, maxWidth.value.toDouble(), maxHeight.value.toDouble(), bars.top)) }
             Tinted(LocalCristal.current.copy(overPicture = false)) {
                 Journey(
                     form, t.link("home.empty.title"), lead = t.link("home.empty.text"), top = bars.top, bottom = bars.bottom, start = start, end = end, width = maxWidth,
@@ -80,7 +80,7 @@ fun HomeView(state: HomeState, actions: HomeActions, block: HomeBlock?, modifier
                 StageActions(
                     go = { i -> stage.items.getOrNull(i)?.let { actions.select(it.id) } },
                     profile = { i -> state.hosts.firstOrNull { it.id == item.id }?.let { h -> if (i == CUSTOM) actions.hostSettings(h) else actions.setProfile(h.id, HOME_PROFILES[i]) } },
-                    account = { if (state.accounts.isEmpty()) actions.signIn() else menu = if (state.accounts.size > 1) "comptes" else "compte" }, settings = actions.appSettings, add = actions.add, join = actions.join, scan = actions.add, more = { menu = "ordinateur" },
+                    account = { if (state.accounts.isEmpty()) actions.signIn() else menu = if (state.accounts.size > 1) "comptes" else "compte" }, settings = actions.appSettings, add = actions.add, join = actions.join, scan = actions.scan, more = { menu = "ordinateur" },
                 )
             }
             val banner: (@Composable () -> Unit)? = stage.banner?.takeIf {
@@ -137,14 +137,14 @@ private fun androidx.compose.foundation.layout.BoxScope.Over(
     ActionMenu(menu == "ordinateur" && item != null, item?.name.orEmpty(), "ordinateur", listOfNotNull(item?.second).plus(item?.more.orEmpty()).map { MenuEntry(it.title, it.icon, go = it.go) }, form, { setMenu("") }, bottom = bars.bottom)
     Dialog(
         menu == "quitter" && account != null, t.link("home.accountMenu.signOut"), { setMenu("") }, form, lead = stringResource(R.string.account_sign_out_confirm, account?.displayName.orEmpty()), bottom = bars.bottom,
-        acts = listOf(JourneyAct(stringResource(R.string.account_sign_out), Kind.Primary) { setMenu(""); account?.let(a.signOut) }, JourneyAct(t.link("start.common.cancel")) { setMenu("") }),
+        acts = listOf(JourneyAct(stringResource(R.string.account_sign_out), Kind.Primary) { setMenu(""); account?.let(a.signOut) }, JourneyAct(t.link("start.common.cancel"), first = true) { setMenu("") }),
     )
     val busy = state.hosts.firstOrNull { (state.stationTasks[it.id] as? StationTask.Confirm)?.action == StationAction.UPDATE && it.id in state.fromOffer }
     val device = (busy?.let { state.stationTasks[it.id] } as? StationTask.Confirm)?.device
     val who = device?.let { t.link("start.update.isConnected", "appareil" to it) } ?: stringResource(R.string.station_in_session_unknown)
     Dialog(
         busy != null, who, { busy?.let(a.stationCancel) }, form, lead = t.link("start.update.theUpdateWillCutIts"), bottom = bars.bottom,
-        acts = listOf(JourneyAct(t.link("start.update.updateAnyway"), Kind.Primary) { busy?.let { a.stationUpdate(it, true) } }, JourneyAct(t.link("start.common.cancel")) { busy?.let(a.stationCancel) }),
+        acts = listOf(JourneyAct(t.link("start.update.updateAnyway"), Kind.Primary) { busy?.let { a.stationUpdate(it, true) } }, JourneyAct(t.link("start.common.cancel"), first = true) { busy?.let(a.stationCancel) }),
     )
     // Le prénom que l'ami se donne maintenant, comme sur sa carte.
     fun named(b: BorrowedComputer?) = b?.let { state.friends[it.id]?.status?.host?.ifBlank { null } ?: it.host }.orEmpty()
@@ -163,6 +163,6 @@ private fun androidx.compose.foundation.layout.BoxScope.Over(
     val host = named(removing)
     Dialog(
         removing != null, stringResource(if (elides(host)) R.string.lend_remove_confirm_elided else R.string.lend_remove_confirm, host), { setRemoving(null) }, form, bottom = bars.bottom,
-        acts = listOf(JourneyAct(stringResource(R.string.station_remove_yes), Kind.Primary) { removing?.let(a.removeBorrowed); setRemoving(null) }, JourneyAct(t.link("start.common.cancel")) { setRemoving(null) }),
+        acts = listOf(JourneyAct(stringResource(R.string.station_remove_yes), Kind.Primary) { removing?.let(a.removeBorrowed); setRemoving(null) }, JourneyAct(t.link("start.common.cancel"), first = true) { setRemoving(null) }),
     )
 }

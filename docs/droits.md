@@ -15,7 +15,7 @@ Ce document est le contrat commun d'Admin, du cœur Rust et des apps Link (refon
 | **Comme avant** (migration seulement) | `legacy` | oui | non | oui | oui |
 | **Appareil de confiance** | `trusted` | oui | oui | oui | oui |
 
-- **Se connecter** comprend tout ce qui sert à sa propre session : écran, son, micro, caméra, enregistrer sa session, partager l'écran de sa session. S'y ajoutent les **consoles PlayStation** du réseau ([playstation.md](playstation.md)), sauf pour un appareil ajouté par une invitation (`403`) : il a sa session, pas le reste de la maison. De même pour **réveiller un autre ordinateur** du réseau, qui demande aussi un droit sur celui-là ([reveil.md](reveil.md)).
+- **Se connecter** comprend tout ce qui sert à sa propre session : écran, son, micro, caméra, enregistrer sa session, partager l'écran de sa session. S'y ajoutent les **consoles PlayStation** du réseau ([playstation.md](playstation.md)), sauf pour un appareil ajouté par une invitation (`403`) : il a sa session, pas le reste de la maison. De même pour **réveiller un autre ordinateur** du réseau, qui demande aussi un droit sur celui-là ([reveil.md](reveil.md)). Et pour **devenir un écran en plus ou recevoir une session** ([ecran-en-plus.md](ecran-en-plus.md)).
 - Le rôle suit le **compte Kyber** qui s'authentifie, jamais l'identifiant que l'appareil annonce (`device.id`), qu'il choisit librement. Il est aussi lié au mot de passe de ce compte : un compte supprimé puis recréé sous le même nom n'hérite de rien.
 - Un compte tapé à la main (celui de l'installation, ou d'Utilisateurs) peut servir à plusieurs appareils : son rôle vaut pour tous, et Admin les nomme.
 - Dans la liste d'Admin, chacun a sa ligne : un compte créé pour un appareil reste cet appareil, et un identifiant déjà pris par un autre compte ne se partage pas.
@@ -52,7 +52,7 @@ Un compte de l'ordinateur peut servir à plusieurs appareils, et un appareil ann
 2. L'appel porte `x-kybernow-challenge: <défi>.<numéro>` et `x-kybernow-proof: <clé publique>.<signature>`. Est signé, une ligne par élément : `kn-appareil-appel/1`, l'usage (« kn-direct/1 »), l'empreinte du certificat d'Admin (hexadécimal, sans `:`), le défi, le numéro, la méthode, le chemin avec ses paramètres, le SHA-256 du corps.
 3. Un numéro ne sert qu'une fois. Deux appels faits en même temps peuvent arriver dans le désordre.
 
-Refus : `401 challenge` (défi absent, échu ou déjà servi : l'app en demande un et refait l'appel, une fois), `403 bad_proof`. Avec un compte KyberNow, la clé est celle qui a signé le jeton. Une page du client web n'a pas de clé. Dans Admin : `device_key::proved` ; dans le cœur : `Console::signed_call`. Aucune route ne le demande encore.
+Refus : `401 challenge` (défi absent, échu ou déjà servi : l'app en demande un et refait l'appel, une fois), `403 bad_proof`. Avec un compte KyberNow, la clé est celle qui a signé le jeton. Une page du client web n'a pas de clé. Dans Admin : `device_key::proved` ; dans le cœur : `Console::signed_call`. Les appareils proches le demandent ([ecran-en-plus.md](ecran-en-plus.md)), usage « kn-proche/1 ».
 
 ### Migration
 
@@ -215,7 +215,7 @@ Tout passe par une seule fonction, `cut::access` (`server/admin/src/cut.rs`) : e
 - **Un compte KyberNow bloqué**, les comptes coupés ou la Station détachée : la session finit, comme sa place dans un partage et son prêt. Les autres appareils du même compte peuvent attendre deux minutes avant de se reconnecter.
 - **Une fin demandée** (Admin, un autre appareil prend la main) : l'app a 20 secondes pour finir, pendant lesquelles son autorisation par le relais ne se renouvelle plus ; ensuite, elle est coupée. L'appareil garde son accès et peut revenir.
 - **Une reprise de main** : l'app qui n'a pas répondu en 7 secondes est fermée dans Kyber, sans refus.
-- **Un prêt qui commence** : tout ce que les appareils tiennent d'ouvert finit, session en cours ou non. La session a 7 secondes pour finir ; son dernier jeton ne la ramène pas pendant le prêt, et ce refus se lève à la fin du prêt.
+- **Un prêt qui commence** : tout ce que les appareils tiennent d'ouvert finit, session en cours ou non. La session a 7 secondes pour finir ; Kyber refuse son compte jusqu'à la fin du prêt, mot de passe compris, et ce refus se lève alors aussitôt.
 - **Un appareil qui n'est plus de confiance** : sa session continue.
 - **Un appareil ajouté de nouveau** : son ancien accès est coupé de la même façon.
 - Si le disque refuse l'écriture, le retrait vaut quand même, et Admin affiche l'erreur ; un droit donné, lui, n'est pas pris.

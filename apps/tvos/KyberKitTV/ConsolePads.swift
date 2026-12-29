@@ -34,24 +34,33 @@ enum ConsolePads {
 
     /// Doigt sur le pavé tactile, GameController : de -1 à 1, y vers le haut.
     static func touch(_ id: UInt32, finger: UInt32, x: Float, y: Float) {
-        // (0, 0) : doigt levé (GameController ne dit pas mieux ; SDL fait de même).
-        let down = x != 0 || y != 0
-        kn_ps_pad_touch(id, finger, down, (x + 1) / 2, (1 - y) / 2)
+        let at = touchPoint(x, y)
+        kn_ps_pad_touch(id, finger, at != nil, at?.x ?? 0.5, at?.y ?? 0.5)
+    }
+
+    /// Le doigt de GameController, de 0 à 1 depuis la gauche et le haut.
+    /// (0, 0) : levé (GameController ne dit pas mieux ; SDL fait de même).
+    static func touchPoint(_ x: Float, _ y: Float) -> SIMD2<Float>? {
+        x == 0 && y == 0 ? nil : SIMD2((x + 1) / 2, (1 - y) / 2)
+    }
+
+    static func motion(_ id: UInt32, _ m: GCMotion) {
+        let us = UInt64(ProcessInfo.processInfo.systemUptime * 1_000_000)
+        let (gyro, accel) = measures(m)
+        if let gyro { kn_ps_pad_sensor(id, true, gyro.x, gyro.y, gyro.z, us) }
+        kn_ps_pad_sensor(id, false, accel.x, accel.y, accel.z, us)
     }
 
     /// Mouvements d'une manette (GCMotion) dans le repère de SDL : gyroscope
     /// en rad/s, accéléromètre en m/s² (GameController le donne en g).
-    static func motion(_ id: UInt32, _ m: GCMotion) {
-        let us = UInt64(ProcessInfo.processInfo.systemUptime * 1_000_000)
-        if m.hasRotationRate {
-            let r = m.rotationRate
-            kn_ps_pad_sensor(id, true, Float(r.x), Float(r.z), Float(-r.y), us)
-        }
+    static func measures(_ m: GCMotion) -> (gyro: SIMD3<Float>?, accel: SIMD3<Float>) {
+        let r = m.rotationRate
+        let gyro = m.hasRotationRate ? SIMD3(Float(r.x), Float(r.z), Float(-r.y)) : nil
         let g: Float = 9.80665
         let a = m.hasGravityAndUserAcceleration
             ? GCAcceleration(x: m.gravity.x + m.userAcceleration.x, y: m.gravity.y + m.userAcceleration.y, z: m.gravity.z + m.userAcceleration.z)
             : m.acceleration
-        kn_ps_pad_sensor(id, false, Float(-a.x) * g, Float(-a.z) * g, Float(a.y) * g, us)
+        return (gyro, SIMD3(Float(-a.x) * g, Float(-a.z) * g, Float(a.y) * g))
     }
 
     // MARK: Retour de la console
@@ -102,6 +111,20 @@ enum ConsolePads {
         guard r.count >= 32 else { return }
         set(pad.rightTrigger, type: r[10], Array(r[11..<21]))
         set(pad.leftTrigger, type: r[21], Array(r[22..<32]))
+    }
+
+    /// Un jeu de l'ordinateur : le même rapport, dont les drapeaux disent ce
+    /// qui compte ; la lumière va aussi à une DualShock 4. GameController ne
+    /// laisse pas régler les voyants un par un.
+    static func applyGame(report r: [UInt8], to c: GCController) {
+        guard r.count >= 47 else { return }
+        if let ds = c.extendedGamepad as? GCDualSenseGamepad {
+            if r[0] & 0x04 != 0 { set(ds.rightTrigger, type: r[10], Array(r[11..<21])) }
+            if r[0] & 0x08 != 0 { set(ds.leftTrigger, type: r[21], Array(r[22..<32])) }
+        }
+        if r[1] & 0x04 != 0 {
+            c.light?.color = GCColor(red: Float(r[44]) / 255, green: Float(r[45]) / 255, blue: Float(r[46]) / 255)
+        }
     }
 
     private static func set(_ t: GCDualSenseAdaptiveTrigger, type: UInt8, _ p: [UInt8]) {

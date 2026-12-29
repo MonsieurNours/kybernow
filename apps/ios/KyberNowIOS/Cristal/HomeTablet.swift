@@ -28,11 +28,7 @@ struct HomeTablet: View {
                         .padding(.trailing, up ? 0 : layout.size.width - layout.point(1144, 0).x)
                         .padding(.top, layout.point(0, up ? (hero.banner == nil ? 760 : 790) : 468).y)
                 }
-                bottom(hero)
-                TabletHeader(app: app, accounts: app.accounts)
-                    .padding(.top, max(layout.point(0, up ? 58 : 22).y, up ? layout.insets.top + 10 * u : 0))
-                    .padding(.trailing, layout.size.width - layout.point(up ? 794 : 1158, 0).x)
-                    .frame(maxWidth: .infinity, alignment: .topTrailing)
+                TabletFrame(board: board, app: app, layout: layout)
             }
             .contentShape(Rectangle())
             .onChange(of: layout, initial: true) { _, l in stage.homePlace(l.block(.home(titles: withTitles))) }
@@ -55,10 +51,33 @@ struct HomeTablet: View {
             .padding(.top, p.y)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
+}
 
-    // MARK: En bas
+/// Ce qui entoure la page de l'ordinateur choisi : les autres en bas, les réglages et le compte en haut.
+struct TabletFrame: View {
+    let board: HomeBoard
+    let app: AppModel
+    let layout: TouchLayout
+    @Environment(\.knUnit) private var u
 
-    private func bottom(_ hero: HomeHero) -> some View {
+    private var up: Bool { layout.form == .tabletUp }
+
+    var body: some View {
+        if layout.form == .lying {
+            TabletHeader(app: app, accounts: app.accounts, small: true, add: true)
+                .padding(.top, max(layout.point(0, 14).y, 4))
+                .padding(.trailing, max(layout.insets.trailing, 0) + 3 * u)
+                .frame(maxWidth: .infinity, alignment: .topTrailing)
+        } else {
+            bottom
+            TabletHeader(app: app, accounts: app.accounts)
+                .padding(.top, max(layout.point(0, up ? 58 : 22).y, up ? layout.insets.top + 10 * u : 0))
+                .padding(.trailing, layout.size.width - layout.point(up ? 794 : 1158, 0).x)
+                .frame(maxWidth: .infinity, alignment: .topTrailing)
+        }
+    }
+
+    private var bottom: some View {
         let lists = board.lists
         return HStack(spacing: (up ? 10 : 26) * u) {
             if lists.count > 1, !up || board.tiles.count < 2 {
@@ -100,7 +119,7 @@ struct TabletHeader: View {
         let size: CGFloat? = small ? 14.5 : nil, side: CGFloat? = small ? 10 : nil
         HStack(spacing: 2 * u) {
             if add { KNButton(Ecran.link("titles.plus"), icon: .plus, kind: .bare, padding: side, fontSize: size) { app.menu = app.menu == .add ? nil : .add }.knCommand("add") }
-            KNButton(Ecran.link("home.settings"), icon: .reglages, kind: .bare, padding: side, fontSize: size) { app.sheet = .appSettings }
+            KNButton(Ecran.link("home.settings"), icon: .reglages, kind: .bare, padding: side, fontSize: size) { app.openSettings() }
             if account {
                 KNButton(name, icon: .accounts, kind: .bare, padding: side, fontSize: size) {
                     app.menu = app.menu == .account ? nil : .account
@@ -246,7 +265,7 @@ struct HomeLying: View {
                         .padding(.leading, layout.point(54, 0).x)
                         .padding(.top, layout.point(0, 236).y)
                 }
-                swipe
+                LyingSwipe(board: board, app: app, place: layout.block(.home(titles: shelf != nil)))
                 TabletHeader(app: app, accounts: app.accounts, small: true, add: true)
                     .padding(.top, max(layout.point(0, 14).y, 4))
                     .padding(.trailing, max(layout.insets.trailing, 0) + 3 * u)
@@ -262,24 +281,28 @@ struct HomeLying: View {
         if board.shelf != nil { h.profile = nil }
         return h
     }
+}
 
-    /// Le bloc se glisse aussi, d'un ordinateur à l'autre.
-    private var swipe: some View {
-        let b = layout.block(.home(titles: board.shelf != nil))
-        return Color.clear.contentShape(Rectangle())
-            .frame(width: b.side * 1.2, height: b.side * 1.1)
+/// Couché, le bloc se glisse aussi, d'un ordinateur à l'autre.
+struct LyingSwipe: View {
+    let board: HomeBoard
+    let app: AppModel
+    let place: CrystalBlock.Place
+
+    var body: some View {
+        Color.clear.contentShape(Rectangle())
+            .frame(width: place.side * 1.2, height: place.side * 1.1)
             .gesture(DragGesture(minimumDistance: 12).onEnded { g in
-                let i = board.index + (g.translation.width < 0 ? 1 : -1)
-                guard abs(g.translation.width) > 64, board.items.indices.contains(i) else { return }
-                app.choose(board.items[i].id)
+                if abs(g.translation.width) > 64 { go(g.translation.width < 0 ? 1 : -1) }
             })
-            .position(x: b.x, y: b.y)
+            .position(x: place.x, y: place.y)
             .accessibilityElement()
             .accessibilityLabel(Text(verbatim: Ecran.link("tel.swipe")))
-            .accessibilityAdjustableAction { d in
-                let i = board.index + (d == .increment ? 1 : -1)
-                if board.items.indices.contains(i) { app.choose(board.items[i].id) }
-            }
+            .accessibilityAdjustableAction { go($0 == .increment ? 1 : -1) }
+    }
+
+    private func go(_ step: Int) {
+        if board.items.indices.contains(board.index + step) { app.choose(board.items[board.index + step].id) }
     }
 }
 

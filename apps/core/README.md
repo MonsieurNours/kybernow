@@ -21,6 +21,7 @@ Le cœur ne dépend d'aucun système : rien n'y appelle AppKit, UIKit, Win32 ni 
 | `src/share.rs` | KyberNow Share (ci-dessous) : rôles, échange avec Admin, lien et code, format vérifié, la Station qui partage cherchée sur le réseau (`join`) |
 | `src/recording.rs` | Enregistrement de la session ([docs/enregistrement.md](../../docs/enregistrement.md)) : l'état lu dans les signes de vie (hôte et invité, `recording`), `Platform::on_recording` (quand il change, avec l'avis bref de link-ui), le temps de la Station (`clock`, « 02:14 »), les textes de la barre, des tuiles et du menu de l'icône (`label`, `tooltip`, `tile`, `menu_item`, `ui_json` pour les ponts), `Console::recording` (lancer, arrêter) et ses refus (`RecordingError::text`) ; testé (`cargo test -p kybernow-core recording`, `… enregistrement`) |
 | `src/idle.rs` | Sessions inactives ([docs/sessions-inactives.md](../../docs/sessions-inactives.md)) : l'échange du signe de vie et les textes de l'avis et de la fin ; ce qui compte comme une action est dans `src/input/presence.rs` |
+| `src/near.rs` | Appareils proches ([docs/ecran-en-plus.md](../../docs/ecran-en-plus.md)) : se présenter aux ordinateurs et attendre une demande (`Watch`), demander, répondre, voir et retirer les accords de la Station, et ceux gardés sur l'appareil (`Consents`) ; chaque appel signé (`src/signed.rs`) |
 | `src/titles.rs` | Jeux et apps à l'accueil ([docs/titres.md](../../docs/titres.md)) : la liste d'un ordinateur, la rangée, la recherche, les textes, la copie gardée sur l'appareil (`Store`), les réglages ; `SessionParams::title` et `Platform::on_title` ; `call_json` pour les ponts |
 | `src/screens.rs` | Multi-écrans (ci-dessous) : écrans de l'appareil, plan des écrans virtuels (définition, fréquence, disposition sur le bureau de Windows) |
 | `src/latency.rs` | Latence de bout en bout, horloge de Kyber |
@@ -385,6 +386,10 @@ Textes : [docs/link-ui.md](../../docs/link-ui.md), « Statistiques » ; règles 
 - **Dans chaque app** : sous « Débit » des Statistiques, la ligne « Débit visé » avec ce texte, et sur la courbe du débit un trait au niveau de `bitrate` (seconde par seconde, comme la courbe). Rien sans `target`.
 - **Ponts.** C : `KnSecond.has_target`, `target_bitrate`, `target_profile`, `target_reason` (`KN_TARGET_AUTO` 0, `LOWERED` 1, `MANUAL` 2, `PYROWAVE_PAUSED` 3, `APP_CAPPED` 4, `FALLBACK` 5 = `TargetReason::code`), `char *kn_target_bitrate_text(uint32_t bitrate, uint32_t profile, uint32_t reason)`, `char *kn_target_bitrate_label(void)`. JNI : valeurs 22, 23, 24 de `onSecond` (débit, débit du profil, raison ; -1 sans), `Native.targetBitrateText(bitrate: Long, profile: Long, reason: Int): String?`, `Native.targetBitrateLabel(): String` (à déclarer dans `Native.kt`). Windows, Linux, webOS : la structure Rust.
 - **Tests** : `cargo test -p kybernow-core debit_vise` (raisons, priorités, textes FR et EN) et `… debit_automatique` (la session : Auto, baissé, repli, plafond de l'app, à la main, PyroWave en pause), `… image_de_l_invite` (pas de débit visé sur l'image de l'hôte).
+
+## Agrandir l'image reçue (`src/upscale.rs`)
+
+Quand agrandir l'image à la taille de l'écran, avec quelle netteté, quand y renoncer et quand le dire : [docs/agrandissement.md](../../docs/agrandissement.md). Une règle pure, sans horloge ni puce graphique, pour les ordinateurs et les consoles ; l'app fournit l'agrandisseur.
 
 ## Canal de retour (`src/latency.rs`, `src/adaptive.rs`, `src/session.rs`)
 

@@ -16,7 +16,7 @@ farewell = pret[pret.index("struct LendFarewellView"):]
 need("alwaysDark: true" in farewell[:farewell.index("private struct Words")], "les fins de prêt suivent le thème clair")
 need("needsPassword.contains(computer.id)" in app, "« Emprunter » ne redemande pas un mot de passe refusé")
 need("lendModel?.heartbeat(view)" in app, "le code créé à l'accueil ne suit pas les vues reçues")
-need('j.bool("steam") == true' in app, "Steam listé sans être permis")
+need('j.bool("steam") == true' in dialogs, "Steam listé sans être permis")
 need("gate.run {" in card and "gate.show(" in card, "la carte de l'hôte répond dès qu'elle arrive")
 need(re.search(r"LendAskActions\(request: a\.request, keys: true\) \{ yes in gate\.run", dialogs), "la demande à l'accueil répond dès qu'elle arrive")
 need("BorrowedStore.probe" in dialogs and "FingerprintGroups(fingerprint: i.fingerprint)" in dialogs, "un compte d'ami par adresse part sans comparer l'empreinte")

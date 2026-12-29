@@ -45,6 +45,15 @@ final class CrystalBlock: @unchecked Sendable {
     private(set) var engine: CrystalBlockEngine?
     private var metal: CAMetalLayer?
     private var still: CrystalBlockStill?
+    /// Sur Mac, une seule couche Metal présente à la fois : au passage à la vidéo, la dernière image du
+    /// bloc devient une couche ordinaire, et c'est elle qui s'efface (`hand`).
+    #if os(macOS)
+    private static let single = true
+    #else
+    private static let single = false
+    #endif
+    private var last: CALayer?
+    private var stage: CGRect?
     /// Le dessin est en panne : l'image fixe est là pour de bon, pas seulement le temps que la vignette grandisse.
     private var failed = false
     private var size = CGSize.zero
@@ -126,6 +135,8 @@ final class CrystalBlock: @unchecked Sendable {
         CrystalBlockStill.quietly {
             metal?.removeFromSuperlayer()
             metal = nil
+            last?.removeFromSuperlayer()
+            last = nil
             layer.addSublayer(s.layer)
         }
     }
@@ -160,7 +171,7 @@ final class CrystalBlock: @unchecked Sendable {
     /// Où la session montre la vidéo, en points de la surface : l'image de la plongée finit exactement là.
     func setStage(_ r: CGRect?) {
         let a = r.map { KnBlockRect(x: $0.minX, y: $0.minY, width: $0.width, height: $0.height) } ?? KnBlockRect()
-        change { kn_block_set_stage($0.state, a); $0.still?.stage = r }
+        change { kn_block_set_stage($0.state, a); $0.still?.stage = r; $0.stage = r }
     }
     func setAlive(_ on: Bool) { change { kn_block_set_alive($0.state, on) } }
     /// À demi éteint, pour les pages d'attente et d'échec : de 0, éteint, à 1, en ligne ; même courbe que `setAlive`.
@@ -287,7 +298,10 @@ final class CrystalBlock: @unchecked Sendable {
             still.show(f, look, kn_block_place(state), size, veil: 0.3, gone: now == .gone)
         } else if now == .gone {
             leave()
+        } else if Self.single, now == .handing, metal != nil || last != nil {
+            hand(f)
         } else if draws, size.width > 0 {
+            if let last { CrystalBlockStill.quietly { last.removeFromSuperlayer() }; self.last = nil }
             do { try paint(f, now) } catch { NSLog("bloc : %@", String(describing: error)); fall(); dirty = true }
         }
         onFrame?(f)
@@ -317,12 +331,6 @@ final class CrystalBlock: @unchecked Sendable {
         latest = f
         guard !asking else { return }
         if surface.drawableSize != s { surface.drawableSize = s }
-        #if os(macOS)
-        // Pendant le fondu devant la vidéo, une surface synchronisée à l'écran retarde celle du dessous (mesuré : 18 à 25 ms au
-        // lieu de 9 à 10). L'horloge de l'écran donne déjà la cadence, et le compositeur réunit les deux : rien ne se déchire.
-        let alone = f.cover >= 1 && now != .handing
-        if surface.displaySyncEnabled != alone { surface.displaySyncEnabled = alone }
-        #endif
         asking = true
         surfaces.async { [weak self] in
             let d = surface.nextDrawable()
@@ -375,13 +383,45 @@ final class CrystalBlock: @unchecked Sendable {
         return m
     }
 
+    /// Mac, passage à la vidéo : la surface part, et la même image, posée à la même place, s'efface.
+    private func hand(_ f: KnBlockFrame) {
+        CrystalBlockStill.quietly {
+            if let last { last.opacity = f.cover; return }
+            let l = CALayer()
+            l.actions = ["opacity": NSNull(), "contents": NSNull(), "bounds": NSNull(), "position": NSNull()]
+            l.frame = CGRect(origin: .zero, size: size)
+            l.masksToBounds = true
+            if let image {
+                l.backgroundColor = CGColor(gray: 0, alpha: 1)
+                let shown = CALayer()
+                shown.frame = stage ?? l.bounds
+                shown.contentsGravity = stage == nil ? .resizeAspectFill : .resizeAspect
+                shown.contents = image
+                l.addSublayer(shown)
+                l.opacity = f.cover
+            } else {
+                // Aucune image gardée : la vidéo paraît d'un coup.
+                l.opacity = 0
+            }
+            layer.addSublayer(l)
+            metal?.removeFromSuperlayer()
+            last = l
+        }
+        metal = nil
+        latest = nil
+        laid = false
+        covered = true
+    }
+
     /// La vidéo a pris la place : la surface quitte l'écran, ses images avec elle.
     private func leave() {
-        guard let m = metal else { return }
+        guard metal != nil || last != nil else { return }
         CrystalBlockStill.quietly {
             layer.isHidden = true
-            m.removeFromSuperlayer()
+            metal?.removeFromSuperlayer()
+            last?.removeFromSuperlayer()
         }
+        last = nil
         metal = nil
         latest = nil
         engine?.rest()

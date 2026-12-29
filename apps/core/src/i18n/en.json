@@ -173,6 +173,16 @@
     "guests": "Your guests will lose the picture for a few seconds.",
     "failed": "The computer couldn’t use this size. The picture stays at {width} × {height}."
   },
+  "upscale": {
+    "off": "Sharpens the picture when it is smaller than this screen.",
+    "screen": "this screen",
+    "window": "this window",
+    "fits": "The picture already matches {place}.",
+    "near": "The picture nearly matches {place}: upscaling it would gain nothing.",
+    "active": "From {from} to {place}’s {to}.",
+    "slow": "Turned itself off: this device was too slow.",
+    "cut": "Upscaling turned itself off: this device was too slow."
+  },
   "pyrowave": {
     "lowered": "Resolution lowered to {width} × {height} to fit in {mbps} Mbit/s.",
     "fallback_notice": "Picture in {format}: PyroWave couldn't start on this device."
@@ -565,5 +575,14 @@
       "failed": "{title} could not be opened.",
       "unknown": "{title} can’t be opened from this device."
     }
+  },
+  "near": {
+    "too_old": "Update KyberNow Station on this computer.",
+    "refused": "The request was declined on {device}.",
+    "expired": "Nobody answered in time on {device}.",
+    "gone": "KyberNow Link is no longer open on {device}.",
+    "left": "Stopped on {device}.",
+    "stopped": "The computer ended it.",
+    "failed": "{device} could not be used."
   }
 }

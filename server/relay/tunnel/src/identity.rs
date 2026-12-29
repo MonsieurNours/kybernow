@@ -110,6 +110,19 @@ impl StationIdentity {
         STANDARD.encode(self.pair.sign(&sig_message(admin_fp)).as_ref())
     }
 
+    /// Un nom court pour ces mots, toujours le même pour cette clé ; personne
+    /// d'autre ne peut le calculer ni en tirer les mots.
+    pub fn opaque_name(&self, context: &str, words: &[&str]) -> String {
+        let mut said = context.as_bytes().to_vec();
+        for w in words {
+            said.extend_from_slice(&(w.len() as u64).to_be_bytes());
+            said.extend_from_slice(w.as_bytes());
+        }
+        // Une signature Ed25519 ne dépend que de la clé et du message.
+        let digest = ring::digest::digest(&ring::digest::SHA256, self.pair.sign(&said).as_ref());
+        digest.as_ref()[..16].iter().map(|b| format!("{b:02x}")).collect()
+    }
+
     /// Le certificat client à présenter au relais.
     pub fn client_auth(&self) -> ClientAuth {
         ClientAuth {

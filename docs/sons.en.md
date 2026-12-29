@@ -2,7 +2,7 @@
 
 English · [Français](sons.md)
 
-> **On 29/12/2026 the author chose the “Atelier” (Workshop) family, with sounds on by default.** Link for Mac plays them; the other apps follow with their own lot.
+> **On 29/12/2026 the author chose the “Atelier” (Workshop) family, with sounds on by default.** Link for Mac, iPhone, iPad and Android and the web client play them; Admin and the Station icon only play “Knock knock”. The other apps will follow.
 
 Eight short sounds from a single family: a block of crystal set in plaster. They start from gestures on real materials (thick glass, plaster, wood, brass, a breath of air), cut, tuned and balanced by [`brand/v3/sons/sons.py`](../brand/v3/sons/sons.py). Where they come from, the model that produced them and its licence: [`RECETTE.md`](../brand/v3/sons/prises/RECETTE.md) (in French). The contact is plaster or wood, the light is crystal, with a touch of brass.
 
@@ -63,10 +63,11 @@ Vibration follows its own setting: it stays when sounds are off.
 | Apple TV | `AVAudioPlayer` | The system already makes a sound when focus moves: no Notch |
 | Windows | Web Audio in the home page; in-memory `PlaySoundW` for Knock knock and Clapperboard during a session | The home screen is a page, the session another window |
 | Linux, Steam Deck, Raspberry Pi | A separate SDL output, like `device/chime.rs` | 512-frame buffer, 11 ms. Open it on the first sound, close it after 5 s of silence |
-| Android, Android TV | `SoundPool`, usage `ASSISTANCE_SONIFICATION` | Follows the muted ringer. On TV, turn off the system's navigation sounds in our views, or Notch is heard twice |
+| Android, Android TV | `SoundPool`, usage `ASSISTANCE_SONIFICATION` | Written: `model/UiSounds.kt`, with rules and test apart (`SoundRules.kt`, `SoundRulesTest`); not yet heard on a device. Follows the muted ringer. On TV, turn off the system's navigation sounds in our views, or Notch is heard twice. On TV, during a 5.1, 7.1 or Dolby session, neither Knock knock nor Clapperboard until the author has listened on their Shield; in stereo, they play |
 | LG | An SDL output, closed before the session | First check that the TV accepts two outputs; if not, neither Knock knock nor Clapperboard during a session |
 | Browser | Web Audio, `latencyHint: 'interactive'`, resumed on the first click | Before that click the browser holds sound back: stay silent |
-| Station icon | The notification's sound: `UNNotificationSound` on Mac, `PlaySoundW` and a silent notification on Windows, `sound-file` on Linux | Only Knock knock, and only with no session open |
+| Admin, in a browser | Like the browser | Only Knock knock, and only with no session open. Open on the computer itself, it stays silent: the icon does it |
+| Station icon | The notification's sound: `UNNotificationSound` on Mac, `PlaySoundW` and a silent notification on Windows, `sound-file` on Linux | Only Knock knock, and only with no session open. Its other notices are silent. On Windows, “Do not disturb” is only recognised for a presentation, a full screen or the first hour |
 
 The eight WAV files weigh about 0.9 MB, and 0.2 MB as FLAC. Pages and Android read FLAC; the others take WAV. No MP3 or AAC: they add silence at the start.
 

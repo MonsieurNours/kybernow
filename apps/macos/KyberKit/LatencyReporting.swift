@@ -93,3 +93,29 @@ protocol LatencyReporting: AnyObject {
 func monotonicMicros() -> Int64 {
     Int64(clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1000)
 }
+
+/// « Rien de montré depuis 2 s » : quand le dire à l'app. Trois fois au plus par panne, pour ne
+/// pas insister ; une image montrée, ou `rearm` (l'écran dormait, le Mac était verrouillé),
+/// rend les trois : la surveillance est entière au réveil.
+struct StuckWatch: Sendable {
+    static let most = 3
+    private var seconds = 0
+    private var told = 0
+    /// Déjà écrit au journal depuis la dernière image montrée.
+    private(set) var logged = false
+
+    /// Une seconde de plus ; vrai s'il faut le dire à l'app. `log` : et l'écrire au journal.
+    mutating func second(rendered: Int, shown: Int) -> (tell: Bool, log: Bool) {
+        guard rendered > 0 else { return (false, false) }
+        guard shown == 0 else { self = StuckWatch(); return (false, false) }
+        seconds += 1
+        guard seconds >= 2, told < Self.most else { return (false, false) }
+        seconds = 0
+        told += 1
+        defer { logged = true }
+        return (true, !logged || told > 1)
+    }
+
+    /// Ce n'était pas une panne, ou la personne réessaie.
+    mutating func rearm() { (seconds, told) = (0, 0) }
+}

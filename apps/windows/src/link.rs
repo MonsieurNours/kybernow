@@ -2,7 +2,8 @@
 //! `kybernow://open[?id=…]`, `kybernow://share?id=…` (une demande à rejoindre : le
 //! panneau de « Partager » de cette session), `kybernow://lend?id=…` (une demande
 //! d'emprunt : le panneau de « Prêter l'ordinateur… »), `kybernow://station?id=…`,
-//! `kybernow://station-update?id=…`. Windows les rend parfois avec une barre
+//! `kybernow://station-update?id=…`, `kybernow://quit?id=…` (« Quitter plutôt » : `id` est
+//! une clé du lancement, pas un ordinateur). Windows les rend parfois avec une barre
 //! avant le « ? » (`kybernow://connect/?id=…`). Le lien d'un partage
 //! (`kybernow://join?host=…&port=…&fp=…&code=…`, KyberNow Share, avec
 //! `&relay=…&sid=…` quand l'hôte est joignable hors de chez lui) est une
@@ -16,7 +17,7 @@ pub fn action(link: &str) -> Option<(&str, Option<String>)> {
     let rest = link.strip_prefix("kybernow://")?;
     let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
     let path = path.trim_end_matches('/');
-    if !["connect", "open", "share", "lend", "station", "station-update"].contains(&path) {
+    if !["connect", "open", "share", "lend", "station", "station-update", "quit"].contains(&path) {
         return None;
     }
     let id = query

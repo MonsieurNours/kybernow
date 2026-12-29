@@ -63,6 +63,7 @@ use super::gamepad_gate::{GamepadGate, GateHook};
 use super::pad_combo::{PadAxis, PadButton, PadCombo, PadId, PadKey};
 use super::pad_extras::{self, EFFECT_SIZE, PadExtras, PadModel, PadReport};
 use super::pad_view::{PadIds, PadView};
+use super::pad_zone;
 use super::pointer_layer::{PointerLayer, RemoteCursor, Shape};
 use super::release_all::{Release, ReleaseAll};
 use crate::journal::{self, Label};
@@ -176,7 +177,25 @@ pub struct ScreenTarget {
 struct Axes {
     last: HashMap<PadId, HashMap<PadAxis, i16>>,
     pending: HashMap<PadId, HashMap<PadAxis, i16>>,
+    /// Les sticks tels que la manette les donne, pour celles qui ont une zone
+    /// ([`pad_zone`]) : les deux axes d'un stick se corrigent ensemble.
+    raw: HashMap<PadId, pad_zone::Axes>,
     flush_at: Option<Duration>,
+}
+
+impl Axes {
+    /// Sans zone jusqu'ici, ce qui est parti est ce que la manette a donné.
+    fn raw_of(&self, id: PadId) -> pad_zone::Axes {
+        let last = self.last.get(&id);
+        self.raw.get(&id).copied().unwrap_or_else(|| PadAxis::ALL.map(|a| last.and_then(|m| m.get(&a)).copied().unwrap_or(0)))
+    }
+
+    fn raw_with(&mut self, id: PadId, axis: PadAxis, value: i16) -> pad_zone::Axes {
+        let mut raw = self.raw_of(id);
+        raw[pad_zone::index(axis)] = value;
+        self.raw.insert(id, raw);
+        raw
+    }
 }
 
 /// « Manette vue par les jeux » : les manettes de l'appareil, et les
@@ -185,14 +204,14 @@ struct Axes {
 struct Plugged {
     view: Option<PadView>,
     /// L'ordinateur sait créer une DualSense (dit avant la session, puis par
-    /// son annonce) ; inconnu : oui.
+    /// son annonce) ; inconnu : non, une Station d'avant ne le dit jamais.
     dualsense: Option<bool>,
     pads: BTreeMap<PadId, (PadIds, PadIds)>,
 }
 
 impl Plugged {
     fn ids(&self, real: PadIds) -> PadIds {
-        self.view.unwrap_or(PadView::AsIs).ids(real, self.dualsense.unwrap_or(true))
+        self.view.unwrap_or(PadView::AsIs).ids(real, self.dualsense.unwrap_or(false))
     }
 
     /// Les manettes dont l'annonce change : à débrancher et rebrancher.
@@ -219,6 +238,8 @@ struct Driver {
 
 pub struct InputPipeline {
     kynput: Pipeline,
+    /// Sticks qui bougent tout seuls : la zone de chaque manette.
+    zones: Arc<pad_zone::Table>,
     display_id: u32,
     host_size: (u32, u32),
     clock: Arc<dyn Clock>,
@@ -275,6 +296,10 @@ pub struct InputPipeline {
     /// Une DualSense au-delà de ses touches ([`super::pad_extras`]). Jamais
     /// pris par les touches ni les axes.
     extras: Mutex<PadExtras>,
+    /// Effets joués et manettes rendues, l'un après l'autre : un effet qui
+    /// arrive pendant qu'on rend la manette ne passe pas après. Sous le verrou
+    /// du routeur de kynput : ne rien envoyer en le tenant.
+    playing: Mutex<()>,
     /// Ce que l'ordinateur dit des manettes, à traiter hors du routeur.
     extras_received: Mutex<VecDeque<GamepadExtra>>,
     /// Manettes branchées et ce qu'on en annonce ([`PadView`]).
@@ -326,17 +351,18 @@ impl InputPipeline {
     pub fn new(options: Options, pointer: Arc<PointerLayer>, platform: Arc<dyn InputPlatform>, clock: Arc<dyn Clock>) -> Arc<Self> {
         let kynput = Pipeline::new(Config::default_client());
         let sink = Arc::new(KynputSink::of(&kynput));
-        Self::build(kynput, sink, options, pointer, platform, clock)
+        Self::build(kynput, sink, pad_zone::global().clone(), options, pointer, platform, clock)
     }
 
     /// Même chose avec un envoi substitué (tests, bancs d'essai : un
-    /// [`PacketSink`] qui note ou refuse ce qu'on lui donne).
+    /// [`PacketSink`] qui note ou refuse ce qu'on lui donne), et sans les
+    /// zones des manettes de l'app.
     pub fn new_with_sink(options: Options, pointer: Arc<PointerLayer>, platform: Arc<dyn InputPlatform>, clock: Arc<dyn Clock>, sink: Arc<dyn PacketSink>) -> Arc<Self> {
         let kynput = Pipeline::new(Config::default_client());
-        Self::build(kynput, sink, options, pointer, platform, clock)
+        Self::build(kynput, sink, Arc::default(), options, pointer, platform, clock)
     }
 
-    fn build(kynput: Pipeline, sink: Arc<dyn PacketSink>, options: Options, pointer: Arc<PointerLayer>, platform: Arc<dyn InputPlatform>, clock: Arc<dyn Clock>) -> Arc<Self> {
+    fn build(kynput: Pipeline, sink: Arc<dyn PacketSink>, zones: Arc<pad_zone::Table>, options: Options, pointer: Arc<PointerLayer>, platform: Arc<dyn InputPlatform>, clock: Arc<dyn Clock>) -> Arc<Self> {
         crate::ffi::install_panic_hook();
         // Créée sur le fil de session (`Platform::input_pipeline`) : ses lignes
         // portent le nom de l'ordinateur de la session.
@@ -372,6 +398,7 @@ impl InputPipeline {
             });
             Self {
                 kynput,
+                zones,
                 display_id: options.display_id,
                 host_size: options.host_size,
                 clock,
@@ -402,6 +429,7 @@ impl InputPipeline {
                 presence: OnceLock::new(),
                 rumbling: Mutex::new(HashSet::new()),
                 extras: Mutex::new(PadExtras::default()),
+                playing: Mutex::new(()),
                 extras_received: Mutex::new(VecDeque::new()),
                 plugged: Mutex::new(Plugged::default()),
                 control_as_command: AtomicBool::new(false),
@@ -715,7 +743,7 @@ impl InputPipeline {
             let held = crate::gamepads::global().axes(id);
             for (axis, value) in PadAxis::ALL.into_iter().zip(held) {
                 if value != 0 {
-                    self.gamepad_axis(id, axis, value);
+                    self.axes_in(id, [(axis, value)]);
                 }
             }
         }
@@ -1340,6 +1368,8 @@ impl InputPipeline {
             plugged.pads.insert(id, (real, ids));
             ids
         };
+        // Déjà là, la liaison repart : l'ordinateur en crée une autre.
+        self.give_back_effect(id);
         self.send_plug(id, ids);
     }
 
@@ -1375,6 +1405,8 @@ impl InputPipeline {
         }
         for (id, ids) in changed {
             log::info!("{}manette {id} : annoncée {:04x}:{:04x}", self.label.prefix(), ids.0.unwrap_or(0), ids.1.unwrap_or(0));
+            // Le jeu perd cette manette : il ne desserrera plus ses gâchettes.
+            self.give_back_effect(id);
             self.gamepad_axes_rest(id);
             self.send_unplug(id);
             self.send_plug(id, ids);
@@ -1536,10 +1568,16 @@ impl InputPipeline {
     /// vibrations, le reste attend le fil des entrées.
     pub(crate) fn extra_received(&self, extra: GamepadExtra) {
         if let GamepadExtra::Effect { id, report } = extra {
-            if self.pads_ok() && self.extras.lock().unwrap().effect(id) {
+            let _playing = self.playing.lock().unwrap();
+            if self.pads_ok() && !self.is_stopped() && self.extras.lock().unwrap().effect(id) {
                 self.play_effect(id, &pad_extras::safe_effect(&report));
             }
             return;
+        }
+        // Les effets de cette manette suivent sa réponse de près : ils seront
+        // là avant que le fil des entrées ne la traite.
+        if let GamepadExtra::Model { id, .. } = extra {
+            self.extras.lock().unwrap().answered(id);
         }
         let mut received = self.extras_received.lock().unwrap();
         // Une annonce et une réponse par manette : au-delà, l'ordinateur s'emballe.
@@ -1559,8 +1597,17 @@ impl InputPipeline {
 
     /// Gâchettes et lumières qu'un jeu tenait : rendues à la manette.
     fn give_back_effects(&self) {
+        let _playing = self.playing.lock().unwrap();
         let pads = self.extras.lock().unwrap().take_effects();
         for id in pads {
+            self.play_effect(id, &pad_extras::reset_effect(id));
+        }
+    }
+
+    /// L'ordinateur va perdre cette manette : rendue si un jeu la tenait.
+    fn give_back_effect(&self, id: PadId) {
+        let _playing = self.playing.lock().unwrap();
+        if self.extras.lock().unwrap().leaves(id) {
             self.play_effect(id, &pad_extras::reset_effect(id));
         }
     }
@@ -1570,6 +1617,7 @@ impl InputPipeline {
             let mut axes = self.axes.lock().unwrap();
             axes.last.remove(&id);
             axes.pending.remove(&id);
+            axes.raw.remove(&id);
         }
         self.combo.forget(id);
         self.extras.lock().unwrap().unplugged(id);
@@ -1631,22 +1679,55 @@ impl InputPipeline {
     }
 
     /// Valeur d'un axe produit par l'app : filtrée, regroupée, envoyée (voir ci-dessus).
+    /// `value` : tel que la manette le donne ; la zone de ses sticks est
+    /// appliquée ici ([`pad_zone`]).
     pub fn gamepad_axis(&self, id: PadId, axis: PadAxis, value: i16) {
+        let Some(zones) = self.zones.zones(id) else { return self.axes_in(id, [(axis, value)]) };
+        let raw = self.axes.lock().unwrap().raw_with(id, axis, value);
+        self.axes_in(id, zones.changed(&raw, axis));
+    }
+
+    /// La zone de cette manette vient de changer : ses sticks, corrigés,
+    /// partent sans attendre qu'ils bougent.
+    pub(crate) fn zones_changed(&self, id: PadId) {
+        let (raw, known) = {
+            let mut axes = self.axes.lock().unwrap();
+            let Some(last) = axes.last.get(&id) else { return };
+            let known = PadAxis::ALL.map(|a| last.contains_key(&a));
+            let raw = axes.raw_of(id);
+            match self.zones.zones(id) {
+                Some(_) => axes.raw.insert(id, raw),
+                None => axes.raw.remove(&id),
+            };
+            (raw, known)
+        };
+        let now = self.zones.zones(id).unwrap_or_default().all(&raw);
+        self.axes_in(id, PadAxis::ALL.into_iter().zip(now).zip(known).filter(|(_, known)| *known).map(|(v, _)| v));
+    }
+
+    /// Des axes déjà corrigés, qui partent dans la même tranche.
+    pub(crate) fn axes_in(&self, id: PadId, values: impl IntoIterator<Item = (PadAxis, i16), IntoIter: Clone>) {
+        let values = values.into_iter();
+        // Avant les verrous : la présence prévient la session.
         if let Some(p) = self.presence() {
-            p.pad_axis(id, axis.to_u32(), value);
+            for (axis, value) in values.clone() {
+                p.pad_axis(id, axis.to_u32(), value);
+            }
         }
         let _switch = self.switch.lock().unwrap();
-        if value != 0 && !self.pads_ok() {
-            return;
-        }
+        let ok = self.pads_ok();
         let mut axes = self.axes.lock().unwrap();
-        let last = axes.last.get(&id).and_then(|m| m.get(&axis)).copied();
-        if !Self::axis_moved(last, value) {
-            return;
+        let mut moved = false;
+        for (axis, value) in values {
+            let last = axes.last.get(&id).and_then(|m| m.get(&axis)).copied();
+            if (value != 0 && !ok) || !Self::axis_moved(last, value) {
+                continue;
+            }
+            axes.last.entry(id).or_default().insert(axis, value);
+            axes.pending.entry(id).or_default().insert(axis, value);
+            moved = true;
         }
-        axes.last.entry(id).or_default().insert(axis, value);
-        axes.pending.entry(id).or_default().insert(axis, value);
-        if axes.flush_at.is_none() {
+        if moved && axes.flush_at.is_none() {
             axes.flush_at = Some(self.clock.now() + AXIS_SLICE);
             drop(axes);
             self.wake();
@@ -1659,6 +1740,7 @@ impl InputPipeline {
         {
             let mut axes = self.axes.lock().unwrap();
             axes.pending.remove(&id);
+            axes.raw.remove(&id);
             let last = axes.last.entry(id).or_default();
             for axis in PadAxis::ALL {
                 last.insert(axis, 0);
@@ -2213,6 +2295,140 @@ mod tests {
         assert_eq!((played[1].1[10], played[1].1[21]), (5, 5));
         b.pipeline.stop();
         assert_eq!(platform.0.lock().unwrap().len(), 2, "une fois");
+    }
+
+    /// Gâchettes dures, puis « Xbox » en pleine partie : la manette est rendue
+    /// avant d'être débranchée, et ce qui était en route n'y revient pas.
+    #[test]
+    fn gachettes_rendues_en_changeant_de_vue() {
+        let (b, platform) = effects_bench();
+        b.pipeline.set_pad_view(PadView::Auto, Some(true));
+        complete_pad(&b);
+        station(&b, PadModel::DualSense, ALL_FEATURES);
+        let mut report = [0u8; EFFECT_SIZE];
+        (report[0], report[10]) = (0x0c, 0x21);
+        let effect = || b.pipeline.extra_received(GamepadExtra::Effect { id: 0, report });
+        let played = || std::mem::take(&mut *platform.0.lock().unwrap());
+        effect();
+        assert_eq!(played().len(), 1);
+        b.pipeline.set_pad_view(PadView::Xbox, None);
+        assert_eq!(played(), [(0, pad_extras::reset_effect(0))], "rendue");
+        effect();
+        assert!(played().is_empty(), "l'ordinateur n'a pas encore répondu de la nouvelle");
+        // De nouveau tenue ; la liaison repart ; puis la session finit.
+        station(&b, PadModel::DualSense, ALL_FEATURES);
+        effect();
+        played();
+        b.pipeline.gamepad_plug(0, DUALSENSE.0, DUALSENSE.1);
+        assert_eq!(played(), [(0, pad_extras::reset_effect(0))], "rendue avant l'autre liaison");
+        station(&b, PadModel::DualSense, ALL_FEATURES);
+        effect();
+        played();
+        b.pipeline.stop();
+        assert_eq!(played(), [(0, pad_extras::reset_effect(0))], "rendue à la fin");
+        effect();
+        assert!(played().is_empty(), "plus rien après la fin");
+    }
+
+    /// Les Stations envoient la réponse et les effets l'un derrière l'autre :
+    /// le fil des entrées n'a pas eu le temps de lire la première, et les
+    /// effets ne seront pas redits.
+    #[test]
+    fn un_effet_juste_derriere_la_reponse_est_joue() {
+        let (b, platform) = effects_bench();
+        complete_pad(&b);
+        station(&b, PadModel::DualSense, ALL_FEATURES);
+        let report = [1; EFFECT_SIZE];
+        let answer = || {
+            b.pipeline.extra_received(GamepadExtra::Model { id: 0, model: PadModel::DualSense, features: ALL_FEATURES });
+            b.pipeline.extra_received(GamepadExtra::Effect { id: 0, report });
+        };
+        let played = || std::mem::take(&mut *platform.0.lock().unwrap()).len();
+        // La session revient devant.
+        b.pipeline.set_active(false);
+        b.pipeline.set_active(true);
+        b.pipeline.extra_received(GamepadExtra::Effect { id: 0, report });
+        assert_eq!(played(), 0, "avant la réponse : pas pour elle");
+        answer();
+        assert_eq!(played(), 1);
+        // La manette change de forme en pleine partie.
+        b.pipeline.set_pad_view(PadView::Xbox, None);
+        assert_eq!(played(), 1, "rendue");
+        b.pipeline.set_pad_view(PadView::DualSense, None);
+        answer();
+        assert_eq!(played(), 1);
+    }
+
+    /// Une app qui lit ses manettes elle-même (Android, iPhone, Apple TV, LG) :
+    /// la zone est appliquée ici, une fois.
+    #[test]
+    fn stick_qui_bouge_tout_seul() {
+        use super::super::pad_zone::{PadIdentity, PadZones, Part};
+        let b = Bench::new();
+        let key = PadIdentity::new(DUALSENSE.0, DUALSENSE.1, None);
+        let set = |zones: PadZones| b.pipeline.zones.set(&key, zones).into_iter().for_each(|id| b.pipeline.zones_changed(id));
+        let axis = |a: PadAxis, v: i16| format!("axe 0 {} {v}", a.to_u32());
+        let sorted = |mut v: Vec<String>| {
+            v.sort();
+            v
+        };
+        b.pipeline.zones.identify(0, &key);
+        b.pipeline.gamepad_plug(0, DUALSENSE.0, DUALSENSE.1);
+        b.pipeline.gamepad_axis(0, PadAxis::LeftX, 4_500);
+        b.pipeline.gamepad_axis(0, PadAxis::LeftY, -2_400);
+        b.elapse(4);
+        b.host.clear();
+        // La zone posée, le stick immobile : le jeu reçoit le centre tout de suite.
+        set(PadZones::default().with(Part::Left, 18));
+        b.elapse(4);
+        assert_eq!(sorted(b.host.received()), [axis(PadAxis::LeftX, 0), axis(PadAxis::LeftY, 0)]);
+        b.host.clear();
+        // Il tremble : rien ne part.
+        for v in [4_300, 4_700, 4_100] {
+            b.pipeline.gamepad_axis(0, PadAxis::LeftX, v);
+            b.elapse(4);
+        }
+        assert!(b.host.received().is_empty(), "{:?}", b.host.received());
+        // Un axe change : les deux partent, dans la même tranche, une fois corrigés.
+        b.pipeline.gamepad_axis(0, PadAxis::LeftX, 20_000);
+        b.elapse(4);
+        let (x, y) = super::super::pad_zone::stick((20_000, -2_400), 18);
+        assert!(x < 20_000 && y < 0);
+        assert_eq!(sorted(b.host.received()), sorted(vec![axis(PadAxis::LeftX, x), axis(PadAxis::LeftY, y)]));
+        b.host.clear();
+        // Les boutons et l'autre stick : comme sans zone.
+        b.pipeline.gamepad_button(0, PadButton::A, true);
+        assert_eq!(b.host.received(), ["manette 0 A appuyée"], "tout de suite");
+        b.pipeline.gamepad_axis(0, PadAxis::RightX, 4_500);
+        b.elapse(4);
+        assert_eq!(b.host.received()[1..], [axis(PadAxis::RightX, 4_500)]);
+        b.host.clear();
+        // « Remettre comme avant » : la vraie position repart.
+        set(PadZones::default());
+        b.elapse(4);
+        assert_eq!(sorted(b.host.received()), [axis(PadAxis::LeftY, -2_400), axis(PadAxis::LeftX, 20_000)].into_iter().collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>());
+        // Vue comme une Xbox ou une DualSense, rebranchée : la même zone.
+        set(PadZones::default().with(Part::Left, 18));
+        b.pipeline.set_pad_view(PadView::Xbox, None);
+        b.pipeline.gamepad_unplug(0);
+        b.pipeline.gamepad_plug(0, DUALSENSE.0, DUALSENSE.1);
+        b.elapse(8);
+        b.host.clear();
+        b.pipeline.gamepad_axis(0, PadAxis::LeftX, 4_500);
+        b.elapse(4);
+        assert!(b.host.received().iter().all(|r| r.ends_with(" 0")), "{:?}", b.host.received());
+    }
+
+    /// Une Station d'avant ne dit rien : « Auto » y montre une Xbox, sans attendre.
+    #[test]
+    fn auto_sans_annonce_reste_une_xbox() {
+        let b = Bench::new();
+        b.pipeline.set_pad_view(PadView::Auto, None);
+        complete_pad(&b);
+        assert_eq!(b.host.received(), ["Plug { id: 0, vendor_id: Some(1118), product_id: Some(654) }"]);
+        b.host.clear();
+        b.pipeline.set_pad_view(PadView::AsIs, None);
+        assert!(b.host.received().contains(&"Plug { id: 0, vendor_id: Some(1356), product_id: Some(3302) }".to_string()), "« Fidèle » ne change pas");
     }
 
     #[test]

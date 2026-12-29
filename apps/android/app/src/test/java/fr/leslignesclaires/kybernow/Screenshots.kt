@@ -69,7 +69,6 @@ import fr.leslignesclaires.kybernow.ui.home.HomeActions
 import fr.leslignesclaires.kybernow.ui.home.HomeContent
 import fr.leslignesclaires.kybernow.ui.home.HomeState
 import fr.leslignesclaires.kybernow.ui.settings.AppSettingsActions
-import fr.leslignesclaires.kybernow.ui.share.JoinContent
 import fr.leslignesclaires.kybernow.ui.settings.AppSettingsContent
 import fr.leslignesclaires.kybernow.ui.settings.AppSettingsState
 import fr.leslignesclaires.kybernow.ui.settings.FingerprintCheck
@@ -339,7 +338,7 @@ class Screenshots {
 
     @Test @Config(qualifiers = TV)
     fun tvGamepads() = shot("manettes", "tv", FormFactor.TV) {
-        GamepadsContent(pads, PadLive(1, setOf(Pad.A, Pad.L1), PadAxes(18000, -9000, 0, 0, 23000, 0, 0, 0)), { _, _ -> }, {})
+        AppFrame(FormFactor.TV, Appearance.DARK) { GamepadsContent(pads, { PadLive(1, setOf(Pad.A, Pad.L1), PadAxes(18000, -9000, 0, 0, 23000, 0, 0, 0)) }, { _, _ -> }, {}) }
     }
 
     // MARK: - Connexion et session
@@ -704,30 +703,6 @@ class Screenshots {
 
     /** « Rejoindre avec un code » : le code et le prénom ; lien ouvert ; pavé du téléviseur. */
     private val shareLink = ShareLink(ShareTarget("192.168.1.20", 41234, "sha256:ab:cd:ef:01:23:45:67:89"), "428913")
-
-    @Test @Config(qualifiers = PHONE)
-    fun joinPhone() {
-        shot("rejoindre", "telephone", FormFactor.PHONE) { JoinContent(null, true, "Pixel de Léa", ShareQuality.AUTO, false, null, {}, { _, _, _, _ -> }) }
-        shot("rejoindre-lien", "telephone", FormFactor.PHONE, listOf("fr")) { JoinContent(shareLink, false, "Pixel de Léa", ShareQuality.P1080_60, false, null, {}, { _, _, _, _ -> }) }
-        shot("rejoindre-recherche", "telephone", FormFactor.PHONE, listOf("fr")) { JoinContent(shareLink, false, "Léa", ShareQuality.AUTO, true, null, {}, { _, _, _, _ -> }) }
-        shot("rejoindre-refus", "telephone", FormFactor.PHONE) {
-            val fr = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "fr"
-            JoinContent(shareLink, false, "Léa", ShareQuality.AUTO, false, if (fr) "Aucun partage avec ce code sur le réseau." else "No share with this code on your network.", {}, { _, _, _, _ -> })
-        }
-        // Hors de chez soi : l'hôte doit accepter ; puis ses réponses (textes du cœur).
-        shot("rejoindre-attente", "telephone", FormFactor.PHONE) { JoinContent(null, true, "Léa", ShareQuality.AUTO, true, null, {}, { _, _, _, _ -> }, waiting = true) }
-        shot("rejoindre-refuse-par-l-hote", "telephone", FormFactor.PHONE) {
-            val fr = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "fr"
-            JoinContent(null, true, "Léa", ShareQuality.AUTO, false, if (fr) "L'hôte a refusé." else "The host declined.", {}, { _, _, _, _ -> })
-        }
-    }
-
-    @Test @Config(qualifiers = TV)
-    fun joinTv() {
-        shot("rejoindre", "tv", FormFactor.TV) { JoinContent(null, false, "SHIELD", ShareQuality.AUTO, false, null, {}, { _, _, _, _ -> }) }
-        shot("rejoindre-lien", "tv", FormFactor.TV, listOf("fr")) { JoinContent(shareLink, false, "SHIELD", ShareQuality.P720_30, false, null, {}, { _, _, _, _ -> }) }
-        shot("rejoindre-attente", "tv", FormFactor.TV) { JoinContent(null, false, "SHIELD", ShareQuality.AUTO, true, null, {}, { _, _, _, _ -> }, waiting = true) }
-    }
 
     @Test @Config(qualifiers = TABLET_TALL)
     fun settingsPadTablet() {
