@@ -155,6 +155,12 @@ final class SessionController: NSObject, ObservableObject {
     var idleRect: CGRect = .zero
     var idleTold: UInt64?
     var idleNotified: UInt64?
+    // « Comme la fenêtre » (Cristal/SuiviFenetre.swift)
+    var follower: WindowFollower?
+    @Published var followShown: FollowShown?
+    var followRect: CGRect = .zero
+    let followGate = ListGate()
+    var followHide: Task<Void, Never>?
     /// La session s'est fermée faute d'activité : la raison, et « Revenir ».
     private(set) var idleEnded: IdleEnd?
     private var idleMonitor: Any?
@@ -331,7 +337,7 @@ final class SessionController: NSObject, ObservableObject {
     /// pas active ; éteint au départ, pour cette session (registre du cœur).
     @Published private(set) var keepSound = false
     /// La fenêtre d'une session de plus, donnée par le cœur (`start`).
-    private var extraWindow: SessionEngine.ExtraWindow?
+    private(set) var extraWindow: SessionEngine.ExtraWindow?
     /// La session s'est terminée par la fermeture de sa fenêtre (bouton rouge,
     /// ⌘W) : la dernière ne ramène pas l'accueil, l'app reste dans l'icône.
     private(set) var closedByWindow = false
@@ -426,8 +432,8 @@ final class SessionController: NSObject, ObservableObject {
     /// synchronisation du son se calent, les premières images irrégulières
     /// restent sous l'écran d'attente.
     private static let revealDelay: TimeInterval = 0.9
-    private var window: NSWindow?
-    private var engine: SessionEngine?
+    private(set) var window: NSWindow?
+    private(set) var engine: SessionEngine?
     var hasEngine: Bool { engine != nil }
     /// La seule session ouverte, dans sa première fenêtre.
     var isAlone: Bool { isFirst && AppModel.shared.sessions.all.allSatisfy { $0 === self } }
@@ -781,6 +787,9 @@ final class SessionController: NSObject, ObservableObject {
     /// Une autre définition ou cadence : l'écran de l'ordinateur est refait, l'image relancée.
     func resize(_ change: @escaping (inout ConnectionSettings) -> Void) {
         edit(change)
+        followWindow()
+        // En plein écran, la fenêtre redonnera sa taille au retour.
+        if follower != nil, window?.styleMask.contains(.fullScreen) == true { return clearScreenOffer() }
         guard virtualDisplay, host.settings.display != .physical, let screen = window?.screen ?? NSScreen.main else { return }
         let m = wantedMode(host.settings, on: screen), next = ScreenMode(width: m.width, height: m.height, refresh: m.refresh)
         guard next != requested, requestedBeforeAdapt == nil else { return }
@@ -1062,7 +1071,7 @@ final class SessionController: NSObject, ObservableObject {
     }
 
     /// La définition et la cadence que ces réglages demandent sur cet écran.
-    private func wantedMode(_ settings: ConnectionSettings, on screen: NSScreen) -> (width: Int, height: Int, refresh: Int) {
+    func wantedMode(_ settings: ConnectionSettings, on screen: NSScreen) -> (width: Int, height: Int, refresh: Int) {
         switch settings.display {
         case .custom:
             return (settings.customWidth, settings.customHeight, settings.customRefresh)
@@ -1149,7 +1158,7 @@ final class SessionController: NSObject, ObservableObject {
         // ils sont tracés dans l'image (`setSignals`), pas dans cette couche.
         refreshSignals()
         let needed = !streaming || stageLeaving || barVisible || barLeaving || figuresPinned || padMode || hint != nil || screenOfferShown
-            || pyrowaveBanner || (engine == nil && signals.any) || shortcuts != nil || shortcutsReminder != nil || lendShown != nil || isBorrower && lendNotice != nil || idleHere != nil
+            || pyrowaveBanner || (engine == nil && signals.any) || shortcuts != nil || shortcutsReminder != nil || lendShown != nil || isBorrower && lendNotice != nil || idleHere != nil || followShown?.notice == true
         if chrome?.isHidden == needed { chrome?.isHidden = !needed }
         // Trait de repère de la barre, tracé dans l'image : là où le geste qui
         // ouvre la barre est possible (app au premier plan, session active,
@@ -2179,6 +2188,8 @@ final class SessionController: NSObject, ObservableObject {
             self.streamMode = (mode.width, mode.height, mode.refresh)
             self.modeLabel = "\(mode.width) × \(mode.height) · \(mode.refresh) Hz"
             self.virtualDisplay = virtualDisplay
+            // L'écran a suivi la fenêtre : c'est ce mode-là qui est demandé maintenant.
+            if self.follower != nil, self.requestedBeforeAdapt == nil { self.requested = ScreenMode(width: mode.width, height: mode.height, refresh: mode.refresh) }
         }
         engine.onVideoStats = { [weak self] stats in
             guard let self else { return }
@@ -2315,6 +2326,7 @@ final class SessionController: NSObject, ObservableObject {
             try engine.start(params)
             // PyroWave : le débit du lien, juste après le démarrage (définition ramenée).
             followLink()
+            followWindow()
         } catch SessionEngine.StartError.tooManyComputers {
             fail(LinkText.computersLimit)
         } catch {
@@ -2796,7 +2808,7 @@ final class SessionController: NSObject, ObservableObject {
         showHint(.request(request), after: 0, for: 14)
     }
 
-    private func showHint(_ which: Hint, after delay: TimeInterval = 1.6, for duration: TimeInterval = 3.4) {
+    func showHint(_ which: Hint, after delay: TimeInterval = 1.6, for duration: TimeInterval = 3.4) {
         // Chaque rappel a son numéro : le même rappel reposé reste sa durée
         // entière, la minuterie du précédent ne l'efface plus (MAC-24).
         hintGeneration += 1
@@ -3161,6 +3173,7 @@ final class SessionController: NSObject, ObservableObject {
         linkObserver = nil
         screenCheck?.cancel()
         screenOfferHide?.cancel()
+        stopFollowing()
         window?.makeFirstResponder(nil)
         extraSurfaces.forEach(closeSurface)
         mainSurface?.close()

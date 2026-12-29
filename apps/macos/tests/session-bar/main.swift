@@ -67,8 +67,37 @@ import SwiftUI
         return s
     }
 
+    /// « Comme la fenêtre » (docs/ecran-fenetre.md) : la proposition et la question sur l'image.
+    static func follow(_ app: AppModel) async {
+        let s = SessionController(host: app.store.ordered.first!, store: app.store, opening: .first(home: nil)) { _ in }
+        s.demoHeadless()
+        let size = CGSize(width: 1280, height: 720), slow = "Sur cet ordinateur, changer de taille prend quelques secondes."
+        s.show(follow: FollowShown(kind: .offer, text: slow))
+        await show(s, size, snapshot: "fenetre-proposee")
+        expect(s.noticeShown?.id == "follow.offer" && s.followRect.width > 0, "proposition sur l'image, à sa place : \(Int(s.followRect.minX)) à \(Int(s.followRect.maxX))")
+        s.closeFollowOffer()
+        expect(s.noticeShown == nil && s.pictureFacts.fit == slow, "refermée, elle reste dans le panneau Image")
+        s.openPanel(.picture)
+        await show(s, CGSize(width: 1280, height: 1150), snapshot: "fenetre-panneau")
+        s.change(PictureAction.fit)
+        expect(s.followShown == nil && s.pictureFacts.fit == nil, "choisie dans le panneau, elle s'en va")
+
+        s.show(follow: FollowShown(kind: .question, text: Ecran.session("taille.theGameChangesResolutionIt")))
+        s.followGate.show(["follow.question"])
+        s.noticeShown?.actions.last?.run()
+        expect(s.followShown != nil, "la question vient d'arriver : le clic ne compte pas")
+        await show(s, size, snapshot: "fenetre-question")
+        expect(s.noticeShown?.id == "follow.question" && s.noticeShown?.actions.count == 2 && s.pictureFacts.fit == nil, "« Garder » et « Adapter »")
+        s.closeFollowOffer()
+        expect(s.followShown != nil, "une question ne se referme pas sans réponse")
+        try? await Task.sleep(for: .milliseconds(600))
+        s.noticeShown?.actions.first?.run()
+        expect(s.followShown == nil && s.noticeShown == nil, "une demi-seconde après, il compte")
+    }
+
     static func run() async {
         let app = AppModel.shared
+        await follow(app)
         await bar("hôte qui enregistre", await host(app, recording: true, banner: nil))
         await bar("hôte, PyroWave en Wi-Fi", await host(app, recording: false, banner: "pyrowave"))
         for role in [ShareRole.spectator, .playerKbm] {
