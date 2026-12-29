@@ -97,14 +97,17 @@ try {
   if (status !== 200 && status !== 204) throw Error(`première entrée refusée (${status})`)
   console.log(`${cpus()[0].model}, charge ${loadavg()[0].toFixed(0)}, ${chrome.version}`)
   console.log('| Demandé | Reçu | Images | Retard médian | 95 % | Trous |\n|---|---|---|---|---|---|')
+  // La première seconde de chaque connexion ne compte pas : la page et le WebSocket se mettent en route.
   for (const [mbps, fps] of runs) {
     const r = await page.js(`new Promise((ok) => {
       const w = new WebSocket('wss://127.0.0.1:${free}/websocket/video_${mbps}_${fps}'); w.binaryType = 'arraybuffer'
-      const late = []; let bytes = 0, first = 0, last = -1, holes = 0
+      const late = []; const open = performance.timeOrigin + performance.now()
+      let bytes = 0, first = 0, last = -1, holes = 0
       const done = () => { late.sort((a, b) => a - b); const at = (x) => late.length ? late[Math.floor(late.length * x)] : NaN
         ok({ mbps: bytes * 8 / (performance.timeOrigin + performance.now() - first) / 1e3, images: late.length, median: at(.5), p95: at(.95), holes }) }
       w.onmessage = (e) => { const now = performance.timeOrigin + performance.now(), v = new DataView(e.data)
         late.push(now - v.getFloat64(0, true)); const i = v.getUint32(8, true); if (i !== last + 1) holes++; last = i
+        if (now - open < 1000) { late.length = 0; holes = 0; return }
         first ||= now; bytes += e.data.byteLength; if (now - first > ${SECONDS * 1000}) { w.onclose = null; w.close(); done() } }
       w.onclose = done })`)
     console.log(`| ${mbps} Mbit/s, ${fps} i/s | ${r.mbps.toFixed(0)} Mbit/s | ${r.images} | ${r.median?.toFixed(1)} ms | ${r.p95?.toFixed(1)} ms | ${r.holes} |`)

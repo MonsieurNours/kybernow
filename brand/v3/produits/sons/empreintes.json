@@ -1,0 +1,50 @@
+{
+ "numpy": "2.4.4",
+ "calcul": {
+  "pass": "de32c384c628e900",
+  "back": "0fc63d81fb2524bf",
+  "knock": "245c1bb22530d44d",
+  "key": "4383ed4139f1f32e",
+  "notch": "c96e53233eba7e5c",
+  "lamp": "ae42621e2d9e5cbc",
+  "clap": "b57fa12e71733417",
+  "snag": "ab8ee368faed5404"
+ },
+ "entrees": {
+  "sons.py": "19d76e0fdedcf559",
+  "prises/bord.flac": "0c2891b45299b2ad",
+  "prises/clap-bois.flac": "efc59d02bb5d22d3",
+  "prises/cle-1.flac": "08ec5e3d26850fc0",
+  "prises/cle-2.flac": "4e613d04c41027ae",
+  "prises/coupe-2.flac": "2d514b4294a45d14",
+  "prises/cran-bois.flac": "f30a0006e89d28f5",
+  "prises/glisse.flac": "a6b6d98b8c3d5bd6",
+  "prises/interrupteur-1.flac": "28f6d0d5bffb6b64",
+  "prises/laiton.flac": "d174534688459780",
+  "prises/paume-1.flac": "dfa15e0ae97e336c",
+  "prises/paume-2.flac": "a6aa1740c29e6b9c",
+  "prises/pose-1.flac": "07e0baa4b1a571a1",
+  "prises/pose-2.flac": "92eb6c707f8cf53e",
+  "prises/souffle.flac": "75886f901115fa8a",
+  "prises/toc-bois-1.flac": "4d60ff83bfbda9f2",
+  "prises/toc-bois-2.flac": "7337066e3c93a360"
+ },
+ "sons": {
+  "back.flac": "a0121477d5445b9e",
+  "back.wav": "026e2c95d881c3e6",
+  "clap.flac": "f9a70a94c4ecbad4",
+  "clap.wav": "25dcaf84bf757014",
+  "key.flac": "5d98ac67ce248384",
+  "key.wav": "5107a86c4448f984",
+  "knock.flac": "7cf9faf113b992c9",
+  "knock.wav": "4e432b83923e5221",
+  "lamp.flac": "c09531278ec9f1b7",
+  "lamp.wav": "0222f7f338d1f555",
+  "notch.flac": "b2d845f4c61fa9e2",
+  "notch.wav": "67c185f06820f000",
+  "pass.flac": "ed82147a36874322",
+  "pass.wav": "e323c6c7bab07fe3",
+  "snag.flac": "c800b1fd2f06d459",
+  "snag.wav": "d96ba464486c98f2"
+ }
+}

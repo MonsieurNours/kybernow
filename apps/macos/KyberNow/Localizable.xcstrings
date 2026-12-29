@@ -49,6 +49,22 @@
         }
       }
     },
+    "Ce lien ne vient pas de l'ordinateur que vous connaissez chez %@. Si %@ a réinstallé KyberNow Station, retirez cet ordinateur, puis ajoutez-le de nouveau." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This link isn't from the computer you know at %1$@'s. If %2$@ reinstalled KyberNow Station, remove this computer, then add it again."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce lien ne vient pas de l'ordinateur que vous connaissez chez %@. Si %@ a réinstallé KyberNow Station, retirez cet ordinateur, puis ajoutez-le de nouveau."
+          }
+        }
+      }
+    },
     "Code de cet appareil : %@" : {
       "localizations" : {
         "en" : {
@@ -3585,6 +3601,22 @@
         }
       }
     },
+    "Adapter l'écran" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Match the display"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adapter l’écran"
+          }
+        }
+      }
+    },
     "Admin s'ouvre dans votre navigateur et demande son mot de passe. Le navigateur peut signaler le certificat : la Station signe elle-même sa connexion, c'est normal." : {
       "localizations" : {
         "en" : {
@@ -5137,38 +5169,6 @@
         }
       }
     },
-    "Fermer les statistiques" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Close statistics"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fermer les statistiques"
-          }
-        }
-      }
-    },
-    "Fermer les statistiques (⌃⌥⌘S)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Close statistics (⌃⌥⌘S)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fermer les statistiques (⌃⌥⌘S)"
-          }
-        }
-      }
-    },
     "Fiable" : {
       "localizations" : {
         "en" : {
@@ -5793,22 +5793,6 @@
         }
       }
     },
-    "L'ordinateur ne la reçoit plus" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The computer no longer receives it"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L'ordinateur ne la reçoit plus"
-          }
-        }
-      }
-    },
     "L'écran a changé : adapter l'image à %@ ?" : {
       "localizations" : {
         "en" : {
@@ -6045,22 +6029,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La console refuse ce compte."
-          }
-        }
-      }
-    },
-    "La manette pilote KyberNow Link" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The controller drives KyberNow Link"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La manette pilote KyberNow Link"
           }
         }
       }
@@ -6461,22 +6429,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les manettes sont reprises."
-          }
-        }
-      }
-    },
-    "Les statistiques s'affichent dès que l'image arrive." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Statistics appear as soon as the picture arrives."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les statistiques s'affichent dès que l'image arrive."
           }
         }
       }
@@ -8625,22 +8577,6 @@
         }
       }
     },
-    "Se déconnecter (⌃⌥⌘D)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disconnect (⌃⌥⌘D)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se déconnecter (⌃⌥⌘D)"
-          }
-        }
-      }
-    },
     "Session" : {
       "localizations" : {
         "en" : {
@@ -8897,22 +8833,6 @@
         }
       }
     },
-    "Statistiques (⌃⌥⌘S)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Statistics (⌃⌥⌘S)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Statistiques (⌃⌥⌘S)"
-          }
-        }
-      }
-    },
     "Stéréo" : {
       "localizations" : {
         "en" : {
@@ -8941,6 +8861,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Suivant"
+          }
+        }
+      }
+    },
+    "Sur cet ordinateur, changer de taille prend quelques secondes. L'app vous le propose, sans rien changer seule." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On this computer, changing the size takes a few seconds. The app offers it and never changes it on its own."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur cet ordinateur, changer de taille prend quelques secondes. L’app vous le propose, sans rien changer seule."
           }
         }
       }
@@ -9985,22 +9921,6 @@
         }
       }
     },
-    "naviguer" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "navigate"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "naviguer"
-          }
-        }
-      }
-    },
     "pertes" : {
       "localizations" : {
         "en" : {
@@ -10029,22 +9949,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "pour reprendre le pointeur"
-          }
-        }
-      }
-    },
-    "revenir à l'ordinateur" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "back to the computer"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "revenir à l'ordinateur"
           }
         }
       }
@@ -12193,18 +12097,66 @@
         }
       }
     },
-    "Ce lien ne vient pas de l'ordinateur que vous connaissez chez %@. Si %@ a réinstallé KyberNow Station, retirez cet ordinateur, puis ajoutez-le de nouveau." : {
+    "1 compte" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This link isn't from the computer you know at %1$@'s. If %2$@ reinstalled KyberNow Station, remove this computer, then add it again."
+            "value" : "1 account"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce lien ne vient pas de l'ordinateur que vous connaissez chez %@. Si %@ a réinstallé KyberNow Station, retirez cet ordinateur, puis ajoutez-le de nouveau."
+            "value" : "1 compte"
+          }
+        }
+      }
+    },
+    "%lld comptes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld accounts"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld comptes"
+          }
+        }
+      }
+    },
+    "%@ et %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ and %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ et %@"
+          }
+        }
+      }
+    },
+    "Elle sert de fond à cette console sur l’accueil, et reste sur cet appareil." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It is this console’s background on the home, and stays on this device."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elle sert de fond à cette console sur l’accueil, et reste sur cet appareil."
           }
         }
       }
