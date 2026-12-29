@@ -198,7 +198,8 @@ export function handle(e: Event) {
       app.passwordWait = false
       app.passwordError = e.late ? tx('installer', 'access.local.late') : e.message
       send({ cmd: 'deviceWatch', on: false })
-      app.screen = 'access'
+      // L'installation arrêtée se dit d'abord ; « Réessayer » repasse par cet écran.
+      if (app.screen !== 'failed') app.screen = 'access'
       break
     case 'deviceRequest':
       app.request = { id: e.id, name: e.name, code: e.code }
@@ -380,6 +381,13 @@ export function remove() {
 
 /** Force d'un mot de passe : 0, trop court ; 3, très bon. */
 export const strength = (p: string) => ([...p].length < 10 ? 0 : [...p].length < 13 ? 1 : [...p].length < 17 ? 2 : 3)
+
+/**
+ * Admin tourne et enregistre le mot de passe choisi : l'installateur refuse de
+ * se fermer (src/first.rs, `waiting`). Avant son démarrage, rien ne retient la
+ * fenêtre : une installation arrêtée plus tôt se ferme tout de suite.
+ */
+export const holding = () => app.passwordWait && (app.finished || app.tasks.admin === 'done')
 
 /** Où en est une ligne de la copie. */
 export function phase(tasks: string[]): 'done' | 'now' | 'failed' | 'todo' {

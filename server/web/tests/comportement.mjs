@@ -234,6 +234,27 @@ const TITRES = { '': 'Tout va bien', partage: 'Montrer un écran', acces: 'Accè
       assert.equal(await js(() => [...document.querySelectorAll('.a-rang button')].some((b) => b.textContent.startsWith('Redémarrer') && !b.disabled)), true, `${code} : bouton rendu`)
     }
   },
+  'Station : redémarrée, plus aucun bandeau ; une mise à jour lancée ailleurs qui échoue se dit vite': async () => {
+    const page = () => js(() => document.querySelector('main').innerText)
+    await ouvre('admin2.avance.normal')
+    await js(() => { vitrine.table['/api/station/restart'] = { ok: true } })
+    await va('depannage')
+    await clique('Redémarrer', '.a-rang')
+    await jusqua(() => document.querySelector('.a-rang [role=status]')?.textContent.includes('redémarre…'), 'redémarrage')
+    // Elle revient, sans la session d'avant.
+    await js(() => { vitrine.table['/api/session'] = { ...vitrine.table['/api/session'], authenticated: false } })
+    await jusqua(() => !document.querySelector('.a-rang [role=status]')?.textContent.includes('redémarre…'), 'retour')
+    await va('depannage/ordinateur')
+    await jusqua(() => document.querySelector('main h1')?.textContent.startsWith('Station'), 'page de la Station')
+    assert.ok(!(await page()).includes('remplace ses fichiers'), await page())
+    const maj = (plus) => js((plus) => { vitrine.table['/api/update'] = { current: '0.90', available: true, latest: '0.91', installable: true, checked_seconds_ago: 5, notes: '', installing: null, ...plus } }, plus)
+    await ouvre('admin2.avance.normal')
+    await maj({ installing: '0.91' })
+    await va('depannage/ordinateur')
+    await jusqua(() => document.querySelector('main').innerText.includes('télécharge la mise à jour'), 'téléchargement')
+    await maj({ install_error: 'Paquet incomplet' })
+    await jusqua(() => { const t = document.querySelector('main').innerText; return t.includes('Paquet incomplet') && !t.includes('télécharge la mise à jour') }, 'échec dit', 9000)
+  },
   '« Régler le réseau » montre le relais, même lu en retard sur un petit écran': async () => {
     await taille(390, 700)
     await ouvre('admin.accueil.session')

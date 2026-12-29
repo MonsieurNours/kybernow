@@ -9,10 +9,11 @@
   import { drafts } from './drafts.svelte'
   import Pick from './Pick.svelte'
   import Row from './Row.svelte'
-  import { busy as stationBusy, start, station } from './station.svelte'
+  import { busy as stationBusy, follow, start, station } from './station.svelte'
   import { a } from './text'
   import Title from './Title.svelte'
 
+  follow()
   let micro = $state<MicroStatus | null>(null)
   let busy = $state(false)
   onMount(() => {

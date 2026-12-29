@@ -11,10 +11,11 @@
   import { data, watch } from './data.svelte'
   import { href } from './nav.svelte'
   import Scheme from './Scheme.svelte'
-  import { busy, start, station, type Task } from './station.svelte'
+  import { busy, follow, start, station, type Task } from './station.svelte'
   import { a } from './text'
 
   watch(['update'], 60_000)
+  follow()
   onMount(() => poll(readComputer, 30_000))
   let displays = $state<'' | 'busy' | 'done'>('')
   /** « Revenir » se confirme : on dit à quelle version. */

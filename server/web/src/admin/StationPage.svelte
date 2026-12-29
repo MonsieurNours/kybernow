@@ -11,11 +11,12 @@
   import Confirm from './Confirm.svelte'
   import { data, put, watch } from './data.svelte'
   import Row from './Row.svelte'
-  import { busy, progress, start, station } from './station.svelte'
+  import { busy, follow, progress, start, station } from './station.svelte'
   import { a } from './text'
   import Title from './Title.svelte'
 
   watch(['update'], 60_000)
+  follow()
   loadKyber()
   onMount(() => poll(readComputer, 15_000))
 

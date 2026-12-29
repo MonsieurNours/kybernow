@@ -3,7 +3,8 @@
 import { api, ApiError, type UpdateStatus } from '../lib/api'
 import { t } from '../lib/i18n/index.svelte'
 import { errorText, notify, refreshStatus } from '../lib/store.svelte'
-import { data, put } from './data.svelte'
+import { poll } from '../lib/poll'
+import { data, put, read } from './data.svelte'
 
 export type Task = 'restart' | 'update' | 'rollback'
 /** `asking` : ce qui coupera la session en cours, à confirmer ; `running` : demandé, ou on attend le retour ; `sent` : la Station a dit oui ; `done` : revenu. */
@@ -17,6 +18,11 @@ const CALL: Record<Task, (force: boolean) => Promise<unknown>> = {
 let timer: ReturnType<typeof setInterval> | undefined
 /** Quelque chose est en route : d'ici, ou lancé d'une autre page, d'une app. */
 export const busy = () => station.running !== null || !!data.update?.installing
+/** À la création d'une page : une mise à jour lancée ailleurs se suit de près, son échec se dit tout de suite. */
+export function follow() {
+  const elsewhere = $derived(!station.running && !!data.update?.installing)
+  $effect(() => (elsewhere ? poll(() => read('update'), 5000, { immediate: false }) : undefined))
+}
 /** Ce qui se passe en ce moment, en une phrase. */
 export function progress(): string {
   if (station.running === 'restart') return t('system.station.restartingLead')
@@ -44,6 +50,7 @@ export async function start(task: Task, force = false) {
 function finish(ok: boolean, text: string, task: Task) {
   clearInterval(timer)
   station.running = null
+  station.sent = false
   station.done = ok ? task : null
   notify(ok ? 'ok' : 'error', text)
   refreshStatus()
