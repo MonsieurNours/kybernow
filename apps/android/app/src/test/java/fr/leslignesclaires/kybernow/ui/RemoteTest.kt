@@ -231,6 +231,35 @@ class RemoteTest {
         if (open) StationNoticePanel(StationNotice("0.90", listOf(NoticeEntry("a", "Atelier", "0.90"), NoticeEntry("b", "Studio", "0.90"))), emptyMap(), StationNoticeActions({ _, _ -> acted++ }, { acted++ }, {}))
     }
 
+    /** Une console éteinte : « Jouer » est grisé, le focus va à « Réglages » ; au bord des boutons, il ne bouge pas. */
+    @Test
+    fun accueil_bouton_principal_grise() {
+        val items = List(2) { i -> StageItem("$i", "Console $i", "PS5", state = "Hors ligne", primary = StageAct("Jouer", enabled = false) {}, second = StageAct("Réglages") {}) }
+        tv { TvHome(items, 0, StageActions(go = { went = it }), null) }
+        assertEquals("Réglages", at("ouverture"))
+        press(Key.DirectionLeft); assertEquals("Réglages", at("à gauche"))
+        press(Key.DirectionRight); assertEquals("Réglages", at("à droite"))
+        press(Key.DirectionUp)
+        repeat(5) { press(Key.DirectionLeft) }
+        assertTrue(at("en haut à gauche"), at("en haut à gauche").startsWith("Ajouter"))
+    }
+
+    /** Le test Auto s'ouvre sans avis des Stations, et l'avis sans test. */
+    @Test
+    fun test_auto_sans_avis_des_stations() {
+        var shown by mutableStateOf<AutoTestState?>(AutoTestState("a", "Atelier", steps))
+        var notice by mutableStateOf<StationNotice?>(null)
+        tv { TvButton("Dessous", { under++ }); OverPages(notice, emptyMap(), StationNoticeActions({ _, _ -> }, {}, {}), shown, { AutoTestActions({}, { cancelled++ }, {}) }, live = false) }
+        assertEquals("Annuler", at("test"))
+        press(Key.DirectionCenter)
+        assertEquals(1, cancelled)
+        shown = null
+        notice = StationNotice("0.90", listOf(NoticeEntry("a", "Atelier", "0.90")))
+        rule.waitForIdle()
+        assertTrue(at("avis"), at("avis") != "Dessous")
+        assertEquals(0, under)
+    }
+
     /** Ouvert puis fermé avec le focus sur « Vos autres ordinateurs » : Haut et Retour remontent toujours la page. */
     @Test
     fun avis_ferme_sur_les_autres_ordinateurs() {
@@ -281,7 +310,7 @@ class RemoteTest {
     }
 
     @Test fun lecteur_d_ecran_avis_tele() = covers(FormFactor.TV)
-    @Test @Config(qualifiers = "fr-w1280dp-h800dp-land-notouch-mdpi") fun lecteur_d_ecran_avis_tablette() = covers(FormFactor.TABLET)
+    @Test @Config(qualifiers = "fr-w1280dp-h800dp-land-mdpi") fun lecteur_d_ecran_avis_tablette() = covers(FormFactor.TABLET)
     @Test @Config(qualifiers = "fr-w412dp-h915dp-port-xhdpi") fun lecteur_d_ecran_avis_telephone() = covers(FormFactor.PHONE)
 
     // Au doigt, puis au clavier

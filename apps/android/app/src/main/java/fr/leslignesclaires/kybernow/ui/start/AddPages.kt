@@ -97,7 +97,7 @@ fun AddListPage(block: HomeBlock?, found: List<Seen>, add: (Seen) -> Unit, ways:
         }
         if (ways != null || address != null) Small(a("notInTheList"))
         // L'ordinateur d'un ami, d'un autre réseau ou derrière un VPN : son adresse, puis son empreinte avant tout mot de passe.
-        if (address != null) Ways { Way(Icons.network, a("enterAnAddress"), a("throughAVpnOrAnother"), address) }
+        if (address != null) Ways { Way(Icons.network, a("enterAnAddress"), a("throughAVpnOrAnother"), address, if (found.none { !it.known }) Modifier.focusRequester(first) else Modifier) }
         if (ways != null) WayGrid(listOfNotNull(
             ways.scan?.let { go -> { m -> Way(Icons.scan, a("scanAQrCode"), a("theOneInAdminOn"), go, m) } },
             { m -> Way(Icons.network, a("enterAnAddress"), a("throughAVpnOrAnother"), ways.address, if (found.none { !it.known }) m.focusRequester(first) else m) },

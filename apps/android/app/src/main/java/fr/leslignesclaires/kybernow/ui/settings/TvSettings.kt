@@ -155,7 +155,7 @@ fun TvSettings(subject: Subject, sections: List<Section>, onBack: () -> Unit, pi
                         if (s.settings.isEmpty()) KText(t.settings("tv.setting.vide.label"), KnStyle.body(26f), Modifier.padding(24.dp), p.muted)
                     }
                     c is Control.Choice -> c.options.forEachIndexed { i, o ->
-                        TvRow(o.name, "", mark = if (c.at < 0) null else i == c.at, off = o.off != null, modifier = if (i == c.at.coerceAtLeast(0)) Modifier.focusRequester(first) else Modifier, onFocus = { if (test?.error != null && seen != i) onStopTest(); seen = i }) { if (o.off == null) { c.go(i); setting = null } }
+                        TvRow(o.name, "", mark = if (c.at < 0) null else i == c.at, off = o.off != null, modifier = if (i == c.at.coerceAtLeast(0)) Modifier.focusRequester(first) else Modifier, onFocus = { if (test?.error != null && seen >= 0 && seen != i) onStopTest(); seen = i }) { if (o.off == null) { c.go(i); setting = null } }
                     }
                     c is Control.Level -> TvLevel(c, Modifier.focusRequester(first)) { setting = null }
                     else -> { LaunchedEffect(Unit) { runCatching { inside.requestFocus() } }; TvRow(t.settings("tv.back"), "", Icons.retour, modifier = Modifier.focusRequester(first), onFocus = {}) { setting = null } }
