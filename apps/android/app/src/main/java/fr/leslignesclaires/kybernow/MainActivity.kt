@@ -1,21 +1,6 @@
 package fr.leslignesclaires.kybernow
 
-import androidx.lifecycle.lifecycleScope
-import fr.leslignesclaires.kybernow.core.Core
-import fr.leslignesclaires.kybernow.playstation.PsConsole
-import fr.leslignesclaires.kybernow.playstation.PsRemote
-import fr.leslignesclaires.kybernow.playstation.PsStatus
-import fr.leslignesclaires.kybernow.session.PsSessionActivity
-import fr.leslignesclaires.kybernow.ui.playstation.PsHomeActions
-import fr.leslignesclaires.kybernow.ui.settings.ConsoleSettingsScreen
-import kotlinx.coroutines.launch
-
 import android.content.Intent
-import fr.leslignesclaires.kybernow.session.Handovers
-import fr.leslignesclaires.kybernow.session.noTransition
-import fr.leslignesclaires.kybernow.ui.connection.PasswordRoute
-import fr.leslignesclaires.kybernow.ui.connection.ReinstalledRoute
-import fr.leslignesclaires.kybernow.ui.home.HomeBlock
 import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
@@ -31,58 +16,73 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import fr.leslignesclaires.kybernow.core.Accounts
-import fr.leslignesclaires.kybernow.core.FormFactor
-import fr.leslignesclaires.kybernow.ui.account.AccountCodeScreen
-import fr.leslignesclaires.kybernow.ui.account.AccountRelayScreen
-import fr.leslignesclaires.kybernow.ui.account.LocalLastRelay
 import fr.leslignesclaires.kybernow.core.BorrowAsk
+import fr.leslignesclaires.kybernow.core.Core
+import fr.leslignesclaires.kybernow.core.FormFactor
 import fr.leslignesclaires.kybernow.core.Lend
 import fr.leslignesclaires.kybernow.core.LendInvite
 import fr.leslignesclaires.kybernow.core.Loan
 import fr.leslignesclaires.kybernow.core.Share
 import fr.leslignesclaires.kybernow.core.ShareFound
 import fr.leslignesclaires.kybernow.core.ShareLink
+import fr.leslignesclaires.kybernow.core.Welcome
+import fr.leslignesclaires.kybernow.model.Gamepads
 import fr.leslignesclaires.kybernow.model.Host
+import fr.leslignesclaires.kybernow.playstation.PsConsole
+import fr.leslignesclaires.kybernow.playstation.PsRemote
+import fr.leslignesclaires.kybernow.playstation.PsStatus
+import fr.leslignesclaires.kybernow.session.Handovers
+import fr.leslignesclaires.kybernow.session.PsSessionActivity
 import fr.leslignesclaires.kybernow.session.SessionActivity
+import fr.leslignesclaires.kybernow.session.noTransition
 import fr.leslignesclaires.kybernow.tv.TvChannel
-import androidx.compose.ui.Modifier
 import fr.leslignesclaires.kybernow.ui.AppFrame
 import fr.leslignesclaires.kybernow.ui.AppModel
-import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
-import fr.leslignesclaires.kybernow.ui.home.HomeBlockSurface
-import fr.leslignesclaires.kybernow.ui.home.rememberHomeBlock
 import fr.leslignesclaires.kybernow.ui.AutoTestActions
 import fr.leslignesclaires.kybernow.ui.AutoTestPanel
-import androidx.compose.runtime.collectAsState
 import fr.leslignesclaires.kybernow.ui.KnTheme
 import fr.leslignesclaires.kybernow.ui.StationNoticeActions
 import fr.leslignesclaires.kybernow.ui.StationNoticePanel
+import fr.leslignesclaires.kybernow.ui.account.AccountCodeScreen
+import fr.leslignesclaires.kybernow.ui.account.AccountRelayScreen
+import fr.leslignesclaires.kybernow.ui.account.LocalLastRelay
 import fr.leslignesclaires.kybernow.ui.add.AddHostScreen
 import fr.leslignesclaires.kybernow.ui.add.PairingLink
 import fr.leslignesclaires.kybernow.ui.add.Target
+import fr.leslignesclaires.kybernow.ui.connection.PasswordRoute
+import fr.leslignesclaires.kybernow.ui.connection.ReinstalledRoute
+import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
 import fr.leslignesclaires.kybernow.ui.gamepads.GamepadsScreen
-import fr.leslignesclaires.kybernow.model.Gamepads
 import fr.leslignesclaires.kybernow.ui.gamepads.PadMonitor
 import fr.leslignesclaires.kybernow.ui.home.HomeActions
+import fr.leslignesclaires.kybernow.ui.home.HomeBlock
+import fr.leslignesclaires.kybernow.ui.home.HomeBlockSurface
 import fr.leslignesclaires.kybernow.ui.home.HomeScreen
-import fr.leslignesclaires.kybernow.ui.share.JoinScreen
-import fr.leslignesclaires.kybernow.core.Welcome
-import fr.leslignesclaires.kybernow.ui.welcome.WelcomeActions
+import fr.leslignesclaires.kybernow.ui.home.rememberHomeBlock
 import fr.leslignesclaires.kybernow.ui.home.tint
+import fr.leslignesclaires.kybernow.ui.playstation.PsHomeActions
+import fr.leslignesclaires.kybernow.ui.settings.AppSettingsScreen
+import fr.leslignesclaires.kybernow.ui.settings.ConsoleSettingsScreen
+import fr.leslignesclaires.kybernow.ui.settings.HostSettingsScreen
+import fr.leslignesclaires.kybernow.ui.share.JoinScreen
 import fr.leslignesclaires.kybernow.ui.start.Arrival
 import fr.leslignesclaires.kybernow.ui.start.AwayQuestion
 import fr.leslignesclaires.kybernow.ui.start.ConnectedPage
 import fr.leslignesclaires.kybernow.ui.start.ManagePage
 import fr.leslignesclaires.kybernow.ui.start.WelcomePages
+import fr.leslignesclaires.kybernow.ui.welcome.WelcomeActions
 import fr.leslignesclaires.kybernow.ui.welcome.WelcomeUi
-import fr.leslignesclaires.kybernow.ui.settings.AppSettingsScreen
-import fr.leslignesclaires.kybernow.ui.settings.HostSettingsScreen
+import kotlinx.coroutines.launch
 
 /** Les écrans hors session. */
 sealed class Route {
@@ -91,7 +91,7 @@ sealed class Route {
      * « Ajouter un ordinateur » ; [invite] : un lien d'invitation `kybernow://borrow` (prêt de l'ordinateur, compte d'ami) ;
      * [inviteUnreadable] : un lien `kybernow://borrow` illisible.
      */
-    data class Add(val target: Target? = null, val invite: LendInvite? = null, val inviteUnreadable: Boolean = false, val pairConsole: String? = null, val ask: Boolean = false, val scan: Boolean = false) : Route()
+    data class Add(val target: Target? = null, val invite: LendInvite? = null, val inviteUnreadable: Boolean = false, val pairConsole: String? = null, val ask: Boolean = false, val scan: Boolean = false, val turn: Long = System.nanoTime()) : Route()
     /** « Réglages de {nom} » d'une console PlayStation. */
     data class ConsoleSettings(val id: String) : Route()
     data class HostSettings(val id: String) : Route()
@@ -296,7 +296,8 @@ class MainActivity : AppCompatActivity() {
                                 onManage = { a -> route = Route.ManageAccount(a.key, Route.AppSettings) },
                                 onReplayWelcome = { route = Route.Welcome(accounts = app.accounts.accounts.value.size) },
                             )
-                            is Route.Add -> AddHostScreen(
+                            // Un autre lien, un autre ajout : rien ne reste du précédent.
+                            is Route.Add -> key(r.turn) { AddHostScreen(
                                 r.target, onDone = { h -> model.select(h.id); paired(h); route = Route.Home }, onBack = { route = Route.Home },
                                 onShareLink = { link -> route = Route.Join(link) },
                                 invite = r.invite,
@@ -310,9 +311,9 @@ class MainActivity : AppCompatActivity() {
                                 account = if (app.accounts.accounts.value.isEmpty()) ({ signIn(app.accounts.signInRelay(), Route.Home) }) else null,
                                 scan = r.scan,
                                 ask = r.ask,
-                            )
+                            ) }
                             is Route.ConsoleSettings -> ConsoleSettingsScreen(r.id, onBack = { route = Route.Home }, onRemoved = { route = Route.Home }, tryPad = { route = Route.Gamepads }, pairOther = { c -> route = Route.Add(pairConsole = c.hostId) })
-                            is Route.Join -> JoinScreen(r.link, unreadable = r.unreadable, onBack = { route = Route.Home }, onJoined = ::joined, onBorrowed = ::borrowed, onInvited = ::invited, block = block)
+                            is Route.Join -> key(r) { JoinScreen(r.link, unreadable = r.unreadable, onBack = { route = Route.Home }, onJoined = ::joined, onBorrowed = ::borrowed, onInvited = ::invited, block = block) }
                             is Route.Welcome -> WelcomeRoute(r, block)
                             is Route.AccountCode -> AccountCodeScreen(
                                 r.relay,

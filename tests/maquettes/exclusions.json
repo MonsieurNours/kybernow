@@ -141,6 +141,7 @@
   {"apps": ["androidtv"], "ecrans": "tv.vide,tv.lecture,tv.eteint*,tv.muet*,tv.ami,tv.invite,tv.travail,bienvenue.tele.*", "rect": [60, 60, 640, 550], "raison": "bloc droit alors que « Se connecter » a le focus : ces poses n'ont pas rejoué le mouvement ; tv.accueil, qui le tourne vers le bouton, fait foi"},
   {"apps": ["androidtv"], "ecrans": "bienvenue.tele.*", "sel": ".t-haut", "raison": "ancienne rangée du haut ; tv.accueil fait foi"},
   {"apps": ["androidtv"], "ecrans": "bienvenue.tele.*", "rect": [0, 975, 1920, 105], "raison": "la rangée des autres ordinateurs et la légende manquent dans cette suite ; tv.accueil fait foi"},
-  {"apps": ["android", "android-tablette", "androidtv"], "ecrans": "phone.*,tv.*,bienvenue.*,session.*", "sel": ".jq b", "raison": "lettrage des jaquettes : une vraie jaquette porte déjà son nom, l'app n'écrit rien dessus"}
+  {"apps": ["android", "android-tablette", "androidtv"], "ecrans": "phone.*,tv.*,bienvenue.*,session.*", "sel": ".jq b", "raison": "lettrage des jaquettes : une vraie jaquette porte déjà son nom, l'app n'écrit rien dessus"},
+  {"apps": ["android", "android-tablette", "androidtv"], "ecrans": "ajouter.*.a6", "sel": ".q-mini .q-emp", "raison": "« Dans Admin » : la maquette y recopie l'empreinte reçue, et la comparaison se ferait toute seule ; l'app y met des groupes neutres (règle commune de l'ajout)"}
  ]
 }

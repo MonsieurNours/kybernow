@@ -81,8 +81,9 @@ fun AddListPage(block: HomeBlock?, found: List<Seen>, add: (Seen) -> Unit, ways:
     fun a(k: String) = t.link("start.add.$k")
     val first = remember { FocusRequester() }
     val tv = x.form == Form.Tv
-    // Le premier ordinateur trouvé prend le focus de la télécommande.
-    if (tv) LaunchedEffect(found.firstOrNull { !it.known }?.id) { runCatching { first.requestFocus() } }
+    // À l'ouverture seulement : un ordinateur qui apparaît ensuite ne prend pas le focus de ce qu'on allait valider.
+    if (tv) LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    Steady(found.map { it.id to it.known }) {
     Journey(
         x.form, title.ifEmpty { a("addAComputer") }, lead = lead, small = true, alone = x.form == Form.Phone || x.form == Form.PhoneLand, back = back, foot = ways?.let { a("addAPlaystationConsole") to it.console }, focusFirst = false,
         top = x.top, bottom = x.bottom, start = x.start, end = x.end, width = x.width,
@@ -104,6 +105,7 @@ fun AddListPage(block: HomeBlock?, found: List<Seen>, add: (Seen) -> Unit, ways:
             { m -> Way(Icons.code, a("joinWithACode"), a("someoneIsSharingOrLending"), ways.join, m) },
             { m -> Way(Icons.lend, stringResource(R.string.lend_with_account), stringResource(R.string.lend_account_short), ways.friend, m) },
         ))
+    }
     }
 }
 
@@ -204,9 +206,9 @@ fun CheckPage(block: HomeBlock?, name: String, fingerprint: String, same: () -> 
         footer = { KText(s("adminCallsThemTheFingerprint"), KnStyle.body(if (tv) 25f else if (x.form == Form.Phone) 14.5f else 15f), Modifier.padding(top = if (x.form == Form.Phone) 12.dp else 18.dp).fillMaxWidth(), p.muted, align = if (x.form == Form.Phone) 0 else -1) },
     ) {
         val here = @Composable { Column { label(s("onThisDevice"), Modifier.padding(bottom = if (tv) 16.dp else 10.dp)); Groups(fingerprint, if (tv) 48f else if (x.form == Form.Phone) 20f else 24f) } }
-        val there = @Composable { Column { label(s("inAdmin"), Modifier.padding(bottom = if (tv) 16.dp else 10.dp)); AdminGlimpse(fingerprint) } }
+        val there = @Composable { Column { label(s("inAdmin"), Modifier.padding(bottom = if (tv) 16.dp else 10.dp)); AdminGlimpse() } }
         when (x.form) {
-            Form.Phone -> { here(); Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { label(s("inAdmin"), Modifier); AdminGlimpse(fingerprint) } }
+            Form.Phone -> { here(); Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) { label(s("inAdmin"), Modifier); AdminGlimpse() } }
             Form.Tv -> { here(); Spacer(Modifier.height(34.dp)); there() }
             // La maquette prend un peu sur la marge de droite.
             else -> if (x.width >= 1160.dp) Row(Modifier.wrapContentWidth(Alignment.Start, unbounded = true), Arrangement.spacedBy(28.dp)) { here(); there() } else FlowRow(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) { here(); there() }

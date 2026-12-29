@@ -178,7 +178,7 @@ fun AddHostScreen(
 
     when (val st = step) {
         Step.Choose -> AddListPage(
-            block, announced.map { a -> Seen(a.serviceName, a.name, a.address, hosts.any { h -> h.fingerprint != null && h.fingerprint == a.fingerprint || h.address == a.address && h.port == a.port }) },
+            block, announced.map { a -> Seen(a.serviceName, a.name, a.address, hosts.any { h -> h.fingerprint != null && h.fingerprint == a.fingerprint || fr.leslignesclaires.kybernow.core.Core.sameFingerprint(h.fingerprint, a.fingerprint) || h.address == a.address && h.port == a.port }) },
             { s -> announced.firstOrNull { it.serviceName == s.id }?.let { a -> to(Step.Code(Target(a.address, a.port, a.name, a.fingerprint))) } },
             AddWays(if (hasCamera) ({ to(Step.Scan) }) else null, { to(Step.Address()) }, account, join, { to(Step.FriendList) }, { psStep = PsStep.Tab; to(Step.PlayStation) }), onBack,
         )
@@ -204,7 +204,9 @@ fun AddHostScreen(
                     val now = (r.first as? Reply.Ok)?.value ?: continue
                     when (now.state) {
                         PairState.ACCEPTED -> {
-                            val h = Host(name = st.target.name, address = st.target.address, port = st.target.port, fingerprint = st.target.fingerprint ?: r.second, user = now.username ?: "", paired = true)
+                            val print = st.target.fingerprint ?: r.second
+                            val h = known(hosts, print)?.copy(address = st.target.address, port = st.target.port, user = now.username ?: "", paired = true)
+                                ?: Host(name = st.target.name, address = st.target.address, port = st.target.port, fingerprint = print, user = now.username ?: "", paired = true)
                             app.hosts.put(h, now.password ?: "")
                             to(Step.Added(app.hosts.get(h.id) ?: h))
                             return@LaunchedEffect
@@ -248,8 +250,9 @@ fun AddHostScreen(
                     busy = false
                     when (reply) {
                         is Reply.Ok -> {
-                            val h = Host(
-                                name = reply.value.hostname.ifBlank { st.target.name }, address = st.target.address, port = st.target.port, fingerprint = st.target.fingerprint ?: seen, user = user,
+                            val print = st.target.fingerprint ?: seen
+                            val h = known(hosts, print)?.copy(address = st.target.address, port = st.target.port, user = user) ?: Host(
+                                name = reply.value.hostname.ifBlank { st.target.name }, address = st.target.address, port = st.target.port, fingerprint = print, user = user,
                                 os = reply.value.os, gpu = reply.value.gpu, av1 = reply.value.av1, virtualDisplay = reply.value.virtualDisplay,
                             )
                             app.hosts.put(h, password)
@@ -297,6 +300,9 @@ fun AddHostScreen(
         }
     }
 }
+
+/** Le même ordinateur, déjà à l'accueil : il garde ses réglages et son nom, et ne s'ajoute pas deux fois. Ceux d'un compte restent à part. */
+internal fun known(hosts: List<Host>, fingerprint: String?) = fingerprint?.takeIf { it.isNotEmpty() }?.let { f -> hosts.firstOrNull { !it.fromAccount && (it.fingerprint == f || fr.leslignesclaires.kybernow.core.Core.sameFingerprint(it.fingerprint, f)) } }
 
 /**
  * Ce qui répond à l'adresse tapée, lue par le cœur (`parse_address` : « hôte », « hôte:port », « [IPv6]:port » ou une IPv6

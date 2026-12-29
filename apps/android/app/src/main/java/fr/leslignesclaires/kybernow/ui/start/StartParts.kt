@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.ui.start
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,6 +27,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -112,6 +115,21 @@ fun Waits(text: String, modifier: Modifier = Modifier, note: String = "", dot: D
     }
 }
 
+/** Vrai juste après un changement de liste : les lignes n'obéissent pas, le temps que l'œil voie où elles sont. */
+private val LocalHold = compositionLocalOf<() -> Boolean> { { false } }
+
+/**
+ * Une liste qui change toute seule (ordinateurs du réseau). Pendant une demi-seconde après [what], aucun appui n'est pris : un
+ * ordinateur qui apparaît ne prend jamais la place de ce qu'on allait toucher.
+ */
+@Composable
+fun Steady(what: Any, content: @Composable () -> Unit) {
+    val at = remember { longArrayOf(0L) }
+    val seen = remember { arrayOf(what) }
+    if (seen[0] != what) { seen[0] = what; at[0] = SystemClock.uptimeMillis() }
+    CompositionLocalProvider(LocalHold provides { at[0] != 0L && SystemClock.uptimeMillis() - at[0] < 500 }, content = content)
+}
+
 /** Un petit titre dans une page. */
 @Composable
 fun Small(text: String, modifier: Modifier = Modifier) {
@@ -124,7 +142,9 @@ fun Small(text: String, modifier: Modifier = Modifier) {
  * droite ; [out] : elle ouvre le navigateur ; [waits] : un voyant devant l'explication.
  */
 @Composable
-fun Way(icon: String, title: String, detail: String, go: () -> Unit, modifier: Modifier = Modifier, act: String = "", out: Boolean = false, waits: Boolean = false, enabled: Boolean = true) {
+fun Way(icon: String, title: String, detail: String, press: () -> Unit, modifier: Modifier = Modifier, act: String = "", out: Boolean = false, waits: Boolean = false, enabled: Boolean = true) {
+    val hold = LocalHold.current
+    val go = { if (!hold()) press() }
     val p = LocalCristal.current
     val tv = LocalTv.current
     val dark = Color(0xFF05070A)
@@ -212,15 +232,18 @@ fun Groups(fingerprint: String, size: Float, modifier: Modifier = Modifier, mark
     }
 }
 
-/** Où regarder dans Admin : une page en petit, les groupes à leur place. */
+/**
+ * Où regarder dans Admin : une page en petit, quatre groupes à leur place. Jamais l'empreinte reçue : recopiée ici, elle serait
+ * toujours la même des deux côtés, et la comparaison ne servirait à rien.
+ */
 @Composable
-fun AdminGlimpse(fingerprint: String, modifier: Modifier = Modifier) {
+fun AdminGlimpse(modifier: Modifier = Modifier) {
     val p = LocalCristal.current
     val k = if (LocalTv.current) 1.72f else 1f
     Column(modifier.ground(p.band, CutShape((8 * k).dp), p.line).clearAndSetSemantics { }) {
         Spacer(Modifier.height((16 * k).dp).width((226 * k).dp).drawBehind { drawRect(p.line, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) })
         Row(Modifier.padding(start = (10 * k).dp, top = (10 * k).dp), Arrangement.spacedBy((7 * k).dp)) { repeat(3) { Spacer(Modifier.size((34 * k).dp, (5 * k).dp).ground(if (it == 1) p.accent else p.lineStrong, CutShape(3.dp))) } }
-        Groups(fingerprint, 13f * k, Modifier.padding((10 * k).dp), marked = true)
+        Groups("•••• •••• •••• ••••", 13f * k, Modifier.padding((10 * k).dp), marked = true)
     }
 }
 
