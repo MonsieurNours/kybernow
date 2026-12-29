@@ -82,6 +82,7 @@ The connecting end opens the first bidirectional stream of `kn-ctl/1` (or the fi
 | `screen_renew` / `screen_renewed` | Station → relay / answer | 0.90: `sessions` (`id`, `account`, `browser`), every 30 s; answer: for each `id`, a “continue” screen token, or nothing (the session ends) |
 | `screen_check` | relay → Station | 0.90: a right or an account has changed (`account`, or all): ask again right away |
 | `screen_opened` | Station → relay | 0.90: a screen session opens (`id`, `account`, `browser`), for the log |
+| `people` / `people_list` | Station → relay / answer | 0.90: who has a right on this computer (`account`, `name`), to give a key to someone who has never come |
 | `attached` / `detached` | relay → Station | Attached (relay, account, owner, keys); detached in the console |
 | `enroll` | Station → relay | KyberNow accounts, batch 5: enrollment (silent installation) with an organization token; answer `attached` (with `req`) or `error` `enroll_refused` (reason in `message`) / `no_accounts` (docs/comptes.en.md, “People, rights and organizations” and “Installers”) |
 
@@ -208,7 +209,9 @@ Set aside: the account's passkey, checked by the Station (its public key would c
 - `POST /api/relay/keys {password, account?, usage?}`: Admin asks for its password again, and refuses (`409 at_a_distance`) while someone holds the keyboard remotely. `account`: who it is for; `usage`: `admin` (default) or `screen`, which needs an account.
 - An added key only works once **confirmed**: `POST /api/relay/keys/{id}/confirm`, on site. Without confirmation, it is forgotten after 24 hours.
 - A key linked to an account opens Admin for that account only. An earlier key, without an account, keeps its role; `PUT /api/relay/keys/{id}/account {password, account}` links it.
-- One WebAuthn identifier per account and per use: two people, or two uses, each have their own passkey on the same phone.
+- `GET /api/relay/people`: who a key can be added for, the owner and anyone with a right, even if they never came.
+- Detaching the computer makes a linked key unusable until a new link, on site.
+- One WebAuthn identifier per account for the screen: two people each have their own passkey on the same phone. Admin keeps the Station's, so a key still works after going back to the previous version; a phone that already holds one says so.
 - Keys to confirm, screen keys and links to an account are in `<data>/relay/screen.json`; `remote-keys.json` keeps its shape.
 
 **Adding (on site).**

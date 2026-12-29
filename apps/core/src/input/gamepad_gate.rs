@@ -33,6 +33,7 @@ use kynput_sys as sys;
 
 use super::pad_combo::{PadButton, PadCombo, PadId, PadKey};
 use super::pipeline::InputPipeline;
+use super::presence::Presence;
 
 #[derive(Default)]
 struct GateState {
@@ -68,7 +69,7 @@ impl GamepadGate {
 
     /// `true` : le paquet part vers l'ordinateur. `held_back` : manettes
     /// retenues (KyberNow Share), comme une manette prise mais sans navigation.
-    fn filter(&self, packet: *const sys::kynput_Packet, combo: &PadCombo, held_back: bool) -> Filtered {
+    fn filter(&self, packet: *const sys::kynput_Packet, combo: &PadCombo, held_back: bool, presence: Option<&Presence>) -> Filtered {
         unsafe {
             let mut control: sys::kynput_GamepadControlId = 0;
             if sys::kynput_gamepad_control_id_from_packet(packet, &mut control) {
@@ -101,6 +102,9 @@ impl GamepadGate {
                 }
                 combo.note(a.id);
                 let axis = a.type_ as u32;
+                if let Some(p) = presence {
+                    p.pad_axis(a.id, axis, a.value);
+                }
                 if captured {
                     // Manette prise : seuls les retours au repos passent.
                     if a.value != 0 {
@@ -132,6 +136,9 @@ impl GamepadGate {
                 return Filtered::verdict(!captured);
             };
             drop(state);
+            if let Some(p) = presence {
+                p.pad_button(b.id, button.to_u32(), b.pressed);
+            }
             // Les touches de la combinaison partent au jeu comme les autres ;
             // elle se forme après 250 ms tenues (PadCombo).
             combo.button(b.id, button, b.pressed);
@@ -181,7 +188,7 @@ impl RouterHook for GateHook {
         let Some(gate) = p.gamepad_gate() else {
             return RouterHookPacketResult { process_event: true };
         };
-        let f = gate.filter(pkt.to_ptr(), p.combo(), !p.pads_allowed());
+        let f = gate.filter(pkt.to_ptr(), p.combo(), !p.pads_allowed(), p.presence());
         if f.armed {
             p.wake();
         }
@@ -239,16 +246,16 @@ mod tests {
     #[test]
     fn libre_tout_passe_et_axes_immobiles_ecartes() {
         let (gate, combo) = setup();
-        assert!(gate.filter(button(0, PadButton::A, true).0, &combo, false).pass);
-        assert!(gate.filter(button(0, PadButton::A, false).0, &combo, false).pass);
-        assert!(gate.filter(axis(0, PadAxis::LeftX, 10_000).0, &combo, false).pass);
+        assert!(gate.filter(button(0, PadButton::A, true).0, &combo, false, None).pass);
+        assert!(gate.filter(button(0, PadButton::A, false).0, &combo, false, None).pass);
+        assert!(gate.filter(axis(0, PadAxis::LeftX, 10_000).0, &combo, false, None).pass);
         // Même valeur au 1/512 près : écartée.
-        assert!(!gate.filter(axis(0, PadAxis::LeftX, 10_010).0, &combo, false).pass);
+        assert!(!gate.filter(axis(0, PadAxis::LeftX, 10_010).0, &combo, false, None).pass);
         // COEUR-10 : la valeur déjà partie repasse (réessai de la file).
-        assert!(gate.filter(axis(0, PadAxis::LeftX, 10_000).0, &combo, false).pass);
-        assert!(gate.filter(axis(0, PadAxis::LeftX, 0).0, &combo, false).pass);
+        assert!(gate.filter(axis(0, PadAxis::LeftX, 10_000).0, &combo, false, None).pass);
+        assert!(gate.filter(axis(0, PadAxis::LeftX, 0).0, &combo, false, None).pass);
         // Et le repos réessayé aussi.
-        assert!(gate.filter(axis(0, PadAxis::LeftX, 0).0, &combo, false).pass);
+        assert!(gate.filter(axis(0, PadAxis::LeftX, 0).0, &combo, false, None).pass);
     }
 
     #[test]
@@ -256,17 +263,17 @@ mod tests {
         let (gate, combo) = setup();
         assert!(gate.set_captured(true));
         assert!(!gate.set_captured(true), "déjà prise : rien à relâcher");
-        let f = gate.filter(button(0, PadButton::DpadLeft, true).0, &combo, false);
+        let f = gate.filter(button(0, PadButton::DpadLeft, true).0, &combo, false, None);
         assert!(!f.pass);
         assert_eq!(f.navigate, Some(PadKey::Left));
-        let f = gate.filter(button(0, PadButton::A, true).0, &combo, false);
+        let f = gate.filter(button(0, PadButton::A, true).0, &combo, false, None);
         assert!(!f.pass);
         assert_eq!(f.navigate, Some(PadKey::Accept));
-        assert!(gate.filter(button(0, PadButton::A, false).0, &combo, false).pass);
-        assert!(!gate.filter(axis(0, PadAxis::RightY, -20_000).0, &combo, false).pass);
-        assert!(gate.filter(axis(0, PadAxis::RightY, 0).0, &combo, false).pass);
+        assert!(gate.filter(button(0, PadButton::A, false).0, &combo, false, None).pass);
+        assert!(!gate.filter(axis(0, PadAxis::RightY, -20_000).0, &combo, false, None).pass);
+        assert!(gate.filter(axis(0, PadAxis::RightY, 0).0, &combo, false, None).pass);
         gate.set_captured(false);
-        assert!(gate.filter(button(0, PadButton::A, true).0, &combo, false).pass);
+        assert!(gate.filter(button(0, PadButton::A, true).0, &combo, false, None).pass);
     }
 
     #[test]
@@ -274,20 +281,20 @@ mod tests {
         // KyberNow Share : manettes retenues (spectateur), comme une manette
         // prise, mais sans navigation dans la barre.
         let (gate, combo) = setup();
-        let f = gate.filter(button(0, PadButton::DpadLeft, true).0, &combo, true);
+        let f = gate.filter(button(0, PadButton::DpadLeft, true).0, &combo, true, None);
         assert!(!f.pass && f.navigate.is_none(), "appui retenu, pas de navigation");
-        assert!(gate.filter(button(0, PadButton::DpadLeft, false).0, &combo, true).pass, "relâchement transmis");
-        assert!(!gate.filter(axis(0, PadAxis::LeftX, 12_000).0, &combo, true).pass);
-        assert!(gate.filter(axis(0, PadAxis::LeftX, 0).0, &combo, true).pass, "retour au repos transmis");
+        assert!(gate.filter(button(0, PadButton::DpadLeft, false).0, &combo, true, None).pass, "relâchement transmis");
+        assert!(!gate.filter(axis(0, PadAxis::LeftX, 12_000).0, &combo, true, None).pass);
+        assert!(gate.filter(axis(0, PadAxis::LeftX, 0).0, &combo, true, None).pass, "retour au repos transmis");
         // Rendues : tout repasse.
-        assert!(gate.filter(button(0, PadButton::A, true).0, &combo, false).pass);
+        assert!(gate.filter(button(0, PadButton::A, true).0, &combo, false, None).pass);
     }
 
     #[test]
     fn combinaison_vue_par_le_portier() {
         let (gate, combo) = setup();
         for b in COMBO {
-            assert!(gate.filter(button(3, b, true).0, &combo, false).pass, "les touches de la combinaison partent au jeu");
+            assert!(gate.filter(button(3, b, true).0, &combo, false, None).pass, "les touches de la combinaison partent au jeu");
         }
         assert!(combo.next_deadline().is_some(), "la combinaison attend ses 250 ms");
         assert_eq!(combo.pads(), vec![3]);

@@ -602,6 +602,8 @@ pub enum Reason {
     SlotStart,
     /// L'ami a rendu l'ordinateur.
     Left,
+    /// Rendu faute d'activité (docs/sessions-inactives.md).
+    Idle,
     /// Arrêté autrement (prêt coupé, ami parti 15 min, agent perdu, redémarrage).
     Stopped,
 }

@@ -527,11 +527,44 @@ pub fn on_attached(s: &AppState, a: Attached) {
     s.relay.wake();
 }
 
-/// Une personne connue de cette Station, par son compte : le propriétaire, ou quelqu'un déjà venu.
-pub fn person(s: &AppState, account: &str) -> Option<crate::screen_keys::Person> {
-    let owner = s.settings.lock().unwrap().account.owner.clone().filter(|o| o.kind == OwnerKind::Person && o.id == account).map(|o| o.name);
-    let name = owner.or_else(|| s.accounts.entries().into_iter().filter(|e| e.account == account).max_by_key(|e| e.last_seen).map(|e| e.name))?;
-    Some(crate::screen_keys::Person { account: account.to_string(), name })
+/// Les personnes qui peuvent recevoir une clé : le propriétaire, celles déjà venues, et toutes celles à
+/// qui le relais donne un droit sur cet ordinateur, même jamais venues. Le relais ne répond pas (ou est
+/// d'avant) : celles que la Station connaît.
+pub async fn people(s: &AppState) -> Vec<crate::screen_keys::Person> {
+    let agent = s.relay.agent();
+    let told = match agent {
+        Some(agent) => agent.people().await.unwrap_or_default(),
+        None => Vec::new(),
+    };
+    people_with(s, told)
+}
+
+/// `told` : ce que dit le relais.
+pub fn people_with(s: &AppState, told: Vec<kybernow_tunnel::msg::PersonWithRight>) -> Vec<crate::screen_keys::Person> {
+    let mut all: Vec<crate::screen_keys::Person> = Vec::new();
+    let mut add = |account: String, name: String| {
+        if !account.is_empty() && !all.iter().any(|p| p.account == account) {
+            all.push(crate::screen_keys::Person { account, name });
+        }
+    };
+    if let Some(o) = s.settings.lock().unwrap().account.owner.clone().filter(|o| o.kind == OwnerKind::Person) {
+        add(o.id, o.name);
+    }
+    told.into_iter().for_each(|p| add(p.account, p.name));
+    let mut seen = s.accounts.entries();
+    seen.sort_by_key(|e| std::cmp::Reverse(e.last_seen));
+    seen.into_iter().for_each(|e| add(e.account, e.name));
+    all
+}
+
+/// L'une d'elles, par son compte.
+pub async fn person(s: &AppState, account: &str) -> Option<crate::screen_keys::Person> {
+    people(s).await.into_iter().find(|p| p.account == account)
+}
+
+/// `GET /api/relay/people` (session d'Admin) : pour qui une clé peut être ajoutée.
+pub async fn people_view(State(s): State<AppState>) -> Json<Value> {
+    Json(json!({ "people": people(&s).await }))
 }
 
 /// `detached` reçu du relais : détachée dans la console (ou plus connue du relais).

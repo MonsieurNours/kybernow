@@ -101,6 +101,9 @@ struct Stored {
     /// Pourquoi l'ouverture est suspendue (`foreign`, `lost`), jusqu'à la reprise sur place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     suspended: Option<String>,
+    /// Les certificats inconnus trouvés depuis : ce que l'hôte voit en reprenant.
+    #[serde(default)]
+    foreign: Vec<String>,
     /// Les certificats inconnus que l'hôte a vus en reprenant : ils ne suspendent plus.
     #[serde(default)]
     seen: Vec<String>,
@@ -138,17 +141,17 @@ impl ScreenKeys {
         Ok(out)
     }
 
-    /// La Station est détachée : les comptes d'avant ne disent plus rien. La suspension reste.
+    /// La Station est détachée : les comptes d'avant ne disent plus rien. La suspension reste. Une clé
+    /// d'Admin liée à quelqu'un n'est plus à personne : elle n'ouvre rien jusqu'à un nouveau lien.
     pub fn clear(&self) {
-        let _ = self.change(|s| {
+        let clear = |s: &mut Stored| {
             s.keys.clear();
-            s.links.clear();
             s.browsers.clear();
-        });
+            s.links.values_mut().for_each(|p| *p = Person::nobody());
+        };
+        let _ = self.change(clear);
         // Même si le disque refuse, rien ne sert plus.
-        let mut s = self.stored.lock().unwrap();
-        s.keys.clear();
-        s.links.clear();
+        clear(&mut self.stored.lock().unwrap());
     }
 
     // --- Ajout et confirmation ---
@@ -159,32 +162,30 @@ impl ScreenKeys {
         if target.usage == Usage::Admin {
             return Ok(());
         }
-        let screens: Vec<&Held> = s.keys.iter().filter(|k| k.usage == Usage::Screen).collect();
+        let screens: Vec<&Held> = s.keys.iter().filter(|k| k.usage == Usage::Screen && k.stands()).collect();
         let mine = screens.iter().filter(|k| k.person == target.person).count();
         if screens.len() >= MAX_KEYS || mine >= MAX_PER_ACCOUNT { Err(Refusal::Full) } else { Ok(()) }
     }
 
     /// Les clés d'Admin qui attendent.
     pub fn waiting_admin(&self) -> usize {
-        self.stored.lock().unwrap().keys.iter().filter(|k| k.usage == Usage::Admin).count()
+        self.stored.lock().unwrap().keys.iter().filter(|k| k.usage == Usage::Admin && k.stands()).count()
     }
 
     /// Garde une clé qui vient d'être ajoutée : elle attend la confirmation.
     pub fn hold(&self, key: Key, target: Target) -> Result<(), Refusal> {
         self.room(&target)?;
         self.change(|s| {
-            let now = now_secs();
-            s.keys.retain(|k| k.key.id != key.id && (k.confirmed || now.saturating_sub(k.key.added) < CONFIRM_WITHIN));
+            s.keys.retain(|k| k.key.id != key.id && k.stands());
             s.keys.push(Held { key, person: target.person, usage: target.usage, confirmed: false });
         })
     }
 
     /// Confirme une clé. Une clé d'Admin est rendue, à garder par [`crate::remote_keys`].
     pub fn confirm(&self, id: &str, admin: impl FnOnce(Key) -> Result<(), Refusal>) -> Result<Key, Refusal> {
-        let now = now_secs();
         let held = {
             let s = self.stored.lock().unwrap();
-            s.keys.iter().find(|k| k.key.id == id && !k.confirmed && now.saturating_sub(k.key.added) < CONFIRM_WITHIN).cloned().ok_or(Refusal::Expired)?
+            s.keys.iter().find(|k| k.key.id == id && !k.confirmed && k.stands()).cloned().ok_or(Refusal::Expired)?
         };
         if held.usage == Usage::Admin {
             // Le lien d'abord : une clé gardée sans son compte n'ouvre pas l'écran.
@@ -210,7 +211,7 @@ impl ScreenKeys {
         })
     }
 
-    /// Le compte d'une clé d'Admin.
+    /// Le compte d'une clé d'Admin ; [`Person::nobody`] : elle en avait un, et attend un nouveau lien.
     pub fn linked(&self, id: &str) -> Option<Person> {
         self.stored.lock().unwrap().links.get(id).cloned()
     }
@@ -241,7 +242,7 @@ impl ScreenKeys {
 
     /// Ce compte a-t-il une clé qui attend la confirmation ?
     pub fn waits(&self, account: &str) -> bool {
-        self.stored.lock().unwrap().keys.iter().any(|k| !k.confirmed && k.person.as_ref().is_some_and(|p| p.account == account))
+        self.stored.lock().unwrap().keys.iter().any(|k| !k.confirmed && k.stands() && k.person.as_ref().is_some_and(|p| p.account == account))
     }
 
     /// Vérifie avec une clé d'écran de ce compte ; `None` : ce n'en est pas une.
@@ -259,10 +260,10 @@ impl ScreenKeys {
         )
     }
 
-    /// Une clé d'écran, ou une clé d'Admin liée à un compte ?
-    pub fn any(&self) -> bool {
+    /// Une clé d'écran, ou une clé d'Admin liée à un compte ? `admin` : les clés d'Admin qui existent.
+    pub fn any(&self, admin: &[String]) -> bool {
         let s = self.stored.lock().unwrap();
-        s.keys.iter().any(|k| k.usage == Usage::Screen) || !s.links.is_empty()
+        s.keys.iter().any(|k| k.usage == Usage::Screen && k.stands()) || s.links.iter().any(|(id, p)| !p.is_nobody() && admin.contains(id))
     }
 
     // --- Navigateurs ---
@@ -310,35 +311,53 @@ impl ScreenKeys {
     /// Suspend l'ouverture jusqu'à la reprise sur place. `serials` : les certificats inconnus ; ceux
     /// que l'hôte a déjà vus ne comptent pas. Vrai si c'est nouveau.
     pub fn suspend(&self, why: &str, serials: &[String]) -> bool {
-        {
+        let new = {
             let s = self.stored.lock().unwrap();
-            if s.suspended.is_some() || (!serials.is_empty() && serials.iter().all(|x| s.seen.contains(x))) {
+            if !serials.is_empty() && serials.iter().all(|x| s.seen.contains(x) || s.foreign.contains(x)) && (s.suspended.is_some() || s.foreign.is_empty()) {
                 return false;
             }
-        }
-        let set = |s: &mut Stored| s.suspended = Some(why.to_string());
+            if s.suspended.is_some() && serials.is_empty() {
+                return false;
+            }
+            s.suspended.is_none()
+        };
+        let set = |s: &mut Stored| {
+            s.suspended.get_or_insert_with(|| why.to_string());
+            let more: Vec<String> = serials.iter().filter(|x| !s.seen.contains(x) && !s.foreign.contains(x)).cloned().collect();
+            s.foreign.extend(more);
+        };
         let _ = self.change(set);
+        // Suspendue tout de suite, même si le disque refuse.
         set(&mut self.stored.lock().unwrap());
-        true
+        new
     }
 
-    /// Reprend, sur place ; `serials` : les certificats inconnus que l'hôte vient de voir.
-    pub fn resume(&self, serials: Vec<String>) -> Result<(), Refusal> {
+    /// Reprend, sur place : l'hôte a vu les certificats inconnus, ils ne suspendront plus.
+    pub fn resume(&self) -> Result<(), Refusal> {
         self.change(|s| {
             s.suspended = None;
-            s.seen = serials;
+            let vus = std::mem::take(&mut s.foreign);
+            s.seen.extend(vus);
         })
+    }
+
+    /// Change ce qui est gardé, pour un essai.
+    #[cfg(test)]
+    pub fn stored_for_tests(&self, f: impl FnOnce(&mut Value)) {
+        let mut stored = self.stored.lock().unwrap();
+        let mut v = serde_json::to_value(&*stored).unwrap();
+        f(&mut v);
+        *stored = serde_json::from_value(v).unwrap();
     }
 
     // --- Pour Admin ---
 
     /// Les clés gardées ici, pour `GET /api/relay` ; `rp` : le nom de bout en bout du moment.
     pub fn view(&self, rp: Option<&str>) -> Value {
-        let now = now_secs();
         let s = self.stored.lock().unwrap();
         s.keys
             .iter()
-            .filter(|k| k.confirmed || now.saturating_sub(k.key.added) < CONFIRM_WITHIN)
+            .filter(|k| k.stands())
             .map(|k| {
                 json!({
                     "id": k.key.id, "name": k.key.name, "added": k.key.added, "used": k.key.used,
@@ -354,7 +373,23 @@ impl ScreenKeys {
     }
 }
 
+impl Person {
+    /// Une clé qui n'est plus à personne.
+    fn nobody() -> Person {
+        Person { account: String::new(), name: String::new() }
+    }
+
+    pub fn is_nobody(&self) -> bool {
+        self.account.is_empty()
+    }
+}
+
 impl Held {
+    /// Confirmée, ou encore à temps pour l'être. Sinon, elle est comme absente.
+    fn stands(&self) -> bool {
+        self.confirmed || now_secs().saturating_sub(self.key.added) < CONFIRM_WITHIN
+    }
+
     fn opens_screen(&self, account: &str, rp: &str) -> bool {
         self.confirmed && self.usage == Usage::Screen && self.key.rp == rp && self.person.as_ref().is_some_and(|p| p.account == account)
     }
@@ -404,6 +439,13 @@ mod tests {
         assert!(k.view(None).as_array().unwrap().iter().all(|v| v["id"] != "b"));
         assert_eq!(k.linked("b").unwrap().account, "lea");
         assert!(!k.ids_of("lea", "pc").contains(&"b".to_string()));
+        // Un lien ne compte que si sa clé existe.
+        assert!(k.remove("a").is_some());
+        assert!(k.any(&["b".into()]) && !k.any(&[]) && !k.any(&["autre".into()]));
+        // Détachée : la clé n'est plus à personne, et le reste après un redémarrage.
+        k.clear();
+        assert!(k.linked("b").unwrap().is_nobody() && !k.any(&["b".into()]));
+        assert!(ScreenKeys::load(&dir).linked("b").unwrap().is_nobody());
         k.unlink("b");
         assert!(k.linked("b").is_none() && ScreenKeys::load(&dir).linked("b").is_none());
         let _ = std::fs::remove_dir_all(dir);
@@ -423,7 +465,14 @@ mod tests {
         assert_eq!(k.confirm("vieille", |_| Ok(())), Err(Refusal::Expired));
         assert!(k.view(None).as_array().unwrap().iter().all(|v| v["id"] != "vieille"));
         k.hold(key("m2"), target("max", Usage::Screen)).unwrap();
-        assert!(!k.stored.lock().unwrap().keys.iter().any(|h| h.key.id == "vieille"));
+        // Jamais confirmées, elles ne comptent plus : ni place, ni attente, ni certificat.
+        k.hold(key("a1"), target("zoe", Usage::Admin)).unwrap();
+        assert!(k.waiting_admin() == 1 && k.waits("zoe") && k.any(&[]));
+        k.stored.lock().unwrap().keys.iter_mut().for_each(|h| h.key.added -= CONFIRM_WITHIN);
+        assert!(k.waiting_admin() == 0 && !k.waits("zoe") && !k.waits("lea") && !k.any(&[]));
+        assert_eq!(k.room(&target("lea", Usage::Screen)), Ok(()), "les cinq d'avant ne prennent plus de place");
+        k.hold(key("l10"), target("lea", Usage::Screen)).unwrap();
+        assert!(!k.stored.lock().unwrap().keys.iter().any(|h| h.key.id != "l10"));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -435,9 +484,15 @@ mod tests {
         assert_eq!(ScreenKeys::load(&dir).suspended().as_deref(), Some("foreign"), "tient après un redémarrage");
         k.clear();
         assert!(k.suspended().is_some(), "détacher ne reprend pas");
-        k.resume(serials.clone()).unwrap();
-        assert!(k.suspended().is_none() && !k.suspend("foreign", &serials), "l'hôte a vu celui-là");
-        assert!(k.suspend("foreign", &["ab".into(), "cd".into()]), "pas celui-ci");
+        // Un de plus pendant la suspension, puis un redémarrage : la reprise les connaît tous les deux.
+        assert!(!k.suspend("foreign", &["ab".into(), "ef".into()]));
+        let k = ScreenKeys::load(&dir);
+        k.resume().unwrap();
+        let k = ScreenKeys::load(&dir);
+        assert!(k.suspended().is_none() && !k.suspend("foreign", &["ab".into(), "ef".into()]), "l'hôte a vu ceux-là");
+        assert!(k.suspend("foreign", &["ab".into(), "ef".into(), "cd".into()]), "pas celui-ci");
+        k.resume().unwrap();
+        assert!(k.suspend("lost", &[]) && !k.suspend("lost", &[]));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -451,7 +506,7 @@ mod tests {
         assert_eq!(k.confirm("a", |_| Ok(())), Err(Refusal::NotSaved));
         assert!(k.ids_of("lea", "pc").is_empty());
         // Mais retirer vaut tout de suite.
-        assert!(k.remove("a").is_some() && !k.any());
+        assert!(k.remove("a").is_some() && !k.any(&[]));
         let _ = std::fs::remove_file(dir);
     }
 

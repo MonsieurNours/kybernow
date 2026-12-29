@@ -82,6 +82,7 @@ Le bout qui se connecte ouvre le premier flux bidirectionnel de `kn-ctl/1` (ou l
 | `screen_renew` / `screen_renewed` | Station → relais / réponse | 0.90 : `sessions` (`id`, `account`, `browser`), toutes les 30 s ; réponse : pour chaque `id`, un jeton d'écran « continuer », ou rien (la session finit) |
 | `screen_check` | relais → Station | 0.90 : un droit ou un compte a changé (`account`, ou tous) : redemander tout de suite |
 | `screen_opened` | Station → relais | 0.90 : une session d'écran s'ouvre (`id`, `account`, `browser`), pour le journal |
+| `people` / `people_list` | Station → relais / réponse | 0.90 : qui a un droit sur cet ordinateur (`account`, `name`), pour donner une clé à quelqu'un qui n'est jamais venu |
 | `attached` / `detached` | relais → Station | Rattachée (relais, compte, propriétaire, clés) ; détachée dans la console |
 | `enroll` | Station → relais | Comptes KyberNow, lot 5 : enrôlement (installation silencieuse) par un jeton d'organisation ; réponse `attached` (avec `req`) ou `error` `enroll_refused` (raison dans `message`) / `no_accounts` (docs/comptes.md, « Personnes, droits et organisations » et « Installateurs ») |
 
@@ -208,7 +209,9 @@ Réalisée le 27/11/2026 (phase 2b de l'audit), pour Station 0.11.8 : `server/ad
 - `POST /api/relay/keys {password, account?, usage?}` : Admin redemande son mot de passe, et refuse (`409 at_a_distance`) tant que quelqu'un tient le clavier à distance. `account` : pour qui ; `usage` : `admin` (par défaut) ou `screen`, qui demande un compte.
 - Une clé ajoutée ne sert qu'une fois **confirmée** : `POST /api/relay/keys/{id}/confirm`, sur place. Sans confirmation, elle est oubliée après 24 heures.
 - Une clé liée à un compte n'ouvre Admin que pour lui. Une clé d'avant, sans compte, garde son rôle ; `PUT /api/relay/keys/{id}/account {password, account}` la lie.
-- Un identifiant WebAuthn par compte et par usage : deux personnes, ou deux usages, ont chacun leur passkey sur le même téléphone.
+- `GET /api/relay/people` : pour qui une clé peut être ajoutée, le propriétaire et toute personne qui a un droit, même jamais venue.
+- Détacher l'ordinateur rend une clé liée inutilisable jusqu'à un nouveau lien, sur place.
+- Un identifiant WebAuthn par compte pour l'écran : deux personnes ont chacune leur passkey sur le même téléphone. Admin garde celui de la Station, pour qu'une clé serve encore après un retour à la version d'avant ; un téléphone qui en tient déjà une le dit.
 - Les clés à confirmer, les clés d'écran et les liens vers un compte sont dans `<données>/relay/screen.json` ; `remote-keys.json` garde sa forme.
 
 **Ajout (sur place).**

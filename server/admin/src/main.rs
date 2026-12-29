@@ -22,6 +22,7 @@ mod foreground;
 mod gamepads;
 mod gpu;
 mod i18n;
+mod idle;
 mod input_service;
 mod invites;
 mod invites_api;
@@ -685,6 +686,7 @@ pub struct Inner {
     pub lend_history: lend::History,
     /// L'enregistrement de la session en cours (docs/enregistrement.md).
     pub recording: recording::Recorder,
+    pub idle: idle::Idle,
     /// Jeton des routes locales (icône de la zone de notification).
     pub local_token: Arc<local_token::LocalToken>,
     /// Mises à jour depuis les versions publiées sur GitHub.
@@ -755,6 +757,7 @@ impl AppState {
             last_played: lend_last::LastPlayed::load(&data_dir),
             lend_history: lend::History::load(&data_dir),
             recording: recording::Recorder::new(),
+            idle: idle::Idle::default(),
             local_token: local_token::LocalToken::new(&data_dir),
             updater: Arc::new(update::Updater::new(&data_dir).checked_for_tests()),
             // L'assistant n'est jamais lancé : un redémarrage accepté est seulement noté.
@@ -1161,6 +1164,7 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
         last_played: lend_last::LastPlayed::load(&data_dir),
         lend_history: lend::History::load(&data_dir),
         recording: recording::Recorder::new(),
+        idle: idle::Idle::default(),
         local_token,
         updater: updater.clone(),
         station: station::Restarter::new(&data_dir),

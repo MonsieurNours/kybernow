@@ -26,7 +26,7 @@ use crate::error::TunnelError;
 use crate::dial::{DialConfig, DialError, Pinger, QUIC_RETRY_EVERY, Session, backoff, dial, dial_quic_only};
 use crate::frame::read_msg;
 use crate::identity::StationIdentity;
-use crate::msg::{ScreenAnswer, ScreenAsk, ScreenStatus, Attached, ConsoleTarget, ErrorCode, ErrorMsg, Hello, Msg, Role, StreamHeader};
+use crate::msg::{PersonWithRight, ScreenAnswer, ScreenAsk, ScreenStatus, Attached, ConsoleTarget, ErrorCode, ErrorMsg, Hello, Msg, Role, StreamHeader};
 use crate::quic::STATION_KEEP_ALIVE;
 use crate::transport::{AbortOnDrop, ActiveCounter, ActiveGuard, Conn, MediaReceiver, MediaSender, RelayStream, Transport};
 
@@ -510,19 +510,32 @@ impl Agent {
     /// Ces sessions d'écran valent-elles encore ? Un jeton « continuer » pour chacune, ou rien :
     /// elle finit. Une session absente de la réponse finit aussi.
     pub async fn screen_renew(&self, sessions: Vec<ScreenAsk>) -> Result<Vec<ScreenAnswer>, TunnelError> {
-        let live = self.shared.wait_live(Duration::from_secs(5)).await?;
+        match self.asked(|req| Msg::ScreenRenew { req, sessions }).await? {
+            Msg::ScreenRenewed { sessions, .. } => Ok(sessions),
+            Msg::Error(ErrorMsg { code, message, .. }) => Err(TunnelError::Refused(code, message)),
+            _ => Err(TunnelError::Closed),
+        }
+    }
+
+    /// Qui a un droit sur cet ordinateur. Un relais d'avant ne répond pas (`Timeout`).
+    pub async fn people(&self) -> Result<Vec<PersonWithRight>, TunnelError> {
+        match self.asked(|req| Msg::People { req }).await? {
+            Msg::PeopleList { people, .. } => Ok(people),
+            Msg::Error(ErrorMsg { code, message, .. }) => Err(TunnelError::Refused(code, message)),
+            _ => Err(TunnelError::Closed),
+        }
+    }
+
+    /// Une demande au relais, et sa réponse, en 5 secondes au plus.
+    async fn asked(&self, msg: impl FnOnce(u32) -> Msg) -> Result<Msg, TunnelError> {
+        let live = self.shared.current().ok_or(TunnelError::Closed)?;
         let req = live.next_req.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
         live.pending.lock().unwrap().insert(req, tx);
-        let _ = live.ctl.send(Msg::ScreenRenew { req, sessions });
+        let _ = live.ctl.send(msg(req));
         let answer = timeout(Duration::from_secs(5), rx).await;
         live.pending.lock().unwrap().remove(&req);
-        match answer {
-            Ok(Ok(Msg::ScreenRenewed { sessions, .. })) => Ok(sessions),
-            Ok(Ok(Msg::Error(ErrorMsg { code, message, .. }))) => Err(TunnelError::Refused(code, message)),
-            Ok(_) => Err(TunnelError::Closed),
-            Err(_) => Err(TunnelError::Timeout),
-        }
+        answer.map_err(|_| TunnelError::Timeout)?.map_err(|_| TunnelError::Closed)
     }
 
     /// Une session d'écran vient de s'ouvrir. Faux sans connexion.
@@ -783,7 +796,7 @@ async fn serve(shared: &Arc<AgentShared>, session: Session) -> End {
                 // File pleine : la demande suivante, au plus 30 s après, le verra.
                 let _ = shared.incoming.try_send(Incoming::ScreenCheck { account });
             }
-            Msg::Reserved { req, .. } | Msg::AttachCode { req, .. } | Msg::ScreenRenewed { req, .. } | Msg::Error(ErrorMsg { req: Some(req), .. }) => {
+            Msg::Reserved { req, .. } | Msg::AttachCode { req, .. } | Msg::ScreenRenewed { req, .. } | Msg::PeopleList { req, .. } | Msg::Error(ErrorMsg { req: Some(req), .. }) => {
                 let waiter = live.pending.lock().unwrap().remove(&req);
                 if let Some(w) = waiter {
                     let _ = w.send(msg);

@@ -118,8 +118,6 @@ struct Inner {
     next_try: Option<Instant>,
     reason: Option<String>,
     ct_checked: Option<Instant>,
-    /// Les certificats inconnus du dernier contrôle.
-    foreign: Vec<String>,
 }
 
 /// Le compte ACME gardé (`account.json`).
@@ -376,11 +374,6 @@ impl RelayTls {
         Some(name)
     }
 
-    /// Les certificats inconnus (numéros de série) trouvés au dernier contrôle.
-    pub fn foreign(&self) -> Vec<String> {
-        self.inner.lock().unwrap().foreign.clone()
-    }
-
     /// Demande à `crt.sh` les certificats émis pour `name` ; `on_foreign` reçoit ceux que la
     /// Station n'a pas obtenus. `crt.sh` injoignable : rien, nouvel essai le lendemain.
     pub fn spawn_ct_check(self: &Arc<Self>, name: String, on_foreign: impl FnOnce(Vec<String>) + Send + 'static) {
@@ -395,7 +388,6 @@ impl RelayTls {
             match found {
                 Ok(json) => {
                     let foreign = foreign_serials(&json, &name, &tls.issued());
-                    tls.inner.lock().unwrap().foreign = foreign.clone();
                     if !foreign.is_empty() {
                         on_foreign(foreign);
                     }

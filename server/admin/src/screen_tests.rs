@@ -200,6 +200,11 @@ impl St {
     }
 }
 
+/// Un passage de la veille, et tout ce qu'il a lancé.
+async fn settle(s: &AppState) {
+    release(s, close_due(s)).await;
+}
+
 fn ago(d: Duration) -> Instant {
     Instant::now().checked_sub(d).expect("une machine allumée depuis assez longtemps")
 }
@@ -339,7 +344,8 @@ async fn la_cle_de_quelqu_un_d_autre_n_ouvre_rien() {
     assert_eq!(from_elsewhere.status, StatusCode::OK, "{}", from_elsewhere.body);
 }
 
-/// Deux personnes, ou deux usages, sur le même téléphone : quatre identifiants différents.
+/// Deux personnes, ou deux usages, sur le même téléphone : des identifiants différents. Admin garde celui de
+/// la Station, avec ou sans compte : la version d'avant n'en accepte pas d'autre.
 #[tokio::test]
 async fn un_identifiant_par_compte_et_par_usage() {
     let s = station();
@@ -347,7 +353,6 @@ async fn un_identifiant_par_compte_et_par_usage() {
     let mut seen = std::collections::HashSet::new();
     for target in [
         Target { person: Some(s.person("lea")), usage: Usage::Screen },
-        Target { person: Some(s.person("lea")), usage: Usage::Admin },
         Target { person: Some(s.person("max")), usage: Usage::Screen },
         Target { person: None, usage: Usage::Admin },
     ] {
@@ -355,6 +360,23 @@ async fn un_identifiant_par_compte_et_par_usage() {
         assert_eq!(user(&target), user(&target), "le même à chaque fois");
         assert!(seen.insert(user(&target)), "{target:?}");
     }
+    let linked = Target { person: Some(s.person("lea")), usage: Usage::Admin };
+    let options = keys.enroll_options(&keys.new_enroll(linked), &s.name, "PC", &s.screens.keys).unwrap();
+    let file: Value = serde_json::from_slice(&std::fs::read(s.st.dir.join(remote_keys::FILE)).unwrap_or(b"null".to_vec())).unwrap();
+    assert!(!seen.insert(options["user"]["id"].as_str().unwrap().to_string()), "le même que sans compte");
+    assert!(file.is_null() || file["user"] == options["user"]["id"]);
+    // Et la réponse d'un téléphone qui rend cet identifiant est acceptée, comme par la version d'avant.
+    let mut phone = s.phone();
+    let id = s.add(&phone, Some("lea"), Usage::Admin, true);
+    let file: Value = serde_json::from_slice(&std::fs::read(s.st.dir.join(remote_keys::FILE)).unwrap()).unwrap();
+    let rp = Rp { id: s.name.clone(), origin: format!("https://{}", s.name) };
+    let challenge: [u8; 32] = rand::random();
+    let mut a = phone.get(&remote_keys::b64(&challenge));
+    a.user = remote_keys::unb64(file["user"].as_str().unwrap()).unwrap();
+    assert_eq!(keys.check(&id, &rp, &challenge, &a), Ok(()));
+    let mut a = phone.get(&remote_keys::b64(&challenge));
+    a.user = keys.user_bytes(Some(&s.person("lea")), Usage::Screen);
+    assert_eq!(keys.check(&id, &rp, &challenge, &a), Err(Refusal::Invalid), "l'identifiant de l'écran");
 }
 
 /// Une clé d'écran n'ouvre pas Admin à distance ; une clé d'Admin liée à quelqu'un ne l'ouvre qu'à lui.
@@ -595,6 +617,9 @@ async fn regarder_seul_n_ouvre_pas_le_bureau() {
     let r = s.post("/api/ecran/watch", &cookie, "{}").await;
     assert!(r.status != StatusCode::FORBIDDEN && r.status != StatusCode::UNAUTHORIZED, "{}", r.body);
     end(&s, &s.id_of(&cookie), End::Left).await;
+    // Ouvert pour regarder, le partage se ferme avec son dernier spectateur, à part.
+    let closed = async { while s.share.is_open() { tokio::time::sleep(Duration::from_millis(20)).await } };
+    tokio::time::timeout(Duration::from_secs(10), closed).await.expect("encore ouvert");
     let cookie = s.open("lea", "nav2", &[Right::Share], &mut phone).await;
     assert_eq!(s.post("/api/ecran/join", &cookie, "{}").await.status, StatusCode::NOT_FOUND, "aucun partage ouvert");
     assert_eq!(s.post("/api/ecran/watch", &cookie, "{}").await.status, StatusCode::FORBIDDEN);
@@ -645,11 +670,11 @@ async fn chaque_raison_coupe_l_ecran() {
         let r = s.post("/api/ecran/prepare", &cookie, PREPARE).await;
         assert_eq!(r.status, StatusCode::OK, "{why} {}", r.body);
         let user = r.json()["kyber_token"]["user"].as_str().unwrap().to_string();
-        tick(&s).await;
+        tick(&s);
         assert_eq!(s.get("/api/ecran/session", &cookie).await.status, StatusCode::OK, "{why} : pas avant");
         let me = s.screens.me(cookie.split_once('=').unwrap().1).unwrap();
         change(&s, &cookie, &key);
-        tick(&s).await;
+        settle(&s).await;
         let (closed, ban) = kyber.closed().await;
         assert_eq!(closed, user, "{why}");
         assert!(ban > crate::accounts::KYBER_TOKEN_LIFETIME as u64);
@@ -661,9 +686,10 @@ async fn chaque_raison_coupe_l_ecran() {
             (st.relay.remote_access, st.account.accept) = (true, true);
         }
         let _ = s.screens.keys.block_browser("nav1", "lea", false);
-        s.screens.keys.resume(Vec::new()).unwrap();
+        s.screens.keys.resume().unwrap();
+        s.screens.keys.stored_for_tests(|v| v["seen"] = json!([]));
         s.ended(&cookie, why).await;
-        if !s.screens.keys.any() {
+        if !has_keys(&s) {
             key = s.add(&phone, Some("lea"), Usage::Screen, true);
         }
     }
@@ -752,20 +778,22 @@ async fn un_kyber_muet_recoit_l_ordre_plus_tard() {
     end(&s, &s.id_of(&cookie), End::Revoked).await;
     assert!(s.activity.live().is_none());
     s.ended(&cookie, "revoked").await;
+    // L'ordre est parti à part ; Kyber raccroche aussitôt.
+    tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(!s.screens.cuts.lock().unwrap()[&user].done);
     // Il revient : l'ordre lui parvient à l'essai suivant.
     hang_up.abort();
     let mut kyber = fake_kyber(&s.st).await;
     s.screens.cuts.lock().unwrap().get_mut(&user).unwrap().tried = Some(ago(CUT_RETRY));
-    tick(&s).await;
+    settle(&s).await;
     assert_eq!(kyber.closed().await.0, user);
     assert!(s.screens.cuts.lock().unwrap()[&user].done);
     // Redit tant que son dernier jeton vaut (Kyber a pu redémarrer), puis oublié.
     s.screens.cuts.lock().unwrap().get_mut(&user).unwrap().tried = Some(ago(CUT_AGAIN));
-    tick(&s).await;
+    settle(&s).await;
     assert_eq!(kyber.closed().await.0, user);
     s.screens.cuts.lock().unwrap().get_mut(&user).unwrap().until = now_secs();
-    tick(&s).await;
+    settle(&s).await;
     assert!(s.screens.cuts.lock().unwrap().is_empty());
 }
 
@@ -782,9 +810,105 @@ async fn une_session_orpheline_est_coupee() {
     kyber.connect(&mine, None);
     kyber.connect(&format!("{KYBER_USER}ancienne"), None);
     sweep(&s).await;
-    tick(&s).await;
+    settle(&s).await;
     assert_eq!(kyber.closed().await.0, format!("{KYBER_USER}ancienne"));
     assert_eq!(s.screens.cuts.lock().unwrap().len(), 1);
+}
+
+/// Un Kyber qui accepte et ne répond jamais : aucune session ne l'attend pour se fermer, la veille non plus.
+#[tokio::test]
+async fn un_kyber_bloque_ne_retient_personne() {
+    let s = station();
+    s.service.start().unwrap();
+    let cert = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
+    std::fs::write(s.kyber.tls_cert_path(), cert.cert.pem()).unwrap();
+    let stuck = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = stuck.local_addr().unwrap().port();
+    s.kyber.apply(&std::collections::BTreeMap::from([("network.port".to_string(), Some(json!(port)))])).unwrap();
+    let mut phone = s.phone();
+    s.add(&phone, Some("lea"), Usage::Screen, true);
+    let mut all = Vec::new();
+    for browser in ["nav1", "nav2", "nav3", "nav4"] {
+        let cookie = s.open("lea", browser, &[Right::Session], &mut phone).await;
+        // Un jeton de Kyber donné : il y aura un ordre à lui passer.
+        s.change(&cookie, |x| x.token_until = now_secs() + 120);
+        all.push((s.screens.me(cookie.split_once('=').unwrap().1).unwrap(), cookie));
+    }
+    s.settings.lock().unwrap().relay.remote_access = false;
+    let started = Instant::now();
+    tick(&s);
+    for (me, _) in &all {
+        me.ended().await;
+    }
+    assert!(started.elapsed() < Duration::from_secs(1), "{:?}", started.elapsed());
+    assert!(s.screens.sessions.lock().unwrap().is_empty());
+    // La veille suivante passe aussi tout de suite, et n'envoie pas le même ordre deux fois.
+    tick(&s);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert!(due_cuts(&s).is_empty() && started.elapsed() < Duration::from_secs(1));
+    assert_eq!(s.screens.cuts.lock().unwrap().values().filter(|c| !c.done).count(), 4);
+}
+
+/// Kyber ne se joint qu'avec le bureau ouvert ou une place prise ; et regarder ne donne que la place.
+#[tokio::test]
+async fn kyber_demande_une_place() {
+    let s = station();
+    let _kyber = fake_kyber(&s.st).await;
+    let mut phone = s.phone();
+    s.add(&phone, Some("lea"), Usage::Screen, true);
+    let display = crate::share::ShareDisplay { id: 1, index: 1, width: 1920, height: 1080, refresh: 60, name: "E1".into() };
+    s.share.open(crate::share::Origin::Local, display).unwrap();
+    let kyber_paths = ["/session/login", "/kymux/start_ws", "/stop_streaming"];
+    for (rights, take) in [(&[Right::View][..], "/api/ecran/watch"), (&[Right::Session][..], "/api/ecran/prepare")] {
+        let cookie = s.open("lea", "nav1", rights, &mut phone).await;
+        for path in kyber_paths {
+            assert_eq!(s.post(path, &cookie, "{}").await.status, StatusCode::FORBIDDEN, "{path} sans place");
+        }
+        assert_eq!(s.get("/ws", &cookie).await.status, StatusCode::FORBIDDEN);
+        let r = s.post(take, &cookie, PREPARE).await;
+        let r = if r.code() == "occupied" {
+            let mut again: Value = serde_json::from_str(PREPARE).unwrap();
+            again["replace"] = r.json()["occupant"]["id"].clone();
+            s.post(take, &cookie, again).await
+        } else {
+            r
+        };
+        assert_eq!(r.status, StatusCode::OK, "{take} {}", r.body);
+        for path in kyber_paths {
+            assert_eq!(s.post(path, &cookie, "{}").await.status, StatusCode::OK, "{path} avec sa place");
+        }
+        // Rendue, la porte se referme.
+        assert_eq!(s.post("/api/ecran/end", &cookie, "{}").await.status, StatusCode::OK);
+        assert_eq!(s.post("/session/login", &cookie, "{}").await.status, StatusCode::FORBIDDEN);
+        end(&s, &s.id_of(&cookie), End::Left).await;
+    }
+}
+
+/// Détacher l'ordinateur ne rend une clé liée à personne d'autre : elle attend un nouveau lien.
+#[tokio::test]
+async fn detacher_ne_donne_une_cle_a_personne() {
+    let s = station();
+    let keys = &s.accounts.remote_keys;
+    let (mut linked, mut free) = (s.phone(), s.phone());
+    let id = s.add(&linked, Some("lea"), Usage::Admin, true);
+    s.add(&free, None, Usage::Admin, true);
+    s.add(&s.phone(), Some("lea"), Usage::Screen, true);
+    crate::accounts::detach(&s).unwrap();
+    crate::accounts::attach_for_tests(&s);
+    let rp = Rp { id: s.name.clone(), origin: format!("https://{}", s.name) };
+    let admin = |phone: &mut Authenticator, account: &str| {
+        let pending = keys.begin_login(account, account);
+        let all = keys.login_options(&pending, &s.name, |_| None).unwrap();
+        keys.finish_login(&pending, &rp, &phone.get(all["challenge"].as_str().unwrap()), |id| s.screens.keys.linked(id)).is_ok()
+    };
+    for account in ["lea", "max", ""] {
+        assert!(!admin(&mut linked, account), "{account:?}");
+        assert!(keys_of(&s, account, &s.name).is_empty(), "ni l'écran");
+    }
+    // Une clé jamais liée reste comme avant.
+    assert!(admin(&mut free, "max"));
+    s.screens.keys.link(&id, s.person("max")).unwrap();
+    assert!(admin(&mut linked, "max") && !admin(&mut linked, "lea"));
 }
 
 /// Un WebSocket relayé vers Kyber se ferme ici, dès que la session finit.
@@ -808,6 +932,7 @@ async fn le_websocket_se_ferme_avec_la_session() {
             (page, String::from_utf8_lossy(&buf[..n]).into_owned())
         }
     };
+    s.change(&cookie, |x| x.doing = Doing::Desktop);
     let own = format!("https://{}", s.name);
     // Une page du relais, ou sans cookie : pas de WebSocket.
     assert!(!connect("https://share.kybernow.app".into(), cookie.clone()).await.1.starts_with("HTTP/1.1 101"));
@@ -829,7 +954,7 @@ async fn un_autre_appareil_prend_la_main() {
     assert_eq!(s.post("/api/ecran/prepare", &cookie, PREPARE).await.status, StatusCode::OK);
     s.activity.drop_live(Msg::new("events.noSignal"));
     s.activity.begin(Some(DeviceInfo { id: "ipad".into(), name: "iPad".into(), kind: None, os: None, app: None }), "max", None, None);
-    tick(&s).await;
+    settle(&s).await;
     s.ended(&cookie, "replaced").await;
     assert!(s.activity.live().is_some_and(|l| l.user == "max" && !l.end_requested));
 }
@@ -840,14 +965,14 @@ async fn un_autre_appareil_prend_la_main() {
 async fn le_certificat_et_la_suspension_ne_dependent_pas_d_admin_a_distance() {
     let s = station();
     assert!(!s.settings.lock().unwrap().relay.remote_admin);
-    assert!(!s.screens.needs_certificate());
+    assert!(!needs_certificate(&s));
     assert_eq!(status(&s).open, "no_key");
     s.screens.want_certificate();
-    assert!(s.screens.needs_certificate(), "avant la première clé");
+    assert!(needs_certificate(&s), "avant la première clé");
     *s.screens.certificate_asked.lock().unwrap() = None;
     let phone = s.phone();
     s.add(&phone, Some("lea"), Usage::Screen, true);
-    assert!(s.screens.needs_certificate());
+    assert!(needs_certificate(&s));
     assert_eq!(status(&s).open, "ready");
     s.screens.keys.suspend("foreign", &["ab".into()]);
     assert_eq!(status(&s).open, "suspended");
@@ -900,6 +1025,21 @@ async fn les_cles_se_gerent_devant_l_ordinateur() {
     a.kind = None;
     let r = s.send(a).await;
     assert_eq!(r.json()["screen"]["keys"][0]["confirmed"], true, "{}", r.body);
+}
+
+/// Une clé se donne à toute personne qui a un droit, même jamais venue ; le relais le dit.
+#[tokio::test]
+async fn une_cle_pour_quelqu_un_jamais_venu() {
+    use kybernow_tunnel::msg::PersonWithRight;
+    let (st, k) = crate::rights_tests::station_with_accounts();
+    let s = &st.s;
+    let h = crate::accounts::token_headers(s, &k, "acc_lea", "ipad", &[Right::Session]);
+    assert!(crate::accounts::authorize(s, &h, None, kybernow_tunnel::access::Use::Reusable, false).unwrap().is_ok());
+    let told = [("acc_nora", "Nora"), ("acc_lea", "Léa"), ("", "Personne")].map(|(a, n)| PersonWithRight { account: a.into(), name: n.into() });
+    let names = |all: Vec<Person>| all.into_iter().map(|p| p.account).collect::<Vec<_>>();
+    assert_eq!(names(crate::accounts::people_with(s, told.to_vec())), ["acc_owner", "acc_nora", "acc_lea"]);
+    // Sans réponse du relais : celles que la Station connaît.
+    assert_eq!(names(crate::accounts::people(s).await), ["acc_owner", "acc_lea"]);
 }
 
 /// Une app garde ses droits à l'icône quand son compte a aussi un navigateur.

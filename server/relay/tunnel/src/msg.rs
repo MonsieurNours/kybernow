@@ -331,6 +331,14 @@ pub struct ScreenAsk {
     pub browser: String,
 }
 
+/// Quelqu'un qui a un droit sur cet ordinateur, dans `people_list`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersonWithRight {
+    pub account: String,
+    #[serde(default)]
+    pub name: String,
+}
+
 /// La réponse pour une session : un jeton « continuer », ou rien (elle finit).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ScreenAnswer {
@@ -526,6 +534,15 @@ pub enum Msg {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         account: Option<String>,
     },
+    /// Station → relais : qui a un droit sur cet ordinateur, pour donner une clé
+    /// à quelqu'un qui n'est jamais venu. Réponse `people_list`.
+    People {
+        req: u32,
+    },
+    PeopleList {
+        req: u32,
+        people: Vec<PersonWithRight>,
+    },
     /// Station → relais : une session d'écran s'ouvre, pour le journal.
     ScreenOpened {
         id: String,
@@ -599,6 +616,8 @@ impl Msg {
             Msg::ScreenRenewed { .. } => "screen_renewed",
             Msg::ScreenCheck { .. } => "screen_check",
             Msg::ScreenOpened { .. } => "screen_opened",
+            Msg::People { .. } => "people",
+            Msg::PeopleList { .. } => "people_list",
             Msg::Unknown => "unknown",
         }
     }

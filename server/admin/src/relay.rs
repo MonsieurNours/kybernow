@@ -885,7 +885,7 @@ async fn supervise_tick(s: &AppState, router: &Router) {
     s.relay.expire_grants();
     // Le navigateur en a besoin : « Admin à distance », ou un partage, un prêt, une invitation (le client web).
     // L'écran dans un navigateur : dès la première clé, même avec « Admin à distance » coupé.
-    let screen = settings.remote_access && s.screens.needs_certificate();
+    let screen = settings.remote_access && crate::screen::needs_certificate(s);
     let browser = settings.remote_admin || screen || open || lingering || lending || inviting;
     tls_tick(s, &settings, browser);
     // « Admin depuis KyberNow Share » : l'adresse d'Admin sur le réseau et l'interrupteur, pour la console.
@@ -927,7 +927,7 @@ fn tls_tick(s: &AppState, settings: &RelaySettings, browser: bool) {
         }
     }
     // L'écran a sa propre suspension, même avec « Admin à distance » coupé.
-    if latched && agent.is_some() && tls.zone_missing() && s.screens.keys.any() {
+    if latched && agent.is_some() && tls.zone_missing() && crate::screen::has_keys(s) {
         suspend_screens(s, "lost", &[]);
     }
     if let Some(name) = tls.ct_due() {
@@ -951,9 +951,8 @@ fn suspend_screens(s: &AppState, why: &str, serials: &[String]) {
     tracing::warn!("écran : ouverture dans un navigateur suspendue ({why})");
     s.activity.event("warn", Msg::new("events.screenSuspended"));
     // La veille le ferait à la seconde ; ici, aussitôt. Appelé aussi depuis un fil sans exécuteur.
-    if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-        let s = s.clone();
-        runtime.spawn(async move { crate::screen::end_all(&s, crate::screen::End::Suspended).await });
+    if tokio::runtime::Handle::try_current().is_ok() {
+        crate::screen::end_all(s, crate::screen::End::Suspended);
     }
 }
 
@@ -1470,8 +1469,9 @@ async fn screen_guard(mut req: Request, next: Next, kind: Option<StreamKind>, me
     let class = class_of(req.method(), &path);
     let opens = match class {
         Class::ScreenLogin | Class::Screen => kind == Some(StreamKind::BrowserTls),
-        // L'image du navigateur par le relais : en WebSocket seulement.
-        Class::Kyber => path != "/kymux/start_mux",
+        // Kyber : seulement avec le bureau ouvert ou une place prise ; et l'image, par le relais, en
+        // WebSocket seulement.
+        Class::Kyber => path != "/kymux/start_mux" && me.as_ref().is_some_and(|m| m.on_screen),
         Class::Guest => true,
         _ => false,
     };

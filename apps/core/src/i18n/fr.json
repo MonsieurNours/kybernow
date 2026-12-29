@@ -476,6 +476,26 @@
       "retest": "Quand le bandeau du test Auto le propose"
     }
   },
+  "idle": {
+    "title": "Vous êtes toujours là ?",
+    "away": "{computer} : vous êtes toujours là ?",
+    "host": "Rien n'a bougé depuis {time}. Sans réponse, la session se ferme ; vos fenêtres restent ouvertes.",
+    "guest": "Rien n'a bougé depuis {time}. Sans réponse, vous quittez le partage.",
+    "watcher": "Rien n'a bougé depuis {time}. Sans réponse, vous arrêtez de regarder.",
+    "borrower": "Rien n'a bougé depuis {time}. Sans réponse, l'ordinateur est rendu à {host}.",
+    "recording": "Rien n'a bougé depuis {time}. La session reste ouverte tant que l'ordinateur enregistre, et se fermera ensuite.",
+    "stay": "Rester",
+    "left": "Il reste {time}",
+    "minute": "{n} minute",
+    "minutes": "{n} minutes",
+    "ended_host": "Session fermée après {time} sans activité.",
+    "ended_guest": "Vous avez quitté le partage après {time} sans activité.",
+    "ended_borrower": "L'ordinateur a été rendu à {host} après {time} sans activité.",
+    "ended_host_soon": "Session fermée faute d'activité.",
+    "ended_guest_soon": "Vous avez quitté le partage faute d'activité.",
+    "ended_borrower_soon": "L'ordinateur a été rendu à {host} faute d'activité.",
+    "come_back": "Revenir"
+  },
   "computer": {
     "video_changed": "Cette vidéo a changé pendant le téléchargement : réessayez.",
     "file_gone": "Ce fichier n'est plus sur l'ordinateur.",

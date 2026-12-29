@@ -249,19 +249,19 @@ impl RemoteKeys {
         true
     }
 
-    /// L'identifiant WebAuthn sous lequel l'appareil range la clé : un par compte et par usage, pour que
-    /// deux personnes, ou deux usages, ne se remplacent pas sur le même téléphone. Sans compte, celui
-    /// d'avant, commun à la Station. Il ne se garde pas : il se retrouve.
+    /// L'identifiant WebAuthn sous lequel l'appareil range la clé. Écran : un par compte, pour que deux
+    /// personnes ne se remplacent pas sur le même téléphone. Admin : celui de la Station, le même qu'avant,
+    /// pour qu'une clé serve encore après un retour à la version précédente. Il ne se garde pas : il se retrouve.
     fn user_of(&self, person: Option<&Person>, usage: Usage) -> String {
         let station = self.stored.lock().unwrap().user.clone();
-        let Some(person) = person else { return station };
+        let Some(person) = person.filter(|_| usage == Usage::Screen) else { return station };
         let key = ring::hmac::Key::new(ring::hmac::HMAC_SHA256, station.as_bytes());
         b64(&ring::hmac::sign(&key, format!("kn-key/1 {} {}", usage.as_str(), person.account).as_bytes()).as_ref()[..16])
     }
 
-    /// Les identifiants qu'une clé de ce compte peut rendre (celui d'avant, pour une clé liée depuis).
-    pub fn users_of(&self, person: Option<&Person>, usage: Usage) -> Vec<Vec<u8>> {
-        [self.user_of(person, usage), self.user_of(None, usage)].iter().filter_map(|u| unb64(u)).collect()
+    /// L'identifiant qu'une clé de ce compte doit rendre.
+    pub fn user_bytes(&self, person: Option<&Person>, usage: Usage) -> Vec<u8> {
+        unb64(&self.user_of(person, usage)).unwrap_or_default()
     }
 
     /// Les clés, pour `GET /api/relay` : `current` dit si elle vaut pour le nom de bout en bout du moment.
@@ -321,11 +321,10 @@ impl RemoteKeys {
         };
         self.room(&target, held)?;
         let user = self.user_of(target.person.as_ref(), target.usage);
-        // Les clés de la même personne pour le même usage : l'appareil qui en tient une le dit.
-        let mine = |k: &&Key| k.rp == rp && held.linked(&k.id) == target.person;
+        // L'appareil qui tient déjà une clé rangée sous cet identifiant le dit, au lieu de la remplacer.
         let known: Vec<String> = match (target.usage, &target.person) {
             (Usage::Screen, Some(p)) => held.ids_of(&p.account, rp),
-            _ => self.stored.lock().unwrap().keys.iter().filter(mine).map(|k| k.id.clone()).collect(),
+            _ => self.ids(rp),
         };
         let exclude: Vec<Value> = known.iter().map(|id| json!({ "type": "public-key", "id": id })).collect();
         let who = target.person.as_ref().map(|p| p.name.clone()).filter(|n| !n.is_empty());
@@ -401,16 +400,22 @@ impl RemoteKeys {
         Ok(())
     }
 
+    /// Toutes les clés d'Admin à distance, quel que soit leur nom de bout en bout.
+    pub fn all_ids(&self) -> Vec<String> {
+        self.stored.lock().unwrap().keys.iter().map(|k| k.id.clone()).collect()
+    }
+
     /// Les clés d'Admin à distance pour ce nom.
     pub fn ids(&self, rp: &str) -> Vec<String> {
         self.stored.lock().unwrap().keys.iter().filter(|k| k.rp == rp).map(|k| k.id.clone()).collect()
     }
 
-    /// Vérifie une réponse avec cette clé d'Admin à distance ; `users` : [`RemoteKeys::users_of`].
-    pub fn check(&self, id: &str, rp: &Rp, challenge: &[u8; 32], users: &[Vec<u8>], a: &Assertion) -> Result<(), Refusal> {
+    /// Vérifie une réponse avec cette clé d'Admin à distance.
+    pub fn check(&self, id: &str, rp: &Rp, challenge: &[u8; 32], a: &Assertion) -> Result<(), Refusal> {
+        let user = self.user_bytes(None, Usage::Admin);
         let mut stored = self.stored.lock().unwrap();
         let key = stored.keys.iter_mut().find(|k| k.id == id && k.rp == rp.id).ok_or(Refusal::Invalid)?;
-        verify(key, rp, challenge, users, a)?;
+        verify(key, rp, challenge, &user, a)?;
         self.save(&stored);
         Ok(())
     }
@@ -429,7 +434,7 @@ impl RemoteKeys {
     /// Les options de `navigator.credentials.get()` pour cette ouverture ; `linked` : le compte d'une clé.
     pub fn login_options(&self, pending: &str, rp: &str, linked: impl Fn(&str) -> Option<Person>) -> Result<Value, Refusal> {
         let (challenge, account) = self.pending.lock().unwrap().get(pending).filter(|p| p.until > Instant::now()).map(|p| (p.challenge, p.account.clone())).ok_or(Refusal::Expired)?;
-        let ids: Vec<String> = self.ids(rp).into_iter().filter(|id| linked(id).is_none_or(|p| p.account == account)).collect();
+        let ids: Vec<String> = self.ids(rp).into_iter().filter(|id| linked(id).is_none_or(|p| !p.is_nobody() && p.account == account)).collect();
         request_options(rp, &challenge, &ids)
     }
 
@@ -439,10 +444,10 @@ impl RemoteKeys {
         let id = b64(&a.credential);
         let person = linked(&id);
         // Une clé liée à quelqu'un d'autre n'ouvre rien pour ce compte.
-        if person.as_ref().is_some_and(|x| x.account != p.account) {
+        if person.is_some_and(|x| x.is_nobody() || x.account != p.account) {
             return Err(Refusal::Invalid);
         }
-        self.check(&id, rp, &p.challenge, &self.users_of(person.as_ref(), Usage::Admin), a)?;
+        self.check(&id, rp, &p.challenge, a)?;
         Ok((p.account, p.name))
     }
 }
@@ -457,14 +462,13 @@ pub fn request_options(rp: &str, challenge: &[u8; 32], ids: &[String]) -> Result
 }
 
 /// La réponse de l'authentificateur vaut-elle pour cette clé et ce défi ? Note alors son compteur.
-/// `users` : les identifiants que la clé peut rendre.
-pub fn verify(key: &mut Key, rp: &Rp, challenge: &[u8; 32], users: &[Vec<u8>], a: &Assertion) -> Result<(), Refusal> {
+/// `user` : l'identifiant que la clé doit rendre.
+pub fn verify(key: &mut Key, rp: &Rp, challenge: &[u8; 32], user: &[u8], a: &Assertion) -> Result<(), Refusal> {
     let got = webauthn::client_data(rp, &a.client_data, "webauthn.get").map_err(|_| Refusal::Invalid)?;
     if !webauthn::ct_eq(got.as_bytes(), b64(challenge).as_bytes()) {
         return Err(Refusal::Invalid);
     }
     let public_key = unb64(&key.public_key).ok_or(Refusal::Invalid)?;
-    let user = users.iter().find(|u| **u == a.user).or(users.first()).ok_or(Refusal::Invalid)?;
     key.counter = webauthn::verify_assertion(rp, &StoredKey { alg: key.alg, public_key: &public_key, counter: key.counter }, user, a).map_err(|_| Refusal::Invalid)?;
     key.used = Some(now_secs());
     Ok(())
@@ -565,7 +569,7 @@ pub async fn create(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<So
     }
     let usage = body.usage.unwrap_or(Usage::Admin);
     let person = match body.account.as_deref() {
-        Some(account) => match crate::accounts::person(&s, account) {
+        Some(account) => match crate::accounts::person(&s, account).await {
             Some(p) => Some(p),
             None => return refusal(StatusCode::NOT_FOUND, "unknown_account", Msg::new("remoteKey.unknownAccount")),
         },
@@ -627,7 +631,7 @@ pub async fn link(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<Sock
     if !s.accounts.remote_keys.known(&id) {
         return refusal(StatusCode::NOT_FOUND, "unknown", Msg::new("remoteKey.unknown"));
     }
-    let Some(person) = crate::accounts::person(&s, &body.account) else {
+    let Some(person) = crate::accounts::person(&s, &body.account).await else {
         return refusal(StatusCode::NOT_FOUND, "unknown_account", Msg::new("remoteKey.unknownAccount"));
     };
     match s.screens.keys.link(&id, person) {
@@ -643,7 +647,7 @@ pub async fn delete(State(s): State<AppState>, UrlPath(id): UrlPath<String>) -> 
     };
     s.screens.keys.unlink(&id);
     // Les écrans qu'elle a ouverts finissent.
-    crate::screen::tick(&s).await;
+    crate::screen::tick(&s);
     tracing::info!("relais : clé retirée ({})", key.name);
     s.activity.event("info", Msg::new("events.remoteKeyRemoved").with("name", key.name));
     Json(s.relay.status(&s)).into_response()

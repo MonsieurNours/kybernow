@@ -174,6 +174,8 @@ pub struct Me {
     pub browser_name: String,
     pub rights: Rights,
     pub kyber_user: String,
+    /// Le bureau est ouvert ou s'ouvre, ou une place est prise : elle peut joindre Kyber.
+    pub on_screen: bool,
     closed: watch::Receiver<bool>,
 }
 
@@ -267,11 +269,6 @@ impl Screens {
     /// Quelqu'un ajoute une clé d'écran : le certificat sera nécessaire.
     pub fn want_certificate(&self) {
         *self.certificate_asked.lock().unwrap() = Some(Instant::now());
-    }
-
-    /// L'écran a-t-il besoin du certificat de bout en bout ?
-    pub fn needs_certificate(&self) -> bool {
-        self.keys.any() || self.certificate_asked.lock().unwrap().is_some_and(|t| t.elapsed() < CERTIFICATE_ASKED)
     }
 
     // --- `nonce` ---
@@ -394,12 +391,23 @@ impl Session {
             browser_name: self.browser_name.clone(),
             rights: self.rights.clone(),
             kyber_user: self.kyber_user.clone(),
+            on_screen: self.doing != Doing::Nothing,
             closed: self.closed.subscribe(),
         }
     }
 }
 
 // --- Ce qui permet d'ouvrir ----------------------------------------------------------
+
+/// Une clé au moins ouvre l'écran (ou attend d'être confirmée) ?
+pub fn has_keys(s: &AppState) -> bool {
+    s.screens.keys.any(&s.accounts.remote_keys.all_ids())
+}
+
+/// L'écran a-t-il besoin du certificat de bout en bout ?
+pub fn needs_certificate(s: &AppState) -> bool {
+    has_keys(s) || s.screens.certificate_asked.lock().unwrap().is_some_and(|t| t.elapsed() < CERTIFICATE_ASKED)
+}
 
 /// L'écran s'ouvre-t-il de loin ? Sinon, le code et le texte du refus.
 pub fn possible(s: &AppState) -> Result<(), (&'static str, Msg)> {
@@ -416,7 +424,7 @@ pub fn possible(s: &AppState) -> Result<(), (&'static str, Msg)> {
 /// Les clés de ce compte qui ouvrent l'écran, pour ce nom.
 fn keys_of(s: &AppState, account: &str, rp: &str) -> Vec<(String, Usage)> {
     let mut all: Vec<(String, Usage)> = s.screens.keys.ids_of(account, rp).into_iter().map(|id| (id, Usage::Screen)).collect();
-    let mine = |id: &String| s.screens.keys.linked(id).is_some_and(|p| p.account == account);
+    let mine = |id: &String| s.screens.keys.linked(id).is_some_and(|p| !p.is_nobody() && p.account == account);
     all.extend(s.accounts.remote_keys.ids(rp).into_iter().filter(mine).map(|id| (id, Usage::Admin)));
     all
 }
@@ -425,7 +433,7 @@ fn keys_of(s: &AppState, account: &str, rp: &str) -> Vec<(String, Usage)> {
 pub fn status(s: &AppState) -> ScreenStatus {
     let open = match possible(s) {
         Err((code, _)) => code,
-        Ok(()) if !s.screens.keys.any() => "no_key",
+        Ok(()) if !has_keys(s) => "no_key",
         Ok(()) if remote_keys::e2e_name(s).is_none() => "no_certificate",
         Ok(()) => "ready",
     };
@@ -500,19 +508,24 @@ pub fn may_take(s: &AppState, me: &Me, agreed: Option<&str>) -> Result<(), Respo
 
 // --- Fin -----------------------------------------------------------------------------
 
-/// Finit cette session, tout de suite : ses connexions se ferment ici, son écran, son son ou sa place
-/// sont rendus, et Kyber la refuse jusqu'à l'échéance de son dernier jeton.
-pub async fn end(s: &AppState, id: &str, why: End) {
+/// Ferme cette session ici, sans rien attendre : elle n'existe plus, ses connexions tombent, et Kyber est
+/// à prévenir. Le reste (l'écran, le son, sa place, Kyber) suit dans [`release`].
+fn close(s: &AppState, id: &str, why: End) -> Option<Closed> {
     let session = {
         let mut all = s.screens.sessions.lock().unwrap();
-        let Some(cookie) = all.iter().find(|(_, x)| x.id == id).map(|(c, _)| c.clone()) else { return };
-        let session = all.remove(&cookie).expect("présente");
+        let cookie = all.iter().find(|(_, x)| x.id == id).map(|(c, _)| c.clone())?;
+        let session = all.remove(&cookie)?;
         let mut ended = s.screens.ended.lock().unwrap();
         ended.retain(|_, (_, at)| at.elapsed() < ENDED_FOR);
         ended.insert(cookie, (why, Instant::now()));
         session
     };
     session.closed.send_replace(true);
+    // Sa place aussi, tout de suite : son cookie d'invité ne sert plus.
+    let guest = match &session.doing {
+        Doing::Seat(guest, _) => s.share.remove(guest),
+        _ => None,
+    };
     tracing::info!("écran : session de {} finie ({})", session.browser_name, why.code());
     if session.token_until > 0 {
         let cut = Cut { until: session.token_until + CLOCK_SKEW_SECS, done: false, tried: None };
@@ -521,12 +534,45 @@ pub async fn end(s: &AppState, id: &str, why: End) {
     if !matches!(why, End::Left | End::Silent) {
         s.activity.event("info", Msg::new("events.screenEnded").with("name", session.me().device().name).with_msg("reason", why.msg()));
     }
-    if let Doing::Seat(guest, _) = &session.doing {
-        let _ = crate::share_api::remove_guest(s, guest).await;
+    Some(Closed { me: session.me(), guest })
+}
+
+/// Une session fermée, et ce qu'il reste à rendre.
+struct Closed {
+    me: Me,
+    guest: Option<crate::share::Guest>,
+}
+
+/// Ce que ces sessions tenaient est rendu, et Kyber les coupe ; chacune à part, un Kyber muet n'en retient aucune.
+async fn release(s: &AppState, sessions: Vec<Closed>) {
+    let mut tasks = tokio::task::JoinSet::new();
+    for user in due_cuts(s) {
+        let s = s.clone();
+        tasks.spawn(async move { cut_one(&s, user).await });
     }
-    // Kyber d'abord, sans attendre plus qu'un appel : un Kyber bloqué ne retient pas la suite.
-    cut_due(s).await;
-    give_back(s, &session.me()).await;
+    for Closed { me, guest } in sessions {
+        let s = s.clone();
+        tasks.spawn(async move {
+            if let Some(guest) = guest {
+                crate::share_api::guest_removed(&s, &guest).await;
+            }
+            give_back(&s, &me).await;
+        });
+    }
+    while tasks.join_next().await.is_some() {}
+}
+
+/// Finit cette session : fermée tout de suite ; son écran et son son rendus quand cette fonction rend la main.
+/// Kyber est prévenu à part.
+pub async fn end(s: &AppState, id: &str, why: End) {
+    let Some(Closed { me, guest }) = close(s, id, why) else { return };
+    release_soon(s, guest.map(|g| Closed { me: me.clone(), guest: Some(g) }).into_iter().collect());
+    give_back(s, &me).await;
+}
+
+fn release_soon(s: &AppState, sessions: Vec<Closed>) {
+    let s = s.clone();
+    tokio::spawn(async move { release(&s, sessions).await });
 }
 
 /// Rend l'écran et le son, si c'est cette session qui les tient.
@@ -538,26 +584,28 @@ async fn give_back(s: &AppState, me: &Me) {
     }
 }
 
-/// Coupe dans Kyber les sessions finies qu'il n'a pas encore coupées ; recommence jusqu'à ce que ce soit fait.
-async fn cut_due(s: &AppState) {
-    let due: Vec<String> = {
-        let now = now_secs();
-        let mut cuts = s.screens.cuts.lock().unwrap();
-        cuts.retain(|_, c| !(c.done && now >= c.until));
-        cuts.iter_mut()
-            .filter(|(_, c)| c.tried.is_none_or(|t| t.elapsed() >= if c.done { CUT_AGAIN } else { CUT_RETRY }))
-            .map(|(user, c)| {
-                c.tried = Some(Instant::now());
-                user.clone()
-            })
-            .collect()
-    };
-    for user in due {
-        // Rien n'écoute sur le port de Kyber : il ne sert personne, et le jeton échoit de lui-même.
-        let done = crate::rights::cut_in_kyber(s, &user).await || matches!(crate::rights::who_is_there(s).await, crate::rights::There::Nobody);
-        if let Some(c) = s.screens.cuts.lock().unwrap().get_mut(&user) {
-            c.done = done;
-        }
+/// Les sessions finies que Kyber n'a pas encore coupées, à essayer maintenant ; et celles dont le refus se redit.
+fn due_cuts(s: &AppState) -> Vec<String> {
+    let now = now_secs();
+    let mut cuts = s.screens.cuts.lock().unwrap();
+    cuts.retain(|_, c| !(c.done && now >= c.until));
+    cuts.iter_mut()
+        .filter(|(_, c)| c.tried.is_none_or(|t| t.elapsed() >= if c.done { CUT_AGAIN } else { CUT_RETRY }))
+        .map(|(user, c)| {
+            // Noté avant l'appel : le même ordre ne part pas deux fois en même temps.
+            c.tried = Some(Instant::now());
+            user.clone()
+        })
+        .collect()
+}
+
+async fn cut_one(s: &AppState, user: String) {
+    // Rien n'écoute sur le port de Kyber : il ne sert personne, et le jeton échoit de lui-même.
+    let done = crate::rights::cut_in_kyber(s, &user).await || matches!(crate::rights::who_is_there(s).await, crate::rights::There::Nobody);
+    if let Some(c) = s.screens.cuts.lock().unwrap().get_mut(&user) {
+        c.done = done;
+        // Un essai qui a duré : le suivant attend son tour à partir d'ici.
+        c.tried = Some(Instant::now());
     }
 }
 
@@ -568,12 +616,11 @@ pub async fn leave(s: &AppState, headers: &HeaderMap) {
     }
 }
 
-/// Toutes les sessions finissent.
-pub async fn end_all(s: &AppState, why: End) {
+/// Toutes les sessions finissent : toutes fermées d'abord, le reste ensuite et à part.
+pub fn end_all(s: &AppState, why: End) {
     let ids: Vec<String> = s.screens.sessions.lock().unwrap().values().map(|x| x.id.clone()).collect();
-    for id in ids {
-        end(s, &id, why).await;
-    }
+    let closed: Vec<Closed> = ids.iter().filter_map(|id| close(s, id, why)).collect();
+    release_soon(s, closed);
 }
 
 // --- Veille --------------------------------------------------------------------------
@@ -582,11 +629,12 @@ pub fn supervise(s: AppState) {
     tokio::spawn(async move {
         let mut swept: Option<Instant> = None;
         loop {
-            tick(&s).await;
+            tick(&s);
             renew_due(&s);
             if swept.is_none_or(|t| t.elapsed() >= RENEW_EVERY) {
-                sweep(&s).await;
                 swept = Some(Instant::now());
+                let s = s.clone();
+                tokio::spawn(async move { sweep(&s).await });
             }
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
@@ -606,8 +654,13 @@ async fn sweep(s: &AppState) {
     }
 }
 
-/// Relit tout ce dont chaque session dépend, et finit celles qui ne valent plus.
-pub async fn tick(s: &AppState) {
+/// Relit tout ce dont chaque session dépend, et finit celles qui ne valent plus : toutes fermées ici
+/// d'abord, sans rien attendre ; Kyber et le reste suivent à part.
+pub fn tick(s: &AppState) {
+    release_soon(s, close_due(s));
+}
+
+fn close_due(s: &AppState) -> Vec<Closed> {
     let list: Vec<(String, Option<End>)> = {
         let sessions = s.screens.sessions.lock().unwrap();
         let facts: Vec<_> = sessions
@@ -643,12 +696,7 @@ pub async fn tick(s: &AppState) {
             })
             .collect()
     };
-    for (id, why) in list {
-        if let Some(why) = why {
-            end(s, &id, why).await;
-        }
-    }
-    cut_due(s).await;
+    list.into_iter().filter_map(|(id, why)| close(s, &id, why?)).collect()
 }
 
 /// Redemande au relais, toutes les 30 secondes et en une fois, si chaque accès vaut encore.
@@ -957,13 +1005,12 @@ pub async fn finish(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<So
         let usage = keys_of(&s, &claims.account, &rp.id).into_iter().find(|(k, _)| *k == key).map(|(_, u)| u).ok_or(Refusal::Invalid)?;
         match usage {
             Usage::Admin => {
-                let person = s.screens.keys.linked(&key);
-                s.accounts.remote_keys.check(&key, &rp, &challenge, &s.accounts.remote_keys.users_of(person.as_ref(), Usage::Admin), &a)?;
+                s.accounts.remote_keys.check(&key, &rp, &challenge, &a)?;
             }
             Usage::Screen => {
                 let person = crate::screen_keys::Person { account: claims.account.clone(), name: String::new() };
-                let users = s.accounts.remote_keys.users_of(Some(&person), Usage::Screen);
-                s.screens.keys.check(&key, &claims.account, &rp.id, |k| remote_keys::verify(k, &rp, &challenge, &users, &a)).unwrap_or(Err(Refusal::Invalid))?;
+                let user = s.accounts.remote_keys.user_bytes(Some(&person), Usage::Screen);
+                s.screens.keys.check(&key, &claims.account, &rp.id, |k| remote_keys::verify(k, &rp, &challenge, &user, &a)).unwrap_or(Err(Refusal::Invalid))?;
             }
         }
         Ok((key, usage))
@@ -1126,9 +1173,9 @@ pub async fn prepare(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<S
 
 #[derive(Deserialize, Default)]
 struct BeatBody {
-    /// Depuis combien de secondes la personne n'a rien touché dans la page.
-    #[serde(default)]
-    untouched: Option<u64>,
+    /// Depuis quand la personne n'a rien touché dans la page (docs/sessions-inactives.md).
+    #[serde(default, deserialize_with = "crate::idle::lenient")]
+    idle: Option<crate::idle::Report>,
 }
 
 /// `POST /api/ecran/beat` : l'onglet vit. Avec le bureau ouvert, la réponse est celle de
@@ -1142,7 +1189,7 @@ pub async fn beat(State(s): State<AppState>, me: Option<axum::Extension<Me>>, vi
     let desktop = s.screens.with(&me.id, |x| {
         let now = Instant::now();
         x.beat = now;
-        if let Some(at) = said.untouched.and_then(|n| now.checked_sub(Duration::from_secs(n))) {
+        if let Some(at) = said.idle.and_then(|i| now.checked_sub(Duration::from_millis(i.ms))) {
             x.touched = x.touched.max(at);
         }
         x.doing == Doing::Desktop
@@ -1236,7 +1283,7 @@ pub async fn resume(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<So
     if let Err(r) = remote_keys::password_again(&s, peer, body.password).await {
         return r;
     }
-    match s.screens.keys.resume(s.relay.tls.foreign()) {
+    match s.screens.keys.resume() {
         Ok(()) => {
             tracing::info!("écran : ouverture reprise sur place");
             s.activity.event("info", Msg::new("events.screenResumed"));
@@ -1257,7 +1304,7 @@ pub struct BlockBody {
 pub async fn block(State(s): State<AppState>, Json(body): Json<BlockBody>) -> Response {
     match s.screens.keys.block_browser(&body.browser, &body.account, body.blocked) {
         Ok(true) => {
-            tick(&s).await;
+            tick(&s);
             Json(s.relay.status(&s)).into_response()
         }
         Ok(false) => refuse(StatusCode::NOT_FOUND, "unknown", Msg::new("remoteKey.unknown")),

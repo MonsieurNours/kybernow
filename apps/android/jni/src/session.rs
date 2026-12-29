@@ -65,6 +65,8 @@ pub struct Shared {
     sends_camera: bool,
     /// Le clavier de l'appareil s'ouvre tout seul (docs/clavier-automatique.md).
     opens_keyboard: bool,
+    /// L'app montre « Vous êtes toujours là ? » (docs/sessions-inactives.md).
+    warns_idle: bool,
     /// « Micro » tel que l'interface le montre (`micro::MicUi` du cœur) : le
     /// choix de l'utilisateur et la réponse de l'ordinateur.
     mic: Mutex<MicUi>,
@@ -633,6 +635,27 @@ impl Platform for AndroidPlatform {
         });
     }
 
+    fn warns_idle(&self) -> bool {
+        self.0.warns_idle
+    }
+
+    /// « Vous êtes toujours là ? » : `SessionListener.onIdle(json)`, `null` pour l'enlever.
+    fn on_idle(&self, notice: Option<&kybernow_core::idle::IdleNotice>) {
+        let json = notice.map(|n| n.ui_json(kybernow_core::i18n::current()).to_string());
+        self.0.listener.with(|env, obj| {
+            let s = jstring_or_null(env, json.as_deref())?;
+            env.call_method(obj, "onIdle", "(Ljava/lang/String;)V", &[JValue::Object(&s)]).map(|_| ())
+        });
+    }
+
+    fn on_idle_end(&self, end: &kybernow_core::idle::IdleEnd) {
+        let json = end.ui_json(kybernow_core::i18n::current()).to_string();
+        self.0.listener.with(|env, obj| {
+            let s = env.new_string(&json)?;
+            env.call_method(obj, "onIdleEnd", "(Ljava/lang/String;)V", &[JValue::Object(&s)]).map(|_| ())
+        });
+    }
+
     /// Caméra de l'appareil : `SessionListener.onCameraOffer(offered)`.
     fn on_camera_offer(&self, offered: bool) {
         self.0.listener.void("onCameraOffer", "(Z)V", &[JValue::Bool(offered as u8)]);
@@ -828,6 +851,10 @@ struct AndroidJson {
     /// Téléphone ou tablette, réglage « Ouvrir le clavier tout seul » allumé.
     #[serde(default)]
     opens_keyboard: bool,
+    /// L'app montre « Vous êtes toujours là ? » et dit la fin (`onIdle`,
+    /// `onIdleEnd`) ; sinon l'ordinateur ne ferme jamais la session.
+    #[serde(default)]
+    warns_idle: bool,
     /// Le nom de l'ordinateur (avis du micro).
     #[serde(default)]
     computer_name: String,
@@ -889,6 +916,7 @@ pub fn start(params_json: &str, listener: Listener, window: Option<NativeWindow>
         luminance: Mutex::new(luminance),
         sends_camera: android.sends_camera,
         opens_keyboard: android.opens_keyboard,
+        warns_idle: android.warns_idle,
         mic: Mutex::new(MicUi::default()),
         computer: android.computer_name,
         mic_shortcut: android.mic_shortcut,

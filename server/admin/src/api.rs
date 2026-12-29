@@ -155,6 +155,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/relay/keys/{id}", axum::routing::delete(crate::remote_keys::delete))
         .route("/api/relay/keys/{id}/confirm", post(crate::remote_keys::confirm))
         .route("/api/relay/keys/{id}/account", put(crate::remote_keys::link))
+        .route("/api/relay/people", get(crate::accounts::people_view))
         .route("/api/relay/screen/resume", post(crate::screen::resume))
         .route("/api/relay/screen/block", post(crate::screen::block))
         // Compte KyberNow (docs/comptes.md) : compte rattaché, interrupteur,
@@ -1949,6 +1950,10 @@ struct HeartbeatBody {
     /// Politique du profil choisi en ce moment (voir `PrepareBody`).
     #[serde(default)]
     mode_policy: Option<PolicyChoice>,
+    /// Sessions inactives (docs/sessions-inactives.md) ; absent : l'app ne
+    /// sait pas prévenir, sa session n'est jamais fermée.
+    #[serde(default, deserialize_with = "crate::idle::lenient")]
+    idle: Option<crate::idle::Report>,
 }
 
 #[derive(Deserialize)]
@@ -2025,6 +2030,20 @@ fn heartbeat_for(s: &AppState, user: &str, body: HeartbeatBody, via: Option<crat
     s.audio.heartbeat();
     s.foreground.touch();
     let end = s.activity.heartbeat(user, device, body.latency_ms, body.profile);
+    // Sessions inactives : seulement pour la session en cours, et jamais par-dessus
+    // une fin déjà demandée (Admin, un autre appareil prend la main).
+    let who = s.activity.live().filter(|l| activity::Activity::is_live(l, user, device)).map(|l| format!("host:{}:{}", l.started_at, l.device_id));
+    let idle = match &who {
+        Some(who) if end => s.idle.ended(who),
+        Some(who) => crate::idle::beat(s, who, body.idle, crate::idle::host_hold(s)),
+        None => crate::idle::Say::Nothing,
+    };
+    if let crate::idle::Say::Ended { minutes } = idle
+        && !end
+    {
+        s.activity.end_idle(user, device, minutes);
+    }
+    let end = end || idle.ended();
     let active = s.display.heartbeat(device, body.mode_policy);
     let observed = if active { s.display.observed() } else { None };
     let mut answer = json!({
@@ -2037,6 +2056,9 @@ fn heartbeat_for(s: &AppState, user: &str, body: HeartbeatBody, via: Option<crat
     // Le partage de cet appareil (KyberNow Share), absent sans partage.
     if let Some(share) = share_api::for_host(s, device) {
         answer["share"] = share;
+    }
+    if let Some(idle) = idle.to_json() {
+        answer["idle"] = idle;
     }
     // Le titre choisi à l'accueil : ce qu'il devient, absent sans titre.
     if let Some(title) = device.and_then(|d| s.launcher.title_for(d)) {
