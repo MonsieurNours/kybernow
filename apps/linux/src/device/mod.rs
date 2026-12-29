@@ -37,6 +37,7 @@ mod screens;
 mod session;
 mod system;
 mod titles;
+mod tray;
 mod video;
 
 use std::collections::HashMap;
@@ -913,6 +914,8 @@ pub fn run(args: &[String]) {
     sdl::hint("SDL_RENDER_SCALE_QUALITY", "1");
     sdl::hint("SDL_MOUSE_FOCUS_CLICKTHROUGH", "1");
     sdl::hint("SDL_GRAB_KEYBOARD", "1");
+    // Fermer la dernière fenêtre ne quitte pas d'office : l'icône près de l'horloge garde l'app.
+    sdl::hint("SDL_QUIT_ON_LAST_WINDOW_CLOSE", "0");
     // Plusieurs fenêtres plein écran (multi-écrans, plusieurs ordinateurs) : le clavier passe de l'une à l'autre sans que SDL les réduise.
     sdl::hint("SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS", "0");
     sdl::hint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "0");
@@ -1119,6 +1122,8 @@ pub fn run(args: &[String]) {
     let mut dirty = true;
     let mut present = true;
     let mut quit = false;
+    // L'icône près de l'horloge, au bureau seulement : KyberNow Link OS et une console n'ont pas de barre à elles.
+    let mut icon = (app.layout == Layout::Desktop && !app.is_os()).then(|| tray::Tray::start(&app));
     // Ce que les écrans de la 0.90 ont demandé au tour d'avant.
     let mut asked: Vec<Action> = Vec::new();
 
@@ -1198,7 +1203,29 @@ pub fn run(args: &[String]) {
             }
             handle_event(e, &mut app, &mut pads, &mut lives, &mut wins, &mut actions, &mut pairing, &tx);
         }
+        // Le menu de l'icône : ce qu'on y choisit se fait comme dans la fenêtre, qui s'ouvre quand il le faut.
+        for a in icon.as_mut().map(|i| i.step(&app)).unwrap_or_default() {
+            if crate::tray::opens(&a) && app.sessions.is_empty() { show_app(&mut wins) }
+            match a {
+                crate::tray::Act::Quit => (quit, dirty) = (true, true),
+                crate::tray::Act::Show(id) => show_session(&mut app, &lives, &wins, id),
+                a => actions.extend(crate::tray::obey(&mut app, &a)),
+            }
+            dirty = true;
+        }
         for a in actions.drain(..) {
+            // Fermer la fenêtre n'arrête pas l'app quand son icône est là : elle le dit une fois.
+            if matches!(a, Action::Quit) && icon.as_ref().is_some_and(tray::Tray::alive) {
+                for s in &app.sessions { asked.push(Action::Disconnect(s.id)) }
+                unsafe { sdl::SDL_HideWindow(wins.app().window) };
+                if !app.store.app.closed_once {
+                    app.store.app.closed_once = true;
+                    app.store.save();
+                    let (title, text) = crate::tray::first_close();
+                    tray::notify(title, text);
+                }
+                continue;
+            }
             if let Some(a) = route_ps(a, &mut ps, &mut app, &mut pads, &mut wins) {
                 perform(a, &mut app, &mut pads, &mut lives, &mut wins, &tx, &mut pairing, &mut quit);
             }
@@ -3925,6 +3952,12 @@ fn session_mode_of(app: &mut App, wins: &Wins, l: &Live, h: &crate::model::Host)
 
 /// La fenêtre de cette session passe devant et la session devient l'active (« Afficher », « Se connecter »
 /// sur un ordinateur déjà en session, « Ordinateur suivant »).
+/// La fenêtre de l'app revient, devant.
+fn show_app(wins: &mut Wins) {
+    unsafe { sdl::SDL_ShowWindow(wins.app().window) };
+    sdl::raise(wins.app().window);
+}
+
 fn show_session(app: &mut App, lives: &Lives, wins: &Wins, id: SessionId) {
     focus::activate(app, lives, id);
     if let Some(i) = wins.main_of(id) {
