@@ -66,27 +66,6 @@ struct Anchor {
     edge: &'static str,
 }
 
-/// Le bord de l'écran (gauche, haut, droite, bas) que la barre des tâches retire
-/// à la place de travail. Barre masquée : en bas.
-#[cfg(any(windows, test))]
-fn edge(all: [i32; 4], work: [i32; 4]) -> &'static str {
-    if work[1] > all[1] {
-        "top"
-    } else if work[0] > all[0] {
-        "left"
-    } else if work[2] < all[2] {
-        "right"
-    } else {
-        "bottom"
-    }
-}
-
-/// Le coin de la fenêtre, contre la barre et du côté de l'horloge.
-#[cfg(any(windows, test))]
-fn corner(edge: &str, work: [i32; 4], (w, h): (i32, i32)) -> (i32, i32) {
-    (if edge == "left" { work[0] } else { work[2] - w }, if edge == "top" { work[1] } else { work[3] - h })
-}
-
 fn serve(request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
     const HTML: &str = "text/html; charset=utf-8";
     const CSS: &str = "text/css; charset=utf-8";
@@ -366,7 +345,7 @@ mod windows {
             let px = |v: f64| (v * self.window.scale_factor()).round() as i32;
             let (w, all) = (px(SHADOW + WIDTH + GAP), work.bottom - work.top);
             let h = px(SHADOW + self.height.max(120.0) + GAP).min(all);
-            let (x, y) = corner(edge, [work.left, work.top, work.right, work.bottom], (w, h));
+            let (x, y) = crate::place::corner(edge, [work.left, work.top, work.right, work.bottom], (w, h));
             unsafe { SetWindowPos(self.hwnd(), HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE) };
             self.eval(&format!("document.documentElement.dataset.edge = {:?}", edge));
         }
@@ -466,28 +445,6 @@ mod windows {
         };
         let (all, work) = (info.rcMonitor, info.rcWork);
         let sides = |r: RECT| [r.left, r.top, r.right, r.bottom];
-        Anchor { icon, work, edge: super::edge(sides(all), sides(work)) }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{corner, edge};
-
-    /// La barre de chaque côté (Windows 10), sur un écran à gauche du principal :
-    /// le panneau la touche, du côté de l'horloge, sans jamais sortir.
-    #[test]
-    fn contre_la_barre_des_quatre_cotes() {
-        let all = [-1920, 0, 0, 1080];
-        for (work, side, at) in [
-            ([-1920, 0, 0, 1032], "bottom", (-400, 532)),
-            ([-1920, 48, 0, 1080], "top", (-400, 48)),
-            ([-1858, 0, 0, 1080], "left", (-1858, 580)),
-            ([-1920, 0, -62, 1080], "right", (-462, 580)),
-            (all, "bottom", (-400, 580)),
-        ] {
-            assert_eq!(edge(all, work), side);
-            assert_eq!(corner(side, work, (400, 500)), at, "{side}");
-        }
+        Anchor { icon, work, edge: crate::place::edge(sides(all), sides(work)) }
     }
 }
