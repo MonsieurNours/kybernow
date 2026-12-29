@@ -17,9 +17,13 @@
   const name = $derived(tint === 'rubis' ? `petite-${off ? 'eteinte' : 'allumee'}` : `p-${off ? 'eteint' : tint}`)
 </script>
 
-<i class="thumb {cls}" aria-hidden="true" style:--day="url({byName.get(`${name}-jour`)})" style:--night="url({byName.get(`${name}-nuit`)})"></i>
+<i class="thumb {cls}" class:stele={tint === 'rubis'} aria-hidden="true" style:--day="url({byName.get(`${name}-jour`)})" style:--night="url({byName.get(`${name}-nuit`)})"></i>
 
 <style>
+  /* La stèle est debout. */
+  .stele.thumb {
+    width: 0.6em;
+  }
   .thumb {
     --in-day: var(--kn-when-light) var(--day);
     --in-night: var(--kn-when-dark) var(--night);
