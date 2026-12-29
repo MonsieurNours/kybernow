@@ -40,6 +40,9 @@ essaie)
     lance() { SIMCTL_CHILD_KYBERNOW_MAJ="$1" SIMCTL_CHILD_KYBERNOW_MAJ_SORTIE="$2" xcrun simctl launch --console "$SIM" $ID >/dev/null; [ -s "$2" ] || { echo "ÉCHEC : l'app n'a rien dit ($1)"; exit 1; }; }
     xcrun simctl uninstall "$SIM" $ID >/dev/null 2>&1 || true
     xcrun simctl install "$SIM" "$OLD"; lance ecris "$T/avant.json"
+    # D'abord l'ancienne seule : si elle ne se relit pas elle-même, la mise à jour n'y est pour rien.
+    lance lis "$T/temoin.json"
+    cmp -s "$T/avant.json" "$T/temoin.json" || { echo "ÉCHEC : l'ancienne version ne retrouve pas ses propres données, l'essai ne dit rien de la mise à jour"; diff "$T/avant.json" "$T/temoin.json" | head -20; exit 1; }
     xcrun simctl install "$SIM" "$NEW"; lance lis "$T/apres.json"
     # Et retour : l'ancienne par-dessus la nouvelle.
     xcrun simctl install "$SIM" "$OLD"; lance lis "$T/retour.json"

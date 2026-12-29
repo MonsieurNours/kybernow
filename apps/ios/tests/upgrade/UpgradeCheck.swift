@@ -14,7 +14,7 @@ enum UpgradeCheck {
         let env = ProcessInfo.processInfo.environment
         guard let what = env["KYBERNOW_MAJ"], let out = env["KYBERNOW_MAJ_SORTIE"] else { return }
         Core.install()
-        if what == "ecris" { write() }
+        if what == "ecris" { write(); settled() }
         let facts = read()
         let data = try! JSONSerialization.data(withJSONObject: facts, options: [.prettyPrinted, .sortedKeys])
         try! data.write(to: URL(fileURLWithPath: out))
@@ -66,6 +66,17 @@ enum UpgradeCheck {
         Keychain.set("identifiant-psn", account: "playstation.account.\(who.id.uuidString)")
         Keychain.set(#"{"target":"ps5_v1","essai":true}"#, account: "playstation.\(ps.id.uuidString).\(who.id.uuidString)")
         UserDefaults.standard.synchronize()
+    }
+
+    /// Le système écrit les préférences un peu plus tard : remplacer l'app avant
+    /// perdrait les dernières, ce que personne ne fait à la main en une seconde.
+    private static func settled() {
+        let file = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Preferences/\(Bundle.main.bundleIdentifier ?? "").plist")
+        for _ in 0 ..< 60 {
+            let kept = NSDictionary(contentsOf: file)
+            if kept?["playstationAccounts"] != nil, kept?["menuCombo"] != nil { return }
+            Thread.sleep(forTimeInterval: 0.5)
+        }
     }
 
     private static func read() -> [String: Any] {
