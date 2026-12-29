@@ -401,7 +401,7 @@ impl Relay {
     }
 
     /// L'agent, s'il est joint au relais.
-    fn joined_agent(&self) -> Option<Arc<Agent>> {
+    pub(crate) fn joined_agent(&self) -> Option<Arc<Agent>> {
         self.agent().filter(|a| a.state().is_joined())
     }
 
@@ -1123,12 +1123,16 @@ fn start(s: &AppState, router: &Router, relay: RelayAddr) {
         }
     };
     let force_tcp = std::env::var("KYBERNOW_RELAY_TCP").is_ok_and(|v| v == "1");
+    #[cfg(not(test))]
+    let (dial, roots) = (relay.clone(), None);
+    #[cfg(test)]
+    let (dial, roots) = trial_relay(&relay);
     let (agent, incoming) = Agent::start(AgentConfig {
-        relay: relay.clone(),
+        relay: dial,
         identity,
         admin_fp,
         version: env!("CARGO_PKG_VERSION").into(),
-        roots: None,
+        roots,
         force_tcp,
         browser_tls: true,
     });
@@ -1137,6 +1141,20 @@ fn start(s: &AppState, router: &Router, relay: RelayAddr) {
     tokio::spawn(log_states(s.clone(), agent.subscribe(), relay.to_string()));
     let serve = tokio::spawn(serve_incoming(s.clone(), router.clone(), incoming, acceptor));
     *s.relay.running.lock().unwrap() = Some(Running { relay, agent, serve });
+}
+
+/// Le relais local d'un essai (`station_essai.rs`) : où le joindre (`KN_ESSAI_JOINDRE`) et l'autorité de son
+/// certificat (`KN_ESSAI_AUTORITE`, PEM). Dans les essais seulement : le programme livré n'a que les autorités du web.
+#[cfg(test)]
+fn trial_relay(relay: &RelayAddr) -> (RelayAddr, Option<Arc<rustls::RootCertStore>>) {
+    use rustls::pki_types::pem::PemObject;
+    let dial = std::env::var("KN_ESSAI_JOINDRE").ok().map(|a| a.parse().expect("KN_ESSAI_JOINDRE"));
+    let roots = std::env::var("KN_ESSAI_AUTORITE").ok().map(|path| {
+        let mut roots = rustls::RootCertStore::empty();
+        roots.add(rustls::pki_types::CertificateDer::from_pem_file(path).expect("KN_ESSAI_AUTORITE")).unwrap();
+        Arc::new(roots)
+    });
+    (dial.unwrap_or_else(|| relay.clone()), roots)
 }
 
 /// Les passages de l'agent d'un état à l'autre, dans le journal.

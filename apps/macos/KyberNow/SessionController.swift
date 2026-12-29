@@ -712,7 +712,8 @@ final class SessionController: NSObject, ObservableObject {
     /// Ce avec quoi la session a commencé : le changer vaut à la prochaine.
     private(set) var startedAudio: AudioChoice = .auto
     private(set) var startedClipboard = true
-    private(set) var startedXbox = true
+    /// Ce que les jeux voient des manettes, dit par le cœur.
+    @Published var padReading: PadReading?
     /// La définition demandée ou reçue.
     var mode: (width: Int, height: Int, refresh: Int) { streamMode }
 
@@ -720,7 +721,7 @@ final class SessionController: NSObject, ObservableObject {
         guard part.hasPanel else { return }
         if !barVisible { setBar(true) }
         copied = nil
-        if part == .controls { refreshPen() }
+        if part == .controls { refreshPen(); readPads() }
         if part == .computer { Task { await store.refreshAll() } }
         if part == .share, sharingTab == .lend { Task { await lend.load() } }
         panel = part
@@ -793,6 +794,7 @@ final class SessionController: NSObject, ObservableObject {
         guard !isVisitor else { return }
         let before = host.settings
         commit { change(&$0.settings) }
+        if host.settings.padView != before.padView { padViewChanged() }
         if host.settings.codec != before.codec { codecOverride = nil }
         // Ici, donc aussi depuis Réglages › Image pendant une session.
         if host.settings.upscaleSettings != before.upscaleSettings {
@@ -832,6 +834,34 @@ final class SessionController: NSObject, ObservableObject {
         if again { demoUpscale?.retry() }
         #endif
         engine?.setUpscale(host.settings.upscaleSettings, again: again)
+    }
+
+    /// « Manette vue par les jeux » : tout de suite, la manette se reconnecte un instant.
+    private func padViewChanged() {
+        givePadView(host.settings.padView.rawValue)
+        if isLive, GCController.controllers().contains(where: { $0.extendedGamepad != nil }) {
+            showHint(.notice(Ecran.session("gamepadView.theControllerReconnectsForA"), .pad), after: 0, for: 3)
+        }
+        // L'ordinateur répond une fois la manette revenue.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.readPads() }
+    }
+    private func givePadView(_ view: String) {
+        #if DEBUG
+        trialPadViews.append(view)
+        #endif
+        engine?.setPadView(view)
+    }
+    #if DEBUG
+    /// Essai : les choix donnés au moteur, dans l'ordre (tests/session-bar).
+    private(set) var trialPadViews: [String] = []
+    #endif
+    /// Celui du départ. Un invité ou un ami ne règle rien chez l'hôte : « Auto ».
+    var startPadView: PadView { isVisitor ? .auto : host.settings.padView }
+
+    /// Ce que les jeux voient des manettes, relu à l'ouverture de « Commandes », après un changement et quand une manette arrive ou part.
+    func readPads() {
+        let now = PadReading.read(engine?.padChoice())
+        if now != padReading { padReading = now }
     }
 
     /// Une autre définition ou cadence : l'écran de l'ordinateur est refait, l'image relancée.
@@ -1098,7 +1128,12 @@ final class SessionController: NSObject, ObservableObject {
             NotificationCenter.default.addObserver(forName: .GCControllerDidConnect, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.gamepadsUnavailableHint(after: 0) }
             },
-        ]
+        ] + [Notification.Name.GCControllerDidConnect, .GCControllerDidDisconnect].map { name in
+            // Le cœur la voit de son côté : une seconde pour qu'elle soit annoncée.
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { MainActor.assumeIsolated { self?.readPads() } }
+            }
+        }
         // Fermer la fenêtre (bouton rouge, ⌘W), c'est se déconnecter : elle
         // se ferme d'elle-même une fois la session finie.
         windowDelegate.onClose = { [weak self] in self?.closeRequested() }
@@ -2357,7 +2392,6 @@ final class SessionController: NSObject, ObservableObject {
         let mode = wantedMode(settings, on: screen)
         startedAudio = settings.audio
         startedClipboard = settings.clipboard
-        startedXbox = settings.gamepad == .xbox360
         modeLabel = "\(mode.width) × \(mode.height) · \(mode.refresh) Hz"
         streamMode = mode
         requested = ScreenMode(width: mode.width, height: mode.height, refresh: mode.refresh)
@@ -2568,6 +2602,7 @@ final class SessionController: NSObject, ObservableObject {
         params.title = wantedTitle?.id
         params.autoReconnect = settings.autoReconnect
         params.gamepadAsXbox360 = settings.gamepad == .xbox360
+        params.padView = startPadView.rawValue
         // Pour toute la session : jamais basculée sur une couche affichée. Un changement vaut à la suivante.
         params.vsync = settings.vsync
         // HDR : l'écran de ce Mac qui reçoit la session (multi-écrans : `screens.list[i].hdr`),

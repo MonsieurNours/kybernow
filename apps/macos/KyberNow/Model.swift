@@ -183,7 +183,8 @@ enum AudioChoice: String, Codable, CaseIterable {
     }
 }
 
-/// Manette vue par l'ordinateur (`gamepad_force_xbox360` de la session, qui
+/// L'ancien réglage de la manette, encore écrit pour les apps d'avant la 0.90 ; le choix
+/// est `PadView` (Cristal/ManetteRegles.swift). Manette vue par l'ordinateur (`gamepad_force_xbox360` de la session, qui
 /// prime sur le réglage de la console ; celui-ci ne reste qu'un défaut pour
 /// les autres clients).
 enum GamepadChoice: String, Codable, CaseIterable {
@@ -263,7 +264,18 @@ struct ConnectionSettings: Codable, Hashable {
     /// Garder la dernière image de la session sur ce Mac (fond de l'accueil).
     var keepLastImage = true
     /// Manette vue par l'ordinateur : Xbox 360 (compatible) ou fidèle.
-    var gamepad: GamepadChoice = .xbox360
+    /// « Manette vue par les jeux » (docs/dualsense.md).
+    var padView = PadView.auto {
+        didSet {
+            let former: GamepadChoice = padView.formerXbox ? .xbox360 : .faithful
+            if gamepad != former { gamepad = former }
+        }
+    }
+    /// L'ancienne clé, qui suit la nouvelle : une app d'avant la lit encore. Changée
+    /// ici par un écran pas encore refait, c'est un vrai choix.
+    var gamepad: GamepadChoice = .xbox360 {
+        didSet { if padView.formerXbox != (gamepad == .xbox360) { padView = gamepad == .xbox360 ? .xbox : .asis } }
+    }
     /// Manette à l'écran (iPhone, iPad) : affichée (bouton de la barre de
     /// session), sa disposition, sa taille, son opacité (0,2 à 1) et son
     /// retour haptique. Les autres apps lisent et gardent ces champs sans
@@ -474,7 +486,7 @@ extension ConnectionSettings {
     // sa valeur par défaut au lieu de faire perdre les ordinateurs enregistrés.
     private enum Keys: String, CodingKey {
         case profile, display, customWidth, customHeight, customRefresh, codec, yuv444, bitrateMbps, transport
-        case autoReconnect, commandAsControl, immersive, menu, audio, vsync, limit4K, screens, mouse, clipboard, keepLastImage, gamepad
+        case autoReconnect, commandAsControl, immersive, menu, audio, vsync, limit4K, screens, mouse, clipboard, keepLastImage, gamepad, padView
         case screenPad, screenPadLayout, screenPadSize, screenPadOpacity, screenPadHaptics, hdr
         case adaptive, autoResult, encoderMax, pyrowaveRateFollows, microphone, camera1080, pen, profileBase, upscale, sharpness
     }
@@ -503,7 +515,9 @@ extension ConnectionSettings {
         mouse = (try? c.decodeIfPresent(MouseChoice.self, forKey: .mouse)) ?? mouse
         clipboard = (try? c.decodeIfPresent(Bool.self, forKey: .clipboard)) ?? clipboard
         keepLastImage = (try? c.decodeIfPresent(Bool.self, forKey: .keepLastImage)) ?? keepLastImage
-        gamepad = (try? c.decodeIfPresent(GamepadChoice.self, forKey: .gamepad)) ?? gamepad
+        let former = (try? c.decodeIfPresent(GamepadChoice.self, forKey: .gamepad)) ?? .xbox360
+        padView = .kept(try? c.decodeIfPresent(String.self, forKey: .padView), formerXbox: former == .xbox360)
+        gamepad = padView.formerXbox ? .xbox360 : .faithful
         screenPad = (try? c.decodeIfPresent(Bool.self, forKey: .screenPad)) ?? screenPad
         screenPadLayout = (try? c.decodeIfPresent(ScreenPadLayout.self, forKey: .screenPadLayout)) ?? screenPadLayout
         screenPadSize = (try? c.decodeIfPresent(ScreenPadSize.self, forKey: .screenPadSize)) ?? screenPadSize

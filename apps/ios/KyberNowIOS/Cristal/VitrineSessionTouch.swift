@@ -154,6 +154,18 @@ struct TouchVitrineSession {
                 .init(id: UUID(), name: $0.0, state: t(["displays.offline", "displays.online", "displays.inSession"][$0.1]), tint: $0.2, alive: $0.1 > 0, action: $0.1 == 2 ? t("displays.show") : nil)
             }
             panel(ComputerPanel(facts: f, close: {}) { _ in })
+        case "etat.manette", "etat.manette.ds", "etat.manette.xbox":
+            var f = controls()
+            let view: PadView = id.hasSuffix("ds") ? .dualsense : id.hasSuffix("xbox") ? .xbox : .auto, words = t("gamepadView.\(view.rawValue)")
+            f.pads[0].detail = "\(t("common.player", ["n": "1"])) · \(t("gamepadView.seenByGames"))\(fr ? "\u{A0}: " : ": ")\(words)"
+            f.pads[0].seen = .init(options: PadView.choices.map { .init(id: $0.rawValue, title: t("gamepadView.\($0.rawValue)")) }, selection: view.rawValue,
+                                   help: t("gamepadViewHelp." + [PadView.auto: "theDualsenseForGamesThat", .dualsense: "gamesShowTheDualsenseButtons"][view, default: "forGamesThatOnlyKnow"]) + " " + t("gamepadView.theControllerReconnectsForA"))
+            f.pads[0].features = ["gyroscope", "touchpad", "adaptiveTriggers", "hdRumble", "rumble"].map {
+                let lost = view == .xbox && $0 != "rumble"
+                return (t("gamepadFeatures.\($0)"), lost ? t("gamepadFeatures.notAsXbox") : $0 == "hdRumble" ? t("gamepadFeatures.overUsb") : nil, !lost)
+            }
+            if view != .auto { notice(.pad, t("gamepadView.theControllerReconnectsForA")) }
+            panel(ControlsPanel(facts: f, close: {}, act: { _ in }, openPad: "1"))
         case "pan.image.pyrowave":
             var f = V.custom("pyrowave")
             f.received[0] = size; f.definition.options.removeAll { $0.id == 3 }; f.displays = nil
