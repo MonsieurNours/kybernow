@@ -585,6 +585,7 @@ mod sso;
 mod sso_comptes;
 mod retours_0312;
 mod espace_090;
+mod ecran;
 // --- Lot 1b : passkeys, conditions, export, suppression ---------------------------
 
 use super::passkeys::tests::Authenticator;

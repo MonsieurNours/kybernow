@@ -105,6 +105,7 @@ const colors = (text) => (text.replace(SHADE, '').replace(/\/\*[\s\S]*?\*\/|<!--
 // Ce qui ne suit exprès ni le thème ni la teinte.
 const FIXED = {
   'session/session.css': 'les commandes en session sont posées sur l’image, toujours sombres',
+  'session/touch.css': 'comme sur l’ordinateur',
   'lib/Qr.svelte': 'un QR code reste sombre sur blanc, sinon il ne se lit plus',
 }
 test('aucune couleur en dur : seulement des jetons', () => {
@@ -114,6 +115,7 @@ test('aucune couleur en dur : seulement des jetons', () => {
   const files = readdirSync(root, { recursive: true }).filter((f) => /\.(svelte|ts|js|css)$/.test(f) && !/^(tests|node_modules)\b/.test(f) && !(f in FIXED))
   assert.ok(files.length > 20)
   for (const f of files) assert.deepEqual(colors(readFileSync(join(root, f), 'utf8')), [], `${f} : une couleur se prend dans brand/v3`)
+  for (const f in FIXED) assert.ok(colors(readFileSync(join(root, f), 'utf8')).length, `${f} : l'exception ne sert plus`)
 })
 
 test('chaque composant est donné par une entrée', () => {

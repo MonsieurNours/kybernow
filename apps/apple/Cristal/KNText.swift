@@ -295,17 +295,22 @@ struct KNText: View {
         }
         .modifier(KNTextShadow(shadow: shadowOff ? nil : kn.textShadow))
         .accessibilityElement()
-        .accessibilityLabel(Text(verbatim: string.filter { $0 != "*" && $0 != "`" }))
+        .accessibilityLabel(Text(verbatim: Self.pieces(Self.pieces(string[...], "*").joined()[...], "`").joined()))
         .accessibilityAddTraits(.isStaticText)
     }
 
     /// La largeur d'une espace fine, en part de la taille.
     private static func thinSpace(mono: Bool) -> CGFloat { mono ? 0.2 : 0.107 }
 
+    /// Les morceaux entre deux signes. Un signe seul est un caractère : la touche « * » ou « ` » d'un clavier.
+    private static func pieces(_ s: Substring, _ mark: Character) -> [Substring] {
+        s.reduce(0) { $0 + ($1 == mark ? 1 : 0) } % 2 == 1 ? [s] : s.split(separator: mark, omittingEmptySubsequences: false)
+    }
+
     /// `*mot*` : en gras ; la couleur vient du contexte de dessin.
     static func attributed(_ s: String, _ style: KNStyle, bold: CGFloat, strong: CGColor? = nil) -> NSAttributedString {
         let out = NSMutableAttributedString()
-        for (i, part) in s.split(separator: "*", omittingEmptySubsequences: false).enumerated() where !part.isEmpty {
+        for (i, part) in pieces(s[...], "*").enumerated() where !part.isEmpty {
             var a: [NSAttributedString.Key: Any] = [
                 NSAttributedString.Key(kCTFontAttributeName as String): style.font(weight: i % 2 == 1 ? bold : nil),
                 NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
@@ -316,7 +321,7 @@ struct KNText: View {
             }
             if style.tracking != 0 { a[NSAttributedString.Key(kCTKernAttributeName as String)] = style.tracking }
             // `02:14` : un chiffre dans la phrase, en Martian Mono.
-            for (k, piece) in part.split(separator: "`", omittingEmptySubsequences: false).enumerated() where !piece.isEmpty {
+            for (k, piece) in pieces(part, "`").enumerated() where !piece.isEmpty {
                 var b = a
                 if k % 2 == 1 {
                     let mono = KNStyle.custom((style.text.size ?? 15) * 0.84, tracking: -0.035, mono: true)

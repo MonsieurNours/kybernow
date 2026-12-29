@@ -1881,6 +1881,7 @@ const psCommands: Record<string, (a: Record<string, unknown>) => unknown> = {
     return psState()
   },
   // La fenêtre de Sony : le compte est lu au bout de 1,5 s.
+  ps_login_close: () => null,
   ps_login: async () => {
     await sleep(1500)
     const account: PsAccount = { id: `acc-${++psAccountSeq}`, name: t('mock.ps_new_account'), consoles: 0 }

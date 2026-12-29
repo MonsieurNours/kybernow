@@ -27,6 +27,8 @@ Les composants Svelte de la version 0.90, communs aux pages de KyberNow : app Wi
 - La page est transparente et couvre l'image. `onshape` dit à l'app ce qu'elle occupe : le reste laisse passer la souris. `onidle` : plus rien à l'écran, la page peut dormir.
 - `glass="native"` : l'app floute elle-même l'image sous le verre. Sans, la page le fait (`backdrop-filter`).
 - `handle` : la place du bouton flottant ; la barre s'ouvre alors en colonne.
+- `touch` : un tiroir au bord droit (en bas, téléphone debout), dont chaque panneau est une page ; `handle` est alors la poignée.
+- Une page qui porte toute la session (client web) prend aussi `SessionEdge` (trait du bord haut), `SessionFloating` (bouton flottant), `SessionGrip` (poignée) et `session/touch.css`. Elle pose le tout dans un `.kn`. L'app Windows trace ces pièces elle-même.
 - La feuille `session/session.css` commence par `cristal.css` : ne pas l'importer à part.
 
 L'exemple complet : `apps/windows/ui/src/session`, `desk.svelte.ts` pour une vraie app, `demo.svelte.ts` pour la vitrine.

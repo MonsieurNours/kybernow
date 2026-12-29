@@ -2,6 +2,7 @@
 // l'app, face à des réponses toutes prêtes. Développement seulement.
 import { tx } from '$cristal/texts'
 import { t } from '../lib/i18n/index.svelte'
+import { answerBy } from '../lib/arrivals'
 import { look } from './look.svelte'
 import { echoue, image, relie, type Decor, type Ecran, type Gestes } from '../lib/vitrine'
 import type { PsConsole, PsFound, PsInput } from '../lib/api'
@@ -25,6 +26,12 @@ function appuie(texte: string, dans = document.body) {
   const b = [...dans.querySelectorAll<HTMLElement>('button, summary')].find((x) => (x.querySelector('b')?.textContent ?? x.textContent)?.trim() === texte && !x.closest('.kn-ghost'))
   if (!b) throw new Error(`pas de bouton « ${texte} »`)
   b.click()
+}
+/** Le même, dès qu'il est là : le relais répond 450 ms après la frappe, davantage sur une machine chargée. */
+async function quand(g: Gestes, texte: string) {
+  const la = () => [...document.querySelectorAll('button')].some((b) => b.textContent?.trim() === texte)
+  for (let k = 0; k < 120 && !la(); k++) await g.attend(17)
+  appuie(texte)
 }
 const S = (k: string, v = {}) => tx('link', `start.${k}`, v)
 const L = (k: string, v = {}) => tx('settings', `lend.${k}`, v)
@@ -333,7 +340,7 @@ const demande = (status: string): Ecran => ({
   prepare: (x) => (relais(ok(ferme, false, true))(x), void (x.r.account_request_access = { relay: ferme, code: '7KD2-M9QX', status, text: '' })),
   gestes: async (g) => {
     await autre(ferme)(g)
-    appuie(S('relay.requestAccess'))
+    await quand(g, S('relay.requestAccess'))
     await g.attend(50)
     g.clic('.page .kn-bt.primary')
     await g.attend(50)
@@ -358,7 +365,7 @@ const compte: Record<string, Ecran> = {
     prepare: relais(ok(ferme, false, true)),
     gestes: async (g) => {
       await autre(ferme)(g)
-      appuie(S('relay.requestAccess'))
+      await quand(g, S('relay.requestAccess'))
       await g.attend(50)
     },
   },
@@ -428,7 +435,8 @@ const pose = (ask: object): Ecran => ({
 })
 const pret: Record<string, Ecran> = {
   'hote.app.demande': pose({}),
-  'hote.app.creneau': pose({ slot: true, ends: maintenant() + 118 }),
+  // Vue il y a deux secondes : il en reste 118.
+  'hote.app.creneau': { ...pose({ slot: true }), prepare: (x) => (pose({ slot: true }).prepare!(x), void answerBy('main r', maintenant() - 2)) },
   'hote.app.arrivee': prete({ state: 'preparing' }),
   'hote.app.lanceur': prete({}),
   'hote.app.jeu': prete({}),

@@ -54,20 +54,29 @@
   const still = new Settled()
   $effect(() => still.watch(near.map((n) => n.found?.id ?? n.computer!.id).join()))
 
+  /** La page a changé, ou s'est fermée (Échap) : une réponse partie d'avant ne mène plus nulle part. */
+  let visit = 0
+  onDestroy(() => void visit++)
   function go(to: View) {
+    visit++
+    working = false
     if (view === 'code' && to !== 'code') stopCode()
     error = null
     view = to
   }
-  async function run<T>(work: () => Promise<T>): Promise<T | undefined> {
+  /** `null` : elle ne concerne plus cette page. */
+  async function run<T>(work: () => Promise<T>): Promise<T | undefined | null> {
+    const mine = visit
     working = true
     error = null
     try {
-      return await work()
+      const v = await work()
+      return mine === visit ? v : null
     } catch (e) {
+      if (mine !== visit) return null
       error = String(e)
     } finally {
-      working = false
+      if (mine === visit) working = false
     }
   }
 
@@ -121,6 +130,7 @@
   let host = $state('')
   async function fromLink() {
     const c = await run(() => invoke<Candidate>('parse_link', { link: link.trim() }))
+    if (c === null) return
     if (!c) return void (error = f('scan.thisLinkIsntCompleteCopy'))
     candidate = c
     // Le lien vient d'Admin, empreinte comprise : rien à comparer, le code suffit.
@@ -131,13 +141,16 @@
   }
   /** Une console répond-elle là ? Sinon, une Station. « hôte:port » pour un autre port. */
   async function fromAddress() {
+    const mine = visit
     working = true
     error = null
     const [, h, p] = /^(\[[^\]]+\]|[^:]+|[^:]*:[^:]*:.*?)(?::(\d+))?$/.exec(host.trim()) ?? [, host.trim()]
     const at = (h ?? '').replace(/^\[|\]$/g, '')
     const console = await invoke<PsFound | null>('ps_probe_address', { host: at }).catch(() => null)
+    if (mine !== visit) return
     if (console) return onconsolefound(console)
     const c = await run(() => invoke<Candidate>('probe_address', { host: at, port: Number(p) || values.admin_port }))
+    if (c === null) return
     if (!c) return void (error = f('address.nothingAnswersAtThisAddress'))
     candidate = c
     go('check')
