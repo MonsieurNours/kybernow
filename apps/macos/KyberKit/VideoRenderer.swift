@@ -502,7 +502,7 @@ final class VideoRenderer {
             layer.backgroundColor = CGColor(gray: 0, alpha: 1)
             layer.allowsNextDrawableTimeout = true
             #if os(macOS)
-            layer.displaySyncEnabled = vsync
+            if layer.displaySyncEnabled != vsync { layer.displaySyncEnabled = vsync }
             #endif
             apply(chain, edr: nil, to: layer)
         }
