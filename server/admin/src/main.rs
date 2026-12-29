@@ -59,6 +59,8 @@ mod recording;
 mod relay;
 mod relay_tls;
 mod remote_keys;
+mod screen;
+mod screen_keys;
 mod schema;
 mod service;
 mod settings;
@@ -680,6 +682,8 @@ pub struct Inner {
     pub rights: rights::Rights,
     /// Comptes KyberNow (docs/comptes.md) : liste locale, vérification des jetons.
     pub accounts: accounts::Accounts,
+    /// L'écran ouvert dans un navigateur, depuis le relais.
+    pub screens: screen::Screens,
     /// La dernière partie de chaque ami (`lend-last.json`).
     pub last_played: lend_last::LastPlayed,
     /// Les derniers prêts (`lend-history.json`).
@@ -774,6 +778,7 @@ impl AppState {
             invites: invites::Invites::load(&data_dir),
             rights: rights::Rights::load(&data_dir),
             accounts: accounts::Accounts::load(&data_dir),
+            screens: screen::Screens::load(&data_dir),
             last_played: lend_last::LastPlayed::load(&data_dir),
             lend_history: lend::History::load(&data_dir),
             recording: recording::Recorder::new(),
@@ -1186,6 +1191,7 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
         invites: invites::Invites::load(&data_dir),
         rights: rights::Rights::load(&data_dir),
         accounts: accounts::Accounts::load(&data_dir),
+            screens: screen::Screens::load(&data_dir),
         last_played: lend_last::LastPlayed::load(&data_dir),
         lend_history: lend::History::load(&data_dir),
         recording: recording::Recorder::new(),
@@ -1225,6 +1231,7 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
     accounts::start_enroll(&state);
     // Prêt : codes et demandes échus, préavis, fins.
     lend_api::supervise(state.clone());
+    screen::supervise(state.clone());
     // Éveillé pendant une session, ou tant que le prêt est activé.
     awake::supervise(state.clone());
     #[cfg(target_os = "macos")]

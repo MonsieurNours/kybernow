@@ -15,7 +15,7 @@ use bytes::Bytes;
 use kybernow_tunnel::frame::{read_msg, write_msg};
 use kybernow_tunnel::id;
 use kybernow_tunnel::lookup::{self, CodeLookup};
-use kybernow_tunnel::msg::{ConsoleTarget, ErrorCode, Hello, Msg, Role, Service, StreamHeader, StreamKind, Welcome};
+use kybernow_tunnel::msg::{ConsoleTarget, ErrorCode, Hello, Msg, Role, ScreenAsk, ScreenStatus, Service, StreamHeader, StreamKind, Welcome};
 use kybernow_tunnel::transport::{Conn, DropReason, MediaReceiver, MediaSender, RelayStream, Sent, Transport, media_over_stream};
 use tokio::io::{AsyncRead, AsyncWrite, ReadHalf};
 use tokio::sync::mpsc;
@@ -50,6 +50,10 @@ const CLIENT_MSGS_PERIOD: Duration = Duration::from_secs(2);
 /// Les demandes d'une Station aux comptes (`attach_request`, `attach_status`, `enroll`) : 20 par
 /// minute (REL-36) ; Admin n'en envoie qu'une ou deux par connexion.
 const STATION_ACCOUNT_MSGS: u32 = 20;
+/// Ses demandes pour l'écran dans un navigateur (`screen_renew`, `screen_opened`, `people`) : 60 par
+/// minute, à part, pour que l'une des deux familles n'épuise jamais l'autre. Une Station en envoie deux
+/// par minute, et une de plus à chaque changement.
+const STATION_SCREEN_MSGS: u32 = 60;
 /// Messages en attente d'envoi vers un bout, au plus : un bout qui ne lit pas
 /// ses réponses (`pong`, `presence`…) est coupé au lieu de faire grossir la
 /// mémoire du relais.
@@ -92,6 +96,9 @@ pub struct StationPeer {
     gone: std::sync::atomic::AtomicBool,
     /// Ses demandes aux comptes (REL-36).
     account_msgs: Mutex<Bucket>,
+    /// Ce qu'elle dit de son écran dans un navigateur (`admin_status`) ; en mémoire seulement.
+    screen: Mutex<Option<ScreenStatus>>,
+    screen_msgs: Mutex<Bucket>,
 }
 
 /// Les adresses d'Admin sur le réseau données par une Station : 4 au plus, `http(s)://hôte[:port]`.
@@ -631,6 +638,8 @@ impl Hub {
             tls_ready: std::sync::atomic::AtomicBool::new(hello.browser_tls && hello.tls_ready),
             gone: std::sync::atomic::AtomicBool::new(false),
             account_msgs: Mutex::new(Bucket::new(STATION_ACCOUNT_MSGS, Duration::from_secs(60), Instant::now())),
+            screen: Mutex::new(None),
+            screen_msgs: Mutex::new(Bucket::new(STATION_SCREEN_MSGS, Duration::from_secs(60), Instant::now())),
         });
         let old = self.stations.lock().unwrap().insert(id.clone(), peer.clone());
         if let Some(old) = old {
@@ -763,7 +772,8 @@ impl Hub {
                 }
             },
             // « Admin depuis KyberNow Share » (docs/comptes.md).
-            Msg::AdminStatus { admin_lan, remote_admin, tls_ready } => {
+            Msg::AdminStatus { admin_lan, remote_admin, tls_ready, screen } => {
+                *peer.screen.lock().unwrap() = crate::accounts::screens::clean_status(screen);
                 *peer.admin.lock().unwrap() = (clean_admin_lan(admin_lan), remote_admin);
                 peer.tls_ready.store(peer.browser_tls && tls_ready, Ordering::Relaxed);
             }
@@ -771,6 +781,35 @@ impl Hub {
                 if let Some(accounts) = self.accounts.clone() {
                     let station = peer.id.clone();
                     tokio::task::spawn_blocking(move || accounts.admin_opened(&station, &account, &name));
+                }
+            }
+            // L'écran dans un navigateur (docs/ouvrir-dans-le-navigateur.md).
+            Msg::ScreenRenew { req, .. } | Msg::People { req } if peer.screen_msgs.lock().unwrap().take(Instant::now()).is_err() => {
+                self.metrics.limit_hit("station_screen_msgs");
+                let _ = peer.ctl.send(Msg::error(Some(req), ErrorCode::TooMany, None));
+            }
+            Msg::ScreenRenew { req, .. } | Msg::People { req } if self.accounts.is_none() => {
+                let _ = peer.ctl.send(Msg::error(Some(req), ErrorCode::NoAccounts, None));
+            }
+            Msg::ScreenRenew { req, sessions } => {
+                let accounts = self.accounts.clone().expect("vérifié");
+                let (ctl, station) = (peer.ctl.clone(), peer.id.clone());
+                tokio::task::spawn_blocking(move || {
+                    let _ = ctl.send(accounts.screen_renew(&station, req, sessions));
+                });
+            }
+            Msg::People { req } => {
+                let accounts = self.accounts.clone().expect("vérifié");
+                let (ctl, station) = (peer.ctl.clone(), peer.id.clone());
+                tokio::task::spawn_blocking(move || {
+                    let _ = ctl.send(accounts.screen_people(&station, req));
+                });
+            }
+            // Perdue par la limite, elle se note à la première demande de la Station.
+            Msg::ScreenOpened { id, account, browser } => {
+                if let Some(accounts) = self.accounts.clone().filter(|_| peer.screen_msgs.lock().unwrap().take(Instant::now()).is_ok()) {
+                    let station = peer.id.clone();
+                    tokio::task::spawn_blocking(move || accounts.screen_opened(&station, ScreenAsk { id, account, browser }));
                 }
             }
             Msg::Detach {} => {
@@ -1299,6 +1338,10 @@ impl StationLink for Hub {
 
     fn tls_origin(&self, station: &str) -> Option<String> {
         Hub::tls_origin(self, station)
+    }
+
+    fn screen(&self, station: &str) -> Option<ScreenStatus> {
+        self.station(station)?.screen.lock().unwrap().clone()
     }
 
     fn attest(&self, station: &str) -> Option<crate::accounts::stations::Attest> {

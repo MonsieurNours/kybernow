@@ -178,6 +178,9 @@ pub fn entry_id(account: &str, device: &str) -> String {
     kybernow_tunnel::id::base32_lower(&h.finalize()[..8])
 }
 
+/// L'appareil d'un jeton donné à un navigateur pour Admin : le même pour tous.
+pub const WEB_DEVICE: &str = "web";
+
 /// Début du nom des comptes Kyber des comptes KyberNow ([`kyber_user`]).
 pub const KYBER_USER: &str = "kn-account-";
 
@@ -274,6 +277,20 @@ impl Accounts {
         let entry = s.entries.iter().find(|e| e.id == entry.id).cloned();
         self.save(&s);
         entry
+    }
+
+    /// Bloque ou débloque un compte entier, connu ou non de cette liste.
+    fn set_account_blocked(&self, account: &str, blocked: bool) {
+        let mut s = self.stored.lock().unwrap();
+        if blocked {
+            s.blocked_accounts.insert(account.to_string(), now_secs());
+        } else {
+            s.blocked_accounts.remove(account);
+            for e in s.entries.iter_mut().filter(|e| e.account == account) {
+                e.blocked = None;
+            }
+        }
+        self.save(&s);
     }
 
     /// Note un appel accepté. Rend vrai pour un appareil jamais vu
@@ -452,6 +469,8 @@ pub fn detach(s: &AppState) -> Result<()> {
     s.update_settings(|st| st.account = AccountSettings::default())?;
     s.accounts.reset_verifier();
     s.accounts.clear();
+    s.accounts.remote_keys.forget_pending();
+    s.screens.keys.clear(&s.accounts.remote_keys.all_ids());
     s.rights.clear_kybernow();
     cut_sessions(s);
     s.auth.close_remote_sessions();
@@ -521,6 +540,53 @@ pub fn on_attached(s: &AppState, a: Attached) {
         s.activity.event("info", Msg::new("events.relayAccessOn"));
     }
     s.relay.wake();
+}
+
+/// Les personnes qui peuvent recevoir une clé : le propriétaire, celles déjà venues, et celles à qui le
+/// relais donne un droit d'écran sur cet ordinateur, même jamais venues. Vrai avec elles : d'autres peuvent
+/// manquer (une équipe dont l'hôte n'est pas, un relais qui ne répond pas ou qui est d'avant).
+pub async fn people(s: &AppState) -> (Vec<crate::screen_keys::Person>, bool) {
+    let agent = s.relay.agent();
+    let (told, partial) = match agent {
+        Some(agent) => agent.people().await.unwrap_or((Vec::new(), true)),
+        None => (Vec::new(), true),
+    };
+    (people_with(s, told), partial)
+}
+
+/// `told` : ce que dit le relais.
+pub fn people_with(s: &AppState, told: Vec<kybernow_tunnel::msg::PersonWithRight>) -> Vec<crate::screen_keys::Person> {
+    let mut all: Vec<crate::screen_keys::Person> = Vec::new();
+    let mut add = |account: String, name: String| {
+        if !account.is_empty() && !all.iter().any(|p| p.account == account) {
+            // Un compte sans nom : le relais ne donne jamais son adresse à la place.
+            let name = if name.trim().is_empty() { Msg::new("remoteKey.noName").text() } else { name };
+            all.push(crate::screen_keys::Person { account, name });
+        }
+    };
+    if let Some(o) = s.settings.lock().unwrap().account.owner.clone().filter(|o| o.kind == OwnerKind::Person) {
+        add(o.id, o.name);
+    }
+    told.into_iter().for_each(|p| add(p.account, p.name));
+    let mut seen = s.accounts.entries();
+    seen.sort_by_key(|e| std::cmp::Reverse(e.last_seen));
+    seen.into_iter().for_each(|e| add(e.account, e.name));
+    all
+}
+
+/// L'une d'elles, par son compte.
+pub async fn person(s: &AppState, account: &str) -> Option<crate::screen_keys::Person> {
+    people(s).await.0.into_iter().find(|p| p.account == account)
+}
+
+/// `GET /api/relay/people` (session d'Admin, sur place seulement, comme l'ajout d'une clé) : pour qui une
+/// clé peut être ajoutée. `partial` : d'autres ont un droit et ne sont pas nommés.
+pub async fn people_view(State(s): State<AppState>, via: Option<axum::Extension<crate::relay::Via>>) -> Response {
+    if let Err(r) = crate::remote_keys::on_site(&s, via.is_some()).await {
+        return r;
+    }
+    let (people, partial) = people(&s).await;
+    Json(json!({ "people": people, "partial": partial })).into_response()
 }
 
 /// `detached` reçu du relais : détachée dans la console (ou plus connue du relais).
@@ -1041,7 +1107,7 @@ static CLOCK_NOTICE: Mutex<Option<Instant>> = Mutex::new(None);
 /// sur celle du relais (au-delà de la tolérance) : le plus souvent un fuseau horaire
 /// faux, l'heure affichée restant juste (retour du 17/12/2026 : « Admin: Access token
 /// refused (not_yet_valid) » avec « l'horloge est juste »). Journal et fil d'Admin.
-fn clock_behind(s: &AppState, ahead: i64) {
+pub fn clock_behind(s: &AppState, ahead: i64) {
     let mut last = CLOCK_NOTICE.lock().unwrap();
     if last.is_some_and(|t| t.elapsed() < Duration::from_secs(600)) {
         return;
@@ -1166,7 +1232,7 @@ pub fn web_login_available(s: &AppState) -> bool {
 }
 
 /// Encode une valeur pour une adresse.
-fn pct(s: &str) -> String {
+pub fn pct(s: &str) -> String {
     s.bytes()
         .map(|b| if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') { (b as char).to_string() } else { format!("%{b:02X}") })
         .collect()
@@ -1336,7 +1402,7 @@ fn web_login_finish(s: &AppState, via: Option<kybernow_tunnel::StreamKind>, head
 // --- Routes : session d'Admin ------------------------------------------------------
 
 /// L'adresse de la console du relais (« Gérer dans la console »).
-fn console_url(relay: &str) -> Option<String> {
+pub fn console_url(relay: &str) -> Option<String> {
     let host = relay.split('#').next().unwrap_or_default().trim();
     (!host.is_empty() && relay != TEST_RELAY).then(|| format!("https://{host}/compte"))
 }
@@ -1531,17 +1597,39 @@ pub async fn block(State(s): State<AppState>, UrlPath(id): UrlPath<String>, Json
     };
     tracing::info!("comptes : {label} {}", if body.blocked { "bloqué" } else { "débloqué" });
     s.activity.event("info", Msg::new(key).with("name", if body.account { entry.name.clone() } else { label }));
-    // Bloqué : ce qu'il a d'ouvert finit maintenant, et il n'est plus de confiance.
+    if body.account {
+        s.screens.keys.block_browsers_of(&entry.account, body.blocked);
+    }
     if body.blocked {
-        // Demandé une fois pour tous les appareils : c'est le même compte de Kyber.
-        let user = kyber_user(&entry.account);
-        let sessions = crate::rights::kyber_sessions(&s).await.map(|l| l.iter().filter(|(u, _)| *u == user).count());
-        for e in s.accounts.entries().into_iter().filter(|e| if body.account { e.account == entry.account } else { e.id == entry.id }) {
-            s.rights.kybernow_blocked(&e.id);
-            cut_entry(&s, &e, sessions).await;
-        }
+        cut_blocked(&s, &entry.account, (!body.account).then_some(entry.id.as_str())).await;
     }
     Json(access_view(&s)).into_response()
+}
+
+/// Bloqué : ce que ce compte a d'ouvert finit maintenant, et il n'est plus de confiance. `only` : cet
+/// appareil seulement.
+async fn cut_blocked(s: &AppState, account: &str, only: Option<&str>) {
+    // Ses navigateurs d'abord : cela n'attend pas Kyber.
+    crate::screen::tick(s);
+    // Demandé une fois pour tous les appareils : c'est le même compte de Kyber.
+    let user = kyber_user(account);
+    let sessions = crate::rights::kyber_sessions(s).await.map(|l| l.iter().filter(|(u, _)| *u == user).count());
+    for e in s.accounts.entries().into_iter().filter(|e| e.account == account && only.is_none_or(|id| e.id == id)) {
+        s.rights.kybernow_blocked(&e.id);
+        cut_entry(s, &e, sessions).await;
+    }
+}
+
+/// Un compte entier, depuis la liste des navigateurs : il se bloque même s'il n'est jamais venu par une app.
+pub async fn block_account(s: &AppState, account: &str, name: &str, blocked: bool) {
+    s.accounts.set_account_blocked(account, blocked);
+    s.screens.keys.block_browsers_of(account, blocked);
+    tracing::info!("comptes : {name} {}", if blocked { "bloqué" } else { "débloqué" });
+    let key = if blocked { "events.accountBlockedAll" } else { "events.accountUnblocked" };
+    s.activity.event("info", Msg::new(key).with("name", name));
+    if blocked {
+        cut_blocked(s, account, None).await;
+    }
 }
 
 /// Pour les essais des autres modules (hors Windows, comme eux) : rattache la Station à une clé neuve.

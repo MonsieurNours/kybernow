@@ -493,7 +493,8 @@ fn computer_href(v: &View<'_>, id: &str) -> String {
 // --- Vos ordinateurs ---------------------------------------------------------------------
 
 /// Ce que le lot « Ouvrir dans le navigateur » montrera (docs/refonte-0.90/PLAN-DE-CODE.md) : dessiné
-/// pour le banc, jamais rempli par le relais.
+/// pour le banc. Le relais ne le remplit ([`Later::of`]) qu'avec
+/// [`OPEN_IN_BROWSER`](super::super::screens::OPEN_IN_BROWSER).
 #[derive(Debug, Clone, Default)]
 pub struct Later {
     pub web: bool,
@@ -507,6 +508,29 @@ pub struct Later {
     pub dim: bool,
     /// « Ouvert hier, pendant 1 h 12 ».
     pub last: Option<String>,
+}
+
+impl Later {
+    /// L'écran de cet ordinateur, pour qui a un droit dessus : libre, occupé ou prêté, depuis quand et
+    /// jusqu'à quand. Jamais qui s'en sert : le nom ne se lit que chez la Station, après la clé.
+    pub fn of(lang: Lang, screen: &super::super::screens::ScreenView, now: i64) -> Later {
+        let s = &screen.status;
+        let secs = |at: u64| i64::try_from(at).unwrap_or(i64::MAX).saturating_sub(now);
+        let since = s.since.map(|at| super::duration_words(lang, secs(at).saturating_neg()));
+        let left = s.until.map(|at| super::duration_words(lang, secs(at)));
+        let words = match (s.state.as_str(), lang, since, left) {
+            ("busy", Lang::Fr, Some(d), _) => t(lang, &format!("Occupé depuis {d}"), ""),
+            ("busy", Lang::En, Some(d), _) => format!("In use for {d}"),
+            ("busy", ..) => t(lang, "Occupé", "In use"),
+            ("lent", Lang::Fr, _, Some(d)) => t(lang, &format!("Prêté, encore {d}"), ""),
+            ("lent", Lang::En, _, Some(d)) => format!("Lent, {d} left"),
+            ("lent", ..) => t(lang, "Prêté", "Lent"),
+            _ => String::new(),
+        };
+        // Un prêt ne se coupe pas d'ici ; regarder ne coupe personne.
+        let open = s.open == "ready" && (s.state != "lent" || screen.right != Right::Session);
+        Later { web: open, state: (!words.is_empty()).then_some(("veille", words)), ..Later::default() }
+    }
 }
 
 /// Un ordinateur, sur « Vos ordinateurs ».
@@ -2261,6 +2285,26 @@ pub fn admin_lan_only(v: &View<'_>, computer: &str, lan: Option<&str>) -> String
     )
 }
 
+/// « Ouvrir {ordinateur} dans ce navigateur ? » : une ouverture qui n'a pas commencé ici.
+pub fn open_screen_ask(v: &View<'_>, computer: &str, account: (&str, &str), fields: &[(&str, &str)]) -> String {
+    let path = "/compte/ouvrir-ecran";
+    let hidden_fields: String = fields.iter().map(|(name, value)| hidden(name, value)).collect();
+    let facts = ui::fact("", &v.tr("Compte KyberNow", "KyberNow account"), &who(account.0, account.1));
+    let button = |class: &str, label: String, action: &str| button_form(v, path, &hidden_fields, &ui::submit(class, "", &label, action));
+    let body = format!(
+        "<dl class=\"w-fiche\">{facts}</dl><div class=\"act\">{}{}</div><p class=\"w-aide\">{}</p>",
+        button("pr gr", v.tr("Ouvrir", "Open"), "ouvrir"),
+        button("gr", v.tr("Annuler", "Cancel"), "annuler"),
+        v.tr("Vous ne venez pas de demander cela ? Annulez.", "You didn’t just ask for this? Cancel."),
+    );
+    let name = esc(computer);
+    let title = match v.lang {
+        Lang::Fr => t(v.lang, &format!("Ouvrir {name} dans ce navigateur ?"), ""),
+        Lang::En => format!("Open {name} in this browser?"),
+    };
+    page90(v, path, &title, &v.tr("L’ordinateur demandera ensuite votre clé.", "The computer will then ask for your key."), false, &body)
+}
+
 /// Vers Admin, avec le jeton (lien, et rafraîchissement sans script).
 pub fn open_admin_go(v: &View<'_>, target: &str) -> String {
     page90_head(
@@ -2415,6 +2459,8 @@ pub fn log_text(lang: Lang, l: &LogLine) -> String {
         ("admin_distance", Lang::En) => format!("{} opened {}’s Admin remotely", if d("who").is_empty() { who.clone() } else { d("who") }, d("station")),
         ("acces", Lang::Fr) => fr(format!("{who} a ouvert {} ({})", d("station"), d("device"))),
         ("acces", Lang::En) => format!("{who} opened {} ({})", d("station"), d("device")),
+        ("ecran_ouvert", Lang::Fr) => fr(format!("{who} a ouvert l’écran de {} dans un navigateur ({})", d("station"), d("device"))),
+        ("ecran_ouvert", Lang::En) => format!("{who} opened {}’s screen in a browser ({})", d("station"), d("device")),
         ("nouvel_appareil", Lang::Fr) => fr(format!("Nouvel appareil pour {} : {} sur {} · e-mail envoyé aux Administrateurs", d("who"), d("device"), d("station"))),
         ("nouvel_appareil", Lang::En) => format!("New device for {}: {} on {} · email sent to the Administrators", d("who"), d("device"), d("station")),
         ("lien_cree", Lang::Fr) => fr(format!("{who} a créé un lien d’accès à {} ({})", d("station"), rights())),
@@ -2608,6 +2654,7 @@ pub(super) mod tests {
             "jeton_cree",
             "jeton_revoque",
             "acces",
+            "ecran_ouvert",
             "nouvel_appareil",
             "admin_distance",
             "lien_cree",
@@ -2776,6 +2823,7 @@ pub(super) mod tests {
             ("bienvenue/3", welcome(v, 3, &welcome_view)),
             ("deployer", deploy(v, &deploy_view, Some(Notice::TokenRevoked))),
             ("ouvrir-admin", open_admin(v, "PC du salon", ("Ana <b>", "ana@exemple.org"), "192.168.1.20:8443", &[("station", "st1"), ("nonce", "n"), ("retour", "x")], None, false)),
+            ("ouvrir-ecran", open_screen_ask(v, "PC du salon <b>", ("Ana <b>", "ana@exemple.org"), &[("station", "st1"), ("nonce", "n"), ("retour", "x")])),
             ("ouvrir-admin/distance", open_admin(v, "PC du salon", ("Ana <b>", "ana@exemple.org"), "st1.share.test", &[("station", "st1"), ("nonce", "n"), ("retour", "x")], Some(&RemoteConfirm { passkeys: &["Y3JlZA".to_string()], sso: None, sso_done: false }), true)),
             ("ouvrir-admin/sans-passkey", open_admin(v, "PC du salon", ("Ana <b>", "ana@exemple.org"), "st1.share.test", &[("station", "st1"), ("nonce", "n"), ("retour", "x")], Some(&RemoteConfirm { passkeys: &[], sso: None, sso_done: false }), false)),
             ("ouvrir-admin/sso", open_admin(v, "PC du salon", ("Ana <b>", "ana@exemple.org"), "st1.share.test", &[("station", "st1"), ("nonce", "n"), ("retour", "x")], Some(&RemoteConfirm { passkeys: &[], sso: Some("Hôtel"), sso_done: false }), false)),

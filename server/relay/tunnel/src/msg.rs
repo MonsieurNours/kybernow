@@ -305,6 +305,55 @@ pub struct Attached {
     pub keys: Vec<PublicKey>,
 }
 
+/// L'écran de cette Station s'ouvre-t-il dans un navigateur, et est-il libre
+/// (docs/ouvrir-dans-le-navigateur.md) ? Jamais qui s'en sert.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScreenStatus {
+    /// `ready`, sinon pourquoi pas : `off` (accès hors de chez vous ou comptes
+    /// coupés), `suspended`, `no_certificate`, `no_key`.
+    pub open: String,
+    /// `free`, `busy` ou `lent`.
+    pub state: String,
+    /// Occupé ou prêté depuis (secondes Unix).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<u64>,
+    /// Prêté jusqu'à (secondes Unix).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<u64>,
+}
+
+/// Une session d'écran en cours, dans `screen_renew`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScreenAsk {
+    /// La session : le `nonce` du jeton qui l'a ouverte.
+    pub id: String,
+    pub account: String,
+    pub browser: String,
+}
+
+/// Quelqu'un qui a un droit sur cet ordinateur, dans `people_list`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PersonWithRight {
+    pub account: String,
+    #[serde(default)]
+    pub name: String,
+}
+
+/// La réponse pour une session : un jeton « continuer », ou rien (elle finit).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScreenAnswer {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token: Option<String>,
+    /// Sans jeton, pourquoi, quand ce n'est pas un droit retiré : [`SIGNED_OUT`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+
+/// La session du relais qui avait ouvert l'écran est finie (déconnexion, reconnexion, échéance) :
+/// se reconnecter suffit pour rouvrir.
+pub const SIGNED_OUT: &str = "signed_out";
+
 /// Tous les messages, sur le flux des messages et en tête des autres flux.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
@@ -458,6 +507,9 @@ pub enum Msg {
         /// Un certificat valable pour `<id>.<tls_zone>` (0.11.8).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         tls_ready: bool,
+        /// Absent : une Station qui n'ouvre pas son écran dans un navigateur.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        screen: Option<ScreenStatus>,
     },
     /// Relais → Station, juste après `welcome` (0.11.8) : la zone dont le relais fait passer le TLS
     /// jusqu'à elle (`station.share.kybernow.app` : le navigateur l'ouvre par `<id>.<zone>`). Jamais
@@ -472,6 +524,40 @@ pub enum Msg {
         account: String,
         #[serde(default)]
         name: String,
+    },
+    /// Station → relais : ces sessions d'écran valent-elles encore ? Réponse
+    /// `screen_renewed` (docs/ouvrir-dans-le-navigateur.md).
+    ScreenRenew {
+        req: u32,
+        sessions: Vec<ScreenAsk>,
+    },
+    ScreenRenewed {
+        req: u32,
+        sessions: Vec<ScreenAnswer>,
+    },
+    /// Relais → Station : quelque chose a changé pour ce compte (tous sans
+    /// `account`) : redemander tout de suite.
+    ScreenCheck {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account: Option<String>,
+    },
+    /// Station → relais : qui a un droit sur cet ordinateur, pour donner une clé
+    /// à quelqu'un qui n'est jamais venu. Réponse `people_list`.
+    People {
+        req: u32,
+    },
+    PeopleList {
+        req: u32,
+        people: Vec<PersonWithRight>,
+        /// D'autres y ont un droit, que cette liste ne nomme pas (un accès donné à une équipe).
+        #[serde(default)]
+        partial: bool,
+    },
+    /// Station → relais : une session d'écran s'ouvre, pour le journal.
+    ScreenOpened {
+        id: String,
+        account: String,
+        browser: String,
     },
     /// Un type que cette version ne connaît pas : ignoré.
     #[serde(other)]
@@ -536,6 +622,12 @@ impl Msg {
             Msg::AdminStatus { .. } => "admin_status",
             Msg::TlsZone { .. } => "tls_zone",
             Msg::AdminOpened { .. } => "admin_opened",
+            Msg::ScreenRenew { .. } => "screen_renew",
+            Msg::ScreenRenewed { .. } => "screen_renewed",
+            Msg::ScreenCheck { .. } => "screen_check",
+            Msg::ScreenOpened { .. } => "screen_opened",
+            Msg::People { .. } => "people",
+            Msg::PeopleList { .. } => "people_list",
             Msg::Unknown => "unknown",
         }
     }

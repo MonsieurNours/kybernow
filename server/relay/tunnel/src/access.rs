@@ -361,16 +361,36 @@ impl Signer {
 
     /// Le jeton compact de ces `claims`.
     pub fn sign(&self, claims: &Claims) -> String {
+        self.sign_payload(SIG_CONTEXT, claims)
+    }
+
+    /// Une charge signée dans ce contexte ; chaque sorte de jeton a le sien.
+    pub(crate) fn sign_payload(&self, context: &[u8], claims: &impl Serialize) -> String {
         let payload = URL_SAFE_NO_PAD.encode(serde_json::to_vec(claims).expect("charge JSON"));
-        let sig = self.pair.sign(&signed_message(&payload));
+        let sig = self.pair.sign(&message_in(context, &payload));
         format!("{payload}.{}", URL_SAFE_NO_PAD.encode(sig.as_ref()))
     }
 }
 
-fn signed_message(payload_b64: &str) -> Vec<u8> {
-    let mut m = SIG_CONTEXT.to_vec();
+fn message_in(context: &[u8], payload_b64: &str) -> Vec<u8> {
+    let mut m = context.to_vec();
     m.extend_from_slice(payload_b64.as_bytes());
     m
+}
+
+fn signed_message(payload_b64: &str) -> Vec<u8> {
+    message_in(SIG_CONTEXT, payload_b64)
+}
+
+/// La charge (décodée) d'un jeton de ce contexte, si l'une de ces clés l'a signé.
+pub(crate) fn verified_payload(context: &[u8], keys: &[Vec<u8>], token: &str) -> Result<Vec<u8>, AccessError> {
+    let (payload, sig) = split(token)?;
+    let sig = URL_SAFE_NO_PAD.decode(sig).map_err(|_| AccessError::Malformed)?;
+    let message = message_in(context, payload);
+    if !keys.iter().any(|k| UnparsedPublicKey::new(&ED25519, k).verify(&message, &sig).is_ok()) {
+        return Err(AccessError::Signature);
+    }
+    URL_SAFE_NO_PAD.decode(payload).map_err(|_| AccessError::Malformed)
 }
 
 /// Lit la charge d'un jeton sans rien vérifier (affichage, journal). Ne

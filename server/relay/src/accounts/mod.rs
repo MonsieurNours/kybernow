@@ -38,6 +38,7 @@ pub mod pages;
 pub mod people;
 pub mod password;
 pub mod reach;
+pub mod screens;
 pub mod settings;
 pub mod sso;
 pub mod station_groups;
@@ -217,6 +218,8 @@ pub struct Limiter {
     code_ip: Buckets<IpAddr>,
     code_account: Buckets<String>,
     forgot_ip: Buckets<IpAddr>,
+    /// Les écrans ouverts dans un navigateur, par compte et par réseau : ailleurs, le compte continue.
+    screen_account_net: Buckets<(i64, IpAddr)>,
     sign_up_ip: Buckets<IpAddr>,
     mail_to: Buckets<String>,
     invites_hour: Buckets<i64>,
@@ -227,6 +230,9 @@ pub struct Limiter {
 
 /// Les essais de mot de passe d'un compte en 15 minutes, tous réseaux confondus (REL-08).
 pub const SIGN_IN_ACCOUNT_ALL: u32 = 30;
+
+/// Les écrans qu'un compte ouvre dans un navigateur, depuis un même réseau, en 15 minutes.
+pub const SCREENS: u32 = 10;
 
 /// Les invitations et ajouts qu'un compte envoie (REL-13) : par heure, et par jour.
 pub const INVITES_PER_HOUR: u32 = 20;
@@ -247,6 +253,7 @@ impl Default for Limiter {
             code_ip: Buckets::new(10, WINDOW),
             code_account: Buckets::new(5, WINDOW),
             forgot_ip: Buckets::new(10, WINDOW),
+            screen_account_net: Buckets::new(SCREENS, WINDOW),
             sign_up_ip: Buckets::new(10, Duration::from_secs(3600)),
             mail_to: Buckets::new(3, WINDOW),
             invites_hour: Buckets::new(INVITES_PER_HOUR, Duration::from_secs(3600)),
@@ -302,6 +309,16 @@ impl Limiter {
         self.sign_up_ip.take(&ip_key(ip), Instant::now()).map_err(Limited)
     }
 
+    /// Un écran de plus ouvert par ce compte depuis ce réseau ? `count` : il s'ouvre ; sinon, la question seule.
+    pub fn screen(&mut self, ip: IpAddr, account: i64, count: bool) -> Result<(), Limited> {
+        let (key, now) = ((account, crate::limits::subnet(ip)), Instant::now());
+        self.screen_account_net.take(&key, now).map_err(Limited)?;
+        if !count {
+            self.screen_account_net.refund(&key, now);
+        }
+        Ok(())
+    }
+
     /// Une invitation (ou un ajout) de plus envoyée par ce compte ?
     pub fn invite(&mut self, account: i64) -> Result<(), Limited> {
         let now = Instant::now();
@@ -330,6 +347,7 @@ impl Limiter {
         self.code_ip.sweep(now);
         self.code_account.sweep(now);
         self.forgot_ip.sweep(now);
+        self.screen_account_net.sweep(now);
         self.sign_up_ip.sweep(now);
         self.mail_to.sweep(now);
         self.invites_hour.sweep(now);
@@ -377,6 +395,8 @@ pub struct Accounts {
     pub sso_tested: Mutex<Option<(i64, bool, usize)>>,
     /// Les identités qui attendent le code du compte pour s'y lier, par demi-session ; en mémoire.
     pub sso_waiting: Mutex<HashMap<i64, SsoWaiting>>,
+    /// Les sessions d'écran que les Stations redemandent ; en mémoire.
+    pub screens: screens::Screens,
 }
 
 /// Une identité vérifiée par son fournisseur, à lier à un compte une fois son code donné.
@@ -462,6 +482,7 @@ impl Accounts {
             managers: Vec::new(),
             sso_tested: Mutex::new(None),
             sso_waiting: Mutex::new(HashMap::new()),
+            screens: screens::Screens::default(),
         }
     }
 

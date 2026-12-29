@@ -32,16 +32,16 @@ Le compte seul n'ouvre rien, la clé seule non plus. Ce que cela ouvre est une *
 
 Le droit le plus fort l'emporte. Dans la gestion, un ordinateur sur lequel ce compte n'a pas de droit n'a pas de bouton, ni aucune information de plus qu'aujourd'hui.
 
-**Nouvel appareil : à venir.**
+**Nouvel appareil : à venir.** La phrase qui dit ce que la clé protège s'écrira avec cette décision.
 
 ## Les clés
 
 - **Une clé par personne** : liée à un compte dès l'ajout. Elle ne vaut pour aucun autre.
 - **Un usage** : « écran seulement », ou « Admin et écran ». Une clé d'écran n'ouvre jamais Admin, même avec un compte qui administre. La même clé sert pour ouvrir, regarder et rejoindre.
 - **L'ajouter** : dans Admin ouvert sur place, pour vous ou pour toute personne qui a un droit sur cet ordinateur, même si elle n'y est jamais venue : Admin en demande la liste au relais. Admin redemande son mot de passe, et refuse tant que quelqu'un tient le clavier à distance (la règle de l'icône, [droits.md](droits.md)).
-- **Le lien d'ajout** (ou son QR code) sert une fois et vaut 10 minutes. Il s'ouvre **de partout** pendant ce temps, pour que la personne l'ouvre sur son téléphone. Une clé ajoutée ne sert donc à rien tant que l'hôte ne l'a pas **confirmée** dans Admin, sur place, où il voit pour qui elle est, l'appareil et l'heure. Jamais confirmée, elle est oubliée après 24 heures.
+- **Le lien d'ajout** (ou son QR code) sert une fois et vaut 10 minutes. Il s'ouvre **de partout** pendant ce temps, pour que la personne l'ouvre sur son téléphone. Une clé ajoutée ne sert donc à rien tant que l'hôte ne l'a pas **confirmée** dans Admin, sur place, où il voit pour qui elle est, l'appareil et l'heure. Un code court, tiré par la Station, s'affiche sur l'appareil qui vient de l'ajouter et dans Admin : l'hôte confirme la bonne. Jamais confirmée, elle est oubliée après 24 heures. Un ajout ne remplace jamais une clé déjà connue.
 - **Clés déjà ajoutées** : elles gardent Admin comme aujourd'hui. Pour l'écran, chacune se lie d'abord à un compte, sur place.
-- **Où elles sont gardées** : les clés d'écran, celles à confirmer et le lien entre une clé et un compte ont leur propre fichier, `relay/screen.json`. Le fichier des clés d'Admin ne change pas de forme. Un lien qui manque se confirme de nouveau sur place : dans le doute, la clé n'ouvre pas l'écran. Détacher l'ordinateur retire les clés d'écran, et rend celles d'Admin inutilisables jusqu'à un nouveau lien, sur place.
+- **Où elles sont gardées** : les clés d'écran, celles à confirmer et le lien entre une clé et un compte ont leur propre fichier, `relay/screen.json`. Le fichier des clés d'Admin ne change pas de forme. Un lien qui manque se confirme de nouveau sur place : dans le doute, la clé n'ouvre pas l'écran. Détacher l'ordinateur retire les clés d'écran, et rend celles d'Admin, liées à un compte ou non, inutilisables jusqu'à un nouveau lien, sur place.
 - **Sur le téléphone** : un identifiant par compte et par usage pour l'écran, à part de celui d'Admin. Deux personnes, ou deux usages, ne se remplacent jamais l'un l'autre. Admin garde l'identifiant de la Station, le même qu'avant, pour que ses clés servent encore après un retour à la version d'avant ; un téléphone qui en a déjà une le dit au lieu de la remplacer.
 - **Retirer une clé**, de partout, ferme les sessions qu'elle a ouvertes.
 - Dix clés d'Admin au plus, comme aujourd'hui ; vingt clés d'écran, dont cinq par compte.
@@ -60,13 +60,13 @@ Le droit le plus fort l'emporte. Dans la gestion, un ordinateur sur lequel ce co
 | 5 | Station, `/api/login/ecran` | Le jeton arrive dans le fragment ; la page l'ôte de l'adresse et l'envoie dans le corps. La Station vérifie tout, puis demande la clé |
 | 6 | Station, la clé | Défi tiré par la Station ; origine, nom, présence, signature, compteur ; la clé est celle de ce compte, confirmée, et pour cet usage |
 | 7 | Station | La session d'écran s'ouvre. La session d'Admin de ce navigateur, s'il en avait une, se ferme, et l'inverse |
-| 8 | `/link/`, onglet | Le client web, au nom du compte. Si quelqu'un s'en sert : son nom, et « Ouvrir quand même ». Il ne reçoit que des jetons de Kyber de deux minutes |
+| 8 | `/link/`, onglet | Le client web, au nom du compte. Si quelqu'un s'en sert : son nom, et « Ouvrir quand même ». Pour ouvrir et prolonger, la Station présente elle-même à Kyber le jeton du moment, de deux minutes : ce que la page envoie n'y arrive pas |
 
 **Le jeton d'écran** est un autre jeton que celui des apps et d'Admin : il a sa propre signature. Aucune autre route, d'aucune version de la Station, ne sait le lire, et la route de l'écran ne lit que lui. Il porte la Station, le compte, le navigateur, les droits d'écran seulement (ouvrir, regarder, rejoindre), son but (« ouvrir » ou « continuer ») et le `nonce`. Il sert une fois et vaut deux minutes.
 
 **Le `nonce`** n'occupe aucune place dans la Station : le cookie porte sa valeur, son échéance et la signature de la Station, qui les vérifie au retour. Un départ sans suite ne laisse rien. Le jeton, lui, ne sert qu'une fois : la Station retient ceux qu'elle a acceptés jusqu'à leur échéance.
 
-**Le navigateur** a un identifiant à lui, tiré par le relais et gardé dans un cookie `__Host-` de ce compte. C'est lui qu'Admin montre et que l'hôte bloque : bloquer un navigateur ne bloque ni les autres ni les apps. Il désigne, il ne prouve rien ; effacé, c'est un nouveau navigateur.
+**Le navigateur** a un identifiant à lui, tiré par le relais dans un cookie `__Host-`, et différent pour chaque compte qui s'en sert. C'est lui qu'Admin montre et que l'hôte bloque : bloquer un navigateur ne bloque ni les autres ni les apps. De la même liste, l'hôte bloque aussi le compte entier, même venu seulement par un navigateur. Il désigne, il ne prouve rien ; effacé, c'est un nouveau navigateur.
 
 **La session d'écran** a son cookie, `__Host-kybernow_ecran` : `Secure`, `HttpOnly`, `SameSite=Strict`, en mémoire de la Station seulement. Ses routes ne lisent que ce cookie. La garde du relais ne lui ouvre que la page, ses fichiers, `/api/ecran/*` et le passage vers Kyber. Tout le reste d'Admin répond `403`.
 
@@ -82,25 +82,29 @@ Le droit le plus fort l'emporte. Dans la gestion, un ordinateur sur lequel ce co
 | Jeton de Kyber | 2 min, renouvelé par le signe de vie |
 | Vérification au relais pendant la session | toutes les 30 s ; sans réponse pendant 2 min, la session finit |
 | Onglet fermé ou muet | fin après 60 s |
-| Sans rien toucher | 30 min, puis la clé de nouveau |
+| Sans rien toucher | 30 min, puis la clé de nouveau. Seul un geste dans la page repousse la fin : ouvrir, regarder ou recharger n'en est pas un |
 | Session d'écran | 8 h au plus, puis la clé de nouveau |
 
 ## Ce qui coupe un accès
 
-La Station redemande au relais, par leur connexion de contrôle, un jeton « continuer » pour chaque session : toutes les 30 secondes, en une seule demande, avec sa propre limite, à part de celle du rattachement. Le relais prévient aussi tout de suite quand quelque chose change.
+La Station redemande au relais, par leur connexion de contrôle, un jeton « continuer » pour chaque session : toutes les 30 secondes, en une seule demande, avec sa propre limite, à part de celle du rattachement. Le relais prévient aussi, en une seconde, quand la réponse d'une session en cours ne serait plus la même, quelle qu'en soit la cause, une commande sur le serveur comprise. Une échéance, elle, n'écrit rien : elle est dans le jeton, et la Station coupe à l'heure, d'elle-même. L'heure est comptée depuis l'émission du jeton : une horloge décalée n'y change rien.
+
+**Ce que le relais garde** : chaque ouverture (l'ordinateur, le compte, le navigateur, la session web qui l'a demandée), pour qu'un redémarrage ne finisse aucune session. Une ouverture sans suite s'efface après 15 minutes, une session après 9 heures. Si la base ne répond pas, le relais donne une erreur, jamais « rien » : « rien » finit la session.
 
 | Changement | Effet |
 |---|---|
-| Droit retiré ou échu, équipe ou groupe quitté | la session finit |
+| Droit retiré, équipe ou groupe quitté | la session finit, en une seconde environ |
+| Droit arrivé à échéance | la session finit à l'heure |
 | « Ouvrir le bureau » devient « Regarder » | la session finit ; la page propose de regarder |
 | Compte suspendu ou supprimé, mot de passe changé | la session finit |
-| Session du relais qui a ouvert l'écran fermée ou échue, SSO compris | la session finit |
+| Session du relais qui a ouvert l'écran fermée, échue ou remplacée par une reconnexion, SSO compris | la session finit ; la page dit de se reconnecter puis de rouvrir, jamais « vous n'avez plus accès » |
 | Clé retirée, navigateur ou compte bloqué dans Admin, comptes coupés, « Accès hors de chez vous » coupé, ordinateur détaché | la session finit aussitôt, sans le relais |
-| Certificat inconnu dans les journaux publics, ou relais qui ne fait plus passer le TLS | tous les écrans finissent et l'ouverture est **suspendue**, même si « Admin à distance » est coupé. Elle reprend sur place, dans Admin, à part d'« Admin à distance » |
+| Certificat inconnu dans les journaux publics, ou relais qui ne fait plus passer le TLS | tous les écrans finissent et l'ouverture est **suspendue**, même si « Admin à distance » est coupé. Elle reprend sur place, dans Admin, à part d'« Admin à distance ». Admin montre les numéros des certificats inconnus, et la reprise n'accepte que ceux-là : un autre trouvé entre-temps, et rien ne reprend |
 
 **Finir, c'est couper** :
 
-- chaque session d'écran a son propre nom chez Kyber : la couper ne touche ni l'app, ni un autre navigateur du même compte ;
+- chaque bureau ouvert a son propre nom chez Kyber : le couper ne touche ni l'app, ni un autre navigateur du même compte ;
+- rendre le bureau coupe aussi, même si la session d'écran reste : ses connexions se ferment, son nom ne sert plus, le suivant en a un neuf. De même quand le droit change, quand la page passe à une place dans un partage, et quand Admin demande la fin sans que la page réponde en 10 secondes ;
 - la Station ferme elle-même les connexions de la page, sans attendre Kyber ;
 - Kyber ferme la session et refuse son dernier jeton jusqu'à son échéance ; s'il ne répond pas, la Station recommence jusqu'à ce que ce soit fait ;
 - une place de spectateur ou d'invité est rendue ; les écrans et le son reviennent.
@@ -133,7 +137,7 @@ Le chiffrement de bout en bout et le certificat de la Station ne changent pas. L
 
 ## Trop d'essais
 
-- Relais : 10 ouvertures en 15 minutes par compte et par réseau.
+- Relais : 10 ouvertures en 15 minutes par compte et par réseau : le même compte, depuis un autre réseau, ouvre toujours. La page dit quand réessayer. Partir sans que l'écran s'ouvre ne compte pas.
 - Station : une ouverture accepte cinq essais de clé ; 10 échecs en 10 minutes bloquent **l'adresse**, 10 minutes, pour l'écran seulement. **Jamais le compte** : ses autres navigateurs, ses apps et son réseau restent ouverts. Trois ouvertures en attente par compte et 16 en tout ; la plus ancienne laisse sa place.
 - Un jeton refusé pour son heure ne compte pas comme un essai.
 
@@ -163,15 +167,17 @@ Un bouton n'est jamais mort : le relais dit pourquoi, à sa place.
 | nouvelle | 0.13.5 | rien ne se montre ; le départ répond que ce relais ne le permet pas |
 | nouvelle | nouveau | ce plan |
 
-La Station annonce la capacité dans sa connexion de contrôle ; les champs et messages neufs sont ignorés par les versions d'avant. Les invités, les prêts et les apps ne changent pas. Une app garde les droits de son compte à l'icône près de l'horloge : ouvrir un navigateur ne les réduit pas. Relais : une migration qui ajoute seulement.
+La Station annonce la capacité dans sa connexion de contrôle ; les champs et messages neufs sont ignorés par les versions d'avant. Les invités, les prêts et les apps ne changent pas. Une app garde les droits de son compte à l'icône près de l'horloge : ouvrir un navigateur ne les réduit pas. Relais : des tables ajoutées, sans changer la version de la base, pour qu'un relais plus ancien la rouvre.
+
+**La liste des personnes, dans Admin.** Pour ajouter une clé, Admin, sur place seulement, demande au relais qui a un droit d'écran sur cet ordinateur : ni « Emprunter » seul, ni « Administrer » seul. La liste ne nomme que des personnes que son propriétaire connaît déjà : celles à qui l'accès est donné en propre, et les membres des équipes et familles dont il est. Un accès donné à une autre équipe ne dit pas qui en fait partie : Admin dit seulement que d'autres personnes y ont accès. Un compte sans nom y est « Sans nom », jamais son adresse. Un relais 0.13.5 ne connaît pas cette demande et n'y répond pas : après 5 secondes au plus, Admin propose le propriétaire et les personnes déjà venues sur cet ordinateur. Une personne jamais venue n'y est pas, et ne peut pas recevoir de clé avant la mise à jour du relais, ou sa première venue. De même si le relais est injoignable. Admin dira que la liste peut être incomplète (troisième PR). Rien n'est ouvert à personne : la liste sert à choisir, et la clé se confirme toujours sur place.
 
 ## Découpage
 
 Trois PR, rien de visible pour ouvrir un écran avant la dernière :
 
 1. **Station et tunnel** : jeton d'écran, clés par compte, départ, retour, session d'écran, garde, coupures, certificat, suspension, messages de contrôle. Admin demande déjà son mot de passe et la confirmation pour ajouter une clé d'Admin à distance.
-2. **Relais** : états, pages, identifiant du navigateur, jeton d'écran, vérification pendant la session. Le bouton reste caché.
-3. **Client web, puis le bouton** : `/link/` au nom d'un compte, « Ouvrir quand même », politique de contenu, clés d'écran dans Admin, documentation FR et EN.
+2. **Relais** : états, pages, identifiant du navigateur, jeton d'écran, vérification pendant la session (`server/relay/src/accounts/screens.rs`, `web/screen_pages.rs`). Le bouton reste caché (`OPEN_IN_BROWSER`).
+3. **Client web, puis le bouton** : `/link/` au nom d'un compte, « Ouvrir quand même », politique de contenu, clés d'écran dans Admin, le bouton dans la gestion, les deux nouveaux cookies dans la page de confidentialité, documentation FR et EN.
 
 ## Essais
 
@@ -183,6 +189,7 @@ Trois PR, rien de visible pour ouvrir un écran avant la dernière :
 - **« Ouvrir quand même »** : l'occupant change entre la question et l'accord.
 - **Page** : cadre, autre origine, zone sous le domaine du relais et sur un autre, cookies, rien dans le stockage ni les journaux (les fichiers sont relus par l'essai).
 - **Pannes** : chaque ligne du tableau, dans un vrai Chrome, avec un relais local, une fausse Station puis la vraie Admin.
+- **Un vrai Kyber** : ouvrir, prolonger, rendre le bureau, rouvrir (`avec_un_vrai_kyber`, lancé à la main).
 - **Compatibilité** : Station et relais 0.13.5 réels, dans les deux sens.
 - **Banc** : les écrans déjà dessinés de « Vos ordinateurs », de la gestion et du client web.
 - À la main avant la sortie : téléphone comme clé d'un ordinateur partagé, Safari, Firefox, une vraie image.
