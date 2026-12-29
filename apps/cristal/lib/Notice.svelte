@@ -1,6 +1,6 @@
 <!--
   Un mot bref en bas de la fenêtre. Un avis qui en remplace un autre change son texte sans rejouer l'entrée ;
-  reçu pendant une fermeture, il revient d'où elle en est. Toujours sur fond sombre, dans la teinte de l'endroit.
+  reçu pendant une fermeture, il revient d'où elle en est. Il ne prend aucun clic : ce qu'il couvre répond toujours. Toujours sur fond sombre, dans la teinte de l'endroit.
 -->
 <script lang="ts" module>
   import type { IconName } from '../../../brand/v3/produits/web/symboles.js'
@@ -68,6 +68,11 @@
 </div>
 
 <style>
+  /* En haut de la page : cachée en bas, elle l'allongeait d'un point. */
+  [role='status'] {
+    left: 0;
+    top: 0;
+  }
   .kn-layer.say {
     pointer-events: none;
     z-index: 30;

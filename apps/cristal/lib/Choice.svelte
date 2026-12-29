@@ -52,8 +52,10 @@
     g.classList.remove('rows')
     g.classList.toggle('rows', g.scrollWidth > g.clientWidth + 1)
   }
-  // Le groupe change de taille (fenêtre, police arrivée) : le repère suit, sans glisser.
+  // Le groupe ou un de ses choix change de taille (fenêtre, police arrivée, le groupe gardant sa largeur) : le repère
+  // suit, sans glisser.
   $effect(() => {
+    void options.length
     if (!group) return
     const g = group
     const seen = new ResizeObserver(() => {
@@ -63,7 +65,7 @@
       g.querySelector(':scope > .kn-marker')?.remove()
       marker(g, el, true)
     })
-    seen.observe(g)
+    for (const el of [g, ...g.querySelectorAll('[role=radio]')]) seen.observe(el)
     return () => seen.disconnect()
   })
 
