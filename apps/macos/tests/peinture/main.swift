@@ -133,14 +133,12 @@ import SwiftUI
 
     /// Le peintre de l'app et la passe de la vidéo, du début à la fin.
     static func film(_ s: SessionController, _ host: NSView) async {
-        let painter = SurfacePainter(host)
+        let painter = SurfacePainter(host, tint: s.host.crystal)
         var pieces: [OverlayPiece] = []
         painter.scale = { CGFloat(scale) }
-        let palette = KNPalette(dark: true, tint: s.host.crystal)
-        func rgb(_ c: Color) -> SIMD3<Float> { let n = NSColor(c).usingColorSpace(.sRGB)!; return SIMD3(Float(n.redComponent), Float(n.greenComponent), Float(n.blueComponent)) }
-        painter.beam = (rgb(palette.beam), rgb(palette.sheath))
         painter.wanted = { [.init(id: "barre", frame: s.barRect, shown: s.barVisible), .init(id: "panneau", frame: s.panelRect, shown: s.panel != nil, command: s.panelCommand)] }
-        painter.push = { pieces = $0 }
+        // Sans moteur, le témoin du micro se dessine dans la vue : pas dans l'app, pas ici.
+        painter.push = { pieces = $0.filter { !($0.frame.minX < 14 && $0.frame.width < 60) } }
         /// Tours de boucle jusqu'à ce que la peinture soit à jour ; le temps de chacun.
         func settle() -> [Double] {
             var turns: [Double] = [], quiet = 0
@@ -156,11 +154,12 @@ import SwiftUI
         /// La peinture faite par morceaux est-elle celle qu'on ferait d'un coup ?
         func exact() -> Int {
             var off = 0
-            for p in pieces {
+            // Celle qui part garde sa dernière peinture : la vue, elle, est déjà vide.
+            for p in pieces where p.gesture?.opening != false {
                 let w = p.texture.width, h = p.texture.height
                 let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
                 c.translateBy(x: 0, y: CGFloat(h)); c.scaleBy(x: scale, y: -scale); c.translateBy(x: -p.frame.minX, y: -p.frame.minY)
-                SurfacePainter.draw(host, in: c)
+                host.layer?.render(in: c)
                 var got = [UInt8](repeating: 0, count: w * h * 4)
                 p.texture.getBytes(&got, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
                 let want = UnsafeRawBufferPointer(start: c.data!, count: w * h * 4)
@@ -179,6 +178,16 @@ import SwiftUI
         expect(pieces.count == 2, "deux surfaces : la barre et les statistiques")
         expect(exact() <= edges, "peintes par tranches comme d'un seul coup (\(exact()) écarts)")
         say("rien n'a changé", settle())
+        // La feuille montrée n'est jamais rendue pour être repeinte, même après dix peintures abandonnées.
+        let sheets = OverlayCanvas()
+        var held = sheets.sheet(200, 50)
+        memset(held!.context.data!, 0x7F, held!.context.bytesPerRow * 50)
+        var again = false
+        for _ in 0..<10 { let other = sheets.sheet(200, 50); if other === held { again = true } }
+        expect(!again && held!.context.data!.load(as: UInt8.self) == 0x7F && sheets.count == 2, "la feuille montrée reste intacte (\(sheets.count) feuilles)")
+        weak var shown = held
+        held = nil
+        expect(sheets.sheet(200, 50) != nil && sheets.count == 2 && shown != nil, "rendue, elle ressert")
         let steps: [(String, () -> Void)] = [
             ("une seconde de mesures", { s.trialMeasures(23.4) }), ("une autre", { s.trialMeasures(9.1) }),
             ("le micro", { s.toggleMicrophone() }), ("« Garder à l'écran »", { s.figuresPinned.toggle() }), ("et retour", { s.figuresPinned.toggle() }),
@@ -216,6 +225,28 @@ import SwiftUI
             let off = exact()
             expect(off <= edges, "\(name) : la peinture est à jour (\(off) écarts)")
         }
+
+        // Un avis pendant que la barre est là, puis seul, puis parti : il passe aussi dans l'image.
+        func wait() async { for _ in 0..<8 { host.layoutSubtreeIfNeeded(); try? await Task.sleep(for: .milliseconds(60)) } }
+        s.setBar(false)
+        await wait(); _ = settle()
+        try? await Task.sleep(for: .milliseconds(500)); _ = settle()
+        expect(pieces.isEmpty, "barre fermée : plus rien dans l'image (\(pieces.count))")
+        s.showHint(.notice("L'image a été relancée.", .displays), after: 0, for: 60)
+        await wait()
+        say("un avis", settle())
+        expect(pieces.count == 1 && pieces[0].frame.width > 100 && pieces[0].frame.width < 900, "un avis seul : \(pieces.map(\.frame))")
+        expect(exact() <= edges, "l'avis est à jour")
+        s.figuresPinned = true
+        await wait(); _ = settle()
+        expect(pieces.count == 2, "avec les chiffres gardés à l'écran : deux surfaces (\(pieces.count))")
+        s.dismissHint(); s.figuresPinned = false
+        await wait(); _ = settle()
+        try? await Task.sleep(for: .milliseconds(500)); _ = settle()
+        expect(pieces.isEmpty, "tout est parti (\(pieces.count))")
+        s.openPanel(.state)
+        await wait(); _ = settle()
+        expect(pieces.count == 2, "la barre et les statistiques, sans rien de plus (\(pieces.map { $0.frame }))")
 
         await stress()
         expect(wrong == 0, "cinquante changements au hasard : \(wrong) peinture(s) fausse(s), \(most / 4) pixel(s) de bord au plus")
@@ -282,6 +313,7 @@ import SwiftUI
         let s = SessionController(host: app.store.ordered.first!, store: app.store, opening: .first(home: nil)) { _ in }
         s.demoHeadless()
         s.demoEverything(recording: false)
+        s.figuresPinned = false
         let host = ChromeHostingView(rootView: SessionChrome(session: s))
         host.session = s
         host.frame = CGRect(origin: .zero, size: size)
@@ -351,6 +383,7 @@ import SwiftUI
         host.layoutSubtreeIfNeeded()
         if let l = host.layer { whole(l, "carenderer-hors-fenetre") }
         withExtendedLifetime(window) {}
+        s.figuresPinned = false
         exit(failures == 0 ? 0 : 1)
     }
 }

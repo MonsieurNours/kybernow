@@ -1055,6 +1055,7 @@ final class SessionController: NSObject, ObservableObject {
         let button = FloatingMenuButton(hostID: host.id, tint: host.crystal)
         button.onClick = { [weak self] in self?.floatingButtonClicked() }
         button.isHidden = true
+        button.onRedraw = { [weak self] in self?.painter?.poke() }
         container.addSubview(button)
         floatingButton = button
         window.contentView = container
@@ -1232,8 +1233,7 @@ final class SessionController: NSObject, ObservableObject {
             }
         }
         noteOverlays()
-        followPainter(alone: streaming && !stageLeaving && hint == nil && !screenOfferShown && !pyrowaveBanner && shortcuts == nil && shortcutsReminder == nil
-            && lendShown == nil && idleHere == nil && followShown?.notice != true && followSize == nil && !figuresPinned && !padMode)
+        followPainter(streaming && !stageLeaving && engine != nil)
         // Trait de repère de la barre, tracé dans l'image : là où le geste qui
         // ouvre la barre est possible (app au premier plan, session active,
         // souris du bureau, barre fermée), pas ailleurs.
@@ -1280,17 +1280,11 @@ final class SessionController: NSObject, ObservableObject {
     }
 
     private func preparePainter(_ chrome: NSView) {
-        let p = SurfacePainter(chrome)
-        let palette = KNPalette(dark: true, tint: host.crystal)
-        func rgb(_ c: Color) -> SIMD3<Float> {
-            let n = NSColor(c).usingColorSpace(.sRGB) ?? .white
-            return SIMD3(Float(n.redComponent), Float(n.greenComponent), Float(n.blueComponent))
-        }
-        p.beam = (rgb(palette.beam), rgb(palette.sheath))
+        let p = SurfacePainter(chrome, tint: host.crystal)
         p.wanted = { [weak self] in
             guard let self else { return [] }
             return [.init(id: "barre", frame: barRect, shown: barVisible, command: barAnchor),
-                    .init(id: "panneau", frame: panelRect, shown: barVisible && panel != nil, command: panelCommand)]
+                    .init(id: "panneau", frame: panelRect, shown: barVisible && panel != nil, command: panelCommand)] + (floatingButton?.painted ?? [])
         }
         p.scale = { [weak self] in self?.chromeSurface?.streamView.pixelsPerPoint ?? 1 }
         p.push = { [weak self] in
@@ -1300,14 +1294,14 @@ final class SessionController: NSObject, ObservableObject {
         painter = p
     }
 
-    /// `alone` : la barre et ses panneaux seuls. Le reste (avis, prêt…) passe encore par la couche.
-    private func followPainter(alone: Bool) {
+    /// Pendant l'image, tout ce que montre la vue passe dans l'image ; hors d'elle (connexion, fin), la vue se montre.
+    private func followPainter(_ paints: Bool) {
         guard let painter, let chrome else { return }
-        let paints = alone && engine != nil
         // Transparente, elle garde clics, clavier et VoiceOver.
         if (chrome.alphaValue == 0) != paints { chrome.alphaValue = paints ? 0 : 1 }
+        floatingButton?.isPainted = paints
         // Rien d'ouvert : rien à peindre, aucun coût.
-        if !paints { painter.clear() } else if barVisible || painter.showing { painter.poke() }
+        if !paints { painter.clear() } else if chrome.isHidden == false || floatingButton?.isHidden == false || painter.showing { painter.poke() }
     }
 
     private var overlayLog = OverlayLog()

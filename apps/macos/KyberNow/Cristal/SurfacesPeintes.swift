@@ -165,7 +165,15 @@ final class SurfacePainter {
     /// Plus rien à peindre.
     var idle: Bool { surfaces.values.allSatisfy { $0.todo.isEmpty } }
 
-    init(_ host: NSView) { self.host = host }
+    init(_ host: NSView, tint: KN.Tint) {
+        self.host = host
+        let palette = KNPalette(dark: true, tint: tint)
+        func rgb(_ c: Color) -> SIMD3<Float> {
+            let n = NSColor(c).usingColorSpace(.sRGB) ?? .white
+            return SIMD3(Float(n.redComponent), Float(n.greenComponent), Float(n.blueComponent))
+        }
+        beam = (rgb(palette.beam), rgb(palette.sheath))
+    }
 
     /// Quelque chose a pu changer : on regarde jusqu'à deux relevés de suite sans différence.
     func poke() {
@@ -178,11 +186,23 @@ final class SurfacePainter {
         if events == nil {
             // Survol, glissière, défilement : SwiftUI change seul, sans le dire à la session.
             events = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDown, .leftMouseDragged, .leftMouseUp, .scrollWheel, .keyDown, .keyUp, .flagsChanged]) { [weak self] e in
-                MainActor.assumeIsolated { if let self, !self.surfaces.isEmpty { self.poke() } }
+                MainActor.assumeIsolated { if let self, self.concerns(e) { self.poke() } }
                 return e
             }
         }
     }
+
+    /// Un mouvement loin de toute surface n'y change rien : la souris passe son temps sur la vidéo.
+    private func concerns(_ e: NSEvent) -> Bool {
+        guard !surfaces.isEmpty, let host else { return false }
+        guard e.type == .mouseMoved || e.type == .leftMouseDragged, e.window === host.window else { return true }
+        let p = host.convert(e.locationInWindow, from: nil), at = CGPoint(x: p.x, y: host.isFlipped ? p.y : host.bounds.height - p.y)
+        let on = e.type == .leftMouseDragged || surfaces.values.contains { $0.piece?.frame.insetBy(dx: -8, dy: -8).contains(at) == true }
+        // Un dernier regard en sortant : ce qui était survolé ne l'est plus.
+        defer { over = on }
+        return on || over
+    }
+    private var over = false
 
     /// Plus rien sur l'image, tout de suite.
     func clear() {
@@ -215,7 +235,9 @@ final class SurfacePainter {
         }
         look(host)
         for w in list { if let v = w.view, w.shown { look(v) } }
-        list += notices(scans[ObjectIdentifier(host)]?.blobs(outside: list.filter { $0.shown && $0.view == nil }.map(\.frame)) ?? [])
+        // Celles qui se referment encore ne sont pas des avis.
+        let known = list.filter { $0.view == nil && ($0.shown || surfaces[$0.id] != nil) }.map(\.frame)
+        list += notices(scans[ObjectIdentifier(host)]?.blobs(outside: known) ?? [])
         for w in list {
             let s = surfaces[w.id], view = w.view ?? host
             if w.shown, w.frame.width > 1, w.frame.height > 1, let scan = scans[ObjectIdentifier(view)], let root = view.layer {

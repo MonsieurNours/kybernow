@@ -83,7 +83,16 @@ private struct KNCalmKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+/// Dessiné par la passe de la vidéo : elle fait aussi le geste, la vue paraît et part d'un coup.
+private struct KNPaintedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
+    var knPainted: Bool {
+        get { self[KNPaintedKey.self] }
+        set { self[KNPaintedKey.self] = newValue }
+    }
     var knCalm: Bool {
         get { self[KNCalmKey.self] }
         set { self[KNCalmKey.self] = newValue }

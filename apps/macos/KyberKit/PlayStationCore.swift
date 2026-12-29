@@ -431,6 +431,16 @@ public final class PlayStationPlay: @unchecked Sendable {
     private var stuckCall: (() -> Void)?
     private var stuck = false
 
+    /// La barre, les panneaux et les avis, tracés dans l'image (docs/surimpressions-mac.md).
+    public func setOverlays(_ pieces: [OverlayPiece]) {
+        lock.lock()
+        overlays = pieces
+        let renderers = videos.values.map(\.renderer)
+        lock.unlock()
+        renderers.forEach { $0.setOverlays(pieces) }
+    }
+    private var overlays: [OverlayPiece] = []
+
     public func setStuck(_ on: Bool) {
         lock.lock()
         stuck = on
@@ -547,6 +557,7 @@ public final class PlayStationPlay: @unchecked Sendable {
         pipeline.renderer.setUpscale(upscale)
         #if os(macOS)
         pipeline.renderer.paused = stuck
+        if !overlays.isEmpty { pipeline.renderer.setOverlays(overlays) }
         pipeline.renderer.onStuck = { [weak self] in
             self?.setStuck(true)
             DispatchQueue.main.async { self?.onStuck?() }

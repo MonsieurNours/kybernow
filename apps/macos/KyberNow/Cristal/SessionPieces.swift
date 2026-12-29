@@ -240,10 +240,22 @@ extension View {
         #if os(tvOS)
         self
         #else
-        help(text)
+        modifier(KNTip(text: text))
         #endif
     }
 }
+
+#if !os(tvOS)
+/// L'infobulle du système est une fenêtre : au-dessus de la vidéo, elle ferait composer l'image.
+/// Quand la vue est dessinée dans l'image, son texte reste au lecteur d'écran.
+private struct KNTip: ViewModifier {
+    let text: String
+    @Environment(\.knPainted) private var painted
+    func body(content: Content) -> some View {
+        if painted { content.accessibilityHint(Text(verbatim: text)) } else { content.help(text) }
+    }
+}
+#endif
 
 // MARK: - Les rangées
 

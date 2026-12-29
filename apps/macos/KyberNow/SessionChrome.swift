@@ -71,7 +71,7 @@ struct SessionChrome: View {
                     .allowsHitTesting(false)
                     .frame(maxHeight: .infinity, alignment: .bottom)
                     .padding(.bottom, 16)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(session.painter == nil ? .move(edge: .bottom).combined(with: .opacity) : .identity)
             }
             // La liste des raccourcis, centrée sur l'image ; elle prend tous les clics.
             if streaming, let sheet = session.shortcuts {
@@ -93,6 +93,7 @@ struct SessionChrome: View {
         .environment(\.kn, KNPalette(dark: true, tint: session.host.crystal))
         // Sur la vidéo, aucun geste ne se redessine à la cadence de l'écran.
         .environment(\.knCalm, streaming && !session.engineless)
+        .environment(\.knPainted, streaming && session.painter != nil)
         .environment(\.knDeck, session.padMode || session.keyMode ? session.deck : nil)
         .preferredColorScheme(.dark)
     }

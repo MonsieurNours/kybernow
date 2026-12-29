@@ -12,6 +12,7 @@
 // reçoit une manette au repos et ni clavier ni souris.
 
 import AppKit
+import Combine
 import GameController
 import KyberKit
 import SwiftUI
@@ -208,6 +209,15 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         chrome.autoresizingMask = [.width, .height]
         container.addSubview(chrome)
         self.chrome = chrome
+        if SurfacePainter.on {
+            let p = SurfacePainter(chrome, tint: .rubis)
+            p.wanted = { [weak self] in self.map { [.init(id: "barre", frame: $0.barRect, shown: $0.barVisible)] } ?? [] }
+            p.scale = { [weak self] in self?.streamView.pixelsPerPoint ?? 1 }
+            p.push = { [weak self] in self?.play?.setOverlays($0) }
+            painter = p
+            // Chaque changement d'état : ce qui se voit a pu changer.
+            painting = objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.followPainter() }
+        }
         input.onPointerMoved = { [weak self] spot in self?.pointerMoved(spot) }
         input.onShortcut = { [weak self] key in self?.shortcut(key) ?? false }
         window.contentView = container
@@ -763,6 +773,18 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         window.orderOut(nil)
         window.close()
         onEnd(self, end)
+    }
+
+    /// La barre, les panneaux et les avis, tracés dans l'image au lieu d'une couche par-dessus.
+    private(set) var painter: SurfacePainter?
+    private var painting: AnyCancellable?
+
+    private func followPainter() {
+        guard let painter, let chrome else { return }
+        // Arrêtée (`stuck`), l'image ne porterait plus rien : la vue se montre.
+        let paints = phase == .streaming && revealed && hasPlay && !stuck
+        if (chrome.alphaValue == 0) != paints { chrome.alphaValue = paints ? 0 : 1 }
+        if !paints { painter.clear() } else if !chrome.isHidden || painter.showing { painter.poke() }
     }
 
     /// L'écran n'affichait plus l'image : elle est arrêtée jusqu'au prochain plein écran.

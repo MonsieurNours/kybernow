@@ -162,7 +162,7 @@ struct SessionDeskView: View {
     private func bar(column: Bool) -> some View {
         TimelineView(.animation(minimumInterval: 1, paused: session.recordingShown?.active != true && !session.isBorrower)) { time in
             SessionBarView(facts: session.barFacts(at: time.date), slot: { part, label in
-                Button { press(part) } label: { label }.buttonStyle(.plain).knDeckTarget(radius: 7, gap: -4) { press(part) }.disabled(!usable(part)).help(help(part))
+                Button { press(part) } label: { label }.buttonStyle(.plain).knDeckTarget(radius: 7, gap: -4) { press(part) }.disabled(!usable(part)).knHelp(help(part))
             }, open: session.panel, column: column)
         }
         .background(GeometryReader { g in Color.clear.preference(key: SessionBarRectKey.self, value: g.frame(in: SessionChrome.space)) })

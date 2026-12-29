@@ -139,6 +139,28 @@ final class FloatingMenuButton: NSView {
     private var windowObservers: [NSObjectProtocol] = []
     private let tint: KN.Tint
 
+    /// Dessiné dans l'image : la vue ne montre rien, et garde la souris et VoiceOver.
+    var isPainted = false {
+        didSet {
+            guard isPainted != oldValue else { return }
+            face.alphaValue = isPainted ? 0 : 1
+            badge.alphaValue = isPainted ? 0 : 1
+            refresh()
+        }
+    }
+    /// Le dessin a changé, ou la pastille a bougé.
+    var onRedraw: (() -> Void)?
+    /// La pastille et ses signes, pour la passe de la vidéo.
+    var painted: [SurfacePainter.Wanted] {
+        let r = rectFromTop, on = !isHidden && superview != nil
+        let b = CGRect(x: r.minX + badge.frame.minX, y: r.minY + (r.height - badge.frame.maxY), width: badge.frame.width, height: badge.frame.height)
+        return [.init(id: "pastille", frame: r, shown: on, view: face), .init(id: "signes", frame: b, shown: on && !badge.isHidden, view: badge)]
+    }
+    override func setFrameOrigin(_ p: NSPoint) {
+        super.setFrameOrigin(p)
+        onRedraw?()
+    }
+
     init(hostID: UUID, tint: KN.Tint) {
         placeKey = "menuButtonPlace." + hostID.uuidString
         formerKey = "menuButtonSpot." + hostID.uuidString
@@ -169,7 +191,8 @@ final class FloatingMenuButton: NSView {
         if !signs.isEmpty { badge.rootView = AnyView(SessionSigns(signs: signs).environment(\.kn, kn)) }
         placeBadge()
         let label = active ? t("common.closeTheSessionBar") : String(localized: "Menu de la session (glisser pour déplacer)")
-        toolTip = label
+        toolTip = isPainted ? nil : label
+        onRedraw?()
         setAccessibilityLabel(([label] + signs.map(\.label)).joined(separator: ". "))
     }
 
