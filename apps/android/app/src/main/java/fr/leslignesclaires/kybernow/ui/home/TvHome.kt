@@ -185,7 +185,7 @@ private fun TvComputer(x: StageItem, go: () -> Unit, modifier: Modifier, onFocus
                 if (!x.console) MiniBlock(58.dp, Modifier.align(Alignment.BottomEnd).offset(10.dp, 14.dp), x.tint, x.alive)
             }
             KText(x.name, KnStyle(false, 600, 100f, 24f, 1.15f, -0.015f), Modifier.padding(top = 22.dp), maxLines = 1)
-            Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { StateDot(x.dot, 23f); KText(x.state, KnStyle.body(23f, 450), color = p.muted, maxLines = 1) }
+            Row(Modifier.padding(top = 3.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { StateDot(x.dot, 23f); KText(x.state, KnStyle.body(23f, 450), color = p.muted, maxLines = 1) }
         }
     }
 }
@@ -239,7 +239,8 @@ private fun TvShelf(item: StageItem, a: ShelfActions, on: Int, onChange: (Int) -
         var whole by remember { mutableFloatStateOf(0f) }
         val slide by animateFloatAsState(x, if (still) snap() else tween(320, easing = KnTokens.Curves.out), label = "titres")
         // Un élément pris par le focus reste entier, avec un peu de ce qui suit.
-        fun bring(i: Int, left: Float, width: Float) {
+        fun bring(i: Int, at: Float, width: Float) {
+            val left = at + 110 // Sa place dans la rangée, marge comprise.
             var n = x
             if (left - x < 40) n = max(0f, left - 120) else if (left + width - x > 1920 - 110) n = left + width - 1920 + 230
             n = min(n, max(0f, whole - 1920 + 110))

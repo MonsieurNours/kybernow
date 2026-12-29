@@ -106,7 +106,7 @@ private fun fake(context: Context, d: VitrineData.Lang, t: Texts, tv: Boolean, w
         recording.value = RecordingState(available = true, allowed = true, active = false, elapsed = 0, receivedAt = 0, texts = RecordingTexts("", "", "", "", "", "", "", "", "", "", ""))
     }
     val name = d.name(of)
-    val ui = SessionUi(if (who == Who.GUEST) t.session("guest.guestOn", "n" to name) else name, tv, st, Nothing, guest = who == Who.GUEST, computerName = name, tint = d.tint(of), borrower = who == Who.FRIEND, lender = "Sam", lendUntil = System.currentTimeMillis() / 1000 + 4790)
+    val ui = SessionUi(if (who == Who.GUEST) t.session("guest.guestOn", "n" to name) else name, tv, st, Nothing, guest = who == Who.GUEST, computerName = name, tint = d.tint(of), lendWarningText = fr.leslignesclaires.kybernow.core.Core.lendWarning("windows"), borrower = who == Who.FRIEND, lender = "Sam", lendUntil = System.currentTimeMillis() / 1000 + 4790)
     return ui.apply {
         passageDone = true
         if (who == Who.HOST) settings = HostSettings(xbox360 = false)
