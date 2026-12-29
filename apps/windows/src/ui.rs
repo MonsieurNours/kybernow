@@ -2919,7 +2919,6 @@ impl HostEvents for UiEvents {
         {
             log::info!("[{}] {name} demande à rejoindre (par le relais)", self.connexion.name);
             share::request_notice(&self.app, &self.id, &self.connexion.name, name);
-            sounds::knock(&self.app);
         }
     }
 

@@ -193,6 +193,14 @@
   function heard(sound: Sound, mine = passage?.id) {
     if (sessions.every((s) => s === mine)) void sounds.play(sound)
   }
+  /** Passage, une fois par connexion. Sans dernière image, le bloc ne s'ouvre pas : il part quand la vidéo arrive. Micro
+   *  gardé allumé pour cet ordinateur : rien, il l'entendrait. */
+  let passed: typeof passage = null
+  function passes() {
+    if (!passage || passed === passage) return
+    passed = passage
+    if (!computers.find((c) => c.id === passage?.id)?.settings.microphone) heard('pass')
+  }
   const askedNow = $derived(asking && askKey(asking))
   $effect(() => {
     if (askedNow) untrack(() => heard('knock'))
@@ -621,6 +629,7 @@
         passage.many = screens > 1
       }),
       listen<null>('home-front', recalled),
+      listen<null>('hush', () => sounds.cut()),
       // La première image est prête, sa fenêtre encore voilée : on entre dans la dernière image.
       listen<string>('session-picture', (id) => {
         if (passage && passage.id === id) dive.picture()
@@ -1332,7 +1341,7 @@
       onready={(v) => ((dive.view = v), launch.ready(v), (ready = true))}
       onphase={(p) => {
         dive.phase(p)
-        if (p === 'opening' && dive.scene === 'connecting') heard('pass')
+        if ((p === 'opening' || p === 'waiting') && dive.scene === 'connecting') passes()
       }}
     />
   {/if}

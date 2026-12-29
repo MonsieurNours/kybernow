@@ -951,6 +951,10 @@ fn notice_with(app: &AppHandle, id: &str, title: &str, text: &str, panel: Option
         let bar_here = bar_shown && state.bar_session.locked().as_deref() == Some(id.as_str());
         let bar_elsewhere = bar_shown && !bar_here;
         if shell::app_in_front() && !bar_elsewhere {
+            // Hors de l'app, la notification a son propre son, que « Ne pas déranger » fait taire : un seul des deux.
+            if matches!(panel, Some("share" | "lend")) {
+                sounds::knock(&a);
+            }
             if let Some(panel) = panel.filter(|_| bar_here) {
                 let _ = a.emit_to("bar", "share-request", ShareRequestEvent { id, text, panel });
                 return;

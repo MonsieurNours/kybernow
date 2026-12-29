@@ -16,7 +16,7 @@ use kybernow_core::micro::{MicState, MicTap};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
-use super::{UiEvents, UiState, emit_computers, share, update_prefs};
+use super::{UiEvents, UiState, emit_computers, share, sounds, update_prefs};
 use crate::i18n::{self, t};
 
 #[derive(Clone, Serialize)]
@@ -128,6 +128,10 @@ pub(crate) fn apply(app: &AppHandle, id: &str, on: bool) -> Result<(), String> {
         r.events.emit_mic();
         applied
     });
+    // Les sessions relâchées : un son qui part à cet instant lit leur micro.
+    if on {
+        sounds::hush(app);
+    }
     match applied {
         Some(true) => {
             log::info!("micro {} pour la session", if on { "allumé" } else { "coupé" });
