@@ -63,8 +63,8 @@ class HomeBlock internal constructor(val view: CrystalBlockView, private val sca
     /** Pendant le démarrage, le bloc s'allume à son rythme ; ensuite il dit si l'ordinateur répond. */
     private var starting = false
 
-    internal fun start(s: Startup) { startup = s; starting = true; place?.let { place = null; lay(it) } }
-    internal fun started() { starting = false; view.onFrame = null; if (!moody) item?.let { view.setAlive(it.alive) } }
+    internal fun start(s: Startup) { startup = s; starting = true; if (moody) { view.split(0.0, 0.0); view.pose(0.0, 0.0) }; place?.let { place = null; lay(it) } }
+    internal fun started() { starting = false; view.onFrame = null; if (moody) light?.invoke() else item?.let { view.setAlive(it.alive) } }
 
     /** Où la mise en page met le bloc. */
     fun lay(p: BlockPlace) {
@@ -97,14 +97,21 @@ class HomeBlock internal constructor(val view: CrystalBlockView, private val sca
     }
 
     private var moody = false
+    /** Ce que la page des premiers pas demande au bloc. */
+    private var light: (() -> Unit)? = null
 
     /** Une page des premiers pas : le bloc y dit où l'on en est ([life], [beam]), jusqu'à [settled]. [away] : la page n'en a pas. */
     fun mood(life: Double, beam: Double, picture: Bitmap?, away: Boolean, reduced: Boolean, open: Double = 0.0) {
         if (!moody) { moody = true; view.setLook(CrystalBlockView.Shape.Block, CrystalBlockView.Tint.Spectre) }
         if (picture !== shownPicture) { shownPicture = picture; view.setPicture(picture) }
-        if (!starting || life == 0.0) view.setLife(life)
-        // Entrouvert ([open]) : la coupe s'écarte et y reste.
-        if (open > 0) { view.pose(1.0, 0.0); view.split(open, if (reduced) 0.0 else 620.0) } else { view.split(0.0, 0.0); if (reduced) view.pose(beam, 0.0) else view.beam(beam, 620.0) }
+        val light = {
+            view.setLife(life)
+            // Entrouvert ([open]) : la coupe s'écarte et y reste.
+            if (open > 0) { view.pose(1.0, 0.0); view.split(open, if (reduced) 0.0 else 620.0) } else { view.split(0.0, 0.0); if (reduced) view.pose(beam, 0.0) else view.beam(beam, 620.0) }
+        }
+        // Au démarrage, il arrive fermé et éteint ; il s'allume une fois à sa place.
+        if (!starting) light()
+        this.light = light
         this.away = away
         view.animate().cancel()
         view.alpha = if (away || typing) 0f else 1f
@@ -124,6 +131,7 @@ class HomeBlock internal constructor(val view: CrystalBlockView, private val sca
     fun settled() {
         if (!moody) return
         moody = false
+        light = null
         away = false
         typing = false
         view.animate().cancel()

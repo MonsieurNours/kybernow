@@ -79,7 +79,6 @@ android {
             manifestPlaceholders["link"] = "kybernow-essai"
             signingConfig = signingConfigs.getByName("debug")
             buildConfigField("boolean", "SELF_UPDATE", "false")
-            ndk { abiFilters.clear(); abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         }
     }
 
@@ -100,6 +99,10 @@ android {
         unitTests.isIncludeAndroidResources = true
     }
 }
+
+// L'APK d'essai sans x86_64 : la bibliothèque de l'app n'y est pas, il s'y installerait pour planter. (Les filtres d'un type de
+// construction s'ajoutent à ceux de defaultConfig, ils ne les remplacent pas.)
+androidComponents { onVariants(selector().withBuildType("essai")) { it.packaging.jniLibs.excludes.add("lib/x86_64/**") } }
 
 /** Rassemble des fichiers du dépôt dans un dossier de l'app : textes, bloc, symboles. */
 abstract class Gather : DefaultTask() {
