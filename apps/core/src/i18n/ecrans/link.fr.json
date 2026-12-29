@@ -173,7 +173,7 @@
     "ami": "Prêté par {personne} jusqu’à {heure}",
     "amiT": "{personne} a choisi ce que vous pouvez ouvrir.",
     "invite": "Partagé par {personne}",
-    "inviteT": "{personne} vous laisse ouvrir ces deux jeux.",
+    "inviteT": "{personne} vous montre ses jeux et ses apps.",
     "rendre": "Rendre l’ordinateur",
     "quitter": "Quitter le partage",
     "plus": "Ajouter ou rejoindre",

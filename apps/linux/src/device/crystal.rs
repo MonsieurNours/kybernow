@@ -1,0 +1,272 @@
+//! Les écrans de la 0.90 dans une fenêtre SDL : les événements deviennent des gestes, et `kybernow_ui::ecran` dessine
+//! l'interface et le bloc avec les fonctions que cette app lui prête.
+
+use std::ffi::{CStr, c_int, c_void};
+
+use kybernow_ui::appli::bloc::fit;
+use kybernow_ui::appli::{Event, Key, Touch};
+use kybernow_rules::block::Rect;
+use kybernow_ui::cristal::{Screen as Surface, Window};
+use kybernow_ui::ecran::{self, Sheet};
+use kybernow_ui::images;
+use kybernow_ui::vues::{Bar, SHEET, set_contrast, set_window_bar};
+
+use super::sdl;
+use crate::app::{Action, App, Layout, Nav, SessionId, SessionUi};
+use crate::crystal::Crystal;
+
+/// La souris que SDL tire d'un écran tactile (`SDL_TOUCH_MOUSEID`).
+const TOUCH: u32 = u32::MAX;
+
+/// Le rendu d'une fenêtre et son mélange prémultiplié.
+struct Card(*mut sdl::SDL_Renderer, c_int);
+
+impl ecran::Card for Card {
+    fn flush(&self) {
+        unsafe { sdl::SDL_RenderFlush(self.0) };
+    }
+    fn find(&self, name: &CStr) -> *const c_void {
+        unsafe { sdl::SDL_GL_GetProcAddress(name.as_ptr()) }
+    }
+    fn texture(&self, w: u32, h: u32) -> *mut c_void {
+        unsafe {
+            let t = sdl::SDL_CreateTexture(self.0, sdl::SDL_PIXELFORMAT_ABGR8888, sdl::SDL_TEXTUREACCESS_STREAMING, w as c_int, h as c_int);
+            if !t.is_null() {
+                sdl::SDL_SetTextureBlendMode(t, self.1);
+            }
+            t.cast()
+        }
+    }
+    fn destroy(&self, texture: *mut c_void) {
+        unsafe { sdl::SDL_DestroyTexture(texture.cast()) };
+    }
+    fn update(&self, texture: *mut c_void, r: [i32; 4], pixels: *const u8, pitch: usize) {
+        let r = sdl::SDL_Rect { x: r[0], y: r[1], w: r[2], h: r[3] };
+        unsafe { sdl::SDL_UpdateTexture(texture.cast(), &r, pixels.cast(), pitch as c_int) };
+    }
+    fn copy(&self, texture: *mut c_void, opacity: f32, down: f32) {
+        unsafe {
+            // Couleurs déjà multipliées par leur opacité : les deux baissent ensemble.
+            let a = (opacity.clamp(0.0, 1.0) * 255.0) as u8;
+            sdl::SDL_SetTextureColorMod(texture.cast(), a, a, a);
+            sdl::SDL_SetTextureAlphaMod(texture.cast(), a);
+            if down == 0.0 {
+                sdl::SDL_RenderCopy(self.0, texture.cast(), std::ptr::null(), std::ptr::null());
+            } else {
+                let mut r = sdl::SDL_Rect { x: 0, y: 0, w: 0, h: 0 };
+                sdl::SDL_GetRendererOutputSize(self.0, &mut r.w, &mut r.h);
+                r.y = (down * r.h as f32).round() as c_int;
+                sdl::SDL_RenderCopy(self.0, texture.cast(), std::ptr::null(), &r);
+            }
+        }
+    }
+    fn fill(&self, [r, g, b, a]: [u8; 4]) {
+        unsafe {
+            sdl::SDL_SetRenderDrawBlendMode(self.0, sdl::SDL_BLENDMODE_BLEND);
+            sdl::SDL_SetRenderDrawColor(self.0, r, g, b, a);
+            sdl::SDL_RenderFillRect(self.0, std::ptr::null());
+        }
+    }
+    fn say(&self, warn: bool, text: &str) {
+        if warn { log::warn!("{text} ({})", sdl::error()) } else { log::info!("{text}") }
+    }
+}
+
+/// À appeler une fois au démarrage : les textures du bloc se décodent pendant le lancement.
+pub fn prepare(small: bool) {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        // Les dernières images des ordinateurs sont données par `Crystal` ; ici, les jaquettes, lues dans leur fichier.
+        images::install_reader(kybernow_ui::cristal::Reader { read: |n| std::fs::read(n).ok(), decode: crate::ui::canvas::decode_picture });
+        ecran::prepare(small);
+    });
+}
+
+pub struct Front {
+    pub crystal: Crystal,
+    sheet: Sheet,
+    /// L'écran montre quelque chose : l'app lui donne ses gestes et son dessin.
+    pub on: bool,
+    k: f32,
+}
+
+/// La taille en points et l'échelle de cette fenêtre.
+fn scale(layout: Layout, out: (i32, i32), density: f32, text: f32) -> ((f32, f32), f32) {
+    fit(crate::crystal::place(layout), out, density, text)
+}
+
+impl Front {
+    pub fn new(app: &App, out: (i32, i32), density: f32) -> Front {
+        let small = app.machine.pi.is_some();
+        prepare(small);
+        let (size, k) = scale(app.layout, out, density, app.desk_text);
+        let mut crystal = Crystal::new(app, size, 0.0);
+        crystal.ui.resize(size, k);
+        // Un Raspberry Pi d'avant le 4 : le bloc en images, sans attendre qu'il peine.
+        if app.machine.pi.as_ref().is_some_and(|p| p.generation < 4) {
+            crystal.ui.block.set_pictures(true);
+        }
+        let win = Window::new(SHEET, Surface { w: out.0 as f32, h: out.1 as f32, k, reduced: app.reduce_motion });
+        Front { crystal, sheet: Sheet::new(win, small), on: false, k }
+    }
+
+    /// La fenêtre et l'écran ont changé, ou l'app : l'interface suit. Rend ce que l'écran demande.
+    pub fn follow(&mut self, app: &mut App, session: Option<SessionId>, out: (i32, i32), density: f32) -> Vec<Action> {
+        let now = self.sheet.now();
+        let (size, k) = scale(app.layout, out, density, app.desk_text);
+        self.k = k;
+        set_contrast(app.desk_contrast);
+        set_window_bar(if app.layout != Layout::Desktop || app.fullscreen || app.is_os() { Bar::None } else { Bar::Buttons });
+        self.sheet.win.resize(Surface { w: out.0 as f32, h: out.1 as f32, k, reduced: app.reduce_motion });
+        self.crystal.ui.resize(size, k);
+        let s = session.and_then(|id| app.session_by(id));
+        // La plongée finit là où la vidéo se pose, bandes noires comprises.
+        let stage = s.and_then(|s| s.picture_size).map(|size| {
+            let r = super::video::fit(size, out);
+            Rect { x: r.x as f64 / k as f64, y: r.y as f64 / k as f64, width: r.w as f64 / k as f64, height: r.h as f64 / k as f64 }
+        });
+        if s.is_some() {
+            self.crystal.ui.block.set_stage(stage);
+        }
+        self.crystal.sync(app, s, now);
+        self.crystal.orders(app, session)
+    }
+
+    /// Un événement de la fenêtre. Vrai : il était pour l'écran.
+    pub fn event(&mut self, ev: &sdl::SDL_Event, app: &mut App, session: Option<SessionId>, density: f32, actions: &mut Vec<Action>) -> bool {
+        let now = self.sheet.now();
+        let at = |x: i32, y: i32| (x as f32 * density, y as f32 * density);
+        let e = match ev.kind() {
+            sdl::SDL_MOUSEMOTION => {
+                let (x, y, _, _, which) = ev.motion();
+                let p = at(x, y);
+                if which == TOUCH { Event::Finger(Touch::Move, p.0, p.1) } else { Event::Move(p.0, p.1) }
+            }
+            sdl::SDL_WINDOWEVENT => {
+                if ev.window().0 == sdl::SDL_WINDOWEVENT_LEAVE {
+                    self.crystal.ui.event(Event::Leave, &mut self.sheet.win, now);
+                }
+                return false;
+            }
+            k @ (sdl::SDL_MOUSEBUTTONDOWN | sdl::SDL_MOUSEBUTTONUP) => {
+                let (b, x, y, which) = ev.button();
+                let p = at(x, y);
+                // Un double clic sur la barre du haut agrandit la fenêtre.
+                if b == 1 && k == sdl::SDL_MOUSEBUTTONDOWN && ev.u8(18) == 2 && app.layout == Layout::Desktop && p.1 < 40.0 * self.k && self.sheet.win.under(p.0, p.1) == kybernow_ui::cristal::NONE {
+                    actions.push(Action::Maximize);
+                    return true;
+                }
+                match (b, k == sdl::SDL_MOUSEBUTTONDOWN) {
+                    (1, down) if which == TOUCH => Event::Finger(if down { Touch::Down } else { Touch::Up }, p.0, p.1),
+                    (1, true) => Event::Down(p.0, p.1),
+                    (1, false) => Event::Up(p.0, p.1),
+                    (3, true) => Event::Second(p.0, p.1),
+                    _ => return true,
+                }
+            }
+            sdl::SDL_MOUSEWHEEL => {
+                let (wx, wy) = ev.wheel();
+                let Some((x, y)) = self.sheet.win.pointer() else { return true };
+                // En points : un cran avance autant sur tous les écrans.
+                Event::Wheel { x, y, dx: wx * 60.0, dy: -wy * 60.0 }
+            }
+            sdl::SDL_KEYDOWN | sdl::SDL_KEYUP => {
+                let (sc, repeat, mods) = ev.key();
+                let on = |m: u16| mods & m != 0;
+                // Les raccourcis de l'app (Ctrl+Alt+Maj, F11) restent à elle.
+                if on(sdl::KMOD_CTRL) && on(sdl::KMOD_ALT) || sc == sdl::SC_F11 {
+                    return false;
+                }
+                if ev.kind() == sdl::SDL_KEYDOWN {
+                    app.keyboard_used = true;
+                }
+                let key = match sc {
+                    sdl::SC_UP => Key::Up,
+                    sdl::SC_DOWN => Key::Down,
+                    sdl::SC_LEFT => Key::Left,
+                    sdl::SC_RIGHT => Key::Right,
+                    sdl::SC_RETURN | sdl::SC_KP_ENTER => Key::Enter,
+                    sdl::SC_ESCAPE | sdl::SC_AC_BACK => Key::Escape,
+                    sdl::SC_BACKSPACE => Key::Back,
+                    sdl::SC_TAB => Key::Tab,
+                    sdl::SC_SPACE => Key::Space,
+                    _ => {
+                        // Une lettre avec Ctrl : la recherche (Ctrl K), dans la disposition du clavier.
+                        let c = unsafe { sdl::SDL_GetKeyFromScancode(sc) };
+                        match u32::try_from(c).ok().and_then(char::from_u32).filter(|c| on(sdl::KMOD_CTRL) && c.is_ascii_alphanumeric()) {
+                            Some(c) => Key::Char(c),
+                            None => return true,
+                        }
+                    }
+                };
+                if ev.kind() == sdl::SDL_KEYUP { Event::KeyUp(key) } else { Event::Key { key, ctrl: on(sdl::KMOD_CTRL), shift: on(sdl::KMOD_SHIFT), repeat } }
+            }
+            sdl::SDL_TEXTINPUT => Event::Text(ev.text()),
+            _ => return false,
+        };
+        self.crystal.ui.event(e, &mut self.sheet.win, now);
+        actions.extend(self.crystal.orders(app, session));
+        true
+    }
+
+    pub fn nav(&mut self, app: &mut App, n: Nav, session: Option<SessionId>) -> Vec<Action> {
+        let now = self.sheet.now();
+        let mut acts = self.crystal.nav(app, n, &mut self.sheet.win, now);
+        acts.extend(self.crystal.orders(app, session));
+        acts
+    }
+
+    /// A relâché : un titre tenu devient un favori, sinon il s'ouvre.
+    pub fn released(&mut self, app: &mut App, session: Option<SessionId>) -> Vec<Action> {
+        let now = self.sheet.now();
+        self.crystal.ui.event(Event::KeyUp(Key::Enter), &mut self.sheet.win, now);
+        self.crystal.orders(app, session)
+    }
+
+    /// Combien de temps attendre avant l'image suivante, en millisecondes.
+    pub fn wait(&self) -> c_int {
+        if !self.on {
+            return c_int::MAX;
+        }
+        if self.sheet.moving() { 1 } else { self.crystal.ui.next().clamp(1.0, 1000.0) as c_int }
+    }
+
+    /// Dessine ce qui a changé. Vrai : la fenêtre doit être présentée.
+    pub fn paint(&mut self, renderer: *mut sdl::SDL_Renderer, premul: c_int) -> bool {
+        self.sheet.paint(&mut self.crystal.ui, &Card(renderer, premul))
+    }
+
+    /// Pose le bloc puis l'interface sur ce qui est déjà dessiné (le noir, ou la vidéo).
+    pub fn draw(&mut self, renderer: *mut sdl::SDL_Renderer, premul: c_int, out: (i32, i32)) {
+        self.sheet.draw(&self.crystal.ui, &Card(renderer, premul), out);
+    }
+
+    /// La session a l'écran : rien ne reste à dessiner, et la mémoire du bloc est rendue.
+    pub fn rest(&mut self) {
+        self.on = false;
+        self.sheet.rest();
+    }
+
+    /// La carte graphique a tout perdu : textures et moteur sont à refaire.
+    pub fn lost(&mut self) {
+        self.sheet.lost();
+    }
+
+    pub fn destroy(&mut self, renderer: *mut sdl::SDL_Renderer) {
+        self.sheet.destroy(&Card(renderer, 0));
+    }
+
+    /// Les zones de la barre du haut qui ne déplacent pas la fenêtre, en pixels de la sortie.
+    pub fn holes(&self) -> Vec<(f32, f32, f32, f32)> {
+        self.sheet.win.all(".fen button", 0).into_iter().filter_map(|n| self.sheet.win.rect(n)).map(|r| (r[0] * self.k, r[1] * self.k, r[2] * self.k, r[3] * self.k)).collect()
+    }
+
+    pub fn scale(&self) -> f32 {
+        self.k
+    }
+
+    /// Une session que l'écran montre encore : il s'efface, l'image est dessous.
+    pub fn shows(&self, app: &App, s: Option<&SessionUi>) -> bool {
+        crate::crystal::owns(app, s) || s.is_some_and(|s| s.console.is_none() && self.on && !self.crystal.gone())
+    }
+}

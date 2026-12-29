@@ -71,6 +71,7 @@ pub struct Window {
     /// Un défilement vient d'être posé ; les images que l'on connaissait.
     rolled: bool,
     pictures: u64,
+    learned: u64,
     /// Quelque chose a bougé depuis le dernier arrêt.
     moved: bool,
     pub exact: Exact,
@@ -127,7 +128,7 @@ impl Window {
             held: HashSet::new(),
             rolled: false,
             moved: false,
-            pictures: 0,
+            pictures: 0, learned: 0,
             exact: Exact::Settled,
             slow: 0,
             patience: SLOW_RUN,
@@ -174,7 +175,8 @@ impl Window {
 
     /// Une autre image est attendue, sans qu'il se passe rien.
     pub fn moving(&self) -> bool {
-        self.moving
+        // Une image qui se lit arrivera bientôt.
+        self.moving || super::galerie::waiting()
     }
 
     /// L'appareil ne suit pas : ce geste finit sans mouvement.
@@ -197,6 +199,9 @@ impl Window {
         super::step!(Parse);
         let begun = std::time::Instant::now();
         super::lettres::set_scale(self.screen.k);
+        super::galerie::arrived();
+        let learned = super::galerie::learned();
+        self.fresh |= std::mem::replace(&mut self.learned, learned) != learned;
         if self.html != html.0 {
             self.html.clone_from(&html.0);
             self.dom = Dom::parse(&html.0);
@@ -556,6 +561,12 @@ impl Window {
         let k = self.screen.k;
         let end = self.dom.elements(row).filter_map(at).map(|b| b.x + b.w() - g.x).fold(g.w(), f32::max);
         Some(((b.x - g.x) / k, b.w() / k, p.content().0 / k, end / k, self.dom.elements(row).next() == Some(n)))
+    }
+
+    /// Un des éléments de cette rangée se montre-t-il à cette hauteur, en points ?
+    pub fn row_at(&self, row: Id, y: f32) -> bool {
+        let y = y * self.screen.k;
+        self.dom.elements(row).any(|n| self.scene.spots.iter().any(|s| s.node == n && (s.rect[1]..s.rect[1] + s.rect[3]).contains(&y)))
     }
 
     /// Fait défiler ce qu'il faut pour qu'un élément se voie ; `above`, `below` : la place gardée autour, en
