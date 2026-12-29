@@ -118,10 +118,14 @@ extension SessionController {
             // Seulement le temps où on le voit : une demande d'invité passe devant,
             // et la manette ou un panneau ouvert laissent le temps de choisir.
             var left = shown.kind == .question ? FollowShown.questionTime : FollowShown.offerTime
+            // Le temps vraiment passé : un Mac chargé dort plus d'une demi-seconde.
+            var last = ProcessInfo.processInfo.systemUptime
             while left > 0 {
                 try? await Task.sleep(for: .milliseconds(500))
                 guard !Task.isCancelled, let self else { return }
-                if followSeen { left -= 0.5 }
+                let now = ProcessInfo.processInfo.systemUptime
+                if followSeen { left -= now - last }
+                last = now
             }
             self?.closeFollow()
         }

@@ -131,6 +131,7 @@ final class AppModel: ObservableObject {
         appearance = defaults.string(forKey: Self.appearanceKey).flatMap(KNAppearance.init(rawValue:)) ?? .dark
         // Les consoles passent hors de chez soi par une Station qui les voit (docs/relais.md).
         playstation.attach(hosts: store)
+        playstation.woke = { _ in UISounds.shared.play(.lamp) }
         playstation.forgetPicture = { [store] in store.imagery.forget(.console($0)) }
         // L'écran du test du profil Auto : celui de la fenêtre de l'accueil, comme « Comme cet écran ».
         autoTest.screen = { [weak self] host in

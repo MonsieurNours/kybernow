@@ -10,6 +10,7 @@
 // La page ne lit que sa langue (`ready`, à attendre avant de monter l'app) ; l'autre vient quand on la choisit.
 
 import { untrack } from 'svelte'
+import { kept } from '../kept'
 
 export type Lang = 'fr' | 'en'
 export type LangChoice = 'auto' | Lang
@@ -57,7 +58,7 @@ export function systemLang(): Lang {
 
 function loadChoice(): LangChoice {
   try {
-    const v = localStorage.getItem(KEY)
+    const v = kept.getItem(KEY)
     if (v === 'fr' || v === 'en') return v
   } catch {
     // Stockage indisponible (navigation privée) : langue du navigateur.
@@ -85,8 +86,8 @@ export function setLangChoice(choice: LangChoice): Promise<void> {
   i18n.choice = choice
   const done = use(choice === 'auto' ? systemLang() : choice)
   try {
-    if (choice === 'auto') localStorage.removeItem(KEY)
-    else localStorage.setItem(KEY, choice)
+    if (choice === 'auto') kept.removeItem(KEY)
+    else kept.setItem(KEY, choice)
   } catch {
     // Sans stockage, le choix vaut pour cette visite.
   }

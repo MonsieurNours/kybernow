@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
         if hidden { app.startInBackground() }
         LoginItem.shared.applyDefault()
+        UISounds.shared.prepare()
         // Le lecteur de manettes du cœur démarre de lui-même avec la première
         // chaîne d'entrées (première image d'une session), pas au lancement.
         menuBar = MenuBarController(app: app)

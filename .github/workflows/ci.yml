@@ -179,6 +179,8 @@ jobs:
       # Prêt : empreinte et mot de passe de l'ami, réponse de l'hôte, fin du prêt, avis d'inactivité.
       - name: Essai d'apps/macos/tests/lend
         run: apps/macos/tests/lend/run.sh
+      - name: Essai d'apps/macos/tests/sounds
+        run: apps/macos/tests/sounds/run.sh
       - name: Essai d'apps/macos/tests/clock
         run: apps/macos/tests/clock/run.sh
       # Consoles PlayStation : reprendre la partie, dernière image, réveil abandonné.

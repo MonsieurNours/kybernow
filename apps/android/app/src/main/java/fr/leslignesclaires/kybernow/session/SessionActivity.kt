@@ -37,6 +37,7 @@ import fr.leslignesclaires.kybernow.session.bar.HandleView
 import fr.leslignesclaires.kybernow.ui.home.tint
 import fr.leslignesclaires.kybernow.ui.cristal.Texts
 import fr.leslignesclaires.kybernow.R
+import fr.leslignesclaires.kybernow.core.IdleNotice
 import fr.leslignesclaires.kybernow.core.BorrowAsk
 import fr.leslignesclaires.kybernow.core.BorrowReply
 import fr.leslignesclaires.kybernow.core.ConsoleClient
@@ -83,6 +84,7 @@ import fr.leslignesclaires.kybernow.model.ScreenMode
 import fr.leslignesclaires.kybernow.model.SessionMode
 import fr.leslignesclaires.kybernow.model.screenDisplay
 import fr.leslignesclaires.kybernow.ui.KnTheme
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -103,6 +105,8 @@ import kotlin.math.roundToInt
  */
 class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActions {
     companion object {
+        private const val IDLE_NOTE = 7
+        private const val IDLE_CHANNEL = "session"
         /** Les quatre boutons du menu de session, tenus ensemble. */
         internal val MENU_COMBO = setOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT)
         /** Volume, alimentation : au système, toujours. */
@@ -239,6 +243,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        KyberNowApp.instance.sessions.update { it + 1 }
         if (intent.getBooleanExtra(EXTRA_GUEST, false)) {
             // Un invité n'est jamais ajouté aux ordinateurs de l'appareil : un ordinateur d'attente, en mémoire,
             // pour l'adresse et le nom ; rien ne s'en écrit (`saveLast`, `saveSettings`, `quit` testent `guest`). Remise perdue (le processus a été
@@ -399,6 +404,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // Affichée : elle prend sa place de joueur avant la première annonce des manettes.
         if (ui.padShown) app.gamepads.setOnScreen(true)
 
+        state.onIdleNotice = { n -> main.post { idle(n) } }
         state.onCombo = { if (host.settings.combo) toggleMenu(fromPad = true) }
         pads.mouse.onCombo = { if (host.settings.combo) toggleMenu(fromPad = true) }
         shortcuts = SessionShortcuts(this, ui, ::shortcutContext).apply { start() }
@@ -568,6 +574,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 .put("gamepad_xbox360", host.settings.xbox360)
                 .put("clipboard", false)
                 .put("combo", host.settings.combo)
+                .put("warns_idle", true)
                 .put("recovery", JSONObject().put("watch_image", true))
                 .put("guest", JSONObject().put("joined", g.joined).put("capabilities", JSONObject().put("hevc", d.hevc != null).put("hevc444", d.hevc444).put("av1", d.av1 != null).put("hdr", Hdr.decodes(host, d)).put("pyrowave", PyroWave.decodes)))
                 // Un invité à écran HDR reçoit le HDR quand l'hôte est en HDR (sinon une image à part en SDR).
@@ -588,6 +595,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 .put("gamepad_xbox360", host.settings.xbox360)
                 .put("clipboard", false)
                 .put("combo", host.settings.combo)
+                .put("warns_idle", true)
                 .put("recovery", JSONObject().put("watch_image", true).put("restart_station", false))
                 .put("borrower", JSONObject().put("borrowed", l.borrowed))
                 .putHdr()
@@ -606,6 +614,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             .put("gamepad_xbox360", host.settings.xbox360)
             .put("clipboard", host.settings.clipboard && !tv)
             .put("combo", host.settings.combo)
+                .put("warns_idle", true)
             // Face à une Station Mac : « Ctrl agit comme ⌘ » (allumé tant qu'on ne l'a pas éteint ; la règle est au cœur).
             .put("control_as_command", Native.controlAsCommand(host.settings.ctrlCommandCode, host.os ?: ""))
             // La caméra de l'appareil (docs/webcam.md) : demandée à l'ordinateur si l'appareil en a une (pas un téléviseur).
@@ -819,7 +828,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 launch {
                     // Un panneau, une question ou une coupure prend les touches : ce qui était tenu est relâché chez
                     // l'ordinateur (son relâchement ne partirait plus), et la manette revient une fois tout refermé.
-                    snapshotFlow { ui.anythingModal() }.combine(state.capsule) { open, c -> open || c is Capsule.Reconnecting && ui.passageDone }.distinctUntilChanged().collect { open ->
+                    snapshotFlow { ui.anythingModal() }.combine(combine(state.capsule, state.idle) { c, i -> c is Capsule.Reconnecting && ui.passageDone || tv && i?.visible == true }) { open, asked -> open || asked }.distinctUntilChanged().collect { open ->
                         if (open) {
                             if (handle != 0L) Native.inputReleaseAll(handle)
                             if (!pads.captured) { padDowns.clear(); pads.capture(); panelCaptured = true }
@@ -983,6 +992,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     override fun onDestroy() {
         super.onDestroy()
+        KyberNowApp.instance.sessions.update { it - 1 }
         wifi.release()
         // `onCreate` s'arrête avant de construire quoi que ce soit quand la remise d'un invité est perdue (processus ou
         // activité recréés : les jetons ne se gardent pas) ou que l'ordinateur n'existe plus : `onDestroy` suit aussitôt.
@@ -1082,13 +1092,44 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         val show = { stage.fail(last) { sessionProblem(ui, e, problems, a) } }
         // Jamais eu d'image : l'ordinateur dit pourquoi avant que la page ne s'affiche (deux secondes et demie au plus, les
         // étapes restent) ; sa réponse, plus lente, change la page en place.
-        if (!hostSession || state.firstImageAt.get() != 0L || problems.restarted) return show()
+        if (!hostSession || state.firstImageAt.get() != 0L || problems.restarted || state.awaitingImage && !e.error.isNullOrBlank()) return show()
         val later = Runnable { show() }
         main.postDelayed(later, 2500)
         lifecycleScope.launch {
             problems.diagnosis = diagnose(console().use { it.info() }, host.wakeTargets.isNotEmpty(), online(), !host.fromAccount && host.relayRoute == null && app.accounts.accounts.value.isEmpty() && elsewhere())
             main.removeCallbacks(later)
             if (!left) show()
+        }
+    }
+
+    // Sessions inactives (docs/sessions-inactives.md)
+
+    /** « Rester », et tout geste que l'ordinateur ne voit pas : barre, menus, et qui regarde sans jouer. Toutes les cinq secondes au plus. */
+    override fun stay() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (state.idle.value == null && now - stayed < 5000) return
+        stayed = now
+        if (handle != 0L) Native.sessionStay(handle)
+        idleNotes.cancel(IDLE_NOTE)
+    }
+    private var stayed = 0L
+    private val idleNotes by lazy { getSystemService(android.app.NotificationManager::class.java) }
+
+    /** Un avis, ou sa fin : montré sur l'image, sinon par une notification si elles sont permises. Prévenue, la personne l'est pour de bon : le décompte peut avancer. */
+    private fun idle(n: IdleNotice?) {
+        val h = handle
+        if (h == 0L || left) return
+        if (n == null) { idleNotes.cancel(IDLE_NOTE); return }
+        if (n.visible && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            if (!ui.passageDone) return
+            // Barre et menus se ferment : l'avis se voit.
+            ui.menuOpen = false; ui.barOpen = false; ui.shortcuts = null
+            overlay.post { if (state.idle.value?.id == n.id) Native.sessionIdleWarned(h, n.id) }
+        } else if (idleNotes.areNotificationsEnabled()) {
+            idleNotes.createNotificationChannel(android.app.NotificationChannel(IDLE_CHANNEL, getString(R.string.app_name), android.app.NotificationManager.IMPORTANCE_HIGH))
+            val back = android.app.PendingIntent.getActivity(this, 0, Intent(this, SessionActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), android.app.PendingIntent.FLAG_IMMUTABLE)
+            idleNotes.notify(IDLE_NOTE, android.app.Notification.Builder(this, IDLE_CHANNEL).setSmallIcon(R.drawable.ic_launcher_monochrome).setContentTitle(n.away).setContentText(n.text).setStyle(android.app.Notification.BigTextStyle().bigText(n.text)).setContentIntent(back).setAutoCancel(true).setOnlyAlertOnce(true).build())
+            Native.sessionIdleWarned(h, n.id)
         }
     }
 
@@ -1224,6 +1265,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     private fun closeTop(): Boolean = when {
         // Rien à fermer pendant une coupure : sa question reste, sans menu dessous.
         reconnecting() -> true
+        state.idle.value?.visible == true -> { stay(); true }
         ui.shortcutsOpen -> { ui.shortcuts = null; true }
         ui.typing -> { ui.typing = false; true }
         ui.leaveAsk -> { ui.leaveAsk = false; true }
@@ -2043,6 +2085,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             return super.dispatchKeyEvent(if (code == KeyEvent.KEYCODE_BUTTON_A) KeyEvent(event.action, KeyEvent.KEYCODE_DPAD_CENTER) else event)
         }
         // Volume, alimentation : au système.
+        if (down && (ui.anythingModal() || pads.captured || !ui.keyboardMouseAllowed())) stay()
         if (code in SYSTEM_KEYS) {
             return super.dispatchKeyEvent(event)
         }
@@ -2159,7 +2202,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
      * Ce qui prend les touches (clavier, manette). La barre pilotée à la manette passe par `pads.captured`. La souris, elle,
      * s'arrête dès que quelque chose recouvre l'image (`SessionUi.covering`).
      */
-    private fun SessionUi.anythingModal() = menuOpen || panel != null || typing || leaveAsk || giveBackConfirm || shortcutsOpen
+    private fun SessionUi.anythingModal() = tv && this@SessionActivity.state.idle.value?.visible == true || menuOpen || panel != null || typing || leaveAsk || giveBackConfirm || shortcutsOpen
 
     /**
      * Une touche d'un vrai clavier : un clavier alphabétique qui donne le code matériel de la touche. Un appareil virtuel
@@ -2218,6 +2261,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN && (ui.covering || state.idle.value != null || !ui.keyboardMouseAllowed())) stay()
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) mouseClick = ev.isFromSource(InputDevice.SOURCE_MOUSE)
         // Une souris (pas un doigt) qui clique hors capture : boutons gérés par dispatchGenericMotionEvent.
         // La manette à l'écran ne prend que les doigts : la souris reste une souris.

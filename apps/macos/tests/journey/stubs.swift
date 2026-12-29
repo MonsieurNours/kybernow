@@ -132,3 +132,6 @@ struct AccessRequest { enum Status { case pending, accepted, denied }; let statu
 }
 /// Le texte est sa clé.
 enum Ecran { static func link(_ k: String, _ v: [String: String] = [:]) -> String { k } }
+
+/// Les sons : ce qui a été demandé, sans rien jouer.
+@MainActor final class UISounds { static let shared = UISounds(); var played: [UISound] = []; func play(_ s: UISound, id: String? = nil, but me: AnyObject? = nil) { played.append(s) } }

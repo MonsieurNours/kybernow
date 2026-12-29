@@ -8,6 +8,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import fr.leslignesclaires.kybernow.core.IdleNotice
+import fr.leslignesclaires.kybernow.core.IdleEnd
 import fr.leslignesclaires.kybernow.R
 import fr.leslignesclaires.kybernow.core.Core
 import fr.leslignesclaires.kybernow.core.LendEnd
@@ -251,6 +253,8 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
     val firstImageAt = AtomicLong(0)
     /** Une image a vraiment été montrée (mesures de la seconde) : `STREAMING` dit seulement que l'ordinateur en envoie. */
     @Volatile private var imageSeen = false
+    /** L'ordinateur est joint et son image attendue : une fin ici vient de l'image (un décodeur qui ne montre rien, surtout). */
+    @Volatile var awaitingImage = false
 
     // KyberNow Share (docs/kybernow-share.md).
     /** Hôte : le partage ouvert et ses invités (le signe de vie de la session le tient à jour) ; nul sans partage. */
@@ -291,6 +295,11 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
      * `Ended.error`, que l'écran de fin montre sans y toucher (le nom de l'hôte n'a pas à changer de casse).
      */
     @Volatile var shareEndText: String? = null
+    /** « Vous êtes toujours là ? » (docs/sessions-inactives.md) : l'avis en cours, redit à chaque signe de vie ; et la fin, faute de réponse. */
+    val idle = MutableStateFlow<IdleNotice?>(null)
+    @Volatile var idleEnd: IdleEnd? = null
+    /** La personne vient-elle d'être prévenue de cet avis ? L'activité répond, à chaque fois. */
+    @Volatile var onIdleNotice: ((IdleNotice?) -> Unit)? = null
 
     /**
      * Le nom de l'ordinateur (pour un invité, celui de l'ordinateur du partage), pour les refus du relais : « {nom} n'est
@@ -355,6 +364,7 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         val p = Phase.entries[kind.coerceIn(0, 6)]
         // L'avis du redémarrage suit un état « connexion » : seul l'état suivant le clôt.
         stationRestarting.value = false
+        if (p < Phase.ENDING) awaitingImage = p == Phase.FIRST_IMAGES
         phase.value = p
         when (p) {
             Phase.RECONNECTING -> { if (cutAt == 0L) cutAt = clockMs(); show(Capsule.Reconnecting(attempt, max), 0) }
@@ -597,6 +607,18 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         ShareImage.parse(imageJson, imageLabel)?.let { shareImage.value = it }
         // L'avis (« Image allégée pour suivre. ») se montre comme celui d'un changement de droits ; le cœur le tait quand il n'y a rien à dire.
         if (!notice.isNullOrBlank()) show(Capsule.ShareNotice(notice))
+    }
+
+    override fun onIdle(json: String?) {
+        val n = IdleNotice.parse(json)
+        idle.value = n
+        onIdleNotice?.invoke(n)
+    }
+
+    override fun onIdleEnd(json: String) {
+        idleEnd = IdleEnd.parse(json)
+        idle.value = null
+        android.util.Log.i("KyberNow", "session : fermée faute d'activité")
     }
 
     override fun onShareEnd(end: Int, text: String) {

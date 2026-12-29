@@ -32,7 +32,7 @@ struct VisitorPicturePanel: View {
                     PanelStack(name: t("common.pictureQuality"), help: q.help, ruled: false) { QualityChoice(pick: q) { act(.quality($0)) } }
                 }
                 if let d = facts.displays {
-                    PanelRow(name: t("displays.displayShown")) { PanelChoice(label: t("displays.displayShown"), options: d.options, selection: d.selection) { act(.display($0)) }.fixedSize() }
+                    PanelStack(name: t("displays.displayShown"), low: true) { PanelChoice(label: t("displays.displayShown"), options: d.options, selection: d.selection, wide: true) { act(.display($0)) } }
                 }
                 if let h = facts.hdr {
                     PanelRow(name: t("common.hdr"), help: h.help, dimmed: !h.enabled, ruled: false) { PanelSwitch(label: t("common.hdr"), on: h.on, enabled: h.enabled) { act(.hdr($0)) } }
@@ -85,11 +85,12 @@ struct LeavePanel: View {
     let facts: LeaveFacts
     let close: () -> Void
     let act: (_ leave: Bool) -> Void
+    @Environment(\.knUnit) private var u
     var body: some View {
         SessionPanel(title: facts.title, close: close) {
-            VStack(alignment: .leading, spacing: 15) {
-                VStack(alignment: .leading, spacing: 9) { ForEach(facts.lines, id: \.self) { KNText($0, .panelText, color: SessionInk.quiet) } }
-                HStack(spacing: 7.5) {
+            VStack(alignment: .leading, spacing: 15 * u) {
+                VStack(alignment: .leading, spacing: 9 * u) { ForEach(facts.lines, id: \.self) { KNText($0, .panelText, color: SessionInk.quiet) } }
+                HStack(spacing: 7.5 * u) {
                     PanelButton(title: facts.first.title, icon: facts.first.icon) { act(false) }
                     PanelButton(title: facts.leave, kind: .primary) { act(true) }
                 }
@@ -98,6 +99,7 @@ struct LeavePanel: View {
     }
 }
 
+#if os(macOS)
 // MARK: - Le pupitre
 
 struct SessionDeskView: View {
@@ -315,3 +317,4 @@ extension SessionController {
         if leave { end() } else if isBorrower { closePanel(); giveBackNow() } else { closePanel() }
     }
 }
+#endif

@@ -40,11 +40,16 @@ final class AppModel: ObservableObject {
 
     /// Fiche par-dessus l'accueil.
     @Published var sheet: Sheet? {
-        didSet { if case .addHost? = sheet {} else if codeAsk != nil { codeAsk = nil } }
+        // Les réglages ouverts pendant une session : elle prend ce qui a changé.
+        didSet {
+            session?.covered = sheet != nil
+            if sheet == nil, oldValue != nil { session?.settingsReturned() }
+            if case .addHost? = sheet {} else if codeAsk != nil { codeAsk = nil }
+        }
     }
     /// L'écran « Réglage du HDR » ouvert depuis l'accueil (démonstration) ;
     /// les réglages l'ouvrent eux-mêmes, par-dessus leur fiche.
-    @Published var calibrating = false
+    @Published var calibrating = false { didSet { session?.covered = calibrating || sheet != nil } }
     /// Ordinateur mis en avant sur l'accueil.
     @Published var selected: UUID?
     @Published private(set) var session: SessionController? {
@@ -91,9 +96,12 @@ final class AppModel: ObservableObject {
     var demoHomeList: String?
     var demoMenu: String?
     @Published var vitrine: VitrinePage?
+    /// L'écran refuse de se coucher : la vue se couche seule.
+    @Published var vitrineTurned = false
     @Published var vitrineInstant: Double?
     @Published var vitrineBanner: HomeBanner?
     @Published var vitrineState: String?
+    @Published var vitrineSession: TouchVitrineSession?
     #endif
     /// Ordinateur à ouvrir une fois l'accord donné : l'appareil est en
     /// données mobiles et « Sessions en données mobiles » est coupé.

@@ -31,6 +31,35 @@ for s: SessionStep in [.preparing, .connecting, .starting, .ending, .ended, .fai
 check(SessionRules.gameOwnsRemote(.streaming), "télécommande au jeu pendant l'image")
 check(!SessionRules.gameOwnsRemote(.reconnecting), "Retour à l'app pendant la reconnexion")
 
+// Une fenêtre devant l'image garde le clavier, la souris et la manette.
+check(!SessionRules.keepsInputs(drawer: false, shortcuts: false, settings: false, external: false), "l'image seule : tout va au jeu")
+check(SessionRules.keepsInputs(drawer: true, shortcuts: false, settings: false, external: false), "le tiroir garde tout")
+check(!SessionRules.keepsInputs(drawer: true, shortcuts: false, settings: false, external: true), "sur un écran externe, le tiroir ne couvre rien")
+for external in [false, true] {
+    check(SessionRules.keepsInputs(drawer: false, shortcuts: true, settings: false, external: external), "la liste des raccourcis garde tout")
+    check(SessionRules.keepsInputs(drawer: false, shortcuts: false, settings: true, external: external), "les réglages gardent tout")
+}
+
+// Partir : la question d'abord, si cela arrête autre chose.
+check(SessionRules.asksBeforeLeaving(borrower: true, guest: false, recording: false, guests: 0), "un ami : rendre, ou seulement se déconnecter")
+check(SessionRules.asksBeforeLeaving(borrower: false, guest: false, recording: true, guests: 0), "un enregistrement en cours")
+check(SessionRules.asksBeforeLeaving(borrower: false, guest: false, recording: false, guests: 1), "un invité est là")
+check(!SessionRules.asksBeforeLeaving(borrower: false, guest: false, recording: false, guests: 0), "rien à arrêter : on part")
+check(!SessionRules.asksBeforeLeaving(borrower: false, guest: true, recording: true, guests: 2), "un invité n'arrête rien")
+
+// « Vous êtes toujours là ? » : lu seulement s'il se voit.
+check(SessionRules.confirmsIdle(background: false, settings: false), "sur l'image")
+check(!SessionRules.confirmsIdle(background: true, settings: false), "app cachée")
+check(!SessionRules.confirmsIdle(background: false, settings: true), "derrière les réglages")
+
+// HDR : jamais montré allumé s'il n'est pas dans l'image.
+let asked = Date(timeIntervalSince1970: 1_000)
+check(SessionRules.showsHDR(wanted: true, active: true, asked: nil), "voulu et là")
+check(!SessionRules.showsHDR(wanted: true, active: false, asked: nil), "voulu, pas là")
+check(!SessionRules.showsHDR(wanted: false, active: true, asked: nil), "coupé, pas encore parti")
+check(SessionRules.showsHDR(wanted: true, active: false, asked: asked, now: asked.addingTimeInterval(3)), "demandé à l'instant : l'image repart")
+check(!SessionRules.showsHDR(wanted: true, active: false, asked: asked, now: asked.addingTimeInterval(9)), "demandé, jamais venu")
+
 // Plusieurs sessions retiennent la veille : elle revient quand la dernière la rend.
 final class Owner {}
 let a = Owner(), b = Owner()
