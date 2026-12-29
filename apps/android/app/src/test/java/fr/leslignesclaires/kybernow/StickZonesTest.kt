@@ -124,7 +124,7 @@ class StickZonesTest {
     private fun key(code: Int, down: Boolean = true, flags: Int = 0, device: Int = Gamepads.ON_SCREEN_ID) = KeyEvent(0, 0, if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, code, 0, 0, device, 0, flags)
 
     /** Ce que le jeu voit d'une manette : les touches tenues, comme les tient le cœur. */
-    private class Game : fr.leslignesclaires.kybernow.session.PadOut {
+    private class Game : fr.leslignesclaires.kybernow.session.GameOut {
         val held = mutableSetOf<Int>()
         val all = mutableListOf<String>()
         override fun button(h: Long, pad: Int, button: Int, pressed: Boolean) { all += "$button ${if (pressed) "appuyée" else "relâchée"}"; if (pressed) held += button else held -= button }

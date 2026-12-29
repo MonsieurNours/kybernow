@@ -92,7 +92,7 @@ fun stickyKeys(mac: Boolean): List<Pair<Int, String>> =
     if (mac) listOf(Sc.CTRL to "⌃", Sc.ALT to "⌥", Sc.WIN to "⌘") else listOf(Sc.CTRL to "Ctrl", Sc.ALT to "Alt", Sc.WIN to "⊞")
 
 /** Où vont les commandes d'une manette : le cœur, ou ce que les essais mettent à sa place. */
-interface PadOut {
+interface GameOut {
     fun button(h: Long, pad: Int, button: Int, pressed: Boolean)
     fun axis(h: Long, pad: Int, axis: Int, value: Int)
     /** La manette au repos chez l'ordinateur : touches tenues relâchées, sticks et gâchettes au centre. */
@@ -101,7 +101,7 @@ interface PadOut {
     fun releaseAll(h: Long)
 }
 
-object NativeOut : PadOut {
+object NativeOut : GameOut {
     override fun button(h: Long, pad: Int, button: Int, pressed: Boolean) = Native.padButton(h, pad, button, pressed)
     override fun axis(h: Long, pad: Int, axis: Int, value: Int) = Native.padAxis(h, pad, axis, value)
     override fun rest(h: Long, pad: Int) = Native.padAxesRest(h, pad)
@@ -113,7 +113,7 @@ object NativeOut : PadOut {
  * touches et les axes partent au cœur (axes filtrés et regroupés par 4 ms
  * là-bas). Le menu prend les manettes : plus rien ne part au jeu.
  */
-class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads, private val out: PadOut = NativeOut) {
+class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads, private val out: GameOut = NativeOut) {
     /** Le menu est ouvert : les manettes pilotent l'app. */
     @Volatile var captured = false
     /** Bouton Guide : `game`, `long` (Start tenu 600 ms), `system`. */
