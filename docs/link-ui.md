@@ -808,7 +808,7 @@ Ce qui vaut pour toute l'app (langue, iCloud, mises à jour de l'app, test des m
 | Garder la dernière image | Keep the last image | |
 | Son | Sound | Auto ; Stéréo / Stereo ; 5.1 ; 7.1 ; Sur l'ordinateur / On the computer |
 | Micro | Microphone | interrupteur, le même que « Micro » de la session, retenu pour cet ordinateur ; aide : « Envoie le micro de cet appareil à l'ordinateur pendant la session, pour parler dans un jeu, un appel ou une visio. » / “Sends this device's microphone to the computer during the session, to talk in a game, a call or a video meeting.” ; absent sans micro sur l'appareil (Apple TV, téléviseurs) |
-| Manette vue par l'ordinateur | Controller seen by the computer | Xbox 360 ; Fidèle / As is |
+| Manette vue par les jeux | Controller seen by games | Auto ; DualSense ; Xbox (avant la 0.90 : Xbox 360 ; Fidèle / As is) |
 | Souris | Mouse | Auto ; Souris du bureau / Desktop mouse ; Souris des jeux / Game mouse |
 | Mode immersif | Immersive mode | En plein écran / In full screen ; Toujours / Always ; Jamais / Never (voir « Mode immersif ») |
 | Menu de session | Session menu | Barre en haut / Top bar ; Bouton flottant / Floating button (voir « Bouton flottant ») |

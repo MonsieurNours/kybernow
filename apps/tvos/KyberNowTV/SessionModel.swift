@@ -505,6 +505,7 @@ class SessionModel: ObservableObject {
         params.computerName = host.name
         params.autoReconnect = settings.autoReconnect
         params.gamepadAsXbox360 = settings.gamepad == .xbox360
+        params.padView = settings.padView.rawValue
         params.title = openedTitle?.id
         return params
     }
