@@ -2,7 +2,7 @@
 
 [English](manettes.en.md) · Français
 
-Fonction de la 0.90 : la page « Manettes » montre un stick qui dérive et le corrige, sans rien demander d'autre que de le lâcher. **Règles et textes écrits, dessin proposé, rien de codé.** Voir aussi [latence-manettes.md](latence-manettes.md) et [dualsense.md](dualsense.md).
+Fonction de la 0.90 : la page « Manettes » montre un stick qui dérive et le corrige, sans rien demander d'autre que de le lâcher. **Le calcul, la mesure et la garde par manette sont dans le cœur ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). Aucune app n'a encore la page : personne ne peut régler de zone, et rien ne change pour les manettes.** Voir aussi [latence-manettes.md](latence-manettes.md) et [dualsense.md](dualsense.md).
 
 ## Ce que la personne vit
 
@@ -29,7 +29,9 @@ La page ne propose rien d'elle-même pendant une session. Le mot « zone morte �
 | se pose à plus de 40 % du centre | il est usé : aucune zone n'est posée |
 | se pose ailleurs | zone = le point le plus loin du centre, plus 3 %, arrondi au-dessus |
 
-Un stick usé ne se repose pas toujours au même endroit. Tant que la page est ouverte, un stick lâché hors de son cercle depuis une seconde agrandit donc la zone, et la page le dit.
+Un stick usé ne se repose pas toujours au même endroit. Tant que la page est ouverte, un stick lâché hors de son cercle depuis une seconde agrandit donc la zone, et la page le dit. « Lâché » : il est arrivé là d'un coup, comme ramené par son ressort. Amené doucement, ou posé à plus de 15 points du cercle, il est tenu : rien ne grandit.
+
+Poussé à plus de 80 % du centre, un stick est tenu, jamais « usé » : aucun ressort ne le laisse là.
 
 **Proposer.** Sur la page seulement, si le stick reste immobile une seconde et demie à plus de 8 % du centre. En dessous, la page dit « Il revient bien au centre » : on peut mesurer quand même.
 
@@ -42,9 +44,29 @@ Un stick usé ne se repose pas toujours au même endroit. Tant que la page est o
 
 **Boutons.** Ils ne passent pas par ce calcul. Leur délai est mesuré avant et après.
 
+## Avec la zone d'un jeu
+
+Beaucoup de jeux ont déjà leur zone morte. Microsoft conseille 24 % à gauche et 26,5 % à droite pour une manette Xbox ; d'autres jeux prennent 10 %, ou laissent choisir. **Les deux s'ajoutent en partie** : le jeu applique la sienne à la valeur déjà corrigée. Avec notre zone `z` et celle du jeu `g`, le mouvement commence quand le stick est à `z + g × (1 − z)` du centre.
+
+| Notre zone | Jeu à 10 % | Jeu à 24 % |
+|---|---|---|
+| aucune | 10 % | 24 % |
+| 8 % | 17 % | 30 % |
+| 12 % | 21 % | 33 % |
+| 18 % | 26 % | 38 % |
+| 25 % | 33 % | 43 % |
+
+**Ce qui ne change pas** : aucun saut de plus, la direction, et le bout de la course, toujours atteint. Le jeu reste jouable normalement.
+
+**Ce qui change** : il faut pousser le stick plus loin avant que le jeu réagisse, et la course utile est un peu plus courte. À 18 % dans un jeu à 24 %, c'est 14 points de plus, et cela se sent en visant.
+
+**Quand le réglage ne sert pas.** Un jeu dont la zone est plus grande que la dérive la cache déjà : une dérive de 14 % ne se voit pas dans un jeu à 24 %. Le réglage sert aux jeux dont la zone est petite, aux menus et au bureau. Si un jeu laisse choisir sa zone, la baisser compense l'addition.
+
+KyberNow ne sait pas quelle zone a le jeu : il ne peut ni la lire ni la déduire. La mesure prend donc la plus petite zone qui calme le stick, et la barre permet de la réduire.
+
 ## Ce qui est gardé
 
-Par manette, sur cet appareil : marque, modèle, et numéro quand le système le donne.
+Par manette, sur cet appareil : marque, modèle, et numéro quand le système le donne. Le numéro d'une manette sans fil est une adresse Bluetooth : seule son empreinte est gardée. Une manette sans numéro ne prend jamais la zone d'une autre qui en a un.
 
 | Appareil | Numéro | Deux manettes du même modèle |
 |---|---|---|
@@ -84,11 +106,19 @@ La zone suit la manette quand on la rebranche, en USB comme en Bluetooth si le n
 - L'orange de la dérive n'est jamais seul : le point est entouré d'un anneau, et la phrase le dit.
 - Mouvement réduit : l'anneau des deux secondes avance par quarts.
 
-## Essais prévus
+## Ce qu'une app doit faire
 
-- **Calcul** : zone ronde dans toutes les directions, sans saut au bord, bout de course atteint, 0 % identique à l'octet, bornes, gâchettes.
-- **Mesure** : dérive nette, stick sain, stick tenu, stick usé, stick qui se pose ailleurs, annulation.
-- **Manettes** : rebranchée, deux du même modèle avec et sans numéro, DualSense complète, « Auto », « DualSense » et « Xbox », zone d'Android jamais comptée deux fois, manette à l'écran ignorée.
-- **Partout la même valeur** : ordinateur, console, manette en souris, menus.
-- **Délai des boutons**, avant et après.
+1. Au départ : `pad_zone::global().load(texte gardé)`.
+2. À chaque branchement, avant le premier axe : `identify(id, PadIdentity::new(marque, modèle, numéro))` ; au débranchement, `forget(id)`. Mac et Windows : déjà fait par le lecteur du cœur.
+3. Donner au cœur la valeur **brute** de la manette, sans autre zone sur un stick qui a la nôtre.
+4. Menus de l'app : `stick(id, …)` donne la valeur corrigée.
+5. La page : `Watch` (proposer, agrandir), `Measure` (les deux secondes), puis `Gamepads::set_zones`, et garder `json()`.
+
+## Essais
+
+Écrits, dans le cœur : calcul, mesure, stick tenu ou usé, cercle qui grandit, zone d'un jeu, deux manettes du même modèle avec et sans numéro, rebranchement, réglage abîmé, valeur corrigée une seule fois vers l'ordinateur et vers une console, « Xbox » choisi.
+
+Restent à écrire avec les pages :
+
+- la mesure annulée, la zone d'Android jamais comptée deux fois, la manette à l'écran ignorée, les menus de chaque app.
 - **Par l'auteur** : sa manette qui dérive, sur sa Shield.

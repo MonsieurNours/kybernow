@@ -2,7 +2,7 @@
 
 English · [Français](manettes.md)
 
-A 0.90 feature: the “Controllers” page shows a drifting stick and fixes it, asking for nothing but to let go of it. **Rules and texts written, drawing proposed, nothing coded.** See also [latence-manettes.en.md](latence-manettes.en.md) and [dualsense.en.md](dualsense.en.md).
+A 0.90 feature: the “Controllers” page shows a drifting stick and fixes it, asking for nothing but to let go of it. **The computation, the measuring and the per-controller storage are in the core ([`pad_zone.rs`](../apps/core/src/input/pad_zone.rs)). No app has the page yet: nobody can set a zone, and nothing changes for controllers.** See also [latence-manettes.en.md](latence-manettes.en.md) and [dualsense.en.md](dualsense.en.md).
 
 ## What the person goes through
 
@@ -29,7 +29,9 @@ The page never offers anything by itself during a session. The words “dead zon
 | settles more than 40% from the centre | it is worn out: no zone is set |
 | settles elsewhere | zone = the point furthest from the centre, plus 3%, rounded up |
 
-A worn stick does not always settle in the same place. As long as the page is open, a stick released outside its circle for one second therefore widens the zone, and the page says so.
+A worn stick does not always settle in the same place. As long as the page is open, a stick released outside its circle for one second therefore widens the zone, and the page says so. “Released”: it got there in one go, as if brought back by its spring. Moved there slowly, or settled more than 15 points outside the circle, it is being held: nothing grows.
+
+Pushed more than 80% from the centre, a stick is being held, never “worn out”: no spring leaves it there.
 
 **Offering.** On the page only, if the stick stays still for a second and a half more than 8% from the centre. Below that, the page says “It comes back to the centre”: measuring is still possible.
 
@@ -42,9 +44,29 @@ A worn stick does not always settle in the same place. As long as the page is op
 
 **Buttons.** They do not go through this computation. Their delay is measured before and after.
 
+## With a game's own zone
+
+Many games already have a dead zone. Microsoft recommends 24% on the left and 26.5% on the right for an Xbox controller; other games use 10%, or let you choose. **The two partly add up**: the game applies its own to the value already corrected. With our zone `z` and the game's `g`, movement starts when the stick is at `z + g × (1 − z)` from the centre.
+
+| Our zone | Game at 10% | Game at 24% |
+|---|---|---|
+| none | 10% | 24% |
+| 8% | 17% | 30% |
+| 12% | 21% | 33% |
+| 18% | 26% | 38% |
+| 25% | 33% | 43% |
+
+**What does not change**: no extra jump, the direction, and the end of the range, always reached. The game stays playable as usual.
+
+**What changes**: the stick must be pushed further before the game reacts, and the useful range is a little shorter. At 18% in a game at 24%, that is 14 more points, and it can be felt when aiming.
+
+**When the setting is of no use.** A game whose zone is larger than the drift already hides it: a 14% drift does not show in a game at 24%. The setting is for games with a small zone, menus and the desktop. If a game lets you choose its zone, lowering it makes up for the sum.
+
+KyberNow does not know which zone the game has: it can neither read nor infer it. Measuring therefore takes the smallest zone that calms the stick, and the bar can reduce it.
+
 ## What is kept
 
-Per controller, on this device: make, model, and number when the system gives it.
+Per controller, on this device: make, model, and number when the system gives it. A wireless controller's number is a Bluetooth address: only its fingerprint is kept. A controller without a number never takes the zone of another that has one.
 
 | Device | Number | Two controllers of the same model |
 |---|---|---|
@@ -67,11 +89,19 @@ The table in [manettes.md](manettes.md#textes) gives both languages.
 - The orange of the drift is never alone: the dot has a ring around it, and the sentence says it.
 - Reduced motion: the ring of the two seconds moves by quarters.
 
-## Planned tests
+## What an app has to do
 
-- **Computation**: round zone in every direction, no jump at the edge, end of range reached, 0% identical to the byte, bounds, triggers.
-- **Measuring**: clear drift, healthy stick, held stick, worn stick, stick settling elsewhere, cancelling.
-- **Controllers**: plugged in again, two of the same model with and without a number, whole DualSense, “Auto”, “DualSense” and “Xbox”, Android's zone never counted twice, on-screen controller ignored.
-- **The same value everywhere**: computer, console, controller as a mouse, menus.
-- **Button delay**, before and after.
+1. At launch: `pad_zone::global().load(stored text)`.
+2. Each time a controller is plugged in, before its first axis: `identify(id, PadIdentity::new(make, model, number))`; when unplugged, `forget(id)`. Mac and Windows: already done by the core's reader.
+3. Give the core the controller's **raw** value, with no other zone on a stick that has ours.
+4. The app's menus: `stick(id, …)` gives the corrected value.
+5. The page: `Watch` (offer, grow), `Measure` (the two seconds), then `Gamepads::set_zones`, and store `json()`.
+
+## Tests
+
+Written, in the core: computation, measuring, held or worn stick, growing circle, a game's zone, two controllers of the same model with and without a number, plugging in again, damaged setting, value corrected only once towards the computer and towards a console, “Xbox” chosen.
+
+Still to be written with the pages:
+
+- cancelled measuring, Android's zone never counted twice, on-screen controller ignored, the menus of each app.
 - **By the author**: their drifting controller, on their Shield.
