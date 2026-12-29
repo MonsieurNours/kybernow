@@ -402,10 +402,13 @@ const essais = {
     assert.deepEqual(await joues(), ['pass', 'back', 'pass', 'snag'])
     // Coupés dans les réglages, puis gardés d'une visite à l'autre.
     await clique('Revenir à l’accueil')
+    await pause(1200)
     await clique('Réglages')
+    // Le panneau glisse encore : un clic trop tôt tombe à côté.
+    await pause(900)
     await clique('Tous les réglages')
-    await jusqua(() => document.querySelector('[aria-label="Sons de l\u2019interface"],[aria-label="Sons de l\'interface"]'), 'réglage')
-    await js(() => document.querySelector('[aria-label="Sons de l\u2019interface"],[aria-label="Sons de l\'interface"]').click())
+    await jusqua(() => { const b = [...document.querySelectorAll('[role=switch]')].find((x) => x.ariaLabel?.replaceAll("'", '’') === 'Sons de l’interface'); return b && b.ariaChecked === 'true' && (b.click(), true) }, 'réglage allumé d’office')
+    await jusqua(() => localStorage.getItem('kybernow.sounds') === 'off', 'choix gardé')
     await p.va(url)
     await texte('Se connecter')
     await ecoute()
