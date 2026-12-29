@@ -436,3 +436,15 @@ fn le_moteur_estompe_replie_et_coupe() {
     // Le verre ne déborde pas de ses coins : le fond y reste le même.
     assert_eq!(w.surface.pix.pixel(21, 221).unwrap().red(), 255);
 }
+
+#[test]
+fn toucher_le_haut_d_une_console_portable_ouvre_le_menu() {
+    let mut t = Try::new(Place::Deck, session());
+    t.send(Event::Down(800.0, 500.0));
+    t.send(Event::Up(800.0, 500.0));
+    assert!(!t.board().view.open);
+    t.send(Event::Down(800.0, 20.0));
+    t.send(Event::Up(800.0, 20.0));
+    t.wait(300.0);
+    assert!(t.board().view.open);
+}

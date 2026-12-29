@@ -838,9 +838,14 @@ impl Board {
         (x / k, y / k)
     }
 
+    /// Une console portable a un écran tactile : le toucher en haut ouvre le menu.
+    fn top_edge(&self, y: f32) -> bool {
+        self.view.place == Place::Deck && !self.is_open() && y < self.view.size.1 * 0.05
+    }
+
     /// Ce point est-il à nous ? Sinon, le geste va à l'ordinateur.
     pub fn owns(&self, win: &Window, x: f32, y: f32) -> bool {
-        self.is_open() || self.drag.is_some() || win.act(win.under(x, y)).is_some_and(|a| a.0 != "ouvrir")
+        self.is_open() || self.drag.is_some() || self.top_edge(Self::pt(win, x, y).1) || win.act(win.under(x, y)).is_some_and(|a| a.0 != "ouvrir")
     }
 
     pub fn event(&mut self, e: Event, win: &mut Window) {
@@ -862,6 +867,7 @@ impl Board {
                 // Cliquer ce qui était déjà choisi au clavier ne l'efface pas.
                 self.keyboard = self.tv() || n != NONE && n == win.focused() && win.ring();
                 let p = Self::pt(win, x, y);
+                if self.top_edge(p.1) { return self.open(None) }
                 if n == NONE { return }
                 if win.act(n).is_some_and(|a| a.0 == "bouton") {
                     let at = self.view.button_at;

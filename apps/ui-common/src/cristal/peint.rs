@@ -453,7 +453,7 @@ impl Walk<'_> {
             let seen = mapped(t, [cx, cy, cw, ch]);
             self.clip = meet(self.clip, seen);
             if b.node != NONE && (s.lay.overflow.x == Overflow::Scroll || s.lay.overflow.y == Overflow::Scroll) {
-                self.scene.scrolls.push((b.node, seen, b.overflow()));
+                self.scene.scrolls.push((b.node, seen, b.reach()));
             }
             let outer = std::mem::replace(&mut self.scroller, (cy, sy));
             self.content(i, &s, t.pre_translate(-sx, -sy), &mut held);
@@ -539,14 +539,14 @@ impl Walk<'_> {
             return (0.0, 0.0);
         }
         let g = |a: &str| self.d.nodes[b.node].attr(a).and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0) * self.screen.k;
-        let (mx, my) = b.overflow();
-        (g("data-gauche").clamp(0.0, mx.max(0.0).round()).round(), g("data-haut").clamp(0.0, my.max(0.0).round()).round())
+        let (mx, my) = b.reach();
+        (g("data-gauche").clamp(0.0, mx.max(0.0)).round(), g("data-haut").clamp(0.0, my.max(0.0)).round())
     }
 
     /// La hauteur estompée en bas d'une zone : entière jusqu'à 85 % du chemin, puis nulle à la fin. Rien à lire : rien.
     fn fading(&self, i: usize, s: &Computed) -> f32 {
         if s.fade <= 0.0 { return 0.0 }
-        let over = self.p.tree.boxes[i].overflow().1.round();
+        let over = self.p.tree.boxes[i].reach().1;
         if over < 1.0 { return 0.0 }
         s.fade * ((1.0 - self.scroll(i).1 / over) / 0.15).clamp(0.0, 1.0)
     }

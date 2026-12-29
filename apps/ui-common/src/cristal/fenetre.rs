@@ -293,7 +293,7 @@ impl Window {
         let k = self.screen.k;
         let Some((n, _, over)) = self.scene.scrolls.iter().rev().find(|(_, r, o)| x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3] && (o.0 > 0.0 && by.0 != 0.0 || o.1 > 0.0 && by.1 != 0.0)).cloned() else { return false };
         let to = self.scrolls.get(&self.keys[n]).map_or((0.0, 0.0), |s| s.to);
-        self.scroll_to(n, ((to.0 + by.0).clamp(0.0, (over.0 / k).round()), (to.1 + by.1).clamp(0.0, (over.1 / k).round())), Some(now))
+        self.scroll_to(n, ((to.0 + by.0).clamp(0.0, over.0 / k), (to.1 + by.1).clamp(0.0, over.1 / k)), Some(now))
     }
 
     /// Place le défilement d'une zone, en points ; `now` : en douceur.
@@ -384,7 +384,7 @@ impl Window {
 
     /// De combien une zone peut descendre, en points.
     pub fn room(&self, n: Id) -> f32 {
-        self.page.as_ref().and_then(|p| p.tree.boxes.iter().find(|b| b.node == n && b.pseudo == Pseudo::None)).map_or(0.0, |b| (b.overflow().1 / self.screen.k).round())
+        self.page.as_ref().and_then(|p| p.tree.boxes.iter().find(|b| b.node == n && b.pseudo == Pseudo::None)).map_or(0.0, |b| b.reach().1 / self.screen.k)
     }
 
     /// De combien une zone est descendue, en points.
@@ -441,7 +441,7 @@ impl Window {
         let (top, h, hold) = (((b.y - o.y) / k).round(), (b.h() / k).round(), (o.h() / k).round());
         let cur = self.scrolls.get(&self.keys[z]).map_or(0.0, |s| s.to.1);
         let to = if top - above < cur { top - above } else if top + h + below > cur + hold { top + h + below - hold } else { return false };
-        self.scroll_to(z, (0.0, to.clamp(0.0, (over.1 / k).round())), now)
+        self.scroll_to(z, (0.0, to.clamp(0.0, over.1 / k)), now)
     }
 
     /// Ce qu'un élément demande : le sien, ou celui du parent qui le porte.

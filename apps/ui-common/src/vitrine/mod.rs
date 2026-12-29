@@ -245,7 +245,7 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
     let (scene, s) = script(bench, &id)?;
     let place = match scene.as_str() { "link" => Place::Desk, "tv" => Place::Tv, "deck" => Place::Deck, "session" => match id.split('.').nth(1) { Some("bureau" | "fenetre" | "pastille") => Place::Desk, Some("tele") => Place::Tv, _ => return Err("autre appareil".into()) }, "ajouter" | "bienvenue" | "compte" => match id.split('.').nth(1) { Some("ordi") => Place::Desk, Some("tele") => Place::Tv, _ => return Err("autre appareil".into()) }, _ => return Err("pas encore dans la vitrine".into()) };
     crate::i18n::force_english(t.english);
-    crate::textes::maquette::wide_colons(scene == "session");
+    crate::textes::maquette::wide_colons(true);
     // La console portable se dessine en 1728 × 1080, réduits à son écran.
     let (size, k) = if place == Place::Deck { ((1728.0, 1080.0), t.k * t.size.0 / 1728.0) } else { (t.size, t.k) };
     let screen = Screen { w: t.size.0 * t.k, h: t.size.1 * t.k, k, reduced: false };
