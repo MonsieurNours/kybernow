@@ -270,6 +270,9 @@ final class AppModel: ObservableObject {
             // `-demoPlayStation YES` : deux comptes, une console associée aux deux, une autre sur le réseau.
             if UserDefaults.standard.bool(forKey: "demoPlayStation") {
                 playstation.loadDemo()
+            } else {
+                // Aucune console laissée par un essai précédent.
+                playstation.demoSet(consoles: [], accounts: [], pairings: [:], found: [:], away: nil)
             }
             let ordered = store.ordered
             let i = UserDefaults.standard.integer(forKey: "hostIndex")
