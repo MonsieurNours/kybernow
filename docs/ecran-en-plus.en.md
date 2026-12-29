@@ -17,7 +17,7 @@ An iPad, a phone, a TV or another computer becomes one more display of your comp
 | 5. Stop | “Remove” | a gesture shows “Right display of Living room PC” and “Stop” |
 | 6. Back | the windows come back, each to its place | the block closes towards the same edge, then the home screen |
 
-The device can also start: “Use this device as a display” on its home screen. It has the same rights as for opening a session: if nobody else is in a session, there is nothing to accept; **if another device is in a session, that device accepts**, with “Accept” or “Decline”, and the request says who is asking.
+The device can also start: “Use this device as a display” on its home screen. It has the same rights as for opening a session: if nobody else is in a session, there is nothing to accept; **if another device is in a session, that device accepts**, with “Accept” or “Decline”, and the request says who is asking. A browser or an earlier app cannot answer: the request is then declined, never granted by default.
 
 **The person at the computer always knows**: the Station's icon shows “iPad is a display of this computer”, with “Remove”, as long as the display is there.
 
@@ -55,7 +55,7 @@ A name and an identifier announced by the app prove nothing, and one account can
 
 A computer can have several people's devices. Among the added devices where the app is open, each one only sees:
 
-1. **its own**: those of the same account, a KyberNow one or the computer's;
+1. **its own**: those of the same account, a KyberNow one or the computer's. One of the computer's accounts can serve several people: each device's code shows with its name, and a device of such an account only appears once a consent is given;
 2. **those it already has a consent with**.
 
 **When nobody knows whose a device is, it is not shown**, nor counted. That is the case of a device added with a code: it has its own account, which nothing links to a person. It makes itself known in one gesture, then the consent keeps it in the list:
@@ -126,7 +126,7 @@ The answer of `near`:
 - Refusals: `{"error", "code"}`, with `not_there`, `unable`, `busy`, `too_soon`, `unknown`, `no_session`, `lent`, `no_key`.
 - An unknown word, either way, is left aside.
 
-The person at the computer has the same gestures in the Station's icon: `POST /api/local/near`, `POST /api/local/near/asks`, `DELETE /api/local/near/asks/{id}`. `GET /api/stream/info` announces `near` (`{"can": ["screen"]}`): what this Station can do. Absent or `null`, the app shows nothing.
+The person at the computer has the same gestures in the Station's icon. Whoever holds the keyboard from afar does not use it in their place: during a session, asking through the icon follows the “at the computer” rule of the other settings ([droits.en.md](droits.en.md)); “Remove” is always possible. The routes: `POST /api/local/near`, `POST /api/local/near/asks`, `DELETE /api/local/near/asks/{id}`. `GET /api/stream/info` announces `near` (`{"can": ["screen"]}`): what this Station can do. Absent or `null`, the app shows nothing.
 
 ## Picture and input
 
@@ -213,6 +213,7 @@ When a display arrives or leaves, the system sometimes shifts windows that were 
 - The consent: other way, other use, removed by either side, erased after the app or the computer is reinstalled.
 - The token: another device of the same account, another request, another use, played again, expired, right removed between consent and exchange.
 - The cut-off, one test per case: device removed, blocked, right lost; account deleted; KyberNow accounts turned off; access away from home turned off, relay changed, Station detached; loan starting; consent removed. Each during a request, a token not yet used, an extra display, a live picture, a window and a handover, with a silent Kyber too.
+- The icon during a session held from afar; a browser's or an earlier app's session; a shared account.
 - The list: another person's device, or one nobody knows about, is not in it.
 - The computer locked before, and meanwhile.
 - The windows, in simulation and on test windows: shifted, grown by a few points, sticking out of the screen, placed on the new display, closed, moved by the person at the same moment.
