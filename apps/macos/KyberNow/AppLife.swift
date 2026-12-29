@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
         if hidden { app.startInBackground() }
         LoginItem.shared.applyDefault()
+        UISounds.shared.prepare()
         // Le lecteur de manettes du cœur démarre de lui-même avec la première
         // chaîne d'entrées (première image d'une session), pas au lancement.
         menuBar = MenuBarController(app: app)
@@ -200,13 +201,14 @@ extension AppModel {
             homeDelegate.onClose = { [weak self] in self?.closeWindow() }
             window.delegate = homeDelegate
         }
-        if startHidden { hideAtLaunch(window) }
+        if startHidden { hideAtLaunch(window) } else { HomeStartup.shared.hold(window) }
     }
 
     /// Lancée à l'ouverture de session : pas d'icône du Dock, la fenêtre de
     /// l'accueil cachée dès qu'elle existe.
     func startInBackground() {
         startHidden = true
+        HomeStartup.shared.skip()
         NSApp.setActivationPolicy(.accessory)
         if let homeWindow { hideAtLaunch(homeWindow) }
         if NSApp.isActive { NSApp.deactivate() }
@@ -370,7 +372,16 @@ extension AppModel {
             session.setHDR(!session.host.settings.hdr)
         case let .disconnect(id):
             guard let session = sessions.session(for: id) else { return }
-            if session.isLive { session.end() } else { session.dismissFailure() }
+            switch ClockLeave.of(live: session.isLive, borrower: session.isBorrower) {
+            // Un emprunt se rend : fermer la session seule garderait l'ordinateur prêté.
+            case .giveBack: session.giveBackNow()
+            case .end: session.end()
+            case .dismiss: session.dismissFailure()
+            }
+        case let .request(id, borrows):
+            guard let session = sessions.session(for: id) else { return }
+            session.bringToFront()
+            borrows ? session.openLendPanel() : session.openSharePanel()
         case let .fullScreen(id):
             guard let session = sessions.session(for: id) else { return }
             session.bringToFront()
@@ -412,6 +423,11 @@ extension AppModel {
             Dock.comeForward()
             checkForUpdates()
         case .quit: NSApp.terminate(nil)
+        case .later: ClockDesk.dismissed = UpdateChannels.shared.available
+        case .signIn: signIn()
+        case let .takeBack(id, now):
+            guard let host = store.host(id) else { return }
+            Task { if let why = await store.takeBack(host, now: now) { showWindow(); show(why, warning: true) } }
         case let .switchAccount(key):
             // La fenêtre devant : la page du relais s'y pose.
             guard let account = accounts.account(key) else { return }
@@ -809,7 +825,7 @@ enum DemoRemote {
             let shots = parts.count > 3 ? parts[3] : nil
             menuBar.menu.appearance = appearance
             track(menuBar.menu, seconds: seconds, keys: keys, shots: shots)
-            menuBar.item.button?.performClick(nil)
+            menuBar.openMenu()
         case "submenu":
             // submenu:<ordinateur>[/<ligne du sous-menu>]:<secondes>[:<préfixe des PNG>] : le sous-menu seul, sous l'icône.
             menuBar.render()
@@ -832,22 +848,9 @@ enum DemoRemote {
             menuBar.render()
             let text = MenuContent.text(MenuContent.entries(app)) + "\n"
             try? text.write(toFile: parts[1], atomically: true, encoding: .utf8)
-        case "icons":
-            // icons:<dossier> : l'icône éteinte et allumée, à 1x et 2x.
-            for (name, lit) in [("off", false), ("lit", true)] {
-                let image = MenuBarIcon.image(lit: lit)
-                for scale in [1, 2] {
-                    let px = 18 * scale
-                    guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8, samplesPerPixel: 4,
-                                                     hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { continue }
-                    rep.size = image.size
-                    NSGraphicsContext.saveGraphicsState()
-                    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-                    image.draw(in: NSRect(origin: .zero, size: image.size))
-                    NSGraphicsContext.restoreGraphicsState()
-                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(parts[1])/icon-\(name)@\(scale)x.png"))
-                }
-            }
+        case "panel":
+            // panel : comme un clic sur l'icône.
+            if let button = menuBar.item.button { menuBar.panel.toggle(under: button) }
         case "state":
             let frame = menuBar.item.button?.window?.frame ?? .zero
             let top = (NSScreen.screens.first?.frame.height ?? 0) - frame.maxY

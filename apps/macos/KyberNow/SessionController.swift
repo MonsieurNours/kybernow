@@ -514,6 +514,10 @@ final class SessionController: NSObject, ObservableObject {
     var micOn: Bool { mic.lit }
     /// Un invité que l'hôte ne laisse pas parler n'a pas la puce (docs/link-ui.md, « Partage »).
     var micShown: Bool { mic.shown }
+    /// Le micro part vers l'ordinateur : aucun son de l'interface.
+    var sendsMicrophone: Bool { micShown && micOn && mic.reason == nil }
+    /// L'image est à l'écran, jusqu'à ce qu'elle se referme.
+    var showsPicture: Bool { revealedAt != nil && isLive && phase != .ending }
 
     private func refreshMic() { mic = micUI.view(shortcut: "⌃⌥⌘V", guest: isGuest) }
 
@@ -548,6 +552,7 @@ final class SessionController: NSObject, ObservableObject {
     }
 
     private func applyMicrophone(_ on: Bool) {
+        if on { UISounds.shared.hush() }
         commit { $0.settings.microphone = on }
         micUI.set(on)
         refreshMic()
@@ -989,6 +994,7 @@ final class SessionController: NSObject, ObservableObject {
         stageDark = AppModel.shared.appearance == .dark || (AppModel.shared.appearance == .system && NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
         let picture = isVisitor ? nil : store.imagery.cgImage(host.id)
         stageHasPicture = picture != nil
+        scene.owner = self
         scene.stage = { [weak self] in self?.videoArea }
         scene.onGone = { [weak self] in
             guard let self, self.phase == .streaming else { return }
@@ -1865,6 +1871,9 @@ final class SessionController: NSObject, ObservableObject {
     private func answerDialog(_ key: PadKey) {
         // Le premier geste montre où l'on est ; le suivant agit.
         guard padMode else { padMode = true; return }
+        // Cran : seulement si le choix a bougé.
+        let before = deck.current
+        defer { if deck.current != before { UISounds.shared.play(.notch) } }
         switch key {
         case .left: deck.move(-1, 0)
         case .right: deck.move(1, 0)
@@ -2153,6 +2162,8 @@ final class SessionController: NSObject, ObservableObject {
                     Lend.leave(loan)
                     return
                 }
+                // L'hôte a dit oui.
+                if self.awaited { UISounds.shared.play(.key) }
                 self.loan = loan
                 self.host.name = LendText.computerOf(loan.host)
                 self.window?.title = self.title
@@ -2740,7 +2751,7 @@ final class SessionController: NSObject, ObservableObject {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) { [weak self] in
                 withAnimation(.easeOut(duration: 0.24)) { self?.endReady = true }
             }
-            scene.close(last: last) { [weak self] in self?.finish() }
+            scene.close(last: last, broken: droppedAt != nil) { [weak self] in self?.finish() }
         } else {
             // Annulée avant l'image : l'accueil revient tout de suite, tel qu'il était.
             DispatchQueue.main.async { [weak self] in self?.finish() }
@@ -2814,7 +2825,9 @@ final class SessionController: NSObject, ObservableObject {
     /// Une demande vient d'arriver pendant la session : l'avis bref « {prénom}
     /// demande à rejoindre. » (6 s ; la barre, ouverte, montre déjà la pastille).
     private func requestArrived(_ request: ShareGuest) {
-        guard isLive, phase != .ending, panel != .share else { return }
+        guard isLive, phase != .ending else { return }
+        UISounds.shared.knock(request.id, person: request.name, borrows: false, host: host)
+        guard panel != .share else { return }
         showHint(.request(request), after: 0, for: 14)
     }
 
@@ -3231,6 +3244,7 @@ final class SessionController: NSObject, ObservableObject {
     /// haut à droite, deux minutes au plus ; l'image et le clavier restent à l'hôte.
     private func lendRequestArrived(_ request: LendRequest) {
         guard isLive, phase != .ending else { return }
+        if !request.slot { UISounds.shared.knock(request.id, person: request.name, borrows: true, host: host) }
         lendAsked = request
         Self.announce(request.slot ? LendText.slotStarts(request.name) : LendText.wantsToBorrow(request.name) + " " + lendWords("ifYouAcceptYourSession"))
     }
@@ -3277,6 +3291,14 @@ final class SessionController: NSObject, ObservableObject {
     /// invité voit la pastille, sans action.
     var canToggleRecording: Bool { !isVisitor && isLive && phase != .ending && recordingShown != nil }
 
+    /// Clap : l'enregistrement demandé d'ici a vraiment commencé, une fois.
+    private var claps = false
+    private func clapped() {
+        guard claps, recording?.active == true else { return }
+        claps = false
+        UISounds.shared.play(.clap)
+    }
+
     /// L'état change (jamais pour le temps qui passe) ; l'avis du cœur
     /// (« Enregistrement lancé sur l'ordinateur. »…) en capsule, comme le partage.
     private func recordingChanged(_ state: RecordingState, notice: String?) {
@@ -3286,6 +3308,7 @@ final class SessionController: NSObject, ObservableObject {
         }
         let changed = state != recording
         recording = state
+        clapped()
         // Le menu Session (« Enregistrer la session », ⌃⌥⌘R) se relit.
         if changed { AppModel.shared.sessions.objectWillChange.send() }
         if let notice, !notice.isEmpty { showHint(.notice(notice, state.active ? .rec : isGuest ? .oeil : .ok), after: 0, for: 5) }
@@ -3304,6 +3327,7 @@ final class SessionController: NSObject, ObservableObject {
         guard let console = store.console(for: host) else { return }
         let record = !state.active
         recordingBusy = true
+        claps = record
         Task { [weak self] in
             do {
                 let now = try await console.recording(deviceId: ConsoleClient.thisDeviceID, record: record)
@@ -3312,11 +3336,13 @@ final class SessionController: NSObject, ObservableObject {
                 // L'état tout de suite ; l'avis vient du signe de vie suivant (le cœur).
                 if let now, now.available, self.isLive, now != self.recording {
                     self.recording = now
+                    self.clapped()
                     AppModel.shared.sessions.objectWillChange.send()
                 }
             } catch {
                 guard let self else { return }
                 self.recordingBusy = false
+                self.claps = false
                 let text = (error as? RecordingFailure)?.message ?? error.localizedDescription
                 KyberLog.app.notice("enregistrement refusé : \(text, privacy: .public)")
                 if !text.isEmpty, self.isLive { self.showHint(.notice(text, .rec), after: 0, for: 6) }
@@ -3544,7 +3570,8 @@ final class SessionController: NSObject, ObservableObject {
         scene.isHidden = false
         inside = false
         steps.stop()
-        scene.trouble()
+        // Une fin annoncée (inactivité, prêt repris, partage arrêté) n'est pas une panne.
+        scene.trouble(revealedAt != nil && (idleEnded != nil || shareEndText != nil || lendEndText != nil) ? .back : .snag)
         defer { updateCompositing() }
         if let idleEnded, !isBorrower {
             problem = .ended(name, sentence: idleEnded.text, lead: nil, actions: (idleEnded.comeBack.map { [HomeAction(id: "back", title: $0, kind: .primary) { [weak self] in self?.comeBackIdle() }] } ?? []) + [home])

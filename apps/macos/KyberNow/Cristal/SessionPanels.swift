@@ -85,11 +85,14 @@ struct PicturePanel: View {
     let close: () -> Void
     let act: (PictureAction) -> Void
     @Environment(\.kn) private var kn
+    @Environment(\.sessionTouch) private var touch
 
     static let profiles: [(icon: KN.Icon, name: String)] = [(.pad, "game"), (.texte, "desktop"), (.max, "max"), (.auto, "auto")]
+    @Environment(\.knUnit) private var u
 
     var body: some View {
-        SessionPanel(title: t("panel.pictureAndQuality"), under: narrow ? (facts.restarting ? t("common.thePictureIsRestarting") : facts.received.joined(separator: " · ")) : nil,
+        let narrow = narrow || touch != nil
+        return SessionPanel(title: t("panel.pictureAndQuality"), under: narrow ? (facts.restarting ? t("common.thePictureIsRestarting") : facts.received.joined(separator: " · ")) : nil,
                      width: narrow ? 420 : 855, maxHeight: maxHeight, close: close) {
             if narrow {
                 VStack(alignment: .leading, spacing: 0) {
@@ -97,17 +100,18 @@ struct PicturePanel: View {
                     settings
                 }
             } else {
-                HStack(alignment: .top, spacing: 30) {
+                HStack(alignment: .top, spacing: 30 * u) {
                     VStack(alignment: .leading, spacing: 0) {
                         profiles.knPiece()
                         if facts.changed > 0 { custom.knPiece() }
-                        ReceivedBox(items: facts.received, restarting: facts.restarting).padding(.top, 15).knPiece()
+                        ReceivedBox(items: facts.received, restarting: facts.restarting).padding(.top, 15 * u).knPiece()
                     }
                     .frame(width: 255)
                     settings
                 }
             }
         }
+        .environment(\.sessionTight, touch?.short == true)
     }
 
     private var profiles: some View {
@@ -115,23 +119,23 @@ struct PicturePanel: View {
             ForEach(Array(Self.profiles.enumerated()), id: \.offset) { i, p in
                 let on = facts.profile == i && facts.changed == 0
                 KNPressable(action: { act(.profile(i)) }, radius: 8, focusGap: -3) { s in
-                    HStack(alignment: .top, spacing: 12) {
-                        KNIcon(p.icon, side: 20.1, color: on ? .white : SessionInk.quiet).padding(.top, 0.3)
+                    HStack(alignment: .top, spacing: 12 * u) {
+                        KNIcon(p.icon, side: 20.1 * u, color: on ? .white : SessionInk.quiet).padding(.top, 0.3 * u)
                         VStack(alignment: .leading, spacing: 0) {
                             KNText(t("profile.\(p.name)"), .custom(15, weight: 600, leading: 1.35), maxLines: 1)
                             KNText(r("profils.phrases.\(i)"), .custom(13.2, leading: 1.28), color: SessionInk.quiet)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 10.8).padding(.horizontal, 13.5)
+                    .padding(.vertical, 10.8 * u).padding(.horizontal, 13.5 * u)
                     .background {
                         if on {
                             RoundedRectangle(cornerRadius: 7).fill(SessionInk.chosen)
-                                .overlay(alignment: .leading) { kn.accent.frame(width: 2).padding(.vertical, 10.8) }
+                                .overlay(alignment: .leading) { kn.accent.frame(width: 2).padding(.vertical, 10.8 * u) }
                         } else if s.hover { RoundedRectangle(cornerRadius: 8).fill(SessionInk.soft) }
                     }
                     .overlay(alignment: .leading) {
-                        if facts.profile == i, facts.changed > 0 { DashedBar().frame(width: 2).padding(.vertical, 9) }
+                        if facts.profile == i, facts.changed > 0 { DashedBar().frame(width: 2).padding(.vertical, 9 * u) }
                     }
                 }
                 .accessibilityLabel(Text(verbatim: "\(t("profile.\(p.name)")). \(r("profils.phrases.\(i)"))"))
@@ -145,37 +149,37 @@ struct PicturePanel: View {
     /// Les profils sur une ligne, dans une fenêtre étroite.
     private var chips: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 4.5) {
+            HStack(spacing: 4.5 * u) {
                 ForEach(Array(Self.profiles.enumerated()), id: \.offset) { i, p in
                     let on = facts.profile == i && facts.changed == 0
                     KNPressable(action: { act(.profile(i)) }, radius: 8, focusGap: -3) { s in
-                        HStack(spacing: 5.52) {
-                            KNIcon(p.icon, side: 18.49, color: on ? .white : SessionInk.quiet)
+                        HStack(spacing: 5.52 * u) {
+                            KNIcon(p.icon, side: 18.49 * u, color: on ? .white : SessionInk.quiet)
                             KNText(t("profile.\(p.name)"), .custom(13.8, weight: 600, leading: 1.35), maxLines: 1)
                         }
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background(on ? SessionInk.chosen : SessionInk.soft, in: RoundedRectangle(cornerRadius: 8))
-                        .overlay(alignment: .bottom) { if on { kn.accent.frame(height: 2).padding(.horizontal, 8.3) } }
+                        .overlay(alignment: .bottom) { if on { kn.accent.frame(height: 2).padding(.horizontal, 8.3 * u) } }
                     }
                     .accessibilityLabel(Text(verbatim: t("profile.\(p.name)")))
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
-            if facts.changed > 0 { custom } else if let p = facts.profile {
-                KNText(r("profils.phrases.\(p)"), .custom(13.8, leading: 1.35), color: SessionInk.quiet).padding(.top, 6.9).padding(.bottom, 4.14)
+            if facts.changed > 0 { custom } else if let p = facts.profile, touch?.short != true {
+                KNText(r("profils.phrases.\(p)"), .custom(13.8, leading: 1.35), color: SessionInk.quiet).padding(.top, 6.9 * u).padding(.bottom, 4.14 * u)
             }
         }
     }
 
     private var custom: some View {
         let base = facts.profile.map { t("profile.\(Self.profiles[$0].name)") } ?? ""
-        return Flow(spacing: 8.1, line: 0) {
+        return Flow(spacing: 8.1 * u, line: 0) {
             // Réglé à la main avant la 0.90 : on ne sait pas d'où l'on est parti.
             KNText(base.isEmpty ? "*\(t("profile.custom"))*" : "*\(t("profile.custom"))* \(r("profils.depuis", ["p": base])), \(r(facts.changed > 1 ? "profils.ecart" : "profils.ecart1", ["x": "\(facts.changed)"]))",
                    .custom(13.5, leading: 1.35), color: SessionInk.quiet, wrap: .balance, bold: 600)
             if facts.profile != nil { PanelButton(title: r("profils.revenir", ["p": base]), icon: .retour, kind: .bare, small: true) { act(.back) } }
         }
-        .padding(.vertical, 5.4)
+        .padding(.vertical, 5.4 * u)
     }
 
     private var settings: some View {
@@ -203,16 +207,20 @@ struct PicturePanel: View {
             }
             wide(r("setting.def.label"), facts.definition) { act(.definition($0)) }
             if let s = facts.sizes { PanelStack(name: r("value.def.2")) { PanelChoice(label: r("value.def.2"), options: s.options, selection: s.selection, wide: true) { act(.size($0)) } } }
+            #if os(macOS)
             if let why = facts.fit { PanelRow(name: FollowShown.adapt, help: why) { PanelButton(title: t("taille.match")) { act(.fit) } } }
+            #endif
             wide(r("setting.hz.label"), facts.refresh) { act(.refresh($0)) }
             if let d = facts.displays { wide(r("setting.vus.label"), d) { act(.displays($0)) } }
-            PanelButton(title: t("common.allSettings"), icon: .reglages, kind: .bare) { act(.settings) }.padding(.top, 5.82).padding(.leading, -11.64)
+            PanelButton(title: t("common.allSettings"), icon: .reglages, kind: .bare) { act(.settings) }.padding(.top, 5.82 * u).padding(.leading, -11.64 * u)
         }
     }
 
     /// Une rangée à choix ; dans une fenêtre étroite, le choix passe dessous.
     @ViewBuilder private func wide(_ name: String, _ pick: PictureFacts.Pick<Int>, _ go: @escaping (Int) -> Void) -> some View {
-        if narrow, pick.options.count > 3 {
+        if touch != nil {
+            PanelStack(name: name, low: true) { PanelChoice(label: name, options: pick.options, selection: pick.selection, wide: true, pick: go) }
+        } else if narrow, pick.options.count > 3 {
             PanelStack(name: name) { PanelChoice(label: name, options: pick.options, selection: pick.selection, wide: true, pick: go) }
         } else {
             PanelRow(name: name) { PanelChoice(label: name, options: pick.options, selection: pick.selection, pick: go).fixedSize() }
@@ -244,12 +252,13 @@ struct ReceivedBox: View {
     @Environment(\.kn) private var kn
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var full = false
+    @Environment(\.knUnit) private var u
     var body: some View {
-        VStack(alignment: .leading, spacing: 4.515) {
+        VStack(alignment: .leading, spacing: 4.515 * u) {
             KNText(restarting ? t("common.thePictureIsRestarting") : t("common.youReceive"), .custom(13.5, weight: 560, width: 112, leading: 1.06), color: SessionInk.quiet)
-            Flow(spacing: 12.9, line: 2.58) { ForEach(items, id: \.self) { KNText($0, .figure(12.9), maxLines: 1).fixedSize() } }
+            Flow(spacing: 12.9 * u, line: 2.58 * u) { ForEach(items, id: \.self) { KNText($0, .figure(12.9), maxLines: 1).fixedSize() } }
         }
-        .padding(.top, 12.75).padding(.bottom, 13.5).padding(.horizontal, 13.5)
+        .padding(.top, 12.75 * u).padding(.bottom, 13.5 * u).padding(.horizontal, 13.5 * u)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.black.opacity(0.3), in: RoundedRectangle(cornerRadius: 8))
         .overlay(alignment: .bottomLeading) {
@@ -325,6 +334,7 @@ struct SoundPanel: View {
 private struct MicLevel: View {
     let level: Double
     @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
     var body: some View {
         HStack(alignment: .bottom, spacing: 3) {
             ForEach(0..<24, id: \.self) { i in
@@ -333,7 +343,7 @@ private struct MicLevel: View {
             }
         }
         .frame(height: 18)
-        .padding(.top, -1.5).padding(.bottom, 10.5)
+        .padding(.top, -1.5 * u).padding(.bottom, 10.5 * u)
         .animation(.linear(duration: 0.12), value: level)
         .accessibilityHidden(true)
     }
@@ -352,7 +362,14 @@ struct ControlsFacts {
         var features: [(name: String, note: String?, works: Bool)] = []
     }
     var keys: [Key]
-    var mouse: PictureFacts.Pick<Int>
+    /// Pavé tactile ou toucher direct (iPhone, iPad).
+    var touch: PictureFacts.Pick<Int>?
+    /// « Ouvrir le clavier tout seul ».
+    var autoKeyboard: PictureFacts.Toggle?
+    /// La manette à l'écran : complète ou simple.
+    var screenPad: PictureFacts.Pick<Int>?
+    var haptics: Bool?
+    var mouse: PictureFacts.Pick<Int>?
     var pen: PictureFacts.Pick<Int>?
     /// Face à un Mac : « Ctrl agit comme ⌘ ».
     var controlIsCommand: Bool?
@@ -365,10 +382,12 @@ struct ControlsFacts {
     var pads: [Pad]
     /// L'ordinateur ne crée pas les manettes.
     var padsRefused: String?
+    /// Un clavier ou une manette est là : la liste des raccourcis sert.
+    var shortcuts = true
 }
 
 enum ControlsAction {
-    case key(String), mouse(Int), pen(Int), controlIsCommand(Bool), immersive(Int), menu(Int), clipboard(Bool), padSeen(String, String), shortcuts
+    case key(String), touch(Int), autoKeyboard(Bool), screenPad(Int), haptics(Bool), mouse(Int), pen(Int), controlIsCommand(Bool), immersive(Int), menu(Int), clipboard(Bool), padSeen(String, String), shortcuts
 }
 
 struct ControlsPanel: View {
@@ -379,14 +398,18 @@ struct ControlsPanel: View {
     let act: (ControlsAction) -> Void
     @State var openPad: String?
     @Environment(\.kn) private var kn
+    @Environment(\.sessionTouch) private var finger
+    @Environment(\.knUnit) private var u
 
     var body: some View {
         SessionPanel(title: t("group.controls"), width: narrow ? 465 : 855, maxHeight: maxHeight, close: close,
-                     extra: { PanelButton(title: t("common.shortcuts"), icon: .aide, kind: .bare) { act(.shortcuts) } }) {
-            if narrow {
-                VStack(alignment: .leading, spacing: 18) { keys.knPiece(); rest }
+                     extra: { if facts.shortcuts { PanelButton(title: t("common.shortcuts"), icon: .aide, kind: .bare) { act(.shortcuts) } } }) {
+            if finger != nil {
+                VStack(alignment: .leading, spacing: 18 * u) { rest; keys.knPiece() }
+            } else if narrow {
+                VStack(alignment: .leading, spacing: 18 * u) { keys.knPiece(); rest }
             } else {
-                HStack(alignment: .top, spacing: 30) {
+                HStack(alignment: .top, spacing: 30 * u) {
                     keys.frame(width: 364.88).knPiece()
                     rest
                 }
@@ -397,7 +420,7 @@ struct ControlsPanel: View {
     private var keys: some View {
         VStack(alignment: .leading, spacing: 0) {
             KNText(t("common.keys"), .part).accessibilityAddTraits(.isHeader)
-            KNText(t("touches.sentToTheComputerEven"), .custom(13.5, leading: 1.35), color: SessionInk.quiet).padding(.top, 2.025).padding(.bottom, 10.8)
+            KNText(t("touches.sentToTheComputerEven"), .custom(13.5, leading: 1.35), color: SessionInk.quiet).padding(.top, 2.025 * u).padding(.bottom, 10.8 * u)
             Grid(horizontalSpacing: 1, verticalSpacing: 1) {
                 ForEach(Array(stride(from: 0, to: facts.keys.count, by: 2)), id: \.self) { i in
                     GridRow {
@@ -416,9 +439,9 @@ struct ControlsPanel: View {
         KNPressable(action: { act(.key(k.id)) }, radius: 4, focusGap: -3) { s in
             VStack(alignment: .leading, spacing: 0) {
                 KNText(k.name, .custom(14.4, weight: 600, leading: 1.22), maxLines: 1)
-                KNText(k.does, .custom(13.05, leading: 1.4023), color: SessionInk.quiet, maxLines: 1).offset(y: 0.65)
+                KNText(k.does, .custom(13.05, leading: 1.4023), color: SessionInk.quiet, maxLines: 1).offset(y: 0.65 * u)
             }
-            .padding(.horizontal, 12.75)
+            .padding(.horizontal, 12.75 * u)
             .frame(maxWidth: .infinity, minHeight: 54, maxHeight: 54, alignment: .leading)
             .background(s.pressed ? KN.color(0x343E48) : s.hover ? KN.color(0x202830) : KN.color(0x0C1117))
         }
@@ -427,11 +450,33 @@ struct ControlsPanel: View {
 
     private var rest: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PanelStack(name: t("common.mouse"), help: t("souris.autoSwitchesToTheGame"), ruled: false) {
-                PanelChoice(label: t("common.mouse"), options: facts.mouse.options, selection: facts.mouse.selection, wide: true) { act(.mouse($0)) }
+            if let touch = facts.touch {
+                PanelStack(name: t("common.touch"), help: t("toucher.touchpadTheWholeScreenMoves"), ruled: false) {
+                    PanelChoice(label: t("common.touch"), options: touch.options, selection: touch.selection, wide: true) { act(.touch($0)) }
+                }
+            }
+            if let k = facts.autoKeyboard {
+                PanelRow(name: t("common.openTheKeyboardAutomatically"), help: k.help, ruled: facts.touch != nil) { PanelSwitch(label: t("common.openTheKeyboardAutomatically"), on: k.on, enabled: k.enabled) { act(.autoKeyboard($0)) } }
+            }
+            if let pad = facts.screenPad {
+                PanelStack(name: t("common.onScreenController"), low: true) {
+                    PanelChoice(label: t("common.onScreenController"), options: pad.options, selection: pad.selection, wide: true) { act(.screenPad($0)) }
+                }
+            }
+            if let mouse = facts.mouse {
+                PanelStack(name: t("common.mouse"), help: t("souris.autoSwitchesToTheGame"), ruled: facts.touch != nil) {
+                    PanelChoice(label: t("common.mouse"), options: mouse.options, selection: mouse.selection, wide: true) { act(.mouse($0)) }
+                }
             }
             if let pen = facts.pen {
-                PanelRow(name: t("common.pen")) { PanelChoice(label: t("common.pen"), options: pen.options, selection: pen.selection) { act(.pen($0)) }.fixedSize() }
+                if finger != nil {
+                    PanelStack(name: t("common.pen"), low: true) { PanelChoice(label: t("common.pen"), options: pen.options, selection: pen.selection, wide: true) { act(.pen($0)) } }
+                } else {
+                    PanelRow(name: t("common.pen")) { PanelChoice(label: t("common.pen"), options: pen.options, selection: pen.selection) { act(.pen($0)) }.fixedSize() }
+                }
+            }
+            if let h = facts.haptics {
+                PanelRow(name: t("common.hapticFeedback")) { PanelSwitch(label: t("common.hapticFeedback"), on: h) { act(.haptics($0)) } }
             }
             if let c = facts.controlIsCommand {
                 PanelRow(name: t("common.ctrlActsAs"), help: t("ctrlCmd.copyPasteAndTheMacs")) { PanelSwitch(label: t("common.ctrlActsAs"), on: c) { act(.controlIsCommand($0)) } }
@@ -443,7 +488,7 @@ struct ControlsPanel: View {
             }
             if let menu = facts.menu {
                 PanelStack(name: t("common.sessionMenu")) {
-                    HStack(spacing: 7.5) {
+                    HStack(spacing: 7.5 * u) {
                         MenuPreview(bar: true, on: menu == 0, title: t("sessionMenu.topBar")) { act(.menu(0)) }
                         MenuPreview(bar: false, on: menu == 1, title: t("sessionMenu.floatingButton")) { act(.menu(1)) }
                     }
@@ -455,10 +500,10 @@ struct ControlsPanel: View {
             if !facts.pads.isEmpty || facts.padsRefused != nil {
                 VStack(alignment: .leading, spacing: 0) {
                     KNText(t("common.controllers"), .part).accessibilityAddTraits(.isHeader)
-                    if let no = facts.padsRefused { KNText(no, .custom(13.2, leading: 1.35), color: kn.warn).padding(.top, 9.24) }
+                    if let no = facts.padsRefused { KNText(no, .custom(13.2, leading: 1.35), color: kn.warn).padding(.top, 9.24 * u) }
                     ForEach(facts.pads) { pad in padRow(pad) }
                 }
-                .padding(.top, 13)
+                .padding(.top, 12 * u + 1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .overlay(alignment: .top) { PanelHair(ink: SessionInk.hair) }
             }
@@ -469,36 +514,36 @@ struct ControlsPanel: View {
         let open = openPad == pad.id
         return VStack(alignment: .leading, spacing: 0) {
             KNPressable(action: { withAnimation(.easeOut(duration: KN.Motion.expandOpen / 1000)) { openPad = open ? nil : pad.id } }, radius: 8, focusGap: -3) { s in
-                HStack(spacing: 12) {
-                    KNIcon(.pad, side: 20.1, color: SessionInk.quiet)
+                HStack(spacing: 12 * u) {
+                    KNIcon(.pad, side: 20.1 * u, color: SessionInk.quiet)
                     VStack(alignment: .leading, spacing: 0) {
                         KNText(pad.name, .rowName, maxLines: 1)
                         KNText(pad.detail, .custom(13.2, leading: 1.3), color: SessionInk.quiet, maxLines: 1)
                     }
                     .layoutPriority(1)
                     Spacer(minLength: 0)
-                    KNIcon(.bas, side: 19.1, color: SessionInk.quiet).rotationEffect(.degrees(open ? 180 : 0))
+                    KNIcon(.bas, side: 19.1 * u, color: SessionInk.quiet).rotationEffect(.degrees(open ? 180 : 0))
                 }
-                .padding(.vertical, 5.25).padding(.horizontal, 9)
+                .padding(.vertical, 5.25 * u).padding(.horizontal, 9 * u)
                 .frame(minHeight: 52)
                 .background(s.hover ? SessionInk.soft : .clear, in: RoundedRectangle(cornerRadius: 8))
             }
-            .padding(.horizontal, -9)
+            .padding(.horizontal, -9 * u)
             .accessibilityLabel(Text(verbatim: "\(pad.name), \(pad.detail)"))
             if open {
                 VStack(alignment: .leading, spacing: 0) {
                     if let seen = pad.seen {
-                        VStack(alignment: .leading, spacing: 5.25) {
+                        VStack(alignment: .leading, spacing: 5.25 * u) {
                             PanelLabel(name: t("common.controllerSeenByGames"), help: seen.help)
                             PanelChoice(label: t("common.controllerSeenByGames"), options: seen.options, selection: seen.selection, wide: true) { act(.padSeen(pad.id, $0)) }
                         }
-                        .padding(.top, 1.5).padding(.bottom, 7.5)
+                        .padding(.top, 1.5 * u).padding(.bottom, 7.5 * u)
                         FeatureList(features: pad.features)
                     } else {
-                        KNText(t("gamepadView.gamesSeeItAsAn"), .custom(13.8, leading: 1.35), color: SessionInk.quiet).padding(.top, 6.9).padding(.bottom, 4.14)
+                        KNText(t("gamepadView.gamesSeeItAsAn"), .custom(13.8, leading: 1.35), color: SessionInk.quiet).padding(.top, 6.9 * u).padding(.bottom, 4.14 * u)
                     }
                 }
-                .padding(.bottom, 7.5)
+                .padding(.bottom, 7.5 * u)
                 .transition(.opacity)
             }
         }
@@ -508,8 +553,9 @@ struct ControlsPanel: View {
 private struct FeatureList: View {
     let features: [(name: String, note: String?, works: Bool)]
     @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
     var body: some View {
-        Grid(alignment: .leading, horizontalSpacing: 15, verticalSpacing: 0) {
+        Grid(alignment: .leading, horizontalSpacing: 15 * u, verticalSpacing: 0) {
             ForEach(Array(stride(from: 0, to: features.count, by: 2)), id: \.self) { i in
                 GridRow {
                     item(features[i])
@@ -517,13 +563,13 @@ private struct FeatureList: View {
                 }
             }
         }
-        .padding(.top, 3).padding(.bottom, 4.5)
+        .padding(.top, 3 * u).padding(.bottom, 4.5 * u)
     }
     private func item(_ f: (name: String, note: String?, works: Bool)) -> some View {
-        HStack(spacing: 7.755) {
-            KNIcon(f.works ? .ok : .non, side: 16.25, color: f.works ? kn.ok : SessionInk.quiet)
+        HStack(spacing: 7.755 * u) {
+            KNIcon(f.works ? .ok : .non, side: 16.25 * u, color: f.works ? kn.ok : SessionInk.quiet)
             KNText(f.name, .custom(14.1, leading: 1.35), color: f.works ? kn.text : SessionInk.quiet, maxLines: 1).fixedSize()
-            if let note = f.note { KNText(note, .custom(12.97, leading: 1.35), color: SessionInk.quiet, maxLines: 1).padding(.leading, -3.8) }
+            if let note = f.note { KNText(note, .custom(12.97, leading: 1.35), color: SessionInk.quiet, maxLines: 1).padding(.leading, -3.8 * u) }
         }
         .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -537,9 +583,10 @@ private struct MenuPreview: View {
     let title: String
     let action: () -> Void
     @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
     var body: some View {
         KNPressable(action: action, radius: 8, focusGap: -3) { s in
-            VStack(spacing: 6.28) {
+            VStack(spacing: 6.28 * u) {
                 Canvas { ctx, _ in
                     func path(_ p: [CGPoint]) -> Path { var q = Path(); q.addLines(p); q.closeSubpath(); return q }
                     let frame = Path(CGRect(x: 0.5, y: 0.5, width: 103, height: 61))
@@ -560,7 +607,7 @@ private struct MenuPreview: View {
                 .frame(width: 104, height: 62)
                 KNText(title, .custom(13.95, weight: 560, leading: 1.35), color: on || s.hover ? .white : SessionInk.quiet, maxLines: 1)
             }
-            .padding(.top, 9.765).padding(.bottom, 7.67)
+            .padding(.top, 9.765 * u).padding(.bottom, 7.67 * u)
             .frame(maxWidth: .infinity)
             .background(on ? SessionInk.chosen : .clear, in: RoundedRectangle(cornerRadius: 8))
             .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(on ? kn.accent : SessionInk.line, lineWidth: on ? 2 : 1) }
@@ -600,31 +647,37 @@ struct ComputerPanel: View {
     let close: () -> Void
     let act: (ComputerAction) -> Void
     @Environment(\.kn) private var kn
+    @Environment(\.sessionTouch) private var touch
+    @Environment(\.knUnit) private var u
 
     var body: some View {
         SessionPanel(title: facts.name, maxHeight: maxHeight, close: close) {
             VStack(alignment: .leading, spacing: 0) {
                 if !facts.displays.isEmpty || Available.extraDisplay {
                     KNText(t("displays.displayShown"), .part).knPiece().accessibilityAddTraits(.isHeader)
-                    DisplayRow {
+                    DisplayRow(gap: 9 * u) {
                         ForEach(Array(facts.displays.enumerated()), id: \.element.id) { i, d in display(d, first: i == 0) }
                         if Available.extraDisplay { addDisplay }
                     }
-                    .padding(.top, 9).padding(.bottom, 15).knPiece()
+                    .padding(.top, 9 * u).padding(.bottom, 15 * u).knPiece()
                 }
                 if !facts.offers.isEmpty {
-                    Flow(spacing: 7.5, line: 7.5) { ForEach(facts.offers, id: \.id) { o in PanelButton(title: o.title) { act(.offer(o.id)) } } }.padding(.bottom, 9)
+                    Flow(spacing: 7.5 * u, line: 7.5 * u) { ForEach(facts.offers, id: \.id) { o in PanelButton(title: o.title) { act(.offer(o.id)) } } }.padding(.bottom, 9 * u)
                 }
                 if Available.handoff {
-                    PanelRow(name: t("continueOn.continueOn"), help: t("continueOn.yourSessionOrJustOne")) { PanelButton(title: t("continueOn.choose")) { act(.elsewhere) } }
+                    if touch != nil {
+                        PanelStack(name: t("continueOn.continueOn"), help: t("continueOn.yourSessionOrJustOne"), low: true) { PanelButton(title: t("continueOn.choose"), wide: true) { act(.elsewhere) } }
+                    } else {
+                        PanelRow(name: t("continueOn.continueOn"), help: t("continueOn.yourSessionOrJustOne")) { PanelButton(title: t("continueOn.choose")) { act(.elsewhere) } }
+                    }
                 }
                 if !facts.others.isEmpty {
-                    KNText(t("displays.yourOtherComputers"), .part).knPiece().accessibilityAddTraits(.isHeader).padding(.top, Available.handoff ? 16.5 : 0)
-                    VStack(spacing: 0) { ForEach(Array(facts.others.enumerated()), id: \.element.id) { i, o in other(o, ruled: i > 0).knPiece() } }.padding(.top, 5.25)
-                    if facts.full { KNText(t("displays.fourComputersAtMostAt"), .custom(13.2, leading: 1.35), color: SessionInk.quiet).padding(.top, 9.24) }
+                    KNText(t("displays.yourOtherComputers"), .part).knPiece().accessibilityAddTraits(.isHeader).padding(.top, Available.handoff ? 16.5 * u : 0)
+                    VStack(spacing: 0) { ForEach(Array(facts.others.enumerated()), id: \.element.id) { i, o in other(o, ruled: i > 0).knPiece() } }.padding(.top, 5.25 * u)
+                    if facts.full { KNText(t("displays.fourComputersAtMostAt"), .custom(13.2, leading: 1.35), color: SessionInk.quiet).padding(.top, 9.24 * u) }
                 }
                 PanelButton(title: t("displays.yourComputer"), icon: .reglages, kind: .bare) { act(.settings) }
-                    .padding(.top, facts.full ? 15 : facts.others.isEmpty ? 0 : 4.5).padding(.leading, facts.full ? 0 : -12).padding(.bottom, facts.full ? 0 : -6)
+                    .padding(.top, (facts.full ? 15 : facts.others.isEmpty ? 0 : 4.5) * u).padding(.leading, facts.full ? 0 : -12 * u).padding(.bottom, facts.full ? 0 : -6 * u)
             }
         }
     }
@@ -636,7 +689,7 @@ struct ComputerPanel: View {
                 KNText(d.name, .custom(15, weight: 600, leading: 1.2), maxLines: 1)
                 KNText(d.size, .figure(12), color: SessionInk.quiet, maxLines: 1)
             }
-            .frame(maxWidth: .infinity, minHeight: first ? 90 : 72, maxHeight: first ? 90 : 72)
+            .frame(maxWidth: .infinity, minHeight: (first ? 90 : 72) * u, maxHeight: (first ? 90 : 72) * u)
             // Le repère passe sous la vitre de l'écran, comme dans les maquettes.
             .background {
                 let shape = RoundedRectangle(cornerRadius: 6)
@@ -647,27 +700,27 @@ struct ComputerPanel: View {
                 }
             }
         }
-        .layoutValue(key: DisplayRow.Share.self, value: first ? (120, 1.3) : (96, 1))
+        .layoutValue(key: DisplayRow.Share.self, value: first ? (120 * u, 1.3) : (96 * u, 1))
         .accessibilityLabel(Text(verbatim: "\(d.name), \(d.size)"))
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var addDisplay: some View {
         KNPressable(action: { act(.addDisplay) }, radius: 6, focusGap: 2) { s in
-            VStack(spacing: 2.76) {
-                KNIcon(.plus, side: 18.49, color: s.hover ? .white : kn.textSecond)
+            VStack(spacing: 2.76 * u) {
+                KNIcon(.plus, side: 18.49 * u, color: s.hover ? .white : kn.textSecond)
                 KNText(t("displays.addADisplay"), .custom(13.8, weight: 560, leading: 1.2), color: s.hover ? .white : kn.textSecond, align: .center)
             }
-            .padding(.horizontal, 5.6)
-            .frame(maxWidth: .infinity, minHeight: 66.24, maxHeight: 66.24)
+            .padding(.horizontal, 5.6 * u)
+            .frame(maxWidth: .infinity, minHeight: 66.24 * u, maxHeight: 66.24 * u)
             .background(s.hover ? SessionInk.soft : .clear, in: RoundedRectangle(cornerRadius: 6))
             .overlay { RoundedRectangle(cornerRadius: 6).inset(by: 0.5).stroke(KN.color(KN.Fixed.sessionLine, 0.4), style: StrokeStyle(lineWidth: 1, dash: [3, 3])) }
         }
-        .layoutValue(key: DisplayRow.Share.self, value: (82.8, 1))
+        .layoutValue(key: DisplayRow.Share.self, value: (82.8 * u, 1))
     }
 
     private func other(_ o: ComputerFacts.Other, ruled: Bool) -> some View {
-        HStack(spacing: 13.5) {
+        HStack(spacing: 13.5 * u) {
             KNMiniBlock(side: 42, alive: o.alive).environment(\.kn, kn.with(tint: o.tint))
             VStack(alignment: .leading, spacing: 0) {
                 KNText(o.name, .custom(15, weight: 600, leading: 1.25), maxLines: 1)
@@ -685,7 +738,7 @@ struct ComputerPanel: View {
 /// Les écrans côte à côte, posés sur la même ligne : chacun sa base et sa part du reste.
 private struct DisplayRow: Layout {
     struct Share: LayoutValueKey { static let defaultValue: (base: CGFloat, grow: CGFloat) = (96, 1) }
-    private let gap: CGFloat = 9
+    let gap: CGFloat
     private func widths(_ subviews: Subviews, _ width: CGFloat) -> [CGFloat] {
         let s = subviews.map { $0[Share.self] }, rest = width - gap * CGFloat(max(0, s.count - 1)) - s.reduce(0) { $0 + $1.base }
         let grow = s.reduce(0) { $0 + $1.grow }

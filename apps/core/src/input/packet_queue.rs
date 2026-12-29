@@ -141,6 +141,14 @@ impl PacketQueue {
         self.send_locked(&mut self.inner.lock().unwrap(), packet, kind)
     }
 
+    /// Mouvement d'une manette (jusqu'à 250 par seconde) : comme
+    /// [`Self::send`], sans compter ni noter un refus. Réseau coupé, le
+    /// journal n'aurait plus que cela.
+    pub fn send_quietly(&self, packet: OwnedPacket) -> bool {
+        let inner = self.inner.lock().unwrap();
+        !inner.stopped && inner.backlog.is_empty() && self.sink.consume(packet)
+    }
+
     fn send_locked(&self, inner: &mut Inner, packet: OwnedPacket, kind: &'static str) -> bool {
         if inner.stopped || !inner.backlog.is_empty() {
             drop(packet);
@@ -388,7 +396,13 @@ pub(crate) mod tests {
                 format!("stylet {} sur {} {state}", pen.x, pen.display_id)
             }
             InputType::ControlEvent => "relâchement général".into(),
-            InputType::GamepadControl => format!("{:?}", kynput_rs::GamepadControl::from_packet(&p).unwrap()),
+            // L'API C de kynput ne relit que le numéro d'un branchement : les
+            // identifiants se lisent dans le paquet lui-même.
+            InputType::GamepadControl => {
+                let whole = format!("{p:?}");
+                let inside = whole.split_once("GamepadControl(").and_then(|(_, r)| r.rsplit_once(") }")).map(|(r, _)| r.to_string());
+                inside.unwrap_or(whole)
+            }
             InputType::GamepadEvent => {
                 if let Some(GamepadEvent::Button { id, type_, pressed }) = GamepadEvent::from_packet(&p) {
                     return format!("manette {id} {type_:?} {}", state(pressed, "e", "e"));
@@ -397,6 +411,7 @@ pub(crate) mod tests {
                 assert!(unsafe { sys::kynput_gamepad_axis_from_packet(p.to_ptr(), &mut a) });
                 format!("axe {} {} {}", a.id, a.type_, a.value)
             }
+            InputType::GamepadExtra => format!("{:?}", kynput_rs::GamepadExtra::from_packet(&p).unwrap()),
             other => format!("{other:?}"),
         }
     }

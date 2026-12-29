@@ -84,6 +84,10 @@ final class AppModel: ObservableObject {
     weak var homeWindow: NSWindow?
     /// Préférences de l'app (celles de la démonstration à part).
     let defaults: UserDefaults
+    /// Le tout premier lancement (Cristal/PremierLancement.swift).
+    let firstRun: FirstRun
+    /// Les ordinateurs vus sur ce réseau.
+    let found = FoundComputers()
     /// Notifications du système (Notifications.swift).
     let notifier = Notifier()
     /// Délégué de la fenêtre de l'accueil (fermer la cache), gardé ici : la fenêtre n'en garde qu'une référence faible.
@@ -103,6 +107,9 @@ final class AppModel: ObservableObject {
         #endif
     }()
 
+    /// Jamais ouverte sur ce Mac : ni ordinateur, ni console, ni compte, ni Bienvenue déjà vue.
+    var neverUsed: Bool { store.hosts.isEmpty && playstation.consoles.isEmpty && borrowed.computers.isEmpty && welcome.neverSeen }
+
     private init() {
         // Le cœur Rust : son journal dans le journal unifié, la langue de l'app.
         Core.install()
@@ -120,9 +127,11 @@ final class AppModel: ObservableObject {
         autoTest = AutoTestModel(store: store)
         defaults = Self.demo ? (UserDefaults(suiteName: AppSpace.demoSuite) ?? .standard) : .standard
         welcome = WelcomeStore(accounts: accounts, defaults: defaults, demo: Self.demo)
+        firstRun = FirstRun(defaults: defaults, demo: Self.demo)
         appearance = defaults.string(forKey: Self.appearanceKey).flatMap(KNAppearance.init(rawValue:)) ?? .dark
         // Les consoles passent hors de chez soi par une Station qui les voit (docs/relais.md).
         playstation.attach(hosts: store)
+        playstation.woke = { _ in UISounds.shared.play(.lamp) }
         playstation.forgetPicture = { [store] in store.imagery.forget(.console($0)) }
         // L'écran du test du profil Auto : celui de la fenêtre de l'accueil, comme « Comme cet écran ».
         autoTest.screen = { [weak self] host in
@@ -137,6 +146,7 @@ final class AppModel: ObservableObject {
         accounts.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers)
         accounts.onNotice = { [weak self] in self?.show($0) }
         welcome.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers)
+        firstRun.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers)
         store.onLendView = { [weak self] id, view in
             guard let self, lending?.id == id else { return }
             lendModel?.heartbeat(view)
@@ -175,11 +185,14 @@ final class AppModel: ObservableObject {
 
     /// Ajouter un ordinateur : la liste, ou tout de suite celui-là.
     func add(link: Candidate? = nil) {
+        // Les étapes du tout premier lancement mènent déjà aux ordinateurs.
+        if link == nil, firstRun.page != nil { return showWindow() }
         enter()
         if let link { journey.choose(link) } else { journey.add() }
     }
 
     func addConsole() {
+        if firstRun.page != nil { return showWindow() }
         if welcome.showing { welcome.finish() }
         route = .home
         addingConsole = true
@@ -197,10 +210,17 @@ final class AppModel: ObservableObject {
         journey.signIn(relay)
     }
 
+    /// « Utiliser un autre relais », du premier lancement.
+    func anotherRelay() {
+        enter()
+        journey.anotherRelay()
+    }
+
     /// Un parcours commence : l'accueil devant, rien par-dessus (aussi pendant les
     /// sessions). La bienvenue le cacherait : elle est finie.
     private func enter() {
         if welcome.showing { welcome.finish() }
+        firstRun.leave()
         route = .home
         homePage = .home
         addingConsole = false

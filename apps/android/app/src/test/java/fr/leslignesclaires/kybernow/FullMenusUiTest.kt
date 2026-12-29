@@ -1,5 +1,18 @@
 package fr.leslignesclaires.kybernow
 
+import fr.leslignesclaires.kybernow.update.UpdateState
+import fr.leslignesclaires.kybernow.ui.settings.AppSettingsState
+import fr.leslignesclaires.kybernow.ui.settings.AppSettingsContent
+import fr.leslignesclaires.kybernow.ui.settings.AppSettingsActions
+import fr.leslignesclaires.kybernow.model.AudioOutput
+import fr.leslignesclaires.kybernow.core.AccountSummary
+import fr.leslignesclaires.kybernow.ui.AutoTestState
+import fr.leslignesclaires.kybernow.ui.AutoTestPanel
+import fr.leslignesclaires.kybernow.ui.AutoTestActions
+import fr.leslignesclaires.kybernow.model.AutoStep
+import fr.leslignesclaires.kybernow.model.AutoChoice
+import fr.leslignesclaires.kybernow.ui.cristal.Appearance
+import fr.leslignesclaires.kybernow.ui.AppFrame
 import fr.leslignesclaires.kybernow.session.bar.Panel
 import android.app.Application
 import androidx.activity.ComponentActivity
@@ -73,7 +86,6 @@ import fr.leslignesclaires.kybernow.ui.StationTask
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsActions
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsContent
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsState
-import fr.leslignesclaires.kybernow.ui.settings.Rubric
 import fr.leslignesclaires.kybernow.ui.welcome.WelcomeActions
 import fr.leslignesclaires.kybernow.ui.welcome.WelcomeContent
 import fr.leslignesclaires.kybernow.ui.welcome.WelcomeUi
@@ -260,12 +272,25 @@ class FullMenusUiTest(private val size: String, private val qualifiers: String, 
                 mapOf("a" to StationTask.Confirm(StationAction.UPDATE, "Pixel de Jean-Christophe")), StationNoticeActions({ _, _ -> }, {}, {}),
             )
         }
+        val steps = listOf("Liaison" to "Par le relais", "Latence au repos" to "24 ms · gigue 12 ms", "Débit vers cet appareil" to "2 350 Mbit/s", "Décodage de cet appareil" to "PyroWave 4K : 180 images/s", "Encodeur de l'ordinateur" to null)
+            .mapIndexed { i, (n, m) -> AutoStep("$i", n, if (m != null) AutoStep.State.DONE else AutoStep.State.RUNNING, m) }
+        val proposed = listOf(AutoChoice("codec", "Format vidéo", "PyroWave", "relié par câble, et le réseau le porte"), AutoChoice("reliable", "Quand une image se perd", "Fiable", "réseau irrégulier"))
+        for ((n, st) in listOf("etapes" to AutoTestState("a", "PC-DE-MATTHIEU", steps), "propose" to AutoTestState("a", "PC-DE-MATTHIEU", steps, "{}", proposed), "echec" to AutoTestState("a", "PC-DE-MATTHIEU", steps, error = "Le test n'a pas pu joindre PC-DE-MATTHIEU.")))
+            check("test-auto-$n") { AppFrame(form, Appearance.DARK) { AutoTestPanel(st, AutoTestActions({}, {}, {}), live = false) } }
+        val app = AppSettingsState(
+            "auto", "SM-X910 de Jean-Christophe", "Android 16", home().decoders, home().screen, AudioOutput("Ampli du salon de Jean-Christophe", 0, 8, false), UpdateState.Available("0.90.1", "", "", 67_000_000), true, "0.90.0",
+            listOf(AccountSummary("a", "Jean-Christophe", "jean-christophe.martin@exemple.org", "share.kybernow.app", ""), AccountSummary("b", "Studio Méridien", "jc@meridien.exemple", "relais.exemple.org", "")),
+            mics = if (form == FormFactor.TV) null else listOf("a" to "Casque USB de studio", "b" to "Micro du téléphone"), deviceCode = "7F3A-09C2",
+            shortcuts = ShortcutsFixtures.texts(if (form == FormFactor.TV) "reglages_androidtv" else "reglages_android", if (fr) "fr" else "en"),
+            shortcutKeys = ShortcutsFixtures.sheet(if (form == FormFactor.TV) "reglages_androidtv" else "reglages_android", if (fr) "fr" else "en").sections.first { it.id == "keyboard" },
+        )
+        for (r in listOf(null, "comptes", "general", "appareil", "raccourcis", "majapp", "apropos")) if (form != FormFactor.TV || r != "majapp") check("app-$r") { AppFrame(form, Appearance.DARK) { AppSettingsContent(app, AppSettingsActions({}, {}, {}, {}, {}), start = r) } }
         val h = home()
-        for (r in listOf(Rubric.PICTURE, Rubric.STATS)) check("reglages-$r") {
-            HostSettingsContent(
+        for (r in listOf(null, "image", "son", "commandes", "connexion", "ecrans", "maj", "fiche")) check("reglages-$r") {
+            AppFrame(form, Appearance.DARK) { HostSettingsContent(
                 HostSettingsState(h.hosts[0], HostStatus(true), h.screen, h.decoders, "https://192.168.1.20:41234/", null, null, System.currentTimeMillis()),
-                HostSettingsActions({}, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {}, {}), start = r, only = r,
-            )
+                HostSettingsActions({}, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {}, {}), start = r,
+            ) }
         }
     }
 
@@ -275,8 +300,8 @@ class FullMenusUiTest(private val size: String, private val qualifiers: String, 
     private lateinit var input: InputModeManager
 
     /** Le nom d'un élément, sans le temps de l'enregistrement, qui avance. */
-    private fun name(n: SemanticsNode): String = n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" / ") { it.text }?.replace(Regex("\\d\\d:\\d\\d"), "…")
-        ?: n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" / ")?.replace(Regex("\\d\\d:\\d\\d"), "…") ?: "?"
+    private fun name(n: SemanticsNode): String = (n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" / ")?.takeIf { it.isNotEmpty() }
+        ?: n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" / ") { it.text } ?: "?").replace(Regex("\\d\\d:\\d\\d"), "…")
 
     /**
      * Tout ce que les flèches atteignent à partir de « Reprendre » : depuis chaque élément, les quatre directions. Le
