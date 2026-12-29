@@ -274,6 +274,8 @@ extension SessionController {
                          tint: h.crystal, alive: state.online != false || state.waking,
                          action: here ? t("displays.show") : busy ? nil : state.online == false ? (store.canWake(h) ? t("displays.wake") : nil) : open.isFull ? nil : t("displays.open"))
         }, full: open.isFull)
+        facts.canAdd = canAddDisplay && addedDisplay == nil
+        if let a = addedDisplay, a.stage == .open { facts.added = (a.name, t("side.\(a.place.rawValue)")) }
         if let o = screenOffer { facts.offers.append(("adapt", t("displays.sizedForThisScreen") + " · " + LinkFormat.dims(o.width, o.height))) }
         if let o = modeRestoreOffer { facts.offers.append(("restore", o)) }
         return facts
@@ -283,7 +285,9 @@ extension SessionController {
         switch a {
         case let .display(id): showScreen(id)
         case let .offer(id): if id == "adapt" { adaptToScreen() } else { restoreMode() }
-        case .addDisplay, .elsewhere: break
+        case .addDisplay: setAddingDisplay(true)
+        case .removeDisplay: removeAddedDisplay()
+        case .elsewhere: break
         case let .other(id):
             guard let h = store.host(id) else { return }
             if let s = AppModel.shared.sessions.session(for: id) { closePanel(); s.bringToFront() }

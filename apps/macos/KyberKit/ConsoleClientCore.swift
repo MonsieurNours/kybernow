@@ -54,11 +54,15 @@ public struct HostInfo: Sendable, Equatable {
     public let pyrowave: PyroWaveOffer?
     /// Ce que cet appareil peut faire sur l'ordinateur (docs/droits.md).
     public let rights: ComputerRights
+    /// Écran en plus, envoi d'une session (docs/ecran-en-plus.md) : ce que la
+    /// Station sait faire ; vide avec une Station d'avant.
+    public let near: [NearWhat]
 
     public init(hostname: String? = nil, gpu: String? = nil, av1: Bool = false, virtualDisplay: Bool = true, speakers: Bool = true,
                 os: String? = nil, adminVersion: String? = nil, station: StationInfo? = nil, wake: [WakeTarget] = [], ownDevice: Bool = false, maxScreens: Int = 1,
                 share: ShareAvailability = .available, relay: RelayInfo? = nil, lend: LendInfo? = nil, hdr: HDROffer = .none, gamepadsAvailable: Bool = true,
-                pyrowave: PyroWaveOffer? = nil, rights: ComputerRights = .init()) {
+                pyrowave: PyroWaveOffer? = nil, rights: ComputerRights = .init(), near: [NearWhat] = []) {
+        self.near = near
         self.hostname = hostname
         self.gpu = gpu
         self.av1 = av1
@@ -621,7 +625,8 @@ public final class ConsoleClient: @unchecked Sendable {
             hdr: HDROffer(json: json["hdr"]),
             gamepadsAvailable: gamepads,
             pyrowave: PyroWaveOffer.parse(json["pyrowave"]),
-            rights: rights
+            rights: rights,
+            near: ((json["near"] as? [String: Any])?["can"] as? [String] ?? []).compactMap(NearWhat.init)
         )
     }
 

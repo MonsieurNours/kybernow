@@ -356,6 +356,11 @@ impl Near {
         })
     }
 
+    /// Les demandes d'écran, de qui qu'elles viennent, vues de l'ordinateur.
+    pub fn screens(&self, now: Instant) -> Value {
+        self.with(now, |i| i.asks.iter().filter(|a| a.what == What::Screen).map(|a| a.view(None)).collect())
+    }
+
     /// Une demande. À soi-même, elle est acceptée d'emblée.
     pub fn ask(&self, w: Wish, now: Instant) -> Result<Value, No> {
         let made = self.with(now, |i| {

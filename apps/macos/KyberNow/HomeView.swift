@@ -373,7 +373,9 @@ private struct HomeStage: View {
             VStack(spacing: 0) {
                 KNMenuRow(Ecran.link("home.add"), icon: .plus) { menu = nil; app.add() }
                 KNMenuRow(Ecran.link("home.join"), icon: .code) { menu = nil; app.join() }
-                if Available.extraDisplay { KNMenuRow(Ecran.link("titles.useAsDisplay.menu"), icon: .ecranplus) { menu = nil } }
+                if Available.extraDisplay, Available.everything || app.store.ordered.contains(where: { app.near.able($0) }) {
+                    KNMenuRow(Ecran.link("titles.useAsDisplay.menu"), icon: .ecranplus) { menu = nil; app.near.offering = true }
+                }
             }
             .padding(6 * u)
             .frame(width: 326 * u)
@@ -386,6 +388,7 @@ private struct HomeStage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         ConfirmUpdate(app: app)
         HomeDialogs(app: app)
+        NearDialogs(near: app.near, app: app)
     }
 
     private func notice(_ u: CGFloat) -> some View {

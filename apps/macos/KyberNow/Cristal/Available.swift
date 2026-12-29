@@ -19,7 +19,7 @@ enum Available {
     /// Recherche ⌘K (fonction 11).
     static var palette: Bool { everything && searching }
     /// Cet appareil comme écran en plus (fonction 6).
-    static var extraDisplay: Bool { everything }
+    static var extraDisplay: Bool { true }
     /// Continuer sur un autre appareil (fonction 7).
     static var handoff: Bool { everything }
     /// Connexion directe hors de chez soi (fonction 4).

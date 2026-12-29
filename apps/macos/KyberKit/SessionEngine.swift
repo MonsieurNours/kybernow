@@ -250,6 +250,10 @@ public final class SessionEngine: @unchecked Sendable {
         /// prêt. Par le relais si l'emprunt y est passé (la route voyage avec
         /// le prêt).
         public var borrower: LendLoan?
+        /// Cet appareil est devenu un écran de l'ordinateur
+        /// (docs/ecran-en-plus.md) : les autres champs sont ceux d'une session
+        /// ordinaire ; le cœur coupe le son, le presse-papiers et le HDR.
+        public var near: NearOpened?
         /// Hors de chez soi (docs/relais.md) : la route de l'ordinateur par son
         /// relais (`Relay.route`). La session passe d'abord par le réseau (Admin
         /// répond-il en 1,5 s ?), sinon par le relais ; une empreinte changée ne
@@ -619,7 +623,7 @@ public final class SessionEngine: @unchecked Sendable {
                 json.removeValue(forKey: "relay")
             }
         }
-        if let title = p.title, p.guest == nil, p.borrower == nil { json["title"] = title }
+        if let near = p.near { json["near"] = try? JSONSerialization.jsonObject(with: Data(near.json.utf8)) } else if let title = p.title, p.guest == nil, p.borrower == nil { json["title"] = title }
         if let screens = p.screens { json["screens"] = screens.json }
         if let luminance = p.screenLuminance { json["screen_luminance"] = luminance.json }
         // HDR au départ : ce que l'app dit au cœur (le cœur décide avec la Station).

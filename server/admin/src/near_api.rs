@@ -54,6 +54,19 @@ pub fn info(s: &AppState) -> Value {
     if can.is_empty() { Value::Null } else { json!({ "can": can }) }
 }
 
+/// Pour l'icône, avec le reste de son relevé : les appareils prêts, et toutes
+/// les demandes d'écran, celle qu'un appareil a faite de lui-même comprise.
+pub fn for_icon(s: &AppState) -> Value {
+    let can = offered(s);
+    if can.is_empty() {
+        return Value::Null;
+    }
+    let mut v = s.near.news(None, &can, true, Instant::now());
+    v["asked"] = s.near.screens(Instant::now());
+    v["can"] = json!(can);
+    v
+}
+
 fn refusal(no: No) -> Refusal {
     let (status, code, key) = match no {
         No::NotThere => (StatusCode::NOT_FOUND, "not_there", "near.notThere"),
@@ -225,6 +238,7 @@ fn kyber_token(s: &AppState, ask: &str, display: u32) -> Option<String> {
 pub struct OpenBody {
     #[serde(default)]
     device_id: Option<String>,
+    #[serde(default)]
     ticket: String,
 }
 
@@ -295,7 +309,9 @@ async fn open_screen(s: &AppState, ask: &Ask, who: &Arrival) -> NearResult<(u32,
 pub struct BeatBody {
     #[serde(default)]
     device_id: Option<String>,
+    #[serde(default)]
     near: String,
+    #[serde(default)]
     secret: String,
 }
 

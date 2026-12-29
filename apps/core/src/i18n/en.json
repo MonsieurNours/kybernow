@@ -565,6 +565,18 @@
     }
   },
   "near": {
+    "nobody": "Open KyberNow Link on the device to add: it will show up here.",
+    "ask_screen": "{computer} wants to use this screen",
+    "ask_screen_left": "This device becomes an extra display, to the left of its own.",
+    "ask_screen_right": "This device becomes an extra display, to the right of its own.",
+    "ask_session": "Continue the session here?",
+    "ask_session_text": "{computer} is showing on {from}. The picture will move to this screen.",
+    "ask_bring": "Continue the session on {from}?",
+    "ask_bring_text": "{computer}’s picture will move to {from}. Nothing closes on the computer.",
+    "ask_window": "A window from {computer}",
+    "ask_window_text": "It will be shown on its own on this screen.",
+    "ask_from": "Request sent from {from}.",
+    "ask_here": "Request made on the computer.",
     "lost": "The computer stopped answering: this device is no longer one of its displays.",
     "too_old": "Update KyberNow Station on this computer.",
     "refused": "The request was declined on {device}.",

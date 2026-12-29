@@ -31,6 +31,8 @@ final class AppModel: ObservableObject {
     let autoTest: AutoTestModel
     /// Accueil au premier lancement et incitation au compte KyberNow (Welcome.swift).
     let welcome: WelcomeStore
+    /// Les appareils proches : devenir un écran, en ajouter un (Near.swift).
+    let near: NearDesk
     @Published var route: Route = .home
     /// Ordinateur mis en avant sur l'accueil (le plus récent par défaut).
     @Published var selectedID: UUID?
@@ -116,6 +118,7 @@ final class AppModel: ObservableObject {
         autoTest = AutoTestModel(store: store)
         defaults = Self.demo ? (UserDefaults(suiteName: AppSpace.demoSuite) ?? .standard) : .standard
         welcome = WelcomeStore(accounts: accounts, defaults: defaults, demo: Self.demo)
+        near = NearDesk(defaults: defaults)
         appearance = defaults.string(forKey: Self.appearanceKey).flatMap(KNAppearance.init(rawValue:)) ?? .dark
         // Les consoles passent hors de chez soi par une Station qui les voit (docs/relais.md).
         playstation.attach(hosts: store)
@@ -147,6 +150,7 @@ final class AppModel: ObservableObject {
             return
         }
         #endif
+        near.attach(self)
         store.didSave = { [cloud] in cloud.publish($0) }
         store.passwordChanged = { [cloud] in cloud.passwordChanged($0) }
         cloud.publish(store.hosts)
@@ -467,7 +471,7 @@ final class AppModel: ObservableObject {
 
     /// La première session a pris la place de l'accueil : il se cache
     /// derrière elle, la dernière session le ramènera.
-    private func hideHomeForFirstSession(_ first: Bool) {
+    func hideHomeForFirstSession(_ first: Bool) {
         guard first, let home = homeWindow, home.isVisible, !home.styleMask.contains(.fullScreen) else { return }
         home.orderOut(nil)
         sessions.homeHidden = true

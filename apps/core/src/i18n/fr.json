@@ -565,6 +565,18 @@
     }
   },
   "near": {
+    "nobody": "Ouvrez KyberNow Link sur l’appareil à ajouter : il apparaîtra ici.",
+    "ask_screen": "{computer} veut utiliser cet écran",
+    "ask_screen_left": "Cet appareil devient un écran de plus, à gauche des siens.",
+    "ask_screen_right": "Cet appareil devient un écran de plus, à droite des siens.",
+    "ask_session": "Continuer la session ici ?",
+    "ask_session_text": "{computer} s’affiche sur {from}. L’image passera sur cet écran.",
+    "ask_bring": "Continuer la session sur {from} ?",
+    "ask_bring_text": "L’image de {computer} passera sur {from}. Rien ne se ferme sur l’ordinateur.",
+    "ask_window": "Une fenêtre de {computer}",
+    "ask_window_text": "Elle s’affichera seule sur cet écran.",
+    "ask_from": "Demande envoyée depuis {from}.",
+    "ask_here": "Demande faite sur l’ordinateur.",
     "lost": "L’ordinateur ne répond plus : cet appareil n’est plus un de ses écrans.",
     "too_old": "Mettez à jour KyberNow Station sur cet ordinateur.",
     "refused": "La demande a été refusée sur {device}.",

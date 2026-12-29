@@ -138,6 +138,22 @@ pub struct Asked {
     pub expires_in: u64,
 }
 
+impl Asked {
+    /// Ce que lit la personne : la question, ce qui va se passer, qui demande.
+    pub fn words(&self, lang: Lang, computer: &str) -> [String; 3] {
+        let from = self.from.as_ref().map_or("", |f| f.name.as_str());
+        let say = |key: &str| tr(lang, key, &[("computer", computer), ("from", from)]);
+        let (title, text) = match self.what {
+            What::Screen if self.place == Place::Left => ("near.ask_screen", "near.ask_screen_left"),
+            What::Screen => ("near.ask_screen", "near.ask_screen_right"),
+            What::Session => ("near.ask_session", "near.ask_session_text"),
+            What::Bring => ("near.ask_bring", "near.ask_bring_text"),
+            What::Window => ("near.ask_window", "near.ask_window_text"),
+        };
+        [say(title), say(text), say(if self.from.is_some() { "near.ask_from" } else { "near.ask_here" })]
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Stage {
@@ -611,7 +627,9 @@ impl Drop for Watch {
 /// | `give` | `consents`, `computer`, `computer_name`, `ask` | les accords à garder |
 /// | `revoke` | `consents`, `computer`, `from` | les accords à garder |
 /// | `forget` | `consents`, `computer` | les accords à garder |
+/// | `words` | `ask`, `computer` | la question, ce qui va se passer, qui demande ([`Asked::words`]) |
 /// | `end` | `end`, `device` | la phrase, ou nul |
+/// | `word` | `key` | un texte du cœur (`nobody` : aucun appareil prêt) |
 ///
 /// `consents` : le texte gardé par l'app, vide la première fois. Réponse :
 /// `{"code": 0, "value"}`, ou `{"code": 1, "error", "kind"}`
@@ -660,6 +678,8 @@ fn answer_call(console: Option<&Console>, v: &Value) -> Result<Value, NearError>
             consents.forget(field("computer")?);
             json!(consents.to_json())
         }
+        "words" => json!(ask()?.words(i18n::current(), field("computer")?)),
+        "word" => json!(tr(i18n::current(), &format!("near.{}", field("key")?), &[])),
         "end" => json!(read::<End>(v, "end").and_then(|e| e.text(i18n::current(), word("device").unwrap_or_default()))),
         other => return Err(bad(other)),
     })
@@ -790,6 +810,20 @@ pub(crate) mod tests {
         assert!(call(json!({ "call": "end", "end": "refused", "device": "iPad" }))["value"].as_str().unwrap().contains("iPad"));
         assert!(call(json!({ "call": "end", "end": "cancelled", "device": "iPad" }))["value"].is_null());
         assert_eq!(call(json!({ "call": "open", "device_id": "a", "ticket": "b" }))["kind"], "invalid", "sans console");
+    }
+
+    #[test]
+    fn la_demande_dit_le_bon_cote_et_qui_demande() {
+        let mut a = asked(Some("mac"));
+        let [title, text, from] = a.words(Lang::Fr, "Atelier");
+        assert!(title.starts_with("Atelier") && text.contains("droite") && from.contains("Nom de mac"));
+        (a.place, a.from) = (Place::Left, None);
+        let [_, text, from] = a.words(Lang::En, "Atelier");
+        assert!(text.contains("left") && !from.contains('{'), "{from}");
+        for what in [What::Session, What::Bring, What::Window] {
+            a.what = what;
+            assert!(a.words(Lang::Fr, "Atelier").iter().all(|w| !w.is_empty() && !w.contains('{')));
+        }
     }
 
     #[test]

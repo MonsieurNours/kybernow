@@ -1,0 +1,453 @@
+// Les appareils proches (docs/ecran-en-plus.md) : tant que l'app est au premier
+// plan, elle se présente à ses ordinateurs et attend une demande : devenir un
+// écran de plus, recevoir une session ou une fenêtre. Tout vient du cœur
+// (`kybernow_core::near`) ; ici, sa forme en Swift et ce qu'une app montre.
+// Mac, iPhone, iPad et Apple TV.
+//
+//   near.start(computers, hello)          l'app est au premier plan
+//   near.stop()                           elle n'y est plus
+//   near.request                          la demande à montrer
+//   near.answer(.always)                  la réponse de la personne
+//   near.look(true)                       la liste des appareils est à l'écran
+//   near.ask(…), near.offer(…)            demander ; se proposer comme écran
+//   near.onOpen                           ouvrir la session (`Params.near`)
+//   near.onEnd                            l'ordinateur y a mis fin
+
+import Foundation
+@_implementationOnly import CKyberNow
+
+public enum NearWhat: String, Sendable { case screen, session, bring, window }
+public enum NearPlace: String, Sendable, CaseIterable { case left, right }
+
+/// Celui qui demande.
+public struct NearWho: Equatable, Sendable, Hashable {
+    public let id: String
+    public let name: String
+
+    init?(_ o: Any?) {
+        guard let o = o as? [String: Any], let id = o["id"] as? String else { return nil }
+        self.id = id
+        name = o["name"] as? String ?? ""
+    }
+    var json: [String: Any] { ["id": id, "name": name] }
+    public init(id: String, name: String) { (self.id, self.name) = (id, name) }
+}
+
+/// Un ordinateur à qui l'app se présente.
+public struct NearComputer: Sendable {
+    public let id: String
+    public let name: String
+    /// L'empreinte d'Admin : un accord ne vaut que pour elle.
+    public let fingerprint: String
+    public let console: ConsoleClient
+
+    public init(id: String, name: String, fingerprint: String, console: ConsoleClient) {
+        (self.id, self.name, self.fingerprint, self.console) = (id, name, fingerprint, console)
+    }
+}
+
+/// Comment l'appareil se présente.
+public struct NearHello: Equatable, Sendable {
+    /// Son écran, en pixels ; nul : il ne peut pas en devenir un.
+    public var screen: SessionEngine.Mode?
+    public var hdr: Bool
+    /// Ce qu'il sait recevoir maintenant ; rien pendant une session.
+    public var can: [NearWhat]
+
+    public init(screen: SessionEngine.Mode?, hdr: Bool = false, can: [NearWhat]) {
+        (self.screen, self.hdr, self.can) = (screen, hdr, can)
+    }
+}
+
+/// Une demande reçue, à montrer.
+public struct NearRequest: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let what: NearWhat
+    public let place: NearPlace
+    /// Nul : la personne devant l'ordinateur.
+    public let from: NearWho?
+    public let computerID: String
+    public let computer: String
+    /// Sans réponse à cette heure, elle expire.
+    public let until: Date
+    /// La question, ce qui va se passer, qui demande.
+    public let title: String
+    public let text: String
+    public let origin: String
+
+    public init(id: String, what: NearWhat, place: NearPlace, from: NearWho?, computerID: String, computer: String, until: Date) {
+        (self.id, self.what, self.place, self.from, self.computerID, self.computer, self.until) = (id, what, place, from, computerID, computer, until)
+        let ask: [String: Any] = ["id": id, "what": what.rawValue, "place": place.rawValue, "from": from?.json ?? NSNull()]
+        let words = (try? Near.call(nil, "words", ["ask": ask, "computer": computer])) as? [String] ?? []
+        (title, text, origin) = (words.first ?? computer, words.count > 1 ? words[1] : "", words.count > 2 ? words[2] : "")
+    }
+
+    public static func == (a: Self, b: Self) -> Bool { a.id == b.id && a.computerID == b.computerID }
+}
+
+/// Une demande faite par cet appareil.
+public struct NearAsk: Identifiable, Equatable, Sendable {
+    public enum Stage: String, Sendable { case waiting, accepted, open, ended }
+    public let id: String
+    public let what: NearWhat
+    public let to: String
+    public let name: String
+    public let place: NearPlace
+    public let stage: Stage
+    /// `refused`, `expired`, `gone`, `left`, `stopped`, `failed`, `cancelled`.
+    public let end: String?
+    let ticket: String?
+
+    init?(_ o: [String: Any]) {
+        guard let id = o["id"] as? String, let what = (o["what"] as? String).flatMap(NearWhat.init) else { return nil }
+        self.id = id
+        self.what = what
+        to = o["to"] as? String ?? ""
+        name = o["to_name"] as? String ?? ""
+        place = (o["place"] as? String).flatMap(NearPlace.init) ?? .right
+        stage = (o["state"] as? String).flatMap(Stage.init) ?? .ended
+        end = o["end"] as? String
+        ticket = o["ticket"] as? String
+    }
+
+    /// Ce qu'on en dit une fois finie ; nul si c'était voulu.
+    public var ending: String? {
+        guard let end else { return nil }
+        return (try? Near.call(nil, "end", ["end": end, "device": name])) as? String
+    }
+}
+
+/// Un appareil prêt à recevoir.
+public struct NearDevice: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let name: String
+    public let kind: String
+    public let can: [NearWhat]
+    public let busy: Bool
+
+    init?(_ o: [String: Any]) {
+        guard let id = o["id"] as? String else { return nil }
+        self.id = id
+        name = o["name"] as? String ?? ""
+        kind = o["kind"] as? String ?? "other"
+        can = (o["can"] as? [String] ?? []).compactMap(NearWhat.init)
+        busy = o["busy"] as? Bool ?? false
+    }
+
+    /// Pour la vitrine et les essais.
+    public init(id: String, name: String, kind: String, can: [NearWhat] = [.screen, .session, .window], busy: Bool = false) {
+        (self.id, self.name, self.kind, self.can, self.busy) = (id, name, kind, can, busy)
+    }
+}
+
+/// L'écran fait pour cet appareil : à donner à la session (`Params.near`).
+/// Porte un secret : jamais dans un journal.
+public struct NearOpened: Sendable, CustomStringConvertible {
+    public let id: String
+    public let computerID: String
+    public let computer: String
+    public let place: NearPlace
+    public let mode: SessionEngine.Mode
+    let json: String
+
+    public var description: String { "NearOpened(\(id), \(mode.width) × \(mode.height))" }
+
+    init?(_ o: [String: Any], computerID: String, name: String) {
+        guard let id = o["near"] as? String, let d = o["display"] as? [String: Any],
+              let data = try? JSONSerialization.data(withJSONObject: o) else { return nil }
+        func n(_ k: String) -> Int { (d[k] as? NSNumber)?.intValue ?? 0 }
+        self.id = id
+        self.computerID = computerID
+        computer = name
+        place = (o["place"] as? String).flatMap(NearPlace.init) ?? .right
+        mode = SessionEngine.Mode(width: n("width"), height: n("height"), refresh: n("refresh"))
+        json = String(decoding: data, as: UTF8.self)
+    }
+}
+
+public struct NearError: Error, Equatable, Sendable {
+    public let message: String
+    public let kind: String
+}
+
+/// Un accord gardé (« Toujours accepter »), pour les réglages de l'app.
+public struct NearConsent: Identifiable, Equatable, Sendable {
+    public let computer: String
+    public let computerName: String
+    public let from: NearWho?
+    public var id: String { "\(computer)|\(from?.id ?? "")" }
+}
+
+public enum Near {
+    /// Un texte du cœur : `nobody`, aucun appareil prêt.
+    public static func word(_ key: String) -> String { (try? call(nil, "word", ["key": key])) as? String ?? key }
+
+    @discardableResult
+    static func call(_ console: OpaquePointer?, _ name: String, _ fields: [String: Any] = [:]) throws -> Any? {
+        let data = try JSONSerialization.data(withJSONObject: fields.merging(["call": name]) { _, n in n })
+        let answer = Core.take(kn_near(console, String(decoding: data, as: UTF8.self))) ?? "{}"
+        let o = (try? JSONSerialization.jsonObject(with: Data(answer.utf8))) as? [String: Any] ?? [:]
+        guard (o["code"] as? NSNumber)?.intValue == 0 else {
+            throw NearError(message: o["error"] as? String ?? "", kind: o["kind"] as? String ?? "failed")
+        }
+        return o["value"].flatMap { $0 is NSNull ? nil : $0 }
+    }
+
+    static func json(_ hello: NearHello) -> String {
+        var o: [String: Any] = ["device": ConsoleClient.thisDevice, "can": hello.can.map(\.rawValue)]
+        if let m = hello.screen { o["screen"] = ["width": m.width, "height": m.height, "refresh": m.refresh, "hdr": hello.hdr] }
+        return (try? JSONSerialization.data(withJSONObject: o)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+    }
+}
+
+/// L'attente du cœur ; se tait dès qu'elle est lâchée.
+private final class NearWatch {
+    private let raw: OpaquePointer
+
+    /// Retenu par le cœur tant qu'il peut rappeler.
+    private final class Box {
+        let said: @Sendable (String, [String: Any]?) -> Void
+        init(_ said: @escaping @Sendable (String, [String: Any]?) -> Void) { self.said = said }
+    }
+
+    init?(_ computers: [NearComputer], _ hello: NearHello, said: @escaping @Sendable (String, [String: Any]?) -> Void) {
+        let box = Unmanaged.passRetained(Box(said)).toOpaque()
+        let made = Self.with(computers) { ids, consoles, count in
+            kn_near_watch_start(ids, consoles, count, Near.json(hello), { userdata, computer, news in
+                guard let userdata, let computer else { return }
+                let o = news.flatMap { try? JSONSerialization.jsonObject(with: Data(String(cString: $0).utf8)) } as? [String: Any]
+                Unmanaged<Box>.fromOpaque(userdata).takeUnretainedValue().said(String(cString: computer), o)
+            }, box, { userdata in
+                if let userdata { Unmanaged<Box>.fromOpaque(userdata).release() }
+            })
+        }
+        guard let made else { return nil }
+        raw = made
+    }
+
+    deinit { kn_near_watch_free(raw) }
+
+    func present(_ hello: NearHello) { kn_near_watch_present(raw, Near.json(hello)) }
+    func look(_ on: Bool) { kn_near_watch_look(raw, on) }
+    func computers(_ list: [NearComputer]) { Self.with(list) { kn_near_watch_computers(raw, $0, $1, $2) } }
+
+    private static func with<T>(_ list: [NearComputer], _ body: (UnsafePointer<UnsafePointer<CChar>?>?, UnsafePointer<OpaquePointer?>?, Int) -> T) -> T {
+        let ids = list.map { strdup($0.id) }
+        defer { ids.forEach { free($0) } }
+        // Les consoles du cœur sont partagées : l'attente garde la sienne.
+        let consoles: [OpaquePointer?] = list.map { $0.console.withRaw { $0 } }
+        return withExtendedLifetime(list) { body(ids.map { UnsafePointer($0) }, consoles, list.count) }
+    }
+}
+
+/// Ce qu'une app montre des appareils proches. Un seul par app.
+@MainActor
+public final class NearCenter: ObservableObject {
+    public enum Answer { case always, once, no }
+
+    /// La demande à montrer ; une à la fois.
+    @Published public private(set) var request: NearRequest?
+    /// Les appareils prêts, par ordinateur ; à jour tant que `look` est vrai.
+    @Published public private(set) var devices: [String: [NearDevice]] = [:]
+    /// Les demandes de cet appareil, par ordinateur, la dernière à la fin.
+    @Published public private(set) var asked: [String: [NearAsk]] = [:]
+    /// L'écran de cet ordinateur se prépare.
+    @Published public private(set) var opening: String?
+    /// Pourquoi rien ne s'est ouvert, dans la langue de l'app.
+    @Published public var problem: String?
+
+    public var onOpen: ((NearOpened) -> Void)?
+    /// Cet ordinateur (son identifiant) a mis fin à ce que l'appareil recevait.
+    public var onEnd: ((String) -> Void)?
+
+    private let defaults: UserDefaults
+    private static let key = "near.consents"
+    private var watch: NearWatch?
+    private var computers: [String: NearComputer] = [:]
+    private var looking = false
+    /// Chaque demande a sa réponse une fois, même si l'ordinateur la redit.
+    private var answered: Set<String> = []
+    private var receiving: [String: Set<String>] = [:]
+
+    public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+
+    // MARK: Au premier plan
+
+    /// À chaque retour au premier plan, et quand les ordinateurs ou l'appareil changent.
+    public func start(_ list: [NearComputer], _ hello: NearHello) {
+        guard RealNetwork.allowed else { return }
+        let known = computers
+        computers = Dictionary(list.map { ($0.id, $0) }) { a, _ in a }
+        guard let watch else {
+            watch = NearWatch(list, hello) { [weak self] computer, news in
+                // Décodé sur le fil du cœur ; les règles, sur celui de l'interface.
+                nonisolated(unsafe) let news = news
+                DispatchQueue.main.async { MainActor.assumeIsolated { self?.heard(computer, news) } }
+            }
+            if looking { watch?.look(true) }
+            return
+        }
+        if known.mapValues({ ObjectIdentifier($0.console) }) != computers.mapValues({ ObjectIdentifier($0.console) }) { watch.computers(list) }
+        watch.present(hello)
+    }
+
+    /// L'app n'est plus au premier plan. Ce que l'appareil reçoit continue.
+    public func stop() {
+        watch = nil
+        request = nil
+        devices = [:]
+    }
+
+    public func look(_ on: Bool) {
+        looking = on
+        watch?.look(on)
+        if !on { devices = [:] }
+    }
+
+    private func heard(_ id: String, _ news: [String: Any]?) {
+        guard watch != nil, let computer = computers[id] else { return }
+        let ask = news?["ask"] as? [String: Any]
+        devices[id] = (news?["devices"] as? [[String: Any]])?.compactMap(NearDevice.init) ?? (news == nil ? nil : devices[id])
+        // Un ordinateur qui se tait un instant ne fait pas disparaître ce qui est en cours.
+        if let news {
+            asked[id] = (news["asked"] as? [[String: Any]] ?? []).compactMap(NearAsk.init)
+            let now = Set(news["receiving"] as? [String] ?? [])
+            if let gone = receiving[id], !gone.isEmpty, gone.isDisjoint(with: now) { onEnd?(id) }
+            receiving[id] = now
+        }
+        if let ask, let key = ask["id"] as? String, !answered.contains(key), let what = (ask["what"] as? String).flatMap(NearWhat.init) {
+            let left = (ask["expires_in"] as? NSNumber)?.doubleValue ?? 60
+            let r = NearRequest(id: key, what: what, place: (ask["place"] as? String).flatMap(NearPlace.init) ?? .right,
+                                from: NearWho(ask["from"]), computerID: id, computer: computer.name, until: Date().addingTimeInterval(left))
+            if covers(computer, ask) {
+                answered.insert(key)
+                Task { await reply(r, computer, yes: true) }
+            } else if request == nil || request?.computerID == id {
+                request = r
+            }
+        } else if request?.computerID == id {
+            request = nil
+        }
+        // « Reprendre ici » accepté là-bas : le jeton arrive à celui qui demande.
+        if let ready = asked[id]?.first(where: { $0.stage == .accepted && $0.ticket != nil && !answered.contains($0.id) }) {
+            answered.insert(ready.id)
+            Task { await open(ready, computer) }
+        }
+    }
+
+    // MARK: Répondre
+
+    public func answer(_ answer: Answer) {
+        guard let r = request, let computer = computers[r.computerID] else { return }
+        request = nil
+        answered.insert(r.id)
+        if answer == .always { consents = (try? Near.call(nil, "give", subject(computer, ["id": r.id, "what": r.what.rawValue, "from": r.from?.json ?? NSNull()]))) as? String ?? consents }
+        Task { await reply(r, computer, yes: answer != .no) }
+    }
+
+    private func reply(_ r: NearRequest, _ computer: NearComputer, yes: Bool) async {
+        let device = ConsoleClient.thisDeviceID
+        do {
+            let mine = try await computer.console.call { console -> NearAsk? in
+                (try Near.call(console, "answer", ["device_id": device, "ask": r.id, "yes": yes]) as? [String: Any]).flatMap(NearAsk.init)
+            }
+            // Rendre sa session n'ouvre rien ici.
+            if let mine, yes, mine.ticket != nil { await open(mine, computer) }
+        } catch { if yes { said(error) } }
+    }
+
+    // MARK: Demander
+
+    /// Demande à un appareil ; `window` : la fenêtre à envoyer.
+    public func ask(_ computer: String, to device: String, _ what: NearWhat, place: NearPlace = .right, window: String? = nil) {
+        send(computer, ["to": device, "what": what.rawValue, "place": place.rawValue].merging(window.map { ["window": $0] } ?? [:]) { a, _ in a })
+    }
+
+    /// « Utiliser cet appareil comme écran » : rien à accepter.
+    public func offer(_ computer: String, place: NearPlace) {
+        send(computer, ["what": NearWhat.screen.rawValue, "place": place.rawValue])
+    }
+
+    private func send(_ id: String, _ fields: [String: String]) {
+        guard let computer = computers[id] else { return }
+        problem = nil
+        if fields["to"] == nil { opening = id }
+        Task {
+            do {
+                let mine = try await computer.console.call { console -> NearAsk? in
+                    (try Near.call(console, "ask", (fields as [String: Any]).merging(["device": ConsoleClient.thisDevice]) { a, _ in a }) as? [String: Any]).flatMap(NearAsk.init)
+                }
+                guard let mine else { return }
+                if mine.ticket != nil, answered.insert(mine.id).inserted { await open(mine, computer) }
+            } catch { said(error) }
+        }
+    }
+
+    /// Annuler sa demande, retirer l'écran, ou s'arrêter.
+    public func end(_ computer: String, _ ask: String) {
+        guard let computer = computers[computer] else { return }
+        let device = ConsoleClient.thisDeviceID
+        receiving[computer.id]?.remove(ask)
+        Task { try? await computer.console.call { _ = try Near.call($0, "stop", ["device_id": device, "ask": ask]) } }
+    }
+
+    private func open(_ mine: NearAsk, _ computer: NearComputer) async {
+        guard let ticket = mine.ticket else { return }
+        let device = ConsoleClient.thisDeviceID
+        opening = computer.id
+        defer { opening = nil }
+        let (id, name) = (computer.id, computer.name)
+        do {
+            let opened = try await computer.console.call { console -> NearOpened? in
+                (try Near.call(console, "open", ["device_id": device, "ticket": ticket]) as? [String: Any]).flatMap { NearOpened($0, computerID: id, name: name) }
+            }
+            if let opened {
+                receiving[id, default: []].insert(opened.id)
+                onOpen?(opened)
+            }
+        } catch { said(error) }
+    }
+
+    private func said(_ error: Error) {
+        opening = nil
+        problem = (error as? NearError)?.message ?? error.localizedDescription
+    }
+
+    // MARK: Accords
+
+    private var consents: String {
+        get { defaults.string(forKey: Self.key) ?? "" }
+        set { defaults.set(newValue, forKey: Self.key); objectWillChange.send() }
+    }
+
+    private func subject(_ c: NearComputer, _ ask: [String: Any]) -> [String: Any] {
+        ["consents": consents, "computer": c.fingerprint, "computer_name": c.name, "ask": ask]
+    }
+
+    private func covers(_ c: NearComputer, _ ask: [String: Any]) -> Bool {
+        (try? Near.call(nil, "covers", subject(c, ask))) as? Bool ?? false
+    }
+
+    /// Pour « Ordinateurs acceptés », dans les réglages de l'app.
+    public var accepted: [NearConsent] {
+        let o = (try? JSONSerialization.jsonObject(with: Data(consents.utf8))) as? [String: Any]
+        return (o?["given"] as? [[String: Any]] ?? []).compactMap { c in
+            (c["computer"] as? String).map { NearConsent(computer: $0, computerName: c["computer_name"] as? String ?? "", from: NearWho(c["from"])) }
+        }
+    }
+
+    public func revoke(_ c: NearConsent) {
+        consents = (try? Near.call(nil, "revoke", ["consents": consents, "computer": c.computer, "from": c.from?.json ?? NSNull()])) as? String ?? consents
+    }
+
+    /// L'ordinateur est retiré de l'app.
+    public func forget(fingerprint: String) {
+        consents = (try? Near.call(nil, "forget", ["consents": consents, "computer": fingerprint])) as? String ?? consents
+    }
+
+    // MARK: Vitrine
+
+    #if DEBUG
+    public func show(request: NearRequest? = nil, devices: [String: [NearDevice]] = [:]) { (self.request, self.devices) = (request, devices) }
+    #endif
+}

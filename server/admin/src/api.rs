@@ -554,6 +554,8 @@ async fn local_state(
         // Prêt de l'ordinateur : la vue du prêt (icône).
         "lend": lend_api::view(&s),
         "recording": crate::recording::for_icon(&s),
+        // Écran en plus (docs/ecran-en-plus.md) : les appareils prêts, les demandes ; absent si la Station ne sait pas.
+        "near": crate::near_api::for_icon(&s),
         // Hors de chez vous : adresse du relais, accès, état (icône).
         "relay": s.relay.brief(&s, &s.settings.lock().unwrap().relay.clone()),
     })))

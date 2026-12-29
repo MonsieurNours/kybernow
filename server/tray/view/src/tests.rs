@@ -56,6 +56,13 @@ fn strings(v: &Value, out: &mut Vec<String>) {
 }
 
 /// Des situations de toutes sortes, y compris celles que personne n'a dessinées.
+/// Les appareils proches : un iPad prêt, puis la demande qu'on lui a faite.
+fn near(state: &str) -> Value {
+    let asked = json!([{ "id": "d1", "what": "screen", "to": "ipad", "to_name": "iPad", "state": state, "place": "left", "end": "refused" }]);
+    json!({ "can": ["screen"], "devices": [{ "id": "ipad", "name": "iPad", "kind": "tablet", "can": ["screen"], "busy": false }, { "id": "web", "name": "Navigateur", "can": ["session"] }],
+            "asked": if state == "ready" { json!([]) } else { asked } })
+}
+
 fn situations() -> Vec<(&'static str, Value)> {
     let mut all: Vec<(&'static str, Value)> = vec![];
     let mut add = |name: &'static str, change: &dyn Fn(&mut Value)| {
@@ -82,6 +89,10 @@ fn situations() -> Vec<(&'static str, Value)> {
     add("démarre", &|i| i["kyber"] = "starting".into());
     add("mise à jour en cours", &|i| i["busy"] = "updating".into());
     add("en session", &live);
+    add("appareil prêt à devenir un écran", &|i| i["state"]["near"] = near("ready"));
+    add("demande d'écran envoyée", &|i| i["state"]["near"] = near("waiting"));
+    add("écran en plus", &|i| i["state"]["near"] = near("open"));
+    add("demande d'écran refusée", &|i| i["state"]["near"] = near("ended"));
     add("session d'une ancienne app", &|i| i["state"]["session"] = true.into());
     add("prêtée", &lent);
     add("prêt sans fin", &|i| {
@@ -149,7 +160,7 @@ fn chaque_texte_existe() {
 /// Un bouton, une ligne ou une entrée de menu fait toujours quelque chose.
 #[test]
 fn chaque_demande_est_comprise() {
-    let pages = ["home", "share", "lend", "web", "station", "q.end", "q.stop", "q.restart", "q.takeBack", "q.password", "q.close", "q.stopQuit"];
+    let pages = ["home", "display", "share", "lend", "web", "station", "q.end", "q.stop", "q.restart", "q.takeBack", "q.password", "q.close", "q.stopQuit"];
     for (name, input) in situations() {
         let shown = view(&input);
         let mut all = vec![];
@@ -320,4 +331,19 @@ fn demandes_a_admin() {
     assert_eq!(command(&json!({ "cmd": "lendCode", "duration": null, "steam": "x" }))["admin"]["body"], json!({ "duration": null, "steam": "friend" }));
     assert_eq!(command(&json!({ "cmd": "openAdmin", "page": "https://exemple.org" })), json!({ "system": "openAdmin", "page": "" }));
     assert_eq!(command(&json!({ "cmd": "format" })), Value::Null);
+}
+
+#[test]
+fn ajouter_un_ecran_en_un_geste_par_cote() {
+    let page = |state: &str| with(|i| i["state"]["near"] = near(state))["panel"]["display"].clone();
+    let ready = page("ready");
+    let people = ready["people"].as_array().unwrap();
+    assert_eq!(people.len(), 1, "un appareil qui ne sait pas n'y est pas");
+    let sides: Vec<Value> = people[0]["buttons"].as_array().unwrap().iter().map(|b| command::command(&b["cmd"])["admin"]["body"]["place"].clone()).collect();
+    assert_eq!(sides, ["left", "right"]);
+    let waiting = page("waiting");
+    assert_eq!(command::command(&waiting["people"][0]["buttons"][0]["cmd"])["admin"]["path"], "/api/local/near/asks/d1");
+    assert_eq!(page("open")["people"][0]["text"], "Écran de gauche");
+    assert_eq!(page("ended")["why"], "La demande a été refusée.");
+    assert!(with(|_| ())["panel"]["display"].is_null(), "un ordinateur qui ne sait pas n'en dit rien");
 }

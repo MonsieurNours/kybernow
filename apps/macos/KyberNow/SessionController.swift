@@ -225,7 +225,17 @@ final class SessionController: NSObject, ObservableObject {
     let borrowSource: BorrowSource?
     var isBorrower: Bool { borrowSource != nil }
     /// Un invité ou un ami qui emprunte : ni profil, ni réglages, ni dernière image.
-    var isVisitor: Bool { isGuest || isBorrower }
+    var isVisitor: Bool { isGuest || isBorrower || near != nil }
+    /// Ce Mac est un écran de plus de l'ordinateur (docs/ecran-en-plus.md).
+    let near: NearOpened?
+    /// Chaque geste sur l'image fait revenir « Arrêter ».
+    @Published var stirred = 0
+    var lastStir = 0.0
+    /// « Ajouter un écran » a pris la place du panneau de l'ordinateur.
+    @Published var addingDisplay = false
+    @Published var addPlace = NearPlace.right
+    /// Une demande est partie d'ici : son échec se dit.
+    @Published var asking = false
     /// L'emprunt avant la session : « Préparation de l'ordinateur », « En attente de {hôte}… ».
     let borrowFlow: BorrowFlow?
     /// Les vues lisent `borrowFlow.state` à travers la session : chaque
@@ -720,6 +730,7 @@ final class SessionController: NSObject, ObservableObject {
     func togglePanel(_ part: SessionBarPart) { panel == part ? closePanel() : openPanel(part) }
 
     func closePanel() {
+        if addingDisplay { setAddingDisplay(false) }
         guard panel != nil else { return }
         panel = nil
         panelRect = .zero
@@ -799,8 +810,27 @@ final class SessionController: NSObject, ObservableObject {
         watchHost = nil
         borrowSource = nil
         borrowFlow = nil
+        near = nil
         share = ShareHostModel(console: nil) { [store, id = host.id] in ShareHostModel.availability(of: id, in: store) }
         lend = LendHostModel(console: nil) { [store, id = host.id] in store.lendAvailability(of: id) }
+    }
+
+    /// Ce Mac devient un écran de `host` : la Station vient de faire l'écran.
+    init(near opened: NearOpened, host: Host, store: HostStore, opening: Opening, onFinish: @escaping (SessionController) -> Void) {
+        var own = host
+        own.settings.mouse = .desktop
+        own.settings.display = .match
+        self.host = own
+        self.store = store
+        self.opening = opening
+        self.onFinish = onFinish
+        guest = nil
+        watchHost = nil
+        borrowSource = nil
+        borrowFlow = nil
+        near = opened
+        share = ShareHostModel(console: nil) { .available }
+        lend = LendHostModel(console: nil) { .available }
     }
 
     /// Une session d'invité : un invité d'une Station qui a accepté un code (`Share.join`).
@@ -813,6 +843,7 @@ final class SessionController: NSObject, ObservableObject {
         watchHost = nil
         borrowSource = nil
         borrowFlow = nil
+        near = nil
         shareRole = found.role
         shareQuality = found.quality
         share = ShareHostModel(console: nil) { .available }
@@ -830,6 +861,7 @@ final class SessionController: NSObject, ObservableObject {
         watchHost = computer
         borrowSource = nil
         borrowFlow = nil
+        near = nil
         shareQuality = GuestQuality.proposed
         share = ShareHostModel(console: nil) { .available }
         lend = LendHostModel(console: nil) { .available }
@@ -846,6 +878,7 @@ final class SessionController: NSObject, ObservableObject {
         watchHost = nil
         borrowSource = source
         borrowFlow = BorrowFlow(source: source)
+        near = nil
         share = ShareHostModel(console: nil) { .available }
         lend = LendHostModel(console: nil) { .available }
     }
@@ -940,6 +973,7 @@ final class SessionController: NSObject, ObservableObject {
             self.updateCompositing()
         }
         scene.prepare(BlockScene(id: host.id, tint: host.crystal, dark: stageDark, picture: picture), kind: stageKind)
+        if let near { DispatchQueue.main.async { [weak scene] in scene?.slide(to: near.place) } }
         let chrome = ChromeHostingView(rootView: SessionChrome(session: self))
         chrome.session = self
         chrome.frame = container.bounds
@@ -1322,6 +1356,7 @@ final class SessionController: NSObject, ObservableObject {
         view.tracksInActiveApp = multiScreen && focusActive
         view.onPointerMoved = { [weak self, weak surface] spot in
             guard let self, let surface else { return }
+            if self.near != nil { return self.stir() }
             self.pointerMoved(spot, on: surface)
         }
         view.onPenNear = { [weak self] in self?.penNear() }
@@ -2041,7 +2076,7 @@ final class SessionController: NSObject, ObservableObject {
             }
         }
         // Un invité n'a pas de compte : le code a suffi (un ami : le prêt).
-        let password = isVisitor ? "" : store.password(for: host)
+        let password = isVisitor && near == nil ? "" : store.password(for: host)
         guard let password else {
             fail(String(localized: "mot de passe introuvable dans le Trousseau"))
             return
@@ -2238,6 +2273,7 @@ final class SessionController: NSObject, ObservableObject {
             params.relay = host.sessionRelay
             // Un ordinateur d'un compte KyberNow : le compte et sa Station, sans compte Kyber.
             params.account = store.sessionAccount(for: host)
+            params.near = near
         }
         // Par le relais, une fin faute de joindre l'ordinateur le dit avec son nom (l'ordinateur du partage pour un invité).
         params.computerName = host.name
