@@ -182,6 +182,12 @@ impl Sheet {
 
     /// Le bloc : son image, ses textures, l'heure.
     fn advance(&mut self, ui: &mut Ui, card: &impl Card, now: f64) {
+        // La première image part sans attendre les programmes de la carte graphique : le bloc éteint, celui du démarrage
+        // du système, reste à l'écran pendant qu'ils se préparent.
+        if self.frame.is_none() {
+            self.frame = Some(ui.block.tick(now));
+            return;
+        }
         if self.slab.is_none() && !self.broken {
             card.flush();
             match unsafe { Engine::new(|n| card.find(n)) } {

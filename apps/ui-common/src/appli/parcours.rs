@@ -56,6 +56,7 @@ impl Ui {
         if self.journey.take().is_some() {
             self.mode = Mode::Home;
             self.settle();
+            self.block.join(320.0);
             self.block.move_to(bloc::home(self.place, self.size, self.wide()), 480.0);
             self.block.beam(0.0, 320.0);
             self.block.set_behind(1.0, 480.0);
@@ -86,7 +87,10 @@ impl Ui {
             self.block.step(j.form.steps.at as u32 + 1, 3);
             return;
         }
-        if s.open > 0.0 { self.block.pose(s.beam, s.open) } else { self.block.beam(s.beam, if glide { 480.0 } else { 0.0 }) }
+        // Le bloc entrouvert de la bienvenue se rejoint en la quittant.
+        if s.open > 0.0 { self.block.pose(s.beam, s.open) } else {
+            self.block.join(if glide { 480.0 } else { 0.0 });
+            self.block.beam(s.beam, if glide { 480.0 } else { 0.0 }) }
     }
 
     /// Vrai : l'app n'a rien à faire.

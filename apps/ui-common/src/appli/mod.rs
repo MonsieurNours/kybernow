@@ -1761,7 +1761,7 @@ impl Ui {
         if self.case.is_some() { return self.case_html() }
         if let Some(t) = self.dawning().filter(|t| *t < DAWN) { return self.dawn_html(t) }
         let body = self.screen();
-        let open = self.block.beam_and_opening().1 > 0.0;
+        let open = self.block.beam_and_opening().1 > 0.0 && !self.block.joining();
         let margin = bloc::margin(self.place, self.size);
         if self.on_console() { return crate::vues::consoles::stage(self.place, self.dark, margin, self.console_mode(), open, body) }
         if self.mode == Mode::Lend { return self.loan_stage(open, body) }

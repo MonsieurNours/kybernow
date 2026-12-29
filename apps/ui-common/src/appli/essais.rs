@@ -300,3 +300,28 @@ fn l_accueil_au_repos_ne_bouge_pas() {
         assert!(moved.is_empty(), "{place:?} {moved:?}");
     }
 }
+
+/// D'une page à l'autre de la bienvenue, puis à l'accueil : tout se lit, et le bloc entrouvert s'est rejoint.
+#[test]
+fn la_bienvenue_se_lit_jusqu_a_l_accueil() {
+    use crate::vues::parcours::{Form, View};
+    let lit = |b: &Try| { let p = &b.win.surface.pix; let (w, h) = (p.width(), p.height()); (0..h).flat_map(|y| (0..w).map(move |x| (x, y))).filter(|(x, y)| p.pixel(*x, *y).unwrap().red() > 150).count() };
+    for place in [Place::Tv, Place::Desk] {
+        // Une machine lente saute des images : rien n'y change.
+        for step in [50.0, 900.0] {
+            let mut b = Try::new(place);
+            b.ui.set_dark(true);
+            let mut go = |b: &mut Try| for _ in 0..(3000.0_f64 / step).ceil().max(12.0) as usize { b.now += step; b.ui.frame(&mut b.win, b.now); b.ui.block.tick(b.now); };
+            for v in [View::B1, View::B2, View::B3, View::B1] {
+                b.ui.show_step(v, Form::default(), false);
+                go(&mut b);
+                assert!(lit(&b) > 5000, "{place:?} {v:?} à {step} ms : rien ne se lit");
+                assert_eq!(b.ui.block.beam_and_opening().1 > 0.0, v == View::B1);
+            }
+            b.ui.leave_steps();
+            go(&mut b);
+            assert_eq!(b.ui.block.beam_and_opening().1, 0.0);
+            assert!(lit(&b) > 5000, "{place:?} à {step} ms, {} points : l'accueil", lit(&b));
+        }
+    }
+}

@@ -112,7 +112,7 @@ pub fn facts(app: &App) -> Facts {
             NetKind::Wifi => Some([Some("Wi-Fi".to_string()), app.net.band.clone()].into_iter().flatten().collect::<Vec<_>>().join(", ")),
             NetKind::Unknown => None,
         },
-        cable: wired.then(|| if app.net.link_mbps == Some(1000) { tx("linkos.network.n1GbitSTheBest").into() } else { speed.unwrap_or_default() }),
+        cable: wired.then(|| if app.net.link_mbps == Some(1000) { tx("linkos.network.n1GbitSTheBest").into() } else { speed.unwrap_or_else(|| app.net.address.clone()) }),
         address: app.net.address.clone(),
         wifi: app.setup.wifi.iter().map(|w| Wifi { name: w.ssid.clone(), bars: 1 + (w.signal.min(99) / 25), locked: w.secured }).collect(),
         scanning: app.setup.wifi_scanning,

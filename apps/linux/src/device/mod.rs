@@ -1618,6 +1618,9 @@ pub fn run(args: &[String]) {
     if let Some(path) = app.journal.as_ref().and_then(|s| s.temporary()) {
         crate::journal::discard(path);
     }
+    if icon.is_some() {
+        tray::unsay();
+    }
     app.store.save();
     unsafe { sdl::SDL_Quit() };
     log::info!("{}", log_file::STOPPED);

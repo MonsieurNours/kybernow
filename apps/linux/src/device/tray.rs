@@ -134,6 +134,16 @@ impl Tray {
 }
 
 /// Une notification du système, par le portail du bureau.
+/// L'app s'en va : son mot de fermeture ne dit plus vrai.
+pub fn unsay() {
+    let send = || -> zbus::Result<()> {
+        let c = zbus::blocking::Connection::session()?;
+        c.call_method(Some("org.freedesktop.portal.Desktop"), "/org/freedesktop/portal/desktop", Some("org.freedesktop.portal.Notification"), "RemoveNotification", &("kybernow",))?;
+        Ok(())
+    };
+    let _ = send();
+}
+
 pub fn notify(title: String, text: String) {
     std::thread::spawn(move || {
         let send = || -> zbus::Result<()> {
