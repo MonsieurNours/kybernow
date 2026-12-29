@@ -143,7 +143,7 @@ struct FiguresPanel: View {
 }
 
 /// Une mesure par seconde, la dernière à droite ; survolée, elle dit sa valeur.
-private struct FigureCurve: View {
+struct FigureCurve: View {
     let curve: FigureFacts.Curve
     @State private var at: Int?
     @Environment(\.kn) private var kn

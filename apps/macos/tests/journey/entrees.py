@@ -27,11 +27,11 @@ for p in ("SessionController.swift", "Cristal/ReglagesVrai.swift"):
 seen = 0
 for path in glob.glob(f"{APP}/**/*.swift", recursive=True):
     text = read(path[len(APP) + 1:])
-    for m in re.finditer(r"app\.add\(link: \w+\.candidate\)|model\.choose\(\w+\.candidate\)|pairing = PairTarget\(found: \w+\)", text):
+    for m in re.finditer(r"app\.add\(link: \w+\.candidate\)|model\.choose\(\w+\.candidate\)|pairing = PairTarget\(found: \w+\)|model\.start\(target\)|handoff\.choose\(\w+\)", text):
         seen += 1
         if "gate.run {" not in text[max(0, m.start() - 60):m.start()] and "ParcoursModel" not in path:
             bad.append(f"{path[len(APP) + 1:]} : {m[0]} sans gate.run")
-if seen < 6: bad.append(f"{seen} choix vus seulement : la liste est à revoir")
+if seen < 8: bad.append(f"{seen} choix vus seulement : la liste est à revoir")
 
 # « Dans Admin » ne recopie jamais l'empreinte reçue.
 check = body(read("Cristal/Parcours.swift"), "struct CheckComputer")
