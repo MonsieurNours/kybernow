@@ -42,6 +42,16 @@ android {
         // APK d'essai (scripts/release-apk.sh --essai) : son nom dans « À propos » et au journal ; vide partout ailleurs.
         val trial = System.getenv("KYBERNOW_ESSAI").orEmpty().filter { it.isLetterOrDigit() || it in " .-_" }
         buildConfigField("String", "TRIAL", "\"$trial\"")
+        // Aperçu d'une grande version (scripts/release-apk.sh --apercu « 0.90 essai 4 ») : l'app elle-même, sous son identifiant et sa
+        // clé, posée par-dessus la version publiée. Son numéro (8000 et plus) passe après 0.13.x (13xx) et avant 0.90.0 (9000), qui
+        // s'installera donc par-dessus. Elle ne se met pas à jour seule : elle proposerait de revenir à la version publiée.
+        val preview = System.getenv("KYBERNOW_APERCU").orEmpty().filter { it.isLetterOrDigit() || it in " .-_" }
+        buildConfigField("String", "BASE_VERSION", "\"$kyberNowVersion\"")
+        if (preview.isNotBlank()) {
+            versionName = preview
+            versionCode = 8000 + (preview.takeLastWhile(Char::isDigit).toIntOrNull()?.takeIf { it in 1..899 } ?: error("--apercu : le nom finit par un numéro de 1 à 899"))
+            buildConfigField("boolean", "SELF_UPDATE", "false")
+        }
     }
 
     // Signature de publication : keystore donné par l'environnement
