@@ -305,6 +305,7 @@ struct ConsolePairView: View {
     @State private var code = ""
     @State private var busy = false
     @State private var error: String?
+    @State private var here = true
     @FocusState private var focus: Target?
 
     enum Target: Hashable { case back, account(UUID), add, byHand, id, name, proceed, pair }
@@ -388,7 +389,10 @@ struct ConsolePairView: View {
             #endif
             start()
         }
-        .onDisappear { handoff.stop() }
+        .onDisappear {
+            here = false
+            handoff.stop()
+        }
         // Des comptes arrivent d'un autre appareil pendant l'étape Compte : la suite.
         .onChange(of: playstation.accounts.count) { _, _ in
             guard step == .account, !byHand, handoff.received != nil else { return }
@@ -540,6 +544,8 @@ struct ConsolePairView: View {
             switch result {
             case let .success(registered):
                 let console = playstation.paired(found, registered: registered, account: account.id)
+                // Associée pendant qu'on partait : elle est gardée, l'écran ne bouge pas.
+                guard here else { return }
                 app.selected = console.id
                 app.screen = .home
             case let .failure(e):

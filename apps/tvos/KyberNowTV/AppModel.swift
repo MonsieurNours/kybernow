@@ -548,8 +548,12 @@ final class AppModel: ObservableObject {
         }
         // Ordinateur du compte : ses réglages synchronisés relus juste avant (1,5 s au plus).
         if !synced, let accounts = store.accounts, accounts.syncsBeforeSession(host) {
+            selected = id
             Task {
+                let from = place
                 await accounts.beforeSession(host)
+                // Parti ailleurs pendant ce temps : la session ne s'ouvre pas toute seule.
+                guard place == from else { return }
                 connect(id, title: title, synced: true)
             }
             return

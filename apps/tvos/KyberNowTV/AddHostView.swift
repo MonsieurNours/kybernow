@@ -301,8 +301,13 @@ private struct LoginForm: View {
     @State private var checking = false
     @State private var error: String?
     @State private var seen: String?
+    @State private var asked = AskTurn()
 
     var body: some View {
+        form.onDisappear { asked.leave() }
+    }
+
+    private var form: some View {
         VStack(alignment: .leading, spacing: 26) {
             (French.elides(candidate.name) ? Text("Le compte d'\(candidate.name)") : Text("Le compte de \(candidate.name)"))
                 .font(Theme.display(48, 640)).tracking(-48 * 0.03)
@@ -365,8 +370,11 @@ private struct LoginForm: View {
                 return
             }
             let console = ConsoleClient(host: candidate.address, port: candidate.port, username: username, password: password, fingerprint: seen)
+            let mine = asked.ask()
             do {
                 let info = try await console.info()
+                // Parti pendant la vérification : rien ne s'ajoute, rien ne s'ouvre.
+                guard asked.current(mine) else { return }
                 var host = Host(name: info.hostname ?? candidate.name, address: candidate.address, consolePort: candidate.port, username: username)
                 host.consoleFingerprint = console.fingerprint ?? seen
                 app.store.add(host, password: password)
@@ -396,6 +404,7 @@ private struct CodePane: View {
     @State private var adminQR: CGImage?
     /// La liste change toute seule : un appui parti trop tôt viserait un autre ordinateur.
     @State private var gate = ListGate()
+    @State private var here = true
     @FocusState private var focus: Target?
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
@@ -407,11 +416,15 @@ private struct CodePane: View {
         }
         .onReceive(tick) { now = $0 }
         .onAppear {
+            here = true
             pair.asks = !app.store.demo
             pair.accepted = { c, username, password, fingerprint in await added(c, username, password, fingerprint) }
             if let c = app.adding { app.adding = nil; ask(c) }
         }
-        .onDisappear { pair.back() }
+        .onDisappear {
+            (here, resolving) = (false, nil)
+            pair.back()
+        }
         .onChange(of: found.map(\.id), initial: true) { _, ids in gate.show(ids) }
         .tvKeepsFocus($focus, first, takes: true)
     }
@@ -589,7 +602,8 @@ private struct CodePane: View {
             app.selected = host.id
             app.welcome.paired(host)
         }
-        app.screen = .home
+        // Accepté pendant qu'on partait : l'ordinateur est gardé, l'écran ne bouge pas.
+        if here { app.screen = .home }
     }
 
     private var deviceName: String { UIDevice.current.name }
@@ -674,12 +688,17 @@ private struct AddressPane: View {
     @State private var looking = false
     /// Une adresse seule (sans port d'Admin) où rien n'a répondu.
     @State private var nothing = false
+    @State private var asked = AskTurn()
 
     private var host: String { address.trimmingCharacters(in: .whitespaces) }
     /// Une adresse IPv4 : une console y est peut-être (la PlayStation ne parle qu'en IPv4).
     private var consoleAddress: Bool { IPv4Address(host) != nil }
 
     var body: some View {
+        pane.onDisappear { asked.leave() }
+    }
+
+    @ViewBuilder private var pane: some View {
         VStack(alignment: .leading, spacing: 26) {
             if let candidate {
                 LoginForm(candidate: candidate) { self.candidate = nil }
@@ -736,8 +755,10 @@ private struct AddressPane: View {
         looking = true
         Task {
             // La découverte en direct répond aussi pour les consoles du réseau local : seule celle de cette adresse compte.
+            let mine = asked.ask()
             let list = await Task.detached(priority: .userInitiated) { PlayStation.search(direct: [a], wait: 1500) }.value
             looking = false
+            guard asked.current(mine) else { return }
             if let console = list.first(where: { $0.address == a }) {
                 app.playstation.remember(address: a, found: console)
                 app.screen = .consolePair(AppModel.PairRequest(hostID: console.hostID, fromAdd: true))
