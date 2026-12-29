@@ -373,6 +373,9 @@ struct KNText: View {
             }
         }
         .modifier(KNTextShadow(shadow: shadowOff ? nil : kn.textShadow))
+        #if DEBUG && os(iOS)
+        .modifier(KNTouchSpot(name: string, main: false, words: true))
+        #endif
         .accessibilityElement()
         .accessibilityLabel(Text(verbatim: Self.pieces(Self.pieces(string[...], "*").joined()[...], "`").joined()))
         .accessibilityAddTraits(.isStaticText)

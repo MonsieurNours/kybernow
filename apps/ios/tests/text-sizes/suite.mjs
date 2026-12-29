@@ -29,7 +29,7 @@ for (const [i, ecran] of ECRANS.entries()) {
     await attends(20)
     const lu = readFileSync(pret, 'utf8').split('\n').map(l => l.split('\t'))
     if (essai === 0) { vus++; boutons += Number(lu.find(l => l[0] === 'boutons')?.[1] ?? 0) }
-    const ici = lu.filter(l => l[0] === 'bouton' || l[0] === 'coupe' && !NOMS.test(l[1])).map(l => l.slice(0, 4).join(' '))
+    const ici = lu.filter(l => l[0] === 'bouton' || l[0] === 'texte' || l[0] === 'coupe' && !NOMS.test(l[1])).map(l => l.slice(0, 4).join(' '))
     const place = Object.fromEntries(lu.map(l => [l.slice(0, 4).join(' '), l[4] ?? '']))
     lignes = lignes === null ? ici : lignes.filter(l => ici.includes(l)).map(l => l + (place[l] ? ` (${place[l]})` : ''))
     if (!ici.length) { lignes = []; break }

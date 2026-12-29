@@ -190,21 +190,31 @@ private struct TouchCompare: View {
                 FingerprintGroups(fingerprint: seen, size: phone ? 20 : 26)
                 KNText(PairText.compare, .body(15), color: kn.muted).padding(.bottom, -14 * u)
             }
-            let there = phone ? AnyLayout(HStackLayout(alignment: .center, spacing: 14 * u)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 10 * u))
-            there {
-                KNText(t("checkComputer.inAdmin"), .body(15), color: kn.muted).fixedSize()
-                VStack(alignment: .leading, spacing: 10 * u) {
-                    kn.line.frame(height: 1).padding(.horizontal, -10 * u).padding(.top, 15 * u)
-                    HStack(spacing: 7 * u) { ForEach(0..<3, id: \.self) { i in RoundedRectangle(cornerRadius: 2.5 * u).fill(i == 1 ? kn.accent : kn.lineStrong).frame(width: 34 * u, height: 5 * u) } }
-                    // Jamais l'empreinte reçue : les deux côtés seraient toujours identiques.
-                    FingerprintGroups(fingerprint: nil, size: 13, mini: true)
-                }
-                .padding(.horizontal, 10 * u).padding(.bottom, 10 * u)
-                .frame(maxWidth: phone ? .infinity : 226 * u, alignment: .leading)
-                .background { let r = RoundedRectangle(cornerRadius: 8 * u, style: .circular); r.fill(kn.band).overlay { r.strokeBorder(kn.line, lineWidth: 1) } }
+            Group {
+                if phone {
+                    // En très grand texte, l'un sous l'autre.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .center, spacing: 14 * u) { admin }
+                        VStack(alignment: .leading, spacing: 10 * u) { admin }
+                    }
+                } else { VStack(alignment: .leading, spacing: 10 * u) { admin } }
             }
             .accessibilityHidden(true)
         }
+    }
+
+    /// Le même endroit dans Admin, en petit.
+    @ViewBuilder private var admin: some View {
+        KNText(t("checkComputer.inAdmin"), .body(15), color: kn.muted).fixedSize()
+        VStack(alignment: .leading, spacing: 10 * u) {
+            kn.line.frame(height: 1).padding(.horizontal, -10 * u).padding(.top, 15 * u)
+            HStack(spacing: 7 * u) { ForEach(0..<3, id: \.self) { i in RoundedRectangle(cornerRadius: 2.5 * u).fill(i == 1 ? kn.accent : kn.lineStrong).frame(width: 34 * u, height: 5 * u) } }
+            // Jamais l'empreinte reçue : les deux côtés seraient toujours identiques.
+            FingerprintGroups(fingerprint: nil, size: 13, mini: true)
+        }
+        .padding(.horizontal, 10 * u).padding(.bottom, 10 * u)
+        .frame(maxWidth: phone ? .infinity : 226 * u, alignment: .leading)
+        .background { let r = RoundedRectangle(cornerRadius: 8 * u, style: .circular); r.fill(kn.band).overlay { r.strokeBorder(kn.line, lineWidth: 1) } }
     }
 }
 

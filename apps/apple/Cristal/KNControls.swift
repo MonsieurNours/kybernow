@@ -99,7 +99,7 @@ extension EnvironmentValues { var knButtonWraps: Bool { get { self[KNButtonWraps
     /// Seulement pendant l'essai.
     var on = false
     struct Spot: Equatable {
-        let name: String, main: Bool, frame: CGRect
+        let name: String, main: Bool, words: Bool, frame: CGRect
         /// Ce que montre la page qui défile et le contient ; nil : il ne défile pas.
         let seen: CGRect?
         /// Dans une rangée qui glisse de côté.
@@ -107,9 +107,11 @@ extension EnvironmentValues { var knButtonWraps: Bool { get { self[KNButtonWraps
     }
     var spots: [UUID: Spot] = [:]
 }
-private struct KNTouchSpot: ViewModifier {
+struct KNTouchSpot: ViewModifier {
     let name: String
     let main: Bool
+    /// Un texte, pas un bouton : il doit seulement tenir en largeur.
+    var words = false
     @State private var id = UUID()
     @Environment(\.knDefaultKeys) private var front
     func body(content: Content) -> some View {
@@ -117,7 +119,7 @@ private struct KNTouchSpot: ViewModifier {
             content.background {
                 GeometryReader { g in
                     let f = g.frame(in: .global)
-                    let spot = KNTouchSpots.Spot(name: name, main: main, frame: f, seen: g.bounds(of: .scrollView(axis: .vertical)).map { $0.offsetBy(dx: f.minX, dy: f.minY) },
+                    let spot = KNTouchSpots.Spot(name: name, main: main, words: words, frame: f, seen: g.bounds(of: .scrollView(axis: .vertical)).map { $0.offsetBy(dx: f.minX, dy: f.minY) },
                                                  slides: g.bounds(of: .scrollView(axis: .horizontal)) != nil)
                     Color.clear
                         .onChange(of: spot, initial: true) { _, s in put(front ? s : nil) }

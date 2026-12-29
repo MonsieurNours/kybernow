@@ -59,6 +59,10 @@ enum TouchVitrine {
         for spot in KNTouchSpots.shared.spots.values.sorted(by: { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }) where spot.frame.width > 0.5 && spot.name != "(voisin)" {
             let f = spot.frame
             func line(_ why: String) { out.append("bouton\t\(why)\t\(spot.name.isEmpty ? "?" : spot.name)\t\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width))x\(Int(f.height))") }
+            if spot.words {
+                if !spot.slides, f.minX < -1 || f.maxX > screen.maxX + 1 { out.append("texte\tsort\t\(spot.name.replacingOccurrences(of: "\n", with: " "))\t\(Int(f.minX)),\(Int(f.width))") }
+                continue
+            }
             let view = (spot.seen ?? screen).intersection(screen), now = f.intersection(view)
             // Une rangée de titres se fait glisser de côté ; le reste tient en largeur.
             if !spot.slides, f.minX < screen.minX - 1 || f.maxX > screen.maxX + 1 { line("sort") }
@@ -137,7 +141,7 @@ enum TouchVitrine {
             scroll(by: down)
             try? await Task.sleep(for: .milliseconds(200))
         }
-        if let p = s.pret { FileManager.default.createFile(atPath: p, contents: Data(((app.vitrineTurned ? ["tournee"] : []) + KNTextLayout.cuts.take().map { "coupe\t" + $0 } + (KNTouchSpots.shared.on ? ["boutons\t\(KNTouchSpots.shared.spots.count)"] + unreachable(app) : [])).joined(separator: "\n").utf8)) }
+        if let p = s.pret { FileManager.default.createFile(atPath: p, contents: Data(((app.vitrineTurned ? ["tournee"] : []) + KNTextLayout.cuts.take().map { "coupe\t" + $0 } + (KNTouchSpots.shared.on ? ["boutons\t\(KNTouchSpots.shared.spots.values.filter { !$0.words }.count)"] + unreachable(app) : [])).joined(separator: "\n").utf8)) }
         return true
     }
 
