@@ -10,10 +10,13 @@
 // montre ses vraies vues. Ni réseau, ni trousseau, ni préférences : rien n'est
 // lu ni gardé.
 
+#if os(macOS)
 import AppKit
+#endif
 import KyberKit
 import SwiftUI
 
+#if os(macOS)
 @MainActor
 enum Vitrine {
     struct Shot: Decodable {
@@ -59,7 +62,10 @@ enum Vitrine {
                     continue
                 }
                 if let film = env["KYBERNOW_VITRINE_FILM"] { await shoot(into: film) }
-                if let out = s.sortie { save(to: out) }
+                if let out = s.sortie {
+                    save(to: out)
+                    VitrineHorloge.words(s.ecran, app, to: out)
+                }
                 if let ready = env["KYBERNOW_VITRINE_PRET"] { FileManager.default.createFile(atPath: ready, contents: nil) }
             }
             if !single { exit(0) }
@@ -72,6 +78,8 @@ enum Vitrine {
         data.fill(app)
         app.homePage = .home
         app.toast = nil
+        app.firstRun.pose(nil)
+        HomeStartup.frozen = nil
         guard let scene = VitrineScenes.pose(s.ecran, app: app, data: data) else { return false }
         let size = s.taille.flatMap { $0.count == 2 ? CGSize(width: $0[0], height: $0[1]) : nil } ?? CGSize(width: 1280, height: 800)
         let dark = s.theme != "clair"
@@ -194,6 +202,13 @@ enum VitrineScenes {
             app.store.setDemoWake(d.id("attic"), waking: true, unanswered: false, by: d.name("studio"))
         case "link.connexion": return stage(steps(d.name("main"), .connecting), alone ? .alone : .withTitles, beam: 1 / 3, d)
         case _ where id.hasPrefix("computer.") || id.hasPrefix("settings."): return VitrineReglages.scene(id, d)
+        case _ where id.hasPrefix("linkinstall."): return VitrineHorloge.firstRun(id, app, d)
+        // La fenêtre se montre avec sa première image : rien à photographier avant.
+        case _ where id.hasPrefix("demarrage.ordi.normal."):
+            guard let at = id.split(separator: ".").last.flatMap({ Double($0) }) else { return nil }
+            HomeStartup.frozen = at
+            return VitrineScene(view: home.view, wait: 1500)
+        case _ where id.hasPrefix("barre."): return VitrineHorloge.scene(id, app, d)
         case "link.compte": app.demoMenu = "account"
         case "link.plus": app.demoMenu = "add"
         case "ajouter.ordi.c1": return stage(steps(d.name("main"), .connecting), .journey, beam: 1 / 3, d)
@@ -286,6 +301,7 @@ private struct VitrineStage: View {
         }
     }
 }
+#endif
 
 /// Les données communes à toutes les apps (`vitrine/donnees.json`), posées dans le modèle.
 @MainActor

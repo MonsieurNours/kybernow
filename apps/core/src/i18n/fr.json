@@ -54,7 +54,9 @@
     "start_image": "démarrage de l'image : {error}",
     "after_station_restart": "{reason}, même après un redémarrage de la Station",
     "station_not_back": "la Station tarde à revenir après son redémarrage : ouvrez Admin pour en savoir plus",
-    "admin_silent": "l'ordinateur ne répond pas (rien en {seconds} s) : vérifiez qu'il est allumé et que KyberNow Station tourne, puis réessayez"
+    "admin_silent": "l'ordinateur ne répond pas (rien en {seconds} s) : vérifiez qu'il est allumé et que KyberNow Station tourne, puis réessayez",
+    "mode_physical": "cet ordinateur montre son propre écran, qui garde sa définition",
+    "mode_screens": "avec plusieurs écrans, chacun garde la définition du vôtre"
   },
   "update": {
     "download_of": "téléchargement de {url} : {error}",

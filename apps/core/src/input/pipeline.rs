@@ -43,14 +43,14 @@
 //! session qui passe derrière. La Station l'impose aussi de son côté.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, Weak};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
 use kynput_rs::{
-    self, Config, ConsumerInterface, ControlEvent, Cursor, CursorData, CursorFormat, GamepadControl, HandlerConsumerInterface, HandlerInterface, InputTarget, InputType,
+    self, Config, ConsumerInterface, ControlEvent, Cursor, CursorData, CursorFormat, GamepadControl, GamepadExtra, HandlerConsumerInterface, HandlerInterface, InputTarget, InputType,
     InputTypeMetadata, KeyboardKey, MouseButton, MouseButtonType, MouseMove, MousePosition, MouseWheel, Packet, Pipeline, RouterProcessingState, Unicode,
 };
 use kynput_sys as sys;
@@ -61,6 +61,8 @@ use super::packet::{HOST, KynputSink, OwnedPacket, PacketSink};
 use super::packet_queue::{Hooks, PacketQueue};
 use super::gamepad_gate::{GamepadGate, GateHook};
 use super::pad_combo::{PadAxis, PadButton, PadCombo, PadId, PadKey};
+use super::pad_extras::{self, EFFECT_SIZE, PadExtras, PadModel, PadReport};
+use super::pad_view::{PadIds, PadView};
 use super::pointer_layer::{PointerLayer, RemoteCursor, Shape};
 use super::release_all::{Release, ReleaseAll};
 use crate::journal::{self, Label};
@@ -102,6 +104,16 @@ pub trait InputPlatform: Send + Sync {
     /// manettes), sous le verrou de la file d'envoi et du routeur : ne rien y
     /// envoyer.
     fn navigate(&self, _key: PadKey) {}
+    /// Gâchettes adaptatives, lumière et voyants demandés par un jeu à une
+    /// manette produite par l'app : le rapport de sortie d'une DualSense sans
+    /// son numéro (`DS5EffectsState_t` de SDL), ses drapeaux disant ce qui
+    /// compte. L'état entier à chaque fois : seul le dernier importe. Mêmes
+    /// règles que [`Self::rumble`] : ne jamais bloquer.
+    fn pad_effect(&self, _pad: PadId, _report: &[u8; EFFECT_SIZE]) {}
+    /// Les capteurs de mouvement de cette manette servent (`true`) ou ne
+    /// servent plus : une app qui les allume elle-même épargne sa batterie.
+    /// Sur le fil qui appelle `poll`.
+    fn pad_motion_wanted(&self, _pad: PadId, _wanted: bool) {}
 }
 
 pub struct Options {
@@ -167,6 +179,38 @@ struct Axes {
     flush_at: Option<Duration>,
 }
 
+/// « Manette vue par les jeux » : les manettes de l'appareil, et les
+/// identifiants annoncés à l'ordinateur.
+#[derive(Default)]
+struct Plugged {
+    view: Option<PadView>,
+    /// L'ordinateur sait créer une DualSense (dit avant la session, puis par
+    /// son annonce) ; inconnu : oui.
+    dualsense: Option<bool>,
+    pads: BTreeMap<PadId, (PadIds, PadIds)>,
+}
+
+impl Plugged {
+    fn ids(&self, real: PadIds) -> PadIds {
+        self.view.unwrap_or(PadView::AsIs).ids(real, self.dualsense.unwrap_or(true))
+    }
+
+    /// Les manettes dont l'annonce change : à débrancher et rebrancher.
+    fn changed(&mut self) -> Vec<(PadId, PadIds)> {
+        let mut out = vec![];
+        let (view, dualsense) = (self.view, self.dualsense);
+        let rule = Plugged { view, dualsense, pads: BTreeMap::new() };
+        for (id, (real, told)) in &mut self.pads {
+            let ids = rule.ids(*real);
+            if ids != *told {
+                *told = ids;
+                out.push((*id, ids));
+            }
+        }
+        out
+    }
+}
+
 /// Réveil du fil des entrées.
 struct Driver {
     woken: Mutex<bool>,
@@ -230,6 +274,13 @@ pub struct InputPipeline {
     /// Manettes que l'ordinateur fait vibrer par cette chaîne (arrêtées
     /// quand elle passe derrière).
     rumbling: Mutex<HashSet<PadId>>,
+    /// Une DualSense au-delà de ses touches ([`super::pad_extras`]). Jamais
+    /// pris par les touches ni les axes.
+    extras: Mutex<PadExtras>,
+    /// Ce que l'ordinateur dit des manettes, à traiter hors du routeur.
+    extras_received: Mutex<VecDeque<GamepadExtra>>,
+    /// Manettes branchées et ce qu'on en annonce ([`PadView`]).
+    plugged: Mutex<Plugged>,
     /// Stylet (docs/link-ui.md, « Stylet ») : l'ordinateur l'a annoncé
     /// (`PenAvailable`, à l'arrivée des entrées) ; sinon il part en souris.
     pen_available: AtomicBool,
@@ -353,6 +404,9 @@ impl InputPipeline {
                 extra_display: OnceLock::new(),
                 presence: OnceLock::new(),
                 rumbling: Mutex::new(HashSet::new()),
+                extras: Mutex::new(PadExtras::default()),
+                extras_received: Mutex::new(VecDeque::new()),
+                plugged: Mutex::new(Plugged::default()),
                 control_as_command: AtomicBool::new(false),
                 kbm_allowed: AtomicBool::new(true),
                 pads_allowed: AtomicBool::new(true),
@@ -394,13 +448,14 @@ impl InputPipeline {
         // du cœur) les joue.
         if app_pads {
             this.plug(kynput_rs::create_handler_consumer_instance(Arc::new(RumbleHandler { pipeline: weak.clone() })));
+            this.plug(kynput_rs::create_handler_consumer_instance(Arc::new(ExtraHandler { pipeline: weak.clone() })));
         }
 
         // Entrées que la chaîne ne produit pas elle-même : déclarées ici,
         // envoyées par l'app (ou par le lecteur de manettes du cœur).
         let mut wanted = vec![InputType::Keyboard, InputType::MousePosition, InputType::MouseMove, InputType::MouseButton, InputType::MouseWheel, InputType::Pen];
         if app_pads {
-            wanted.extend([InputType::GamepadControl, InputType::GamepadEvent]);
+            wanted.extend([InputType::GamepadControl, InputType::GamepadEvent, InputType::GamepadExtra]);
         }
         if options.gamepads_from_app {
             wanted.push(InputType::Unicode);
@@ -655,6 +710,7 @@ impl InputPipeline {
                 self.reliably(Self::axis_packet(id, axis, 0), "axe de manette");
             }
         }
+        self.rest_extras();
     }
 
     /// La barre se ferme : les axes tenus pendant la prise repartent tels que
@@ -728,6 +784,12 @@ impl InputPipeline {
         log::debug!("{}entrées : session {}", self.label.prefix(), if active { "active" } else { "en arrière-plan" });
         if active {
             self.apply_relative();
+            // Gâchettes et lumières qu'un jeu tenait : l'ordinateur les redit
+            // quand la manette se présente de nouveau.
+            if self.pads_allowed() {
+                let caps = self.extras.lock().unwrap().again();
+                self.send_extras(caps, true);
+            }
             if let Some(c) = &self.clipboard
                 && self.clipboard_allowed.load(Ordering::SeqCst)
             {
@@ -848,6 +910,7 @@ impl InputPipeline {
             }
             self.gamepad_axes_rest(id);
         }
+        self.rest_extras();
     }
 
     /// Chaîne servie par le lecteur de manettes du cœur ([`crate::gamepads`]).
@@ -900,6 +963,7 @@ impl InputPipeline {
         for id in pads {
             self.play_rumble(GamepadRumble { id, large_motor: 0, small_motor: 0, duration_ms: 0 });
         }
+        self.give_back_effects();
     }
 
     /// Paquets refusés par kynput, jamais arrivés.
@@ -923,6 +987,8 @@ impl InputPipeline {
         }
         let _ = self.kynput.flush_keys();
         self.stopped.store(true, Ordering::Relaxed);
+        // Des gâchettes laissées dures le resteraient après la session.
+        self.give_back_effects();
         self.release_sdl();
         self.wake();
     }
@@ -1280,8 +1346,236 @@ impl InputPipeline {
         if !self.pads_allowed() {
             return;
         }
+        let ids = {
+            let mut plugged = self.plugged.lock().unwrap();
+            let real = (vendor_id, product_id);
+            let ids = plugged.ids(real);
+            plugged.pads.insert(id, (real, ids));
+            ids
+        };
+        self.send_plug(id, ids);
+    }
+
+    fn send_plug(&self, id: PadId, (vendor_id, product_id): PadIds) {
         let packet = GamepadControl::Plug { id, vendor_id, product_id }.to_packet(InputTarget::Host).and_then(OwnedPacket::from_packet);
         self.reliably(packet, "manette branchée");
+        let caps = self.extras.lock().unwrap().plugged(id);
+        self.send_extras(caps, true);
+    }
+
+    fn send_unplug(&self, id: PadId) {
+        let packet = GamepadControl::Unplug { id }.to_packet(InputTarget::Host).and_then(OwnedPacket::from_packet);
+        self.reliably(packet, "manette débranchée");
+    }
+
+    /// « Manette vue par les jeux » ; `station` : l'ordinateur sait créer une
+    /// DualSense, si on le sait déjà. Une manette dont l'annonce change se
+    /// reconnecte aussitôt.
+    pub fn set_pad_view(&self, view: PadView, station: Option<bool>) {
+        let changed = {
+            let mut plugged = self.plugged.lock().unwrap();
+            plugged.view = Some(view);
+            // L'annonce de l'ordinateur lui-même l'emporte.
+            plugged.dualsense = self.host_dualsense().or(station).or(plugged.dualsense);
+            plugged.changed()
+        };
+        self.reconnect_pads(changed);
+    }
+
+    fn reconnect_pads(&self, changed: Vec<(PadId, PadIds)>) {
+        if !self.pads_allowed() {
+            return;
+        }
+        for (id, ids) in changed {
+            log::info!("{}manette {id} : annoncée {:04x}:{:04x}", self.label.prefix(), ids.0.unwrap_or(0), ids.1.unwrap_or(0));
+            self.gamepad_axes_rest(id);
+            self.send_unplug(id);
+            self.send_plug(id, ids);
+        }
+    }
+
+    /// L'ordinateur sait créer une DualSense ; `None` : il ne l'a pas dit.
+    pub fn host_dualsense(&self) -> Option<bool> {
+        self.extras.lock().unwrap().host().map(|(model, _)| model == PadModel::DualSense)
+    }
+
+    /// Ce que les jeux voient de chaque manette, et ce qui marche ainsi.
+    pub fn pad_reports(&self) -> Vec<PadReport> {
+        self.extras.lock().unwrap().report()
+    }
+
+    // Une DualSense au-delà de ses touches ([`super::pad_extras`]).
+
+    fn send_extras(&self, extras: impl IntoIterator<Item = GamepadExtra>, sure: bool) {
+        for extra in extras {
+            let packet = extra.to_packet(InputTarget::Host).and_then(OwnedPacket::from_packet);
+            if sure {
+                self.reliably(packet, "capteurs de manette");
+            } else if let Some(p) = packet {
+                self.packets.send_quietly(p);
+            }
+        }
+    }
+
+    /// Les capteurs et le pavé tactile peuvent partir : comme les touches,
+    /// et pas pendant que l'app a pris la manette.
+    fn extras_ok(&self) -> bool {
+        self.pads_ok() && !self.gate.get().is_some_and(|g| g.captured())
+    }
+
+    /// Ce que la manette a ([`pad_extras::feature`]), avant ou après son branchement.
+    pub fn gamepad_features(&self, id: PadId, features: u32) {
+        let caps = self.extras.lock().unwrap().set_features(id, features);
+        if self.pads_allowed() {
+            self.send_extras(caps, true);
+        }
+    }
+
+    /// Mesure du gyroscope (rad/s) ou de l'accéléromètre (m/s²), dans les axes
+    /// de SDL ; horodatage de la manette ou de l'appareil, en microsecondes.
+    /// Un mouvement ne dit pas que la personne est là : une manette posée sur
+    /// une table mesure toujours quelque chose.
+    pub fn gamepad_sensor(&self, id: PadId, gyro: bool, data: [f32; 3], timestamp_us: u64) {
+        if self.extras_ok() && self.extras.lock().unwrap().sensor(id, gyro, data, timestamp_us, self.clock.now()) {
+            self.wake();
+        }
+    }
+
+    /// Un doigt (0 ou 1) sur le pavé tactile, de 0 à 1 depuis la gauche et le
+    /// haut ; `None` : levé.
+    pub fn gamepad_finger(&self, id: PadId, finger: usize, at: Option<(f32, f32)>) {
+        self.touching(id, at.is_some(), |x, now| x.finger(id, finger, at, now));
+    }
+
+    /// Clic du pavé tactile.
+    pub fn gamepad_touch_click(&self, id: PadId, pressed: bool) {
+        self.touching(id, pressed, |x, _| x.click(id, pressed));
+    }
+
+    /// Touche du micro de la manette.
+    pub fn gamepad_mute(&self, id: PadId, pressed: bool) {
+        self.touching(id, pressed, |x, _| x.mute(id, pressed));
+    }
+
+    fn touching(&self, id: PadId, down: bool, change: impl FnOnce(&mut PadExtras, Duration) -> Option<GamepadExtra>) {
+        if down && let Some(p) = self.presence() {
+            p.pad_touched(id);
+        }
+        let _switch = self.switch.lock().unwrap();
+        if down && !self.extras_ok() {
+            return;
+        }
+        let (now_due, waits) = {
+            let mut extras = self.extras.lock().unwrap();
+            let due = change(&mut extras, self.clock.now());
+            (due, extras.next_deadline().is_some())
+        };
+        self.send_extras(now_due, true);
+        if waits {
+            self.wake();
+        }
+    }
+
+    /// Batterie de la manette (0 à 100, ou [`pad_extras::BATTERY_UNKNOWN`]).
+    pub fn gamepad_battery(&self, id: PadId, percent: u8, charging: bool) {
+        let packet = self.extras.lock().unwrap().battery(id, percent, charging);
+        if self.pads_allowed() {
+            self.send_extras(packet, false);
+        }
+    }
+
+    /// L'app prend la manette pour son menu : plus de doigt posé ni de
+    /// rotation pour le jeu. À elle de ne plus rien en envoyer ensuite.
+    pub fn gamepad_extras_rest(&self) {
+        self.rest_extras();
+    }
+
+    fn rest_extras(&self) {
+        let rest = self.extras.lock().unwrap().rest();
+        self.send_extras(rest, true);
+    }
+
+    fn flush_extras(&self) {
+        // Ce que l'ordinateur a dit, hors de son routeur.
+        loop {
+            let next = self.extras_received.lock().unwrap().pop_front();
+            let Some(extra) = next else { break };
+            self.host_said(extra);
+        }
+        // Le verrou des touches n'est pris que s'il y a quelque chose à envoyer.
+        let now = self.clock.now();
+        if self.extras.lock().unwrap().next_deadline().is_none_or(|at| at > now) {
+            return;
+        }
+        let _switch = self.switch.lock().unwrap();
+        let due = self.extras.lock().unwrap().due(now);
+        if self.extras_ok() {
+            self.send_extras(due, false);
+        }
+    }
+
+    fn host_said(&self, extra: GamepadExtra) {
+        match extra {
+            GamepadExtra::Host { model, features } => {
+                log::info!("{}manettes : l'ordinateur crée une {model:?} (capacités {features:#x})", self.label.prefix());
+                let caps = self.extras.lock().unwrap().announced(model, features);
+                let changed = {
+                    let mut plugged = self.plugged.lock().unwrap();
+                    plugged.dualsense = Some(model == PadModel::DualSense);
+                    plugged.changed()
+                };
+                if self.pads_allowed() {
+                    self.send_extras(caps, true);
+                }
+                self.reconnect_pads(changed);
+            }
+            GamepadExtra::Model { id, model, features } => {
+                let (due, motion) = {
+                    let mut extras = self.extras.lock().unwrap();
+                    (extras.seen(id, model, features), extras.wants_motion(id))
+                };
+                log::info!("{}manette {id} : les jeux voient une {model:?} (capacités {features:#x})", self.label.prefix());
+                if self.extras_ok() {
+                    self.send_extras(due, true);
+                }
+                self.platform.pad_motion_wanted(id, motion);
+            }
+            _ => {}
+        }
+    }
+
+    /// Reçu de l'ordinateur, sur le fil réseau de kynput, sous le verrou de
+    /// son routeur : les effets sont joués tout de suite comme les
+    /// vibrations, le reste attend le fil des entrées.
+    pub(crate) fn extra_received(&self, extra: GamepadExtra) {
+        if let GamepadExtra::Effect { id, report } = extra {
+            if self.pads_ok() && self.extras.lock().unwrap().effect(id) {
+                self.play_effect(id, &pad_extras::safe_effect(&report));
+            }
+            return;
+        }
+        let mut received = self.extras_received.lock().unwrap();
+        // Une annonce et une réponse par manette : au-delà, l'ordinateur s'emballe.
+        if received.len() < 64 {
+            received.push_back(extra);
+        }
+        drop(received);
+        self.wake();
+    }
+
+    fn play_effect(&self, id: PadId, report: &[u8; EFFECT_SIZE]) {
+        if self.reader_attached() || self.core_pads {
+            crate::gamepads::effect(id, report.to_vec());
+        }
+        self.platform.pad_effect(id, report);
+    }
+
+    /// Gâchettes et lumières qu'un jeu tenait : rendues à la manette.
+    fn give_back_effects(&self) {
+        let pads = self.extras.lock().unwrap().take_effects();
+        for id in pads {
+            self.play_effect(id, &pad_extras::reset_effect(id));
+        }
     }
 
     pub fn gamepad_unplug(&self, id: PadId) {
@@ -1291,8 +1585,9 @@ impl InputPipeline {
             axes.pending.remove(&id);
         }
         self.combo.forget(id);
-        let packet = GamepadControl::Unplug { id }.to_packet(InputTarget::Host).and_then(OwnedPacket::from_packet);
-        self.reliably(packet, "manette débranchée");
+        self.extras.lock().unwrap().unplugged(id);
+        self.plugged.lock().unwrap().pads.remove(&id);
+        self.send_unplug(id);
     }
 
     /// Touche de manette : envoyée tout de suite, et passée à la combinaison.
@@ -1444,6 +1739,7 @@ impl InputPipeline {
         }
         self.packets.poll();
         self.flush_axes();
+        self.flush_extras();
         self.combo.poll();
         if let Some(c) = &self.clipboard {
             c.poll();
@@ -1452,12 +1748,13 @@ impl InputPipeline {
 
     /// Quand appeler [`Self::poll`] au plus tard (`None` : rien n'attend).
     pub fn next_deadline(&self) -> Option<Duration> {
-        if !self.received.lock().unwrap().is_empty() {
+        if !self.received.lock().unwrap().is_empty() || !self.extras_received.lock().unwrap().is_empty() {
             return Some(self.clock.now());
         }
         [
             self.packets.next_deadline(),
             self.axes.lock().unwrap().flush_at,
+            self.extras.lock().unwrap().next_deadline(),
             self.combo.next_deadline(),
             self.clipboard.as_ref().and_then(|c| c.next_deadline()),
         ]
@@ -1695,6 +1992,29 @@ impl HandlerConsumerInterface for RumbleHandler {
     }
 }
 
+struct ExtraHandler {
+    pipeline: Weak<InputPipeline>,
+}
+
+impl HandlerInterface for ExtraHandler {
+    fn start(&self) {}
+    fn stop(&self) {}
+}
+
+impl ConsumerInterface for ExtraHandler {
+    fn consume(&self, packet: Packet) {
+        if let (Some(pipeline), Some(extra)) = (self.pipeline.upgrade(), GamepadExtra::from_packet(&packet)) {
+            pipeline.extra_received(extra);
+        }
+    }
+}
+
+impl HandlerConsumerInterface for ExtraHandler {
+    fn handled_types(&self) -> Vec<InputType> {
+        vec![InputType::GamepadExtra]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1775,6 +2095,174 @@ mod tests {
                 self.pipeline.poll();
             }
         }
+    }
+
+    // Une DualSense au-delà de ses touches (docs/dualsense.md).
+
+    const DUALSENSE: (Option<u16>, Option<u16>) = (Some(0x054c), Some(0x0ce6));
+    const ALL_FEATURES: u32 = 0x7f;
+
+    /// Une plateforme qui garde les effets reçus et les capteurs demandés.
+    #[derive(Default)]
+    struct Effects(Mutex<Vec<(PadId, [u8; EFFECT_SIZE])>>, Mutex<Vec<(PadId, bool)>>);
+    impl InputPlatform for Effects {
+        fn pad_effect(&self, pad: PadId, report: &[u8; EFFECT_SIZE]) {
+            self.0.lock().unwrap().push((pad, *report));
+        }
+        fn pad_motion_wanted(&self, pad: PadId, wanted: bool) {
+            self.1.lock().unwrap().push((pad, wanted));
+        }
+    }
+
+    fn effects_bench() -> (Bench, Arc<Effects>) {
+        let platform = Arc::new(Effects::default());
+        let host = Arc::new(Host::default());
+        let clock = Arc::new(ManualClock::new());
+        let options = Options { display_id: 1, host_size: (1920, 1080), clipboard: None, gamepads_from_app: true };
+        let pipeline = InputPipeline::new_with_sink(options, Arc::new(PointerLayer::new(clock.clone(), true)), platform.clone(), clock.clone(), host.clone());
+        (Bench { host, clock, pipeline }, platform)
+    }
+
+    /// L'ordinateur s'annonce, et répond de la manette 0.
+    fn station(b: &Bench, model: PadModel, features: u32) {
+        b.pipeline.extra_received(GamepadExtra::Host { model, features });
+        b.elapse(1);
+        b.pipeline.extra_received(GamepadExtra::Model { id: 0, model, features });
+        b.elapse(1);
+    }
+
+    fn complete_pad(b: &Bench) {
+        b.pipeline.gamepad_plug(0, DUALSENSE.0, DUALSENSE.1);
+        b.pipeline.gamepad_features(0, ALL_FEATURES);
+    }
+
+    /// Tout ce qu'une DualSense a de plus que ses touches.
+    fn everything(b: &Bench, us: u64) {
+        b.pipeline.gamepad_sensor(0, false, [0.0, 9.80665, 0.0], us);
+        b.pipeline.gamepad_sensor(0, true, [1.0, 0.0, 0.0], us);
+        b.pipeline.gamepad_finger(0, 0, Some((0.5, 0.5)));
+        b.pipeline.gamepad_touch_click(0, true);
+        b.pipeline.gamepad_battery(0, 40, false);
+    }
+
+    #[test]
+    fn station_d_avant_la_dualsense_les_touches_seules() {
+        let b = Bench::new();
+        complete_pad(&b);
+        everything(&b, 1000);
+        b.elapse(20);
+        b.pipeline.gamepad_button(0, PadButton::A, true);
+        assert_eq!(b.host.received(), ["Plug { id: 0, vendor_id: Some(1356), product_id: Some(3302) }", "manette 0 A appuyée"]);
+    }
+
+    #[test]
+    fn la_dualsense_entiere() {
+        let (b, platform) = effects_bench();
+        complete_pad(&b);
+        b.host.clear();
+        station(&b, PadModel::DualSense, ALL_FEATURES);
+        assert_eq!(b.host.received(), ["Caps { id: 0, features: 127 }"]);
+        assert_eq!(*platform.1.lock().unwrap(), [(0, true)], "les capteurs servent");
+        b.host.clear();
+        everything(&b, 1000);
+        // Une touche part devant le mouvement, qui attend sa tranche.
+        b.pipeline.gamepad_button(0, PadButton::A, true);
+        b.elapse(4);
+        let got = b.host.received();
+        assert_eq!(got.len(), 5, "{got:?}");
+        assert!(got[0].starts_with("Touch { id: 0, fingers: [Some((32768, 32768)), None], contacts: [1, 0], click: false"));
+        assert!(got[1].contains("click: true"));
+        assert_eq!(got[2], "Battery { id: 0, percent: 40, charging: false }");
+        assert_eq!(got[3], "manette 0 A appuyée");
+        assert!(got[4].starts_with("Motion { id: 0, timestamp_us: 1000, gyro: [917, 0, 0]"));
+        // Derrière une autre session : doigt levé, rotation arrêtée, plus rien.
+        b.host.clear();
+        b.pipeline.set_active(false);
+        let got = b.host.received();
+        assert!(got.iter().any(|r| r.contains("fingers: [None, None], contacts: [1, 0], click: false")));
+        assert!(got.iter().any(|r| r.contains("gyro: [0, 0, 0]")));
+        b.host.clear();
+        everything(&b, 9000);
+        b.elapse(20);
+        assert!(b.host.received().iter().all(|r| r.starts_with("Battery")), "{:?}", b.host.received());
+        // Devant de nouveau : la manette se présente, l'ordinateur redira ses effets.
+        b.host.clear();
+        b.pipeline.set_active(true);
+        assert_eq!(b.host.received(), ["Caps { id: 0, features: 127 }"]);
+    }
+
+    /// Un paquet refusé (file pleine) : le mouvement est perdu et le suivant
+    /// rattrape ; la touche, elle, est réessayée, sans qu'il la retarde.
+    #[test]
+    fn un_mouvement_refuse_ne_retient_pas_une_touche() {
+        let b = Bench::new();
+        complete_pad(&b);
+        station(&b, PadModel::DualSense, ALL_FEATURES);
+        b.host.clear();
+        b.pipeline.gamepad_sensor(0, true, [1.0, 0.0, 0.0], 0);
+        b.host.refuse(1);
+        b.elapse(4);
+        assert!(b.host.received().is_empty());
+        assert_eq!(b.pipeline.dropped_packets(), 0, "ni compté ni noté");
+        b.pipeline.gamepad_button(0, PadButton::A, true);
+        assert_eq!(b.host.received(), ["manette 0 A appuyée"], "tout de suite");
+    }
+
+    #[test]
+    fn gachettes_et_lumiere_jouees_puis_rendues() {
+        let (b, platform) = effects_bench();
+        complete_pad(&b);
+        station(&b, PadModel::DualSense, ALL_FEATURES);
+        let mut report = [0u8; EFFECT_SIZE];
+        (report[0], report[1], report[4], report[10], report[44]) = (0xff, 0xff, 200, 0x21, 9);
+        b.pipeline.extra_received(GamepadExtra::Effect { id: 0, report });
+        b.pipeline.extra_received(GamepadExtra::Effect { id: 5, report });
+        {
+            let played = platform.0.lock().unwrap();
+            assert_eq!(played.len(), 1, "pas de manette 5");
+            let r = played[0].1;
+            assert_eq!((r[0], r[1], r[4], r[10], r[44]), (0x0c, 0x15, 0, 0x21, 9), "ni volume ni mise en veille");
+        }
+        b.pipeline.stop();
+        let played = platform.0.lock().unwrap().clone();
+        assert_eq!(played.len(), 2, "gâchettes rendues à la fin");
+        assert_eq!((played[1].1[10], played[1].1[21]), (5, 5));
+        b.pipeline.stop();
+        assert_eq!(platform.0.lock().unwrap().len(), 2, "une fois");
+    }
+
+    #[test]
+    fn un_invite_sans_manette_ne_recoit_ni_n_envoie_rien() {
+        let (b, platform) = effects_bench();
+        complete_pad(&b);
+        station(&b, PadModel::DualSense, ALL_FEATURES);
+        b.pipeline.set_rights(InputRights { gamepads: false, ..InputRights::ALL });
+        b.host.clear();
+        everything(&b, 5000);
+        b.elapse(20);
+        b.pipeline.extra_received(GamepadExtra::Effect { id: 0, report: [1; EFFECT_SIZE] });
+        assert!(b.host.received().is_empty(), "{:?}", b.host.received());
+        assert!(platform.0.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn manette_vue_par_les_jeux_en_pleine_session() {
+        let b = Bench::new();
+        b.pipeline.set_pad_view(PadView::Auto, Some(false));
+        complete_pad(&b);
+        assert_eq!(b.host.received(), ["Plug { id: 0, vendor_id: Some(1118), product_id: Some(654) }"], "Auto, l'ordinateur n'en crée pas : Xbox");
+        b.host.clear();
+        // L'annonce de l'ordinateur l'emporte : la manette se reconnecte.
+        station(&b, PadModel::DualSense, ALL_FEATURES);
+        let got = b.host.received();
+        assert!(got.contains(&"Unplug { id: 0 }".to_string()), "{got:?}");
+        assert_eq!(got[got.len() - 2..], ["Plug { id: 0, vendor_id: Some(1356), product_id: Some(3302) }", "Caps { id: 0, features: 127 }"]);
+        b.host.clear();
+        b.pipeline.set_pad_view(PadView::DualSense, None);
+        assert!(b.host.received().is_empty(), "rien ne change pour elle");
+        b.pipeline.set_pad_view(PadView::Xbox, None);
+        assert!(b.host.received().contains(&"Plug { id: 0, vendor_id: Some(1118), product_id: Some(654) }".to_string()));
+        assert_eq!(b.pipeline.host_dualsense(), Some(true));
     }
 
     /// Face à un Mac, « Ctrl agit comme ⌘ » : Ctrl et ⊞ échangés à l'appui, et

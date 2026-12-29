@@ -5,8 +5,6 @@
 import KyberKit
 import SwiftUI
 
-func gm(_ key: String, _ values: [String: String] = [:]) -> String { Ecran.games(key, values) }
-
 struct ConsoleFacts {
     var id: UUID
     var name: String

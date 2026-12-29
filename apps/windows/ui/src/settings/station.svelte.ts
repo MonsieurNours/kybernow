@@ -25,6 +25,8 @@ export type Settings = {
   recordings?: { allowed: boolean; keep_days: number; folder: string; custom_folder: boolean } | null
   update?: { current: string; channel: 'stable' | 'beta'; latest: string | null; available: boolean; installable: boolean; requires_setup: boolean; installing: boolean }
 }
+/** Ce que l'ami trouve dans un prêt : Steam s'il est permis (`steam`), puis les apps choisies. */
+export const allowed = (l: Settings['lend'] | null) => [...(l?.steam ? [{ kind: 'steam', target: '', name: 'Steam' }] : []), ...(l?.apps ?? [])]
 type Refusal = { kind: string; text: string }
 
 /** Ce que chaque ordinateur a dit en dernier : hors ligne, ses pages se relisent, grisées. Le temps de l'app seulement. */

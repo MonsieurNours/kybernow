@@ -2,7 +2,7 @@
 // peut faire. Une seule description pour les siens, ceux que des amis prêtent
 // et les consoles PlayStation ; la vue (HomeView.swift) ne connaît qu'elle.
 
-import AppKit
+import Foundation
 import KyberKit
 
 struct HomeAction: Identifiable {
@@ -50,15 +50,24 @@ struct HomeHero {
     let id: UUID
     let name: String
     var system: String?
-    let state: String
-    let dot: KNDot.State
+    fileprivate(set) var state: String
+    fileprivate(set) var dot: KNDot.State
     var detail: Detail = .none
     var fixProblem: (() -> Void)?
     var actions: [HomeAction] = []
     /// Profil réglable ici ; nil : pas de profils (réveil, ami, console).
     var profile: ProfileChoice?
     var banner: HomeBanner?
+    /// Une console associée avec plusieurs comptes : celui de la partie.
+    var players: [Player] = []
     let scene: BlockScene
+
+    struct Player: Identifiable {
+        let id: UUID
+        let name: String
+        let chosen: Bool
+        let choose: () -> Void
+    }
 
     struct ProfileChoice {
         /// nil : « Personnalisé ».
@@ -68,6 +77,16 @@ struct HomeHero {
         static func key(_ p: Profile?) -> String {
             switch p { case .jeu?: "game"; case .bureau?: "desktop"; case .max?: "max"; case .auto?: "auto"; case nil: "custom" }
         }
+    }
+}
+
+extension HomeHero {
+    /// Le même ordinateur, son état dit autrement.
+    func saying(_ s: String, dot d: KNDot.State? = nil) -> HomeHero {
+        var h = self
+        h.state = s
+        if let d { h.dot = d }
+        return h
     }
 }
 
@@ -120,7 +139,8 @@ extension HomeHero {
             let by = store.wakeHelpers[host.id]
             // Rien n'est parti : la raison, à la place de « Demande envoyée… ».
             let unsent = store.wakeUnsent.contains(host.id) ? store.wakeNotes[host.id] : nil
-            detail = unsent.map { .silent($0, []) } ?? .asked(by.map { Ecran.link("titles.wake.par", ["p": $0]) } ?? Ecran.link("titles.wake.moi"), Ecran.link("titles.wake.attente"))
+            detail = unsent.map { .silent($0, []) } ?? .asked(by.map { Ecran.link("titles.wake.par", ["p": $0]) } ?? Ecran.link("titles.wake.moi"),
+                                                             app.titles.planned.flatMap { $0.host == host.id ? Ecran.link("titles.prevu", ["t": $0.title.name, "n": host.name]) : nil } ?? Ecran.link("titles.wake.attente"))
         } else if silent {
             // Sans autre ordinateur pour l'envoyer, le cœur dit pourquoi et quoi vérifier.
             if let by = store.wakeHelpers[host.id] {
@@ -130,6 +150,8 @@ extension HomeHero {
                 detail = .silent(store.wakeNotes[host.id] ?? Ecran.link("titles.wake.rien"),
                                  store.wakeNotes[host.id] == nil ? [Ecran.link("titles.wake.verif.0"), Ecran.link("titles.wake.verif.1")] : [])
             }
+        } else if online == false, let p = app.titles.planned, p.host == host.id {
+            detail = .line(Ecran.link("titles.prevu", ["t": p.title.name, "n": host.name]))
         } else if online == false, let line = HomeScreen.demoLine(host.id) {
             detail = .line(line)
         } else if online == false, let seen = host.lastSession {
@@ -167,11 +189,15 @@ extension HomeHero {
                     HomeAction(id: "wakesettings", title: Ecran.link("titles.wake.regler")) { app.openSettings(host, section: .veille) }]
         }
         if online == false {
+            if app.titles.planned?.host == host.id {
+                return [HomeAction(id: "stopplanned", title: Ecran.link("titles.wake.stop")) { app.titles.planned = nil }, computer]
+            }
             if store.canWake(host) {
                 return [HomeAction(id: "wake", title: Ecran.link("titles.reveiller"), icon: .power, kind: .primary) { store.wake(host) }, computer]
             }
             // Pas de carte réseau connue : on regarde de nouveau s'il répond.
-            return [HomeAction(id: "retry", title: Ecran.link("home.retry"), icon: .update, kind: .primary) { Task { await app.retry(host) } }, computer]
+            let looks = store.looking.contains(host.id)
+            return [HomeAction(id: "retry", title: Ecran.link(looks ? "home.states.searching" : "home.retry"), icon: .update, kind: .primary, enabled: !looks) { Task { await app.retry(host) } }, computer]
         }
         let watch = store.watchOnly(host)
         var all = [HomeAction(id: "connect", title: watch ? Share.watchWord(.action) : Ecran.link("home.connect"), kind: .primary,
@@ -223,7 +249,13 @@ extension HomeHero {
         } else if case let .status(st) = s, let slot = st.slot.flatMap(LendText.slot) {
             detail = .line(slot)
         }
-        let remove = HomeAction(id: "remove", title: LendText.removeComputer) { app.removeBorrowed(c) }
+        let remove = HomeAction(id: "remove", title: LendText.removeComputer) {
+            #if os(iOS)
+            app.removing = .borrowed(c)
+            #else
+            app.removeBorrowed(c)
+            #endif
+        }
         if let session = app.sessions.all.first(where: { $0.borrowSource?.computer == c.id }) {
             actions = [HomeAction(id: "show", title: Ecran.link("home.showSession"), kind: .primary) { session.bringToFront() }, remove]
         } else if s == .offline || s == .checking && app.borrowed.password(for: c) != nil {

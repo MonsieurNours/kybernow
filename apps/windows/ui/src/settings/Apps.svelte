@@ -11,7 +11,7 @@
   import { page } from './page.svelte'
   import Row from './Row.svelte'
   import Scene from './Scene.svelte'
-  import type { AppRef, StationSettings, TitleSetting } from './station.svelte'
+  import { allowed, type AppRef, type StationSettings, type TitleSetting } from './station.svelte'
 
   let { room, station, onlend }: { room: Room; station: StationSettings; onlend: () => void } = $props()
   const T = page.text
@@ -93,6 +93,6 @@
       </Row>
     {/if}
     <Row id="titresinv" off={!t.show}><Choice label={T('setting.titresinv.label')} options={(['none', 'favourites', 'home'] as const).map((value, i) => ({ value, label: T(`value.titresinv.${i}`) }))} value={t.guests} onpick={(guests) => station.put('titles', { guests })} /></Row>
-    {#if station.all.lend}<Row id="titrespret" help={T('setting.titrespret.help', { a: station.all.lend.apps.map((a) => a.name).join(', ') || '—' })}><Button size="small" onclick={onlend}>{T('button.titrespret.label')}</Button></Row>{/if}
+    {#if station.all.lend}<Row id="titrespret" help={T('setting.titrespret.help', { a: allowed(station.all.lend).map((a) => a.name).join(', ') || '—' })}><Button size="small" onclick={onlend}>{T('button.titrespret.label')}</Button></Row>{/if}
   </ul>
 {/if}

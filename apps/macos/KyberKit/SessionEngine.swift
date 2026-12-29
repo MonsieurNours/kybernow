@@ -447,6 +447,9 @@ public final class SessionEngine: @unchecked Sendable {
     /// KyberNow Share, session d'invité : son rôle au départ (`previous`
     /// nil, avant la connexion), puis quand l'hôte le change.
     public var onShareRole: ((ShareRole, _ previous: ShareRole?) -> Void)?
+    /// Ce qui met fin à la session, connu dès `.ending` ; nil : aucune raison donnée
+    /// (demandée d'ici, par Admin ou par un autre appareil). Fil principal.
+    public private(set) var endingError: String?
     /// KyberNow Share, session d'invité finie par le partage, juste avant
     /// `.ending` : la raison à montrer (celle de la fin), jamais « Reprendre la main ».
     public var onShareEnd: ((ShareEnd, String) -> Void)?
@@ -1539,6 +1542,7 @@ public final class SessionEngine: @unchecked Sendable {
 
     private func status(_ s: KnStatus) {
         let phase: Phase
+        var why: String?
         // Les constantes de l'en-tête C (`#define`) arrivent en Int32 dans Swift.
         switch Int32(s.kind) {
         case KN_STATUS_PREPARING: phase = .preparing
@@ -1546,7 +1550,9 @@ public final class SessionEngine: @unchecked Sendable {
         case KN_STATUS_FIRST_IMAGES: phase = .starting
         case KN_STATUS_STREAMING: phase = .streaming
         case KN_STATUS_RECONNECTING: phase = .reconnecting(attempt: Int(s.attempt), of: Int(s.max))
-        case KN_STATUS_ENDING: phase = .ending
+        case KN_STATUS_ENDING:
+            phase = .ending
+            why = relayEndText() ?? s.error.map { String(cString: $0) }
         default:
             // Fin par le relais (accès coupé dans Admin, ordinateur éteint ou en veille,
             // relais muet) : le texte de link-ui avec le nom de l'ordinateur.
@@ -1555,6 +1561,7 @@ public final class SessionEngine: @unchecked Sendable {
             phase = .ended(error: error, report: report)
         }
         DispatchQueue.main.async { [self] in
+            if phase == .ending { endingError = why }
             if case .ended = phase { finish() }
             onPhase?(phase)
         }

@@ -1205,8 +1205,12 @@ mod signal_tests {
     #[test]
     fn signal_d_arret_attendu() {
         let set = super::block_stop_signals();
+        // Lancé par `nohup`, SIGHUP est ignoré : macOS le jetterait, et l'essai attendrait sans fin.
         // SAFETY: raise vise ce fil, où le signal est bloqué.
-        unsafe { libc::raise(libc::SIGHUP) };
+        unsafe {
+            libc::signal(libc::SIGHUP, libc::SIG_DFL);
+            libc::raise(libc::SIGHUP);
+        }
         assert_eq!(super::wait_stop_signal(&set), libc::SIGHUP);
     }
 }

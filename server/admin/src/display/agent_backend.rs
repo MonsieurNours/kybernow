@@ -330,6 +330,10 @@ impl Backend for AgentBackend {
         self.finish_if_idle();
         done.map(|_| ())
     }
+    fn has_room(&self, width: u32, height: u32) -> bool {
+        // Seul le Mac réserve ; GNOME et wlroots n'ont pas de borne.
+        !cfg!(target_os = "macos") || self.follow.lock().unwrap().is_none_or(|f| f.holds(width, height))
+    }
     fn displays(&self) -> Result<Vec<PhysicalDisplay>> {
         let v = self.call(json!({ "cmd": "displays" }), true)?.context("agent arrêté")?;
         let list = v["displays"].as_array().cloned().unwrap_or_default();

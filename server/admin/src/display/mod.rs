@@ -217,6 +217,13 @@ pub struct Follow {
     pub scale: u32,
 }
 
+impl Follow {
+    #[cfg_attr(windows, allow(dead_code))]
+    fn holds(&self, width: u32, height: u32) -> bool {
+        width <= self.max_width && height <= self.max_height
+    }
+}
+
 #[cfg_attr(windows, allow(dead_code))]
 impl Follow {
     /// Bornée comme un mode demandé, et jamais plus petite que lui.
@@ -1038,6 +1045,11 @@ trait Backend: Send + Sync {
     /// Faux sous Windows : SudoVDA fixe ses modes à la création de l'écran.
     fn resizes(&self) -> bool {
         false
+    }
+    /// L'écran en place peut-il prendre cette taille ? Faux au-delà de la place
+    /// réservée à sa création (Mac) : un écran plus grand a été branché depuis.
+    fn has_room(&self, _width: u32, _height: u32) -> bool {
+        true
     }
     /// Les tailles qu'un écran créé à `built` prend par `set_mode`, à la même
     /// fréquence, quand il ne les prend pas toutes.
@@ -2258,7 +2270,7 @@ impl Manager {
             return Some(None);
         }
         let possible = match self.ability(device) {
-            Ability::Live => true,
+            Ability::Live => self.backend.has_room(mode.width, mode.height),
             Ability::OnRequest(sizes) => sizes.contains(&(mode.width, mode.height)),
             Ability::None => false,
         };
@@ -3020,6 +3032,9 @@ impl Backend for Simulated {
         let screen = self.screen.lock().unwrap();
         screen.follow.is_some() && !screen.fixed_modes
     }
+    fn has_room(&self, width: u32, height: u32) -> bool {
+        self.screen.lock().unwrap().follow.is_none_or(|f| f.holds(width, height))
+    }
     fn known_sizes(&self, built: Mode) -> Vec<(u32, u32)> {
         if self.screen.lock().unwrap().fixed_modes { sudovda_sizes(built) } else { Vec::new() }
     }
@@ -3676,6 +3691,14 @@ mod tests {
         assert!(m.can_extend());
         sim.screen.lock().unwrap().extend_fails = true;
         assert!(m.extend(&ask(false)).is_err() && m.extra().is_none());
+    }
+
+    #[test]
+    fn au_dela_de_la_place_reservee_l_ecran_est_a_refaire() {
+        let (m, _, _) = suivi();
+        let mode = |width, height| Mode { width, height, refresh: 60 };
+        assert_eq!(m.resize("mac", mode(3840, 2160)).unwrap(), Some(Resize::Rebuild));
+        assert_eq!(rested(&m).resize("mac", mode(3024, 1964)).unwrap(), Some(Resize::Changed(mode(3024, 1964))));
     }
 
     #[test]

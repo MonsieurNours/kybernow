@@ -118,8 +118,9 @@ struct NearDialogs: View {
         }
         .onChange(of: now, initial: true) { _, r in if let r { last = r } }
         KNDialog(shown: near.offering, cancel: { near.offering = false }) {
-            KNUseAsDisplay(computers: app.store.ordered.filter { app.store.status[$0.id]?.online != true || near.able($0) }.map {
-                .init(id: $0.id.uuidString, name: $0.name, tint: $0.crystal, online: near.able($0))
+            // Seulement ceux qui peuvent, maintenant : les autres ne feraient qu'allonger la liste.
+            KNUseAsDisplay(computers: app.store.ordered.filter { near.able($0) }.map {
+                .init(id: $0.id.uuidString, name: $0.name, tint: $0.crystal)
             }, chosen: app.selectedID?.uuidString) { id, place in
                 near.offering = false
                 near.center.offer(id, place: place)

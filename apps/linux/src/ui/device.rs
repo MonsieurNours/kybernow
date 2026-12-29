@@ -236,7 +236,7 @@ fn update_panel(app: &App, cv: &mut Canvas, f: &mut Frame, x: f32, y: f32, w: f3
     }
 }
 
-fn mb(bytes: u64) -> String {
+pub fn mb(bytes: u64) -> String {
     format!("{} {}", (bytes as f64 / 1_000_000.0).round() as u64, tr("Mo", "MB"))
 }
 

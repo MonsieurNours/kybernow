@@ -79,6 +79,7 @@ extension SessionController {
             facts.sizes = .init(options: Self.sizes.enumerated().map { .init(id: $0, title: LinkFormat.dims($1.0, $1.1)) },
                                 selection: Self.sizes.firstIndex { $0.0 == s.customWidth && $0.1 == s.customHeight })
         }
+        if let shown = followShown { facts.fit = shown.text }
         if NSScreen.screens.count > 1 || s.screens != .auto {
             facts.displays = .init(options: (0..<3).map { .init(id: $0, title: r("value.vus.\($0)")) }, selection: ScreensChoice.allCases.firstIndex(of: s.screens))
         }
@@ -136,6 +137,7 @@ extension SessionController {
             case 1: resize { $0.display = .match; $0.limit4K = true }
             default: resize { $0.display = .match; $0.limit4K = false }
             }
+        case .fit: answerFollow(true)
         case let .size(i): resize { ($0.customWidth, $0.customHeight) = Self.sizes[i] }
         case let .refresh(i):
             let hz = i == 0 ? own.refresh : i == 1 ? 60 : 30
@@ -249,7 +251,7 @@ extension SessionController {
         case let .key(id): if let k = (Self.pcKeys + Self.macKeys).first(where: { $0.id == id }) { sendKeys(k.held, k.key) }
         case let .mouse(i): setMouse(MouseChoice.allCases[i])
         case let .pen(i): if pen.choices.indices.contains(i) { setPenMode(pen.choices[i].mode) }
-        case .controlIsCommand: break
+        case .controlIsCommand, .touch, .autoKeyboard, .screenPad, .haptics: break
         case let .immersive(i): edit { $0.immersive = ImmersiveChoice.allCases[i] }
         case let .menu(i): edit { $0.menu = i == 1 ? .button : .bar }
         case let .clipboard(on): edit { $0.clipboard = on }

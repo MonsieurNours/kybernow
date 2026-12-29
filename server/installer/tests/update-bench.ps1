@@ -20,7 +20,9 @@ $text = $text.Replace('[Security.Principal.WindowsIdentity]::GetCurrent().IsSyst
 $text = $text.Replace('(New-Object -ComObject WScript.Shell)', '(Get-FakeShell)')
 $text = $text.Replace('Test-Console $port 150', 'Test-Console $port 4')
 $text = $text.Replace('New-Object System.Net.Sockets.TcpClient', 'Get-TestClient')
-$copy = Join-Path ([IO.Path]::GetTempPath()) 'update-under-test.ps1'
+# Deux bancs a la fois sur la meme machine : chacun son verrou et sa copie.
+$text = $text.Replace('Global\KyberNowUpdate', "Global\KyberNowUpdate-essai-$PID")
+$copy = Join-Path ([IO.Path]::GetTempPath()) "update-under-test-$PID.ps1"
 Set-Content $copy $text
 
 $global:svc = @{}
@@ -258,4 +260,5 @@ Check ((Read-File "$($sb.Dir)/admin/kyber-admin.exe") -match 'ancienne') 'consol
 if ($global:listener) { $global:listener.Stop(); $global:listener = $null }
 
 Write-Host ''
+Remove-Item $copy
 if ($failures) { Write-Host "$failures echec(s)" -ForegroundColor Red; exit 1 } else { Write-Host 'Tout est bon.' -ForegroundColor Green }
