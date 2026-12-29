@@ -52,7 +52,7 @@ One of the computer's accounts can serve several devices, and a device announces
 2. The call carries `x-kybernow-challenge: <challenge>.<number>` and `x-kybernow-proof: <public key>.<signature>`. What is signed, one line per item: `kn-appareil-appel/1`, the use (“kn-direct/1”), the fingerprint of Admin's certificate (hexadecimal, without `:`), the challenge, the number, the method, the path with its parameters, the SHA-256 of the body.
 3. A number is good only once. Two calls made at the same time may arrive out of order.
 
-Refusals: `401 challenge` (no challenge, expired or already used: the app asks for one and makes the call again, once), `403 bad_proof`. With a KyberNow account, the key is the one that signed the token. A page of the web client has no key. In Admin: `device_key::proved`; in the core: `Console::signed_call`. No route asks for it yet.
+Refusals: `401 challenge` (no challenge, expired or already used: the app asks for one and makes the call again, once), `403 bad_proof`. With a KyberNow account, the key is the one that signed the token. A page of the web client has no key. In Admin: `device_key::proved`; in the core: `Console::signed_call`. Nearby devices ask for it ([ecran-en-plus.en.md](ecran-en-plus.en.md)), use “kn-proche/1”.
 
 ### Migration
 

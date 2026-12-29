@@ -52,7 +52,7 @@ Un compte de l'ordinateur peut servir à plusieurs appareils, et un appareil ann
 2. L'appel porte `x-kybernow-challenge: <défi>.<numéro>` et `x-kybernow-proof: <clé publique>.<signature>`. Est signé, une ligne par élément : `kn-appareil-appel/1`, l'usage (« kn-direct/1 »), l'empreinte du certificat d'Admin (hexadécimal, sans `:`), le défi, le numéro, la méthode, le chemin avec ses paramètres, le SHA-256 du corps.
 3. Un numéro ne sert qu'une fois. Deux appels faits en même temps peuvent arriver dans le désordre.
 
-Refus : `401 challenge` (défi absent, échu ou déjà servi : l'app en demande un et refait l'appel, une fois), `403 bad_proof`. Avec un compte KyberNow, la clé est celle qui a signé le jeton. Une page du client web n'a pas de clé. Dans Admin : `device_key::proved` ; dans le cœur : `Console::signed_call`. Aucune route ne le demande encore.
+Refus : `401 challenge` (défi absent, échu ou déjà servi : l'app en demande un et refait l'appel, une fois), `403 bad_proof`. Avec un compte KyberNow, la clé est celle qui a signé le jeton. Une page du client web n'a pas de clé. Dans Admin : `device_key::proved` ; dans le cœur : `Console::signed_call`. Les appareils proches le demandent ([ecran-en-plus.md](ecran-en-plus.md)), usage « kn-proche/1 ».
 
 ### Migration
 
