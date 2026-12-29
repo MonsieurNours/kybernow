@@ -21,8 +21,8 @@ final class NearDesk: ObservableObject {
     init(defaults: UserDefaults) { center = NearCenter(defaults: defaults) }
 
     func attach(_ app: AppModel) {
-        guard Available.extraDisplay else { return }
         self.app = app
+        guard Available.extraDisplay else { return }
         center.objectWillChange.sink { [weak self, weak app] _ in
             self?.objectWillChange.send()
             for s in app?.sessions.all ?? [] where !s.isVisitor { s.objectWillChange.send() }

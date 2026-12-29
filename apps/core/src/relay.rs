@@ -1175,7 +1175,7 @@ pub(crate) mod essai {
                                         let _ = tokio::io::copy_bidirectional(&mut s, &mut admin).await;
                                     }
                                 }
-                                Ok(Some(Msg::Open { service: Service::ConsoleTcp, to, host_id, port })) => {
+                                Ok(Some(Msg::Open { service: Service::ConsoleTcp, to, host_id, port, .. })) => {
                                     let target = kybernow_tunnel::ConsoleTarget::from_fields(to, &host_id, port).ok().flatten();
                                     let addr = target.filter(|t| t.host_id == *wanted).and_then(|t| consoles.get(&t.port).copied());
                                     if let Some(addr) = addr

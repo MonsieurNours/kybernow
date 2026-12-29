@@ -99,6 +99,8 @@ enum Vitrine {
         try? await Task.sleep(for: .milliseconds(120))
         w.makeFirstResponder(nil)
         try? await Task.sleep(for: .milliseconds(Double(env["KYBERNOW_VITRINE_ATTENTE"] ?? "") ?? Double(scene.wait)))
+        // Cachée, la fenêtre n'a pas d'horloge d'écran : le bloc manque sur la photographie.
+        if !w.occlusionState.contains(.visible) { fputs("vitrine : fenêtre cachée, le bloc manquera sur « \(s.ecran) »\n", stderr) }
         return true
     }
 
