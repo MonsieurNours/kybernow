@@ -1587,7 +1587,7 @@ pub struct KnSession {
 /// `audio_channels` (0 : son laissé sur l'ordinateur), `virtual_display`,
 /// `settings` (`profile`, `codec`, `yuv444`, `mbps`, `reliable`, `hdr` : le
 /// choix « HDR » de l'app pour cet ordinateur ; absent : éteint),
-/// `auto_reconnect`, `gamepad_xbox360`, `clipboard`, `recovery`
+/// `auto_reconnect`, `gamepad_xbox360`, `pad_view`, `clipboard`, `recovery`
 /// (`watch_image`, `fallback_bitrate`, `restart_station` : vrai si absent),
 /// et pour le multi-écrans `screens` : `list`, les écrans de l'appareil
 /// (`x`, `y`, `width`, `height` : cadre dans le repère logique de l'appareil,

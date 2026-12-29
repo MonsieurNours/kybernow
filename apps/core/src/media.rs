@@ -89,8 +89,10 @@ pub struct StreamLife {
 /// Pourquoi un flux s'est arrêté.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StreamEnd {
-    /// Kyber ne le lira plus : son fil est fini, ou tombé.
+    /// Il n'y a plus rien à lire : la Station l'a fini, ou la lecture a échoué.
     Closed,
+    /// Le fil de Kyber qui le lit est tombé.
+    Fell,
     /// Son gestionnaire (l'app, ou le moteur de son) est tombé sur un paquet.
     Panicked,
 }
@@ -103,12 +105,17 @@ impl StreamLife {
             _ if !self.begun.load(Ordering::Acquire) => None,
             1 => Some(StreamEnd::Closed),
             2 => Some(StreamEnd::Panicked),
+            3 => Some(StreamEnd::Fell),
             _ => None,
         }
     }
 
     fn stop(&self, end: StreamEnd) {
-        let code = if end == StreamEnd::Closed { 1 } else { 2 };
+        let code = match end {
+            StreamEnd::Closed => 1,
+            StreamEnd::Panicked => 2,
+            StreamEnd::Fell => 3,
+        };
         // La première raison reste : après une panique, Kyber finit par fermer.
         let _ = self.ended.compare_exchange(0, code, Ordering::AcqRel, Ordering::Relaxed);
     }
@@ -142,7 +149,8 @@ unsafe fn trampoline_inner(packet: *const MediaPacket, userdata: *mut c_void) {
     match p.kind {
         // Dernier appel pour ce flux : on libère la référence.
         MediaPacketKind::Closed => unsafe {
-            (*sink).life.stop(StreamEnd::Closed);
+            // Rendu pendant une panique : c'est le fil de Kyber qui tombe.
+            (*sink).life.stop(if std::thread::panicking() { StreamEnd::Fell } else { StreamEnd::Closed });
             drop(Box::from_raw(sink))
         },
         MediaPacketKind::Codec => unsafe {

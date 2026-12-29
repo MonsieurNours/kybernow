@@ -43,6 +43,7 @@
     "mode_screens": "with several displays, each one keeps the resolution of yours",
     "account_no_kyber_token": "This Station doesn't give tokens to KyberNow accounts yet: update it.",
     "internal": "internal session error",
+    "reconnecting": "Reconnecting…",
     "sound_lost": "The sound has stopped. Reconnect to get it back.",
     "image_lost": "The picture has stopped. Reconnect to get it back.",
     "no_image": "the computer is not sending a picture (its encoder is not responding: see its log in Admin, System › Logs)",

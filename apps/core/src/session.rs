@@ -144,6 +144,9 @@ pub struct SessionParams {
     /// Manettes vues par l'ordinateur comme des Xbox 360 (sinon fidèles :
     /// DualShock 4 pour une manette Sony).
     pub gamepad_xbox360: bool,
+    /// « Manette vue par les jeux » dès la première manette annoncée ;
+    /// `None` : `gamepad_xbox360` décide. En session : [`Session::set_pad_view`].
+    pub pad_view: Option<crate::input::PadView>,
     pub clipboard: bool,
     pub recovery: Recovery,
     /// Hôte (par défaut) ou invité d'un partage. Un invité ne se sert ni de
@@ -231,6 +234,7 @@ impl SessionParams {
             settings,
             auto_reconnect: true,
             gamepad_xbox360: true,
+            pad_view: None,
             clipboard: false,
             recovery: Recovery::default(),
             role: SessionRole::Guest(Box::new(GuestParams { joined: found.joined.clone(), capabilities })),
@@ -267,6 +271,7 @@ impl SessionParams {
             settings,
             auto_reconnect: true,
             gamepad_xbox360: true,
+            pad_view: None,
             clipboard: false,
             recovery: Recovery::default(),
             role: SessionRole::Borrower(Box::new(BorrowerParams { borrowed: loan.borrowed.clone() })),
@@ -287,7 +292,7 @@ impl SessionParams {
     /// (`kn_session_start`, JNI) : `console_host`, `console_port`, `user`,
     /// `password`, `console_fingerprint`, `device`, `mode`, `audio_channels`,
     /// `virtual_display`, `settings`, `auto_reconnect`, `gamepad_xbox360`,
-    /// `clipboard`, `recovery`, et `screens` (multi-écrans, rendu à part pour
+    /// `pad_view` (`auto`, `dualsense`, `xbox`, `asis`), `clipboard`, `recovery`, et `screens` (multi-écrans, rendu à part pour
     /// [`Session::start_with_screens`]), `screen_hdr`, `screen_luminance` et `capabilities`
     /// (HDR, docs/hdr.md), `account` (un ordinateur d'un compte KyberNow :
     /// `{"account": <le compte, jeton compris>, "station": "<identifiant>"}`,
@@ -337,6 +342,7 @@ impl SessionParams {
             settings,
             auto_reconnect: wire.auto_reconnect,
             gamepad_xbox360: wire.gamepad_xbox360,
+            pad_view: wire.pad_view.as_deref().map(|v| crate::input::PadView::parse(v).unwrap_or_default()),
             clipboard: wire.clipboard,
             recovery: Recovery {
                 watch_image: wire.recovery.watch_image,
@@ -393,6 +399,8 @@ struct ParamsJson {
     auto_reconnect: bool,
     #[serde(default = "yes")]
     gamepad_xbox360: bool,
+    #[serde(default)]
+    pad_view: Option<String>,
     #[serde(default = "yes")]
     clipboard: bool,
     #[serde(default)]
@@ -578,8 +586,9 @@ pub trait Platform: Send + Sync {
     /// le décodeur de l'appareil suit ([`Session::decoder_fallback`]) : `text`,
     /// l'avis bref de link-ui, une fois, avec la première image.
     fn on_decoder_fallback(&self, _text: &str) {}
-    /// Le son ou l'image s'est arrêté, et une relance n'y a rien fait : `text`,
-    /// l'avis bref, une fois. L'autre moitié et les commandes continuent.
+    /// Le son ou l'image s'est arrêté : `text`, l'avis bref. « Reconnexion… »
+    /// si la relance se voit, ou, si elle n'y a rien fait, ce qui manque
+    /// désormais, une fois. L'autre moitié et les commandes continuent.
     fn on_stream_lost(&self, _text: &str) {}
     /// Le micro de l'appareil (docs/micro.md) : à chaque changement d'état.
     /// L'app capte tant que [`crate::micro::MicState::capturing`] et donne
@@ -970,6 +979,8 @@ struct Lives {
     /// Déjà relancée ; déjà dite. Pour toute la session.
     revived: [bool; 2],
     told: [bool; 2],
+    /// La relance en cours : son heure, et si « Reconnexion… » est dit.
+    restarted: Option<(Instant, bool)>,
 }
 
 /// Attente avant de croire un flux mort : un arrêt demandé, ou une coupure du
@@ -981,7 +992,7 @@ const ALL_DEAD_AFTER: Duration = Duration::from_secs(6);
 
 impl Default for Lives {
     fn default() -> Self {
-        Self { sound: None, images: Vec::new(), linked: true, since: [None; 2], revived: [false; 2], told: [false; 2] }
+        Self { sound: None, images: Vec::new(), linked: true, since: [None; 2], revived: [false; 2], told: [false; 2], restarted: None }
     }
 }
 
@@ -2602,6 +2613,9 @@ impl Worker {
         let single_mode = params.mode;
         let pads = Arc::new(crate::input::pad_view::PadSwitch::default());
         pads.set_fallback(params.gamepad_xbox360);
+        if let Some(view) = params.pad_view {
+            pads.set(view);
+        }
         Worker {
             requested: mode,
             stream_mode: mode,
@@ -4905,6 +4919,7 @@ impl Worker {
                 Err(RecvTimeoutError::Disconnected) => return None,
             }
             let now = Instant::now();
+            self.watch_restart(now);
             self.settle_mode();
             self.follow_window(now);
             if self.streaming.is_none() {
@@ -5020,18 +5035,39 @@ impl Worker {
             Half::Image => ("image", "session.image_lost"),
         };
         let why = match act.1 {
-            StreamEnd::Closed => "son fil chez Kyber est fini ou tombé",
+            StreamEnd::Closed => "plus rien à lire chez Kyber, sans arrêt demandé",
+            StreamEnd::Fell => "panique du fil de Kyber qui le lit",
             StreamEnd::Panicked => "panique dans son gestionnaire",
         };
         if act.0 {
             warn!("{name} arrêté en pleine session ({why}) : flux relancé, une fois");
             self.last_stall_restart = Some(now);
             self.restart_streaming(Duration::from_millis(300));
+            // L'image part avec le son : sa durée d'absence se mesure d'ici.
+            self.has_image.store(false, Ordering::Relaxed);
+            self.lives.restarted = Some((now, false));
             return true;
         }
         warn!("{name} arrêté de nouveau ({why}) : pas d'autre relance, la session continue sans");
         self.platform.on_stream_lost(&t(key, &[]));
         false
+    }
+
+    /// La relance de [`Worker::watch_streams`] : combien de temps l'image a
+    /// manqué, au journal ; au-delà d'une seconde, la personne le sait.
+    fn watch_restart(&mut self, now: Instant) {
+        let Some((at, told)) = self.lives.restarted else { return };
+        let missing = now.saturating_duration_since(at);
+        if self.has_image.load(Ordering::Relaxed) {
+            self.lives.restarted = None;
+            info!("flux relancé : image absente {} ms", missing.as_millis());
+            if told {
+                self.notice(Notice::Relaunched);
+            }
+        } else if !told && missing >= Duration::from_secs(1) && !self.hidden.load(Ordering::Relaxed) {
+            self.lives.restarted = Some((at, true));
+            self.platform.on_stream_lost(&t("session.reconnecting", &[]));
+        }
     }
 
     /// Veilles du cœur (`watch_image`) : première image en 4 s, image clé en
@@ -5419,6 +5455,7 @@ impl Worker {
                 self.keyframe = None;
                 // Les flux finissent avec la connexion : ce n'est pas une panne à eux.
                 self.lives.linked = false;
+                self.lives.restarted = None;
                 self.status(Status::Reconnecting {
                     attempt,
                     max: max_attempts,
@@ -7255,13 +7292,28 @@ mod tests {
             assert!(w.watch_streams(at(1.2)));
             assert!(w.streaming.is_none() && w.start_at.is_some(), "relancé");
             assert!(seen.lost.lock().unwrap().is_empty());
+            // Une image de retour avant une seconde : rien à dire. Plus tard :
+            // « Reconnexion… », une fois, puis « L'image a été relancée ».
+            if sound_falls {
+                w.watch_restart(at(2.1));
+                w.has_image.store(true, Ordering::Relaxed);
+                w.watch_restart(at(2.15));
+            } else {
+                w.watch_restart(at(2.3));
+                w.watch_restart(at(2.4));
+                w.has_image.store(true, Ordering::Relaxed);
+                w.watch_restart(at(2.5));
+            }
+            let late: &[&str] = if sound_falls { &[] } else { &["Reconnexion…"] };
+            assert_eq!(std::mem::take(&mut *seen.lost.lock().unwrap()), late);
+            assert!(w.lives.restarted.is_none());
             // L'ancien flux se ferme pendant la relance : il ne compte plus.
             drop(first);
             // Le nouveau tombe aussi, et encore : dit une fois, plus jamais relancé.
             let (sound, image) = playing(&mut w);
             let _again = fallen(if sound_falls { sound } else { image });
             for i in 0..100 {
-                assert!(!w.watch_streams(at(2.0 + f64::from(i))), "pas d'autre relance");
+                assert!(!w.watch_streams(at(3.0 + f64::from(i))), "pas d'autre relance");
             }
             assert!(w.streaming.is_some() && w.start_at.is_none(), "l'autre moitié continue");
             assert_eq!(*seen.lost.lock().unwrap(), [text]);
@@ -7311,8 +7363,22 @@ mod tests {
         assert!(!w.watch_streams(at(100)) && !w.watch_streams(at(103)), "tout à la fois : la connexion d'abord");
         w.on_event(Event::Reconnecting { attempt: 1, max_attempts: 5 });
         assert!(!w.watch_streams(at(160)));
+        // Fin d'un partage, d'un prêt, redémarrage de la Station : elle ferme
+        // tout à la fois, et l'adieu vient avant que l'on y croie.
+        w.lives = Lives::default();
+        let (sound, image) = playing(&mut w);
+        drop((begin(&sound), begin(&image)));
+        assert!((0..=50).all(|i| !w.watch_streams(at(170) + Duration::from_millis(100 * i))));
+        w.stop_streaming();
+        assert!(!w.watch_streams(at(190)));
+        // Sortie du son, voies ou qualité changées dans Admin : la Station
+        // envoie une autre configuration, ou se tait un moment ; rien ne finit.
+        let (sound, _) = playing(&mut w);
+        let kept = [begin(&sound), begin(&sound)];
+        assert!(!w.watch_streams(at(191)) && !w.watch_streams(at(199)));
+        w.lives.forget();
+        drop(kept);
         // Arrêt demandé.
-        w.lives.linked = true;
         let (sound, _) = playing(&mut w);
         let kept = begin(&sound);
         w.stop_streaming();
@@ -7417,6 +7483,7 @@ mod tests {
             settings: StreamSettings::for_profile(profile, caps),
             auto_reconnect: true,
             gamepad_xbox360: true,
+            pad_view: None,
             clipboard: false,
             recovery: Recovery::default(),
             role: SessionRole::Host,
@@ -9355,6 +9422,24 @@ mod tests {
             "device":{"id":"mac","name":"Mac","kind":"mac","os":"macOS","app":"test"},"mode":{"width":3840,"height":2160,"refresh":120},
             "settings":{"profile":"bureau","codec":"hevc","yuv444":true,"mbps":90,"reliable":true},
             "screens":{"list":[{"x":0,"y":0,"width":1920,"height":1080,"pixel_width":3840,"pixel_height":2160,"refresh":120,"primary":true}]}}"#;
+        // « Manette vue par les jeux » vaut dès le départ, avant toute manette ;
+        // sans elle, l'ancien réglage ; clé d'une app plus récente : « Auto ».
+        use crate::input::PadView;
+        for (said, xbox, view) in [
+            (r#""pad_view":"dualsense","#, true, PadView::DualSense),
+            (r#""pad_view":"xbox","#, false, PadView::Xbox),
+            (r#""pad_view":"asis","#, true, PadView::AsIs),
+            (r#""pad_view":"plus tard","#, false, PadView::Auto),
+            ("", true, PadView::Xbox),
+            ("", false, PadView::AsIs),
+        ] {
+            let json = host.replacen('{', &format!(r#"{{{said}"gamepad_xbox360":{xbox},"#), 1);
+            let (params, _) = SessionParams::from_json(&json).unwrap();
+            let (tx, rx) = mpsc::channel();
+            let off = || Arc::new(AtomicBool::new(false));
+            let w = Worker::new(params, None, Arc::new(Recorder::default()), tx, rx, Arc::new(LatencyTracker::new()), off(), off(), FocusState::new());
+            assert_eq!(w.pads.choice().view, view, "{said}{xbox}");
+        }
         let (p, screens) = SessionParams::from_json(host).unwrap();
         assert!(!p.is_guest() && p.virtual_display && p.clipboard && p.recovery.restart_station);
         assert_eq!((p.mode.width, p.console_fingerprint.clone()), (3840, None), "empreinte vide : aucune");

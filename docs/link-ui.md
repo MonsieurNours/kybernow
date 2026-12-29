@@ -961,6 +961,7 @@ Boutons « Appliquer » / “Apply” (Auto devient le profil de cet ordinateur 
 
 ### En session
 
+- **Son ou image qui s'arrête en pleine session** (toutes les apps, veille du cœur) : le flux est relancé une fois, son et image ensemble. Rien n'est dit si l'image revient en moins d'une seconde ; sinon l'avis bref « Reconnexion… » / “Reconnecting…”. S'il s'arrête encore, l'avis bref, une fois : « Le son s'est arrêté. Reconnectez-vous pour le retrouver. » / “The sound has stopped. Reconnect to get it back.”, ou « L'image s'est arrêtée. Reconnectez-vous pour la retrouver. » / “The picture has stopped. Reconnect to get it back.” ; le reste de la session continue. Le journal garde la cause et la durée sans image.
 - **Autre réseau que celui du test** (Auto, réseau ou relais différent du test) : bandeau discret au début, 8 s ou la croix, titre « Autre réseau que celui du test » / “Different network from the test”, « Le débit adaptatif s'en charge. » / “Adaptive bitrate will handle it.”, bouton « Refaire le test » / “Run the test again” (ouvre le panneau après la session, ou tout de suite sur les apps qui le peuvent en session). Toutes les apps : le panneau s'ouvre à la fin de la session (le test mesure le réseau libre) ; « Refaire le test », ou Auto choisi sans test pendant la session, le dit en avis (capsule) : « Le test se fera à la fin de la session. » / “The test will run when the session ends.” ; sur l'Apple TV, « Refaire le test » est une tuile du menu (Retour), titrée « Autre réseau que celui du test », comme « Passer en HEVC ».
 - **Statistiques**, débit visé : « 60 Mbit/s · fixe » / “60 Mbit/s · fixed” quand le débit adaptatif est coupé (à la place de « réglé à la main ») ; « 440 Mbit/s · plafond de l'encodeur » / “440 Mbit/s · encoder ceiling” quand le plafond de l'ordinateur le fixe.
 - **Encodeur de l'ordinateur** (toutes les apps, sans texte à l'écran) : une image refusée au départ fait redescendre le débit de 50 Mbit/s et relance, le statut reste « Reconnexion… » ; le débit qui passe est gardé pour cet ordinateur (plafond de l'encodeur, [profil-auto.md](profil-auto.md), « L'encodeur de l'ordinateur ») et vaut pour tous ses profils. « Refaire le test » le remesure.
@@ -1527,7 +1528,7 @@ Faite sur Mac et Windows le 28/12/2026 ; les autres apps suivent avec leur lot. 
 | Partager | trois onglets : partager, prêter, enregistrer |
 
 - **Un réglage changé à la main** garde le nom du profil de départ : « Personnalisé, à partir de Jeu », et « Revenir à Jeu ».
-- **Un réglage qui ne peut pas changer en session** (voies du son, presse-papiers, manette vue par les jeux) est gardé, et sa ligne dit « À partir de la prochaine connexion ».
+- **Un réglage qui ne peut pas changer en session** (voies du son, presse-papiers) est gardé, et sa ligne dit « À partir de la prochaine connexion ». « Manette vue par les jeux » change tout de suite : la manette se reconnecte un instant pour l'ordinateur.
 - **Un choix impossible** reste visible, barré, avec sa raison.
 - **« Créer un code »** : ouvrir l'onglet « Partager » ne partage rien ; le code naît d'un clic.
 - **Partir** : la question ne vient que si partir arrête autre chose, un enregistrement ou un partage. Un ami choisit entre se déconnecter et rendre l'ordinateur.
