@@ -107,11 +107,11 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
     // La page suit le focus de la rangée du bas : elle remonte avec lui, et il revient au dernier bouton utilisé.
     val windows = LocalWindows.current
     var above by remember { mutableStateOf<FocusRequester?>(null) }
-    BackHandler(low) { if (runCatching { above?.requestFocus() }.getOrNull() != true) runCatching { main.requestFocus() } }
     var onTitle by remember { mutableIntStateOf(-1) }
     var onMain by remember { mutableStateOf(false) }
     val main = remember { FocusRequester() }
     val target = remember { FocusRequester() }
+    BackHandler(low) { if (runCatching { above?.requestFocus() }.getOrDefault(false) != true) runCatching { main.requestFocus() } }
     LaunchedEffect(item.id, focus, focusAt) { runCatching { (if (focus == TvFocus.Connect) main else target).requestFocus() } }
     val shift by animateFloatAsState(if (low) -330f else 0f, if (still) snap() else tween(340, easing = KnTokens.Curves.out), label = "page")
     val base = if (roomy) BlockPlace(440.0, 470.0, 580.0) else BlockPlace(384.0, 326.0, 440.0)
