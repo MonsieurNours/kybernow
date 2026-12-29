@@ -42,6 +42,7 @@
   let refresh = $state(60)
   let sheet = $state<'' | 'settings' | 'know'>('')
   let settingsButton: HTMLButtonElement | null = $state(null)
+  let settingsLink: HTMLButtonElement | null = $state(null)
   let knowButton: HTMLButtonElement | null = $state(null)
   /** Le prêt de l'ordinateur (`GET /api/lend`), quand la Station le connaît. */
   let lend = $state<LendView | null>(null)
@@ -192,31 +193,37 @@
     <div class="wrong" role="alert">
       <b>{wrong.title}</b>
       <p>{wrong.text}</p>
-      <div class="acts">
-        {#if wrong.act}<Button kind="primary" size="large" onclick={connect}>{wrong.act}</Button>{/if}
-        {#if blocked === 'engine'}<Button size="large" href="/">{w('openAdmin')}</Button>{/if}
-      </div>
     </div>
   {:else}
     <p class="kn-second">{displayText}</p>
-    {#if lendError}<p class="kn-error" role="alert">{lendError}</p>{/if}
-    <div class="acts">
-      {#if lent}
-        <!-- Ordinateur prêté : le reprendre (préavis de 2 min), ou tout de suite pendant le préavis. -->
-        <Button kind="primary" size="large" disabled={lendBusy || lent.state === 'ending'} onclick={() => takeBack(noticeAt !== null)}>{t(noticeAt !== null ? 'lend.host.takeBackNow' : 'lend.host.takeBack')}</Button>
-      {:else}
-        <Button kind="primary" size="large" onclick={connect}>{w('connect')}</Button>
-      {/if}
+  {/if}
+  {#if lendError}<p class="kn-error" role="alert">{lendError}</p>{/if}
+  <div class="acts">
+    {#if lent}
+      <!-- Ordinateur prêté : le reprendre (préavis de 2 min), ou tout de suite pendant le préavis. Même quand l'image ne vient pas. -->
+      <Button kind="primary" size="large" disabled={lendBusy || lent.state === 'ending'} onclick={() => takeBack(noticeAt !== null)}>{t(noticeAt !== null ? 'lend.host.takeBackNow' : 'lend.host.takeBack')}</Button>
+    {/if}
+    {#if wrong}
+      {#if wrong.act}<Button kind={lent ? 'outline' : 'primary'} size="large" onclick={connect}>{wrong.act}</Button>{/if}
+      {#if blocked === 'engine'}<Button size="large" href="/">{w('openAdmin')}</Button>{/if}
+    {:else}
+      {#if !lent}<Button kind="primary" size="large" onclick={connect}>{w('connect')}</Button>{/if}
       <Button size="large" bind:el={settingsButton} aria-label={tName('web.home.settingsFor', 'name', hostname)} onclick={() => (sheet = 'settings')}>{w('settings')}</Button>
-    </div>
-    {#if noticeAt !== null}<p class="kn-second" role="timer">{t('lend.host.takingBack', { time: countdown(noticeAt - now) })}</p>{/if}
+    {/if}
+  </div>
+  {#if noticeAt !== null}<p class="kn-second" role="timer">{t('lend.host.takingBack', { time: countdown(noticeAt - now) })}</p>{/if}
+  {#if !wrong}
     <div class="profile">
       <div class="pick"><Choice label={w('profile')} options={profiles} value={custom ? 'custom' : prefs.profile} onpick={(v) => (v === 'custom' ? (sheet = 'settings') : pickProfile(prefs, v as Profile))} /></div>
       <p class="kn-second">{profileNote}</p>
     </div>
-    <p class="more">{micAvailable() ? t('cristal.web.noHdrCamera') : w('inABrowserNoHdr')} <button type="button" class="link" bind:this={knowButton} onclick={() => (sheet = 'know')}>{w('whatThisBrowserCanDo')}</button></p>
   {/if}
+  <p class="more">
+    {#if wrong}<button type="button" class="link" bind:this={settingsLink} onclick={() => (sheet = 'settings')}>{w('settings')}</button>
+    {:else}{micAvailable() ? t('cristal.web.noHdrCamera') : w('inABrowserNoHdr')}{/if}
+    <button type="button" class="link" bind:this={knowButton} onclick={() => (sheet = 'know')}>{w('whatThisBrowserCanDo')}</button>
+  </p>
 </main>
 
-<Settings open={sheet === 'settings'} from={() => settingsButton} bind:prefs {hostname} {mode} {plan} {codecs} {protocol} blocked={!!blocked} {info} onClose={() => (sheet = '')} onKnow={() => (sheet = 'know')} {onSignedOut} />
-<Know open={sheet === 'know'} from={() => knowButton ?? settingsButton} {codecs} {info} {plan} {protocol} {mode} onClose={() => (sheet = '')} />
+<Settings open={sheet === 'settings'} from={() => settingsButton ?? settingsLink} bind:prefs {hostname} {mode} {plan} {codecs} {protocol} blocked={!!blocked} {info} onClose={() => (sheet = '')} onKnow={() => (sheet = 'know')} {onSignedOut} />
+<Know open={sheet === 'know'} from={() => knowButton ?? settingsButton ?? settingsLink} {codecs} {info} {plan} {protocol} {mode} onClose={() => (sheet = '')} />

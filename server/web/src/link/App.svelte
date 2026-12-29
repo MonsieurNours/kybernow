@@ -24,7 +24,7 @@
   import Join from './Join.svelte'
   import Room from './Room.svelte'
   import SessionOverlay from './SessionOverlay.svelte'
-  import { live, room } from './dive.svelte'
+  import { forget, live, room } from './dive.svelte'
   import { loadTexts } from './text'
   import { Button } from '$cristal'
   import { i18n, setPlatform, t } from '../lib/i18n/index.svelte'
@@ -124,6 +124,16 @@
   }
 
   const s = $derived(live())
+  // La dernière image du bureau n'est que pour qui a le mot de passe : déconnecté, ou un invité et un ami partis, elle
+  // s'efface. Le temps, pour eux, que l'image rentre dans le bloc.
+  const mine = $derived(!!session?.authenticated && !session.relay)
+  let wasGuest = false
+  $effect(() => {
+    if (s) return void (wasGuest = !!(guest || borrowing))
+    if (mine && !wasGuest) return
+    const timer = setTimeout(forget, wasGuest ? 1100 : 0)
+    return () => clearTimeout(timer)
+  })
 
   function endGuest() {
     guest = null

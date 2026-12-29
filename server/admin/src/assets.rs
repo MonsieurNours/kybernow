@@ -1,7 +1,7 @@
 //! Interface Svelte compilée (`server/web/dist`), embarquée dans le binaire :
 //! la console (`index.html`) et le client web (`link/index.html`).
 
-use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
+use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Redirect, Response};
 use rust_embed::Embed;
 
@@ -15,12 +15,26 @@ struct Assets;
 const PAGE_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self'; \
     img-src 'self' blob: data:; media-src 'self' blob:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
+/// D'où le navigateur ouvre la page.
+#[derive(Default)]
+pub struct From {
+    /// L'adresse qu'il a demandée, port compris (`accounts::browser_host`).
+    pub host: String,
+    pub kyber_port: Option<u16>,
+}
+
 /// Le client web : la même règle, plus ce que demande une session. Le moteur de Kyber est un WebAssembly, son décodeur
 /// travaille à part (`worker`), et l'image arrive de cet ordinateur sur un autre port (WebTransport, WebSocket).
-/// `host` : l'adresse par laquelle la page est ouverte, telle que le navigateur la donne.
-fn link_policy(host: Option<&str>) -> String {
-    let name = host.map(without_port).filter(|h| !h.is_empty() && h.chars().all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c)));
-    let streams = name.map(|h| format!(" https://{h}:* wss://{h}:*")).unwrap_or_default();
+fn link_policy(from: &From) -> String {
+    let host = without_port(&from.host);
+    let streams = if host.starts_with('[') {
+        // Une règle ne sait pas nommer une adresse IPv6 (le navigateur l'ignore) : le port de Kyber, lui, se dit.
+        from.kyber_port.map(|p| format!(" https://*:{p}")).unwrap_or_default()
+    } else if !host.is_empty() && host.chars().all(|c| c.is_ascii_alphanumeric() || ".-".contains(c)) {
+        format!(" https://{host}:* wss://{host}:*")
+    } else {
+        String::new()
+    };
     format!(
         "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self'; font-src 'self'; \
          connect-src 'self'{streams}; img-src 'self' blob: data:; media-src 'self' blob:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
@@ -34,7 +48,7 @@ fn without_port(host: &str) -> &str {
     }
 }
 
-pub async fn serve(uri: Uri, headers: HeaderMap) -> Response {
+pub async fn serve(uri: &Uri, from: &From) -> Response {
     let path = uri.path().trim_start_matches('/');
     // Le client web vit dans /link/ : le moteur y charge ses fichiers par
     // des chemins relatifs à la page.
@@ -76,7 +90,7 @@ pub async fn serve(uri: Uri, headers: HeaderMap) -> Response {
         .into_response();
     let policy = match path {
         "index.html" => Some(HeaderValue::from_static(PAGE_POLICY)),
-        "link/index.html" => HeaderValue::from_str(&link_policy(headers.get(header::HOST).and_then(|h| h.to_str().ok()))).ok(),
+        "link/index.html" => HeaderValue::from_str(&link_policy(from)).ok(),
         _ => None,
     };
     if let Some(policy) = policy {
@@ -98,10 +112,9 @@ mod tests {
     /// Les deux pages n'exécutent et ne chargent que ce que sert cet ordinateur.
     #[tokio::test]
     async fn les_pages_ne_chargent_que_leurs_fichiers() {
-        let policy = async |path: &str, host: &'static str| {
-            let mut headers = HeaderMap::new();
-            headers.insert(header::HOST, HeaderValue::from_static(host));
-            let res = serve(path.parse().unwrap(), headers).await;
+        let policy = async |path: &str, host: &str| {
+            let from = From { host: host.into(), kyber_port: Some(31847) };
+            let res = serve(&path.parse().unwrap(), &from).await;
             // Interface pas compilée (essais du serveur seuls) : rien à vérifier.
             (res.status() != StatusCode::NOT_FOUND).then(|| res.headers()[header::CONTENT_SECURITY_POLICY].to_str().unwrap().to_string())
         };
@@ -113,8 +126,26 @@ mod tests {
         let link = policy("/link/", "pc.local:9443").await.unwrap();
         assert!(link.contains("connect-src 'self' https://pc.local:* wss://pc.local:*;"), "{link}");
         assert!(!link.contains("'unsafe-"), "{link}");
+        // Au relais, tout passe par son adresse ; en IPv6, seul le port de l'image s'ajoute.
+        assert!(policy("/link/", "abc.share.kybernow.app").await.unwrap().contains("connect-src 'self' https://abc.share.kybernow.app:*"));
+        assert!(policy("/link/", "[2001:db8::7]:9443").await.unwrap().contains("connect-src 'self' https://*:31847;"));
         // Une adresse qui n'en est pas une n'ajoute rien à la règle.
         assert!(policy("/link/", "x; script-src *").await.unwrap().contains("connect-src 'self';"));
+    }
+
+    /// Chrome et Safari parlent HTTP/2 avec Admin : l'adresse y est dans la requête, sans en-tête `Host`.
+    #[test]
+    fn en_http2_l_adresse_vient_de_la_requete() {
+        use axum::http::HeaderMap;
+        let host = |uri: &str| crate::accounts::browser_host(&HeaderMap::new(), &uri.parse().unwrap());
+        for (uri, streams) in [
+            ("https://pc.local:9443/link/", "connect-src 'self' https://pc.local:* wss://pc.local:*;"),
+            ("https://192.168.1.20:35555/link/", "connect-src 'self' https://192.168.1.20:* wss://192.168.1.20:*;"),
+            ("https://[fe80::1]:9443/link/", "connect-src 'self' https://*:31847;"),
+        ] {
+            let policy = link_policy(&From { host: host(uri), kyber_port: Some(31847) });
+            assert!(policy.contains(streams), "{uri} : {policy}");
+        }
     }
 
     #[test]
