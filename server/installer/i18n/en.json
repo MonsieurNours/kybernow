@@ -142,6 +142,13 @@
     "uninstall": {
       "passwordPrompt": "KyberNow Station will remove its app and its sound output.",
       "cancelled": "Uninstall canceled: macOS needs your Mac's password to remove the sound output."
+    },
+    "update": {
+      "back": "The Station went back to version {version}. Nothing was lost.",
+      "kept": "The Station stays on version {version}. Nothing was lost.",
+      "stuck": "The Station could not go back to its previous version. Install it again, your settings will be kept.",
+      "reason": "Reason: {reason}",
+      "silent": "The Station has not answered for 5 minutes. Restart the Mac, then install it again if it does not come back: your settings will be kept."
     }
   },
   "linux": {
