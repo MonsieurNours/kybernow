@@ -104,6 +104,8 @@ pub enum Command {
     ConsoleFormat(usize),
     ConsoleRumble(u32),
     ConsoleTriggers(u32),
+    /// La réponse à un avis de l'app ([`Reply::act`] : `app`), telle qu'elle l'a nommée.
+    Answer(String),
 }
 
 impl Command {
@@ -213,8 +215,8 @@ struct Drag {
 const CLOSING: f64 = 170.0;
 const TOAST: f64 = 4200.0;
 /// Le bouton flottant : son côté, sa marge.
-const PT: f32 = 48.0;
-const PM: f32 = 12.0;
+pub const PT: f32 = 48.0;
+pub const PM: f32 = 12.0;
 const THROW: f64 = 560.0;
 
 pub struct Board {
@@ -227,6 +229,12 @@ pub struct Board {
     pub keyboard: bool,
     /// Rien ne s'efface ni ne se referme tout seul (vitrine).
     pub still: bool,
+    /// Tout fermé, c'est l'app qui reconnaît les quatre touches de la manette ; ici, elles ne font que se remplir.
+    pub outside: bool,
+    /// La manette ou la télécommande choisit la réponse de l'avis, menu fermé.
+    answering: bool,
+    /// Un clic est parti à l'ordinateur au bord haut : la barre attend que le pointeur le quitte.
+    spent: bool,
     now: f64,
     timers: Vec<(f64, Later)>,
     /// Ce qui doit prendre le foyer ; vrai : sans ouvrir son panneau.
@@ -255,6 +263,9 @@ impl Board {
             reduced: false,
             keyboard: place != Place::Desk,
             still: false,
+            outside: false,
+            answering: false,
+            spent: false,
             now: 0.0,
             timers: Vec::new(),
             want: None,
@@ -377,7 +388,7 @@ impl Board {
     /// Le réseau ralentit : pourquoi, et quoi faire.
     pub fn weak(&mut self) {
         let i = &self.session.image;
-        let text = txv("session.weakNetwork.theBitrateWentFromTo", &[("n", &i.bitrate.to_string()), ("m", &i.now.to_string())]);
+        let text = txv("session.weakNetwork.theBitrateWentFromTo", &[("n", &i.bitrate.to_string()), ("m", &self.session.aim().to_string())]);
         // Un nombre ne se sépare pas de son unité.
         let text = text.replace(" Mbit/s", "\u{a0}Mbit/s");
         self.toast(Toast { title: tx("session.weakNetwork.theNetworkIsSlowingDown").into(), tone: Tone::Warning, replies: vec![reply(tx("session.weakNetwork.seeWhy"), "pourquoi", false), reply(tx("session.weakNetwork.lightenThePicture"), "alleger", true)], ..plain("stats", text) }, 14000.0);
@@ -398,11 +409,20 @@ impl Board {
         else { self.say("", tx(if col { "session.arrival.theMenuIsInThis" } else { "session.arrival.theMenuIsAtThe" }).into()) }
     }
 
+    /// L'avis du moment n'a plus lieu d'être.
+    pub fn quiet(&mut self) {
+        self.hush();
+    }
+    /// L'avis qui se lit en ce moment, titre ou texte.
+    pub fn told_now(&self) -> &str {
+        self.view.toast.as_ref().filter(|t| !t.motion.closing).map_or("", |t| if t.title.is_empty() { &t.text } else { &t.title })
+    }
     /// Un mot bref de l'app, avec le dessin et le ton voulus.
     pub fn say(&mut self, icon: &'static str, text: String) {
         self.toast(plain(icon, text), TOAST);
     }
     pub fn toast(&mut self, mut t: Toast, ms: f64) {
+        self.answering &= !t.replies.is_empty();
         self.wake_button();
         if t.place.is_empty() {
             let (x, y) = self.session.button;
@@ -421,6 +441,7 @@ impl Board {
     }
     fn hush(&mut self) {
         self.never(Later::ToastEnds);
+        self.answering = false;
         let (now, ms) = (self.now, self.gone());
         if let Some(t) = self.view.toast.as_mut().filter(|t| !t.motion.closing) {
             t.motion = Move { since: now, closing: true };
@@ -435,7 +456,36 @@ impl Board {
     // MARK: Ouvrir, fermer
 
     pub fn is_open(&self) -> bool {
-        self.view.open || self.asking()
+        self.view.open || self.asking() || self.answering
+    }
+    /// Quelque chose est posé sur l'image. Faux : rien à dessiner, la vidéo est seule.
+    pub fn shown(&self) -> bool {
+        let (s, v) = (&self.session, &self.view);
+        v.bar.is_some() || v.panel.is_some() || v.toast.is_some() || v.modal.is_some() || v.edge || v.sizing.is_some() || self.floating() || s.link == Link::Lost || s.image.restarting == Restart::Now || s.pinned || s.wall || s.recorded().is_some() || s.sound.camera || s.sound.mic
+    }
+    /// Une réponse est attendue par l'avis du moment.
+    fn answerable(&self) -> bool {
+        self.view.toast.as_ref().is_some_and(|t| !t.motion.closing && !t.replies.is_empty())
+    }
+    /// Le menu est demandé alors qu'un avis attend une réponse : le choix va d'abord à l'avis. Redemandé, le menu s'ouvre.
+    fn answer(&mut self) -> bool {
+        if self.view.open || self.answering || !self.answerable() { return false }
+        self.answering = true;
+        self.keyboard = true;
+        self.never(Later::ToastEnds);
+        self.want = Some((".ks-avis .ks-bt.pr\n.ks-avis button".into(), true));
+        true
+    }
+    /// Le jeu reprend la main ; l'avis reste encore un moment.
+    fn unanswer(&mut self) {
+        self.answering = false;
+        self.want = Some((String::new(), true));
+        self.later(TOAST, Later::ToastEnds);
+    }
+    /// Un clic part à l'ordinateur : au bord haut, il ne doit pas ouvrir la barre ensuite.
+    pub fn passed(&mut self) {
+        self.spent = true;
+        self.never(Later::Opens);
     }
     fn asking(&self) -> bool {
         self.view.modal.as_ref().is_some_and(|m| !m.1.closing)
@@ -557,8 +607,10 @@ impl Board {
             self.close_panel()
         } else if self.view.open {
             self.close()
+        } else if self.answering {
+            self.unanswer()
         } else if self.tv() {
-            self.open(None)
+            if !self.answer() { self.open(None) }
         } else {
             return false;
         }
@@ -583,6 +635,8 @@ impl Board {
     pub fn toggle(&mut self) {
         self.sound("notch");
         if self.asking() && !matches!(self.view.modal, Some((Modal::Shortcuts, _))) { return }
+        if self.answer() { return }
+        if self.answering { self.answering = false; self.open(None); return }
         if self.view.open || self.asking() {
             self.back_to = None;
             self.unask();
@@ -598,7 +652,7 @@ impl Board {
     pub fn combo(&mut self, i: usize, on: bool) {
         if self.view.combo[i] == on { return }
         self.view.combo[i] = on;
-        if self.view.combo == [true; 4] { if !self.formed { self.later(250.0, Later::Combo) } } else { self.never(Later::Combo); self.formed = false }
+        if self.view.combo == [true; 4] { if !self.formed && (self.is_open() || !self.outside) { self.later(250.0, Later::Combo) } } else { self.never(Later::Combo); self.formed = false }
     }
 
     /// Ctrl + Alt + Maj et une lettre. Vrai si ce raccourci est à nous.
@@ -657,7 +711,7 @@ impl Board {
             "fen" => return self.view.window = n,
             "format" => self.send(Command::Format(Codec::of(v))),
             "coul" => self.send(Command::Colours(n)),
-            "prof" => { self.send(Command::Profile(n)); if n == 3 { self.say("auto", tx("session.common.theTestWillRunWhen").into()) } }
+            "prof" => { self.send(Command::Profile(n)); if n == 3 && !self.session.image.tested { self.say("auto", tx("session.common.theTestWillRunWhen").into()) } }
             "def" => self.send(Command::Definition(n)),
             "sur" => self.send(Command::CustomSize(n.min(SIZES.len() - 1))),
             "hz" => self.send(Command::Rate(n)),
@@ -752,6 +806,7 @@ impl Board {
             "arrete" => { self.send(Command::StopShare); self.say("partage", tx("session.share.sharingStopped").into()) }
             "codePret" => { self.sound("lamp"); self.send(Command::LendCode { duration: self.view.duration, own_steam: self.view.steam == 1 }) }
             "annulePret" => self.send(Command::CancelLend),
+            "enreg" if self.session.share.record_refused.is_some() => { let w = self.session.share.record_refused.clone().unwrap_or_default(); self.say("aide", w) }
             "enreg" => if self.session.image.codec.records() { self.send(Command::Record(true)); self.toast(Toast { tone: Tone::Recording, ..plain("rond", tx("session.recording.recordingStartedOnTheComputer").into()) }, TOAST) } else { self.unrecordable() },
             "stopEnreg" => { self.send(Command::Record(false)); self.say("ok", tx("session.recording.recordingSavedFindItIn").into()) }
             // Ordinateur
@@ -791,6 +846,7 @@ impl Board {
             "reessayer" => self.send(Command::Retry),
             "main" => { self.unask(); self.send(Command::TakeOver); self.toast(plain("relance", tx("session.connectionLost.reconnecting").into()), 900.0) }
             "accueil" => { self.unask(); self.send(Command::Home) }
+            "app" => { self.hush(); self.send(Command::Answer(value.into())) }
             "reste" => { self.unask(); self.send(Command::Stay) }
             "stopAbsent" => { self.unask(); self.send(Command::Stay); self.act("stopEnreg", "", None) }
             // Partie sur une console
@@ -915,7 +971,8 @@ impl Board {
         }
         if y < 60.0 && y >= 0.0 && x < w && y < h { self.view.edge = true; self.later(1600.0, Later::Edge) }
         let at = (0.0..=8.0).contains(&y) && (x - w / 2.0).abs() < (w / 2.0).min(520.0);
-        if at && !self.view.open && self.session.link != Link::Lost && !self.asking() {
+        if !at { self.spent = false }
+        if at && !self.spent && !self.view.open && self.session.link != Link::Lost && !self.asking() {
             if !self.waits(Later::Opens) { self.later(420.0, Later::Opens) }
         } else if !at {
             self.never(Later::Opens);
@@ -960,6 +1017,7 @@ impl Board {
 
     fn key(&mut self, k: Key, shift: bool, repeat: bool, win: &mut Window) {
         if k == Key::Escape { self.back(); return }
+        if self.answering { return self.answer_toast(match k { Key::Left | Key::Up => -1, Key::Right | Key::Down | Key::Tab => 1, _ => 0 }, matches!(k, Key::Enter | Key::Space) && !repeat, win) }
         let here = win.focused();
         let root = self.root(win);
         if k == Key::Tab {
@@ -1017,6 +1075,7 @@ impl Board {
         let d = match k { Key::Left => (-1, 0), Key::Right => (1, 0), Key::Up => (0, -1), Key::Down => (0, 1), _ => (0, 0) };
         match k {
             Key::Escape | Key::Back => { self.back(); }
+            _ if self.answering => self.answer_toast(d.0 + d.1, k == Key::Enter && !repeat, win),
             _ if !self.is_open() => if (d != (0, 0) || k == Key::Enter) && self.view.toast.as_ref().is_none_or(|t| t.replies.is_empty()) { self.open(None) } else if d != (0, 0) || k == Key::Enter { self.answer_toast(d.0, k == Key::Enter, win) },
             Key::Enter if !repeat => { let n = win.focused(); if n != NONE { self.fire(n, win) } }
             _ if d != (0, 0) => self.step(d.0, d.1, win),
@@ -1027,7 +1086,7 @@ impl Board {
     fn answer_toast(&mut self, dx: i32, enter: bool, win: &mut Window) {
         let l = win.all(".ks-avis button", 0);
         let here = l.iter().position(|n| *n == win.focused());
-        match here { Some(i) if enter => self.fire(l[i], win), Some(i) => win.set_focus(l[(i as i32 + dx).rem_euclid(l.len() as i32) as usize], true), None => if let Some(n) = l.last() { win.set_focus(*n, true) } }
+        match here { Some(i) if enter => self.fire(l[i], win), Some(_) if dx == 0 => {} Some(i) => win.set_focus(l[(i as i32 + dx).rem_euclid(l.len() as i32) as usize], true), None => if let Some(n) = l.last() { win.set_focus(*n, true) } }
     }
 
     /// Ce que le foyer de la télé peut atteindre.

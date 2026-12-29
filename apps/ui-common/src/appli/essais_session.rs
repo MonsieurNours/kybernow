@@ -375,7 +375,7 @@ fn les_fonctions_a_venir_restent_cachees() {
 #[test]
 fn toujours_la_attend_une_reponse() {
     let mut t = Try::new(Place::Tv, session());
-    t.update(|s| s.question = Some(Modal::Still(Still { minutes: 30, left: 90, of: 120 })));
+    t.update(|s| s.question = Some(Modal::Still(Still { minutes: 30, left: 90, of: 120, said: None })));
     assert!(t.win.text().contains("1:30") && t.focus().0 == "reste");
     t.key(Key::Escape);
     assert_eq!(t.asked(), [Command::Stay]);
@@ -401,7 +401,7 @@ fn aucun_texte_ne_manque_ni_ne_garde_d_accolade() {
                     if p != Pan::Computer && p != Pan::Share || role == Who::Host { t.board().panel(p, true, None); t.wait(50.0); said += &t.win.text() }
                 }
                 t.board().close();
-                for q in [Modal::Shortcuts, Modal::Lost(3), Modal::Elsewhere, Modal::Continued("Télé".into()), Modal::ConsoleStopped, Modal::Still(Still { minutes: 30, left: 90, of: 120 })] {
+                for q in [Modal::Shortcuts, Modal::Lost(3), Modal::Elsewhere, Modal::Continued("Télé".into()), Modal::ConsoleStopped, Modal::Still(Still { minutes: 30, left: 90, of: 120, said: None })] {
                     t.board().view.modal = Some((q, Default::default()));
                     t.wait(50.0);
                     said += &t.win.text();

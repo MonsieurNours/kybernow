@@ -44,7 +44,7 @@ pub(super) fn image(s: &Session, v: &View) -> Html {
     match s.role {
         Role::Guest(_) => {
             let q: Vec<&str> = (0..5).map(quality).collect();
-            return html!("{}<div class=\"ks-corps\">{}{}</div>", head(v, title, None, None), li(tx("session.common.pictureQuality"), tx("session.qualite.theHostAlwaysComesFirst"), Some(segn("qualite", tx("session.common.pictureQuality"), &q, i.quality, tv)), "haut2 q5"), received_card(i));
+            return html!("{}<div class=\"ks-corps\">{}{}{}</div>", head(v, title, None, None), when(s.computer.displays.len() > 1, || super::ordi::screens(s, v)), li(tx("session.common.pictureQuality"), tx("session.qualite.theHostAlwaysComesFirst"), Some(segn("qualite", tx("session.common.pictureQuality"), &q, i.quality, tv)), "haut2 q5"), received_card(i));
         }
         Role::Friend => return html!("{}<div class=\"ks-corps\">{}{}</div>", head(v, title, None, None), lsw("hdr", i.colours == 2, tx("session.common.hdr"), tx("session.hdr.richerColoursAndBrighterHighlights"), None), received_card(i)),
         Role::Host => {}
@@ -98,6 +98,7 @@ pub(super) fn image(s: &Session, v: &View) -> Html {
     let format = li(tx("settings.setting.codec.label"), &format!("{about}{}", risk.map_or(String::new(), |r| format!(" {r}"))), Some(seg("format", tx("session.common.videoFormat"), &formats, i.chosen.map_or("auto", Codec::id), &off, tv)), if risk.is_some() { "haut2 averti" } else { "haut2" });
     let why = match i.codec { Codec::H264 => tx("settings.couleursNon.h264"), Codec::Av1 => tx("settings.couleursNon.av1"), _ => "" };
     let coff: Vec<(String, String)> = i.codec.refuses().iter().enumerate().filter(|(_, r)| **r).map(|(k, _)| (k.to_string(), why.to_string())).collect();
+    let coff: Vec<(String, String)> = coff.into_iter().chain(i.colours_refused.iter().map(|(k, w)| (k.to_string(), w.clone()))).collect();
     let cv: Vec<(String, String)> = [tx("settings.value.couleurs.0"), tx("settings.value.couleurs.1"), tx("settings.value.couleurs.2")].iter().enumerate().map(|(k, t)| (k.to_string(), t.to_string())).collect();
     let colours = li(
         tx("settings.setting.couleurs.label"),
@@ -213,7 +214,7 @@ pub(super) fn controls(s: &Session, v: &View) -> Html {
         html!(
             "{}{}{}{}<div class=\"ks-pied\">{}{}</div>",
             pads(s, v),
-            lsw("teleSouris", c.remote_mouse, tx("session.tvMouse.remoteAsMouse"), "", None),
+            when(c.remote, || lsw("teleSouris", c.remote_mouse, tx("session.tvMouse.remoteAsMouse"), "", None)),
             lsw("manSouris", c.pad_mouse, tx("session.tvMouse.controllerAsMouse"), tx("session.tvMouse.leftStickPointerAClick"), None),
             lsw("vib", c.rumble, tx("session.common.rumble"), "", None),
             btn(tx("session.tvMouse.typeText"), "texte", "", "texte", ""),
@@ -227,7 +228,7 @@ pub(super) fn controls(s: &Session, v: &View) -> Html {
         html!(
             "{}{}{}{}{}{}{}",
             li(tx("session.common.mouse"), tx("session.souris.autoSwitchesToTheGame"), Some(segn("souris", tx("session.common.mouse"), &[tx("session.mouseChoice.auto"), tx("session.mouseChoice.desktop"), tx("session.mouseChoice.game")], c.mouse, tv)), "haut2"),
-            li(tx("session.common.pen"), "", Some(segn("stylet", tx("session.common.pen"), &[tx("session.statistics.pressure"), tx("session.statistics.mouse")], c.pen, tv)), ""),
+            when(!c.no_pen, || li(tx("session.common.pen"), "", Some(segn("stylet", tx("session.common.pen"), &[tx("session.statistics.pressure"), tx("session.statistics.mouse")], c.pen, tv)), "")),
             when(c.mac, || lsw("ctrlCmd", c.ctrl_command, tx("session.common.ctrlActsAs"), tx("session.ctrlCmd.copyPasteAndTheMacs"), None)),
             li(tx("session.common.immersiveMode"), tx("session.immersif.altTabTheKeyAnd"), Some(segn("immersif", tx("session.common.immersiveMode"), &[tx("session.immersive.inFullScreen"), tx("session.immersive.always"), tx("session.immersive.never")], c.immersive, tv)), "haut2"),
             li(tx("session.common.sessionMenu"), "", Some(html!("<div class=\"ks-mm m-groupe\" role=\"radiogroup\" aria-label=\"{}\">{}{}</div>", tx("session.common.sessionMenu"), repere(), menus)), "haut2"),
@@ -253,9 +254,14 @@ pub(super) fn share(s: &Session, v: &View) -> Html {
         .into_iter()
         .map(|(k, t, x)| html!("<button role=\"radio\" data-a=\"onglet\" data-v=\"{}\" aria-checked=\"{}\" tabindex=\"{}\">{}</button>", k, v.tab == t, if v.tab == t || tv { "0" } else { "-1" }, x))
         .collect();
-    let copy = || when(!tv, || btn(tx("session.share.copyLink"), "lien", "", "", ""));
+    // Le lien n'est pas encore prêt : le bouton le dit au lieu de copier.
+    let copy = |waits: &Option<String>| when(!tv, || match waits { Some(w) => html!("<button class=\"ks-bt \" data-a=\"lien\" data-v=\"\" aria-disabled=\"true\" data-non=\"{}\"><span>{}</span></button>", w, tx("session.share.copyLink")), None => btn(tx("session.share.copyLink"), "lien", "", "", "") });
+    let note = |n: &Option<String>| n.as_ref().map(|n| html!("<p class=\"ks-note av\">{}</p>", n));
     let (title, page) = match v.tab {
-        Tab::Share if h.code.is_empty() => (n("session.share.share", &s.name), html!("<p class=\"ks-intro\">{}</p><div class=\"ks-pied\">{}</div>", tx("session.share.someoneWatchesOrPlaysWith"), btn(tx("session.share.createACode"), "codePartage", "pr", "", ""))),
+        Tab::Share if h.refused.is_some() => (n("session.share.share", &s.name), html!("<p class=\"ks-intro\">{}</p>", h.refused.as_deref().unwrap_or(""))),
+        Tab::Lend if h.lend_refused.is_some() => (n("session.lend.lend", &s.name), html!("<p class=\"ks-intro\">{}</p>", h.lend_refused.as_deref().unwrap_or(""))),
+        Tab::Record if h.record_refused.is_some() && s.recording.is_none() => (tx("session.recording.recordTheSession").to_string(), html!("<p class=\"ks-intro\">{}</p><p class=\"ks-note av\">{}</p>", tx("session.recording.thePictureAndSoundGo"), h.record_refused.as_deref().unwrap_or(""))),
+        Tab::Share if h.code.is_empty() => (n("session.share.share", &s.name), html!("<p class=\"ks-intro\">{}</p>{}<div class=\"ks-pied\">{}</div>", tx("session.share.someoneWatchesOrPlaysWith"), note(&h.note), btn(tx("session.share.createACode"), "codePartage", "pr", "", ""))),
         Tab::Share => {
             let request = h.request.as_ref().map(|(who, about)| fold("dem", html!("<div class=\"ks-dem\"><div><b>{}</b><small>{}</small></div>{}{}</div>", n("session.share.wantsToJoin", who), about, btn(tx("session.common.decline"), "refuse", "", "", ""), btn(tx("session.common.accept"), "accepte", "pr", "", ""))));
             let l: Vec<Html> = h
@@ -281,22 +287,24 @@ pub(super) fn share(s: &Session, v: &View) -> Html {
             (
                 n("session.share.share", &s.name),
                 html!(
-                    "{}{}<div class=\"ks-invs\"><h3>{}</h3>{}</div>{}<div class=\"ks-pied\">{}</div>",
-                    code(&h.code, &h.qr, tx("session.share.joinWithACodeIn"), html!("{}{}", copy(), btn(tx("session.share.newCode"), "codePartage", "nu", "", ""))),
+                    "{}{}{}<div class=\"ks-invs\"><h3>{}</h3>{}</div>{}<div class=\"ks-pied\">{}</div>",
+                    code(&h.code, &h.qr, tx("session.share.joinWithACodeIn"), html!("{}{}", copy(&h.waits), btn(tx("session.share.newCode"), "codePartage", "nu", "", ""))),
+                    note(&h.note),
                     request,
                     tx("session.share.guests"),
                     list,
-                    lsw("parler", h.speak, tx("session.share.letGuestsSpeak"), "", None),
+                    when(!h.silent, || lsw("parler", h.speak, tx("session.share.letGuestsSpeak"), "", None)),
                     btn(tx("session.share.stopSharing"), "arrete", "", "", "")
                 ),
             )
         }
-        Tab::Lend if !h.lend_code.is_empty() => (n("session.lend.lend", &s.name), html!("{}<p class=\"ks-intro\">{}</p>", code(&h.lend_code, &h.lend_qr, tx("session.lend.forOneSessionValidFor"), html!("{}{}", copy(), btn(tx("session.lend.cancelCode"), "annulePret", "nu", "", ""))), tx("session.lend.yourFriendPlaysAloneOn"))),
+        Tab::Lend if !h.lend_code.is_empty() => (n("session.lend.lend", &s.name), html!("{}{}<p class=\"ks-intro\">{}</p>", code(&h.lend_code, &h.lend_qr, tx("session.lend.forOneSessionValidFor"), html!("{}{}", copy(&h.lend_waits), btn(tx("session.lend.cancelCode"), "annulePret", "nu", "", ""))), note(&h.lend_note), tx("session.lend.yourFriendPlaysAloneOn"))),
         Tab::Lend => (
             n("session.lend.lend", &s.name),
             html!(
-                "<p class=\"ks-intro\">{}</p>{}{}<p class=\"ks-note\">{}</p><div class=\"ks-pied\">{}</div>",
+                "<p class=\"ks-intro\">{}</p>{}{}{}<p class=\"ks-note\">{}</p><div class=\"ks-pied\">{}</div>",
                 tx("session.lend.yourFriendPlaysAloneOn"),
+                note(&h.lend_note),
                 li(tx("session.lend.duration"), "", Some(segn("duree", tx("session.lend.duration"), &[tx("session.lend.n1Hour"), tx("session.lend.n2Hours"), tx("session.lend.n4Hours"), tx("session.lend.untilITakeItBack")], v.duration, tv)), "haut2 deuxl"),
                 li(tx("session.lend.steamAccount"), "", Some(segn("steam", tx("session.lend.steamAccount"), &[tx("session.lend.theirSteamAccount"), tx("session.lend.yourSteamAccount")], v.steam, tv)), "haut2"),
                 tx("session.lend.theySeeNeitherYourDesktop"),

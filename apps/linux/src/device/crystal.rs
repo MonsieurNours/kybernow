@@ -1,7 +1,9 @@
 //! Les écrans de la 0.90 dans une fenêtre SDL : les événements deviennent des gestes, et `kybernow_ui::ecran` dessine
 //! l'interface et le bloc avec les fonctions que cette app lui prête.
 
+use std::collections::HashSet;
 use std::ffi::{CStr, c_int, c_void};
+use std::time::{Duration, Instant};
 
 use kybernow_ui::appli::{Event, Key};
 use kybernow_rules::block::Rect;
@@ -92,7 +94,21 @@ pub struct Front {
     k: f32,
     /// Le doigt posé : où, et s'il a glissé.
     touch: Option<((f32, f32), bool)>,
+    /// En session. Ce qui se dessine est à refaire ; quand l'app a été relue ; le clic commencé ici y finit ; les touches
+    /// enfoncées ici ne se relâchent pas chez l'ordinateur ; le pointeur en part de l'avis d'inactivité.
+    stale: bool,
+    read: Instant,
+    grabbed: bool,
+    keys: HashSet<c_int>,
+    from: Option<(f32, f32)>,
+    /// Dernier geste compté comme une présence.
+    stayed: Option<Instant>,
 }
+
+/// Tout fermé, l'app se relit à ce rythme quand rien n'a changé : le temps qui passe, un curseur lâché.
+const READS: Duration = Duration::from_millis(250);
+/// Un geste sur les commandes vaut une présence, une fois par ce temps.
+const STAYS: Duration = Duration::from_secs(2);
 
 /// La taille en points et l'échelle : les maquettes grandissent tout ensemble, plus loin quand le bureau agrandit ses
 /// textes.
@@ -121,7 +137,7 @@ impl Front {
             crystal.ui.block.set_pictures(true);
         }
         let win = Window::new(SHEET, Surface { w: out.0 as f32, h: out.1 as f32, k, reduced: app.reduce_motion });
-        Front { crystal, sheet: Sheet::new(win, small), on: false, k, touch: None }
+        Front { crystal, sheet: Sheet::new(win, small), on: false, k, touch: None, stale: true, read: Instant::now(), grabbed: false, keys: HashSet::new(), from: None, stayed: None }
     }
 
     /// La fenêtre et l'écran ont changé, ou l'app : l'interface suit. Rend ce que l'écran demande.
@@ -143,11 +159,121 @@ impl Front {
             self.crystal.ui.block.set_stage(stage);
         }
         self.crystal.sync(app, s, now);
+        (self.stale, self.read) = (true, Instant::now());
         self.crystal.orders(app, session)
+    }
+
+    /// La session a l'image, et cet écran ne garde que ses commandes.
+    pub fn in_session(&self) -> bool {
+        self.crystal.gone()
+    }
+    /// Quelque chose à relire ou à avancer : l'app a changé, une heure est arrivée. Sinon la vidéo passe sans rien attendre.
+    pub fn due(&self, dirty: bool) -> bool {
+        !self.in_session() || dirty || self.stale || self.read.elapsed() >= READS || self.crystal.ui.next() <= self.read.elapsed().as_secs_f64() * 1000.0
+    }
+    pub fn board(&mut self) -> Option<&mut kybernow_ui::appli::session::Board> {
+        self.stale = true;
+        self.crystal.ui.board.as_mut()
+    }
+    /// Ce point de l'image est à une commande.
+    pub fn takes(&self, x: f32, y: f32) -> bool {
+        self.in_session() && self.crystal.ui.owns(&self.sheet.win, x, y)
+    }
+    /// Quelque chose est posé sur l'image.
+    pub fn posed(&self) -> bool {
+        self.crystal.ui.shown()
+    }
+    /// Les touches et le pointeur sont à l'écran, pas à l'ordinateur.
+    pub fn holds(&self) -> bool {
+        self.crystal.ui.holds_input()
+    }
+
+    /// Un geste sur les commandes : l'ordinateur ne le voit pas, la personne est pourtant là.
+    fn stay(&mut self, session: Option<SessionId>, actions: &mut Vec<Action>) {
+        if let Some(id) = session.filter(|_| self.stayed.is_none_or(|t| t.elapsed() >= STAYS)) {
+            self.stayed = Some(Instant::now());
+            actions.push(Action::Stay(id));
+        }
+    }
+
+    /// Un événement pendant la session. Vrai : il était pour les commandes ; sinon il va à l'ordinateur, comme sans elles.
+    fn over_image(&mut self, ev: &sdl::SDL_Event, app: &mut App, session: Option<SessionId>, density: f32, relative: bool, actions: &mut Vec<Action>) -> bool {
+        let kind = ev.kind();
+        let holds = self.holds();
+        let at = |x: i32, y: i32| (x as f32 * density, y as f32 * density);
+        let now = self.sheet.now();
+        match kind {
+            sdl::SDL_MOUSEMOTION => {
+                // Souris prise par un jeu : elle n'a pas de place à l'écran.
+                if relative && !holds { return false }
+                let (x, y, ..) = ev.motion();
+                let p = at(x, y);
+                // Une fenêtre de l'ordinateur glissée vers le haut n'ouvre pas la barre.
+                if !holds && !self.grabbed && sdl::mouse_held() {
+                    self.crystal.ui.event(Event::Leave, &mut self.sheet.win, now);
+                    return false;
+                }
+                // « Vous êtes toujours là ? » : un vrai geste répond, pas un tremblement.
+                let asked = self.crystal.ui.board.as_ref().and_then(|b| b.view.modal.as_ref()).is_some_and(|m| matches!(m.0, kybernow_ui::vues::session::Modal::Still(_)));
+                match self.from.filter(|_| asked) {
+                    Some(q) if (q.0 - p.0).hypot(q.1 - p.1) > 6.0 * self.k => { self.from = None; self.stay(session, actions) }
+                    Some(_) => {}
+                    None => self.from = asked.then_some(p),
+                }
+                if self.touch.is_some() && holds { return self.event_here(ev, app, session, density, actions) }
+                self.crystal.ui.event(Event::Move(p.0, p.1), &mut self.sheet.win, now);
+                self.stale = true;
+                actions.extend(self.crystal.orders(app, session));
+                holds || self.grabbed || self.crystal.ui.owns(&self.sheet.win, p.0, p.1)
+            }
+            sdl::SDL_WINDOWEVENT => {
+                if ev.window().0 == sdl::SDL_WINDOWEVENT_LEAVE {
+                    self.crystal.ui.event(Event::Leave, &mut self.sheet.win, now);
+                    self.stale = true;
+                }
+                false
+            }
+            sdl::SDL_MOUSEBUTTONDOWN => {
+                if relative && !holds { return false }
+                let (_, x, y, _) = ev.button();
+                let p = at(x, y);
+                if !self.crystal.ui.owns(&self.sheet.win, p.0, p.1) {
+                    if let Some(b) = &mut self.crystal.ui.board { b.passed() }
+                    return false;
+                }
+                self.grabbed = true;
+                self.stay(session, actions);
+                self.event_here(ev, app, session, density, actions)
+            }
+            sdl::SDL_MOUSEBUTTONUP => std::mem::take(&mut self.grabbed) && self.event_here(ev, app, session, density, actions),
+            sdl::SDL_MOUSEWHEEL => holds && self.event_here(ev, app, session, density, actions),
+            sdl::SDL_KEYDOWN => {
+                if !holds { return false }
+                let taken = self.event_here(ev, app, session, density, actions);
+                if taken {
+                    self.keys.insert(ev.key().0);
+                    self.stay(session, actions);
+                }
+                taken
+            }
+            // Fermer d'une touche ne la relâche pas chez l'ordinateur, qui ne l'a jamais vue.
+            sdl::SDL_KEYUP => self.keys.remove(&ev.key().0) || holds && self.event_here(ev, app, session, density, actions),
+            sdl::SDL_TEXTINPUT => holds,
+            _ => false,
+        }
     }
 
     /// Un événement de la fenêtre. Vrai : il était pour l'écran.
     pub fn event(&mut self, ev: &sdl::SDL_Event, app: &mut App, session: Option<SessionId>, density: f32, actions: &mut Vec<Action>) -> bool {
+        if self.in_session() {
+            let relative = session.and_then(|id| app.session_by(id)).is_some_and(|s| s.relative);
+            return self.over_image(ev, app, session, density, relative, actions);
+        }
+        self.event_here(ev, app, session, density, actions)
+    }
+
+    fn event_here(&mut self, ev: &sdl::SDL_Event, app: &mut App, session: Option<SessionId>, density: f32, actions: &mut Vec<Action>) -> bool {
+        self.stale = true;
         let now = self.sheet.now();
         let at = |x: i32, y: i32| (x as f32 * density, y as f32 * density);
         let e = match ev.kind() {
@@ -181,7 +307,7 @@ impl Front {
                     self.touch = Some((p, false));
                 }
                 // Un double clic sur la barre du haut agrandit la fenêtre.
-                if b == 1 && k == sdl::SDL_MOUSEBUTTONDOWN && ev.u8(18) == 2 && app.layout == Layout::Desktop && p.1 < 40.0 * self.k && self.sheet.win.under(p.0, p.1) == kybernow_ui::cristal::NONE {
+                if session.is_none() && b == 1 && k == sdl::SDL_MOUSEBUTTONDOWN && ev.u8(18) == 2 && app.layout == Layout::Desktop && p.1 < 40.0 * self.k && self.sheet.win.under(p.0, p.1) == kybernow_ui::cristal::NONE {
                     actions.push(Action::Maximize);
                     return true;
                 }
@@ -249,7 +375,9 @@ impl Front {
 
     pub fn nav(&mut self, app: &mut App, n: Nav, session: Option<SessionId>) -> Vec<Action> {
         let now = self.sheet.now();
+        self.stale = true;
         let mut acts = self.crystal.nav(app, n, &mut self.sheet.win, now);
+        if self.in_session() { self.stay(session, &mut acts) }
         acts.extend(self.crystal.orders(app, session));
         acts
     }
@@ -263,14 +391,18 @@ impl Front {
 
     /// Combien de temps attendre avant l'image suivante, en millisecondes.
     pub fn wait(&self) -> c_int {
+        // Tout fermé : la barre qui s'ouvre au bord, un avis à venir.
         if !self.on {
-            return c_int::MAX;
+            return if self.in_session() { self.crystal.ui.next().clamp(1.0, 1000.0) as c_int } else { c_int::MAX };
         }
         if self.sheet.moving() { 1 } else { self.crystal.ui.next().clamp(1.0, 1000.0) as c_int }
     }
 
     /// Dessine ce qui a changé. Vrai : la fenêtre doit être présentée.
     pub fn paint(&mut self, renderer: *mut sdl::SDL_Renderer, premul: c_int) -> bool {
+        // En session, l'écran ne se remet pas en page pour chaque image de la vidéo.
+        if self.in_session() && !self.stale && !self.sheet.moving() && self.crystal.ui.next() > 0.0 { return false }
+        self.stale = false;
         self.sheet.paint(&mut self.crystal.ui, &Card(renderer, premul))
     }
 
@@ -305,6 +437,6 @@ impl Front {
 
     /// Une session que l'écran montre encore : il s'efface, l'image est dessous.
     pub fn shows(&self, app: &App, s: Option<&SessionUi>) -> bool {
-        crate::crystal::owns(app, s) || s.is_some() && self.on && !self.crystal.gone()
+        crate::crystal::owns(app, s) || s.is_some() && if self.in_session() { self.posed() } else { self.on }
     }
 }

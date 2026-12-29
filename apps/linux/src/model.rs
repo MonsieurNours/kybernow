@@ -206,11 +206,21 @@ impl HostSettings {
     /// transport fiable hors Bureau (Bureau l'est déjà). Auto : le 4:4:4 et le
     /// transport sont ceux du test ; « Débit adaptatif » n'y compte jamais.
     pub fn custom(&self) -> bool {
-        if self.profile == Profile::Auto {
-            let a = self.auto_view();
-            return self.codec != "auto" || self.mbps != 0 || a.is_some_and(|a| self.yuv444 != a.yuv444 || self.reliable != a.reliable);
-        }
-        self.codec != "auto" || self.mbps != 0 || (self.yuv444 && self.profile == Profile::Jeu) || (self.reliable && self.profile != Profile::Bureau)
+        self.changes() > 0
+    }
+
+    /// Combien de réglages s'écartent du profil.
+    pub fn changes(&self) -> usize {
+        let auto = (self.profile == Profile::Auto).then(|| self.auto_view()).flatten();
+        let text = match (self.profile, &auto) {
+            (Profile::Auto, a) => a.as_ref().is_some_and(|a| self.yuv444 != a.yuv444),
+            (p, _) => self.yuv444 && p == Profile::Jeu,
+        };
+        let transport = match (self.profile, &auto) {
+            (Profile::Auto, a) => a.as_ref().is_some_and(|a| self.reliable != a.reliable),
+            (p, _) => self.reliable && p != Profile::Bureau,
+        };
+        [self.codec != "auto", self.mbps != 0, text, transport].into_iter().filter(|x| *x).count()
     }
 
     /// Le résultat gardé du test, tel que l'interface le lit.

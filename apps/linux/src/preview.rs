@@ -155,6 +155,8 @@ fn session(app: &App) -> SessionUi {
         // Pertes des 30 dernières secondes : une image et quelques paquets, une image clé ; la session.
         losses: vec![(0, 0, 0), (0, 3, 0), (1, 6, 1), (0, 0, 0)],
         session_lost: (4, 21),
+        aim: None,
+        session_keys: 2,
         rtt_ms: Some(2.1),
         measured: Some(98.0),
         history: vec![7.0, 7.4, 6.9, 8.1, 7.2, 7.6, 6.8, 9.0, 7.1, 7.3, 7.0, 7.5],
