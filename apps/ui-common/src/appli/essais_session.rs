@@ -542,3 +542,18 @@ fn l_avis_du_coeur_garde_ses_mots() {
     t.update(|s| s.question = Some(Modal::Still(Still { minutes: 0, left: 0, of: 1, said: Some(said(false, "")) })));
     assert!(!t.win.text().contains("Il reste") && t.win.find("[data-a=part]") != NONE);
 }
+
+/// Un seul avis à la fois : le nouveau prend la place, et l'ancien s'en va pour de bon.
+#[test]
+fn un_avis_en_remplace_un_autre() {
+    for place in [Place::Desk, Place::Tv] {
+        let mut t = Try::new(place, session());
+        t.update(|s| s.link = Link::Weak);
+        assert!(t.win.text().contains("Le réseau ralentit"));
+        let now = t.now;
+        t.board().at(now);
+        t.board().say("fleche", "Souris des jeux".into());
+        for _ in 0..100 { t.now += 16.0; t.ui.frame(&mut t.win, t.now); }
+        assert!(t.win.text().contains("Souris des jeux") && !t.win.text().contains("Le réseau ralentit"), "{place:?} : {}", t.win.text());
+    }
+}
