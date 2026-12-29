@@ -26,7 +26,6 @@ extension SessionController.Hint {
         case .mouse: String(localized: "Souris des jeux.")
         case let .fallback(s), let .notice(s, _), let .gamepads(s), let .arrival(s): s
         case let .request(g): t("share.wantsToJoin2", ["n": g.name])
-        case let .lendRequest(q): LendText.wantsToBorrow(q.name)
         case let .weak(from, to): t("weakNetwork.theNetworkIsSlowingDown") + ". " + t("weakNetwork.theBitrateWentFromTo", ["n": "\(from)", "m": "\(to)"])
         }
     }
@@ -37,7 +36,8 @@ extension SessionController {
 
     /// L'avis à montrer maintenant ; nil : l'image seule.
     var noticeShown: NoticeFacts? {
-        guard phase == .streaming, shortcuts == nil else { return nil }
+        // La carte du prêt passe devant : les autres avis attendent.
+        guard phase == .streaming, shortcuts == nil, lendShown == nil else { return nil }
         if let copied, copied == t("share.linkCopied") { return NoticeFacts(id: "copied", icon: .ok, text: copied) }
         if let hint { return facts(hint) }
         if pyrowaveBanner {
@@ -66,9 +66,6 @@ extension SessionController {
         case let .request(g):
             return NoticeFacts(id: "ask." + g.id, icon: .sessionPartage, title: t("share.wantsToJoin", ["n": g.name]), text: ShareText.requestDetail(g),
                                actions: [NoticeAction("no", t("common.decline")) { [weak self] in self?.answer(g, false) }, NoticeAction("yes", t("common.accept"), primary: true) { [weak self] in self?.answer(g, true) }])
-        case let .lendRequest(q):
-            return NoticeFacts(id: "lend." + q.id, icon: .lend, title: LendText.wantsToBorrow(q.name), text: [LendText.requestDetail(q), LendText.acceptCloses].compactMap { $0 }.joined(separator: " · "),
-                               actions: [NoticeAction("no", t("common.decline")) { [weak self] in self?.answer(q, false) }, NoticeAction("yes", t("common.accept"), primary: true) { [weak self] in self?.answer(q, true) }])
         case let .weak(from, to):
             var actions = [NoticeAction("why", t("weakNetwork.seeWhy")) { [weak self] in self?.dismissHint(); self?.openPanel(.state) }]
             if lighterMode != nil { actions.append(NoticeAction("lighten", t("weakNetwork.lightenThePicture"), primary: true) { [weak self] in self?.lighten() }) }
@@ -79,11 +76,6 @@ extension SessionController {
     private func answer(_ g: ShareGuest, _ yes: Bool) {
         dismissHint()
         Task { await share.answer(g, accept: yes) }
-    }
-
-    private func answer(_ q: LendRequest, _ yes: Bool) {
-        dismissHint()
-        Task { await lend.answer(q, accept: yes) }
     }
 }
 
@@ -123,6 +115,7 @@ struct SessionDialogs: View {
     @ObservedObject var session: SessionController
 
     private enum Moment: Equatable { case none, dropped, elsewhere }
+    @State private var gate = ListGate()
     private var moment: Moment {
         if session.takenOver != nil { return .elsewhere }
         if case .reconnecting = session.phase { return .dropped }
@@ -137,6 +130,15 @@ struct SessionDialogs: View {
                 }
                 SessionCut()
                 KNSurface(shown: true, space: SessionBoardSpace.name, radius: 10, chamfer: SessionDialog.chamfer) { dialog }.environment(\.knDeckLayer, 2).id(moment)
+            } else if let (from, idle) = session.idleHere {
+                KNSurface(shown: true, space: SessionBoardSpace.name, radius: 10, chamfer: SessionDialog.chamfer) { IdleDialog(from: from, idle: idle, away: from !== session) { a in gate.run(a) } }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { session.idleRect = $0 }
+                    .id(idle.notice.id)
+                    .onAppear {
+                        // L'avis arrive pendant qu'on joue : ses boutons attendent une demi-seconde.
+                        gate.show(["\(idle.notice.id)"])
+                        from.idleDisplayed(idle.notice.id)
+                    }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -162,6 +162,8 @@ export class Block {
   readonly phase: Phase
   readonly place: Place
   readonly program: 'live' | 'pictures' | 'still'
+  /** De 0, fermé, à 1, entièrement ouvert. */
+  readonly opening: number
   setSurface(width: number, height: number, scale: number): void
   setReduced(on: boolean): void
   setDark(dark: boolean): void
@@ -190,7 +192,7 @@ export class Block {
   tick(now: number): Frame
 }
 export class BlockView {
-  constructor(el: HTMLElement, options: Look & { url: (name: string) => string; veil?: number; fixed?: boolean; still?: boolean })
+  constructor(el: HTMLElement, options: Look & { url: (name: string) => string; veil?: number; fixed?: boolean; pictures?: boolean; still?: boolean })
   readonly block: Block
   readonly canvas: HTMLCanvasElement
   readonly ready: Promise<void>

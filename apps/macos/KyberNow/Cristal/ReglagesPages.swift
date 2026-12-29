@@ -484,6 +484,15 @@ private struct RgWakePage: View {
             all.append(r)
         }
         all.append(desk.toggle("eveille", j.bool("awake.session") ?? true) { on in desk.put("awake", ["session": on], "awake.session", on) })
+        // Pas dessiné dans Link : la ligne d'Admin. Une Station d'avant ne la connaît pas.
+        let idle = (j.any("idle.choices") as? [NSNumber] ?? []).map(\.intValue)
+        if !Available.everything, !idle.isEmpty {
+            let w: (String) -> String = { Ecran.named("admin:features.inactif.\($0)") }, minutes = j.int("idle.minutes") ?? 0
+            all.append(RgRow(id: "inactif", title: w("titre"), help: w("aide"), later: false,
+                             control: AnyView(RgChoice(label: w("titre"), titles: idle.map { $0 == 0 ? w("choix.0") : "\($0) min" }, selection: idle.firstIndex(of: minutes)) { i in
+                                 desk.put("idle", ["minutes": idle[i]], "idle.minutes", idle[i])
+                             }), below: nil))
+        }
         if desk.shows("demarrer") { all.append(desk.toggle("demarrer", j.bool("startup.with_computer") ?? true) { on in desk.put("startup", ["with_computer": on], "startup.with_computer", on) }) }
         return all
     }

@@ -216,7 +216,7 @@ extension HomeHero {
         state = s.label ?? LinkText.status(nil)
         let free = s.availability == .free || s.comesBack
         dot = s == .offline ? .off : s == .checking ? .waiting : free ? .on : .warning
-        scene = BlockScene(id: c.id, alive: s != .offline, dark: dark)
+        scene = BlockScene(id: c.id, alive: s != .offline, dark: dark, picture: app.store.imagery.cgImage(c.id))
         if case let .refused(text) = s {
             detail = .problem(text)
             fixProblem = { app.borrowPassword = c }
