@@ -4,14 +4,16 @@
   import { Button, Dot, Surface, TimeLeft } from '$cristal'
   import { tx } from '$cristal/texts'
   import { invoke, type HomeAsk } from '../lib/api'
-  import { answerBy } from '../lib/arrivals'
+  import { answerBy, noticeBy } from '../lib/arrivals'
   import { t } from '../lib/i18n/index.svelte'
 
   let { computer, ask, name, onclose }: { computer: string; ask: HomeAsk; name: string; onclose: () => void } = $props()
   const L = (k: string, v = {}) => tx('settings', `lend.${k}`, v)
   const a = untrack(() => ask)
   let now = $state(Date.now() / 1000)
-  const ends = answerBy(`${untrack(() => computer)} ${a.id ?? a.ends}`)
+  const which = `${untrack(() => computer)} ${a.id ?? a.ends}`
+  // Un créneau commence à son heure, même vu en retard ; une demande attend deux minutes ici.
+  const ends = a.slot ? noticeBy(which, a.ends) : answerBy(which)
   let open = $state(true)
   let working = $state(false)
   let error = $state('')
