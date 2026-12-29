@@ -895,6 +895,7 @@ mod tests {
             assert_eq!(view(&t), Some(View::Password));
             // Le bon : gardé, et l'emprunt part.
             let b = Borrowed { password: "neuf".into(), ..t.app.store.borrowed[0].clone() };
+            t.app.friend.busy = true;
             let acts = t.app.friend_added(b, LendLive { state: Some(LendState::Free), slot: None }, "neuf".into());
             assert!(acts.contains(&Action::Borrow { id: "lend:1".into(), password: "neuf".into() }), "{acts:?}");
             // Refusé en empruntant : la fenêtre le dit.

@@ -6537,7 +6537,7 @@ impl App {
         let fp = match self.trusted(&target.address, target.port, f.login.trim(), fp) {
             Ok(fp) => fp,
             Err(why) => {
-                self.friend_failed(why);
+                (self.friend.busy, self.friend.message) = (false, Some(why));
                 return Vec::new();
             }
         };
