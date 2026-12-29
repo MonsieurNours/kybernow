@@ -18,9 +18,11 @@ final class PlayStationChromeView: NSHostingView<PlayStationChrome> {
         guard let session else { return nil }
         if session.phase != .streaming || session.shortcuts != nil { return super.hitTest(point) }
         guard session.barVisible else { return nil }
+        // Un panneau ouvert : un clic à côté le referme.
+        if session.panel != nil { return super.hitTest(point) }
         let local = convert(point, from: superview)
         let spot = CGPoint(x: local.x, y: isFlipped ? local.y : bounds.height - local.y)
-        return spot.y < session.barHeight || session.panel != nil && session.panelRect.contains(spot) ? super.hitTest(point) : nil
+        return spot.y < session.barHeight ? super.hitTest(point) : nil
     }
 }
 
@@ -113,14 +115,13 @@ private struct ConsoleDesk: View {
         GeometryReader { g in
             let high = g.size.height - 78
             ZStack(alignment: .top) {
-                Color.clear
+                if session.panel == nil { Color.clear } else { Color.clear.contentShape(Rectangle()).onTapGesture { session.setBar(false) }.accessibilityHidden(true) }
                 KNSurface(shown: session.barVisible, space: SessionBoardSpace.name, chamfer: KN.Chamfer.session) { bar }.frame(maxWidth: .infinity)
                 if let part = session.panel ?? shown, let from = frames[part] {
                     SessionPanelPlace(from: from, column: nil, bar: (frames[.end]?.maxX ?? 0) + 3 - (frames[.computer]?.minX ?? 0)) {
                         KNSurface(shown: session.panel != nil, from: from, space: SessionBoardSpace.name, chamfer: KN.Chamfer.session, gone: { shown = nil }) {
                             KNPage(id: part, back: back) { panel($0, high) }
                                 .environment(\.panelBare, true).modifier(PanelGlass()).environment(\.knDeckLayer, 1).environment(\.sessionFlat, part == .state)
-                                .background(GeometryReader { p in Color.clear.onChange(of: p.frame(in: .global), initial: true) { _, r in if session.panel != nil { session.panelRect = r } } })
                         }
                     }
                     .animation(reduce ? nil : .timingCurve(0.2, 0.9, 0.1, 1, duration: KN.Motion.swapDuration / 1000), value: part)

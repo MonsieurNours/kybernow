@@ -725,7 +725,10 @@ final class PlayStationStore: ObservableObject {
     }
 
     func registered(_ c: PlayStationConsole, account: UUID) -> String? {
-        demo ? nil : Keychain.get(account: Self.pairSecret(c.id, account))
+        #if DEBUG
+        if demo { return "{}" }
+        #endif
+        return demo ? nil : Keychain.get(account: Self.pairSecret(c.id, account))
     }
 
     /// Une console vient d'être associée avec ce compte : gardée (ou mise à

@@ -5073,38 +5073,6 @@
         }
       }
     },
-    "Fermer les statistiques" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Close statistics"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fermer les statistiques"
-          }
-        }
-      }
-    },
-    "Fermer les statistiques (⌃⌥⌘S)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Close statistics (⌃⌥⌘S)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fermer les statistiques (⌃⌥⌘S)"
-          }
-        }
-      }
-    },
     "Fiable" : {
       "localizations" : {
         "en" : {
@@ -5729,22 +5697,6 @@
         }
       }
     },
-    "L'ordinateur ne la reçoit plus" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The computer no longer receives it"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L'ordinateur ne la reçoit plus"
-          }
-        }
-      }
-    },
     "L'écran a changé : adapter l'image à %@ ?" : {
       "localizations" : {
         "en" : {
@@ -5981,22 +5933,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La console refuse ce compte."
-          }
-        }
-      }
-    },
-    "La manette pilote KyberNow Link" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The controller drives KyberNow Link"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La manette pilote KyberNow Link"
           }
         }
       }
@@ -6397,22 +6333,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les manettes sont reprises."
-          }
-        }
-      }
-    },
-    "Les statistiques s'affichent dès que l'image arrive." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Statistics appear as soon as the picture arrives."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les statistiques s'affichent dès que l'image arrive."
           }
         }
       }
@@ -8561,22 +8481,6 @@
         }
       }
     },
-    "Se déconnecter (⌃⌥⌘D)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disconnect (⌃⌥⌘D)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se déconnecter (⌃⌥⌘D)"
-          }
-        }
-      }
-    },
     "Session" : {
       "localizations" : {
         "en" : {
@@ -8829,22 +8733,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Statistiques"
-          }
-        }
-      }
-    },
-    "Statistiques (⌃⌥⌘S)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Statistics (⌃⌥⌘S)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Statistiques (⌃⌥⌘S)"
           }
         }
       }
@@ -9921,22 +9809,6 @@
         }
       }
     },
-    "naviguer" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "navigate"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "naviguer"
-          }
-        }
-      }
-    },
     "pertes" : {
       "localizations" : {
         "en" : {
@@ -9965,22 +9837,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "pour reprendre le pointeur"
-          }
-        }
-      }
-    },
-    "revenir à l'ordinateur" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "back to the computer"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "revenir à l'ordinateur"
           }
         }
       }

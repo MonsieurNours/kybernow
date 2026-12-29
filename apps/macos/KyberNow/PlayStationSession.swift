@@ -36,9 +36,8 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     private(set) var stageHasPicture = false
     /// Le compte de la partie, dit dans la barre.
     let account: String?
-    /// Le panneau ouvert sous la barre, et sa place.
+    /// Le panneau ouvert sous la barre.
     @Published var panel: SessionBarPart?
-    var panelRect: CGRect = .zero
     /// La conduite de la barre à la manette.
     let deck = KNDeck()
     /// Les mesures gardées à l'écran, et le débit des trente dernières secondes.
@@ -141,7 +140,12 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         self.registered = registered
         self.settings = settings
         self.layout = layout
+        #if DEBUG
+        // Une démonstration reste dans sa fenêtre.
+        self.fullScreen = fullScreen && RealNetwork.allowed
+        #else
         self.fullScreen = fullScreen
+        #endif
         self.account = account
         self.asleep = asleep
         self.onFullScreen = onFullScreen
@@ -465,7 +469,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(100))
                 guard let self, !Task.isCancelled, self.barVisible else { return }
-                if self.padMode { awaySince = nil; continue }
+                if self.padMode || self.panel != nil { awaySince = nil; continue }
                 if let spot = self.input.pointerSpot, self.keepsBarOpen(spot) {
                     awaySince = nil
                 } else if let since = awaySince {

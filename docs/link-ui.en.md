@@ -1550,6 +1550,19 @@ Done on Mac on 29/12/2026; the other apps follow with their own lot. Texts: `set
 - **A lending link** adds the computer without asking for the password: it comes with “Borrow”.
 - **Lending takes this right** (`access.lend`, [droits.en.md](droits.en.md)); without it, the reason is written.
 
+### PlayStation consoles (0.90)
+
+Done on Mac on 29/12/2026; the other apps follow with their own lot. Texts: the `games` domain of `apps/core/src/i18n/ecrans`. The rules above (“PlayStation consoles”) still hold; this is the shape.
+
+- **A stele**, not a cube, in Ruby: it is a console. Behind it, the last picture played on that console, kept like a computer's.
+- **On the home screen**: state and model, name, one sentence (“Northern Night is open on the console.”, “It wakes up when you press the button.”), one button. The account for the game sits next to it when there are several; below, “Picture: Auto” opens its settings and “HDR” turns on with one press.
+- **Pairing**: a single sheet, the picture on the left. First the account (if one is missing, Sony's page in its own window), then the console's code. A refused code is said under the field, which keeps the code; a refused account has its own page.
+- **“Accounts and consoles”**, at the top: renaming and removing happen on the row, with no alert; sending and receiving are two pages of the same sheet.
+- **Settings**: Picture, Keyboard and mouse, Controller, Console. The chosen key lights up on the drawn controller, and the other way round. A key taken from elsewhere says so.
+- **A game opens like a session**: the steps next to the stele, “Waking the console” first if it is in rest mode, then you enter the picture. The bar and its panels are a computer's: Picture, Sound, Controls, the figures; instead of Share and the microphone, the mouse and rest mode.
+- **One notice at the bottom of the picture**: protected content, the console's keyboard, shortcuts, controller in the bar, mouse captured, or “Click the picture to play with the keyboard and mouse.”, in that order.
+- **When it ends**, the home screen says so: “Game ended”, “Resume the game” or “Wake and play”. A failure stays in the window, with “Try again”.
+
 ### The settings
 
 Done on Mac on 28/12/2026; the other apps follow with their own lot. Texts: `settings` in `apps/core/src/i18n/ecrans`.
