@@ -155,6 +155,7 @@ private struct TVSessionMenu: View {
             enter(old == .shortcuts ? t("common.shortcuts") : old == .typing ? t("tvMouse.typeText") : old == .pads ? session.controlsFacts.padPage : t("common.allSettings"))
         }
         .onChange(of: session.panel) { old, p in
+            spy.forget()
             guard let p else { return }
             if let old { back = p.tvRank < old.tvRank }
             (shown, home, closed) = (p, TVBarPart(panel: p), nil)

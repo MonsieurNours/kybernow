@@ -48,7 +48,6 @@ struct TVSessionBar: View {
         }
         .background { SessionGlass(shape: shape, density: 0.88) }
         .overlay { shape.strokeBorder(SessionInk.line, lineWidth: 1).allowsHitTesting(false) }
-        .overlay { SessionCutEdge(chamfer: 30 * u) }
         .clipShape(shape)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: Ecran.session("common.sessionBar")))
@@ -140,8 +139,10 @@ struct TVSessionBar: View {
                 if fit.step != .tight { KNText(time, .custom(21.8, leading: 1.35, tracking: -0.035, mono: true), color: on ? KN.color(0x05070A) : SessionInk.recording, maxLines: 1).fixedSize() }
             }
             .padding(.horizontal, (fit.step == .full ? 20.8 : fit.step == .bare ? 15.6 : 10) * u)
-            .frame(minWidth: 62 * u, minHeight: 76 * u)
+            .frame(minWidth: 62 * u, minHeight: 70 * u)
             .background { RoundedRectangle(cornerRadius: 10 * u, style: .circular).fill(on ? KN.color(0xF2F5F6) : SessionInk.recordingFill) }
+            .padding(.horizontal, (fit.step == .full ? 10.4 : 5.2) * u)
+            .frame(height: 122 * u)
         }
         .disabled(!reach(.recording))
         .accessibilityLabel(Text(verbatim: "\(Ecran.session(recordingStops ? "recording.stopRecording" : "recording.recording")), \(time)"))

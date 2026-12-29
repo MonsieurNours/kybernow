@@ -363,6 +363,30 @@ final class RemoteNavigationTests: XCTestCase {
         XCTAssertEqual(focused(app).label, tile, "l'ordinateur est toujours là, et garde le focus")
     }
 
+    /// L'ordinateur d'un ami se retire comme les autres : la question d'abord, puis le focus va à un voisin.
+    func testFriendsComputerCanBeRemoved() {
+        let app = launch(["-demoBorrowed", "free"])
+        XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 8))
+        sleep(1)
+        let friend = "Ordinateur de Matthieu"
+        for _ in 0..<4 where !focused(app).label.hasPrefix("Mac mini") { remote.press(.down); usleep(400_000) }
+        for _ in 0..<6 where !focused(app).label.hasPrefix(friend) { remote.press(.right); usleep(400_000) }
+        XCTAssertTrue(focused(app).label.hasPrefix(friend), focused(app).label)
+        remote.press(.select, forDuration: 1.2)
+        let remove = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Retirer")).firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 4), "OK maintenu ouvre ce que l'on peut faire de l'ordinateur")
+        for _ in 0..<4 { remote.press(.down); usleep(400_000) }
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["Annuler"].waitForExistence(timeout: 5), "la question est posée")
+        sleep(1)
+        XCTAssertEqual(focused(app).label, "Annuler")
+        XCTAssertTrue(reach("Retirer", by: .right, limit: 2, in: app) || reach("Retirer", by: .left, limit: 3, in: app), focused(app).label)
+        remote.press(.select)
+        sleep(2)
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", friend)).firstMatch.exists, "il a quitté l'accueil")
+        XCTAssertTrue(focused(app).exists, "le focus n'est pas perdu")
+    }
+
     /// L'avis des Stations : le bouton principal a le focus, toutes les touches restent dans l'avis, Retour rend l'accueil.
     func testStationNoticeHoldsEverything() {
         let app = launch(["-demoStationNotice", "YES"])

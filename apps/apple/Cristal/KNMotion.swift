@@ -370,10 +370,16 @@ private struct KNPiece: ViewModifier {
     let settles: Bool
     @Environment(\.knFront) private var front
     @Environment(\.knPageMoment) private var page
+    #if os(tvOS)
+    @State private var place = CGRect.zero
+    #endif
     @ViewBuilder func body(content: Content) -> some View {
         #if os(tvOS)
-        // La même vue tout du long : ce qui a le focus ne se recrée pas.
-        moving(content)
+        // La même vue tout du long : ce qui a le focus ne se recrée pas. Et rien qui la dessine à part :
+        // posée, elle reste calée sur les pixels.
+        let a = page.map { MotionArrival.page(Int(max(0, place.minY / 48)), back: $0.back, at: $0.ms) } ?? front.map { $0.front.item(place, at: $0.ms) }
+        content.onGeometryChange(for: CGRect.self) { $0.frame(in: .named(KNFrontMoment.space)) } action: { if front != nil || page != nil || place == .zero { place = $0 } }
+            .opacity(a?.opacity ?? 1).offset(a?.offset ?? .zero)
         #else
         if settles, front == nil, page == nil { content } else { moving(content) }
         #endif

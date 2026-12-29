@@ -20,13 +20,19 @@ struct VisitorPictureFacts {
 enum VisitorPictureAction { case quality(Int), hdr(Bool), display(UInt32) }
 
 struct VisitorPicturePanel: View {
+    /// À la télé, celle du panneau de l'image.
+    #if os(tvOS)
+    private static let width: CGFloat = 400
+    #else
+    private static let width: CGFloat = 420
+    #endif
     let facts: VisitorPictureFacts
     var maxHeight: CGFloat = 722
     let close: () -> Void
     let act: (VisitorPictureAction) -> Void
 
     var body: some View {
-        SessionPanel(title: t("panel.pictureAndQuality"), maxHeight: maxHeight, close: close) {
+        SessionPanel(title: t("panel.pictureAndQuality"), width: Self.width, maxHeight: maxHeight, close: close) {
             VStack(alignment: .leading, spacing: 0) {
                 if let q = facts.quality {
                     PanelStack(name: t("common.pictureQuality"), help: q.help, ruled: false) { QualityChoice(pick: q) { act(.quality($0)) } }

@@ -84,7 +84,8 @@ struct TVVitrineSession {
         switch id {
         case "image": break
         case "arrivee": s.notice = .arrival(t("arrival.backOrMenuAndShortcuts"))
-        case "ouvert", "ouvert.clair": open()
+        // « ouvert.clair » : un document blanc dessiné dans la maquette, sans image à reprendre.
+        case "ouvert": open()
         case "ouvert.travail": open(bar(V.bar(d.name("montage"), desktop: true)))
         case "pan.ordi":
             var f = V.computer(d)
@@ -96,6 +97,7 @@ struct TVVitrineSession {
             var f = tuned(V.custom(id.hasSuffix("pyrowave") ? "pyrowave" : "h264"))
             if id.hasSuffix("relance") { f.restarting = true; s.cut = false }
             panel(.picture, "profil/0", PicturePanel(facts: f, maxHeight: high, close: {}) { _ in })
+            s.facts?.picture = t("profile.custom") + (id.hasSuffix("pyrowave") ? " · PyroWave" : " · H.264")
         case "pan.son":
             var f = V.sound()
             f.microphone = nil
@@ -183,6 +185,8 @@ struct TVVitrineSession {
                                              actions: [NoticeAction("end", t(rec ? "stillThere.stopRecording" : inv ? "leave.leave" : "common.disconnect")) {}, NoticeAction("stay", t("stillThere.stay"), primary: true) {}]))
         default: return nil
         }
+        // Tout en bas : la maquette y va sans déplacer le focus.
+        if s.atEnd, id != "pan.stats" { s.wanted = nil }
         return s
     }
 }
@@ -215,7 +219,7 @@ struct TVVitrineBoard: View {
                 TVPanelPlace(from: from, right: part == .picture) { v.environment(\.knWanted, s.wanted).environment(\.panelBare, true).modifier(TVPanelGlass()) }.frame(width: 1920, height: TVPanelPlace.floor(1))
             }
             if let n = s.notice {
-                SessionNotice(facts: n, warn: KNPalette(dark: true, tint: .spectre).warn, room: 1920).padding(.top, 44).frame(width: 1920, height: 1080, alignment: .top)
+                SessionNotice(facts: n, warn: KNPalette(dark: true, tint: .spectre).warn, room: 1920).disabled(true).padding(.top, 44).frame(width: 1920, height: 1080, alignment: .top)
             }
             if s.cut == true { SessionCut(split: true, still: true) }
             if let dialog = s.dialog { dialog.frame(width: 1920, height: 1080) }
@@ -224,6 +228,7 @@ struct TVVitrineBoard: View {
         .coordinateSpace(.named(SessionBoardSpace.name))
         .onPreferenceChange(TVBarFrames.self) { new in if !new.isEmpty { frames = new } }
         .environment(\.panelAtEnd, s.atEnd)
+        .environment(\.panelStill, !s.atEnd)
         .environment(\.kn, KNPalette(dark: true, tint: s.tint))
         .environment(\.knUnit, 26 / 15)
         .environment(\.sessionSizes, .tele(1))

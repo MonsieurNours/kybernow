@@ -170,9 +170,13 @@ struct PicturePanel: View {
                             KNIcon(p.icon, side: 18.49 * u, color: s.lit ? SessionInk.onLit : on ? .white : SessionInk.quiet)
                             KNText(t("profile.\(p.name)"), .custom(13.8, weight: 600, leading: 1.35), color: s.lit ? SessionInk.onLit : nil, maxLines: 1)
                         }
-                        .frame(maxWidth: .infinity, minHeight: sizes.tele ? 64 * sizes.control / 56 : 44)
+                        .frame(maxWidth: .infinity, minHeight: sizes.tele ? 64 * sizes.picture.control / 56 : 44)
                         .background(s.lit ? SessionInk.lit : on ? SessionInk.chosen : SessionInk.soft, in: RoundedRectangle(cornerRadius: 8))
-                        .overlay(alignment: .bottom) { if on, !s.lit { kn.accent.frame(height: 2).padding(.horizontal, 8.3 * u) } }
+                        .overlay(alignment: .bottom) {
+                            if on, !s.lit { kn.accent.frame(height: 2).padding(.horizontal, 8.3 * u) }
+                            // Le profil dont on est parti : le même trait, en pointillé.
+                            else if sizes.tele, facts.profile == i, facts.changed > 0 { DashedLine().frame(height: 2).padding(.horizontal, 8.3 * u) }
+                        }
                     }
                     .knNamed("profil/\(i)")
                     .accessibilityLabel(Text(verbatim: t("profile.\(p.name)")))
@@ -243,6 +247,18 @@ struct PicturePanel: View {
         } else {
             PanelRow(name: name, help: why) { PanelChoice(label: name, options: pick.options, selection: pick.selection, pick: go).fixedSize() }
         }
+    }
+}
+
+private struct DashedLine: View {
+    @Environment(\.kn) private var kn
+    var body: some View {
+        Canvas { ctx, size in
+            for x in stride(from: CGFloat(-3), to: size.width + 3, by: 8.49) {
+                ctx.fill(Path { p in p.addLines([CGPoint(x: x + 2, y: 0), CGPoint(x: x + 6.24, y: 0), CGPoint(x: x + 4.24, y: 2), CGPoint(x: x, y: 2)]); p.closeSubpath() }, with: .color(kn.accent))
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 
@@ -594,7 +610,7 @@ struct ControlsPanel: View {
                             PanelLabel(name: t("common.controllerSeenByGames"), help: seen.help)
                             PanelChoice(label: t("common.controllerSeenByGames"), options: seen.options, selection: seen.selection, wide: true) { act(.padSeen(pad.id, $0)) }
                         }
-                        .padding(.top, 1.5 * u).padding(.bottom, 7.5 * u)
+                        .padding(.top, (sizes.tele ? 3.8 : 1.5) * u).padding(.bottom, (sizes.tele ? 3.8 : 7.5) * u)
                         if !pad.features.isEmpty { FeatureList(features: pad.features) }
                     } else if pad.xbox {
                         KNText(t("gamepadView.gamesSeeItAsAn"), .custom(13.8, leading: 1.35), color: SessionInk.quiet).padding(.top, 6.9 * u).padding(.bottom, 4.14 * u)
@@ -655,13 +671,13 @@ private struct FeatureList: View {
     private func item(_ f: (name: String, note: String?, works: Bool)) -> some View {
         HStack(spacing: 7.755 * u) {
             KNIcon(f.works ? .ok : .non, side: 16.25 * u, color: f.works ? kn.ok : SessionInk.quiet)
-            if finger != nil {
-                // Une demi-largeur de téléphone : le nom et sa raison passent à la ligne, le tiroir garde sa largeur.
+            if finger != nil || sizes.tele {
+                // Une demi-largeur de téléphone, la télé : le nom et sa raison passent à la ligne, le tiroir garde sa largeur.
                 KNText("*\(f.name)*" + (f.note.map { " " + $0 } ?? ""), .custom(14.1, leading: 1.35), color: SessionInk.quiet, wrap: .plain, bold: 400, strong: f.works ? kn.text : SessionInk.quiet)
             } else {
                 KNText(f.name, .custom(14.1, leading: 1.35), color: f.works ? kn.text : SessionInk.quiet, maxLines: 1).fixedSize()
             }
-            if finger == nil, let note = f.note { KNText(note, .custom(12.97, leading: 1.35), color: SessionInk.quiet, maxLines: 1).padding(.leading, -3.8 * u) }
+            if finger == nil, !sizes.tele, let note = f.note { KNText(note, .custom(12.97, leading: 1.35), color: SessionInk.quiet, maxLines: 1).padding(.leading, -3.8 * u) }
         }
         .frame(maxWidth: .infinity, minHeight: sizes.tele ? sizes.row * 46 / 74 : 32, alignment: .leading)
         .accessibilityElement(children: .combine)

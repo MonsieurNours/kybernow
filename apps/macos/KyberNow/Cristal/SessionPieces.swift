@@ -168,7 +168,7 @@ struct SessionPanel<Extra: View, Content: View>: View {
             }
         }
         // 33 em, 32 pour l'image, 63 pour un panneau à deux colonnes.
-        .frame(width: sizes.tele && !ringed ? (width > 500 ? 945 : under == nil ? 495 : 480) * u : width, alignment: .leading)
+        .frame(width: sizes.tele && !ringed ? (width > 500 ? 945 : under == nil && width > 400 ? 495 : 480) * u : width, alignment: .leading)
         .modifier(PanelGlass(density: density, chamfer: chamfer, on: !bare))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: title))
@@ -212,6 +212,7 @@ struct PanelScroll<Content: View>: View {
     @State private var top: CGFloat = 0
     /// Vitrine : la fin du contenu.
     @Environment(\.panelAtEnd) private var atEnd
+    @Environment(\.panelStill) private var still
 
     var body: some View {
         let hidden = max(0, full - maxHeight), left = hidden + top
@@ -229,6 +230,10 @@ struct PanelScroll<Content: View>: View {
                 Color.clear.frame(height: 0).id("fin")
             }
             .coordinateSpace(.named("panel.scroll"))
+            #if os(tvOS)
+            // Vitrine : le focus ne fait pas défiler ce que la maquette montre d'en haut.
+            .scrollDisabled(still)
+            #endif
             .scrollIndicators(hidden > 1 ? .automatic : .never)
             .scrollBounceBehavior(.basedOnSize)
             .environment(\.panelScrolls, hidden > 1)
@@ -246,6 +251,7 @@ struct PanelScroll<Content: View>: View {
 
 extension EnvironmentValues {
     @Entry var panelAtEnd = false
+    @Entry var panelStill = false
     /// Le contenu dépasse : ce qui ne se choisit pas doit pouvoir prendre le focus, à la télé.
     @Entry var panelScrolls = false
 }

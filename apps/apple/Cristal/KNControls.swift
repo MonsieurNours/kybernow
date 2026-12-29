@@ -39,6 +39,8 @@ extension View {
     private var last: UUID?
     /// Le focus entre ou sort ; `lost` dit s'il est sorti tout seul.
     var changed: (Bool) -> Void = { _ in }
+    /// Un autre panneau s'ouvre : ce qui part avec l'ancien n'est pas perdu.
+    func forget() { if holder == nil { (last, lost) = (nil, false) } }
     func gone(_ id: UUID) {
         if id == last { lost = true }
         moved(id, false)

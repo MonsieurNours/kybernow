@@ -91,8 +91,8 @@ struct SessionNotice: View {
             }
         } else if let combo {
             HStack(spacing: 2.3 * u) {
-                if let lead { KNText(lead, .custom(15, leading: 1.3), maxLines: 1).fixedSize().padding(.trailing, 2.25 * u) }
-                PadCombo(keys: combo, size: 12, plus: 400).padding(.leading, 2.25 * u); KNText(text, .custom(15, leading: 1.3), maxLines: 1).fixedSize() }
+                if let lead { KNText(lead, .custom(15, leading: 1.3), maxLines: 1).fixedSize().padding(.trailing, 0.8 * u) }
+                PadCombo(keys: combo, size: 12, plus: 400).padding(.leading, 2.25 * u).padding(.trailing, lead == nil ? 0 : 1.45 * u); KNText(text, .custom(15, leading: 1.3), maxLines: 1).fixedSize() }
         } else {
             KNText(text, .custom(15, leading: 1.3), wrap: wraps ? .plain : .pretty)
         }
@@ -204,6 +204,7 @@ struct SessionCut: View {
     /// Déjà ouverte (vitrine).
     var still = false
     @Environment(\.knUnit) private var u
+    @Environment(\.sessionSizes) private var sizes
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var open = false
 
@@ -212,11 +213,12 @@ struct SessionCut: View {
             ZStack {
                 KN.color(0x05070A, split ? 0.6 : 0.4).opacity(open ? 1 : 0)
                 if split {
-                    let edge = KN.color(KN.Fixed.sessionLine, 0.4).frame(height: 1.5 * u)
+                    let line = sizes.tele ? 1.5 : 1.5 * u
+                    let edge = KN.color(KN.Fixed.sessionLine, 0.4).frame(height: line)
                     KN.color(0x05070A)
-                        .frame(width: g.size.width * 2, height: open ? 34 * u : 0)
-                        .overlay(alignment: .top) { edge.offset(y: -1.5 * u) }
-                        .overlay(alignment: .bottom) { edge.offset(y: 1.5 * u) }
+                        .frame(width: g.size.width * 2, height: open ? (sizes.tele ? 56 : 34 * u) : 0)
+                        .overlay(alignment: .top) { edge.offset(y: -line) }
+                        .overlay(alignment: .bottom) { edge.offset(y: line) }
                         .rotationEffect(.degrees(-45))
                         .opacity(open ? 1 : 0)
                 }
@@ -252,7 +254,7 @@ struct SessionDialog: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             KNText(title, .custom(23.25, weight: 640, width: 112, leading: 1.06, tracking: -0.02), wrap: .balance).accessibilityAddTraits(.isHeader)
-            if !text.isEmpty { KNText(text, .custom(15, leading: 1.35), color: SessionInk.quiet).padding(.top, 9 * u) }
+            if !text.isEmpty { KNText(text, .custom(15, leading: 1.35), color: SessionInk.quiet).padding(.top, (sizes.tele ? 10.5 : 9) * u) }
             if let status { KNText(status, .custom(15, weight: 560, leading: 1.35)).padding(.top, 9 * u).accessibilityAddTraits(.updatesFrequently) }
             if let extra { extra }
             Flow(spacing: 7.5 * u, line: 7.5 * u) {
@@ -321,7 +323,7 @@ struct ShortcutBoard: View {
                     HStack(alignment: .top, spacing: 36 * u) { column([facts.groups[0]]); column(Array(facts.groups.dropFirst())) }
                 } else { column(facts.groups) }
             }
-            .padding(.top, touch == nil ? 3 * u : 0)
+            .padding(.top, touch == nil && !sizes.tele ? 3 * u : 0)
         }
         .accessibilityAddTraits(.isModal)
     }
@@ -330,7 +332,7 @@ struct ShortcutBoard: View {
         VStack(alignment: .leading, spacing: 19.5 * u) {
             ForEach(Array(groups.enumerated()), id: \.offset) { _, g in
                 VStack(alignment: .leading, spacing: 0) {
-                    KNText(g.title, .custom(15, weight: 620, width: 112, leading: 1.06)).accessibilityAddTraits(.isHeader)
+                    KNText(g.title, .custom(15, weight: 620, width: 112, leading: 1.06)).padding(.bottom, sizes.tele ? -3 : 0).accessibilityAddTraits(.isHeader)
                     if let note = g.note { KNText(note, .custom(13.5, leading: 1.35), color: SessionInk.quiet).padding(.top, 1.35 * u).padding(.bottom, 5.4 * u) }
                     ForEach(Array(g.rows.enumerated()), id: \.offset) { i, r in row(r, first: i == 0) }
                 }
