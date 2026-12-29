@@ -6,8 +6,8 @@ import { errorText, notify, refreshStatus } from '../lib/store.svelte'
 import { data, put } from './data.svelte'
 
 export type Task = 'restart' | 'update' | 'rollback'
-/** `asking` : ce qui coupera la session en cours, à confirmer ; `running` : on attend le retour ; `done` : revenu. */
-export const station = $state<{ asking: { task: Task; text: string } | null; running: Task | null; done: Task | null; version: string }>({ asking: null, running: null, done: null, version: '' })
+/** `asking` : ce qui coupera la session en cours, à confirmer ; `running` : demandé, ou on attend le retour ; `sent` : la Station a dit oui ; `done` : revenu. */
+export const station = $state<{ asking: { task: Task; text: string } | null; running: Task | null; sent: boolean; done: Task | null; version: string }>({ asking: null, running: null, sent: false, done: null, version: '' })
 
 const CALL: Record<Task, (force: boolean) => Promise<unknown>> = {
   restart: (force) => api.stationRestart(force),
@@ -15,18 +15,28 @@ const CALL: Record<Task, (force: boolean) => Promise<unknown>> = {
   rollback: (force) => api.updateRollback(force),
 }
 let timer: ReturnType<typeof setInterval> | undefined
+/** Quelque chose est en route : d'ici, ou lancé d'une autre page, d'une app. */
+export const busy = () => station.running !== null || !!data.update?.installing
+/** Ce qui se passe en ce moment, en une phrase. */
+export function progress(): string {
+  if (station.running === 'restart') return t('system.station.restartingLead')
+  if (station.sent || station.running === 'rollback') return t('system.update.installingLead')
+  return station.running || data.update?.installing ? t('cristal.station.downloading') : ''
+}
 
 export async function start(task: Task, force = false) {
-  station.asking = null
-  station.done = null
+  // Pris avant de demander : un second clic, ou une mise à jour déjà en route, ne part pas.
+  if (busy()) return
+  Object.assign(station, { asking: null, done: null, running: task, sent: false })
   try {
     const r = (await CALL[task](force)) as { version?: string }
     station.version = r?.version ?? ''
-    station.running = task
+    station.sent = true
     wait(task)
   } catch (e) {
+    station.running = null
     // Un appareil est en session : la Station le dit, on demande avant de couper.
-    if (e instanceof ApiError && e.status === 409 && !force) station.asking = { task, text: t(task === 'restart' ? 'system.station.confirmForce' : 'system.update.confirmForce', { message: e.message }) }
+    if (e instanceof ApiError && e.code === 'session' && !force) station.asking = { task, text: t(task === 'restart' ? 'system.station.confirmForce' : 'system.update.confirmForce', { message: e.message }) }
     else notify('error', errorText(e))
   }
 }

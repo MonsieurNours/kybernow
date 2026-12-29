@@ -11,7 +11,7 @@
   import { data, watch } from './data.svelte'
   import { href } from './nav.svelte'
   import Scheme from './Scheme.svelte'
-  import { start, station, type Task } from './station.svelte'
+  import { busy, start, station, type Task } from './station.svelte'
   import { a } from './text'
 
   watch(['update'], 60_000)
@@ -71,12 +71,12 @@
           <b>{a('help.restart.label')}</b><small class="kn-second">{a('help.restart.help')}</small>
           <Confirm open={station.asking?.task === 'restart'} text={station.asking?.text ?? ''} yes={a('features.aide.restart')} onyes={() => start('restart', true)} oncancel={() => (station.asking = null)} />
         </div>
-        {#if stateOf('restart')}{@render busyState(stateOf('restart'))}{:else}<Button size="small" disabled={!!station.running} onclick={() => start('restart')}>{a('features.aide.restart')}<span class="kn-sr"> : {a('help.restart.label')}</span></Button>{/if}
+        {#if stateOf('restart')}{@render busyState(stateOf('restart'))}{:else}<Button size="small" disabled={busy()} onclick={() => start('restart')}>{a('features.aide.restart')}<span class="kn-sr"> : {a('help.restart.label')}</span></Button>{/if}
       </li>
       <li>
         <div class="o-sch"><Scheme name="displays" /></div>
         <div><b>{a('help.displays.label')}</b><small class="kn-second">{a('help.displays.help')}</small></div>
-        <Button size="small" disabled={displays === 'busy' || !!station.running} onclick={light}>{a('features.aide.displays')}<span class="kn-sr"> : {a('help.displays.label')}</span></Button>
+        <Button size="small" disabled={displays === 'busy' || busy()} onclick={light}>{a('features.aide.displays')}<span class="kn-sr"> : {a('help.displays.label')}</span></Button>
       </li>
       {#if data.update?.rollback}
         {@const version = data.update.rollback}
@@ -86,7 +86,7 @@
             <b>{a('help.rollback.label')}</b><small class="kn-second">{a('help.rollback.help')}</small>
             <Confirm open={back || station.asking?.task === 'rollback'} text={station.asking?.task === 'rollback' ? station.asking.text : t('system.update.confirmRollback', { version })} yes={a('features.aide.rollback')} onyes={() => (station.asking ? start('rollback', true) : ((back = false), start('rollback')))} oncancel={() => ((back = false), (station.asking = null))} />
           </div>
-          {#if stateOf('rollback')}{@render busyState(stateOf('rollback'))}{:else}<Button size="small" disabled={!!station.running} onclick={() => (back = true)}>{a('features.aide.rollback')}<span class="kn-sr"> : {a('help.rollback.label')}</span></Button>{/if}
+          {#if stateOf('rollback')}{@render busyState(stateOf('rollback'))}{:else}<Button size="small" disabled={busy()} onclick={() => (back = true)}>{a('features.aide.rollback')}<span class="kn-sr"> : {a('help.rollback.label')}</span></Button>{/if}
         </li>
       {/if}
       <li>
@@ -129,7 +129,7 @@
             <Expand open={stopping}><div class="w-dem"><p>{t('system.server.confirmStop')}</p><div class="act"><Button size="small" disabled={serviceBusy} onclick={() => service('stop')}>{t('system.server.stop')}</Button><Button size="small" kind="bare" onclick={() => (stopping = false)}>{a('common.cancel')}</Button></div></div></Expand>
           </div>
           {#if app.status?.service.state === 'stopped'}<Button size="small" disabled={serviceBusy} onclick={() => service('start')}>{t('system.server.start')}</Button>
-          {:else if !stopping}<Button size="small" disabled={serviceBusy || !!station.running} onclick={() => (stopping = true)}>{t('system.server.stop')}</Button>{/if}
+          {:else if !stopping}<Button size="small" disabled={serviceBusy || busy()} onclick={() => (stopping = true)}>{t('system.server.stop')}</Button>{/if}
         </li>
       </ul>
     </section>

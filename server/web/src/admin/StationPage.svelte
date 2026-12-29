@@ -11,7 +11,7 @@
   import Confirm from './Confirm.svelte'
   import { data, put, watch } from './data.svelte'
   import Row from './Row.svelte'
-  import { start, station } from './station.svelte'
+  import { busy, progress, start, station } from './station.svelte'
   import { a } from './text'
   import Title from './Title.svelte'
 
@@ -96,8 +96,8 @@
 <div class="w-corps">
   <Title title={t('cristal.help.stationTitle')} text={t('cristal.help.station')} />
   <div class="w-col large">
-    {#if station.running}
-      <div class="w-band" role="status"><Dot state="waiting" /><p>{t(station.running === 'restart' ? 'system.station.restartingLead' : 'system.update.installingLead')}</p></div>
+    {#if progress()}
+      <div class="w-band" role="status"><Dot state="waiting" /><p>{progress()}</p></div>
     {/if}
     <h2>{t('system.update.title')}</h2>
     <ul class="w-liste reg">
@@ -114,7 +114,7 @@
             {#if update.install_error}<pre class="w-code">{update.install_error}</pre>{/if}
             <Confirm open={station.asking?.task === 'update'} text={station.asking?.text ?? ''} yes={a('banner.update')} onyes={() => start('update', true)} oncancel={() => (station.asking = null)} />
           </div>
-          {#if update.installable}<Button kind="primary" disabled={!!station.running} onclick={() => start('update')}>{a('banner.update')}</Button>
+          {#if update.installable}<Button kind="primary" disabled={busy()} onclick={() => start('update')}>{a('banner.update')}</Button>
           {:else if update.requires_setup || !update.verify_error}<Button href={update.page ?? undefined} target="_blank" rel="noreferrer">{t('system.update.download', { file: update.setup ?? 'KyberNow-Station-Setup.exe' })}</Button>{/if}
         </li>
       {:else}

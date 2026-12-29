@@ -607,7 +607,7 @@ async fn local_update_install(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     body: Bytes,
-) -> ApiResult<Json<Value>> {
+) -> Result<Json<Value>, Refusal> {
     local_at_the_desk(&s, peer, &headers, rights::Doubt::Allow).await?;
     update_install(State(s), body).await
 }
@@ -667,39 +667,31 @@ struct UpdateRunBody {
 
 /// 409 si un appareil est en session, sauf `{"force": true}` : la mise à
 /// jour arrête le serveur et coupe sa session.
-fn session_guard(s: &AppState, body: &Bytes) -> ApiResult<()> {
+fn session_guard(s: &AppState, body: &Bytes) -> Result<(), Refusal> {
     let body: UpdateRunBody = if body.iter().all(u8::is_ascii_whitespace) {
         UpdateRunBody::default()
     } else {
         serde_json::from_slice(body)
             .map_err(|e| ApiError::msg(StatusCode::BAD_REQUEST, Msg::new("api.unreadableBody").with("error", e.to_string())))?
     };
-    // L'appareil en session, ou les invités d'un partage.
-    match share_api::occupant(s).filter(|_| !body.force) {
-        Some(share_api::Occupant::Guests(names)) => Err(ApiError::msg(StatusCode::CONFLICT, Msg::new("update.sessionConflictShare").with("name", names))),
-        Some(share_api::Occupant::Borrower(name)) => Err(ApiError::msg(StatusCode::CONFLICT, Msg::new("update.sessionConflictLend").with("name", name))),
-        Some(share_api::Occupant::Host(name)) => {
-            let message = crate::update::session_conflict(&json!({ "name": name }), false).unwrap_or_else(|| Msg::new("update.sessionConflict"));
-            Err(ApiError::msg(StatusCode::CONFLICT, message))
+    // L'appareil en session, ou les invités d'un partage. `session` : le seul refus que `force` lève.
+    let Some(who) = share_api::occupant(s).filter(|_| !body.force) else { return Ok(()) };
+    let message = match &who {
+        share_api::Occupant::Guests(names) => Msg::new("update.sessionConflictShare").with("name", names.as_str()),
+        share_api::Occupant::Borrower(name) => Msg::new("update.sessionConflictLend").with("name", name.as_str()),
+        share_api::Occupant::Host(name) => {
+            crate::update::session_conflict(&json!({ "name": name }), false).unwrap_or_else(|| Msg::new("update.sessionConflict"))
         }
-        None => Ok(()),
-    }
-}
-
-/// 409 pendant un redémarrage de la Station : Admin va s'arrêter, et
-/// l'assistant tourne depuis le dossier qu'une mise à jour renomme.
-fn not_restarting(s: &AppState) -> ApiResult<()> {
-    if s.station.restarting() {
-        return Err(ApiError::msg(StatusCode::CONFLICT, Msg::new("station.alreadyRestarting")));
-    }
-    Ok(())
+    };
+    Err(Refusal::new(StatusCode::CONFLICT, "session", message).device(who.name()))
 }
 
 /// Télécharge, vérifie et lance l'installation de la dernière version : le
 /// même chemin pour Admin (`/api/update/install`) et pour les apps
 /// (`/api/stream/station/update`). Rend la version installée.
-async fn launch_install(s: &AppState) -> ApiResult<String> {
-    not_restarting(s)?;
+async fn launch_install(s: &AppState) -> Result<String, Refusal> {
+    // Pendant un redémarrage aussi : l'assistant tourne depuis le dossier qu'une mise à jour renomme.
+    station_busy(s, s.updater.installing())?;
     let u = s.updater.clone();
     let version = blocking(move || u.install()).await?;
     tracing::info!("mise à jour {version} lancée");
@@ -709,7 +701,7 @@ async fn launch_install(s: &AppState) -> ApiResult<String> {
 /// Télécharge et lance l'installation : la console s'arrête dans la minute
 /// et revient dans la nouvelle version. 409 pendant une session, sauf
 /// `{"force": true}`.
-async fn update_install(State(s): State<AppState>, body: Bytes) -> ApiResult<Json<Value>> {
+async fn update_install(State(s): State<AppState>, body: Bytes) -> Result<Json<Value>, Refusal> {
     session_guard(&s, &body)?;
     let version = launch_install(&s).await?;
     share_api::close_share(&s).await;
@@ -720,9 +712,9 @@ async fn update_install(State(s): State<AppState>, body: Bytes) -> ApiResult<Jso
 /// Remet la version précédente (dossiers `.prev`) : la console s'arrête dans
 /// la minute et revient dans cette version. 409 pendant une session, comme
 /// l'installation.
-async fn update_rollback(State(s): State<AppState>, body: Bytes) -> ApiResult<Json<Value>> {
+async fn update_rollback(State(s): State<AppState>, body: Bytes) -> Result<Json<Value>, Refusal> {
     session_guard(&s, &body)?;
-    not_restarting(&s)?;
+    station_busy(&s, s.updater.installing())?;
     let u = s.updater.clone();
     let version = blocking(move || u.rollback()).await?;
     share_api::close_share(&s).await;
@@ -3238,8 +3230,16 @@ mod tests {
         assert_eq!((again.status, again.code), (StatusCode::CONFLICT, "restarting"));
         let update = stream_station_update(State(c.s.clone()), peer(), basic("mac", "mot-de-passe-mac"), Bytes::new()).await.err().unwrap();
         assert_eq!((update.status, update.code), (StatusCode::CONFLICT, "restarting"));
-        let install = update_install(State(c.s.clone()), Bytes::new()).await.err().unwrap();
-        assert_eq!(install.0, StatusCode::CONFLICT);
+        // Admin aussi, avec la raison : seul `session` se lève avec `force`.
+        for body in ["", r#"{"force": true}"#] {
+            for refused in [
+                update_install(State(c.s.clone()), Bytes::from(body)).await.err().unwrap(),
+                update_rollback(State(c.s.clone()), Bytes::from(body)).await.err().unwrap(),
+            ] {
+                let expected = if body.is_empty() { "session" } else { "restarting" };
+                assert_eq!((refused.status, refused.code), (StatusCode::CONFLICT, expected), "{body}");
+            }
+        }
     }
 
     #[tokio::test]
@@ -3340,8 +3340,8 @@ mod tests {
         assert_eq!((refused.status, refused.code, refused.device.as_deref()), (StatusCode::CONFLICT, "session", Some("Léa et Max")));
         assert_eq!(refused.error, "Un partage est en cours avec Léa et Max : le redémarrage l'arrêtera");
         let install = update_install(State(c.s.clone()), Bytes::new()).await.err().unwrap();
-        assert_eq!(install.0, StatusCode::CONFLICT);
-        assert!(install.1.contains("Léa et Max"), "{}", install.1);
+        assert_eq!((install.status, install.code), (StatusCode::CONFLICT, "session"));
+        assert!(install.error.contains("Léa et Max"), "{}", install.error);
         // Les comptes en attente attendent aussi.
         assert!(!apply_accounts(&c.s, "apple-tv", "Apple TV", true).await);
         assert_eq!(c.restarts.load(Ordering::SeqCst), 0);

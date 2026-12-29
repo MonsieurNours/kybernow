@@ -3704,6 +3704,17 @@ textarea.w-code {
   .kn .w-carte:has(:checked) > i:not(.w-ini) {
     border: 6px solid Highlight;
   }
+  /* Les champs, les listes et les groupes de boutons se dessinent d'une ombre. */
+  .kn.adm :is(input:not([type='checkbox'], [type='radio']), textarea, select, .w-puces button, .w-grille button) {
+    border: 1px solid;
+  }
+  .kn.adm :is(.faux input, [aria-invalid='true']) {
+    border-width: 3px;
+  }
+  /* Le choix en cours se lit à son fond (apps/cristal/lib/Choice.svelte) : le repère qui glisse n'existe pas ici. */
+  .kn.adm .choice.kn-group [aria-checked='true'] {
+    background: Highlight !important;
+  }
   .kn .a-barre nav [aria-current] {
     text-decoration: underline;
     text-underline-offset: 6px;

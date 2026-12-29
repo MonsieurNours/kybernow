@@ -38,7 +38,10 @@ pub const QUIET_ENV: &str = "KYBERNOW_NO_ANNOUNCE";
 /// `asked` : `--announce-kyber`, pour essayer l'ajout depuis les apps.
 pub fn may_announce(refused: bool, asked: bool) -> bool {
     let quiet = refused || std::env::var_os(QUIET_ENV).is_some_and(|v| !v.is_empty() && v != "0");
-    let station = !cfg!(target_os = "macos") || crate::mac::is_station() || std::env::current_exe().is_ok_and(|exe| crate::mac::in_app(&exe));
+    #[cfg(target_os = "macos")]
+    let station = crate::mac::is_station() || std::env::current_exe().is_ok_and(|exe| crate::mac::in_app(&exe));
+    #[cfg(not(target_os = "macos"))]
+    let station = true;
     allowed(quiet, asked, station)
 }
 
@@ -183,7 +186,8 @@ mod tests {
         assert!(allowed(false, true, false), "--announce-kyber le demande");
         assert!(!allowed(true, false, true) && !allowed(true, true, true), "--no-announce passe avant tout");
         // Ces essais tournent depuis un dossier de compilation.
-        if cfg!(target_os = "macos") && std::env::var_os(crate::mac::PLIST_ENV).is_none() {
+        #[cfg(target_os = "macos")]
+        if std::env::var_os(crate::mac::PLIST_ENV).is_none() {
             assert!(!may_announce(false, false));
         }
     }

@@ -91,7 +91,8 @@
     "station": {
       "power": "Sleep and startup",
       "turnOff": "Turn off",
-      "facts": "This computer"
+      "facts": "This computer",
+      "downloading": "The Station is downloading the update. How long depends on your connection, and your devices stay connected until it installs."
     },
     "log": {
       "pause": "Pause updates"
@@ -121,6 +122,11 @@
     "requests": {
       "one": "{n} device is asking for access",
       "other": "{n} devices are asking for access"
+    },
+    "advanced": {
+      "newer": "The file has changed since you opened it. Saving yours will erase those changes.",
+      "over": "Save mine",
+      "take": "Use the current file"
     }
   },
   "common": {
