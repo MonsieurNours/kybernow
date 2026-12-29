@@ -33,7 +33,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
 
-use super::{MAX_PADS, global};
+use super::{MAX_PADS, battery_of as battery, global};
+use crate::input::pad_extras::effect_color;
+use crate::input::pad_view::is_dualsense;
 use crate::input::pipeline::GamepadRumble;
 use crate::input::{PadAxis, PadButton, PadId};
 
@@ -47,7 +49,11 @@ const SDL_CONTROLLERTOUCHPADDOWN: u32 = 0x656;
 const SDL_CONTROLLERTOUCHPADMOTION: u32 = 0x657;
 const SDL_CONTROLLERTOUCHPADUP: u32 = 0x658;
 const SDL_CONTROLLERSENSORUPDATE: u32 = 0x659;
+/// Batterie d'un joystick : instance, puis niveau (`SDL_JoystickPowerLevel`).
+const SDL_JOYBATTERYUPDATED: u32 = 0x607;
 const SDL_CONTROLLER_BUTTON_TOUCHPAD: u8 = 20;
+/// La touche du micro, pour une DualSense.
+const SDL_CONTROLLER_BUTTON_MISC1: u8 = 15;
 const SDL_SENSOR_ACCEL: c_int = 1;
 const SDL_SENSOR_GYRO: c_int = 2;
 
@@ -56,6 +62,9 @@ const SDL_SENSOR_GYRO: c_int = 2;
 const DEFAULT_RUMBLE_MS: u32 = 5000;
 /// File vidée à ce rythme avec des manettes (celui de kynput) ; sans, plus lentement.
 const PERIOD_PADS: Duration = Duration::from_millis(10);
+/// Un ordinateur se sert des mouvements d'une manette : lus à la cadence d'une
+/// DualSense en USB. Les touches y gagnent aussi.
+const PERIOD_MOTION: Duration = Duration::from_millis(4);
 const PERIOD_IDLE: Duration = Duration::from_millis(250);
 /// Plus aucune chaîne d'entrées depuis ce temps : manettes et SDL fermés.
 const IDLE_STOP: Duration = Duration::from_secs(5);
@@ -113,6 +122,10 @@ unsafe extern "C" {
     fn SDL_GameControllerRumble(c: *mut GameController, low: u16, high: u16, ms: u32) -> c_int;
     fn SDL_GameControllerHasSensor(c: *mut GameController, sensor: c_int) -> c_int;
     fn SDL_GameControllerSetSensorEnabled(c: *mut GameController, sensor: c_int, enabled: c_int) -> c_int;
+    fn SDL_GameControllerGetNumTouchpads(c: *mut GameController) -> c_int;
+    fn SDL_GameControllerHasLED(c: *mut GameController) -> c_int;
+    fn SDL_GameControllerSetLED(c: *mut GameController, r: u8, g: u8, b: u8) -> c_int;
+    fn SDL_JoystickCurrentPowerLevel(j: *mut Joystick) -> c_int;
     fn SDL_GameControllerSendEffect(c: *mut GameController, data: *const c_void, size: c_int) -> c_int;
 }
 
@@ -226,6 +239,25 @@ struct Open {
     ctrl: *mut GameController,
     instance: i32,
     slot: PadId,
+    /// DualSense ou DualSense Edge : prend le rapport d'effets entier.
+    dualsense: bool,
+}
+
+/// Un rapport d'effets : entier pour une DualSense, la couleur seule pour une
+/// autre manette qui a une lumière.
+fn play_effect(pad: &Open, data: &[u8]) {
+    let r = unsafe {
+        if pad.dualsense {
+            SDL_GameControllerSendEffect(pad.ctrl, data.as_ptr().cast(), data.len() as c_int)
+        } else if let Some([r, g, b]) = effect_color(data) {
+            SDL_GameControllerSetLED(pad.ctrl, r, g, b)
+        } else {
+            0
+        }
+    };
+    if r != 0 {
+        log::debug!("manettes : effet refusé par J{} ({})", pad.slot + 1, error());
+    }
 }
 
 fn run(ready: mpsc::Sender<bool>, rumbles: mpsc::Receiver<GamepadRumble>, effects: mpsc::Receiver<(PadId, Vec<u8>)>) {
@@ -258,19 +290,25 @@ fn run(ready: mpsc::Sender<bool>, rumbles: mpsc::Receiver<GamepadRumble>, effect
         while unsafe { SDL_PollEvent(&mut event) } != 0 {
             handle(&event, &mut open);
         }
+        // Un état entier à chaque fois : seul le dernier de chaque manette compte.
+        let mut latest: std::collections::BTreeMap<PadId, Vec<u8>> = std::collections::BTreeMap::new();
         while let Ok((id, data)) = effects.try_recv() {
+            latest.insert(id, data);
+        }
+        for (id, data) in latest {
             if let Some(pad) = open.iter().find(|p| p.slot == id) {
-                let r = unsafe { SDL_GameControllerSendEffect(pad.ctrl, data.as_ptr().cast(), data.len() as c_int) };
-                if r != 0 {
-                    log::debug!("manettes : effet refusé par J{} ({})", id + 1, error());
-                }
+                play_effect(pad, &data);
             }
         }
         if stop_now() {
             break;
         }
         // Dort jusqu'au tour suivant ; une vibration réveille tout de suite.
-        let period = if open.is_empty() { PERIOD_IDLE } else { PERIOD_PADS };
+        let period = match open.is_empty() {
+            true => PERIOD_IDLE,
+            false if global().motion_wanted() => PERIOD_MOTION,
+            false => PERIOD_PADS,
+        };
         let deadline = Instant::now() + period;
         while let Ok(r) = rumbles.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
             play_rumble(&open, r);
@@ -342,6 +380,10 @@ fn handle(event: &SdlEvent, open: &mut Vec<Open>) {
                 global().touch_click(pad.slot, kind == SDL_CONTROLLERBUTTONDOWN);
                 return;
             }
+            if pad.dualsense && index == SDL_CONTROLLER_BUTTON_MISC1 {
+                global().mute(pad.slot, kind == SDL_CONTROLLERBUTTONDOWN);
+                return;
+            }
             // Touches au-delà de la croix (palettes, pavé tactile…) : kynput les ignorait aussi.
             let Some(button) = PadButton::ALL.get(usize::from(index)).copied() else { return };
             global().button(pad.slot, button, kind == SDL_CONTROLLERBUTTONDOWN);
@@ -357,6 +399,12 @@ fn handle(event: &SdlEvent, open: &mut Vec<Open>) {
             let (sensor, data, us) = event.sensor();
             if sensor == SDL_SENSOR_GYRO || sensor == SDL_SENSOR_ACCEL {
                 global().sensor(pad.slot, sensor == SDL_SENSOR_GYRO, data, us);
+            }
+        }
+        SDL_JOYBATTERYUPDATED => {
+            let Some(pad) = open.iter().find(|p| p.instance == which) else { return };
+            if let Some((percent, charging)) = battery(event.i32_at(12)) {
+                global().battery(pad.slot, percent, charging);
             }
         }
         SDL_CONTROLLERAXISMOTION => {
@@ -399,13 +447,19 @@ fn add(index: i32, open: &mut Vec<Open>) {
         let (vendor, product) = (id(SDL_GameControllerGetVendor(ctrl)), id(SDL_GameControllerGetProduct(ctrl)));
         log::info!("manettes : J{} {name} ({:04x}:{:04x})", slot + 1, vendor.unwrap_or(0), product.unwrap_or(0));
         // Gyroscope et accéléromètre (DualSense, DualShock 4…), pour les
-        // consoles PlayStation.
+        // consoles PlayStation et les ordinateurs qui s'en servent.
+        let mut motion = false;
         for sensor in [SDL_SENSOR_ACCEL, SDL_SENSOR_GYRO] {
             if SDL_GameControllerHasSensor(ctrl, sensor) != 0 {
                 SDL_GameControllerSetSensorEnabled(ctrl, sensor, 1);
+                motion = true;
             }
         }
-        open.push(Open { ctrl, instance, slot });
-        global().plug_named(slot, vendor, product, name);
+        let features = super::features_of(vendor, product, motion, SDL_GameControllerGetNumTouchpads(ctrl) > 0, SDL_GameControllerHasLED(ctrl) != 0);
+        open.push(Open { ctrl, instance, slot, dualsense: is_dualsense((vendor, product)) });
+        global().plug_with(slot, vendor, product, name, features);
+        if let Some((percent, charging)) = battery(SDL_JoystickCurrentPowerLevel(SDL_GameControllerGetJoystick(ctrl))) {
+            global().battery(slot, percent, charging);
+        }
     }
 }

@@ -1583,6 +1583,8 @@ pub struct Session {
     camera: Arc<crate::camera::CameraLink>,
     /// « Stylet : Pression / Souris » de l'ordinateur, partagé avec la session.
     pen: Arc<crate::input::pen::PenSwitch>,
+    /// « Manette vue par les jeux », partagé avec la session.
+    pads: Arc<crate::input::pad_view::PadSwitch>,
     /// Le clavier de l'appareil (docs/clavier-automatique.md), partagé avec la session.
     keyboard: Arc<crate::keyboard::KeyboardLink>,
     /// La personne est là (docs/sessions-inactives.md), partagé avec la session.
@@ -1625,6 +1627,7 @@ impl Session {
         let microphone = worker.microphone.clone();
         let camera = worker.camera.clone();
         let pen = worker.pen.clone();
+        let pads = worker.pads.clone();
         let keyboard = worker.keyboard.clone();
         keyboard.set_enabled(worker.platform.opens_keyboard());
         let presence = worker.presence.clone();
@@ -1666,6 +1669,7 @@ impl Session {
             microphone,
             camera,
             pen,
+            pads,
             keyboard,
             presence,
         })
@@ -1737,6 +1741,27 @@ impl Session {
 
     pub fn pen_mode(&self) -> crate::input::PenMode {
         self.pen.mode()
+    }
+
+    /// « Manette vue par les jeux : Auto, DualSense, Xbox »
+    /// (docs/dualsense.md) : le choix retenu pour cet ordinateur, donné au
+    /// départ et à chaque changement ; en session, une manette dont l'annonce
+    /// change se reconnecte un instant. Tant que l'app ne le donne pas,
+    /// [`SessionParams::gamepad_xbox360`] décide (Xbox, ou fidèle).
+    pub fn set_pad_view(&self, view: crate::input::PadView) {
+        self.pads.set(view);
+    }
+
+    /// L'ordinateur sait créer une DualSense ([`crate::console::Info::creates_dualsense`]),
+    /// quand l'app a déjà lu son annonce : « Auto » est juste dès le
+    /// branchement. Sans cela, l'annonce de l'ordinateur en session corrige.
+    pub fn set_pad_station(&self, dualsense: bool) {
+        self.pads.set_station(dualsense);
+    }
+
+    /// Ce que les jeux voient de chaque manette, et ce qui marche ainsi.
+    pub fn pad_choice(&self) -> crate::input::PadChoice {
+        self.pads.choice()
     }
 
     /// La ligne « Stylet » de la barre (et la tuile) : montrée quand un
@@ -2365,6 +2390,8 @@ struct Worker {
     camera: Arc<crate::camera::CameraLink>,
     /// « Stylet : Pression / Souris », partagé avec [`Session`].
     pen: Arc<crate::input::pen::PenSwitch>,
+    /// « Manette vue par les jeux », partagé avec [`Session`].
+    pads: Arc<crate::input::pad_view::PadSwitch>,
     /// La fin a été demandée pendant un appel de la mise en route
     /// ([`Worker::step`]) : la tentative s'arrête sans échec.
     cancelled: bool,
@@ -2477,6 +2504,8 @@ impl Worker {
         // Le mode de l'écran principal, d'après le plan.
         let mode = plan.first().map_or(params.mode, |p| p.mode);
         let single_mode = params.mode;
+        let pads = Arc::new(crate::input::pad_view::PadSwitch::default());
+        pads.set_fallback(params.gamepad_xbox360);
         Worker {
             requested: mode,
             stream_mode: mode,
@@ -2606,6 +2635,7 @@ impl Worker {
             hdr_used: Arc::new(AtomicBool::new(false)),
             camera: Arc::new(crate::camera::CameraLink::new()),
             pen: Arc::default(),
+            pads,
             cancelled: false,
             step_seq: 0,
             inflight: None,
@@ -2950,6 +2980,7 @@ impl Worker {
         next.microphone = self.microphone.clone();
         next.camera = self.camera.clone();
         next.pen = self.pen.clone();
+        next.pads = self.pads.clone();
         next.keyboard = self.keyboard.clone();
         next.presence = self.presence.clone();
         next.idle_notice = self.idle_notice;
@@ -3257,6 +3288,7 @@ impl Worker {
         match self.step("HDR de la Station", INFO_WITHIN + STEP_MARGIN, move || c.info()) {
             Ok(Ok(i)) => {
                 info!("HDR de la Station : {:?} ; PyroWave : {:?}", i.hdr, i.pyrowave);
+                self.pads.set_station(i.creates_dualsense());
                 self.station_pyrowave = i.pyrowave_offered();
                 self.station_pyrowave_max = i.pyrowave.as_ref().and_then(|p| p.max_mbps);
                 if any_hdr {
@@ -6179,13 +6211,17 @@ impl Worker {
             if let Some(input) = &input {
                 self.focus.attach_input(input);
                 self.pen.attach(input);
+                self.pads.attach(input);
                 input.attach_keyboard(self.keyboard.clone());
                 input.attach_presence(self.presence.clone());
             }
             self.pipeline = Some(pipeline.clone());
             Some(InputSessionConfig {
                 pipeline,
-                gamepad_force_xbox360: Some(self.params.gamepad_xbox360),
+                // « Xbox » passe par la manette annoncée ([`crate::input::pad_view`]) :
+                // le choix change alors en pleine session, ce que ce réglage de
+                // Kyber, lu une fois, ne permet pas.
+                gamepad_force_xbox360: Some(false),
                 clipboard: self.input_clipboard(),
                 text_field: self.platform.opens_keyboard(),
             })

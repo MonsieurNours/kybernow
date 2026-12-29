@@ -272,6 +272,13 @@ impl Info {
     pub fn gamepads_available(&self) -> bool {
         self.gamepads.as_ref().is_none_or(|g| g.available)
     }
+
+    /// L'ordinateur montre aux jeux une vraie DualSense (« Manette vue par les
+    /// jeux : Auto », docs/dualsense.md).
+    pub fn creates_dualsense(&self) -> bool {
+        let said = self.gamepads.as_ref().and_then(|g| g.dualsense);
+        crate::input::pad_view::station_has_dualsense(said, &self.os)
+    }
 }
 
 /// Ce que [`Console::encoder_check`] demande à la Station : un écran, son
@@ -313,6 +320,10 @@ pub struct GamepadsInfo {
     /// Pourquoi elles manquent (« entitlement » : droit d'Apple pas accordé).
     #[serde(default)]
     pub reason: Option<String>,
+    /// La Station crée une vraie DualSense ; absent : une Station d'avant,
+    /// voir [`Info::creates_dualsense`].
+    #[serde(default)]
+    pub dualsense: Option<bool>,
 }
 
 fn gamepads_yes() -> bool {
@@ -2050,6 +2061,9 @@ pub(crate) mod tests {
         let mac = info(r#"{"os": "macOS 26.1", "gamepads": {"available": false, "reason": "entitlement"}}"#);
         assert!(!mac.gamepads_available());
         assert_eq!(mac.gamepads.unwrap().reason.as_deref(), Some("entitlement"));
+        assert!(!info(r#"{"os": "Windows 11 Pro"}"#).creates_dualsense(), "Station Windows d'avant");
+        assert!(info(r#"{"os": "Windows 11 Pro", "gamepads": {"available": true, "dualsense": true}}"#).creates_dualsense());
+        assert!(info(r#"{"os": "macOS 26.1", "gamepads": {"available": true}}"#).creates_dualsense());
     }
 
     #[test]
