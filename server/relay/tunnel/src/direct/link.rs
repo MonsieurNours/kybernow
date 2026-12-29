@@ -278,7 +278,7 @@ impl Losses {
         }
         let now = Instant::now();
         let holes = (ahead - 1) as usize;
-        let kept = holes.min(HOLES - self.missing.len().min(HOLES));
+        let kept = holes.min(511).min(HOLES - self.missing.len().min(HOLES));
         // Les plus récents peuvent encore arriver ; le reste est perdu.
         for n in (holes - kept + 1)..=holes {
             self.missing.insert(top.wrapping_add(n as u32), now);
