@@ -91,6 +91,18 @@ Quand l'ordinateur est un Mac, le clavier d'un PC y arrive avec la touche <kbd>�
 
 Dans un navigateur, un bouton « Clavier » apparaît près du champ touché.
 
+## La manette vue par les jeux
+
+Dans « Commandes », sur Mac, iPhone, iPad et Android, « Manette vue par les jeux » choisit ce que l'ordinateur montre aux jeux. Vous pouvez en changer pendant la session : la manette se reconnecte un instant.
+
+| Choix | Ce que voient les jeux |
+|---|---|
+| Auto | Une manette PlayStation reste une DualSense face à une Station Mac ou Linux à jour. Dans les autres cas, une manette Xbox. |
+| DualSense | Toute manette se présente en DualSense, ou en DualShock 4 sur un PC Windows. |
+| Xbox | Toutes les manettes se présentent en Xbox. |
+
+Selon l'ordinateur et votre appareil, le gyroscope, le pavé tactile et la lumière passent aussi. Pendant la session, l'app montre ce qui marche avec votre manette, et pourquoi le reste ne marche pas. La manette à l'écran est toujours vue comme une Xbox.
+
 ## Sur l'Apple TV
 
 | Commande | Effet |

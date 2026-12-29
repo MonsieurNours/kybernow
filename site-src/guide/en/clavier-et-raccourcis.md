@@ -93,6 +93,18 @@ When the computer is a Mac, a PC keyboard arrives with the <kbd>⊞</kbd> key as
 
 In a browser, a “Keyboard” button appears next to the field you tap.
 
+## The controller seen by games
+
+In “Controls”, on Mac, iPhone, iPad and Android, “Controller seen by games” sets what the computer shows to games. You can change it during the session: the controller reconnects for a moment.
+
+| Choice | What games see |
+|---|---|
+| Auto | A PlayStation controller stays a DualSense with an up-to-date Mac or Linux Station. In every other case, an Xbox controller. |
+| DualSense | Any controller appears as a DualSense, or as a DualShock 4 on a Windows PC. |
+| Xbox | Every controller appears as an Xbox controller. |
+
+Depending on the computer and your device, the gyroscope, touchpad and light get through as well. During the session, the app shows what works with your controller, and why the rest doesn't. The on-screen controller is always seen as an Xbox controller.
+
 ## On Apple TV
 
 | Control | Effect |

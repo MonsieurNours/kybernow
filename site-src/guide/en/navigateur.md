@@ -17,7 +17,7 @@ With nothing to install, you can reach your computer in a browser, on any device
 ## Before you start
 
 - A recent browser: Chrome or Edge ideally, Safari and Firefox too.
-- A device on the same network as the computer, or connected to it through a VPN.
+- A device on the same network as the computer, or connected to it through a VPN. Otherwise, see [Away from home, from your account](#away-from-home-from-your-account).
 - The KyberNow Admin password, chosen when the Station was installed.
 
 ## Open the session
@@ -30,6 +30,17 @@ With nothing to install, you can reach your computer in a browser, on any device
 <!-- capture: web.accueil | Your computer, opened in the browser. -->
 
 On a phone or tablet, tap a text field on the computer: a “Keyboard” button appears next to it.
+
+## Away from home, from your account
+
+You can open your computer in a browser, wherever you are, with your [KyberNow account](/guide/compte-kybernow/) and a key (passkey) added beforehand.
+
+1. **At home, once**: in Admin, open “Security”, the keys for remote Admin, then “Add a key”. Scan the QR code with your phone, then confirm the key in Admin, with the same code on both sides. Access away from home must be on, and the computer linked to your account.
+2. **Elsewhere**: sign in to your account on share.kybernow.app. In “Your computers”, choose “Open in the browser”, then give your key.
+
+If someone is using the computer, the page gives their name and asks before cutting them off. Nothing is kept in the browser, and the key is asked for again after 30 minutes without touching anything. On a shared computer, sign out of your account too when you leave.
+
+Someone you gave access to can have their own key. The Station must be up to date; so must your relay, if you run your own.
 
 ## Which browser to choose
 
@@ -46,7 +57,7 @@ A recent browser, such as Chrome or Safari, can also receive the picture in Pyro
 
 The browser is a good stand-by, for desktop work above all. For gaming, prefer a KyberNow Link app: the browser only has stereo sound, and it does not ask for the picture again when part of it is lost on the way. It also has no HDR, microphone, camera, PlayStation consoles or several displays at once.
 
-> Good to know: away from home, the browser goes through the KyberNow relay to join a share or open Admin remotely. To reach your whole computer, use a KyberNow Link app, or a VPN. See [Reach your computer away from home](/guide/hors-de-chez-vous/).
+> Good to know: away from home, the browser goes through the KyberNow relay, like the apps. To play from afar, prefer a KyberNow Link app. See [Reach your computer away from home](/guide/hors-de-chez-vous/).
 
 A friend you invite to [share your screen](/guide/partager/) can also join the session from their browser, with the share's link.
 

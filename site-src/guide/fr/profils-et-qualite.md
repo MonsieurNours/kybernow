@@ -109,6 +109,8 @@ Dans « Image », « Couleurs » propose « Standard », « Texte 
 
 Sur le Mac, « Comme la fenêtre » s'y ajoute : l'écran de l'ordinateur suit la fenêtre quand vous la redimensionnez, et la session reste ouverte. Quand l'ordinateur doit refaire son écran (Windows, KDE), l'app vous le propose au lieu de le faire d'office.
 
+Sur le Mac encore, une image plus petite que votre écran peut être agrandie avec netteté au lieu d'être étirée. Allumez « Agrandir l'image à la taille de l'écran » dans les réglages de l'ordinateur, « Image », puis dosez la « Netteté ». Si le Mac ne suit pas, l'agrandissement se coupe seul et l'app le dit.
+
 ## Le HDR
 
 Sur un écran HDR (l'écran XDR d'un Mac, un iPhone, un iPad, une télé HDR derrière l'Apple TV ou un appareil Android TV, un téléviseur LG), « Couleurs » est sur « HDR » d'office, et l'app retient votre choix pour chaque ordinateur. En session, changez-le dans « Image » ; l'image se relance en une à deux secondes.

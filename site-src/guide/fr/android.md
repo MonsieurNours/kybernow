@@ -71,6 +71,7 @@ Choisissez un profil (Jeu, Bureau, Max ou Auto), puis « Se connecter ».
 <!-- capture : session.tele.ouvert | La barre de session, en bas de la télé. -->
 
 Le détail est dans [Clavier, souris et raccourcis](/guide/clavier-et-raccourcis/).
+- De petits sons accompagnent l'ouverture d'une session, une demande d'accès ou un échec. Ils se taisent pendant la session et quand votre micro est allumé. Pour les couper : Réglages de l'app, Général, « Sons de l'interface ».
 
 ## Réglages conseillés
 

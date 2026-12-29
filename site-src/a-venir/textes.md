@@ -45,7 +45,7 @@ Quatre fonctions en cours de développement, puis celles qui n'existent encore q
 | **Votre DualSense, comme si elle était branchée à l'ordinateur.** Les jeux qui la connaissent retrouvent le gyroscope, le pavé tactile et les gâchettes adaptatives. | **Your DualSense, as if it were plugged into the computer.** Games that support it get the gyroscope, the touchpad and the adaptive triggers. |
 | La Station ajoute un pilote pour cela. Certains jeux en ligne refusent les manettes virtuelles : si un jeu ignore la vôtre, revenez à la manette Xbox dans les réglages. | The Station adds a driver for this. Some online games refuse virtual controllers: if a game ignores yours, go back to the Xbox controller in the settings. |
 
-**Où elle en est le 29/12** ([docs/dualsense.md](../../docs/dualsense.md)) : le code est réuni, pas annoncé. Lue par les apps Mac et Windows seulement ; gâchettes adaptatives avec une Station Linux ou Mac, pas Windows, faute de pilote ; « Manette vue par les jeux » reste caché dans les apps ; jamais essayée avec une vraie manette ni dans un jeu. Le texte ci-dessus, écrit pour Windows, est donc à refaire selon la Station.
+**Où elle en est le 29/12, le soir** ([docs/dualsense.md](../../docs/dualsense.md)) : le réglage « Manette vue par les jeux » est dans les apps Mac, iPhone, iPad et Android, et le guide l'explique. La phrase de l'accueil, « comme si elle était branchée », attend un essai avec une vraie manette dans un jeu. Les gâchettes adaptatives passent avec une Station Linux ou Mac, pas Windows, faute de pilote : le texte ci-dessus est à refaire selon la Station.
 
 À vérifier avant : un essai avec une vraie DualSense, dans un jeu ; les vibrations fines et le haut-parleur, qui ne passent pas ; le pilote de la Station Windows.
 
@@ -55,8 +55,20 @@ Relevé le 29/12/2026, le soir, dans `available` (Mac : `Cristal/Available.swift
 
 | Fonction | Allumée | Où l'écrire ensuite |
 |---|---|---|
-| Jeux et apps à l'accueil | Windows, iPhone, iPad | article de l'app ; « Puis-je lancer un jeu directement… » dans `faq.md` |
-| Recherche ⌘K, Ctrl+K | Windows | article de l'app |
-| Avis « Vous êtes toujours là ? » | Windows, iPhone, iPad, navigateur | article de l'app ; « Une session oubliée… » dans `faq.md` |
+| Jeux et apps à l'accueil | Mac, Windows, Linux, iPhone, iPad, Apple TV | `android.md`, comme dans `link-mac.md` ; « Puis-je lancer un jeu directement… » dans `faq.md` ; `llms.txt` |
+| Recherche ⌘K, Ctrl+K | Windows, Linux | `link-mac.md` |
+| Avis « Vous êtes toujours là ? » | Mac, Windows, iPhone, iPad, Android, navigateur | « Une session oubliée… » dans `faq.md` ; `llms.txt` |
 | « Comme la fenêtre » | Mac | `profils-et-qualite.md`, « La définition » : « Sur le Mac » devient « Sur un ordinateur » quand Windows et Linux l'ont aussi |
-| Sons de l'interface | Mac | article de l'app, comme dans `link-mac.md` |
+| Agrandir l'image d'un ordinateur | Mac, éteint d'office | `profils-et-qualite.md`, « La définition » |
+| « Manette vue par les jeux » | Mac, iPhone, iPad, Android | `clavier-et-raccourcis.md`, « La manette vue par les jeux » |
+| Sons de l'interface | Mac, iPhone, iPad, Android, navigateur | article de l'app, comme dans `link-mac.md` |
+
+## 6. Un stick qui bouge tout seul
+
+La zone morte se règle déjà dans le cœur, mais aucune app n'a encore la page. À écrire dans « Clavier, souris et raccourcis », après « La manette vue par les jeux », quand la page sera dans les apps.
+
+| Français | English |
+|---|---|
+| **Un stick qui bouge tout seul ?** L'app mesure votre manette pendant deux secondes et vous propose un réglage. Il vaut pour cette manette, sur tous vos ordinateurs. | **A stick that moves by itself?** The app measures your controller for two seconds and suggests a setting. It applies to that controller, on all your computers. |
+
+À vérifier avant : les apps qui ont la page, et le nom exact du réglage.

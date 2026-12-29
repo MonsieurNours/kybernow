@@ -111,6 +111,8 @@ In “Picture”, “Colours” offers “Standard”, “Sharp text” or “HD
 
 On the Mac, there is also “Match the window”: the computer's display follows the window when you resize it, and the session stays open. When the computer has to rebuild its display (Windows, KDE), the app offers it instead of doing it by itself.
 
+On the Mac too, a picture smaller than your screen can be upscaled sharply instead of being stretched. Turn on “Upscale the picture to the screen size” in the computer's settings, “Picture”, then set the “Sharpness”. If the Mac can't keep up, upscaling turns itself off and the app says so.
+
 ## HDR
 
 On an HDR screen (a Mac's XDR display, an iPhone, an iPad, an HDR TV behind an Apple TV or an Android TV device, an LG TV), “Colours” is set to “HDR” by default, and the app remembers your choice for each computer. During a session, change it in “Picture”; the picture restarts in one to two seconds.

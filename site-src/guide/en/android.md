@@ -73,6 +73,7 @@ Choose a profile (Game, Desktop, Max or Auto), then “Connect”.
 <!-- capture: session.tele.ouvert | The session bar, at the bottom of the TV. -->
 
 The details are in [Keyboard, mouse and shortcuts](/guide/clavier-et-raccourcis/).
+- Short sounds go with a session opening, an access request or a failure. They stay silent during the session and while your microphone is on. To turn them off: App settings, General, “Interface sounds”.
 
 ## Recommended settings
 
