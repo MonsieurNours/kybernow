@@ -234,6 +234,7 @@ const essais = {
   'depuis le relais : un prêt ne s’ouvre ni ne se regarde, et la page le dit': async () => {
     await relais({ occupant: { ...LEA, lent: true, until: Date.now() / 1000 + 3600 } })
     await texte('Prêté à Léa jusqu’à')
+    await texte('Annuler')
     assert.equal(await js(() => [...document.querySelectorAll('button')].some((b) => b.textContent.includes('quand même'))), false)
     assert.equal(await js(() => [...document.querySelectorAll('.acts button')].map((b) => b.textContent.trim()).join()), 'Annuler')
     // À l'accueil non plus, aucune commande : la page dit pourquoi, et les rend quand l'ordinateur l'est.

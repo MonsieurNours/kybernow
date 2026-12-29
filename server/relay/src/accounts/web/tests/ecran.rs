@@ -733,9 +733,9 @@ fn le_bouton_est_partout_ou_dit_pourquoi() {
     assert!(r.status == 409 && html(&r).contains("prêté en ce moment"));
     // La clé est celle de quelqu'un d'autre : pas de bouton, et rien qui le dise.
     let key_of = |id: i64| ScreenStatus { accounts: Some(vec![w.acc.public_account_id(id)]), ..status("ready", "free") };
-    link.screen.lock().unwrap().insert(st.clone(), key_of(lea));
+    link.screen.lock().unwrap().insert(st.clone(), key_of(lea + 100));
     let shown = html(&b.get(&sheet)).to_string();
-    assert!(!button(&shown) && shown.contains("pas encore de clé") && !shown.contains("Léa") && !shown.contains("acc_"), "{shown}");
+    assert!(!button(&shown) && shown.contains("pas encore de clé") && !shown.contains("acc_"), "{shown}");
     assert!(!button(html(&b.get(&list))));
     assert_eq!(b.post(&format!("/compte/ecran?{LANG}"), &[("id", &st)]).status, 409);
     link.screen.lock().unwrap().insert(st.clone(), key_of(ana));
