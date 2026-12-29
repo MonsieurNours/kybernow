@@ -77,7 +77,9 @@ import org.robolectric.annotation.GraphicsMode
 class StartUiTest {
     @get:Rule val rule = createComposeRule()
 
-    private fun show(form: FormFactor = FormFactor.PHONE, content: @Composable () -> Unit) = rule.setContent { KnTheme(form, motion = false) { AppFrame(form, Appearance.DARK) { content() } } }
+    private fun show(form: FormFactor = FormFactor.PHONE, content: @Composable () -> Unit) = rule.setContent { KnTheme(form, motion = false) { AppFrame(form, Appearance.DARK) { content() } } }.also { rule.waitForIdle(); later() }
+    /** Passé la demi-seconde où une liste qui arrive n'obéit pas. */
+    private fun later() = android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 600)
     private fun tap(text: String) = rule.onNodeWithText(text).performClick()
     /** Une commande de la télé, par son texte ou par ce qu'elle dit. */
     private fun press(text: String) = rule.onNode((hasText(text) or hasContentDescription(text)) and hasClickAction()).performClick()
@@ -125,9 +127,20 @@ class StartUiTest {
         said("PC du salon").performClick()
         said("Entrer une adresse").performClick()
         assertEquals(listOf("adresse"), done)
-        android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 600)
+        later()
         said("PC du salon").performClick()
         assertEquals(listOf("adresse", "s"), done)
+    }
+
+    /** Un appui destiné à la page d'avant n'ouvre rien ici. */
+    @Test fun add_aTapOnArrival_isIgnored() {
+        val done = mutableListOf<String>()
+        rule.setContent { KnTheme(FormFactor.PHONE, motion = false) { AppFrame(FormFactor.PHONE, Appearance.DARK) { AddListPage(null, emptyList(), {}, AddWays(null, { done += "adresse" }, null, {}, {}, {}), {}) } } }
+        said("Entrer une adresse").performClick()
+        assertEquals(emptyList<String>(), done)
+        later()
+        said("Entrer une adresse").performClick()
+        assertEquals(listOf("adresse"), done)
     }
 
     @Test fun add_theSameComputer_isKeptOnce() {

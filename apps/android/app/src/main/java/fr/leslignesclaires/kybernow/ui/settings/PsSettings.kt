@@ -202,7 +202,7 @@ fun ConsoleSettingsContent(
             val low = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
             val sections = listOf(picture, commands, pad, console)
             if (tv) TvSettings(subject, sections, onBack, start = start?.let { it to "" }) else SettingsView(subject, sections, onBack, start)
-            Dialog(removing, g("removeFromThisDevice", "n" to c.name), { removing = false }, form, lead = g("youCanPairItAgain"), bottom = low, acts = listOf(JourneyAct(t.games("accounts.remove"), Kind.Outline) { removing = false; remove() }, JourneyAct(t.games("common.cancel")) { removing = false }))
+            Dialog(removing, g("removeFromThisDevice", "n" to c.name), { removing = false }, form, lead = g("youCanPairItAgain"), bottom = low, acts = listOf(JourneyAct(t.games("accounts.remove"), Kind.Outline) { removing = false; remove() }, JourneyAct(t.games("common.cancel"), safe = true) { removing = false }))
             // Une touche à donner : la prochaine frappe, ou un bouton de la souris.
             val (action, old) = editing ?: ("" to null)
             val give = { input: PsInput ->
