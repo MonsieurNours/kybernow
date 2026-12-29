@@ -166,7 +166,7 @@
     "question": "Adapter l’écran à cette fenêtre ?",
     "keep": "Garder",
     "match": "Adapter",
-    "game": "Le jeu change de définition : il peut clignoter un instant.",
+    "game": "Le jeu change de définition : il peut clignoter un instant.",
     "recording": "L’enregistrement en cours peut s’arrêter.",
     "guests": "Vos invités perdront l’image quelques secondes.",
     "failed": "L’ordinateur n’a pas pu prendre cette taille. L’image reste en {width} × {height}."
