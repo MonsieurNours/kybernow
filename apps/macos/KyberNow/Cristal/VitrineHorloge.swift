@@ -19,6 +19,9 @@ enum VitrineHorloge {
         MenuContent.demo = nil
         ClockDesk.dismissed = nil
         UpdateChannels.shared.available = state == "maj" ? "0.91" : nil
+        // Les données communes disent « Seen yesterday » : la phrase de l'accueil, pas celle du panneau.
+        let time = HomeScreen.demoLines[d.id("attic")]?.split(separator: " ").drop { !$0.contains(where: \.isNumber) }.joined(separator: " ") ?? ""
+        HomeScreen.demoLines[d.id("attic")] = t("lastSeen", ["quand": fr ? "hier à \(time)" : "yesterday at \(time)"])
         if state == "arret" {
             for h in store.hosts where h.id != d.id("attic") {
                 store.setDemoStatus(HostStatus(online: false, info: nil), for: h.id)
@@ -70,7 +73,8 @@ enum VitrineHorloge {
         var posed = FirstRunView.Posed()
         switch String(id.dropFirst("linkinstall.mac.".count)) {
         case "copier": page = .copy
-        case "reseau": page = .network
+        // La question de macOS s'affiche par-dessus : le banc compare la page.
+        case "reseau", "reseau.demande": page = .network
         case "reseau.detail": (page, posed.detail) = (.network, true)
         case "refus": page = .refused
         case "compte": page = .account

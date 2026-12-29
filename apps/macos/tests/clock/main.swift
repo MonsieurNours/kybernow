@@ -36,6 +36,10 @@ expect(ClockWords.count(on: 0, off: 0) == nil, "rien tant qu'on cherche")
 expect(ClockWords.count(on: 12, off: 0) == "12 en ligne", "en chiffres à partir de dix")
 expect(ClockWords.around(3) == "Trois ordinateurs autour de vous", "trois ordinateurs")
 
+let noon = Calendar.current.startOfDay(for: .now).addingTimeInterval(43200)
+expect(ClockWords.when(noon.addingTimeInterval(-46000), now: noon) == "hier à 23 h 10", "hier, avec l'heure")
+expect(ClockWords.when(noon.addingTimeInterval(-260000), now: noon) == "il y a 3 jours", "plus loin, comme partout")
+
 // Le premier lancement.
 @MainActor func defaults(_ name: String) -> UserDefaults { let n = "essai.horloge.\(name)"; UserDefaults().removePersistentDomain(forName: n); return UserDefaults(suiteName: n)! }
 MainActor.assumeIsolated {

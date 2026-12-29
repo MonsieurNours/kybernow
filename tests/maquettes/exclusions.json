@@ -134,6 +134,7 @@
   {"apps": ["linux"], "ecrans": "link.fin", "rect": [40, 60, 400, 400], "raison": "éclat qui quitte la coupe : la maquette est photographiée avant la fin de la fermeture, l'app après"},
   {"apps": ["installateur-link"], "ecrans": "linkinstall.win.*", "sel": ".y-tb", "raison": "barre de titre de Windows"},
   {"apps": ["mac"], "ecrans": "linkinstall.mac.*", "sel": ".y-tb", "raison": "barre de titre de macOS"},
+  {"apps": ["mac"], "ecrans": "linkinstall.mac.reseau.demande", "sel": ".y-dial", "raison": "la question de macOS, dessinée par le système par-dessus la page"},
   {"apps": ["mac"], "ecrans": "barre.mac.link.repos,barre.mac.link.pret", "rect": [16, 300, 90, 96], "raison": "jaquette de Valrouge : la maquette recadre une image large, l'app montre la jaquette que donne l'ordinateur"},
   {"apps": ["mac"], "ecrans": "demarrage.ordi.normal.160,demarrage.ordi.normal.320,demarrage.ordi.normal.480,demarrage.ordi.normal.640", "rect": [0, 0, 1280, 800], "raison": "la planche du démarrage garde le bloc en images et un accueil d'avant ; l'app arrive sur son vrai accueil, comparé avec link.accueil, et ses temps viennent du moteur commun"},
   {"apps": ["linux"], "ecrans": "linkinstall.linux.*,barre.gnome.*,barre.kde.*", "sel": ".y-tb", "raison": "barre de titre du bureau Linux"},

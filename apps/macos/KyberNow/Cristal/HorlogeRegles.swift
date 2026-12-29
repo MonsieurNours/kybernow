@@ -48,6 +48,12 @@ enum ClockWords {
         return n < 10 ? f.string(from: NSNumber(value: n)) ?? "\(n)" : "\(n)"
     }
 
+    /// « hier à 23 h 10 », dans « Vu hier à 23 h 10 » ; plus loin, comme partout.
+    static func when(_ date: Date, now: Date = .now) -> String {
+        guard Calendar.current.isDate(date, inSameDayAs: now.addingTimeInterval(-86400)) else { return Moment.describe(date) }
+        return String(localized: "hier à \(LinkFormat.clock(date))")
+    }
+
     /// « Deux ordinateurs autour de vous ».
     static func around(_ n: Int) -> String {
         if n == 2 { return Ecran.system("found.twoComputersNearYou") }

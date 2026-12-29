@@ -113,7 +113,7 @@ enum ClockDesk {
         if s.waking { return made(.waiting, store.wakeHelpers[h.id].map { t("requestSentBy", ["n": $0]) } ?? LinkText.waking, ClockButton(title: t("waking"), enabled: false, action: nil)) }
         if s.restarting || s.updating { return made(.waiting, s.updating ? StationText.updating : StationText.restarting, ClockButton(title: t("connect"), enabled: false, action: nil)) }
         if s.online == false {
-            let seen = h.lastSession.map { t("lastSeen", ["quand": Moment.describe($0)]) } ?? LinkText.status(false)
+            let seen = h.lastSession.map { t("lastSeen", ["quand": ClockWords.when($0)]) } ?? LinkText.status(false)
             return made(.off, HomeScreen.demoLine(h.id) ?? seen, off: true, store.canWake(h) ? ClockButton(title: t("wake"), action: .wake(h.id)) : ClockButton(title: Ecran.link("home.retry"), action: .retry(h.id)))
         }
         return made(s.online == true ? .on : .waiting, LinkText.status(s.online, away: s.away),

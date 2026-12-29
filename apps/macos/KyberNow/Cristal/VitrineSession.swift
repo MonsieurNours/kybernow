@@ -154,7 +154,7 @@ enum VitrineSessions {
             }
             if id.hasSuffix("quatre") {
                 f.full = true
-                let more = french ? ["Station 3D", "PC de l’accueil"] : ["3D workstation", "Reception PC"]
+                let more = french ? ["Station 3D", "PC de l’accueil"] : ["3D workstation", "Front desk PC"]
                 f.others = [(d.name("studio"), 2, KN.Tint.spectre), (d.name("montage"), 2, .glacier), (d.name("attic"), 2, .spectre), (more[0], 1, .glacier), (more[1], 0, .spectre)].map {
                     .init(id: UUID(), name: $0.0, state: t(["displays.offline", "displays.online", "displays.inSession"][$0.1]), tint: $0.2, alive: $0.1 > 0, action: $0.1 == 2 ? t("displays.show") : nil)
                 }
