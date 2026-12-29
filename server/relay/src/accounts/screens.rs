@@ -98,12 +98,17 @@ pub enum Closed {
     Failed,
 }
 
+/// L'état de la base : les écritures des autres programmes, et celles d'ici.
+type Stamp = (i64, i64);
+/// Une Station, et la session d'écran qu'elle redemande.
+type Asked = (String, ScreenAsk);
+
 /// Les sessions d'écran en cours, d'après les demandes de la Station ; en mémoire.
 #[derive(Default)]
 pub struct Screens {
     live: Mutex<HashMap<String, Live>>,
     /// L'état de la base au dernier passage de [`Accounts::screens_watch`].
-    stamp: Mutex<Option<(i64, i64)>>,
+    stamp: Mutex<Option<Stamp>>,
 }
 
 struct Live {
@@ -165,7 +170,7 @@ impl Store {
     }
 
     /// Change dès que quelque chose est écrit, ici ou par un autre programme (la ligne de commande).
-    fn change_stamp(&self) -> Result<(i64, i64)> {
+    fn change_stamp(&self) -> Result<Stamp> {
         Ok((self.conn.query_row("PRAGMA data_version", [], |r| r.get(0))?, self.conn.query_row("SELECT total_changes()", [], |r| r.get(0))?))
     }
 }
@@ -370,7 +375,7 @@ impl Accounts {
             *stamp = None;
             return;
         }
-        let look = || -> Result<Option<((i64, i64), Vec<(String, ScreenAsk)>)>> {
+        let look = || -> Result<Option<(Stamp, Vec<Asked>)>> {
             let db = self.db();
             let current = db.change_stamp()?;
             if *stamp == Some(current) {
