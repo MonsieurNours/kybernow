@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -119,7 +120,7 @@ fun Journey(
                 val space = when (form) { Form.Phone -> 10.dp; Form.PhoneLand -> 8.dp; Form.Tv -> 22.dp; else -> 14.dp }
                 KText(lead, KnStyle.body(s), Modifier.padding(top = space).widthIn(max = chars(if (tv) 52 else 56, s)), if (p.overPicture) p.text else p.textSecond)
             }
-            if (body != null) Column(Modifier.padding(top = if (tight) (if (tv) 34.dp else if (phone) 18.dp else 20.dp) else when (form) { Form.Phone -> 18.dp; Form.PhoneLand -> 12.dp; Form.Tv -> 34.dp; else -> 24.dp }).fillMaxWidth(), content = body)
+            if (body != null) Column(Modifier.padding(top = if (tight) (if (tv) 34.dp else if (phone) 18.dp else 20.dp) else when (form) { Form.Phone -> 18.dp; Form.PhoneLand -> 12.dp; Form.Tv -> 34.dp; else -> 24.dp }).zIndex(1f).fillMaxWidth(), content = body)
             if (phone && !tight) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             // À la télé et au téléphone couché, le lien du bout est la dernière commande de la rangée.
             val aside = foot.takeIf { tv || form == Form.PhoneLand }

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -40,14 +39,14 @@ fun Mark(side: Dp, modifier: Modifier = Modifier, link: Boolean = true) {
 fun MiniBlock(side: Dp, modifier: Modifier = Modifier, tint: KnTokens.Tint = LocalCristal.current.tint, alive: Boolean = true) {
     val theme = if (LocalCristal.current.dark) "nuit" else "jour"
     val name = "p-${if (!alive) "eteint" else if (tint == KnTokens.Tint.Glacier) "glacier" else "spectre"}-$theme"
-    Image(product(name), null, modifier.size(side), filterQuality = FilterQuality.High)
+    Picture(product(name), modifier.size(side))
 }
 
 /** La stèle d'une console, en petit. [height] : sa hauteur. */
 @Composable
 fun MiniStele(height: Dp, modifier: Modifier = Modifier, lit: Boolean = true) {
     val theme = if (LocalCristal.current.dark) "nuit" else "jour"
-    Image(product("petite-${if (lit) "allumee" else "eteinte"}-$theme"), null, modifier.size(height * KnTokens.Stele.width, height), filterQuality = FilterQuality.High)
+    Picture(product("petite-${if (lit) "allumee" else "eteinte"}-$theme"), modifier.size(height * KnTokens.Stele.width, height))
 }
 
 /** Une image des produits de `brand/v3`, lue une fois. */

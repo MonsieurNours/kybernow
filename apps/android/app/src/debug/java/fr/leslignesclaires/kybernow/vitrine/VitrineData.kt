@@ -41,7 +41,7 @@ class VitrineData(private val root: JSONObject, private val images: File) {
             val rest = order.drop(1)
             return (order.take(1) + rest.filter { it in favorites } + rest.filter { it !in favorites }).map { k ->
                 val o = json.getJSONObject("titres").getJSONObject(k)
-                Title(k, o.getString("nom"), o.getBoolean("app"), cover(o.getString("jaquette")), o.getString("origine"), o.getString("origineNom"), k in favorites, c.optJSONObject("quand")?.optString(k).orEmpty(), if (o.getBoolean("app")) null else cover(o.getString("image")))
+                Title(k, o.getString("nom"), o.getBoolean("app"), cover(o.getString("jaquette")), o.getString("origine"), o.getString("origineNom"), k in favorites, c.optJSONObject("quand")?.optString(k).orEmpty(), if (o.getBoolean("app")) null else if (k == order.first()) picture(id)?.asImageBitmap() else cover(o.getString("image")))
             }
         }
     }

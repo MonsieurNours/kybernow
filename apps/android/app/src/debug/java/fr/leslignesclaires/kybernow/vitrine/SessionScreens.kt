@@ -85,7 +85,7 @@ private object Nothing : SessionActions {
 
 private enum class Who { HOST, GUEST, FRIEND }
 
-private fun fake(context: Context, d: VitrineData.Lang, t: Texts, tv: Boolean, who: Who): SessionUi {
+private fun fake(context: Context, d: VitrineData.Lang, t: Texts, tv: Boolean, who: Who, of: String): SessionUi {
     val st = SessionState(context, KyberNowApp.instance.gamepads).apply {
         phase.value = Phase.STREAMING
         firstImageAt.set(1)
@@ -105,8 +105,8 @@ private fun fake(context: Context, d: VitrineData.Lang, t: Texts, tv: Boolean, w
         cameraOffered.value = true
         recording.value = RecordingState(available = true, allowed = true, active = false, elapsed = 0, receivedAt = 0, texts = RecordingTexts("", "", "", "", "", "", "", "", "", "", ""))
     }
-    val name = d.name("main")
-    val ui = SessionUi(if (who == Who.GUEST) t.session("guest.guestOn", "n" to name) else name, tv, st, Nothing, guest = who == Who.GUEST, computerName = name, borrower = who == Who.FRIEND, lender = "Sam", lendUntil = System.currentTimeMillis() / 1000 + 4790)
+    val name = d.name(of)
+    val ui = SessionUi(if (who == Who.GUEST) t.session("guest.guestOn", "n" to name) else name, tv, st, Nothing, guest = who == Who.GUEST, computerName = name, tint = d.tint(of), lendWarningText = fr.leslignesclaires.kybernow.core.Core.lendWarning("windows"), borrower = who == Who.FRIEND, lender = "Sam", lendUntil = System.currentTimeMillis() / 1000 + 4790)
     return ui.apply {
         passageDone = true
         if (who == Who.HOST) settings = HostSettings(xbox360 = false)
@@ -126,11 +126,11 @@ private fun SessionState.record() { recording.value = recording.value?.copy(acti
 
 internal fun sessionScreens() = with(VitrineScreens) {
     for ((key, tv) in listOf("telephone" to false, "tablette" to false, "tele" to true)) {
-        fun screen(id: String, who: Who = Who.HOST, open: Boolean = false, panel: Panel? = null, tab: Int = 0, change: SessionUi.(Texts) -> Unit = {}) = add("session.$key.$id") { s, d ->
+        fun screen(id: String, who: Who = Who.HOST, of: String = "main", open: Boolean = false, panel: Panel? = null, tab: Int = 0, change: SessionUi.(Texts) -> Unit = {}) = add("session.$key.$id") { s, d ->
             val t = texts()
             val context = LocalContext.current
-            val ui = remember { fake(context, d, t, tv, who).apply { if (open || panel != null) { if (tv) menuOpen = true else barOpen = true }; this.shareTab = tab; this.panel = panel; inside = panel != null; change(t) } }
-            SessionFrame(s, d, tv, ui)
+            val ui = remember { fake(context, d, t, tv, who, of).apply { if (open || panel != null) { if (tv) menuOpen = true else barOpen = true }; this.shareTab = tab; this.panel = panel; inside = panel != null; change(t) } }
+            SessionFrame(s, d, tv, ui, of)
         }
         screen("image")
         screen("ouvert", open = true)
@@ -152,7 +152,7 @@ internal fun sessionScreens() = with(VitrineScreens) {
         if (!tv) screen("manette") { padShown = true }
         if (!tv) screen("manette.complete") { padShown = true; pad.setLayout(true) }
         if (!tv) screen("clavier") { keyboardOpen = true }
-        screen("ouvert.travail", open = true) { settings = HostSettings(profile = Profile.DESKTOP, xbox360 = false); profile = Profile.DESKTOP }
+        screen("ouvert.travail", of = "montage", open = true) { settings = HostSettings(profile = Profile.DESKTOP, xbox360 = false); profile = Profile.DESKTOP }
         screen("etat.relais") { relayed(); state.capsule.value = Capsule.ByRelay }
         screen("etat.relais.ouvert", open = true) { relayed() }
         screen("etat.directe.ouvert", open = true)
@@ -169,8 +169,8 @@ private fun SessionUi.slow() { state.second.value = state.second.value?.copy(lat
 private fun shared(code: String, text: String) = ShareState(code, text, "kybernow://join?host=pc.local&code=$code", "https://share.kybernow.app/j/$code", emptyList(), ShareRelay.JOINED)
 
 @Composable
-private fun SessionFrame(s: Shot, d: VitrineData.Lang, tv: Boolean, ui: SessionUi) = Box(Modifier.fillMaxSize().background(Color(0xFF05070A))) {
-    d.title("valrouge")?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+private fun SessionFrame(s: Shot, d: VitrineData.Lang, tv: Boolean, ui: SessionUi, of: String) = Box(Modifier.fillMaxSize().background(Color(0xFF05070A))) {
+    d.picture(of)?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
     val t = texts()
     if (!tv && !ui.barOpen) AndroidView({ c -> HandleView(c, t.session("common.openTheSessionBar"), t.session("common.keyboard"), t.session("common.onScreenController")).apply { if (ui.padShown) { lower = HandleView.Lower.PAD; lit = true } } }, Modifier.align(if (ui.padShown) Alignment.TopEnd else Alignment.CenterEnd).padding(top = if (ui.padShown) 12.dp else 0.dp))
     SessionOverlay(ui)
