@@ -45,6 +45,8 @@ struct PlayStationChrome: View {
         .ignoresSafeArea()
         .onPreferenceChange(SessionBarRectKey.self) { if $0 != .zero { session.barRect = $0 } }
         .environment(\.kn, KNPalette(dark: true, tint: .rubis))
+        // Sur la vidéo, aucun geste ne se redessine à la cadence de l'écran.
+        .environment(\.knCalm, session.phase == .streaming && session.hasPlay)
         .environment(\.knDeck, session.padMode ? session.deck : nil)
         .animation(.easeOut(duration: 0.2), value: session.shortcuts != nil)
         .animation(.easeOut(duration: 0.2), value: session.notice)
@@ -56,6 +58,7 @@ struct PlayStationChrome: View {
         if let n = session.notice {
             Group {
                 switch n {
+                case .stuck: SessionNotice(icon: .alerte, text: LinkText.screenStuck)
                 case .protected: SessionNotice(icon: .oeilnon, text: t("playstation.theConsoleCantStreamWhat"))
                 case .keyboard: SessionNotice(icon: .sessionClavier, text: t("playstation.typeYourTextReturnTo"))
                 case let .shortcuts(r): ShortcutsReminderToast(reminder: r)
@@ -69,7 +72,7 @@ struct PlayStationChrome: View {
     }
 }
 
-enum ConsoleNotice: Equatable { case protected, keyboard, shortcuts(ShortcutReminder), pad, release, click }
+enum ConsoleNotice: Equatable { case stuck, protected, keyboard, shortcuts(ShortcutReminder), pad, release, click }
 
 // MARK: - Le bloc et ses pages
 
@@ -90,6 +93,7 @@ extension PlayStationSession {
 
     var notice: ConsoleNotice? {
         guard phase == .streaming else { return nil }
+        if stuck { return .stuck }
         if cantDisplay { return .protected }
         if consoleKeyboard { return .keyboard }
         if shortcuts != nil { return nil }

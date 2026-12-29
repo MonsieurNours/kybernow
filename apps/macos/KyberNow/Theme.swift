@@ -257,11 +257,12 @@ extension View {
     func neonIgnition<T: Equatable>(trigger: T, delay: Double = 0) -> some View { modifier(NeonIgnition(trigger: trigger, delay: delay)) }
 
     /// Verre sombre : flou de ce qui est derrière, voile d'encre, filet clair.
-    func glass(_ radius: CGFloat = 12, tint: Double = 0.45) -> some View {
+    /// `overVideo` : l'encre seule, sans le flou que macOS referait à chaque image du flux.
+    func glass(_ radius: CGFloat = 12, tint: Double = 0.45, overVideo: Bool = false) -> some View {
         background {
             RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Theme.background.opacity(tint)))
+                .fill(overVideo ? AnyShapeStyle(Theme.background.opacity(0.92)) : AnyShapeStyle(.ultraThinMaterial))
+                .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Theme.background.opacity(overVideo ? 0 : tint)))
                 .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color.white.opacity(0.09)))
                 .overlay(
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
