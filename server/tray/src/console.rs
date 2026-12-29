@@ -99,6 +99,10 @@ fn local_token() -> String {
     local_token_path().and_then(|p| std::fs::read_to_string(p).ok()).map(|t| t.trim().to_string()).unwrap_or_default()
 }
 
+/// Admin répond, mais pas à ce compte.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Locked;
+
 /// Client épinglé sur le certificat de la console. Sans empreinte connue,
 /// aucun appel n'aboutit.
 pub struct Client {
@@ -133,10 +137,16 @@ impl Client {
 
     /// L'état de l'ordinateur, tel quel (`GET /api/local/state`) : `station_view`
     /// en tire tout ce que l'icône montre.
-    pub fn state(&self, port: u16) -> Option<Value> {
+    /// `Err` : Admin répond, mais refuse le jeton de ce compte (la session en
+    /// cours est celle d'une autre personne).
+    pub fn state(&self, port: u16) -> Result<Option<Value>, Locked> {
         let token = local_token();
-        let reply = self.get(port, "/api/local/state", &[(LOCAL_HEADER, &token)])?;
-        serde_json::from_slice(&reply.body).ok().filter(|_| reply.status == 200)
+        let Some(reply) = self.get(port, "/api/local/state", &[(LOCAL_HEADER, &token)]) else { return Ok(None) };
+        match reply.status {
+            200 => Ok(serde_json::from_slice(&reply.body).ok()),
+            401 | 403 => Err(Locked),
+            _ => Ok(None),
+        }
     }
 
     /// Une route locale avec le jeton local : la réponse telle quelle (code

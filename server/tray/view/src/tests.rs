@@ -149,7 +149,7 @@ fn chaque_texte_existe() {
 /// Un bouton, une ligne ou une entrée de menu fait toujours quelque chose.
 #[test]
 fn chaque_demande_est_comprise() {
-    let pages = ["home", "share", "lend", "web", "station", "q.end", "q.stop", "q.restart", "q.takeBack", "q.password", "q.close"];
+    let pages = ["home", "share", "lend", "web", "station", "q.end", "q.stop", "q.restart", "q.takeBack", "q.password", "q.close", "q.stopQuit"];
     for (name, input) in situations() {
         let shown = view(&input);
         let mut all = vec![];
@@ -200,6 +200,79 @@ fn la_session_se_termine_toujours_d_ici() {
     assert!(all.contains(&json!({ "page": "q.end" })));
     let ask = &shown["panel"]["asks"]["q.stop"]["text"];
     assert_eq!(ask, "Un appareil est connecté. Arrêter la Station coupera sa session.");
+}
+
+/// Enregistrement en cours, redémarrage en attente : « Mettre fin à la session » reste là.
+#[test]
+fn la_fin_de_session_reste_pendant_un_enregistrement() {
+    let changes: [fn(&mut Value); 2] = [
+        |i| i["state"]["recording"] = json!({ "active": true, "elapsed": 12 }),
+        |i| i["state"]["pending_access"] = json!([{ "name": "Léa", "grant": true }]),
+    ];
+    for change in changes {
+        let shown = with(|i| (live(i), change(i)).0);
+        let mut all = vec![];
+        commands(&shown["panel"]["home"], &mut all);
+        assert!(all.contains(&json!({ "page": "q.end" })), "{}", shown["panel"]["home"]);
+    }
+}
+
+/// Une question disparaît avec ce qui la motivait.
+#[test]
+fn les_questions_finissent_avec_leur_raison() {
+    assert!(with(live)["panel"]["asks"]["q.end"].is_object());
+    assert!(with(|_| ())["panel"]["asks"]["q.end"].is_null());
+    assert!(with(lent)["panel"]["asks"]["q.takeBack"].is_object());
+    assert!(with(|_| ())["panel"]["asks"]["q.takeBack"].is_null());
+}
+
+/// « Arrêter aussi la Station » prévient comme « Arrêter la Station », et n'interroge pas pour rien.
+#[test]
+fn fermer_l_icone_et_arreter_previent() {
+    let share = |i: &mut Value| i["state"]["share"] = json!({ "open": true, "origin": "local", "display": { "index": 1 }, "guests": [{ "id": "g", "name": "Nadia", "role": "spectator" }] });
+    let changes: [(fn(&mut Value), &str); 2] = [(live, "Un appareil est connecté"), (lent, "prêté à Sam")];
+    for (change, words) in changes {
+        let asks = with(change)["panel"]["asks"].clone();
+        assert_eq!(asks["q.close"]["other"]["cmd"], json!({ "page": "q.stopQuit" }));
+        assert!(asks["q.stopQuit"]["text"].as_str().unwrap().contains(words), "{asks}");
+        assert_eq!(asks["q.stopQuit"]["cmd"], json!({ "cmd": "stopAndQuit" }));
+    }
+    assert!(with(share)["panel"]["asks"]["q.stopQuit"]["text"].as_str().unwrap().contains("Nadia"));
+    let quiet = with(|_| ())["panel"]["asks"].clone();
+    assert_eq!(quiet["q.close"]["other"]["cmd"], json!({ "cmd": "stopAndQuit" }));
+    assert!(quiet["q.stopQuit"].is_null());
+}
+
+/// « Prêter » ouvert depuis le bureau : la raison quand rien ne peut se prêter.
+#[test]
+fn preter_dit_toujours_pourquoi() {
+    let why = |change: fn(&mut Value)| with(change)["panel"]["lend"]["why"].clone();
+    assert_eq!(why(|i| i["kyber"] = "stopped".into()), "Station arrêtée");
+    assert_eq!(why(|i| (i["state"] = Value::Null, i["silent"] = true.into()).0), "Admin ne répond pas");
+    assert_eq!(why(|i| i["state"]["lend"]["enabled"] = false.into()), "Le prêt est coupé dans Admin");
+    assert!(with(|_| ())["panel"]["lend"]["durations"].is_array());
+}
+
+/// Un autre compte Windows n'a pas le jeton de l'icône : la vraie raison, pas une panne.
+#[test]
+fn un_autre_compte_windows() {
+    let shown = with(|i| (i["state"] = Value::Null, i["silent"] = true.into(), i["locked"] = true.into()).0);
+    assert_eq!(shown["panel"]["home"]["head"]["title"], "L’icône suit une autre session");
+    assert!(!shown.to_string().contains("Admin ne répond pas"));
+}
+
+/// Sans WebView2 : le menu arrête un partage ; avec le panneau, il n'a pas à le faire.
+#[test]
+fn sans_panneau_le_menu_arrete_un_partage() {
+    let share = |i: &mut Value| i["state"]["share"] = json!({ "open": true, "origin": "local", "display": { "index": 1 }, "guests": [] });
+    let stop = json!({ "cmd": "shareStop" });
+    let menu = |no_panel: bool| {
+        let shown = with(|i| (share(i), i["no_panel"] = no_panel.into()).0);
+        let mut all = vec![];
+        commands(&shown["menu"], &mut all);
+        all
+    };
+    assert!(menu(true).contains(&stop) && !menu(false).contains(&stop));
 }
 
 #[test]

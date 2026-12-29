@@ -27,6 +27,8 @@
   "requestsWaiting": "{n} requests are waiting for you",
   "adminSilent": "Admin isn’t answering",
   "adminSilentText": "Your devices can still connect. Restart the Station if this goes on.",
+  "otherAccount": "The icon follows another session",
+  "otherAccountText": "Someone else signed in to this computer after you. Sign in again, or use Admin.",
   "withoutAccessibility": "Without accessibility, your devices see this Mac but can’t type or click.",
   "withoutMicrophone": "Without the microphone, your devices don’t hear this Mac’s sound.",
   "permissionsOf3": "{n} of 3",

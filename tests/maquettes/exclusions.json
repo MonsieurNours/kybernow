@@ -82,6 +82,9 @@
   {"apps": ["relais"], "ecrans": "relais2.mail.secu.texte", "sel": "pre", "raison": "l'adresse de « Mot de passe oublié » est écrite sous la phrase ; la suite descend d'une ligne"},
   {"apps": ["relais"], "ecrans": "relais2.mail.sup", "rect": [350, 396, 580, 200], "raison": "une phrase de plus : à qui écrire si ce n'était pas vous ; la suite descend"},
   {"apps": ["relais"], "ecrans": "relais2.mail.sup.texte", "rect": [320, 270, 640, 200], "raison": "une phrase de plus : à qui écrire si ce n'était pas vous ; la suite descend"},
-  {"apps": ["relais"], "ecrans": "relais2.mail.secu.texte", "rect": [320, 536, 640, 40], "raison": "la même ligne de plus, sous le texte de la maquette"}
+  {"apps": ["relais"], "ecrans": "relais2.mail.secu.texte", "rect": [320, 536, 640, 40], "raison": "la même ligne de plus, sous le texte de la maquette"},
+  {"apps": ["station-windows", "station-mac", "station-linux"], "ecrans": "barre.*.station.rec,barre.*.station.att.attente", "sel": ".y-pi", "raison": "« Mettre fin à la session » reste affiché pendant un enregistrement et un redémarrage en attente (docs/refonte-0.90/SYSTEME.md, § 4 ; relecture de la PR 52) : la scène l'oublie, et tout ce qui suit descend d'une ligne. Les mêmes morceaux sont comparés par .station.session, .station.repos et les autres avis"},
+  {"apps": ["station-windows", "station-mac"], "ecrans": "barre.*.station.rec,barre.win.station.att.attente", "rect": [0, 0, 400, 900], "raison": "comme ci-dessus : le panneau, plus haut d'une ligne, dépasse la découpe de la maquette"},
+  {"apps": ["station-linux"], "ecrans": "barre.gnome.station.rec", "rect": [80, 0, 440, 714], "raison": "comme ci-dessus : le panneau, plus haut d'une ligne, dépasse la découpe de la maquette"}
  ]
 }

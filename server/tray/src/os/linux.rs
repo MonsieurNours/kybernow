@@ -49,6 +49,11 @@ pub fn first_launch() -> bool {
     (waiting || never) && ui.is_file() && Command::new(ui).spawn().is_ok()
 }
 
+/// La couleur d'une icône symbolique est l'affaire du bureau.
+pub fn light_bar() -> bool {
+    false
+}
+
 // ---------------------------------------------------------------------------
 // Services (systemctl --user)
 

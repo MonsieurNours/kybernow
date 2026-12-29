@@ -167,7 +167,8 @@ fn tray(panel: &Panel) -> Result<TrayIcon> {
     // Linux : le menu fait l'icône ; il se remplit au premier relevé.
     #[cfg(target_os = "linux")]
     let tray = {
-        let tray = tray.with_menu(Box::new(Menu::new())).with_title(TITLE);
+        let tray = tray.with_menu(Box::new(Menu::new()));
+        // Sans titre ici : GNOME l'écrirait en toutes lettres à côté de l'icône (vu le 29/12/2026).
         // Le dossier « temporaire » de tray-icon est celui où le bureau cherche les
         // dessins ; rien n'y est écrit, l'icône n'est donnée que par son nom.
         match os::icon_folder() {
@@ -186,15 +187,18 @@ impl App {
         [second, self.panel.expiry()].into_iter().flatten().min()
     }
 
+    fn input(&self) -> Value {
+        let mut input = lock(&self.shared).input();
+        input["no_panel"] = (!self.panel.works()).into();
+        input
+    }
+
     fn refresh(&mut self) {
         self.panel.expire();
-        let input = {
-            let m = lock(&self.shared);
-            if !m.known() {
-                return;
-            }
-            m.input()
-        };
+        if !lock(&self.shared).known() {
+            return;
+        }
+        let input = self.input();
         // Panneau fermé : ni pages ni QR codes à préparer.
         self.view = if self.panel.is_visible() { station_view::view(&input) } else { station_view::summary(&input) };
         self.show_icon();
@@ -257,7 +261,7 @@ impl App {
 
     /// Le panneau, sur une page.
     fn reveal(&mut self, page: &str) {
-        let input = lock(&self.shared).input();
+        let input = self.input();
         self.view = station_view::view(&input);
         #[cfg(windows)]
         self.panel.show(self.tray.rect(), page, &self.view["panel"]);
@@ -284,7 +288,7 @@ impl App {
     /// Le menu de Windows, fait au moment de l'ouvrir.
     #[cfg(windows)]
     fn open_menu(&mut self, rect: Option<tray_icon::Rect>) {
-        let input = lock(&self.shared).input();
+        let input = self.input();
         self.view = station_view::summary(&input);
         let menu = self.menu.build(&self.view["menu"]);
         self.panel.close();
@@ -372,7 +376,7 @@ impl App {
 
     /// Sans vue web : la question dans un message, et Admin pour le reste.
     fn without_panel(&mut self, page: &str) {
-        let input = lock(&self.shared).input();
+        let input = self.input();
         let ask = station_view::view(&input)["panel"]["asks"][page].clone();
         if ask.is_object() {
             if os::confirm(&format!("{}\n\n{}", ask["title"].as_str().unwrap_or_default(), ask["text"].as_str().unwrap_or_default())) {

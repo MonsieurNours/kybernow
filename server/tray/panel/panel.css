@@ -88,6 +88,7 @@ button:focus-visible { outline: 2px solid var(--kn-accent); outline-offset: -2px
 .row > .end { width: 16px; height: 16px; color: var(--kn-faint); }
 button.row:hover:not([aria-disabled]) { background: color-mix(in srgb, var(--kn-text) 7%, transparent); }
 .row[aria-disabled] { cursor: default; color: var(--kn-muted); }
+:is(.button, .round, .toggle, .screens button)[aria-disabled] { cursor: default; opacity: .5; }
 .toggle { position: relative; flex: none; display: inline-grid; place-items: center; width: 52px; height: 44px; margin-right: -3px; }
 .toggle::before { content: ''; width: 46px; height: 26px; border-radius: 7px; background: var(--kn-band); box-shadow: inset 0 0 0 1.5px var(--kn-faint); transition: .2s; }
 .toggle i { position: absolute; left: 7px; top: 13px; width: 18px; height: 18px; border-radius: 4px; background: var(--kn-faint); transition: transform .2s var(--kn-ease-out), background .2s; }
