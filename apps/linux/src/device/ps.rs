@@ -675,6 +675,7 @@ impl Runtime {
             }
             PsEvent::Paired { console, account, result } => actions.extend(app.ps_paired(console, &account, result)),
             PsEvent::Account { result, console } => actions.extend(app.ps_account_read(result, console)),
+            PsEvent::Probed { address, port, .. } if !app.probe_waited(&address, port) => {}
             PsEvent::Probed { address, ip, port, found } => match found.inspect(|f| log::info!("PlayStation : « Par adresse » : {} {} à {ip} ({:?})", f.model, f.name, f.state)) {
                 Some(f) => actions.extend(app.ps_probed(&ip, Some(f))),
                 // Pas de console : la Station, comme avant ; une adresse seule, sans port d'Admin : « Console injoignable. ».

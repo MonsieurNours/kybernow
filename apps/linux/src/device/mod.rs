@@ -3115,6 +3115,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
             }
         }
         Event::Probed { address, port, fingerprint } => {
+            if !app.probe_waited(&address, port) { return }
             app.add.busy = false;
             match fingerprint {
                 Ok(fp) => {

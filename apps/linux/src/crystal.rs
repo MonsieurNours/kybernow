@@ -1434,4 +1434,27 @@ pub(crate) mod tests {
         app.add.only = None;
         assert!(crate::crystal_os::obey(&mut app, &seen, "").is_empty() && app.add.only.is_none(), "parti : personne ne reçoit le code");
     }
+
+    /// Quitter une vérification : la réponse qui arrive ensuite n'ouvre et n'ajoute plus rien.
+    #[test]
+    fn une_reponse_tardive_n_ouvre_rien() {
+        let mut t = Test::new(Layout::Desktop);
+        t.app.activate(Target::AddCard);
+        t.app.add.step = crate::app::AddStep::Address;
+        t.app.add.address = "192.0.2.40".into();
+        assert!(!t.app.activate(Target::KeyOk).is_empty() && t.app.add.busy);
+        let (a, p) = ("192.0.2.40", if let Some((_, p)) = crate::app::parse_address("192.0.2.40", None) { p } else { 0 });
+        assert!(t.app.probe_waited(a, p) && !t.app.probe_waited("192.0.2.41", p));
+        t.app.back();
+        assert!(!t.app.probe_waited(a, p));
+        t.app.add.step = crate::app::AddStep::Friend;
+        t.app.go(Screen::Add);
+        t.app.friend.busy = true;
+        t.app.back();
+        let n = t.app.store.borrowed.len();
+        let b: crate::model::Borrowed = serde_json::from_value(serde_json::json!({ "id": "b", "host": "Sam", "computer": "PC", "address": a, "port": 9443, "fingerprint": "AA", "login": "lea" })).unwrap();
+        assert!(t.app.friend_added(b, Default::default(), "x".into()).is_empty() && t.app.store.borrowed.len() == n);
+        t.app.friend_failed("Non.".into());
+        assert_eq!(t.app.friend.message, None);
+    }
 }

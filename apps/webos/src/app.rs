@@ -3484,6 +3484,8 @@ impl App {
     /// La Station a reconnu le compte d'ami : l'ordinateur est gardé et choisi sur l'accueil ; un mot de passe
     /// redemandé lance « Emprunter » aussitôt.
     pub fn friend_added(&mut self, b: crate::model::Borrowed, live: LendLive, password: String) -> Vec<Action> {
+        // Quitté entre-temps : rien ne s'ajoute, rien ne s'emprunte.
+        if !self.friend_waited() { return Vec::new() }
         let editing = self.friend.editing.is_some();
         let name = b.title();
         let id = self.store.put_borrowed(b);
@@ -3503,7 +3505,13 @@ impl App {
     }
 
     /// La Station a refusé le compte d'ami (ou ne répond pas) : le texte, sous les champs.
+    /// La réponse sur un compte d'ami est encore attendue : sa page n'a pas été quittée.
+    fn friend_waited(&self) -> bool {
+        self.screen == Screen::Add && self.add.step == AddStep::Friend && self.friend.busy
+    }
+
     pub fn friend_failed(&mut self, message: String) {
+        if !self.friend_waited() { return }
         self.friend.busy = false;
         self.friend.message = Some(message);
     }
