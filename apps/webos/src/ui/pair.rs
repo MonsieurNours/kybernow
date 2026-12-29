@@ -20,7 +20,7 @@ pub fn draw(app: &App, cv: &mut Canvas, f: &mut Frame) {
         AddStep::List | AddStep::Added(_) => {}
         AddStep::Code => code(app, cv, f),
         AddStep::Address => address(app, cv, f),
-        AddStep::Verify { address, port, fingerprint } => verify(cv, f, address, *port, fingerprint),
+        AddStep::Verify { address, port, fingerprint } | AddStep::FriendVerify { address, port, fingerprint } => verify(cv, f, address, *port, fingerprint),
         AddStep::Friend => friend(app, cv, f),
         AddStep::Invitation => invitation(app, cv, f),
     }

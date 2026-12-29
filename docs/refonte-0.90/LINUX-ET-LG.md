@@ -154,4 +154,41 @@ KyberNow Link OS garde ses « Réglages du boîtier » ; la liste des raccourcis
 
 ## App LG
 
-Accueil, connexion, échecs, fin, ajout, rejoindre, compte, bienvenue et jeux et apps sont ceux de Linux au salon, à la télécommande et à la Magic Remote. L'image du lanceur vient de l'app. Session, réglages, consoles et prêt gardent leur dessin en attendant.
+Accueil, connexion, échecs, fin, ajout, rejoindre, compte, bienvenue et jeux et apps sont ceux de Linux au salon, à la télécommande et à la Magic Remote. L'image du lanceur vient de l'app. Le prêt et les consoles aussi, ci-dessous. Session et réglages gardent leur dessin en attendant.
+
+### Prêt (LG)
+
+Le code : `apps/webos/src/crystal_lend.rs`, d'après celui de Linux.
+
+| Avant (`ui/lend.rs`, `ui/pair.rs`, `ui/home.rs`) | Maintenant |
+|---|---|
+| Ordinateur d'un ami : état, créneau, Emprunter, Demander, Revenir, Annuler, Retirer | L'accueil ; ce qui dure (préparation, attente, refus, sans réponse) a sa page |
+| « Avec un compte d'ami » : Station, identifiant, mot de passe, retenir, pavé des lettres | Le même formulaire, clavier à l'écran ; l'adresse se tape aussi. Un ordinateur ajouté se retient toujours ; « Retenir » reste quand le mot de passe se redemande |
+| Lien d'invitation donné au lancement | « {hôte} vous prête son ordinateur », puis le mot de passe |
+| « Ajouter {ordinateur} » avec le mot de passe d'une invitation | Sa fenêtre, d'où l'on revient au code |
+| Code de prêt dans « Rejoindre avec un code » | Pareil, puis préparation ou attente |
+| Connexion et fin d'un emprunt, « Revenir » pendant 15 min | L'arrivée, « Vous avez rendu l'ordinateur », repris, coupé avec le décompte |
+| Prêter : seulement depuis le menu de la session | Aussi depuis l'accueil : durée, compte Steam, code, QR code, adresse du client web, annuler. Pas de « Copier le lien » : un téléviseur n'a pas de presse-papiers |
+| Demandes et créneaux : seulement en session | Aussi à l'accueil, avec le compte Steam et deux minutes pour répondre |
+| Prêté à…, Reprendre, tout de suite | L'accueil, puis la page de la reprise |
+| Panneau du prêt, avis, « Rendre l'ordinateur » pendant une session | L'ancien dessin (`ui/lend.rs`, `ui/session.rs`), avec la session |
+
+Les règles communes y sont, avec leurs essais : l'empreinte avant le mot de passe, un lien qui ne la change jamais, un mot de passe refusé qui ne repart pas, une demande qui reste jusqu'à la réponse de la Station, un emprunt coupé qui se vérifie, le lien d'un code neuf relu toutes les 2 s.
+
+### Consoles PlayStation (LG)
+
+Le code : `apps/webos/src/crystal_ps.rs`, d'après celui de Linux.
+
+| Avant (`ui/consoles.rs`) | Maintenant |
+|---|---|
+| Console choisie : état, jeu, Jouer, Réveiller, Associer, Réessayer | Sa page, avec sa stèle |
+| Puce du compte | Un bouton qui passe au compte suivant |
+| Puces « HDR » et « Auto » ou « Personnalisé » | Réglages de la console, « Image » |
+| Comptes, renommer, retirer, consoles du réseau | « Comptes et consoles », par la page d'ajout |
+| Envoyer à un appareil | Au même endroit, quand il y a un compte (la télé des maquettes ne le montre pas) |
+| Recevoir d'un autre appareil, code expiré, nouveau code | Sa feuille, aussi depuis la page de la console. Une association sans compte reprend avec celui qui arrive |
+| Identifiant à la main, quel compte, code à 8 chiffres | Les feuilles de l'association, clavier ou pavé à l'écran |
+| Associer avec un autre compte | Réglages de la console, « Console » |
+| Par adresse | « Comptes et consoles » ou la page d'ajout |
+| Connexion, réveil, fin, raison d'un échec | Les étapes de la console, puis sa page |
+| Réglages d'une console ; barre, mesures et clavier pendant une partie | L'ancien dessin (`ui/consoles.rs`, `ui/session.rs`) |
