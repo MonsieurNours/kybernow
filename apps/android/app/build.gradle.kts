@@ -105,7 +105,13 @@ android {
 
 // L'APK d'essai sans x86_64 : la bibliothèque de l'app n'y est pas, il s'y installerait pour planter. (Les filtres d'un type de
 // construction s'ajoutent à ceux de defaultConfig, ils ne les remplacent pas.)
-androidComponents { onVariants(selector().withBuildType("essai")) { it.packaging.jniLibs.excludes.add("lib/x86_64/**") } }
+androidComponents {
+    onVariants(selector().withBuildType("essai")) {
+        it.packaging.jniLibs.excludes.add("lib/x86_64/**")
+        // Un numéro de plus à chaque APK d'essai (-PnumeroEssai=4) : sans lui, un lanceur de télé peut garder l'ancienne bannière.
+        providers.gradleProperty("numeroEssai").orNull?.toIntOrNull()?.let { n -> it.outputs.forEach { o -> o.versionCode.set((o.versionCode.get() ?: 0) * 100 + n) } }
+    }
+}
 
 /** Rassemble des fichiers du dépôt dans un dossier de l'app : textes, bloc, symboles. */
 abstract class Gather : DefaultTask() {

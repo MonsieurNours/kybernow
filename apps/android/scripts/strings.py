@@ -240,6 +240,7 @@ S = [
 ("gamepads_left_low", "Gauche · grave", "Left · low"),
 ("gamepads_right_high", "Droite · aiguë", "Right · high"),
 ("gamepads_both", "Les deux", "Both"),
+("gamepads_no_access", "Cet appareil ne donne pas accès aux vibrations de cette manette.", "This device does not give access to this controller's rumble."),
 ("gamepads_one_motor_help", "Un seul vibreur sur cet appareil : les deux moteurs du jeu y sont réunis.", "A single vibrator on this device: the game's two motors are combined."),
 # Connexion et session (docs/link-ui.md, « Connexion »)
 ("session_failed", "La connexion a échoué", "The connection failed"),
