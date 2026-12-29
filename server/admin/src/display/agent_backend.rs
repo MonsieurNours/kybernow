@@ -43,6 +43,8 @@ pub fn agent_path() -> Option<PathBuf> {
 
 /// L'agent, sans réponse, s'arrête de lui-même après `restore` : attendu ce temps au plus.
 const FINISH_WITHIN: Duration = Duration::from_secs(5);
+/// Station Mac : attente du calme, extinctions, et retour de tous les écrans.
+const SCREENS_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Le système de la Station : ce qui change d'un agent à l'autre.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,7 +105,7 @@ impl AgentBackend {
     pub fn new(system: System, path: PathBuf, description: &str, set_hdr: Option<SetHdr>) -> Self {
         Self {
             system,
-            pipe: AgentPipe::new(path),
+            pipe: if system == System::Mac { AgentPipe::new(path).gentle() } else { AgentPipe::new(path) },
             created: Mutex::new([None; MAX_SCREENS]),
             watched: Mutex::new(Vec::new()),
             description: Mutex::new(description.to_string()),
@@ -123,7 +125,9 @@ impl AgentBackend {
     /// `start` : le lancer s'il ne tourne pas (sur Mac, sans agent, il n'y a
     /// rien à faire et la réponse est `None` ; sous Linux, toujours relancé).
     pub fn call(&self, req: Value, start: bool) -> Result<Option<Value>> {
-        self.pipe.call(&req, start || self.system.always_on(), CALL_TIMEOUT)
+        // Éteindre et rallumer attendent que macOS soit calme : plus longtemps.
+        let slow = self.system == System::Mac && matches!(req["cmd"].as_str(), Some("isolate" | "restore" | "remove"));
+        self.pipe.call(&req, start || self.system.always_on(), if slow { SCREENS_TIMEOUT } else { CALL_TIMEOUT })
     }
 
     fn name(&self, id: u32) -> String {
@@ -172,6 +176,9 @@ fn applied(system: System, asked: usize, v: &Value) -> Result<Value> {
         "gdi_name": primary["gdi_name"], "width": primary["width"], "height": primary["height"],
         "refresh": primary["refresh"], "disabled_others": v["disabled_others"],
     });
+    if !v["kept_on"].is_null() {
+        applied["kept_on"] = v["kept_on"].clone();
+    }
     if asked > 1 {
         applied["screens"] = Value::Array(placed);
         if !v["scales"].is_null() {

@@ -130,6 +130,7 @@
     "apply": "apply account changes"
   },
   "events": {
+    "displaysKeptOn": "The computer's displays stay on during this session: switching them off now was not safe. Everything else works as usual.",
     "connected": "{name} connected",
     "connectedMode": "{name} connected, {width} × {height} display at {refresh} Hz",
     "connectedScreens": "{name} connected, {count} displays: {modes}",

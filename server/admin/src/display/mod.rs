@@ -2105,6 +2105,11 @@ impl Manager {
         if missing > 0 {
             self.event("warn", Msg::new("events.screensMissing").with("count", missing).with("requested", layout.len()));
         }
+        // L'extinction a été abandonnée par prudence : la session continue ainsi.
+        let kept_on = !applied["kept_on"].is_null();
+        if kept_on {
+            self.event("warn", Msg::new("events.displaysKeptOn"));
+        }
         *self.last_error.lock().unwrap() = None;
         self.backend.watch(&slots.iter().map(|s| s.created).collect::<Vec<_>>());
         let session = Session {
@@ -2127,7 +2132,7 @@ impl Manager {
             restore_gave_up: false,
             reisolations: Vec::new(),
             reisolate_failures: 0,
-            reisolate_gave_up: false,
+            reisolate_gave_up: kept_on,
             keep_others,
         };
         let started = session.started();
@@ -2504,12 +2509,17 @@ impl Manager {
             match self.backend.isolate(&asked) {
                 Ok(mut applied) => {
                     log_notes(&mut applied);
+                    let kept_on = !applied["kept_on"].is_null();
                     if let Some(s) = self.session.lock().unwrap().as_mut() {
+                        s.reisolate_gave_up |= kept_on;
                         s.applied = applied;
                         s.last_reisolate = Some(now);
                         s.others_since = None;
                         s.reisolations.push(now);
                         s.reisolate_failures = 0;
+                    }
+                    if kept_on {
+                        return self.event("warn", Msg::new("events.displaysKeptOn"));
                     }
                     self.event("info", if others > 1 {
                         Msg::new("events.displaysOffAgain").with("count", others)
@@ -2793,6 +2803,8 @@ struct SimScreen {
     user_restore_fails: bool,
     /// L'écran suit la fenêtre de l'app.
     follow: Option<Follow>,
+    /// Station Mac : l'extinction est abandonnée par prudence.
+    keeps_on: bool,
     /// Comme SudoVDA : ses modes sont ceux de sa création.
     fixed_modes: bool,
     /// Attente demandée (`wait_ms`) à chaque pose de profil, et à chaque appel de l'agent de l'utilisateur.
@@ -2923,8 +2935,7 @@ impl Backend for Simulated {
         if screen.isolate_fails {
             bail!("(simulé) l'écran virtuel n'apparaît pas dans la configuration d'affichage");
         }
-        let disabled = screen.others;
-        screen.others = 0;
+        let disabled = if screen.keeps_on { 0 } else { std::mem::take(&mut screen.others) };
         screen.isolations += 1;
         screen.last_isolate = screens.iter().map(|(c, s)| (c.target, s.x, s.y)).collect();
         let mut list = Vec::new();
@@ -2938,6 +2949,9 @@ impl Backend for Simulated {
         }
         let (_, primary) = screens[0];
         let mut applied = json!({ "gdi_name": sim_gdi_name(0), "width": primary.width, "height": primary.height, "refresh": primary.refresh, "disabled_others": disabled });
+        if screen.keeps_on {
+            applied["kept_on"] = json!("unconfirmed");
+        }
         if screens.len() > 1 {
             applied["screens"] = Value::Array(list);
             applied["scales"] = json!(vec![150; screens.len()]);
@@ -3816,6 +3830,25 @@ mod tests {
         // Un signal de vie sans politique ne la change pas.
         assert!(m.heartbeat(Some("web"), None));
         assert_eq!(m.policy(), Some(ModePolicy::Restore));
+    }
+
+    /// Extinction abandonnée : la session s'ouvre quand même, c'est dit une
+    /// fois, et la veille n'essaie plus d'éteindre.
+    #[test]
+    fn ecrans_du_mac_laisses_allumes() {
+        let (m, sim, events) = simulated(VdSettings::default());
+        {
+            let mut screen = sim.screen.lock().unwrap();
+            (screen.keeps_on, screen.others) = (true, 2);
+        }
+        m.start(Origin::App, TV, None, Some("tv".into()), None, None).unwrap();
+        assert_eq!(m.status()["session"]["applied"]["kept_on"], "unconfirmed");
+        for s in 0..30 {
+            m.watch_tick(Instant::now() + Duration::from_secs(s * 10));
+        }
+        assert_eq!(sim.screen.lock().unwrap().isolations, 1, "aucun autre essai");
+        let said = events.lock().unwrap();
+        assert_eq!(said.iter().filter(|e| e.contains("allumés")).count(), 1, "{said:?}");
     }
 
     #[test]
