@@ -38,6 +38,9 @@ data class Gamepad(
     /** Sa liaison avec l'appareil, d'après Android. */
     val link: PadLink = PadLink.WIRELESS,
 ) {
+    /** D'une marque dont les manettes vibrent (Xbox, PlayStation, Nintendo, Steam, Stadia) : sans moteur ici, c'est l'appareil qui n'y donne pas accès. */
+    val rumbles get() = vendorId in setOf(0x045E, 0x054C, 0x057E, 0x28DE, 0x18D1)
+
     val sony get() = vendorId == 0x054C
     val nintendo get() = vendorId == 0x057E
 }

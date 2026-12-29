@@ -132,6 +132,8 @@ export class LiveSession {
    * s'arrête à son prochain `await` au lieu de créer un moteur ou de préparer un écran pour rien. */
   generation = 0
   ended = false
+  /** La fin affichée est une panne (`fail`), et non une fin voulue. */
+  failed = false
   codecList: CodecSupport[] = []
   /** Dernière liste des écrans de l'ordinateur. */
   displays: DisplayInfo[] | null = null
@@ -206,8 +208,8 @@ export class LiveSession {
         // (demande acceptée, code créé depuis cette session, créneau d'un ami).
         else if (r.end) {
           const lentTo = this.hosting?.lentTo()
-          if (this.idle.ended) return this.fail(SessionIdle.endText('host', r.data?.idle))
-          this.fail(lentTo ? t('lend.host.lentComputer', { name: lentTo }) : t('session.error.taken'))
+          if (this.idle.ended) return this.fail(SessionIdle.endText('host', r.data?.idle), '', false)
+          this.fail(lentTo ? t('lend.host.lentComputer', { name: lentTo }) : t('session.error.taken'), '', false)
         } else if (r.status === 200) {
           this.hosting?.onBeat(r.data)
           this.recording.applyBeat(r.data?.recording)
@@ -763,8 +765,10 @@ export class LiveSession {
     void this.restart()
   }
 
-  fail(message: string, detail = '') {
+  /** `failed` faux : une fin voulue (partage arrêté, prêt fini, inactivité), pas une panne. */
+  fail(message: string, detail = '', failed = true) {
     this.generation++
+    this.failed = failed
     this.errorDetail = detail
     this.borrowing?.stopWaiting()
     this.guest?.endSwitch()

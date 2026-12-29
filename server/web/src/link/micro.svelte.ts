@@ -14,6 +14,7 @@
 import { untrack } from 'svelte'
 import { engineSendsMicrophone, type EngineMicState } from './engine'
 import { t } from '../lib/i18n/index.svelte'
+import { hush } from '../lib/sounds.svelte'
 import type { MicCapture } from './miccapture'
 import type { LiveSession } from './livesession.svelte'
 import { kept } from '../lib/kept'
@@ -148,6 +149,7 @@ export class SessionMic {
     $effect(() => {
       const want = this.s.phase === 'live' && this.shown && this.wanted && !this.refusal
       untrack(() => {
+        if (want) hush()
         if (want && !this.capturing && !this.starting) void this.start()
         else if (!want && (this.capturing || this.starting)) this.stop()
       })

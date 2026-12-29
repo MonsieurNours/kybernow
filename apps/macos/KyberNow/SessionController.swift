@@ -161,7 +161,9 @@ final class SessionController: NSObject, ObservableObject {
     var followRoom: (width: Int, height: Int, scale: Int)?
     @Published var followShown: FollowShown?
     var followRect: CGRect = .zero
-    let followGate = ListGate()
+    /// L'heure des avis de « Comme la fenêtre » ; simulée dans les essais.
+    let followClock = FollowClock()
+    private(set) lazy var followGate = ListGate { [followClock] in followClock.now() }
     var followHide: Task<Void, Never>?
     @Published var followSize: String?
     var followSizeHide: Task<Void, Never>?
@@ -1366,7 +1368,7 @@ final class SessionController: NSObject, ObservableObject {
             KyberLog.app.notice("écran \(index) : de nouveau en plein écran, l'image reprend")
             surface.backdrop.message = nil
             surface.backdrop.isHidden = true
-            engine?.setScreenStuck(false, screen: index)
+            engine?.setScreenStuck(false, screen: index, rearm: true)
             engine?.refreshScreen(index)
         }
         guard multiScreen, let index = deviceIndex(of: surface) else { return }
@@ -1385,7 +1387,7 @@ final class SessionController: NSObject, ObservableObject {
         let found = multiScreen ? surface(forDevice: index) : mainSurface
         let window = found?.window, state = window.map { ScreenState.now($0) }
         guard phase == .streaming, let surface = found, let window, let state, state.verdict == .stop else {
-            engine?.setScreenStuck(false, screen: index)
+            engine?.setScreenStuck(false, screen: index, rearm: state?.verdict == .wait)
             if state?.verdict == .redraw { engine?.refreshScreen(index) }
             return
         }
