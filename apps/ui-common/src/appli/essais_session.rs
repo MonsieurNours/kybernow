@@ -272,6 +272,29 @@ fn un_reseau_lent_se_dit_une_fois_et_s_allege() {
     t.click("[data-a=alleger]");
     assert_eq!(t.asked(), [Command::Lighten]);
     assert!(!t.win.text().contains("Le réseau ralentit"));
+    // Il va et vient : pas un avis à chaque fois.
+    t.update(|s| s.link = Link::Ok);
+    t.update(|s| s.link = Link::Weak);
+    assert!(!t.win.text().contains("Le réseau ralentit"));
+    t.update(|s| s.link = Link::Ok);
+    t.now += 610_000.0;
+    t.update(|s| s.link = Link::Weak);
+    assert!(t.win.text().contains("Le réseau ralentit"));
+    let mut t = Try::new(Place::Desk, Session { role: crate::vues::session::Role::Friend, ..session() });
+    t.update(|s| s.link = Link::Weak);
+    assert!(!t.win.text().contains("Le réseau ralentit"), "un ami n'y peut rien");
+}
+
+#[test]
+fn le_reseau_peine_apres_trois_secondes_sous_les_deux_tiers() {
+    let (mut s, t) = (super::session::Slowing::default(), std::time::Instant::now());
+    let at = |x: u64| t + std::time::Duration::from_millis(x);
+    assert!(!s.see(None, at(0)) && !s.see(Some((24, 24)), at(0)));
+    assert!(!s.see(Some((17, 24)), at(5000)) && !s.see(Some((17, 24)), at(9000)), "une petite baisse ne compte pas");
+    assert!(!s.see(Some((12, 24)), at(10_000)) && !s.see(Some((12, 24)), at(12_900)));
+    assert!(!s.see(Some((20, 24)), at(12_950)) && !s.see(Some((12, 24)), at(13_100)), "remonté entre-temps : on repart de zéro");
+    assert!(!s.see(Some((12, 24)), at(16_000)) && s.see(Some((12, 24)), at(16_200)));
+    assert!(s.see(Some((24, 24)), at(17_000)) && !s.see(Some((24, 24)), at(20_100)));
 }
 
 #[test]
