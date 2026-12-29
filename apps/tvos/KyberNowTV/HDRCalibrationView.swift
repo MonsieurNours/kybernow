@@ -34,7 +34,7 @@ struct HDRCalibrationView: View {
         }
         .frame(width: 1920, height: 1080)
         .ignoresSafeArea()
-        .defaultFocus($focus, .value)
+        .tvArrives($focus, .value)
         .onExitCommand { close() }
         .onChange(of: model.step) { _, _ in focus = .value }
     }
