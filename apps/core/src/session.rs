@@ -49,7 +49,7 @@ use crate::console::{
 use crate::i18n::{self, Lang};
 use crate::follow::{Follow, How, Limits, Pending, Reason, Size, Step};
 use crate::idle::{IdleEnd, IdleNotice, IdleReply, IdleReport, IdleWho, JUST_ACTED};
-use crate::adaptive::{AdaptiveBitrate, Load, TargetBitrate, TargetInputs};
+use crate::adaptive::{AdaptiveBitrate, Load, RepairShare, TargetBitrate, TargetInputs, REPAIR_BUDGET};
 use crate::latency::{LatencyTracker, Second};
 use crate::media::{Packet, PacketHandler, StreamLoss, packet_sink, packet_sink_tracked};
 use crate::profile::{Capabilities, Codec, HdrLuminance, SettingsJson, StreamSettings};
@@ -2185,9 +2185,12 @@ struct Worker {
     /// Débit automatique (docs/debit-automatique.md) : part du débit du
     /// profil que le réseau laisse passer.
     adaptive: AdaptiveBitrate,
-    /// Réparation des images que la Station envoie (canal de retour,
+    /// Réparation des images comptée dans le débit demandé (canal de retour,
     /// docs/canal-de-retour.md), rapportée à l'image ; `None` sans canal.
     repair: Option<f64>,
+    /// La même, seconde par seconde : le débit n'est redemandé que quand il
+    /// bouge assez.
+    repair_share: RepairShare,
     /// PyroWave : secondes chargées d'affilée, et l'avis déjà donné.
     pyrowave_strain: u8,
     pyrowave_strain_told: bool,
@@ -2520,6 +2523,7 @@ impl Worker {
             bitrate_cap: None,
             adaptive: AdaptiveBitrate::new(),
             repair: None,
+            repair_share: RepairShare::default(),
             pyrowave_strain: 0,
             pyrowave_strain_told: false,
             picked: None,
@@ -4489,23 +4493,24 @@ impl Worker {
 
     /// Canal de retour : la réparation que la Station envoie. Au-delà de la
     /// part que le profil lui laisse (30 %), le débit demandé baisse
-    /// d'autant ([`TargetInputs::repair`]) ; redemandé quand il bouge de
-    /// 5 % ou plus.
+    /// d'autant ([`TargetInputs::repair_pm`]) ; redemandé quand il bouge de
+    /// 5 % ou plus, ou quand la réparation tient de nouveau dans sa part.
     fn follow_repair(&mut self, second: &Second) {
-        let Some(r) = second.feedback.and_then(|f| f.repair_ratio) else {
+        let Some((sent, aimed)) = second.feedback.and_then(|f| Some((f.repair_ratio?, f.repair_aimed))) else {
             return;
         };
+        let share = self.repair_share.second(sent, aimed);
+        let last = self.repair;
         let before = self.effective_bitrate();
-        self.repair = Some(r);
+        self.repair = Some(share);
         let after = self.effective_bitrate();
-        if self.streaming.is_some() && after.abs_diff(before) as f64 >= f64::from(before.max(1)) * 0.05 {
-            info!(
-                "réparation des images à {:.0} % : débit {} → {} Mb/s",
-                r * 100.0,
-                before / 1_000_000,
-                after / 1_000_000
-            );
+        let back = share <= REPAIR_BUDGET && last.is_some_and(|l| l > REPAIR_BUDGET);
+        if after != before && (back || after.abs_diff(before) as f64 >= f64::from(before.max(1)) * 0.05) {
+            info!("réparation des images à {:.0} % : débit {} → {} Mb/s", share * 100.0, before / 1_000_000, after / 1_000_000);
             self.apply_bitrate();
+        } else if after != before {
+            // Trop peu pour le redemander : le débit en place reste le bon.
+            self.repair = last;
         }
     }
 
@@ -6249,6 +6254,7 @@ impl Worker {
         self.streaming = Some(display.clone());
         self.adaptive.new_path();
         self.repair = None;
+        self.repair_share = RepairShare::default();
         self.last_shown = Some(display);
         self.streaming_fallback = self.fallback;
         self.keyframe = None;
@@ -8365,6 +8371,37 @@ mod tests {
         // Passé en HEVC : le débit automatique reprend.
         w.params.settings.codec = Codec::Hevc;
         assert!(w.auto_bitrate());
+    }
+
+    /// Une partie de l'auteur, le 29/12 à 12 h 40 (téléviseur, HEVC 4K, réseau
+    /// local, quatre pertes en 95 s) : la part de réparation du journal, seconde
+    /// par seconde. Le débit tombait à 15 et 19 Mbit/s pour des images presque
+    /// vides. Au pire, chaque part sous 100 % est prise ici pour une vraie perte.
+    #[test]
+    fn la_reparation_d_une_vraie_partie_ne_coupe_plus_le_debit() {
+        let log = [(6, 0.91), (7, 3.64), (11, 3.93), (12, 0.07), (24, 0.72), (44, 0.39), (45, 0.59), (46, 0.44), (47, 0.56), (59, 0.51), (74, 3.07)];
+        let (mut w, _) = worker(crate::profile::Profile::Jeu, two_screens(0));
+        w.params.settings.profile = None;
+        w.params.settings.mbps = 60;
+        w.streaming = Some(display(7, 0, 0, 1920, 1080));
+        let need = w.effective_bitrate();
+        assert_eq!(need, 60_000_000);
+        let (mut rates, mut before) = (Vec::new(), Vec::new());
+        for t in 0..95 {
+            let sent = log.iter().find(|(at, _)| *at == t).map_or(0.04, |(_, r)| *r);
+            let aimed = if sent > 1.0 { 0.06 } else { f64::max(sent, 0.06).min(0.5) };
+            let feedback = crate::latency::Feedback { datagrams: 6_000, repair_ratio: Some(sent), repair_aimed: Some(aimed), ..Default::default() };
+            w.follow_repair(&Second { rtt_ms: Some(2.0), bytes: 7_000_000, feedback: Some(feedback), ..Second::default() });
+            rates.push(w.effective_bitrate());
+            // La règle d'avant : la part envoyée, telle quelle.
+            before.push((f64::from(need) * 1.3 / (1.0 + sent)).min(f64::from(need)) as u32);
+        }
+        let turns = |r: &[u32]| r.windows(2).filter(|p| p[0].abs_diff(p[1]) >= need / 20).count();
+        println!("avant : {:?}\naprès : {:?}", before.iter().map(|b| b / 1_000_000).collect::<Vec<_>>(), rates.iter().map(|b| b / 1_000_000).collect::<Vec<_>>());
+        assert!(before.iter().min().unwrap() < &16_000_000 && turns(&before) >= 14, "le journal : {}", turns(&before));
+        assert!(rates.iter().min().unwrap() >= &52_000_000, "{}", rates.iter().min().unwrap());
+        assert!(rates.windows(2).all(|p| p[0].abs_diff(p[1]) <= 8_000_000), "jamais plus de 8 Mbit/s d'un coup");
+        assert_eq!(rates.last(), Some(&need), "et tout revient");
     }
 
     #[test]
