@@ -39,6 +39,14 @@ pub const SDL_CONTROLLERBUTTONDOWN: u32 = 0x651;
 pub const SDL_CONTROLLERBUTTONUP: u32 = 0x652;
 pub const SDL_CONTROLLERDEVICEADDED: u32 = 0x653;
 pub const SDL_CONTROLLERDEVICEREMOVED: u32 = 0x654;
+/// Pavé tactile et capteurs d'une manette (DualSense, DualShock 4), sa batterie.
+pub const SDL_CONTROLLERTOUCHPADDOWN: u32 = 0x656;
+pub const SDL_CONTROLLERTOUCHPADMOTION: u32 = 0x657;
+pub const SDL_CONTROLLERTOUCHPADUP: u32 = 0x658;
+pub const SDL_CONTROLLERSENSORUPDATE: u32 = 0x659;
+pub const SDL_JOYBATTERYUPDATED: u32 = 0x607;
+pub const SDL_SENSOR_ACCEL: c_int = 1;
+pub const SDL_SENSOR_GYRO: c_int = 2;
 
 
 /// Touches de la Magic Remote (SDL-webOS, include/SDL_scancode.h).
@@ -149,6 +157,19 @@ impl SDL_Event {
     pub fn wheel(&self) -> (i32, i32) {
         (self.i32(16), self.i32(20))
     }
+    pub fn f32(&self, at: usize) -> f32 {
+        f32::from_ne_bytes(self.raw[at..at + 4].try_into().unwrap())
+    }
+    /// Pavé tactile d'une manette : instance, doigt, x et y de 0 à 1.
+    pub fn touchpad(&self) -> (i32, i32, f32, f32) {
+        (self.i32(8), self.i32(16), self.f32(20), self.f32(24))
+    }
+    /// Capteur : instance, type (`SDL_SENSOR_*`), mesures, horodatage en microsecondes (0 : celui de l'événement).
+    pub fn sensor(&self) -> (i32, c_int, [f32; 3], u64) {
+        let us = u64::from_ne_bytes(self.raw[32..40].try_into().unwrap());
+        let us = if us == 0 { u64::from(self.u32(4)) * 1000 } else { us };
+        (self.i32(8), self.i32(12), [self.f32(16), self.f32(20), self.f32(24)], us)
+    }
     /// Manette : identifiant (instance, ou index pour un ajout), bouton ou axe, valeur d'axe.
     pub fn pad(&self) -> (i32, u8, i16) {
         (self.i32(8), self.u8(12), self.i16(16))
@@ -213,6 +234,11 @@ unsafe extern "C" {
     pub fn SDL_GameControllerHasRumble(c: *mut SDL_GameController) -> c_int;
     /// Rapport propre à la manette (DualSense : `DS5EffectsState_t`, gâchettes adaptatives) ; SDL 2.0.16 et après.
     pub fn SDL_GameControllerSendEffect(c: *mut SDL_GameController, data: *const c_void, size: c_int) -> c_int;
+    pub fn SDL_GameControllerGetNumTouchpads(c: *mut SDL_GameController) -> c_int;
+    pub fn SDL_GameControllerHasLED(c: *mut SDL_GameController) -> c_int;
+    pub fn SDL_GameControllerSetLED(c: *mut SDL_GameController, r: u8, g: u8, b: u8) -> c_int;
+    pub fn SDL_GameControllerHasSensor(c: *mut SDL_GameController, kind: c_int) -> c_int;
+    pub fn SDL_GameControllerSetSensorEnabled(c: *mut SDL_GameController, kind: c_int, enabled: c_int) -> c_int;
     pub fn SDL_GameControllerHasRumbleTriggers(c: *mut SDL_GameController) -> c_int;
     pub fn SDL_JoystickInstanceID(j: *mut SDL_Joystick) -> i32;
     pub fn SDL_JoystickCurrentPowerLevel(j: *mut SDL_Joystick) -> c_int;

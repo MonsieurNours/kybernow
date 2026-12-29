@@ -20,7 +20,19 @@ No setting is needed. In a session, “Controller seen by games: Auto, DualSense
 | Battery | yes | yes | yes | yes |
 | HD haptics, speaker | no | no | no | depends on the driver |
 
-Mac and Windows get it through the core's controller reader; the other apps, in the next step.
+| Device | Gyroscope | Touchpad | Adaptive triggers | Light | Battery |
+|---|---|---|---|---|---|
+| Mac, Windows (the core's reader, SDL) | yes | yes | yes | yes | yes |
+| Linux, Steam Deck, Raspberry Pi (SDL) | yes | yes | yes, if SDL reads the controller through `hidraw` | yes | yes |
+| iPhone, iPad, Apple TV (GameController) | yes | yes | yes; bow, gallop and machine leave the trigger free | yes | yes |
+| Android 12 and later | yes | no: Android makes it a separate mouse | no: no interface for apps | yes | yes |
+| Android 10 and 11 | no | no | no | no | no |
+| LG TV | depends on what webOS lets SDL read, never checked | same | same | same | same |
+| Browser | no, see below | no | no | no | no |
+
+**App in the background.** On iPhone, iPad and Apple TV, the triggers and light are given back to the controller, then taken again on return: the app keeps the game's last request, which the computer would not repeat. On Android, the sensors switch off as soon as the app loses the screen or the focus, and on again on return. The battery is read again there every minute. On every device, a controller used as a mouse sends neither motions nor touchpad to the game.
+
+A DualShock 4 gives its gyroscope, touchpad and light the same way. An Xbox controller shown as a DualSense keeps what it has: its buttons and its rumble.
 
 **Sound.** A DualSense plugged in by cable is also a sound card: speaker (channels 1 and 2), HD haptics (channels 3 and 4), microphone, headphone jack. Neither uhid nor CoreHID creates a sound card.
 
@@ -37,6 +49,8 @@ The choice is made in the app, by announcing to the computer which controller to
 - **Auto**: a PlayStation controller stays a DualSense if the computer can create one; otherwise it becomes an Xbox controller, like all the others. On Windows without a driver it is therefore Xbox, which every game knows.
 - **DualSense**: every controller shows as a DualSense; on Windows without a driver, as a DualShock 4, with gyroscope, touchpad and light.
 - **Xbox**: all of them as Xbox.
+
+**The former setting** (“Xbox 360” or “Faithful”) is carried over once (`PadView::from_former`). “Xbox 360”, which was the default, becomes “Auto”. “Faithful” was a choice: it stays (`asis`), shows as “DualSense”, and a PlayStation controller remains one even on Windows without a driver.
 
 As long as an app only has the former setting (“Xbox 360” or “Faithful”), nothing changes for it. The Station says what it can do in `gamepads.dualsense` of `GET /api/stream/info`, then at the start of the session; the session's word prevails. “Auto per game” does not exist: the computer does not know in advance what a game knows.
 
