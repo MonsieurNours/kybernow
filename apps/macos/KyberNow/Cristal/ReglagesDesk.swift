@@ -141,6 +141,8 @@ struct ComputerDesk {
     var canShare = true
     var shareNote = String(localized: "Se partage depuis une session : ouvrez-la, puis « Partager » dans la barre.")
     var hostName = ""
+    /// Une session est ouverte avec cet ordinateur.
+    var inSession = false
     var freeSpace: String?
     /// Les vidéos en route vers cet appareil : ce qu'on en dit.
     var downloads: [String: String] = [:]

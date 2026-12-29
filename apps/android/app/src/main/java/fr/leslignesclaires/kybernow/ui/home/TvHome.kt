@@ -36,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -107,12 +106,17 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
     // La page suit le focus de la rangée du bas : elle remonte avec lui, et il revient au dernier bouton utilisé.
     val windows = LocalWindows.current
     var above by remember { mutableStateOf<FocusRequester?>(null) }
+    // La commande de la rangée du bas que le focus vient de quitter : une fenêtre fermée l'y ramène, et ce n'est pas « d'où l'on est descendu ».
+    var left by remember { mutableStateOf<FocusRequester?>(null) }
     var onTitle by remember { mutableIntStateOf(-1) }
     var onMain by remember { mutableStateOf(false) }
     val main = remember { FocusRequester() }
+    val second = remember { FocusRequester() }
     val target = remember { FocusRequester() }
-    BackHandler(low) { if (runCatching { above?.requestFocus() }.getOrDefault(false) != true) runCatching { main.requestFocus() } }
-    LaunchedEffect(item.id, focus, focusAt) { runCatching { (if (focus == TvFocus.Connect) main else target).requestFocus() } }
+    val up = { if (runCatching { above?.requestFocus() }.getOrDefault(false) != true) runCatching { main.requestFocus() } }
+    BackHandler(low) { up() }
+    // « Jouer » d'une console éteinte est grisé : le focus va au bouton d'à côté, jamais nulle part.
+    LaunchedEffect(item.id, focus, focusAt) { runCatching { if (!(if (focus == TvFocus.Connect) main else target).requestFocus() && focus == TvFocus.Connect) second.requestFocus() } }
     val shift by animateFloatAsState(if (low) -330f else 0f, if (still) snap() else tween(340, easing = KnTokens.Curves.out), label = "page")
     val base = if (roomy) BlockPlace(440.0, 470.0, 580.0) else BlockPlace(384.0, 326.0, 440.0)
     LaunchedEffect(low, onMain, roomy) {
@@ -126,13 +130,15 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
 
     Box(modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().graphicsLayer { translationY = shift * density }) {
-            Row(Modifier.align(Alignment.TopEnd).padding(top = 46.dp, end = 86.dp).focusGroup(), Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.align(Alignment.TopEnd).padding(top = 46.dp, end = 86.dp).stopsAtEdges(), Arrangement.spacedBy(6.dp)) {
                 TvButton(t.link("tv.home.add"), a.add, mark(TvFocus.Top, 0).command("ajout"), TvLook.Action, Icons.plus)
                 TvButton(t.link("tv.home.join"), a.join, mark(TvFocus.Top, 1).command("joindre"), TvLook.Action, Icons.code)
                 if (Available.extraDisplay) TvButton(t.link("titles.useAsDisplay.court"), a.display, mark(TvFocus.Top, 2).command("ecran"), TvLook.Action, Icons.ecranplus, label = t.link("titles.useAsDisplay.menu"))
                 TvButton(t.link("tv.home.settings"), a.settings, mark(TvFocus.Top, 3).command("reglages"), TvLook.Action, Icons.reglages)
             }
-            Column(Modifier.offset(if (roomy) 830.dp else 706.dp, if (roomy) (if (silent) 220.dp else 300.dp) else if (silent) 112.dp else 136.dp).width(if (roomy) 994.dp else 1118.dp)) {
+            Column(Modifier.offset(if (roomy) 830.dp else 706.dp, if (roomy) (if (silent) 220.dp else 300.dp) else if (silent) 112.dp else 136.dp).width(if (roomy) 994.dp else 1118.dp)
+                // Au bord des boutons, on s'arrête : à gauche du premier, le focus tombait dans la rangée du bas.
+                .stopsAtEdges()) {
                 Row(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                     StateDot(item.dot, 32f)
                     KText(item.state, KnStyle.body(32f, 620))
@@ -142,7 +148,7 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
                 TvWake(item)
                 Row(Modifier.padding(top = if (silent) 20.dp else 34.dp).focusGroup(), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
                     item.primary?.let { TvButton(it.title, it.go, Modifier.focusRequester(main).command("connecter"), if (it.plain) TvLook.Outline else TvLook.Primary, it.icon, enabled = it.enabled, onFocus = { f -> onMain = f && !it.plain }) }
-                    item.second?.let { TvButton(it.title, it.go, mark(TvFocus.Computer).command("ordinateur"), icon = it.icon, enabled = it.enabled) }
+                    item.second?.let { TvButton(it.title, it.go, mark(TvFocus.Computer).focusRequester(second).command("ordinateur"), icon = it.icon, enabled = it.enabled) }
                 }
                 if (item.wake == null && item.profile != null) Row(Modifier.padding(top = 20.dp).offset(x = (-4).dp).focusGroup().semantics { contentDescription = t.link("home.profileLabel") }, Arrangement.spacedBy(4.dp)) {
                     profiles(item.profile).forEach { (i, name) -> TvButton(name, { a.profile(i) }, mark(TvFocus.Profile, i), TvLook.Choice, active = i == item.profile) }
@@ -159,11 +165,12 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
                     Modifier.padding(top = 14.dp).offset(x = (-16).dp).wrapContentWidth(Alignment.Start, unbounded = true).graphicsLayer { translationX = -slid * density }
                         .onFocusChanged { low = it.hasFocus }
                         .focusProperties {
-                            onEnter = { above = windows?.last }
+                            onEnter = { if (windows?.last !== left) above = windows?.last }
                             // Au bout de la rangée, on s'arrête : à droite du dernier, le focus partait en haut de la page.
                             onExit = {
+                                left = windows?.last
                                 when (requestedFocusDirection) {
-                                    FocusDirection.Up -> above?.requestFocus()
+                                    FocusDirection.Up -> up()
                                     FocusDirection.Left, FocusDirection.Right, FocusDirection.Down -> cancelFocusChange()
                                     else -> {}
                                 }
@@ -181,6 +188,10 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
         Box(Modifier.align(Alignment.BottomEnd).padding(end = 86.dp, bottom = 30.dp)) { TvLegend(hold = if (onTitle >= 0 && !solo) t.link("titles.maintenir") else null) }
     }
 }
+
+/** Une rangée de boutons : au bout, à gauche comme à droite, le focus ne bouge pas. */
+private fun Modifier.stopsAtEdges() =
+    focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Left || requestedFocusDirection == FocusDirection.Right) cancelFocusChange() } }.focusGroup()
 
 @Composable
 private fun TvWake(item: StageItem) {

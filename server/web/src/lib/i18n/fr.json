@@ -15,8 +15,10 @@
       "openAnyway": "Ouvrir quand même",
       "lent": "Prêté à {name}",
       "lentUntil": "Prêté à {name} jusqu’à {time}",
-      "lentText": "Un ordinateur prêté ne se reprend pas d’ici.",
-      "nothingKept": "Ce navigateur ne garde rien : vos choix valent jusqu’à la fermeture de cet onglet.",
+      "lentText": "Un ordinateur prêté ne s’ouvre pas d’ici. Il reviendra sur cette page une fois rendu.",
+      "signOut": "Sur un ordinateur partagé, déconnectez-vous aussi de votre compte, dans « Vos ordinateurs ».",
+      "shared": "Cette page ne garde rien. Sur un ordinateur partagé, déconnectez-vous aussi de votre compte en partant.",
+      "nothingKept": "Cette page ne garde rien : vos choix valent jusqu’à la fermeture de cet onglet.",
       "noShare": "Aucun partage n’est ouvert sur cet ordinateur.",
       "cannotRead": "Ce navigateur ne sait pas lire l’image de cet ordinateur. Ouvrez-le avec KyberNow Link.",
       "idle": "Sans un geste de votre part, il faudra de nouveau votre clé."
@@ -208,6 +210,10 @@
     "error": "Erreur {status}",
     "unreachable": "La Station ne répond pas. Nouvel essai dans un instant…",
     "language": "Langue",
+    "sounds": "Sons de l'interface",
+    "soundsHelp": "Vous pouvez les couper à tout moment.",
+    "general": "Général",
+    "soundsAdmin": "Deux coups quand quelqu'un demande l'accès, si personne n'est en session. Pour ce navigateur.",
     "langAuto": "Auto",
     "langFr": "Français",
     "langEn": "English"
@@ -447,7 +453,7 @@
       "pyrowaveNo": {
         "station": "{name} ne propose pas PyroWave.",
         "off": "PyroWave est coupé sur {name} : Admin, Dépannage, « Réglages avancés ».",
-        "card": "La carte graphique de {name} ne convient pas à PyroWave.",
+        "card": "La carte graphique de {name}, ou son pilote Vulkan, ne convient pas à PyroWave.",
         "tool": "{name} n'a pas pu vérifier sa carte graphique pour PyroWave. Réinstallez ou mettez à jour sa Station.",
         "probing": "Vérification de PyroWave dans ce navigateur…",
         "file": "Le décodeur PyroWave ne s'est pas chargé. Rechargez la page.",

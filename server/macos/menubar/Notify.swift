@@ -8,6 +8,7 @@ import UserNotifications
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private let center = UNUserNotificationCenter.current()
     private var shown: Set<String> = []
+    private var knocked: Date?
     private var categories: [String: UNNotificationCategory] = [:]
     /// La demande du bouton touché, ou celle d'un clic sur la notification.
     var onOrder: ((JSON) -> Void)?
@@ -53,7 +54,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         content.title = notice["title"] as? String ?? ""
         content.body = notice["text"] as? String ?? ""
         content.categoryIdentifier = kind
-        content.sound = .default
+        // « Toc toc » pour une demande, une fois, trois secondes d'écart au moins ; les autres avis sont muets (docs/sons.md).
+        if notice["knock"] as? Bool == true, knocked.map({ Date().timeIntervalSince($0) >= 3 }) ?? true {
+            content.sound = UNNotificationSound(named: UNNotificationSoundName("knock.wav"))
+            knocked = Date()
+        }
         content.userInfo = ["orders": jsonText([notice["open"] ?? NSNull()] + buttons.map { $0["cmd"] ?? NSNull() })]
         center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }

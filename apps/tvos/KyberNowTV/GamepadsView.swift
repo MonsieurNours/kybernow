@@ -46,7 +46,7 @@ struct GamepadsView: View {
         }
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .ignoresSafeArea()
-        .defaultFocus($focus, .slot(0))
+        .tvArrives($focus, .slot(0))
         .onAppear { pads.monitoring = true }
         .onDisappear { pads.monitoring = false }
         .onExitCommand { close() }

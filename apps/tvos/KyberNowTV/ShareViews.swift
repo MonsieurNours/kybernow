@@ -108,7 +108,7 @@ struct JoinView: View {
         }
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .ignoresSafeArea()
-        .defaultFocus($focus, .digit(1))
+        .tvArrives($focus, .digit(1))
         .onExitCommand { leave() }
         .onAppear {
             // Le rappel ne retient que l'app : en capturant la vue, qui tient
@@ -350,7 +350,7 @@ struct InviteAddView: View {
         }
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .ignoresSafeArea()
-        .defaultFocus($focus, .password)
+        .tvArrives($focus, .password)
         .onExitCommand { leave() }
         .onAppear {
             // Le rappel ne retient que l'app : en capturant la vue, qui tient

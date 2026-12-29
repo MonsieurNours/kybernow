@@ -32,7 +32,6 @@ import fr.leslignesclaires.kybernow.model.PadLink
 import fr.leslignesclaires.kybernow.model.Mic
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import java.util.concurrent.atomic.AtomicLong
 
@@ -550,6 +549,19 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
             if (!p.onScreen) padTimes.rumbleAsked()
             gamepads.rumble(p.deviceId, large, small, durationMs)
         }
+    }
+
+    /** Capteurs et lumière des manettes (docs/dualsense.md) : posé par l'activité, qui tient la session. */
+    @Volatile var padExtras: fr.leslignesclaires.kybernow.model.PadExtras? = null
+
+    override fun onPadLight(pad: Int, color: Int) {
+        val p = gamepads.pads.value.firstOrNull { it.slot == pad && !it.onScreen } ?: return
+        padExtras?.light(p.deviceId, color)
+    }
+
+    override fun onPadMotion(pad: Int, wanted: Boolean) {
+        val p = gamepads.pads.value.firstOrNull { it.slot == pad && !it.onScreen } ?: return
+        padExtras?.wanted(p.deviceId, wanted)
     }
 
     override fun onKeyboard(keys: String) {

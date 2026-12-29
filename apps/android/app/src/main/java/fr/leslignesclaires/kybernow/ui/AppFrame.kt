@@ -1,8 +1,10 @@
 package fr.leslignesclaires.kybernow.ui
 
 import android.app.Activity
+import android.app.UiModeManager
 import android.content.Context
 import android.database.ContentObserver
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -13,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,13 +34,25 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** « Apparence » : comme le système, claire ou sombre ; propre à cet appareil. Sans effet à la télé, toujours sombre. */
-class AppearanceStore(context: Context) {
+class AppearanceStore(private val context: Context) {
     private val prefs = context.getSharedPreferences("apparence", Context.MODE_PRIVATE)
     private val state = MutableStateFlow(Appearance.entries.firstOrNull { it.name == prefs.getString("theme", null) } ?: Appearance.SYSTEM)
     val current = state.asStateFlow()
     fun set(a: Appearance) {
         prefs.edit().putString("theme", a.name).apply()
         state.value = a
+        tellSystem(a)
+    }
+
+    /**
+     * Android 12 et après : le système retient ce choix, et montre l'image du démarrage au même thème que l'app. Avant, elle
+     * suit le thème du système. [set] le dit à chaque changement ; au lancement, un choix d'une version d'avant.
+     */
+    fun tellSystem(a: Appearance = state.value) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        context.getSystemService(UiModeManager::class.java)?.setApplicationNightMode(
+            when (a) { Appearance.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO; Appearance.LIGHT -> UiModeManager.MODE_NIGHT_NO; Appearance.DARK -> UiModeManager.MODE_NIGHT_YES },
+        )
     }
 }
 

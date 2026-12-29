@@ -6,7 +6,6 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import fr.leslignesclaires.kybernow.core.FormFactor
 import fr.leslignesclaires.kybernow.core.StationBanner
 import fr.leslignesclaires.kybernow.core.StationOffer
@@ -17,7 +16,9 @@ import fr.leslignesclaires.kybernow.model.Screen
 import fr.leslignesclaires.kybernow.model.ScreenMode
 import fr.leslignesclaires.kybernow.ui.HostStatus
 import fr.leslignesclaires.kybernow.ui.KnTheme
+import fr.leslignesclaires.kybernow.ui.AppFrame
 import fr.leslignesclaires.kybernow.ui.NoticeEntry
+import fr.leslignesclaires.kybernow.ui.cristal.Appearance
 import fr.leslignesclaires.kybernow.ui.StationAction
 import fr.leslignesclaires.kybernow.ui.StationNotice
 import fr.leslignesclaires.kybernow.ui.StationNoticeActions
@@ -151,10 +152,10 @@ class StationOfferUiTest {
         val updated = mutableListOf<String>()
         var closed = 0
         show(FormFactor.TABLET) {
-            StationNoticePanel(
+            AppFrame(FormFactor.TABLET, Appearance.DARK) { StationNoticePanel(
                 StationNotice("0.11.3", listOf(NoticeEntry("a", "Atelier", "0.11.3"))), emptyMap(),
                 StationNoticeActions(update = { id, _ -> updated += id }, updateAll = {}, close = { closed++ }),
-            )
+            ) }
         }
         rule.onNodeWithText("Atelier a aussi une mise à jour").assertExists()
         rule.onNodeWithText("Mettre à jour la Station").performClick()
@@ -167,10 +168,10 @@ class StationOfferUiTest {
     fun avis_plusieurs_stations_puis_fermer() {
         val entries = listOf(NoticeEntry("a", "Atelier", "0.11.3"), NoticeEntry("b", "Salon", "0.11.3"))
         show(FormFactor.TABLET) {
-            StationNoticePanel(
+            AppFrame(FormFactor.TABLET, Appearance.DARK) { StationNoticePanel(
                 StationNotice("0.11.3", entries, updated = setOf("a", "b")), emptyMap(),
                 StationNoticeActions(update = { _, _ -> }, updateAll = {}, close = {}),
-            )
+            ) }
         }
         rule.onNodeWithText("Vos Stations aussi ont une mise à jour").assertExists()
         rule.onNodeWithText("Fermer").assertExists()

@@ -8,6 +8,7 @@ import { leftText } from '../lib/lend'
 import { lend as lendApi, leaveLend, LendRefusal, type BorrowAnswer, type BorrowPending, type LendBeat } from './backend'
 import { isIsolated } from './device'
 import { supportedCodecs } from './engine'
+import { play } from '../lib/sounds.svelte'
 import { lendTarget, type HeartbeatResult } from './heartbeat-call'
 import { SessionIdle } from './idle.svelte'
 import { borrowCaps, clearActive, lendEndText, lendNoticeText, lendRefusalText, markActive, type BorrowStart } from './lend'
@@ -95,7 +96,7 @@ export class Borrowing {
   private ended(end: NonNullable<LendBeat['end']>, text = lendEndText(end, this.host)) {
     this.over = true
     clearActive()
-    this.s.fail(text)
+    this.s.fail(text, '', false)
   }
 
   /**
@@ -157,6 +158,7 @@ export class Borrowing {
         const text = lendRefusalText(e, this.host || null)
         clearActive()
         if (!this.opened) {
+          play('snag')
           s.ended = true
           s.lendEnd(text, false)
         } else {
@@ -168,6 +170,7 @@ export class Borrowing {
       }
       if (!answer || s.stale(gen)) return
       this.answer = answer
+      if (this.asked) play('key')
     }
     this.opened = true
     s.phase = 'preparing'

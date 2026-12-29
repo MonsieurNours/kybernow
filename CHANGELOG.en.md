@@ -6,6 +6,8 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 
 ## Next version
 
+- **Apple TV: a new home, with your games and apps.** Under the computer you pick, the game you left off, your favourites and the last ones opened: OK opens the session and starts it, holding OK makes it a favourite. If the computer is asleep, the app wakes it first. The connection shows its steps, and the screen opens as soon as the picture is there. A failure says what to check and what to do. The app also has its new icon and its new picture at the top of the Home Screen.
+- **Apple TV: one code, for the computer you choose.** To add a computer with a code, you choose it first: it alone gets the request. If it is declined or expires, the app says why, and only sends another when you ask.
 - **Sound is there from the start, in every session.** It was sometimes missing from beginning to end, until you reconnected. Updating either the app or the Station is enough; for your guests, update the Station.
 - **Sound no longer starts late.** When a session got off to a bad start, it could lag behind the picture until the end. Updating the app is enough.
 - **Sound follows when you change output mid-session.** A change could go unnoticed, and the sound came out wrong or from the wrong speakers. Updating the app is enough.
@@ -30,6 +32,7 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 - **Statistics: the computer's times and the latency show again** when they stayed empty (“0% of frames”).
 - **Android: a “Controller” line in Statistics** shows the time the device adds to your commands.
 - **Linux Station: the mouse wheel and two-finger scrolling respond.** On recent systems, Fedora 45 first among them, nothing scrolled, from any device. The touchpad now scrolls smoothly instead of jumping notch by notch. Updating the Station is enough.
+- **Your whole DualSense in the computer's games.** With a Mac or Linux Station, the gyroscope, touchpad, adaptive triggers and light work as if the controller were plugged into it. With a Windows PC, choose “DualSense” in “Controller seen by games”: gyroscope, touchpad and light, without the adaptive triggers. On Android, the gyroscope and the light (Android 12 and later). Update the app and the Station. Written without having been tried with a real controller, nor in a game: tell us what you see.
 - **Linux Station: a PlayStation controller's buttons are right in more games.** In some, cross came as square. Just update the Station.
 - **Linux Station: clicks land where you aim, with their key.** A quick click or tap could go to the pointer's previous place, and Ctrl + click arrive as a plain click. Updating the Station is enough.
 - **A click no longer goes to the old place when the network struggles.** In every app, the pointer's last position now goes along with the click. Updating the app is enough.

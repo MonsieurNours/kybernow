@@ -73,6 +73,11 @@ import SwiftUI
     static func follow(_ app: AppModel) async {
         let s = SessionController(host: app.store.ordered.first!, store: app.store, opening: .first(home: nil)) { _ in }
         s.demoHeadless()
+        // L'heure n'avance que quand l'essai le dit : un Mac chargé n'y change rien.
+        var time = 100.0
+        s.followClock.now = { time }
+        s.followClock.rest = { try? await Task.sleep(for: .milliseconds(2)) }
+        func until(_ ok: () -> Bool) async { for _ in 0 ..< 2000 where !ok() { try? await Task.sleep(for: .milliseconds(5)) } }
         let size = CGSize(width: 1280, height: 720), slow = "Sur cet ordinateur, changer de taille prend quelques secondes."
         s.show(follow: FollowShown(kind: .offer, text: slow))
         await show(s, size, snapshot: "fenetre-proposee")
@@ -102,18 +107,34 @@ import SwiftUI
         await show(s, size) {
             s.trialPad("a")
             expect(s.followShown != nil, "à la manette aussi, trop tôt ne compte pas")
-            try? await Task.sleep(for: .milliseconds(600))
+            time += 0.6
             s.trialPad("a")
             expect(s.followShown == nil, "« Garder » choisi à la manette")
         }
         s.trialPad("combo")
+        // La taille de la fenêtre qu'on tire, tant qu'une question attend.
+        s.resizing((1860, 920))
+        expect(s.followSize == LinkFormat.dims(1860, 920), "la taille pendant le geste : \(s.followSize ?? "rien")")
+        s.show(follow: FollowShown(kind: .question, text: "…"))
+        s.resizing(nil)
+        try? await Task.sleep(for: .seconds(1.8))
+        expect(s.followSize != nil, "elle reste avec la question")
+        s.answerFollow(false)
+        expect(s.followSize == nil, "et s'en va avec la réponse")
         // Le temps passé : rien ne change, la commande reste dans le panneau.
         s.show(follow: FollowShown(kind: .question, text: Ecran.session("taille.theGameChangesResolutionIt")))
-        try? await Task.sleep(for: .seconds(FollowShown.questionTime + 1.5))
+        // La barre se referme : l'avis est de nouveau vu, et son temps compte.
+        await until { s.noticeShown?.id == "follow.question" }
+        try? await Task.sleep(for: .milliseconds(50))
+        time += FollowShown.questionTime - 1
+        try? await Task.sleep(for: .milliseconds(50))
+        expect(s.noticeShown?.id == "follow.question", "neuf secondes après, la question est encore là")
+        time += 1.5
+        await until { s.noticeShown == nil }
         expect(s.noticeShown == nil && s.followShown?.kind == .question && s.pictureFacts.fit != nil, "sans réponse, elle s'efface et reste dans le panneau Image")
         s.show(follow: nil)
         s.show(follow: FollowShown(kind: .question, text: Ecran.session("taille.theGameChangesResolutionIt")))
-        try? await Task.sleep(for: .milliseconds(600))
+        time += 0.6
         s.noticeShown?.actions.first?.run()
         expect(s.followShown == nil && s.noticeShown == nil, "une demi-seconde après, il compte")
     }

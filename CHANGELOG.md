@@ -7,6 +7,8 @@ console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
 ## Prochaine version
 
+- **Apple TV : un nouvel accueil, avec vos jeux et vos apps.** Sous l'ordinateur choisi, le jeu que vous reprenez, vos favoris et les derniers ouverts : OK ouvre la session et le lance, OK maintenu le met en favori. Si l'ordinateur dort, l'app le réveille d'abord. La connexion montre ses étapes, et l'écran s'ouvre dès que l'image est là. Un échec dit quoi vérifier et quoi faire. L'app a aussi sa nouvelle icône et sa nouvelle image en haut de l'écran d'accueil.
+- **Apple TV : un code, pour l'ordinateur que vous choisissez.** Pour ajouter un ordinateur par code, vous le choisissez d'abord : lui seul reçoit la demande. Refusée ou expirée, elle dit pourquoi, et n'en renvoie une autre que si vous le demandez.
 - **Le son est là dès le début, à chaque session.** Il manquait parfois du début à la fin, jusqu'à ce que vous vous reconnectiez. Mettre à jour l'app ou la Station suffit ; pour vos invités, mettez à jour la Station.
 - **Le son ne prend plus de retard au départ.** Quand la session commençait mal, il pouvait rester en retard sur l'image jusqu'à la fin. Il suffit de mettre à jour l'app.
 - **Le son suit quand vous changez de sortie en pleine session.** Un changement pouvait passer inaperçu, et le son sortait mal ou par les mauvaises enceintes. Il suffit de mettre à jour l'app.
@@ -31,6 +33,7 @@ console de l'ordinateur et l'app Mac les affichent avant d'installer.
 - **Statistiques : les temps de l'ordinateur et la latence s'affichent de nouveau** quand ils restaient vides (« 0 % des images »).
 - **Android : une ligne « Manette » dans les Statistiques** montre le temps que l'appareil ajoute à vos commandes.
 - **Station Linux : la molette et le défilement à deux doigts répondent.** Sur les systèmes récents, Fedora 45 en tête, rien ne défilait, depuis aucun appareil. Le pavé tactile défile maintenant en douceur, au lieu de sauter de cran en cran. Il suffit de mettre à jour la Station.
+- **Votre DualSense entière dans les jeux de l'ordinateur.** Face à une Station Mac ou Linux, le gyroscope, le pavé tactile, les gâchettes adaptatives et la lumière marchent comme si la manette y était branchée. Face à un PC Windows, choisissez « DualSense » dans « Manette vue par les jeux » : gyroscope, pavé tactile et lumière, sans les gâchettes adaptatives. Sur Android, le gyroscope et la lumière (Android 12 et après). Mettez à jour l'app et la Station. Écrit sans avoir été essayé avec une vraie manette, ni dans un jeu : dites-nous ce que vous voyez.
 - **Station Linux : les boutons d'une manette PlayStation tombent juste dans plus de jeux.** Dans certains, croix arrivait comme carré. Il suffit de mettre à jour la Station.
 - **Station Linux : le clic tombe où vous visez, avec sa touche.** Un clic ou un toucher rapide pouvait partir à la place précédente du pointeur, et Ctrl + clic arriver en clic simple. Il suffit de mettre à jour la Station.
 - **Un clic ne part plus à l'ancienne place quand le réseau peine.** Dans toutes les apps, la dernière position du pointeur accompagne maintenant le clic. Il suffit de mettre à jour l'app.
