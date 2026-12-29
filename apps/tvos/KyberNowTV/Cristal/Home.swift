@@ -43,10 +43,7 @@ struct TVHome: View {
     private var shelf: TitleStore.Shelf? { board.shelf }
     private var withTitles: Bool { shelf != nil }
     /// Une fenêtre ou une question est ouverte devant : l'accueil ne réclame rien.
-    private var covered: Bool {
-        app.allTitles != nil || auto.panel != nil || app.accountMenu || app.removing != nil || app.signingOut != nil || welcome.away != nil
-            || app.store.stationConfirm != nil || app.store.stationNotice != nil
-    }
+    private var covered: Bool { app.homeCovered }
 
     var body: some View {
         if let hero = board.hero {
