@@ -2905,6 +2905,15 @@ pub struct App {
     pub welcome: crate::welcome::WelcomeUi,
 }
 
+/// L'app ne cherche rien sur le réseau : ni ordinateur, ni console. Pour tout essai chez quelqu'un, dont les ordinateurs ne
+/// doivent rien recevoir. La vitrine du banc et les captures n'ont, elles, aucun code de réseau.
+pub fn hidden_network() -> bool {
+    hides_network(std::env::var("KYBERNOW_NO_DISCOVERY").ok().as_deref())
+}
+fn hides_network(v: Option<&str>) -> bool {
+    v.is_some_and(|v| !matches!(v.trim(), "" | "0"))
+}
+
 impl App {
     /// L'app prend tous les écrans de l'appareil : interface de bureau, hors
     /// KyberNow Link OS (le Steam Deck, le salon et l'OS restent sur un écran).
@@ -8897,6 +8906,12 @@ pub(crate) mod tests {
     /// Une session finie sur une erreur garde son message dans sa fenêtre jusqu'à « Fermer », mais le cœur l'a
     /// désinscrite : elle ne compte plus pour la limite de quatre, ni pour « Afficher » (on peut se reconnecter à
     /// cet ordinateur), ni pour le seuil de « Garder le son » (deux sessions en cours).
+    #[test]
+    fn un_essai_ne_cherche_rien_sur_le_reseau() {
+        assert!(hides_network(Some("1")) && hides_network(Some("oui")));
+        assert!(!hides_network(None) && !hides_network(Some("0")) && !hides_network(Some("")));
+    }
+
     #[test]
     fn a_failed_session_no_longer_counts() {
         let mut app = desk();
