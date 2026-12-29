@@ -48,9 +48,9 @@ A name and an identifier announced by the app prove nothing, and one account can
 - It is the key the app already has ([droits.en.md](droits.en.md), “With a KyberNow account”). Here it serves with every account, the computer's own ones included.
 - The Station gives a challenge, valid for 10 minutes. The app signs: a context of this feature's own, the Station's fingerprint, the challenge, a number that goes up, the route and the content's hash. A call played again, or shown to another Station, is refused.
 - A wait, a request, a consent and a token belong to the key **and** the account. Two devices on one account are two devices.
-- The name shown is the one the Station knows. Two identical names, or a key never seen under that name: the device's code (“KQ7M-4XPA”) shows next to it.
+- The name shown is the one the Station knows. The device's code (“KQ7M-4XPA”) shows next to it **as long as no consent exists between the two**, and always when two names are identical or the account is shared. If the account is not the same, the person's name shows too: “iPad (Max, KQ7M-4XPA)”.
 - Without a proven key, the device does not appear and asks for nothing.
-- **The device in session** proves it too: `prepare` gives it `near_session`, which it sends back once with its key. A name, an identifier or the same account are not enough.
+- **The device in session** proves it too: `prepare` gives it `near_session`, which it sends back once with its key. A name, an identifier or the same account are not enough. The first proven key stays the session's until it ends, and `near_session` is no longer given afterwards. A session that has been asked to end counts until it really ends.
 
 ### Who appears
 
@@ -82,7 +82,9 @@ A device that came by an invitation, a guest of a share and a friend borrowing t
 - “Always accept” records it, “Accept once” does not. Both devices see it and can remove it in their settings, and so can Admin.
 - **On the device**, the app keeps for itself who it said yes to: this computer (its fingerprint) **and** this requester. It only serves not to ask again, and only if the Station keeps the consent too; the Station takes no account of it.
 - Computer reinstalled, app reinstalled, account changed, device removed: the key or the fingerprint is no longer the same, the consent is erased, never carried over.
-- One request at a time between two devices, 60 s to answer. After a refusal: 15 s, then 1 min, then 5 min before asking again. “Stop asking” ends this device's requests until it is allowed again in the settings.
+- One request at a time between two devices, 60 s to answer. After a refusal: 15 s, then 1 min, then 5 min before asking again. After a request that was cancelled or left unanswered: 5 s, then 15 s, 1 min and 5 min. A yes resets everything. “Stop asking” ends this device's requests until it is allowed again in the settings.
+- **Between two different accounts, refusals, waits and “Stop asking” apply to every device of the account**, not only the one that asked.
+- Each account keeps at most 16 devices present, 8 requests under way and 60 consents; beyond that its own oldest one goes, never someone else's. A “Stop asking” is never erased to make room.
 
 ### The token
 
@@ -117,7 +119,7 @@ The answer of `near`:
 | Field | Meaning |
 |---|---|
 | `tag` | to send back with the next call |
-| `ask` | the request received: `id`, `what`, `place`, `from` (`id`, `name`, and `code` when the name is not enough; `null`: the person at the computer), `adds` (another device wants to become a display during my session), `known` (the Station already keeps this consent), `expires_in` |
+| `ask` | the request received: `id`, `what`, `place`, `from` (`id`, `name`, and `code` and `person` when the name is not enough; `null`: the person at the computer), `adds` (another device wants to become a display during my session), `known` (the Station already keeps this consent), `expires_in` |
 | `asked` | its own requests: `state` (`waiting`, `accepted`, `open`, `ended`), `end`, and `ticket` for the receiving device |
 | `receiving` | the requests whose picture it receives |
 | `watched` | for the device in session: who is watching live, or getting ready to take over |

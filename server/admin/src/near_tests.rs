@@ -5,7 +5,7 @@ const ALL: [What; 5] = [What::Screen, What::Session, What::Bring, What::Live, Wh
 fn device(id: &str, user: &str) -> Arrival {
     let party = Party { id: id.into(), user: user.into(), entry: None, away: false };
     let screen = Some(Size { width: 2752, height: 2064, refresh: 120, hdr: false });
-    Arrival { party, name: format!("Nom de {id}"), code: format!("CODE-{id}"), shared: false, kind: "tablet".into(), screen, can: ALL.to_vec() }
+    Arrival { party, name: format!("Nom de {id}"), code: format!("CODE-{id}"), shared: false, person: Some(format!("Personne {user}")), kind: "tablet".into(), screen, can: ALL.to_vec() }
 }
 
 /// Un iPad et un Mac de Léa, un téléphone de Max ; leur app est ouverte.
@@ -78,7 +78,28 @@ fn un_compte_partage_ne_se_montre_pas() {
     assert!(ids(&n.news(Some("un"), &[What::Screen], true, t)).is_empty());
     let all = n.news(None, &[What::Screen], true, t);
     assert_eq!(all["devices"][0]["code"], "CODE-deux", "devant l'ordinateur, avec son code : {all}");
-    assert_eq!(home(t).news(None, &[What::Screen], true, t)["devices"][0].get("code"), None, "un nom qui suffit : pas de code");
+}
+
+/// Le code, tant qu'aucun accord n'existe avec cet appareil ; la personne,
+/// quand le compte est différent.
+#[test]
+fn un_appareil_pas_encore_accepte_montre_son_code() {
+    let t = Instant::now();
+    let n = home(t);
+    let from = |to: &str| n.news(Some(to), &[], false, t)["ask"]["from"].clone();
+    let a = n.ask(wish(What::Screen, Some("max"), None), &held("mac"), t).unwrap();
+    assert_eq!(from("mac"), json!({ "id": "max", "name": "Nom de max", "code": "CODE-max", "person": "Personne max" }));
+    n.answer(&id(&a), "mac", Reply::Always, 1, t).unwrap();
+    n.stop(&id(&a), Some("max"), t);
+    let a = n.ask(wish(What::Screen, Some("max"), None), &held("mac"), t).unwrap();
+    assert_eq!(from("mac"), json!({ "id": "max", "name": "Nom de max", "person": "Personne max" }), "l'accord existe");
+    n.stop(&id(&a), Some("max"), t);
+    // Un des siens : son code la première fois, jamais la personne.
+    let a = n.ask(wish(What::Screen, Some("mac"), Some("ipad")), &Holder::Nobody, t).unwrap();
+    assert_eq!(from("ipad"), json!({ "id": "mac", "name": "Nom de mac", "code": "CODE-mac" }));
+    n.answer(&id(&a), "ipad", Reply::Never, 1, t).unwrap();
+    let list = n.news(Some("ipad"), &[What::Screen], true, t);
+    assert_eq!(list["devices"][0]["code"], "CODE-mac", "« Ne plus demander » n'est pas un accord : {list}");
 }
 
 #[test]
@@ -364,4 +385,81 @@ fn l_etat_reste_borne() {
         n.arrive(device(&format!("d{i}"), "lea"), t);
     }
     assert_eq!(n.inner.lock().unwrap().devices.len(), MAX_DEVICES);
+}
+
+/// Un compte ne prend pas la place d'un autre, et « Ne plus demander » reste.
+#[test]
+fn chaque_compte_garde_sa_place() {
+    let t = Instant::now();
+    let n = home(t);
+    let a = n.ask(wish(What::Screen, Some("ipad"), Some("mac")), &Holder::Nobody, t).unwrap();
+    n.answer(&id(&a), "mac", Reply::Never, 1, t).unwrap();
+    let present = |id: &str| n.inner.lock().unwrap().devices.contains_key(id);
+    for i in 0..60 {
+        n.arrive(device(&format!("autre-{i}"), "max"), t + Duration::from_millis(1));
+    }
+    assert!(present("mac") && present("ipad"), "les appareils de Léa sont toujours là");
+    for i in 0..201 {
+        let now = t + Duration::from_millis(10 + i);
+        let (x, y) = (format!("x{i}"), format!("y{i}"));
+        n.arrive(device(&x, "max"), now);
+        n.arrive(device(&y, "max"), now + Duration::from_micros(1));
+        let a = n.ask(wish(What::Screen, Some(&x), Some(&y)), &Holder::Nobody, now).unwrap();
+        n.answer(&id(&a), &y, Reply::Always, 1, now).unwrap();
+        n.stop(&id(&a), Some(&x), now);
+    }
+    let kept = n.consents(Some("mac"));
+    assert_eq!((kept.as_array().unwrap().len(), &kept[0]["never"]), (1, &json!(true)), "{kept}");
+    assert!(n.consents(None).as_array().unwrap().len() < 100, "borné");
+}
+
+/// Un refus vaut pour tous les appareils d'un autre compte.
+#[test]
+fn un_refus_vaut_pour_le_compte() {
+    let t = Instant::now();
+    for (reply, wanted) in [(Reply::No, No::TooSoon), (Reply::Never, No::Never)] {
+        let n = home(t);
+        n.arrive(device("max-2", "max"), t);
+        let a = n.ask(wish(What::Screen, Some("max"), None), &held("mac"), t).unwrap();
+        n.answer(&id(&a), "mac", reply, 1, t).unwrap();
+        assert_eq!(n.ask(wish(What::Screen, Some("max-2"), None), &held("mac"), t), Err(wanted));
+        // Les siens ne sont pas concernés.
+        assert!(n.ask(wish(What::Screen, Some("ipad"), None), &held("mac"), t).is_ok());
+    }
+}
+
+/// Annulée ou restée sans réponse, une demande ne se refait pas tout de suite.
+#[test]
+fn une_demande_retiree_se_refait_apres_un_temps() {
+    let t = Instant::now();
+    let n = home(t);
+    let ask = |now| n.ask(wish(What::Screen, Some("max"), None), &held("mac"), now);
+    let mut shown = 0;
+    for s in 0..30 {
+        if let Ok(a) = ask(after(t, s)) {
+            shown += 1;
+            n.stop(&id(&a), Some("max"), after(t, s));
+        }
+        stay(&n, &[("mac", "lea"), ("max", "max")], after(t, s));
+    }
+    assert!((2..=3).contains(&shown), "{shown} demandes montrées en trente secondes");
+    let n = home(t);
+    n.ask(wish(What::Screen, Some("max"), None), &held("mac"), t).unwrap();
+    for s in [20, 40, 60] {
+        stay(&n, &[("mac", "lea"), ("max", "max")], after(t, s));
+    }
+    assert_eq!(n.ask(wish(What::Screen, Some("max"), None), &held("mac"), after(t, 60)), Err(No::TooSoon));
+}
+
+/// Un appareil passé au relais après son accord s'arrête avec l'accès de loin.
+#[test]
+fn une_demande_suit_le_chemin_de_l_appareil() {
+    let t = Instant::now();
+    let n = home(t);
+    let a = n.ask(wish(What::Screen, Some("ipad"), None), &Holder::Nobody, t).unwrap();
+    n.redeem(&ticket(&a), "ipad", &Holder::Nobody, |_| true, t).unwrap();
+    let mut away = device("ipad", "lea");
+    away.party.away = true;
+    n.arrive(away, t);
+    assert_eq!(n.cut(|p| p.away, false, t), 1);
 }

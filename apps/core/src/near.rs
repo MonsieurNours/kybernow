@@ -128,15 +128,16 @@ pub struct Who {
     /// Le code de l'appareil, quand son nom ne suffit pas à le reconnaître.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// À qui il est, quand son compte n'est pas celui de cet appareil.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
 }
 
 impl Who {
-    /// « iPad », ou « iPad (KQ7M-4XPA) ».
+    /// « iPad », « iPad (KQ7M-4XPA) », « iPad (Max, KQ7M-4XPA) ».
     pub fn label(&self) -> String {
-        match &self.code {
-            Some(code) => format!("{} ({code})", self.name),
-            None => self.name.clone(),
-        }
+        let more: Vec<&str> = [&self.person, &self.code].into_iter().flatten().map(String::as_str).collect();
+        if more.is_empty() { self.name.clone() } else { format!("{} ({})", self.name, more.join(", ")) }
     }
 }
 
@@ -686,8 +687,17 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn un_appareil_se_nomme_avec_ce_qu_il_faut() {
+        let label = |code: Option<&str>, person: Option<&str>| Who { id: "1".into(), name: "iPad".into(), code: code.map(Into::into), person: person.map(Into::into) }.label();
+        assert_eq!(label(None, None), "iPad");
+        assert_eq!(label(Some("KQ7M-4XPA"), None), "iPad (KQ7M-4XPA)");
+        assert_eq!(label(None, Some("Max")), "iPad (Max)");
+        assert_eq!(label(Some("KQ7M-4XPA"), Some("Max")), "iPad (Max, KQ7M-4XPA)");
+    }
+
     fn asked(from: Option<&str>) -> Asked {
-        let from = from.map(|id| Who { id: id.into(), name: format!("Nom de {id}"), code: None });
+        let from = from.map(|id| Who { id: id.into(), name: format!("Nom de {id}"), code: None, person: None });
         Asked { id: "d1".into(), what: What::Screen, place: Place::Right, from, adds: false, known: true, expires_in: 60 }
     }
 

@@ -450,9 +450,10 @@ impl Activity {
         true
     }
 
-    /// L'appareil de la session en cours : son entrée et sa clé, s'il les a prouvées.
+    /// L'appareil de la session en cours : son entrée et sa clé, s'il les a
+    /// prouvées. La première clé prouvée reste jusqu'à la fin de la session.
     pub fn owned_by(&self, device_id: &str, entry: Option<String>, key: Option<String>) {
-        if let Some(live) = self.state.lock().unwrap().live.as_mut().filter(|l| l.device_id == device_id) {
+        if let Some(live) = self.state.lock().unwrap().live.as_mut().filter(|l| l.device_id == device_id && l.key.is_none()) {
             (live.entry, live.key) = (entry, key);
         }
     }

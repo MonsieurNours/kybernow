@@ -98,22 +98,23 @@ impl Request {
     }
 }
 
-/// Le nom que la Station connaît à cet appareil, et si son compte peut servir à
-/// plusieurs personnes. Un compte créé pour un appareil, ou l'entrée d'un compte
+/// Le nom que la Station connaît à cet appareil, si son compte peut servir à
+/// plusieurs personnes, et à qui il est. Un compte créé pour un appareil, ou l'entrée d'un compte
 /// KyberNow, est à une seule ; un compte tapé à la main, on ne sait pas.
-fn known(s: &AppState, p: &Proved, claimed: &str) -> (String, bool) {
+fn known(s: &AppState, p: &Proved, claimed: &str) -> (String, bool, Option<String>) {
     if let Some(entry) = p.entry.as_deref().and_then(|id| s.accounts.entry(id)) {
         let name = if entry.device_name.is_empty() { claimed.to_string() } else { entry.device_name };
-        return (clean(&name), false);
+        return (clean(&name), false, Some(clean(&entry.name)).filter(|n| !n.is_empty()));
     }
     let own = s.rights.device_of(&p.user).is_some();
     let name = s.rights.name_of(&p.user).filter(|_| own).unwrap_or_else(|| claimed.to_string());
-    (clean(&name), !own)
+    (clean(&name), !own, (!own).then(|| clean(&p.user)))
 }
 
-/// L'appareil en session, tel que sa clé le désigne.
+/// L'appareil en session, tel que sa clé le désigne. Une fin demandée n'en est
+/// pas une : jusqu'à la vraie, c'est à lui de répondre.
 fn holder(s: &AppState) -> Holder {
-    let Some(live) = s.activity.live().filter(|l| !l.end_requested) else { return Holder::Nobody };
+    let Some(live) = s.activity.live() else { return Holder::Nobody };
     match &live.key {
         Some(key) => Holder::Known { id: party_id(&live.user, key), session: live.secret.clone() },
         None => Holder::Mute { name: live.name },
@@ -155,12 +156,12 @@ pub async fn near(State(s): State<AppState>, method: Method, OriginalUri(uri): O
     if let Some(secret) = &hello.session {
         s.activity.prove_live(&c.proved.user, secret, &c.proved.key);
     }
-    let (name, shared) = known(&s, &c.proved, &hello.device.name);
+    let (name, shared, person) = known(&s, &c.proved, &hello.device.name);
     let can = hello.can.into_iter().filter_map(|w| serde_json::from_value(w).ok()).collect();
     let screen = hello.screen.filter(|m| crate::display::Mode { width: m.width, height: m.height, refresh: m.refresh }.validate().is_ok());
     let kind = clean(hello.device.kind.as_deref().unwrap_or("other"));
     let party = Party { id: c.id.clone(), user: c.proved.user, entry: c.proved.entry, away: c.away };
-    let turn = s.near.arrive(Arrival { party, name, code: c.proved.code, shared, kind, screen, can }, Instant::now());
+    let turn = s.near.arrive(Arrival { party, name, code: c.proved.code, shared, person, kind, screen, can }, Instant::now());
     Ok(Json(wait(&s, Some((&c.id, turn)), hello.tag.as_deref(), hello.list).await))
 }
 

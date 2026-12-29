@@ -241,3 +241,40 @@ async fn couper_le_relais_n_arrete_que_ceux_qui_y_passent() {
     let ids: Vec<&str> = left["devices"].as_array().unwrap().iter().map(|d| d["id"].as_str().unwrap()).collect();
     assert_eq!(ids, [near.id()]);
 }
+
+/// La première clé prouvée est celle de la session jusqu'à sa fin.
+#[tokio::test]
+async fn la_session_garde_sa_premiere_cle() {
+    let st = ready();
+    let s = &st.s;
+    let (first, second) = (Phone::new(1, "legacy"), Phone::new(2, "legacy"));
+    let prepare = async || {
+        let body = json!({ "device": { "id": "poste", "name": "Poste" }, "virtual_display": false, "width": 1280, "height": 720, "refresh": 60 }).to_string();
+        let (code, v) = call(s, Way::Lan, &Method::POST, "/api/stream/prepare", &basic("legacy"), &body).await;
+        assert_eq!(code, StatusCode::OK, "{v}");
+        v["near_session"].as_str().map(str::to_string)
+    };
+    let of = |p: &Phone| matches!(holder(s), Holder::Known { id, .. } if id == p.id());
+    let secret = prepare().await.expect("donné à l'ouverture");
+    first.hello(s, &format!(r#","session":"{secret}""#)).await;
+    assert!(of(&first));
+    // Le même identifiant redemande son écran : la session continue, sa clé aussi.
+    assert_eq!(prepare().await, None);
+    assert!(of(&first));
+    second.hello(s, &format!(r#","session":"{secret}""#)).await;
+    assert!(of(&first));
+}
+
+/// Une fin demandée n'est pas une fin : l'appareil en session répond encore.
+#[tokio::test]
+async fn une_session_qui_finit_compte_encore() {
+    let st = ready();
+    let s = &st.s;
+    let (tab, mac) = (Phone::new(1, "added"), Phone::new(2, "trusted"));
+    let secret = session_of(s, "trusted");
+    mac.hello(s, &format!(r#","session":"{secret}""#)).await;
+    tab.hello(s, "").await;
+    s.activity.claim("id-added", "added", "Tablette");
+    let (code, v) = tab.ask(s, json!({ "what": "screen" })).await;
+    assert_eq!((code, v["state"].as_str(), v.get("ticket")), (StatusCode::OK, Some("waiting"), None), "{v}");
+}

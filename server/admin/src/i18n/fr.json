@@ -515,7 +515,7 @@
     "notThere": "KyberNow Link n'est plus ouvert sur cet appareil.",
     "unable": "Cet appareil ou cet ordinateur ne sait pas le faire.",
     "busy": "Cet appareil répond déjà à une autre demande.",
-    "tooSoon": "La demande vient d'être refusée. Réessayez un peu plus tard.",
+    "tooSoon": "Attendez un peu avant de redemander à cet appareil.",
     "unknown": "Cette demande n'est plus en attente.",
     "noSession": "La session n'est plus ouverte sur cet appareil.",
     "never": "Cet appareil ne veut plus de demandes du vôtre.",

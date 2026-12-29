@@ -1973,10 +1973,11 @@ async fn prepare_for(
 }
 
 /// Ce que l'app montre avec sa clé pour dire que cette session est la sienne
-/// (docs/ecran-en-plus.md) ; rien si la Station n'a rien à y proposer.
+/// (docs/ecran-en-plus.md) ; rien si la Station n'a rien à y proposer, ou si
+/// une clé l'a déjà prouvé.
 fn near_session(s: &AppState, user: &str, answer: &mut Value) {
     if !s.near.offered().is_empty()
-        && let Some(live) = s.activity.live().filter(|l| l.user == user)
+        && let Some(live) = s.activity.live().filter(|l| l.user == user && l.key.is_none())
     {
         answer["near_session"] = live.secret.into();
     }
