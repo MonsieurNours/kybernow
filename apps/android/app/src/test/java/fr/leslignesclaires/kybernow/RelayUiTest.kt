@@ -3,6 +3,8 @@ package fr.leslignesclaires.kybernow
 import android.app.Application
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsEnabled
@@ -422,10 +424,17 @@ class RelayUiTest {
 
     @Test
     fun byTheRelay_theStationCannotBeRestartedNorUpdated_andTheReasonIsSaid() {
-        station(HostStatus(online = true, away = true))
+        // Lue par le relais, la Station ne donne pas ce droit par ce chemin.
+        station(HostStatus(online = true, away = true, far = HostInfo("ATELIER", "Windows 11 Pro", "RTX", false, "0.90.0", true, true, StationInfo("0.90.0", StationUpdate(), false))))
         rule.onNodeWithText("Hors de chez vous, l'app ne peut ni redémarrer ni mettre à jour la Station.").assertExists()
+        rule.onNode(hasText("Redémarrer") and hasClickAction()).assertIsNotEnabled()
+    }
+
+    @Test
+    fun byTheRelay_theStationIsReadFirst() {
+        station(HostStatus(online = true, away = true))
+        rule.onNodeWithText("Recherche…").assertExists()
         rule.onNodeWithText("Redémarrer la Station").assertDoesNotExist()
-        rule.onNodeWithText("Mettre à jour la Station").assertDoesNotExist()
     }
 
     @Test

@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import fr.leslignesclaires.kybernow.BuildConfig
 import fr.leslignesclaires.kybernow.core.Core
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import fr.leslignesclaires.kybernow.KyberNowApp
@@ -234,7 +235,7 @@ fun HostSettingsScreen(model: AppModel, hostId: String, onBack: () -> Unit, onRe
     val st = status[hostId] ?: HostStatus()
     val screen = remember { Screen.of(context) }
     val hdrScreen = rememberHdrScreen()
-    val hdr = remember(host, st.info, hdrScreen) { Hdr.state(host, st.info, app.decoders, hdrScreen) }
+    val hdr = remember(host, st.known, hdrScreen) { Hdr.state(host, st.known, app.decoders, hdrScreen) }
     val vibrator = remember { fr.leslignesclaires.kybernow.session.Haptics.available(context) }
     // Écrite par le cœur : une IPv6 prend ses crochets (TRANS-36), sans ouvrir de connexion pour si peu.
     val adminUrl = remember(host.address, host.port) { Native.adminUrl(host.address, host.port) }
@@ -275,10 +276,25 @@ fun HostSettingsScreen(model: AppModel, hostId: String, onBack: () -> Unit, onRe
     val pyrowave = PyroWaveChoice.of(host, PyroWave.decodes, PyroWave.wired(context), st.away)
     val images by model.images.collectAsState()
     val test by model.autoTest.collectAsState()
-    // Les réglages de l'ordinateur lui-même, relus à chaque retour en ligne.
-    val rights = remember(st.info) { st.info?.let { ComputerRights.of(it) } }
-    val computer = remember(hostId) { ComputerModel(model.viewModelScope) { model.console(hostId) } }
+    // Les réglages de l'ordinateur lui-même, relus à chaque retour en ligne ; chez soi comme par le relais.
+    val rights = st.known?.rights
+    val computer = remember(hostId) {
+        lateinit var own: ComputerModel
+        // Un refus : ses droits ont pu changer depuis. Le verrou tombe dès que l'ordinateur se laisse relire.
+        own = ComputerModel(model.viewModelScope, { model.viewModelScope.launch { model.look(hostId); own.load() } }, { app.sessions.value > 0 }) { model.console(hostId) }
+        own
+    }
     LaunchedEffect(hostId, st.online == true, rights?.readable) { if (st.online == true && rights?.readable == true) computer.load() }
+    // De loin, l'accueil n'a demandé que la présence : la page demande le reste, et réessaie tant qu'elle n'a rien. Jamais en session.
+    suspend fun free() { app.sessions.first { it == 0 } }
+    LaunchedEffect(hostId, st.away, st.known == null) { while (st.away && st.known == null) { free(); model.look(hostId); kotlinx.coroutines.delay(10_000) } }
+    LaunchedEffect(hostId, computer.unread) { if (computer.unread != null) { kotlinx.coroutines.delay(10_000); free(); computer.unread = null; computer.load() } }
+    // Un réglage changé ailleurs, la confiance donnée dans Admin : relus au retour dans l'app.
+    var left by remember { mutableStateOf(false) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { left = true }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) {
+        if (left) { left = false; model.viewModelScope.launch { model.look(hostId); if (model.status.value[hostId]?.known?.rights?.readable == true) computer.load() } }
+    }
     HostSettingsContent(
         HostSettingsState(host, st, screen, app.decoders, adminUrl, tasks[hostId], check, vibrator = vibrator, mac = mac, hdr = hdr, pyrowave = pyrowave, microphone = app.hasMicrophone, picture = images[hostId], test = test?.takeIf { it.hostId == hostId }),
         actions, start, computer, rights,
@@ -296,10 +312,10 @@ fun HostSettingsContent(state: HostSettingsState, actions: HostSettingsActions, 
     val h = state.host
     val sections = deviceSections(state, actions) + computerSections(state, actions, computer, rights)
     val on = state.status.online == true
-    val subject = Subject(h.name, state.status.info?.os?.takeIf { it.isNotBlank() } ?: h.os.orEmpty(), if (on) Dot.On else if (state.status.online == null) Dot.Waiting else Dot.Off, if (h.tint == "glacier") KnTokens.Tint.Glacier else KnTokens.Tint.Spectre, on, cardSection(state, actions, rights))
+    val subject = Subject(h.name, state.status.known?.os?.takeIf { it.isNotBlank() } ?: h.os.orEmpty(), if (on) Dot.On else if (state.status.online == null) Dot.Waiting else Dot.Off, if (h.tint == "glacier") KnTokens.Tint.Glacier else KnTokens.Tint.Spectre, on, cardSection(state, actions, rights))
     Tinted(LocalCristal.current.with(subject.tint)) {
         Box(Modifier.fillMaxSize()) {
-            if (LocalTv.current) { val now = planned(state); TvSettings(subject, sections, actions.back, state.picture, effects(state, now), now.mbps, start?.let { it to "" } ?: aim, choosing, aim != null && aim.second.isEmpty(), state.test, actions.applyTest, actions.cancelTest, SchemeFacts(state.status.online == false, h.last, state.status.info?.station?.version.orEmpty(), fr.leslignesclaires.kybernow.BuildConfig.VERSION_NAME)) }
+            if (LocalTv.current) { val now = planned(state); TvSettings(subject, sections, actions.back, state.picture, effects(state, now), now.mbps, start?.let { it to "" } ?: aim, choosing, aim != null && aim.second.isEmpty(), state.test, actions.applyTest, actions.cancelTest, SchemeFacts(state.status.online == false, h.last, state.status.known?.station?.version.orEmpty(), fr.leslignesclaires.kybernow.BuildConfig.VERSION_NAME)) }
             else SettingsView(subject, sections, actions.back, start, Triple(t.settings("admin"), t.settings("adminT"), actions.openAdmin))
             val size = androidx.compose.ui.platform.LocalConfiguration.current
             val form = Form.of(size.screenWidthDp.dp, size.screenHeightDp.dp, LocalTv.current)

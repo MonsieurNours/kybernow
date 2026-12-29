@@ -12,6 +12,7 @@
 //! - Surveillance : une fois par jour, `crt.sh` ; un certificat émis pour ce nom
 //!   que la Station n'a pas demandé suspend « Admin à distance ».
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -28,6 +29,10 @@ use serde_json::{Value, json};
 
 use crate::acme::{self, ACME_TLS_ALPN, AccountKey};
 
+/// Certificats demandés pour un même nom, au plus, en sept jours (l'autorité en permet cinq).
+const MAX_PER_WEEK: usize = 3;
+/// Au-delà, on regarde de nouveau après ce temps.
+const WAIT_FOR_ROOM: Duration = Duration::from_secs(6 * 3600);
 /// Nouvel essai après un échec : 5 min, 15 min, 1 h, 4 h, puis toutes les 24 h.
 const BACKOFF: [Duration; 5] = [
     Duration::from_secs(5 * 60),
@@ -217,7 +222,36 @@ impl RelayTls {
             return None;
         }
         let fresh = inner.current.as_ref().is_some_and(|c| c.name == name && !c.due(unix_now()));
-        (!fresh).then_some(name)
+        drop(inner);
+        if fresh {
+            return None;
+        }
+        // L'autorité compte les certificats d'un même nom sur sept jours : bien avant sa limite, on attend.
+        if self.obtained(&name).len() >= MAX_PER_WEEK {
+            let mut inner = self.inner.lock().unwrap();
+            inner.next_try = Some(Instant::now() + WAIT_FOR_ROOM);
+            inner.reason = Some(format!("{MAX_PER_WEEK} certificats déjà obtenus en sept jours"));
+            return None;
+        }
+        Some(name)
+    }
+
+    fn obtained_path(&self) -> PathBuf {
+        self.dir.join("obtained.json")
+    }
+
+    /// Quand un certificat a été obtenu pour ce nom, ces sept derniers jours.
+    fn obtained(&self, name: &str) -> Vec<i64> {
+        let all: HashMap<String, Vec<i64>> = std::fs::read(self.obtained_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let week = unix_now() - 7 * 86_400;
+        all.get(name).into_iter().flatten().copied().filter(|t| *t > week).collect()
+    }
+
+    fn note_obtained(&self, name: &str) -> Result<()> {
+        let mut mine = self.obtained(name);
+        mine.push(unix_now());
+        crate::durable::write(&self.obtained_path(), serde_json::to_vec(&json!({ name: mine }))?)?;
+        Ok(())
     }
 
     /// `remote_tls` de `GET /api/relay` (sans `foreign`, que donnent les réglages).
@@ -301,6 +335,7 @@ impl RelayTls {
         anyhow::ensure!(current.key.keys_match().is_ok(), "le certificat reçu n'est pas pour notre clé");
         let serial = serial_of(&current.key.cert[0]).ok_or_else(|| anyhow!("numéro de série illisible"))?;
         self.note_issued(&serial)?;
+        self.note_obtained(name)?;
         write_secret(&self.cert_path(), &bundle)?;
         self.inner.lock().unwrap().current = Some(current);
         Ok(())

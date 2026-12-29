@@ -25,7 +25,8 @@ import androidx.compose.ui.unit.dp
 import fr.leslignesclaires.kybernow.R
 import fr.leslignesclaires.kybernow.core.ComputerReply
 import fr.leslignesclaires.kybernow.core.ComputerRights
-import fr.leslignesclaires.kybernow.core.ConsoleClient
+import fr.leslignesclaires.kybernow.core.ComputerLink
+import fr.leslignesclaires.kybernow.core.StationMay
 import fr.leslignesclaires.kybernow.core.WakeTarget
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
 import fr.leslignesclaires.kybernow.ui.StationAction
@@ -45,9 +46,12 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -63,14 +67,24 @@ class Video(val name: String, val at: Long, val seconds: Long, val bytes: Long)
  * et la réponse fait foi. Un refus s'affiche tel que l'ordinateur l'a écrit.
  */
 @Stable
-class ComputerModel(private val scope: CoroutineScope, private val open: () -> ConsoleClient?) {
-    /** `GET /api/computer` ; nul : pas encore lu. */
-    var all by mutableStateOf<JSONObject?>(null)
-    var devices by mutableStateOf<JSONArray?>(null)
+class ComputerModel(private val scope: CoroutineScope, private val refusal: () -> Unit = {}, private val asleep: () -> Boolean = { false }, private val open: () -> ComputerLink?) {
+    private var read by mutableStateOf<JSONObject?>(null)
+    /** Les changements partis dont la réponse n'est pas encore là : montrés tout de suite, retirés un à un. */
+    private var sent by mutableStateOf<List<Sent>>(emptyList())
+    /** `GET /api/computer` avec les changements en route ; nul : pas encore lu. */
+    var all: JSONObject?
+        get() = read?.let { o -> if (sent.isEmpty()) o else JSONObject(o.toString()).also { n -> sent.forEach { it.on(n) } } }
+        set(v) { read = v }
+    private var devicesRead by mutableStateOf<JSONArray?>(null)
+    var devices: JSONArray?
+        get() = devicesRead?.let { a -> if (sent.none { it.device != null }) a else JSONArray(a.toString()).also { n -> sent.forEach { it.onDevice(n) } } }
+        set(v) { devicesRead = v }
     var apps by mutableStateOf<JSONArray?>(null)
     var free by mutableStateOf(0L)
     var videos by mutableStateOf<List<Video>?>(null)
     var error by mutableStateOf<String?>(null)
+    /** Pourquoi rien n'a pu être lu ; la page le dit, et réessaie. */
+    var unread by mutableStateOf<String?>(null)
     var asked by mutableStateOf<Asked?>(null)
     /** Le droit a été retiré depuis : pourquoi. */
     var locked by mutableStateOf<String?>(null)
@@ -79,44 +93,56 @@ class ComputerModel(private val scope: CoroutineScope, private val open: () -> C
     /** Le téléchargement en cours : la vidéo, sa part de 0 à 1. */
     var loading by mutableStateOf<Pair<String, Float>?>(null)
     @Volatile private var stop = false
+    /** Un appel à la fois : deux changements rapprochés arrivent dans l'ordre, et la réponse du premier n'efface pas le second. */
+    private val turn = Mutex()
 
     fun load() = scope.launch {
         val c = open() ?: return@launch
-        c.use {
-            when (val r = it.computer()) { is ComputerReply.Ok -> { all = r.value as? JSONObject; locked = null }; is ComputerReply.Refused -> refused(r) }
-            if (all == null) return@use
+        turn.withLock { c.use {
+            when (val r = it.computer()) { is ComputerReply.Ok -> { all = r.value as? JSONObject; locked = null; unread = null }; is ComputerReply.Refused -> if (r.locked) locked = r.text else unread = r.text }
+            if (read == null) return@use
             ((it.computer(path = "apps/devices") as? ComputerReply.Ok)?.value as? JSONObject)?.let { o -> devices = o.optJSONArray("devices") }
             ((it.computer(path = "apps") as? ComputerReply.Ok)?.value as? JSONObject)?.let { o -> apps = o.optJSONArray("suggestions") }
             readVideos(it)
-        }
+        } }
     }
 
-    private suspend fun readVideos(c: ConsoleClient) {
+    private suspend fun readVideos(c: ComputerLink) {
         val o = (c.computer(path = "recordings") as? ComputerReply.Ok)?.value as? JSONObject ?: return
         free = o.optLong("free")
         // Celle qui s'enregistre n'est pas encore lisible.
         videos = o.optJSONArray("files")?.let { a -> List(a.length()) { a.getJSONObject(it) }.filter { f -> !f.optBoolean("in_progress") }.map { f -> Video(f.optString("name"), f.optLong("modified"), f.optLong("duration_ms") / 1000, f.optLong("size")) } }
     }
 
-    private fun refused(r: ComputerReply.Refused) { if (r.locked) locked = r.text else error = r.text }
+    /** Le droit a pu changer : l'ordinateur est relu, et le verrou se lève dès qu'il l'est de nouveau. */
+    private fun refused(r: ComputerReply.Refused) { if (r.locked) locked = r.text else error = r.text; refusal() }
 
     /** Change [body] dans la rubrique [path] ; [key] : où ranger la réponse dans [all]. */
-    fun put(path: String, body: JSONObject, method: String = "PUT", after: suspend (ConsoleClient) -> Unit = {}) {
+    fun put(path: String, body: JSONObject, method: String = "PUT", after: suspend (ComputerLink) -> Unit = {}) {
         error = null; asked = null
+        val mine = Sent(path, body)
+        if (method == "PUT") sent = sent + mine
         scope.launch {
-            val c = open() ?: return@launch
-            c.use {
-                when (val r = it.computer(method, path, body.takeIf { b -> method != "DELETE" || b.length() > 0 })) {
-                    is ComputerReply.Ok -> {
-                        // La réponse porte la rubrique à jour ; sinon, tout est relu.
-                        val o = r.value as? JSONObject
-                        val now = all
-                        if (o != null && now != null && o.keys().asSequence().any { k -> now.has(k) }) all = JSONObject(now.toString()).also { n -> for (k in o.keys()) n.put(k, o.get(k)) }
-                        else (it.computer() as? ComputerReply.Ok)?.let { a -> all = a.value as? JSONObject }
-                        after(it)
+            try {
+                turn.withLock {
+                    val c = open() ?: return@withLock
+                    c.use {
+                        when (val r = it.computer(method, path, body.takeIf { b -> method != "DELETE" || b.length() > 0 })) {
+                            is ComputerReply.Ok -> {
+                                // La réponse porte la rubrique à jour ; sinon, tout est relu.
+                                val o = r.value as? JSONObject
+                                val now = read
+                                if (o != null && now != null && o.keys().asSequence().any { k -> now.has(k) }) read = JSONObject(now.toString()).also { n -> for (k in o.keys()) n.put(k, o.get(k)) }
+                                else (it.computer() as? ComputerReply.Ok)?.let { a -> read = a.value as? JSONObject }
+                                after(it)
+                            }
+                            // Refusé : lui seul revient à ce qu'il était.
+                            is ComputerReply.Refused -> if (r.kind == "confirm") asked = Asked(r.text) { put(path, JSONObject(body.toString()).put("confirm", true), method, after) } else refused(r)
+                        }
                     }
-                    is ComputerReply.Refused -> if (r.kind == "confirm") asked = Asked(r.text) { put(path, JSONObject(body.toString()).put("confirm", true), method, after) } else refused(r)
                 }
+            } finally {
+                sent = sent - mine
             }
         }
     }
@@ -134,7 +160,12 @@ class ComputerModel(private val scope: CoroutineScope, private val open: () -> C
         if (loading != null) return@launch
         stop = false; error = null; loading = v.name to 0f
         val part = File(context.cacheDir, "video-${v.name.hashCode()}.mp4")
-        val r = open()?.use { c -> c.downloadRecording(v.name, part) { done, total -> scope.launch { if (loading != null) loading = v.name to if (total > 0) done.toFloat() / total else 0f }; !stop } }
+        val r = open()?.use { c -> c.downloadRecording(v.name, part) { done, total ->
+            scope.launch { if (loading != null) loading = v.name to if (total > 0) done.toFloat() / total else 0f }
+            // Une session est ouverte : tout le réseau est pour elle. Le morceau attend ; coupé entre-temps, il se redemande.
+            while (asleep() && !stop) Thread.sleep(250)
+            !stop
+        } }
         when (r) {
             is ComputerReply.Ok -> if (part.exists()) withContext(Dispatchers.IO) {
                 runCatching {
@@ -148,6 +179,25 @@ class ComputerModel(private val scope: CoroutineScope, private val open: () -> C
             null -> {}
         }
         loading = null
+    }
+}
+
+/** Un changement en route : [path] et [body] de la route, posés d'avance sur ce qui a été lu. */
+private class Sent(path: String, private val body: JSONObject) {
+    private val place = when (path) { "wake/others" -> "waking" to ("enabled" to "others"); "wake/by" -> "waking" to ("computer" to "by"); else -> path to null }
+    val device = path.takeIf { it.startsWith("apps/devices/") }?.substringAfterLast('/')
+
+    fun on(all: JSONObject) {
+        val o = all.optJSONObject(place.first) ?: return
+        for (k in body.keys()) if (k != "confirm") o.put(place.second?.takeIf { it.first == k }?.second ?: k, body.get(k))
+    }
+
+    fun onDevice(all: JSONArray) {
+        for (i in 0 until all.length()) all.getJSONObject(i).let { d ->
+            if (d.optString("id") != device) return@let
+            // Le nom de l'app vient du catalogue : l'ancien ne vaut plus.
+            d.put("launch", body.opt("launch"))
+        }
     }
 }
 
@@ -170,15 +220,16 @@ internal fun computerSections(state: HostSettingsState, actions: HostSettingsAct
         !on -> Lock(t.settings("trust.hors", "n" to name), t.settings("trust.horsT", "lemoi" to me), actions.wake?.let { t.settings("wake.bouton") to it })
         rights != null && !rights.readable -> Lock(t.settings(if (tv) "tv.theseSettingsNeedATrusted" else "trust.manque"), rights.text.ifEmpty { t.settings(if (tv) "tv.youCanChooseYourPicture" else "trust.manqueT", "lemoi" to me) })
         model?.locked != null -> Lock(t.settings("trust.manque"), model.locked!!)
-        o == null -> Lock(name, stringResource(R.string.home_searching))
+        // Pas encore lu ; ou pas lisible par ce chemin, et pourquoi.
+        o == null -> Lock(name, state.status.farError?.takeIf { state.status.far == null } ?: model?.unread?.takeIf { it.isNotEmpty() } ?: stringResource(R.string.home_searching))
         else -> null
     }
-    fun section(id: String, icon: String, vararg g: SettingGroup) = Section(id, icon, t.settings("section.$id.title"), t.settings("section.$id.help"), Side.COMPUTER, g.toList(), lock)
-    if (o == null || lock != null) return listOf("ecrans" to Icons.ecran, "veille" to Icons.power, "apps" to Icons.apps, "invites" to Icons.guests, "pret" to Icons.lend, "videos" to Icons.recordings).map { (id, icon) -> section(id, icon) } + update(t, state, actions, model)
-    // Prêté : à lire seulement.
+    // Prêté : à lire seulement, et la page dit pourquoi.
     val able = rights?.open != false
+    fun section(id: String, icon: String, vararg g: SettingGroup) = Section(id, icon, t.settings("section.$id.title"), t.settings("section.$id.help"), Side.COMPUTER, g.toList(), lock, frozen = if (able) "" else rights?.text.orEmpty())
+    if (o == null || lock != null) return listOf("ecrans" to Icons.ecran, "veille" to Icons.power, "apps" to Icons.apps, "invites" to Icons.guests, "pret" to Icons.lend, "videos" to Icons.recordings).map { (id, icon) -> section(id, icon) } + update(t, state, actions, model, rights)
     val list = ArrayList<Section>()
-    fun switch(id: String, on: Boolean, later: Boolean = false, go: (Boolean) -> Unit) = Setting(id, t.settings("setting.$id.label"), t.settings("setting.$id.help", "n" to name, "personne" to (o.optJSONObject("lend")?.text("host_name") ?: "Camille"), "place" to "").noKeys(), Control.Switch(on, go), later, enabled = able)
+    fun switch(id: String, on: Boolean, later: Boolean = false, go: (Boolean) -> Unit) = Setting(id, t.settings("setting.$id.label"), t.settings("setting.$id.help", "n" to name).noKeys(), Control.Switch(on, go), later, enabled = able)
     fun choice(id: String, keys: List<Any?>, at: Any?, later: Boolean = false, names: List<String> = keys.indices.map { t.settings("value.$id.$it") }, go: (Any?) -> Unit) =
         Setting(id, t.settings("setting.$id.label"), t.settings("setting.$id.help", "n" to name), Control.Choice(names.map { Option(it) }, keys.indexOf(at).coerceAtLeast(0)) { go(keys[it]) }, later, enabled = able)
 
@@ -212,6 +263,10 @@ internal fun computerSections(state: HostSettingsState, actions: HostSettingsAct
         val asleep = actions.asleep.firstOrNull()
         if (waking != null && asleep != null) add(Setting("essaireveil", t.settings("setting.essaireveil.label"), t.settings("setting.essaireveil.help", "c" to asleep.name, "n" to name), Control.Button(t.settings("button.essaireveil.label", "c" to asleep.name)) { model.tryWake(asleep.wakeTargets, asleep.name) }, said = model.wakeSaid.orEmpty()))
         o.optJSONObject("awake")?.let { a -> add(switch("eveille", a.optBoolean("session")) { model.put("awake", of("session" to it)) }) }
+        o.optJSONObject("idle")?.let { a ->
+            val minutes = a.optJSONArray("choices")?.let { c -> List(c.length()) { c.optInt(it) } } ?: listOf(0, 15, 30, 60)
+            add(choice("inactives", minutes, a.optInt("minutes"), names = minutes.map { if (it == 0) t.settings("value.inactives.0") else t.settings("value.inactives.1", "n" to "$it") }) { model.put("idle", of("minutes" to it)) })
+        }
         o.optJSONObject("startup")?.let { a -> add(switch("demarrer", a.optBoolean("with_computer")) { model.put("startup", of("with_computer" to it)) }) }
     }))
 
@@ -226,7 +281,8 @@ internal fun computerSections(state: HostSettingsState, actions: HostSettingsAct
             val offered = (apps + listOfNotNull(launch)).distinctBy { key(it) }
             val names = listOf(t.settings("apps.liste.0")) + offered.map { it.optString("name") }
             fun put(app: JSONObject?) = model.launch(d.optString("id"), app?.let { of("kind" to it.optString("kind"), "target" to it.optString("target"), "close_at_end" to it.optBoolean("close_at_end", true), "skip_desktop" to it.optBoolean("skip_desktop", false)) })
-            Setting("ouvrir", d.optString("name"), "", Control.Choice(names.map { Option(it) }, if (launch == null) 0 else 1 + offered.indexOfFirst { key(it) == key(launch) }, list = true) { i -> put(if (i == 0) null else offered[i - 1]) }, enabled = able)
+            // Chaque appareil a le sien : la télé se repère à l'identifiant.
+            Setting("ouvrir:" + d.optString("id"), d.optString("name"), "", Control.Choice(names.map { Option(it) }, if (launch == null) 0 else 1 + offered.indexOfFirst { key(it) == key(launch) }, list = true) { i -> put(if (i == 0) null else offered[i - 1]) }, enabled = able)
         }),
         SettingGroup(null, buildList {
             titles?.let { s ->
@@ -255,14 +311,18 @@ internal fun computerSections(state: HostSettingsState, actions: HostSettingsAct
         list += section("videos", Icons.recordings, SettingGroup(null, buildList {
             add(switch("enreg", s.optBoolean("allowed")) { model.put("recordings", of("allowed" to it)) })
             add(choice("gardervid", listOf(7, 30, 90, 0), s.optInt("keep_days")) { model.put("recordings", of("keep_days" to it)) })
-            add(Setting("dossier", t.settings("setting.dossier.label"), if (free > 0) t.settings("setting.dossier.help", "place" to size(free)) else "", Control.Fact(s.text("folder") ?: "KyberNow")))
+            add(Setting("dossier", t.settings("setting.dossier.label"), if (free > 0) t.settings("setting.dossier.help", "place" to size(t, free)) else "", Control.Fact(s.text("folder") ?: "KyberNow")))
         }), SettingGroup(t.settings("videos.titre").takeIf { !model.videos.isNullOrEmpty() }, model.videos.orEmpty().let { v -> if (v.isEmpty()) emptyList() else listOf(Setting("videos", "", "", Control.Own("${v.size}") { Videos(v, model) })) }))
     }
-    list += update(t, state, actions, model)
+    list += update(t, state, actions, model, rights)
     return list
 }
 
-private fun size(bytes: Long): String = if (bytes >= 1_000_000_000) "%.1f".format(bytes / 1e9) + " Go" else "${bytes / 1_000_000} Mo"
+/** « 1,4 Go », « 820 Mo » ; « 1.4 GB », « 820 MB ». */
+internal fun size(t: Texts, bytes: Long): String {
+    val big = bytes >= 1_000_000_000
+    return if (big) String.format(if (t.french) Locale.FRENCH else Locale.ENGLISH, "%.1f", bytes / 1e9) + (if (t.french) "\u00a0Go" else "\u00a0GB") else "${bytes / 1_000_000}" + if (t.french) "\u00a0Mo" else "\u00a0MB"
+}
 
 @Composable
 private fun FirstName(name: String, able: Boolean, save: (String) -> Unit) {
@@ -287,7 +347,7 @@ private fun Videos(list: List<Video>, model: ComputerModel) {
             Row(Modifier.fillMaxWidth().drawBehind { if (i > 0) drawRect(p.line, size = Size(size.width, 1.dp.toPx())) }.heightIn(min = 64.dp).padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     KText(if (v.at > 0) day.format(Instant.ofEpochSecond(v.at).atZone(ZoneId.systemDefault())) else v.name, KnStyle.body(15.5f, 600))
-                    KText(if (asking == v.name) t.settings("videos.confirme") else if (here != null) "${(here.second * 100).toInt()} %" else listOfNotNull(v.seconds.takeIf { it > 0 }?.let { lasted(it) }, size(v.bytes)).joinToString(" · "), KnStyle.body(14.5f), color = p.muted)
+                    KText(if (asking == v.name) t.settings("videos.confirme") else if (here != null) "${(here.second * 100).toInt()} %" else listOfNotNull(v.seconds.takeIf { it > 0 }?.let { lasted(it) }, size(t, v.bytes)).joinToString(" · "), KnStyle.body(14.5f), color = p.muted)
                 }
                 if (asking == v.name) {
                     KButton(t.settings("videos.supprimer"), { asking = null; model.delete(v) }, scale = Scale.Small, ink = p.bad)
@@ -306,9 +366,9 @@ private fun Videos(list: List<Video>, model: ComputerModel) {
 
 /** La Station : sa version, ce qui arrive, redémarrer. Se lit sans le droit ; le canal, lui, le demande. */
 @Composable
-private fun update(t: Texts, state: HostSettingsState, actions: HostSettingsActions, model: ComputerModel?): Section {
+private fun update(t: Texts, state: HostSettingsState, actions: HostSettingsActions, model: ComputerModel?, rights: ComputerRights?): Section {
     val st = state.status
-    val info = st.info
+    val info = st.known
     val station = info?.station
     val up = station?.update
     val task = state.station
@@ -322,18 +382,22 @@ private fun update(t: Texts, state: HostSettingsState, actions: HostSettingsActi
         task is StationTask.Done -> if (task.action == StationAction.RESTART) stringResource(R.string.station_restarted) else stringResource(R.string.station_updated, task.version ?: version ?: "")
         task is StationTask.Failed -> fr.leslignesclaires.kybernow.ui.stationFailureText(task, up?.version)
         st.online == null -> stringResource(R.string.home_searching)
-        st.away -> stringResource(R.string.station_via_relay)
+        st.away && info == null -> st.farError ?: stringResource(R.string.home_searching)
         info == null -> t.settings("trust.hors", "n" to state.host.name)
         station == null -> stringResource(R.string.station_too_old)
         up?.available == true && up.version != null && up.requiresSetup -> stringResource(R.string.station_requires_setup, up.version)
         up?.available == true && up.version != null -> t.settings("stationUpdate.dispo", "version" to up.version)
         else -> t.settings("stationUpdate.ajour")
     }
-    val can = station != null && st.online == true && !st.away
+    // Ce que la Station permet à cet appareil, par ce chemin : jamais un bouton sans effet, et la raison à sa place.
+    val on = station != null && st.online == true
+    val may = StationMay.of(rights, station, st.away, null)
+    val why = if (!on || may.restart && may.update) "" else if (st.away) stringResource(R.string.station_via_relay) else rights?.text.orEmpty()
     val list = buildList {
-        val install = can && up?.available == true && up.installable
+        val install = on && may.update && up?.available == true && up.installable
+        val waits = on && !may.update && up?.available == true && up.installable
         add(Setting(
-            "version", if (version != null) t.settings("setting.version.label", "version" to version) else "KyberNow Station", if (install) t.settings("setting.version.help") else "",
+            "version", if (version != null) t.settings("setting.version.label", "version" to version) else "KyberNow Station", if (install) t.settings("setting.version.help") + (if (st.away) " " + stringResource(R.string.station_away_note) else "") else if (waits) why else "",
             if (install) Control.Button(t.settings("button.version.done"), primary = true) { actions.station(StationAction.UPDATE, false) } else Control.Fact(""), said = said, warn = task is StationTask.Failed, enabled = !busy,
         ))
         if (task is StationTask.Confirm) add(Setting(
@@ -342,9 +406,9 @@ private fun update(t: Texts, state: HostSettingsState, actions: HostSettingsActi
             Control.Button(stringResource(if (task.action == StationAction.RESTART) R.string.station_restart_anyway else R.string.station_update_anyway), primary = true, more = t.settings("computerCard.non") to { actions.stationDismiss() }) { actions.station(task.action, true) },
         ))
         model?.all?.optJSONObject("update")?.takeIf { it.has("channel") }?.let { u ->
-            add(Setting("canal", t.settings("setting.canal.label"), t.settings("setting.canal.help"), Control.Choice(listOf(Option(t.settings("value.canal.0")), Option(t.settings("value.canal.1"))), if (u.optString("channel") == "beta") 1 else 0) { i -> model.put("update", of("channel" to if (i == 1) "beta" else "stable")) }))
+            add(Setting("canal", t.settings("setting.canal.label"), t.settings("setting.canal.help"), Control.Choice(listOf(Option(t.settings("value.canal.0")), Option(t.settings("value.canal.1"))), if (u.optString("channel") == "beta") 1 else 0) { i -> model.put("update", of("channel" to if (i == 1) "beta" else "stable")) }, enabled = rights?.open != false))
         }
-        if (can) add(Setting("relance", t.settings("setting.relance.label"), t.settings("setting.relance.help"), Control.Button(t.settings("button.relance.label")) { actions.station(StationAction.RESTART, false) }, enabled = !busy))
+        if (on) add(Setting("relance", t.settings("setting.relance.label"), if (may.restart) t.settings("setting.relance.help") else why, Control.Button(t.settings("button.relance.label")) { actions.station(StationAction.RESTART, false) }, enabled = may.restart && !busy))
     }
     return Section("maj", Icons.update, t.settings("section.maj.title"), t.settings("section.maj.help"), Side.COMPUTER, listOf(SettingGroup(null, list)))
 }

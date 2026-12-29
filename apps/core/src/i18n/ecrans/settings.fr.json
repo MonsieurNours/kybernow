@@ -258,6 +258,10 @@
       "label": "Rester éveillé pendant une session",
       "help": "L’ordinateur ne se met pas en veille tant qu’un appareil est connecté."
     },
+    "inactives": {
+      "label": "Sessions inactives",
+      "help": "Fermées après ce temps sans un geste, pour qu’une session oubliée n’occupe pas l’ordinateur. Un avis prévient avant."
+    },
     "demarrer": {
       "label": "Démarrer la Station avec l’ordinateur",
       "help": "Vos appareils le trouvent dès qu’il est allumé."
@@ -550,6 +554,10 @@
     "batterie": {
       "0": "Alléger",
       "1": "Garder"
+    },
+    "inactives": {
+      "0": "Jamais",
+      "1": "{n} min"
     }
   },
   "button": {
@@ -673,7 +681,8 @@
     "testpad": "manette",
     "rappel": "touches",
     "journal": "log bug aide support",
-    "canalapp": "bêta stable"
+    "canalapp": "bêta stable",
+    "inactives": "inactivité fermer oublié absent minuterie"
   },
   "profils": {
     "titre": "Profil",

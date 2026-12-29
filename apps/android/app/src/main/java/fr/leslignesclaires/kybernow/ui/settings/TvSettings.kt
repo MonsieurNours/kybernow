@@ -190,7 +190,7 @@ fun TvSettings(subject: Subject, sections: List<Section>, onBack: () -> Unit, pi
                 }
                 if (side.isNotEmpty()) KText(side, KnStyle.body(26f, leading = 1.35f), color = p.muted)
             }
-            val words = if (test != null) test.error ?: test.steps.getOrNull(step)?.title.orEmpty() else if (option != null) option.off ?: option.help.ifEmpty { x?.help.orEmpty() } else (x ?: aimed)?.let { y -> listOf(y.help, y.said).filter { it.isNotEmpty() }.joinToString(" ") } ?: room?.help.orEmpty()
+            val words = if (test != null) test.error ?: test.steps.getOrNull(step)?.title.orEmpty() else if (option != null) option.off ?: option.help.ifEmpty { x?.help.orEmpty() } else (x ?: aimed)?.let { y -> listOf(if (!y.enabled && s?.frozen.orEmpty().isNotEmpty()) s!!.frozen else y.help, y.said).filter { it.isNotEmpty() }.joinToString(" ") } ?: room?.help.orEmpty()
             KText(words, KnStyle.body(28f, leading = 1.38f), Modifier.padding(top = 8.dp).semantics { if (test != null) liveRegion = LiveRegionMode.Polite }, if (test?.error != null || test == null && option == null && (x ?: aimed)?.let { it.warn && it.said.isNotEmpty() } == true) p.warn else p.textSecond, maxLines = 4)
         }
         if (room?.id == "image" && effects != null && test == null) TvEffects(effects, rate, Modifier.offset(800.dp, 822.dp).width(1010.dp))
@@ -249,12 +249,14 @@ private fun Setting.value(t: fr.leslignesclaires.kybernow.ui.cristal.Texts) = wh
 @Composable
 private fun TvRow(name: String, value: String, icon: String? = null, end: String? = null, modifier: Modifier = Modifier, mark: Boolean? = null, off: Boolean = false, strong: Boolean = false, enabled: Boolean = true, onFocus: () -> Unit, go: () -> Unit) {
     val p = LocalCristal.current
-    TvPressable(go, modifier.fillMaxWidth(), selected = mark, label = if (value.isEmpty()) name else "$name, $value", onFocus = { if (it) onFocus() }) { f ->
+    // Inactive, une ligne se vise encore (l'aperçu dit pourquoi), mais OK n'y fait rien.
+    val able = enabled && !off
+    TvPressable({ if (able) go() }, modifier.fillMaxWidth(), selected = mark, label = if (value.isEmpty()) name else "$name, $value", inert = !able, onFocus = { if (it) onFocus() }) { f ->
         val dark = DARK
         Row(Modifier.fillMaxWidth().ground(if (f) p.text else Color.Transparent, CutShape(14.dp)).heightIn(min = 72.dp).padding(horizontal = 24.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
             if (mark != null) CheckMark(mark, false, Modifier.size(28.dp), f)
             if (icon != null) Picto(icon, 37.dp, color = if (f) dark else p.muted)
-            KText(name, KnStyle.body(29f, 560, 1.18f), Modifier.weight(1f).drawWithContent { drawContent(); if (off) drawRect(p.faint, Offset(0f, size.height / 2), Size(size.width.coerceAtMost(name.length * 17f), 2.dp.toPx())) }, if (f) dark else if (off || !enabled) p.faint else p.textSecond, spoken = "")
+            KText(name, KnStyle.body(29f, 560, 1.18f), Modifier.weight(1f).drawWithContent { drawContent(); if (off) drawRect(p.faint, Offset(0f, size.height / 2), Size(size.width.coerceAtMost(name.length * 17f), 2.dp.toPx())) }, if (f) dark.copy(alpha = if (able) 1f else 0.55f) else if (!able) p.faint else p.textSecond, spoken = "")
             if (value.isNotEmpty()) KText(value, KnStyle.body(26f, 450, 1.18f), color = if (f) Color(0xFF2F3B45) else if (strong) p.text else p.muted, maxLines = 1, spoken = "", fit = true)
             if (end != null) Picto(end, 29.dp, color = if (f) dark else p.faint)
         }

@@ -78,6 +78,11 @@ Le bout qui se connecte ouvre le premier flux bidirectionnel de `kn-ctl/1` (ou l
 | `attach_status`, `detach` | Station → relais | Où en est le rattachement ; détachée dans Admin |
 | `tls_zone` | relais → Station | `zone` (`station.share.kybernow.app`), juste après `welcome` : le relais fait passer le TLS des noms `<id>.<zone>` jusqu'à la Station (0.11.8 ; jamais envoyé par un relais d'avant, ni passage coupé) |
 | `admin_status` | Station → relais | `admin_lan`, `remote_admin` (docs/comptes.md, « Admin depuis KyberNow Share ») et, depuis la 0.11.8, `tls_ready` ; à chaque changement |
+| `admin_status`, champ `screen` | Station → relais | 0.90, l'écran dans un navigateur : `open` (`ready`, sinon `off`, `suspended`, `no_certificate`, `no_key`), `state` (`free`, `busy`, `lent`), `since`, `until` ; jamais qui s'en sert. Absent : une Station qui n'ouvre pas son écran dans un navigateur |
+| `screen_renew` / `screen_renewed` | Station → relais / réponse | 0.90 : `sessions` (`id`, `account`, `browser`), toutes les 30 s ; réponse : pour chaque `id`, un jeton d'écran « continuer », ou rien (la session finit) |
+| `screen_check` | relais → Station | 0.90 : un droit ou un compte a changé (`account`, ou tous) : redemander tout de suite |
+| `screen_opened` | Station → relais | 0.90 : une session d'écran s'ouvre (`id`, `account`, `browser`), pour le journal |
+| `people` / `people_list` | Station → relais / réponse | 0.90 : qui a un droit sur cet ordinateur (`account`, `name`), pour donner une clé à quelqu'un qui n'est jamais venu |
 | `attached` / `detached` | relais → Station | Rattachée (relais, compte, propriétaire, clés) ; détachée dans la console |
 | `enroll` | Station → relais | Comptes KyberNow, lot 5 : enrôlement (installation silencieuse) par un jeton d'organisation ; réponse `attached` (avec `req`) ou `error` `enroll_refused` (raison dans `message`) / `no_accounts` (docs/comptes.md, « Personnes, droits et organisations » et « Installateurs ») |
 
@@ -198,6 +203,17 @@ Réalisée le 27/11/2026 (phase 2b de l'audit), pour Station 0.11.8 : `server/ad
 - ce que signe l'authentificateur porte l'origine (`https://<id>.station…`) et le condensé du nom : une signature faite pour un autre site (le relais, `share.kybernow.app`) ne vaut pas, et le relais n'a pas de certificat pour ce nom (en faire émettre un se voit dans les journaux publics, que la Station surveille chaque jour).
 
 Écartés : la passkey du compte, vérifiée par la Station (sa clé publique viendrait du relais, qui pourrait donner la sienne) ; un secret posé sur place dans le navigateur (un cookie ne se pose pas sur le nom de bout en bout depuis le réseau, s'efface avec les données du navigateur et ne suit pas l'hôte d'un appareil à l'autre, quand une passkey se synchronise) ; une confirmation sur l'ordinateur (l'hôte est loin, personne pour confirmer).
+
+**Depuis la 0.90** ([ouvrir-dans-le-navigateur.md](ouvrir-dans-le-navigateur.md), « Les clés »), pour ces clés comme pour celles de l'écran :
+
+- `POST /api/relay/keys {password, account?, usage?}` : Admin redemande son mot de passe, et refuse (`409 at_a_distance`) tant que quelqu'un tient le clavier à distance. `account` : pour qui ; `usage` : `admin` (par défaut) ou `screen`, qui demande un compte.
+- Une clé ajoutée ne sert qu'une fois **confirmée** : `POST /api/relay/keys/{id}/confirm`, sur place. La Station tire un code de six chiffres, montré sur l'appareil qui ajoute (`code` dans la réponse) et dans Admin (`screen.keys[].code`), avec la personne. Sans confirmation, elle est oubliée après 24 heures. Un identifiant de clé déjà connu est refusé (`403 invalid`).
+- Une clé liée à un compte n'ouvre Admin que pour lui. Une clé d'avant, sans compte, garde son rôle ; `PUT /api/relay/keys/{id}/account {password, account}` la lie.
+- `GET /api/relay/people` : pour qui une clé peut être ajoutée, le propriétaire et toute personne qui a un droit, même jamais venue.
+- Détacher l'ordinateur rend les clés d'Admin, liées ou non, inutilisables jusqu'à un nouveau lien, sur place (`detached` dans `remote_keys`).
+- Un identifiant WebAuthn par compte pour l'écran : deux personnes ont chacune leur passkey sur le même téléphone. Admin garde celui de la Station, pour qu'une clé serve encore après un retour à la version d'avant ; un téléphone qui en tient déjà une le dit.
+- Les clés à confirmer, les clés d'écran et les liens vers un compte sont dans `<données>/relay/screen.json` ; `remote-keys.json` garde sa forme.
+- `POST /api/relay/screen/resume {password, certificates}` reprend l'ouverture suspendue, pour les certificats inconnus que la page a montrés (`screen.certificates`) ; un autre depuis : `409 changed`. `POST /api/relay/screen/block {account, browser, blocked, whole?}` bloque un navigateur, ou tout le compte (`whole`).
 
 **Ajout (sur place).**
 

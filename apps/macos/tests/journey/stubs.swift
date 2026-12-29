@@ -107,7 +107,7 @@ struct ShareJoinLink {}
     func join(hosts: [Host]) { state = .waiting }
 }
 enum Share { static func leave(_ s: String) {} }
-struct InviteCodeFound {}
+struct InviteCodeFound { var demoComputer = "" }
 final class InviteAddModel { var onAdded: ((Host) -> Void)?; init(found: InviteCodeFound) {}; func cancel() {} }
 struct LendInvite: Equatable {}
 struct BorrowedComputer { let id = UUID() }

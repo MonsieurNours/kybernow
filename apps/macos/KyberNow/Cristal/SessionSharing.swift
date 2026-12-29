@@ -232,13 +232,19 @@ private struct CodeCard: View {
 }
 
 /// Un QR code net, encre sur blanc, avec sa marge.
-private struct SessionQR: View {
+struct SessionQR: View {
     let link: String
+    /// Dans une fenêtre de l'accueil : le dessin plus grand, un bord fin.
+    var framed = false
+    @Environment(\.kn) private var kn
     @State private var kept: (link: String, image: CGImage)?
     var body: some View {
         let image = kept?.link == link ? kept?.image : Share.qrImage(for: link)
-        RoundedRectangle(cornerRadius: 8).fill(.white)
-            .overlay { if let image { Image(decorative: image, scale: 1).interpolation(.none).resizable().padding(6) } }
+        // Cinq modules de marge dans l'image, huit points chacun : le blanc de la fenêtre les remplace.
+        let drawn = framed ? image.flatMap { $0.cropping(to: CGRect(x: 0, y: 0, width: $0.width, height: $0.height).insetBy(dx: 40, dy: 40)) } : image
+        RoundedRectangle(cornerRadius: framed ? 10 : 8).fill(.white)
+            .overlay { if let drawn { Image(decorative: drawn, scale: 1).interpolation(.none).resizable().padding(framed ? 9 : 6) } }
+            .overlay { if framed { RoundedRectangle(cornerRadius: 10).strokeBorder(kn.line, lineWidth: 1) } }
             .onAppear { if let image, kept?.link != link { kept = (link, image) } }
             .accessibilityElement()
             .accessibilityLabel(Text(verbatim: t("share.qrCodeForTheShare")))

@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -42,7 +43,7 @@ import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
 /** Une commande qui prend le focus de la télécommande. [grow] : ce qu'elle grandit ; appui long : [onLong]. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TvPressable(onClick: () -> Unit, modifier: Modifier = Modifier, grow: Float = 1f, label: String? = null, enabled: Boolean = true, onLong: (() -> Unit)? = null, selected: Boolean? = null, onFocus: ((Boolean) -> Unit)? = null, content: @Composable (Boolean) -> Unit) {
+fun TvPressable(onClick: () -> Unit, modifier: Modifier = Modifier, grow: Float = 1f, label: String? = null, enabled: Boolean = true, onLong: (() -> Unit)? = null, selected: Boolean? = null, inert: Boolean = false, onFocus: ((Boolean) -> Unit)? = null, content: @Composable (Boolean) -> Unit) {
     val i = remember { MutableInteractionSource() }
     // Pas la source d'interactions : un focus demandé dès la première image lui échappe.
     var focused by remember { mutableStateOf(false) }
@@ -52,7 +53,7 @@ fun TvPressable(onClick: () -> Unit, modifier: Modifier = Modifier, grow: Float 
     Box(
         modifier.graphicsLayer { scaleX = s; scaleY = s }.onFocusChanged { focused = it.isFocused }
             .combinedClickable(i, null, enabled, role = Role.Button, onLongClick = onLong, onClick = onClick)
-            .semantics { if (label != null) contentDescription = label; if (selected != null) this.selected = selected },
+            .semantics { if (label != null) contentDescription = label; if (selected != null) this.selected = selected; if (inert) disabled() },
         propagateMinConstraints = true,
     ) { content(focused) }
 }
