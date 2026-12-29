@@ -25,4 +25,6 @@ suit "$APP/KyberNowIOS/Cristal/Modele.swift" "for: .milliseconds(900)" 2 "place 
 suit "$MAC/PlayStation.swift" "let ready = await wake(" 4 "still?() != false"
 grep -B3 -F "play(c, app: app, remote: remote)" "$MAC/PlayStation.swift" | grep -qF "still?() != false" || { echo "ÉCHEC : une console jointe de loin ouvre la partie sans vérifier où l'on est"; exit 1; }
 grep -qF "playstation.staying = " "$APP/KyberNowIOS/AppModel.swift" && grep -qF "playstation.mayOpen = " "$APP/KyberNowIOS/AppModel.swift" || { echo "ÉCHEC : l'iPhone ne dit plus où l'on est à ses consoles"; exit 1; }
+TV="$APP/../tvos/KyberNowTV/AppModel.swift"
+grep -qF "playstation.staying = " "$TV" && grep -qF "playstation.mayOpen = { [weak self] in self?.session == nil && self?.consoleSession == nil }" "$TV" || { echo "ÉCHEC : l'Apple TV ouvre une partie par-dessus une session"; exit 1; }
 echo "home-rules : tout est bon"
