@@ -163,7 +163,7 @@ class StartRemoteTest {
         android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 600)
     }
     private fun at() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().joinToString { name(it) }
-    private fun press(vararg k: Key) = k.forEach { rule.onNode(isFocused()).performKeyInput { pressKey(it) }; rule.waitForIdle() }
+    private fun press(k: Key) { rule.onNode(isFocused()).performKeyInput { pressKey(k) }; rule.waitForIdle() }
 
     /** « Appuyez sur une touche » : la touche va à la fenêtre, pas à « Annuler ». */
     @Test
@@ -189,7 +189,7 @@ class StartRemoteTest {
         press(Key.DirectionCenter)
         assertEquals(0, out)
         assertEquals("Se déconnecter", at())
-        press(Key.DirectionCenter, Key.DirectionLeft, Key.DirectionCenter)
+        press(Key.DirectionCenter); press(Key.DirectionLeft); press(Key.DirectionCenter)
         assertEquals(1, out)
     }
 
@@ -199,7 +199,7 @@ class StartRemoteTest {
         val done = mutableListOf<String>()
         page { AddListPage(null, listOf(Seen("s", "PC", "192.168.1.31", false)), { done += it.id }, AddWays(null, { done += "adresse" }, null, { done += "code" }, { done += "ami" }, { done += "console" }), {}) }
         press(Key.DirectionCenter)
-        repeat(4) { press(Key.DirectionDown, Key.DirectionCenter) }
+        repeat(4) { press(Key.DirectionDown); press(Key.DirectionCenter) }
         assertEquals(listOf("s", "adresse", "code", "ami", "console"), done)
     }
 }
