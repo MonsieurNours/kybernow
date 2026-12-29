@@ -10,7 +10,8 @@ PartOf=graphical-session.target
 After=graphical-session.target kybernow-admin.service
 
 [Service]
-ExecStart=/usr/lib/kybernow-station/bin/kybernow-tray
+# Sans fenêtre : l'icône seule. Lancée depuis les apps, la Station ouvre sa fenêtre.
+ExecStart=/usr/lib/kybernow-station/bin/kybernow-tray --background
 Restart=on-failure
 RestartSec=5
 

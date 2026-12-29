@@ -243,13 +243,15 @@ Avec les comptes allumés, le relais peut proposer « Se connecter avec {votre e
 
 ### Gérer les comptes du relais
 
-La page `https://relais.exemple.org/gestion`, « Comptes » : chaque compte avec son nom, son adresse, sa façon de se connecter, ses équipes et sa dernière connexion. Les autres pages montrent les ordinateurs reliés, les équipes, le SSO (« Essayer la connexion ») et la version du relais. **Suspendre** ferme ses sessions (navigateurs et apps) et refuse ses connexions, sans rien effacer ; **Réactiver** le rouvre ; **Supprimer le compte** demande confirmation puis efface le compte comme « Supprimer le compte » de la personne. Entrée par le mot de passe de `config/gestion` ou par un compte de `RELAY_MANAGERS` (qui ne peut pas se suspendre lui-même). En ligne de commande :
+La page `https://relais.exemple.org/gestion`, « Comptes » : chaque compte avec son nom, son adresse, sa façon de se connecter, ses équipes et sa dernière connexion. Les autres pages montrent les ordinateurs reliés, les équipes, le SSO (« Essayer la connexion ») et la version du relais. **Suspendre** ferme ses sessions (navigateurs et apps) et refuse ses connexions, sans rien effacer ; **Réactiver** le rouvre ; **Supprimer le compte** demande confirmation puis efface le compte comme « Supprimer le compte » de la personne. **Retirer l'application de codes** (l'icône « code », sur les comptes qui en ont une) demande confirmation, puis la retire avec ses codes de secours ; la personne reçoit un e-mail, et le journal du compte garde une ligne. Vérifiez d'abord, autrement que par e-mail, que la demande vient bien d'elle. Entrée par le mot de passe de `config/gestion` ou par un compte de `RELAY_MANAGERS` (qui ne peut rien changer ici à son propre compte). En ligne de commande :
 
 ```sh
-docker compose exec relay kybernow-relay comptes liste
+docker compose exec relay kybernow-relay comptes liste     # le numéro en tête est celui du journal (compte=…)
 docker compose exec relay kybernow-relay comptes suspendre ana@exemple.org     # puis : reprendre ana@exemple.org
 docker compose exec relay kybernow-relay comptes supprimer ana@exemple.org --oui
 ```
+
+Ces commandes travaillent sur la base, à côté du relais qui tourne : un ordinateur connecté n'apprend la suppression de son compte qu'à sa prochaine connexion au relais. D'ici là, le relais ne donne plus aucun accès avec ce compte, mais l'ordinateur se croit encore rattaché. Depuis la page « Comptes », il est prévenu aussitôt. Pour ne pas attendre : `docker compose restart relay`.
 
 ## Appareils approuvés (relais privé)
 

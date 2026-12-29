@@ -1,0 +1,26 @@
+[Desktop Entry]
+Type=Application
+Name=KyberNow Station
+Comment=Your computer on all your devices
+Comment[fr]=Votre ordinateur sur tous vos appareils
+Exec=/usr/lib/kybernow-station/bin/kybernow-tray
+Icon=fr.leslignesclaires.kybernow.station
+Terminal=false
+Categories=Network;RemoteAccess;
+StartupWMClass=kybernow-tray
+Actions=admin;share;lend;
+
+[Desktop Action admin]
+Name=Open Admin
+Name[fr]=Ouvrir Admin
+Exec=/usr/lib/kybernow-station/bin/kybernow-tray --admin
+
+[Desktop Action share]
+Name=Share a screen…
+Name[fr]=Partager un écran…
+Exec=/usr/lib/kybernow-station/bin/kybernow-tray --share
+
+[Desktop Action lend]
+Name=Lend the computer…
+Name[fr]=Prêter l’ordinateur…
+Exec=/usr/lib/kybernow-station/bin/kybernow-tray --lend

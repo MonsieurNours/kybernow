@@ -679,6 +679,18 @@
         <div><h3>{t('system.awake.title')}</h3><p>{t('system.awake.help')}</p></div>
         <Switch label={t('system.awake.title')} checked={computer.awake.session} disabled={computerBusy} onchange={(v) => changeComputer(() => api.setAwake(v))} />
       </div>
+      <div class="set">
+        <div>
+          <h3 id="idle-title">{t('system.idle.title')}</h3>
+          <p>{computer.idle.minutes ? t('system.idle.after', { warn: computer.idle.minutes - 2, end: computer.idle.minutes }) : t('system.idle.never')}</p>
+          {#if computer.idle.minutes}<p>{t('system.idle.help')}</p>{/if}
+        </div>
+        <select aria-labelledby="idle-title" value={String(computer.idle.minutes)} disabled={computerBusy} onchange={(e) => changeComputer(() => api.setIdle(Number(e.currentTarget.value)))}>
+          {#each computer.idle.choices as minutes (minutes)}
+            <option value={String(minutes)}>{minutes ? t('system.idle.minutes', { minutes }) : t('system.idle.off')}</option>
+          {/each}
+        </select>
+      </div>
       {#if computer.startup}
         <div class="set">
           <div><h3>{t('system.startup.title')}</h3><p>{t(computer.startup.with_computer ? 'system.startup.help' : 'system.startup.off')}</p></div>

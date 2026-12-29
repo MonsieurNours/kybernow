@@ -1,4 +1,70 @@
 {
+  "cristal": {
+    "seen": "Vu {when}",
+    "seenF": "Vue {when}",
+    "inSession": "En session",
+    "on": "{day}",
+    "justNow": "À l’instant",
+    "browser": "Navigateur",
+    "seconds": "{n} s",
+    "path": "Votre ordinateur, le relais et vos appareils",
+    "blocked": "bloqué",
+    "slot": "{days}, {start} – {end}",
+    "friend": "Peut emprunter l’ordinateur",
+    "friendSlot": "Peut emprunter l’ordinateur {slot}",
+    "personAccount": "Compte KyberNow",
+    "personBlocked": "Compte KyberNow · bloqué",
+    "right": {
+      "admin": "Administrer",
+      "session": "Ouvrir le bureau",
+      "lend": "Emprunter l’ordinateur",
+      "share": "Rejoindre vos partages"
+    },
+    "home": {
+      "starting": "La Station démarre. Vos appareils pourront se connecter dans quelques secondes.",
+      "stopped": "La Station est arrêtée : vos appareils ne peuvent pas se connecter.",
+      "goodUpdate": "Vos appareils peuvent se connecter. Une mise à jour de la Station est prête.",
+      "checkedNow": "Vérifié à l’instant",
+      "locked": "Accès hors de chez vous bloqué quelques minutes"
+    },
+    "access": {
+      "startOf": "Au début des sessions de {name}",
+      "more": "Comptes et prêt"
+    },
+    "add": {
+      "waiting": "En attente de votre appareil",
+      "waitingText": "Son code s’affichera ici dès qu’il demandera l’accès."
+    },
+    "invite": {
+      "name": "Donnez-lui un nom."
+    },
+    "users": {
+      "name": "Choisissez un identifiant.",
+      "usedBy": "Utilisé par {devices}",
+      "unused": "Aucun appareil ne l’utilise encore"
+    },
+    "entry": {
+      "wrong": "Ce n’est pas le bon mot de passe. Il vous reste {n} essais.",
+      "wrongOne": "Ce n’est pas le bon mot de passe. Il vous reste un essai.",
+      "blocked": "Trop d’essais. Réessayez dans {n} min.",
+      "changed": "Mot de passe changé. Les autres sessions d’Admin sont fermées.",
+      "blockedWhy": "Après cinq essais, cette adresse attend, plus longtemps à chaque fois. Vos appareils, eux, peuvent toujours se connecter.",
+      "blockedSoon": "Trop d’essais. Réessayez dans {n} s."
+    },
+    "band": {
+      "silent": "La Station ne répond pas. Nouvel essai en cours.",
+      "pending": "La Station redémarrera à la fin de la session en cours pour {reason}.",
+      "restartNow": "Redémarrer maintenant"
+    },
+    "requests": {
+      "one": "{n} appareil demande l’accès",
+      "other": "{n} appareils demandent l’accès"
+    },
+    "before": {
+      "pages": "Réglages et pages de la Station",
+      "share": "Écran et partage"
+    }
+  },
   "common": {
     "list": "{rest} et {last}",
     "error": "Erreur {status}",
@@ -28,6 +94,22 @@
     "mode": "{width} × {height} à {refresh} Hz"
   },
   "session": {
+    "idle": {
+      "title": "Vous êtes toujours là ?",
+      "away": "{computer} : vous êtes toujours là ?",
+      "host": "Rien n'a bougé depuis {minutes} minutes. Sans réponse, la session se ferme ; vos fenêtres restent ouvertes.",
+      "guest": "Rien n'a bougé depuis {minutes} minutes. Sans réponse, vous quittez le partage.",
+      "borrower": "Rien n'a bougé depuis {minutes} minutes. Sans réponse, l'ordinateur est rendu à {host}.",
+      "recording": "Rien n'a bougé depuis {minutes} minutes. La session reste ouverte tant que l'ordinateur enregistre, et se fermera ensuite.",
+      "stay": "Rester",
+      "left": "Il reste {time}",
+      "comeBack": "Revenir",
+      "ended": {
+        "host": "Session fermée après {minutes} minutes sans activité.",
+        "guest": "Vous avez quitté le partage après {minutes} minutes sans activité.",
+        "borrower": "L'ordinateur a été rendu à {host} après {minutes} minutes sans activité."
+      }
+    },
     "aria": "Session sur {host}",
     "error": {
       "expired": "Votre connexion à KyberNow Admin a expiré (elle dure 12 h). Revenez à l'accueil et saisissez à nouveau le mot de passe.",
@@ -1001,6 +1083,14 @@
       "restarted": "La Station a redémarré.",
       "timeout": "La Station n'a pas redémarré en 3 minutes : voyez C:\\ProgramData\\KyberNow\\station\\redemarrage.log."
     },
+    "idle": {
+      "title": "Sessions inactives",
+      "never": "Une session dure jusqu'à ce que quelqu'un y mette fin.",
+      "after": "Après {warn} min sans rien faire, un avis demande « Vous êtes toujours là ? ». Sans réponse, la session se ferme à {end} min.",
+      "help": "Un invité inactif part seul, un prêt inactif rend l'ordinateur, et un enregistrement en cours repousse la fin. Un film qui joue ne compte pas comme une activité. Une app KyberNow Link plus ancienne, qui ne sait pas prévenir, n'est jamais coupée.",
+      "off": "Jamais",
+      "minutes": "{minutes} min"
+    },
     "awake": {
       "title": "Rester éveillé pendant une session",
       "help": "L'ordinateur ne se met pas en veille de lui-même tant qu'un appareil est connecté. Le prêt activé le garde éveillé tout le temps. L'écran, lui, reste allumé pendant toute la session, quel que soit ce réglage."
@@ -1590,6 +1680,7 @@
           "taken_back": "Repris par vous",
           "time_up": "Fin de la durée",
           "slot_end": "Fin du créneau",
+          "idle": "Rendu faute d'activité",
           "stopped": "Arrêté"
         }
       },
