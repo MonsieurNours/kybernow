@@ -4,6 +4,7 @@ package fr.leslignesclaires.kybernow.ui.settings
 
 import android.view.InputDevice
 import android.view.KeyEvent
+import fr.leslignesclaires.kybernow.model.realKeyboard
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -239,7 +240,7 @@ private fun pressed(e: ComposeKeyEvent, give: (PsInput) -> Unit, drop: () -> Uni
 
 /** Une flèche tapée sur un vrai clavier : elle se donne. Celle d'une télécommande ou d'une manette déplace le focus. */
 private fun typed(e: KeyEvent): Boolean =
-    !e.isFromSource(InputDevice.SOURCE_GAMEPAD) && !e.isFromSource(InputDevice.SOURCE_JOYSTICK) && e.device?.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC
+    !e.isFromSource(InputDevice.SOURCE_GAMEPAD) && !e.isFromSource(InputDevice.SOURCE_JOYSTICK) && realKeyboard(e.device)
 
 /** Les touches d'une action, chacune se change ; « + » en ajoute une. */
 @Composable

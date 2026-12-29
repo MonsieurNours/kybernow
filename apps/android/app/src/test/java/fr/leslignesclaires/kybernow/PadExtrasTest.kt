@@ -67,4 +67,13 @@ class PadExtrasTest {
         assertTrue(PadRouter.renumbered(mapOf(pad(4).slot to 4), listOf(pad(4))).isEmpty())
         assertTrue(PadRouter.renumbered(emptyMap(), listOf(pad(4))).isEmpty())
     }
+
+    @Test
+    fun une_telecommande_n_est_pas_un_clavier() {
+        val full = android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC
+        assertTrue(fr.leslignesclaires.kybernow.model.realKeyboard(false, full))
+        assertEquals("par HDMI ou depuis un téléphone", false, fr.leslignesclaires.kybernow.model.realKeyboard(true, full))
+        assertEquals(false, fr.leslignesclaires.kybernow.model.realKeyboard(false, android.view.InputDevice.KEYBOARD_TYPE_NON_ALPHABETIC))
+        assertEquals(false, fr.leslignesclaires.kybernow.model.realKeyboard(null))
+    }
 }
