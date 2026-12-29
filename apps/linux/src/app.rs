@@ -1965,8 +1965,7 @@ pub enum Setting {
     SyncSettings,
     /// « Revoir l'accueil » (Réglages de l'app › Comptes) : l'accueil en trois écrans.
     WelcomeAgain,
-    /// Réglages de l'app › Raccourcis : « Voir les raccourcis » (la liste) et « Rappel à chaque session ».
-    ShortcutsSee,
+    /// Réglages de l'app › Raccourcis : « Rappel à chaque session ».
     ShortcutsReminder,
 }
 
@@ -2859,9 +2858,6 @@ pub struct App {
     /// Le numéro de l'envoi en cours, que son fil rend avec ses réponses : celles d'un envoi fermé ne touchent plus le
     /// panneau (`journal_step`, `journal_done`).
     pub journal_id: u64,
-    /// « Raccourcis » ouverts depuis les réglages (« Voir les raccourcis ») : la liste par-dessus, centrée sur la
-    /// fenêtre ; son défilement (depuis les réglages comme en session) et ce que son dessin en a mesuré.
-    pub shortcuts_settings: bool,
     /// Les titres de chaque ordinateur (docs/titres.md).
     pub titles: HashMap<String, Vec<crate::titles::TitleRow>>,
     /// Leur rangée à l'accueil : cachée, en lecture, vide ou prête.
@@ -3152,7 +3148,6 @@ impl App {
             journal_id: 0,
             admin_code: None,
             settings_page: "",
-            shortcuts_settings: false,
             titles: HashMap::new(),
             shelves: HashMap::new(),
             title_notes: HashMap::new(),

@@ -5,13 +5,11 @@
 //! éléments choisissables dans un `Frame`.
 
 mod account;
-mod autotest;
 pub mod brand;
 pub mod canvas;
 pub mod home;
 pub mod icons;
 mod join;
-mod journal;
 mod launch;
 mod lend;
 #[cfg(test)]
@@ -27,7 +25,6 @@ mod setup;
 mod share;
 mod shortcuts;
 pub mod device;
-mod station;
 pub mod theme;
 mod welcome;
 mod widgets;
@@ -154,34 +151,12 @@ pub fn draw_view(app: &App, cv: &mut Canvas, view: View) -> Vec<(Target, Rect)> 
     if view.main && !background && app.welcome.away.is_some() && app.screen == Screen::Home {
         welcome::away(app, cv, &mut f);
     }
-    // Le panneau du test du profil Auto, par-dessus l'accueil ou les réglages.
-    if view.main && !background && app.autotest.is_some() && matches!(app.screen, Screen::Home | Screen::Settings) {
-        autotest::overlay(app, cv, &mut f);
-    }
-    // « Envoyer le journal » (QR code, ou « Télécharger le journal » au bureau), par-dessus les réglages (de l'app, de l'appareil sur Link OS).
-    if view.main && !background && app.journal.is_some() && matches!(app.screen, Screen::Settings | Screen::Device) {
-        journal::overlay(app, cv, &mut f);
-    }
-    // « Voir les raccourcis » : la liste, par-dessus les réglages (de l'app, de l'appareil sur Link OS).
-    if view.main && !background && app.shortcuts_settings && matches!(app.screen, Screen::Settings | Screen::Device) {
-        shortcuts::overlay(app, cv, &mut f);
-    }
     if view.main
         && !background
         && let Some((msg, at)) = &app.toast
         && at.elapsed().as_secs_f32() < 4.0
     {
         toast(app, cv, msg, at);
-    }
-    f.hits
-}
-
-/// Ce qui s'ouvre par-dessus un écran de la 0.90 et garde encore son ancien dessin (`crate::crystal::covered`).
-pub fn draw_over(app: &App, cv: &mut Canvas) -> Vec<(Target, Rect)> {
-    let mut f = Frame { hits: Vec::new(), focus: app.focus, show_focus: app.keyboard_focus || app.layout.console(), pointer: app.pointer };
-    cv.clear(Rgba(0, 0, 0, 0));
-    if app.autotest.is_some() {
-        autotest::overlay(app, cv, &mut f);
     }
     f.hits
 }

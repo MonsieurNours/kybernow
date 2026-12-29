@@ -125,7 +125,7 @@ fn answer(app: &mut App, act: &str, value: &str) -> Vec<Action> {
         return app.activate(if matches!(act, "oui" | "majforce") { Target::ConfirmYes } else { Target::ConfirmNo });
     }
     if app.journal.is_some() {
-        return if act == "oui" { app.activate(Target::JournalButton) } else if matches!(app.journal, Some(crate::journal::JournalStep::Saving { .. })) { Vec::new() } else { app.close_journal() };
+        return if act == "oui" { app.activate(Target::JournalButton) } else { app.close_journal() };
     }
     if app.admin_code.take().is_some() { return Vec::new() }
     if let Some(n) = &app.station_notice {

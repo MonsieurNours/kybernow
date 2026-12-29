@@ -36,7 +36,7 @@ pub fn poll(mut host: Host, want_preview: bool, tx: Sender<Event>) {
                 (super::accounts::reach(&host), relay.join().unwrap_or(false))
             });
             let Some((address, port)) = near else {
-                let _ = tx.send(Event::HostInfo { id: host.id.clone(), online: false, away, relay: None, os: None, gpu: None, av1: false, pyrowave: false, virtual_display: None, max_screens: None, station: None, wake: Vec::new(), own_device: None, share: None, lend: None, lend_view: None, gamepads: None, hdr: None, error: None });
+                let _ = tx.send(Event::HostInfo { id: host.id.clone(), online: false, away, relay: None, os: None, gpu: None, av1: false, pyrowave: false, virtual_display: None, max_screens: None, station: None, rights: None, wake: Vec::new(), own_device: None, share: None, lend: None, lend_view: None, gamepads: None, hdr: None, error: None });
                 return;
             };
             let _ = tx.send(Event::Account(super::accounts::AccountEvent::Reached { host: host.id.clone(), at: Some((address.clone(), port)) }));
@@ -70,6 +70,7 @@ pub fn poll(mut host: Host, want_preview: bool, tx: Sender<Event>) {
                     virtual_display: Some(info.virtual_display.available),
                     max_screens: Some(info.virtual_display.max_screens()),
                     station: Some(station),
+                    rights: Some(super::computer::rights(&info)),
                     wake: wake_cards(&info),
                     own_device: info.station.is_some().then_some(info.account.own_device),
                     share: Some(share_avail(&info)),
@@ -103,7 +104,7 @@ pub fn poll(mut host: Host, want_preview: bool, tx: Sender<Event>) {
                     ConsoleError::CertificateChanged { .. } => Some(HostError::Reinstalled),
                     _ => None,
                 };
-                let _ = tx.send(Event::HostInfo { id: host.id.clone(), online: false, away, relay: None, os: None, gpu: None, av1: false, pyrowave: false, virtual_display: None, max_screens: None, station: None, wake: Vec::new(), own_device: None, share: None, lend: None, lend_view: None, gamepads: None, hdr: None, error });
+                let _ = tx.send(Event::HostInfo { id: host.id.clone(), online: false, away, relay: None, os: None, gpu: None, av1: false, pyrowave: false, virtual_display: None, max_screens: None, station: None, rights: None, wake: Vec::new(), own_device: None, share: None, lend: None, lend_view: None, gamepads: None, hdr: None, error });
             }
         }
     });

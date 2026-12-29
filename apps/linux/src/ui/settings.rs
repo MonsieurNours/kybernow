@@ -3,16 +3,16 @@
 //! choisie, un champ par réglage (libellé, segments avec leurs étiquettes,
 //! aide). À la manette (Deck, salon), les rubriques à gauche, les valeurs ‹ ›
 //! à droite, la légende en bas. Les lignes viennent de `App::rows`, les mêmes
-//! pour les trois interfaces ; Statistiques et Station ajoutent leur carte
-//! (`ui/station.rs`). Réglages de l'app : la carte « Cet appareil » dit ce
-//! que l'app a trouvé (décodeurs, écran, son ; le Raspberry Pi).
+//! pour les trois interfaces. Seuls les réglages d'une console PlayStation, au
+//! salon et pendant une partie, ont encore ce dessin : ceux de l'ordinateur et
+//! de l'app sont des écrans de la 0.90 (`crate::crystal_settings`).
 
 use super::canvas::{Align, Canvas, Font, Rgba, Text};
-use super::home::{gbit, profile_label};
+use super::home::profile_label;
 use super::theme::*;
 use super::widgets::{self, eyebrow, legend, nav_button, segments_tagged, tag, tag_width};
-use super::{launch, station, title_bar, unit, Frame};
-use crate::app::{App, ButtonStyle, Confirm, Layout, Machine, NetKind, Rect, Row, RowKind, Section, StationKind, Target};
+use super::{launch, title_bar, unit, Frame};
+use crate::app::{App, ButtonStyle, Confirm, Layout, Rect, Row, RowKind, Section, StationKind, Target};
 use crate::i18n::tr;
 use crate::model::Profile;
 
@@ -20,99 +20,6 @@ pub fn draw(app: &App, cv: &mut Canvas, f: &mut Frame) {
     if app.layout == Layout::Desktop { desktop(app, cv, f) } else { console(app, cv, f) }
     if app.confirm.is_some() {
         confirm(app, cv, f);
-    }
-}
-
-/// « Cet appareil » : ce que l'app sait de la machine qui la fait tourner.
-fn machine_lines(m: &Machine) -> Vec<(String, bool)> {
-    let mut v = vec![(m.os.clone(), false)];
-    if !m.desktop.is_empty() {
-        v.last_mut().unwrap().0.push_str(&format!(" · {}", m.desktop));
-    }
-    if !m.model.is_empty() {
-        v.push((m.model.clone(), false));
-    }
-    let gpu = m.gpu.split(" for ").nth(1).unwrap_or(&m.gpu).split(" (").next().unwrap_or("").trim().to_string();
-    if !gpu.is_empty() {
-        v.push((gpu, false));
-    }
-    v.push((decoders(m), true));
-    let vrr = match m.vrr {
-        Some(true) => tr(", fréquence variable", ", variable refresh"),
-        _ => "",
-    };
-    v.push((format!("{} {} × {} · {} Hz{vrr}", tr("Écran", "Screen"), m.display.0, m.display.1, m.refresh), false));
-    v.push((format!("{} {} · {} {}", tr("Son", "Sound"), m.audio_name, m.audio_channels, tr("voies", "channels")), false));
-    if let Some((pct, ac)) = m.battery {
-        v.push((format!("{} {pct} %{}", tr("Batterie", "Battery"), if ac { tr(", sur secteur", ", plugged in") } else { "" }), false));
-    }
-    v
-}
-
-/// Ce que cet appareil décode, et par quoi : « Décode HEVC, H.264 par la
-/// carte graphique », « HEVC par le décodeur du Pi », « Décodage par le processeur ».
-fn decoders(m: &Machine) -> String {
-    let mut dec = Vec::new();
-    if m.hw_hevc {
-        dec.push("HEVC");
-    }
-    if m.hw_h264 {
-        dec.push("H.264");
-    }
-    if m.hw_av1 {
-        dec.push("AV1");
-    }
-    if m.hw_hevc444 {
-        dec.push("4:4:4");
-    }
-    if (m.vaapi || m.pi.is_some()) && !dec.is_empty() {
-        let by = if m.pi.is_some() { tr("par le décodeur du Pi", "by the Pi's decoder") } else { tr("par la carte graphique", "by the graphics card") };
-        format!("{} {} {by}", tr("Décode", "Decodes"), dec.join(", "))
-    } else {
-        tr("Décodage par le processeur (H.264, HEVC)", "Decoding by the processor (H.264, HEVC)").into()
-    }
-}
-
-// MARK: - Bureau
-
-/// La carte « Cet appareil » de la colonne (Réglages de l'app) : un titre (le
-/// modèle) et des lignes en Martian Mono. Sur le Pi, comme la maquette :
-/// mémoire et système, décodeurs, sortie HDMI, réseau et température.
-fn device_card(app: &App) -> (&'static str, String, Vec<String>) {
-    let m = &app.machine;
-    if let Some(p) = &m.pi {
-        let net = match (app.net.kind, app.net.link_mbps) {
-            (NetKind::Ethernet, Some(mb)) => format!("Ethernet {}", gbit(mb)),
-            (NetKind::Ethernet, None) => "Ethernet".into(),
-            (NetKind::Wifi, _) => match &app.net.band {
-                Some(b) => format!("Wi-Fi {b}"),
-                None => "Wi-Fi".into(),
-            },
-            _ => tr("Réseau", "Network").into(),
-        };
-        let temp = m.temp_c.map(|t| format!(" · {} °C", t.round() as i32)).unwrap_or_default();
-        let mut lines = vec![
-            format!("{} {} · {}", p.ram_gb, tr("Go", "GB"), m.os),
-            decoders(m),
-            format!("{} · {} {} Hz {}", p.hdmi(), Machine::height_label(p.max_height()), m.max_hz(p.max_height()), tr("au plus", "at most")),
-            format!("{net}{temp}"),
-        ];
-        // PyroWave (Pi 5, docs/pyrowave-client-pi.md) : par la carte graphique, pas par le décodeur du Pi.
-        if m.pyrowave {
-            lines.insert(2, tr("PyroWave par la carte graphique", "PyroWave by the graphics card").into());
-        }
-        return (tr("Cet appareil", "This device"), p.model.clone(), lines);
-    }
-    let lines = machine_lines(m);
-    if m.model.is_empty() {
-        // Sans modèle, le système fait le titre ; le bureau prend la première ligne.
-        let mut rest: Vec<String> = lines.into_iter().skip(1).map(|(l, _)| l).collect();
-        if !m.desktop.is_empty() {
-            rest.insert(0, m.desktop.clone());
-        }
-        (tr("Cet appareil", "This device"), m.os.clone(), rest)
-    } else {
-        (tr("Cet appareil", "This device"), m.model.clone(), lines.into_iter().map(|(l, _)| l).filter(|l| *l != m.model).collect())
     }
 }
 
@@ -160,29 +67,6 @@ fn desktop(app: &App, cv: &mut Canvas, f: &mut Frame) {
     y += 38.0;
     y += cv.paragraph(mx, y + 13.0, Text::new(Font::Regular, 13.0, FAINT), &subtitle(app, section), mw, 19.0) + 2.0;
     let host = app.selected().filter(|_| !app.settings_global);
-    match (section, host) {
-        (Section::Statistics, Some(hst)) => {
-            y += 22.0;
-            let cw = mw.min(680.0);
-            y += station::last_session(cv, hst, mx, y, cw, 1.0);
-            y += 12.0;
-            y += cv.paragraph(mx, y + 13.0, Text::new(Font::Regular, 13.0, FAINT), station::ruler_help(), cw, 19.0);
-            y += 34.0;
-            eyebrow(cv, mx, y + 11.0, 11.0, FAINT, tr("Cet ordinateur", "This computer"));
-            y += 12.0;
-        }
-        (Section::Station, Some(hst)) => {
-            y += 22.0;
-            y += station::station_block(app, cv, hst, mx, y, mw.min(760.0), 1.0);
-            // KyberNow Link OS au bureau : pas de navigateur, le QR code d'Admin.
-            if app.admin_by_qr() {
-                y += station::admin_qr(cv, hst, mx, y + 8.0, 300.0, 1.0) + 16.0;
-            }
-            cv.rect(mx, y, mw, 1.0, LINE);
-            y += 1.0;
-        }
-        _ => {}
-    }
     let rows = app.rows(section);
     let n = rows.len();
     for (i, r) in rows.iter().enumerate() {
@@ -228,26 +112,6 @@ fn desktop(app: &App, cv: &mut Canvas, f: &mut Frame) {
     for (i, s) in app.sections().iter().enumerate().skip(app.first_desktop_section()) {
         nav_button(cv, f, Target::Section(i), nx, ny, bw, s.label(), i == app.section);
         ny += 42.0;
-    }
-    // « Cet appareil », en bas de la colonne des réglages de l'app.
-    if app.settings_global {
-        let (eyebrow_text, card_title, lines) = device_card(app);
-        let mono = Text::new(Font::Mono, 11.0, FAINT);
-        // Les lignes passent à la ligne, comme sur la maquette.
-        let n_lines: usize = lines.iter().map(|l| cv.line_count(mono, l, bw - 28.0)).sum();
-        let ch = 12.0 + 13.0 + 6.0 + 16.0 + 2.0 + n_lines as f32 * 17.6 + 12.0;
-        let cy = h - 24.0 - ch;
-        if cy > ny + 12.0 {
-            cv.rrect(nx, cy, bw, ch, 10.0, Rgba(14, 20, 26, 204));
-            cv.rrect_stroke(nx, cy, bw, ch, 10.0, 1.0, LINE);
-            let cx = nx + 14.0;
-            eyebrow(cv, cx, cy + 12.0 + 11.0, 11.0, FAINT, eyebrow_text);
-            cv.text_fit(cx, cy + 12.0 + 13.0 + 6.0 + 13.0, Text::new(Font::Semibold, 13.0, FROST), &card_title, bw - 28.0);
-            let mut ly = cy + 12.0 + 13.0 + 6.0 + 16.0 + 2.0 + 12.0;
-            for l in &lines {
-                ly += cv.paragraph(cx, ly, mono, l, bw - 28.0, 17.6);
-            }
-        }
     }
     if top > 0.0 {
         title_bar(app, cv, f);
@@ -370,34 +234,12 @@ fn console(app: &App, cv: &mut Canvas, f: &mut Frame) {
 
     // La rubrique d'abord : elle défile sous l'en-tête et la légende.
     let mx = x0 + nav_w + 44.0 * u;
-    let mut mw = (w - mx - x0).min(1180.0);
+    let mw = (w - mx - x0).min(1180.0);
     let section = app.current_section();
     let rh = if tv { 88.0 } else { 62.0 };
     // Jusqu'à la ligne qui a le focus (`App::scroll_to_focus`).
     let top = header + 8.0 * u;
     let mut y = top - app.scroll;
-    let host = app.selected().filter(|_| !app.settings_global);
-    match (section, host) {
-        (Section::Statistics, Some(hst)) => {
-            y += 6.0 * u;
-            y += station::last_session(cv, hst, mx, y, mw, u);
-            y += 10.0 * u;
-            y += cv.paragraph(mx, y + 13.0 * u, Text::new(Font::Regular, 13.0 * u, FAINT), station::ruler_help(), mw, 19.0 * u);
-            y += 26.0 * u;
-            eyebrow(cv, mx, y + 11.0 * u, 11.0 * u, FAINT, tr("Cet ordinateur", "This computer"));
-            y += 16.0 * u;
-        }
-        (Section::Station, Some(hst)) => {
-            // Le QR code d'Admin à droite, l'état et les boutons à gauche.
-            let qw = if tv { 400.0 } else { 236.0 };
-            let qx = w - x0 - qw;
-            mw = mw.min(qx - 32.0 * u - mx);
-            station::admin_qr(cv, hst, qx, y + 14.0 * u, qw, u);
-            y += 6.0 * u;
-            y += station::station_block(app, cv, hst, mx, y, mw, u);
-        }
-        _ => {}
-    }
     for r in &app.rows(section) {
         y += row_console(cv, f, r, mx, y, mw, rh, u);
     }
@@ -430,25 +272,6 @@ fn console(app: &App, cv: &mut Canvas, f: &mut Frame) {
         cv.text(r.x + 18.0 * u, r.y + r.h / 2.0 + 6.5 * u, Text::new(Font::Regular, 17.0 * u, if on { FROST } else { MUTED }), s.label());
         ny += item_h + 4.0 * u;
     }
-    // « Cet appareil », sous les rubriques des réglages de l'app, s'il reste la place.
-    if app.settings_global {
-        let lines = machine_lines(&app.machine);
-        // Les lignes trop longues passent à la ligne, comme au bureau.
-        let mono = Text::new(Font::Mono, 10.5 * u, MUTED);
-        let n: usize = lines.iter().map(|(l, _)| cv.line_count(mono, l, nav_w - 32.0 * u)).sum();
-        let card_h = 44.0 * u + n as f32 * 19.0 * u;
-        let card_y = h - footer - 24.0 * u - card_h;
-        if card_y > ny + 12.0 {
-            cv.rrect(x0, card_y, nav_w, card_h, 12.0, Rgba(14, 20, 26, 205));
-            cv.rrect_stroke(x0, card_y, nav_w, card_h, 12.0, 1.0, LINE);
-            eyebrow(cv, x0 + 16.0 * u, card_y + 26.0 * u, 11.0 * u, FAINT, tr("Cet appareil", "This device"));
-            let mut ly2 = card_y + 48.0 * u;
-            for (l, strong) in lines {
-                ly2 += cv.paragraph(x0 + 16.0 * u, ly2, if strong { mono.color(FROST) } else { mono }, &l, nav_w - 32.0 * u, 19.0 * u);
-            }
-        }
-    }
-
     // La légende.
     cv.rect(0.0, h - footer, w, footer, Rgba(5, 7, 10, 178));
     cv.rect(0.0, h - footer, w, 1.0, LINE);

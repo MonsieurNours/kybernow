@@ -111,10 +111,12 @@ fn scale(layout: Layout, out: (i32, i32), density: f32, text: f32) -> ((f32, f32
 
 impl Front {
     pub fn new(app: &App, out: (i32, i32), density: f32) -> Front {
+        // Un Raspberry Pi : les dessins ne se redessinent pas sans cesse.
         let small = app.machine.pi.is_some();
         prepare(small);
         let (size, k) = scale(app.layout, out, density, app.desk_text);
         let mut crystal = Crystal::new(app, size, 0.0);
+        crystal.ui.small = small;
         crystal.ui.resize(size, k);
         // Un Raspberry Pi d'avant le 4 : le bloc en images, sans attendre qu'il peine.
         if app.machine.pi.as_ref().is_some_and(|p| p.generation < 4) {
@@ -127,12 +129,11 @@ impl Front {
     /// La fenêtre et l'écran ont changé, ou l'app : l'interface suit. Rend ce que l'écran demande.
     pub fn follow(&mut self, app: &mut App, session: Option<SessionId>, out: (i32, i32), density: f32) -> Vec<Action> {
         let now = self.sheet.now();
-        let (size, k) = scale(app.layout, out, density, app.desk_text);
-        self.k = k;
+        let grand = self.crystal.ui.on_pads();
+        self.measure(app, out, density);
         set_contrast(app.desk_contrast);
         set_window_bar(if app.layout != Layout::Desktop || app.fullscreen || app.is_os() { Bar::None } else { Bar::Buttons });
-        self.sheet.win.resize(Surface { w: out.0 as f32, h: out.1 as f32, k, reduced: app.reduce_motion });
-        self.crystal.ui.resize(size, k);
+        let k = self.k;
         let s = session.and_then(|id| app.session_by(id));
         // La plongée finit là où la vidéo se pose, bandes noires comprises.
         let stage = s.and_then(|s| s.picture_size).map(|size| {
@@ -143,7 +144,17 @@ impl Front {
             self.crystal.ui.block.set_stage(stage);
         }
         self.crystal.sync(app, s, now);
+        if self.crystal.ui.on_pads() != grand { self.measure(app, out, density) }
         self.crystal.orders(app, session)
+    }
+
+    /// La taille de la page dans la fenêtre. Les manettes ont le dessin de la télé, même au bureau.
+    fn measure(&mut self, app: &App, out: (i32, i32), density: f32) {
+        let layout = if self.crystal.ui.on_pads() { Layout::Tv } else { app.layout };
+        let (size, k) = scale(layout, out, density, app.desk_text);
+        self.k = k;
+        self.sheet.win.resize(Surface { w: out.0 as f32, h: out.1 as f32, k, reduced: app.reduce_motion });
+        self.crystal.ui.resize(size, k);
     }
 
     /// Un événement de la fenêtre. Vrai : il était pour l'écran.

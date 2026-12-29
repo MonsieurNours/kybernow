@@ -71,6 +71,8 @@ pub fn facts(app: &App) -> Facts {
     // Ce que les maquettes ne dessinent pas et que le boîtier sait faire.
     more.extend(shown(Section::OsControllers, |s| s == Setting::Pads).into_iter().map(|l| ("manettes", l)));
     more.extend(shown(Section::Shortcuts, |_| true).into_iter().map(|l| ("manettes", l)));
+    let keys = crate::shortcuts::whole(app).sections.into_iter().flat_map(|s| s.rows);
+    more.extend(keys.map(|r| ("manettes", Line::Info { name: r.action, help: String::new(), value: r.keys })));
     more.extend(shown(Section::OsSound, |_| true).into_iter().map(|l| ("son", l)));
     more.extend(shown(Section::Accounts, |_| true).into_iter().map(|l| ("compte", l)));
     let m = &app.machine;

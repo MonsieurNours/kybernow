@@ -10,7 +10,7 @@ use std::time::Instant;
 
 use kybernow_ui::shortcuts::{self as sc, Context, Device, Immersive, Sheet};
 
-use crate::app::{Action, App, ButtonStyle, Rect, Layout, MenuItem, Nav, Phase, Row, RowKind, Screen, SessionId, SessionUi, Setting, Target};
+use crate::app::{Action, App, Rect, Layout, MenuItem, Nav, Phase, Row, RowKind, Screen, SessionId, SessionUi, Setting, Target};
 
 /// Ce que le dessin de la liste a mesuré, en points, depuis le haut de son contenu : chaque ligne (haut, bas), la
 /// hauteur visible et celle du contenu. Le focus de ligne en ligne et la molette font défiler d'après lui.
@@ -109,9 +109,6 @@ impl App {
 
     /// La liste ouverte : depuis les réglages, ou dans la session active.
     pub fn shortcuts_sheet(&self) -> Sheet {
-        if self.shortcuts_settings {
-            return sc::sheet(&self.shortcuts_context(None));
-        }
         sc::sheet(&self.shortcuts_context(self.session()))
     }
 
@@ -122,9 +119,6 @@ impl App {
 
     /// La liste se voit : depuis les réglages (de l'app, de l'appareil sur Link OS), ou sur l'image de la session active.
     pub fn shortcuts_open(&self) -> bool {
-        if self.shortcuts_settings {
-            return matches!(self.screen, Screen::Settings | Screen::Device);
-        }
         self.screen == Screen::Session && self.session().is_some_and(|s| s.shortcuts)
     }
 
@@ -151,14 +145,8 @@ impl App {
         vec![Action::ReleaseAll(id)]
     }
 
-    /// Ferme la liste : depuis les réglages, le focus revient sur « Voir les raccourcis » ; ouverte depuis la tuile, sur
-    /// la tuile (le menu est dessous).
+    /// Ferme la liste ; ouverte depuis la tuile, le focus y revient (le menu est dessous).
     pub fn close_shortcuts(&mut self) {
-        if self.shortcuts_settings {
-            self.shortcuts_settings = false;
-            self.focus = Target::Setting(Setting::ShortcutsSee);
-            return;
-        }
         let id = self.active;
         if let Some(s) = id.and_then(|id| self.session_by_mut(id)) {
             s.shortcuts = false;
@@ -256,25 +244,17 @@ impl App {
         })
     }
 
-    /// Réglages de l'app › Raccourcis : « Voir les raccourcis » (le raccourci en aide, avec un clavier) et « Rappel à
-    /// chaque session » (son aide du catalogue du cœur).
+    /// Réglages de l'app › Raccourcis : « Rappel à chaque session » (son aide du catalogue du cœur) ; la liste est dans la page
+    /// ([`whole`]).
     pub fn shortcuts_rows(&self) -> Vec<Row> {
         let x = self.shortcuts_texts(None);
-        let keys = self.layout == Layout::Desktop || self.keyboard_used;
         vec![
-            Row { setting: Setting::ShortcutsSee, label: x.see.clone(), hint: if keys { x.shortcut.clone() } else { String::new() }, kind: RowKind::Button { text: x.see, style: ButtonStyle::Ghost }, enabled: true, tag: None },
             Row { setting: Setting::ShortcutsReminder, label: x.reminder, hint: x.reminder_help, kind: RowKind::Toggle(self.store.app.shortcuts_reminder), enabled: true, tag: None },
         ]
     }
 
     pub fn shortcuts_choose(&mut self, s: Setting) -> Option<Vec<Action>> {
         Some(match s {
-            Setting::ShortcutsSee => {
-                self.shortcuts_settings = true;
-                self.shortcuts_scroll = 0.0;
-                self.focus = Target::ShortcutsRow(0);
-                Vec::new()
-            }
             Setting::ShortcutsReminder => {
                 self.store.app.shortcuts_reminder = !self.store.app.shortcuts_reminder;
                 vec![Action::Save]
@@ -384,24 +364,15 @@ mod tests {
         assert_eq!((r.text.as_str(), r.icon), ("L1 + R1 + Start + Select\u{202F}: menu et raccourcis", sc::Icon::Gamepad));
     }
 
-    /// Réglages de l'app › Raccourcis : « Voir les raccourcis » ouvre la liste par-dessus, B la ferme sur le bouton ;
-    /// l'interrupteur se garde.
+    /// Réglages de l'app › Raccourcis : la liste de tout ce que l'app sait faire, et l'interrupteur qui se garde.
     #[test]
     fn settings_section() {
         let mut app = App::new(Store::default(), Layout::Handheld);
         app.open_settings(true, Screen::Home);
-        assert!(crate::app::APP_SECTIONS.contains(&crate::app::Section::Shortcuts));
-        let rows = app.rows(crate::app::Section::Shortcuts);
-        assert_eq!(rows.len(), 2);
-        assert_eq!(rows[1].kind, RowKind::Toggle(true));
-        app.activate(Target::Setting(Setting::ShortcutsSee));
-        assert!(app.shortcuts_open());
+        assert_eq!(app.rows(crate::app::Section::Shortcuts)[0].kind, RowKind::Toggle(true));
         // Sur le Deck (hors Link OS), l'accueil n'a pas de raccourci (F11 est celui du bureau).
-        let ids: Vec<&str> = app.shortcuts_sheet().sections.iter().map(|s| s.id).collect();
+        let ids: Vec<&str> = whole(&app).sections.iter().map(|s| s.id).collect();
         assert_eq!(ids, ["keyboard", "immersive", "controller", "pad_mouse", "playstation"]);
-        app.nav(Nav::Back);
-        assert!(!app.shortcuts_open() && app.screen == Screen::Settings);
-        assert_eq!(app.focus, Target::Setting(Setting::ShortcutsSee));
         let acts = app.activate(Target::Setting(Setting::ShortcutsReminder));
         assert_eq!(acts, vec![Action::Save]);
         assert!(!app.store.app.shortcuts_reminder);

@@ -151,3 +151,133 @@ pub fn obey(app: &mut App, p: Pads) -> Vec<Action> {
         Pads::Trial(_) | Pads::Light { .. } | Pads::Calibrated(_) => Vec::new(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::autotest::{Choice, Step};
+    use crate::crystal::tests::Test;
+    use kybernow_ui::appli::{Event, Key};
+
+    fn steps(at: usize) -> Vec<Step> {
+        crate::autotest::waiting_steps().into_iter().enumerate().map(|(i, s)| Step { state: if i < at { StepState::Done("940 Mbit/s".into()) } else if i == at { StepState::Running } else { StepState::Waiting }, ..s }).collect()
+    }
+    fn found() -> (Vec<Choice>, serde_json::Value, Option<u32>) {
+        let r = serde_json::json!({ "at": 1_700_000_000, "network": "Ethernet", "codec": "hevc", "yuv444": true, "width": 1280, "height": 800, "refresh": 60, "mbps": 150 });
+        (vec![Choice { title: "Format vidéo".into(), value: "HEVC".into(), reason: "La carte le décode.".into() }], r, Some(290))
+    }
+    fn attempt(acts: &[Action]) -> u32 {
+        acts.iter().find_map(|a| if let Action::AutoTest { attempt, .. } = a { Some(*attempt) } else { None }).unwrap_or_else(|| panic!("{acts:?}"))
+    }
+    fn back(t: &mut Test) -> Vec<Action> {
+        t.c.ui.event(Event::Key { key: Key::Escape, ctrl: false, shift: false, repeat: false }, &mut t.win, t.now);
+        t.run(400.0)
+    }
+    fn auto_from_home(t: &mut Test) -> u32 {
+        let acts = t.app.activate(Target::Chip(crate::model::Profile::Auto));
+        t.run(900.0);
+        attempt(&acts)
+    }
+
+    /// Au bureau : la page de l'ordinateur s'ouvre avec le test, propose, applique, et ramène à l'accueil.
+    #[test]
+    fn auto_au_bureau_depuis_l_accueil() {
+        let mut t = Test::new(Layout::Desktop);
+        let n = auto_from_home(&mut t);
+        assert!(t.app.screen == Screen::Settings && t.c.ui.testing() && t.has(".rg-test"), "{}", t.text());
+        assert!(t.c.ui.block_area().is_some());
+        t.app.autotest_progress(n, steps(2));
+        t.run(700.0);
+        assert!(t.text().contains("940 Mbit/s"), "{}", t.text());
+        t.app.autotest_done(n, Ok(found()));
+        t.run(1200.0);
+        assert!(t.text().contains("La carte le décode."), "{}", t.text());
+        assert_eq!(t.app.store.hosts[0].settings.profile, crate::model::Profile::Jeu, "rien ne change avant « Appliquer »");
+        assert!(t.choose(".rg-test [data-a=applique]").contains(&Action::Save));
+        t.run(900.0);
+        let st = &t.app.store.hosts[0].settings;
+        assert_eq!((st.profile, st.yuv444, st.encoder_max), (crate::model::Profile::Auto, true, Some(290)));
+        assert!(t.app.screen == Screen::Home && t.c.ui.mode == Mode::Home && t.app.autotest.is_none());
+    }
+
+    #[test]
+    fn un_test_annule_ou_rate() {
+        let mut t = Test::new(Layout::Desktop);
+        auto_from_home(&mut t);
+        assert!(t.choose(".rg-test [data-a=annuletest]").contains(&Action::AutoTestCancel));
+        t.run(900.0);
+        assert!(t.app.autotest.is_none() && t.app.screen == Screen::Home);
+        let n = auto_from_home(&mut t);
+        t.app.autotest_done(n, Err("Le test n'a pas pu joindre A.".into()));
+        t.run(900.0);
+        assert!(t.app.autotest.is_none() && t.app.screen == Screen::Home && t.app.toast.as_ref().is_some_and(|x| x.0.contains("joindre")));
+    }
+
+    /// À la télé et sur une console, il a tout l'écran.
+    #[test]
+    fn auto_en_grand() {
+        for l in [Layout::Tv, Layout::Handheld] {
+            let mut t = Test::new(l);
+            let n = auto_from_home(&mut t);
+            assert!(t.c.ui.on_pads() && t.app.screen == Screen::Home, "{l:?}");
+            t.app.autotest_progress(n, steps(1));
+            t.run(300.0);
+            t.app.autotest_done(n, Err("Injoignable.".into()));
+            t.run(300.0);
+            let acts = t.choose("[data-id=encoreauto]");
+            let n = attempt(&acts);
+            t.app.autotest_done(n, Ok(found()));
+            t.run(600.0);
+            assert!(t.text().contains("La carte le décode."), "{}", t.text());
+            t.choose("[data-id=applique]");
+            t.run(600.0);
+            assert_eq!((t.app.store.hosts[0].settings.profile, t.c.ui.mode), (crate::model::Profile::Auto, Mode::Home), "{l:?}");
+            // Retour pendant le test l'arrête.
+            t.app.open_autotest("a");
+            t.run(400.0);
+            assert!(back(&mut t).contains(&Action::AutoTestCancel) && t.app.autotest.is_none() && t.c.ui.mode == Mode::Home);
+        }
+    }
+
+    /// Choisi dans les réglages de la télé, Auto se teste dans la page et s'applique de lui-même.
+    #[test]
+    fn auto_dans_les_reglages_de_la_tele() {
+        let mut t = Test::new(Layout::Tv);
+        t.app.open_settings(false, Screen::Home);
+        t.run(900.0);
+        for id in ["image", "profil", "o3"] { t.c.ui.choose_tv(id) }
+        let n = attempt(&t.run(300.0));
+        assert!(t.c.ui.tv_testing() && !t.c.ui.on_pads());
+        t.app.autotest_done(n, Ok(found()));
+        t.run(600.0);
+        assert!(!t.c.ui.tv_testing() && t.app.store.hosts[0].settings.profile == crate::model::Profile::Auto && t.app.screen == Screen::Settings);
+    }
+
+    /// Les manettes : la liste, vibrer, l'essai où les boutons ne pilotent plus rien, et le retour d'où l'on vient.
+    #[test]
+    fn essayer_une_manette() {
+        for l in [Layout::Desktop, Layout::Handheld, Layout::Tv] {
+            let mut t = Test::new(l);
+            t.app.pads = vec![PadInfo { slot: 0, name: "DualSense".into(), rumble: true, trigger_rumble: true, buttons: 0, axes: [0; 6], battery: Some("batterie pleine".into()), motors: (0.0, 0.0) }];
+            t.app.open_settings(true, Screen::Home);
+            t.run(900.0);
+            t.app.choose(crate::app::Setting::Pads, usize::MAX);
+            t.run(600.0);
+            assert!(t.c.ui.on_pads() && t.text().contains("batterie pleine"), "{l:?} {}", t.text());
+            assert!(t.choose("[data-id=vibre]").iter().any(|a| matches!(a, Action::Rumble { pad: 0, .. })));
+            t.choose("[data-id=essai]");
+            assert!(t.c.ui.trying_pad());
+            t.app.pads[0].buttons = 1 << 9 | 1 << 1;
+            t.run(200.0);
+            assert_eq!(t.c.ui.pads().unwrap().tried, ["rond", "l1"]);
+            t.c.nav(&mut t.app, crate::app::Nav::Back, &mut t.win, t.now);
+            assert!(t.c.ui.trying_pad(), "B s'essaie, sans quitter");
+            // Tenu une seconde, il finit l'essai.
+            t.run(1100.0);
+            assert!(!t.c.ui.trying_pad() && t.c.ui.on_pads());
+            t.app.pads[0].buttons = 0;
+            back(&mut t);
+            assert!(t.app.screen == Screen::Settings && !t.c.ui.on_pads() && t.c.ui.mode == Mode::Settings, "{l:?} {:?}", t.app.screen);
+        }
+    }
+}

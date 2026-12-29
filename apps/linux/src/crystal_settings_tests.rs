@@ -424,3 +424,58 @@ fn back(t: &mut Test) {
     t.c.ui.event(Event::Key { key: Key::Escape, ctrl: false, shift: false, repeat: false }, &mut t.win, t.now);
     t.run(200.0);
 }
+
+/// Par QR code, le journal dit chaque étape : dans la page à la télé, par-dessus sur une console et sur un boîtier.
+#[test]
+fn le_journal_par_qr_code() {
+    use crate::journal::JournalStep as J;
+    let url = "https://share.kybernow.app/journal/AAAAAAAAAAAAAAAAAAAAAA#k=BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB".to_string();
+    for (l, os) in [(Layout::Tv, false), (Layout::Handheld, false), (Layout::Tv, true)] {
+        let mut t = page(l);
+        if os {
+            t.app.os = Some(crate::app::OsInfo::default());
+            t.app.open_device_settings(Screen::Home);
+        } else {
+            t.app.open_settings(true, Screen::Home);
+        }
+        t.run(900.0);
+        let acts = if os { t.app.send_log() } else if l == Layout::Tv {
+            for id in ["appareil", "journal"] { t.c.ui.choose_tv(id) }
+            t.run(300.0);
+            t.c.ui.choose_tv("voir");
+            t.run(300.0)
+        } else { act_app(&mut t, "journal", ""); vec![Action::SendLog] };
+        assert!(acts.contains(&Action::SendLog), "{acts:?}");
+        t.run(300.0);
+        for step in [J::Preparing, J::Uploading, J::Qr { url: url.clone() }, J::Opened, J::Expired, J::RelayDown, J::OldRelay, J::TooMany] {
+            let code = matches!(step, J::Qr { .. });
+            t.app.journal = Some(step.clone());
+            t.run(600.0);
+            assert_eq!(code, t.has(if l == Layout::Tv && !os { ".h-qr b" } else { ".lo-q" }), "{l:?} {os} {step:?} : {}", t.text());
+            assert!(t.has(if l == Layout::Tv && !os { "[data-a=ok]" } else { ".q-dia button" }), "{l:?} {os} {step:?} : {}", t.text());
+        }
+        // « Terminé » ferme, et la page dessous est toujours là.
+        let acts = back_acts(&mut t);
+        assert!(acts.contains(&Action::JournalClose) && t.app.journal.is_none(), "{l:?} {os} {acts:?}");
+        t.run(600.0);
+        assert!(!t.has(".lo-q") && !t.has(".h-qr") && if os { t.c.ui.case.is_some() } else { t.c.ui.mode == Mode::Settings });
+    }
+}
+fn back_acts(t: &mut Test) -> Vec<Action> {
+    t.c.ui.event(Event::Key { key: Key::Escape, ctrl: false, shift: false, repeat: false }, &mut t.win, t.now);
+    t.run(200.0)
+}
+
+/// Admin en QR code à la manette : il se montre, et se referme.
+#[test]
+fn admin_par_qr_code() {
+    let mut t = on(Layout::Tv, "maj");
+    t.c.ui.choose_tv("maj");
+    t.run(300.0);
+    t.c.ui.choose_tv("admin");
+    t.run(500.0);
+    assert!(t.has(".lo-q"), "{}", t.text());
+    back_acts(&mut t);
+    t.run(600.0);
+    assert!(!t.has(".lo-q") && t.app.admin_code.is_none() && t.c.ui.mode == Mode::Settings);
+}

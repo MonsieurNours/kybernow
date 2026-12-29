@@ -18,6 +18,7 @@ mod autotest;
 /// La caméra de l'appareil vers l'ordinateur (docs/webcam.md).
 mod camera;
 mod chime;
+mod computer;
 mod crystal;
 mod focus;
 mod hdr_wl;
@@ -87,6 +88,7 @@ pub enum Event {
         max_screens: Option<usize>,
         station: Option<crate::app::StationLive>,
         /// Les cartes réseau de l'ordinateur (vide : Station 0.4.9, ou rien de neuf).
+        rights: Option<crate::computer::Rights>,
         wake: Vec<crate::model::WakeCard>,
         own_device: Option<bool>,
         /// Le HDR que la Station propose ; `None` : pas de réponse.
@@ -128,6 +130,8 @@ pub enum Event {
     AutoProgress { attempt: u32, steps: Vec<crate::autotest::Step> },
     AutoDone { attempt: u32, result: Result<(Vec<crate::autotest::Choice>, serde_json::Value), String> },
     Preview { id: String, jpeg: Vec<u8> },
+    /// La Station a répondu sur un réglage de l'ordinateur (`computer`).
+    Computer { host: String, reply: crate::computer::Reply },
     /// Les titres de cet ordinateur ont changé (docs/titres.md).
     Titles { id: String },
     Found(Vec<Found>),
@@ -1501,15 +1505,14 @@ pub fn run(args: &[String]) {
             app.pads = pads.infos();
         }
         asked.extend(front_step(&mut app, &mut wins, &mut dirty));
-        let covered = crate::crystal::covered(&app);
         let views: Vec<(ui::View, bool, bool)> = wins
             .list
             .iter()
             .map(|w| {
                 let view = view_of(&app, &lives, w);
-                // Un écran de la 0.90 a la fenêtre : l'ancien dessin n'y pose que ce qui s'ouvre par-dessus.
+                // Un écran de la 0.90 a la fenêtre.
                 if w.front.as_ref().is_some_and(|f| f.on) {
-                    return (view, covered && !w.extra, false);
+                    return (view, false, false);
                 }
                 // Une fenêtre dont la session n'est pas l'active garde sa session quel que soit l'écran de l'app.
                 let background = view.session.is_some_and(|id| Some(id) != active);
@@ -1551,7 +1554,7 @@ pub fn run(args: &[String]) {
                     if hover != Some(win.id) {
                         app.pointer = None;
                     }
-                    let hits = if win.front.as_ref().is_some_and(|f| f.on) { ui::draw_over(&app, &mut win.cv) } else { ui::draw_view(&app, &mut win.cv, view) };
+                    let hits = ui::draw_view(&app, &mut win.cv, view);
                     app.pointer = pointer;
                     if wi == hits_win {
                         app.hits.clone_from(&hits);
@@ -1756,7 +1759,7 @@ fn nav(app: &mut App, wins: &mut Wins, n: Nav) -> Vec<Action> {
     let wi = app.active_id().and_then(|id| wins.main_of(id)).unwrap_or(0);
     let win = &mut wins.list[wi];
     let session = win.session;
-    match win.front.as_mut().filter(|f| f.on && !crate::crystal::covered(app)) {
+    match win.front.as_mut().filter(|f| f.on) {
         Some(f) => f.nav(app, n, session),
         None => app.nav(n),
     }
@@ -1770,7 +1773,7 @@ fn front_event(ev: &sdl::SDL_Event, app: &mut App, lives: &Lives, wins: &mut Win
     // Le clic pris pour une commande : son relâchement n'appuie sur rien.
     if kind == sdl::SDL_MOUSEBUTTONUP && std::mem::take(&mut app.ps.released) { return true }
     let press = matches!(kind, sdl::SDL_KEYDOWN | sdl::SDL_MOUSEBUTTONDOWN);
-    if !input && !release && kind != sdl::SDL_WINDOWEVENT || crate::crystal::covered(app) || press && crate::crystal_ps::takes_input(app) {
+    if !input && !release && kind != sdl::SDL_WINDOWEVENT || press && crate::crystal_ps::takes_input(app) {
         return false;
     }
     let wi = if release { app.active_id().and_then(|id| wins.main_of(id)).unwrap_or(0) } else if wins.list.len() == 1 { 0 } else { match wins.index_of(ev.window_id()) { Some(i) => i, None => return false } };
@@ -1818,7 +1821,7 @@ fn front_step(app: &mut App, wins: &mut Wins, dirty: &mut bool) -> Vec<Action> {
         let shows = match &w.front {
             Some(f) => f.shows(app, s),
             None => crate::crystal::owns(app, s),
-        } && (s.is_some() || app.sessions.is_empty() || app.screen == Screen::Home || crate::crystal_steps::page(app).is_some());
+        } && (s.is_some() || app.sessions.is_empty() || matches!(app.screen, Screen::Home | Screen::Settings | Screen::Gamepads) || crate::crystal_steps::page(app).is_some());
         if !shows {
             if let Some(f) = w.front.as_mut().filter(|f| f.on) {
                 f.rest();
@@ -2718,12 +2721,9 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
             if app_combo && (list_key || matches!(sc, sdl::SC_C | sdl::SC_D | sdl::SC_F | sdl::SC_M | sdl::SC_O | sdl::SC_P | sdl::SC_R | sdl::SC_S | sdl::SC_V)) {
                 if down && !repeat {
                     match sc {
-                        // « / » : ouvre ou ferme la liste (docs/link-ui.md, « Raccourcis ») ; depuis les réglages, la
-                        // ferme seulement.
+                        // « / » : ouvre ou ferme la liste (docs/link-ui.md, « Raccourcis »).
                         _ if list_key => {
-                            if app.shortcuts_settings {
-                                app.close_shortcuts();
-                            } else if let Some(id) = routed.filter(|id| Some(*id) == app.active && app.screen == Screen::Session) {
+                            if let Some(id) = routed.filter(|id| Some(*id) == app.active && app.screen == Screen::Session) {
                                 actions.extend(app.toggle_shortcuts(id));
                             }
                             *dirty = true;
@@ -3294,7 +3294,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
 #[allow(clippy::too_many_arguments)]
 fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, wins: &mut Wins, actions: &mut Vec<Action>, pairing: &mut Vec<Arc<AtomicBool>>, tx: &Sender<Event>) {
     match e {
-        Event::HostInfo { id, online, away, relay, os, gpu, av1, pyrowave, virtual_display, max_screens, station, wake, own_device, share, lend, lend_view, gamepads, hdr, error } => {
+        Event::HostInfo { id, online, away, relay, os, gpu, av1, pyrowave, virtual_display, max_screens, station, rights, wake, own_device, share, lend, lend_view, gamepads, hdr, error } => {
             let entry = app.live.entry(id.clone()).or_insert_with(HostLive::default);
             entry.error = error;
             entry.online = if online {
@@ -3308,6 +3308,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
                 entry.virtual_display = virtual_display;
                 entry.max_screens = max_screens;
                 entry.station = station;
+                entry.rights = rights;
                 entry.own_device = own_device;
                 entry.share = share;
                 entry.lend = lend;
@@ -3342,6 +3343,9 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
                     app.store.save();
                 }
             }
+        }
+        Event::Computer { host, reply } => {
+            actions.extend(crate::crystal_settings::replied(app, &host, reply));
         }
         Event::Titles { id } => {
             titles::show(app, &id);
@@ -4503,6 +4507,11 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         Action::Wake(id) => {
             if let Some(h) = app.store.host(&id).cloned() {
                 jobs::wake(h, app.away_hosts(&id), tx.clone());
+            }
+        }
+        Action::Computer { host, ask } => {
+            if let Some(h) = app.store.host(&host).cloned() {
+                computer::ask(h, ask, tx.clone());
             }
         }
         Action::AutoTest { host, attempt } => autotest::start(app, &host, attempt, tx.clone()),

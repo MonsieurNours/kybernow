@@ -104,7 +104,7 @@ pub fn draw(app: &App, cv: &mut Canvas, f: &mut Frame, view: super::View) {
                 if s.auto_banner_visible() && s.console.is_none() {
                     auto_banner(app, cv, f);
                     if app.layout == Layout::Desktop {
-                        drop = super::autotest::BANNER_H + 10.0;
+                        drop = AUTO_BANNER_H + 10.0;
                     }
                 }
                 let mut bottom_capsule = false;
@@ -1908,6 +1908,8 @@ fn capsule(app: &App, cv: &mut Canvas, msg: &str, mark: widgets::Mark, drop: f32
 
 /// La hauteur du bandeau PyroWave, en points.
 const PW_BANNER_H: f32 = 62.0;
+/// La hauteur du bandeau « Autre réseau que celui du test », en points.
+const AUTO_BANNER_H: f32 = 62.0;
 
 /// Le bandeau du début d'une session PyroWave en Wi-Fi ou par le relais (docs/link-ui.md, « PyroWave ») : en haut,
 /// sous la barre ; titre (la puce, ou « Le réseau sature » sur l'avis du cœur), « L'image peut saccader. », « Passer en HEVC » et la croix. Au Deck et au salon
@@ -1961,7 +1963,7 @@ fn auto_banner(app: &App, cv: &mut Canvas, f: &mut Frame) {
     let button_w = cv.text_width(Text::new(Font::Regular, size, FROST), auto::again()) + 2.0 * size;
     let close = 28.0 * u;
     let w = (pad + 10.0 * u + text_w + 20.0 * u + button_w + 10.0 * u + close + pad).min(cv.w - 32.0 * u);
-    let h = super::autotest::BANNER_H * u;
+    let h = AUTO_BANNER_H * u;
     let x = (cv.w - w) / 2.0;
     let y = if app.layout == Layout::Desktop { BAR_H + 22.0 } else { 28.0 * u };
     cv.rrect(x, y, w, h, 12.0 * u, Rgba(9, 13, 18, 235));
