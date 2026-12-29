@@ -207,7 +207,9 @@ struct PicturePanel: View {
             }
             wide(r("setting.def.label"), facts.definition) { act(.definition($0)) }
             if let s = facts.sizes { PanelStack(name: r("value.def.2")) { PanelChoice(label: r("value.def.2"), options: s.options, selection: s.selection, wide: true) { act(.size($0)) } } }
+            #if os(macOS)
             if let why = facts.fit { PanelRow(name: FollowShown.adapt, help: why) { PanelButton(title: t("taille.match")) { act(.fit) } } }
+            #endif
             wide(r("setting.hz.label"), facts.refresh) { act(.refresh($0)) }
             if let d = facts.displays { wide(r("setting.vus.label"), d) { act(.displays($0)) } }
             PanelButton(title: t("common.allSettings"), icon: .reglages, kind: .bare) { act(.settings) }.padding(.top, 5.82 * u).padding(.leading, -11.64 * u)

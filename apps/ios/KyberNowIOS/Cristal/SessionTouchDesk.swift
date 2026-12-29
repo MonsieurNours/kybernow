@@ -195,7 +195,8 @@ extension SessionController {
                 $0.customRefresh = hz
                 if i == 0, $0.customWidth == own.width, $0.customHeight == own.height { $0.display = .match }
             }
-        case .displays: break
+        // « Comme la fenêtre » : l'app Mac seule.
+        case .displays, .fit: break
         case .settings: allSettings()
         }
     }
