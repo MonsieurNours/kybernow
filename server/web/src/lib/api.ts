@@ -418,8 +418,6 @@ export interface ComputerSettings {
   startup: { with_computer: boolean } | null
   /** Le réveil entre ordinateurs ; `null` : pas possible ici (Admin sans certificat). */
   waking: Waking | null
-  /** « Sessions inactives », en minutes (0 : jamais) ; absent d'une Station qui ne sait pas les finir. */
-  idle?: { minutes: number }
   /** Le pilote des manettes (vraie DualSense) ; absent d'une Station qui n'en a qu'un. */
   pads?: { driver: 'dualsense' | 'installing' | 'legacy'; set?: (driver: 'dualsense' | 'legacy') => void }
 }
@@ -1078,8 +1076,6 @@ export const api = {
   setIdle: (minutes: number) => request<Pick<ComputerSettings, 'idle'>>('PUT', '/api/computer/idle', { minutes }),
   /** Couper demande `confirm` : l'ordinateur ne sera plus joignable à distance une fois éteint puis rallumé. */
   setStartup: (with_computer: boolean, confirm: boolean) => request<Pick<ComputerSettings, 'startup'>>('PUT', '/api/computer/startup', { with_computer, confirm }),
-
-  setIdle: (minutes: number) => request<Pick<ComputerSettings, 'idle'>>('PUT', '/api/computer/idle', { minutes }),
 
   /** « Réveiller » : la demande part de cet ordinateur ; son retour se lit dans `waking.last`. */
   wakeComputer: (id: string) => request<{ sent: boolean }>('POST', `/api/wake/computers/${id}`),
