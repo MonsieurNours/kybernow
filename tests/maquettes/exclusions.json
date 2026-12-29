@@ -662,6 +662,7 @@
   {"apps": ["windows"], "ecrans": "session.fenetre.taille.non", "rect": [0, 0, 240, 72], "raison": "la vidéo étirée ou bordée et l’étiquette de taille : dans l’app Windows, l’image est dessinée hors de la page ; l’avis, lui, reste comparé"},
   {"apps": ["windows"], "ecrans": "session.fenetre.taille.non", "rect": [690, 0, 230, 72], "raison": "la vidéo étirée ou bordée et l’étiquette de taille : dans l’app Windows, l’image est dessinée hors de la page ; l’avis, lui, reste comparé"},
   {"apps": ["windows"], "ecrans": "session.fenetre.taille.non", "rect": [0, 62, 920, 386], "raison": "la vidéo étirée ou bordée et l’étiquette de taille : dans l’app Windows, l’image est dessinée hors de la page ; l’avis, lui, reste comparé"},
-  {"apps": ["windows"], "ecrans": "session.fenetre.taille.non", "rect": [230, 0, 460, 14], "raison": "la vidéo étirée ou bordée et l’étiquette de taille : dans l’app Windows, l’image est dessinée hors de la page ; l’avis, lui, reste comparé"}
+  {"apps": ["windows"], "ecrans": "session.fenetre.taille.non", "rect": [230, 0, 460, 14], "raison": "la vidéo étirée ou bordée et l’étiquette de taille : dans l’app Windows, l’image est dessinée hors de la page ; l’avis, lui, reste comparé"},
+  {"apps": ["windows"], "ecrans": "session.fenetre.taille", "rect": [230, 84, 470, 26], "langue": "en", "raison": "l’avis anglais tient sur moins de lignes : dessous, c’est la vidéo, dessinée hors de la page"}
  ]
 }
