@@ -144,6 +144,8 @@ Pas dans l'app Linux : l'essai de 15 s d'un HDR réglé à l'œil (l'écran donn
 
 KyberNow Link OS garde ses « Réglages du boîtier » ; la liste des raccourcis s'y lit dans « Manettes », et le journal s'envoie par-dessus.
 
+**Un invité voit la rangée des titres, sans pouvoir les ouvrir** (Linux et LG, [titres.md](../titres.md)) : une phrase le dit ; ni bouton, ni étoile, ni « Tout voir », ni la recherche, ni le menu de l'icône ne les proposent.
+
 ## Pendant une session (Linux)
 
 `crystal_session.rs`. Tout fermé, rien n'est dessiné au-dessus de la vidéo.

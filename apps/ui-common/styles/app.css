@@ -105,3 +105,5 @@ input[type=checkbox]{margin:3px 3px 3px 4px}
 
 /* Où regarder, sous l'empreinte de cet appareil : à côté de la vignette, plus haute, rien ne descend. */
 .q-comp .q-vois{margin:10px 0 -28px}
+/* des titres à regarder : une image et un nom, pas un bouton */
+.tu>span.ti{display:block;cursor:default}.tu>span.ti:hover .jq{transform:none}
