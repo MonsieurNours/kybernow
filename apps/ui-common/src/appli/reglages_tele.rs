@@ -6,6 +6,7 @@ use super::{Event, Key, Mode, Ui};
 use crate::comparaison::{self, Look, Upscale};
 use crate::cristal::{Html, NONE, Window};
 use crate::textes::tx;
+use crate::vues::manettes::Sheet;
 use crate::vues::accueil::Computer;
 use crate::vues::reglages::{ComputerSettings, Control, Rising, Row};
 use crate::vues::reglages_tele::{GLASS, Log, Tele, TvView, slides};
@@ -222,6 +223,13 @@ impl Ui {
             }
             Control::Action { busy: Some(_), .. } => {}
             Control::Action { .. } if id == "journal" => self.open_log(Log::Inside),
+            // Ces deux pages sont ici.
+            Control::Action { .. } if matches!(id, "manettes" | "hdrcal") => {
+                self.sound("notch");
+                self.tele_ask(id, "0");
+                let pads = self.world.pads.clone();
+                self.open_pads(if id == "hdrcal" { Sheet::Light(1) } else { Sheet::List }, pads);
+            }
             Control::Action { .. } => { self.sound("notch"); self.tele_ask(id, "0") }
             _ => {}
         }

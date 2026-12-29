@@ -697,7 +697,8 @@ pub fn color(v: &str, current: Rgba) -> Option<Rgba> {
     }
     if let Some(a) = args(v, "rgb").or_else(|| args(v, "rgba")) {
         let (c, alpha) = match a.split_once('/') { Some((c, x)) => (c, ratio(x)?), None => (a, 1.0) };
-        let n: Vec<f32> = c.split([' ', ',']).filter(|x| !x.is_empty()).map(number).collect::<Option<_>>()?;
+        let c = c.replace(',', " ");
+        let n: Vec<f32> = words(&c).into_iter().map(ratio).collect::<Option<_>>()?;
         return Some(Rgba { r: n.first()? / 255.0, g: n.get(1)? / 255.0, b: n.get(2)? / 255.0, a: n.get(3).copied().unwrap_or(alpha) });
     }
     if let Some(a) = args(v, "color-mix") {
@@ -1545,6 +1546,7 @@ mod tests {
         let c = |v| color(v, INK).unwrap().bytes();
         assert_eq!(c("#fff"), [255, 255, 255, 255]);
         assert_eq!(c("rgb(5 7 10/.5)"), [5, 7, 10, 128]);
+        assert_eq!(c("rgb(calc(255*.5) calc(255*.5) 0)"), [128, 128, 0, 255]);
         assert_eq!(c("color-mix(in srgb,#ffffff 8%,transparent)"), [255, 255, 255, 20]);
         assert_eq!(c("color-mix(in srgb,#ffffff 50%,#000)"), [128, 128, 128, 255]);
         let v: HashMap<Rc<str>, Rc<str>> = [("--a".into(), "var(--b)".into()), ("--b".into(), "3px".into())].into();

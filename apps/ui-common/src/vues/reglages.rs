@@ -28,6 +28,12 @@ pub struct Section {
     pub icon: &'static str,
     pub scope: Scope,
     pub rows: Vec<Row>,
+    /// À la place du catalogue ; puis, sur une console et un boîtier, l'état en un mot, à surveiller ou non, et la phrase en
+    /// tête de page.
+    pub name: Option<String>,
+    pub told: Option<String>,
+    pub warn: bool,
+    pub help: Option<String>,
 }
 
 /// Un réglage. Sa clé est stable (`voies`, `micro`…) : c'est elle que l'app reçoit, et celle de ses textes au catalogue
@@ -43,6 +49,8 @@ pub struct Row {
     pub off: bool,
     /// Ne s'applique qu'à la prochaine connexion.
     pub next: bool,
+    /// Le pictogramme d'une action, sur une console et un boîtier.
+    pub icon: &'static str,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -88,6 +96,9 @@ impl Row {
     pub fn refuse(mut self, i: usize, why: impl Into<String>) -> Row {
         if let Control::Choice { off, .. } = &mut self.control { off.push((i, why.into())) }
         self
+    }
+    pub fn icon(self, icon: &'static str) -> Row {
+        Row { icon, ..self }
     }
     pub fn off(self, off: bool) -> Row {
         Row { off, ..self }

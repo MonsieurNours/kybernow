@@ -97,6 +97,7 @@ impl Ui {
             Page::Computer(m, s) => (m, false, s),
             Page::App(s) => (String::new(), true, s),
         };
+        if self.place == Device::Deck { return self.open_salon(Page::from(app, machine, section)) }
         if self.place == Device::Tv { return self.open_tele(Page::from(app, machine, section)) }
         if !app && !self.world.sheets.iter().any(|s| s.0 == machine) || app && self.world.app.sections.is_empty() { return false }
         if !app { self.select(&machine) }
@@ -123,6 +124,20 @@ impl Ui {
     }
 
     pub fn close_settings(&mut self) {
+        if let Some(p) = self.salon.take() {
+            self.change(Change::Closed);
+            (self.mode, self.entered) = (Mode::Home, Some(self.now));
+            self.settle();
+            self.focus = if matches!(p.about, super::reglages_salon::About::Computer(_)) { "computer" } else { "settings" }.into();
+            self.want = Some(format!("[data-id={}]", self.focus));
+            return;
+        }
+        if self.pads.take().is_some() && self.tele.is_none() && self.pages.is_none() {
+            (self.mode, self.entered) = (Mode::Home, Some(self.now));
+            self.settle();
+            self.want = Some(self.main().into());
+            return;
+        }
         if let Some(p) = self.tele.take() {
             self.change(Change::Closed);
             (self.mode, self.entered) = (Mode::Home, Some(self.now));

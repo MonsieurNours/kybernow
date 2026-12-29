@@ -5,11 +5,14 @@
 pub mod bloc;
 #[cfg(test)]
 mod essais;
+mod manettes;
 mod parcours;
 mod recherche;
 mod reglages;
+mod reglages_salon;
 mod reglages_tele;
 
+pub use manettes::Pads;
 pub use parcours::Journey;
 pub use recherche::{Found, Pal};
 pub use reglages::{Change, Page, Value};
@@ -21,6 +24,7 @@ use crate::vues::accueil::{self as vue, All, Banner, Command, Computer, Home, La
 use crate::vues::manette::{self, Pad};
 use crate::vues::parcours::{Form, View};
 use crate::vues::reglages::{AppSettings, ComputerSettings};
+use crate::vues::reglages_salon::{Appliance, Handheld, Keys};
 use crate::vues::{self, Place, Stage, Tint};
 use kybernow_rules::block::Block;
 use kybernow_rules::steps::{Route, Stage as Step, Steps};
@@ -130,6 +134,11 @@ pub struct World {
     /// ([`Order::Page`]).
     pub sheets: Vec<(String, ComputerSettings)>,
     pub app: AppSettings,
+    /// Une console portable : ses propres réglages ; un boîtier KyberNow Link OS : les siens.
+    pub handheld: Handheld,
+    pub appliance: Option<Appliance>,
+    /// Les manettes allumées, à leur place de joueur (quatre au plus).
+    pub pads: Vec<Option<crate::vues::manettes::Pad>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -216,6 +225,10 @@ pub enum Order {
     Sound(&'static str),
     /// Dans les réglages : ce qui change, ou ce qui est demandé.
     Settings(Change),
+    /// Ce qui a été tapé au clavier à l'écran.
+    Keys { what: &'static str, text: String },
+    /// Dans la page des manettes, du HDR et du test.
+    Pads(Pads),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -226,6 +239,10 @@ enum Kind {
     Search,
     AsDisplay,
     Request,
+    /// Le clavier à l'écran.
+    Keys,
+    /// Une question avant d'éteindre.
+    Sure,
 }
 
 /// Une surface ouverte.
@@ -344,6 +361,12 @@ pub struct Ui {
     journey: Option<Journey>,
     pages: Option<reglages::Pages>,
     tele: Option<reglages_tele::TvPages>,
+    pads: Option<manettes::PadPage>,
+    salon: Option<reglages_salon::SalonPages>,
+    /// La page de droite doit revenir en haut.
+    salon_top: bool,
+    sure: Option<reglages_salon::Sure>,
+    keys: Option<Keys>,
     /// Un parcours change de vue depuis ; vrai : en revenant en arrière.
     passing: Option<(f64, bool)>,
     want: Option<String>,
@@ -418,6 +441,11 @@ impl Ui {
             journey: None,
             pages: None,
             tele: None,
+            pads: None,
+            salon: None,
+            salon_top: false,
+            sure: None,
+            keys: None,
             passing: None,
             want: None,
             show_choice: false,
@@ -830,9 +858,11 @@ impl Ui {
             Kind::Search => "[data-a=palette]",
             Kind::AsDisplay => if self.desk() { "[data-a=plus]" } else { "[data-id=ecran]" },
             Kind::Request => ".l-act .bt",
+            Kind::Keys | Kind::Sure => "",
         }.into());
         if !self.desk() {
-            self.want = Some(format!("[data-id=\"{}\"]", self.focus));
+            let id = self.salon.as_ref().map_or(&self.focus, |p| p.focus());
+            self.want = Some(format!("[data-id=\"{id}\"]"));
         }
         if kind == Kind::Request {
             self.ask = None;
@@ -902,8 +932,14 @@ impl Ui {
             self.orders.push(Order::Window(name.into()));
             return;
         }
+        if name == "ok" && self.top() == Some(Kind::Keys) { return self.keys_act(value) }
+        if name == "ok" && self.top() == Some(Kind::Sure) { return self.sure_act(value) }
+        if self.mode == Mode::Settings && self.salon.is_some() {
+            if name == "ok" { self.salon_act(value, 1, win) } else if name == "sfFerme" && let Some(k) = self.top() { self.close(k) } else if name == "lg" && value == "B" { self.close_settings() }
+            return;
+        }
         if self.mode == Mode::Settings {
-            if self.tele.is_some() { if name == "ok" { self.choose_tv(value) } } else { self.pages_act(name, value, win, on) }
+            if self.pads.is_some() { if name == "ok" { self.pads_act(value) } } else if self.tele.is_some() { if name == "ok" { self.choose_tv(value) } } else { self.pages_act(name, value, win, on) }
             return;
         }
         // Un bouton de la légende, touché du doigt.
@@ -1060,7 +1096,7 @@ impl Ui {
             "computer" => if !self.open_settings(Page::Computer(self.machine().id.clone(), "")) { self.orders.push(Order::Page { name: "ordinateur", value: self.machine().id.clone() }) },
             "add" => self.orders.push(Order::Page { name: "ajouter", value: String::new() }),
             "join" => self.orders.push(Order::Page { name: "rejoindre", value: String::new() }),
-            "settings" => if !self.open_settings(Page::App("")) { self.orders.push(Order::Page { name: "reglages", value: String::new() }) },
+            "settings" => if !(self.os && self.open_box("")) && !self.open_settings(Page::App("")) { self.orders.push(Order::Page { name: "reglages", value: String::new() }) },
             id => self.act(id, "", win, on),
         }
     }
@@ -1069,7 +1105,7 @@ impl Ui {
 
     pub fn event(&mut self, e: Event, win: &mut Window, now: f64) {
         self.now = now;
-        if self.mode == Mode::Session || self.mode == Mode::Settings && if self.tele.is_some() { self.tele_event(&e, win) } else { self.pages_event(&e, win) } {
+        if self.mode == Mode::Session || self.top() == Some(Kind::Keys) && self.layer_event(&e, win) || self.mode == Mode::Settings && if self.salon.is_some() { self.salon_event(&e, win) } else if self.pads.is_some() { self.pads_event(&e, win) } else if self.tele.is_some() { self.tele_event(&e, win) } else { self.pages_event(&e, win) } {
             return;
         }
         match e {
@@ -1249,6 +1285,8 @@ impl Ui {
         match k {
             Key::Back if typing => match self.step_field(win) { Some(f) => self.step_text(&f, |s| { s.pop(); }), None => self.erase() },
             Key::Escape | Key::Back => self.back(win),
+            // Une console n'a pas de clavier : le champ de recherche ouvre celui de l'écran.
+            Key::Enter if typing && self.place == Place::Deck && self.top() == Some(Kind::All) => self.type_search(),
             Key::Enter if !typing => {
                 if repeat || here == NONE { return }
                 let id = win.dom.nodes[here].attr("data-id").unwrap_or("").to_string();
@@ -1328,6 +1366,7 @@ impl Ui {
     fn land(&mut self, n: Id, win: &mut Window) {
         win.set_focus(n, true);
         let id = win.dom.nodes[n].attr("data-id").unwrap_or("").to_string();
+        if self.top().is_none() && self.salon.is_some() { self.salon_land(&id) }
         if self.top().is_some() || self.mode != Mode::Home {
             win.reveal(n, 40.0, 40.0, Some(self.now));
             return;
@@ -1358,6 +1397,8 @@ impl Ui {
         self.advance();
         self.pages_tick();
         self.tele_tick();
+        self.pads_tick();
+        self.salon_tick();
         let due: Vec<Later> = { let (a, b) = self.timers.drain(..).partition(|t| t.0 <= now); self.timers = b; let mut a: Vec<(f64, Later)> = a; a.sort_by(|x, y| x.0.total_cmp(&y.0)); a.into_iter().map(|t| t.1).collect() };
         for l in due {
             match l {
@@ -1480,6 +1521,8 @@ impl Ui {
                 let l: Vec<Computer> = self.world.machines.iter().filter(|m| m.role == Role::Host && m.list == list).map(Machine::card).collect();
                 vue::as_display(&l, &self.display.0, self.display.1, p, f)
             }
+            Kind::Keys => self.keys_layer(),
+            Kind::Sure => self.sure_layer(),
             Kind::Request => {
                 let a = self.ask.clone().or_else(|| self.last_ask.clone()).unwrap_or(Ask { display: false, computer: String::new(), from: String::new() });
                 vue::request(&vue::Request { display: a.display, computer: &a.computer, from: &a.from, seconds: self.ask_left }, p, f)
@@ -1502,6 +1545,8 @@ impl Ui {
             }
             Mode::Ended => vue::ended(wide),
             Mode::Journey => self.step_page().zip(self.journey.as_ref()).map_or(Html::default(), |(p, j)| p.html(&j.form, self.place)),
+            Mode::Settings if self.salon.is_some() => self.salon_html(),
+            Mode::Settings if self.pads.is_some() => self.pads.as_ref().unwrap().board.html(),
             Mode::Settings => if self.tele.is_some() { self.tele_html() } else { self.pages_html() },
             Mode::Session => html!("<div class=\"{}\" data-mode=\"session\"></div>", if self.desk() { "l-ui" } else { "t-ui" }),
             Mode::Display => { let (id, right) = self.screen_of.clone().unwrap_or_default(); let n = self.world.machines.iter().find(|m| m.id == id).map_or(String::new(), |m| m.name.clone()); vue::being_display(&n, right, self.place) }
@@ -1537,6 +1582,12 @@ impl Ui {
         if let (Mode::Journey, Some(p)) = (self.mode, self.step_page()) {
             return vues::stage(Stage { place: self.place, dark: self.dark, tint: self.machine().tint, block: Some(open), scene: "ajouter", body, journey: Some(p.shell_class()), legend: false, class: "", margin });
         }
+        if self.mode == Mode::Settings && self.salon.is_some() {
+            return vues::stage(Stage { place: self.place, dark: true, tint: self.machine().tint, block: None, scene: "tv", body, journey: None, legend: true, class: "", margin });
+        }
+        if self.mode == Mode::Settings && self.pads.is_some() {
+            return vues::stage(Stage { place: self.place, dark: true, tint: Tint::Spectre, block: None, scene: "manettes", body, journey: None, legend: false, class: "", margin });
+        }
         if let (Mode::Settings, Some(p)) = (self.mode, &self.tele) {
             let tint = if p.on.app { Tint::Spectre } else { self.machine().tint };
             return vues::stage(Stage { place: self.place, dark: true, tint, block: None, scene: "tvset", body, journey: None, legend: false, class: "", margin });
@@ -1557,14 +1608,15 @@ impl Ui {
     /// Met l'écran à jour, sans dessiner.
     pub fn update(&mut self, win: &mut Window, now: f64) {
         self.tick(now);
-        win.mark_focus = !self.desk() && self.mode == Mode::Journey;
+        win.mark_focus = !self.desk() && (self.mode == Mode::Journey || self.pads.is_some());
         self.pages_pictures();
         self.tele_pictures();
         for _ in 0..3 {
             let h = self.html();
             win.lay(&h, now);
             self.pages_scroll(win);
-            self.tele_follow(win);
+            if self.pads.is_none() { self.tele_follow(win) }
+            self.salon_follow(win);
             // Un élément vient d'apparaître : il prend le foyer.
             // Plusieurs souhaits, un par ligne : le premier qui existe.
             if let Some(q) = self.want.take() {

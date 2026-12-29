@@ -5,10 +5,12 @@
 pub mod accueil;
 pub mod dispo;
 pub mod manette;
+pub mod manettes;
 pub mod parcours;
 pub mod reglages;
 mod reglages_image;
 mod reglages_rubriques;
+pub mod reglages_salon;
 mod reglages_schemas;
 pub mod reglages_tele;
 

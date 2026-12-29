@@ -757,8 +757,15 @@ impl Walk<'_> {
                 }
             } else if let Some(g) = gradient(&l.image, o.x + x, o.y + y, w, h) {
                 let whole = (w - o.w).abs() < 0.5 && (h - o.h).abs() < 0.5;
-                let p = if whole || path.is_none() { path.clone() } else { opt(Round { x: o.x + x, y: o.y + y, w, h, r: [(0.0, 0.0); 4] }.path()) };
-                fill_op(out, p, g, t, false, o.plain());
+                let covers = x <= 0.0 && y <= 0.0 && x + w >= o.w && y + h >= o.h;
+                let inside = x >= 0.0 && y >= 0.0 && x + w <= o.w && y + h <= o.h;
+                let tile = || opt(Round { x: o.x + x, y: o.y + y, w, h, r: [(0.0, 0.0); 4] }.path());
+                if whole || covers || path.is_none() { fill_op(out, path.clone(), g, t, false, o.plain()) } else if inside { fill_op(out, tile(), g, t, false, o.plain()) } else {
+                    // Une image qui dépasse sa boîte s'arrête à son bord.
+                    let mut held = Vec::new();
+                    fill_op(&mut held, tile(), g, t, false, false);
+                    group_op(out, Group { ops: held, opacity: 1.0, clip: path.as_ref().and_then(|p| (**p).clone().transform(t)).map(Rc::new), ..Group::default() }, t);
+                }
             }
         };
         if l.repeat && w > 0.5 && h > 0.5 && (w < o.w - 0.5 || h < o.h - 0.5) {
@@ -809,13 +816,15 @@ impl Walk<'_> {
 
     /// Un dessin SVG.
     #[allow(clippy::too_many_arguments)]
-    fn drawing(&mut self, n: Id, _s: &Rc<Computed>, x: f32, y: f32, w: f32, h: f32, t: Transform, out: &mut Vec<Op>) {
+    fn drawing(&mut self, n: Id, s: &Rc<Computed>, x: f32, y: f32, w: f32, h: f32, t: Transform, out: &mut Vec<Op>) {
         let v: Vec<f32> = self.d.nodes[n].attr("viewBox").map(|v| v.split([' ', ',']).filter_map(|n| n.parse().ok()).collect()).unwrap_or_default();
         // Le coin du dessin se pose sur un pixel, comme dans un navigateur ; sa taille ne change pas.
         if w <= 0.0 || h <= 0.0 {
             return;
         }
-        let (x, y) = (x.round(), y.round());
+        // Au 64e près, comme lui : une poussière de calcul ne change pas de pixel.
+        let on = |v: f32| ((v * 64.0).round() / 64.0 + 0.001).round();
+        let (x, y) = (on(x), on(y));
         let m = if let [vx, vy, vw, vh] = v[..] {
             if self.d.nodes[n].attr("preserveAspectRatio") == Some("none") {
                 Transform::from_row(w / vw, 0.0, 0.0, h / vh, x - vx * w / vw, y - vy * h / vh)
@@ -830,8 +839,14 @@ impl Walk<'_> {
             Transform::from_row(self.screen.k, 0.0, 0.0, self.screen.k, x, y)
         };
         let kids: Vec<Id> = self.d.elements(n).collect();
+        // Des coins ronds coupent aussi le dessin.
+        let r = self.radii(s, w, h);
+        let mut held = Vec::new();
         for k in kids {
-            self.shape(k, t.pre_concat(m), out);
+            self.shape(k, t.pre_concat(m), &mut held);
+        }
+        if r.iter().all(|r| r.0 <= 0.0) { out.append(&mut held) } else {
+            group_op(out, Group { ops: held, opacity: 1.0, clip: opt(Round { x, y, w, h, r }.path().and_then(|p| p.transform(t))), ..Group::default() }, t);
         }
     }
 

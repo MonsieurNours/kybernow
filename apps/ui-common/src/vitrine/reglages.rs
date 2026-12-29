@@ -8,6 +8,8 @@ use crate::html;
 use crate::i18n::english;
 use crate::textes::{tx, txv};
 use crate::vues::accueil::State;
+use crate::autotest::{Step, StepState};
+use crate::vues::manettes::{Model, Pad, Sheet, Touch};
 use crate::vues::reglages::*;
 use crate::vues::reglages_tele::Log;
 use crate::vues::{Place, Tint};
@@ -145,7 +147,7 @@ fn network(n: Net) -> Html {
 }
 
 fn section(key: &'static str, icon: &'static str, scope: Scope, rows: Vec<Row>) -> Section {
-    Section { key, icon, scope, rows }
+    Section { key, icon, scope, rows, ..Section::default() }
 }
 
 /// Auto, puis ceux qui peuvent en réveiller un autre.
@@ -297,6 +299,7 @@ pub(super) fn fill(w: &mut World, data: &serde_json::Value, place: Place) {
 pub(super) fn open(s: &mut Show, scene: &str) {
     s.ui.at(s.now);
     let id = s.ui.machine().id.clone();
+    if scene == "manettes" { pads(s, ""); return }
     if scene == "tvset" { s.ui.show_settings(Page::Computer(id, ""), 0, "image", "image"); return }
     s.ui.open_settings(if scene == "settings" { Page::App("") } else { Page::Computer(id, "") });
 }
@@ -513,6 +516,47 @@ fn test(s: &mut Show, id: &str) {
             (label("adaptatif"), tx("settings.yes").into(), why("adaptatif")),
         ]);
     });
+}
+
+/// Les situations de la scène des manettes : qui joue, l'essai, le HDR, le test Auto.
+pub(super) fn pads(s: &mut Show, k: &str) {
+    s.replies.retain(|r| !matches!(r.1, Reply::Do(_)));
+    let pad = |name: String, model, usb, battery, rumble| Some(Pad { name, model, usb, battery: Some(battery), rumble });
+    let mut l = vec![pad(pick("DualSense de Camille", "Camille’s DualSense"), Model::Ps, true, 82, true), pad(tx("linkos.controller.xboxController").into(), Model::Xbox, false, 47, true)];
+    if k == "g-quatre" { l.extend([pad(pick("DualSense de Léo", "Léo’s DualSense"), Model::Ps, false, 100, true), pad(pick("Manette 8BitDo", "8BitDo controller"), Model::Xbox, false, 64, false)]) }
+    if k == "g-aucune" { l.clear() }
+    let sheet = match k { "g-essai" => Sheet::Try, "g-h1" => Sheet::Light(1), "g-h2" => Sheet::Light(2), "g-h3" => Sheet::Light(3), "g-h4" => Sheet::Light(4), "g-hf" => Sheet::Light(5), "g-autoe" => Sheet::Failed, _ => Sheet::List };
+    s.ui.open_pads(sheet, l);
+    let b = s.ui.pads().unwrap();
+    b.simulated = true;
+    match k {
+        "g-quatre" => b.waiting = Some(tx("games.controllers.switchProController").into()),
+        "g-xbox" => b.on = 1,
+        "g-hf" => b.lights = [60, 52, 42, 48],
+        "g-usee" => b.drift = Some(14),
+        _ => {}
+    }
+    if k == "g-usee" { s.ui.touched(Touch { sticks: [0.135, -0.05, 0.0, 0.0], ..Touch::default() }) }
+    if matches!(k, "g-auto" | "g-autos") {
+        let skips = k == "g-autos";
+        auto_step(s, 0, skips);
+        for i in 1..6 { later(s, i as f64 * 850.0, move |s| auto_step(s, i, skips)) }
+    }
+}
+fn auto_step(s: &mut Show, at: usize, skips: bool) {
+    let n = s.ui.machine().name.clone();
+    let a = |k: &str| tx(&format!("games.autoTest.{k}")).to_string();
+    let named = |k: &str| txv(&format!("games.autoTest.{k}"), &[("n", &n), ("debit", "290")]);
+    let measured = [tx("settings.reseau.cable").to_string(), pick("1,2 ms · gigue 0,1 ms", "1.2 ms · jitter 0.1 ms"), "940 Mbit/s".into(), pick("HEVC 4K\u{a0}: 120 i/s", "HEVC 4K: 120 fps"), pick("290 Mbit/s acceptés en HEVC", "290 Mbit/s accepted in HEVC")];
+    let steps = (0..5).map(|i| Step { title: a(&i.to_string()), state: if i > at { StepState::Waiting } else if i == at { StepState::Running } else if skips && (i == 2 || i == 4) { StepState::Skipped(named(&format!("saute.{i}"))) } else { StepState::Done(measured[i].clone()) } }).collect();
+    let line = |i: usize, value: String, reason: String| crate::autotest::Choice { title: a(&format!("r.{i}")), value, reason };
+    let offer = (at > 4).then(|| vec![
+        line(0, "HEVC".into(), named("doesntOfferPyrowave")),
+        line(1, pick("3840 × 2160 à 60 Hz", "3840 × 2160 at 60 Hz"), a("matchesThisTv")),
+        if skips { line(2, "60 Mbit/s".into(), a("basedOnTheConnectionNot")) } else { line(2, "230 Mbit/s".into(), named("acceptsMbitSWithA")) },
+        line(3, tx("settings.value.transport.0").into(), a("steadyNetwork")),
+    ]);
+    s.ui.auto_test(steps, offer);
 }
 
 /// L'état que le catalogue pose à la télé : `Object.assign(TVSET.s,{…});TVSET.monte()`.
