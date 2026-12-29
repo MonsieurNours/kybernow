@@ -69,6 +69,7 @@ cp "$TREE"/usr/share/applications/*.desktop "$OUT/share/applications/" 2>/dev/nu
 cp -R "$TREE/usr/share/icons" "$OUT/share/" 2>/dev/null || true
 cp "$TREE"/usr/lib/udev/rules.d/*.rules "$OUT/share/udev/" 2>/dev/null || true
 cp "$TREE/usr/share/doc/kybernow-station/copyright" "$OUT/LICENSE" 2>/dev/null || true
+cp "$TREE/usr/share/doc/kybernow-station/THIRD-PARTY.txt" "$OUT/" 2>/dev/null || true
 printf '%s\n' "$VERSION" > "$OUT/VERSION"
 
 # glibc de la machine qui a compilé : l'installation refuse un système plus

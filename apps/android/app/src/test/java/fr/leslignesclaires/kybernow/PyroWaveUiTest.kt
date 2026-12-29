@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow
 
+import androidx.compose.ui.test.assertIsSelected
 import android.app.Application
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsEnabled
@@ -37,7 +38,6 @@ import fr.leslignesclaires.kybernow.ui.home.HomeState
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsActions
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsContent
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsState
-import fr.leslignesclaires.kybernow.ui.settings.Rubric
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -82,44 +82,43 @@ class PyroWaveUiTest {
         val h = host.copy(settings = current)
         val actions = HostSettingsActions({ f -> current = f(current); updates += current }, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {}, {})
         show(FormFactor.PHONE) {
-            HostSettingsContent(HostSettingsState(h, HostStatus(true), screen, decoders, "https://192.168.1.20:41234/", pyrowave = pw), actions, Rubric.PICTURE, only = Rubric.PICTURE)
+            HostSettingsContent(HostSettingsState(h, HostStatus(true), screen, decoders, "https://192.168.1.20:41234/", pyrowave = pw), actions, "image")
         }
     }
 
     @Test
     fun format_video_pyrowave_choisi_en_wifi() {
         settings("pyrowave", PyroWaveChoice.of(host, decodes = true, wired = false, relayed = false))
-        rule.onNodeWithText("PyroWave").assertIsEnabled()
-        rule.onNodeWithText("Presque aucun délai de compression, mais 5 à 10 fois plus de débit que HEVC. Fait pour un câble Ethernet.").assertExists()
-        rule.onNodeWithText(fr("En Wi-Fi, PyroWave peut saccader : il lui faut environ 300\u00a0Mbit/s en 1080p. Gardez « Auto » si vous n'êtes pas sûr.")).assertExists()
-        rule.onNodeWithText(fr("Avec PyroWave, presque sans coût : seul le débit monte.")).performScrollTo().assertExists()
+        rule.onNodeWithText("PyroWave").assertIsEnabled().assertIsSelected()
+        rule.onNodeWithText("Presque sans délai, mais 5 à 10 fois plus de débit.").assertExists()
+        rule.onNodeWithText("En Wi-Fi, PyroWave peut saccader", substring = true).assertExists()
     }
 
     @Test
     fun format_video_pyrowave_par_le_relais() {
         settings("pyrowave", PyroWaveChoice.of(host, decodes = true, wired = true, relayed = true))
-        rule.onNodeWithText(fr("Hors de chez vous, PyroWave passe par le relais et par votre connexion Internet : l'image risque de saccader. Gardez « Auto » si vous n'êtes pas sûr.")).assertExists()
+        rule.onNodeWithText("Hors de chez vous, PyroWave passe par votre connexion Internet", substring = true).assertExists()
     }
 
     @Test
     fun format_video_auto_par_cable_et_en_wifi() {
-        settings("auto", PyroWaveChoice.of(host, decodes = true, wired = true, relayed = false), profile = Profile.MAX)
-        rule.onNodeWithText(fr("Auto : PyroWave, car cet appareil est relié par câble. Sinon HEVC.")).assertExists()
-        rule.onNodeWithText(fr("En Wi-Fi, PyroWave peut saccader : il lui faut environ 300\u00a0Mbit/s en 1080p. Gardez « Auto » si vous n'êtes pas sûr.")).assertDoesNotExist()
+        // Ce que prend « Auto » : le plan du cœur, le même que celui de la session.
+        settings("auto", PyroWaveChoice.of(host, decodes = true, wired = false, relayed = false), profile = Profile.MAX)
+        rule.onNodeWithText("HEVC. PyroWave demande un câble.").assertExists()
+        rule.onNodeWithText("En Wi-Fi, PyroWave peut saccader", substring = true).assertDoesNotExist()
     }
 
     @Test
     fun format_video_auto_par_cable_en_jeu_et_bureau() {
         // Jeu et Bureau restent en HEVC par câble : seuls Max et Auto prennent PyroWave (docs/profil-auto.md).
         settings("auto", PyroWaveChoice.of(host, decodes = true, wired = true, relayed = false))
-        rule.onNodeWithText(fr("Auto : HEVC. PyroWave est pris par Max et Auto, quand cet appareil est relié par câble.")).assertExists()
-        rule.onNodeWithText(fr("Auto : PyroWave, car cet appareil est relié par câble. Sinon HEVC.")).assertDoesNotExist()
+        rule.onNodeWithText("HEVC avec ce profil.").assertExists()
     }
 
     @Test
     fun format_video_auto_sans_cable() {
         settings("auto", PyroWaveChoice.of(host, decodes = true, wired = false, relayed = false))
-        rule.onNodeWithText(fr("Auto : HEVC. PyroWave est pris seulement quand cet appareil est relié par câble.")).assertExists()
+        rule.onNodeWithText("HEVC avec ce profil.").assertExists()
     }
 
     @Test

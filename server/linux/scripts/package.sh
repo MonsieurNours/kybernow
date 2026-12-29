@@ -117,6 +117,8 @@ install -m 644 "$ROOT/server/linux/packaging/fr.leslignesclaires.kybernow.statio
 install -D -m 644 "$ROOT/brand/v3/produits/sons/knock.wav" "$TREE/usr/lib/kybernow-station/sounds/knock.wav"
 # Licence (AGPL-3.0, à la racine du dépôt) : toujours dans les paquets.
 install -m 644 "$ROOT/LICENSE" "$TREE/usr/share/doc/kybernow-station/copyright"
+# Les logiciels tiers, dont inputtino (kynput) : le même fichier que les autres Stations.
+install -m 644 "$ROOT/server/installer/resources/THIRD-PARTY.txt" "$TREE/usr/share/doc/kybernow-station/THIRD-PARTY.txt"
 SIZE_KB=$(du -sk "$TREE" | cut -f1)
 
 # Après une installation comme après une mise à jour (par Admin : le service

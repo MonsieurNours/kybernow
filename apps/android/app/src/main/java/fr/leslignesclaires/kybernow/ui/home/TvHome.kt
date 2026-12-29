@@ -1,5 +1,11 @@
 package fr.leslignesclaires.kybernow.ui.home
 
+import fr.leslignesclaires.kybernow.ui.cristal.LocalWindows
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.FocusDirection
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -98,10 +104,14 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
     val roomy = item.shelf == null
     val silent = item.wake is WakeNote.Silent
     var low by remember { mutableStateOf(focus == TvFocus.Others) }
+    // La page suit le focus de la rangée du bas : elle remonte avec lui, et il revient au dernier bouton utilisé.
+    val windows = LocalWindows.current
+    var above by remember { mutableStateOf<FocusRequester?>(null) }
     var onTitle by remember { mutableIntStateOf(-1) }
     var onMain by remember { mutableStateOf(false) }
     val main = remember { FocusRequester() }
     val target = remember { FocusRequester() }
+    BackHandler(low) { if (runCatching { above?.requestFocus() }.getOrDefault(false) != true) runCatching { main.requestFocus() } }
     LaunchedEffect(item.id, focus, focusAt) { runCatching { (if (focus == TvFocus.Connect) main else target).requestFocus() } }
     val shift by animateFloatAsState(if (low) -330f else 0f, if (still) snap() else tween(340, easing = KnTokens.Curves.out), label = "page")
     val base = if (roomy) BlockPlace(440.0, 470.0, 580.0) else BlockPlace(384.0, 326.0, 440.0)
@@ -137,14 +147,33 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
                 if (item.wake == null && item.profile != null) Row(Modifier.padding(top = 20.dp).offset(x = (-4).dp).focusGroup().semantics { contentDescription = t.link("home.profileLabel") }, Arrangement.spacedBy(4.dp)) {
                     profiles(item.profile).forEach { (i, name) -> TvButton(name, { a.profile(i) }, mark(TvFocus.Profile, i), TvLook.Choice, active = i == item.profile) }
                 }
-                if (banner != null) Box(Modifier.padding(top = 14.dp)) { banner() }
+                // Une phrase longue tient sur sa ligne : le bandeau va jusqu'au bord de la page, plus loin que le reste de la colonne.
+                if (banner != null) Box(Modifier.padding(top = 14.dp).wrapContentWidth(Alignment.Start, unbounded = true).widthIn(max = 1140.dp)) { banner() }
             }
             TvShelf(item, a.shelf, onTitle, { onTitle = it }, Modifier.offset(y = if (banner != null) 614.dp else 586.dp), if (focus == TvFocus.Titles) focusAt to target else null, solo)
             if (items.size > 1) Column(Modifier.offset(110.dp, 984.dp).semantics { contentDescription = t.link("tv.home.others") }) {
                 KText(t.link("tv.home.others"), KnStyle(false, 600, 100f, 28f, 1.06f), color = p.textSecond, title = true)
-                Row(Modifier.padding(top = 14.dp).offset(x = (-16).dp).wrapContentWidth(Alignment.Start, unbounded = true).focusGroup(), Arrangement.spacedBy(18.dp)) {
+                var slide by remember { mutableFloatStateOf(0f) }
+                val slid by animateFloatAsState(slide, if (still) snap() else tween(320, easing = KnTokens.Curves.out), label = "ordinateurs")
+                Row(
+                    Modifier.padding(top = 14.dp).offset(x = (-16).dp).wrapContentWidth(Alignment.Start, unbounded = true).graphicsLayer { translationX = -slid * density }
+                        .onFocusChanged { low = it.hasFocus }
+                        .focusProperties {
+                            onEnter = { above = windows?.last }
+                            // Au bout de la rangée, on s'arrête : à droite du dernier, le focus partait en haut de la page.
+                            onExit = {
+                                when (requestedFocusDirection) {
+                                    FocusDirection.Up -> above?.requestFocus()
+                                    FocusDirection.Left, FocusDirection.Right, FocusDirection.Down -> cancelFocusChange()
+                                    else -> {}
+                                }
+                            }
+                        }.focusGroup(),
+                    Arrangement.spacedBy(18.dp),
+                ) {
                     var n = 0
-                    items.forEachIndexed { i, x -> if (i != at) { val rank = n++; TvComputer(x, { a.go(i) }, mark(TvFocus.Others, rank)) { f -> if (f) low = true } } }
+                    // Une rangée plus longue que l'écran avance avec le focus : 260 points par ordinateur, 18 entre deux.
+                    items.forEachIndexed { i, x -> if (i != at) { val rank = n++; TvComputer(x, { a.go(i) }, mark(TvFocus.Others, rank)) { f -> if (f) slide = max(0f, rank * 278f + 260 - 1700) } } }
                 }
             }
         }
@@ -308,7 +337,7 @@ private fun TvResume(x: Title, picture: android.graphics.Bitmap?, go: () -> Unit
         Box(Modifier.size(512.dp, 288.dp).tvHalo(f, p.text, 14.dp).clip(RoundedCornerShape(14.dp)).ground(Color(0xFF10151C), CutShape(0.dp))) {
             if (wide != null) Picture(wide, filter = if (off && !f) dimTitle else null)
             Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.verticalGradient(0.34f to Color(0x0005070A), 1f to Color(0xDB05070A))) }) {
-                Cover(x, Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 24.dp).width(82.dp).ring(8.dp), 8.dp, shaded = false)
+                Cover(x, Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 24.dp).width(82.dp).ring(8.dp), 8.dp, off = off && !f, shaded = false)
                 Column(Modifier.align(Alignment.BottomStart).padding(start = 128.dp, end = 20.dp, bottom = 22.dp)) {
                     val s = KnStyle.body(24f, 450, 1.35f)
                     KText(t.link("titles.reprendre"), s, color = Color(0xFFDCE5E9))
