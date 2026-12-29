@@ -3,10 +3,41 @@
 //! session d'emprunt, la vue de l'hôte et ses demandes, les invitations, et
 //! leurs textes.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::i18n::tr;
 use crate::share::{app_label, relay_wait, ShareRelay};
+
+/// Une demande sans réponse, et une séance coupée, durent.
+pub const REQUEST: u64 = 120;
+pub const COME_BACK: Duration = Duration::from_secs(900);
+/// Un prêt coupé : tient-il encore ? On le redemande à ce rythme.
+pub const STILL_LENT: Duration = Duration::from_secs(20);
+
+/// La session de l'hôte a fini : l'ordinateur est-il prêté ? Attendu, on laisse à la Station le temps de le dire.
+pub fn lent_after(expected: bool, every: Duration, mut ask: impl FnMut() -> Option<LendHostView>) -> Option<LendHostView> {
+    let mut last = None;
+    for i in 0..if expected { 8 } else { 1 } {
+        if i > 0 { std::thread::sleep(every) }
+        last = ask().or(last);
+        if last.as_ref().is_some_and(LendHostView::lent) { break }
+    }
+    last
+}
+
+/// Le compte Steam du prêt, dit avant d'accepter.
+pub fn steam_line(name: &str, s: LendSteam) -> String {
+    crate::textes::txv(&format!("settings.lend.steamT.{}", (s == LendSteam::Host) as usize), &[("a", name)])
+}
+
+/// Un lien, ou une annonce, donne une autre empreinte que celle que l'app connaît chez cet hôte.
+pub fn other_station(host: &str) -> String {
+    let s = tr(
+        "Ce lien ne vient pas de l'ordinateur que vous connaissez chez {h}. Si {h} a réinstallé KyberNow Station, retirez cet ordinateur, puis ajoutez-le de nouveau.",
+        "This link isn't from the computer you know at {h}'s. If {h} reinstalled KyberNow Station, remove this computer, then add it again.",
+    );
+    s.replace("{h}", host)
+}
 
 /// Ce que « Prêter l'ordinateur… » peut faire avec un ordinateur (`Info::lend` du cœur).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -309,6 +340,21 @@ impl BorrowSessionUi {
         match self.notice.or(self.until) {
             Some(end) => time_left_label(end.saturating_sub(now)),
             None => format!("{} {} {}", tr("Jusqu'à ce que", "Until"), self.host, tr("reprenne", "takes it back")),
+        }
+    }
+}
+
+impl LendLive {
+    /// Ce que dit, à l'accueil, l'ordinateur de `host` : son créneau, ou pourquoi il n'est pas libre.
+    pub fn line(&self, host: &str) -> String {
+        let say = |k: &str| crate::textes::txv(&format!("settings.lend.{k}"), &[("h", host)]);
+        match self.state {
+            Some(LendState::Busy) => say("isUsingItYouCan"),
+            Some(LendState::Lent) => say("comeBackALittleLater"),
+            Some(LendState::Locked) => format!("{host} {}", tr("doit d'abord ouvrir sa session.", "has to sign in first.")),
+            Some(LendState::Off) => say("isntLendingThisComputerAt"),
+            Some(LendState::Offline) => say("theComputerIsSwitchedOff"),
+            _ => self.slot.map(|s| s.text()).unwrap_or_default(),
         }
     }
 }
