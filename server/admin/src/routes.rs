@@ -34,6 +34,8 @@ pub enum Need {
     Lend,
     /// Les réglages du quotidien : un appareil de confiance.
     Settings,
+    /// Une session d'écran, et elle seule (`screen`).
+    Screen,
     /// La session d'Admin.
     Admin,
 }
@@ -51,7 +53,7 @@ const fn r(method: Method, path: &'static str, need: Need, relay: Class) -> Rout
     Route { method, path, need, relay }
 }
 
-use Need::{Admin, Connect, Consoles, Installer, Lend, Local, Open, Settings, Station, Wake};
+use Need::{Admin, Connect, Consoles, Installer, Lend, Local, Open, Screen, Settings, Station, Wake};
 
 #[rustfmt::skip]
 pub const ROUTES: &[Route] = &[
@@ -67,6 +69,17 @@ pub const ROUTES: &[Route] = &[
     r(Method::GET, "/api/login/key/add", Open, Class::RemoteKey),
     r(Method::POST, "/api/login/key/add", Open, Class::RemoteKey),
     r(Method::POST, "/api/login/key/add/options", Open, Class::RemoteKey),
+    r(Method::GET, "/api/login/ecran", Open, Class::ScreenLogin),
+    r(Method::POST, "/api/login/ecran", Open, Class::ScreenLogin),
+    r(Method::GET, "/api/login/ecran/start", Open, Class::ScreenLogin),
+    r(Method::POST, "/api/login/ecran/cle", Open, Class::ScreenLogin),
+    r(Method::GET, "/api/ecran/session", Screen, Class::Screen),
+    r(Method::DELETE, "/api/ecran/session", Screen, Class::Screen),
+    r(Method::POST, "/api/ecran/prepare", Screen, Class::Screen),
+    r(Method::POST, "/api/ecran/beat", Screen, Class::Screen),
+    r(Method::POST, "/api/ecran/end", Screen, Class::Screen),
+    r(Method::POST, "/api/ecran/watch", Screen, Class::Screen),
+    r(Method::POST, "/api/ecran/join", Screen, Class::Screen),
     r(Method::POST, "/api/logout", Admin, Class::Never),
     r(Method::POST, "/api/password", Admin, Class::Never),
     r(Method::GET, "/api/status", Admin, Class::Never),
@@ -164,6 +177,11 @@ pub const ROUTES: &[Route] = &[
     r(Method::PUT, "/api/relay", Admin, Class::Never),
     r(Method::POST, "/api/relay/keys", Admin, Class::Never),
     r(Method::DELETE, "/api/relay/keys/{id}", Admin, Class::Never),
+    r(Method::POST, "/api/relay/keys/{id}/confirm", Admin, Class::Never),
+    r(Method::PUT, "/api/relay/keys/{id}/account", Admin, Class::Never),
+    r(Method::GET, "/api/relay/people", Admin, Class::Never),
+    r(Method::POST, "/api/relay/screen/resume", Admin, Class::Never),
+    r(Method::POST, "/api/relay/screen/block", Admin, Class::Never),
     r(Method::GET, "/api/account", Admin, Class::Never),
     r(Method::PUT, "/api/account", Admin, Class::Never),
     r(Method::POST, "/api/account/attach", Admin, Class::Never),
