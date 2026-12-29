@@ -170,6 +170,9 @@ import fr.leslignesclaires.kybernow.ui.share.qualityLabel
 /** Ce qu'a donné « Copier le lien ». */
 enum class ShareCopy { COPIED, FAILED }
 
+/** Un autre ordinateur, dans le panneau de celui de la session. */
+class Other(val name: String, val on: Boolean, val tint: fr.leslignesclaires.kybernow.ui.KnTokens.Tint)
+
 /** Ce que l'interface de session montre et ce qu'elle peut demander. */
 class SessionUi(
     /** Le nom de l'ordinateur ; pour un invité, « Invité sur {nom} » (docs/link-ui.md, « Partage »). */
@@ -257,7 +260,7 @@ class SessionUi(
     /** Vitrine seulement : le panneau montre sa fin. */
     var bottom = false
     /** Vitrine seulement, tant qu'on ne change pas d'ordinateur en session : les autres, et s'ils sont en ligne. */
-    var others: List<Pair<String, Boolean>> = emptyList()
+    var others: List<Other> = emptyList()
     /** Vitrine seulement : le focus commence dans le panneau. */
     var inside = false
     fun leave() { if (!guest && !borrower && (state.recording.value?.active == true || state.share.value?.guests?.isNotEmpty() == true)) leaveAsk = true else actions.quit() }

@@ -67,6 +67,9 @@ internal val Float.em: Dp @Composable get() = (this * LocalEm.current).dp
 /** Un écran bas (téléphone couché) : les panneaux se resserrent. */
 internal val LocalLow = staticCompositionLocalOf { false }
 
+/** « Image » à la télé : ses lignes se serrent pour que le plus utile tienne sans défiler. */
+internal val LocalTight = staticCompositionLocalOf { false }
+
 internal object Glass {
     /** Les maquettes floutent l'image derrière (88 %) ; Android ne sait pas flouter une vidéo : un peu plus dense. */
     val pane = Color(0xEB090D12)
@@ -150,12 +153,13 @@ internal fun Line(title: String, help: String = "", under: Boolean = false, firs
     val words = @Composable { m: Modifier ->
         Column(m) {
             KText(title, KnStyle.body(e, 560, 1.35f), color = if (off) Glass.soft else Glass.text, shaded = false)
-            if (help.isNotEmpty()) KText(help, KnStyle.body(e * 0.9f, leading = 1.32f), Modifier.padding(top = 0.1f.em), color = if (warn) LocalCristal.current.warn else Glass.soft, wrap = Wrap.Plain, shaded = false)
+            if (help.isNotEmpty()) KText(help, KnStyle.body(e * 0.9f, leading = 1.32f), Modifier.padding(top = 0.1f.em), color = if (warn) LocalCristal.current.warn else Glass.soft, wrap = Wrap.Pretty, shaded = false)
         }
     }
     val low = LocalLow.current
-    if (under) Column(rule.fillMaxWidth().padding(top = (if (low) 0.2f else if (tv) 0.25f else 0.5f).em, bottom = (if (low) 0.4f else if (tv) 0.25f else 0.5f).em), Arrangement.spacedBy(0.35f.em)) { words(Modifier); control() }
-    else Row(rule.fillMaxWidth().heightIn(min = if (tv) 74.dp else if (low) 44.dp else 52.dp).padding(vertical = (if (low) 0f else if (tv) 0.25f else 0.3f).em), Arrangement.spacedBy(1f.em), Alignment.CenterVertically) { words(Modifier.weight(1f)); control() }
+    val tight = LocalTight.current
+    if (under) Column(rule.fillMaxWidth().padding(top = (if (low) 0.2f else if (tight) 0f else if (tv) 0.25f else 0.5f).em, bottom = (if (low) 0.4f else if (tight) 0.3f else if (tv) 0.25f else 0.5f).em), Arrangement.spacedBy(0.35f.em)) { words(Modifier); control() }
+    else Row(rule.fillMaxWidth().heightIn(min = if (tight) 66.dp else if (tv) 74.dp else if (low) 44.dp else 52.dp).padding(vertical = (if (low || tight) 0f else if (tv) 0.25f else 0.3f).em), Arrangement.spacedBy(1f.em), Alignment.CenterVertically) { words(Modifier.weight(1f)); control() }
 }
 
 /** Un interrupteur. Sa ligne entière se touche. */
@@ -191,7 +195,7 @@ internal fun <T> Segments(label: String, options: List<Pair<T, String>>, chosen:
     val e = LocalEm.current
     val tv = LocalTv.current
     val p = LocalCristal.current
-    val h = if (tv) 62.dp else 44.dp
+    val h = if (LocalTight.current) 56.dp else if (tv) 62.dp else 44.dp
     Flex(Modifier.semantics { contentDescription = label }.ground(Glass.well, CutShape(7.dp), Glass.line).then(if (wide) Modifier.fillMaxWidth() else Modifier), h, wide) {
         for ((v, name) in options) {
             val on = v == chosen
@@ -303,8 +307,9 @@ internal fun Slider(label: String, value: Float, range: ClosedFloatingPointRange
 @Composable
 internal fun Effect(icon: String, text: String, first: Boolean = false) {
     val low = LocalLow.current
-    val rule = if (first) Modifier else Modifier.padding(top = (if (low) 0f else 0.4f).em).drawBehind { drawRect(Glass.line, size = Size(size.width, 1.dp.toPx())) }
-    Row(Modifier.fillMaxWidth().then(rule).padding(top = (if (low) (if (first) 0.25f else 0.45f) else if (first) 0.5f else 0.7f).em, bottom = (if (low) 0f else 0.35f).em), Arrangement.spacedBy(0.5f.em), Alignment.CenterVertically) {
+    val tight = LocalTight.current
+    val rule = if (first || tight) Modifier else Modifier.padding(top = (if (low) 0f else 0.4f).em).drawBehind { drawRect(Glass.line, size = Size(size.width, 1.dp.toPx())) }
+    Row(Modifier.fillMaxWidth().then(rule).padding(top = (if (low) (if (first) 0.25f else 0.45f) else if (tight) 0.41f else if (first) 0.5f else 0.7f).em, bottom = (if (low) 0f else 0.35f).em), Arrangement.spacedBy(0.5f.em), Alignment.CenterVertically) {
         Sign(icon, 1.15f)
         KText(text, KnStyle(false, 560, 112f, LocalEm.current * 0.9f, 1.35f), color = Glass.soft, title = true, shaded = false)
     }
