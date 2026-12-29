@@ -23,7 +23,7 @@ enum Available {
     /// Continuer sur un autre appareil (fonction 7).
     static var handoff: Bool { everything }
     /// Connexion directe hors de chez soi (fonction 4).
-    static var directPath: Bool { everything }
+    static var directPath: Bool { true }
     /// Fin des sessions inactives (fonction 12).
     static var idleEnd: Bool { everything }
     /// L'écran suit la fenêtre (fonction 8).

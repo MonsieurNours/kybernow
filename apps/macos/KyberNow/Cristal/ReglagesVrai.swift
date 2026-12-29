@@ -280,6 +280,10 @@ struct ComputerSettings: View {
         let area = main.visibleFrame, k = main.backingScaleFactor
         d.windowSize = (Int(area.width * 0.8 * k) & ~1, Int(area.height * 0.8 * k) & ~1)
         d.link = relay ? .relay : wired ? .cable : .wifi
+        d.direct = s.direct
+        d.directKnown = info?.direct != nil
+        d.directAllowed = info?.direct?.allowed ?? true
+        if let r = host.relay { d.relayName = r.server }
         if let r = s.auto, r.sameNetwork(relay ? "relay" : CurrentNetwork.name) {
             d.limit = RgJSON(text: r.json).any("measures.bandwidth.mbps").flatMap { ($0 as? NSNumber)?.doubleValue }.map { Int($0.rounded()) }
             d.limitDate = r.at.formatted(.dateTime.day().month(.wide).locale(Locale(identifier: LanguageChoice.effective)))
@@ -327,6 +331,7 @@ struct ComputerSettings: View {
         case let .failed(why): .other(title: String(localized: "\(host.name) ne répond pas"), text: why)
         }
         d.trusted = station.rights?.isOpen == true
+        d.directGrant = d.trusted && !d.directAllowed && station.all.bool("away.remote_access") == true
         d.accessWords = rg(d.trusted ? "computerCard.acces" : "computerCard.accesNon")
         d.canRestart = station.rights?.restart ?? store.mayRestart(host)
         d.canUpdate = station.rights?.update ?? store.mayUpdate(host)

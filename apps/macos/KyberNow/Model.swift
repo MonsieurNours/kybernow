@@ -240,6 +240,8 @@ struct ConnectionSettings: Codable, Hashable {
     var bitrateMbps = 60
     var transport: Transport = .fast
     var autoReconnect = true
+    /// Connexion directe hors de chez soi : éteinte au départ, elle montre l'adresse IP.
+    var direct = false
     var commandAsControl = true
     /// Mode immersif : En plein écran, Toujours, Jamais.
     var immersive: ImmersiveChoice = .fullScreen
@@ -460,7 +462,7 @@ extension ConnectionSettings {
     // sa valeur par défaut au lieu de faire perdre les ordinateurs enregistrés.
     private enum Keys: String, CodingKey {
         case profile, display, customWidth, customHeight, customRefresh, codec, yuv444, bitrateMbps, transport
-        case autoReconnect, commandAsControl, immersive, menu, audio, vsync, limit4K, screens, mouse, clipboard, keepLastImage, gamepad
+        case autoReconnect, direct, commandAsControl, immersive, menu, audio, vsync, limit4K, screens, mouse, clipboard, keepLastImage, gamepad
         case screenPad, screenPadLayout, screenPadSize, screenPadOpacity, screenPadHaptics, hdr
         case adaptive, autoResult, encoderMax, pyrowaveRateFollows, microphone, camera1080, pen, profileBase
     }
@@ -479,6 +481,7 @@ extension ConnectionSettings {
         bitrateMbps = (try? c.decodeIfPresent(Int.self, forKey: .bitrateMbps)) ?? bitrateMbps
         transport = (try? c.decodeIfPresent(Transport.self, forKey: .transport)) ?? transport
         autoReconnect = (try? c.decodeIfPresent(Bool.self, forKey: .autoReconnect)) ?? autoReconnect
+        direct = (try? c.decodeIfPresent(Bool.self, forKey: .direct)) ?? direct
         commandAsControl = (try? c.decodeIfPresent(Bool.self, forKey: .commandAsControl)) ?? commandAsControl
         immersive = (try? c.decodeIfPresent(ImmersiveChoice.self, forKey: .immersive)) ?? immersive
         menu = (try? c.decodeIfPresent(SessionMenuChoice.self, forKey: .menu)) ?? menu

@@ -489,6 +489,8 @@ object Native {
     // HDR (docs/hdr.md).
     /** Le choix « HDR » changé en session (barre, menu) : l'image est relancée, [SessionListener.onHdr] suit. */
     @JvmStatic external fun sessionSetHdr(handle: Long, hdr: Boolean)
+    /** « Connexion directe » allumée ou éteinte pendant la session, sans arrêter l'image ; [SessionListener.onDirect] suit. */
+    @JvmStatic external fun sessionSetDirect(handle: Long, on: Boolean)
     /** L'écran de l'appareil gagne ou perd le HDR, ou ses valeurs changent (`luminanceJson` : `{max, full_frame, min, sdr_white}`, nul : par défaut). */
     @JvmStatic external fun sessionScreenHdrChanged(handle: Long, hdr: Boolean, luminanceJson: String?)
     /** Un écran au moins a été en HDR pendant la session (« HDR » de la dernière session). */
@@ -656,8 +658,16 @@ interface SessionListener {
      * bref à montrer ou `null` (« Image allégée pour suivre. », « L'ordinateur ne peut pas faire une image de plus… »).
      */
     fun onShareImage(imageJson: String, previousJson: String?, notice: String?) {}
-    /** Par où passe la session (`transport` : `direct`, `relay`, `relay_tcp` ; `relay`, `rtt_client`, `rtt_station` en ms) : au début, puis quand il change. */
+    /** Par où passe la session (`transport` : `direct`, `relay`, `relay_tcp`, `direct_away` ; `relay`, `rtt_client`, `rtt_station`, `rtt_direct` en ms) : au début, puis quand il change. */
     fun onRoute(json: String) {}
+    /**
+     * Connexion directe hors de chez soi (docs/connexion-directe.md), à chaque changement : 0 éteinte, 1 pas autorisée,
+     * 2 recherche, 3 en direct, 4 impossible ici, 5 pas mieux que le relais, 6 tombée ; [text] sous l'interrupteur
+     * (`{n}` : le nom de l'ordinateur). Jamais sur le réseau, ni face à une Station d'avant.
+     */
+    fun onDirect(state: Int, text: String) {}
+    /** L'avis bref du changement de chemin, une fois par session chacun. */
+    fun onDirectNotice(text: String) {}
     /** Caméra de l'appareil : l'ordinateur la propose pour cette image, ou plus (docs/webcam.md). */
     fun onCameraOffer(offered: Boolean) {}
     /** Clavier de l'appareil à ouvrir avec ces touches ([KeyboardKeys]), ou à refermer ([keys] vide) ; docs/clavier-automatique.md. */

@@ -249,6 +249,8 @@ final class SessionController: NSObject, ObservableObject {
     /// relais hors de chez soi (puce « Par le relais » dans la barre, ligne
     /// « Chemin » des statistiques). Donné par le cœur, au départ puis quand il change.
     @Published private(set) var path = RouteInfo.direct
+    /// La connexion directe hors de chez soi ; nil sur le réseau, ou avec une Station d'avant.
+    @Published private(set) var directPath: DirectPath?
 
     // MARK: Prêt de l'ordinateur
 
@@ -776,6 +778,7 @@ final class SessionController: NSObject, ObservableObject {
         guard live else { return }
         engine?.setSettings(engineSettings)
         engine?.setVSync(host.settings.vsync)
+        engine?.setDirect(host.settings.direct)
     }
 
     /// Une autre définition ou cadence : l'écran de l'ordinateur est refait, l'image relancée.
@@ -2244,6 +2247,8 @@ final class SessionController: NSObject, ObservableObject {
         engine.onIdleEnd = { [weak self] in self?.idleEnded = $0 }
         watchPresence()
         engine.onRoute = { [weak self] in self?.routeChanged($0) }
+        engine.onDirect = { [weak self] in self?.directPath = $0 }
+        engine.onDirectNotice = { [weak self] in self?.showHint(.notice($0, self?.path.transport == .directAway ? .vite : .globe), after: 0, for: 4) }
         engine.onMicrophone = { [weak self] in self?.microphoneChanged($0) }
         engine.onHDR = { [weak self] screens in
             guard let self else { return }
@@ -2289,6 +2294,7 @@ final class SessionController: NSObject, ObservableObject {
         // Par le relais, une fin faute de joindre l'ordinateur le dit avec son nom (l'ordinateur du partage pour un invité).
         params.computerName = host.name
         params.autoReconnect = settings.autoReconnect
+        params.direct = settings.direct
         params.gamepadAsXbox360 = settings.gamepad == .xbox360
         params.vsync = settings.vsync
         // HDR : l'écran de ce Mac qui reçoit la session (multi-écrans : `screens.list[i].hdr`),
