@@ -1233,6 +1233,15 @@ fn new_password(mut cx: Cx<'_>, post: bool) -> Reply {
     let hash = acc.hasher.hash(password);
     let after = {
         let db = acc.db();
+        // D'abord : la suite efface les passkeys récentes, qui protégeaient ce compte elles aussi.
+        let awaited = match db.await_passkey(account.id, cx.now) {
+            Ok(awaited) => awaited,
+            Err(e) => {
+                tracing::warn!("nouveau mot de passe : {e:#}");
+                drop(db);
+                return cx.failed();
+            }
+        };
         let _ = db.set_password(account.id, &hash);
         let _ = db.delete_email_tokens(account.id, "reset");
         // Le lien prouve l'adresse.
@@ -1248,11 +1257,13 @@ fn new_password(mut cx: Cx<'_>, post: bool) -> Reply {
         // e-mail ne suffit jamais à les ôter. Seul le gestionnaire le peut ([`Accounts::remove_codes`]).
         if db.has_codes(account.id).unwrap_or(false) {
             After::Codes
-        } else if db.await_passkey(account.id, cx.now).unwrap_or(true) {
+        } else if !awaited {
+            After::Nothing
+        } else if db.passkeys(account.id).is_ok_and(|l| l.is_empty()) {
+            After::Person
+        } else {
             // Une passkey d'avant est la seule protection : elle devra servir une fois avant de gérer une équipe.
             After::Passkey
-        } else {
-            After::Nothing
         }
     };
     cx.audit(Some(account.id), "mot_de_passe_change");
@@ -1266,6 +1277,7 @@ fn new_password(mut cx: Cx<'_>, post: bool) -> Reply {
     let notice = match after {
         After::Codes => Notice::PasswordChangedCodes,
         After::Passkey => Notice::PasswordChangedPasskey,
+        After::Person => Notice::PasswordChangedPerson,
         After::Nothing => Notice::PasswordChanged,
     };
     let page = cx.sign_in_page(&account.email, Some(notice), true, true);

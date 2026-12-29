@@ -568,3 +568,28 @@ fn sans_strict_un_compte_protege_ne_se_lie_pas_seul() {
         assert!(linked(&w), "{strict} {protect} {:?}", r.html);
     }
 }
+
+/// Un fournisseur obligatoire (`only`), sans `strict` : il est la seule entrée des comptes de ses domaines,
+/// une passkey ou une application de codes ne les laisse pas dehors. Hors de ces domaines, elle est demandée.
+#[test]
+fn obligatoire_sans_strict_seuls_les_autres_domaines_donnent_un_code() {
+    let key = crate::accounts::store::NewPasskey { credential: b"cle".to_vec(), public_key: b"k".to_vec(), alg: -7, counter: 0 };
+    for (only, email, links) in [(true, "ana@exemple.org", true), (true, "ana@ailleurs.org", false), (false, "ana@exemple.org", false)] {
+        for codes in [true, false] {
+            let (w, idp) = world_sso(&["exemple.org"], only, false, Value::Null);
+            let id = w.acc.add_verified(email, "Ana", PASSWORD).unwrap();
+            if codes {
+                w.acc.db().set_pending_totp(id, b"secret").unwrap();
+                w.acc.db().activate_totp(id, 1, w.now()).unwrap();
+            } else {
+                w.acc.db().add_passkey(id, &key, "Clé", "", w.now()).unwrap();
+            }
+            *idp.claims.lock().unwrap() = claims("s-ana", email);
+            let mut b = w.browser();
+            let url = depart(&mut b, &idp, "/compte/sso/0?lang=fr");
+            let r = retour(&mut b, &url);
+            let linked = w.acc.db().external_account("https://idp.exemple.fr", "s-ana").unwrap().is_some();
+            assert_eq!(linked, links, "{only} {email} {codes} {:?} {:?}", r.location, r.html);
+        }
+    }
+}

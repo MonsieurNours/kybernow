@@ -511,7 +511,7 @@ impl Store {
     pub fn two_factor(&self, account: i64) -> Result<bool> {
         let n: i64 = self.conn.query_row(
             "SELECT (SELECT COUNT(*) FROM totp WHERE account = ?1 AND activated_at IS NOT NULL) + (SELECT COUNT(*) FROM passkeys WHERE account = ?1)
-             FROM accounts WHERE id = ?1 AND passkey_awaited IS NULL",
+             WHERE NOT EXISTS (SELECT 1 FROM passkey_awaited WHERE account = ?1)",
             [account],
             |r| r.get(0),
         ).optional()?.unwrap_or(0);

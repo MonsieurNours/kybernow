@@ -155,6 +155,8 @@ pub enum Notice {
     PasswordChangedCodes,
     /// De même, et une passkey d'avant est la seule protection du compte.
     PasswordChangedPasskey,
+    /// De même, et toutes ses passkeys, récentes, sont retirées.
+    PasswordChangedPerson,
     Verified,
     BadPassword,
     /// Compte pas encore vérifié, et le relais n'envoie pas d'e-mails.
@@ -248,6 +250,7 @@ impl Notice {
                 | Notice::PasswordChanged
                 | Notice::PasswordChangedCodes
                 | Notice::PasswordChangedPasskey
+                | Notice::PasswordChangedPerson
                 | Notice::Verified
                 | Notice::TotpOn
                 | Notice::TotpOff
@@ -317,6 +320,10 @@ impl Notice {
             Notice::PasswordChangedPasskey => tr(
                 "Mot de passe changé : connectez-vous avec le nouveau. Pour gérer vos équipes et vos familles, connectez-vous une fois avec la passkey que vous aviez déjà. Vous ne l’avez plus ? Écrivez au gestionnaire de ce relais, qui vérifiera que c’est bien vous.",
                 "Password changed: sign in with the new one. To manage your teams and families, sign in once with the passkey you already had. You no longer have it? Write to the manager of this relay, who will check it’s really you.",
+            ),
+            Notice::PasswordChangedPerson => tr(
+                "Mot de passe changé : connectez-vous avec le nouveau. Votre passkey, ajoutée ces 7 derniers jours, a été retirée. Pour gérer vos équipes et vos familles, écrivez au gestionnaire de ce relais, qui vérifiera que c’est bien vous.",
+                "Password changed: sign in with the new one. Your passkey, added in the last 7 days, was removed. To manage your teams and families, write to the manager of this relay, who will check it’s really you.",
             ),
             Notice::NeedPasskey => tr(
                 "Votre mot de passe a été refait par e-mail : connectez-vous d’abord avec la passkey que vous aviez déjà. Vous ne l’avez plus ? Écrivez au gestionnaire de ce relais, qui vérifiera que c’est bien vous.",
@@ -1747,6 +1754,7 @@ mod tests {
             Notice::PasswordChanged,
             Notice::PasswordChangedCodes,
             Notice::PasswordChangedPasskey,
+            Notice::PasswordChangedPerson,
             Notice::NeedPasskey,
             Notice::Verified,
             Notice::BadPassword,

@@ -666,14 +666,18 @@ pub fn accounts(f: &Frame<'_>, v: &AccountsView) -> String {
                 let codes = if a.codes {
                     let label = f.tr("Retirer l’application de codes", "Remove the code app");
                     icon_link(&format!("{base}&amp;codes={}", pct(&a.email)), "code", &format!("{label}\u{202F}: {}", esc(shown)))
-                } else if a.awaited {
+                } else {
+                    String::new()
+                };
+                // Les deux à la fois : une application de codes ajoutée depuis n'ôte pas l'attente.
+                let person = if a.awaited {
                     let label = f.tr("Rendre la gestion de ses équipes", "Give back team management");
                     icon_link(&format!("{base}&amp;verifier={}", pct(&a.email)), "passkey", &format!("{label}\u{202F}: {}", esc(shown)))
                 } else {
                     String::new()
                 };
                 format!(
-                    "{}{codes}{}",
+                    "{}{codes}{person}{}",
                     f.form(Tab::Accounts.path(), &[("email", &a.email)], &ui::submit("pt", "", &format!("{}{of}", f.k(key)), action)),
                     trash(&format!("{base}&amp;supprimer={}", pct(&a.email)), &format!("{}\u{202F}: {}", f.k("relay.admin.accounts.delete"), esc(shown))),
                 )

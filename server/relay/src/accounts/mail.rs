@@ -183,6 +183,9 @@ pub enum After {
     Codes,
     /// Une passkey d'avant, attendue avant de gérer une équipe.
     Passkey,
+    /// De même, mais toutes ses passkeys étaient récentes et sont retirées : seul le gestionnaire du
+    /// relais rend la gestion.
+    Person,
 }
 
 /// Ce que dit un e-mail. `when` : le moment, en mots ([`moment`]).
@@ -335,6 +338,10 @@ fn content(lang: Lang, message: Message<'_>) -> Body {
                     After::Passkey => tr(
                         " Pour gérer vos équipes et vos familles, connectez-vous une fois avec la passkey que vous aviez déjà. Vous ne l’avez plus ? Écrivez au gestionnaire de ce relais, qui vérifiera que c’est bien vous.",
                         " To manage your teams and families, sign in once with the passkey you already had. You no longer have it? Write to the manager of this relay, who will check it’s really you.",
+                    ),
+                    After::Person => tr(
+                        " Votre passkey, ajoutée ces 7 derniers jours, a été retirée. Pour gérer vos équipes et vos familles, écrivez au gestionnaire de ce relais, qui vérifiera que c’est bien vous.",
+                        " Your passkey, added in the last 7 days, was removed. To manage your teams and families, write to the manager of this relay, who will check it’s really you.",
                     ),
                 };
                 format!("{}{more}", k("relay.mail.security.theOtherSessionsOfYour"))
@@ -654,6 +661,7 @@ mod tests {
             Message::TotpChanged { on: false, when, from: "Safari, iPhone", account, forgot: "https://share.test/oubli" },
             Message::PasswordChanged { when, from: "", account, forgot: "https://share.test/oubli", after: After::Codes },
             Message::PasswordChanged { when, from: "", account, forgot: "https://share.test/oubli", after: After::Passkey },
+            Message::PasswordChanged { when, from: "", account, forgot: "https://share.test/oubli", after: After::Person },
             Message::CodesRemoved { when, account, forgot: "https://share.test/oubli" },
             Message::PersonAccepted { when, account, forgot: "https://share.test/oubli" },
             Message::NewDevice { device: "iPad de Léa", computer: "PC du salon", person: None, when, link: account },

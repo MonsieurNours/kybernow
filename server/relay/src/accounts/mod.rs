@@ -494,12 +494,14 @@ impl Accounts {
     }
 
     /// L'adresse du compte d'une session entière de navigateur (cookie `__Host-kn_session`) :
-    /// pour la page `/gestion` d'un relais à appareils approuvés (`[access] managers`).
-    pub fn session_email(&self, token: &str) -> Option<String> {
+    /// pour la page `/gestion` d'un relais à appareils approuvés (`[access] managers`). Vrai avec elle :
+    /// son mot de passe a été refait par e-mail et sa passkey d'avant est attendue, elle ne gère rien.
+    pub fn session_email(&self, token: &str) -> Option<(String, bool)> {
         let db = self.db();
         let s = db.session(&token_hash(token), self.now()).ok()??;
         let a = db.account(s.account).ok()??;
-        (s.mfa_done && a.verified() && !a.suspended()).then_some(a.email)
+        let awaited = db.passkey_awaited(a.id).unwrap_or(true);
+        (s.mfa_done && a.verified() && !a.suspended()).then_some((a.email, awaited))
     }
 
     /// Cette adresse gère le relais.
@@ -530,8 +532,9 @@ impl Accounts {
         let account = match db.account_by_email(&email).map_err(SsoRefusal::Failed)? {
             Some(a) => {
                 // Sans `strict`, n'importe quel fournisseur d'adresses vérifiées passe : l'adresse seule
-                // n'ôte pas la protection du compte.
-                if !provider.cfg.strict {
+                // n'ôte pas la protection du compte. Dans les domaines d'un fournisseur obligatoire (`only`),
+                // il fait foi comme avec `strict` : c'est la seule entrée de ces comptes.
+                if !provider.cfg.strict && !provider.forbids_password(&email) {
                     if db.has_codes(a.id).map_err(SsoRefusal::Failed)? {
                         return Err(SsoRefusal::Code(a.id));
                     }
@@ -666,7 +669,8 @@ impl Accounts {
     }
 
     /// Le gestionnaire a vérifié qui est la personne : elle gère de nouveau ses équipes sans sa passkey
-    /// d'avant, perdue. Elle reçoit un e-mail. Faux si rien n'était attendu.
+    /// d'avant, perdue (`/gestion`, `kybernow-relay comptes verifier`). Elle reçoit un e-mail si le relais
+    /// en envoie. Faux si rien n'était attendu.
     pub fn accept_person(&self, email: &str) -> Result<bool> {
         let email = normalize_email(email).context("adresse e-mail invalide")?;
         let now = self.now();

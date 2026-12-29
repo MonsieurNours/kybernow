@@ -91,22 +91,23 @@ impl Gestion {
         crate::accounts::ct_eq(self.sign(data).as_bytes(), sig.as_bytes())
     }
 
-    /// Le gestionnaire de cette requête : « mot de passe », ou l'adresse d'un compte de `managers`.
-    fn who(&self, req: &Request<'_>, cfg: &AccessConfig, accounts: Option<&Accounts>) -> Option<String> {
+    /// Le gestionnaire de cette requête : « mot de passe » (vide), ou l'adresse d'un compte de `managers`.
+    /// Vrai avec elle : sa passkey d'avant est attendue, il n'entre pas encore.
+    fn who(&self, req: &Request<'_>, cfg: &AccessConfig, accounts: Option<&Accounts>) -> Option<(String, bool)> {
         let cookie = |name: &str| req.cookies.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str());
         if let Some(v) = cookie(COOKIE)
             && let Some((exp, sig)) = v.split_once('.')
             && exp.parse::<i64>().is_ok_and(|e| e > req.now)
             && self.check(&format!("gestion:{exp}"), sig)
         {
-            return Some(String::new());
+            return Some((String::new(), false));
         }
         let accounts = accounts?;
         if cfg.managers.is_empty() {
             return None;
         }
-        let email = accounts.session_email(cookie(crate::accounts::web::SESSION_COOKIE)?)?;
-        cfg.managers.iter().any(|m| m.eq_ignore_ascii_case(&email)).then_some(email)
+        let (email, awaited) = accounts.session_email(cookie(crate::accounts::web::SESSION_COOKIE)?)?;
+        cfg.managers.iter().any(|m| m.eq_ignore_ascii_case(&email)).then_some((email, awaited))
     }
 
     fn csrf(&self, req: &Request<'_>) -> String {
@@ -182,8 +183,17 @@ impl Gestion {
             _ => {}
         }
         // Tout le reste demande une entrée.
-        let Some(who) = self.who(req, cfg, accounts) else {
-            return login(200, None);
+        let who = match self.who(req, cfg, accounts) {
+            Some((who, false)) => who,
+            Some((_, true)) => {
+                let why = t(
+                    lang,
+                    "Votre mot de passe a été refait par e-mail : pour gérer ce relais avec votre compte, connectez-vous d’abord avec la passkey que vous aviez déjà, ou entrez le mot de passe du gestionnaire.",
+                    "Your password was reset by email: to manage this relay with your account, first sign in with the passkey you already had, or enter the manager password.",
+                );
+                return login(403, Some(why));
+            }
+            None => return login(200, None),
         };
         let by = if who.is_empty() { "mot de passe" } else { who.as_str() };
         let field = |k: &str| req.form.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str()).unwrap_or("");
@@ -286,7 +296,8 @@ pub(crate) fn decide_account(accounts: &Accounts, action: &str, email: &str, who
     // Le compte, pas l'adresse telle qu'elle est écrite : espaces et majuscules ne le changent pas.
     let id = |email: &str| crate::accounts::normalize_email(email).and_then(|e| accounts.db().account_by_email(&e).ok().flatten()).map(|a| a.id);
     let Some(account) = id(email) else { return ("erreur", None) };
-    // Un gestionnaire ne se ferme pas la porte : rien à changer à son propre compte ici.
+    // Un gestionnaire ne se ferme pas la porte : rien à changer ici au compte par lequel il est entré.
+    // Le mot de passe du gestionnaire n'est celui d'aucun compte : il les change tous.
     if !who.is_empty() && id(who) == Some(account) {
         return ("soi", Some(account));
     }

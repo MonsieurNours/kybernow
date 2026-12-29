@@ -431,7 +431,7 @@ impl Store {
         // Deux requêtes en tout, au lieu de deux par membre (REL-33).
         let mut stmt = self.conn.prepare(
             "SELECT a.id, a.name, a.email, m.role, m.joined_at,
-                    (a.passkey_awaited IS NULL) * ((SELECT COUNT(*) FROM totp t WHERE t.account = a.id AND t.activated_at IS NOT NULL) + (SELECT COUNT(*) FROM passkeys p WHERE p.account = a.id))
+                    (NOT EXISTS (SELECT 1 FROM passkey_awaited w WHERE w.account = a.id)) * ((SELECT COUNT(*) FROM totp t WHERE t.account = a.id AND t.activated_at IS NOT NULL) + (SELECT COUNT(*) FROM passkeys p WHERE p.account = a.id))
              FROM org_members m JOIN accounts a ON a.id = m.account
              WHERE m.org = ?1 ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, a.name COLLATE NOCASE, a.id",
         )?;
