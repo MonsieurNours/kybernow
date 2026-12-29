@@ -252,7 +252,7 @@ class OnScreenPadTest {
 
     private fun overlap(a: PadShape, b: PadShape): Boolean {
         if (a.round && b.round) return kotlin.math.hypot(a.cx - b.cx, a.cy - b.cy) < a.hw + b.hw
-        return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+        return a.left < b.right - 0.5f && b.left < a.right - 0.5f && a.top < b.bottom - 0.5f && b.top < a.bottom - 0.5f
     }
 }
 

@@ -54,6 +54,47 @@ fn nouveau_mot_de_passe_retire_les_passkeys_recentes() {
     assert_eq!(names, vec!["Ancienne".to_string()]);
 }
 
+/// Une passkey récente partira avec l'ancien mot de passe : la page le dit avant, avec ce qui attendra.
+#[test]
+fn la_page_previent_avant_de_retirer_une_passkey() {
+    let day = 24 * 3600;
+    for (ages, codes, says) in [
+        (&[][..], false, None),
+        (&[30][..], false, None),
+        (&[2][..], false, Some("écrire au gestionnaire de ce relais")),
+        (&[2, 30][..], false, Some("votre passkey plus ancienne")),
+        (&[2][..], true, Some("la retirera")),
+    ] {
+        let w = world(true);
+        let mut ana = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+        let id = w.account_id("ana@exemple.org");
+        if codes {
+            super::lot45::with_totp(&w, &mut ana, "ana@exemple.org");
+        }
+        for age in ages {
+            let key = crate::accounts::store::NewPasskey { credential: format!("k{age}").into_bytes(), public_key: b"k".to_vec(), alg: -7, counter: 0 };
+            w.acc.db().add_passkey(id, &key, "Clé", "", w.now() - age * day).unwrap();
+        }
+        let mut b = w.browser_at("198.51.100.60");
+        b.post("/compte/oubli?lang=fr", &[("email", "ana@exemple.org")]);
+        let link = between(&w.mail("ana@exemple.org").text, "https://share.test", "\n").to_string();
+        let token = between(&link, "jeton=", "&").to_string();
+        // Dit à l'arrivée, et encore quand le mot de passe est refusé ; rien n'a changé.
+        let weak = b.post("/compte/nouveau-mot-de-passe?lang=fr", &[("jeton", &token), ("password", "court")]);
+        for page in [html(&b.get(&link)).to_string(), html(&weak).to_string()] {
+            assert_eq!(page.contains("connectez-vous plutôt avec elle"), says.is_some(), "{ages:?} {codes}");
+            assert_eq!(page.contains("Se connecter avec ma passkey"), says.is_some());
+            assert!(says.is_none_or(|s| page.contains(s)), "{ages:?} {codes} {page}");
+            assert!(!codes || !page.contains("Pour gérer vos équipes"));
+        }
+        assert_eq!(w.acc.db().passkeys(id).unwrap().len(), ages.len());
+        // Et la page tient parole.
+        b.post("/compte/nouveau-mot-de-passe?lang=fr", &[("jeton", &token), ("password", "lune verte et sel")]);
+        let waits = w.acc.db().passkey_awaited(id).unwrap();
+        assert_eq!(waits, !ages.is_empty() && !codes, "{ages:?} {codes}");
+    }
+}
+
 #[test]
 fn secret_totp_illisible_refuse() {
     let w = world(true);

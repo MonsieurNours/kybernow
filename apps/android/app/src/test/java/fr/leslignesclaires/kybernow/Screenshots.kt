@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow
 
+import fr.leslignesclaires.kybernow.session.bar.Panel
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -445,7 +446,7 @@ class Screenshots {
         shot("connexion-redemarrage", "telephone", FormFactor.PHONE) { WithImage(restarting(false)) }
         shot("session", "telephone", FormFactor.PHONE, listOf("fr")) { WithImage(session(false) {}) }
         shot("session-barre", "telephone", FormFactor.PHONE) { WithImage(session(false) { barOpen = true; statsOpen = true }) }
-        shot("session-touches", "telephone", FormFactor.PHONE, listOf("en")) { WithImage(session(false) { keysOpen = true }) }
+        shot("session-touches", "telephone", FormFactor.PHONE, listOf("en")) { WithImage(session(false) { if (tv) menuOpen = true else barOpen = true; panel = Panel.CONTROLS }) }
     }
 
     @Test @Config(qualifiers = TABLET)

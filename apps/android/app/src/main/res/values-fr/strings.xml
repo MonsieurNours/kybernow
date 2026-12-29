@@ -403,6 +403,7 @@
     <string name="keys_print">Impr. écran</string>
     <string name="keys_task_manager">Gestionnaire des tâches</string>
     <string name="keys_escape">Échap</string>
+    <string name="keys_delete">Suppr</string>
     <string name="keys_ctrl_alt_del">Ctrl + Alt + Suppr</string>
     <string name="keys_ctrl_alt_del_short">Ctrl+Alt+Suppr</string>
     <string name="keys_win">Touche ⊞ seule</string>

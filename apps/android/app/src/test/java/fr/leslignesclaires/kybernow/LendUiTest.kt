@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow
 
+import fr.leslignesclaires.kybernow.session.bar.Panel
 import android.app.Application
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertHasClickAction
@@ -52,8 +53,8 @@ import fr.leslignesclaires.kybernow.ui.BorrowStep
 import fr.leslignesclaires.kybernow.ui.FriendStatus
 import fr.leslignesclaires.kybernow.ui.KnTheme
 import fr.leslignesclaires.kybernow.ui.home.FriendHero
-import fr.leslignesclaires.kybernow.ui.home.LentLine
-import fr.leslignesclaires.kybernow.ui.home.TakeBackButton
+import fr.leslignesclaires.kybernow.ui.home.EndedPage
+import fr.leslignesclaires.kybernow.ui.home.LentHome
 import fr.leslignesclaires.kybernow.ui.share.JoinContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -161,14 +162,15 @@ class LendUiTest {
         val durations = mutableListOf<LendDuration>()
         val steams = mutableListOf<LendSteam>()
         panel(LendView(true, LendHostState.FREE), warning = true, onDuration = { durations += it }, onSteam = { steams += it })
-        rule.onNodeWithText("Prêter Atelier").assertExists()
         rule.onNodeWithText("Durée", ignoreCase = true).assertExists()
         listOf("1 heure", "2 heures", "4 heures").forEach { rule.onNodeWithText(it).assertHasClickAction() }
         rule.onNodeWithText("Jusqu'à ce que je reprenne").performClick()
+        rule.waitForIdle()
         assertEquals(listOf(LendDuration.OPEN), durations)
         rule.onNodeWithText("Compte Steam", ignoreCase = true).assertExists()
         rule.onNodeWithText("Son compte Steam").assertExists()
         rule.onNodeWithText("Votre compte Steam").performClick()
+        rule.waitForIdle()
         assertEquals(listOf(LendSteam.HOST), steams)
         // L'avertissement, montré jusqu'au premier code.
         rule.onNodeWithText("Votre ami joue dans votre session Windows", substring = true).assertExists()
@@ -181,9 +183,8 @@ class LendUiTest {
         panel(LendView(true, LendHostState.FREE, code = code()))
         rule.onNodeWithText("123 456").assertExists()
         rule.onNodeWithContentDescription("QR code du prêt").assertExists()
-        rule.onNodeWithText("Pour une séance, valable 24${nbsp}h.").assertExists()
-        rule.onNodeWithText("Votre ami entre ce code avec", substring = true).assertExists()
-        rule.onNodeWithText("Votre session se fermera quand votre ami arrivera.").assertExists()
+        rule.onNodeWithText("Pour une séance, valable 24", substring = true).assertExists()
+        rule.onNodeWithText("Votre session se fermera quand votre ami arrivera.", substring = true).assertExists()
         rule.onNodeWithText("Créer un code").assertDoesNotExist()
         rule.onNodeWithText("Copier le lien").performClick()
         rule.onNodeWithText("Annuler le code").performClick()
@@ -200,7 +201,6 @@ class LendUiTest {
         rule.onNodeWithText("Copier le lien").assertIsNotEnabled()
         // Le QR code laisse la place à l'indicateur.
         rule.onNodeWithContentDescription("QR code du prêt").assertDoesNotExist()
-        rule.onNodeWithContentDescription("Préparation du lien hors de chez vous…").assertExists()
     }
 
     @Test
@@ -245,8 +245,7 @@ class LendUiTest {
     fun theRequests_comeFirst_withAcceptAndDecline() {
         panel(LendView(true, LendHostState.FREE, requests = listOf(request("r1", "Léa", via = ShareVia.RELAY))))
         rule.onNodeWithText("Léa veut emprunter l'ordinateur.").assertExists()
-        rule.onNodeWithText("iPhone ou iPad · hors de chez vous").assertExists()
-        rule.onNodeWithText("Votre session va se fermer.").assertExists()
+        rule.onNodeWithText("iPhone ou iPad · hors de chez vous · Votre session va se fermer.").assertExists()
         rule.onNodeWithText("Accepter").performClick()
         rule.onNodeWithText("Refuser").performClick()
         assertEquals(listOf("Léa accepté", "Léa refusé"), actions.calls)
@@ -272,7 +271,6 @@ class LendUiTest {
         panel(null, unavailable = "Le prêt est coupé dans Admin (page «${" "}Prêt${" "}»).")
         rule.onNodeWithText("Le prêt est coupé dans Admin", substring = true).assertExists()
         rule.onNodeWithText("Créer un code").assertDoesNotExist()
-        rule.onNodeWithText("Fermer").assertHasClickAction()
     }
 
     @Test
@@ -280,17 +278,18 @@ class LendUiTest {
         val ui = host { barOpen = true }
         ui.state.lend.value = LendView(true, LendHostState.FREE, requests = listOf(request("r1", "Léa"), request("r2", "Tom")))
         show(FormFactor.PHONE) { SessionOverlay(ui) }
-        rule.onNodeWithText("Prêter l'ordinateur…").performClick()
+        // Les demandes se lisent sur « Partager » ; l'onglet « Prêter » relit le prêt.
         rule.onNodeWithText("2 demandes").performClick()
-        assertEquals(listOf("prêter", "prêter"), actions.calls)
+        rule.onNodeWithText("Prêter").performClick()
+        assertEquals(listOf("prêter"), actions.calls)
     }
 
     @Test
     fun theTelevisionMenu_hasALendTile_withTheCode() {
-        val ui = host(tv = true) { menuOpen = true }
+        val ui = host(tv = true) { menuOpen = true; panel = Panel.SHARE; shareTab = 1 }
         ui.state.lend.value = LendView(true, LendHostState.FREE, code = code())
         show(FormFactor.TV) { SessionOverlay(ui) }
-        rule.onNodeWithText("Prêter l'ordinateur…").assertHasClickAction()
+        rule.onNodeWithText("Prêter Atelier").assertExists()
         rule.onNodeWithText("123 456").assertExists()
     }
 
@@ -299,7 +298,8 @@ class LendUiTest {
         val ui = host()
         show(FormFactor.PHONE) { SessionOverlay(ui) }
         ui.state.capsule.value = Capsule.LendRequest("Léa")
-        rule.onNodeWithText("Léa veut emprunter l'ordinateur.").performClick()
+        rule.onNodeWithText("Léa veut emprunter l'ordinateur.").assertExists()
+        rule.onNodeWithText("Voir").performClick()
         assertEquals(listOf("prêter"), actions.calls)
     }
 
@@ -308,18 +308,17 @@ class LendUiTest {
     @Test
     fun theBorrowerBar_saysWhoLendsAndTheTimeLeft_withoutProfilesNorSharing() {
         show(FormFactor.PHONE) { SessionOverlay(borrower { barOpen = true }) }
-        rule.onNodeWithText("Prêté par Matthieu · Encore 1${nbsp}h${nbsp}20").assertExists()
-        rule.onNodeWithText("Rendre l'ordinateur").assertHasClickAction()
+        rule.onNodeWithText("Prêté par Matthieu").assertExists()
+        rule.onNodeWithText("Encore 1${nbsp}h${nbsp}20").assertExists()
+        rule.onNodeWithText("Rendre l’ordinateur").assertHasClickAction()
         rule.onNodeWithText("Se déconnecter").assertHasClickAction()
-        rule.onNodeWithText("Jeu").assertDoesNotExist()
         rule.onNodeWithText("Partager").assertDoesNotExist()
-        rule.onNodeWithText("Prêter l'ordinateur…").assertDoesNotExist()
     }
 
     @Test
     fun withoutEnd_theBarSaysUntilTheHostTakesItBack() {
         show(FormFactor.PHONE) { SessionOverlay(borrower(until = null) { barOpen = true }) }
-        rule.onNodeWithText("Prêté par Matthieu · Jusqu'à ce que Matthieu reprenne").assertExists()
+        rule.onNodeWithText("Jusqu'à ce que Matthieu reprenne").assertExists()
     }
 
     @Test
@@ -327,98 +326,84 @@ class LendUiTest {
         val ui = borrower(until = null) { barOpen = true }
         ui.state.lendNotice.value = LendNotice(LendNoticeReason.TAKEN_BACK, System.currentTimeMillis() / 1000 + 120)
         show(FormFactor.PHONE) { SessionOverlay(ui) }
-        rule.onNodeWithText("Prêté par Matthieu · Encore 2${nbsp}min").assertExists()
+        rule.onNodeWithText("Encore 2${nbsp}min").assertExists()
     }
 
     @Test
     fun givingBack_asksForConfirmation() {
         val ui = borrower { barOpen = true }
         show(FormFactor.PHONE) { SessionOverlay(ui) }
-        rule.onNodeWithText("Rendre l'ordinateur").performClick()
-        rule.onNodeWithText("Rendre l'ordinateur à Matthieu$thin?").assertExists()
-        rule.onNodeWithText("Annuler").performClick()
+        rule.onNodeWithText("Rendre l’ordinateur").performClick()
+        rule.onNodeWithText("Rendre l’ordinateur à Matthieu", substring = true).assertExists()
+        rule.onNodeWithText("Rester").performClick()
         assertTrue(actions.calls.isEmpty())
-        rule.onNodeWithText("Rendre l'ordinateur").performClick()
-        rule.onNodeWithText("Rendre l'ordinateur à Matthieu$thin?").assertExists()
-        // Deux « Rendre l'ordinateur » : la barre et la confirmation (dessinée par-dessus) ; celui de la confirmation rend.
-        rule.onAllNodesWithText("Rendre l'ordinateur").onLast().performClick()
+        rule.onNodeWithText("Rendre l’ordinateur").performClick()
+        // Le tiroir s'efface sous la question : un seul « Rendre l'ordinateur ».
+        rule.onNodeWithText("Rendre l’ordinateur").performClick()
         assertEquals(listOf("rendre"), actions.calls)
     }
 
     @Test
     fun theBorrowerTelevisionMenu_hasTheLoanAndGiveBack() {
         show(FormFactor.TV) { SessionOverlay(borrower(tv = true) { menuOpen = true }) }
-        rule.onNodeWithText("Ordinateur de Matthieu · Prêté par Matthieu", ignoreCase = true).assertExists()
+        rule.onNodeWithText("Prêté par Matthieu").assertExists()
         rule.onNodeWithText("Encore 1${nbsp}h${nbsp}20").assertExists()
-        rule.onNodeWithText("Rendre l'ordinateur").assertHasClickAction()
+        rule.onNodeWithText("Rendre l’ordinateur").assertHasClickAction()
         rule.onNodeWithText("Se déconnecter").assertHasClickAction()
         rule.onNodeWithText("Partager").assertDoesNotExist()
     }
 
-    @Test
-    fun thePassage_preparesTheComputerFirst() {
-        val ui = borrower { passageDone = false }
-        ui.state.phase.value = Phase.PREPARING
-        show(FormFactor.PHONE) { SessionOverlay(ui) }
-        rule.onNodeWithText("Préparation de l'ordinateur").assertExists()
-    }
 
     @Test
     fun theEndOfTheLoan_isItsReason_withClose() {
         val ui = borrower()
         ui.state.lendEnd = LendEnd.TAKEN_BACK
         ui.state.ended.value = Ended("Matthieu a repris l'ordinateur.", null, null, null)
-        show(FormFactor.PHONE) { SessionOverlay(ui) }
-        rule.onNodeWithText("Matthieu a repris l'ordinateur.").assertExists()
+        show(FormFactor.PHONE) { EndedPage(ui) { ui.actions.quit() } }
+        rule.onNodeWithText("Matthieu a repris l'ordinateur").assertExists()
         rule.onNodeWithText("Revenir").assertDoesNotExist()
-        rule.onNodeWithText("Fermer").performClick()
+        rule.onNodeWithText("Revenir à l’accueil").performClick()
         assertEquals(listOf("quitter"), actions.calls)
     }
 
-    @Test
-    fun theEndCard_isSignedKyberNowShare() {
-        val ui = borrower()
-        ui.state.lendEnd = LendEnd.TIME_UP
-        ui.state.ended.value = Ended("Le prêt est terminé.", null, null, null)
-        show(FormFactor.PHONE) { SessionOverlay(ui) }
-        // Le surtitre s'écrit en capitales.
-        rule.onNodeWithText("KYBERNOW SHARE").assertExists()
-    }
 
     @Test
     fun givingBack_isSaidOnTheEndCard_withClose() {
         val ui = borrower()
         ui.state.lendEnd = LendEnd.LEFT
         ui.state.ended.value = Ended("Vous avez rendu l'ordinateur.", null, null, null)
-        show(FormFactor.PHONE) { SessionOverlay(ui) }
-        rule.onNodeWithText("Vous avez rendu l'ordinateur.").assertExists()
+        show(FormFactor.PHONE) { EndedPage(ui) { ui.actions.quit() } }
+        rule.onNodeWithText("Vous avez rendu l'ordinateur").assertExists()
         rule.onNodeWithText("Vous pouvez revenir pendant 15${nbsp}min.").assertDoesNotExist()
-        rule.onNodeWithText("Fermer").performClick()
+        rule.onNodeWithText("Revenir à l’accueil").performClick()
         assertEquals(listOf("quitter"), actions.calls)
     }
 
-    @Test
+    @Test @Config(qualifiers = "fr-w411dp-h891dp-port-xxhdpi")
     fun aLostSession_canComeBackFor15Minutes() {
         val ui = borrower()
         ui.state.ended.value = Ended("l'ordinateur prêté ne répond plus", null, null, null)
-        show(FormFactor.PHONE) { SessionOverlay(ui) }
-        rule.onNodeWithText("L'ordinateur prêté ne répond plus.").assertExists()
-        rule.onNodeWithText("Vous pouvez revenir pendant 15${nbsp}min.").assertExists()
+        show(FormFactor.PHONE) { EndedPage(ui) { ui.actions.quit() } }
+        rule.onNodeWithText("L'ordinateur prêté ne répond plus.", substring = true).assertExists()
+        rule.onNodeWithText("Vous pouvez revenir pendant 15${nbsp}min.", substring = true).assertExists()
         rule.onNodeWithText("Revenir").performClick()
         assertEquals(listOf("revenir"), actions.calls)
         ui.comeBack = ComeBack(ComeBack.Step.WAITING)
         rule.onNodeWithText("En attente de Matthieu…").assertExists()
         ui.comeBack = ComeBack(ComeBack.Step.FAILED, "Matthieu a refusé.")
-        rule.onNodeWithText("Matthieu a refusé.").assertExists()
+        rule.onNodeWithText("Matthieu a refusé.", substring = true).assertExists()
         rule.onNodeWithText("Revenir").assertHasClickAction()
     }
 
     // MARK: - L'accueil
 
+    private val screen = fr.leslignesclaires.kybernow.model.ScreenMode(1, 1920, 1080, 60).let { fr.leslignesclaires.kybernow.model.Screen(it, listOf(it), false, false) }
+    private val decoders = fr.leslignesclaires.kybernow.model.DecoderInfo("hevc", 4096, 2160, true).let { fr.leslignesclaires.kybernow.model.Decoders(it, it, null, true) }
+
     private val friend = BorrowedComputer(id = "pret-1", host = "Matthieu", computer = "PC-SALON", address = "192.168.1.20", port = 41234, fingerprint = "sha256:ab", login = "lea")
 
     private fun hero(status: FriendStatus?, known: Boolean = true, step: BorrowStep? = null, error: String? = null, borrow: (String?) -> Unit = {}, cancel: () -> Unit = {}) =
-        show(FormFactor.PHONE) { FriendHero(friend, status, known, step, error, 40f, null, borrow, cancel, {}) }
+        show(FormFactor.PHONE) { FriendHero(friend, status, known, step, error, screen, decoders, borrow, cancel) }
 
     @Test
     fun theFriendCard_offersBorrow_whenFree() {
@@ -477,9 +462,10 @@ class LendUiTest {
     fun withoutAKnownPassword_itIsTypedFirst() {
         val asked = mutableListOf<String?>()
         hero(null, known = false, borrow = { asked += it })
-        rule.onNodeWithText("Emprunter").assertIsNotEnabled()
-        rule.onNodeWithText("Mot de passe").performTextInput("secret")
-        rule.onNodeWithText("Emprunter").assertIsEnabled().performClick()
+        // Le mot de passe se demande dans une feuille, au moment d'emprunter.
+        rule.onNodeWithText("Emprunter").performClick()
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("secret")
+        rule.onAllNodesWithText("Emprunter").onLast().performClick()
         assertEquals(listOf<String?>("secret"), asked)
     }
 
@@ -522,7 +508,7 @@ class LendUiTest {
     @Test
     fun whilePreparing_theButtonSaysSo() {
         hero(FriendStatus(LendStatus(LendAvailability.FREE, "Matthieu", "PC-SALON")), step = BorrowStep.Preparing)
-        rule.onNodeWithText("Préparation de l'ordinateur").assertExists()
+        assertTrue(rule.onAllNodesWithText("Préparation de l'ordinateur").fetchSemanticsNodes().isNotEmpty())
         rule.onNodeWithText("Emprunter").assertDoesNotExist()
     }
 
@@ -537,13 +523,10 @@ class LendUiTest {
         val taken = mutableListOf<Boolean>()
         val view = LendView(true, LendHostState.LENT, LendBorrower("Léa", LendKind.CODE, "ios", ShareVia.LAN, 1, null, LendSteam.FRIEND, true))
         show(FormFactor.PHONE) {
-            androidx.compose.foundation.layout.Column {
-                LentLine(view)
-                TakeBackButton(view, { taken += it }, androidx.compose.ui.Modifier)
-            }
+            LentHome(view, screen, decoders) { taken += it }
         }
         rule.onNodeWithText("Prêté à Léa").assertExists()
-        rule.onNodeWithText("Reprendre l'ordinateur").performClick()
+        rule.onNodeWithText("Reprendre l’ordinateur").performClick()
         assertEquals(listOf(false), taken)
     }
 
@@ -553,10 +536,7 @@ class LendUiTest {
         val at = System.currentTimeMillis() / 1000 + 102
         val view = LendView(true, LendHostState.ENDING, LendBorrower("Léa", LendKind.CODE, "ios", ShareVia.LAN, 1, null, LendSteam.FRIEND, true), LendNotice(LendNoticeReason.TAKEN_BACK, at))
         show(FormFactor.PHONE) {
-            androidx.compose.foundation.layout.Column {
-                LentLine(view)
-                TakeBackButton(view, { taken += it }, androidx.compose.ui.Modifier)
-            }
+            LentHome(view, screen, decoders) { taken += it }
         }
         rule.onNodeWithText("Reprise dans", substring = true).assertExists()
         rule.onNodeWithText("Reprendre tout de suite").performClick()

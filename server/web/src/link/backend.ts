@@ -46,7 +46,8 @@ export class StationRefusal extends Error {
 }
 
 async function station<T>(path: string, body: { device_id: string; force: boolean }): Promise<T> {
-  const { res, data } = await request('POST', path, body)
+  // La mise à jour répond une fois son paquet téléchargé : pas de délai.
+  const { res, data } = await request('POST', path, body, { timeout: 0 })
   if (!res.ok) {
     const message = data?.error ?? t('common.error', { status: res.status })
     throw new StationRefusal(res.status, message, String(data?.code ?? 'failed'), data?.device ?? null, typeof data?.retry_after === 'number' ? data.retry_after : null)
