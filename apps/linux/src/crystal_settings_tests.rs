@@ -562,3 +562,21 @@ fn hors_de_chez_soi() {
     let v = c.sections.iter().flat_map(|s| &s.rows).find(|r| r.key == "version").unwrap();
     assert_eq!(v.help.as_deref(), Some(app::station_via_relay_text()));
 }
+
+/// Sur un Raspberry Pi, les traits pointillés des dessins ne bougent pas : rien ne se redessine sans cesse.
+#[test]
+fn les_dessins_se_figent_sur_un_appareil_modeste() {
+    for l in [Layout::Desktop, Layout::Tv] {
+        for small in [false, true] {
+            let mut t = page(l);
+            t.c.ui.small = small;
+            t.app.open_settings(false, Screen::Home);
+            t.app.settings_page = "veille";
+            t.run(1500.0);
+            t.win.paint(t.now);
+            t.run(400.0);
+            let drawn: i64 = t.win.paint(t.now).iter().map(|f| f.area()).sum();
+            assert_eq!(drawn == 0, small, "{l:?} {small} : {drawn} pixels redessinés");
+        }
+    }
+}
