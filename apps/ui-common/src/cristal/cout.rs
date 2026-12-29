@@ -355,6 +355,21 @@ pub fn report(n: usize) {
         }
         println!();
     }
+    for most in [38usize, 64, 128] {
+        let (a, b, c) = std::thread::spawn(move || {
+            super::set_memory(most << 20);
+            let mut t = Try::new(Place::Tv, 300);
+            t.choose("tout", "[data-id=tout]", 40);
+            let mut sheets = 0;
+            for _ in 0..12 {
+                t.key("bas", Key::Down, 14);
+                sheets = sheets.max(super::couches::bytes());
+            }
+            let (a, b) = super::memory();
+            (a, b, sheets)
+        }).join().unwrap();
+        println!("mémoire voulue {most} Mo, 300 titres parcourus : images {} Mo, ce qui en est tiré {} Mo, couches d'un mouvement {} Mo", a >> 20, b >> 20, c >> 20);
+    }
 }
 
 #[cfg(test)]

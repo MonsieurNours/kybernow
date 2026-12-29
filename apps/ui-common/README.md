@@ -25,7 +25,7 @@ Les deux apps montrent les maquettes de `docs/refonte-0.90/cristal` **à partir 
 
 | Module | Contenu |
 |---|---|
-| `cristal` | Le socle visuel, en Rust pur : un sous-ensemble de CSS (`css`, `style`), la mise en page (`mise` : flex, grille, blocs, avec `taffy`), les lettres des polices variables de la charte (`lettres`, `lignes`, avec `rustybuzz`), le dessin au pixel comme Chrome (`peint`, `aire`, avec `tiny-skia`), le mouvement (`anime`, calcul de `kybernow_rules::motion`), et `fenetre` : foyer, pointeur, défilement, cadres à redessiner. Règles et cas retrouvés dans Chrome en commentaire à leur place |
+| `cristal` | Le socle visuel, en Rust pur : un sous-ensemble de CSS (`css`, `style`), la mise en page (`mise` : flex, grille, blocs, avec `taffy`), les lettres des polices variables de la charte (`lettres`, `lignes`, avec `harfrust`), le dessin au pixel comme Chrome (`peint`, `aire`, `pixels`, avec `tiny-skia`), les images et leur mémoire (`galerie`), le mouvement (`anime`, calcul de `kybernow_rules::motion` ; `couches` : ce qui bouge d'un bloc), et `fenetre` : foyer, pointeur, défilement, cadres à redessiner. Règles et cas retrouvés dans Chrome en commentaire à leur place |
 | `vues` | Les écrans : des fonctions pures, de ce qui se lit à un gabarit (`html!`, qui échappe toujours) fait des éléments et des classes des maquettes. `dispo` est **le seul endroit** qui dit quelles fonctions sont disponibles : à `false`, la vitrine les montre, l'app jamais |
 | `appli` | L'app à l'écran : `World` (ce que l'app sait), `Ui` (ce qui est montré, chaque geste, les surfaces, le bloc et la plongée par `kybernow_rules::block`), `Order` (ce qui est demandé à la couche appareil). La souris, le clavier, la télécommande et la manette passent par `Event` |
 | `textes` | Les textes, lus dans `apps/core/src/i18n/ecrans` : `tx("link.home.connect")` |
@@ -33,8 +33,33 @@ Les deux apps montrent les maquettes de `docs/refonte-0.90/cristal` **à partir 
 
 - **Une feuille à jour** : `styles/cristal.css` se tire des maquettes, `node apps/ui-common/outils/feuille.mjs` (`--verifie` dans la CI). Nos rares ajouts sont dans `styles/app.css`.
 - **Un écran de plus** : une fonction dans `vues`, son état dans `appli`, puis `node tests/maquettes/banc.mjs essaie linux '<écran>'`. `cargo run --release -p kybernow-ui --features vitrine --example vitrine -- <liste.json>` va plus vite pendant le travail.
-- **Le moteur lui-même** se vérifie sans app : `outils/dom.mjs` sort l'arbre de chaque maquette de Chrome, `--example maquettes` le redessine, `--example loupe` compare de près. `--example cout` mesure chaque image d'un geste.
-- **Coût** : au repos, rien n'est calculé ; seuls les cadres qui changent sont redessinés. Un appareil qui ne suit pas (plus de 45 ms par image, quatre fois de suite) se passe de mouvement, l'écran d'arrivée vient tout de suite. Le bloc, lui, est dessiné par la carte graphique (`apps/block`).
+- **Le moteur lui-même** se vérifie sans app : `outils/dom.mjs` sort l'arbre de chaque maquette de Chrome, `--example maquettes` le redessine, `--example loupe` compare de près. `--example cout` mesure chaque geste, étape par étape (« Ce que coûte un geste »).
+- **Coût** : au repos, rien n'est calculé ; seuls les cadres qui changent sont redessinés. Le bloc, lui, est dessiné par la carte graphique (`apps/block`).
+- **Un nom d'un autre alphabet** prend la première police du système qui l'a (`lettres::fallback`), une par écriture, son fichier projeté en mémoire ; un caractère que personne n'a (un émoji) s'enlève du texte, sans case vide ni espace en double.
 - **Images** : la charte est dans le binaire (`images`) ; tout le reste par son nom, avec `images::install` au démarrage et `cristal::set_picture`.
+
+### Ce que coûte un geste
+
+Tout se dessine au processeur : la moindre image de trop se voit sur un Raspberry Pi 3 ou un téléviseur.
+
+- **Ce qui bouge d'un bloc a sa couche** (`couches`) : une page qui descend, une tuile qui grandit, une surface qui s'ouvre, une zone qui défile se dessinent une fois, puis se posent à leur place du moment. Pendant un mouvement, une pose est arrondie au pixel et un grand flou se calcule en petit. **Une fois arrêté, tout se redessine à la lettre**, par morceaux d'un huitième d'écran, un par image : un geste qui arrive entre-temps n'attend pas. Un essai compare au pixel l'écran obtenu par petits pas et le même dessiné d'un coup, pour chaque chose gardée.
+- **Rien ne se calcule deux fois** : les règles d'un élément, son style, les places tant qu'aucune ne change, la scène tant que rien ne bouge, les halos, les ombres, les dégradés et les images à leur taille, où qu'ils se posent.
+- **Un appareil qui ne suit pas** (plus de 45 ms par image, mise en page comprise, quatre fois de suite) finit ce geste sans mouvement : l'écran d'arrivée vient tout de suite. Le geste suivant réessaie, avec deux images lentes au plus si celui d'avant n'a pas suivi.
+- **La mémoire des images est bornée** (`galerie`) : une part de celle de la machine (38 Mo sur un Raspberry Pi 3, 128 au plus), à régler par `cristal::set_memory`. Une image se garde à la taille où elle se montre. Au-delà, les moins récentes se réduisent encore ; si l'une d'elles revient à l'écran, elle est dans `cristal::wanted_pictures()` : l'app la relit sur un autre fil et la redonne par `set_picture`. Ce que le dessin en tire prend la moitié en plus. 300 jaquettes parcourues : 46 Mo avec 38 de limite (341 avant).
+
+Le **budget** se compte en millions d'instructions (Mi) : contrairement au temps, la charge de la machine n'y change rien. L'essai `cristal::cout::tests::budget` le vérifie (`BUDGETS`, dans `cout.rs`), et `--example cout budget` à la lettre, en version finale.
+
+| Geste, à la télé (1920 × 1080) | Image du milieu | La pire | Mac M4 Max | Raspberry Pi 3 | LG |
+|---|---|---|---|---|---|
+| Un pas de foyer | 35 Mi | 100 Mi | 2 ms, 6 au pire | 40 ms, 110 au pire | 18 ms, 50 au pire |
+| La page descend ou remonte | 27 | 90 | 2, 6 | 30, 100 | 14, 45 |
+| « Tout voir » s'ouvre ou se ferme | 70 | 125 | 5, 8 | 80, 140 | 35, 63 |
+| Un pas dans sa grille | 32 | 70 | 2, 4 | 35, 80 | 16, 35 |
+| Un autre ordinateur | 110 | 170 | 6, 9 | 120, 190 | 55, 85 |
+| La connexion | 10 | 115 | 1, 8 | 11, 130 | 5, 58 |
+| Un pas dans une grille de 300 titres | 45 | 165 | 3, 9 | 50, 180 | 23, 83 |
+| « Tout voir », 300 titres | 105 | 300 | 6, 17 | 115, 330 | 53, 150 |
+
+Ce Mac exécute 18 Mi par milliseconde. Les deux autres colonnes sont **estimées, pas mesurées** : le Raspberry Pi 3 (Cortex-A53, 1,2 GHz, même jeu d'instructions que le Mac) finit un peu moins d'une instruction par cycle et sa mémoire est lente, soit 1,1 ms par Mi, vingt fois ce Mac ; un téléviseur LG (classe Cortex-A73, en 32 bits), 0,5 ms par Mi, neuf fois ce Mac. L'envoi des cadres à la carte graphique n'y est pas.
 
 Essais : `cargo test -p kybernow-ui` (et `--features core`).
