@@ -88,9 +88,10 @@ final class Desk: @unchecked Sendable {
 
 /// Ces demandes ne font que lire : en retard, elles ne finissent pas la session.
 func isReading(_ command: String?) -> Bool { ["state", "ping", "hdr", "displays"].contains(command ?? "") }
-/// Refusées pendant une lecture en retard, celles-ci font rendre les écrans.
-/// Pas l'extinction : Admin laisse alors les écrans allumés, rien n'est dû.
-func owesScreens(_ command: String?) -> Bool { !isReading(command) && command != "switch_off" }
+/// Refusées pendant une lecture en retard, ces demandes font rendre les écrans.
+/// Pas l'extinction (les écrans restent allumés) ni un changement de taille
+/// (l'écran garde la sienne) : rien n'est dû, la session continue.
+func owesScreens(_ command: String?) -> Bool { !isReading(command) && !["switch_off", "set_mode"].contains(command) }
 
 /// L'agent s'arrête net, en erreur : son gardien rend les écrans, et Admin
 /// lance `recover`.
@@ -165,15 +166,25 @@ func deskSelfTest() throws {
         try check(back == 1 && did == 0 && left == 0, "« \(ending) » refusé : rendu au retour, une fois (\(back), \(did), \(left))")
     }
 
-    // L'extinction refusée, seule : la session continue.
-    let opening = Desk(), slowState = DispatchSemaphore(value: 0)
-    var closed = false
-    opening.thawed = { closed = true }
-    let _: Void? = opening.run(0.1, changes: false) { slowState.wait() }
-    let _: Void? = opening.run(1, owes: owesScreens("switch_off")) {}
-    slowState.signal()
-    waitUntil(seconds: 2) { !opening.stuck }
-    try check(!closed && opening.run(1) { 5 } == 5, "extinction refusée : la session continue")
+    // L'extinction ou une taille refusée, seule : la session continue.
+    for refused in ["switch_off", "set_mode"] {
+        let desk = Desk(), slow = DispatchSemaphore(value: 0)
+        var (closed, did) = (false, 0)
+        desk.thawed = { closed = true }
+        let _: Void? = desk.run(0.1, changes: false) { slow.wait() }
+        let _: Void? = desk.run(1, owes: owesScreens(refused)) { did += 1 }
+        slow.signal()
+        waitUntil(seconds: 2) { !desk.stuck }
+        try check(!closed && did == 0 && desk.run(1) { 5 } == 5, "« \(refused) » refusé : la session continue")
+    }
+    // Une taille déjà commencée et en retard la finit.
+    let sizing = Desk(), slowMode = DispatchSemaphore(value: 0)
+    var finished = 0
+    sizing.thawed = { finished += 1 }
+    let _: Void? = sizing.run(0.1, owes: owesScreens("set_mode")) { slowMode.wait() }
+    slowMode.signal()
+    waitUntil(seconds: 2) { !sizing.stuck }
+    try check(finished == 1, "taille commencée, en retard : les écrans sont rendus")
 
     // Une lecture qui ne revient jamais : l'agent s'en va si les écrans sont à
     // rendre, et seulement alors ; jamais au milieu d'un changement.

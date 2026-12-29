@@ -620,6 +620,11 @@ const RESIZE_GRACE: Duration = Duration::from_secs(4);
 /// Entre deux changements de taille. Les apps attendent 800 ms : une demande
 /// plus rapprochée vient d'une app en défaut, et l'écran ne clignote pas.
 const RESIZE_GAP: Duration = Duration::from_millis(500);
+
+/// L'agent du Mac dit que macOS ne répond pas (`agent_pipe.rs`).
+fn is_frozen(e: &anyhow::Error) -> bool {
+    e.chain().any(|cause| cause.downcast_ref::<Msg>().is_some_and(|m| m.key == "api.displaysStuck"))
+}
 /// Politique `restore` : au plus une remise du mode dans cet intervalle.
 const MODE_FIX_INTERVAL: Duration = Duration::from_secs(5);
 /// Un jeu qui remet sa définition après chaque remise : au bout de trois
@@ -2323,6 +2328,11 @@ impl Manager {
                 return Ok(Some(Resize::Changed(got)));
             }
             Ok(got) => format!("{} obtenu au lieu de {}", label(got), label(mode)),
+            // macOS ne répond pas : l'écran a gardé sa taille, rien d'autre ne lui est demandé.
+            Err(e) if is_frozen(&e) => {
+                tracing::warn!("écran virtuel : {} refusé, macOS ne répond pas ; {} gardé", label(mode), label(before));
+                return Ok(Some(Resize::Failed(before, format!("{e:#}"))));
+            }
             Err(e) => format!("{e:#}"),
         };
         tracing::warn!("écran virtuel : {} refusé ({refused}), retour à {}", label(mode), label(before));
@@ -2875,6 +2885,8 @@ struct SimScreen {
     inactive: Vec<u32>,
     /// Écrans (rang, place) donnés au dernier isolement.
     last_isolate: Vec<(u32, i32, i32)>,
+    /// macOS ne répond pas : l'agent refuse les changements de taille.
+    frozen: bool,
     /// Windows refuse les remises de mode (il garde le mode en place).
     refuse_modes: bool,
     /// Exécutables en marche.
@@ -3119,6 +3131,9 @@ impl Backend for Simulated {
         let mut screen = self.screen.lock().unwrap();
         let slot = (0..MAX_SCREENS as u32).find(|i| sim_gdi_name(*i) == gdi_name).unwrap_or(0);
         screen.mode_fixes += 1;
+        if screen.frozen {
+            bail!(Msg::new("api.displaysStuck"));
+        }
         if screen.refuse_modes {
             return Ok(screen.slot_mut(slot as usize).unwrap_or(Mode { width: 0, height: 0, refresh: 0 }));
         }
@@ -3760,6 +3775,22 @@ mod tests {
         assert_eq!(m.resize("invite", larger).unwrap(), None);
         *m.last_resize.lock().unwrap() = Some(Instant::now() - RESIZE_GAP);
         assert_eq!(m.resize("mac", larger).unwrap(), Some(Resize::Changed(larger)));
+    }
+
+    /// macOS ne répond pas : la session reste ouverte à sa taille, et aucun
+    /// retour à l'ancienne n'est envoyé.
+    #[test]
+    fn une_taille_refusee_par_un_mac_fige_n_insiste_pas() {
+        let (m, sim, _) = suivi();
+        let before = sim.screen.lock().unwrap().mode.unwrap();
+        let asked = sim.screen.lock().unwrap().mode_fixes;
+        sim.screen.lock().unwrap().frozen = true;
+        let refused = m.resize("mac", FENETRE).unwrap();
+        assert!(matches!(&refused, Some(Resize::Failed(kept, _)) if *kept == before), "{refused:?}");
+        assert_eq!(sim.screen.lock().unwrap().mode_fixes, asked + 1, "une seule demande");
+        assert!(m.owned_by("mac"));
+        sim.screen.lock().unwrap().frozen = false;
+        assert_eq!(rested(&m).resize("mac", FENETRE).unwrap(), Some(Resize::Changed(FENETRE)), "la session continue");
     }
 
     #[test]

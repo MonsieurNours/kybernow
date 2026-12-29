@@ -8334,8 +8334,11 @@ mod tests {
         w.on_beat(HeartbeatReply { idle: warned(3, 120), ..HeartbeatReply::default() });
         assert!(r.idle.lock().unwrap().is_empty() && w.presence.notice().is_none());
         // Aucun champ `idle` dans son signe de vie : la Station ne la ferme pas.
-        let hb = Heartbeat { device_id: "a".into(), picture: None, latency_ms: None, profile: None, mode_policy: None, idle: None };
-        assert_eq!(serde_json::to_value(&hb).unwrap(), serde_json::json!({ "device_id": "a" }));
+        let mut hb = Heartbeat { device_id: "a".into(), picture: None, latency_ms: None, profile: None, mode_policy: None, idle: None };
+        assert_eq!(serde_json::to_value(&hb).unwrap(), serde_json::json!({ "device_id": "a" }), "app cachée : rien à en dire");
+        // Visible, `picture` part toujours, même faux : la Station reconnaît ainsi une app qui dit si elle a montré une image.
+        hb.picture = picture_report(false, false);
+        assert_eq!(serde_json::to_value(&hb).unwrap(), serde_json::json!({ "device_id": "a", "picture": false }));
         assert_eq!(crate::console::beat_body("guest", "g", None), serde_json::json!({ "guest": "g" }));
         let body = crate::console::beat_body("lend", "l", Some(IdleReport { ms: 5, shown: Some(2) }));
         assert_eq!(body, serde_json::json!({ "lend": "l", "idle": { "ms": 5, "shown": 2 } }));

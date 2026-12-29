@@ -1,5 +1,11 @@
 package fr.leslignesclaires.kybernow.vitrine
 
+import fr.leslignesclaires.kybernow.ui.cristal.LocalFrozen
+import fr.leslignesclaires.kybernow.ui.AutoTestState
+import fr.leslignesclaires.kybernow.ui.AutoTestPanel
+import fr.leslignesclaires.kybernow.ui.AutoTestActions
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.runtime.CompositionLocalProvider
 import fr.leslignesclaires.kybernow.ui.home.HomeNotice
 import androidx.compose.ui.unit.dp
 import fr.leslignesclaires.kybernow.block.BlockPlace
@@ -76,6 +82,12 @@ internal fun tvScreens() = with(VitrineScreens) {
     add("tv.eteint") { s, d -> Tv(s, d.tv(texts()), 2) }
     add("tv.eteint.demande") { s, d -> Tv(s, d.tvAsleep(texts(), Dot.Waiting, WakeNote.Asked(d.name("studio"))), 2) }
     add("tv.eteint.reussi") { s, d -> Tv(s, d.tv(texts(), awake = setOf("attic")), 2) { Box(Modifier.fillMaxSize()) { HomeNotice(texts().link("titles.wake.done", "n" to d.name("attic")), Form.Tv, 0.dp) } } }
+    // Le vrai panneau du test Auto par-dessus l'accueil, avec son mouvement : le bloc s'ouvre et l'image s'arrête quand il a fini.
+    fun test(id: String, make: (VitrineData.Lang) -> AutoTestState) = add("tv.test.$id", 2500) { s, d ->
+        Tv(s, d.tv(texts())) { CompositionLocalProvider(LocalFrozen provides null) { AutoTestPanel(make(d), AutoTestActions({}, {}, {}), picture = d.title("valrouge")?.asImageBitmap(), onBlock = VitrineScreens::follow) } }
+    }
+    test("cours") { AutoTestState("main", it.name("main"), testSteps(it, 2, AWAY)) }
+    test("fin") { AutoTestState("main", it.name("main"), testSteps(it, 5, AWAY), result = "{}", choices = PROPOSED) }
     add("tv.muet.rien") { s, d -> Tv(s, d.tvAsleep(texts(), Dot.Warning, WakeNote.Silent(d.name("studio"))), 2) }
 }
 
