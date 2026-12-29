@@ -158,6 +158,9 @@ targets:
       - path: ../macos/KyberNow/Cristal/SessionBar.swift
       - path: ../macos/KyberNow/Cristal/SessionBoard.swift
       - path: ../macos/KyberNow/Cristal/SessionDeskView.swift
+      - path: ../macos/KyberNow/Cristal/Inactif.swift
+      - path: ../macos/KyberNow/Cristal/InactifRegles.swift
+      - path: ../macos/KyberNow/Cristal/ParcoursRegles.swift
       - path: ../macos/KyberNow/Cristal/SessionFigures.swift
       - path: ../macos/KyberNow/Cristal/SessionNotices.swift
       - path: ../macos/KyberNow/Cristal/SessionPanels.swift

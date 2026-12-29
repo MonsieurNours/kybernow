@@ -208,12 +208,12 @@ extension SessionController {
     var soundFacts: SoundFacts {
         let s = host.settings.audio, mic = self.mic, later = s != startedAudio
         return SoundFacts(
-            channels: .init(options: ["auto", "stereo", "51", "71", "onTheComputer"].enumerated().map { .init(id: $0, title: t("channels.\($1)")) },
+            channels: isVisitor ? nil : .init(options: ["auto", "stereo", "51", "71", "onTheComputer"].enumerated().map { .init(id: $0, title: t("channels.\($1)")) },
                             selection: AudioChoice.allCases.firstIndex(of: s), help: later ? r("prochaine") : ""),
             muted: soundMuted,
             keeps: nil,
             microphone: micShown ? .init(on: mic.lit, help: mic.reason ?? t("micro.sendsThisDevicesMicrophoneTo"), enabled: mic.reason == nil) : nil,
-            camera: cameraOffered ? .init(on: cameraState != .off, help: t("camera.offAtTheStartOf")) : nil,
+            camera: cameraOffered && !isGuest ? .init(on: cameraState != .off, help: t("camera.offAtTheStartOf")) : nil,
             sources: cameras.count > 1 ? .init(options: cameras.map { .init(id: $0.id, title: $0.name) }, selection: currentCamera) : nil)
     }
 

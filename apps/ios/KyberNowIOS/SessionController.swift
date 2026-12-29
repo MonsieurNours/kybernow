@@ -71,6 +71,15 @@ final class SessionController: SessionModel {
     @Published var figuresPinned = false { didSet { if figuresPinned != oldValue { measuresShown() } } }
     /// Le son de l'ordinateur, coupé sur cet appareil.
     @Published var soundMuted = false { didSet { engine?.muted = soundMuted } }
+    /// « Vous êtes toujours là ? » (Cristal/SessionIdle.swift).
+    @Published var idle: IdleShown?
+    var idleTold: UInt64?
+    /// Où est l'avis : le toucher d'un de ses boutons n'est pas « Rester ».
+    var idleRect = CGRect.zero
+    var idleTouch: IdleTouch?
+    var lastStay = Date.distantPast
+    func confirmIdle(_ id: UInt64) { engine?.idleWarned(id) }
+    func idleStay() { engine?.stay() }
     /// À l'arrivée, les trois premières fois : où est le menu.
     @Published private(set) var menuReminder = false
     /// Ce que la session a pris au départ : changé depuis, il attend la prochaine.
@@ -119,7 +128,7 @@ final class SessionController: SessionModel {
     private var observers: [NSObjectProtocol] = []
     private var externalWatch: AnyCancellable?
     /// La fenêtre de la session est passée en arrière-plan (débit plafonné, image figée).
-    private var inBackground = false
+    private(set) var inBackground = false
 
     // MARK: KyberNow Share
 
@@ -369,6 +378,7 @@ final class SessionController: SessionModel {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.menuReminder = false }
             }
         }
+        watchTouches()
         steps.picture()
         stage?.enter(video: videoArea) { [weak self] in self?.engine?.snapshot(maxWidth: 1600) }
     }
@@ -411,6 +421,11 @@ final class SessionController: SessionModel {
         let reason = message.prefix(1).uppercased() + message.dropFirst(), name = isVisitor ? title : host.name
         steps.stop()
         stage?.trouble()
+        if let idleEnded, !isBorrower {
+            let back = idleEnded.comeBack.map { HomeAction(id: "back", title: $0, kind: .primary) { [weak self] in self?.comeBackIdle() } }
+            problem = .ended(name, sentence: idleEnded.text, lead: nil, actions: [back, home].compactMap { $0 })
+            return
+        }
         if let text = shareEndText {
             let join = HomeAction(id: "join", title: Ecran.link("home.join"), kind: .primary) { [weak self] in
                 self?.dismissFailure()
@@ -532,6 +547,8 @@ final class SessionController: SessionModel {
         engine.onHDR = { [weak self] screens in self?.sessionHDR = screens.contains(true) }
         engine.onMicrophone = { [weak self] in self?.microphoneChanged($0) }
         engine.onKeyboard = { [weak self] in self?.autoKeyboard($0) }
+        engine.onIdle = { [weak self] in self?.idleChanged($0) }
+        engine.onIdleEnd = { [weak self] in self?.idleEnded = $0 }
         streamView.tapGoesThroughKeyboard = { [weak self, weak engine] in
             self?.keyboardAuto == true && engine?.keyboardTapGoesThrough == true
         }
@@ -590,7 +607,7 @@ final class SessionController: SessionModel {
     // MARK: - Écrans
 
     /// L'écran de l'appareil (celui de la fenêtre de l'app).
-    private var deviceScreen: UIScreen {
+    var deviceScreen: UIScreen {
         UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .first { $0.session.role == .windowApplication }?.screen ?? UIScreen.main
@@ -675,6 +692,7 @@ final class SessionController: SessionModel {
                     KyberLog.app.notice("fenêtre de la session active : image et débit repris")
                     self.inBackground = false
                     self.engine?.setBackground(false)
+                    self.stayed()
                 }
             },
             center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -1390,6 +1408,9 @@ final class SessionController: SessionModel {
     /// moteur, observateurs, et la rangée du clavier (qui tient ce contrôleur :
     /// sans la lâcher, chaque session restait en mémoire).
     private func tearDown() {
+        idleCleared()
+        idleTouch?.remove()
+        idleTouch = nil
         hideShortcutsReminder()
         shortcutsWatch.forEach(NotificationCenter.default.removeObserver)
         shortcutsWatch = []
