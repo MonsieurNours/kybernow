@@ -211,6 +211,29 @@ const essais = {
     await js(() => { const n = performance.now.bind(performance); performance.now = () => n() + 1_710_000 })
     await jusqua(() => document.body.innerText.includes('de nouveau votre clé'), 'avis', 20_000)
   },
+  'depuis le relais : hors de l’image aussi, la page donne signe de vie et voit ce qui change': async () => {
+    await relais({ occupant: LEA })
+    await texte('Léa s’en sert')
+    await tant(() => recus('/api/ecran/beat').length >= 2, 'signe de vie pendant l’attente', 15_000)
+    await clique('Annuler')
+    await texte('Au nom de Camille')
+    const n = recus('/api/ecran/beat').length
+    await tant(() => recus('/api/ecran/beat').length >= n + 2, 'signe de vie à l’accueil', 15_000)
+    assert.ok(recus('/api/ecran/beat').every((c) => typeof c.idle?.ms === 'number'))
+    etat.occupant = null
+    await texte('Libre')
+    etat.fini = { code: 'idle', error: 'Rien n’a bougé pendant 30 minutes.' }
+    await texte('Rien n’a bougé')
+  },
+  'depuis le relais : un partage qui s’ouvre se rejoint': async () => {
+    await relais({ droits: ['share'] })
+    await texte('Aucun partage n’est ouvert')
+    etat.partage = true
+    await jusqua(() => [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Rejoindre' && !b.disabled), 'Rejoindre', 15_000)
+    await clique('Rejoindre')
+    await tant(() => recus('/api/ecran/join').length === 1, 'place demandée')
+    await image()
+  },
   'depuis le relais : quitter rend l’ordinateur et finit la session': async () => {
     await relais({ droits: ['view'] })
     await image()

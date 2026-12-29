@@ -49,12 +49,11 @@
       {#if info.person}<span class="kn-second">{t('cristal.fromRelay.as', { person: info.person })}</span>{/if}
     </p>
     <h1>{(info.computer ?? t('web.app.thisComputer')).replace(/([._])/g, '$1\u200b')}</h1>
-    {#if text}<p class="kn-error" role="alert">{text}</p>{:else}<p class="kn-second">{t('cristal.fromRelay.nothingKept')}</p>{/if}
+    {#if text}<p class="kn-error" role="alert">{text}</p>{:else}<p class="kn-second">{t(!can('session') && !can('view') && !info.share_open ? 'cristal.fromRelay.noShare' : 'cristal.fromRelay.nothingKept')}</p>{/if}
     <div class="acts">
       {#if can('session')}<Button kind="primary" size="large" disabled={busy || !!who?.lent} onclick={() => onopen('desk')}>{t('cristal.fromRelay.open')}</Button>{/if}
       {#if can('session') || can('view')}<Button kind={can('session') ? 'outline' : 'primary'} size="large" disabled={busy} onclick={() => onopen('watch')}>{t('cristal.fromRelay.watch')}</Button>
       {:else if can('share')}<Button kind="primary" size="large" disabled={busy || !info.share_open} onclick={() => onopen('join')}>{t('cristal.fromRelay.join')}</Button>{/if}
     </div>
-    {#if !can('session') && !can('view') && !info.share_open}<p class="kn-second">{t('cristal.fromRelay.noShare')}</p>{/if}
   </main>
 {/if}

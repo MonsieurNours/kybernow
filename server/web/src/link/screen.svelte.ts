@@ -15,6 +15,7 @@ import { Heartbeat, type HeartbeatResult } from './heartbeat'
 import { screenTarget } from './heartbeat-call'
 import type { LiveSession } from './livesession.svelte'
 import { preferredProtocol } from './plan'
+import { Presence, watchPresence } from './presence'
 import type { AutoCaps } from './backend'
 import type { ShareQuality } from '../lib/api'
 
@@ -90,6 +91,45 @@ export const screenApi = {
 export interface ScreenEnd {
   code: string
   again: string | null
+}
+
+/**
+ * Hors de l'image (l'accueil, « {nom} s'en sert », une session qui vient de finir), la page donne encore signe à la
+ * Station, avec depuis quand la personne n'a rien touché : elle fermerait sinon la session en une minute.
+ */
+export class ScreenRest {
+  private presence = new Presence(() => this.tell())
+  private told = -Infinity
+  private heartbeat: Heartbeat
+  private stopWatching: () => void
+
+  constructor(onResult: (r: HeartbeatResult) => void) {
+    this.presence.imageShown()
+    this.heartbeat = new Heartbeat(onResult, 5000, screenTarget())
+    this.stopWatching = watchPresence(this.presence, () => [])
+  }
+
+  private tell() {
+    // Une fois par seconde suffit au Worker.
+    if (!this.heartbeat.running || performance.now() - this.told < 1000) return
+    this.told = performance.now()
+    this.heartbeat.idle(this.presence.idle(), null)
+  }
+
+  on() {
+    if (this.heartbeat.running) return
+    this.heartbeat.idle(this.presence.idle(), null)
+    this.heartbeat.start({})
+  }
+
+  off() {
+    this.heartbeat.stop()
+  }
+
+  stop() {
+    this.off()
+    this.stopWatching()
+  }
 }
 
 /** Ce que la personne a choisi en quittant l'image : la page l'ouvre ensuite. */

@@ -13,7 +13,7 @@
   la Station, après la clé de cette personne. Rien n'est gardé dans le navigateur.
 -->
 <script lang="ts">
-  import { onMount, untrack } from 'svelte'
+  import { onDestroy, onMount, untrack } from 'svelte'
   import { backend, type Session as ConsoleSession } from './backend'
   import { loadPrefs, savePrefs, type Prefs } from './prefs'
   import { setRelay } from './plan'
@@ -26,7 +26,7 @@
   import Join from './Join.svelte'
   import Room from './Room.svelte'
   import FromRelay from './FromRelay.svelte'
-  import { screenApi, ScreenOver, turn, type ScreenEnd, type ScreenInfo } from './screen.svelte'
+  import { screenApi, ScreenOver, ScreenRest, turn, type ScreenEnd, type ScreenInfo } from './screen.svelte'
   import { supportedCodecs } from './engine'
   import SessionOverlay from './SessionOverlay.svelte'
   import { forget, live, room } from './dive.svelte'
@@ -34,6 +34,7 @@
   import { Button } from '$cristal'
   import { i18n, setPlatform, t } from '../lib/i18n/index.svelte'
   import { asScreen, keptTab } from '../lib/kept'
+  import { poll } from '../lib/poll'
   import { errorText } from '../lib/store.svelte'
 
   let session = $state<ConsoleSession | null>(null)
@@ -69,6 +70,8 @@
     untrack(() => void loadTexts(lang))
   })
 
+  const s = $derived(live())
+
   /** La session d'écran (`?ecran`) : ce qu'elle permet, ou pourquoi elle est finie. */
   let screen = $state<ScreenInfo | null>(null)
   let screenEnd = $state<ScreenEnd | null>(null)
@@ -95,6 +98,23 @@
       return false
     }
   }
+
+  /** Signe de vie hors de l'image, et l'accueil relu : qui s'en sert, un partage qui s'ouvre. */
+  let rest: ScreenRest | null = null
+  const resting = $derived(!!screen && (!(desk || seat) || s?.phase === 'waiting' || (s?.phase === 'ended' && !s.screen?.over)))
+  $effect(() => {
+    if (!resting) return rest?.off()
+    rest ??= new ScreenRest((r) => {
+      if (r.status !== 401 || !resting) return
+      if (s?.screen) s.screen.onBeat(r)
+      else void readScreen().catch(() => {})
+    })
+    rest.on()
+  })
+  $effect(() => {
+    if (screen && !desk && !seat && !screenBusy) return untrack(() => poll(readScreen, 8000, { immediate: false }))
+  })
+  onDestroy(() => rest?.stop())
 
   async function loadScreen() {
     setRelay(true)
@@ -186,6 +206,8 @@
   onMount(() => void setTimeout(() => readSession().catch(() => {}), 400))
   /** Ses fichiers ne sont plus là : la Station a été mise à jour sous cette page. Elle se recharge, une fois. */
   function stale() {
+    // Sans rien garder dans le navigateur : la page sait d'elle-même qu'elle vient d'être rechargée.
+    if (asScreen && (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload') return void (loadError = true)
     if (keptTab.getItem('kybernow.link.stale')) return void (loadError = true)
     keptTab.setItem('kybernow.link.stale', '1')
     location.reload()
@@ -218,7 +240,6 @@
     borrowing = start
   }
 
-  const s = $derived(live())
   // La dernière image du bureau n'est que pour qui a le mot de passe : déconnecté, ou un invité et un ami partis, elle
   // s'efface. Le temps, pour eux, que l'image rentre dans le bloc.
   const mine = $derived(!!session?.authenticated && !session.relay)
