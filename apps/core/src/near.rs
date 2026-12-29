@@ -944,6 +944,9 @@ pub(crate) mod tests {
         assert_eq!(End::Cancelled.text(Lang::Fr, "iPad"), None);
     }
 
+    /// Une session ouverte relance toutes les attentes de l'app : ces essais-là passent un à la fois.
+    static ALONE: Mutex<()> = Mutex::new(());
+
     struct Seen(Mutex<mpsc::Sender<(String, Option<News>)>>);
     impl Listener for Seen {
         fn on_near(&self, computer: &str, news: Option<News>) {
@@ -960,6 +963,7 @@ pub(crate) mod tests {
     /// prévient l'ordinateur en partant.
     #[test]
     fn l_attente_dit_ce_qui_est_nouveau_puis_s_en_va() {
+        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
         kybernow_tunnel::device::set_local(&[3; 32], "essai");
         let answers = vec![
             (200, "", r#"{"challenge":"un"}"#),
@@ -986,6 +990,7 @@ pub(crate) mod tests {
     /// La session ouverte par cette app se dit à la Station qui l'a ouverte, et à elle seule.
     #[test]
     fn la_session_se_dit_a_son_ordinateur() {
+        let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
         session_opened("sha256:essai-session", "secret");
         assert_eq!(session_on(Some("sha256:essai-session".into())).as_deref(), Some("secret"));
         session_opened("sha256:essai-session", "suivant");
