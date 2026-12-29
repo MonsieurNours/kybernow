@@ -769,6 +769,9 @@ struct PreparedWire {
     screens: Option<Vec<Option<ScreenMode>>>,
     #[serde(default)]
     hdr: Option<Vec<bool>>,
+    /// Ce qui dit que cette session est la nôtre (docs/ecran-en-plus.md).
+    #[serde(default)]
+    near_session: Option<String>,
     #[serde(default)]
     kyber_token: Option<KyberToken>,
     #[serde(default, deserialize_with = "crate::titles::progress")]
@@ -1440,6 +1443,9 @@ impl Console {
             let r = self.request("POST", "api/stream/prepare", Duration::from_secs(40)).send_json(req);
             self.read(r)
         })?;
+        if let (Some(secret), Some(fingerprint)) = (&w.near_session, self.fingerprint_seen()) {
+            crate::near::session_opened(&fingerprint, secret);
+        }
         Ok(w.prepared())
     }
 
