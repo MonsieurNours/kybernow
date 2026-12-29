@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use crate::audio::AudioSettings;
 use crate::display::hdr::ScreenLuminance;
-use crate::display::{HdrSetting, HdrWish, Mode, Origin, PolicyChoice, Screen, Trigger, VdSettings};
+use crate::display::{Ability, HdrSetting, HdrWish, Mode, Origin, PolicyChoice, Resize, Screen, Trigger, VdSettings};
 use crate::access::PendingAccess;
 use crate::activity::{self, DeviceInfo, ModeInfo};
 use crate::i18n::{self, Msg};
@@ -163,6 +163,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/stream/prepare", post(stream_prepare))
         .route("/api/stream/heartbeat", post(stream_heartbeat))
         .route("/api/stream/hdr", post(stream_hdr))
+        .route("/api/stream/resize", post(stream_resize))
         .route("/api/stream/foreground", get(stream_foreground))
         .route("/api/stream/preview", get(stream_preview))
         .route("/api/stream/end", post(stream_end))
@@ -1108,6 +1109,10 @@ struct PrepareBody {
     /// Reprise d'une session commencée par un titre : rien ne s'ouvre.
     #[serde(default)]
     title_opened: bool,
+    /// « Comme la fenêtre » (docs/ecran-fenetre.md) : cet écran changera de
+    /// taille pendant la session. La réponse dit ce qu'il sait faire (`resize`).
+    #[serde(default)]
+    follow: Option<crate::display::Follow>,
 }
 
 /// Un écran de `screens` de `prepare`, avec son HDR et ses valeurs.
@@ -1776,6 +1781,8 @@ async fn stream_prepare(
         return Ok(Json(answer));
     }
     let d = s.display.clone();
+    let follow = body.follow.filter(|_| screens.is_none());
+    d.set_follow(follow);
     let (u, id, policy) = (user.clone(), device_id.clone(), body.mode_policy);
     // Le HDR des écrans est en place avant la réponse (et avant les captures WGC).
     let (applied, screens, hdr) = match screens {
@@ -1835,9 +1842,17 @@ async fn stream_prepare(
     share_api::refresh_host_display(&s, &device_id).await;
     // L'app de l'appareil s'ouvre sur l'écran virtuel, en fond (elle attend
     // le déverrouillage de Windows s'il le faut).
+    // Ce que l'écran sait faire de la fenêtre de l'app (docs/ecran-fenetre.md).
+    let (resize, sizes) = match s.display.ability(&device_id) {
+        Ability::Live => ("live", Vec::new()),
+        Ability::OnRequest(sizes) => ("on_request", sizes),
+        Ability::None => ("none", Vec::new()),
+    };
     let title = start(&s, device_id, device_name, title, launch, body.profile.clone());
     relay_ready(&s);
     let mut answer = json!({
+        "resize": resize,
+        "sizes": sizes,
         "virtual_display": true, "applied": applied, "audio": audio, "kyber_port": port, "kyber_host": kyber_host, "heartbeat_seconds": 5,
         "kyber_fingerprint": crate::kyber_proxy::kyber_fingerprint(&s),
         "launch": launch_name,
@@ -1915,6 +1930,47 @@ async fn stream_hdr(State(s): State<AppState>, headers: HeaderMap, Json(mut body
     })
     .await?;
     Ok(Json(json!({ "hdr": hdr })))
+}
+
+#[derive(Deserialize)]
+struct ResizeBody {
+    device_id: String,
+    #[serde(flatten)]
+    mode: Mode,
+    /// La personne accepte que l'écran change sous un jeu.
+    #[serde(default)]
+    game: bool,
+}
+
+/// « Comme la fenêtre » (docs/ecran-fenetre.md) : l'écran virtuel de
+/// l'appareil en session prend la taille de sa fenêtre, sans être refait.
+/// Pour cet appareil seulement (`409` sinon : invité, ami, autre appareil).
+/// `state` : `changed`, `game` (un jeu est ouvert, rien n'a changé),
+/// `rebuild` (cet écran ne change pas en direct), `failed` (revenu au mode
+/// d'avant) ; `applied` : le mode de l'écran ensuite. `429` : moins d'une
+/// demi-seconde après le changement précédent, rien n'a changé.
+async fn stream_resize(State(s): State<AppState>, headers: HeaderMap, Json(mut body): Json<ResizeBody>) -> ApiResult<Json<Value>> {
+    let user = stream_user(&s, &headers)?;
+    body.device_id = rights::device_key(&s, &user, &body.device_id);
+    let refused = || ApiError::msg(StatusCode::CONFLICT, Msg::new("api.resizeNotInSession"));
+    if !s.activity.live().is_some_and(|l| l.device_id == body.device_id && l.user == user && !l.end_requested) {
+        return Err(refused());
+    }
+    if !body.game && s.foreground.state()["game"] == json!(true) {
+        return Ok(Json(json!({ "state": "game" })));
+    }
+    let (d, id, mode) = (s.display.clone(), body.device_id.clone(), body.mode);
+    let done = blocking(move || d.resize(&id, mode)).await?.ok_or_else(refused)?;
+    Ok(Json(match done {
+        Resize::Changed(mode) => {
+            // Les invités regardent cet écran : son partage suit.
+            share_api::refresh_host_display(&s, &body.device_id).await;
+            json!({ "state": "changed", "applied": mode })
+        }
+        Resize::Rebuild => json!({ "state": "rebuild" }),
+        Resize::TooSoon => return Err(ApiError::msg(StatusCode::TOO_MANY_REQUESTS, Msg::new("api.resizeTooSoon"))),
+        Resize::Failed(mode, error) => json!({ "state": "failed", "applied": mode, "error": error }),
+    }))
 }
 
 /// Temps laissé à l'appareil en session pour rendre la main (signal de vie

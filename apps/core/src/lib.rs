@@ -18,6 +18,7 @@ pub mod decoder;
 pub mod discovery;
 pub mod ffi;
 pub mod focus;
+pub mod follow;
 pub mod frames;
 pub mod gamepads;
 pub mod i18n;
