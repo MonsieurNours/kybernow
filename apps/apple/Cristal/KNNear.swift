@@ -270,13 +270,8 @@ struct KNAsDisplay: View {
 
     var body: some View {
         KNSurface(shown: shown || leaving, radius: 14) {
-            HStack(spacing: 20 * u) {
-                HStack(spacing: 11 * u) {
-                    KNDot(state: .on)
-                    KNText(leaving ? Near.word("leaving") : Ecran.link("titles.useAsDisplay.shown.\(place == .left ? 0 : 1)", ["n": name]), .custom(16, weight: 550), color: KN.color(0xE3EDF0), maxLines: 1)
-                }
-                if !leaving { KNButton(Ecran.link("titles.useAsDisplay.stop"), action: stop) }
-            }
+            // Sur une ligne si elle tient, sinon la phrase passe à la suivante.
+            ViewThatFits(in: .horizontal) { line(one: true); line(one: false) }
             .padding(EdgeInsets(top: 7 * u, leading: 20 * u, bottom: 7 * u, trailing: (leaving ? 20 : 7) * u))
             .frame(minHeight: 54 * u)
             .background(KN.color(0x0E141A), in: RoundedRectangle(cornerRadius: 14 * u))
@@ -287,11 +282,22 @@ struct KNAsDisplay: View {
         .onHover { hovered = $0; if !$0 { wait() } }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0; rect(shown ? $0 : .zero) }
         .onChange(of: shown) { _, on in rect(on ? frame : .zero) }
-        .padding(.top, top)
+        .padding(.top, top).padding(.horizontal, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onChange(of: stirred, initial: true) { _, _ in shown = true; wait() }
         // Le lecteur d'écran garde le bouton, même effacé à l'œil.
         .accessibilityAction(named: Text(verbatim: Ecran.link("titles.useAsDisplay.stop")), stop)
+    }
+
+    private func line(one: Bool) -> some View {
+        let text = leaving ? Near.word("leaving") : Ecran.link("titles.useAsDisplay.shown.\(place == .left ? 0 : 1)", ["n": name])
+        return HStack(spacing: (one ? 20 : 12) * u) {
+            HStack(spacing: 11 * u) {
+                KNDot(state: .on)
+                KNText(text, .custom(16, weight: 550, leading: 1.25), color: KN.color(0xE3EDF0), maxLines: one ? 1 : 2).fixedSize(horizontal: one, vertical: false)
+            }
+            if !leaving { KNButton(Ecran.link("titles.useAsDisplay.stop"), action: stop).fixedSize() }
+        }
     }
 
     private func wait() {

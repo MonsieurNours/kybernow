@@ -569,8 +569,8 @@
   "near": {
     "nobody": "Open KyberNow Link on the device to add, then touch “Use this device as a display”.",
     "ask_screen": "{computer} wants to use this screen",
-    "ask_screen_left": "This device becomes an extra display, to the left of its own.",
-    "ask_screen_right": "This device becomes an extra display, to the right of its own.",
+    "ask_screen_left": "This device becomes one more display, to the left of the computer’s.",
+    "ask_screen_right": "This device becomes one more display, to the right of the computer’s.",
     "ask_session": "Continue the session here?",
     "ask_session_text": "{computer} is showing on {from}. The picture will move to this screen.",
     "ask_bring": "Continue the session on {from}?",
