@@ -788,11 +788,15 @@ fn l_accueil_se_parcourt_aller_et_retour() {
                         w.console = Some(("PS5".into(), "En veille".into(), None));
                     }
                     t.ui.set_world(w);
+                    t.ui.frame(&mut t.win, t.now);
                     t.wait(700.0);
+                    t.ui.frame(&mut t.win, t.now);
                     let mut trail = String::new();
                     let mut go = |t: &mut Try, k: Key| {
                         let from = t.focus();
+                        // L'app peint chaque image : un mouvement part de la première.
                         t.key(k);
+                        t.ui.frame(&mut t.win, t.now);
                         t.wait(500.0);
                         t.ui.frame(&mut t.win, t.now);
                         trail += &format!(" {k:?}:{}", t.focus());
@@ -846,11 +850,14 @@ fn une_surface_garde_toutes_les_touches() {
                     "avis" => { let mut w = t.ui.world.clone(); w.notice = Some(crate::vues::avis::Notice::Away { name: "PC du grenier".into() }); t.ui.set_world(w) }
                     _ => t.key(Key::Enter),
                 }
+                t.ui.frame(&mut t.win, t.now);
                 t.wait(900.0);
+                t.ui.frame(&mut t.win, t.now);
                 let under = t.ui.covered();
                 assert!(under.is_some() && t.ui.holds(&t.win), "{place:?} {from} {what} : le foyer entre dans la surface");
                 for k in [Key::Down, Key::Down, Key::Right, Key::Right, Key::Up, Key::Left, Key::Up, Key::Up, Key::Left, Key::Down] {
                     t.key(k);
+                    t.ui.frame(&mut t.win, t.now);
                     t.wait(400.0);
                     t.ui.frame(&mut t.win, t.now);
                     assert!(t.ui.covered() == under && t.ui.holds(&t.win), "{place:?} {from} {what} {k:?} : dessous, rien ne bouge");

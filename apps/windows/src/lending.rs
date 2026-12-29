@@ -158,6 +158,14 @@ pub fn id_for(friends: &[Friend], f: &Friend) -> String {
     friends.iter().find(|o| same_friend(o, f)).map_or_else(|| f.id.clone(), |o| o.id.clone())
 }
 
+/// Ce lien parle d'un ordinateur déjà connu, avec une autre empreinte : le nom de son hôte, pour le refus.
+pub fn other_computer(friends: &[Friend], f: &Friend) -> Option<String> {
+    friends
+        .iter()
+        .find(|o| same_friend(o, f) && matches!((&o.fingerprint, &f.fingerprint), (Some(a), Some(b)) if !a.eq_ignore_ascii_case(b)))
+        .map(|o| o.owner_name().to_string())
+}
+
 /// Ajoute ou remplace (même Station, même compte : même adresse, même port, même
 /// identifiant) ; rend l'identifiant gardé. Le prénom et le nom déjà appris restent
 /// tant que le nouvel ajout ne les dit pas.
@@ -559,7 +567,11 @@ pub struct HomeLend {
     /// `preparing`, `lent`, `ending`.
     pub state: &'static str,
     pub name: String,
+    /// Début et fin du prêt (secondes Unix) : la part de temps qui reste.
+    pub since: u64,
     pub until: Option<u64>,
+    /// Son image arrive. Coupée, la Station lui garde l'ordinateur quinze minutes.
+    pub connected: bool,
     /// La fin du préavis en cours (« Reprise dans 1:42 »).
     pub notice_at: Option<u64>,
     pub notice: Option<&'static str>,
@@ -575,9 +587,48 @@ impl HomeLend {
         Some(HomeLend {
             state: state_code(view.state),
             name: b.name.clone(),
+            since: b.since,
             until: b.until,
+            connected: b.connected,
             notice_at: notice.map(|n| n.at),
             notice: notice.map(|n| notice_reason(n.reason)),
+        })
+    }
+}
+
+/// Ce qui attend une réponse de l'hôte, à l'accueil : la première demande
+/// d'emprunt, ou le créneau qui commence dans deux minutes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct HomeAsk {
+    /// La demande à laquelle répondre ; un créneau peut ne pas en avoir encore.
+    pub id: Option<String>,
+    pub name: String,
+    pub slot: bool,
+    pub app: String,
+    pub away: bool,
+    pub steam: &'static str,
+    /// Quand la question s'en va d'elle-même (secondes Unix).
+    pub ends: u64,
+}
+
+impl HomeAsk {
+    /// Une demande attend deux minutes, comme à la Station.
+    const WAIT: u64 = 120;
+
+    pub fn of(view: &LendView) -> Option<Self> {
+        let slot = view.notice.filter(|n| n.reason == LendNoticeReason::SlotStart);
+        let request = view.requests.iter().find(|r| (r.kind == LendKind::Slot) == slot.is_some());
+        if slot.is_none() && request.is_none() {
+            return None;
+        }
+        Some(HomeAsk {
+            id: request.map(|r| r.id.clone()),
+            name: request.map_or_else(|| slot_name(view), |r| r.name.clone()),
+            slot: slot.is_some(),
+            app: request.map(|r| r.app.clone()).unwrap_or_default(),
+            away: request.is_some_and(|r| r.via == ShareVia::Relay),
+            steam: request.map_or("friend", |r| steam_code(r.steam)),
+            ends: slot.map_or_else(|| request.map_or(0, |r| r.since + Self::WAIT), |n| n.at),
         })
     }
 }
@@ -662,6 +713,11 @@ mod tests {
         let again = Friend { id: "b".into(), host: "192.168.1.100".to_uppercase(), ..a.clone() };
         assert_eq!(id_for(&list, &again), "a");
         assert_eq!(id_for(&list, &Friend { login: "hugo".into(), ..again.clone() }), "b");
+        // Un lien ne change jamais une empreinte connue.
+        let new = Friend { fingerprint: Some("sha256:ff".into()), ..a.clone() };
+        assert!(other_computer(&list, &new).is_some());
+        assert_eq!(other_computer(&list, &a), None);
+        assert_eq!(other_computer(&list, &Friend { login: "hugo".into(), ..new }), None);
         // Le même compte sur la même Station : remplacé, l'identifiant et le prénom appris restent.
         list[0].owner = "Matthieu".into();
         let again = Friend { id: "b".into(), remember: true, relay: None, sid: None, ..a.clone() };
@@ -774,6 +830,27 @@ mod tests {
         // Le préavis d'un créneau n'est pas une reprise.
         let slot = LendView { notice: Some(LendNotice { reason: LendNoticeReason::SlotStart, at: 9 }), ..v };
         assert_eq!(HomeLend::of(&slot).unwrap().notice_at, None);
+        // De quoi dire le temps qui reste, et si l'ami est parti.
+        assert_eq!((h.since, h.connected), (10, true));
+    }
+
+    #[test]
+    fn question_a_l_accueil() {
+        assert!(HomeAsk::of(&LendView::default()).is_none());
+        // Une demande : deux minutes pour répondre.
+        let asked = LendView { requests: vec![LendRequest { id: "r1".into(), name: "Inès".into(), since: 100, ..LendRequest::default() }], ..LendView::default() };
+        let a = HomeAsk::of(&asked).unwrap();
+        assert_eq!((a.id.as_deref(), a.name.as_str(), a.slot, a.ends), (Some("r1"), "Inès", false, 220));
+        // Un créneau qui commence passe devant, avec ou sans sa demande.
+        let slot = LendView { notice: Some(LendNotice { reason: LendNoticeReason::SlotStart, at: 300 }), ..asked.clone() };
+        let a = HomeAsk::of(&slot).unwrap();
+        assert_eq!((a.id, a.slot, a.ends), (None, true, 300));
+        let mut both = slot.clone();
+        both.requests.push(LendRequest { id: "r2".into(), name: "Léa".into(), kind: LendKind::Slot, ..LendRequest::default() });
+        let a = HomeAsk::of(&both).unwrap();
+        assert_eq!((a.id.as_deref(), a.name.as_str()), (Some("r2"), "Léa"));
+        // Un préavis de reprise n'est pas une question.
+        assert!(HomeAsk::of(&LendView { notice: Some(LendNotice { reason: LendNoticeReason::TakenBack, at: 9 }), ..LendView::default() }).is_none());
     }
 
     #[test]

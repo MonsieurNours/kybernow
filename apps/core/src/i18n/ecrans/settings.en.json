@@ -258,6 +258,10 @@
       "label": "Stay awake during a session",
       "help": "The computer doesn’t go to sleep while a device is connected."
     },
+    "inactives": {
+      "label": "Inactive sessions",
+      "help": "Closed after this long without any input, so a forgotten session doesn’t keep the computer busy. A notice warns you first."
+    },
     "demarrer": {
       "label": "Start the Station with the computer",
       "help": "Your devices find it as soon as it’s switched on."
@@ -413,10 +417,6 @@
     "licences": {
       "label": "Open-source software",
       "help": "KyberNow uses Kyber, VLC and other open-source software."
-    },
-    "inactif": {
-      "label": "Idle sessions",
-      "help": "So that a forgotten session doesn’t keep the computer busy."
     }
   },
   "value": {
@@ -559,7 +559,7 @@
       "0": "Allowed",
       "1": "Not allowed"
     },
-    "inactif": {
+    "inactives": {
       "0": "Never",
       "1": "15 min",
       "2": "30 min",
@@ -660,6 +660,7 @@
     "essai": "black screen rescue",
     "reveil": "wake on lan wol mac sleep",
     "eveille": "sleep",
+    "inactives": "inactivity idle close forgotten away timer",
     "demarrer": "startup boot",
     "ouvrir": "steam big picture playnite launch priority",
     "partage": "code guest share friend",
@@ -687,8 +688,7 @@
     "testpad": "gamepad",
     "rappel": "keys",
     "journal": "bug help support",
-    "canalapp": "beta stable",
-    "inactif": "inactivity idle forgotten timeout"
+    "canalapp": "beta stable"
   },
   "profils": {
     "titre": "Profile",

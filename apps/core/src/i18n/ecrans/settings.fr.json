@@ -258,6 +258,10 @@
       "label": "Rester éveillé pendant une session",
       "help": "L’ordinateur ne se met pas en veille tant qu’un appareil est connecté."
     },
+    "inactives": {
+      "label": "Sessions inactives",
+      "help": "Fermées après ce temps sans un geste, pour qu’une session oubliée n’occupe pas l’ordinateur. Un avis prévient avant."
+    },
     "demarrer": {
       "label": "Démarrer la Station avec l’ordinateur",
       "help": "Vos appareils le trouvent dès qu’il est allumé."
@@ -413,10 +417,6 @@
     "licences": {
       "label": "Logiciels libres",
       "help": "KyberNow utilise Kyber, VLC et d’autres logiciels libres."
-    },
-    "inactif": {
-      "label": "Sessions inactives",
-      "help": "Pour qu’une session oubliée ne garde pas l’ordinateur occupé."
     }
   },
   "value": {
@@ -559,7 +559,7 @@
       "0": "Autorisé",
       "1": "Non autorisé"
     },
-    "inactif": {
+    "inactives": {
       "0": "Jamais",
       "1": "15 min",
       "2": "30 min",
@@ -660,6 +660,7 @@
     "essai": "écran noir secours rallumer",
     "reveil": "wake on lan wol mac veille",
     "eveille": "veille dormir",
+    "inactives": "inactivité fermer oublié absent minuterie",
     "demarrer": "démarrage",
     "ouvrir": "steam big picture playnite lancer priorité",
     "partage": "code invité share ami",
@@ -687,8 +688,7 @@
     "testpad": "manette",
     "rappel": "touches",
     "journal": "log bug aide support",
-    "canalapp": "bêta stable",
-    "inactif": "inactivité veille oubli temps"
+    "canalapp": "bêta stable"
   },
   "profils": {
     "titre": "Profil",

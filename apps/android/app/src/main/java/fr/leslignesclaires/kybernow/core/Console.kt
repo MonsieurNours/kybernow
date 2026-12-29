@@ -30,6 +30,9 @@ data class HostInfo(
     /** Ce que « Prêter l'ordinateur… » peut faire (`lend` : Station 0.9.0 et suivantes, prêt activé dans Admin). */
     val lend: LendAvailable get() = LendAvailable.of(raw)
 
+    /** Ce que cet appareil peut faire sur l'ordinateur, par le chemin qui a donné cette réponse ; lu une fois. */
+    val rights: ComputerRights by lazy(LazyThreadSafetyMode.PUBLICATION) { ComputerRights.of(this) }
+
     companion object {
         fun parse(o: JSONObject) = HostInfo(
             hostname = o.optString("hostname"),
@@ -239,7 +242,7 @@ data class PairStatus(val state: PairState, val username: String? = null, val pa
  * [route] (`{server, station, admin_fp}`, [HostRelay.route]) : tous les appels passent alors par le relais, hors de
  * chez soi, Admin épinglé sur `admin_fp` (docs/relais.md) ; un tunnel qui ne s'ouvre pas rend les erreurs 30 et 31, un accès coupé dans Admin la 32.
  */
-class ConsoleClient private constructor(private var handle: Long) : AutoCloseable {
+class ConsoleClient private constructor(private var handle: Long) : ComputerLink {
     constructor(host: String, port: Int, user: String = "", password: String = "", pinned: String? = null, route: String? = null) :
         this(if (route == null) Native.consoleNew(host, port, user, password, pinned) else Native.consoleNewRelay(host, port, user, password, pinned, route))
 
@@ -348,7 +351,7 @@ class ConsoleClient private constructor(private var handle: Long) : AutoCloseabl
     // L'ordinateur (docs/droits.md) : ses réglages, pour un appareil de confiance ([ComputerRights]).
 
     /** Un appel de `/api/computer/` : [path] vide et `GET`, tous les réglages d'un coup ; seuls les champs de [body] changent. */
-    suspend fun computer(method: String = "GET", path: String = "", body: JSONObject? = null): ComputerReply = withContext(Dispatchers.IO) {
+    override suspend fun computer(method: String, path: String, body: JSONObject?): ComputerReply = withContext(Dispatchers.IO) {
         ComputerReply.parse(ComputerNative.call(handle, method, path, body?.toString() ?: ""))
     }
 
@@ -356,7 +359,7 @@ class ConsoleClient private constructor(private var handle: Long) : AutoCloseabl
     suspend fun appIcon(name: String): ByteArray? = withContext(Dispatchers.IO) { ComputerNative.appIcon(handle, name).takeIf { it.isNotEmpty() } }
 
     /** Télécharge la vidéo [name] (`recordings`, `files`) vers [to], qui n'apparaît qu'entier ; `value` : `done` ou `stopped`. */
-    suspend fun downloadRecording(name: String, to: java.io.File, progress: DownloadProgress): ComputerReply = withContext(Dispatchers.IO) {
+    override suspend fun downloadRecording(name: String, to: java.io.File, progress: DownloadProgress): ComputerReply = withContext(Dispatchers.IO) {
         ComputerReply.parse(ComputerNative.downloadRecording(handle, name, to.path, progress))
     }
 
@@ -366,7 +369,7 @@ class ConsoleClient private constructor(private var handle: Long) : AutoCloseabl
     }
 
     /** « Essayer le réveil » : cet ordinateur-ci, allumé, envoie la demande pour [targets] ; la réponse de [wake]. */
-    suspend fun wakeFromHere(targets: List<WakeTarget>, name: String): JSONObject? = withContext(Dispatchers.IO) {
+    override suspend fun wakeFromHere(targets: List<WakeTarget>, name: String): JSONObject? = withContext(Dispatchers.IO) {
         ComputerNative.wakeFrom(WakeTarget.toJson(targets), name, handle)?.let { runCatching { JSONObject(it) }.getOrNull() }
     }
 

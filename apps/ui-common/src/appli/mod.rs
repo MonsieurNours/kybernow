@@ -1789,10 +1789,10 @@ impl Ui {
         if self.top().is_some() { win.all(".sf", 0).last().copied().unwrap_or(0) } else if self.mode == Mode::Settings { self.pages_root(win) } else { 0 }
     }
 
-    /// Une surface est ouverte devant l'accueil : où il en est (l'ordinateur, le foyer, ce qui a défilé). `None` : rien
+    /// Une surface est ouverte devant l'accueil ou une console : où l'on en est (l'ordinateur, le foyer, ce qui a défilé). `None` : rien
     /// devant (essais, vitrine).
     pub fn covered(&self) -> Option<String> {
-        (self.top().is_some() && self.mode == Mode::Home).then(|| format!("{} {} {} {} {}", self.machine().id, self.focus, self.shift, self.aside, self.low))
+        (self.top().is_some() && matches!(self.mode, Mode::Home | Mode::Console)).then(|| format!("{:?} {} {} {} {} {} {}", self.mode, self.console().map_or("", |c| c.id.as_str()), self.machine().id, self.focus, self.shift, self.aside, self.low))
     }
     /// Le foyer est dans la surface de devant.
     pub fn holds(&self, win: &Window) -> bool {

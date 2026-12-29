@@ -220,10 +220,6 @@ final class ScreenPadView: UIView {
     var haptics: ScreenPadHaptics = .medium {
         didSet { feedback.setLevel(haptics) }
     }
-    /// La barre de session reste ouverte (pupitre) : la manette passe dessous.
-    var topReserved: CGFloat = 0 {
-        didSet { if topReserved != oldValue { setNeedsLayout() } }
-    }
     /// Le petit bouton de la manette : passer à l'autre disposition.
     var onToggleLayout: (() -> Void)?
     private let bridge = GamepadBridge.shared
@@ -236,6 +232,9 @@ final class ScreenPadView: UIView {
     private var geometry: PadGeometry?
     private var layers: [PadControl: ControlLayers] = [:]
     private var toggleElement: ToggleElement?
+
+    /// Où mène le bouton de disposition.
+    private var toggleWord: String { Ecran.session(layout == .full ? "onScreenPad.simple" : "onScreenPad.full") }
 
     private var visible: Set<PadControl> {
         layout == .simple ? Set(PadControl.allCases.filter(\.inSimple)) : Set(PadControl.allCases)
@@ -299,8 +298,9 @@ final class ScreenPadView: UIView {
         super.layoutSubviews()
         let insets = window?.safeAreaInsets ?? safeAreaInsets
         let factor = PadGeometry.factor(size.rawValue) * (DeviceDisplay.isPad ? 1.1 : 1)
+        let word = CTLineGetTypographicBounds(CTLineCreateWithAttributedString(NSAttributedString(string: toggleWord, attributes: [.font: KNStyle.custom(14, weight: 560).font()])), nil, nil, nil)
         let next = PadGeometry.make(size: bounds.size, insets: PadInsets(top: insets.top, left: insets.left, bottom: insets.bottom, right: insets.right),
-                                    factor: factor, compactHeight: bounds.height < 600, topReserved: topReserved)
+                                    factor: factor, simple: layout == .simple, toggle: CGFloat(word).rounded(.up) + 26)
         guard next != geometry else { return }
         // La manette change de forme (rotation, taille) : rien ne reste tenu.
         releaseEverything()
@@ -505,6 +505,8 @@ final class ScreenPadView: UIView {
             end(entry.touch, cancelled: true)
             tracks[key] = nil
         }
+        // La rangée du bas a une autre largeur.
+        setNeedsLayout()
         refreshAll()
     }
 
@@ -599,7 +601,8 @@ final class ScreenPadView: UIView {
         l.root.isHidden = false
         let pressed = isPressed(c)
         // Un appui se voit toujours, même manette très transparente.
-        l.root.opacity = Float(pressed ? max(padOpacity, 0.95) : padOpacity)
+        // Le réglage d'office (60 %) donne le dessin des maquettes.
+        l.root.opacity = Float(pressed ? 1 : min(1, padOpacity / 0.6))
         switch c {
         case .leftStick, .rightStick:
             var raw = stickRaw[c] ?? (0, 0)
@@ -617,7 +620,7 @@ final class ScreenPadView: UIView {
         case .dpad:
             l.setDpad(dpadPressed)
         case .toggle:
-            l.setToggle(simple: layout == .full, pressed: pressed)
+            l.setToggle(toggleWord, pressed: pressed)
         default:
             l.setPressed(pressed)
         }
@@ -635,20 +638,18 @@ private final class ToggleElement: UIAccessibilityElement {
 
 // MARK: - Calques d'une commande
 
-/// Couleurs de la charte (brand/v2) : encre, givre, signal Spectre.
+/// Le verre d'encre des sessions, et l'appui en plâtre (maquettes, session.css).
 private enum PadInk {
     static func rgb(_ hex: UInt32, _ alpha: CGFloat = 1) -> CGColor {
         UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: alpha).cgColor
     }
-    /// Verre sombre : l'encre, assez transparente pour laisser l'image.
-    static let plate = rgb(0x05070A, 0.58)
-    static let knob = rgb(0x0E141A, 0.86)
-    static let line = rgb(0xFFFFFF, 0.22)
-    static let knobLine = rgb(0xFFFFFF, 0.38)
-    static let frost = rgb(0xE3EDF0, 0.94)
-    static let spectre = rgb(0x9A8CFF)
-    static let spectreFill = rgb(0x6D5BFF, 0.92)
-    static let spectreSoft = rgb(0x6D5BFF, 0.34)
+    static let plate = rgb(0x090D12, 0.5)
+    static let line = rgb(0xFFFFFF, 0.55)
+    static let stick = rgb(0x090D12, 0.34)
+    static let stickLine = rgb(0xFFFFFF, 0.45)
+    static let knob = rgb(0xE3EDF0, 0.72)
+    static let plaster = rgb(0xE3EDF0)
+    static let ink = rgb(0x05070A)
     static let white = rgb(0xFFFFFF)
 }
 
@@ -656,294 +657,145 @@ private final class ControlLayers {
     let control: PadControl
     let root = CALayer()
     private let plate = CAShapeLayer()
-    private let glyph = CAShapeLayer()
     private var label: CATextLayer?
-    private var icon: CALayer?
     // Stick.
     private var knob: CAShapeLayer?
-    // Gâchette.
+    // Gâchette : la course, en plâtre.
     private var gauge: CAShapeLayer?
-    private var gaugeMask: CAShapeLayer?
-    // Croix : les quatre branches allumées et leurs flèches.
-    private var arms: [PadDirection: CAShapeLayer] = [:]
-    private var chevrons: [PadDirection: CAShapeLayer] = [:]
+    // Croix : quatre touches et leurs flèches.
+    private var arms: [PadDirection: (key: CAShapeLayer, arrow: CATextLayer)] = [:]
     private let s: CGFloat
     private let screenScale: CGFloat
-    private var lastToggleSimple: Bool?
 
     init(control: PadControl, frame: CGRect, scale: CGFloat, screenScale: CGFloat, playstation: Bool = false) {
         self.control = control
         self.s = scale
         self.screenScale = screenScale
         root.frame = frame
-        let bounds = CGRect(origin: .zero, size: frame.size)
+        let bounds = CGRect(origin: .zero, size: frame.size), inner = bounds.insetBy(dx: 0.75, dy: 0.75), c = CGPoint(x: bounds.midX, y: bounds.midY)
         plate.frame = bounds
-        plate.lineWidth = 1
-        // Une ombre d'encre autour du verre : le bord se lit aussi sur une image claire.
-        plate.shadowColor = PadInk.rgb(0x05070A)
-        plate.shadowOpacity = 0.45
-        plate.shadowRadius = 3
-        plate.shadowOffset = .zero
+        plate.lineWidth = 1.5
         root.addSublayer(plate)
-        glyph.frame = bounds
-        glyph.fillColor = nil
-        glyph.lineCap = .round
-        glyph.lineJoin = .round
-        Self.ink(glyph)
         switch control {
         case .leftStick, .rightStick:
-            plate.path = UIBezierPath(ovalIn: bounds.insetBy(dx: 0.5, dy: 0.5)).cgPath
-            // Repère de la course : un cercle discret.
-            glyph.path = UIBezierPath(ovalIn: bounds.insetBy(dx: bounds.width * 0.2, dy: bounds.height * 0.2)).cgPath
-            glyph.strokeColor = PadInk.rgb(0xFFFFFF, 0.1)
-            glyph.lineWidth = 1
-            root.addSublayer(glyph)
-            let k = CAShapeLayer()
-            let r = bounds.width * 0.23
-            k.bounds = CGRect(x: 0, y: 0, width: 2 * r, height: 2 * r)
+            plate.path = UIBezierPath(ovalIn: inner).cgPath
+            let k = CAShapeLayer(), side = bounds.width - 54 * scale
+            k.bounds = CGRect(x: 0, y: 0, width: side, height: side)
             k.path = UIBezierPath(ovalIn: k.bounds).cgPath
-            k.lineWidth = 1.5
-            k.position = CGPoint(x: bounds.midX, y: bounds.midY)
+            k.fillColor = PadInk.knob
+            k.position = c
             root.addSublayer(k)
             knob = k
-            addLabel(control == .leftStick ? "L" : "R", size: 12, alpha: 0.5, at: CGPoint(x: bounds.midX, y: bounds.midY), in: k)
         case .dpad:
-            buildDpad(bounds)
-        case .lt, .rt:
-            let path = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 12 * scale).cgPath
+            plate.isHidden = true
+            let side = 44 * scale, at = 41 * scale, far = bounds.width - side
+            let places: [(PadDirection, CGFloat, CGFloat, String)] = [(.up, at, 0, "↑"), (.left, 0, at, "←"), (.right, far, at, "→"), (.down, at, far, "↓")]
+            for (d, x, y, arrow) in places {
+                let key = CAShapeLayer()
+                key.frame = CGRect(x: x, y: y, width: side, height: side)
+                key.path = UIBezierPath(roundedRect: key.bounds.insetBy(dx: 0.75, dy: 0.75), cornerRadius: 7.25 * scale).cgPath
+                key.lineWidth = 1.5
+                root.addSublayer(key)
+                arms[d] = (key, text(arrow, size: 16, at: CGPoint(x: side / 2, y: side / 2), in: key))
+            }
+        case .lt, .rt, .lb, .rb:
+            let path = UIBezierPath(roundedRect: inner, cornerRadius: 8.25 * scale).cgPath
             plate.path = path
-            let g = CAShapeLayer()
-            g.frame = bounds
-            g.fillColor = PadInk.spectreFill
-            let mask = CAShapeLayer()
-            mask.frame = bounds
-            mask.path = path
-            g.mask = mask
-            root.addSublayer(g)
-            gauge = g
-            gaugeMask = mask
-            addLabel(playstation ? (control == .lt ? "L2" : "R2") : (control == .lt ? "LT" : "RT"), size: 15, at: CGPoint(x: bounds.midX, y: bounds.minY + 17 * scale))
-        case .lb, .rb:
-            plate.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), cornerRadius: bounds.height / 2).cgPath
-            addLabel(playstation ? (control == .lb ? "L1" : "R1") : (control == .lb ? "LB" : "RB"), size: 15, at: CGPoint(x: bounds.midX, y: bounds.midY))
+            if control == .lt || control == .rt {
+                let g = CAShapeLayer(), mask = CAShapeLayer()
+                g.frame = bounds
+                g.fillColor = PadInk.plaster
+                mask.frame = bounds
+                mask.path = path
+                g.mask = mask
+                root.addSublayer(g)
+                gauge = g
+            }
+            let names: [PadControl: (String, String)] = [.lt: ("LT", "L2"), .rt: ("RT", "R2"), .lb: ("LB", "L1"), .rb: ("RB", "R1")]
+            label = text(names[control].map { playstation ? $0.1 : $0.0 } ?? "", size: 16, at: c, in: root)
         case .a, .b, .x, .y:
-            plate.path = UIBezierPath(ovalIn: bounds.insetBy(dx: 0.5, dy: 0.5)).cgPath
+            plate.path = UIBezierPath(ovalIn: inner).cgPath
             // PlayStation : Croix en bas (A), Rond à droite (B), Carré à gauche (X), Triangle en haut (Y).
             let ps: [PadControl: String] = [.a: "✕", .b: "○", .x: "□", .y: "△"]
-            addLabel(playstation ? ps[control] ?? "" : control.rawValue.uppercased(), size: 21, at: CGPoint(x: bounds.midX, y: bounds.midY))
-        case .view:
-            plate.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), cornerRadius: bounds.height / 2).cgPath
-            // Deux fenêtres décalées.
-            let u = 5 * scale, c = CGPoint(x: bounds.midX, y: bounds.midY)
-            let p = UIBezierPath(roundedRect: CGRect(x: c.x - 1.6 * u, y: c.y - 1.4 * u, width: 2.2 * u, height: 1.8 * u), cornerRadius: 0.4 * u)
-            p.append(UIBezierPath(roundedRect: CGRect(x: c.x - 0.6 * u, y: c.y - 0.4 * u, width: 2.2 * u, height: 1.8 * u), cornerRadius: 0.4 * u))
-            glyph.path = p.cgPath
-            glyph.lineWidth = 1.5 * max(scale, 0.9)
-            root.addSublayer(glyph)
-        case .menu:
-            plate.path = UIBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), cornerRadius: bounds.height / 2).cgPath
-            let u = 5 * scale, c = CGPoint(x: bounds.midX, y: bounds.midY)
-            let p = UIBezierPath()
-            for dy in [-u, 0, u] {
-                p.move(to: CGPoint(x: c.x - 1.4 * u, y: c.y + dy))
-                p.addLine(to: CGPoint(x: c.x + 1.4 * u, y: c.y + dy))
-            }
-            glyph.path = p.cgPath
-            glyph.lineWidth = 1.6 * max(scale, 0.9)
-            root.addSublayer(glyph)
-        case .guide:
-            plate.path = UIBezierPath(ovalIn: bounds.insetBy(dx: 0.5, dy: 0.5)).cgPath
-            let c = CGPoint(x: bounds.midX, y: bounds.midY)
-            let p = UIBezierPath(arcCenter: c, radius: bounds.width * 0.24, startAngle: 0, endAngle: 2 * .pi, clockwise: true)
-            p.append(UIBezierPath(ovalIn: CGRect(x: c.x - 1.6 * scale, y: c.y - 1.6 * scale, width: 3.2 * scale, height: 3.2 * scale)))
-            glyph.path = p.cgPath
-            glyph.lineWidth = 1.6 * max(scale, 0.9)
-            root.addSublayer(glyph)
+            label = text(playstation ? ps[control] ?? "" : control.rawValue.uppercased(), size: 16, at: c, in: root)
+        case .view, .guide, .menu:
+            plate.path = UIBezierPath(ovalIn: inner).cgPath
+            label = text(control == .view ? "⧉" : control == .guide ? "◉" : "☰", size: 16, at: c, in: root)
         case .toggle:
-            plate.path = UIBezierPath(ovalIn: bounds.insetBy(dx: 0.5, dy: 0.5)).cgPath
-            let i = CALayer()
-            Self.ink(i)
-            let side = bounds.width * 0.5
-            i.frame = CGRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side)
-            i.contentsGravity = .resizeAspect
-            i.contentsScale = screenScale
-            root.addSublayer(i)
-            icon = i
+            plate.path = UIBezierPath(roundedRect: inner, cornerRadius: 7.25 * scale).cgPath
+            label = text("", size: 14, weight: 560, at: c, in: root)
         }
-        plate.shadowPath = plate.path
+        rest()
     }
 
-    /// Signe lisible sur une image claire : une ombre d'encre serrée.
-    private static func ink(_ layer: CALayer) {
-        layer.shadowColor = PadInk.rgb(0x05070A)
-        layer.shadowOpacity = 0.7
-        layer.shadowRadius = 1.5
-        layer.shadowOffset = .zero
-    }
-
-    private func addLabel(_ text: String, size: CGFloat, alpha: CGFloat = 1, at center: CGPoint, in parent: CALayer? = nil) {
-        let font = Theme.variable("Archivo", size * s, weight: 640, width: 100)
-        let t = CATextLayer()
-        t.string = text
+    /// Un signe, lisible sur une image claire : une ombre serrée.
+    private func text(_ string: String, size: CGFloat, weight: CGFloat = 640, at center: CGPoint, in parent: CALayer) -> CATextLayer {
+        let font = KNStyle.custom(size * s, weight: weight).font(), t = CATextLayer()
+        t.string = string
         t.font = font
-        t.fontSize = font.pointSize
+        t.fontSize = CTFontGetSize(font)
         t.alignmentMode = .center
-        t.foregroundColor = PadInk.frost
+        t.foregroundColor = PadInk.white
         t.contentsScale = screenScale
-        t.opacity = Float(alpha)
-        Self.ink(t)
-        let h = font.lineHeight
-        t.frame = CGRect(x: center.x - 30 * s, y: center.y - h / 2, width: 60 * s, height: h)
-        if let parent {
-            t.frame = CGRect(x: parent.bounds.midX - 30 * s, y: parent.bounds.midY - h / 2, width: 60 * s, height: h)
-            parent.addSublayer(t)
-        } else {
-            root.addSublayer(t)
-            label = t
-        }
-    }
-
-    private func buildDpad(_ bounds: CGRect) {
-        let w = bounds.width, arm = w * 0.34, r = 7 * s
-        let c = CGPoint(x: bounds.midX, y: bounds.midY)
-        // Le contour de la croix, d'un seul tenant.
-        plate.path = Self.crossOutline(c: c, half: w / 2 - 0.5, arm: arm / 2, radius: r).cgPath
-        let rects: [PadDirection: CGRect] = [
-            .up: CGRect(x: c.x - arm / 2, y: bounds.minY + 0.5, width: arm, height: w / 2 - arm / 2),
-            .down: CGRect(x: c.x - arm / 2, y: c.y + arm / 2, width: arm, height: w / 2 - arm / 2 - 0.5),
-            .left: CGRect(x: bounds.minX + 0.5, y: c.y - arm / 2, width: w / 2 - arm / 2, height: arm),
-            .right: CGRect(x: c.x + arm / 2, y: c.y - arm / 2, width: w / 2 - arm / 2 - 0.5, height: arm),
-        ]
-        for (d, rect) in rects {
-            let l = CAShapeLayer()
-            let corners: UIRectCorner = switch d {
-            case .up: [.topLeft, .topRight]
-            case .down: [.bottomLeft, .bottomRight]
-            case .left: [.topLeft, .bottomLeft]
-            case .right: [.topRight, .bottomRight]
-            }
-            l.path = UIBezierPath(roundedRect: rect, byRoundingCorners: corners, cornerRadii: CGSize(width: r, height: r)).cgPath
-            l.fillColor = PadInk.spectreFill
-            l.isHidden = true
-            root.addSublayer(l)
-            arms[d] = l
-            // Flèche au bout de la branche.
-            let chevron = CAShapeLayer()
-            let tip = arm * 0.2, mid: CGPoint = switch d {
-            case .up: CGPoint(x: c.x, y: bounds.minY + w * 0.17)
-            case .down: CGPoint(x: c.x, y: bounds.maxY - w * 0.17)
-            case .left: CGPoint(x: bounds.minX + w * 0.17, y: c.y)
-            case .right: CGPoint(x: bounds.maxX - w * 0.17, y: c.y)
-            }
-            let p = UIBezierPath()
-            switch d {
-            case .up:
-                p.move(to: CGPoint(x: mid.x - tip, y: mid.y + tip / 2)); p.addLine(to: CGPoint(x: mid.x, y: mid.y - tip / 2)); p.addLine(to: CGPoint(x: mid.x + tip, y: mid.y + tip / 2))
-            case .down:
-                p.move(to: CGPoint(x: mid.x - tip, y: mid.y - tip / 2)); p.addLine(to: CGPoint(x: mid.x, y: mid.y + tip / 2)); p.addLine(to: CGPoint(x: mid.x + tip, y: mid.y - tip / 2))
-            case .left:
-                p.move(to: CGPoint(x: mid.x + tip / 2, y: mid.y - tip)); p.addLine(to: CGPoint(x: mid.x - tip / 2, y: mid.y)); p.addLine(to: CGPoint(x: mid.x + tip / 2, y: mid.y + tip))
-            case .right:
-                p.move(to: CGPoint(x: mid.x - tip / 2, y: mid.y - tip)); p.addLine(to: CGPoint(x: mid.x + tip / 2, y: mid.y)); p.addLine(to: CGPoint(x: mid.x - tip / 2, y: mid.y + tip))
-            }
-            chevron.path = p.cgPath
-            chevron.fillColor = nil
-            chevron.strokeColor = PadInk.frost
-            chevron.lineWidth = 1.8 * max(s, 0.9)
-            chevron.lineCap = .round
-            chevron.lineJoin = .round
-            root.addSublayer(chevron)
-            chevrons[d] = chevron
-        }
-    }
-
-    /// Contour d'une croix aux bouts arrondis.
-    private static func crossOutline(c: CGPoint, half: CGFloat, arm: CGFloat, radius r: CGFloat) -> UIBezierPath {
-        // Sens horaire, depuis le haut de la branche du haut ; coins arrondis
-        // au bout des branches, presque vifs au centre.
-        let pts: [(CGPoint, Bool)] = [
-            (CGPoint(x: c.x - arm, y: c.y - half), true), (CGPoint(x: c.x + arm, y: c.y - half), true),
-            (CGPoint(x: c.x + arm, y: c.y - arm), false),
-            (CGPoint(x: c.x + half, y: c.y - arm), true), (CGPoint(x: c.x + half, y: c.y + arm), true),
-            (CGPoint(x: c.x + arm, y: c.y + arm), false),
-            (CGPoint(x: c.x + arm, y: c.y + half), true), (CGPoint(x: c.x - arm, y: c.y + half), true),
-            (CGPoint(x: c.x - arm, y: c.y + arm), false),
-            (CGPoint(x: c.x - half, y: c.y + arm), true), (CGPoint(x: c.x - half, y: c.y - arm), true),
-            (CGPoint(x: c.x - arm, y: c.y - arm), false),
-        ]
-        let n = pts.count
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: (pts[n - 1].0.x + pts[0].0.x) / 2, y: (pts[n - 1].0.y + pts[0].0.y) / 2))
-        for i in 0 ..< n {
-            let (corner, rounded) = pts[i]
-            let next = pts[(i + 1) % n].0
-            path.addArc(tangent1End: corner, tangent2End: next, radius: rounded ? r : 2)
-        }
-        path.closeSubpath()
-        return UIBezierPath(cgPath: path)
+        t.shadowColor = UIColor.black.cgColor
+        t.shadowOpacity = 1
+        t.shadowRadius = 1.5
+        t.shadowOffset = .zero
+        let h = (CTFontGetAscent(font) + CTFontGetDescent(font)).rounded(.up)
+        t.frame = CGRect(x: center.x - 60 * s, y: center.y - h / 2, width: 120 * s, height: h)
+        parent.addSublayer(t)
+        return t
     }
 
     // MARK: États
 
-    private func colors(pressed: Bool) {
-        plate.fillColor = pressed ? PadInk.spectreFill : PadInk.plate
-        plate.strokeColor = pressed ? PadInk.spectre : PadInk.line
-        glyph.strokeColor = pressed ? PadInk.white : PadInk.frost
-        label?.foregroundColor = pressed ? PadInk.white : PadInk.frost
-        // Le bouton s'enfonce légèrement.
+    private func paint(_ plate: CAShapeLayer, _ label: CATextLayer?, pressed: Bool) {
+        plate.fillColor = pressed ? PadInk.plaster : PadInk.plate
+        plate.strokeColor = pressed ? PadInk.plaster : PadInk.line
+        label?.foregroundColor = pressed ? PadInk.ink : PadInk.white
+        label?.shadowOpacity = pressed ? 0 : 1
+    }
+
+    private func rest() {
+        if knob != nil { plate.fillColor = PadInk.stick; plate.strokeColor = PadInk.stickLine } else { paint(plate, label, pressed: false) }
+        for a in arms.values { paint(a.key, a.arrow, pressed: false) }
+    }
+
+    /// Le bouton s'enfonce légèrement.
+    func setPressed(_ pressed: Bool) {
+        paint(plate, label, pressed: pressed)
         root.setAffineTransform(pressed ? CGAffineTransform(scaleX: 0.93, y: 0.93) : .identity)
     }
 
-    func setPressed(_ pressed: Bool) { colors(pressed: pressed) }
-
     func setStick(touched: Bool, clicked: Bool, raw: (x: Double, y: Double), travel: CGFloat) {
-        plate.fillColor = clicked ? PadInk.spectreSoft : PadInk.plate
-        plate.strokeColor = clicked || touched ? PadInk.spectre : PadInk.line
-        plate.lineWidth = clicked ? 2.5 : 1
+        plate.strokeColor = clicked ? PadInk.plaster : PadInk.stickLine
+        plate.lineWidth = clicked ? 3 : 1.5
         root.setAffineTransform(clicked ? CGAffineTransform(scaleX: 0.95, y: 0.95) : .identity)
         guard let knob else { return }
-        knob.fillColor = touched ? PadInk.spectreFill : PadInk.knob
-        knob.strokeColor = touched ? PadInk.spectre : PadInk.knobLine
+        knob.fillColor = touched ? PadInk.plaster : PadInk.knob
         let b = root.bounds
         knob.position = CGPoint(x: b.midX + CGFloat(raw.x) * travel, y: b.midY - CGFloat(raw.y) * travel)
     }
 
     func setTrigger(_ value: Double) {
-        let pressed = value > 0
-        plate.fillColor = PadInk.plate
-        plate.strokeColor = pressed ? PadInk.spectre : PadInk.line
-        label?.foregroundColor = pressed ? PadInk.white : PadInk.frost
-        root.setAffineTransform(pressed ? CGAffineTransform(scaleX: 0.96, y: 0.96) : .identity)
-        // La jauge descend avec la course.
+        root.setAffineTransform(value > 0 ? CGAffineTransform(scaleX: 0.96, y: 0.96) : .identity)
+        // La jauge descend avec la course ; le nom change d'encre à mi-chemin.
         let b = root.bounds
         gauge?.path = UIBezierPath(rect: CGRect(x: 0, y: 0, width: b.width, height: b.height * CGFloat(value))).cgPath
+        label?.foregroundColor = value > 0.45 ? PadInk.ink : PadInk.white
+        label?.shadowOpacity = value > 0.45 ? 0 : 1
     }
 
     func setDpad(_ pressed: Set<PadDirection>) {
-        plate.fillColor = PadInk.plate
-        plate.strokeColor = pressed.isEmpty ? PadInk.line : PadInk.spectre
-        for (d, l) in arms { l.isHidden = !pressed.contains(d) }
-        for (d, l) in chevrons { l.strokeColor = pressed.contains(d) ? PadInk.white : PadInk.frost }
-        root.setAffineTransform(pressed.isEmpty ? .identity : CGAffineTransform(scaleX: 0.97, y: 0.97))
+        for (d, a) in arms { paint(a.key, a.arrow, pressed: pressed.contains(d)) }
     }
 
-    /// `simple` : le bouton mène à la disposition Simple (icône qui resserre).
-    func setToggle(simple: Bool, pressed: Bool) {
-        colors(pressed: pressed)
-        guard let icon, lastToggleSimple != simple || icon.contents == nil else { return }
-        lastToggleSimple = simple
-        let name = simple ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right"
-        let config = UIImage.SymbolConfiguration(pointSize: icon.bounds.width * 0.8, weight: .semibold)
-        guard let symbol = UIImage(systemName: name, withConfiguration: config)?
-            .withTintColor(UIColor(cgColor: PadInk.frost), renderingMode: .alwaysOriginal) else { return }
-        // Le symbole dessiné dans une image à lui : sa teinte y reste.
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = screenScale
-        icon.contents = UIGraphicsImageRenderer(size: symbol.size, format: format).image { _ in symbol.draw(at: .zero) }.cgImage
+    /// Le mot dit où mène le bouton.
+    func setToggle(_ word: String, pressed: Bool) {
+        if label?.string as? String != word { label?.string = word }
+        setPressed(pressed)
     }
 }
-
-// MARK: - Dans SwiftUI
 
 /// La manette par-dessus l'image de la session.
 struct ScreenPadOverlay: UIViewRepresentable {
@@ -951,7 +803,6 @@ struct ScreenPadOverlay: UIViewRepresentable {
     let size: ScreenPadSize
     let opacity: Double
     let haptics: ScreenPadHaptics
-    var topReserved: CGFloat = 0
     /// Partie sur une console : les signes PlayStation (les appuis vont à la
     /// console par le mode console de GamepadBridge).
     var playstation = false
@@ -971,7 +822,6 @@ struct ScreenPadOverlay: UIViewRepresentable {
         view.haptics = haptics
         view.size = size
         view.padOpacity = CGFloat(opacity)
-        view.topReserved = topReserved
         view.layout = layout
     }
 

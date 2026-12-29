@@ -181,7 +181,7 @@ fn chaque_reglage_de_la_station_part() {
     put("veille", "reveille", None, "wake/others", json!({ "enabled": true }));
     put("veille", "eveille", None, "awake", json!({ "session": true }));
     put("veille", "demarrer", None, "startup", json!({ "with_computer": false }));
-    put("veille", "inactif", Some(2), "idle", json!({ "minutes": 30 }));
+    put("veille", "inactives", Some(2), "idle", json!({ "minutes": 30 }));
     put("apps", "titres", None, "titles", json!({ "show": false }));
     put("apps", "titresinv", Some(1), "titles", json!({ "guests": "favourites" }));
     put("apps", "ouvrir", Some(0), "apps/devices/d2", json!({ "launch": null }));

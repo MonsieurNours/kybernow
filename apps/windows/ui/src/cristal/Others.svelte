@@ -9,16 +9,16 @@
     /** Sans voyant : en ligne, l'état suffit. */
     dot?: DotState
     picture: string | null
-    tint: Tint
+    /** `rubis` : une console, sa stèle à la place du bloc. */
+    tint: Tint | 'rubis'
     off: boolean
-    /** Une console : la stèle à la place du bloc. */
-    console?: boolean
     pick: (from: HTMLElement) => void
   }
 </script>
 
 <script lang="ts">
-  import { Button, Choice, Dot, Icon } from '$cristal'
+  import type { Snippet } from 'svelte'
+  import { Button, Choice, Dot } from '$cristal'
   import { tx } from '$cristal/texts'
   import Thumb from './Thumb.svelte'
 
@@ -30,7 +30,8 @@
     plusOpen,
     onplus,
     plus = $bindable(null),
-  }: { tiles: Tile[]; lists: { value: string; label: string }[]; list: string; onlist: (v: string) => void; plusOpen: boolean; onplus: () => void; plus?: HTMLButtonElement | null } = $props()
+    card,
+  }: { tiles: Tile[]; lists: { value: string; label: string }[]; list: string; onlist: (v: string) => void; plusOpen: boolean; onplus: () => void; plus?: HTMLButtonElement | null; /** L'invitation au compte. */ card?: Snippet } = $props()
 
   // Plus d'ordinateurs que de place : la molette fait défiler la rangée.
   function wheel(e: WheelEvent & { currentTarget: HTMLElement }) {
@@ -43,12 +44,13 @@
   <div class="tiles" onwheel={wheel}>
     {#each tiles as o (o.id)}
       <button type="button" onclick={(e) => o.pick(e.currentTarget)}>
-        {#if o.console}<span class="pad"><Icon name="pad" /></span>{:else}<Thumb picture={o.picture} tint={o.tint} off={o.off} />{/if}
+        <Thumb picture={o.picture} tint={o.tint} off={o.off} />
         <span><b>{o.name}</b><small><Dot state={o.dot ?? 'on'} />{o.state}</small></span>
       </button>
     {/each}
   </div>
-  <span class="plus"><Button kind="bare" icon="plus" bind:el={plus} aria-haspopup="menu" aria-expanded={plusOpen} onclick={onplus}>{tx('link', 'titles.plus')}</Button></span>
+  {@render card?.()}
+  <span class="plus" class:after={!!card}><Button kind="bare" icon="plus" bind:el={plus} aria-haspopup="menu" aria-expanded={plusOpen} onclick={onplus}>{tx('link', 'titles.plus')}</Button></span>
 </nav>
 
 <style>
@@ -111,17 +113,11 @@
     margin-top: 2px;
     white-space: nowrap;
   }
-  .pad {
-    display: grid;
-    place-items: center;
-    width: 54px;
-    height: 54px;
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--kn-surface) 70%, transparent);
-    font-size: 22px;
-  }
   .plus {
     margin-left: auto;
     flex: none;
+  }
+  .after {
+    margin-left: 0;
   }
 </style>

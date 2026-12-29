@@ -1,0 +1,129 @@
+# La DualSense entière
+
+[English](dualsense.en.md) · Français
+
+Fonction 5 de la 0.90 : la manette de l'appareil se comporte dans les jeux de l'ordinateur comme si elle y était branchée. **Écrit et essayé sans manette, sous Linux jusqu'au pilote du noyau et à SDL ; pas encore essayé avec une vraie DualSense, ni dans un jeu** (« Reste à essayer »).
+
+Aucun réglage n'est nécessaire. En session, « Manette vue par les jeux : Auto, DualSense, Xbox » change ce que voient les jeux ; la manette se reconnecte un instant.
+
+## Ce qui passe
+
+| | Station Linux | Station Mac | Station Windows, aujourd'hui | Windows avec un pilote DualSense |
+|---|---|---|---|---|
+| Vue par les jeux | DualSense (uhid) | DualSense (CoreHID) | DualShock 4 (ViGEmBus) | DualSense |
+| Boutons, sticks, gâchettes, vibrations | oui | oui | oui | oui |
+| Gyroscope, accéléromètre | oui | oui | oui | oui |
+| Pavé tactile (deux doigts, clic) | oui | oui | oui | oui |
+| Gâchettes adaptatives | oui | oui | non | oui |
+| Lumière | oui | oui | oui | oui |
+| Voyants, touche du micro | oui | oui | non | oui |
+| Batterie | oui | oui | oui | oui |
+| Vibrations HD, haut-parleur | non | non | non | selon le pilote |
+
+Mac et Windows y viennent par le lecteur de manettes du cœur ; les autres apps, à l'étape suivante.
+
+**Son.** Une DualSense branchée par câble est aussi une carte son : haut-parleur (voies 1 et 2), vibrations HD (voies 3 et 4), micro, prise casque. Ni uhid ni CoreHID ne créent de carte son.
+
+- **Vibrations HD : cela vaut la peine**, avec une Station Windows dont le pilote présente toute la manette. Le protocole les prévoit (`Haptics`) dans le format des parties PlayStation : 16 bits, stéréo, 3 kHz, 96 kbit/s, à jouer par le même anneau ([playstation.md](playstation.md)). Rien ne les envoie encore.
+- **Haut-parleur : plus tard.** Peu de jeux s'en servent, et il faudrait un codec de plus.
+- **Micro et prise casque : non.** KyberNow transporte déjà le micro et le son de l'appareil.
+
+**Navigateur.** L'interface des manettes du web ne donne ni capteurs, ni pavé, ni gâchettes. WebHID le permettrait dans Chrome et Edge sur ordinateur, après un accord à donner à chaque site ; pas dans Safari, Firefox, ni sur téléphone. Pas écrit.
+
+## Auto, DualSense, Xbox
+
+Le choix se fait dans l'app, en annonçant à l'ordinateur la manette à créer (`apps/core/src/input/pad_view.rs`). Il marche donc aussi avec les Stations 0.13.5, et change en pleine session.
+
+- **Auto** : une manette PlayStation reste une DualSense si l'ordinateur sait en créer une ; sinon elle devient une manette Xbox, comme toutes les autres. Sous Windows sans pilote, c'est donc Xbox, que tous les jeux connaissent.
+- **DualSense** : toute manette se présente en DualSense ; sous Windows sans pilote, en DualShock 4, avec gyroscope, pavé et lumière.
+- **Xbox** : toutes en Xbox.
+
+Tant qu'une app n'a que l'ancien réglage (« Xbox 360 » ou « Fidèle »), rien ne change pour elle. La Station dit ce qu'elle sait faire dans `gamepads.dualsense` de `GET /api/stream/info`, puis au début de la session ; l'annonce de la session l'emporte. « Auto selon le jeu » n'existe pas : l'ordinateur ne sait pas d'avance ce que connaît un jeu.
+
+`Session::pad_choice()` (`kn_session_pad_choice_json`, `Native.padChoice`) donne, par manette, ce que voient les jeux et ce qui marche, avec la raison sinon.
+
+## Protocole
+
+Un type d'entrée de kynput en plus, `GamepadExtra` (12), en plus des boutons, axes et vibrations, qui ne changent pas. Format et essais : `kynput-types/src/types/gamepad_extra.rs` (correctif `apps/macos/kyber-patches/0007`).
+
+1. À la connexion, la Station annonce la meilleure manette qu'elle crée et ce qui en passe (`Host`).
+2. Après chaque branchement, l'app dit ce que la manette a (`Caps`) ; la Station répond par ce que voient les jeux (`Model`).
+3. L'app n'envoie que ce que les deux ont : `Motion` (gyroscope en 1/16 de degré par seconde, accéléromètre en 1/8192 de g, heure de la mesure), `Touch` (deux doigts, clic, micro), `Slide` (des doigts déjà posés qui glissent : ce message, qui voyage à part et peut arriver en retard ou en avance, n'en pose ni n'en lève aucun, et ne vaut que pour le même contact, numéroté par l'app), `Battery`.
+4. La Station renvoie `Effect` : le rapport de sortie d'une DualSense, réduit aux gâchettes et aux lumières. Volumes, micro et mise en veille ne passent jamais, et l'app les retire de son côté aussi. Des gâchettes, seuls passent les vrais effets (modes 0x01, 0x02, 0x05, 0x06, 0x11, 0x12, 0x21 à 0x23, 0x25 à 0x27) ; tout autre libère la gâchette, des deux côtés (`safe_trigger`). Les modes 0xFC à 0xFE règlent le moteur de la gâchette et pourraient dérégler une vraie manette.
+
+Chaque message porte un état entier : le suivant rattrape un perdu.
+
+| | Station 0.13.5 | Station 0.90 |
+|---|---|---|
+| **App 0.13.5** | comme avant | l'app ignore l'annonce (une ligne au journal) ; comme avant |
+| **App 0.90** | aucune annonce : rien de nouveau ne part | tout |
+
+Rien n'est envoyé sans annonce parce qu'une Station 0.13.5 s'arrête sur un bouton de manette inconnu. Dans l'autre sens aussi : les effets n'arrivent qu'après `Caps`, qu'une app 0.13.5 n'envoie pas. Linux donne une couleur à la manette dès sa création, avant tout jeu ; elle est gardée et part avec la réponse à `Caps`.
+
+**Droits.** Un invité sans les manettes n'envoie ni ne reçoit rien de tout cela. Session derrière une autre, menu ouvert, appareil parti : doigts levés, rotation arrêtée, gâchettes et lumière rendues à la manette. Un mouvement ne compte pas comme une présence ([sessions-inactives.md](sessions-inactives.md)) : une manette posée sur une table mesure toujours quelque chose. Un doigt ou un clic, si.
+
+## Latence
+
+Les boutons, sticks et gâchettes gardent leur chemin. Les mouvements sont regroupés par 4 ms (la moyenne du gyroscope garde la rotation juste), jamais réessayés, et une manette immobile n'en envoie que dix par seconde.
+
+**Sur le réseau.** Kyber envoie toutes les entrées sur un seul flux QUIC, dans l'ordre : un paquet perdu y retient les suivants. Les mouvements, et le doigt qui glisse sur le pavé, partent donc sur un flux à eux, ouvert au premier (`server/kyber-patches/0099`). Un doigt posé ou levé et le clic du pavé restent avec les touches. Mesuré le 29/12/2026 (`cargo run --release -p kybernow-core --features pyrowave --example touches_et_mouvements`), attente d'une touche en millisecondes, trajet compris, 28 s par cas :
+
+| Aller, pertes | | Médiane | 95 % | 99 % |
+|---|---|---|---|---|
+| 2 ms, 0 % | sans mouvements | 3,0 | 4,2 | 4,4 |
+| | 250 par seconde, flux à part | 3,0 | 4,1 | 4,4 |
+| 2 ms, 1 % | sans mouvements | 3,1 | 4,3 | 46,4 |
+| | même flux | 3,2 | 4,4 | 13,8 |
+| | flux à part | 3,1 | 4,2 | 5,3 |
+| 15 ms, 1 % | sans mouvements | 16,5 | 17,2 | 74,1 |
+| | même flux | 16,5 | 30,4 | 53,5 |
+| | flux à part | 16,5 | 17,2 | 22,6 |
+
+Avec un flux à part, une touche n'attend pas plus qu'avant, et moins quand le réseau perd des paquets : un envoi régulier fait voir la perte plus tôt. C'est un faux réseau sur un ordinateur, pas une vraie liaison.
+
+**Dans l'app.** Mac et Windows relisent les manettes toutes les 4 ms au lieu de 10 quand un ordinateur se sert des mouvements ; les touches y gagnent. Les effets sont joués comme les vibrations, le dernier remplaçant les autres.
+
+## Stations
+
+- **Commun** (`kynput/src/dualsense.rs`, correctif `0098`) : le rapport d'entrée d'une DualSense en USB, ses rapports de fonction, la lecture de ses rapports de sortie. Le calibrage annoncé est neutre : la mesure est exacte pour qui l'applique (Linux, SDL, Steam) comme pour qui l'ignore. L'horloge des capteurs suit celle de l'appareil, pas l'arrivée des paquets.
+- **Vibrations** : un rapport de sortie sans drapeau de vibration arrête les moteurs, comme sur une vraie manette ; c'est ainsi que SDL les arrête.
+- **Adresse** : Linux refuse deux DualSense de même adresse Bluetooth. Chaque session a son processus, qui compte ses manettes depuis 0 : un nombre tiré au sort par processus sépare celle de l'hôte de celle d'un invité.
+- **Linux** (`0016`) : uhid et le pilote `hid-playstation` du noyau. Essayé le 29/12/2026 (Ubuntu 24.04, noyau 6.8, sans réseau) :
+  - noyau (`evdev`) : 90 °/s et 1 g relus exacts, pavé à deux doigts, clic, batterie. Entre l'arrivée d'une touche dans la Station et sa lecture par un programme : médiane 0,15 ms, 95 % 0,27 ms sans mouvements ; 0,08 et 0,13 ms avec 250 mouvements par seconde ;
+  - SDL 3, par `hidraw` : capteurs, pavé, clic, touches, et le retour jusqu'à l'app de la lumière, d'un effet de gâchette et d'une vibration ;
+  - SDL 2 (2.30.0 et 2.32.8) ne voit pas le `hidraw` d'une manette USB virtuelle et passe par `evdev` : touches et vibrations, capteurs avec la 2.32, ni pavé, ni lumière, ni gâchettes. Un jeu qui embarque un vieux SDL en reste là ;
+  - la manette annonce maintenant la version HID d'une vraie (1.11). Avec l'ancienne, SDL 2 se trompait d'ordre de boutons : croix arrivait comme carré, déjà en 0.13.5.
+- **Mac** (`0021`) : l'aide « KyberNow Manettes » ne change pas ; elle rendait déjà les rapports de sortie. GameController, SDL et Steam lisent les rapports d'une vraie DualSense. **À vérifier** : que GameController donne capteurs et gâchettes pour une manette virtuelle (il n'y annonce pas de vibrations, [station-macos.md](station-macos.md)).
+- **Windows** (`0098`) : la DualShock 4 de ViGEmBus reçoit le rapport complet (ViGEmBus 1.17 et après ; plus ancien, le rapport court comme avant), et sa lumière revient. Le pilote oublie un rapport arrivé sans lecture en attente : un bouton, un stick ou un doigt est maintenant réessayé, pendant 3 ms environ. Toutes les manettes partagent un fil : si le pilote se tait, il n'est attendu qu'une fois, jusqu'à ce qu'il reprenne un rapport. Ce qu'il a refusé lui est redonné toutes les 10 ms jusqu'à ce qu'il le prenne : un bouton relâché ne reste pas enfoncé, une manette arrêtée ne tourne plus. Simulé sur un Mac, 400 touches refusées de suite : 2,6 ms d'attente en tout, contre 3,9 s sans cette règle. Un seul mouvement par manette attend dans la file, toujours le dernier. Rien de cela n'a tourné sous Windows.
+
+## Une vraie DualSense sous Windows : à décider
+
+Étude du 29/12/2026, sur documents seulement ; **aucun pilote n'a été installé ni essayé**. Windows n'offre pas de quoi créer une manette sans pilote. Tout le reste est écrit et essayé contre un faux pilote (`kynput/src/dualsense_driver.rs`) ; sans pilote choisi, rien ne change.
+
+| Voie | Licence | Son de la manette | x64 | ARM64 | Signature | Risques |
+|---|---|---|---|---|---|---|
+| Pilote d'[usbip-win2](https://github.com/vadimgrn/usbip-win2), avec notre serveur USB/IP local | BSD-2 | oui | oui | oui | Microsoft, faite par le projet | noyau ; en 0.9.8.1, son filtre s'attache à tous les concentrateurs USB 3 et un écran bleu est confirmé ; corrections écrites, pas publiées |
+| Pilote à nous, en mode utilisateur (UMDF2) | la nôtre | non | oui | non | certificat ordinaire | fenêtre de confiance à l'installation ; un pilote voisin est refusé par BattlEye |
+| Pilote à nous, en mode noyau | la nôtre | oui | oui | oui | Microsoft, avec certificat EV | coût, délais, écrans bleus à notre charge |
+| ViGEmBus | BSD-3 | non | oui | oui | déjà signé | dépôt archivé ; DualShock 4 seulement |
+
+ViGEmBus reste dans tous les cas, et le choix « Xbox » ramène en arrière. Aucun pilote ne doit être promis pour les jeux en ligne : deux jeux refusent de démarrer avec un pilote voisin, et les éditeurs d'anti-triche ne publient pas de règle.
+
+## Reste à essayer
+
+Avec une vraie DualSense. Rien n'a été essayé ainsi, Steam compris. Commencer par la Station Linux ou Mac, en USB puis en Bluetooth ; ensuite la Station Windows, avec « DualSense » choisi (gyroscope, pavé et lumière, sans les gâchettes). Les gestes 1 à 5 se voient dans Steam, « Tester la manette ».
+
+1. Appuyer sur chaque bouton : le bon s'allume, croix est croix.
+2. Tourner la manette, puis la poser : l'image suit, puis s'arrête.
+3. Glisser un doigt, puis deux ; lever, reposer ailleurs : les points suivent, sans revenir à l'ancienne place.
+4. Cliquer le pavé : c'est le pavé qui répond, pas Create.
+5. Regarder la batterie : à peu près celle de la manette.
+6. Presser R2 dans un jeu à gâchettes adaptatives : elle durcit, la lumière change.
+7. Ouvrir le menu de session en tournant la manette : le jeu ne bouge plus.
+8. Quitter l'app (iPhone, iPad, Apple TV, Android), revenir : gâchettes et lumière se relâchent, puis reviennent ; rien ne tourne entre-temps.
+9. Choisir « Xbox », puis « Auto », en pleine partie : les icônes du jeu changent, la manette répond toujours.
+10. Éteindre la manette, la rallumer : tout remarche.
+11. Quitter la session : gâchettes souples, lumière d'origine.
+12. Inviter quelqu'un qui a aussi une DualSense, Station Linux : les deux manettes répondent.
+13. Mélanger une app 0.13.5 et une Station 0.90, puis l'inverse : boutons et vibrations comme avant.
+14. Téléviseur LG : lire dans le journal ce que la manette y donne.

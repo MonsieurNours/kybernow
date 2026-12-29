@@ -9,5 +9,5 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 python3 "$HERE/entrees.py" "$APP"
 xcrun swiftc -Onone -swift-version 5 -target "$(uname -m)-apple-macos14.0" -D DEBUG -module-name KyberKit -suppress-warnings -o "$WORK/journey" \
-    "$HERE/main.swift" "$HERE/stubs.swift" "$APP/Cristal/ParcoursModel.swift" "$APP/Cristal/ParcoursRegles.swift" "$APP/SignInTurn.swift"
+    "$HERE/main.swift" "$HERE/stubs.swift" "$APP/Cristal/ParcoursModel.swift" "$APP/Cristal/ParcoursRegles.swift" "$APP/SignInTurn.swift" "$APP/Cristal/SonsRegles.swift"
 "$WORK/journey"

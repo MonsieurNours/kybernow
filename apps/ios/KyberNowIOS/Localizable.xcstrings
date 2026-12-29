@@ -785,6 +785,22 @@
         }
       }
     },
+    "%lld trous" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld gaps"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld trous"
+          }
+        }
+      }
+    },
     "1 console" : {
       "localizations" : {
         "en" : {
@@ -973,6 +989,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "95 %% des images sous %@"
+          }
+        }
+      }
+    },
+    "aujourd'hui, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "today, %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aujourd'hui, %@"
           }
         }
       }
@@ -2177,6 +2209,22 @@
         }
       }
     },
+    "à l'instant" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "just now"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "à l'instant"
+          }
+        }
+      }
+    },
     "Baisse le débit quand le réseau sature, puis le remonte. Coupé, le débit ne bouge jamais." : {
       "localizations" : {
         "en" : {
@@ -2305,6 +2353,46 @@
         }
       }
     },
+    "Cet appareil ne décode pas l'AV1 en matériel." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device can't decode AV1 in hardware."
+          }
+        }
+      }
+    },
+    "Cet appareil ne décode pas l'HEVC en matériel." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device can't decode HEVC in hardware."
+          }
+        }
+      }
+    },
+    "Chez vous" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At home"
+          }
+        }
+      }
+    },
+    "Choisissez l'ordinateur" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the computer"
+          }
+        }
+      }
+    },
     "Clavier complet" : {
       "localizations" : {
         "en" : {
@@ -2333,6 +2421,32 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Code de cet appareil : %@"
+          }
+        }
+      }
+    },
+    "Comparez avec ce qu’affiche Admin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare with what Admin shows"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparez avec ce qu’affiche Admin"
+          }
+        }
+      }
+    },
+    "Décompression de l'image par cet appareil" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decompression of the picture by this device"
           }
         }
       }
@@ -2369,6 +2483,86 @@
         }
       }
     },
+    "hier, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "yesterday, %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hier, %@"
+          }
+        }
+      }
+    },
+    "KyberNow Link" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Link"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Link"
+          }
+        }
+      }
+    },
+    "L'enregistrement demande une KyberNow Station plus récente." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording needs a newer KyberNow Station."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'enregistrement demande une KyberNow Station plus récente."
+          }
+        }
+      }
+    },
+    "La demande a expiré" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The request has expired"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La demande a expiré"
+          }
+        }
+      }
+    },
+    "la Station ne répond pas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the Station isn't responding"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "la Station ne répond pas"
+          }
+        }
+      }
+    },
     "Ouvrir le clavier tout seul" : {
       "localizations" : {
         "en" : {
@@ -2381,6 +2575,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrir le clavier tout seul"
+          }
+        }
+      }
+    },
+    "Personne ne l’a acceptée à temps sur %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nobody accepted it in time on %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personne ne l’a acceptée à temps sur %@."
           }
         }
       }
@@ -6566,7 +6776,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The update will end its session."
+            "value" : "The update will cut its session off."
           }
         },
         "fr" : {
@@ -9382,7 +9592,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Restarting the Station will end its session."
+            "value" : "Restarting the Station will cut its session off."
           }
         },
         "fr" : {
@@ -10641,6 +10851,22 @@
         }
       }
     },
+    "son %@%@ après l'image" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sound %@%@ after the picture"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "son %@%@ après l'image"
+          }
+        }
+      }
+    },
     "Son adresse et son port" : {
       "localizations" : {
         "en" : {
@@ -11281,6 +11507,22 @@
         }
       }
     },
+    "Synchro" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchro"
+          }
+        }
+      }
+    },
     "Synchroniser avec iCloud" : {
       "localizations" : {
         "en" : {
@@ -11389,6 +11631,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Taille"
+          }
+        }
+      }
+    },
+    "tampon %@ · sortie %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "buffer %@ · output %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tampon %@ · sortie %@"
           }
         }
       }
@@ -11789,6 +12047,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trop d'envois : réessayez dans une heure."
+          }
+        }
+      }
+    },
+    "Trop de demandes en peu de temps. Réessayez dans une minute." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many requests in a short time. Try again in a minute."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trop de demandes en peu de temps. Réessayez dans une minute."
           }
         }
       }

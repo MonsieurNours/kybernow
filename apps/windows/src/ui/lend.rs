@@ -31,7 +31,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use kybernow_core::console::{Console, Mode};
-use kybernow_core::lend::{self, BorrowRequest, Borrowing, LendCode, LendCredentials, LendEnd, LendError, LendView, Loan, PendingBorrow};
+use kybernow_core::lend::{self, BorrowRequest, Borrowing, LendCode, LendCredentials, LendEnd, LendError, LendHostState, LendView, Loan, PendingBorrow};
 use kybernow_core::profile::{Profile, StreamSettings};
 use kybernow_core::relay::RelayRoute;
 use kybernow_core::screens::DisplaysSetting;
@@ -152,6 +152,7 @@ impl LendState {
             store::delete_password(&f.credential());
             self.passwords.locked().insert(f.id.clone(), password.to_string());
         }
+        self.seen.locked().remove(&f.id);
         Ok(())
     }
 }
@@ -181,8 +182,14 @@ pub fn lend_friends(app: AppHandle) -> Vec<FriendView> {
 
 /// Demande l'état de l'ordinateur d'un ami (`lend::status`) ; vrai s'il a changé.
 fn refresh_friend(state: &UiState, f: &Friend) -> bool {
+    // Refusé : le même mot de passe ne repart pas tout seul (la Station compte les essais) ; il en faut un autre.
+    if matches!(state.lend.seen.locked().get(&f.id), Some(Seen::Refused)) {
+        return false;
+    }
     let seen = match state.lend.password(f) {
         None => Seen::NoPassword,
+        // Aucun mot de passe ne part vers un ordinateur dont on ne tient pas l'empreinte.
+        Some(_) if f.fingerprint.is_none() => Seen::NoPassword,
         Some(password) => match lend::status(&f.target(), f.route().as_ref(), &f.login, &password) {
             Ok(s) => {
                 let learned = state.lend.with_friends(|l| l.iter_mut().find(|x| x.id == f.id).is_some_and(|x| x.learn(&s)));
@@ -252,7 +259,8 @@ pub fn lend_invite(link: String) -> Result<InviteView, String> {
 /// « Ajouter » : l'ordinateur d'un ami, par son lien d'invitation (`link`) ou
 /// trouvé par « Ajouter un ordinateur » (`candidate` : réseau, lien d'Admin,
 /// adresse), avec l'identifiant et le mot de passe de son compte d'ami, vérifiés
-/// par `lend::status` (« Identifiant ou mot de passe refusé. »). Rend son
+/// par `lend::status` (« Identifiant ou mot de passe refusé. »). Un lien d'invitation
+/// s'ajoute sans mot de passe : il se demande au premier emprunt. Rend son
 /// identifiant dans l'app.
 #[tauri::command(async)]
 pub fn lend_add(app: AppHandle, link: Option<String>, candidate: Option<Candidate>, login: String, password: String, remember: bool) -> Result<String, String> {
@@ -277,13 +285,40 @@ pub fn lend_add(app: AppHandle, link: Option<String>, candidate: Option<Candidat
     if !login.is_empty() {
         f.login = login;
     }
-    if f.login.is_empty() || password.is_empty() {
+    // L'empreinte : celle du lien ou comparée à l'œil, sinon l'annonce du réseau. Un lien ne change jamais une empreinte connue.
+    if f.fingerprint.is_none() {
+        f.fingerprint = state.discovery.get().and_then(|d| d.list().into_iter().find(|x| x.host.eq_ignore_ascii_case(&f.host) && x.port == f.port)).and_then(|x| x.fingerprint);
+    }
+    if f.fingerprint.is_none() {
+        return Err(t(if link.is_some() { "errors.lend_link" } else { "errors.no_certificate" }, &[]));
+    }
+    if let Some(name) = link.as_ref().and_then(|_| state.lend.with_friends(|l| lending::other_computer(l, &f))) {
+        log::warn!("prêt : le lien donne une autre empreinte que celle connue, refusé");
+        return Err(t("errors.lend_changed", &[("host", &name)]));
+    }
+    let later = password.is_empty() && link.is_some();
+    if f.login.is_empty() || (password.is_empty() && !later) {
         return Err(lend::LendError::BadCredentials.text(lang(), ""));
     }
     if system::is_this_pc(&f.host) {
         return Err(t("errors.this_pc", &[]));
     }
     f.remember = remember;
+    if later {
+        let id = state.lend.with_friends(|l| lending::id_for(l, &f));
+        let remember = state.lend.friend(&id).map_or(remember, |old| old.remember);
+        let f = Friend { id: id.clone(), remember, ..f };
+        // Déjà là avec son mot de passe : il le garde.
+        let known = state.lend.password(&f).is_some();
+        state.lend.with_friends(|l| lending::upsert(l, f.clone()));
+        state.lend.save();
+        if !known {
+            state.lend.seen.locked().insert(id.clone(), Seen::NoPassword);
+        }
+        log::info!("prêt : ordinateur de {} ajouté, mot de passe au premier emprunt", f.owner_name());
+        emit_friends(&app);
+        return Ok(id);
+    }
     let status = lend::status(&f.target(), f.route().as_ref(), &f.login, &password).map_err(|e| e.text(lang(), ""))?;
     f.learn(&status);
     // Le mot de passe d'abord : s'il ne peut pas être gardé, l'ordinateur
@@ -353,9 +388,14 @@ pub fn lend_borrow(app: AppHandle, friend: Option<String>, ticket: Option<u64>, 
     let device = system::device_info();
     let pc = super::share::this_pc_of(&state);
     let caps = capabilities(&pc);
+    let mut who = None;
     let (target, route, credentials, name, host) = match (friend, ticket) {
         (Some(id), _) => {
             let mut f = state.lend.friend(&id).ok_or_else(|| t("errors.unknown_computer", &[]))?;
+            if f.fingerprint.is_none() {
+                return Err(t("errors.lend_link", &[]));
+            }
+            who = Some(f.id.clone());
             let given = password.filter(|p| !p.is_empty());
             let password = match given {
                 Some(p) => {
@@ -395,6 +435,11 @@ pub fn lend_borrow(app: AppHandle, friend: Option<String>, ticket: Option<u64>, 
     let again = Again { target: target.clone(), route: route.clone(), request: request.clone() };
     let answer = lend::borrow(&target, route.as_ref(), &request).map_err(|e| {
         log::info!("prêt : refusé ({})", e.kind());
+        // Le mot de passe a changé : l'accueil le dit, et « Emprunter » le redemande.
+        if let (LendError::BadCredentials, Some(id)) = (&e, &who) {
+            state.lend.seen.locked().insert(id.clone(), Seen::Refused);
+            emit_friends(&app);
+        }
         e.text(lang(), &host)
     })?;
     ask_soon(&state);
@@ -506,8 +551,22 @@ pub fn lend_come_back(app: AppHandle) -> Result<BorrowOutcome, String> {
     }
     let again = state.lend.last.locked().clone().ok_or_else(|| t("errors.no_session", &[]))?;
     log::info!("prêt : retour demandé");
-    let answer = lend::borrow(&again.target, again.route.as_ref(), &again.request).map_err(|e| e.text(lang(), ""))?;
+    let by_code = matches!(again.request.credentials, LendCredentials::Code { .. });
+    let answer = lend::borrow(&again.target, again.route.as_ref(), &again.request).map_err(|e| match e {
+        // Le code ne sert plus parce que le prêt est fini.
+        LendError::NoCode if by_code => kybernow_core::i18n::tr(lang(), "lend.end_over", &[]),
+        e => e.text(lang(), ""),
+    })?;
     Ok(outcome(&state, answer, again))
+}
+
+/// Pendant « Revenir » : le prêt est-il encore le sien ? `None` : on n'en sait rien (venu par un code, ou pas de
+/// réponse), le quart d'heure décide.
+#[tauri::command(async)]
+pub fn lend_still(app: AppHandle) -> Option<bool> {
+    let again = app.state::<UiState>().lend.last.locked().clone()?;
+    let LendCredentials::Account { login, password } = &again.request.credentials else { return None };
+    lend::status(&again.target, again.route.as_ref(), login, password).ok().map(|s| s.mine)
 }
 
 /// La session d'emprunt du prêt accordé : la première s'ouvre comme celle d'un
@@ -834,7 +893,32 @@ pub struct BorrowEvent {
 
 // MARK: - Événements des sessions
 
+/// Un prêt attendu (demande, code, créneau, accord donné dans Admin) commence dans ce délai après la fin de la session.
+const LOAN_STARTS: Duration = Duration::from_secs(3);
+
 impl UiEvents {
+    /// La session de l'hôte finit sans qu'il l'ait demandé : est-ce parce que l'ordinateur est prêté ? La Station le
+    /// dit ; « Un autre appareil a pris la main » serait faux. L'accueil le montre alors.
+    pub(super) fn lent_now(&self) -> Option<String> {
+        if self.guest.is_some() || self.borrow.is_some() || availability(&self.app, &self.id) != "available" {
+            return None;
+        }
+        let expected = self.lend.locked().as_ref().is_some_and(|v| v.state != LendHostState::Free || v.code.is_some() || v.notice.is_some() || !v.requests.is_empty());
+        let console = host_console(&self.app, &self.id).ok()?;
+        let until = std::time::Instant::now() + if expected { LOAN_STARTS } else { Duration::ZERO };
+        loop {
+            match console.lend_state() {
+                Ok(v) if v.state != LendHostState::Free => {
+                    let name = v.borrower.as_ref().map(|b| b.name.clone()).unwrap_or_default();
+                    publish(&self.app, &self.id, Some(v));
+                    return Some(name);
+                }
+                Ok(_) | Err(_) if std::time::Instant::now() >= until => return None,
+                _ => std::thread::sleep(Duration::from_millis(300)),
+            }
+        }
+    }
+
     /// Session d'hôte : la vue du prêt (signe de vie). Le panneau suit ; une
     /// demande qui arrive est dite (« {prénom} veut emprunter l'ordinateur. », le
     /// choisir ouvre le panneau), comme le préavis d'un créneau.
@@ -869,7 +953,7 @@ impl UiEvents {
         log::info!("[{}] préavis du prêt : {:?}", b.title, notice.reason);
         *b.notice.locked() = Some(NoticeView::new(notice, text.to_string()));
         let _ = self.app.emit_to("bar", "lend-borrow", BorrowEvent { id: self.id.clone(), borrow: b.bar() });
-        super::share::notice(&self.app, &self.id, &b.title, text);
+        super::share::panel_notice(&self.app, &self.id, &b.title, text, "loan_end");
     }
 
     /// Session d'emprunt : la fin du prêt, gardée pour la carte de fin.

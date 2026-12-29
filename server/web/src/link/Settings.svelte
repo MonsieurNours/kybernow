@@ -12,7 +12,7 @@
   import type { CodecSupport } from './engine'
   import type { Plan } from './plan'
   import { MAX_MBPS, MAX_MBPS_PYROWAVE, MIN_MBPS, viaRelay, websocketReason } from './plan'
-  import { whyUnavailable } from './pyrowave/state.svelte'
+  import { whyText } from './pyrowave/state.svelte'
   import { type Codec, type MouseMode, type Prefs, type TouchMode, type Transport } from './prefs'
   import { sessionMenu, setSessionMenu, type SessionMenu } from './floatmenu.svelte'
   import { listMicrophones, micAvailable, micOn, probeMicrophone, setMicOn, type MicDevice } from './micro.svelte'
@@ -56,10 +56,7 @@
    * l'ordinateur le connaît, inactif avec sa raison s'il ne le propose pas ou que ce navigateur ne le
    * décode pas ; jamais pris par Auto (un navigateur ne sait pas s'il est relié par câble). */
   const pyroKnown = $derived(!!info?.pyrowave)
-  const pyroWhy = $derived(pyroKnown ? whyUnavailable(info) : null)
-  const pyroReason = $derived(
-    pyroWhy === 'station' ? t('web.settings.pyrowaveStation', { name: hostname }) : pyroWhy === 'browser' ? t('web.settings.pyrowaveBrowser') : '',
-  )
+  const pyroReason = $derived((pyroKnown && whyText(info, hostname)) || '')
   // Choisi mais plus offert : le choix est gardé (il revient avec l'ordinateur qui le propose), Auto s'applique.
   const pyroChosen = $derived(prefs.codec === 'pyrowave' && !!plan?.pyrowave)
   const formatHelp = $derived.by(() => {
@@ -125,8 +122,8 @@
       <div><b>{w('steamChoices.videoFormat')}</b><p>{formatHelp}</p></div>
       <Choice
         label={w('steamChoices.videoFormat')}
-        options={[{ value: 'auto', label: 'Auto' }, { value: 'hevc', label: 'HEVC' }, { value: 'h264', label: 'H.264' }, ...(pyroKnown ? [{ value: 'pyrowave', label: 'PyroWave', why: pyroWhy ? pyroReason : undefined }] : [])]}
-        value={prefs.codec === 'pyrowave' && (!pyroKnown || pyroWhy) ? 'auto' : prefs.codec}
+        options={[{ value: 'auto', label: 'Auto' }, { value: 'hevc', label: 'HEVC' }, { value: 'h264', label: 'H.264' }, ...(pyroKnown ? [{ value: 'pyrowave', label: 'PyroWave', why: pyroReason || undefined }] : [])]}
+        value={prefs.codec === 'pyrowave' && (!pyroKnown || pyroReason) ? 'auto' : prefs.codec}
         onpick={(v) => {
           prefs.codec = v as Codec
           // Le débit réglé à la main pour HEVC serait un plafond bien trop bas pour PyroWave.

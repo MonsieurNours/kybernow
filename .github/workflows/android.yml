@@ -33,7 +33,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # Les bibliothèques et l'Android des essais, gardés d'une fois sur l'autre : Maven Central refuse trop de demandes (429).
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('apps/android/app/build.gradle.kts', 'apps/android/gradle/**') }}
+          restore-keys: robolectric-
       - name: Compilation (normale et Google Play)
         working-directory: apps/android
         run: ./gradlew --console=plain :app:compileDebugKotlin :app:compilePlayKotlin
