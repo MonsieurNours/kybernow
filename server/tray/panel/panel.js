@@ -1,5 +1,6 @@
 // Le panneau de l'icône de KyberNow Station (docs/icone-station.md), commun à
-// Windows (WebView2), au Mac (WKWebView) et à Linux (WebKitGTK).
+// Windows (WebView2), au Mac (WKWebView) et à Linux (WebKitGTK), et celui de
+// KyberNow Link pour Windows (apps/windows/src/panel.rs).
 //
 // Tout ce qui s'affiche vient de server/tray/view, textes compris ; cette page
 // le pose, l'anime et renvoie ce que la personne touche.
@@ -17,11 +18,12 @@ import { close, open, swap } from '/mouvement.js'
 import { icon, mark } from '/symboles.js'
 
 const surface = document.getElementById('surface')
-const ITEMS = '.head,.block,.row,.share,.text,.field,.screens button,.people li'
+const ITEMS = '.head,.block,.row,.share,.text,.field,.screens button,.people li,.picture,.computer,.titles h3,.titles button'
 
 const send = (message) => {
   const text = JSON.stringify(message)
-  if (window.webkit?.messageHandlers?.kn) window.webkit.messageHandlers.kn.postMessage(text)
+  if (window.knSend) window.knSend(text)
+  else if (window.webkit?.messageHandlers?.kn) window.webkit.messageHandlers.kn.postMessage(text)
   else window.ipc?.postMessage(text)
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
@@ -57,7 +59,8 @@ const button = (b) => {
   return `<button type="button" class="button ${cls}" ${act(b.cmd)} ${off(held(b.cmd))}><span>${esc(text)}</span></button>`
 }
 const buttons = (list, cls = '') => (list?.length ? `<div class="buttons ${cls}">${list.map(button).join('')}</div>` : '')
-const head = (h) => `<header class="head">${mark('station')}<div aria-live="polite"><h2 ${h.countdown ? `role="timer" aria-live="off" data-countdown="${h.countdown.left}" data-text="${esc(h.countdown.text)}"` : ''}>${esc(h.title)}</h2>${h.text === undefined ? '' : `<p>${h.dot ? `<i class="dot ${h.dot}" aria-hidden="true"></i>` : ''}<span>${esc(h.text)}</span></p>`}</div></header>`
+const symbol = () => mark(T.product ?? 'station')
+const head = (h) => `<header class="head">${symbol()}<div aria-live="polite"><h2 ${h.countdown ? `role="timer" aria-live="off" data-countdown="${h.countdown.left}" data-text="${esc(h.countdown.text)}"` : ''}>${esc(h.title)}</h2>${h.text === undefined ? '' : `<p>${h.dot ? `<i class="dot ${h.dot}" aria-hidden="true"></i>` : ''}<span ${h.mono ? 'class="mono"' : ''}>${esc(h.text)}</span></p>`}</div></header>`
 const back = (title, parent = 'home') => `<header class="head sub"><button type="button" class="back" data-page="${parent}" data-back aria-label="${esc(T.back)}">${pic('retour')}</button><h2>${esc(title)}</h2></header>`
 const problem = () => (state.error ? `<section class="block" role="alert"><p class="problem">${esc(state.error)}</p></section>` : '')
 const tiles = (code) => `<span class="tiles" role="img" aria-label="${esc(code)}">${[...code].map((c) => (c === ' ' ? '<i class="gap"></i>' : `<i aria-hidden="true">${esc(c)}</i>`)).join('')}</span>`
@@ -65,9 +68,23 @@ const tiles = (code) => `<span class="tiles" role="img" aria-label="${esc(code)}
 function row(r) {
   if (typeof r.on === 'boolean') return `<div class="row">${pic(r.icon)}<span>${esc(r.text)}</span><button type="button" class="toggle" role="switch" aria-checked="${r.on}" aria-label="${esc(r.text)}" ${act(r.cmd)} ${off(r.disabled || held(r.cmd))}><i></i></button></div>`
   const end = r.outside ? 'biais' : r.cmd.page && !r.cmd.page.startsWith('q.') ? 'suite' : ''
-  return `<button type="button" class="row" ${act(r.cmd)} ${off(r.disabled || held(r.cmd))} ${r.hint ? `title="${esc(r.hint)}"` : ''}>${pic(r.icon)}<span>${esc(r.text)}${r.note ? `<small>${esc(r.note)}</small>` : ''}</span>${r.value ? `<em>${esc(r.value)}</em>` : ''}${end ? pic(end, 'end') : ''}</button>`
+  return `<button type="button" class="row ${r.alert ? 'alert' : ''}" ${act(r.cmd)} ${off(r.disabled || held(r.cmd))} ${r.hint ? `title="${esc(r.hint)}"` : ''}>${pic(r.icon)}<span>${esc(r.text)}${r.note ? `<small>${esc(r.note)}</small>` : ''}</span>${r.value ? `<em>${esc(r.value)}</em>` : ''}${end ? pic(end, 'end') : ''}</button>`
 }
-const rows = (groups) => groups.map((g) => `<div class="rows">${g.map(row).join('')}</div>`).join('')
+const rows = (groups, headings = []) => groups.map((g, i) => `<div class="rows">${headings[i] ? `<h3>${esc(headings[i])}</h3>` : ''}${g.map(row).join('')}</div>`).join('')
+
+// ── Ce que Link montre en plus : l'image de la session, les ordinateurs, les derniers titres ──
+
+const elapsed = (s) => `<div class="recording"><i aria-hidden="true"></i><b data-elapsed="${s}"></b></div>`
+const picture = (p) => (p?.image ? `<div class="picture"><img src="${esc(p.image)}" alt="">${typeof p.recorded === 'number' ? elapsed(p.recorded) : ''}</div>` : typeof p?.recorded === 'number' ? `<section class="block bare">${elapsed(p.recorded)}</section>` : '')
+const computer = (c) =>
+  `<li class="computer ${c.off ? 'asleep' : ''}"><button type="button" ${act(c.cmd)} aria-label="${esc(c.label)}">${c.image ? `<img src="${esc(c.image)}" alt="">` : '<span class="blank"></span>'}<span><b>${esc(c.name)}</b><small><i class="dot ${c.dot}" aria-hidden="true"></i>${esc(c.text)}</small></span></button><button type="button" class="button ${c.button.kind === 'primary' ? 'primary' : ''}" ${act(c.button.cmd)} ${off(c.button.disabled || held(c.button.cmd))}><span>${esc(c.button.text)}</span></button></li>`
+const computers = (l) => (l?.length ? `<ul class="computers">${l.map(computer).join('')}</ul>` : '')
+const title = (t) => `<button type="button" ${act(t.cmd)} title="${esc(t.hint)}">${t.image ? `<img src="${esc(t.image)}" alt="">` : `<i class="drawn t${Number(t.tint) || 0}" aria-hidden="true">${esc(t.initials)}</i>`}<span>${esc(t.name)}</span></button>`
+const titles = (t) => (t ? `<section class="titles"><h3>${esc(t.title)}</h3><div>${t.items.map(title).join('')}</div></section>` : '')
+/** Un choix de la vue : chaque valeur porte sa commande. */
+const field = (f) => `<div class="field"><small>${esc(f.label)}</small><div class="choice" role="radiogroup" aria-label="${esc(f.label)}">${f.options.map((o, i) => `<button type="button" role="radio" aria-checked="${o.on}" tabindex="${o.on || (!i && !f.options.some((x) => x.on)) ? 0 : -1}" ${act(o.cmd)}>${esc(o.text)}</button>`).join('')}</div></div>`
+/** Une page de second niveau, telle que la vue la donne. */
+const given = (p) => back(p.title, p.parent) + problem() + (p.fields ?? []).map(field).join('') + rows(p.groups ?? [], p.headings)
 
 function block(b) {
   const inner = [
@@ -99,7 +116,7 @@ function choice(name, label, options, current) {
 const person = (p) => `<li><div><b>${esc(p.name)}</b><small>${esc(p.text)}</small></div>${(p.buttons ?? []).map(button).join('')}${(p.actions ?? []).map((a) => `<button type="button" class="round" ${act(a.cmd)} ${off(held(a.cmd))} ${typeof a.on === 'boolean' ? `aria-pressed="${a.on}"` : ''} aria-label="${esc(a.text)}, ${esc(p.name)}" title="${esc(a.text)}">${pic(a.icon)}</button>`).join('')}</li>`
 
 const PAGES = {
-  home: ({ home }) => head(home.head) + problem() + home.blocks.map(block).join('') + rows(home.groups),
+  home: ({ home }) => head(home.head) + problem() + picture(home.picture) + (home.actions ? `<section class="block bare">${buttons(home.actions)}</section>` : '') + home.blocks.map(block).join('') + computers(home.computers) + titles(home.titles) + rows(home.groups),
   station: ({ station }) => back(station.title) + problem() + rows(station.groups),
   share({ share: v }) {
     if (!v.open && v.why) return `${back(v.title)}<p class="text">${esc(v.why)}</p>${problem()}`
@@ -127,7 +144,7 @@ const PAGES = {
   ask(state, ask) {
     const list = [{ kind: 'primary', text: ask.ok, cmd: ask.cmd }]
     if (ask.other) list.push({ kind: 'plain', ...ask.other })
-    return `<header class="head">${mark('station')}<div><h2>${esc(ask.title)}</h2></div></header><p class="text">${esc(ask.text)}</p><section class="block bare"><div class="buttons column">${list.map(button).join('')}<button type="button" class="button simple" data-page="${ask.parent}" data-back><span>${esc(T.cancel)}</span></button></div></section>`
+    return `<header class="head">${symbol()}<div><h2>${esc(ask.title)}</h2></div></header><p class="text">${esc(ask.text)}</p><section class="block bare"><div class="buttons column">${list.map(button).join('')}<button type="button" class="button simple" data-page="${ask.parent}" data-back><span>${esc(T.cancel)}</span></button></div></section>`
   },
 }
 
@@ -136,9 +153,9 @@ function settle() {
   const ask = state.asks[page]
   if (page === 'web' && !state.web) page = 'home'
   if (page === 'display' && !state.display) page = 'home'
-  if (!ask && !PAGES[page]) page = 'home'
+  if (!ask && !PAGES[page] && !state.pages?.[page]) page = 'home'
 }
-const html = () => `<div class="page">${state.asks[page] ? PAGES.ask(state, state.asks[page]) : PAGES[page](state)}</div>`
+const html = () => `<div class="page">${state.asks[page] ? PAGES.ask(state, state.asks[page]) : state.pages?.[page] ? given(state.pages[page]) : PAGES[page](state)}</div>`
 
 // ── Affichage ───────────────────────────────────────────────────────────────
 
@@ -238,7 +255,7 @@ function screens() {
   asked = true
   send({ cmd: 'displays' })
 }
-const parent = () => state.asks[page]?.parent ?? 'home'
+const parent = () => state.asks[page]?.parent ?? state.pages?.[page]?.parent ?? 'home'
 
 // ── Gestes ──────────────────────────────────────────────────────────────────
 

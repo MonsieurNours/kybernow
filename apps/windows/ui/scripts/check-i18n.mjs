@@ -83,6 +83,8 @@ for (const key of uiKeys.keys()) {
 // Côté Rust de l'app : t("…") et tr(lang, "…") (pas ceux du cœur,
 // `kybernow_core::i18n::tr`, qui lisent son catalogue).
 for (const p of files(join(app, 'src'), /\.rs$/)) {
+  // L'essai des maquettes lit aussi les textes des écrans (apps/core/src/i18n/ecrans).
+  if (p.endsWith('panel/vitrine.rs')) continue
   const src = readFileSync(p, 'utf8')
   for (const m of src.matchAll(/(?<!(?:core_i18n|kybernow_core::i18n)::)\b(?:t\(|tr\([^,()]*,)\s*"([a-z_]+\.[\w.]+)"/g)) {
     if (!rustKeys.has(m[1])) problems.push(`clé inconnue ${m[1]} dans ${relative(app, p)}`)

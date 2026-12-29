@@ -31,6 +31,8 @@ Un seul signe à la fois, dans cet ordre. Une couleur : noir ou blanc selon la b
 
 Sous Linux, le panneau est une petite fenêtre : sous Wayland, une app ne choisit pas sa place à l'écran. Sans WebView2, sous Windows, le menu fait tout et les confirmations passent par un message.
 
+L'icône de KyberNow Link pour Windows se sert de la même page (`server/tray/panel`), avec ses propres vues (`apps/windows/src/panel.rs`) : une retouche ici se voit dans les deux.
+
 Clavier : flèches pour se déplacer, gauche pour revenir, Échap pour revenir puis fermer.
 
 ## Où est le code
