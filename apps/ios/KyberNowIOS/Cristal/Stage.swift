@@ -20,7 +20,7 @@ final class StageDirector: ObservableObject {
     var entry: CrystalBlock.Place?
 
     private var scene = BlockScene()
-    private var home = CrystalBlock.Place(x: 195, y: 200, side: 196)
+    private(set) var home = CrystalBlock.Place(x: 195, y: 200, side: 196)
     /// La place voulue par une page de connexion ou d'échec ; nil : celle de l'accueil.
     private var page: CrystalBlock.Place?
     private var holder: UUID?
@@ -211,8 +211,8 @@ struct RootStage: View {
     var body: some View {
         // Mesurée dans la zone sûre, la scène prend tout l'écran : ses vues savent où sont l'encoche et la barre d'accueil.
         GeometryReader { geo in
-            let i = geo.safeAreaInsets
-            let full = turned(CGSize(width: geo.size.width + i.leading + i.trailing, height: geo.size.height + i.top + i.bottom))
+            let i = safe(geo.safeAreaInsets)
+            let full = turned(CGSize(width: geo.size.width + geo.safeAreaInsets.leading + geo.safeAreaInsets.trailing, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom))
             let layout = TouchLayout(size: full, insets: i.filled(full), textScale: type.knScale)
             ZStack(alignment: .topLeading) {
                 KN.Colors.background.color
@@ -234,6 +234,7 @@ struct RootStage: View {
             // Sa taille est celle de l'écran, quoi qu'elle contienne.
             .frame(width: full.width, height: full.height, alignment: .topLeading)
             .environment(\.knUnit, layout.unit)
+            .environment(\.knButtonWraps, layout.isPhone)
             .coordinateSpace(.named(KNStage.space))
             #if DEBUG
             .modifier(VitrineTurned(on: app.vitrineTurned, size: full))
@@ -265,9 +266,18 @@ struct RootStage: View {
 
     private var dark: Bool { scheme == .dark }
 
+    /// Vitrine : un écran plus petit, sans encoche, dans le coin de celui-ci.
+    private func safe(_ i: EdgeInsets) -> EdgeInsets {
+        #if DEBUG
+        if let s = TouchVitrine.size { return s.width > s.height ? EdgeInsets() : EdgeInsets(top: 20, leading: 0, bottom: 0, trailing: 0) }
+        #endif
+        return i
+    }
+
     /// Vitrine : un simulateur qui refuse de se coucher montre la vue couchée quand même.
     private func turned(_ s: CGSize) -> CGSize {
         #if DEBUG
+        if let small = TouchVitrine.size { return small }
         if app.vitrineTurned { return CGSize(width: s.height, height: s.width) }
         #endif
         return s

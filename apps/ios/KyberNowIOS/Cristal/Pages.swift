@@ -34,7 +34,7 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
     @Environment(\.knUnit) private var u
 
     private func frame(small: Bool) -> CGRect {
-        var r = room == .alone ? layout.alone(centered) : layout.journey(small: small || room == .small)
+        var r = away ? layout.alone(centered) : layout.journey(small: small || room == .small)
         if let top { let y = layout.point(0, top).y; r.size.height += r.minY - y; r.origin.y = y }
         r.size.height -= low * u
         r.size.height = min(r.height, max(0, keyboard - 10 * u - r.minY))
@@ -42,6 +42,8 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
     }
     /// Au téléphone, une page un peu trop longue descend vers le trait d'accueil avant que le bloc rapetisse.
     private var spare: CGFloat { layout.isPhone && keyboard == .infinity ? 20 * u : 0 }
+    /// En très grand texte, une page longue prend aussi la place du bloc.
+    private var away: Bool { room == .alone || layout.isPhone && layout.large && needed > layout.journey(small: true).height }
     private var small: Bool { room == .small || room == .full && needed > frame(small: false).height + spare + 1 }
 
     var body: some View {
@@ -65,7 +67,7 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onChange(of: PlaceKey(layout: layout, small: small), initial: true) { _, k in stage.pagePlace(room == .alone ? k.layout.away : k.layout.block(k.small ? .small : .journey), owner: id) }
+        .onChange(of: PlaceKey(layout: layout, small: small, away: away), initial: true) { _, k in stage.pagePlace(k.away ? k.layout.away : k.layout.block(k.small ? .small : .journey), owner: id) }
         .onDisappear { stage.pagePlace(nil, owner: id) }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
             guard let f = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
@@ -93,7 +95,20 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
     }
 }
 
-private struct PlaceKey: Equatable { let layout: TouchLayout, small: Bool }
+/// La plus grande hauteur vue ; un autre écran ou un autre texte la remesure.
+struct Tallest: ViewModifier {
+    @Binding var height: CGFloat
+    let layout: TouchLayout
+    var words = ""
+    private struct Seen: Equatable { let height: CGFloat, layout: TouchLayout, words: String }
+    func body(content: Content) -> some View {
+        content.onGeometryChange(for: Seen.self) { Seen(height: $0.size.height, layout: layout, words: words) } action: { old, new in
+            height = old.layout == new.layout && old.words == new.words ? max(height, new.height) : new.height
+        }
+    }
+}
+
+private struct PlaceKey: Equatable { let layout: TouchLayout, small: Bool, away: Bool }
 
 /// La hauteur dont le contenu a besoin, mesurée sans l'étirer à celle de la page.
 private struct Needed: ViewModifier {
@@ -203,6 +218,9 @@ struct TouchSteps: View {
     let stage: StageDirector
     /// L'accueil d'où l'on part avait sa rangée de titres : le bloc est plus haut.
     var titles = false
+    /// La plus grande hauteur vue : une précision qui paraît ne fait pas redescendre la page ensuite.
+    @State private var needed: CGFloat = 0
+    @State private var id = UUID()
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -224,6 +242,19 @@ struct TouchSteps: View {
     }
 
     private func page(top: CGFloat, size: CGFloat, text: CGFloat, row: CGFloat, width: CGFloat) -> some View {
+        let from = layout.point(0, top).y, above = layout.insets.top + 12 * u, bottom = layout.size.height - max(layout.insets.bottom, 16 * u)
+        let at = layout.lifted(stage.home, top: from, needs: needed, above: above, bottom: bottom), room = max(0, bottom - at.top)
+        // Un écran court : la page remonte, le bloc rapetisse ; elle ne défile que s'il ne reste rien.
+        return Group {
+            if needed > room + 1 { ScrollView(.vertical) { column(size: size, text: text, row: row, width: width) }.scrollIndicators(.hidden).knPlainEdges().frame(height: room) }
+            else { column(size: size, text: text, row: row, width: width) }
+        }
+        .padding(.top, at.top)
+        .onChange(of: at.top, initial: true) { _, y in if y < from { stage.pagePlace(at.place, owner: id) } else { stage.pagePlace(nil, owner: id) } }
+        .onDisappear { stage.pagePlace(nil, owner: id) }
+    }
+
+    private func column(size: CGFloat, text: CGFloat, row: CGFloat, width: CGFloat) -> some View {
         VStack(spacing: 0) {
             CenteredName(name: steps.title, size: size, leading: 1.45, tracking: -0.018)
             if let d = steps.detail { KNText(d, .body(), color: kn.muted, maxLines: 1, align: .center).padding(.top, 4 * u) }
@@ -231,7 +262,7 @@ struct TouchSteps: View {
             cancel
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, layout.point(0, top).y)
+        .modifier(Tallest(height: $needed, layout: layout))
     }
 
     private var cancel: some View {
@@ -239,9 +270,10 @@ struct TouchSteps: View {
     }
 
     @ViewBuilder private func list(text: CGFloat, row: CGFloat, width: CGFloat) -> some View {
+        let least = layout.isPhone ? min(width, (layout.width / u - 48) / text) : width, narrow = least < width
         switch steps.source {
-        case let .live(s): CrystalStepsReader(s) { StepList(moment: $0, steps: steps, text: text, row: row, width: width) }
-        case let .still(m): StepList(moment: m, steps: steps, text: text, row: row, width: width)
+        case let .live(s): CrystalStepsReader(s) { StepList(moment: $0, steps: steps, text: text, row: row, width: least, grows: narrow) }
+        case let .still(m): StepList(moment: m, steps: steps, text: text, row: row, width: least, grows: narrow)
         }
     }
 }

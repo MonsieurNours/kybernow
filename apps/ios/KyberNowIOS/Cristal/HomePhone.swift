@@ -194,7 +194,7 @@ struct RoundButton: View {
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
-        KNPressable(action: action, radius: 22 * u) { s in
+        KNPressable(action: action, radius: 22 * u, name: label) { s in
             KNIcon(icon, side: KNIcon.side(for: 17) * u, color: kn.textSecond)
                 .frame(width: 44 * u, height: 44 * u)
                 .background { Circle().fill(s.hover || s.pressed ? kn.relief : .clear) }
@@ -238,7 +238,7 @@ struct PhoneBar: View {
     }
 
     private func item(_ icon: KN.Icon, _ short: String, _ full: String, _ run: @escaping () -> Void) -> some View {
-        KNPressable(action: run, radius: 9 * u) { s in
+        KNPressable(action: run, radius: 9 * u, name: full) { s in
             VStack(spacing: 3 * u) {
                 KNIcon(icon, side: KNIcon.side(for: 16) * u, color: kn.textSecond)
                 KNText(short, .body(14, weight: 550), color: kn.textSecond, maxLines: 1)
@@ -573,7 +573,7 @@ struct PhoneActions: View {
 struct ProfileChooser: View {
     let profile: HomeHero.ProfileChoice
     var body: some View {
-        KNChoice(label: Ecran.link("home.profileLabel"), options: Profile.allCases.map { .init(id: $0, title: $0.label) }, selection: profile.selection, choose: profile.choose)
+        KNChoice(label: Ecran.link("home.profileLabel"), options: Profile.allCases.map { .init(id: $0, title: $0.label) }, selection: profile.selection, wraps: true, choose: profile.choose)
     }
 }
 

@@ -45,6 +45,8 @@ struct KNPressable<Label: View>: View {
     let action: () -> Void
     var radius: CGFloat = KN.Radius.control
     var focusGap: CGFloat = KN.Size.focusGap
+    /// Son nom, pour l'essai qui vérifie que chaque bouton se touche.
+    var name = ""
     @ViewBuilder let label: (KNPress) -> Label
     @State private var hover = false
     @FocusState private var focused: Bool
@@ -61,6 +63,9 @@ struct KNPressable<Label: View>: View {
             .knDeckTarget(radius: radius, gap: focusGap, press: action)
             #if !os(tvOS)
             .onHover { hover = $0 }
+            #endif
+            #if DEBUG && os(iOS)
+            .modifier(KNTouchSpot(name: name))
             #endif
     }
 
@@ -80,6 +85,39 @@ struct KNPressable<Label: View>: View {
 /// Un contour seul, de cette couleur, même posé sur l'image.
 private struct KNOutlineKey: EnvironmentKey { static let defaultValue: Color? = nil }
 extension EnvironmentValues { var knOutline: Color? { get { self[KNOutlineKey.self] } set { self[KNOutlineKey.self] = newValue } } }
+
+/// Au téléphone : le texte d'un bouton de toute la largeur passe à la ligne plutôt que d'être coupé.
+private struct KNButtonWrapsKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues { var knButtonWraps: Bool { get { self[KNButtonWrapsKey.self] } set { self[KNButtonWrapsKey.self] = newValue } } }
+
+#if DEBUG && os(iOS)
+/// Vitrine : où sont les boutons, pour l'essai qui vérifie que chacun est entier et se touche.
+@MainActor final class KNTouchSpots {
+    static let shared = KNTouchSpots()
+    /// Seulement pendant l'essai.
+    var on = false
+    var spots: [UUID: (name: String, frame: CGRect)] = [:]
+}
+private struct KNTouchSpot: ViewModifier {
+    let name: String
+    @State private var id = UUID()
+    @Environment(\.knDefaultKeys) private var front
+    func body(content: Content) -> some View {
+        if KNTouchSpots.shared.on {
+            content.background {
+                GeometryReader { g in
+                    let f = g.frame(in: .global)
+                    Color.clear
+                        .onChange(of: f, initial: true) { _, f in put(front ? f : nil) }
+                        .onChange(of: front) { _, on in put(on ? f : nil) }
+                }
+            }
+            .onDisappear { put(nil) }
+        } else { content }
+    }
+    private func put(_ f: CGRect?) { KNTouchSpots.shared.spots[id] = f.map { (name, $0) } }
+}
+#endif
 
 struct KNButton: View {
     enum Kind { case primary, outline, bare }
@@ -108,6 +146,7 @@ struct KNButton: View {
     @Environment(\.knUnit) private var u
     @Environment(\.knOutline) private var outline
     @Environment(\.knWide) private var fills
+    @Environment(\.knButtonWraps) private var wraps
 
     init(_ title: String, icon: KN.Icon? = nil, trailing: KN.Icon? = nil, kind: Kind = .outline, size: Size = .regular,
          key: String? = nil, padding: CGFloat? = nil, fontSize: CGFloat? = nil, height: CGFloat? = nil, iconScale: CGFloat = 1, wide: Bool = false, tint: Color? = nil, action: @escaping () -> Void) {
@@ -131,16 +170,17 @@ struct KNButton: View {
     private var tall: CGFloat { height ?? (size == .large ? KN.Size.buttonLargeHeight : KN.Size.buttonHeight) }
 
     var body: some View {
-        KNPressable(action: action) { s in
+        let flows = wraps && wide
+        KNPressable(action: action, name: title) { s in
             HStack(spacing: text * 0.55 * u) {
                 if let icon { KNIcon(icon, side: KNIcon.side(for: text) * iconScale * u, color: ink(s)) }
-                KNText(title, .custom(text, weight: kind == .bare ? 550 : 600), color: ink(s), maxLines: 1)
+                KNText(title, .custom(text, weight: kind == .bare ? 550 : 600), color: ink(s), wrap: .balance, maxLines: flows ? nil : 1, align: flows ? .center : .leading)
                     // Un aplat suffit à son texte.
                     .environment(\.knTextShadowOff, kind == .primary)
                 if let key { KNKey(key).padding(.leading, 2 * u) }
                 if let trailing { KNIcon(trailing, side: KNIcon.side(for: text * (size == .small ? 0.9 : 1)) * u, color: ink(s)) }
             }
-            .padding(.horizontal, side * u)
+            .padding(.horizontal, side * u).padding(.vertical, flows ? 6 * u : 0)
             .frame(maxWidth: wide || fills ? .infinity : nil, minHeight: tall * u)
             .background { ground(s) }
         }
@@ -200,7 +240,7 @@ struct KNIconButton: View {
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
-        KNPressable(action: action, radius: KN.Radius.group * u) { s in
+        KNPressable(action: action, radius: KN.Radius.group * u, name: label) { s in
             KNIcon(icon, side: picto * u, color: s.hover ? kn.text : kn.textSecond)
                 .frame(width: side * u, height: side * u)
                 .background { RoundedRectangle(cornerRadius: KN.Radius.group * u, style: .circular).fill(s.hover || s.pressed ? kn.text.opacity(s.pressed ? KN.Mix.press : KN.Mix.hover) : .clear) }
@@ -289,6 +329,8 @@ struct KNChoice<ID: Hashable>: View {
     var strikes = false
     /// Au téléphone : toute la largeur, sur deux lignes s'il le faut.
     var narrow = false
+    /// Trop large, il passe sur deux rangées.
+    var wraps = false
     let choose: (ID) -> Void
     @Namespace private var space
     @FocusState private var focused: ID?
@@ -297,7 +339,7 @@ struct KNChoice<ID: Hashable>: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
-        KNShareRow(shrinks: narrow) {
+        KNShareRow(wraps: wraps, shrinks: narrow) {
             ForEach(options) { o in
                 Item(title: o.title, on: o.id == selection, padding: padding, struck: strikes && !o.enabled, narrow: narrow) { choose(o.id) }
                     .background {
@@ -342,7 +384,7 @@ struct KNChoice<ID: Hashable>: View {
         @Environment(\.kn) private var kn
         @Environment(\.knUnit) private var u
         var body: some View {
-            KNPressable(action: action, radius: KN.Radius.control * u) { s in
+            KNPressable(action: action, radius: KN.Radius.control * u, name: title) { s in
                 KNText(title, narrow ? .custom(14.5, weight: 550, leading: 1.15) : KNStyle(KN.Text.choice), color: !s.enabled ? kn.faint : on || s.hover ? kn.text : kn.muted, maxLines: narrow ? nil : 1, align: narrow ? .center : .leading)
                     .overlay { if struck { kn.faint.frame(height: 1).offset(y: u) } }
                     .padding(.horizontal, padding * u)

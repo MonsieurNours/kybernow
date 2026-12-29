@@ -107,12 +107,15 @@ struct KNTextLayout {
     static let cuts = KNCuts()
     #endif
 
-    init(_ string: NSAttributedString, style: KNStyle, width available: CGFloat?, wrap: Wrap, maxLines: Int?) {
-        lineHeight = style.line
+    init(_ asked: NSAttributedString, style: KNStyle, width available: CGFloat?, wrap: Wrap, maxLines: Int?) {
+        // Un mot plus large que la place : tout le texte rapetisse, plutôt que de le couper.
+        let k = wrap == .none ? 1 : available.map { Self.fit(asked, $0) } ?? 1
+        let string = k < 1 ? Self.scaled(asked, k) : asked
+        lineHeight = style.line * k
         // Comme Chrome : montée et descente arrondies au point, demi-interligne arrondi vers le bas.
         let f = style.font()
-        let up = CTFontGetAscent(f).rounded(), down = CTFontGetDescent(f).rounded()
-        baseline = ((style.line - up - down) / 2).rounded(.down) + up
+        let up = (CTFontGetAscent(f) * k).rounded(), down = (CTFontGetDescent(f) * k).rounded()
+        baseline = ((lineHeight - up - down) / 2).rounded(.down) + up
 
         let whole = CTLineCreateWithAttributedString(string)
         let full = CTLineGetTypographicBounds(whole, nil, nil, nil)
@@ -154,7 +157,49 @@ struct KNTextLayout {
             }
         }
         lines = out
-        size = CGSize(width: out.map(\.width).max() ?? 0, height: CGFloat(out.count) * style.line)
+        size = CGSize(width: out.map(\.width).max() ?? 0, height: CGFloat(out.count) * lineHeight)
+        #if DEBUG
+        if wrap != .none, available != nil, out.count > 1, !hasBreak, Self.broken(string, Self.breaks(string, width: available!)) != nil { isCut = true }
+        #endif
+    }
+
+    /// Le premier mot qu'une fin de ligne coupe en deux : ses lettres de part et d'autre.
+    private static func broken(_ s: NSAttributedString, _ lines: [NSRange]) -> NSRange? {
+        let text = s.string as NSString
+        // Le chinois et le japonais passent à la ligne entre deux signes.
+        func inWord(_ i: Int) -> Bool { let c = text.character(at: i); return c < 0x2E80 && Unicode.Scalar(c).map { CharacterSet.alphanumerics.contains($0) } ?? false }
+        for r in lines.dropLast() {
+            let at = r.location + r.length
+            guard r.length > 0, at < text.length, inWord(at - 1), inWord(at) else { continue }
+            var from = at - 1, to = at
+            while from > 0, inWord(from - 1) { from -= 1 }
+            while to + 1 < text.length, inWord(to + 1) { to += 1 }
+            return NSRange(location: from, length: to - from + 1)
+        }
+        return nil
+    }
+
+    /// De combien rapetisser pour qu'aucun mot ne soit coupé ; jamais sous la moitié.
+    private static func fit(_ s: NSAttributedString, _ width: CGFloat) -> CGFloat {
+        guard width > 1, CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(s), nil, nil, nil)) > width + 0.5 else { return 1 }
+        var k: CGFloat = 1, now = s
+        while k > 0.5, let word = broken(now, breaks(now, width: width)) {
+            // Une ponctuation collée au mot (« ordinateur. ») prend aussi sa place.
+            k = max(0.5, k * min(0.97, 0.98 * width / line(now, word).width))
+            now = scaled(s, k)
+        }
+        return k
+    }
+
+    private static func scaled(_ s: NSAttributedString, _ k: CGFloat) -> NSAttributedString {
+        let out = NSMutableAttributedString(attributedString: s), all = NSRange(location: 0, length: s.length)
+        s.enumerateAttributes(in: all) { a, r, _ in
+            let font = NSAttributedString.Key(kCTFontAttributeName as String), kern = NSAttributedString.Key(kCTKernAttributeName as String)
+            if let f = a[font] { let f = f as! CTFont; out.addAttribute(font, value: CTFontCreateCopyWithAttributes(f, CTFontGetSize(f) * k, nil, nil), range: r) }
+            if let n = a[kern] as? CGFloat { out.addAttribute(kern, value: n * k, range: r) }
+            if let t = a[thickened] as? CGFloat { out.addAttribute(thickened, value: t * k, range: r) }
+        }
+        return out
     }
 
     private static func line(_ s: NSAttributedString, _ r: NSRange) -> Line {
@@ -188,7 +233,9 @@ struct KNTextLayout {
         var lo: CGFloat = 0, hi = w
         while hi - lo > 1 {
             let mid = (lo + hi) / 2
-            if breaks(s, width: mid).count > greedy.count { lo = mid } else { hi = mid }
+            let tried = breaks(s, width: mid)
+            // Plus étroit qu'un mot, elle le couperait.
+            if tried.count > greedy.count || broken(s, tried) != nil { lo = mid } else { hi = mid }
         }
         var b = breaks(s, width: hi)
         guard b.count == greedy.count else { return greedy }

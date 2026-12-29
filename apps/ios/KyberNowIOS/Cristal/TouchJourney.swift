@@ -521,13 +521,15 @@ struct TouchWelcome: View {
     private var lying: Bool { layout.form == .lying }
 
     var body: some View {
-        let page = welcome.page
+        let page = welcome.page, skip = t(page == .computer ? "common.later" : "welcome.skip")
         ZStack(alignment: .topLeading) {
             KNPage(id: page, back: false) { p in content(p) }
-            KNLogo(size: phone ? 20 : lying ? 19 : 25)
+            // Le nom rapetisse avant de toucher « Passer ».
+            ViewThatFits(in: .horizontal) { KNLogo(size: phone ? 20 : lying ? 19 : 25); KNLogo(size: 16); KNLogo(size: 12) }
+                .frame(maxWidth: phone ? layout.width - (44 + 26) * u - KNText.width(skip, .custom(15, weight: 550)) * u : nil, alignment: .leading)
                 .padding(.leading, phone ? (layout.size.width - layout.width) / 2 + 22 * u : layout.point(lying ? 52 : 40, 0).x)
                 .padding(.top, layout.point(0, phone ? 60 : lying ? 24 : layout.form == .tabletUp ? 66 : 36).y)
-            KNButton(t(page == .computer ? "common.later" : "welcome.skip"), kind: .bare) { welcome.finish() }.keyboardShortcut(.cancelAction).fixedSize()
+            KNButton(skip, kind: .bare) { welcome.finish() }.keyboardShortcut(.cancelAction).fixedSize()
                 .padding(.trailing, phone ? (layout.size.width - layout.width) / 2 + 8 * u : max(layout.insets.trailing, 0) + 12 * u)
                 .padding(.top, layout.point(0, phone ? 48 : lying ? 10 : layout.form == .tabletUp ? 56 : 24).y)
                 .frame(maxWidth: .infinity, alignment: .trailing)

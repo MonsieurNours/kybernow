@@ -29,6 +29,45 @@ enum TouchVitrine {
     /// La vitrine est demandée : l'app part sur son modèle de démonstration, vide.
     nonisolated static let on = env["KYBERNOW_VITRINE"] != nil || env["KYBERNOW_VITRINE_SUITE"] != nil
     private static var data: VitrineData!
+    /// Un écran d'une autre taille (« 375x667 »), sans simulateur de plus.
+    nonisolated static let size: CGSize? = {
+        let n = (env["KYBERNOW_VITRINE_PLACE"] ?? "").split(separator: "x").compactMap { Double($0) }
+        return n.count == 2 ? CGSize(width: n[0], height: n[1]) : nil
+    }()
+
+    /// Ce qu'un doigt n'atteint pas : hors de l'écran sans défilement, trop petit, ou sous un autre bouton.
+    private static func unreachable(_ app: AppModel) -> [String] {
+        guard let w = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return [] }
+        let screen = CGRect(origin: .zero, size: size ?? w.bounds.size)
+        var scrolls: [(seen: CGRect, all: CGRect)] = []
+        func walk(_ v: UIView) {
+            if let s = v as? UIScrollView, !s.isHidden, s.bounds.width > 40 {
+                scrolls.append((s.convert(s.bounds, to: w).intersection(screen), s.convert(CGRect(origin: .zero, size: s.contentSize), to: w)))
+            }
+            v.subviews.forEach(walk)
+        }
+        walk(w)
+        var out: [String] = [], seen: [(String, CGRect)] = []
+        for (name, f) in KNTouchSpots.shared.spots.values.sorted(by: { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }) where f.width > 0.5 && !name.isEmpty {
+            func line(_ why: String) { out.append("bouton\t\(why)\t\(name)\t\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width))x\(Int(f.height))") }
+            let own = scrolls.filter { $0.all.insetBy(dx: -1, dy: -1).contains(f) }.min { $0.all.height < $1.all.height }
+            if let own, own.seen.height >= min(44, f.height) {
+                // Il défile jusque dans la partie vue ; une rangée de titres se fait aussi glisser de côté.
+                if own.all.width <= own.seen.width + 1, f.minX < screen.minX - 1 || f.maxX > screen.maxX + 1 { line("sort") }
+                let now = f.intersection(own.seen)
+                if !now.isNull, now.height > 4 { seen.append((name, now)) }
+            } else {
+                if !screen.insetBy(dx: -1, dy: -1).contains(f) { line("sort") }
+                seen.append((name, f))
+            }
+            if f.height < 40 || f.width < 40 { line("petit") }
+        }
+        for i in seen.indices { for j in seen.indices where j > i {
+            let c = seen[i].1.intersection(seen[j].1)
+            if !c.isNull, c.width > 4, c.height > 4, !seen[i].1.contains(seen[j].1), !seen[j].1.contains(seen[i].1) { out.append("bouton\tcouvre\t\(seen[i].0)\t\(seen[j].0)") }
+        } }
+        return out
+    }
 
     static func run(_ app: AppModel) {
         guard let d = VitrineData(env["KYBERNOW_VITRINE_DONNEES"], images: env["KYBERNOW_VITRINE_IMAGES"], lang: LanguageChoice.effective) else {
@@ -37,6 +76,7 @@ enum TouchVitrine {
         }
         data = d
         Available.everything = true
+        KNTouchSpots.shared.on = env["KYBERNOW_VITRINE_BOUTONS"] != nil
         app.launched = true
         app.stage.still = true
         // Rien ne glisse ni ne s'efface pendant une photographie.
@@ -87,7 +127,7 @@ enum TouchVitrine {
         app.vitrineTurned = false
         app.vitrineTurned = await !turn(s.ecran)
         try? await Task.sleep(for: .milliseconds(Double(env["KYBERNOW_VITRINE_ATTENTE"] ?? "") ?? Double(wait)))
-        if let p = s.pret { FileManager.default.createFile(atPath: p, contents: Data(((app.vitrineTurned ? ["tournee"] : []) + KNTextLayout.cuts.take().map { "coupe\t" + $0 }).joined(separator: "\n").utf8)) }
+        if let p = s.pret { FileManager.default.createFile(atPath: p, contents: Data(((app.vitrineTurned ? ["tournee"] : []) + KNTextLayout.cuts.take().map { "coupe\t" + $0 } + (KNTouchSpots.shared.on ? ["boutons\t\(KNTouchSpots.shared.spots.count)"] + unreachable(app) : [])).joined(separator: "\n").utf8)) }
         return true
     }
 

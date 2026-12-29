@@ -30,10 +30,13 @@ struct TouchLayout: Equatable {
     let insets: EdgeInsets
     let form: Form
     let unit: CGFloat
+    /// Le texte est bien plus grand que d'ordinaire : la page garde sa place pour lui.
+    let large: Bool
 
     init(size: CGSize, insets: EdgeInsets, textScale: CGFloat = 1) {
         self.size = size
         self.insets = insets
+        large = textScale >= 1.4
         // La place, en points de texte ordinaire.
         let w = size.width / textScale, h = size.height / textScale
         func fit(_ rw: CGFloat, _ rh: CGFloat) -> CGFloat { min(w / rw, h / rh) }
@@ -49,7 +52,8 @@ struct TouchLayout: Equatable {
             unit = min(1.3, max(0.9, fit(844, 390))) * textScale
         } else {
             form = .phone
-            unit = min(1.2, max(0.82, w / 390)) * textScale
+            // Il reste toujours 220 points des maquettes de large : au-delà, plus aucune phrase ne tiendrait.
+            unit = min(min(1.2, max(0.82, w / 390)) * textScale, max(size.width / 220, 0.82))
         }
     }
 
@@ -96,6 +100,15 @@ struct TouchLayout: Equatable {
         // Sur téléphone, le milieu est celui de l'écran.
         let p = point(b.x, b.y)
         return .init(x: form == .phone ? size.width / 2 : p.x, y: p.y, side: b.side * unit)
+    }
+
+    /// Un texte de hauteur `h`, sous le bloc et trop long pour l'écran : il remonte, et le bloc
+    /// rapetisse avec lui, puis s'en va. `above` : le plus haut où il peut commencer.
+    func lifted(_ p: CrystalBlock.Place, top: CGFloat, needs h: CGFloat, above: CGFloat, bottom: CGFloat) -> (top: CGFloat, place: CrystalBlock.Place) {
+        let over = top + h - bottom
+        guard over > 1, top > above else { return (top, p) }
+        let y = max(above, top - over), k = (y - above) / (top - above)
+        return (y, k < 0.35 ? away : .init(x: p.x, y: above + (p.y - above) * k, side: p.side * k))
     }
 
     /// Le cadre d'un moment du prêt (maquettes : `.h-col`).
