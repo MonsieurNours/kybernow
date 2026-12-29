@@ -142,11 +142,11 @@ The person at the computer has the same gestures in the Station's icon. Whoever 
 | Station | The display | Windows at the end |
 |---|---|---|
 | Mac | yes: `CGVirtualDisplay`, the Mac's displays are kept | put back in place, through the accessibility permission the Station already has |
-| Windows | yes: SudoVDA. With no session running it is its first display, so the two known defects of later displays do not affect it. During a session it goes through Windows Graphics Capture and the enlarged pointer, as with several displays | put back in place |
-| Linux, GNOME and KDE | yes: the display agent can keep the others | they come back to the remaining displays; **the desktop picks the place**, a program may not do so under Wayland |
+| Windows | yes, outside a session: SudoVDA. It is then its first display, and the two known defects of later displays do not affect it. A session that starts removes it | put back in place |
+| Linux, GNOME and KDE | yes, outside a session: the display agent keeps the others, which slide together when it is on the left | they come back to the remaining displays; **the desktop picks the place**, a program may not do so under Wayland |
 | Linux, Sway and Hyprland | yes | by workspace, chosen by the compositor |
 
-To check before announcing it: placing the display on the left under GNOME and KDE without moving the others; creating a SudoVDA display during a session without rebuilding its own. A system that cannot do it does not announce the feature.
+To check before announcing it: its place on the left under GNOME and KDE, and a SudoVDA display next to real ones. A system that cannot do it does not announce the feature.
 
 ### No window moves
 
@@ -175,7 +175,7 @@ When a display arrives or leaves, the system sometimes shifts windows that were 
 
 | With | What happens |
 |---|---|
-| Session of the device that asked for it | it goes on; in full screen, pushing the pointer against the edge moves it across |
+| Session of the device that asked for it | Mac Station: it goes on; in full screen, pushing the pointer against the edge moves it across |
 | Another device opens a session | the extra display is removed first: the newcomer has not accepted it |
 | End of that session | the extra display stops with it if it was asked from it |
 | Session with several displays | possible while a virtual display is free |

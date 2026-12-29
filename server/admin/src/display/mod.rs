@@ -47,7 +47,9 @@ pub fn mac_agent_path() -> Option<std::path::PathBuf> {
 }
 #[cfg(target_os = "linux")]
 mod linux;
-#[allow(dead_code)] // branché avec l'écran en plus sous Windows
+#[cfg(windows)]
+pub mod beside;
+#[cfg_attr(not(windows), allow(dead_code))]
 pub mod places;
 #[cfg(windows)]
 pub mod pointer;
@@ -3180,6 +3182,7 @@ mod windows {
         watch: watch::Watch,
         /// Captures WGC en cours (voir `WgcRun`).
         wgc: Mutex<Option<WgcRun>>,
+        extra: Mutex<Option<beside::Run>>,
     }
 
     /// Captures WGC d'une session : le repère lu par txproto, et le fichier
@@ -3272,7 +3275,8 @@ mod windows {
 
     impl WinBackend {
         pub fn new(data_dir: PathBuf) -> Self {
-            Self { watch: watch::Watch::new(&data_dir), data_dir, device: Mutex::new(None), wgc: Mutex::new(None) }
+            let _ = beside::forget(&data_dir);
+            Self { watch: watch::Watch::new(&data_dir), data_dir, device: Mutex::new(None), wgc: Mutex::new(None), extra: Mutex::new(None) }
         }
 
         fn with_device<T>(&self, f: impl FnOnce(&sudovda::Device) -> Result<T>) -> Result<T> {
@@ -3502,6 +3506,21 @@ mod windows {
         }
         fn observe(&self) -> Option<Observed> {
             self.watch.observe(&self.data_dir)
+        }
+        /// Pas pendant une session : les écrans créés après le premier ont deux
+        /// défauts connus (docs/multi-ecrans.md).
+        fn extends(&self) -> extra::Extends {
+            extra::Extends::Alone
+        }
+        fn extend(&self, ask: &extra::Ask) -> Result<extra::Extra> {
+            self.retract()?;
+            let (run, made) = beside::Run::start(&self.data_dir, ask)?;
+            *self.extra.lock().unwrap() = Some(run);
+            Ok(made)
+        }
+        fn retract(&self) -> Result<()> {
+            let run = self.extra.lock().unwrap().take();
+            run.map_or(Ok(()), beside::Run::leave)
         }
         fn known_sizes(&self, built: Mode) -> Vec<(u32, u32)> {
             super::sudovda_sizes(built)

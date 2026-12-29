@@ -324,6 +324,16 @@ enum AgentAction {
         #[arg(long = "extra", allow_hyphen_values = true)]
         extra: Vec<String>,
     },
+    /// L'écran en plus (docs/ecran-en-plus.md) : le place, puis garde les
+    /// fenêtres à leur place jusqu'à son retrait.
+    Beside {
+        #[arg(long)]
+        dir: PathBuf,
+        #[arg(long)]
+        token: String,
+        #[arg(long)]
+        left: bool,
+    },
     /// Veille de l'app au premier plan (plein écran, jeu) pendant une session.
     Foreground {
         #[arg(long)]
@@ -547,6 +557,15 @@ fn display_agent(action: AgentAction) -> Result<()> {
             anyhow::bail!("réservé à Windows");
         }
     }
+    if let AgentAction::Beside { dir, token, left } = &action {
+        #[cfg(windows)]
+        return display::beside::run_agent(dir, token, *left);
+        #[cfg(not(windows))]
+        {
+            let _ = (dir, token, left);
+            anyhow::bail!("réservé à Windows");
+        }
+    }
     #[cfg(windows)]
     let (out, result) = match action {
         AgentAction::Isolate { luid_low, luid_high, target, width, height, refresh, out } => {
@@ -613,7 +632,7 @@ fn display_agent(action: AgentAction) -> Result<()> {
         AgentAction::Idle { out } => (out, lend_agent::idle()),
         AgentAction::Lock { out } => (out, lend_agent::lock()),
         AgentAction::Whoami { out } => (out, lend_agent::whoami()),
-        AgentAction::Foreground { .. } | AgentAction::Watch { .. } | AgentAction::WgcCapture { .. } => unreachable!(),
+        AgentAction::Foreground { .. } | AgentAction::Watch { .. } | AgentAction::Beside { .. } | AgentAction::WgcCapture { .. } => unreachable!(),
     };
     #[cfg(not(windows))]
     let (out, result): (PathBuf, Result<serde_json::Value>) = match action {
@@ -642,7 +661,7 @@ fn display_agent(action: AgentAction) -> Result<()> {
         AgentAction::Close { uri, pid, exe, out } => (out, launch::agent_close(uri.as_deref(), pid, exe.as_deref())),
         AgentAction::Title { id, out } => (out, launch::agent_title(&id)),
         AgentAction::Window { dir, front, out } => (out, launch::agent_window(&dir, front)),
-        AgentAction::Foreground { .. } | AgentAction::Watch { .. } | AgentAction::WgcCapture { .. } => unreachable!(),
+        AgentAction::Foreground { .. } | AgentAction::Watch { .. } | AgentAction::Beside { .. } | AgentAction::WgcCapture { .. } => unreachable!(),
     };
     let value = match result {
         Ok(v) => v,

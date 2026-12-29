@@ -142,11 +142,11 @@ La personne devant l'ordinateur a les mêmes gestes dans l'icône de la Station.
 | Station | L'écran | Fenêtres à la fin |
 |---|---|---|
 | Mac | oui : `CGVirtualDisplay`, les écrans du Mac gardés | remises à leur place, par l'accessibilité que la Station a déjà |
-| Windows | oui : SudoVDA. Sans session en cours, c'est son premier écran : les deux défauts connus des écrans suivants ne le touchent pas. Pendant une session, il passe par la capture de fenêtres graphiques et le pointeur agrandi, comme en multi-écrans | remises à leur place |
-| Linux, GNOME et KDE | oui : l'agent des écrans sait garder les autres | elles reviennent sur les écrans restants ; **le bureau choisit la place**, un programme n'a pas ce droit sous Wayland |
+| Windows | oui, hors d'une session : SudoVDA. C'est alors son premier écran, et les deux défauts connus des écrans suivants ne le touchent pas. Une session qui commence le retire | remises à leur place |
+| Linux, GNOME et KDE | oui, hors d'une session : l'agent des écrans garde les autres, qui glissent ensemble quand il est à gauche | elles reviennent sur les écrans restants ; **le bureau choisit la place**, un programme n'a pas ce droit sous Wayland |
 | Linux, Sway et Hyprland | oui | par bureau, choisies par le compositeur |
 
-À vérifier avant de l'annoncer : placer l'écran à gauche sous GNOME et KDE sans déplacer les autres ; créer un écran SudoVDA pendant une session sans refaire les siens. Un système qui n'y arrive pas n'annonce pas la fonction.
+À vérifier avant de l'annoncer : la place à gauche sous GNOME et KDE, et un écran SudoVDA à côté de vrais écrans. Un système qui n'y arrive pas n'annonce pas la fonction.
 
 ### Aucune fenêtre ne bouge
 
@@ -175,7 +175,7 @@ Quand un écran arrive ou part, le système recale parfois des fenêtres qui n'�
 
 | Avec | Ce qui se passe |
 |---|---|
-| Session de l'appareil qui l'a demandé | elle continue ; en plein écran, pousser le pointeur contre le bord le fait passer |
+| Session de l'appareil qui l'a demandé | Station Mac : elle continue ; en plein écran, pousser le pointeur contre le bord le fait passer |
 | Un autre appareil ouvre une session | l'écran en plus se retire d'abord : il n'a pas été accepté par celui qui arrive |
 | Fin de cette session | l'écran en plus s'arrête avec elle s'il a été demandé depuis elle |
 | Session à plusieurs écrans | possible tant qu'il reste un écran virtuel libre |

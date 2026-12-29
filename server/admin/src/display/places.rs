@@ -24,10 +24,10 @@ pub struct Rect {
 }
 
 impl Rect {
-    fn center(&self) -> (i32, i32) {
+    pub fn center(&self) -> (i32, i32) {
         (self.x + self.w / 2, self.y + self.h / 2)
     }
-    fn holds(&self, (x, y): (i32, i32)) -> bool {
+    pub fn holds(&self, (x, y): (i32, i32)) -> bool {
         x >= self.x && x < self.x + self.w && y >= self.y && y < self.y + self.h
     }
 }
@@ -87,6 +87,26 @@ fn to_restore(before: &Places, now: &Places, hers: &HashSet<isize>, screens: &[R
         moved && !full && !hers.contains(id) && screens.iter().any(|s| s.holds(home.rect.center()))
     };
     before.iter().filter(wanted).map(|(id, p)| (*id, *p)).collect()
+}
+
+/// Où poser un écran de taille `w` × `h` collé à gauche ou à droite des
+/// `others` : contre le plus à gauche (ou à droite), centré sur lui en hauteur,
+/// pour que le pointeur passe au milieu de l'un comme de l'autre. Deux écrans
+/// l'un sur l'autre : à côté du principal, celui qui est en (0, 0).
+pub fn beside(others: &[Rect], (w, h): (i32, i32), left: bool) -> (i32, i32) {
+    let edge = |o: &Rect| if left { -o.x } else { o.x + o.w };
+    let Some(far) = others.iter().map(edge).max() else { return (0, 0) };
+    let next = others.iter().filter(|o| edge(o) == far).max_by_key(|o| (o.x, o.y) == (0, 0));
+    (if left { -far - w } else { far }, next.map_or(0, |o| o.y + (o.h - h) / 2))
+}
+
+/// L'écran contre lequel `extra` est posé, sinon n'importe lequel.
+pub fn next_to(extra: Rect, others: &[Rect]) -> Option<Rect> {
+    let shared = |r: &Rect| {
+        let touches = r.x == extra.x + extra.w || r.x + r.w == extra.x;
+        if touches { (r.y + r.h).min(extra.y + extra.h) - r.y.max(extra.y) } else { i32::MIN }
+    };
+    others.iter().copied().max_by_key(shared)
 }
 
 /// Avant le retrait de l'écran `extra` : ses fenêtres reviennent à leur
@@ -274,6 +294,17 @@ mod tests {
         assert_eq!(settle(&mut desk, &homes.into_iter().collect()), 3);
         assert_eq!(desk.windows, homes.into_iter().collect());
         assert!(!desk.put.contains(&4), "on ne touche pas à ce qui n'a pas bougé");
+    }
+
+    #[test]
+    fn la_place_de_l_ecran_en_plus() {
+        assert_eq!(beside(&[MAIN], (2752, 2064), false), (2560, -312));
+        assert_eq!(beside(&[MAIN], (2752, 2064), true), (-2752, -312));
+        assert_eq!(beside(&[MAIN, SIDE], (1920, 1200), false), (4480, -60), "contre le plus à droite");
+        let above = Rect { y: -1440, ..MAIN };
+        assert_eq!(beside(&[above, MAIN], (1920, 1200), true), (-1920, 120), "à côté du principal");
+        assert_eq!(next_to(IPAD, &[MAIN, SIDE]), Some(SIDE));
+        assert_eq!(next_to(IPAD, &[]), None);
     }
 
     #[test]
