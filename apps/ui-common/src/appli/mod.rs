@@ -247,6 +247,8 @@ pub enum Event {
 }
 
 /// Assez de titres pour remplir l'écran, et pas plus d'une image à la fois.
+/// Un titre demandé sur un ordinateur éteint s'ouvre au réveil, pas plus tard que cela.
+const PLANNED: f64 = 120_000.0;
 const PIECE: usize = 60;
 
 /// Un glissement en cours sur l'accueil d'une télé ou d'une console.
@@ -437,6 +439,7 @@ pub struct Ui {
     last: Vec<usize>,
     wake: Wake,
     planned: Option<String>,
+    planned_at: f64,
     /// Le titre que l'on ouvre.
     title: Option<String>,
     /// Le nom de ce que l'on joint, quand ce n'est pas l'ordinateur montré.
@@ -556,6 +559,7 @@ impl Ui {
             last: vec![0; lists],
             wake: Wake::None,
             planned: None,
+            planned_at: 0.0,
             title: None,
             called: None,
             steps: Steps::new(Route::Computer, false),
@@ -667,7 +671,7 @@ impl Ui {
         self.world.legible();
         match (&self.world.notice, self.is_open(Kind::Notice)) {
             (Some(n), open) => {
-                let careful = matches!(n, Notice::Question { careful: true, .. });
+                let careful = matches!(n, Notice::Question { careful: true, .. } | Notice::Busy { .. });
                 self.last_notice = Some(n.clone());
                 if !open {
                     self.open(Kind::Notice, "");
@@ -985,7 +989,8 @@ impl Ui {
         self.sound("lamp");
         self.settle();
         self.say("ok", txv("link.titles.wake.done", &[("n", &self.machine().name.clone())]));
-        if let Some(t) = self.planned.take() {
+        // Demandé depuis plus de deux minutes, il ne part plus tout seul.
+        if let Some(t) = self.planned.take().filter(|_| self.now - self.planned_at < PLANNED) {
             self.later(900.0, Later::Launch(t));
         }
     }
@@ -1061,6 +1066,8 @@ impl Ui {
         let m = self.machine();
         // Un titre que l'on regarde seulement ne s'ouvre pas, et n'ouvre pas de session non plus.
         if title.is_some() && m.looks.is_some() { return }
+        // Prêté : un titre ne le reprend pas à l'ami. « Reprendre » le demande, avec son bouton.
+        if title.is_some() && matches!(m.state, State::Lent(_)) { return }
         // Aucun ordinateur : le premier pas est d'en ajouter un.
         if m.id.is_empty() {
             self.orders.push(Order::Page { name: "ajouter", value: String::new() });
@@ -1123,7 +1130,7 @@ impl Ui {
     }
 
     fn wake_up(&mut self, title: Option<String>) {
-        (self.wake, self.planned) = (Wake::Asked, title);
+        (self.wake, self.planned, self.planned_at) = (Wake::Asked, title, self.now);
         let id = self.machine().id.clone();
         self.orders.push(Order::Wake { machine: id });
         if self.desk() { self.want = Some(self.main().into()) } else { self.focus = "stop".into() }
@@ -1172,7 +1179,8 @@ impl Ui {
             self.close(kind);
         } else {
             self.open(kind, from);
-            self.want = Some(".sf.menu button".into());
+            // « Changer de compte » déconnecte aussitôt : le foyer va à « Gérer le compte ».
+            self.want = Some(if kind == Kind::Account { ".sf.menu [data-a=gerercompte]\n.sf.menu button" } else { ".sf.menu button" }.into());
         }
     }
     fn close(&mut self, kind: Kind) {
@@ -1498,6 +1506,8 @@ impl Ui {
             self.block.beam(0.0, 200.0);
             self.block.set_behind(1.0, 200.0);
             self.update(win, now);
+            // Ce geste passe l'ouverture ; il ne choisit rien.
+            return;
         }
         match e {
             Event::Finger(..) => {}
@@ -2094,7 +2104,7 @@ impl Ui {
         Home {
             computer: Computer { state: m.seen(self.wake), ..m.card() },
             role: m.role,
-            looks: m.looks.clone(),
+            looks: m.looks.clone().or_else(|| if let State::Lent(t) = &m.state { Some(t.clone()) } else { None }),
             profile: m.profile,
             shelf,
             only_apps: m.only_apps(),

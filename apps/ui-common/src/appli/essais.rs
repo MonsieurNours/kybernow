@@ -253,7 +253,7 @@ fn l_ouverture_part_du_bloc_eteint_et_n_arrete_personne() {
     b.wait(60.0);
     b.key(Key::Enter);
     b.wait(20.0);
-    assert!(b.there("[data-id=connect]") || b.ui.mode == Mode::Connecting);
+    assert!(b.there("[data-id=connect]") && b.ui.mode == Mode::Home, "ce geste passe l'ouverture, sans rien lancer");
 }
 
 /// À la télé, un champ se remplit à la croix ; Retour ferme le clavier sans rien changer.

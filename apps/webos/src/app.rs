@@ -3168,13 +3168,14 @@ impl App {
             return false;
         }
         self.watch_pending = None;
-        true
+        // Ailleurs entre-temps, ou une session ouverte : rien ne s'ouvre tout seul.
+        self.screen == Screen::Home && self.store.selected.as_deref() == Some(host) && self.session.is_none()
     }
 
     /// Un refus (`ShareError::text` du cœur : prêté, partage coupé, Station trop ancienne, texte d'Admin) : en avis
     /// bref, l'accueil reste tel quel.
     pub fn watch_failed(&mut self, host: &str, message: String) {
-        if self.watch_answered(host) {
+        if std::mem::take(&mut self.watch_pending).as_deref() == Some(host) {
             self.toast(message);
         }
     }

@@ -1584,6 +1584,8 @@ pub struct SessionUi {
     pub shortcuts: bool,
     pub shortcuts_reminded: bool,
     pub reminder: Option<(kybernow_ui::shortcuts::Reminder, Instant)>,
+    /// Une des trois premières sessions avec cet ordinateur : l'avis dit où est le menu.
+    pub first_steps: bool,
     /// La Station a redémarré pendant cette connexion : si l'image n'arrive toujours pas, l'échec le dit.
     pub restarted: bool,
     /// Les commandes de la 0.90 (`crystal_session`) tiennent cette session ; quelque chose d'ouvert prend les touches et le
@@ -1796,6 +1798,7 @@ impl SessionUi {
             shortcuts: false,
             shortcuts_reminded: false,
             reminder: None,
+            first_steps: false,
             restarted: false,
             crystal: false,
             held: false,
@@ -5455,13 +5458,14 @@ impl App {
             return false;
         }
         self.watch_pending = None;
-        true
+        // Ailleurs entre-temps, ou une session ouverte : rien ne s'ouvre tout seul.
+        self.screen == Screen::Home && self.store.selected.as_deref() == Some(host) && self.sessions.is_empty()
     }
 
     /// Un refus (`ShareError::text` du cœur : prêté, partage coupé, Station trop ancienne, texte d'Admin) : en avis
     /// bref, l'accueil reste tel quel.
     pub fn watch_failed(&mut self, host: &str, message: String) {
-        if self.watch_answered(host) {
+        if std::mem::take(&mut self.watch_pending).as_deref() == Some(host) {
             self.toast(message);
         }
     }
@@ -5948,6 +5952,8 @@ impl App {
             Some(Confirm::Remove { host, name }) => {
                 self.store.remove(&host);
                 self.live.remove(&host);
+                self.images.remove(&host);
+                Store::drop_images(&host, true);
                 self.desks.remove(&host);
                 self.lend_live.remove(&host);
                 self.lend_passwords.remove(&host);
@@ -7677,7 +7683,12 @@ impl App {
                 st.mbps = snap_mbps(st.mbps, st.codec == "pyrowave");
             }
             Setting::Display => st.display = pick(&["auto", "vsync", "immediate", "vrr"], i),
-            Setting::KeepImage => st.keep_last_image = !st.keep_last_image,
+            Setting::KeepImage => {
+                st.keep_last_image = !st.keep_last_image;
+                // Coupé : la dernière image s'efface tout de suite.
+                if !st.keep_last_image && self.image_is_last.remove(&h.id) == Some(true) { self.images.remove(&h.id); }
+                if !st.keep_last_image { Store::drop_images(&h.id, false) }
+            }
             Setting::Bitrate => {
                 let rates = bitrates(st.codec == "pyrowave");
                 st.mbps = rates[i.min(rates.len() - 1)];
