@@ -1,5 +1,10 @@
 package fr.leslignesclaires.kybernow.ui.home
 
+import fr.leslignesclaires.kybernow.ui.cristal.Notice
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -88,8 +93,17 @@ fun HomeView(state: HomeState, actions: HomeActions, block: HomeBlock?, modifier
                 else -> WideHome(stage.items, stage.at, a, form, bars, block, account = state.accounts.firstOrNull()?.name.orEmpty(), more = { menu = "plus" }, start = start, end = end, banner = banner)
             }
         }
+        HomeNotice(state.woken?.let { t.link("titles.wake.done", "n" to it) }, form, bars.top)
         Over(state, actions, item, form, bars, menu, { menu = it }, password, { password = it }, removing, { removing = it })
     }
+}
+
+/** Un avis bref : en haut au téléphone, au-dessus de la rangée du bas à la télé, en bas ailleurs. */
+@Composable
+internal fun BoxScope.HomeNotice(text: String?, form: Form, top: Dp) {
+    if (text == null) return
+    val at = when (form) { Form.Phone -> Modifier.align(Alignment.TopCenter).padding(top = top + 11.dp); Form.Tv -> Modifier.align(Alignment.BottomCenter).padding(bottom = 110.dp); else -> Modifier.align(Alignment.BottomCenter).padding(bottom = 28.dp) }
+    Notice(text, at.padding(horizontal = 16.dp), size = if (form == Form.Tv) 28f else 15f)
 }
 
 /** Les surfaces de l'accueil : menus, confirmation d'une mise à jour, mot de passe d'un ami. */

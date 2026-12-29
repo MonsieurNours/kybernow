@@ -272,7 +272,7 @@ fun ToggleFace(on: Boolean, enabled: Boolean = true, modifier: Modifier = Modifi
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 object FieldFonts {
     val text = FontFamily(Font(R.font.archivo, FontWeight(400), variationSettings = FontVariation.Settings(FontVariation.weight(400), FontVariation.width(100f))))
-    val mono = FontFamily(Font(R.font.martian_mono, FontWeight(400), variationSettings = FontVariation.Settings(FontVariation.weight(400))))
+    val mono = FontFamily(Font(R.font.martian_mono, FontWeight(400), variationSettings = FontVariation.Settings(FontVariation.weight(400), FontVariation.width(100f))))
 }
 
 /** Un champ de saisie. [error] : la raison, sous le champ, dont le contour devient rouge. */

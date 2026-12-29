@@ -1,21 +1,26 @@
 package fr.leslignesclaires.kybernow.session
 
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
 import android.app.Application
 import android.view.KeyEvent
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import fr.leslignesclaires.kybernow.FakeCore
-
 import fr.leslignesclaires.kybernow.core.FormFactor
 import fr.leslignesclaires.kybernow.core.HostInfo
 import fr.leslignesclaires.kybernow.core.Reply
@@ -79,11 +84,15 @@ class ReviewedSessionTest {
     fun `à la télé, une coupure garde le focus, menu ouvert compris`() {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val ui = fr.leslignesclaires.kybernow.FullSession(context, true, true).plainHost()
-        rule.setContent { fr.leslignesclaires.kybernow.ui.KnTheme(FormFactor.TV, motion = false) { SessionOverlay(ui) } }
+        lateinit var input: InputModeManager
+        rule.setContent { input = LocalInputModeManager.current; fr.leslignesclaires.kybernow.ui.KnTheme(FormFactor.TV, motion = false) { SessionOverlay(ui) } }
+        // La télécommande, pas le doigt : sans cela, rien ne prend le focus.
+        rule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
         rule.waitForIdle()
         ui.state.capsule.value = Capsule.Reconnecting(2, 5)
         rule.waitForIdle()
-        fun leave() = rule.onAllNodesWithText("Se déconnecter").let { it[it.fetchSemanticsNodes().size - 1] }
+        // Celui de la question, pas celui du menu resté dessous.
+        fun leave() = rule.onNode(hasText("Se déconnecter") and hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle)))
         leave().assertIsFocused()
         for (k in listOf(Key.DirectionDown, Key.DirectionLeft, Key.DirectionUp, Key.DirectionRight)) {
             rule.onRoot().performKeyInput { pressKey(k) }

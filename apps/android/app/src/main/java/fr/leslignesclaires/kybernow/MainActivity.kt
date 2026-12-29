@@ -432,7 +432,9 @@ class MainActivity : AppCompatActivity() {
      * l'accueil d'Android TV.
      */
     private fun handle(intent: Intent?) {
-        val data = intent?.data ?: return
+        val raw = intent?.data ?: return
+        // L'APK d'essai a son propre lien ; la suite ne lit que « kybernow://… ».
+        val data = if (raw.scheme == BuildConfig.LINK && BuildConfig.LINK != "kybernow") android.net.Uri.parse("kybernow" + raw.toString().removePrefix(BuildConfig.LINK)) else raw
         // `kybernow://compte?…` : le retour de la page de connexion du relais (comptes KyberNow), avant tout autre lien.
         if (Accounts.isCallback(data.toString())) {
             KyberNowApp.instance.accounts.finishSignIn(data.toString())
