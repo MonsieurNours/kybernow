@@ -12,10 +12,10 @@ index 393c779..eab6f92 100644
  [target.'cfg(unix)'.dependencies]
  libc = "0.2.153"
 diff --git a/kyproto/src/protocol/driver/input/reliable.rs b/kyproto/src/protocol/driver/input/reliable.rs
-index d35430b..c91f611 100644
+index d35430b..c10f3db 100644
 --- a/kyproto/src/protocol/driver/input/reliable.rs
 +++ b/kyproto/src/protocol/driver/input/reliable.rs
-@@ -23,21 +23,41 @@ use crate::protocol::{ProtocolError, ProtocolRecvDriver, ProtocolSendDriver};
+@@ -23,21 +23,42 @@ use crate::protocol::{ProtocolError, ProtocolRecvDriver, ProtocolSendDriver};
  use crate::router::{KyChannelRecv, KyChannelSend};
  
  use async_trait::async_trait;
@@ -25,19 +25,20 @@ index d35430b..c91f611 100644
 +use kymux_util::KyAsyncRead;
 +use tokio::io::AsyncReadExt;
 +
-+// KyberNow (0099): a gamepad's motions travel on a stream of their own. A
++// KyberNow (0099): a gamepad's motions (and a finger's slide) travel on a stream of their own. A
 +// stream delivers in order: when a packet of the main one is lost, everything
 +// after it waits for its retransmission. 250 motions per second there would
 +// make a button wait for a motion. Only a host that announced the
 +// `GamepadExtra` input type gets motions, so an older peer never sees this
 +// second stream; without any motion it is never opened.
 +
-+/// kynput's `InputType::GamepadExtra` and, in it, a `Motion`.
++/// kynput's `InputType::GamepadExtra` and, in it, a `Motion` and a `Slide`.
 +const GAMEPAD_EXTRA: u8 = 12;
 +const MOTION: u8 = 3;
++const SLIDE: u8 = 8;
 +
 +fn travels_apart(packet: &InputPacket) -> bool {
-+    packet.type_ == GAMEPAD_EXTRA && packet.payload.first() == Some(&MOTION)
++    packet.type_ == GAMEPAD_EXTRA && matches!(packet.payload.first(), Some(&(MOTION | SLIDE)))
 +}
  
  pub(crate) struct ReliableProtocolSendDriver {
@@ -59,7 +60,7 @@ index d35430b..c91f611 100644
          })
      }
  }
-@@ -48,32 +68,182 @@ impl ProtocolSendDriver for ReliableProtocolSendDriver {
+@@ -48,32 +69,183 @@ impl ProtocolSendDriver for ReliableProtocolSendDriver {
      type Packet = InputPacket;
  
      async fn send(&mut self, packet: InputPacket) -> Result<(), ProtocolError> {
@@ -200,7 +201,8 @@ index d35430b..c91f611 100644
 +    #[test]
 +    fn only_motions_travel_apart() {
 +        assert!(travels_apart(&packet(12, &[3, 0, 0, 0, 1])));
-+        // What a gamepad has, a finger, a button, a key.
++        assert!(travels_apart(&packet(12, &[8, 0, 0, 0, 1])));
++        // What a gamepad has, a finger put down, a button, a key.
 +        for p in [packet(12, &[1, 0]), packet(12, &[4, 0]), packet(12, &[]), packet(7, &[3, 0]), packet(0, &[3])] {
 +            assert!(!travels_apart(&p));
 +        }

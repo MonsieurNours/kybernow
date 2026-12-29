@@ -48,8 +48,8 @@ One more kynput input type, `GamepadExtra` (12), next to buttons, axes and rumbl
 
 1. On connection, the Station announces the best controller it creates and what goes through it (`Host`).
 2. After each plug, the app says what the controller has (`Caps`); the Station answers with what games see (`Model`).
-3. The app only sends what both have: `Motion` (gyroscope in 1/16 degree per second, accelerometer in 1/8192 g, time of the measure), `Touch` (two fingers, click, microphone), `Battery`.
-4. The Station sends back `Effect`: a DualSense's output report, cut down to triggers and lights. Volumes, microphone and power never go through, and the app removes them on its side too.
+3. The app only sends what both have: `Motion` (gyroscope in 1/16 degree per second, accelerometer in 1/8192 g, time of the measure), `Touch` (two fingers, click, microphone), `Slide` (fingers already down that slide: this message, which travels apart and may come late, neither puts one down nor lifts one), `Battery`.
+4. The Station sends back `Effect`: a DualSense's output report, cut down to triggers and lights. Volumes, microphone and power never go through, and the app removes them on its side too. Of the triggers, only real effects go through (modes 0x01, 0x02, 0x05, 0x06, 0x11, 0x12, 0x21 to 0x23, 0x25 to 0x27); any other frees the trigger, on both sides (`safe_trigger`). Modes 0xFC to 0xFE set the trigger's motor and could leave a real controller out of order.
 
 Each message carries a whole state: the next one makes up for a lost one.
 
@@ -66,7 +66,7 @@ Nothing is sent without an announcement because a 0.13.5 Station stops on an unk
 
 Buttons, sticks and triggers keep their path. Motions are grouped by 4 ms (the gyroscope's average keeps the rotation right), never retried, and a still controller only sends ten per second.
 
-**On the network.** Kyber sends every input on a single QUIC stream, in order: a lost packet holds back the next ones. Motions therefore leave on a stream of their own, opened by the first one (`server/kyber-patches/0099`). Measured on 29/12/2026 (`cargo run --release -p kybernow-core --features pyrowave --example touches_et_mouvements`), wait of a button in milliseconds, travel included, 28 s per case:
+**On the network.** Kyber sends every input on a single QUIC stream, in order: a lost packet holds back the next ones. Motions, and a finger sliding on the touchpad, therefore leave on a stream of their own, opened by the first one (`server/kyber-patches/0099`). A finger put down or lifted and the touchpad's click stay with the buttons. Measured on 29/12/2026 (`cargo run --release -p kybernow-core --features pyrowave --example touches_et_mouvements`), wait of a button in milliseconds, travel included, 28 s per case:
 
 | One way, losses | | Median | 95% | 99% |
 |---|---|---|---|---|
@@ -86,13 +86,15 @@ With its own stream, a button never waits longer than before, and less when the 
 ## Stations
 
 - **Common** (`kynput/src/dualsense.rs`, patch `0098`): a DualSense's USB input report, its feature reports, the reading of its output reports. The calibration announced is neutral: the measure is exact for whoever applies it (Linux, SDL, Steam) and for whoever ignores it. The sensors' clock follows the device's, not the arrival of packets.
+- **Rumble**: an output report without a rumble flag stops the motors, as on a real controller; that is how SDL stops them.
+- **Address**: Linux refuses two DualSense with the same Bluetooth address. Each session has its own process, which counts its controllers from 0: a number drawn once per process sets the host's apart from a guest's.
 - **Linux** (`0016`): uhid and the kernel's `hid-playstation` driver. Tried on 29/12/2026 (Ubuntu 24.04, kernel 6.8, no network):
   - kernel (`evdev`): 90 °/s and 1 g read back exactly, touchpad with two fingers, click, battery. From a button reaching the Station to a program reading it: median 0.15 ms, 95% 0.27 ms without motions; 0.08 and 0.13 ms with 250 motions per second;
   - SDL 3, through `hidraw`: sensors, touchpad, click, buttons, and the way back to the app for the light, a trigger effect and a rumble;
   - SDL 2 (2.30.0 and 2.32.8) does not see the `hidraw` of a virtual USB controller and goes through `evdev`: buttons and rumble, sensors with 2.32, but no touchpad, light or triggers. A game that ships an old SDL stays there;
   - the controller now announces a real one's HID version (1.11). With the former one, SDL 2 got the button order wrong: cross came as square, already in 0.13.5.
 - **Mac** (`0021`): the “KyberNow Manettes” helper does not change; it already gave back the output reports. GameController, SDL and Steam read a real DualSense's reports. **To check**: that GameController gives sensors and triggers for a virtual controller (it does not announce rumble there, [station-macos.en.md](station-macos.en.md)).
-- **Windows** (`0098`): ViGEmBus's DualShock 4 gets the complete report (ViGEmBus 1.17 and later; older, the short report as before), and its light comes back. The driver forgets a report that arrives with no pending read: a button or a finger is now tried again, for 3 ms at most.
+- **Windows** (`0098`): ViGEmBus's DualShock 4 gets the complete report (ViGEmBus 1.17 and later; older, the short report as before), and its light comes back. The driver forgets a report that arrives with no pending read: a button, a stick or a finger is now tried again, for about 3 ms. All controllers share one thread: if the driver stays silent, it is waited for once only, until it takes a report again. Simulated on a Mac, 400 buttons refused in a row: 2.6 ms of waiting in all, against 3.9 s without this rule. When late, the thread only sends each controller's last motion, and keeps no more than 64. None of this has run on Windows.
 
 ## A real DualSense on Windows: to be decided
 

@@ -1,8 +1,8 @@
 diff --git a/kynput/src/dualsense.rs b/kynput/src/dualsense.rs
-index ad7ab42..85ce166 100644
+index 0508de8..f7072a1 100644
 --- a/kynput/src/dualsense.rs
 +++ b/kynput/src/dualsense.rs
-@@ -48,9 +48,15 @@ const DUALSHOCK4_TOUCHPAD: (u32, u32) = (1920, 942);
+@@ -53,9 +53,15 @@ const DUALSHOCK4_TOUCHPAD: (u32, u32) = (1920, 942);
  /// buttons, axes and rumble. Linux and macOS create their DualSense in their
  /// own patches, which also change this.
  pub(crate) fn host_announcement() -> Option<GamepadExtra> {
@@ -110,7 +110,7 @@ index d31864d..d6b2564 100644
      }
  }
 diff --git a/kynput/src/linux/uhid_gamepad.rs b/kynput/src/linux/uhid_gamepad.rs
-index 6dfea29..806a31f 100644
+index 6dfea29..ff95226 100644
 --- a/kynput/src/linux/uhid_gamepad.rs
 +++ b/kynput/src/linux/uhid_gamepad.rs
 @@ -24,17 +24,16 @@
@@ -130,9 +130,10 @@ index 6dfea29..806a31f 100644
  //! - `hid-playstation` lit trois rapports de fonction à l'ouverture
  //!   (calibrage 0x05, appairage 0x09, micrologiciel 0x20) : nous y répondons
  //!   (`UHID_GET_REPORT`). Il refuse deux manettes de même adresse MAC (rapport
- //!   0x09) : chacune a la sienne, tirée de son numéro.
+-//!   0x09) : chacune a la sienne, tirée de son numéro.
 -//! - La lumière et les gâchettes adaptatives ne reviennent pas à l'appareil :
 -//!   le protocole de Kyber ne porte que la vibration.
++//!   0x09) : chacune a la sienne, tirée au sort par session.
  //!
  //! Ce fichier n'utilise que `std` : ses tests passent aussi hors de Linux.
  
@@ -140,7 +141,7 @@ index 6dfea29..806a31f 100644
  use std::os::unix::fs::OpenOptionsExt;
  use std::time::Instant;
  
-+use crate::dualsense::{DESCRIPTOR, Effects, PadState, feature_report, rumble_from_output};
++use crate::dualsense::{DESCRIPTOR, Effects, PadState, feature_report, rumble_from_output, serial};
 +use crate::types::gamepad_extra::{EFFECT_SIZE, GamepadExtra};
  use crate::{GamepadAxis, GamepadButton};
  
@@ -284,8 +285,12 @@ index 6dfea29..806a31f 100644
  fn event(kind: u32) -> Vec<u8> {
      let mut e = vec![0u8; UHID_EVENT_SIZE];
      e[0..4].copy_from_slice(&kind.to_ne_bytes());
-@@ -215,13 +84,17 @@ pub(crate) fn create_event(pad: u32) -> Vec<u8> {
-     let uniq = format!("KyberNow-{pad}");
+@@ -212,16 +81,20 @@ pub(crate) fn create_event(pad: u32) -> Vec<u8> {
+     e[4..4 + name.len()].copy_from_slice(name);
+     let phys = format!("kybernow/gamepad{pad}");
+     e[132..132 + phys.len()].copy_from_slice(phys.as_bytes());
+-    let uniq = format!("KyberNow-{pad}");
++    let uniq = serial(pad);
      e[196..196 + uniq.len()].copy_from_slice(uniq.as_bytes());
      let o = 260;
 -    e[o..o + 2].copy_from_slice(&(DUALSENSE_DESCRIPTOR.len() as u16).to_ne_bytes());
@@ -463,7 +468,13 @@ index 6dfea29..806a31f 100644
      #[test]
      fn event_size_matches_the_kernel() {
          // sizeof(struct uhid_event) sous Linux (x86_64 et arm64).
-@@ -453,6 +307,7 @@ mod tests {
+@@ -448,11 +302,12 @@ mod tests {
+         assert_eq!(e.len(), UHID_EVENT_SIZE);
+         assert_eq!(&e[0..4], &11u32.to_ne_bytes());
+         assert!(e[4..132].starts_with(b"Sony Interactive Entertainment DualSense"));
+-        assert!(e[196..260].starts_with(b"KyberNow-7\0"));
++        assert!(e[196..260].starts_with(format!("{}\0", serial(7)).as_bytes()));
+         assert_eq!(&e[260..262], &273u16.to_ne_bytes(), "rd_size");
          assert_eq!(&e[262..264], &3u16.to_ne_bytes(), "bus USB");
          assert_eq!(&e[264..268], &0x054cu32.to_ne_bytes());
          assert_eq!(&e[268..272], &0x0ce6u32.to_ne_bytes());

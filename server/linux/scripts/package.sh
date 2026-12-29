@@ -115,6 +115,8 @@ install -m 644 "$ROOT/server/linux/packaging/fr.leslignesclaires.kybernow.statio
 (cd "$ROOT/brand/v3/produits/linux/icons" && find hicolor -name 'fr.leslignesclaires.kybernow.station*' -type f -exec install -D -m 644 {} "$TREE/usr/share/icons/{}" \;)
 # Licence (AGPL-3.0, à la racine du dépôt) : toujours dans les paquets.
 install -m 644 "$ROOT/LICENSE" "$TREE/usr/share/doc/kybernow-station/copyright"
+# Les logiciels tiers, dont inputtino (kynput) : le même fichier que les autres Stations.
+install -m 644 "$ROOT/server/installer/resources/THIRD-PARTY.txt" "$TREE/usr/share/doc/kybernow-station/THIRD-PARTY.txt"
 SIZE_KB=$(du -sk "$TREE" | cut -f1)
 
 # Après une installation comme après une mise à jour (par Admin : le service

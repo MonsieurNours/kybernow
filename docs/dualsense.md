@@ -48,8 +48,8 @@ Un type d'entrée de kynput en plus, `GamepadExtra` (12), en plus des boutons, a
 
 1. À la connexion, la Station annonce la meilleure manette qu'elle crée et ce qui en passe (`Host`).
 2. Après chaque branchement, l'app dit ce que la manette a (`Caps`) ; la Station répond par ce que voient les jeux (`Model`).
-3. L'app n'envoie que ce que les deux ont : `Motion` (gyroscope en 1/16 de degré par seconde, accéléromètre en 1/8192 de g, heure de la mesure), `Touch` (deux doigts, clic, micro), `Battery`.
-4. La Station renvoie `Effect` : le rapport de sortie d'une DualSense, réduit aux gâchettes et aux lumières. Volumes, micro et mise en veille ne passent jamais, et l'app les retire de son côté aussi.
+3. L'app n'envoie que ce que les deux ont : `Motion` (gyroscope en 1/16 de degré par seconde, accéléromètre en 1/8192 de g, heure de la mesure), `Touch` (deux doigts, clic, micro), `Slide` (des doigts déjà posés qui glissent : ce message, qui voyage à part et peut arriver en retard, n'en pose ni n'en lève aucun), `Battery`.
+4. La Station renvoie `Effect` : le rapport de sortie d'une DualSense, réduit aux gâchettes et aux lumières. Volumes, micro et mise en veille ne passent jamais, et l'app les retire de son côté aussi. Des gâchettes, seuls passent les vrais effets (modes 0x01, 0x02, 0x05, 0x06, 0x11, 0x12, 0x21 à 0x23, 0x25 à 0x27) ; tout autre libère la gâchette, des deux côtés (`safe_trigger`). Les modes 0xFC à 0xFE règlent le moteur de la gâchette et pourraient dérégler une vraie manette.
 
 Chaque message porte un état entier : le suivant rattrape un perdu.
 
@@ -66,7 +66,7 @@ Rien n'est envoyé sans annonce parce qu'une Station 0.13.5 s'arrête sur un bou
 
 Les boutons, sticks et gâchettes gardent leur chemin. Les mouvements sont regroupés par 4 ms (la moyenne du gyroscope garde la rotation juste), jamais réessayés, et une manette immobile n'en envoie que dix par seconde.
 
-**Sur le réseau.** Kyber envoie toutes les entrées sur un seul flux QUIC, dans l'ordre : un paquet perdu y retient les suivants. Les mouvements partent donc sur un flux à eux, ouvert au premier (`server/kyber-patches/0099`). Mesuré le 29/12/2026 (`cargo run --release -p kybernow-core --features pyrowave --example touches_et_mouvements`), attente d'une touche en millisecondes, trajet compris, 28 s par cas :
+**Sur le réseau.** Kyber envoie toutes les entrées sur un seul flux QUIC, dans l'ordre : un paquet perdu y retient les suivants. Les mouvements, et le doigt qui glisse sur le pavé, partent donc sur un flux à eux, ouvert au premier (`server/kyber-patches/0099`). Un doigt posé ou levé et le clic du pavé restent avec les touches. Mesuré le 29/12/2026 (`cargo run --release -p kybernow-core --features pyrowave --example touches_et_mouvements`), attente d'une touche en millisecondes, trajet compris, 28 s par cas :
 
 | Aller, pertes | | Médiane | 95 % | 99 % |
 |---|---|---|---|---|
@@ -86,13 +86,15 @@ Avec un flux à part, une touche n'attend pas plus qu'avant, et moins quand le r
 ## Stations
 
 - **Commun** (`kynput/src/dualsense.rs`, correctif `0098`) : le rapport d'entrée d'une DualSense en USB, ses rapports de fonction, la lecture de ses rapports de sortie. Le calibrage annoncé est neutre : la mesure est exacte pour qui l'applique (Linux, SDL, Steam) comme pour qui l'ignore. L'horloge des capteurs suit celle de l'appareil, pas l'arrivée des paquets.
+- **Vibrations** : un rapport de sortie sans drapeau de vibration arrête les moteurs, comme sur une vraie manette ; c'est ainsi que SDL les arrête.
+- **Adresse** : Linux refuse deux DualSense de même adresse Bluetooth. Chaque session a son processus, qui compte ses manettes depuis 0 : un nombre tiré au sort par processus sépare celle de l'hôte de celle d'un invité.
 - **Linux** (`0016`) : uhid et le pilote `hid-playstation` du noyau. Essayé le 29/12/2026 (Ubuntu 24.04, noyau 6.8, sans réseau) :
   - noyau (`evdev`) : 90 °/s et 1 g relus exacts, pavé à deux doigts, clic, batterie. Entre l'arrivée d'une touche dans la Station et sa lecture par un programme : médiane 0,15 ms, 95 % 0,27 ms sans mouvements ; 0,08 et 0,13 ms avec 250 mouvements par seconde ;
   - SDL 3, par `hidraw` : capteurs, pavé, clic, touches, et le retour jusqu'à l'app de la lumière, d'un effet de gâchette et d'une vibration ;
   - SDL 2 (2.30.0 et 2.32.8) ne voit pas le `hidraw` d'une manette USB virtuelle et passe par `evdev` : touches et vibrations, capteurs avec la 2.32, ni pavé, ni lumière, ni gâchettes. Un jeu qui embarque un vieux SDL en reste là ;
   - la manette annonce maintenant la version HID d'une vraie (1.11). Avec l'ancienne, SDL 2 se trompait d'ordre de boutons : croix arrivait comme carré, déjà en 0.13.5.
 - **Mac** (`0021`) : l'aide « KyberNow Manettes » ne change pas ; elle rendait déjà les rapports de sortie. GameController, SDL et Steam lisent les rapports d'une vraie DualSense. **À vérifier** : que GameController donne capteurs et gâchettes pour une manette virtuelle (il n'y annonce pas de vibrations, [station-macos.md](station-macos.md)).
-- **Windows** (`0098`) : la DualShock 4 de ViGEmBus reçoit le rapport complet (ViGEmBus 1.17 et après ; plus ancien, le rapport court comme avant), et sa lumière revient. Le pilote oublie un rapport arrivé sans lecture en attente : un bouton ou un doigt est maintenant réessayé, pendant 3 ms au plus.
+- **Windows** (`0098`) : la DualShock 4 de ViGEmBus reçoit le rapport complet (ViGEmBus 1.17 et après ; plus ancien, le rapport court comme avant), et sa lumière revient. Le pilote oublie un rapport arrivé sans lecture en attente : un bouton, un stick ou un doigt est maintenant réessayé, pendant 3 ms environ. Toutes les manettes partagent un fil : si le pilote se tait, il n'est attendu qu'une fois, jusqu'à ce qu'il reprenne un rapport. Simulé sur un Mac, 400 touches refusées de suite : 2,6 ms d'attente en tout, contre 3,9 s sans cette règle. En retard, le fil n'envoie que le dernier mouvement de chaque manette, et n'en garde pas plus de 64. Rien de cela n'a tourné sous Windows.
 
 ## Une vraie DualSense sous Windows : à décider
 

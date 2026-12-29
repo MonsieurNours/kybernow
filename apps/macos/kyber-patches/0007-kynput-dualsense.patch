@@ -63,10 +63,10 @@ index 2af0444..2e7a165 100644
      Plug {
 diff --git a/kynput-types/src/types/gamepad_extra.rs b/kynput-types/src/types/gamepad_extra.rs
 new file mode 100644
-index 0000000..9f34456
+index 0000000..c697070
 --- /dev/null
 +++ b/kynput-types/src/types/gamepad_extra.rs
-@@ -0,0 +1,338 @@
+@@ -0,0 +1,395 @@
 +// KyberNow: what a gamepad has beyond buttons, axes and rumble (DualSense and
 +// DualShock 4: motion sensors, touchpad, battery, adaptive triggers, lights,
 +// HD haptics). docs/dualsense.md in KyberNow describes the exchange.
@@ -136,6 +136,23 @@ index 0000000..9f34456
 +/// in SDL).
 +pub const EFFECT_SIZE: usize = 47;
 +
++/// Trigger effects let through: off, feedback, weapon and vibration, old and
++/// new, and their simple forms. The others are not effects: 0xFC to 0xFE set
++/// or calibrate the trigger's motor, which could leave a real gamepad out of
++/// order.
++const TRIGGER_MODES: [u8; 12] =
++    [0x05, 0x01, 0x02, 0x06, 0x11, 0x12, 0x21, 0x22, 0x23, 0x25, 0x26, 0x27];
++const TRIGGER_OFF: u8 = 0x05;
++
++/// A trigger's part of an output report, its mode first: off if it is not one
++/// of [`TRIGGER_MODES`]. Both sides apply it.
++pub fn safe_trigger(trigger: &mut [u8]) {
++    if trigger.first().is_some_and(|mode| !TRIGGER_MODES.contains(mode)) {
++        trigger.fill(0);
++        trigger[0] = TRIGGER_OFF;
++    }
++}
++
 +/// Most bytes of a `Haptics` packet (40 ms).
 +pub const MAX_HAPTICS: usize = 480;
 +
@@ -163,6 +180,10 @@ index 0000000..9f34456
 +    },
 +    /// Client to host.
 +    Touch { id: u32, fingers: [Finger; 2], click: bool, mute: bool },
++    /// Client to host: where the fingers already down have slid. It travels
++    /// apart from the buttons, like `Motion`, so it may come late: it neither
++    /// puts a finger down nor lifts one.
++    Slide { id: u32, fingers: [Finger; 2] },
 +    /// Client to host: 0 to 100, or `BATTERY_UNKNOWN`.
 +    Battery { id: u32, percent: u8, charging: bool },
 +    /// Host to client: a DualSense output report without its number. Its flags
@@ -181,6 +202,7 @@ index 0000000..9f34456
 +const BATTERY: u8 = 5;
 +const EFFECT: u8 = 6;
 +const HAPTICS: u8 = 7;
++const SLIDE: u8 = 8;
 +
 +const TOUCH_CLICK: u8 = 1 << 0;
 +const TOUCH_MUTE: u8 = 1 << 1;
@@ -204,8 +226,31 @@ index 0000000..9f34456
 +    fn u32(&mut self) -> Option<u32> {
 +        self.take().map(u32::from_be_bytes)
 +    }
++    fn fingers(&mut self) -> Option<(u8, [Finger; 2])> {
++        let flags = self.u8()?;
++        let mut fingers = [None; 2];
++        for (finger, bit) in fingers.iter_mut().zip(TOUCH_FINGER) {
++            let at = (self.u16()?, self.u16()?);
++            *finger = (flags & bit != 0).then_some(at);
++        }
++        Some((flags, fingers))
++    }
 +    fn xyz(&mut self) -> Option<[i16; 3]> {
 +        Some([self.u16()? as i16, self.u16()? as i16, self.u16()? as i16])
++    }
++}
++
++fn put_fingers(out: &mut Vec<u8>, mut flags: u8, fingers: &[Finger; 2]) {
++    for (finger, bit) in fingers.iter().zip(TOUCH_FINGER) {
++        if finger.is_some() {
++            flags |= bit;
++        }
++    }
++    out.push(flags);
++    for finger in fingers {
++        let (x, y) = finger.unwrap_or_default();
++        out.extend(x.to_be_bytes());
++        out.extend(y.to_be_bytes());
 +    }
 +}
 +
@@ -218,6 +263,7 @@ index 0000000..9f34456
 +            | Self::Model { id, .. }
 +            | Self::Motion { id, .. }
 +            | Self::Touch { id, .. }
++            | Self::Slide { id, .. }
 +            | Self::Battery { id, .. }
 +            | Self::Effect { id, .. }
 +            | Self::Haptics { id, .. } => Some(id),
@@ -228,7 +274,11 @@ index 0000000..9f34456
 +    pub fn is_from_client(&self) -> bool {
 +        matches!(
 +            self,
-+            Self::Caps { .. } | Self::Motion { .. } | Self::Touch { .. } | Self::Battery { .. }
++            Self::Caps { .. }
++                | Self::Motion { .. }
++                | Self::Touch { .. }
++                | Self::Slide { .. }
++                | Self::Battery { .. }
 +        )
 +    }
 +
@@ -268,17 +318,12 @@ index 0000000..9f34456
 +                if *mute {
 +                    flags |= TOUCH_MUTE;
 +                }
-+                for (finger, bit) in fingers.iter().zip(TOUCH_FINGER) {
-+                    if finger.is_some() {
-+                        flags |= bit;
-+                    }
-+                }
-+                out.push(flags);
-+                for finger in fingers {
-+                    let (x, y) = finger.unwrap_or_default();
-+                    out.extend(x.to_be_bytes());
-+                    out.extend(y.to_be_bytes());
-+                }
++                put_fingers(&mut out, flags, fingers);
++            }
++            Self::Slide { id, fingers } => {
++                out.push(SLIDE);
++                out.extend(id.to_be_bytes());
++                put_fingers(&mut out, 0, fingers);
 +            }
 +            Self::Battery { id, percent, charging } => {
 +                out.push(BATTERY);
@@ -313,14 +358,10 @@ index 0000000..9f34456
 +            MODEL => Self::Model { id, model: PadModel::from_u8(r.u8()?)?, features: r.u32()? },
 +            MOTION => Self::Motion { id, timestamp_us: r.u32()?, gyro: r.xyz()?, accel: r.xyz()? },
 +            TOUCH => {
-+                let flags = r.u8()?;
-+                let mut fingers = [None; 2];
-+                for (finger, bit) in fingers.iter_mut().zip(TOUCH_FINGER) {
-+                    let at = (r.u16()?, r.u16()?);
-+                    *finger = (flags & bit != 0).then_some(at);
-+                }
++                let (flags, fingers) = r.fingers()?;
 +                Self::Touch { id, fingers, click: flags & TOUCH_CLICK != 0, mute: flags & TOUCH_MUTE != 0 }
 +            }
++            SLIDE => Self::Slide { id, fingers: r.fingers()?.1 },
 +            BATTERY => {
 +                let percent = r.u8()?;
 +                Self::Battery {
@@ -360,6 +401,7 @@ index 0000000..9f34456
 +            GamepadExtra::Motion { id: 1, timestamp_us: 0xfffe_0001, gyro: [-1, 2, i16::MIN], accel: [0, 8192, i16::MAX] },
 +            GamepadExtra::Touch { id: 0, fingers: [Some((0, 65535)), None], click: true, mute: false },
 +            GamepadExtra::Touch { id: 0, fingers: [None, Some((12, 13))], click: false, mute: true },
++            GamepadExtra::Slide { id: 5, fingers: [None, Some((65535, 1))] },
 +            GamepadExtra::Battery { id: 2, percent: 55, charging: true },
 +            GamepadExtra::Battery { id: 2, percent: BATTERY_UNKNOWN, charging: false },
 +            GamepadExtra::Effect { id: 7, report },
@@ -402,7 +444,22 @@ index 0000000..9f34456
 +    #[test]
 +    fn only_a_clients_own_packets() {
 +        let from_client = samples().iter().filter(|e| e.is_from_client()).count();
-+        assert_eq!(from_client, 6);
++        assert_eq!(from_client, 7);
++    }
++
++    #[test]
++    fn triggers_never_get_a_service_mode() {
++        for mode in 0..=255u8 {
++            let mut t = [mode, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
++            safe_trigger(&mut t);
++            if TRIGGER_MODES.contains(&mode) {
++                assert_eq!(t, [mode, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
++            } else {
++                assert_eq!(t, [0x05, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "{mode:#04x}");
++            }
++        }
++        assert!((0xfb..=0xffu8).all(|m| !TRIGGER_MODES.contains(&m)));
++        safe_trigger(&mut []);
 +    }
 +}
 diff --git a/kynput-types/src/types/mod.rs b/kynput-types/src/types/mod.rs
