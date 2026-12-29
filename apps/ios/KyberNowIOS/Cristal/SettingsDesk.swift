@@ -340,6 +340,8 @@ private struct StationAsking: ViewModifier {
                 Button(String(localized: "Continuer")) { station.question?.answer(true) }
                 Button(String(localized: "Annuler"), role: .cancel) { station.question?.answer(false) }
             }
+            // La page quittée : la question reste sans accord.
+            .onDisappear { station.question?.answer(false) }
             .sheet(item: $station.received) { r in
                 if r.play { VideoSheet(file: r.file).ignoresSafeArea() } else { ShareSheet(items: [r.file]).ignoresSafeArea() }
             }

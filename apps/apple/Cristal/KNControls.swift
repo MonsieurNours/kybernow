@@ -335,7 +335,7 @@ struct KNChoice<ID: Hashable>: View {
         @Environment(\.knUnit) private var u
         var body: some View {
             KNPressable(action: action, radius: KN.Radius.control * u) { s in
-                KNText(title, narrow ? .custom(14.5, weight: 550, leading: 1.15) : KNStyle(KN.Text.choice), color: !s.enabled ? kn.faint : on || s.hover ? kn.text : kn.muted, align: narrow ? .center : .leading)
+                KNText(title, narrow ? .custom(14.5, weight: 550, leading: 1.15) : KNStyle(KN.Text.choice), color: !s.enabled ? kn.faint : on || s.hover ? kn.text : kn.muted, maxLines: narrow ? nil : 1, align: narrow ? .center : .leading)
                     .overlay { if struck { kn.faint.frame(height: 1).offset(y: u) } }
                     .padding(.horizontal, padding * u)
                     .frame(maxWidth: .infinity, minHeight: KN.Size.buttonHeight * u)

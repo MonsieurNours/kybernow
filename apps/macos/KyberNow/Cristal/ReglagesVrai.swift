@@ -124,7 +124,11 @@ final class StationDesk: ObservableObject {
         }
     }
     /// Une vidéo reçue : à lire, ou à confier au système (Fichiers, Photos, un message).
-    struct Received: Identifiable { let id = UUID(), file: URL, play: Bool }
+    struct Received: Identifiable {
+        let id = UUID()
+        let file: URL
+        let play: Bool
+    }
     @Published var received: Received?
     #endif
     private func tell(_ words: String) { Self.app?.show(words, warning: true) }
