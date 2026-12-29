@@ -193,7 +193,7 @@ class StartRemoteTest {
         assertEquals("Continuer", at())
         press(Key.DirectionCenter)
         assertEquals("Continuer sans compte", at())
-        android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 600)
+        fr.leslignesclaires.kybernow.afterHold()
         press(Key.DirectionCenter)
         assertTrue(at(), at().startsWith("PC du salon"))
     }
@@ -211,7 +211,7 @@ class StartRemoteTest {
             rule.waitForIdle()
             assertTrue("${list.size} : ${at()}", at().startsWith("Un ami vous a donné un code"))
         }
-        android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 600)
+        fr.leslignesclaires.kybernow.afterHold()
         press(Key.DirectionCenter)
         assertEquals(listOf("code"), done)
         // Sur un ordinateur : un autre qui se range devant ne le remplace pas sous le focus.
@@ -232,7 +232,7 @@ class StartRemoteTest {
         assertEquals("Ce sont les mêmes", at())
         press(Key.DirectionCenter)
         assertEquals(0, same)
-        android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 600)
+        fr.leslignesclaires.kybernow.afterHold()
         press(Key.DirectionCenter)
         assertEquals(1, same)
     }
@@ -255,7 +255,7 @@ class StartRemoteTest {
             KnTheme(FormFactor.TV, motion = false) { AppFrame(FormFactor.TV, Appearance.DARK) { content() } }
         }
         rule.waitForIdle()
-        android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 600)
+        fr.leslignesclaires.kybernow.afterHold()
     }
     private fun at() = rule.onAllNodes(isFocused()).fetchSemanticsNodes().joinToString { name(it) }
     private fun press(k: Key) { rule.onNode(isFocused()).performKeyInput { pressKey(k) }; rule.waitForIdle() }

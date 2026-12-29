@@ -303,7 +303,7 @@ class ShareUiTest {
         // L'image vient de se couper : un appui déjà parti ne quitte pas.
         rule.onNodeWithText("Quitter le partage").performClick()
         assertEquals(0, actions.quits)
-        android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 600)
+        afterHold()
         rule.onNodeWithText("Quitter le partage").performClick()
         assertEquals(1, actions.quits)
     }

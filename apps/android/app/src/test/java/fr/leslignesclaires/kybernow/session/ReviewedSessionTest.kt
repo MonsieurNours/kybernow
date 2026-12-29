@@ -121,7 +121,7 @@ class ReviewedSessionTest {
         rule.waitForIdle()
         repeat(3) { ok() }
         assertEquals(0, quits)
-        android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 600)
+        fr.leslignesclaires.kybernow.afterHold()
         // Deuxième tentative : la même question, déjà lue.
         ui.state.capsule.value = Capsule.Reconnecting(2, 5)
         rule.waitForIdle()
@@ -222,7 +222,9 @@ class ReviewedSessionTest {
         var sent = 0
         val p = Problem(Who("Atelier"), "L'image n'arrive pas", "", acts = listOf(JourneyAct("Réessayer", Kind.Primary) {}), journal = true)
         rule.setContent { AppFrame(frame, Appearance.DARK, true) { ProblemPage(p, form, journal = { sent++ }, width = 914.dp) } }
-        rule.onNode(hasText("Envoyer le journal")).assertExists().performClick()
+        rule.onNode(hasText("Envoyer le journal")).assertExists()
+        fr.leslignesclaires.kybernow.afterHold()
+        rule.onNode(hasText("Envoyer le journal")).performClick()
         return { sent }
     }
 
