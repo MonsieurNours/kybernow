@@ -336,6 +336,7 @@ fn le_choix_reste_quand_la_page_se_complete() {
         b.wait(1500.0);
         assert_eq!(b.focus(), "va", "{v:?}");
     }
+    assert!(b.there("[data-a=va].vu"), "le bouton choisi se voit");
     let f = b.ui.step_form().unwrap();
     f.account_code = "8H3M34K7".into();
     b.wait(1500.0);

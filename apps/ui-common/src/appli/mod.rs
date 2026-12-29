@@ -1784,6 +1784,7 @@ impl Ui {
         for _ in 0..3 {
             let h = self.html();
             win.lay(&h, now);
+            let chosen = win.focused();
             // Un élément vient d'apparaître : il prend le foyer.
             // Plusieurs souhaits, un par ligne : le premier qui existe.
             if let Some(q) = self.want.take() {
@@ -1808,7 +1809,8 @@ impl Ui {
                 let n = win.focused();
                 self.layer_focus = if n == NONE { String::new() } else { win.dom.nodes[n].attr("data-id").unwrap_or("").to_string() };
             }
-            if self.html().0 == h.0 { break }
+            // Un choix qui vient de changer se voit dès cette image.
+            if self.html().0 == h.0 && win.focused() == chosen { break }
         }
     }
 }
