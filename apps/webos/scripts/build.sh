@@ -258,7 +258,7 @@ if [ "$STORE" = 1 ]; then
 fi
 echo "==> cargo $COMMAND kybernow-webos ($TARGET, $PROFILE$([ "$STORE" = 1 ] && echo ", store"))"
 started=$(date +%s)
-(cd "$APPS" && cargo_quiet cargo "$COMMAND" -p kybernow-webos "${flags[@]}" --target "$TARGET")
+(cd "$APPS" && cargo_quiet cargo "$COMMAND" -p kybernow-webos ${flags[@]+"${flags[@]}"} --target "$TARGET")
 [ "$COMMAND" = build ] || { echo "    vérifié ($(( $(date +%s) - started )) s)"; exit 0; }
 bin="${CARGO_TARGET_DIR:-$APPS/target}/$TARGET/$PROFILE/kybernow-webos"
 [ -f "$bin" ] || { echo "$bin absent" >&2; exit 1; }

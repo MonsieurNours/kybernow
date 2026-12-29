@@ -34,6 +34,7 @@ console de l'ordinateur et l'app Mac les affichent avant d'installer.
 - **Linux : « Envoyer le journal » sans app d'e-mail.** L'app propose maintenant « Télécharger le journal » : vous choisissez où l'enregistrer, et l'endroit reste affiché. Un journal déjà enregistré n'est plus remplacé. Une contribution d'e4glenight.
 - **Android : l'image arrive sur plus d'appareils**, boîtiers télé, téléphones et tablettes. Sur certains boîtiers d'opérateur (Bbox 4K, Freebox Player), le son arrivait sans jamais d'image, puis la session finissait par s'arrêter. Quand le décodeur de l'appareil n'affiche rien, l'app essaie maintenant d'autres façons de l'ouvrir, puis le H.264, puis le décodage par le processeur, et retient quelque temps ce qui marche. Ces boîtiers restent à essayer : dites-nous ce que vous voyez.
 - **Android et Android TV : une raison claire quand l'image ne vient pas.** Si rien ne marche, l'app dit quel format essayer, et la Station n'est plus redémarrée quand c'est l'appareil qui n'affiche pas l'image. Une partie sur console finit aussi avec sa raison, au lieu d'un écran noir.
+- **Un accès retiré se coupe plus vite, partout.** Appareil retiré ou bloqué, « Accès hors de chez vous » coupé, relais changé : ce qui passe par le relais se ferme tout de suite, même si le moteur de l'ordinateur ne répond pas. Une session à qui l'on demande de finir est coupée au bout de 20 secondes si l'app ne le fait pas. Il suffit de mettre à jour la Station.
 
 ## 0.13.5
 
