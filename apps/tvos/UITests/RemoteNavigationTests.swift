@@ -131,6 +131,34 @@ final class RemoteNavigationTests: XCTestCase {
     func testHomeWalkOffline() { walk(["-demoTitles", "YES", "-demoState", "offline"], start: "Réveiller", rows: 3) }
     func testHomeWalkWithConsoles() { walk(["-demoTitles", "YES", "-demoPlayStation", "YES"], rows: 3) }
 
+    /// Test Auto (`-demoAutoTest done`) : quand « Réglages proposés » remplace
+    /// les étapes, « Appliquer » a le focus et répond ; l'accueil reprend le sien.
+    func testAutoTestEndsOnApply() {
+        let app = launch(["-demoAutoTest", "done"])
+        XCTAssertTrue(app.buttons["Appliquer"].waitForExistence(timeout: 40))
+        sleep(2)
+        XCTAssertEqual(focused(app).label, "Appliquer", "le bouton principal a le focus après le changement de page")
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["Votre ordinateur"].waitForExistence(timeout: 5))
+        sleep(2)
+        XCTAssertFalse(app.buttons["Appliquer"].exists, "« Appliquer » répond")
+        XCTAssertEqual(focused(app).label, "Se connecter", "l'accueil n'est jamais sans focus")
+    }
+
+    /// Réveiller remplace les boutons de l'accueil : le focus passe au nouveau, et revient.
+    func testWakingKeepsFocus() {
+        let app = launch(["-demoState", "offline"])
+        XCTAssertTrue(app.buttons["Réveiller"].waitForExistence(timeout: 5))
+        sleep(1)
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["Ne plus attendre"].waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertEqual(focused(app).label, "Ne plus attendre")
+        remote.press(.select)
+        sleep(1)
+        XCTAssertEqual(focused(app).label, "Réveiller")
+    }
+
     /// OK maintenu sur un titre le met en favori, sans l'ouvrir ; « Tout voir » s'ouvre et Retour le ferme.
     func testHoldMakesAFavourite() {
         let app = launch(["-demoTitles", "YES"])

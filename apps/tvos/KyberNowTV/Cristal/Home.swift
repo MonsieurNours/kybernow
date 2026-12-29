@@ -64,6 +64,7 @@ struct TVHome: View {
             .environment(\.tvFocus, tv)
             .modifier(TVHomeExit(state: state) { focus = main(hero) })
             .defaultFocus($focus, main(hero))
+            .tvKeepsFocus($focus, main(hero), takes: false)
             .modifier(TVHomeQuestions(app: app, store: app.store, accounts: accounts, welcome: welcome))
             .modifier(TVFocusWatch(focus: tv) { id, on in focused(id, on, hero: hero, place: place) })
             .onChange(of: board.index, initial: true) { _, i in app.lastIndex = i }
@@ -79,8 +80,6 @@ struct TVHome: View {
                 if !withTitles, state.level == 1 || state.kept != nil { state.kept = nil; if state.level == 1 { focus = main(hero) } }
                 settle(place, facing: false, moving: true)
             }
-            // Une action qui disparaît (« Ne plus attendre ») rend le focus au bouton principal.
-            .onChange(of: hero.actions.map(\.id)) { _, _ in if focus == nil { focus = main(hero) } }
             .onAppear {
                 settle(place, facing: tv.shown == main(hero) || tv.shown == nil, moving: false)
                 welcome.showIfNeeded()

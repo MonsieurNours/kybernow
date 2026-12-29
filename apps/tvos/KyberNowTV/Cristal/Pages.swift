@@ -40,6 +40,7 @@ struct TVColumn<Content: View>: View {
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .environment(\.tvFocus, tv)
         .defaultFocus(focus, first)
+        .tvKeepsFocus(focus, first)
         .onExitCommand(perform: back)
         .onAppear {
             stage.pagePlace(layout.block(small ? .small : .journey))
@@ -187,6 +188,7 @@ private struct TVSteps: View {
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .environment(\.tvFocus, tv)
         .defaultFocus($focus, "annuler")
+        .tvKeepsFocus($focus, "annuler")
         .onExitCommand(perform: steps.cancel)
         #if DEBUG
         .onAppear { if TVVitrine.on { tv.shown = "annuler" } }
@@ -324,7 +326,7 @@ struct TVReinstalled: View {
     private func t(_ k: String, _ v: [String: String] = [:]) -> String { Ecran.link("start.reinstalled.\(k)", v) }
 
     var body: some View {
-        TVColumn(layout: layout, stage: stage, first: "trust", back: { app.homePage = .home }, focus: $focus) {
+        TVColumn(layout: layout, stage: stage, first: presented == nil ? "no" : "trust", back: { app.homePage = .home }, focus: $focus) {
             TVWho(name: host.name)
             TVHeadline(t("thisDeviceNoLongerRecognises", ["n": host.name]))
             TVLead(t("thatsNormalIfYouReinstalled"))
@@ -361,8 +363,6 @@ struct TVReinstalled: View {
             #endif
             presented = await app.store.presentedFingerprint(of: host)
         }
-        // Le bouton principal attend l'empreinte : le focus y va quand il s'allume.
-        .onChange(of: presented) { _, p in if p != nil, focus == nil || focus == "no" { focus = "trust" } }
     }
 
     private func row(_ label: String, _ fingerprint: String?) -> some View {

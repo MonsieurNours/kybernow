@@ -329,6 +329,7 @@ struct TVAllTitles: View {
         .ignoresSafeArea()
         .environment(\.tvFocus, tv)
         .defaultFocus($focus, "ti-\(all.first?.id ?? "")")
+        .tvKeepsFocus($focus, shown.first.map { "ti-\($0.id)" } ?? "efface", takes: false)
         .onExitCommand { app.allTitles = nil }
         #if DEBUG
         .onAppear {

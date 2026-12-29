@@ -45,12 +45,15 @@ struct AutoTestView: View {
         }
         .onExitCommand { model.cancel() }
         .animation(Theme.easeOut, value: model.phase)
-        .onChange(of: model.phase, initial: true) { _, phase in
-            switch phase {
-            case .running: focus = .cancel
-            case .done: focus = .apply
-            case .failed: focus = .retry
-            }
+        // Les boutons d'une phase n'existent qu'après elle : demandé tout de suite, le focus se perdait.
+        .tvKeepsFocus($focus, first)
+    }
+
+    private var first: Target {
+        switch model.phase {
+        case .running: .cancel
+        case .done: .apply
+        case .failed: .retry
         }
     }
 

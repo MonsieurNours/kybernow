@@ -95,6 +95,40 @@ struct TVPress<Label: View>: View {
     }
 }
 
+/// Une page n'est jamais sans focus : à son arrivée, et à chaque fois que
+/// `first` change, il va au bouton principal ; perdu (son élément est parti), il
+/// y revient. Demandé pendant une transition, le focus se perd avec l'ancienne
+/// page : on le redemande jusqu'à ce qu'il y soit, une seconde au plus.
+struct TVKeepsFocus<ID: Hashable>: ViewModifier {
+    let focus: FocusState<ID?>.Binding
+    let first: ID?
+    /// Faux : un changement de `first` laisse la personne où elle est (accueil, liste vivante).
+    var takes = true
+
+    private struct Turn: Equatable { var first: ID?; var lost: Bool }
+
+    func body(content: Content) -> some View {
+        content.task(id: Turn(first: first, lost: focus.wrappedValue == nil)) {
+            guard let first else { return }
+            let from = focus.wrappedValue
+            guard takes || from == nil else { return }
+            for _ in 0 ..< 12 {
+                let now = focus.wrappedValue
+                // Déjà là, ou la personne a bougé entre-temps.
+                if now == first || (now != nil && now != from) { return }
+                focus.wrappedValue = first
+                do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+            }
+        }
+    }
+}
+
+extension View {
+    func tvKeepsFocus<ID: Hashable>(_ focus: FocusState<ID?>.Binding, _ first: ID?, takes: Bool = true) -> some View {
+        modifier(TVKeepsFocus(focus: focus, first: first, takes: takes))
+    }
+}
+
 /// Un bouton de la télé.
 struct TVItem: View {
     enum Look {
