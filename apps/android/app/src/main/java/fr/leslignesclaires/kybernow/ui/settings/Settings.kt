@@ -47,7 +47,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.os.LocaleListCompat
 import fr.leslignesclaires.kybernow.BuildConfig
 import fr.leslignesclaires.kybernow.core.Core
 import kotlinx.coroutines.launch
@@ -459,7 +458,7 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
             appearance = appearance, pyrowave = PyroWave.decodes,
         ),
         AppSettingsActions(
-            setLanguage = { v -> AppCompatDelegate.setApplicationLocales(if (v == "auto") LocaleListCompat.getEmptyLocaleList() else LocaleListCompat.forLanguageTags(v)) },
+            setLanguage = { v -> app.setLanguage(v) },
             gamepads = onGamepads,
             updateAct = { app.updates.act() },
             setBeta = { app.updates.setBeta(it) },
