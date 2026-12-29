@@ -17,6 +17,10 @@ on:
     branches: [main, refonte-0.90]
     paths:
       - apps/core/**
+      - apps/block/**
+      - apps/ui-common/**
+      - apps/linux/**
+      - apps/webos/**
       - apps/Cargo.toml
       - apps/Cargo.lock
       - apps/macos/kyber-patches/**
@@ -28,6 +32,10 @@ on:
     branches: [main, refonte-0.90]
     paths:
       - apps/core/**
+      - apps/block/**
+      - apps/ui-common/**
+      - apps/linux/**
+      - apps/webos/**
       - apps/Cargo.toml
       - apps/Cargo.lock
       - apps/macos/kyber-patches/**
@@ -80,6 +88,44 @@ jobs:
           workspaces: apps
           cache-directories: third_party/ci-rootfs
       - name: Essais
+        run: apps/core/scripts/ci-essais.sh
+
+  # Les apps Linux et LG, partie appareil comprise : ce que leurs essais sans appareil ne compilent pas.
+  apps:
+    name: Apps Linux et LG, avec leur appareil
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.89.0
+      # X11 et XCB : kynput les lie sous Linux (presse-papiers, pointeur).
+      - name: Paquets du système
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config clang libclang-dev libopus-dev libudev-dev libevdev-dev libinput-dev \
+            libx11-dev libxext-dev libxfixes-dev libxi-dev libxtst-dev libx11-xcb-dev \
+            libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxcb-xtest0-dev
+      # cargo-c épinglé sur la version vérifiée (KYBER_CARGO_C de
+      # scripts/kyber-toolchain.sh) : la dernière demande parfois un Rust plus
+      # récent que le nôtre (0.10.28 et Rust 1.98, le 27/11/2026).
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-c@0.10.15
+      # Sources de Kyber : la même étiquette tant que les correctifs ne
+      # changent pas d'origine ; le cache évite de recloner à chaque fois.
+      - uses: actions/cache@v4
+        with:
+          path: third_party/kyber-desktop
+          key: kyber-desktop-0.30.0-v1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps
+          cache-directories: third_party/ci-rootfs
+          key: apps
+      - name: Vérification
+        env:
+          CI_APPS: 1
         run: apps/core/scripts/ci-essais.sh
 
   # Les mêmes essais en 32 bits (`long` et `time_t` de 32 bits, comme webOS

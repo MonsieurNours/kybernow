@@ -68,7 +68,7 @@ The patches `server/kyber-patches/0030-*` (Windows, Mac and Linux Stations) and 
 | AMF (Windows) | constant bitrate, one-frame buffer enforced (`enforce_hrd`), no filler data, low-latency mode; peak rate and buffer changed live with the bitrate |
 | Quick Sync (Windows) | constant bitrate (chosen by FFmpeg when the peak equals the bitrate), one-frame buffer |
 | VA-API (Linux) | constant bitrate, one-frame buffer, taken as is at every bitrate change |
-| VideoToolbox (Mac) | `DataRateLimits` window of one frame instead of one second, changed live with the bitrate |
+| VideoToolbox (Mac) | `DataRateLimits` window of one frame instead of one second, changed live with the bitrate; when VideoToolbox drops a picture to hold it, it is widened for a minute and pictures are left out before encoding (Mac 0096) |
 | x264 (fallback) | one-frame buffer |
 
 PyroWave keeps its own settings. Every option can be overridden in `kyber_config.toml`, section `[kyavserver.video_encoder_config]` (for example `kn_vbv_frames = 0`: back to FFmpeg's buffer).

@@ -42,6 +42,9 @@ device = ["dep:kybernow-core", "kybernow-ui/core", "dep:ureq"]
 # correctif kyclient 0025 (scripts/build.sh --kyber-pyrowave).
 pyrowave = ["device", "kybernow-core/pyrowave"]
 
+# La vitrine du banc des maquettes (tests/maquettes) : jamais dans une version livrée.
+vitrine = ["kybernow-ui/vitrine"]
+
 [build-dependencies]
 cc = "1"
 pkg-config = "0.3"

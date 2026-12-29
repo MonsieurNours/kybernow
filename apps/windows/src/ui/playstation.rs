@@ -798,6 +798,8 @@ fn launch_inner(app: &AppHandle, id: &str, host: String, kept: consoles::Kept, a
     // et « Annuler » la trouve dès cet instant.
     let session = Arc::new(PsSession::new(&start, events));
     ps(&app).sessions.locked().push(session.clone());
+    // La partie passe avant les listes et les images des titres.
+    kybernow_core::titles::pause(true);
     ps(&app).totals.locked().insert(id.clone(), (0, 0));
     ps(&app).launching.locked().retain(|l| l != &id);
     if ps(&app).cancelled.locked().iter().any(|c| c == &id) {
@@ -963,7 +965,12 @@ impl ps_session::Events for Events {
 
     fn ended(&self, end: Option<PlayEnd>, quiet: bool, seconds: u64) {
         let app = &self.app;
-        ps(app).sessions.locked().retain(|s| s.id() != self.id);
+        let playing = {
+            let mut sessions = ps(app).sessions.locked();
+            sessions.retain(|s| s.id() != self.id);
+            !sessions.is_empty()
+        };
+        kybernow_core::titles::pause(playing);
         ps(app).totals.locked().remove(&self.id);
         // La console ne reconnaît plus ce compte : son association est effacée
         // (« Associer » revient si c'était la dernière).
