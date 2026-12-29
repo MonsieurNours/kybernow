@@ -28,6 +28,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -406,7 +409,7 @@ private fun Scrolled(bottom: Boolean, modifier: Modifier, content: @Composable (
  * au-dessus de lui. Tout se compte sur 1 920 points.
  */
 @Composable
-fun TvBoard(ui: SessionUi) = CompositionLocalProvider(LocalEm provides 26f) {
+fun TvBoard(ui: SessionUi, covered: Boolean = false) = CompositionLocalProvider(LocalEm provides 26f) {
     val t = texts()
     val resume = remember { FocusRequester() }
     val at = remember { mutableStateMapOf<Panel, Pair<Float, Float>>() }
@@ -418,7 +421,15 @@ fun TvBoard(ui: SessionUi) = CompositionLocalProvider(LocalEm provides 26f) {
     // Une commande sans panneau : elle mène à l'avis affiché, s'il y en a un.
     val plain = Modifier.focusProperties { up = if (ui.noticeAsks) ui.notice else FocusRequester.Cancel }
     // À l'ouverture, « Reprendre » ; un avis peut ouvrir le menu sur un groupe ; sortir d'un panneau rend le focus au sien.
-    LaunchedEffect(ui.menuOpen, ui.recenter) { if (ui.menuOpen && ui.inside) runCatching { inside.requestFocus() } else if (ui.menuOpen) runCatching { (ui.panel?.let { groups.getValue(it) } ?: resume).requestFocus() } }
+    // Une question posée dessus l'emporte avec elle en partant : le menu resté ouvert le reprend, sinon il irait à l'image et plus
+    // aucune touche ne répondrait.
+    var under by remember { mutableStateOf(false) }
+    var kept by remember { mutableStateOf<Pair<Panel?, Boolean>>(null to false) }
+    LaunchedEffect(ui.menuOpen, ui.recenter, covered) {
+        if (covered) { if (!under) kept = ui.panel to ui.inside; under = true; return@LaunchedEffect }
+        // Là où l'on était : en perdant la question, le focus a pu passer par une autre commande, qui a ouvert son panneau.
+        if (under) { under = false; withFrameNanos { }; if (ui.menuOpen) { ui.panel = kept.first; ui.inside = kept.second } }
+        if (ui.menuOpen && ui.inside) runCatching { inside.requestFocus() } else if (ui.menuOpen) runCatching { (ui.panel?.let { groups.getValue(it) } ?: resume).requestFocus() } }
     Box(Modifier.fillMaxSize()) {
         TvPanel(ui, at, inside, groups)
         val l = link(ui)
@@ -444,7 +455,9 @@ fun TvBoard(ui: SessionUi) = CompositionLocalProvider(LocalEm provides 26f) {
                     drawLine(androidx.compose.ui.graphics.Brush.linearGradient(*glow.map { (at, a) -> at to sheath.copy(alpha = a) }.toTypedArray(), start = m - d, end = m + d), Offset(0f, size.height), Offset(size.width, 0f), 17.dp.toPx())
                     drawLine(beam, Offset(0f, size.height), Offset(size.width, 0f), 2.dp.toPx())
                 })
-                Shared(Modifier.weight(1f).layout { m, c -> val d = 34.dp.roundToPx(); val q = m.measure(c.copy(minWidth = c.maxWidth + d - 18.dp.roundToPx(), maxWidth = c.maxWidth + d - 18.dp.roundToPx())); layout(c.maxWidth, q.height) { q.place(-d, 0) } }.padding(vertical = 10.dp)) {
+                val recorded = ui.state.recording.collectAsState().value?.active == true
+                var slim by remember(recorded, ui.borrower, groups(ui).size) { mutableStateOf(false) }
+                androidx.compose.runtime.CompositionLocalProvider(LocalSlim provides slim) { Shared(Modifier.weight(1f).layout { m, c -> val d = 34.dp.roundToPx(); val q = m.measure(c.copy(minWidth = c.maxWidth + d - 18.dp.roundToPx(), maxWidth = c.maxWidth + d - 18.dp.roundToPx())); layout(c.maxWidth, q.height) { q.place(-d, 0) } }.padding(vertical = 10.dp), slim, { slim = true }) {
                     TvGroup(Icons.lire, t.session("common.resume"), "", plain.focusRequester(resume), onFocus = { if (it) ui.panel = null }) { ui.actions.resume() }
                     for (g in groups(ui)) {
                         val (s, live) = state(ui, g)
@@ -452,10 +465,10 @@ fun TvBoard(ui: SessionUi) = CompositionLocalProvider(LocalEm provides 26f) {
                     }
                     ui.console?.let { c -> TvGroup(Icons.power, t.session("playstation.restMode"), "", plain, onFocus = { if (it) ui.panel = null }) { c.onRestMode() } }
                     val rec by ui.state.recording.collectAsState()
-                    if (rec?.active == true) Recording(ui, plain)
+                    if (rec?.active == true) Recording(ui, plain.then(Own))
                     if (ui.borrower) TvGroup(Icons.lend, t.session("leave.giveBackTheComputer"), "", plain, onFocus = { if (it) ui.panel = null }) { ui.giveBackConfirm = true }
                     TvGroup(Signs.leave, leaveWord(ui), "", plain, red = true, onFocus = { if (it) ui.panel = null }) { ui.leave() }
-                }
+                } }
             }
         }
         if (ui.menuOpen) Row(Modifier.align(Alignment.BottomCenter).padding(start = 64.dp, end = 64.dp, bottom = 26.dp).fillMaxWidth(), Arrangement.SpaceBetween) {
@@ -467,7 +480,7 @@ fun TvBoard(ui: SessionUi) = CompositionLocalProvider(LocalEm provides 26f) {
 }
 
 @Composable
-private fun Computer(ui: SessionUi) = Row(Modifier.heightIn(min = 122.dp).padding(horizontal = 0.8f.em), Arrangement.spacedBy(0.62f.em), Alignment.CenterVertically) { Mark(57.2.dp); Two(boardName(ui), under(ui), Modifier.widthIn(max = 9.5f.em), balance = true) }
+private fun Computer(ui: SessionUi) = Row(Modifier.heightIn(min = 122.dp).padding(horizontal = 0.8f.em), Arrangement.spacedBy(0.62f.em), Alignment.CenterVertically) { Mark(57.2.dp); Two(boardName(ui), under(ui), Modifier.widthIn(max = 9.5f.em).width(androidx.compose.foundation.layout.IntrinsicSize.Max), balance = true) }
 
 @Composable private fun Help(content: @Composable () -> Unit) = Box(Modifier.ground(Glass.pane, CutShape(9.dp)).padding(horizontal = 18.3.dp, vertical = 8.dp)) { content() }
 
@@ -482,7 +495,8 @@ internal fun Combo(text: String, size: Float = 22.88f) {
     val style = KnStyle.body(size, leading = 1.35f)
     val key = size * 0.8f
     Row(verticalAlignment = Alignment.CenterVertically) {
-        text.split("{c}").forEachIndexed { i, part ->
+        // Devant « : », l'espace des maquettes est ici une espace entière.
+        text.replace("\u202F:", "\u00A0:").split("{c}").forEachIndexed { i, part ->
             // Les touches dépassent de la ligne sans l'agrandir.
             if (i > 0) Row(Modifier.padding(horizontal = (size * 0.1f).dp).layout { m, c -> val q = m.measure(c); val h = (size * 1.35f).dp.roundToPx(); layout(q.width, h) { q.place(0, (h - q.height) / 2) } }.semantics { contentDescription = "L1 + R1 + Start + Select" }, Arrangement.Start, Alignment.CenterVertically) {
                 listOf("L1", "R1", "Start", "Select").forEachIndexed { k, name ->
@@ -493,23 +507,24 @@ internal fun Combo(text: String, size: Float = 22.88f) {
                     Box(Modifier.height((key * 1.95f).dp).background(Color(0x21E3EDF0), shape).border(1.dp, Color(0x6BE3EDF0), shape).around((key * 0.62f).dp), Alignment.Center) { KText(name, KnStyle.body(key, 600, 1f), color = Glass.text, spoken = "", shaded = false) }
                 }
             }
-            if (part.isNotBlank()) KText(part.trim(' '), style, Modifier.padding(start = if (part.startsWith(' ')) (size * 0.21f).dp else if (part.startsWith('\u202F')) (size * 0.13f).dp else 0.dp, end = if (part.endsWith(' ')) (size * 0.21f).dp else 0.dp), Glass.text, maxLines = 1, shaded = false, fit = true)
+            if (part.isNotBlank()) KText(part.trim(' '), style, Modifier.padding(start = if (part.startsWith(' ')) (size * 0.21f).dp else 0.dp, end = if (part.endsWith(' ')) (size * 0.21f).dp else 0.dp), Glass.text, maxLines = 1, shaded = false, fit = true)
         }
     }
 }
 
 @Composable
 private fun TvGroup(icon: String, title: String, state: String, modifier: Modifier = Modifier, open: Boolean = false, live: Boolean = false, red: Boolean = false, onFocus: (Boolean) -> Unit, go: () -> Unit) =
-    Command(go, modifier, 12.dp, if (open) Glass.middle else Color.Transparent, onFocus = onFocus) {
-        Column(Modifier.heightIn(min = 122.dp).padding(horizontal = 0.85f.em), Arrangement.spacedBy(0.27f.em, Alignment.CenterVertically)) {
+    // Sans sa valeur à l'écran, le lecteur d'écran la dit encore : « Partager, Avec un code ».
+    Command(go, modifier, 12.dp, if (open) Glass.middle else Color.Transparent, label = if (LocalSlim.current && state.isNotEmpty()) "$title, $state" else null, onFocus = onFocus) {
+        Column(Modifier.heightIn(min = 122.dp).padding(horizontal = (if (LocalSlim.current) 0.62f else 0.85f).em), Arrangement.spacedBy(0.27f.em, Alignment.CenterVertically)) {
             Sign(icon, 1.54f, if (red) Glass.leave else Glass.soft)
-            if (red) KText(title, KnStyle.body(26f, 600, 1.22f), color = ink(Glass.leave), maxLines = 1, shaded = false, fit = true) else Two(title, state, live = live)
+            if (red) KText(title, KnStyle.body(26f, 600, 1.22f), color = ink(Glass.leave), maxLines = 1, shaded = false, fit = true) else Two(title, if (LocalSlim.current) "" else state, live = live)
         }
     }
 
 /** Les commandes réparties sur la largeur ; trop larges ensemble, elles se resserrent toutes autant. */
 @Composable
-private fun Shared(modifier: Modifier, content: @Composable () -> Unit) {
+private fun Shared(modifier: Modifier, slim: Boolean, onSlim: () -> Unit, content: @Composable () -> Unit) {
     val em = LocalEm.current
     androidx.compose.ui.layout.Layout(content, modifier) { all, c ->
     val natural = all.map { it.maxIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity) }
@@ -517,6 +532,8 @@ private fun Shared(modifier: Modifier, content: @Composable () -> Unit) {
     val pad = (1.7f * em).dp.roundToPx()
     val least = all.map { it.minIntrinsicWidth(androidx.compose.ui.unit.Constraints.Infinity) }
     val room = c.maxWidth
+    // D'abord sans les valeurs, sur une ligne : les noms gardent leur taille.
+    if (!slim && natural.sum() > room) onSlim()
     // Trop large : d'abord les mots qui peuvent passer à la ligne, puis tous.
     val widths = when {
         natural.sum() <= room -> natural
@@ -524,13 +541,20 @@ private fun Shared(modifier: Modifier, content: @Composable () -> Unit) {
         else -> { val f = (room - pad * all.size) / (least.sum() - pad * all.size).coerceAtLeast(1).toFloat(); least.map { (pad + ((it - pad) * f).toInt()).coerceAtLeast(0) } }
     }
     // Ce qui reste se partage également, et chaque commande prend toute sa part.
-    val more = ((room - widths.sum()) / all.size.toFloat()).coerceAtLeast(0f)
+    val own = all.map { it.parentData == Own }
+    val more = ((room - widths.sum()) / own.count { !it }.coerceAtLeast(1).toFloat()).coerceAtLeast(0f)
     var x = 0f
-    val placed = all.mapIndexed { i, m -> val a = x; x += widths[i] + more; a.roundToInt() to m.measure(androidx.compose.ui.unit.Constraints(minWidth = x.roundToInt() - a.roundToInt(), maxWidth = x.roundToInt() - a.roundToInt(), maxHeight = c.maxHeight)) }
+    val placed = all.mapIndexed { i, m -> val a = x; x += widths[i] + if (own[i]) 0f else more; a.roundToInt() to m.measure(androidx.compose.ui.unit.Constraints(minWidth = x.roundToInt() - a.roundToInt(), maxWidth = x.roundToInt() - a.roundToInt(), maxHeight = c.maxHeight)) }
     val h = placed.maxOf { it.second.height }
     layout(room, h) { placed.forEach { (at, q) -> q.place(at, (h - q.height) / 2) } }
 }
 }
+
+/** Une commande qui garde sa largeur : le reste de la place va aux autres. */
+private object Own : androidx.compose.ui.layout.ParentDataModifier { override fun androidx.compose.ui.unit.Density.modifyParentData(parentData: Any?): Any = Own }
+
+/** La barre de la télé n'a pas la place des valeurs (« Jeu · HEVC ») sous les noms. */
+private val LocalSlim = androidx.compose.runtime.compositionLocalOf { false }
 
 /** Le panneau suit le groupe qui a le focus, au-dessus de lui, jamais hors de l'image. */
 @Composable
@@ -546,7 +570,7 @@ private fun BoxScope.TvPanel(ui: SessionUi, at: Map<Panel, Pair<Float, Float>>, 
         .focusProperties { onExit = { when (requestedFocusDirection) { FocusDirection.Down -> groups.getValue(p).requestFocus(); FocusDirection.Left, FocusDirection.Right, FocusDirection.Up -> cancelFocusChange() } } }.focusGroup()) {
         Column {
             Column(Modifier.fillMaxWidth().heightIn(min = 84.dp).padding(horizontal = 1.5f.em), Arrangement.Center) {
-                KText(title(ui, p), KnStyle(false, 640, 112f, 31.2f, 1.06f), color = Glass.text, maxLines = 2, title = true, shaded = false, fit = true)
+                KText(title(ui, p), KnStyle(false, 640, 112f, 31.2f, 1.06f, -0.02f), color = Glass.text, maxLines = 2, title = true, shaded = false, fit = true)
                 if (p == Panel.PICTURE) KText(receivedLine(ui), KnStyle(false, 450, 84f, 20.8f, 1.3f), Modifier.padding(top = 0.15f.em), Glass.text, maxLines = 1, shaded = false, fit = true)
             }
             Scrolled(ui.bottom, Modifier.weight(1f, fill = false)) { Box(Modifier.padding(start = 1.5f.em, end = 1.5f.em, bottom = 1.3f.em)) { PanelBody(ui, p) } }

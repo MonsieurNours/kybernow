@@ -1,0 +1,73 @@
+diff --git a/subprojects/txproto/src/encode.c b/subprojects/txproto/src/encode.c
+index 9718fb4..fa6a0fd 100644
+--- a/subprojects/txproto/src/encode.c
++++ b/subprojects/txproto/src/encode.c
+@@ -640,6 +640,7 @@ static int recreate_encoder(EncodingContext *ctx, AVFrame *conf)
+     sp_log(ctx, SP_LOG_INFO, "Recreate encoder\n");
+     kn_recovery_reset(ctx->kn_recovery); /* KyberNow (0060) */
+     av_frame_unref(ctx->kn_last); /* an image of the former configuration */
++    ctx->kn_enc_dropped = ctx->kn_enc_dropped_logged = 0; /* KyberNow (Mac 0096) */
+ 
+     /* Delete encoder */
+     if (ctx->enc_frames_ref)
+@@ -771,6 +772,34 @@ static AVFrame *kn_next_video_frame(EncodingContext *ctx)
+     }
+ }
+ 
++/* KyberNow (Mac 0096): VideoToolbox drops an image, or FFmpeg leaves it out,
++ * rather than go over the bitrate: no packet comes for it (FFmpeg patch
++ * 0061). If it was the last one before the screen went still, the client
++ * would keep the image before it: the last one is encoded again unless a new
++ * one comes first, as for a repair (0060). Logged at most every 5 s.
++ * Encoding thread, once the packets of an image are read. */
++static void kn_encoder_dropped(EncodingContext *ctx)
++{
++    int64_t dropped = 0, now;
++
++    if (!ctx->avctx || !ctx->avctx->priv_data ||
++        av_opt_get_int(ctx->avctx->priv_data, "left_out", 0, &dropped) < 0)
++        return;
++    if (dropped != ctx->kn_enc_dropped) {
++        ctx->kn_enc_dropped = dropped;
++        kn_repeat_arm(ctx);
++    }
++    if (dropped == ctx->kn_enc_dropped_logged)
++        return;
++    now = av_gettime_relative();
++    if (now - ctx->kn_enc_dropped_logged_at < 5000000)
++        return;
++    sp_log(ctx, SP_LOG_INFO, "Encoder over its rate: %lld images left out (%lld in all)\n",
++           (long long)(dropped - ctx->kn_enc_dropped_logged), (long long)dropped);
++    ctx->kn_enc_dropped_logged = dropped;
++    ctx->kn_enc_dropped_logged_at = now;
++}
++
+ static void *encoding_thread(void *arg)
+ {
+     EncodingContext *ctx = arg;
+@@ -948,6 +977,8 @@ static void *encoding_thread(void *arg)
+                 }
+             } else if (ret == AVERROR(EAGAIN)) {
+                 ret = 0;
++                if (ctx->codec->type == AVMEDIA_TYPE_VIDEO)
++                    kn_encoder_dropped(ctx); /* KyberNow (Mac 0096) */
+                 break;
+             } else if (ret < 0) {
+                 sp_log(ctx, SP_LOG_ERROR, "Error encoding: %s!\n", av_err2str(ret));
+diff --git a/subprojects/txproto/src/include/libtxproto/encode.h b/subprojects/txproto/src/include/libtxproto/encode.h
+index d2d7c80..db98e60 100644
+--- a/subprojects/txproto/src/include/libtxproto/encode.h
++++ b/subprojects/txproto/src/include/libtxproto/encode.h
+@@ -111,6 +111,12 @@ typedef struct EncodingContext {
+     int64_t kn_last_at;
+     int64_t kn_repeat_us;
+     atomic_int_fast64_t kn_repeat_due;
++
++    /* KyberNow (Mac 0096): images VideoToolbox dropped or left out to hold the
++     * bitrate, as last seen (its "left_out" option) and as last logged. */
++    int64_t kn_enc_dropped;
++    int64_t kn_enc_dropped_logged;
++    int64_t kn_enc_dropped_logged_at;
+ } EncodingContext;
+ 
+ AVBufferRef *sp_encoder_alloc(void);

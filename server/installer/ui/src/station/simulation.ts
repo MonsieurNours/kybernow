@@ -1,10 +1,11 @@
 // Un faux installateur, pour travailler les écrans dans un navigateur (`npm run dev`). Jamais livré : chargé derrière
-// import.meta.env.DEV. Dans l'adresse : ?existant, ?ancien (pilote), ?echec, ?redemarrage, ?sans-steam, ?retrait ;
+// import.meta.env.DEV. Dans l'adresse : ?existant, ?ancien (pilote), ?echec (?echec=fin : après le démarrage d'Admin), ?lent (Admin tarde à prendre le mot de passe), ?redemarrage, ?sans-steam, ?retrait ;
 // ?mac pour le Mac, avec &mode=permissions, &mode=update ou &retrait.
 
 import { host, type Command, type Event } from './bridge'
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+const value = (name: string) => new URLSearchParams(location.search).get(name)
 const has = (name: string) => new URLSearchParams(location.search).has(name)
 let ready = false
 let watching = false
@@ -33,7 +34,7 @@ export async function simulate(c: Command, emit: (e: Event) => void) {
           await wait(90)
           emit({ type: 'progress', percent: (percent += 100 / 9 / tasks.length) })
         }
-        if ((id === 'vdd' || id === 'kyber') && (has('echec') || has('redemarrage'))) {
+        if (value('echec') === 'fin' ? id === tasks.at(-1) : (id === 'vdd' || id === 'kyber') && (has('echec') || has('redemarrage'))) {
           emit({ type: 'task', id, status: 'failed' })
           return emit({ type: 'failed', task: id, message: 'simulation', reboot: has('redemarrage') })
         }
@@ -59,6 +60,7 @@ export async function simulate(c: Command, emit: (e: Event) => void) {
       break
     case 'localPassword':
       while (!ready) await wait(200)
+      if (has('lent')) await wait(6000)
       emit({ type: 'passwordSet' })
       break
     case 'deviceWatch':

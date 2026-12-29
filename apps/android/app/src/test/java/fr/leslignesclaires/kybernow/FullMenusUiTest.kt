@@ -315,8 +315,8 @@ class FullMenusUiTest(private val size: String, private val qualifiers: String, 
     private lateinit var input: InputModeManager
 
     /** Le nom d'un élément, sans le temps de l'enregistrement, qui avance. */
-    private fun name(n: SemanticsNode): String = n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" / ") { it.text }?.replace(Regex("\\d\\d:\\d\\d"), "…")
-        ?: n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" / ")?.replace(Regex("\\d\\d:\\d\\d"), "…") ?: "?"
+    private fun name(n: SemanticsNode): String = (n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" / ")?.takeIf { it.isNotEmpty() }
+        ?: n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" / ") { it.text } ?: "?").replace(Regex("\\d\\d:\\d\\d"), "…")
 
     /**
      * Tout ce que les flèches atteignent à partir de « Reprendre » : depuis chaque élément, les quatre directions. Le

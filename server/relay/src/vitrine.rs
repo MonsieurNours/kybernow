@@ -108,8 +108,8 @@ fn forms(s: &mut Sheet) {
     s.both("form.oubli", &compte::forgot(&v, "", Forgot::Form(None)));
     s.both("form.oubli.erreur", &compte::forgot(&v, "camille@", Forgot::Form(Some(Notice::BadEmail))));
     s.both("form.oubliOk", &compte::forgot(&v, "", Forgot::Sent));
-    s.both("form.nouveau", &compte::new_password(&v, "jeton", None, 0));
-    s.both("form.nouveau.erreur", &compte::new_password(&v, "jeton", Some(Notice::Weak(Weak::Known)), 0));
+    s.both("form.nouveau", &compte::new_password(&v, "jeton", None, 0, None));
+    s.both("form.nouveau.erreur", &compte::new_password(&v, "jeton", Some(Notice::Weak(Weak::Known)), 0, None));
 }
 
 fn approve(s: &mut Sheet) {

@@ -522,6 +522,16 @@ impl Block {
         self.part.go(part.clamp(0.0, 1.0), if self.calm() { 0.0 } else { ms }, CURVE_OUT);
     }
 
+    /// La dernière image derrière le bloc, de 0, le noir des pages d'ajout et de compte, à 1. Le cristal la garde en lui.
+    pub fn set_behind(&mut self, share: f64, ms: f64) {
+        let to = share.clamp(0.0, 1.0);
+        if !self.drawn {
+            self.behind.set(to);
+        } else if self.behind.to != to {
+            self.behind.go(to, if self.calm() { 0.0 } else { ms }, CURVE_OUT);
+        }
+    }
+
     /// Le pointeur sur la surface ; `None` : sorti. Jamais au toucher. Faux :
     /// rien ne change (mouvement réduit, bloc ouvert), inutile de redessiner.
     pub fn pointer(&mut self, at: Option<(f64, f64)>) -> bool {
@@ -729,6 +739,18 @@ impl Block {
         self.opening.set(opening);
         self.cover.set(1.0);
         self.phase = if opening >= 1.0 { Phase::Inside } else { Phase::Rest };
+    }
+
+    /// Un bloc que [`Block::pose`] a laissé entrouvert, hors d'une connexion : ses moitiés se rejoignent, le trait reste.
+    pub fn join(&mut self, ms: f64) {
+        if self.phase == Phase::Rest && self.opening.to > 0.0 {
+            self.opening.go(0.0, if self.calm() { 0.0 } else { ms }, CURVE_JOIN);
+        }
+    }
+
+    /// Entrouvert et en train de se rejoindre, hors d'une session : les textes de la page suivante n'attendent pas.
+    pub fn joining(&self) -> bool {
+        self.phase == Phase::Rest && self.opening.to == 0.0 && self.opening.now > 0.0
     }
 
     /// Le démarrage de l'app. La première image est celle que montrait le

@@ -46,13 +46,13 @@ Kyber asks nothing of the encoder but a keyframe at the start, after a loss, and
 
 | `code` | When | Text (link-ui) |
 |---|---|---|
-| `disabled` | turned off in Admin | “Recording is turned off on this computer (Admin › Recordings).” |
+| `disabled` | turned off in Admin | “Recording is turned off on this computer (Admin › Troubleshooting › Recordings).” |
 | `not_in_session` | the caller is not the device in session | “Only the device in a session can record.” |
 | `no_session` | nobody in session | “No session to record.” |
 | `lent` | computer lent | “{name} is using the computer.” |
 | `codec` | PyroWave or AV1 | “PyroWave and AV1 can't be recorded: switch to HEVC or H.264.” |
 | `disk_full` | under 2 GB | “Less than 2 GB free on the computer: can't record.” |
-| `folder` | folder can't be made | “The recordings folder can't be reached (Admin › Recordings).” |
+| `folder` | folder can't be made | “The recordings folder can't be reached (Admin › Troubleshooting › Recordings).” |
 | `unavailable` | Kyber too old (404) | “Kyber doesn't record on this computer yet: update KyberNow Station.” |
 | `failed` | other | “Recording could not start.” |
 

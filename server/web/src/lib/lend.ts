@@ -45,11 +45,6 @@ export function hourText(seconds: number): string {
   return hm(d.getHours(), d.getMinutes())
 }
 
-/** Une heure de créneau (« 14:00 ») dans les mêmes mots. */
-export function slotHour(text: string): string {
-  const [h, m] = text.split(':').map(Number)
-  return Number.isFinite(h) ? hm(h, Number.isFinite(m) ? m : 0) : text
-}
 
 /** Le jour `n` (1 = lundi … 7 = dimanche) : « mercredi », « mer. ». */
 export function dayName(n: number, style: 'long' | 'short' = 'long'): string {
@@ -99,19 +94,6 @@ export function askingRequests(view: LendView | null | undefined) {
   return view?.requests.filter((r) => !r.slot) ?? []
 }
 
-/** La couleur d'un ami (son avatar, ses créneaux dans la semaine) : la même à chaque fois. */
-const AVATARS = ['#D4CEFF', '#9FE6C0', '#F8E2B0', '#FFC9C4', '#BDE3FF', '#F0C4FF', '#C9F2DA']
-export function avatarColor(key: string): string {
-  let h = 0
-  for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0
-  return AVATARS[h % AVATARS.length]
-}
-
-/** L'initiale d'un prénom. */
-export function initial(name: string): string {
-  return (name.trim().charAt(0) || '?').toUpperCase()
-}
-
 /** Le jour de la semaine d'une date, 1 = lundi … 7 = dimanche. */
 export function weekday(d: Date): number {
   return d.getDay() === 0 ? 7 : d.getDay()
@@ -150,7 +132,3 @@ export function nextSlot(
   return best
 }
 
-/** « mar. 28 oct. » : le jour d'un prêt (secondes Unix). */
-export function dayDate(seconds: number): string {
-  return new Date(seconds * 1000).toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' })
-}

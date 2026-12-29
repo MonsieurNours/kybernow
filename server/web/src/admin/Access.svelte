@@ -5,9 +5,9 @@
   import { swap } from '../../../../brand/v3/produits/web/mouvement.js'
   import { api, canCloseLaunch, joinedGuests, type Device, type Invite, type InviteShown, type Launch } from '../lib/api'
   import { ago, dateAt, mode, ms, when } from '../lib/format'
-  import LaunchPicker from '../lib/LaunchPicker.svelte'
   import { list, t, tn } from '../lib/i18n/index.svelte'
   import { app, errorText, loadKyber, field, markRestartPending, notify, setValues, value } from '../lib/store.svelte'
+  import AppPicker from './AppPicker.svelte'
   import Confirm from './Confirm.svelte'
   import { data, put, read, watch } from './data.svelte'
   import { deviceLine, kindIcon, people } from './look'
@@ -267,4 +267,4 @@
   </div>
 </div>
 
-{#if picking}<LaunchPicker device={picking} onclose={() => (picking = null)} onsaved={(l) => put('devices', l)} />{/if}
+{#if picking}<AppPicker device={picking} onclose={() => (picking = null)} onsaved={(l) => put('devices', l)} />{/if}

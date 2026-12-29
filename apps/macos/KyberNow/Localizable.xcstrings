@@ -49,22 +49,6 @@
         }
       }
     },
-    "Bouton flottant : une pastille que vous placez où vous voulez ; un clic ouvre la barre de session. Le bord haut n'ouvre plus rien." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Floating button: a small button you place wherever you like; a click opens the session bar. The top edge no longer opens anything."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bouton flottant : une pastille que vous placez où vous voulez ; un clic ouvre la barre de session. Le bord haut n'ouvre plus rien."
-          }
-        }
-      }
-    },
     "Code de cet appareil : %@" : {
       "localizations" : {
         "en" : {
@@ -269,22 +253,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Baisse le débit quand le réseau sature, puis le remonte. Coupé, le débit ne bouge jamais."
-          }
-        }
-      }
-    },
-    "Ce Mac ne sait pas décoder PyroWave." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This Mac can't decode PyroWave."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ce Mac ne sait pas décoder PyroWave."
           }
         }
       }
@@ -897,22 +865,6 @@
         }
       }
     },
-    "Plus de commandes" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "More controls"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Plus de commandes"
-          }
-        }
-      }
-    },
     "Pour les touches d'une partie sur console (ZQSD ou WASD). Auto suit le clavier physique branché quand iPadOS le dit, sinon la langue du premier clavier." : {
       "localizations" : {
         "en" : {
@@ -973,22 +925,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le réseau sature"
-          }
-        }
-      }
-    },
-    "Profil : Jeu, Bureau, Max ou Auto" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Profile: Game, Desktop, Max or Auto"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Profil : Jeu, Bureau, Max ou Auto"
           }
         }
       }
@@ -1297,22 +1233,6 @@
         }
       }
     },
-    "Ordinateurs et consoles" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Computers and consoles"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ordinateurs et consoles"
-          }
-        }
-      }
-    },
     "Terminé" : {
       "localizations" : {
         "en" : {
@@ -1341,22 +1261,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trop d'envois : réessayez dans une heure."
-          }
-        }
-      }
-    },
-    "Vos ordinateurs et leurs accès arrivent sur l'Apple TV, l'iPhone et l'iPad connectés au même compte iCloud ; vos comptes PlayStation et leurs consoles, sur tous vos appareils Apple. Sans rien taper. Mots de passe et associations dans le Trousseau iCloud, chiffré de bout en bout." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your computers and their credentials appear on the Apple TV, iPhone and iPad signed in to the same iCloud account; your PlayStation accounts and their consoles, on all your Apple devices. Nothing to type. Passwords and pairings stay in iCloud Keychain, end-to-end encrypted."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vos ordinateurs et leurs accès arrivent sur l'Apple TV, l'iPhone et l'iPad connectés au même compte iCloud ; vos comptes PlayStation et leurs consoles, sur tous vos appareils Apple. Sans rien taper. Mots de passe et associations dans le Trousseau iCloud, chiffré de bout en bout."
           }
         }
       }
@@ -3089,22 +2993,6 @@
         }
       }
     },
-    "%@ sur 30 secondes" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ over 30 seconds"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ sur 30 secondes"
-          }
-        }
-      }
-    },
     "%@ veut emprunter l'ordinateur." : {
       "localizations" : {
         "en" : {
@@ -3345,22 +3233,6 @@
         }
       }
     },
-    "%lld rejetées" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld rejected"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld rejetées"
-          }
-        }
-      }
-    },
     "%lld trous" : {
       "localizations" : {
         "en" : {
@@ -3457,22 +3329,6 @@
         }
       }
     },
-    ", puis présentez le QR code devant la caméra." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : ", then hold the QR code up to the camera."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : ", puis présentez le QR code devant la caméra."
-          }
-        }
-      }
-    },
     "1 demande" : {
       "localizations" : {
         "en" : {
@@ -3501,38 +3357,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "1 heure"
-          }
-        }
-      }
-    },
-    "1 image" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 frame"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 image"
-          }
-        }
-      }
-    },
-    "1 image · %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 frame · %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "1 image · %@"
           }
         }
       }
@@ -3633,22 +3457,6 @@
         }
       }
     },
-    "AV1 demande une carte RTX 40 ou plus récente sur l'ordinateur." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AV1 needs an RTX 40 card or newer on the computer."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "AV1 demande une carte RTX 40 ou plus récente sur l'ordinateur."
-          }
-        }
-      }
-    },
     "Accepter" : {
       "localizations" : {
         "en" : {
@@ -3677,22 +3485,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Accès propre à cet appareil"
-          }
-        }
-      }
-    },
-    "Accès à la caméra refusé (Réglages Système › Confidentialité)." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Camera access denied (System Settings › Privacy & Security)."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Accès à la caméra refusé (Réglages Système › Confidentialité)."
           }
         }
       }
@@ -3729,22 +3521,6 @@
         }
       }
     },
-    "Adapter à %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fit to %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adapter à %@"
-          }
-        }
-      }
-    },
     "Admin s'ouvre dans votre navigateur et demande son mot de passe. Le navigateur peut signaler le certificat : la Station signe elle-même sa connexion, c'est normal." : {
       "localizations" : {
         "en" : {
@@ -3777,22 +3553,6 @@
         }
       }
     },
-    "Adresse de l'ordinateur" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Computer address"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adresse de l'ordinateur"
-          }
-        }
-      }
-    },
     "Affichage" : {
       "localizations" : {
         "en" : {
@@ -3805,38 +3565,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Affichage"
-          }
-        }
-      }
-    },
-    "Affichage de macOS" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS display"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Affichage de macOS"
-          }
-        }
-      }
-    },
-    "Affichage des images" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Frame display"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Affichage des images"
           }
         }
       }
@@ -4017,22 +3745,6 @@
         }
       }
     },
-    "Après une coupure, la session reprend où elle était." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "After a dropout, the session picks up where it left off."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Après une coupure, la session reprend où elle était."
-          }
-        }
-      }
-    },
     "Arrêter le partage" : {
       "localizations" : {
         "en" : {
@@ -4081,22 +3793,6 @@
         }
       }
     },
-    "Au-delà de ce qu'un réseau Gigabit transporte (~940 Mbit/s). Réservé au 2,5 ou 10 Gbit/s, câblé de bout en bout. Sinon, l'image saccadera." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Beyond what a Gigabit network carries (~940 Mbit/s). Only for 2.5 or 10 Gbit/s, wired end to end. Otherwise, the picture will stutter."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Au-delà de ce qu'un réseau Gigabit transporte (~940 Mbit/s). Réservé au 2,5 ou 10 Gbit/s, câblé de bout en bout. Sinon, l'image saccadera."
-          }
-        }
-      }
-    },
     "Aucun compte iCloud sur ce Mac : la liste partira à la connexion." : {
       "localizations" : {
         "en" : {
@@ -4109,22 +3805,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun compte iCloud sur ce Mac : la liste partira à la connexion."
-          }
-        }
-      }
-    },
-    "Aucun ordinateur trouvé pour l'instant. Il est peut-être sur un autre réseau (VPN), ou sa Station n'est pas encore à jour : passez par l'onglet Par adresse." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No computer found yet. It may be on another network (VPN), or its Station is not up to date yet: use the By address tab."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aucun ordinateur trouvé pour l'instant. Il est peut-être sur un autre réseau (VPN), ou sa Station n'est pas encore à jour : passez par l'onglet Par adresse."
           }
         }
       }
@@ -4157,22 +3837,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun partage avec ce code sur le réseau."
-          }
-        }
-      }
-    },
-    "Aucune caméra sur ce Mac." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No camera on this Mac."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aucune caméra sur ce Mac."
           }
         }
       }
@@ -4369,54 +4033,6 @@
         }
       }
     },
-    "C'est bien mon ordinateur" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This is my computer"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "C'est bien mon ordinateur"
-          }
-        }
-      }
-    },
-    "C'est bien votre ordinateur ?" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Is this really your computer?"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "C'est bien votre ordinateur ?"
-          }
-        }
-      }
-    },
-    "C'est le compte créé pendant l'installation sur l'ordinateur. D'autres comptes s'ajoutent dans KyberNow Admin, page **Utilisateurs**." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This is the account created during installation on the computer. More accounts can be added in KyberNow Admin, on the **Users** page."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "C'est le compte créé pendant l'installation sur l'ordinateur. D'autres comptes s'ajoutent dans KyberNow Admin, page **Utilisateurs**."
-          }
-        }
-      }
-    },
     "Capture" : {
       "localizations" : {
         "en" : {
@@ -4481,38 +4097,6 @@
         }
       }
     },
-    "Ce Mac ne décode pas le 4:4:4 en matériel : l'image reste en 4:2:0." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This Mac cannot decode 4:4:4 in hardware: the picture stays in 4:2:0."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ce Mac ne décode pas le 4:4:4 en matériel : l'image reste en 4:2:0."
-          }
-        }
-      }
-    },
-    "Ce choix prime sur l'option « Toutes les manettes en Xbox 360 » d'Admin, qui reste le choix des autres appareils." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This choice takes precedence over Admin's “All controllers as Xbox 360” option, which stays the choice for other devices."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ce choix prime sur l'option « Toutes les manettes en Xbox 360 » d'Admin, qui reste le choix des autres appareils."
-          }
-        }
-      }
-    },
     "Ce lien d'invitation est illisible." : {
       "localizations" : {
         "en" : {
@@ -4525,22 +4109,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce lien d'invitation est illisible."
-          }
-        }
-      }
-    },
-    "Ce n'est pas un lien KyberNow." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This isn't a KyberNow link."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ce n'est pas un lien KyberNow."
           }
         }
       }
@@ -4577,22 +4145,6 @@
         }
       }
     },
-    "Cette empreinte ne correspond pas à celle du lien ou de l'annonce. Quelqu'un se fait peut-être passer pour votre ordinateur : refusez." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This fingerprint does not match the one in the pairing link or announcement. Someone may be impersonating your computer: decline."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cette empreinte ne correspond pas à celle du lien ou de l'annonce. Quelqu'un se fait peut-être passer pour votre ordinateur : refusez."
-          }
-        }
-      }
-    },
     "Cette version de KyberNow Link n'est pas signée pour iCloud : rien n'est publié." : {
       "localizations" : {
         "en" : {
@@ -4605,54 +4157,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cette version de KyberNow Link n'est pas signée pour iCloud : rien n'est publié."
-          }
-        }
-      }
-    },
-    "Chaque image attend le prochain rafraîchissement de l'écran : elle n'est jamais coupée." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Each frame waits for the screen's next refresh: it is never torn."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chaque image attend le prochain rafraîchissement de l'écran : elle n'est jamais coupée."
-          }
-        }
-      }
-    },
-    "Chaque image s'affiche dès qu'elle arrive : un peu moins de délai, une coupure possible dans les mouvements rapides." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Each frame shows as soon as it arrives: slightly less delay, with possible tearing in fast motion."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chaque image s'affiche dès qu'elle arrive : un peu moins de délai, une coupure possible dans les mouvements rapides."
-          }
-        }
-      }
-    },
-    "Chaque ordinateur équipé de KyberNow Station s'annonce sur le réseau local (Bonjour)." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Each computer running KyberNow Station announces itself on the local network (Bonjour)."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chaque ordinateur équipé de KyberNow Station s'annonce sur le réseau local (Bonjour)."
           }
         }
       }
@@ -4769,22 +4273,6 @@
         }
       }
     },
-    "Collez le lien copié depuis KyberNow Admin" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paste the pairing link copied from KyberNow Admin"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Collez le lien copié depuis KyberNow Admin"
-          }
-        }
-      }
-    },
     "Commandes" : {
       "localizations" : {
         "en" : {
@@ -4893,22 +4381,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connexion"
-          }
-        }
-      }
-    },
-    "Connexion à la Station…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connecting to the Station…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connexion à la Station…"
           }
         }
       }
@@ -5073,22 +4545,6 @@
         }
       }
     },
-    "Dans KyberNow Admin, ouvrez " : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In KyberNow Admin, open "
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dans KyberNow Admin, ouvrez "
-          }
-        }
-      }
-    },
     "De la capture de l'image au début de son encodage" : {
       "localizations" : {
         "en" : {
@@ -5249,22 +4705,6 @@
         }
       }
     },
-    "Débit du profil calé sur la 4K à 60 Hz : à %@ et %lld Hz, la session part à %lld Mbit/s. Un débit réglé à la main reste tel quel." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The profile's bitrate is set for 4K at 60 Hz: at %1$@ and %2$lld Hz, the session starts at %3$lld Mbit/s. A bitrate set by hand stays as it is."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Débit du profil calé sur la 4K à 60 Hz : à %@ et %lld Hz, la session part à %lld Mbit/s. Un débit réglé à la main reste tel quel."
-          }
-        }
-      }
-    },
     "Décodage" : {
       "localizations" : {
         "en" : {
@@ -5345,22 +4785,6 @@
         }
       }
     },
-    "Démarrage" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Startup"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Démarrage"
-          }
-        }
-      }
-    },
     "Déplacements bruts de la souris, sans l'accélération de macOS, pointeur caché : pour viser." : {
       "localizations" : {
         "en" : {
@@ -5393,22 +4817,6 @@
         }
       }
     },
-    "Empreinte SHA-256 reçue" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SHA-256 fingerprint received"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Empreinte SHA-256 reçue"
-          }
-        }
-      }
-    },
     "Empreinte présentée" : {
       "localizations" : {
         "en" : {
@@ -5425,38 +4833,6 @@
         }
       }
     },
-    "Empreinte vérifiée : c'est bien l'ordinateur annoncé." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fingerprint verified: this is the announced computer."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Empreinte vérifiée : c'est bien l'ordinateur annoncé."
-          }
-        }
-      }
-    },
-    "Empreinte vérifiée par le lien" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fingerprint verified by the pairing link"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Empreinte vérifiée par le lien"
-          }
-        }
-      }
-    },
     "Emprunter" : {
       "localizations" : {
         "en" : {
@@ -5469,22 +4845,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Emprunter"
-          }
-        }
-      }
-    },
-    "En H.264, l'ordinateur encode au plus 4096 pixels de large." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In H.264, the computer encodes at most 4096 pixels wide."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En H.264, l'ordinateur encode au plus 4096 pixels de large."
           }
         }
       }
@@ -5665,22 +5025,6 @@
         }
       }
     },
-    "Envoyées par l'ordinateur et jamais montrées ici : paquets manquants, ou images écartées en attendant une image clé." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sent by the computer and never shown here: missing packets, or frames discarded while waiting for a keyframe."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Envoyées par l'ordinateur et jamais montrées ici : paquets manquants, ou images écartées en attendant une image clé."
-          }
-        }
-      }
-    },
     "Essai %lld. L'image revient d'elle-même." : {
       "localizations" : {
         "en" : {
@@ -5725,22 +5069,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fermer"
-          }
-        }
-      }
-    },
-    "Fermer la barre de session" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Close the session bar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fermer la barre de session"
           }
         }
       }
@@ -5869,22 +5197,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Garder le son"
-          }
-        }
-      }
-    },
-    "Gardé dans le Trousseau" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kept in the Keychain"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gardé dans le Trousseau"
           }
         }
       }
@@ -6097,22 +5409,6 @@
         }
       }
     },
-    "Images complètes redemandées à l'ordinateur après une perte." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Full frames requested again from the computer after a loss."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Images complètes redemandées à l'ordinateur après une perte."
-          }
-        }
-      }
-    },
     "Images perdues" : {
       "localizations" : {
         "en" : {
@@ -6125,38 +5421,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Images perdues"
-          }
-        }
-      }
-    },
-    "Images remplacées par une plus récente avant d'atteindre l'écran : normal quand l'ordinateur envoie plus d'images que l'écran n'en montre." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Frames replaced by a newer one before reaching the display: normal when the computer sends more frames than the display shows."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Images remplacées par une plus récente avant d'atteindre l'écran : normal quand l'ordinateur envoie plus d'images que l'écran n'en montre."
-          }
-        }
-      }
-    },
-    "Immédiat" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Immediate"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Immédiat"
           }
         }
       }
@@ -6289,22 +5553,6 @@
         }
       }
     },
-    "KyberNow Link démarre avec votre Mac, sans fenêtre : vos ordinateurs vous attendent dans la barre des menus." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Link starts with your Mac, without a window: your computers wait for you in the menu bar."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Link démarre avec votre Mac, sans fenêtre : vos ordinateurs vous attendent dans la barre des menus."
-          }
-        }
-      }
-    },
     "KyberNow Link est toujours là" : {
       "localizations" : {
         "en" : {
@@ -6417,22 +5665,6 @@
         }
       }
     },
-    "L'ordinateur a changé de définition : remettre celle de ce Mac" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The computer changed resolution: put back this Mac's"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L'ordinateur a changé de définition : remettre celle de ce Mac"
-          }
-        }
-      }
-    },
     "L'ordinateur crée un écran à la taille de cet appareil pendant la session ; les siens s'éteignent, puis reviennent à la fin." : {
       "localizations" : {
         "en" : {
@@ -6497,22 +5729,6 @@
         }
       }
     },
-    "L'ordinateur n'envoie pas encore le détail de ses étapes." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The computer does not send the breakdown of its steps yet."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L'ordinateur n'envoie pas encore le détail de ses étapes."
-          }
-        }
-      }
-    },
     "L'ordinateur ne la reçoit plus" : {
       "localizations" : {
         "en" : {
@@ -6545,38 +5761,6 @@
         }
       }
     },
-    "L'écran de ce Mac a changé : refaire l'écran de l'ordinateur à sa définition et relancer l'image" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This Mac's screen changed: rebuild the computer's display at its resolution and restart the picture"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L'écran de ce Mac a changé : refaire l'écran de l'ordinateur à sa définition et relancer l'image"
-          }
-        }
-      }
-    },
-    "L'écran de ce Mac se cale sur chaque image : latence minimale sans déchirure." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This Mac's screen follows each frame: lowest latency without tearing."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L'écran de ce Mac se cale sur chaque image : latence minimale sans déchirure."
-          }
-        }
-      }
-    },
     "L'écran de l'ordinateur n'a pas pu être adapté : %@" : {
       "localizations" : {
         "en" : {
@@ -6589,38 +5773,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "L'écran de l'ordinateur n'a pas pu être adapté : %@"
-          }
-        }
-      }
-    },
-    "L'écran se cale sur chaque image : latence minimale sans déchirure." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The display syncs to each frame: minimal latency with no tearing."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L'écran se cale sur chaque image : latence minimale sans déchirure."
-          }
-        }
-      }
-    },
-    "L'écran virtuel de l'ordinateur suit ; 60 Hz allège l'encodage et le réseau." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The computer's virtual display follows; 60 Hz lightens encoding and network load."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L'écran virtuel de l'ordinateur suit ; 60 Hz allège l'encodage et le réseau."
           }
         }
       }
@@ -6653,22 +5805,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La Station a été réinstallée : vérifiez son empreinte dans les réglages."
-          }
-        }
-      }
-    },
-    "La Station ne répond pas à %@:%@. Vérifiez l'adresse, le port, et que l'ordinateur est allumé." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The Station at %@:%@ is not responding. Check the address, the port, and that the computer is on."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La Station ne répond pas à %@:%@. Vérifiez l'adresse, le port, et que l'ordinateur est allumé."
           }
         }
       }
@@ -6913,22 +6049,6 @@
         }
       }
     },
-    "La prochaine fois, un clic sur Se connecter suffit." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Next time, one click on Connect is all it takes."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La prochaine fois, un clic sur Se connecter suffit."
-          }
-        }
-      }
-    },
     "La réactivité d'abord, pour jouer." : {
       "localizations" : {
         "en" : {
@@ -7057,22 +6177,6 @@
         }
       }
     },
-    "Le 4:4:4 demande le HEVC." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "4:4:4 requires HEVC."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le 4:4:4 demande le HEVC."
-          }
-        }
-      }
-    },
     "Le HDR n'existe pas en 4:4:4." : {
       "localizations" : {
         "en" : {
@@ -7121,38 +6225,6 @@
         }
       }
     },
-    "Le lien contient l'adresse, le port et l'empreinte du certificat de l'ordinateur : la connexion est sûre dès la première fois, sans question." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The pairing link contains the computer's address, port and certificate fingerprint: the connection is secure from the very first time, no questions asked."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le lien contient l'adresse, le port et l'empreinte du certificat de l'ordinateur : la connexion est sûre dès la première fois, sans question."
-          }
-        }
-      }
-    },
-    "Le lien ou l'annonce de l'ordinateur contenait l'empreinte de son certificat, et elle correspond à celui qu'il présente." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The computer's pairing link or announcement contained its certificate fingerprint, and it matches the certificate it presents."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le lien ou l'annonce de l'ordinateur contenait l'empreinte de son certificat, et elle correspond à celui qu'il présente."
-          }
-        }
-      }
-    },
     "Le mot de passe de ce compte, dans Admin, page Utilisateurs." : {
       "localizations" : {
         "en" : {
@@ -7169,54 +6241,6 @@
         }
       }
     },
-    "Le pilote d'écran virtuel ne répond pas sur l'ordinateur : vous verrez ses écrans tels quels." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The virtual display driver isn't responding on the computer: you'll see its own displays as they are."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le pilote d'écran virtuel ne répond pas sur l'ordinateur : vous verrez ses écrans tels quels."
-          }
-        }
-      }
-    },
-    "Le plus compatible. Demande plus de débit pour la même netteté." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The most compatible. Needs more bitrate for the same sharpness."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le plus compatible. Demande plus de débit pour la même netteté."
-          }
-        }
-      }
-    },
-    "Le plus efficace, décodé par les puces M3 et suivantes (en 4:2:0 seulement : pas de texte net)." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The most efficient, decoded by M3 chips and later (4:2:0 only: no sharp text)."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le plus efficace, décodé par les puces M3 et suivantes (en 4:2:0 seulement : pas de texte net)."
-          }
-        }
-      }
-    },
     "Le pointeur du Mac, toujours : bureau, vidéos, jeux à la souris (stratégie, cartes)." : {
       "localizations" : {
         "en" : {
@@ -7229,22 +6253,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le pointeur du Mac, toujours : bureau, vidéos, jeux à la souris (stratégie, cartes)."
-          }
-        }
-      }
-    },
-    "Le port d'Admin s'affiche à la fin de l'installation de KyberNow Station sur l'ordinateur, et dans KyberNow Admin lui-même. L'app y lit tout le reste : port du flux, nom et carte graphique. Par VPN (Tailscale, WireGuard…), utilisez l'adresse de l'ordinateur dans le VPN." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The Admin port is shown at the end of the KyberNow Station installation on the computer, and in KyberNow Admin itself. The app reads everything else from there: stream port, name and graphics card. Over a VPN (Tailscale, WireGuard…), use the computer's address on the VPN."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le port d'Admin s'affiche à la fin de l'installation de KyberNow Station sur l'ordinateur, et dans KyberNow Admin lui-même. L'app y lit tout le reste : port du flux, nom et carte graphique. Par VPN (Tailscale, WireGuard…), utilisez l'adresse de l'ordinateur dans le VPN."
           }
         }
       }
@@ -7377,22 +6385,6 @@
         }
       }
     },
-    "Le texte copié sur ce Mac se colle sur l'ordinateur, et inversement, jusqu'à 60 Ko. Admin peut l'interdire dans un sens ou dans l'autre." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Text copied on this Mac pastes on the computer, and the other way round, up to 60 KB. Admin can block either direction."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le texte copié sur ce Mac se colle sur l'ordinateur, et inversement, jusqu'à 60 Ko. Admin peut l'interdire dans un sens ou dans l'autre."
-          }
-        }
-      }
-    },
     "Les manettes sont reprises." : {
       "localizations" : {
         "en" : {
@@ -7405,54 +6397,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les manettes sont reprises."
-          }
-        }
-      }
-    },
-    "Les nouveautés avant tout le monde, parfois moins stables. Une version stable plus récente vous est toujours proposée ; décocher ne fait pas revenir en arrière, KyberNow Link attend la stable suivante." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New features before everyone else, sometimes less stable. A newer stable version is always offered; turning this off does not roll back, KyberNow Link waits for the next stable version."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les nouveautés avant tout le monde, parfois moins stables. Une version stable plus récente vous est toujours proposée ; décocher ne fait pas revenir en arrière, KyberNow Link attend la stable suivante."
-          }
-        }
-      }
-    },
-    "Les profils demandent l'image à la fréquence de cet écran." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Profiles request the picture at this display's refresh rate."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les profils demandent l'image à la fréquence de cet écran."
-          }
-        }
-      }
-    },
-    "Les quatre premiers groupes suffisent : s'ils sont identiques, c'est bien votre ordinateur." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The first four groups are enough: if they match, it is your computer."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les quatre premiers groupes suffisent : s'ils sont identiques, c'est bien votre ordinateur."
           }
         }
       }
@@ -7613,22 +6557,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Manette"
-          }
-        }
-      }
-    },
-    "Manette prête : %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Controller ready: %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Manette prête : %@"
           }
         }
       }
@@ -7873,22 +6801,6 @@
         }
       }
     },
-    "Médianes de la dernière seconde. Le pointillé marque la durée d'une image à %lld i/s." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Medians over the last second. The dotted line marks the duration of one frame at %lld fps."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Médianes de la dernière seconde. Le pointillé marque la durée d'une image à %lld i/s."
-          }
-        }
-      }
-    },
     "Navigateur" : {
       "localizations" : {
         "en" : {
@@ -7901,22 +6813,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Navigateur"
-          }
-        }
-      }
-    },
-    "Ne pas ajouter cet ordinateur" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Do not add this computer"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ne pas ajouter cet ordinateur"
           }
         }
       }
@@ -8113,22 +7009,6 @@
         }
       }
     },
-    "Paquets perdus sur le réseau d'après Kyber. La correction d'erreurs en rattrape la plupart sans perte d'image." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Packets lost on the network according to Kyber. Error correction recovers most of them without losing a frame."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paquets perdus sur le réseau d'après Kyber. La correction d'erreurs en rattrape la plupart sans perte d'image."
-          }
-        }
-      }
-    },
     "Par adresse" : {
       "localizations" : {
         "en" : {
@@ -8257,22 +7137,6 @@
         }
       }
     },
-    "Pendant la session, la barre en haut de l'écran change de souris, et ⌃⌥⌘M bascule." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "During the session, the bar at the top of the screen changes the mouse, and ⌃⌥⌘M switches."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pendant la session, la barre en haut de l'écran change de souris, et ⌃⌥⌘M bascule."
-          }
-        }
-      }
-    },
     "Personnalisé" : {
       "localizations" : {
         "en" : {
@@ -8305,22 +7169,6 @@
         }
       }
     },
-    "Pertes · 30 s" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Losses · 30 s"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pertes · 30 s"
-          }
-        }
-      }
-    },
     "Plein écran" : {
       "localizations" : {
         "en" : {
@@ -8337,38 +7185,6 @@
         }
       }
     },
-    "Plein écran (⌃⌥⌘F)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Full screen (⌃⌥⌘F)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Plein écran (⌃⌥⌘F)"
-          }
-        }
-      }
-    },
-    "Plus de débit, plus de détails dans les scènes chargées. En réseau local, 80 à 150 Mbit/s suffisent en 4K." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "More bitrate, more detail in busy scenes. On a local network, 80 to 150 Mbit/s is enough for 4K."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Plus de débit, plus de détails dans les scènes chargées. En réseau local, 80 à 150 Mbit/s suffisent en 4K."
-          }
-        }
-      }
-    },
     "Plus tard" : {
       "localizations" : {
         "en" : {
@@ -8381,38 +7197,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plus tard"
-          }
-        }
-      }
-    },
-    "Plus tard : la proposition reste dans la barre" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Later: the offer stays in the bar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Plus tard : la proposition reste dans la barre"
-          }
-        }
-      }
-    },
-    "Port d'Admin" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Admin port"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Port d'Admin"
           }
         }
       }
@@ -8477,22 +7261,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Presse-papiers"
-          }
-        }
-      }
-    },
-    "Presse-papiers non partagé (Réglages)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Clipboard not shared (Settings)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Presse-papiers non partagé (Réglages)"
           }
         }
       }
@@ -8945,38 +7713,6 @@
         }
       }
     },
-    "Recommandé : plus net à débit égal, décodé par la puce de ce Mac." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recommended: sharper at the same bitrate, decoded by this Mac's chip."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recommandé : plus net à débit égal, décodé par la puce de ce Mac."
-          }
-        }
-      }
-    },
-    "Reconnexion automatique" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reconnect automatically"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reconnexion automatique"
-          }
-        }
-      }
-    },
     "Reconnexion à %@…" : {
       "localizations" : {
         "en" : {
@@ -9037,22 +7773,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Redémarrer quand même"
-          }
-        }
-      }
-    },
-    "Refaire l'écran de l'ordinateur à la définition et à la fréquence de cet écran (%lld Hz), puis relancer l'image" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rebuild the computer's display at this screen's resolution and refresh rate (%lld Hz), then restart the picture"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Refaire l'écran de l'ordinateur à la définition et à la fréquence de cet écran (%lld Hz), puis relancer l'image"
           }
         }
       }
@@ -9133,22 +7853,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Remettre %@"
-          }
-        }
-      }
-    },
-    "Remplacées" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Replaced"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remplacées"
           }
         }
       }
@@ -9745,22 +8449,6 @@
         }
       }
     },
-    "Sans Steam sur l'ordinateur, le son reste aussi sur ses haut-parleurs." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Without Steam on the computer, sound also stays on its speakers."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sans Steam sur l'ordinateur, le son reste aussi sur ses haut-parleurs."
-          }
-        }
-      }
-    },
     "Sans écran virtuel" : {
       "localizations" : {
         "en" : {
@@ -9921,22 +8609,6 @@
         }
       }
     },
-    "Si elle diffère, quelqu'un se fait peut-être passer pour votre ordinateur. Refusez, et vérifiez l'adresse." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "If it differs, someone may be impersonating your computer. Decline, and check the address."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Si elle diffère, quelqu'un se fait peut-être passer pour votre ordinateur. Refusez, et vérifiez l'adresse."
-          }
-        }
-      }
-    },
     "Six canaux. Il faut une sortie 5.1 sur ce Mac (ampli HDMI, barre de son)." : {
       "localizations" : {
         "en" : {
@@ -9965,22 +8637,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Son"
-          }
-        }
-      }
-    },
-    "Son certificat, une seule fois" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Its certificate, just once"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Son certificat, une seule fois"
           }
         }
       }
@@ -10045,22 +8701,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Souris : %@"
-          }
-        }
-      }
-    },
-    "Souris : Auto passe en souris des jeux quand un jeu est en plein écran sur l'ordinateur (⌃⌥⌘M bascule)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mouse: Auto switches to the game mouse when a game is full screen on the computer (⌃⌥⌘M switches)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Souris : Auto passe en souris des jeux quand un jeu est en plein écran sur l'ordinateur (⌃⌥⌘M bascule)"
           }
         }
       }
@@ -10141,22 +8781,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Souris du bureau"
-          }
-        }
-      }
-    },
-    "Souris et clavier" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mouse and keyboard"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Souris et clavier"
           }
         }
       }
@@ -10253,22 +8877,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Suivant"
-          }
-        }
-      }
-    },
-    "Sur ce Mac" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "On this Mac"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sur ce Mac"
           }
         }
       }
@@ -10417,22 +9025,6 @@
         }
       }
     },
-    "Synchronisé" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Synced"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Synchronisé"
-          }
-        }
-      }
-    },
     "Système" : {
       "localizations" : {
         "en" : {
@@ -10445,22 +9037,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Système"
-          }
-        }
-      }
-    },
-    "Taille de la fenêtre" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Window size"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Taille de la fenêtre"
           }
         }
       }
@@ -10497,22 +9073,6 @@
         }
       }
     },
-    "Touche ⌘ envoyée comme Ctrl" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "⌘ key sent as Ctrl"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Touche ⌘ envoyée comme Ctrl"
-          }
-        }
-      }
-    },
     "Tous les écrans" : {
       "localizations" : {
         "en" : {
@@ -10545,22 +9105,6 @@
         }
       }
     },
-    "Trajet d'une image" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Path of a frame"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trajet d'une image"
-          }
-        }
-      }
-    },
     "Transport de l'image" : {
       "localizations" : {
         "en" : {
@@ -10573,22 +9117,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Transport de l'image"
-          }
-        }
-      }
-    },
-    "Trois façons de faire, choisissez la plus simple pour vous." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Three ways to do it: pick the easiest for you."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trois façons de faire, choisissez la plus simple pour vous."
           }
         }
       }
@@ -10637,22 +9165,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trousseau verrouillé : les mots de passe partiront à son ouverture."
-          }
-        }
-      }
-    },
-    "Très haut débit. En Wi-Fi ou sur un réseau chargé, des images risquent de se perdre et la latence de grimper. Préférez un câble Ethernet." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Very high bitrate. On Wi-Fi or a busy network, frames may be lost and latency may climb. Prefer an Ethernet cable."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Très haut débit. En Wi-Fi ou sur un réseau chargé, des images risquent de se perdre et la latence de grimper. Préférez un câble Ethernet."
           }
         }
       }
@@ -10785,22 +9297,6 @@
         }
       }
     },
-    "Vos autres ordinateurs" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your other computers"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vos autres ordinateurs"
-          }
-        }
-      }
-    },
     "Vos ordinateurs vous attendent dans la barre des menus." : {
       "localizations" : {
         "en" : {
@@ -10861,22 +9357,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Votre compte"
-          }
-        }
-      }
-    },
-    "Votre compte KyberNow" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your KyberNow account"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Votre compte KyberNow"
           }
         }
       }
@@ -10945,22 +9425,6 @@
         }
       }
     },
-    "Votre ordinateur prouve son identité avec un certificat que KyberNow Station a créé pendant l'installation. Comparez son empreinte avec celle qu'affiche KyberNow Admin, dans **Appareils**." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your computer proves its identity with a certificate KyberNow Station created during installation. Compare its fingerprint with the one shown in KyberNow Admin, under **Devices**."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Votre ordinateur prouve son identité avec un certificat que KyberNow Station a créé pendant l'installation. Comparez son empreinte avec celle qu'affiche KyberNow Admin, dans **Appareils**."
-          }
-        }
-      }
-    },
     "Votre prénom" : {
       "localizations" : {
         "en" : {
@@ -11005,22 +9469,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Votre session va se fermer."
-          }
-        }
-      }
-    },
-    "Votre écran suit déjà l'image (fréquence variable) : en immédiat, vous ne gagnez presque rien." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your screen already follows the picture (variable refresh rate): in immediate mode, you gain almost nothing."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Votre écran suit déjà l'image (fréquence variable) : en immédiat, vous ne gagnez presque rien."
           }
         }
       }
@@ -11121,22 +9569,6 @@
         }
       }
     },
-    "Vérifier l'ordinateur" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verify the computer"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vérifier l'ordinateur"
-          }
-        }
-      }
-    },
     "Vérifiez qu'il est branché au réseau et que le réveil est autorisé sur l'ordinateur (Admin › Système)." : {
       "localizations" : {
         "en" : {
@@ -11181,70 +9613,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "activé"
-          }
-        }
-      }
-    },
-    "agrandi, comme %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "scaled, looks like %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "agrandi, comme %@"
-          }
-        }
-      }
-    },
-    "aller-retour %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "round trip %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "aller-retour %@"
-          }
-        }
-      }
-    },
-    "aller-retour —" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "round trip —"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "aller-retour —"
-          }
-        }
-      }
-    },
-    "annonce sans empreinte" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "announced without a fingerprint"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "annonce sans empreinte"
           }
         }
       }
@@ -11297,22 +9665,6 @@
         }
       }
     },
-    "de la capture\nà votre écran" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "from capture\nto your screen"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "de la capture\nà votre écran"
-          }
-        }
-      }
-    },
     "depuis %@" : {
       "localizations" : {
         "en" : {
@@ -11345,22 +9697,6 @@
         }
       }
     },
-    "empreinte annoncée" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "fingerprint announced"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "empreinte annoncée"
-          }
-        }
-      }
-    },
     "essai %@" : {
       "localizations" : {
         "en" : {
@@ -11373,38 +9709,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "essai %@"
-          }
-        }
-      }
-    },
-    "ex. 192.168.1.100" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "e.g. 192.168.1.100"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ex. 192.168.1.100"
-          }
-        }
-      }
-    },
-    "ex. 37462" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "e.g. 37462"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ex. 37462"
           }
         }
       }
@@ -11649,22 +9953,6 @@
         }
       }
     },
-    "pic %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "peak %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "pic %@"
-          }
-        }
-      }
-    },
     "pour reprendre le pointeur" : {
       "localizations" : {
         "en" : {
@@ -11693,22 +9981,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "revenir à l'ordinateur"
-          }
-        }
-      }
-    },
-    "session fenêtrée, l'écran suit la fenêtre" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "windowed session, the display follows the window"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "session fenêtrée, l'écran suit la fenêtre"
           }
         }
       }
@@ -11805,22 +10077,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "À jour"
-          }
-        }
-      }
-    },
-    "À la fin de la session, une petite image de l'écran de l'ordinateur reste sur ce Mac : le fond de l'accueil." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "At the end of the session, a small image of the computer's screen stays on this Mac: the home screen's background."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "À la fin de la session, une petite image de l'écran de l'ordinateur reste sur ce Mac : le fond de l'accueil."
           }
         }
       }
@@ -12013,22 +10269,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "à l'instant"
-          }
-        }
-      }
-    },
-    "⌘C, ⌘V et les autres raccourcis du Mac font Ctrl+C, Ctrl+V sur l'ordinateur." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "⌘C, ⌘V and the Mac's other shortcuts do Ctrl+C, Ctrl+V on the computer."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "⌘C, ⌘V et les autres raccourcis du Mac font Ctrl+C, Ctrl+V sur l'ordinateur."
           }
         }
       }
@@ -12605,38 +10845,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mode immersif"
-          }
-        }
-      }
-    },
-    "⌘ ⇥, ⌘ Espace et les autres raccourcis vont à l'ordinateur. ⌃⌥⌘ + lettre reste à l'app." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "⌘ ⇥, ⌘ Space and the other shortcuts go to the computer. ⌃⌥⌘ + letter stays with the app."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "⌘ ⇥, ⌘ Espace et les autres raccourcis vont à l'ordinateur. ⌃⌥⌘ + lettre reste à l'app."
-          }
-        }
-      }
-    },
-    "⌘ ⇥, ⌘ Espace et les autres raccourcis du Mac vont à l'ordinateur, et ⌘ y devient la touche ⊞. ⌃⌥⌘ + lettre reste à l'app." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "⌘ ⇥, ⌘ Space and the Mac's other shortcuts go to the computer, and ⌘ becomes the ⊞ key there. ⌃⌥⌘ + letter stays with the app."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "⌘ ⇥, ⌘ Espace et les autres raccourcis du Mac vont à l'ordinateur, et ⌘ y devient la touche ⊞. ⌃⌥⌘ + lettre reste à l'app."
           }
         }
       }
@@ -13901,6 +12109,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce fichier n'est pas une vidéo MP4 : KyberNow Link ne l'ouvre pas."
+          }
+        }
+      }
+    },
+    "La demande a expiré" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The request has expired"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La demande a expiré"
+          }
+        }
+      }
+    },
+    "Personne ne l’a acceptée à temps sur %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nobody accepted it in time on %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personne ne l’a acceptée à temps sur %@."
+          }
+        }
+      }
+    },
+    "Trop de demandes en peu de temps. Réessayez dans une minute." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many requests in a short time. Try again in a minute."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trop de demandes en peu de temps. Réessayez dans une minute."
+          }
+        }
+      }
+    },
+    "Comparez avec ce qu’affiche Admin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare with what Admin shows"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparez avec ce qu’affiche Admin"
           }
         }
       }
