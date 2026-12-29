@@ -225,7 +225,7 @@ struct KNDialog<Content: View>: View {
                 VStack(alignment: .leading, spacing: 0, content: content)
                     .padding(EdgeInsets(top: insets.top * u, leading: insets.leading * u, bottom: insets.bottom * u, trailing: insets.trailing * u))
                     .frame(width: width * u, alignment: .leading)
-                    .knPanel()
+                    .knPanel(strong: fades)
                     .accessibilityElement(children: .contain)
                     .accessibilityAddTraits(.isModal)
             }

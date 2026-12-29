@@ -250,7 +250,9 @@ private struct HomeStage: View {
                         ConsoleHero(console: console, store: playstation, arrived: true, size: CGSize(width: l.size.width * 0.9, height: l.size.height))
                             .offset(x: l.point(590, 0).x, y: l.point(0, 176).y)
                     } else if let lent {
-                        LendColumn(facts: lent).modifier(Column(layout: l, top: l.column.y))
+                        LendColumn(facts: lent)
+                            .contextMenu { if let c = featuredBorrowed { Button(LendText.removeComputer) { app.removeBorrowed(c) } } }
+                            .modifier(Column(layout: l, top: l.column.y))
                     } else if let hero {
                         HeroColumn(hero: hero, alone: l.kind == .alone)
                             .id(hero.id)
@@ -357,10 +359,11 @@ private struct HomeStage: View {
                 .fixedSize()
             }
             HStack(spacing: 26 * u) {
-                TileStrip(tiles: tiles).padding(.leading, lists.count > 1 ? 0 : -8 * u)
+                TileStrip(tiles: tiles, yours: featuredBorrowed != nil).padding(.leading, lists.count > 1 ? 0 : -8 * u)
                     .overlay(alignment: .topLeading) {
-                        if featuredBorrowed != nil, !tiles.isEmpty { LendYours().offset(y: -35 * u) }
+                        if featuredBorrowed != nil, !tiles.isEmpty { LendYours().offset(y: -23 * u) }
                     }
+                    .offset(y: featuredBorrowed != nil ? -7.5 * u : 0)
                 if app.welcome.cardVisible, featured != nil { AccountInvite(welcome: app.welcome, accounts: app.accounts).fixedSize() }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

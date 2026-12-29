@@ -77,7 +77,7 @@ private struct LendCodePage: View {
     var body: some View {
         DialogTitle(lend("lend", ["n": host.name]))
         if let code = model.code { ready(code) } else { create }
-        if let e = model.error { KNText(e, .custom(15, weight: 550), color: kn.bad).padding(.top, 14 * u) }
+        if let e = model.error { KNText(e, .body(16, weight: 550), color: kn.bad).padding(.top, 14 * u) }
     }
 
     @ViewBuilder private var create: some View {
@@ -236,7 +236,7 @@ private struct BorrowPassword: View {
                 LendField(lend("username"), text: $login, error: error != nil) { borrow() }
                 LendField(lend("password"), text: $password, error: error != nil, secret: true, starts: true) { borrow() }
                 LendCheck(title: lend("rememberThePassword"), on: $remember)
-                if let error { KNText(error, .custom(15, weight: 550), color: kn.bad) }
+                if let error { KNText(error, .body(16, weight: 550), color: kn.bad) }
                 HStack(spacing: 10 * u) {
                     KNButton(lend("borrow"), kind: .primary, size: .large, action: borrow).disabled(password.isEmpty || login.isEmpty || busy).keyboardShortcut(.defaultAction)
                     KNButton(lend("cancel"), kind: .bare, size: .large, action: close).keyboardShortcut(.cancelAction)
@@ -347,7 +347,7 @@ private struct LendAccount: View {
                 LendField(lend("username"), text: $login) { add() }.frame(width: 206 * u)
                 LendField(lend("password"), text: $password, error: error != nil, secret: true) { add() }
             }
-            if let error { KNText(error, .custom(15, weight: 550), color: kn.bad) }
+            if let error { KNText(error, .body(16, weight: 550), color: kn.bad) }
             HStack(spacing: 10 * u) {
                 KNButton(lend("add"), kind: .primary, size: .large, action: add).disabled(picked == nil && address.trimmed.isEmpty || login.trimmed.isEmpty || password.isEmpty || busy).keyboardShortcut(.defaultAction)
                 KNButton(lend("cancel"), kind: .bare, size: .large, action: close).keyboardShortcut(.cancelAction)
@@ -456,7 +456,7 @@ private struct LendRedeemPage: View {
         DialogWords(lend("thisInvitationAddsTheComputer"))
         VStack(alignment: .leading, spacing: 14 * u) {
             LendField(lend("password"), text: $invite.password, prompt: InviteText.placeholder, error: invite.failure != nil, secret: true, starts: true) { invite.add(to: app.store) }
-            if let e = invite.failure { KNText(e, .custom(15, weight: 550), color: kn.bad) }
+            if let e = invite.failure { KNText(e, .body(16, weight: 550), color: kn.bad) }
             HStack(spacing: 10 * u) {
                 KNButton(lend("addTheComputer"), kind: .primary, size: .large) { invite.add(to: app.store) }.disabled(!invite.canAdd && !Available.everything).keyboardShortcut(.defaultAction)
                 KNButton(lend("cancel"), kind: .bare, size: .large, action: cancel).keyboardShortcut(.cancelAction)
