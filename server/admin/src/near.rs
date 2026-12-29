@@ -3,10 +3,15 @@
 //! et de l'envoi d'une session ou d'une fenêtre.
 //!
 //! Une app ouverte se présente ici et attend une nouvelle. Ce module garde
-//! l'état et les règles ; il ne parle ni au réseau, ni aux écrans, ni à Kyber
-//! (`near_api.rs`). Le temps est passé en paramètre : les essais le choisissent.
+//! l'état, les accords et les règles ; il ne parle ni au réseau, ni aux écrans,
+//! ni à Kyber (`near_api.rs`). Le temps est passé en paramètre : les essais le
+//! choisissent.
+//!
+//! Un appareil est ici une clé prouvée sous un compte ([`party_id`]), jamais le
+//! nom ni l'identifiant qu'il annonce.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -24,13 +29,29 @@ const GONE_AFTER: Duration = Duration::from_secs(30);
 pub const ASK_LIFE: Duration = Duration::from_secs(60);
 /// Le jeton d'une demande acceptée ne vaut plus ensuite.
 pub const TICKET_LIFE: Duration = Duration::from_secs(30);
-/// Après un refus, le même appareil ne se redemande pas tout de suite.
-const REFUSED_REST: Duration = Duration::from_secs(15);
+/// Après un refus, puis deux, puis trois : le temps avant de redemander.
+const REFUSED_REST: [Duration; 3] = [Duration::from_secs(15), Duration::from_secs(60), Duration::from_secs(300)];
+/// Au bout de ce temps, un refus est oublié.
+const REFUSALS_LAST: Duration = Duration::from_secs(1800);
 /// Une demande finie se lit encore ce temps-là : celui qui l'a faite l'apprend.
 const TOLD: Duration = Duration::from_secs(45);
-/// Appareils et demandes gardés au plus.
+/// Appareils, demandes et accords gardés au plus.
 const MAX_DEVICES: usize = 50;
 const MAX_ASKS: usize = 32;
+const MAX_CONSENTS: usize = 200;
+
+const FILE: &str = "near-consents.json";
+/// La personne devant l'ordinateur, dans un accord.
+const HERE: &str = "here";
+
+/// Cet appareil sous ce compte. Montré aux autres : ni la clé, ni le compte ne s'y lisent.
+pub fn party_id(user: &str, key: &str) -> String {
+    let mut h = Sha256::new();
+    h.update((user.len() as u64).to_le_bytes());
+    h.update(user.as_bytes());
+    h.update(key.as_bytes());
+    hex::encode(&h.finalize()[..16])
+}
 
 /// Ce qui est demandé.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -42,6 +63,8 @@ pub enum What {
     Session,
     /// Rendre la session à celui qui demande (« Reprendre ici »).
     Bring,
+    /// Voir l'image de la session depuis l'accueil.
+    Live,
     /// Recevoir une seule fenêtre.
     Window,
 }
@@ -63,14 +86,27 @@ pub struct Size {
     pub hdr: bool,
 }
 
+/// Un appareil, pour décider : c'est sur lui que se fait une coupure.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Party {
+    pub id: String,
+    /// Le compte Kyber sous lequel il vient, et son entrée s'il vient avec un compte KyberNow.
+    pub user: String,
+    pub entry: Option<String>,
+    /// Il vient par le relais.
+    pub away: bool,
+}
+
 /// Un appareil qui se présente.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Arrival {
-    /// Son identifiant chez Admin (`rights::device_key`), jamais celui qu'il annonce.
-    pub key: String,
-    /// Le compte Kyber avec lequel il s'authentifie.
-    pub user: String,
+    pub party: Party,
+    /// Le nom que la Station lui connaît, sinon celui qu'il annonce.
     pub name: String,
+    /// Le code de sa clé (« KQ7M-4XPA »).
+    pub code: String,
+    /// Son compte peut servir à plusieurs personnes : il n'est pas montré sans accord.
+    pub shared: bool,
     pub kind: String,
     pub screen: Option<Size>,
     /// Ce qu'il sait recevoir.
@@ -84,21 +120,38 @@ struct Present {
     seen: Instant,
 }
 
-/// Qui demande.
+/// L'appareil en session.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Asker {
-    /// La personne devant l'ordinateur (l'icône, Admin).
-    Here,
-    Device { key: String, name: String },
+pub enum Holder {
+    Nobody,
+    /// Il a prouvé sa clé ; `session` : cette session-là, et pas une suivante.
+    Known { id: String, session: String },
+    /// Un navigateur ou une app d'avant : il ne sait pas répondre.
+    Mute { name: String },
 }
 
-impl Asker {
-    fn key(&self) -> Option<&str> {
+impl Holder {
+    fn id(&self) -> Option<&str> {
         match self {
-            Asker::Here => None,
-            Asker::Device { key, .. } => Some(key),
+            Holder::Known { id, .. } => Some(id),
+            _ => None,
         }
     }
+    fn session(&self) -> Option<&str> {
+        match self {
+            Holder::Known { session, .. } => Some(session),
+            _ => None,
+        }
+    }
+}
+
+/// Un nom montré, avec le code de l'appareil quand le nom ne suffit pas.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Named {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
 }
 
 /// Pourquoi une demande est finie.
@@ -116,33 +169,126 @@ pub enum End {
     Left,
     /// L'ordinateur n'a pas pu.
     Failed,
-    /// Un prêt commence, ou l'ordinateur s'arrête.
+    /// Un prêt commence, un accès ou un accord est retiré, l'ordinateur s'arrête.
     Stopped,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum State {
     Waiting,
-    /// Acceptée : le jeton attend.
+    /// Acceptée par tous ceux qui devaient répondre : le jeton attend.
     Accepted,
     /// Le jeton a servi.
     Open,
     Ended(End),
 }
 
+/// Un accord : qui le donne, à qui, pour quoi. `Display` et `Adds` sont les deux
+/// accords d'un écran en plus, `Receive` et `Give` ceux d'une session qui passe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Use {
+    /// Me demander de devenir un écran.
+    Display,
+    /// Devenir un écran pendant ma session.
+    Adds,
+    /// M'envoyer sa session.
+    Receive,
+    /// Reprendre ma session.
+    Give,
+    /// Regarder ma session en direct.
+    Live,
+    /// M'envoyer une fenêtre.
+    Window,
+}
+
+/// L'un des deux d'un accord ; sans compte : la personne devant l'ordinateur.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Side {
+    id: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    code: String,
+    #[serde(default)]
+    user: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    entry: Option<String>,
+}
+
+impl Side {
+    fn of(d: &Arrival) -> Side {
+        Side { id: d.party.id.clone(), name: d.name.clone(), code: d.code.clone(), user: d.party.user.clone(), entry: d.party.entry.clone() }
+    }
+    fn here() -> Side {
+        Side { id: HERE.into(), name: String::new(), code: String::new(), user: String::new(), entry: None }
+    }
+    fn party(&self) -> Party {
+        Party { id: self.id.clone(), user: self.user.clone(), entry: self.entry.clone(), away: false }
+    }
+    fn view(&self) -> Value {
+        if self.id == HERE { Value::Null } else { json!({ "id": self.id, "name": self.name, "code": self.code }) }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct Consent {
+    /// Celui qui l'a donné, puis celui qui s'en sert.
+    giver: Side,
+    other: Side,
+    #[serde(rename = "use")]
+    use_: Use,
+    since: u64,
+    /// Au contraire : « Ne plus demander », quoi que ce soit.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    never: bool,
+}
+
+impl Consent {
+    fn id(&self) -> String {
+        let text = format!("{}|{}|{:?}|{}", self.giver.id, self.other.id, self.use_, self.never);
+        hex::encode(&Sha256::digest(text.as_bytes())[..8])
+    }
+    fn is(&self, giver: &str, other: &str) -> bool {
+        self.giver.id == giver && self.other.id == other
+    }
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Consents {
+    #[serde(default)]
+    list: Vec<Consent>,
+}
+
+/// Une réponse.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reply {
+    Once,
+    Always,
+    No,
+    Never,
+}
+
 #[derive(Debug, Clone)]
 pub struct Ask {
     pub id: String,
     pub what: What,
-    pub from: Asker,
-    /// L'appareil qui répond.
-    pub to: String,
-    to_name: String,
+    /// Celui qui demande ; `None` : la personne devant l'ordinateur.
+    pub from: Option<Named>,
     /// L'appareil qui reçoit l'image, et le seul à pouvoir se servir du jeton.
-    pub receiver: String,
+    pub receiver: Named,
+    /// Ceux dont l'accord manque encore.
+    answers: Vec<Named>,
+    /// Ceux qui ont dit oui.
+    said_yes: Vec<String>,
+    /// L'appareil en session quand la demande a été faite.
+    holder: Option<String>,
+    /// Et cette session-là, quand c'est elle qui passe.
+    session: Option<String>,
     pub place: Place,
     /// La fenêtre envoyée (`What::Window`), telle que l'ordinateur la nomme.
     pub window: Option<String>,
+    parties: Vec<Party>,
     state: State,
     /// Début de l'état en cours.
     since: Instant,
@@ -153,6 +299,9 @@ impl Ask {
     fn live(&self) -> bool {
         !matches!(self.state, State::Ended(_))
     }
+    fn asker(&self) -> &str {
+        self.from.as_ref().map_or(HERE, |f| &f.id)
+    }
     fn word(&self) -> &'static str {
         match self.state {
             State::Waiting => "waiting",
@@ -161,16 +310,29 @@ impl Ask {
             State::Ended(_) => "ended",
         }
     }
-    /// Ce qu'en voit l'appareil `key`. Le jeton ne se montre qu'à qui reçoit.
-    fn view(&self, key: Option<&str>) -> Value {
-        let mut v = json!({ "id": self.id, "what": self.what, "to": self.to, "to_name": self.to_name, "state": self.word() });
-        if matches!(self.what, What::Screen) {
+    /// L'accord que `giver` donne en disant oui.
+    fn use_for(&self, giver: &str) -> Use {
+        match self.what {
+            What::Screen if giver == self.receiver.id => Use::Display,
+            What::Screen => Use::Adds,
+            What::Session => Use::Receive,
+            What::Bring => Use::Give,
+            What::Live => Use::Live,
+            What::Window => Use::Window,
+        }
+    }
+    /// Ce qu'en voit l'appareil `me`. Le jeton ne se montre qu'à qui reçoit.
+    fn view(&self, me: &str) -> Value {
+        // Celui d'en face : qui reçoit, sinon celui qui doit répondre.
+        let to = if self.receiver.id != self.asker() { Some(&self.receiver) } else { self.answers.first() }.unwrap_or(&self.receiver);
+        let mut v = json!({ "id": self.id, "what": self.what, "to": to.id, "to_name": to.name, "state": self.word() });
+        if self.what == What::Screen {
             v["place"] = json!(self.place);
         }
         if let State::Ended(why) = self.state {
             v["end"] = json!(why);
         }
-        if self.state == State::Accepted && key == Some(self.receiver.as_str()) {
+        if self.state == State::Accepted && me == self.receiver.id {
             v["ticket"] = json!(self.ticket);
         }
         v
@@ -178,7 +340,7 @@ impl Ask {
 }
 
 /// Une demande refusée d'emblée.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum No {
     /// L'app n'est pas ouverte sur cet appareil.
     NotThere,
@@ -188,15 +350,22 @@ pub enum No {
     Busy,
     /// Il vient de refuser.
     TooSoon,
+    /// Il ne veut plus de demandes de cet appareil.
+    Never,
+    /// L'appareil en session ne sait pas répondre : jamais d'accord d'office.
+    CannotAnswer(String),
+    /// La session n'est plus la même, ou n'est pas à lui.
+    NoSession,
     Unknown,
 }
 
 /// Une nouvelle demande.
 pub struct Wish {
     pub what: What,
-    pub from: Asker,
-    /// L'appareil visé ; soi-même : rien à accepter.
-    pub to: String,
+    /// `None` : la personne devant l'ordinateur.
+    pub from: Option<String>,
+    /// L'appareil visé ; `None` : soi-même, comme écran.
+    pub to: Option<String>,
     pub place: Place,
     pub window: Option<String>,
 }
@@ -206,6 +375,9 @@ struct Inner {
     devices: HashMap<String, Present>,
     asks: Vec<Ask>,
     turns: u64,
+    consents: Consents,
+    /// Refus de suite, du demandeur à celui qui répond.
+    refusals: HashMap<(String, String), (usize, Instant)>,
 }
 
 #[derive(Default)]
@@ -214,6 +386,7 @@ pub struct Near {
     changed: tokio::sync::Notify,
     /// Ce que cet ordinateur sait faire ; vide : la fonction ne se montre pas.
     offered: Mutex<Vec<What>>,
+    file: Option<PathBuf>,
 }
 
 fn secret() -> String {
@@ -226,11 +399,12 @@ impl Inner {
         let before = (self.devices.len(), self.asks.len());
         let mut moved = false;
         self.devices.retain(|_, d| now.saturating_duration_since(d.seen) < GONE_AFTER);
+        self.refusals.retain(|_, (_, at)| now.saturating_duration_since(*at) < REFUSALS_LAST);
         for a in &mut self.asks {
             let age = now.saturating_duration_since(a.since);
             let end = match a.state {
                 State::Waiting if age >= ASK_LIFE => Some(End::Expired),
-                State::Waiting if !self.devices.contains_key(&a.to) => Some(End::Gone),
+                State::Waiting if a.answers.iter().any(|n| !self.devices.contains_key(&n.id)) => Some(End::Gone),
                 State::Accepted if age >= TICKET_LIFE => Some(End::Expired),
                 _ => None,
             };
@@ -249,9 +423,75 @@ impl Inner {
         (a.state, a.since, a.ticket) = (State::Ended(why), now, None);
         Some(was)
     }
+
+    /// Le nom à montrer. Le code s'y joint pour un compte partagé, et quand
+    /// deux appareils présents portent le même nom.
+    fn named(&self, d: &Arrival) -> Named {
+        let twin = self.devices.values().any(|o| o.who.party.id != d.party.id && o.who.name.eq_ignore_ascii_case(&d.name));
+        Named { id: d.party.id.clone(), name: d.name.clone(), code: (d.shared || twin).then(|| d.code.clone()) }
+    }
+
+    fn granted(&self, giver: &str, other: &str, use_: Use) -> bool {
+        self.consents.list.iter().any(|c| !c.never && c.use_ == use_ && c.is(giver, other))
+    }
+
+    /// `me` voit-il cet appareil ? Les siens, et ceux avec qui un accord existe
+    /// déjà ; un appareil dont on ne sait pas à qui il est n'est pas montré.
+    fn shows(&self, me: &Arrival, other: &Arrival) -> bool {
+        let (a, b) = (&me.party, &other.party);
+        let own = a.user == b.user && !me.shared && !other.shared;
+        own || self.consents.list.iter().any(|c| !c.never && (c.is(&a.id, &b.id) || c.is(&b.id, &a.id)))
+    }
+
+    /// Les appareils à qui `me` (`None` : la personne devant l'ordinateur) peut
+    /// demander `offered`, sans lui-même.
+    fn list(&self, me: Option<&str>, offered: &[What]) -> Value {
+        let me = me.map(|id| self.devices.get(id).map(|d| &d.who));
+        let shown = |d: &&Present| match me {
+            None => true,
+            Some(Some(m)) => m.party.id != d.who.party.id && self.shows(m, &d.who),
+            Some(None) => false,
+        };
+        let mut list: Vec<&Present> = self.devices.values().filter(shown).collect();
+        list.sort_by(|a, b| (&a.who.name, &a.who.party.id).cmp(&(&b.who.name, &b.who.party.id)));
+        let rows = list.into_iter().map(|d| {
+            let can: Vec<What> = d.who.can.iter().copied().filter(|w| offered.contains(w)).collect();
+            let mut v = json!(self.named(&d.who));
+            (v["kind"], v["can"], v["busy"]) = (json!(d.who.kind), json!(can), json!(self.busy(&d.who.party.id)));
+            v
+        });
+        rows.filter(|d| d["can"].as_array().is_some_and(|c| !c.is_empty())).collect()
+    }
+
+    fn busy(&self, id: &str) -> bool {
+        self.asks.iter().any(|a| a.live() && (a.receiver.id == id || a.answers.iter().any(|n| n.id == id)))
+    }
 }
 
 impl Near {
+    /// Les accords gardés dans le dossier de données. Un fichier illisible est
+    /// mis de côté : aucun accord, chacun sera redemandé.
+    pub fn open(data_dir: &Path) -> Near {
+        let file = data_dir.join(FILE);
+        let consents = match std::fs::read(&file) {
+            Ok(b) => serde_json::from_slice(&b).unwrap_or_else(|e| {
+                tracing::warn!("appareils proches : accords illisibles, mis de côté ({e})");
+                let _ = std::fs::rename(&file, file.with_extension("json.illisible"));
+                Consents::default()
+            }),
+            Err(_) => Consents::default(),
+        };
+        Near { inner: Mutex::new(Inner { consents, ..Default::default() }), file: Some(file), ..Default::default() }
+    }
+
+    fn save(&self, i: &Inner) {
+        let Some(file) = &self.file else { return };
+        let written = serde_json::to_vec_pretty(&i.consents).map_err(std::io::Error::other).and_then(|b| crate::durable::write(file, b));
+        if let Err(e) = written {
+            tracing::warn!("appareils proches : accords non enregistrés : {e}");
+        }
+    }
+
     pub fn offered(&self) -> Vec<What> {
         self.offered.lock().unwrap().clone()
     }
@@ -281,13 +521,13 @@ impl Near {
     pub fn arrive(&self, who: Arrival, now: Instant) -> u64 {
         let (turn, news) = self.with(now, |i| {
             i.turns += 1;
-            let turn = i.turns;
-            let news = i.devices.get(&who.key).is_none_or(|d| d.who != who);
-            if news && !i.devices.contains_key(&who.key) && i.devices.len() >= MAX_DEVICES {
+            let (turn, id) = (i.turns, who.party.id.clone());
+            let news = i.devices.get(&id).is_none_or(|d| d.who != who);
+            if news && !i.devices.contains_key(&id) && i.devices.len() >= MAX_DEVICES {
                 let oldest = i.devices.iter().min_by_key(|(_, d)| d.seen).map(|(k, _)| k.clone());
                 oldest.map(|k| i.devices.remove(&k));
             }
-            i.devices.insert(who.key.clone(), Present { who, turn, seen: now });
+            i.devices.insert(id, Present { who, turn, seen: now });
             (turn, news)
         });
         if news {
@@ -297,47 +537,49 @@ impl Near {
     }
 
     /// Cette attente est-elle encore la dernière de l'appareil ?
-    pub fn current(&self, key: &str, turn: u64) -> bool {
-        self.inner.lock().unwrap().devices.get(key).is_some_and(|d| d.turn == turn)
+    pub fn current(&self, id: &str, turn: u64) -> bool {
+        self.inner.lock().unwrap().devices.get(id).is_some_and(|d| d.turn == turn)
     }
 
     /// L'app se ferme, ou passe à l'arrière-plan. Ce qu'elle recevait continue.
-    pub fn depart(&self, key: &str, now: Instant) {
-        self.with(now, |i| i.devices.remove(key));
+    pub fn depart(&self, id: &str, now: Instant) {
+        self.with(now, |i| i.devices.remove(id));
         self.with(now, |_| ());
         self.changed.notify_waiters();
     }
 
-    /// Les appareils à qui `asker` peut demander `offered`, sans lui-même.
-    fn list(i: &Inner, asker: Option<&str>, offered: &[What]) -> Value {
-        let mut list: Vec<&Present> = i.devices.values().filter(|d| Some(d.who.key.as_str()) != asker).collect();
-        list.sort_by(|a, b| (&a.who.name, &a.who.key).cmp(&(&b.who.name, &b.who.key)));
-        let rows = list.into_iter().map(|d| {
-            let can: Vec<What> = d.who.can.iter().copied().filter(|w| offered.contains(w)).collect();
-            let busy = i.asks.iter().any(|a| a.live() && (a.to == d.who.key || a.receiver == d.who.key));
-            json!({ "id": d.who.key, "name": d.who.name, "kind": d.who.kind, "can": can, "busy": busy })
-        });
-        rows.filter(|d| d["can"].as_array().is_some_and(|c| !c.is_empty())).collect()
-    }
-
-    /// Ce que l'appareil `key` a à savoir : la demande qu'on lui fait, les
+    /// Ce que l'appareil `me` a à savoir : la demande qu'on lui fait, les
     /// siennes, et la liste s'il la regarde. `tag` ne change que si le reste
     /// change ; `expires_in` n'y compte pas.
-    pub fn news(&self, key: Option<&str>, offered: &[What], list: bool, now: Instant) -> Value {
+    pub fn news(&self, me: Option<&str>, offered: &[What], list: bool, now: Instant) -> Value {
+        let who = me.unwrap_or(HERE);
         self.with(now, |i| {
-            let to_me = key.and_then(|k| i.asks.iter().find(|a| a.to == k && a.state == State::Waiting && a.from.key() != Some(k)));
-            let mine: Vec<Value> = i.asks.iter().filter(|a| a.from.key() == key).map(|a| a.view(key)).collect();
-            let receiving: Vec<&str> = i.asks.iter().filter(|a| a.state == State::Open && Some(a.receiver.as_str()) == key).map(|a| a.id.as_str()).collect();
+            let to_me = i.asks.iter().find(|a| a.state == State::Waiting && a.answers.iter().any(|n| n.id == who));
+            let mine: Vec<Value> = i.asks.iter().filter(|a| a.asker() == who).map(|a| a.view(who)).collect();
+            // Une demande que d'autres ont acceptée pour lui : son jeton l'attend.
+            let ready: Vec<Value> = i.asks.iter().filter(|a| a.asker() != who && a.receiver.id == who && a.state == State::Accepted).map(|a| a.view(who)).collect();
+            let receiving: Vec<&str> = i.asks.iter().filter(|a| a.state == State::Open && a.receiver.id == who).map(|a| a.id.as_str()).collect();
+            let watched: Vec<Value> = i
+                .asks
+                .iter()
+                .filter(|a| a.state == State::Open && a.what != What::Screen && a.receiver.id != who && a.holder.as_deref() == Some(who))
+                .map(|a| json!({ "id": a.id, "what": a.what, "name": a.receiver.name, "code": a.receiver.code }))
+                .collect();
             let mut v = json!({
                 "ask": to_me.map(|a| json!({
-                    "id": a.id, "what": a.what, "place": a.place,
-                    "from": match &a.from { Asker::Here => Value::Null, Asker::Device { key, name } => json!({ "id": key, "name": name }) },
+                    "id": a.id, "what": a.what, "place": a.place, "from": a.from,
+                    // Un autre appareil veut devenir un écran pendant ma session.
+                    "adds": a.use_for(who) == Use::Adds,
+                    "receiver": a.receiver,
+                    // L'accord est déjà gardé ici : l'app peut répondre sans rien montrer, si elle l'a gardé aussi.
+                    "known": i.granted(who, a.asker(), a.use_for(who)),
                 })),
-                "asked": mine,
+                "asked": mine.into_iter().chain(ready).collect::<Vec<_>>(),
                 "receiving": receiving,
+                "watched": watched,
             });
             if list {
-                v["devices"] = Self::list(i, key, offered);
+                v["devices"] = i.list(me, offered);
             }
             let tag = hex::encode(&Sha256::digest(v.to_string().as_bytes())[..8]);
             v["tag"] = json!(tag);
@@ -348,38 +590,95 @@ impl Near {
         })
     }
 
-    /// Une demande. À soi-même, elle est acceptée d'emblée.
-    pub fn ask(&self, w: Wish, now: Instant) -> Result<Value, No> {
+    /// Une demande. Sans personne à qui la poser (se proposer soi-même, hors de
+    /// toute session), elle est acceptée d'emblée.
+    pub fn ask(&self, w: Wish, holder: &Holder, now: Instant) -> Result<Value, No> {
         let made = self.with(now, |i| {
-            let to = i.devices.get(&w.to).ok_or(No::NotThere)?;
-            let to_name = to.who.name.clone();
-            let own = w.from.key() == Some(w.to.as_str());
-            // « Reprendre ici » : c'est celui qui demande qui reçoit.
-            let receiver = match (w.what, w.from.key()) {
-                (What::Bring, Some(me)) if !own => me.to_string(),
-                (What::Bring, _) => return Err(No::Unable),
-                _ => w.to.clone(),
+            let from = match &w.from {
+                Some(id) => Some(i.devices.get(id).map(|d| d.who.clone()).ok_or(No::NotThere)?),
+                None => None,
             };
-            let r = i.devices.get(&receiver).ok_or(No::NotThere)?;
+            let me = w.from.as_deref();
+            // L'appareil visé, seulement parmi ceux que l'on voit.
+            let target = match w.to.as_deref().filter(|to| Some(*to) != me) {
+                Some(to) => {
+                    let d = i.devices.get(to).map(|d| d.who.clone()).ok_or(No::NotThere)?;
+                    if from.as_ref().is_some_and(|m| !i.shows(m, &d) && holder.id() != Some(to)) {
+                        return Err(No::NotThere);
+                    }
+                    Some(d)
+                }
+                None => None,
+            };
+            let in_session = |i: &Inner| match holder {
+                Holder::Nobody => Ok(None),
+                Holder::Mute { name } => Err(No::CannotAnswer(name.clone())),
+                // Il a une clé, mais son app n'attend pas ici : une app d'avant, ou fermée.
+                Holder::Known { id, .. } => i.devices.get(id).map(|d| Some(d.who.clone())).ok_or(No::CannotAnswer(String::new())),
+            };
+            let (receiver, mut answers) = match (w.what, from.clone(), target) {
+                (What::Screen, me, Some(t)) => {
+                    let mut all = vec![t.clone()];
+                    all.extend(in_session(i)?.filter(|h| h.party.id != t.party.id && me.as_ref().is_none_or(|m| m.party.id != h.party.id)));
+                    (t, all)
+                }
+                (What::Screen, Some(m), None) => {
+                    let h = in_session(i)?.filter(|h| h.party.id != m.party.id);
+                    (m, h.into_iter().collect())
+                }
+                // Envoyer sa session, ou une de ses fenêtres.
+                (What::Session, Some(m), Some(t)) if holder.id() == Some(m.party.id.as_str()) => (t.clone(), vec![t]),
+                (What::Window, m, Some(t)) if m.as_ref().is_none_or(|m| holder.id() == Some(m.party.id.as_str())) => (t.clone(), vec![t]),
+                // La reprendre, ou la regarder : à celui qui l'a de le dire.
+                (What::Bring | What::Live, Some(m), Some(t)) if holder.id() == Some(t.party.id.as_str()) => (m, vec![t]),
+                (What::Session | What::Bring | What::Live | What::Window, Some(_), Some(_)) => return Err(No::NoSession),
+                _ => return Err(No::Unable),
+            };
             let needs = if w.what == What::Bring { What::Session } else { w.what };
-            if !r.who.can.contains(&needs) || (needs == What::Screen && r.who.screen.is_none()) {
+            if !receiver.can.contains(&needs) || (needs == What::Screen && receiver.screen.is_none()) {
                 return Err(No::Unable);
             }
-            if i.asks.iter().any(|a| a.live() && (a.to == w.to || a.receiver == receiver)) {
-                return Err(No::Busy);
+            let asker = me.unwrap_or(HERE);
+            for a in &answers {
+                if i.consents.list.iter().any(|c| c.never && c.is(&a.party.id, asker)) {
+                    return Err(No::Never);
+                }
+                if let Some((times, at)) = i.refusals.get(&(asker.to_string(), a.party.id.clone()))
+                    && now.saturating_duration_since(*at) < REFUSED_REST[(*times).clamp(1, REFUSED_REST.len()) - 1]
+                {
+                    return Err(No::TooSoon);
+                }
             }
-            let refused = |a: &Ask| a.state == State::Ended(End::Refused) && a.to == w.to && a.from == w.from;
-            if i.asks.iter().any(|a| refused(a) && now.saturating_duration_since(a.since) < REFUSED_REST) {
-                return Err(No::TooSoon);
+            if i.busy(&receiver.party.id) || answers.iter().any(|a| i.busy(&a.party.id)) {
+                return Err(No::Busy);
             }
             if i.asks.len() >= MAX_ASKS {
                 // Les finies d'abord ; que des demandes en cours : pas une de plus.
                 let old = i.asks.iter().position(|a| !a.live()).ok_or(No::Busy)?;
                 i.asks.remove(old);
             }
-            let (state, ticket) = if own { (State::Accepted, Some(secret())) } else { (State::Waiting, None) };
-            let a = Ask { id: hex::encode(rand::random::<[u8; 8]>()), what: w.what, to: w.to, to_name, receiver, place: w.place, window: w.window, state, since: now, ticket, from: w.from };
-            let v = a.view(a.from.key());
+            answers.dedup_by(|a, b| a.party.id == b.party.id);
+            let mut parties: Vec<Party> = from.iter().chain([&receiver]).chain(&answers).map(|d| d.party.clone()).collect();
+            parties.sort_by(|a, b| a.id.cmp(&b.id));
+            parties.dedup();
+            let (state, ticket) = if answers.is_empty() { (State::Accepted, Some(secret())) } else { (State::Waiting, None) };
+            let a = Ask {
+                id: hex::encode(rand::random::<[u8; 8]>()),
+                what: w.what,
+                from: from.as_ref().map(|d| i.named(d)),
+                receiver: i.named(&receiver),
+                answers: answers.iter().map(|d| i.named(d)).collect(),
+                said_yes: vec![],
+                holder: holder.id().map(str::to_string),
+                session: (w.what != What::Screen).then(|| holder.session().map(str::to_string)).flatten(),
+                place: w.place,
+                window: w.window,
+                parties,
+                state,
+                since: now,
+                ticket,
+            };
+            let v = a.view(asker);
             i.asks.push(a);
             Ok(v)
         });
@@ -389,18 +688,45 @@ impl Near {
         made
     }
 
-    /// La réponse de l'appareil visé. Acceptée, elle rend la demande telle
-    /// qu'il la voit : avec le jeton, si c'est lui qui reçoit.
-    pub fn answer(&self, id: &str, key: &str, yes: bool, now: Instant) -> Result<Value, No> {
+    /// La réponse d'un appareil à qui l'on demandait. Acceptée par tous, elle
+    /// donne son jeton à celui qui reçoit.
+    pub fn answer(&self, id: &str, me: &str, reply: Reply, at: u64, now: Instant) -> Result<Value, No> {
         let done = self.with(now, |i| {
-            let a = i.asks.iter_mut().find(|a| a.id == id && a.to == key && a.state == State::Waiting).ok_or(No::Unknown)?;
-            a.since = now;
+            let mine = |a: &&mut Ask| a.id == id && a.state == State::Waiting && a.answers.iter().any(|n| n.id == me);
+            let a = i.asks.iter_mut().find(mine).ok_or(No::Unknown)?;
+            let (asker, use_) = (a.asker().to_string(), a.use_for(me));
+            let yes = matches!(reply, Reply::Once | Reply::Always);
             if yes {
-                (a.state, a.ticket) = (State::Accepted, Some(secret()));
+                a.answers.retain(|n| n.id != me);
+                a.said_yes.push(me.to_string());
+                if a.answers.is_empty() {
+                    (a.state, a.since, a.ticket) = (State::Accepted, now, Some(secret()));
+                }
             } else {
-                a.state = State::Ended(End::Refused);
+                (a.state, a.since) = (State::Ended(End::Refused), now);
             }
-            Ok(a.view(Some(key)))
+            let view = a.view(me);
+            let pair = (asker.clone(), me.to_string());
+            if yes {
+                i.refusals.remove(&pair);
+            } else {
+                let times = i.refusals.get(&pair).map_or(0, |r| r.0) + 1;
+                i.refusals.insert(pair, (times, now));
+            }
+            if matches!(reply, Reply::Always | Reply::Never) {
+                let side = |id: &str| if id == HERE { Some(Side::here()) } else { i.devices.get(id).map(|d| Side::of(&d.who)) };
+                if let (Some(giver), Some(other)) = (side(me), side(&asker)) {
+                    let c = Consent { giver, other, use_, since: at, never: reply == Reply::Never };
+                    // Un oui efface « Ne plus demander », et l'inverse efface tous les oui.
+                    i.consents.list.retain(|o| !o.is(me, &asker) || (o.use_ != use_ && !o.never && !c.never));
+                    if i.consents.list.len() >= MAX_CONSENTS {
+                        i.consents.list.remove(0);
+                    }
+                    i.consents.list.push(c);
+                    self.save(i);
+                }
+            }
+            Ok(view)
         });
         if done.is_ok() {
             self.changed.notify_waiters();
@@ -408,36 +734,47 @@ impl Near {
         done
     }
 
-    /// Le jeton sert, une seule fois, à l'appareil qui reçoit.
+    /// Le jeton sert, une seule fois, à l'appareil qui reçoit. `still` : cet
+    /// appareil a-t-il encore le droit, relu maintenant.
     #[cfg_attr(not(test), allow(dead_code))]
-    pub fn redeem(&self, ticket: &str, key: &str, now: Instant) -> Result<(Ask, Arrival), No> {
+    pub fn redeem(&self, ticket: &str, me: &str, holder: &Holder, still: impl Fn(&Party) -> bool, now: Instant) -> Result<(Ask, Arrival), No> {
         let done = self.with(now, |i| {
-            let a = i
-                .asks
-                .iter_mut()
-                .find(|a| a.state == State::Accepted && a.receiver == key && a.ticket.as_deref().is_some_and(|t| same(ticket, t)))
-                .ok_or(No::Unknown)?;
-            let who = i.devices.get(key).map(|d| d.who.clone()).ok_or(No::NotThere)?;
-            (a.state, a.since, a.ticket) = (State::Open, now, None);
-            Ok((a.clone(), who))
+            let given = |a: &&Ask| a.state == State::Accepted && a.receiver.id == me && a.ticket.as_deref().is_some_and(|t| same(ticket, t));
+            let a = i.asks.iter().find(given).cloned().ok_or(No::Unknown)?;
+            let who = i.devices.get(me).map(|d| d.who.clone()).ok_or(No::NotThere)?;
+            // Une session a commencé depuis, ou ce n'est plus la même : son accord manque.
+            let same_holder = a.holder.as_deref() == holder.id() && !matches!(holder, Holder::Mute { .. });
+            let same_session = a.session.is_none() || a.session.as_deref() == holder.session();
+            if !same_holder || !same_session || !a.parties.iter().all(still) {
+                i.end(&a.id, End::Stopped, now);
+                return Err(No::NoSession);
+            }
+            let open = i.asks.iter_mut().find(|o| o.id == a.id).ok_or(No::Unknown)?;
+            (open.state, open.since, open.ticket) = (State::Open, now, None);
+            Ok((open.clone(), who))
         });
-        if done.is_ok() {
-            self.changed.notify_waiters();
-        }
+        // Un refus aussi a pu finir la demande.
+        self.changed.notify_waiters();
         done
     }
 
-    /// Celui qui a demandé annule ou arrête ; celui qui reçoit s'arrête.
-    /// `None` : pas à lui, ou déjà finie. Rend la demande telle qu'elle était.
-    pub fn stop(&self, id: &str, who: Option<&str>, now: Instant) -> Option<Ask> {
+    /// Celui qui a demandé annule ou arrête ; celui qui reçoit s'arrête ; celui
+    /// dont l'accord compte aussi. `None` : pas à lui, ou déjà finie.
+    pub fn stop(&self, id: &str, me: Option<&str>, now: Instant) -> Option<Ask> {
+        let who = me.unwrap_or(HERE);
         let was = self.with(now, |i| {
             let a = i.asks.iter().find(|a| a.id == id && a.live())?;
-            let why = match who {
-                w if a.from.key() == w => End::Cancelled,
-                Some(k) if a.receiver == k => End::Left,
+            let why = if a.asker() == who {
+                End::Cancelled
+            } else if a.receiver.id == who {
+                End::Left
+            } else if a.said_yes.iter().any(|y| y == who) {
+                End::Stopped
+            } else if me.is_none() && a.state == State::Open {
                 // La personne devant l'ordinateur arrête ce qui s'y passe.
-                None if a.state == State::Open => End::Cancelled,
-                _ => return None,
+                End::Cancelled
+            } else {
+                return None;
             };
             i.end(id, why, now)
         });
@@ -448,6 +785,7 @@ impl Near {
     }
 
     /// L'ordinateur arrête une demande lui-même.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn end(&self, id: &str, why: End, now: Instant) -> Option<Ask> {
         let was = self.with(now, |i| i.end(id, why, now));
         if was.is_some() {
@@ -456,23 +794,66 @@ impl Near {
         was
     }
 
-    /// Tout s'arrête (un prêt commence). Rend ce qui était ouvert.
-    pub fn end_all(&self, now: Instant) -> Vec<Ask> {
-        let ids: Vec<String> = self.with(now, |i| i.asks.iter().filter(|a| a.live()).map(|a| a.id.clone()).collect());
-        let ended: Vec<Ask> = ids.iter().filter_map(|id| self.end(id, End::Stopped, now)).collect();
-        ended.into_iter().filter(|a| a.state == State::Open).collect()
+    /// Ces appareils n'ont plus accès : leur attente, leurs demandes, leurs
+    /// jetons et ce qu'ils avaient ouvert finissent. `forget` : leurs accords
+    /// aussi, pour de bon. Rend combien de demandes ont fini.
+    pub fn cut(&self, who: impl Fn(&Party) -> bool, forget: bool, now: Instant) -> usize {
+        let ended = self.with(now, |i| {
+            i.devices.retain(|_, d| !who(&d.who.party));
+            let ids: Vec<String> = i.asks.iter().filter(|a| a.live() && a.parties.iter().any(&who)).map(|a| a.id.clone()).collect();
+            for id in &ids {
+                i.end(id, End::Stopped, now);
+            }
+            let kept = i.consents.list.len();
+            if forget {
+                i.consents.list.retain(|c| ![&c.giver, &c.other].iter().any(|s| s.id != HERE && who(&s.party())));
+            }
+            if i.consents.list.len() != kept {
+                self.save(i);
+            }
+            ids.len()
+        });
+        self.changed.notify_waiters();
+        ended
     }
 
-    /// Un appareil retiré de l'ordinateur : ce qui le concerne s'arrête.
-    /// Rend ce qui était ouvert.
-    pub fn forget(&self, key: &str, now: Instant) -> Vec<Ask> {
-        let ids: Vec<String> = self.with(now, |i| {
-            i.devices.remove(key);
-            i.asks.iter().filter(|a| a.live() && (a.to == key || a.receiver == key || a.from.key() == Some(key))).map(|a| a.id.clone()).collect()
+    /// Les accords où est cet appareil ; tous, pour Admin (`None`).
+    pub fn consents(&self, me: Option<&str>) -> Value {
+        let i = self.inner.lock().unwrap();
+        let mine = |c: &&Consent| me.is_none_or(|m| c.giver.id == m || c.other.id == m);
+        let row = |c: &Consent| {
+            let mut v = json!({ "id": c.id(), "use": c.use_, "since": c.since, "never": c.never });
+            match me {
+                Some(m) if c.giver.id == m => (v["given"], v["other"]) = (json!(true), c.other.view()),
+                Some(_) => (v["given"], v["other"]) = (json!(false), c.giver.view()),
+                None => (v["giver"], v["other"]) = (c.giver.view(), c.other.view()),
+            }
+            v
+        };
+        i.consents.list.iter().filter(mine).map(row).collect()
+    }
+
+    /// Un accord retiré, par l'un des deux ou par Admin : ce qu'il permettait
+    /// s'arrête. « Ne plus demander » ne se lève que par celui qui l'a dit, ou Admin.
+    pub fn revoke(&self, id: &str, me: Option<&str>, now: Instant) -> bool {
+        let done = self.with(now, |i| {
+            let mine = |c: &Consent| me.is_none_or(|m| c.giver.id == m || c.other.id == m && !c.never);
+            let Some(at) = i.consents.list.iter().position(|c| c.id() == id && mine(c)) else { return false };
+            let c = i.consents.list.remove(at);
+            self.save(i);
+            let over = |a: &&Ask| {
+                a.live() && a.asker() == c.other.id && a.use_for(&c.giver.id) == c.use_ && (a.said_yes.contains(&c.giver.id) || a.answers.iter().any(|n| n.id == c.giver.id))
+            };
+            let ids: Vec<String> = i.asks.iter().filter(over).map(|a| a.id.clone()).collect();
+            for id in ids {
+                i.end(&id, End::Stopped, now);
+            }
+            true
         });
-        let ended: Vec<Ask> = ids.iter().filter_map(|id| self.end(id, End::Stopped, now)).collect();
-        self.changed.notify_waiters();
-        ended.into_iter().filter(|a| a.state == State::Open).collect()
+        if done {
+            self.changed.notify_waiters();
+        }
+        done
     }
 
     /// Ce que le temps a fini sans que personne n'appelle : à passer chaque seconde.
@@ -482,221 +863,5 @@ impl Near {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const ALL: [What; 4] = [What::Screen, What::Session, What::Bring, What::Window];
-
-    fn device(key: &str, name: &str) -> Arrival {
-        let screen = Some(Size { width: 2752, height: 2064, refresh: 120, hdr: false });
-        Arrival { key: key.into(), user: format!("compte-{key}"), name: name.into(), kind: "tablet".into(), screen, can: vec![What::Screen, What::Session, What::Window] }
-    }
-    fn from(key: &str) -> Asker {
-        Asker::Device { key: key.into(), name: format!("Nom de {key}") }
-    }
-    fn wish(what: What, asker: Asker, to: &str) -> Wish {
-        Wish { what, from: asker, to: to.into(), place: Place::Right, window: None }
-    }
-    /// Un ordinateur avec un iPad et un Mac dont l'app est ouverte.
-    fn two(now: Instant) -> Near {
-        let n = Near::default();
-        n.arrive(device("ipad", "iPad"), now);
-        n.arrive(device("mac", "Mac"), now);
-        n
-    }
-    fn id(v: &Value) -> String {
-        v["id"].as_str().unwrap().to_string()
-    }
-    fn ticket(v: &Value) -> String {
-        v["ticket"].as_str().unwrap_or_default().to_string()
-    }
-
-    #[test]
-    fn la_liste_montre_les_autres_et_ce_que_l_ordinateur_sait_faire() {
-        let t = Instant::now();
-        let n = two(t);
-        let v = n.news(Some("mac"), &[What::Screen], true, t);
-        assert_eq!(v["devices"].as_array().unwrap().len(), 1, "jamais soi-même : {v}");
-        assert_eq!((v["devices"][0]["name"].as_str(), &v["devices"][0]["can"]), (Some("iPad"), &json!(["screen"])));
-        assert_eq!(n.news(Some("mac"), &[], true, t)["devices"], json!([]), "l'ordinateur ne sait rien faire");
-        assert_eq!(n.news(None, &ALL, true, t)["devices"].as_array().unwrap().len(), 2, "vue de l'ordinateur");
-        assert!(n.news(Some("mac"), &ALL, false, t).get("devices").is_none());
-        // Personne ne redemande : ils ne sont plus là.
-        assert_eq!(n.news(None, &ALL, true, t + GONE_AFTER)["devices"], json!([]));
-    }
-
-    #[test]
-    fn demander_accepter_ouvrir() {
-        let t = Instant::now();
-        let n = two(t);
-        let tag = n.news(Some("ipad"), &ALL, false, t)["tag"].clone();
-        let asked = n.ask(wish(What::Screen, from("mac"), "ipad"), t).unwrap();
-        assert_eq!((asked["state"].as_str(), asked.get("ticket")), (Some("waiting"), None));
-        let v = n.news(Some("ipad"), &ALL, false, t);
-        assert_ne!(v["tag"], tag);
-        assert_eq!((v["ask"]["what"].as_str(), v["ask"]["from"]["name"].as_str(), v["ask"]["place"].as_str()), (Some("screen"), Some("Nom de mac"), Some("right")));
-        assert_eq!(v["tag"], n.news(Some("ipad"), &ALL, false, t + Duration::from_secs(5))["tag"], "le temps qui passe n'est pas une nouvelle");
-        let yes = n.answer(&id(&asked), "ipad", true, t).unwrap();
-        // Celui qui a demandé sait que c'est accepté, sans voir le jeton.
-        let mine = n.news(Some("mac"), &ALL, false, t)["asked"][0].clone();
-        assert_eq!((mine["state"].as_str(), mine.get("ticket")), (Some("accepted"), None));
-        let (ask, who) = n.redeem(&ticket(&yes), "ipad", t).unwrap();
-        assert_eq!((ask.what, who.user.as_str()), (What::Screen, "compte-ipad"));
-        assert_eq!(n.news(Some("ipad"), &ALL, false, t)["receiving"], json!([id(&asked)]));
-        assert_eq!(n.redeem(&ticket(&yes), "ipad", t).unwrap_err(), No::Unknown, "une seule fois");
-    }
-
-    #[test]
-    fn le_jeton_ne_sert_qu_a_l_appareil_qui_recoit_et_ne_dure_pas() {
-        let t = Instant::now();
-        let n = two(t);
-        let asked = n.ask(wish(What::Session, from("mac"), "ipad"), t).unwrap();
-        let yes = n.answer(&id(&asked), "ipad", true, t).unwrap();
-        assert_eq!(n.redeem(&ticket(&yes), "mac", t).unwrap_err(), No::Unknown);
-        assert_eq!(n.redeem("", "ipad", t).unwrap_err(), No::Unknown);
-        let late = t + TICKET_LIFE;
-        n.arrive(device("ipad", "iPad"), late);
-        assert_eq!(n.redeem(&ticket(&yes), "ipad", late).unwrap_err(), No::Unknown);
-        assert_eq!(n.news(Some("mac"), &ALL, false, late)["asked"][0]["end"], "expired");
-    }
-
-    #[test]
-    fn reprendre_ici_donne_le_jeton_a_celui_qui_demande() {
-        let t = Instant::now();
-        let n = two(t);
-        let asked = n.ask(wish(What::Bring, from("ipad"), "mac"), t).unwrap();
-        let yes = n.answer(&id(&asked), "mac", true, t).unwrap();
-        assert!(yes.get("ticket").is_none(), "le Mac accepte, il ne reçoit pas : {yes}");
-        let mine = n.news(Some("ipad"), &ALL, false, t)["asked"][0].clone();
-        assert!(n.redeem(&ticket(&mine), "mac", t).is_err());
-        assert_eq!(n.redeem(&ticket(&mine), "ipad", t).unwrap().0.what, What::Bring);
-        // Ni à soi-même, ni depuis l'ordinateur : il n'y a personne pour recevoir.
-        assert_eq!(n.ask(wish(What::Bring, from("mac"), "mac"), t).unwrap_err(), No::Unable);
-        assert_eq!(n.ask(wish(What::Bring, Asker::Here, "mac"), t).unwrap_err(), No::Unable);
-    }
-
-    #[test]
-    fn se_proposer_soi_meme_n_attend_personne() {
-        let t = Instant::now();
-        let n = two(t);
-        let own = n.ask(wish(What::Screen, from("ipad"), "ipad"), t).unwrap();
-        assert_eq!(own["state"], "accepted");
-        assert_eq!(n.news(Some("ipad"), &ALL, false, t)["ask"], Value::Null, "rien à se demander");
-        assert!(n.redeem(&ticket(&own), "ipad", t).is_ok());
-    }
-
-    #[test]
-    fn seul_l_appareil_vise_repond() {
-        let t = Instant::now();
-        let n = two(t);
-        let asked = n.ask(wish(What::Screen, Asker::Here, "ipad"), t).unwrap();
-        assert_eq!(n.answer(&id(&asked), "mac", true, t).unwrap_err(), No::Unknown);
-        assert_eq!(n.news(Some("ipad"), &ALL, false, t)["ask"]["from"], Value::Null, "demandé sur l'ordinateur même");
-        assert_eq!(n.answer(&id(&asked), "ipad", false, t).unwrap()["end"], "refused");
-        assert_eq!(n.answer(&id(&asked), "ipad", true, t).unwrap_err(), No::Unknown, "un refus ne se reprend pas");
-        assert_eq!(n.ask(wish(What::Screen, Asker::Here, "ipad"), t).unwrap_err(), No::TooSoon);
-        assert!(n.ask(wish(What::Screen, from("mac"), "ipad"), t).is_ok(), "un autre peut demander");
-        let later = t + REFUSED_REST;
-        assert_eq!(n.ask(wish(What::Screen, Asker::Here, "ipad"), later).unwrap_err(), No::Busy);
-    }
-
-    #[test]
-    fn demandes_impossibles() {
-        let t = Instant::now();
-        let n = two(t);
-        assert_eq!(n.ask(wish(What::Screen, from("mac"), "tele"), t).unwrap_err(), No::NotThere);
-        let mut phone = device("tel", "Téléphone");
-        phone.can = vec![What::Session];
-        n.arrive(phone, t);
-        assert_eq!(n.ask(wish(What::Screen, from("mac"), "tel"), t).unwrap_err(), No::Unable);
-        let mut blind = device("web", "Navigateur");
-        blind.screen = None;
-        n.arrive(blind, t);
-        assert_eq!(n.ask(wish(What::Screen, from("mac"), "web"), t).unwrap_err(), No::Unable, "sans écran connu");
-    }
-
-    #[test]
-    fn sans_reponse_ou_parti() {
-        let t = Instant::now();
-        let n = two(t);
-        n.ask(wish(What::Screen, from("mac"), "ipad"), t).unwrap();
-        n.depart("ipad", t);
-        assert_eq!(n.news(Some("mac"), &ALL, false, t)["asked"][0]["end"], "gone");
-        n.arrive(device("ipad", "iPad"), t);
-        n.ask(wish(What::Screen, from("mac"), "ipad"), t).unwrap();
-        for s in [20, 40, 60] {
-            n.arrive(device("ipad", "iPad"), t + Duration::from_secs(s));
-            n.arrive(device("mac", "Mac"), t + Duration::from_secs(s));
-        }
-        let asked = n.news(Some("mac"), &ALL, false, t + ASK_LIFE)["asked"].clone();
-        assert_eq!(asked.as_array().unwrap().last().unwrap()["end"], "expired");
-        // Celui qui a demandé l'a lue ; elle s'oublie.
-        assert_eq!(n.news(Some("mac"), &ALL, false, t + ASK_LIFE + TOLD)["asked"], json!([]));
-    }
-
-    #[test]
-    fn arreter_des_deux_cotes() {
-        let t = Instant::now();
-        let n = two(t);
-        let open = |what, asker: Asker| {
-            let own = asker.key() == Some("ipad");
-            let asked = n.ask(wish(what, asker, "ipad"), t).unwrap();
-            let v = if own { asked } else { n.answer(&id(&asked), "ipad", true, t).unwrap() };
-            n.redeem(&ticket(&v), "ipad", t).unwrap();
-            id(&v)
-        };
-        let a = open(What::Screen, from("mac"));
-        assert!(n.stop(&a, Some("tele"), t).is_none(), "pas à elle");
-        assert!(n.stop(&a, Some("mac"), t).is_some());
-        assert!(n.stop(&a, Some("mac"), t).is_none(), "une fois");
-        let b = open(What::Screen, from("mac"));
-        n.stop(&b, Some("ipad"), t).unwrap();
-        assert_eq!(n.news(Some("mac"), &ALL, false, t)["asked"][1]["end"], "left");
-        // Devant l'ordinateur, on arrête aussi ce qu'un appareil a commencé.
-        let c = open(What::Screen, from("ipad"));
-        assert!(n.stop(&c, None, t).is_some());
-        // Une demande en attente d'un autre ne se retire pas depuis l'ordinateur.
-        let d = id(&n.ask(wish(What::Screen, from("mac"), "ipad"), t).unwrap());
-        assert!(n.stop(&d, None, t).is_none());
-    }
-
-    #[test]
-    fn un_pret_ou_un_appareil_retire_arrete_tout() {
-        let t = Instant::now();
-        let n = two(t);
-        let own = n.ask(wish(What::Screen, from("ipad"), "ipad"), t).unwrap();
-        n.redeem(&ticket(&own), "ipad", t).unwrap();
-        n.ask(wish(What::Session, from("ipad"), "mac"), t).unwrap();
-        let ended = n.end_all(t);
-        assert_eq!(ended.iter().map(|a| a.id.clone()).collect::<Vec<_>>(), [id(&own)], "seul l'écran était ouvert");
-        let again = n.ask(wish(What::Screen, from("ipad"), "ipad"), t).unwrap();
-        assert!(n.forget("mac", t).is_empty());
-        assert_eq!(n.forget("ipad", t).len(), 0, "un jeton pas encore servi n'a rien ouvert");
-        assert!(n.redeem(&ticket(&again), "ipad", t).is_err());
-    }
-
-    #[test]
-    fn une_attente_remplace_la_precedente() {
-        let t = Instant::now();
-        let n = two(t);
-        let first = n.arrive(device("ipad", "iPad"), t);
-        let second = n.arrive(device("ipad", "iPad"), t);
-        assert!(!n.current("ipad", first) && n.current("ipad", second));
-    }
-
-    #[test]
-    fn le_nombre_de_demandes_est_borne() {
-        let t = Instant::now();
-        let n = Near::default();
-        for i in 0..MAX_ASKS + 5 {
-            let key = format!("d{i}");
-            n.arrive(device(&key, &key), t);
-            let a = n.ask(wish(What::Screen, from(&key), &key), t);
-            assert_eq!(a.is_ok(), i < MAX_ASKS, "{i}");
-        }
-        for i in 0..MAX_DEVICES + 5 {
-            n.arrive(device(&format!("e{i}"), "e"), t + Duration::from_millis(i as u64));
-        }
-        assert!(n.inner.lock().unwrap().devices.len() <= MAX_DEVICES);
-    }
-}
+#[path = "near_tests.rs"]
+mod tests;

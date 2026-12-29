@@ -229,7 +229,7 @@ fn allowed(who: Who, need: Need, path: Path) -> bool {
     }
 }
 
-fn refused(status: StatusCode) -> bool {
+pub(crate) fn refused(status: StatusCode) -> bool {
     status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN
 }
 
@@ -299,18 +299,17 @@ async fn admin_et_l_ordinateur_restent_fermes_aux_appareils() {
     }
 }
 
-/// Les appareils proches : ni un appareil venu par une invitation, ni l'ami
-/// d'un prêt, ni une page du relais.
+/// Les appareils proches demandent en plus la clé de l'appareil : un compte seul
+/// n'y passe jamais. Avec sa clé, chaque rôle et chaque voie : `near_api_tests.rs`.
 #[tokio::test]
-async fn les_appareils_proches() {
+async fn les_appareils_proches_demandent_une_cle() {
     let (st, k) = station_with_accounts();
     for route in ROUTES.iter().filter(|r| r.need == Need::Near) {
         let uri = crate::routes::tests::sample(route.path);
-        let body = r#"{"device":{"id":"x","name":"x"},"what":"screen","leaving":true}"#;
         for who in WHO.into_iter().filter(|w| *w != Who::Borrower) {
             for path in [Path::Lan, Path::Tunnel, Path::Page] {
-                let (status, v) = call(&st.s, path, &route.method, &uri, &credentials(&st.s, &k, who), body).await;
-                assert_eq!(refused(status), !allowed(who, Need::Near, path), "{who:?} {path:?} {uri} : {status} {v}");
+                let (status, v) = call(&st.s, path, &route.method, &uri, &credentials(&st.s, &k, who), "{}").await;
+                assert!(refused(status), "{who:?} {path:?} {uri} : {status} {v}");
             }
         }
     }

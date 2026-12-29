@@ -123,6 +123,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/devices/{id}/launch", put(set_launch))
         // Ce que chaque appareil peut faire (docs/droits.md) : rôles et avis d'après la mise à jour.
         .route("/api/rights", get(get_rights))
+        .route("/api/near/consents", get(crate::near_api::all_consents))
+        .route("/api/near/consents/{id}", axum::routing::delete(crate::near_api::admin_revoke))
         .route("/api/rights/review", post(review_rights))
         .route("/api/rights/{id}", put(put_right))
         // App ouverte au début des sessions : catalogue du menu Démarrer,
@@ -201,6 +203,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/stream/near", post(crate::near_api::near))
         .route("/api/stream/near/asks", post(crate::near_api::ask))
         .route("/api/stream/near/asks/{id}/{action}", post(crate::near_api::act))
+        .route("/api/stream/near/consents", get(crate::near_api::consents))
+        .route("/api/stream/near/consents/{id}", axum::routing::delete(crate::near_api::revoke))
         .route("/api/local/near", post(crate::near_api::local_near))
         .route("/api/local/near/asks", post(crate::near_api::local_ask))
         .route("/api/local/near/asks/{id}", axum::routing::delete(crate::near_api::local_stop))
@@ -1846,6 +1850,9 @@ async fn prepare_for(
             "hdr": hdr,
         });
         account_kyber_token(&s, &headers, &user, &mut answer);
+        if gate.is_none() {
+        near_session(&s, &user, &mut answer);
+    }
         return Ok(Json(answer));
     }
     let d = s.display.clone();
@@ -1934,7 +1941,20 @@ async fn prepare_for(
         answer["screens"] = json!(screens);
     }
     account_kyber_token(&s, &headers, &user, &mut answer);
+    if gate.is_none() {
+        near_session(&s, &user, &mut answer);
+    }
     Ok(Json(answer))
+}
+
+/// Ce que l'app montre avec sa clé pour dire que cette session est la sienne
+/// (docs/ecran-en-plus.md) ; rien si la Station n'a rien à y proposer.
+fn near_session(s: &AppState, user: &str, answer: &mut Value) {
+    if !s.near.offered().is_empty()
+        && let Some(live) = s.activity.live().filter(|l| l.user == user)
+    {
+        answer["near_session"] = live.secret.into();
+    }
 }
 
 /// Au début d'une session : le titre choisi à l'accueil, sinon l'app de
@@ -2415,7 +2435,6 @@ pub(crate) async fn revoke_device(s: &AppState, id: &str) -> ApiResult<bool> {
     }
     // En dernier : un accès qui n'a pas pu être supprimé reste dans la liste.
     s.activity.forget(id);
-    s.near.forget(id, std::time::Instant::now());
     Ok(revoked)
 }
 

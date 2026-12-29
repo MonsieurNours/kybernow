@@ -77,9 +77,10 @@ pub enum Why {
 /// Coupe cet accès maintenant.
 pub async fn access(s: &AppState, who: &Who, why: Why) {
     tracing::debug!("accès coupé : {who:?} ({why:?})");
+    // Ses demandes et ce qu'il a ouvert d'un autre appareil (docs/ecran-en-plus.md).
+    crate::near_api::cut(s, who, why);
     if why == Why::RightLost {
-        // Rien d'ouvert ne le demande encore : les réglages relisent le rôle à
-        // chaque requête. Ce qui en dépend s'ajoute ici.
+        // Sa session continue : les réglages relisent le rôle à chaque requête.
         return;
     }
     by_relay(s, who);
