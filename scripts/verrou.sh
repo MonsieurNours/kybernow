@@ -28,8 +28,13 @@ kyber_verrou_machine() {
     [ -n "$n" ] || n="$(hostname -s)"
     echo "$n"
 }
+# macOS renomme le Mac tout seul (« …-2 », puis « …-3 ») quand il croit son nom
+# pris sur le réseau, après un plantage par exemple : le numéro ne compte pas.
+kyber_verrou_racine() { echo "$1" | tr '[:upper:]' '[:lower:]' | sed -E 's/-[0-9]+$//'; }
 kyber_verrou_ici() {
-    [ "$1" = "$(kyber_verrou_machine)" ] || [ "$1" = "$(hostname -s)" ]
+    local r
+    r="$(kyber_verrou_racine "$1")"
+    [ "$r" = "$(kyber_verrou_racine "$(kyber_verrou_machine)")" ] || [ "$r" = "$(kyber_verrou_racine "$(hostname -s)")" ]
 }
 
 # Date de démarrage d'un processus (contre la réutilisation d'un pid).
