@@ -492,7 +492,7 @@ impl Show<'_> {
             }
             "scene" => reglages::go(self, v),
             "attend" => self.advance(v.parse().map_err(|_| "attente")?),
-            "situ" if v.starts_with("g-") => { self.ui.at(self.now); reglages::pads(self, v); self.frame(false); }
+            "situ" if self.sheets && v.starts_with("g-") => { self.ui.at(self.now); reglages::pads(self, v); self.frame(false); }
             "situ" if self.boxed => { let k = if self.last { v.to_string() + ".fin" } else { v.to_string() }; boitier::pose(self, &k)? }
             "situ" if v.starts_with("g-") => consoles::situation(self, v)?,
             "situ" => self.situation(v)?,
