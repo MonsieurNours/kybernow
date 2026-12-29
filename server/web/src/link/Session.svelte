@@ -615,6 +615,7 @@
   class="session"
   class:touch={isTouch}
   class:under={room.scene !== 'session'}
+  class:through={room.through}
   bind:this={sessionEl}
   onpointermove={(e) => reveal.move(e)}
   onpointerdown={(e) => reveal.down(e)}
@@ -761,6 +762,9 @@
   .session.under {
     opacity: 0;
     pointer-events: none;
+  }
+  .session.through {
+    opacity: 1;
   }
 
   .stage {

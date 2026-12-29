@@ -2,6 +2,8 @@
 // reste sous la session le temps de la connexion ; la première image arrivée, le bloc s'ouvre et l'on entre dedans.
 import { theme } from '$cristal'
 import type { BlockView, Phase } from '../../../../brand/v3/produits/web/plongee.js'
+import { V } from '../../../../brand/v3/produits/web/mouvement.js'
+import { hole } from './hole'
 import type { LiveSession } from './livesession.svelte'
 
 type Scene = 'page' | 'connecting' | 'session'
@@ -13,6 +15,8 @@ export const room = $state({
   life: 1,
   /** L'image recouvre la page : plus rien par-dessus. */
   covered: false,
+  /** La session se voit déjà, dans l'ouverture du bloc ou sous le fondu. */
+  through: false,
   /** La dernière image de l'ordinateur (adresse), ou rien. */
   picture: null as string | null,
   /** Ce que montre le fond : cette image floutée ; nette dès que le bloc s'ouvre dessus. */
@@ -25,8 +29,14 @@ export const live = () => session
 export const setLive = (s: LiveSession | null) => (session = s)
 
 let view: BlockView | null = null
+/** La pièce : elle s'ouvre sur la session, posée dessous. */
+let wall: HTMLElement | null = null
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 let entered: (() => void) | null = null
-export const attach = (v: BlockView | null) => (view = v)
+export function attach(v: BlockView | null, el: HTMLElement | null) {
+  view = v
+  wall = el
+}
 
 export function connecting() {
   entered = null
@@ -49,19 +59,56 @@ export function dive() {
   entered = () => {
     entered = null
     clearTimeout(late)
+    unpierce()
     room.scene = 'session'
     room.covered = true
     view?.block.videoReady()
   }
   late = setTimeout(() => entered?.(), 1200)
   if (!view || document.hidden) return entered()
+  if (calm()) return fade(V.block.reducedOpen)
   if (room.picture) room.behind = room.picture
   view.block.open()
 }
+/** Rien où entrer (mouvement réduit, ou pas encore de dernière image) : la vidéo vient en fondu (docs/mouvement.md). */
+function fade(duration: number) {
+  if (!entered || room.through) return
+  room.covered = room.through = true
+  const a = wall?.animate({ opacity: [1, 0] }, { duration, easing: 'ease-out', fill: 'forwards' })
+  const end = () => (entered?.(), a?.cancel())
+  if (a) a.finished.then(end, () => {})
+  else end()
+}
+/**
+ * L'ouverture laisse voir la session elle-même, et non sa dernière image : la pièce est percée là où les moitiés
+ * s'écartent (docs/plongee.md, « Niveau 2 », étape 3). La vidéo n'est ni recopiée, ni retardée.
+ */
+function pierce() {
+  if (!wall || !view) return
+  const [v, w] = [view, wall]
+  let first = v.onframe
+  // Avec chaque dessin du bloc, dans la même image que lui.
+  const cut: typeof v.onframe = (f) => {
+    first?.(f)
+    first = undefined
+    v.onframe = entered ? cut : undefined
+    if (!entered) return unpierce()
+    w.style.clipPath = hole(v.block.opening, v.block.place, { width: innerWidth, height: innerHeight, top: scrollY, end: w.offsetHeight })
+  }
+  v.onframe = cut
+}
+function unpierce() {
+  room.through = false
+  wall?.style.removeProperty('clip-path')
+}
+
 export function phase(p: Phase) {
-  if (p === 'opening' && room.scene === 'connecting') room.covered = true
-  // Sans dernière image, rien où entrer : la vidéo vient tout de suite.
-  if (p === 'inside' || p === 'waiting') entered?.()
+  if (p === 'opening' && room.scene === 'connecting') {
+    room.covered = room.through = true
+    pierce()
+  }
+  if (p === 'waiting') fade(V.block.crossfade)
+  if (p === 'inside') entered?.()
 }
 
 /** La session finit : l'image rentre dans le bloc si elle a été vue, sinon le trait s'éteint. */
@@ -70,30 +117,37 @@ export function leave() {
   entered = null
   if (shown) view?.block.pose(1, 1)
   const url = room.picture
-  if (url && room.behind === url) void soften(url).then((soft) => room.scene === 'page' && room.picture === url && (room.behind = soft))
   room.scene = 'page'
+  if (url && room.behind === url) void lay(url)
   room.covered = false
   view?.block.close()
 }
 
-/** La dernière image de l'ordinateur, relue par l'accueil ; l'ancienne est rendue. */
-export async function show(url: string) {
-  const old = [room.picture, room.behind]
-  room.picture = url
+/** Plus personne ici n'a le droit de voir l'ordinateur : sa dernière image s'en va. */
+export function forget() {
+  const old = new Set([room.picture, room.behind])
+  room.picture = room.behind = null
+  for (const u of old) if (u) URL.revokeObjectURL(u)
+}
+
+/** Pose le fond flouté de l'image `url`. Partie entre-temps (déconnexion) ou remplacée, rien n'en reste. */
+async function lay(url: string) {
   const soft = await soften(url)
-  if (room.picture !== url || room.scene !== 'page') return
+  if (room.picture !== url || room.scene !== 'page') return void (soft !== url && URL.revokeObjectURL(soft))
+  const old = room.behind
   room.behind = soft
-  for (const u of new Set(old)) if (u) URL.revokeObjectURL(u)
+  if (old && old !== soft && old !== url) URL.revokeObjectURL(old)
+}
+/** La dernière image de l'ordinateur, relue par l'accueil ; l'ancienne est rendue une fois la nouvelle posée. */
+export async function show(url: string) {
+  const old = room.picture
+  room.picture = url
+  await lay(url)
+  if (old && old !== room.picture && old !== room.behind) URL.revokeObjectURL(old)
 }
 /** Le thème ou la fenêtre a changé : le fond se refait. */
 export async function again() {
-  const url = room.picture
-  if (!url || room.scene !== 'page') return
-  const old = room.behind
-  const soft = await soften(url)
-  if (room.picture !== url || room.scene !== 'page') return URL.revokeObjectURL(soft)
-  room.behind = soft
-  if (old && old !== url) URL.revokeObjectURL(old)
+  if (room.picture && room.scene === 'page') await lay(room.picture)
 }
 /** L'image de fond : cadrée comme la fenêtre et floutée une fois pour toutes, au lieu d'un flou à chaque dessin. */
 async function soften(url: string): Promise<string> {

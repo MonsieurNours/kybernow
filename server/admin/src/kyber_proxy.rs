@@ -179,6 +179,11 @@ fn target(s: &AppState) -> Option<String> {
     s.kyber.port().map(|p| format!("127.0.0.1:{p}"))
 }
 
+/// Le port de Kyber, celui par lequel l'image arrive (WebTransport).
+pub fn kyber_port(s: &AppState) -> Option<u16> {
+    target(s)?.rsplit(':').next()?.parse().ok()
+}
+
 fn error(status: StatusCode, text: &str) -> Response {
     (status, text.to_string()).into_response()
 }
