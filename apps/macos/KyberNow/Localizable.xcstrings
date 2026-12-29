@@ -12112,6 +12112,70 @@
           }
         }
       }
+    },
+    "La demande a expiré" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The request has expired"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La demande a expiré"
+          }
+        }
+      }
+    },
+    "Personne ne l’a acceptée à temps sur %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nobody accepted it in time on %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personne ne l’a acceptée à temps sur %@."
+          }
+        }
+      }
+    },
+    "Trop de demandes en peu de temps. Réessayez dans une minute." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Too many requests in a short time. Try again in a minute."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trop de demandes en peu de temps. Réessayez dans une minute."
+          }
+        }
+      }
+    },
+    "Comparez avec ce qu’affiche Admin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare with what Admin shows"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparez avec ce qu’affiche Admin"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

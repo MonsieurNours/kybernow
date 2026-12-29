@@ -178,7 +178,7 @@ final class JourneyModel: ObservableObject {
         switch why {
         // Une Station qui ne connaît pas les codes : l'identifiant.
         case .noCodes: return notThere()
-        case .tooMany: text = words("compareCode.tooManyRequests")
+        case .tooMany: text = PairText.tooMany
         case .silent: text = words("address.nothingAnswersAtThisAddress")
         case let .said(s): text = ShareText.sentence(s)
         }

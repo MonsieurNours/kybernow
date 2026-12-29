@@ -60,3 +60,11 @@ enum PairRefusal: Equatable {
         }
     }
 }
+
+/// Les textes que les maquettes n'ont pas ; les mêmes mots dans toutes les apps.
+enum PairText {
+    static var expired: String { String(localized: "La demande a expiré") }
+    static func expiredHelp(_ computer: String) -> String { String(localized: "Personne ne l’a acceptée à temps sur \(computer).") }
+    static var tooMany: String { String(localized: "Trop de demandes en peu de temps. Réessayez dans une minute.") }
+    static var compare: String { String(localized: "Comparez avec ce qu’affiche Admin") }
+}
