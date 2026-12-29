@@ -257,7 +257,7 @@ if let Some((h, t)) = &c.ghost {
                 if n != NONE && win.dom.nodes[n].has_class("t-it") { self.case_land(n, win) }
             }
             // Le doigt arrive déjà en gestes de souris (`Ui::event`).
-            Event::Finger(..) => {}
+            Event::Finger(t, x, y) => if let Some(e) = self.finger(t, x, y, win) { self.case_event(e, win) },
             Event::Leave => { win.point(None); }
             Event::Down(x, y) => { win.point(Some((x, y))); win.press(true) }
             Event::Up(x, y) => { win.point(Some((x, y))); win.press(false); let n = win.hovered(); self.case_pick(n, win) }
@@ -409,6 +409,7 @@ if let Some((h, t)) = &c.ghost {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::Touch;
     use crate::appli::World;
     use crate::cristal::Screen;
     use crate::vues::boitier::{Near, Slots, Wifi};
@@ -447,6 +448,36 @@ mod tests {
         assert_eq!(at(&win), "pays");
         assert_eq!(press(&mut ui, &mut win, Key::Right), [("pays".to_string(), "+".to_string())]);
         assert_eq!(press(&mut ui, &mut win, Key::Escape), [("retour".to_string(), String::new())]);
+    }
+
+    /// Huit voisins, vingt réseaux : la liste défile et suit le foyer, « Plus tard » reste à l'écran.
+    #[test]
+    fn une_longue_liste_defile() {
+        let near = (0..8).map(|i| Near { key: format!("n{i}"), name: format!("Voisin {i}"), ..Near::default() }).collect();
+        let wifi = (0..20).map(|i| Wifi { name: format!("Réseau {i}"), bars: 3, locked: true }).collect();
+        for (step, f, zone, last, out) in [(Step::Computer, Facts { near, ..facts() }, ".lo-or .lo-li", "o-n7", "finir"), (Step::Wifi, Facts { wifi, network: None, ..facts() }, ".lo-wi", "w-19", "encore")] {
+            let (mut ui, mut win) = open();
+            ui.case_step(step, f, false);
+            go(&mut ui, &mut win);
+            let inside = |win: &Window, id: &str| {
+                let (r, b) = (win.rect(win.find(zone)).unwrap(), win.rect(win.find(&format!("[data-id=\"{id}\"]"))).unwrap());
+                b[1] >= r[1] - 1.0 && b[1] + b[3] <= r[1] + r[3] + 1.0
+            };
+            let shown = |win: &Window| { let b = win.rect(win.find(&format!("[data-id=\"{out}\"]"))).unwrap(); b[1] + b[3] <= 1080.0 };
+            assert!(shown(&win) && !inside(&win, last), "{step:?}");
+            for _ in 0..24 {
+                press(&mut ui, &mut win, Key::Down);
+                win.paint(ui.now());
+                let id = at(&win);
+                if id.starts_with("o-") || id.starts_with("w-") { assert!(inside(&win, &id), "{step:?} : {id}") }
+                if id == last { break }
+            }
+            assert_eq!(at(&win), last);
+            assert!(shown(&win));
+            let r = win.rect(win.find(zone)).unwrap();
+            for (k, dy) in [(Touch::Down, 0.0), (Touch::Move, 60.0), (Touch::Move, 200.0), (Touch::Up, 200.0)] { ui.event(Event::Finger(k, r[0] + 50.0, r[1] + 80.0 + dy), &mut win, ui.now()) }
+            assert!(go(&mut ui, &mut win).is_empty() && !inside(&win, last), "{step:?} : au doigt");
+        }
     }
 
     #[test]

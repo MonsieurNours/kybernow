@@ -631,3 +631,20 @@ fn les_dessins_se_figent_sur_un_appareil_modeste() {
         }
     }
 }
+
+/// « Redémarrer la Station », grisé, dit ce qui l'empêche.
+#[test]
+fn redemarrer_la_station_dit_pourquoi_non() {
+    let help = |change: &dyn Fn(&mut App)| {
+        let mut t = on(Layout::Desktop, "maj");
+        change(&mut t.app);
+        t.run(400.0);
+        assert!(!pick(&mut t, "relance", 0).iter().any(|a| matches!(a, Action::Station { .. })));
+        t.text()
+    };
+    let live = |a: &mut App, f: &dyn Fn(&mut crate::app::HostLive)| f(a.live.get_mut("a").unwrap());
+    assert!(help(&|a| live(a, &|l| l.rights = Some(crate::computer::Rights { kind: "open".into(), text: String::new(), restart: false, update: true }))).contains("n’a pas le droit de la redémarrer"));
+    assert!(help(&|a| live(a, &|l| l.online = Online::Away)).contains(crate::app::station_via_relay_text()));
+    let t = help(&|a| live(a, &|l| l.online = Online::Offline));
+    assert!(t.contains("L’ordinateur est éteint ou en veille."), "{t}");
+}

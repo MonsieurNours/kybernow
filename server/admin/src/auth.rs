@@ -417,6 +417,8 @@ fn is_public(path: &str) -> bool {
         // l'appareil et son laissez-passer ; entre Stations, une signature.
         || matches!(path, "/api/wake" | "/api/wake/station")
         || path.starts_with("/api/computer/")
+        // Un défi à signer (`device_key`) : le compte de l'appareil.
+        || path == "/api/device/challenge"
         // Les titres de l'accueil : le compte de l'appareil (`titles::api`, docs/titres.md).
         || path == "/api/titles"
         || path.strip_prefix("/api/titles/image/").is_some_and(|n| !n.is_empty() && !n.contains('/'))

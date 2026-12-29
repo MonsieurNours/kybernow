@@ -411,6 +411,7 @@ async fn une_cle_d_ecran_n_ouvre_jamais_admin() {
 fn body_for(path: &str) -> &'static str {
     match path {
         "/api/stream/prepare" | "/api/ecran/prepare" => PREPARE,
+        "/api/device/challenge" => r#"{"key":"x"}"#,
         _ => "{}",
     }
 }

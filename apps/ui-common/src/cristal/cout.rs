@@ -517,6 +517,31 @@ mod tests {
         assert_eq!(w.apart(), 0);
     }
 
+    /// Des formes translucides qui arrivent, partent, se doublent et changent d'ordre au hasard : rien ne reste périmé.
+    #[test]
+    fn au_hasard_rien_ne_reste_perime() {
+        let css = "html,body{margin:0;padding:0;display:block}i{position:absolute;width:34px;height:26px;border-radius:5px}";
+        let mut w = Window::new(css, Screen { w: 120.0, h: 90.0, k: 1.0, reduced: false });
+        let mut seed = 7u64;
+        let mut dice = |n: usize| { seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); (seed >> 33) as usize % n };
+        let mut l: Vec<(usize, usize, usize)> = (0..6).map(|i| (i * 13, i * 9, i)).collect();
+        for step in 0..4000 {
+            for _ in 0..1 + dice(3) {
+                match dice(5) {
+                    0 if l.len() < 12 => { let n = dice(l.len() + 1); l.insert(n, (dice(80), dice(60), dice(6))) }
+                    1 if l.len() < 12 => { let n = dice(l.len()); l.push(l[n]) }
+                    2 if l.len() > 3 => { l.remove(dice(l.len())); }
+                    3 => { let (a, b) = (dice(l.len()), dice(l.len())); l.swap(a, b) }
+                    _ => { let n = dice(l.len()); l[n].0 = dice(80) }
+                }
+            }
+            let body: String = l.iter().map(|(x, y, c)| format!("<i style=\"left:{x}px;top:{y}px;background:{}\"></i>", ["#f008", "#0f08", "#00f8", "#ff06", "#0ff", "#fff4"][*c])).collect();
+            w.lay(&Html(format!("<html><body>{body}</body></html>")), step as f64 * 16.0);
+            w.paint(step as f64 * 16.0);
+            assert_eq!(w.apart(), 0, "étape {step} : {l:?}");
+        }
+    }
+
     #[test]
     fn petits_pas_et_un_coup() {
         let still = |_: &mut Window, _: usize, _: f64| {};
