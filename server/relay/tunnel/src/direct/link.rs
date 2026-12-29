@@ -63,6 +63,8 @@ const REORDER: Duration = ms(60);
 /// La mesure avant de choisir : autant d'échos, à ce rythme, par chemin.
 const MEASURES: usize = 30;
 const MEASURE_EVERY: Duration = ms(50);
+/// Un écho par le relais tient toujours, signature comprise.
+const RELAY_ECHO: usize = 1100;
 /// Le direct doit gagner au moins cela d'aller-retour.
 const GAIN: Duration = ms(2);
 /// Un aller-retour qui s'allonge d'autant : le chemin se remplit.
@@ -734,7 +736,7 @@ impl Link {
 
     // --- Preuve ---
 
-    /// Un écho à la taille des paquets de l'image.
+    /// Un écho, par le direct à la taille des paquets de l'image.
     fn echo(&self, path: usize) {
         let n = {
             let mut st = self.st.lock().unwrap();
@@ -743,7 +745,9 @@ impl Link {
             st.echoes.insert(n, (path, Instant::now()));
             n
         };
-        let mut p = vec![0u8; PACKET_CAP - if path == RELAY { 8 + TAG } else { 0 }];
+        // Le relais porte déjà l'image : seul son temps compte. Sur un réseau qui
+        // gigote, il n'a pas toujours trouvé la plus grande taille.
+        let mut p = vec![0u8; if path == RELAY { RELAY_ECHO } else { PACKET_CAP }];
         p[0] = ECHO;
         p[1..5].copy_from_slice(&n.to_be_bytes());
         self.say(path, &p);

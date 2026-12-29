@@ -10,7 +10,8 @@
 # Les cas « k- » font passer le vrai transport de Kyber (tools/retard-reseau/reel) :
 # l'un après l'autre, et chacun deux fois, par le relais seul puis avec le direct
 # demandé à la dixième seconde. Ce qui arrive au direct n'arrive qu'à lui.
-#   DUREE=40 MBIT=20   secondes mesurées, débit de l'image
+#   DUREE=40 MBIT=20 DIRECT=10   secondes mesurées, débit de l'image, seconde où
+#   le direct est demandé (la mesure commence vers la sixième)
 #
 # Trajets : 12 ms par bout vers le relais (48 ms d'aller-retour par lui), 7 ms
 # d'une box à l'autre (14 ms).
@@ -25,7 +26,7 @@ all="ordinaires double telephone telephones ipv6 udp_bloque pertes gigue coupure
 # Le vrai transport de Kyber dans le tunnel : $1 le cas, $4 « relais » ou « direct ».
 image() {
     local cas="$1" p="$2" d="$3" mode="$4" secs=$((${DUREE:-40} + 14)) mbit="${MBIT:-20}" ask="" app
-    [ "$mode" = direct ] && ask="direct=10 debit=$((mbit * 1000))"
+    [ "$mode" = direct ] && ask="direct=${DIRECT:-10} debit=$((mbit * 1000))"
     # shellcheck disable=SC2086
     ip netns exec "${p}a" "$bin" pont "$d" 9.9.9.9:443 $secs $ask >"$d/pont.json" 2>"$d/pont.log" &
     local pont=$!
@@ -55,7 +56,8 @@ image() {
 
 # Un cas dans ses propres espaces de noms : $1 le nom, $2 un préfixe court.
 run() {
-    local cas="$1" p="$2" d="$work/$1" home=masquerade away=masquerade double=0 v6=0 block=0 loss="" jitter="" secs=5
+    p="$2" # pas `local` : le ménage de la fin en a besoin
+    local cas="$1" d="$work/$1" home=masquerade away=masquerade double=0 v6=0 block=0 loss="" jitter="" secs=5
     mkdir -p "$d"
     case "$cas" in
         ordinaires) ;;
@@ -75,7 +77,7 @@ run() {
     # téléphone. h : l'ordinateur. a : l'appareil. (dh, da : second étage.)
     local ns; for ns in net relais bh ba bm h a dh da; do ip netns add "$p$ns"; ip -n "$p$ns" link set lo up; done
     trap 'for ns in net relais bh ba bm h a dh da; do ip netns pids "$p$ns" 2>/dev/null | xargs -r kill 2>/dev/null; done; sleep 0.3; for ns in net relais bh ba bm h a dh da; do ip netns del "$p$ns" 2>/dev/null; done' EXIT
-    link() { ip link add "$2" netns "$p$1" type veth peer name "$4" netns "$p$3"; ip -n "$p$1" addr add "$5" dev "$2"; ip -n "$p$3" addr add "$6" dev "$4"; ip -n "$p$1" link set "$2" up; ip -n "$p$3" link set "$4" up; }
+    link() { ip link add name "$2" netns "$p$1" type veth peer name "$4" netns "$p$3"; ip -n "$p$1" addr add "$5" dev "$2"; ip -n "$p$3" addr add "$6" dev "$4"; ip -n "$p$1" link set dev "$2" up; ip -n "$p$3" link set dev "$4" up; }
     link net r relais up 9.9.9.1/24 9.9.9.9/24
     link net h bh up 82.1.1.254/24 82.1.1.1/24
     link net a ba up 90.2.2.254/24 90.2.2.2/24
@@ -92,10 +94,13 @@ run() {
     ip -n "${p}ba" route add default via 90.2.2.254; ip -n "${p}bm" route add default via 37.3.3.254
     ip -n "${p}h" route add default via 192.168.1.1; ip -n "${p}a" route add default via 10.0.0.1
     for ns in net bh ba bm dh da; do ip netns exec "$p$ns" sysctl -qw net.ipv4.ip_forward=1 net.ipv6.conf.all.forwarding=1; done
+    # Une box jette ce qu'elle n'attend pas, sans répondre, comme les vraies : sinon
+    # le noyau garde la trace de la sonde arrivée trop tôt, et change le port de la nôtre.
     box() { # espace, NAT : sortie masquée, entrée seulement en réponse
         ip netns exec "$p$1" nft -f - <<N
 table inet box {
   chain sortie { type nat hook postrouting priority 100; meta nfproto ipv4 oifname "up" $2; }
+  chain entree { type filter hook input priority 0; policy drop; ct state established,related accept; iifname { "in", "lo" } accept; meta l4proto ipv6-icmp accept; }
   chain passe { type filter hook forward priority 0; policy drop; ct state established,related accept; iifname "in" $3 accept; }
 }
 N
@@ -145,11 +150,12 @@ N
             sleep 7; ip netns exec "${p}net" nft 'table ip c { chain f { type filter hook forward priority 0; ip saddr 82.1.1.1 ip daddr 90.2.2.2 drop; ip saddr 90.2.2.2 ip daddr 82.1.1.1 drop; }; }'
             sleep 4; ip netns exec "${p}net" nft delete table ip c ;;
         relais_coupe) # le relais disparaît six secondes
-            sleep 7; ip -n "${p}net" link set r down; sleep 6; ip -n "${p}net" link set r up; ip -n "${p}relais" route replace default via 9.9.9.1 ;;
+            sleep 7; ip -n "${p}net" link set dev r down; sleep 6; ip -n "${p}net" link set dev r up; ip -n "${p}relais" route replace default via 9.9.9.1 ;;
         reseau) # du Wi-Fi à la 4G
-            sleep 7; ip -n "${p}a" route replace default via 10.9.0.1; ip -n "${p}a" link set up down ;;
+            sleep 7; ip -n "${p}a" route replace default via 10.9.0.1; ip -n "${p}a" link set dev up down ;;
     esac
     wait $app
+    [ -n "${BAVARD:-}" ] && sed "s/^/    /" "$d/app.json" "$d/app.log"
     printf '%-13s %s\n' "$cas" "$(tail -1 "$d/app.json" 2>/dev/null | grep . || echo "échec : $(tail -2 "$d/app.log" | tr '\n' ' ')")"
 }
 

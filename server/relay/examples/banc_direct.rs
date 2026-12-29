@@ -229,12 +229,17 @@ async fn app(dir: PathBuf, addr: SocketAddr, seconds: u64) {
     // La suite du scénario (coupure, changement de réseau) se joue dehors ;
     // chaque seconde, le chemin, et une nouvelle recherche si le direct est tombé.
     let mut path = String::new();
+    // Comme l'app : pas deux recherches coup sur coup.
+    let mut tried = Instant::now();
     for _ in 0..seconds {
         sleep(Duration::from_secs(1)).await;
         let direct = tunnel.direct_way() == Some(Way::Direct);
         path.push(if direct { 'D' } else { 'r' });
-        if !direct && found.is_ok() {
-            let _ = connect(&tunnel, 20_000).await;
+        if !direct && found.is_ok() && tried.elapsed() > Duration::from_secs(4) {
+            if let Err(e) = connect(&tunnel, 20_000).await {
+                println!("pas de direct : {e}");
+            }
+            tried = Instant::now();
         }
     }
     let end = last().saturating_sub(30);
@@ -255,7 +260,7 @@ async fn app(dir: PathBuf, addr: SocketAddr, seconds: u64) {
     println!(
         "{}",
         serde_json::json!({
-            "relais_par": transport, "direct": found.as_ref().map(|_| "oui".to_string()).unwrap_or_else(|e| e.clone()),
+            "relais_par": transport, "relais_a_la_fin": tunnel.stats().transport.map(|t| t.as_str()), "direct": found.as_ref().map(|_| "oui".to_string()).unwrap_or_else(|e| e.clone()),
             "ouvert_en_s": (took.as_secs_f64() * 10.0).round() / 10.0, "latence_avant_ms": before, "latence_apres_ms": after,
             "arret_max_ms": stall.round(), "images": end.saturating_sub(first), "perdues": lost, "chemin": path, "a_la_bascule": switched - first,
         })
