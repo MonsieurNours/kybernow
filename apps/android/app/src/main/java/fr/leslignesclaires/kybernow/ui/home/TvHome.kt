@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.ui.home
 
+import fr.leslignesclaires.kybernow.ui.cristal.ArrivalFocus
 import fr.leslignesclaires.kybernow.ui.cristal.LocalWindows
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusProperties
@@ -116,7 +117,7 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
     val up = { if (runCatching { above?.requestFocus() }.getOrDefault(false) != true) runCatching { main.requestFocus() } }
     BackHandler(low) { up() }
     // « Jouer » d'une console éteinte est grisé : le focus va au bouton d'à côté, jamais nulle part.
-    LaunchedEffect(item.id, focus, focusAt) { runCatching { if (!(if (focus == TvFocus.Connect) main else target).requestFocus() && focus == TvFocus.Connect) second.requestFocus() } }
+    ArrivalFocus(if (focus == TvFocus.Connect) main else target, item.id, focus, focusAt, or = second.takeIf { focus == TvFocus.Connect })
     val shift by animateFloatAsState(if (low) -330f else 0f, if (still) snap() else tween(340, easing = KnTokens.Curves.out), label = "page")
     val base = if (roomy) BlockPlace(440.0, 470.0, 580.0) else BlockPlace(384.0, 326.0, 440.0)
     LaunchedEffect(low, onMain, roomy) {
