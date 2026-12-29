@@ -2,9 +2,9 @@
 // les favoris, puis les plus récents (maquettes : `titres.css`, `link.js`).
 // Un invité les voit sans pouvoir les ouvrir (`TitleList.canLaunch`).
 
-import KyberKit
 import SwiftUI
 
+#if os(macOS)
 struct TitleRow: View {
     struct Actions {
         var open: (GameTitle) -> Void = { _ in }
@@ -15,6 +15,8 @@ struct TitleRow: View {
     /// Le nom de l'ordinateur.
     let name: String
     let shelf: TitleStore.Shelf
+    /// Nulle : en lecture, ou aucun titre.
+    let list: TitleList?
     let off: Bool
     /// Le titre qui attend que l'ordinateur réponde.
     var planned: GameTitle?
@@ -29,8 +31,7 @@ struct TitleRow: View {
         Group {
             switch shelf {
             case .reading: reading
-            case .empty: empty
-            case let .titles(l): row(l)
+            case .titles: if let list { row(list) } else { empty }
             }
         }
         .frame(width: 1200 * u, alignment: .leading)
@@ -129,12 +130,18 @@ struct Seen: ViewModifier {
         content.environment(\.knInert, only).disabled(only).allowsHitTesting(!only)
     }
 }
+#endif
 
 /// Le dernier titre ouvert, en large.
-private struct Resume: View {
+struct Resume: View {
     let title: GameTitle
-    let picture: CGImage?
     let off: Bool
+    var width: CGFloat = 316
+    var height: CGFloat = 180
+    /// Sans la petite jaquette, et le texte plus petit (téléphone couché).
+    var plain = false
+    /// La dernière image de l'ordinateur, à défaut d'image large.
+    var picture: CGImage?
     let open: () -> Void
     @Environment(\.knUnit) private var u
 
@@ -142,16 +149,19 @@ private struct Resume: View {
         KNPressable(action: open, radius: 11 * u, focusGap: 4) { s in
             let shape = RoundedRectangle(cornerRadius: 11 * u, style: .circular)
             ZStack(alignment: .bottomLeading) {
-                RemotePicture(title.art.map(PictureSource.file) ?? picture.map(PictureSource.ready), dim: off ? (s.hover ? .stirred : .asleep) : nil)
-                    .frame(width: 316 * u, height: 180 * u)
+                let dim: (gray: CGFloat, brightness: CGFloat)? = off ? (s.hover ? (0.2, 0.86) : (0.75, 0.62)) : nil
+                Group {
+                    if title.art == nil, let picture { KNDimmedPicture(image: picture, dim: dim) } else { RemotePicture(url: title.art ?? (title.isApp ? nil : title.cover), dim: dim) }
+                }
+                .frame(width: width * u, height: height * u)
                     .scaleEffect(s.hover ? 1.03 : 1)
                 LinearGradient(stops: [.init(color: KN.color(0x05070A, 0), location: 0.34), .init(color: KN.color(0x05070A, 0.86), location: 1)], startPoint: .top, endPoint: .bottom)
                 HStack(alignment: .bottom, spacing: 14 * u) {
-                    Cover(title: title, width: 52, radius: title.isApp ? 12 : 5, off: off, hover: s.hover)
-                        .overlay { RoundedRectangle(cornerRadius: (title.isApp ? 12 : 5) * u + 0.5, style: .circular).inset(by: -0.5).stroke(.white.opacity(0.2), lineWidth: 1) }
+                    if !plain { Cover(title: title, width: 52, radius: title.isApp ? 12 : 5, off: off, hover: s.hover)
+                        .overlay { RoundedRectangle(cornerRadius: (title.isApp ? 12 : 5) * u + 0.5, style: .circular).inset(by: -0.5).stroke(.white.opacity(0.2), lineWidth: 1) } }
                     VStack(alignment: .leading, spacing: 0) {
                         KNText(Ecran.link("titles.reprendre"), .body(14, leading: 1.35), color: KN.color(0xDCE5E9), maxLines: 1)
-                        KNText(title.name, .custom(20, weight: 660, width: 112, leading: 1.15, tracking: -0.015), color: .white, maxLines: 1)
+                        KNText(title.name, .custom(plain ? 17 : 20, weight: 660, width: 112, leading: 1.15, tracking: -0.015), color: .white, maxLines: 1)
                         KNText(title.lastPlayed ?? "", .body(14, leading: 1.35), color: KN.color(0xDCE5E9), maxLines: 1)
                     }
                     .shadow(color: KN.color(0x05070A, 0.6), radius: 4 * u, y: 1 * u)
@@ -162,7 +172,7 @@ private struct Resume: View {
             }
             .clipShape(shape)
             .overlay { shape.strokeBorder(.white.opacity(0.16), lineWidth: 1) }
-            .frame(width: 316 * u, height: 180 * u)
+            .frame(width: width * u, height: height * u)
             .knShadow(shape, KN.color(0x05070A, s.hover ? 0.42 : 0.32), blur: (s.hover ? 28 : 22) * u, y: (s.hover ? 14 : 8) * u)
             .offset(y: s.hover ? -3 * u : 0)
         }
@@ -170,10 +180,11 @@ private struct Resume: View {
     }
 }
 
-private struct CoverTile: View {
+struct CoverTile: View {
     let title: GameTitle
     let favorite: Bool
     let off: Bool
+    var width: CGFloat = 120
     var canStar = true
     let open: () -> Void
     let star: () -> Void
@@ -183,11 +194,11 @@ private struct CoverTile: View {
     var body: some View {
         KNPressable(action: open, radius: 11 * u, focusGap: 4) { s in
             VStack(spacing: 10 * u) {
-                Cover(title: title, width: 120, radius: title.isApp ? 0.22 * 120 : 9, off: off, hover: s.hover)
-                    .knShadow(RoundedRectangle(cornerRadius: (title.isApp ? 0.22 * 120 : 9) * u, style: .circular),
+                Cover(title: title, width: width, radius: title.isApp ? 0.22 * width : 9, off: off, hover: s.hover)
+                    .knShadow(RoundedRectangle(cornerRadius: (title.isApp ? 0.22 * width : 9) * u, style: .circular),
                               KN.color(0x05070A, s.hover ? 0.42 : 0.32), blur: (s.hover ? 28 : 22) * u, y: (s.hover ? 14 : 8) * u)
                     .offset(y: s.hover ? -4 * u : 0)
-                if title.isApp { KNText(title.name, .custom(14.5, weight: 600, leading: 1.2), maxLines: 1).frame(width: 120 * u) }
+                if title.isApp { KNText(title.name, .custom(14.5, weight: 600, leading: 1.2), maxLines: 1).frame(width: width * u) }
             }
         }
         .overlay(alignment: title.id == "potager" || title.id == "cita" ? .bottomTrailing : .topTrailing) {
@@ -203,8 +214,7 @@ private struct CoverTile: View {
     }
 }
 
-/// Une jaquette : deux tiers pour un jeu, un carré pour une app. Sans image,
-/// ses initiales sur une des huit teintes que le cœur choisit.
+/// Une jaquette : deux tiers pour un jeu, un carré pour une app.
 struct Cover: View {
     let title: GameTitle
     let width: CGFloat
@@ -212,138 +222,84 @@ struct Cover: View {
     var off = false
     var hover = false
     @Environment(\.knUnit) private var u
-    private var dim: PictureDim? { off ? (hover ? .stirred : .asleep) : nil }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius * u, style: .circular)
-        RemotePicture(title.cover.map(PictureSource.file) ?? title.data.map(PictureSource.data), dim: dim) { Drawn(title: title, side: width, dim: dim) }
+        ZStack {
+            if title.cover == nil, title.data == nil, !title.initials.isEmpty {
+                DrawnCover(initials: title.initials, tint: title.tint, size: width * (title.isApp ? 0.4 : 0.34))
+                    .grayscale(off && !hover ? 0.75 : 0).brightness(off && !hover ? -0.12 : 0)
+            } else {
+                RemotePicture(url: title.cover, data: title.data, dim: off ? (hover ? (0.2, 0.86) : (0.75, 0.62)) : nil)
+            }
+        }
             .frame(width: width * u, height: (title.isApp ? width : width * 1.5) * u)
             .clipShape(shape)
             .overlay { shape.strokeBorder(.white.opacity(0.16), lineWidth: 1) }
     }
-
 }
 
-/// Une jaquette sans image : ses initiales sur une des huit teintes, les mêmes
-/// que dans les autres apps.
-struct Drawn: View {
-    let title: GameTitle
-    let side: CGFloat
-    var dim: PictureDim?
+/// Une jaquette sans image : ses initiales sur une teinte, la même pour ce
+/// titre sur tous les appareils (docs/link-ui.md, « Jeux et apps à l'accueil »).
+struct DrawnCover: View {
+    let initials: String
+    let tint: Int
+    let size: CGFloat
+    @Environment(\.knUnit) private var u
+
+    /// Huit teintes sombres : le blanc y tient toujours 4,5 pour 1.
+    static let tints: [(UInt32, UInt32)] = [
+        (0x4A3FA8, 0x231C5E), (0x1F6F8B, 0x0D3242), (0x1E7A5A, 0x0C3527), (0x8A5A1B, 0x3D260A),
+        (0x9A3B4F, 0x451824), (0x7A3C94, 0x351842), (0x3E5C8F, 0x1A2842), (0x5F6B2A, 0x292F10),
+    ]
 
     var body: some View {
-        if title.initials.isEmpty { KN.color(0x10151C) } else {
-            let (a, b) = Self.hues[min(max(title.hue, 0), Self.hues.count - 1)]
-            LinearGradient(colors: [KN.color(a), KN.color(b)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                .overlay { KNText(title.initials, .custom(side * 0.34, weight: 680, width: 112, leading: 1, tracking: -0.02), color: .white, maxLines: 1) }
-                .saturation(1 - (dim?.gray ?? 0))
-                .overlay { Color.black.opacity(1 - (dim?.brightness ?? 1)) }
-                .accessibilityHidden(true)
-        }
+        let t = Self.tints[abs(tint) % Self.tints.count]
+        LinearGradient(colors: [KN.color(t.0), KN.color(t.1)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            .overlay { KNText(initials, .custom(size, weight: 660, width: 112, leading: 1), color: .white, maxLines: 1) }
     }
-
-    private static let hues: [(UInt32, UInt32)] = [(0x4A3FAE, 0x241D63), (0x1F6F96, 0x0F3A52), (0x1F7A63, 0x0E3F34), (0x5D7327, 0x2F3B12),
-                                                   (0x94651A, 0x4C320B), (0x9A4727, 0x4F2112), (0x95335F, 0x4C1830), (0x4B5A66, 0x232C34)]
 }
 
-/// Une image du disque, lue et réduite hors du fil de l'interface, puis gardée.
-struct RemotePicture<Missing: View>: View {
-    @ViewBuilder let missing: () -> Missing
-    let source: PictureSource?
-    var dim: PictureDim?
-    @State private var last: (key: String, image: CGImage?)?
-    @Environment(\.knFrozen) private var frozen
+/// Une image du disque, ou d'un prêt, gardée en mémoire une fois lue.
+struct RemotePicture: View {
+    let url: URL?
+    var data: Data?
+    /// Ternie : part de gris, clarté.
+    var dim: (gray: CGFloat, brightness: CGFloat)?
+    @State private var read: (key: String, image: CGImage)?
 
-    init(_ source: PictureSource?, dim: PictureDim? = nil, @ViewBuilder missing: @escaping () -> Missing) {
-        self.source = source
-        self.dim = dim
-        self.missing = missing
-    }
+    private var key: String? { url?.path ?? data.map { "prêt \($0.count) \($0.hashValue)" } }
 
     var body: some View {
-        let key = source.map { TitlePictures.key($0, dim) }
-        Group {
-            if let source, let key {
-                // Déjà lue, ou (vitrine) lue sur-le-champ : l'image est là avant la photo.
-                if let i = TitlePictures.kept(key) ?? (frozen != nil ? TitlePictures.read(source, dim) : nil) { picture(i) }
-                else if let last, last.key == key, last.image == nil { missing() }
-                // Une autre clarté (le survol) : l'image d'avant reste jusqu'à la suivante.
-                else if let i = last?.image { picture(i) } else { KN.color(0x10151C) }
-            } else { missing() }
+        let shown = key.flatMap { k in Self.cache.object(forKey: k as NSString) ?? (read?.key == k ? read?.image : nil) }
+        ZStack {
+            if let cg = shown { KNDimmedPicture(image: cg, dim: dim) } else { KN.color(0x10151C) }
         }
         .task(id: key) {
-            guard let source, let key, TitlePictures.kept(key) == nil, frozen == nil else { return }
-            let dim = dim
-            let image = await Task.detached(priority: .userInitiated) { TitlePictures.read(source, dim) }.value
-            if !Task.isCancelled { last = (key, image) }
+            guard let key, Self.cache.object(forKey: key as NSString) == nil, let i = await Self.load(url, data) else { return }
+            Self.cache.setObject(i, forKey: key as NSString, cost: i.bytesPerRow * i.height)
+            read = (key, i)
         }
     }
 
-    private func picture(_ i: CGImage) -> some View {
-        Image(decorative: i, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
-    }
-}
-
-extension RemotePicture where Missing == Color {
-    init(_ source: PictureSource?, dim: PictureDim? = nil) { self.init(source, dim: dim) { KN.color(0x10151C) } }
-    init(url: URL?) { self.init(url.map(PictureSource.file)) }
-}
-
-enum PictureSource: @unchecked Sendable {
-    case file(URL), data(Data), ready(CGImage)
-}
-
-/// `grayscale()` et `brightness()` des maquettes : l'ordinateur dort, ou son titre est survolé.
-struct PictureDim: Sendable, Equatable {
-    let gray, brightness: CGFloat
-    static let asleep = PictureDim(gray: 0.75, brightness: 0.62)
-    static let stirred = PictureDim(gray: 0.2, brightness: 0.86)
-}
-
-/// Les jaquettes lues, gardées en mémoire dans une limite : une bibliothèque
-/// de mille titres n'y reste pas entière.
-enum TitlePictures {
-    private final class Kept { let image: CGImage; init(_ i: CGImage) { image = i } }
-    nonisolated(unsafe) private static let cache: NSCache<NSString, Kept> = {
-        let c = NSCache<NSString, Kept>()
+    /// Une bibliothèque de mille titres n'y reste pas entière.
+    private static let cache: NSCache<NSString, CGImage> = {
+        let c = NSCache<NSString, CGImage>()
         c.totalCostLimit = 128 << 20
         return c
     }()
 
-    static func key(_ s: PictureSource, _ dim: PictureDim?) -> String {
-        let name = switch s {
-        case let .file(u): u.path
-        case let .data(d): "données \(d.count) \(d.hashValue)"
-        case let .ready(i): "image \(UInt(bitPattern: ObjectIdentifier(i)))"
-        }
-        return dim.map { "\(name)|\($0.gray)" } ?? name
-    }
-
-    static func kept(_ key: String) -> CGImage? { cache.object(forKey: key as NSString)?.image }
-
-    /// 600 points de haut au plus : la Station n'en envoie pas de plus grande.
-    nonisolated static func read(_ s: PictureSource, _ dim: PictureDim?) -> CGImage? {
-        let plain: CGImage?
-        switch s {
-        case let .file(u): plain = CGImageSourceCreateWithURL(u as CFURL, nil).flatMap(first)
-        case let .data(d): plain = CGImageSourceCreateWithData(d as CFData, nil).flatMap(first)
-        case let .ready(i): plain = i
-        }
-        guard let plain else { return nil }
-        let image = dim.map { KNPicture.dimmed(plain, gray: $0.gray, brightness: $0.brightness) } ?? plain
-        // L'image de l'ordinateur a déjà sa place ailleurs : seule sa version ternie se garde.
-        if case .ready = s, dim == nil { return image }
-        cache.setObject(Kept(image), forKey: key(s, dim) as NSString, cost: image.bytesPerRow * image.height)
-        return image
-    }
-
-    private static func first(_ s: CGImageSource) -> CGImage? {
-        CGImageSourceCreateImageAtIndex(s, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+    /// Lue et décodée hors du fil de l'interface : la rangée glisse sans à-coup.
+    private static func load(_ url: URL?, _ data: Data?) async -> CGImage? {
+        await Task.detached(priority: .userInitiated) {
+            guard let s = url.flatMap({ CGImageSourceCreateWithURL($0 as CFURL, nil) }) ?? data.flatMap({ CGImageSourceCreateWithData($0 as CFData, nil) }) else { return nil }
+            return CGImageSourceCreateImageAtIndex(s, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+        }.value
     }
 }
 
 /// Une place qui attend sa jaquette : elle respire doucement.
-private struct Waiting: ViewModifier {
+struct Waiting: ViewModifier {
     let delay: Double
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.knFrozen) private var frozen

@@ -206,7 +206,7 @@ struct ClockPanel: View {
                 ForEach(facts.recents) { r in
                     KNPressable(action: { play(r) }, radius: 6) { s in
                         VStack(alignment: .leading, spacing: 5) {
-                            RemotePicture(r.title.cover.map(PictureSource.file)) { Drawn(title: r.title, side: 82) }
+                            Group { if r.title.cover != nil || r.title.initials.isEmpty { RemotePicture(url: r.title.cover) } else { DrawnCover(initials: r.title.initials, tint: r.title.tint, size: 28).environment(\.knUnit, 1) } }
                                 .frame(width: 82, height: 78).clipShape(RoundedRectangle(cornerRadius: 6, style: .circular))
                             KNText(r.name, .custom(13, leading: 1.2), color: s.hover ? kn.accent : kn.text, maxLines: 1)
                         }

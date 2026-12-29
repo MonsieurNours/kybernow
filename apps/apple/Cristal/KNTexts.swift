@@ -75,3 +75,6 @@ enum Ecran {
         return out
     }
 }
+
+/// Les textes des jeux et des consoles.
+func gm(_ key: String, _ values: [String: String] = [:]) -> String { Ecran.games(key, values) }

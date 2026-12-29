@@ -16,7 +16,7 @@ Un mode d'essai de l'app qui affiche un écran précis des maquettes, avec leurs
 | `KYBERNOW_VITRINE_SORTIE` | | où écrire l'image, si l'app sait se photographier (PNG, à la densité de l'écran) |
 | `KYBERNOW_VITRINE_PRET` | | fichier à créer quand l'écran est prêt |
 
-Linux, LG, Android (Roborazzi) et les apps du Mac dessinent tout en un seul lancement : `KYBERNOW_VITRINE_LISTE` est un fichier JSON, une ligne par image : `{ecran, langue, theme, instant, taille, densite, sortie}`. Dans l'émulateur Android, les noms du tableau arrivent en extras d'intention, et l'app écrit « prete <écran> » dans logcat, sous l'étiquette `KYBERNOW_VITRINE`.
+Linux, LG, Android (Roborazzi) et les apps du Mac dessinent tout en un seul lancement : `KYBERNOW_VITRINE_LISTE` est un fichier JSON, une ligne par image : `{ecran, langue, theme, instant, taille, densite, sortie}`. Sur iPhone, iPad et Apple TV, `KYBERNOW_VITRINE_SUITE` est un fichier JSON que le banc réécrit à chaque écran, `{ecran, theme, instant, pret}` : l'app le relit, s'y met, puis crée le fichier `pret` (ou `pret.inconnu`), et le banc photographie le simulateur ; `pret` contient « tournee » si l'écran a refusé de tourner et que l'app a couché sa vue elle-même : le banc redresse l'image ; un lancement par langue. Dans l'émulateur Android, les noms du tableau arrivent en extras d'intention, et l'app écrit « prete <écran> » dans logcat, sous l'étiquette `KYBERNOW_VITRINE`.
 
 ## Ce que l'app fait
 

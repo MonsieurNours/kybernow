@@ -14,6 +14,7 @@ struct AllTitles: View {
     let star: (GameTitle) -> Void
     let close: () -> Void
     @FocusState private var here: String?
+    @Environment(\.knFrozen) private var frozen
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -60,7 +61,7 @@ struct AllTitles: View {
             }
             .knItem()
             Spacer(minLength: 0)
-            KNField(prompt: Ecran.link("titles.chercher"), text: $search.words, icon: .loupe, height: 46, starts: true).frame(width: 330 * u).knItem()
+            KNField(prompt: Ecran.link("titles.chercher"), text: $search.words, icon: .loupe, height: 46, marked: frozen != nil, starts: true).frame(width: 330 * u).knItem()
             KNPressable(action: close, radius: 9 * u) { s in
                 KNIcon(.non, side: KNIcon.side(for: 16) * u, color: kn.textSecond)
                     .frame(width: 44 * u, height: 44 * u)

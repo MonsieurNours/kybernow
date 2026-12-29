@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
         if hidden { app.startInBackground() }
         LoginItem.shared.applyDefault()
+        UISounds.shared.prepare()
         // Le lecteur de manettes du cœur démarre de lui-même avec la première
         // chaîne d'entrées (première image d'une session), pas au lancement.
         menuBar = MenuBarController(app: app)
@@ -403,7 +404,7 @@ extension AppModel {
             guard let session = sessions.session(for: id) else { return }
             sessions.setKeepSound(!session.keepSound, for: session)
         case let .title(id, title):
-            guard let host = store.host(id), let l = titles.shelves[id]?.list, l.canLaunch, let t = l.titles.first(where: { $0.id == title }) else { return }
+            guard let host = store.host(id), let l = titles.list(id), l.canLaunch, let t = l.titles.first(where: { $0.id == title }) else { return }
             connectFromOutside(host, title: t)
         case let .connect(id): if let host = store.host(id) { connectFromOutside(host) }
         case let .wake(id): if let host = store.host(id) { store.wake(host) }

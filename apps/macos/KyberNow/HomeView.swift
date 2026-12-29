@@ -12,8 +12,10 @@ enum HomePage: Equatable {
     case home
     /// La session vient de finir : « Session terminée ».
     case ended(SessionEnd)
+    #if os(macOS)
     /// Une partie sur une console vient de finir.
     case consoleEnded(ConsoleEnd)
+    #endif
     /// Le mot de passe d'un ordinateur a changé.
     case password(UUID)
     /// La Station a été réinstallée : elle présente une autre empreinte.
@@ -30,6 +32,7 @@ struct SessionEnd: Equatable {
     var reason: String?
 }
 
+#if os(macOS)
 struct HomeView: View {
     @EnvironmentObject var app: AppModel
     @ObservedObject var playstation = AppModel.shared.playstation
@@ -56,6 +59,7 @@ struct HomeView: View {
             .onChange(of: playstation.pairing?.id, initial: true) { _, id in if id != nil, let t = playstation.pairing { playstation.pairing = nil; app.consoles.start(t) } }
     }
 }
+#endif
 
 /// Un élément de la rangée du bas.
 struct HomeTile: Identifiable {
@@ -72,6 +76,7 @@ struct HomeTile: Identifiable {
     let choose: () -> Void
 }
 
+#if os(macOS)
 private struct HomeStage: View {
     @EnvironmentObject var app: AppModel
     @ObservedObject var imagery: HostImagery
@@ -296,13 +301,13 @@ private struct HomeStage: View {
                     }
                 }
                 if let host = featured, lent == nil, let shelf {
-                    TitleRow(name: host.name, shelf: shelf, off: app.store.status[host.id]?.online == false,
+                    TitleRow(name: host.name, shelf: shelf, list: titles.list(host.id), off: app.store.status[host.id]?.online == false,
                              planned: titles.planned.flatMap { $0.host == host.id ? $0.title : nil }, picture: imagery.cgImage(host.id), layout: l,
-                             act: .init(open: { app.open($0, on: host) }, star: { star($0, host) }, all: { search = TitleSearch(); menu = .titles },
+                             act: .init(open: { app.open($0, on: host) }, star: { titles.toggleFavorite($0, of: host.id) }, all: { search = TitleSearch(); menu = .titles },
                                         choose: { app.openSettings(host, section: .apps) }))
                 }
                 if let c = featuredBorrowed, let shelf {
-                    TitleRow(name: c.title, shelf: shelf, off: false, layout: l, act: .init(open: { app.borrow(c, title: $0) }, all: { search = TitleSearch(); menu = .titles }))
+                    TitleRow(name: c.title, shelf: shelf, list: titles.list(c.id), off: false, layout: l, act: .init(open: { app.borrow(c, title: $0) }, all: { search = TitleSearch(); menu = .titles }))
                 }
                 bottom(l)
                 header
@@ -398,12 +403,7 @@ private struct HomeStage: View {
         app.homePage = .home
     }
 
-    private var allTitles: TitleList? { (lent == nil || featuredBorrowed != nil) && app.homePage == .home ? shelf?.list : nil }
-
-    private func star(_ t: GameTitle, _ host: Host) {
-        titles.toggleFavorite(t, of: host.id)
-        app.show(Ecran.link(titles.isFavorite(t, of: host.id) ? "titles.mis" : "titles.enleve", ["t": t.name]), icon: .etoile)
-    }
+    private var allTitles: TitleList? { (lent == nil || featuredBorrowed != nil) && app.homePage == .home && shelf != nil ? (featuredBorrowed?.id ?? featured?.id).flatMap(titles.list) : nil }
 
     private func bottom(_ l: HomeLayout) -> some View {
         let u = l.unit
@@ -511,6 +511,7 @@ struct HomeNotice: View {
         .allowsHitTesting(false)
     }
 }
+#endif
 
 /// Le nom de l'app dans la barre de titre.
 struct TitleText: View {

@@ -10,10 +10,13 @@
 // montre ses vraies vues. Ni réseau, ni trousseau, ni préférences : rien n'est
 // lu ni gardé.
 
+#if os(macOS)
 import AppKit
+#endif
 import KyberKit
 import SwiftUI
 
+#if os(macOS)
 @MainActor
 enum Vitrine {
     struct Shot: Decodable {
@@ -173,7 +176,7 @@ enum VitrineScenes {
         case "link.accueil.auto": d.profile(.auto, app)
         case "link.accueil.mac": pick("studio")
         case "link.accueil.teinte": d.tint(.glacier, of: "main", app)
-        case "link.vide": app.titles.set(.empty, for: d.id("main"))
+        case "link.vide": app.titles.set(.titles([]), for: d.id("main"))
         case "link.lecture": app.titles.set(.reading, for: d.id("main"))
         case "link.travail": pick("montage")
         case "link.eteint": offline()
@@ -183,14 +186,14 @@ enum VitrineScenes {
         case "link.eteint.titre":
             offline()
             app.store.setDemoWake(d.id("attic"), waking: true, unanswered: false, by: d.name("studio"))
-            if let t = app.titles.shelves[d.id("attic")]?.list?.resume { app.titles.demoPlan(t, on: d.id("attic")) }
+            if let t = app.titles.ordered(d.id("attic")).first { app.titles.planned = .init(host: d.id("attic"), title: t) }
         case _ where id.hasPrefix("link.tout"):
             if id == "link.tout.travail" { pick("montage") } else if id == "link.tout.studio" { pick("studio") }
             app.demoSearch = TitleSearch(words: id == "link.tout.recherche" ? "col" : id == "link.tout.rien" ? "zzz" : "", source: id == "link.tout.source" ? "steam" : "")
             app.demoMenu = "titles"
         case "link.favori", "link.favori.enleve":
-            guard let t = app.titles.shelves[d.id("main")]?.list?.titles.first(where: { $0.id == "col" }) else { return nil }
-            if id == "link.favori" { app.titles.set(.titles(TitleList(demo: d.gameTitles("main"), favorites: Set(d.favourites("main") + ["col"]))), for: d.id("main")) }
+            guard let t = app.titles.ordered(d.id("main")).first(where: { $0.id == "col" }) else { return nil }
+            if id == "link.favori" { app.titles.set(.titles(d.gameTitles("main")), favorites: Set(d.favourites("main") + ["col"]), for: d.id("main")) }
             app.show(Ecran.link(id == "link.favori" ? "titles.mis" : "titles.enleve", ["t": t.name]), icon: .etoile)
         case "link.connexion.titre":
             guard let t = d.gameTitles("main").first(where: { $0.id == "col" }) else { return nil }
@@ -295,6 +298,7 @@ private struct VitrineStage: View {
         }
     }
 }
+#endif
 
 /// Les données communes à toutes les apps (`vitrine/donnees.json`), posées dans le modèle.
 @MainActor
@@ -349,7 +353,9 @@ final class VitrineData {
 
     func fill(_ app: AppModel) {
         app.demoMenu = nil
+        #if os(macOS)
         app.demoSearch = TitleSearch()
+        #endif
         let lists = tree["listes"] as? [String: String] ?? [:]
         app.demoLists = [:]
         app.demoHomeList = lists["maison"]
@@ -374,7 +380,7 @@ final class VitrineData {
             app.store.setDemoStatus(HostStatus(online: c["enLigne"] as? Bool ?? true, info: nil), for: h.id)
             app.store.setDemoWake(h.id, waking: false, unanswered: false)
             if let i = image(c["image"] as? String) { app.store.imagery.demoSet(i, for: h, source: .lastSession, thumbnail: image((c["image"] as? String).map { "v-" + $0 })) }
-            app.titles.set(.titles(TitleList(demo: titles(c), favorites: Set(c["favoris"] as? [String] ?? []))), for: h.id)
+            app.titles.set(.titles(titles(c)), favorites: Set(c["favoris"] as? [String] ?? []), for: h.id)
         }
         app.accounts.setDemo(name: tree["personne"] as? String ?? "", email: tree["courriel"] as? String ?? "")
     }

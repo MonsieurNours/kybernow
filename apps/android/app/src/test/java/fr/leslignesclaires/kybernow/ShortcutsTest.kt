@@ -278,9 +278,9 @@ class ShortcutsTest {
         var seen = 0
         val reminders = mutableListOf<Boolean>()
         val actions = AppSettingsActions({}, {}, {}, {}, {}, seeShortcuts = { seen++ }, setShortcutsReminder = { reminders += it })
-        show(FormFactor.PHONE) { AppSettingsContent(appSettings(), actions) }
-        rule.onNodeWithText("RACCOURCIS").performScrollTo()
-        rule.onNodeWithText("Voir les raccourcis").performScrollTo().performClick()
+        show(FormFactor.PHONE) { AppSettingsContent(appSettings(), actions, "raccourcis") }
+        rule.onNodeWithText("Voir les raccourcis").assertExists()
+        rule.onNodeWithText("Voir la liste").performScrollTo().performClick()
         assertEquals(1, seen)
         rule.onNodeWithText("Rappel à chaque session").performScrollTo().performClick()
         assertEquals(listOf(false), reminders)

@@ -93,6 +93,8 @@ struct KNButton: View {
     /// Marge de côté propre à un écran.
     var padding: CGFloat?
     var fontSize: CGFloat?
+    /// Hauteur propre à un écran.
+    var height: CGFloat?
     /// Côté du picto, en part de sa taille d'office.
     var iconScale: CGFloat = 1
     /// Prend toute la largeur proposée.
@@ -105,7 +107,7 @@ struct KNButton: View {
     @Environment(\.knOutline) private var outline
 
     init(_ title: String, icon: KN.Icon? = nil, trailing: KN.Icon? = nil, kind: Kind = .outline, size: Size = .regular,
-         key: String? = nil, padding: CGFloat? = nil, fontSize: CGFloat? = nil, iconScale: CGFloat = 1, wide: Bool = false, tint: Color? = nil, action: @escaping () -> Void) {
+         key: String? = nil, padding: CGFloat? = nil, fontSize: CGFloat? = nil, height: CGFloat? = nil, iconScale: CGFloat = 1, wide: Bool = false, tint: Color? = nil, action: @escaping () -> Void) {
         self.tint = tint
         self.title = title
         self.icon = icon
@@ -115,6 +117,7 @@ struct KNButton: View {
         self.key = key
         self.padding = padding
         self.fontSize = fontSize
+        self.height = height
         self.iconScale = iconScale
         self.wide = wide
         self.action = action
@@ -122,7 +125,7 @@ struct KNButton: View {
 
     private var text: CGFloat { fontSize ?? (size == .large ? 17 : size == .small ? 14.5 : 15) }
     private var side: CGFloat { padding ?? (size == .large ? KN.Size.buttonLargePadding : kind == .bare ? (size == .small ? KN.Size.buttonSmallPadding : KN.Size.buttonBarePadding) : size == .small ? KN.Size.buttonSmallPadding : KN.Size.buttonPadding) }
-    private var height: CGFloat { size == .large ? KN.Size.buttonLargeHeight : KN.Size.buttonHeight }
+    private var tall: CGFloat { height ?? (size == .large ? KN.Size.buttonLargeHeight : KN.Size.buttonHeight) }
 
     var body: some View {
         KNPressable(action: action) { s in
@@ -135,7 +138,7 @@ struct KNButton: View {
                 if let trailing { KNIcon(trailing, side: KNIcon.side(for: text * (size == .small ? 0.9 : 1)) * u, color: ink(s)) }
             }
             .padding(.horizontal, side * u)
-            .frame(maxWidth: wide ? .infinity : nil, minHeight: height * u)
+            .frame(maxWidth: wide ? .infinity : nil, minHeight: tall * u)
             .background { ground(s) }
         }
         .accessibilityLabel(Text(verbatim: title))
@@ -161,7 +164,7 @@ struct KNButton: View {
                 .fill(s.pressed ? kn.fillPress : s.hover ? kn.fillHover : kn.fill)
         } else if kind == .outline {
             // Un grand bouton posé sur l'image a un fond ; un petit n'a que son contour.
-            r.fill(outline == nil && kn.overPicture && size == .large ? kn.background.opacity(0.42) : .clear)
+            r.fill(outline == nil && kn.overPicture && (size == .large || tall >= 46) ? kn.background.opacity(0.42) : .clear)
                 .overlay { r.fill(wash) }
                 .overlay { r.strokeBorder(outline ?? kn.lineStrong, lineWidth: 1) }
         } else {
@@ -211,6 +214,8 @@ struct KNShareRow: Layout {
     var spacing: CGFloat = 0
     /// Trop large, elle passe à la ligne ; chaque ligne partage sa place.
     var wraps = false
+    /// Au doigt, aucune part sous cette largeur.
+    var least: CGFloat = 0
 
     private func rows(_ s: [CGSize], _ width: CGFloat) -> [Range<Int>] {
         guard wraps, width.isFinite else { return [0..<s.count] }
@@ -234,9 +239,12 @@ struct KNShareRow: Layout {
         var y = b.minY
         for row in rows(s, b.width) where !row.isEmpty {
             let more = (b.width - natural(s[row])) / CGFloat(row.count), h = row.count == s.count ? b.height : s[row].map(\.height).max() ?? 0
+            // Ce qu'une part trop étroite prend pour arriver à `least`, les autres le rendent.
+            let short = row.filter { s[$0].width + more < least }, owed = short.reduce(CGFloat(0)) { $0 + least - s[$1].width - more }
+            let back = short.count == row.count ? 0 : owed / CGFloat(row.count - short.count)
             var x = b.minX
             for i in row {
-                let w = s[i].width + more
+                let w = short.contains(i) ? least : s[i].width + more - back
                 subviews[i].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: w, height: h))
                 x += w + spacing
             }
@@ -362,6 +370,8 @@ struct KNField: View {
     var secure = false
     /// Le message d'erreur, sous le champ ; le contour devient rouge.
     var error: String?
+    /// Vitrine : le repère du champ choisi, sans ouvrir de clavier.
+    var marked = false
     /// Contour rouge, le message étant écrit ailleurs.
     var bad = false
     var height: CGFloat = KN.Size.fieldHeight
@@ -371,7 +381,6 @@ struct KNField: View {
     var starts = false
     var submit: () -> Void = {}
     @FocusState private var focused: Bool
-    @Environment(\.knFrozen) private var frozen
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -396,7 +405,7 @@ struct KNField: View {
                 r.fill(kn.band).overlay { r.strokeBorder(error == nil && !bad ? kn.lineStrong : kn.bad, lineWidth: error == nil && !bad ? 1 : 1.5) }
             }
             .overlay(alignment: .leading) { if let icon { KNIcon(icon, side: KNIcon.side(for: 16) * u, color: kn.muted).padding(.leading, 14 * u) } }
-            .knFocusRing(focused || starts && frozen != nil, radius: KN.Radius.field * u)
+            .knFocusRing(focused || marked, radius: KN.Radius.field * u)
             .onAppear { if starts { focused = true } }
             .accessibilityLabel(Text(verbatim: title ?? prompt))
             if let error { KNText(error, .custom(14.5, weight: 550), color: kn.bad) }
@@ -411,14 +420,16 @@ struct KNMenuRow: View {
     let icon: KN.Icon?
     let title: String
     var detail: String?
+    var height: CGFloat = 46
     let action: () -> Void
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
-    init(_ title: String, icon: KN.Icon?, detail: String? = nil, action: @escaping () -> Void) {
+    init(_ title: String, icon: KN.Icon?, detail: String? = nil, height: CGFloat = 46, action: @escaping () -> Void) {
         self.title = title
         self.icon = icon
         self.detail = detail
+        self.height = height
         self.action = action
     }
 
@@ -431,7 +442,7 @@ struct KNMenuRow: View {
                 if let detail { KNText(detail, .body(14.5), color: kn.muted, maxLines: 1) }
             }
             .padding(.horizontal, 14 * u)
-            .frame(minHeight: 46 * u)
+            .frame(minHeight: height * u)
             .background { RoundedRectangle(cornerRadius: KN.Radius.field * u, style: .circular).fill(s.pressed ? kn.text.opacity(KN.Mix.press) : s.hover ? kn.text.opacity(KN.Mix.hover) : .clear) }
         }
         .accessibilityLabel(Text(verbatim: title))
@@ -463,14 +474,15 @@ struct KNNotice: View {
     let text: String
     var icon: KN.Icon = .ok
     var warning = false
+    var size: CGFloat = 16
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
     var body: some View {
         let night = KNPalette(dark: true, tint: kn.tint)
         HStack(spacing: 12 * u) {
-            KNIcon(icon, side: KNIcon.side(for: 16) * u, color: warning ? night.warn : night.accent)
-            KNText(text, .body(16, weight: 550), color: night.text)
+            KNIcon(icon, side: KNIcon.side(for: size) * u, color: warning ? night.warn : night.accent)
+            KNText(text, .body(size, weight: 550), color: night.text)
         }
         .padding(EdgeInsets(top: 10 * u, leading: 16 * u, bottom: 10 * u, trailing: 20 * u))
         .frame(minHeight: 48 * u)
@@ -565,5 +577,40 @@ struct KNMark: View {
         .frame(width: side + 2, height: side + 2)
         .padding(-1)
         .accessibilityHidden(true)
+    }
+}
+
+/// Le logo de KyberNow Link ou Share : le symbole, le nom, et « Link » sur sa cale.
+struct KNLogo: View {
+    /// Corps du nom, en points de la maquette.
+    var size: CGFloat = 25
+    var product = KNMark.Product.link
+    var wedge: Color?
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+    var body: some View {
+        let tag = max(0.26 * size, 9)
+        HStack(alignment: .top, spacing: 0.34 * size * u) {
+            KNMark(product: product, side: 1.042 * size * u).padding(.top, -0.02 * size * u).padding(.leading, -0.02 * size * u)
+            VStack(alignment: .trailing, spacing: 0) {
+                HStack(spacing: 0) {
+                    KNText("Kyber", .custom(size, weight: 480, width: 125, leading: 1), maxLines: 1).fixedSize()
+                    KNText("Now", .custom(size, weight: 720, width: 125, leading: 1), maxLines: 1).fixedSize()
+                }
+                KNText(product == .share ? "SHARE" : "LINK", .custom(tag, weight: 500, leading: 1.42, tracking: 0.02, mono: true), color: kn.textSecond, maxLines: 1).fixedSize()
+                    .padding(.leading, 1.55 * tag * u).padding(.trailing, 0.38 * tag * u)
+                    .background { LogoWedge(cut: 1.42 * tag * u).fill(wedge ?? kn.line) }
+                    .padding(.top, -0.02 * tag * u).padding(.trailing, 0.2 * tag * u)
+            }
+        }
+        .fixedSize()
+        .accessibilityElement().accessibilityLabel(Text(verbatim: product == .share ? "KyberNow Share" : "KyberNow Link"))
+    }
+}
+
+private struct LogoWedge: Shape {
+    let cut: CGFloat
+    func path(in r: CGRect) -> Path {
+        Path { $0.addLines([CGPoint(x: r.minX + cut, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)]); $0.closeSubpath() }
     }
 }

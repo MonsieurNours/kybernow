@@ -57,7 +57,7 @@ fun AppFrame(form: FormFactor, appearance: Appearance, alwaysDark: Boolean = fal
         val w = activity?.window ?: return@SideEffect
         WindowInsetsControllerCompat(w, w.decorView).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark }
     }
-    CompositionLocalProvider(LocalReduced provides reducedMotion(), LocalCommands provides commands) {
+    CompositionLocalProvider(LocalReduced provides reducedMotion(), LocalCommands provides commands, LocalForm provides form) {
         Tinted(remember(dark) { Cristal(dark) }) {
             if (!tv) content() else BoxWithConstraints(Modifier.fillMaxSize()) { TvUnits(constraints.maxWidth, content) }
         }

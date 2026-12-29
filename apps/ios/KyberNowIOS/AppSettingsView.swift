@@ -421,7 +421,7 @@ private struct AppSettingsContent: View {
     /// feuille de partage.
     @ViewBuilder private var aboutRows: some View {
         let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "—"
+        let version = AppSpace.shownVersion
         let build = info?["CFBundleVersion"] as? String ?? ""
         SettingsValueRow(title: JournalText.version,
                          note: String(localized: "KyberNow Link pour l'iPhone et l'iPad"),

@@ -124,8 +124,8 @@ enum ClockDesk {
     static func recents(_ app: AppModel) -> [ClockTitle] {
         let lists = app.store.ordered.filter { app.store.status[$0.id]?.online == true && app.store.lends[$0.id]?.isLent != true }.map { h -> [ClockTitle] in
             // Déjà ouverts d'ici, et qui peuvent l'être encore.
-            guard let l = app.titles.shelves[h.id]?.list, l.canLaunch else { return [] }
-            return l.titles.filter { $0.lastPlayed != nil }.map { ClockTitle(id: h.id.uuidString + $0.id, title: $0, host: h.id, on: t("on", ["n": h.name])) }
+            guard let l = app.titles.list(h.id), l.canLaunch, l.resume != nil else { return [] }
+            return l.titles.filter { $0.lastPlayed != nil && $0.lastPlayed != Ecran.link("titles.jamais") }.map { ClockTitle(id: h.id.uuidString + $0.id, title: $0, host: h.id, on: t("on", ["n": h.name])) }
         }
         return Array((0 ..< 4).flatMap { i in lists.compactMap { i < $0.count ? $0[i] : nil } }.prefix(4))
     }

@@ -52,6 +52,7 @@ final class AppModel: ObservableObject {
     @Published var homePage: HomePage = .home
     /// Jeux et apps des ordinateurs (Titles.swift).
     let titles = TitleStore()
+    var titleWatch: AnyCancellable?, plannedWatch: AnyCancellable?
     /// Clair, sombre ou comme le système (Réglages de l'app › Général).
     /// Le thème de l'app (Réglages, Apparence). Sombre d'office tant que les
     /// réglages et l'ajout d'un ordinateur n'ont pas leur dessin clair.
@@ -133,6 +134,7 @@ final class AppModel: ObservableObject {
         appearance = defaults.string(forKey: Self.appearanceKey).flatMap(KNAppearance.init(rawValue:)) ?? .dark
         // Les consoles passent hors de chez soi par une Station qui les voit (docs/relais.md).
         playstation.attach(hosts: store)
+        playstation.woke = { _ in UISounds.shared.play(.lamp) }
         playstation.forgetPicture = { [store] in store.imagery.forget(.console($0)) }
         // L'écran du test du profil Auto : celui de la fenêtre de l'accueil, comme « Comme cet écran ».
         autoTest.screen = { [weak self] host in
@@ -635,7 +637,7 @@ final class AppModel: ObservableObject {
             Task { [weak self] in
                 while let self {
                     try? await Task.sleep(for: .seconds(1))
-                    guard let host = store.host(id), store.status[id]?.online == !asleep, let t = titles.shelves[id]?.list?.titles.first(where: { $0.id == title }) else { continue }
+                    guard let host = store.host(id), store.status[id]?.online == !asleep, let t = titles.list(id)?.titles.first(where: { $0.id == title }) else { continue }
                     return open(t, on: host)
                 }
             }

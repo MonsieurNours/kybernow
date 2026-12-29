@@ -4,25 +4,6 @@
 
 import Foundation
 
-struct GameTitle: Identifiable, Equatable {
-    let id: String
-    let name: String
-    /// `steam`, `epic`, `gog`, `ubisoft` ou `app` ; `source` : son nom affiché.
-    let origin: String
-    var source: String
-    let isApp: Bool
-    /// La jaquette (un carré pour une app), et l'image large d'un jeu (maquettes seulement).
-    let cover: URL?
-    let art: URL?
-    /// « Hier, 1 h 20 » ; nul : jamais ouvert d'ici.
-    var lastPlayed: String?
-    /// La jaquette elle-même : les apps d'un prêt.
-    var data: Data?
-    /// Sans image : ses initiales, sur une des huit teintes.
-    var initials = ""
-    var hue = 0
-}
-
 /// Une liste prête à montrer.
 struct TitleList: Equatable {
     struct Source: Equatable { let key, text: String }
@@ -74,6 +55,9 @@ enum TitleChoice: Equatable {
     case open
     /// L'ordinateur dort : le titre est gardé, et l'ordinateur réveillé s'il peut l'être.
     case keep(wake: Bool)
+
+    /// Combien de temps un titre attend son ordinateur.
+    static let patience: TimeInterval = 120
 
     /// `online` nul : pas encore de réponse, la connexion le dira.
     static func of(canLaunch: Bool, lent: Bool, online: Bool?, canWake: Bool) -> TitleChoice {

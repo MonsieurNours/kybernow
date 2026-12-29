@@ -1,5 +1,12 @@
 import Foundation
 
+/// Celui de l'app vit avec le cœur (Cristal/Titles.swift).
+struct GameTitle: Equatable {
+    let id: String, name: String, origin: String, source: String
+    let isApp: Bool
+    let cover: URL?, art: URL?
+}
+
 var failed = 0
 func check(_ what: String, _ ok: Bool) { if !ok { failed += 1 }; print(ok ? "ok     " : "ÉCHEC  ", what) }
 
