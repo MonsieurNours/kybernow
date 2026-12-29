@@ -7317,6 +7317,8 @@ mod tests {
         let falls = Arc::new(AtomicBool::new(false));
         let sink = packet_sink_watched(Arc::new(Sometimes(falls.clone())), None, life);
         let send = move |fall: bool| {
+            // Le tout, pas ses seuls champs : sinon il serait rendu dès la sortie d'ici.
+            let sink = &sink;
             falls.store(fall, Ordering::Relaxed);
             let p = kyclient::media_sink::MediaPacket {
                 kind: kyclient::media_sink::MediaPacketKind::Codec,
