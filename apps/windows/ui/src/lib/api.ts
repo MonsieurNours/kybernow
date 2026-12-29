@@ -1116,7 +1116,7 @@ export function friendStateText(s: FriendState) {
  */
 export type LendSheetKind =
   | { kind: 'invite'; link: string; invite: LendInvite }
-  | { kind: 'password'; friend: Friend }
+  | { kind: 'password'; friend: Friend; refused?: string }
   | { kind: 'preparing'; host: string }
   | { kind: 'waiting'; wait: number; host: string }
   | { kind: 'end'; end: LendEnd }
@@ -1224,6 +1224,7 @@ export function psStatusText(c: Pick<PsConsole, 'status'>) {
 export const psAccountName = (a: { name: string | null }) => a.name || t('ps.legacy_account')
 
 /** « 2 consoles », « 1 console », « Aucune console ». */
+export const psAccountCount = (n: number) => (n === 0 ? t('ps.accounts_none') : n === 1 ? t('ps.accounts_one') : t('ps.accounts_other', { n }))
 export const psConsoleCount = (n: number) => (n === 0 ? t('ps.consoles_none') : n === 1 ? t('ps.consoles_one') : t('ps.consoles_other', { n }))
 
 /**

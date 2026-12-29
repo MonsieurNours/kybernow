@@ -187,7 +187,7 @@
             {/each}
           </div>
         {/if}
-        {#if !near.some((n) => n.found)}<div class="wait"><Wait text={f('add.searchingThisNetwork')} more={f('add.kybernowStationHasToBe')} /></div>{/if}
+        {#if !near.some((n) => n.found)}<div class="wait"><Wait text={f('add.searchingThisNetwork')} /></div>{/if}
         <h2>{f('add.notInTheList')}</h2>
         <div class="pairs">
           <Line icon="biais" title={f('add.pasteALink')} text={f('add.theOneInAdminOn')} onpick={() => go('link')} />

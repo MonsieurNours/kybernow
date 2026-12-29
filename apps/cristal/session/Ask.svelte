@@ -22,7 +22,7 @@
 </script>
 
 {#if ask.brief}
-  <TimeLeft left={(seconds ?? 0) / ask.of!} urgent />
+  <div class="line"><TimeLeft left={(seconds ?? 0) / ask.of!} urgent wide /></div>
   <p class="brief"><b>{title}</b><span>{facts.text}</span></p>
 {:else}
   {#if ask.who}<p class="who"><Dot state="waiting" />{#if ask.strong}<b>{ask.who}</b>{:else}<span>{ask.who}</span>{/if}</p>{/if}
@@ -46,7 +46,6 @@
   }
   h2 {
     font-size: 25px;
-    letter-spacing: -0.024em;
   }
   .who + h2 {
     margin-top: 8px;
@@ -61,11 +60,24 @@
     gap: 10px;
     margin-top: 22px;
   }
+  .line :global(i) {
+    height: 9px;
+    margin-top: 10px;
+  }
   .brief {
     order: -1;
-    display: flex;
-    align-items: baseline;
-    gap: 14px;
-    font-size: 18px;
+  }
+  .brief b {
+    display: block;
+    font-size: 27px;
+    font-stretch: 112%;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
+  }
+  .brief span {
+    display: block;
+    margin-top: 6px;
+    font-size: 20px;
+    color: var(--kn-text-second);
   }
 </style>

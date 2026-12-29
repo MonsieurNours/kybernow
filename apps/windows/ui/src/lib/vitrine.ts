@@ -297,7 +297,7 @@ export async function prepare(q: URLSearchParams): Promise<(app: unknown) => voi
     await la(ecran.pret ?? (id.startsWith('bienvenue') ? '.page h1' : '.hero .line, .hero .wake'))
     await Promise.all([...document.images].map((i) => i.decode().catch(() => {})))
     // Au repos avant le geste : l'accueil ne rejoue pas son arrivée pendant la photo.
-    await attend(330)
+    await attend(/^(ajouter|compte|pret|console)/.test(id) ? 60 : 330)
     await ecran.gestes?.({ clic: (sel) => document.querySelector<HTMLElement>(sel)?.click(), dit, attend, modele })
     // Le banc clique à la souris dans les maquettes : pas d'anneau de focus. Ici, le geste est fait par le code.
     await attend(ecran.repos ?? (/^(ajouter|bienvenue|compte|pret|console)/.test(id) ? 620 : 50))

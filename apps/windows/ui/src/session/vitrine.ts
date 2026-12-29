@@ -122,6 +122,9 @@ export async function showSession(id: string, q: URLSearchParams, data: { fr: Da
     const d = new Demo(fr, fr ? data.fr : data.en, { work: false, narrow: false, game: false, still: true })
     await new Promise<void>((ready) => mount(Vitrine, { target: document.getElementById('app')!, props: { demo: d, picture: image(id.includes('.ami.') ? 'jeu2' : 'jeu'), bright: false, ready } }))
     await Promise.all([...document.fonts].map((f) => f.load().catch(() => {})))
+    // Le temps s'arrête : la maquette est photographiée au premier instant.
+    const now = Date.now()
+    Date.now = () => now
     d.hooks.notify(LOANS[id]())
     await new Promise((r) => setTimeout(r, 900))
     root.dataset.vitrine = 'prete'

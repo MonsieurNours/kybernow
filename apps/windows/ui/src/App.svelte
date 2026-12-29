@@ -186,7 +186,7 @@
   const askKey = (c: Computer) => `${c.id} ${c.lend_ask!.id ?? ''} ${c.lend_ask!.ends}`
   const asking = $derived(passage ? null : (computers.find((c) => c.lend_ask && !sessions.includes(c.id) && !answered.includes(askKey(c))) ?? null))
   /** Une page à la place de l'accueil. */
-  const onPage = $derived(!!(adding || joining || inviting || accountPage || (welcomeOpen && !passage) || (lendSheet && lendSheet.kind !== 'invite' && lendSheet.kind !== 'password')))
+  const onPage = $derived(!!(adding || joining || accountPage || (welcomeOpen && !passage) || (lendSheet && lendSheet.kind !== 'invite' && lendSheet.kind !== 'password')))
   /** Ce qui était ouvert se ferme : une demande vient d'ailleurs. */
   function closePages() {
     adding = joining = inviting = pairing = shelf = null
@@ -814,7 +814,9 @@
     } catch (e) {
       if (passage?.id === pendingId) passage = null
       if (preparing && lendSheet === preparing) lendSheet = null
-      error = String(e)
+      // Le mot de passe est refusé : il se corrige là où on l'a donné.
+      if (friend && source.password && String(e) === t('lend.refused_credentials')) lendSheet = { kind: 'password', friend, refused: String(e) }
+      else error = String(e)
     }
   }
 
@@ -1315,18 +1317,6 @@
             oncancel={cancelSignIn}
             onclose={() => (accountPage = null)}
           />
-        {:else if inviting}
-          <steps.Invite
-            ticket={inviting.ticket}
-            computer={inviting.computer}
-            onclose={() => (inviting = null)}
-            onadded={(x) => {
-              inviting = null
-              select(x.id)
-              notice = t('invite.added', { name: x.name })
-              pairedOnce(x.id)
-            }}
-          />
         {:else if joining}
           <steps.Join
             code={joining.code}
@@ -1462,6 +1452,19 @@
   <!-- Les questions par-dessus l'accueil ou les réglages. -->
   <div class="kn over" data-theme={theme.now} data-tint={pairing || shelf ? 'rubis' : tintOf(selected?.id)}>
     {#if lendSheet?.kind === 'invite' || lendSheet?.kind === 'password'}{@render borrowing(lendSheet)}{/if}
+    {#if inviting}
+      <steps.Invite
+        ticket={inviting.ticket}
+        computer={inviting.computer}
+        onclose={() => (inviting = null)}
+        onadded={(x) => {
+          inviting = null
+          select(x.id)
+          notice = t('invite.added', { name: x.name })
+          pairedOnce(x.id)
+        }}
+      />
+    {/if}
     {#if asking}
       {@const c = asking}
       {#key askKey(c)}<steps.LendAsk computer={c.id} name={c.name} ask={c.lend_ask!} onclose={() => (answered = [...answered, askKey(c)])} />{/key}
@@ -1543,7 +1546,7 @@
     --kn-line: rgb(227 237 240 / 0.16);
     text-shadow: 0 1px 14px rgb(5 7 10 / 0.45);
   }
-  .pictured :global(:is(.acts) .kn-bt.outline) {
+  .pictured :global(:not(.loan) > .acts .kn-bt.outline) {
     background: color-mix(in srgb, var(--kn-background) 42%, transparent);
   }
   .pictured :global(.kn-bt.primary) {

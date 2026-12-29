@@ -1,6 +1,7 @@
 // Les écrans des parcours pour le banc : bienvenue, ajout, compte, prêt, consoles (KYBERNOW_VITRINE). Les vraies pages de
 // l'app, face à des réponses toutes prêtes. Développement seulement.
 import { tx } from '$cristal/texts'
+import { t } from '../lib/i18n/index.svelte'
 import { look } from './look.svelte'
 import { echoue, image, relie, type Decor, type Ecran, type Gestes } from '../lib/vitrine'
 import type { PsConsole, PsFound, PsInput } from '../lib/api'
@@ -12,6 +13,8 @@ const EMP = '7F3A 09C2 E41B 5D60'
 
 /** Un champ rempli comme à la main. */
 async function tape(g: Gestes, sel: string, texte: string) {
+  // La page se charge à la première ouverture.
+  for (let k = 0; k < 40 && !document.querySelector(sel); k++) await g.attend(17)
   const i = document.querySelector<HTMLInputElement>(sel)!
   i.value = texte
   i.dispatchEvent(new Event('input', { bubbles: true }))
@@ -275,15 +278,6 @@ const ajouter: Record<string, Ecran> = {
   },
   p1: connu('password_refused'),
   p2: connu('reinstalled'),
-  c2: {
-    gestes: async (g) => {
-      await relie(g)
-      await g.attend(50)
-      g.dit('session-status', { id: 'main', phase: 'connecting', detail: null })
-      await g.attend(50)
-      g.dit('session-status', { id: 'main', phase: 'first_images', detail: null })
-    },
-  },
   x4: echoue('-', { problem: 'password_refused', by_code: true }),
   x5: {
     gestes: async (g) => {
@@ -457,7 +451,7 @@ const pret: Record<string, Ecran> = {
     await motDePasse(g)
     g.clic('.borrow .kn-bt.primary')
     await g.attend(50)
-  }, ({ r }) => void (r.lend_borrow = () => Promise.reject(L('usernameOrPasswordRefused')))),
+  }, ({ r }) => void (r.lend_borrow = () => Promise.reject(t('lend.refused_credentials')))),
   'ami.ordi.demande': ami('busy', emprunte, ({ r }) => ((r.lend_borrow = attente), void (r.lend_wait = jamais))),
   'ami.ordi.muet': ami('busy', async (g) => {
     await emprunte(g)

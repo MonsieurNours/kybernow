@@ -8,7 +8,7 @@
   import { BlockThumb } from '$cristal/thumb'
   import { tx } from '$cristal/texts'
   import { swap } from '../../../../../brand/v3/produits/web/mouvement.js'
-  import { invoke, listen, psAccountName, psConsoleCount, psStatusText, type PsAccount, type PsFound, type PsHandoffEvent, type PsState, type PsWaiting } from '../lib/api'
+  import { invoke, listen, psAccountCount, psAccountName, psConsoleCount, psStatusText, type PsAccount, type PsFound, type PsHandoffEvent, type PsState, type PsWaiting } from '../lib/api'
   import { t } from '../lib/i18n/index.svelte'
   import Digits from './Digits.svelte'
 
@@ -67,8 +67,7 @@
   let to = $state<PsWaiting | null>(null)
   let code = $state('')
   let sending = $state(false)
-  const list = (names: string[]) => (names.length ? names.join(', ') : '–')
-  const what = $derived(g('send.accountsConsoles', { comptes: list(ps.accounts.map(psAccountName)), consoles: list(ps.consoles.map((c) => c.name)) }))
+  const what = $derived(t('ps.both', { accounts: psAccountCount(ps.accounts.length), consoles: psConsoleCount(ps.consoles.filter((c) => c.accounts.length > 0).length) }))
   $effect(() => {
     if (page !== 'send') return
     let on = true

@@ -331,7 +331,7 @@
   }
   h1 {
     font-size: 25px;
-    margin: 16px 0 4px;
+    margin: 22px 0 4px;
     overflow-wrap: anywhere;
   }
   .who p {
@@ -508,6 +508,9 @@
     flex: none;
     gap: 5px;
   }
+  .ps-settings :global(.choice button) {
+    padding: 0 13px;
+  }
   .cap {
     min-width: 44px;
     min-height: 44px;
@@ -515,6 +518,7 @@
     border-radius: 8px;
     font-size: 14.5px;
     font-weight: 600;
+    text-align: center;
     white-space: nowrap;
     background: var(--kn-surface);
     box-shadow:
@@ -529,6 +533,7 @@
     font-weight: 450;
   }
   .plus {
+    text-align: center;
     padding: 0;
     font-size: 19px;
     color: var(--kn-muted);

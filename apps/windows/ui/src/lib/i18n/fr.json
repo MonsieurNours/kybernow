@@ -302,7 +302,11 @@
       "right_stick_down": "Stick droit vers le bas",
       "right_stick_left": "Stick droit vers la gauche",
       "right_stick_right": "Stick droit vers la droite"
-    }
+    },
+    "accounts_none": "aucun compte",
+    "accounts_one": "1 compte",
+    "accounts_other": "{n} comptes",
+    "both": "{accounts} et {consoles}"
   },
   "hdr": {
     "on": "HDR, allumé",

@@ -77,8 +77,7 @@
 
 <style>
   h2 {
-    font-size: 29px;
-    letter-spacing: -0.024em;
+    font-size: 26px;
   }
   p {
     margin-top: 10px;

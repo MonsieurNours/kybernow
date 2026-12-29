@@ -3,7 +3,7 @@
   import type { HTMLInputAttributes } from 'svelte/elements'
   import { tx } from '$cristal/texts'
 
-  let { label, value = $bindable(''), help = '', error = null, secret = false, mono = false, tight = false, el = $bindable(null), ...rest }: HTMLInputAttributes & {
+  let { label, value = $bindable(''), help = '', error = null, secret = false, mono = false, tight = false, bad = false, el = $bindable(null), ...rest }: HTMLInputAttributes & {
     label: string
     value?: string
     help?: string
@@ -12,13 +12,15 @@
     mono?: boolean
     /** Dans une fenêtre : plus petit, sans place gardée pour l'aide. */
     tight?: boolean
+    /** En faute, sa raison est dite ailleurs. */
+    bad?: boolean
     el?: HTMLInputElement | null
   } = $props()
   const id = $props.id()
   let shown = $state(false)
 </script>
 
-<label class="entry" class:bad={!!error} class:tight>
+<label class="entry" class:bad={bad || !!error} class:tight>
   <span>{label}</span>
   <span class="in">
     <input bind:this={el} bind:value type={secret && !shown ? 'password' : 'text'} class:mono class:secret autocomplete="off" autocapitalize="off" spellcheck="false" aria-invalid={error ? true : undefined} aria-describedby="{id}-help" {...rest} />

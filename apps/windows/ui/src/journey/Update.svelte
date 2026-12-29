@@ -47,8 +47,7 @@
     box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
   }
   h2 {
-    font-size: 29px;
-    letter-spacing: -0.024em;
+    font-size: 26px;
   }
   p {
     margin-top: 10px;

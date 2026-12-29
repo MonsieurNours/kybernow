@@ -40,7 +40,7 @@
   let password = $state('')
   let remember = $state(s.kind === 'password' ? s.friend.remember : true)
   let working = $state(false)
-  let error = $state<string | null>(null)
+  let error = $state<string | null>(s.kind === 'password' ? (s.refused ?? null) : null)
   async function submit(e: SubmitEvent) {
     e.preventDefault()
     if (!password || working) return
@@ -108,9 +108,10 @@
     <h2 id="borrow-t">{title}</h2>
     <p>{text}</p>
     <form onsubmit={submit}>
-      <Entry tight label={L('username')} autocomplete="username" readonly={s.kind === 'password'} disabled={working} bind:value={login} />
-      <Entry tight label={L('password')} secret autocomplete="current-password" disabled={working} bind:value={password} {error} oninput={() => (error = null)} />
+      <Entry tight label={L('username')} autocomplete="username" readonly={s.kind === 'password'} disabled={working} bad={!!error} bind:value={login} />
+      <Entry tight label={L('password')} secret autocomplete="current-password" disabled={working} bind:value={password} bad={!!error} oninput={() => (error = null)} />
       <label class="keep"><input type="checkbox" bind:checked={remember} disabled={working} />{L('rememberThePassword')}</label>
+      {#if error}<p class="no" role="alert">{error}</p>{/if}
       <div class="acts"><Button kind="primary" size="large" type="submit" disabled={working || !login.trim() || !password}>{action}</Button><Button kind="bare" size="large" disabled={working} onclick={leave}>{f('cancel')}</Button></div>
     </form>
   </Surface>
@@ -143,6 +144,10 @@
   .duo {
     font-size: 104px;
     margin: -8px 0 8px -8px;
+  }
+  .no {
+    font-weight: 550;
+    color: var(--kn-bad);
   }
   .keep {
     display: flex;
