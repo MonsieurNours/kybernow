@@ -565,19 +565,26 @@ impl Agent {
 
     /// Ferme les flux UDP de ce client (autorisation retirée).
     pub fn close_client(&self, client: &str) {
-        self.close_where(client, |_| true);
+        self.close_where(client, |_, _| true);
     }
 
     /// Ferme les flux UDP de ce client vers les consoles (`console`) ou vers
     /// Kyber : les deux autorisations tombent chacune de son côté.
     pub fn close_client_flows(&self, client: &str, console: bool) {
-        self.close_where(client, |s| s.console == console);
+        self.close_where(client, |_, s| s.console == console);
     }
 
-    fn close_where(&self, client: &str, pred: impl Fn(&FlowSock) -> bool) {
+    /// Ferme ces flux UDP de ce client.
+    pub fn close_flows(&self, client: &str, keys: &[u32]) {
+        for key in keys {
+            self.close_where(client, |k, _| k == *key);
+        }
+    }
+
+    fn close_where(&self, client: &str, pred: impl Fn(u32, &FlowSock) -> bool) {
         let live = self.shared.current();
         let mut flows = self.shared.flows.lock().unwrap();
-        let keys: Vec<FlowKey> = flows.by_key.iter().filter(|((c, _), s)| c == client && pred(s)).map(|(k, _)| k.clone()).collect();
+        let keys: Vec<FlowKey> = flows.by_key.iter().filter(|((c, k), s)| c == client && pred(*k, s)).map(|(k, _)| k.clone()).collect();
         for key in keys {
             if let Some(s) = flows.by_key.remove(&key) {
                 let flow = s.relay_flow.load(Ordering::Relaxed);

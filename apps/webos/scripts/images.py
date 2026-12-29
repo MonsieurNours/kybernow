@@ -5,7 +5,8 @@
     du lanceur de webOS, dessinées comme celles de l'Apple TV et d'Android
     (apps/tvos/scripts/app-icon.py : l'encre, la lueur Spectre, le symbole et
     son néon) ;
-  - webos/splash.png (1920 × 1080) : écran de lancement de webOS ;
+  - webos/splash.png, l'écran de lancement, vient de l'app elle-même, qui le reprend sans que rien ne bouge :
+    cargo run -p kybernow-ui --example demarrage -- apps/webos/webos/splash.png (dans apps/) ;
   - brand/lg-store/icon-400.png (400 × 400) : l'icône du LG Content Store
     (Seller Lounge › Images), sur l'encre unie sans lueur ni filigrane, que la
     recette de LG refuse (« Gradation effects » interdits) ; couleur de la tuile
@@ -51,11 +52,6 @@ ink = Image.new("RGBA", (s, s), draw["INK"] + (255,))
 img = Image.alpha_composite(ink, mark(s, s, s * 0.50, s / 2, s / 2, neon=False))
 img.resize((400, 400), Image.LANCZOS).convert("RGB").save(store / "icon-400.png")
 print((store / "icon-400.png").relative_to(root))
-
-w, h = 1920, 1080
-splash = Image.alpha_composite(back(w, h), mark(w, h, h * 0.30, w / 2, h / 2))
-splash.convert("RGB").save(out / "splash.png")
-print((out / "splash.png").relative_to(root))
 
 logo = root / "brand/v2/logo/kybernow-link-dark.svg"
 png = cairosvg.svg2png(url=str(logo), output_height=48 * 2)

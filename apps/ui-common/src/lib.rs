@@ -22,6 +22,7 @@ pub mod autotest;
 pub mod cristal;
 #[cfg(feature = "bloc")]
 pub mod ecran;
+pub mod eteint;
 #[cfg(feature = "core")]
 pub mod from_core;
 pub mod i18n;

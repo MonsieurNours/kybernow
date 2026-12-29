@@ -235,6 +235,8 @@ class SessionModel: ObservableObject {
     func end() { preconditionFailure("SessionController.end") }
     func fail(_ message: String) { preconditionFailure("SessionController.fail") }
     func finish() { preconditionFailure("SessionController.finish") }
+    /// La session d'un invité ou d'un ami vient de finir sans raison : un avis bref, à l'accueil.
+    func onStopped() {}
     /// Admin ou un autre appareil a fermé la session, sans donner de raison.
     func closedElsewhere() { end() }
     /// Le panneau du partage, ou celui du prêt, est ouvert : une demande s'y voit déjà.
@@ -557,6 +559,9 @@ class SessionModel: ObservableObject {
                                  givingBack: givingBack, visitor: isVisitor, comesBack: canComeBack) {
         case nil: break
         case .leave: end()
+        case .stopped:
+            end()
+            onStopped()
         case let .fail(why): fail(why)
         case .lost: fail(String(localized: "l'ordinateur prêté ne répond plus"))
         case .elsewhere: closedElsewhere()

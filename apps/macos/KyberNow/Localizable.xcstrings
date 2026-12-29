@@ -3601,6 +3601,22 @@
         }
       }
     },
+    "Adapter l'écran" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Match the display"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adapter l’écran"
+          }
+        }
+      }
+    },
     "Admin s'ouvre dans votre navigateur et demande son mot de passe. Le navigateur peut signaler le certificat : la Station signe elle-même sa connexion, c'est normal." : {
       "localizations" : {
         "en" : {
@@ -8845,6 +8861,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Suivant"
+          }
+        }
+      }
+    },
+    "Sur cet ordinateur, changer de taille prend quelques secondes. L'app vous le propose, sans rien changer seule." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On this computer, changing the size takes a few seconds. The app offers it and never changes it on its own."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur cet ordinateur, changer de taille prend quelques secondes. L’app vous le propose, sans rien changer seule."
           }
         }
       }

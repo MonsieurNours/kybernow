@@ -1238,6 +1238,8 @@ final class SessionController: SessionModel {
         onFinish(self)
     }
 
+    override func onStopped() { AppModel.shared?.show(Ecran.link("start.sessionStopped.theSessionStopped")) }
+
     /// Jamais un retour muet à l'accueil : ce qui a pu se passer, et de quoi reprendre.
     override func closedElsewhere() {
         fail(Ecran.session("openElsewhere.anotherDeviceTookOverOr"))
