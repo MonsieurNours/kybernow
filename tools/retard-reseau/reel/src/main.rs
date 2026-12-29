@@ -139,7 +139,7 @@ type Shared<T> = Arc<Mutex<T>>;
 
 async fn serve(conn: kyproto::Connection) {
     // Les voies, dans l'ordre où l'app les attend : 0 (retour), 2 (image), 4
-    // (image, transport fiable), 6 (son), 8 (contrôle). L'app dit après laquelle
+    // (image, transport fiable), 6 (son), 8 (contrôle). L'app dit ensuite laquelle
     // des deux images elle veut.
     let (id, feedback) = conn.register_feedback_endpoint(true).await.unwrap();
     assert_eq!(id, 0);

@@ -25,13 +25,22 @@ When a frame has waited **more than 100 ms**:
 
 The picture therefore jumps a tenth of a second instead of freezing while the queue empties.
 
-What is never skipped: **the frame that repairs**, even if it waits. Otherwise each delay would ask for another one, and the keyframes would load the network a little more. While a large keyframe leaves (in 4K, this can take more than 100 ms), the next frames have their 100 ms from its end. With PyroWave, where each frame stands alone, only the last one is kept and nothing is asked for.
+What is never skipped: **the frame that repairs**, even if it waits. As long as it has not begun to leave, those that follow it are skipped without asking for anything: a device that no longer answers does not have an encoder that others share make keyframes without end. The repair of what followed is asked for when it leaves, and two requests are at least 150 ms apart per display. While a large keyframe leaves (in 4K, this can take more than 100 ms), the next frames have their 100 ms from its end. With PyroWave, where each frame stands alone, only the last one is kept and nothing is asked for.
 
-A repair that does not come is asked for again every 250 ms; after one second, the frames leave again as they are, and the app asks for a keyframe itself, as before.
+A repair asked for that does not come is asked for again every 250 ms; after one second, the frames leave again as they are, and the app asks for a keyframe itself, as before.
 
-The numbers of the skipped frames are used again: the app does not wait for a packet that will never come. It still sees the gap in the number the picture carries, and **the automatic bitrate goes down** ([debit-automatique.en.md](debit-automatique.en.md)).
+The packet numbers of the skipped frames are used again: the app does not wait for a packet that will never come. **The automatic bitrate is told all the same** ([debit-automatique.en.md](debit-automatique.en.md)):
+
+- in HEVC and H.264, on the engines that number their images, the app sees the number skipped;
+- otherwise (AV1, PyroWave, Linux's libavconv engine), the Station leaves datagram numbers empty, 5% of those of a second and three at least: the app sees a loss and goes one step down. The Station knows that nothing was lost, and does not increase the error correction.
 
 Each device has its own queue. A slow viewer delays neither the host nor the others, and a recording, which reads the encoder directly, never gets a gap from this. With several displays, only the late one is skipped and repaired.
+
+### The Desktop profile: a retransmitted stream
+
+The Desktop profile does not send the picture in datagrams but on a stream, where all that is lost is sent again. Once written to that stream, nothing can be skipped any more, and quinn kept up to 10 MB there: it was the same delay, without the sound suffering from it.
+
+The Station therefore only writes to the stream what the path takes at once (its window, plus 8 ms); the rest waits in the same queue, bounded to 100 ms, with the same rules (`video_reliable.rs`). A frame begun is always finished. For the app, it is the same stream: it only sees fewer frames, and the one that repairs. The transport by groups of pictures (`GopStream`), which no KyberNow app uses, is not concerned.
 
 ### A floor for Cubic
 
@@ -39,8 +48,10 @@ Cubic's window no longer goes under what carries the picture for **one round tri
 
 The floor gives way, and Cubic is alone again, when the path is really full:
 
-- more than 5% lost over one second: for 2 s;
+- more than 5% lost over one second, or a router that says itself that it is full (ECN): for 2 s;
 - a round trip 40 ms longer than at rest (a queue fills up in the router or the Wi-Fi): until it comes back down.
+
+PyroWave has no floor: hundreds of Mbit/s held by force would drown a line that is too small. It is made for the cable, where Cubic is enough.
 
 **Ruled out: BBR.** quinn calls it experimental, and it takes the place of the home's other uses: on a 25 Mbit/s line, it left only 2.8 Mbit/s to a file transfer next to it.
 

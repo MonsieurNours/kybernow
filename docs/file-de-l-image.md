@@ -25,13 +25,22 @@ Quand une image a attendu **plus de 100 ms** :
 
 L'image saute donc un dixième de seconde au lieu de se figer le temps que la file se vide.
 
-Ce qui n'est jamais sauté : **l'image qui répare**, même si elle attend. Sinon, chaque retard en redemanderait une autre, et les images clés chargeraient un peu plus le réseau. Pendant qu'une grosse image clé part (en 4K, cela peut prendre plus de 100 ms), les suivantes ont leurs 100 ms à partir de sa fin. En PyroWave, où chaque image se suffit, seule la dernière est gardée et rien n'est demandé.
+Ce qui n'est jamais sauté : **l'image qui répare**, même si elle attend. Tant qu'elle n'a pas commencé à partir, celles qui la suivent sont sautées sans rien redemander : un appareil qui ne répond plus ne fait pas fabriquer des images clés sans fin à un encodeur que d'autres partagent. La réparation de la suite est demandée quand elle part, et deux demandes sont espacées de 150 ms au moins par écran. Pendant qu'une grosse image clé part (en 4K, cela peut prendre plus de 100 ms), les suivantes ont leurs 100 ms à partir de sa fin. En PyroWave, où chaque image se suffit, seule la dernière est gardée et rien n'est demandé.
 
-Une réparation qui ne vient pas est redemandée toutes les 250 ms ; après une seconde, les images repartent telles quelles, et l'app demande elle-même une image clé, comme avant.
+Une réparation demandée qui ne vient pas l'est de nouveau toutes les 250 ms ; après une seconde, les images repartent telles quelles, et l'app demande elle-même une image clé, comme avant.
 
-Les numéros des images sautées resservent : l'app n'attend pas un paquet qui ne viendra jamais. Elle voit tout de même le trou au numéro que porte l'image, et **le débit automatique baisse** ([debit-automatique.md](debit-automatique.md)).
+Les numéros de paquet des images sautées resservent : l'app n'attend pas un paquet qui ne viendra jamais. **Le débit automatique est tout de même prévenu** ([debit-automatique.md](debit-automatique.md)) :
+
+- en HEVC et en H.264 sur les moteurs qui numérotent leurs images, l'app voit le numéro sauté ;
+- sinon (AV1, PyroWave, moteur libavconv de Linux), la Station laisse des numéros de datagramme vides, 5 % de ceux d'une seconde et trois au moins : l'app y voit une perte et baisse d'un cran. La Station, elle, sait que rien ne s'est perdu et ne gonfle pas la correction d'erreurs.
 
 Chaque appareil a sa file. Un spectateur lent ne retarde ni l'hôte ni les autres, et un enregistrement, qui lit l'encodeur directement, n'a jamais de trou de ce fait. Avec plusieurs écrans, seul celui qui est en retard est sauté et réparé.
+
+### Le profil Bureau : un flux retransmis
+
+Le profil Bureau n'envoie pas l'image en datagrammes mais sur un flux, où tout ce qui se perd est renvoyé. Une fois écrit dans ce flux, rien ne peut plus être sauté, et quinn y gardait jusqu'à 10 Mo : c'était le même retard, sans que le son en souffre.
+
+La Station n'écrit donc dans le flux que ce que le chemin prend tout de suite (sa fenêtre, plus 8 ms) ; le reste attend dans la même file, bornée à 100 ms, avec les mêmes règles (`video_reliable.rs`). Une image commencée est toujours finie. Pour l'app, c'est le même flux : elle ne voit que des images en moins, et celle qui répare. Le transport par groupes d'images (`GopStream`), qu'aucune app KyberNow n'utilise, n'est pas concerné.
 
 ### Un plancher pour Cubic
 
@@ -39,8 +48,10 @@ La fenêtre de Cubic ne descend plus sous ce qu'il faut pour porter l'image pend
 
 Le plancher s'efface, et Cubic reprend seul la main, quand le chemin est vraiment plein :
 
-- plus de 5 % de pertes sur une seconde : pendant 2 s ;
+- plus de 5 % de pertes sur une seconde, ou un routeur qui signale lui-même qu'il est plein (ECN) : pendant 2 s ;
 - un aller-retour plus long de 40 ms que son repos (une file se remplit dans la box ou le Wi-Fi) : jusqu'à ce qu'il redescende.
+
+PyroWave n'a pas de plancher : des centaines de Mbit/s tenus de force noieraient une ligne trop petite. Il est fait pour le câble, où Cubic suffit.
 
 **Écarté : BBR.** quinn l'annonce expérimental, et il prend la place des autres usages de la maison : sur une ligne à 25 Mbit/s, il ne laissait que 2,8 Mbit/s à un envoi de fichiers voisin.
 
