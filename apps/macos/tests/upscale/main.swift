@@ -174,6 +174,43 @@ func checks() {
     up.forget()
     check(!up.holds(image, color: sdr), "commande jamais partie : à refaire")
 
+    print("Une barre s'anime sur une image immobile")
+    // Le vrai rendu : la barre avance, la vidéo ne change pas.
+    let canvas = OverlayCanvas(), calm = rule(0.4)
+    let sheet = canvas.sheet(1400, 80)!
+    sheet.context.setFillColor(CGColor(srgbRed: 0.04, green: 0.06, blue: 0.08, alpha: 0.89))
+    sheet.context.fill(CGRect(x: 0, y: 0, width: 1400, height: 80))
+    let still = buffer(page), t = target(3840, 2160)
+    func frame(_ image: CVPixelBuffer, _ share: Double?) -> (pixels: [UInt8], gpu: Double) {
+        renderer.trialOverlays(share.map { s in [OverlayPiece(texture: sheet.texture, frame: CGRect(x: 1220, y: 0, width: 1400, height: 80),
+                                                              gesture: .init(start: CACurrentMediaTime(), duration: 1e6, fromEnd: false, opening: true) { _ in (1480 * s, 1) })] } ?? [])
+        renderer.setUpscale(calm)
+        let c = renderer.commandQueue.makeCommandBuffer()!
+        _ = renderer.draw(image, layout: VideoRenderer.layout(CVPixelBufferGetPixelFormatType(image))!, into: t, commands: c, upscaling: true)
+        c.commit()
+        c.waitUntilCompleted()
+        var p = [UInt8](repeating: 0, count: 3840 * 2160 * 4)
+        t.getBytes(&p, bytesPerRow: 3840 * 4, from: MTLRegionMake2D(0, 0, 3840, 2160), mipmapLevel: 0)
+        return (p, (c.gpuEndTime - c.gpuStartTime) * 1000)
+    }
+    let bare = frame(still, nil).pixels
+    var fresh: [Double] = [], kept: [Double] = [], same = true, moved = true, before4: [UInt8] = []
+    for i in 1...12 {
+        let f = frame(still, Double(i) / 12)
+        kept.append(f.gpu)
+        // Sous la barre (80 lignes), l'image est celle d'avant au bit près.
+        same = same && f.pixels[(3840 * 80 * 4)...] == bare[(3840 * 80 * 4)...]
+        moved = moved && f.pixels[..<(3840 * 80 * 4)] != before4[...]
+        before4 = Array(f.pixels[..<(3840 * 80 * 4)])
+        fresh.append(frame(buffer(page), Double(i) / 12).gpu)
+        _ = frame(still, nil)
+    }
+    fresh.sort(); kept.sort()
+    check(same && renderer.upscaledLast, "l'image agrandie ne bouge pas d'un bit autour de la barre")
+    check(moved, "la barre avance à chaque tracé")
+    check(kept[6] < fresh[6] * 0.7, String(format: "image immobile %.2f ms de GPU, image neuve %.2f ms", kept[6], fresh[6]))
+    check(frame(still, nil).pixels == bare, "la barre partie, l'image d'avant")
+
     print("L'appareil ne suit pas")
     let slow = rule(0.4)
     var said = 0
