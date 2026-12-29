@@ -417,6 +417,22 @@ essai!(
     }
 );
 
+essai!(
+    /// Écran immobile : un battement perdu se redemande, il ne condamne pas le direct.
+    un_battement_perdu_n_est_pas_un_silence, s, {
+        s.moving.store(false, Ordering::Relaxed);
+        sleep(ms(700)).await;
+        for (from, to) in [(HOME, AWAY), (AWAY, HOME), (HOME, AWAY), (AWAY, HOME)] {
+            s.net.blink(from.into(), to.into(), ms(40));
+            sleep(ms(1300)).await;
+            assert_eq!(s.tunnel.direct_way(), Some(Way::Direct));
+        }
+        // Un vrai silence se voit au battement suivant, et à celui qui le redemande.
+        s.net.cut(HOME.into(), AWAY.into(), true);
+        assert!(s.until(|w| w != Some(Way::Direct), ms(2500)).await);
+    }
+);
+
 essai!(retour_voulu, s, {
     let from = s.mark();
     s.tunnel.direct_leave().await;

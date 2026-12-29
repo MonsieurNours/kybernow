@@ -74,6 +74,9 @@ pub const LOAD_STEPS: u8 = 4;
 /// Paliers refaits, au plus.
 pub const LOAD_AGAIN: u8 = 2;
 const LOAD_STEP: Duration = ms(200);
+/// Un palier arrivé en entier après ce temps s'est allongé ; après l'autre, il a perdu.
+const LOAD_LATE: Duration = ms(60);
+const LOAD_LOST: Duration = ms(250);
 /// Débit d'image pris en compte, au plus et au moins (kbit/s).
 const LOAD_KBPS: (u32, u32) = (2_000, 120_000);
 
@@ -845,18 +848,17 @@ impl Link {
 
     /// Le palier fini : rien de perdu, et aucun chemin ne s'est allongé.
     pub async fn load_passed(&self, sent: u32, m: &Measure) -> Load {
-        // Les derniers paquets sont peut-être encore en route.
-        for _ in 0..12 {
-            if self.st.lock().unwrap().loaded.1 >= sent {
-                break;
-            }
+        // Les derniers paquets sont peut-être encore en route, ou l'appareil tarde à les lire.
+        let begun = Instant::now();
+        while self.loaded() < sent && begun.elapsed() < LOAD_LOST {
             tokio::time::sleep(ms(5)).await;
         }
+        let late = begun.elapsed() > LOAD_LATE;
         let st = self.st.lock().unwrap();
         let grew = |path: usize, base: Option<Duration>| median(st.rtts[path].iter().copied()).is_some_and(|d| d > base.unwrap_or_default() + GROWTH);
         if st.loaded.1 < sent {
             Load::Lost
-        } else if grew(RELAY, m.relay) || grew(DIRECT, m.direct) {
+        } else if late || grew(RELAY, m.relay) || grew(DIRECT, m.direct) {
             Load::Slower
         } else {
             Load::Passed
@@ -878,6 +880,12 @@ impl Link {
 
     fn moving(&self) -> bool {
         self.st.lock().unwrap().active.elapsed() < STILL
+    }
+
+    /// Le dernier battement n'a pas eu sa réponse par le direct.
+    fn unanswered(&self) -> bool {
+        let st = self.st.lock().unwrap();
+        st.way == Way::Direct && st.beats.back().is_some_and(|b| !b.back[DIRECT])
     }
 
     /// Un battement par chemin, et ce que disent les précédents.
@@ -910,12 +918,14 @@ impl Link {
     fn verdict(&self, st: &mut State) -> Option<Ended> {
         let patience = self.patience();
         // Par chemin, le premier battement sans réponse depuis la dernière reçue.
-        let overdue = |path: usize| {
-            let from = st.beats.iter().rposition(|b| b.back[path]).map_or(0, |i| i + 1);
-            st.beats.get(from).filter(|b| b.at.elapsed() > patience).map(|b| b.n)
-        };
+        let since = |path: usize| st.beats.iter().rposition(|b| b.back[path]).map_or(0, |i| i + 1);
+        let overdue = |path: usize| st.beats.get(since(path)).filter(|b| b.at.elapsed() > patience).map(|b| b.n);
         let (relay, direct) = (overdue(RELAY), overdue(DIRECT));
+        // Un paquet perdu n'est pas un silence : le battement suivant se tait aussi.
+        // Quand l'image bouge, il est parti 30 ms après, et on n'attend rien de plus.
+        let again = st.beats.get(since(DIRECT) + 1).is_some_and(|b| b.at.elapsed() + SILENCE / 2 > patience);
         if let Some(n) = direct
+            && again
             && st.beats.iter().any(|b| b.n.wrapping_sub(n) < u32::MAX / 2 && b.back[RELAY])
         {
             return Some(Ended::Silent);
@@ -1012,10 +1022,19 @@ async fn pulse(link: Weak<Link>, wake: Arc<Notify>) {
                 return;
             }
             link.beat();
-            if link.moving() { BEAT_MOVING } else { BEAT_STILL }
+            if link.moving() { BEAT_MOVING } else { link.patience() + ms(2) }
         };
+        let woken = tokio::select! {
+            _ = tokio::time::sleep(every) => false,
+            _ = wake.notified() => true,
+        };
+        // Écran immobile : un battement par seconde, mais celui qui reste sans
+        // réponse est refait tout de suite.
+        if every == BEAT_MOVING || woken || link.upgrade().is_none_or(|l| l.unanswered()) {
+            continue;
+        }
         tokio::select! {
-            _ = tokio::time::sleep(every) => {}
+            _ = tokio::time::sleep(BEAT_STILL.saturating_sub(every)) => {}
             _ = wake.notified() => {}
         }
     }
