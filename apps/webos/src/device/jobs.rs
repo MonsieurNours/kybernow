@@ -21,7 +21,7 @@ use kybernow_core::share::{self, JoinRequest, Joining, PendingJoin, ShareAvailab
 use kybernow_core::wake::WakeTarget;
 
 use super::Event;
-use crate::app::{BorrowSource, Found, LendAvail, LendHostView, LendLive, LendOp, LendSlotUi, LendState, LendSteam, Polled, Problem, ShareAvail, ShareOp, ShareView, StationKnown, StationLive, StationOp, StationRefusal};
+use crate::app::{PairEnd, BorrowSource, Found, LendAvail, LendHostView, LendLive, LendOp, LendSlotUi, LendState, LendSteam, Polled, Problem, ShareAvail, ShareOp, ShareView, StationKnown, StationLive, StationOp, StationRefusal};
 use crate::model::{new_id, Borrowed, Host, HostRelay, HostSettings};
 
 /// Sonde un ordinateur : en ligne ou non, son système, sa Station, et son
@@ -223,6 +223,10 @@ pub fn station(host: Host, op: StationOp, force: bool, device_id: String, tx: Se
 
 /// Découverte des Stations sur le réseau (annonce Bonjour d'Admin).
 pub fn discover(tx: Sender<Event>) {
+    if kybernow_ui::pairing::hidden_network() {
+        log::info!("découverte : coupée (KYBERNOW_NO_DISCOVERY)");
+        return;
+    }
     std::thread::spawn(move || {
         let daemon = match mdns_sd::ServiceDaemon::new() {
             Ok(d) => d,
@@ -279,11 +283,22 @@ pub struct Target {
     pub fingerprint: Option<String>,
 }
 
+/// Ce qu'a dit l'ordinateur en refusant la demande elle-même.
+fn pair_end(e: ConsoleError) -> PairEnd {
+    match e {
+        ConsoleError::Http { status: 404, .. } => PairEnd::Old,
+        ConsoleError::Http { status: 429, .. } => PairEnd::TooMany,
+        ConsoleError::Http { .. } | ConsoleError::CertificateChanged { .. } => PairEnd::Said(e.to_string()),
+        _ => PairEnd::Silent,
+    }
+}
+
 /// Présente le code aux Stations et attend qu'Admin l'accepte (ou le
 /// refuse) ; s'arrête quand `cancel` passe à vrai.
 pub fn pair(targets: Vec<Target>, code: String, device: DeviceInfo, cancel: Arc<AtomicBool>, tx: Sender<Event>) {
     std::thread::spawn(move || {
         let mut pending = Vec::new();
+        let mut end = PairEnd::Silent;
         for t in targets {
             let c = Console::new(&t.address, t.port, "", "", t.fingerprint.clone());
             match c.pair_request(&code, &device) {
@@ -291,11 +306,14 @@ pub fn pair(targets: Vec<Target>, code: String, device: DeviceInfo, cancel: Arc<
                     let _ = tx.send(Event::PairAsked { name: t.name.clone() });
                     pending.push((t, id));
                 }
-                Err(e) => log::warn!("code : {} refuse la demande ({e})", t.address),
+                Err(e) => {
+                    log::warn!("code : {} refuse la demande ({e})", t.address);
+                    end = pair_end(e);
+                }
             }
         }
         if pending.is_empty() {
-            let _ = tx.send(Event::PairFailed(crate::i18n::tr("Aucune Station n'a reçu le code : est-elle à jour, sur ce réseau ?", "No Station got the code: is it up to date, on this network?").into()));
+            if !cancel.load(Ordering::Relaxed) { let _ = tx.send(Event::PairFailed(end)); }
             return;
         }
         while !pending.is_empty() && !cancel.load(Ordering::Relaxed) {
@@ -339,12 +357,12 @@ pub fn pair(targets: Vec<Target>, code: String, device: DeviceInfo, cancel: Arc<
                     }
                     Ok(PairStatus::Refused) => {
                         pending.remove(i);
-                        let _ = tx.send(Event::PairFailed(crate::i18n::tr("Code refusé dans Admin", "Code refused in Admin").into()));
+                        if !cancel.load(Ordering::Relaxed) { let _ = tx.send(Event::PairFailed(PairEnd::Refused)); }
                         continue;
                     }
                     Ok(PairStatus::Expired) => {
                         pending.remove(i);
-                        let _ = tx.send(Event::PairFailed(crate::i18n::tr("Code expiré : recommencez", "Code expired: try again").into()));
+                        if !cancel.load(Ordering::Relaxed) { let _ = tx.send(Event::PairFailed(PairEnd::Expired)); }
                         continue;
                     }
                     _ => {}

@@ -282,8 +282,8 @@ pub fn world(app: &App) -> World {
     // Ce qui répond sur le réseau et n'est pas encore à soi : sa tuile ouvre l'ajout.
     let near = |id: String, name: &str, console: bool| Machine { id, name: name.into(), state: State::Known(tr("Sur le réseau", "On your network").into()), door: true, console, ..Machine::default() };
     if !machines.is_empty() {
-        machines.extend(app.new_found().iter().enumerate().map(|(i, f)| near(format!("trouve:{i}"), &f.name, false)));
-        machines.extend(app.ps_new_found().iter().enumerate().map(|(i, f)| near(format!("console:{i}"), &f.name, true)));
+        machines.extend(app.new_found().iter().map(|f| near(format!("trouve:{}", f.key()), &f.name, false)));
+        machines.extend(app.ps_new_found().iter().map(|f| near(format!("console:{}", f.host_id), &f.name, true)));
     }
     let mut settings = Vec::new();
     if app.selected().is_some() {
@@ -294,7 +294,7 @@ pub fn world(app: &App) -> World {
         crate::app::UpdateState::Available { version, .. } => Some(version.clone()),
         _ => None,
     };
-    World { machines, lists: Vec::new(), console: None, account: app.store.accounts.first().map(|a| (a.account.name.clone(), a.account.email.clone())), recent: Vec::new(), settings, update, card: app.account_card_shown(), notice: notice(app), ..World::default() }
+    World { machines, lists: Vec::new(), console: None, account: app.store.accounts.first().map(|a| (a.account.name.clone(), a.account.email.clone())), more_accounts: app.store.accounts.iter().skip(1).map(|a| (a.label(), a.relay_label())).collect(), recent: Vec::new(), settings, update, card: app.account_card_shown(), notice: notice(app), ..World::default() }
 }
 
 /// Ce qui change l'accueil, en une ligne : sans changement, rien n'est refait.
@@ -450,8 +450,10 @@ impl Crystal {
         if empty && !matches!(self.ui.mode, Mode::Journey | Mode::Connecting | Mode::Session) || empty && matches!(self.ui.step(), Some(View::V0 | View::V1)) {
             let near = app.new_found();
             let v = if near.is_empty() { View::V0 } else { View::V1 };
-            if self.ui.step() != Some(v) {
-                self.ui.show_step(v, Form { name: near.first().map_or(String::new(), |f| f.name.clone()), account_relay: app.last_relay().unwrap_or("share.kybernow.app").to_string(), ..Form::default() }, false);
+            // Le bouton vise l'ordinateur nommé : un autre à sa place refait la page.
+            let found: Vec<_> = near.first().map(|f| kybernow_ui::vues::accueil::Computer { id: f.key(), name: f.name.clone(), ..Default::default() }).into_iter().collect();
+            if self.ui.step() != Some(v) || self.ui.step_form().is_some_and(|f| f.found.first().map(|c| &c.id) != found.first().map(|c| &c.id)) {
+                self.ui.show_step(v, Form { name: near.first().map_or(String::new(), |f| f.name.clone()), found, account_relay: app.last_relay().unwrap_or("share.kybernow.app").to_string(), ..Form::default() }, false);
             }
         } else if !empty && self.ui.mode == Mode::Journey {
             self.ui.leave_steps();
@@ -513,6 +515,10 @@ impl Crystal {
             match (&o, form.filter(|_| self.walking)) {
                 (Order::Typed(field), Some(f)) => acts.extend(crate::crystal_steps::typed(app, field, &f)),
                 (Order::Step { act, value }, Some(f)) => acts.extend(crate::crystal_steps::obey(app, act, value, f.quality)),
+                (Order::Step { act, .. }, _) if act == "choisir" => {
+                    let at = self.ui.step_form().and_then(|f| f.found.first()).and_then(|c| app.found_at(&c.id));
+                    acts.extend(at.map(|i| app.activate(Target::Found(i))).unwrap_or_default())
+                }
                 _ => acts.extend(obey(app, o)),
             }
         }
@@ -575,7 +581,7 @@ fn select(app: &mut App, id: &str) {
 fn obey(app: &mut App, o: Order) -> Vec<Action> {
     match o {
         // Un boîtier n'est pas une télé ; consoles et prêt gardent leur ancien écran en attendant le leur.
-        Order::Case { .. } | Order::Console(_) | Order::Lend(_) => Vec::new(),
+        Order::Case { .. } | Order::Console(_) | Order::Lend(_) | Order::Session(_) | Order::Settings(_) | Order::Keys { .. } | Order::Pads(_) => Vec::new(),
         Order::Connect { machine, title } => {
             select(app, &machine);
             app.title_wanted = title.map(|t| (machine, t));
@@ -606,7 +612,7 @@ fn obey(app: &mut App, o: Order) -> Vec<Action> {
         Order::Command { machine, act } => ask(app, &machine, &act),
         Order::Notice { act, value } => answer(app, &act, &value),
         Order::Page { name, value } => page(app, name, &value),
-        Order::SignOut => app.activate(Target::AccountMenuSignOut(0)),
+        Order::SignOut(i) => app.activate(Target::AccountMenuSignOut(i as u8)),
         Order::Step { act, .. } => step(app, &act),
         // Fonctions qui ne se montrent pas encore (`vues::dispo`), et bruits que l'app Linux ne fait pas.
         Order::GiveBack { .. } | Order::BecomeDisplay { .. } | Order::StopDisplay | Order::Answer { .. } | Order::Recent(_) | Order::Window(_) | Order::Typed(_) | Order::Sound(_) => Vec::new(),
@@ -615,9 +621,10 @@ fn obey(app: &mut App, o: Order) -> Vec<Action> {
 
 /// Une commande propre à un état de l'ordinateur.
 fn ask(app: &mut App, machine: &str, act: &str) -> Vec<Action> {
-    let index = |p: &str| machine.strip_prefix(p).and_then(|i| i.parse().ok());
     if act == "ouvrir" {
-        return if let Some(i) = index("trouve:") { app.activate(Target::Found(i)) } else if let Some(i) = index("console:") { app.activate(Target::Ps(PsTarget::FoundCard(i))) } else { Vec::new() };
+        let found = machine.strip_prefix("trouve:").and_then(|k| app.found_at(k)).map(Target::Found);
+        let target = found.or_else(|| machine.strip_prefix("console:").and_then(|k| app.ps_new_found().iter().position(|f| f.host_id == k)).map(|i| Target::Ps(PsTarget::FoundCard(i))));
+        return target.map(|t| app.activate(t)).unwrap_or_default();
     }
     select(app, machine);
     match act {
@@ -725,7 +732,6 @@ fn step(app: &mut App, act: &str) -> Vec<Action> {
             acts.extend(app.activate(Target::JoinCard));
             acts
         }
-        "choisir" => app.activate(Target::Found(0)),
         _ => Vec::new(),
     }
 }

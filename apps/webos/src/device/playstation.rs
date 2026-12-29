@@ -111,7 +111,7 @@ impl Search {
                     continue;
                 }
                 let direct = me.direct.lock().unwrap().clone();
-                let found = discovery::search(Duration::from_millis(1500), &direct).unwrap_or_default();
+                let found = if kybernow_ui::pairing::hidden_network() { Ok(Vec::new()) } else { discovery::search(Duration::from_millis(1500), &direct) }.unwrap_or_default();
                 last = Instant::now();
                 if tx.send(Event::Ps(PsEvent::Found(found.iter().map(found_of).collect()))).is_err() {
                     return;

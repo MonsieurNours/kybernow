@@ -37,7 +37,7 @@ fn card(app: &App, h: &crate::model::Host) -> Computer {
 pub fn page(app: &App) -> Option<(View, Form)> {
     let f = Form {
         account_relay: app.last_relay().map_or_else(|| "share.kybernow.app".into(), crate::model::relay_label),
-        found: app.new_found().iter().map(|f| Computer { name: f.name.clone(), tint: Tint::Spectre, state: State::Offline, ..Computer::default() }).collect(),
+        found: app.new_found().iter().map(|f| Computer { id: f.key(), name: f.name.clone(), tint: Tint::Spectre, state: State::Offline, ..Computer::default() }).collect(),
         known: app.store.hosts.iter().map(|h| card(app, h)).collect(),
         searching: app.found.is_empty(),
         ..Form::default()
@@ -69,7 +69,7 @@ fn add(app: &App, mut f: Form) -> Option<(View, Form)> {
         AddStep::List => View::A1,
         AddStep::Code if a.declined => {
             f.name = a.name.clone();
-            f.said = a.message.clone();
+            f.expired = a.expired;
             View::A3
         }
         AddStep::Code => {
@@ -210,7 +210,7 @@ pub fn obey(app: &mut App, act: &str, value: &str, quality: usize) -> Vec<Action
     let t = |app: &mut App, t: Target| app.activate(t);
     let add = |app: &mut App, s: AddStep| {
         app.add.step = s;
-        (app.add.message, app.add.busy, app.add.declined, app.add.differs) = (None, false, false, false);
+        (app.add.message, app.add.busy, app.add.declined, app.add.expired, app.add.differs) = (None, false, false, false, false);
         app.go(Screen::Add);
         Vec::new()
     };
@@ -219,10 +219,9 @@ pub fn obey(app: &mut App, act: &str, value: &str, quality: usize) -> Vec<Action
         (Screen::Welcome, "va", "b2") => t(app, Target::WelcomeNext),
         (Screen::Welcome, "va", _) => t(app, Target::WelcomeNext),
         (Screen::Welcome, "accueil", _) => t(app, Target::WelcomeSkip),
-        (Screen::Welcome, "choisir", i) => t(app, Target::Found(i.parse().unwrap_or(0))),
+        (Screen::Welcome | Screen::Add, "choisir", k) => app.found_at(k).map_or(Vec::new(), |i| t(app, Target::Found(i))),
         (Screen::Welcome, "joindre", _) => t(app, Target::JoinCard),
 
-        (Screen::Add, "choisir", i) => t(app, Target::Found(i.parse().unwrap_or(0))),
         (Screen::Add, "adresse", _) => add(app, AddStep::Address),
         (Screen::Add, "console", _) => app.ps_open(Screen::Home),
         (Screen::Add, "adrok", _) => t(app, Target::KeyOk),

@@ -8,6 +8,7 @@
 //! téléviseurs), le pointeur de la Magic Remote à celle qu'il survole. Les
 //! choix rendent des `Action`, que le pilote du téléviseur (`device`) exécute.
 
+pub use kybernow_ui::pairing::PairEnd;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -367,6 +368,13 @@ pub struct Found {
     pub address: String,
     pub port: u16,
     pub fingerprint: Option<String>,
+}
+
+impl Found {
+    /// Ce qui désigne cet ordinateur dans une liste qui change : son empreinte, sinon son adresse.
+    pub fn key(&self) -> String {
+        self.fingerprint.clone().unwrap_or_else(|| format!("{}:{}", self.address, self.port))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -1217,6 +1225,8 @@ pub struct AddState {
     pub name: String,
     /// La demande n'a pas abouti : refusée, expirée, sans réponse. `message` dit pourquoi.
     pub declined: bool,
+    /// Pas refusée : personne n'a répondu à temps.
+    pub expired: bool,
     /// L'empreinte n'est pas la même que dans Admin.
     pub differs: bool,
     pub address: String,
@@ -1745,7 +1755,7 @@ impl App {
             tv: TvInfo::default(),
             net: NetInfo::default(),
             pads: Vec::new(),
-            add: AddState { step: AddStep::Code, code: String::new(), asked: Vec::new(), only: None, name: String::new(), declined: false, differs: false, address: String::new(), message: None, busy: false },
+            add: AddState { step: AddStep::Code, code: String::new(), asked: Vec::new(), only: None, name: String::new(), declined: false, expired: false, differs: false, address: String::new(), message: None, busy: false },
             section: 0,
             settings_global: false,
             dialog: None,
@@ -1859,6 +1869,24 @@ impl App {
         let norm = |s: &str| s.trim().to_ascii_lowercase();
         let of_account = |f: &Found| f.fingerprint.as_deref().is_some_and(|fp| self.store.account_hosts.iter().filter_map(|a| self.store.host(&a.id)).any(|h| h.fingerprint.as_deref().is_some_and(|hf| norm(hf) == norm(fp))));
         self.found.iter().filter(|f| !self.store.hosts.iter().any(|h| h.address == f.address && h.port == f.port) && !of_account(f)).collect()
+    }
+
+    /// La place, maintenant, de l'ordinateur désigné par `key` ([`Found::key`]) ; `None` : il n'est plus là.
+    pub fn found_at(&self, key: &str) -> Option<usize> {
+        self.new_found().iter().position(|f| f.key() == key)
+    }
+
+    /// La demande d'ajout s'arrête : refusée ou expirée, sa page le dit ; sinon la liste revient, avec la raison.
+    pub fn pair_failed(&mut self, end: PairEnd) {
+        if self.add.step != AddStep::Code { return }
+        let text = end.text();
+        if matches!(end, PairEnd::Refused | PairEnd::Expired) {
+            (self.add.declined, self.add.expired, self.add.message) = (true, end == PairEnd::Expired, Some(text));
+        } else {
+            self.toast(text);
+            self.add.step = AddStep::List;
+            self.add.message = None;
+        }
     }
 
     /// Les rubriques de l'écran des réglages ouvert.
@@ -3476,7 +3504,7 @@ impl App {
     /// d'écran.
     pub fn invitation_added(&mut self, attempt: u32, host: crate::model::Host) -> Vec<Action> {
         let name = host.name.clone();
-        let id = self.store.put_invited(host);
+        let id = self.store.put_known(host);
         self.toast(invitation_added_notice(&name));
         if self.invitation_current(attempt) {
             self.invitation = InvitationForm { attempt: self.invitation.attempt, ..InvitationForm::default() };
@@ -3764,6 +3792,7 @@ impl App {
             only: None,
             name: String::new(),
             declined: false,
+            expired: false,
             differs: false,
             address: self.add.address.clone(),
             message: None,

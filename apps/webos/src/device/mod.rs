@@ -79,7 +79,7 @@ pub enum Event {
     /// Invitations : la réponse au mot de passe (numéro de l'essai) : l'ordinateur à garder, ou le texte du refus
     /// (`InviteError::text`).
     Invited { attempt: u32, result: Result<crate::model::Host, String> },
-    PairFailed(String),
+    PairFailed(crate::app::PairEnd),
     Status(Status),
     /// Mode de l'écran de la session (pour la dernière session).
     Mode(Mode),
@@ -1056,7 +1056,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
             for c in pairing.drain(..) {
                 c.store(true, Ordering::Relaxed);
             }
-            let id = app.store.put(host);
+            let id = app.store.put_known(host);
             // Sans compte : le bandeau « Retrouvez-le aussi hors de chez vous… », une fois (crate::welcome).
             app.after_pairing(&id);
             app.store.selected = Some(id.clone());
@@ -1064,7 +1064,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
             app.add.step = crate::app::AddStep::Added(id);
             app.go(Screen::Add);
         }
-        Event::PairFailed(msg) => (app.add.declined, app.add.message) = (true, Some(msg)),
+        Event::PairFailed(end) => app.pair_failed(end),
         Event::Status(st) => {
             let Some(s) = app.session.as_mut() else { return };
             let mut console_shown = false;
