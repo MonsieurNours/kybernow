@@ -156,7 +156,7 @@ export const pyrowaveOffered = (info: Info | null | undefined) =>
 export type RelayInfo = { server: string; id: string; remote_access: boolean }
 
 /** `transport` d'une session : sur le réseau, par le relais (QUIC), par le relais en repli TCP (l'UDP ne passe pas). */
-export type Transport = 'direct' | 'relay' | 'relay_tcp'
+export type Transport = 'direct' | 'relay' | 'relay_tcp' | 'direct_away'
 
 /** Le chemin gardé avec la dernière session (`LastSession.route`) : ligne « Chemin » des statistiques. Allers-retours en ms. */
 export type RouteInfo = { transport: Transport; relay?: string | null; rtt_client?: number | null; rtt_station?: number | null }

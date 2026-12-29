@@ -356,6 +356,7 @@ impl SessionParams {
             capabilities: wire.capabilities,
             account: wire.account,
             title: wire.title.filter(|t| !t.is_empty()),
+            direct: wire.direct,
         };
         Ok((params, wire.screens))
     }
@@ -395,6 +396,9 @@ struct ParamsJson {
     #[serde(default = "yes")]
     virtual_display: bool,
     settings: SettingsJson,
+    /// « Connexion directe hors de chez vous » ([`SessionParams::direct`]).
+    #[serde(default)]
+    direct: bool,
     #[serde(default = "yes")]
     auto_reconnect: bool,
     #[serde(default = "yes")]

@@ -18,7 +18,7 @@ use tokio::sync::watch;
 use crate::i18n::{Lang, tr};
 
 /// `direct` de `info` et de `prepare` ; `None` : une Station d'avant.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DirectInfo {
     /// Admin l'autorise, et cet appareil y a droit.
     #[serde(default)]

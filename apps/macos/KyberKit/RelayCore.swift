@@ -87,6 +87,27 @@ public struct RelayRoute: Sendable, Equatable, Hashable {
     }
 }
 
+/// La connexion directe hors de chez soi pendant une session (`on_direct` du
+/// cœur, docs/connexion-directe.md) : l'interrupteur des statistiques et sa phrase.
+public struct DirectPath: Sendable, Equatable {
+    /// Dans l'ordre des codes du cœur (`DirectState::code`).
+    public enum State: Int, Sendable { case off, notAllowed, searching, on, impossible, notWorth, dropped }
+    public var state: State
+    /// La phrase du cœur ; `{n}` : le nom de l'ordinateur.
+    public var text: String
+    public init(state: State, text: String) { self.state = state; self.text = text }
+}
+
+/// Ce que l'ordinateur permet (`direct` de `info`) ; nil : une Station d'avant.
+public struct DirectOffer: Sendable, Equatable {
+    public let allowed: Bool
+    init?(json: Any?) {
+        guard let j = json as? [String: Any] else { return nil }
+        // Le relais qui ne sait pas mettre en contact n'est pas un refus d'Admin.
+        allowed = j["allowed"] as? Bool ?? false || j["reason"] as? String == "relay"
+    }
+}
+
 /// Par où passe une session (`on_route` du cœur) : la puce « Par le relais »
 /// de la barre et la ligne « Chemin » des statistiques.
 public struct RouteInfo: Sendable, Equatable {
@@ -97,6 +118,8 @@ public struct RouteInfo: Sendable, Equatable {
         case relay = 1
         /// Par le relais, en TCP (repli quand l'UDP ne passe pas).
         case relayTcp = 2
+        /// Hors de chez soi, d'un appareil à l'autre (docs/connexion-directe.md).
+        case directAway = 3
     }
 
     public let transport: Transport
@@ -116,7 +139,8 @@ public struct RouteInfo: Sendable, Equatable {
         self.rttStation = rttStation
     }
 
-    /// La session passe par le relais : puce « Par le relais ».
+    /// Hors de chez soi, par le tunnel : le relais, ou en direct à sa place
+    /// (Admin se joint par le tunnel dans les deux cas ; `label` dit lequel).
     public var viaRelay: Bool { transport != .direct }
 
     /// La ligne « Chemin » : « Direct », « Par le relais », « Par le relais (TCP) »,
@@ -127,13 +151,14 @@ public struct RouteInfo: Sendable, Equatable {
         Core.take(kn_relay_path_label(Int32(transport.rawValue))) ?? ""
     }
 
-    /// Lu dans le JSON de `on_route` (`transport` : `direct`, `relay`, `relay_tcp`).
+    /// Lu dans le JSON de `on_route` (`transport` : `direct`, `relay`, `relay_tcp`, `direct_away`).
     init?(json text: String?) {
         guard let text, let data = text.data(using: .utf8), let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
         let transport: Transport
         switch j["transport"] as? String {
         case "relay": transport = .relay
         case "relay_tcp": transport = .relayTcp
+        case "direct_away": transport = .directAway
         default: transport = .direct
         }
         self.init(transport: transport, relay: j["relay"] as? String,

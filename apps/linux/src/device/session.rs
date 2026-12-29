@@ -957,6 +957,7 @@ pub fn start(title: Option<crate::titles::TitleRow>, id: SessionId, host: &Host,
             capabilities: m.pyrowave.then_some(host_caps),
             account: Some(access),
             title: None,
+            direct: false,
         },
         (None, None, None) => SessionParams {
             console_host: host.address.clone(),
@@ -983,6 +984,7 @@ pub fn start(title: Option<crate::titles::TitleRow>, id: SessionId, host: &Host,
             capabilities: m.pyrowave.then_some(host_caps),
             account: None,
             title: None,
+            direct: false,
         },
     };
     params.title = title.map(|t| t.id);
