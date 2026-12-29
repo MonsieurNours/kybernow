@@ -30,7 +30,8 @@
     "share_code": "Le code a six chiffres.",
     "unknown_quality": "qualité d'image inconnue",
     "lend_link": "Ce lien d'invitation est illisible.",
-    "lend_password": "Entrez votre mot de passe pour emprunter."
+    "lend_password": "Entrez votre mot de passe pour emprunter.",
+    "lend_changed": "Ce lien ne correspond plus à l'ordinateur de {host} que vous connaissez. Retirez-le, puis ajoutez-le de nouveau."
   },
   "notify": {
     "cut_title": "La connexion à {name} est coupée",
@@ -186,7 +187,8 @@
   "lend": {
     "computer_of": "Ordinateur de {host}",
     "notice_request": "{name} veut emprunter l'ordinateur.",
-    "come_back": "Vous pouvez revenir pendant 15 min."
+    "come_back": "Vous pouvez revenir pendant 15 min.",
+    "lent_to": "Prêté à {name}"
   },
   "ps": {
     "sign_in_title": "Se connecter à PlayStation Network",

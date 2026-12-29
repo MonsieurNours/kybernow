@@ -3,7 +3,7 @@
   au premier bouton et revient à la commande ; Échap annule.
 -->
 <script lang="ts">
-  import { tick } from 'svelte'
+  import { tick, type Snippet } from 'svelte'
   import { Button, Expand } from '$cristal'
   import { a } from './text'
 
@@ -17,6 +17,7 @@
     busy = false,
     size = 'small',
     class: cls = 'w-dem',
+    also,
   }: {
     open: boolean
     text: string
@@ -28,6 +29,8 @@
     busy?: boolean
     size?: 'small' | 'normal'
     class?: string
+    /** Une troisième réponse, entre les deux. */
+    also?: Snippet
   } = $props()
 
   let first: HTMLButtonElement | null = $state(null)
@@ -39,6 +42,9 @@
     shown = text
     label = yes
     tick().then(() => first?.focus({ preventScroll: true }))
+    // Dépliée en bas de la fenêtre, la question se montre en entier.
+    const timer = setTimeout(() => first?.closest('[role=group]')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 320)
+    return () => clearTimeout(timer)
   })
   function cancel() {
     oncancel()
@@ -50,6 +56,6 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div class={cls} role="group" aria-label={shown} onkeydown={(e) => e.key === 'Escape' && (e.stopPropagation(), cancel())}>
     <p>{shown}</p>
-    <div class="act"><Button {size} bind:el={first} disabled={busy} onclick={onyes}>{label}</Button><Button {size} kind="bare" onclick={cancel}>{a('common.cancel')}</Button></div>
+    <div class="act"><Button {size} bind:el={first} disabled={busy} onclick={onyes}>{label}</Button>{@render also?.()}<Button {size} kind="bare" onclick={cancel}>{a('common.cancel')}</Button></div>
   </div>
 </Expand>

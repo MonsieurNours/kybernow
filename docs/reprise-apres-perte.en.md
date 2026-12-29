@@ -54,7 +54,8 @@ already sent meets, is ignored for 200 ms.
 
 Limit: a loss is only seen when the next picture arrives (skipped number, or
 `Lost`, which leaves with the next packet). On a still screen, the last lost
-picture waits for the Station's next picture.
+picture waits for the Station's next picture; the Mac's sends the last one
+again for 3 s (Mac 0097), so the loss shows within 100 ms.
 
 ## Encoders
 

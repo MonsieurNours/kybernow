@@ -1,0 +1,272 @@
+package fr.leslignesclaires.kybernow.session.bar
+
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.focusGroup
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import fr.leslignesclaires.kybernow.R
+import fr.leslignesclaires.kybernow.session.Capsule
+import fr.leslignesclaires.kybernow.session.PyroNotice
+import fr.leslignesclaires.kybernow.session.Sc
+import fr.leslignesclaires.kybernow.session.SessionUi
+import fr.leslignesclaires.kybernow.session.capsuleText
+import fr.leslignesclaires.kybernow.session.otherNetwork
+import fr.leslignesclaires.kybernow.session.pyroActive
+import fr.leslignesclaires.kybernow.session.pyroNotice
+import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
+import fr.leslignesclaires.kybernow.ui.cristal.CutShape
+import fr.leslignesclaires.kybernow.ui.cristal.JourneyField
+import fr.leslignesclaires.kybernow.ui.cristal.KText
+import fr.leslignesclaires.kybernow.ui.cristal.KnStyle
+import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
+import fr.leslignesclaires.kybernow.ui.cristal.LocalTv
+import fr.leslignesclaires.kybernow.ui.cristal.Texts
+import fr.leslignesclaires.kybernow.ui.cristal.ground
+import fr.leslignesclaires.kybernow.ui.cristal.texts
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+
+/** Un geste proposé par un avis. */
+internal class Offer(val title: String, val primary: Boolean = false, val go: () -> Unit)
+
+/** Un avis : un seul à la fois, en haut de l'image ; en bas quand un menu est ouvert. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun NoticeCard(text: String, modifier: Modifier = Modifier, icon: String? = null, detail: String = "", warn: Boolean = false, offers: List<Offer> = emptyList()) {
+    val e = LocalEm.current
+    val tv = LocalTv.current
+    val p = LocalCristal.current
+    BoxWithConstraints(modifier) {
+        val narrow = maxWidth < 600.dp
+        val words = @Composable { m: Modifier ->
+            Column(m) {
+                KText(text, KnStyle.body(e, if (detail.isEmpty()) 400 else 620, 1.3f), color = Glass.text, shaded = false)
+                if (detail.isNotEmpty()) KText(detail, KnStyle.body(e * 0.95f, leading = 1.3f), color = Glass.soft, shaded = false)
+            }
+        }
+        val acts = @Composable { offers.forEach { Act(it.title, it.go, primary = it.primary, small = true) } }
+        Row(
+            Modifier.widthIn(max = 46f.em).ground(Color(0xEB090D12), CutShape(if (tv) 12.dp else 8.dp, 12.dp)).heightIn(min = if (tv) 84.dp else 48.dp)
+                .padding(start = 1.05f.em, end = 1.4f.em, top = 0.5f.em, bottom = 0.5f.em).semantics { liveRegion = LiveRegionMode.Polite },
+            Arrangement.spacedBy(0.6f.em), Alignment.CenterVertically,
+        ) {
+            if (icon != null) Sign(icon, 1.47f, if (warn) p.warn else Glass.soft)
+            Column(Modifier.weight(1f, fill = false)) {
+                words(Modifier)
+                if (narrow && offers.isNotEmpty()) FlowRow(Modifier.padding(top = 0.4f.em), Arrangement.spacedBy(0.5f.em), Arrangement.spacedBy(0.3f.em)) { acts() }
+            }
+            if (!narrow) acts()
+        }
+    }
+}
+
+private fun icon(c: Capsule): String? = when (c) {
+    is Capsule.GamepadConnected, Capsule.PadsUnavailable -> Icons.pad
+    is Capsule.ShareRequest, is Capsule.LendRequest, is Capsule.ShareRights, is Capsule.LendNotice, is Capsule.LendHostNotice -> Icons.guests
+    is Capsule.RecordingNotice -> Icons.recordings
+    Capsule.ByRelay -> Signs.globe
+    is Capsule.Back -> Icons.ok
+    is Capsule.MicNotice, Capsule.MicNoAccess -> Icons.micro
+    is Capsule.CameraNotice -> Signs.camera
+    is Capsule.PenNotice -> Icons.stylet
+    else -> null
+}
+
+@Composable
+fun Notices(ui: SessionUi, modifier: Modifier = Modifier) = CompositionLocalProvider(LocalEm provides if (ui.tv) 26f else 16f) {
+    val t = texts()
+    val c by ui.state.capsule.collectAsState()
+    val tv = ui.tv
+    val low = !tv && ui.barOpen && ui.panel != null
+    BoxWithConstraints(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) {
+        // Un avis à boutons ne se pose jamais sur le tiroir : à côté s'il y a la place, sinon il attend qu'il se ferme. À la
+        // télé, un panneau ouvert le cache de même.
+        val beside = maxWidth > 600.dp && maxWidth - 416.dp >= 300.dp
+        val quiet = if (tv) ui.menuOpen && ui.panel != null else ui.barOpen && !beside
+        val aside = if (!tv && ui.barOpen && beside) 416.dp else 0.dp
+        val pyro = pyroNotice(ui)
+        val network = otherNetwork(ui)
+        val capsule = c?.takeUnless { it is Capsule.Reconnecting || it is Capsule.ResolutionLowered && pyro != null }
+        val asks = capsule is Capsule.ShareRequest || capsule is Capsule.LendRequest || capsule is Capsule.Weak || capsule == null
+        val answers = asks && !quiet && (capsule != null || pyro != null || network != null)
+        if (tv) SideEffect { ui.noticeAsks = answers }
+        if (asks && quiet) return@BoxWithConstraints
+        Box(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = if (tv) 44.dp else 14.dp).padding(end = if (asks) aside else 0.dp).then(if (tv && answers) Modifier.focusRequester(ui.notice).focusGroup() else Modifier), if (low && !asks) Alignment.BottomCenter else Alignment.TopCenter) { when {
+            capsule is Capsule.ShareRequest -> NoticeCard(capsuleText(capsule), icon = Icons.guests, offers = answers(t, ui.state.share.collectAsState().value?.requests?.firstOrNull { it.name == capsule.name }?.let { r -> { ok: Boolean -> if (ok) ui.actions.shareAccept(r) else ui.actions.shareRefuse(r); ui.state.capsule.value = null } }) { ui.shareOpen = true })
+            capsule is Capsule.LendRequest -> NoticeCard(capsuleText(capsule), icon = Icons.lend, offers = listOf(Offer(t.session("common.show"), true) { ui.actions.lend() }))
+            capsule is Capsule.Weak -> NoticeCard(
+                capsuleText(capsule), icon = Signs.pulse, detail = t.session("weakNetwork.theBitrateWentFromTo", "n" to "${capsule.from}", "m" to "${capsule.to}"), warn = true,
+                offers = listOf(Offer(t.session("weakNetwork.seeWhy"), true) { ui.state.capsule.value = null; ui.statsOpen = true }),
+            )
+            capsule != null -> NoticeCard(capsuleText(capsule), icon = icon(capsule))
+            pyro != null -> Pyro(ui, pyro)
+            network != null -> NoticeCard(network.title, icon = Icons.network, detail = network.text, warn = true, offers = listOf(Offer(network.action, true) { network.go() }, Offer(t.session("common.close")) { network.close() }))
+        } }
+    }
+}
+
+private fun answers(t: Texts, answer: ((Boolean) -> Unit)?, see: () -> Unit) =
+    if (answer == null) listOf(Offer(t.session("common.show"), true, see)) else listOf(Offer(t.session("common.decline")) { answer(false) }, Offer(t.session("common.accept"), true) { answer(true) })
+
+@Composable
+private fun Pyro(ui: SessionUi, n: PyroNotice) =
+    NoticeCard(n.title, icon = Signs.pulse, detail = n.text, warn = true, offers = listOf(Offer(stringResource(R.string.pyrowave_switch_hevc), true) { ui.actions.switchToHevc() }, Offer(texts().session("common.close")) { ui.pyroBanner = false }))
+
+/** Menu fermé, en haut à gauche : l'enregistrement et son temps, la caméra, le micro. */
+@Composable
+fun Witnesses(ui: SessionUi) = CompositionLocalProvider(LocalEm provides if (ui.tv) 26f else 16f) {
+    val t = texts()
+    val rec by ui.state.recording.collectAsState()
+    val camera by ui.state.cameraState.collectAsState()
+    val recording = rec?.active == true
+    val mic = ui.mic.sent && !ui.barOpen
+    val cam = camera == 2 && !ui.barOpen
+    if (!ui.passageDone || ui.leaving || !recording && !mic && !cam) return@CompositionLocalProvider
+    val tv = ui.tv
+    val chip = @Composable { label: String, content: @Composable () -> Unit ->
+        Row(Modifier.ground(Glass.pane, CutShape(6.dp)).heightIn(min = if (tv) 54.dp else 32.dp).padding(horizontal = 0.63f.em).semantics { contentDescription = label }, Arrangement.spacedBy(0.4f.em), Alignment.CenterVertically) { content() }
+    }
+    Row(Modifier.windowInsetsPadding(WindowInsets.displayCutout).padding(if (tv) 44.dp else 14.dp), Arrangement.spacedBy(6.dp)) {
+        if (recording) chip(t.session("recording.recording")) {
+            Sign(Signs.dot, 1.02f, LocalCristal.current.bad, filled = true)
+            KText(t.session("recording.recording"), KnStyle.body(LocalEm.current * 0.9f, 560), color = Glass.text, spoken = "", shaded = false)
+            KText(recordingTime(ui), KnStyle.mono(LocalEm.current * 0.76f, tracking = -0.035f), color = Glass.text, spoken = "", shaded = false)
+        }
+        if (cam) chip(stringResource(R.string.camera_indicator)) { Sign(Signs.camera, 1.2f, Glass.text) }
+        if (mic) chip(ui.mic.label + ", " + ui.mic.tile) { Sign(Icons.micro, 1.2f, Glass.text) }
+    }
+}
+
+/** « Garder à l'écran » : la latence, les images par seconde, le débit. */
+@Composable
+fun Pinned(ui: SessionUi, modifier: Modifier = Modifier) = CompositionLocalProvider(LocalEm provides if (ui.tv) 26f else 16f) {
+    val t = texts()
+    val s by ui.state.second.collectAsState()
+    val x = s ?: return@CompositionLocalProvider
+    val locale = LocalConfiguration.current.locales[0]
+    val pad = if (ui.tv) 44.dp else 12.dp
+    Row(modifier.padding(pad).padding(bottom = if (ui.tv && ui.menuOpen) 220.dp else 0.dp).ground(Glass.pane, CutShape(6.dp)).padding(horizontal = 0.8f.em, vertical = 0.45f.em), Arrangement.spacedBy(1.1f.em)) {
+        for (v in listOfNotNull(x.latencyMs?.let { t.session("common.ms", "n" to String.format(locale, "%.1f", it)) }, t.session("common.fps", "n" to "${x.fps}"), t.session("common.mbitS", "n" to "${x.mbps.roundToInt()}")))
+            KText(v, KnStyle.mono(LocalEm.current * 0.84f, tracking = -0.035f), color = Glass.text, shaded = false)
+    }
+}
+
+// Au centre : ce qui demande une réponse
+
+/** Une question, par-dessus tout : elle garde la manette et le clavier. [split] : l'image se fend le long de la couture. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun Question(title: String, text: String, offers: List<Offer>, split: Boolean = false, note: String = "", body: (@Composable () -> Unit)? = null) {
+    val e = LocalEm.current
+    val tv = LocalTv.current
+    val first = remember { FocusRequester() }
+    // Tant qu'elle est là, le focus lui revient : le menu qui se ferme dessous ne l'emporte pas avec lui.
+    var lost by remember { mutableIntStateOf(0) }
+    val had = remember { booleanArrayOf(false) }
+    LaunchedEffect(title, lost) { if (body == null) { if (lost > 0) delay(32); runCatching { first.requestFocus() } } }
+    Box(Modifier.fillMaxSize().onFocusChanged { if (tv && had[0] && !it.hasFocus) lost++; had[0] = it.hasFocus }.focusGroup().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.drawBehind {
+        drawRect(Color(0x99050709))
+        if (split) rotate(-45f) {
+            val h = (if (tv) 56 else 34).dp.toPx()
+            val w = size.width + size.height
+            val y = size.height / 2
+            drawRect(Color(0xFF05070A), Offset(size.width / 2 - w, y - h / 2), androidx.compose.ui.geometry.Size(2 * w, h))
+            for (d in listOf(-1, 1)) drawLine(Color(0x66E3EDF0), Offset(size.width / 2 - w, y + d * h / 2), Offset(size.width / 2 + w, y + d * h / 2), 1.5.dp.toPx())
+        }
+    }, Alignment.Center) {
+        val cut = if (tv) 40.dp else 22.dp
+        Column(Modifier.padding(12.dp).widthIn(max = 30f.em).ground(Color(0xF2090D12), CutShape(if (tv) 14.dp else 10.dp, cut), Glass.line).verticalScroll(rememberScrollState()).padding(1.7f.em, 1.7f.em, 1.7f.em, 1.6f.em).semantics { paneTitle = title }) {
+            KText(title, KnStyle(false, 640, 112f, e * 1.55f, 1.06f, -0.02f), color = Glass.text, wrap = fr.leslignesclaires.kybernow.ui.cristal.Wrap.Balance, title = true, shaded = false)
+            if (text.isNotEmpty()) KText(text, KnStyle.body(e, leading = 1.35f), Modifier.padding(top = 0.6f.em), Glass.soft, shaded = false)
+            if (note.isNotEmpty()) KText(note, KnStyle.body(e, 560, 1.35f), Modifier.padding(top = 0.6f.em), Glass.text, shaded = false)
+            if (body != null) Box(Modifier.padding(top = 1f.em)) { body() }
+            FlowRow(Modifier.padding(top = 1.3f.em).fillMaxWidth(), Arrangement.spacedBy(0.5f.em), Arrangement.spacedBy(0.5f.em)) {
+                val main = offers.indexOfFirst { it.primary }.coerceAtLeast(0)
+                offers.forEachIndexed { i, o -> Act(o.title, o.go, if (i == main) Modifier.focusRequester(first) else Modifier, primary = o.primary) }
+            }
+        }
+    }
+}
+
+/** Une question est posée : le menu et les avis s'effacent dessous. */
+@Composable
+internal fun asked(ui: SessionUi): Boolean {
+    val c by ui.state.capsule.collectAsState()
+    return c is Capsule.Reconnecting && ui.passageDone || ui.leaveAsk || ui.giveBackConfirm && ui.borrower || ui.typing
+}
+
+/** Partir pendant un enregistrement ou un partage, rendre l'ordinateur, taper du texte, une coupure. */
+@Composable
+fun Questions(ui: SessionUi) = CompositionLocalProvider(LocalEm provides if (ui.tv) 26f else 16f) {
+    val t = texts()
+    val c by ui.state.capsule.collectAsState()
+    val again = c as? Capsule.Reconnecting
+    when {
+        again != null && ui.passageDone -> Question(t.session("connectionLost.theConnectionDropped"), t.session("connectionLost.yourComputerKeepsRunningThe"), listOf(Offer(t.session(if (ui.guest) "leave.leave" else "common.disconnect")) { ui.actions.quit() }), true, t.session("connectionLost.reconnecting") + " ${again.attempt} / ${again.max}")
+        ui.leaveAsk -> {
+            val rec = ui.state.recording.collectAsState().value?.active == true
+            val guests = ui.state.share.collectAsState().value?.guests.orEmpty()
+            val who = if (guests.size == 1) t.session("count.n1Guest") else t.session("count.guests", "n" to "${guests.size}")
+            Question(
+                t.session("leave.disconnectFrom", "n" to ui.computerName), listOfNotNull(if (rec) t.session("leave.recordingStopsAndTheFile") else null, if (guests.isNotEmpty()) t.session("leave.sharingStops", "n" to who) else null).joinToString(" "),
+                listOf(Offer(t.session("leave.stay")) { ui.leaveAsk = false }, Offer(t.session("common.disconnect"), true) { ui.leaveAsk = false; ui.actions.quit() }),
+            )
+        }
+        ui.giveBackConfirm && ui.borrower -> Question(
+            t.session("leave.giveTheComputerBackTo", "n" to ui.lender), t.session("leave.disconnectingClosesTheSessionYou") + " " + t.session("leave.givingItBackEndsThe"),
+            listOf(Offer(t.session("leave.stay")) { ui.giveBackConfirm = false }, Offer(t.session("common.disconnect")) { ui.giveBackConfirm = false; ui.actions.quit() }, Offer(t.session("leave.giveBackTheComputer"), true) { ui.actions.giveBack() }),
+        )
+        ui.typing -> {
+            var text by remember { mutableStateOf("") }
+            fun send(enter: Boolean) { ui.actions.text(text); if (enter) ui.actions.key(Sc.ENTER); text = ""; ui.typing = false }
+            Question(
+                t.session("tvMouse.typeText"), "",
+                listOf(Offer(stringResource(R.string.session_send), true) { send(false) }, Offer(stringResource(R.string.session_send_enter)) { send(true) }, Offer(t.session("common.close")) { ui.typing = false }),
+            ) { JourneyField("", text, { text = it }, Modifier.fillMaxWidth(), focusFirst = true) }
+        }
+    }
+}

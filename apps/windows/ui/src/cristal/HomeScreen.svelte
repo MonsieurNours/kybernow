@@ -363,7 +363,7 @@
   })
 
   // Jeux et apps (docs/titres.md) : seulement l'ordinateur choisi, jamais une console ni l'ordinateur d'un ami.
-  const shelfOf = $derived(available.titles && selected && !selectedConsole && !selectedFriend && !watching?.only ? selected : null)
+  const shelfOf = $derived(available.titles && selected && !selectedConsole && !selectedFriend && !watching?.only && !selected.lend ? selected : null)
   const shelf = $derived(titles.of(shelfOf?.id))
   const rowShown = $derived(!!shelfOf && shelf.shelf !== 'hidden')
   $effect(() => {

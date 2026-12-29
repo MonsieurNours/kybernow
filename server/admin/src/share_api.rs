@@ -391,6 +391,12 @@ fn guest_token(s: &AppState, guest: &Guest, display: u32) -> Option<String> {
     Some(crate::kyber_proxy::jwt_with(&secret, &guest.kyber_user(), share::TOKEN_LIFETIME, claims))
 }
 
+/// Le jeton de Kyber du moment de cet invité ; `None` : il n'a plus de place.
+pub(crate) fn token_of(s: &AppState, id: &str) -> Option<String> {
+    let guest = s.share.guests().into_iter().find(|g| g.id == id)?;
+    guest_token(s, &guest, s.share.snapshot()?.display.id)
+}
+
 /// Ferme tout de suite les sessions de Kyber d'un invité, et lui refuse son
 /// vieux jeton le temps qu'il expire.
 async fn kyber_close(s: &AppState, guest: &Guest) {
@@ -627,11 +633,16 @@ pub(crate) async fn remove_guest(s: &AppState, id: &str) -> ShareResult<Json<Val
         tracing::info!("partage : demande de {} retirée", guest.name);
         s.activity.event("info", Msg::new("events.shareRefused").with("name", guest.name.as_str()));
     } else {
-        tracing::info!("partage : {} retiré", guest.name);
-        guest_gone(s, &guest).await;
-        close_if_unwatched(s).await;
+        guest_removed(s, &guest).await;
     }
     Ok(Json(current_view(s)))
+}
+
+/// Ce qui suit le retrait d'un invité, déjà sorti du partage : Kyber le coupe.
+pub(crate) async fn guest_removed(s: &AppState, guest: &Guest) {
+    tracing::info!("partage : {} retiré", guest.name);
+    guest_gone(s, guest).await;
+    close_if_unwatched(s).await;
 }
 
 /// Accepter une demande venue par le relais : elle devient un invité
@@ -1398,41 +1409,85 @@ pub async fn watch(State(s): State<AppState>, via: Option<axum::Extension<Via>>,
     if !grant.claims.rights.has(Right::View) && !grant.claims.rights.has(Right::Session) {
         return crate::accounts::Denied::Right(Right::View).response();
     }
+    let who = Seated { name: grant.claims.name.account.clone(), device: grant.device_id(), label: grant.label() };
+    match watch_for(&s, who, via, body).await {
+        Ok((_, res)) | Err(res) => res,
+    }
+}
+
+/// Qui prend une place dans un partage sans code : une personne et son appareil, déjà vérifiés.
+pub struct Seated {
+    pub name: String,
+    pub device: String,
+    pub label: String,
+}
+
+/// Regarder, pour une session d'écran ([`crate::screen`]) qui en a le droit : l'invité et la réponse.
+pub async fn watch_as(s: &AppState, who: Seated, via: Option<Via>, body: &[u8]) -> Result<(String, Response), Response> {
+    let mut wanted: WatchBody = if body.is_empty() { WatchBody::default() } else { serde_json::from_slice(body).map_err(|_| guest_error(StatusCode::BAD_REQUEST, "bad_request"))? };
+    wanted.app = "web".into();
+    watch_for(s, who, via, wanted).await
+}
+
+/// Rejoindre sans code le partage ouvert, pour une session d'écran qui en a le droit.
+pub async fn join_as(s: &AppState, who: Seated, via: Option<Via>, body: &[u8]) -> Result<(String, Response), Response> {
+    let wanted: WatchBody = if body.is_empty() { WatchBody::default() } else { serde_json::from_slice(body).map_err(|_| guest_error(StatusCode::BAD_REQUEST, "bad_request"))? };
+    let name = if who.name.trim().is_empty() { who.label } else { who.name };
+    let joined = s.share.join_trusted(&name, &who.device, "web", true, via.is_some()).map_err(|e| match e {
+        JoinError::NoShare => guest_error(StatusCode::NOT_FOUND, "no_share"),
+        JoinError::Full => guest_error(StatusCode::CONFLICT, "full"),
+        _ => guest_error(StatusCode::BAD_REQUEST, "bad_request"),
+    })?;
+    let (guest, snapshot) = (joined.guest, joined.snapshot);
+    let preset = resolve_quality(wanted.quality, wanted.auto.as_ref(), &snapshot.display);
+    let guest = s.share.set_quality(&guest.id, None, wanted.quality, preset).unwrap_or(guest);
+    if joined.new {
+        tracing::info!("partage : {} rejoint (navigateur, compte KyberNow)", guest.name);
+        s.activity.event("info", Msg::new("events.shareWatching").with("name", guest.name.as_str()));
+    } else {
+        kyber_quality(s, &guest).await;
+    }
+    let res = joined_answer(s, &guest, &snapshot, via.as_ref(), None).await;
+    if res.status().is_success() { Ok((guest.id, res)) } else { Err(res) }
+}
+
+async fn watch_for(s: &AppState, who: Seated, via: Option<Via>, body: WatchBody) -> Result<(String, Response), Response> {
     if s.lend.borrower().is_some() {
         // `computer` : {nom} de « {nom} est prêté en ce moment. », pour les apps.
         let name = hostname();
         let text = Msg::new("share.watchLent").with("name", name.as_str()).text();
-        return (StatusCode::CONFLICT, Json(json!({ "error": text, "code": "lent", "computer": name }))).into_response();
+        return Err((StatusCode::CONFLICT, Json(json!({ "error": text, "code": "lent", "computer": name }))).into_response());
     }
-    if !enabled(&s) {
-        return watch_refusal(StatusCode::CONFLICT, "disabled", Msg::new("share.disabled"));
+    if !enabled(s) {
+        return Err(watch_refusal(StatusCode::CONFLICT, "disabled", Msg::new("share.disabled")));
     }
-    let (name, device, browser, relay) = (grant.claims.name.account.clone(), grant.device_id(), body.app == "web", via.is_some());
-    let name = if name.trim().is_empty() { grant.label() } else { name };
+    let Seated { name, device, label } = who;
+    let (browser, relay) = (body.app == "web", via.is_some());
+    let name = if name.trim().is_empty() { label.clone() } else { name };
     let result = match s.share.join_trusted(&name, &device, &body.app, browser, relay) {
-        Err(JoinError::NoShare) => match watch_origin(&s, body.display).await {
+        Err(JoinError::NoShare) => match watch_origin(s, body.display).await {
             Ok((origin, display)) => s.share.open_watch(origin, display, &name, &device, &body.app, browser, relay),
-            Err(refusal) => return refusal.into_response(),
+            Err(refusal) => return Err(refusal.into_response()),
         },
         other => other.map(|joined| (joined, false)),
     };
     let (joined, fresh) = match result {
         Ok(r) => r,
-        Err(JoinError::Full) => return watch_refusal(StatusCode::CONFLICT, "full", Msg::new("share.full")),
-        Err(_) => return watch_refusal(StatusCode::BAD_REQUEST, "bad_request", Msg::new("share.watchAccount")),
+        Err(JoinError::Full) => return Err(watch_refusal(StatusCode::CONFLICT, "full", Msg::new("share.full"))),
+        Err(_) => return Err(watch_refusal(StatusCode::BAD_REQUEST, "bad_request", Msg::new("share.watchAccount"))),
     };
     let snapshot = if fresh {
         // Comme `local_open` : un appareil a pu commencer à se préparer
         // pendant la lecture des écrans ; l'un des deux voit toujours l'autre.
         if joined.snapshot.origin == Origin::Local
-            && let Err(refusal) = device_free(&s)
+            && let Err(refusal) = device_free(s)
         {
-            close_share(&s).await;
-            return refusal.into_response();
+            close_share(s).await;
+            return Err(refusal.into_response());
         }
-        let snapshot = avoid_lend_code(&s, joined.snapshot.clone());
-        tracing::info!("partage ouvert pour regarder ({}, écran {})", grant.label(), snapshot.display.id);
-        opened(&s, &snapshot);
+        let snapshot = avoid_lend_code(s, joined.snapshot.clone());
+        tracing::info!("partage ouvert pour regarder ({label}, écran {})", snapshot.display.id);
+        opened(s, &snapshot);
         snapshot
     } else {
         joined.snapshot.clone()
@@ -1444,10 +1499,11 @@ pub async fn watch(State(s): State<AppState>, via: Option<axum::Extension<Via>>,
         tracing::info!("partage : {} regarde ({}, compte KyberNow)", guest.name, guest.app);
         s.activity.event("info", Msg::new("events.shareWatching").with("name", guest.name.as_str()));
     } else {
-        kyber_quality(&s, &guest).await;
+        kyber_quality(s, &guest).await;
     }
-    let screens = watch_screens(&s, &snapshot).await;
-    joined_answer(&s, &guest, &snapshot, via.as_ref(), Some(screens)).await
+    let screens = watch_screens(s, &snapshot).await;
+    let res = joined_answer(s, &guest, &snapshot, via.as_ref(), Some(screens)).await;
+    if res.status().is_success() { Ok((guest.id, res)) } else { Err(res) }
 }
 
 /// D'où vient le partage ouvert pour regarder : la session en cours (son
@@ -1976,7 +2032,7 @@ mod tests {
         s.kyber.apply(&[("network.multi_client".to_string(), Some(json!(false)))].into_iter().collect()).unwrap();
         let refused = local_open(State(s.clone()), peer(5), admin(s), Json(LocalOpenBody { display: kyber_display_id("\\\\.\\DISPLAY1") })).await.err().unwrap();
         assert_eq!((refused.status, refused.code), (StatusCode::CONFLICT, "disabled"));
-        assert_eq!(refused.error, "Le partage est coupé sur cet ordinateur (Admin › Appareils Link).");
+        assert_eq!(refused.error, "Le partage est coupé sur cet ordinateur (Admin › Accès).");
     }
 
     #[tokio::test]
@@ -2430,7 +2486,7 @@ mod tests {
         s.kyber.apply(&[("network.multi_client".to_string(), Some(json!(false)))].into_iter().collect()).unwrap();
         let (status, v) = body(watch(State(s.clone()), None, token(), watch_req("ios", None)).await).await;
         assert_eq!((status, v["code"].as_str()), (StatusCode::CONFLICT, Some("disabled")));
-        assert_eq!(v["error"], "Le partage est coupé sur cet ordinateur (Admin › Appareils Link).");
+        assert_eq!(v["error"], "Le partage est coupé sur cet ordinateur (Admin › Accès).");
         s.kyber.apply(&[("network.multi_client".to_string(), Some(json!(true)))].into_iter().collect()).unwrap();
         // Les comptes coupés.
         s.settings.lock().unwrap().account.accept = false;

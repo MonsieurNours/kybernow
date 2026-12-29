@@ -1,5 +1,7 @@
 package fr.leslignesclaires.kybernow.session
 
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.combine
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -110,6 +112,13 @@ internal fun shareRightsNotice(before: ShareRole, now: ShareRole): Int? = when {
 sealed class Capsule {
     data class Reconnecting(val attempt: Int, val max: Int) : Capsule()
     data object Relaunched : Capsule()
+    /** L'image est revenue après une coupure de [seconds]. */
+    data class Back(val seconds: Int) : Capsule()
+    /** À l'arrivée : l'image passe par le relais ; où se trouve le menu, les premières fois. */
+    data object ByRelay : Capsule()
+    /** « Le réseau ralentit » : le débit est passé de [from] à [to] Mbit/s. */
+    data class Weak(val from: Int, val to: Int) : Capsule()
+    data object WhereMenu : Capsule()
     data class ModeChanged(val width: Int, val height: Int, val back: Boolean) : Capsule()
     data class Fallback(val level: Int, val mbps: Int) : Capsule()
     data class Adapting(val width: Int, val height: Int) : Capsule()
@@ -188,6 +197,10 @@ data class PointerState(val visible: Boolean, val x: Double, val y: Double, val 
  */
 class SessionState(private val context: Context, private val gamepads: Gamepads) : SessionListener {
     private val main = Handler(Looper.getMainLooper())
+    /** Les manettes branchées, à leur place de joueur. */
+    val pads get() = shownPads ?: gamepads.pads
+    /** Vitrine seulement : des manettes inventées. */
+    var shownPads: MutableStateFlow<List<fr.leslignesclaires.kybernow.model.Gamepad>>? = null
 
     val phase = MutableStateFlow(Phase.PREPARING)
     /**
@@ -325,6 +338,9 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
 
     private var capsuleClear: Runnable? = null
 
+    /** Depuis quand l'image est coupée ; 0 : elle ne l'est pas. */
+    private var cutAt = 0L
+
     fun show(c: Capsule, ms: Long = 4000) = main.post {
         capsule.value = c
         capsuleClear?.let(main::removeCallbacks)
@@ -341,10 +357,10 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         stationRestarting.value = false
         phase.value = p
         when (p) {
-            Phase.RECONNECTING -> show(Capsule.Reconnecting(attempt, max), 0)
+            Phase.RECONNECTING -> { if (cutAt == 0L) cutAt = clockMs(); show(Capsule.Reconnecting(attempt, max), 0) }
             Phase.STREAMING -> {
                 firstImageAt.compareAndSet(0, System.currentTimeMillis())
-                if (capsule.value is Capsule.Reconnecting) main.post { capsule.value = null }
+                if (cutAt != 0L) { show(Capsule.Back(((clockMs() - cutAt + 500) / 1000).toInt().coerceAtLeast(1))); cutAt = 0 }
             }
             // Le flux repart sans avoir rien montré (décodeur muet) : s'il finit là, « La connexion a échoué ».
             Phase.FIRST_IMAGES -> if (!imageSeen) firstImageAt.set(0)
@@ -429,9 +445,28 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
             bitrateHistory.value = (bitrateHistory.value + BitratePoint(s.mbps, s.target?.mbps)).takeLast(HISTORY_SECONDS)
             history.value = (history.value + s).takeLast(HISTORY_SECONDS)
             totals.value = totals.value.let { (f, p) -> (f + s.lostFrames) to (p + s.lostPackets) }
-            s.target?.let { profileBitrate = it.profile }
+            s.target?.let { profileBitrate = it.profile; weak(it) }
         }
     }
+
+    /** « Le réseau ralentit » se dit dans cette session (hôte, pas PyroWave, qui a son propre avis). */
+    var saysWeak = false
+    private var weakSince = 0L
+    private var weakSaid = -600_000L
+
+    /** Le débit est tombé sous les deux tiers de celui voulu depuis trois secondes : un avis, une fois toutes les dix minutes au plus. */
+    private fun weak(t: TargetBitrate) {
+        if (!saysWeak || t.bitrate <= 0 || decoder.value?.startsWith("PyroWave") == true) return
+        val now = clockMs()
+        if (t.bitrate * 3 >= t.profile * 2) { weakSince = 0; return }
+        if (weakSince == 0L) weakSince = now
+        if (now - weakSince < 3000 || now - weakSaid < 600_000) return
+        weakSaid = now
+        show(Capsule.Weak((t.profile / 1_000_000.0).roundToInt(), (t.bitrate / 1_000_000.0).roundToInt()), 9000)
+    }
+
+    /** Ce que la session montre menu fermé, en haut à gauche : enregistrement, caméra. Le micro est dans [SessionUi]. */
+    val witness = combine(recording, cameraState) { r, c -> r?.active == true || c == 2 }
 
     /**
      * Le débit de la session tel que le cœur l'a demandé pour ses réglages (`Second::target`, débit du profil en bit/s,

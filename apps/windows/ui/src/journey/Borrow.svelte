@@ -103,7 +103,7 @@
 </script>
 
 {#snippet account(title: string, text: string, action: string)}
-  <Surface {open} onclose={leave} place="dialog" class="borrow" labelledby="borrow-t">
+  <Surface focus="input:not([readonly])" {open} onclose={leave} place="dialog" class="borrow" labelledby="borrow-t">
     {#if s.kind === 'invite'}<div class="duo"><BlockThumb /></div>{/if}
     <h2 id="borrow-t">{title}</h2>
     <p>{text}</p>
@@ -146,7 +146,7 @@
   .duo {
     display: flex;
     font-size: 104px;
-    margin: -11px 0 14px -8px;
+    margin: -7px 0 13.2px -8px;
   }
   .no {
     font-weight: 550;

@@ -12,7 +12,10 @@
   let { facts, onanswer }: { facts: NoticeFacts; onanswer: (run: () => void) => void } = $props()
   const ask = $derived(facts.ask!)
   let now = $state(Date.now())
+  /** Elle peut arriver sous un clic déjà parti : rien pendant une demi-seconde. */
+  let since = Infinity
   onMount(() => {
+    since = performance.now()
     const timer = setInterval(() => (now = Date.now()), 500)
     return () => clearInterval(timer)
   })
@@ -29,7 +32,7 @@
   <h2>{title}</h2>
   <p>{facts.text}</p>
   {#if seconds !== null}<TimeLeft left={seconds / ask.of!} wide />{/if}
-  <div class="acts">{#each facts.buttons ?? [] as b (b.label)}<Button size="large" kind={b.primary ? 'primary' : 'outline'} onclick={() => onanswer(b.run)}>{b.label}</Button>{/each}</div>
+  <div class="acts">{#each facts.buttons ?? [] as b (b.label)}<Button size="large" kind={b.primary ? 'primary' : 'outline'} onclick={() => performance.now() - since >= 500 && onanswer(b.run)}>{b.label}</Button>{/each}</div>
 {/if}
 
 <style>

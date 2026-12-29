@@ -1522,7 +1522,7 @@
   margin-right: -1px;
 }
 
-.kn .w-liste .off {
+.kn .w-liste .off:not(.dot) {
   opacity: 0.62;
 }
 
@@ -2956,6 +2956,14 @@ body {
   min-height: 100vh;
   min-height: 100dvh;
 }
+/* Une fiche plus haute que sa page : le fond la suit. */
+.kn.adm::before {
+  content: '';
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  background: var(--kn-background);
+}
 .kn .a-barre {
   position: sticky;
   z-index: 5;
@@ -3156,44 +3164,271 @@ body {
   color: var(--kn-muted);
 }
 
-/* Les pages au dessin d'avant, en attendant le nouveau. */
-.kn .a-avant {
+.kn .a-int.a-sous {
+  min-height: 0;
+  padding-top: 0;
+}
+.kn .a-ecran {
+  max-width: 900px;
+}
+.kn .a-ecran h2 {
+  font-size: 20px;
+}
+.kn .a-ecran > .a-vide {
+  aspect-ratio: 16 / 9;
+  background: var(--kn-band);
+}
+.kn .a-ecran > :is(img, .a-vide) {
+  display: block;
+  width: 100%;
+  margin-top: 14px;
+  border-radius: 12px;
+}
+.kn .a-ecran > p {
+  margin-top: 12px;
+}
+.kn .a-ecran > p > .dot {
+  margin-right: 9px;
+}
+.kn .a-ecran > .kn-bt {
+  margin-top: 14px;
+}
+.kn .a-ecran > ul {
+  margin-top: 24px;
+}
+/* Réseau, Sécurité, Dépannage : la liste et son panneau côte à côte, le reste dessous. */
+.kn .a-cols.haut {
+  margin-top: 0;
+  min-height: 613px;
+}
+.kn :is(.a-cols, .a-reseau) > .a-cote {
+  position: static;
+  flex: none;
+}
+.kn .a-cols.haut > .a-cote {
+  margin-top: 22.7px;
+}
+.kn .a-int > .a-ch.grand {
+  right: 48px;
+}
+.kn .a-reseau {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   justify-content: space-between;
-  gap: 14px 32px;
-  max-width: 1344px;
-  margin: 26px auto 0;
-  padding: 0 48px;
+  align-items: flex-start;
+  gap: 48px;
+  margin-top: 80.7px;
+  min-height: 536px;
 }
-.kn .a-avant nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 24px;
+.kn .a-reseau > .a-rang.serre {
+  position: static;
 }
-.kn .a-avant nav a {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--kn-muted);
-  font-weight: 550;
+.kn .w-niv > .choice,
+.kn .w-liste.reg > li > .choice {
+  flex: none;
+  width: auto;
 }
-.kn .a-avant nav [aria-current] {
-  color: var(--kn-text);
+.kn .w-liste.nav a {
   text-decoration: none;
 }
-.kn .a-avant p {
-  max-width: 44em;
+.kn .w-choisir .w-filtres {
+  justify-content: flex-start;
 }
-.kn .a-avant small {
+.kn .w-choisir .w-cher {
+  flex: 1;
+}
+.kn .w-log.defile {
+  max-height: 560px;
+  overflow-y: auto;
+}
+.kn .w-log .jour {
   display: block;
-  margin-top: 4px;
-  font-size: 15px;
+}
+.kn .a-relais {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.kn .o-sch .schema {
+  display: block;
+  width: 124px;
+  height: 79px;
+}
+.kn .s-plein {
+  fill: var(--kn-relief);
+}
+.kn .s-serrure {
+  fill: var(--kn-background);
+}
+.kn .s-t.s-fond {
+  stroke: var(--kn-background);
+}
+.kn .w-liste.nav small {
+  display: block;
+  margin-top: 2px;
+}
+.kn .w-liste.nav a > span {
+  flex: 1;
+}
+.kn .w-liste small > .dot {
+  margin-right: 8px;
+}
+.kn .w-liste .act {
+  margin-top: 12px;
+}
+.kn .w-liste .w-film {
+  flex: 1 0 100%;
+  width: 100%;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  background: #000;
+}
+.kn .w-liste > li:has(> .w-film) {
+  flex-wrap: wrap;
+}
+textarea.w-code {
+  width: 100%;
+}
+.kn .w-trois {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  max-width: 420px;
+}
+.kn .w-demande + .w-demande {
+  margin-top: 22px;
+  padding-top: 22px;
+  border-top: 1px solid var(--kn-line);
+}
+.kn .w-secu.libre > * + * {
+  margin-top: 14px;
+}
+.kn .w-app {
+  border-radius: 7px;
+}
+/* Les jeux et les apps : la jaquette, l'étoile, l'œil. */
+.kn .w-jaq {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--kn-surface);
+}
+.kn .w-jaq img {
+  max-width: 32px;
+  max-height: 32px;
+}
+.kn .w-jaq.jeu img {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: cover;
+}
+.kn .titres .off > :is(.w-jaq, div) {
+  opacity: 0.55;
+}
+.kn .titres .et[aria-pressed='true'] {
+  color: var(--kn-accent);
+}
+.kn .titres .et[aria-pressed='true'] path {
+  fill: currentColor;
+}
+/* Choisir une app. */
+.kn .w-choisir {
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  margin: auto;
+  padding: 0;
+  overflow-y: auto;
+  border: 0;
+  color: var(--kn-text);
+}
+.kn .w-choisir::backdrop {
+  background: rgb(5 7 10 / 0.7);
+}
+.kn .w-choisir > div {
+  padding: 24px 28px 0;
+}
+.kn .w-choisir header {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 16px;
+  align-items: center;
+  margin-bottom: 18px;
+}
+.kn .w-choisir header p {
+  grid-column: 1 / -1;
   color: var(--kn-muted);
 }
-.kn .a-avis:not(:empty) + .legacy {
-  margin-top: 28px;
+.kn .w-choisir h3 {
+  margin: 22px 0 10px;
+  font-size: 16px;
+}
+.kn .w-grille {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 8px;
+}
+.kn .w-grille button {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 8px;
+  padding: 14px 8px 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.kn .w-grille .kn-pic {
+  height: 40px;
+  font-size: 26px;
+  color: var(--kn-muted);
+}
+.kn .w-dossier button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 12px;
+  border-radius: 8px;
+  text-align: left;
+}
+.kn .w-dossier b {
+  flex: 1;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.kn .w-dossier small {
+  color: var(--kn-muted);
+}
+.kn :is(.w-grille, .w-dossier) button:hover {
+  background: var(--kn-relief);
+}
+.kn :is(.w-grille, .w-dossier) button[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--kn-accent);
+}
+.kn .w-choisir footer {
+  position: sticky;
+  bottom: 0;
+  margin: 20px -28px 0;
+  padding: 16px 28px 20px;
+  border-top: 1px solid var(--kn-line);
+  background: inherit;
+  background-color: var(--kn-surface);
+}
+.kn .w-choisir footer > p {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.kn .w-choisir footer small {
+  display: block;
+  color: var(--kn-muted);
 }
 
 /* Fenêtre moyenne : les colonnes se suivent. */
@@ -3213,7 +3448,27 @@ body {
     grid-template-columns: 1fr 1fr;
     gap: 28px 48px;
   }
-  .kn .a-cols {
+  .kn .a-int > .a-ch.grand {
+    position: relative;
+    right: auto;
+    top: auto;
+    width: auto;
+    max-width: 744px;
+    margin: 28px 0 0;
+  }
+  .kn .a-reseau {
+    margin-top: 28px;
+  }
+  .kn :is(.a-cols, .a-reseau) > .a-cote {
+    width: auto;
+    max-width: 656px;
+    margin-top: 0;
+  }
+  .kn .a-rang:is(.etroit, .serre) {
+    width: auto;
+    max-width: 656px;
+  }
+  .kn :is(.a-cols, .a-reseau) {
     flex-direction: column;
     align-items: stretch;
     gap: 28px;
@@ -3303,7 +3558,7 @@ body {
     padding: 0 20px;
   }
   .kn .a-avis > .w-band {
-    margin: 14px 0 0;
+    margin: 13px 0 4px;
   }
   .kn .w-corps {
     padding: 24px 20px 50px;
@@ -3373,12 +3628,66 @@ body {
   .kn .a-inv {
     padding-inline: 20px;
   }
+  .kn .w-col > .o-etat {
+    white-space: normal;
+  }
+  .kn .w-niv .choice button {
+    padding: 0 14px;
+  }
+  .kn .a-rang li {
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    padding: 14px 0;
+  }
+  .kn .a-rang .o-sch {
+    display: none;
+  }
+  .kn .a-rang li > div:not(.o-sch) {
+    flex: 1 1 60%;
+  }
+  .kn .a-relais {
+    flex: 1 0 100%;
+  }
+  .kn .a-rang .a-relais .field {
+    flex: 1;
+    width: auto;
+  }
+  .kn .a-cote {
+    padding-inline: 20px;
+  }
+  .kn .a-ch.grand :is(.thumb, img) {
+    width: 60px;
+    height: 60px;
+    font-size: 60px;
+  }
+  .kn .a-ch.grand .kn-pic {
+    height: 60px;
+    font-size: 46px;
+  }
+  .kn .a-ch.grand .tr {
+    margin: 30px 8px 0;
+  }
+  .kn .a-ch.grand small {
+    max-width: 88px;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  .kn .a-ch.grand > :is(.a-dir, em) {
+    display: none;
+  }
+  .kn .a-int > .a-ch.grand {
+    height: auto;
+  }
 }
 /* Très peu de hauteur (page agrandie, téléphone couché) : la barre s'en va avec la page. */
 @media (max-height: 480px) {
   .kn .a-barre {
     position: relative;
   }
+}
+/* Une adresse qui vise un sujet : son titre se montre sous la barre. */
+.kn.adm main [id] {
+  scroll-margin-top: 88px;
 }
 /* Contrastes élevés : le navigateur efface les ombres et les aplats, et donne sa couleur à ce qui était transparent. */
 @media (forced-colors: active) {
@@ -3395,11 +3704,51 @@ body {
   .kn .w-carte:has(:checked) > i:not(.w-ini) {
     border: 6px solid Highlight;
   }
+  /* Les champs, les listes et les groupes de boutons se dessinent d'une ombre. */
+  .kn.adm :is(input:not([type='checkbox'], [type='radio']), textarea, select, .w-puces button, .w-grille button) {
+    border: 1px solid;
+  }
+  .kn.adm :is(.faux input, [aria-invalid='true']) {
+    border-width: 3px;
+  }
+  /* Le choix en cours se lit à son fond (apps/cristal/lib/Choice.svelte) : le repère qui glisse n'existe pas ici. */
+  .kn.adm .choice.kn-group [aria-checked='true'] {
+    background: Highlight !important;
+  }
   .kn .a-barre nav [aria-current] {
     text-decoration: underline;
     text-underline-offset: 6px;
   }
   .kn .w-puces [aria-pressed='true'] {
     outline: 2px solid Highlight;
+  }
+}
+
+/* Clés : celle qui attend d'être confirmée, et les numéros de certificats d'une suspension. */
+.kn .w-alerte > div {
+  min-width: 0;
+}
+
+.kn .w-alerte p.w-num {
+  font: 400 13.5px/1.65 var(--kn-font-mono);
+  overflow-wrap: anywhere;
+}
+
+.kn .w-liste > .w-att > .act {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 0;
+}
+
+@media (max-width: 720px) {
+  .kn .w-liste > .w-att {
+    flex-wrap: wrap;
+  }
+
+  .kn .w-liste > .w-att > .act {
+    flex: 1 0 100%;
+    margin: 8px 0 0 40px;
   }
 }

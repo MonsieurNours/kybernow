@@ -1,6 +1,6 @@
 // Client de l'API kyber-admin.
 
-import { send } from './http'
+import { send, WORK_MS } from './http'
 import { t } from './i18n/index.svelte'
 import type { RecordingState } from './recording'
 
@@ -211,6 +211,8 @@ export interface ActivityEvent {
   /** Le message d'origine (`events.connected`…) et ses valeurs ; absents d'un événement d'avant la 0.3.0. */
   key?: string
   params?: Record<string, string | number>
+  /** Une précision sous la phrase. */
+  detail?: string
 }
 
 export interface Status {
@@ -231,7 +233,7 @@ export interface Status {
   activity: { live: LiveSession | null; last: LastSession | null }
   update_available: string | null
   pair_requests: PairRequest[]
-  /** Appareils ajoutés avant les rôles, à décider (page Appareils Link). */
+  /** Appareils ajoutés avant les rôles, à décider (page Accès). */
   rights_review?: number
   rights_notice?: 'damaged' | 'unread' | null
   /** Cartes réseau pour le réveil par le réseau, Ethernet d'abord (absent avant la 0.5.0). */
@@ -621,7 +623,10 @@ export interface RelayStatus {
   via_relay?: boolean
   /** Clés d'Admin à distance (Admin 0.11.8, STWIN-17 ; absent d'un Admin plus ancien) : `added`, `used` en secondes
    * Unix ; `current` faux : une clé d'un ancien relais. */
-  remote_keys?: { id: string; name: string; added: number; used: number | null; current: boolean }[]
+  remote_keys?: { id: string; name: string; added: number; used: number | null; current: boolean; detached?: boolean }[]
+  /** Les clés gardées à part (0.90) : celles qui attendent d'être confirmées, ici, avant de servir. */
+  /** `suspended` : pourquoi (`foreign`, `lost`) ; `certificates` : les numéros à montrer avant de reprendre. */
+  screen?: { suspended?: string | null; certificates?: string[]; keys: { id: string; name: string; added: number; usage: 'admin' | 'screen'; confirmed: boolean; person: string | null; code: string | null }[] }
 }
 
 /**
@@ -947,6 +952,8 @@ export const api = {
 
   /** Relu toutes les trois secondes : une réponse qui tarde compte comme un silence. */
   status: () => request<Status>('GET', '/api/status', undefined, 5000),
+  /** Ce que la Station propose aux apps ; ici, si PyroWave est possible et sinon pourquoi. */
+  streamInfo: () => request<{ pyrowave?: { available: boolean; reason?: string } }>('GET', '/api/stream/info'),
   schema: () => request<{ groups: Group[]; fields: Field[] }>('GET', '/api/schema'),
   config: () => request<{ values: FieldValue[] }>('GET', '/api/config'),
   updateConfig: (changes: Record<string, unknown>) =>
@@ -971,11 +978,12 @@ export const api = {
   audio: () => request<AudioStatus>('GET', '/api/audio'),
   pairing: () => request<Pairing>('GET', '/api/pairing'),
   update: () => request<UpdateStatus>('GET', '/api/update'),
-  updateCheck: () => request<UpdateStatus>('POST', '/api/update/check'),
+  updateCheck: () => request<UpdateStatus>('POST', '/api/update/check', undefined, 0),
   updateChannel: (channel: UpdateChannel) => request<UpdateStatus>('PUT', '/api/update', { channel }),
   /** 409 si un appareil est en session, sauf `force`. */
-  updateInstall: (force = false) => request<{ ok: boolean; version: string }>('POST', '/api/update/install', force ? { force } : undefined),
-  updateRollback: (force = false) => request<{ ok: boolean; version: string }>('POST', '/api/update/rollback', force ? { force } : undefined),
+  /** La réponse vient une fois le paquet téléchargé : aussi long que la connexion est lente. L'avis de silence, lui, veille toujours. */
+  updateInstall: (force = false) => request<{ ok: boolean; version: string }>('POST', '/api/update/install', force ? { force } : undefined, 0),
+  updateRollback: (force = false) => request<{ ok: boolean; version: string }>('POST', '/api/update/rollback', force ? { force } : undefined, 0),
   /** Redémarre la Station entière (Kyber et Admin) : 409 (`code` : `session`) si un appareil est en session, sauf `force`. */
   stationRestart: (force = false) => request<{ ok: boolean }>('POST', '/api/station/restart', force ? { force } : undefined),
   audioSettings: (settings: AudioSettings) => request<AudioStatus>('PUT', '/api/audio/settings', settings),
@@ -985,7 +993,8 @@ export const api = {
   setLaunch: (id: string, launch: Launch | null) =>
     request<{ devices: Device[] }>('PUT', `/api/devices/${encodeURIComponent(id)}/launch`, { launch }),
   /** Catalogue des apps de l'ordinateur (lu à la première demande). */
-  apps: () => request<Catalogue>('GET', '/api/apps'),
+  /** La première lecture parcourt l'ordinateur. */
+  apps: () => request<Catalogue>('GET', '/api/apps', undefined, WORK_MS),
   appsRefresh: () => request<Catalogue>('POST', '/api/apps/refresh'),
   appsBrowse: (path?: string) => request<Browse>('GET', `/api/apps/browse${path ? `?path=${encodeURIComponent(path)}` : ''}`),
   appIconUrl: (name: string) => `/api/apps/icon/${encodeURIComponent(name)}`,
@@ -1040,7 +1049,9 @@ export const api = {
   /** `server` vide : pas de relais ; adresse invalide : `400` avec le texte d'Admin. */
   setRelay: (changes: { server?: string; remote_access?: boolean; remote_admin?: boolean; direct?: boolean }) => request<RelayStatus>('PUT', '/api/relay', changes),
   /** « Ajouter une clé » : le lien d'ajout (QR code), une fois, 10 minutes ; sur le réseau seulement. */
-  addRemoteKey: () => request<{ url: string; expires: number }>('POST', '/api/relay/keys'),
+  addRemoteKey: (password: string) => request<{ url: string; expires: number }>('POST', '/api/relay/keys', { password }),
+  confirmRemoteKey: (id: string) => request<RelayStatus>('POST', `/api/relay/keys/${encodeURIComponent(id)}/confirm`),
+  resumeScreen: (password: string, certificates: string[]) => request<RelayStatus>('POST', '/api/relay/screen/resume', { password, certificates }),
   removeRemoteKey: (id: string) => request<RelayStatus>('DELETE', `/api/relay/keys/${encodeURIComponent(id)}`),
 
   // Compte KyberNow (docs/comptes.md) : session d'Admin, jamais par le relais.

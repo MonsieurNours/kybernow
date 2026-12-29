@@ -43,7 +43,7 @@ pub struct IdleSettings {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub struct Report {
     /// Depuis la dernière vraie action, en ms.
-    ms: u64,
+    pub ms: u64,
     /// L'avis dont la personne est prévenue.
     #[serde(default)]
     shown: Option<u64>,

@@ -236,6 +236,12 @@ object Journal {
         return 0
     }
 
+    /** Écrit le journal et ouvre la feuille de partage d'Android ; rien si aucune app ne peut le recevoir. */
+    suspend fun share(context: Context, title: String) {
+        val file = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { build(context) } }.getOrNull() ?: return
+        runCatching { context.startActivity(shareIntent(context, file, title)) }
+    }
+
     /** La feuille de partage d'Android, avec le fichier du journal (FileProvider). */
     fun shareIntent(context: Context, file: File, title: String): Intent {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.images", file)

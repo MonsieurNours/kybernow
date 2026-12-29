@@ -13,7 +13,10 @@
   let open = $state(true)
   let working = $state(false)
   let error = $state('')
+  /** Elle peut arriver sous un clic déjà parti : rien pendant une demi-seconde. */
+  let since = Infinity
   onMount(() => {
+    since = performance.now()
     const timer = setInterval(() => (now = Date.now() / 1000), 500)
     return () => clearInterval(timer)
   })
@@ -29,6 +32,7 @@
     if (left === 0) untrack(leave)
   })
   async function answer(accept: boolean) {
+    if (performance.now() - since < 500) return
     if (!a.id) return leave()
     working = true
     error = ''

@@ -7,6 +7,10 @@
     "invalid": "unreadable response from Admin: {error}",
     "no_request_id": "request ID missing"
   },
+  "computer_lists": {
+    "label": "List of computers",
+    "mine": "At home"
+  },
   "station_offer": {
     "update": "KyberNow Station {version} is available for this computer. About a minute.",
     "update_away": "KyberNow Station {version} is available for this computer. It will be unreachable for a few minutes while it installs.",
@@ -155,6 +159,17 @@
     "fallback_notice": "Picture in {format}: this device couldn't start {wanted}.",
     "failed_try_format": "this device can't show the picture in {formats}. Try {format} in the computer's settings (Picture, Video format)",
     "failed_try_resolution": "this device can't show the picture in {formats}. Try a lower resolution in the computer's settings (Picture, Resolution)"
+  },
+  "follow": {
+    "offer": "On this computer, changing the size takes a few seconds.",
+    "adapt": "Match the display",
+    "question": "Match the display to this window?",
+    "keep": "Keep",
+    "match": "Match",
+    "game": "The game changes resolution: it may flicker for a moment.",
+    "recording": "The current recording may stop.",
+    "guests": "Your guests will lose the picture for a few seconds.",
+    "failed": "The computer couldn’t use this size. The picture stays at {width} × {height}."
   },
   "pyrowave": {
     "lowered": "Resolution lowered to {width} × {height} to fit in {mbps} Mbit/s.",

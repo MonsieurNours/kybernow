@@ -6,7 +6,7 @@ Une session oubliée ne garde pas l'ordinateur occupé : après 15, 30 ou 60 min
 
 ## Ce que l'on voit
 
-- **Le réglage** « Sessions inactives » (Jamais, 15, 30, 60 min), dans Admin (Système) et pour un appareil de confiance ([droits.md](droits.md), `PUT /api/computer/idle`). Il vaut tout de suite, session en cours comprise.
+- **Le réglage** « Sessions inactives » (Jamais, 15, 30, 60 min), dans Admin (Sécurité) et pour un appareil de confiance ([droits.md](droits.md), `PUT /api/computer/idle`). Il vaut tout de suite, session en cours comprise.
 - **L'avis**, au centre de l'image, deux minutes avant la fin : « Vous êtes toujours là ? », le temps qui reste, « Rester ». **N'importe quelle vraie action le lève**, sur la session comme dans sa barre : « Rester » est là pour qui cherche quoi faire.
 - **La fin** dit pourquoi : « Session fermée après 30 minutes sans activité. », avec « Revenir ». Jamais le texte d'une panne, ni celui d'un hôte qui coupe.
 
@@ -90,6 +90,6 @@ Le fil d'Admin le dit : « Session de {appareil} fermée après 30 min sans acti
 
 - **App Windows** : `ui/desk.rs` (`ask_idle`), `session/desk.svelte.ts` (`idling`). La question se pose sur la session regardée, clavier et manettes laissés à l'ordinateur ; derrière une autre app, une notification et le bouton de la barre des tâches qui clignote.
 
-**Où en sont les apps** : le client web et l'app Windows montrent l'avis. Les autres ont tout ce qu'il faut et le montreront avec leur nouvel écran de session ; d'ici là, elles ne disent rien et leur session n'est jamais fermée.
+**Où en sont les apps** : le client web, l'app Mac et l'app Windows montrent l'avis. Les autres ont tout ce qu'il faut et le montreront avec leur nouvel écran de session ; d'ici là, elles ne disent rien et leur session n'est jamais fermée.
 
 Essais : horloges simulées dans `idle.rs` (Station), `idle_tests.rs` (par les vraies routes), `presence.rs` et `session.rs` (cœur), `presence.test.ts` et `idle.test.ts` (client web). À faire sur de vrais appareils : [ROADMAP.md](../ROADMAP.md).

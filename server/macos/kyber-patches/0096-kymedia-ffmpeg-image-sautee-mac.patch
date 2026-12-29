@@ -1,0 +1,654 @@
+diff --git a/subprojects/ffmpeg.wrap b/subprojects/ffmpeg.wrap
+index 15604cd..dad4e65 100644
+--- a/subprojects/ffmpeg.wrap
++++ b/subprojects/ffmpeg.wrap
+@@ -59,7 +59,8 @@ diff_files =
+   ffmpeg/patches/0023-avcodec-debit-en-direct.patch,
+   ffmpeg/patches/0030-avcodec-kybernow-vbv.patch,
+   ffmpeg/patches/0031-avcodec-videotoolboxenc-hdr10-metadata.patch,
+-  ffmpeg/patches/0060-avcodec-reprise-sans-image-cle.patch
++  ffmpeg/patches/0060-avcodec-reprise-sans-image-cle.patch,
++  ffmpeg/patches/0061-avcodec-videotoolboxenc-image-sautee.patch
+ 
+ [provide]
+ dependency_names = libavcodec, libavformat, libavutil, libswresample, libswscale, libavfilter, libavdevice
+diff --git a/subprojects/packagefiles/ffmpeg/patches/0061-avcodec-videotoolboxenc-image-sautee.patch b/subprojects/packagefiles/ffmpeg/patches/0061-avcodec-videotoolboxenc-image-sautee.patch
+new file mode 100644
+index 0000000..09fa3c2
+--- /dev/null
++++ b/subprojects/packagefiles/ffmpeg/patches/0061-avcodec-videotoolboxenc-image-sautee.patch
+@@ -0,0 +1,634 @@
++From: KyberNow
++Subject: [PATCH] avcodec/videotoolboxenc: a dropped frame no longer stops the encoder
++
++VideoToolbox may drop a frame to hold DataRateLimits: its callback then
++comes without a sample buffer. It returned without a word, while
++vtenc_q_pop() (0023, blocking) waited without end for that frame's packet.
++A dropped frame now counts as out and wakes the encoding thread. The next
++one is a keyframe: the session predicts from the frame it dropped. For a
++minute, DataRateLimits is widened, so that the session drops nothing more,
++and frames are left out before they are encoded to hold the bitrate.
++"left_out" tells the caller. An error wakes the waiting thread too, and a
++session that says nothing for 3 s is an error: for a frame, for a flush and
++when it closes. It then keeps what it still uses, and its callback no longer
++reaches the encoder (VTLink). KyberNow, docs/kyber-changes.md (Mac 0096).
++---
++diff --git a/libavcodec/videotoolboxenc.c b/libavcodec/videotoolboxenc.c
++index 5474ba4..23eef8c 100644
++--- a/libavcodec/videotoolboxenc.c
+++++ b/libavcodec/videotoolboxenc.c
++@@ -21,8 +21,11 @@
++ #include <Availability.h>
++ #include <CoreMedia/CoreMedia.h>
++ #include <CoreVideo/CoreVideo.h>
+++#include <dispatch/dispatch.h>
++ #include <dlfcn.h>
+++#include <errno.h>
++ #include <pthread.h>
+++#include <stdatomic.h>
++ #include <TargetConditionals.h>
++ #include <VideoToolbox/VideoToolbox.h>
++ 
++@@ -238,6 +241,25 @@ typedef struct ExtraSEI {
++   size_t size;
++ } ExtraSEI;
++ 
+++/* KyberNow: the longest wait for a frame given to the session, for a flush
+++ * and for its end. A session that says nothing for that long is stuck: an
+++ * error, for the caller to open another one, instead of a wait without end. */
+++#define VT_WAIT_MAX_NS (3 * NSEC_PER_SEC)
+++
+++/* KyberNow: the session dropped a frame to hold DataRateLimits. For a minute
+++ * (VT_TIGHT_US, counted again from each frame left out), DataRateLimits lets
+++ * through VT_TIGHT_PEAK times the rate control buffer (twice as much at each
+++ * new drop, up to VT_TIGHT_PEAK_MAX), so that the session drops nothing
+++ * more, and vtenc_skip() holds the rate in its place, by leaving frames out
+++ * before they are encoded, while more than VT_TIGHT_OWED_US of it (or the
+++ * rate control buffer) is still to be sent: at most VT_TIGHT_WAIT_US without
+++ * a frame. */
+++#define VT_TIGHT_US       (60 * INT64_C(1000000))
+++#define VT_TIGHT_PEAK     4
+++#define VT_TIGHT_PEAK_MAX 32
+++#define VT_TIGHT_OWED_US  INT64_C(100000)
+++#define VT_TIGHT_WAIT_US  INT64_C(500000)
+++
++ /* KyberNow: repair of a receiver's loss without a keyframe (ref_* options).
++  * The long-term references remembered, and how a repair was met (same
++  * values as NVENC's ref_method). */
++@@ -248,7 +270,18 @@ enum {
++     VT_REF_KEYFRAME   = 3,
++ };
++ 
+++/* KyberNow: what the output callback goes through to reach the encoder. A
+++ * stuck session outlives the encoder (vtenc_finish()) and may still call
+++ * back: it then finds avctx cleared. Held by the encoder and by each frame
+++ * given to the session. */
+++typedef struct VTLink {
+++    pthread_mutex_t lock; /* held for the whole callback */
+++    AVCodecContext *avctx;
+++    atomic_int refs;
+++} VTLink;
+++
++ typedef struct BufNode {
+++    VTLink *link;
++     CMSampleBufferRef cm_buffer;
++     ExtraSEI sei;
++     AVBufferRef *frame_buf;
++@@ -330,8 +363,50 @@ typedef struct VTEncContext {
++     /* KyberNow: average bitrate given to the session, to follow
++      * avctx->bit_rate changed while encoding. */
++     int64_t applied_bit_rate;
+++
+++    /* KyberNow: frames the session dropped to hold DataRateLimits: no packet
+++     * comes for them (vtenc_q_drop()). redo_key: the frames after a dropped
+++     * one depend on it all the same, so the next one must be a keyframe.
+++     * Both under lock, written by the output callback. left_out counts them
+++     * for the caller, with those of vtenc_skip(): it knows that way that the
+++     * last image is not out. */
+++    int dropped;
+++    int redo_key;
+++    int left_out;
+++    /* KyberNow: vtenc_skip(). skipped, tight_drops: frames left out before
+++     * the encoder, and the drops already answered; tight_until: when to go
+++     * back to the usual limits (clock of the frames, 0: there already);
+++     * peak: DataRateLimits holds this many times the buffer (0 or 1: once);
+++     * owed: bits out that the bitrate has not had the time to send, at
+++     * owed_at. */
+++    int skipped;
+++    int tight_drops;
+++    int peak;
+++    int64_t tight_until;
+++    int64_t owed;
+++    int64_t owed_at;
+++
+++    VTLink *link; /* KyberNow */
+++    int stuck;    /* KyberNow: the session no longer answers */
++ } VTEncContext;
++ 
+++static void vtenc_link_unref(VTLink **plink)
+++{
+++    VTLink *link = *plink;
+++
+++    *plink = NULL;
+++    if (link && atomic_fetch_sub(&link->refs, 1) == 1) {
+++        pthread_mutex_destroy(&link->lock);
+++        av_free(link);
+++    }
+++}
+++
+++static VTLink *vtenc_link_ref(VTLink *link)
+++{
+++    atomic_fetch_add(&link->refs, 1);
+++    return link;
+++}
+++
++ static void vtenc_free_buf_node(BufNode *info)
++ {
++     if (!info)
++@@ -341,9 +416,90 @@ static void vtenc_free_buf_node(BufNode *info)
++     if (info->cm_buffer)
++         CFRelease(info->cm_buffer);
++     av_buffer_unref(&info->frame_buf);
+++    vtenc_link_unref(&info->link);
++     av_free(info);
++ }
++ 
+++/* KyberNow: VTCompressionSessionCompleteFrames(), then the end of the session
+++ * when `last`, on a thread of their own: neither has a time limit. */
+++typedef struct VTFinish {
+++    VTCompressionSessionRef session;
+++    dispatch_semaphore_t done;
+++    OSStatus status;
+++    bool last;
+++    atomic_int refs;
+++} VTFinish;
+++
+++static void vtenc_finish_unref(VTFinish *f)
+++{
+++    if (atomic_fetch_sub(&f->refs, 1) != 1)
+++        return;
+++    dispatch_release(f->done);
+++    av_free(f);
+++}
+++
+++static void *vtenc_finish_thread(void *arg)
+++{
+++    VTFinish *f = arg;
+++
+++    f->status = VTCompressionSessionCompleteFrames(f->session, kCMTimeIndefinite);
+++    if (f->last)
+++        VTCompressionSessionInvalidate(f->session);
+++    CFRelease(f->session);
+++    dispatch_semaphore_signal(f->done);
+++    vtenc_finish_unref(f);
+++    return NULL;
+++}
+++
+++/* KyberNow: waits for the frames given to the session, VT_WAIT_MAX_NS at
+++ * most (not at all once it is known to be stuck). With `last`, the session is
+++ * handed over: whatever it still uses is freed by the thread above when it
+++ * answers, never before. Returns an AVERROR when it did not answer. */
+++static int vtenc_finish(VTEncContext *vtctx, bool last)
+++{
+++    VTFinish *f = av_mallocz(sizeof(*f));
+++    pthread_attr_t attr;
+++    pthread_t thread;
+++    int ret;
+++
+++    if (!f || !(f->done = dispatch_semaphore_create(0))) {
+++        av_free(f);
+++        return AVERROR(ENOMEM);
+++    }
+++    atomic_init(&f->refs, 2);
+++    f->last    = last;
+++    f->session = (VTCompressionSessionRef)CFRetain(vtctx->session);
+++
+++    pthread_attr_init(&attr);
+++    pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+++    ret = pthread_create(&thread, &attr, vtenc_finish_thread, f);
+++    pthread_attr_destroy(&attr);
+++    if (ret) {
+++        CFRelease(f->session);
+++        vtenc_finish_unref(f);
+++        vtenc_finish_unref(f);
+++        return AVERROR(ret);
+++    }
+++    if (last) {
+++        CFRelease(vtctx->session);
+++        vtctx->session = NULL;
+++    }
+++
+++    if (dispatch_semaphore_wait(f->done, vtctx->stuck ? DISPATCH_TIME_NOW :
+++                                         dispatch_time(DISPATCH_TIME_NOW, VT_WAIT_MAX_NS))) {
+++        if (!vtctx->stuck)
+++            av_log(vtctx, AV_LOG_ERROR, "The encoder does not finish, %d s\n",
+++                   (int)(VT_WAIT_MAX_NS / NSEC_PER_SEC));
+++        vtctx->stuck = 1;
+++        ret = AVERROR_EXTERNAL;
+++    } else if (f->status) {
+++        av_log(vtctx, AV_LOG_ERROR, "Error flushing frames: %d\n", (int)f->status);
+++        ret = AVERROR_EXTERNAL;
+++    }
+++    vtenc_finish_unref(f);
+++    return ret;
+++}
+++
++ static int vt_dump_encoder(AVCodecContext *avctx)
++ {
++     VTEncContext *vtctx = avctx->priv_data;
++@@ -415,6 +571,8 @@ static void set_async_error(VTEncContext *vtctx, int err)
++         info = next;
++     }
++ 
+++    /* KyberNow: vtenc_q_pop() may be waiting for the frame that failed. */
+++    pthread_cond_signal(&vtctx->cv_sample_sent);
++     pthread_mutex_unlock(&vtctx->lock);
++ }
++ 
++@@ -454,6 +612,7 @@ static void vtenc_reset(VTEncContext *vtctx)
++ static int vtenc_q_pop(VTEncContext *vtctx, bool wait, CMSampleBufferRef *buf, ExtraSEI *sei)
++ {
++     BufNode *info;
+++    bool pending = false;
++ 
++     pthread_mutex_lock(&vtctx->lock);
++ 
++@@ -472,14 +631,31 @@ static int vtenc_q_pop(VTEncContext *vtctx, bool wait, CMSampleBufferRef *buf, E
++     if (vtctx->frame_ct_in && (vtctx->frame_ct_in - 1 == vtctx->frame_ct_out)) {
++         // If we have no pending frames, switch to blocking mode
++         av_log(vtctx, AV_LOG_DEBUG, "Waiting blocking for packet\n");
++-        wait = true;
+++        wait = pending = true;
++     } else {
++         av_log(vtctx, AV_LOG_DEBUG, "Count in %lld out %lld\n",
++             vtctx->frame_ct_in, vtctx->frame_ct_out);
++     }
++ 
++-    while (!vtctx->q_head && !vtctx->async_error && wait && !vtctx->flushing) {
++-        pthread_cond_wait(&vtctx->cv_sample_sent, &vtctx->lock);
+++    /* KyberNow: the frame waited for may be dropped (vtenc_q_drop(): nothing
+++     * is pending any more), fail (set_async_error()), or never come back. */
+++    while (!vtctx->q_head && !vtctx->async_error && wait && !vtctx->flushing &&
+++           !(pending && vtctx->frame_ct_in == vtctx->frame_ct_out)) {
+++        const struct timespec max = { VT_WAIT_MAX_NS / NSEC_PER_SEC, VT_WAIT_MAX_NS % NSEC_PER_SEC };
+++        if (pthread_cond_timedwait_relative_np(&vtctx->cv_sample_sent, &vtctx->lock, &max) == ETIMEDOUT &&
+++            !vtctx->q_head && !vtctx->async_error &&
+++            !(pending && vtctx->frame_ct_in == vtctx->frame_ct_out)) {
+++            av_log(vtctx, AV_LOG_ERROR, "No answer from the encoder in %d s\n",
+++                   (int)(VT_WAIT_MAX_NS / NSEC_PER_SEC));
+++            vtctx->async_error = AVERROR_EXTERNAL;
+++            vtctx->stuck = 1;
+++        }
+++    }
+++
+++    if (vtctx->async_error) {
+++        pthread_mutex_unlock(&vtctx->lock);
+++        *buf = NULL;
+++        return vtctx->async_error;
++     }
++ 
++     if (!vtctx->q_head) {
++@@ -524,6 +700,24 @@ static void vtenc_q_push(VTEncContext *vtctx, BufNode *info)
++     pthread_mutex_unlock(&vtctx->lock);
++ }
++ 
+++/* KyberNow: the session dropped this frame (output callback without a
+++ * buffer): it counts as out, without a packet, and the encoding thread that
+++ * waits for it (vtenc_q_pop()) goes on. The session encoded it before
+++ * dropping it, and predicts the next frames from it: without a keyframe,
+++ * the decoder would build on another image (no error, a blurred picture
+++ * until the next keyframe). */
+++static void vtenc_q_drop(VTEncContext *vtctx, BufNode *info)
+++{
+++    pthread_mutex_lock(&vtctx->lock);
+++    vtctx->frame_ct_out++;
+++    vtctx->dropped++;
+++    vtctx->redo_key = 1;
+++    pthread_cond_signal(&vtctx->cv_sample_sent);
+++    pthread_mutex_unlock(&vtctx->lock);
+++
+++    vtenc_free_buf_node(info);
+++}
+++
++ static int count_nalus(size_t length_code_size,
++                        CMSampleBufferRef sample_buffer,
++                        int *count)
++@@ -785,16 +979,14 @@ static int set_extradata(AVCodecContext *avctx, CMSampleBufferRef sample_buffer)
++     return 0;
++ }
++ 
++-static void vtenc_output_callback(
++-    void *ctx,
++-    void *sourceFrameCtx,
+++static void vtenc_output(
+++    AVCodecContext *avctx,
+++    BufNode *info,
++     OSStatus status,
++     VTEncodeInfoFlags flags,
++     CMSampleBufferRef sample_buffer)
++ {
++-    AVCodecContext *avctx = ctx;
++-    VTEncContext   *vtctx = avctx->priv_data;
++-    BufNode *info = sourceFrameCtx;
+++    VTEncContext *vtctx = avctx->priv_data;
++ 
++     av_log(avctx, AV_LOG_DEBUG, "vtenc_output_callback called\n");
++     CMTime pts = CMSampleBufferGetPresentationTimeStamp(sample_buffer);
++@@ -815,6 +1007,8 @@ static void vtenc_output_callback(
++     }
++ 
++     if (!sample_buffer) {
+++        av_log(avctx, AV_LOG_DEBUG, "Frame dropped by the encoder (flags %u)\n", (unsigned)flags);
+++        vtenc_q_drop(vtctx, info);
++         return;
++     }
++ 
++@@ -834,6 +1028,26 @@ static void vtenc_output_callback(
++     vtenc_q_push(vtctx, info);
++ }
++ 
+++/* KyberNow: a session that outlived the encoder has nobody to answer to. */
+++static void vtenc_output_callback(
+++    void *ctx,
+++    void *sourceFrameCtx,
+++    OSStatus status,
+++    VTEncodeInfoFlags flags,
+++    CMSampleBufferRef sample_buffer)
+++{
+++    BufNode *info = sourceFrameCtx;
+++    VTLink *link = vtenc_link_ref(info->link);
+++
+++    pthread_mutex_lock(&link->lock);
+++    if (link->avctx)
+++        vtenc_output(link->avctx, info, status, flags, sample_buffer);
+++    else
+++        vtenc_free_buf_node(info);
+++    pthread_mutex_unlock(&link->lock);
+++    vtenc_link_unref(&link);
+++}
+++
++ static int get_length_code_size(
++     AVCodecContext    *avctx,
++     CMSampleBufferRef sample_buffer,
++@@ -1248,7 +1462,7 @@ static OSStatus kn_vtenc_set_rate_window(AVCodecContext *avctx, VTEncContext *vt
++         (vtctx->codec_id != AV_CODEC_ID_H264 && vtctx->codec_id != AV_CODEC_ID_HEVC))
++         return 0;
++ 
++-    bytes   = FFMAX(avctx->rc_buffer_size / 8, 1);
+++    bytes   = FFMAX(avctx->rc_buffer_size / 8, 1) * FFMAX(vtctx->peak, 1);
++     seconds = (double)avctx->rc_buffer_size / avctx->rc_max_rate;
++     nums[0] = CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt64Type, &bytes);
++     nums[1] = CFNumberCreate(kCFAllocatorDefault, kCFNumberFloat64Type, &seconds);
++@@ -1369,7 +1583,7 @@ static int vtenc_create_encoder(AVCodecContext   *avctx,
++                                             pixel_buffer_info,
++                                             kCFAllocatorDefault,
++                                             vtenc_output_callback,
++-                                            avctx,
+++                                            NULL, /* KyberNow: BufNode.link */
++                                             session);
++ 
++     if (status || !vtctx->session) {
++@@ -2005,6 +2219,14 @@ static av_cold int vtenc_init(AVCodecContext *avctx)
++     pthread_mutex_init(&vtctx->lock, NULL);
++     pthread_cond_init(&vtctx->cv_sample_sent, NULL);
++ 
+++    /* KyberNow */
+++    vtctx->link = av_mallocz(sizeof(*vtctx->link));
+++    if (!vtctx->link)
+++        return AVERROR(ENOMEM);
+++    pthread_mutex_init(&vtctx->link->lock, NULL);
+++    atomic_init(&vtctx->link->refs, 1);
+++    vtctx->link->avctx = avctx;
+++
++     vtctx->frame = av_frame_alloc();
++     if (!vtctx->frame)
++         return AVERROR(ENOMEM);
++@@ -2792,12 +3014,20 @@ static int create_encoder_dict_h264(AVCodecContext *avctx,
++                                     const AVFrame *frame,
++                                     CFDictionaryRef* dict_out)
++ {
+++    VTEncContext *vtctx = avctx->priv_data;
++     CFDictionaryRef dict = NULL;
++     const void *keys[3];
++     const void *vals[3];
++     int n = 0, force_key = frame->pict_type == AV_PICTURE_TYPE_I, refresh = 0;
+++    CFArrayRef acks;
+++
+++    /* KyberNow: the frame before was dropped (vtenc_q_drop()). */
+++    pthread_mutex_lock(&vtctx->lock);
+++    force_key |= vtctx->redo_key;
+++    vtctx->redo_key = 0;
+++    pthread_mutex_unlock(&vtctx->lock);
++     /* KyberNow: a repair asked for (long-term reference, else keyframe). */
++-    CFArrayRef acks = vtenc_ref_before_frame(avctx, &force_key, &refresh);
+++    acks = vtenc_ref_before_frame(avctx, &force_key, &refresh);
++ 
++     if (force_key) {
++         keys[n] = kVTEncodeFrameOptionKey_ForceKeyFrame;
++@@ -2840,6 +3070,7 @@ static int vtenc_send_frame(AVCodecContext *avctx,
++ 
++     if (!node)
++         return AVERROR(ENOMEM);
+++    node->link = vtenc_link_ref(vtctx->link); /* KyberNow */
++ 
++     /* KyberNow: the caller changed avctx->bit_rate while encoding. The
++      * session only read it when it was created; AverageBitRate can change
++@@ -2925,6 +3156,53 @@ out:
++     return status;
++ }
++ 
+++/* KyberNow: whether this frame must be left out to hold the bitrate. Only
+++ * after the session dropped one (vtenc_q_drop()): a large picture at a low
+++ * bitrate, a dense page that scrolls in 4K at 10 Mbit/s for instance, does
+++ * not always fit in DataRateLimits. Each frame the session drops costs a
+++ * keyframe, which weighs more, and has the next ones dropped; a frame that
+++ * it never saw costs nothing. So the limits are widened, and frames are
+++ * left out here while too much is still to be sent. Never a keyframe or a
+++ * repair. */
+++static int vtenc_skip(AVCodecContext *avctx, VTEncContext *vtctx, const AVFrame *frame)
+++{
+++    int64_t now, room, rate = avctx->rc_max_rate;
+++    int dropped, key;
+++
+++    if (!avctx->kn_vbv_frames || rate <= 0 || frame->pts == AV_NOPTS_VALUE)
+++        return 0;
+++    /* The clock of the frames, as the session's rate control. */
+++    now = av_rescale_q(frame->pts, avctx->time_base, AV_TIME_BASE_Q);
+++    pthread_mutex_lock(&vtctx->lock);
+++    dropped = vtctx->dropped;
+++    key     = vtctx->redo_key;
+++    pthread_mutex_unlock(&vtctx->lock);
+++
+++    room           = FFMAX(avctx->rc_buffer_size, av_rescale(VT_TIGHT_OWED_US, rate, 1000000));
+++    vtctx->owed    = av_clip64(vtctx->owed - av_rescale(FFMAX(now - vtctx->owed_at, 0), rate, 1000000), 0,
+++                               room + av_rescale(VT_TIGHT_WAIT_US, rate, 1000000));
+++    vtctx->owed_at = now;
+++
+++    if (dropped != vtctx->tight_drops) {
+++        vtctx->tight_drops = dropped;
+++        vtctx->tight_until = now + VT_TIGHT_US;
+++        if (vtctx->peak < VT_TIGHT_PEAK_MAX) {
+++            vtctx->peak = FFMAX(2 * vtctx->peak, VT_TIGHT_PEAK);
+++            kn_vtenc_set_rate_window(avctx, vtctx);
+++        }
+++    } else if (vtctx->tight_until && now >= vtctx->tight_until) {
+++        vtctx->tight_until = 0;
+++        vtctx->peak        = 0;
+++        kn_vtenc_set_rate_window(avctx, vtctx);
+++    }
+++    if (!vtctx->tight_until || vtctx->owed <= room ||
+++        key || frame->pict_type == AV_PICTURE_TYPE_I || vtctx->ref_recover != AV_NOPTS_VALUE)
+++        return 0;
+++    vtctx->tight_until = now + VT_TIGHT_US;
+++    vtctx->skipped++;
+++    return 1;
+++}
+++
++ static av_cold int vtenc_frame(
++     AVCodecContext *avctx,
++     AVPacket       *pkt,
++@@ -2937,6 +3215,12 @@ static av_cold int vtenc_frame(
++     CMSampleBufferRef buf = NULL;
++     ExtraSEI sei = {0};
++ 
+++    /* KyberNow: left out, no packet for this one. */
+++    if (frame && vtenc_skip(avctx, vtctx, frame)) {
+++        vtctx->left_out = vtctx->dropped + vtctx->skipped;
+++        *got_packet = 0;
+++        return 0;
+++    }
++     if (frame) {
++         status = vtenc_send_frame(avctx, vtctx, frame);
++ 
++@@ -2955,14 +3239,9 @@ static av_cold int vtenc_frame(
++     } else if(!vtctx->flushing) {
++         vtctx->flushing = true;
++ 
++-        status = VTCompressionSessionCompleteFrames(vtctx->session,
++-                                                    kCMTimeIndefinite);
++-
++-        if (status) {
++-            av_log(avctx, AV_LOG_ERROR, "Error flushing frames: %d\n", status);
++-            status = AVERROR_EXTERNAL;
+++        status = vtenc_finish(vtctx, false); /* KyberNow */
+++        if (status)
++             goto end_nopkt;
++-        }
++     }
++ 
++     *got_packet = 0;
++@@ -2973,6 +3252,7 @@ static av_cold int vtenc_frame(
++     }
++ 
++     status = vtenc_q_pop(vtctx, !frame, &buf, &sei);
+++    vtctx->left_out = vtctx->dropped + vtctx->skipped; /* KyberNow */
++     if (status) goto end_nopkt;
++     if (!buf)   goto end_nopkt;
++ 
++@@ -2980,6 +3260,7 @@ static av_cold int vtenc_frame(
++     av_free(sei.data);
++     CFRelease(buf);
++     if (status) goto end_nopkt;
+++    vtctx->owed += pkt->size * INT64_C(8); /* KyberNow: vtenc_skip() */
++ 
++     *got_packet = 1;
++     return 0;
++@@ -3006,7 +3287,9 @@ static int ff_vtenc_receive_packet(AVCodecContext *avctx, AVPacket *packet)
++     if (ret < 0 && ret != AVERROR_EOF && ret != AVERROR(EAGAIN))
++         return ret;
++ 
++-    if (frame && frame->buf[0]) {
+++    if (frame && frame->buf[0] && vtenc_skip(avctx, vtctx, frame)) {
+++        av_frame_unref(frame); /* KyberNow: left out, no packet for this one */
+++    } else if (frame && frame->buf[0]) {
++         ret = vtenc_send_frame(avctx, vtctx, frame);
++         if (ret < 0 && ret != AVERROR(EAGAIN))
++             return ret;
++@@ -3022,14 +3305,13 @@ static int ff_vtenc_receive_packet(AVCodecContext *avctx, AVPacket *packet)
++     }
++ 
++     if (avctx->internal->draining) {
++-        status = VTCompressionSessionCompleteFrames(vtctx->session, kCMTimeIndefinite);
++-        if (status) {
++-            av_log(avctx, AV_LOG_ERROR, "Error flushing frames: %d\n", status);
++-            return AVERROR_EXTERNAL;
++-        }
+++        ret = vtenc_finish(vtctx, false); /* KyberNow */
+++        if (ret < 0)
+++            return ret;
++     }
++ 
++     status = vtenc_q_pop(vtctx, false, &sampleBuffer, &sei);
+++    vtctx->left_out = vtctx->dropped + vtctx->skipped; /* KyberNow */
++     if (status)
++         return AVERROR_EXTERNAL;
++     else if (!sampleBuffer)
++@@ -3040,6 +3322,7 @@ static int ff_vtenc_receive_packet(AVCodecContext *avctx, AVPacket *packet)
++     CFRelease(sampleBuffer);
++     if (status < 0)
++         return status;
+++    vtctx->owed += packet->size * INT64_C(8); /* KyberNow: vtenc_skip() */
++ 
++     return 0;
++ }
++@@ -3061,6 +3344,7 @@ static int vtenc_populate_extradata(AVCodecContext   *avctx,
++ 
++     if (!node)
++         return AVERROR(ENOMEM);
+++    node->link = vtenc_link_ref(vtctx->link); /* KyberNow */
++ 
++     status = vtenc_create_encoder(avctx,
++                                   codec_type,
++@@ -3110,13 +3394,9 @@ static int vtenc_populate_extradata(AVCodecContext   *avctx,
++     node = NULL;
++ 
++     //Populates extradata - output frames are flushed and param sets are available.
++-    status = VTCompressionSessionCompleteFrames(vtctx->session,
++-                                                kCMTimeIndefinite);
++-
++-    if (status) {
++-        status = AVERROR_EXTERNAL;
+++    status = vtenc_finish(vtctx, false); /* KyberNow */
+++    if (status)
++         goto pe_cleanup;
++-    }
++ 
++     status = vtenc_q_pop(vtctx, 0, &buf, NULL);
++     if (status) {
++@@ -3124,6 +3404,12 @@ static int vtenc_populate_extradata(AVCodecContext   *avctx,
++         goto pe_cleanup;
++     }
++ 
+++    /* KyberNow: this frame too could be dropped. */
+++    if (!buf) {
+++        av_log(avctx, AV_LOG_ERROR, "No frame for extradata\n");
+++        status = AVERROR_EXTERNAL;
+++        goto pe_cleanup;
+++    }
++     CFRelease(buf);
++ 
++ 
++@@ -3139,6 +3425,8 @@ pe_cleanup:
++     }
++ 
++     vtctx->frame_ct_out = 0;
+++    vtctx->dropped = 0;
+++    vtctx->redo_key = 0;
++ 
++     av_assert0(status != 0 || (avctx->extradata && avctx->extradata_size > 0));
++     if (!status)
++@@ -3153,14 +3441,16 @@ static av_cold int vtenc_close(AVCodecContext *avctx)
++ 
++     av_frame_free(&vtctx->frame);
++ 
++-    if(!vtctx->session) {
++-        pthread_cond_destroy(&vtctx->cv_sample_sent);
++-        pthread_mutex_destroy(&vtctx->lock);
++-        return 0;
+++    /* KyberNow: a wait with a limit. After it, a session still busy keeps
+++     * what it uses, and its callback no longer reaches this encoder. */
+++    if (vtctx->session)
+++        vtenc_finish(vtctx, true);
+++    if (vtctx->link) {
+++        pthread_mutex_lock(&vtctx->link->lock);
+++        vtctx->link->avctx = NULL;
+++        pthread_mutex_unlock(&vtctx->link->lock);
+++        vtenc_link_unref(&vtctx->link);
++     }
++-
++-    VTCompressionSessionCompleteFrames(vtctx->session,
++-                                       kCMTimeIndefinite);
++     clear_frame_queue(vtctx);
++     pthread_cond_destroy(&vtctx->cv_sample_sent);
++     pthread_mutex_destroy(&vtctx->lock);
++@@ -3249,7 +3539,9 @@ static const enum AVPixelFormat prores_pix_fmts[] = {
++     { "ref_method", "How the last repair was made: 0 none, 2 long-term reference, 3 keyframe", \
++         OFFSET(ref_method), AV_OPT_TYPE_INT, { .i64 = 0 }, 0, 3, VE | AV_OPT_FLAG_EXPORT | AV_OPT_FLAG_READONLY }, \
++     { "ref_bound", "Newest pts the repairing frame may depend on", \
++-        OFFSET(ref_bound), AV_OPT_TYPE_INT64, { .i64 = AV_NOPTS_VALUE }, INT64_MIN, INT64_MAX, VE | AV_OPT_FLAG_EXPORT | AV_OPT_FLAG_READONLY },
+++        OFFSET(ref_bound), AV_OPT_TYPE_INT64, { .i64 = AV_NOPTS_VALUE }, INT64_MIN, INT64_MAX, VE | AV_OPT_FLAG_EXPORT | AV_OPT_FLAG_READONLY }, \
+++    { "left_out", "Frames dropped or left out to hold the bitrate, without a packet", \
+++        OFFSET(left_out), AV_OPT_TYPE_INT, { .i64 = 0 }, 0, INT_MAX, VE | AV_OPT_FLAG_EXPORT | AV_OPT_FLAG_READONLY },
++ 
++ static const AVCodecHWConfigInternal *const vt_encode_hw_configs[] = {
++         HW_CONFIG_ENCODER_FRAMES(VIDEOTOOLBOX, VIDEOTOOLBOX),

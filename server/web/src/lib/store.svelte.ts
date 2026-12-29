@@ -8,8 +8,6 @@ import { NetworkError } from './http'
 export const app = $state({
   status: null as Status | null,
   toast: null as { kind: 'ok' | 'error'; text: string } | null,
-  /** Section demandée dans l'espace en cours (#/systeme/journaux → « journaux »). */
-  section: '',
 })
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined
@@ -100,14 +98,16 @@ export function value<T = unknown>(id: string): T {
   return (kyber.values[id]?.value ?? field(id)?.default) as T
 }
 
-/** Enregistre aussitôt un ou plusieurs réglages de Kyber ; un redémarrage les applique. */
-export async function setValues(changes: Record<string, unknown>, message = t('store.saved')) {
+/** Enregistre aussitôt un ou plusieurs réglages de Kyber ; un redémarrage les applique. Faux : refusé, et c'est dit. */
+export async function setValues(changes: Record<string, unknown>, message = t('store.saved')): Promise<boolean> {
   try {
     const res = await api.updateConfig(changes)
     kyber.values = Object.fromEntries(res.values.map((v) => [v.id, v]))
     markRestartPending()
     notify('ok', message)
+    return true
   } catch (e) {
     notify('error', errorText(e))
+    return false
   }
 }

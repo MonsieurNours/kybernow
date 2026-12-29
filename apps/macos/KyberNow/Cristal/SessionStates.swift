@@ -201,6 +201,10 @@ struct SessionDialog: View {
     let text: String
     /// Ce qui se fait en ce moment : « Reconnexion… ».
     var status: String?
+    /// Un compte à rebours, sous le texte.
+    var extra: AnyView?
+    /// Entrée et Échap répondent ; pas quand l'image garde le clavier.
+    var keys = true
     let actions: [NoticeAction]
     @Environment(\.kn) private var kn
 
@@ -213,10 +217,11 @@ struct SessionDialog: View {
             KNText(title, .custom(23.25, weight: 640, width: 112, leading: 1.06, tracking: -0.02), wrap: .balance).accessibilityAddTraits(.isHeader)
             if !text.isEmpty { KNText(text, .custom(15, leading: 1.35), color: SessionInk.quiet).padding(.top, 9) }
             if let status { KNText(status, .custom(15, weight: 560, leading: 1.35)).padding(.top, 9).accessibilityAddTraits(.updatesFrequently) }
+            if let extra { extra }
             HStack(spacing: 7.5) {
                 ForEach(actions) { a in
                     PanelButton(title: a.title, kind: a.primary ? .primary : .outline, ringed: a.primary, action: a.run)
-                        .keyboardShortcut(a.primary ? .defaultAction : .cancelAction)
+                        .keyboardShortcut(!keys ? nil : a.primary ? .defaultAction : .cancelAction)
                         // À la manette, on part du choix principal, jamais de celui qui quitte.
                         .environment(\.knDeckAside, !a.primary && actions.contains(where: \.primary))
                 }
@@ -233,7 +238,7 @@ struct SessionDialog: View {
         .clipShape(Self.shape)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: title))
-        .accessibilityAddTraits(.isModal)
+        .accessibilityAddTraits(keys ? .isModal : [])
     }
 }
 
