@@ -18,15 +18,15 @@ fn states(fr: bool) -> Vec<(&'static str, State, Option<Confirm>, &'static str)>
     let w = |a: &str, b: &str| if fr { a.to_string() } else { b.to_string() };
     let image = |n: &str| Some(format!("/maquette/v-{n}.webp"));
     let station = || Some(Station { busy: None, update: Some("0.91".into()) });
-    let pc = Computer { id: "pc".into(), name: w("PC du bureau", "Office PC"), online: Some(true), profile: "jeu".into(), station: station(), picture: image("jeu"), ..Default::default() };
-    let mac = Computer { id: "mac".into(), name: w("Mac de l’atelier", "Studio Mac"), online: Some(true), profile: "jeu".into(), station: station(), picture: image("pro"), ..Default::default() };
-    let attic = Computer { id: "grenier".into(), name: w("PC du grenier", "Attic PC"), online: Some(false), can_wake: true, profile: "jeu".into(), picture: image("jeu2"), ..Default::default() };
-    let recent = |c: &Computer, id: &str, name: String| Recent { computer: c.id.clone(), on: c.name.clone(), title: id.into(), name, initials: "V".into(), ..Default::default() };
+    let pc = Computer { id: "pc".into(), name: w("PC du bureau", "Study PC"), online: Some(true), profile: "jeu".into(), station: station(), picture: image("jeu"), ..Default::default() };
+    let mac = Computer { id: "mac".into(), name: w("Mac de l’atelier", "Workshop Mac"), online: Some(true), profile: "jeu".into(), station: station(), picture: image("pro"), ..Default::default() };
+    let attic = Computer { id: "grenier".into(), name: w("PC du grenier", "Loft PC"), online: Some(false), can_wake: true, profile: "jeu".into(), picture: image("jeu2"), ..Default::default() };
+    let recent = |c: &Computer, id: &str, name: String| Recent { computer: c.id.clone(), on: c.name.clone(), title: id.into(), name, image: Some(format!("/_vitrine/jaquette-{id}.png")), ..Default::default() };
     let rest = State {
         computers: vec![pc.clone(), mac.clone(), attic.clone()],
         accounts: vec![Account { key: "camille".into(), name: "Camille".into() }],
         shortcuts: w("Raccourcis", "Shortcuts"),
-        recents: vec![recent(&pc, "valrouge", "Valrouge".into()), recent(&mac, "maquette", w("Maquette", "Mockup")), recent(&pc, "cap", "Cap Mistral".into()), recent(&mac, "croquis", w("Croquis", "Sketches"))],
+        recents: vec![recent(&pc, "valrouge", "Valrouge".into()), recent(&mac, "maquette", w("Maquette 3D", "3D model")), recent(&pc, "cap", "Cap Mistral".into()), recent(&mac, "croquis", w("Croquis", "Sketch"))],
         ..Default::default()
     };
     let own = Session {
@@ -35,19 +35,20 @@ fn states(fr: bool) -> Vec<(&'static str, State, Option<Confirm>, &'static str)>
         ..Default::default()
     };
     let with = |x: Session| State { sessions: vec![x], active: None, ..rest.clone() };
+    let two = |x: Session| State { sessions: vec![x.clone(), Session { id: "mac".into(), name: mac.name.clone(), ..own.clone() }], active: Some(x.id), ..rest.clone() };
     let recording = Session { recorded: Some(134), recording: Some((w("Arrêter l’enregistrement (02:14)", "Stop recording (02:14)"), true)), ..own.clone() };
     let far = Session { mbps: None, latency_ms: Some(11.2), fps: Some(60), recording: None, name: w("PC de Sam", "Sam’s PC"), id: "guest-1".into(), ..own.clone() };
     let guest = Session { guest: Some(kybernow_core::share::ShareRole::Spectator), ..far.clone() };
-    let friend = Session { borrow: Some(Borrow { host: "Sam".into(), left: Some(w("1 h 12", "1 h 12 min")) }), ..far };
-    let lent = State { computers: vec![Computer { lent: Some(Lent { name: "Sam".into(), until: Some(w("18 h", "18:00")), ending: false }), ..pc.clone() }, mac.clone(), attic.clone()], ..rest.clone() };
+    let friend = Session { borrow: Some(Borrow { host: "Sam".into(), left: Some(w("1\u{a0}h\u{a0}12", "1\u{a0}h 12\u{a0}min")) }), ..far };
+    let lent = State { computers: vec![Computer { lent: Some(Lent { name: "Sam".into(), until: Some(w("18\u{a0}h", "18:00")), ending: false }), ..pc.clone() }, mac.clone(), attic.clone()], ..rest.clone() };
     let off = State { computers: vec![pc.clone(), mac.clone(), attic.clone()].into_iter().map(|c| Computer { online: Some(false), can_wake: true, ..c }).collect(), ..rest.clone() };
-    let waking = State { computers: vec![pc.clone(), mac.clone(), Computer { waking: true, ..attic.clone() }], ..rest.clone() };
+    let waking = State { computers: vec![pc.clone(), mac.clone(), Computer { waking: true, waking_by: Some(mac.name.clone()), ..attic.clone() }], ..rest.clone() };
     let awake = State { computers: vec![pc.clone(), mac.clone(), Computer { online: Some(true), station: station(), ..attic.clone() }], ..rest.clone() };
     let t = text(if fr { Lang::Fr } else { Lang::En });
     let ask = Confirm {
         id: "pc".into(),
         title: t("confirm.restartRemoteStation.title", &[("n", &pc.name)]),
-        text: t("confirm.restartRemoteStation.text", &[("appareil", &w("Tablette", "Tablet"))]),
+        text: t("confirm.restartRemoteStation.text", &[("appareil", &w("iPhone de Camille", "Camille’s iPhone"))]),
         yes: t("confirm.restartRemoteStation.confirm", &[]),
         cmd: Cmd::Restart("pc".into()),
     };
@@ -67,26 +68,24 @@ fn states(fr: bool) -> Vec<(&'static str, State, Option<Confirm>, &'static str)>
         ("plus", rest.clone(), None, "more"),
         ("plus.session", with(own.clone()), None, "more"),
         ("q.lredem", rest.clone(), Some(ask), "q.confirm"),
-        ("session.cmd", with(own), None, "session"),
-        ("rec.cmd", with(recording), None, "session"),
+        // « Garder le son » ne sert qu'avec une autre session.
+        ("session.cmd", two(own.clone()), None, "session"),
+        ("rec.cmd", two(recording.clone()), None, "session"),
         ("reveil", waking, None, "home"),
         ("reveil.ok", awake, None, "home"),
         ("connecte", connecting, None, "home"),
     ]
 }
 
-/// Le menu, à plat : ses lignes, puis celles de ses sous-menus.
-fn flat(items: &[Item], out: &mut Vec<String>) {
-    for i in items {
-        match i {
-            Item::Line { text, .. } => out.push(text.clone()),
-            Item::Sub { text, items, .. } => {
-                out.push(text.clone());
-                flat(items, out);
-            }
-            Item::Separator => {}
-        }
-    }
+/// Le menu tel que la maquette le montre : sous-menus fermés.
+fn closed(items: &[Item]) -> Vec<&str> {
+    items
+        .iter()
+        .filter_map(|i| match i {
+            Item::Line { text, .. } | Item::Sub { text, .. } => Some(text.as_str()),
+            Item::Separator => None,
+        })
+        .collect()
 }
 
 #[test]
@@ -98,10 +97,9 @@ fn panneau_des_maquettes() {
         for (id, state, ask, page) in states(fr) {
             let panel = view(&state, ask.as_ref(), &tr);
             assert!(page == "home" || !panel["pages"][page].is_null() || !panel["asks"][page].is_null(), "{id} : page {page}");
-            let mut lines = Vec::new();
-            flat(&menu::build(&state, &tr), &mut lines);
+            let menu = menu::build(&state, &tr);
             let entry = all.entry(id).or_insert_with(|| Value::Object(Map::new()));
-            entry[lang.code()] = json!({ "panel": panel, "page": page, "texts": words(&tr), "menu": lines });
+            entry[lang.code()] = json!({ "panel": panel, "page": page, "texts": words(&tr), "menu": closed(&menu) });
         }
     }
     if let Some(to) = std::env::var_os("KN_PANNEAU") {

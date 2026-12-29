@@ -7,7 +7,8 @@ import {captureWeb} from './web.mjs';
 import {serveur} from '../../../server/tray/view/vitrine/serveur.mjs';
 
 const AVIS={'win.avis.maj':t=>[t.notify.station_update_title,t.notify.station_update_body,t.notify.update,t.notify.later],'win.avis.ferme':t=>[t.notify.close_title,t.notify.close_body,t.notify.open,t.notify.quit]};
-const remplis=(x,l)=>x.replaceAll('{version}','0.91').replaceAll('{name}',l==='fr'?'PC du bureau':'Office PC');
+// L'heure est celle de Windows ; apostrophes et espaces fines : docs/i18n.md.
+const remplis=(x,l)=>x.replaceAll('\'','’').replaceAll('\u202f','\u00a0').replaceAll('{version}','0.91').replaceAll('{name}',l==='fr'?'PC du bureau':'Study PC');
 
 export async function panneauLink(L,o,depot){
  const f=process.env.BANC_PANNEAU;if(!f)throw new Souci('donnez les vues du panneau : BANC_PANNEAU=<fichier>, écrit par « KN_PANNEAU=<fichier> cargo test -p kybernow-windows panneau_des_maquettes »');
@@ -16,7 +17,7 @@ export async function panneauLink(L,o,depot){
  // Menus et notifications sont dessinés par Windows : seules leurs entrées se comparent.
  for(const q of L.filter(q=>q.ecran.comparaison==='textes')){
   const id=q.ecran.id.replace(/^barre\./,''),avis=AVIS[id],menu=vues[id.replace('.menu.','.')]?.[q.langue]?.menu;
-  const dit=avis?['KyberNow Link',...avis(JSON.parse(readFileSync(join(depot,`apps/windows/src/i18n/${q.langue}.json`)))).map(x=>remplis(x,q.langue))]:menu;
+  const dit=avis?['KyberNow Link',q.langue==='fr'?'maintenant':'now',...avis(JSON.parse(readFileSync(join(depot,`apps/windows/src/i18n/${q.langue}.json`)))).map(x=>remplis(x,q.langue))]:menu;
   if(!dit){s.push({cle:q.cle,erreur:'pas encore dans la vitrine'});continue}
   ecris(join(o.sortie,`${q.ecran.id}.${q.langue}.${q.theme}.json`),{taille:[0,0],elements:dit.map(texte=>({texte,r:[0,0,0,0]}))})}
  const reste=L.filter(q=>q.ecran.comparaison!=='textes');

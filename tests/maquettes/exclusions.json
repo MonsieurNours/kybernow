@@ -442,6 +442,13 @@
   {"apps": ["windows"], "ecrans": "demarrage.ordi.normal.320,demarrage.ordi.normal.480,demarrage.ordi.normal.640,demarrage.ordi.lent.10240", "rect": [0, 0, 1280, 800], "raison": "la dernière image passe par le moteur commun, et l’accueil de cette maquette est une copie sans ses couleurs sur image : comparé avec link.accueil"},
   {"apps": ["windows"], "ecrans": "demarrage.ordi.premier.*", "rect": [0, 0, 1280, 800], "raison": "la bienvenue est celle de bienvenue.ordi.b1, validée après cette maquette, avec le bloc à sa place"},
   {"apps": ["windows"], "ecrans": "demarrage.ordi.lent.*", "rect": [96, 460, 280, 36], "raison": "espace fine, et le texte centré sous le bloc du moteur"},
-  {"apps": ["windows"], "ecrans": "demarrage.ordi.normal.160,demarrage.ordi.lent.9760,demarrage.ordi.lent.8300", "rect": [0, 0, 1280, 800], "raison": "pendant que le trait passe, la lueur du moteur commun éclaire à peine tout le fond (deux niveaux sur 255)"}
+  {"apps": ["windows"], "ecrans": "demarrage.ordi.normal.160,demarrage.ordi.lent.9760,demarrage.ordi.lent.8300", "rect": [0, 0, 1280, 800], "raison": "pendant que le trait passe, la lueur du moteur commun éclaire à peine tout le fond (deux niveaux sur 255)"},
+  {"apps": ["windows"], "ecrans": "barre.win.link.*", "sel": ".y-h>.sym", "raison": "le symbole de brand/v3 pose la moitié entière sous ses facettes : les maquettes laissent voir le fond entre elles"},
+  {"apps": ["windows"], "ecrans": "barre.win.link.*", "sel": ".y-os li:last-child small", "raison": "« Vu hier à 23 h 10 » : l’app ne retient pas quand elle a vu un ordinateur, elle dit « Hors ligne »"},
+  {"apps": ["windows"], "ecrans": "barre.win.link.arret", "sel": ".y-os small", "raison": "« Vu il y a 5 min » : l’app ne retient pas quand elle a vu un ordinateur, elle dit « Hors ligne »"},
+  {"apps": ["windows"], "ecrans": "barre.win.link.reveil.ok", "sel": ".y-h p", "raison": "l’ordinateur est réveillé : l’app en compte un de plus en ligne"},
+  {"apps": ["windows"], "ecrans": "barre.win.link.plus*", "sel": ".y-t2,.y-r h2,h2", "raison": "espace fine avant « : » (docs/i18n.md)"},
+  {"apps": ["windows"], "ecrans": "barre.win.link.repos,barre.win.link.pret,barre.win.link.connecte,barre.win.link.reveil*", "rect": [14, 300, 92, 98], "raison": "le cadrage de cette image d’exemple : l’app montre la jaquette entière du titre"},
+  {"apps": ["windows"], "ecrans": "barre.win.link.session.invite", "rect": [60, 36, 300, 26], "langue": "en", "raison": "« Spectator », le mot de l’app partout ; cette maquette seule écrit « Viewer »"}
  ]
 }

@@ -55,7 +55,7 @@
     "no_answer_title": "{name} is still not responding",
     "no_answer_body": "Check that it is plugged into the network and that waking is allowed on the computer (Admin › System).",
     "later": "Later",
-    "open": "Open KyberNow Link",
+    "open": "Open",
     "quit": "Quit instead"
   },
   "shell": {
@@ -133,7 +133,6 @@
     "open": "Open KyberNow Link",
     "add": "Add a computer or a console",
     "join": "Join with a code",
-    "app_settings": "App settings",
     "app_update": "Version {version} available",
     "check_updates": "Check for updates",
     "account": "Account: {name}",

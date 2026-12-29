@@ -450,7 +450,9 @@ pub struct UiState {
     waking: Mutex<HashMap<String, Instant>>,
     /// Pour chaque ordinateur qu'on a voulu réveiller : le texte de l'attente,
     /// et celui d'un ordinateur qui ne revient pas.
-    wake_notes: Mutex<HashMap<String, (String, String)>>,
+    wake_notes: Mutex<HashMap<String, (String, String, Option<String>)>>,
+    /// « Plus tard », dans le panneau de l'icône : cette version ne s'y propose plus, jusqu'au prochain lancement.
+    update_later: Mutex<Option<String>>,
     /// Redémarrages et mises à jour de la Station en attente de son retour.
     following: Mutex<HashMap<String, (follow::Pending, Instant)>>,
     /// Relevé demandé tout de suite (ouverture du menu de l'icône).
@@ -724,7 +726,7 @@ impl UiState {
                     (None, None) => (None, None),
                 };
                 let waking = waking.contains(&c.id);
-                let wake_note = wake_notes.get(&c.id).filter(|_| l.online == Some(false)).map(|(text, silent)| if waking { text } else { silent }.clone());
+                let wake_note = wake_notes.get(&c.id).filter(|_| l.online == Some(false)).map(|(text, silent, _)| if waking { text } else { silent }.clone());
                 let station_pending = pending.get(&c.id).map(|k| k.code());
                 let via_relay = l.away || relayed.contains(&c.id);
                 let lend = l.lend.as_ref().and_then(crate::lending::HomeLend::of);
@@ -2227,7 +2229,7 @@ fn wake_with(app: &AppHandle, id: String, ask: impl FnOnce(&[kybernow_core::wake
         return Err(text);
     }
     log::info!("réveil de {} : demande envoyée{}", c.name, if outcome.by.is_some() { " par un autre ordinateur" } else { "" });
-    state.wake_notes.locked().insert(id, (text.clone(), outcome.silent(lang, &c.name)));
+    state.wake_notes.locked().insert(id, (text.clone(), outcome.silent(lang, &c.name), outcome.by.clone()));
     emit_computers(app);
     Ok(text)
 }
@@ -4625,6 +4627,8 @@ pub fn tray_state(app: &AppHandle, full: bool) -> menu::State {
     let active = state.active_id();
     let four = state.full();
     let relayed = state.sessions_via_relay();
+    let wakers: HashMap<String, String> = state.wake_notes.locked().iter().filter_map(|(k, n)| Some((k.clone(), n.2.clone()?))).collect();
+    let later = state.update_later.locked().clone();
     let live = state.live.locked();
     let picture = |id: &str| live.get(id).filter(|_| full).and_then(|l| l.last.as_ref().or(l.preview.as_ref())).map(|i| image_url(id, i));
     let sessions: Vec<menu::Session> = sessions.into_iter().map(|s| menu::Session { picture: picture(&s.id), ..s }).collect();
@@ -4660,6 +4664,7 @@ pub fn tray_state(app: &AppHandle, full: bool) -> menu::State {
                 custom: is_custom(c, pc.as_ref()),
                 can_wake: !c.wake.is_empty(),
                 waking: waking.contains(&c.id),
+                waking_by: wakers.get(&c.id).cloned(),
                 station,
                 // Droit « Regarder » d'un compte : « Regarder » (à la place de « Se connecter » sans « Ouvrir le bureau »).
                 watch: c.account.as_ref().filter(|ac| ac.can_watch()).map(|ac| menu::Watch {
@@ -4680,7 +4685,7 @@ pub fn tray_state(app: &AppHandle, full: bool) -> menu::State {
         active,
         full: four,
         computers,
-        app_update: state.update.locked().as_ref().map(|u| u.version.clone()),
+        app_update: state.update.locked().as_ref().map(|u| u.version.clone()).filter(|v| later.as_ref() != Some(v)),
         accounts,
         shortcuts: crate::shortcuts::entry(),
         connecting: state.launching.locked().clone(),
@@ -4696,10 +4701,10 @@ fn left_text(at: u64) -> String {
     if minutes >= 60 { format!("{}\u{a0}h\u{a0}{:02}\u{a0}min", minutes / 60, minutes % 60) } else { format!("{minutes}\u{a0}min") }
 }
 
-/// « 22:00 », à l'heure de ce PC.
+/// « 18 h », « 18 h 30 » ; “6 PM”, “6:30 PM” : à l'heure de ce PC, comme `clock` de l'interface.
 fn clock_text(at: u64) -> String {
     let (h, m) = system::local_time(at);
-    format!("{h:02}:{m:02}")
+    menu::clock(i18n::lang(), h, m)
 }
 
 /// Ce qui est choisi dans le menu de l'icône, sur son propre fil (les appels
@@ -4784,6 +4789,11 @@ pub fn tray_command(app: &AppHandle, cmd: Cmd) {
             Cmd::Join => show_action(&app, Action::Join { link: None }),
             Cmd::AppSettings => show_action(&app, Action::App { check: false }),
             // Elle ferme l'app ; une session en cours, un échec : l'accueil le dit.
+            Cmd::Later => {
+                let version = state.update.locked().as_ref().map(|u| u.version.clone());
+                *state.update_later.locked() = version;
+                tray::refresh();
+            }
             Cmd::Install => {
                 if let Err(e) = install_update(app.clone()) {
                     show_action(&app, Action::App { check: false });

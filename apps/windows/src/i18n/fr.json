@@ -55,7 +55,7 @@
     "no_answer_title": "{name} ne répond toujours pas",
     "no_answer_body": "Vérifiez qu'il est branché au réseau et que le réveil est autorisé sur l'ordinateur (Admin › Système).",
     "later": "Plus tard",
-    "open": "Ouvrir KyberNow Link",
+    "open": "Ouvrir",
     "quit": "Quitter plutôt"
   },
   "shell": {
@@ -133,7 +133,6 @@
     "open": "Ouvrir KyberNow Link",
     "add": "Ajouter un ordinateur ou une console",
     "join": "Rejoindre avec un code",
-    "app_settings": "Réglages de l'app",
     "app_update": "Version {version} disponible",
     "check_updates": "Rechercher des mises à jour",
     "account": "Compte : {name}",

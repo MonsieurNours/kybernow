@@ -47,6 +47,7 @@ fn json_of(cmd: &Cmd) -> Value {
         Cmd::AppSettings => json!({ "cmd": "appSettings" }),
         Cmd::CheckUpdates => json!({ "cmd": "checkUpdates" }),
         Cmd::Install => json!({ "cmd": "install" }),
+        Cmd::Later => json!({ "cmd": "later" }),
         Cmd::SwitchAccount(key) => one("switchAccount", key),
         Cmd::ManageAccount(key) => one("manageAccount", key),
         Cmd::SignOutAccount(key) => one("signOut", key),
@@ -87,6 +88,7 @@ pub fn parse(v: &Value) -> Option<Cmd> {
         "appSettings" => Cmd::AppSettings,
         "checkUpdates" => Cmd::CheckUpdates,
         "install" => Cmd::Install,
+        "later" => Cmd::Later,
         "switchAccount" => Cmd::SwitchAccount(id()?),
         "manageAccount" => Cmd::ManageAccount(id()?),
         "signOut" => Cmd::SignOutAccount(id()?),
@@ -113,6 +115,7 @@ pub fn closes(cmd: &Cmd) -> bool {
             | Cmd::Restart(_)
             | Cmd::Update(_)
             | Cmd::CheckUpdates
+            | Cmd::Later
     )
 }
 
@@ -148,7 +151,7 @@ fn computer(s: &State, c: &Computer, first: bool, tr: Tr) -> Value {
     let (seen, dot) = menu::status(c);
     let text = match (&c.lent, c.waking && c.online != Some(true)) {
         (Some(l), _) if c.online == Some(true) => menu::lent_text(l, tr),
-        (_, true) => link("waking"),
+        (_, true) => c.waking_by.as_ref().map_or_else(|| link("waking"), |by| tr("linkMenu.requestSentBy", &[("n", by)])),
         _ => tr(&format!("tray.{}", seen.code()), &[]),
     };
     let kind = if first { "primary" } else { "plain" };
@@ -212,7 +215,7 @@ pub fn view(s: &State, ask: Option<&Confirm>, tr: Tr) -> Value {
         blocks.push(json!({
             "title": tr("linkMenu.kybernowLinkIsReady", &[("version", v)]),
             "text": link("itInstallsInOneClick"),
-            "buttons": [button("primary", tr("notification.update", &[]), &Cmd::Install)],
+            "buttons": [button("primary", tr("notification.update", &[]), &Cmd::Install), button("bare", tr("notification.later", &[]), &Cmd::Later)],
         }));
     }
     for a in &s.asks {
@@ -226,7 +229,9 @@ pub fn view(s: &State, ask: Option<&Confirm>, tr: Tr) -> Value {
 
     // ── Les ordinateurs, puis les derniers titres ─────────────────────────
     let own = session.filter(|x| menu::own(x)).map(|x| x.id.as_str());
-    let mut first = session.is_none() && s.app_update.is_none() && s.asks.is_empty();
+    // Une seule commande pleine, celle qu'on vient chercher : aucune quand le panneau dit autre chose d'abord.
+    let lent = s.computers.iter().any(|c| c.lent.is_some());
+    let mut first = session.is_none() && s.app_update.is_none() && s.asks.is_empty() && !lent;
     let computers: Vec<Value> = s
         .computers
         .iter()
@@ -243,7 +248,8 @@ pub fn view(s: &State, ask: Option<&Confirm>, tr: Tr) -> Value {
         .map(|r| json!({ "name": r.name, "hint": format!("{}, {}", r.name, tr("linkMenu.on", &[("n", &r.on)])), "image": r.image, "initials": r.initials, "tint": r.tint, "cmd": json_of(&Cmd::Title(r.computer.clone(), r.title.clone())) }))
         .collect();
     let mut last = Vec::new();
-    if session.is_some() {
+    // Un invité et un ami ont leurs commandes dans la barre de session, et dans le menu du clic droit.
+    if session.is_some_and(menu::own) {
         last.push(row("menuClavier", link("sessionControls"), page("session")));
     }
     let mut open = row("home", link("openKybernowLink"), json_of(&Cmd::Open));
@@ -254,7 +260,7 @@ pub fn view(s: &State, ask: Option<&Confirm>, tr: Tr) -> Value {
     if let Some(x) = session {
         home["picture"] = json!({ "image": x.picture, "recorded": x.recorded });
         home["actions"] = json!([button("primary", link("show"), &Cmd::Show(x.id.clone())), button("plain", menu::leave(x, tr), &Cmd::Disconnect(x.id.clone()))]);
-    } else if !recents.is_empty() {
+    } else if !recents.is_empty() && online > 0 && s.app_update.is_none() && s.asks.is_empty() {
         home["titles"] = json!({ "title": link("recentGamesAndApps"), "items": recents });
     }
 

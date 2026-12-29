@@ -54,6 +54,8 @@ pub enum Cmd {
     CheckUpdates,
     /// La version de l'app qui attend s'installe.
     Install,
+    /// « Plus tard » : la mise à jour de l'app ne se propose plus dans l'icône jusqu'au prochain lancement.
+    Later,
     /// Compte KyberNow (sa clé) : « Changer de compte ».
     SwitchAccount(String),
     /// « Gérer le compte » : sa page sur le relais, dans le navigateur.
@@ -235,6 +237,8 @@ pub struct Computer {
     /// L'app connaît ses cartes réseau : « Réveiller l'ordinateur ».
     pub can_wake: bool,
     pub waking: bool,
+    /// L'ordinateur qui a envoyé la demande de réveil.
+    pub waking_by: Option<String>,
     /// `None` : Station trop ancienne, ou pas encore vue.
     pub station: Option<Station>,
     /// Ordinateur d'un compte avec le droit « Regarder » : « Regarder ».
@@ -381,7 +385,7 @@ pub fn build(s: &State, tr: Tr) -> Vec<Item> {
     out.push(Item::Line { text: tr("tray.open", &[]), cmd: Some(Cmd::Open), enabled: true, mark: Mark::None, default: true });
     out.push(Item::line(tr("tray.add", &[]), Some(Cmd::Add)));
     out.push(Item::line(tr("tray.join", &[]), Some(Cmd::Join)));
-    out.push(Item::line(tr("tray.app_settings", &[]), Some(Cmd::AppSettings)));
+    out.push(Item::line(tr("linkMenu.appSettings", &[]), Some(Cmd::AppSettings)));
     out.push(match &s.app_update {
         Some(v) => Item::line(link("kybernowLinkIsReady", &[("version", v)]), Some(Cmd::AppSettings)),
         None => Item::line(tr("tray.check_updates", &[]), Some(Cmd::CheckUpdates)),
@@ -412,6 +416,15 @@ pub fn reach(c: &Computer) -> Reach {
     let direct = on && !c.away;
     let (restart, update) = if c.via_relay { (on && c.far.0, on && c.far.1) } else { (direct, direct) };
     Reach { admin: direct, restart, update }
+}
+
+/// « 18 h », « 18 h 30 » ; “6 PM”, “6:30 PM”.
+pub fn clock(lang: kybernow_core::i18n::Lang, hour: u16, minute: u16) -> String {
+    if lang == kybernow_core::i18n::Lang::Fr {
+        return if minute == 0 { format!("{hour}\u{a0}h") } else { format!("{hour}\u{a0}h\u{a0}{minute:02}") };
+    }
+    let (half, h) = (if hour < 12 { "AM" } else { "PM" }, (hour + 11) % 12 + 1);
+    if minute == 0 { format!("{h}\u{a0}{half}") } else { format!("{h}:{minute:02}\u{a0}{half}") }
 }
 
 /// Une session d'un ordinateur de l'app, pas celle d'un invité ni d'un emprunt.
@@ -836,7 +849,7 @@ mod tests {
     }
 
     const BOTTOM_FR: [&str; 7] =
-        ["Ouvrir KyberNow Link *", "Ajouter un ordinateur ou une console", "Rejoindre avec un code", "Réglages de l'app", "Rechercher des mises à jour", "---", "Quitter KyberNow Link"];
+        ["Ouvrir KyberNow Link *", "Ajouter un ordinateur ou une console", "Rejoindre avec un code", "Réglages de l’app", "Rechercher des mises à jour", "---", "Quitter KyberNow Link"];
 
     /// Un seul signe : le plus pressant.
     #[test]
@@ -1254,6 +1267,15 @@ mod tests {
         let l = lines(&State { computers: vec![c], ..Default::default() }, Lang::En);
         assert!(l.contains(&"  ~Restart the Station".to_string()));
         assert!(l.contains(&"  ~Updating the Station…".to_string()));
+    }
+
+    #[test]
+    fn l_heure_dans_chaque_langue() {
+        assert_eq!(clock(Lang::Fr, 18, 0), "18\u{a0}h");
+        assert_eq!(clock(Lang::Fr, 9, 5), "9\u{a0}h\u{a0}05");
+        assert_eq!(clock(Lang::En, 0, 0), "12\u{a0}AM");
+        assert_eq!(clock(Lang::En, 12, 30), "12:30\u{a0}PM");
+        assert_eq!(clock(Lang::En, 18, 0), "6\u{a0}PM");
     }
 
     #[test]
