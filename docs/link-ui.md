@@ -306,11 +306,11 @@ iPad : ⌃⌥⌘C, D, R, S et V font la même chose que sur Mac (ajoutés le 02/
 | ⌃⌥⌘F, Ctrl+Alt+Maj+F | « Sortir : quitter le plein écran » | “Exit: leave full screen” | Mac ; Windows, Linux |
 | Clic sur une autre fenêtre | « Sortir » | “Exit” | Mac, Windows, Linux |
 
-**3. « Manette » / “Controller”** (session d'ordinateur ; pas Windows, où les manettes vont au jeu)
+**3. « Manette » / “Controller”** (session d'ordinateur ; pas l'app Windows, où les manettes vont au jeu ; dans le navigateur, quand une manette est branchée)
 
 | Touches | Français | English | Apps |
 |---|---|---|---|
-| L1 + R1 + Start + Select (tenus) | « Barre de session » (Mac, iPhone, iPad, Android hors téléviseur) ; « Menu » (Apple TV, Android TV, Linux, LG) ; dessous « Réglage de l'ordinateur » quand elle peut être coupée | “Session bar”; “Menu”; “Computer setting” | Mac, iPhone, iPad, Apple TV, Android, Linux, LG |
+| L1 + R1 + Start + Select (tenus) | « Barre de session » (Mac, iPhone, iPad, Android hors téléviseur) ; « Ouvrir ou fermer la barre » (navigateur) ; « Menu » (Apple TV, Android TV, Linux, LG) ; dessous « Réglage de l'ordinateur » quand elle peut être coupée | “Session bar”; “Menu”; “Computer setting” | Mac, iPhone, iPad, Apple TV, Android, Linux, LG, navigateur |
 | Croix, A, B | « Dans la barre ou le menu : aller, choisir, fermer » | “In the bar or menu: move, select, close” | les mêmes |
 | Start ou Select | « Menu, pour un invité sans les manettes » | “Menu, for a guest without the controllers” | Android, Linux, LG |
 | Start tenu (Apple TV : Menu ou Options tenu) | « Bouton Guide » (« Si le bouton Guide est sur Appui long ») | “Guide button” (“If the Guide button is set to Long press”) | Apple TV, Android |
@@ -1420,7 +1420,7 @@ Contrat : [titres.md](titres.md). Textes : `titles` des catalogues `ecrans/link`
 - **Un clic ouvre la session et lance le titre**, avant l'app « Au début de la session ». Ordinateur éteint : le réveiller, garder le titre, l'ouvrir quand il répond.
 - **Pas de rangée** : Station d'avant, titres coupés, rien de permis. Le bloc prend la place.
 - **Dire où en est le titre**, sans jamais bloquer la session : un avis bref par étape, gardé tant que le titre est en route, en erreur s'il ne s'ouvrira pas. Ouvert : rien, on le voit.
-- **Un invité voit les titres sans pouvoir les ouvrir** : pas de bouton, pas de favori.
+- **Un invité voit les titres sans pouvoir les ouvrir** : « {nom} vous montre ses jeux et ses apps. » ; pas de bouton, pas de favori, et ordinateur éteint, pas de « Choisissez un titre… ».
 - Un nom de titre ne va ni dans un journal, ni dans une notification du système.
 - L'app Linux a un premier usage sans la rangée : réglages de l'ordinateur, « Jeux et apps », un bouton par titre.
 

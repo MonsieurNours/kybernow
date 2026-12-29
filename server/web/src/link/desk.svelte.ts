@@ -118,7 +118,9 @@ export class Desk {
     const { reconnecting, idle, guest } = this.s
     if (this.s.phase !== 'live') return null
     const leave = { label: s(guest ? 'leave.leave' : 'common.disconnect'), run: () => void this.s.quit() }
-    if (reconnecting) return { kind: 'cut', title: s('connectionLost.theConnectionDropped'), text: s('connectionLost.yourComputerKeepsRunningThe'), state: reconnecting, buttons: [leave] }
+    // « Réessayer » : une connexion neuve, sans attendre l'essai suivant. Un invité et un ami reviennent par leur code.
+    const again = { label: s('connectionLost.tryAgain'), run: () => this.s.reconnect(), primary: true }
+    if (reconnecting) return { kind: 'cut', title: s('connectionLost.theConnectionDropped'), text: s('connectionLost.yourComputerKeepsRunningThe'), state: reconnecting, buttons: this.s.hosting ? [leave, again] : [leave] }
     if (!idle.notice) return null
     const { left } = idle.notice
     return {
@@ -495,7 +497,7 @@ export class Desk {
     ]
     this.sheet = {
       left: [{ title: s('shortcuts.keyboard'), text: isTouch ? undefined : s('shortcuts.theseKeysStayWithThe'), items: K.filter((k) => k[2]).map(([k, label]) => ({ keys: s('shortcuts.ctrlAltShift') + k, label: s(`shortcuts.${label}`) })) }],
-      right: hasKeyboardLock && canKbm ? [{ title: s('common.fullScreen'), text: s('shortcuts.inFullScreenTheWhole'), items: [{ keys: s('shortcuts.altTabCtrlEsc'), label: s('shortcuts.goToTheComputer') }, { keys: s('shortcuts.ctrlAltDel'), label: s('shortcuts.staysOnThisPcFor') }] }] : [],
+      right: [...(this.pads.length ? [{ title: s('shortcuts.controller'), items: [{ keys: '', pads: ['L1', 'R1', 'Start', 'Select'], label: s('shortcuts.openOrCloseTheBar') }, { keys: s('shortcuts.dPadAB'), label: s('shortcuts.inTheBarOrMenu') }] }] : []), ...(hasKeyboardLock && canKbm ? [{ title: s('common.fullScreen'), text: s('shortcuts.inFullScreenTheWhole'), items: [{ keys: s('shortcuts.altTabCtrlEsc'), label: s('shortcuts.goToTheComputer') }, { keys: s('shortcuts.ctrlAltDel'), label: s('shortcuts.staysOnThisPcFor') }] }] : [])],
     }
   }
 

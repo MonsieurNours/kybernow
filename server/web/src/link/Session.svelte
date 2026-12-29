@@ -21,6 +21,7 @@
   import { diag, diagEnabled, installDiag, watchDiag } from './diag'
   import { isFixedEngine } from './engine'
   import { gamepadsChanged, installGamepadGate, realGamepads, removeGamepadGate } from './gamepads'
+  import { PadMenu } from './padmenu'
   import { installInputGuard, releaseAll, removeInputGuard } from './guard'
   import { allowPackets, engineInputs, forgetInputSocket, injected, watchInputSocket } from './inputs'
   import { MAC_FORCE_QUIT, sendCombo } from './keysmenu'
@@ -152,12 +153,15 @@
     untrack(() => (now === 'live' ? dive() : now === 'ended' ? leave() : connecting()))
   })
 
-  /** Ce que la barre montre, relu dès qu'un geste a pu la changer. */
-  const look = () => {
-    open = !!deck?.isOpen()
-    panel = deck?.current() ?? null
+  /** La barre dit elle-même quand elle s'ouvre, se ferme ou change de panneau. */
+  function onstate(isOpen: boolean, shownPanel: string | null) {
+    open = isOpen
+    panel = shownPanel
     if (panel === 'stats') s.metrics.refresh()
   }
+  /** La barre, une question ou les réglages : ce qu'on tape et ce que fait la manette ne vont plus à l'ordinateur. */
+  const asking = () => !!desk.card || !!desk.sheet
+  const taken = () => !!deck?.isOpen() || asking() || sheet !== ''
   s.metrics.visible = () => open || desk.pinned
   s.metrics.detailed = () => panel === 'stats'
 
@@ -176,11 +180,11 @@
   }
   /** D'où naît la barre : la place du bouton ou de la poignée, relue à chaque ouverture et à chaque déplacement. */
   let handle = $state<ReturnType<typeof spot>>(null)
-  async function openBar() {
+  /** `keyed` : au clavier ou à la manette, elle prend le focus. */
+  async function openBar(keyed = false, to?: 'stats') {
     handle = isTouch ? spot(gripEl) : floating ? spot(floatEl) : null
     await tick()
-    deck?.openBar()
-    look()
+    deck?.openBar(to, keyed)
   }
   // Le menu change de forme pendant qu'il est ouvert : la colonne naît du bouton qui vient d'apparaître.
   $effect(() => {
@@ -188,11 +192,37 @@
     if (floating && el) untrack(() => open && (handle = spot(el)))
     else if (!floating && !isTouch) untrack(() => (handle = null))
   })
-  function toggleBar() {
+  function toggleBar(keyed = false) {
     if (deck?.isOpen()) deck.closeBar()
-    else void openBar()
-    look()
+    else void openBar(keyed)
   }
+
+  // Une question ou la liste des raccourcis prend le clavier et la souris : ce que l'ordinateur tenait est relâché, et la souris capturée est
+  // rendue pour pouvoir répondre.
+  $effect(() => {
+    if (!asking()) return
+    untrack(() => {
+      releaseAll()
+      releasePointer()
+    })
+  })
+
+  // ——— La manette, dans la barre ———
+
+  const padMenu = new PadMenu({
+    taken: () => s.phase === 'live' && taken(),
+    combo: () => {
+      if (!shown || desk.card) return
+      if (sheet) closeSettings()
+      else if (desk.sheet) desk.shortcuts(false)
+      else toggleBar(true)
+    },
+    nav: (k) => {
+      if (!sheet) deck?.pad(k)
+      else if (k === 'back') closeSettings()
+    },
+    read: realGamepads,
+  })
 
   // ——— Les réglages, par-dessus l'image ———
 
@@ -266,7 +296,6 @@
   async function toggleFullscreen() {
     if (document.fullscreenElement) await document.exitFullscreen().catch(() => {})
     else if (canFullscreen) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {})
-    look()
   }
 
   async function onFullscreenChange() {
@@ -308,7 +337,6 @@
     applyKeys(textInput, keys)
     keyboardOpen = true
     deck?.closeBar()
-    look()
     await tick()
     textInput.focus()
     stage.trackViewport(keyboardOpen)
@@ -404,17 +432,16 @@
     if (e.type === 'keyup') {
       if (chord && mod) {
         chord = false
-        if (shown) toggleBar()
+        if (shown) toggleBar(true)
       }
       return
     }
-    // Échap remonte d'un niveau même quand le bouton touché vient de disparaître avec le focus.
-    if (e.key === 'Escape' && open && !isOwn(e.target)) {
+    // Barre ouverte ou question posée, et le focus est resté sur l'image (ou parti avec le bouton touché) : Échap remonte d'un
+    // niveau, Tab entre dans la question ou la barre.
+    if (!isOwn(e.target) && !sheet && ((e.key === 'Escape' && (open || asking())) || (e.key === 'Tab' && !e.ctrlKey && !e.altKey && asking()))) {
       e.preventDefault()
       e.stopPropagation()
-      if (desk.sheet) desk.shortcuts(false)
-      else deck?.closePanel()
-      return look()
+      return deck?.key(e)
     }
     if (!(e.ctrlKey && e.altKey && e.shiftKey)) return void (chord = false)
     if (mod) {
@@ -425,10 +452,10 @@
     chord = false
     const stats = () => {
       if (deck?.current() === 'stats') deck.closeBar()
-      else void openBar().then(() => deck?.openBar('stats')).then(look)
+      else void openBar(true, 'stats')
     }
     const actions: Record<string, (() => void) | null> = {
-      KeyB: () => toggleBar(),
+      KeyB: () => toggleBar(true),
       KeyD: () => void s.quit(),
       KeyF: () => void toggleFullscreen(),
       KeyM: s.canKbm && !isTouch ? () => s.controls.toggleMouse() : null,
@@ -478,7 +505,7 @@
       onRelease: () => {
         if (mods.size) mods = new Set()
       },
-      allowed: () => ({ keyboard: s.canKbm, mouse: s.canKbm }),
+      allowed: () => ({ keyboard: s.canKbm && !asking(), mouse: s.canKbm && !asking() }),
       // Un clavier d'Apple a sa touche ⌘ : elle part comme ⌘, sans échange.
       swapControl: () => s.stationMac && !isAppleDevice && prefs.controlAsCommand,
       platform: () => i18n.platform,
@@ -486,7 +513,7 @@
     installPointerGate(() => s.controls.pointerAllowed())
     installAbsoluteMouse()
     watchInputSocket()
-    if (s.guest) installGamepadGate(() => s.canPlay)
+    installGamepadGate(() => s.canPlay, (i) => padMenu.holds(i))
     setPositionMapper(stage.position)
     void s.start()
     // Un invité signale sa présence dès l'arrivée : sans nouvelles pendant 20 s, il sort du partage. Celui
@@ -552,8 +579,6 @@
       [window, 'keydown', shortcut as EventListener, true],
       [window, 'keyup', shortcut as EventListener, true],
       [document, 'pointerlockchange', () => reveal.lock()],
-      [window, 'click', () => setTimeout(look), true],
-      [window, 'keyup', () => setTimeout(look), true],
       [window, 'resize', resize],
       [window, 'scroll', stage.forgetRect, true],
       [window.visualViewport, 'resize', viewport],
@@ -585,12 +610,18 @@
       }
     }
     const offGpuLost = onGpuLost(() => void s.onGpuLost())
+    // Relue à chaque image, comme le fait le moteur ; page cachée, rien ne se lit.
+    let frame = requestAnimationFrame(function read() {
+      padMenu.poll(performance.now())
+      frame = requestAnimationFrame(read)
+    })
 
     return () => {
       setLive(null)
       leave()
       stopPresence()
       offGpuLost()
+      cancelAnimationFrame(frame)
       for (const timer of timers) clearInterval(timer)
       stopDiag()
       for (const [target, type, fn, capture] of listen) target?.removeEventListener(type, fn, capture)
@@ -636,20 +667,20 @@
   {#if shown}
     <SessionSigns signs={floating ? [] : desk.signs} pinned={panel === 'stats' ? undefined : desk.figures} tint="spectre" open={open && !isTouch} touch={isTouch} />
     {#if isTouch}
-      <SessionGrip tint="spectre" keyboard={s.canKbm ? keyboardOpen : undefined} high={keyboardOpen} hidden={open} bind:el={gripEl} onopen={openBar} onkeyboard={() => (keyboardOpen ? closeKeyboard() : void openKeyboard())} />
+      <SessionGrip tint="spectre" keyboard={s.canKbm ? keyboardOpen : undefined} high={keyboardOpen} hidden={open} bind:el={gripEl} onopen={() => openBar()} onkeyboard={() => (keyboardOpen ? closeKeyboard() : void openKeyboard())} />
     {:else if buttonShown}
       <SessionFloating
         place={buttonPlace(s.hostname)}
         onplace={(p) => saveButtonPlace(s.hostname, p)}
-        onpress={toggleBar}
-        ondrag={() => (deck?.closeBar(), look())}
+        onpress={() => toggleBar(!!floatEl?.matches(':focus-visible'))}
+        ondrag={() => deck?.closeBar()}
         signs={desk.signs}
         tint="spectre"
         {open}
         bind:el={floatEl}
       />
     {:else if !floating && !open}
-      <SessionEdge shown={reveal.edge && !reveal.locked} onopen={openBar} />
+      <SessionEdge shown={reveal.edge && !reveal.locked} onopen={() => openBar(!!document.activeElement?.matches('.ks-fente:focus-visible'))} />
     {/if}
     <SessionDeck
       bind:this={deck}
@@ -662,6 +693,7 @@
       {handle}
       touch={isTouch}
       onidle={() => canvas()?.focus()}
+      {onstate}
     />
     {#if s.controls.soundBlocked && prefs.audio && !s.controls.muted}<SoundButton onclick={() => s.controls.unlockSound()} />{/if}
     <div class="ks" data-app={isTouch ? 'tactile' : undefined} data-theme="dark" data-tint="spectre">
