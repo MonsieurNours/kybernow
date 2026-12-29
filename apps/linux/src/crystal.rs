@@ -652,7 +652,7 @@ fn obey(app: &mut App, session: Option<SessionId>, o: Order) -> Vec<Action> {
         // Fonctions qui ne se montrent pas encore (`vues::dispo`), et bruits que l'app Linux ne fait pas.
         // Les consoles et le prêt ont déjà eu leurs ordres (`crystal_ps`, `crystal_lend`).
         Order::Console(_) | Order::Lend(_) => Vec::new(),
-        Order::TakeBack { .. } | Order::GiveBack { .. } | Order::BecomeDisplay { .. } | Order::StopDisplay | Order::Answer { .. } | Order::Typed(_) | Order::Sound(_) => Vec::new(),
+        Order::TakeBack { .. } | Order::GiveBack { .. } | Order::BecomeDisplay { .. } | Order::StopDisplay | Order::Answer { .. } | Order::Typed(_) | Order::Session(_) | Order::Sound(_) => Vec::new(),
     }
 }
 

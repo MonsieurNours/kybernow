@@ -65,3 +65,18 @@ input[type=checkbox]{margin:3px 3px 3px 4px}
 .t-rang .t-it.pc b,.l-autres button b{overflow:hidden;text-overflow:ellipsis;max-width:100%}
 /* contraste fort demandé par l'appareil : ni texte ni trait en demi-teinte */
 .contraste :is(.l-ui,.t-ui,.p-ui,.q-ui,.g-ui,.h-ui,.sf){--br:var(--g)!important;--g2:var(--g)!important;--fa:var(--g)!important;--l1:color-mix(in srgb,var(--g) 60%,transparent)!important;--l2:color-mix(in srgb,var(--g) 80%,transparent)!important}
+/* une session : la vidéo est dessinée à part, le verre n'a rien à flouter ; un détail qui se déplie arrive en fondu */
+.ks.sans-verre *{backdrop-filter:none!important}
+.ks .pl{animation:ks-pli .26s var(--sortie)}@keyframes ks-pli{from{opacity:0}}
+/* un panneau plus long que l'écran s'estompe en bas tant qu'il reste à lire (une chronologie au défilement, dans un navigateur) */
+.ks-corps{-kn-estompe:44px}
+/* « 1 image » passe sous les barres du trajet */
+.ks-casc{isolation:isolate}.ks-une{z-index:-1}
+/* les signes des touches, dessinés */
+.ks-sg{display:inline-block;height:.8em;vertical-align:-.03em;fill:none;stroke:currentColor;stroke-width:8.5;stroke-linejoin:round}
+/* ce qui s'efface ne répond plus */
+.ks .m-fantome *{pointer-events:none!important}
+/* à la télé, le coin coupé du panneau est un tracé et non un masque : le verre le suit ; les commandes passent sur la couture */
+[data-app=tele]>.ks-pan{mask:none;clip-path:polygon(calc(var(--co) + .5px) 0,100% 0,100% 100%,0 100%,0 calc(var(--co) + .5px))}
+[data-app=tele]>.ks-barre .ks-d{position:relative}
+[data-app=tele] .ks-racc .ks-corps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 2.4em}

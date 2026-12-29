@@ -311,7 +311,7 @@ fn la_bienvenue_se_lit_jusqu_a_l_accueil() {
         for step in [50.0, 900.0] {
             let mut b = Try::new(place);
             b.ui.set_dark(true);
-            let mut go = |b: &mut Try| for _ in 0..(3000.0_f64 / step).ceil().max(12.0) as usize { b.now += step; b.ui.frame(&mut b.win, b.now); b.ui.block.tick(b.now); };
+            let go = |b: &mut Try| for _ in 0..(3000.0_f64 / step).ceil().max(12.0) as usize { b.now += step; b.ui.frame(&mut b.win, b.now); b.ui.block.tick(b.now); };
             for v in [View::B1, View::B2, View::B3, View::B1] {
                 b.ui.show_step(v, Form::default(), false);
                 go(&mut b);

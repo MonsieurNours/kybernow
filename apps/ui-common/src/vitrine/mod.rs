@@ -9,6 +9,7 @@ mod consoles;
 mod hors_ecran;
 mod parcours;
 mod pret;
+mod session;
 
 use crate::appli::{Ask, Entry, Event, Key, Machine, Mode, Order, Titles, Ui, World};
 use crate::cristal::{Screen, Window};
@@ -161,6 +162,8 @@ pub fn measure() {
 /// Un écran du catalogue : ses gestes, depuis ceux de l'écran dont il part.
 struct Script {
     steps: Vec<String>,
+    params: String,
+    floating: bool,
     arrival: f64,
     rest: f64,
 }
@@ -172,8 +175,11 @@ fn script(bench: &Path, id: &str) -> Result<(String, Script), String> {
     let (mut arrival, mut rest) = (700.0, 900.0);
     let mut at = key.to_string();
     let (mut first, mut arrived) = (true, false);
+    let (mut params, mut floating) = (String::new(), false);
     loop {
         let e = v["ecrans"].get(&at).ok_or("écran inconnu")?;
+        if let Some(p) = e["params"].as_str().filter(|_| params.is_empty()) { params = p.into() }
+        floating |= session::floating(e);
         let mut mine: Vec<String> = e["etapes"].as_array().map(|l| l.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
         // L'écran dont on part est d'abord au repos.
         if !first && let Some(r) = e["repos"].as_f64() { mine.push(format!("attend:{r}")) }
@@ -185,7 +191,7 @@ fn script(bench: &Path, id: &str) -> Result<(String, Script), String> {
         first = false;
         match e["depuis"].as_str() { Some(d) => at = d.split_once('.').filter(|(f, _)| *f == file).map_or(d, |x| x.1).to_string(), None => break }
     }
-    Ok((v["scene"].as_str().unwrap_or(file).to_string(), Script { steps, arrival, rest }))
+    Ok((v["scene"].as_str().unwrap_or(file).to_string(), Script { steps, arrival, rest, params, floating }))
 }
 
 /// Ce que répondent une Station et un cœur, et quand.
@@ -197,6 +203,8 @@ enum Reply {
     Found(Vec<crate::vues::accueil::Computer>),
     /// Le relais tapé ne répond pas.
     Relay,
+    /// Pendant une session.
+    Live(session::Event),
     /// La vue suivante, ou l'erreur de celle-ci.
     Step(Option<crate::vues::parcours::View>, &'static str),
 }
@@ -221,6 +229,15 @@ struct Show<'a> {
     last: bool,
     /// Ce que la session montre, à la place de la vidéo.
     video: Option<String>,
+    /// La session d'exemple ; le menu y est un bouton flottant.
+    sim: Option<session::Sim>,
+    floating: bool,
+    /// La scène « session » : ni bloc, ni accueil derrière.
+    live: bool,
+    /// L'ordinateur ne prend pas la taille de la fenêtre.
+    refuses_size: bool,
+    /// Le menu s'ouvre une fois la session là.
+    menu: bool,
 }
 
 fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Vec<(Screen, Window)>) -> Result<(), String> {
@@ -234,8 +251,9 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
         None => (t.id.clone(), None),
     };
     let (scene, s) = script(bench, &id)?;
-    let place = match scene.as_str() { "link" => Place::Desk, "tv" => Place::Tv, "deck" => Place::Deck, "linkos" => Place::Tv, "demarrage" => match id.split('.').nth(2) { Some("normal") if id.starts_with("demarrage.ordi") => Place::Desk, Some("normal") if id.starts_with("demarrage.lg") => Place::Tv, _ => return Err("pas encore dans la vitrine".into()) }, "console" => if id.starts_with("console.tele") { Place::Tv } else { Place::Desk }, "pret" => pret::place(&id).ok_or("autre appareil")?, "ajouter" | "bienvenue" | "compte" => match id.split('.').nth(1) { Some("ordi") => Place::Desk, Some("tele") => Place::Tv, _ => return Err("autre appareil".into()) }, _ => return Err("pas encore dans la vitrine".into()) };
+    let place = match scene.as_str() { "link" => Place::Desk, "tv" => Place::Tv, "deck" => Place::Deck, "linkos" => Place::Tv, "demarrage" => match id.split('.').nth(2) { Some("normal") if id.starts_with("demarrage.ordi") => Place::Desk, Some("normal") if id.starts_with("demarrage.lg") => Place::Tv, _ => return Err("pas encore dans la vitrine".into()) }, "console" => if id.starts_with("console.tele") { Place::Tv } else { Place::Desk }, "pret" => pret::place(&id).ok_or("autre appareil")?, "session" => match id.split('.').nth(1) { Some("bureau" | "fenetre" | "pastille") => Place::Desk, Some("tele") => Place::Tv, _ => return Err("autre appareil".into()) }, "ajouter" | "bienvenue" | "compte" => match id.split('.').nth(1) { Some("ordi") => Place::Desk, Some("tele") => Place::Tv, _ => return Err("autre appareil".into()) }, _ => return Err("pas encore dans la vitrine".into()) };
     crate::i18n::force_english(t.english);
+    crate::textes::maquette::wide_colons(true);
     // La console portable se dessine en 1728 × 1080, réduits à son écran.
     let (size, k) = if place == Place::Deck { ((1728.0, 1080.0), t.k * t.size.0 / 1728.0) } else { (t.size, t.k) };
     let screen = Screen { w: t.size.0 * t.k, h: t.size.1 * t.k, k, reduced: false };
@@ -251,7 +269,7 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
     ui.block.set_dark(ui.dark);
     ui.block.set_surface(size.0 as f64, size.1 as f64, k as f64);
     let slab = gl.slab();
-    let mut p = Show { ui, win, gl, slab, now: 0.0, replies: Vec::new(), deaf: false, untitled: Vec::new(), titled: false, lost: None, data, place, boxed: scene == "linkos", last: id.starts_with("linkos.") && id.ends_with(".fin"), video: None };
+    let mut p = Show { ui, win, gl, slab, now: 0.0, replies: Vec::new(), deaf: false, untitled: Vec::new(), titled: false, lost: None, data, place, boxed: scene == "linkos", last: id.starts_with("linkos.") && id.ends_with(".fin"), video: None, sim: None, floating: s.floating, live: false, refuses_size: s.params.contains("tailleNon"), menu: false };
     if scene == "console" { consoles::start(&mut p) }
     // L'ouverture de l'app, à un instant précis ; l'image du système est celle que l'app fournit.
     if scene == "demarrage" {
@@ -264,6 +282,7 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
         p.advance(at);
         return p.photo().save_png(&t.out).map_err(|e| e.to_string());
     }
+    if scene == "session" { session::start(&mut p, &s.params)?; }
     p.frame(false);
     p.advance(s.arrival);
     let mut before = "attend".to_string();
@@ -292,7 +311,7 @@ impl Show<'_> {
         const FRAME: f64 = 1000.0 / 60.0;
         let end = self.now + ms;
         while self.now < end - 1e-6 {
-            let busy = !self.replies.is_empty() || self.win.moving() || self.ui.mode != Mode::Home;
+            let busy = self.replies.iter().any(|r| !matches!(r.1, Reply::Live(session::Event::Tick(_)))) || self.win.moving() || !matches!(self.ui.mode, Mode::Home | Mode::Session);
             let soon = self.ui.next() < 3.0 * FRAME;
             self.now = (self.now + if busy || soon { FRAME } else { 3.0 * FRAME }).min(end);
             let (now, l) = (self.now + 1e-6, std::mem::take(&mut self.replies));
@@ -313,6 +332,7 @@ impl Show<'_> {
                 self.replies.push(if s == Stage::Connecting { (t + 560.0, Reply::Stage(Stage::FirstImages)) } else { (t + if self.titled { 727.0 } else { 710.0 }, Reply::Image) });
                 self.ui.stage(s)
             }
+            Reply::Live(e) => session::happen(self, e),
             Reply::Relay => if let Some(f) = self.ui.step_form() { f.relay_state = crate::vues::parcours::RelayState::Silent },
             Reply::Found(l) => if let Some(f) = self.ui.step_form() { (f.searching, f.found) = (false, l) },
             Reply::Step(v, error) => {
@@ -342,8 +362,16 @@ impl Show<'_> {
     fn frame(&mut self, keep: bool) -> Option<(Pixmap, f32)> {
         self.ui.frame(self.win, self.now);
         for o in std::mem::take(&mut self.ui.orders) { self.obey(o) }
+        if self.live { return None }
+        // L'image est là : la session commence, avec ses commandes.
+        if self.ui.mode == Mode::Session && self.sim.is_none() { session::follow(self) }
         let back = self.ui.backdrop.clone();
         self.gl.draw(&mut self.slab, &mut self.ui.block, back.as_deref(), self.now, keep)
+    }
+
+    /// Une image de plus, sans attendre : ce qui vient d'être demandé a changé l'écran.
+    fn redraw(&mut self) {
+        self.frame(false);
     }
 
     /// Ce que ferait la couche appareil, aux délais des maquettes.
@@ -361,6 +389,8 @@ impl Show<'_> {
             Order::StopDisplay => self.ui.session_over(),
             Order::Console(a) => consoles::obey(self, a),
             Order::Lend(a) => pret::obey(self, a),
+            Order::Session(crate::appli::session::Command::Leave { .. }) => self.ui.session_over(),
+            Order::Session(c) => session::obey(self, c),
             Order::Step { act, value } => parcours::obey(self, &act, &value),
             // Une page d'une autre partie de l'app : pas encore dans la vitrine.
             Order::Page { name, .. } => self.lost = Some(name),
@@ -401,6 +431,7 @@ impl Show<'_> {
             "clicdroit" => { let (x, y) = self.aim(v)?; self.send(Event::Move(x, y)); self.send(Event::Second(x, y)); self.send(Event::Leave) }
             "survol" => { let (x, y) = self.aim(v)?; self.send(Event::Move(x, y)) }
             "appui" => { let (x, y) = self.aim(v)?; self.send(Event::Move(x, y)); self.send(Event::Down(x, y)) }
+            "choisit" if self.ui.mode == Mode::Session && self.ui.board.is_some() => session::press(self, v)?,
             "choisit" => {
                 if self.win.find(v) == crate::cristal::NONE { return Err(format!("rien à choisir : {v}")) }
                 self.send(Event::Choose(v.into()));
@@ -421,6 +452,12 @@ impl Show<'_> {
                     self.frame(false);
                     return Ok(());
                 }
+                if let (true, Key::Char(c), Some(b)) = (has("ctrl") && has("alt") && has("maj"), key, &mut self.ui.board) {
+                    b.at(self.now);
+                    b.shortcut(c);
+                    self.frame(false);
+                    return Ok(());
+                }
                 self.send(Event::Key { key, ctrl: has("ctrl") || has("meta"), shift: has("maj"), repeat: false });
                 self.send(Event::KeyUp(key));
             }
@@ -436,6 +473,7 @@ impl Show<'_> {
                 self.win.forget();
                 self.frame(false);
             }
+            "js" if self.live => session::script(self, v)?,
             "js" if v.starts_with("qPar.") => parcours::pose(self, v)?,
             "js" if v.contains(".q-app input") => { parcours::fill(self, v); self.frame(false); }
             // Une commande des maquettes, sans équivalent à l'écran : seules celles qui ne changent rien passent.
@@ -459,6 +497,8 @@ impl Show<'_> {
         let mut show = 0;
         // « Tout voir », ouvert d'emblée (console portable).
         if k == "tout" { self.ui.at(self.now); self.ui.open_all(); self.frame(false); return Ok(()) }
+        // Une session, depuis un titre (console portable) ; puis son menu.
+        if matches!(k, "session" | "menu") { self.menu = k == "menu"; self.send(Event::Choose("[data-id=ti-cap]".into())); return Ok(()) }
         match k {
             "normal" => { let t = self.ui.world.machines[0].tint; w.machines[0].tint = t; }
             "vide" => w.machines[0].titles = Titles::Empty,
@@ -513,6 +553,7 @@ impl Show<'_> {
             let q = PixmapPaint { opacity: cover, ..q };
             o.draw_pixmap(0, 0, b.as_ref(), &q, Transform::from_scale(w as f32 / b.width() as f32, h as f32 / b.height() as f32), None);
         }
+        if self.live { self.frame(false); }
         let (opacity, down) = self.ui.veil();
         o.draw_pixmap(0, 0, self.win.surface.pix.as_ref(), &PixmapPaint { opacity, ..PixmapPaint::default() }, Transform::from_translate(0.0, (down * s.k).round()), None);
         o

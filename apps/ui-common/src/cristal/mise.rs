@@ -225,6 +225,14 @@ impl Bx {
         let l = &self.layout;
         (l.size.width - l.padding.left - l.padding.right - l.border.left - l.border.right, l.size.height - l.padding.top - l.padding.bottom - l.border.top - l.border.bottom)
     }
+    /// De combien l'intérieur peut défiler, en pixels entiers : la hauteur du contenu moins celle de la zone, chacune
+    /// arrondie, comme dans un navigateur.
+    pub fn reach(&self) -> (f32, f32) {
+        let (w, h) = self.overflow();
+        let b = &self.layout.border;
+        let (x, y) = (self.w() - b.left - b.right, self.h() - b.top - b.bottom);
+        ((x + w).round() - x.round(), (y + h).round() - y.round())
+    }
     /// De combien l'intérieur dépasse : `(en largeur, en hauteur)`.
     pub fn overflow(&self) -> (f32, f32) {
         let r = &self.layout.scrollable_overflow_rect;
@@ -594,7 +602,19 @@ impl Tree {
                     o
                 }
                 (_, true) => compute_leaf_layout(inputs, &b.style.lay, calc_value, |_, _| taffy::Size::ZERO),
-                (Kind::Flex | Kind::Slider(..) | Kind::Check(_), _) => compute_flexbox_layout(t, node, inputs),
+                (Kind::Flex | Kind::Slider(..) | Kind::Check(_), _) => {
+                    let free = matches!(b.style.lay.position, Position::Absolute | Position::Fixed) && inputs.known_dimensions.width.is_none();
+                    let out = compute_flexbox_layout(t, node, inputs);
+                    match inputs.available_space.width {
+                        // Une rangée posée à part, plus longue que la place qui lui reste : elle s'y replie, sans descendre
+                        // sous ses mots les plus longs.
+                        AvailableSpace::Definite(room) if free && out.size.width > room => {
+                            let least = compute_flexbox_layout(t, node, LayoutInput { available_space: taffy::Size { width: AvailableSpace::MinContent, ..inputs.available_space }, ..inputs }).size.width;
+                            compute_flexbox_layout(t, node, LayoutInput { known_dimensions: taffy::Size { width: Some(room.max(least)), ..inputs.known_dimensions }, ..inputs })
+                        }
+                        _ => out,
+                    }
+                }
                 (Kind::Grid, _) => compute_grid_layout(t, node, inputs),
                 (Kind::Block, _) => { let c = if b.style.lay.display == Display::FlowRoot || b.center { None } else { ctx }; compute_block_layout(t, node, inputs, c) }
             };

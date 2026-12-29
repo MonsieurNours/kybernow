@@ -10,14 +10,18 @@ mod consoles;
 mod essais;
 #[cfg(test)]
 mod essais_pret;
+#[cfg(test)]
+mod essais_session;
 mod parcours;
 mod pret;
 mod recherche;
+pub mod session;
 
 pub use consoles::{At as ConsoleAt, ConsoleAsk, ConsolePage};
 pub use parcours::Journey;
 pub use pret::{LoanAsk, LoanPage};
 pub use recherche::{Found, Pal};
+pub use session::Board;
 
 use crate::cristal::{Frame, Html, Id, NONE, Window};
 use crate::html;
@@ -233,6 +237,8 @@ pub enum Order {
     Console(ConsoleAsk),
     Lend(LoanAsk),
     Recent(Vec<String>),
+    /// Une commande de la session en cours.
+    Session(session::Command),
     /// Une sélection bouge : le bruit bref de l'app.
     Sound(&'static str),
 }
@@ -385,6 +391,10 @@ pub struct Ui {
     journey: Option<Journey>,
     ps: ConsolePage,
     loan: Option<LoanPage>,
+    /// Les commandes de la session, dès que l'app en donne l'état.
+    pub board: Option<Board>,
+    /// Ce qui est dessiné sous elles (vitrine : l'image de l'ordinateur).
+    pub under: Html,
     /// Un parcours change de vue depuis ; vrai : en revenant en arrière.
     passing: Option<(f64, bool)>,
     want: Option<String>,
@@ -463,6 +473,8 @@ impl Ui {
             journey: None,
             ps: ConsolePage::default(),
             loan: None,
+            board: None,
+            under: Html::default(),
             passing: None,
             want: None,
             show_choice: false,
@@ -502,6 +514,7 @@ impl Ui {
         self.scale = k;
         if self.size == size { return }
         self.size = size;
+        if let Some(b) = &mut self.board { b.resize(size) }
         if self.mode == Mode::Journey { self.light(false) } else if self.on_console() { self.block.set_place(self.stele()) } else if self.mode == Mode::Lend { self.block.set_place(self.loan_place()) } else {
             let home = bloc::home(self.place, size, self.wide());
             self.block.set_place(if self.desk() { home } else { bloc::near(home, self.focus == "connect", self.low) });
@@ -578,6 +591,7 @@ impl Ui {
 
     /// La connexion n'aura pas lieu, ou un échec a été lu : l'accueil revient.
     pub fn go_home(&mut self) {
+        self.board = None;
         if self.mode == Mode::Home { return }
         if let Some(f) = &mut self.flight { f.dropped = Some(self.now) }
         self.timers.retain(|t| !matches!(t.1, Later::Backdrop(_)));
@@ -658,6 +672,7 @@ impl Ui {
 
     /// La connexion a échoué, ou la session s'est arrêtée : la page qui le dit, et quoi faire.
     pub fn failed(&mut self, view: View, form: Form) {
+        self.board = None;
         self.timers.retain(|t| !matches!(t.1, Later::Backdrop(_)));
         (self.title, self.called, self.loan, self.ps.playing) = (None, None, None, false);
         if let Some(f) = &mut self.flight { f.dropped = Some(self.now) }
@@ -669,6 +684,25 @@ impl Ui {
     /// L'heure des prochains comptes rendus.
     pub fn at(&mut self, now: f64) {
         self.now = now;
+        if let Some(b) = &mut self.board { b.at(now) }
+    }
+
+    /// L'état de la session : à donner dès la première image, puis à chaque changement. Les commandes reviennent par
+    /// [`Order::Session`].
+    pub fn set_session(&mut self, s: vues::session::Session) {
+        match &mut self.board {
+            Some(b) => b.set(s),
+            None => {
+                let mut b = Board::new(self.place, self.size, s);
+                b.at(self.now);
+                b.reduced = self.reduced;
+                self.board = Some(b);
+            }
+        }
+    }
+    /// La session a l'écran, et ses commandes prennent les touches et le pointeur : rien ne va à l'ordinateur.
+    pub fn holds_input(&self) -> bool {
+        self.mode != Mode::Session || self.board.as_ref().is_some_and(Board::is_open)
     }
     pub fn now(&self) -> f64 {
         self.now
@@ -737,6 +771,7 @@ impl Ui {
     /// La session est finie, ou s'est coupée.
     pub fn session_over(&mut self) {
         if self.ps.playing { return self.console_over(false) }
+        self.board = None;
         self.block.close(Some(bloc::home(self.place, self.size, self.wide())));
         self.title = None;
         self.sound("back");
@@ -1223,6 +1258,8 @@ impl Ui {
             return;
         }
         if self.mode == Mode::Session {
+            if let Some(b) = &mut self.board { b.at(now); b.event(e, win) }
+            self.gather();
             return;
         }
         if self.typing.is_some() {
@@ -1557,6 +1594,8 @@ impl Ui {
         self.now = now;
         self.advance();
         self.brighten();
+        if let Some(b) = &mut self.board { b.tick(now) }
+        self.gather();
         let due: Vec<Later> = { let (a, b) = self.timers.drain(..).partition(|t| t.0 <= now); self.timers = b; let mut a: Vec<(f64, Later)> = a; a.sort_by(|x, y| x.0.total_cmp(&y.0)); a.into_iter().map(|t| t.1).collect() };
         for l in due {
             match l {
@@ -1613,9 +1652,17 @@ impl Ui {
         self.landing.is_some() || !self.timers.is_empty() || self.held.is_some() || !self.layers.iter().all(|l| l.closing.is_none()) || self.mode == Mode::Connecting
     }
 
+    /// Ce que la session demande passe avec le reste.
+    fn gather(&mut self) {
+        let Some(b) = &mut self.board else { return };
+        self.orders.extend(b.sounds.drain(..).map(Order::Sound));
+        self.orders.extend(b.out.drain(..).map(Order::Session));
+    }
+
     /// La prochaine fois que quelque chose doit changer sans geste, en millisecondes d'ici.
     pub fn next(&self) -> f64 {
         let mut t = self.timers.iter().map(|t| t.0).fold(f64::INFINITY, f64::min);
+        if let Some(b) = &self.board { t = t.min(b.next()) }
         if let Some((_, h)) = &self.held { t = t.min(h + HOLD) }
         // Un décompte change à chaque seconde ronde.
         if let Some(e) = self.counting() { t = t.min(self.now + (e - self.now - 1.0).rem_euclid(1000.0) + 1.0) }
@@ -1775,6 +1822,11 @@ impl Ui {
     pub fn html(&mut self) -> Html {
         if self.case.is_some() { return self.case_html() }
         if let Some(t) = self.dawning().filter(|t| *t < DAWN) { return self.dawn_html(t) }
+        if self.mode == Mode::Session && (self.board.is_some() || !self.under.is_empty()) {
+            let h = html!("<div class=\"ecran nuit\">{}{}</div>", self.under, self.board.as_ref().map(Board::html));
+            let h = if self.place == Place::Deck { html!("<div class=\"dk-w\">{}</div>", h) } else { h };
+            return html!("<html class=\"sombre\"><body><section class=\"scene on\" data-scene=\"session-app\">{}</section></body></html>", h);
+        }
         let body = self.screen();
         let open = self.block.beam_and_opening().1 > 0.0 && !self.block.joining();
         let margin = bloc::margin(self.place, self.size);
@@ -1796,6 +1848,16 @@ impl Ui {
     pub fn update(&mut self, win: &mut Window, now: f64) {
         self.tick(now);
         win.mark_focus = !self.desk() && (self.mode == Mode::Journey || self.case.is_some() || self.typing.is_some()) || self.loan_view() == Some(crate::vues::pret::View::Launcher);
+        if let (Mode::Session, true) = (self.mode, self.board.is_some()) {
+            // La barre se mesure, puis le panneau se place : quelques mises en page de suite, seulement quand quelque chose change.
+            for _ in 0..8 {
+                let h = self.html();
+                win.lay(&h, now);
+                if !self.board.as_mut().is_some_and(|b| b.settle(win)) { break }
+            }
+            self.gather();
+            return;
+        }
         for _ in 0..3 {
             let h = self.html();
             win.lay(&h, now);

@@ -452,7 +452,7 @@ fn launcher(v: View, l: &Loan, now: f64, since: f64, pad: Option<Pad>) -> Html {
     let last = |i: usize| i == 0 && l.apps[0].big.is_some() && !l.apps[0].title.app;
     let behind = match app.and_then(|a| a.big.as_ref()).filter(|_| game) { Some(b) => html!("<img src=\"{}\"></img>", b), None => Html("<i></i>".into()) };
     let inner = if arriving {
-        let (plaster, crystal) = symbol_halves("link");
+        let (plaster, crystal) = symbol_halves("link", Tint::Spectre);
         html!(
             "<div class=\"spl\" data-k=\"spl\"><svg viewBox=\"-1 -1 50 50\"><g class=\"a\">{}</g><g class=\"b\">{}</g></svg><p role=\"status\" class=\"{}\">{}</p>{}</div>",
             plaster, crystal, if l.ready { "bon" } else { "" }, if l.ready { l.to_friend("haveAGoodGame") } else if l.host.is_empty() { t("gettingTheComputerReady").into() } else { l.v("gettingSComputerReady") },

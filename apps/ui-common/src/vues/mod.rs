@@ -12,6 +12,7 @@ pub mod dispo;
 pub mod manette;
 pub mod parcours;
 pub mod pret;
+pub mod session;
 
 use crate::cristal::Html;
 use crate::html;
@@ -73,16 +74,20 @@ pub fn picto_c(name: &str, class: &str) -> Html {
 
 /// Le symbole d'un produit : sa moitié de cristal dit lequel (Link, à droite).
 pub fn symbol(product: &str) -> Html {
-    let (a, b) = symbol_halves(product);
+    symbol_in(product, Tint::Spectre)
+}
+/// Le même, dans une autre teinte.
+pub fn symbol_in(product: &str, tint: Tint) -> Html {
+    let (a, b) = symbol_halves(product, tint);
     html!("<svg class=\"sym\" viewBox=\"-1 -1 50 50\">{}{}<path class=\"s-gaine\" d=\"M3.500 44.500L44.500 3.500\"></path><path class=\"s-coeur\" d=\"M3.500 44.500L44.500 3.500\"></path></svg>", a, b)
 }
 /// Ses deux moitiés, celle du haut et celle du bas.
-pub fn symbol_halves(product: &str) -> (Html, Html) {
+pub fn symbol_halves(product: &str, tint: Tint) -> (Html, Html) {
     static F: OnceLock<Value> = OnceLock::new();
     let f = F.get_or_init(|| serde_json::from_str(include_str!("../../styles/facettes.json")).unwrap());
     let cut = |half: &str| -> Html {
         let mut o = String::new();
-        for x in f[half]["spectre"].as_array().into_iter().flatten() {
+        for x in f[half][tint.name()].as_array().or_else(|| f[half]["spectre"].as_array()).into_iter().flatten() {
             let (d, c) = (x[0].as_str().unwrap_or(""), x[1].as_str().unwrap_or(""));
             o += &html!("<path d=\"{}\" fill=\"{}\" stroke=\"{}\" stroke-width=\".15\"></path>", d, c, c).0;
         }
