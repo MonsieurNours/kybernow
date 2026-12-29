@@ -240,9 +240,10 @@ impl Gestion {
             ("/gestion/comptes", post) if accounts.is_some() => {
                 let accounts = accounts.expect("vérifié");
                 if post {
-                    let notice = decide_account(accounts, field("action"), field("email"), &who);
-                    if !matches!(notice, "soi" | "erreur") {
-                        tracing::info!(action = field("action"), par = by, "gestion des comptes");
+                    let (notice, account) = decide_account(accounts, field("action"), field("email"), &who);
+                    if !matches!(notice, "soi" | "erreur" | "sans-codes") {
+                        // Le numéro du compte, pas son adresse : un compte supprimé ne reste pas dans le journal.
+                        tracing::info!(action = field("action"), compte = account, par = by, "gestion des comptes");
                     }
                     return Reply { status: 303, location: Some(format!("/gestion/comptes{q}&avis={notice}")), ..Reply::default() };
                 }
@@ -279,11 +280,15 @@ impl Gestion {
     }
 }
 
-/// Suspendre, reprendre ou supprimer un compte, ou retirer son application de codes ; ce qu'il s'est passé.
-fn decide_account(accounts: &Accounts, action: &str, email: &str, who: &str) -> &'static str {
+/// Suspendre, reprendre ou supprimer un compte, ou retirer son application de codes ; ce qu'il s'est passé,
+/// et le numéro du compte.
+pub(crate) fn decide_account(accounts: &Accounts, action: &str, email: &str, who: &str) -> (&'static str, Option<i64>) {
+    // Le compte, pas l'adresse telle qu'elle est écrite : espaces et majuscules ne le changent pas.
+    let id = |email: &str| crate::accounts::normalize_email(email).and_then(|e| accounts.db().account_by_email(&e).ok().flatten()).map(|a| a.id);
+    let Some(account) = id(email) else { return ("erreur", None) };
     // Un gestionnaire ne se ferme pas la porte : rien à changer à son propre compte ici.
-    if !who.is_empty() && email.eq_ignore_ascii_case(who) {
-        return "soi";
+    if !who.is_empty() && id(who) == Some(account) {
+        return ("soi", Some(account));
     }
     let done = match action {
         "suspendre" => accounts.suspend(email, true).map(|_| "suspendu"),
@@ -292,10 +297,11 @@ fn decide_account(accounts: &Accounts, action: &str, email: &str, who: &str) -> 
         "retirer-codes" => accounts.remove_codes(email).map(|done| if done { "codes" } else { "sans-codes" }),
         _ => Ok(""),
     };
-    done.unwrap_or_else(|e| {
+    let notice = done.unwrap_or_else(|e| {
         tracing::warn!("gestion des comptes : {e:#}");
         "erreur"
-    })
+    });
+    (notice, Some(account))
 }
 
 fn account_notice(lang: Lang, notice: &str) -> Option<(String, bool)> {

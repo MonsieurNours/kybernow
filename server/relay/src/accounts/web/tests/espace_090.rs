@@ -672,7 +672,11 @@ fn le_gestionnaire_retire_une_application_de_codes() {
     let act = |email: &str, csrf: &str| call(true, &[], &pairs(&[("csrf", csrf), ("action", "retirer-codes"), ("email", email)]));
     assert_eq!(act("ana@exemple.org", "").status, 403);
     assert!(w.acc.db().has_codes(id).unwrap());
-    assert_eq!(act("chef@exemple.org", &csrf).location.as_deref(), Some("/gestion/comptes?lang=fr&avis=soi"));
+    // Le sien, de quelque façon que l'adresse soit écrite.
+    for mine in ["chef@exemple.org", " chef@exemple.org", "CHEF@Exemple.ORG ", "\tchef@exemple.org\n"] {
+        assert_eq!(act(mine, &csrf).location.as_deref(), Some("/gestion/comptes?lang=fr&avis=soi"), "{mine:?}");
+    }
+    assert_eq!(act("inconnu@exemple.org", &csrf).location.as_deref(), Some("/gestion/comptes?lang=fr&avis=erreur"));
     assert!(w.acc.db().has_codes(chef_id).unwrap());
     assert_eq!(act("leo@exemple.org", &csrf).location.as_deref(), Some("/gestion/comptes?lang=fr&avis=sans-codes"));
     assert_eq!(act("ana@exemple.org", &csrf).location.as_deref(), Some("/gestion/comptes?lang=fr&avis=codes"));
@@ -681,6 +685,8 @@ fn le_gestionnaire_retire_une_application_de_codes() {
     assert!(w.acc.db().audit_of(id).unwrap().iter().any(|(k, _)| k == "double_authentification_retiree_par_le_gestionnaire"));
     let mail = w.mail("ana@exemple.org");
     assert!(mail.subject.contains("est retirée") && mail.text.contains("https://share.test/compte?lang=fr") && mail.text.contains("Le gestionnaire de ce relais l’a retirée"), "{}", mail.text);
+    // Le journal du relais dit quel compte, par son numéro.
+    assert_eq!(crate::gestion::decide_account(&w.acc, "retirer-codes", "ana@exemple.org", "chef@exemple.org"), ("sans-codes", Some(id)));
     let mut b = w.browser_at("198.51.100.21");
     assert!(!location(&b.sign_in("ana@exemple.org", PASSWORD)).starts_with("/compte/code"));
 }
