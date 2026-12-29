@@ -12,7 +12,7 @@ clean() {
     pkill -f "$WORK/Ouvre.app/Contents/MacOS" 2>/dev/null || true
     sleep 1
     defaults delete "$ID" 2>/dev/null || true
-    while read -r s; do security delete-generic-password -s "$s" >/dev/null 2>&1 || true; done < <(security dump-keychain 2>/dev/null | grep -o "\"$ID[^\"]*\"" | tr -d '"' | sort -u)
+    while read -r s; do security delete-generic-password -s "$s" >/dev/null 2>&1 || true; done < <(security dump-keychain 2>/dev/null | grep -o "\"${ID}[^\"]*\"" | tr -d '"' | sort -u)
     rm -rf "$WORK" "$HOME/Library/Preferences/$ID.plist" "$HOME/Library/Application Support/$ID" "$HOME/Library/Caches/$ID" "$HOME/Library/Saved Application State/$ID.savedState"
 }
 trap clean EXIT
