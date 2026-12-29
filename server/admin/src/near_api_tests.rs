@@ -306,12 +306,35 @@ async fn tout_ce_qui_finit_un_ecran_en_plus() {
     s.display.retract("essai");
     settle(s).await;
     assert_eq!(beat_of(s, &p, &v).await["end"], "stopped", "perdu par le système");
+    settle(s).await;
+    let closed = |v: &Value| s.cuts.closes(&kyber_user(v["near"].as_str().unwrap()));
+    assert!(closed(&v), "sa session dans Kyber finit aussi");
     for (who, why) in [(Who::Account("added".into()), Why::Blocked), (Who::Everyone, Why::Lent)] {
-        as_display(s, &p, "right").await;
+        let v = as_display(s, &p, "right").await;
+        assert!(!closed(&v));
         cut::access(s, &who, why).await;
         settle(s).await;
-        assert!(s.display.extra().is_none(), "{who:?}");
+        assert!(s.display.extra().is_none() && closed(&v), "{who:?}");
     }
+}
+
+/// L'échange relit le prêt en cours, et le droit de chaque appareil concerné.
+#[tokio::test]
+async fn l_echange_relit_le_pret_et_les_droits() {
+    let st = ready();
+    let s = &st.s;
+    let p = Phone::new(1, "added");
+    p.hello(s, "").await;
+    let (_, own) = p.ask(s, json!({ "what": "screen" })).await;
+    let friend = crate::lend::Who::new("Léa", "ipad", "ios", false, crate::lend::Kind::Code, None);
+    s.lend.begin(friend, None, crate::lend::Steam::Friend, None).unwrap();
+    let (code, v) = p.call(s, Method::POST, "/api/stream/near/open", &json!({ "ticket": own["ticket"] }).to_string()).await;
+    assert!(!code.is_success() && s.display.extra().is_none(), "{code} {v}");
+    let of = |user: &str| Party { id: "1".into(), user: user.into(), entry: None, away: false };
+    for (user, wanted) in [("added", true), ("trusted", true), ("legacy", true), ("invited", false), ("supprimé", false)] {
+        assert_eq!(still(s, &of(user)), wanted, "{user}");
+    }
+    assert!(!still(s, &Party { entry: Some("inconnue".into()), ..of("kn-account-x") }));
 }
 
 /// Une session d'un autre commence : l'écran prévient, puis se retire, sans bloquer la session.
@@ -328,4 +351,41 @@ async fn une_session_fait_partir_l_ecran() {
     assert!(started.elapsed() >= Duration::from_secs(1) && started.elapsed() < Duration::from_secs(4), "{:?}", started.elapsed());
     assert!(s.display.extra().is_none());
     assert_eq!(beat_of(s, &p, &v).await["end"], "session");
+}
+
+/// La première clé prouvée est celle de la session jusqu'à sa fin.
+#[tokio::test]
+async fn la_session_garde_sa_premiere_cle() {
+    let st = ready();
+    let s = &st.s;
+    let (first, second) = (Phone::new(1, "legacy"), Phone::new(2, "legacy"));
+    let prepare = async || {
+        let body = json!({ "device": { "id": "poste", "name": "Poste" }, "virtual_display": false, "width": 1280, "height": 720, "refresh": 60 }).to_string();
+        let (code, v) = call(s, Way::Lan, &Method::POST, "/api/stream/prepare", &basic("legacy"), &body).await;
+        assert_eq!(code, StatusCode::OK, "{v}");
+        v["near_session"].as_str().map(str::to_string)
+    };
+    let of = |p: &Phone| matches!(holder(s), Holder::Known { id, .. } if id == p.id());
+    let secret = prepare().await.expect("donné à l'ouverture");
+    first.hello(s, &format!(r#","session":"{secret}""#)).await;
+    assert!(of(&first));
+    // Le même identifiant redemande son écran : la session continue, sa clé aussi.
+    assert_eq!(prepare().await, None);
+    assert!(of(&first));
+    second.hello(s, &format!(r#","session":"{secret}""#)).await;
+    assert!(of(&first));
+}
+
+/// Une fin demandée n'est pas une fin : l'appareil en session répond encore.
+#[tokio::test]
+async fn une_session_qui_finit_compte_encore() {
+    let st = ready();
+    let s = &st.s;
+    let (tab, mac) = (Phone::new(1, "added"), Phone::new(2, "trusted"));
+    let secret = session_of(s, "trusted");
+    mac.hello(s, &format!(r#","session":"{secret}""#)).await;
+    tab.hello(s, "").await;
+    s.activity.claim("id-added", "added", "Tablette");
+    let (code, v) = tab.ask(s, json!({ "what": "screen" })).await;
+    assert_eq!((code, v["state"].as_str(), v.get("ticket")), (StatusCode::OK, Some("waiting"), None), "{v}");
 }

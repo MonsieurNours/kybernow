@@ -48,9 +48,9 @@ Un nom et un identifiant annoncés par l'app ne prouvent rien, et un compte peut
 - C'est la clé que l'app a déjà ([droits.md](droits.md), « Avec un compte KyberNow »). Elle sert ici avec tous les comptes, ceux de l'ordinateur compris.
 - La Station donne un défi, valable 10 minutes. L'app signe : un contexte propre à cette fonction, l'empreinte de la Station, le défi, un numéro qui augmente, la route et l'empreinte du contenu. Un appel rejoué, ou présenté à une autre Station, est refusé.
 - Une attente, une demande, un accord et un jeton appartiennent à la clé **et** au compte. Deux appareils d'un même compte sont deux appareils.
-- Le nom montré est celui que la Station connaît. Deux noms pareils, ou une clé jamais vue sous ce nom : le code de l'appareil (« KQ7M-4XPA ») s'affiche avec lui.
+- Le nom montré est celui que la Station connaît. Le code de l'appareil (« KQ7M-4XPA ») s'affiche avec lui **tant qu'aucun accord n'existe entre les deux**, et toujours quand deux noms sont pareils ou que le compte est partagé. Si le compte n'est pas le même, le nom de la personne s'affiche aussi : « iPad (Max, KQ7M-4XPA) ».
 - Sans clé prouvée, l'appareil n'apparaît pas et ne demande rien.
-- **L'appareil en session** le prouve aussi : `prepare` lui donne `near_session`, qu'il renvoie une fois avec sa clé. Un nom, un identifiant ou le même compte n'y suffisent pas.
+- **L'appareil en session** le prouve aussi : `prepare` lui donne `near_session`, qu'il renvoie une fois avec sa clé. Un nom, un identifiant ou le même compte n'y suffisent pas. La première clé prouvée reste celle de la session jusqu'à sa fin, et `near_session` n'est plus donné ensuite. Une session à qui l'on a demandé de finir compte jusqu'à sa vraie fin.
 
 ### Qui apparaît
 
@@ -82,7 +82,9 @@ Un appareil venu par une invitation, un invité d'un partage et un ami à qui l'
 - « Toujours accepter » l'enregistre, « Accepter une fois » non. Les deux appareils le voient et le retirent dans leurs réglages, et Admin aussi.
 - **Sur l'appareil**, l'app garde de son côté à qui elle a dit oui : cet ordinateur (son empreinte) **et** ce demandeur. Cela ne sert qu'à ne pas redemander, et seulement si la Station garde aussi l'accord ; elle n'en tient pas compte.
 - Ordinateur réinstallé, app réinstallée, compte changé, appareil retiré : la clé ou l'empreinte n'est plus la même, l'accord est effacé, jamais reporté.
-- Une demande à la fois entre deux appareils, 60 s pour répondre. Après un refus : 15 s, puis 1 min, puis 5 min avant de pouvoir redemander. « Ne plus demander » arrête les demandes de cet appareil jusqu'à ce qu'on le rouvre dans les réglages.
+- Une demande à la fois entre deux appareils, 60 s pour répondre. Après un refus : 15 s, puis 1 min, puis 5 min avant de pouvoir redemander. Après une demande annulée ou restée sans réponse : 5 s, puis 15 s, 1 min et 5 min. Un oui remet tout à zéro. « Ne plus demander » arrête les demandes de cet appareil jusqu'à ce qu'on le rouvre dans les réglages.
+- **Entre deux comptes différents, refus, attentes et « Ne plus demander » valent pour tous les appareils du compte**, pas seulement pour celui qui a demandé.
+- Chaque compte garde au plus 16 appareils présents, 8 demandes en cours et 60 accords ; au-delà, c'est son plus ancien qui part, jamais celui d'un autre. Un « Ne plus demander » n'est jamais effacé pour faire de la place.
 
 ### Le jeton
 
@@ -117,7 +119,7 @@ La réponse de `near` :
 | Champ | Sens |
 |---|---|
 | `tag` | à renvoyer à l'appel suivant |
-| `ask` | la demande reçue : `id`, `what`, `place`, `from` (`id`, `name`, et `code` quand le nom ne suffit pas ; `null` : la personne devant l'ordinateur), `adds` (un autre appareil veut devenir un écran pendant ma session), `known` (la Station garde déjà cet accord), `expires_in` |
+| `ask` | la demande reçue : `id`, `what`, `place`, `from` (`id`, `name`, et `code` et `person` quand le nom ne suffit pas ; `null` : la personne devant l'ordinateur), `adds` (un autre appareil veut devenir un écran pendant ma session), `known` (la Station garde déjà cet accord), `expires_in` |
 | `asked` | ses propres demandes : `state` (`waiting`, `accepted`, `open`, `ended`), `end`, et `ticket` pour l'appareil qui reçoit |
 | `receiving` | les demandes dont il reçoit l'image |
 | `watched` | pour l'appareil en session : qui regarde en direct, ou se prépare à prendre la suite |

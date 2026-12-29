@@ -39,6 +39,13 @@ pub struct Cuts {
     turn: tokio::sync::Mutex<()>,
 }
 
+#[cfg(test)]
+impl Cuts {
+    pub fn closes(&self, name: &str) -> bool {
+        self.names.lock().unwrap().contains_key(name)
+    }
+}
+
 #[derive(Clone)]
 struct Cut {
     number: u64,

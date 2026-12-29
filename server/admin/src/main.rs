@@ -1306,6 +1306,7 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
         // Sans cela, un `Stop-Service` en pleine session laisserait le son sur
         // les haut-parleurs virtuels et les écrans éteints jusqu'au prochain
         // démarrage (où `recover` les rend).
+        near_api::shutdown(&on_shutdown).await;
         let st = on_shutdown.clone();
         let _ = tokio::task::spawn_blocking(move || {
             awake::hold(awake::Hold::Nothing);

@@ -23,6 +23,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::AppState;
+use kybernow_tunnel::access::Right;
+
 use crate::accounts::KYBER_USER;
 use crate::activity::DeviceInfo;
 use crate::api::{ApiError, Refusal, blocking, local_only};
@@ -32,6 +34,7 @@ use crate::display::{Mode, extra, now_secs};
 use crate::i18n::Msg;
 use crate::near::{Arrival, Ask, End, HOLD, Holder, No, Party, Place, Reply, Size, What, Wish, party_id};
 use crate::relay::Via;
+use crate::rights::Role;
 
 type NearResult<T> = Result<T, Refusal>;
 
@@ -127,22 +130,23 @@ impl Request {
     }
 }
 
-/// Le nom que la Station connaît à cet appareil, et si son compte peut servir à
-/// plusieurs personnes. Un compte créé pour un appareil, ou l'entrée d'un compte
+/// Le nom que la Station connaît à cet appareil, si son compte peut servir à
+/// plusieurs personnes, et à qui il est. Un compte créé pour un appareil, ou l'entrée d'un compte
 /// KyberNow, est à une seule ; un compte tapé à la main, on ne sait pas.
-fn known(s: &AppState, p: &Proved, claimed: &str) -> (String, bool) {
+fn known(s: &AppState, p: &Proved, claimed: &str) -> (String, bool, Option<String>) {
     if let Some(entry) = p.entry.as_deref().and_then(|id| s.accounts.entry(id)) {
         let name = if entry.device_name.is_empty() { claimed.to_string() } else { entry.device_name };
-        return (clean(&name), false);
+        return (clean(&name), false, Some(clean(&entry.name)).filter(|n| !n.is_empty()));
     }
     let own = s.rights.device_of(&p.user).is_some();
     let name = s.rights.name_of(&p.user).filter(|_| own).unwrap_or_else(|| claimed.to_string());
-    (clean(&name), !own)
+    (clean(&name), !own, (!own).then(|| clean(&p.user)))
 }
 
-/// L'appareil en session, tel que sa clé le désigne.
+/// L'appareil en session, tel que sa clé le désigne. Une fin demandée n'en est
+/// pas une : jusqu'à la vraie, c'est à lui de répondre.
 fn holder(s: &AppState) -> Holder {
-    let Some(live) = s.activity.live().filter(|l| !l.end_requested) else { return Holder::Nobody };
+    let Some(live) = s.activity.live() else { return Holder::Nobody };
     match &live.key {
         Some(key) => Holder::Known { id: party_id(&live.user, key), session: live.secret.clone() },
         None => Holder::Mute { name: live.name },
@@ -184,12 +188,12 @@ pub async fn near(State(s): State<AppState>, method: Method, OriginalUri(uri): O
     if let Some(secret) = &hello.session {
         s.activity.prove_live(&c.proved.user, secret, &c.proved.key);
     }
-    let (name, shared) = known(&s, &c.proved, &hello.device.name);
+    let (name, shared, person) = known(&s, &c.proved, &hello.device.name);
     let can = hello.can.into_iter().filter_map(|w| serde_json::from_value(w).ok()).collect();
     let screen = hello.screen.filter(|m| Mode { width: m.width, height: m.height, refresh: m.refresh }.validate().is_ok());
     let kind = clean(hello.device.kind.as_deref().unwrap_or("other"));
     let party = Party { id: c.id.clone(), user: c.proved.user, entry: c.proved.entry, away: c.away };
-    let turn = s.near.arrive(Arrival { party, name, code: c.proved.code, shared, kind, screen, can }, Instant::now());
+    let turn = s.near.arrive(Arrival { party, name, code: c.proved.code, shared, person, kind, screen, can }, Instant::now());
     Ok(Json(wait(&s, Some((&c.id, turn)), hello.tag.as_deref(), hello.list).await))
 }
 
@@ -284,8 +288,10 @@ pub async fn act(State(s): State<AppState>, Path((id, action)): Path<(String, St
     s.near.answer(&id, &c.id, reply, now_secs(), now).map(Json).map_err(refusal)
 }
 
+/// Le nom d'un appareil qui reçoit, dans Kyber : à cette demande seule.
+const NEAR_USER: &str = "kn-near-";
 fn kyber_user(ask: &str) -> String {
-    format!("kn-near-{ask}")
+    format!("{NEAR_USER}{ask}")
 }
 
 /// Le jeton de Kyber de qui reçoit : son écran, le clavier et la souris, sans
@@ -297,12 +303,52 @@ fn kyber_token(s: &AppState, ask: &str, display: u32) -> Option<String> {
     Some(crate::kyber_proxy::jwt_with(&secret, &kyber_user(ask), TOKEN_LIFETIME, claims))
 }
 
-/// Cet appareil a-t-il encore accès à l'ordinateur ? Relu à l'échange et à
-/// chaque signe de vie ; un retrait, lui, coupe tout de suite ([`cut`]).
+/// Cet appareil aurait-il encore le droit d'appeler ces routes ? Relu à
+/// l'échange et à chaque signe de vie, pour tous ceux que la demande concerne ;
+/// un retrait, lui, coupe tout de suite ([`cut`]).
 fn still(s: &AppState, p: &Party) -> bool {
     match &p.entry {
-        Some(id) => s.accounts.entry(id).is_some_and(|e| !s.accounts.is_blocked(&e.account, &e.device)),
-        None => s.kyber.login_hash(&p.user).is_some(),
+        Some(id) => {
+            let accepted = { let set = s.settings.lock().unwrap(); set.account.accept && set.account.attached() };
+            accepted && s.accounts.entry(id).is_some_and(|e| e.rights.has(Right::Session) && !s.accounts.is_blocked(&e.account, &e.device))
+        }
+        None => s.kyber.login_hash(&p.user).is_some() && s.rights.notice().is_none() && s.rights.role(s, &p.user) != Role::Invited,
+    }
+}
+
+/// Ce que ce nom tenait ouvert se ferme : ses flux par le relais, et sa session
+/// dans Kyber. Sans attendre : un Kyber muet ne retient rien d'autre.
+fn close(s: &AppState, ask: &str) {
+    let user = kyber_user(ask);
+    s.relay.revoke_near(&user);
+    crate::cut::name(s, &user);
+}
+
+/// Admin a redémarré : Kyber garde peut-être des sessions d'avant, que plus
+/// personne ne tient.
+async fn close_leftovers(s: &AppState) {
+    use crate::rights::{There, who_is_there};
+    loop {
+        match who_is_there(s).await {
+            There::Sessions(list) => {
+                let kept: Vec<String> = s.near.serving.lock().unwrap().iter().map(|x| kyber_user(&x.0.id)).collect();
+                for x in list.iter().filter(|x| x.user.starts_with(NEAR_USER) && !kept.contains(&x.user)) {
+                    crate::cut::name(s, &x.user);
+                }
+                return;
+            }
+            // Kyber démarrera sans aucune session.
+            There::Nobody => return,
+            There::Unknown => tokio::time::sleep(Duration::from_secs(5)).await,
+        }
+    }
+}
+
+/// Admin s'arrête : ce qui est ouvert finit dans Kyber aussi, s'il répond.
+pub async fn shutdown(s: &AppState) {
+    let open: Vec<String> = s.near.serving.lock().unwrap().drain(..).map(|x| kyber_user(&x.0.id)).collect();
+    for user in open {
+        let _ = tokio::time::timeout(Duration::from_secs(1), crate::rights::cut_in_kyber(s, &user, crate::rights::BAN_SECONDS)).await;
     }
 }
 
@@ -317,7 +363,9 @@ pub async fn open(State(s): State<AppState>, method: Method, OriginalUri(uri): O
     let req = Request { method, uri, headers, via, body };
     let c = req.caller(&s)?;
     let given: OpenBody = req.read()?;
-    let (ask, who) = s.near.redeem(&given.ticket, &c.id, &holder(&s), |p| still(&s, p), Instant::now()).map_err(refusal)?;
+    // Un prêt a pu commencer depuis l'accord : il se relit dans le même geste que les droits.
+    let now_allowed = |p: &Party| s.lend.borrower().is_none() && still(&s, p);
+    let (ask, who) = s.near.redeem(&given.ticket, &c.id, &holder(&s), now_allowed, Instant::now()).map_err(refusal)?;
     let opened = match ask.what {
         What::Screen => open_screen(&s, &ask, &who).await,
         // Pas encore proposés ([`crate::near::Near::offer`]).
@@ -343,6 +391,11 @@ pub async fn open(State(s): State<AppState>, method: Method, OriginalUri(uri): O
         return Err(Refusal::new(StatusCode::SERVICE_UNAVAILABLE, "failed", Msg::new("near.failed")));
     };
     let holder = req.via.as_ref().and_then(|axum::Extension(via)| s.relay.grant_near(via, &kyber_user(&ask.id), &c.proved.user));
+    // Finie pendant ce temps : ni autorisation ni jeton n'en restent.
+    if !s.near.is_open(&ask.id) {
+        close(&s, &ask.id);
+        return Err(refusal(No::Unknown));
+    }
     Ok(Json(json!({
         "near": ask.id,
         "secret": ask.secret(),
@@ -405,6 +458,11 @@ pub async fn beat(State(s): State<AppState>, method: Method, OriginalUri(uri): O
         s.relay.grant_near(via, &kyber_user(&b.near), &c.proved.user);
     }
     let token = display.and_then(|d| kyber_token(&s, &b.near, d));
+    // Finie pendant ce temps : ni autorisation ni jeton n'en restent.
+    if !s.near.is_open(&b.near) {
+        close(&s, &b.near);
+        return Err(refusal(No::Unknown));
+    }
     Ok(Json(json!({ "token": token, "expires": TOKEN_LIFETIME, "end": null })))
 }
 
@@ -418,10 +476,7 @@ async fn settle(s: &AppState) {
         gone
     };
     for (ask, _) in &gone {
-        let user = kyber_user(&ask.id);
-        s.relay.revoke_near(&user);
-        // Sans attendre : un Kyber muet ne retient pas le retrait de l'écran.
-        crate::cut::name(s, &user);
+        close(s, &ask.id);
     }
     let screen = s.near.serving.lock().unwrap().iter().find(|x| x.0.what == What::Screen).map(|x| x.0.id.clone());
     match screen {
@@ -538,6 +593,8 @@ pub fn supervise(s: AppState) {
     if s.display.extends() {
         s.near.offer(vec![What::Screen]);
     }
+    let after = s.clone();
+    tokio::spawn(async move { close_leftovers(&after).await });
     tokio::spawn(async move {
         loop {
             let _ = tokio::time::timeout(Duration::from_secs(1), s.near.changed()).await;
