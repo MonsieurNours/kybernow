@@ -186,8 +186,10 @@ pub enum Message<'a> {
     SignupTaken { sign_in: &'a str, forgot: &'a str },
     /// L'application de codes a été allumée (`true`) ou coupée.
     TotpChanged { on: bool, when: &'a str, from: &'a str, account: &'a str, forgot: &'a str },
-    /// Le mot de passe a changé.
-    PasswordChanged { when: &'a str, from: &'a str, account: &'a str, forgot: &'a str },
+    /// L'application de codes a été retirée par le gestionnaire du relais, à la demande de la personne.
+    CodesRemoved { when: &'a str, account: &'a str, forgot: &'a str },
+    /// Le mot de passe a changé ; `codes` : la connexion demande aussi un code d'application.
+    PasswordChanged { when: &'a str, from: &'a str, account: &'a str, forgot: &'a str, codes: bool },
     /// Un appareil ouvre pour la première fois un ordinateur du compte
     /// (garde-fou 4, « Avis à chaque nouvel appareil ») ; `link` : la page des appareils, ou de l'ordinateur.
     /// Lot 4 : `person`, l'appareil d'une personne ajoutée (son nom), pas du propriétaire.
@@ -307,10 +309,18 @@ fn content(lang: Lang, message: Message<'_>) -> Body {
             reason: k("relay.mail.alreadyExists.youAreReceivingThisEmail"),
             ..Body::default()
         },
-        Message::PasswordChanged { when, from, account, forgot } => Body {
+        Message::PasswordChanged { when, from, account, forgot, codes } => Body {
             subject: k("relay.mail.security.yourAccountPasswordHasChanged"),
             heading: k("relay.mail.security.yourPasswordHasChanged"),
-            text: k("relay.mail.security.theOtherSessionsOfYour"),
+            text: if codes {
+                let more = tr(
+                    "La connexion demande toujours un code de votre application. Vous ne reconnaissez pas cette application ? Écrivez au gestionnaire de ce relais : il peut la retirer, après avoir vérifié que c’est bien vous.",
+                    "Signing in still asks for a code from your app. You don’t recognize this app? Write to the manager of this relay: they can remove it, once they have checked it’s really you.",
+                );
+                format!("{} {more}", k("relay.mail.security.theOtherSessionsOfYour"))
+            } else {
+                k("relay.mail.security.theOtherSessionsOfYour")
+            },
             detail: Some((k("relay.mail.security.durations.0"), when.to_string(), from_browser(from))),
             button: Some((k("relay.mail.security.viewAccountSecurity"), to(account))),
             note: k("relay.mail.security.itWasntYouChooseAnother"),
@@ -326,13 +336,30 @@ fn content(lang: Lang, message: Message<'_>) -> Body {
             },
             heading: if on { tr("Application de codes allumée", "Code app turned on") } else { tr("Application de codes coupée", "Code app turned off") },
             text: if on {
-                tr("Votre compte demandera un code de votre téléphone, en plus du mot de passe.", "Your account will ask for a code from your phone, on top of the password.")
+                tr(
+                    "Votre compte demandera un code de votre téléphone, en plus du mot de passe. Si cette application n’est pas la vôtre, changez de mot de passe, puis écrivez au gestionnaire de ce relais : il peut la retirer, après avoir vérifié que c’est bien vous.",
+                    "Your account will ask for a code from your phone, on top of the password. If this app isn’t yours, change your password, then write to the manager of this relay: they can remove it, once they have checked it’s really you.",
+                )
             } else {
                 tr("Votre compte ne demande plus de code de votre téléphone.", "Your account no longer asks for a code from your phone.")
             },
             detail: Some((k("relay.mail.security.durations.0"), when.to_string(), from_browser(from))),
             button: Some((k("relay.mail.security.viewAccountSecurity"), to(account))),
             // Un nouveau mot de passe ferme aussi les sessions.
+            note: k("relay.mail.security.itWasntYouChooseAnother"),
+            note_link: Some(to(forgot)),
+            reason: k("relay.mail.security.youAreReceivingThisEmail"),
+            ..Body::default()
+        },
+        Message::CodesRemoved { when, account, forgot } => Body {
+            subject: tr("L’application de codes de votre compte est retirée", "Your account’s code app was removed"),
+            heading: tr("Application de codes retirée", "Code app removed"),
+            text: tr(
+                "Le gestionnaire de ce relais l’a retirée, avec ses codes de secours. La connexion ne demande plus de code : ajoutez une application ou une passkey pour protéger de nouveau votre compte. Si vous ne l’avez pas demandé, écrivez-lui.",
+                "The manager of this relay removed it, along with its recovery codes. Signing in no longer asks for a code: add an app or a passkey to protect your account again. If you didn’t ask for this, write to them.",
+            ),
+            detail: Some((k("relay.mail.security.durations.0"), when.to_string(), String::new())),
+            button: Some((k("relay.mail.security.viewAccountSecurity"), to(account))),
             note: k("relay.mail.security.itWasntYouChooseAnother"),
             note_link: Some(to(forgot)),
             reason: k("relay.mail.security.youAreReceivingThisEmail"),
@@ -593,7 +620,8 @@ mod tests {
             Message::SignupTaken { sign_in: "https://share.test/s", forgot: "https://share.test/f" },
             Message::TotpChanged { on: true, when, from: "Firefox, Windows", account, forgot: "https://share.test/oubli" },
             Message::TotpChanged { on: false, when, from: "Safari, iPhone", account, forgot: "https://share.test/oubli" },
-            Message::PasswordChanged { when, from: "", account, forgot: "https://share.test/oubli" },
+            Message::PasswordChanged { when, from: "", account, forgot: "https://share.test/oubli", codes: true },
+            Message::CodesRemoved { when, account, forgot: "https://share.test/oubli" },
             Message::NewDevice { device: "iPad de Léa", computer: "PC du salon", person: None, when, link: account },
             Message::NewDevice { device: "", computer: "PC <du> salon", person: Some("Léa"), when, link: account },
             shared(true, true),
@@ -649,7 +677,8 @@ mod tests {
     fn les_alertes_menent_au_mot_de_passe_oublie() {
         let (when, account, forgot) = ("28 décembre 2026", "https://share.test/compte?lang=fr", "https://share.test/compte/oubli?lang=fr");
         for m in [
-            Message::PasswordChanged { when, from: "Safari, Mac", account, forgot },
+            Message::PasswordChanged { when, from: "Safari, Mac", account, forgot, codes: false },
+            Message::CodesRemoved { when, account, forgot },
             Message::TotpChanged { on: true, when, from: "", account, forgot },
             Message::PasskeyAdded { name: "Clé", when, account, forgot },
         ] {
@@ -661,7 +690,7 @@ mod tests {
             }
         }
         // Un navigateur inconnu ne laisse pas de ligne vide.
-        let mail = compose(SITE, "a@exemple.org", "Ana", Lang::Fr, Message::PasswordChanged { when, from: "", account, forgot });
+        let mail = compose(SITE, "a@exemple.org", "Ana", Lang::Fr, Message::PasswordChanged { when, from: "", account, forgot, codes: false });
         assert!(!mail.text.contains("Depuis") && mail.text.contains("28 décembre 2026\n\n") && !mail.html.contains("Depuis"), "{}", mail.text);
     }
 

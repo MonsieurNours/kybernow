@@ -175,6 +175,7 @@ enum VitrineScenes {
             offline()
             app.store.setDemoWake(d.id("attic"), waking: true, unanswered: false, by: d.name("studio"))
         case "link.connexion": return stage(steps(d.name("main"), .connecting), alone ? .alone : .withTitles, beam: 1 / 3, d)
+        case _ where id.hasPrefix("computer.") || id.hasPrefix("settings."): return VitrineReglages.scene(id, d)
         case "link.compte": app.demoMenu = "account"
         case "link.plus": app.demoMenu = "add"
         case "ajouter.ordi.c1": return stage(steps(d.name("main"), .connecting), .journey, beam: 1 / 3, d)
@@ -287,6 +288,8 @@ final class VitrineData {
         return nil
     }
 
+    func device(_ key: String) -> String { (tree["appareils"] as? [[String: Any]] ?? []).first { $0["id"] as? String == key }.flatMap { $0["name"] as? String } ?? key }
+    var guests: [String] { ((tree["gens"] as? [String: Any])?["guests"] as? [String]) ?? ["Nadia", "Léo"] }
     func picture(_ key: String) -> CGImage? { image(computers.first { $0["id"] as? String == key }?["image"] as? String) }
 
     func fill(_ app: AppModel) {

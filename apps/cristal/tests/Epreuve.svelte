@@ -9,6 +9,7 @@
   let menu = $state(false)
   let dialog = $state(false)
   let inner = $state(false)
+  let elsewhere = $state(false)
   let busy = $state(false)
   let long = $state(false)
   let sheet = $state(false)
@@ -65,9 +66,16 @@
     <details id="d-details"><summary id="d-dernier">Détail</summary>…</details>
     <Button id="d-long" onclick={() => (long = !long)}>Allonger</Button>
     <Button id="d-dedans" onclick={() => (inner = true)}>Encore</Button>
+    <Button id="d-ailleurs" onclick={() => (elsewhere = true)}>Ailleurs</Button>
+    <select id="d-fin"><option>Un</option></select>
     {#if long}<div style:height="3000px"></div>{/if}
     <Surface open={inner} onclose={() => (inner = false)} label="Dedans" place="dialog"><Button id="i-un">Un</Button></Surface>
   </Surface>
+  <!-- Ouverte depuis le dialogue, posée dans une autre partie de la page. -->
+  <section>
+    <Button id="b-voisin">Voisin</Button>
+    <Surface open={elsewhere} onclose={() => (elsewhere = false)} label="Ailleurs" place="dialog"><Button id="a-un">Un</Button></Surface>
+  </section>
   <Surface open={sheet} onclose={() => (sheet = false)} label="Feuille" place="sheet"><Button id="s-un" onclick={() => (sheet = false)}>Fermer</Button></Surface>
   <Notice {notice} onend={() => (notice = null)} />
 </main>
