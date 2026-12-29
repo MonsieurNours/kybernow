@@ -225,12 +225,12 @@ impl Bx {
         let l = &self.layout;
         (l.size.width - l.padding.left - l.padding.right - l.border.left - l.border.right, l.size.height - l.padding.top - l.padding.bottom - l.border.top - l.border.bottom)
     }
-    /// De combien l'intérieur peut défiler, en pixels entiers : le bas du contenu et celui de la zone tombent chacun sur leur
-    /// pixel, comptés depuis son parent, comme dans un navigateur.
+    /// De combien l'intérieur peut défiler, en pixels entiers : la hauteur du contenu moins celle de la zone, chacune
+    /// arrondie, comme dans un navigateur.
     pub fn reach(&self) -> (f32, f32) {
         let (w, h) = self.overflow();
         let b = &self.layout.border;
-        let (x, y) = (self.layout.location.x + self.w() - b.right, self.layout.location.y + self.h() - b.bottom);
+        let (x, y) = (self.w() - b.left - b.right, self.h() - b.top - b.bottom);
         ((x + w).round() - x.round(), (y + h).round() - y.round())
     }
     /// De combien l'intérieur dépasse : `(en largeur, en hauteur)`.
