@@ -158,6 +158,22 @@ func checks() {
     let black = seen(image, 3840, 2400, rule(0.4))
     check((0..<3840 * 120 * 4).allSatisfy { $0 % 4 == 3 || black.pixels[$0] == 0 }, "bandes noires gardées")
 
+    print("Image gardée d'un tracé à l'autre")
+    let up = Upscaler(device: device)!, other = buffer(page)
+    let sdr = VideoRenderer.color(image, fullRange: false, deep: false)
+    var brighter = sdr
+    brighter.headroom = 2
+    func ready(_ width: Int = 3840, _ height: Int = 2160) -> Bool { up.prepare(format: .bgra8Unorm, input: 1920, 1080, output: width, height, hdr: false) != nil }
+    check(ready() && !up.holds(image, color: sdr) && up.enlarged == nil, "rien au départ")
+    up.keep(image, color: sdr)
+    check(ready() && up.holds(image, color: sdr) && up.enlarged?.width == 3840, "la même image, au tracé suivant")
+    check(up.enlarged?.usage.contains(.shaderRead) == true, "lisible par le flou d'une surface")
+    check(!up.holds(other, color: sdr) && !up.holds(image, color: brighter), "une autre image, ou d'autres couleurs : à refaire")
+    check(ready(2560, 1440) && !up.holds(image, color: sdr) && up.enlarged == nil, "une autre taille : à refaire")
+    up.keep(image, color: sdr)
+    up.forget()
+    check(!up.holds(image, color: sdr), "commande jamais partie : à refaire")
+
     print("L'appareil ne suit pas")
     let slow = rule(0.4)
     var said = 0

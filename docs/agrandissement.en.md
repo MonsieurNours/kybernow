@@ -39,7 +39,7 @@ Two settings, specific to the device and kept per computer: “Upscale the pictu
 
 ## How, on Mac, iPhone, iPad and Apple TV
 
-`apps/macos/KyberKit/Upscaler.swift`, three passes in the picture's command: colours at the received size, MetalFX “spatial” to the shown size, then sharpening (FidelityFX RCAS, MIT licence). HDR included: in PQ, MetalFX works in perceptual mode; in linear light, in HDR mode. On the Apple TV, from tvOS 27.2, and in SDR only: in HDR, the system's video layer does its own upscaling.
+`apps/macos/KyberKit/Upscaler.swift`, three passes in the picture's command: colours at the received size, MetalFX “spatial” to the shown size, then sharpening (FidelityFX RCAS, MIT licence). HDR included: in PQ, MetalFX works in perceptual mode; in linear light, in HDR mode. The upscaled picture is kept as long as the video doesn't change: a bar moving over a still picture only redoes the last pass. On the Apple TV, from tvOS 27.2, and in SDR only: in HDR, the system's video layer does its own upscaling.
 
 VideoToolbox super-resolution was ruled out: its “low latency” version refuses more than 1280 pixels per side, and the other takes 413 ms per picture at 1080p.
 
@@ -88,7 +88,7 @@ Rust, one `Upscale` per session:
 |---|---|
 | At the start, and at each change, profile included | `set(upscale::on(choice, profile, base), sharpness)`; `choice` is `None` until the person touches it |
 | Before drawing each picture | `picture(display, now, received, shown)`: `Plain`, `Wait(seconds)` or `Sharp(sharpness)` |
-| The upscaled picture is drawn | `drawn(now, ms)`; true: show `State::cut_notice` |
+| A picture has just been upscaled | `drawn(now, ms)`, without the bar or the panels: say nothing while they are open; true: show `State::cut_notice` |
 | The help under the setting | `state(display).text(language, window)` |
 | The graphics chip can't do it | `unavailable()` |
 | Before the session, in the settings | `plan(received, screen)` |
