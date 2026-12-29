@@ -1491,3 +1491,102 @@ async fn avec_un_vrai_kyber() {
         before = user;
     }
 }
+
+// --- Deux appareils au même moment -----------------------------------------------------------
+
+/// Le bureau est à elle et l'ordinateur la voit ; ou bien elle n'a aucun jeton de bureau.
+fn settled_well(s: &St, cookie: &str) -> Result<(), String> {
+    let id = s.id_of(cookie);
+    let (doing, user) = s.screens.with(&id, |x| (x.doing.clone(), x.kyber_user.clone())).unwrap();
+    let live = s.activity.live().map(|l| l.user);
+    let token = s.screens.token(s, &id).is_some();
+    let ok = match doing {
+        Doing::Desktop => live.as_deref() == Some(user.as_str()),
+        _ => !token && live.as_ref().is_none_or(|l| !l.starts_with(KYBER_USER)),
+    };
+    if ok { Ok(()) } else { Err(format!("{doing:?}, nom {user}, l'ordinateur voit {live:?}, jeton {token}")) }
+}
+
+/// Une app prend la main pendant que la page prépare de nouveau son bureau : la page ne garde rien d'ouvert.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn la_main_change_pendant_une_nouvelle_preparation() {
+    let mut bad = Vec::new();
+    for i in 0..60u64 {
+        let s = Arc::new(station());
+        let _kyber = fake_kyber(&s.st).await;
+        let mut phone = s.phone();
+        s.add(&phone, Some("lea"), Usage::Screen, true);
+        let cookie = s.open("lea", "nav1", &[Right::Session], &mut phone).await;
+        s.desk(&cookie).await;
+        let (a, c) = (s.clone(), cookie.clone());
+        let again = tokio::spawn(async move { a.post("/api/ecran/prepare", &c, PREPARE).await.status });
+        tokio::time::sleep(Duration::from_micros(i * 100)).await;
+        s.activity.drop_live(Msg::new("events.noSignal"));
+        s.activity.begin(Some(DeviceInfo { id: "ipad".into(), name: "iPad".into(), kind: None, os: None, app: None }), "max", None, None);
+        let status = again.await.unwrap();
+        // La page a repris la main ensuite : pas ce cas.
+        if s.activity.live().is_none_or(|l| l.user != "max") {
+            continue;
+        }
+        settle(&s).await;
+        settle(&s).await;
+        if s.screens.me(cookie.split_once('=').unwrap().1).is_none() {
+            continue;
+        }
+        if let Err(why) = settled_well(&s, &cookie) {
+            bad.push(format!("{} µs, {status} : {why}", i * 100));
+        }
+    }
+    assert!(bad.is_empty(), "{} fois sur 60 : {:#?}", bad.len(), &bad[..bad.len().min(3)]);
+}
+
+/// De même par les vraies routes, la page redemandant son bureau sans cesse.
+#[tokio::test(flavor = "multi_thread", worker_threads = 6)]
+async fn la_main_change_pendant_que_la_page_insiste() {
+    let mut all = tokio::task::JoinSet::new();
+    for i in 0..12u64 {
+        all.spawn(async move {
+            let s = Arc::new(station());
+            let _kyber = fake_kyber(&s.st).await;
+            let mut phone = s.phone();
+            s.add(&phone, Some("lea"), Usage::Screen, true);
+            let cookie = s.open("lea", "nav1", &[Right::Session], &mut phone).await;
+            s.desk(&cookie).await;
+            let (mut page, _) = socket(&s, &cookie).await;
+            let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let insist = |n: u64| {
+                let (s, c, stop) = (s.clone(), cookie.clone(), stop.clone());
+                tokio::spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(n * 2)).await;
+                    while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+                        s.post("/api/ecran/prepare", &c, PREPARE).await;
+                        tokio::time::sleep(Duration::from_millis(1 + i % 3)).await;
+                    }
+                })
+            };
+            let loops: Vec<_> = (0..4).map(insist).collect();
+            let body = r#"{"width":1920,"height":1080,"refresh":60,"virtual_display":false,"device":{"id":"ipad","name":"iPad"}}"#;
+            let mut a = s.ask(Method::POST, "/api/stream/prepare", &[], body);
+            (a.kind, a.extra) = (Some(StreamKind::AdminTls), crate::accounts::token_headers(&s, &s.signer, "max", "ipad", &[Right::Session]));
+            let took = s.send(a).await.status;
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            stop.store(true, std::sync::atomic::Ordering::SeqCst);
+            for l in loops {
+                l.await.unwrap();
+            }
+            settle(&s).await;
+            settle(&s).await;
+            let live = s.activity.live().map(|l| l.user).unwrap_or_default();
+            if live.starts_with(KYBER_USER) || s.screens.me(cookie.split_once('=').unwrap().1).is_none() {
+                return None;
+            }
+            let renew = s.post("/session/renew", &cookie, "{}").await.status;
+            if !closed(&mut page).await {
+                return Some(format!("l'app {took} : la connexion de la page tient encore"));
+            }
+            settled_well(&s, &cookie).err().map(|why| format!("l'app {took} : {why} ; prolonger {renew}"))
+        });
+    }
+    let bad: Vec<String> = all.join_all().await.into_iter().flatten().collect();
+    assert!(bad.is_empty(), "{} fois sur 12 : {:#?}", bad.len(), &bad[..bad.len().min(2)]);
+}

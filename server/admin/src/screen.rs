@@ -1217,9 +1217,19 @@ pub async fn prepare(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<S
         let status = if s.screens.alive(&me.id) { StatusCode::CONFLICT } else { StatusCode::UNAUTHORIZED };
         return refuse(status, "ended", Msg::new("screen.end"));
     }
-    let holds = s.activity.live().is_some_and(|l| l.user == me.kyber_user);
-    if holds {
-        s.screens.with(&me.id, |x| (x.doing, x.beat) = (Doing::Desktop, Instant::now()));
+    // Quelqu'un a pu prendre la main au dernier moment : le bureau n'est à elle que si Admin l'y voit.
+    let holds = s.activity.live().is_some_and(|l| l.user == me.kyber_user)
+        && s.screens.with(&me.id, |x| {
+            let same = x.kyber_user == me.kyber_user && x.doing != Doing::Nothing;
+            if same {
+                (x.doing, x.beat) = (Doing::Desktop, Instant::now());
+            }
+            same
+        }) == Some(true);
+    if !holds {
+        // Même si la préparation a réussi : rien d'elle ne reste ouvert, ni celui d'avant.
+        give_desk_back(&s, &me).await;
+        return answer.err().unwrap_or_else(|| refuse(StatusCode::CONFLICT, "replaced", Msg::new("screen.endReplaced")));
     }
     match answer {
         Ok(mut v) => match s.screens.token(&s, &me.id) {
@@ -1232,13 +1242,7 @@ pub async fn prepare(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<S
                 refuse(StatusCode::SERVICE_UNAVAILABLE, "unavailable", Msg::new("api.noTokenKey"))
             }
         },
-        Err(r) => {
-            // Le bureau d'avant, s'il y en avait un, n'est plus à elle.
-            if !holds {
-                give_desk_back(&s, &me).await;
-            }
-            r
-        }
+        Err(r) => r,
     }
 }
 
