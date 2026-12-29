@@ -138,9 +138,9 @@
     const c = await run(() => invoke<Candidate>('parse_link', { link: link.trim() }))
     if (c === null) return
     if (!c) return void (error = f('scan.thisLinkIsntCompleteCopy'))
-    candidate = c
-    // Le lien vient d'Admin, empreinte comprise : rien à comparer, le code suffit.
-    void askCode()
+    // Comme un lien ouvert : seule l'adresse en est gardée. L'empreinte se lit chez l'ordinateur, et se compare.
+    host = `${c.host.includes(':') ? `[${c.host}]` : c.host}:${c.port}`
+    go('address')
   }
   async function paste() {
     link = (await navigator.clipboard.readText().catch(() => '')).trim() || link

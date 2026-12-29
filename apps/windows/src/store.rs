@@ -99,6 +99,16 @@ pub struct Settings {
 }
 
 impl Settings {
+    /// Ces réglages, et ceux de `change` à la place des leurs. Une page n'envoie que ce que la personne vient de changer :
+    /// le micro ou la souris, choisis ailleurs depuis qu'elle s'est ouverte, restent.
+    pub fn with(&self, change: serde_json::Map<String, serde_json::Value>) -> serde_json::Result<Settings> {
+        let mut all = serde_json::to_value(self)?;
+        if let Some(all) = all.as_object_mut() {
+            all.extend(change);
+        }
+        serde_json::from_value(all)
+    }
+
     /// Le choix « HDR » (allumé tant qu'il n'a pas été changé).
     pub fn hdr_on(&self) -> bool {
         self.hdr.unwrap_or(true)
@@ -618,7 +628,20 @@ pub fn delete_device_seed() -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::Computer;
+    use super::{Computer, Settings};
+
+    /// Barre ouverte, micro allumé d'ailleurs, puis « Son » changé dans la barre : le micro reste allumé.
+    #[test]
+    fn un_reglage_change_seul() {
+        let change = |v: serde_json::Value| v.as_object().unwrap().clone();
+        let kept = Settings { codec: Some("av1".into()), microphone: true, pen: "mouse".into(), ..Settings::default() };
+        let after = kept.with(change(serde_json::json!({ "audio": "6" }))).unwrap();
+        assert_eq!((after.audio.as_str(), after.microphone, after.pen.as_str(), after.codec.as_deref()), ("6", true, "mouse", Some("av1")));
+        // Rendu au profil : `null` efface.
+        assert_eq!(after.with(change(serde_json::json!({ "codec": null }))).unwrap().codec, None);
+        // Illisible : refusé, rien n'est gardé.
+        assert!(kept.with(change(serde_json::json!({ "microphone": "oui" }))).is_err());
+    }
 
     #[test]
     fn plafond_de_l_encodeur_dans_computers_json() {

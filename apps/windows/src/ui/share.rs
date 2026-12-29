@@ -510,6 +510,16 @@ pub fn cancel_wait(state: &UiState, only: Option<u64>) {
     }
 }
 
+/// Un partage rejoint après que la personne a quitté « Rejoindre » : rendu tout de suite, sa session ne s'ouvre pas.
+#[tauri::command(async)]
+pub fn share_return(app: AppHandle, id: String) {
+    let given = app.state::<UiState>().pending_guest.locked().take_if(|p| p.id == id);
+    if let Some(p) = given {
+        log::info!("partage : rendu, la page était fermée");
+        share::leave(&p.found);
+    }
+}
+
 /// La session d'invité d'un partage rejoint (`share_join`) : la première
 /// s'ouvre comme celle d'un ordinateur (passage de l'accueil, plein écran) ;
 /// pendant une autre session, elle s'ouvre dans une fenêtre avec sa propre

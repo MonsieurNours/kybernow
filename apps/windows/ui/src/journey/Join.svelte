@@ -53,11 +53,16 @@
     error = null
     try {
       const r = await invoke<ShareJoinOutcome>('share_join', { code: digits, name, quality, link })
-      if (r.kind === 'joined') onjoined(r, digits)
+      // Partie entre-temps : rien ne s'ouvre, et l'hôte ne garde ni invité ni demande.
+      if (gone) {
+        if (r.kind === 'joined') invoke('share_return', { id: r.id }).catch(() => {})
+        else if (r.kind === 'pending') invoke('share_cancel', { wait: r.wait }).catch(() => {})
+      } else if (r.kind === 'joined') onjoined(r, digits)
       else if (r.kind === 'lend') onborrow(r.ticket)
       else if (r.kind === 'invite') oninvite(r.ticket, r.computer)
       else await follow(r.wait)
     } catch (e) {
+      if (gone) return
       const { kind, text } = e as Refusal
       error = kind === 'no_share' ? f('join.noShareWithThisCode') : kind === 'full' ? f('join.thisShareIsFullFour') : text
       void sounds.play('snag')
@@ -78,7 +83,10 @@
     try {
       while (wait === id) {
         const r = await invoke<ShareWaitOutcome>('share_wait', { wait: id })
-        if (wait !== id) return
+        if (wait !== id) {
+          if (r.kind === 'joined') invoke('share_return', { id: r.id }).catch(() => {})
+          return
+        }
         if (r.kind === 'waiting') continue
         wait = null
         if (r.kind === 'joined') {
@@ -106,8 +114,11 @@
     view = 'form'
     if (id !== null) invoke('share_cancel', { wait: id }).catch(() => {})
   }
+  let gone = false
   onDestroy(() => {
+    gone = true
     if (wait !== null) invoke('share_cancel', { wait }).catch(() => {})
+    wait = null
   })
   const dark = (beam = 0, at: Look['at'] = 'journey'): Look => ({ at, life: 0, picture: null, beam })
 </script>

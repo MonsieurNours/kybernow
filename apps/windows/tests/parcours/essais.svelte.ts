@@ -17,6 +17,7 @@ import LendAsk from '../../ui/src/journey/LendAsk.svelte'
 import Pair from '../../ui/src/console/Pair.svelte'
 import Settings from '../../ui/src/console/Settings.svelte'
 import Shelf from '../../ui/src/console/Shelf.svelte'
+import { Room } from '../../ui/src/settings/model.svelte'
 import LendCode from '../../ui/src/settings/LendCode.svelte'
 
 const all = { Add, Join, LendAsk, Pair, Settings, Shelf, LendCode } as unknown as Record<string, Component>
@@ -43,5 +44,6 @@ Object.assign(window, {
     pads,
     Opening,
     Settled,
+    Room,
   },
 })

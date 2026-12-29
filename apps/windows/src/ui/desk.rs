@@ -774,10 +774,12 @@ pub fn bar_info(app: AppHandle, id: String) -> Result<Option<BarInfo>, String> {
 /// Un réglage de l'ordinateur changé depuis la session : gardé comme depuis les réglages, puis appliqué à l'image si
 /// c'est d'elle qu'il s'agit.
 #[tauri::command(async)]
-pub fn session_settings(app: AppHandle, id: String, settings: Settings) -> Result<Option<BarInfo>, String> {
+pub fn session_settings(app: AppHandle, id: String, change: serde_json::Map<String, serde_json::Value>) -> Result<Option<BarInfo>, String> {
     let state = app.state::<UiState>();
-    let before = state.with_store(|s| s.get(&id).map(|c| c.settings.clone())).ok_or_else(|| t("errors.unknown_computer", &[]))?;
-    save_settings(app.clone(), id.clone(), settings.clone())?;
+    let kept = || state.with_store(|s| s.get(&id).map(|c| c.settings.clone())).ok_or_else(|| t("errors.unknown_computer", &[]));
+    let before = kept()?;
+    save_settings(app.clone(), id.clone(), change)?;
+    let settings = kept()?;
     let picture = |s: &Settings| (s.profile.clone(), s.codec.clone(), s.yuv444, s.mbps, s.reliable);
     let shape = |s: &Settings| (s.max_4k, s.custom, s.displays.clone(), s.window);
     if picture(&before) != picture(&settings) {

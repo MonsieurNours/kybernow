@@ -328,7 +328,7 @@
     if (!selected || watching?.only || !info?.hdr.shown) return null
     const c = selected
     const on = info.hdr.available && (c.settings.hdr ?? true)
-    return { on, why: info.hdr.reason, toggle: () => invoke('save_settings', { id: c.id, settings: { ...$state.snapshot(c.settings), hdr: !on } }).catch(() => {}) }
+    return { on, why: info.hdr.reason, toggle: () => invoke('save_settings', { id: c.id, change: { hdr: !on } }).catch(() => {}) }
   })
 
   /** Hors de chez soi, une console se joint par un ordinateur : on ne le nomme que s'il n'y en a qu'un. */

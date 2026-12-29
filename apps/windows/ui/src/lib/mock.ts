@@ -1381,7 +1381,7 @@ const commands: Record<string, (a: Record<string, unknown>) => unknown> = {
     throw t('mock.bad_account')
   },
   save_settings: (a) => {
-    computers = computers.map((c) => (c.id === a.id ? { ...c, settings: a.settings as typeof settings } : c))
+    computers = computers.map((c) => (c.id === a.id ? { ...c, settings: { ...c.settings, ...(a.change as Partial<typeof settings>) } } : c))
     emitComputers()
   },
   rename_computer: () => null,

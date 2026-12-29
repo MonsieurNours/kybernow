@@ -1057,7 +1057,7 @@ export class Desk {
     this.info = { ...i, settings: { ...i.settings, ...change } }
     if (restarts) this.restarts()
     try {
-      const now = await invoke<BarInfo>('session_settings', { id, settings: this.info.settings })
+      const now = await invoke<BarInfo>('session_settings', { id, change })
       if (id === this.id) this.info = now
     } catch (e) {
       if (id === this.id) this.info = i
