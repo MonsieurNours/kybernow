@@ -95,7 +95,7 @@ pub fn sections(d: &Desk, h: Here) -> Vec<Section> {
             switch(d, "eveille", "awake.session"),
             d.has("idle").then(|| {
                 let all: Vec<u64> = d.list("idle.choices").iter().filter_map(Json::as_u64).collect();
-                let words = all.iter().map(|m| if *m == 0 { tx("settings.value.inactif.0").to_string() } else { format!("{m}\u{a0}min") }).collect();
+                let words = all.iter().map(|m| if *m == 0 { tx("settings.value.inactives.0").to_string() } else { format!("{m}\u{a0}min") }).collect();
                 Row::choice("inactives", all.iter().position(|m| Some(*m) == d.number("idle.minutes")).unwrap_or(0)).values(words)
             }),
             switch(d, "demarrer", "startup.with_computer"),
