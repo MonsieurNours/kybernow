@@ -47,6 +47,8 @@ struct KNPressable<Label: View>: View {
     var focusGap: CGFloat = KN.Size.focusGap
     /// Son nom, pour l'essai qui vérifie que chaque bouton se touche.
     var name = ""
+    /// L'action principale d'une page : elle se voit sans défiler.
+    var main = false
     @ViewBuilder let label: (KNPress) -> Label
     @State private var hover = false
     @FocusState private var focused: Bool
@@ -65,7 +67,7 @@ struct KNPressable<Label: View>: View {
             .onHover { hover = $0 }
             #endif
             #if DEBUG && os(iOS)
-            .modifier(KNTouchSpot(name: name))
+            .modifier(KNTouchSpot(name: name, main: main))
             #endif
     }
 
@@ -96,10 +98,11 @@ extension EnvironmentValues { var knButtonWraps: Bool { get { self[KNButtonWraps
     static let shared = KNTouchSpots()
     /// Seulement pendant l'essai.
     var on = false
-    var spots: [UUID: (name: String, frame: CGRect)] = [:]
+    var spots: [UUID: (name: String, main: Bool, frame: CGRect)] = [:]
 }
 private struct KNTouchSpot: ViewModifier {
     let name: String
+    let main: Bool
     @State private var id = UUID()
     @Environment(\.knDefaultKeys) private var front
     func body(content: Content) -> some View {
@@ -115,7 +118,7 @@ private struct KNTouchSpot: ViewModifier {
             .onDisappear { put(nil) }
         } else { content }
     }
-    private func put(_ f: CGRect?) { KNTouchSpots.shared.spots[id] = f.map { (name, $0) } }
+    private func put(_ f: CGRect?) { KNTouchSpots.shared.spots[id] = f.map { (name, main, $0) } }
 }
 #endif
 
@@ -171,7 +174,7 @@ struct KNButton: View {
 
     var body: some View {
         let flows = wraps && wide
-        KNPressable(action: action, name: title) { s in
+        KNPressable(action: action, name: title, main: kind == .primary) { s in
             HStack(spacing: text * 0.55 * u) {
                 if let icon { KNIcon(icon, side: KNIcon.side(for: text) * iconScale * u, color: ink(s)) }
                 KNText(title, .custom(text, weight: kind == .bare ? 550 : 600), color: ink(s), wrap: .balance, maxLines: flows ? nil : 1, align: flows ? .center : .leading)

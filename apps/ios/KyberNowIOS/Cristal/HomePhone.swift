@@ -12,6 +12,10 @@ struct HomePhone: View {
     @ObservedObject var titles: TitleStore
     let layout: TouchLayout
     let stage: StageDirector
+    /// La hauteur de la page et de ses boutons ; ils quittent la page quand elle doit défiler.
+    @State private var tall: CGFloat = 0
+    @State private var buttons: CGFloat = 0
+    @State private var pinned = false
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -19,8 +23,12 @@ struct HomePhone: View {
         if let hero = board.hero.map(board.phone) {
             let zone = PhoneZone(hero: hero, shelf: board.shelf, loin: loin(hero), banner: hero.banner != nil || invite != nil)
             GeometryReader { geo in
+                let low = max(24 * u, layout.insets.bottom - 10 * u), foot = buttons + 11 * u + low
+                // La page ne tient pas : elle défile, et ses boutons restent à l'écran, entiers.
+                let over = buttons > 1 && tall + (pinned ? foot - 8 * u : 0) > geo.size.height + 1
+                VStack(spacing: 11 * u) {
                 ScrollView(.vertical) {
-                    PhoneStack(viewport: geo.size.height, u: u, zone: zone, top: layout.origin.y + 48 * u, bottom: max(24 * u, layout.insets.bottom - 10 * u)) {
+                    PhoneStack(viewport: geo.size.height, u: u, zone: zone, top: layout.origin.y + 48 * u, bottom: low, pinned: pinned ? buttons : nil) {
                         PhoneTop(app: app, accounts: app.accounts).layoutValue(key: PhonePart.self, value: .top)
                         SwipeZone(board: board, app: app, zone: zone, stage: stage).layoutValue(key: PhonePart.self, value: .zone)
                         if board.items.count > 1 { Dots(count: board.items.count, index: board.index).layoutValue(key: PhonePart.self, value: .dots) }
@@ -29,17 +37,25 @@ struct HomePhone: View {
                         if let host = board.host, let shelf = board.shelf, !hero.isSilent {
                             PhoneTitles(host: host, shelf: shelf, titles: titles, off: board.off, app: app).layoutValue(key: PhonePart.self, value: .titles)
                         }
-                        PhoneActions(hero: hero).layoutValue(key: PhonePart.self, value: .actions)
+                        if !pinned { actions(hero).layoutValue(key: PhonePart.self, value: .actions) }
                         PhoneBar(app: app).layoutValue(key: PhonePart.self, value: .bar)
                     }
                     .frame(width: layout.width)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }
                     .frame(maxWidth: .infinity)
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .scrollIndicators(.hidden)
                 .knPlainEdges()
+                .modifier(ScrollHint(on: pinned))
+                if pinned { actions(hero).frame(width: layout.width - 40 * u).padding(.bottom, max(12 * u, layout.insets.bottom)) }
+                }
+                .onChange(of: over) { _, on in pinned = on }
             }
         }
+    }
+
+    private func actions(_ hero: HomeHero) -> some View {
+        PhoneActions(hero: hero).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttons = $0 }
     }
 
     /// Sous l'état : le chemin de la connexion, ou ce que dit l'ordinateur éteint.
@@ -131,6 +147,8 @@ private struct PhoneStack: Layout {
     let zone: PhoneZone
     let top: CGFloat
     let bottom: CGFloat
+    /// La hauteur des boutons, posés sous la page qui défile ; nil : ils sont dedans.
+    let pinned: CGFloat?
 
     private struct Plan { var frames: [Int: CGRect] = [:]; var height: CGFloat = 0 }
 
@@ -140,7 +158,7 @@ private struct PhoneStack: Layout {
         func height(_ p: PhonePart, _ w: CGFloat) -> CGFloat { at[p].map { s[$0].sizeThatFits(ProposedViewSize(width: w, height: nil)).height } ?? 0 }
         let side = 20 * u, inner = width - 2 * side
         let text = height(.text, inner), banner = height(.banner, inner), titles = height(.titles, width)
-        let actions = height(.actions, inner), bar = height(.bar, width - 20 * u)
+        let actions = pinned ?? height(.actions, inner), bar = height(.bar, width - 20 * u)
 
         /// La page pour une zone de cette hauteur : le bas de ce qui suit le bloc.
         func body(_ z: CGFloat) -> (text: CGFloat, banner: CGFloat, titles: CGFloat, end: CGFloat) {
@@ -157,7 +175,7 @@ private struct PhoneStack: Layout {
         var z = zone.height * u
         let over = body(z).end + gap + foot - viewport
         if over > 0 { z = max(z - over, min(z, 118 * u)) }
-        let y = body(z), total = max(viewport, y.end + gap + foot)
+        let y = body(z), total = pinned == nil ? max(viewport, y.end + gap + foot) : y.end + gap + bar + 8 * u, end = pinned == nil ? bottom : 8 * u
 
         var p = Plan(height: total)
         func put(_ part: PhonePart, _ r: CGRect) { if let i = at[part] { p.frames[i] = r } }
@@ -167,7 +185,7 @@ private struct PhoneStack: Layout {
         put(.text, CGRect(x: side, y: y.text, width: inner, height: text))
         put(.banner, CGRect(x: side, y: y.banner, width: inner, height: banner))
         put(.titles, CGRect(x: 0, y: y.titles, width: width, height: titles))
-        put(.bar, CGRect(x: 10 * u, y: total - bottom - bar, width: width - 20 * u, height: bar))
+        put(.bar, CGRect(x: 10 * u, y: total - end - bar, width: width - 20 * u, height: bar))
         put(.actions, CGRect(x: side, y: total - bottom - bar - 11 * u - actions, width: inner, height: actions))
         return p
     }

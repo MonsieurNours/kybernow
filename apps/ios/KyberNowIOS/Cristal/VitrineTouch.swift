@@ -48,13 +48,14 @@ enum TouchVitrine {
         }
         walk(w)
         var out: [String] = [], seen: [(String, CGRect)] = []
-        for (name, f) in KNTouchSpots.shared.spots.values.sorted(by: { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }) where f.width > 0.5 && !name.isEmpty {
+        for (name, main, f) in KNTouchSpots.shared.spots.values.sorted(by: { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }) where f.width > 0.5 && !name.isEmpty {
             func line(_ why: String) { out.append("bouton\t\(why)\t\(name)\t\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width))x\(Int(f.height))") }
             let own = scrolls.filter { $0.all.insetBy(dx: -1, dy: -1).contains(f) }.min { $0.all.height < $1.all.height }
             if let own, own.seen.height >= min(44, f.height) {
                 // Il défile jusque dans la partie vue ; une rangée de titres se fait aussi glisser de côté.
                 if own.all.width <= own.seen.width + 1, f.minX < screen.minX - 1 || f.maxX > screen.maxX + 1 { line("sort") }
                 let now = f.intersection(own.seen)
+                if main || name == Ecran.link("connection.cancel"), now.isNull || now.height < f.height - 1 { line("caché") }
                 if !now.isNull, now.height > 4 { seen.append((name, now)) }
             } else {
                 if !screen.insetBy(dx: -1, dy: -1).contains(f) { line("sort") }

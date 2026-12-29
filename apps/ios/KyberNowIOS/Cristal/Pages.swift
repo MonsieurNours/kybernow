@@ -28,6 +28,7 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
     @ViewBuilder let actions: () -> Actions
     @ViewBuilder let foot: () -> Foot
     @State private var needed: CGFloat = 0
+    @State private var buttons: CGFloat = 0
     @State private var id = UUID()
     /// Le haut du clavier de l'écran, s'il est sorti.
     @State private var keyboard: CGFloat = .infinity
@@ -49,14 +50,30 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
     var body: some View {
         let full = frame(small: small), r = CGRect(origin: full.origin, size: CGSize(width: full.width, height: max(full.height, min(needed, full.height + spare))))
         ZStack(alignment: .topLeading) {
-            ScrollView(.vertical) {
-                Group { if layout.isPhone { phone(r) } else { wide(r) } }
+            let over = needed > r.height + 1
+            // Les boutons restent à l'écran, entiers : c'est le texte qui défile. Le clavier sorti, le champ passe avant.
+            let pinned = over && buttons > 1 && r.height - buttons > (keyboard == .infinity ? 48 : 110) * u
+            let side: HorizontalAlignment = !layout.isPhone && centered ? .center : .leading
+            VStack(alignment: side, spacing: 10 * u) {
+                ScrollView(.vertical) {
+                    VStack(alignment: side, spacing: 0) {
+                        VStack(alignment: side, spacing: 0, content: content)
+                        if !pinned {
+                            if layout.isPhone { Spacer(minLength: 14 * u) }
+                            row
+                        }
+                        foot()
+                    }
+                    .frame(minHeight: pinned ? 0 : r.height, alignment: layout.isPhone || layout.form == .tabletUp ? .topLeading : .leading)
                     .frame(width: r.width, alignment: .leading)
+                }
+                .knPlainEdges()
+                .scrollBounceBehavior(.basedOnSize)
+                .modifier(ScrollHint(on: over))
+                if pinned { row }
             }
-            .scrollIndicators(.hidden)
-            .knPlainEdges()
-            .scrollBounceBehavior(.basedOnSize)
-            .frame(width: r.width, height: r.height)
+            .background(alignment: .topLeading) { measure.frame(width: r.width, alignment: .leading) }
+            .frame(width: r.width, height: r.height, alignment: .topLeading)
             .offset(x: r.minX, y: r.minY)
             if let back {
                 KNButton(Ecran.link("start.common.back"), icon: .retour, kind: .bare, padding: 12, iconScale: 0.9, action: back)
@@ -75,23 +92,50 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
         }
     }
 
-    private func phone(_ r: CGRect) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 0, content: content)
-            Spacer(minLength: 14 * u)
-            VStack(spacing: 8 * u, content: actions)
-            foot()
+    @ViewBuilder private var row: some View {
+        if layout.isPhone { VStack(spacing: 8 * u, content: actions) } else {
+            // Trop larges côte à côte, l'un sous l'autre.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: (layout.form == .lying ? 8 : 10) * u, content: actions)
+                VStack(alignment: centered ? .center : .leading, spacing: 8 * u, content: actions)
+            }
+            .padding(.top, (layout.form == .lying ? 14 : 28) * u)
         }
-        .modifier(Needed(height: $needed, viewport: r.height))
     }
 
-    private func wide(_ r: CGRect) -> some View {
-        VStack(alignment: centered ? .center : .leading, spacing: 0) {
-            content()
-            HStack(spacing: (layout.form == .lying ? 8 : 10) * u, content: actions).padding(.top, (layout.form == .lying ? 14 : 28) * u)
+    /// La page entière, cachée : la hauteur dont elle a besoin, et celle de ses boutons.
+    private var measure: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0, content: content)
+            if layout.isPhone { Color.clear.frame(height: 14 * u) }
+            row.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttons = $0 }
             foot()
         }
-        .modifier(Needed(height: $needed, viewport: r.height, alignment: layout.form == .tabletUp ? .topLeading : .leading))
+        .fixedSize(horizontal: false, vertical: true)
+        .hidden()
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { needed = $0 }
+        .environment(\.knDefaultKeys, false)
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+}
+
+/// Une page qui défile le montre : son bas s'estompe tant qu'il reste à lire, et la barre de défilement passe à l'arrivée.
+struct ScrollHint: ViewModifier {
+    let on: Bool
+    @State private var more = false
+    @Environment(\.knUnit) private var u
+    func body(content: Content) -> some View {
+        content
+            .scrollIndicators(on ? .visible : .hidden)
+            .scrollIndicatorsFlash(trigger: on)
+            .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height - $0.containerSize.height - $0.contentOffset.y > 4 } action: { _, m in more = m }
+            .mask {
+                VStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, .black.opacity(on && more ? 0 : 1)], startPoint: .top, endPoint: .bottom).frame(height: 30 * u)
+                }
+            }
     }
 }
 
@@ -109,22 +153,6 @@ struct Tallest: ViewModifier {
 }
 
 private struct PlaceKey: Equatable { let layout: TouchLayout, small: Bool, away: Bool }
-
-/// La hauteur dont le contenu a besoin, mesurée sans l'étirer à celle de la page.
-private struct Needed: ViewModifier {
-    @Binding var height: CGFloat
-    let viewport: CGFloat
-    var alignment: Alignment = .topLeading
-    func body(content: Content) -> some View {
-        content
-            .background {
-                content.fixedSize(horizontal: false, vertical: true).hidden()
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-                    .accessibilityHidden(true)
-            }
-            .frame(minHeight: viewport, alignment: alignment)
-    }
-}
 
 /// Le grand titre d'un parcours, à la taille de l'écran.
 struct JourneyTitle: View {
@@ -219,7 +247,8 @@ struct TouchSteps: View {
     /// L'accueil d'où l'on part avait sa rangée de titres : le bloc est plus haut.
     var titles = false
     /// La plus grande hauteur vue : une précision qui paraît ne fait pas redescendre la page ensuite.
-    @State private var needed: CGFloat = 0
+    @State private var said: CGFloat = 0
+    @State private var button: CGFloat = 0
     @State private var id = UUID()
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
@@ -243,30 +272,36 @@ struct TouchSteps: View {
 
     private func page(top: CGFloat, size: CGFloat, text: CGFloat, row: CGFloat, width: CGFloat) -> some View {
         let from = layout.point(0, top).y, above = layout.insets.top + 12 * u, bottom = layout.size.height - max(layout.insets.bottom, 16 * u)
-        let at = layout.lifted(stage.home, top: from, needs: needed, above: above, bottom: bottom), room = max(0, bottom - at.top)
-        // Un écran court : la page remonte, le bloc rapetisse ; elle ne défile que s'il ne reste rien.
-        return Group {
-            if needed > room + 1 { ScrollView(.vertical) { column(size: size, text: text, row: row, width: width) }.scrollIndicators(.hidden).knPlainEdges().frame(height: room) }
-            else { column(size: size, text: text, row: row, width: width) }
+        let at = layout.lifted(stage.home, top: from, needs: said + button, above: above, bottom: bottom), room = max(0, bottom - at.top)
+        // Un écran court : la page remonte, le bloc rapetisse ; puis les étapes défilent. « Annuler » reste toujours là, entier.
+        return VStack(spacing: 0) {
+            if said + button > room + 1 {
+                ScrollView(.vertical) { words(size: size, text: text, row: row, width: width) }.knPlainEdges().modifier(ScrollHint(on: true))
+                cancel.padding(.top, 8 * u)
+            } else {
+                words(size: size, text: text, row: row, width: width)
+                cancel
+            }
         }
+        .frame(maxWidth: .infinity, maxHeight: said + button > room + 1 ? room : nil)
         .padding(.top, at.top)
         .onChange(of: at.top, initial: true) { _, y in if y < from { stage.pagePlace(at.place, owner: id) } else { stage.pagePlace(nil, owner: id) } }
         .onDisappear { stage.pagePlace(nil, owner: id) }
     }
 
-    private func column(size: CGFloat, text: CGFloat, row: CGFloat, width: CGFloat) -> some View {
+    private func words(size: CGFloat, text: CGFloat, row: CGFloat, width: CGFloat) -> some View {
         VStack(spacing: 0) {
             CenteredName(name: steps.title, size: size, leading: 1.45, tracking: -0.018)
             if let d = steps.detail { KNText(d, .body(), color: kn.muted, maxLines: 1, align: .center).padding(.top, 4 * u) }
             list(text: text, row: row, width: width).padding(.top, 20 * u).padding(.bottom, 12 * u)
-            cancel
         }
         .frame(maxWidth: .infinity)
-        .modifier(Tallest(height: $needed, layout: layout))
+        .modifier(Tallest(height: $said, layout: layout))
     }
 
     private var cancel: some View {
         KNButton(Ecran.link("connection.cancel"), action: steps.cancel).fixedSize().keyboardShortcut(.cancelAction)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { button = $0 }
     }
 
     @ViewBuilder private func list(text: CGFloat, row: CGFloat, width: CGFloat) -> some View {
