@@ -3,6 +3,9 @@
  "apps": [
   {"app": "admin", "ecrans": "admin.*,admin2.*"},
   {"app": "client-web", "ecrans": "web.*,session.*"},
-  {"app": "client-web-toucher", "ecrans": "session.*"}
+  {"app": "client-web-toucher", "ecrans": "session.*"},
+  {"app": "station-windows", "ecrans": "barre.win.*"},
+  {"app": "station-mac", "ecrans": "barre.mac.station.*"},
+  {"app": "station-linux", "ecrans": "barre.gnome.station.*,barre.kde.station.*"}
  ]
 }
