@@ -154,6 +154,12 @@ struct TouchVitrineSession {
                 .init(id: UUID(), name: $0.0, state: t(["displays.offline", "displays.online", "displays.inSession"][$0.1]), tint: $0.2, alive: $0.1 > 0, action: $0.1 == 2 ? t("displays.show") : nil)
             }
             panel(ComputerPanel(facts: f, close: {}) { _ in })
+        case "pan.image.pyrowave":
+            var f = V.custom("pyrowave")
+            f.received[0] = size; f.definition.options.removeAll { $0.id == 3 }; f.displays = nil
+            panel(PicturePanel(facts: f, close: {}) { _ in })
+        // Le pavé de chiffres ; derrière lui, l'écran de l'ordinateur n'est pas à l'app.
+        case "verrou": s.keyboard = true; s.keys = AnyView(PinPad(act: { _ in }, width: room).environment(\.knUnit, 1))
         case "pan.image.perso", "pan.image.relance":
             var f = V.custom("h264")
             f.received[0] = size; f.received[f.received.count - 1] = rate; f.bitrate.spoken = rate; f.bitrate.value = tablet ? 0.528 : 0.496; f.definition.options.removeAll { $0.id == 3 }; f.displays = nil
