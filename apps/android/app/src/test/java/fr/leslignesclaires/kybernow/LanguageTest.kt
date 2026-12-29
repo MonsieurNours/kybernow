@@ -17,14 +17,14 @@ class LanguageTest {
     @Test
     fun la_langue_choisie_gagne_sur_celle_du_systeme() {
         assertEquals("Fermer", app.getString(R.string.session_close))
-        assertEquals("Close", app.spokenIn("en").getString(R.string.session_close))
-        assertEquals("Fermer", app.spokenIn("fr").getString(R.string.session_close))
+        assertEquals("Close", app.spokenIn(android.os.LocaleList.forLanguageTags("en")).getString(R.string.session_close))
+        assertEquals("Fermer", app.spokenIn(android.os.LocaleList.forLanguageTags("fr")).getString(R.string.session_close))
     }
 
     @Test
     fun le_reste_de_la_configuration_est_garde() {
         val here = app.resources.configuration
-        val there = app.spokenIn("en").configuration
+        val there = app.spokenIn(android.os.LocaleList.forLanguageTags("en")).configuration
         assertEquals(here.densityDpi, there.densityDpi)
         assertEquals(here.screenWidthDp, there.screenWidthDp)
         assertEquals(here.uiMode, there.uiMode)
