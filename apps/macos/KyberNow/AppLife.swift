@@ -443,7 +443,7 @@ extension AppModel {
 
     /// « Réglages… » d'un ordinateur, ou sa rubrique Station (notification) :
     /// l'accueil passe par-dessus les sessions.
-    func openSettingsFromOutside(_ host: Host, section: ComputerSection? = nil) {
+    func openSettingsFromOutside(_ host: Host, section: RgSection? = nil) {
         openSettings(host, section: section)
         showWindow()
     }
@@ -512,14 +512,6 @@ extension AppModel {
         if let url = store.adminURL(for: host) { NSWorkspace.shared.open(url) }
     }
 
-    /// « Réglages de l'app… » : la scène Settings de SwiftUI, par la commande
-    /// de son menu (KyberNow Link › Réglages…).
-    func openAppSettings() {
-        Dock.comeForward()
-        guard let menu = NSApp.mainMenu?.items.first?.submenu,
-              let index = menu.items.firstIndex(where: { $0.keyEquivalent == "," && $0.keyEquivalentModifierMask == .command }) else { return }
-        menu.performActionForItem(at: index)
-    }
 
     /// Redémarrer ou mettre à jour la Station hors de la fenêtre (menu, bouton
     /// d'une notification) : même suivi que la rubrique Station, et une

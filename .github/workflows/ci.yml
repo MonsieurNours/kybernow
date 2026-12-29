@@ -162,6 +162,9 @@ jobs:
       # Ce que l'app Mac publie dans iCloud : les cartes, jamais le billet de réveil.
       - name: Essai d'apps/macos/tests/cloud
         run: apps/macos/tests/cloud/run.sh
+      # Droits, prêt, mise à jour de loin, changements rapprochés, vidéos reçues.
+      - name: Essai d'apps/macos/tests/settings
+        run: apps/macos/tests/settings/run.sh
 
   tvos:
     name: App Apple TV (simulateur)
