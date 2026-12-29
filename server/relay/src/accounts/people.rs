@@ -441,31 +441,32 @@ impl Store {
             return Ok(0);
         };
         let live = invite_live("grants", "?3");
-        let tx = self.conn.unchecked_transaction()?;
-        // Un droit déjà à ce compte sur la même Station : l'invitation s'y ajoute (REL-30), chaque
-        // droit avec son échéance ; puis l'invitation part.
-        let merge: Vec<(String, String, Option<i64>, Option<i64>)> = {
-            let mut stmt = tx.prepare(&format!(
-                "SELECT station, rights, expires_at, invited_by FROM grants WHERE email = ?2 AND {live}
-                 AND EXISTS (SELECT 1 FROM grants g2 WHERE g2.station = grants.station AND g2.account = ?1)"
-            ))?;
-            stmt.query_map(params![account, email, now], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect::<rusqlite::Result<_>>()?
-        };
-        for (station, rights, end, by) in &merge {
-            super::links::add_person_rights(&tx, station, account, &parse_rights(rights), *end, *by, now)?;
-        }
-        let n = tx.execute(
-            &format!(
-                "UPDATE grants SET account = ?1, email = NULL WHERE email = ?2 AND {live}
-                 AND NOT EXISTS (SELECT 1 FROM grants g2 WHERE g2.station = grants.station AND g2.account = ?1)"
-            ),
-            params![account, email, now],
-        )? + merge.len();
-        let live2 = invite_live("grants", "?2");
-        tx.execute(&format!("DELETE FROM grants WHERE email = ?1 AND {live2}"), params![email, now])?;
-        let m = super::orgs::claim_org_invites(&tx, account, &email, now)?;
-        tx.commit()?;
-        Ok(n + m)
+        let tx = &self.conn;
+        super::store::atomic(tx, || {
+            // Un droit déjà à ce compte sur la même Station : l'invitation s'y ajoute (REL-30), chaque
+            // droit avec son échéance ; puis l'invitation part.
+            let merge: Vec<(String, String, Option<i64>, Option<i64>)> = {
+                let mut stmt = tx.prepare(&format!(
+                    "SELECT station, rights, expires_at, invited_by FROM grants WHERE email = ?2 AND {live}
+                     AND EXISTS (SELECT 1 FROM grants g2 WHERE g2.station = grants.station AND g2.account = ?1)"
+                ))?;
+                stmt.query_map(params![account, email, now], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect::<rusqlite::Result<_>>()?
+            };
+            for (station, rights, end, by) in &merge {
+                super::links::add_person_rights(tx, station, account, &parse_rights(rights), *end, *by, now)?;
+            }
+            let n = tx.execute(
+                &format!(
+                    "UPDATE grants SET account = ?1, email = NULL WHERE email = ?2 AND {live}
+                     AND NOT EXISTS (SELECT 1 FROM grants g2 WHERE g2.station = grants.station AND g2.account = ?1)"
+                ),
+                params![account, email, now],
+            )? + merge.len();
+            let live2 = invite_live("grants", "?2");
+            tx.execute(&format!("DELETE FROM grants WHERE email = ?1 AND {live2}"), params![email, now])?;
+            let m = super::orgs::claim_org_invites(tx, account, &email, now)?;
+            Ok(n + m)
+        })
     }
 
     /// Les personnes que ce compte connaît déjà, `(nom, adresse)` par nom
