@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use bytes::{Bytes, BytesMut};
 use quinn_proto::*;
 
-use crate::adaptive::AdaptiveBitrate;
+use crate::adaptive::{AdaptiveBitrate, TargetBitrate, TargetReason};
 use crate::encoder::{Encoder, Frame};
 use crate::outcome::{Outcome, percentile, stops};
 use crate::congestion::FlooredConfig;
@@ -163,6 +163,7 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
     // Dernière image décodée, et si rien ne manque depuis.
     let (mut decoded, mut seen): (Option<u64>, Option<u64>) = (None, None);
     let mut shown: Vec<(Instant, Duration)> = vec![];
+    let mut shown_before = 0;
     let (mut high, mut high_i, mut got_i) = (0u32, 0u32, 0u32);
     let (mut s_bytes, mut s_datagrams, mut s_lost, mut s_holes) = (0u64, 0u64, 0u64, 0u32);
     let mut control_bytes = 0usize;
@@ -474,6 +475,12 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
                             lost_packets: 0,
                             holes: s_holes,
                             rtt_ms: links[0].app_conn.as_ref().map(|(_, c)| ms(c.rtt())),
+                            displayed: (shown.len() - shown_before) as u32,
+                            target: Some(TargetBitrate {
+                                bitrate: adaptive.bitrate(need),
+                                profile: need,
+                                reason: TargetReason::Auto,
+                            }),
                         };
                         if plan.trace {
                             let window = links[0].station_conn.as_ref().map(|(_, c)| c.stats().path.cwnd / 1024);
@@ -485,6 +492,7 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
                                 shown.last().map(|s| s.1.as_millis()), queue.skipped(),
                             );
                         }
+                        shown_before = shown.len();
                         (s_bytes, s_datagrams, s_lost, s_holes) = (0, 0, 0, 0);
                         if plan.auto && !plan.all_alone && now - start > Duration::from_secs(3)
                             && adaptive.second(&second, need).is_some()

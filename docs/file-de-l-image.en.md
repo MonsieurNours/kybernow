@@ -61,6 +61,23 @@ None. “Frame send queue” (Deep or Short) is gone from Admin: it chose betwee
 
 ## Measurements
 
+### Real sessions, against a real Station
+
+The Linux Station in a virtual machine, its controller before and after this patch, the core of the apps without a window (`apps/core/examples/reseau.rs`), `netem` network, 2026-12-29. Noisy screen, H.264 by the processor (x264), which only repairs with keyframes; about 20 Mbit/s and 45 images per second, automatic bitrate, one to three sessions of 25 to 30 s. 95th percentile delay, above the shortest of the session.
+
+| Profile and network | Picture before | Picture after | Sound before | Sound after | Sound gaps per minute |
+|---|---|---|---|---|---|
+| Desktop, 0.05% lost at 48 ms | 7.5 to 10.2 s | **39 to 43 ms** | 51 to 72 ms | 42 to 47 ms | 0 to 2 → 0 |
+| Desktop, 15 Mbit/s line | 3.5 s | **112 to 180 ms** | 137 ms | 100 to 115 ms | 0 → 5 to 8 |
+| Desktop, 50 Mbit/s and a file transfer | 0.8 s | **203 ms** | 89 ms | 118 ms | 0 → 0 |
+| Desktop, no limit | 18 ms | 7 ms | 50 ms | 45 ms | 0 → 0 |
+| Other profiles, 0.05% lost at 48 ms | 3.4 s | **66 to 87 ms** | 3.5 s | 43 to 58 ms | 86 → 0 to 10 |
+| Other profiles, 15 Mbit/s line | 2.4 s | **106 to 184 ms** | 2.4 s | 107 to 134 ms | 28 → 0 to 4 |
+| Other profiles, 50 Mbit/s and a file transfer | 5.8 s | **98 to 105 ms** | 5.8 s | 93 to 121 ms | 32 → 0 to 6 |
+| Other profiles, no limit | 11 ms | 6 ms | 45 ms | 45 ms | 0 → 0 |
+
+An older app (core 0.13.2) against this Station: 30 ms with 0.05% lost and 200 ms at 15 Mbit/s with the Desktop profile, 158 ms at 15 Mbit/s otherwise. The streams received with the Desktop profile (331 to 451 frames, 10 to 16 repairs) decode without a frame missing from the chain.
+
 ### Kyber's real transport
 
 `tools/retard-reseau/banc.sh`, in a Linux machine: the real kyproto and quinn between two processes, the system's imperfect network (`netem`), 40 s per test, 2026-12-29. Synthetic picture at 20 Mbit/s and 60 images per second, unless stated; 95th percentile delay.
@@ -109,6 +126,8 @@ On a line that is too small, the price of the delay removed is a brief, more fre
 
 ## Limits
 
+- Losses of 0.5% in bursts of ten packets: the delay goes away (4.9 s to 33 ms), not the stops, as many as before (18 per minute against 16). A burst takes more of a frame than the error correction repairs.
+- **Still screen under GNOME**: the repair of a frame waits for the next one, which GNOME only gives again once per second. On Windows and on the Mac, the encoder takes the last image again within 50 ms (0060).
 - A line shared with a large file transfer remains difficult: the round trip grows by the whole queue of the router, which the Station cannot empty.
 - A bitrate set by hand well above the line, with “Adaptive bitrate” off: the picture stays on time, but stutters.
 - The web client's WebSocket fallback (TCP) has no datagrams: it keeps its own queue.

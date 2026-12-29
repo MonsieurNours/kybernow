@@ -43,6 +43,8 @@ mod latency {
         pub lost_packets: u32,
         pub holes: u32,
         pub rtt_ms: Option<f64>,
+        pub displayed: u32,
+        pub target: Option<crate::adaptive::TargetBitrate>,
     }
 }
 mod encoder;

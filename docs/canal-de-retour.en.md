@@ -36,6 +36,7 @@ Once the channel is negotiated, **every datagram** the Station sends on that con
 
 - The endpoint id's top bit says "numbered". kyproto's endpoint ids step by 2 from 0 or 1: they never reach 0x8000.
 - The number is **at the end**: the app's router strips it without copying the datagram (`Bytes::slice`), and the endpoints see no difference (they ignore the id they read).
+- Numbers can be missing without anything being lost: the Station leaves some out when it skips frames the app would not see missing ([file-de-l-image.en.md](file-de-l-image.en.md)), and takes them off the losses reported to it.
 - It costs 4 bytes per datagram: an endpoint's useful size (`max_datagram_size`) drops by 4 while numbering is on.
 - The app always understands a numbered datagram, whether it asked for the channel or not: a Station only numbers for an app that asked.
 - The app does not number what it sends.

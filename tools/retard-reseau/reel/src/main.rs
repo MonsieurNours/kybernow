@@ -32,6 +32,8 @@ mod latency {
         pub lost_packets: u32,
         pub holes: u32,
         pub rtt_ms: Option<f64>,
+        pub displayed: u32,
+        pub target: Option<crate::adaptive::TargetBitrate>,
     }
 }
 
@@ -46,7 +48,7 @@ use kymux_types::input::InputPacket;
 use kynet::Server;
 use kyproto::{AudioProtocol, FeedbackEvent, VideoProtocol};
 
-use adaptive::AdaptiveBitrate;
+use adaptive::{AdaptiveBitrate, TargetBitrate, TargetReason};
 use encoder::{Encoder, Frame};
 use latency::{Feedback, Second};
 use outcome::{Outcome, percentile, stops};
@@ -299,6 +301,7 @@ struct Seen {
     bytes: u64,
     second_bytes: u64,
     second_holes: u32,
+    second_shown: u32,
 }
 
 async fn app(addr: SocketAddr, args: &[String]) {
@@ -368,6 +371,7 @@ async fn app(addr: SocketAddr, args: &[String]) {
                 let mut s = s.lock().unwrap();
                 s.second_bytes += packet.payload.len() as u64;
                 s.second_holes += u32::from(hole);
+                s.second_shown += u32::from(decodable);
                 if now > from {
                     s.bytes += packet.payload.len() as u64;
                     s.keys += u32::from(kind == 0);
@@ -421,9 +425,11 @@ async fn app(addr: SocketAddr, args: &[String]) {
         every.tick().await;
         let channel = feedback.snapshot();
         let stats = conn.connection_stats().await;
-        let (bytes, holes) = {
+        let (bytes, holes, displayed) = {
             let mut s = seen.lock().unwrap();
-            (std::mem::take(&mut s.second_bytes), std::mem::take(&mut s.second_holes))
+            let second = (s.second_bytes, s.second_holes, s.second_shown);
+            (s.second_bytes, s.second_holes, s.second_shown) = (0, 0, 0);
+            second
         };
         let total = channel.received + channel.lost;
         let judged = Second {
@@ -432,6 +438,8 @@ async fn app(addr: SocketAddr, args: &[String]) {
             lost_packets: 0,
             holes,
             rtt_ms: stats.rtt.map(|r| r.as_secs_f64() * 1e3),
+            displayed,
+            target: Some(TargetBitrate { bitrate: adaptive.bitrate(need), profile: need, reason: TargetReason::Auto }),
         };
         before = (total, channel.lost);
         if second >= 5 {

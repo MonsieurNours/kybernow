@@ -61,6 +61,23 @@ Aucun. « File d'envoi de l'image » (Profonde ou Courte) a disparu d'Admin : il
 
 ## Mesures
 
+### Vraies sessions, face à une vraie Station
+
+La Station pour Linux dans une machine virtuelle, son contrôleur avant et après ce correctif, le cœur des apps sans fenêtre (`apps/core/examples/reseau.rs`), réseau `netem`, le 29/12/2026. Écran bruité, H.264 par le processeur (x264), qui ne répare que par images clés ; environ 20 Mbit/s et 45 images par seconde, débit automatique, une à trois sessions de 25 à 30 s. Retard au 95ᵉ centile, au-dessus du plus court de la session.
+
+| Profil et réseau | Image avant | Image après | Son avant | Son après | Coupures du son par minute |
+|---|---|---|---|---|---|
+| Bureau, 0,05 % de pertes à 48 ms | 7,5 à 10,2 s | **39 à 43 ms** | 51 à 72 ms | 42 à 47 ms | 0 à 2 → 0 |
+| Bureau, ligne à 15 Mbit/s | 3,5 s | **112 à 180 ms** | 137 ms | 100 à 115 ms | 0 → 5 à 8 |
+| Bureau, 50 Mbit/s et un envoi de fichiers | 0,8 s | **203 ms** | 89 ms | 118 ms | 0 → 0 |
+| Bureau, sans limite | 18 ms | 7 ms | 50 ms | 45 ms | 0 → 0 |
+| Autres profils, 0,05 % de pertes à 48 ms | 3,4 s | **66 à 87 ms** | 3,5 s | 43 à 58 ms | 86 → 0 à 10 |
+| Autres profils, ligne à 15 Mbit/s | 2,4 s | **106 à 184 ms** | 2,4 s | 107 à 134 ms | 28 → 0 à 4 |
+| Autres profils, 50 Mbit/s et un envoi de fichiers | 5,8 s | **98 à 105 ms** | 5,8 s | 93 à 121 ms | 32 → 0 à 6 |
+| Autres profils, sans limite | 11 ms | 6 ms | 45 ms | 45 ms | 0 → 0 |
+
+Une app plus ancienne (cœur 0.13.2) face à cette Station : 30 ms avec 0,05 % de pertes et 200 ms à 15 Mbit/s en Bureau, 158 ms à 15 Mbit/s sinon. Les flux reçus en Bureau (331 à 451 images, 10 à 16 réparations) se décodent sans une image manquante dans la chaîne.
+
 ### Le vrai transport de Kyber
 
 `tools/retard-reseau/banc.sh`, dans une machine Linux : kyproto et quinn réels entre deux processus, réseau imparfait du système (`netem`), 40 s par essai, 29/12/2026. Image synthétique à 20 Mbit/s et 60 images par seconde, sauf mention ; retard au 95ᵉ centile.
@@ -109,6 +126,8 @@ Sur une ligne trop petite, le prix du retard supprimé est un accroc bref et plu
 
 ## Limites
 
+- Des pertes de 0,5 % en rafales de dix paquets : le retard disparaît (4,9 s à 33 ms), pas les arrêts, aussi nombreux qu'avant (18 par minute contre 16). Une rafale emporte plus d'une image que la correction d'erreurs n'en répare.
+- **Écran immobile sous GNOME** : la réparation d'une image attend la suivante, que GNOME ne redonne qu'une fois par seconde. Sous Windows et sur Mac, l'encodeur reprend la dernière image en 50 ms (0060).
 - Une ligne partagée avec un gros envoi de fichiers reste difficile : l'aller-retour s'allonge de toute la file de la box, que la Station ne peut pas vider.
 - Un débit réglé à la main bien au-dessus de la ligne, « Débit adaptatif » coupé : l'image reste à l'heure, mais saccade.
 - Le repli du client web en WebSocket (TCP) n'a pas de datagrammes : il garde sa propre file.
