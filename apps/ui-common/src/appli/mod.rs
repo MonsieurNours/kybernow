@@ -1504,10 +1504,10 @@ impl Ui {
         // Le bloc est ouvert : la session a l'écran.
         use kybernow_rules::block::Phase;
         // Refermé, il retrouve le bouton choisi pendant qu'il se fermait.
-        let closed = self.block.phase() == Phase::Rest;
+        let closed = self.block.beam_and_opening().1 == 0.0;
         if closed && !std::mem::replace(&mut self.closed, closed) && !self.desk() && self.mode == Mode::Home { self.face_button() }
         self.closed = closed;
-        if closed && let Some(t) = self.landing.take() {
+        if self.block.phase() == Phase::Rest && let Some(t) = self.landing.take() {
             self.settle();
             self.say("ok", t);
         }
