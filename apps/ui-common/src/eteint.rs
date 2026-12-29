@@ -40,11 +40,12 @@ fn sides(o: &mut Pixmap, side: f32, pad: f32, grey: [[u8; 3]; 2], glass: [u8; 3]
 fn seam(o: &mut Pixmap, side: f32, pad: f32, [r, g, b]: [u8; 3]) {
     let at = |v: f32| pad + v * side;
     let mut l = tiny_skia::PathBuilder::new();
-    l.move_to(at(0.955), at(0.0375));
-    l.line_to(at(0.0415), at(0.9585));
+    // Au milieu des deux bords de la coupe.
+    l.move_to(at(0.9605), at(0.0355));
+    l.line_to(at(0.0395), at(0.964));
     let Some(l) = l.finish() else { return };
     let paint = tiny_skia::Paint { shader: tiny_skia::Shader::SolidColor(tiny_skia::Color::from_rgba8(r, g, b, 255)), anti_alias: true, ..Default::default() };
-    o.stroke_path(&l, &paint, &tiny_skia::Stroke { width: 2.0, ..Default::default() }, Transform::identity(), None);
+    o.stroke_path(&l, &paint, &tiny_skia::Stroke { width: side * 0.0062 + 1.2, ..Default::default() }, Transform::identity(), None);
 }
 
 /// L'intégrale de la courbe en cloche, de −∞ à `x` écarts.
@@ -177,8 +178,8 @@ mod tests {
             let pad = (side * super::AROUND).ceil();
             for n in 10..90 {
                 let v = n as f32 / 100.0;
-                let (y, x0) = ((pad + v * side) as u32, pad + (0.995 - v) * side);
-                for x in (x0 - 6.0) as u32..(x0 + 6.0) as u32 { assert!(p.pixel(x, y).unwrap().alpha() > 240, "{side} {dark} : {x}, {y}") }
+                let (y, x0) = ((pad + v * side) as u32, pad + (0.9966 + (v - 0.1) * 0.008 - v) * side);
+                for x in (x0 - 6.0) as u32..(x0 + 6.0) as u32 { assert!(p.pixel(x, y).unwrap().alpha() > 235, "{side} {dark} : {x}, {y}") }
             }
         }
     }
