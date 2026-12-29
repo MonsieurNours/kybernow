@@ -206,6 +206,8 @@ pub struct Computer {
     /// cet ordinateur y passe. Admin refuse alors le redémarrage et la mise à jour de la
     /// Station : le menu ne les propose pas.
     pub via_relay: bool,
+    /// Par le relais : redémarrer et mettre à jour la Station, si elle l'ouvre à cet appareil par ce chemin.
+    pub far: (bool, bool),
     /// `jeu`, `bureau`, `max`.
     pub profile: String,
     /// Les réglages s'écartent du profil : « Personnalisé ».
@@ -536,12 +538,13 @@ pub fn computer(s: &State, c: &Computer, tr: Tr) -> Vec<Item> {
     }
     out.push(Item::line(tr("tray.settings", &[]), Some(Cmd::Settings(c.id.clone()))));
 
-    // Hors de chez vous : ni Admin dans le navigateur, ni la Station à redémarrer. Par le relais (une
-    // session de cet ordinateur y passe, même s'il répond sur le réseau), ni redémarrage ni mise à jour :
-    // Admin les refuse. Les réglages de l'ordinateur en disent la raison à la place.
+    // Hors de chez vous : pas d'Admin dans le navigateur. Par le relais (une session de cet ordinateur y passe, même
+    // s'il répond sur le réseau), ni redémarrage ni mise à jour, sauf si la Station les ouvre par ce chemin. Les
+    // réglages de l'ordinateur en disent la raison à la place.
     let online = c.online == Some(true) && !c.away;
-    let heavy = online && !c.via_relay;
-    let station = c.station.as_ref().filter(|_| heavy || busy.is_some());
+    let on = c.online == Some(true);
+    let (restart, update) = if c.via_relay { (on && c.far.0, on && c.far.1) } else { (online, online) };
+    let station = c.station.as_ref().filter(|_| restart || update || busy.is_some());
     if online || station.is_some() {
         out.push(Item::Separator);
     }
@@ -549,23 +552,25 @@ pub fn computer(s: &State, c: &Computer, tr: Tr) -> Vec<Item> {
         out.push(Item::line(tr("tray.open_admin", &[]), Some(Cmd::Admin(c.id.clone()))));
     }
     if let Some(st) = station {
-        out.push(match busy {
+        if restart || busy.is_some() {
+            out.push(match busy {
             Some(Busy::Restarting) => Item::inactive(tr("tray.restarting", &[])),
             _ => Item::Line {
                 text: tr("tray.restart", &[]),
                 cmd: Some(Cmd::Restart(c.id.clone())),
-                enabled: busy.is_none() && heavy,
+                enabled: busy.is_none() && restart,
                 mark: Mark::None,
                 default: false,
             },
-        });
+            });
+        }
         if busy == Some(Busy::Updating) {
             out.push(Item::inactive(tr("tray.updating", &[])));
-        } else if let Some(v) = &st.update {
+        } else if let Some(v) = st.update.as_ref().filter(|_| update || busy.is_some()) {
             out.push(Item::Line {
                 text: tr("tray.update", &[("version", v)]),
                 cmd: Some(Cmd::Update(c.id.clone())),
-                enabled: busy.is_none() && heavy,
+                enabled: busy.is_none() && update,
                 mark: Mark::None,
                 default: false,
             });
@@ -754,6 +759,9 @@ mod tests {
         // Même chose en anglais, et sans relais ils sont là.
         let en = lines(&State { computers: vec![Computer { via_relay: true, ..atelier() }], ..Default::default() }, Lang::En);
         assert!(!en.iter().any(|x| x.contains("Restart the Station") || x.contains("Update the Station")), "{en:?}");
+        // Un compte qui administre peut mettre à jour d'ici, pas redémarrer.
+        let far = lines(&State { computers: vec![Computer { via_relay: true, away: true, far: (false, true), ..atelier() }], ..Default::default() }, Lang::Fr);
+        assert!(far.iter().any(|x| x.contains("Mettre à jour la Station")) && !far.iter().any(|x| x.contains("Ouvrir Admin")), "{far:?}");
         let l = lines(&State { computers: vec![atelier()], ..Default::default() }, Lang::Fr);
         assert!(l.iter().any(|x| x.contains("Redémarrer la Station")) && l.iter().any(|x| x.contains("Mettre à jour la Station")), "{l:?}");
     }

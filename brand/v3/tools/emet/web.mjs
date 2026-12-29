@@ -124,7 +124,7 @@ export function open(el: HTMLElement, o?: { from?: Origin | null; chamfer?: numb
 export function close(el: HTMLElement, o?: { to?: Origin | null; chamfer?: number }): Promise<unknown>
 export function swap(el: HTMLElement, render: () => void, o?: { direction?: Direction; items?: Items }): void
 export function expand(el: HTMLElement, open: boolean): Promise<unknown>
-export function marker(group: HTMLElement, el: HTMLElement): void
+export function marker(group: HTMLElement, el: HTMLElement, exact?: boolean): void
 export function cascade(items: Iterable<Element>, o?: { direction?: Direction; shift?: number; delay?: number }): void
 `;
 
@@ -178,6 +178,7 @@ export class Block {
   moveTo(place: Place, ms: number): void
   setAlive(on: boolean): void
   setLife(life: number, ms: number): void
+  ajar(share: number, ms: number): void
   setPart(part: number, ms: number): void
   pointer(x: number | null, y?: number): boolean
   lean(x: number, y: number, now?: boolean): boolean
