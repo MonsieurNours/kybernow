@@ -490,7 +490,7 @@ private struct RgWindowSizes: View {
                 KNText(desk.t("windowSizeNote"), .custom(14.5), color: kn.textSecond).padding(.top, 6 * u)
             }
         }
-        .padding(.top, 4 * u)
+        .padding(.top, 9 * u)
     }
     static func draw(_ i: Int, _ p: RgPen) {
         let glass = p.kn.accent.opacity(0.26)
