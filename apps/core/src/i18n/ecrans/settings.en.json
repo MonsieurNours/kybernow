@@ -200,7 +200,7 @@
     },
     "directe": {
       "label": "Direct connection away from home",
-      "help": "The picture takes the shortest path, without going through the relay. In return, the other device can see your IP address."
+      "help": "The picture takes the shortest path. In return, this device and the computer can see each other’s IP address."
     },
     "invrelais": {
       "label": "Your guests",
