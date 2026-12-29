@@ -46,7 +46,11 @@ enum UpgradeCheck {
         HostImagery().saveLast(picture.cgImage!, for: a)
 
         let p = Preferences.shared
+        #if os(tvOS)
+        (p.menuBack, p.padMouseSpeed, p.rumble, p.menuCombo) = (false, .fast, false, true)
+        #else
         (p.directTouch, p.pointerSpeed, p.rumble, p.menuCombo) = (true, 1.75, false, false)
+        #endif
 
         // Le compte, comme `AccountStore` le garde, sans le connecter.
         let account = KyberAccount(json: accountJSON)!
@@ -66,6 +70,11 @@ enum UpgradeCheck {
 
     private static func read() -> [String: Any] {
         let store = HostStore(), images = HostImagery(), p = Preferences.shared, accounts = AccountStore(hosts: store), play = PlayStationStore(demo: false)
+        #if os(tvOS)
+        let own: [String: Any] = ["retourOuvre": p.menuBack, "vitesse": p.padMouseSpeed.rawValue]
+        #else
+        let own: [String: Any] = ["toucherDirect": p.directTouch, "vitesse": p.pointerSpeed]
+        #endif
         return [
             "ordinateurs": store.hosts.sorted { $0.name < $1.name }.map { h -> [String: Any] in
                 ["id": h.id.uuidString, "nom": h.name, "adresse": h.address, "port": Int(h.consolePort), "compte": h.username, "empreinte": h.consoleFingerprint ?? "",
@@ -78,7 +87,7 @@ enum UpgradeCheck {
                 ["id": c.hostID, "nom": c.name, "modele": c.model, "adresse": c.address, "hdr": c.hdr, "compte": play.accounts.first { $0.id == c.account }?.name ?? "PERDU",
                  "associee": c.account.flatMap { Keychain.get(account: "playstation.\(c.id.uuidString).\($0.uuidString)") } ?? "PERDU"]
             },
-            "app": ["toucherDirect": p.directTouch, "vitesse": p.pointerSpeed, "vibrations": p.rumble, "combinaison": p.menuCombo],
+            "app": own.merging(["vibrations": p.rumble, "combinaison": p.menuCombo]) { $1 },
         ]
     }
 }

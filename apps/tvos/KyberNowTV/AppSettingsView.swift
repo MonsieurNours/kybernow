@@ -294,7 +294,7 @@ struct AppSettingsView: View {
 
     private var versionRow: some View {
         let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "—"
+        let version = AppSpace.shownVersion
         let build = info?["CFBundleVersion"] as? String ?? ""
         return HStack(spacing: 24) {
             label(JournalText.version, String(localized: "KyberNow Link pour l'Apple TV"))
