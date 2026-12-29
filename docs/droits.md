@@ -161,7 +161,6 @@ Côté appareil, aucun droit en jeu : ces réglages manquent au cœur ou aux app
 | Réglage de l'appareil | Où |
 |---|---|
 | Images par seconde (comme cet écran, 60, 30) | à créer dans le cœur : aujourd'hui, la fréquence suit la définition |
-| Définition « Comme la fenêtre » | fonction 8 |
 | Agrandir l'image à la taille de l'écran | fonction 10 |
 | Netteté | fonction 10, avec l'agrandissement |
 | Sons de l'interface | lot des sons, écoutés par l'auteur avant tout branchement |

@@ -161,7 +161,6 @@ On the device's side, no right is involved: these settings are missing from the 
 | Setting of the device | Where |
 |---|---|
 | Frames per second (like this screen, 60, 30) | to be created in the core: today, the rate follows the resolution |
-| “Like the window” resolution | feature 8 |
 | Enlarging the picture to the screen's size | feature 10 |
 | Sharpness | feature 10, with the enlarging |
 | Interface sounds | sounds lot, listened to by the author before anything is wired |
