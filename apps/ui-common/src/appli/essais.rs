@@ -662,3 +662,34 @@ fn l_accueil_tient_dans_l_ecran() {
     }
     crate::i18n::force_english(false);
 }
+
+/// Un invité voit les titres d'un ordinateur sans pouvoir les ouvrir : la phrase le dit, et rien n'y invite.
+#[test]
+fn des_titres_a_regarder_seulement() {
+    let say = "Sam vous montre ses jeux et ses apps.";
+    for (place, on) in [(Place::Desk, true), (Place::Desk, false), (Place::Tv, true), (Place::Tv, false), (Place::Deck, true)] {
+        let mut t = Try::new(place);
+        let mut w = world();
+        let m = &mut w.machines[0];
+        (m.looks, m.state) = (Some(say.into()), if on { State::Online } else { State::Offline });
+        t.ui.set_world(w);
+        t.wait(600.0);
+        let s = t.win.text();
+        assert!(s.contains(say) && s.contains(tx("link.titles.mixte")), "{place:?} : {s}");
+        for no in ["link.titles.eteint", "link.titles.reprendre", "link.titles.tout"] { assert!(!s.contains(tx(no)), "{place:?}, allumé {on}, « {} » : {s}", tx(no)) }
+        assert!(!t.there("[data-a=titre]") && !t.there("[data-a=tout]") && !t.there("[data-id=tout]") && !t.there(".fv-t,.fv-m"), "{place:?}");
+        t.orders();
+        if place != Place::Desk {
+            t.send(Event::Choose("[data-id=ti-c]".into()));
+            t.key(Key::Enter);
+        }
+        t.wait(900.0);
+        assert!(!t.orders().iter().any(|o| matches!(o, Order::Connect { .. } | Order::Favourite { .. } | Order::Wake { .. })) && t.ui.mode == Mode::Home, "{place:?} : rien ne s'ouvre");
+        if place == Place::Desk {
+            t.send(Event::Key { key: Key::Char('k'), ctrl: true, shift: false, repeat: false });
+            t.send(Event::Text("titre c".into()));
+            t.wait(200.0);
+            assert!(!t.win.all(".pal [role=option]", 0).iter().any(|n| t.win.dom.text_of(*n).contains("PC du salon")), "la recherche ne les propose pas");
+        }
+    }
+}

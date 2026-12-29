@@ -96,6 +96,8 @@ pub struct Machine {
     /// L'ordinateur qui peut l'allumer, s'il y en a un.
     pub waker: Option<String>,
     pub titles: Titles,
+    /// Ses titres se regardent, sans s'ouvrir : la phrase qui le dit (« {nom} vous montre ses jeux et ses apps. »).
+    pub looks: Option<String>,
     /// À la place de ce que l'état propose d'habitude.
     pub commands: Vec<Command>,
     /// Avec ces commandes, les profils restent.
@@ -1052,6 +1054,8 @@ impl Ui {
 
     fn connect(&mut self, title: Option<String>) {
         let m = self.machine();
+        // Un titre que l'on regarde seulement ne s'ouvre pas, et n'ouvre pas de session non plus.
+        if title.is_some() && m.looks.is_some() { return }
         // Aucun ordinateur : le premier pas est d'en ajouter un.
         if m.id.is_empty() {
             self.orders.push(Order::Page { name: "ajouter", value: String::new() });
@@ -1128,7 +1132,7 @@ impl Ui {
     }
 
     fn favourite(&mut self, id: &str) {
-        if self.machine().role != Role::Host {
+        if self.machine().role != Role::Host || self.machine().looks.is_some() {
             return;
         }
         let machine = self.machine().id.clone();
@@ -1805,7 +1809,7 @@ impl Ui {
                 if repeat || here == NONE { return }
                 let id = win.dom.nodes[here].attr("data-id").unwrap_or("").to_string();
                 // Un titre maintenu devient un favori : on attend de savoir.
-                if id.starts_with("ti-") && self.machine().role == Role::Host { self.held = Some((id, self.now)) } else { self.fire(here, win) }
+                if id.starts_with("ti-") && self.machine().role == Role::Host && self.machine().looks.is_none() { self.held = Some((id, self.now)) } else { self.fire(here, win) }
             }
             Key::Left | Key::Right | Key::Up | Key::Down if matches!(self.mode, Mode::Home | Mode::Journey) => {
                 let (dx, dy) = match k { Key::Left => (-1, 0), Key::Right => (1, 0), Key::Up => (0, -1), _ => (0, 1) };
@@ -2053,7 +2057,7 @@ impl Ui {
         let m = self.machine();
         let f = &self.focus;
         let ready = m.entries();
-        let opened = ready.first().is_some_and(|e| e.opened);
+        let opened = m.looks.is_none() && ready.first().is_some_and(|e| e.opened);
         let shelf = match &m.titles {
             Titles::Hidden => Shelf::Hidden,
             Titles::Reading => Shelf::Reading,
@@ -2070,6 +2074,7 @@ impl Ui {
         Home {
             computer: Computer { state: m.seen(self.wake), ..m.card() },
             role: m.role,
+            looks: m.looks.clone(),
             profile: m.profile,
             shelf,
             only_apps: m.only_apps(),
@@ -2152,7 +2157,7 @@ impl Ui {
         let body = match self.mode {
             Mode::Home => {
                 let h = self.home();
-                if self.desk() { vue::desk(&h) } else { let hint = self.focus.starts_with("ti-") && h.role == Role::Host; vue::tv(&h, self.pad.map_or_else(|| vue::tv_hints(hint), |p| manette::home(p, self.off() && self.wake != Wake::Asked, hint, self.os))) }
+                if self.desk() { vue::desk(&h) } else { let hint = self.focus.starts_with("ti-") && h.role == Role::Host && h.looks.is_none(); vue::tv(&h, self.pad.map_or_else(|| vue::tv_hints(hint), |p| manette::home(p, self.off() && self.wake != Wake::Asked, hint, self.os))) }
             }
             Mode::Console => self.console_body(),
             Mode::Lend => self.loan_body(),

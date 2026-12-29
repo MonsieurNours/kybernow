@@ -172,6 +172,7 @@ pub fn menu(app: &App) -> Vec<Item> {
         .hosts
         .iter()
         .filter(|h| matches!(app.live.get(&h.id).map(|x| x.online), Some(Online::Online | Online::Away)))
+        .filter(|h| app.shelves.get(&h.id) != Some(&crate::titles::Shown::Look))
         .flat_map(|h| app.titles.get(&h.id).into_iter().flatten().filter(|t| !t.when.is_empty()).take(3).map(move |t| item(format!("{} — {}", t.name, h.name), Act::Title(h.id.clone(), t.id.clone()))))
         .take(6)
         .collect();
