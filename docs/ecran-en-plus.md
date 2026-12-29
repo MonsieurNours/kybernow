@@ -153,7 +153,7 @@ La personne devant l'ordinateur a les mêmes gestes dans l'icône de la Station.
 
 **Sous Windows et Linux, l'écran en plus sert devant l'ordinateur.** Pendant une session, « Ajouter un écran » ne se montre que face à une Station Mac. Une session qui commence prend les écrans : l'écran en plus prévient, puis se retire, et les fenêtres reviennent.
 
-Essayé sous GNOME (29/12/2026, machine virtuelle, sans image envoyée à un appareil) : l'écran se pose à droite puis à gauche, celui de l'ordinateur reste allumé, et sa place revient au retrait. À vérifier avant de l'annoncer : la même chose sous KDE, et un écran SudoVDA à côté de vrais écrans. Un système qui n'y arrive pas n'annonce pas la fonction.
+Essayé sous GNOME (29/12/2026, machine virtuelle, sans image envoyée à un appareil) : l'écran se pose à droite puis à gauche, celui de l'ordinateur reste allumé, et sa place revient au retrait. GNOME ferme la capture des autres écrans à chaque changement : l'agent la reprend, et elle donne des images pendant l'écran en plus. Pendant ces essais (plusieurs ajouts et retraits par minute), GNOME Shell 46 est tombé une fois, dans son propre affichage : à surveiller. À vérifier avant de l'annoncer : la même chose sous KDE, et un écran SudoVDA à côté de vrais écrans. Un système qui n'y arrive pas n'annonce pas la fonction.
 
 ### Aucune fenêtre ne bouge
 

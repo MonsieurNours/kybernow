@@ -153,7 +153,7 @@ The person at the computer has the same gestures in the Station's icon. Whoever 
 
 **On Windows and Linux, the extra display is for use at the computer.** During a session, “Add a display” only shows with a Mac Station. A session that starts takes the displays: the extra display gives notice, then leaves, and the windows come back.
 
-Tried under GNOME (29/12/2026, virtual machine, with no picture sent to a device): the display takes its place on the right, then on the left, the computer's own stays on, and its place comes back afterwards. To check before announcing it: the same under KDE, and a SudoVDA display next to real ones. A system that cannot do it does not announce the feature.
+Tried under GNOME (29/12/2026, virtual machine, with no picture sent to a device): the display takes its place on the right, then on the left, the computer's own stays on, and its place comes back afterwards. GNOME closes the capture of the other displays at every change: the agent takes it up again, and it gives pictures during the extra display. During these trials (several displays added and removed per minute), GNOME Shell 46 crashed once, in its own drawing code: to be watched. To check before announcing it: the same under KDE, and a SudoVDA display next to real ones. A system that cannot do it does not announce the feature.
 
 ### No window moves
 
