@@ -502,6 +502,21 @@ mod tests {
         }).join().unwrap();
     }
 
+    /// Un anneau s'en va d'un côté, une surface vient de l'autre, dans la même image : ce qui est entre les deux reste.
+    #[test]
+    fn ce_qui_est_entre_deux_changements_reste() {
+        let css = "html,body{margin:0;padding:0;display:block}i{position:absolute;width:20px;height:20px;border-radius:6px;background:#8af}.o{box-shadow:0 0 0 2px #fff}";
+        let row: String = (1..8).map(|n| format!("<i style=\"left:{}px;top:{}px\"></i>", n * 28, 20 + n * 9)).collect();
+        let html = |ring: &str, end: &str| Html(format!("<html><body><i class=\"{ring}\" style=\"left:4px;top:4px\"></i>{row}{end}</body></html>"));
+        let mut w = Window::new(css, Screen { w: 240.0, h: 160.0, k: 1.0, reduced: false });
+        w.lay(&html("o", ""), 0.0);
+        w.paint(0.0);
+        w.lay(&html("", "<i style=\"left:210px;top:130px\"></i>"), 16.0);
+        let cuts = w.paint(16.0);
+        assert!(!cuts.is_empty() && cuts.iter().map(Frame::area).sum::<i64>() < 2000, "{cuts:?}");
+        assert_eq!(w.apart(), 0);
+    }
+
     #[test]
     fn petits_pas_et_un_coup() {
         let still = |_: &mut Window, _: usize, _: f64| {};

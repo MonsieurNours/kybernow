@@ -22,7 +22,7 @@ Exit codes: 0 everything matches, 1 differences, 2 a capture is missing or a nam
 
 - Position and size: 1 logical point at most. Flat colours: the same, within 1 level out of 255 (4 through translucent glass). Cut or missing text, wrong weight, radii, cut corners, shadows and extra elements are refused.
 - Font smoothing differs between systems. It is measured across the whole screen, removed, and shown. It is the only tolerance.
-- An area the app cannot reproduce goes into [exclusions.json](exclusions.json) with its reason. No reason, no exclusion.
+- An area the app cannot reproduce goes into [exclusions.json](exclusions.json) with its reason. No reason, no exclusion. `langue` and `theme` limit it to one shot.
 - Menus drawn by the system (`"comparaison": "textes"`) are compared by their entries only, from the app's own `.json` list.
 
 ## Files

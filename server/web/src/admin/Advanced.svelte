@@ -42,9 +42,9 @@
 
   // PyroWave : proposé, sauf si la carte ne le permet pas.
   const pyro = $derived(field('video.pyrowave'))
-  let pyroNo = $state(false)
+  let pyroNo = $state<'' | 'card' | 'tool'>('')
   onMount(() => {
-    api.streamInfo().then((i) => (pyroNo = i.pyrowave?.available === false && i.pyrowave.reason === 'vulkan')).catch(() => {})
+    api.streamInfo().then((i) => (pyroNo = i.pyrowave?.reason === 'vulkan' ? 'card' : i.pyrowave?.reason === 'tool' ? 'tool' : '')).catch(() => {})
   })
 
   let input: HTMLInputElement | null = $state(null)
@@ -126,7 +126,7 @@
       <h2>{a('advanced.pictureAndSound')}</h2>
       <ul class="w-liste reg">
         {#if pyro}
-          <Row title={a('advanced.pyrowave')} text={a(pyroNo ? 'advanced.thisComputersGraphicsCardDoesnt' : 'advanced.aPictureFormatWithAlmost')}>
+          <Row title={a('advanced.pyrowave')} text={pyroNo === 'tool' ? t('imageSound.pyrowaveTool') : a(pyroNo ? 'advanced.thisComputersGraphicsCardDoesnt' : 'advanced.aPictureFormatWithAlmost')}>
             {#if pyroNo}<span class="o-etat"><Dot state="off" />{a('advanced.notOffered')}</span>
             {:else}<Toggle label={a('advanced.pyrowave')} on={!!value('video.pyrowave')} onchange={(v) => setValues({ 'video.pyrowave': v })} />{/if}
           </Row>

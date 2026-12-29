@@ -243,6 +243,8 @@ pub struct ComputerView {
     station_pending: Option<&'static str>,
     /// Prêté à un ami : « Prêté à {prénom} », « Reprendre l'ordinateur ».
     lend: Option<crate::lending::HomeLend>,
+    /// Une demande d'emprunt, ou un créneau qui commence : la question se pose à l'accueil.
+    lend_ask: Option<crate::lending::HomeAsk>,
     /// La pastille d'origine (comptes KyberNow, seulement avec un compte
     /// connecté) : « Compte », « Compte · {relais} », l'organisation, « Ouvert
     /// par {prénom} », « Appairé ».
@@ -715,11 +717,12 @@ impl UiState {
                 let station_pending = pending.get(&c.id).map(|k| k.code());
                 let via_relay = l.away || relayed.contains(&c.id);
                 let lend = l.lend.as_ref().and_then(crate::lending::HomeLend::of);
+                let lend_ask = l.lend.as_ref().and_then(crate::lending::HomeAsk::of);
                 let origin = origins.remove(&c.id);
                 let fingerprint_short = c.fingerprint.as_deref().map(console::short_fingerprint).unwrap_or_default();
                 let relay_label = c.account.as_ref().map(|a| kybernow_core::account::relay_label(&a.relay)).unwrap_or_default();
                 let address = format!("{}:{}", console::host_for_url(&c.host), c.port);
-                ComputerView { computer: c, fingerprint_short, problem: l.problem, address, relay_label, online: l.online, away: l.away, via_relay, info: l.info, preview, preview_source, waking, wake_note, station_pending, lend, origin, offer }
+                ComputerView { computer: c, fingerprint_short, problem: l.problem, address, relay_label, online: l.online, away: l.away, via_relay, info: l.info, preview, preview_source, waking, wake_note, station_pending, lend, lend_ask, origin, offer }
             })
             .collect()
     }
@@ -1598,6 +1601,22 @@ fn poll_now(app: AppHandle, id: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Ce PC est sur un autre réseau que l'ordinateur (qui a une adresse privée) : la page de l'échec propose un compte.
+/// La route vers son adresse suffit à le dire ; rien n'est envoyé.
+#[tauri::command(async)]
+fn on_other_network(app: AppHandle, id: String) -> bool {
+    let Some(host) = app.state::<UiState>().with_store(|s| s.get(&id).map(|c| c.host.clone())) else { return false };
+    let Ok(there) = host.parse::<std::net::Ipv4Addr>() else { return false };
+    if !there.is_private() {
+        return false;
+    }
+    let here = std::net::UdpSocket::bind((std::net::Ipv4Addr::UNSPECIFIED, 0)).and_then(|s| s.connect((there, 9)).and_then(|()| s.local_addr()));
+    match here {
+        Ok(std::net::SocketAddr::V4(a)) => a.ip().octets()[..3] != there.octets()[..3],
+        _ => false,
+    }
+}
+
 /// Les écrans, vus par l'accueil et les réglages d'un ordinateur : ce que le
 /// cœur en dit (`Screens::choice`, `screens_profile`, `session_plan_for`), le
 /// même calcul que la session.
@@ -1845,7 +1864,7 @@ fn add(app: &AppHandle, candidate: &Candidate, user: &str, password: &str, by_co
     // n'est pas ajouté (il apparaîtrait, et chaque connexion échouerait), et
     // un ordinateur déjà connu garde son compte.
     let id = state
-        .with_store(|s| s.computers.iter().find(|o| o.host == candidate.host && o.port == candidate.port).map(|o| o.id.clone()))
+        .with_store(|s| s.place_of(&candidate.host, candidate.port, fingerprint.as_deref()).map(|i| s.computers[i].id.clone()))
         .unwrap_or_else(store::new_id);
     if !store::set_password(&id, user, password) {
         return Err(t("errors.password_store", &[]));
@@ -1896,7 +1915,10 @@ fn pair_start(state: tauri::State<'_, UiState>, candidate: Candidate) -> Result<
     let _ = getrandom::getrandom(&mut b);
     let code = format!("{:06}", u32::from_le_bytes(b) % 1_000_000);
     let console = Console::new(&candidate.host, candidate.port, "", "", candidate.fingerprint.clone());
-    let id = console.pair_request(&code, &system::device_info()).map_err(|e| e.to_string())?;
+    let id = console.pair_request(&code, &system::device_info()).map_err(|e| match e {
+        console::ConsoleError::Http { status: 429, .. } => t("errors.too_many_requests", &[]),
+        e => e.to_string(),
+    })?;
     *state.pairing.locked() = Some(Pairing { candidate, id });
     Ok(code)
 }
@@ -3078,7 +3100,9 @@ impl HostEvents for UiEvents {
         // Un autre appareil a pris la main, ou Admin y a mis fin : la dernière image reste, avec la question
         // (docs/link-ui.md, « Session finie d'ailleurs »). Un invité et un ami gardent leur propre fin.
         let own = self.guest.is_none() && self.borrow.is_none();
-        let elsewhere = self.first && s.shown && remaining == 0 && !quitting && !s.requested && s.error.is_none() && own && s.idle.is_none() && shell::app_in_front() && desk::ask_elsewhere(&self.app, &self.id, &self.connexion.name, s);
+        // La session de l'hôte se ferme quand son ami arrive : l'accueil dit « Prêté à {prénom} ».
+        let lent = if own && !quitting && !s.requested && s.error.is_none() && s.idle.is_none() { self.lent_now() } else { None };
+        let elsewhere = self.first && s.shown && remaining == 0 && !quitting && !s.requested && s.error.is_none() && own && lent.is_none() && s.idle.is_none() && shell::app_in_front() && desk::ask_elsewhere(&self.app, &self.id, &self.connexion.name, s);
         if elsewhere {
             // L'accueil attend la réponse (`session_elsewhere`).
         } else if remaining == 0 {
@@ -3137,6 +3161,7 @@ impl HostEvents for UiEvents {
             match &s.error {
                 // Fermée faute d'activité : ce n'est ni une panne ni un autre appareil.
                 _ if s.idle.is_some() => shell::notify_to(&home, &name, s.idle.as_ref().and_then(|i| i["text"].as_str()).unwrap_or_default(), Some((&t("notify.resume", &[]), &again))),
+                _ if lent.is_some() => shell::notify_to(&home, &name, &t("lend.lent_to", &[("name", lent.as_deref().unwrap_or_default())]), None),
                 Some(e) => shell::notify_to(&home, &t("notify.stopped_title", &[("name", &name)]), e, Some((&t("notify.resume", &[]), &again))),
                 None => shell::notify_to(
                     &home,
@@ -3152,13 +3177,15 @@ impl HostEvents for UiEvents {
             summary: &'a Summary,
             /// Session d'emprunt : la carte de fin, ou l'avis de l'ordinateur rendu (absente : pas un emprunt).
             lend: Option<crate::lending::EndView>,
+            /// Session de l'hôte : elle s'est fermée parce que l'ordinateur est prêté.
+            lent: bool,
             /// « Réessayer » sur une liaison coupée : l'accueil enchaîne sur la connexion.
             resume: bool,
         }
         // La nouvelle dernière image d'abord : l'accueil la montre en recevant la fin.
         emit_computers(&self.app);
         if !elsewhere {
-            let _ = self.app.emit("session-ended", Ended { id: &self.id, summary: s, lend: lend_end, resume: self.again.load(std::sync::atomic::Ordering::Relaxed) && !quitting });
+            let _ = self.app.emit("session-ended", Ended { id: &self.id, summary: s, lend: lend_end, lent: lent.is_some(), resume: self.again.load(std::sync::atomic::Ordering::Relaxed) && !quitting });
         }
         emit_sessions(&self.app);
         // L'app se fermait : la console est prévenue, on peut partir quand la
@@ -4830,6 +4857,7 @@ pub fn run(args: Vec<String>) {
             computer::wake_choose,
             install_update,
             poll_now,
+            on_other_network,
             station_restart,
             station_update,
             stations::station_later,
@@ -4875,6 +4903,7 @@ pub fn run(args: Vec<String>) {
             lend::lend_wait,
             lend::lend_cancel,
             lend::lend_come_back,
+            lend::lend_still,
             lend::lend_connect,
             lend::lend_give_back,
             lend::lend_state,
@@ -4905,6 +4934,7 @@ pub fn run(args: Vec<String>) {
             playstation::ps_state,
             playstation::ps_search_now,
             playstation::ps_login,
+            playstation::ps_login_close,
             playstation::ps_account_manual,
             playstation::ps_account_rename,
             playstation::ps_account_remove,
