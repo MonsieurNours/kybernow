@@ -133,7 +133,7 @@
   },
   "events": {
     "displaysKeptOn": "The computer's displays stay on during this session: switching them off now was not safe. Everything else works as usual.",
-    "displaysNoPicture": "The computer's displays stay on: the device has not confirmed a picture yet. They will switch off as soon as it does.",
+    "displaysNoPicture": "The computer's displays are back on: the device received no picture. They stay on for this session.",
     "connected": "{name} connected",
     "connectedMode": "{name} connected, {width} × {height} display at {refresh} Hz",
     "connectedScreens": "{name} connected, {count} displays: {modes}",

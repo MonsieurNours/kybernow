@@ -133,7 +133,7 @@
   },
   "events": {
     "displaysKeptOn": "Les écrans de l'ordinateur restent allumés pendant cette session : les éteindre maintenant n'était pas sûr. Tout le reste marche comme d'habitude.",
-    "displaysNoPicture": "Les écrans de l'ordinateur restent allumés : aucune image n'est encore confirmée par l'appareil. Ils s'éteindront dès qu'elle arrive.",
+    "displaysNoPicture": "Les écrans de l'ordinateur sont rallumés : l'appareil n'a reçu aucune image. Ils le restent pour cette session.",
     "connected": "{name} s'est connecté",
     "connectedMode": "{name} s'est connecté, écran de {width} × {height} à {refresh} Hz",
     "connectedScreens": "{name} s'est connecté, {count} écrans : {modes}",

@@ -1084,10 +1084,6 @@ fn base64_decode(input: &str) -> Option<String> {
 
 #[derive(Deserialize)]
 struct PrepareBody {
-    /// L'app ouvre la session sans attendre que les écrans de l'ordinateur
-    /// s'éteignent (apps 0.90) ; absent : ils sont éteints avant la réponse.
-    #[serde(default)]
-    displays_on: bool,
     width: u32,
     height: u32,
     refresh: u32,
@@ -1854,7 +1850,6 @@ async fn prepare_for(
     let d = s.display.clone();
     let follow = body.follow.filter(|_| screens.is_none());
     d.set_follow(follow);
-    d.set_switch_off_later(body.displays_on);
     let (u, id, policy) = (user.clone(), device_id.clone(), body.mode_policy);
     // Le HDR des écrans est en place avant la réponse (et avant les captures WGC).
     let (applied, screens, hdr) = match screens {
@@ -1934,7 +1929,7 @@ async fn prepare_for(
     let mut answer = json!({
         "resize": resize,
         "sizes": sizes,
-        // Station Mac : ses écrans s'éteindront après la première image.
+        // Station Mac : des écrans du Mac sont restés allumés.
         "displays_on": s.display.displays_on(),
         "virtual_display": true, "applied": applied, "audio": audio, "kyber_port": port, "kyber_host": kyber_host, "heartbeat_seconds": 5,
         "kyber_fingerprint": crate::kyber_proxy::kyber_fingerprint(&s),
@@ -2062,9 +2057,10 @@ const TAKEOVER_WAIT: Duration = Duration::from_secs(7);
 
 #[derive(Deserialize, Default)]
 struct HeartbeatBody {
-    /// L'appareil a montré une image de cette session (apps 0.90).
+    /// L'appareil a-t-il montré une image de cette session ? Absent : l'app
+    /// ne le dit pas (avant 0.90, client web).
     #[serde(default)]
-    picture: bool,
+    picture: Option<bool>,
     /// Latence médiane des dernières secondes, en millisecondes.
     #[serde(default)]
     latency_ms: Option<f64>,
@@ -2174,12 +2170,8 @@ fn heartbeat_for(s: &AppState, user: &str, body: HeartbeatBody, via: Option<crat
     }
     let end = end || idle.ended();
     let active = s.display.heartbeat(device, body.mode_policy);
-    // Une latence se mesure sur une image montrée : les apps d'avant 0.90 aussi.
-    if let Some(device) = device
-        && active
-        && (body.picture || body.latency_ms.is_some())
-    {
-        s.display.picture_seen(device);
+    if let (Some(device), Some(seen), true) = (device, body.picture, active) {
+        s.display.picture(device, seen);
     }
     let observed = if active { s.display.observed() } else { None };
     let mut answer = json!({

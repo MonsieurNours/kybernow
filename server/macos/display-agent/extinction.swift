@@ -4,10 +4,11 @@
 // chose. Donc : jamais pendant un changement, un écran à la fois, et au premier
 // doute on rallume tout et la session continue, écrans allumés.
 //
-// La session n'attend pas : elle s'ouvre sur l'écran virtuel, écrans du Mac
-// encore allumés. Quand l'appareil a montré une première image, Admin demande
-// `switch_off` à chaque seconde ; chaque appel éteint un écran au plus, et
-// répond aussitôt s'il faut encore attendre le calme.
+// L'extinction se fait pendant l'ouverture, avant l'image : les fenêtres sont
+// déjà posées sur l'écran virtuel quand elle arrive. Le calme se regarde, il ne
+// s'attend pas : Admin dit depuis quand rien n'a changé. S'il manque du temps,
+// 2 s au plus ; ensuite la session s'ouvre, et la veille d'Admin finit
+// (`switch_off`, un écran par seconde au plus).
 //
 // Le retour est garanti trois fois : par l'agent, par un gardien à part qui
 // attend sa fin (`guard`), et par Admin (`recover`). Un verrou les fait passer
@@ -40,10 +41,13 @@ enum KeptOn: String {
 final class Extinction {
     /// macOS n'a rien changé depuis ce temps.
     static let quiet = 2.0
-    /// Entre deux de nos extinctions : seulement le temps de voir un autre changement.
-    static let between = 0.3
-    /// Attente du calme, en tout.
+    /// Attente du calme pendant l'ouverture, en tout.
+    static let opening = 2.0
+    /// Attente du calme par la veille, avant de renoncer.
     static let patience = 60.0
+    /// Après un de nos changements, macOS finit de poser les écrans : ce n'est
+    /// pas une agitation.
+    static let settling = 0.5
     static let confirm = 4.0
 
     enum Outcome: Equatable { case done, refused, unconfirmed }
@@ -56,15 +60,33 @@ final class Extinction {
     private let begun: Double
     private var layout: [String]
     private var calmSince: Double
+    private var oursUntil: Double
 
-    init(_ ids: [CGDirectDisplayID], _ s: ScreenControl) {
-        (left, begun, layout, calmSince) = (ids, s.now(), s.layout(), s.now())
+    /// `calm` : secondes sans changement d'écrans avant la session.
+    init(_ ids: [CGDirectDisplayID], calm: Double, _ s: ScreenControl) {
+        (left, begun, layout, calmSince) = (ids, s.now(), s.layout(), s.now() - calm)
+        oursUntil = s.now() + Self.settling
+    }
+
+    /// Pendant l'ouverture : tout, d'une traite si macOS est calme.
+    func run(_ s: ScreenControl, claim: () -> Bool) -> Step {
+        let limit = s.now() + Self.opening
+        while true {
+            let step = step(s, claim: claim)
+            switch step {
+            case .more: continue
+            case .wait where s.now() < limit: s.pause(0.1)
+            default: return step
+            }
+        }
     }
 
     /// Regarde si macOS a changé quelque chose (à chaque question d'Admin).
     func look(_ s: ScreenControl) {
         let seen = s.layout()
-        if seen != layout { (layout, calmSince) = (seen, s.now()) }
+        guard seen != layout else { return }
+        layout = seen
+        if s.now() > oursUntil { calmSince = s.now() }
     }
 
     /// Un écran, seul dans sa configuration, et la confirmation de macOS.
@@ -92,8 +114,7 @@ final class Extinction {
         switch Self.change(id, on: false, s) {
         case .done:
             off.append(left.removeFirst())
-            // Notre changement ne compte pas pour une agitation.
-            (layout, calmSince) = (s.layout(), s.now() - (Self.quiet - Self.between))
+            (layout, oursUntil) = (s.layout(), s.now() + Self.settling)
             return left.isEmpty ? .done : .more
         case .refused: return giveUp(.refused, s)
         case .unconfirmed:
@@ -110,6 +131,12 @@ final class Extinction {
         for id in off.reversed() where Self.change(id, on: true, s) != .done { doubtful.insert(id) }
         (left, off) = ([], [])
         return .kept(why)
+    }
+
+    /// Les écrans du Mac à éteindre : ceux qui ne sont pas déjà notés éteints, et
+    /// ceux qui le sont mais que macOS a rallumés.
+    static func toSwitchOff(online: [CGDirectDisplayID], session: [CGDirectDisplayID], on: Set<CGDirectDisplayID>, noted: [CGDirectDisplayID]) -> [CGDirectDisplayID] {
+        online.filter { !session.contains($0) && (!noted.contains($0) || on.contains($0)) }
     }
 
     /// Ce qu'il reste à rendre à la fin : éteint, ou jamais confirmé.
@@ -152,7 +179,7 @@ final class MacScreens: ScreenControl {
         return CGCompleteDisplayConfiguration(config, .forSession).rawValue
     }
     func name(_ id: CGDirectDisplayID) -> String { Journal.name(id) }
-    func log(_ text: String) { Journal.write(text) }
+    func log(_ text: String) { Journal.write(text, sync: text.hasSuffix("demandée") || text.hasSuffix("demandé")) }
 }
 
 // MARK: retour garanti
@@ -285,30 +312,34 @@ private final class FakeScreens: ScreenControl {
     func log(_: String) {}
 }
 
-func extinctionSelfTest() throws {
+/// Rend ce que coûtent les protections, en millisecondes (`costs_ms`).
+func extinctionSelfTest() throws -> [String: Double] {
     func check(_ ok: Bool, _ what: String) throws { if !ok { throw Failure(message: "extinction : \(what)") } }
-    /// Comme Admin : une question par seconde. Rend la fin, et combien de questions.
-    func play(_ ids: [CGDirectDisplayID], _ s: FakeScreens) -> (end: Extinction.Step, asks: Int, e: Extinction) {
-        let e = Extinction(ids, s)
-        for asks in 1...200 {
-            let before = s.on.count, step = e.step(s) { !s.held }
-            if s.on.count < before - 1 { return (.kept(.refused), -1, e) }
-            if step != .wait, step != .more { return (step, asks, e) }
+    /// L'ouverture, puis la veille d'Admin, une question par seconde.
+    func play(_ ids: [CGDirectDisplayID], _ s: FakeScreens, calm: Double = 60) -> (opened: Double, end: Extinction.Step, e: Extinction) {
+        let e = Extinction(ids, calm: calm, s), begun = s.time
+        var step = e.run(s) { !s.held }
+        let opened = s.time - begun
+        while step == .wait || step == .more {
             s.pause(1)
+            step = e.step(s) { !s.held }
         }
-        return (.wait, 200, e)
+        return (opened, step, e)
     }
     var s = FakeScreens([1, 2, 3])
     var r = play([1, 2, 3], s)
-    try check(r.end == .done && s.on.isEmpty && s.asked == ["-1", "-2", "-3"] && r.asks == 5, "un par question, dans l'ordre, après 2 s de calme (\(r.asks))")
+    try check(r.end == .done && s.on.isEmpty && s.asked == ["-1", "-2", "-3"], "un à un, dans l'ordre")
+    try check(r.opened == 0, "Mac calme : aucune attente (\(r.opened) s)")
     s = FakeScreens([1, 2])
-    let first = Extinction([1, 2], s), begun = s.time
-    try check(first.step(s) { true } == .wait && s.time == begun, "la première question n'attend pas")
+    r = play([1, 2], s, calm: 1.5)
+    try check(r.end == .done && r.opened > 0.4 && r.opened < 0.7, "seulement ce qui manque (\(r.opened) s)")
 
     s = FakeScreens([1, 2]); s.movingUntil = 8
-    try check(play([1, 2], s).end == .done && s.time > 10, "attend la fin d'un autre changement")
+    r = play([1, 2], s, calm: 0)
+    try check(r.opened < 2.2 && r.end == .done && s.time > 9, "macOS agité : la session s'ouvre, la veille finit")
     s = FakeScreens([1, 2]); s.movingUntil = 900
-    try check(play([1, 2], s).end == .kept(.busy) && s.asked.isEmpty, "renonce si macOS ne se calme pas")
+    r = play([1, 2], s, calm: 0)
+    try check(r.opened < 2.2 && r.end == .kept(.busy) && s.asked.isEmpty, "renonce si macOS ne se calme pas")
     s = FakeScreens([1, 2]); s.ready = false
     try check(play([1, 2], s).end == .kept(.noPicture) && s.asked.isEmpty, "rien sans écran virtuel principal")
     s = FakeScreens([1, 2]); s.held = true
@@ -322,12 +353,16 @@ func extinctionSelfTest() throws {
     // macOS l'éteint plus tard : il est encore dû à la fin.
     try check(r.e.doubtful == [2] && Extinction.stillOwed([1, 2, 3], on: [1, 2, 3], doubtful: r.e.doubtful) == [2], "l'écran douteux reste à rendre")
     try check(Extinction.stillOwed([1, 2, 3], on: [1, 3], doubtful: []) == [2], "un écran éteint reste à rendre")
-    try returnSelfTest()
+    try check(Extinction.stillOwed([1, 2, 3], on: [1, 2, 3], doubtful: []).isEmpty, "session très courte : rien à rallumer, macOS n'est pas rappelé")
+
+    // Noté éteint mais rallumé par macOS : à éteindre de nouveau.
+    try check(Extinction.toSwitchOff(online: [1, 2, 3, 9], session: [9], on: [1, 9], noted: [1, 2]) == [1, 3], "un écran noté mais rallumé n'est pas oublié")
+    return try returnSelfTest()
 }
 
 /// Le vrai gardien et le vrai `recover`, face à un programme qui tient lieu
 /// d'agent, avec une liste vide : aucun écran n'est nommé, macOS n'est pas appelé.
-private func returnSelfTest() throws {
+private func returnSelfTest() throws -> [String: Double] {
     func check(_ ok: Bool, _ what: String) throws { if !ok { throw Failure(message: "retour des écrans : \(what)") } }
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kybernow-gardien-\(getpid())")
     let real = OffState.file
@@ -389,6 +424,20 @@ private func returnSelfTest() throws {
     close(lock)
     try second.waitUntilExitAndCheck("recover")
     try check(waited && !here, "un seul à la fois : le second attend, puis rend")
+
+    func cost(_ work: () -> Void) -> Double {
+        var all: [Double] = []
+        for _ in 0..<15 {
+            let t = DispatchTime.now().uptimeNanoseconds
+            work()
+            all.append(Double(DispatchTime.now().uptimeNanoseconds - t) / 1e6)
+        }
+        return (all.sorted()[7] * 100).rounded() / 100
+    }
+    let list = cost { _ = mine.claim() }
+    let synced = cost { Journal.append("essai\n", to: dir.appendingPathComponent("a.log"), most: 1 << 20) }
+    let plain = cost { Journal.append("essai\n", to: dir.appendingPathComponent("b.log"), most: 1 << 20, sync: false) }
+    return ["list": list, "journal_before": synced, "journal_after": plain]
 }
 
 private extension Process {

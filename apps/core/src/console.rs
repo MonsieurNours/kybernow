@@ -619,9 +619,6 @@ pub struct PrepareRequest {
     /// devenir pendant la session. Une Station qui ne le connaît pas l'ignore.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follow: Option<FollowAsk>,
-    /// L'app sait ouvrir la session pendant que l'ordinateur a encore ses
-    /// écrans allumés (Station Mac : ils s'éteignent après la première image).
-    pub displays_on: bool,
 }
 
 /// La place à prévoir pour un écran qui suivra la fenêtre : sa plus grande
@@ -842,7 +839,6 @@ impl PreparedWire {
 pub struct Heartbeat {
     pub device_id: String,
     /// L'appareil a montré une image de cette session.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub picture: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub latency_ms: Option<f64>,
@@ -2122,7 +2118,6 @@ pub(crate) mod tests {
             hdr: false,
             luminance: None,
             follow: None,
-            displays_on: false,
         }
     }
 

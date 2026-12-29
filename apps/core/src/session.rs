@@ -3039,7 +3039,6 @@ impl Worker {
             title: p.title.clone().filter(|_| !self.title_asked),
             title_opened: self.title_asked,
             follow: self.follow_ask.lock().unwrap().filter(|_| plan.is_empty()),
-            displays_on: true,
         }
     }
 
@@ -4151,8 +4150,8 @@ impl Worker {
                 journal::resume(label);
                 let mut told = false;
                 loop {
-                    // La première image se dit tout de suite : une Station Mac
-                    // l'attend pour éteindre ses écrans.
+                    // La première image se dit tout de suite : sans elle, une
+                    // Station Mac rallume ses écrans.
                     let until = Instant::now() + Duration::from_secs(seconds);
                     while !told && !has_image.load(Ordering::Relaxed) && alive.load(Ordering::Relaxed) && Instant::now() < until {
                         std::thread::sleep(Duration::from_millis(250));
@@ -6135,8 +6134,8 @@ impl Worker {
         }
     }
 
-    /// Station Mac : ses écrans s'éteignent après l'ouverture. Celui de la
-    /// session se reconnaît sans attendre : en haut à gauche, à sa taille.
+    /// Station Mac dont les écrans sont restés allumés : celui de la session
+    /// se reconnaît sans attendre : en haut à gauche, à sa taille.
     fn session_display_known(&self) -> bool {
         self.prepared.as_ref().is_some_and(|p| p.displays_on)
             && self.prepared_size().is_some_and(|(w, h)| self.displays.iter().any(|d| (d.x, d.y) == (0, 0) && (d.width.unsigned_abs(), d.height.unsigned_abs()) == (w, h)))
@@ -7745,7 +7744,7 @@ mod tests {
     }
 
     /// « 1080p » choisi pendant que l'écran change encore de taille.
-    /// Station Mac 0.90 : l'image part sans attendre que ses écrans s'éteignent.
+    /// Station Mac 0.90, écrans restés allumés : l'image part sans attendre.
     #[test]
     fn l_image_n_attend_pas_les_ecrans_du_mac() {
         let mac = |displays_on| {

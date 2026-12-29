@@ -12,6 +12,7 @@
 
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
@@ -99,6 +100,30 @@ pub struct AgentBackend {
     set_hdr: Option<SetHdr>,
     /// L'écran de la session suit la fenêtre de l'app.
     follow: Mutex<Option<Follow>>,
+    /// Depuis quand le Mac n'a pas changé ses écrans, vu hors session.
+    calm: Mutex<Calm>,
+    /// Ce calme au début de la session en cours, en millisecondes.
+    calm_before: AtomicU64,
+}
+
+/// La disposition des écrans, et depuis quand elle ne bouge plus. Regardée hors
+/// session, chaque seconde : au début d'une session, l'agent n'a rien à attendre.
+#[derive(Default)]
+struct Calm {
+    layout: Vec<[i64; 5]>,
+    since: Option<std::time::Instant>,
+}
+
+impl Calm {
+    #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+    fn look(&mut self, layout: Vec<[i64; 5]>, now: std::time::Instant) {
+        if self.since.is_none() || layout != self.layout {
+            (self.layout, self.since) = (layout, Some(now));
+        }
+    }
+    fn millis(&self, now: std::time::Instant) -> u64 {
+        self.since.map_or(0, |t| now.saturating_duration_since(t).as_millis() as u64)
+    }
 }
 
 impl AgentBackend {
@@ -112,6 +137,8 @@ impl AgentBackend {
             desktop: Mutex::new(String::new()),
             set_hdr,
             follow: Mutex::new(None),
+            calm: Mutex::default(),
+            calm_before: AtomicU64::new(0),
         }
     }
 
@@ -126,7 +153,7 @@ impl AgentBackend {
     /// rien à faire et la réponse est `None` ; sous Linux, toujours relancé).
     pub fn call(&self, req: Value, start: bool) -> Result<Option<Value>> {
         // Éteindre et rallumer attendent que macOS soit calme : plus longtemps.
-        let slow = self.system == System::Mac && matches!(req["cmd"].as_str(), Some("isolate" | "restore" | "remove" | "switch_off"));
+        let slow = self.system == System::Mac && matches!(req["cmd"].as_str(), Some("isolate" | "restore" | "remove" | "switch_off" | "light"));
         self.pipe.call(&req, start || self.system.always_on(), if slow { SCREENS_TIMEOUT } else { CALL_TIMEOUT })
     }
 
@@ -150,7 +177,7 @@ impl AgentBackend {
                         "refresh": s.refresh, "hidpi": self.hidpi(s.width) })
             })
             .collect();
-        let v = self.call(json!({ "cmd": "isolate", "screens": list, "keep_others": keep_others }), false)?.context("agent arrêté")?;
+        let v = self.call(json!({ "cmd": "isolate", "screens": list, "keep_others": keep_others, "calm_ms": self.calm_before.load(Ordering::SeqCst) }), false)?.context("agent arrêté")?;
         Ok(applied(self.system, screens.len(), &v)?)
     }
 }
@@ -176,8 +203,10 @@ fn applied(system: System, asked: usize, v: &Value) -> Result<Value> {
         "gdi_name": primary["gdi_name"], "width": primary["width"], "height": primary["height"],
         "refresh": primary["refresh"], "disabled_others": v["disabled_others"],
     });
-    if !v["to_switch_off"].is_null() {
-        applied["to_switch_off"] = v["to_switch_off"].clone();
+    for key in ["to_switch_off", "kept_on"] {
+        if !v[key].is_null() {
+            applied[key] = v[key].clone();
+        }
     }
     if asked > 1 {
         applied["screens"] = Value::Array(placed);
@@ -233,6 +262,11 @@ impl Backend for AgentBackend {
             req["max_width"] = json!(width);
             req["max_height"] = json!(height);
         }
+        // Avant de toucher aux écrans : la suite est de notre fait.
+        if self.created.lock().unwrap().iter().all(Option::is_none) {
+            self.look();
+            self.calm_before.store(self.calm.lock().unwrap().millis(std::time::Instant::now()), Ordering::SeqCst);
+        }
         let v = self.call(req, true)?.context("agent arrêté")?;
         let id = v["id"].as_u64().context("identifiant d'écran absent")? as u32;
         self.created.lock().unwrap()[slot] = Some(id);
@@ -257,6 +291,17 @@ impl Backend for AgentBackend {
     }
     fn isolate_keeping_others(&self, screens: &[(Created, Screen)]) -> Result<Value> {
         self.isolate_with(screens, true)
+    }
+    fn light(&self) -> Result<bool> {
+        if self.system != System::Mac {
+            return Ok(false);
+        }
+        self.call(json!({ "cmd": "light" }), false)?.context("agent arrêté")?;
+        Ok(true)
+    }
+    fn look(&self) {
+        #[cfg(target_os = "macos")]
+        self.calm.lock().unwrap().look(super::mac::screen_layout(), std::time::Instant::now());
     }
     fn switch_off(&self) -> Result<SwitchOff> {
         let v = self.call(json!({ "cmd": "switch_off" }), false)?.context("agent arrêté")?;
@@ -359,6 +404,18 @@ impl Backend for AgentBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn calme_mesure_hors_session() {
+        let (t, second) = (std::time::Instant::now(), Duration::from_secs(1));
+        let mut calm = Calm::default();
+        assert_eq!(calm.millis(t), 0, "Admin vient de démarrer : rien de sûr");
+        calm.look(vec![[1, 0, 0, 1920, 1080]], t);
+        calm.look(vec![[1, 0, 0, 1920, 1080]], t + second);
+        assert_eq!(calm.millis(t + 5 * second), 5000);
+        calm.look(vec![[1, 0, 0, 1920, 1080], [2, 1920, 0, 1920, 1080]], t + 6 * second);
+        assert_eq!(calm.millis(t + 7 * second), 1000, "un écran branché");
+    }
 
     #[test]
     fn echelle_deux_des_2048_pixels() {
