@@ -50,7 +50,29 @@ None. “Frame send queue” (Deep or Short) is gone from Admin: it chose betwee
 
 ## Measurements
 
-@@MESURES@@
+Simulation (`tools/retard-reseau`), picture at 20 Mbit/s and 60 images per second, 48 ms round trip, automatic bitrate, five draws of one minute. Delay of the picture, from the encoder to the app, 95th percentile; stops of more than 100 ms between two frames, per minute.
+
+| Situation | Delay before | Delay after | Sound before | Sound after | Stops before | Stops after | Bitrate asked for, before → after |
+|---|---|---|---|---|---|---|---|
+| Healthy network | 25.6 ms | 25.6 ms | 24 ms | 24 ms | 0 | 0 | 20 → 20 Mbit/s |
+| 0.05% lost | 5.8 s | **30 ms** | 5.8 s | 26 ms | 2 | 0 | 9.8 → 20 |
+| 0.5% lost | 7.7 s | **29 ms** | 7.7 s | 26 ms | 41 (97% of the frames lost) | 0 | 5.2 → 20 |
+| 15 Mbit/s line | 4.4 s | **140 ms** | 4.4 s | 108 ms | 4 | 2 | 9.9 → 10.9 |
+| 50 Mbit/s and a file transfer | 5.7 s | **180 ms** | 6.4 s | 135 ms | 1 | 14 | 6.6 → 9.3 |
+| 25 Mbit/s and a file transfer | 7.8 s | **207 ms** | 7.8 s | 158 ms | 31 | 20 | 5.5 → 6.9 |
+| 4K at 60 Mbit/s, keyframes eight times heavier, 80 Mbit/s line, 20 ms, 0.05% lost | 1.8 s | **25 ms** | 1.8 s | 21 ms | 4 | 0 | 19 → 57 |
+| The same 4K over 50 Mbit/s, no loss | 1.0 s | **138 ms** | 0.8 s | 84 ms | 2 | 16 | 31 → 38 |
+| PyroWave at 400 Mbit/s over 300 | no picture | **196 ms** | 203 ms, 42% lost | 99 ms | nothing shows | 1 | no automatic bitrate |
+
+**On a healthy cable, nothing changes** (1 Gbit/s, 0.6 ms):
+
+| Picture | Median and 95th percentile delay, before | After | Bitrate received, before and after |
+|---|---|---|---|
+| 60 Mbit/s, 60 images per second | 1.4 and 1.5 ms | 1.4 and 1.5 ms | 65.7 Mbit/s |
+| 150 Mbit/s, 120 images per second | 1.6 and 1.8 ms | 1.6 and 1.8 ms | 163 Mbit/s |
+| PyroWave, 400 Mbit/s | 7.4 and 8.4 ms | 7.4 and 8.4 ms | 425 Mbit/s |
+
+On a line that is too small, the price of the delay removed is a brief, more frequent hitch, until the automatic bitrate goes down.
 
 ## Limits
 

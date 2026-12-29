@@ -6,6 +6,7 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 
 ## Next version
 
+- **A picture on time when the network weakens.** A few packets lost over Wi-Fi, a line that is a little short, a large file transfer at home: the picture and the sound could fall several seconds behind. The computer now skips the frames that are too old instead of keeping them waiting, and the sound goes first. Updating the Station is enough: your apps benefit as they are. Admin's “Frame send queue” setting no longer has a purpose and goes away.
 - **PlayStation account: a more discreet log.** When the network dropped while signing in to Sony, the app's log could keep a temporary sign-in token. It now only records the kind of failure.
 - **Windows: your games and apps on the home screen.** Under each computer, the one you just left, your favourites, then the last ones you opened. One click opens the session and launches the title. Is the computer off? The app wakes it, and the title opens once it answers. “See all” gives the whole list, with a search. Update the Station too.
 - **Windows: every setting, sorted by place.** This device on one side, the computer on the other: picture, sound, controls, games and apps, sharing, lending, videos, its Station's update. Diagrams show what each choice changes. Ctrl + K finds a computer, a game or a setting. Away from home too: if the computer allows it, its Station updates from afar. The app follows the Windows theme, or the one you choose.

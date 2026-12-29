@@ -50,7 +50,29 @@ Aucun. « File d'envoi de l'image » (Profonde ou Courte) a disparu d'Admin : il
 
 ## Mesures
 
-@@MESURES@@
+Simulation (`tools/retard-reseau`), image à 20 Mbit/s et 60 images par seconde, 48 ms d'aller-retour, débit automatique, cinq tirages d'une minute. Retard de l'image, de l'encodeur à l'app, au 95ᵉ centile ; arrêts de plus de 100 ms entre deux images, par minute.
+
+| Situation | Retard avant | Retard après | Son avant | Son après | Arrêts avant | Arrêts après | Débit demandé avant → après |
+|---|---|---|---|---|---|---|---|
+| Réseau sain | 25,6 ms | 25,6 ms | 24 ms | 24 ms | 0 | 0 | 20 → 20 Mbit/s |
+| 0,05 % de pertes | 5,8 s | **30 ms** | 5,8 s | 26 ms | 2 | 0 | 9,8 → 20 |
+| 0,5 % de pertes | 7,7 s | **29 ms** | 7,7 s | 26 ms | 41 (97 % des images perdues) | 0 | 5,2 → 20 |
+| Ligne à 15 Mbit/s | 4,4 s | **140 ms** | 4,4 s | 108 ms | 4 | 2 | 9,9 → 10,9 |
+| 50 Mbit/s et un envoi de fichiers | 5,7 s | **180 ms** | 6,4 s | 135 ms | 1 | 14 | 6,6 → 9,3 |
+| 25 Mbit/s et un envoi de fichiers | 7,8 s | **207 ms** | 7,8 s | 158 ms | 31 | 20 | 5,5 → 6,9 |
+| 4K à 60 Mbit/s, images clés huit fois plus lourdes, ligne à 80 Mbit/s, 20 ms, 0,05 % de pertes | 1,8 s | **25 ms** | 1,8 s | 21 ms | 4 | 0 | 19 → 57 |
+| La même 4K sur 50 Mbit/s, sans perte | 1,0 s | **138 ms** | 0,8 s | 84 ms | 2 | 16 | 31 → 38 |
+| PyroWave à 400 Mbit/s sur 300 | aucune image | **196 ms** | 203 ms, 42 % perdu | 99 ms | rien ne s'affiche | 1 | sans débit automatique |
+
+**Sur un câble sain, rien ne change** (1 Gbit/s, 0,6 ms) :
+
+| Image | Retard médian et 95ᵉ centile, avant | Après | Débit reçu, avant et après |
+|---|---|---|---|
+| 60 Mbit/s, 60 images par seconde | 1,4 et 1,5 ms | 1,4 et 1,5 ms | 65,7 Mbit/s |
+| 150 Mbit/s, 120 images par seconde | 1,6 et 1,8 ms | 1,6 et 1,8 ms | 163 Mbit/s |
+| PyroWave, 400 Mbit/s | 7,4 et 8,4 ms | 7,4 et 8,4 ms | 425 Mbit/s |
+
+Sur une ligne trop petite, le prix du retard supprimé est un accroc bref et plus fréquent, le temps que le débit automatique baisse.
 
 ## Limites
 
