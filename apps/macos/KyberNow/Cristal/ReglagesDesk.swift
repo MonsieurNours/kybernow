@@ -46,39 +46,11 @@ enum RgSection: String, CaseIterable {
     }
 }
 
-/// Un objet JSON de la Station, lu par chemin (« screen.trigger »).
-struct RgJSON: Equatable {
-    var root: NSDictionary = [:]
-    init(_ d: [String: Any] = [:]) { root = d as NSDictionary }
-    init(text: String) { self.init(data: Data(text.utf8)) }
-    init(data: Data) { root = (try? JSONSerialization.jsonObject(with: data)) as? NSDictionary ?? [:] }
-    func any(_ path: String) -> Any? {
-        var v: Any? = root
-        for k in path.split(separator: ".") { v = (v as? NSDictionary)?[String(k)] }
-        return v is NSNull ? nil : v
-    }
-    func has(_ path: String) -> Bool { any(path) != nil }
-    func text(_ path: String) -> String? { any(path) as? String }
-    func bool(_ path: String) -> Bool? { (any(path) as? NSNumber)?.boolValue }
-    func int(_ path: String) -> Int? { (any(path) as? NSNumber)?.intValue }
-    func list(_ path: String) -> [RgJSON] { (any(path) as? [NSDictionary] ?? []).map { var j = RgJSON(); j.root = $0; return j } }
-    /// La même, avec cette valeur (un changement montré avant la réponse).
-    func setting(_ path: String, _ value: Any?) -> RgJSON {
-        func put(_ d: NSDictionary, _ keys: ArraySlice<Substring>) -> NSDictionary {
-            let m = d.mutableCopy() as! NSMutableDictionary, k = String(keys.first!)
-            m[k] = keys.count == 1 ? value ?? NSNull() : put(m[k] as? NSDictionary ?? [:], keys.dropFirst())
-            return m
-        }
-        var j = self
-        j.root = put(root, path.split(separator: ".")[...])
-        return j
-    }
-}
-
 struct ComputerDesk {
     enum Link: Int { case cable, wifi, relay }
     /// Pourquoi les réglages de l'ordinateur ne se changent pas d'ici.
-    enum Lock: Equatable { case offline, untrusted, other(title: String, text: String), loading }
+    /// `lent` : ils se lisent, et l'ordinateur se reprend.
+    enum Lock: Equatable { case offline, untrusted, lent(title: String, text: String), other(title: String, text: String), loading }
 
     struct Screen: Equatable { var width: Int, height: Int, hz: Int }
     struct LastSession { var when: String, median: Double, p95: Double?, chain: [Double]? }
@@ -135,9 +107,14 @@ struct ComputerDesk {
     var chosenDevice = ""
     var stationTask: String?
     var stationTaskFailed = false
-    /// Redémarrer et mettre à jour, même sans les autres réglages (Station d'avant).
+    /// Redémarrer et mettre à jour, même sans les autres réglages (docs/droits.md).
     var canRestart = true
+    var canUpdate = true
+    /// Pourquoi l'un ou l'autre manque, quand la rubrique reste ouverte.
     var restartRefused: String?
+    var release = StationRelease.none
+    /// Ce que dit le cœur d'une version à installer de loin.
+    var releaseNote: String?
     var wake: [Helper] = []
     var waking: (state: Wake, by: String?)?
     enum Wake: String { case repos, envoi, attente, rien, ligne }
@@ -264,11 +241,14 @@ struct ComputerDesk {
 
     func lock(_ s: RgSection) -> Lock? {
         guard s.onComputer else { return nil }
-        if s == .maj, lock != .offline, canRestart { return nil }
+        if s == .maj, lock != .offline, lock != .loading, canRestart || canUpdate { return nil }
         // Endormi, on le réveille d'ici.
         if s == .veille, lock == .offline { return nil }
         return lock
     }
+
+    /// Prêté : la rubrique se lit, et garde ce qui ne change rien.
+    var readOnly: Bool { if case .lent = lock { true } else { false } }
 
     /// Un réglage que cette Station, ce système ou cette version n'a pas.
     func shows(_ id: String) -> Bool {

@@ -13,21 +13,25 @@ import SwiftUI
 /// Les réglages de l'ordinateur, lus et changés par sa Station.
 @MainActor
 final class StationDesk: ObservableObject {
-    @Published var all = RgJSON()
+    @Published private var changes = RgChanges()
+    /// Tous les réglages, avec les changements qui attendent leur réponse.
+    var all: RgJSON { changes.shown }
+    /// Ce que cet appareil peut faire, par ce chemin.
+    @Published private(set) var rights: ComputerRights?
     @Published var apps = RgJSON()
     @Published var devices = RgJSON()
     @Published var friends = RgJSON()
     @Published var share = RgJSON()
     @Published var recordings = RgJSON()
-    @Published var refused: ComputerRefusal?
-    /// Lue au moins une fois, ou pas lisible : ce que l'on en sait.
+    /// La dernière lecture a échoué : pourquoi.
     @Published var failed: String?
     @Published var busy = ""
     @Published var chosen = ""
     @Published var presented: String?
     /// L'ordinateur dont on essaie le réveil depuis celui-ci.
     @Published var tried: UUID?
-    private var turn = 0
+    /// Les changements partent l'un après l'autre, dans l'ordre des clics.
+    private var queue: Task<Void, Never>?
 
     /// Une route, sa réponse ; un refus se retient et se dit.
     private func call(_ console: ConsoleClient?, _ method: String, _ path: String, _ body: [String: Any]? = nil) async -> RgJSON? {
@@ -36,20 +40,36 @@ final class StationDesk: ObservableObject {
         do { return try await send(body) } catch let e as ComputerRefusal {
             // La Station veut un accord : elle dit pourquoi.
             if e.kind == "confirm" { return confirm(e.text) ? try? await send((body ?? [:]).merging(["confirm": true]) { $1 }) : nil }
-            if e.locked || ["not_trusted", "no_right", "station_too_old", "lent"].contains(e.kind) { refused = e } else if method == "GET", path.isEmpty { failed = e.text }
+            if method == "GET", path.isEmpty { failed = e.text }
             if method != "GET" { AppModel.shared.show(e.text, warning: true) }
         } catch { if method != "GET" { AppModel.shared.show(error.localizedDescription, warning: true) } else if path.isEmpty { failed = error.localizedDescription } }
         return nil
     }
 
-    func load(_ console: ConsoleClient?) async {
-        guard console != nil else { return }
-        if let j = await call(console, "GET", "") { all = j; (refused, failed) = (nil, nil) }
+    /// Relit tout : les droits d'abord, puis les réglages s'ils se lisent d'ici.
+    /// Appelé à l'ouverture, au retour dans l'app et à chaque rubrique : un droit
+    /// donné dans Admin entre-temps ouvre la page tout de suite.
+    func load(_ console: ConsoleClient?, _ id: UUID) async {
+        guard let console else { return }
+        let since = changes.turn
+        do {
+            let info = try await console.info()
+            rights = info.rights
+            AppModel.shared.store.seen(info, id)
+        } catch {
+            failed = error.localizedDescription
+            return
+        }
+        failed = nil
+        guard rights?.isReadable == true else { return changes = RgChanges() }
+        if let j = await call(console, "GET", "") { changes.read(j, since: since) }
     }
+
+    var gate: String? { rights?.settings }
 
     /// Ce qu'une rubrique lit en plus.
     func load(_ s: RgSection, _ console: ConsoleClient?) async {
-        guard refused == nil || refused?.kind == "lent" else { return }
+        guard rights?.isReadable == true else { return }
         switch s {
         case .apps:
             if let j = await call(console, "GET", "apps/devices") { devices = j }
@@ -64,15 +84,18 @@ final class StationDesk: ObservableObject {
     }
 
     /// `path` : la route ; `place` : où la valeur se lit dans tous les réglages.
-    func put(_ console: ConsoleClient?, _ path: String, _ body: [String: Any], _ place: String, _ value: Any?) {
-        let before = all
-        if !place.isEmpty { all = all.setting(place, value) }
-        turn += 1
-        let mine = turn
-        Task {
+    /// Montré tout de suite ; refusé, lui seul revient en arrière.
+    func put(_ console: ConsoleClient?, _ id: UUID, _ path: String, _ body: [String: Any], _ place: String, _ value: Any?) {
+        let mine = changes.begin(place, value), before = queue
+        queue = Task {
+            await before?.value
             let reply = await call(console, "PUT", path, body)
-            if reply == nil { all = before } else if path == "share" { share = reply! }
-            if mine == turn { await load(console) }
+            if let reply {
+                changes.accepted(mine)
+                if path == "share" { share = reply }
+            } else { changes.refused(mine) }
+            // Refusé, le droit a peut-être changé ; sinon, une lecture après le dernier suffit.
+            if reply == nil || mine == changes.turn { await load(console, id) }
         }
     }
 
@@ -106,6 +129,7 @@ final class StationDesk: ObservableObject {
     func download(_ console: ConsoleClient?, _ name: String, play: Bool) {
         guard let console, downloads[name] == nil, let folder = AppModel.demo ? FileManager.default.temporaryDirectory : FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else { return }
         let to = folder.appending(path: URL(filePath: name).lastPathComponent)
+        guard ReceivedVideo.name(name) else { return AppModel.shared.show(Self.notVideo, warning: true) }
         // Déjà là, entière : rien à refaire.
         if FileManager.default.fileExists(atPath: to.path) { return show(to, play) }
         downloads[name] = .some(0)
@@ -133,7 +157,14 @@ final class StationDesk: ObservableObject {
     }
 
     func stopDownload(_ name: String) { stops.set(name, true) }
-    private func show(_ file: URL, _ play: Bool) { if AppModel.demo { AppModel.shared.show(file.lastPathComponent) } else if play { NSWorkspace.shared.open(file) } else { NSWorkspace.shared.activateFileViewerSelecting([file]) } }
+    private static var notVideo: String { String(localized: "Ce fichier n'est pas une vidéo MP4 : KyberNow Link ne l'ouvre pas.") }
+    /// Le nom et le contenu viennent de l'ordinateur : on n'ouvre qu'une vidéo.
+    private func show(_ file: URL, _ play: Bool) {
+        if AppModel.demo { return AppModel.shared.show(file.lastPathComponent) }
+        guard play else { return NSWorkspace.shared.activateFileViewerSelecting([file]) }
+        guard ReceivedVideo.opens(file) else { return AppModel.shared.show(Self.notVideo, warning: true) }
+        NSWorkspace.shared.open(file)
+    }
 
     /// Une action qui dure : le mot du bouton change le temps qu'il faut.
     func during(_ name: String, _ work: @escaping () async -> Void) {
@@ -173,13 +204,20 @@ struct ComputerSettings: View {
         .overlay(alignment: .bottom) { if let t = app.toast { KNNotice(text: t, warning: app.toastWarning).padding(.bottom, 28).transition(.opacity) } }
         .modifier(StationQuestion(host: host))
         .onReceive(NotificationCenter.default.publisher(for: NetworkLink.changed)) { _ in wired = NetworkLink.shared.wired }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in trusted = ImmersiveKeyboard.trusted }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            trusted = ImmersiveKeyboard.trusted
+            Task { await read(host) }
+        }
         .onAppear { section = app.section }
         .onChange(of: app.section) { _, s in section = s }
         .onChange(of: section) { _, s in if app.section != s { app.section = s } }
-        .task(id: "\(store.status[hostID]?.online == true)") { await station.load(console(host)); await station.load(section, console(host)) }
+        .task(id: "\(store.status[hostID]?.online == true)") {
+            await read(host)
+            // Une première lecture ratée se refait toute seule.
+            while station.failed != nil, !Task.isCancelled { try? await Task.sleep(for: .seconds(6)); if !Task.isCancelled { await read(host) } }
+        }
         .task(id: section) {
-            await station.load(section, console(host))
+            await read(host)
             // Un partage vit tout seul : des gens arrivent, partent, demandent.
             while section == .invites, !Task.isCancelled { try? await Task.sleep(for: .seconds(3)); if station.share.bool("share.open") == true { await station.load(.invites, console(host)) } }
         }
@@ -188,6 +226,7 @@ struct ComputerSettings: View {
         }
     }
 
+    private func read(_ host: Host) async { await station.load(console(host), host.id); await station.load(section, console(host)) }
     private func console(_ host: Host) -> ConsoleClient? { store.status[host.id]?.online == false ? nil : store.console(for: host) }
 
     private func groups(_ d: ComputerDesk) -> [RgNavGroup] {
@@ -233,7 +272,7 @@ struct ComputerSettings: View {
             // En session, ce qui peut s'appliquer tout de suite s'applique.
             if let live = app.sessions.session(for: host.id), live.isLive { live.edit(change) } else if var h = store.host(host.id) { change(&h.settings); store.update(h) }
         }
-        d.put = { path, body, place, value in station.put(console(host), path, body, place, value) }
+        d.put = { path, body, place, value in station.put(console(host), host.id, path, body, place, value) }
         d.pickDevice = { station.chosen = $0 }
         d.act = { act($0, host) }
         return d
@@ -249,19 +288,26 @@ struct ComputerSettings: View {
         d.freeSpace = station.recordings.any("free").flatMap { ($0 as? NSNumber)?.int64Value }.map { $0.formatted(.byteCount(style: .file)) }
         d.presented = station.presented.map(Fingerprint.short)
         d.downloads = station.downloads.mapValues { $0.map { String(localized: "Téléchargement : \($0.formatted(.percent.precision(.fractionLength(0))))") } ?? String(localized: "En attente du réseau…") }
-        if let r = station.refused {
-            switch r.kind {
-            case "not_trusted", "no_right": d.lock = .untrusted
-            case "lent": d.lock = .other(title: LentHome.view(of: host.id, in: store).map(LentHome.line) ?? rg("section.pret.title"), text: r.text)
-            default: d.lock = .other(title: String(localized: "KyberNow Station est trop ancienne"), text: r.text)
-            }
-        } else if station.all.root.count == 0 { d.lock = station.failed.map { .other(title: String(localized: "\(host.name) ne répond pas"), text: $0) } ?? .loading }
-        if !d.alive { d.lock = .offline }
-        d.trusted = station.all.bool("access.settings") ?? false
+        d.lock = switch StationGate.of(alive: d.alive, settings: station.gate, read: station.all.root.count > 0, failed: station.failed) {
+        case .open: nil
+        case .lent: .lent(title: LentHome.view(of: host.id, in: store).map(LentHome.line) ?? rg("section.pret.title"), text: station.rights?.text ?? "")
+        case .untrusted: .untrusted
+        case .invited: .other(title: rg("trust.manque"), text: station.rights?.text ?? "")
+        case .tooOld: .other(title: String(localized: "KyberNow Station est trop ancienne"), text: station.rights?.text ?? "")
+        case .offline: .offline
+        case .loading: .loading
+        case let .failed(why): .other(title: String(localized: "\(host.name) ne répond pas"), text: why)
+        }
+        d.trusted = station.rights?.isOpen == true
         d.accessWords = rg(d.trusted ? "computerCard.acces" : "computerCard.accesNon")
-        d.canRestart = info?.station != nil
-        d.restartRefused = store.viaRelay(host) ? StationText.viaRelay : nil
-        if !station.all.has("update"), let i = info?.station { d.json = d.json.setting("update", ["available": i.updateAvailable && i.installable, "latest": i.updateVersion ?? ""]) }
+        d.canRestart = station.rights?.restart ?? store.mayRestart(host)
+        d.canUpdate = station.rights?.update ?? store.mayUpdate(host)
+        let away = status?.away == true, known = store.stationInfo(host), j = station.all
+        if !d.canRestart || !d.canUpdate { d.restartRefused = away || store.viaRelay(host) ? StationText.viaRelay : station.rights.flatMap { $0.text.isEmpty ? nil : $0.text } }
+        d.release = .of(available: j.bool("update.available") ?? known?.updateAvailable ?? false, version: j.text("update.latest") ?? known?.updateVersion,
+                        installable: j.bool("update.installable") ?? known?.installable ?? false, requiresSetup: j.bool("update.requires_setup") ?? known?.requiresSetup ?? false,
+                        mayUpdate: d.canUpdate, away: away)
+        if case let .ready(v, true) = d.release { d.releaseNote = StationOffer.awayNote(version: v) }
         switch store.stationTasks[host.id] {
         case .restarting?: d.stationTask = rg("stationUpdate.redemarre")
         case .updating?: d.stationTask = rg("stationUpdate.cours")
@@ -322,7 +368,7 @@ struct ComputerSettings: View {
         case .restoreScreens: s.send(console, "POST", "screen/restore") { _, _ in }
         case .restart: store.restartStation(host)
         case .update: store.updateStation(host)
-        case .check: s.during("version") { _ = try? await console?.stationCheck(); await store.refresh(host); await s.load(console) }
+        case .check: s.during("version") { _ = try? await console?.stationCheck(); await store.refresh(host); await s.load(console, host.id) }
         case .shareStart: app.sessions.session(for: host.id)?.openSharePanel(); app.sessions.session(for: host.id)?.bringToFront()
         case .shareStop: s.send(console, "DELETE", "share") { $0.share = $1 }
         case .shareCode: s.send(console, "POST", "share/code") { $0.share = $1 }
@@ -341,7 +387,7 @@ struct ComputerSettings: View {
         case let .download(n): s.download(console, n, play: false)
         case let .stopDownload(n): s.stopDownload(n)
         case let .deleteRecording(n): s.send(console, "DELETE", "recordings/files/\(n.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? n)") { $0.recordings = $1 }
-        case let .folder(f): s.put(console, "recordings", ["folder": f], "recordings.folder", f)
+        case let .folder(f): s.put(console, host.id, "recordings", ["folder": f], "recordings.folder", f)
         case let .microphone(on):
             if let live = app.sessions.session(for: host.id), live.isLive { return live.setMicrophone(on) }
             guard on else { return change(host) { $0.microphone = false } }
@@ -351,7 +397,7 @@ struct ComputerSettings: View {
             }
         case .accessibility: ImmersiveKeyboard.openSettings()
         case let .wokenBy(id):
-            if let console { return s.put(console, "wake/by", ["computer": id ?? NSNull()], "waking.by", id) }
+            if let console { return s.put(console, host.id, "wake/by", ["computer": id ?? NSNull()], "waking.by", id) }
             // Il dort : ce Mac garde le choix avec ses cartes, et le lui dira à son retour.
             if var h = store.host(host.id), let cards = Wake.choose(h.wake ?? [], by: id) { h.wake = cards; store.update(h) }
         case let .refresh(section): Task { await s.load(section, console) }
@@ -501,7 +547,7 @@ struct AppSettings: View {
         d.pad = GCController.controllers().first { $0.extendedGamepad != nil }.map { $0.vendorName ?? Ecran.session("common.controller") }
         d.reminder = reminder
         d.keysLead = rg("app.avecT")
-        d.keys = (0..<10).map { (rg("app.touches.\($0).0"), rg("app.touches.\($0).1")) }.filter { $0.0 != "O" } + [("B", Ecran.session("common.openTheSessionBar"))]
+        d.keys = (0..<10).map { (rg("app.touches.\($0).0"), rg("app.touches.\($0).1")) }.map { $0.0 == "O" ? ("O", Ecran.session("shortcuts.displaysAndOtherComputers")) : $0 } + [("B", Ecran.session("common.openTheSessionBar"))]
         d.psn = playstation.accounts.map { a in .init(id: a.id.uuidString, name: a.name ?? String(localized: "Compte PlayStation"), detail: "", paired: true) }
         d.consoles = playstation.consoles.map { c in .init(id: c.id.uuidString, name: c.name, detail: c.model, paired: playstation.paired.contains(c.id)) }
         d.version = info?["CFBundleShortVersionString"] as? String ?? "–"

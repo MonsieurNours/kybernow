@@ -102,6 +102,15 @@ public struct ComputerRights: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey { case settings, text, restart, update, lend, startupOff = "startup_off" }
 
+    #if DEBUG
+    /// Démonstration et vitrine : un appareil de confiance.
+    public static let demo: Self = {
+        var r = Self()
+        (r.settings, r.restart, r.update, r.lend) = ("open", true, true, true)
+        return r
+    }()
+    #endif
+
     /// Les réglages se changent.
     public var isOpen: Bool { settings == "open" }
     public var isReadable: Bool { isOpen || settings == "lent" }
@@ -232,6 +241,13 @@ public enum StationOffer {
             case .none, .installing: return nil
             }
         }
+    }
+
+    /// Ce que dit le cœur d'une version à installer de loin : l'ordinateur ne
+    /// répondra plus pendant ce temps.
+    public static func awayNote(version: String) -> String {
+        evaluate(station: StationInfo(version: "0", updateAvailable: true, updateVersion: version, installable: true), mayUpdate: true, online: true,
+                 away: true, awayUpdate: true, inSession: false, memory: .init()).text
     }
 
     /// Ce que le cœur rend pour un ordinateur.

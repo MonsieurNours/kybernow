@@ -125,8 +125,8 @@ enum VitrineReglages {
         case "ecrans.bas": section = .ecrans; scroll = .by(9999)
         case "ecrans.toujours": section = .ecrans; k.json = k.json.setting("screen.trigger", "all")
         case "ecrans.jamais": section = .ecrans; k.json = k.json.setting("screen.trigger", "off")
-        case "eteint.ecrans": section = .ecrans; k.alive = false; k.lock = .offline; k.canRestart = false; k.wake = []
-        case "eteint.veille": section = .veille; k.alive = false; k.lock = .offline; k.canRestart = false
+        case "eteint.ecrans": section = .ecrans; k.isWindows = false; k.alive = false; k.lock = .offline; (k.canRestart, k.canUpdate) = (false, false); k.wake = []
+        case "eteint.veille": section = .veille; k.alive = false; k.lock = .offline; (k.canRestart, k.canUpdate) = (false, false)
         case "veille": section = .veille
         case "veille.bas": section = .veille; scroll = .by(9999)
         case "veille.envoi": section = .veille; k.waking = (.attente, k.name)
@@ -152,15 +152,15 @@ enum VitrineReglages {
         case "videos.bas": section = .videos; scroll = .by(9999)
         case "maj": section = .maj
         case "maj.cherche": section = .maj; k.busy = "version"
-        case "maj.dispo": section = .maj; k.json = k.json.setting("update.available", true)
+        case "maj.dispo": section = .maj; k.json = k.json.setting("update.available", true); k.release = .ready("0.91", away: false)
         case "maj.cours": section = .maj; k.stationTask = rg("stationUpdate.cours")
         case "maj.finie": section = .maj; k.stationVersion = "0.91"
         case "fiche": section = .fiche
         case "fiche.glacier": section = .fiche; k.tint = .glacier
-        case "fiche.sansdroit": section = .fiche; k.lock = .untrusted; k.canRestart = false; k.accessWords = rg("computerCard.accesNon")
+        case "fiche.sansdroit": section = .fiche; k.lock = .untrusted; (k.canRestart, k.canUpdate) = (false, false); k.accessWords = rg("computerCard.accesNon")
         case "recherche": query = "codec"
         case "recherche.rien": query = "zzz"
-        case "sansdroit": section = .ecrans; k.lock = .untrusted; k.canRestart = false
+        case "sansdroit": section = .ecrans; k.lock = .untrusted; (k.canRestart, k.canUpdate) = (false, false)
         default: return nil
         }
         // Un clic du banc a parfois fait défiler la page : la même place ici.

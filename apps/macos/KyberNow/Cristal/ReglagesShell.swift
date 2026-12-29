@@ -166,7 +166,7 @@ struct RgShell<Head: View, Page: View>: View {
                 if on { r.fill(kn.relief).overlay { r.strokeBorder(kn.line, lineWidth: 1) }.matchedGeometryEffect(id: "repere", in: space) } else if s.hover { r.fill(kn.surface) }
             }
         }
-        .accessibilityLabel(Text(verbatim: item.title)).accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityLabel(Text(verbatim: item.title)).accessibilityValue(Text(verbatim: item.locked ? String(localized: "Verrouillée") : "")).accessibilityAddTraits(on ? .isSelected : [])
     }
 
     @ViewBuilder private func results(_ u: CGFloat) -> some View {

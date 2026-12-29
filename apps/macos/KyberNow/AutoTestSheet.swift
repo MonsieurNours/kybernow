@@ -170,6 +170,10 @@ struct AutoTestView: View {
                 KNButton(rg("test.annuler"), size: .large) { act(.cancel) }.keyboardShortcut(.cancelAction)
                 KNButton(rg("test.refaire"), kind: .bare, size: .small) { act(.again) }
             }
+            #if DEBUG
+            // Vitrine : la note de la maquette, pour comparer les boutons à leur place.
+            if Available.everything { KNText(LanguageChoice.effective == "fr" ? "Mesures d’exemple" : "Example measurements", .custom(14), color: kn.muted).padding(.top, 10 * u) }
+            #endif
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
