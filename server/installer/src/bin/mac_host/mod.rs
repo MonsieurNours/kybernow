@@ -162,7 +162,7 @@ pub fn main() -> wry::Result<()> {
     let (tx, rx) = mpsc::channel::<String>();
     // Pendant l'installation ou la désinstallation, la fenêtre ne se ferme pas.
     let busy = Arc::new(AtomicBool::new(false));
-    spawn_backend(rx, proxy.clone(), busy.clone());
+    let waiting = spawn_backend(rx, proxy.clone(), busy.clone());
 
     let webview = WebViewBuilder::new()
         .with_custom_protocol("kn".into(), |_id, request| super::serve(request))
@@ -196,7 +196,7 @@ pub fn main() -> wry::Result<()> {
             WinEvent::UserEvent(UserEvent::Close) => *control_flow = ControlFlow::Exit,
             WinEvent::WindowEvent { event: WindowEvent::Focused(_) | WindowEvent::Resized(_), .. } => place_lights(&window),
             WinEvent::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
-                if !busy.load(Ordering::SeqCst) {
+                if !busy.load(Ordering::SeqCst) && !waiting.load(Ordering::SeqCst) {
                     *control_flow = ControlFlow::Exit;
                 }
             }
@@ -238,7 +238,7 @@ fn place_lights(window: &tao::window::Window) {
     }
 }
 
-fn spawn_backend(rx: mpsc::Receiver<String>, proxy: EventLoopProxy<UserEvent>, busy: Arc<AtomicBool>) {
+fn spawn_backend(rx: mpsc::Receiver<String>, proxy: EventLoopProxy<UserEvent>, busy: Arc<AtomicBool>) -> Arc<AtomicBool> {
     let to_page = {
         let proxy = Mutex::new(proxy.clone());
         Arc::new(move |json: String| {
@@ -276,6 +276,8 @@ fn spawn_backend(rx: mpsc::Receiver<String>, proxy: EventLoopProxy<UserEvent>, b
             accounts.clone(),
         )
     };
+    let waiting = first.waiting();
+    let kept_open = waiting.clone();
     let info: Arc<Mutex<MacInfo>> = Arc::default();
     // Génération de la surveillance des autorisations : une seule boucle à la fois.
     let watching = Arc::new(AtomicU64::new(0));
@@ -382,11 +384,12 @@ fn spawn_backend(rx: mpsc::Receiver<String>, proxy: EventLoopProxy<UserEvent>, b
                     let _ = proxy.send_event(UserEvent::Drag);
                 }
                 Command::Close => {
-                    if !busy.load(Ordering::SeqCst) {
+                    if !busy.load(Ordering::SeqCst) && !kept_open.load(Ordering::SeqCst) {
                         let _ = proxy.send_event(UserEvent::Close);
                     }
                 }
             }
         }
     });
+    waiting
 }

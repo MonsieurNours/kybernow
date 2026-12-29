@@ -1,6 +1,7 @@
 // L'état de la fenêtre de l'installateur (Windows et Mac), rempli par ses événements.
 // Les écrans : docs/refonte-0.90/cristal/installer.js et portail.js (« inst »).
 
+import { tx } from './texts'
 import { host, mode, onEvent, resuming, send, type CheckStatus, type Event, type Existing, type TaskStatus } from './bridge'
 
 export type Screen = 'welcome' | 'blocked' | 'existing' | 'access' | 'device' | 'progress' | 'failed' | 'done' | 'removal' | 'removed' | 'permissions' | 'update'
@@ -67,6 +68,8 @@ export const app = $state({
   person: '',
   password: '',
   passwordError: '',
+  /** Admin n'a pas encore pris le mot de passe choisi : on ne ferme pas. */
+  passwordWait: false,
   relay: DEFAULT_RELAY,
   /** Le compte, proposé après coup à une Station dont on garde les réglages. */
   accountOnly: false,
@@ -188,10 +191,12 @@ export function handle(e: Event) {
       break
     case 'passwordSet':
       app.password = ''
+      app.passwordWait = false
       break
     case 'passwordFailed':
       app.access = 'local'
-      app.passwordError = e.message
+      app.passwordWait = false
+      app.passwordError = e.late ? tx('installer', 'access.local.late') : e.message
       send({ cmd: 'deviceWatch', on: false })
       app.screen = 'access'
       break
@@ -309,6 +314,7 @@ export function useLocal() {
 
 export function setPassword() {
   app.access = 'done'
+  app.passwordWait = true
   app.passwordError = ''
   send({ cmd: 'localPassword', password: app.password })
   // Un autre relais choisi avant ce mot de passe reste celui de la Station.

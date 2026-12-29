@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button } from '$cristal'
+  import { Button, Dot } from '$cristal'
   import { tx } from './texts'
   import { host, send } from './bridge'
   import { allGranted, app, toDevice } from './state.svelte'
@@ -17,13 +17,14 @@
 <p class="i-lead">{lead}</p>
 <div class="i-act">
   {#if app.needReboot}
-    <Button kind="primary" size="large" onclick={() => send({ cmd: 'reboot', resume: false })}>{T('rebootNow')}</Button>
-    <Button size="large" onclick={() => send({ cmd: 'close' })}>{T('finish')}</Button>
+    <Button kind="primary" size="large" disabled={app.passwordWait} onclick={() => send({ cmd: 'reboot', resume: false })}>{T('rebootNow')}</Button>
+    <Button size="large" disabled={app.passwordWait} onclick={() => send({ cmd: 'close' })}>{T('finish')}</Button>
   {:else}
-    <Button kind="primary" size="large" onclick={() => send({ cmd: 'close' })}>{T('finish')}</Button>
+    <Button kind="primary" size="large" disabled={app.passwordWait} onclick={() => send({ cmd: 'close' })}>{T('finish')}</Button>
     <Button size="large" icon="plus" onclick={toDevice}>{T('add')}</Button>
   {/if}
 </div>
+{#if app.passwordWait}<p class="i-wait" aria-live="polite"><Dot state="waiting" /> {tx('installer', 'access.local.saving')}</p>{/if}
 {#if app.needReboot}<p class="i-note">{T('reboot')}</p>{/if}
 {#if host.mac && !allGranted()}<p class="i-note">{tx('installer', 'permissions.missing')}</p>{/if}
 {#if app.options.startWithWindows}<p class="i-note kn-second">{T(host.mac ? 'menubar' : 'tray')}</p>{/if}

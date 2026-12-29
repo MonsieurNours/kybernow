@@ -59,6 +59,10 @@
       "button": "Utiliser ce relais",
       "default": "Revenir au relais de KyberNow",
       "cancel": "Annuler"
+    },
+    "local": {
+      "saving": "Admin enregistre votre mot de passe…",
+      "late": "Admin n’a pas répondu : ce mot de passe n’est pas encore enregistré. Réessayez. S’il ne répond toujours pas, vous pourrez en choisir un autre plus tard depuis l’icône de la Station, avec « Réinitialiser le mot de passe d’Admin »."
     }
   },
   "progress": {

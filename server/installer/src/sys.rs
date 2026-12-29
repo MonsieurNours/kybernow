@@ -139,21 +139,19 @@ pub fn safe_web_url(url: &str) -> bool {
 }
 
 /// Ouvre une adresse web dans le navigateur par défaut. Sous Windows par
-/// `ShellExecuteW` : jamais par `cmd /C start`, qui exécuterait ce qui suit un
-/// `&` de l'adresse.
+/// l'Explorateur, comme l'icône : l'installateur est administrateur, parfois
+/// avec le compte de quelqu'un d'autre, et le navigateur doit être celui de la
+/// personne, avec ses droits. Jamais par `cmd /C start`, qui exécuterait ce qui
+/// suit un `&` de l'adresse.
 pub fn open_url(url: &str) {
     if !safe_web_url(url) {
         return;
     }
     #[cfg(windows)]
     {
-        use windows_sys::Win32::UI::Shell::ShellExecuteW;
-        use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-        let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
-        let (verb, target) = (wide("open"), wide(url));
-        unsafe {
-            ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), target.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL);
-        }
+        use std::os::windows::process::CommandExt;
+        // Entre guillemets : l'Explorateur couperait l'adresse à une virgule.
+        let _ = Command::new(system_root().join("explorer.exe")).raw_arg(format!("\"{url}\"")).spawn();
     }
     #[cfg(target_os = "macos")]
     let _ = Command::new("/usr/bin/open").arg(url).spawn();

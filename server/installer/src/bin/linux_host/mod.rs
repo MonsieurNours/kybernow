@@ -1,6 +1,7 @@
 //! La fenêtre du premier lancement sous Linux (`kybernow::linux`), avec le
 //! cadre du bureau. `KYBERNOW_ESSAI=1` : sans démarrer les services.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 
 use kybernow::account::{AccountCommand, AccountEvent, Coordinator};
@@ -70,20 +71,21 @@ pub fn main() -> wry::Result<()> {
     if fit < 1.0 {
         let _ = webview.zoom(fit);
     }
-    backend(rx, to_page, proxy);
+    let waiting = backend(rx, to_page, proxy);
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
         match event {
             Event::UserEvent(UserEvent::Js(json)) => {
                 let _ = webview.evaluate_script(&format!("window.__knReceive && window.__knReceive({json})"));
             }
-            Event::UserEvent(UserEvent::Close) | Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => *control_flow = ControlFlow::Exit,
+            // Pas avant qu'Admin ait pris le mot de passe choisi (deux minutes au plus).
+            Event::UserEvent(UserEvent::Close) | Event::WindowEvent { event: WindowEvent::CloseRequested, .. } if !waiting.load(Ordering::SeqCst) => *control_flow = ControlFlow::Exit,
             _ => {}
         }
     });
 }
 
-fn backend(rx: mpsc::Receiver<String>, to_page: Arc<impl Fn(String) + Send + Sync + 'static>, proxy: tao::event_loop::EventLoopProxy<UserEvent>) {
+fn backend(rx: mpsc::Receiver<String>, to_page: Arc<impl Fn(String) + Send + Sync + 'static>, proxy: tao::event_loop::EventLoopProxy<UserEvent>) -> Arc<AtomicBool> {
     let dir = linux::station_dir();
     let accounts = {
         let (to_page, dir) = (to_page.clone(), dir.clone());
@@ -110,6 +112,7 @@ fn backend(rx: mpsc::Receiver<String>, to_page: Arc<impl Fn(String) + Send + Syn
             accounts.clone(),
         )
     };
+    let waiting = first.waiting();
     std::thread::spawn(move || {
         if std::env::var_os("KYBERNOW_ESSAI").is_none() && !linux::start_services() {
             eprintln!("{}", t("linux.servicesSilent", &[]));
@@ -133,4 +136,5 @@ fn backend(rx: mpsc::Receiver<String>, to_page: Arc<impl Fn(String) + Send + Syn
             }
         }
     });
+    waiting
 }

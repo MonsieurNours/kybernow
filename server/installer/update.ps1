@@ -30,8 +30,8 @@
 # Bascule sans etat intermediaire : les nouveaux fichiers sont prepares dans
 # kyber.new, admin.new et tray.new, puis chaque dossier est renomme
 # (kyber -> kyber.prev, kyber.new -> kyber). Apres le redemarrage, la console
-# doit repondre sur son port en 60 s ; sinon les dossiers precedents sont
-# remis en place et la raison est ecrite dans le journal et dans
+# doit repondre sur son port en 150 s ; sinon les dossiers precedents sont
+# remis en place (tous, ou aucun si l'un resiste) et la raison est ecrite dans le journal et dans
 # C:\ProgramData\KyberNow\update\resultat.json (lu par la console). Quoi qu'il
 # arrive, les services et l'icone sont relances a la fin.
 # Fichier en ASCII : PowerShell 5 lit les scripts telecharges en ANSI.
@@ -113,12 +113,33 @@ function Remove-Dir([string]$Path) {
     if (Test-Path -LiteralPath $Path) { Remove-Item -LiteralPath $Path -Recurse -Force }
 }
 
+# Relance automatique des services apres une panne, comme windows_common.rs.
+# Coupee pendant la bascule : Windows relancerait Admin cinq secondes apres son
+# arret force, et Admin reprendrait son dossier.
+$recoveryReset = '86400'
+$recoveryActions = 'restart/5000/restart/5000/restart/30000'
+function Set-Recovery([bool]$On) {
+    foreach ($s in 'kyber', 'kyber-admin') {
+        if (-not (Get-Service $s -ErrorAction SilentlyContinue)) { continue }
+        # Par cmd : PowerShell 5 perd un argument vide.
+        if ($On) { cmd.exe /c "sc.exe failure $s reset= $recoveryReset actions= $recoveryActions" | Out-Null }
+        else { cmd.exe /c "sc.exe failure $s reset= 0 actions= `"`"" | Out-Null }
+    }
+}
+
 # Arrete le serveur puis la console, et ce qui pourrait tenir leurs fichiers ouverts.
 function Stop-KyberNow {
+    Set-Recovery $false
     foreach ($s in 'kyber', 'kyber-admin') {
         if (Get-Service $s -ErrorAction SilentlyContinue) { Stop-Service $s -Force -ErrorAction SilentlyContinue }
     }
-    Get-Process $kyberProcesses -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    # Un service qui demarre encore refuse de s'arreter : on insiste jusqu'a ce que plus rien ne tourne.
+    for ($i = 0; $i -lt 30; $i++) {
+        $left = @(Get-Process $kyberProcesses -ErrorAction SilentlyContinue)
+        if (-not $left) { break }
+        $left | Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 1
+    }
     # Camera de Windows 11 : Frame Server tient sa source (sous kyber\) ; Windows le relance a la demande.
     foreach ($s in 'FrameServerMonitor', 'FrameServer') {
         if (Get-Service $s -ErrorAction SilentlyContinue) { Stop-Service $s -Force -ErrorAction SilentlyContinue }
@@ -260,6 +281,17 @@ function Set-DisplayNames([bool]$French) {
     if (Test-Path $uninstallKey) { Set-ItemProperty $uninstallKey -Name DisplayName -Value 'KyberNow Station' }
 }
 
+# La version en place, dans kybernow.json et dans Applications installees.
+function Write-Version([string]$Version) {
+    $json = Join-Path $dir 'kybernow.json'
+    if (Test-Path $json) {
+        $record = Get-Content -Raw -Encoding UTF8 $json | ConvertFrom-Json
+        $record.version = $Version
+        Write-Utf8 $json ($record | ConvertTo-Json -Depth 5)
+    }
+    if (Test-Path $uninstallKey) { Set-ItemProperty $uninstallKey -Name DisplayVersion -Value $Version }
+}
+
 # Demande a la console qui demarre de relancer l'icone dans la session de l'utilisateur.
 function Request-TrayRelaunch {
     New-Item -ItemType Directory -Force $updates | Out-Null
@@ -267,10 +299,10 @@ function Request-TrayRelaunch {
 }
 
 # Resultat lu par la console a son demarrage (Mises a jour : echec et retour arriere).
-function Write-Result([string]$Version, [string]$Message, [bool]$RolledBack) {
+function Write-Result([string]$Version, [string]$Message, [bool]$RolledBack, [bool]$UndoFailed, [bool]$KeptNew) {
     New-Item -ItemType Directory -Force $updates | Out-Null
     $log = if ($Source) { Join-Path (Split-Path $Source) 'update.log' } else { '' }
-    $result = [ordered]@{ version = $Version; ok = $false; rolled_back = $RolledBack; message = $Message; log = $log }
+    $result = [ordered]@{ version = $Version; ok = $false; rolled_back = $RolledBack; undo_failed = $UndoFailed; kept_new = $KeptNew; message = $Message; log = $log }
     Write-Utf8 (Join-Path $updates 'resultat.json') ($result | ConvertTo-Json)
 }
 
@@ -281,6 +313,8 @@ $trayWasRunning = $false
 $swapped = New-Object System.Collections.ArrayList
 $failure = $null
 $rolledBack = $false
+# Retour arriere impossible : la nouvelle version est restee, entiere.
+$keptNew = $false
 $mutex = $null
 
 try {
@@ -435,10 +469,10 @@ try {
     # Un echec precedent ne doit pas s'afficher dans la nouvelle console.
     Remove-Item (Join-Path $updates 'resultat.json') -Force -ErrorAction SilentlyContinue
 
-    Write-Host '==> Redemarrage et controle de sante (KyberNow Admin doit repondre en 60 s)'
+    Write-Host '==> Redemarrage et controle de sante (KyberNow Admin doit repondre en 150 s)'
     Start-Service kyber-admin, kyber
     $port = Get-ConsolePort
-    if (-not (Test-Console $port 60)) { throw "la nouvelle console ne repond pas sur le port $port apres 60 s" }
+    if (-not (Test-Console $port 150)) { throw "la nouvelle console ne repond pas sur le port $port apres 150 s" }
     if ((Get-Service kyber).Status -ne 'Running') { throw 'le serveur Kyber ne demarre pas' }
     Write-Host "    KyberNow Admin en ligne sur le port $port"
 
@@ -446,13 +480,7 @@ try {
     $swapped.Clear()
     Write-Host '==> Version enregistree'
     try {
-        $json = Join-Path $dir 'kybernow.json'
-        if (Test-Path $json) {
-            $record = Get-Content -Raw -Encoding UTF8 $json | ConvertFrom-Json
-            $record.version = $version
-            Write-Utf8 $json ($record | ConvertTo-Json -Depth 5)
-        }
-        if (Test-Path $uninstallKey) { Set-ItemProperty $uninstallKey -Name DisplayVersion -Value $version }
+        Write-Version $version
     } catch {
         Write-Warning "version non enregistree ($($_.Exception.Message))"
     }
@@ -471,6 +499,7 @@ try {
     Remove-SwitchMarker
     if ($swapped.Count -gt 0) {
         Write-Host '==> Retour a la version precedente'
+        $back = New-Object System.Collections.ArrayList
         try {
             Stop-KyberNow
             Get-Process kybernow-tray -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
@@ -482,22 +511,41 @@ try {
                 $p = $swapped[$i].Name
                 $cur = Join-Path $dir $p
                 Remove-Dir "$cur.bad"
+                $back.Insert(0, $swapped[$i])
                 if (Test-Path $cur) { Rename-Retry $cur "$p.bad" }
                 if ($swapped[$i].HadPrevious) { Rename-Retry "$cur.prev" $p }
-                Remove-Item -LiteralPath "$cur.bad" -Recurse -Force -ErrorAction SilentlyContinue
             }
+            foreach ($p in $parts) { Remove-Item -LiteralPath (Join-Path $dir "$p.bad") -Recurse -Force -ErrorAction SilentlyContinue }
             Flush-Volume $dir
             $rolledBack = $true
             Write-Host '    version precedente remise en place'
         } catch {
             Write-Host "ERREUR pendant le retour arriere : $($_.Exception.Message)"
-            Write-Host "Dossiers a verifier dans $dir (kyber, admin, tray et leurs .prev, .bad)."
+            # Tous ou aucun : ceux deja remis repartent, Admin, Kyber et l'icone restent de la meme version.
+            try {
+                foreach ($s in $back) {
+                    $cur = Join-Path $dir $s.Name
+                    if (-not (Test-Path "$cur.bad")) { continue }
+                    if ($s.Name -eq 'kyber' -and (Test-Path "$cur\log")) { Move-Item -LiteralPath "$cur\log" "$cur.bad\log" }
+                    if (Test-Path $cur) { Rename-Retry $cur "$($s.Name).prev" }
+                    Rename-Retry "$cur.bad" $s.Name
+                }
+                $prevLog = Join-Path $dir 'kyber.prev\log'
+                if ((Test-Path $prevLog) -and -not (Test-Path (Join-Path $dir 'kyber\log'))) { Move-Item -LiteralPath $prevLog (Join-Path $dir 'kyber\log') }
+                Flush-Volume $dir
+                Write-Version $version
+                $keptNew = $true
+                Write-Host "    la version $version reste en place, entiere"
+            } catch {
+                Write-Host "ERREUR : $($_.Exception.Message)"
+                Write-Host "Dossiers a verifier dans $dir (kyber, admin, tray et leurs .prev, .bad)."
+            }
         }
     }
     # La console a ete arretee : celle qui redemarre lit le resultat. Sinon,
     # elle tourne encore et lit la fin du journal elle-meme.
     if ($stopped) {
-        try { Write-Result $version $failure $rolledBack } catch { Write-Host "resultat.json : $($_.Exception.Message)" }
+        try { Write-Result $version $failure $rolledBack ($swapped.Count -gt 0 -and -not $rolledBack) $keptNew } catch { Write-Host "resultat.json : $($_.Exception.Message)" }
     }
 } finally {
     foreach ($p in $parts) { Remove-Item -LiteralPath (Join-Path $dir "$p.new") -Recurse -Force -ErrorAction SilentlyContinue }
@@ -505,6 +553,7 @@ try {
         # Echec : la console qui redemarre (l'ancienne, remise en place) relance l'icone.
         if ($failure -and $asSystem -and $trayWasRunning) { Request-TrayRelaunch }
         Write-Host '==> Demarrage des services'
+        try { Set-Recovery $true } catch { Write-Host "    relance automatique : $($_.Exception.Message)" }
         foreach ($s in 'kyber-admin', 'kyber') {
             try { Start-Service $s } catch { Write-Host "    $s : $($_.Exception.Message)" }
         }
@@ -529,7 +578,10 @@ try {
 }
 
 if ($failure) {
-    $what = if ($rolledBack) { 'version precedente remise en place' } else { 'rien n''a ete remplace' }
+    $what = if ($rolledBack) { 'version precedente remise en place' }
+        elseif ($keptNew) { "la version $version reste en place, a verifier dans Admin" }
+        elseif ($swapped.Count -gt 0) { "dossiers a verifier dans $dir" }
+        else { 'rien n''a ete remplace' }
     throw "Mise a jour non installee ($what) : $failure"
 }
 Write-Host "Mise a jour terminee : KyberNow Station $version."

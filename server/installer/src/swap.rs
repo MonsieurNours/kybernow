@@ -3,7 +3,8 @@
 //! Le contenu est décompressé à part (`.staging\installation`), Station en
 //! marche : une archive abîmée ou un disque plein n'y touchent pas. Puis, les
 //! services arrêtés, chaque fichier est échangé par deux renommages sur le même
-//! disque : l'ancien part dans `.staging\avant`, le nouveau prend sa place. Un
+//! disque : l'ancien part dans un dossier neuf (`.staging\avant-1`, `-2`…), le
+//! nouveau prend sa place. Un
 //! renommage passe même sur une bibliothèque encore chargée. Au premier refus,
 //! tout revient ; une coupure pendant l'échange est défaite au lancement
 //! suivant ([`recover`]). Les fichiers que le contenu n'a pas (réglages,
@@ -18,12 +19,20 @@ pub fn staged(dir: &Path) -> PathBuf {
     dir.join(".staging").join("installation")
 }
 
-/// Les fichiers remplacés, le temps de l'échange.
-fn before(dir: &Path) -> PathBuf {
-    dir.join(".staging").join("avant")
+/// Un dossier qui n'existe pas encore : ce qu'un échange précédent y a laissé,
+/// encore chargé par Windows, ne gêne pas le suivant.
+fn unused(dir: &Path, name: &str) -> PathBuf {
+    (1..).map(|n| dir.join(".staging").join(format!("{name}-{n}"))).find(|p| std::fs::symlink_metadata(p).is_err()).unwrap()
 }
 
-/// Présent du premier au dernier renommage.
+/// Les fichiers remplacés de l'échange en cours, d'après son repère.
+fn before(dir: &Path) -> PathBuf {
+    let name = std::fs::read_to_string(marker(dir)).unwrap_or_default();
+    let known = name.strip_prefix("avant-").is_some_and(|n| n.parse::<u32>().is_ok());
+    dir.join(".staging").join(if known { name.as_str() } else { "avant" })
+}
+
+/// Présent du premier au dernier renommage ; contient le nom du dossier des anciens fichiers.
 fn marker(dir: &Path) -> PathBuf {
     dir.join(".staging").join("echange-en-cours")
 }
@@ -70,13 +79,11 @@ fn rename(from: &Path, to: &Path) -> Result<()> {
 /// Met en place le contenu préparé. En cas de refus, l'ancienne version est
 /// remise avant de rendre l'erreur.
 pub fn commit(dir: &Path) -> Result<u64> {
-    let (new, old) = (staged(dir), before(dir));
+    let (new, old) = (staged(dir), unused(dir, "avant"));
     let list = files(&new)?;
-    if old.exists() {
-        std::fs::remove_dir_all(&old)?;
-    }
     std::fs::create_dir_all(&old)?;
-    std::fs::write(marker(dir), b"")?;
+    let name = old.file_name().unwrap_or_default().to_string_lossy();
+    crate::install::write_durable(&marker(dir), name.as_bytes())?;
     for relative in &list {
         let target = dir.join(relative);
         let moved = if target.exists() { rename(&target, &old.join(relative)) } else { Ok(()) };
@@ -100,14 +107,14 @@ pub fn recover(dir: &Path) -> u64 {
     if !marker(dir).exists() {
         return 0;
     }
-    let old = before(dir);
+    let (old, retired) = (before(dir), unused(dir, "retire"));
     let mut count = 0;
     let mut all = true;
     for relative in files(&old).unwrap_or_default() {
         let target = dir.join(&relative);
         // Le nouveau cède la place, même chargé : mis de côté, jamais écrasé.
         if target.exists() {
-            let _ = rename(&target, &dir.join(".staging").join("retire").join(&relative));
+            let _ = rename(&target, &retired.join(&relative));
         }
         match rename(&old.join(&relative), &target) {
             Ok(()) => count += 1,
@@ -187,12 +194,26 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// Un reste encore chargé par Windows ne s'efface pas : l'échange suivant s'en passe.
+    #[test]
+    fn un_reste_charge_ne_gene_pas_l_echange_suivant() {
+        let dir = bench("reste");
+        for rest in ["avant", "avant-1", "avant-2"] {
+            put(&dir, &format!(".staging/{rest}/kyber/camera.dll"), "encore chargée");
+        }
+        assert_eq!(commit(&dir).unwrap(), 3);
+        assert_eq!(read(&dir, "kyber/kyavserver.exe"), "nouveau");
+        assert_eq!(read(&dir, ".staging/avant-1/kyber/camera.dll"), "encore chargée");
+        assert!(!dir.join(".staging/avant-3").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     #[test]
     fn une_coupure_est_defaite_au_lancement_suivant() {
         let dir = bench("coupure");
         // Coupure après le premier fichier.
-        std::fs::write(marker(&dir), b"").unwrap();
-        rename(&dir.join("admin/kyber-admin.exe"), &before(&dir).join("admin/kyber-admin.exe")).unwrap();
+        std::fs::write(marker(&dir), b"avant-3").unwrap();
+        rename(&dir.join("admin/kyber-admin.exe"), &dir.join(".staging/avant-3/admin/kyber-admin.exe")).unwrap();
         rename(&staged(&dir).join("admin/kyber-admin.exe"), &dir.join("admin/kyber-admin.exe")).unwrap();
         assert_eq!(recover(&dir), 1);
         assert_eq!(read(&dir, "admin/kyber-admin.exe"), "ancien");

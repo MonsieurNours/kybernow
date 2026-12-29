@@ -5,7 +5,7 @@
   import { app } from './state.svelte'
   import { host, mode, send } from './bridge'
 
-  const busy = $derived(app.installing || app.removing)
+  const busy = $derived(app.installing || app.removing || (app.finished && app.passwordWait))
   const title = $derived(mode !== 'install' || (host.mac && ['permissions', 'removal', 'removed'].includes(app.screen)) ? tx('installer', 'station.installer.kybernowStation') : tx('installer', 'windowTitle'))
   /** Tirer la fenêtre par son titre, pas par ses boutons. */
   function drag(e: PointerEvent) {
