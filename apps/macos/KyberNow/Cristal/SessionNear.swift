@@ -75,7 +75,7 @@ struct AddDisplayPanel: View {
 
     private func waiting(_ d: AddDisplayFacts.Device) -> some View {
         VStack(spacing: 6) {
-            KNIcon(d.icon, side: 40, weight: 1.2, color: kn.text).padding(.bottom, 6)
+            KNIcon(d.icon, side: 40, color: kn.text, weight: 1.2).padding(.bottom, 6)
             KNText(t("addDisplay.requestSentTo", ["n": d.name]), .custom(16.5, weight: 620, leading: 1.3), align: .center)
             KNText(t("addDisplay.acceptItOnThatDevice"), .custom(14.1, leading: 1.4), color: SessionInk.quiet, align: .center)
             PanelButton(title: t("addDisplay.cancel")) { act(.cancel) }.padding(.top, 12)
@@ -88,6 +88,45 @@ struct AddDisplayPanel: View {
 /// Les mots que les catalogues d'écrans n'ont pas : ils viennent du cœur.
 enum NearText {
     static var nobody: String { Near.word("nobody") }
+    /// L'ordinateur est verrouillé : pas de nouvel écran.
+    static func locked(_ computer: String) -> String { Near.word("locked", ["computer": computer]) }
+    static func lost(_ computer: String) -> String { Near.word("lost_text", ["computer": computer]) }
+}
+
+/// Ce que l'appareil en session apprend des autres, sans que l'image soit couverte.
+enum NearNotice {
+    /// Un autre appareil veut devenir un écran de cet ordinateur : c'est à qui s'en sert de le dire.
+    /// `code` : quand le nom ne suffit pas à le reconnaître.
+    static func adds(_ id: String, device: String, code: String? = nil, computer: String, answer: @escaping (Bool) -> Void) -> NoticeFacts {
+        let who = code.map { "\(device) (\($0))" } ?? device
+        return NoticeFacts(id: "near." + id, icon: .ecranplus, title: Near.word("adds_title", ["device": who]), text: Near.word("adds_text", ["computer": computer]),
+                           actions: [NoticeAction("no", t("common.decline")) { answer(false) }, NoticeAction("yes", t("common.accept"), primary: true) { answer(true) }])
+    }
+    /// La session passe à un autre appareil : elle reste ici jusqu'à sa première image.
+    static func moves(to device: String, cancel: @escaping () -> Void) -> NoticeFacts {
+        NoticeFacts(id: "near.moves", icon: .suite, title: Near.word("moves_title", ["device": device]), text: Near.word("moves_text"), actions: [NoticeAction("cancel", t("addDisplay.cancel"), run: cancel)])
+    }
+    /// Un appareil accepté regarde l'image depuis son accueil.
+    static func watches(_ device: String, stop: @escaping () -> Void) -> NoticeFacts {
+        NoticeFacts(id: "near.watches", icon: .oeil, text: Near.word("watches", ["device": device]), actions: [NoticeAction("stop", Near.word("watches_stop"), run: stop)])
+    }
+}
+
+extension SessionProblem {
+    /// La session a glissé vers un autre appareil ; elle se reprend ici d'un geste.
+    static func moved(_ name: String, to device: String, back: @escaping () -> Void, home: HomeAction) -> SessionProblem {
+        ended(name, sentence: t("continueOn.theSessionContinuesOn", ["n": device]), lead: Near.word("moved_text", ["computer": name]),
+              actions: [HomeAction(id: "back", title: Near.word("bring"), kind: .primary, run: back), home])
+    }
+}
+
+extension HomeHero {
+    /// La session tourne sur un autre appareil : son image en direct, et la reprendre.
+    mutating func live(on device: String, bring: @escaping () -> Void) {
+        detail = .line(Near.word("live_line", ["device": device]))
+        profile = nil
+        actions = [HomeAction(id: "bring", title: Near.word("bring"), kind: .primary, run: bring)] + actions.filter { $0.id == "settings" }
+    }
 }
 
 // MARK: - Dans une session

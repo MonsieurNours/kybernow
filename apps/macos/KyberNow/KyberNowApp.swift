@@ -63,6 +63,8 @@ final class AppModel: ObservableObject {
     var demoHomeList: String?
     /// Le menu ouvert d'emblée : `account` ou `add`.
     var demoMenu: String?
+    /// La session tourne sur cet autre appareil, en direct sur la carte.
+    var demoLive: String?
     #endif
     /// Ajouter, rejoindre, connecter un compte : dans la fenêtre de l'accueil (Cristal/ParcoursModel.swift).
     let journey = JourneyModel()

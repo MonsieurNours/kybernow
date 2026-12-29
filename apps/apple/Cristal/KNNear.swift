@@ -11,6 +11,16 @@
 import KyberKit
 import SwiftUI
 
+extension Near {
+    /// Un mot du cœur, avec ses noms ; « un écran de {computer} » devient « un écran d'Atelier ».
+    static func word(_ key: String, _ values: [String: String]) -> String {
+        values.reduce(word(key)) { s, v in
+            let name = LanguageChoice.effective == "fr" && French.elides(v.value) ? s.replacingOccurrences(of: "de {\(v.key)}", with: "d’{\(v.key)}") : s
+            return name.replacingOccurrences(of: "{\(v.key)}", with: v.value)
+        }
+    }
+}
+
 // MARK: - Le bloc vient du bord
 
 /// L'appareil posé à droite : l'image entre par son bord gauche, celui qui

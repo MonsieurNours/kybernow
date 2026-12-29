@@ -147,8 +147,8 @@ struct SessionDialogs: View {
 
     @ViewBuilder private var dialog: some View {
         if moment == .dropped {
-            SessionDialog(title: t("connectionLost.theConnectionDropped"), text: t("connectionLost.yourComputerKeepsRunningThe"), status: t("connectionLost.reconnecting"), actions: [
-                NoticeAction("leave", session.isWatching ? Share.watchWord(.stop) : session.isGuest ? t("leave.leave") : t("common.disconnect")) { session.end() },
+            SessionDialog(title: t("connectionLost.theConnectionDropped"), text: session.near == nil ? t("connectionLost.yourComputerKeepsRunningThe") : NearText.lost(session.host.name), status: t("connectionLost.reconnecting"), actions: [
+                NoticeAction("leave", session.near != nil ? Ecran.link("titles.useAsDisplay.stop") : session.isWatching ? Share.watchWord(.stop) : session.isGuest ? t("leave.leave") : t("common.disconnect")) { session.end() },
                 NoticeAction("again", t("connectionLost.tryAgain"), primary: true) { session.connectAgain() },
             ].filter { $0.id != "again" || !session.isVisitor })
         } else {

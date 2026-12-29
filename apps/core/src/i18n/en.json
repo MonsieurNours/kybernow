@@ -565,7 +565,7 @@
     }
   },
   "near": {
-    "nobody": "Open KyberNow Link on the device to add: it will show up here.",
+    "nobody": "Open KyberNow Link on the device to add, then touch “Use this device as a display”.",
     "ask_screen": "{computer} wants to use this screen",
     "ask_screen_left": "This device becomes an extra display, to the left of its own.",
     "ask_screen_right": "This device becomes an extra display, to the right of its own.",
@@ -584,6 +584,22 @@
     "gone": "KyberNow Link is no longer open on {device}.",
     "left": "Stopped on {device}.",
     "stopped": "The computer ended it.",
-    "failed": "{device} could not be used."
+    "failed": "{device} could not be used.",
+    "locked": "Unlock {computer} first, then try again.",
+    "adds_title": "{device} wants to add a display",
+    "adds_text": "It would become a display of {computer}, with its own input. Your session goes on.",
+    "lost_text": "Your windows keep their place for a moment. With no answer, they go back to {computer}.",
+    "moves_title": "{device} is taking over",
+    "moves_text": "The session stays here until its first picture.",
+    "watches": "{device} is watching this session.",
+    "watches_stop": "Stop",
+    "moved_text": "Everything stayed open on {computer}. You can bring it back here.",
+    "live_line": "In session on {device}, live",
+    "bring": "Bring back here",
+    "accepted": "Accepted devices",
+    "accepted_help": "Their requests go through without asking. Once removed, they ask again.",
+    "accepted_here": "From this computer",
+    "accepted_from": "On {computer}",
+    "accepted_drop": "Remove"
   }
 }

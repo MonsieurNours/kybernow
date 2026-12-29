@@ -103,7 +103,13 @@ private struct HomeStage: View {
 
     private var hero: HomeHero? {
         if let c = featuredBorrowed { return HomeHero(borrowed: c, app: app, dark: dark) }
-        if let h = featured { return HomeHero(host: h, app: app, dark: dark) }
+        if let h = featured {
+            var hero = HomeHero(host: h, app: app, dark: dark)
+            #if DEBUG
+            if let device = app.demoLive { hero.live(on: device) {} }
+            #endif
+            return hero
+        }
         return nil
     }
 

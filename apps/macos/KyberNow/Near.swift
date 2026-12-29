@@ -84,7 +84,10 @@ extension AppModel {
         near.offering = false
         let session = SessionController(near: opened, host: host, store: store, opening: .first(home: homeWindow)) { [weak self] in self?.sessionFinished($0) }
         session.onWindowClosed = { [weak self] in self?.sessionWindowClosed($0) }
-        session.onEnded = { [weak self] in self?.sessionEnded($0) }
+        session.onEnded = { [weak self] in
+            self?.sessionEnded($0)
+            self?.show(Ecran.link("titles.useAsDisplay.fin", ["n": $0.host.name]))
+        }
         session.start()
         sessions.add(session)
         sessions.refresh()

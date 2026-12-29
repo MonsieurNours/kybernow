@@ -263,8 +263,24 @@ final class CrystalBlock: @unchecked Sendable {
 
     fileprivate func tick(_ link: CADisplayLink) {
         beat = CACurrentMediaTime()
+        #if DEBUG
+        if let hand { return step(hand / 1000, draws: true) }
+        #endif
         step(link.targetTimestamp, draws: true)
     }
+
+    #if DEBUG
+    /// L'heure tenue à la main, en ms : un film image par image, exact même quand la machine est chargée (vitrine).
+    private var hand: Double?
+    /// Avance jusqu'à `ms` comme le ferait une horloge à 120 Hz, puis dessine cet instant.
+    func scrub(to ms: Double) {
+        change { b in
+            var f = KnBlockFrame(), t = b.hand ?? 0
+            while t + 8 < ms { t += 8; kn_block_tick(b.state, t, &f) }
+            b.hand = ms
+        }
+    }
+    #endif
 
     private func step(_ time: CFTimeInterval, draws: Bool) {
         var f = KnBlockFrame()

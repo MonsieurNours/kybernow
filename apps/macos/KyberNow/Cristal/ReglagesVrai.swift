@@ -593,6 +593,9 @@ struct AppSettings: View {
         d.keys = (0..<10).map { (rg("app.touches.\($0).0"), rg("app.touches.\($0).1")) }.map { $0.0 == "O" ? ("O", Ecran.session("shortcuts.displaysAndOtherComputers")) : $0 } + [("B", Ecran.session("common.openTheSessionBar"))]
         d.psn = playstation.accounts.map { a in .init(id: a.id.uuidString, name: a.name ?? String(localized: "Compte PlayStation"), detail: "", paired: true) }
         d.consoles = playstation.consoles.map { c in .init(id: c.id.uuidString, name: c.name, detail: c.model, paired: playstation.paired.contains(c.id)) }
+        d.accepted = app.near.center.accepted.map { c in
+            .init(id: c.id, name: c.from?.name ?? c.computerName, detail: c.from == nil ? Near.word("accepted_here") : Near.word("accepted_from", ["computer": c.computerName]), icon: c.from == nil ? .displays : .ecranplus)
+        }
         d.version = info?["CFBundleShortVersionString"] as? String ?? "–"
         let v = ProcessInfo.processInfo.operatingSystemVersion
         d.system = "macOS \(v.majorVersion)" + (v.minorVersion > 0 ? ".\(v.minorVersion)" : "")
@@ -655,6 +658,7 @@ struct AppSettings: View {
         case let .pair(id): if let c = playstation.consoles.first(where: { $0.id.uuidString == id }) { playstation.pairing = PairTarget(console: c, live: playstation.live(c)) }
         case let .console(id): if let c = playstation.consoles.first(where: { $0.id.uuidString == id }) { app.openSettings(c) }
         case .send: app.addConsole()
+        case let .dropAccepted(id): if let c = app.near.center.accepted.first(where: { $0.id == id }) { app.near.center.revoke(c) }
         case .loginSettings: SMAppService.openSystemSettingsLoginItems()
         }
     }
