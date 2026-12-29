@@ -240,7 +240,7 @@ fn computer(app: &App, s: &SessionUi) -> Computer {
     if let Some(w) = s.watch().filter(|w| w.menu) {
         // Les libellés de la Station disent la taille après le nom : « Écran 1 — 3840 × 2160 ».
         let size = |l: &str| l.rsplit('—').next().and_then(size_of).unwrap_or((0, 0));
-        return Computer { displays: w.screens.iter().map(|x| size(&x.1)).collect(), shown: w.screens.iter().position(|x| x.0 == w.display).unwrap_or(0), ..Computer::default() };
+        return Computer { guest_chooses: true, displays: w.screens.iter().map(|x| size(&x.1)).collect(), shown: w.screens.iter().position(|x| x.0 == w.display).unwrap_or(0), ..Computer::default() };
     }
     if s.visitor() || !app.multi_sessions() { return Computer::default() }
     let others = app.store.hosts.iter().filter(|h| h.id != s.host).map(|h| {
