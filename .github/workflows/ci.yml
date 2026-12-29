@@ -67,9 +67,29 @@ jobs:
       - name: Installateur pour Windows (avec l'interface)
         working-directory: server/installer
         run: cargo check --locked --target x86_64-pc-windows-gnu --features ui
+      - name: Icône, ce qu'elle montre (server/tray/view)
+        working-directory: server/tray/view
+        run: cargo test --locked
       - name: Icône pour Windows
         working-directory: server/tray
         run: cargo check --locked --target x86_64-pc-windows-gnu
+      - name: Icône du Mac
+        run: server/macos/menubar/build.sh
+
+  icone-linux:
+    name: Icône pour Linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: GTK, WebKitGTK, AppIndicator
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server/tray
+      - name: Tests de l'icône
+        working-directory: server/tray
+        run: cargo test --locked
 
   web:
     name: Interfaces Svelte
@@ -142,6 +162,9 @@ jobs:
       # Ce que l'app Mac publie dans iCloud : les cartes, jamais le billet de réveil.
       - name: Essai d'apps/macos/tests/cloud
         run: apps/macos/tests/cloud/run.sh
+      # Droits, prêt, mise à jour de loin, changements rapprochés, vidéos reçues.
+      - name: Essai d'apps/macos/tests/settings
+        run: apps/macos/tests/settings/run.sh
 
   tvos:
     name: App Apple TV (simulateur)
