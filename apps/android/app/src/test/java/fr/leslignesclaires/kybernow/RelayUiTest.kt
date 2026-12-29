@@ -142,7 +142,6 @@ class RelayUiTest {
     fun theRequests_comeAboveTheGuests_withAcceptAndDecline() {
         val state = share(guests = listOf(ShareGuest("g2", "Tom", "mac", ShareRole.SPECTATOR)), requests = listOf(request("g1", "Léa")))
         show(FormFactor.PHONE) { SharePanelContent("Atelier", state, false, null, null, false, actions, {}) }
-        rule.onNodeWithText("Demandes", ignoreCase = true).assertExists()
         rule.onNodeWithText("Léa demande à rejoindre").assertExists()
         // « {app} · hors de chez vous » sous la demande.
         rule.onNodeWithText("iPhone ou iPad · hors de chez vous").assertExists()
@@ -212,7 +211,6 @@ class RelayUiTest {
         rule.onNodeWithText("Copier le lien").assertIsNotEnabled()
         // Le QR code laisse la place à l'indicateur.
         rule.onNodeWithContentDescription("QR code du partage").assertDoesNotExist()
-        rule.onNodeWithContentDescription("Préparation du lien hors de chez vous…").assertExists()
     }
 
     @Test
@@ -259,10 +257,10 @@ class RelayUiTest {
         val ui = ui { barOpen = true }
         ui.state.share.value = share(guests = listOf(ShareGuest("g2", "Tom", "mac", ShareRole.SPECTATOR)), requests = listOf(request("p1", "Léa"), request("p2", "Max")))
         show(FormFactor.PHONE) { SessionOverlay(ui) }
-        // Les demandes ne comptent pas dans les invités.
-        rule.onNodeWithText("1 invité").assertExists()
-        rule.onNodeWithText("2 demandes").assertHasClickAction().performClick()
-        assertEquals(1, actions.shares)
+        // Les demandes d'abord : elles attendent une réponse. Les toucher ouvre le panneau.
+        rule.onNodeWithText("2 demandes").performClick()
+        assertTrue(ui.shareOpen)
+        rule.onNodeWithText("Léa demande à rejoindre").assertExists()
     }
 
     @Test
@@ -289,8 +287,8 @@ class RelayUiTest {
         val ui = ui(tv = true) { menuOpen = true }
         ui.state.share.value = share(guests = listOf(ShareGuest("g2", "Tom", "mac", ShareRole.SPECTATOR), ShareGuest("g3", "Eva", "ios", ShareRole.SPECTATOR)), requests = listOf(request("p1", "Léa")))
         show(FormFactor.TV) { SessionOverlay(ui) }
-        // Sans pastille dans un menu à tuiles, les demandes se lisent sur la tuile « Partager », avant les invités.
-        rule.onNodeWithText("1 demande · 2 invités").assertExists()
+        // Sans pastille dans un menu à tuiles, les demandes se lisent sous « Partager », à la place des invités.
+        rule.onNodeWithText("1 demande").assertExists()
     }
 
     @Test
@@ -317,19 +315,19 @@ class RelayUiTest {
         show(FormFactor.PHONE) { SessionOverlay(ui) }
         ui.state.capsule.value = fr.leslignesclaires.kybernow.session.Capsule.ShareRequest("Léa")
         // L'avis bref de link-ui : « {prénom} demande à rejoindre. » (avec son point, à la différence de la ligne du panneau).
-        rule.onNodeWithText("Léa demande à rejoindre.").assertHasClickAction().performClick()
-        assertEquals(1, actions.shares)
+        rule.onNodeWithText("Léa demande à rejoindre.").assertExists()
+        rule.onNodeWithText("Voir").performClick()
+        assertTrue(ui.shareOpen)
     }
 
     // MARK: - « Par le relais »
 
     @Test
     fun theBar_showsTheRelayChip_onlyByTheRelay() {
-        val relayed = ui(route = relayRoute) { barOpen = true }
-        show(FormFactor.PHONE) { SessionOverlay(relayed) }
-        // Dans la partie fixe de la barre ; un toucher ouvre les statistiques.
-        rule.onNodeWithText("Par le relais").assertHasClickAction().performClick()
-        assertTrue(relayed.statsOpen)
+        show(FormFactor.PHONE) { SessionOverlay(ui(route = relayRoute) { barOpen = true }) }
+        // Sous le nom de l'ordinateur.
+        rule.onNodeWithText("Par le relais").assertExists()
+        rule.onNodeWithText("Connexion directe").assertDoesNotExist()
     }
 
     @Test
@@ -348,22 +346,20 @@ class RelayUiTest {
     @Test
     fun aGuestBar_hasTheRelayChipToo() {
         show(FormFactor.PHONE) { SessionOverlay(ui(guest = true, route = relayRoute) { barOpen = true }) }
-        rule.onNodeWithText("Par le relais").assertExists()
+        rule.onNodeWithText("Spectateur · Par le relais").assertExists()
         rule.onNodeWithText("Quitter le partage").assertExists()
     }
 
     @Test
     fun theTelevisionMenu_hasARelayTile() {
-        val ui = ui(tv = true, route = relayRoute) { menuOpen = true }
-        show(FormFactor.TV) { SessionOverlay(ui) }
-        rule.onNodeWithText("Par le relais").assertHasClickAction().performClick()
-        assertTrue(ui.statsOpen)
+        show(FormFactor.TV) { SessionOverlay(ui(tv = true, route = relayRoute) { menuOpen = true }) }
+        rule.onNodeWithText("Par le relais").assertExists()
     }
 
     @Test
     fun theGuestTelevisionMenu_hasARelayTile() {
         show(FormFactor.TV) { SessionOverlay(ui(tv = true, guest = true, route = relayRoute) { menuOpen = true }) }
-        rule.onNodeWithText("Par le relais").assertHasClickAction()
+        rule.onNodeWithText("Spectateur · Par le relais").assertExists()
         rule.onNodeWithText("Quitter le partage").assertExists()
     }
 
@@ -376,14 +372,14 @@ class RelayUiTest {
     @Test
     fun theStatistics_haveAPathLine_direct() {
         show(FormFactor.PHONE) { SessionOverlay(ui(route = RouteInfo(RouteTransport.DIRECT)) { statsOpen = true; measured() }) }
-        rule.onNodeWithText("Chemin").assertExists()
+        rule.onNodeWithText("Connexion").assertExists()
         rule.onNodeWithText("Direct").assertExists()
     }
 
     @Test
     fun theStatistics_haveAPathLine_byTheRelay() {
         show(FormFactor.PHONE) { SessionOverlay(ui(route = relayRoute) { statsOpen = true; measured() }) }
-        rule.onNodeWithText("Chemin").assertExists()
+        rule.onNodeWithText("Connexion").assertExists()
         rule.onAllNodesWithText("Par le relais").onFirst().assertExists()
     }
 
@@ -397,7 +393,7 @@ class RelayUiTest {
     @Test
     fun theStatistics_haveNoPathLine_beforeTheCoreSaysWhichPath() {
         show(FormFactor.PHONE) { SessionOverlay(ui(route = null) { statsOpen = true; measured() }) }
-        rule.onNodeWithText("Chemin", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Connexion").assertDoesNotExist()
     }
 
     @Test

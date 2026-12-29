@@ -27,6 +27,8 @@ Un menu naît de la commande qui l'ouvre. Un **front** de lumière à 45°, para
 
 **Une app native appelle le cœur une fois par geste**, au départ : `Front::open(…)` rend le plan (sens, départ, arrivée, durée, courbe), `front.item(…)` le retard de chaque élément. Son moteur (Core Animation, SwiftUI, Compose) anime ensuite une seule valeur, la distance `d`, avec cette courbe. Les structures sont `repr(C)` et tiennent sur la pile : l'appel par un pont ne se mesure pas. Les fonctions de pont (`apps/apple`, `apps/android/jni`) s'ajoutent avec le premier écran qui s'en sert. Linux et les téléviseurs LG, qui dessinent eux-mêmes, lisent `distance_at(ms)` à chaque image, sans pont. Windows, Admin, le client web, les installateurs et le site utilisent `mouvement.js`.
 
+L'app Android fait ce calcul en Kotlin (`apps/android/app/src/main/java/fr/leslignesclaires/kybernow/ui/cristal/Front.kt`) : ses essais tournent sans bibliothèque native. `FrontTest` le tient aux mêmes relevés que le cœur. Une règle qui change se change aux trois endroits : cœur, page web, Kotlin.
+
 ## Le front
 
 Repère de la surface : origine en haut à gauche, y vers le bas, `L` × `H` points, `c` le côté du coin coupé en bas à droite (0 sans coin coupé).

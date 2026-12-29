@@ -84,7 +84,7 @@ class AutoProfileUiTest {
         val actions = HomeActions({}, { _, p -> picked += p }, {}, {}, {}, {}, {}, {}, {}, {})
         val state = HomeState(listOf(host), "a", mapOf("a" to HostStatus(true)), emptyMap(), emptyList(), screen, decoders)
         show(FormFactor.TABLET) { HomeContent(state, actions) }
-        rule.onNodeWithText("Auto").performScrollTo().performClick()
+        rule.onNodeWithText("Auto").performClick()
         assertEquals(listOf(Profile.AUTO), picked)
     }
 

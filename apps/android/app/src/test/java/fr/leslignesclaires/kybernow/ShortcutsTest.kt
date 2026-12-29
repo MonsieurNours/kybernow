@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow
 
+import fr.leslignesclaires.kybernow.session.bar.Panel
 import android.app.Application
 import android.media.AudioDeviceInfo
 import android.view.KeyEvent
@@ -178,7 +179,7 @@ class ShortcutsTest {
     @Test
     fun barre_raccourcis_seulement_avec_un_clavier_ou_une_manette() {
         val actions = Actions()
-        val ui = session(tv = false, actions) { barOpen = true; shortcutTexts = ShortcutsFixtures.texts("session_android_seul") }
+        val ui = session(tv = false, actions) { barOpen = true; panel = Panel.CONTROLS; shortcutTexts = ShortcutsFixtures.texts("session_android_seul") }
         show(FormFactor.PHONE) { SessionOverlay(ui) }
         rule.onNodeWithText("Touches").assertExists()
         rule.onNodeWithText("Raccourcis").assertDoesNotExist()
@@ -193,7 +194,7 @@ class ShortcutsTest {
     @Test
     fun tuile_raccourcis_au_televiseur_apres_touches() {
         val actions = Actions()
-        val ui = session(tv = true, actions) { menuOpen = true; shortcutTexts = ShortcutsFixtures.texts("session_androidtv_manette") }
+        val ui = session(tv = true, actions) { menuOpen = true; panel = Panel.CONTROLS; shortcutTexts = ShortcutsFixtures.texts("session_androidtv_manette") }
         show(FormFactor.TV) { SessionOverlay(ui) }
         rule.onNodeWithText("Raccourcis").performScrollTo().performClick()
         assertEquals(1, actions.opened)
