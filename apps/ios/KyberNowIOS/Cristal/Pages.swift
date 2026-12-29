@@ -186,15 +186,13 @@ struct TouchSteps: View {
         switch layout.form {
         case .phone: page(top: titles ? 350 : 424, size: 28, text: 17, row: 3.9, width: 300 / 17).padding(.horizontal, 24 * u)
         case .tabletUp: page(top: titles ? 480 : 590, size: 34, text: 19, row: 2.85, width: 21)
-        case .tablet:
-            let p = layout.point(titles ? 424 : 544, titles ? 118 : 198)
-            beside(size: 30, text: 18, row: 2.85, width: 25).padding(.leading, p.x).padding(.top, p.y)
-        case .lying:
+        case .lying, .tablet:
             // Couché, le bloc de l'accueil rejoint le milieu, face aux étapes.
+            let small = layout.form == .lying
             Journey(layout: layout, stage: stage) {
                 JourneyTitle(steps.title, layout)
                 if let d = steps.detail { KNText(d, .body(), color: kn.muted, maxLines: 1).padding(.top, 2 * u) }
-                list(text: 15.5, row: 2.7, width: 26).padding(.top, 14 * u)
+                list(text: small ? 15.5 : 19, row: small ? 2.7 : 2.85, width: small ? 26 : 25).padding(.top, (small ? 14 : 20) * u).padding(.bottom, small ? 0 : -16 * u)
             } actions: {
                 JourneyButton(action: HomeAction(id: "cancel", title: Ecran.link("connection.cancel"), run: steps.cancel), layout: layout)
             } foot: { EmptyView() }
@@ -210,15 +208,6 @@ struct TouchSteps: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.top, layout.point(0, top).y)
-    }
-
-    private func beside(size: CGFloat, text: CGFloat, row: CGFloat, width: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            KNText(steps.title, .custom(size, weight: 640, width: 125, tracking: -0.02), wrap: .balance, maxLines: 2).accessibilityAddTraits(.isHeader)
-            if let d = steps.detail { KNText(d, .body(), color: kn.muted, maxLines: 1).padding(.top, 4 * u) }
-            list(text: text, row: row, width: width).padding(.top, 20 * u).padding(.bottom, 16 * u)
-            cancel
-        }
     }
 
     private var cancel: some View {
