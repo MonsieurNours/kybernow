@@ -150,11 +150,17 @@ struct HeroButton: View {
     }
 }
 
+extension EnvironmentValues {
+    /// Faux : une feuille est ouverte devant, Entrée est à elle.
+    @Entry var knDefaultKeys = true
+}
+
 /// Entrée déclenche le bouton principal.
 struct DefaultKey: ViewModifier {
     let on: Bool
+    @Environment(\.knDefaultKeys) private var keys
     func body(content: Content) -> some View {
-        if on { content.keyboardShortcut(.defaultAction) } else { content }
+        if on, keys { content.keyboardShortcut(.defaultAction) } else { content }
     }
 }
 
@@ -447,6 +453,12 @@ struct AccountMenu: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            #if os(iOS)
+            if accounts.accounts.isEmpty {
+                KNMenuRow(accounts.signInTitle, icon: .accounts) { act { accounts.signInMain() } }
+                KNMenuRow(Ecran.link("start.account.createAnAccount"), icon: .plus) { act { app.welcome.createAccount() } }
+            }
+            #endif
             ForEach(Array(accounts.accounts.enumerated()), id: \.element.key) { i, account in
                 VStack(alignment: .leading, spacing: 0) {
                     KNText(account.displayName, .strong(), maxLines: 1)
@@ -486,6 +498,9 @@ struct AccountInvite: View {
     private func signIn() {
         #if os(macOS)
         AppModel.shared.journey.signIn()
+        #elseif os(iOS)
+        // Se connecter, ou créer un compte : le menu du haut propose les deux.
+        AppModel.shared?.menu = .account
         #else
         AppModel.shared?.journey.signIn()
         #endif

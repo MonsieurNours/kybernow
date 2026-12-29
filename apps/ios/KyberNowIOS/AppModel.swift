@@ -66,6 +66,8 @@ final class AppModel: ObservableObject {
         didSet { UserDefaults.standard.set(appearance.rawValue, forKey: "appearance") }
     }
     /// La rubrique à ouvrir dans les réglages d'un ordinateur.
+    /// La place de l'ordinateur montré, dans la suite de l'accueil.
+    var lastIndex = 0
     /// Le bloc de cristal : né avec l'app, jamais pendant une session (docs/plongee.md).
     let stage = StageDirector()
     let titles = TitleStore()
@@ -130,7 +132,7 @@ final class AppModel: ObservableObject {
         autoTest.screen = { _ in DeviceDisplay.native() }
         // L'accueil suit l'état de ses ordinateurs ; pendant une session, rien ne le redessine.
         store.objectWillChange.sink { [weak self] _ in
-            guard let self, session == nil, consoleSession == nil else { return }
+            guard let self, HomeRules.redraws(session: session != nil, console: consoleSession != nil) else { return }
             objectWillChange.send()
         }.store(in: &bag)
         borrowed.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)

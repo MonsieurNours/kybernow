@@ -320,7 +320,7 @@ struct TouchPassword: View {
             JourneyButton(action: HomeAction(id: "connect", title: Ecran.link("home.connect"), kind: .primary, enabled: !password.isEmpty && !checking, run: save), layout: layout)
             JourneyButton(action: HomeAction(id: "code", title: t("passwordChanged.askForAccessWithA")) {
                 app.homePage = .home
-                app.add(link: Candidate(name: host.name, address: host.address, port: host.consolePort, expected: nil))
+                app.askWithCode(Candidate(name: host.name, address: host.address, port: host.consolePort, expected: host.consoleFingerprint))
             }, layout: layout)
         } foot: { EmptyView() }
     }

@@ -783,6 +783,8 @@ final class HostStore: ObservableObject {
     /// Station le connaît (« Prêté à {prénom} » sur l'accueil), relue avec le
     /// sondage ; absente sans prêt possible.
     @Published private(set) var lends: [UUID: LendView] = [:]
+    /// « Réessayer » cherche en ce moment.
+    @Published private(set) var looking: Set<UUID> = []
     /// Image de chaque ordinateur sur l'accueil.
     let imagery = HostImagery()
     private let key = "hosts"
@@ -1085,7 +1087,9 @@ final class HostStore: ObservableObject {
     /// « Réessayer » : le sondage tout de suite, y compris chez le relais (le
     /// cache de présence est passé).
     func retry(_ host: Host) async {
+        guard looking.insert(host.id).inserted else { return }
         await refresh(host, explicit: true)
+        looking.remove(host.id)
     }
 
     func refresh(_ host: Host, explicit: Bool = false) async {

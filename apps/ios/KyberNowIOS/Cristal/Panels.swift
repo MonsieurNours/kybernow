@@ -147,6 +147,15 @@ private struct AccountSheet: View {
     @Environment(\.knUnit) private var u
 
     var body: some View {
+        if accounts.accounts.isEmpty {
+            VStack(alignment: .leading, spacing: 2 * u) {
+                KNText(Ecran.link("start.accountHint.findYourComputersEverywhere"), .strong()).accessibilityAddTraits(.isHeader)
+                KNText(Ecran.link("start.accountHint.onAllYourDevicesEven"), .body(14.5), color: kn.muted)
+            }
+            .padding(EdgeInsets(top: 10 * u, leading: 14 * u, bottom: 12 * u, trailing: 14 * u)).knItem()
+            KNMenuRow(accounts.signInTitle, icon: .accounts, height: 52) { close(); accounts.signInMain() }
+            KNMenuRow(Ecran.link("start.account.createAnAccount"), icon: .plus, height: 52) { close(); app.welcome.createAccount() }
+        }
         ForEach(accounts.accounts) { account in
             VStack(alignment: .leading, spacing: 0) {
                 KNText(account.displayName, .strong(), maxLines: 1)
@@ -275,7 +284,7 @@ private struct AllTitles: View {
             VStack(spacing: 0) {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(width * u), spacing: gap * u, alignment: .bottom), count: columns), alignment: .leading, spacing: 18 * u) {
                 ForEach(Array(list.enumerated()), id: \.element.id) { i, t in
-                    GridTitle(title: t, width: width, favorite: titles.isFavorite(t, of: host.id)) { titles.open(t, host.id) } star: { titles.toggleFavorite(t, of: host.id) }
+                    GridTitle(title: t, width: width, favorite: titles.isFavorite(t, of: host.id), only: !titles.opens(host.id)) { titles.open(t, host.id) } star: { titles.toggleFavorite(t, of: host.id) }
                         .modifier(OnlySeen(on: !titles.opens(host.id)))
                         .knListItem(i, since: since)
                 }
@@ -311,6 +320,8 @@ private struct GridTitle: View {
     let title: GameTitle
     let width: CGFloat
     let favorite: Bool
+    /// Un invité voit, sans ouvrir ni mettre en favori.
+    var only = false
     let open: () -> Void
     let star: () -> Void
     @Environment(\.kn) private var kn
@@ -333,7 +344,7 @@ private struct GridTitle: View {
             .padding(.leading, 0)
         }
         .overlay(alignment: .bottomTrailing) {
-            KNPressable(action: star, radius: 9 * u, focusGap: -8) { _ in
+            if !only { KNPressable(action: star, radius: 9 * u, focusGap: -8) { _ in
                 // Pleine, elle garde son contour : la même taille que vide.
                 KNIcon(.etoile, side: KNIcon.side(for: 15) * u, color: favorite ? kn.accent : kn.muted)
                     .background { if favorite { KNIcon(.etoile, side: KNIcon.side(for: 15) * u, color: kn.accent, filled: true) } }
@@ -341,7 +352,7 @@ private struct GridTitle: View {
             }
             .offset(x: 14 * u, y: 13 * u)
             .accessibilityLabel(Text(verbatim: Ecran.link(favorite ? "titles.retirer" : "titles.mettre", ["t": title.name])))
-            .accessibilityAddTraits(favorite ? .isSelected : [])
+            .accessibilityAddTraits(favorite ? .isSelected : []) }
         }
         .accessibilityElement(children: .contain)
     }

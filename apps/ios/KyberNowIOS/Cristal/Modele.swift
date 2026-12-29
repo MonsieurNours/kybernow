@@ -83,6 +83,8 @@ extension AppModel {
 
     func add(link: Candidate? = nil) { panel = nil; if let link { journey.choose(link) } else { journey.add() } }
     func join(link: ShareJoinLink? = nil) { panel = nil; journey.join(link) }
+    /// Mot de passe changé : le code va à cet ordinateur, sans repasser par la liste.
+    func askWithCode(_ c: Candidate) { add(link: c) }
     func scan() { panel = nil; journey.scan() }
     /// Une console, par son compte puis son code.
     func addConsole() { panel = nil; menu = nil; consoles.openAccounts() }
@@ -171,7 +173,7 @@ extension AppModel {
     /// Un titre choisi : la session s'ouvre et il se lance. Ordinateur éteint :
     /// réveillé d'abord, le titre gardé jusqu'à sa réponse.
     func open(_ title: GameTitle, on id: UUID) {
-        guard session == nil, consoleSession == nil, let host = store.host(id), titles.opens(id), store.lends[id]?.isLent != true else { return }
+        guard let host = store.host(id), HomeRules.opensTitle(session: session != nil, console: consoleSession != nil, allowed: titles.opens(id), lent: store.lends[id]?.isLent == true) else { return }
         panel = nil
         guard store.status[id]?.online == false else {
             titles.planned = nil
@@ -182,7 +184,7 @@ extension AppModel {
         titles.planned = planned
         // Deux minutes, pas plus : une session ne s'ouvre jamais seule longtemps après.
         Task { [weak self] in
-            try? await Task.sleep(for: .seconds(121))
+            try? await Task.sleep(for: .seconds(HomeRules.patience + 1))
             if self?.titles.planned == planned { self?.titles.planned = nil }
         }
         if store.canWake(host) { store.wake(host) } else { Task { await retry(host) } }
@@ -191,7 +193,7 @@ extension AppModel {
     /// L'ordinateur attendu répond, ou ne répondra pas.
     func plannedTitle() {
         guard let p = titles.planned else { return }
-        if p.late { titles.planned = nil; return }
+        if HomeRules.forgets(since: p.since) { titles.planned = nil; return }
         if store.status[p.host]?.online == true {
             titles.planned = nil
             // Le temps de lire « en ligne », comme dans la maquette.
