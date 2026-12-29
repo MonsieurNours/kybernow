@@ -194,6 +194,7 @@ struct TouchVitrineBoard: View {
     let s: TouchVitrineSession
     let size: CGSize
     let insets: EdgeInsets
+    @Environment(\.dynamicTypeSize) private var type
     private var form: DrawerForm { DrawerForm(size) }
 
     var body: some View {
@@ -224,7 +225,7 @@ struct TouchVitrineBoard: View {
         .frame(width: size.width, height: size.height)
         .environment(\.panelAtEnd, s.atEnd)
         .environment(\.kn, KNPalette(dark: true, tint: s.tint))
-        .environment(\.knUnit, 16 / 15)
+        .environment(\.knUnit, 16 / 15 * min(1.4, type.knScale))
         .environment(\.sessionTouch, SessionTouch())
         .environment(\.colorScheme, .dark)
     }
@@ -233,7 +234,7 @@ struct TouchVitrineBoard: View {
         let high = form == .sheet ? 0.76 * size.height : form == .card ? size.height - 40 : size.height
         return Group {
             switch over {
-            case .root: SessionDrawer(facts: f, form: form, fills: form == .side) { _ in }.frame(maxHeight: form == .side ? .infinity : nil, alignment: .top)
+            case .root: SessionDrawer(facts: f, form: form, fills: form == .side, room: high - (form == .sheet ? 16 : 0)) { _ in }.frame(maxHeight: form == .side ? .infinity : nil, alignment: .top)
             case let .panel(v): v.environment(\.panelHeight, high - (form == .sheet ? 16 : 0))
             }
         }

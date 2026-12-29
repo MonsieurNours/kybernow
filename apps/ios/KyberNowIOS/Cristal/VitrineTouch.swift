@@ -82,11 +82,12 @@ enum TouchVitrine {
         app.stage.driver.block.pose(beam: 0, opening: 0)
         data.fill(app)
         guard let wait = pose(s.ecran, app: app, data: data) else { return false }
+        _ = KNTextLayout.cuts.take()
         app.vitrineInstant = s.instant ?? 100_000
         app.vitrineTurned = false
         app.vitrineTurned = await !turn(s.ecran)
         try? await Task.sleep(for: .milliseconds(Double(env["KYBERNOW_VITRINE_ATTENTE"] ?? "") ?? Double(wait)))
-        if let p = s.pret { FileManager.default.createFile(atPath: p, contents: app.vitrineTurned ? Data("tournee".utf8) : nil) }
+        if let p = s.pret { FileManager.default.createFile(atPath: p, contents: Data(((app.vitrineTurned ? ["tournee"] : []) + KNTextLayout.cuts.take().map { "coupe\t" + $0 }).joined(separator: "\n").utf8)) }
         return true
     }
 

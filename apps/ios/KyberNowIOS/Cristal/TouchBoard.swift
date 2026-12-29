@@ -90,7 +90,7 @@ struct TouchBoard: View {
         return KNSurface(shown: open, from: handlePlace, space: Self.space, radius: 0, gone: { session.drawerGone() }) {
             KNPage(id: session.panel, back: back) { part in
                 Group {
-                    if let part { panel(part, high - below) } else { root }
+                    if let part { panel(part, high - below) } else { root(high - below) }
                 }
                 .environment(\.sessionTouch, SessionTouch(short: form == .side && size.height < 480, back: { session.panel = nil }))
                 .environment(\.panelBare, true)
@@ -110,9 +110,9 @@ struct TouchBoard: View {
         .accessibilityAction(.escape) { session.panel == nil ? session.setBar(false) : (session.panel = nil) }
     }
 
-    private var root: some View {
+    private func root(_ high: CGFloat) -> some View {
         TimelineView(.animation(minimumInterval: 1, paused: !session.recordingActive && !session.isBorrower)) { time in
-            SessionDrawer(facts: session.drawerFacts(at: time.date), form: form, fills: form == .side) { session.act($0) }
+            SessionDrawer(facts: session.drawerFacts(at: time.date), form: form, fills: form == .side, room: high) { session.act($0) }
         }
         .frame(maxHeight: form == .side ? .infinity : nil, alignment: .top)
     }

@@ -76,6 +76,16 @@ final class KNFonts: @unchecked Sendable {
     }
 }
 
+#if DEBUG
+final class KNCuts: @unchecked Sendable {
+    private let lock = NSLock()
+    private var all: Set<String> = []
+    func add(_ s: String) { lock.withLock { _ = all.insert(s) } }
+    /// Ceux vus depuis la dernière fois.
+    func take() -> [String] { lock.withLock { defer { all = [] }; return all.sorted() } }
+}
+#endif
+
 /// Un texte mis en lignes.
 struct KNTextLayout {
     enum Wrap { case none, plain, balance, pretty }
@@ -90,6 +100,12 @@ struct KNTextLayout {
     let lineHeight: CGFloat
     /// De la tête de la ligne à sa ligne de base.
     let baseline: CGFloat
+    #if DEBUG
+    /// Un mot manque à la fin : « … ».
+    private(set) var isCut = false
+    /// Vitrine : les textes dessinés coupés, pour l'essai « jamais un mot coupé ».
+    static let cuts = KNCuts()
+    #endif
 
     init(_ string: NSAttributedString, style: KNStyle, width available: CGFloat?, wrap: Wrap, maxLines: Int?) {
         lineHeight = style.line
@@ -105,6 +121,9 @@ struct KNTextLayout {
         if wrap == .none || available == nil || (!hasBreak && full <= available! + 0.5) {
             if wrap == .none, let w = available, full > w + 0.5, let cut = Self.truncated(whole, string, w) {
                 out = [Line(ct: cut, width: CTLineGetTypographicBounds(cut, nil, nil, nil))]
+                #if DEBUG
+                isCut = true
+                #endif
             } else if hasBreak {
                 out = Self.breaks(string, width: 1e6).map { Self.line(string, $0) }
             } else {
@@ -127,6 +146,9 @@ struct KNTextLayout {
                 let l = CTLineCreateWithAttributedString(rest)
                 let cut = Self.truncated(l, rest, w) ?? l
                 out = kept + [Line(ct: cut, width: CTLineGetTypographicBounds(cut, nil, nil, nil))]
+                #if DEBUG
+                isCut = true
+                #endif
             } else {
                 out = ranges.map { Self.line(string, $0) }
             }
@@ -285,6 +307,9 @@ struct KNText: View {
         KNTextSizing(string: text, style: s, wrap: wrap, maxLines: maxLines) {
             Canvas(opaque: false, rendersAsynchronously: false) { ctx, size in
                 let l = KNTextLayout(text, style: s, width: size.width - 2 * KNTextSizing.bleed + 0.5, wrap: wrap, maxLines: maxLines)
+                #if DEBUG
+                if l.isCut { KNTextLayout.cuts.add(text.string) }
+                #endif
                 let c = (color ?? kn.text).resolve(in: ctx.environment).cgColor
                 ctx.withCGContext { cg in
                     // La toile déborde d'une marge : une lettre penchée ou un jambage n'est pas coupé.
