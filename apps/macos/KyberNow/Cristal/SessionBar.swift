@@ -71,11 +71,20 @@ enum SessionInk {
 /// l'image floue dessous. Le flou du système éteint et éclaircit ce qu'il
 /// montre (mesuré : 23 + 0,54 × l'image) ; l'encre est corrigée d'autant, pour
 /// la même couleur que les maquettes sur une image claire, sombre ou vive.
+///
+/// Sur Mac, jamais de flou : macOS le referait à chaque image du flux, jusqu'à 160 fois par
+/// seconde, et deux écrans se sont bloqués avec une telle surface par-dessus la vidéo (le
+/// 3 novembre et le 29 décembre 2026). La même encre à la même densité, sans le flou.
 struct SessionGlass<S: Shape>: View {
     let shape: S
     let density: Double
     @Environment(\.sessionFlat) private var flat
     @Environment(\.sessionStill) private var still
+    #if os(macOS)
+    private static var blurs: Bool { false }
+    #else
+    private static var blurs: Bool { true }
+    #endif
 
     var body: some View {
         let through = (1 - density) / 0.54
@@ -93,7 +102,7 @@ struct SessionGlass<S: Shape>: View {
             if flat {
                 // Sans flou, ce qui est écrit dessous gênerait la lecture.
                 shape.fill(KN.color(KN.Fixed.sessionGlass, max(density, 0.97)))
-            } else if still {
+            } else if still || !Self.blurs {
                 shape.fill(KN.color(KN.Fixed.sessionGlass, density))
             } else {
                 shape.fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
