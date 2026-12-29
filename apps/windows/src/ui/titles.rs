@@ -98,8 +98,12 @@ impl UiEvents {
         }
     }
 
-    /// L'avis du titre, s'il y a quelque chose à en dire ; vrai s'il a pris la place de celui de l'arrivée.
+    /// L'avis du titre, s'il y a quelque chose à en dire ; vrai s'il prend la place de celui de l'arrivée. Une autre app
+    /// est devant : il attend que la session y revienne (`front`).
     pub(super) fn title_notice(&self) -> bool {
+        if !crate::shell::app_in_front() {
+            return self.title_text.locked().is_some();
+        }
         let Some(Said { text, problem }) = self.title_text.locked().take() else { return false };
         let (app, id) = (self.app.clone(), self.id.clone());
         let _ = self.app.run_on_main_thread(move || {
