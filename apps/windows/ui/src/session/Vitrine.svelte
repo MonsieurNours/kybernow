@@ -61,7 +61,7 @@
   />
 {/snippet}
 
-<div class="sc-app" data-d={demo.touch ? (innerWidth < 600 ? 'debout' : 'telephone') : demo.narrow ? 'etroit' : 'bureau'} class:fini={demo.ended}>
+<div class="sc-app" style:--pc={demo.touch ? (innerWidth < 600 ? Math.min : Math.max)(innerWidth / 1280, innerHeight / 800) : 1} data-d={demo.touch ? (innerWidth < 600 ? 'debout' : 'telephone') : demo.narrow ? 'etroit' : 'bureau'} class:fini={demo.ended}>
   <div class="sc-vue">{#if bright}{@html html}{:else}<img src={picture} alt="" />{/if}</div>
   {#if !alone}{@render session()}{/if}
 </div>
@@ -77,7 +77,7 @@
     font: 400 16px/1.45 Archivo, sans-serif;
   }
   .sc-app :global(.sc-pc) {
-    transform: translate(-50%, -50%);
+    transform: scale(var(--pc, 1)) translate(-50%, -50%);
   }
   /* Comme les maquettes : leurs textes d'exemple n'ont pas les marges du navigateur. */
   :global(:where(.sc-pc) :where(h1, h2, p, ul)) {
