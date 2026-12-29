@@ -2,7 +2,7 @@
 
 [English](dualsense.en.md) · Français
 
-Fonction 5 de la 0.90 : la manette de l'appareil se comporte dans les jeux de l'ordinateur comme si elle y était branchée. **Écrit et essayé sans manette ; pas encore essayé avec une vraie DualSense, ni dans un jeu** (« Reste à essayer »).
+Fonction 5 de la 0.90 : la manette de l'appareil se comporte dans les jeux de l'ordinateur comme si elle y était branchée. **Écrit et essayé sans manette, sous Linux jusqu'au pilote du noyau et à SDL ; pas encore essayé avec une vraie DualSense, ni dans un jeu** (« Reste à essayer »).
 
 Aucun réglage n'est nécessaire. En session, « Manette vue par les jeux : Auto, DualSense, Xbox » change ce que voient les jeux ; la manette se reconnecte un instant.
 
@@ -70,7 +70,7 @@ Chaque message porte un état entier : le suivant rattrape un perdu.
 | **App 0.13.5** | comme avant | l'app ignore l'annonce (une ligne au journal) ; comme avant |
 | **App 0.90** | aucune annonce : rien de nouveau ne part | tout |
 
-Rien n'est envoyé sans annonce parce qu'une Station 0.13.5 s'arrête sur un bouton de manette inconnu.
+Rien n'est envoyé sans annonce parce qu'une Station 0.13.5 s'arrête sur un bouton de manette inconnu. Dans l'autre sens aussi : les effets n'arrivent qu'après `Caps`, qu'une app 0.13.5 n'envoie pas. Linux donne une couleur à la manette dès sa création, avant tout jeu ; elle est gardée et part avec la réponse à `Caps`.
 
 **Droits.** Un invité sans les manettes n'envoie ni ne reçoit rien de tout cela. Session derrière une autre, menu ouvert, appareil parti : doigts levés, rotation arrêtée, gâchettes et lumière rendues à la manette. Un mouvement ne compte pas comme une présence ([sessions-inactives.md](sessions-inactives.md)) : une manette posée sur une table mesure toujours quelque chose. Un doigt ou un clic, si.
 
@@ -98,7 +98,11 @@ Avec un flux à part, une touche n'attend pas plus qu'avant, et moins quand le r
 ## Stations
 
 - **Commun** (`kynput/src/dualsense.rs`, correctif `0098`) : le rapport d'entrée d'une DualSense en USB, ses rapports de fonction, la lecture de ses rapports de sortie. Le calibrage annoncé est neutre : la mesure est exacte pour qui l'applique (Linux, SDL, Steam) comme pour qui l'ignore. L'horloge des capteurs suit celle de l'appareil, pas l'arrivée des paquets.
-- **Linux** (`0016`) : uhid et le pilote `hid-playstation` du noyau.
+- **Linux** (`0016`) : uhid et le pilote `hid-playstation` du noyau. Essayé le 29/12/2026 (Ubuntu 24.04, noyau 6.8, sans réseau) :
+  - noyau (`evdev`) : 90 °/s et 1 g relus exacts, pavé à deux doigts, clic, batterie. Entre l'arrivée d'une touche dans la Station et sa lecture par un programme : médiane 0,15 ms, 95 % 0,27 ms sans mouvements ; 0,08 et 0,13 ms avec 250 mouvements par seconde ;
+  - SDL 3, par `hidraw` : capteurs, pavé, clic, touches, et le retour jusqu'à l'app de la lumière, d'un effet de gâchette et d'une vibration ;
+  - SDL 2 (2.30.0 et 2.32.8) ne voit pas le `hidraw` d'une manette USB virtuelle et passe par `evdev` : touches et vibrations, capteurs avec la 2.32, ni pavé, ni lumière, ni gâchettes. Un jeu qui embarque un vieux SDL en reste là ;
+  - la manette annonce maintenant la version HID d'une vraie (1.11). Avec l'ancienne, SDL 2 se trompait d'ordre de boutons : croix arrivait comme carré, déjà en 0.13.5.
 - **Mac** (`0021`) : l'aide « KyberNow Manettes » ne change pas ; elle rendait déjà les rapports de sortie. GameController, SDL et Steam lisent les rapports d'une vraie DualSense. **À vérifier** : que GameController donne capteurs et gâchettes pour une manette virtuelle (il n'y annonce pas de vibrations, [station-macos.md](station-macos.md)).
 - **Windows** (`0098`) : la DualShock 4 de ViGEmBus reçoit le rapport complet (ViGEmBus 1.17 et après ; plus ancien, le rapport court comme avant), et sa lumière revient. Le pilote oublie un rapport arrivé sans lecture en attente : un bouton ou un doigt est maintenant réessayé, pendant 3 ms au plus.
 
@@ -117,7 +121,7 @@ ViGEmBus reste dans tous les cas, et le choix « Xbox » ramène en arrière. Au
 
 ## Reste à essayer
 
-Avec une vraie DualSense, en USB puis en Bluetooth :
+Avec une vraie DualSense, en USB puis en Bluetooth. Steam n'a été essayé nulle part.
 
 1. Station Linux, Mac, puis Windows : la manette est reconnue dans Steam (« Tester la manette ») ; gyroscope, pavé, clic du pavé et batterie y répondent.
 2. Un jeu qui a des effets de gâchettes : elles durcissent, la lumière change, et tout se relâche en quittant la session.
