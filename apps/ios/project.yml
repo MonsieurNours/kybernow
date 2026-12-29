@@ -172,7 +172,7 @@ targets:
       - path: ../macos/KyberNow/Cristal/Titles.swift
       - path: ../macos/KyberNow/Cristal/Vitrine.swift
       # Icône « A Tuile » (Icon Composer) : la même que le Mac, déclinée par iOS.
-      - path: ../macos/KyberNow/AppIcon.icon
+      - path: ../../brand/v3/produits/icones-app/apple/AppIcon.icon
         type: file
         buildPhase: resources
     dependencies:

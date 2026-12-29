@@ -7,7 +7,9 @@
 #   apps/ios/scripts/sideload.sh --team ABCDE12345 --full --device "iPad de Léa"
 #
 #   --team ID      identifiant d'équipe de votre compte Apple (Xcode › Réglages › Comptes)
-#   --bundle ID    identifiant de l'app (défaut : kybernow.<équipe>)
+#   --bundle ID    identifiant de l'app (défaut : kybernow.<équipe>) ; terminé par
+#                  « .essai », une app d'essai à côté de l'autre : son nom, ses
+#                  ordinateurs et ses comptes à elle, sans les liens kybernow://
 #   --full         compte payant : garde iCloud et le Trousseau partagé (« Depuis
 #                  votre Mac », avec une app Mac signée par la même équipe) ; sans
 #                  lui, l'app s'installe avec un compte gratuit, sans ces deux-là
@@ -25,7 +27,7 @@ while [ $# -gt 0 ]; do
         --full) FULL=1; shift ;;
         --device) DEVICE="$2"; shift 2 ;;
         --version) VERSION="$2"; shift 2 ;;
-        -h|--help) sed -n 2,16p "$0"; exit 0 ;;
+        -h|--help) sed -n 2,17p "$0"; exit 0 ;;
         *) echo "Option inconnue : $1 (voir --help)" >&2; exit 1 ;;
     esac
 done
@@ -68,8 +70,8 @@ s = open(src).read()
 s = s.replace("name: KyberNowIOS\n", "name: KyberNowIOSSideload\n", 1)
 # Quelle que soit l'équipe du projet (scripts/identite.sh) : la vôtre.
 s = re.sub(r"DEVELOPMENT_TEAM: \S+", f"DEVELOPMENT_TEAM: {team}", s)
-s = s.replace("fr.leslignesclaires.KyberKit", f"{bundle}.kyberkit")
 s = s.replace("fr.leslignesclaires.kybernow", bundle)
+s = s.replace("fr.leslignesclaires.KyberKit", f"{bundle}.kyberkit")
 # Info.plist et droits écrits à part : le projet de l'app reste intact.
 s = s.replace("      - path: KyberNowIOS\n", "      - path: KyberNowIOS\n        excludes: [Info.plist, KyberNowIOS.entitlements]\n", 1)
 s = s.replace("path: KyberNowIOS/Info.plist", "path: build/sideload/KyberNowIOS-Info.plist")
@@ -77,6 +79,10 @@ s = s.replace("path: KyberNowIOS/KyberNowIOS.entitlements", "path: build/sideloa
 # Signature automatique partout : Xcode crée le profil pour votre équipe
 # (le projet d'origine signe le Debug avec un profil propre à l'auteur).
 s = re.sub(r"\n      configs:\n(?:        .*\n)+", "\n", s)
+if bundle.endswith(".essai"):
+    # À côté de l'app de tous les jours : un autre nom, et les liens restent à l'autre.
+    s = re.sub(r"CFBundleDisplayName: .*", "CFBundleDisplayName: KyberNow essai", s)
+    s = re.sub(r"\n        CFBundleURLTypes:\n(?:          .*\n)+", "\n", s)
 if not full:
     # Compte gratuit : ni iCloud, ni Trousseau partagé.
     s = re.sub(r"\n    entitlements:\n(?:      .*\n)+", "\n", s)
