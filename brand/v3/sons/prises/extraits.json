@@ -1,34 +1,4 @@
 {
- "ongle-1": [
-  "verre-ongle-201",
-  2.2,
-  0.12
- ],
- "ongle-2": [
-  "verre-ongle-201",
-  1.23,
-  0.12
- ],
- "ongle-3": [
-  "verre-ongle-201",
-  0.8,
-  0.12
- ],
- "doigt-verre-1": [
-  "verre-doigt-304",
-  3.49,
-  0.3
- ],
- "doigt-verre-2": [
-  "verre-doigt-304",
-  4.29,
-  0.3
- ],
- "clap-verre": [
-  "verre-clap-305",
-  1.49,
-  0.35
- ],
  "coupe-2": [
   "cristal-coupe-403",
   0,
@@ -59,31 +29,6 @@
   0.11,
   0.3
  ],
- "toc-platre-1": [
-  "platre-toc-308",
-  1.04,
-  0.3
- ],
- "toc-platre-2": [
-  "platre-toc-308",
-  0.07,
-  0.3
- ],
- "doigt-platre-1": [
-  "platre-doigt-306",
-  2.26,
-  0.12
- ],
- "doigt-platre-2": [
-  "platre-doigt-306",
-  2.96,
-  0.12
- ],
- "clap-platre": [
-  "platre-clap-310",
-  0.47,
-  0.2
- ],
  "paume-1": [
   "platre-paume-309",
   4.71,
@@ -97,11 +42,6 @@
  "interrupteur-1": [
   "interrupteur-312",
   4.35,
-  0.2
- ],
- "interrupteur-2": [
-  "interrupteur-312",
-  3.07,
   0.2
  ],
  "cle-1": [

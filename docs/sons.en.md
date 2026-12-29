@@ -2,16 +2,11 @@
 
 English · [Français](sons.md)
 
-> **A proposal, awaiting the author's approval. No app plays these sounds yet.** The author first picks a family, or a mix, on the listening page [`brand/v3/sons/ecoute.html`](../brand/v3/sons/ecoute.html).
+> **On 29/12/2026 the author chose the “Atelier” (Workshop) family, with sounds on by default.** No app plays them yet.
 
-Eight short sounds from a single family: a block of crystal set in plaster. They start from gestures on real materials (thick glass, plaster, wood, brass, a breath of air), cut, tuned and balanced by [`brand/v3/sons/sons.py`](../brand/v3/sons/sons.py). Where they come from, the model that produced them and its licence: [`RECETTE.md`](../brand/v3/sons/prises/RECETTE.md) (in French).
+Eight short sounds from a single family: a block of crystal set in plaster. They start from gestures on real materials (thick glass, plaster, wood, brass, a breath of air), cut, tuned and balanced by [`brand/v3/sons/sons.py`](../brand/v3/sons/sons.py). Where they come from, the model that produced them and its licence: [`RECETTE.md`](../brand/v3/sons/prises/RECETTE.md) (in French). The contact is plaster or wood, the light is crystal, with a touch of brass.
 
-| Family | Materials |
-|---|---|
-| Cristal (Crystal) | Thick glass, touched and rubbed |
-| Plâtre (Plaster) | Plaster set down and slid, a breath of air |
-| Atelier (Workshop) | Crystal and plaster, with a little wood and brass |
-| Synthèse (Synthesis) | No recordings: the first version, entirely computed, kept for comparison |
+Apps take the files from [`brand/v3/produits/sons`](../brand/v3/produits/sons), as WAV or FLAC.
 
 File names: `pass` (Crossing), `back` (Return), `knock` (Knock knock), `key` (Key), `notch` (Notch), `lamp` (Lamp), `clap` (Clapperboard), `snag` (Snag).
 
@@ -32,7 +27,7 @@ A sound always goes with something written on screen. It is never the only way t
 
 ## Rules
 
-1. **The setting.** “Interface sounds”, under General, with “You can turn them off at any time.” It applies to this device and does not sync. Off by default, as in the plan and the mockup.
+1. **The setting.** “Interface sounds”, under General, with “You can turn them off at any time.” It applies to this device and does not sync. **On by default**, on a new install and after an update. The plan and the mockup said the opposite: this decision replaces them.
 2. **Silence during a session**, except Knock knock, 12 dB lower. Crossing is the last sound before the session, Return the first one after it.
 3. **Microphone on: no sound at all**, Knock knock included. The request is shown, and vibrates if the device can.
 4. **Never two at once.** A new sound cuts the previous one with an 8 ms fade. Notch does not cut the others: it stays silent. It never repeats within 60 ms.
@@ -73,7 +68,7 @@ Vibration follows its own setting: it stays when sounds are off.
 | Browser | Web Audio, `latencyHint: 'interactive'`, resumed on the first click | Before that click the browser holds sound back: stay silent |
 | Station icon | The notification's sound: `UNNotificationSound` on Mac, `PlaySoundW` and a silent notification on Windows, `sound-file` on Linux | Only Knock knock, and only with no session open |
 
-A family's eight WAV files weigh about 0.9 MB, and 0.2 MB as FLAC. Pages and Android read FLAC; the others take WAV. No MP3 or AAC: they add silence at the start.
+The eight WAV files weigh about 0.9 MB, and 0.2 MB as FLAC. Pages and Android read FLAC; the others take WAV. No MP3 or AAC: they add silence at the start.
 
 ## Durations and levels
 
@@ -91,7 +86,7 @@ A file starts on the contact, with no silence. The second peak of Crossing comes
 ## Rebuilding the sounds
 
 ```sh
-python3 brand/v3/sons/sons.py            # sounds, measurements and listening page (numpy, ffmpeg)
+python3 brand/v3/sons/sons.py            # sounds and measurements (numpy, ffmpeg)
 python3 brand/v3/sons/sons.py --verifie  # recompute and compare with the fingerprints
 ```
 
@@ -99,11 +94,9 @@ The takes are in the repository and the seeds are fixed. Another numpy version m
 
 ## To be decided
 
-1. **The family**, or one sound from one and one from another.
-2. **Clapperboard.** A recording always starts during a session, so rule 2 would silence it every time. Proposal: play it like Knock knock, 12 dB lower, once, since the person has just asked for it. It would not be in the video.
-3. **Off by default?** That is what the plan says. If so, the welcome screens could offer them once.
-4. **The KyberNow Link OS startup sound** is older and has a different character. Keep it, or remake it in the chosen family.
+1. **Clapperboard.** A recording always starts during a session, so rule 2 would silence it every time. Proposal: play it like Knock knock, 12 dB lower, once, since the person has just asked for it. It would not be in the video.
+2. **The KyberNow Link OS startup sound** is older and has a different character. Keep it, or remake it in the Atelier family.
 
 ## Next
 
-Once the family is chosen, its eight files go into `brand/v3/produits/sons`, fingerprinted like the images, and the other families are removed along with their takes. Each app wires them in its own batch, with a test on a real device.
+Each app wires the sounds in its own batch, with a test on a real device.

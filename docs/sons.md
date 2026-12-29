@@ -2,16 +2,11 @@
 
 [English](sons.en.md) · Français
 
-> **Proposition, à valider par l'auteur. Aucune app ne joue encore ces sons.** Il choisit d'abord une famille, ou un mélange, sur la page d'écoute [`brand/v3/sons/ecoute.html`](../brand/v3/sons/ecoute.html).
+> **L'auteur a choisi la famille « Atelier » le 29/12/2026, et des sons actifs d'office.** Aucune app ne les joue encore.
 
-Huit sons courts, d'une seule famille : un bloc de cristal posé dans du plâtre. Ils partent de gestes sur de vraies matières (verre épais, plâtre, bois, laiton, un souffle d'air), coupés, accordés et dosés par [`brand/v3/sons/sons.py`](../brand/v3/sons/sons.py). Leur provenance, le modèle qui les a produits et sa licence : [`RECETTE.md`](../brand/v3/sons/prises/RECETTE.md).
+Huit sons courts, d'une seule famille : un bloc de cristal posé dans du plâtre. Ils partent de gestes sur de vraies matières (verre épais, plâtre, bois, laiton, un souffle d'air), coupés, accordés et dosés par [`brand/v3/sons/sons.py`](../brand/v3/sons/sons.py). Leur provenance, le modèle qui les a produits et sa licence : [`RECETTE.md`](../brand/v3/sons/prises/RECETTE.md). Le contact est en plâtre ou en bois, la lumière en cristal, avec une pointe de laiton.
 
-| Famille | Matières |
-|---|---|
-| Cristal | Du verre épais que l'on touche et que l'on frotte |
-| Plâtre | Du plâtre que l'on pose et que l'on fait glisser, un souffle d'air |
-| Atelier | Le cristal et le plâtre, avec un peu de bois et de laiton |
-| Synthèse | Aucune prise : la première version, entièrement calculée, gardée pour comparer |
+Les apps prennent les fichiers dans [`brand/v3/produits/sons`](../brand/v3/produits/sons), en WAV ou en FLAC : `pass` (Passage), `back` (Retour), `knock` (Toc toc), `key` (Clé), `notch` (Cran), `lamp` (Lampe), `clap` (Clap), `snag` (Accroc).
 
 ## Qui joue quoi
 
@@ -30,7 +25,7 @@ Un son accompagne toujours quelque chose d'écrit à l'écran. Il n'est jamais l
 
 ## Règles
 
-1. **Le réglage.** « Sons de l'interface », dans Général, avec « Vous pouvez les couper à tout moment. » Il vaut pour cet appareil et ne se synchronise pas. Coupé d'office, comme dans le plan et la maquette.
+1. **Le réglage.** « Sons de l'interface », dans Général, avec « Vous pouvez les couper à tout moment. » Il vaut pour cet appareil et ne se synchronise pas. **Allumé d'office**, à l'installation comme après une mise à jour. Le plan et la maquette disaient le contraire : ce choix les remplace.
 2. **Pendant une session, silence**, sauf Toc toc, 12 dB plus bas. Passage est le dernier son avant la session, Retour le premier après.
 3. **Micro allumé : aucun son**, Toc toc compris. La demande s'affiche, et vibre si l'appareil le peut.
 4. **Jamais deux à la fois.** Un nouveau son coupe l'ancien par un fondu de 8 ms. Cran ne coupe pas les autres : il se tait. Il ne se répète pas à moins de 60 ms.
@@ -71,7 +66,7 @@ La vibration suit son propre réglage : elle reste quand les sons sont coupés.
 | Navigateur | Web Audio, `latencyHint: 'interactive'`, réveillé au premier clic | Avant ce clic, le navigateur retient le son : se taire |
 | Icône de la Station | Le son de la notification : `UNNotificationSound` sur Mac, `PlaySoundW` et notification muette sous Windows, `sound-file` sous Linux | Seulement Toc toc, et aucune session ouverte |
 
-Les huit WAV d'une famille pèsent environ 0,9 Mo, et 0,2 Mo en FLAC. Les pages et Android lisent le FLAC ; les autres prennent le WAV. Pas de MP3 ni d'AAC : ils ajoutent un silence au début.
+Les huit WAV pèsent environ 0,9 Mo, et 0,2 Mo en FLAC. Les pages et Android lisent le FLAC ; les autres prennent le WAV. Pas de MP3 ni d'AAC : ils ajoutent un silence au début.
 
 ## Durées et niveaux
 
@@ -89,7 +84,7 @@ Un fichier commence par le contact, sans silence. Passage a son second sommet ve
 ## Refaire les sons
 
 ```sh
-python3 brand/v3/sons/sons.py            # sons, mesures et page d'écoute (numpy, ffmpeg)
+python3 brand/v3/sons/sons.py            # sons et mesures (numpy, ffmpeg)
 python3 brand/v3/sons/sons.py --verifie  # recalcule et compare aux empreintes
 ```
 
@@ -97,11 +92,9 @@ Les prises sont dans le dépôt et les graines sont fixes. Une autre version de 
 
 ## À trancher
 
-1. **La famille**, ou un son de l'une et un son de l'autre.
-2. **Clap.** Un enregistrement commence toujours pendant une session, et la règle 2 le ferait taire à chaque fois. Proposition : le jouer comme Toc toc, 12 dB plus bas, une seule fois, puisque la personne vient de le demander. Il ne serait pas dans la vidéo.
-3. **Coupés d'office ?** C'est ce que dit le plan. Dans ce cas, l'accueil pourrait les proposer une fois.
-4. **Le son d'allumage de KyberNow Link OS** est plus ancien et d'un autre caractère. Le garder, ou le refaire dans la famille choisie.
+1. **Clap.** Un enregistrement commence toujours pendant une session, et la règle 2 le ferait taire à chaque fois. Proposition : le jouer comme Toc toc, 12 dB plus bas, une seule fois, puisque la personne vient de le demander. Il ne serait pas dans la vidéo.
+2. **Le son d'allumage de KyberNow Link OS** est plus ancien et d'un autre caractère. Le garder, ou le refaire dans la famille « Atelier ».
 
 ## Ensuite
 
-Une fois la famille choisie, ses huit fichiers vont dans `brand/v3/produits/sons`, sous empreinte comme les images, et les autres familles s'en vont avec leurs prises. Chaque app les branche dans son propre lot, avec un essai sur un vrai appareil.
+Chaque app branche les sons dans son propre lot, avec un essai sur un vrai appareil.
