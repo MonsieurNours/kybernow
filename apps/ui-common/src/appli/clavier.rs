@@ -1,7 +1,7 @@
 //! Le clavier à l'écran d'une télé et d'une console portable, pour un champ d'un parcours : OK sur le champ l'ouvre, la croix
 //! va de touche en touche, X efface, Y passe en majuscule, Start valide. Un vrai clavier marche aussi.
 
-use super::{Event, Key, Ui};
+use super::{Event, Key, Mode, Ui};
 use crate::cristal::{Html, Id, NONE, Window};
 use crate::html;
 use crate::vues::boitier::{self as vue, Keyboard};
@@ -50,13 +50,18 @@ pub struct Typing {
 }
 
 impl Ui {
+    /// La page montrée a des champs : un parcours, une feuille des consoles, une fenêtre du prêt.
+    pub(super) fn has_fields(&self) -> bool {
+        self.on_sheet() || self.top().is_none() && matches!(self.mode, Mode::Journey | Mode::Lend)
+    }
     /// Ouvre le clavier pour ce champ, avec ce qui y est déjà.
     pub(super) fn type_in(&mut self, field: &str, win: &Window) {
-        let n = win.focused();
+        let n = win.find(&format!("[data-ch=\"{field}\"]"));
         let text = self.step_value(field);
         let title = win.dom.nodes.get(n).and_then(|n| n.attr("data-nom")).unwrap_or("").to_string();
-        let secret = field == "p";
-        let keys = Keyboard { title, text, secret, hidden: false, symbols: field == "adr", max: 400, ..Keyboard::default() };
+        let secret = matches!(field, "p" | "mdp");
+        let digits = field.starts_with("code");
+        let keys = Keyboard { title, text, secret, hidden: false, symbols: field == "adr", digits, max: if digits && self.on_sheet() && field == "code" { 8 } else if digits { 6 } else { 400 }, ..Keyboard::default() };
         let first = vue::keys(&keys)[0].chars().next().unwrap_or('a');
         self.typing = Some(Typing { field: field.into(), keys, since: self.now });
         self.want = Some(format!(".kb [data-id=\"k-{first}\"]"));
@@ -66,7 +71,7 @@ impl Ui {
     pub(super) fn typing_html(&self) -> Option<Html> {
         let t = self.typing.as_ref()?;
         let p = self.pad.unwrap_or_default();
-        Some(html!("<div class=\"sf-c\" data-scene=\"tv\"><div class=\"sf-v\" data-mouv=\"voile\" data-t=\"{}\"></div><div class=\"sf dia kb\" data-mouv=\"ouvre\" data-t=\"{}\" data-items=\"none\">{}</div></div>", t.since, t.since, vue::keyboard(&t.keys, p)))
+        Some(html!("<div class=\"sf-c\" data-scene=\"tv\"><div class=\"sf-v\" data-mouv=\"voile\" data-t=\"{}\"></div><div class=\"sf dia kb {}\" data-mouv=\"ouvre\" data-t=\"{}\" data-items=\"none\">{}</div></div>", t.since, if t.keys.digits { "court" } else { "" }, t.since, vue::keyboard(&t.keys, p)))
     }
 
     /// X, Y et Start, clavier ouvert. Vrai : le bouton était pour lui.

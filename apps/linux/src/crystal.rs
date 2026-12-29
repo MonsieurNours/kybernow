@@ -7,14 +7,14 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use kybernow_rules::steps::Stage;
-use kybernow_ui::appli::{Entry, Event, Key, Machine, Mode, Order, Titles, Ui, World};
+use kybernow_ui::appli::{ConsoleAsk, Entry, Event, Key, Machine, Mode, Order, Titles, Ui, World};
 use kybernow_ui::cristal::{Window, set_picture};
 use kybernow_ui::textes::{tx, txv};
 use kybernow_ui::vues::accueil::{Banner, Command, Computer, State, Title};
 use kybernow_ui::vues::avis::{Notice, Row};
 use kybernow_ui::vues::manette::Pad;
 use kybernow_ui::vues::parcours::{Form, View};
-use kybernow_ui::vues::Place;
+use kybernow_ui::vues::{Place, Tint};
 
 use crate::app::{Action, App, HostError, Layout, LendState, Nav, Online, Phase, Screen, Section, SessionId, SessionUi, Target};
 use crate::i18n::tr;
@@ -47,19 +47,20 @@ pub struct Crystal {
     walking: bool,
     /// KyberNow Link OS : ce que le boîtier montre.
     boxed: Option<kybernow_ui::appli::boitier::Now>,
+    ps: crate::crystal_ps::Seen,
+    pub(crate) lend: crate::crystal_lend::Flow,
+    pub live: crate::crystal_session::Flow,
+    settings: crate::crystal_settings::Seen,
+    pads: crate::crystal_pads::Seen,
 }
 
 /// Le nouvel écran a-t-il de quoi montrer ce que l'app montre ? Le reste garde son dessin en attendant sa refonte.
 pub fn owns(app: &App, session: Option<&SessionUi>) -> bool {
     match session {
-        Some(s) => s.console.is_none() && (stage(s).is_some() || matches!(s.phase, Phase::Ending) || matches!(s.phase, Phase::Ended { error: Some(_) })),
-        None => app.screen == Screen::Home || crate::crystal_os::page(app).is_some() || crate::crystal_steps::page(app).is_some(),
+        Some(s) if s.console.is_some() => crate::crystal_ps::owns(s),
+        Some(s) => stage(s).is_some() || matches!(s.phase, Phase::Ending) || matches!(s.phase, Phase::Ended { error: Some(_) }),
+        None => app.screen == Screen::Home || crate::crystal_os::page(app).is_some() || crate::crystal_steps::page(app).is_some() || crate::crystal_ps::open(app) || crate::crystal_lend::open(app) || crate::crystal_settings::open(app) || crate::crystal_pads::open(app),
     }
-}
-
-/// Une fenêtre de l'ancien dessin est ouverte par-dessus l'accueil (le test du profil Auto) : elle prend les gestes.
-pub fn covered(app: &App) -> bool {
-    app.autotest.is_some()
 }
 
 /// Ce qui attend une réponse par-dessus l'accueil.
@@ -70,6 +71,12 @@ fn notice(app: &App) -> Option<Notice> {
             crate::app::Confirm::Force { kind: crate::app::StationKind::Update, .. } => Notice::Busy { title },
             _ => Notice::Question { title, text, acts: vec![command("oui", yes, true), command("ferme", tx("link.start.common.cancel"), false)] },
         });
+    }
+    if let Some(n) = journal(app) { return Some(n) }
+    if let Some(h) = app.admin_code.as_deref().and_then(|id| app.store.host(id)) {
+        let url = kybernow_rules::address::admin_url(&h.address, h.port);
+        let text = tr("Scannez ce QR code avec votre téléphone, sur le même réseau. Admin demande son mot de passe.", "Scan this QR code with your phone, on the same network. Admin asks for its password.");
+        return Some(Notice::Scan { title: tr("Ouvrir Admin", "Open Admin").into(), text: text.into(), qr: crate::crystal_steps::qr(&url).unwrap_or_default(), acts: vec![command("ferme", crate::journal::done(), true)] });
     }
     if let Some(n) = &app.station_notice {
         let rows = n
@@ -95,11 +102,33 @@ fn notice(app: &App) -> Option<Notice> {
     app.welcome.away.as_ref().map(|a| Notice::Away { name: a.name.clone() })
 }
 
+/// L'envoi du journal, partout sauf dans la page de la télé, qui le montre elle-même.
+fn journal(app: &App) -> Option<Notice> {
+    use crate::journal::JournalStep as J;
+    let step = app.journal.as_ref().filter(|_| !crate::crystal_app::log_in_page(app))?;
+    let title = crate::journal::title().to_string();
+    if let J::Qr { url } = step {
+        return Some(Notice::Scan { title, text: format!("{} {}", step.text(), crate::journal::encrypted_note()), qr: crate::crystal_steps::qr(url).unwrap_or_default(), acts: vec![command("ferme", crate::journal::done(), true)] });
+    }
+    let text = match step {
+        J::SaveFailed { reason, .. } => format!("{} {reason}.", step.text()),
+        J::Saved { path } => format!("{} {path}", step.text()),
+        _ => step.text().to_string(),
+    };
+    // Pendant l'enregistrement, la fenêtre du bureau a la main.
+    let acts = if matches!(step, J::Saving { .. }) { Vec::new() } else if step.downloadable().is_some() || step.retries() { vec![command("oui", step.button(), true), command("ferme", crate::journal::done(), false)] } else { vec![command("ferme", if step.busy() { tx("link.start.common.cancel") } else { crate::journal::done() }, !step.busy())] };
+    Some(Notice::Question { title, text, acts })
+}
+
 /// La réponse.
 fn answer(app: &mut App, act: &str, value: &str) -> Vec<Action> {
     if app.confirm.is_some() {
         return app.activate(if matches!(act, "oui" | "majforce") { Target::ConfirmYes } else { Target::ConfirmNo });
     }
+    if app.journal.is_some() {
+        return if act == "oui" { app.activate(Target::JournalButton) } else { app.close_journal() };
+    }
+    if app.admin_code.take().is_some() { return Vec::new() }
     if let Some(n) = &app.station_notice {
         return match act {
             "majtout" => app.activate(Target::NoticeMain),
@@ -114,7 +143,7 @@ fn answer(app: &mut App, act: &str, value: &str) -> Vec<Action> {
     })
 }
 
-fn place(layout: Layout) -> Place {
+pub fn place(layout: Layout) -> Place {
     match layout {
         Layout::Desktop => Place::Desk,
         Layout::Handheld => Place::Deck,
@@ -126,7 +155,7 @@ pub fn command(act: &'static str, label: impl Into<String>, main: bool) -> Comma
     Command { act, label: label.into(), icon: "", main, off: false }
 }
 
-fn profile_index(p: Profile) -> Option<usize> {
+pub fn profile_index(p: Profile) -> Option<usize> {
     [Profile::Jeu, Profile::Bureau, Profile::Max, Profile::Auto].iter().position(|x| *x == p)
 }
 
@@ -204,6 +233,11 @@ fn host(app: &App, h: &Host) -> Machine {
     } else if online != Online::Offline && app.watch_in_menu(&h.id) {
         commands = vec![command("connecter", tx("link.home.connect"), true), Command { off: app.watch_waiting(&h.id), ..command("regarder", crate::app::watch_word(), false) }, computer()];
     }
+    // Prêter : à côté de « Se connecter », quand sa Station le permet.
+    if session.is_none() && online != Online::Offline && !app.host_watch_only(&h.id) && let Some(c) = crate::crystal_lend::offer(app, h) {
+        if commands.is_empty() { commands = vec![command("connecter", tx("link.home.connect"), true), computer()] }
+        commands.insert(1, c);
+    }
     let keeps_profiles = commands.iter().any(|c| c.act == "connecter" || c.act == "afficher");
     let picture = app.images.contains_key(&h.id).then(|| picture_name(&h.id));
     let os = [h.os.as_deref(), app.origin(&h.id)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
@@ -221,6 +255,7 @@ fn host(app: &App, h: &Host) -> Machine {
         keeps_profiles,
         problem: error.filter(|_| lent.is_none()).map(|e| e.text().to_string()),
         banner: station_banner(app, h),
+        tint: if h.tint == "glacier" { Tint::Glacier } else { Tint::Spectre },
         ..Machine::default()
     }
 }
@@ -235,7 +270,7 @@ fn borrowed(app: &App, b: &Borrowed) -> Machine {
     let display = if busy {
         if app.borrow.waiting { crate::app::waiting_for(&b.host) } else { format!("{}…", tr("Préparation de l'ordinateur", "Preparing the computer")) }
     } else {
-        live.and_then(|l| l.slot).map(|s| s.text()).unwrap_or_default()
+        crate::crystal_lend::line(app, b)
     };
     Machine {
         id: b.id.clone(),
@@ -246,6 +281,7 @@ fn borrowed(app: &App, b: &Borrowed) -> Machine {
             Some(LendState::Offline) => State::Offline,
             Some(s) if s.borrowable() => State::Known(label(s)),
             Some(s) => State::Trouble(label(s)),
+            None if app.lend_refused.contains(&b.id) => State::Trouble(crate::i18n::core_text("lend.bad_credentials", &[])),
             None => State::Searching,
         },
         commands,
@@ -278,6 +314,37 @@ fn console(app: &App, c: &PsConsole) -> Machine {
     }
 }
 
+/// Les réglages que la recherche sait ouvrir, avec leur rubrique.
+fn search(app: &App) -> Vec<(&'static str, &'static str, &'static str)> {
+    const COMPUTER: [(&str, &str); 10] = [
+        ("image", "codec debit couleurs transport adaptatif def hz sync vus garder"),
+        ("son", "voies micro camera"),
+        ("commandes", "souris stylet immersif menu presse"),
+        ("connexion", "reconnexion"),
+        ("ecrans", "virtuel jeudef hdrpc gamma sonpc qualite essai"),
+        ("veille", "reveil reveilpar reveille eveille inactif demarrer"),
+        ("apps", "ouvrir fermer saufbureau titres titresinv"),
+        ("invites", "partage"),
+        ("videos", "enreg gardervid dossier"),
+        ("maj", "version canal relance"),
+    ];
+    const APP: [(&str, &str); 6] = [("general", "langue apparence accueil"), ("appareil", "quelmicro echo batterie"), ("raccourcis", "rappel"), ("playstation", "psn consoles"), ("majapp", "canalapp"), ("apropos", "journal")];
+    let of = |page: &'static str, l: &[(&'static str, &'static str)]| l.iter().flat_map(|(s, k)| k.split(' ').map(|k| (page, *s, k)).collect::<Vec<_>>()).collect::<Vec<_>>();
+    let mut l = if app.selected().is_some() { of("computer", &COMPUTER) } else { Vec::new() };
+    l.extend(of("settings", &APP));
+    l
+}
+
+/// Une rubrique que la recherche connaît.
+fn known(app: &App, key: &str) -> &'static str {
+    search(app).into_iter().map(|s| s.1).find(|s| *s == key).unwrap_or("")
+}
+
+/// Ce qui désigne un ordinateur du réseau : son empreinte et son adresse, jamais son rang.
+fn neighbour(f: &crate::app::Found) -> String {
+    format!("{}@{}:{}", f.fingerprint.as_deref().unwrap_or_default(), f.address, f.port)
+}
+
 /// Ce que l'app sait, pour les nouveaux écrans.
 pub fn world(app: &App) -> World {
     let mut machines: Vec<Machine> = app.store.hosts.iter().map(|h| host(app, h)).collect();
@@ -286,19 +353,19 @@ pub fn world(app: &App) -> World {
     // Ce qui répond sur le réseau et n'est pas encore à soi : sa tuile ouvre l'ajout.
     let near = |id: String, name: &str, console: bool| Machine { id, name: name.into(), state: State::Known(tr("Sur le réseau", "On your network").into()), door: true, console, ..Machine::default() };
     if !machines.is_empty() {
-        machines.extend(app.new_found().iter().enumerate().map(|(i, f)| near(format!("trouve:{i}"), &f.name, false)));
-        machines.extend(app.new_ps_found().iter().enumerate().map(|(i, f)| near(format!("console:{i}"), &f.name, true)));
+        machines.extend(app.new_found().iter().map(|f| near(format!("trouve:{}", neighbour(f)), &f.name, false)));
+        machines.extend(app.new_ps_found().iter().map(|f| near(format!("console:{}", f.host_id), &f.name, true)));
     }
-    let mut settings = Vec::new();
-    if app.selected().is_some() {
-        settings.extend([("computer", "profile", Section::Profile), ("computer", "picture", Section::Picture), ("computer", "sound", Section::Sound), ("computer", "controls", Section::Controls), ("computer", "network", Section::Network), ("computer", "station", Section::Station)].map(|(p, k, s)| (p, k, s.label())));
-    }
-    settings.extend(app.app_sections().iter().map(|s| ("settings", s.key(), s.label())));
+    // Les réglages ne se calculent que page ouverte ; la recherche en connaît les noms.
+    let open = crate::crystal_settings::open(app);
+    let own = (open && app.settings_global).then(|| crate::crystal_app::settings(app)).unwrap_or_else(|| crate::crystal_app::names(app));
+    let sheets = app.selected().filter(|_| open && !app.settings_global).map(|h| (h.id.clone(), crate::crystal_settings::computer(app, h))).into_iter().collect();
+    let handheld = if open && app.settings_global && app.layout == Layout::Handheld { crate::crystal_app::handheld(app, &own) } else { Default::default() };
     let update = match &app.update {
         crate::app::UpdateState::Available { version, .. } => Some(version.clone()),
         _ => None,
     };
-    World { machines, lists: Vec::new(), console: None, account: app.store.accounts.first().map(|a| (a.account.name.clone(), a.account.email.clone())), recent: app.store.app.recent.clone(), settings, update, card: app.account_card_visible(), notice: notice(app), ..World::default() }
+    World { machines, lists: Vec::new(), console: None, account: app.store.accounts.first().map(|a| (a.account.name.clone(), a.account.email.clone())), more_accounts: app.store.accounts.iter().skip(1).map(|a| (a.label(), a.relay_label())).collect(), recent: app.store.app.recent.clone(), settings: search(app), update, card: app.account_card_visible(), notice: notice(app), playstation: crate::crystal_ps::world(app), sheets, app: own, handheld, pads: crate::crystal_pads::pads(app), ..World::default() }
 }
 
 /// Ce qui change l'accueil, en une ligne : sans changement, rien n'est refait.
@@ -307,7 +374,7 @@ fn mark(w: &World) -> String {
 }
 
 /// Où en est la connexion ; plus rien une fois la première image montrée. Le lien établi n'en est pas une.
-fn stage(s: &SessionUi) -> Option<Stage> {
+pub fn stage(s: &SessionUi) -> Option<Stage> {
     Some(match &s.phase {
         _ if s.opened_at.is_some() => return None,
         Phase::Preparing => Stage::Preparing,
@@ -321,7 +388,7 @@ fn stage(s: &SessionUi) -> Option<Stage> {
 impl Crystal {
     /// `size` : l'écran, en points.
     pub fn new(app: &App, size: (f32, f32), now: f64) -> Crystal {
-        let mut c = Crystal { ui: Ui::new(place(app.layout), size, World::default()), session: None, told: None, asked: false, toast: None, woke: 0.0, given: HashMap::new(), world: String::new(), walking: false, boxed: None };
+        let mut c = Crystal { ui: Ui::new(place(app.layout), size, World::default()), session: None, told: None, asked: false, toast: None, woke: 0.0, given: HashMap::new(), world: String::new(), walking: false, boxed: None, ps: Default::default(), lend: Default::default(), live: Default::default(), settings: Default::default(), pads: Default::default() };
         c.give_pictures(app);
         let w = world(app);
         c.world = mark(&w);
@@ -335,6 +402,10 @@ impl Crystal {
     }
 
     fn give_pictures(&mut self, app: &App) {
+        // Réduites faute de place, elles se montrent de nouveau en grand.
+        for n in kybernow_ui::cristal::wanted_pictures() {
+            if let Some(id) = n.strip_prefix("vue:") { self.given.remove(id); }
+        }
         for (id, p) in &app.images {
             let at = p.data().as_ptr() as usize;
             if self.given.insert(id.clone(), at) != Some(at) {
@@ -362,18 +433,22 @@ impl Crystal {
             Layout::Handheld => Some(app.pads.first().map_or(Pad::Deck, |p| Pad::of(&p.name, 0))).map(|p| if p == Pad::Xbox { Pad::Deck } else { p }),
             Layout::Tv => app.pads.first().map(|p| Pad::of(&p.name, 0)),
         };
-        self.give_pictures(app);
-        let boxed = crate::crystal_os::sync(&mut self.ui, app, &mut self.boxed);
-        let w = world(app);
-        let m = mark(&w);
-        if m != self.world {
-            self.world = m;
-            self.ui.set_world(w);
+        // En session, l'accueil ne se voit pas : il se refait au retour.
+        let away = session.is_some() && self.ui.in_session();
+        if !away { self.give_pictures(app) }
+        let boxed = !away && crate::crystal_os::sync(&mut self.ui, app, &mut self.boxed);
+        if !away {
+            let w = world(app);
+            let m = mark(&w);
+            if m != self.world {
+                self.world = m;
+                self.ui.set_world(w);
+            }
         }
         if let Some((text, at)) = &app.toast && self.toast != Some(*at) {
             self.toast = Some(*at);
             if at.elapsed().as_secs() < 4 {
-                self.ui.say("", text.clone());
+                if away { crate::crystal_session::say(&mut self.ui, "", text) } else { self.ui.say("", text.clone()) }
             }
         }
         // Le réveil demandé d'ici : l'app dit quand il a répondu, ou qu'elle n'attend plus.
@@ -384,11 +459,28 @@ impl Crystal {
             }
         }
         match session {
+            // Fermée faute d'activité : la même page pour tous, avant celle du prêt ou du partage.
+            Some(s) if s.idle_end.is_some() && matches!(s.phase, Phase::Ended { .. }) => self.follow(app, s),
+            Some(s) if s.console.is_some() => crate::crystal_ps::follow(&mut self.ui, app, s, &self.ps),
+            Some(s) if s.borrow.is_some() => {
+                self.session = Some(s.id);
+                crate::crystal_lend::follow(&mut self.ui, s, &mut self.lend);
+            }
             Some(s) => self.follow(app, s),
             None if boxed => self.told = None,
+            // Les manettes, par-dessus la page d'où elles s'ouvrent.
+            None if crate::crystal_pads::open(app) => {}
+            None if crate::crystal_settings::sync(&mut self.ui, app, &mut self.settings) => (self.told, self.session, self.walking) = (None, None, false),
+            None if crate::crystal_lend::sync(&mut self.ui, app, &mut self.lend) => (self.told, self.session, self.walking) = (None, None, false),
             None if self.steps(app) => self.told = None,
-            None => self.home(app),
+            None => {
+                crate::crystal_ps::left(&mut self.ui, app, self.asked);
+                self.home(app);
+                crate::crystal_ps::sync(&mut self.ui, app, &mut self.ps);
+            }
         }
+        if let Some(s) = session { crate::crystal_session::sync(&mut self.ui, app, s, &mut self.live) }
+        if session.is_none() && !boxed { crate::crystal_pads::sync(&mut self.ui, app, &mut self.pads) }
         self.asked = false;
     }
 
@@ -451,7 +543,7 @@ impl Crystal {
 
     /// La fin voulue d'une session : le bloc se referme. Une annulation ou un échec : l'accueil, tout de suite.
     fn leave(&mut self) {
-        if matches!(self.ui.mode, Mode::Session) { self.ui.session_over() } else { self.ui.go_home() }
+        if self.ui.in_session() { self.ui.session_over() } else { self.ui.go_home() }
     }
 
     fn home(&mut self, app: &App) {
@@ -466,11 +558,13 @@ impl Crystal {
         }
         // Aucun ordinateur : la page qui aide à en trouver un.
         let empty = self.ui.world.machines.is_empty();
-        if empty && !matches!(self.ui.mode, Mode::Journey | Mode::Connecting | Mode::Session) || empty && matches!(self.ui.step(), Some(View::V0 | View::V1)) {
+        if empty && !matches!(self.ui.mode, Mode::Journey | Mode::Connecting | Mode::Session | Mode::Console | Mode::Lend) || empty && matches!(self.ui.step(), Some(View::V0 | View::V1)) {
             let near = app.new_found();
             let v = if near.is_empty() { View::V0 } else { View::V1 };
-            if self.ui.step() != Some(v) {
-                self.ui.show_step(v, Form { name: near.first().map_or(String::new(), |f| f.name.clone()), account_relay: app.last_relay().unwrap_or("share.kybernow.app").to_string(), ..Form::default() }, false);
+            // Le bouton vise l'ordinateur nommé : un autre à sa place refait la page.
+            let found: Vec<_> = near.first().map(|f| kybernow_ui::vues::accueil::Computer { id: f.key(), name: f.name.clone(), ..Default::default() }).into_iter().collect();
+            if self.ui.step() != Some(v) || self.ui.step_form().is_some_and(|f| f.found.first().map(|c| &c.id) != found.first().map(|c| &c.id)) {
+                self.ui.show_step(v, Form { name: near.first().map_or(String::new(), |f| f.name.clone()), found, account_relay: app.last_relay().unwrap_or("share.kybernow.app").to_string(), ..Form::default() }, false);
             }
         } else if !empty && self.ui.mode == Mode::Journey {
             self.ui.leave_steps();
@@ -486,7 +580,15 @@ impl Crystal {
                 return Vec::new();
             }
             if self.ui.typing_button(b) { return Vec::new() }
+            if self.ui.mode == Mode::Settings {
+                self.ui.pad_button(b, win);
+                return Vec::new();
+            }
         }
+        // Pendant l'essai d'une manette, ses boutons s'allument, sans rien piloter.
+        if self.ui.trying_pad() { return Vec::new() }
+        // Une touche attendue par les réglages d'une console : Échap et Effacement ont leur sens à eux.
+        if crate::crystal_ps::takes_input(app) { return app.nav(n) }
         let key = match n {
             Nav::Up => Key::Up,
             Nav::Down => Key::Down,
@@ -508,7 +610,7 @@ impl Crystal {
 
     /// L'écran n'a plus rien à dessiner : la session a la place.
     pub fn gone(&self) -> bool {
-        self.ui.mode == Mode::Session && matches!(self.ui.block.phase(), kybernow_rules::block::Phase::Gone)
+        self.ui.in_session() && matches!(self.ui.block.phase(), kybernow_rules::block::Phase::Gone)
     }
 
     /// Ce que l'écran a demandé, dans les mots de l'app.
@@ -521,7 +623,23 @@ impl Crystal {
                 self.ui.orders.push(o);
                 continue;
             }
-            self.asked |= matches!(o, Order::Connect { .. });
+            self.asked |= matches!(o, Order::Connect { .. } | Order::Console(ConsoleAsk::Play { .. }));
+            // L'app garde peut-être autre chose que ce que l'écran vient de changer : il le relit.
+            if let Some(a) = crate::crystal_session::obey(&mut self.ui, app, session, &o, &mut self.live) {
+                acts.extend(a);
+                continue;
+            }
+            if let Some(a) = crate::crystal_ps::obey(&mut self.ui, app, session, &o, &mut self.ps).or_else(|| crate::crystal_lend::obey(&mut self.ui, app, session, &o, &mut self.lend)) {
+                self.world.clear();
+                acts.extend(a);
+                continue;
+            }
+            // Les réglages et les manettes : l'écran relit ce que l'app a gardé.
+            if let Some(a) = settings(&mut self.ui, app, &o) {
+                self.world.clear();
+                acts.extend(a);
+                continue;
+            }
             if matches!(o, Order::Wake { .. }) {
                 self.woke = self.ui.now();
             }
@@ -530,8 +648,20 @@ impl Crystal {
             match (&o, form.filter(|_| self.walking)) {
                 (Order::Typed(field), Some(f)) => crate::crystal_steps::typed(app, field, &f),
                 (Order::Step { act, value }, Some(f)) => acts.extend(crate::crystal_steps::obey(app, act, value, f.quality)),
+                (Order::Step { act, .. }, _) if act == "choisir" => {
+                    let at = self.ui.step_form().and_then(|f| f.found.first()).and_then(|c| app.found_at(&c.id));
+                    acts.extend(at.map(|i| app.activate(Target::Found(i))).unwrap_or_default())
+                }
                 _ => acts.extend(obey(app, session, o)),
             }
+        }
+        acts.extend(crate::crystal_lend::put(app, &mut self.lend));
+        if session.is_some() || !crate::crystal_pads::open(app) { acts.extend(crate::crystal_ps::put(&mut self.ui, app, session, &mut self.ps)) }
+        acts.extend(crate::crystal_session::put(&mut self.ui, app, session, &mut self.live));
+        if session.is_none() {
+            acts.extend(crate::crystal_pads::put(&mut self.ui, app, &mut self.pads));
+            acts.extend(crate::crystal_settings::poll(&self.ui, app));
+            acts.extend(crate::crystal_app::left_log(app));
         }
         acts
     }
@@ -554,13 +684,14 @@ fn failure(app: &App, s: &SessionUi, error: &str) -> (View, Form) {
         (View::E1, f)
     };
     let home = || command("accueil", if app.sessions.len() > 1 { t("common.close") } else { t("common.backToHome") }, false);
-    // Un emprunt : la fin dite par le prêt, ou « Vous pouvez revenir pendant 15 min. ».
-    if let Some(b) = &s.borrow {
-        if b.ended_by_lend {
-            return tell(f, said, String::new(), vec![Command { main: true, ..home() }], false);
-        }
-        let lead = format!("{said} {}", tr("Vous pouvez revenir pendant 15 min.", "You can come back for 15 min."));
-        return tell(f, t("sessionStopped.theSessionStopped"), lead, vec![command("revenir", tr("Revenir", "Come back"), true), home()], true);
+    // Fermée faute d'activité : ni une panne, ni un refus. « Revenir » refait la même connexion.
+    if let Some(e) = &s.idle_end {
+        let back = e.come_back.clone().map(|w| command("relier", w, true));
+        let close = if e.come_back.is_some() { home() } else { command("accueil", t("common.close"), true) };
+        return tell(f, e.text.clone(), String::new(), back.into_iter().chain([close]).collect(), false);
+    }
+    if s.elsewhere {
+        return tell(f, txv("session.openElsewhere.theSessionOnHasEnded", &[("n", &s.name)]), said, vec![command("relier", tx("session.openElsewhere.takeBackControl"), true), home()], false);
     }
     // Un partage : la phrase de l'hôte, ou celle de la demande.
     if s.guest.is_some() {
@@ -589,8 +720,32 @@ fn select(app: &mut App, id: &str) {
     }
 }
 
+/// Ce que demandent les pages de réglages et des manettes ; `None` : l'ordre est à quelqu'un d'autre.
+fn settings(ui: &mut Ui, app: &mut App, o: &Order) -> Option<Vec<Action>> {
+    use crate::{crystal_app, crystal_settings};
+    use kybernow_ui::appli::{Change, Value};
+    Some(match o {
+        Order::Settings(Change::Opened { .. }) => Vec::new(),
+        Order::Settings(Change::Closed) => if crystal_settings::open(app) { app.back() } else { Vec::new() },
+        Order::Settings(Change::Set { computer: Some(id), key, value }) => crystal_settings::set(app, id, key, value),
+        Order::Settings(Change::Set { computer: None, key, value }) => crystal_app::set(app, key, value),
+        // « Voir Admin » et l'essai d'une manette sont les mêmes partout ; le reste est à l'ordinateur ou à l'app.
+        Order::Settings(Change::Act { computer: Some(id), name, value }) => crystal_settings::act(ui, app, id, name, value),
+        Order::Settings(Change::Act { computer: None, name, value }) => crystal_app::act(app, name, value),
+        Order::Pads(p) => crate::crystal_pads::obey(app, p.clone()),
+        // Un mot tapé au clavier de l'écran.
+        Order::Keys { what, text } => match app.selected().filter(|_| !app.settings_global).map(|h| h.id.clone()) {
+            Some(id) => crystal_settings::set(app, &id, what, &Value::Text(text.clone())),
+            None => crystal_app::set(app, what, &Value::Text(text.clone())),
+        },
+        _ => return None,
+    })
+}
+
 fn obey(app: &mut App, session: Option<SessionId>, o: Order) -> Vec<Action> {
     match o {
+        // Une session ne s'ouvre que vers un ordinateur à soi, jamais vers celui qui était choisi avant.
+        Order::Connect { machine, .. } | Order::Wake { machine } if app.store.host(&machine).is_none() => Vec::new(),
         Order::Connect { machine, title } => {
             select(app, &machine);
             app.title_wanted = title.and_then(|t| app.titles.get(&machine)?.iter().find(|r| r.id == t).cloned()).map(|t| (machine, t));
@@ -610,10 +765,6 @@ fn obey(app: &mut App, session: Option<SessionId>, o: Order) -> Vec<Action> {
             app.activate(Target::Chip([Profile::Jeu, Profile::Bureau, Profile::Max, Profile::Auto][profile.min(3)]))
         }
         Order::Favourite { machine, title, on } => vec![Action::Favourite { host: machine, title, on }],
-        Order::TakeBack { machine } => {
-            select(app, &machine);
-            app.activate(Target::TakeBack)
-        }
         Order::Shown { machine } => {
             select(app, &machine);
             vec![Action::Save]
@@ -622,7 +773,7 @@ fn obey(app: &mut App, session: Option<SessionId>, o: Order) -> Vec<Action> {
         Order::Notice { act, value } => answer(app, &act, &value),
         Order::Case { act, value } => crate::crystal_os::obey(app, &act, &value),
         Order::Page { name, value } => page(app, name, &value),
-        Order::SignOut => app.activate(Target::AccountMenuSignOut(0)),
+        Order::SignOut(i) => app.activate(Target::AccountMenuSignOut(i as u8)),
         Order::Step { act, value } => step(app, session, &act, &value),
         Order::Window(act) => app.activate(match act.as_str() {
             "reduire" => Target::WinMinimize,
@@ -634,24 +785,27 @@ fn obey(app: &mut App, session: Option<SessionId>, o: Order) -> Vec<Action> {
             vec![Action::Save]
         }
         // Fonctions qui ne se montrent pas encore (`vues::dispo`), et bruits que l'app Linux ne fait pas.
-        // Les pages d'une console et d'un prêt ne sont pas encore montrées par l'app : l'accueil et ses commandes les remplacent.
+        // Les consoles et le prêt ont déjà eu leurs ordres (`crystal_ps`, `crystal_lend`).
         Order::Console(_) | Order::Lend(_) => Vec::new(),
-        Order::GiveBack { .. } | Order::BecomeDisplay { .. } | Order::StopDisplay | Order::Answer { .. } | Order::Typed(_) | Order::Sound(_) => Vec::new(),
+        Order::TakeBack { .. } | Order::GiveBack { .. } | Order::BecomeDisplay { .. } | Order::StopDisplay | Order::Answer { .. } | Order::Typed(_) | Order::Session(_) | Order::Sound(_) => Vec::new(),
+        // Les réglages et les manettes ont déjà eu leurs ordres (`settings`).
+        Order::Settings(_) | Order::Pads(_) | Order::Keys { .. } => Vec::new(),
     }
 }
 
 /// Une commande propre à un état de l'ordinateur.
 fn ask(app: &mut App, machine: &str, act: &str) -> Vec<Action> {
-    let index = |p: &str| machine.strip_prefix(p).and_then(|i| i.parse().ok());
     if act == "ouvrir" {
-        return if let Some(i) = index("trouve:") { app.activate(Target::Found(i)) } else if let Some(i) = index("console:") { app.activate(Target::PsFound(i)) } else { Vec::new() };
+        // Celui qui était montré, où qu'il soit maintenant ; parti, rien.
+        let found = machine.strip_prefix("trouve:").and_then(|k| app.new_found().iter().position(|f| neighbour(f) == k)).map(Target::Found);
+        let target = found.or_else(|| machine.strip_prefix("console:").and_then(|k| app.new_ps_found().iter().position(|f| f.host_id == k)).map(Target::PsFound));
+        return target.map(|t| app.activate(t)).unwrap_or_default();
     }
     select(app, machine);
     match act {
         "afficher" => app.session_of_host(machine).map(|s| vec![Action::ShowSession(s.id)]).unwrap_or_default(),
         "sonder" => app.activate(Target::Retry),
         "regarder" => app.activate(Target::Watch),
-        "reprendretout" => app.activate(Target::TakeBackNow),
         "majstation" => app.activate(Target::OfferUpdate),
         "plustard" => app.activate(Target::OfferLater),
         "comptebandeau" => app.activate(Target::PairedSignIn),
@@ -689,19 +843,17 @@ fn page(app: &mut App, name: &str, value: &str) -> Vec<Action> {
             Vec::new()
         }
         "ordinateur.reglage" => {
-            if let Some(s) = value.split('|').nth(1).and_then(Section::parse) {
-                app.open_host_section(s, Screen::Home);
-            }
+            app.open_settings(false, Screen::Home);
+            app.settings_page = known(app, value.split('|').nth(1).unwrap_or(""));
             Vec::new()
         }
-        "reglages.comptes" => {
+        "reglages.comptes" if value.is_empty() => {
             app.open_app_section(Section::Accounts);
             Vec::new()
         }
         "reglages.reglage" => {
-            if let Some(s) = value.split('|').next().and_then(Section::parse) {
-                app.open_app_section(s);
-            }
+            app.open_settings(true, Screen::Home);
+            app.settings_page = known(app, value.split('|').next().unwrap_or(""));
             Vec::new()
         }
         "appmaj" => app.activate(Target::UpdateNotice),
@@ -709,6 +861,9 @@ fn page(app: &mut App, name: &str, value: &str) -> Vec<Action> {
         "veille" => app.activate(Target::Setting(crate::app::Setting::OsStandby)),
         "ajouter" => app.activate(Target::AddCard),
         "rejoindre" => app.activate(Target::JoinCard),
+        // Le menu du compte : changer celui-ci, gérer celui-là.
+        "compte" if value.parse::<u8>().is_ok_and(|i| (i as usize) < app.store.accounts.len()) => app.activate(Target::AccountMenuSwitch(value.parse().unwrap())),
+        "reglages.comptes" if value.parse::<u8>().is_ok_and(|i| (i as usize) < app.store.accounts.len()) => app.activate(Target::AccountMenuManage(value.parse().unwrap())),
         "compte" => if app.has_accounts() { app.account_add() } else { app.activate(Target::AccountSignIn) },
         _ => Vec::new(),
     }
@@ -731,7 +886,15 @@ fn step(app: &mut App, session: Option<SessionId>, act: &str, _value: &str) -> V
             Vec::new()
         }
         "relier" => {
+            // Un invité : la même demande, refaite (« Regarder », ou le code du partage).
+            let guest = session.and_then(|id| app.session_by(id)).and_then(|s| s.guest.clone());
             close(app);
+            if let Some(g) = guest {
+                if let Some(w) = g.watch { return vec![Action::Watch { host: w.host }] }
+                app.go(Screen::Join);
+                app.join.busy = false;
+                return app.activate(Target::JoinGo);
+            }
             let Some(h) = host.and_then(|id| app.store.host(&id)) else { return Vec::new() };
             vec![Action::Connect { host: h.id.clone(), profile: h.settings.profile }]
         }
@@ -742,7 +905,6 @@ fn step(app: &mut App, session: Option<SessionId>, act: &str, _value: &str) -> V
             }
             app.activate(Target::Wake)
         }
-        "revenir" => app.activate(Target::ComeBack),
         "journal" => app.send_log(),
         "redemande" => {
             close(app);
@@ -755,26 +917,25 @@ fn step(app: &mut App, session: Option<SessionId>, act: &str, _value: &str) -> V
             close(app);
             app.activate(Target::JoinCard)
         }
-        "choisir" => app.activate(Target::Found(0)),
         _ => Vec::new(),
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::model::Store;
     use kybernow_ui::cristal::Screen as Surface;
 
-    struct Test {
-        app: App,
-        c: Crystal,
-        win: Window,
-        now: f64,
+    pub(crate) struct Test {
+        pub app: App,
+        pub c: Crystal,
+        pub win: Window,
+        pub now: f64,
     }
 
     impl Test {
-        fn new(layout: Layout) -> Test {
+        pub fn new(layout: Layout) -> Test {
             kybernow_ui::i18n::force_english(false);
             let mut app = App::new(Store::default(), layout);
             app.store.hosts.push(crate::app::tests::host());
@@ -791,7 +952,7 @@ mod tests {
             t
         }
         /// Fait passer du temps, comme la boucle de l'app.
-        fn run(&mut self, ms: f64) -> Vec<Action> {
+        pub fn run(&mut self, ms: f64) -> Vec<Action> {
             let (end, mut acts) = (self.now + ms, Vec::new());
             while self.now < end {
                 self.now += 16.0;
@@ -803,21 +964,52 @@ mod tests {
             }
             acts
         }
-        fn choose(&mut self, q: &str) -> Vec<Action> {
+        pub fn choose(&mut self, q: &str) -> Vec<Action> {
             self.c.ui.event(Event::Choose(q.into()), &mut self.win, self.now);
             self.run(32.0)
         }
-        fn has(&self, q: &str) -> bool {
+        pub fn has(&self, q: &str) -> bool {
             self.win.find(q) != kybernow_ui::cristal::NONE
         }
-        fn text(&self) -> String {
+        pub fn text(&self) -> String {
             self.win.text()
         }
-        fn open(&mut self) -> SessionId {
+        pub fn open(&mut self) -> SessionId {
             let id = self.app.new_session_id();
             self.app.open_session(SessionUi::new(id, "a", "PC du salon", Profile::Jeu, false, false, 1));
             self.app.go(Screen::Session);
             id
+        }
+    }
+
+    /// Un voisin parti ou déplacé dans la liste : l'ordre qui le visait ne va à personne d'autre, et ne connecte rien.
+    #[test]
+    fn un_voisin_se_designe_par_son_adresse() {
+        let mut t = Test::new(Layout::Desktop);
+        let near = |n: u8| crate::app::Found { name: format!("Voisin {n}"), address: format!("192.0.2.{n}"), port: 9443, fingerprint: Some(format!("{n:02}")) };
+        t.app.found = vec![near(1), near(2)];
+        let ids: Vec<String> = world(&t.app).machines.iter().filter(|m| m.door).map(|m| m.id.clone()).collect();
+        assert_eq!(ids, ["trouve:01@192.0.2.1:9443", "trouve:02@192.0.2.2:9443"]);
+        assert!(obey(&mut t.app, None, Order::Connect { machine: ids[0].clone(), title: None }).is_empty(), "pas de session vers l'ordinateur choisi avant");
+        t.app.found.remove(0);
+        assert!(obey(&mut t.app, None, Order::Command { machine: ids[0].clone(), act: "ouvrir".into() }).is_empty(), "il est parti : son voisin ne reçoit rien");
+        assert!(matches!(t.app.screen, Screen::Home));
+    }
+
+    /// Un échec propose d'envoyer le journal, sur tous les écrans ; sa fenêtre se dessine et prend les gestes.
+    #[test]
+    fn le_journal_apres_un_echec() {
+        for layout in [Layout::Desktop, Layout::Handheld, Layout::Tv] {
+            let mut t = Test::new(layout);
+            let id = t.open();
+            t.run(200.0);
+            t.app.session_by_mut(id).unwrap().phase = Phase::Ended { error: Some("le décodeur ne répond pas.".into()) };
+            t.run(900.0);
+            assert!(t.has("[data-a=journal]"), "{layout:?} : {}", t.text());
+            let acts = t.choose("[data-a=journal]");
+            assert!(matches!(&acts[..], [Action::SendLog]) && t.app.journal.is_some(), "{layout:?}");
+            t.run(400.0);
+            assert!(t.has(".q-dia") || t.has(".sf"), "{layout:?} : la fenêtre du journal se voit : {}", t.text());
         }
     }
 
@@ -1013,6 +1205,66 @@ mod tests {
         }
     }
 
+    /// Un ordinateur qui arrive pendant qu'on vise ne prend pas la demande, et chaque refus dit sa raison.
+    #[test]
+    fn ajouter_vise_ce_qui_etait_montre() {
+        use crate::app::PairEnd;
+        for layout in [Layout::Desktop, Layout::Tv] {
+            let mut t = Test::new(layout);
+            let near = |n: &str, a: &str| crate::app::Found { name: n.into(), address: a.into(), port: 9443, fingerprint: None };
+            t.app.found = vec![near("PC du salon 2", "192.0.2.31")];
+            t.app.activate(Target::AddCard);
+            t.run(100.0);
+            assert!(t.choose("[data-a=choisir]").is_empty(), "{layout:?} : la page vient d'arriver");
+            t.run(900.0);
+            t.app.found.insert(0, near("Autre", "192.0.2.30"));
+            t.run(100.0);
+            assert!(t.choose("[data-a=choisir]").is_empty(), "{layout:?} : la liste vient de changer");
+            t.run(900.0);
+            t.choose("[data-v=\"192.0.2.31:9443\"]");
+            assert_eq!(t.app.add.only.as_deref(), Some("192.0.2.31"), "{layout:?}");
+            t.app.pair_failed(PairEnd::Expired);
+            t.run(900.0);
+            assert!(t.text().contains("La demande a expiré") && t.text().contains("PC du salon 2"), "{layout:?} : {}", t.text());
+            t.choose("[data-v=a2]");
+            t.run(900.0);
+            t.app.pair_failed(PairEnd::TooMany);
+            t.run(900.0);
+            assert_eq!(t.c.ui.step(), Some(View::A1), "{layout:?}");
+            assert!(t.app.toast.as_ref().is_some_and(|m| m.0.contains("Réessayez dans une minute")));
+        }
+    }
+
+    /// Finie d'ailleurs : la page le dit et propose de revenir ; un ordinateur prêté ramène l'accueil.
+    #[test]
+    fn finie_par_un_autre_appareil() {
+        let mut t = Test::new(Layout::Desktop);
+        let id = t.open();
+        t.app.session_by_mut(id).unwrap().opened_at = Some(std::time::Instant::now());
+        let e = t.app.ended_elsewhere(id).unwrap();
+        t.app.session_by_mut(id).unwrap().phase = Phase::Ended { error: Some(e) };
+        t.run(900.0);
+        assert!(t.text().contains("Un autre appareil a pris la main") && t.text().contains("Reprendre la main"), "{}", t.text());
+        t.app.session_by_mut(id).unwrap().quit = true;
+        assert_eq!(t.app.ended_elsewhere(id), None, "quittée ici");
+        let (host, asked) = (t.app.session_by(id).unwrap().host.clone(), t.app.lend_asked);
+        t.app.live.entry(host.clone()).or_default();
+        t.app.lend_seen(&host, asked, crate::app::LendHostView { state: crate::app::LendHostState::Lent, ..Default::default() });
+        assert!(t.app.sessions.is_empty() && t.app.screen == Screen::Home);
+    }
+
+    /// La même Station, retrouvée à une autre adresse, n'est pas un ordinateur de plus.
+    #[test]
+    fn jamais_ajoute_deux_fois() {
+        let mut t = Test::new(Layout::Desktop);
+        let host = |id: &str, a: &str| serde_json::from_value::<crate::model::Host>(serde_json::json!({ "id": id, "name": "PC", "address": a, "port": 9443, "fingerprint": "AA:BB:CC:DD", "user": "u", "settings": {} })).unwrap();
+        let n = t.app.store.hosts.len();
+        let first = t.app.paired(host("x", "192.0.2.50"));
+        assert_eq!(t.app.paired(host("y", "192.0.2.51")), first);
+        assert_eq!(t.app.store.hosts.len(), n + 1);
+        assert_eq!(t.app.store.host(&first).unwrap().address, "192.0.2.51");
+    }
+
     /// Un seul ordinateur reçoit le code : celui que l'on a choisi.
     #[test]
     fn ajouter_un_ordinateur_du_debut_a_la_fin() {
@@ -1024,11 +1276,11 @@ mod tests {
         t.run(900.0);
         assert_eq!(t.c.ui.step(), Some(View::A1));
         assert!(t.text().contains("PC du salon 2"));
-        let acts = t.choose("[data-a=choisir][data-v=\"1\"]");
+        let acts = t.choose("[data-a=choisir][data-v=\"192.168.1.31:9443\"]");
         assert_eq!(acts, vec![Action::StopPairing, Action::StartPairing]);
         assert_eq!((t.app.add.only.as_deref(), t.c.ui.step()), (Some("192.168.1.31"), Some(View::A2)));
         // Refusé, puis un nouveau code pour le même.
-        (t.app.add.declined, t.app.add.message) = (true, Some("Code refusé dans Admin".into()));
+        t.app.pair_failed(crate::app::PairEnd::Refused);
         t.run(900.0);
         assert_eq!(t.c.ui.step(), Some(View::A3));
         let code = t.app.add.code.clone();

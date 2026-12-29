@@ -413,6 +413,10 @@
     "licences": {
       "label": "Open-source software",
       "help": "KyberNow uses Kyber, VLC and other open-source software."
+    },
+    "inactif": {
+      "label": "Idle sessions",
+      "help": "So that a forgotten session doesn’t keep the computer busy."
     }
   },
   "value": {
@@ -550,6 +554,16 @@
     "batterie": {
       "0": "Lighten",
       "1": "Keep"
+    },
+    "reveil": {
+      "0": "Allowed",
+      "1": "Not allowed"
+    },
+    "inactif": {
+      "0": "Never",
+      "1": "15 min",
+      "2": "30 min",
+      "3": "60 min"
     }
   },
   "button": {
@@ -673,7 +687,8 @@
     "testpad": "gamepad",
     "rappel": "keys",
     "journal": "bug help support",
-    "canalapp": "beta stable"
+    "canalapp": "beta stable",
+    "inactif": "inactivity idle forgotten timeout"
   },
   "profils": {
     "titre": "Profile",
@@ -879,7 +894,8 @@
     "rien": "The desktop",
     "veille": "Asleep",
     "reveil": "Wake",
-    "ensemble": "Station and Link have the same version"
+    "ensemble": "Station and Link have the same version",
+    "jours": "Today"
   },
   "lastSession": {
     "0": "Last session",
@@ -912,7 +928,8 @@
       "2": "Keyboard and mouse"
     },
     "role": "What {p} can do",
-    "personne": "Nobody yet."
+    "personne": "Nobody yet.",
+    "away": "Away from home, you accept each guest before they come in."
   },
   "pret": {
     "preter": "Lend the computer",
@@ -952,7 +969,8 @@
     "cherche": "Checking…",
     "cours": "Updating…",
     "redemarre": "The Station is restarting…",
-    "dispo": "Version {version} available"
+    "dispo": "Version {version} available",
+    "away": "You can restart or update the Station once you’re on the same network."
   },
   "computerCard": {
     "nom": "Name",

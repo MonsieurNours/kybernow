@@ -236,7 +236,8 @@ impl App {
     /// cet ordinateur, le bandeau du compte attend sous ses boutons (`paired_banner`).
     pub fn paired(&mut self, host: Host) -> String {
         let name = host.name.clone();
-        let id = self.store.put(host);
+        // La même empreinte, même à une autre adresse : le même ordinateur, jamais ajouté deux fois.
+        let id = self.store.put_known(host);
         self.store.selected = Some(id.clone());
         if !self.has_accounts() && !self.store.app.welcome.paired_hint.contains(&id) {
             self.welcome.paired = Some(id.clone());

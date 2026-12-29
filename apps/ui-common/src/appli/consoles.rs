@@ -73,15 +73,15 @@ pub struct ConsolePage {
     searching: bool,
     pub sheet: Sheet,
     pub entry: Entry,
-    /// Le compte choisi pour l'association.
-    account: String,
+    /// Le compte choisi pour l'association ; à « Envoyer », l'appareil.
+    pub account: String,
     look: Look,
     /// La feuille vient de changer.
     change: Option<(f64, bool)>,
     /// Le code affiché vaut jusque-là.
     pub ends: Option<f64>,
     /// Le curseur que l'on tire.
-    drag: Option<String>,
+    pub(super) drag: Option<String>,
 }
 
 const FIRST: &str = ".sf .q-pave .t-it\n.sf .g-dr input,.sf .g-dr .bt.pr:not([disabled]),.sf .g-dr .sf-li,.sf .g-cp input,.sf .g-cp .bt:not([disabled]),.sf .g-cp .sf-li\n.sf .bt:not([disabled])";
@@ -113,7 +113,27 @@ impl Ui {
 
     /// Comptes et consoles, ou une autre feuille, par-dessus ce qui est montré.
     pub fn open_consoles(&mut self, s: Sheet) {
-        self.sheet(s, false);
+        self.show_sheet(s, false);
+    }
+
+    /// La feuille ouverte.
+    pub fn console_sheet(&self) -> Option<Sheet> {
+        self.on_sheet().then_some(self.ps.sheet)
+    }
+    pub fn close_consoles(&mut self) {
+        for k in [Kind::Sheet, Kind::Player] { if self.top() == Some(k) { self.close(k) } }
+    }
+    /// « Réessayer » attend une réponse.
+    pub fn console_searching(&self) -> bool {
+        self.ps.searching
+    }
+    /// Les réglages se ferment.
+    pub fn close_console_settings(&mut self) {
+        if self.ps.at == At::Settings { self.console_act("accueil", ""); }
+    }
+    /// La connexion n'aura pas lieu : la console revient, sans rien dire.
+    pub fn console_left(&mut self) {
+        self.leave_joining();
     }
 
     /// Les réglages de la console montrée, à cette rubrique, sans passage.
@@ -195,9 +215,9 @@ impl Ui {
             Ok((id, name)) => {
                 (self.ps.account, self.ps.entry.account) = (id, name);
                 self.sound("key");
-                self.sheet(if self.ps.console.is_empty() { Sheet::List } else { Sheet::Code }, false)
+                self.show_sheet(if self.ps.console.is_empty() { Sheet::List } else { Sheet::Code }, false)
             }
-            Err(s) => { self.ps.entry.snag = Some(s); self.sound("snag"); if self.ps.sheet != Sheet::Wait || !self.world.playstation.browser { self.sheet(Sheet::SignIn, true) } }
+            Err(s) => { self.ps.entry.snag = Some(s); self.sound("snag"); if self.ps.sheet != Sheet::Wait || !self.world.playstation.browser { self.show_sheet(Sheet::SignIn, true) } }
         }
     }
 
@@ -205,8 +225,8 @@ impl Ui {
     pub fn paired(&mut self, r: Result<(), Option<Snag>>) {
         self.ps.entry.busy = false;
         match r {
-            Ok(()) => { self.sound("lamp"); self.sheet(Sheet::Paired, false) }
-            Err(None) => self.sheet(Sheet::Refused, false),
+            Ok(()) => { self.sound("lamp"); self.show_sheet(Sheet::Paired, false) }
+            Err(None) => self.show_sheet(Sheet::Refused, false),
             Err(s) => { self.ps.entry.snag = s; self.sound("snag"); self.want = Some(FIRST.into()) }
         }
     }
@@ -214,14 +234,14 @@ impl Ui {
     pub fn sent(&mut self, r: Result<(), Snag>) {
         self.ps.entry.busy = false;
         match r {
-            Ok(()) => { self.sound("key"); self.sheet(Sheet::Sent, false) }
+            Ok(()) => { self.sound("key"); self.show_sheet(Sheet::Sent, false) }
             Err(s) => { self.ps.entry.snag = Some(s); self.sound("snag"); self.want = Some(FIRST.into()) }
         }
     }
 
     /// Le code de cet appareil, et combien de temps il vaut ; `None` : il a expiré.
     pub fn receiving(&mut self, code: Option<(String, f64)>) {
-        self.ps.ends = code.as_ref().map(|c| self.now + c.1);
+        self.ps.ends = Some(code.as_ref().map_or(self.now, |c| self.now + c.1));
         self.ps.entry.shown = code.map_or(String::new(), |c| c.0);
     }
     /// Reçu : combien de comptes et de consoles, et la première qui est prête (identifiant, nom).
@@ -229,7 +249,7 @@ impl Ui {
         self.ps.entry.got = (accounts, consoles);
         if let Some((id, name)) = ready { (self.ps.console, self.ps.entry.ready) = (id, name) }
         self.sound("key");
-        self.sheet(Sheet::Received, false);
+        self.show_sheet(Sheet::Received, false);
     }
 
     /// L'action qui attend sa touche ([`BUTTONS`]) et sa place. L'app prend alors la prochaine touche elle-même.
@@ -252,17 +272,17 @@ impl Ui {
 
     // MARK: Ce qui est demandé
 
-    fn ask(&mut self, a: ConsoleAsk) {
+    fn ask_console(&mut self, a: ConsoleAsk) {
         self.orders.push(Order::Console(a));
     }
 
     /// Une feuille prend la place de l'autre, ou s'ouvre. `back` : on revient.
-    pub(super) fn sheet(&mut self, s: Sheet, back: bool) {
+    pub(super) fn show_sheet(&mut self, s: Sheet, back: bool) {
         let look = |s: Sheet| matches!(s, Sheet::List | Sheet::Send | Sheet::SendCode);
         let open = self.on_sheet();
         let was = self.ps.sheet;
-        if open && was == Sheet::Receive && s != Sheet::Receive { self.ask(ConsoleAsk::Receive(false)) }
-        if look(s) != (open && look(was)) { self.ask(ConsoleAsk::Look(look(s))) }
+        if open && was == Sheet::Receive && s != Sheet::Receive { self.ask_console(ConsoleAsk::Receive(false)) }
+        if look(s) != (open && look(was)) { self.ask_console(ConsoleAsk::Look(look(s))) }
         self.ps.sheet = s;
         if open { self.ps.change = Some((self.now, back)) } else {
             self.ps.change = None;
@@ -272,14 +292,14 @@ impl Ui {
     }
     /// La feuille se ferme : ce qu'elle attendait s'arrête.
     pub(super) fn sheet_closed(&mut self) {
-        match self.ps.sheet { Sheet::Receive => self.ask(ConsoleAsk::Receive(false)), Sheet::List | Sheet::Send | Sheet::SendCode => self.ask(ConsoleAsk::Look(false)), _ => {} }
+        match self.ps.sheet { Sheet::Receive => self.ask_console(ConsoleAsk::Receive(false)), Sheet::List | Sheet::Send | Sheet::SendCode => self.ask_console(ConsoleAsk::Look(false)), _ => {} }
         self.ps.ends = None;
     }
 
     fn pair(&mut self) {
         self.ps.entry = Entry::default();
-        let n = self.world.playstation.accounts.len();
-        self.sheet(if n > 0 { Sheet::Which } else { Sheet::SignIn }, false);
+        let n = vue::free_accounts(self.console(), &self.world.playstation).count();
+        self.show_sheet(if n > 0 { Sheet::Which } else { Sheet::SignIn }, false);
     }
 
     fn play(&mut self) {
@@ -290,7 +310,7 @@ impl Ui {
         self.ps.asleep = asleep;
         self.start_steps();
         if let Some(c) = self.console_mut() { c.said = None }
-        self.ask(ConsoleAsk::Play { console, account });
+        self.ask_console(ConsoleAsk::Play { console, account });
     }
 
     /// Change un réglage de la console montrée, et le dit à l'app.
@@ -298,7 +318,7 @@ impl Ui {
         let Some(c) = self.console_mut() else { return };
         change(&mut c.prefs);
         let console = c.id.clone();
-        self.ask(ConsoleAsk::Prefs { console });
+        self.ask_console(ConsoleAsk::Prefs { console });
         self.sound("notch");
     }
 
@@ -320,41 +340,41 @@ impl Ui {
                 if from == At::Settings { self.pass(true) }
                 self.want = Some(HOME.into());
             }
-            "reessaie" => { self.ps.searching = true; self.ask(ConsoleAsk::Search { console: id }) }
+            "reessaie" => { self.ps.searching = true; self.ask_console(ConsoleAsk::Search { console: id }) }
             "quel" => { self.open(Kind::Player, "a=quel"); self.want = Some(".sf.menu button".into()) }
             "compte" => { let i = number(); self.close(Kind::Player); self.account(i) }
             "comptesuivant" => if let Some(c) = self.console() { let i = (c.account + 1) % c.accounts.len().max(1); self.account(i) },
             "hdr" => {
                 let Some(c) = self.console_mut() else { return true };
-                c.hdr = !c.hdr;
-                let on = c.hdr;
+                let on = !c.hdr.unwrap_or(false);
+                c.hdr = Some(on);
                 self.sound("notch");
-                self.ask(ConsoleAsk::Hdr { console: id, on });
+                self.ask_console(ConsoleAsk::Hdr { console: id, on });
             }
-            "pc" => { let i = number(); self.ps = ConsolePage::default(); self.show(i, None); self.want = Some(self.main().into()) }
+            "pc" => self.leave_for(number()),
             "console" => self.show_console(&value.to_string()),
             // Associer
             "associer" => { if self.top() == Some(Kind::Player) { self.close(Kind::Player) } self.pair() }
             "associercelle" => { self.ps.console = value.into(); self.pair() }
-            "vaqui" => { self.ps.entry.snag = None; self.sheet(Sheet::Which, true) }
-            "vasony" => { let back = self.ps.sheet == Sheet::ByHand; self.ps.entry.snag = None; self.sheet(Sheet::SignIn, back) }
-            "alamain" => self.sheet(Sheet::ByHand, false),
-            "ajoutcompte" => { (self.ps.entry, self.ps.console) = (Entry::default(), String::new()); self.sheet(Sheet::SignIn, false) }
+            "vaqui" => { self.ps.entry.snag = None; self.show_sheet(Sheet::Which, true) }
+            "vasony" => { let back = self.ps.sheet == Sheet::ByHand; self.ps.entry.snag = None; self.show_sheet(Sheet::SignIn, back) }
+            "alamain" => self.show_sheet(Sheet::ByHand, false),
+            "ajoutcompte" => { (self.ps.entry, self.ps.console) = (Entry::default(), String::new()); self.show_sheet(Sheet::SignIn, false) }
             "prend" => {
                 let name = self.world.playstation.accounts.iter().find(|a| a.id == value).map_or(String::new(), |a| a.name.clone());
                 self.ps.entry = Entry { account: name, ..Entry::default() };
                 self.ps.account = value.into();
-                self.sheet(Sheet::Code, false);
+                self.show_sheet(Sheet::Code, false);
             }
-            "sony" => { self.ps.entry.snag = None; self.ask(ConsoleAsk::SignIn); if self.ps.sheet != Sheet::Wait { self.sheet(Sheet::Wait, false) } }
-            "adrok" => { self.ps.entry.busy = true; let address = self.ps.entry.address.trim().to_string(); self.ask(ConsoleAsk::SignedInAt { address }) }
+            "sony" => { self.ps.entry.snag = None; self.ask_console(ConsoleAsk::SignIn); if self.ps.sheet != Sheet::Wait { self.show_sheet(Sheet::Wait, false) } }
+            "adrok" => { self.ps.entry.busy = true; let address = self.ps.entry.address.trim().to_string(); self.ask_console(ConsoleAsk::SignedInAt { address }) }
             "mainok" => {
                 let (id, name) = (self.ps.entry.id.trim().to_string(), self.ps.entry.name.trim().to_string());
                 if id.is_empty() { self.want = Some(FIRST.into()); return true }
                 self.ps.entry.busy = true;
-                self.ask(ConsoleAsk::ByHand { id, name });
+                self.ask_console(ConsoleAsk::ByHand { id, name });
             }
-            "codeok" => { self.ps.entry.busy = true; let (account, code) = (self.ps.account.clone(), vue::digits(&self.ps.entry.code)); self.ask(ConsoleAsk::Pair { console: id, account, code }) }
+            "codeok" => { self.ps.entry.busy = true; let (account, code) = (self.ps.account.clone(), vue::digits(&self.ps.entry.code)); self.ask_console(ConsoleAsk::Pair { console: id, account, code }) }
             "chiffre" => {
                 let field = if self.ps.sheet == Sheet::Code { "code" } else { "code6" };
                 self.console_text(field, |t| if value == "<" { t.pop(); } else { t.push_str(value) });
@@ -362,35 +382,38 @@ impl Ui {
                 self.sound("notch");
             }
             // Comptes et consoles
-            "liste" | "ajouter" => self.sheet(Sheet::List, self.on_sheet()),
+            "ajouter" => self.orders.push(Order::Page { name: "ajouter", value: String::new() }),
+            "reglagesapp" => self.orders.push(Order::Page { name: "reglages", value: String::new() }),
+            "adresse" => self.orders.push(Order::Page { name: "console.adresse", value: String::new() }),
+            "liste" => self.show_sheet(Sheet::List, self.on_sheet()),
             "renommer" | "retirecompte" => {
                 let next = if name == "renommer" { Sheet::Rename } else { Sheet::Remove };
                 let name = self.world.playstation.accounts.iter().find(|a| a.id == value).map_or(String::new(), |a| a.name.clone());
                 self.ps.entry = Entry { renamed: value.into(), name, ..Entry::default() };
-                self.sheet(next, false);
+                self.show_sheet(next, false);
             }
             "renommeok" => {
                 let (account, name) = (self.ps.entry.renamed.clone(), self.ps.entry.name.trim().to_string());
                 if let Some(a) = self.world.playstation.accounts.iter_mut().find(|a| a.id == account) { a.name.clone_from(&name) }
-                self.ask(ConsoleAsk::Rename { account, name });
-                self.sheet(Sheet::List, true);
+                self.ask_console(ConsoleAsk::Rename { account, name });
+                self.show_sheet(Sheet::List, true);
             }
             "retirecompteok" => {
                 let account = self.ps.entry.renamed.clone();
-                self.ask(ConsoleAsk::RemoveAccount { account });
-                self.sheet(Sheet::List, true);
+                self.ask_console(ConsoleAsk::RemoveAccount { account });
+                self.show_sheet(Sheet::List, true);
             }
-            "envoyer" => { let back = self.ps.sheet == Sheet::SendCode; self.ps.entry = Entry::default(); self.sheet(Sheet::Send, back) }
+            "envoyer" => { let back = self.ps.sheet == Sheet::SendCode; self.ps.entry = Entry::default(); self.show_sheet(Sheet::Send, back) }
             "versa" => {
                 let name = self.world.playstation.devices.iter().find(|d| d.id == value).map_or(String::new(), |d| d.name.clone());
                 (self.ps.entry, self.ps.account) = (Entry { device: name, ..Entry::default() }, value.into());
-                self.sheet(Sheet::SendCode, false);
+                self.show_sheet(Sheet::SendCode, false);
             }
-            "envoieok" => { self.ps.entry.busy = true; let (device, code) = (self.ps.account.clone(), vue::digits(&self.ps.entry.code)); self.ask(ConsoleAsk::Send { device, code }) }
+            "envoieok" => { self.ps.entry.busy = true; let (device, code) = (self.ps.account.clone(), vue::digits(&self.ps.entry.code)); self.ask_console(ConsoleAsk::Send { device, code }) }
             "recevoir" => {
-                self.ps.entry = Entry { alone: !self.on_sheet(), ..Entry::default() };
-                self.ask(ConsoleAsk::Receive(true));
-                if !(self.on_sheet() && self.ps.sheet == Sheet::Receive) { self.sheet(Sheet::Receive, false) }
+                (self.ps.entry, self.ps.ends) = (Entry { alone: !self.on_sheet(), ..Entry::default() }, None);
+                self.ask_console(ConsoleAsk::Receive(true));
+                if !(self.on_sheet() && self.ps.sheet == Sheet::Receive) { self.show_sheet(Sheet::Receive, false) }
             }
             // Réglages
             // La télé a les siens, avec ceux de l'app.
@@ -421,29 +444,36 @@ impl Ui {
             "cle" => {
                 let (b, n) = value.split_once('|').map_or((0, 0), |(b, n)| (b.parse().unwrap_or(0), n.parse().unwrap_or(0)));
                 (self.ps.look.listening, self.ps.look.aimed) = (Some((b, n)), Some(b));
-                self.ask(ConsoleAsk::Listen { console: id, button: BUTTONS[b].id, at: n });
+                self.ask_console(ConsoleAsk::Listen { console: id, button: BUTTONS[b].id, at: n });
             }
-            "defaut" => { self.stop_listening(); self.ask(ConsoleAsk::DefaultKeys { console: id }); self.say("ok", tx("games.settings.defaultLayout").into()) }
-            "essai" => self.ask(ConsoleAsk::TryPad),
-            "dissocier" => self.ask(ConsoleAsk::Unpair { console: id, account: value.into() }),
+            "defaut" => { self.stop_listening(); self.ask_console(ConsoleAsk::DefaultKeys { console: id }); self.say("ok", tx("games.settings.defaultLayout").into()) }
+            "essai" => self.ask_console(ConsoleAsk::TryPad),
+            "dissocier" => self.ask_console(ConsoleAsk::Unpair { console: id, account: value.into() }),
             "retirer" => { self.ps.look.sure = true; self.want = Some(".g-sur .bt".into()) }
             "retirenon" => { self.ps.look.sure = false; self.want = Some("[data-a=retirer]".into()) }
-            "retireoui" => { self.ask(ConsoleAsk::Forget { console: id }); self.go_home() }
+            "retireoui" => { self.ask_console(ConsoleAsk::Forget { console: id }); self.go_home() }
             _ => return false,
         }
         true
+    }
+
+    /// De la console à un ordinateur de la liste.
+    fn leave_for(&mut self, i: usize) {
+        self.ps = ConsolePage::default();
+        self.show(i, None);
+        self.want = Some(self.main().into());
     }
 
     fn account(&mut self, i: usize) {
         let Some(c) = self.console_mut() else { return };
         c.account = i.min(c.accounts.len().saturating_sub(1));
         let (console, account) = (c.id.clone(), c.accounts.get(c.account).map_or(String::new(), |a| a.id.clone()));
-        self.ask(ConsoleAsk::Account { console, account });
+        self.ask_console(ConsoleAsk::Account { console, account });
         self.sound("notch");
     }
 
     pub(super) fn stop_listening(&mut self) {
-        if self.ps.look.listening.take().is_some() { self.ask(ConsoleAsk::StopListening) }
+        if self.ps.look.listening.take().is_some() { self.ask_console(ConsoleAsk::StopListening) }
     }
 
     /// La console a répondu, ou non, à « Réessayer ».
@@ -456,7 +486,7 @@ impl Ui {
     /// Échap, Retour, B. Vrai : c'était pour une console.
     pub(super) fn console_back(&mut self) -> bool {
         if self.mode != Mode::Console || self.top().is_some() { return false }
-        if self.ps.look.listening.is_some() { self.stop_listening() } else if self.ps.at == At::Settings || matches!(self.ps.at, At::Over(_)) { self.console_act("accueil", ""); } else if self.place != Device::Desk { self.go_home() }
+        if self.ps.look.listening.is_some() { self.stop_listening() } else if self.ps.at == At::Settings || matches!(self.ps.at, At::Over(_)) { self.console_act("accueil", ""); } else if self.place != Device::Desk && let Some((i, _)) = self.near().first() { self.leave_for(*i) }
         true
     }
 

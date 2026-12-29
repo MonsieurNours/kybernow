@@ -98,7 +98,13 @@ impl Flow {
                 Raw::Text(style, t, node) => {
                     let mut o = String::with_capacity(t.len());
                     if matches!(style.space, Space::Pre | Space::PreWrap) {
-                        o = t;
+                        // Entre deux espaces, un caractère qui disparaît emporte la seconde.
+                        let mut gone = false;
+                        for c in t.chars() {
+                            if !lettres::shows(&style.font, c) { gone = true; continue }
+                            if !(gone && c == ' ' && (o.is_empty() || o.ends_with(' '))) { o.push(c) }
+                            gone = false;
+                        }
                         space = false;
                     } else {
                         for c in t.chars() {
@@ -107,7 +113,7 @@ impl Flow {
                                     o.push(' ');
                                 }
                                 space = true;
-                            } else if c != '\u{AD}' {
+                            } else if c != '\u{AD}' && lettres::shows(&style.font, c) {
                                 o.push(c);
                                 space = false;
                             }
@@ -471,7 +477,8 @@ pub fn extents(s: &Computed) -> (f32, f32) {
 pub fn line_height(s: &Computed) -> f32 {
     match s.line_height {
         LineHeight::Normal => { let (a, d) = lettres::metrics(&s.font); a + d }
-        LineHeight::Times(n) => (n as f64 * s.font.size as f64 * 64.0 + 0.001).floor() as f32 / 64.0,
+        // En f64, comme Chrome : 1,06 × 50 fait 53, pas 52,98.
+        LineHeight::Times(n) => ((n as f64 * 1e5).round() / 1e5 * s.font.size as f64 * 64.0 + 1e-6).floor() as f32 / 64.0,
         LineHeight::Px(v) => v,
     }
 }

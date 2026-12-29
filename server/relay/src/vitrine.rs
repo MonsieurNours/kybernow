@@ -108,8 +108,8 @@ fn forms(s: &mut Sheet) {
     s.both("form.oubli", &compte::forgot(&v, "", Forgot::Form(None)));
     s.both("form.oubli.erreur", &compte::forgot(&v, "camille@", Forgot::Form(Some(Notice::BadEmail))));
     s.both("form.oubliOk", &compte::forgot(&v, "", Forgot::Sent));
-    s.both("form.nouveau", &compte::new_password(&v, "jeton", None, 0));
-    s.both("form.nouveau.erreur", &compte::new_password(&v, "jeton", Some(Notice::Weak(Weak::Known)), 0));
+    s.both("form.nouveau", &compte::new_password(&v, "jeton", None, 0, None));
+    s.both("form.nouveau.erreur", &compte::new_password(&v, "jeton", Some(Notice::Weak(Weak::Known)), 0, None));
 }
 
 fn approve(s: &mut Sheet) {
@@ -388,7 +388,7 @@ fn mails(s: &mut Sheet) {
         ("verif", Message::Verify { code: "730264", link }),
         ("mdp", Message::Reset { link }),
         ("pris", Message::SignupTaken { sign_in: link, forgot: link }),
-        ("secu", Message::PasswordChanged { when: &noon, from: "Safari, Mac", account: link, forgot: link, codes: false }),
+        ("secu", Message::PasswordChanged { when: &noon, from: "Safari, Mac", account: link, forgot: link, after: crate::accounts::mail::After::Nothing }),
         ("appareil", Message::NewDevice { device: l(lang, "Télé du salon, Apple TV", "Living-room TV, Apple TV"), computer: pc, person: None, when: &night, link }),
         ("ordi", Message::ComputerShared { by: "Camille", from: address, computer: station, rights: &rights, until: Some(&until), has_account: false, pending: false, link }),
         ("equipe", Message::OrgInvite { by: "Camille", from: address, org: l(lang, "Studio Méridien", "Studio Meridien"), kind: Kind::Team, role: Role::Member, has_account: true, link }),

@@ -23,4 +23,5 @@ pub mod shortcuts;
 pub mod sps;
 pub mod station;
 pub mod steps;
+pub mod titles;
 pub mod welcome;

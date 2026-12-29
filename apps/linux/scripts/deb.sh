@@ -107,7 +107,7 @@ Priority: optional
 Architecture: $DEB_ARCH
 Installed-Size: $SIZE_KB
 Depends: $DEPENDS
-Recommends: pipewire, bluez${PYROWAVE_LIB:+, libvulkan1, mesa-vulkan-drivers}
+Recommends: pipewire, bluez, fonts-droid-fallback${PYROWAVE_LIB:+, libvulkan1, mesa-vulkan-drivers}
 Maintainer: $MAINTAINER
 Homepage: https://www.kybernow.app
 Description: KyberNow Link, votre ordinateur sur tous vos appareils

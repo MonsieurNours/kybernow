@@ -6,7 +6,7 @@ A forgotten session doesn't keep the computer busy: after 15, 30 or 60 minutes o
 
 ## What you see
 
-- **The setting** “Inactive sessions” (Never, 15, 30, 60 min), in Admin (System) and for a trusted device ([droits.en.md](droits.en.md), `PUT /api/computer/idle`). It applies right away, including to the session in progress.
+- **The setting** “Inactive sessions” (Never, 15, 30, 60 min), in Admin (Security) and for a trusted device ([droits.en.md](droits.en.md), `PUT /api/computer/idle`). It applies right away, including to the session in progress.
 - **The notice**, in the middle of the picture, two minutes before the end: “Are you still there?”, the time left, “Stay”. **Any real action clears it**, in the session or in its bar: “Stay” is there for anyone wondering what to do.
 - **The end** says why: “Session closed after 30 minutes without activity.”, with “Come back”. Never the text of a failure, nor of a host cutting the session.
 
@@ -88,6 +88,6 @@ Admin's feed says so: “Session of {device} closed after 30 min without activit
 - **Bridges**: Apple `on_idle`, `on_idle_end`, `kn_session_idle_warned`, `kn_session_stay` (Swift `onIdle`, `onIdleEnd`, `idleWarned`, `stay()`); Android `warns_idle`, `onIdle`, `onIdleEnd`, `Native.sessionIdleWarned`, `Native.sessionStay`.
 - **Web client**: `presence.ts` (same rules), `idle.svelte.ts`, `IdleNotice.svelte`. The duration is kept by the heartbeat Worker, which a hidden tab doesn't slow down.
 
-**Where the apps stand**: the web client shows the notice. The others have everything they need and will show it with their new session screen; until then they say nothing and their session is never closed.
+**Where the apps stand**: the web client and the Linux app show the notice. The others have everything they need and will show it with their new session screen; until then they say nothing and their session is never closed.
 
 Tests: simulated clocks in `idle.rs` (Station), `idle_tests.rs` (through the real routes), `presence.rs` and `session.rs` (core), `presence.test.ts` and `idle.test.ts` (web client). To do on real devices: [ROADMAP.en.md](../ROADMAP.en.md).

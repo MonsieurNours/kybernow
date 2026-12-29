@@ -413,6 +413,10 @@
     "licences": {
       "label": "Logiciels libres",
       "help": "KyberNow utilise Kyber, VLC et d’autres logiciels libres."
+    },
+    "inactif": {
+      "label": "Sessions inactives",
+      "help": "Pour qu’une session oubliée ne garde pas l’ordinateur occupé."
     }
   },
   "value": {
@@ -550,6 +554,16 @@
     "batterie": {
       "0": "Alléger",
       "1": "Garder"
+    },
+    "reveil": {
+      "0": "Autorisé",
+      "1": "Non autorisé"
+    },
+    "inactif": {
+      "0": "Jamais",
+      "1": "15 min",
+      "2": "30 min",
+      "3": "60 min"
     }
   },
   "button": {
@@ -673,7 +687,8 @@
     "testpad": "manette",
     "rappel": "touches",
     "journal": "log bug aide support",
-    "canalapp": "bêta stable"
+    "canalapp": "bêta stable",
+    "inactif": "inactivité veille oubli temps"
   },
   "profils": {
     "titre": "Profil",
@@ -879,7 +894,8 @@
     "rien": "Le bureau",
     "veille": "En veille",
     "reveil": "Réveiller",
-    "ensemble": "Station et Link ont la même version"
+    "ensemble": "Station et Link ont la même version",
+    "jours": "Aujourd’hui"
   },
   "lastSession": {
     "0": "Dernière session",
@@ -912,7 +928,8 @@
       "2": "Clavier et souris"
     },
     "role": "Ce que {p} peut faire",
-    "personne": "Personne pour l’instant."
+    "personne": "Personne pour l’instant.",
+    "away": "Hors de chez vous, vous acceptez chaque invité avant qu’il entre."
   },
   "pret": {
     "preter": "Prêter l’ordinateur",
@@ -952,7 +969,8 @@
     "cherche": "Recherche…",
     "cours": "Mise à jour…",
     "redemarre": "La Station redémarre…",
-    "dispo": "Version {version} disponible"
+    "dispo": "Version {version} disponible",
+    "away": "Vous pourrez redémarrer ou mettre à jour la Station une fois sur le même réseau."
   },
   "computerCard": {
     "nom": "Nom",

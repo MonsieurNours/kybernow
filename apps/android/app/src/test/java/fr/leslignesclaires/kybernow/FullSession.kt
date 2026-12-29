@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow
 
+import fr.leslignesclaires.kybernow.model.HostSettings
 import android.content.Context
 import fr.leslignesclaires.kybernow.core.LendCodeView
 import fr.leslignesclaires.kybernow.core.LendDuration
@@ -156,6 +157,8 @@ internal class FullSession(private val context: Context, private val fr: Boolean
 
     /** L'hôte, tout à la fois. */
     fun host(setup: SessionUi.() -> Unit = {}) = SessionUi("PC-DE-MATTHIEU", tv, base(), actions, computerName = "PC-DE-MATTHIEU", lendWarningText = BilingualCore(fr).lendWarning("Windows")).common().apply {
+        settings = HostSettings(codec = "pyrowave")
+        pyroOffered = true
         state.cameraOffered.value = true
         state.cameraState.value = 2
         state.virtualDisplay.value = false
@@ -170,6 +173,7 @@ internal class FullSession(private val context: Context, private val fr: Boolean
     /** L'hôte, une session toute simple. */
     fun plainHost(setup: SessionUi.() -> Unit = {}) = SessionUi("Atelier", tv, base(), actions, computerName = "Atelier").apply {
         passageDone = true
+        settings = HostSettings()
         state.decoder.value = "c2.qti.hevc.decoder"
         state.route.value = null
         state.recording.value = state.recording.value?.copy(active = false)

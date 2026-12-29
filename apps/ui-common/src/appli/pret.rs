@@ -1,6 +1,7 @@
 //! Le prêt à l'écran : la vue montrée, ce qui s'y tape, et ce qui se demande à l'app ([`LoanAsk`]). L'app décide de la
 //! suite, sauf ce qui ne regarde que l'écran : ouvrir ou fermer une fenêtre, choisir une app du lanceur, confirmer.
 
+use super::parcours::GUARD;
 use super::{Mode, Order, Ui, bloc};
 use crate::cristal::{Html, NONE, Window};
 use crate::vues::Place as Device;
@@ -50,14 +51,17 @@ pub enum LoanAsk {
     Wake,
     /// L'avis ou la fin a été lu, la fenêtre s'est fermée.
     Close,
+    /// Envoyer le journal de l'app : la connexion n'a pas abouti.
+    Log,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct LoanPage {
     pub view: View,
     pub loan: Loan,
-    /// La vue est là depuis.
+    /// La vue est là depuis, avec cette demande.
     since: f64,
+    request: String,
 }
 
 /// Le temps de lire « Bonne partie » avant l'image.
@@ -73,7 +77,8 @@ impl Ui {
         let before = self.loan.as_ref().filter(|_| self.mode == Mode::Lend).map(|p| (p.view, p.since));
         let same = before.is_some_and(|b| b.0 == view);
         let picture = loan.picture.clone();
-        self.loan = Some(LoanPage { view, loan, since: if same { before.unwrap().1 } else { self.now } });
+        let request = if same { self.loan.as_ref().map(|p| p.request.clone()).unwrap_or_default() } else { loan.request.clone() };
+        self.loan = Some(LoanPage { view, loan, since: if same { before.unwrap().1 } else { self.now }, request });
         if same { return }
         self.close_all();
         self.journey = None;
@@ -84,6 +89,8 @@ impl Ui {
         if still { (self.ghost, self.passing) = (None, None) } else { self.pass((view as u8) < before.map_or(0, |b| b.0 as u8)) }
         let list = view == View::Launcher;
         self.want = (list || !self.desk() || self.keyboard || view.dialog()).then(|| if list { self.tile() } else { FIRST.into() });
+        // Le bouton « Annuler » d'une arrivée qui dure.
+        if view == View::Arriving { self.later(vue::PATIENCE + 1.0, super::Later::Look) }
         if view.over_video() { return }
         if self.block.beam_and_opening().1 > 0.0 { self.block.close(None) }
         self.backdrop = picture;
@@ -127,13 +134,20 @@ impl Ui {
     pub fn leave_loan(&mut self) {
         let Some(p) = self.loan.take() else { return };
         if self.mode != Mode::Lend { return }
+        self.loan_held = false;
         if p.view.over_video() { self.mode = Mode::Session } else { self.go_home() }
+    }
+
+    /// Une autre demande a pris la place de la première : ses réponses attendent un peu, elles aussi.
+    pub(super) fn watch_loan(&mut self) {
+        let now = self.now;
+        if let Some(p) = self.loan.as_mut().filter(|p| p.request != p.loan.request) { (p.request, p.since) = (p.loan.request.clone(), now) }
     }
 
     fn lend(&mut self, a: LoanAsk) {
         self.orders.push(Order::Lend(a));
     }
-    fn change(&mut self, v: View) {
+    fn show_moment(&mut self, v: View) {
         let Some(mut l) = self.loan.as_ref().map(|p| p.loan.clone()) else { return };
         (l.wrong, l.reveal, l.told) = (false, false, None);
         self.show_loan(v, l);
@@ -152,15 +166,16 @@ impl Ui {
         let l = &mut p.loan;
         let i = value.parse::<usize>().unwrap_or(0);
         // Une demande arrive sans prévenir : un appui déjà parti n'y répond pas.
-        if matches!(v, View::Request | View::Slot | View::NoticeRequest | View::NoticeSlot) && self.now < p.since + super::ASK_GUARD { return true }
+        if matches!(v, View::Request | View::Slot | View::NoticeRequest | View::NoticeSlot) && self.now < p.since + GUARD { return true }
         match name {
             "champ" => {}
+            "station" => if let Some(n) = l.near.get(i) { (l.address, l.wrong, l.told) = (n.1.clone(), false, None); self.sound("notch") },
             "oeil" => { l.reveal = !l.reveal; self.sound("notch") }
             "retenir" => { l.remember = !l.remember; self.sound("notch") }
             "duree" => { l.duration = i; self.sound("notch") }
             "steam" => { l.steam = i; self.sound("notch") }
             // L'ami
-            "emprunter" if l.password.is_empty() || !l.remember => self.change(View::Password),
+            "emprunter" if l.password.is_empty() || !l.remember => self.show_moment(View::Password),
             "emprunter" | "mdpok" => {
                 l.busy = true;
                 let a = LoanAsk::Borrow { login: l.login.trim().into(), password: l.password.clone(), remember: l.remember };
@@ -196,17 +211,18 @@ impl Ui {
             "rendre" => { l.sure = true; p.since = self.now; self.want = Some(FIRST.into()); self.sound("notch") }
             "garder" => { l.sure = false; self.want = Some(self.tile()) }
             "ouirendre" => { self.sound("back"); self.lend(LoanAsk::GiveBack) }
+            "journal" => self.lend(LoanAsk::Log),
             "revenir" => { l.busy = true; self.lend(LoanAsk::ComeBack) }
             // L'hôte
-            "preter" => { self.lend(LoanAsk::Prepare); self.change(View::NewCode) }
+            "preter" => { self.lend(LoanAsk::Prepare); self.show_moment(View::NewCode) }
             "creer" => { l.busy = true; let a = LoanAsk::Create { duration: l.duration, own_steam: l.steam == 1 }; self.lend(a) }
-            "annulercode" => { self.lend(LoanAsk::CancelCode); self.change(View::Home) }
+            "annulercode" => { self.lend(LoanAsk::CancelCode); self.show_moment(View::Home) }
             "copier" => { l.copied = true; self.sound("notch"); self.lend(LoanAsk::CopyLink) }
             "accepter" => { self.sound("key"); self.lend(LoanAsk::Accept) }
             "refuser" => { self.sound("back"); self.lend(LoanAsk::Decline) }
             "compris" => {
                 self.lend(if v == View::NoticeCancelled { LoanAsk::Close } else { LoanAsk::SlotSeen });
-                if v.over_video() { self.leave_loan() } else { self.change(View::Home) }
+                if v.over_video() { self.leave_loan() } else { self.show_moment(View::Home) }
             }
             "pasfois" => { self.sound("back"); self.lend(LoanAsk::NotThisTime) }
             "reprendre" => { self.sound("knock"); self.lend(LoanAsk::TakeBack) }
@@ -216,8 +232,8 @@ impl Ui {
             "fermer" => {
                 self.lend(LoanAsk::Close);
                 match v {
-                    View::Password | View::Declined | View::Silent | View::Cancelled => self.change(View::Free),
-                    View::NewCode | View::HasCode | View::Request | View::Slot => self.change(View::Home),
+                    View::Password | View::Declined | View::Silent | View::Cancelled => self.show_moment(View::Free),
+                    View::NewCode | View::HasCode | View::Request | View::Slot => self.show_moment(View::Home),
                     _ => self.leave_loan(),
                 }
             }
@@ -233,6 +249,7 @@ impl Ui {
         match v {
             View::Launcher if sure => { self.loan_act("garder", ""); }
             View::Launcher => { self.loan_act("rendre", ""); }
+            View::Arriving if self.loan.as_ref().is_some_and(|p| !p.loan.ready) => { self.loan_act("annuler", ""); }
             View::Waiting | View::Preparing => { self.loan_act("annuler", ""); }
             // Une demande et un créneau attendent une vraie réponse ; une image, une arrivée ne se quittent pas ainsi.
             View::Request | View::Slot | View::NoticeRequest | View::NoticeSlot | View::Playing | View::Arriving => {}
@@ -303,7 +320,8 @@ impl Ui {
     pub(super) fn loan_body(&self) -> Html {
         self.loan_shown().map_or(Html::default(), |(s, l)| vue::inner(s, l))
     }
-    pub(super) fn loan_stage(&self, open: bool, body: Html) -> Html {
-        self.loan_shown().map_or(Html::default(), |(s, _)| vue::stage(s, self.dark, self.size, if self.desk() { bloc::margin(self.place, self.size) } else { (0.0, 0.0) }, open, body))
+    /// `over` : les commandes de la session, quand la vue est posée sur elle.
+    pub(super) fn loan_stage(&self, open: bool, body: Html, over: Option<Html>) -> Html {
+        self.loan_shown().map_or(Html::default(), |(s, _)| vue::stage(s, self.dark, self.size, if self.desk() { bloc::margin(self.place, self.size) } else { (0.0, 0.0) }, open, body, over.or_else(|| self.typing_html())))
     }
 }

@@ -6,7 +6,7 @@ import {sers} from '../moteur/serveur.mjs';
 import {captureWeb,vite} from './web.mjs';
 import {simulateur} from './simulateur.mjs';
 import {serveur as panneauStation} from '../../../server/tray/view/vitrine/serveur.mjs';
-import {parListe,surMac,surVm,cargo,gradle,emulateur} from './natif.mjs';
+import {parListe,surMac,surVm,cargo,emulateur} from './natif.mjs';
 
 const adresse=q=>`?vitrine=${encodeURIComponent(q.montre.id)}&langue=${q.langue}&theme=${q.theme}&lang=${q.langue}${q.montre.instant!=null?'&instant='+q.montre.instant:''}`;
 const viteApp=d=>(L,o)=>captureWeb(L,{...o,serveur:()=>vite(d),adresse});
@@ -24,10 +24,10 @@ const station=cadre=>async(L,o)=>{const systeme=L.filter(q=>q.ecran.comparaison=
 
 export const APPS={
  'installateur-link':{etat:'marche : vitrine d’exemple, 6 écrans',capture:viteApp('apps/windows/setup/ui'),manque:'les autres écrans dans src/lib/vitrine.ts, et la vraie fenêtre dans la VM Windows avant la livraison'},
- 'installateur-station':{etat:'commande prête',capture:viteApp('server/installer/ui'),manque:'src/lib/vitrine.ts, sur le modèle d’apps/windows/setup/ui ; et la simulation, aujourd’hui livrée avec l’installateur, derrière import.meta.env.DEV'},
+ 'installateur-station':{etat:'marche : tous les écrans de Windows et du Mac',capture:viteApp('server/installer/ui'),manque:'rien'},
  windows:{etat:'commande prête',capture:viteApp('apps/windows/ui'),manque:'src/lib/vitrine.ts : remplir mock.ts avec donnees.json, ouvrir réglages et session par identifiant (état local d’App.svelte), thème clair'},
  'windows-vm':{app:'windows',etat:'commande prête, VM vérifiée',capture:surVm('Windows 11',{exe:'C:\\vitrine\\KyberNow Link.exe'}),manque:'une compilation avec « --features vitrine », copiée dans C:\\vitrine, qui écrit elle-même son image'},
- admin:{etat:'commande prête',capture:viteApp('server/web'),manque:'src/lib/vitrine.ts : réponses d’API tirées de donnees.json, connexion automatique, thème clair'},
+ admin:{etat:'marche : tous les écrans',capture:viteApp('server/web'),manque:'rien : tous les écrans se photographient'},
  'client-web':{etat:'commande prête',capture:viteApp('server/web'),manque:'la page de session dans la même vitrine qu’Admin (identifiants session.*)'},
  relais:{etat:'toutes les pages, gestion comprise, et les e-mails : FR et EN, clair et sombre',capture:relais,manque:'rien : « public.relie » est un état que le relais ne montre pas'},
  site:{etat:'marche : pages Jouer et Travailler',capture:site,manque:'les états ouverts (questions, menu) par une ancre ou un paramètre'},
@@ -42,10 +42,9 @@ export const APPS={
  'link-os':{etat:'commande prête',capture:parListe(cargo('kybernow-linux',['--no-default-features','--features','vitrine'])),manque:'premier réglage et réglages du boîtier dans src/preview.rs ; rien n’a tourné sur une vraie carte'},
  lg:{etat:'les mêmes écrans que le salon',capture:parListe(cargo('kybernow-webos',['--no-default-features','--features','vitrine'])),manque:'comme le salon'},
  'linux-vm':{app:'linux',etat:'commande prête, VM vérifiée',capture:surVm('KyberNow Linux',{exe:'kybernow'}),manque:'une compilation avec la vitrine dans la VM ; jamais l’écran « Ajouter », qui présente un code aux vraies Stations'},
- android:{etat:'commande prête',capture:parListe(gradle('Telephone')),manque:'un test Roborazzi VitrineTest qui dessine les écrans de KYBERNOW_VITRINE_LISTE, thème clair'},
- 'android-tablette':{etat:'commande prête',capture:parListe(gradle('Tablette')),manque:'comme Android'},
- androidtv:{etat:'commande prête',capture:parListe(gradle('Tele')),manque:'comme Android. Émulateur Android TV absent de ce Mac'},
- 'android-emulateur':{app:'android',etat:'commande prête, émulateur vérifié',capture:emulateur('fr.leslignesclaires.kybernow'),manque:'src/debug : lire les extras KYBERNOW_VITRINE'},
+ android:{etat:'marche : la vitrine de l’app Debug, dans un émulateur',capture:emulateur('fr.leslignesclaires.kybernow'),manque:'les écrans des étapes suivantes, dans apps/android/app/src/debug'},
+ 'android-tablette':{etat:'commande prête',capture:emulateur('fr.leslignesclaires.kybernow'),manque:'comme Android'},
+ androidtv:{etat:'commande prête',capture:emulateur('fr.leslignesclaires.kybernow'),manque:'comme Android'},
  'station-windows':{etat:'marche : panneau, menu et notifications',capture:station('.surface'),manque:'rien'},
  'station-pret':{etat:'à faire',manque:'server/tray/src/lend (launcher.html, cover.html) : avec le lot KyberNow Share'},
  'station-mac':{etat:'marche : panneau et menu',capture:station('.surface'),manque:'rien'},

@@ -10,14 +10,24 @@ mod consoles;
 mod essais;
 #[cfg(test)]
 mod essais_pret;
+#[cfg(test)]
+mod essais_session;
+mod manettes;
 mod parcours;
 mod pret;
 mod recherche;
+pub mod session;
+mod reglages;
+mod reglages_salon;
+mod reglages_tele;
 
 pub use consoles::{At as ConsoleAt, ConsoleAsk, ConsolePage};
+pub use manettes::Pads;
 pub use parcours::Journey;
 pub use pret::{LoanAsk, LoanPage};
 pub use recherche::{Found, Pal};
+pub use session::Board;
+pub use reglages::{Change, Page, Value};
 
 use crate::cristal::{Frame, Html, Id, NONE, Window};
 use crate::html;
@@ -26,6 +36,9 @@ use crate::vues::accueil::{self as vue, All, Banner, Command, Computer, Home, La
 use crate::vues::avis::{Notice, notice};
 use crate::vues::manette::{self, Pad};
 use crate::vues::parcours::{Form, View};
+use crate::vues::reglages::{AppSettings, ComputerSettings};
+use crate::vues::boitier::Keyboard;
+use crate::vues::reglages_salon::Handheld;
 use crate::vues::{self, Place, Stage, Tint};
 use kybernow_rules::block::Block;
 use kybernow_rules::steps::{Route, Stage as Step, Steps};
@@ -110,11 +123,15 @@ impl Machine {
     fn card(&self) -> Computer {
         Computer { id: self.id.clone(), name: self.name.clone(), os: self.os.clone(), display: self.display.clone(), tint: self.tint, state: self.state.clone(), picture: self.thumb.clone() }
     }
+    /// « Se connecter » lui convient : ni un voisin à ajouter, ni une console, ni un ordinateur à emprunter ou en session.
+    fn connects(&self) -> bool {
+        !self.door && (self.commands.is_empty() || self.commands.iter().any(|c| c.act == "connecter"))
+    }
     pub fn entries(&self) -> &[Entry] {
         if let Titles::Ready(l) = &self.titles { l } else { &[] }
     }
     fn only_apps(&self) -> bool {
-        !self.entries().is_empty() && self.entries().iter().all(|e| e.title.app)
+        kybernow_rules::titles::only_apps(self.entries().iter().map(|e| !e.title.app))
     }
 }
 
@@ -129,6 +146,8 @@ pub struct World {
     pub playstation: crate::vues::consoles::Consoles,
     /// Le compte : nom, adresse.
     pub account: Option<(String, String)>,
+    /// Les autres comptes de cet appareil, après le premier : nom et adresse, ou relais.
+    pub more_accounts: Vec<(String, String)>,
     /// Les derniers choix de la recherche.
     pub recent: Vec<String>,
     /// Une version de l'app est prête.
@@ -141,6 +160,14 @@ pub struct World {
     pub plain: bool,
     /// Les réglages que l'app sait ouvrir : page (`computer`, `settings`), rubrique, nom.
     pub settings: Vec<(&'static str, &'static str, &'static str)>,
+    /// Les réglages de chaque ordinateur, par son identifiant, et ceux de l'app. Une page absente s'ouvre ailleurs
+    /// ([`Order::Page`]).
+    pub sheets: Vec<(String, ComputerSettings)>,
+    pub app: AppSettings,
+    /// Les réglages propres à une console portable.
+    pub handheld: Handheld,
+    /// Les manettes allumées, à leur place de joueur (quatre au plus).
+    pub pads: Vec<Option<crate::vues::manettes::Pad>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -158,6 +185,8 @@ pub enum Mode {
     Console,
     /// Un moment du prêt, chez l'ami ou chez l'hôte.
     Lend,
+    /// Une page de réglages.
+    Settings,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -187,6 +216,8 @@ pub enum Event {
     /// Clic droit, ou appui long du doigt.
     Second(f32, f32),
     Wheel { x: f32, y: f32, dx: f32, dy: f32 },
+    /// Un doigt : posé, il glisse et fait défiler, ou il touche et choisit ; tenu sur un titre, il le met en favori.
+    Finger(Touch, f32, f32),
     /// `ctrl`, `shift` ; `repeat` : la touche est tenue.
     Key { key: Key, ctrl: bool, shift: bool, repeat: bool },
     KeyUp(Key),
@@ -194,6 +225,18 @@ pub enum Event {
     /// L'élément que vise ce sélecteur est validé, sans pointeur (lecteur d'écran, essais).
     Choose(String),
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Touch {
+    Down,
+    Move,
+    Up,
+    /// Le système reprend le geste.
+    Lost,
+}
+
+/// De combien un doigt bouge avant de faire défiler, en points.
+const SLIP: f32 = 12.0;
 
 /// Ce que l'écran demande à l'app.
 #[derive(Clone, Debug, PartialEq)]
@@ -225,7 +268,8 @@ pub enum Order {
     Answer { accept: bool, always: bool },
     /// Une page d'une autre partie de l'app : `reglages`, `ordinateur`, `ajouter`, `rejoindre`, `compte`, `console`…
     Page { name: &'static str, value: String },
-    SignOut,
+    /// Se déconnecter du compte à ce rang.
+    SignOut(usize),
     /// Dans un parcours : la commande choisie et sa valeur.
     Step { act: String, value: String },
     /// Dans un parcours : ce champ vient de changer ([`Journey::form`]).
@@ -233,8 +277,16 @@ pub enum Order {
     Console(ConsoleAsk),
     Lend(LoanAsk),
     Recent(Vec<String>),
+    /// Une commande de la session en cours.
+    Session(session::Command),
     /// Une sélection bouge : le bruit bref de l'app.
     Sound(&'static str),
+    /// Dans les réglages : ce qui change, ou ce qui est demandé.
+    Settings(Change),
+    /// Ce qui a été tapé au clavier à l'écran.
+    Keys { what: &'static str, text: String },
+    /// Dans la page des manettes, du HDR et du test.
+    Pads(Pads),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -245,6 +297,8 @@ enum Kind {
     Search,
     AsDisplay,
     Request,
+    /// Le clavier à l'écran d'une console portable.
+    Keys,
     Notice,
     /// Associer une console, ses comptes, envoyer, recevoir.
     Sheet,
@@ -282,6 +336,8 @@ pub struct Ask {
 #[derive(Clone, Debug, PartialEq)]
 enum Later {
     ToastEnds,
+    /// L'écran se regarde de nouveau : quelque chose y paraît avec le temps.
+    Look,
     /// L'app s'est ouverte : le trait se repose.
     Dawn,
     Launch(String),
@@ -327,16 +383,18 @@ pub struct Ui {
     pub pad: Option<Pad>,
     /// KyberNow Link OS : l'appareil entier est à l'app, il se règle et se met en veille d'ici.
     pub os: bool,
+    /// Un appareil modeste (Raspberry Pi, télé LG) : les dessins des réglages ne bougent pas.
+    pub small: bool,
     /// L'app s'ouvre : `Some(None)`, le bloc éteint attend d'être prêt ; `Some(Some(t))`, il s'allume depuis `t`.
     dawn: Option<Option<f64>>,
     /// Le clavier à l'écran, ouvert pour un champ.
     typing: Option<clavier::Typing>,
     /// KyberNow Link OS a l'écran : démarrage, premier réglage, réglages du boîtier.
     pub case: Option<boitier::Case>,
-    /// Pixels par point.
-    scale: f32,
     /// La taille de l'écran, en points.
     pub size: (f32, f32),
+    /// Pixels réels par point.
+    pub scale: f64,
     pub world: World,
     pub mode: Mode,
     pub orders: Vec<Order>,
@@ -383,6 +441,19 @@ pub struct Ui {
     journey: Option<Journey>,
     ps: ConsolePage,
     loan: Option<LoanPage>,
+    /// Les commandes de la session, dès que l'app en donne l'état.
+    pub board: Option<Board>,
+    /// La manette choisit la réponse d'un avis du prêt posé sur la session.
+    loan_held: bool,
+    /// Ce qui est dessiné sous elles (vitrine : l'image de l'ordinateur).
+    pub under: Html,
+    pages: Option<reglages::Pages>,
+    tele: Option<reglages_tele::TvPages>,
+    pads: Option<manettes::PadPage>,
+    salon: Option<reglages_salon::SalonPages>,
+    /// La page de droite doit revenir en haut.
+    salon_top: bool,
+    keys: Option<Keyboard>,
     /// Un parcours change de vue depuis ; vrai : en revenant en arrière.
     passing: Option<(f64, bool)>,
     want: Option<String>,
@@ -397,7 +468,15 @@ pub struct Ui {
     in_row: Option<String>,
     shift: f32,
     low: bool,
+    /// Le bloc est fermé, à sa place.
+    closed: bool,
     held: Option<(String, f64)>,
+    /// L'action sous le doigt ou la souris quand l'appui a commencé.
+    pressed: Option<(String, String)>,
+    /// Où est le doigt, et s'il a déjà glissé.
+    finger: Option<((f32, f32), bool)>,
+    /// L'ordinateur que la page montre, et la liste dont elle a tiré les autres.
+    drawn: Option<(String, Vec<String>)>,
     now: f64,
 }
 
@@ -419,6 +498,7 @@ impl Ui {
             reduced: false,
             pad: (place == Place::Deck).then_some(Pad::Deck),
             os: false,
+            small: false,
             case: None,
             dawn: None,
             typing: None,
@@ -461,6 +541,15 @@ impl Ui {
             journey: None,
             ps: ConsolePage::default(),
             loan: None,
+            board: None,
+            loan_held: false,
+            under: Html::default(),
+            pages: None,
+            tele: None,
+            pads: None,
+            salon: None,
+            salon_top: false,
+            keys: None,
             passing: None,
             want: None,
             show_choice: false,
@@ -472,7 +561,11 @@ impl Ui {
             in_row: None,
             shift: 0.0,
             low: false,
+            closed: true,
             held: None,
+            pressed: None,
+            finger: None,
+            drawn: None,
             now: 0.0,
         };
         u.block.set_dark(true);
@@ -496,11 +589,13 @@ impl Ui {
 
     /// La fenêtre a changé de taille (en points).
     pub fn resize(&mut self, size: (f32, f32), k: f32) {
+        self.scale = k as f64;
         self.block.set_surface(size.0 as f64, size.1 as f64, k as f64);
-        self.scale = k;
+        if self.mode == Mode::Settings { self.settings_place() }
         if self.size == size { return }
         self.size = size;
-        if self.mode == Mode::Journey { self.light(false) } else if self.on_console() { self.block.set_place(self.stele()) } else if self.mode == Mode::Lend { self.block.set_place(self.loan_place()) } else {
+        if let Some(b) = &mut self.board { b.resize(size) }
+        if self.mode == Mode::Journey { self.light(false) } else if self.on_console() { self.block.set_place(self.stele()) } else if self.mode == Mode::Lend { self.block.set_place(self.loan_place()) } else if self.mode == Mode::Settings { self.settings_place() } else {
             let home = bloc::home(self.place, size, self.wide());
             self.block.set_place(if self.desk() { home } else { bloc::near(home, self.focus == "connect", self.low) });
         }
@@ -576,6 +671,7 @@ impl Ui {
 
     /// La connexion n'aura pas lieu, ou un échec a été lu : l'accueil revient.
     pub fn go_home(&mut self) {
+        self.board = None;
         if self.mode == Mode::Home { return }
         if let Some(f) = &mut self.flight { f.dropped = Some(self.now) }
         self.timers.retain(|t| !matches!(t.1, Later::Backdrop(_)));
@@ -646,16 +742,17 @@ impl Ui {
     fn dawn_html(&mut self, t: f64) -> Html {
         let e = kybernow_rules::motion::Curve { x1: 0.2, y1: 0.9, x2: 0.1, y2: 1.0 }.at((t / 200.0).clamp(0.0, 1.0));
         let at = self.dawn_place();
-        let (side, k) = (at.side as f32, self.scale);
+        let (side, k) = (at.side as f32, self.scale as f32);
         if t < 0.0 { crate::cristal::set_picture_once("ouverture/bloc", (side * k) as u32 * 2 + self.dark as u32, || crate::eteint::off(side * k, self.dark)) }
         let pad = (side * k * crate::eteint::AROUND).ceil();
         let (whole, pad) = ((side * k + 2.0 * pad).ceil() / k, pad / k);
         let img = (e < 1.0).then(|| html!("<div class=\"aube\" style=\"opacity:{}\"><img class=\"lo-bl\" src=\"ouverture/bloc\" style=\"left:{}px;top:{}px;width:{}px;height:{}px\"></img></div>", 1.0 - e, at.x as f32 - side / 2.0 - pad, at.y as f32 - side / 2.0 - pad, whole, whole));
-        vues::stage(Stage { place: self.place, dark: self.dark, tint: Default::default(), block: None, scene: if self.desk() { "link" } else { "tv" }, body: html!("{}", img), journey: None, legend: false, margin: (0.0, 0.0) })
+        vues::stage(Stage { place: self.place, dark: self.dark, tint: Default::default(), block: None, scene: if self.desk() { "link" } else { "tv" }, body: html!("{}", img), journey: None, legend: false, class: "", margin: (0.0, 0.0) })
     }
 
     /// La connexion a échoué, ou la session s'est arrêtée : la page qui le dit, et quoi faire.
     pub fn failed(&mut self, view: View, form: Form) {
+        self.board = None;
         self.timers.retain(|t| !matches!(t.1, Later::Backdrop(_)));
         (self.title, self.called, self.loan, self.ps.playing) = (None, None, None, false);
         if let Some(f) = &mut self.flight { f.dropped = Some(self.now) }
@@ -667,6 +764,63 @@ impl Ui {
     /// L'heure des prochains comptes rendus.
     pub fn at(&mut self, now: f64) {
         self.now = now;
+        if let Some(b) = &mut self.board { b.at(now) }
+    }
+
+    /// L'état de la session : à donner dès la première image, puis à chaque changement. Les commandes reviennent par
+    /// [`Order::Session`].
+    pub fn set_session(&mut self, s: vues::session::Session) {
+        match &mut self.board {
+            Some(b) => b.set(s),
+            None => {
+                let mut b = Board::new(self.place, self.size, s);
+                b.at(self.now);
+                b.reduced = self.reduced;
+                self.board = Some(b);
+            }
+        }
+    }
+    /// La session a l'écran ; un avis du prêt peut y être posé.
+    pub fn in_session(&self) -> bool {
+        self.mode == Mode::Session || self.posed()
+    }
+    /// Un avis du prêt est posé sur la session : elle garde ses commandes.
+    fn posed(&self) -> bool {
+        self.board.is_some() && self.loan_view().is_some_and(vues::pret::View::over_video)
+    }
+    /// Quelque chose se dessine : faux, la vidéo est seule à l'écran.
+    pub fn shown(&self) -> bool {
+        !self.in_session() || self.posed() || self.board.as_ref().is_some_and(Board::shown) || !matches!(self.block.phase(), kybernow_rules::block::Phase::Gone)
+    }
+    /// Les commandes de la session prennent les touches et le pointeur : rien ne va à l'ordinateur.
+    pub fn holds_input(&self) -> bool {
+        !self.in_session() || self.loan_held && self.posed() || self.board.as_ref().is_some_and(Board::is_open)
+    }
+    /// Ce point est-il à l'interface ? Sinon, le geste va à l'ordinateur.
+    pub fn owns(&self, win: &Window, x: f32, y: f32) -> bool {
+        self.holds_input() || self.on_loan(win, x, y) || self.board.as_ref().is_some_and(|b| b.owns(win, x, y))
+    }
+    /// Sous ce point, une commande de l'avis du prêt.
+    fn on_loan(&self, win: &Window, x: f32, y: f32) -> bool {
+        self.posed() && Self::loan_node(win, win.under(x, y))
+    }
+    fn loan_node(win: &Window, mut n: Id) -> bool {
+        while n != NONE && !win.dom.nodes[n].has_class("h-ui") { n = win.dom.nodes[n].parent }
+        n != NONE
+    }
+    /// Les quatre touches de la manette, ou ce qui en tient lieu : ouvre ou ferme le menu. Un avis qui attend une réponse
+    /// prend d'abord le choix.
+    pub fn toggle_menu(&mut self) {
+        let ask = self.loan_view().is_some_and(|v| matches!(v, vues::pret::View::NoticeRequest | vues::pret::View::NoticeSlot | vues::pret::View::NoticeCancelled));
+        if self.posed() && ask && !self.loan_held && self.board.as_ref().is_some_and(|b| !b.is_open()) {
+            self.loan_held = true;
+            self.keyboard = true;
+            self.want = Some(".h-avis .bt.pr\n.h-avis .bt".into());
+            return;
+        }
+        self.loan_held = false;
+        if let Some(b) = &mut self.board { b.toggle() }
+        self.gather();
     }
     pub fn now(&self) -> f64 {
         self.now
@@ -676,6 +830,12 @@ impl Ui {
     pub fn machine(&self) -> &Machine {
         static NONE: std::sync::OnceLock<Machine> = std::sync::OnceLock::new();
         self.world.machines.get(self.at).unwrap_or_else(|| NONE.get_or_init(Machine::default))
+    }
+    /// Où est maintenant l'ordinateur que la page montrait à cette place ; parti : nulle part.
+    fn drawn_at(&self, i: usize) -> Option<usize> {
+        let Some((_, l)) = &self.drawn else { return Some(i) };
+        let id = l.get(i)?;
+        self.world.machines.iter().position(|m| m.id == *id)
     }
     fn off(&self) -> bool {
         self.machine().off(self.wake)
@@ -735,6 +895,7 @@ impl Ui {
     /// La session est finie, ou s'est coupée.
     pub fn session_over(&mut self) {
         if self.ps.playing { return self.console_over(false) }
+        self.board = None;
         self.block.close(Some(bloc::home(self.place, self.size, self.wide())));
         self.title = None;
         self.sound("back");
@@ -845,6 +1006,11 @@ impl Ui {
 
     fn connect(&mut self, title: Option<String>) {
         let m = self.machine();
+        // Aucun ordinateur : le premier pas est d'en ajouter un.
+        if m.id.is_empty() {
+            self.orders.push(Order::Page { name: "ajouter", value: String::new() });
+            return;
+        }
         if m.off(self.wake) {
             self.close_all();
             self.wake_up(title);
@@ -968,9 +1134,11 @@ impl Ui {
             Kind::Request | Kind::Notice => ".l-act .bt",
             Kind::Sheet => ".l-act .bt\n.g-tl .t-it\n[data-a=plus]",
             Kind::Player => "[data-a=quel]",
+            Kind::Keys => "",
         }.into());
         if !self.desk() && kind != Kind::Sheet {
-            self.want = Some(format!("[data-id=\"{}\"]", self.focus));
+            let id = self.salon.as_ref().map_or(&self.focus, |p| p.focus());
+            self.want = Some(format!("[data-id=\"{id}\"]"));
         }
         if kind == Kind::Sheet { self.sheet_closed() }
         if kind == Kind::Request {
@@ -1030,8 +1198,7 @@ impl Ui {
 
     /// Les titres de « Tout voir » : l'origine choisie, puis ce qui est cherché.
     fn wanted(&self) -> Vec<&Entry> {
-        let q = vue::plain(self.query.trim());
-        self.machine().entries().iter().filter(|e| (self.source == "tout" || e.source == self.source) && (q.is_empty() || vue::plain(&format!("{} {}", e.title.name, e.title.source)).contains(&q))).collect()
+        self.machine().entries().iter().filter(|e| (self.source == "tout" || e.source == self.source) && kybernow_rules::titles::matches(&self.query, &e.title.name, &e.title.source)).collect()
     }
 
     // MARK: Ce qui est demandé
@@ -1041,15 +1208,30 @@ impl Ui {
             self.orders.push(Order::Window(name.into()));
             return;
         }
+        // Une question par-dessus une page de réglages, ou celle d'un boîtier, passe avant elle.
+        if (self.mode == Mode::Settings || self.case.is_some()) && self.top() == Some(Kind::Notice) { return self.notice_act(name, value) }
+        if name == "ok" && self.top() == Some(Kind::Keys) { return self.keys_act(value) }
+        if self.mode == Mode::Settings && self.salon.is_some() && self.pads.is_none() {
+            if name == "ok" { self.salon_act(value, 1, win) } else if name == "sfFerme" && let Some(k) = self.top() { self.close(k) } else if name == "lg" && value == "B" { self.close_settings() }
+            return;
+        }
+        if self.mode == Mode::Settings {
+            if self.pads.is_some() { if name == "ok" { self.pads_act(value) } } else if self.tele.is_some() { if name == "ok" { self.choose_tv(value) } } else { self.pages_act(name, value, win, on) }
+            return;
+        }
+        if name == "champ" && !self.desk() && self.mode != Mode::Journey && self.has_fields() {
+            self.type_in(value, win);
+            return;
+        }
         if (self.on_console() || self.on_sheet()) && self.console_act(name, value) || self.loan_act(name, value) { return }
         // Un bouton de la légende, touché du doigt.
         if name == "lg" {
             match value {
                 "A" => { let n = win.focused(); if n != NONE { self.fire(n, win) } }
-                "Y" => self.orders.push(Order::Page { name: "ordinateur", value: self.machine().id.clone() }),
+                "Y" => self.act_tv("computer", win, on),
                 "X" => self.orders.push(Order::Page { name: "ajouter", value: String::new() }),
                 "select" => self.orders.push(Order::Page { name: "rejoindre", value: String::new() }),
-                "start" => self.orders.push(Order::Page { name: "reglages", value: String::new() }),
+                "start" => self.act_tv("settings", win, on),
                 "R1" => self.next_profile(true),
                 "guide" => self.orders.push(Order::Page { name: "veille", value: String::new() }),
                 _ => {}
@@ -1062,16 +1244,14 @@ impl Ui {
             return;
         }
         if self.top() == Some(Kind::Notice) {
-            // Fermer, d'un clic à côté ou à Échap, vaut « pas maintenant ».
-            let act = if name == "sfFerme" { "ferme" } else { name };
-            self.orders.push(Order::Notice { act: act.into(), value: value.into() });
-            return;
+            return self.notice_act(name, value);
         }
         if self.mode == Mode::Journey && self.top().is_none() {
             if name == "champ" && !self.desk() {
                 self.type_in(value, win);
                 return;
             }
+            if self.too_soon(name, value) { return }
             if !self.step_act(name, value) {
                 self.orders.push(Order::Step { act: name.into(), value: value.into() });
             }
@@ -1108,7 +1288,7 @@ impl Ui {
                 self.sound("notch");
             }
             "pc" => {
-                let i = value.parse().unwrap_or(0);
+                let Some(i) = value.parse().ok().and_then(|i| self.drawn_at(i)) else { return };
                 let r = win.all(".vg", on).first().and_then(|v| win.rect(*v));
                 self.sound("notch");
                 self.show(i, r);
@@ -1123,8 +1303,18 @@ impl Ui {
             _ if name == "probleme" || self.machine().commands.iter().chain(self.machine().banner.iter().flat_map(|b| &b.acts)).any(|c| c.act == name) => {
                 self.orders.push(Order::Command { machine: self.machine().id.clone(), act: name.into() });
             }
-            "deconnecter" => { self.close(Kind::Account); self.orders.push(Order::SignOut) }
+            "deconnecter" => { self.close(Kind::Account); self.orders.push(Order::SignOut(value.parse().unwrap_or(0))) }
             _ => {
+                // Les réglages que l'app a décrits s'ouvrent ici.
+                let here = match name {
+                    "reglages" => Some(Page::Computer(self.machine().id.clone(), "")),
+                    "veille" => Some(Page::Computer(self.machine().id.clone(), "veille")),
+                    "choisirapps" => Some(Page::Computer(self.machine().id.clone(), "apps")),
+                    "reglagesapp" => Some(Page::App("")),
+                    "gerercompte" => Some(Page::App("comptes")),
+                    _ => None,
+                };
+                if self.desk() && here.is_some_and(|p| self.open_settings(p)) { return }
                 let page = match name {
                     "reglages" => "ordinateur",
                     "veille" => "ordinateur.veille",
@@ -1139,7 +1329,7 @@ impl Ui {
                     _ => return,
                 };
                 if let Some(k) = self.top() { self.close(k) }
-                let v = if page.starts_with("ordinateur") { self.machine().id.clone() } else { String::new() };
+                let v = if page.starts_with("ordinateur") { self.machine().id.clone() } else if matches!(page, "compte" | "reglages.comptes") { value.to_string() } else { String::new() };
                 self.orders.push(Order::Page { name: page, value: v });
             }
         }
@@ -1154,6 +1344,16 @@ impl Ui {
         self.sound("notch");
     }
 
+    fn notice_act(&mut self, name: &str, value: &str) {
+        // À la télé, la valeur d'un élément est son nom. Fermer, d'un clic à côté ou à Échap, vaut « pas maintenant ».
+        let (act, value) = match name {
+            "ok" => value.strip_prefix("majun-").map_or((value, ""), |v| ("majun", v)),
+            "sfFerme" => ("ferme", ""),
+            _ => (name, value),
+        };
+        self.orders.push(Order::Notice { act: act.into(), value: value.into() });
+    }
+
     fn act_tv(&mut self, id: &str, win: &Window, on: Id) {
         if self.ask.is_some() && self.now < self.ask_since + ASK_GUARD {
             return;
@@ -1162,9 +1362,7 @@ impl Ui {
             return;
         }
         if self.top() == Some(Kind::Notice) {
-            let (act, value) = id.strip_prefix("majun-").map_or((id, ""), |v| ("majun", v));
-            self.orders.push(Order::Notice { act: act.into(), value: value.into() });
-            return;
+            return self.notice_act("ok", id);
         }
         if let Some(t) = id.strip_prefix("ti-") {
             if self.top().is_none() { self.focus = id.into(); self.in_row = Some(id.into()) }
@@ -1180,6 +1378,7 @@ impl Ui {
         if let Some(c) = id.strip_prefix("eo-") { self.display.0 = c.into(); self.sound("notch"); self.focus_layer(id); return }
         if let Some(c) = id.strip_prefix("ep-") { self.display.1 = c == "1"; self.sound("notch"); self.focus_layer(id); return }
         if let Some(i) = id.strip_prefix("pc").and_then(|i| i.parse().ok()) {
+            let Some(i) = self.drawn_at(i) else { return };
             let r = win.all(".vg", on).first().and_then(|v| win.rect(*v));
             self.sound("notch");
             self.show(i, r);
@@ -1200,10 +1399,11 @@ impl Ui {
             "fermer" => if let Some(k) = self.top() { self.close(k) },
             "efface" => { (self.query, self.source) = (String::new(), "tout".into()); self.want = Some(".tout .tv-g .t-it".into()) }
             "ps5" => self.orders.push(Order::Page { name: "console", value: String::new() }),
-            "computer" => self.orders.push(Order::Page { name: "ordinateur", value: self.machine().id.clone() }),
+            "computer" => if !self.open_settings(Page::Computer(self.machine().id.clone(), "")) { self.orders.push(Order::Page { name: "ordinateur", value: self.machine().id.clone() }) },
             "add" => self.orders.push(Order::Page { name: "ajouter", value: String::new() }),
             "join" => self.orders.push(Order::Page { name: "rejoindre", value: String::new() }),
-            "settings" => self.orders.push(Order::Page { name: "reglages", value: String::new() }),
+            // Un boîtier a sa propre page, que l'app ouvre.
+            "settings" => if self.os || !self.open_settings(Page::App("")) { self.orders.push(Order::Page { name: "reglages", value: String::new() }) },
             id => self.act(id, "", win, on),
         }
     }
@@ -1212,11 +1412,18 @@ impl Ui {
 
     pub fn event(&mut self, e: Event, win: &mut Window, now: f64) {
         self.now = now;
-        if self.case.is_some() {
+        let e = match e { Event::Finger(t, x, y) => match self.finger(t, x, y, win) { Some(e) => e, None => return }, e => e };
+        if self.case.is_some() && self.top() != Some(Kind::Notice) {
             self.case_event(e, win);
             return;
         }
-        if self.mode == Mode::Session {
+        if self.in_session() {
+            if self.posed() && self.posed_event(&e, win) { return }
+            if let Some(b) = &mut self.board { b.at(now); b.event(e, win) }
+            self.gather();
+            return;
+        }
+        if self.top() == Some(Kind::Keys) && self.layer_event(&e, win) || self.mode == Mode::Settings && self.top() != Some(Kind::Notice) && if self.pads.is_some() { self.pads_event(&e, win) } else if self.salon.is_some() { self.salon_event(&e, win) } else if self.tele.is_some() { self.tele_event(&e, win) } else { self.pages_event(&e, win) } {
             return;
         }
         if self.typing.is_some() {
@@ -1234,6 +1441,7 @@ impl Ui {
             self.update(win, now);
         }
         match e {
+            Event::Finger(..) => {}
             Event::Move(x, y) => {
                 self.drag(x, false, win);
                 let moved = win.point(Some((x, y)));
@@ -1249,24 +1457,38 @@ impl Ui {
                 }
                 if self.mode == Mode::Display { self.screen_since = now }
             }
-            Event::Leave => { win.point(None); self.block.pointer(None); }
-            Event::Down(x, y) => { self.keyboard = false; win.point(Some((x, y))); win.press(true); self.drag(x, true, win) }
+            Event::Leave => { (self.pressed, self.held) = (None, None); win.point(None); self.block.pointer(None); }
+            Event::Down(x, y) => {
+                self.keyboard = false;
+                win.point(Some((x, y)));
+                win.press(true);
+                self.drag(x, true, win);
+                self.pressed = win.act(win.hovered());
+                // Au doigt ou à la télécommande qui pointe, un titre tenu devient un favori, comme avec OK.
+                if (!self.desk() || self.finger.is_some()) && let Some(id) = self.pressed.as_ref().and_then(|a| if a.0 == "titre" { Some(a.1.as_str()) } else { a.1.strip_prefix("ti-") }) { self.held = Some((format!("ti-{id}"), now)) }
+            }
             Event::Up(x, y) => {
                 // Un curseur que l'on lâche garde la main, où que soit le pointeur.
                 if self.dropped() { win.press(false); return }
                 win.point(Some((x, y)));
                 let n = win.hovered();
                 win.press(false);
-                self.click(n, win);
+                // Un clic se relâche là où il a commencé, et un appui long a déjà fait son effet.
+                let kept = self.held.take().is_some();
+                let same = self.pressed.take() == win.act(n);
+                let title = win.act(n).is_some_and(|a| a.0 == "titre" || a.1.starts_with("ti-"));
+                let touched = self.finger.take().is_some();
+                if same && (kept || !title || self.desk() && !touched) { self.click(n, win) }
             }
             Event::Second(x, y) => {
+                (self.pressed, self.held) = (None, None);
                 win.point(Some((x, y)));
                 let n = win.hovered();
                 let a = win.act(n);
                 let id = a.and_then(|(a, v)| if a == "titre" { Some(v) } else { v.strip_prefix("ti-").map(String::from) });
                 if let Some(t) = id { self.favourite(&t) }
             }
-            Event::Wheel { x, y, dx, dy } => { win.wheel(x, y, (dx, dy), now); }
+            Event::Wheel { x, y, dx, dy } => { (self.pressed, self.held) = (None, None); win.wheel(x, y, (dx, dy), now); }
             Event::Choose(q) => match win.find(&q) {
                 NONE => {}
                 n => {
@@ -1291,7 +1513,68 @@ impl Ui {
         }
     }
 
+    /// L'avis du prêt posé sur la session prend ses clics, et les touches quand la manette lui a été donnée.
+    fn posed_event(&mut self, e: &Event, win: &mut Window) -> bool {
+        match *e {
+            Event::Down(x, y) | Event::Up(x, y) if self.on_loan(win, x, y) => {
+                win.point(Some((x, y)));
+                let n = win.hovered();
+                let down = matches!(e, Event::Down(..));
+                win.press(down);
+                if !down { self.fire(n, win) }
+            }
+            Event::Choose(ref q) => {
+                let n = win.find(q);
+                if !Self::loan_node(win, n) { return false }
+                self.fire(n, win);
+            }
+            Event::Key { key, repeat, .. } if self.loan_held => {
+                let l = win.all(".h-avis .bt", 0);
+                let i = l.iter().position(|n| *n == win.focused());
+                let by = match key { Key::Left | Key::Up => l.len().saturating_sub(1), Key::Right | Key::Down | Key::Tab => 1, _ => 0 };
+                match (key, i) {
+                    // Le jeu reprend la main, l'avis attend toujours.
+                    (Key::Escape | Key::Back, _) => { self.loan_held = false; win.set_focus(NONE, false) }
+                    (Key::Enter | Key::Space, Some(i)) if !repeat => self.fire(l[i], win),
+                    (_, _) if by > 0 && !l.is_empty() => win.set_focus(l[(i.unwrap_or(0) + by) % l.len()], true),
+                    _ => {}
+                }
+            }
+            _ => return false,
+        }
+        if !self.posed() { self.loan_held = false }
+        true
+    }
+
+    /// Le geste d'un doigt, en geste de souris ou de molette. Rien : il ne compte pas encore, ou plus.
+    fn finger(&mut self, t: Touch, x: f32, y: f32, win: &Window) -> Option<Event> {
+        match (t, self.finger) {
+            (Touch::Down, _) => {
+                self.finger = Some(((x, y), false));
+                Some(Event::Down(x, y))
+            }
+            (Touch::Move, Some((q, slid))) => {
+                // Un curseur, une image, le bouton flottant : ce que le doigt tient le suit.
+                let kept = self.ps.drag.is_some() || self.pages.as_ref().is_some_and(|p| p.holds()) || self.board.as_ref().is_some_and(Board::grabs);
+                if kept { return Some(Event::Move(x, y)) }
+                let k = win.screen().k;
+                let (dx, dy) = ((q.0 - x) / k, (q.1 - y) / k);
+                if !slid && dx.hypot(dy) < SLIP { return None }
+                self.finger = Some(((x, y), true));
+                Some(Event::Wheel { x, y, dx, dy })
+            }
+            (Touch::Up, Some((_, false))) => Some(Event::Up(x, y)),
+            // Après un glissement, rien n'est choisi, et rien ne reste survolé.
+            (Touch::Up | Touch::Lost, Some(_)) => {
+                self.finger = None;
+                Some(Event::Leave)
+            }
+            _ => None,
+        }
+    }
+
     fn click(&mut self, n: Id, win: &mut Window) {
+        if self.mode == Mode::Settings && n != win.focused() { self.pages_written() }
         // Un clic à côté referme un menu.
         if n == NONE {
             win.set_focus(NONE, false);
@@ -1303,6 +1586,8 @@ impl Ui {
     }
 
     fn fire(&mut self, n: Id, win: &Window) {
+        // Le geste visait l'ordinateur que la page montrait : s'il vient de laisser sa place, il ne va pas à un autre.
+        if self.mode == Mode::Home && self.drawn.as_ref().is_some_and(|d| d.0 != self.machine().id) { return }
         if let Some((a, v)) = win.act(n) {
             let on = { let mut m = n; while m != NONE && win.dom.nodes[m].attr("data-a").is_none() { m = win.dom.nodes[m].parent } m };
             self.act(&a, &v, win, on);
@@ -1408,7 +1693,7 @@ impl Ui {
     }
 
     fn root(&self, win: &Window) -> Id {
-        if self.top().is_some() { win.all(".sf", 0).last().copied().unwrap_or(0) } else { 0 }
+        if self.top().is_some() { win.all(".sf", 0).last().copied().unwrap_or(0) } else if self.mode == Mode::Settings { self.pages_root(win) } else { 0 }
     }
 
     fn key_tv(&mut self, k: Key, repeat: bool, win: &mut Window) {
@@ -1424,7 +1709,9 @@ impl Ui {
             Key::Back if typing => match self.step_field(win) { Some(f) => self.step_text(&f, |s| { s.pop(); }), None => self.erase() },
             Key::Escape | Key::Back => self.back(win),
             // Le champ d'un parcours : son clavier, à la croix.
-            Key::Enter if typing && self.mode == Mode::Journey && self.top().is_none() => if let Some(f) = self.step_field(win).filter(|_| !repeat) { self.type_in(&f, win) },
+            Key::Enter if typing && self.has_fields() => if let Some(f) = self.step_field(win).filter(|_| !repeat) { self.type_in(&f, win) },
+            // Une console n'a pas de clavier : le champ de recherche ouvre celui de l'écran.
+            Key::Enter if typing && self.place == Place::Deck && self.top() == Some(Kind::All) => self.type_search(),
             Key::Enter if !typing => {
                 if repeat || here == NONE { return }
                 let id = win.dom.nodes[here].attr("data-id").unwrap_or("").to_string();
@@ -1462,6 +1749,7 @@ impl Ui {
     }
 
     fn back(&mut self, win: &mut Window) {
+        if self.top() == Some(Kind::Notice) { return self.notice_act("sfFerme", "") }
         if self.console_back() || self.loan_back() { return }
         match self.mode {
             Mode::Connecting => self.cancel(),
@@ -1522,6 +1810,7 @@ impl Ui {
     fn land(&mut self, n: Id, win: &mut Window) {
         win.set_focus(n, true);
         let id = win.dom.nodes[n].attr("data-id").unwrap_or("").to_string();
+        if self.top().is_none() && self.salon.is_some() { self.salon_land(&id) }
         if self.top().is_some() || self.mode != Mode::Home {
             win.reveal(n, 40.0, 40.0, Some(self.now));
             return;
@@ -1539,9 +1828,23 @@ impl Ui {
             }
         }
         self.focus = id;
+        self.face_button();
+    }
+
+    /// Le bloc se tourne vers le bouton principal quand il a le foyer.
+    fn face_button(&mut self) {
         let near = self.focus == "connect" && !self.world.plain;
         self.block.lean_to(if near { -13.0 / 9.0 } else { 0.0 }, if near { -2.0 / 9.0 } else { 0.0 }, false);
         self.block.move_to(bloc::near(bloc::home(self.place, self.size, self.wide()), near, self.low), 340.0);
+    }
+
+    /// Le bloc droit, même si le bouton principal a le foyer et l'avance (vitrine).
+    #[cfg(feature = "vitrine")]
+    pub fn straighten(&mut self) {
+        // Elles le photographient à la fin du mouvement : il reste un peu de l’angle.
+        self.block.lean_to(-13.0 / 9.0 * 0.04, -2.0 / 9.0 * 0.04, false);
+        let near = self.focus == "connect" && !self.world.plain;
+        self.block.set_place(bloc::near(bloc::home(self.place, self.size, self.wide()), near, self.low));
     }
 
     // MARK: L'heure
@@ -1551,6 +1854,12 @@ impl Ui {
         self.now = now;
         self.advance();
         self.brighten();
+        if let Some(b) = &mut self.board { b.tick(now) }
+        self.gather();
+        self.pages_tick();
+        self.tele_tick();
+        self.pads_tick();
+        self.salon_tick();
         let due: Vec<Later> = { let (a, b) = self.timers.drain(..).partition(|t| t.0 <= now); self.timers = b; let mut a: Vec<(f64, Later)> = a; a.sort_by(|x, y| x.0.total_cmp(&y.0)); a.into_iter().map(|t| t.1).collect() };
         for l in due {
             match l {
@@ -1562,7 +1871,13 @@ impl Ui {
                 Later::Launch(t) => if self.mode == Mode::Home { self.connect(Some(t)) },
                 Later::Say(i, t) => self.say(i, t),
                 Later::Backdrop(b) => self.backdrop = Some(b),
-                Later::Session => if self.mode == Mode::Lend { self.mode = Mode::Session },
+                Later::Look => {}
+                Later::Session => if self.mode == Mode::Lend {
+                    // On entre dans l'image, comme dans une session.
+                    self.mode = Mode::Session;
+                    self.block.open();
+                    self.block.video_ready();
+                },
                 Later::Countdown => {
                     self.ask_left = self.ask_left.saturating_sub(1);
                     if self.ask_left == 0 {
@@ -1589,6 +1904,10 @@ impl Ui {
         }
         // Le bloc est ouvert : la session a l'écran.
         use kybernow_rules::block::Phase;
+        // Refermé, il retrouve le bouton choisi pendant qu'il se fermait.
+        let closed = self.block.beam_and_opening().1 == 0.0;
+        if closed && !std::mem::replace(&mut self.closed, closed) && !self.desk() && self.mode == Mode::Home && self.dawn.is_none() { self.face_button() }
+        self.closed = closed;
         if self.block.phase() == Phase::Rest && let Some(t) = self.landing.take() {
             self.settle();
             self.say("ok", t);
@@ -1601,13 +1920,23 @@ impl Ui {
         self.landing.is_some() || !self.timers.is_empty() || self.held.is_some() || !self.layers.iter().all(|l| l.closing.is_none()) || self.mode == Mode::Connecting
     }
 
+    /// Ce que la session demande passe avec le reste.
+    fn gather(&mut self) {
+        let Some(b) = &mut self.board else { return };
+        self.orders.extend(b.sounds.drain(..).map(Order::Sound));
+        self.orders.extend(b.out.drain(..).map(Order::Session));
+    }
+
     /// La prochaine fois que quelque chose doit changer sans geste, en millisecondes d'ici.
     pub fn next(&self) -> f64 {
         let mut t = self.timers.iter().map(|t| t.0).fold(f64::INFINITY, f64::min);
+        if let Some(b) = &self.board { t = t.min(b.next()) }
+        if self.pads_leaving() { t = self.now }
         if let Some((_, h)) = &self.held { t = t.min(h + HOLD) }
         // Un décompte change à chaque seconde ronde.
         if let Some(e) = self.counting() { t = t.min(self.now + (e - self.now - 1.0).rem_euclid(1000.0) + 1.0) }
         if self.mode == Mode::Connecting { t = t.min(self.now + 60.0) }
+        t = t.min(self.pages_next()).min(self.tele_next());
         for l in &self.layers { if let Some(c) = l.closing { t = t.min(c + CLOSING + 30.0) } }
         if self.case_moving() || self.dawning().is_some_and(|t| t >= 0.0) { t = self.now }
         (t - self.now).max(0.0)
@@ -1675,8 +2004,8 @@ impl Ui {
     fn all(&self) -> All {
         let m = self.machine();
         let mut sources = vec![("tout".to_string(), tx("link.titles.sources.tout").to_string())];
-        for k in ["steam", "epic", "gog", "ubisoft", "app"] {
-            if m.entries().iter().any(|e| e.source == k) { sources.push((k.into(), tx(&format!("link.titles.sources.{k}")).into())) }
+        for k in kybernow_rules::titles::present(m.entries().iter().map(|e| e.source.as_str())) {
+            sources.push((k.into(), tx(&format!("link.titles.sources.{k}")).into()));
         }
         All { computer: m.name.clone(), only_apps: m.only_apps(), query: self.query.clone(), sources, source: self.source.clone(), titles: self.wanted().into_iter().map(|e| e.title.clone()).collect(), focus: self.layer_focus.clone() }
     }
@@ -1690,7 +2019,7 @@ impl Ui {
     fn layer(&self, k: Kind) -> Layer {
         let (p, f) = (self.place, self.layer_focus.as_str());
         match k {
-            Kind::Account => { let (n, m) = self.world.account.clone().unwrap_or_default(); vue::account_menu(&n, &m) }
+            Kind::Account => vue::account_menu(&self.world.account.iter().chain(&self.world.more_accounts).cloned().collect::<Vec<_>>()),
             Kind::Add => vue::add_menu(),
             Kind::All => if self.desk() { vue::all_desk(&self.all()) } else { vue::all_tv(&self.all()) },
             Kind::Search => self.search_layer(),
@@ -1702,6 +2031,7 @@ impl Ui {
                 let l: Vec<Computer> = self.world.machines.iter().filter(|m| m.role == Role::Host && m.list == list).map(Machine::card).collect();
                 vue::as_display(&l, &self.display.0, self.display.1, p, f)
             }
+            Kind::Keys => self.keys_layer(),
             Kind::Request => {
                 let a = self.ask.clone().or_else(|| self.last_ask.clone()).unwrap_or(Ask { display: false, computer: String::new(), from: String::new() });
                 vue::request(&vue::Request { display: a.display, computer: &a.computer, from: &a.from, seconds: self.ask_left }, p, f)
@@ -1727,6 +2057,9 @@ impl Ui {
             }
             Mode::Ended => vue::ended(wide),
             Mode::Journey => self.step_page().zip(self.journey.as_ref()).map_or(Html::default(), |(p, j)| p.html(&j.form, self.place)),
+            Mode::Settings if self.pads.is_some() => self.pads.as_ref().unwrap().board.html(),
+            Mode::Settings if self.salon.is_some() => self.salon_html(),
+            Mode::Settings => if self.tele.is_some() { self.tele_html() } else { self.pages_html() },
             Mode::Session => html!("<div class=\"{}\" data-mode=\"session\"></div>", if self.desk() { "l-ui" } else { "t-ui" }),
             Mode::Display => { let (id, right) = self.screen_of.clone().unwrap_or_default(); let n = self.world.machines.iter().find(|m| m.id == id).map_or(String::new(), |m| m.name.clone()); vue::being_display(&n, right, self.place) }
         };
@@ -1744,31 +2077,64 @@ impl Ui {
             let items = match self.mode { Mode::Journey => ".q-col>*,.q-m .q-ban", Mode::Console => ".l-col>*,.l-bas>*,.g-reg nav>*,.g-pg>*", _ => ".h-col>*,.h-act>*" };
             body = body.replacen("<div ", &format!("<div data-mouv=\"passe\" data-t=\"{t}\" data-sens=\"{}\" data-items=\"{items}\" ", if back { -1 } else { 1 }), 1);
         }
-        if self.mode != Mode::Journey { self.typing = None }
-        let typing = self.typing_html();
-        let layers: Vec<vue::Shown> = self.layers.iter().map(|l| vue::Shown { layer: self.layer(l.kind), since: l.closing.unwrap_or(l.since), closing: l.closing.is_some(), from: l.from }).collect();
+        if !self.has_fields() { self.typing = None }
+        let typing = self.typing_html().filter(|_| self.mode != Mode::Lend);
+        let over = self.over();
         let grown = self.grown.as_ref().map(|(r, p, t)| html!("<img class=\"grandit\" src=\"{}\" data-mouv=\"grandit\" data-t=\"{}\" data-de=\"{} {} {} {}\"></img>", p, t, r[0], r[1], r[2], r[3]));
         let toast = self.toast.as_ref().map(|t| vue::toast(t.icon, &t.text, t.closing.unwrap_or(t.since), t.closing.is_some()));
         let flight = self.flight.as_ref().map(|f| {
             let (s, x, y) = (f.to[2], f.to[0] - f.to[2] / 2.0, f.to[1] - f.to[2] / 2.0);
             html!("<div class=\"envol\" style=\"left:{}px;top:{}px;width:{}px;height:{}px\" data-mouv=\"envol\" data-t=\"{}\" data-fin=\"{}\" data-de=\"{} {} {} {}\"><img src=\"{}\"></img></div>", x, y, s, s, f.since, f.dropped.map_or(String::new(), |d| d.to_string()), f.from[0], f.from[1], f.from[2], f.from[3], f.cover)
         });
-        html!("{}{}{}{}{}{}", Html(body), typing, grown, flight, vue::layers(layers, if !self.desk() && self.last_notice.is_some() && self.layers.iter().any(|l| l.kind == Kind::Notice) { "tele" } else { "" }), toast)
+        // Une feuille des consoles par-dessus une autre page de la télé garde ses tailles.
+        let over = if !self.desk() && self.on_sheet() && !self.on_console() { over.map(|o| html!("<div class=\"g-tele\">{}</div>", o)) } else { over };
+        html!("{}{}{}{}{}{}", Html(body), grown, flight, over, typing, toast)
+    }
+
+    /// Ce qui est ouvert par-dessus.
+    pub(super) fn over(&self) -> Option<Html> {
+        let layers: Vec<vue::Shown> = self.layers.iter().map(|l| vue::Shown { layer: self.layer(l.kind), since: l.closing.unwrap_or(l.since), closing: l.closing.is_some(), from: l.from }).collect();
+        vue::layers(layers, if !self.desk() && self.last_notice.is_some() && self.layers.iter().any(|l| l.kind == Kind::Notice) { "tele" } else { "" })
     }
 
     /// Le gabarit de l'écran, à cette heure.
     pub fn html(&mut self) -> Html {
         if self.case.is_some() { return self.case_html() }
         if let Some(t) = self.dawning().filter(|t| *t < DAWN) { return self.dawn_html(t) }
+        if self.mode == Mode::Session && (self.board.is_some() || !self.under.is_empty()) {
+            let h = html!("<div class=\"ecran nuit\">{}{}</div>", self.under, self.board.as_ref().map(Board::html));
+            let h = if self.place == Place::Deck { html!("<div class=\"dk-w\">{}</div>", h) } else { h };
+            return html!("<html class=\"sombre\"><body><section class=\"scene on\" data-scene=\"session-app\">{}</section></body></html>", h);
+        }
         let body = self.screen();
         let open = self.block.beam_and_opening().1 > 0.0 && !self.block.joining();
         let margin = bloc::margin(self.place, self.size);
         if self.on_console() { return crate::vues::consoles::stage(self.place, self.dark, margin, self.console_mode(), open, body) }
-        if self.mode == Mode::Lend { return self.loan_stage(open, body) }
-        if let (Mode::Journey, Some(p)) = (self.mode, self.step_page()) {
-            return vues::stage(Stage { place: self.place, dark: self.dark, tint: self.machine().tint, block: Some(open), scene: "ajouter", body, journey: Some(p.shell_class()), legend: false, margin });
+        if self.posed() {
+            let h = html!("<div class=\"ecran nuit\">{}</div>", self.board.as_ref().map(Board::html));
+            return self.loan_stage(open, body, Some(if self.place == Place::Deck { html!("<div class=\"dk-w\">{}</div>", h) } else { h }));
         }
-        vues::stage(Stage { place: self.place, dark: self.dark, tint: self.machine().tint, block: Some(open), scene: if self.desk() { "link" } else { "tv" }, body, journey: None, legend: self.pad.is_some(), margin })
+        if self.mode == Mode::Lend { return self.loan_stage(open, body, None) }
+        if let (Mode::Journey, Some(p)) = (self.mode, self.step_page()) {
+            return vues::stage(Stage { place: self.place, dark: self.dark, tint: self.machine().tint, block: Some(open), scene: "ajouter", body, journey: Some(p.shell_class()), legend: false, class: "", margin });
+        }
+        if self.mode == Mode::Settings && self.pads.is_none() && self.salon.is_some() {
+            return vues::stage(Stage { place: self.place, dark: true, tint: self.machine().tint, block: None, scene: "tv", body, journey: None, legend: true, class: "", margin });
+        }
+        if self.mode == Mode::Settings && self.pads.is_some() {
+            // Dessinée pour la télé ; au bureau, la fenêtre prend son échelle ([`Ui::on_pads`]).
+            let (place, margin) = if self.desk() { (Place::Tv, bloc::margin(Place::Tv, self.size)) } else { (self.place, margin) };
+            return vues::stage(Stage { place, dark: true, tint: Tint::Spectre, block: None, scene: "manettes", body, journey: None, legend: false, class: "", margin });
+        }
+        if let (Mode::Settings, Some(p)) = (self.mode, &self.tele) {
+            let tint = if p.on.app { Tint::Spectre } else { self.machine().tint };
+            return vues::stage(Stage { place: self.place, dark: true, tint, block: None, scene: "tvset", body, journey: None, legend: false, class: if self.small { "fige" } else { "" }, margin });
+        }
+        if let (Mode::Settings, Some(p)) = (self.mode, &self.pages) {
+            let tint = if p.on.app { Tint::Spectre } else { self.machine().tint };
+            return vues::stage(Stage { place: self.place, dark: self.dark, tint, block: None, scene: if p.on.app { "settings" } else { "computer" }, body, journey: None, legend: false, class: match (p.on.app, self.small) { (true, _) => "rg rg-app", (_, true) => "rg fige", _ => "rg" }, margin });
+        }
+        vues::stage(Stage { place: self.place, dark: self.dark, tint: self.machine().tint, block: Some(open), scene: if self.desk() { "link" } else { "tv" }, body, journey: None, legend: self.pad.is_some(), class: "", margin })
     }
 
     /// Met l'écran à jour et le dessine ; rend les cadres redessinés.
@@ -1780,10 +2146,35 @@ impl Ui {
     /// Met l'écran à jour, sans dessiner.
     pub fn update(&mut self, win: &mut Window, now: f64) {
         self.tick(now);
-        win.mark_focus = !self.desk() && (self.mode == Mode::Journey || self.case.is_some()) || self.loan_view() == Some(crate::vues::pret::View::Launcher);
+        self.watch_list();
+        self.watch_loan();
+        win.mark_focus = self.pads.is_some() || !self.desk() && (self.mode == Mode::Journey || self.case.is_some() || self.typing.is_some() || self.pads.is_some() || self.salon.is_some() || self.top() == Some(Kind::Keys)) || self.loan_view() == Some(crate::vues::pret::View::Launcher);
+        if self.in_session() && self.board.is_some() {
+            // Un avis arrivé sans qu'on l'ait demandé ne prend pas le foyer.
+            let want = self.want.take().filter(|_| self.loan_held);
+            // La barre se mesure, puis le panneau se place : quelques mises en page de suite, seulement quand quelque chose change.
+            for _ in 0..8 {
+                let h = self.html();
+                win.lay(&h, now);
+                if !self.board.as_mut().is_some_and(|b| b.settle(win)) { break }
+            }
+            if let Some(n) = want.and_then(|q| q.lines().find_map(|q| win.all(q, 0).into_iter().next())) {
+                win.set_focus(n, true);
+                let h = self.html();
+                win.lay(&h, now);
+            }
+            self.gather();
+            return;
+        }
+        self.pages_pictures();
+        self.tele_pictures();
         for _ in 0..3 {
             let h = self.html();
             win.lay(&h, now);
+            self.drawn = Some((self.machine().id.clone(), self.world.machines.iter().map(|m| m.id.clone()).collect()));
+            self.pages_scroll(win);
+            if self.pads.is_none() { self.tele_follow(win) }
+            self.salon_follow(win);
             let chosen = win.focused();
             // Un élément vient d'apparaître : il prend le foyer.
             // Plusieurs souhaits, un par ligne : le premier qui existe.

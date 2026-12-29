@@ -83,6 +83,8 @@ pub struct HostSettings {
     pub profile: Profile,
     /// 0 : comme cet écran ; sinon hauteur (2160, 1440, 1080, 800, 720).
     pub resolution: u32,
+    /// La largeur d'une définition sur mesure ; 0 : celle qui garde les proportions de l'écran.
+    pub resolution_width: u32,
     /// Écrans pris par la session (multi-écrans, docs/multi-ecrans.md) : `auto`
     /// (tous les écrans de cet appareil en Bureau et Max, un seul en Jeu et
     /// en Personnalisé), `this` (cet écran), `all` (tous les écrans). Gardé
@@ -168,6 +170,7 @@ impl Default for HostSettings {
         Self {
             profile: Profile::Jeu,
             resolution: 0,
+            resolution_width: 0,
             displays: "auto".into(),
             fps: 0,
             codec: "auto".into(),
@@ -206,11 +209,21 @@ impl HostSettings {
     /// transport fiable hors Bureau (Bureau l'est déjà). Auto : le 4:4:4 et le
     /// transport sont ceux du test ; « Débit adaptatif » n'y compte jamais.
     pub fn custom(&self) -> bool {
-        if self.profile == Profile::Auto {
-            let a = self.auto_view();
-            return self.codec != "auto" || self.mbps != 0 || a.is_some_and(|a| self.yuv444 != a.yuv444 || self.reliable != a.reliable);
-        }
-        self.codec != "auto" || self.mbps != 0 || (self.yuv444 && self.profile == Profile::Jeu) || (self.reliable && self.profile != Profile::Bureau)
+        self.changes() > 0
+    }
+
+    /// Combien de réglages s'écartent du profil.
+    pub fn changes(&self) -> usize {
+        let auto = (self.profile == Profile::Auto).then(|| self.auto_view()).flatten();
+        let text = match (self.profile, &auto) {
+            (Profile::Auto, a) => a.as_ref().is_some_and(|a| self.yuv444 != a.yuv444),
+            (p, _) => self.yuv444 && p == Profile::Jeu,
+        };
+        let transport = match (self.profile, &auto) {
+            (Profile::Auto, a) => a.as_ref().is_some_and(|a| self.reliable != a.reliable),
+            (p, _) => self.reliable && p != Profile::Bureau,
+        };
+        [self.codec != "auto", self.mbps != 0, text, transport].into_iter().filter(|x| *x).count()
     }
 
     /// Le résultat gardé du test, tel que l'interface le lit.
@@ -349,6 +362,9 @@ pub struct Host {
     pub relay: Option<HostRelay>,
     #[serde(default)]
     pub settings: HostSettings,
+    /// La teinte de son cristal (`spectre`, `glacier` ; vide : la première).
+    #[serde(default)]
+    pub tint: String,
     #[serde(default)]
     pub last: Option<LastSession>,
 }
@@ -911,10 +927,10 @@ impl Store {
         self.put_at(i, host)
     }
 
-    /// Invitations (docs/invitations.md) : ajoute l'ordinateur d'une invitation. Le même ordinateur déjà là (même
+    /// Ajoute l'ordinateur d'un code ou d'une invitation (docs/invitations.md). Le même ordinateur déjà là (même
     /// empreinte d'Admin, sinon même adresse) prend le nouvel accès (adresse, compte, relais) au lieu d'être ajouté
     /// deux fois.
-    pub fn put_invited(&mut self, host: Host) -> String {
+    pub fn put_known(&mut self, host: Host) -> String {
         let same_fp = self.hosts.iter().position(|h| kybernow_rules::fingerprint::same_opt(h.fingerprint.as_deref(), host.fingerprint.as_deref()));
         let i = same_fp.or_else(|| self.hosts.iter().position(|h| h.address == host.address && h.port == host.port));
         self.put_at(i, host)
@@ -945,9 +961,16 @@ impl Store {
         self.borrowed.iter().find(|b| b.id == id)
     }
 
+    /// Celui du même compte sur la même Station : à cette adresse, ou ailleurs avec la même empreinte.
+    pub fn borrowed_like(&self, address: &str, port: u16, login: &str, fingerprint: Option<&str>) -> Option<&Borrowed> {
+        let mine = || self.borrowed.iter().filter(|b| b.login == login);
+        mine().find(|b| b.address == address && b.port == port).or_else(|| mine().find(|b| kybernow_rules::fingerprint::same_opt(b.fingerprint.as_deref(), fingerprint)))
+    }
+
     /// Ajoute un ordinateur emprunté, ou met à jour celui du même compte sur la même Station.
     pub fn put_borrowed(&mut self, b: Borrowed) -> String {
-        if let Some(old) = self.borrowed.iter_mut().find(|o| o.address == b.address && o.port == b.port && o.login == b.login) {
+        let known = self.borrowed(&b.id).or_else(|| self.borrowed_like(&b.address, b.port, &b.login, b.fingerprint.as_deref())).map(|k| k.id.clone());
+        if let Some(old) = known.and_then(|id| self.borrowed.iter_mut().find(|o| o.id == id)) {
             let id = old.id.clone();
             // Le choix « HDR » de cet ordinateur reste.
             *old = Borrowed { id: id.clone(), hdr_off: old.hdr_off, mic: old.mic, pen_mouse: old.pen_mouse, ..b };
@@ -1143,6 +1166,7 @@ impl Store {
                     relay,
                     settings: HostSettings::default(),
                     last: None,
+                    tint: String::new(),
                 }),
             }
             keep.push(id);

@@ -37,9 +37,11 @@ fn card(app: &App, h: &crate::model::Host) -> Computer {
 pub fn page(app: &App) -> Option<(View, Form)> {
     let f = Form {
         account_relay: app.last_relay().map_or_else(|| "share.kybernow.app".into(), crate::model::relay_label),
-        found: app.new_found().iter().map(|f| Computer { name: f.name.clone(), tint: Tint::Spectre, state: State::Offline, ..Computer::default() }).collect(),
+        found: app.new_found().iter().map(|f| Computer { id: f.key(), name: f.name.clone(), tint: Tint::Spectre, state: State::Offline, ..Computer::default() }).collect(),
         known: app.store.hosts.iter().map(|h| card(app, h)).collect(),
         searching: app.found.is_empty(),
+        consoles: true,
+        friends: true,
         ..Form::default()
     };
     match app.screen {
@@ -69,7 +71,7 @@ fn add(app: &App, mut f: Form) -> Option<(View, Form)> {
         AddStep::List => View::A1,
         AddStep::Code if a.declined => {
             f.name = a.name.clone();
-            f.said = a.message.clone();
+            f.expired = a.expired;
             View::A3
         }
         AddStep::Code => {
@@ -86,8 +88,8 @@ fn add(app: &App, mut f: Form) -> Option<(View, Form)> {
             if !a.busy { f.error = a.message.clone().unwrap_or_default() }
             View::A5
         }
-        AddStep::Verify { .. } if a.differs => View::A7,
-        AddStep::Verify { address, fingerprint, .. } => {
+        AddStep::Verify { .. } | AddStep::FriendVerify { .. } if a.differs => View::A7,
+        AddStep::Verify { address, fingerprint, .. } | AddStep::FriendVerify { address, fingerprint, .. } => {
             f.name = app.found.iter().find(|x| x.address == *address).map_or_else(|| address.clone(), |x| x.name.clone());
             f.now = kybernow_rules::fingerprint::short(fingerprint).split([' ', '-', ':']).filter(|g| !g.is_empty()).map(String::from).collect();
             View::A6
@@ -212,7 +214,7 @@ pub fn obey(app: &mut App, act: &str, value: &str, quality: usize) -> Vec<Action
     let t = |app: &mut App, t: Target| app.activate(t);
     let add = |app: &mut App, s: AddStep| {
         app.add.step = s;
-        (app.add.message, app.add.busy, app.add.declined, app.add.differs) = (None, false, false, false);
+        (app.add.message, app.add.busy, app.add.declined, app.add.expired, app.add.differs) = (None, false, false, false, false);
         app.go(Screen::Add);
         Vec::new()
     };
@@ -223,16 +225,17 @@ pub fn obey(app: &mut App, act: &str, value: &str, quality: usize) -> Vec<Action
         (Screen::Welcome, "accueil", _) => t(app, Target::WelcomeSkip),
         (Screen::Welcome, "compte", _) => t(app, Target::WelcomeSignIn),
         (Screen::Welcome, "creer", _) => t(app, Target::WelcomeSignUp),
-        (Screen::Welcome, "choisir", i) => t(app, Target::WelcomeFound(i.parse().unwrap_or(0))),
+        (Screen::Welcome, "choisir", k) => app.found_at(k).map_or(Vec::new(), |i| t(app, Target::WelcomeFound(i))),
         (Screen::Welcome, "joindre", _) => t(app, Target::WelcomeJoin),
         (Screen::Welcome, "station", _) => t(app, Target::WelcomeDownload),
 
-        (Screen::Add, "choisir", i) => t(app, Target::Found(i.parse().unwrap_or(0))),
+        (Screen::Add, "choisir", k) => app.found_at(k).map_or(Vec::new(), |i| t(app, Target::Found(i))),
         (Screen::Add, "lien", _) => add(app, AddStep::Link),
         (Screen::Add, "adresse", _) => {
             add(app, AddStep::Address);
             vec![Action::OpenKeyboard(None)]
         }
+        (Screen::Add, "ami", _) => t(app, Target::AddFriend),
         (Screen::Add, "console", _) => {
             app.ps_open_step(crate::ps::PsStep::Tab);
             Vec::new()
@@ -252,7 +255,12 @@ pub fn obey(app: &mut App, act: &str, value: &str, quality: usize) -> Vec<Action
             (app.add.only, app.add.name) = (only, name);
             vec![Action::StopPairing, Action::StartPairing]
         }
-        (Screen::Add, "va", "a7") => { app.add.differs = true; Vec::new() }
+        (Screen::Add, "va", "a7") => {
+            app.add.differs = true;
+            // Ce n'est pas lui : le mot de passe tapé pour lui s'oublie.
+            if let AddStep::FriendVerify { .. } = app.add.step { app.friend = Default::default() }
+            Vec::new()
+        }
         (Screen::Add, "va", "a8") => t(app, Target::VerifyOk),
         (Screen::Add, "relier", _) => {
             app.go(Screen::Home);

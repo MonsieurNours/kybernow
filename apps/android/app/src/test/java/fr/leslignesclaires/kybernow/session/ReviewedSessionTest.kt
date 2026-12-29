@@ -1,0 +1,145 @@
+package fr.leslignesclaires.kybernow.session
+
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
+import android.app.Application
+import android.view.KeyEvent
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import fr.leslignesclaires.kybernow.FakeCore
+import fr.leslignesclaires.kybernow.core.FormFactor
+import fr.leslignesclaires.kybernow.core.HostInfo
+import fr.leslignesclaires.kybernow.core.Reply
+import fr.leslignesclaires.kybernow.model.Gamepads
+import fr.leslignesclaires.kybernow.ui.AppFrame
+import fr.leslignesclaires.kybernow.ui.connection.Problem
+import fr.leslignesclaires.kybernow.ui.connection.ProblemPage
+import fr.leslignesclaires.kybernow.ui.cristal.Appearance
+import fr.leslignesclaires.kybernow.ui.cristal.Form
+import fr.leslignesclaires.kybernow.ui.cristal.JourneyAct
+import fr.leslignesclaires.kybernow.ui.cristal.Kind
+import fr.leslignesclaires.kybernow.ui.cristal.Who
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Les défauts trouvés à la relecture des PR de la refonte : chacun a son essai. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = Application::class, qualifiers = "fr-w914dp-h411dp-land-xxhdpi")
+class ReviewedSessionTest {
+    @get:Rule val rule = createComposeRule()
+
+    @Before fun fakeCore() = FakeCore.install()
+
+    @After fun realCore() = FakeCore.reset()
+
+    private fun failed(code: Int) = Reply.Failed(code, "")
+
+    @Test
+    fun `chaque refus a sa page, et ce qu'on ne connaît pas garde la phrase du cœur`() {
+        assertEquals(Diagnosis.SILENT, diagnose(failed(1), wakes = false))
+        assertEquals(Diagnosis.ASLEEP, diagnose(failed(1), wakes = true))
+        assertEquals(Diagnosis.OFFLINE, diagnose(failed(1), wakes = true, online = false))
+        assertEquals(Diagnosis.AWAY, diagnose(failed(1), wakes = false, elsewhere = true))
+        // Un autre réseau : seulement quand l'adresse le prouve.
+        val home = listOf("192.168.1.40" to 24)
+        assertEquals("même réseau : éteint, pas ailleurs", false, otherNetwork("192.168.1.24", home, vpn = false))
+        assertEquals(true, otherNetwork("192.168.1.24", listOf("10.0.4.7" to 16), vpn = false))
+        assertEquals("un VPN peut y mener", false, otherNetwork("192.168.1.24", listOf("10.0.4.7" to 16), vpn = true))
+        assertEquals("un grand réseau contient les deux", false, otherNetwork("10.0.9.2", listOf("10.0.4.7" to 16), vpn = false))
+        for (a in listOf("pc.local", "fe80::1", "82.64.10.3", "")) assertEquals(a, false, otherNetwork(a, home, vpn = false))
+        assertEquals(Diagnosis.REMOTE_OFF, diagnose(failed(32), wakes = true))
+        assertEquals(Diagnosis.SILENT, diagnose(failed(31), wakes = false))
+        assertEquals("le relais ne répond pas : ce n'est pas l'ordinateur", Diagnosis.UNKNOWN, diagnose(failed(30), wakes = true))
+        assertEquals(Diagnosis.PASSWORD, diagnose(failed(-401), wakes = true))
+        assertEquals(Diagnosis.REINSTALLED, diagnose(failed(3), wakes = true))
+        assertEquals(Diagnosis.UNKNOWN, diagnose(failed(-500), wakes = false))
+        assertEquals(Diagnosis.UNKNOWN, diagnose(Reply.Ok(HostInfo("", "", "", false, "", true, true, null)), wakes = true))
+    }
+
+    /** Une coupure, le menu de la télé ouvert : le focus tient à la question, quoi que fasse la télécommande et quoi qu'il se ferme dessous. */
+    @Test
+    fun `à la télé, une coupure garde le focus, menu ouvert compris`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val ui = fr.leslignesclaires.kybernow.FullSession(context, true, true).plainHost()
+        lateinit var input: InputModeManager
+        rule.setContent { input = LocalInputModeManager.current; fr.leslignesclaires.kybernow.ui.KnTheme(FormFactor.TV, motion = false) { SessionOverlay(ui) } }
+        // La télécommande, pas le doigt : sans cela, rien ne prend le focus.
+        rule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        rule.waitForIdle()
+        ui.state.capsule.value = Capsule.Reconnecting(2, 5)
+        rule.waitForIdle()
+        // Celui de la question, pas celui du menu resté dessous.
+        fun leave() = rule.onNode(hasText("Se déconnecter") and hasAnyAncestor(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "La connexion est coupée")))
+        leave().assertIsFocused()
+        for (k in listOf(Key.DirectionDown, Key.DirectionLeft, Key.DirectionUp, Key.DirectionRight)) {
+            rule.onRoot().performKeyInput { pressKey(k) }
+            rule.waitForIdle()
+            leave().assertIsFocused()
+        }
+        ui.menuOpen = false
+        rule.mainClock.advanceTimeBy(200)
+        rule.waitForIdle()
+        leave().assertIsFocused()
+    }
+
+    private fun borrower(tv: Boolean, more: SessionUi.() -> Unit = {}): SessionUi {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val state = SessionState(context, Gamepads(context))
+        state.phase.value = Phase.STREAMING
+        state.firstImageAt.set(1)
+        return SessionUi("Atelier", tv, state, fr.leslignesclaires.kybernow.SeenActions(), computerName = "Atelier", borrower = true, lender = "Camille").apply { passageDone = true; more() }
+    }
+
+    @Test
+    fun `un ami ne voit aucun panneau vide`() {
+        val ui = borrower(false) { barOpen = true }
+        rule.setContent { AppFrame(FormFactor.PHONE, Appearance.DARK, true) { SessionOverlay(ui) } }
+        assertTrue(rule.onAllNodesWithText("Image").fetchSemanticsNodes().isEmpty())
+        rule.onNodeWithText("Son").assertExists()
+        // Une définition à remettre : le panneau a de quoi se remplir.
+        rule.runOnIdle { ui.state.restoreOffer.value = 2560 to 1440 }
+        rule.onNodeWithText("Image").assertExists()
+    }
+
+    @Test
+    fun `la combinaison du menu compte quatre boutons`() {
+        assertEquals(setOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT), SessionActivity.MENU_COMBO)
+    }
+
+    private fun page(form: Form, frame: FormFactor): () -> Int {
+        var sent = 0
+        val p = Problem(Who("Atelier"), "L'image n'arrive pas", "", acts = listOf(JourneyAct("Réessayer", Kind.Primary) {}), journal = true)
+        rule.setContent { AppFrame(frame, Appearance.DARK, true) { ProblemPage(p, form, journal = { sent++ }, width = 914.dp) } }
+        rule.onNode(hasText("Envoyer le journal")).assertExists().performClick()
+        return { sent }
+    }
+
+    @Test
+    fun `le journal s'envoie aussi du téléphone couché`() = assertEquals(1, page(Form.PhoneLand, FormFactor.PHONE)())
+
+    @Test @Config(qualifiers = "fr-w960dp-h540dp-land-television-hdpi")
+    fun `le journal s'envoie aussi de la télé`() = assertEquals(1, page(Form.Tv, FormFactor.TV)())
+}

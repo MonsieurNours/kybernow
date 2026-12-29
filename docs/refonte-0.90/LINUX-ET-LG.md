@@ -13,8 +13,8 @@ Rien des apps actuelles ne disparaît avec la refonte. Cette page suit chaque é
 | Ordinateur déjà en session | « Afficher la session » | fait |
 | Mot de passe refusé, Station réinstallée | La phrase sous le nom, qui ouvre les réglages de l'ordinateur | fait |
 | Profils et leur phrase, « Personnalisé » | Les quatre profils ; aucun choisi quand les réglages s'en écartent | fait |
-| Puce « HDR » de l'accueil | Réglages de l'ordinateur, comme sur Mac | ancien, étape 3 |
-| Réglages de l'ordinateur | « Votre ordinateur » ; Y à la manette | fait (la page : étape 3) |
+| Puce « HDR » de l'accueil | Réglages de l'ordinateur, « Couleurs » (Standard, Texte net, HDR), avec la raison quand le HDR ne se peut pas | fait |
+| Réglages de l'ordinateur | « Votre ordinateur » ; Y à la manette | fait |
 | Jeux et apps (rubrique provisoire des réglages) | La rangée de l'accueil, « Tout voir », l'étoile | fait |
 | Mise à jour de la Station, en cours, échec, installateur, hors de chez vous | Le bandeau sous les profils | fait |
 | Mise à jour de l'app (barre de titre) | « Version {v} disponible » dans l'en-tête | fait |
@@ -30,7 +30,7 @@ Rien des apps actuelles ne disparaît avec la refonte. Cette page suit chaque é
 | Veille de Link OS | Bouton Guide, annoncé en bas | fait |
 | Confirmations, avis de mise à jour des Stations, « Hors de chez vous ? » | Les avis des maquettes | fait |
 | Carte du compte | En bas à droite ; un bandeau au salon | fait |
-| Test du profil Auto | La même fenêtre | par-dessus, étape 3 |
+| Test du profil Auto | Au bureau, la boîte de « Votre ordinateur », et retour à l'accueil ; à la télé et sur une console, tout l'écran | fait |
 | Recherche (nouvelle) | Ctrl + K : ordinateurs, jeux, réglages | fait |
 
 ## Connexion, échecs, fin (Linux)
@@ -46,23 +46,40 @@ Rien des apps actuelles ne disparaît avec la refonte. Cette page suit chaque é
 | Session terminée par soi | Au bureau, « Se reconnecter » ou l'accueil ; à la manette, l'accueil | fait |
 | Partie PlayStation : réveil, connexion, fin | | ancien, étape 4 |
 
-## Prêt et consoles (écrans communs prêts, app à relier)
+## Prêt et consoles
+
+Dans l'app : `crystal_ps.rs` et `crystal_lend.rs`. Le bureau, la console portable et le salon ont les mêmes parcours.
 
 | Avant | Maintenant |
 |---|---|
-| Emprunter, Demander, attente, refus, sans réponse, créneau | Une page par moment, à côté du bloc ; le mot de passe se demande dans une fenêtre |
-| Code d'un prêt, lien reçu, adresse et compte d'ami, invitation | Une fenêtre chacun |
-| Fin d'un prêt, « Vous pouvez revenir pendant 15 min. », Revenir | Une page sur la dernière image, avec le temps qui reste |
-| Prêter l'ordinateur, durée, compte Steam, code, QR code, copier le lien, annuler | Une fenêtre sur la page de l'ordinateur, avec les apps permises |
-| Demandes et créneaux chez l'hôte, Accepter, Refuser, Pas cette fois | Une fenêtre, ou un avis en haut à droite d'une session |
-| Reprendre l'ordinateur, Reprendre tout de suite | La page de l'ordinateur prêté |
-| Lanceur de l'emprunteur | Dessiné, éteint dans l'app : la Station montre le sien dans l'image (`dispo::Fonction::Lanceur`) |
-| Console : état, jeu ouvert, Jouer, Réveiller, compte, HDR, Image personnalisée | La page de la console, avec sa stèle |
-| Associer : compte, page de Sony, adresse à coller, identifiant à la main, code à 8 chiffres | Une feuille en deux colonnes ; au salon, un pavé de chiffres |
+| Carte d'un ordinateur emprunté : état, créneau, Emprunter, Demander, Retirer | L'accueil, comme un autre ordinateur ; la phrase dit pourquoi il n'est pas libre |
+| Préparation, attente de l'accord, refus, sans réponse | Une page par moment, à côté du bloc ; la préparation s'annule aussi |
+| Mot de passe non retenu, compte d'ami, lien reçu, invitation | Une fenêtre chacun ; le compte d'ami s'ouvre de « Ajouter un ordinateur », les ordinateurs trouvés remplissent l'adresse |
+| Code d'un prêt | « Rejoindre avec un code » le reconnaît, puis les pages de l'emprunt |
+| Connexion d'un emprunt | L'arrivée, « Bonne partie », puis l'image. Au bout de cinq secondes, « Annuler » ; Échap et B tout de suite |
+| Fin d'un prêt, « Vous pouvez revenir pendant 15 min. », Revenir, envoyer le journal | Une page, avec le temps qui reste ; la raison du cœur quand ce n'est pas l'hôte qui a repris ; le journal si la connexion n'a pas abouti |
+| Prêter, seulement pendant une session | Aussi depuis l'accueil, à côté de « Se connecter » : durée (« Sans limite » comprise), compte Steam, code, QR code, copier, annuler ; le lien hors de chez soi en préparation se dit |
+| Demandes et créneaux chez l'hôte, seulement pendant une session | Aussi à l'accueil, dans une fenêtre ; le compte Steam proposé se lit avant d'accepter |
+| Reprendre, Reprendre tout de suite | L'accueil, puis la page de la reprise, jusqu'à « L'ordinateur est à vous » |
+| Prêt coupé dans Admin, impossible, ou Station trop ancienne | Pas de « Prêter » à l'accueil ; pendant une session, le panneau dit pourquoi, comme avant |
+| Console : état, jeu ouvert, Jouer, Réveiller, compte, HDR, Image personnalisée | La page de la console, avec sa stèle. Sans ordinateur, elle a aussi les réglages de l'app |
+| Associer : compte, page de Sony, adresse à coller, identifiant à la main, code à 8 chiffres | Une feuille en deux colonnes ; au salon, un pavé de chiffres et le clavier de l'écran |
+| Console à une adresse | « Entrer une adresse », de la feuille « PlayStation » ou de « Ajouter un ordinateur » |
 | Comptes : renommer, retirer (avec confirmation), ajouter ; consoles du réseau | La feuille « PlayStation » |
-| Envoyer à un appareil, recevoir, code expiré, nouveau code | La même feuille |
-| Réglages d'une console : image, touches, manette, retirer | Une page à quatre rubriques ; R3 et le stick droit au clavier sont sous « Regarder », que la maquette oubliait |
-| Partie : barre, statistiques, veille, clavier de la console | L'écran de session, à part |
+| Envoyer à un appareil (bureau), recevoir, code expiré, nouveau code | La même feuille |
+| Réglages d'une console : image, touches, manette | Au bureau, une page à quatre rubriques, avec « Retirer cette console » ; une touche remplace celle sur laquelle on clique. Au salon et pendant une partie, l'ancien dessin |
+| Connexion à une console, échec, fin | Les étapes, puis « Partie terminée » ; un échec se lit sur la page de la console |
+
+Ce qui ne se montre pas (`vues::dispo`) :
+
+- le lanceur de l'emprunteur : la Station montre le sien dans l'image et n'en donne pas la liste ;
+- « Pas cette fois » : la Station sait refuser une demande, pas un créneau ;
+- agrandir l'image d'une console : le client Linux ne le fait pas.
+
+Reste à l'écran de session : l'avis d'une demande et d'un créneau, le préavis de l'emprunteur, « Rendre l'ordinateur »,
+« Vous regardez », la barre d'une partie, sa veille et le clavier de la console. Ses vues existent (`vues::pret`, `View::Playing`,
+`NoticeRequest`, `NoticeSlot`, `Watching`) ; l'ancien dessin les remplace jusque-là. Choisir l'écran avant de regarder demande une
+liste que la Station ne donne qu'une fois la session ouverte.
 
 ## Parcours et ouverture (Linux)
 
@@ -75,7 +92,7 @@ Rien des apps actuelles ne disparaît avec la refonte. Cette page suit chaque é
 | Par adresse, empreinte à comparer | « Entrer une adresse » ; « Ce n'est pas lui » arrête tout | fait |
 | Lien `kybernow://` | Il s'ouvre comme avant, ou se colle dans « Coller un lien » | fait |
 | Ordinateur ajouté | Une page avec sa dernière image et « Se connecter » | fait |
-| Ajouter une console | Au bureau, en bas de la page d'ajout ; au salon, dans les réglages | au bureau |
+| Ajouter une console, un ordinateur d'ami | De la page d'ajout, au bureau comme au salon | fait |
 | Rejoindre : code, prénom, qualité, attente, refus | Une page chacun ; pavé de chiffres à la manette | fait |
 | Compte : code et QR code, page du relais, refus, autre relais, demande d'accès, gérer | Une page chacun, et « Le compte de {personne} est connecté » | fait |
 | Pavés de lettres au salon et sur console portable | Un seul clavier à l'écran ; un vrai clavier marche aussi | fait |
@@ -100,13 +117,40 @@ Dessiné, pas montré dans l'app parce que le système ne le fait pas encore : l
 
 Pages des maquettes qui ne sont pas l'app : `linkos.carte*` et `linkos.petite` (site), `linkinstall.linux.*` (logithèque du système et page de téléchargement ; la bienvenue de l'app fait le reste).
 
+## Réglages, test Auto et manettes (Linux)
+
+Au bureau, une page et ses rubriques ; à la télé, une liste et son image ; sur un Steam Deck, d'abord ce qui y sert, puis « Tous les réglages de cet ordinateur ». Chaque réglage d'avant a une ligne (essai `aucun_reglage_ne_disparait`) ; ceux que les maquettes ne dessinent pas sont en italique.
+
+| Avant | Maintenant |
+|---|---|
+| Profil, « Personnalisé », refaire le test | En tête d'« Image » ; « Revenir au profil » |
+| Format, débit, débit adaptatif, 4:4:4, HDR, transport, définition, fréquence, écrans, affichage, garder la dernière image | « Image ». La définition sur mesure se tape au bureau, largeur comprise ; ailleurs, une hauteur dans la liste. *Écran virtuel* aussi |
+| Son, micro, définition de la caméra | « Son, micro et caméra » |
+| Menu de session, souris, stylet, mode immersif, presse-papiers | « Commandes » ; *manettes en Xbox 360*, *L1 + R1 + Start + Select* et *Ctrl agit comme ⌘* aussi |
+| Se reconnecter, dernière session et sa règle, transport | « Connexion » ; *l'adresse MAC à la main* aussi |
+| Réveil par le réseau | « Veille et réveil », avec ce que la Station sait : réveillé par, réveiller les autres, rester éveillé, *sessions inactives*, démarrer avec l'ordinateur |
+| Admin seulement : écrans, son, apps au début, titres, partage, prêt, vidéos, canal | Leurs rubriques, quand la Station les donne et que l'appareil est de confiance |
+| Redémarrer et mettre à jour la Station, par le relais, Station trop ancienne | « Mise à jour », ouverte même sans confiance ; la raison prend la place du bouton |
+| Système, carte graphique, adresse, empreinte, compte, retirer | La fiche de l'ordinateur au bureau ; « Mise à jour » ailleurs |
+| Ouvrir Admin | Le navigateur au bureau ; un QR code ailleurs |
+| Interface, langue, versions, micro, écho | « Général », « Cet appareil », « Mises à jour ». Nouveau : « Apparence » (Auto, Clair, Sombre) |
+| Alléger sur batterie, par ordinateur | Réglages de l'app, « Sur batterie » : un choix pour tous les ordinateurs |
+| Carte « Cet appareil » | « Cet appareil » |
+| Comptes, synchroniser, un autre relais, code de l'appareil, revoir l'accueil | « Comptes » et « Général » ; un relais tapé se vérifie dans sa page |
+| « Voir les raccourcis », rappel à chaque session | « Raccourcis » : la liste est dans la page |
+| Tester les manettes | La page des manettes : les quatre places, vibrer, essayer chaque touche. Pendant une session, l'ancien dessin |
+| Envoyer le journal, Télécharger le journal | « À propos » ; les étapes par-dessus la page. À la télé, elles sont dans la page |
+| Réglages d'une console PlayStation au salon et pendant une partie | L'ancien dessin (`ui/settings.rs`) |
+
+Pas dans l'app Linux : l'essai de 15 s d'un HDR réglé à l'œil (l'écran donne ses lumières), les sons de l'interface, l'ouverture avec la session, la liste des logiciels libres, la reprise au réveil et la disposition de la manette d'un Steam Deck (Steam la règle). Leurs lignes ne se montrent pas. Un Raspberry Pi garde les dessins immobiles (`Ui::small`).
+
+KyberNow Link OS garde ses « Réglages du boîtier » ; la liste des raccourcis s'y lit dans « Manettes », et le journal s'envoie par-dessus.
+
 ## Le reste de l'app Linux
 
 | Écran | État |
 |---|---|
 | Session : barre, bouton flottant, menu, statistiques, avis, partage, prêt, caméra, micro, stylet, enregistrement | ancien, étape 3 |
-| Réglages de l'ordinateur et de l'app, manettes, raccourcis, test Auto, envoi du journal | ancien, étape 3 |
-| Consoles et prêt | à relier |
 
 ## App LG
 

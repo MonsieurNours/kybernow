@@ -27,7 +27,7 @@ fn world() -> World {
             list: vec![console("ps5", "PS5 du salon", vec![account("a"), account("b")], Power::Rest), console("ps4", "PS4 de la chambre", Vec::new(), Power::On)],
             accounts: vec![account("a"), account("b")],
             devices: vec![Device { id: "tele".into(), name: "Télé du salon".into(), tv: true }],
-            browser: false,
+            ..Consoles::default()
         },
         ..World::default()
     }
@@ -137,6 +137,12 @@ fn une_demande_ne_s_accepte_pas_par_accident() {
     t.wait(900.0);
     t.key(Key::Escape);
     assert!(t.orders().is_empty(), "Échap ne refuse pas à votre place");
+    // Une autre demande à la même place : la demi-seconde repart.
+    t.ui.loan_mut().unwrap().request = "deux".into();
+    t.wait(300.0);
+    t.click("[data-a=accepter]");
+    assert!(t.orders().is_empty());
+    t.wait(300.0);
     t.click("[data-a=accepter]");
     assert_eq!(t.orders(), [Order::Lend(LoanAsk::Accept)]);
 }
@@ -195,9 +201,14 @@ fn un_avis_dans_la_session_laisse_la_session() {
 #[test]
 fn l_arrivee_mene_a_la_session() {
     let mut t = Try::lend(Place::Desk, Moment::Arriving, |_| {});
+    assert!(!t.there("[data-a=annuler]"), "le temps d'abord");
+    t.wait(5000.0);
+    t.click("[data-a=annuler]");
     t.key(Key::Escape);
-    assert!(t.orders().is_empty());
+    assert_eq!(t.orders(), [Order::Lend(LoanAsk::StopAsking), Order::Lend(LoanAsk::StopAsking)]);
     t.ui.loan_ready();
+    t.key(Key::Escape);
+    assert!(t.orders().is_empty(), "arrivé : plus rien à annuler");
     t.wait(200.0);
     assert!(t.win.dom.text_of(0).contains("Bonne partie, Sam"));
     t.wait(1500.0);
@@ -357,4 +368,50 @@ fn les_reglages_d_une_console() {
     t.key(Key::Escape);
     assert_eq!(t.orders(), [Order::Console(ConsoleAsk::StopListening)]);
     assert!(t.ui.listening().is_none() && t.there(".g-reg"));
+}
+
+/// À la télé, un champ s'ouvre au clavier de l'écran, dans une feuille comme dans une fenêtre du prêt.
+#[test]
+fn les_champs_se_remplissent_a_la_manette() {
+    let mut t = Try::console(Place::Tv);
+    t.ui.open_consoles(Sheet::ByHand);
+    t.wait(500.0);
+    assert_eq!(t.focus(), "champ:id");
+    t.key(Key::Enter);
+    t.wait(300.0);
+    for k in ["a", "z"] { t.send(Event::Choose(format!("[data-id=k-{k}]"))) }
+    assert!(t.there(".sf.kb"));
+    t.send(Event::Choose("[data-id=k_ok]".into()));
+    t.wait(100.0);
+    assert_eq!((t.ui.console_page().entry.id.clone().as_str(), t.focus().as_str(), t.there(".sf.kb")), ("az", "champ:id", false));
+    let mut t = Try::lend(Place::Tv, Moment::Password, |_| {});
+    t.send(Event::Choose("[data-ch=mdp]".into()));
+    t.wait(300.0);
+    t.send(Event::Choose("[data-id=k-q]".into()));
+    t.key(Key::Escape);
+    t.wait(100.0);
+    assert!(!t.there(".sf.kb") && t.ui.loan_view() == Some(Moment::Password), "Retour ferme le clavier, pas la fenêtre");
+}
+
+/// Trois consoles et aucun ordinateur : toutes s'atteignent, et les réglages de l'app aussi.
+#[test]
+fn d_une_console_a_l_autre() {
+    for place in [Place::Desk, Place::Tv] {
+        let mut t = Try::new(place);
+        let mut w = world();
+        w.machines.clear();
+        for i in 0..4 { w.playstation.list.push(Console { id: format!("c{i}"), name: format!("PS5 {i}"), accounts: vec![account("a")], ..Console::default() }) }
+        t.ui.set_world(w);
+        let mut seen = vec!["ps5".to_string()];
+        t.ui.show_console("ps5");
+        for _ in 0..5 {
+            t.wait(700.0);
+            assert!(t.there("[data-a=reglagesapp]"));
+            t.send(Event::Choose("[data-a=console]".into()));
+            seen.push(t.ui.console().unwrap().id.clone());
+        }
+        seen.sort();
+        seen.dedup();
+        assert_eq!(seen.len(), 6);
+    }
 }

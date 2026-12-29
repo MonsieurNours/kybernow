@@ -1038,14 +1038,6 @@ enum DemoRemote {
             // share-texts:<fichier> : les textes des droits en clair (libellé, icône, boutons de l'hôte, avis de chaque changement).
             guard parts.count > 1 else { return }
             try? (SharePanelDemo.texts() + "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
-        case "join-render":
-            // join-render:<fichier> : l'écran « Rejoindre » dessiné dans un PNG.
-            guard parts.count > 1 else { return }
-            SharePanelDemo.renderJoin(to: parts[1], app: app)
-        case "join-waiting-render":
-            // join-waiting-render:<fichier> : l'écran « Rejoindre » pendant « En attente de l'accord de l'hôte… ».
-            guard parts.count > 1 else { return }
-            SharePanelDemo.renderJoin(to: parts[1], app: app, waiting: true)
         case "delivered":
             UNUserNotificationCenter.current().getDeliveredNotifications { list in
                 let text = list.map { "\($0.request.identifier) | \($0.request.content.title) | \($0.request.content.body)" }

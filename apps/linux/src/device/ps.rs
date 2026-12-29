@@ -151,8 +151,6 @@ struct Game {
     remote: Option<Box<Remote>>,
     haptics: Option<Haptics>,
     last_stats: Instant,
-    bar_arm: Option<Instant>,
-    bar_hide: Option<Instant>,
     /// La barre ou le menu ouverts : la console reçoit une manette au repos.
     captured: bool,
 }
@@ -209,7 +207,7 @@ impl Runtime {
             std::thread::Builder::new()
                 .name("ps-recherche".into())
                 .spawn(move || {
-                    let found = if std::env::var_os("KYBERNOW_NO_DISCOVERY").is_some_and(|v| v == "1") { Ok(Vec::new()) } else { discovery::search(Duration::from_millis(1500), &direct) }.unwrap_or_default();
+                    let found = if crate::app::hidden_network() { Ok(Vec::new()) } else { discovery::search(Duration::from_millis(1500), &direct) }.unwrap_or_default();
                     flag.store(false, Ordering::SeqCst);
                     let mut list: Vec<PsFound> = found.iter().map(found_of).collect();
                     list.dedup_by(|a, b| a.host_id == b.host_id);
@@ -307,47 +305,13 @@ impl Runtime {
                 latest.give_back(f);
             }
         }
-        // Une manette branchée exclut clavier et souris.
-        // La barre du bureau : un quart de seconde contre le bord haut, seulement quand la souris n'est pas
-        // capturée ; elle se referme 400 ms après que le pointeur l'a quittée.
-        let Some(s) = app.session_by(id) else { return dirty };
-        let streaming = matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. });
-        if app.layout == Layout::Desktop && streaming && !s.relative && app.active == Some(id) {
-            let w = wins.app();
-            let wpts = w.width_points(app.layout);
-            let at_edge = app.pointer.is_some_and(|(ux, uy)| crate::ui::at_bar_edge(&mut w.cv, app, s, wpts, ux, uy));
-            if !s.bar {
-                match (at_edge, g.bar_arm) {
-                    (true, None) => g.bar_arm = Some(Instant::now() + super::BAR_EDGE_DWELL),
-                    (true, Some(t)) if Instant::now() >= t => {
-                        g.bar_arm = None;
-                        g.bar_hide = None;
-                        if let Some(s) = app.session_by_mut(id) {
-                            s.bar = true;
-                        }
-                        dirty = true;
-                    }
-                    (false, _) => g.bar_arm = None,
-                    _ => {}
-                }
-            } else {
-                let over = app.pointer.is_some_and(|(ux, uy)| crate::ui::over_bar(&mut w.cv, app, s, wpts, &w.hits, ux, uy));
-                if over {
-                    g.bar_hide = None;
-                } else {
-                    let t = *g.bar_hide.get_or_insert(Instant::now() + Duration::from_millis(400));
-                    if Instant::now() >= t {
-                        g.bar_hide = None;
-                        if let Some(s) = app.session_by_mut(id) {
-                            s.bar = false;
-                        }
-                        dirty = true;
-                    }
-                }
-            }
+        // Les commandes de la partie prennent la souris : elle est rendue.
+        if app.session_by(id).is_some_and(|s| s.held && s.relative) {
+            self.capture(app, false);
+            dirty = true;
         }
         // La barre, le menu, les réglages ouverts depuis la partie : la console reçoit une manette au repos.
-        let captured = app.session_by(id).is_some_and(|s| s.bar || s.menu) || app.screen != Screen::Session;
+        let captured = app.session_by(id).is_some_and(|s| s.held) || app.screen != Screen::Session;
         let g = self.game.as_mut().expect("partie");
         if captured != g.captured {
             g.captured = captured;
@@ -540,7 +504,7 @@ impl Runtime {
             unsafe { sdl::SDL_SetWindowKeyboardGrab(wins.app().window, 1) };
         }
         let cancel = Arc::new(AtomicBool::new(false));
-        self.game = Some(Game { id, host_id: c.host_id.clone(), account: pairing.account.clone(), cancel: cancel.clone(), shared: None, play: None, remote: None, haptics: None, last_stats: Instant::now(), bar_arm: None, bar_hide: None, captured: false });
+        self.game = Some(Game { id, host_id: c.host_id.clone(), account: pairing.account.clone(), cancel: cancel.clone(), shared: None, play: None, remote: None, haptics: None, last_stats: Instant::now(), captured: false });
         // Les Stations qui voient la console, joignables par le relais (hors de chez soi).
         let stations: Vec<(String, Admin)> = app
             .store
@@ -645,8 +609,6 @@ impl Runtime {
             }
             s.phase = Phase::Ending;
             s.ending_since.get_or_insert_with(Instant::now);
-            s.bar = false;
-            s.menu = false;
         }
         match g.play.clone() {
             // La fin arrive par `PlayState::Ended(Stopped)`, sur le fil de l'arrêt.
@@ -766,21 +728,8 @@ impl Runtime {
             }
             PsEvent::State { id, state } => self.state(app, id, state, actions),
             PsEvent::Pad { id, event } => {
-                // La combinaison Options + Create + L1 + R1 : la barre (bureau) ou le menu, ouverts ou refermés.
-                let desktop = app.layout == Layout::Desktop;
-                if event == PadEvent::Menu
-                    && let Some(s) = app.session_by_mut(id)
-                    && matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. })
-                {
-                    if desktop {
-                        s.bar = !s.bar;
-                    } else {
-                        s.menu = !s.menu;
-                        if s.menu {
-                            app.focus = crate::app::Target::Menu(crate::app::MenuItem::Resume);
-                        }
-                    }
-                }
+                // La combinaison Options + Create + L1 + R1 : les commandes, ouvertes ou refermées.
+                if event == PadEvent::Menu { app.ask(id, crate::app::Ask::Menu) }
             }
             PsEvent::Keyboard { id, event } => {
                 let Some(ps) = app.session_by_mut(id).and_then(|s| s.console.as_mut()) else { return };
@@ -936,9 +885,8 @@ impl Runtime {
             return false;
         }
         let streaming = matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. });
-        let in_game = app.screen == Screen::Session && streaming && !s.menu && !s.bar;
+        let in_game = app.screen == Screen::Session && streaming && !s.held;
         let relative = s.relative;
-        let bar_open = s.bar;
         let keyboard = s.console.as_ref().and_then(|c| c.keyboard.clone());
         let has_pads = pads.count() > 0;
         match kind {
@@ -1059,21 +1007,14 @@ impl Runtime {
                 }
                 // Le pointeur sur l'image : la barre s'ouvre contre le bord haut (`tick`).
                 if app.layout == Layout::Desktop && streaming && app.screen == Screen::Session {
-                    let (ux, uy) = super::to_ui(&wins.list[0], app.layout, x, y);
                     wins.hover = Some(wins.list[0].id);
-                    if bar_open {
-                        if super::in_window(app, &mut wins.list[0], |app| app.pointer_moved(ux, uy)) {
-                            *dirty = true;
-                        }
-                    } else {
-                        app.pointer = Some((ux, uy));
-                    }
+                    app.pointer = Some(super::to_ui(&wins.list[0], app.layout, x, y));
                     return true;
                 }
                 false
             }
             sdl::SDL_MOUSEBUTTONDOWN | sdl::SDL_MOUSEBUTTONUP => {
-                let (b, x, y, _) = ev.button();
+                let (b, ..) = ev.button();
                 if in_game && relative {
                     if let Some(p) = &play {
                         p.mouse_button(mouse_button(b), kind == sdl::SDL_MOUSEBUTTONDOWN);
@@ -1081,17 +1022,7 @@ impl Runtime {
                     return true;
                 }
                 // Un clic dans l'image (pas sur la barre) prend la souris : bureau, sans manette.
-                let (ux, uy) = super::to_ui(&wins.list[0], app.layout, x, y);
-                let on_ui = wins.list[0].hits.iter().any(|(_, r)| r.contains(ux, uy));
-                // La barre ouverte : ses boutons.
-                if bar_open && streaming && app.screen == Screen::Session {
-                    if on_ui && b == 1 && kind == sdl::SDL_MOUSEBUTTONDOWN {
-                        actions.extend(super::in_window(app, &mut wins.list[0], |app| app.pointer_click(ux, uy)));
-                        *dirty = true;
-                    }
-                    return true;
-                }
-                if in_game && !on_ui && kind == sdl::SDL_MOUSEBUTTONDOWN && b == 1 && app.layout == Layout::Desktop && !has_pads && play.is_some() && keyboard.is_none() {
+                if in_game && kind == sdl::SDL_MOUSEBUTTONDOWN && b == 1 && app.layout == Layout::Desktop && !has_pads && play.is_some() && keyboard.is_none() {
                     self.capture(app, true);
                     *dirty = true;
                     return true;
@@ -1112,7 +1043,6 @@ impl Runtime {
         unsafe { sdl::SDL_SetRelativeMouseMode(on as c_int) };
         if let Some(s) = app.session_by_mut(g.id) {
             s.relative = on;
-            s.bar = false;
             if let Some(ps) = s.console.as_mut() {
                 ps.captured_at = on.then(Instant::now);
             }

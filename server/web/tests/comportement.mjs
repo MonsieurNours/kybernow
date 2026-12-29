@@ -115,7 +115,7 @@ const essais = {
     await jusqua(() => location.hash === '#/acces/ajouter/code', 'retour au code')
   },
   'adresses d’avant : chacune ouvre sa page, onglets compris': async () => {
-    const TITRES = { '': 'Tout va bien', partage: 'Télé du salon', acces: 'Accès', 'acces/compte': 'Compte KyberNow', 'acces/pret': 'Prêt', 'acces/utilisateurs': 'Utilisateurs', reseau: 'Appareils Link', depannage: 'Système', 'depannage/image': 'Image et son', 'depannage/videos': 'Enregistrements', 'depannage/ordinateur': 'Système', 'depannage/journal': 'Système', 'depannage/avance': 'Système' }
+const TITRES = { '': 'Tout va bien', partage: 'Montrer un écran', acces: 'Accès', 'acces/compte': 'Compte KyberNow', 'acces/pret': 'Prêt', 'acces/utilisateurs': 'Utilisateurs', reseau: 'Réseau', depannage: 'Dépannage', 'depannage/image': 'Image et son', 'depannage/videos': 'Enregistrements', 'depannage/ordinateur': 'Station et mises à jour', 'depannage/journal': 'Journal', 'depannage/avance': 'Réglages avancés' }
     await ouvre('admin.accueil.session')
     for (const [adresse, to] of Object.entries(LEGACY)) {
       const [path, endroit] = typeof to === 'string' ? [to] : to
@@ -129,21 +129,146 @@ const essais = {
       if (endroit && endroit !== 'micro') await jusqua((id) => { const y = document.getElementById(id)?.getBoundingClientRect().top; return y !== undefined && y > -20 && y < innerHeight }, `#/${adresse}, endroit`, 3000, endroit)
     }
   },
-  'pages d’avant : atteintes depuis Dépannage ; langue et comptes acceptés se règlent': async () => {
+  'langue et comptes KyberNow acceptés se règlent une fois connecté': async () => {
     await ouvre('admin.accueil.session')
-    await clique('Dépannage', '.w-barre nav')
-    for (const mot of ['Image et son', 'Enregistrements', 'Écran et partage']) {
-      await clique(mot, '.a-avant')
-      await jusqua((mot) => document.querySelector('.a-avant [aria-current=page]')?.textContent === mot, mot, 6000, mot)
-      await jusqua(() => document.querySelector('.legacy h1'), `page « ${mot} »`)
-    }
-    await clique('English', '.a-avant')
-    await jusqua(() => document.querySelector('.w-barre nav').innerText.includes('Security'), 'anglais')
-    await clique('Security', '.w-barre nav')
-    await js(() => { vitrine.table['/api/account'] = { ...vitrine.table['/api/account'], accept: false } })
-    await jusqua(() => document.querySelector('.a-avant [role=switch]'), 'comptes acceptés')
-    await js(() => document.querySelector('.a-avant [role=switch]').click())
+    await va('securite')
+    await jusqua(() => document.querySelector('main [role=switch][aria-label*=ompte]'), 'comptes acceptés')
+    await js(() => { vitrine.table['/api/account'] = { ...vitrine.table['/api/account'], accept: false }; document.querySelector('main [role=switch][aria-label*=ompte]').click() })
+    await jusqua(() => vitrine.sent.length, 'envoi')
     assert.deepEqual(await envoye(), ['["PUT","/api/account",{"accept":false}]'])
+    await va('depannage/ordinateur')
+    await clique('English', 'main')
+    await jusqua(() => document.querySelector('.w-barre nav').innerText.includes('Security'), 'anglais')
+  },
+  'couper un client inconnu demande d’abord': async () => {
+    await ouvre('admin.accueil.libre')
+    await js(() => { vitrine.table['/api/display'] = { session: { origin: 'client' } }; vitrine.table['/api/audio'] = { session: null }; vitrine.table['/api/session/end'] = { ok: true, method: 'restart' } })
+    await va('acces')
+    await jusqua(() => document.querySelector('.a-tit'), 'accès')
+    await va('')
+    await clique('Couper la connexion', '.a-ecran')
+    await pause(400)
+    assert.deepEqual(await envoye(), [])
+    await clique('Couper la connexion', '.a-ecran [role=group]')
+    assert.deepEqual(await envoye(), ['["POST","/api/session/end",null]'])
+  },
+  'réglages avancés : ce qu’on a tapé survit à un changement de page, pas à la déconnexion': async () => {
+    await ouvre('admin2.avance.normal')
+    await clique('Modifier', 'main .w-liste')
+    await jusqua(() => document.querySelector('.w-change input'), 'champ')
+    await js(() => { const i = document.querySelector('.w-change input'); i.value = '77'; i.dispatchEvent(new Event('input', { bubbles: true })) })
+    await va('depannage')
+    await jusqua(() => !document.querySelector('.w-change'), 'Dépannage')
+    await va('depannage/avance')
+    assert.equal(await jusqua(() => document.querySelector('.w-change input')?.value, 'champ retrouvé'), '77')
+    await js(() => { const s = vitrine.table['/api/session']; vitrine.table['/api/logout'] = { ok: true }; vitrine.table['/api/session'] = { ...s, authenticated: false } })
+    await clique('Se déconnecter')
+    await jusqua(() => document.querySelector('.w-porte'), 'entrée')
+    await js(() => { vitrine.table['/api/session'].authenticated = true; vitrine.table['/api/login'] = { ok: true }; const i = document.querySelector('.w-porte input'); i.value = 'x'; i.dispatchEvent(new Event('input', { bubbles: true })) })
+    await clique('Ouvrir Admin', 'form')
+    await jusqua(() => document.querySelector('#micro, .w-liste.reg'), 'réglages avancés')
+    assert.equal(await js(() => !!document.querySelector('.w-change')), false)
+  },
+  'réglages avancés : refusé, le champ garde la saisie et la liste revient à la vraie valeur': async () => {
+    await ouvre('admin2.avance.normal')
+    await js(() => { vitrine.table['/api/config'] = { ...vitrine.table['/api/config'], __status: 400, error: 'refusé' } })
+    await clique('Modifier', 'main .w-liste')
+    await jusqua(() => document.querySelector('.w-change input'), 'champ')
+    await js(() => { const i = document.querySelector('.w-change input'); i.value = '77'; i.dispatchEvent(new Event('input', { bubbles: true })) })
+    await clique('Enregistrer', '.w-change')
+    await pause(300)
+    assert.equal(await js(() => document.querySelector('.w-change input')?.value), '77')
+    const [avant, choisie, apres] = await js(async () => {
+      const s = document.querySelector('main select'), avant = s.value
+      s.value = [...s.options].find((o) => o.value !== avant).value
+      const choisie = s.value
+      s.dispatchEvent(new Event('change', { bubbles: true }))
+      await new Promise((r) => setTimeout(r, 300))
+      return [avant, choisie, s.value]
+    })
+    assert.notEqual(choisie, avant)
+    assert.equal(apres, avant)
+  },
+  'réglages avancés : un fichier changé entre-temps ne s’écrase pas sans le dire': async () => {
+    const ecrit = async () => (await envoye()).filter((x) => x.includes('config/raw'))
+    const tape = (t) => js((t) => { const z = document.querySelector('textarea.w-code'); z.value = t; z.dispatchEvent(new Event('input', { bubbles: true })) }, t)
+    await ouvre('admin2.avance.normal')
+    await js(() => { vitrine.table['/api/config/raw'] = { text: 'a = 1' } })
+    await clique('Ouvrir le fichier')
+    await jusqua(() => document.querySelector('textarea.w-code'), 'fichier')
+    await tape('a = 2')
+    // Un réglage est enregistré ailleurs ; on revient après un tour dans une autre page.
+    await js(() => { vitrine.table['/api/config/raw'] = { text: 'a = 1\nb = 3' } })
+    await va('depannage')
+    await va('depannage/avance')
+    assert.equal(await jusqua(() => document.querySelector('textarea.w-code')?.value, 'brouillon'), 'a = 2')
+    await clique('Enregistrer', '.w-code ~ .act')
+    await jusqua(() => document.querySelector('main').innerText.includes('Le fichier a changé'), 'avertissement')
+    assert.deepEqual(await ecrit(), [])
+    await pause(400)
+    await clique('Reprendre le fichier actuel')
+    assert.equal(await js(() => document.querySelector('textarea.w-code').value), 'a = 1\nb = 3')
+    await tape('a = 9')
+    await js(() => { vitrine.table['/api/config/raw'] = { text: 'a = 1\nb = 4' } })
+    await clique('Enregistrer', '.w-code ~ .act')
+    await pause(400)
+    await clique('Enregistrer le mien')
+    await jusqua(() => vitrine.sent.length, 'envoi')
+    assert.deepEqual(await ecrit(), ['["PUT","/api/config/raw",{"text":"a = 9"}]'])
+  },
+  'Station : deux clics n’envoient qu’une demande, « quand même » seulement si une session est en cours': async () => {
+    await ouvre('admin2.avance.normal')
+    await js(() => { vitrine.table['/api/update'] = { current: '0.90', available: true, latest: '0.91', installable: true, checked_seconds_ago: 5, notes: '', installing: null }; vitrine.table['/api/update/install'] = 'muette' })
+    await va('depannage/ordinateur')
+    await jusqua(() => [...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === 'Mettre à jour'), 'bouton')
+    await js(() => { const b = [...document.querySelectorAll('main button')].find((b) => b.textContent.trim() === 'Mettre à jour'); b.click(); b.click() })
+    await jusqua(() => document.querySelector('main').innerText.includes('télécharge la mise à jour'), 'téléchargement')
+    assert.equal((await envoye()).length, 1)
+    for (const [code, demande] of [['installing', false], ['session', true]]) {
+      await ouvre('admin2.avance.normal')
+      await js((code) => { vitrine.table['/api/station/restart'] = { __status: 409, error: 'Un appareil est connecté', code } }, code)
+      await va('depannage')
+      await clique('Redémarrer', '.a-rang')
+      await pause(400)
+      assert.equal(await js(() => [...document.querySelectorAll('.a-rang [role=group]')].some((g) => !g.closest('[inert]') && g.getBoundingClientRect().height > 0 && g.textContent.includes('connecté'))), demande, code)
+      assert.equal(await js(() => [...document.querySelectorAll('.a-rang button')].some((b) => b.textContent.startsWith('Redémarrer') && !b.disabled)), true, `${code} : bouton rendu`)
+    }
+  },
+  'Station : redémarrée, plus aucun bandeau ; une mise à jour lancée ailleurs qui échoue se dit vite': async () => {
+    const page = () => js(() => document.querySelector('main').innerText)
+    await ouvre('admin2.avance.normal')
+    await js(() => { vitrine.table['/api/station/restart'] = { ok: true } })
+    await va('depannage')
+    await clique('Redémarrer', '.a-rang')
+    await jusqua(() => document.querySelector('.a-rang [role=status]')?.textContent.includes('redémarre…'), 'redémarrage')
+    // Elle revient, sans la session d'avant.
+    await js(() => { vitrine.table['/api/session'] = { ...vitrine.table['/api/session'], authenticated: false } })
+    await jusqua(() => !document.querySelector('.a-rang [role=status]')?.textContent.includes('redémarre…'), 'retour')
+    await va('depannage/ordinateur')
+    await jusqua(() => document.querySelector('main h1')?.textContent.startsWith('Station'), 'page de la Station')
+    assert.ok(!(await page()).includes('remplace ses fichiers'), await page())
+    const maj = (plus) => js((plus) => { vitrine.table['/api/update'] = { current: '0.90', available: true, latest: '0.91', installable: true, checked_seconds_ago: 5, notes: '', installing: null, ...plus } }, plus)
+    await ouvre('admin2.avance.normal')
+    await maj({ installing: '0.91' })
+    await va('depannage/ordinateur')
+    await jusqua(() => document.querySelector('main').innerText.includes('télécharge la mise à jour'), 'téléchargement')
+    await maj({ install_error: 'Paquet incomplet' })
+    await jusqua(() => { const t = document.querySelector('main').innerText; return t.includes('Paquet incomplet') && !t.includes('télécharge la mise à jour') }, 'échec dit', 9000)
+  },
+  '« Régler le réseau » montre le relais, même lu en retard sur un petit écran': async () => {
+    await taille(390, 700)
+    await ouvre('admin.accueil.session')
+    await clique('Régler le réseau', '.a-trois')
+    await jusqua(() => document.querySelector('.p-network'), 'page Réseau')
+    await jusqua(() => { const r = document.getElementById('relais')?.getBoundingClientRect(); return r && r.top >= 0 && r.bottom <= innerHeight }, 'relais en vue', 9000)
+    // Une ancienne adresse, ouverte avant que le relais soit lu.
+    await ouvre('admin2.ajouter.choix')
+    await js(() => { window.relais = vitrine.table['/api/relay']; delete vitrine.table['/api/relay'] })
+    await va('appareils/hors-de-chez-vous')
+    await jusqua(() => document.querySelector('.p-network'), 'page Réseau')
+    await pause(500)
+    await js(() => { vitrine.table['/api/relay'] = window.relais })
+    await jusqua(() => { const r = document.getElementById('relais')?.getBoundingClientRect(); return r && r.top >= 0 && r.bottom <= innerHeight }, 'relais en vue', 9000)
   },
   'contrastes élevés : une case vide n’a pas l’air cochée': async () => {
     await ouvre('admin2.ajouter.choix')
@@ -155,6 +280,21 @@ const essais = {
       assert.deepEqual(await vu(), ['hidden', '1px'])
       await js(() => document.querySelector('.w-coche input').click())
       assert.deepEqual(await vu(), ['visible', '1px'])
+    } finally {
+      await p.d('Emulation.setEmulatedMedia', { features: [] })
+    }
+  },
+  'contrastes élevés : le choix en cours et le bord des champs se voient': async () => {
+    await p.d('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] })
+    try {
+      await ouvre('admin2.ajouter.invite')
+      const [choisi, autre, bord] = await js(() => { const c = (e) => getComputedStyle(e); return [c(document.querySelector('.choice [aria-checked=true]')).backgroundColor, c(document.querySelector('.choice [aria-checked=false]')).backgroundColor, c(document.querySelector('.w-champ input')).borderTopWidth] })
+      assert.notEqual(choisi, autre)
+      assert.equal(bord, '1px')
+      await ouvre('admin2.entree.connexion')
+      assert.equal(await js(() => getComputedStyle(document.querySelector('.w-champ input')).borderTopWidth), '1px')
+      await ouvre('admin2.avance.normal')
+      assert.equal(await js(() => getComputedStyle(document.querySelector('main select')).borderTopWidth), '1px')
     } finally {
       await p.d('Emulation.setEmulatedMedia', { features: [] })
     }

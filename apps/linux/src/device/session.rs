@@ -42,15 +42,22 @@ pub struct Clipboard {
     text: Mutex<Option<String>>,
     count: AtomicU64,
     outgoing: Mutex<Option<String>>,
+    /// « Presse-papiers partagé » coupé en session : plus rien ne passe, dans aucun sens.
+    on: AtomicBool,
 }
 
 impl Clipboard {
     fn new() -> Self {
-        Self { text: Mutex::new(None), count: AtomicU64::new(0), outgoing: Mutex::new(None) }
+        Self { text: Mutex::new(None), count: AtomicU64::new(0), outgoing: Mutex::new(None), on: AtomicBool::new(true) }
+    }
+
+    pub fn set_on(&self, on: bool) {
+        self.on.store(on, Ordering::Relaxed);
     }
 
     /// Le texte du système (fil principal).
     pub fn system_text(&self, t: Option<String>) {
+        if !self.on.load(Ordering::Relaxed) { return }
         let mut cur = self.text.lock().unwrap();
         if *cur != t {
             *cur = t;
@@ -75,6 +82,7 @@ impl Pasteboard for Clipboard {
         self.text.lock().unwrap().clone()
     }
     fn set_text(&self, text: &str) {
+        if !self.on.load(Ordering::Relaxed) { return }
         *self.text.lock().unwrap() = Some(text.to_string());
         self.count.fetch_add(1, Ordering::Relaxed);
         *self.outgoing.lock().unwrap() = Some(text.to_string());
@@ -616,9 +624,31 @@ impl Platform for LinuxPlatform {
 
     /// L'enregistrement de la session, hôte comme invité (`computer` : le nom de l'ordinateur, pour un invité), quand
     /// il change ; `notice` : l'avis bref de link-ui, montré tel quel.
+    /// Session inactive (docs/sessions-inactives.md) : l'app montre l'avis menus fermés, prévient autrement quand la session
+    /// n'est pas à l'écran, sait la garder, et dit sa fin (`crystal_session`).
+    fn warns_idle(&self) -> bool {
+        true
+    }
+
+    fn on_idle(&self, notice: Option<&kybernow_core::idle::IdleNotice>) {
+        self.0.send(SessionEvent::Idle(notice.map(idle_ui)));
+    }
+
+    fn on_idle_end(&self, end: &kybernow_core::idle::IdleEnd) {
+        let v = end.ui_json(kybernow_core::i18n::current());
+        self.0.send(SessionEvent::IdleEnd(crate::app::IdleEndUi { text: v["text"].as_str().unwrap_or_default().into(), come_back: v["come_back"].as_str().map(str::to_string) }));
+    }
+
     fn on_recording(&self, state: &kybernow_core::recording::RecordingState, notice: Option<&str>, computer: Option<&str>) {
         self.0.send(SessionEvent::Recording { state: recording_ui(state, computer), notice: notice.map(str::to_string) });
     }
+}
+
+/// L'avis d'inactivité du cœur, avec ses textes dans la langue de l'app.
+fn idle_ui(n: &kybernow_core::idle::IdleNotice) -> crate::app::IdleUi {
+    let v = n.ui_json(kybernow_core::i18n::current());
+    let t = |key: &str| v[key].as_str().unwrap_or_default().to_string();
+    crate::app::IdleUi { id: n.id, title: t("title"), away: t("away"), text: t("text"), stay: t("stay"), left: t("left"), ends_in: n.ends_in, of: n.ends_in.unwrap_or(0), visible: n.visible, at: std::time::Instant::now(), warned: false }
 }
 
 /// L'enregistrement de l'interface d'après celui du cœur, avec ses textes dans la langue de l'app (`ui_json`) ;
@@ -1018,6 +1048,7 @@ mod tests {
             relay: None,
             settings,
             last: None,
+            tint: String::new(),
         }
     }
 

@@ -179,6 +179,7 @@ mod tests {
             relay: None,
             settings: HostSettings { profile, ..HostSettings::default() },
             last: None,
+            tint: String::new(),
         }
     }
 

@@ -4,9 +4,11 @@
 use super::accueil::{Title, cover};
 use super::manette::{Button, Pad, glyphs};
 use super::parcours::{qr, tiles};
+use super::dispo::{Fonction, has};
 use super::{Place, Tint, bt, choix, logo, petit, picto, symbol, symbol_halves, voyant, when, window_bar};
 use crate::cristal::Html;
 use crate::html;
+use crate::i18n::tr;
 use crate::textes::{list, tx, txv};
 
 /// Un moment du prêt.
@@ -124,8 +126,11 @@ pub struct Loan {
     pub clock: String,
     /// Quand finit ce qui se décompte, à l'heure de l'app (millisecondes).
     pub ends: Option<f64>,
-    /// Ce qui vient de se passer, chez l'hôte : une demande refusée, expirée, un créneau annulé.
+    /// Ce qui vient de se passer, chez l'hôte : une demande refusée, expirée, un créneau annulé ; sur une demande, pourquoi
+    /// la réponse n'est pas partie.
     pub said: String,
+    /// Ce qui désigne la demande montrée : une autre à sa place attend comme si elle arrivait.
+    pub request: String,
     /// D'où vient la demande : « iPhone · hors de chez vous ».
     pub from: String,
     pub apps: Vec<App>,
@@ -158,8 +163,12 @@ pub struct Loan {
     /// Regarder : les écrans (image, définition), et celui que l'on voit.
     pub screens: Vec<(Option<String>, String)>,
     pub screen: usize,
-    /// La phrase de l'app ou du cœur, à la place de celle de la vue.
+    /// La phrase de l'app ou du cœur, à la place de celle de la vue, ou en plus.
     pub told: Option<String>,
+    /// Le code montré : son lien se prépare encore, il ne se copie pas.
+    pub preparing: bool,
+    /// Ajouter avec un compte d'ami : les ordinateurs trouvés sur ce réseau (nom, adresse).
+    pub near: Vec<(String, String)>,
 }
 
 fn t(k: &str) -> &'static str {
@@ -171,6 +180,15 @@ impl Loan {
     }
     fn at(&self, k: &str, time: &str) -> String {
         txv(&format!("settings.lend.{k}"), &[("h", &self.host), ("a", &self.friend), ("n", &self.computer), ("t", time)])
+    }
+    /// « Ordinateur de Camille » ; le nom de l'ordinateur tant que l'hôte n'est pas connu.
+    fn theirs(&self) -> String {
+        if self.host.is_empty() { self.computer.clone() } else { self.v("sComputer") }
+    }
+    /// Une phrase qui finit par le prénom de l'ami ; sans prénom, la phrase seule.
+    fn to_friend(&self, k: &str) -> String {
+        let s = self.v(k);
+        if self.friend.is_empty() { s.replace(", .", ".").trim_end_matches([',', ' ']).to_string() } else { s }
     }
     /// Ce qu'il reste, en secondes, à cette heure.
     pub fn left(&self, now: f64) -> u32 {
@@ -239,12 +257,13 @@ fn dialog(inner: Html, class: &str, since: f64) -> Html {
 }
 
 fn field(id: &str, label: &str, value: &str, class: &str, input: &str) -> Html {
-    html!("<label class=\"champ {}\"><span class=\"{}\">{}</span><input data-ch=\"{}\" data-a=\"champ\" data-v=\"{}\" type=\"text\" data-valeur=\"{}\" class=\"{}\"></label>", class, if class.contains("h-cinq") { "sr" } else { "" }, label, id, id, value, input)
+    html!("<label class=\"champ {}\"><span class=\"{}\">{}</span><input data-nom=\"{}\" data-ch=\"{}\" data-a=\"champ\" data-v=\"{}\" type=\"text\" data-valeur=\"{}\" class=\"{}\"></label>", class, if class.contains("h-cinq") { "sr" } else { "" }, label, label, id, id, value, input)
 }
 fn password(l: &Loan, hint: &str) -> Html {
     html!(
-        "<label class=\"champ h-mdp {}\"><span>{}</span><span><input data-ch=\"mdp\" data-a=\"champ\" data-v=\"mdp\" type=\"{}\" data-valeur=\"{}\" placeholder=\"{}\"><button class=\"bt nu pt\" data-a=\"oeil\">{}</button></span></label>",
+        "<label class=\"champ h-mdp {}\"><span>{}</span><span><input data-nom=\"{}\" data-ch=\"mdp\" data-a=\"champ\" data-v=\"mdp\" type=\"{}\" data-valeur=\"{}\" placeholder=\"{}\"><button class=\"bt nu pt\" data-a=\"oeil\">{}</button></span></label>",
         if l.wrong { "faux" } else { "" },
+        tx("link.start.credentials.password"),
         tx("link.start.credentials.password"),
         if l.reveal { "text" } else { "password" },
         if l.reveal { l.password.clone() } else { "•".repeat(l.password.chars().count()) },
@@ -262,8 +281,9 @@ fn cancel(act: &str) -> Html {
 
 // MARK: Chez l'hôte
 
-/// Ce que l'ami pourra ouvrir.
+/// Ce que l'ami pourra ouvrir, quand la Station le dit.
 fn allowed(l: &Loan) -> Html {
+    if l.apps.is_empty() { return Html::default() }
     let v: Vec<Html> = l.apps.iter().take(6).map(|a| if a.title.app { html!("<i>{}</i>", picto("apps")) } else { cover(&a.title) }).collect();
     html!("<div class=\"h-per\"><span><b>{}</b><small>{}</small></span><span class=\"v\">{}</span></div>", t("allowedApps"), l.allowed(false), v)
 }
@@ -271,17 +291,17 @@ fn segment(name: &str, act: &str, values: &str, on: usize) -> Html {
     html!("<div class=\"h-seg\"><span>{}</span>{}</div>", name, choix(name, &list(&format!("settings.lend.{values}")), Some(on), act, ""))
 }
 fn request(l: &Loan, left: u32) -> Html {
-    html!("<p class=\"h-etat\">{}<span class=\"d2\">{}</span></p><h2>{}</h2><p>{}</p>{}<div class=\"h-bts\">{}{}</div>", voyant("veille"), l.from, l.v("wantsToBorrowTheComputer"), t("ifYouAcceptYourSession"), time(left as f64 / 120.0, ""), big(tx("system.request.accept"), "accepter"), bt(tx("system.request.decline"), "refuser", "gr", ""))
+    html!("<p class=\"h-etat\">{}<span class=\"d2\">{}</span></p><h2>{}</h2><p>{}</p>{}{}{}<div class=\"h-bts\">{}{}</div>", voyant("veille"), l.from, l.v("wantsToBorrowTheComputer"), t("ifYouAcceptYourSession"), l.told.as_ref().map(|t| html!("<p>{}</p>", t)), when(!l.said.is_empty(), || html!("<p class=\"p-err\" role=\"alert\">{}</p>", l.said)), time(left as f64 / 120.0, ""), main_bt(l, tx("system.request.accept"), "accepter"), super::bt_off(tx("system.request.decline"), "refuser", "gr", "", l.busy))
 }
 fn slot(l: &Loan, left: u32) -> Html {
-    html!("<p class=\"h-etat\">{}<b>{}</b></p><h2>{}</h2><p>{}</p>{}<div class=\"h-bts\">{}{}</div>", voyant("veille"), l.v("sTimeSlot"), l.at("theComputerIsLentTo", &clock(left)), t("yourSessionWillCloseNot"), time(left as f64 / 120.0, ""), big(t("gotIt"), "compris"), bt(t("notThisTime"), "pasfois", "gr", ""))
+    html!("<p class=\"h-etat\">{}<b>{}</b></p><h2>{}</h2><p>{}</p>{}<div class=\"h-bts\">{}{}</div>", voyant("veille"), l.v("sTimeSlot"), l.at("theComputerIsLentTo", &clock(left)), if has(Fonction::PasCetteFois) { t("yourSessionWillCloseNot") } else { tr("Votre session se fermera.", "Your session will close.") }, time(left as f64 / 120.0, ""), big(t("gotIt"), "compris"), when(has(Fonction::PasCetteFois), || bt(t("notThisTime"), "pasfois", "gr", "")))
 }
 /// « Sam est prévenu. Le créneau suivant reste : samedi, de 14 h à 18 h. »
 pub fn slot_cancelled(l: &Loan) -> String {
     l.slot.as_ref().map_or_else(String::new, |s| txv("settings.lend.hasBeenToldTheNext", &[("a", &l.friend), ("creneau", s)]))
 }
 
-fn host(v: View, l: &Loan, now: f64, since: f64) -> Html {
+fn host(v: View, l: &Loan, now: f64, since: f64, place: Place) -> Html {
     let left = l.left(now);
     let connect = || big(tx("link.home.connect"), "connecter");
     let col = match v {
@@ -295,29 +315,29 @@ fn host(v: View, l: &Loan, now: f64, since: f64) -> Html {
             ..Column::default()
         },
         View::TakingBack => Column { dot: "veille", state: l.computer.clone(), title: l.at("takingBackIn2", &clock(left)), text: l.v("isSavingTheirGame"), more: time(left as f64 / 120.0, "av"), acts: plain(t("takeBackRightNow"), "toutdesuite"), ..Column::default() },
-        View::Yours => Column { state: l.computer.clone(), title: t("theComputerIsYoursAgain").into(), text: format!("{}{}", if l.said.is_empty() { String::new() } else { format!("{} ", l.said) }, t("yourWindowsSessionStayedOpen")), acts: connect(), ..Column::default() },
+        View::Yours => Column { state: l.computer.clone(), title: t("theComputerIsYoursAgain").into(), text: format!("{}{}", if l.said.is_empty() { String::new() } else { format!("{} ", l.said) }, if l.os.is_empty() || l.os.starts_with("Windows") { t("yourWindowsSessionStayedOpen") } else { tr("Votre session est restée ouverte, comme vous l’aviez laissée.", "Your session stayed open, just as you left it.") }), acts: connect(), ..Column::default() },
         View::Lost => Column { dot: "alerte", state: l.v("lentTo"), title: l.v("isNoLongerConnected"), text: t("theLoanStaysOpenFor").into(), more: time(left as f64 / 900.0, ""), acts: plain(tx("link.home.takeBack"), "toutdesuite"), ..Column::default() },
         View::Asleep => Column { dot: "eteint", state: tx("games.common.offline").into(), os: &l.os, title: l.computer.clone(), acts: big(tx("link.titles.reveiller"), "reveiller"), ..Column::default() },
         _ => Column { state: tx("link.home.states.online").into(), os: &l.os, title: l.computer.clone(), text: l.said.clone(), acts: html!("{}{}", connect(), plain(tx("settings.pret.preter"), "preter")), ..Column::default() },
     };
     let over = match v {
         View::HasCode => Some(dialog(html!(
-            "<h2>{}</h2><div class=\"h-code\"><div>{}<p class=\"d2\">{}</p><div class=\"h-bts\">{}{}</div></div>{}</div>{}<p class=\"d2\">{}</p>",
+            "<h2>{}</h2><div class=\"h-code\"><div>{}<p class=\"d2\">{}</p><div class=\"h-bts\">{}{}</div></div>{}</div>{}{}<p class=\"d2\">{}</p>",
             l.v("lend"), tiles(&l.code), t("forOneSessionValidFor"),
-            bt(tx(if l.copied { "system.share.linkCopied" } else { "system.share.copyLink" }), "copier", "pt", if l.copied { "ok" } else { "" }),
-            bt(t("cancelTheCode"), "annulercode", "nu pt", ""),
-            l.qr.as_ref().map(|(p, n)| qr(p, *n)), allowed(l), t("yourFriendEntersThisCode")
+            super::bt_off(tx(if l.copied { "system.share.linkCopied" } else { "system.share.copyLink" }), "copier", "pt", if l.copied { "ok" } else { "" }, l.preparing),
+            super::bt_off(t("cancelTheCode"), "annulercode", "nu pt", "", l.busy),
+            l.qr.as_ref().map(|(p, n)| qr(p, *n)), l.told.as_ref().map(|t| html!("<p class=\"{}\" role=\"status\">{}</p>", if l.wrong { "p-err" } else { "d2" }, t)), allowed(l), t("yourFriendEntersThisCode")
         ), "lar", since)),
         View::NewCode => Some(dialog(html!(
-            "<h2>{}</h2>{}{}<p class=\"d2\">{}</p>{}<p class=\"h-gar\">{}</p><div class=\"h-bts\">{}{}</div>",
+            "<h2>{}</h2>{}{}<p class=\"d2\">{}</p>{}<p class=\"h-gar\">{}</p>{}<div class=\"h-bts\">{}{}</div>",
             l.v("lend"), segment(tx("system.lend.duration"), "duree", "dureeV", l.duration), segment(tx("system.lend.steamAccount"), "steam", "steamV", l.steam),
-            l.v(&format!("steamT.{}", l.steam.min(1))), allowed(l), t("aGameCanReadYour"), main_bt(l, tx("system.lend.createACode"), "creer"), cancel("fermer")
+            l.v(&format!("steamT.{}", l.steam.min(1))), allowed(l), t("aGameCanReadYour"), l.told.as_ref().map(|t| html!("<p class=\"p-err\" role=\"alert\">{}</p>", t)), main_bt(l, tx("system.lend.createACode"), "creer"), cancel("fermer")
         ), "lar", since)),
         View::Request => Some(dialog(request(l, left), "", since)),
         View::Slot => Some(dialog(slot(l, left), "", since)),
         _ => None,
     };
-    html!("{}{}{}", window_bar(), column(col), over)
+    html!("{}{}{}", when(place == Place::Desk, window_bar), column(col), over)
 }
 
 /// L'avis d'un prêt, en haut à droite de la session de l'hôte.
@@ -334,6 +354,7 @@ fn notice(v: View, l: &Loan, now: f64, since: f64) -> Html {
 // MARK: Chez l'ami
 
 fn yours(l: &Loan) -> Html {
+    if l.mine.is_empty() { return Html::default() }
     html!("<div class=\"h-vos\"><h2>{}</h2><span><span class=\"vg\">{}{}</span><b>{}</b></span></div>", t("yourComputers"), l.thumb.as_ref().map(|i| html!("<img src=\"{}\"></img>", i)), petit(Tint::Spectre, true), l.mine)
 }
 
@@ -341,7 +362,7 @@ fn friend(v: View, l: &Loan, s: Shown) -> Html {
     let Shown { now, since, place, pad, .. } = s;
     let left = l.left(now);
     let state = |k: &str, dot: &'static str, text: String, acts: Html| html!("{}{}", column(Column { dot, state: t(k).into(), title: l.v("sComputer"), text: l.told.clone().filter(|_| !v.dialog()).unwrap_or(text), acts, ..Column::default() }), yours(l));
-    let said = |dot: &'static str, title: String, text: String, more: Html, acts: Html| column(Column { dot, state: l.v("sComputer"), title, text, more, acts, ..Column::default() });
+    let said = |dot: &'static str, title: String, text: String, more: Html, acts: Html| column(Column { dot, state: l.theirs(), title, text, more, acts, ..Column::default() });
     let slot = |k: &str| l.slot.as_ref().map_or_else(String::new, |s| txv(&format!("settings.lend.{k}"), &[("creneau", s)]));
     let free = || state("available", "", slot("yourTimeSlot"), super::bt_off(t("borrow"), "emprunter", "pr gr", "", l.busy));
     let empty = || html!("<div class=\"h-col vide\"><h1>{}</h1></div>", l.mine);
@@ -372,7 +393,9 @@ fn friend(v: View, l: &Loan, s: Shown) -> Html {
         View::Link => html!("{}{}", empty(), dialog(html!("<div class=\"h-duo\">{}</div><h2>{}</h2><p>{}</p><div class=\"h-bts\">{}{}</div>", petit(Tint::Spectre, true), l.v("isLendingYouTheirComputer"), txv("settings.lend.itsAddedToYourHome", &[("identifiant", &l.login)]), main_bt(l, t("add"), "ajoute"), cancel("fermer")), "", since)),
         View::Add => html!("{}{}", empty(), dialog(html!(
             "<h2>{}</h2><p>{}</p><form>{}<div class=\"h-2\">{}{}</div>{}<div class=\"h-bts\">{}{}</div></form>",
-            t("withAFriendAccount"), l.v("onTheSameNetworkAs"), field("adr", t("addressOfTheComputer"), &l.address, "", "mono"), field("id", t("username"), &l.login, "", ""), password(l, ""),
+            t("withAFriendAccount"), l.v("onTheSameNetworkAs"),
+            html!("{}{}", when(l.near.len() > 1, || { let names: Vec<&str> = l.near.iter().map(|n| n.0.as_str()).collect(); html!("<div class=\"h-seg\"><span>{}</span>{}</div>", tx("link.start.add.onThisNetwork"), choix(tx("link.start.add.onThisNetwork"), &names, l.near.iter().position(|n| n.1 == l.address), "station", "")) }), field("adr", t("addressOfTheComputer"), &l.address, "", "mono")),
+            field("id", t("username"), &l.login, "", ""), password(l, ""),
             when(l.wrong, || wrong(l, "usernameOrPasswordRefused")), main_bt(l, t("add"), "ajoute"), cancel("fermer")
         ), "lar", since)),
         View::Invitation => html!("{}{}", empty(), dialog(html!("<h2>{}</h2><p>{}</p><form>{}{}<div class=\"h-bts\">{}{}</div></form>", l.v("add2"), t("thisInvitationAddsTheComputer"), password(l, "xxxx-xxxx-xxxx"), wrong(l, "passwordRefused"), main_bt(l, t("addTheComputer"), "invok"), cancel("fermer")), "", since)),
@@ -384,7 +407,7 @@ fn friend(v: View, l: &Loan, s: Shown) -> Html {
             let l2: Vec<Html> = (0..l.screens.len()).map(|i| html!("<button aria-pressed=\"{}\" data-a=\"ecran\" data-v=\"{}\">{}</button>", i == l.screen, i, txv("settings.lend.screen", &[("i", &(i + 1).to_string())]))).collect();
             return html!("<div class=\"h-barre nuit\" data-k=\"bar\">{}<span><b>{}</b><small>{}</small></span>{}{}</div>", symbol("share"), l.v("youreWatching"), t("spectator"), when(l2.len() > 1, || html!("<span class=\"choix\">{}</span>", l2)), bt(t("stopWatching"), "arreter", "pt", ""));
         }
-        View::Arriving | View::Launcher => return launcher(v, l, since, pad),
+        View::Arriving | View::Launcher => return launcher(v, l, now, since, pad),
         View::Playing => return when(l.notice, || taking_back(l, left)).unwrap_or_default(),
         _ => return ended(v, l, left),
     };
@@ -394,6 +417,10 @@ fn friend(v: View, l: &Loan, s: Shown) -> Html {
 /// L'hôte reprend l'ordinateur : l'avis arrive en grand, puis se range dans le coin.
 fn taking_back(l: &Loan, left: u32) -> Html {
     let first = left > 111;
+    // La phrase du cœur dit la raison : repris par l'hôte, fin de la durée, fin du créneau.
+    if let Some(told) = l.told.as_ref().filter(|_| first) {
+        return html!("<div class=\"h-pre nuit gd\" data-k=\"pre\" role=\"status\">{}<p><b>{}</b></p></div>", time(left as f64 / 120.0, "av"), told);
+    }
     let text = if first { html!("<b>{}</b><span>{}</span>", l.at("isTakingTheComputerBack", &clock(left)), t("saveYourGame")) } else { html!("<b>{}</b><span class=\"mono\">{}</span>", t("saveNow"), clock(left)) };
     html!("<div class=\"h-pre nuit {}\" data-k=\"pre\" role=\"status\">{}<p>{}</p></div>", if first { "gd" } else { "" }, time(left as f64 / 120.0, "av"), text)
 }
@@ -401,7 +428,9 @@ fn taking_back(l: &Loan, left: u32) -> Html {
 fn ended(v: View, l: &Loan, left: u32) -> Html {
     let back = v == View::Dropped;
     let title = l.v(match v { View::TakenBack => "tookBackTheComputer", View::GivenBack => "youGaveTheComputerBack", _ => "theConnectionDropped" });
-    let text = if back { l.at("theComputerWillWaitFor", &clock(left)) } else { l.v("yourGamesAreClosedSee") };
+    // La fin d'une durée ou d'un créneau n'est pas une reprise : l'app le dit.
+    let title = if l.said.is_empty() { title } else { l.said.clone() };
+    let text = if back { l.at("theComputerWillWaitFor", &clock(left)) } else { l.to_friend("yourGamesAreClosedSee") };
     html!(
         "{}<div class=\"h-fin nuit\">{}<h1>{}</h1><p>{}</p>{}<div class=\"h-act\">{}{}</div></div>",
         l.picture.as_ref().map(|p| html!("<img class=\"h-img flou\" src=\"{}\"></img>", p)),
@@ -410,12 +439,15 @@ fn ended(v: View, l: &Loan, left: u32) -> Html {
         l.told.clone().unwrap_or(text),
         when(back, || time(left as f64 / 900.0, "")),
         when(back, || super::bt_off(t("comeBack"), "revenir", "pr gr", "", l.busy)),
-        plain(tx("games.common.close"), "fermer")
+        html!("{}{}", plain(tx("games.common.close"), "fermer"), when(back && !l.said.is_empty(), || bt(tx("link.start.common.sendTheLog"), "journal", "nu gr", "")))
     )
 }
 
+/// Une arrivée qui dure peut s'annuler : le bouton paraît après ce temps.
+pub const PATIENCE: f64 = 5000.0;
+
 /// Une petite console, à l'ami le temps du prêt. Rien du bureau, ni des fichiers, ni des fenêtres.
-fn launcher(v: View, l: &Loan, since: f64, pad: Option<Pad>) -> Html {
+fn launcher(v: View, l: &Loan, now: f64, since: f64, pad: Option<Pad>) -> Html {
     let arriving = v == View::Arriving;
     let app = l.apps.get(l.at);
     let game = app.is_some_and(|a| !a.title.app);
@@ -423,10 +455,11 @@ fn launcher(v: View, l: &Loan, since: f64, pad: Option<Pad>) -> Html {
     let last = |i: usize| i == 0 && l.apps[0].big.is_some() && !l.apps[0].title.app;
     let behind = match app.and_then(|a| a.big.as_ref()).filter(|_| game) { Some(b) => html!("<img src=\"{}\"></img>", b), None => Html("<i></i>".into()) };
     let inner = if arriving {
-        let (plaster, crystal) = symbol_halves("link");
+        let (plaster, crystal) = symbol_halves("link", Tint::Spectre);
         html!(
             "<div class=\"spl\" data-k=\"spl\"><svg viewBox=\"-1 -1 50 50\"><g class=\"a\">{}</g><g class=\"b\">{}</g></svg><p role=\"status\" class=\"{}\">{}</p>{}</div>",
-            plaster, crystal, if l.ready { "bon" } else { "" }, l.v(if l.ready { "haveAGoodGame" } else { "gettingSComputerReady" }), when(!l.ready, || Html("<i class=\"h-att\"></i>".into()))
+            plaster, crystal, if l.ready { "bon" } else { "" }, if l.ready { l.to_friend("haveAGoodGame") } else if l.host.is_empty() { t("gettingTheComputerReady").into() } else { l.v("gettingSComputerReady") },
+            when(!l.ready, || html!("<i class=\"h-att\"></i>{}", when(now >= since + PATIENCE, || html!("<div class=\"h-bts\">{}</div>", bt(tx("games.common.cancel"), "annuler", "gr", "")))))
         )
     } else if l.opening {
         html!("<div class=\"spl ouv\" data-k=\"ouv\"><h1>{}</h1><p role=\"status\">{}</p><i class=\"h-att\"></i></div>", name, l.at("opening", name))
@@ -471,17 +504,17 @@ pub struct Shown {
 
 pub fn inner(s: Shown, l: &Loan) -> Html {
     let v = s.view;
-    html!("<div class=\"l-ui h-ui\">{}</div>", if !v.host() { friend(v, l, s) } else if v.over_video() { notice(v, l, s.now, s.since) } else { host(v, l, s.now, s.since) })
+    html!("<div class=\"l-ui h-ui\">{}</div>", if !v.host() { friend(v, l, s) } else if v.over_video() { notice(v, l, s.now, s.since) } else { host(v, l, s.now, s.since, s.place) })
 }
 
-pub fn stage(s: Shown, dark: bool, size: (f32, f32), margin: (f32, f32), open: bool, body: Html) -> Html {
+pub fn stage(s: Shown, dark: bool, size: (f32, f32), margin: (f32, f32), open: bool, body: Html, typing: Option<Html>) -> Html {
     let tv = s.place != Place::Desk;
     let z = scale(s.place, size);
     let kind = if tv { "tele" } else if !s.view.host() { "ordi" } else if s.view.over_video() { "session" } else { "app" };
     let at = if tv { format!("width:{}px;height:{}px;left:0;top:0;transform:scale({z})", (size.0 / z).ceil(), (size.1 / z).ceil()) } else { format!("width:{}px;height:{}px;left:0;top:0", size.0, size.1) };
     html!(
-        "<html class=\"{}\"><body><section class=\"scene on\" data-scene=\"pret\"><div class=\"ecran {}\"><div class=\"ecran h-dev {} {} {} {}\" data-d=\"{}\" data-teinte=\"{}\" style=\"{};--ray:0px;--dx:{}px;--dy:{}px\">{}<div class=\"rideau\"></div>{}</div></div></section></body></html>",
+        "<html class=\"{}\"><body><section class=\"scene on\" data-scene=\"pret\"><div class=\"ecran {}\"><div class=\"ecran h-dev {} {} {} {}\" data-d=\"{}\" data-teinte=\"{}\" style=\"{};--ray:0px;--dx:{}px;--dy:{}px\">{}<div class=\"rideau\"></div>{}</div>{}</div></section></body></html>",
         super::shell(dark || tv), if dark || tv { "nuit" } else { "" }, if s.view.host() { "hote" } else { "ami" }, if tv { "nuit" } else { "" }, if s.view.full() { "sans" } else { "" }, if s.view.over_video() { "vid" } else { "" }, kind, Tint::Spectre.name(), at, margin.0, margin.1,
-        when(s.view.host() || !s.view.full(), || html!("<div class=\"bloc vif {}\"></div>", if open { "ouvre" } else { "" })), body
+        when(s.view.host() || !s.view.full(), || html!("<div class=\"bloc vif {}\"></div>", if open { "ouvre" } else { "" })), body, typing
     )
 }

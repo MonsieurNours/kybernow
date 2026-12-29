@@ -183,7 +183,7 @@ macro_rules! managed {
         match org_of(&$cx, &$account, true) {
             None => return not_found($cx),
             Some((org, role)) if !$cx.acc.org_manager(&$account, Some(org.id)) => {
-                let notice = if role.manages() { Notice::NeedTwoFactor } else { Notice::NotAllowed };
+                let notice = if role.manages() { $cx.need_two_factor(&$account) } else { Notice::NotAllowed };
                 return show($cx, &$account, &org, role, $tab, Some(notice));
             }
             Some(found) => found,
@@ -207,7 +207,7 @@ pub(super) fn create(cx: Cx<'_>, post: bool) -> Reply {
         _ => None,
     };
     if !post || !two_factor || kind.is_none() {
-        let notice = (post && !two_factor).then_some(Notice::NeedTwoFactor);
+        let notice = (!two_factor && (post || acc.db().passkey_awaited(account.id).unwrap_or(false))).then(|| cx.need_two_factor(&account));
         let page = console::create_org(&cx.view(), "", kind, two_factor, &nav, notice);
         return cx.page(200, page);
     }
@@ -511,7 +511,7 @@ pub(super) fn deploy(cx: Cx<'_>) -> Reply {
     let account = signed_in!(cx);
     let Some((org, role)) = org_of(&cx, &account, false) else { return not_found(cx) };
     if !cx.acc.org_manager(&account, Some(org.id)) {
-        let notice = if role.manages() { Notice::NeedTwoFactor } else { Notice::NotAllowed };
+        let notice = if role.manages() { cx.need_two_factor(&account) } else { Notice::NotAllowed };
         return show(cx, &account, &org, role, Tab::Computers, Some(notice));
     }
     // Pas de jetons d'enrôlement pour une famille (REL-27) : l'interface les cache, le serveur aussi.

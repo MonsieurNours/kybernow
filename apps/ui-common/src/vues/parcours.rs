@@ -7,6 +7,7 @@ use super::{dispo, window_bar};
 use super::{Place, bt, picto, picto_c, petit, voyant, when};
 use crate::cristal::Html;
 use crate::html;
+use crate::i18n::tr;
 use crate::textes::{list, tx, txv};
 
 /// Chaque vue, sous le nom que lui donnent les maquettes.
@@ -76,6 +77,10 @@ impl View {
 /// Ce qui se lit et se tape dans un parcours.
 #[derive(Clone, Debug, Default)]
 pub struct Form {
+    /// Une console PlayStation peut s'ajouter d'ici.
+    pub consoles: bool,
+    /// Un ordinateur s'ajoute aussi avec le compte donné par un ami.
+    pub friends: bool,
     /// L'ordinateur dont on parle.
     pub name: String,
     pub detail: bool,
@@ -97,6 +102,8 @@ pub struct Form {
     /// Les ordinateurs du réseau, puis ceux déjà ajoutés.
     pub found: Vec<Computer>,
     pub known: Vec<Computer>,
+    /// La demande n'a pas été refusée : personne n'a répondu à temps.
+    pub expired: bool,
     /// Le code d'appairage, celui du compte, celui de l'accès au relais.
     pub pair_code: String,
     pub account_code: String,
@@ -275,8 +282,10 @@ fn nearby(f: &Form, known: bool) -> Html {
         return waiting(tx("link.start.add.searchingThisNetwork"), "");
     }
     let mut l: Vec<Html> = f.found.iter().enumerate().map(|(i, c)| {
+        // Le bouton vise l'ordinateur lu, pas son rang : la liste change pendant qu'on vise.
+        let rank = i.to_string();
         let os = if c.os.is_empty() { String::new() } else { format!("{} · ", c.os) };
-        row(petit(c.tint, false), &c.name, html!("{}{}{}", voyant("veille"), os, tx("link.start.add.onThisNetwork")), "choisir", &i.to_string(), "fort", false, html!("<em>{}</em>", tx("link.start.add.add")))
+        row(petit(c.tint, false), &c.name, html!("{}{}{}", voyant("veille"), os, tx("link.start.add.onThisNetwork")), "choisir", if c.id.is_empty() { &rank } else { &c.id }, "fort", false, html!("<em>{}</em>", tx("link.start.add.add")))
     }).collect();
     if known {
         l.extend(f.known.iter().map(|c| {
@@ -338,7 +347,10 @@ pub fn page(v: View, f: &Form, place: Place) -> Page {
             (p.back, p.scene.size) = (Some("accueil"), Size::Small);
             p.title = tx("link.start.add.addAComputer").into();
             let ways: &[(&str, &str, &str, &str)] = &[("biais", tx("link.start.add.pasteALink"), tx("link.start.add.theOneInAdminOn"), "lien"), ("network", tx("link.start.add.enterAnAddress"), tx("link.start.add.throughAVpnOrAnother"), "adresse"), ("accounts", tx("link.start.add.connectAnAccount"), tx("link.start.add.yourComputersArriveByThemselves"), "compte"), ("code", tx("link.start.add.joinWithACode"), tx("link.start.add.someoneIsSharingOrLending"), "joindre")];
-            let l: Vec<Html> = ways.iter().skip(tv as usize).map(|(i, a, b, act)| way(i, a, b, act)).collect();
+            let mut l: Vec<Html> = ways.iter().skip(tv as usize).map(|(i, a, b, act)| way(i, a, b, act)).collect();
+            if f.friends { l.push(way("lend", tx("settings.lend.withAFriendAccount"), tr("Celui que votre ami vous a donné, sur son réseau", "The one your friend gave you, on their network"), "ami")) }
+            // La télé n'a pas de pied de page : la console est une ligne de plus.
+            if tv && f.consoles { l.push(way("pad", tx("link.start.add.addAPlaystationConsole"), "", "console")) }
             p.body = Some(html!("{}<h2 class=\"q-h2\">{}</h2><div class=\"q-opts\">{}</div>", nearby(f, true), tx("link.start.add.notInTheList"), l));
             p.foot = Some((tx("link.start.add.addAPlaystationConsole").into(), Some("console")));
         }
@@ -351,7 +363,8 @@ pub fn page(v: View, f: &Form, place: Place) -> Page {
         }
         View::A3 => {
             p.back = Some("a1");
-            (p.title, p.lead) = (txv("link.start.compareCode.theRequestWasDeclinedOn", &[("n", n)]), tx("link.start.compareCode.ifThatWasAMistake").into());
+            let said = if f.expired { (tr("La demande a expiré", "The request has expired").into(), tr("Personne ne l’a acceptée à temps sur {n}.", "Nobody accepted it in time on {n}.").replace("{n}", n)) } else { (txv("link.start.compareCode.theRequestWasDeclinedOn", &[("n", n)]), tx("link.start.compareCode.ifThatWasAMistake").into()) };
+            (p.title, p.lead) = said;
             p.acts = vec![k.b(tx("link.start.compareCode.askForANewCode"), "va", main_to("a2")), k.b(tx("link.start.wrongComputer.backToTheList"), "va", to("a1"))];
         }
         View::A4 => {
@@ -368,9 +381,11 @@ pub fn page(v: View, f: &Form, place: Place) -> Page {
             p.acts = vec![k.b(tx("link.start.address.continue"), "adrok", Opt { off: f.address.is_empty() || f.searching, ..MAIN })];
         }
         View::A6 => {
+            // Jamais l'empreinte reçue dans la vignette : les deux côtés seraient toujours identiques.
+            let hidden = vec!["••••".to_string(); f.now.len()];
             (p.back, p.scene.beam) = (Some("a1"), 0.35);
             (p.title, p.lead) = (txv("link.start.checkComputer.isThisReally", &[("n", n)]), tx("link.start.checkComputer.lookAtAdminOnThe").into());
-            p.body = Some(html!("<div class=\"q-comp\"><div><small>{}</small>{}</div><div class=\"la\"><small>{}</small><div class=\"q-mini\"><span></span><p><i></i><i></i><i></i></p>{}</div></div></div>", tx("link.start.checkComputer.onThisDevice"), groups(&f.now, ""), tx("link.start.checkComputer.inAdmin"), groups(&f.now, "mi")));
+            p.body = Some(html!("<div class=\"q-comp\"><div><small>{}</small>{}{}</div><div class=\"la\"><small>{}</small><div class=\"q-mini\"><span></span><p><i></i><i></i><i></i></p>{}</div></div></div>", tx("link.start.checkComputer.onThisDevice"), groups(&f.now, ""), when(!tv, || html!("<small class=\"q-vois\">{}</small>", tr("Comparez avec ce qu’affiche Admin", "Compare with what Admin shows"))), tx("link.start.checkComputer.inAdmin"), groups(&hidden, "mi")));
             p.acts = vec![k.b(tx("link.start.checkComputer.theyMatch"), "va", main_to("a8")), k.b(tx("link.start.checkComputer.theyreDifferent"), "va", to("a7"))];
             p.foot = Some((tx("link.start.checkComputer.adminCallsThemTheFingerprint").into(), None));
         }
@@ -569,6 +584,8 @@ impl Page {
             html!("<div class=\"q-logo\">{}</div><div class=\"q-pas\">{}</div><ol class=\"q-fil\">{}</ol>", super::logo("link"), if tv { html!("<button class=\"t-it ac\" data-a=\"accueil\">{}</button>", skip) } else { bt(skip, "accueil", "nu", "") }, dots)
         });
         let foot = self.foot.as_ref().and_then(|(t, act)| match act {
+            // Une télé a la même aide qu'un ordinateur quand une connexion échoue : son journal passe par un QR code.
+            Some("journal") if tv => Some(html!("<button class=\"t-it ac q-jnl\" data-a=\"journal\">{}</button>", t)),
             Some(_) if tv => None,
             Some(a) => Some(html!("<button class=\"lien q-pied\" data-a=\"{}\"><span>{}</span></button>", a, t)),
             None => Some(html!("<p class=\"q-pied d2\">{}</p>", t)),

@@ -95,18 +95,20 @@ fn key(f: &FontSpec) -> FaceKey {
 }
 
 fn face(k: FaceKey) -> Rc<Loaded> {
+    // Une police du système d'une seule graisse ne se charge qu'une fois.
+    let fixed = k.other != 0 && !FOUND.with_borrow(|f| f.fonts[k.other as usize - 1].varies);
+    let k = if fixed { FaceKey { mono: false, weight: 400, width: 1000, ..k } } else { k };
     if let Some(f) = STORE.with_borrow(|s| s.faces.get(&k).cloned()) {
         return f;
     }
-    let data = match k.other { 0 if k.mono => MARTIAN, 0 => ARCHIVO, n => FOUND.with_borrow(|f| f.fonts[n as usize - 1].0) };
+    let data = match k.other { 0 if k.mono => MARTIAN, 0 => ARCHIVO, n => FOUND.with_borrow(|f| f.fonts[n as usize - 1].data) };
     let axes = [("wght", k.weight as f32), ("wdth", k.width as f32 / 10.0)];
-    let index = if k.other == 0 { 0 } else { FOUND.with_borrow(|f| f.fonts[k.other as usize - 1].1) };
-    let mut face = Face::parse(data, index).expect("police de la charte illisible");
+    let mut face = Face::parse(data, 0).expect("police de la charte illisible");
     for (tag, v) in axes {
         face.set_variation(ttf_parser::Tag::from_bytes(tag.as_bytes().try_into().unwrap()), v);
     }
     // Une police par graisse et largeur de la charte, gardée jusqu'à la fin : quelques dizaines en tout.
-    let font: &'static Font = Box::leak(Box::new(Font::new(data, index).expect("police de la charte illisible").instance_builder().variations(axes).build()));
+    let font: &'static Font = Box::leak(Box::new(Font::new(data, 0).expect("police de la charte illisible").instance_builder().variations(axes).build()));
     let em = face.units_per_em() as f32;
     let f = Rc::new(Loaded {
         em,
@@ -128,13 +130,64 @@ pub fn metrics(f: &FontSpec) -> (f32, f32) {
     ((l.ascent * f.size / g).round() * g, (l.descent * f.size / g).round() * g)
 }
 
-/// Les polices du système déjà ouvertes, et celle qui a chaque caractère demandé.
+/// Une police du système : son fichier projeté en mémoire (seules les pages lues sont chargées, et le système peut les
+/// reprendre), et sait-elle changer de graisse.
+struct Other {
+    data: &'static [u8],
+    face: Face<'static>,
+    varies: bool,
+}
+
+impl Other {
+    fn has(&self, c: char) -> bool {
+        draws(&self.face, c)
+    }
+}
+
+/// A-t-elle ce caractère, avec un contour ? Une police d'émojis en images n'en a pas.
+fn draws(f: &Face, c: char) -> bool {
+    f.glyph_index(c).is_some_and(|g| f.glyph_bounding_box(g).is_some())
+}
+
+/// Les polices du système ouvertes, et celle qui sert à chaque écriture.
 #[derive(Default)]
 struct Found {
-    fonts: Vec<(&'static [u8], u32)>,
-    chars: HashMap<char, u8>,
+    fonts: Vec<Other>,
+    /// Par écriture : sa police (0 : pas encore trouvée), et combien de fois tous les fichiers ont été parcourus en vain.
+    blocks: HashMap<u32, (u8, u8)>,
     /// Les fichiers pas encore ouverts, les plus complets d'abord.
     files: Option<Vec<std::path::PathBuf>>,
+}
+
+/// Douze polices au plus restent ouvertes, et une écriture introuvable ne fait pas relire tous les fichiers à chaque nom.
+const OPEN: usize = 12;
+const SCANS: u8 = 2;
+
+/// L'écriture d'un caractère : un nom entier garde la même police, même si une autre a aussi ces lettres.
+fn block(c: char) -> u32 {
+    match c as u32 {
+        0x0370..=0x03FF | 0x1F00..=0x1FFF => 1,
+        0x0400..=0x052F | 0x1C80..=0x1C8F | 0x2DE0..=0x2DFF | 0xA640..=0xA69F => 2,
+        0x0600..=0x06FF | 0x0750..=0x077F | 0x08A0..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF => 3,
+        0x1100..=0x11FF | 0x3130..=0x318F | 0xA960..=0xA97F | 0xAC00..=0xD7FF => 4,
+        0x2E80..=0x312F | 0x3190..=0xA4CF | 0xF900..=0xFAFF | 0xFE30..=0xFE4F | 0xFF00..=0xFFEF | 0x20000..=0x3FFFF => 5,
+        c => 16 + (c >> 7),
+    }
+}
+
+/// Projette un fichier. Rien n'est lu tant que l'on n'y regarde pas.
+fn mapped(p: &std::path::Path) -> Option<&'static [u8]> {
+    use std::os::fd::AsRawFd;
+    let f = std::fs::File::open(p).ok()?;
+    let n = usize::try_from(f.metadata().ok()?.len()).ok().filter(|n| *n > 0)?;
+    // SAFETY: une projection privée, en lecture seule, d'un fichier ouvert ; elle vit jusqu'à `unmapped`, ou toujours.
+    let at = unsafe { libc::mmap(std::ptr::null_mut(), n, libc::PROT_READ, libc::MAP_PRIVATE, f.as_raw_fd(), 0) };
+    (at != libc::MAP_FAILED).then(|| unsafe { std::slice::from_raw_parts(at as *const u8, n) })
+}
+
+fn unmapped(d: &'static [u8]) {
+    // SAFETY: vient de `mapped`, et personne ne l'a gardé.
+    unsafe { libc::munmap(d.as_ptr() as *mut libc::c_void, d.len()) };
 }
 
 thread_local! {
@@ -154,7 +207,7 @@ fn system_fonts() -> Vec<std::path::PathBuf> {
     }
     let rank = |p: &std::path::PathBuf| {
         let n = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
-        let known = ["notosans-regular", "notosans[", "dejavusans.", "notosanscjk", "notosansarabic", "notosanssymbols", "applesymbols", "apple symbols", "sfns", "liberationsans-regular"].iter().position(|k| n.contains(k)).unwrap_or(20);
+        let known = ["notosans-regular", "notosans[", "dejavusans.", "notosanscjk", "droidsansfallback", "notosansarabic", "notosanssymbols", "applesymbols", "apple symbols", "sfns", "liberationsans-regular"].iter().position(|k| n.contains(k)).unwrap_or(20);
         (known, ["bold", "italic", "mono", "serif", "emoji", "condensed", "light", "thin", "black"].iter().filter(|x| n.contains(*x)).count(), n)
     };
     all.sort_by_key(rank);
@@ -163,28 +216,43 @@ fn system_fonts() -> Vec<std::path::PathBuf> {
 }
 
 /// Un nom en grec, en arabe, en japonais, un signe que la charte n'a pas : la première police du système qui l'a. 0 :
-/// aucune, et la case vide de la charte se voit.
+/// aucune ([`shows`]).
 fn fallback(c: char) -> u8 {
     FOUND.with_borrow_mut(|f| {
-        if let Some(n) = f.chars.get(&c) {
-            return *n;
-        }
-        let owns = |d: &[u8], i: u32| Face::parse(d, i).is_ok_and(|x| x.glyph_index(c).is_some_and(|g| x.glyph_bounding_box(g).is_some()));
-        let mut n = f.fonts.iter().position(|(d, i)| owns(d, *i)).map_or(0, |i| i as u8 + 1);
-        let files = f.files.get_or_insert_with(system_fonts);
-        let mut i = 0;
-        while n == 0 && i < files.len() && f.fonts.len() < 12 {
-            if let Some(d) = std::fs::read(&files[i]).ok().filter(|d| owns(d, 0)) {
-                files.remove(i);
-                f.fonts.push((Box::leak(d.into_boxed_slice()), 0));
-                n = f.fonts.len() as u8;
-            } else {
-                i += 1;
+        let b = block(c);
+        let (font, scans) = f.blocks.get(&b).copied().unwrap_or_default();
+        if font != 0 && f.fonts[font as usize - 1].has(c) { return font }
+        let mut n = f.fonts.iter().position(|o| o.has(c)).map_or(0, |i| i as u8 + 1);
+        let look = n == 0 && scans < SCANS && f.fonts.len() < OPEN;
+        if look {
+            let files = f.files.get_or_insert_with(system_fonts);
+            for i in 0..files.len() {
+                let Some(data) = mapped(&files[i]) else { continue };
+                match Face::parse(data, 0) {
+                    Ok(face) if draws(&face, c) => {
+                        files.remove(i);
+                        f.fonts.push(Other { data, varies: face.is_variable(), face });
+                        n = f.fonts.len() as u8;
+                        break;
+                    }
+                    _ => unmapped(data),
+                }
             }
         }
-        f.chars.insert(c, n);
+        f.blocks.insert(b, (if font != 0 { font } else { n }, scans + (look && n == 0) as u8));
         n
     })
+}
+
+/// Ce qui ne se dessine pas seul : jointures, variantes, sens d'écriture.
+fn silent(c: char) -> bool {
+    matches!(c as u32, 0x200B..=0x200F | 0x202A..=0x202E | 0x2060..=0x206F | 0x20E3 | 0xFE00..=0xFE0F | 0xFEFF | 0x1F3FB..=0x1F3FF | 0xE0000..=0xE01EF)
+}
+
+/// Ce caractère peut-il se montrer ? Sinon il s'enlève du texte : un nom avec un émoji se lit sans lui, sans case vide.
+pub fn shows(f: &FontSpec, c: char) -> bool {
+    // Une jointure compte dans un nom persan ou hindi ; elle suit la police de ses voisines.
+    c.is_ascii() || matches!(c, '\u{200C}' | '\u{200D}' | '\u{202F}' | '\u{AD}') || !silent(c) && (face(key(f)).face.glyph_index(c).is_some() || fallback(c) != 0)
 }
 
 thread_local! {
@@ -255,8 +323,15 @@ pub fn shape(f: &FontSpec, apart: bool, text: &str) -> Rc<[Glyph]> {
             thin.push(i as u32);
             continue;
         }
-        // Une espace, un accent posé à part suivent la police d'avant.
-        let f = if c.is_ascii() || l.face.glyph_index(c).is_some() { if c == ' ' { font } else { 0 } } else { fallback(c) };
+        // Une espace, une jointure suivent la police d'avant.
+        let joins = matches!(c, '\u{200C}' | '\u{200D}') && font != 0;
+        let f = if c == ' ' || joins { font } else if c.is_ascii() || l.face.glyph_index(c).is_some() { 0 } else { fallback(c) };
+        if f == 0 && !c.is_ascii() && l.face.glyph_index(c).is_none() {
+            // Personne ne l'a : il disparaît.
+            run(from, i, font);
+            (from, font) = (i + c.len_utf8(), font);
+            continue;
+        }
         if f != font {
             run(from, i, font);
             (from, font) = (i, f);
@@ -466,15 +541,64 @@ mod tests {
         assert_eq!(metrics(&F), (14.0, 3.0));
     }
 
+    /// Le texte d'un nom, une fois ôté ce qui ne peut pas se montrer.
+    fn read(name: &str) -> String {
+        let root = Rc::new(super::super::style::Computed::root(1.0));
+        let f = super::super::lignes::Flow::new(root.clone(), vec![super::super::lignes::Raw::Text(root, name.into(), 0)]);
+        f.items.iter().filter_map(|i| if let super::super::lignes::Item::Text { text, .. } = i { Some(text.to_string()) } else { None }).collect()
+    }
+
+    fn names() {
+        let f = FontSpec { size: 20.0, tabular: false, ..F };
+        for name in ["PC 居間 !", "ПК Анны", "Salon 🎮 PC", "👨‍👩‍👧 Famille", "Bureau ☕️"] {
+            let g = shape(&f, false, name);
+            // Aucune case vide : toute lettre est une vraie, de la charte ou du système.
+            assert!(g.iter().all(|g| g.id != 0), "{name} : {g:?}");
+            assert!(g.windows(2).all(|w| w[0].at <= w[1].at));
+            let t = read(name);
+            assert!(!t.contains("  ") && t.trim() == t && t.chars().filter(|c| !matches!(c, '\u{200D}')).all(|c| shows(&f, c)), "{name} : « {t} »");
+        }
+        assert_eq!(read("Été à l’Œuvre"), "Été à l’Œuvre");
+    }
+
     #[test]
     fn un_nom_d_un_autre_alphabet_prend_une_police_du_systeme() {
-        let f = FontSpec { mono: false, size: 20.0, weight: 400.0, width: 100.0, slant: 0.0, tabular: false };
-        let g = shape(&f, false, "PC 居間 α!");
-        assert_eq!((g[0].font, g.last().unwrap().font), (0, 0), "le latin garde la charte");
-        // Sans aucune police du système (une compilation dans un conteneur), la case vide de la charte reste.
-        if let Some(k) = g.iter().find(|g| g.font != 0) {
+        names();
+        let f = FontSpec { size: 20.0, tabular: false, ..F };
+        // Sans aucune police du système (une compilation dans un conteneur), rien de plus à voir.
+        if fallback('居') != 0 {
+            let g = shape(&f, false, "PC 居間 !");
+            assert_eq!((g[0].font, g.last().unwrap().font, read("PC 居間 !").as_str()), (0, 0, "PC 居間 !"), "le latin garde la charte");
+            let k = g.iter().find(|g| g.font != 0).unwrap();
             assert!(k.advance > 0.3 && bitmap(&f, k.code(), 0).w > 4, "{k:?}");
+            // La même police pour toute l'écriture, sans une entrée par caractère.
+            let n = FOUND.with_borrow(|f| f.blocks.len());
+            assert_eq!((fallback('間'), FOUND.with_borrow(|f| f.blocks.len())), (k.font, n));
         }
-        assert!(g.windows(2).all(|w| w[0].at <= w[1].at));
+        assert!(FOUND.with_borrow(|f| f.fonts.len()) <= OPEN);
+    }
+
+    #[test]
+    #[ignore = "mesure"]
+    fn vitesse_des_polices() {
+        for c in ['Ж', '居', '間', '\u{1F9FF}', '\u{1FAE8}'] {
+            let t = std::time::Instant::now();
+            println!("{c} : police {}, {:.2} ms", fallback(c), t.elapsed().as_secs_f64() * 1e3);
+        }
+    }
+
+    #[test]
+    fn sans_aucune_police_du_systeme() {
+        FOUND.with_borrow_mut(|f| f.files = Some(Vec::new()));
+        names();
+        assert_eq!((read("Salon 🎮 PC"), read("🎮 PC"), read("PC 🎮"), read("PC 居間")), ("Salon PC".into(), "PC".into(), "PC".into(), "PC".into()));
+    }
+
+    #[test]
+    fn un_caractere_introuvable_ne_relit_pas_tous_les_fichiers() {
+        // Un fichier illisible par nom : combien de fois sont-ils parcourus ?
+        FOUND.with_borrow_mut(|f| f.files = Some(vec!["/dev/null".into()]));
+        for c in '\u{1F600}'..='\u{1F640}' { assert_eq!(fallback(c), 0) }
+        assert_eq!(FOUND.with_borrow(|f| f.blocks.values().map(|b| b.1).max()), Some(SCANS));
     }
 }

@@ -27,7 +27,6 @@ use kybernow_tunnel::access::{Claims, Names, Right};
 use kybernow_tunnel::id::is_station_id;
 
 use super::super::pages::console;
-use super::super::pages::Notice;
 use super::console::signed_in;
 use super::device_pages::sign_in_first;
 use super::{Cx, Reply};
@@ -154,7 +153,7 @@ pub(super) fn open_admin(cx: Cx<'_>, post: bool) -> Reply {
                 &cx.view(),
                 "/compte/ouvrir-admin",
                 &cx.tr("Admin ne s’ouvre pas", "Admin doesn’t open"),
-                &Notice::NeedTwoFactor.text(cx.lang),
+                &cx.need_two_factor(&account).text(cx.lang),
                 ("/compte/proteger", &h(cx.lang, "relay.forms.proteger.protectYourAccount")),
             );
             return cx.page(403, page);
