@@ -212,7 +212,7 @@ private fun Pads(pads: List<Gamepad>, pad: Gamepad, form: Form, live: () -> PadL
             Row(Modifier.align(if (drift != null) Alignment.Start else Alignment.CenterHorizontally).padding(top = if (drift != null) 0.dp else 14.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
                 if (drift != null) TvButton(t.games("stickFix.fixThisStick"), { sticks.fix(drift) }, look = TvLook.Primary)
                 key("essai") { TvButton(g("tryEveryButton"), tryIt, look = if (drift != null) TvLook.Outline else TvLook.Primary) }
-                if (pad.motors > 0) TvButton(g("testRumble"), shake, icon = Icons.vibre, enabled = motor < 0) else KText(stringResource(if (pad.rumbles) R.string.gamepads_no_access else R.string.gamepads_no_rumble), KnStyle.body(26f), color = p.muted)
+                if (pad.motors > 0) TvButton(g("testRumble"), shake, icon = Icons.vibre.takeIf { drift == null }, enabled = motor < 0) else KText(stringResource(if (pad.rumbles) R.string.gamepads_no_access else R.string.gamepads_no_rumble), KnStyle.body(26f), color = p.muted)
             }
         }
     } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (form == Form.Phone) 20.dp else 36.dp).padding(top = 8.dp, bottom = 40.dp)) {

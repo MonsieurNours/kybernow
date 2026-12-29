@@ -63,6 +63,7 @@ import fr.leslignesclaires.kybernow.ui.cristal.LocalReduced
 import fr.leslignesclaires.kybernow.ui.cristal.TvButton
 import fr.leslignesclaires.kybernow.ui.cristal.TvLook
 import fr.leslignesclaires.kybernow.ui.cristal.TvPressable
+import fr.leslignesclaires.kybernow.ui.cristal.Wrap
 import fr.leslignesclaires.kybernow.ui.cristal.ground
 import fr.leslignesclaires.kybernow.ui.cristal.texts
 import kotlin.math.PI
@@ -280,7 +281,7 @@ internal fun AdjustingTv(flow: StickFlow) {
                 zone > 0 -> z(if (flow.right) "fixed.theRightStickIsFixed" else "fixed.theLeftStickIsFixed")
                 else -> t.games(if (flow.right) "controllers.rightStick" else "controllers.leftStick")
             }
-            KText(title, KnStyle.title(62f, tracking = -0.03f), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, title = true)
+            KText(title, KnStyle.title(62f, tracking = -0.03f), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, wrap = Wrap.Balance, title = true)
             KText(z(if (flow.worn) "atRestItStopsToo" else if (zone > 0) "whateverMovesInsideTheCircle" else "itComesBackToThe"), KnStyle.body(29f, leading = 1.42f), Modifier.padding(top = 22.dp), p.textSecond)
             if (!flow.worn) {
                 Row(Modifier.fillMaxWidth().padding(top = 48.dp), Arrangement.SpaceBetween) {
@@ -310,7 +311,8 @@ private fun CircleSize(flow: StickFlow, zone: Int) {
     val t = texts()
     val p = LocalCristal.current
     val said = if (t.french) "$zone\u00a0%" else "$zone%"
-    Row(Modifier.padding(top = 14.dp).offset(x = (-14).dp).fillMaxWidth(), Arrangement.spacedBy(26.dp), Alignment.CenterVertically) {
+    // Le contour du focus déborde de 14 de chaque côté : la barre, elle, s'aligne sur le texte.
+    Row(Modifier.padding(top = 14.dp).wrapContentWidth(Alignment.Start, unbounded = true).offset(x = (-14).dp).width(948.dp), Arrangement.spacedBy(26.dp), Alignment.CenterVertically) {
         TvPressable({}, Modifier.weight(1f).onPreviewKeyEvent { e ->
             if (e.key != Key.DirectionLeft && e.key != Key.DirectionRight) return@onPreviewKeyEvent false
             if (e.type == KeyEventType.KeyDown) flow.set(zone + if (e.key == Key.DirectionRight) 1 else -1)
@@ -330,6 +332,6 @@ private fun CircleSize(flow: StickFlow, zone: Int) {
                 })
             }
         }
-        KText(said, KnStyle.mono(32f, 500), Modifier.width(102.dp).offset(x = 28.dp), align = 1, spoken = "")
+        KText(said, KnStyle.mono(27.52f, 500), Modifier.width(88.dp), align = 1, spoken = "")
     }
 }
