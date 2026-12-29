@@ -214,6 +214,7 @@ struct FriendAccountForm: View {
     @State private var error: String?
     /// L'empreinte vue d'ici, à comparer avec Admin avant que le mot de passe parte.
     @State private var compare: String?
+    @State private var asked = AskTurn()
     /// Comparée, connue, ou annoncée par le réseau.
     @State private var proven: String?
     /// Trouvé sur ce réseau : son annonce donne l'empreinte. Un lien, lui, se vérifie.
@@ -222,7 +223,8 @@ struct FriendAccountForm: View {
     private var valid: Bool { (computer != nil || !login.trimmed.isEmpty) && !password.isEmpty && !working }
 
     var body: some View {
-        if compare != nil { comparing } else { form }
+        Group { if compare != nil { comparing } else { form } }
+            .onDisappear { asked.leave() }
     }
 
     private var form: some View {
@@ -297,8 +299,9 @@ struct FriendAccountForm: View {
         working = true
         error = nil
         Task {
-            let p = await app.borrowed.proof(of: i)
+            let mine = asked.ask(), p = await app.borrowed.proof(of: i)
             working = false
+            guard asked.current(mine) else { return }
             switch p {
             case .sure: proven = app.borrowed.existing(for: i)?.invite.fingerprint ?? ""; submit()
             case let .compare(print): compare = print
@@ -345,7 +348,13 @@ struct FriendAccountForm: View {
         Task {
             defer { working = false }
             do {
+                let known = app.borrowed.existing(for: target) != nil, mine = asked.ask()
                 let added = try await app.borrowed.add(invite: target, password: password, remember: remember)
+                // Parti pendant la vérification : rien ne s'ajoute, rien ne s'ouvre.
+                guard asked.current(mine) else {
+                    if !known { app.borrowed.remove(added) }
+                    return
+                }
                 app.selected = added.id
                 app.screen = .home
             } catch {
