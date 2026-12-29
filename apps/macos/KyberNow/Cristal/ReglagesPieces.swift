@@ -201,7 +201,7 @@ struct RgColumns<Content: View>: View {
 }
 
 /// Un grand schéma : il n'est pas dessiné au téléphone.
-struct RgScene: View {
+struct RgSectionScene: View {
     let desk: ComputerDesk
     let section: RgSection
     @Environment(\.rgPhone) private var phone

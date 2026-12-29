@@ -235,7 +235,7 @@ private struct ExternalSurface: View {
 
     var body: some View {
         ZStack {
-            KN.Fixed.night.ignoresSafeArea()
+            KN.color(0x05070A).ignoresSafeArea()
             VStack(spacing: 12 * u) {
                 KNIcon(.displays, side: 34 * u, color: kn.accent)
                 KNText(String(localized: "L'image est sur l'écran externe"), .custom(19, weight: 640, width: 112, leading: 1.1), align: .center)

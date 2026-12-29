@@ -607,7 +607,7 @@ final class SessionController: SessionModel {
     // MARK: - Écrans
 
     /// L'écran de l'appareil (celui de la fenêtre de l'app).
-    private var deviceScreen: UIScreen {
+    var deviceScreen: UIScreen {
         UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }
             .first { $0.session.role == .windowApplication }?.screen ?? UIScreen.main

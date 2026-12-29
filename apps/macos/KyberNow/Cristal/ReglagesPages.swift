@@ -60,7 +60,7 @@ struct RgComputerPage: View {
     }
 
     private func with(_ s: RgSection, _ rows: [RgRow]) -> some View {
-        VStack(alignment: .leading, spacing: 0) { RgScene(desk: desk, section: s); RgList(rows: rows + desk.more(s)) }
+        VStack(alignment: .leading, spacing: 0) { RgSectionScene(desk: desk, section: s); RgList(rows: rows + desk.more(s)) }
     }
 
     // MARK: Lignes
@@ -359,7 +359,7 @@ private struct RgConnection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if desk.last?.chain != nil { RgScene(desk: desk, section: .connexion) }
+            if desk.last?.chain != nil { RgSectionScene(desk: desk, section: .connexion) }
             if let l = desk.last { last(l).knPiece(settles: true) }
             RgList(rows: rows)
         }
@@ -464,7 +464,7 @@ private struct RgWakePage: View {
     var body: some View {
         let asleep = !desk.alive || desk.waking?.state == .ligne, off = desk.lock == .offline
         VStack(alignment: .leading, spacing: 0) {
-            RgScene(desk: desk, section: .veille)
+            RgSectionScene(desk: desk, section: .veille)
             if asleep {
                 RgWaking(desk: desk, name: desk.name)
                 if let by = helper { RgList(rows: [by]).overlay(alignment: .bottom) { kn.line.frame(height: 1) } }
@@ -560,7 +560,7 @@ private struct RgAppsPage: View {
     var body: some View {
         let list = desk.devices.list("devices"), i = desk.launchIndex, none = i == 0
         VStack(alignment: .leading, spacing: 0) {
-            RgScene(desk: desk, section: .apps)
+            RgSectionScene(desk: desk, section: .apps)
             if list.isEmpty { KNText(String(localized: "Vos appareils s'affichent ici après leur première session."), .custom(16), color: kn.muted).frame(minHeight: 78 * u) } else { RgColumns(spacing: 36) {
                 VStack(spacing: 0) {
                     ForEach(Array(list.enumerated()), id: \.offset) { _, d in device(d, on: d.text("id") == desk.launchDevice?.text("id")) }
@@ -655,7 +655,7 @@ private struct RgGuestsPage: View {
     var body: some View {
         let j = desk.share, open = j.bool("share.open") ?? false, ok = desk.json.bool("share.enabled") ?? true
         VStack(alignment: .leading, spacing: 0) {
-            RgScene(desk: desk, section: .invites)
+            RgSectionScene(desk: desk, section: .invites)
             if open { sharing(j).knPiece(settles: true) } else {
                 RgCall(title: rg("guests.partager"), note: desk.shareNote, primary: true, off: !ok || !desk.canShare) { desk.act(.shareStart) }
             }
@@ -765,7 +765,7 @@ private struct RgLendPage: View {
     var body: some View {
         let j = desk.json, ok = j.bool("lend.enabled") ?? false, who = desk.borrower
         VStack(alignment: .leading, spacing: 0) {
-            RgScene(desk: desk, section: .pret)
+            RgSectionScene(desk: desk, section: .pret)
             RgCall(title: rg(who == nil ? "pret.preter" : "pret.reprendre"), note: who.map { "*" + desk.lentWords($0) + "* " + rg("pret.avis", ["personne": $0.name]) } ?? rg("pret.note"), primary: who == nil, off: who == nil && (!ok || desk.readOnly)) { desk.act(who == nil ? .lend : .takeBack) }
             RgList(rows: rows(j, ok)).modifier(RgInert(on: desk.readOnly))
             if !desk.friends.list("friends").isEmpty || Available.everything { RgFriends(desk: desk).modifier(RgInert(on: !ok || desk.readOnly)).knPiece(settles: true) }
@@ -878,7 +878,7 @@ private struct RgVideosPage: View {
     var body: some View {
         let j = desk.json, codec = desk.picture.codec, files = desk.recordings.list("files")
         VStack(alignment: .leading, spacing: 0) {
-            RgScene(desk: desk, section: .videos)
+            RgSectionScene(desk: desk, section: .videos)
             if codec == .pyrowave || codec == .av1 { RgWarn(desk.t("videos.format")).padding(.bottom, 8 * u) }
             RgList(rows: [desk.toggle("enreg", j.bool("recordings.allowed") ?? true) { on in desk.put("recordings", ["allowed": on], "recordings.allowed", on) },
                           desk.choice("gardervid", desk.keepIndex) { i in desk.put("recordings", ["keep_days": [7, 30, 90, 0][i]], "recordings.keep_days", [7, 30, 90, 0][i]) }, place(j)]).modifier(RgInert(on: desk.readOnly))

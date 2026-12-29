@@ -581,3 +581,10 @@ final class ConsoleKeyCatcher: ObservableObject {
         callback?(wait, outcome)
     }
 }
+
+/// La fiche d'une console prend toute la place, sur iPad aussi.
+private struct SettingsSheetSizing: PresentationSizing {
+    func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
+        ProposedViewSize(width: .infinity, height: .infinity)
+    }
+}
