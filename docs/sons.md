@@ -26,8 +26,8 @@ Un son accompagne toujours quelque chose d'écrit à l'écran. Il n'est jamais l
 ## Règles
 
 1. **Le réglage.** « Sons de l'interface », dans Général, avec « Vous pouvez les couper à tout moment. » Il vaut pour cet appareil et ne se synchronise pas. **Allumé d'office**, à l'installation comme après une mise à jour. Le plan et la maquette disaient le contraire : ce choix les remplace.
-2. **Pendant une session, silence**, sauf Toc toc, 12 dB plus bas. Passage est le dernier son avant la session, Retour le premier après.
-3. **Micro allumé : aucun son**, Toc toc compris. La demande s'affiche, et vibre si l'appareil le peut.
+2. **Pendant une session, silence**, sauf Toc toc et Clap, 12 dB plus bas. Clap ne se joue qu'une fois, sur l'appareil qui a lancé l'enregistrement, et n'est pas dans la vidéo. Passage est le dernier son avant la session, Retour le premier après.
+3. **Micro allumé : aucun son**, Toc toc et Clap compris. La demande s'affiche, et vibre si l'appareil le peut.
 4. **Jamais deux à la fois.** Un nouveau son coupe l'ancien par un fondu de 8 ms. Cran ne coupe pas les autres : il se tait. Il ne se répète pas à moins de 60 ms.
 5. **Pas de Cran au toucher, à la souris ni au clavier.** Pas de Cran non plus au bout d'une liste, quand rien ne bouge.
 6. **Le mode silencieux gagne** : interrupteur de l'iPhone, « Ne pas déranger » pour l'icône de la Station, sonnerie coupée sur Android.
@@ -57,12 +57,12 @@ La vibration suit son propre réglage : elle reste quand les sons sont coupés.
 | App | Moyen le plus simple | À savoir |
 |---|---|---|
 | Mac | `AVAudioPlayer`, un par son, `prepareToPlay()` au lancement | |
-| iPhone, iPad | `AudioServicesPlaySystemSound` | Suit l'interrupteur silencieux et ne touche pas à la session audio, que la session met en `.playback`. Pas de volume : un second fichier de Toc toc, plus bas |
+| iPhone, iPad | `AudioServicesPlaySystemSound` | Suit l'interrupteur silencieux et ne touche pas à la session audio, que la session met en `.playback`. Pas de volume : un second fichier de Toc toc et de Clap, plus bas |
 | Apple TV | `AVAudioPlayer` | Le système fait déjà entendre un déplacement : pas de Cran |
-| Windows | Web Audio dans la page d'accueil ; `PlaySoundW` en mémoire pour Toc toc en session | L'accueil est une page, la session une autre fenêtre |
+| Windows | Web Audio dans la page d'accueil ; `PlaySoundW` en mémoire pour Toc toc et Clap en session | L'accueil est une page, la session une autre fenêtre |
 | Linux, Steam Deck, Raspberry Pi | Une sortie SDL à part, comme `device/chime.rs` | Tampon de 512 images, 11 ms. L'ouvrir au premier son, la fermer après 5 s de silence |
 | Android, Android TV | `SoundPool`, usage `ASSISTANCE_SONIFICATION` | Suit la sonnerie coupée. Sur la télé, couper les sons de déplacement du système dans nos vues, sinon Cran s'entend deux fois |
-| LG | Une sortie SDL, fermée avant la session | Vérifier d'abord que le téléviseur accepte deux sorties ; sinon, pas de Toc toc en session |
+| LG | Une sortie SDL, fermée avant la session | Vérifier d'abord que le téléviseur accepte deux sorties ; sinon, ni Toc toc ni Clap en session |
 | Navigateur | Web Audio, `latencyHint: 'interactive'`, réveillé au premier clic | Avant ce clic, le navigateur retient le son : se taire |
 | Icône de la Station | Le son de la notification : `UNNotificationSound` sur Mac, `PlaySoundW` et notification muette sous Windows, `sound-file` sous Linux | Seulement Toc toc, et aucune session ouverte |
 
@@ -92,8 +92,7 @@ Les prises sont dans le dépôt et les graines sont fixes. Une autre version de 
 
 ## À trancher
 
-1. **Clap.** Un enregistrement commence toujours pendant une session, et la règle 2 le ferait taire à chaque fois. Proposition : le jouer comme Toc toc, 12 dB plus bas, une seule fois, puisque la personne vient de le demander. Il ne serait pas dans la vidéo.
-2. **Le son d'allumage de KyberNow Link OS** est plus ancien et d'un autre caractère. Le garder, ou le refaire dans la famille « Atelier ».
+**Le son d'allumage de KyberNow Link OS** est plus ancien et d'un autre caractère. Le garder, ou le refaire dans la famille « Atelier ».
 
 ## Ensuite
 

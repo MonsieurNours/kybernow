@@ -28,8 +28,8 @@ A sound always goes with something written on screen. It is never the only way t
 ## Rules
 
 1. **The setting.** “Interface sounds”, under General, with “You can turn them off at any time.” It applies to this device and does not sync. **On by default**, on a new install and after an update. The plan and the mockup said the opposite: this decision replaces them.
-2. **Silence during a session**, except Knock knock, 12 dB lower. Crossing is the last sound before the session, Return the first one after it.
-3. **Microphone on: no sound at all**, Knock knock included. The request is shown, and vibrates if the device can.
+2. **Silence during a session**, except Knock knock and Clapperboard, 12 dB lower. Clapperboard plays only once, on the device that started the recording, and is not in the video. Crossing is the last sound before the session, Return the first one after it.
+3. **Microphone on: no sound at all**, Knock knock and Clapperboard included. The request is shown, and vibrates if the device can.
 4. **Never two at once.** A new sound cuts the previous one with an 8 ms fade. Notch does not cut the others: it stays silent. It never repeats within 60 ms.
 5. **No Notch for touch, mouse or keyboard.** None at the end of a list either, when nothing moves.
 6. **Silent mode wins**: the iPhone switch, Do Not Disturb for the Station icon, a muted ringer on Android.
@@ -59,12 +59,12 @@ Vibration follows its own setting: it stays when sounds are off.
 | App | Simplest way | Worth knowing |
 |---|---|---|
 | Mac | `AVAudioPlayer`, one per sound, `prepareToPlay()` at launch | |
-| iPhone, iPad | `AudioServicesPlaySystemSound` | Follows the silent switch and leaves the audio session alone, which a session sets to `.playback`. No volume control: a second, quieter Knock knock file |
+| iPhone, iPad | `AudioServicesPlaySystemSound` | Follows the silent switch and leaves the audio session alone, which a session sets to `.playback`. No volume control: second, quieter Knock knock and Clapperboard files |
 | Apple TV | `AVAudioPlayer` | The system already makes a sound when focus moves: no Notch |
-| Windows | Web Audio in the home page; in-memory `PlaySoundW` for Knock knock during a session | The home screen is a page, the session another window |
+| Windows | Web Audio in the home page; in-memory `PlaySoundW` for Knock knock and Clapperboard during a session | The home screen is a page, the session another window |
 | Linux, Steam Deck, Raspberry Pi | A separate SDL output, like `device/chime.rs` | 512-frame buffer, 11 ms. Open it on the first sound, close it after 5 s of silence |
 | Android, Android TV | `SoundPool`, usage `ASSISTANCE_SONIFICATION` | Follows the muted ringer. On TV, turn off the system's navigation sounds in our views, or Notch is heard twice |
-| LG | An SDL output, closed before the session | First check that the TV accepts two outputs; if not, no Knock knock during a session |
+| LG | An SDL output, closed before the session | First check that the TV accepts two outputs; if not, neither Knock knock nor Clapperboard during a session |
 | Browser | Web Audio, `latencyHint: 'interactive'`, resumed on the first click | Before that click the browser holds sound back: stay silent |
 | Station icon | The notification's sound: `UNNotificationSound` on Mac, `PlaySoundW` and a silent notification on Windows, `sound-file` on Linux | Only Knock knock, and only with no session open |
 
@@ -94,8 +94,7 @@ The takes are in the repository and the seeds are fixed. Another numpy version m
 
 ## To be decided
 
-1. **Clapperboard.** A recording always starts during a session, so rule 2 would silence it every time. Proposal: play it like Knock knock, 12 dB lower, once, since the person has just asked for it. It would not be in the video.
-2. **The KyberNow Link OS startup sound** is older and has a different character. Keep it, or remake it in the Atelier family.
+**The KyberNow Link OS startup sound** is older and has a different character. Keep it, or remake it in the Atelier family.
 
 ## Next
 
