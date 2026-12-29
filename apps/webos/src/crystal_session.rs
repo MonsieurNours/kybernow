@@ -42,6 +42,7 @@ pub struct Flow {
     arrives: Option<f64>,
     network: Option<Instant>,
     lost: Option<Instant>,
+    slowing: kybernow_ui::appli::session::Slowing,
     /// Le conseil du mode jeu a été dit, à la première ouverture du menu.
     advised: bool,
     /// Le débit choisi au curseur, et quand il ne bougera plus.
@@ -287,7 +288,7 @@ fn build(app: &App, s: &SessionUi, flow: &mut Flow) -> Session {
     let left = s.borrow.as_ref().map(|b| b.time_left(now_secs()));
     // « Encore 1 h 20 » : la barre écrit le mot, l'app donne la durée.
     let short = left.as_ref().and_then(|l| l.strip_prefix("Encore ").or_else(|| l.strip_suffix(" left"))).map(str::to_string);
-    let lowered = s.stats.as_ref().and_then(|t| t.aim).is_some_and(|a| a.2);
+    let lowered = flow.slowing.see(s.stats.as_ref().and_then(|t| t.aim).map(|a| (a.0, a.1)), Instant::now());
     Session {
         name,
         role: match (&s.guest, &s.borrow) {

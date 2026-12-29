@@ -481,12 +481,13 @@ fn ce_que_dit_la_barre_vient_de_l_app() {
     let mut t = playing();
     t.app.pads.push(PadInfo { name: "DualSense".into(), ..Default::default() });
     t.app.live.get_mut("a").unwrap().pads_unavailable = true;
-    let one = |ms| crate::app::Stats { latency_ms: Some(ms), fps: 119.6, mbps: 61.2, codec: "HEVC".into(), mode: "2560 × 1440".into(), path: [Some(1.0); 6], aim: Some((60, 90, true)), rtt_ms: Some(2.5), ..Default::default() };
+    let one = |ms| crate::app::Stats { latency_ms: Some(ms), fps: 119.6, mbps: 61.2, codec: "HEVC".into(), mode: "2560 × 1440".into(), path: [Some(1.0); 6], aim: Some((50, 90, true)), rtt_ms: Some(2.5), ..Default::default() };
     let st = one(8.0).after(None, (1, 20, 1));
     s(&mut t).stats = Some(one(8.4).after(Some(&st), (2, 20, 0)));
+    t.c.live.slowing = kybernow_ui::appli::session::Slowing::WEAK;
     t.run(50.0);
     let c = &board(&t).session;
-    assert_eq!((c.image.codec, c.image.size, c.image.fps, c.image.now, c.image.aim, c.image.bitrate, c.link), (Codec::Hevc, (2560, 1440), 120, 61, 60, 90, Link::Weak));
+    assert_eq!((c.image.codec, c.image.size, c.image.fps, c.image.now, c.image.aim, c.image.bitrate, c.link), (Codec::Hevc, (2560, 1440), 120, 61, 50, 90, Link::Weak));
     assert_eq!((c.stats.lost_frames, c.stats.lost_packets, c.stats.keyframes, c.stats.latency.clone(), c.controls.pads.len(), c.controls.pads_refused), (3, 40, 1, vec![8.0, 8.4], 1, true));
     assert!(t.text().contains("Le réseau ralentit"), "{}", t.text());
 }
