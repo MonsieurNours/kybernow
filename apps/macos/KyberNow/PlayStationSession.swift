@@ -197,7 +197,12 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         stageHasPicture = picture != nil
         scene.owner = self
         scene.stage = { [weak self] in self?.videoArea }
-        scene.onGone = { [weak self] in if self?.phase == .streaming { self?.scene.isHidden = true } }
+        scene.onHand = { [weak self] in if let self, let fade = self.scene.fade { self.play?.setFade(fade) } }
+        scene.onGone = { [weak self] in
+            self?.play?.setFade(nil)
+            if self?.phase == .streaming { self?.scene.isHidden = true }
+        }
+        scene.fadesInVideo = SurfacePainter.on
         scene.prepare(BlockScene(id: console.id, stele: true, tint: .rubis, dark: stageDark, picture: picture), kind: .console)
         input.frame = container.bounds
         input.autoresizingMask = [.width, .height]
@@ -684,6 +689,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
                     self.revealed = true
                     self.phase = .streaming
                     self.steps.picture()
+                    KyberLog.app.notice("départ (console) : \(SurfacePainter.says(self.painter != nil), privacy: .public) (\(OverlayLog.place(self.window), privacy: .public))")
                     self.scene.open { [weak self] in self?.play?.snapshot() }
                     self.updateChrome()
                     self.showShortcutsReminder()
