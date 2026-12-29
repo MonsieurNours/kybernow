@@ -268,6 +268,12 @@ final class RemoteNavigationTests: XCTestCase {
         usleep(400_000)
         XCTAssertEqual(focused(app).label, dimmed, "OK n'y fait rien")
         XCTAssertTrue(app.buttons["Réessayer"].waitForExistence(timeout: 6))
+        sleep(1)
+        // Rien n'a répondu, et aucun compte : « Hors de chez vous ? » s'ouvre. Retour la ferme.
+        if focused(app).label != "Réessayer" {
+            remote.press(.menu)
+            sleep(2)
+        }
         XCTAssertEqual(focused(app).label, "Réessayer", "rallumé, il a toujours le focus")
         remote.press(.right)
         usleep(500_000)
