@@ -62,7 +62,7 @@ A picture sized to your screen
 The computer creates a display at your device's resolution and refresh rate: up to 120 Hz on a phone or tablet that shows it, and up to 4K on the TV. On an HDR screen, your games and desktop arrive in HDR. The sound follows your device, up to 5.1 and 7.1 through an amplifier. If the Wi-Fi drops, the app reconnects by itself.
 
 On your phone and tablet
-Your finger works as a trackpad, or as the pointer if you prefer to touch the screen directly. An on-screen controller sits over the picture when you don't have your own. With a keyboard and mouse, the tablet works like a computer, and a stylus reaches the computer with pressure. Copied text moves between the two. You can also send your device's microphone and camera to the computer, for a video call.
+Your finger works as a trackpad, or as the pointer if you prefer to touch the screen directly. Tap a text field on the computer and the keyboard opens by itself. An on-screen controller sits over the picture when you don't have your own. With a keyboard and mouse, the tablet works like a computer, and a stylus reaches the computer with pressure. Copied text moves between the two. You can also send your device's microphone and camera to the computer, for a video call.
 
 On the TV
 The whole app is navigated with the remote or a controller. Connect up to four controllers: each one is a player on the computer. The controller can also work as a mouse, with a pointer that is easy to see from the sofa.
@@ -85,7 +85,7 @@ KyberNow is free and open source, with no account required, no subscription and 
 PlayStation, PS5 and PS4 are trademarks of Sony Interactive Entertainment Inc. KyberNow is not affiliated with or endorsed by Sony.
 ```
 
-[3234]
+[3301]
 
 What changes from the Apple listing, according to [apps/android/README.en.md](../apps/android/README.en.md):
 
@@ -192,3 +192,19 @@ The first version of KyberNow Link on Google Play. Use your computer on your pho
 ```
 
 [123] (500 max)
+
+
+## What's new in 0.90
+
+500 characters at most per language. Written without games on the home screen, which are not in the Android app yet: the sentence is ready in [sortie-0.90/boutiques.md](sortie-0.90/boutiques.md).
+
+```text
+A new interface, light or dark, from phone to TV.
+• Connecting shows its steps and says what to check if needed.
+• On touch screens, a small handle instead of the bar.
+• The keyboard opens by itself on a text field.
+• Settings sorted by place, with a search.
+• The picture reaches more devices.
+• Bluetooth controllers respond better when the game makes them vibrate.
+• Shield TV: picture and sound much closer to your commands.
+```

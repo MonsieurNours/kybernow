@@ -68,8 +68,11 @@ Install KyberNow Station, which is free, on your Windows 10 or 11 PC, or on your
 A PICTURE SIZED TO YOUR SCREEN
 The computer creates a display at your device's resolution and refresh rate: up to 120 Hz on a ProMotion iPhone or iPad, and up to 4K at 60 Hz on Apple TV. On an HDR screen, your games and desktop arrive in HDR. The sound follows your device: stereo, 5.1 or 7.1 through an amplifier connected to Apple TV, and spatial audio in AirPods. If the Wi-Fi drops, the app reconnects by itself.
 
+YOUR GAMES AND APPS FROM THE HOME SCREEN
+Under each computer, find the game you just left, your favourites and the last ones opened. One tap opens the session and starts it. If the computer is asleep, the app wakes it first.
+
 ON IPHONE
-Your finger works as a trackpad, or as the pointer if you prefer to touch the screen directly. The keyboard opens with one gesture, with a row of useful keys above it: Esc, Ctrl, Alt, the arrows, F1 to F12, Ctrl + Alt + Del. An on-screen controller sits over the picture when you don't have your own.
+Your finger works as a trackpad, or as the pointer if you prefer to touch the screen directly. Tap a text field on the computer and the keyboard opens by itself, with a row of useful keys above it: Esc, Ctrl, Alt, the arrows, F1 to F12, Ctrl + Alt + Del. An on-screen controller sits over the picture when you don't have your own.
 
 ON IPAD
 The keyboard and trackpad work just as they do on a computer. Apple Pencil reaches the computer as a real pen, with pressure and tilt, for drawing, retouching or annotating. Sharp text keeps fine lettering crisp in your documents and spreadsheets.
@@ -95,7 +98,7 @@ KyberNow is free and open source, with no account required, no subscription and 
 PlayStation, PS5 and PS4 are trademarks of Sony Interactive Entertainment Inc. KyberNow is not affiliated with or endorsed by Sony.
 ```
 
-[3356]
+[3612]
 
 ## Keywords (100 max)
 
@@ -116,6 +119,23 @@ The first version of KyberNow Link on the App Store. Use your Windows PC or Mac 
 ```
 
 [139]
+
+## What's New in 0.90
+
+Only for an app that already has a version online: App Store Connect has no such field for a first version.
+
+```text
+KyberNow Link has a new interface, light or dark.
+
+• Your games and apps on the home screen: one tap opens the session and starts the one you choose. If the computer is asleep, the app wakes it.
+• Connecting shows its steps. If something goes wrong, the app says what to check.
+• iPhone and iPad: in a session, a small handle replaces the bar, and the iPhone can stay upright. The keyboard opens by itself when you tap a text field.
+• iPhone and iPad: settings are sorted by place, with a search.
+• Apple TV: a new home screen and a new icon.
+• Sound is there from the start, without delay.
+
+Update KyberNow Station on your computer too, to see your games on the home screen.
+```
 
 ## App Review notes
 
