@@ -59,6 +59,11 @@ pub enum Nav {
     Options,
     /// Touche verte de la télécommande : « Rejoindre avec un code » (KyberNow Share).
     Join,
+    /// X de la manette : ajouter un ordinateur ; ☰ : réglages de l'app ; L1 et R1 : profil précédent, suivant (l'accueil).
+    Add,
+    Menu,
+    PrevTab,
+    NextTab,
     Char(char),
     Erase,
 }
@@ -1060,6 +1065,8 @@ pub struct SessionUi {
     pub shortcuts: bool,
     pub shortcuts_reminded: bool,
     pub reminder: Option<(kybernow_ui::shortcuts::Reminder, Instant)>,
+    /// La Station a redémarré pendant cette connexion : si l'image n'arrive toujours pas, l'échec le dit.
+    pub restarted: bool,
 }
 
 impl SessionUi {
@@ -1107,6 +1114,7 @@ impl SessionUi {
             shortcuts: false,
             shortcuts_reminded: false,
             reminder: None,
+            restarted: false,
         }
     }
 
@@ -1572,6 +1580,8 @@ pub enum Action {
     AccountAccessStatus { attempt: u32, seq: u32, request: crate::accounts::AccessRequestUi },
     /// « Se déconnecter » : la session d'appareil fermée chez le relais (`account::sign_out`) ; le compte est déjà oublié.
     AccountSignOut(crate::model::KnAccount),
+    /// L'étoile d'un titre, hors du fil de l'interface.
+    Favourite { host: String, title: String, on: bool },
     /// Les ordinateurs des comptes redemandés au relais (`account::computers`) ; l'accueil refait (`account::merge`).
     AccountsRefresh,
     AccountsSync,
@@ -1677,6 +1687,11 @@ pub struct App {
     pub auto_after: Option<String>,
     /// Accueil et compte KyberNow : l'écran de l'accueil ouvert, le bandeau après un appairage.
     pub welcome: crate::welcome::WelcomeUi,
+    /// Jeux et apps de chaque ordinateur (docs/titres.md) : la rangée de l'accueil, et le titre à ouvrir avec la prochaine
+    /// session.
+    pub titles: HashMap<String, Vec<kybernow_ui::titles::TitleRow>>,
+    pub shelves: HashMap<String, kybernow_ui::titles::Shown>,
+    pub title_wanted: Option<(String, String)>,
 }
 
 /// L'écran « Réglage du HDR » (docs/hdr.md) : l'étape, le palier choisi à chaque étape, et où revenir.
@@ -1754,6 +1769,9 @@ impl App {
             auto_attempt: 0,
             auto_after: None,
             welcome: crate::welcome::WelcomeUi::default(),
+            titles: HashMap::new(),
+            shelves: HashMap::new(),
+            title_wanted: None,
         }
     }
 
@@ -1850,6 +1868,21 @@ impl App {
         self.dialog = None;
         self.back_to = from;
         self.go(Screen::Settings);
+    }
+
+    /// Ouvre une rubrique des réglages de l'app, ou de l'ordinateur choisi.
+    pub fn open_section(&mut self, global: bool, section: Section) -> Vec<Action> {
+        self.open_settings(global, Screen::Home);
+        if let Some(i) = self.sections().iter().position(|s| *s == section) {
+            self.section = i;
+        }
+        Vec::new()
+    }
+
+    /// Le titre à ouvrir avec la session de cet ordinateur : une seule fois.
+    pub fn take_title(&mut self, host: &str) -> Option<kybernow_ui::titles::TitleRow> {
+        let (h, id) = self.title_wanted.take()?;
+        (h == host).then(|| self.titles.get(host)?.iter().find(|t| t.id == id).cloned()).flatten()
     }
 
     pub fn toast(&mut self, s: impl Into<String>) {

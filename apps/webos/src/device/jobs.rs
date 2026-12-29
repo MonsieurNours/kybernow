@@ -81,6 +81,9 @@ pub fn poll(mut host: Host, want_preview: bool, tx: Sender<Event>) {
                     pads_unavailable: !info.gamepads_available(),
                 };
                 let _ = tx.send(Event::Polled { id: host.id.clone(), polled });
+                if super::titles::sync(&c, &host.id, &info) {
+                    let _ = tx.send(Event::Titles { id: host.id.clone() });
+                }
                 if want_preview
                     && let Ok(bytes) = c.preview(960)
                     && !bytes.is_empty()

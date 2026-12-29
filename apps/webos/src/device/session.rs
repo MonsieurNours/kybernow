@@ -60,6 +60,8 @@ pub struct Shared {
     local: Mutex<crate::journal::Local>,
     /// Une partie sur une console PlayStation (`super::playstation`) : ses images clés et sa première image montrée.
     pub console: OnceLock<Arc<dyn ConsoleHooks>>,
+    /// Le titre ouvert avec la session et l'ordinateur, pour dire où il en est.
+    title: Option<(String, String)>,
 }
 
 /// Ce que l'image d'une partie sur une console dit à la partie (le fil de l'image de NDL est le même que pour un
@@ -169,6 +171,7 @@ impl Shared {
             chain: Mutex::new(crate::journal::Chain::default()),
             local: Mutex::new(crate::journal::Local::default()),
             console: OnceLock::new(),
+            title: None,
         });
         let _ = s.console.set(hooks);
         s
@@ -375,6 +378,15 @@ impl Platform for WebOsPlatform {
     /// Emprunt : le prêt finit la session, juste avant sa fin (le texte est aussi la raison de `Status::Ended`).
     fn on_lend_end(&self, _end: kybernow_core::lend::LendEnd, text: &str) {
         self.0.send(Event::LendEnd(text.to_string()));
+    }
+
+    /// Où en est l'ouverture du titre choisi : une phrase brève.
+    fn on_title(&self, progress: &kybernow_core::titles::Progress) {
+        let Some((title, computer)) = &self.0.title else { return };
+        let text = progress.text(title, computer, kybernow_core::i18n::current());
+        if !text.is_empty() {
+            self.0.send(Event::Title(text));
+        }
     }
 
     /// L'enregistrement de la session, hôte comme invité (`computer` : le nom de l'ordinateur, pour un invité), quand
@@ -618,7 +630,7 @@ pub fn settings(host: &Host, profile: Profile, codec: &str, mode: (u32, u32, u32
 /// téléviseur : l'écran et l'image sont ceux de l'hôte, jamais de réglage de l'ordinateur ; `host` n'est alors
 /// qu'une enveloppe (nom, adresse, réglages par défaut), absente du magasin.
 #[allow(clippy::too_many_arguments)]
-pub fn start(host: &Host, profile: Profile, codec: &str, mode: (u32, u32, u32), refresh: u32, cap_mbps: u32, device: DeviceInfo, guest: Option<(&share::Found, Capabilities)>, loan: Option<&kybernow_core::lend::Loan>, hdr: HdrAsk, tx: Sender<Event>) -> Handle {
+pub fn start(title: Option<kybernow_ui::titles::TitleRow>, host: &Host, profile: Profile, codec: &str, mode: (u32, u32, u32), refresh: u32, cap_mbps: u32, device: DeviceInfo, guest: Option<(&share::Found, Capabilities)>, loan: Option<&kybernow_core::lend::Loan>, hdr: HdrAsk, tx: Sender<Event>) -> Handle {
     let (w, h, fps) = mode;
     let clock = Arc::new(MonotonicClock::new());
     let pointer = Arc::new(PointerLayer::new(clock.clone(), true));
@@ -659,6 +671,7 @@ pub fn start(host: &Host, profile: Profile, codec: &str, mode: (u32, u32, u32), 
         chain: Mutex::new(crate::journal::Chain::default()),
         local: Mutex::new(crate::journal::Local::default()),
         console: OnceLock::new(),
+        title: title.as_ref().map(|t| (t.name.clone(), host.name.clone())),
     });
     // Le pointeur de l'ordinateur, dessiné par l'app : position et forme.
     let weak = Arc::downgrade(&shared);
@@ -732,7 +745,7 @@ pub fn start(host: &Host, profile: Profile, codec: &str, mode: (u32, u32, u32), 
             title: None,
         },
     };
-    let params = hdr_params(params, hdr);
+    let params = SessionParams { title: title.map(|t| t.id), ..hdr_params(params, hdr) };
     let session = Session::start(params, Arc::new(WebOsPlatform(shared.clone())));
     let _ = shared.session.set(Arc::downgrade(&session));
     Handle { shared, session }

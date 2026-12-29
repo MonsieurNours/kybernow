@@ -7,6 +7,7 @@ mod accounts;
 mod av_clock;
 mod app;
 mod autotest;
+mod crystal;
 mod hdr;
 #[cfg(feature = "device")]
 mod device;
@@ -27,13 +28,13 @@ mod welcome;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    #[cfg(not(feature = "device"))]
     // Les écrans de la 0.90 demandés par le banc (tests/maquettes/vitrine/CONTRAT.md).
     #[cfg(feature = "vitrine")]
     if let Ok(list) = std::env::var("KYBERNOW_VITRINE_LISTE") {
         println!("{} écrans", kybernow_ui::vitrine::run(std::path::Path::new(&list)));
         return;
     }
+    #[cfg(not(feature = "device"))]
     if let Some(i) = args.iter().position(|a| a == "--preview") {
         let dir = args.get(i + 1).cloned().unwrap_or_else(|| "preview".into());
         let lang = args.get(i + 2).cloned().unwrap_or_else(|| "fr".into());

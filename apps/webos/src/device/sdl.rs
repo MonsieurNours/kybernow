@@ -191,6 +191,12 @@ unsafe extern "C" {
     pub fn SDL_SetRenderDrawBlendMode(r: *mut SDL_Renderer, mode: c_int) -> c_int;
     pub fn SDL_RenderClear(r: *mut SDL_Renderer) -> c_int;
     pub fn SDL_RenderCopy(r: *mut SDL_Renderer, t: *mut SDL_Texture, src: *const SDL_Rect, dst: *const SDL_Rect) -> c_int;
+    /// Envoie ce qui attend à la carte : le bloc se dessine juste après, dans le même contexte OpenGL.
+    pub fn SDL_RenderFlush(r: *mut SDL_Renderer) -> c_int;
+    pub fn SDL_RenderFillRect(r: *mut SDL_Renderer, rect: *const SDL_Rect) -> c_int;
+    pub fn SDL_GetRendererOutputSize(r: *mut SDL_Renderer, w: *mut c_int, h: *mut c_int) -> c_int;
+    pub fn SDL_ComposeCustomBlendMode(sc: c_int, dc: c_int, co: c_int, sa: c_int, da: c_int, ao: c_int) -> c_int;
+    pub fn SDL_GL_GetProcAddress(name: *const c_char) -> *mut c_void;
     pub fn SDL_RenderPresent(r: *mut SDL_Renderer);
     pub fn SDL_RenderSetLogicalSize(r: *mut SDL_Renderer, w: c_int, h: c_int) -> c_int;
     pub fn SDL_WaitEventTimeout(e: *mut SDL_Event, timeout: c_int) -> c_int;

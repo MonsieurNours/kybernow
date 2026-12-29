@@ -8,6 +8,7 @@
 
 mod accounts;
 mod autotest;
+mod crystal;
 mod dl;
 mod jobs;
 mod log_send;
@@ -27,6 +28,7 @@ mod playstation;
 pub mod sdl;
 mod session;
 mod system;
+mod titles;
 
 use std::ffi::CString;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -50,6 +52,10 @@ use crate::ui::{self, canvas::Canvas, Assets};
 /// Ce qui revient à la boucle principale (fils de fond, rappels du cœur).
 pub enum Event {
     Polled { id: String, polled: Polled },
+    /// Les titres d'un ordinateur ont changé (docs/titres.md).
+    Titles { id: String },
+    /// Où en est l'ouverture du titre choisi, dans une phrase.
+    Title(String),
     /// « Réveiller l'ordinateur » : les textes de l'attente et de l'ordinateur qui ne revient pas, ou pourquoi rien
     /// n'est parti.
     Woken { id: String, result: Result<(String, String), String> },
@@ -262,6 +268,10 @@ pub fn run(args: &[String]) {
             app.images.insert(h.id.clone(), img);
         }
     }
+    titles::keep_only(&app.store.hosts);
+    for h in app.store.hosts.clone() {
+        titles::show(&mut app, &h.id);
+    }
     app.go(Screen::Home);
     // L'accueil au premier lancement, et une fois après la mise à jour qui l'apporte, sans compte (crate::welcome).
     let _ = app.welcome_at_launch();
@@ -295,6 +305,7 @@ pub fn run(args: &[String]) {
     search.set_direct(&app.store.playstation);
     let mut playing: Option<playstation::Playing> = None;
     let mut last_consoles = Instant::now() - Duration::from_secs(50);
+    let mut front = crystal::Front::new(&app, renderer);
     let mut cv = Canvas::new();
     let assets = Assets::load();
     let mut live: Option<Live> = None;
@@ -306,6 +317,10 @@ pub fn run(args: &[String]) {
     let mut dirty = true;
     let mut present = true;
     let mut ui_shown = true;
+    // L'ancienne texture n'est plus à jour depuis qu'un écran de la 0.90 a la fenêtre.
+    let mut ui_stale = false;
+    // Ce que l'écran de la 0.90 a demandé en se mettant à jour : fait au tour suivant.
+    let mut asked: Vec<Action> = Vec::new();
     let mut cursor_shown = true;
     let mut quit = false;
     let mut rec_tick: Option<u64> = None;
@@ -337,16 +352,18 @@ pub fn run(args: &[String]) {
             last_slow_draw = Instant::now();
             dirty = true;
         }
-        let timeout = if animating { 16 } else { 50 };
+        // L'écran de la 0.90 dit lui-même quand il lui faut une autre image ; la synchro verticale donne la cadence.
+        let timeout = if front.on { front.wait().min(50) } else if animating { 16 } else { 50 };
+        let animating = animating && !front.on;
         let mut ev = sdl::SDL_Event::default();
-        let mut actions: Vec<Action> = Vec::new();
+        let mut actions: Vec<Action> = std::mem::take(&mut asked);
         if unsafe { sdl::SDL_WaitEventTimeout(&mut ev, timeout) } != 0 {
             loop {
                 // Une partie sur une console : ses entrées d'abord (manettes au lecteur du cœur, clavier et Magic Remote
                 // traduits en manette) ; la barre et le clavier de la console se pilotent comme les menus de l'app.
                 let ps_done = playing.as_mut().is_some_and(|p| playstation::handle_sdl(&ev, &mut app, &mut pads, p, &mut actions, &mut dirty));
                 if !ps_done {
-                    handle_sdl(&ev, &mut app, &mut pads, live.as_mut(), &mut actions, &mut dirty, &mut present, &mut quit);
+                    handle_sdl(&ev, &mut app, &mut pads, live.as_mut(), &mut front, &mut actions, &mut dirty, &mut present, &mut quit);
                 }
                 if unsafe { sdl::SDL_PollEvent(&mut ev) } == 0 {
                     break;
@@ -365,7 +382,7 @@ pub fn run(args: &[String]) {
         if in_game(&app) {
             pads.clear_held();
         } else if let Some(n) = pads.repeat_nav() {
-            actions.extend(app.nav(n));
+            actions.extend(nav(&mut app, &mut front, n));
             dirty = true;
         }
 
@@ -570,8 +587,33 @@ pub fn run(args: &[String]) {
             dirty = true;
         }
         rec_tick = tick;
-        let show_ui = app.screen != Screen::Session || ui::session_overlay_visible(&app);
+        // L'écran de la 0.90 : il suit l'app, se dessine s'il a changé, et dit ce qu'il demande.
+        titles::hold(live.is_some());
         if dirty {
+            app.pads = pads.infos();
+        }
+        let mut shown = front.shows(&app);
+        if shown {
+            front.on = true;
+            for a in front.follow(&mut app) {
+                asked.push(a);
+            }
+            shown = front.shows(&app);
+        }
+        if !shown && front.on {
+            front.rest();
+            (dirty, present) = (true, true);
+        }
+        let show_ui = shown || app.screen != Screen::Session || ui::session_overlay_visible(&app);
+        if shown {
+            if front.paint() {
+                present = true;
+            }
+            present |= dirty;
+            (dirty, ui_stale) = (false, true);
+            app.hits.clear();
+            app.hits_for = None;
+        } else if dirty || (show_ui && std::mem::take(&mut ui_stale)) {
             if show_ui {
                 app.pads = pads.infos();
                 app.hits = ui::draw(&app, &mut cv, &assets);
@@ -598,7 +640,7 @@ pub fn run(args: &[String]) {
             sdl::system_cursor(cursor_shown);
         }
         if present {
-            draw_frame(&video, show_ui, live.as_ref(), &app);
+            draw_frame(&video, show_ui, front.on.then_some(&mut front), live.as_ref(), &app);
             present = false;
         }
     }
@@ -617,17 +659,20 @@ pub fn run(args: &[String]) {
     mires::show(None);
     esplayer::quit();
     ndl::quit();
+    front.destroy();
     unsafe { sdl::SDL_Quit() };
     log::info!("KyberNow Link s'arrête");
 }
 
 /// Compose la fenêtre : transparent (le plan vidéo dessous), l'interface si
 /// elle est montrée, le pointeur de l'ordinateur pendant la session.
-fn draw_frame(video: &Video, show_ui: bool, live: Option<&Live>, app: &App) {
+fn draw_frame(video: &Video, show_ui: bool, front: Option<&mut crystal::Front>, live: Option<&Live>, app: &App) {
     unsafe {
         sdl::SDL_SetRenderDrawColor(video.renderer, 0, 0, 0, 0);
         sdl::SDL_RenderClear(video.renderer);
-        if show_ui {
+        if let Some(f) = front {
+            f.draw();
+        } else if show_ui {
             sdl::SDL_RenderCopy(video.renderer, video.ui, std::ptr::null(), std::ptr::null());
         }
         // Manette ou Magic Remote en souris : le pointeur est toujours dessiné.
@@ -665,16 +710,25 @@ fn in_game(app: &App) -> bool {
     app.screen == Screen::Session && app.dialog.is_none() && app.session.as_ref().is_some_and(|s| s.ps.is_none() && !s.menu && !s.keys && !s.share_panel && matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. }))
 }
 
+/// Une touche de navigation : à l'écran de la 0.90 s'il a la fenêtre, sinon à l'ancienne interface.
+fn nav(app: &mut App, front: &mut crystal::Front, n: Nav) -> Vec<Action> {
+    if front.on { front.nav(app, n) } else { app.nav(n) }
+}
+
 /// Retour au premier plan, vu par `handle_sdl`, traité par la boucle.
 static FOREGROUND: AtomicBool = AtomicBool::new(false);
 
 #[allow(clippy::too_many_arguments)]
-fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: Option<&mut Live>, actions: &mut Vec<Action>, dirty: &mut bool, present: &mut bool, quit: &mut bool) {
+fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: Option<&mut Live>, front: &mut crystal::Front, actions: &mut Vec<Action>, dirty: &mut bool, present: &mut bool, quit: &mut bool) {
     // Une partie sur une console n'est jamais « en jeu » ici : ses entrées passent par `playstation::handle_sdl`, et sa barre
     // ou son clavier se pilotent comme les menus.
     // Une confirmation arrivée en jeu est dessinée par-dessus l'image : OK et flèches sont à elle (WEBOS-12).
     let in_game = in_game(app);
     let input = live.as_ref().and_then(|l| l.handle.shared.current_input());
+    if front.on && !in_game && front.event(ev, app, actions) {
+        *dirty |= !actions.is_empty();
+        return;
+    }
     match ev.kind() {
         sdl::SDL_QUIT => *quit = true,
         // L'app passe en arrière-plan (autre app, veille du téléviseur) : touches relâchées, image figée et débit
@@ -739,7 +793,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
             if !down {
                 return;
             }
-            let nav = match sc {
+            let key = match sc {
                 sdl::SC_UP => Some(Nav::Up),
                 sdl::SC_DOWN => Some(Nav::Down),
                 sdl::SC_LEFT => Some(Nav::Left),
@@ -758,8 +812,8 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
                 }
                 _ => None,
             };
-            if let Some(n) = nav {
-                actions.extend(app.nav(n));
+            if let Some(n) = key {
+                actions.extend(nav(app, front, n));
                 *dirty = true;
             }
         }
@@ -921,8 +975,11 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
                 p.combo().button(slot as u32, b, false);
             }
             // Hors jeu : la manette pilote l'app.
+            if front.on && is_button && !down && which == 0 {
+                actions.extend(front.released(app));
+            }
             if let Some(n) = pads.nav(is_button, which, down, value) {
-                actions.extend(app.nav(n));
+                actions.extend(nav(app, front, n));
                 *dirty = true;
             }
         }
@@ -951,6 +1008,8 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
         }
         Event::Station { id, op, result } => app.station_answer(&id, op, result),
         Event::StationChecked { id, station } => offer::checked(app, &id, station),
+        Event::Titles { id } => titles::show(app, &id),
+        Event::Title(text) => app.toast(text),
         Event::Preview { id, jpeg } => {
             // Ordinateur retiré pendant la sonde : son aperçu n'est pas recréé (WEBOS-17).
             if app.store.host(&id).is_none() {
@@ -1003,6 +1062,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
         Event::Status(st) => {
             let Some(s) = app.session.as_mut() else { return };
             let mut first_image = false;
+            s.restarted |= matches!(st, Status::StationRestarting);
             s.phase = match st {
                 Status::Preparing => Phase::Preparing,
                 // La Station redémarre (dernier recours) : « Connexion » en attendant de le montrer.
@@ -1322,6 +1382,16 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
             app.store.save();
         }
         Action::CheckUpdate if cfg!(feature = "store") => {}
+        // L'étoile d'un titre : gardée par l'ordinateur ou par cette télé (le cœur décide), hors du fil de l'interface.
+        Action::Favourite { host, title, on } => {
+            if let Some(h) = app.store.host(&host).cloned() {
+                let tx = tx.clone();
+                std::thread::spawn(move || {
+                    titles::favourite(&accounts::console_of(&h), &h.id, &title, on);
+                    let _ = tx.send(Event::Titles { id: h.id });
+                });
+            }
+        }
         Action::CheckUpdate => {
             app.update = crate::app::UpdateState::Checking;
             jobs::check_update(app.store.app.beta, tx.clone());
@@ -1339,7 +1409,9 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
             let codec = app.codec_for(&h);
             let device = device_info(&app.store, &app.tv);
             let hdr = session::HdrAsk::of(app, Some(&h));
-            let handle = session::start(&h, profile, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, None, None, hdr, tx.clone());
+            // Le titre choisi (docs/titres.md), pris ici : il ne s'ouvrira pas une autre fois.
+            let title = app.take_title(&host);
+            let handle = session::start(title, &h, profile, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, None, None, hdr, tx.clone());
             let mut ui = SessionUi::new(&h.id, &h.name, profile, h.settings.game_mode_hint);
             ui.hdr = app.hdr_ui(&h);
             app.session = Some(ui);
@@ -1629,7 +1701,7 @@ fn connect_guest(app: &mut App, live: &mut Option<Live>, tx: &Sender<Event>, fou
     let codec = app.codec_for(&h);
     let device = device_info(&app.store, &app.tv);
     let caps = session::guest_capabilities(app.tv.av1);
-    let handle = session::start(&h, crate::model::Profile::Jeu, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, Some((&found, caps)), None, session::HdrAsk::guest(app), tx.clone());
+    let handle = session::start(None, &h, crate::model::Profile::Jeu, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, Some((&found, caps)), None, session::HdrAsk::guest(app), tx.clone());
     let role = session::role_of(found.joined.role);
     let mut ui = match &found.joined.watch {
         // Regarder : les écrans de l'ordinateur (libellés du cœur), « Écran » si `menu()`, l'écran regardé.
@@ -1700,7 +1772,7 @@ fn connect_borrower(app: &mut App, live: &mut Option<Live>, tx: &Sender<Event>, 
     let codec = app.codec_for(&h);
     let device = device_info(&app.store, &app.tv);
     let hdr = session::HdrAsk { want: app.borrowed_hdr_on(&key), screen: app.tv.hdr, decoder: app.tv.hdr_decoder, luminance: app.store.app.hdr_luminance };
-    let handle = session::start(&h, crate::model::Profile::Jeu, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, None, Some(&loan), hdr, tx.clone());
+    let handle = session::start(None, &h, crate::model::Profile::Jeu, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, None, Some(&loan), hdr, tx.clone());
     let b = crate::app::BorrowSessionUi::new(loan.borrowed.host_name(), &loan.borrowed.computer, loan.borrowed.until, source);
     let mut ui = SessionUi::borrower(&key, b);
     ui.hdr = app.borrowed_hdr_ui(&key);
