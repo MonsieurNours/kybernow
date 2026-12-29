@@ -63,6 +63,7 @@ import fr.leslignesclaires.kybernow.core.ShortcutContext
 import fr.leslignesclaires.kybernow.core.ShortcutKeys
 import fr.leslignesclaires.kybernow.model.Mic
 import fr.leslignesclaires.kybernow.model.MicPrefs
+import fr.leslignesclaires.kybernow.model.PadExtras
 import fr.leslignesclaires.kybernow.model.AudioOutput
 import fr.leslignesclaires.kybernow.model.AutoProfile
 import fr.leslignesclaires.kybernow.model.AutoSummary
@@ -294,6 +295,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             state.shareQuality.value = app.guestQuality
         }
         pads = PadRouter({ handle }, app.gamepads).apply { guide = host.settings.guide }
+        state.padExtras = PadExtras(pads::sensor, pads::power).also { pads.extras = it }
         remote = RemoteRouter { handle }
         // Un invité : « Invité sur {nom} » (la connexion, le menu), la barre réduite ; qui regarde avec son compte : « Regarder
         // {nom} » (le cœur). Un emprunt : « Ordinateur de {hôte} ».
@@ -923,6 +925,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         haptics.stop()
         state.rumbleGate.close()
         vsync.stop()
+        pads.setAway(true)
         if (handle != 0L) Native.sessionSetBackground(handle, true)
         pads.mouse.stop()
         wifi.release()
@@ -947,10 +950,12 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             touch.cancel()
             stylus.cancel()
             pads.mouse.stop()
+            pads.setAway(true)
             if (handle != 0L) Native.inputReleaseAll(handle)
             pointerCaptureLost()
         } else {
             state.rumbleGate.open()
+            pads.setAway(false)
             focusPicture()
             updateMouseMode()
         }
@@ -979,7 +984,10 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (!::state.isInitialized) return
         wifi.acquire()
         vsync.start()
-        if (hasWindowFocus()) state.rumbleGate.open()
+        if (hasWindowFocus()) {
+            state.rumbleGate.open()
+            pads.setAway(false)
+        }
     }
 
     override fun onDestroy() {
@@ -1000,6 +1008,9 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         linkWatch = null
         // La manette à l'écran n'existe qu'en session : sa place se libère.
         app.gamepads.setOnScreen(false)
+        state.padExtras?.close()
+        state.padExtras = null
+        pads.extras = null
         state.rumbleGate.close()
         vsync.stop()
         app.gamepads.rumbleOn = true

@@ -61,6 +61,9 @@ struct SessionChrome: View {
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .padding(.bottom, 92)
             SessionNotices(session: session)
+            if streaming, let size = session.followSize {
+                WindowSizeTag(size: size).frame(maxHeight: .infinity, alignment: .bottom).allowsHitTesting(false)
+            }
             SessionLend(session: session, model: session.lend)
             // « ⌃⌥⌘/ : tous les raccourcis », en bas de l'image (docs/link-ui.md, « Avis à chaque session »).
             if streaming, let reminder = session.shortcutsReminder, session.shortcuts == nil {
