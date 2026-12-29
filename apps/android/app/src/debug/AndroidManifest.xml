@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Version Debug seulement : la vitrine des captures (tests/maquettes/vitrine/CONTRAT.md). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name=".vitrine.VitrineActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|locale|layoutDirection"
+            android:theme="@style/Theme.KyberNow"
+            android:windowSoftInputMode="adjustNothing" />
+        <!-- Le passage d'une session devant une fausse vidéo (PassageActivity). -->
+        <activity android:name=".vitrine.PassageActivity" android:exported="true" android:theme="@style/Theme.KyberNow.Session" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize" />
+    </application>
+</manifest>

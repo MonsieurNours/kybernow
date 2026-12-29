@@ -3,7 +3,7 @@
   les avis qui valent partout, et la page de l'adresse. Les pages : nav.svelte.ts.
 -->
 <script lang="ts">
-  import { onMount, tick, untrack, type Component } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import { Notice, theme } from '$cristal'
   import { BlockThumb } from '$cristal/thumb'
   import { api, setUnauthorizedHandler } from '../lib/api'
@@ -14,10 +14,22 @@
   import Account from './Account.svelte'
   import AddDevice from './AddDevice.svelte'
   import Band from './Band.svelte'
-  import Before from './Before.svelte'
+  import Advanced from './Advanced.svelte'
   import Bar from './Bar.svelte'
-  import Entry from './Entry.svelte'
   import Events from './Events.svelte'
+  import Friends from './Friends.svelte'
+  import Help from './Help.svelte'
+  import ImageSound from './ImageSound.svelte'
+  import Keys from './Keys.svelte'
+  import LendNow from './LendNow.svelte'
+  import Log from './Log.svelte'
+  import Network from './Network.svelte'
+  import Security from './Security.svelte'
+  import SharePage from './SharePage.svelte'
+  import StationPage from './StationPage.svelte'
+  import Videos from './Videos.svelte'
+  import { forget } from './drafts.svelte'
+  import Entry from './Entry.svelte'
   import Home from './Home.svelte'
   import { session as now } from './live.svelte'
   import { follow, go, href, nav, spaceOf } from './nav.svelte'
@@ -71,14 +83,15 @@
   })
 
   // La Station muette pendant qu'on regarde : l'état ne se relit plus. Un seul relevé raté ne se dit pas.
-  let missed = $state(0)
+  const silent = $derived(now.missed >= 2)
   async function heartbeat() {
     const before = app.status
     await refreshStatus()
-    missed = app.status === before ? missed + 1 : 0
+    now.missed = app.status === before ? now.missed + 1 : 0
   }
   $effect(() => {
-    if (session?.authenticated) return untrack(() => poll(heartbeat, 3000))
+    const wait = silent ? 5000 : 3000
+    if (session?.authenticated) return untrack(() => poll(heartbeat, wait, { immediate: !silent }))
   })
 
   $effect(() => {
@@ -127,39 +140,12 @@
   })
   async function leave() {
     await api.logout().catch(() => {})
+    forget()
     await loadSession()
   }
-
-  // Les pages d'avant la 0.90, le temps qu'elles passent au nouveau dessin : lues seulement si on les ouvre.
-  const OLD: Partial<Record<Page, () => Promise<{ default: Component }>>> = {
-    image: () => import('../pages/ImageSound.svelte'),
-    videos: () => import('../pages/Recordings.svelte'),
-    lend: () => import('../pages/Lend.svelte'),
-    network: () => import('../pages/Devices.svelte'),
-    share: () => import('../pages/Overview.svelte'),
-    security: () => import('../pages/System.svelte'),
-    help: () => import('../pages/System.svelte'),
-    station: () => import('../pages/System.svelte'),
-    log: () => import('../pages/System.svelte'),
-    advanced: () => import('../pages/System.svelte'),
-  }
-  const old = $derived(OLD[page])
-  /** L'endroit de ces pages que l'adresse demande : elles tiennent plusieurs sujets. */
-  const SECTIONS: Partial<Record<Page, string>> = { network: 'hors-de-chez-vous', station: 'serveur', log: 'journaux', advanced: 'avance' }
-  const section = $derived(old ? nav.section || (SECTIONS[page] ?? '') : '')
-  $effect(() => {
-    if (old) import('./old.css')
-  })
-  /** La page d'avant est là : montre l'endroit demandé. */
-  function reveal(_: HTMLElement, id: string) {
-    const update = (id: string) => {
-      app.section = id
-      tick().then(() => id && document.getElementById(id)?.scrollIntoView({ block: 'start' }))
-    }
-    update(id)
-    return { update }
-  }
 </script>
+
+<svelte:window ononline={heartbeat} />
 
 <div class="kn adm" data-theme={theme.now} data-tint="spectre">
   {#if !session}
@@ -172,30 +158,25 @@
     <Bar current={spaceOf(nav.path)} {computer} onleave={leave} />
     <main class="a-main" bind:this={main}>
       <div class="a-avis">
-        {#if missed >= 3}<Band tone="muet" dot="alert" text={t('cristal.band.silent')} action={a('banner.tryAgain')} onpick={heartbeat} />{/if}
+        {#if silent}<Band tone="muet" dot="alert" text={a('banner.theStationIsntAnsweringTrying')} action={a('banner.tryAgain')} onpick={heartbeat} />{/if}
         {#if session.remote_admin}<Band icon="route" text={a('banner.youAreUsingAdminRemotely')} action={a('banner.signOut')} onpick={leave} />{/if}
         {#if status?.pending_access?.length}
           <Band text={status.pending_access.every((p) => p.grant) ? a('banner.theStationWillRestartAt', { appareil: list(status.pending_access.map((p) => p.device)) }) : t('cristal.band.pending', { reason: accessReason(status.pending_access) })} action={t(restarting ? 'app.restarting' : 'cristal.band.restartNow')} busy={restarting} onpick={() => restart(t('app.accessRestartDone'))} />
-        {:else if status?.restart_pending}
+        {:else if status?.restart_pending && page !== 'advanced'}
           <Band text={a('advanced.oneSettingHasChangedIt')} action={restarting ? t('app.restarting') : a('advanced.restartTheStation')} busy={restarting} onpick={() => restart(t('app.restartDone'))} />
         {/if}
         {#if requests.length && page !== 'home' && page !== 'add'}
           <Band text={requests.length > 1 ? tn('cristal.requests', requests.length) : a('banner.isAskingForAccessWith', { appareil: requests[0].name, code: `${requests[0].code.slice(0, 3)} ${requests[0].code.slice(3)}` })} action={a('banner.viewTheRequest')} href={href('acces/ajouter/code')} />
         {/if}
-        {#if lendRequests.length && page !== 'lend'}
-          <Band text={t(lendRequests[0].slot ? 'lend.requests.slot' : 'lend.requests.asks', { name: lendRequests[0].name })} action={a('banner.viewTheRequest')} href={href('acces/pret')} />
+        {#if lendRequests.length && page !== 'lend' && page !== 'lendNow'}
+          <Band text={t(lendRequests[0].slot ? 'lend.requests.slot' : 'lend.requests.asks', { name: lendRequests[0].name })} action={a('banner.viewTheRequest')} href={href('acces/pret/maintenant')} />
         {/if}
         {#if (status?.rights_review || status?.rights_notice) && nav.path !== 'acces'}
           <Band dot={status.rights_notice ? 'alert' : 'waiting'} text={t(status.rights_notice ? `app.rightsNotice.${status.rights_notice}` : 'app.rightsReview')} action={t(status.rights_notice ? 'app.rightsNotice.link' : 'app.rightsReviewLink')} href={href('acces')} />
         {/if}
-        {#if status?.update_available}<Band text={a('banner.kybernowStationIsAvailableInstalling', { version: status.update_available })} action={a('banner.update')} href={href('depannage')} />{/if}
+        {#if status?.update_available}<Band text={a('banner.kybernowStationIsAvailableInstalling', { version: status.update_available })} action={a('banner.update')} href={href('depannage/ordinateur')} />{/if}
       </div>
-      {#if old}
-        <Before {page} />
-        <div class="legacy">{#await old() then m}<div use:reveal={section}><m.default /></div>{/await}</div>
-      {:else if page === 'events'}
-        <Events />
-      {:else if page === 'add'}
+      {#if page === 'add'}
         <AddDevice step={parts[2] ?? ''} />
       {:else if page === 'account'}
         <Account />
@@ -203,6 +184,32 @@
         <Users step={parts[2] ?? ''} />
       {:else if page === 'access'}
         <Access />
+      {:else if page === 'lendNow'}
+        <LendNow />
+      {:else if page === 'lend'}
+        <Friends step={parts.slice(2).join('/')} />
+      {:else if page === 'share'}
+        <SharePage />
+      {:else if page === 'network'}
+        <Network />
+      {:else if page === 'security'}
+        <Security />
+      {:else if page === 'keys'}
+        <Keys />
+      {:else if page === 'events'}
+        <Events />
+      {:else if page === 'help'}
+        <Help />
+      {:else if page === 'image'}
+        <ImageSound />
+      {:else if page === 'videos'}
+        <Videos />
+      {:else if page === 'station'}
+        <StationPage />
+      {:else if page === 'advanced'}
+        <Advanced />
+      {:else if page === 'log'}
+        <Log />
       {:else}
         <Home />
       {/if}

@@ -161,21 +161,18 @@ class WelcomeUiTest {
         show(FormFactor.TABLET) {
             HomeContent(home(), HomeActions({}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}, signIn = { signIn++ }, createAccount = { create++ }, closeAccountCard = { close++ }))
         }
-        rule.onNodeWithText("COMPTE KYBERNOW").performScrollTo().assertExists()
         rule.onNodeWithText("Retrouvez vos ordinateurs partout").assertExists()
         capture("carte-tablette")
-        rule.onNodeWithContentDescription("Fermer").performClick()
-        rule.onNodeWithText("Créer un compte").performClick()
-        // Le bouton du compte en haut, et celui de la carte.
+        rule.onNodeWithText("Plus tard").performClick()
+        // Le bouton du compte en haut, et celui du bandeau ; « Créer un compte » est sur la page de connexion.
         rule.onAllNodes(androidx.compose.ui.test.hasText("Connecter un compte")).apply { fetchSemanticsNodes().indices.forEach { get(it).performClick() } }
-        assertEquals(listOf(2, 1, 1), listOf(signIn, create, close))
+        assertEquals(listOf(2, 0, 1), listOf(signIn, create, close))
     }
 
     @Test
     fun sansCompte_telephone_iconeEtCarteRevenue() {
         show(FormFactor.PHONE) { HomeContent(home(final = true), HomeActions({}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {})) }
-        rule.onNodeWithContentDescription("Connecter un compte").assertExists()
-        rule.onNode(androidx.compose.ui.test.hasScrollToKeyAction()).performScrollToKey("compte")
+        rule.onNodeWithText("Connecter un compte").assertExists()
         rule.onNodeWithContentDescription("Ne plus afficher").assertExists()
         capture("carte-telephone")
     }
@@ -184,7 +181,7 @@ class WelcomeUiTest {
     fun avecUnCompte_rien() {
         show(FormFactor.PHONE) { HomeContent(home().copy(hasAccount = true, pairedBanner = "a"), HomeActions({}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {})) }
         rule.onNodeWithContentDescription("Connecter un compte").assertDoesNotExist()
-        rule.onNodeWithText("COMPTE KYBERNOW").assertDoesNotExist()
+        rule.onNodeWithText("Retrouvez vos ordinateurs partout").assertDoesNotExist()
         rule.onNodeWithText("Retrouvez-le aussi", substring = true).assertDoesNotExist()
     }
 
@@ -193,7 +190,7 @@ class WelcomeUiTest {
     fun apresAppairage_leBandeau() {
         var later = 0
         show(FormFactor.TABLET) { HomeContent(home(card = false, banner = "a"), HomeActions({}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}, dismissPairedBanner = { later++ })) }
-        rule.onNodeWithText("Retrouvez-le aussi hors de chez vous et sur vos autres appareils${n}: connectez un compte KyberNow.").assertExists()
+        rule.onNodeWithText("Retrouvez-le aussi hors de chez vous et sur vos autres appareils.").assertExists()
         capture("bandeau-tablette")
         rule.onNodeWithText("Plus tard").performClick()
         assertEquals(1, later)
@@ -206,9 +203,8 @@ class WelcomeUiTest {
         val update = mapOf("a" to fr.leslignesclaires.kybernow.core.StationOffer(fr.leslignesclaires.kybernow.core.StationBanner.Update("0.12.0")))
         var state by androidx.compose.runtime.mutableStateOf(home(card = true).copy(pairedPending = "a", offers = update))
         show(FormFactor.TABLET) { HomeContent(state, HomeActions({}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}, showPairedBanner = { shown += it.id })) }
-        // Un seul bandeau : celui de la Station ; le bandeau du compte n'est pas compté comme vu. Le bouton et la carte restent.
+        // Un seul bandeau : celui de la Station ; le bandeau du compte n'est pas compté comme vu. Le bouton du compte reste.
         rule.onNodeWithText("Retrouvez-le aussi", substring = true).assertDoesNotExist()
-        rule.onNodeWithText("COMPTE KYBERNOW").assertExists()
         rule.waitForIdle()
         assertEquals(emptyList<String>(), shown)
         capture("bandeau-maj-station-tablette")

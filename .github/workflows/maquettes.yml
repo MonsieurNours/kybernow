@@ -10,10 +10,10 @@ name: Maquettes
 on:
   push:
     branches: [main, refonte-0.90]
-    paths: ['tests/maquettes/**', 'docs/refonte-0.90/cristal/**', 'site/**', 'apps/windows/ui/**', 'apps/cristal/**', 'brand/v3/**', 'apps/windows/setup/ui/**', 'server/web/**', 'server/installer/ui/**', 'server/tray/panel/**', 'server/tray/view/**', '.github/workflows/maquettes.yml']
+    paths: ['tests/maquettes/**', 'docs/refonte-0.90/cristal/**', 'site/**', 'apps/windows/ui/**', 'apps/cristal/**', 'apps/ui-common/styles/**', 'apps/ui-common/outils/**', 'brand/v3/**', 'apps/windows/setup/ui/**', 'server/web/**', 'server/installer/ui/**', 'server/tray/panel/**', 'server/tray/view/**', '.github/workflows/maquettes.yml']
   pull_request:
     branches: [main, refonte-0.90]
-    paths: ['tests/maquettes/**', 'docs/refonte-0.90/cristal/**', 'site/**', 'apps/windows/ui/**', 'apps/cristal/**', 'brand/v3/**', 'apps/windows/setup/ui/**', 'server/web/**', 'server/installer/ui/**', 'server/tray/panel/**', 'server/tray/view/**', '.github/workflows/maquettes.yml']
+    paths: ['tests/maquettes/**', 'docs/refonte-0.90/cristal/**', 'site/**', 'apps/windows/ui/**', 'apps/cristal/**', 'apps/ui-common/styles/**', 'apps/ui-common/outils/**', 'brand/v3/**', 'apps/windows/setup/ui/**', 'server/web/**', 'server/installer/ui/**', 'server/tray/panel/**', 'server/tray/view/**', '.github/workflows/maquettes.yml']
   workflow_dispatch:
 
 permissions:
@@ -26,11 +26,13 @@ concurrency:
 env:
   BANC_GPU: '0'
 
+# Un travail par morceau, en parallèle : tout d'une suite, la comparaison dépassait 25 minutes. « Banc et apps web », à la
+# fin, réunit les résultats.
 jobs:
-  banc:
-    name: Banc et apps web
+  essais:
+    name: Essais du banc
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,8 +40,20 @@ jobs:
           node-version: 24
       - name: Essais du banc
         run: node --test tests/maquettes/essais/*.test.mjs
+      - name: Feuille de style de Linux et LG tirée des maquettes
+        run: node apps/ui-common/outils/feuille.mjs --verifie
       - name: Références de contrôle
         run: node tests/maquettes/banc.mjs empreintes link.accueil,tv.accueil,phone.accueil,session.bureau.pan.image,computer.image,admin.accueil,relay.accueil,installer.bienvenue --verifie --seul
+
+  pages:
+    name: Composants et pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: La vitrine n'est dans aucune interface livrée
         run: |
           for d in apps/windows/setup/ui apps/windows/ui server/web server/installer/ui; do
@@ -58,13 +72,46 @@ jobs:
         run: node server/tray/panel/tests/comportement.mjs
       - name: Fenêtre de l'installateur, ce qu'elle garantit
         run: node server/installer/ui/tests/comportement.mjs
-      - name: Apps déclarées finies
-        run: node tests/maquettes/banc.mjs ci
+
+  apps:
+    name: Écrans, ${{ matrix.nom }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # Une app de ci.json qui n'est nommée nulle part passe dans « les autres » (essai : outil.test.mjs).
+        include:
+          - { nom: 'Admin, français', choix: 'admin --langue=fr' }
+          - { nom: 'Admin, anglais', choix: 'admin --langue=en' }
+          - { nom: 'client web, français', choix: 'client-web --langue=fr' }
+          - { nom: 'client web, anglais', choix: 'client-web --langue=en' }
+          - { nom: 'client web au toucher, français', choix: 'client-web-toucher --langue=fr' }
+          - { nom: 'client web au toucher, anglais', choix: 'client-web-toucher --langue=en' }
+          - { nom: 'relais', choix: 'relais' }
+          - { nom: 'les autres', choix: '--sauf=admin,client-web,client-web-toucher,relais' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: for d in apps/windows/setup/ui apps/windows/ui server/web server/installer/ui; do npm ci --prefix "$d" --no-audit --no-fund; done
+      - name: Comparer aux maquettes
+        run: node tests/maquettes/banc.mjs ci ${{ matrix.choix }}
       - name: Rapports
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: rapports-maquettes
+          name: rapports-maquettes-${{ strategy.job-index }}
           path: tests/maquettes/.sortie/rapports
           include-hidden-files: true
           if-no-files-found: ignore
+
+  banc:
+    name: Banc et apps web
+    needs: [essais, pages, apps]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.essais.result }} ${{ needs.pages.result }} ${{ needs.apps.result }}" = "success success success"

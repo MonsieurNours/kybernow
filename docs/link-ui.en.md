@@ -434,7 +434,7 @@ Contract: [micro.en.md](micro.en.md). The device's microphone reaches the comput
 - **Off at first, kept per computer.** The first session with a computer starts with the microphone off. « Micro » (session bar, tile of the tile menus, « Micro » setting of the Sound section) turns it on or off; the next session with that computer takes the last choice. Nothing is sent with the microphone off.
 - **System permission**: asked the first time it is turned on, never before. Refused: « Micro » stays off, notice « KyberNow Link n'a pas accès au micro. Autorisez-le dans les Réglages. » / “KyberNow Link can't access the microphone. Allow it in Settings.” (Mac: « … dans Réglages Système. » / “… in System Settings.”; Windows: « … dans les paramètres de confidentialité de Windows. » / “… in Windows privacy settings.”; browser: « … dans le navigateur. » / “… in your browser.”).
 - **Indicator**: while the microphone is sent, the bar's « Micro » chip is lit (in its always-visible part); in tile menus and on apps without a permanent bar (iPhone, iPad, Android, Deck, living room), a small microphone icon next to the session indicator, and the « Micro » tile's subtitle: « Envoyé » / “On” or « Coupé » / “Off”.
-- **What the computer doesn't take**: « Micro » dimmed; with a mouse, inactive with the reason as tooltip; with touch and remote, it stays selectable and shows the reason as a notice. Reasons: « Mettez à jour la Station pour envoyer le micro. » / “Update the Station to send your microphone.”; « L'ordinateur n'a pas de micro virtuel : voyez Admin › Image et son. » / “The computer has no virtual microphone: see Admin › Picture and sound.”; « L'hôte ne laisse pas les invités parler. » / “The host isn't letting guests speak.”; « Cet ordinateur ne reçoit pas le micro. » / “This computer can't receive the microphone.”. The microphone is offered at every session of an app that has one, even off (nothing goes): the computer answers from the start, and « Micro » is dimmed with its reason before it is even turned on; turning it on during a session restarts nothing. On before the computer answers (only at the very start of a session: it answers as soon as the app arrives): the « Micro » chip is lit, with no other text, and the tile says « Envoi… » / “Connecting…” until the answer; then “On”, or the reason for the refusal. Nothing is said if the answer is already there.
+- **What the computer doesn't take**: « Micro » dimmed; with a mouse, inactive with the reason as tooltip; with touch and remote, it stays selectable and shows the reason as a notice. Reasons: « Mettez à jour la Station pour envoyer le micro. » / “Update the Station to send your microphone.”; « L'ordinateur n'a pas de micro virtuel : voyez Admin › Dépannage › Réglages avancés. » / “The computer has no virtual microphone: see Admin › Troubleshooting › Advanced settings.”; « L'hôte ne laisse pas les invités parler. » / “The host isn't letting guests speak.”; « Cet ordinateur ne reçoit pas le micro. » / “This computer can't receive the microphone.”. The microphone is offered at every session of an app that has one, even off (nothing goes): the computer answers from the start, and « Micro » is dimmed with its reason before it is even turned on; turning it on during a session restarts nothing. On before the computer answers (only at the very start of a session: it answers as soon as the app arrives): the « Micro » chip is lit, with no other text, and the tile says « Envoi… » / “Connecting…” until the answer; then “On”, or the reason for the refusal. Nothing is said if the answer is already there.
 - **Short notice when turned on**: « Micro envoyé à {nom}. » / “Microphone sent to {name}.”; when turned off, nothing (the chip is enough).
 - **On the computer**: while it is sent, the virtual microphone is the default microphone (« Micro KyberNow » on Mac and Linux, « CABLE Output » on Windows); the call app takes it if it follows the system's microphone, otherwise one picks it there. The previous one comes back at the end.
 
@@ -475,7 +475,7 @@ Contract: [kybernow-share.en.md](kybernow-share.en.md), and [relais.en.md](relai
 | End | « Arrêter le partage » (everyone leaves) | “Stop sharing” |
 | Limit | « Quatre invités au plus. », only when the four places are taken | “Four guests at most.” |
 | Station too old | « Le partage demande KyberNow Station 0.8.0 ou plus récente. » | “Sharing needs KyberNow Station 0.8.0 or later.” |
-| Sharing turned off on the computer | « Le partage est coupé sur cet ordinateur (Admin › Appareils Link). » | “Sharing is turned off on this computer (Admin › Link devices).” |
+| Sharing turned off on the computer | « Le partage est coupé sur cet ordinateur (Admin › Accès). » | “Sharing is turned off on this computer (Admin › Access).” |
 
 Sharing impossible (Station too old, sharing turned off): “Share” dimmed; with a mouse, inactive with the reason as a tooltip; on touch and with a remote, it stays selectable and opens the panel reduced to the reason.
 
@@ -485,7 +485,7 @@ An open share shows in the bar (a « 2 invités » / “2 guests” chip, from o
 
 **Station refusals** (Admin, the icon, and the host routes' `error`): « {nom} est en session : le partage se lance depuis cet appareil. » / “{name} is in a session: share from that device.”; « Une connexion est en cours sur cet ordinateur : partagez un écran une fois qu'elle est finie. » / “A connection is in progress on this computer: share a screen once it has ended.”; « Cet écran n'est plus branché. » / “This display is no longer connected.”; « Cet invité n'est plus dans le partage. » / “This guest is no longer in the share.”; « Seul l'appareil en session peut partager cet ordinateur. » / “Only the device in a session can share this computer.”; « Aucun partage en cours. » / “No share in progress.”; restart or update during a share: « Un partage est en cours avec {prénoms} : le redémarrage l'arrêtera » / “A share is in progress with {names}: restarting will stop it” (« l'installation l'arrêtera » / “installing will stop it”).
 
-**Station panel** (Admin: home and Link devices; the icon's panel), besides the texts above:
+**Station panel** (Admin: home and Access; the icon's panel), besides the texts above:
 
 | Item | French | English |
 |---|---|---|
@@ -661,11 +661,11 @@ Contract: [enregistrement.en.md](enregistrement.en.md). Every Link app and the w
 | Icon menu (Mac, Windows), in session, after « Statistiques » | « Enregistrer la session »; while recording: « Arrêter l'enregistrement (02:14) » | “Record the session”; “Stop recording (02:14)” |
 | iPhone, iPad, Android (session menu) | like the bar: « Enregistrer »; while recording, the red pill at the top of the picture, always visible, and « Arrêter l'enregistrement » in the menu | |
 | Brief notice, started (host) | « Enregistrement lancé sur l'ordinateur. » | “Recording started on the computer.” |
-| Brief notice, stopped (host) | « Enregistrement terminé : retrouvez-le dans Admin › Enregistrements. » | “Recording saved: find it in Admin › Recordings.” |
+| Brief notice, stopped (host) | « Enregistrement terminé : retrouvez-le dans Admin › Dépannage › Enregistrements. » | “Recording saved: find it in Admin › Troubleshooting › Recordings.” |
 | Share guest, pill | red « Enregistrement », the same circle, no action; tooltip « {nom} enregistre la session. »; inactive tile in tile menus | “Recording”; “{name} is recording the session.” |
 | Guest, brief notice (when it starts, or when joining a recorded session) | « {nom} enregistre la session. »; when it stops: « L'enregistrement est arrêté. » | “{name} is recording the session.”; “Recording stopped.” |
-| Recording turned off in Admin | dimmed button; with a mouse, inactive with the reason as tooltip; by touch and remote, selectable, it gives the reason as a notice: « L'enregistrement est coupé sur cet ordinateur (Admin › Enregistrements). » | “Recording is turned off on this computer (Admin › Recordings).” |
-| Refused when starting (brief notice) | PyroWave or AV1: « PyroWave et AV1 ne s'enregistrent pas : passez en HEVC ou H.264. »; disk: « Moins de 2 Go libres sur l'ordinateur : impossible d'enregistrer. »; folder: « Le dossier des enregistrements est inaccessible (Admin › Enregistrements). »; during a lend: « {prénom} utilise l'ordinateur. »; other: « L'enregistrement n'a pas pu commencer. » | “PyroWave and AV1 can't be recorded: switch to HEVC or H.264.”; “Less than 2 GB free on the computer: can't record.”; “The recordings folder can't be reached (Admin › Recordings).”; “{name} is using the computer.”; “Recording could not start.” |
+| Recording turned off in Admin | dimmed button; with a mouse, inactive with the reason as tooltip; by touch and remote, selectable, it gives the reason as a notice: « L'enregistrement est coupé sur cet ordinateur (Admin › Dépannage › Enregistrements). » | “Recording is turned off on this computer (Admin › Troubleshooting › Recordings).” |
+| Refused when starting (brief notice) | PyroWave or AV1: « PyroWave et AV1 ne s'enregistrent pas : passez en HEVC ou H.264. »; disk: « Moins de 2 Go libres sur l'ordinateur : impossible d'enregistrer. »; folder: « Le dossier des enregistrements est inaccessible (Admin › Dépannage › Enregistrements). »; during a lend: « {prénom} utilise l'ordinateur. »; other: « L'enregistrement n'a pas pu commencer. » | “PyroWave and AV1 can't be recorded: switch to HEVC or H.264.”; “Less than 2 GB free on the computer: can't record.”; “The recordings folder can't be reached (Admin › Troubleshooting › Recordings).”; “{name} is using the computer.”; “Recording could not start.” |
 | Stopped by itself (brief notice, host) | disk full: « L'enregistrement s'est arrêté : le disque de l'ordinateur est plein. »; profile switched to PyroWave or AV1: « L'enregistrement s'est arrêté : PyroWave et AV1 ne s'enregistrent pas. »; a lend starts: nothing (the session closes) | “Recording stopped: the computer's disk is full.”; “Recording stopped: PyroWave and AV1 can't be recorded.” |
 
 The time (« 02:14 », then « 1:02:14 » past an hour) runs from the Station's `started_at`, not the device's: every device shows the same. The pill updates every second, bar closed included. Closing the session stops the recording (the Station closes it when the host leaves). Several displays: only the main display is recorded; nothing changes in the texts. Windows: bar closed, the pill can't be seen (the bar is a window of its own there); the icon menu gives the time. Web client: its bar hides entirely, a small red pill with no action stays in the top-left corner. Android TV: the red pill also stays at the top of the picture, beside the tile.
@@ -695,7 +695,7 @@ Contract: [invitations.en.md](invitations.en.md). All Link apps and Admin, same 
 | Success | l'ordinateur apparaît sur l'accueil, sélectionné ; avis bref « {ordinateur} est ajouté. » ; un ordinateur déjà sur l'accueil (même empreinte d'Admin) prend le nouvel accès au lieu d'être ajouté deux fois | the computer appears on the home screen, selected; brief notice “{computer} has been added.”; a computer already on the home screen (same Admin fingerprint) takes the new access instead of being added twice |
 | Refusals, under the field | « Mot de passe refusé. » ; « Ce code ne sert plus. » ; « Cette invitation a déjà ajouté tous ses appareils. » ; « Trop d'essais : réessayez dans {n} min. » ; accès coupé : « {ordinateur} n'est pas joignable hors de chez vous (accès coupé dans Admin). » ; le reste : le texte de l'erreur du cœur | “Password refused.”; “This code is no longer valid.”; “This invitation has already added all its devices.”; “Too many attempts: try again in {n} min.”; access off: “{computer} cannot be reached away from home (access turned off in Admin).”; otherwise: the core's error text |
 | Web client | « Ce code sert à ajouter l'ordinateur dans l'app KyberNow Link. » | “This code adds the computer in the KyberNow Link app.” |
-| Admin, section (Link devices) | « Invitations », aide « Une invitation ajoute un appareil de loin, sans que vous ayez à l'accepter : un code et un mot de passe, valables quelques jours. » ; aucune : « Aucune invitation. » | “Invitations”, help “An invitation adds a device from afar, without you having to accept it: a code and a password, valid for a few days.”; none: “No invitations.” |
+| Admin, section (Access) | « Invitations », aide « Une invitation ajoute un appareil de loin, sans que vous ayez à l'accepter : un code et un mot de passe, valables quelques jours. » ; aucune : « Aucune invitation. » | “Invitations”, help “An invitation adds a device from afar, without you having to accept it: a code and a password, valid for a few days.”; none: “No invitations.” |
 | Admin, create | « Inviter un appareil… » ; « Nom » (exemple « App Review ») ; « Durée » : « 1 jour », « 7 jours », « 30 jours » ; sous la durée « L'invitation et les appareils qu'elle ajoute tombent à la fin de cette durée. » ; « Annuler », « Créer l'invitation » ; deux déjà : bouton inactif, « Deux invitations au plus. » | “Invite a device…”; “Name” (e.g. “App Review”); “Duration”: “1 day”, “7 days”, “30 days”; under the duration “The invitation and the devices it adds expire at the end of this period.”; “Cancel”, “Create the invitation”; two already: “Two invitations at most.” |
 | Admin, invitation created | « Code » (« 123 456 ») ; « Mot de passe » avec « Copier » (puis « Copié. ») ; « Notez-le maintenant : il ne sera plus montré. » ; « Valable jusqu'au {date} » ; QR code du lien des apps, libellé « QR code de l'invitation » ; aide « Dans KyberNow Link : « Rejoindre avec un code », puis ce mot de passe. » ; accès activé : « Accès hors de chez vous est activé : l'appareil ajouté pourra se connecter de loin. » ; sans relais : « Sans relais, l'invitation ne marche que sur votre réseau. » | “Code”; “Password” with “Copy” (then “Copied.”); “Write it down now: it won't be shown again.”; “Valid until {date}”; QR code of the apps' link, “QR code for the invitation”; help “In KyberNow Link: “Join with a code”, then this password.”; “Access away from home is on: the added device can connect from afar.”; “Without a relay, the invitation only works on your network.”; “Done” button closing the window |
 | Admin, list | « {nom} » ; dessous « Code 123 456 · jusqu'au {date} · {n} / 5 appareils » et les noms des appareils ; « Nouveau mot de passe » ; « Supprimer », confirmé par « Supprimer l'invitation « {nom} » ? Les appareils qu'elle a ajoutés perdent leur accès. » | “{name}”; below “Code 123 456 · until {date} · {n} / 5 devices” and the devices' names; “New password”; “Delete”, confirmed by “Delete the invitation “{name}”? The devices it added lose their access.” |
@@ -732,7 +732,7 @@ Contract: [comptes.en.md](comptes.en.md) (batch 3); mock-up: “Link apps” row
 | “Watch” right only (`view`, no `session`) | the card offers “Watch” instead of “Connect”; with both rights, “Watch” is in the computer's menu; contract: [comptes.en.md](comptes.en.md), “Watch, access links and computer groups” |
 | Watch, connecting | the connection steps, titled “Watching {name}” |
 | Watch, bar | the share guest's bar (“Spectator”, or “Player” if the host gives them a right); “Stop watching” instead of “Leave the share”; with several screens: “Screen” and the list (“Screen 1 — 3840 × 2160”, the main screen first), changing it restarts the picture |
-| Watch, end and refusals | “{host} removed you.”; “{name} is lent right now.”; “Sharing is turned off on this computer (Admin › Link devices).”; “This Station can't be watched yet: update it.”; otherwise: Admin's text |
+| Watch, end and refusals | “{host} removed you.”; “{name} is lent right now.”; “Sharing is turned off on this computer (Admin › Access).”; “This Station can't be watched yet: update it.”; otherwise: Admin's text |
 | Device session closed (from the account's page, new password) | “This account was signed out of this device: sign in again.”; its computers leave the home screen | « Ce compte a été déconnecté de cet appareil : reconnectez-vous. » |
 | App settings, section | “Accounts”; help “Create an account, change its password or delete it: on the account's page.” | « Comptes » ; aide « Créer un compte, changer son mot de passe ou le supprimer : sur la page du compte. » |
 | One account | name, e-mail below, relay (“share.kybernow.app”); “Manage account” opens `https://{relay}/compte`; “Sign out” | « Gérer le compte » ; « Se déconnecter » |
@@ -761,7 +761,7 @@ Contract: [relais.en.md](relais.en.md). Through the relay, a session looks like 
 | Through the relay, no heavy action without this right | restarting and updating the Station from afar take a KyberNow account with the “Administer” right (`restart` and `update` in `access` say so); without it: « Hors de chez vous, l'app ne peut ni redémarrer ni mettre à jour la Station. » | “Away from home, the app can neither restart nor update the Station.” |
 | Waiting guest, share stopped | « Ce partage est arrêté. » | “This share has stopped.” |
 
-**Admin** (Link devices section):
+**Admin** (Access section):
 
 | Item | French | English |
 |---|---|---|
@@ -1513,6 +1513,47 @@ Done on the Mac on 28/12/2026; the other apps follow with their own batch. Texts
 **Guest, friend.** A setting of the host is not shown: no sound channels, immersive mode, session menu, clipboard, or controller seen by games.
 
 **New shortcuts**: B opens or closes the bar; O opens “Computer” (it used to be next computer, which stays in the menu).
+
+### First steps
+
+Done on Mac on 29/12/2026; the other apps follow with their own lot. Texts: `link.start` in `apps/core/src/i18n/ecrans`.
+
+**A single window.** Welcome, add, join and account follow one another in the home window: the block on the left, a column on the right (a title, a sentence, one action). “Back” at the top left, Esc does the same. The block is dark and has no picture as long as the computer is unknown; the line of its cut moves on with the steps; it takes the last picture as soon as the computer is added.
+
+| Path | Screens |
+|---|---|
+| Welcome | the app in one sentence; what an account brings; add your computer. “Skip” at any time |
+| Add | the list; “Compare this code”; or a link, an address, an account, a code; “{name} has been added” |
+| Join | the code and the first name; “Your request has been sent”, with its countdown; declined; no answer |
+| Account | “Signing in…” while the relay's page is open; connected; “Another relay”; access to a relay that chooses its devices |
+
+- **A code only goes to the chosen computer.** Nothing is asked of the other computers found.
+- **The fingerprint** is compared by eye only if neither the link nor the announcement gives it: four groups, the same as in Admin. “They're different” stops everything. The “In Admin” thumbnail shows where to look, with neutral “••••” groups: never the fingerprint received, both sides would always match.
+- **You aim at what you see.** A list that has just changed, or a page that has just arrived, takes neither click nor Enter for half a second, and a new computer goes after those already found. The list grows upwards for the first two: the choices below do not move. The request goes to the computer named on the button.
+- **An expired request never starts again by itself**: “The request has expired”, then “Ask for a new code”.
+- **Every refusal has its reason**: too many requests, declined over there, nothing answers, certificate changed, or what the Station says.
+- **The same computer** (same fingerprint) is never added twice: it takes the new access and keeps its name, settings and statistics.
+- **A flow opened from elsewhere** (link, share, loan, menu bar, settings) ends the welcome and keeps nothing of the one in progress: no code, name or username. A computer's link shows its address while it is looked for.
+- **“Cancel” while signing in to an account** acts at once, even during the final exchange; an access opened in the meantime is closed again.
+- **A computer already added** stays visible in the list, with nothing to do.
+- **An account's password** is typed on the relay's page, never in the app.
+
+**When it doesn't work**, the screen says what is happening and the one useful action:
+
+| Case | Action |
+|---|---|
+| The computer doesn't answer; the picture isn't coming | Try again, with what to check |
+| Off or asleep | Wake |
+| On another network, without an account | Connect an account |
+| This device is on no network | Try again |
+| The password has changed | Enter the new one, or ask for access with a code |
+| Access away from home is off | Back to home |
+| The host stopped sharing | Join with a code |
+| The host removed you from the share | Back to home |
+
+**Windows over the home screen**: “Away from home?”, “Your Stations have an update too” (a computer that is off reads “Offline, to do later”), “KyberNow Link {v} is ready”.
+
+**Titles, in the computer's settings** (“Apps”): show titles on the home screen or not; the list by store, a favourite, a hidden title; what guests see. Everything is kept by the Station, for all devices. A Station that doesn't know them doesn't have these lines.
 
 ### The settings
 

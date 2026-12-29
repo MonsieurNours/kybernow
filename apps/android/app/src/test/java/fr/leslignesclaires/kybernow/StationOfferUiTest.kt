@@ -3,6 +3,7 @@ package fr.leslignesclaires.kybernow
 import android.app.Application
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -103,9 +104,9 @@ class StationOfferUiTest {
     fun bandeau_propose_la_mise_a_jour() {
         val calls = Calls()
         home(mapOf("a" to StationOffer(StationBanner.Update("0.11.3"), chip = true)), calls = calls)
-        rule.onNodeWithText("KyberNow Station 0.11.3 est disponible pour cet ordinateur. Environ une minute.").performScrollTo().assertExists()
-        rule.onNodeWithText("Mettre à jour").performScrollTo().performClick()
-        rule.onNodeWithText("Plus tard").performScrollTo().performClick()
+        rule.onNodeWithText("KyberNow Station 0.11.3 est disponible").assertExists()
+        rule.onNodeWithText("Mettre à jour").performClick()
+        rule.onNodeWithText("Plus tard").performClick()
         assertEquals(listOf(false), calls.updates)
         assertEquals(listOf("0.11.3"), calls.later)
     }
@@ -113,7 +114,7 @@ class StationOfferUiTest {
     @Test
     fun bandeau_installateur_plus_tard_seul() {
         home(mapOf("a" to StationOffer(StationBanner.Setup("0.12.0"))))
-        rule.onNodeWithText("KyberNow Station 0.12.0 est disponible. Elle s'installe sur l'ordinateur, avec l'installateur.").performScrollTo().assertExists()
+        rule.onNodeWithText("KyberNow Station 0.12.0 est disponible").assertExists()
         rule.onNodeWithText("Plus tard").assertExists()
         rule.onNodeWithText("Mettre à jour").assertDoesNotExist()
     }
@@ -121,7 +122,7 @@ class StationOfferUiTest {
     @Test
     fun bandeau_pendant() {
         home(mapOf("a" to StationOffer(StationBanner.Update("0.11.3"))), tasks = mapOf("a" to StationTask.Working(StationAction.UPDATE, "0.11.3")))
-        rule.onNodeWithText("Mise à jour de la Station…").performScrollTo().assertExists()
+        assertTrue(rule.onAllNodesWithText("Mise à jour de la Station…").fetchSemanticsNodes().isNotEmpty())
         rule.onNodeWithText("Plus tard").assertDoesNotExist()
     }
 
@@ -132,9 +133,9 @@ class StationOfferUiTest {
             mapOf("a" to StationOffer(StationBanner.Update("0.11.3"))), tasks = mapOf("a" to StationTask.Confirm(StationAction.UPDATE, "Pixel")),
             fromOffer = setOf("a"), calls = calls,
         )
-        rule.onNodeWithText("Pixel est connecté").performScrollTo().assertExists()
-        rule.onNodeWithText("Mettre à jour quand même").performScrollTo().performClick()
-        rule.onNodeWithText("Annuler").performScrollTo().performClick()
+        rule.onNodeWithText("Pixel est connecté", substring = true).assertExists()
+        rule.onNodeWithText("Mettre à jour quand même").performClick()
+        rule.onNodeWithText("Annuler").performClick()
         assertEquals(listOf(true), calls.updates)
         assertEquals(1, calls.cancelled)
     }
@@ -142,7 +143,7 @@ class StationOfferUiTest {
     @Test
     fun puce_de_la_rangee() {
         home(mapOf("b" to StationOffer(chip = true)))
-        rule.onNodeWithText("En\u00a0ligne · Mise\u00a0à\u00a0jour").assertExists()
+        rule.onNodeWithText("En ligne · Mise à jour").assertExists()
     }
 
     @Test

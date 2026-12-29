@@ -25,7 +25,7 @@ This document is the shared contract of Admin, the Rust core and the Link apps (
 
 - On a new Station, **the first device accepted** by the installer (installer token) or in Admin. Accepted from the tray icon, it is only added, and the next one doesn't benefit: granting this right takes Admin or the installer.
 - The setup account starts as an added device.
-- Later devices: in Admin (“Link devices” › “Trusted devices”), or from a trusted device, **on the computer's network**. That device can also give up its own right. Removing someone else's right, or opening a shared account, is done in Admin.
+- Later devices: in Admin (“Access”), or from a trusted device, **on the computer's network**. That device can also give up its own right. Removing someone else's right, or opening a shared account, is done in Admin.
 - A device added with an invitation can't become trusted: add it with a code, and it no longer depends on the invitation.
 - A device added again (reinstalled) starts over as an added device.
 
@@ -52,7 +52,7 @@ The first time this version starts, each existing account gets a role, written t
 - the others: `legacy`. They keep what they could do, nothing more;
 - when in doubt (an invitation whose account can't be found, and an account without a device): `added`.
 
-Admin then asks which ones to keep as trusted: a notice on every page, and the list under “Link devices”, with nothing checked. Those left unchecked become added devices.
+Admin then asks which ones to keep as trusted: a notice on every page, and the list under “Access”, with nothing checked. Those left unchecked become added devices.
 
 ## What the app reads
 

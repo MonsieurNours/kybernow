@@ -13,6 +13,7 @@ import androidx.tvprovider.media.tv.Channel
 import androidx.tvprovider.media.tv.ChannelLogoUtils
 import androidx.tvprovider.media.tv.TvContractCompat
 import android.media.tv.TvContract.PreviewPrograms
+import fr.leslignesclaires.kybernow.BuildConfig
 import fr.leslignesclaires.kybernow.KyberNowApp
 import fr.leslignesclaires.kybernow.R
 import fr.leslignesclaires.kybernow.core.FormFactor
@@ -50,7 +51,7 @@ object TvChannel {
             val channel = Channel.Builder()
                 .setType(TvContractCompat.Channels.TYPE_PREVIEW)
                 .setDisplayName(context.getString(R.string.tv_channel))
-                .setAppLinkIntentUri("kybernow://home".toUri())
+                .setAppLinkIntentUri("${BuildConfig.LINK}://home".toUri())
                 .build()
             val uri = resolver.insert(TvContractCompat.Channels.CONTENT_URI, channel.toContentValues()) ?: return
             channelId = ContentUris.parseId(uri)
@@ -77,7 +78,7 @@ object TvChannel {
                 // Rien de technique sur l'accueil (docs/link-ui.md, « Principes ») : le nom seul, plus le système ni la carte graphique.
                 put(PreviewPrograms.COLUMN_POSTER_ART_URI, poster.toString())
                 put(PreviewPrograms.COLUMN_POSTER_ART_ASPECT_RATIO, ASPECT_RATIO_16_9)
-                put(PreviewPrograms.COLUMN_INTENT_URI, "kybernow://connect/${h.id}")
+                put(PreviewPrograms.COLUMN_INTENT_URI, "${BuildConfig.LINK}://connect/${h.id}")
                 put(PreviewPrograms.COLUMN_INTERNAL_PROVIDER_ID, h.id)
             }
             resolver.insert(PreviewPrograms.CONTENT_URI, values)

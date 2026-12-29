@@ -63,7 +63,7 @@ pub fn kyber_plist() -> Option<&'static Path> {
 }
 
 /// Cet exécutable est dans une app (`….app/Contents/MacOS/`), pas dans un dossier de compilation.
-fn in_app(exe: &Path) -> bool {
+pub fn in_app(exe: &Path) -> bool {
     exe.parent().is_some_and(|d| d.ends_with("Contents/MacOS")) && exe.ancestors().any(|d| d.extension().is_some_and(|e| e == "app"))
 }
 

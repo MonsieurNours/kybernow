@@ -155,7 +155,7 @@ fn station_info(s: &StationLive) -> StationInfo {
 /// La mémoire gardée de cet ordinateur (même JSON que celle du cœur).
 fn memory(app: &App, id: &str) -> Memory {
     let m = app.store.station_offers.get(id).cloned().unwrap_or_default();
-    Memory { snoozed_version: m.snoozed_version, snoozed_at: m.snoozed_at, checked_app_version: m.checked_app_version, checked_at: m.checked_at }
+    Memory { snoozed_version: m.snoozed_version, snoozed_at: m.snoozed_at, checked_app_version: m.checked_app_version, checked_at: m.checked_at, ..Memory::default() }
 }
 
 fn to_store(m: &Memory) -> StationMemory {
