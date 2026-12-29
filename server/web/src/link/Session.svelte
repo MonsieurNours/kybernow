@@ -504,7 +504,7 @@
     }
     // Tout clic ou toute touche est un geste : le son peut y reprendre.
     const gesture = () => void s.controls.soundGesture()
-    const leave = () => s.leavePage()
+    const closing = () => s.leavePage()
     // Onglet qui passe en arrière-plan : un signal tout de suite, et le débit plafonné jusqu'au retour.
     const visibility = () => {
       if (document.visibilityState === 'hidden' && s.heartbeat.running) s.heartbeat.now()
@@ -524,7 +524,7 @@
       [window, 'pointerdown', gesture],
       [window, 'keydown', gesture],
       [window, 'keydown', watchHardware as EventListener, true],
-      [window, 'pagehide', leave],
+      [window, 'pagehide', closing],
       [window, 'pointerdown', closeAnchored],
       [window, 'keydown', closeAnchored],
       [document, 'visibilitychange', visibility],
