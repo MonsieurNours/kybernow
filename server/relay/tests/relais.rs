@@ -1565,7 +1565,7 @@ async fn l_ecran_dans_un_navigateur_par_la_connexion_de_controle() {
         station.joined().await;
         let id = station.id().to_string();
         assert_eq!(accounts.stations.screen(&id), None, "elle n'a rien dit");
-        let say = |state: &str| station.agent.admin_status(AdminInfo { tls_ready: true, screen: Some(ScreenStatus { open: "ready".into(), state: state.into(), since: Some(5), until: None }), ..AdminInfo::default() });
+        let say = |state: &str| station.agent.admin_status(AdminInfo { tls_ready: true, screen: Some(ScreenStatus { open: "ready".into(), state: state.into(), since: Some(5), until: None, accounts: None }), ..AdminInfo::default() });
         let said = |state: &'static str| {
             let (accounts, id) = (accounts.clone(), id.clone());
             async move {

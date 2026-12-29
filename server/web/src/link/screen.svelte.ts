@@ -35,6 +35,8 @@ export interface ScreenInfo {
   rights: string[]
   occupant: Occupant | null
   share_open: boolean
+  /** Depuis quand la personne n'a rien touché (secondes). */
+  idle?: number
 }
 
 /** La session d'écran est finie : pourquoi (`code`), en clair, et « Vos ordinateurs » chez le relais. */
@@ -103,8 +105,9 @@ export class ScreenRest {
   private heartbeat: Heartbeat
   private stopWatching: () => void
 
-  constructor(onResult: (r: HeartbeatResult) => void) {
-    this.presence.imageShown()
+  /** `idle` : depuis quand rien n'a été touché, en millisecondes, d'après la Station. Recharger n'est pas un geste. */
+  constructor(onResult: (r: HeartbeatResult) => void, idle: number) {
+    this.presence.since(idle)
     this.heartbeat = new Heartbeat(onResult, 5000, screenTarget())
     this.stopWatching = watchPresence(this.presence, () => [])
   }
@@ -114,6 +117,11 @@ export class ScreenRest {
     if (!this.heartbeat.running || performance.now() - this.told < 1000) return
     this.told = performance.now()
     this.heartbeat.idle(this.presence.idle(), null)
+  }
+
+  /** Depuis quand rien n'a été touché dans cette page. */
+  idle() {
+    return this.presence.idle()
   }
 
   on() {
@@ -155,8 +163,8 @@ export class ScreenSession {
     this.info = info
   }
 
-  /** « Regarder », pendant que quelqu'un s'en sert : « Ouvrir le bureau » le permet aussi. */
-  readonly canWatch = $derived.by(() => this.info.rights.some((r) => r === 'view' || r === 'session'))
+  /** « Regarder », pendant que quelqu'un s'en sert : « Ouvrir le bureau » le permet aussi. Jamais un ordinateur prêté. */
+  readonly canWatch = $derived.by(() => !this.occupant?.lent && this.info.rights.some((r) => r === 'view' || r === 'session'))
 
   /** Une place : la session d'écran donne signe à part de celle de l'invité, et la rend en partant. */
   seat() {

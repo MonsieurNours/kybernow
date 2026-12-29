@@ -84,7 +84,14 @@
   /** Relit la session d'écran. Faux : elle est finie. */
   async function readScreen(): Promise<boolean> {
     try {
-      screen = await screenApi.session()
+      const info = await screenApi.session()
+      if (info)
+        rest ??= new ScreenRest((r) => {
+          if (r.status !== 401 || !resting) return
+          if (s?.screen) s.screen.onBeat(r)
+          else void readScreen().catch(() => {})
+        }, (info.idle ?? 0) * 1000)
+      screen = info
       if (!screen) {
         screenEnd = { code: 'ended', again: null }
         screenText = t('cristal.fromRelay.over')
@@ -103,13 +110,8 @@
   let rest: ScreenRest | null = null
   const resting = $derived(!!screen && (!(desk || seat) || s?.phase === 'waiting' || (s?.phase === 'ended' && !s.screen?.over)))
   $effect(() => {
-    if (!resting) return rest?.off()
-    rest ??= new ScreenRest((r) => {
-      if (r.status !== 401 || !resting) return
-      if (s?.screen) s.screen.onBeat(r)
-      else void readScreen().catch(() => {})
-    })
-    rest.on()
+    if (resting) rest?.on()
+    else rest?.off()
   })
   $effect(() => {
     if (screen && !desk && !seat && !screenBusy) return untrack(() => poll(readScreen, 8000, { immediate: false }))
@@ -263,7 +265,7 @@
 {#if guest || borrowing || desk || seat || (inSession && session?.authenticated)}
   {#await readSession() then { default: Session }}
     {#if (desk || seat) && screen}
-      <Session hostname={screen.computer ?? t('web.app.thisComputer')} bind:prefs guest={seat} {screen} platform={session?.platform} onEnd={leftScreen} />
+      <Session hostname={screen.computer ?? t('web.app.thisComputer')} bind:prefs guest={seat} {screen} idle={() => rest?.idle() ?? 0} platform={session?.platform} onEnd={leftScreen} />
     {:else if guest}
       <Session hostname={guest.join.computer} bind:prefs {guest} onEnd={endGuest} />
     {:else if borrowing}

@@ -462,6 +462,12 @@ pub fn has_keys(s: &AppState) -> bool {
     s.screens.keys.any(&s.accounts.remote_keys.all_ids())
 }
 
+/// Les comptes dont une clé confirmée ouvre l'écran, pour le nom du moment.
+fn key_accounts(s: &AppState) -> Vec<String> {
+    let Some(rp) = remote_keys::e2e_name(s) else { return Vec::new() };
+    s.screens.keys.accounts(&rp, &s.accounts.remote_keys.ids(&rp))
+}
+
 /// L'écran a-t-il besoin du certificat de bout en bout ?
 pub fn needs_certificate(s: &AppState) -> bool {
     has_keys(s) || s.screens.certificate_asked.lock().unwrap().is_some_and(|t| t.elapsed() < CERTIFICATE_ASKED)
@@ -500,7 +506,7 @@ pub fn status(s: &AppState) -> ScreenStatus {
         Some(o) => ("busy", Some(o.since), None),
         None => ("free", None, None),
     };
-    ScreenStatus { open: open.into(), state: state.into(), since, until }
+    ScreenStatus { open: open.into(), state: state.into(), since, until, accounts: Some(key_accounts(s)) }
 }
 
 // --- Qui s'en sert -------------------------------------------------------------------
@@ -1198,7 +1204,7 @@ pub async fn session(State(s): State<AppState>, me: Option<axum::Extension<Me>>,
         Ok(me) => me,
         Err(r) => return r,
     };
-    let left = s.screens.with(&me.id, |x| LONGEST.saturating_sub(x.opened.elapsed()).as_secs()).unwrap_or(0);
+    let (left, idle) = s.screens.with(&me.id, |x| (LONGEST.saturating_sub(x.opened.elapsed()).as_secs(), x.touched.elapsed().as_secs())).unwrap_or_default();
     let body = json!({
         "computer": crate::system::computer_name(),
         "person": me.person,
@@ -1208,6 +1214,8 @@ pub async fn session(State(s): State<AppState>, me: Option<axum::Extension<Me>>,
         "share_open": s.share.is_open(),
         "left": left,
         "idle_after": IDLE.as_secs(),
+        // Depuis quand la personne n'a rien touché : la page rechargée repart de là.
+        "idle": idle,
     });
     (no_store(), Json(body)).into_response()
 }

@@ -2,7 +2,7 @@
 
 English · [Français](relais-public-0-90.md)
 
-The steps for 0.90 day, backup and rollback included. **Nothing happens without the author's agreement, on that day.** Run the commands in the relay's folder, the one with `docker-compose.yml`. A relay installed elsewhere can follow the same steps.
+The steps for 0.90 day, backup and rollback included. **Nothing happens without the author's agreement, on that day.** Run the commands in the relay's folder, the one with `docker-compose.yml`. `--no-build`: a missing image gives an error instead of a build on the machine. A relay installed elsewhere can follow the same steps.
 
 ## What to know first
 
@@ -16,8 +16,9 @@ The steps for 0.90 day, backup and rollback included. **Nothing happens without 
 ```sh
 grep ^RELAY_IMAGE .env                       # what is set today
 cp -p .env .env.avant-0.90
+docker pull ghcr.io/monsieurnours/kybernow-relay:0.13.5   # first: it will also be used to go back
 # set in .env: RELAY_IMAGE=ghcr.io/monsieurnours/kybernow-relay:0.13.5
-docker compose up -d                          # no service name: updater must be recreated too
+docker compose up -d --no-build               # no service name: updater must be recreated too
 docker inspect kybernow-relay-updater-1 --format '{{range .Config.Env}}{{println .}}{{end}}' | grep ^RELAY_IMAGE
 ```
 
@@ -56,14 +57,14 @@ The archive holds the database **and** the keys (`secret.key`, `signing.key`): o
 **Read it back before going on**, in a folder of its own:
 
 ```sh
-mkdir -p /tmp/relais-verif && tar -C /tmp/relais-verif -xzf "backups/data-avant-0.90-$QUAND.tar.gz" --no-same-owner
-python3 - <<'PY'
-import sqlite3
-c = sqlite3.connect('/tmp/relais-verif/data/accounts.db')
+VERIF=$(mktemp -d) && tar -C "$VERIF" -xzf "backups/data-avant-0.90-$QUAND.tar.gz" --no-same-owner
+python3 - "$VERIF" <<'PY'
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1] + '/data/accounts.db')
 print(c.execute('PRAGMA integrity_check').fetchone(), c.execute('SELECT MAX(version) FROM migrations').fetchone())
 print(c.execute('SELECT COUNT(*), MAX(id) FROM accounts').fetchone(), c.execute('SELECT COUNT(*) FROM stations').fetchone())
 PY
-rm -rf /tmp/relais-verif
+rm -rf "$VERIF"
 ```
 
 Expected: `('ok',) (14,)`. Write down the numbers of accounts and computers. Anything but `ok`: `docker compose start relay`, and stop there.
@@ -72,7 +73,7 @@ Expected: `('ok',) (14,)`. Write down the numbers of accounts and computers. Any
 
 ```sh
 # set in .env: RELAY_IMAGE=ghcr.io/monsieurnours/kybernow-relay:0.90.0
-docker compose up -d                          # no service name; the interruption ends here
+docker compose up -d --no-build               # no service name; the interruption ends here
 docker compose ps                             # relay: healthy
 docker compose logs --since 5m relay
 ```
@@ -92,7 +93,7 @@ If one of the first five fails: roll back (step 6), and investigate afterwards.
 7. “Forgotten password” on your own account: the email arrives.
 8. `/gestion`: the connected computers climb back to the earlier number within a few minutes.
 
-Read the log again after an hour, then the next day. Keep the image pinned for two days. Then, if all is well, set `RELAY_IMAGE=ghcr.io/monsieurnours/kybernow-relay:latest` again, then `docker compose up -d`.
+Read the log again after an hour, then the next day. Keep the image pinned for two days. Then, if all is well, set `RELAY_IMAGE=ghcr.io/monsieurnours/kybernow-relay:latest` again, then `docker compose up -d --no-build`.
 
 ## 6. Going back to 0.13.5
 
@@ -102,7 +103,7 @@ Nothing that happened since is lost.
 
 ```sh
 # set in .env: RELAY_IMAGE=ghcr.io/monsieurnours/kybernow-relay:0.13.5
-docker compose up -d
+docker compose up -d --no-build
 docker compose exec relay kybernow-relay --version
 ```
 
@@ -118,24 +119,48 @@ Going back to 0.90 afterwards takes nothing more: the tables stayed.
 
 ### With the backup (damaged database only)
 
-Everything after the backup is lost: accounts, access, devices. And accounts erased since then come back: note which ones first, if the database can still be read.
+**Restart on 0.90, not on 0.13.5.** 0.13.5 would give new accounts numbers the Stations already know, and therefore someone else's identity. If 0.13.5 is really needed, close sign-ups first: an empty `SMTP_HOST=` in `.env`, and no `accounts add` or SSO until 0.90 is back.
+
+Everything after the backup is lost, and what had been **removed since then comes back**:
+
+- erased accounts;
+- removed rights, members who left a team, cancelled access links;
+- suspended accounts, open again;
+- old passwords, the earlier two-step verification;
+- signed-out devices and sessions.
+
+If the damaged database can still be read, write these changes down first: they are in its log (`audit`, `org_log`). Then:
 
 ```sh
 docker compose stop updater relay
 mv data "data.abimee-$(date +%Y%m%d-%H%M%S)"
 docker run --rm --network none -v "$PWD:/r" alpine tar -C /r -xzf "/r/backups/data-avant-0.90-<date>.tar.gz"
-ls -ln data                                   # everything owned by 65532
-# set the image you want in .env, 0.13.5 or 0.90.0
-docker compose up -d
 ```
 
-- **Erase again** the accounts that had been erased since the backup: `docker compose exec relay kybernow-relay comptes supprimer <address> --oui`.
-- **Account numbers**: a backup taken before 0.90 has no `account_top`. Reopened by 0.90, new numbers start a million further, and none is used twice. A backup taken **on** 0.90, however, has forgotten the numbers given after it. Before restarting, with the relay stopped:
+**Before restarting**, close every session and skip the numbers already given: everyone will sign in again, in the apps and in the browser.
 
 ```sh
-sudo python3 -c "import sqlite3; c = sqlite3.connect('data/accounts.db'); c.execute('UPDATE account_top SET top = top + 1000000'); c.commit()"
+sudo python3 - <<'PY'
+import sqlite3
+c = sqlite3.connect('data/accounts.db')
+for t in ('sessions', 'trusted_browsers', 'email_tokens', 'device_codes', 'devices'):
+    c.execute(f'DELETE FROM {t}')
+if c.execute("SELECT 1 FROM sqlite_master WHERE name = 'account_top'").fetchone():
+    c.execute('UPDATE account_top SET top = top + 1000000')
+c.commit()
+PY
 sudo chown -R 65532:65532 data
 ```
+
+A backup from before 0.90 has no `account_top`: 0.90 sets it by itself at startup, a million further.
+
+```sh
+ls -ln data                                   # everything owned by 65532
+# set in .env: RELAY_IMAGE=ghcr.io/monsieurnours/kybernow-relay:0.90.0
+docker compose up -d --no-build
+```
+
+Then redo what came back: erase (`docker compose exec relay kybernow-relay comptes supprimer <address> --oui`), suspend (`… comptes suspendre <address>`), remove the rights. Tell the people whose password had changed.
 
 Never mix a database and keys from different dates: every account's two-step verification would be lost.
 
