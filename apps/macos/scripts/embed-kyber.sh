@@ -21,10 +21,10 @@ IDENTITY="${EXPANDED_CODE_SIGN_IDENTITY:--}"
 # exigés par la notarisation. Développement : signature locale, plus rapide.
 if [ "${ENABLE_HARDENED_RUNTIME:-NO}" = YES ]; then
     SIGN_FLAGS=(--options runtime --timestamp)
-    MODE="$IDENTITY runtime @rpath, app comprise"
+    MODE="$IDENTITY runtime @rpath, app comprise, neutre"
 else
     SIGN_FLAGS=(--timestamp=none)
-    MODE="$IDENTITY @rpath, app comprise"
+    MODE="$IDENTITY @rpath, app comprise, neutre"
 fi
 
 # Modules de VLC jamais embarqués : diffusion RTP, flux adaptatif (HLS, DASH) et TLS. Link ne s'en
@@ -65,6 +65,8 @@ if [ -n "$CHANGED" ]; then
         fi
         echo "$said" | grep -v "invalidate the code signature" >&2 || true
     done)
+    # Puis les messages d'erreur du code compilé, avant la signature.
+    (cd "$STAGE" && echo "$CHANGED" | tr '\n' '\0' | xargs -0 "$SRCROOT/../../scripts/chemins-neutres.py")
     (cd "$STAGE" && echo "$CHANGED" | while read -r f; do
         [ -f "$f" ] && [ ! -L "$f" ] || continue
         ref=$(stat -f %m "$SRC/$f")
