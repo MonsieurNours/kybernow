@@ -301,7 +301,7 @@ mod windows {
     use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint};
     use windows_sys::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData};
     use windows_sys::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetForegroundWindow, GetSystemMetrics, HWND_TOPMOST, SM_CXSMICON, SWP_NOACTIVATE, SetWindowPos};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetForegroundWindow, HWND_TOPMOST, SWP_NOACTIVATE, SetWindowPos};
 
     use super::*;
 
@@ -345,8 +345,7 @@ mod windows {
             let px = |v: f64| (v * self.window.scale_factor()).round() as i32;
             let (w, all) = (px(SHADOW + WIDTH + GAP), work.bottom - work.top);
             let h = px(SHADOW + self.height.max(120.0) + GAP).min(all);
-            let x = if edge == "left" { work.left } else { work.right - w };
-            let y = if edge == "top" { work.top } else { work.bottom - h };
+            let (x, y) = crate::place::corner(edge, [work.left, work.top, work.right, work.bottom], (w, h));
             unsafe { SetWindowPos(self.hwnd(), HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE) };
             self.eval(&format!("document.documentElement.dataset.edge = {:?}", edge));
         }
@@ -414,11 +413,6 @@ mod windows {
             unsafe { menu.show_context_menu_for_hwnd(self.window.hwnd(), position) };
         }
 
-        /// Les pixels d'une petite icône à l'échelle de l'écran.
-        pub fn icon_size(&self) -> u32 {
-            (unsafe { GetSystemMetrics(SM_CXSMICON) }.max(16) as u32).min(64)
-        }
-
         pub fn copy(&self, text: &str) {
             const CF_UNICODETEXT: u32 = 13;
             let data = crate::wide(text);
@@ -450,15 +444,7 @@ mod windows {
             info
         };
         let (all, work) = (info.rcMonitor, info.rcWork);
-        let edge = if work.top > all.top {
-            "top"
-        } else if work.left > all.left {
-            "left"
-        } else if work.right < all.right {
-            "right"
-        } else {
-            "bottom"
-        };
-        Anchor { icon, work, edge }
+        let sides = |r: RECT| [r.left, r.top, r.right, r.bottom];
+        Anchor { icon, work, edge: crate::place::edge(sides(all), sides(work)) }
     }
 }

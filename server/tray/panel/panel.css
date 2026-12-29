@@ -145,5 +145,6 @@ button.row:hover:not([aria-disabled]) { background: color-mix(in srgb, var(--kn-
   .toggle[aria-checked='true'] i { background: HighlightText; forced-color-adjust: none; }
   .bar { border: 1px solid; } .bar i { background: Highlight; }
   .dot, .recording i { forced-color-adjust: none; }
-  .row[aria-disabled], [aria-disabled] { color: GrayText; }
+  .row > .icon:nth-child(n) { color: CanvasText; }
+  .row[aria-disabled], .row[aria-disabled] > .icon:nth-child(n), [aria-disabled] { color: GrayText; }
 }

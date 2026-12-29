@@ -49,7 +49,11 @@ pub fn first_launch() -> bool {
     (waiting || never) && ui.is_file() && Command::new(ui).spawn().is_ok()
 }
 
-/// La couleur d'une icône symbolique est l'affaire du bureau.
+/// La taille et la couleur d'une icône symbolique sont l'affaire du bureau.
+pub fn icon_size() -> u32 {
+    0
+}
+
 pub fn light_bar() -> bool {
     false
 }
