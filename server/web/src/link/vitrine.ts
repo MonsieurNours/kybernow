@@ -13,7 +13,7 @@ export async function prepare(q: URLSearchParams): Promise<() => Promise<void>> 
   Object.defineProperty(navigator, 'languages', { value: [lang === 'fr' ? 'fr-FR' : 'en-GB'] })
   Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36' })
   localStorage.clear()
-  setLangChoice('auto')
+  await setLangChoice('auto')
   setAppearance(q.get('theme') === 'clair' ? 'light' : 'dark')
   const low = !!q.get('vitrine')?.endsWith('.bas')
   const id = (q.get('vitrine') ?? '').replace(/\.bas$/, '')

@@ -32,10 +32,12 @@ Admin est la page de réglage de la Station, dans le navigateur. Ses écrans sui
 | Système : journaux, niveau de détail | Dépannage, « Journal » | `#/depannage/journal` |
 | Système : encodeur, capture, PyroWave, débit minimum, port, fichier | Dépannage, « Réglages avancés » | `#/depannage/avance` |
 
-Les anciennes adresses (`#/appareils`, `#/compte`, `#/utilisateurs`, `#/systeme/maj`…) ouvrent la page qui les a reprises.
+Toutes les anciennes adresses, onglets compris (`#/appareils`, `#/image-son/son`, `#/settings`…), ouvrent la page qui les a reprises (`routes.ts`).
 
 ## Ce que la page garantit
 
+- **« Accepter » vise l'appareil montré** : une carte par demande, avec son code, son système, son adresse et le temps qui lui reste. Une demande garde sa place tant qu'elle vit ; un clic au moment où une autre prend sa place ne compte pas. Un nouveau code est une nouvelle demande, à accepter à nouveau. L'étape des droits ne s'ouvre qu'après avoir comparé le code.
+- **Une Station figée se voit** : une lecture attend 15 s au plus (l'état, 5 s), une écriture 90 s, puis « La Station ne répond pas ».
 - **Une question se pose sur place**, sous la commande, jamais dans une fenêtre du navigateur (`Confirm.svelte`).
 - **Une Station plus ancienne ou plus récente** : une partie absente de la réponse d'Admin ne se montre pas. Aucune route n'a changé ; `POST /api/login` ajoute `left` (essais restants) et `seconds` (attente) à son refus.
 - **Aucun droit ne change** : la Station décide et vérifie, la page montre sa réponse.
@@ -45,6 +47,6 @@ Les anciennes adresses (`#/appareils`, `#/compte`, `#/utilisateurs`, `#/systeme/
 
 ## Le code
 
-`server/web/src/admin` : une page par fichier, `nav.svelte.ts` (adresses), `data.svelte.ts` (ce qui vient d'Admin, relu tant que la page est visible), `look.ts` (ce qu'on écrit d'un appareil ou d'un moment), `admin.css` (les pages des maquettes). Composants communs : `apps/cristal`. Textes : `apps/core/src/i18n/ecrans/admin.*.json`, et `cristal` dans `server/web/src/lib/i18n` pour ce que les maquettes ne montrent pas.
+`server/web/src/admin` : une page par fichier, `routes.ts` (adresses), `nav.svelte.ts` (la page suit l'adresse), `data.svelte.ts` (ce qui vient d'Admin, relu tant que la page est visible), `look.ts` (ce qu'on écrit d'un appareil ou d'un moment), `admin.css` (les pages des maquettes). Composants communs : `apps/cristal`. Textes : `apps/core/src/i18n/ecrans/admin.*.json`, et `cristal` dans `server/web/src/lib/i18n` pour ce que les maquettes ne montrent pas.
 
-Comparer aux maquettes : `cd tests/maquettes && node banc.mjs essaie admin`. La vitrine (`vitrine.ts`, `vitrine-scenes.ts`) donne aux vraies pages de fausses réponses ; elle n'est jamais livrée.
+Ce que les pages garantissent, joué dans Chrome : `node server/web/tests/comportement.mjs`. Comparer aux maquettes : `cd tests/maquettes && node banc.mjs essaie admin`. La vitrine (`vitrine.ts`, `vitrine-scenes.ts`) donne aux vraies pages de fausses réponses ; elle n'est jamais livrée.

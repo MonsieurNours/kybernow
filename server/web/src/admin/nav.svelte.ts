@@ -1,47 +1,12 @@
-// Les pages d'Admin et leurs adresses (`#/acces/ajouter/code`). Le navigateur garde l'historique ; une page en
+// La page à l'écran suit l'adresse (routes.ts). Le navigateur garde l'historique ; une page en
 // remplace une autre dans le sens de la barre (docs/mouvement.md, « Passer »).
 import { flushSync } from 'svelte'
 import { swap } from '../../../../brand/v3/produits/web/mouvement.js'
+import { resolve, SPACES, spaceOf } from './routes'
 
-export type Space = 'home' | 'access' | 'network' | 'security' | 'help'
-export const SPACES: { id: Space; path: string }[] = [
-  { id: 'home', path: '' },
-  { id: 'access', path: 'acces' },
-  { id: 'network', path: 'reseau' },
-  { id: 'security', path: 'securite' },
-  { id: 'help', path: 'depannage' },
-]
+export { SPACES, spaceOf, type Space } from './routes'
 
-/** Adresses des versions précédentes, qui peuvent rester en favori ou dans un guide. */
-const LEGACY: Record<string, string> = {
-  ensemble: '',
-  dashboard: '',
-  appareils: 'acces',
-  devices: 'acces',
-  'acces/appareils': 'acces',
-  'acces/comptes': 'acces/utilisateurs',
-  compte: 'acces/compte',
-  utilisateurs: 'acces/utilisateurs',
-  users: 'acces/utilisateurs',
-  pret: 'acces/pret',
-  'image-son': 'depannage/image',
-  enregistrements: 'depannage/videos',
-  systeme: 'depannage',
-  'systeme/maj': 'depannage/ordinateur',
-  'systeme/serveur': 'depannage/ordinateur',
-  'systeme/journaux': 'depannage/journal',
-  'systeme/avance': 'depannage/avance',
-  'hors-de-chez-vous': 'reseau',
-}
-
-const clean = (hash: string) => {
-  const p = hash.replace(/^#?\/?/, '').replace(/\/$/, '')
-  return LEGACY[p] ?? p
-}
-
-export const nav = $state({ path: clean(location.hash) })
-/** L'espace allumé dans la barre. `evenements` et `partage` sont des pages de l'accueil. */
-export const spaceOf = (path: string): Space => (path === '' || path === 'evenements' || path === 'partage' ? 'home' : (SPACES.find((s) => s.path && s.path === path.split('/')[0])?.id ?? 'help'))
+export const nav = $state({ path: resolve(location.hash).path })
 
 export const href = (path: string) => `#/${path}`
 export const go = (path: string) => {
@@ -50,11 +15,19 @@ export const go = (path: string) => {
 
 const depth = (p: string) => SPACES.findIndex((s) => s.id === spaceOf(p)) * 10 + p.split('/').length
 
+/** Une ancienne adresse d'onglet : son sujet, dans la page qui les réunit, une fois la page lue. */
+function reveal(section: string, tries = 40) {
+  if (!section) return
+  const el = document.getElementById(section)
+  if (el) el.scrollIntoView({ block: 'start' })
+  else if (tries) setTimeout(() => reveal(section, tries - 1), 50)
+}
+
 /** À appeler une fois : suit l'adresse et joue le passage dans `main()`. */
 export function follow(main: () => HTMLElement | null | undefined): () => void {
   const change = () => {
-    const next = clean(location.hash)
-    if (next === nav.path) return
+    const { path: next, section } = resolve(location.hash)
+    if (next === nav.path) return reveal(section)
     const direction = depth(next) < depth(nav.path) ? -1 : 1
     const show = () => flushSync(() => (nav.path = next))
     const el = main()
@@ -67,8 +40,11 @@ export function follow(main: () => HTMLElement | null | undefined): () => void {
       title.tabIndex = -1
       title.focus({ preventScroll: true })
     }
+    reveal(section)
   }
-  nav.path = clean(location.hash)
+  const now = resolve(location.hash)
+  nav.path = now.path
+  reveal(now.section)
   window.addEventListener('hashchange', change)
   return () => window.removeEventListener('hashchange', change)
 }

@@ -1,20 +1,19 @@
 <!-- Ajouter un appareil : chez vous, on compare un code ; ailleurs, on prépare une invitation (docs/invitations.md). -->
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { Button, Choice, CodeTiles, Icon } from '$cristal'
+  import { Button, Choice, CodeTiles, Dot, Icon } from '$cristal'
   import { BlockThumb } from '$cristal/thumb'
   import crystal from '../../../../brand/v3/produits/plongee/images/m-deux-spectre.webp?url'
   import { api, type InviteShown, type PairRequest } from '../lib/api'
   import { copyText, dayOf } from '../lib/format'
-  import { t } from '../lib/i18n/index.svelte'
+  import { list, t, tn } from '../lib/i18n/index.svelte'
   import { poll } from '../lib/poll'
   import { app, errorText, notify } from '../lib/store.svelte'
   import { data, put, read, watch } from './data.svelte'
   import FormField from './FormField.svelte'
   import { session } from './live.svelte'
-  import { family, short } from './look'
   import { go, href } from './nav.svelte'
-  import { accept, refuse } from './pairing.svelte'
+  import { accept, refuse, requestLine, steady, waiting } from './pairing.svelte'
   import Qr from './Qr.svelte'
   import { a } from './text'
   import Title from './Title.svelte'
@@ -23,27 +22,28 @@
   let { step }: { step: string } = $props()
 
   const computer = $derived(app.status?.hostname ?? t('app.host.thisComputer'))
-  const request = $derived<PairRequest | null>(app.status?.pair_requests?.[0] ?? null)
-  /** L'appareil dont on a comparé le code : celui-là, même si un autre demande entre-temps. */
+  const requests = $derived(waiting(app.status?.pair_requests))
+  /** L'appareil dont on a comparé le code : celui-là, même si un autre demande entre-temps. Ne vaut que pour l'étape qui suit. */
   let compared = $state<PairRequest | null>(null)
   let role = $state<'added' | 'trusted'>('added')
   let busy = $state(false)
 
-  // Une adresse ouverte sans demande : rien à décider, on revient au code.
+  // Sans code comparé (adresse ouverte directement, retour en avant), rien à décider : on revient au code.
   $effect(() => {
-    if (step === 'role' && !compared) compared = request
-    if (step === 'role' && !compared && app.status) go('acces/ajouter/code')
+    if (step !== 'role') compared = null
+    else if (!compared) go('acces/ajouter/code')
   })
 
-  function match() {
-    compared = request
+  function match(r: PairRequest) {
+    if (!steady()) return
+    compared = r
     role = 'added'
     go('acces/ajouter/role')
   }
-  async function notMine() {
-    if (!request) return
+  async function notMine(r: PairRequest) {
+    if (!steady()) return
     busy = true
-    await refuse(request)
+    await refuse(r)
     busy = false
   }
   async function add(e: SubmitEvent) {
@@ -120,17 +120,23 @@
         <li><i>2</i><span><b>{a('addDevice.choose', { ordinateur: computer })}</b></span></li>
         <li><i>3</i><span><b>{a('addDevice.compareTheCode')}</b><small>{a('addDevice.theSameCodeMustAppear')}</small></span></li>
       </ol>
-      <section class="kn-slab w-secu" aria-live="polite">
-        {#if request}
-          <h2>{a('addDevice.isAskingForAccess', { appareil: request.name })}</h2>
-          <p class="kn-second">{a('addDevice.onYourNetworkAgo', { modele: family(request) || request.name, duree: short(session.now - (request.expires_at - 300)) })}</p>
-          <CodeTiles code="{request.code.slice(0, 3)} {request.code.slice(3)}" />
-          <div class="act"><Button kind="primary" disabled={busy} onclick={match}>{a('addDevice.theCodesMatch')}</Button><Button disabled={busy} onclick={notMine}>{a('addDevice.thisIsntMyDevice')}</Button></div>
+      <div class="w-dems">
+        <p class="kn-sr" role="status">{list(requests.map((r) => a('addDevice.isAskingForAccess', { appareil: r.name })))}</p>
+        {#if requests.length > 1}<p class="a-nb"><Dot state="waiting" />{tn('cristal.requests', requests.length)}</p>{/if}
+        {#each requests as r (r.id)}
+          <section class="kn-slab w-secu" aria-labelledby="t-{r.id}">
+            <h2 id="t-{r.id}">{a('addDevice.isAskingForAccess', { appareil: r.name })}</h2>
+            <p class="kn-second a-de">{requestLine(r, session.now)}</p>
+            <CodeTiles code="{r.code.slice(0, 3)} {r.code.slice(3)}" />
+            <div class="act"><Button kind="primary" disabled={busy} onclick={() => match(r)}>{a('addDevice.theCodesMatch')}</Button><Button disabled={busy} onclick={() => notMine(r)}>{a('addDevice.thisIsntMyDevice')}</Button></div>
+          </section>
         {:else}
-          <h2>{t('cristal.add.waiting')}</h2>
-          <p class="kn-second">{t('cristal.add.waitingText')}</p>
-        {/if}
-      </section>
+          <section class="kn-slab w-secu">
+            <h2>{t('cristal.add.waiting')}</h2>
+            <p class="kn-second">{t('cristal.add.waitingText')}</p>
+          </section>
+        {/each}
+      </div>
     </div>
     <p class="w-autre"><b>{a('addDevice.doesntItShowUp')}</b><Button kind="bare" size="small" icon="code" href={href('acces/ajouter/lien')}>{a('addDevice.useAQrCodeOr')}</Button></p>
   {:else if step === 'role' && compared}

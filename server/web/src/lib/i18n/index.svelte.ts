@@ -28,14 +28,19 @@ async function read(lang: Lang) {
 }
 let asked: Lang | null = null
 /** Passe à `lang` une fois ses textes là : la page ne montre jamais une clé. Le dernier choix gagne. */
-function use(lang: Lang): void {
+async function use(lang: Lang): Promise<void> {
   asked = lang
   const now = () => {
     i18n.lang = lang
     applyDocumentLang()
   }
-  if (catalogs[lang]) now()
-  else read(lang).then(() => asked === lang && now(), (e) => console.error('langue :', e))
+  if (catalogs[lang]) return now()
+  try {
+    await read(lang)
+    if (asked === lang) now()
+  } catch (e) {
+    console.error('langue :', e)
+  }
 }
 
 /** Langue du navigateur : français si sa première langue l'est, anglais sinon. */
@@ -69,15 +74,17 @@ export function setPlatform(platform: string | null | undefined) {
   i18n.platform = platform === 'macos' || platform === 'linux' ? platform : 'windows'
 }
 
-export function setLangChoice(choice: LangChoice) {
+/** Rend la main une fois la page dans cette langue. */
+export function setLangChoice(choice: LangChoice): Promise<void> {
   i18n.choice = choice
-  use(choice === 'auto' ? systemLang() : choice)
+  const done = use(choice === 'auto' ? systemLang() : choice)
   try {
     if (choice === 'auto') localStorage.removeItem(KEY)
     else localStorage.setItem(KEY, choice)
   } catch {
     // Sans stockage, le choix vaut pour cette visite.
   }
+  return done
 }
 
 /** `<html lang>` suit la langue (lecteurs d'écran, césure). */
