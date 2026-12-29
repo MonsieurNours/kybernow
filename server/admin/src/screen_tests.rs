@@ -1058,6 +1058,10 @@ async fn une_cle_pour_quelqu_un_jamais_venu() {
     // Un compte sans nom : dit ici, jamais son adresse.
     let nameless = crate::accounts::people_with(s, vec![PersonWithRight { account: "acc_x".into(), name: " ".into() }]);
     assert_eq!(nameless.iter().find(|p| p.account == "acc_x").unwrap().name, "Sans nom");
+    // Deux personnes du même nom, dont l'une seulement déjà venue : chacune son repère.
+    let twins = crate::accounts::people_with(s, vec![PersonWithRight { account: "acc_x9".into(), name: "léa martin".into() }]);
+    let label = |a: &str| twins.iter().find(|p| p.account == a).unwrap().name.clone();
+    assert_eq!((label("acc_x9"), label("acc_lea")), ("léa martin · X9".into(), "Léa Martin · LEA".into()));
 }
 
 /// Une app garde ses droits à l'icône quand son compte a aussi un navigateur.

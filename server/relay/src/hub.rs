@@ -50,10 +50,13 @@ const CLIENT_MSGS_PERIOD: Duration = Duration::from_secs(2);
 /// Les demandes d'une Station aux comptes (`attach_request`, `attach_status`, `enroll`) : 20 par
 /// minute (REL-36) ; Admin n'en envoie qu'une ou deux par connexion.
 const STATION_ACCOUNT_MSGS: u32 = 20;
-/// Ses demandes pour l'écran dans un navigateur (`screen_renew`, `screen_opened`, `people`) : 60 par
+/// Ses demandes pour l'écran dans un navigateur (`screen_renew`, `screen_opened`) : 60 par
 /// minute, à part, pour que l'une des deux familles n'épuise jamais l'autre. Une Station en envoie deux
 /// par minute, et une de plus à chaque changement.
 const STATION_SCREEN_MSGS: u32 = 60;
+/// La liste des personnes (`people`), plus longue à lire : 6 par minute, à part aussi. Admin la demande
+/// quand son hôte ajoute une clé.
+const STATION_PEOPLE_MSGS: u32 = 6;
 /// Messages en attente d'envoi vers un bout, au plus : un bout qui ne lit pas
 /// ses réponses (`pong`, `presence`…) est coupé au lieu de faire grossir la
 /// mémoire du relais.
@@ -99,6 +102,7 @@ pub struct StationPeer {
     /// Ce qu'elle dit de son écran dans un navigateur (`admin_status`) ; en mémoire seulement.
     screen: Mutex<Option<ScreenStatus>>,
     screen_msgs: Mutex<Bucket>,
+    people_msgs: Mutex<Bucket>,
 }
 
 /// Les adresses d'Admin sur le réseau données par une Station : 4 au plus, `http(s)://hôte[:port]`.
@@ -640,6 +644,7 @@ impl Hub {
             account_msgs: Mutex::new(Bucket::new(STATION_ACCOUNT_MSGS, Duration::from_secs(60), Instant::now())),
             screen: Mutex::new(None),
             screen_msgs: Mutex::new(Bucket::new(STATION_SCREEN_MSGS, Duration::from_secs(60), Instant::now())),
+            people_msgs: Mutex::new(Bucket::new(STATION_PEOPLE_MSGS, Duration::from_secs(60), Instant::now())),
         });
         let old = self.stations.lock().unwrap().insert(id.clone(), peer.clone());
         if let Some(old) = old {
@@ -784,7 +789,11 @@ impl Hub {
                 }
             }
             // L'écran dans un navigateur (docs/ouvrir-dans-le-navigateur.md).
-            Msg::ScreenRenew { req, .. } | Msg::People { req } if peer.screen_msgs.lock().unwrap().take(Instant::now()).is_err() => {
+            Msg::People { req } if peer.people_msgs.lock().unwrap().take(Instant::now()).is_err() => {
+                self.metrics.limit_hit("station_people_msgs");
+                let _ = peer.ctl.send(Msg::error(Some(req), ErrorCode::TooMany, None));
+            }
+            Msg::ScreenRenew { req, .. } if peer.screen_msgs.lock().unwrap().take(Instant::now()).is_err() => {
                 self.metrics.limit_hit("station_screen_msgs");
                 let _ = peer.ctl.send(Msg::error(Some(req), ErrorCode::TooMany, None));
             }

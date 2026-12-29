@@ -510,7 +510,7 @@ fn space(s: &mut Sheet) {
     let families = FamiliesView { orgs: vec![card("org_a", family, Kind::Family, 4, 1), card("org_b", team, Kind::Team, 6, 3)], shell: shell.clone() };
     s.both("espace.fam", &console::families(&v, &families));
     s.both("espace.famN", &console::create_org(&v, family, Some(Kind::Family), true, &shell, None));
-    let member = |i, name: &str, role, two_factor| Member { account: i, name: name.into(), email: String::new(), role, joined_at: 0, two_factor, groups: vec![] };
+    let member = |i, name: &str, role, two_factor| Member { account: i, name: name.into(), email: String::new(), role, joined_at: 0, two_factor, groups: vec![], mark: String::new() };
     let (image, sound) = (l(lang, "Image", "Picture"), l(lang, "Son", "Sound"));
     let group = |id, name: &str, members: &[&str]| Group { id, name: name.into(), members: members.iter().map(|m| (0, m.to_string())).collect() };
     let machine = |name: &str, online, closed, access: &str| OrgComputer { id: "st".into(), name: name.into(), online, access: access.into(), closed, admin: false, web: (!closed).then_some(Right::Session) };

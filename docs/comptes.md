@@ -543,6 +543,8 @@ Maquette : rangée « Inscription et connexion » de https://claude.ai/artifact/
 
 Migration 2 (lot 1b) : sur `accounts`, `webauthn_user` (identifiant WebAuthn, 32 octets aléatoires), `terms_version`, `terms_accepted_at`, `privacy_version`, `privacy_accepted_at` ; sur `passkeys`, `alg` (COSE) et `transports` ; `webauthn_used` (empreinte d'un défi déjà servi, échéance). La migration 3 est celle du lot 2 (voir « Rattachement et appareils sur le relais »).
 
+`account_top` (0.90, ajoutée sans numéro de version) : le plus grand numéro de compte jamais donné. L'identité publique d'un compte (`acc_…`) vient de son numéro : il ne sert qu'une fois, même après un effacement. Les comptes déjà là gardent leur identité ; sur une base d'avant, les nouveaux numéros repartent un million plus loin.
+
 ### Réglages (`relay.toml`, section `[accounts]`)
 
 `enabled` (coupé par défaut sur un relais auto-hébergé), `database`, `secret_key` (fichier : chiffrement des secrets TOTP et signature des cookies), `public_url`, et `[accounts.smtp]` : `host`, `port`, `starttls`, `user`, `password_file`, `from`. Sans SMTP : ni vérification par e-mail ni mot de passe oublié ; l'administrateur du relais crée les comptes (`kybernow-relay accounts add`).

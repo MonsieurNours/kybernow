@@ -492,13 +492,16 @@ pub(super) fn people_page(cx: Cx<'_>, account: &Account, station: &StationRow, n
     let mut losses: Vec<Loss> = grants.iter().map(|g| if standing.manage { loss(&cx, &viewer, &reach, &g.subject, station) } else { Loss::default() }).collect();
     // Les organisations dont il est membre : lui seul peut rouvrir l'ordinateur à elles et à leurs groupes.
     let own_orgs: Vec<super::super::orgs::Org> = acc.db().orgs_of(account.id).unwrap_or_default().into_iter().map(|(o, _)| o).collect();
+    // Deux personnes du même nom : leur repère, celui qu'Admin montre en donnant une clé.
+    let marks = if standing.manage { acc.screen_marks(&station.id) } else { Default::default() };
+    let mark = |account: i64| marks.get(&acc.public_account_id(account)).map(|m| format!(" · {m}")).unwrap_or_default();
     {
         let db = acc.db();
         let everything = |name: String, icon: &'static str, detail: String| PersonRow { grant: None, edit: Edit::No, icon, name, detail, rights: Rights::new(Right::ALL), until: None, loss: Loss::default() };
         match (station.account, station.org) {
             (Some(owner), _) => {
                 let name = if owner == account.id { account.display_name() } else { db.account(owner).ok().flatten().map(|a| a.display_name()).unwrap_or_default() };
-                rows.push(everything(name, "", cx.tr("Propriétaire : tout", "Owner: everything")));
+                rows.push(everything(name, "", format!("{}{}", cx.tr("Propriétaire : tout", "Owner: everything"), mark(owner))));
             }
             (None, Some(org)) => {
                 let org = db.org(org).ok().flatten();
@@ -519,6 +522,9 @@ pub(super) fn people_page(cx: Cx<'_>, account: &Account, station: &StationRow, n
         for (g, loss) in grants.into_iter().zip(losses.drain(..)) {
             let (_, mut icon, name, state) = subject_words(&cx, &g.subject, g.sent_at);
             let mut detail = if state.is_empty() { detail_of(&g.rights, g.expires_at, g.expired(cx.now)) } else { state };
+            if let Subject::Person { account, .. } = &g.subject {
+                detail.push_str(&mark(*account));
+            }
             let edit = match &g.subject {
                 Subject::Person { email, .. } => Edit::Person(email.clone()),
                 Subject::Invite { .. } => Edit::Invite(g.sent_at + super::super::people::INVITE_SECS),

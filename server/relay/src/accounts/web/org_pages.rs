@@ -8,6 +8,7 @@
 //! et une organisation en garde toujours un.
 
 use kybernow_tunnel::access::Right;
+use kybernow_tunnel::msg::{PersonWithRight, mark_of, tell_apart};
 use serde_json::json;
 
 use super::super::mail::Message;
@@ -104,7 +105,12 @@ fn show(cx: Cx<'_>, account: &Account, org: &Org, role: Role, tab: Tab, notice: 
         }
         group_opens.retain(|(_, names)| !names.is_empty());
         let limit = if tab == Tab::Log { 200 } else { 8 };
-        let members = db.members(org.id).unwrap_or_default();
+        let mut members = db.members(org.id).unwrap_or_default();
+        let mut named: Vec<PersonWithRight> = members.iter().map(|m| PersonWithRight { account: acc.public_account_id(m.account), name: m.name.replace('·', "-") }).collect();
+        tell_apart(&mut named);
+        for (m, n) in members.iter_mut().zip(&named) {
+            m.mark = mark_of(&n.name).unwrap_or_default().to_string();
+        }
         let groups = db.groups(org.id).unwrap_or_default();
         // « Ouvrir ce groupe » : toute la famille ou l'équipe, ses groupes de personnes, ses membres.
         let mut group_targets = vec![("org".to_string(), org.everyone(cx.lang))];

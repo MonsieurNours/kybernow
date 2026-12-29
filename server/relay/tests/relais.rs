@@ -1603,6 +1603,14 @@ async fn l_ecran_dans_un_navigateur_par_la_connexion_de_controle() {
         assert_eq!(station.checks.lock().unwrap()[0].as_deref(), Some(me.as_str()));
         assert_eq!(station.agent.screen_renew(ask("ouverture", &me)).await.unwrap()[0].token, None);
 
+        // La liste des personnes a sa limite, bien plus basse, et ne prend rien aux sessions.
+        let mut lists = 1;
+        while station.agent.people().await.is_ok() {
+            lists += 1;
+        }
+        assert_eq!(lists, 6);
+        station.agent.screen_renew(ask("ouverture", &me)).await.expect("à part");
+
         // Trop de demandes : une erreur, jamais « rien » ; et le rattachement garde les siennes.
         let mut refused = None;
         for _ in 0..80 {

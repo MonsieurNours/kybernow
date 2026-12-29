@@ -342,7 +342,7 @@ impl Store {
     /// De même, sans ce qui vient d'une organisation hors de `orgs`.
     pub fn rights_ends_within(&self, account: i64, station: &str, now: i64, orgs: Option<&[i64]>) -> Result<Vec<(Right, Option<i64>)>> {
         let orgs = orgs.map(serde_json::to_string).transpose()?;
-        let mut stmt = self.conn.prepare(&format!(
+        let mut stmt = self.conn.prepare_cached(&format!(
             "SELECT g.rights, g.expires_at, g.right_ends FROM grants g WHERE g.station = ?3 AND {LIVE} AND (
                  g.account = ?1
                  OR (g.grp IS NULL AND g.org IN (SELECT org FROM org_members WHERE account = ?1)
@@ -517,9 +517,10 @@ impl Store {
     /// La double authentification du compte : TOTP active, ou une passkey (qui la vaut) ; pas tant
     /// qu'une passkey d'avant un mot de passe refait par e-mail est attendue ([`Store::await_passkey`]).
     pub fn two_factor(&self, account: i64) -> Result<bool> {
-        let n: i64 = self.conn.query_row(
+        let n: i64 = self.conn.prepare_cached(
             "SELECT (SELECT COUNT(*) FROM totp WHERE account = ?1 AND activated_at IS NOT NULL) + (SELECT COUNT(*) FROM passkeys WHERE account = ?1)
              WHERE NOT EXISTS (SELECT 1 FROM passkey_awaited WHERE account = ?1)",
+        )?.query_row(
             [account],
             |r| r.get(0),
         ).optional()?.unwrap_or(0);
