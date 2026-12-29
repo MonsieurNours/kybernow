@@ -130,24 +130,24 @@ extension HomeHero {
 // MARK: - Dans une session
 
 extension SessionController {
-    private var desk: NearDesk { AppModel.shared.near }
+    private var desk: NearDesk? { NearDesk.shared }
     private var computerID: String { host.id.uuidString }
 
     /// « Ajouter un écran » a sa place : cet ordinateur sait le faire.
-    var canAddDisplay: Bool { !isVisitor && desk.able(host, during: true) }
+    var canAddDisplay: Bool { !isVisitor && desk?.able(host, during: true) == true }
 
     /// Un autre appareil demande quelque chose à l'ordinateur de cette session.
     var nearNotice: NoticeFacts? {
-        guard !isVisitor, let r = desk.center.request, r.computerID == computerID else { return nil }
-        return NearNotice.asks(r) { [weak self] yes in self?.desk.center.answer(yes ? .once : .no) }
+        guard !isVisitor, let r = desk?.center.request, r.computerID == computerID else { return nil }
+        return NearNotice.asks(r) { [weak self] yes in self?.desk?.center.answer(yes ? .once : .no) }
     }
 
     /// L'écran en plus de cette session, ou la demande en cours.
-    var addedDisplay: NearAsk? { desk.center.asked[computerID]?.last { $0.what == .screen && $0.stage != .ended } }
+    var addedDisplay: NearAsk? { desk?.center.asked[computerID]?.last { $0.what == .screen && $0.stage != .ended } }
 
     var addDisplayFacts: AddDisplayFacts {
-        let center = desk.center, mine = center.asked[computerID]?.last { $0.what == .screen }
-        let devices = (center.devices[computerID] ?? []).filter { $0.can.contains(.screen) }.map {
+        let center = desk?.center, mine = center?.asked[computerID]?.last { $0.what == .screen }
+        let devices = (center?.devices[computerID] ?? []).filter { $0.can.contains(.screen) }.map {
             AddDisplayFacts.Device(id: $0.id, name: $0.label, icon: AddDisplayFacts.icon($0.kind), busy: $0.busy)
         }
         var facts = AddDisplayFacts(computer: host.name, devices: devices, place: addPlace)
@@ -158,7 +158,7 @@ extension SessionController {
     }
 
     func change(_ a: AddDisplayAction) {
-        let center = desk.center
+        guard let center = desk?.center else { return }
         switch a {
         case let .place(p): addPlace = p
         case let .ask(id): asking = true; center.ask(computerID, to: id, .screen, place: addPlace)
@@ -178,12 +178,12 @@ extension SessionController {
     func setAddingDisplay(_ on: Bool) {
         addingDisplay = on
         asking = false
-        desk.center.look(on)
+        desk?.center.look(on)
     }
 
     func removeAddedDisplay() {
         guard let mine = addedDisplay else { return }
-        desk.center.end(computerID, mine.id)
-        showHint(.notice(t("displays.isNoLongerADisplay", ["n": mine.name]), .laptop), after: 0, for: 4)
+        desk?.center.end(computerID, mine.id)
+        nearHint(t("displays.isNoLongerADisplay", ["n": mine.name]))
     }
 }

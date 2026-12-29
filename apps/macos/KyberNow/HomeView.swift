@@ -450,7 +450,7 @@ private struct HomeStage: View {
                 KNMenuRow(Ecran.link("home.add"), icon: .plus) { menu = nil; app.add() }
                 KNMenuRow(Ecran.link("home.join"), icon: .code) { menu = nil; app.join() }
                 if featuredConsole != nil { KNMenuRow(gm("common.accountsAndConsoles"), icon: .pad) { menu = nil; app.consoles.openAccounts() } }
-                if Available.extraDisplay, Available.everything || app.store.ordered.contains(where: { app.near.able($0) }) {
+                if Available.extraDisplay, !app.near.computers.isEmpty {
                     KNMenuRow(Ecran.link("titles.useAsDisplay.menu"), icon: .ecranplus) { menu = nil; app.near.offering = true }
                 }
             }

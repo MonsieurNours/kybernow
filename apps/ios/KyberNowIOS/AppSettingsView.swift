@@ -18,7 +18,7 @@ struct AppSettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        AppSettingsContent(app: app, cloud: app.cloud, accounts: app.accounts, close: { dismiss() })
+        AppSettingsContent(app: app, cloud: app.cloud, accounts: app.accounts, close: { dismiss() }, near: app.near)
             .presentationDragIndicator(.visible)
             .presentationBackground(Theme.background)
     }
@@ -30,6 +30,7 @@ private struct AppSettingsContent: View {
     /// Comptes KyberNow (Accounts.swift).
     @ObservedObject var accounts: AccountStore
     let close: () -> Void
+    @ObservedObject var near: NearDesk
     @ObservedObject private var prefs = Preferences.shared
     /// Langue choisie ici ; celle du lancement reste affichée jusqu'à la relance.
     @State private var language = LanguageChoice.current
@@ -66,6 +67,7 @@ private struct AppSettingsContent: View {
                     section(String(localized: "iCloud")) { icloudRows }
                     section(String(localized: "Langue")) { languageRow }
                     section(String(localized: "Réseau")) { networkRows }
+                    if !near.center.accepted.isEmpty { section(Near.word("accepted")) { nearRows } }
                     section(MicText.label) { microphoneRows }
                     // Clavier : l'iPad, et l'iPhone avec un clavier branché (il décrit le clavier, pas l'ordinateur).
                     if isPad || GCKeyboard.coalesced != nil {
@@ -90,6 +92,7 @@ private struct AppSettingsContent: View {
             .scrollIndicators(.hidden)
             .safeAreaInset(edge: .top, spacing: 0) { navigation }
             .onAppear {
+                near.center.loadAgreements()
                 #if DEBUG
                 // Captures (`-scrollTo hdrCalibration`) : la fiche défile jusqu'à la ligne voulue.
                 if let target = UserDefaults.standard.string(forKey: "scrollTo") {
@@ -373,6 +376,28 @@ private struct AppSettingsContent: View {
             micVoice.toggle()
             MicrophonePrefs.voiceProcessing = micVoice
             app.session?.microphoneSettingsChanged()
+        }
+    }
+
+    /// Les appareils et ordinateurs dont les demandes passent sans question
+    /// (docs/ecran-en-plus.md) ; absent tant qu'il n'y en a pas.
+    @ViewBuilder private var nearRows: some View {
+        ForEach(near.center.accepted) { c in
+            let name = c.from?.name ?? c.computerName
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: name).font(Theme.sans(15, .semibold)).foregroundStyle(Theme.text)
+                    Text(verbatim: c.never ? Near.word("accepted_never", ["computer": c.computerName]) : c.from == nil ? Near.word("accepted_here") : Near.word("accepted_from", ["computer": c.computerName]))
+                        .font(Theme.sans(12)).foregroundStyle(Theme.faint)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Button { near.center.revoke(c) } label: {
+                    Text(verbatim: Near.word("accepted_drop")).font(Theme.sans(15, .semibold)).foregroundStyle(Theme.accentLight).frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(verbatim: "\(Near.word("accepted_drop")), \(name)"))
+            }
+            .modifier(SettingsRowBackground())
         }
     }
 

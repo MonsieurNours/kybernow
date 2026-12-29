@@ -36,11 +36,14 @@ struct TouchBoard: View {
     var body: some View {
         let kn = KNPalette(dark: true, tint: session.host.crystal)
         ZStack(alignment: .topLeading) {
+            if let near = session.near { AsDisplayBoard(session: session, near: near, insets: insets) }
             if session.external { ExternalSurface().allowsHitTesting(false).transition(.opacity) }
             if streaming, session.screenPad { pad }
             // Coupée, elle reste sous le voile, à sa place.
-            if streaming || lost, !session.barOpen, session.shortcuts == nil { handle }
-            notices(kn)
+            if session.near == nil {
+                if streaming || lost, !session.barOpen, session.shortcuts == nil { handle }
+                notices(kn)
+            }
             if session.figuresPinned, streaming, !(session.barOpen && session.panel == .state) {
                 PinnedFigures(items: session.pinnedItems).environment(\.sessionFlat, true)
                     .padding(EdgeInsets(top: 0, leading: 0, bottom: max(12, insets.bottom), trailing: 12 + edge))
@@ -119,6 +122,8 @@ struct TouchBoard: View {
     @ViewBuilder private func panel(_ part: SessionBarPart, _ high: CGFloat) -> some View {
         let close = { session.setBar(false) }
         switch part {
+        case .computer where session.addingDisplay:
+            AddDisplayPanel(facts: session.addDisplayFacts, maxHeight: high, close: { session.setAddingDisplay(false); close() }) { session.change($0) }
         case .computer: ComputerPanel(facts: session.computerFacts, maxHeight: high, close: close) { session.change($0) }
         case .state: FiguresPanel(facts: session.figureFacts, maxHeight: high, close: close) { session.change($0) }
         case .picture:
@@ -196,8 +201,8 @@ struct TouchBoard: View {
         ZStack {
             SessionCut()
             KNSurface(shown: true, space: Self.space, radius: 10, chamfer: SessionDialog.chamfer) {
-                SessionDialog(title: t("connectionLost.theConnectionDropped"), text: t("connectionLost.yourComputerKeepsRunningThe"), status: t("connectionLost.reconnecting"), actions: [
-                    NoticeAction("leave", session.isWatching ? Share.watchWord(.stop) : session.isGuest ? t("leave.leave") : t("common.disconnect")) { session.end() },
+                SessionDialog(title: t("connectionLost.theConnectionDropped"), text: session.near == nil ? t("connectionLost.yourComputerKeepsRunningThe") : NearText.lost(session.host.name), status: t("connectionLost.reconnecting"), actions: [
+                    NoticeAction("leave", session.near != nil ? Ecran.link("titles.useAsDisplay.stop") : session.isWatching ? Share.watchWord(.stop) : session.isGuest ? t("leave.leave") : t("common.disconnect")) { session.end() },
                     NoticeAction("again", t("connectionLost.tryAgain"), primary: true) { session.connectAgain() },
                 ].filter { $0.id != "again" || !session.isVisitor })
             }
@@ -259,6 +264,8 @@ extension SessionController {
     var noticeShown: NoticeFacts? {
         guard streamingOrBack, shortcuts == nil, idle == nil else { return nil }
         if let copied, copied == t("share.linkCopied") { return NoticeFacts(id: "copied", icon: .ok, text: copied) }
+        // Une minute pour répondre : elle passe devant les autres avis.
+        if let nearNotice { return nearNotice }
         if let g = asks.first, !sharePanelOpen {
             return NoticeFacts(id: "ask." + g.id, icon: .sessionPartage, title: t("share.wantsToJoin", ["n": g.name]), text: ShareText.requestDetail(g), actions: [
                 NoticeAction("no", t("common.decline")) { [weak self] in self?.answer(g, false) },

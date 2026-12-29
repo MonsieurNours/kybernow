@@ -131,7 +131,7 @@ final class AppModel: ObservableObject {
         autoTest = AutoTestModel(store: store)
         defaults = Self.demo ? (UserDefaults(suiteName: AppSpace.demoSuite) ?? .standard) : .standard
         welcome = WelcomeStore(accounts: accounts, defaults: defaults, demo: Self.demo)
-        near = NearDesk(defaults: defaults)
+        near = NearDesk(store: store, defaults: defaults)
         firstRun = FirstRun(defaults: defaults, demo: Self.demo)
         appearance = defaults.string(forKey: Self.appearanceKey).flatMap(KNAppearance.init(rawValue:)) ?? .dark
         // Les consoles passent hors de chez soi par une Station qui les voit (docs/relais.md).
@@ -174,7 +174,7 @@ final class AppModel: ObservableObject {
         #if DEBUG
         if Self.demo {
             // La vitrine pose ses propres données (Cristal/Vitrine.swift).
-            if Vitrine.on { return }
+            if Vitrine.on { near.demo = true; return }
             // Rien vers iCloud : les ordinateurs de démonstration restent sur ce Mac.
             store.loadDemo()
             applyDemoArguments()

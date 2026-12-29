@@ -117,6 +117,9 @@ enum TouchVitrine {
             app.store.update(h)
         }
         if id.hasPrefix("phone.") { ["main", "studio", "montage"].forEach(away) }
+        app.near.offering = false
+        app.near.center.show()
+        if id.hasPrefix("near.") { return near(id, app, d) }
         // Le parcours des mises à jour : aucun favori encore.
         if id.hasPrefix("bienvenue.") { app.titles.set(.titles(app.titles.ordered(d.id("main"))), for: d.id("main")) }
         // Sans la rangée des titres : ce que l'app montre aujourd'hui.
@@ -230,6 +233,41 @@ enum TouchVitrine {
         case "ajouter.f4": return session(.problem(.stopped(name, reason: Ecran.link("start.sessionStopped.hasntAnsweredFor20Seconds", ["n": name]), again: {}, home: home)))
         case "ajouter.p1": app.homePage = .password(d.id("main"))
         case "ajouter.p2": app.homePage = .reinstalled(d.id("main"))
+        default: return nil
+        }
+        return 500
+    }
+
+    /// Les appareils proches (docs/ecran-en-plus.md) : `near.tel.…` debout, `near.tab.…` sur l'iPad couché.
+    private static func near(_ full: String, _ app: AppModel, _ d: VitrineData) -> Int? {
+        let phone = full.contains(".tel."), name = d.name("main")
+        func session(_ change: (inout TouchVitrineSession) -> Void) -> Int {
+            var s = TouchVitrineSession(picture: d.picture("main"))
+            change(&s)
+            app.vitrineSession = s
+            return 500
+        }
+        switch full.replacingOccurrences(of: ".tel.", with: ".").replacingOccurrences(of: ".tab.", with: ".") {
+        case "near.demande":
+            app.near.center.show(request: NearRequest(id: "1", what: .screen, place: .right, from: nil, computerID: d.id("main").uuidString, computer: name, until: Date().addingTimeInterval(41.5)))
+        case "near.proposer": app.near.offering = true
+        case "near.fin": app.show(Ecran.link("titles.useAsDisplay.fin", ["n": name]))
+        case "near.ecran", "near.ecran.retire":
+            return session {
+                ($0.picture, $0.handle) = (d.picture("montage"), false)
+                $0.dialog = AnyView(KNAsDisplay(name: name, place: .right, leaving: full.hasSuffix("retire"), top: phone ? 48 : 22) {})
+            }
+        case "near.session.demande":
+            let r = NearRequest(id: "1", what: .screen, place: .right, from: .init(id: "2", name: d.device("laptop"), code: "KQ7M-4XPA"), adds: true, computerID: "1", computer: name, until: Date())
+            let n = NearNotice.asks(r) { _ in }
+            return session { $0.notice = AnyView(SessionNotice(icon: n.icon, title: n.title, text: n.text, actions: n.actions, room: phone ? 390 : 1180, wraps: phone)) }
+        case "near.ajouter", "near.ajouter.vide":
+            var f = AddDisplayFacts(computer: name, devices: [.init(id: "1", name: d.device("laptop"), icon: .laptop), .init(id: "2", name: d.device("tv"), icon: .tv, busy: true)])
+            if full.hasSuffix("vide") { f.devices = [] }
+            return session {
+                $0.facts = DrawerFacts(bar: VitrineSessions.bar(name), keyboard: false, pad: false)
+                $0.over = .panel(AnyView(AddDisplayPanel(facts: f, close: {}) { _ in }))
+            }
         default: return nil
         }
         return 500

@@ -363,7 +363,7 @@ struct HomeMenus: View {
                     KNMenuRow(Ecran.link("home.add"), icon: .plus) { app.menu = nil; app.add() }
                     KNMenuRow(Ecran.link("home.join"), icon: .code) { app.menu = nil; app.join() }
                     KNMenuRow(Ecran.link("phone.home.scan"), icon: .scan) { app.menu = nil; app.scan() }
-                    if Available.extraDisplay { KNMenuRow(Ecran.link("titles.useAsDisplay.menu"), icon: .ecranplus) { app.menu = nil } }
+                    if !app.near.computers.isEmpty { KNMenuRow(Ecran.link("titles.useAsDisplay.menu"), icon: .ecranplus) { app.menu = nil; app.near.offering = true } }
                 }
                 .padding(6 * u)
                 .frame(width: 326 * u)

@@ -2885,6 +2885,9 @@ final class SessionController: NSObject, ObservableObject {
         showHint(.request(request), after: 0, for: 14)
     }
 
+    /// Un mot bref des appareils proches (Cristal/SessionNear.swift).
+    func nearHint(_ text: String) { showHint(.notice(text, .laptop), after: 0, for: 4) }
+
     func showHint(_ which: Hint, after delay: TimeInterval = 1.6, for duration: TimeInterval = 3.4) {
         // Chaque rappel a son numéro : le même rappel reposé reste sa durée
         // entière, la minuterie du précédent ne l'efface plus (MAC-24).

@@ -40,6 +40,7 @@
 		1841E012ECF0E552BE818D33 /* p-glacier-nuit.webp in Resources */ = {isa = PBXBuildFile; fileRef = E3B7A163597C79F0F60CD060 /* p-glacier-nuit.webp */; };
 		1850C419F3B9065E1B218DAC /* ParcoursDialogues.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AAF5E4FE06646169728C133 /* ParcoursDialogues.swift */; };
 		1954AD1B6AB5E9498A507A7B /* ConsoleModele.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1BE88DF96C0F5BCEF110981 /* ConsoleModele.swift */; };
+		1C71AF4CD416755E641ACEB0 /* NearDesk.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE13128744D90CF8D576F147 /* NearDesk.swift */; };
 		1D11EA2092CD43FD4D868D71 /* HomeParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10248976469A360397DAF8B2 /* HomeParts.swift */; };
 		1E11D1538F13C7DF23510B45 /* SessionNear.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFD9A2F4DDFF7421B4162F1B /* SessionNear.swift */; };
 		1F0178DDF3E63484868995FF /* link-idleTemplate@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 177021C21B6BCA3208FC4F7A /* link-idleTemplate@2x.png */; };
@@ -485,6 +486,7 @@
 		B92B5B117F3E400DFAA1D33E /* link-idleTemplate.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "link-idleTemplate.png"; sourceTree = "<group>"; };
 		BB8DA8701EB65FFDB1E4D145 /* link-stoppedTemplate@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "link-stoppedTemplate@2x.png"; sourceTree = "<group>"; };
 		BD9DA692CBE7C2DFC43EFA1D /* ShareCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareCore.swift; sourceTree = "<group>"; };
+		BE13128744D90CF8D576F147 /* NearDesk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NearDesk.swift; sourceTree = "<group>"; };
 		C060A812A5011BB6AEC276EC /* KyberKit.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = KyberKit.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		C13B6BA290F0861F857C2188 /* link.fr.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = link.fr.json; sourceTree = "<group>"; };
 		C153B177D51015E1CA6E5CCA /* SessionBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionBar.swift; sourceTree = "<group>"; };
@@ -710,6 +712,7 @@
 				8C0DDB25384557B8B551045E /* Model.swift */,
 				2DF9253652536F1B7A3D9CF8 /* Moment.swift */,
 				69A7039D67888FE0594C41FC /* Near.swift */,
+				BE13128744D90CF8D576F147 /* NearDesk.swift */,
 				376C853A2208FC82714BAC81 /* Notifications.swift */,
 				E407651AF402DB27D895B5B2 /* Passage.swift */,
 				0B24F6100CB4E6124445AC55 /* PlayStation.swift */,
@@ -1235,6 +1238,7 @@
 				73369CA48A1A5A22C82DFFCD /* Model.swift in Sources */,
 				52EE9AA7AF37743769EB7E41 /* Moment.swift in Sources */,
 				2A2194F2DF813C2AF32771FE /* Near.swift in Sources */,
+				1C71AF4CD416755E641ACEB0 /* NearDesk.swift in Sources */,
 				7722544BA349FA3A8CC26F5E /* Notifications.swift in Sources */,
 				9000AC9230311E287EEE8D69 /* Parcours.swift in Sources */,
 				1850C419F3B9065E1B218DAC /* ParcoursDialogues.swift in Sources */,
