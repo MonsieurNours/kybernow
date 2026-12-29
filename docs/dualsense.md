@@ -48,6 +48,8 @@ Le choix se fait dans l'app, en annonçant à l'ordinateur la manette à créer 
 - **DualSense** : toute manette se présente en DualSense ; sous Windows sans pilote, en DualShock 4, avec gyroscope, pavé et lumière.
 - **Xbox** : toutes en Xbox.
 
+**Le réglage d'avant** (« Xbox 360 » ou « Fidèle ») est repris une fois (`PadView::from_former`). « Xbox 360 », qui était d'office, devient « Auto ». « Fidèle » était un choix : il reste (`asis`), se montre comme « DualSense », et une manette PlayStation le demeure même sous Windows sans pilote.
+
 Tant qu'une app n'a que l'ancien réglage (« Xbox 360 » ou « Fidèle »), rien ne change pour elle. La Station dit ce qu'elle sait faire dans `gamepads.dualsense` de `GET /api/stream/info`, puis au début de la session ; l'annonce de la session l'emporte. « Auto selon le jeu » n'existe pas : l'ordinateur ne sait pas d'avance ce que connaît un jeu.
 
 `Session::pad_choice()` (`kn_session_pad_choice_json`, `Native.padChoice`) donne, par manette, ce que voient les jeux et ce qui marche, avec la raison sinon.

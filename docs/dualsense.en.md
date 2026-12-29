@@ -48,6 +48,8 @@ The choice is made in the app, by announcing to the computer which controller to
 - **DualSense**: every controller shows as a DualSense; on Windows without a driver, as a DualShock 4, with gyroscope, touchpad and light.
 - **Xbox**: all of them as Xbox.
 
+**The former setting** (“Xbox 360” or “Faithful”) is carried over once (`PadView::from_former`). “Xbox 360”, which was the default, becomes “Auto”. “Faithful” was a choice: it stays (`asis`), shows as “DualSense”, and a PlayStation controller remains one even on Windows without a driver.
+
 As long as an app only has the former setting (“Xbox 360” or “Faithful”), nothing changes for it. The Station says what it can do in `gamepads.dualsense` of `GET /api/stream/info`, then at the start of the session; the session's word prevails. “Auto per game” does not exist: the computer does not know in advance what a game knows.
 
 `Session::pad_choice()` (`kn_session_pad_choice_json`, `Native.padChoice`) gives, for each controller, what games see and what works, with the reason otherwise.
