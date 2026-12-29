@@ -24,7 +24,7 @@ path = "src/bin/ui.rs"
 required-features = ["ui"]
 
 [features]
-ui = ["dep:wry", "dep:tao", "dep:rust-embed", "dep:mime_guess", "dep:muda", "dep:objc2-app-kit", "dep:objc2-foundation"]
+ui = ["dep:wry", "dep:tao", "dep:rust-embed", "dep:mime_guess", "dep:muda", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:gtk"]
 
 [dependencies]
 anyhow = "1.0.104"
@@ -53,6 +53,10 @@ muda = { version = "0.17.2", optional = true }
 # Feux de la fenêtre posés sur la colonne de la maquette (NSWindow).
 objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "NSControl", "NSButton"] }
 objc2-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "NSGeometry"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# Le nom du programme donné au bureau (fenêtre du premier lancement).
+gtk = { version = "0.18", optional = true }
 
 [target."cfg(windows)".dependencies]
 windows-sys = { version = "0.61.2", features = [

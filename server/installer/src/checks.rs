@@ -1,10 +1,8 @@
 //! Diagnostic de l'ordinateur avant installation. Rien n'est modifié ici.
 
-use std::time::Duration;
-
 use serde::Serialize;
 
-use crate::events::{BusyPort, CheckStatus, Emit, Event, Existing};
+use crate::events::{BusyPort, CheckStatus, Emit, Event, Existing, OldDriver, Options};
 use crate::i18n::t;
 use crate::ports;
 
@@ -39,18 +37,18 @@ fn emit_item(emit: &Emit, item: Item) {
 
 fn running(emit: &Emit, id: &str, title: &str) {
     emit(Event::Check { id: id.into(), status: CheckStatus::Running, title: title.into(), detail: String::new() });
-    // Laisse le temps à l'animation de montrer chaque contrôle.
-    std::thread::sleep(Duration::from_millis(450));
 }
 
 pub fn run(emit: &Emit) -> SystemInfo {
     let mut info = SystemInfo::default();
 
     running(emit, "gpu", &t("checks.gpu.title", &[]));
-    let gpu = best_gpu(gpus());
+    let cards = gpus();
+    let blocked = too_old(&cards);
+    let gpu = best_gpu(cards.into_iter().filter(|g| !left_behind(g)).collect());
     info.encoder = gpu.as_ref().map_or("x264", |g| g.vendor.encoder()).into();
     match &gpu {
-        Some(g) => emit_item(emit, Item { id: "gpu", status: CheckStatus::Ok, title: t("checks.gpu.title", &[]), detail: t("checks.gpu.detail", &[("name", &g.name), ("encoder", &g.vendor.encoder_name())]) }),
+        Some(g) => emit_item(emit, Item { id: "gpu", status: CheckStatus::Ok, title: t("checks.gpu.title", &[]), detail: g.name.clone() }),
         None => emit_item(emit, Item { id: "gpu", status: CheckStatus::Warn, title: t("checks.gpu.noneTitle", &[]), detail: t("checks.gpu.noneDetail", &[]) }),
     }
 
@@ -68,7 +66,7 @@ pub fn run(emit: &Emit) -> SystemInfo {
     let (status, mut detail) = match net.as_ref().map(|n| n.media.as_str()) {
         Some("ethernet") => (CheckStatus::Ok, t("checks.network.ethernet", &[("ip", &ip)])),
         Some("wifi") => (CheckStatus::Warn, t("checks.network.wifi", &[("ip", &ip)])),
-        _ => (CheckStatus::Ok, ip.clone()),
+        _ => (CheckStatus::Ok, t("checks.network.other", &[("ip", &ip)])),
     };
     let mut status = status;
     if let Some(n) = net.as_ref().filter(|n| n.public) {
@@ -84,18 +82,11 @@ pub fn run(emit: &Emit) -> SystemInfo {
         .then(|| BusyPort { port: ports::KYBER_DEFAULT_PORT, process: ports::owner(ports::KYBER_DEFAULT_PORT) });
     info.stream_port = ports::pick_random(&excluded, &[]);
     info.console_port = ports::pick_random(&excluded, &[info.stream_port]);
-    let reason = match &busy {
-        Some(b) => {
-            let by = b.process.as_ref().map(|p| t("ports.by", &[("process", p)])).unwrap_or_default();
-            t("checks.ports.defaultBusy", &[("by", &by)])
-        }
-        None => String::new(),
-    };
     emit_item(emit, Item {
         id: "ports",
         status: CheckStatus::Ok,
         title: t("checks.ports.title", &[]),
-        detail: t("checks.ports.picked", &[("reason", &reason), ("stream", &info.stream_port), ("console", &info.console_port)]),
+        detail: t("checks.ports.free", &[]),
     });
 
     running(emit, "display", &t("checks.display.title", &[]));
@@ -108,9 +99,9 @@ pub fn run(emit: &Emit) -> SystemInfo {
     let (plan, tuned) = power_plan();
     info.power_needs_tuning = !tuned;
     if tuned {
-        emit_item(emit, Item { id: "power", status: CheckStatus::Ok, title: t("checks.power.titleWithPlan", &[("plan", &plan)]), detail: t("checks.power.tuned", &[]) });
+        emit_item(emit, Item { id: "power", status: CheckStatus::Ok, title: t("checks.power.title", &[]), detail: plan.clone() });
     } else {
-        emit_item(emit, Item { id: "power", status: CheckStatus::Warn, title: t("checks.power.titleWithPlan", &[("plan", &plan)]), detail: t("checks.power.notTuned", &[]) });
+        emit_item(emit, Item { id: "power", status: CheckStatus::Warn, title: t("checks.power.title", &[]), detail: plan.clone() });
     }
 
     running(emit, "audio", &t("checks.audio.title", &[]));
@@ -146,6 +137,9 @@ pub fn run(emit: &Emit) -> SystemInfo {
         steam_speakers: info.steam_speakers_inf.is_some(),
         power_needs_tuning: info.power_needs_tuning,
         existing: info.existing.clone(),
+        blocked,
+        no_driver: gpu.is_none(),
+        public_network: info.public_interface.is_some(),
     });
     info
 }
@@ -154,16 +148,39 @@ pub fn run(emit: &Emit) -> SystemInfo {
 /// service (la console peut avoir changé celui de Kyber).
 pub fn existing_kybernow() -> Option<Existing> {
     let dir = crate::sys::install_dir();
-    let record: crate::install::InstallRecord = serde_json::from_slice(&std::fs::read(dir.join("kybernow.json")).ok()?).ok()?;
-    let kyber_config = std::fs::read_to_string(dir.join(r"kyber\kyber_config.toml")).ok();
+    let kept = crate::install::kept_dir();
+    let read = |path: std::path::PathBuf| serde_json::from_slice::<crate::install::InstallRecord>(&std::fs::read(path).ok()?).ok();
+    let (record, kyber, removed) = match read(dir.join("kybernow.json")) {
+        Some(record) => (record, dir.join(crate::install::KYBER_CONFIG), false),
+        None => (read(kept.join("kybernow.json"))?, kept.join("kyber_config.toml"), true),
+    };
+    let kyber_config = std::fs::read_to_string(kyber).ok();
     let admin = std::fs::read_to_string(crate::sys::data_dir().join("kyber-admin.toml")).ok();
+    let settings = kyber_config.is_some() && admin.is_some();
+    // Il ne reste qu'un dossier de réglages incomplet : une première installation.
+    if removed && !settings {
+        return None;
+    }
     Some(Existing {
         version: record.version,
         stream_port: kyber_config.as_deref().and_then(kyber_port).unwrap_or(record.stream_port),
         console_port: admin.as_deref().and_then(console_port).unwrap_or(record.console_port),
-        settings: kyber_config.is_some() && admin.is_some(),
+        settings,
         attached: admin.as_deref().is_some_and(account_attached),
+        removed,
+        options: Options {
+            virtual_display: record.virtual_display,
+            gamepads: record.gamepads,
+            start_with_windows: removed || starts_with_windows(),
+        },
     })
+}
+
+/// Le service `kyber` démarre avec Windows (`START_TYPE : 2` de `sc qc`, chiffre non traduit).
+fn starts_with_windows() -> bool {
+    let Ok(out) = crate::sys::run("sc", &["qc", "kyber"]) else { return true };
+    let text = crate::sys::text(&out);
+    !text.lines().any(|l| l.contains("DEMAND_START") || l.contains("DISABLED"))
 }
 
 /// `kyber-admin.toml` porte un rattachement : `relay` dans la table `[account]`.
@@ -259,6 +276,32 @@ struct Gpu {
     vendor: Vendor,
     name: String,
     driver: Option<String>,
+}
+
+/// Pilote NVIDIA demandé par l'interface NVENC 12.1 du moteur (nv-codec-headers
+/// 12.1 ; ffmpeg, `libavcodec/nvenc.c`) : plus ancien, l'encodage est refusé.
+pub const NVIDIA_DRIVER: (u32, u32) = (531, 61);
+/// Les cartes que NVIDIA ne suit plus restent à un pilote 47x ou 39x : aucune
+/// mise à jour ne les sauvera, une autre carte ou le processeur prend le relais.
+const NVIDIA_LAST_LEGACY: u32 = 480;
+
+fn nvidia_driver(gpu: &Gpu) -> Option<(u32, u32)> {
+    let (major, minor) = gpu.driver.as_deref().filter(|_| gpu.vendor == Vendor::Nvidia)?.split_once('.')?;
+    Some((major.parse().ok()?, minor.parse().ok()?))
+}
+
+/// Carte NVIDIA trop ancienne pour l'encodeur du moteur, quel que soit son pilote.
+fn left_behind(gpu: &Gpu) -> bool {
+    nvidia_driver(gpu).is_some_and(|(major, _)| major > 0 && major < NVIDIA_LAST_LEGACY)
+}
+
+/// La carte NVIDIA qui encodera a un pilote à mettre à jour.
+fn too_old(cards: &[Gpu]) -> Option<OldDriver> {
+    let current = cards.iter().filter(|g| !left_behind(g)).find_map(nvidia_driver)?;
+    (current.0 >= NVIDIA_LAST_LEGACY && current < NVIDIA_DRIVER).then(|| OldDriver {
+        required: format!("{}.{:02}", NVIDIA_DRIVER.0, NVIDIA_DRIVER.1),
+        current: format!("{}.{:02}", current.0, current.1),
+    })
 }
 
 /// La carte qui encodera : NVIDIA, sinon AMD, sinon Intel. Sur un portable
@@ -445,6 +488,22 @@ pub fn uninstaller_path(command: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Les bornes du pilote NVIDIA : à jour, à mettre à jour, carte que NVIDIA ne suit plus.
+    #[test]
+    fn pilote_nvidia_trop_ancien() {
+        let card = |driver: &str| Gpu { vendor: Vendor::Nvidia, name: "GeForce".into(), driver: Some(driver.into()) };
+        let intel = Gpu { vendor: Vendor::Intel, name: "UHD".into(), driver: Some("31.0.101.2115".into()) };
+        assert_eq!(too_old(&[card("531.61")]), None);
+        assert_eq!(too_old(&[card("566.36")]), None);
+        assert_eq!(too_old(&[intel.clone(), card("516.94")]), Some(OldDriver { required: "531.61".into(), current: "516.94".into() }));
+        // Kepler, dernier pilote 475.14 : rien à mettre à jour, la carte est laissée de côté.
+        assert_eq!(too_old(&[card("475.14")]), None);
+        assert!(left_behind(&card("475.14")) && left_behind(&card("391.35")) && !left_behind(&card("516.94")) && !left_behind(&intel));
+        assert_eq!(too_old(&[intel]), None);
+        let unknown = Gpu { vendor: Vendor::Nvidia, name: "GeForce".into(), driver: None };
+        assert_eq!(too_old(&[unknown]), None);
+    }
 
     #[test]
     fn uninstall_string_with_arguments() {

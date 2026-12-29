@@ -13,7 +13,7 @@
 //!   démonstration ») : sans double authentification, et il ne peut pas en ajouter ; droit Session sur la Station ;
 //! - `kybernow-relay appareils liste|accepter <code>|refuser <code>|retirer <code>` : les appareils d'un
 //!   relais à appareils approuvés (docs/relais-prive-et-sso.md, 3), dans `[access] database` ;
-//! - `kybernow-relay comptes liste|suspendre <adresse>|reprendre <adresse>|supprimer <adresse>` : les
+//! - `kybernow-relay comptes liste|suspendre <adresse>|reprendre <adresse>|verifier <adresse>|supprimer <adresse>` : les
 //!   comptes du relais (docs/relais-prive-et-sso.md, 6), comme l'onglet « Comptes » de `/gestion`.
 
 use std::path::PathBuf;
@@ -97,7 +97,7 @@ fn main() -> ExitCode {
     })
 }
 
-const USAGE: &str = "usage : kybernow-relay [--config fichier.toml] [--healthcheck] [--version]\n        kybernow-relay [--config fichier.toml] accounts add <e-mail> [--name <nom>] [--password-file <fichier>]\n        kybernow-relay [--config fichier.toml] accounts demo <e-mail> --station <identifiant ou nom> [--name <nom>] [--password-file <fichier>]\n        kybernow-relay [--config fichier.toml] appareils liste | accepter <code> | refuser <code> | retirer <code>\n        kybernow-relay [--config fichier.toml] comptes liste | suspendre <adresse> | reprendre <adresse> | supprimer <adresse> [--oui]";
+const USAGE: &str = "usage : kybernow-relay [--config fichier.toml] [--healthcheck] [--version]\n        kybernow-relay [--config fichier.toml] accounts add <e-mail> [--name <nom>] [--password-file <fichier>]\n        kybernow-relay [--config fichier.toml] accounts demo <e-mail> --station <identifiant ou nom> [--name <nom>] [--password-file <fichier>]\n        kybernow-relay [--config fichier.toml] appareils liste | accepter <code> | refuser <code> | retirer <code>\n        kybernow-relay [--config fichier.toml] comptes liste | suspendre <adresse> | reprendre <adresse> | verifier <adresse> | supprimer <adresse> [--oui]";
 
 /// Les comptes, ouverts depuis la ligne de commande (sans SMTP : pas d'e-mail).
 fn open_accounts(cfg: &Config) -> anyhow::Result<kybernow_relay::accounts::Accounts> {
@@ -108,7 +108,7 @@ fn open_accounts(cfg: &Config) -> anyhow::Result<kybernow_relay::accounts::Accou
     Ok(Accounts::with(store, keys, None, cfg.public_url(cfg.link_port(cfg.listen.port())), Hasher::new(), clock))
 }
 
-/// `kybernow-relay comptes …` : liste, suspendre, reprendre, supprimer (docs/relais-prive-et-sso.md, 6).
+/// `kybernow-relay comptes …` : liste, suspendre, reprendre, vérifier, supprimer (docs/relais-prive-et-sso.md, 6).
 fn people_command(cfg: &Config, command: &[String]) -> ExitCode {
     if !cfg.accounts.enabled {
         eprintln!("note : les comptes sont coupés sur ce relais ([accounts] enabled = false)");
@@ -155,6 +155,9 @@ fn people_command(cfg: &Config, command: &[String]) -> ExitCode {
         })),
         (Some("reprendre" | "resume"), Some(e)) => done(accounts.suspend(e, false).map(|changed| {
             if changed { format!("{e} réactivé : il peut se reconnecter") } else { format!("{e} n'était pas suspendu") }
+        })),
+        (Some("verifier" | "verify"), Some(e)) => done(accounts.accept_person(e).map(|changed| {
+            if changed { format!("{e} gère de nouveau ses équipes, et ce relais s'il en est gestionnaire") } else { format!("{e} n'attendait rien") }
         })),
         (Some("supprimer" | "delete"), Some(e)) => {
             if !command.iter().any(|a| a == "--oui" || a == "--yes") {
