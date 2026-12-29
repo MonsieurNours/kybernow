@@ -107,7 +107,7 @@ enum Mode: String, CaseIterable {
         case .metal: "une seconde couche Metal, en fondu"
         case .metalSynchro: "la même, synchronisation basculée"
         case .integree: "dessinée par le rendu de la vidéo, une seule couche"
-        case .transparente: "comme integree, avec la vue SwiftUI posée dessus, à l'opacité 0"
+        case .transparente: "comme integree, avec la vue SwiftUI posée dessus, dans l'enveloppe transparente de l'app"
         case .composee: "encre figée, sur une image toujours composée (un point transparent reste posé)"
         }
     }
@@ -368,9 +368,15 @@ final class Trial: NSObject {
         switch mode {
         case .temoin, .integree: return
         case .transparente:
-            host = NSHostingView(rootView: AnyView(EmptyView()))
-            host?.frame = box.bounds
-            host?.alphaValue = 0
+            // La même enveloppe que l'app : la vue reste entière, dessous.
+            let v = NSHostingView(rootView: AnyView(EmptyView()))
+            v.frame = box.bounds
+            v.isHidden = true
+            let veil = PaintVeil(v)
+            veil.isClear = true
+            box.addSubview(veil)
+            host = v
+            return
         case .unie:
             let v = NSView(frame: place)
             v.wantsLayer = true
@@ -492,7 +498,7 @@ let args = CommandLine.arguments
 func option(_ name: String) -> String? { args.firstIndex(of: name).flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil } }
 func id(_ s: NSScreen) -> UInt32 { s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 ?? 0 }
 
-/// Une vue SwiftUI à l'opacité 0 garde-t-elle clics, clavier et lecteur d'écran ? Une petite fenêtre, trois secondes.
+/// Dans l'enveloppe transparente de l'app, une vue SwiftUI garde-t-elle clics, clavier et lecteur d'écran ? Une petite fenêtre, trois secondes.
 @MainActor final class Use: ObservableObject {
     @Published var clicks = 0
     @Published var slid = 0.0
@@ -509,7 +515,8 @@ func id(_ s: NSScreen) -> UInt32 { s.deviceDescription[NSDeviceDescriptionKey("N
     static func run() {
         let use = Use(), host = NSHostingView(rootView: Sheet(use: use)), box = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 200))
         host.frame = box.bounds
-        box.addSubview(host)
+        let veil = PaintVeil(host)
+        box.addSubview(veil)
         let w = NSWindow(contentRect: NSRect(x: 120, y: 120, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
         w.title = "Essai KyberNow"
         w.contentView = box
@@ -534,8 +541,8 @@ func id(_ s: NSScreen) -> UInt32 { s.deviceDescription[NSDeviceDescriptionKey("N
             }
         }
         var seen: [(Int, [String])] = []
-        for (i, alpha) in [1.0, 0].enumerated() {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5 + 1.2 * Double(i)) { host.alphaValue = alpha; use.clicks = 0; _ = names(); click() }
+        for (i, clear) in [false, true].enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5 + 1.2 * Double(i)) { veil.isClear = clear; use.clicks = 0; _ = names(); click() }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5 + 1.2 * Double(i)) { seen.append((use.clicks, names())) }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) {
