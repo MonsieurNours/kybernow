@@ -426,6 +426,7 @@ public enum Wake {
 
     /// `away` : les autres ordinateurs « Hors de chez vous », par le relais.
     public static func run(_ targets: [WakeTarget], name: String, away: [ConsoleClient] = []) async -> Outcome {
+        guard RealNetwork.allowed else { return Outcome(sent: false, by: nil, text: RealNetwork.refusal, silent: "") }
         let json = json(targets)
         return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
@@ -531,7 +532,12 @@ public final class ConsoleClient: @unchecked Sendable {
     /// de la route (docs/relais.md). Sans elle, la console parle à `host` sur le réseau.
     public init(host: String, port: UInt16, username: String, password: String, fingerprint: String?, relay: RelayRoute? = nil) {
         pinned = fingerprint
-        if let relay {
+        // En démonstration, une console qui ne mène nulle part : chaque appel échoue ici.
+        guard RealNetwork.reaches(host) else {
+            console = kn_console_new(RealNetwork.nowhere, port, username, password, fingerprint)
+            return
+        }
+        if let relay, RealNetwork.allowed {
             console = kn_console_new_relay(host, port, username, password, fingerprint, relay.json)
         } else {
             console = kn_console_new(host, port, username, password, fingerprint)

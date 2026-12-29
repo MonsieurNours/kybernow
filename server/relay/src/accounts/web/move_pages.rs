@@ -32,7 +32,7 @@ pub(super) fn deplacer(cx: Cx<'_>) -> Reply {
         Err(refusal) => {
             let notice = match refusal {
                 MoveRefusal::NotAllowed => Notice::NotAllowed,
-                MoveRefusal::NeedTwoFactor => Notice::NeedTwoFactor,
+                MoveRefusal::NeedTwoFactor => cx.need_two_factor(&account),
                 MoveRefusal::NotManager(name) => Notice::NotManager(name),
             };
             return people_page(cx, &account, &station, Some(notice), Kept::default());

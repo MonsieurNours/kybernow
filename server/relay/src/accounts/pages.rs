@@ -153,6 +153,10 @@ pub enum Notice {
     PasswordChanged,
     /// De même, et la connexion demandera un code : quoi faire si l'on ne reconnaît pas l'application.
     PasswordChangedCodes,
+    /// De même, et une passkey d'avant est la seule protection du compte.
+    PasswordChangedPasskey,
+    /// De même, et toutes ses passkeys, récentes, sont retirées.
+    PasswordChangedPerson,
     Verified,
     BadPassword,
     /// Compte pas encore vérifié, et le relais n'envoie pas d'e-mails.
@@ -183,6 +187,8 @@ pub enum Notice {
     BadDate,
     /// Le droit Administrer, ou gérer une organisation, demande la double authentification.
     NeedTwoFactor,
+    /// Son mot de passe a été refait par e-mail : la passkey d'avant doit servir une fois.
+    NeedPasskey,
     NotAllowed,
     /// Lot 5 : les organisations.
     OrgCreated,
@@ -243,6 +249,8 @@ impl Notice {
                 | Notice::Renamed
                 | Notice::PasswordChanged
                 | Notice::PasswordChangedCodes
+                | Notice::PasswordChangedPasskey
+                | Notice::PasswordChangedPerson
                 | Notice::Verified
                 | Notice::TotpOn
                 | Notice::TotpOff
@@ -308,6 +316,18 @@ impl Notice {
             Notice::PasswordChangedCodes => tr(
                 "Mot de passe changé : connectez-vous avec le nouveau, puis avec un code de votre application. Vous ne reconnaissez pas cette application ? Écrivez au gestionnaire de ce relais : il peut la retirer, après avoir vérifié que c’est bien vous.",
                 "Password changed: sign in with the new one, then with a code from your app. You don’t recognize this app? Write to the manager of this relay: they can remove it, once they have checked it’s really you.",
+            ),
+            Notice::PasswordChangedPasskey => tr(
+                "Mot de passe changé : connectez-vous avec le nouveau. Pour gérer vos équipes et vos familles, connectez-vous une fois avec la passkey que vous aviez déjà. Vous ne l’avez plus ? Écrivez au gestionnaire de ce relais, qui vérifiera que c’est bien vous.",
+                "Password changed: sign in with the new one. To manage your teams and families, sign in once with the passkey you already had. You no longer have it? Write to the manager of this relay, who will check it’s really you.",
+            ),
+            Notice::PasswordChangedPerson => tr(
+                "Mot de passe changé : connectez-vous avec le nouveau. Votre passkey, ajoutée ces 7 derniers jours, a été retirée. Pour gérer vos équipes et vos familles, écrivez au gestionnaire de ce relais, qui vérifiera que c’est bien vous.",
+                "Password changed: sign in with the new one. Your passkey, added in the last 7 days, was removed. To manage your teams and families, write to the manager of this relay, who will check it’s really you.",
+            ),
+            Notice::NeedPasskey => tr(
+                "Votre mot de passe a été refait par e-mail : connectez-vous d’abord avec la passkey que vous aviez déjà. Vous ne l’avez plus ? Écrivez au gestionnaire de ce relais, qui vérifiera que c’est bien vous.",
+                "Your password was reset by email: first sign in with the passkey you already had. You no longer have it? Write to the manager of this relay, who will check it’s really you.",
             ),
             Notice::Verified => tr("Adresse vérifiée : connectez-vous.", "Address verified: sign in."),
             Notice::BadPassword => tr("Mot de passe incorrect.", "Incorrect password."),
@@ -1733,6 +1753,9 @@ mod tests {
             Notice::NameAddress,
             Notice::PasswordChanged,
             Notice::PasswordChangedCodes,
+            Notice::PasswordChangedPasskey,
+            Notice::PasswordChangedPerson,
+            Notice::NeedPasskey,
             Notice::Verified,
             Notice::BadPassword,
             Notice::UnverifiedNoMail,

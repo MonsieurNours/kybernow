@@ -1274,6 +1274,7 @@ version = "0.13.5"
 dependencies = [
  "anyhow",
  "embed-resource",
+ "gtk",
  "hex",
  "libc",
  "mime_guess",
