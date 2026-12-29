@@ -2,6 +2,7 @@
 // cette machine, face à un vrai Kyber ailleurs. Rien n'est annoncé, rien ne sort du réseau local.
 //   KYBERNOW_KYBER_ADDR=… KYBERNOW_KYBER_FINGERPRINT=… KYBERNOW_KYBER_KEY=… \
 //     node image.mjs <programme du relais> <programme des essais d'Admin> <dossier des images>
+// Sans KYBERNOW_KYBER_ADDR, le même parcours, sans image.
 import {execFileSync,spawn} from 'node:child_process';
 import {closeSync,mkdirSync,mkdtempSync,openSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -28,7 +29,7 @@ try{
  mkdirSync(f('station'));
  lance('station',admin,['station_d_essai','--ignored','--nocapture'],{KN_ESSAI_DOSSIER:f('station'),KN_ESSAI_RELAIS:DOMAINE,KN_ESSAI_JOINDRE:'localhost:'+PORT,KN_ESSAI_AUTORITE:f('ca.pem'),KYBERNOW_KYBER_PLIST:'/dev/null',KYBERNOW_NO_ANNOUNCE:'1',KYBERNOW_NO_DISCOVERY:'1'});
  await attends(()=>etat(f('station')).joint,'la Station chez le relais',30000);console.log('✓ relais et Station lancés');
- const r=await parcours({dossier:f('station'),domaine:DOMAINE,port:PORT,adresse:'camille@exemple.org',mdp:MDP,images,kyber:true,async pendant({d,js,photo,texte,dit,dodo}){
+ const r=await parcours({dossier:f('station'),domaine:DOMAINE,port:PORT,adresse:'camille@exemple.org',mdp:MDP,images,kyber:!!process.env.KYBERNOW_KYBER_ADDR,async pendant({d,js,photo,texte,dit,dodo}){
   // l'image : le canevas n'est plus vide, et il change
   const lit=()=>js(`(()=>{const l=[...document.querySelectorAll('canvas,video')].map(e=>e.tagName+' '+(e.width||e.videoWidth)+'×'+(e.height||e.videoHeight)+' '+Math.round(e.getBoundingClientRect().width));return l.join(', ')||0})()`);
   for(const s of [2,5,10]){await dodo(s===2?2000:s===5?3000:5000);console.log(s+' s :',await lit(),'|',(await texte()).replace(/\s+/g,' ').slice(0,160),'| en cours :',etat(f('station')).en_cours);await photo('3-image-'+s+'s')}
