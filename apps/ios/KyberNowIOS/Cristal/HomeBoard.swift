@@ -55,7 +55,7 @@ struct HomeBoard {
     var current: Item? { items.indices.contains(index) ? items[index] : nil }
     var empty: Bool { items.isEmpty }
     var host: Host? { if case let .computer(h)? = current { h } else { nil } }
-    var shelf: TitleStore.Shelf? { Available.titles ? host.flatMap { app.titles.shelves[$0.id] } : nil }
+    var shelf: TitleStore.Shelf? { Available.titles ? host.flatMap { app.store.lends[$0.id]?.isLent == true ? nil : app.titles.shelves[$0.id] } : nil }
     var off: Bool { host.map { app.store.status[$0.id]?.online == false } ?? false }
     /// Hors de chez soi : la connexion passera par le relais.
     var away: Bool { host.map { app.store.status[$0.id]?.away == true } ?? false }
