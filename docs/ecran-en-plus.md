@@ -102,7 +102,7 @@ Elle retire l'autorisation du relais, ferme la session chez Kyber et retire l'é
 
 | Route | Qui | Quoi |
 |---|---|---|
-| `POST /api/stream/near/challenge` | l'app ouverte | un défi à signer |
+| `POST /api/device/challenge` | l'app ouverte | un défi à signer, commun avec la connexion directe |
 | `POST /api/stream/near` | l'app ouverte | se présente (`device`, `screen`, `can`) ; la réponse vient dès qu'elle diffère de `tag`, 20 s au plus. `list` : avec les appareils prêts. `leaving` : l'app s'en va |
 | `POST /api/stream/near/asks` | celui qui demande | `to`, `what`, `place` (`left`, `right`), `window` ; sans `to`, l'appareil se propose lui-même |
 | `POST /api/stream/near/asks/{id}/accept`, `/refuse` | qui doit répondre | sa réponse ; `keep` : toujours, `never` : ne plus demander |

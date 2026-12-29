@@ -102,7 +102,7 @@ It removes the relay's authorisation, closes the session in Kyber and removes th
 
 | Route | Who | What |
 |---|---|---|
-| `POST /api/stream/near/challenge` | the open app | a challenge to sign |
+| `POST /api/device/challenge` | the open app | a challenge to sign, shared with the direct connection |
 | `POST /api/stream/near` | the open app | introduces itself (`device`, `screen`, `can`); the answer comes as soon as it differs from `tag`, 20 s at most. `list`: with the devices that are ready. `leaving`: the app goes away |
 | `POST /api/stream/near/asks` | the one asking | `to`, `what`, `place` (`left`, `right`), `window`; without `to`, the device offers itself |
 | `POST /api/stream/near/asks/{id}/accept`, `/refuse` | whoever must answer | its answer; `keep`: always, `never`: stop asking |
