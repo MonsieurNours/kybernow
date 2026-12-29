@@ -1484,6 +1484,17 @@ Fait sur iPhone et iPad le 28/12/2026 ([IPHONE-IPAD.md](refonte-0.90/IPHONE-IPAD
 - **La fin** ramène droit à l'accueil, sans page « Session terminée » ; une session arrêtée toute seule garde sa page et sa raison.
 - **Une feuille** monte du bas et se referme en la tirant ; sur tablette, un menu naît de son bouton.
 
+### Accueil et connexion à la télé
+
+Fait sur Apple TV ([APPLE-TV.md](refonte-0.90/APPLE-TV.md) : où est passé chaque élément).
+
+- **Un seul élément a le focus**, clair et plein ; il n'est jamais perdu, et reste entier à l'écran : la page et la rangée avancent avec lui. Une rangée quittée rend l'élément laissé.
+- **OK** choisit ; **OK maintenu** met un titre en favori, ou ouvre ce que l'on peut faire d'un autre ordinateur. **Retour** remonte à « Se connecter », puis quitte l'app ; pendant une connexion, il annule.
+- **Le bloc se tourne** vers « Se connecter » quand ce bouton a le focus.
+- **En bas**, les manettes branchées, puis ce que fait chaque touche.
+- **La fin** ramène droit à l'accueil ; une session arrêtée toute seule garde sa page et sa raison.
+- **Un texte agrandi** grandit tout l'écran, jusqu'à 1,28 fois ; la page défile avec le focus.
+
 ### La session
 
 Faite sur Mac et Windows le 28/12/2026 ; les autres apps suivent avec leur lot. Textes : `session` et `settings` dans `apps/core/src/i18n/ecrans`.

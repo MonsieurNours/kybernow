@@ -30,16 +30,88 @@ final class RemoteNavigationTests: XCTestCase {
         return focused(app).label == label
     }
 
-    /// De « Se connecter », à droite après les profils et les puces : les réglages de l'ordinateur.
+    /// De « Se connecter », à droite : « Votre ordinateur », ses réglages.
     func testSettingsReachableFromHome() {
         let app = launch()
-        let label = "Réglages de Tour du bureau"
-        XCTAssertTrue(app.buttons[label].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Votre ordinateur"].waitForExistence(timeout: 5))
         sleep(1)
-        reach(label, by: .right, in: app)
-        XCTAssertEqual(focused(app).label, label)
+        XCTAssertEqual(focused(app).label, "Se connecter", "le bouton principal a le focus à l'arrivée")
+        XCTAssertTrue(reach("Votre ordinateur", by: .right, limit: 2, in: app), focused(app).label)
         remote.press(.select)
         XCTAssertTrue(app.staticTexts["Statistiques"].waitForExistence(timeout: 3))
+    }
+
+    /// L'accueil avec ses titres (`-demoTitles YES`) : le focus descend de
+    /// l'ordinateur aux titres, puis aux autres ordinateurs ; il est toujours
+    /// quelque part, entier à l'écran ; une rangée quittée puis retrouvée rend
+    /// l'élément laissé ; Retour remonte à « Se connecter ».
+    func testHomeFocusStaysOnScreen() {
+        let app = launch(["-demoTitles", "YES"])
+        XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 5))
+        sleep(1)
+        let screen = app.windows.firstMatch.frame
+        var path: [String] = []
+        func press(_ b: XCUIRemote.Button) {
+            remote.press(b)
+            usleep(500_000)
+            let f = focused(app)
+            XCTAssertTrue(f.exists, "focus perdu après \(path)")
+            guard f.exists else { return }
+            path.append(f.label)
+            XCTAssertTrue(screen.contains(f.frame), "\(f.label) sort de l'écran : \(f.frame)")
+        }
+        XCTAssertTrue(reach("Reprendre, Valrouge", by: .down, limit: 3, in: app), "les titres sous les profils (\(focused(app).label))")
+        for _ in 0..<3 { press(.right) }
+        let left = focused(app).label
+        press(.up)
+        XCTAssertFalse(focused(app).label == left)
+        press(.down)
+        XCTAssertEqual(focused(app).label, left, "la rangée rend l'élément laissé")
+        for _ in 0..<12 { press(.right) }
+        XCTAssertEqual(focused(app).label, "Tout voir")
+        for _ in 0..<14 { press(.left) }
+        XCTAssertEqual(focused(app).label, "Reprendre, Valrouge")
+        press(.down)
+        XCTAssertFalse(focused(app).label.hasPrefix("Reprendre"), "les autres ordinateurs sous les titres (\(focused(app).label))")
+        remote.press(.menu)
+        sleep(1)
+        XCTAssertEqual(focused(app).label, "Se connecter", "Retour remonte d'abord")
+        press(.up)
+        XCTAssertTrue(["Ajouter un ordinateur", "Rejoindre avec un code", "Réglages de l’app"].contains(focused(app).label), focused(app).label)
+    }
+
+    /// OK maintenu sur un titre le met en favori, sans l'ouvrir ; « Tout voir » s'ouvre et Retour le ferme.
+    func testHoldMakesAFavourite() {
+        let app = launch(["-demoTitles", "YES"])
+        XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertTrue(reach("Reprendre, Valrouge", by: .down, limit: 3, in: app), focused(app).label)
+        remote.press(.right)
+        usleep(500_000)
+        XCTAssertEqual(focused(app).label, "Cap Mistral")
+        remote.press(.select, forDuration: 0.9)
+        XCTAssertTrue(app.staticTexts["Cap Mistral est dans vos favoris"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Votre ordinateur"].exists, "OK maintenu n'ouvre pas le titre")
+        XCTAssertTrue(reach("Tout voir", by: .right, limit: 12, in: app))
+        remote.press(.select)
+        sleep(2)
+        XCTAssertTrue(focused(app).label.hasPrefix("Valrouge"), focused(app).label)
+        remote.press(.menu)
+        sleep(1)
+        XCTAssertEqual(focused(app).label, "Tout voir", "le focus revient d'où l'on vient")
+    }
+
+    /// Pendant la connexion (`-screen connecting`) : « Annuler » a le focus, Retour annule et rend l'accueil.
+    func testConnectionCanBeCancelled() {
+        let app = launch(["-screen", "connecting"])
+        XCTAssertTrue(app.buttons["Annuler"].waitForExistence(timeout: 5))
+        sleep(2)
+        XCTAssertEqual(focused(app).label, "Annuler")
+        XCTAssertTrue(app.staticTexts["Premières images"].exists, "les étapes à venir se lisent déjà")
+        remote.press(.menu)
+        XCTAssertTrue(app.buttons["Votre ordinateur"].waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertEqual(focused(app).label, "Se connecter")
     }
 
     /// Réglages de l'ordinateur : de chaque rubrique, du bas de la liste
@@ -86,7 +158,7 @@ final class RemoteNavigationTests: XCTestCase {
         sleep(1)
         XCTAssertTrue(focused(app).label.hasPrefix("Tester les manettes"), focused(app).label)
         remote.press(.menu)
-        XCTAssertTrue(app.buttons["Réglages de l'app"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["Réglages de l’app"].waitForExistence(timeout: 3))
     }
 
     /// « Rejoindre avec un code » sur un code d'invitation (`-demoInvite YES`,
@@ -262,21 +334,18 @@ final class RemoteNavigationTests: XCTestCase {
         XCTAssertTrue(focused(app).label.hasPrefix("Partager"), "le focus revient à la ligne (\(focused(app).label))")
     }
 
-    /// L'accueil, rangée la plus longue (« Regarder » en plus) : aucune pastille sur deux lignes.
+    /// L'accueil, rangée la plus longue (« Regarder » en plus) : chaque bouton entier, sur une ligne.
     func testHomeRowStaysOnOneLine() {
         let app = launch(["-demoWatch", "YES", "-hdrScreen", "YES"])
         XCTAssertTrue(app.buttons["Bureau"].waitForExistence(timeout: 5))
-        for label in ["Jeu", "Bureau", "Max", "Auto", "Regarder"] {
-            let text = app.buttons[label]
-            XCTAssertTrue(text.exists, label)
-            // Le cadre est celui du texte (la pastille choisie : le sien, 64 points).
-            XCTAssertLessThanOrEqual(text.frame.height, 66, label)
-            if label != "Jeu", label != "Regarder" { XCTAssertLessThan(text.frame.height, 32, "\(label) sur deux lignes") }
+        for label in ["Jeu", "Bureau", "Max", "Auto", "Regarder", "Votre ordinateur"] {
+            let button = app.buttons[label]
+            XCTAssertTrue(button.exists, label)
+            XCTAssertLessThanOrEqual(button.frame.height, 90, label)
+            XCTAssertLessThanOrEqual(button.frame.maxX, 1920 - 86, label)
         }
-        let label = "Réglages de Tour du bureau"
-        XCTAssertLessThanOrEqual(app.buttons[label].frame.maxX, 1920 - 96)
         sleep(1)
-        XCTAssertTrue(reach(label, by: .right, limit: 10, in: app))
+        XCTAssertTrue(reach("Regarder", by: .right, limit: 4, in: app), focused(app).label)
     }
 
     /// Menu de session : le panneau « Taper du texte » s'ouvre sur son champ,

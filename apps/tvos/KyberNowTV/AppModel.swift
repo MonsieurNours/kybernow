@@ -92,7 +92,7 @@ final class AppModel: ObservableObject {
     /// Un titre choisi attend son ordinateur (Cristal/Modele.swift).
     var plannedWatch: AnyCancellable?
     #if DEBUG
-    /// Vitrine (Cristal/Vitrine.swift) : ce que la planche impose.
+    /// Vitrine (Cristal/VitrineTV.swift) : ce que la planche impose.
     var demoLists: [UUID: String] = [:]
     var demoHomeList: String?
     var demoMenu: String?
@@ -193,7 +193,7 @@ final class AppModel: ObservableObject {
         Self.current = self
         startTitles()
         #if DEBUG
-        // La vitrine pose ses propres données (Cristal/Vitrine.swift).
+        // La vitrine pose ses propres données (Cristal/VitrineTV.swift).
         if TVVitrine.on {
             DispatchQueue.main.async { TVVitrine.run(self) }
             return

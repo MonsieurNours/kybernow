@@ -6,6 +6,7 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 
 ## Next version
 
+- **Apple TV: a new home, with your games and apps.** Under the computer you pick, the game you left off, your favourites and the last ones opened: OK opens the session and starts it, holding OK makes it a favourite. If the computer is asleep, the app wakes it first. The connection shows its steps, and the screen opens as soon as the picture is there. A failure says what to check and what to do.
 - **iPhone and iPad: a new home, with your games and apps.** Swipe from one computer to the next; under the one you pick, the game you left off, your favourites and the last ones opened. One tap opens the session and starts it; if the computer is asleep, the app wakes it first. Connecting shows its three steps, and a failure says why and what to do. Light or dark, like your device. For the games, update the Station too.
 - **PlayStation account: a more discreet log.** When the network dropped while signing in to Sony, the app's log could keep a temporary sign-in token. It now only records the kind of failure.
 - **Windows: your games and apps on the home screen.** Under each computer, the one you just left, your favourites, then the last ones you opened. One click opens the session and launches the title. Is the computer off? The app wakes it, and the title opens once it answers. “See all” gives the whole list, with a search. Update the Station too.

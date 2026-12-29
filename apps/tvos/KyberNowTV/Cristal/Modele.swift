@@ -145,7 +145,11 @@ extension AppModel {
         titles.open = { [weak self] in self?.open($0, on: $1) }
         titles.starred = { [weak self] t, _, on in self?.show(Ecran.link(on ? "titles.mis" : "titles.enleve", ["t": t.name]), icon: .etoile) }
         #if DEBUG
-        if store.demo { return }
+        if store.demo {
+            // `-demoTitles YES` : des titres inventés sous l'ordinateur choisi, sans rien lire ni garder.
+            if UserDefaults.standard.bool(forKey: "demoTitles") { DispatchQueue.main.async { [weak self] in self?.demoTitles() } }
+            return
+        }
         #endif
         titles.console = { [weak self] id in self.flatMap { app in app.store.host(id).flatMap { app.store.console(for: $0) } } }
         store.onAnswer = { [weak titles] in titles?.answered($0, $1) }
@@ -156,6 +160,17 @@ extension AppModel {
         }
         titles.start(store.hosts.map(\.id), directory: TitleStore.directory)
     }
+
+    #if DEBUG
+    private func demoTitles() {
+        guard let id = selected else { return }
+        let names = ["Valrouge", "Cap Mistral", "Quinconce", "Col de Minuit", "Potager & Cie", "Rue Cobalt", "Petite Citadelle", "Profondeur 300", "La Veilleuse", "Navigateur", "Fichiers"]
+        titles.set(.titles(names.enumerated().map { i, n in
+            GameTitle(id: "demo\(i)", name: n, origin: i > 8 ? "app" : i % 2 == 0 ? "steam" : "gog", source: i > 8 ? "Apps" : i % 2 == 0 ? "Steam" : "GOG", isApp: i > 8, cover: nil, art: nil,
+                      lastPlayed: nil, initials: String(n.prefix(2)).uppercased(), tint: i)
+        }), for: id)
+    }
+    #endif
 
     /// Un titre choisi : la session s'ouvre et il se lance. Ordinateur éteint :
     /// réveillé d'abord, le titre gardé jusqu'à sa réponse.
