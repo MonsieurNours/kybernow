@@ -321,6 +321,10 @@ pub struct ScreenStatus {
     /// Prêté jusqu'à (secondes Unix).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until: Option<u64>,
+    /// Les comptes qui ont une clé pour l'ouvrir. Le relais ne le montre à personne : il dit seulement à
+    /// chacun s'il en a une.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accounts: Option<Vec<String>>,
 }
 
 /// Une session d'écran en cours, dans `screen_renew`.

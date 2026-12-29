@@ -981,6 +981,12 @@ async fn le_certificat_et_la_suspension_ne_dependent_pas_d_admin_a_distance() {
     s.add(&phone, Some("lea"), Usage::Screen, true);
     assert!(needs_certificate(&s));
     assert_eq!(status(&s).open, "ready");
+    // Le relais sait qui a une clé confirmée : ni celle qui attend, ni une clé d'Admin sans compte.
+    s.add(&s.phone(), Some("max"), Usage::Screen, false);
+    s.add(&s.phone(), None, Usage::Admin, true);
+    assert_eq!(status(&s).accounts, Some(vec!["lea".to_string()]));
+    s.add(&s.phone(), Some("zoe"), Usage::Admin, true);
+    assert_eq!(status(&s).accounts, Some(vec!["lea".to_string(), "zoe".into()]));
     s.screens.keys.suspend("foreign", &["ab".into()]);
     assert_eq!(status(&s).open, "suspended");
     assert_eq!(s.get("/api/login/ecran/start", "").await.status, StatusCode::FORBIDDEN);
@@ -1331,8 +1337,11 @@ async fn ouvrir_n_est_pas_un_geste() {
         let left = s.post("/api/ecran/beat", &cookie, r#"{"idle":{"ms":1740000}}"#).await.json()["idle_in"].as_u64().unwrap();
         assert!(left <= 60, "{path} : encore {left} s");
     }
+    // La page rechargée repart du temps déjà passé.
+    assert!(s.get("/api/ecran/session", &cookie).await.json()["idle"].as_u64().unwrap() >= 29 * 60);
     let left = s.post("/api/ecran/beat", &cookie, r#"{"idle":{"ms":0}}"#).await.json()["idle_in"].as_u64().unwrap();
     assert!(left > 29 * 60, "toucher, si");
+    assert!(s.get("/api/ecran/session", &cookie).await.json()["idle"].as_u64().unwrap() < 5);
 }
 
 /// Une clé déjà connue n'est jamais remplacée par un ajout, et le code montré est celui qu'Admin affiche.

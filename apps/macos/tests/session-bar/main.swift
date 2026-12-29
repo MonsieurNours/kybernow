@@ -107,6 +107,15 @@ import SwiftUI
             expect(s.followShown == nil, "« Garder » choisi à la manette")
         }
         s.trialPad("combo")
+        // La taille de la fenêtre qu'on tire, tant qu'une question attend.
+        s.resizing((1860, 920))
+        expect(s.followSize == LinkFormat.dims(1860, 920), "la taille pendant le geste : \(s.followSize ?? "rien")")
+        s.show(follow: FollowShown(kind: .question, text: "…"))
+        s.resizing(nil)
+        try? await Task.sleep(for: .seconds(1.8))
+        expect(s.followSize != nil, "elle reste avec la question")
+        s.answerFollow(false)
+        expect(s.followSize == nil, "et s'en va avec la réponse")
         // Le temps passé : rien ne change, la commande reste dans le panneau.
         s.show(follow: FollowShown(kind: .question, text: Ecran.session("taille.theGameChangesResolutionIt")))
         try? await Task.sleep(for: .seconds(FollowShown.questionTime + 1.5))

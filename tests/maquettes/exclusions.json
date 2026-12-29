@@ -293,6 +293,7 @@
   {"apps": ["androidtv"], "ecrans": "bienvenue.tele.*", "sel": ".t-haut", "raison": "ancienne rangée du haut ; tv.accueil fait foi"},
   {"apps": ["androidtv"], "ecrans": "bienvenue.tele.*", "rect": [0, 975, 1920, 105], "raison": "la rangée des autres ordinateurs et la légende manquent dans cette suite ; tv.accueil fait foi"},
   {"apps": ["android", "android-tablette", "androidtv"], "ecrans": "phone.*,tv.*,bienvenue.*,session.*", "sel": ".jq b", "raison": "lettrage des jaquettes : une vraie jaquette porte déjà son nom, l'app n'écrit rien dessus"},
+  {"apps": ["android", "android-tablette", "androidtv"], "ecrans": "ajouter.*.a6", "sel": ".q-mini .q-emp", "raison": "« Dans Admin » : la maquette y recopie l'empreinte reçue, et la comparaison se ferait toute seule ; l'app y met des groupes neutres (règle commune de l'ajout)"},
   {"apps": ["mac", "windows"], "ecrans": "link.*,bienvenue.ordi.*", "sel": ".jq b", "raison": "lettrage des jaquettes : une vraie jaquette porte déjà son nom, l'app n'écrit rien dessus"},
   {"apps": ["mac", "windows"], "ecrans": "link.connexion,link.connexion.titre,link.sans.connexion,ajouter.ordi.c1,ajouter.ordi.c2,ajouter.ordi.c3", "sel": ".cx-lu", "raison": "lueur qui passe le long de la coupe : la maquette et l'app sont photographiées à un autre instant de la boucle"},
   {"apps": ["mac", "windows"], "ecrans": "link.fin", "rect": [32, 344, 104, 112], "raison": "éclat qui quitte la coupe : la maquette est photographiée avant la fin de la fermeture, l'app après"},

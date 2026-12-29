@@ -90,7 +90,8 @@ internal object LayoutCheck {
                 }
             }
             // Chevauchements, sur ce qui se voit vraiment (bornes rognées par les défilements).
-            val seen = buttons.filter { b -> b.boundsInRoot.width > 1 && b.boundsInRoot.height > 1 }
+            // Le voile d'une fenêtre couvre tout l'écran, sans nom : il est dessous, pas à côté.
+            val seen = buttons.filter { b -> b.boundsInRoot.width > 1 && b.boundsInRoot.height > 1 && !(b.name() == "?" && b.boundsInRoot.width >= root.size.width - 1) }
             for (i in seen.indices) for (j in i + 1 until seen.size) {
                 val a = seen[i]
                 val b = seen[j]

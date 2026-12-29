@@ -163,6 +163,8 @@ final class SessionController: NSObject, ObservableObject {
     var followRect: CGRect = .zero
     let followGate = ListGate()
     var followHide: Task<Void, Never>?
+    @Published var followSize: String?
+    var followSizeHide: Task<Void, Never>?
     /// La session s'est fermée faute d'activité : la raison, et « Revenir ».
     private(set) var idleEnded: IdleEnd?
     private var idleMonitor: Any?
@@ -1209,7 +1211,7 @@ final class SessionController: NSObject, ObservableObject {
         // ils sont tracés dans l'image (`setSignals`), pas dans cette couche.
         refreshSignals()
         let needed = !streaming || stageLeaving || barVisible || barLeaving || figuresPinned || padMode || hint != nil || screenOfferShown
-            || pyrowaveBanner || (engine == nil && signals.any) || shortcuts != nil || shortcutsReminder != nil || lendShown != nil || isBorrower && lendNotice != nil || idleHere != nil || followShown?.notice == true
+            || pyrowaveBanner || (engine == nil && signals.any) || shortcuts != nil || shortcutsReminder != nil || lendShown != nil || isBorrower && lendNotice != nil || idleHere != nil || followShown?.notice == true || followSize != nil
         if needed {
             chromeHide?.cancel()
             chromeHide = nil
@@ -1227,7 +1229,7 @@ final class SessionController: NSObject, ObservableObject {
         }
         noteOverlays()
         followPainter(alone: streaming && !stageLeaving && hint == nil && !screenOfferShown && !pyrowaveBanner && shortcuts == nil && shortcutsReminder == nil
-            && lendShown == nil && idleHere == nil && followShown?.notice != true && !figuresPinned && !padMode)
+            && lendShown == nil && idleHere == nil && followShown?.notice != true && followSize == nil && !figuresPinned && !padMode)
         // Trait de repère de la barre, tracé dans l'image : là où le geste qui
         // ouvre la barre est possible (app au premier plan, session active,
         // souris du bureau, barre fermée), pas ailleurs.
@@ -1326,6 +1328,7 @@ final class SessionController: NSObject, ObservableObject {
             if shortcutsReminder != nil { now.insert("rappel des raccourcis") }
             if lendShown != nil { now.insert("carte du prêt") }
             if idleHere != nil { now.insert("inactivité") }
+            if followSize != nil { now.insert("taille de la fenêtre") }
             if floatingButton?.isHidden == false { now.insert("bouton flottant") }
             if !scene.isHidden { now.insert("bloc") }
             if chrome?.isHidden == false { now.insert("couche de l'interface") }

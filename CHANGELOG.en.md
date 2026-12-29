@@ -6,6 +6,7 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 
 ## Next version
 
+- **Sound is there from the start, in every session.** It was sometimes missing from beginning to end, until you reconnected. Updating either the app or the Station is enough.
 - **iPhone and iPad: a new home, with your games and apps.** Swipe from one computer to the next; under the one you pick, the game you left off, your favourites and the last ones opened. One tap opens the session and starts it; if the computer is asleep, the app wakes it first. Connecting shows its three steps, and a failure says why and what to do. Light or dark, like your device. For the games, update the Station too.
 - **iPhone and iPad: a clearer session.** All that is left on the picture is a small handle on the right edge. One half opens the keyboard, the other a drawer with everything else: picture, sound, controls, sharing. The drawer comes from the bottom when you hold the iPhone upright, from the right in landscape. The iPhone no longer has to stay in landscape. One notice at a time, at the top, that doesn't get in your way. When Windows is locked, a number pad opens for your PIN.
 - **iPhone and iPad: an open window keeps your input to itself.** With a keyboard, a mouse or a controller, what you typed in the settings opened during a session also went to the computer. It now stops at the window, and goes back to the game when you close it.
@@ -27,6 +28,7 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 - **Statistics: the computer's times and the latency show again** when they stayed empty (“0% of frames”).
 - **Android: a “Controller” line in Statistics** shows the time the device adds to your commands.
 - **Linux Station: the mouse wheel and two-finger scrolling respond.** On recent systems, Fedora 45 first among them, nothing scrolled, from any device. The touchpad now scrolls smoothly instead of jumping notch by notch. Updating the Station is enough.
+- **Your whole DualSense in the computer's games.** With a Mac or Linux Station, the gyroscope, touchpad, adaptive triggers and light work as if the controller were plugged into it. With a Windows PC, choose “DualSense” in “Controller seen by games”: gyroscope, touchpad and light, without the adaptive triggers. On Android, the gyroscope and the light (Android 12 and later). Update the app and the Station. Written without having been tried with a real controller, nor in a game: tell us what you see.
 - **Linux Station: a PlayStation controller's buttons are right in more games.** In some, cross came as square. Just update the Station.
 - **Linux Station: clicks land where you aim, with their key.** A quick click or tap could go to the pointer's previous place, and Ctrl + click arrive as a plain click. Updating the Station is enough.
 - **A click no longer goes to the old place when the network struggles.** In every app, the pointer's last position now goes along with the click. Updating the app is enough.

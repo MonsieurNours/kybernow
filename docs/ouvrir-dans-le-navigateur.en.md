@@ -82,7 +82,7 @@ The strongest right wins. In the management pages, a computer this account has n
 | Kyber token | 2 min, renewed by the heartbeat |
 | Check with the relay during the session | every 30 s; with no answer for 2 min, the session ends |
 | Tab closed or silent | end after 60 s |
-| Without touching anything | 30 min, then the key again. Only a gesture in the page puts the end back: opening, watching or reloading isn't one |
+| Without touching anything | 30 min, then the key again. Only a gesture in the page puts the end back: opening, watching or reloading isn't one. A reloaded page starts from the time already spent |
 | Screen session | 8 h at most, then the key again |
 
 ## What cuts access
@@ -113,13 +113,14 @@ Over their control connection, the Station asks the relay for a “continue” t
 
 Only for those who can open the desktop, as in the apps, where the last to arrive takes the place. After the key, the Station gives the name and asks for confirmation: “{name}'s session will stop right away.” The agreement holds for **that** session: if someone else took the place meanwhile, the page says so and asks again. Reopening after a cut asks nothing: the desktop you just lost isn't “someone”.
 
-A **loan in progress** can't be cut from here: “Lent until 18:00”. “Watch” and “Join” never cut anyone.
+A **loan in progress** can't be cut from here: “Lent until 18:00”. It can't be watched either, as in the apps ([comptes.en.md](comptes.en.md), “Watch”): the page says why, and gives its controls back once the computer is given back. Free or in use, “Watch” and “Join” never cut anyone.
 
 ## What the relay sees
 
 - **As today for the apps**: which account opens which computer, when, from where, how much data.
-- **In addition**: whether the computer can be opened this way, and whether it is free, in use or lent, since when and until when. In memory, while the Station is connected; shown only to those with a right on it. It says “**In use**”: the name can only be read after the key, on the Station's page.
-- **Never**: the picture, the keys typed, the key, or who is using it.
+- **In addition**: whether the computer can be opened this way, which accounts have a key, and whether it is free, in use or lent, since when and until when. In memory, while the Station is connected; shown only to those with a right on it. It only tells each person whether they have a key, never who has one. It says “**In use**”: the name can only be read after the key, on the Station's page.
+- **Not in what goes through it**: the picture, the keys typed and the name of who is using it are encrypted between the browser and the Station; the key stays with the person.
+- **The limit**: alone, without the person using their key, the relay opens nothing. But a browser trusts certificate authorities, and the Station's address depends on the relay's domain. A certificate the Station didn't ask for is published in the public logs: the Station sees it, cuts and suspends, but **after the fact**. A KyberNow Link app checks the computer's fingerprint and doesn't depend on those authorities.
 - Account and team log: “Screen opened”, without an address beyond seven days. Admin's feed: who, and “through the browser”.
 
 ## The Station's page
@@ -146,7 +147,7 @@ End-to-end encryption and the Station's certificate don't change. The path decry
 - With “Open the desktop”, the computer opens as soon as the key is given. With “Watch” only, the screen shows. Leaving goes back to a small page: the computer's state, “Open the computer”, “Watch” or “Join”, and “Leave”, which ends the session.
 - It signals to the Station even away from the picture, with how long the person hasn't touched anything. Two minutes before the key is asked for again, it warns over the picture.
 - A finished session says why, with “Use my key” when a key is enough, and “Your computers”.
-- Settings last until the tab is closed. The Station's aren't there, nor are recording, sharing and lending, which stay with the host.
+- The page keeps nothing. The account, however, stays signed in on the relay: on a shared computer, the page reminds you to sign out too. Settings last until the tab is closed. The Station's aren't there, nor are recording, sharing and lending, which stay with the host.
 
 ## When it doesn't work
 
@@ -157,7 +158,8 @@ A button is never dead: the computer's page, on the relay, says why in its place
 | Off or asleep | Offline. “Wake” will come with its own feature |
 | Earlier Station | Update the Station to open it here. No departure |
 | No certificate yet | It is being prepared, try again in a moment |
-| No key for this account, or not confirmed yet | Add or confirm a key on site, in Admin; meanwhile, open it with KyberNow Link |
+| Lent | It will open once given back |
+| No key for this account, even if someone else has one, or not confirmed yet | Add or confirm a key on site, in Admin; meanwhile, open it with KyberNow Link |
 | “Access away from home” off, or accounts off | To be turned on in Admin, on the computer |
 | Suspended | To be checked in Admin, on the computer |
 | Relay without end-to-end passage (another port than 443, passage off) | This relay doesn't allow it; open it with KyberNow Link |

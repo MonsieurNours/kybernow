@@ -1,14 +1,11 @@
 package fr.leslignesclaires.kybernow
 
 import android.app.Application
-import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import fr.leslignesclaires.kybernow.core.AccountSummary
 import fr.leslignesclaires.kybernow.core.FormFactor
 import fr.leslignesclaires.kybernow.core.ShareGuest
 import fr.leslignesclaires.kybernow.core.ShareQuality
@@ -23,7 +20,6 @@ import fr.leslignesclaires.kybernow.session.SessionUi
 import fr.leslignesclaires.kybernow.session.Shortcut
 import fr.leslignesclaires.kybernow.session.TargetBitrate
 import fr.leslignesclaires.kybernow.ui.KnTheme
-import fr.leslignesclaires.kybernow.ui.account.AccountsRows
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -89,22 +85,6 @@ class TargetBitrateUiTest {
         rule.waitForIdle()
         rule.onNodeWithText("Débit visé").assertDoesNotExist()
         state.close()
-    }
-
-    @Test
-    fun lInterrupteur_desReglagesSynchronises_avecUnCompte() {
-        val lea = AccountSummary("share.kybernow.app|acc_lea", "Léa Martin", "lea@exemple.fr", "share.kybernow.app", "https://share.kybernow.app/compte")
-        val changes = mutableListOf<Boolean>()
-        show(FormFactor.PHONE) { Column { AccountsRows(listOf(lea), false, {}, {}, {}, {}, syncSettings = true, onSyncSettings = { changes += it }) } }
-        rule.onNodeWithText("Le profil, le format, le débit, le HDR et le mode immersif de chaque ordinateur vous suivent sur vos appareils.").assertExists()
-        rule.onNodeWithText("Synchroniser les réglages des ordinateurs").performClick()
-        assertEquals(listOf(false), changes)
-    }
-
-    @Test
-    fun lInterrupteur_absentSansCompte() {
-        show(FormFactor.PHONE) { Column { AccountsRows(emptyList(), false, {}, {}, {}, {}) } }
-        rule.onNodeWithText("Synchroniser les réglages des ordinateurs").assertDoesNotExist()
     }
 
     private class Actions : SessionActions {

@@ -20,7 +20,19 @@ Aucun réglage n'est nécessaire. En session, « Manette vue par les jeux : Auto
 | Batterie | oui | oui | oui | oui |
 | Vibrations HD, haut-parleur | non | non | non | selon le pilote |
 
-Mac et Windows y viennent par le lecteur de manettes du cœur ; les autres apps, à l'étape suivante.
+| Appareil | Gyroscope | Pavé tactile | Gâchettes adaptatives | Lumière | Batterie |
+|---|---|---|---|---|---|
+| Mac, Windows (lecteur du cœur, SDL) | oui | oui | oui | oui | oui |
+| Linux, Steam Deck, Raspberry Pi (SDL) | oui | oui | oui, si SDL lit la manette par `hidraw` | oui | oui |
+| iPhone, iPad, Apple TV (GameController) | oui | oui | oui ; arc, galop et machine rendent la gâchette libre | oui | oui |
+| Android 12 et après | oui | non : Android en fait une souris à part | non : aucune interface pour les apps | oui | oui |
+| Android 10 et 11 | non | non | non | non | non |
+| Téléviseur LG | selon ce que webOS laisse lire à SDL, jamais vérifié | pareil | pareil | pareil | pareil |
+| Navigateur | non, voir plus bas | non | non | non | non |
+
+**App en arrière-plan.** Sur iPhone, iPad et Apple TV, les gâchettes et la lumière sont rendues à la manette, puis reprises au retour : l'app garde la dernière demande du jeu, que l'ordinateur ne redirait pas. Sur Android, les capteurs s'éteignent dès que l'app perd l'écran ou le focus, et se rallument au retour. La batterie y est relue chaque minute. Sur tous les appareils, une manette en souris n'envoie ni mouvements ni pavé au jeu.
+
+Une DualShock 4 donne son gyroscope, son pavé et sa lumière de la même façon. Une manette Xbox présentée en DualSense garde ce qu'elle a : ses touches et ses vibrations.
 
 **Son.** Une DualSense branchée par câble est aussi une carte son : haut-parleur (voies 1 et 2), vibrations HD (voies 3 et 4), micro, prise casque. Ni uhid ni CoreHID ne créent de carte son.
 
@@ -37,6 +49,8 @@ Le choix se fait dans l'app, en annonçant à l'ordinateur la manette à créer 
 - **Auto** : une manette PlayStation reste une DualSense si l'ordinateur sait en créer une ; sinon elle devient une manette Xbox, comme toutes les autres. Sous Windows sans pilote, c'est donc Xbox, que tous les jeux connaissent.
 - **DualSense** : toute manette se présente en DualSense ; sous Windows sans pilote, en DualShock 4, avec gyroscope, pavé et lumière.
 - **Xbox** : toutes en Xbox.
+
+**Le réglage d'avant** (« Xbox 360 » ou « Fidèle ») est repris une fois (`PadView::from_former`). « Xbox 360 », qui était d'office, devient « Auto ». « Fidèle » était un choix : il reste (`asis`), se montre comme « DualSense », et une manette PlayStation le demeure même sous Windows sans pilote.
 
 Tant qu'une app n'a que l'ancien réglage (« Xbox 360 » ou « Fidèle »), rien ne change pour elle. La Station dit ce qu'elle sait faire dans `gamepads.dualsense` de `GET /api/stream/info`, puis au début de la session ; l'annonce de la session l'emporte. « Auto selon le jeu » n'existe pas : l'ordinateur ne sait pas d'avance ce que connaît un jeu.
 
