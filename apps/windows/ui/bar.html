@@ -1,11 +1,25 @@
 <!doctype html>
-<html lang="fr" class="bar">
+<html lang="fr" class="bar" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <title>Barre de session · KyberNow Link</title>
+    <style>
+      /* Transparente : l'image de l'ordinateur est dessous. */
+      html,
+      body {
+        margin: 0;
+        background: none;
+        overflow: hidden;
+      }
+      #app {
+        position: fixed;
+        inset: 0;
+        background: none;
+      }
+    </style>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app" class="kn"></div>
     <script type="module" src="/src/bar.ts"></script>
   </body>
 </html>

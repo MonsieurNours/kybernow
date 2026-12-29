@@ -208,6 +208,9 @@ export interface ActivityEvent {
   at: number
   kind: 'info' | 'warn'
   text: string
+  /** Le message d'origine (`events.connected`…) et ses valeurs ; absents d'un événement d'avant la 0.3.0. */
+  key?: string
+  params?: Record<string, string | number>
 }
 
 export interface Status {
@@ -385,6 +388,8 @@ export interface WakingComputer {
   name: string
   /** « {name} peut être réveillé d'ici ». */
   allowed: boolean
+  /** En ligne ou non : absent, une Station ne sonde pas un ordinateur qui dort (docs/reveil.md). */
+  online?: boolean
   /** Il a dit à cet ordinateur comment le réveiller. */
   from_here: boolean
   /** Il peut réveiller cet ordinateur ; sinon, pourquoi (`code`). */
@@ -413,6 +418,8 @@ export interface ComputerSettings {
   startup: { with_computer: boolean } | null
   /** Le réveil entre ordinateurs ; `null` : pas possible ici (Admin sans certificat). */
   waking: Waking | null
+  /** Le pilote des manettes (vraie DualSense) ; absent d'une Station qui n'en a qu'un. */
+  pads?: { driver: 'dualsense' | 'installing' | 'legacy'; set?: (driver: 'dualsense' | 'legacy') => void }
 }
 
 /** Un prêt fini (`GET /api/lend/history`, le plus récent d'abord, 20 au plus). */
@@ -608,6 +615,8 @@ export interface RelayStatus {
     /** La Station a déjà été de bout en bout avec ce relais : plus rien en clair. */
     e2e: boolean
   }
+  /** « Connexion directe » : absent d'une Station qui ne la propose pas. */
+  direct?: boolean
   /** Cette page est ouverte à distance, par le relais. */
   via_relay?: boolean
   /** Clés d'Admin à distance (Admin 0.11.8, STWIN-17 ; absent d'un Admin plus ancien) : `added`, `used` en secondes
@@ -900,7 +909,7 @@ export class ApiError extends Error {
    * `code` : raison stable d'un refus, quand Admin en donne une (`session`, `too_soon`…) ;
    * `retryAfter` : secondes à attendre avant de refaire la demande (429 avec `Retry-After`).
    */
-  constructor(public status: number, message: string, public code?: string, public retryAfter?: number) {
+  constructor(public status: number, message: string, public code?: string, public retryAfter?: number, /** Le reste de la réponse (`left`, `seconds`). */ public data?: Record<string, unknown>) {
     super(message)
   }
 }
@@ -911,11 +920,11 @@ export function setUnauthorizedHandler(fn: () => void) {
   onUnauthorized = fn
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const { res, data } = await send(method, path, body)
+async function request<T>(method: string, path: string, body?: unknown, timeout?: number): Promise<T> {
+  const { res, data } = await send(method, path, body, { timeout })
   if (!res.ok) {
     if (res.status === 401 && path !== '/api/login') onUnauthorized()
-    throw new ApiError(res.status, data?.error ?? t('common.error', { status: res.status }), typeof data?.code === 'string' ? data.code : undefined)
+    throw new ApiError(res.status, data?.error ?? t('common.error', { status: res.status }), typeof data?.code === 'string' ? data.code : undefined, undefined, data ?? undefined)
   }
   return data as T
 }
@@ -936,7 +945,8 @@ export const api = {
   logout: () => request('POST', '/api/logout'),
   changePassword: (current: string, next: string) => request('POST', '/api/password', { current, new: next }),
 
-  status: () => request<Status>('GET', '/api/status'),
+  /** Relu toutes les trois secondes : une réponse qui tarde compte comme un silence. */
+  status: () => request<Status>('GET', '/api/status', undefined, 5000),
   schema: () => request<{ groups: Group[]; fields: Field[] }>('GET', '/api/schema'),
   config: () => request<{ values: FieldValue[] }>('GET', '/api/config'),
   updateConfig: (changes: Record<string, unknown>) =>
@@ -981,7 +991,8 @@ export const api = {
   appIconUrl: (name: string) => `/api/apps/icon/${encodeURIComponent(name)}`,
   forgetDevice: (id: string) =>
     request<{ devices: Device[]; revoked: boolean; restart_pending: boolean; pending_access: PendingAccess[] }>('DELETE', `/api/devices/${encodeURIComponent(id)}`),
-  pairAccept: (id: string) =>
+  /** `trust` : appareil de confiance ou non ; sans lui, la Station décide (le premier d'une Station neuve l'est). */
+  pairAccept: (id: string, trust?: boolean) =>
     request<{
       username: string
       restarted: boolean
@@ -992,6 +1003,7 @@ export const api = {
     }>(
       'POST',
       `/api/pair/accept/${encodeURIComponent(id)}`,
+      trust === undefined ? undefined : { trust },
     ),
   pairRefuse: (id: string) => request<{ pair_requests: PairRequest[] }>('POST', `/api/pair/refuse/${encodeURIComponent(id)}`),
   events: (limit = 50) => request<{ events: ActivityEvent[] }>('GET', `/api/events?limit=${limit}`),
@@ -1026,7 +1038,7 @@ export const api = {
   // Relais de KyberNow (« Hors de chez vous ») : session d'Admin, jamais par le relais.
   relay: () => request<RelayStatus>('GET', '/api/relay'),
   /** `server` vide : pas de relais ; adresse invalide : `400` avec le texte d'Admin. */
-  setRelay: (changes: { server?: string; remote_access?: boolean; remote_admin?: boolean }) => request<RelayStatus>('PUT', '/api/relay', changes),
+  setRelay: (changes: { server?: string; remote_access?: boolean; remote_admin?: boolean; direct?: boolean }) => request<RelayStatus>('PUT', '/api/relay', changes),
   /** « Ajouter une clé » : le lien d'ajout (QR code), une fois, 10 minutes ; sur le réseau seulement. */
   addRemoteKey: () => request<{ url: string; expires: number }>('POST', '/api/relay/keys'),
   removeRemoteKey: (id: string) => request<RelayStatus>('DELETE', `/api/relay/keys/${encodeURIComponent(id)}`),

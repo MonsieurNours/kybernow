@@ -926,6 +926,8 @@ enum StationText {
     static var upToDate: String { String(localized: "À jour") }
     static func available(_ v: String) -> String { String(localized: "Version \(v) disponible") }
     static func requiresSetup(_ v: String) -> String { String(localized: "La version \(v) s'installe sur l'ordinateur, avec KyberNow-Station-Setup.exe.") }
+    /// Une version publiée que la Station ne peut pas installer d'elle-même.
+    static var blocked: String { String(localized: "Elle ne s'installe pas d'ici. Ouvrez Admin pour en savoir plus.") }
     static var restarting: String { String(localized: "La Station redémarre…") }
     static var updating: String { String(localized: "Mise à jour de la Station…") }
     static var restarted: String { String(localized: "La Station a redémarré.") }
@@ -953,13 +955,40 @@ extension HostStore {
         status[host.id]?.info?.ownDevice == true || host.pairedByCode == true
     }
 
-    /// Par le relais, pas d'action lourde : ni redémarrage ni mise à jour de la
-    /// Station depuis l'app quand l'ordinateur n'est joignable que par le relais
-    /// (« Hors de chez vous ») ou que sa session y passe : Admin les refuse par le
-    /// relais (docs/relais.md). Les réglages en disent la raison (`StationText.viaRelay`).
+    /// L'ordinateur n'est joignable que par le relais (« Hors de chez vous »), ou sa
+    /// session y passe. Ce que cet appareil y peut faire : `rights`.
     func viaRelay(_ host: Host) -> Bool { viaRelay(host.id) }
 
     func viaRelay(_ id: UUID) -> Bool { status[id]?.away == true || relaySessions.contains(id) }
+
+    /// Ce que la Station permet à cet appareil, par le chemin d'en ce moment
+    /// (`access`, docs/droits.md) ; nil : pas encore lu.
+    func rights(_ host: Host) -> ComputerRights? {
+        #if DEBUG
+        if demo { return .demo }
+        #endif
+        return status[host.id]?.away == true ? awayRights[host.id] : status[host.id]?.info?.rights
+    }
+
+    /// Les réglages viennent de lire la Station : l'accueil et le menu en profitent.
+    func seen(_ info: HostInfo, _ id: UUID) {
+        if status[id]?.away == true {
+            awayRights[id] = info.rights
+            if let station = info.station { keepStationAway(station, canUpdate: info.rights.update, for: id) }
+        } else if status[id]?.online == true { setStatus(HostStatus(online: true, info: info, problem: status[id]?.problem), for: id) }
+    }
+
+    func mayRestart(_ host: Host) -> Bool { rights(host)?.restart ?? false }
+
+    /// De loin, l'annonce gardée le dit aussi (`stationAwayIfDue`).
+    func mayUpdate(_ host: Host) -> Bool {
+        rights(host)?.update ?? (status[host.id]?.away == true && stationAway[host.id]?.canUpdate == true)
+    }
+
+    /// La Station, telle qu'on la connaît par le chemin d'en ce moment.
+    func stationInfo(_ host: Host) -> StationInfo? {
+        status[host.id]?.away == true ? stationAway[host.id]?.station ?? status[host.id]?.info?.station : status[host.id]?.info?.station
+    }
 
     /// La session de cet ordinateur passe par le relais (ou n'y passe plus, ou finit).
     func setSessionViaRelay(_ host: Host, _ on: Bool) {
@@ -969,7 +998,7 @@ extension HostStore {
 
     /// « Redémarrer la Station » : `force` après « Redémarrer quand même ».
     func restartStation(_ host: Host, force: Bool = false) {
-        guard stationTasks[host.id]?.working != true, !viaRelay(host) else { return }
+        guard stationTasks[host.id]?.working != true else { return }
         #if DEBUG
         if demo {
             demoStation(host, task: .restarting(since: Date()), force: force)
@@ -977,6 +1006,8 @@ extension HostStore {
         }
         #endif
         guard let console = console(for: host) else { return }
+        // Jamais un clic sans suite : un droit qui manque se dit.
+        guard mayRestart(host) else { return refuseStation(host) }
         stationTasks[host.id] = .restarting(since: Date())
         Task {
             do {
@@ -990,8 +1021,8 @@ extension HostStore {
 
     /// « Mettre à jour la Station » vers la version annoncée par Admin.
     func updateStation(_ host: Host, force: Bool = false) {
-        guard stationTasks[host.id]?.working != true, !viaRelay(host) else { return }
-        let target = status[host.id]?.info?.station?.updateVersion
+        guard stationTasks[host.id]?.working != true else { return }
+        let target = stationInfo(host)?.updateVersion
         #if DEBUG
         if demo {
             demoStation(host, task: .updating(version: target, since: Date()), force: force)
@@ -999,6 +1030,7 @@ extension HostStore {
         }
         #endif
         guard let console = console(for: host) else { return }
+        guard mayUpdate(host) else { return refuseStation(host) }
         stationTasks[host.id] = .updating(version: target, since: Date())
         Task {
             do {
@@ -1009,6 +1041,22 @@ extension HostStore {
                 stationRefused(error, host: host, kind: .update)
             }
         }
+    }
+
+    private func refuseStation(_ host: Host) {
+        stationTasks[host.id] = .failed(viaRelay(host) ? StationText.viaRelay : rights(host)?.text.isEmpty == false ? rights(host)!.text : StationText.tooOld)
+    }
+
+    /// Où en est la Station, relue par le chemin d'en ce moment : de loin, l'accueil
+    /// ne demande au relais que la présence.
+    private func stationNow(_ host: Host) async -> (online: Bool, info: HostInfo?) {
+        await refresh(host)
+        guard let s = status[host.id] else { return (false, nil) }
+        guard s.away else { return (s.online, s.info) }
+        guard let console = console(for: host, route: .relay), let info = try? await console.info() else { return (false, nil) }
+        awayRights[host.id] = info.rights
+        if let station = info.station { keepStationAway(station, canUpdate: info.rights.update, for: host.id) }
+        return (true, info)
     }
 
     /// « {appareil} est connecté » : dans la ligne de l'avis après une mise à
@@ -1063,8 +1111,7 @@ extension HostStore {
         while Date().timeIntervalSince(start) < limit {
             try? await Task.sleep(for: .seconds(2))
             guard self.host(host.id) != nil, stationTasks[host.id]?.working == true else { return }
-            await refresh(host)
-            guard let s = status[host.id] else { continue }
+            let s = await stationNow(host)
             if !s.online { wentAway = true; continue }
             let station = s.info?.station
             if restart {
@@ -1125,11 +1172,6 @@ extension HostStore {
 /// mise à jour de l'app (docs/link-ui.md, « Mise à jour des Stations ») ; la
 /// suite reprend ceux de la rubrique Station (`StationText`).
 enum StationOfferText {
-    static func available(_ v: String) -> String { String(localized: "KyberNow Station \(v) est disponible pour cet ordinateur. Environ une minute.") }
-    static func setup(_ v: String) -> String { String(localized: "KyberNow Station \(v) est disponible. Elle s'installe sur l'ordinateur, avec l'installateur.") }
-    static func away(_ v: String) -> String {
-        String(localized: "KyberNow Station \(v) est disponible. Hors de chez vous, l'app ne peut pas mettre à jour la Station : faites-le une fois rentré.")
-    }
     static var update: String { String(localized: "Mettre à jour") }
     static var later: String { String(localized: "Plus tard") }
     static var retry: String { String(localized: "Réessayer") }
@@ -1154,11 +1196,11 @@ enum StationOfferText {
 /// (`StationOffer.Banner`), puis la suite d'une mise à jour lancée par lui.
 enum StationBanner: Equatable {
     /// « Mettre à jour » (le principal) et « Plus tard ».
-    case update(String)
+    case update(String, String)
     /// Elle s'installe avec l'installateur : « Plus tard » seul.
-    case setup(String)
+    case setup(String, String)
     /// Hors de chez vous : « Plus tard » seul.
-    case away(String)
+    case away(String, String)
     /// « Mise à jour de la Station… », indicateur, sans bouton.
     case updating
     /// L'avis bref « KyberNow Station {v} est en place. », puis le bandeau s'en va.
@@ -1168,9 +1210,7 @@ enum StationBanner: Equatable {
 
     var text: String {
         switch self {
-        case let .update(v): return StationOfferText.available(v)
-        case let .setup(v): return StationOfferText.setup(v)
-        case let .away(v): return StationOfferText.away(v)
+        case let .update(_, text), let .setup(_, text), let .away(_, text): return text
         case .updating: return StationText.updating
         case let .done(text), let .failed(text, _): return text
         }
@@ -1179,7 +1219,7 @@ enum StationBanner: Equatable {
     /// La version que « Plus tard » remet à plus tard.
     var version: String? {
         switch self {
-        case let .update(v), let .setup(v), let .away(v): return v
+        case let .update(v, _), let .setup(v, _), let .away(v, _): return v
         case let .failed(_, v): return v
         case .updating, .done: return nil
         }
@@ -1265,6 +1305,27 @@ extension HostStore {
         return Dictionary(saved.compactMap { k, v in UUID(uuidString: k).map { ($0, v) } }, uniquingKeysWith: { a, _ in a })
     }
 
+    /// Ce qu'une Station a annoncé « Hors de chez vous », et si cet appareil peut l'installer d'ici.
+    struct StationAway: Codable, Equatable { var station: StationInfo, canUpdate: Bool }
+    private static let stationAwayKey = "stationAway"
+
+    static func loadStationAway(_ defaults: UserDefaults) -> [UUID: StationAway] {
+        guard let data = defaults.data(forKey: stationAwayKey), let saved = try? JSONDecoder().decode([String: StationAway].self, from: data) else { return [:] }
+        return Dictionary(saved.compactMap { k, v in UUID(uuidString: k).map { ($0, v) } }, uniquingKeysWith: { a, _ in a })
+    }
+
+    func keepStationAway(_ station: StationInfo, canUpdate: Bool, for id: UUID) {
+        let now = StationAway(station: station, canUpdate: canUpdate)
+        guard stationAway[id] != now else { return }
+        stationAway[id] = now
+        saveStationAway()
+    }
+
+    private func saveStationAway() {
+        let saved = Dictionary(stationAway.compactMap { k, v in host(k) != nil ? (k.uuidString, v) : nil }, uniquingKeysWith: { a, _ in a })
+        if let data = try? JSONEncoder().encode(saved) { defaults.set(data, forKey: Self.stationAwayKey) }
+    }
+
     /// « Plus tard » et la dernière vérification, gardés sur l'appareil.
     func setStationMemory(_ memory: StationOffer.Memory, for id: UUID) {
         guard stationMemory[id] != memory else { return }
@@ -1276,6 +1337,8 @@ extension HostStore {
     /// Cet appareil peut mettre la Station à jour : ordinateur appairé, ou
     /// ordinateur d'un compte KyberNow avec le droit « Administrer ».
     func mayUpdateStation(_ host: Host) -> Bool {
+        // La Station le dit elle-même quand elle connaît les droits.
+        if status[host.id]?.info != nil, status[host.id]?.away != true { return rights(host)?.update == true }
         let current = self.host(host.id) ?? host
         guard current.account != nil else { return true }
         return accounts?.computer(for: current)?.rights.contains("admin") == true
@@ -1284,9 +1347,9 @@ extension HostStore {
     /// Le calcul du cœur pour cet ordinateur ; `inSession` à part pour l'avis,
     /// qui attend la fin d'une session ouverte au lancement.
     func stationOffer(_ host: Host, inSession: Bool? = nil) -> StationOffer.Result {
-        let s = status[host.id]
-        return StationOffer.evaluate(station: s?.info?.station, mayUpdate: mayUpdateStation(host), online: s?.online == true,
-                                     away: s?.away == true, inSession: inSession ?? sessionOpen, memory: stationMemory[host.id] ?? .init())
+        let s = status[host.id], away = s?.away == true, kept = away ? stationAway[host.id] : nil
+        return StationOffer.evaluate(station: kept?.station ?? s?.info?.station, mayUpdate: mayUpdateStation(host), online: s?.online == true,
+                                     away: away, awayUpdate: kept?.canUpdate == true, inSession: inSession ?? sessionOpen, memory: stationMemory[host.id] ?? .init())
     }
 
     /// « · Mise à jour » après l'état, dans la rangée des autres ordinateurs.
@@ -1304,12 +1367,13 @@ extension HostStore {
             default: break
             }
         }
-        switch stationOffer(host).banner {
+        let offer = stationOffer(host)
+        switch offer.banner {
         case .none: return nil
         case .installing: return .updating
-        case let .update(v): return .update(v)
-        case let .setup(v): return .setup(v)
-        case let .away(v): return .away(v)
+        case let .update(v): return .update(v, offer.text)
+        case let .setup(v): return .setup(v, offer.text)
+        case let .away(v): return .away(v, offer.text)
         }
     }
 
@@ -1375,6 +1439,20 @@ extension HostStore {
             setStationMemory(m, for: host.id)
             if let station { setStation(station, for: host.id) }
             stationChecking.remove(host.id)
+        }
+    }
+
+    /// « Hors de chez vous » : l'annonce de la Station, lue par le relais. Le
+    /// cœur ne la lit qu'une fois par jour ; elle est gardée avec le reste.
+    func stationAwayIfDue(_ host: Host) {
+        guard !demo, !sessionOpen, status[host.id]?.away == true, !stationChecking.contains(host.id), let console = console(for: host, route: .relay) else { return }
+        stationChecking.insert(host.id)
+        Task {
+            let r = await console.stationAway(memory: stationMemory[host.id] ?? .init(), appVersion: StationOffer.appVersion)
+            stationChecking.remove(host.id)
+            guard self.host(host.id) != nil else { return }
+            setStationMemory(r.memory, for: host.id)
+            if let station = r.station { keepStationAway(station, canUpdate: r.canUpdate, for: host.id) }
         }
     }
 

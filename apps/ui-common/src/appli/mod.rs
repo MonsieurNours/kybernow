@@ -475,6 +475,7 @@ impl Ui {
             held: None,
             now: 0.0,
         };
+        u.block.set_dark(true);
         for i in (0..u.world.machines.len()).rev() {
             let l = u.world.machines[i].list;
             if let Some(x) = u.last.get_mut(l) { *x = i }
@@ -502,6 +503,15 @@ impl Ui {
         if self.mode == Mode::Journey { self.light(false) } else if self.on_console() { self.block.set_place(self.stele()) } else if self.mode == Mode::Lend { self.block.set_place(self.loan_place()) } else {
             let home = bloc::home(self.place, size, self.wide());
             self.block.set_place(if self.desk() { home } else { bloc::near(home, self.focus == "connect", self.low) });
+        }
+    }
+
+    /// Le thème : l'interface et le bloc en changent ensemble. Ailleurs qu'au bureau, toujours sombre.
+    pub fn set_dark(&mut self, dark: bool) {
+        let dark = dark || !self.desk();
+        if self.dark != dark {
+            self.dark = dark;
+            self.block.set_dark(dark);
         }
     }
 
@@ -1751,7 +1761,7 @@ impl Ui {
         if self.case.is_some() { return self.case_html() }
         if let Some(t) = self.dawning().filter(|t| *t < DAWN) { return self.dawn_html(t) }
         let body = self.screen();
-        let open = self.block.beam_and_opening().1 > 0.0;
+        let open = self.block.beam_and_opening().1 > 0.0 && !self.block.joining();
         let margin = bloc::margin(self.place, self.size);
         if self.on_console() { return crate::vues::consoles::stage(self.place, self.dark, margin, self.console_mode(), open, body) }
         if self.mode == Mode::Lend { return self.loan_stage(open, body) }
@@ -1774,15 +1784,22 @@ impl Ui {
         for _ in 0..3 {
             let h = self.html();
             win.lay(&h, now);
+            let chosen = win.focused();
             // Un élément vient d'apparaître : il prend le foyer.
             // Plusieurs souhaits, un par ligne : le premier qui existe.
             if let Some(q) = self.want.take() {
-                if let Some(first) = q.lines().find_map(|q| win.all(q, 0).into_iter().next()) {
+                // L'ancienne page, qui s'efface encore, ne compte pas.
+                let old = |win: &Window, mut n: Id| { while n != NONE && !win.dom.nodes[n].has_class("m-fantome") { n = win.dom.nodes[n].parent } n != NONE };
+                if let Some(first) = q.lines().find_map(|q| win.all(q, 0).into_iter().find(|n| !old(win, *n))) {
                     if self.desk() { win.set_focus(first, self.keyboard || self.top() == Some(Kind::Notice) || win.dom.nodes[first].tag == "input") } else if self.case.is_some() { win.set_focus(first, true) } else { self.land(first, win) }
                 }
             } else if !self.desk() && win.focused() == NONE && self.mode == Mode::Home && self.top().is_none() && self.case.is_none() {
                 let id = self.focus.clone();
                 self.go(&id, win);
+            }
+            // À la télé, une page garde toujours un choix : la télécommande n'aurait plus rien à presser.
+            if !self.desk() && self.mode == Mode::Journey && self.case.is_none() && self.top().is_none() && win.focused() == NONE && let Some(n) = parcours::FIRST.lines().find_map(|q| win.all(q, 0).into_iter().next()) {
+                self.land(n, win);
             }
             if std::mem::take(&mut self.show_choice) {
                 let n = win.find(".pal [aria-selected=true]");
@@ -1792,7 +1809,8 @@ impl Ui {
                 let n = win.focused();
                 self.layer_focus = if n == NONE { String::new() } else { win.dom.nodes[n].attr("data-id").unwrap_or("").to_string() };
             }
-            if self.html().0 == h.0 { break }
+            // Un choix qui vient de changer se voit dès cette image.
+            if self.html().0 == h.0 && win.focused() == chosen { break }
         }
     }
 }

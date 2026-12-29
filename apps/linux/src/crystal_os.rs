@@ -93,7 +93,11 @@ pub fn facts(app: &App) -> Facts {
     });
     let pad = app.setup.bt.iter().find(|d| d.connected).map(|d| d.name.clone()).or_else(|| app.pads.first().map(|p| p.name.clone())).filter(|n| !n.is_empty());
     let account = app.store.accounts.first().map(|a| (a.account.name.clone(), a.account.email.clone()));
+    let code = app.accounts.flow.code.as_ref().filter(|_| app.setup_code());
     Facts {
+        account_code: code.map(|c| c.code.clone()).unwrap_or_default(),
+        relay: code.map(|c| crate::model::relay_label(&c.relay)).unwrap_or_default(),
+        qr: code.and_then(|c| crate::crystal_steps::qr(&c.url_complete)),
         version: o.version.clone(),
         other,
         slots,
@@ -108,7 +112,7 @@ pub fn facts(app: &App) -> Facts {
             NetKind::Wifi => Some([Some("Wi-Fi".to_string()), app.net.band.clone()].into_iter().flatten().collect::<Vec<_>>().join(", ")),
             NetKind::Unknown => None,
         },
-        cable: wired.then(|| if app.net.link_mbps == Some(1000) { tx("linkos.network.n1GbitSTheBest").into() } else { speed.unwrap_or_default() }),
+        cable: wired.then(|| if app.net.link_mbps == Some(1000) { tx("linkos.network.n1GbitSTheBest").into() } else { speed.unwrap_or_else(|| app.net.address.clone()) }),
         address: app.net.address.clone(),
         wifi: app.setup.wifi.iter().map(|w| Wifi { name: w.ssid.clone(), bars: 1 + (w.signal.min(99) / 25), locked: w.secured }).collect(),
         scanning: app.setup.wifi_scanning,

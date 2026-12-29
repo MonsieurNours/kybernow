@@ -159,11 +159,11 @@ pub fn stage(s: Stage) -> Html {
     if let Some(j) = &s.journey {
         let dev = if s.place == Place::Desk { "ordi" } else { "tele" };
         let inner = html!("<div style=\"{}\" class=\"q-app ecran {} {}\" data-dev=\"{}\" data-teinte=\"{}\">{}<div class=\"rideau\"></div>{}</div>", place, if dark { "nuit" } else { "" }, j, dev, s.tint.name(), s.block.map(|o| html!("<div class=\"bloc vif {}\"></div>", if o { "ouvre" } else { "" })), s.body);
-        return html!("<html class=\"{}\"><body><section class=\"scene on\" data-scene=\"{}\"><div class=\"ecran q-ecran {}\">{}</div></section></body></html>", if dark { "sombre" } else { "" }, s.scene, if dark { "nuit" } else { "" }, inner);
+        return html!("<html class=\"{}\"><body><section class=\"scene on\" data-scene=\"{}\"><div class=\"ecran q-ecran {}\">{}</div></section></body></html>", shell(dark), s.scene, if dark { "nuit" } else { "" }, inner);
     }
     let inner = html!("<div style=\"{}\" class=\"{}\" data-teinte=\"{}\">{}{}</div>", place, class, s.tint.name(), s.block.map(|o| html!("<div class=\"bloc vif {}\"></div>", if o { "ouvre" } else { "" })), s.body);
     let inner = if s.place == Place::Deck { html!("<div class=\"dk-w\" data-scene=\"tv\">{}</div>", inner) } else { inner };
-    html!("<html class=\"{}\"><body><section class=\"scene on\" data-scene=\"{}\">{}</section></body></html>", if dark { "sombre" } else { "" }, s.scene, inner)
+    html!("<html class=\"{}\"><body><section class=\"scene on\" data-scene=\"{}\">{}</section></body></html>", shell(dark), s.scene, inner)
 }
 
 /// La feuille de style de tous les écrans.
@@ -189,7 +189,18 @@ pub enum Bar {
 }
 
 thread_local! {
+    static CONTRAST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static BAR: std::cell::Cell<Bar> = const { std::cell::Cell::new(Bar::Mockup) };
+}
+
+/// L'appareil demande un contraste fort : plus de textes ni de traits en demi-teinte.
+pub fn set_contrast(on: bool) {
+    CONTRAST.set(on);
+}
+
+/// Les classes de tout l'écran.
+pub fn shell(dark: bool) -> &'static str {
+    match (dark, CONTRAST.get()) { (true, false) => "sombre", (false, false) => "", (true, true) => "sombre contraste", (false, true) => "contraste" }
 }
 
 pub fn set_window_bar(b: Bar) {
