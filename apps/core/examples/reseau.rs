@@ -2,8 +2,11 @@
 //! de l'image et du son quand le réseau ne suit plus (docs/file-de-l-image.md).
 //!
 //! ```text
-//! KN_USER=… KN_PASSWORD=… reseau <adresse> <port> <Mbit/s> <secondes> [nom]
+//! KN_USER=… KN_PASSWORD=… reseau <adresse> <port> <Mbit/s> <secondes> [nom] [fiable]
 //! ```
+//!
+//! `fiable` : le transport du profil Bureau (retransmis) ; sinon celui des
+//! autres profils (rapide, avec correction d'erreurs).
 //!
 //! Le retard est compté au-dessus du plus court de la session : l'arrivée d'un
 //! paquet moins son heure de capture, rapportée au minimum. Il dit ce que le
@@ -167,7 +170,8 @@ fn main() {
         codec: Codec::H264,
         profile: None, // débit réglé à la main
         mbps: mbit.parse().expect("Mbit/s"),
-        ..StreamSettings::for_profile(Profile::Bureau, caps)
+        reliable: args.get(5).is_some_and(|a| a == "fiable"),
+        ..StreamSettings::for_profile(Profile::Jeu, caps)
     };
     let session = Session::start(
         SessionParams {

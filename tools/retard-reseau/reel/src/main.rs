@@ -52,10 +52,11 @@ use latency::{Feedback, Second};
 use outcome::{Outcome, percentile, stops};
 
 const AIDE: &str = "\
-reel station <adresse:port> [clé=valeur…]
-  mbit=20 ips=60 cle=1 invalide=1 tout=0   comme la simulation
+reel station <adresse:port>
 reel app <adresse:port> [clé=valeur…]
-  duree=40 auto=1 mbit=20 ips=60 nom=…     mbit et ips : ceux de la Station
+  duree=40 auto=1 nom=…
+  mbit=20 ips=60 cle=1 invalide=1 tout=0   comme la simulation
+  fiable=0                                 1 : le transport du profil Bureau
 Les réglages de la Station lui viennent de l'app : elle sert une session après l'autre.";
 
 /// Contrôle de la Station vers l'app ; de l'app vers la Station : le débit, une
@@ -88,17 +89,19 @@ struct Plan {
     key_weight: f64,
     invalidates: bool,
     all_alone: bool,
+    /// Le transport du profil Bureau (flux retransmis).
+    reliable: bool,
 }
 
 impl Plan {
     fn to_bytes(self) -> Bytes {
-        let flags = f64::from(u8::from(self.invalidates) + 2 * u8::from(self.all_alone));
+        let flags = f64::from(u8::from(self.invalidates) + 2 * u8::from(self.all_alone) + 4 * u8::from(self.reliable));
         [self.mbit, self.fps, self.key_weight, flags].iter().flat_map(|v| v.to_be_bytes()).collect::<Vec<_>>().into()
     }
     fn from_bytes(b: &[u8]) -> Self {
         let v = |i: usize| f64::from_be_bytes(b[i * 8..i * 8 + 8].try_into().unwrap());
         let flags = v(3) as u8;
-        Self { mbit: v(0), fps: v(1), key_weight: v(2), invalidates: flags & 1 != 0, all_alone: flags & 2 != 0 }
+        Self { mbit: v(0), fps: v(1), key_weight: v(2), invalidates: flags & 1 != 0, all_alone: flags & 2 != 0, reliable: flags & 4 != 0 }
     }
 }
 
@@ -135,19 +138,24 @@ async fn station(addr: SocketAddr) {
 type Shared<T> = Arc<Mutex<T>>;
 
 async fn serve(conn: kyproto::Connection) {
-    // Les voies, dans l'ordre où l'app les attend : 0, 2, 4, 6.
+    // Les voies, dans l'ordre où l'app les attend : 0 (retour), 2 (image), 4
+    // (image, transport fiable), 6 (son), 8 (contrôle). L'app dit après laquelle
+    // des deux images elle veut.
     let (id, feedback) = conn.register_feedback_endpoint(true).await.unwrap();
     assert_eq!(id, 0);
     let (_, video) = conn.register_video_endpoint(VideoProtocol::UnreliableFec).await.unwrap();
+    let (_, reliable) = conn.register_video_endpoint(VideoProtocol::Reliable).await.unwrap();
     let (_, audio) = conn.register_audio_endpoint(AudioProtocol::Unreliable).await.unwrap();
     let (_, input) = conn.register_input_endpoint().await.unwrap();
-    let (video, audio, input) = tokio::join!(video.ready(), audio.ready(), input.ready());
-    let (Ok(mut video), Ok(mut audio), Ok(input)) = (video, audio, input) else { return };
+    let (video, reliable, audio, input) =
+        tokio::join!(video.ready(), reliable.ready(), audio.ready(), input.ready());
+    let (Ok(video), Ok(reliable), Ok(mut audio), Ok(input)) = (video, reliable, audio, input) else { return };
     let (mut control, mut orders) = input;
 
     let Ok(Some(first)) = orders.recv().await else { return };
     assert_eq!(first.type_, PLAN);
     let plan = Plan::from_bytes(&first.payload);
+    let mut video = if plan.reliable { reliable } else { video };
     let bitrate = Arc::new(AtomicU32::new((plan.mbit * 1e6) as u32));
     let encoder: Shared<Encoder> =
         Arc::new(Mutex::new(Encoder::new(plan.invalidates, plan.all_alone, plan.key_weight)));
@@ -302,6 +310,7 @@ async fn app(addr: SocketAddr, args: &[String]) {
         key_weight: get("cle", 1.0),
         invalidates: get("invalide", 1.0) > 0.0,
         all_alone: get("tout", 0.0) > 0.0,
+        reliable: get("fiable", 0.0) > 0.0,
     };
     let (seconds, auto) = (get("duree", 40.0), get("auto", 1.0) > 0.0 && !plan.all_alone);
 
@@ -319,10 +328,14 @@ async fn app(addr: SocketAddr, args: &[String]) {
     let conn = kyproto::Connection::connect(conn).await.expect("connexion");
     let feedback = conn.connect_feedback_endpoint(0).unwrap();
     let video = conn.connect_video_endpoint(2, VideoProtocol::UnreliableFec).unwrap();
-    let audio = conn.connect_audio_endpoint(4, AudioProtocol::Unreliable).unwrap();
-    let input = conn.connect_input_endpoint(6).unwrap();
-    let (video, audio, input) = tokio::join!(video.ready(), audio.ready(), input.ready());
-    let (mut video, mut audio, input) = (video.unwrap(), audio.unwrap(), input.unwrap());
+    let reliable = conn.connect_video_endpoint(4, VideoProtocol::Reliable).unwrap();
+    let audio = conn.connect_audio_endpoint(6, AudioProtocol::Unreliable).unwrap();
+    let input = conn.connect_input_endpoint(8).unwrap();
+    let (video, reliable, audio, input) =
+        tokio::join!(video.ready(), reliable.ready(), audio.ready(), input.ready());
+    let (video, reliable, mut audio, input) =
+        (video.unwrap(), reliable.unwrap(), audio.unwrap(), input.unwrap());
+    let mut video = if plan.reliable { reliable } else { video };
     let (orders, mut control) = input;
     let orders = Arc::new(tokio::sync::Mutex::new(orders));
     orders.lock().await.send(InputPacket { type_: PLAN, payload: plan.to_bytes() }).await.unwrap();

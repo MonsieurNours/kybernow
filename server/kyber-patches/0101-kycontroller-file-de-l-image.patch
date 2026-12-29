@@ -71,24 +71,78 @@ diff --git a/kycontroller/src/config.rs b/kycontroller/src/config.rs
 diff --git a/kycontroller/src/kybernow.rs b/kycontroller/src/kybernow.rs
 --- a/kycontroller/src/kybernow.rs
 +++ b/kycontroller/src/kybernow.rs
-@@ -1112,6 +1112,57 @@
+@@ -1062,17 +1062,12 @@
+ 
+ /// `/force_idr` from a share guest (past the 150 ms rule): a keyframe on
+ /// each image it reads (spaced on the host's), and a sign of lag.
+-pub(crate) async fn guest_force_idr(ctrl: Arc<Controller>, uid: Uuid) {
++/// KyberNow (0101): `display`: only its image.
++pub(crate) async fn guest_force_idr(ctrl: Arc<Controller>, uid: Uuid, display: Option<u32>) {
+     let Ok(services) = ctrl.session_services(&uid) else {
+         return;
+     };
+-    let keys: Vec<VideoStreamKey> = services
+-        .lock()
+-        .await
+-        .guest_outputs
+-        .iter()
+-        .filter_map(|output| output.current.clone())
+-        .collect();
++    let keys = guest_keys(&services.lock().await.guest_outputs, display);
+     for key in &keys {
+         keyframe_for_guest(&ctrl, &uid, key).await;
      }
+@@ -1110,8 +1105,108 @@
+             Err(RecvError::Closed) => return,
+         }
+     }
++}
++
++/// KyberNow (0101): a session's picture endpoint and what it carries.
++pub(crate) struct Picture {
++    pub(crate) endpoint: u16,
++    pub(crate) display_id: u32,
++    /// The stream it reads; a share guest's changes, and is found by display.
++    pub(crate) key: Option<VideoStreamKey>,
  }
  
++/// KyberNow (0101): the repairs asked for by the picture's queue, spaced per
++/// endpoint. Most encoders answer with a keyframe, and the host's other
++/// devices share its image. One put off comes back: the queue asks again.
++#[derive(Default)]
++struct RepairSpacing(Vec<(u16, Instant)>);
++
++impl RepairSpacing {
++    fn allows(&mut self, endpoint: u16, now: Instant) -> bool {
++        let last = self.0.iter_mut().find(|(e, _)| *e == endpoint);
++        match last {
++            Some((_, at)) if now.saturating_duration_since(*at) < crate::FORCE_IDR_MIN_INTERVAL => false,
++            Some((_, at)) => {
++                *at = now;
++                true
++            }
++            None => {
++                self.0.push((endpoint, now));
++                true
++            }
++        }
++    }
++}
++
 +/// KyberNow (0101): the frames the picture's queue skipped because the
-+/// network does not keep up (kyproto `picture_queue.rs`), repaired at once.
-+/// `pictures`: the stream each endpoint carries, so that a session with
-+/// several displays has the right one repaired. `marks`: the application has
-+/// the feedback channel, so it knows an image that repairs; another one gets
-+/// a keyframe, as it would ask for. Ends with the connection.
++/// network does not keep up (kyproto `picture_queue.rs`), repaired at once, on
++/// the display concerned. `marks`: the application has the feedback channel,
++/// so it knows an image that repairs; another one gets a keyframe, as it would
++/// ask for. Ends with the connection.
 +pub(crate) async fn repair_on_skip(
 +    ctrl: Arc<Controller>,
 +    uid: Uuid,
 +    mut skips: tokio::sync::broadcast::Receiver<kymux::kyproto::PictureSkip>,
-+    pictures: Vec<(u16, VideoStreamKey)>,
++    pictures: Vec<Picture>,
 +    marks: bool,
 +) {
 +    use tokio::sync::broadcast::error::RecvError;
++    let mut spacing = RepairSpacing::default();
 +    loop {
 +        let skip = match skips.recv().await {
 +            Ok(skip) => skip,
@@ -100,14 +154,23 @@ diff --git a/kycontroller/src/kybernow.rs b/kycontroller/src/kybernow.rs
 +            "Session {uid}: {} late frames skipped (endpoint {:X}), repaired up to {last_pts:?}",
 +            skip.count, skip.endpoint
 +        );
++        let Some(picture) = pictures.iter().find(|p| p.endpoint == skip.endpoint) else {
++            continue;
++        };
++        if !spacing.allows(skip.endpoint, Instant::now()) {
++            debug!("Session {uid}: repair put off, one was just asked for");
++            continue;
++        }
 +        if is_guest(&ctrl, &uid) {
++            // Spaced with the other guests too.
++            let display = Some(picture.display_id);
 +            match last_pts {
-+                Some(pts) => guest_recover(&ctrl, &uid, pts, true).await,
-+                None => guest_force_idr(ctrl.clone(), uid).await,
++                Some(pts) => guest_recover(&ctrl, &uid, pts, false, display).await,
++                None => guest_force_idr(ctrl.clone(), uid, display).await,
 +            }
 +            continue;
 +        }
-+        let Some((_, key)) = pictures.iter().find(|(endpoint, _)| *endpoint == skip.endpoint) else {
++        let Some(key) = &picture.key else {
 +            continue;
 +        };
 +        let asked = {
@@ -126,9 +189,104 @@ diff --git a/kycontroller/src/kybernow.rs b/kycontroller/src/kybernow.rs
 +    }
 +}
 +
++/// KyberNow (0101): the images a guest reads, of one display or of all.
++fn guest_keys(outputs: &[GuestOutput], display: Option<u32>) -> Vec<VideoStreamKey> {
++    outputs
++        .iter()
++        .filter(|output| display.is_none_or(|id| output.display_id == id))
++        .filter_map(|output| output.current.clone())
++        .collect()
++}
++
  /// KyberNow (0060): `/recover` from a share guest (and the repairs of its
  /// feedback channel, patch 0061), on the images it gets. Most encoders
  /// (H.264, AMF, QSV, x264, VideoToolbox) answer a repair with a keyframe:
+@@ -1122,7 +1217,14 @@
+ /// all of them, [`KeyframeSpacing`](guest_image::KeyframeSpacing): one put
+ /// off becomes a keyframe then) and a sign of lag. `single`: only for a
+ /// guest with one image (as for the host).
+-pub(crate) async fn guest_recover(ctrl: &Controller, uid: &Uuid, last_pts: u64, single: bool) {
++/// KyberNow (0101): `display`: only its image.
++pub(crate) async fn guest_recover(
++    ctrl: &Controller,
++    uid: &Uuid,
++    last_pts: u64,
++    single: bool,
++    display: Option<u32>,
++) {
+     let now = Instant::now();
+     let recent = ctrl
+         .with_session(uid, |s| {
+@@ -1142,13 +1244,7 @@
+     let Ok(services) = ctrl.session_services(uid) else {
+         return;
+     };
+-    let keys: Vec<VideoStreamKey> = services
+-        .lock()
+-        .await
+-        .guest_outputs
+-        .iter()
+-        .filter_map(|output| output.current.clone())
+-        .collect();
++    let keys = guest_keys(&services.lock().await.guest_outputs, display);
+     if single && keys.len() != 1 {
+         return;
+     }
+@@ -1950,7 +2046,32 @@
+         output_on(UHD160, current)
+     }
+ 
+-    fn output_on(screen: Mode, current: Option<VideoStreamKey>) -> GuestOutput {
++#[test]
++    fn a_guest_has_the_late_display_repaired() {
++        let key = |display_id| VideoStreamKey::Shared { display_id, generation: 0 };
++        let mut outputs = vec![output(Some(key(1))), output(Some(key(2))), output(None)];
++        for (output, id) in outputs.iter_mut().zip([1, 2, 3]) {
++            output.display_id = id;
++        }
++        assert_eq!(guest_keys(&outputs, Some(2)), [key(2)]);
++        assert_eq!(guest_keys(&outputs, Some(3)), [], "it waits for the host's image");
++        assert_eq!(guest_keys(&outputs, None), [key(1), key(2)]);
++    }
++
++    #[test]
++    fn repairs_are_spaced_per_display() {
++        let start = Instant::now();
++        let at = |ms| start + Duration::from_millis(ms);
++        let mut spacing = RepairSpacing::default();
++        assert!(spacing.allows(2, at(0)));
++        assert!(!spacing.allows(2, at(100)));
++        assert!(spacing.allows(4, at(100)), "another display");
++        assert!(spacing.allows(2, at(150)));
++        assert!(!spacing.allows(2, at(299)));
++        assert!(spacing.allows(2, at(400)), "asked again 250 ms later");
++    }
++
++        fn output_on(screen: Mode, current: Option<VideoStreamKey>) -> GuestOutput {
+         GuestOutput {
+             display_id: 7,
+             request: GuestRequest {
+diff --git a/kycontroller/src/main.rs b/kycontroller/src/main.rs
+--- a/kycontroller/src/main.rs
++++ b/kycontroller/src/main.rs
+@@ -750,7 +750,7 @@
+     if kybernow::is_guest(&ctrl, &uid) {
+         drop(services);
+         debug!("Keyframe requested by a share guest");
+-        kybernow::guest_force_idr(ctrl.into_inner(), uid).await;
++        kybernow::guest_force_idr(ctrl.into_inner(), uid, None).await;
+         return HttpResponse::Ok().finish();
+     }
+ 
+@@ -853,7 +853,7 @@
+     if kybernow::is_guest(ctrl, uid) {
+         drop(services);
+         debug!("Repair up to {last_pts} for a share guest");
+-        kybernow::guest_recover(ctrl, uid, last_pts, single).await;
++        kybernow::guest_recover(ctrl, uid, last_pts, single, None).await;
+         return true;
+     }
+ 
 diff --git a/kycontroller/src/kymux_controller/mod.rs b/kycontroller/src/kymux_controller/mod.rs
 --- a/kycontroller/src/kymux_controller/mod.rs
 +++ b/kycontroller/src/kymux_controller/mod.rs
@@ -214,28 +372,30 @@ diff --git a/kycontroller/src/kymux_controller/requests.rs b/kycontroller/src/ky
              let uplink = response.uplink.endpoints;
              services.tasks.extend(response.uplink.tasks);
  
-+            // KyberNow (0101): the stream each picture endpoint carries.
++            // KyberNow (0101): what each picture endpoint carries.
 +            let mut pictures = Vec::new();
 +
              let video = response.video.map(|video| {
                  video
                      .into_iter()
-@@ -171,6 +174,9 @@
+@@ -171,6 +174,13 @@
                          }
                          if let Some(m) = v.metrics_output {
                              services.tasks.push(m);
 +                        }
-+                        if let (Some(endpoint), Some(sub)) = (v.endpoint, &v.subscription) {
-+                            pictures.push((endpoint, sub.key().clone()));
++                        if let Some(endpoint) = v.endpoint {
++                            pictures.push(crate::kybernow::Picture {
++                                endpoint,
++                                display_id: v.display_id,
++                                key: v.subscription.as_ref().map(|sub| sub.key().clone()),
++                            });
                          }
                          services.video_subscriptions.extend(v.subscription);
                          services.guest_outputs.extend(v.guest);
-@@ -276,6 +282,16 @@
-                     ctrl.clone().into_inner(),
-                     session_id,
+@@ -278,6 +288,16 @@
                      lost,
-+                ));
-+            }
+                 ));
+             }
 +            // KyberNow (0101)
 +            if let Some(skips) = response.skips {
 +                tokio::spawn(crate::kybernow::repair_on_skip(
@@ -244,6 +404,8 @@ diff --git a/kycontroller/src/kymux_controller/requests.rs b/kycontroller/src/ky
 +                    skips,
 +                    pictures,
 +                    feedback.is_some(),
-                 ));
-             }
++                ));
++            }
              // KyberNow: a role changed while the services started applies now.
+             crate::kybernow::apply_input_rights(&ctrl, &session_id).await;
+             // KyberNow: a guest's image chosen again now that its output can

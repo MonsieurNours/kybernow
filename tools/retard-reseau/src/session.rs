@@ -17,7 +17,7 @@ use crate::congestion::FlooredConfig;
 use crate::flow::Flow;
 use crate::latency::{Feedback, Second};
 use crate::network::{Net, Path, Rng};
-use crate::picture_queue::{FrameInfo, Gate, LIMIT, Needs, PictureQueue, Room};
+use crate::picture_queue::{FrameInfo, Gate, LIMIT, Needs, PictureQueue, PictureSkip, Room, Told};
 use crate::repair::{LossWindow, RepairPolicy, protected_loss};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -50,6 +50,8 @@ pub struct Plan {
     pub key_weight: f64,
     pub invalidates: bool,
     pub all_alone: bool,
+    /// L'encodeur numérote ses images (HEVC, H.264) ; l'AV1 non.
+    pub marked: bool,
     pub auto: bool,
     pub neighbour: bool,
     pub seconds: f64,
@@ -138,6 +140,9 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
     let mut captures: HashMap<u64, (Instant, Needs)> = HashMap::new();
     let mut queue = PictureQueue::new(LIMIT);
     let mut gate = Gate::default();
+    // Les numéros des datagrammes, et ceux laissés pour les images sautées.
+    let (mut told, mut numbered, mut left_out, mut alone) = (Told::default(), 0u32, 0u32, false);
+    let mut left_out_seen = 0;
     let woken = Arc::new(std::sync::atomic::AtomicBool::new(false));
     if mode.bounded() {
         let woken = woken.clone();
@@ -181,8 +186,12 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
         {
             let by_wake = woken.swap(false, Relaxed) || look_again.is_some_and(|t| t <= now);
             pushed = false;
-            look_again = hand_over(&mut links[0], &mut queue, &mut gate, &flow, room_when_empty, now - start, by_wake)
-                .then_some(now + Duration::from_millis(20));
+            let (waits, skips) =
+                hand_over(&mut links[0], &mut queue, &mut gate, &flow, room_when_empty, now - start, by_wake);
+            look_again = waits.then_some(now + Duration::from_millis(20));
+            for skip in skips {
+                encoder.ask(now, skip.last_pts);
+            }
         }
 
         // Ce que les connexions envoient.
@@ -350,14 +359,18 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
                         let info = FrameInfo { endpoint: 2, seq, pts: id, is_key, needs };
                         let mut info = info;
                         if mode.bounded() {
+                            let before = queue.skipped();
                             let admission = queue.admit(now - start, info);
+                            let skipped = (queue.skipped() - before) as u32;
+                            left_out += told.frame(now - start, numbered + left_out, skipped, plan.marked);
+                            alone = admission.alone;
                             for skip in admission.skips {
                                 encoder.ask(now, skip.last_pts);
                             }
                             seq = admission.seq;
                             info.seq = seq;
                             if !admission.send {
-                                flow.set_offered(queue.offer(now - start, bytes));
+                                flow.set_offered(queue.offer(now - start, if alone { 0 } else { bytes }));
                                 continue;
                             }
                         }
@@ -378,7 +391,8 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
                         seq += 1;
                         if mode.bounded() {
                             let bytes = datagrams.iter().map(Vec::len).sum();
-                            flow.set_offered(if mode == Mode::After { queue.offer(now - start, bytes) } else { 0 });
+                            numbered += datagrams.len() as u32;
+                            flow.set_offered(if mode == Mode::After { queue.offer(now - start, if alone { 0 } else { bytes }) } else { 0 });
                             queue.push(now - start, info, datagrams.into_iter().map(Bytes::from).collect());
                             pushed = true;
                         } else {
@@ -433,8 +447,12 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
                             (expected, expected.saturating_sub(got_i))
                         };
                         got_i = 0;
-                        s_datagrams += u64::from(expected);
-                        s_lost += u64::from(lost);
+                        // L'app compte aussi les numéros laissés ; la Station,
+                        // elle, sait qu'ils ne sont pas à réparer.
+                        let left = left_out - left_out_seen;
+                        left_out_seen = left_out;
+                        s_datagrams += u64::from(expected + left);
+                        s_lost += u64::from(lost + left);
                         plan_at!(now + one_way, Event2::ReportArrives(expected, lost));
                     }
                     Event2::ReportArrives(expected, lost) => {
@@ -484,7 +502,7 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
             next += 1;
             missing = None;
             // Un numéro d'image sauté : l'app le compte et demande la reprise.
-            if seen.is_some_and(|s| p.id > s + 1) {
+            if plan.marked && seen.is_some_and(|s| p.id > s + 1) {
                 s_holes += 1;
                 plan_at!(now + one_way, Event2::RepairAsked(decoded));
             }
@@ -534,12 +552,13 @@ fn hand_over(
     room_when_empty: usize,
     now: Duration,
     mut woken: bool,
-) -> bool {
+) -> (bool, Vec<PictureSkip>) {
     let conn = &mut link.station_conn.as_mut().unwrap().1;
+    let mut skips = vec![];
     loop {
         if queue.is_empty() {
             gate.used(false);
-            return false;
+            return (false, skips);
         }
         let queued = room_when_empty - conn.datagrams().send_buffer_space();
         let gate_says = gate.room(queued, flow.burst(), woken, || flow.give_way());
@@ -548,18 +567,19 @@ fn hand_over(
             Room::Bytes(room) => room as i64,
             Room::AfterSent(bytes) => {
                 flow.wake_after(bytes);
-                return true;
+                return (true, skips);
             }
             Room::AfterAck => {
                 flow.wake_on_ack();
-                return true;
+                return (true, skips);
             }
         };
         while room > 0
-            && let Some((datagram, _)) = queue.pop(now)
+            && let Some(popped) = queue.pop(now)
         {
-            room -= datagram.len() as i64;
-            let _ = conn.datagrams().send(datagram, true);
+            skips.extend(popped.skip);
+            room -= popped.datagram.len() as i64;
+            let _ = conn.datagrams().send(popped.datagram, true);
         }
         gate.used(!queue.is_empty());
     }

@@ -97,6 +97,10 @@ cas perte-0,5      48 "loss 0.5%"  0 0
 cas rafales-0,05   48 "loss gemodel 0.005% 10%" 0 0
 cas rafales-0,5    48 "loss gemodel 0.05% 10%"  0 0
 cas ligne-15       48 "" 15 0
+cas bureau-cable   0  "" 0    0 mbit=60 fiable=1
+cas bureau-perte   48 "loss 0.05%" 0 0 fiable=1
+cas bureau-ligne   48 "" 15 0 fiable=1
+cas bureau-fichiers 48 "" 50 1 fiable=1
 cas ligne-15-fixe  48 "" 15 0 auto=0
 cas fichiers-50    48 "" 50 1
 cas cle-4k         20 "" 80 0 mbit=60 cle=8 invalide=0

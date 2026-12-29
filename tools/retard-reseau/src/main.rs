@@ -60,6 +60,7 @@ cargo run --release -- [clé=valeur…]
   mbit=20 ips=60 cle=1               débit de l'image, images par seconde, poids d'une image clé
   invalide=1                         l'encodeur répare sans image clé (0 : image clé)
   tout=0                             1 : images toutes seules (PyroWave)
+  marque=1                           0 : images sans numéro (AV1)
   auto=1                             débit automatique de l'app
   rtt=48 perte=0 (en %)              aller-retour (ms), pertes isolées
   rafale=0 rafalems=15               une rafale de pertes toutes les N secondes
@@ -94,6 +95,7 @@ fn main() {
         key_weight: get("cle", 1.0),
         invalidates: get("invalide", 1.0) > 0.0,
         all_alone: get("tout", 0.0) > 0.0,
+        marked: get("marque", 1.0) > 0.0,
         auto: get("auto", 1.0) > 0.0,
         neighbour: get("voisin", 0.0) > 0.0,
         seconds: get("duree", 60.0),
