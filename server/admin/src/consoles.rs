@@ -320,7 +320,12 @@ pub async fn beat(State(s): State<AppState>, headers: HeaderMap, via: Option<axu
         s.relay.dated(&via.client, crate::accounts::token_left(&s, &headers));
     }
     s.consoles.fresh().await;
-    Ok(Json(s.consoles.list()))
+    let mut answer = s.consoles.list();
+    if via.is_some() {
+        // Lu avant de donner ses adresses (docs/connexion-directe.md).
+        answer["direct"] = crate::direct::info(&s, false);
+    }
+    Ok(Json(answer))
 }
 
 #[cfg(test)]
