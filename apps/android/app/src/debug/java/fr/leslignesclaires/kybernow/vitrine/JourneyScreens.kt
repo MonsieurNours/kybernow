@@ -35,7 +35,7 @@ import fr.leslignesclaires.kybernow.ui.home.rememberHomeBlock
 internal val FORMS = mapOf("tel" to Form.Phone, "couche" to Form.PhoneLand, "tab" to Form.Tablet, "tabp" to Form.TabletPortrait, "tele" to Form.Tv)
 
 /** Ce que la page dit au bloc : sa vie, l'image derrière lui, son trait. */
-internal class Lights(val life: Double = 1.0, val picture: String? = "main", val beam: Double = 0.0, val place: JourneyBlock? = JourneyBlock.Large)
+internal data class Lights(val life: Double = 1.0, val picture: String? = "main", val beam: Double = 0.0, val place: JourneyBlock? = JourneyBlock.Large, val open: Double = 0.0)
 
 /** Un échec, ou une page posée sur la dernière image : le bloc est à demi éteint. */
 internal val DIM = Lights(0.42)
@@ -52,6 +52,7 @@ internal fun JourneyFrame(s: Shot, d: VitrineData.Lang, form: Form, l: Lights, c
                 block.view.setPicture(l.picture?.let(d::picture))
                 block.view.setLife(l.life, 0.0)
                 block.view.pose(l.beam, 0.0)
+                if (l.open > 0) block.view.split(l.open, 0.0)
             }
             Box(Modifier.fillMaxSize().background(LocalCristal.current.background)) {
                 if (l.place != null) HomeBlockSurface(block)

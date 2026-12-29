@@ -468,11 +468,11 @@
     "renderingAndWaitingForThe": "Rendu et attente du prochain rafraîchissement de l’écran"
   },
   "path": {
-    "oftenFasterThanTheRelay": "Souvent plus rapide que le relais. Votre adresse IP devient visible par l’ordinateur.",
+    "oftenFasterThanTheRelay": "L’image prend le chemin le plus court. En échange, cet appareil et l’ordinateur voient l’adresse IP l’un de l’autre.",
     "thisNetworkDoesntAllowIt": "Ce réseau ne la permet pas : la session reste sur le relais.",
     "aGuestAlwaysGoesThrough": "Un invité passe toujours par le relais.",
     "directConnectionThePictureArrives": "Connexion directe : l’image arrive {n} ms plus tôt.",
-    "theSessionGoesThroughThe": "La session passe par le relais, sans coupure."
+    "theSessionGoesThroughThe": "La session passe par le relais."
   },
   "leave": {
     "leave": "Quitter le partage",

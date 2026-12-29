@@ -1,39 +1,64 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package fr.leslignesclaires.kybernow.ui.gamepads
 
 import android.view.KeyEvent
 import android.view.MotionEvent
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import fr.leslignesclaires.kybernow.KyberNowApp
 import fr.leslignesclaires.kybernow.R
@@ -41,26 +66,40 @@ import fr.leslignesclaires.kybernow.core.Pad
 import fr.leslignesclaires.kybernow.model.Gamepad
 import fr.leslignesclaires.kybernow.model.Gamepads
 import fr.leslignesclaires.kybernow.model.PadAxes
-import fr.leslignesclaires.kybernow.ui.Body
-import fr.leslignesclaires.kybernow.ui.Eyebrow
-import fr.leslignesclaires.kybernow.ui.FocusCard
-import fr.leslignesclaires.kybernow.ui.GlassButton
-import fr.leslignesclaires.kybernow.ui.Kn
-import fr.leslignesclaires.kybernow.ui.KnIcon
-import fr.leslignesclaires.kybernow.ui.KnIcons
-import fr.leslignesclaires.kybernow.ui.LocalScale
-import fr.leslignesclaires.kybernow.ui.Mono
-import fr.leslignesclaires.kybernow.ui.Title
-import fr.leslignesclaires.kybernow.ui.home.motorsLabel
-import fr.leslignesclaires.kybernow.ui.panel
+import fr.leslignesclaires.kybernow.model.PadLink
+import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
+import fr.leslignesclaires.kybernow.ui.cristal.CutShape
+import fr.leslignesclaires.kybernow.ui.cristal.FocusLook
+import fr.leslignesclaires.kybernow.ui.cristal.Form
+import fr.leslignesclaires.kybernow.ui.cristal.KButton
+import fr.leslignesclaires.kybernow.ui.cristal.KText
+import fr.leslignesclaires.kybernow.ui.cristal.Kind
+import fr.leslignesclaires.kybernow.ui.cristal.KnStyle
+import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
+import fr.leslignesclaires.kybernow.ui.cristal.LocalTv
+import fr.leslignesclaires.kybernow.ui.cristal.Picto
+import fr.leslignesclaires.kybernow.ui.cristal.Pressable
+import fr.leslignesclaires.kybernow.ui.cristal.TvButton
+import fr.leslignesclaires.kybernow.ui.cristal.TvLook
+import fr.leslignesclaires.kybernow.ui.cristal.TvPressable
+import fr.leslignesclaires.kybernow.ui.cristal.Wrap
+import fr.leslignesclaires.kybernow.ui.cristal.ground
+import fr.leslignesclaires.kybernow.ui.cristal.texts
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 /** État en direct d'une manette pour l'écran de test (nourri par l'activité). */
 data class PadLive(val deviceId: Int, val buttons: Set<Int>, val axes: PadAxes)
 
 object PadMonitor {
     @Volatile var active = false
+    /** Les touches s'essaient : elles ne pilotent plus l'app. */
+    @Volatile var trying = false
     private val _live = MutableStateFlow<PadLive?>(null)
     val live = _live.asStateFlow()
 
@@ -78,166 +117,262 @@ object PadMonitor {
     }
 }
 
+/** « Manettes » : chaque manette est un joueur ; la choisir, l'essayer, la faire vibrer. */
 @Composable
 fun GamepadsScreen(onBack: () -> Unit) {
     val app = KyberNowApp.instance
     val pads by app.gamepads.pads.collectAsState()
-    val live by PadMonitor.live.collectAsState()
-    // Les vraies manettes : la manette à l'écran n'existe qu'en session.
-    GamepadsContent(pads.filterNot { it.onScreen }, live, app.gamepads::test, onBack)
+    // Les vraies manettes : la manette à l'écran n'existe qu'en session. L'état des touches n'est lu qu'au dessin.
+    GamepadsContent(pads.filterNot { it.onScreen }, { PadMonitor.live.value }, app.gamepads::test, onBack, live = PadMonitor.live.collectAsState())
 }
 
-/** `test(manette, moteur)` : vibration d'essai (0 gauche, 1 droit, 2 les deux). */
-@Composable
-fun GamepadsContent(pads: List<Gamepad>, live: PadLive?, test: (Int, Int) -> Unit, onBack: () -> Unit) {
-    val s = LocalScale.current
-    var chosen by remember { mutableStateOf<Int?>(null) }
-    val current = pads.firstOrNull { it.deviceId == (live?.deviceId ?: chosen) } ?: pads.firstOrNull()
+private val Gamepad.signs get() = if (sony) PadSigns.PLAYSTATION else if (nintendo) PadSigns.NINTENDO else PadSigns.XBOX
 
-    Box(Modifier.fillMaxSize().background(Kn.ink).statusBarsPadding().navigationBarsPadding()) {
-        BoxWithConstraints(Modifier.fillMaxSize().padding(s.dp(if (s.tv) 56f else 20f))) {
-            val wide = maxWidth > 760.dp
-            val list = @Composable {
-                Column(verticalArrangement = Arrangement.spacedBy(s.dp(12f))) {
-                    if (pads.isEmpty()) Body(stringResource(R.string.gamepads_none), color = Kn.frost2, size = 15f)
-                    pads.forEach { p -> PadCard(p, p.deviceId == current?.deviceId) { chosen = p.deviceId } }
-                    Body(stringResource(R.string.gamepads_four), color = Kn.muted, size = 13f)
-                }
-            }
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(s.dp(16f))) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    FocusCard(onClick = onBack) {
-                        Box(Modifier.background(Kn.frost.copy(alpha = 0.08f)).padding(s.dp(10f))) { KnIcon(KnIcons.back, size = 20f) }
-                    }
-                    Spacer(Modifier.width(s.dp(14f)))
-                    Title(stringResource(R.string.gamepads_title), size = if (s.tv) 40f else 26f)
-                }
-                if (wide) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(s.dp(28f))) {
-                        Box(Modifier.weight(0.42f)) { list() }
-                        Box(Modifier.weight(0.58f)) { current?.let { LivePanel(it, live?.takeIf { l -> l.deviceId == it.deviceId }, test) } }
-                    }
-                } else {
-                    list()
-                    current?.let { LivePanel(it, live?.takeIf { l -> l.deviceId == it.deviceId }, test) }
-                }
-            }
+/** Toutes les touches d'une manette. */
+private val KEYS = setOf(Pad.A, Pad.B, Pad.X, Pad.Y, Pad.L1, Pad.R1, PAD_L2, PAD_R2, Pad.LEFT_STICK, Pad.RIGHT_STICK, Pad.UP, Pad.DOWN, Pad.LEFT, Pad.RIGHT, Pad.START, Pad.BACK, Pad.GUIDE)
+
+/** `test(manette, moteur)` : 0 gauche, 1 droit, 2 les deux. [last] : la dernière touche reçue ; [live] : la même, pour le dessin. */
+@Composable
+fun GamepadsContent(pads: List<Gamepad>, last: () -> PadLive?, test: (Int, Int) -> Unit, onBack: () -> Unit, trying: Boolean = false, live: State<PadLive?> = remember { mutableStateOf(last()) }, first: Int? = null) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val p = LocalCristal.current
+    val form = Form.of(maxWidth, maxHeight, LocalTv.current)
+    var chosen by rememberSaveable { mutableStateOf(first) }
+    var tries by rememberSaveable { mutableStateOf(trying) }
+    val pad = pads.firstOrNull { it.deviceId == chosen } ?: pads.firstOrNull { it.deviceId == last()?.deviceId } ?: pads.firstOrNull()
+    val mine = { live.value?.takeIf { it.deviceId == pad?.deviceId } }
+    BackHandler { if (tries) tries = false else onBack() }
+    LaunchedEffect(pad == null) { if (pad == null) tries = false }
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(p.background) }.then(if (form == Form.Tv) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing))) {
+        when {
+            pad == null -> Nothing(form, onBack)
+            tries -> Trying(pad, form, mine) { tries = false }
+            else -> Pads(pads, pad, form, mine, test, onBack, { chosen = it.deviceId }) { tries = true }
         }
     }
 }
 
 @Composable
-private fun PadCard(p: Gamepad, selected: Boolean, onClick: () -> Unit) {
-    val s = LocalScale.current
-    FocusCard(onClick, Modifier.fillMaxWidth()) {
+private fun Pads(pads: List<Gamepad>, pad: Gamepad, form: Form, live: () -> PadLive?, test: (Int, Int) -> Unit, back: () -> Unit, choose: (Gamepad) -> Unit, tryIt: () -> Unit) {
+    val t = texts()
+    fun g(k: String, vararg v: Pair<String, String>) = t.games("controllers.$k", *v)
+    val p = LocalCristal.current
+    val tv = form == Form.Tv
+    val scope = rememberCoroutineScope()
+    val first = remember { FocusRequester() }
+    if (tv) LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+    val drift = rememberDrift(live)
+    // « Faire vibrer » : un moteur, l'autre, puis les deux, et la page dit lequel.
+    val motors = listOf(stringResource(R.string.gamepads_left_low), stringResource(R.string.gamepads_right_high), stringResource(R.string.gamepads_both))
+    var motor by remember(pad.deviceId) { mutableIntStateOf(-1) }
+    val shake = {
+        if (motor < 0) scope.launch { for (m in if (pad.motors >= 2) 0..2 else 2..2) { motor = m; test(pad.deviceId, m); delay(850) }; motor = -1 }
+        Unit
+    }
+    val list = @Composable {
+        Column(verticalArrangement = Arrangement.spacedBy(if (tv) 14.dp else 8.dp)) {
+            for (i in 0..3) { val at = pads.firstOrNull { it.slot == i }; Player(i, at, pad, choose, if (at?.deviceId == pad.deviceId) Modifier.focusRequester(first) else Modifier) }
+            pads.filter { it.slot < 0 }.forEach { w ->
+                Row(Modifier.padding(top = if (tv) 8.dp else 4.dp), Arrangement.spacedBy(if (tv) 18.dp else 12.dp)) {
+                    Picto(Icons.pad, if (tv) 34.dp else 20.dp, Modifier.padding(top = 2.dp), p.warn)
+                    KText(g("isWaitingForASlot", "n" to w.name) + ". " + g("fourPlayersAtMostIt"), KnStyle.body(if (tv) 25f else 15f, leading = 1.35f), color = p.textSecond)
+                }
+            }
+        }
+    }
+    val words = if (motor >= 0) motors[motor] else if (drift > 0) g("releasedTheLeftStickIsnt", "x" to "$drift") else if (pad.motors == 1) g("pressTheButtonLightsUp") + " " + stringResource(R.string.gamepads_one_motor_help) else g("pressTheButtonLightsUp")
+    val status = @Composable { m: Modifier -> KText(words, KnStyle.body(if (tv) 28f else 15.5f), m.semantics { liveRegion = LiveRegionMode.Polite }, if (drift > 0 && motor < 0) p.warn else p.textSecond, align = 0) }
+    if (tv) {
+        Column(Modifier.offset(90.dp, 84.dp).width(640.dp)) {
+            KText(g("controllers"), KnStyle.title(64f, tracking = -0.03f), title = true)
+            KText(g("eachControllerIsAPlayer"), KnStyle.body(28f), Modifier.padding(top = 16.dp, bottom = 34.dp), p.muted)
+            list()
+        }
+        Column(Modifier.offset(800.dp, 84.dp).size(1030.dp, 920.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.weight(1f), Alignment.Center) { PadDrawing(pad.signs, live, Modifier.width(940.dp)) }
+            Box(Modifier.heightIn(min = 82.dp).padding(horizontal = 40.dp)) { status(Modifier) }
+            Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+                TvButton(g("tryEveryButton"), tryIt, look = TvLook.Primary)
+                if (pad.motors > 0) TvButton(g("testRumble"), shake, icon = Icons.vibre, enabled = motor < 0) else KText(g("thisControllerHasNoRumble"), KnStyle.body(26f), color = p.muted)
+            }
+        }
+    } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (form == Form.Phone) 20.dp else 36.dp).padding(top = 8.dp, bottom = 40.dp)) {
+        KButton(t.link("start.common.back"), back, Modifier.offset(x = (-12).dp), kind = Kind.Bare, icon = Icons.retour, iconText = 13.8f)
+        val head = @Composable {
+            KText(g("controllers"), KnStyle.title(if (form == Form.Phone) 32f else 36f), title = true)
+            KText(g("eachControllerIsAPlayer"), KnStyle.body(16f), Modifier.padding(top = 5.dp, bottom = 18.dp), p.muted)
+        }
+        val side = @Composable {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                PadDrawing(pad.signs, live, Modifier.widthIn(max = 560.dp).fillMaxWidth())
+                Box(Modifier.heightIn(min = 48.dp).padding(top = 10.dp)) { status(Modifier) }
+                FlowRow(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    KButton(g("tryEveryButton"), tryIt, kind = Kind.Primary)
+                    if (pad.motors > 0) KButton(g("testRumble"), shake, icon = Icons.vibre, enabled = motor < 0) else KText(g("thisControllerHasNoRumble"), KnStyle.body(15f), color = p.muted)
+                }
+            }
+        }
+        if (form == Form.Phone || form == Form.TabletPortrait) { head(); list(); Spacer(Modifier.height(26.dp)); side() }
+        else Row(horizontalArrangement = Arrangement.spacedBy(36.dp)) { Column(Modifier.weight(0.42f)) { head(); list() }; Box(Modifier.weight(0.58f)) { side() } }
+    }
+}
+
+/** Une place : son joueur, sa manette, sa liaison, sa batterie ; libre, comment la prendre. */
+@Composable
+private fun Player(slot: Int, pad: Gamepad?, chosen: Gamepad, choose: (Gamepad) -> Unit, modifier: Modifier) {
+    val t = texts()
+    fun g(k: String, vararg v: Pair<String, String>) = t.games("controllers.$k", *v)
+    val p = LocalCristal.current
+    val tv = LocalTv.current
+    val active = pad != null && pad.deviceId == chosen.deviceId
+    val link = pad?.let { if (it.builtIn) stringResource(R.string.gamepads_builtin) else g(if (it.link == PadLink.USB) "usb" else "bluetooth") } ?: g("turnOnAControllerTo")
+    val row = @Composable { f: Boolean ->
+        val ink = if (f) Color(0xFF05070A) else if (pad == null) p.muted else p.text
+        val soft = if (f) Color(0xFF3E4B55) else p.muted
         Row(
-            Modifier.panel().background(if (selected) Kn.spectre.copy(alpha = 0.12f) else Kn.panel.copy(alpha = 0f)).fillMaxWidth().padding(s.dp(16f)),
-            verticalAlignment = Alignment.CenterVertically,
+            Modifier.fillMaxWidth().ground(if (f) p.text else if (active) p.accent.copy(alpha = 0.09f) else Color.Transparent, CutShape(if (tv) 16.dp else 12.dp), if (f) Color.Transparent else if (active) p.accent else if (pad == null) p.line else p.lineStrong, if (tv) (if (active) 3.dp else 2.dp) else if (active) 1.5.dp else 1.dp)
+                .heightIn(min = if (tv) 116.dp else 64.dp).padding(start = if (tv) 22.dp else 12.dp, end = if (tv) 28.dp else 14.dp, top = 8.dp, bottom = 8.dp),
+            Arrangement.spacedBy(if (tv) 24.dp else 14.dp), Alignment.CenterVertically,
         ) {
-            Box(
-                Modifier.size(s.dp(44f)).clip(RoundedCornerShape(10.dp)).background(if (p.slot >= 0) Kn.spectreFlat else Kn.frost.copy(alpha = 0.1f)),
-                contentAlignment = Alignment.Center,
-            ) { Mono(if (p.slot >= 0) stringResource(R.string.gamepads_player, p.slot + 1) else "…", size = 15f, color = Kn.neonCore, weight = 600) }
-            Spacer(Modifier.width(s.dp(14f)))
+            Box(Modifier.size(if (tv) 66.dp else 40.dp).ground(if (pad == null) p.surface else p.fill, CutShape(if (tv) 9.dp else 6.dp, if (tv) 14.dp else 8.dp)), Alignment.Center) { KText(g("p", "x" to "${slot + 1}"), KnStyle.mono(if (tv) 25f else 15f, 500, 1f), color = if (pad == null) p.muted else p.onFill, shaded = false) }
             Column(Modifier.weight(1f)) {
-                Body(p.name, size = 17f, weight = 600, maxLines = 1)
-                Mono(
-                    listOfNotNull(
-                        stringResource(if (p.builtIn) R.string.gamepads_builtin else R.string.gamepads_external),
-                        p.battery?.let { "$it %" },
-                        if (p.slot < 0) stringResource(R.string.gamepads_waiting) else null,
-                    ).joinToString(" · "),
-                    size = 11f,
-                )
+                KText(pad?.name ?: g("freeSlot"), KnStyle.body(if (tv) 30f else 16.5f, if (pad == null) 550 else 620, 1.2f), color = ink, maxLines = 2)
+                KText(link, KnStyle.body(if (tv) 24f else 14.5f, leading = 1.3f), color = soft)
             }
-            Box(
-                Modifier.border(BorderStroke(1.dp, if (p.motors > 0) Kn.spectre else Kn.line), RoundedCornerShape(999.dp)).padding(horizontal = s.dp(10f), vertical = s.dp(5f)),
-            ) { Mono(motorsLabel(p.motors), size = 11f, color = Kn.frost) }
+            pad?.battery?.let { b -> Battery(b, ink, f) }
         }
     }
+    if (pad == null) return Box(Modifier.semantics(mergeDescendants = true) {}) { row(false) }
+    val said = listOfNotNull(g("p", "x" to "${slot + 1}"), pad.name, link, pad.battery?.let { g("battery", "x" to "$it") }).joinToString(", ")
+    if (tv) TvPressable({ choose(pad) }, modifier, label = said, selected = active) { f -> row(f) }
+    else Pressable({ choose(pad) }, Modifier.fillMaxWidth(), role = Role.RadioButton, label = said, focus = FocusLook(12.dp), selected = active) { row(false) }
 }
 
 @Composable
-private fun LivePanel(p: Gamepad, live: PadLive?, test: (Int, Int) -> Unit) {
-    val s = LocalScale.current
-    val b = live?.buttons ?: emptySet()
-    val a = live?.axes ?: PadAxes.REST
-    Column(Modifier.panel().fillMaxWidth().padding(s.dp(22f)), verticalArrangement = Arrangement.spacedBy(s.dp(18f))) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Body(p.name, size = 19f, weight = 650, maxLines = 1, modifier = Modifier.weight(1f))
-            Mono(stringResource(R.string.gamepads_press), size = 11f, color = Kn.muted)
+private fun Battery(level: Int, ink: Color, focused: Boolean) {
+    val p = LocalCristal.current
+    val tv = LocalTv.current
+    val low = level < 50
+    val fill = if (focused) (if (low) Color(0xFFA86A00) else Color(0xFF138A4E)) else if (low) p.warn else p.ok
+    Row(horizontalArrangement = Arrangement.spacedBy(if (tv) 12.dp else 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        val k = if (tv) 1f else 0.6f
+        Box(Modifier.size((46 * k).dp, (23 * k).dp).ground(Color.Transparent, CutShape((5 * k).dp), ink, (2 * k).dp).padding((4 * k).dp)) { Spacer(Modifier.fillMaxHeight().fillMaxWidth(level / 100f).drawBehind { drawRect(fill) }) }
+        KText(if (texts().french) "$level\u00a0%" else "$level%", KnStyle.mono(if (tv) 22f else 13f, 500, 1f, -0.03f), color = ink, spoken = "")
+    }
+}
+
+/** Aucune manette : comment en allumer une. */
+@Composable
+private fun Nothing(form: Form, back: () -> Unit) {
+    val t = texts()
+    fun g(k: String) = t.games("controllers.$k")
+    val p = LocalCristal.current
+    val tv = form == Form.Tv
+    val words = @Composable { m: Modifier ->
+        Column(m) {
+            KText(g("noController"), KnStyle.title(if (tv) 72f else 32f), wrap = Wrap.Balance, title = true)
+            KText(g("turnOneOnOrPlug"), KnStyle.body(if (tv) 32f else 16f), Modifier.padding(top = if (tv) 20.dp else 8.dp))
+            Column(Modifier.padding(top = if (tv) 38.dp else 20.dp)) {
+                val line = Modifier.fillMaxWidth().drawBehind { drawRect(p.line, size = Size(size.width, (if (tv) 2 else 1).dp.toPx())) }
+                for (k in listOf("dualsenseHoldCreateAndPs", "xboxHoldThePairingButton")) KText(g("profiles.$k"), KnStyle.body(if (tv) 28f else 15.5f, 560), line.padding(vertical = if (tv) 20.dp else 12.dp))
+                KText(g("profiles.whenItsLightFlashesFast"), KnStyle.body(if (tv) 27f else 15f), line.padding(top = if (tv) 16.dp else 12.dp), p.muted)
+            }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            Stick(a.lx, a.ly, Pad.LEFT_STICK in b)
-            Face(b, p)
-            Stick(a.rx, a.ry, Pad.RIGHT_STICK in b)
+    }
+    if (tv) Row(Modifier.fillMaxSize().padding(start = 90.dp, end = 110.dp), Arrangement.spacedBy(70.dp), Alignment.CenterVertically) { PadDrawing(PadSigns.PLAYSTATION, { null }, Modifier.width(940.dp).alpha(0.42f)); words(Modifier.weight(1f)) }
+    else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (form == Form.Phone) 20.dp else 36.dp).padding(top = 8.dp, bottom = 40.dp)) {
+        KButton(t.link("start.common.back"), back, Modifier.offset(x = (-12).dp), kind = Kind.Bare, icon = Icons.retour, iconText = 13.8f)
+        PadDrawing(PadSigns.PLAYSTATION, { null }, Modifier.align(Alignment.CenterHorizontally).padding(vertical = 16.dp).widthIn(max = 420.dp).fillMaxWidth().alpha(0.42f))
+        words(Modifier.widthIn(max = 620.dp))
+    }
+}
+
+/** L'essai : chaque touche s'allume et reste marquée ; garder B appuyé une seconde le termine. */
+@Composable
+private fun Trying(pad: Gamepad, form: Form, live: () -> PadLive?, done: () -> Unit) {
+    val t = texts()
+    fun g(k: String, vararg v: Pair<String, String>) = t.games("controllers.$k", *v)
+    val p = LocalCristal.current
+    val tv = form == Form.Tv
+    var tried by remember(pad.deviceId) { mutableStateOf(emptySet<Int>()) }
+    var hold by remember { mutableFloatStateOf(0f) }
+    DisposableEffect(Unit) { PadMonitor.trying = true; onDispose { PadMonitor.trying = false } }
+    LaunchedEffect(pad.deviceId) { snapshotFlow { live()?.held().orEmpty() intersect KEYS }.collect { tried = tried + it } }
+    LaunchedEffect(pad.deviceId) {
+        snapshotFlow { Pad.B in live()?.buttons.orEmpty() }.collectLatest { down ->
+            hold = 0f
+            if (down) { val t0 = withFrameNanos { it }; while (hold < 1f) hold = withFrameNanos { (it - t0) / 1e9f }.coerceAtMost(1f); done() }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(s.dp(20f))) {
-            Trigger("L2", maxOf(a.l2, if (100 + Pad.L2 in b) 32767 else 0), Modifier.weight(1f))
-            Trigger("R2", maxOf(a.r2, if (100 + Pad.R2 in b) 32767 else 0), Modifier.weight(1f))
+    }
+    val number = java.text.NumberFormat.getInstance(androidx.compose.ui.platform.LocalConfiguration.current.locales[0]).apply { minimumFractionDigits = 2; maximumFractionDigits = 2 }
+    val s = if (tv) 25f else 14.5f
+    val stick = @Composable { name: String, x: (PadAxes) -> Int, y: (PadAxes) -> Int, end: Boolean ->
+        val a = live()?.axes ?: PadAxes.REST
+        Column(horizontalAlignment = if (end) Alignment.End else Alignment.Start) { KText(name, KnStyle.body(s, 560), color = p.textSecond); KText("x ${number.format(x(a) / 32767f)}  y ${number.format(y(a) / 32767f)}", KnStyle.mono(if (tv) s else 13f, tracking = -0.04f), spoken = "") }
+    }
+    val trigger = @Composable { name: String, v: (PadAxes) -> Int, end: Boolean ->
+        Column(Modifier.width(if (tv) 250.dp else 130.dp), horizontalAlignment = if (end) Alignment.End else Alignment.Start) {
+            KText(name, KnStyle.body(s, 560), color = p.textSecond)
+            Spacer(Modifier.padding(top = if (tv) 12.dp else 7.dp).fillMaxWidth().height(if (tv) 9.dp else 6.dp).drawBehind {
+                val w = size.width * v(live()?.axes ?: PadAxes.REST) / 32767f
+                drawRoundRect(p.line, cornerRadius = CornerRadius(size.height / 2)); drawRoundRect(p.accent, Offset(if (end) size.width - w else 0f, 0f), Size(w, size.height), CornerRadius(size.height / 2))
+            })
         }
-        Mono(
-            listOf(Pad.L1 to "L1", Pad.R1 to "R1", Pad.BACK to "Select", Pad.START to "Start", Pad.GUIDE to "Guide", Pad.UP to "↑", Pad.DOWN to "↓", Pad.LEFT to "←", Pad.RIGHT to "→")
-                .joinToString("  ") { (k, l) -> if (k in b || (k == Pad.UP && a.hatY < 0) || (k == Pad.DOWN && a.hatY > 0) || (k == Pad.LEFT && a.hatX < 0) || (k == Pad.RIGHT && a.hatX > 0)) "[$l]" else l },
-            size = 13f, color = Kn.frost,
-        )
-        Spacer(Modifier.height(s.dp(4f)))
-        Eyebrow(stringResource(R.string.gamepads_test_rumble))
-        if (p.motors == 0) {
-            Body(stringResource(R.string.gamepads_no_rumble), size = 13f, color = Kn.muted)
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(s.dp(10f))) {
-                if (p.motors >= 2) {
-                    GlassButton(stringResource(R.string.gamepads_left_low), { test(p.deviceId, 0) })
-                    GlassButton(stringResource(R.string.gamepads_right_high), { test(p.deviceId, 1) })
+    }
+    val signs = when (pad.signs) { PadSigns.PLAYSTATION -> Triple("L2", "R2", "○"); PadSigns.XBOX -> Triple("LT", "RT", "B"); PadSigns.NINTENDO -> Triple("ZL", "ZR", "A") }
+    val left = @Composable { Column(verticalArrangement = Arrangement.spacedBy(if (tv) 34.dp else 14.dp)) { stick(g("leftStick"), { it.lx }, { it.ly }, false); trigger(signs.first, { it.l2 }, false) } }
+    val right = @Composable { Column(verticalArrangement = Arrangement.spacedBy(if (tv) 34.dp else 14.dp), horizontalAlignment = Alignment.End) { stick(g("rightStick"), { it.rx }, { it.ry }, true); trigger(signs.second, { it.r2 }, true) } }
+    val foot = @Composable {
+        FlowRow(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            KText(if (tried.size >= KEYS.size) g("everythingWorks") else g("ofButtonsTried", "x" to "${tried.size}", "y" to "${KEYS.size}"), KnStyle.body(if (tv) 34f else 18f, 620), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            Row(horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.size(if (tv) 54.dp else 30.dp).drawBehind { val w = (if (tv) 5 else 3).dp.toPx(); val r = size.minDimension / 2 - w; drawCircle(p.lineStrong, r, style = Stroke(w * 0.8f)); drawArc(p.accent, -90f, 360f * hold, false, Offset(center.x - r, center.y - r), Size(2 * r, 2 * r), style = Stroke(w)) })
+                // « Gardez {b} appuyé pour finir » : la touche est dessinée à sa place.
+                val (before, after) = g("holdToFinish", "b" to "\u0001").split('\u0001')
+                Row(Modifier.semantics(mergeDescendants = true) { contentDescription = before + signs.third + after }, Arrangement.spacedBy(if (tv) 11.dp else 6.dp), Alignment.CenterVertically) {
+                    KText(before.trim(), KnStyle.body(if (tv) 28f else 15.5f), color = p.textSecond, spoken = "")
+                    Box(Modifier.size(if (tv) 46.dp else 26.dp).drawBehind { drawCircle(p.lineStrong, size.minDimension / 2 - 1.dp.toPx(), style = Stroke(2.dp.toPx())); if (pad.sony) drawCircle(p.text, size.minDimension * 0.19f, style = Stroke(size.minDimension * 0.065f)) }, Alignment.Center) { if (!pad.sony) KText(signs.third, KnStyle.body(if (tv) 23f else 13f, 640, 1f), spoken = "") }
+                    KText(after.trim(), KnStyle.body(if (tv) 28f else 15.5f), color = p.textSecond, spoken = "")
                 }
-                GlassButton(stringResource(R.string.gamepads_both), { test(p.deviceId, 2) })
             }
-            if (p.motors == 1) Body(stringResource(R.string.gamepads_one_motor_help), size = 13f, color = Kn.muted)
         }
+    }
+    val head = @Composable {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(if (tv) 34.dp else 14.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            KText(pad.name, KnStyle.title(if (tv) 50f else 26f), title = true)
+            KText(g("whileTryingTheButtonsNo"), KnStyle.body(if (tv) 28f else 15f), color = p.muted)
+        }
+    }
+    if (tv) Box(Modifier.fillMaxSize().padding(horizontal = 90.dp).padding(top = 64.dp, bottom = 56.dp)) {
+        head()
+        PadDrawing(pad.signs, live, Modifier.align(Alignment.Center).width(1080.dp)) { tried }
+        Box(Modifier.offset(y = 546.dp)) { left() }
+        Box(Modifier.align(Alignment.TopEnd).offset(y = 546.dp)) { right() }
+        Box(Modifier.align(Alignment.BottomCenter)) { foot() }
+    } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (form == Form.Phone) 20.dp else 36.dp).padding(top = 8.dp, bottom = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        KButton(t.link("start.common.back"), done, Modifier.align(Alignment.Start).offset(x = (-12).dp), kind = Kind.Bare, icon = Icons.retour, iconText = 13.8f)
+        Box(Modifier.fillMaxWidth()) { head() }
+        if (form == Form.PhoneLand) Row(Modifier.padding(vertical = 10.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) { left(); PadDrawing(pad.signs, live, Modifier.weight(1f)) { tried }; right() }
+        else { PadDrawing(pad.signs, live, Modifier.padding(vertical = 20.dp).widthIn(max = 680.dp).fillMaxWidth()) { tried }; Row(Modifier.widthIn(max = 680.dp).fillMaxWidth().padding(bottom = 24.dp), Arrangement.SpaceBetween) { left(); right() } }
+        foot()
     }
 }
 
+/** Le stick gauche, lâché, reste-t-il loin du centre ? En pour cent ; zéro : tout va bien. */
 @Composable
-private fun Stick(x: Int, y: Int, pressed: Boolean) {
-    val s = LocalScale.current
-    val r = s.dp(56f)
-    Box(Modifier.size(r * 2).clip(CircleShape).border(BorderStroke(2.dp, if (pressed) Kn.spectre else Kn.frost.copy(alpha = 0.25f)), CircleShape)) {
-        val moved = x != 0 || y != 0
-        Box(
-            Modifier.align(Alignment.Center)
-                .offset(r * (x / 32767f) * 0.8f, r * (y / 32767f) * 0.8f)
-                .size(s.dp(22f)).clip(CircleShape).background(if (moved || pressed) Kn.spectre else Kn.frost.copy(alpha = 0.5f)),
-        )
-    }
-}
-
-@Composable
-private fun Face(b: Set<Int>, p: Gamepad) {
-    val s = LocalScale.current
-    val labels = if (p.sony) listOf("△", "□", "○", "✕") else if (p.nintendo) listOf("X", "Y", "A", "B") else listOf("Y", "X", "B", "A")
-    @Composable
-    fun dot(k: Int, l: String) = Box(
-        Modifier.size(s.dp(34f)).clip(CircleShape).background(if (k in b) Kn.spectre else Kn.frost.copy(alpha = 0.06f)).border(BorderStroke(1.5.dp, Kn.frost.copy(alpha = 0.3f)), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) { Mono(l, size = 13f, color = if (k in b) Kn.ink else Kn.frost) }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        dot(Pad.Y, labels[0])
-        Row(horizontalArrangement = Arrangement.spacedBy(s.dp(34f))) { dot(Pad.X, labels[1]); dot(Pad.B, labels[2]) }
-        dot(Pad.A, labels[3])
-    }
-}
-
-@Composable
-private fun Trigger(label: String, v: Int, modifier: Modifier) {
-    val s = LocalScale.current
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(s.dp(6f))) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Mono(label, size = 12f)
-            Mono("${v * 100 / 32767} %", size = 12f)
-        }
-        Box(Modifier.fillMaxWidth().height(s.dp(10f)).clip(RoundedCornerShape(5.dp)).background(Kn.frost.copy(alpha = 0.1f))) {
-            Box(Modifier.fillMaxWidth(v / 32767f).height(s.dp(10f)).background(Kn.spectre))
+private fun rememberDrift(live: () -> PadLive?): Int {
+    var drift by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) {
+        var before = -1
+        var still = 0
+        while (true) {
+            delay(400)
+            val a = live() ?: continue
+            val now = (hypot(a.axes.lx / 32767f, a.axes.ly / 32767f) * 100).roundToInt()
+            // Un pouce posé bouge un peu ; un stick usé tient sa valeur, faible, sans aucune touche.
+            still = if (a.buttons.isEmpty() && now in 10..30 && kotlin.math.abs(now - before) <= 1) still + 1 else 0
+            before = now
+            drift = if (still >= 6) now else 0
         }
     }
+    return drift
 }

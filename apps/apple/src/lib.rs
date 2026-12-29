@@ -2179,6 +2179,40 @@ pub unsafe extern "C" fn kn_session_set_pen_mode(s: *const KnSession, mode: *con
     })
 }
 
+/// « Manette vue par les jeux » (docs/dualsense.md) : `auto`, `dualsense` ou
+/// `xbox`, donné juste après `kn_session_start` puis à chaque changement ; en
+/// session, la manette se reconnecte un instant. Clé inconnue : `auto`. Tant
+/// que l'app ne l'appelle pas, `gamepad_xbox360` décide, comme avant.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_session_set_pad_view(s: *const KnSession, view: *const c_char) {
+    kybernow_core::ffi_guard!({
+        let view = kybernow_core::input::PadView::parse(&text(view)).unwrap_or_default();
+        with(s, |s| s.set_pad_view(view));
+    })
+}
+
+/// Ce que les jeux voient de chaque manette et ce qui marche ainsi : `{view,
+/// dualsense, pads: [{id, seen, features: [{key, works, why}]}]}`
+/// (`input::pad_view::PadChoice::ui_json`). Nul sans session.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_session_pad_choice_json(s: *const KnSession) -> *mut c_char {
+    kybernow_core::ffi_guard!(null => {
+        with(s, |s| give(s.pad_choice().ui_json().to_string())).unwrap_or(std::ptr::null_mut())
+    })
+}
+
+/// L'annonce de la Station lue par l'app (`kn_console_info`) : elle dit si
+/// l'ordinateur sait créer une DualSense, pour qu'« Auto » soit juste dès le
+/// branchement. Facultatif : l'ordinateur le redit en session.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_session_set_pad_station(s: *const KnSession, info_json: *const c_char) {
+    kybernow_core::ffi_guard!({
+        if let Ok(info) = serde_json::from_str::<kybernow_core::console::Info>(&text(info_json)) {
+            with(s, |s| s.set_pad_station(info.creates_dualsense()));
+        }
+    })
+}
+
 /// « Rester », et toute action de la personne qui ne passe pas par la chaîne
 /// d'entrées : barre et menus de la session ; touches, clics et touchers de
 /// qui regarde sans jouer (docs/sessions-inactives.md). Ne bloque pas.
@@ -2404,6 +2438,9 @@ mod tests {
         assert_eq!(take(unsafe { kn_pen_notice(c"pressure".as_ptr()) }), "Stylet\u{202F}: pression");
         assert!(unsafe { kn_session_pen_choice_json(std::ptr::null(), true) }.is_null());
         unsafe { kn_session_set_pen_mode(std::ptr::null(), c"mouse".as_ptr()) };
+        unsafe { kn_session_set_pad_view(std::ptr::null(), c"dualsense".as_ptr()) };
+        unsafe { kn_session_set_pad_station(std::ptr::null(), c"{}".as_ptr()) };
+        assert!(unsafe { kn_session_pad_choice_json(std::ptr::null()) }.is_null());
     }
 
     static RELEASED: AtomicU64 = AtomicU64::new(0);

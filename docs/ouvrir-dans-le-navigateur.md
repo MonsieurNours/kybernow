@@ -82,7 +82,7 @@ Le droit le plus fort l'emporte. Dans la gestion, un ordinateur sur lequel ce co
 | Jeton de Kyber | 2 min, renouvelé par le signe de vie |
 | Vérification au relais pendant la session | toutes les 30 s ; sans réponse pendant 2 min, la session finit |
 | Onglet fermé ou muet | fin après 60 s |
-| Sans rien toucher | 30 min, puis la clé de nouveau. Seul un geste dans la page repousse la fin : ouvrir, regarder ou recharger n'en est pas un |
+| Sans rien toucher | 30 min, puis la clé de nouveau. Seul un geste dans la page repousse la fin : ouvrir, regarder ou recharger n'en est pas un. La page rechargée repart du temps déjà passé |
 | Session d'écran | 8 h au plus, puis la clé de nouveau |
 
 ## Ce qui coupe un accès
@@ -113,13 +113,14 @@ La Station redemande au relais, par leur connexion de contrôle, un jeton « con
 
 Réservé à qui peut ouvrir le bureau, comme dans les apps, où le dernier arrivé prend la place. Après la clé, la Station donne le nom et demande de confirmer : « La session de {nom} s'arrêtera tout de suite. » L'accord vaut pour **cette** session : si quelqu'un d'autre a pris la place entre-temps, la page le dit et redemande. Rouvrir après une coupure ne demande rien : le bureau qu'on vient de perdre n'est pas « quelqu'un ».
 
-Un **prêt en cours** ne se coupe pas d'ici : « Prêté jusqu'à 18 h ». « Regarder » et « Rejoindre » ne coupent jamais personne.
+Un **prêt en cours** ne se coupe pas d'ici : « Prêté jusqu'à 18 h ». Il ne se regarde pas non plus, comme dans les apps ([comptes.md](comptes.md), « Regarder ») : la page dit pourquoi, et rend ses commandes quand l'ordinateur est rendu. Libre ou occupé, « Regarder » et « Rejoindre » ne coupent jamais personne.
 
 ## Ce que voit le relais
 
 - **Comme aujourd'hui pour les apps** : quel compte ouvre quel ordinateur, quand, d'où, quel volume.
-- **En plus** : si l'ordinateur peut s'ouvrir ainsi, et s'il est libre, occupé ou prêté, depuis quand et jusqu'à quand. En mémoire, tant que la Station est connectée ; montré seulement à qui a un droit dessus. Il dit « **Occupé** » : le nom ne se lit qu'après la clé, sur la page de la Station.
-- **Jamais** : l'image, les touches, la clé, ni qui s'en sert.
+- **En plus** : si l'ordinateur peut s'ouvrir ainsi, quels comptes ont une clé, et s'il est libre, occupé ou prêté, depuis quand et jusqu'à quand. En mémoire, tant que la Station est connectée ; montré seulement à qui a un droit dessus. À chacun, il dit seulement si lui a une clé, jamais qui en a une. Il dit « **Occupé** » : le nom ne se lit qu'après la clé, sur la page de la Station.
+- **Pas dans ce qui passe par lui** : l'image, les touches et le nom de qui s'en sert sont chiffrés entre le navigateur et la Station ; la clé reste chez la personne.
+- **La limite** : seul, sans que la personne se serve de sa clé, le relais n'ouvre rien. Mais un navigateur fait confiance aux autorités de certification, et l'adresse de la Station dépend du domaine du relais. Un certificat que la Station n'a pas demandé est publié dans les journaux publics : elle le voit, coupe et suspend, mais **après coup**. Une app KyberNow Link, elle, vérifie l'empreinte de l'ordinateur et ne dépend pas de ces autorités.
 - Journal du compte et de l'équipe : « Écran ouvert », sans adresse au-delà de sept jours. Fil d'Admin : qui, et « par le navigateur ».
 
 ## La page de la Station
@@ -146,7 +147,7 @@ Le chiffrement de bout en bout et le certificat de la Station ne changent pas. L
 - Avec « Ouvrir le bureau », l'ordinateur s'ouvre dès la clé donnée. Avec « Regarder » seul, l'écran se montre. Partir ramène à une petite page : l'état de l'ordinateur, « Ouvrir l'ordinateur », « Regarder » ou « Rejoindre », et « Quitter », qui finit la session.
 - Elle donne signe à la Station même hors de l'image, avec depuis quand la personne n'a rien touché. Deux minutes avant que la clé soit redemandée, elle prévient sur l'image.
 - Une session finie dit pourquoi, avec « Utiliser ma clé » quand une clé suffit, et « Vos ordinateurs ».
-- Les réglages valent jusqu'à la fermeture de l'onglet. Ceux de la Station n'y sont pas, ni l'enregistrement, le partage et le prêt, qui restent à l'hôte.
+- La page ne garde rien. Le compte, lui, reste connecté chez le relais : sur un ordinateur partagé, elle rappelle de se déconnecter aussi. Les réglages valent jusqu'à la fermeture de l'onglet. Ceux de la Station n'y sont pas, ni l'enregistrement, le partage et le prêt, qui restent à l'hôte.
 
 ## Quand ça ne marche pas
 
@@ -157,7 +158,8 @@ Un bouton n'est jamais mort : la page de l'ordinateur, chez le relais, dit pourq
 | Éteint ou en veille | Hors ligne. « Réveiller » viendra avec sa fonction |
 | Station d'avant | Mettez la Station à jour pour l'ouvrir ici. Aucun départ |
 | Pas de certificat encore | Il se prépare, réessayez dans un moment |
-| Aucune clé pour ce compte, ou pas encore confirmée | Ajoutez ou confirmez une clé sur place, dans Admin ; en attendant, ouvrez-le avec KyberNow Link |
+| Prêté | Il s'ouvrira une fois rendu |
+| Aucune clé pour ce compte, même si quelqu'un d'autre en a une, ou pas encore confirmée | Ajoutez ou confirmez une clé sur place, dans Admin ; en attendant, ouvrez-le avec KyberNow Link |
 | « Accès hors de chez vous » coupé, ou comptes coupés | À allumer dans Admin, sur l'ordinateur |
 | Suspendu | À vérifier dans Admin, sur l'ordinateur |
 | Relais sans passage de bout en bout (autre port que le 443, passage coupé) | Ce relais ne le permet pas ; ouvrez-le avec KyberNow Link |

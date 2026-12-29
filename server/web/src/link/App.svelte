@@ -84,7 +84,14 @@
   /** Relit la session d'écran. Faux : elle est finie. */
   async function readScreen(): Promise<boolean> {
     try {
-      screen = await screenApi.session()
+      const info = await screenApi.session()
+      if (info)
+        rest ??= new ScreenRest((r) => {
+          if (r.status !== 401 || !resting) return
+          if (s?.screen) s.screen.onBeat(r)
+          else void readScreen().catch(() => {})
+        }, (info.idle ?? 0) * 1000)
+      screen = info
       if (!screen) {
         screenEnd = { code: 'ended', again: null }
         screenText = t('cristal.fromRelay.over')
@@ -103,19 +110,16 @@
   let rest: ScreenRest | null = null
   const resting = $derived(!!screen && (!(desk || seat) || s?.phase === 'waiting' || (s?.phase === 'ended' && !s.screen?.over)))
   $effect(() => {
-    if (!resting) return rest?.off()
-    rest ??= new ScreenRest((r) => {
-      if (r.status !== 401 || !resting) return
-      if (s?.screen) s.screen.onBeat(r)
-      else void readScreen().catch(() => {})
-    })
-    rest.on()
+    if (resting) rest?.on()
+    else rest?.off()
   })
   $effect(() => {
     if (screen && !desk && !seat && !screenBusy) return untrack(() => poll(readScreen, 8000, { immediate: false }))
   })
   onDestroy(() => rest?.stop())
 
+  /** Avant de savoir quoi ouvrir, la page ne montre ni commande ni état. */
+  let starting = $state(true)
   async function loadScreen() {
     setRelay(true)
     try {
@@ -130,6 +134,8 @@
       else if (screen.share_open) await sit('join')
     } catch {
       loadError = true
+    } finally {
+      starting = false
     }
   }
 
@@ -263,7 +269,7 @@
 {#if guest || borrowing || desk || seat || (inSession && session?.authenticated)}
   {#await readSession() then { default: Session }}
     {#if (desk || seat) && screen}
-      <Session hostname={screen.computer ?? t('web.app.thisComputer')} bind:prefs guest={seat} {screen} platform={session?.platform} onEnd={leftScreen} />
+      <Session hostname={screen.computer ?? t('web.app.thisComputer')} bind:prefs guest={seat} {screen} idle={() => rest?.idle() ?? 0} platform={session?.platform} onEnd={leftScreen} />
     {:else if guest}
       <Session hostname={guest.join.computer} bind:prefs {guest} onEnd={endGuest} />
     {:else if borrowing}
@@ -297,7 +303,7 @@
   {:else if loadError}
     <main class="col"><p role="alert">{t('web.app.noConsole')}</p><div class="acts"><Button size="large" onclick={() => location.reload()}>{t('web.home.retry')}</Button></div></main>
   {:else if asScreen}
-    <FromRelay info={screen} end={screenEnd} text={screenText} busy={screenBusy} onopen={(what) => (what === 'desk' ? (desk = true) : void sit(what))} onquit={quitScreen} />
+    {#if !starting && !desk && !seat}<FromRelay info={screen} end={screenEnd} text={screenText} busy={screenBusy} onopen={(what) => (what === 'desk' ? (desk = true) : void sit(what))} onquit={quitScreen} />{/if}
   {:else if borrowLogin !== null}
     <Borrow login={lastAccount?.login ?? borrowLogin} password={lastAccount?.password ?? ''} hostname={session && !session.relay ? (session.hostname ?? null) : null} error={borrowError} onBorrow={(start) => startBorrow(start, 'card')} />
   {:else if joining || session?.relay}

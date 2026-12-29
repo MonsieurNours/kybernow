@@ -352,11 +352,11 @@ st.ip|Images perdues|Lost frames
 st.pp|Paquets perdus|Lost packets
 st.ic|Images clés|Keyframes
 st.chemin|Connexion|Connection
-ch.aide|Souvent plus rapide que le relais. Votre adresse IP devient visible par l’ordinateur.|Often faster than the relay. Your IP address becomes visible to the computer.
+ch.aide|L’image prend le chemin le plus court. En échange, cet appareil et l’ordinateur voient l’adresse IP l’un de l’autre.|The picture takes the shortest path. In return, this device and the computer can see each other’s IP address.
 ch.non|Ce réseau ne la permet pas : la session reste sur le relais.|This network doesn’t allow it: the session stays on the relay.
 ch.inv|Un invité passe toujours par le relais.|A guest always goes through the relay.
 ch.oui|Connexion directe : l’image arrive {n} ms plus tôt.|Direct connection: the picture arrives {n} ms sooner.
-ch.rel|La session passe par le relais, sans coupure.|The session goes through the relay, without interruption.
+ch.rel|La session passe par le relais.|The session goes through the relay.
 st.ar|aller-retour {n} ms|round trip {n} ms
 st.mes|Mesures|Measurements
 st.mesv|98 % des images|98% of frames

@@ -443,4 +443,14 @@ class LendTest {
         // « Créneau de Léa : l'ordinateur lui est prêté dans 2 min. » (rien à refuser).
         assertEquals(Capsule.LendRequest("Léa", slot = true), s.capsule.value)
     }
+
+    /** « Durée proposée » d'Admin › Prêt : celle de l'ordinateur d'emblée, jamais « sans fin » par erreur. */
+    @Test
+    fun duree_proposee_par_l_ordinateur() {
+        fun of(json: String) = LendView.parse(org.json.JSONObject(json)) { it }!!.proposed
+        org.junit.Assert.assertEquals(LendDuration.TWO_HOURS, of("{}"))
+        org.junit.Assert.assertEquals(LendDuration.FOUR_HOURS, of("""{"proposed_duration":14400}"""))
+        org.junit.Assert.assertEquals(LendDuration.OPEN, of("""{"proposed_duration":null}"""))
+        org.junit.Assert.assertEquals(LendDuration.TWO_HOURS, of("""{"proposed_duration":10800}"""))
+    }
 }
