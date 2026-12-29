@@ -20,16 +20,29 @@ await p.d('Page.addScriptToEvaluateOnNewDocument', {
     window.__TAURI__ = { core: { invoke: async (c, a) => { appels.push(c); const r = rep[c]; return (typeof r === 'function' ? await r(a) : r) ?? null } }, event: { listen: async () => () => {} }, window: { getCurrentWindow: () => ({ minimize() {}, toggleMaximize() {}, close() {} }) } };`,
 })
 const neuve = async () => {
-  await p.va(serveur.url + 'essais.html')
+  await p.va(serveur.url + 'essais.html?lang=fr')
   for (let i = 0; i < 400 && !(await p.js('!!window.essai')); i++) await pause(50)
   assert.ok(await p.js('!!window.essai'), `la page d’essai ne s’est pas chargée ${cassees.slice(0, 2)}`)
 }
+// Ce qu'un geste attend, cinq secondes au plus : le Mac ou la CI peuvent être chargés.
+const attends = async (expr) => {
+  for (let i = 0; i < 100; i++) {
+    if (await p.js(`!!(${expr})`)) return true
+    await pause(50)
+  }
+  return false
+}
+const nomme = (texte) => `[...document.querySelectorAll('button')].filter((x) => !x.closest('.kn-ghost') && x.textContent.trim() === ${JSON.stringify(texte)}).at(-1)`
 const bouton = async (texte) => {
-  const ok = await p.js(`(() => { const b = [...document.querySelectorAll('button')].filter((x) => !x.closest('.kn-ghost') && x.textContent.trim() === ${JSON.stringify(texte)}).at(-1); if (!b || b.disabled) return false; b.click(); return true })()`)
+  await attends(`(${nomme(texte)})?.disabled === false`)
+  const ok = await p.js(`(() => { const b = ${nomme(texte)}; if (!b || b.disabled) return false; b.click(); return true })()`)
   assert.ok(ok, `bouton « ${texte} » absent ou inactif`)
   await pause(500)
 }
-const tape = (sel, v) => p.js(`(() => { const i = document.querySelector(${JSON.stringify(sel)}); i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+const tape = async (sel, v) => {
+  assert.ok(await attends(`document.querySelector(${JSON.stringify(sel)})`), `champ « ${sel} » absent : ${(await texte()).slice(0, 300)}`)
+  await p.js(`(() => { const i = document.querySelector(${JSON.stringify(sel)}); i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event('input', { bubbles: true })) })()`)
+}
 const echap = async () => {
   await p.js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`)
   await pause(300)
@@ -73,7 +86,7 @@ const essais = {
     await pause(500)
     await bouton('Créer un code')
     // Pendant qu'elle est ouverte, le choix de la personne tient.
-    await bouton('1 heure')
+    await bouton('1 h')
     await p.js(`x.duration = null; 0`)
     await bouton('Créer un code')
     assert.deepEqual(await p.js('dit'), [[14400, 'host'], [3600, 'host']])
@@ -91,7 +104,9 @@ const essais = {
   'Ajout : après Échap, une réponse tardive n’ouvre plus rien': async () => {
     await p.js(`window.sonde = plus_tard(); rep.probe_address = () => sonde; window.props = { discovered: [], computers: [], onclose: () => (dit.push('ferme'), essai.retire()), onadded: () => dit.push('ajouté'), onfriend() {}, onaccount() {}, onjoin() {}, onconsole() {}, onconsolefound: () => dit.push('console'), onconnect: () => dit.push('session') }; essai.pose('Add', { ...props, start: { kind: 'list' } }); 0`)
     await pause(300)
-    await p.js(`[...document.querySelectorAll('button')].find((b) => /Entrer une adresse/.test(b.textContent)).click()`)
+    const ligne = `[...document.querySelectorAll('button b')].find((b) => /Entrer une adresse/.test(b.textContent))`
+    assert.ok(await attends(ligne), 'ligne « Entrer une adresse »')
+    await p.js(`${ligne}.closest('button').click()`)
     await pause(300)
     await tape('form input', '10.0.0.9')
     await pause(50)

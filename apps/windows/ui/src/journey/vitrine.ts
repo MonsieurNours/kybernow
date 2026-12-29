@@ -27,6 +27,12 @@ function appuie(texte: string, dans = document.body) {
   if (!b) throw new Error(`pas de bouton « ${texte} »`)
   b.click()
 }
+/** Le même, dès qu'il est là : le relais répond 450 ms après la frappe, davantage sur une machine chargée. */
+async function quand(g: Gestes, texte: string) {
+  const la = () => [...document.querySelectorAll('button')].some((b) => b.textContent?.trim() === texte)
+  for (let k = 0; k < 120 && !la(); k++) await g.attend(17)
+  appuie(texte)
+}
 const S = (k: string, v = {}) => tx('link', `start.${k}`, v)
 const L = (k: string, v = {}) => tx('settings', `lend.${k}`, v)
 const G = (k: string, v = {}) => tx('games', k, v)
@@ -334,7 +340,7 @@ const demande = (status: string): Ecran => ({
   prepare: (x) => (relais(ok(ferme, false, true))(x), void (x.r.account_request_access = { relay: ferme, code: '7KD2-M9QX', status, text: '' })),
   gestes: async (g) => {
     await autre(ferme)(g)
-    appuie(S('relay.requestAccess'))
+    await quand(g, S('relay.requestAccess'))
     await g.attend(50)
     g.clic('.page .kn-bt.primary')
     await g.attend(50)
@@ -359,7 +365,7 @@ const compte: Record<string, Ecran> = {
     prepare: relais(ok(ferme, false, true)),
     gestes: async (g) => {
       await autre(ferme)(g)
-      appuie(S('relay.requestAccess'))
+      await quand(g, S('relay.requestAccess'))
       await g.attend(50)
     },
   },
