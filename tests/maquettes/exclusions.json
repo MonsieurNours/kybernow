@@ -695,6 +695,7 @@
   {"apps": ["appletv"], "ecrans": "session.*", "sel": ".ki-rond", "raison": "point d'enregistrement qui clignote : la maquette et l'app sont photographiées à un autre instant"},
   {"apps": ["appletv"], "ecrans": "session.*", "sel": ".ks-ordi .sym", "raison": "symbole de la marque (brand/v3) : ses facettes se touchent ; celui de la maquette laisse un joint clair entre elles"},
   {"apps": ["appletv"], "ecrans": "session.*", "sel": ".ks-aidetv", "langue": "fr", "raison": "espace fine avant « : » (docs/i18n.md) au lieu d'une espace pleine : la suite de la ligne avance de deux points"},
-  {"apps": ["appletv"], "ecrans": "session.tele.ouvert.clair", "rect": [0, 0, 1920, 1080], "raison": "le document clair n'existe que dans la maquette : la même barre, avec le même verre, est comparée dans session.tele.ouvert"}
+  {"apps": ["appletv"], "ecrans": "session.tele.ouvert.clair", "rect": [0, 0, 1920, 1080], "raison": "le document clair n'existe que dans la maquette : la même barre, avec le même verre, est comparée dans session.tele.ouvert"},
+  {"apps": ["appletv"], "ecrans": "session.*", "rect": [60, 968, 16, 24], "raison": "coin arrondi de la barre : deux couches translucides s'y superposent, et leur bord s'adoucit autrement que dans Chrome"}
  ]
 }

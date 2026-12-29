@@ -191,13 +191,15 @@ struct PicturePanel: View {
 
     private var custom: some View {
         let base = facts.profile.map { t("profile.\(Self.profiles[$0].name)") } ?? ""
-        return Flow(spacing: 8.1 * u, line: 0) {
-            // Réglé à la main avant la 0.90 : on ne sait pas d'où l'on est parti.
-            KNText(base.isEmpty ? "*\(t("profile.custom"))*" : "*\(t("profile.custom"))* \(r("profils.depuis", ["p": base])), \(r(facts.changed > 1 ? "profils.ecart" : "profils.ecart1", ["x": "\(facts.changed)"]))",
-                   .custom(13.5, leading: 1.35), color: SessionInk.quiet, wrap: .balance, bold: 600)
-            if facts.profile != nil { PanelButton(title: r("profils.revenir", ["p": base]), icon: .retour, kind: .bare, small: true) { act(.back) } }
+        // Réglé à la main avant la 0.90 : on ne sait pas d'où l'on est parti.
+        let words = KNText(base.isEmpty ? "*\(t("profile.custom"))*" : "*\(t("profile.custom"))* \(r("profils.depuis", ["p": base])), \(r(facts.changed > 1 ? "profils.ecart" : "profils.ecart1", ["x": "\(facts.changed)"]))",
+                           .custom(13.5, leading: 1.35), color: SessionInk.quiet, wrap: .balance, bold: 600, strong: sizes.tele ? kn.text : nil)
+        let back = facts.profile == nil ? nil : PanelButton(title: r("profils.revenir", ["p": base]), icon: .retour, kind: .bare, small: true) { act(.back) }
+        return Group {
+            // À la télé, une ligne à la hauteur d'une commande, le retour au bout.
+            if sizes.tele { HStack(spacing: 8.1 * u) { words; Spacer(minLength: 0); back }.frame(minHeight: 80.7 * sizes.control / 62).knRow() }
+            else { Flow(spacing: 8.1 * u, line: 0) { words; back }.padding(.vertical, 5.4 * u) }
         }
-        .padding(.vertical, 5.4 * u)
     }
 
     private var settings: some View {

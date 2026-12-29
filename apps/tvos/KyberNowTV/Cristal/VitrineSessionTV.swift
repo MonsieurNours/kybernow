@@ -185,8 +185,6 @@ struct TVVitrineSession {
                                              actions: [NoticeAction("end", t(rec ? "stillThere.stopRecording" : inv ? "leave.leave" : "common.disconnect")) {}, NoticeAction("stay", t("stillThere.stay"), primary: true) {}]))
         default: return nil
         }
-        // Tout en bas : la maquette y va sans déplacer le focus.
-        if s.atEnd, id != "pan.stats" { s.wanted = nil }
         return s
     }
 }

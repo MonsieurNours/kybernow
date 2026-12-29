@@ -270,6 +270,9 @@ struct KNIconButton: View {
 
 // MARK: - Choix
 
+/// Dans une `KNShareRow`, garde sa largeur : la place libre va aux autres (`flex: none`).
+struct KNHeld: LayoutValueKey { static let defaultValue = false }
+
 /// Une rangée dont les éléments se partagent la place libre à parts égales
 /// (`flex: 1 1 auto`) ; sans largeur imposée, chacun garde la sienne.
 struct KNShareRow: Layout {
@@ -317,13 +320,13 @@ struct KNShareRow: Layout {
             return
         }
         for row in rows(s, b.width) where !row.isEmpty {
-            let more = (b.width - natural(s[row])) / CGFloat(row.count), h = row.count == s.count ? b.height : s[row].map(\.height).max() ?? 0
+            let held = row.filter { subviews[$0][KNHeld.self] }, more = (b.width - natural(s[row])) / CGFloat(max(1, row.count - held.count)), h = row.count == s.count ? b.height : s[row].map(\.height).max() ?? 0
             // Ce qu'une part trop étroite prend pour arriver à `least`, les autres le rendent.
-            let short = row.filter { s[$0].width + more < least }, owed = short.reduce(CGFloat(0)) { $0 + least - s[$1].width - more }
-            let back = short.count == row.count ? 0 : owed / CGFloat(row.count - short.count)
+            let short = row.filter { !held.contains($0) && s[$0].width + more < least }, owed = short.reduce(CGFloat(0)) { $0 + least - s[$1].width - more }
+            let back = short.count + held.count == row.count ? 0 : owed / CGFloat(row.count - short.count - held.count)
             var x = b.minX
             for i in row {
-                let w = short.contains(i) ? least : s[i].width + more - back
+                let w = held.contains(i) ? s[i].width : short.contains(i) ? least : s[i].width + more - back
                 subviews[i].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: w, height: h))
                 x += w + spacing
             }

@@ -245,6 +245,16 @@ struct PanelScroll<Content: View>: View {
                 }
             }
             .onChange(of: hidden, initial: true) { _, _ in if atEnd { DispatchQueue.main.async { reader.scrollTo("fin", anchor: .bottom) } } }
+            #if os(tvOS) && DEBUG
+            // Le focus, en arrivant, remonte la page : la vitrine la redescend.
+            .task {
+                guard atEnd else { return }
+                for _ in 0 ..< 10 {
+                    do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+                    reader.scrollTo("fin", anchor: .bottom)
+                }
+            }
+            #endif
         }
     }
 }

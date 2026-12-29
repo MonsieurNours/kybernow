@@ -366,10 +366,16 @@ final class RemoteNavigationTests: XCTestCase {
     /// L'ordinateur d'un ami se retire comme les autres : la question d'abord, puis le focus va à un voisin.
     func testFriendsComputerCanBeRemoved() {
         let app = launch(["-demoBorrowed", "free"])
-        XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 8))
+        // Il est mis en avant : on en choisit un autre, et sa tuile rejoint la rangée.
+        XCTAssertTrue(app.buttons["Emprunter"].waitForExistence(timeout: 8))
         sleep(1)
-        let friend = "Ordinateur de Matthieu"
-        for _ in 0..<4 where !focused(app).label.hasPrefix("Mac mini") { remote.press(.down); usleep(400_000) }
+        let friend = "Ordinateur de Matthieu", mine = "Mac mini"
+        for _ in 0..<4 where !focused(app).label.contains(", ") { remote.press(.down); usleep(400_000) }
+        for _ in 0..<4 where !focused(app).label.hasPrefix(mine) { remote.press(.right); usleep(400_000) }
+        XCTAssertTrue(focused(app).label.hasPrefix(mine), focused(app).label)
+        remote.press(.select)
+        sleep(2)
+        for _ in 0..<4 where !focused(app).label.contains(", ") { remote.press(.down); usleep(400_000) }
         for _ in 0..<6 where !focused(app).label.hasPrefix(friend) { remote.press(.right); usleep(400_000) }
         XCTAssertTrue(focused(app).label.hasPrefix(friend), focused(app).label)
         remote.press(.select, forDuration: 1.2)

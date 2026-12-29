@@ -72,9 +72,10 @@ struct SharingPanel: View {
                     intro(no)
                 } else {
                     switch facts.tab {
-                    case .share: share.knPiece()
-                    case .lend: lend.knPiece()
-                    case .record: record.knPiece()
+                    // Chaque volet est une colonne : son mouvement le prend d'un bloc.
+                    case .share: VStack(alignment: .leading, spacing: 0) { share }.knPiece()
+                    case .lend: VStack(alignment: .leading, spacing: 0) { lend }.knPiece()
+                    case .record: VStack(alignment: .leading, spacing: 0) { record }.knPiece()
                     }
                 }
                 if let e = facts.error { KNText(e, .custom(13.2, leading: 1.35), color: kn.bad).padding(.top, 9.24 * u) }

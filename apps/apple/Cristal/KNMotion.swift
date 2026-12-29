@@ -370,27 +370,30 @@ private struct KNPiece: ViewModifier {
     let settles: Bool
     @Environment(\.knFront) private var front
     @Environment(\.knPageMoment) private var page
-    #if os(tvOS)
-    @State private var place = CGRect.zero
-    #endif
+    @Environment(\.displayScale) private var scale
     @ViewBuilder func body(content: Content) -> some View {
         #if os(tvOS)
-        // La même vue tout du long : ce qui a le focus ne se recrée pas. Et rien qui la dessine à part :
-        // posée, elle reste calée sur les pixels.
-        let a = page.map { MotionArrival.page(Int(max(0, place.minY / 48)), back: $0.back, at: $0.ms) } ?? front.map { $0.front.item(place, at: $0.ms) }
-        content.onGeometryChange(for: CGRect.self) { $0.frame(in: .named(KNFrontMoment.space)) } action: { if front != nil || page != nil || place == .zero { place = $0 } }
-            .opacity(a?.opacity ?? 1).offset(a?.offset ?? .zero)
+        // La même vue tout du long : ce qui a le focus ne se recrée pas.
+        moving(content)
         #else
         if settles, front == nil, page == nil { content } else { moving(content) }
         #endif
     }
 
     private func moving(_ content: Content) -> some View {
-        let f = front, p = page
+        let f = front, p = page, k = scale
         return content.visualEffect { c, geo in
             let r = geo.frame(in: .named(KNFrontMoment.space))
-            let a = p.map { MotionArrival.page(Int(max(0, r.minY / 48)), back: $0.back, at: $0.ms) } ?? f.map { $0.front.item(r, at: $0.ms) }
-            return c.opacity(a?.opacity ?? 1).offset(a?.offset ?? .zero)
+            guard let a = p.map({ MotionArrival.page(Int(max(0, r.minY / 48)), back: $0.back, at: $0.ms) }) ?? f.map({ $0.front.item(r, at: $0.ms) }) else {
+                #if os(tvOS)
+                // Posé : dessiné à part, il se recale lui-même sur les pixels, sinon ses filets pâlissent.
+                let g = geo.frame(in: .global)
+                return c.opacity(1).offset(CGSize(width: (g.minX * k).rounded() / k - g.minX, height: (g.minY * k).rounded() / k - g.minY))
+                #else
+                return c.opacity(1).offset(.zero)
+                #endif
+            }
+            return c.opacity(a.opacity).offset(a.offset)
         }
     }
 }

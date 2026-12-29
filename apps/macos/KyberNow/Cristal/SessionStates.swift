@@ -332,7 +332,7 @@ struct ShortcutBoard: View {
         VStack(alignment: .leading, spacing: 19.5 * u) {
             ForEach(Array(groups.enumerated()), id: \.offset) { _, g in
                 VStack(alignment: .leading, spacing: 0) {
-                    KNText(g.title, .custom(15, weight: 620, width: 112, leading: 1.06)).padding(.bottom, sizes.tele ? -3 : 0).accessibilityAddTraits(.isHeader)
+                    KNText(g.title, .custom(15, weight: 620, width: 112, leading: 1.06)).accessibilityAddTraits(.isHeader)
                     if let note = g.note { KNText(note, .custom(13.5, leading: 1.35), color: SessionInk.quiet).padding(.top, 1.35 * u).padding(.bottom, 5.4 * u) }
                     ForEach(Array(g.rows.enumerated()), id: \.offset) { i, r in row(r, first: i == 0) }
                 }

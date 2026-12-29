@@ -144,6 +144,7 @@ struct TVSessionBar: View {
             .padding(.horizontal, (fit.step == .full ? 10.4 : 5.2) * u)
             .frame(height: 122 * u)
         }
+        .layoutValue(key: KNHeld.self, value: true)
         .disabled(!reach(.recording))
         .accessibilityLabel(Text(verbatim: "\(Ecran.session(recordingStops ? "recording.stopRecording" : "recording.recording")), \(time)"))
     }
