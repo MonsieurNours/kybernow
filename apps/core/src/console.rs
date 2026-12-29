@@ -604,6 +604,49 @@ pub struct PrepareRequest {
     /// rouvrent quand elle reprend.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub title_opened: bool,
+    /// « Comme la fenêtre » (docs/ecran-fenetre.md) : ce que l'écran pourra
+    /// devenir pendant la session. Une Station qui ne le connaît pas l'ignore.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follow: Option<FollowAsk>,
+}
+
+/// La place à prévoir pour un écran qui suivra la fenêtre : sa plus grande
+/// taille, en pixels, et ses pixels par point (1 ou 2), gardés toute la session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FollowAsk {
+    pub max_width: u32,
+    pub max_height: u32,
+    pub scale: u32,
+}
+
+/// Réponse de `POST /api/stream/resize`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+pub struct Resized {
+    #[serde(default, deserialize_with = "resize_state")]
+    pub state: ResizeState,
+    /// La taille de l'écran après la demande : la nouvelle, ou celle d'avant.
+    #[serde(default)]
+    pub applied: Option<Mode>,
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResizeState {
+    Changed,
+    /// Un jeu est ouvert : rien n'a changé, demander à la personne.
+    Game,
+    /// Cet écran ne change pas en direct : `prepare` le refait.
+    Rebuild,
+    /// Refusé par l'ordinateur, revenu à la taille d'avant.
+    #[default]
+    Failed,
+}
+
+/// Un état d'une Station plus récente vaut un refus.
+fn resize_state<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<ResizeState, D::Error> {
+    Ok(ResizeState::deserialize(serde_json::Value::deserialize(d)?).unwrap_or_default())
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
@@ -670,6 +713,28 @@ pub struct Prepared {
     pub kyber_token: Option<KyberToken>,
     /// Où en est le titre choisi ; la suite vient avec le signe de vie.
     pub title: Option<crate::titles::Progress>,
+    /// Ce que cette Station sait faire de la taille de l'écran.
+    pub resize: ResizeAbility,
+    /// Les tailles que l'écran prend sans être refait ([`ResizeAbility::OnRequest`]).
+    pub sizes: Vec<(u32, u32)>,
+}
+
+/// `resize` de la réponse de `prepare` (docs/ecran-fenetre.md).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResizeAbility {
+    /// N'importe quelle taille, en direct (`POST /api/stream/resize`).
+    Live,
+    /// L'écran est à refaire, sauf pour les tailles de `sizes`. Une Station
+    /// qui ne dit rien (0.13.5 et avant) refait toujours l'écran.
+    #[default]
+    OnRequest,
+    /// Rien : pas d'écran virtuel, plusieurs écrans, ordinateur prêté.
+    None,
+}
+
+fn resize_ability<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<ResizeAbility, D::Error> {
+    Ok(ResizeAbility::deserialize(serde_json::Value::deserialize(d)?).unwrap_or_default())
 }
 
 /// Un jeton de Kyber donné par Admin à un compte KyberNow (`prepare`, puis
@@ -704,6 +769,10 @@ struct PreparedWire {
     kyber_token: Option<KyberToken>,
     #[serde(default, deserialize_with = "crate::titles::progress")]
     title: Option<crate::titles::Progress>,
+    #[serde(default, deserialize_with = "resize_ability")]
+    resize: ResizeAbility,
+    #[serde(default)]
+    sizes: Vec<(u32, u32)>,
 }
 
 #[derive(Deserialize)]
@@ -722,6 +791,12 @@ pub(crate) fn beat_body(field: &str, id: &str, idle: Option<crate::idle::IdleRep
     body
 }
 
+/// Une réponse de `prepare` telle qu'une session la lit.
+#[cfg(test)]
+pub(crate) fn prepared_from(json: &str) -> Prepared {
+    serde_json::from_str::<PreparedWire>(json).unwrap().prepared()
+}
+
 impl PreparedWire {
     fn prepared(self) -> Prepared {
         let usable = |m: &ScreenMode| m.width > 0 && m.height > 0;
@@ -737,6 +812,8 @@ impl PreparedWire {
             hdr: self.hdr.unwrap_or_default(),
             kyber_token: self.kyber_token.filter(|t| !t.token.is_empty()),
             title: self.title,
+            resize: if self.virtual_display { self.resize } else { ResizeAbility::None },
+            sizes: self.sizes,
         }
     }
 }
@@ -1383,6 +1460,23 @@ impl Console {
         Ok(w.hdr)
     }
 
+    /// `POST /api/stream/resize` (docs/ecran-fenetre.md) : l'écran de la session
+    /// de cet appareil à `mode`, sans le refaire. `game` : la personne accepte
+    /// que l'écran change sous un jeu. `404` : Station d'avant.
+    pub fn stream_resize(&self, device_id: &str, mode: Mode, game: bool) -> Result<Resized> {
+        #[derive(Serialize)]
+        struct Req<'a> {
+            device_id: &'a str,
+            #[serde(flatten)]
+            mode: Mode,
+            game: bool,
+        }
+        self.with_fresh_token(|| {
+            let r = self.request("POST", "api/stream/resize", Duration::from_secs(20)).send_json(Req { device_id, mode, game });
+            self.read(r)
+        })
+    }
+
     pub fn heartbeat(&self, hb: &Heartbeat) -> Result<HeartbeatReply> {
         self.with_fresh_token(|| {
             let r = self.request("POST", "api/stream/heartbeat", Duration::from_secs(20)).send_json(hb);
@@ -1998,6 +2092,7 @@ pub(crate) mod tests {
             screens,
             hdr: false,
             luminance: None,
+            follow: None,
         }
     }
 

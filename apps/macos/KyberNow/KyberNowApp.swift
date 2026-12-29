@@ -132,6 +132,20 @@ final class AppModel: ObservableObject {
         accounts.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers)
         accounts.onNotice = { [weak self] in self?.show($0) }
         welcome.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers)
+        store.onLendView = { [weak self] id, view in
+            guard let self, lending?.id == id else { return }
+            lendModel?.heartbeat(view)
+        }
+        store.onLendBack = { [weak self] id in
+            guard let self, sessions.session(for: id) == nil else { return }
+            lendBack = id
+            // Lu : une minute avec l'app sous les yeux, puis l'accueil ordinaire.
+            Task { @MainActor [weak self] in
+                var seen = 0
+                while seen < 60 { try? await Task.sleep(for: .seconds(1)); if NSApp.isActive { seen += 1 } }
+                if self?.lendBack == id { self?.lendBack = nil }
+            }
+        }
         welcome.onNotice = { [weak self] _ in self?.show(Ecran.link("start.welcomeScreen2.yourBrowserIsOpeningOnce"), icon: .navigateur) }
         discovery.$found
             .receive(on: DispatchQueue.main)
@@ -234,11 +248,55 @@ final class AppModel: ObservableObject {
 
     /// Le mot de passe d'un ordinateur prêté, demandé à « Emprunter ».
     @Published var borrowPassword: BorrowedComputer?
+    #if DEBUG
+    /// Vitrine : le refus écrit dans la fenêtre.
+    var demoLendError: String?
+    func demoLendApps(_ d: VitrineData) {
+        let all = d.gameTitles("main")
+        lendApps = [.init(id: "steam", name: "Steam", cover: nil, steam: true)] + ["cap", "quin", "col", "cita", "potager"].compactMap { k in all.first { $0.id == k }.map { .init(id: k, name: $0.name, cover: $0.cover) } }
+    }
+    #endif
+
+    // MARK: Prêter l'ordinateur (l'hôte)
+
+    /// « Prêter {ordinateur} », ouvert sur cet ordinateur.
+    @Published private(set) var lendModel: LendHostModel?
+    @Published private(set) var lendApps: [LendAllowed.App] = []
+    @Published var lending: Host? { didSet { if let h = lending, h.id != oldValue?.id { prepareLend(h) } } }
+    /// Repris ou rendu : l'accueil le dit une fois.
+    @Published var lendBack: UUID?
+
+    private func prepareLend(_ host: Host) {
+        let m = LendHostModel(console: store.console(for: host)) { [store] in store.lendAvailability(of: host.id) }
+        #if DEBUG
+        m.demo = Self.demo
+        #endif
+        lendModel = m
+        lendApps = []
+        guard !Self.demo else { return }
+        Task {
+            await m.load()
+            // Sans session, personne d'autre ne redit la vue : le lien « hors de chez
+            // vous » d'un code neuf arrive ainsi, puis les demandes.
+            Task { [weak self, weak m] in
+                while let self, let m, lendModel === m, lending?.id == host.id {
+                    try? await Task.sleep(for: .seconds(2))
+                    if m.relay == .connecting, let view = try? await store.console(for: host)?.lendState() { store.setLend(view, for: host.id) }
+                }
+            }
+            guard let console = store.console(for: host), let data = try? await console.computer("GET", "lend", body: nil) else { return }
+            let j = RgJSON(data: data), shelf = titles.shelves[host.id]
+            var apps = j.list("apps").compactMap { a in a.text("name").map { n in LendAllowed.App(id: a.text("target") ?? n, name: n, cover: shelf?.cover(named: n)) } }
+            // Steam seulement si l'hôte le permet.
+            if j.bool("steam") == true, (store.status[host.id]?.info?.os ?? "").contains("Windows") { apps.insert(.init(id: "steam", name: "Steam", cover: nil, steam: true), at: 0) }
+            if lending?.id == host.id { lendApps = apps }
+        }
+    }
 
     /// « {hôte} vous prête son ordinateur. » : l'ajout, identifiant rempli.
     func openInvite(_ invite: LendInvite) {
         enter()
-        journey.borrow(invite)
+        journey.open(invite)
     }
 
     /// Une console à associer depuis la feuille PlayStation : elle se ferme d'abord.
@@ -255,7 +313,7 @@ final class AppModel: ObservableObject {
             return
         }
         guard let target = computer.target else { return }
-        guard let password = borrowed.password(for: computer) else {
+        guard let password = borrowed.password(for: computer), !borrowed.needsPassword.contains(computer.id) else {
             borrowPassword = computer
             return
         }
@@ -395,7 +453,7 @@ final class AppModel: ObservableObject {
                 if case var .ended(end)? = self?.homePage, end.host == host.id {
                     end.restored = true
                     self?.homePage = .ended(end)
-                } else {
+                } else if self?.store.lends[host.id]?.isLent != true {
                     self?.show(String(localized: "\(host.name) a retrouvé ses écrans et son son"))
                 }
             } else if closing.displayRestored == false {

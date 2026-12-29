@@ -33,6 +33,7 @@ pub mod id;
 pub mod lookup;
 pub mod msg;
 pub mod quic;
+pub mod screen;
 pub mod tls;
 pub mod transport;
 pub mod wake;

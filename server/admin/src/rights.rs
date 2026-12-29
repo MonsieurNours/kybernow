@@ -811,8 +811,9 @@ fn may_at_the_desk(s: &AppState, user: &str) -> bool {
         return true;
     }
     if user.starts_with(crate::accounts::KYBER_USER) {
-        // Kyber connaît le compte, pas l'appareil : il faut qu'ils aient tous ce droit.
-        let entries = s.accounts.entries_of_kyber_user(user);
+        // Kyber connaît le compte, pas l'appareil : il faut qu'ils aient tous ce droit. Un navigateur ne
+        // compte pas : il n'ouvre jamais l'écran sous ce nom ([`crate::screen`]).
+        let entries: Vec<_> = s.accounts.entries_of_kyber_user(user).into_iter().filter(|e| e.device != crate::accounts::WEB_DEVICE).collect();
         return !entries.is_empty() && entries.iter().all(|e| May::of(s.rights.kybernow_role(&e.id, e.rights.has(Right::Admin), e.key.as_deref())).station);
     }
     // L'ami d'un prêt (`kn-lend-…`), un inconnu : un simple appareil ajouté.
@@ -1126,7 +1127,7 @@ pub fn answer_review(s: &AppState, trusted: &[String]) -> Result<(), Refusal> {
 
 /// Coupe tout de suite les sessions de ce compte dans Kyber, qui le refuse le
 /// temps que son dernier jeton expire. Rend vrai si Kyber l'a fait.
-async fn cut_in_kyber(s: &AppState, user: &str) -> bool {
+pub async fn cut_in_kyber(s: &AppState, user: &str) -> bool {
     let body = json!({ "user": user, "ban_seconds": BAN_SECONDS });
     match crate::kyber_proxy::kyber_call(s, axum::http::Method::POST, "/kybernow/close", Some(body)).await {
         Ok((status, v)) if status.is_success() => {

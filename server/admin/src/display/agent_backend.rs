@@ -18,7 +18,7 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
 use super::agent_pipe::{AgentPipe, CALL_TIMEOUT, OBSERVE_TIMEOUT};
-use super::{Backend, Created, MAX_SCREENS, Mode, Observed, PhysicalDisplay, PointerRecord, Screen, hdr, slot_guid};
+use super::{Backend, Created, Follow, MAX_SCREENS, Mode, Observed, PhysicalDisplay, PointerRecord, Screen, hdr, slot_guid};
 
 /// Variable d'environnement : chemin de l'agent, s'il n'est pas à côté d'Admin.
 pub const AGENT_ENV: &str = "KYBERNOW_DISPLAY_AGENT";
@@ -95,6 +95,8 @@ pub struct AgentBackend {
     /// Bureau que l'agent a trouvé (Linux : « GNOME », « KDE »).
     pub desktop: Mutex<String>,
     set_hdr: Option<SetHdr>,
+    /// L'écran de la session suit la fenêtre de l'app.
+    follow: Mutex<Option<Follow>>,
 }
 
 impl AgentBackend {
@@ -107,7 +109,14 @@ impl AgentBackend {
             description: Mutex::new(description.to_string()),
             desktop: Mutex::new(String::new()),
             set_hdr,
+            follow: Mutex::new(None),
         }
+    }
+
+    /// L'échelle de l'écran : d'après sa largeur, ou celle de l'appareil pour
+    /// un écran qui suit la fenêtre (elle ne change pas avec sa taille).
+    fn hidpi(&self, width: u32) -> bool {
+        self.follow.lock().unwrap().map_or_else(|| hidpi(width), Follow::hidpi)
     }
 
     /// Une requête à l'agent, réponse attendue au plus [`CALL_TIMEOUT`].
@@ -134,7 +143,7 @@ impl AgentBackend {
             .iter()
             .map(|(c, s)| {
                 json!({ "id": c.target, "x": s.x, "y": s.y, "width": s.width, "height": s.height,
-                        "refresh": s.refresh, "hidpi": hidpi(s.width) })
+                        "refresh": s.refresh, "hidpi": self.hidpi(s.width) })
             })
             .collect();
         let v = self.call(json!({ "cmd": "isolate", "screens": list, "keep_others": keep_others }), false)?.context("agent arrêté")?;
@@ -209,8 +218,14 @@ impl Backend for AgentBackend {
     }
     fn stop_wgc(&self) {}
     fn create(&self, _: [u8; 16], slot: usize, mode: Mode) -> Result<Created> {
-        let req = json!({ "cmd": "create", "slot": slot, "width": mode.width, "height": mode.height,
-                          "refresh": mode.refresh, "hidpi": hidpi(mode.width) });
+        let mut req = json!({ "cmd": "create", "slot": slot, "width": mode.width, "height": mode.height,
+                          "refresh": mode.refresh, "hidpi": self.hidpi(mode.width) });
+        // La plus grande taille se réserve à la création (macOS).
+        if let Some(f) = *self.follow.lock().unwrap() {
+            let (width, height) = f.room(mode);
+            req["max_width"] = json!(width);
+            req["max_height"] = json!(height);
+        }
         let v = self.call(req, true)?.context("agent arrêté")?;
         let id = v["id"].as_u64().context("identifiant d'écran absent")? as u32;
         self.created.lock().unwrap()[slot] = Some(id);
@@ -266,8 +281,15 @@ impl Backend for AgentBackend {
     }
     fn set_mode(&self, gdi_name: &str, mode: Mode) -> Result<Mode> {
         let req = json!({ "cmd": "set_mode", "id": self.system.id_of(gdi_name)?, "width": mode.width, "height": mode.height,
-                          "refresh": mode.refresh, "hidpi": hidpi(mode.width) });
+                          "refresh": mode.refresh, "hidpi": self.hidpi(mode.width) });
         Ok(mode_of(&self.call(req, false)?.context("agent arrêté")?))
+    }
+    fn reserve(&self, follow: Option<Follow>) {
+        *self.follow.lock().unwrap() = follow;
+    }
+    fn resizes(&self) -> bool {
+        // KWin fixe la taille d'un écran virtuel à sa création.
+        self.follow.lock().unwrap().is_some() && *self.desktop.lock().unwrap() != "KDE"
     }
     fn displays(&self) -> Result<Vec<PhysicalDisplay>> {
         let v = self.call(json!({ "cmd": "displays" }), true)?.context("agent arrêté")?;
@@ -324,6 +346,22 @@ mod tests {
         assert!(!hidpi(1920), "1080p : 1x");
         assert!(hidpi(2556), "iPhone : Retina");
         assert!(hidpi(3840), "4K : Retina (1920 × 1080 points)");
+    }
+
+    #[test]
+    fn un_ecran_qui_suit_la_fenetre_garde_son_echelle() {
+        let b = AgentBackend::new(System::Linux, "absent".into(), "Linux", None);
+        assert!(b.hidpi(3840) && !b.hidpi(1400) && !b.resizes());
+        let follow = |scale| Some(Follow { max_width: 3024, max_height: 1964, scale });
+        b.reserve(follow(2));
+        assert!(b.hidpi(1400) && b.resizes(), "Retina, même dans une petite fenêtre");
+        b.reserve(follow(1));
+        assert!(!b.hidpi(3840));
+        *b.desktop.lock().unwrap() = "KDE".into();
+        assert!(!b.resizes(), "KWin refait l'écran");
+        let mode = |width, height| Mode { width, height, refresh: 60 };
+        assert_eq!(follow(1).unwrap().room(mode(1400, 900)), (3024, 1964));
+        assert_eq!(follow(1).unwrap().room(mode(3840, 900)), (3840, 1964));
     }
 
     #[test]

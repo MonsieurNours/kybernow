@@ -189,20 +189,24 @@ fn error(status: StatusCode, text: &str) -> Response {
 }
 
 /// Relaie une requête du moteur web vers kycontroller.
-pub async fn proxy(State(s): State<AppState>, req: Request) -> Response {
+pub async fn proxy(State(s): State<AppState>, mut req: Request) -> Response {
     // La session de la console, comme pour /api : le moteur tourne dans la
     // page, en même origine, et le navigateur joint le cookie. Ou un invité
     // du navigateur, tant qu'il est dans le partage.
-    let console = crate::auth::session_token(req.headers()).is_some_and(|t| s.auth.session_valid(&t));
+    // Une session d'écran, posée par la garde du relais : elle passe avant
+    // tout le reste, et la Station ferme ses connexions quand elle finit.
+    let screen = req.extensions().get::<crate::screen::Me>().cloned();
+    let console = screen.is_none() && crate::auth::session_token(req.headers()).is_some_and(|t| s.auth.session_valid(&t));
     let relay = req.extensions().get::<crate::relay::Via>().is_some();
-    let guest = (!console)
+    let guest = (!console && screen.is_none())
         .then(|| {
             crate::share::guest_cookie(req.headers(), relay)
                 .filter(|c| s.share.cookie_valid(c))
                 // Le navigateur de l'ami d'un prêt (docs/pret.md), tant que le prêt vit.
                 .or_else(|| crate::lend::cookie(req.headers(), relay).filter(|c| s.lend.cookie_valid(c)))
         })
-        .flatten();
+        .flatten()
+        .or_else(|| screen.as_ref().map(|me| me.slot()));
     if !console && guest.is_none() {
         return error(StatusCode::UNAUTHORIZED, "session de la console requise");
     }
@@ -211,6 +215,16 @@ pub async fn proxy(State(s): State<AppState>, req: Request) -> Response {
     // par ici, même avec le cookie.
     if !origin_is_own(req.headers(), req.uri().authority().map(|a| a.as_str())) {
         return error(StatusCode::FORBIDDEN, "origine refusée");
+    }
+    // Kyber demande un jeton pour ouvrir et prolonger. Pour une session d'écran, la Station le pose
+    // elle-même : ce que la page envoie n'arrive jamais jusqu'à Kyber.
+    if let Some(me) = &screen {
+        req.headers_mut().remove(header::AUTHORIZATION);
+        if matches!(req.uri().path(), "/session/login" | "/session/renew") {
+            let bearer = crate::screen::kyber_token(&s, me).and_then(|t| HeaderValue::from_str(&format!("Bearer {t}")).ok());
+            let Some(bearer) = bearer else { return error(StatusCode::FORBIDDEN, "écran pas ouvert") };
+            req.headers_mut().insert(header::AUTHORIZATION, bearer);
+        }
     }
     let Some(addr) = target(&s) else {
         return error(StatusCode::SERVICE_UNAVAILABLE, "port de Kyber inconnu");
@@ -244,7 +258,7 @@ pub async fn proxy(State(s): State<AppState>, req: Request) -> Response {
     } else {
         None
     };
-    match forward(&s, &addr, connector, req, &upstream_path, permit, guest_slot).await {
+    match forward(&s, &addr, connector, req, &upstream_path, permit, guest_slot, screen).await {
         Ok(mut res) => {
             if engine_file(&path).is_some() {
                 isolate(res.headers_mut());
@@ -297,6 +311,7 @@ fn upstream_headers(headers: &HeaderMap, upgrade: bool, addr: &str) -> HeaderMap
     out
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn forward(
     s: &AppState,
     addr: &str,
@@ -305,6 +320,7 @@ async fn forward(
     upstream_path: &str,
     permit: Option<tokio::sync::SemaphorePermit<'static>>,
     guest_slot: Option<GuestSlot>,
+    screen: Option<crate::screen::Me>,
 ) -> anyhow::Result<Response> {
     let upgrade = req.headers().contains_key(header::UPGRADE);
     let client_upgrade = upgrade.then(|| hyper::upgrade::on(&mut req));
@@ -352,7 +368,18 @@ async fn forward(
             let _guest_slot = guest_slot;
             match tokio::try_join!(client_upgrade, server_upgrade) {
                 Ok((client, server)) => {
-                    let _ = tokio::io::copy_bidirectional(&mut TokioIo::new(client), &mut TokioIo::new(server)).await;
+                    let (mut client, mut server) = (TokioIo::new(client), TokioIo::new(server));
+                    let copy = tokio::io::copy_bidirectional(&mut client, &mut server);
+                    match screen {
+                        // La fin de la session d'écran ferme tout de suite, sans attendre Kyber.
+                        Some(me) => tokio::select! {
+                            _ = copy => {}
+                            () = me.ended() => {}
+                        },
+                        None => {
+                            let _ = copy.await;
+                        }
+                    }
                 }
                 Err(e) => tracing::debug!("passage en WebSocket : {e}"),
             }
@@ -422,6 +449,15 @@ pub async fn kyber_call(s: &AppState, method: Method, path: &str, body: Option<s
     tokio::time::timeout(ADMIN_CALL_TIMEOUT, call).await.map_err(|_| anyhow::anyhow!("Kyber ne répond pas en {} s", ADMIN_CALL_TIMEOUT.as_secs()))?
 }
 
+/// Ce que Kyber répond à ce jeton, présenté directement.
+#[cfg(all(test, not(windows)))]
+pub(crate) async fn login_for_tests(s: &AppState, token: &str) -> StatusCode {
+    let addr = target(s).unwrap();
+    let mut sender = connect(&addr, pinned_connector(s).unwrap()).await.unwrap();
+    let req = hyper::Request::post("/session/login").header(header::HOST, &addr).header(header::AUTHORIZATION, format!("Bearer {token}")).body(Body::empty()).unwrap();
+    sender.send_request(req).await.unwrap().status()
+}
+
 /// Nouvelle connexion TCP + TLS (empreinte vérifiée) + HTTP/1.1 vers kycontroller.
 pub(crate) async fn connect(addr: &str, connector: tokio_rustls::TlsConnector) -> anyhow::Result<SendRequest<Body>> {
     let tcp = TcpStream::connect(addr).await?;
@@ -459,10 +495,10 @@ fn is_hop_by_hop(name: &HeaderName) -> bool {
     )
 }
 
-/// Retire le cookie de la console et celui d'un invité : ils restent à la console.
+/// Retire les cookies de la console, d'un invité et d'une session d'écran : ils restent à la console.
 fn strip_console_cookie(value: &HeaderValue) -> Option<HeaderValue> {
     let text = value.to_str().ok()?;
-    let ours = [format!("{}=", crate::auth::COOKIE), format!("{}=", crate::share::GUEST_COOKIE), format!("{}=", crate::share::GUEST_COOKIE_RELAY)];
+    let ours = [crate::auth::COOKIE, crate::auth::REMOTE_COOKIE, crate::share::GUEST_COOKIE, crate::share::GUEST_COOKIE_RELAY, crate::screen::COOKIE].map(|c| format!("{c}="));
     let kept: Vec<&str> = text
         .split(';')
         .map(str::trim)
