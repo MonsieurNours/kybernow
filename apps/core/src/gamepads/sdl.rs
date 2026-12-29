@@ -37,7 +37,7 @@ use super::{MAX_PADS, battery_of as battery, global};
 use crate::input::pad_extras::effect_color;
 use crate::input::pad_view::is_dualsense;
 use crate::input::pipeline::GamepadRumble;
-use crate::input::{PadAxis, PadButton, PadId};
+use crate::input::{PadAxis, PadButton, PadId, PadIdentity};
 
 const SDL_INIT_GAMECONTROLLER: u32 = 0x2000;
 const SDL_CONTROLLERAXISMOTION: u32 = 0x650;
@@ -119,6 +119,7 @@ unsafe extern "C" {
     fn SDL_JoystickInstanceID(j: *mut Joystick) -> i32;
     fn SDL_GameControllerGetVendor(c: *mut GameController) -> u16;
     fn SDL_GameControllerGetProduct(c: *mut GameController) -> u16;
+    fn SDL_GameControllerGetSerial(c: *mut GameController) -> *const c_char;
     fn SDL_GameControllerRumble(c: *mut GameController, low: u16, high: u16, ms: u32) -> c_int;
     fn SDL_GameControllerHasSensor(c: *mut GameController, sensor: c_int) -> c_int;
     fn SDL_GameControllerSetSensorEnabled(c: *mut GameController, sensor: c_int, enabled: c_int) -> c_int;
@@ -373,6 +374,7 @@ fn handle(event: &SdlEvent, open: &mut Vec<Open>) {
             unsafe { SDL_GameControllerClose(pad.ctrl) };
             log::info!("manettes : J{} débranchée", pad.slot + 1);
             global().unplug(pad.slot);
+            global().zones().forget(pad.slot);
         }
         SDL_CONTROLLERBUTTONDOWN | SDL_CONTROLLERBUTTONUP => {
             let Some(pad) = open.iter().find(|p| p.instance == which) else { return };
@@ -457,6 +459,12 @@ fn add(index: i32, open: &mut Vec<Open>) {
         }
         let features = super::features_of(vendor, product, motion, SDL_GameControllerGetNumTouchpads(ctrl) > 0, SDL_GameControllerHasLED(ctrl) != 0);
         open.push(Open { ctrl, instance, slot, dualsense: is_dualsense((vendor, product)) });
+        // Sa zone, si ses sticks bougent tout seuls : avant son premier axe.
+        let serial = {
+            let p = SDL_GameControllerGetSerial(ctrl);
+            (!p.is_null()).then(|| CStr::from_ptr(p).to_string_lossy().into_owned())
+        };
+        global().zones().identify(slot, &PadIdentity::new(vendor, product, serial.as_deref()));
         global().plug_with(slot, vendor, product, name, features);
         if let Some((percent, charging)) = battery(SDL_JoystickCurrentPowerLevel(SDL_GameControllerGetJoystick(ctrl))) {
             global().battery(slot, percent, charging);

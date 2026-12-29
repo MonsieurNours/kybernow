@@ -3,6 +3,7 @@
 import { theme } from '$cristal'
 import type { BlockView, Phase } from '../../../../brand/v3/produits/web/plongee.js'
 import { V } from '../../../../brand/v3/produits/web/mouvement.js'
+import { inSession, play } from '../lib/sounds.svelte'
 import { hole } from './hole'
 import type { LiveSession } from './livesession.svelte'
 
@@ -61,6 +62,7 @@ export function dive() {
     shut()
     room.scene = 'session'
     room.covered = true
+    inSession({ mic: () => !!session?.mic.shown && session.mic.lit })
     view?.block.videoReady()
   }
   late = setTimeout(() => entered?.(), 1200)
@@ -75,6 +77,7 @@ export function dive() {
 function fade(duration: number) {
   if (!entered || room.through) return
   room.covered = room.through = true
+  play('pass')
   fading = wall?.animate({ opacity: [1, 0] }, { duration, easing: 'ease-out', fill: 'forwards' }) ?? null
   if (fading) fading.finished.then(() => entered?.(), () => {})
   else entered()
@@ -110,6 +113,7 @@ function shut() {
 export function phase(p: Phase) {
   if (p === 'opening' && room.scene === 'connecting') {
     room.covered = room.through = true
+    play('pass')
     pierce()
   }
   if (p === 'waiting') fade(V.block.crossfade)
@@ -117,8 +121,12 @@ export function phase(p: Phase) {
 }
 
 /** La session finit : l'image rentre dans le bloc si elle a été vue, sinon le trait s'éteint. */
-export function leave() {
+export function leave(failed = false) {
   const shown = room.scene === 'session'
+  // Une panne dit Accroc à la place de Retour ; une connexion abandonnée ne dit rien.
+  inSession(null)
+  if (failed) play('snag')
+  else if (shown) play('back')
   shut()
   if (shown) view?.block.pose(1, 1)
   const url = room.picture

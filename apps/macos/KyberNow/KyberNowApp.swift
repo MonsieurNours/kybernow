@@ -52,6 +52,7 @@ final class AppModel: ObservableObject {
     @Published var homePage: HomePage = .home
     /// Jeux et apps des ordinateurs (Titles.swift).
     let titles = TitleStore()
+    var titleWatch: AnyCancellable?, plannedWatch: AnyCancellable?
     /// Clair, sombre ou comme le système (Réglages de l'app › Général).
     /// Le thème de l'app (Réglages, Apparence). Sombre d'office tant que les
     /// réglages et l'ajout d'un ordinateur n'ont pas leur dessin clair.
@@ -65,6 +66,8 @@ final class AppModel: ObservableObject {
     var demoHomeList: String?
     /// Le menu ouvert d'emblée : `account` ou `add`.
     var demoMenu: String?
+    /// Vitrine : ce que cherche « Tout voir ».
+    var demoSearch = TitleSearch()
     #endif
     /// Ajouter, rejoindre, connecter un compte : dans la fenêtre de l'accueil (Cristal/ParcoursModel.swift).
     let journey = JourneyModel()
@@ -141,6 +144,7 @@ final class AppModel: ObservableObject {
         // Les sessions (ouvertes, fermées, active) redessinent l'accueil et les menus.
         sessions.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers)
         borrowed.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers)
+        followTitles()
         // Comptes KyberNow : l'accueil suit les comptes (pastilles, « Connexion au
         // compte… ») ; leurs avis, et l'adresse de leurs ordinateurs vus sur ce réseau.
         accounts.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers)
@@ -276,47 +280,16 @@ final class AppModel: ObservableObject {
     #if DEBUG
     /// Vitrine : le refus écrit dans la fenêtre.
     var demoLendError: String?
-    func demoLendApps(_ d: VitrineData) {
-        let all = d.gameTitles("main")
-        lendApps = [.init(id: "steam", name: "Steam", cover: nil, steam: true)] + ["cap", "quin", "col", "cita", "potager"].compactMap { k in all.first { $0.id == k }.map { .init(id: k, name: $0.name, cover: $0.cover) } }
-    }
     #endif
 
     // MARK: Prêter l'ordinateur (l'hôte)
 
     /// « Prêter {ordinateur} », ouvert sur cet ordinateur.
-    @Published private(set) var lendModel: LendHostModel?
-    @Published private(set) var lendApps: [LendAllowed.App] = []
+    @Published var lendModel: LendHostModel?
+    @Published var lendApps: [LendAllowed.App] = []
     @Published var lending: Host? { didSet { if let h = lending, h.id != oldValue?.id { prepareLend(h) } } }
     /// Repris ou rendu : l'accueil le dit une fois.
     @Published var lendBack: UUID?
-
-    private func prepareLend(_ host: Host) {
-        let m = LendHostModel(console: store.console(for: host)) { [store] in store.lendAvailability(of: host.id) }
-        #if DEBUG
-        m.demo = Self.demo
-        #endif
-        lendModel = m
-        lendApps = []
-        guard !Self.demo else { return }
-        Task {
-            await m.load()
-            // Sans session, personne d'autre ne redit la vue : le lien « hors de chez
-            // vous » d'un code neuf arrive ainsi, puis les demandes.
-            Task { [weak self, weak m] in
-                while let self, let m, lendModel === m, lending?.id == host.id {
-                    try? await Task.sleep(for: .seconds(2))
-                    if m.relay == .connecting, let view = try? await store.console(for: host)?.lendState() { store.setLend(view, for: host.id) }
-                }
-            }
-            guard let console = store.console(for: host), let data = try? await console.computer("GET", "lend", body: nil) else { return }
-            let j = RgJSON(data: data), shelf = titles.shelves[host.id]
-            var apps = j.list("apps").compactMap { a in a.text("name").map { n in LendAllowed.App(id: a.text("target") ?? n, name: n, cover: shelf?.cover(named: n)) } }
-            // Steam seulement si l'hôte le permet.
-            if j.bool("steam") == true, (store.status[host.id]?.info?.os ?? "").contains("Windows") { apps.insert(.init(id: "steam", name: "Steam", cover: nil, steam: true), at: 0) }
-            if lending?.id == host.id { lendApps = apps }
-        }
-    }
 
     /// « {hôte} vous prête son ordinateur. » : l'ajout, identifiant rempli.
     func openInvite(_ invite: LendInvite) {
@@ -332,7 +305,7 @@ final class AppModel: ObservableObject {
 
     /// « Emprunter » (« Demander à {hôte} », « Revenir ») : la session
     /// d'emprunt, avec le compte d'ami ; sans mot de passe retenu, il est demandé.
-    func borrow(_ computer: BorrowedComputer) {
+    func borrow(_ computer: BorrowedComputer, title: GameTitle? = nil) {
         if let session = sessions.all.first(where: { $0.borrowSource?.computer == computer.id }) {
             session.bringToFront()
             return
@@ -343,7 +316,7 @@ final class AppModel: ObservableObject {
             return
         }
         openBorrowSession(BorrowSource(target: target, credentials: .account(login: computer.login, password: password),
-                                       name: GuestName.proposed, hostHint: computer.hostName, computer: computer.id))
+                                       name: GuestName.proposed, hostHint: computer.hostName, computer: computer.id, title: title?.id))
     }
 
     /// « Retirer cet ordinateur » : l'ordinateur d'un ami, retiré de cet appareil
@@ -400,7 +373,8 @@ final class AppModel: ObservableObject {
     /// en session, sa fenêtre passe devant ; quatre sessions, rien. La première
     /// prend la place de l'accueil (plein écran, ou tous les écrans), les
     /// suivantes s'ouvrent dans une fenêtre par-dessus (« Cet écran »).
-    func connect(_ host: Host) {
+    /// `title` : un jeu ou une app de l'accueil, ouvert avec la session.
+    func connect(_ host: Host, title: GameTitle? = nil) {
         homePage = .home
         // Le droit « Regarder » seul : « Se connecter » n'est pas proposé, on regarde.
         if store.watchOnly(host) {
@@ -411,11 +385,11 @@ final class AppModel: ObservableObject {
         if let accounts = store.accounts, accounts.syncsBeforeSession(host), sessions.session(for: host.id) == nil {
             Task {
                 await accounts.beforeSession(host)
-                openSession(store.host(host.id) ?? host)
+                openSession(store.host(host.id) ?? host, title: title)
             }
             return
         }
-        openSession(host)
+        openSession(host, title: title)
     }
 
     /// « Regarder » un ordinateur du compte (droit `view`) : une session
@@ -448,15 +422,17 @@ final class AppModel: ObservableObject {
         hideHomeForFirstSession(first)
     }
 
-    private func openSession(_ host: Host, demo: String? = nil) {
+    private func openSession(_ host: Host, title: GameTitle? = nil, demo: String? = nil) {
         if let existing = sessions.session(for: host.id) {
             existing.bringToFront()
+            if let title { existing.open(title) }
             return
         }
         guard !sessions.isFull else { return }
         let first = sessions.isEmpty
         let opening: SessionController.Opening = first ? .first(home: homeWindow) : .next(anchor: sessions.anchorWindow)
         let session = SessionController(host: host, store: store, opening: opening) { [weak self] in self?.sessionFinished($0) }
+        session.wantedTitle = title
         session.onWindowClosed = { [weak self] in self?.sessionWindowClosed($0) }
         session.onEnded = { [weak self] in self?.sessionEnded($0) }
         // L'accueil attend derrière, sur « Session terminée » (Cristal/HomePages.swift).
@@ -623,7 +599,18 @@ final class AppModel: ObservableObject {
             store.setDemoLend(LendDemo.lentView(notice: lent == "notice"), for: tour.id)
         }
         store.joinTrialStation()
-        if let id = store.trialHost { selectedID = id }
+        if let id = store.trialHost { selectedID = id; followTitles() }
+        // `-demoTitle <identifiant>` : le choisir à l'accueil de la Station d'essai ; `-demoTitleAsleep YES` : une fois qu'elle ne répond plus.
+        if let title = args.string(forKey: "demoTitle"), let id = store.trialHost {
+            let asleep = args.bool(forKey: "demoTitleAsleep")
+            Task { [weak self] in
+                while let self {
+                    try? await Task.sleep(for: .seconds(1))
+                    guard let host = store.host(id), store.status[id]?.online == !asleep, let t = titles.list(id)?.titles.first(where: { $0.id == title }) else { continue }
+                    return open(t, on: host)
+                }
+            }
+        }
         if let raw = args.string(forKey: "section"), let s = RgSection(rawValue: raw) { section = s }
         if args.string(forKey: "screen") == "settings", let id = selectedID ?? ordered.first?.id { route = .settings(id) }
         if let v = args.string(forKey: "demoUpdate") { UpdateChannels.shared.available = v }

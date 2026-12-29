@@ -527,8 +527,8 @@ impl Later {
             ("lent", ..) => t(lang, "Prêté", "Lent"),
             _ => String::new(),
         };
-        // Un prêt ne se coupe pas d'ici ; regarder ne coupe personne.
-        let open = s.open == "ready" && (s.state != "lent" || screen.right != Right::Session);
+        // Un ordinateur prêté ne s'ouvre pas d'ici, et ne se regarde pas non plus.
+        let open = s.open == "ready" && s.state != "lent";
         Later { web: open.then_some(screen.right), state: (!words.is_empty()).then_some(("veille", words)), ..Later::default() }
     }
 }
@@ -2641,7 +2641,7 @@ pub(super) mod tests {
             now: 1_700_000_000,
             shell: shell(),
             web: None,
-            no_web: t(v.lang, "Cet ordinateur n’a encore aucune clé pour s’ouvrir dans un navigateur. Elle s’ajoute dans Admin, sur place.", "This computer has no key yet to open in a browser. It is added in Admin, on site."),
+            no_web: t(v.lang, "Vous n’avez pas encore de clé pour ouvrir cet ordinateur dans un navigateur. Elle s’ajoute dans Admin, sur place.", "You don’t have a key yet to open this computer in a browser. It is added in Admin, on site."),
         };
         let move_view = MoveView {
             id: "st1".into(),

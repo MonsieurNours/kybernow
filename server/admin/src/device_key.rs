@@ -124,7 +124,6 @@ fn account(s: &AppState, headers: &HeaderMap) -> Result<(String, Option<String>,
 
 /// Vérifie qu'un appareil signe bien cet appel. `path` : avec ses paramètres.
 /// À faire avant tout effet : un même appel ne passe pas deux fois.
-#[cfg_attr(not(test), expect(dead_code, reason = "servira à la connexion directe et aux appareils proches"))]
 pub fn proved(s: &AppState, headers: &HeaderMap, method: &Method, path: &str, body: &[u8], context: &str) -> Result<Proved, Refusal> {
     let (user, entry, known) = account(s, headers)?;
     let word = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());

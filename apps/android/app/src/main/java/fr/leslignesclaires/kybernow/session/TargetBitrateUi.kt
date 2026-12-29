@@ -1,25 +1,10 @@
 package fr.leslignesclaires.kybernow.session
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import fr.leslignesclaires.kybernow.R
 import fr.leslignesclaires.kybernow.core.Native
-import fr.leslignesclaires.kybernow.ui.LocalScale
-import fr.leslignesclaires.kybernow.ui.Kn
-import fr.leslignesclaires.kybernow.ui.Mono
-import kotlin.math.max
 import kotlin.math.roundToLong
 
 /*

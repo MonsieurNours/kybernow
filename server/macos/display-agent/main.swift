@@ -7,7 +7,10 @@
 //   create     {"slot", "width", "height", "refresh", "hidpi"}  → {"id"}
 //   remove     {"slot"}
 //   isolate    {"screens": [{"id", "x", "y", "width", "height", "refresh", "hidpi"}], "keep_others"}
-//              → {"screens": [{"id", "width", "height", "refresh", "x", "y"} | null], "disabled_others"}
+//              → {"screens": [{"id", "width", "height", "refresh", "x", "y"} | null], "to_switch_off"}
+//   switch_off → {"state": "wait" | "more" | "done"} ou {"kept_on"} : éteint un écran du Mac au plus
+//              (`kept_on` : pourquoi ils restent allumés, extinction.swift)
+//   light      rallume les écrans du Mac jusqu'à la fin de la session (aucune image reçue)
 //   restore    rend les écrans du Mac ; sans écran virtuel restant, l'agent s'arrête
 //   state      {"ids"} → {"modes": [{"width", "height", "refresh"}], "displays", "others"}
 //   set_mode   {"id", "width", "height", "refresh", "hidpi"} → {"width", "height", "refresh"}
@@ -72,12 +75,17 @@ final class Agent {
 
     func handle(_ req: [String: Any]) throws -> [String: Any] {
         switch req["cmd"] as? String {
-        case "create": return try create(req)
+        case "create":
+            // Le gardien prend son poste pendant que l'écran virtuel s'allume.
+            if !guarded { guarded = startGuard(of: getpid()) }
+            return try create(req)
         case "remove":
             remove(try int(req, "slot"))
             writePanels()
             return [:]
         case "isolate": return try isolate(req)
+        case "switch_off": return switchOff()
+        case "light": return light()
         case "restore": return restore()
         case "state": return try state(req)
         case "set_mode": return try setMode(req)
@@ -213,7 +221,7 @@ final class Agent {
         }
         var others: [CGDirectDisplayID] = []
         if !keepOthers {
-            others = onlineDisplays().filter { !ids.contains($0) && !isVirtual($0) && !(switchedOff?.ids.contains($0) ?? false) }
+            others = Extinction.toSwitchOff(online: onlineDisplays().filter { !isVirtual($0) }, session: ids, on: Set(activeDisplays()), noted: switchedOff?.ids ?? [])
             // Les écrans du Mac collés à droite des écrans virtuels : l'écran
             // virtuel principal, en (0, 0), devient l'écran principal.
             var right: Int32 = 0
@@ -234,13 +242,15 @@ final class Agent {
         guard err == .success else { throw Failure(message: "configuration des écrans refusée (\(err.rawValue))") }
         if !keepOthers {
             waitUntil(seconds: 4) { CGDisplayIsMain(ids[0]) != 0 }
-            switchOff(others)
+            prepareSwitchOff(others, primary: ids[0], calm: (req["calm_ms"] as? NSNumber)?.doubleValue ?? 0)
+            _ = switchOff(opening: true)
         }
         // Il ne reste que les écrans virtuels (ou ils sont actifs), le principal en (0, 0) ; 8 s au plus.
+        let lit = keepOthers || keptOn != nil || extinction != nil
         let want = Set(ids)
         waitUntil(seconds: 8) {
             let active = Set(activeDisplays())
-            return want.isSubset(of: active) && (keepOthers || active == want) && CGDisplayIsMain(ids[0]) != 0
+            return want.isSubset(of: active) && (lit || active == want) && CGDisplayIsMain(ids[0]) != 0
                 && ids.allSatisfy { shown($0) != nil }
         }
         let active = Set(activeDisplays())
@@ -253,8 +263,11 @@ final class Agent {
                     "x": toPixels(b.origin.x, own: scales[i], main: scales[0]),
                     "y": toPixels(b.origin.y, own: scales[i], main: scales[0])] as [String: Any]
         }
-        let stillOn = keepOthers ? 0 : active.subtracting(want).count
-        return ["screens": screens, "disabled_others": others.count - stillOn, "scales": scales.map { Int(($0 * 100).rounded()) }]
+        var answer: [String: Any] = ["screens": screens, "disabled_others": others.filter { !active.contains($0) }.count,
+                                     "to_switch_off": extinction?.left.count ?? 0, "scales": scales.map { Int(($0 * 100).rounded()) }]
+        // La session continue, les écrans du Mac allumés : Admin le dit.
+        if let keptOn { answer["kept_on"] = keptOn.rawValue }
+        return answer
     }
 
     /// Note les écrans `ids` comme éteints, avec leur place d'avant (celle
@@ -267,23 +280,104 @@ final class Agent {
         }
         state.ids.append(contentsOf: ids.filter { !state.ids.contains($0) })
         switchedOff = state
-        state.save()
+        _ = state.claim()
     }
 
-    /// Éteint les écrans `ids` un par un (voir l'en-tête).
-    private func switchOff(_ ids: [CGDirectDisplayID]) {
-        for id in ids { setDisplayEnabled(id, false) }
+    private func prepareSwitchOff(_ ids: [CGDirectDisplayID], primary: CGDirectDisplayID, calm: Double) {
+        let screens = MacScreens(primary: primary)
+        self.screens = screens
+        let tool = runningDisplayTool()
+        if let tool, !ids.isEmpty { Journal.write("outil d'écrans : \(tool)") }
+        extinction = ids.isEmpty || keptOn != nil ? nil : Extinction(ids, calm: calm / 1000, tool: tool != nil, screens)
     }
+
+    /// Tout pendant l'ouverture, un écran au plus ensuite (`switch_off`), gardien
+    /// à son poste (extinction.swift).
+    /// Après un doute, plus aucune extinction jusqu'à la fin de la session.
+    private func switchOff(opening: Bool = false) -> [String: Any] {
+        guard let extinction, let screens else { return keptOn.map { ["kept_on": $0.rawValue] } ?? ["state": "done"] }
+        if !guarded { guarded = startGuard(of: getpid()) }
+        let step: Extinction.Step
+        if guarded {
+            let claim = { [self] in switchedOff?.claim() ?? false }
+            step = opening ? extinction.run(screens, claim: claim) : extinction.step(screens, claim: claim)
+        } else {
+            Journal.write("écrans du Mac laissés allumés : pas de gardien")
+            step = .kept(.noGuard)
+        }
+        switch step {
+        case .wait: return ["state": "wait"]
+        case .more: return ["state": "more"]
+        case .done:
+            self.extinction = nil
+            return ["state": "done"]
+        case let .kept(why):
+            keptOn = why
+            doubtful.formUnion(extinction.doubtful)
+            self.extinction = nil
+            // Restent à rendre : les places d'avant, et tout écran douteux, que
+            // macOS peut encore éteindre en retard.
+            if var state = switchedOff {
+                state.ids = Extinction.stillOwed(state.ids, on: Set(activeDisplays()), doubtful: doubtful)
+                state.doubtful = doubtful
+                switchedOff = state
+                _ = state.claim()
+            }
+            return ["kept_on": why.rawValue]
+        }
+    }
+
+    /// `light` : l'appareil n'a reçu aucune image, les écrans du Mac reviennent
+    /// et restent allumés jusqu'à la fin de la session.
+    private func light() -> [String: Any] {
+        (keptOn, extinction) = (.noPicture, nil)
+        guard var state = switchedOff, let screens else { return [:] }
+        for id in Extinction.stillOwed(state.ids, on: Set(activeDisplays()), doubtful: doubtful).reversed()
+        where Extinction.change(id, on: true, screens) != .done { doubtful.insert(id) }
+        state.ids = Extinction.stillOwed(state.ids, on: Set(activeDisplays()), doubtful: doubtful)
+        state.doubtful = doubtful
+        switchedOff = state
+        _ = state.claim()
+        return [:]
+    }
+
+    private var extinction: Extinction?
+    private var screens: MacScreens?
+    /// Pourquoi les écrans du Mac sont restés allumés pendant cette session.
+    private var keptOn: KeptOn?
+    /// Écrans que macOS n'a pas confirmés : rendus à la fin, même allumés.
+    private var doubtful: Set<CGDirectDisplayID> = []
+    /// Le gardien de cet agent est à son poste.
+    private var guarded = false
 
     /// Places des écrans du Mac avant la première configuration de la session.
     private var previousOrigins: [CGDirectDisplayID: CGPoint] = [:]
 
     private func restore() -> [String: Any] {
         if let state = switchedOff {
-            state.switchOn()
+            // Sous le verrou : un nouvel Admin peut vouloir les rendre au même moment.
+            _ = OffState.locked { state.switchOn() }
             switchedOff = nil
         }
+        (keptOn, extinction, screens) = (nil, nil, nil)
+        doubtful = []
         return ["exit": virtuals.isEmpty]
+    }
+
+    /// macOS répond de nouveau après s'être figé : personne n'attend plus cette
+    /// session. Du calme d'abord, puis les écrans reviennent, une fois.
+    func thawed() {
+        Journal.write("macOS répond de nouveau")
+        let screens = MacScreens()
+        var last = screens.layout(), calm = 0.0, waited = 0.0
+        while calm < Extinction.quiet, waited < 10 {
+            screens.pause(0.25)
+            waited += 0.25
+            let seen = screens.layout()
+            calm = seen == last ? calm + 0.25 : 0
+            last = seen
+        }
+        shutdown()
     }
 
     /// Admin s'est arrêté (fin de l'entrée standard) : les écrans du Mac reviennent.
@@ -296,6 +390,8 @@ final class Agent {
 
     private func state(_ req: [String: Any]) throws -> [String: Any] {
         let ids = (req["ids"] as? [Any] ?? []).compactMap { ($0 as? NSNumber).map { CGDirectDisplayID($0.uint32Value) } }
+        // La veille d'Admin, chaque seconde : c'est elle qui mesure le calme.
+        if let extinction, let screens { extinction.look(screens) }
         let active = activeDisplays()
         let modes: [[String: Int]] = ids.map { id in
             guard active.contains(id), let m = shown(id) else { return ["width": 0, "height": 0, "refresh": 0] }
@@ -545,21 +641,23 @@ func configure(_ change: (CGDisplayConfigRef?) -> Void) {
 }
 
 /// Journal des écrans éteints et rendus : sur la sortie d'erreur (journal de
-/// la Station), et dans `display-journal.log`, forcé sur le disque à chaque
-/// ligne. macOS peut se figer pendant l'appel : la ligne d'avant doit y être.
+/// la Station), et dans `display-journal.log`, forcé sur le disque avant
+/// chaque appel. macOS peut se figer pendant l'appel : la ligne d'avant doit y être.
 enum Journal {
-    static let file = URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support/KyberNow/display-journal.log")
+    /// À côté de la liste des écrans éteints (dans un dossier à part pendant les essais).
+    static var file: URL { OffState.file.deletingLastPathComponent().appendingPathComponent("display-journal.log") }
     /// Au-delà, le fichier devient `display-journal.log.1`.
     static let most = 256 * 1024
 
-    static func write(_ text: String) {
+    /// `sync` : sur le disque avant de continuer (la ligne d'avant un appel).
+    static func write(_ text: String, sync: Bool = false) {
         let time = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withInternetDateTime, .withFractionalSeconds])
         let line = "\(time) \(text)\n"
         fputs("écrans : " + line, stderr)
-        append(line, to: file, most: most)
+        append(line, to: file, most: most, sync: sync)
     }
 
-    static func append(_ line: String, to file: URL, most: Int) {
+    static func append(_ line: String, to file: URL, most: Int, sync: Bool = true) {
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         var info = stat()
         if stat(file.path, &info) == 0, info.st_size > most { rename(file.path, file.path + ".1") }
@@ -569,7 +667,7 @@ enum Journal {
         let bytes = Array(line.utf8)
         _ = Darwin.write(fd, bytes, bytes.count)
         // `fsync` seul laisse la ligne dans le cache du disque.
-        if fcntl(fd, F_FULLFSYNC) != 0 { fsync(fd) }
+        if sync, fcntl(fd, F_FULLFSYNC) != 0 { fsync(fd) }
     }
 
     /// L'écran, sans son numéro de série : « 3 (intégré, 3024 × 1964, 610-a050) ».
@@ -591,36 +689,33 @@ enum Journal {
     }
 }
 
-/// Allume ou éteint un écran du Mac (`CGSConfigureDisplayEnabled`, privé),
-/// seul dans sa configuration, et attend que macOS l'ait fait (4 s au plus).
-/// Écrit au journal avant et après.
-func setDisplayEnabled(_ id: CGDirectDisplayID, _ on: Bool) {
-    let name = Journal.name(id), begun = DispatchTime.now().uptimeNanoseconds
-    Journal.write("écran \(name) : \(on ? "retour" : "extinction") demandé\(on ? "" : "e")")
-    typealias Fn = @convention(c) (CGDisplayConfigRef?, CGDirectDisplayID, Bool) -> CGError
-    guard let sym = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGSConfigureDisplayEnabled") else { return }
-    let enable = unsafeBitCast(sym, to: Fn.self)
-    var config: CGDisplayConfigRef?
-    CGBeginDisplayConfiguration(&config)
-    let asked = enable(config, id, on)
-    let applied = CGCompleteDisplayConfiguration(config, .forSession)
-    waitUntil(seconds: 4) { activeDisplays().contains(id) == on }
-    let ms = Int((DispatchTime.now().uptimeNanoseconds - begun) / 1_000_000)
-    let error = asked != .success ? asked.rawValue : applied.rawValue
-    Journal.write("écran \(name) : " + Journal.outcome(on: on, done: activeDisplays().contains(id) == on, error: error, ms: ms))
-}
-
 /// Écrans du Mac éteints pendant la session et leur place d'avant, aussi
 /// écrits sur disque pour les rallumer si l'agent s'arrête (voir l'en-tête).
 struct OffState {
     var ids: [CGDirectDisplayID]
     var origins: [CGDirectDisplayID: CGPoint]
+    /// Ceux que macOS n'a pas confirmés : rallumés même s'ils semblent l'être.
+    var doubtful: Set<CGDirectDisplayID> = []
+    /// L'agent qui les a éteints : tant qu'il vit, lui seul les rend.
+    var agent = ProcessMark.me
+    /// L'affichage de macOS à ce moment-là : s'il a redémarré, tout est rallumé.
+    var desktop = OffState.desktopNow
 
-    static let file = URL(fileURLWithPath: NSHomeDirectory() + "/Library/Application Support/KyberNow/display-off.json")
+    /// `KYBERNOW_DISPLAY_OFF_FILE` : l'essai du gardien (`self-test`).
+    nonisolated(unsafe) static var file = URL(fileURLWithPath: ProcessInfo.processInfo.environment["KYBERNOW_DISPLAY_OFF_FILE"]
+        ?? NSHomeDirectory() + "/Library/Application Support/KyberNow/display-off.json")
 
+    var isEmpty: Bool { ids.isEmpty && origins.isEmpty }
+
+    /// Sous le verrou (`OffState.locked`).
     func save() {
         let body: [String: Any] = [
             "ids": ids,
+            "doubtful": doubtful.sorted(),
+            "agent": Int(agent.pid),
+            "agent_started": agent.started,
+            "desktop": Int(desktop?.pid ?? 0),
+            "desktop_started": desktop?.started ?? 0,
             "origins": Dictionary(uniqueKeysWithValues: origins.map { ("\($0.key)", [Int($0.value.x), Int($0.value.y)]) }),
         ]
         try? FileManager.default.createDirectory(at: Self.file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -637,16 +732,30 @@ struct OffState {
         for (k, v) in body["origins"] as? [String: [Int]] ?? [:] where v.count == 2 {
             if let id = UInt32(k) { origins[id] = CGPoint(x: v[0], y: v[1]) }
         }
-        return OffState(ids: ids, origins: origins)
+        // Sans numéro (Station d'avant) : son agent est parti.
+        let agent = ProcessMark(pid: pid_t((body["agent"] as? NSNumber)?.int32Value ?? 0), started: (body["agent_started"] as? NSNumber)?.int64Value ?? 0)
+        let doubtful = Set((body["doubtful"] as? [NSNumber] ?? []).map { CGDirectDisplayID($0.uint32Value) })
+        let desktop = (body["desktop"] as? NSNumber).flatMap { $0.int32Value > 0 ? ProcessMark(pid: $0.int32Value, started: (body["desktop_started"] as? NSNumber)?.int64Value ?? 0) : nil }
+        return OffState(ids: ids, origins: origins, doubtful: doubtful, agent: agent, desktop: desktop)
     }
 
     /// Rallume les écrans un par un (le dernier éteint d'abord), remet leur
     /// place, puis efface le fichier.
     func switchOn() {
-        Journal.write("retour des écrans du Mac : \(ids.count)")
-        for id in ids.reversed() { setDisplayEnabled(id, true) }
+        var frozen = false
+        // Le fichier d'un autre agent bien vivant n'est pas à nous ; et si macOS
+        // s'est figé, il reste pour le prochain essai.
+        defer { if !frozen, !Self.heldByOther { try? FileManager.default.removeItem(at: Self.file) } }
+        // Rien de noté : macOS n'est pas dérangé.
+        guard !isEmpty else { return }
+        // Déjà allumés (session très courte, ou rendus entre-temps) : pas redemandés.
+        let owed = Extinction.stillOwed(ids, on: Set(activeDisplays()), doubtful: doubtful)
+        Journal.write("retour des écrans du Mac : \(owed.count)")
+        let screens = MacScreens()
+        for id in owed.reversed() where !frozen { frozen = Extinction.change(id, on: true, screens) == .slow }
+        if frozen { return }
         let begun = DispatchTime.now().uptimeNanoseconds
-        Journal.write("places d'avant : remises…")
+        Journal.write("places d'avant : remises…", sync: true)
         var config: CGDisplayConfigRef?
         CGBeginDisplayConfiguration(&config)
         for (id, o) in origins where onlineDisplays().contains(id) {
@@ -654,7 +763,6 @@ struct OffState {
         }
         let applied = CGCompleteDisplayConfiguration(config, .forSession)
         Journal.write("places d'avant : erreur \(applied.rawValue), \(Int((DispatchTime.now().uptimeNanoseconds - begun) / 1_000_000)) ms")
-        try? FileManager.default.removeItem(at: Self.file)
     }
 }
 
@@ -703,6 +811,8 @@ func oneShot(_ command: String, _ rest: [String]) throws -> [String: Any]? {
     switch command {
     case "audio": return try audioCommand(rest)
     case "self-test": return try selfTest()
+    case "guard": return try guardAgent(rest)
+    case "stuck-reading": return try stuckReading()
     default: return try appsCommand(command, rest)
     }
 }
@@ -733,8 +843,10 @@ func selfTest() throws -> [String: Any] {
         throw Failure(message: "commande « \(command) » inconnue de l'agent")
     }
     try audioSelfTest()
+    try deskSelfTest()
     try journalSelfTest()
-    return ["checked": true]
+    let costs = try extinctionSelfTest()
+    return ["checked": true, "costs_ms": costs]
 }
 
 if CommandLine.arguments.count > 1, CommandLine.arguments[1] != "recover" {
@@ -758,11 +870,8 @@ if CommandLine.arguments.count > 1, CommandLine.arguments[1] != "recover" {
 
 // Écrans laissés éteints par un agent arrêté en route : rallumés d'abord.
 // `kybernow-display recover` ne fait que cela (Admin le lance à son démarrage).
-if let left = OffState.load() {
-    Journal.write("écrans laissés éteints par un agent arrêté en route")
-    left.switchOn()
-}
 if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "recover" {
+    recoverOnce("recover")
     reply(["ok": true])
     exit(0)
 }
@@ -774,41 +883,58 @@ if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "recover" {
 setpgid(0, 0)
 
 let agent = Agent()
-/// Une requête ou l'arrêt, jamais les deux à la fois.
-let agentLock = NSLock()
+/// Tout ce qui touche aux écrans passe par là, une chose à la fois.
+let desk = Desk()
+desk.thawed = {
+    agent.thawed()
+    exit(0)
+}
+desk.abandoned = yieldToGuard
+/// Le temps laissé à macOS, toujours moins que ce qu'Admin attend
+/// (`agent_pipe.rs`, `agent_backend.rs`) : c'est l'agent qui dit « figé ».
+func patience(_ command: String?) -> Double {
+    switch command {
+    case _ where isReading(command): 4
+    case "isolate", "restore", "remove", "switch_off", "light": 30
+    default: 20
+    }
+}
+
+/// Admin s'arrête : les écrans du Mac reviennent, macOS retire les écrans
+/// virtuels. Figé : on reste là sans rien demander ; `thawed` finira, ou le
+/// gardien si ce n'est qu'une lecture qui ne revient pas.
+func leave() {
+    if desk.run(30, { agent.shutdown() }) != nil { exit(0) }
+    Journal.write("macOS ne répond pas : l'agent attend sans insister")
+}
 var signalSources: [DispatchSourceSignal] = []
 for sig in [SIGTERM, SIGINT, SIGHUP] {
     signal(sig, SIG_IGN)
     let source = DispatchSource.makeSignalSource(signal: sig, queue: .global())
-    source.setEventHandler {
-        agentLock.lock()
-        agent.shutdown()
-        exit(0)
-    }
+    source.setEventHandler { leave() }
     source.resume()
     signalSources.append(source)
 }
 
+_ = desk.run(20) { recoverScreens("agent suivant") }
 while let line = readLine() {
     guard let data = line.data(using: .utf8), let req = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
         reply(["ok": false, "error": "requête illisible"])
         continue
     }
-    agentLock.lock()
-    defer { agentLock.unlock() }
-    do {
-        var body = try agent.handle(req)
+    let command = req["cmd"] as? String
+    let answer = desk.run(patience(command), changes: !isReading(command), owes: owesScreens(command)) { Result { try agent.handle(req) } }
+    switch answer {
+    case nil:
+        reply(["ok": false, "frozen": true, "error": "macOS ne répond pas"])
+    case var .success(body)?:
         let exitAfter = body.removeValue(forKey: "exit") as? Bool ?? false
         body["ok"] = true
         reply(body)
         if exitAfter { exit(0) }
-    } catch let f as Failure {
-        reply(["ok": false, "error": f.message])
-    } catch {
-        reply(["ok": false, "error": "\(error)"])
+    case let .failure(error)?:
+        reply(["ok": false, "error": (error as? Failure)?.message ?? "\(error)"])
     }
 }
-// Admin s'est arrêté : les écrans du Mac reviennent, macOS retire les écrans virtuels.
-agentLock.lock()
-agent.shutdown()
-exit(0)
+leave()
+dispatchMain()

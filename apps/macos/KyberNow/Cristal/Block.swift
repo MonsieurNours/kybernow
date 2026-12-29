@@ -50,7 +50,7 @@ final class BlockDriver: ObservableObject {
 
     /// Le bloc prend l'état de `scene` ; un changement d'ordinateur le fait arriver de plus bas,
     /// ou d'`entry`. `glide` : il rejoint sa nouvelle place au lieu d'y sauter.
-    func show(_ scene: BlockScene, at place: CrystalBlock.Place, animated: Bool = true, entry: CrystalBlock.Place? = nil, glide: Bool = false) {
+    func show(_ scene: BlockScene, at place: CrystalBlock.Place, animated: Bool = true, entry: CrystalBlock.Place? = nil, glide: Bool = false, ms: Double = 520) {
         let old = shown
         let moved = self.place.map { $0.x != place.x || $0.y != place.y || $0.side != place.side } ?? true
         let first = self.place == nil
@@ -67,7 +67,7 @@ final class BlockDriver: ObservableObject {
             block.setPlace(entry ?? .init(x: place.x, y: place.y + 14, side: place.side * 0.9))
             block.move(to: place, ms: entry == nil ? 520 : 360)
         } else if moved {
-            if glide, !first { block.move(to: place, ms: 520) } else { block.setPlace(place) }
+            if glide, !first { block.move(to: place, ms: ms) } else { block.setPlace(place) }
         }
     }
 }

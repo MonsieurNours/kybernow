@@ -54,6 +54,8 @@ targets:
       - path: ../tvos/KyberKitTV/GamepadBridge.swift
       # Les manettes d'une partie sur console, données au cœur (GamepadBridge).
       - path: ../tvos/KyberKitTV/ConsolePads.swift
+      # Pavé tactile et effets d'une manette, sans pont : essayés sur Mac (tests/pad-extras).
+      - path: ../tvos/KyberKitTV/PadTraits.swift
       - path: KyberKitIOS
       # PyroWave (docs/pyrowave.md) : le port Metal, à un commit épinglé
       # (apps/macos/PyroWave/COMMIT, apps/macos/scripts/vendor-pyrowave.sh), compilé dans KyberKit ;
@@ -94,6 +96,7 @@ targets:
       - path: ../macos/KyberNow/ShortcutsList.swift
       # Profil Auto : textes et panneau du test (docs/profil-auto.md).
       - path: ../macos/KyberNow/AutoProfile.swift
+      - path: ../macos/KyberNow/AutoTestSheet.swift
       - path: ../macos/KyberNow/Share.swift
       - path: ../macos/KyberNow/Lend.swift
       - path: ../macos/KyberNow/Borrowed.swift
@@ -124,6 +127,29 @@ targets:
       - path: ../tvos/KyberNowTV/Backdrops.swift
       - path: ../macos/KyberNow/Fonts
         buildPhase: resources
+      # Les sons de l'interface (docs/sons.md) ; Cran n'est pas pour le toucher.
+      - path: ../../brand/v3/produits/sons/pass.wav
+        buildPhase: resources
+      - path: ../../brand/v3/produits/sons/back.wav
+        buildPhase: resources
+      - path: ../../brand/v3/produits/sons/knock.wav
+        buildPhase: resources
+      - path: ../../brand/v3/produits/sons/key.wav
+        buildPhase: resources
+      - path: ../../brand/v3/produits/sons/lamp.wav
+        buildPhase: resources
+      - path: ../../brand/v3/produits/sons/clap.wav
+        buildPhase: resources
+      - path: ../../brand/v3/produits/sons/snag.wav
+        buildPhase: resources
+      # Les réglages : l'image d'exemple, et le bureau derrière le clavier dessiné.
+      - path: ../macos/KyberNow/Images/exemple-jeu.webp
+        buildPhase: resources
+      - path: ../macos/KyberNow/Images/exemple-pro.webp
+        buildPhase: resources
+      # La première page de bienvenue, avant tout ordinateur.
+      - path: ../macos/KyberNow/Images/bienvenue.webp
+        buildPhase: resources
       # La 0.90 (docs/link-ui.md, « Version 0.90 ») : composants communs aux apps
       # Apple, bloc de cristal, jetons et images de brand/v3, textes communs.
       - path: ../apple/Cristal
@@ -150,18 +176,40 @@ targets:
       - path: ../macos/KyberNow/Cristal/Block.swift
       - path: ../macos/KyberNow/Cristal/ConnectionStage.swift
       - path: ../macos/KyberNow/Cristal/HomeHero.swift
+      - path: ../macos/KyberNow/Cristal/ConsoleManette.swift
+      - path: ../macos/KyberNow/Cristal/ConsolePartie.swift
+      - path: ../macos/KyberNow/Cristal/ConsoleReglages.swift
+      - path: ../macos/KyberNow/Cristal/ConsoleFeuilles.swift
+      - path: ../macos/KyberNow/Cristal/ConsoleModele.swift
+      - path: ../macos/KyberNow/Cristal/Consoles.swift
       - path: ../macos/KyberNow/Cristal/HomeLayout.swift
       - path: ../macos/KyberNow/Cristal/HomePages.swift
       - path: ../macos/KyberNow/Cristal/HomeParts.swift
-      - path: ../macos/KyberNow/Cristal/Pret.swift
       # La session : panneaux, avis, témoins, coupure (Cristal/TouchBoard.swift les pose).
       - path: ../macos/KyberNow/Cristal/DialogPad.swift
-      - path: ../macos/KyberNow/Cristal/SessionBar.swift
-      - path: ../macos/KyberNow/Cristal/SessionBoard.swift
-      - path: ../macos/KyberNow/Cristal/SessionDeskView.swift
       - path: ../macos/KyberNow/Cristal/Inactif.swift
       - path: ../macos/KyberNow/Cristal/InactifRegles.swift
+      - path: ../macos/KyberNow/Cristal/Parcours.swift
+      - path: ../macos/KyberNow/Cristal/ParcoursDialogues.swift
+      - path: ../macos/KyberNow/Cristal/ParcoursModel.swift
       - path: ../macos/KyberNow/Cristal/ParcoursRegles.swift
+      - path: ../macos/KyberNow/Cristal/Pret.swift
+      - path: ../macos/KyberNow/Cristal/PretDialogues.swift
+      - path: ../macos/KyberNow/Cristal/PretSession.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesApp.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesDesk.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesImage.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesPages.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesPieces.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesRegles.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesSchemas.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesShell.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesTitres.swift
+      - path: ../macos/KyberNow/Cristal/ReglagesVrai.swift
+      - path: ../macos/KyberNow/Cristal/SessionBar.swift
+      - path: ../macos/KyberNow/Cristal/SonsRegles.swift
+      - path: ../macos/KyberNow/Cristal/SessionBoard.swift
+      - path: ../macos/KyberNow/Cristal/SessionDeskView.swift
       - path: ../macos/KyberNow/Cristal/SessionFigures.swift
       - path: ../macos/KyberNow/Cristal/SessionNotices.swift
       - path: ../macos/KyberNow/Cristal/SessionPanels.swift
@@ -172,8 +220,13 @@ targets:
       - path: ../macos/KyberNow/Cristal/TitleRow.swift
       - path: ../macos/KyberNow/Cristal/Titles.swift
       - path: ../macos/KyberNow/Cristal/Vitrine.swift
+      - path: ../macos/KyberNow/Cristal/VitrineParcours.swift
+      - path: ../macos/KyberNow/Cristal/VitrinePret.swift
+      - path: ../macos/KyberNow/Cristal/VitrineReglages.swift
       # Icône « A Tuile » (Icon Composer) : la même que le Mac, déclinée par iOS.
       - path: ../../brand/v3/produits/icones-app/apple/AppIcon.icon
+      # L'image fixe du lancement : le bloc éteint, que l'app reprend au même endroit.
+      - path: ../../brand/v3/produits/demarrage/apple/Launch.xcassets
         type: file
         buildPhase: resources
     dependencies:
@@ -201,8 +254,8 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         UIRequiredDeviceCapabilities: [arm64]
         UILaunchScreen:
-          UIColorName: LaunchInk
-          UIImageName: LaunchMark
+          UIColorName: LaunchBackground
+          UIImageName: LaunchBlock
           UIImageRespectsSafeAreaInsets: true
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

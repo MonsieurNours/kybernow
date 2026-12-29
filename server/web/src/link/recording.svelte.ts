@@ -4,6 +4,7 @@
 
 import { elapsedNow, readRecording, recordingClock, recordingNotice, type RecordingState } from '../lib/recording'
 import { t } from '../lib/i18n/index.svelte'
+import { play } from '../lib/sounds.svelte'
 import { backend } from './backend'
 import { deviceId } from './prefs'
 import type { LiveSession } from './livesession.svelte'
@@ -55,7 +56,10 @@ export class SessionRecording {
     }
     this.busy = true
     try {
-      this.apply(readRecording(await backend.recording(!state.active, deviceId())))
+      const next = readRecording(await backend.recording(!state.active, deviceId()))
+      // « Clap » : l'enregistrement a vraiment commencé, sur l'appareil qui l'a lancé.
+      if (!state.active && next?.active) play('clap')
+      this.apply(next)
     } catch (e) {
       this.s.showNotice(e instanceof Error ? e.message : String(e))
     } finally {

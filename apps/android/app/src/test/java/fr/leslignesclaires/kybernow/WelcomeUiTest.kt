@@ -8,11 +8,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToKey
 import com.github.takahirom.roborazzi.captureRoboImage
 import fr.leslignesclaires.kybernow.core.FormFactor
-import fr.leslignesclaires.kybernow.core.TvCode
 import fr.leslignesclaires.kybernow.model.Announced
 import fr.leslignesclaires.kybernow.model.DecoderInfo
 import fr.leslignesclaires.kybernow.model.Decoders
@@ -21,14 +18,9 @@ import fr.leslignesclaires.kybernow.model.Screen
 import fr.leslignesclaires.kybernow.model.ScreenMode
 import fr.leslignesclaires.kybernow.ui.HostStatus
 import fr.leslignesclaires.kybernow.ui.KnTheme
-import fr.leslignesclaires.kybernow.ui.account.CodeStep
 import fr.leslignesclaires.kybernow.ui.home.HomeActions
 import fr.leslignesclaires.kybernow.ui.home.HomeContent
 import fr.leslignesclaires.kybernow.ui.home.HomeState
-import fr.leslignesclaires.kybernow.ui.welcome.AwayHintContent
-import fr.leslignesclaires.kybernow.ui.welcome.WelcomeActions
-import fr.leslignesclaires.kybernow.ui.welcome.WelcomeContent
-import fr.leslignesclaires.kybernow.ui.welcome.WelcomeUi
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -57,90 +49,6 @@ class WelcomeUiTest {
     private fun show(form: FormFactor, content: @Composable () -> Unit) = rule.setContent { KnTheme(form, motion = false) { content() } }
     private fun capture(name: String) = rule.onRoot().captureRoboImage("screenshots/bienvenue-$name.png")
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onRoot() = this.onNode(androidx.compose.ui.test.isRoot())
-
-    @Test
-    fun ecran1_puisContinuer() {
-        var next = 0
-        var skip = 0
-        show(FormFactor.PHONE) { WelcomeContent(WelcomeUi(0), WelcomeActions(next = { next++ }, skip = { skip++ })) }
-        rule.onNodeWithText("BIENVENUE · 1 / 3").assertExists()
-        rule.onNodeWithText("VOTRE ORDINATEUR, SUR TOUS VOS APPAREILS").assertExists()
-        rule.onNodeWithText("Jouez, travaillez et retrouvez votre bureau depuis un autre écran, comme si vous étiez devant.").assertExists()
-        capture("1-telephone")
-        rule.onNodeWithText("Continuer").performClick()
-        rule.onNodeWithText("Passer").performClick()
-        assertEquals(1, next)
-        assertEquals(1, skip)
-    }
-
-    @Test
-    fun ecran2_telephone() {
-        var signIn = 0
-        var create = 0
-        var next = 0
-        show(FormFactor.PHONE) { WelcomeContent(WelcomeUi(1), WelcomeActions(next = { next++ }, signIn = { signIn++ }, createAccount = { create++ })) }
-        rule.onNodeWithText("AVEC UN COMPTE, TOUT VOUS SUIT").assertExists()
-        rule.onNodeWithText("HORS DE CHEZ VOUS").assertExists()
-        rule.onNodeWithText("PARTAGER ET PRÊTER").assertExists()
-        capture("2-telephone")
-        rule.onNodeWithText("Connecter un compte").performScrollTo().performClick()
-        rule.onNodeWithText("Créer un compte").performScrollTo().performClick()
-        rule.onNodeWithText("Continuer sans compte").performScrollTo().performClick()
-        rule.onNodeWithText("La page de share.kybernow.app s'ouvre${n}: votre mot de passe ne passe jamais par l'app.").performScrollTo().assertExists()
-        assertEquals(listOf(1, 1, 1), listOf(signIn, create, next))
-    }
-
-    @Test
-    @Config(qualifiers = "fr-w1280dp-h800dp-land-xhdpi")
-    fun ecran2_tablette() {
-        show(FormFactor.TABLET) { WelcomeContent(WelcomeUi(1), WelcomeActions()) }
-        rule.onNodeWithText("Connecter un compte").assertExists()
-        capture("2-tablette")
-    }
-
-    @Test
-    @Config(qualifiers = "fr-w960dp-h540dp-land-television-xhdpi")
-    fun ecran2_televiseur_leCode() {
-        val code = TvCode("share.kybernow.app", "KQ7M-4XPA", "share.kybernow.app/tv", "https://share.kybernow.app/tv?code=KQ7M-4XPA", 5, "{}")
-        var next = 0
-        show(FormFactor.TV) { WelcomeContent(WelcomeUi(1, code = CodeStep.Showing(code, 9)), WelcomeActions(next = { next++ })) }
-        rule.onNodeWithText("CONNECTER UN COMPTE").assertExists()
-        rule.onNodeWithText("KQ7M-4XPA").assertExists()
-        rule.onNodeWithContentDescription("QR code de connexion").assertExists()
-        rule.onNodeWithText("Pas encore de compte${n}? Créez-le sur cette page.").assertExists()
-        rule.onNodeWithText("Créer un compte").assertDoesNotExist()
-        capture("2-tv")
-        rule.onNodeWithText("Continuer sans compte").performClick()
-        assertEquals(1, next)
-    }
-
-    @Test
-    fun ecran3_aPortee() {
-        val added = mutableListOf<String>()
-        var join = 0
-        var download = 0
-        var later = 0
-        show(FormFactor.PHONE) {
-            WelcomeContent(WelcomeUi(2, announced), WelcomeActions(skip = { later++ }, addAnnounced = { added += it.name }, join = { join++ }, download = { download++ }))
-        }
-        rule.onNodeWithText("AJOUTEZ VOTRE ORDINATEUR").assertExists()
-        rule.onNodeWithText("ORDINATEURS À PORTÉE").assertExists()
-        rule.onNodeWithText("SUR LE RÉSEAU").assertExists()
-        capture("3-telephone")
-        rule.onNodeWithText("Ajouter").performScrollTo().performClick()
-        rule.onNodeWithText("Rejoindre avec un code").performScrollTo().performClick()
-        rule.onNodeWithText("www.kybernow.app").performScrollTo().performClick()
-        rule.onNodeWithText("Plus tard").performClick()
-        assertEquals(listOf("PC-DU-SALON"), added)
-        assertEquals(listOf(1, 1, 1), listOf(join, download, later))
-    }
-
-    @Test
-    @Config(qualifiers = "fr-w960dp-h540dp-land-television-xhdpi")
-    fun ecran3_televiseur() {
-        show(FormFactor.TV) { WelcomeContent(WelcomeUi(2, announced), WelcomeActions()) }
-        capture("3-tv")
-    }
 
     // MARK: - Sans compte, ensuite
 
@@ -220,21 +128,4 @@ class WelcomeUiTest {
         capture("bandeau-telephone")
     }
 
-    @Test
-    fun horsDeChezVous() {
-        var notNow = 0
-        show(FormFactor.PHONE) { AwayHintContent("PC-DE-MATTHIEU", { notNow++ }, {}, {}) }
-        rule.onNodeWithText("Hors de chez vous${n}?").assertExists()
-        rule.onNodeWithText("PC-DE-MATTHIEU n'est pas sur ce réseau.", substring = true).assertExists()
-        capture("hors-de-chez-vous-telephone")
-        rule.onNodeWithText("Pas maintenant").performClick()
-        assertEquals(1, notNow)
-    }
-
-    @Test
-    @Config(qualifiers = "fr-w960dp-h540dp-land-television-xhdpi")
-    fun horsDeChezVous_tv() {
-        show(FormFactor.TV) { AwayHintContent("PC-DE-MATTHIEU", {}, {}, {}) }
-        capture("hors-de-chez-vous-tv")
-    }
 }

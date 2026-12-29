@@ -537,6 +537,17 @@ object Native {
     @JvmStatic external fun padButton(handle: Long, pad: Int, button: Int, pressed: Boolean)
     @JvmStatic external fun padAxis(handle: Long, pad: Int, axis: Int, value: Int)
     @JvmStatic external fun padAxesRest(handle: Long, pad: Int)
+    /** Ce que la manette a au-delà de ses touches ([fr.leslignesclaires.kybernow.model.PadExtras]), après son branchement. */
+    @JvmStatic external fun padFeatures(handle: Long, pad: Int, features: Int)
+    /** Gyroscope (rad/s) ou accéléromètre (m/s²), à l'heure de la mesure. */
+    @JvmStatic external fun padSensor(handle: Long, pad: Int, gyro: Boolean, x: Float, y: Float, z: Float, us: Long)
+    @JvmStatic external fun padBattery(handle: Long, pad: Int, percent: Int, charging: Boolean)
+    /** Le menu prend les manettes : plus de rotation pour le jeu. */
+    @JvmStatic external fun padExtrasRest(handle: Long)
+    /** « Manette vue par les jeux » : `auto`, `dualsense` ou `xbox` ; au départ et à chaque changement, session en cours comprise. */
+    @JvmStatic external fun setPadView(handle: Long, view: String)
+    /** Ce que les jeux voient de chaque manette et ce qui marche ainsi (`PadChoice::ui_json` du cœur). */
+    @JvmStatic external fun padChoice(handle: Long): String
 }
 
 /** Boutons et axes des manettes, dans l'ordre du cœur (`PadButton::ALL`, `PadAxis::ALL`). */
@@ -635,6 +646,10 @@ interface SessionListener {
     fun onAudioOutput(channels: Int, bufferMs: Double)
     /** Intensités 0 à 65535 (gros moteur grave, petit aigu) ; durée en ms (0 : sans durée, 5 s au plus côté app, voir `Gamepads.rumble`). */
     fun onRumble(pad: Int, large: Int, small: Int, durationMs: Int)
+    /** La couleur qu'un jeu donne à la manette (`0xRRGGBB`), −1 : elle reprend la sienne. Ne pas bloquer. */
+    fun onPadLight(pad: Int, color: Int) {}
+    /** Les mouvements de cette manette servent à l'ordinateur, ou ne servent plus. */
+    fun onPadMotion(pad: Int, wanted: Boolean) {}
     fun onCombo(pad: Int)
     /** Pointeur de l'ordinateur ; `pixels` (ARGB prémultiplié) seulement quand la forme change. */
     fun onPointer(hasPosition: Boolean, x: Double, y: Double, remoteHidden: Boolean, width: Int, height: Int, hotX: Int, hotY: Int, pixels: IntArray?)

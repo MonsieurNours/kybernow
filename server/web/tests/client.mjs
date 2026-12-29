@@ -20,11 +20,11 @@ const bureau = (() => {
   return ecrisPng({ l, h, d })
 })()
 let etat
-const neuf = () => ({ authenticated: true, moteur: true, apercu: true, lend: { enabled: true, available: true, state: 'free', borrower: null, notice: null, requests: [], code: null }, log: [], recus: [], droits: ['session'], occupant: null, partage: false, inactif: 1800, fini: null })
+const neuf = () => ({ authenticated: true, moteur: true, apercu: true, lend: { enabled: true, available: true, state: 'free', borrower: null, notice: null, requests: [], code: null }, log: [], recus: [], droits: ['session'], occupant: null, partage: false, inactif: 1800, depuis: 0, fini: null })
 const ROUTES = {
   'GET /api/session': () => ({ configured: true, authenticated: etat.authenticated, hostname: 'PC du bureau', platform: 'windows', version: '0.90.0' }),
   'GET /api/status': () => ({ activity: { live: null, last: null } }),
-  'GET /api/stream/info': () => ({ os: 'Windows 11 Pro', virtual_display: { available: true }, share: { enabled: true }, lend: { enabled: true, available: true }, station: { version: '0.90.0' } }),
+  'GET /api/stream/info': () => ({ os: 'Windows 11 Pro', virtual_display: { available: true }, share: { enabled: true }, lend: { enabled: true, available: true }, station: { version: '0.90.0', update: { available: false, version: null, installable: false, requires_setup: false, installing: false } } }),
   'GET /api/web/ticket': () => ({ token: 'a.e30.b' }),
   'GET /api/lend': () => etat.lend,
   'POST /api/lend/take-back': () => etat.lend,
@@ -33,7 +33,7 @@ const ROUTES = {
   'POST /api/stream/heartbeat': () => ({ active: true }),
   'POST /api/stream/end': () => ({ ok: true }),
   // Ouvert depuis le relais, au nom d'un compte (`/link/?ecran`).
-  'GET /api/ecran/session': () => ecran(() => ({ computer: 'PC du bureau', person: 'Camille', device: 'x', rights: etat.droits, occupant: etat.occupant, share_open: etat.partage, left: 28000, idle_after: 1800 })),
+  'GET /api/ecran/session': () => ecran(() => ({ computer: 'PC du bureau', person: 'Camille', device: 'x', rights: etat.droits, occupant: etat.occupant, share_open: etat.partage, left: 28000, idle_after: 1800, idle: etat.depuis })),
   'POST /api/ecran/prepare': (corps) => ecran(() => (etat.occupant && corps.replace !== etat.occupant.id ? { __status: 409, error: 'occupé', code: etat.occupant.lent ? 'lent' : 'occupied', occupant: etat.occupant } : { virtual_display: true, kyber_token: { token: 'a.e30.b', user: 'x', expires: 120 } })),
   'POST /api/ecran/beat': () => ecran(() => ({ active: true, end: false, rights: etat.droits, idle_in: etat.inactif, kyber_token: { token: 'a.e30.c' } })),
   'POST /api/ecran/watch': () => ecran(() => PLACE),
@@ -231,14 +231,17 @@ const essais = {
     await tant(() => recus('/api/ecran/prepare').at(-1).replace === 'o2', 'accord pour Sam')
     await image()
   },
-  'depuis le relais : un prêt ne se coupe pas, regarder si': async () => {
+  'depuis le relais : un prêt ne s’ouvre ni ne se regarde, et la page le dit': async () => {
     await relais({ occupant: { ...LEA, lent: true, until: Date.now() / 1000 + 3600 } })
     await texte('Prêté à Léa jusqu’à')
+    await texte('Annuler')
     assert.equal(await js(() => [...document.querySelectorAll('button')].some((b) => b.textContent.includes('quand même'))), false)
-    // À l'accueil non plus, rien qui coupe le prêt : « Regarder » est la première commande, et la page dit pourquoi.
+    assert.equal(await js(() => [...document.querySelectorAll('.acts button')].map((b) => b.textContent.trim()).join()), 'Annuler')
+    // À l'accueil non plus, aucune commande : la page dit pourquoi, et les rend quand l'ordinateur l'est.
     await clique('Annuler')
-    await texte('ne se reprend pas d’ici')
-    assert.deepEqual(await js(() => [...document.querySelectorAll('.acts button')].map((b) => [b.textContent.trim(), b.disabled])), [['Regarder', false]])
+    await texte('ne s’ouvre pas d’ici')
+    assert.equal(await js(() => document.querySelectorAll('.acts button').length), 0)
+    etat.occupant = null
     await clique('Regarder')
     await tant(() => recus('/api/ecran/watch').length === 1, 'place de spectateur')
     await image()
@@ -257,6 +260,20 @@ const essais = {
       await p.va(`${url}?ecran`)
       await texte(error)
     }
+  },
+  'depuis le relais : recharger n’est pas un geste, toucher si': async () => {
+    await relais({ depuis: 1500 })
+    await image()
+    await tant(() => recus('/api/ecran/beat').some((c) => c.idle), 'inactivité')
+    const dits = () => recus('/api/ecran/beat').flatMap((c) => (c.idle ? [c.idle.ms] : []))
+    assert.ok(dits().every((ms) => ms >= 1_500_000), `${dits()}`)
+    // Hors de l'image, de même.
+    await relais({ depuis: 1500, occupant: LEA })
+    await texte('Léa s’en sert')
+    await tant(() => dits().length >= 2, 'inactivité')
+    assert.ok(dits().every((ms) => ms >= 1_500_000), `${dits()}`)
+    await clique('Annuler')
+    await tant(() => dits().at(-1) < 60_000, 'un clic', 15_000)
   },
   'depuis le relais : la clé bientôt redemandée, et un geste suffit': async () => {
     await relais({ inactif: 90 })
@@ -524,6 +541,42 @@ const essais = {
     assert.equal(await recu('input-mousedown'), avant + 1)
     for (const y of [300, 1]) await p.d('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 640, y, pointerType: 'pen' })
     await jusqua(() => document.querySelector('.ks-barre'), 'barre au survol du stylet')
+  },
+  'sons : Passage à l’ouverture, Retour à la fin, Accroc pour une panne ; coupés, rien ne part': async () => {
+    // Reconnus à leur durée (docs/sons.md) : le navigateur les a vraiment décodés.
+    const joues = () => js(() => window.joues)
+    const ecoute = () => js(() => { window.joues = []; const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { joues.push({ 1040: 'pass', 920: 'back', 380: 'knock', 660: 'key', 300: 'clap', 520: 'snag' }[Math.round(this.buffer.duration * 1000)] ?? this.buffer.duration); return start.apply(this, a) } })
+    const entre_ = async () => {
+      await clique('Se connecter')
+      await jusqua(() => document.querySelector('.kn.room.gone'), 'session', 30_000)
+      await pause(700)
+    }
+    await ouvre()
+    await texte('Se connecter')
+    await ecoute()
+    await entre_()
+    assert.deepEqual(await joues(), ['pass'])
+    await accord('d', 'KeyD')
+    await texte('Se connecter')
+    assert.deepEqual(await joues(), ['pass', 'back'])
+    await entre_()
+    await js(() => __stub.cb('stopped', { reason: 'essai' }))
+    await texte('Session terminée')
+    assert.deepEqual(await joues(), ['pass', 'back', 'pass', 'snag'])
+    // Coupés dans les réglages, puis gardés d'une visite à l'autre.
+    await clique('Revenir à l’accueil')
+    await pause(1200)
+    await clique('Réglages')
+    // Le panneau glisse encore : un clic trop tôt tombe à côté.
+    await pause(900)
+    await clique('Tous les réglages')
+    await jusqua(() => { const b = [...document.querySelectorAll('[role=switch]')].find((x) => x.ariaLabel?.replaceAll("'", '’') === 'Sons de l’interface'); return b && b.ariaChecked === 'true' && (b.click(), true) }, 'réglage allumé d’office')
+    await jusqua(() => localStorage.getItem('kybernow.sounds') === 'off', 'choix gardé')
+    await p.va(url)
+    await texte('Se connecter')
+    await ecoute()
+    await entre_()
+    assert.deepEqual(await joues(), [])
   },
   'mouvement réduit : l’image vient en 220 ms, sans ouverture': async () => {
     const vus = await entre({}, [{ name: 'prefers-reduced-motion', value: 'reduce' }])

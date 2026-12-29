@@ -1,15 +1,29 @@
 // Les jeux et les apps de l'ordinateur choisi : celui que l'on reprend, puis
 // les favoris, puis les plus récents (maquettes : `titres.css`, `link.js`).
-// Invisible tant que la Station ne les donne pas (`Available.titles`).
+// Un invité les voit sans pouvoir les ouvrir (`TitleList.canLaunch`).
 
 import SwiftUI
 
+#if os(macOS)
 struct TitleRow: View {
-    let host: Host
+    struct Actions {
+        var open: (GameTitle) -> Void = { _ in }
+        var star: (GameTitle) -> Void = { _ in }
+        var all: () -> Void = {}
+        var choose: () -> Void = {}
+    }
+    /// Le nom de l'ordinateur.
+    let name: String
     let shelf: TitleStore.Shelf
-    @ObservedObject var titles: TitleStore
+    /// Nulle : en lecture, ou aucun titre.
+    let list: TitleList?
     let off: Bool
+    /// Le titre qui attend que l'ordinateur réponde.
+    var planned: GameTitle?
+    /// La dernière image de l'ordinateur, derrière le titre que l'on reprend.
+    var picture: CGImage?
     let layout: HomeLayout
+    let act: Actions
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -17,9 +31,7 @@ struct TitleRow: View {
         Group {
             switch shelf {
             case .reading: reading
-            case .titles:
-                let all = titles.ordered(host.id)
-                if all.isEmpty { empty } else { row(all) }
+            case .titles: if let list { row(list) } else { empty }
             }
         }
         .frame(width: 1200 * u, alignment: .leading)
@@ -33,22 +45,25 @@ struct TitleRow: View {
             KNText(name, .custom(17, weight: 620, leading: 1.06, tracking: -0.005), maxLines: 1).accessibilityAddTraits(.isHeader)
             if let note { KNText(note, .body(15), color: kn.muted, maxLines: 1) }
             Spacer(minLength: 0)
-            if all { KNButton(Ecran.link("titles.tout"), trailing: .suite, kind: .bare, size: .small) {}.fixedSize().padding(.trailing, -12 * u) }
+            if all { KNButton(Ecran.link("titles.tout"), trailing: .suite, kind: .bare, size: .small, action: act.all).fixedSize().knCommand("titles").padding(.trailing, -12 * u) }
         }
         .frame(height: 44 * u)
     }
 
-    private func row(_ all: [GameTitle]) -> some View {
-        VStack(alignment: .leading, spacing: 6 * u) {
-            head(Ecran.link(all.allSatisfy(\.isApp) ? "titles.apps" : "titles.mixte"), note: off ? Ecran.link("titles.eteint") : nil, all: true)
+    private func row(_ l: TitleList) -> some View {
+        // Rien à reprendre encore : huit jaquettes d'un bord à l'autre.
+        let wide = l.resume == nil ? 0 : 1, places = 8 - 2 * wide
+        return VStack(alignment: .leading, spacing: 6 * u) {
+            head(l.heading, note: !off || !l.canLaunch ? nil : planned.map { Ecran.link("titles.prevu", ["t": $0.name, "n": name]) } ?? Ecran.link("titles.eteint"), all: !l.lent || l.others.count > places)
             // Une grande tuile et six jaquettes, l'espace partagé entre elles.
             ZStack(alignment: .topLeading) {
-                Resume(title: all[0], off: off) {}
-                ForEach(Array(all.dropFirst().prefix(6).enumerated()), id: \.element.id) { i, t in
-                    CoverTile(title: t, favorite: titles.isFavorite(t, of: host.id), off: off) {} star: { titles.toggleFavorite(t, of: host.id) }
-                        .offset(x: Self.x(i, u))
+                if let r = l.resume { Resume(title: r, off: off, picture: picture) { act.open(r) } }
+                ForEach(Array(l.others.prefix(places).enumerated()), id: \.element.id) { i, t in
+                    CoverTile(title: t, favorite: l.favorites.contains(t.id), off: off, canStar: l.canStar) { act.open(t) } star: { act.star(t) }
+                        .offset(x: wide == 1 ? Self.x(i, u) : (CGFloat(i) * (120 + (1200 - 8 * 120) / 7) * u * 2).rounded() / 2)
                 }
             }
+            .modifier(Seen(only: !l.canLaunch))
         }
         .accessibilityElement(children: .contain)
     }
@@ -60,7 +75,7 @@ struct TitleRow: View {
 
     private var reading: some View {
         VStack(alignment: .leading, spacing: 6 * u) {
-            head(Ecran.link("titles.mixte"), note: Ecran.link("titles.lecture", ["n": host.name]), all: false)
+            head(Ecran.link("titles.mixte"), note: Ecran.link("titles.lecture", ["n": name]), all: false)
             ZStack(alignment: .topLeading) {
                 ForEach(0..<7, id: \.self) { i in
                     let r = RoundedRectangle(cornerRadius: 9 * u, style: .circular)
@@ -90,10 +105,10 @@ struct TitleRow: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 KNText(Ecran.link("titles.vide.0"), .custom(21, weight: 640, width: 112, leading: 1.06, tracking: -0.005)).accessibilityAddTraits(.isHeader)
-                KNText(Ecran.link("titles.vide.1", ["n": host.name]), .body(), color: kn.muted)
+                KNText(Ecran.link("titles.vide.1", ["n": name]), .body(), color: kn.muted)
                     .frame(maxWidth: 52 * KNText.width("0", .body()) * u, alignment: .leading)
                     .padding(.top, 8 * u).padding(.bottom, 18 * u)
-                KNButton(Ecran.link("titles.vide.2"), icon: .apps) {}.fixedSize()
+                KNButton(Ecran.link("titles.vide.2"), icon: .apps, action: act.choose).fixedSize()
             }
             Spacer(minLength: 0)
         }
@@ -107,6 +122,16 @@ struct TitleRow: View {
     }
 }
 
+/// Des titres qui se voient sans s'ouvrir (un invité) : ni survol, ni appui,
+/// ni focus, et VoiceOver les lit comme des images.
+struct Seen: ViewModifier {
+    let only: Bool
+    func body(content: Content) -> some View {
+        content.environment(\.knInert, only).disabled(only).allowsHitTesting(!only)
+    }
+}
+#endif
+
 /// Le dernier titre ouvert, en large.
 struct Resume: View {
     let title: GameTitle
@@ -115,6 +140,8 @@ struct Resume: View {
     var height: CGFloat = 180
     /// Sans la petite jaquette, et le texte plus petit (téléphone couché).
     var plain = false
+    /// La dernière image de l'ordinateur, à défaut d'image large.
+    var picture: CGImage?
     let open: () -> Void
     @Environment(\.knUnit) private var u
 
@@ -122,7 +149,11 @@ struct Resume: View {
         KNPressable(action: open, radius: 11 * u, focusGap: 4) { s in
             let shape = RoundedRectangle(cornerRadius: 11 * u, style: .circular)
             ZStack(alignment: .bottomLeading) {
-                RemotePicture(url: title.art ?? (title.isApp ? nil : title.cover), dim: off ? (s.hover ? (0.2, 0.86) : (0.75, 0.62)) : nil).frame(width: width * u, height: height * u)
+                let dim: (gray: CGFloat, brightness: CGFloat)? = off ? (s.hover ? (0.2, 0.86) : (0.75, 0.62)) : nil
+                Group {
+                    if title.art == nil, let picture { KNDimmedPicture(image: picture, dim: dim) } else { RemotePicture(url: title.art ?? (title.isApp ? nil : title.cover), dim: dim) }
+                }
+                .frame(width: width * u, height: height * u)
                     .scaleEffect(s.hover ? 1.03 : 1)
                 LinearGradient(stops: [.init(color: KN.color(0x05070A, 0), location: 0.34), .init(color: KN.color(0x05070A, 0.86), location: 1)], startPoint: .top, endPoint: .bottom)
                 HStack(alignment: .bottom, spacing: 14 * u) {
@@ -154,6 +185,7 @@ struct CoverTile: View {
     let favorite: Bool
     let off: Bool
     var width: CGFloat = 120
+    var canStar = true
     let open: () -> Void
     let star: () -> Void
     @Environment(\.kn) private var kn
@@ -177,7 +209,7 @@ struct CoverTile: View {
                     .padding(6 * u)
             }
         }
-        .contextMenu { Button(Ecran.link(favorite ? "titles.retirer" : "titles.mettre", ["t": title.name]), action: star) }
+        .contextMenu { if canStar { Button(Ecran.link(favorite ? "titles.retirer" : "titles.mettre", ["t": title.name]), action: star) } }
         .accessibilityLabel(Text(verbatim: favorite ? "\(title.name), \(Ecran.link("titles.favori"))" : title.name))
     }
 }
@@ -194,11 +226,11 @@ struct Cover: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius * u, style: .circular)
         ZStack {
-            if title.cover == nil, !title.initials.isEmpty {
+            if title.cover == nil, title.data == nil, !title.initials.isEmpty {
                 DrawnCover(initials: title.initials, tint: title.tint, size: width * (title.isApp ? 0.4 : 0.34))
                     .grayscale(off && !hover ? 0.75 : 0).brightness(off && !hover ? -0.12 : 0)
             } else {
-                RemotePicture(url: title.cover, dim: off ? (hover ? (0.2, 0.86) : (0.75, 0.62)) : nil)
+                RemotePicture(url: title.cover, data: title.data, dim: off ? (hover ? (0.2, 0.86) : (0.75, 0.62)) : nil)
             }
         }
             .frame(width: width * u, height: (title.isApp ? width : width * 1.5) * u)
@@ -228,29 +260,39 @@ struct DrawnCover: View {
     }
 }
 
-/// Une image du disque, gardée une fois lue.
+/// Une image du disque, ou d'un prêt, gardée en mémoire une fois lue.
 struct RemotePicture: View {
     let url: URL?
+    var data: Data?
     /// Ternie : part de gris, clarté.
     var dim: (gray: CGFloat, brightness: CGFloat)?
-    @State private var read: (url: URL, image: CGImage)?
+    @State private var read: (key: String, image: CGImage)?
+
+    private var key: String? { url?.path ?? data.map { "prêt \($0.count) \($0.hashValue)" } }
+
     var body: some View {
-        let shown = url.flatMap { u in Self.cache.object(forKey: u as NSURL) ?? (read?.url == u ? read?.image : nil) }
+        let shown = key.flatMap { k in Self.cache.object(forKey: k as NSString) ?? (read?.key == k ? read?.image : nil) }
         ZStack {
             if let cg = shown { KNDimmedPicture(image: cg, dim: dim) } else { KN.color(0x10151C) }
         }
-        .task(id: url) {
-            guard let url, Self.cache.object(forKey: url as NSURL) == nil, let i = await Self.load(url) else { return }
-            Self.cache.setObject(i, forKey: url as NSURL)
-            read = (url, i)
+        .task(id: key) {
+            guard let key, Self.cache.object(forKey: key as NSString) == nil, let i = await Self.load(url, data) else { return }
+            Self.cache.setObject(i, forKey: key as NSString, cost: i.bytesPerRow * i.height)
+            read = (key, i)
         }
     }
 
-    private static let cache = NSCache<NSURL, CGImage>()
+    /// Une bibliothèque de mille titres n'y reste pas entière.
+    private static let cache: NSCache<NSString, CGImage> = {
+        let c = NSCache<NSString, CGImage>()
+        c.totalCostLimit = 128 << 20
+        return c
+    }()
+
     /// Lue et décodée hors du fil de l'interface : la rangée glisse sans à-coup.
-    private static func load(_ url: URL) async -> CGImage? {
+    private static func load(_ url: URL?, _ data: Data?) async -> CGImage? {
         await Task.detached(priority: .userInitiated) {
-            guard let s = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+            guard let s = url.flatMap({ CGImageSourceCreateWithURL($0 as CFURL, nil) }) ?? data.flatMap({ CGImageSourceCreateWithData($0 as CFData, nil) }) else { return nil }
             return CGImageSourceCreateImageAtIndex(s, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
         }.value
     }

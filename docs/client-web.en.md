@@ -42,6 +42,7 @@ The controls are the ones every page shares ([apps/cristal](../apps/cristal/READ
 - **New on the keyboard**: `B` opens the bar, `/` the list of shortcuts (after Ctrl + Alt + Shift). Opened from the keyboard, the bar takes the focus: Tab, arrows and Esc stay with the page.
 - **The controller drives the bar**: L1 + R1 + Start + Select, held for 250 ms, open and close it; D-pad or left stick to move, A to select, B to go up a level. Meanwhile, and until its buttons are released, the game sees a controller at rest.
 - **A question in the middle takes the keyboard, the mouse and the controller**: nothing goes to the computer while it waits. “The connection dropped” offers “Try again” (a guest or a friend comes back with their code instead).
+- **Interface sounds** ([sons.en.md](sons.en.md)): Crossing, Return, Knock knock, Key, Clapperboard and Snag, on by default, silent before the first click. “Interface sounds” is in “All settings”, under “General”, and applies to this browser, Admin included.
 - **The pen is a mouse**: no pressure or tilt in the browser (see [stylet.md](stylet.md)).
 - **No extra work while the picture runs**: with the bar closed nothing is redrawn; figures only reach the screen when the bar is open or the figures are pinned.
 

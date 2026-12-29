@@ -130,7 +130,9 @@ struct KNSurface<Content: View>: View {
     @State private var gesture: KNGesture?
     @State private var size: CGSize = .zero
     @State private var frame: CGRect = .zero
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.knCalm) private var calm
+    private var reduce: Bool { reduceMotion || calm }
     @Environment(\.knFrozen) private var frozen
     @Environment(\.knUnit) private var u
 
@@ -262,7 +264,9 @@ struct KNPage<ID: Hashable, Content: View>: View {
     @State private var leaving: ID?
     @State private var shownID: ID?
     @State private var start: Date?
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.knCalm) private var calm
+    private var reduce: Bool { reduceMotion || calm }
     @Environment(\.knFrozen) private var frozen
 
     var body: some View {

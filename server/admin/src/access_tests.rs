@@ -197,7 +197,40 @@ async fn une_session_renommee_se_coupe_aussi() {
     s.activity.request_end();
     s.activity.end_asked_long_ago();
     cut::overdue(s).await;
+    let closed = [kyber.closed().await.0, kyber.closed().await.0];
+    assert!(closed.contains(&"kn-near-7".to_string()) && closed.contains(&user), "{closed:?}");
+}
+
+/// Une session passée d'un appareil à l'autre, puis reprise par un troisième :
+/// son nom et son compte se ferment. Le même compte peut revenir aussitôt, et
+/// l'ordre ne se redit pas sur lui.
+#[tokio::test]
+async fn la_reprise_ferme_le_nom_et_le_compte() {
+    let st = station();
+    let s = &st.s;
+    let mut kyber = fake_kyber(&st).await;
+    let passed = || {
+        s.activity.begin(Some(info("id-trusted", "trusted")), "trusted", None, None);
+        s.activity.renamed("id-trusted", "kn-near-7");
+        s.activity.live().unwrap()
+    };
+    for by in ["added", "trusted"] {
+        cut::replaced(s, &passed(), by).await;
+        let closed = [kyber.closed().await, kyber.closed().await];
+        assert_eq!(closed, [("kn-near-7".to_string(), 0), ("trusted".to_string(), 0)], "par {by}");
+    }
+    // Kyber muet : redit pour le nom seulement, jamais pour le compte de celui qui arrive.
+    let port = |p: u16| s.kyber.apply(&std::collections::BTreeMap::from([("network.port".to_string(), Some(json!(p)))])).unwrap();
+    let mute = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    port(mute.local_addr().unwrap().port());
+    cut::replaced(s, &passed(), "trusted").await;
+    drop(mute);
+    let mut kyber = fake_kyber(&st).await;
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    cut::repeat(s).await;
     assert_eq!(kyber.closed().await.0, "kn-near-7");
+    cut::repeat(s).await;
+    assert!(kyber.closed.try_recv().is_err(), "rien pour le compte du nouveau");
 }
 
 /// Plus de confiance : la session continue.
@@ -378,6 +411,100 @@ async fn un_refus_court_n_ecourte_pas_un_long() {
     cut::forget(s, "trusted");
     cut::replaced(s, &live, "added").await;
     assert_eq!(kyber.closed().await.1, 0);
+}
+
+/// Le réseau d'un appareil coupe pendant qu'un autre voulait la main, puis
+/// l'autre renonce : revenu, le premier n'est plus prié de finir.
+#[tokio::test]
+async fn qui_revient_apres_un_renoncement_continue() {
+    let st = station();
+    let a = &st.s.activity;
+    let begin = || a.begin(Some(info("id-trusted", "trusted")), "trusted", None, None);
+    begin();
+    {
+        let _other = a.waits();
+        a.claim("id-added", "added", "Tablette");
+        begin();
+        let live = a.live().unwrap();
+        assert!(live.end_requested && live.taking_over.is_some(), "l'autre attend toujours");
+    }
+    assert!(a.live().unwrap().end_requested, "il n'est pas encore revenu");
+    begin();
+    let live = a.live().unwrap();
+    assert!(!live.end_requested && live.end_since.is_none() && live.taking_over.is_none());
+}
+
+/// « Terminer » dans Admin : l'appareil a beau se préparer de nouveau, la fin
+/// tient, et il est coupé à l'heure ; même si un autre voulait aussi la main.
+#[tokio::test]
+async fn une_fin_demandee_par_admin_tient() {
+    for other in [false, true] {
+        let st = station();
+        let s = &st.s;
+        let mut kyber = fake_kyber(&st).await;
+        let begin = || s.activity.begin(Some(info("id-trusted", "trusted")), "trusted", None, None);
+        begin();
+        if other {
+            // Il a demandé la main, puis renoncé.
+            let _waits = s.activity.waits();
+            s.activity.claim("id-added", "added", "Tablette");
+        }
+        assert!(s.activity.request_end());
+        s.activity.end_asked_long_ago();
+        for _ in 0..3 {
+            begin();
+        }
+        let live = s.activity.live().unwrap();
+        assert!(live.end_requested && live.end_since == Some(0) && live.taking_over.is_none(), "{other}");
+        cut::overdue(s).await;
+        assert!(s.activity.live().is_none());
+        assert_eq!(kyber.closed().await.0, "trusted");
+    }
+}
+
+/// Un refus tient pendant tout le prêt ; hors d'un prêt, il passe.
+#[tokio::test]
+async fn un_refus_dure_autant_que_le_pret() {
+    let st = station();
+    let s = &st.s;
+    let mut kyber = fake_kyber(&st).await;
+    let who = crate::lend::Who::new("Léa", "ipad", "ios", false, crate::lend::Kind::Code, None);
+    s.lend.begin(who, None, crate::lend::Steam::Friend, None).unwrap();
+    kyber.connect("added", None);
+    cut::access(s, &Cut::Everyone, Why::Lent).await;
+    cut::access(s, &Cut::Account("legacy".into()), Why::Blocked).await;
+    kyber.closed().await;
+    kyber.closed().await;
+    for _ in 0..2 {
+        cut::left_for_tests(s, std::time::Duration::from_secs(20));
+        cut::repeat(s).await;
+        let (user, ban) = kyber.closed().await;
+        assert!(user == "added" && ban > 100, "{user} {ban}");
+        assert!(kyber.closed.try_recv().is_err(), "un compte bloqué n'est pas tenu par le prêt");
+    }
+}
+
+/// Un ordre resté à faire tombe avec le Kyber qui avait la session.
+#[tokio::test]
+async fn un_kyber_redemarre_n_a_plus_rien_a_fermer() {
+    let st = station();
+    let s = &st.s;
+    s.service.start().unwrap();
+    let live = {
+        s.activity.begin(Some(info("id-trusted", "trusted")), "trusted", None, None);
+        s.activity.live().unwrap()
+    };
+    // Kyber ne répond pas comme il faut : l'ordre reste à faire.
+    let mute = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    s.kyber.apply(&std::collections::BTreeMap::from([("network.port".to_string(), Some(json!(mute.local_addr().unwrap().port())))])).unwrap();
+    cut::replaced(s, &live, "added").await;
+    let mut kyber = fake_kyber(&st).await;
+    s.service.stop().unwrap();
+    s.service.start().unwrap();
+    cut::left_for_tests(s, std::time::Duration::ZERO);
+    cut::repeat(s).await;
+    assert!(kyber.closed.try_recv().is_err(), "celui qui revient n'est pas coupé");
+    drop(mute);
 }
 
 /// Un ordre court que Kyber, muet, n'a pas exécuté se redit après son délai.
