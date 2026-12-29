@@ -7,7 +7,9 @@ console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
 ## Prochaine version
 
-- **Le son est là dès le début, à chaque session.** Il manquait parfois du début à la fin, jusqu'à ce que vous vous reconnectiez. Mettre à jour l'app ou la Station suffit.
+- **Le son est là dès le début, à chaque session.** Il manquait parfois du début à la fin, jusqu'à ce que vous vous reconnectiez. Mettre à jour l'app ou la Station suffit ; pour vos invités, mettez à jour la Station.
+- **Le son ne prend plus de retard au départ.** Quand la session commençait mal, il pouvait rester en retard sur l'image jusqu'à la fin. Il suffit de mettre à jour l'app.
+- **Le son suit quand vous changez de sortie en pleine session.** Un changement pouvait passer inaperçu, et le son sortait mal ou par les mauvaises enceintes. Il suffit de mettre à jour l'app.
 - **iPhone et iPad : un nouvel accueil, avec vos jeux et vos apps.** Glissez d'un ordinateur à l'autre ; sous celui que vous choisissez, le jeu que vous reprenez, vos favoris et les derniers ouverts. Un toucher ouvre la session et le lance ; si l'ordinateur dort, l'app le réveille d'abord. La connexion montre ses trois étapes, et un échec dit pourquoi et quoi faire. En clair ou en sombre, comme votre appareil. Pour les jeux, mettez aussi la Station à jour.
 - **iPhone et iPad : une session plus dégagée.** Sur l'image, il ne reste qu'une petite poignée au bord droit. Une moitié ouvre le clavier, l'autre un tiroir avec tout le reste : image, son, commandes, partage. Le tiroir vient en bas quand vous tenez l'iPhone debout, à droite quand il est couché. L'iPhone n'est plus forcé de rester couché. Un seul avis à la fois, en haut, qui ne bloque pas ce que vous faites. Au verrouillage de Windows, un pavé de chiffres s'ouvre pour votre code PIN.
 - **iPhone et iPad : une fenêtre ouverte garde vos commandes pour elle.** Avec un clavier, une souris ou une manette, ce que vous tapiez dans les réglages ouverts pendant une session partait aussi vers l'ordinateur. Tout s'arrête maintenant à la fenêtre, et revient au jeu quand vous la fermez.

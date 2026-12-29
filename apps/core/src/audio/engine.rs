@@ -58,6 +58,8 @@ struct Stream {
 
 struct Producer {
     decoder: Option<Decoder>,
+    /// L'en-tête du décodeur en cours.
+    head: Option<OpusHead>,
     pcm: Vec<f32>,
     stream: Option<Arc<Stream>>,
 }
@@ -164,6 +166,7 @@ impl AudioEngine {
             clock,
             producer: Mutex::new(Producer {
                 decoder: None,
+                head: None,
                 pcm: Vec::new(),
                 stream: None,
             }),
@@ -246,15 +249,16 @@ impl AudioEngine {
 
     // Paquets (fil réseau).
 
-    /// En-tête `OpusHead` du flux : ouvre le décodeur et un tampon neuf. Un
-    /// en-tête au même nombre de voies que le flux en cours ne change rien.
+    /// En-tête `OpusHead` du flux : ouvre le décodeur et un tampon neuf. Le même
+    /// en-tête que le flux en cours ne change rien ; une autre répartition des
+    /// voies, à nombre égal, le refait (sinon chaque voie sort au mauvais endroit).
     pub fn configure(&self, opus_head: &[u8]) {
         let Some(head) = OpusHead::parse(opus_head) else {
             log::warn!("son : en-tête Opus illisible");
             return;
         };
         let mut p = self.producer.lock().unwrap();
-        if p.decoder.as_ref().is_some_and(|d| d.channels() == usize::from(head.channels)) {
+        if p.decoder.is_some() && p.head.as_ref() == Some(&head) {
             return;
         }
         self.open(&mut p, &head);
@@ -291,6 +295,7 @@ impl AudioEngine {
                 return;
             }
         }
+        p.head = Some(head.clone());
         p.pcm = vec![0.0; MAX_FRAMES * channels];
         let stream = Arc::new(Stream {
             ring: Ring::new(SAMPLE_RATE * channels),
@@ -873,6 +878,23 @@ mod tests {
         let mut out = vec![1f32; 480];
         engine.fill(&mut out, 240);
         assert_eq!(engine.consumer.lock().unwrap().gain, 0.0);
+    }
+
+    #[test]
+    fn une_autre_repartition_a_nombre_de_voies_egal_refait_le_decodeur() {
+        let engine = AudioEngine::new(Arc::new(ManualClock::new()));
+        let head = Encoder::new(6).head;
+        // Les mêmes voies, l'arrière et l'avant échangés.
+        let mut other = head.clone();
+        other.swap(21, 24);
+        engine.configure(&head);
+        let first = engine.current.lock().unwrap().clone().expect("flux");
+        engine.configure(&head);
+        assert!(Arc::ptr_eq(&first, engine.current.lock().unwrap().as_ref().unwrap()), "le même en-tête ne change rien");
+        engine.configure(&other);
+        assert!(!Arc::ptr_eq(&first, engine.current.lock().unwrap().as_ref().unwrap()));
+        assert_eq!(engine.producer.lock().unwrap().head, OpusHead::parse(&other));
+        assert_eq!(engine.channels(), 6);
     }
 
     #[test]

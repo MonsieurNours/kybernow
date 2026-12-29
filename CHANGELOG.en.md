@@ -6,7 +6,9 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 
 ## Next version
 
-- **Sound is there from the start, in every session.** It was sometimes missing from beginning to end, until you reconnected. Updating either the app or the Station is enough.
+- **Sound is there from the start, in every session.** It was sometimes missing from beginning to end, until you reconnected. Updating either the app or the Station is enough; for your guests, update the Station.
+- **Sound no longer starts late.** When a session got off to a bad start, it could lag behind the picture until the end. Updating the app is enough.
+- **Sound follows when you change output mid-session.** A change could go unnoticed, and the sound came out wrong or from the wrong speakers. Updating the app is enough.
 - **iPhone and iPad: a new home, with your games and apps.** Swipe from one computer to the next; under the one you pick, the game you left off, your favourites and the last ones opened. One tap opens the session and starts it; if the computer is asleep, the app wakes it first. Connecting shows its three steps, and a failure says why and what to do. Light or dark, like your device. For the games, update the Station too.
 - **iPhone and iPad: a clearer session.** All that is left on the picture is a small handle on the right edge. One half opens the keyboard, the other a drawer with everything else: picture, sound, controls, sharing. The drawer comes from the bottom when you hold the iPhone upright, from the right in landscape. The iPhone no longer has to stay in landscape. One notice at a time, at the top, that doesn't get in your way. When Windows is locked, a number pad opens for your PIN.
 - **iPhone and iPad: an open window keeps your input to itself.** With a keyboard, a mouse or a controller, what you typed in the settings opened during a session also went to the computer. It now stops at the window, and goes back to the game when you close it.
