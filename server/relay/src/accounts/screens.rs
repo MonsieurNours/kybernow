@@ -27,9 +27,6 @@ use super::people::live_rights;
 use super::stations::StationRow;
 use super::store::{Account, Store};
 
-/// Le bouton « Ouvrir dans le navigateur » : coupé tant que le client web ne sait pas s'en servir.
-pub const OPEN_IN_BROWSER: bool = false;
-
 /// Voir `EXTRA_TABLES` de [`super::store`]. `id` : le `nonce` de la Station, qui nomme la session d'écran.
 pub const TABLE: &str = r#"
     CREATE TABLE IF NOT EXISTS screens (
@@ -202,7 +199,7 @@ impl Store {
 }
 
 /// Le droit d'écran le plus fort.
-fn strongest(rights: &Rights) -> Option<Right> {
+pub(super) fn strongest(rights: &Rights) -> Option<Right> {
     [Right::Session, Right::View, Right::Share].into_iter().find(|r| rights.has(*r))
 }
 
@@ -216,7 +213,12 @@ impl Accounts {
     /// absente ou qui ne sait pas s'ouvrir ainsi.
     pub fn screen_view(&self, account: &Account, station: &StationRow) -> Option<ScreenView> {
         let right = strongest(&self.rights_on(account, station)?)?;
-        Some(ScreenView { right, status: self.stations.screen(&station.id)? })
+        let mut status = self.stations.screen(&station.id)?;
+        // Sans nom de bout en bout ici, rien ne s'ouvre, quoi que dise la Station.
+        if status.open == "ready" && self.stations.tls_origin(&station.id).is_none() {
+            status.open = "no_certificate".into();
+        }
+        Some(ScreenView { right, status })
     }
 
     /// L'écran peut-il s'ouvrir pour ce compte ? L'ordinateur, ses droits d'écran et l'adresse de la Station.
