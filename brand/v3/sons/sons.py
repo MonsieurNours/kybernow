@@ -176,7 +176,7 @@ def compose(famille, son):
 
     if famille == 'cristal':
         if son == 'pass':  # la lumière monte sur si, l'image se pose sur mi
-            return (t(0, verre(SI5, .12, .8), .12, .0011)
+            return (t(0, verre(SI5, .12, .8), .17, .0011)
                     + l(SI4, bosse(.33, .33, .85), .14, pan=-.25) + l(SI5, bosse(.33, .32, .85), .42, clair=.22, pan=.25)
                     + l(FA6, bosse(.35, .28, .34), .16, clair=.2)
                     + l(MI5, bosse(.625, .10, .95), .20, pan=-.2) + l(MI6, bosse(.625, .085, .90), .50, clair=.24, pan=.2)
@@ -205,7 +205,7 @@ def compose(famille, son):
 
     if famille == 'platre':
         if son == 'pass':  # les deux moitiés glissent, puis l'image se pose
-            return (t(0, platre(SI4, .03), .16, .0016, grain=.2, grain_hz=1200)
+            return (t(0, platre(FA5, .035), .30, .0012, grain=.2, grain_hz=1200)
                     + fr(bosse(.32, .32, .85) * .75 + vo * .20, 480, 1300, co, .80, .45, -.3, .3)
                     + l(SI4, bosse(.32, .30, .40), .14, souffle=.6, clair=.3)
                     + t(.596, platre(MI5, .30, 1) + platre(SI4, .26, .9), .50, .0034, grain=.35, grain_hz=1000, grain_ms=90)
@@ -237,7 +237,7 @@ def compose(famille, son):
 
     if famille == 'bloc':
         if son == 'pass':  # le plâtre s'écarte, le cristal s'éclaire, l'image se pose
-            return (t(0, platre(SI4, .03), .13, .0014, grain=.2, grain_hz=1400, pan=-.3)
+            return (t(0, platre(FA5, .035), .24, .0011, grain=.2, grain_hz=1400, pan=-.3)
                     + fr(bosse(.31, .31, .46) * .5 + vo * .2, 520, 1900, co, .40, .45, -.45, .1)
                     + l(SI4, bosse(.33, .32, .85), .26, clair=.2, pan=-.1) + l(SI5, bosse(.34, .30, .80), .24, clair=.2, pan=.35)
                     + t(.596, platre(MI5, .14, .7), .22, .0026, pan=-.3)
