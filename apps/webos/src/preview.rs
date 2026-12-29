@@ -3536,6 +3536,11 @@ mod tests {
             app.nav(Nav::Char(c));
         }
         let acts = app.activate(Target::FriendGo);
+        assert_eq!(acts, vec![Action::FriendProbe { address: "192.168.1.42".into(), port: 24811 }], "le lien ne fait pas foi");
+        // Hors de portée : l'empreinte du lien se compare, le relais l'exigera.
+        app.friend_probed("192.168.1.42".into(), 24811, None);
+        assert_eq!(app.add.step, AddStep::FriendVerify { address: "192.168.1.42".into(), port: 24811, fingerprint: "sha256:aa".into() });
+        let acts = app.activate(Target::VerifyOk);
         assert!(matches!(&acts[..], [Action::FriendAdd { address, relay: Some(_), sid: Some(_), login, editing: None, .. }] if address == "192.168.1.42" && login == "lea"), "{acts:?}");
         app.friend.busy = false;
         app.nav(Nav::Back);
