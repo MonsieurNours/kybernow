@@ -35,7 +35,11 @@ extension EnvironmentValues {
 }
 
 /// Où en est une commande : survolée, enfoncée, utilisable.
-struct KNPress { var hover = false, pressed = false, enabled = true }
+struct KNPress {
+    var hover = false, pressed = false, enabled = true
+    /// À la télé : elle a le focus.
+    var lit = false
+}
 
 /// Une commande quelconque, sans dessin à elle : survol, appui, clavier et
 /// focus sont dits à son contenu.
@@ -49,13 +53,21 @@ struct KNPressable<Label: View>: View {
     @Environment(\.isEnabled) private var able
     @Environment(\.knInert) private var inert
     private var enabled: Bool { able || inert }
+    /// À la télé, celui qui a le focus se remplit de clair ; ailleurs, un anneau l'entoure.
+    private var lit: Bool {
+        #if os(tvOS)
+        focused
+        #else
+        false
+        #endif
+    }
 
     var body: some View {
         Button(action: action) { EmptyView() }
-            .buttonStyle(Style(hover: hover, enabled: enabled, label: label))
+            .buttonStyle(Style(hover: hover, enabled: enabled, lit: lit, label: label))
             .focused($focused)
             .focusEffectDisabled()
-            .knFocusRing(focused, radius: radius, gap: focusGap)
+            .knFocusRing(focused && !lit, radius: radius, gap: focusGap)
             .knDeckTarget(radius: radius, gap: focusGap, press: action)
             #if !os(tvOS)
             .onHover { hover = $0 }
@@ -63,10 +75,10 @@ struct KNPressable<Label: View>: View {
     }
 
     private struct Style: ButtonStyle {
-        let hover, enabled: Bool
+        let hover, enabled, lit: Bool
         let label: (KNPress) -> Label
         func makeBody(configuration: Configuration) -> some View {
-            label(KNPress(hover: hover && enabled, pressed: configuration.isPressed && enabled, enabled: enabled))
+            label(KNPress(hover: hover && enabled, pressed: configuration.isPressed && enabled, enabled: enabled, lit: lit))
                 .contentShape(Rectangle())
                 .animation(.easeInOut(duration: KN.Motion.componentHover / 1000), value: hover)
         }

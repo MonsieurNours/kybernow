@@ -205,6 +205,7 @@ private struct CodeCard: View {
     let copy: () -> Void
     let other: (title: String, act: () -> Void)
     let enabled: Bool
+    @Environment(\.sessionSizes) private var sizes
     @Environment(\.knUnit) private var u
 
     var body: some View {
@@ -222,7 +223,8 @@ private struct CodeCard: View {
                 KNText(help, .custom(13.2, leading: 1.32), color: SessionInk.quiet)
                 if let note { KNText(note, .custom(13.2, leading: 1.32), color: SessionInk.quiet).padding(.top, 5) }
                 Flow(spacing: 7.5 * u, line: 7.5 * u) {
-                    PanelButton(title: t("share.copyLink"), inset: 0.85, enabled: enabled && !waiting, action: copy)
+                    // Rien à coller sur une télé : le QR code et le code suffisent.
+                    if !sizes.tele { PanelButton(title: t("share.copyLink"), inset: 0.85, enabled: enabled && !waiting, action: copy) }
                     PanelButton(title: other.title, kind: .bare, inset: 0.85, enabled: enabled, action: other.act)
                 }
                 .padding(.top, 10.5 * u)
