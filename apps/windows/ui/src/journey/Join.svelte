@@ -175,6 +175,14 @@
   .bad i:not(.gap) {
     box-shadow: inset 0 0 0 1.5px var(--kn-bad);
   }
+  @media (forced-colors: active) {
+    i:not(.gap) {
+      border: 1px solid CanvasText;
+    }
+    .here:not(.gap) {
+      border: 2px solid Highlight;
+    }
+  }
   input {
     position: absolute;
     inset: 0;

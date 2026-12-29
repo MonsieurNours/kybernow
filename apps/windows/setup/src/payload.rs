@@ -70,6 +70,11 @@ impl Footer {
     }
 }
 
+/// La place que prend l'app une fois posée, en octets.
+pub fn unpacked(setup: &Path, arch: Arch) -> Result<u64> {
+    Ok(read_footer(setup)?.0.part(arch).unpacked_bytes)
+}
+
 /// Lit le pied et renvoie aussi la taille de l'exécutable seul (sans contenu).
 pub fn read_footer(path: &Path) -> Result<(Footer, u64)> {
     let mut f = File::open(path).with_context(|| format!("ouverture de {}", path.display()))?;
