@@ -664,10 +664,10 @@ impl Ui {
         self.world.legible();
         match (&self.world.notice, self.is_open(Kind::Notice)) {
             (Some(n), open) => {
+                let careful = matches!(n, Notice::Question { careful: true, .. });
                 self.last_notice = Some(n.clone());
                 if !open {
                     self.open(Kind::Notice, "");
-                    let careful = matches!(n, Notice::Question { careful: true, .. });
                     self.want = Some(format!("{}.q-dia .pr:not([disabled])\n.q-dia button", if careful { ".q-dia [data-id=ferme]\n.q-dia [data-a=ferme]\n" } else { "" }));
                     self.sound("knock");
                 }
