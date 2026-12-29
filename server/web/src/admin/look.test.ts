@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountAccess, Device } from '../lib/api'
 import { setLangChoice } from '../lib/i18n/index.svelte'
-import { accessLine, deviceLine, eventTime, family, people, slotText } from './look'
+import { accessLine, deviceLine, eventTime, family, friendLine, loanLine, people, slotText, typedHour } from './look'
 
 const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime() / 1000
 const device = (name: string, kind: string, os: string, last_seen: number) => ({ id: name, name, kind, os, last_seen }) as Device
@@ -36,7 +36,7 @@ it('un moment : l’heure, puis hier, le jour, la date', () => {
 
 it('un créneau, dans les deux langues', () => {
   const slot = { days: [4, 2], start: '20:00', end: '22:30' }
-  expect(slotText(slot)).toBe('le mardi et le jeudi, 20 h – 22 h 30')
+  expect(slotText(slot)).toBe('le mardi et le jeudi, 20\u00a0h – 22\u00a0h\u00a030')
   setLangChoice('en')
   expect(slotText(slot)).toBe('on Tuesdays and Thursdays, 20:00 to 22:30')
 })
@@ -50,5 +50,20 @@ describe('les comptes', () => {
   it('un accès dit son droit le plus large, puis s’il est bloqué', () => {
     expect(accessLine(access({ rights: ['share', 'session'] }))).toBe('Ouvrir le bureau · dimanche')
     expect(accessLine(access({ rights: ['share'], blocked: at(28, 9) }))).toBe('Rejoindre vos partages · bloqué')
+  })
+
+  it('écrit un ami et ses prêts', () => {
+    const slots = [{ days: [4, 2], start: '20:00', end: '22:00' }]
+    const friend = { id: 'n', name: 'Nadia', login: 'nadia', steam: 'friend', slots, enabled: true, last_used: null } as const
+    expect(friendLine({ ...friend })).toBe('Mardi et jeudi, 20\u00a0h – 22\u00a0h · jamais emprunté')
+    expect(friendLine({ ...friend, slots: [] })).toBe('Sans créneau\u202f: il vous demande à chaque fois')
+    const loan = { name: 'Sam', kind: 'friend', friend: 's', app: 'web', since: at(29, 14, 3), end: at(29, 18), reason: 'slot_end' } as const
+    expect(loanLine(loan)).toBe('Sam · hier, 14\u00a0h\u00a003 à 18\u00a0h')
+    expect(loanLine({ ...loan, name: '', kind: 'code', since: at(12, 14), end: at(12, 16) })).toBe('Code pour une séance · le 12, 2\u00a0h')
+  })
+
+  it('lit une heure tapée', () => {
+    for (const [typed, hour] of [['14', '14:00'], ['14h30', '14:30'], ['14 h 05', '14:05'], ['1430', '14:30'], ['9:5', '09:05'], ['08:00', '08:00']]) expect(typedHour(typed)).toBe(hour)
+    for (const typed of ['25', '14:75', 'midi', '']) expect(typedHour(typed)).toBe(typed)
   })
 })

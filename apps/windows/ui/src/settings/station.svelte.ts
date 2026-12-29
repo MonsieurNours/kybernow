@@ -60,9 +60,11 @@ export class StationSettings {
   private queue: Promise<unknown> = Promise.resolve()
   private waiting = 0
   private failed = ''
+  /** Un changement de la file a été refusé : sa raison reste, et tout se relit quand elle est vide. */
+  private refused = false
   private call<T>(method: string, path: string, body: unknown = null): Promise<T | null> {
     if (method === 'GET') return this.send<T>(method, path, body)
-    this.waiting++
+    if (!this.waiting++) this.refused = false
     const sent = this.queue.then(() => this.send<T>(method, path, body))
     this.queue = sent.finally(() => this.waiting--)
     return sent
@@ -71,11 +73,12 @@ export class StationSettings {
     try {
       const v = await invoke<T>('computer_call', { id: this.id, method, path, body })
       // La relecture qui suit un refus n'efface pas sa raison.
-      if (method !== 'GET' || this.failed === 'GET') this.error = ''
+      if (method === 'GET' ? this.failed === 'GET' : !this.refused) this.error = ''
       if (method === 'PUT') this.saved++
       return v
     } catch (e) {
       this.failed = method
+      if (method !== 'GET') this.refused = true
       const r = (typeof e === 'object' && e ? e : { kind: 'other', text: String(e) }) as Refusal
       if (r.kind === 'confirm') this.confirm = { text: r.text, run: () => void this.put(path, { ...(body as object), confirm: true }) }
       else this.error = r.text
@@ -107,7 +110,8 @@ export class StationSettings {
     if (this.all && part && typeof part === 'object') this.all = { ...this.all, [path]: { ...part, ...body } }
     const v = await this.call<Settings>('PUT', path, body)
     if (this.waiting) return
-    if (!v) return void this.read()
+    // Un refus, même au milieu de la file : ce qui était montré d'avance ne vaut plus.
+    if (!v || this.refused) return void this.read()
     const known = this.all && (Object.fromEntries(Object.entries(v).filter(([k]) => k in this.all!)) as Settings)
     if (known && Object.keys(known).length) this.keep({ ...this.all, ...known })
     else void this.read()

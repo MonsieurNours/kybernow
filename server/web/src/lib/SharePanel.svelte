@@ -3,7 +3,7 @@
   code, les demandes venues par le relais (« Accepter », « Refuser »), les
   participants, leurs droits et la qualité d'image d'un invité qui ne reçoit
   pas celle de l'hôte, « Nouveau code », « Arrêter le partage ». Le même sur
-  l'accueil et dans Appareils Link d'Admin, et dans la barre de session du
+  l'accueil et « Montrer un écran » d'Admin, et dans la barre de session du
   client web (routes de l'hôte) ; textes de docs/link-ui.md (« Partage »).
 -->
 <script lang="ts">

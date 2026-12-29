@@ -71,7 +71,7 @@ Le testeur n'a pas de Station : sans moyen de se connecter, la soumission est re
   ```
 
   Le compte a le seul droit Session sur la Station, sans échéance. Il ne peut ni activer la double authentification, ni ajouter de passkey, ni recevoir de lien « mot de passe oublié » : un testeur ne ferme pas la porte au suivant. Il peut être supprimé (Apple essaie la suppression) : relancer la même commande le recrée, avant chaque soumission et après chaque refus.
-- **Une invitation** ([invitations.md](invitations.md)) en secours, surtout pour l'Apple TV : Admin › Appareils Link › « Inviter un appareil… », nom « App Review », 30 jours.
+- **Une invitation** ([invitations.md](invitations.md)) en secours, surtout pour l'Apple TV : Admin › Accès › « Inviter un appareil… », nom « App Review », 30 jours.
 - **Une vidéo** sur un vrai iPhone et une vraie Apple TV : connexion du compte, session, console PlayStation (une console ne peut pas être prêtée au testeur).
 
 ### Notes pour l'App Review (en anglais)

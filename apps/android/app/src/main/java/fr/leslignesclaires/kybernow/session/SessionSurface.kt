@@ -2,6 +2,7 @@ package fr.leslignesclaires.kybernow.session
 
 import android.os.Build
 import android.view.Gravity
+import android.graphics.Rect
 import android.view.Surface
 import android.view.SurfaceView
 import android.view.View
@@ -15,16 +16,17 @@ import kotlin.math.roundToInt
  */
 object SessionSurface {
     /** L'image de [vw] × [vh], centrée et aussi grande que le cadre le permet. */
-    fun fit(view: SurfaceView, vw: Int, vh: Int) {
-        val root = view.parent as? View ?: return
+    fun fit(view: SurfaceView, vw: Int, vh: Int): Rect? {
+        val root = view.parent as? View ?: return null
         val (w, h) = root.width to root.height
-        if (w == 0 || h == 0 || vw == 0 || vh == 0) return
+        if (w == 0 || h == 0 || vw == 0 || vh == 0) return null
         val k = min(w.toDouble() / vw, h.toDouble() / vh)
         val lp = view.layoutParams as FrameLayout.LayoutParams
         lp.width = (vw * k).roundToInt()
         lp.height = (vh * k).roundToInt()
         lp.gravity = Gravity.CENTER
         view.layoutParams = lp
+        return Rect((w - lp.width) / 2, (h - lp.height) / 2, (w + lp.width) / 2, (h + lp.height) / 2)
     }
 
     /**

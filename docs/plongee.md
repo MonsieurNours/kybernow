@@ -40,7 +40,8 @@ Tout est dans `brand/v3` ; `python3 brand/v3/tools/plongee.py` refait les textur
 | Mac, iPhone, iPad, Apple TV 4K | 960 | WebP (ImageIO) | 26 Mo |
 | Windows, Admin, client web, site | 960 | WebP | 26 Mo |
 | Android, téléphone et tablette | 960 | WebP | 26 Mo |
-| Android TV, téléviseurs LG | 480 | WebP ; PNG sur LG (l'app ne lit que le PNG) | 6,5 Mo |
+| Android TV | 960 ; 480 quand l'appareil a peu de mémoire (`liveBlock`) | WebP | 26 Mo, ou 6,5 |
+| Téléviseurs LG | 480 | PNG (l'app ne lit que lui) | 6,5 Mo |
 | Linux, Steam Deck | 960 | PNG | 26 Mo |
 | Raspberry Pi | 480 | PNG | 6,5 Mo |
 

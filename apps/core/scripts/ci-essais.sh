@@ -24,6 +24,11 @@
 # 5. cargo test -p kybernow-core --features pyrowave --lib, puis les règles
 #    pures (cargo test -p kybernow-rules).
 #
+# CI_APPS=1 : à la place des essais, `cargo check` des apps Linux et LG avec
+# leur partie appareil (KYBERNOW_CHECK_ONLY=1 : ni FFmpeg, ni SDL, ni Wayland,
+# rien ne se lie), puis les essais de leurs écrans (kybernow-ui, et chaque app
+# sans son appareil).
+#
 # À fournir par la machine : git, Rust 1.89 ou plus, cargo-c, pkg-config,
 # un compilateur C, libclang (bindgen), libopus ; sous Linux en plus libudev
 # et libevdev (kynput). Variables : KYBER_DESKTOP_URL, KYBER_DESKTOP_TAG,
@@ -81,7 +86,9 @@ fi
 # 2. Correctifs des apps.
 # shellcheck source=../../../scripts/kyber-client-patches.sh
 . "$ROOT/scripts/kyber-client-patches.sh"
-KYBER_PYROWAVE=1 kyber_apply_app_patches "$KYSDK"
+EXTRA=()
+[ "${CI_APPS:-0}" = 1 ] && EXTRA=("$ROOT"/apps/webos/kyber-patches/*.patch)
+KYBER_PYROWAVE=1 kyber_apply_app_patches "$KYSDK" ${EXTRA[@]+"${EXTRA[@]}"}
 
 # 3. libkynput.
 mkdir -p "$PREFIX/lib/pkgconfig"
@@ -137,6 +144,18 @@ case "$(uname -s)" in
     *) export LD_LIBRARY_PATH="$PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
 esac
 cd "$ROOT/apps"
+if [ "${CI_APPS:-0}" = 1 ]; then
+    export KYBERNOW_CHECK_ONLY=1 RUSTFLAGS="--cfg kybernow_webos"
+    echo "==> cargo check de l'app Linux, puis de l'app LG"
+    cargo check --locked -p kybernow-linux --features pyrowave --tests
+    # La LG se construit sans PyroWave (apps/webos/scripts/build.sh).
+    KYBER_PYROWAVE=0 kyber_apply_app_patches "$KYSDK" "${EXTRA[@]}"
+    cargo check --locked -p kybernow-webos --tests
+    echo "==> essais des écrans"
+    cargo test --locked -p kybernow-ui --features vitrine --lib
+    for app in kybernow-linux kybernow-webos; do cargo test --locked -p "$app" --no-default-features; done
+    exit 0
+fi
 echo "==> cargo test -p kybernow-core --features pyrowave --lib ${TARGET_ARGS[*]+"${TARGET_ARGS[*]}"}"
 cargo test --locked -p kybernow-core --features pyrowave --lib ${TARGET_ARGS[@]+"${TARGET_ARGS[@]}"} -- "$@"
 # Les règles pures communes aux apps (apps/core/rules), sans dépendance.

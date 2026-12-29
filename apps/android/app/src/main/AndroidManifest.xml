@@ -70,7 +70,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="kybernow" />
+                <data android:scheme="${link}" />
             </intent-filter>
         </activity>
 
@@ -78,7 +78,10 @@
              lancement), clavier et souris capturés. Aucun changement de
              configuration ne recrée l'activité (une recréation fermait la
              session : écran HDR ou large gamme, langue, police, écran tactile
-             branché) ; la taille est suivie par l'écouteur de mise en page. -->
+             branché) ; la taille est suivie par l'écouteur de mise en page.
+             Retour reste une touche (enableOnBackInvokedCallback) : depuis Android 16,
+             le système fermerait l'activité, donc la session, sans la lui donner ;
+             elle ouvre le menu, et la souris et les manettes ont la leur. -->
         <activity
             android:name=".session.SessionActivity"
             android:exported="false"
@@ -86,6 +89,7 @@
             android:launchMode="singleTask"
             android:resizeableActivity="true"
             android:theme="@style/Theme.KyberNow.Session"
+            android:enableOnBackInvokedCallback="false"
             android:windowSoftInputMode="adjustNothing" />
 
         <!-- Partie sur une console PlayStation (docs/playstation.md) : même présentation que la session d'un ordinateur.
@@ -97,6 +101,7 @@
             android:launchMode="singleTask"
             android:resizeableActivity="true"
             android:theme="@style/Theme.KyberNow.Session"
+            android:enableOnBackInvokedCallback="false"
             android:windowSoftInputMode="adjustNothing" />
 
         <!-- Issue de l'installation d'une mise à jour. -->

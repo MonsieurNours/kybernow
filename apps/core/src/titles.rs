@@ -21,6 +21,7 @@ use sha2::{Digest, Sha256};
 use crate::computer::SettingsError;
 use crate::console::{Console, ConsoleError, Info};
 use crate::i18n::{Catalog, Lang, tr};
+use crate::rules::titles::{self as rules, plain};
 
 /// Ce qu'on accepte d'une Station : elle en donne 1000 au plus.
 const MAX_TITLES: usize = 2000;
@@ -207,18 +208,16 @@ impl Titles {
     /// Les origines présentes, pour le filtre de « Tout voir ». Moins de deux :
     /// pas de filtre.
     pub fn sources(&self) -> Vec<Source> {
-        let found: Vec<Source> = Source::ALL.into_iter().filter(|s| self.titles.iter().any(|t| t.source == *s)).collect();
-        if found.len() < 2 { Vec::new() } else { found }
+        rules::present(self.titles.iter().map(|t| t.source.key())).into_iter().filter_map(Source::parse).collect()
     }
 
     /// « Tout voir » : la recherche ignore la casse et les accents, et trouve
     /// aussi par origine.
     pub fn search(&self, query: &str, source: Option<Source>, lang: Lang) -> Vec<&Title> {
-        let q = plain(query.trim());
         self.titles
             .iter()
             .filter(|t| source.is_none_or(|s| t.source == s))
-            .filter(|t| q.is_empty() || plain(&format!("{} {}", t.name, t.source.text(lang))).contains(&q))
+            .filter(|t| rules::matches(query, &t.name, &t.source.text(lang)))
             .collect()
     }
 
@@ -229,42 +228,8 @@ impl Titles {
 
     /// « Jeux et apps », ou « Apps » s'il n'y a aucun jeu.
     pub fn heading(&self, lang: Lang) -> String {
-        let apps = !self.titles.is_empty() && self.titles.iter().all(|t| !t.game);
-        LINK.tr(lang, if apps { "titles.apps" } else { "titles.mixte" }, &[])
+        LINK.tr(lang, if rules::only_apps(self.titles.iter().map(|t| t.game)) { "titles.apps" } else { "titles.mixte" }, &[])
     }
-}
-
-/// Sans casse ni accents des langues d'Europe.
-fn plain(s: &str) -> String {
-    s.chars()
-        .flat_map(char::to_lowercase)
-        .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
-        .flat_map(|c| {
-            let s: &'static str = match c {
-                'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => "a",
-                'ç' | 'ć' | 'č' => "c",
-                'ď' | 'đ' => "d",
-                'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ė' | 'ę' | 'ě' => "e",
-                'ğ' => "g",
-                'ì' | 'í' | 'î' | 'ï' | 'ī' | 'į' | 'ı' => "i",
-                'ł' => "l",
-                'ñ' | 'ń' | 'ň' => "n",
-                'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ő' => "o",
-                'ř' => "r",
-                'ś' | 'š' | 'ş' | 'ș' => "s",
-                'ť' | 'ț' | 'ţ' => "t",
-                'ù' | 'ú' | 'û' | 'ü' | 'ū' | 'ů' | 'ű' => "u",
-                'ý' | 'ÿ' => "y",
-                'ź' | 'ż' | 'ž' => "z",
-                'œ' => "oe",
-                'æ' => "ae",
-                'ß' => "ss",
-                '’' => "'",
-                _ => return vec![c],
-            };
-            s.chars().collect()
-        })
-        .collect()
 }
 
 /// La rangée sous l'ordinateur.

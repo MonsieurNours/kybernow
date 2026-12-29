@@ -11,15 +11,24 @@
 //! - [`station_offer`] : la mise à jour des Stations proposée par l'app.
 //! - [`share`], [`lend`] : ce que l'interface montre du partage et du prêt.
 //! - [`shortcuts`] : la liste des raccourcis, l'avis bref et leurs textes (règles et catalogue du cœur).
+//! - [`cristal`] : le socle visuel de la 0.90 (styles, mise en page, lettres, dessin).
+//! - [`textes`] : les textes des écrans de la 0.90 ; [`vues`] : ces écrans.
 //! - `from_core` (fonctionnalité `core`, pour la couche appareil) : ce que le
 //!   cœur dit, dans ces types.
 
+pub mod appli;
 pub mod autotest;
+pub mod cristal;
 #[cfg(feature = "core")]
 pub mod from_core;
 pub mod i18n;
+pub mod images;
 pub mod lend;
 pub mod share;
 pub mod shortcuts;
 pub mod station_offer;
+pub mod textes;
 pub mod time;
+#[cfg(feature = "vitrine")]
+pub mod vitrine;
+pub mod vues;
