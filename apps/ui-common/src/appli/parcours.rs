@@ -112,7 +112,7 @@ impl Ui {
     /// Le champ où l'on tape.
     pub(super) fn step_field(&self, win: &Window) -> Option<String> {
         let n = win.focused();
-        (n != NONE && self.mode == Mode::Journey).then(|| win.dom.nodes[n].attr("data-ch").map(String::from)).flatten()
+        (n != NONE && (matches!(self.mode, Mode::Journey | Mode::Lend) || self.on_sheet())).then(|| win.dom.nodes[n].attr("data-ch").map(String::from)).flatten()
     }
 
     /// Remplit un champ d'un coup : un texte collé, un code lu.
@@ -121,6 +121,8 @@ impl Ui {
     }
 
     pub(super) fn step_text(&mut self, field: &str, change: impl FnOnce(&mut String)) {
+        if self.on_sheet() { return self.console_text(field, change) }
+        if self.mode == Mode::Lend { return self.loan_text(field, change) }
         let Some(j) = &mut self.journey else { return };
         self.keyboard = true;
         let f = &mut j.form;

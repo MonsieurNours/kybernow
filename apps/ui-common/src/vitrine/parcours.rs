@@ -14,7 +14,7 @@ fn view(s: &str) -> Option<View> {
 }
 
 /// Le QR code d'exemple des maquettes.
-fn sample() -> Option<(String, u32)> {
+pub(super) fn sample() -> Option<(String, u32)> {
     static Q: OnceLock<Option<(String, u32)>> = OnceLock::new();
     Q.get_or_init(|| {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/refonte-0.90/cristal");

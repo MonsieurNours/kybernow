@@ -33,7 +33,7 @@ impl State {
     pub fn dark(&self) -> bool {
         matches!(self, State::Offline | State::Waking(_) | State::Silent(_))
     }
-    fn dot(&self) -> &'static str {
+    pub(super) fn dot(&self) -> &'static str {
         match self {
             State::Offline | State::Searching => "eteint",
             State::Waking(_) => "veille",
@@ -182,7 +182,7 @@ pub fn cover(t: &Title) -> Html {
 }
 
 /// La vignette d'un ordinateur : sa dernière image, son bloc posé dans le coin.
-fn thumb(c: &Computer) -> Html {
+pub(super) fn thumb(c: &Computer) -> Html {
     let off = c.state.dark();
     html!("<span class=\"vg {}\">{}{}</span>", if off { "off" } else { "" }, c.picture.as_ref().map(|p| html!("<img src=\"{}\"></img>", p)), petit(c.tint, !off))
 }
