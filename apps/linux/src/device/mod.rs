@@ -1785,7 +1785,7 @@ fn front_step(app: &mut App, lives: &Lives, wins: &mut Wins, dirty: &mut bool) -
         let shows = match &w.front {
             Some(f) => f.shows(app, s),
             None => crate::crystal::owns(app, s),
-        } && (s.is_some() || app.sessions.is_empty() || app.screen == Screen::Home) && lives.iter().all(|l| Some(l.id) != session || !l.multi || s.is_some_and(|s| s.opened_at.is_none()));
+        } && (s.is_some() || app.sessions.is_empty() || app.screen == Screen::Home || crate::crystal_steps::page(app).is_some()) && lives.iter().all(|l| Some(l.id) != session || !l.multi || s.is_some_and(|s| s.opened_at.is_none()));
         if !shows {
             if let Some(f) = w.front.as_mut().filter(|f| f.on) {
                 f.rest();

@@ -475,7 +475,7 @@ impl App {
                 }
                 if current || (self.screen == Screen::Account && self.accounts.flow.step == AccountStep::Browser) {
                     // Ouverte depuis l'accueil : une page dit que les ordinateurs arrivent. Depuis les réglages, on y revient.
-                    if matches!(self.accounts.flow.back_to, Some(Screen::Home) | None) {
+                    if matches!(self.accounts.flow.back_to, Some(Screen::Home) | None) && self.sessions.is_empty() {
                         self.accounts.flow = AccountFlow { step: AccountStep::Done(label), attempt: self.accounts.flow.attempt + 1, back_to: Some(Screen::Home), ..AccountFlow::default() };
                         self.go(Screen::Account);
                     } else {
