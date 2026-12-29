@@ -170,6 +170,24 @@ pub struct World {
     pub pads: Vec<Option<crate::vues::manettes::Pad>>,
 }
 
+impl World {
+    /// Un nom dont aucune lettre ne peut se montrer ici (un émoji seul, une écriture sans police) laisserait un vide :
+    /// « Ordinateur 2 », « Jeu 5 » se lisent, et se distinguent.
+    fn legible(&mut self) {
+        use crate::i18n::tr;
+        let name = |n: &mut String, other: &str, rank: usize| if !crate::cristal::readable(n) { *n = format!("{other} {}", rank + 1) };
+        for (i, m) in self.machines.iter_mut().enumerate() {
+            name(&mut m.name, if m.console { "Console" } else { tr("Ordinateur", "Computer") }, i);
+            if let Titles::Ready(l) = &mut m.titles {
+                for (i, e) in l.iter_mut().enumerate() { name(&mut e.title.name, if e.title.app { tr("Application", "App") } else { tr("Jeu", "Game") }, i) }
+            }
+        }
+        for (i, a) in self.account.iter_mut().chain(&mut self.more_accounts).enumerate() {
+            if !crate::cristal::readable(&a.0) { a.0 = if a.1.is_empty() { format!("{} {}", tr("Compte", "Account"), i + 1) } else { a.1.clone() } }
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Mode {
     #[default]
@@ -224,6 +242,20 @@ pub enum Event {
     Text(String),
     /// L'élément que vise ce sélecteur est validé, sans pointeur (lecteur d'écran, essais).
     Choose(String),
+}
+
+/// Assez de titres pour remplir l'écran, et pas plus d'une image à la fois.
+const PIECE: usize = 60;
+
+/// Un glissement en cours sur l'accueil d'une télé ou d'une console.
+#[derive(Clone, Debug)]
+struct Slide {
+    row: bool,
+    /// Où il a commencé, en hauteur ; la dernière fois qu'il a bougé ; sa vitesse, en points par milliseconde.
+    y: f32,
+    at: f64,
+    speed: f32,
+    up: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -467,6 +499,14 @@ pub struct Ui {
     last_notice: Option<Notice>,
     in_row: Option<String>,
     shift: f32,
+    /// La rangée des autres ordinateurs.
+    aside: f32,
+    /// Un glissement sur l'accueil d'une télé ou d'une console : dans la longueur d'une rangée ou non, la vitesse, le chemin
+    /// fait vers le haut.
+    slide: Option<Slide>,
+    /// « Tout voir » arrive par morceaux : combien de titres sont là, et pour quelle recherche.
+    poured: usize,
+    pour: String,
     low: bool,
     /// Le bloc est fermé, à sa place.
     closed: bool,
@@ -490,7 +530,8 @@ fn m_titles(m: &Machine) -> bool {
 }
 
 impl Ui {
-    pub fn new(place: Place, size: (f32, f32), world: World) -> Ui {
+    pub fn new(place: Place, size: (f32, f32), mut world: World) -> Ui {
+        world.legible();
         let lists = world.lists.len().max(1);
         let mut u = Ui {
             place,
@@ -560,6 +601,10 @@ impl Ui {
             last_notice: None,
             in_row: None,
             shift: 0.0,
+            aside: 0.0,
+            slide: None,
+            poured: PIECE,
+            pour: String::new(),
             low: false,
             closed: true,
             held: None,
@@ -614,6 +659,7 @@ impl Ui {
     pub fn set_world(&mut self, world: World) {
         let before = self.machine().clone();
         self.world = world;
+        self.world.legible();
         match (&self.world.notice, self.is_open(Kind::Notice)) {
             (Some(n), open) => {
                 self.last_notice = Some(n.clone());
@@ -1488,7 +1534,10 @@ impl Ui {
                 let id = a.and_then(|(a, v)| if a == "titre" { Some(v) } else { v.strip_prefix("ti-").map(String::from) });
                 if let Some(t) = id { self.favourite(&t) }
             }
-            Event::Wheel { x, y, dx, dy } => { (self.pressed, self.held) = (None, None); win.wheel(x, y, (dx, dy), now); }
+            Event::Wheel { x, y, dx, dy } => {
+                (self.pressed, self.held) = (None, None);
+                if !self.slide_home(y / win.screen().k, dx, dy, win) { win.wheel(x, y, (dx, dy), now); }
+            }
             Event::Choose(q) => match win.find(&q) {
                 NONE => {}
                 n => {
@@ -1550,7 +1599,7 @@ impl Ui {
     fn finger(&mut self, t: Touch, x: f32, y: f32, win: &Window) -> Option<Event> {
         match (t, self.finger) {
             (Touch::Down, _) => {
-                self.finger = Some(((x, y), false));
+                (self.finger, self.slide) = (Some(((x, y), false)), None);
                 Some(Event::Down(x, y))
             }
             (Touch::Move, Some((q, slid))) => {
@@ -1567,10 +1616,50 @@ impl Ui {
             // Après un glissement, rien n'est choisi, et rien ne reste survolé.
             (Touch::Up | Touch::Lost, Some(_)) => {
                 self.finger = None;
+                self.fling(win);
                 Some(Event::Leave)
             }
             _ => None,
         }
+    }
+
+    /// L'accueil d'une télé et d'une console ne défile pas : ce qui glisse en travers fait avancer la rangée qui est
+    /// dessous, ce qui glisse vers le haut montre les autres ordinateurs. Vrai : le geste était pour lui.
+    fn slide_home(&mut self, y: f32, dx: f32, dy: f32, win: &Window) -> bool {
+        if self.desk() || self.mode != Mode::Home || self.top().is_some() { return false }
+        let now = self.now;
+        if self.finger.is_none() && self.slide.as_ref().is_some_and(|s| now - s.at > 300.0) { self.slide = None }
+        let s = self.slide.get_or_insert(Slide { row: dx.abs() > dy.abs(), y, at: now - 16.0, speed: 0.0, up: 0.0 });
+        s.speed = dx / (now - s.at).clamp(4.0, 60.0) as f32 * 0.6 + s.speed * 0.4;
+        s.at = now;
+        if s.row {
+            let y = s.y;
+            self.roll_row(y, dx, win);
+        } else {
+            s.up += dy;
+            if s.up.abs() > 60.0 {
+                let low = std::mem::take(&mut s.up) > 0.0 && win.find(".t-autres") != NONE;
+                if low != self.low { self.low = low; self.face_button() }
+            }
+        }
+        true
+    }
+
+    /// Fait avancer la rangée qui est à cette hauteur, sans dépasser ses bouts.
+    fn roll_row(&mut self, y: f32, dx: f32, win: &Window) {
+        let under = |q: &str| Some(win.find(q)).filter(|n| *n != NONE && win.row_at(*n, y));
+        // Le dernier s'arrête à la marge de la page.
+        let end = |g: Id, room: f32| win.dom.elements(g).next_back().and_then(|n| win.in_row(n, g)).map_or(0.0, |r| (r.0 + r.1 - room).max(0.0));
+        if let Some(g) = under(".t-gl") {
+            self.shift = (self.shift + dx).clamp(0.0, end(g, self.size.0 - 110.0));
+        } else if let Some(g) = under(".t-rang") {
+            self.aside = (self.aside + dx).clamp(0.0, end(g, self.size.0 - 220.0));
+        }
+    }
+
+    /// Le doigt se lève : la rangée finit sur sa lancée.
+    fn fling(&mut self, win: &Window) {
+        if let Some(s) = self.slide.take().filter(|s| s.row && self.now - s.at < 80.0) { self.roll_row(s.y, s.speed * 180.0, win) }
     }
 
     fn click(&mut self, n: Id, win: &mut Window) {
@@ -1827,6 +1916,15 @@ impl Ui {
                 self.shift = if first { 0.0 } else { to };
             }
         }
+        let rang = up("t-rang");
+        self.aside = match (rang != NONE).then(|| win.in_row(n, rang)).flatten() {
+            // Au-delà du sixième ordinateur, la rangée avance.
+            Some((x, w, _, full, _)) => {
+                let room = self.size.0 - 220.0;
+                (if x - self.aside < 0.0 { x } else { self.aside.max(x + w - room) }).clamp(0.0, (full - room).max(0.0))
+            }
+            None => 0.0,
+        };
         self.focus = id;
         self.face_button();
     }
@@ -1941,6 +2039,7 @@ impl Ui {
         if let Some((_, h)) = &self.held { t = t.min(h + HOLD) }
         // Un décompte change à chaque seconde ronde.
         if let Some(e) = self.counting() { t = t.min(self.now + (e - self.now - 1.0).rem_euclid(1000.0) + 1.0) }
+        if self.pouring() { t = self.now }
         if self.mode == Mode::Connecting { t = t.min(self.now + 60.0) }
         t = t.min(self.pages_next()).min(self.tele_next());
         for l in &self.layers { if let Some(c) = l.closing { t = t.min(c + CLOSING + 30.0) } }
@@ -1984,6 +2083,8 @@ impl Ui {
             keys: "Ctrl K".into(),
             focus: f.clone(),
             shift: self.shift,
+            aside: self.aside,
+            dragged: self.finger.is_some() && self.slide.as_ref().is_some_and(|s| s.row),
             legend,
             low: self.low,
             fresh: self.entered.is_some(),
@@ -2013,7 +2114,7 @@ impl Ui {
         for k in kybernow_rules::titles::present(m.entries().iter().map(|e| e.source.as_str())) {
             sources.push((k.into(), tx(&format!("link.titles.sources.{k}")).into()));
         }
-        All { computer: m.name.clone(), only_apps: m.only_apps(), query: self.query.clone(), sources, source: self.source.clone(), titles: self.wanted().into_iter().map(|e| e.title.clone()).collect(), focus: self.layer_focus.clone() }
+        All { computer: m.name.clone(), only_apps: m.only_apps(), query: self.query.clone(), sources, source: self.source.clone(), titles: self.wanted().into_iter().take(self.poured).map(|e| e.title.clone()).collect(), focus: self.layer_focus.clone() }
     }
 
     /// La page change : l'ancienne s'efface pendant que la neuve entre.
@@ -2154,6 +2255,8 @@ impl Ui {
         self.tick(now);
         self.watch_list();
         self.watch_loan();
+        let all = if self.is_open(Kind::All) { format!("{}|{}|{}", self.machine().id, self.source, self.query) } else { String::new() };
+        if self.pour != all { (self.pour, self.poured) = (all, PIECE) } else if self.pouring() { self.poured += PIECE }
         win.mark_focus = self.pads.is_some() || !self.desk() && (self.mode == Mode::Journey || self.case.is_some() || self.typing.is_some() || self.pads.is_some() || self.salon.is_some() || self.top() == Some(Kind::Keys)) || self.loan_view() == Some(crate::vues::pret::View::Launcher);
         if self.in_session() && self.board.is_some() {
             // Un avis arrivé sans qu'on l'ait demandé ne prend pas le foyer.
@@ -2177,6 +2280,7 @@ impl Ui {
         for _ in 0..3 {
             let h = self.html();
             win.lay(&h, now);
+            let before = self.chosen();
             self.drawn = Some((self.machine().id.clone(), self.world.machines.iter().map(|m| m.id.clone()).collect()));
             self.pages_scroll(win);
             if self.pads.is_none() { self.tele_follow(win) }
@@ -2206,8 +2310,21 @@ impl Ui {
                 let n = win.focused();
                 self.layer_focus = if n == NONE { String::new() } else { win.dom.nodes[n].attr("data-id").unwrap_or("").to_string() };
             }
-            // Un choix qui vient de changer se voit dès cette image.
-            if self.html().0 == h.0 && win.focused() == chosen { break }
+            // Un choix qui vient de changer se voit dès cette image ; sinon le gabarit ne se refait pas : avec trois cents
+            // titres, c'est le plus long.
+            // Une page de réglages, elle, se replace en se dessinant.
+            let pages = self.pages.is_some() || self.tele.is_some() || self.salon.is_some() || self.pads.is_some();
+            if win.focused() == chosen && (!pages && self.chosen() == before || self.html().0 == h.0) { break }
         }
+    }
+
+    /// Des titres de « Tout voir » attendent leur tour.
+    fn pouring(&self) -> bool {
+        self.is_open(Kind::All) && self.poured < self.machine().entries().len() && self.poured < self.wanted().len()
+    }
+
+    /// Ce que la mise en page peut changer du gabarit : ce qui est choisi, et ce qui avance pour le montrer.
+    fn chosen(&self) -> (String, String, [f32; 2], bool) {
+        (self.focus.clone(), self.layer_focus.clone(), [self.shift, self.aside], self.low)
     }
 }

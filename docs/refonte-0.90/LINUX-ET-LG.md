@@ -2,7 +2,7 @@
 
 Rien des apps actuelles ne disparaît avec la refonte. Cette page suit chaque écran et chaque réglage : **fait** (nouvel écran), **par-dessus** (nouvel écran, fenêtre à l'ancien dessin en attendant), **ancien** (dessin d'avant, à l'étape indiquée). Le code : `apps/ui-common` (écrans communs), `apps/linux/src/crystal.rs` (façade), `apps/linux/src/device/crystal.rs` (fenêtre et bloc).
 
-Étapes : 1 socle, 2 accueil et connexion, 3 session et réglages, 4 premiers pas, ajout, comptes, prêt, PlayStation, mises à jour, Link OS, 5 LG.
+Étapes : 1 socle, 2 accueil et connexion, 3 premiers pas, ajout, comptes, prêt, PlayStation, Link OS, 4 session et réglages, 5 LG.
 
 ## Accueil (Linux)
 
@@ -76,10 +76,8 @@ Ce qui ne se montre pas (`vues::dispo`) :
 - « Pas cette fois » : la Station sait refuser une demande, pas un créneau ;
 - agrandir l'image d'une console : le client Linux ne le fait pas.
 
-Reste à l'écran de session : l'avis d'une demande et d'un créneau, le préavis de l'emprunteur, « Rendre l'ordinateur »,
-« Vous regardez », la barre d'une partie, sa veille et le clavier de la console. Ses vues existent (`vues::pret`, `View::Playing`,
-`NoticeRequest`, `NoticeSlot`, `Watching`) ; l'ancien dessin les remplace jusque-là. Choisir l'écran avant de regarder demande une
-liste que la Station ne donne qu'une fois la session ouverte.
+Choisir l'écran avant de regarder demande une liste que la Station ne donne qu'une fois la session ouverte. La barre d'une partie,
+sa veille et le clavier de la console gardent l'ancien dessin.
 
 ## Parcours et ouverture (Linux)
 
@@ -146,11 +144,27 @@ Pas dans l'app Linux : l'essai de 15 s d'un HDR réglé à l'œil (l'écran donn
 
 KyberNow Link OS garde ses « Réglages du boîtier » ; la liste des raccourcis s'y lit dans « Manettes », et le journal s'envoie par-dessus.
 
-## Le reste de l'app Linux
+## Pendant une session (Linux)
 
-| Écran | État |
+`crystal_session.rs`. Tout fermé, rien n'est dessiné au-dessus de la vidéo.
+
+| Avant | Maintenant |
 |---|---|
-| Session : barre, bouton flottant, menu, statistiques, avis, partage, prêt, caméra, micro, stylet, enregistrement | ancien, étape 3 |
+| Barre du haut (bureau), bouton flottant, « Barre » ou « Bouton » par ordinateur | La barre et ses panneaux, ou le bouton flottant ; même choix, dans « Commandes » |
+| Menu à la manette (Deck, salon) | Le même menu ; L1 + R1 + Start + Select l'ouvre et le ferme |
+| Image : profil, format, débit, HDR, écrans, alléger | Panneau « Image » |
+| Son, micro, caméra | Panneau « Son » et leurs voyants |
+| Commandes : manettes, manette en souris, mode immersif, stylet, clavier, raccourcis | Panneau « Commandes » |
+| Statistiques, latence épinglée, journal | Panneau « État » ; les mesures s'épinglent |
+| Partage, qui regarde, demandes, places | Panneau « Partager » |
+| Prêt : code, demandes, créneaux, préavis | Le même panneau ; un avis quand quelque chose arrive |
+| Enregistrement | Son bouton, son voyant, la question en quittant |
+| Autres ordinateurs, un autre écran | Panneau de l'ordinateur |
+| Avis à boutons | Le jeu garde la manette ; L1 + R1 + Start + Select donne le choix à l'avis |
+| Session inactive | L'avis, « Je suis là », puis la page qui dit pourquoi, avec « Revenir » |
+| Reprise par un autre appareil : la session se fermait sans un mot | Une page le dit, avec « Reprendre la main » |
+
+Restent dans l'ancien dessin : la page des manettes ouverte pendant une session, et la partie PlayStation.
 
 ## App LG
 

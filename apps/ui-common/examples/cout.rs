@@ -14,6 +14,11 @@ fn main() {
         }
         return;
     }
+    if std::env::args().nth(1).as_deref() == Some("etalon") {
+        use kybernow_ui::cristal::cout::{etalon, work};
+        println!("{:.1} Mi", (0..5).map(|_| { let a = work(); etalon(); work() - a }).fold(f64::INFINITY, f64::min));
+        return;
+    }
     if std::env::args().nth(1).as_deref() == Some("budget") {
         let over = kybernow_ui::cristal::cout::over_budget(1.0, 3);
         over.iter().for_each(|o| println!("hors budget : {o}"));

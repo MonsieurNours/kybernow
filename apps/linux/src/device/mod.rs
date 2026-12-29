@@ -136,7 +136,7 @@ pub enum Event {
     /// JSON d'`AutoResult` à garder, ou le texte de l'échec), sous le numéro du test.
     AutoProgress { attempt: u32, steps: Vec<crate::autotest::Step> },
     AutoDone { attempt: u32, result: Result<(Vec<crate::autotest::Choice>, serde_json::Value), String> },
-    Preview { id: String, jpeg: Vec<u8> },
+    Preview { id: String, jpeg: Vec<u8>, image: tiny_skia::Pixmap },
     /// La Station a répondu sur un réglage de l'ordinateur (`computer`).
     Computer { host: String, reply: crate::computer::Reply },
     /// Les titres de cet ordinateur ont changé (docs/titres.md).
@@ -1029,17 +1029,19 @@ pub fn run(args: &[String]) {
     app.net = system::net();
     app.reduce_motion = system::reduce_motion();
     app.launched = Instant::now();
-    for h in app.store.hosts.clone() {
-        let last = Store::image_path(&h.id).with_extension("png");
-        if h.settings.keep_last_image
-            && let Some(img) = std::fs::read(&last).ok().and_then(|b| ui::canvas::decode_png(&b))
-        {
-            app.images.insert(h.id.clone(), img);
-            app.image_is_last.insert(h.id.clone(), true);
-        } else if let Some(img) = std::fs::read(Store::image_path(&h.id)).ok().and_then(|b| ui::canvas::decode_jpeg(&b)) {
-            app.images.insert(h.id.clone(), img);
-            app.image_is_last.insert(h.id.clone(), false);
-        }
+    // Avant la fenêtre, toutes ensemble : une par fil.
+    let hosts: Vec<_> = app.store.hosts.iter().map(|h| (h.id.clone(), h.settings.keep_last_image)).collect();
+    let seen = std::thread::scope(|s| {
+        let l: Vec<_> = hosts.into_iter().map(|(id, keep)| s.spawn(move || {
+            let last = keep.then(|| std::fs::read(Store::image_path(&id).with_extension("png")).ok().and_then(|b| ui::canvas::decode_png(&b))).flatten();
+            let of_last = last.is_some();
+            last.or_else(|| std::fs::read(Store::image_path(&id)).ok().and_then(|b| ui::canvas::decode_jpeg(&b))).map(|img| (id, img, of_last))
+        })).collect();
+        l.into_iter().filter_map(|t| t.join().ok().flatten()).collect::<Vec<_>>()
+    });
+    for (id, img, last) in seen {
+        app.images.insert(id.clone(), img);
+        app.image_is_last.insert(id, last);
     }
     if !layout.console() && !os {
         // La première fois (et une fois après la mise à jour, sans compte) : l'accueil en trois écrans.
@@ -3050,12 +3052,10 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
         Event::Titles { id } => {
             titles::show(app, &id);
         }
-        Event::Preview { id, jpeg } => {
-            if let Some(img) = ui::canvas::decode_jpeg(&jpeg) {
-                let _ = std::fs::write(Store::image_path(&id), &jpeg);
-                app.images.insert(id.clone(), img);
-                app.image_is_last.insert(id, false);
-            }
+        Event::Preview { id, jpeg, image } => {
+            let _ = std::fs::write(Store::image_path(&id), &jpeg);
+            app.images.insert(id.clone(), image);
+            app.image_is_last.insert(id, false);
         }
         Event::Found(list) => {
             app.found = list;
