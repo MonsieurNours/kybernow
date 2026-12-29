@@ -441,8 +441,14 @@ struct ComputerSettings: View {
 
     private func change(_ host: Host, _ edit: (inout ConnectionSettings) -> Void) { if var h = store.host(host.id) { edit(&h.settings); store.update(h) } }
 
+    /// En session, le panneau « Prêter » de la barre ; sinon, la fenêtre de l'accueil.
     private func lend(_ host: Host) {
-        guard let live = app.sessions.session(for: host.id), live.isLive else { return app.show(String(localized: "Se prête depuis une session : ouvrez-la, puis « Partager » dans la barre."), warning: false) }
+        guard let live = app.sessions.session(for: host.id), live.isLive else {
+            app.route = .home
+            app.selectedID = host.id
+            app.lending = host
+            return
+        }
         live.openLendPanel()
         live.bringToFront()
     }

@@ -344,6 +344,9 @@ private struct HomeStage: View {
             }
             HStack(spacing: 26 * u) {
                 TileStrip(tiles: tiles).padding(.leading, lists.count > 1 ? 0 : -8 * u)
+                    .overlay(alignment: .topLeading) {
+                        if featuredBorrowed != nil, !tiles.isEmpty { LendYours().offset(y: -35 * u) }
+                    }
                 if app.welcome.cardVisible, featured != nil { AccountInvite(welcome: app.welcome, accounts: app.accounts).fixedSize() }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

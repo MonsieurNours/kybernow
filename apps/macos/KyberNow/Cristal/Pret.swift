@@ -67,6 +67,7 @@ struct LendColumn: View {
             if let t = facts.small { KNText(t, .body(), color: kn.muted).padding(.top, 12 * u) }
             if !facts.actions.isEmpty { HStack(spacing: 10 * u) { ForEach(facts.actions) { HeroButton(action: $0) } }.padding(.top, 26 * u) }
         }
+        .environment(\.knOutline, kn.lineStrong)
         .accessibilityElement(children: .contain)
     }
 }
@@ -240,7 +241,7 @@ struct LendFarewellView: View {
         @Environment(\.knUnit) private var u
         var body: some View {
             VStack(spacing: 0) {
-                KNLogo(size: 22, product: .share).padding(.bottom, 34 * u)
+                KNLogo(size: 22, product: .share, wedge: KN.color(0x1E2832)).padding(.bottom, 34 * u)
                 KNText(facts.title, .title(58, leading: 1.06, tracking: -0.03), wrap: .balance, align: .center).frame(maxWidth: 1160 * u).accessibilityAddTraits(.isHeader)
                 if let t = facts.text {
                     KNText(clock.map { t.replacingOccurrences(of: "%t", with: LinkFormat.countdown($0.left(now).rounded(.up))) } ?? t, .body(20), color: kn.textSecond, align: .center)
@@ -249,7 +250,14 @@ struct LendFarewellView: View {
                 if let c = clock { LendBar(part: c.part(now)).frame(width: 440 * u, height: 12 * u).padding(.top, 22 * u) }
                 HStack(spacing: 10 * u) { ForEach(facts.actions) { HeroButton(action: $0) } }.padding(.top, 26 * u)
             }
+            .environment(\.knOutline, KN.color(0xE3EDF0, 0.42))
             .accessibilityElement(children: .contain)
         }
     }
+}
+
+/// « Vos ordinateurs », au-dessus des siens quand celui d'un ami est choisi.
+struct LendYours: View {
+    @Environment(\.kn) private var kn
+    var body: some View { KNText(lend("yourComputers"), .body(15, weight: 600), color: kn.muted, maxLines: 1).accessibilityAddTraits(.isHeader) }
 }

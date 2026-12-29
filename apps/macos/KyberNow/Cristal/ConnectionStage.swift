@@ -312,7 +312,7 @@ struct StageContent: View {
         GeometryReader { geo in
             let layout = HomeLayout(size: geo.size, kind: kind)
             ZStack(alignment: .topLeading) {
-                if title, page.id != 0 { TitleText().frame(maxWidth: .infinity).accessibilityHidden(true).transition(.opacity) }
+                if title, page.id != 0, page.id != 5 { TitleText().frame(maxWidth: .infinity).accessibilityHidden(true).transition(.opacity) }
                 switch page {
                 case .none: EmptyView()
                 case let .lend(facts): LendColumn(facts: facts).modifier(Column(layout: layout, top: layout.column.y)).transition(.opacity)

@@ -75,6 +75,10 @@ struct KNPressable<Label: View>: View {
 
 // MARK: - Boutons
 
+/// Un contour seul, de cette couleur, même posé sur l'image.
+private struct KNOutlineKey: EnvironmentKey { static let defaultValue: Color? = nil }
+extension EnvironmentValues { var knOutline: Color? { get { self[KNOutlineKey.self] } set { self[KNOutlineKey.self] = newValue } } }
+
 struct KNButton: View {
     enum Kind { case primary, outline, bare }
     enum Size { case regular, small, large }
@@ -98,6 +102,7 @@ struct KNButton: View {
     let action: () -> Void
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
+    @Environment(\.knOutline) private var outline
 
     init(_ title: String, icon: KN.Icon? = nil, trailing: KN.Icon? = nil, kind: Kind = .outline, size: Size = .regular,
          key: String? = nil, padding: CGFloat? = nil, fontSize: CGFloat? = nil, iconScale: CGFloat = 1, wide: Bool = false, tint: Color? = nil, action: @escaping () -> Void) {
@@ -156,9 +161,9 @@ struct KNButton: View {
                 .fill(s.pressed ? kn.fillPress : s.hover ? kn.fillHover : kn.fill)
         } else if kind == .outline {
             // Un grand bouton posé sur l'image a un fond ; un petit n'a que son contour.
-            r.fill(kn.overPicture && size == .large ? kn.background.opacity(0.42) : .clear)
+            r.fill(outline == nil && kn.overPicture && size == .large ? kn.background.opacity(0.42) : .clear)
                 .overlay { r.fill(wash) }
-                .overlay { r.strokeBorder(kn.lineStrong, lineWidth: 1) }
+                .overlay { r.strokeBorder(outline ?? kn.lineStrong, lineWidth: 1) }
         } else {
             r.fill(wash)
         }

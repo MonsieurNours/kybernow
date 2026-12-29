@@ -9,9 +9,17 @@ import SwiftUI
 enum VitrinePret {
     private static var fr: Bool { LanguageChoice.effective == "fr" }
 
+    /// Dessinés ailleurs : le lanceur et l'écran couvert sont à la Station ; « Rejoindre
+    /// avec un code » est la page des premiers pas ; l'accueil est comparé avec
+    /// `link.accueil` ; en session, les avis sont ceux de la barre.
+    static func absent(_ id: String) -> Bool {
+        id.hasPrefix("pret.") && (id.contains("lanceur") && id.hasPrefix("pret.ami") || [".arrivee", ".jeu", ".preavis", ".code", ".regarder", ".regarde", ".annule"].contains { id == "pret.ami.ordi" + $0 }
+            || id.hasPrefix("pret.hote.session") || ["pret.hote.app.libre", "pret.hote.app.hors"].contains(id))
+    }
+
     /// nil : l'accueil, posé.
     static func scene(_ id: String, _ app: AppModel, _ d: VitrineData) -> VitrineScene? {
-        let store = app.store, main = d.id("main"), at = Date().addingTimeInterval(118.4)
+        let store = app.store, main = d.id("main"), at = Date().addingTimeInterval(117.6)
         Available.searching = false
         app.titles.forget()
         func only(_ keys: [String]) { for h in store.hosts where !keys.map(d.id).contains(h.id) { store.forgetDemo(h.id) }; app.demoLists = [:] }
@@ -25,7 +33,7 @@ enum VitrinePret {
                                            notice: notice.map { LendNotice(reason: .takenBack, at: $0) }), for: main)
             }
             func asks(slot: Bool) {
-                store.setDemoLend(LendView(enabled: true, requests: [LendRequest(id: "sam", name: "Sam", app: "macos", viaRelay: true, since: Date().addingTimeInterval(slot ? -1.6 : -0.4), slot: slot)]), for: main)
+                store.setDemoLend(LendView(enabled: true, requests: [LendRequest(id: "sam", name: "Sam", app: "mac", viaRelay: true, since: Date().addingTimeInterval(slot ? -2.4 : -0.4), slot: slot)]), for: main)
             }
             switch what {
             case "code.creation", "code":
@@ -46,9 +54,18 @@ enum VitrinePret {
         }
         guard id.hasPrefix("pret.ami.ordi.") else { return nil }
         let what = String(id.dropFirst("pret.ami.ordi.".count)), h = "Camille", computer = LendText.computerOf(h)
-        only([])
-        let c = app.borrowed.demoAdd(host: h, login: "sam")
-        app.selectedID = c.id
+        only(["main"])
+        // Son propre ordinateur, « PC de Sam » ; et une image de celui de Camille,
+        // que l'app n'a jamais : seulement pour comparer le reste sur le même fond.
+        let c = app.borrowed.demoAdd(host: h, login: "sam"), joins = ["lien", "compte", "invitation"].contains(what)
+        if var own = store.host(main) {
+            own.name = d.lent("nom")
+            store.update(own)
+            if let i = d.image(d.lent("image")) { store.imagery.demoSet(i, for: own, source: .lastSession, thumbnail: d.image("v-" + d.lent("image"))) }
+        }
+        var other = Host(name: h, address: "192.0.2.24", consolePort: 9443, username: "sam"); other.id = c.id
+        if let i = d.picture("main") { store.imagery.demoSet(i, for: other, source: .lastSession) }
+        app.selectedID = joins ? main : c.id
         func status(_ s: LendAvailability) { app.borrowed.demoState(.status(LendStatus(state: s, host: h, computer: "", slot: s == .free ? LendSlot(now: false, next: saturday) : nil)), for: c.id) }
         status(.free)
         let none: () -> Void = {}, close = HomeAction(id: "close", title: lend("close"), run: none)

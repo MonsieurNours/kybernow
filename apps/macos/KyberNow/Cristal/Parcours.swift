@@ -539,6 +539,7 @@ struct KNLogo: View {
     /// Corps du nom, en points de la maquette.
     var size: CGFloat = 25
     var product = KNMark.Product.link
+    var wedge: Color?
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
@@ -552,7 +553,7 @@ struct KNLogo: View {
                 }
                 KNText(product == .share ? "SHARE" : "LINK", .custom(tag, weight: 500, leading: 1.42, tracking: 0.02, mono: true), color: kn.textSecond, maxLines: 1).fixedSize()
                     .padding(.leading, 1.55 * tag * u).padding(.trailing, 0.38 * tag * u)
-                    .background { LogoWedge(cut: 1.42 * tag * u).fill(kn.line) }
+                    .background { LogoWedge(cut: 1.42 * tag * u).fill(wedge ?? kn.line) }
                     .padding(.top, -0.02 * tag * u).padding(.trailing, 0.2 * tag * u)
             }
         }

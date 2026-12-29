@@ -423,14 +423,14 @@ struct LendCheck: View {
     @Environment(\.knUnit) private var u
     var body: some View {
         KNPressable(action: { on.toggle() }, radius: 6 * u) { s in
-            HStack(spacing: 12 * u) {
+            HStack(spacing: 15 * u) {
                 let r = RoundedRectangle(cornerRadius: 5 * u, style: .circular)
                 r.fill(on ? kn.fill : .clear).overlay { r.strokeBorder(on ? .clear : s.hover ? kn.text : kn.muted, lineWidth: 1.5) }
                     .overlay { if on { KNIcon(.ok, side: 16 * u, color: kn.onFill) } }
                     .frame(width: 22 * u, height: 22 * u)
                 KNText(title, .body())
             }
-            .frame(minHeight: 44 * u)
+            .padding(.leading, 4 * u).frame(minHeight: 44 * u)
         }
         .fixedSize()
         .accessibilityLabel(Text(verbatim: title)).accessibilityValue(Text(verbatim: rg(on ? "yes" : "no"))).accessibilityAddTraits(.isToggle)
