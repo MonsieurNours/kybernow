@@ -101,6 +101,8 @@ import kotlin.math.roundToInt
  */
 class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActions {
     companion object {
+        /** Les quatre boutons du menu de session, tenus ensemble. */
+        internal val MENU_COMBO = setOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT)
         /** Volume, alimentation : au système, toujours. */
         val SYSTEM_KEYS = setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_POWER)
         const val EXTRA_HOST = "host"
@@ -812,12 +814,25 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                     snapshotFlow { ui.passageDone }.collect { done -> if (done && state.ended.value == null) { shortcuts.remind(); arrival() } }
                 }
                 launch {
+                    // Un panneau, une question ou une coupure prend les touches : ce qui était tenu est relâché chez
+                    // l'ordinateur (son relâchement ne partirait plus), et la manette revient une fois tout refermé.
+                    snapshotFlow { ui.anythingModal() }.combine(state.capsule) { open, c -> open || c is Capsule.Reconnecting && ui.passageDone }.distinctUntilChanged().collect { open ->
+                        if (open) {
+                            if (handle != 0L) Native.inputReleaseAll(handle)
+                            if (!pads.captured) { padDowns.clear(); pads.capture(); panelCaptured = true }
+                        } else if (panelCaptured) {
+                            panelCaptured = false
+                            if (!quitting && !ui.padBar) { padDowns.clear(); pads.release(); focusPicture() }
+                        }
+                    }
+                }
+                launch {
                     // La liste des raccourcis se ferme, quelle que soit la façon : la manette qu'elle avait prise revient
                     // à l'ordinateur (ouverte par-dessus la barre ou le menu, elle leur revient).
                     snapshotFlow { ui.shortcutsOpen }.collect { open ->
                         if (!open && shortcutsCaptured) {
                             shortcutsCaptured = false
-                            if (!quitting && !ui.menuOpen && !ui.padBar) {
+                            if (!quitting && !ui.anythingModal() && !ui.padBar) {
                                 padDowns.clear()
                                 pads.release()
                                 if (!ui.keyboardOpen) surfaceView.requestFocus()
@@ -869,10 +884,15 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         SessionSurface.frameRate(s, refresh)
         Native.sessionSetSurface(handle, s, refresh)
         PadTimes.readAtOnce(surfaceView, mouse = relative)
-        surfaceView.requestFocus()
+        focusPicture()
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
+
+    /** Le focus va à l'image quand elle est seule à l'écran ; les étapes, une page ou un menu gardent le leur. */
+    private fun focusPicture() {
+        if (stage.done && !ui.covering) surfaceView.requestFocus()
+    }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         Native.sessionSetSurface(handle, null, 0)
@@ -921,7 +941,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             pointerCaptureLost()
         } else {
             state.rumbleGate.open()
-            surfaceView.requestFocus()
+            focusPicture()
             updateMouseMode()
         }
     }
@@ -1041,6 +1061,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         val a = ProblemActions(
             home = { leave() }, again = { leave(then = Handovers.Then.AGAIN) }, join = { leave(then = Handovers.Then.JOIN) }, password = { leave(then = Handovers.Then.PASSWORD) },
             compare = { leave(then = Handovers.Then.REINSTALLED) }, wake = { leave(then = Handovers.Then.WAKE) },
+            account = { leave(then = Handovers.Then.ACCOUNT) },
         )
         ui.closeAll()
         pads.capture()
@@ -1053,11 +1074,14 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         val later = Runnable { show() }
         main.postDelayed(later, 2500)
         lifecycleScope.launch {
-            problems.diagnosis = diagnose(console().use { it.info() }, host.wakeTargets.isNotEmpty())
+            problems.diagnosis = diagnose(console().use { it.info() }, host.wakeTargets.isNotEmpty(), online(), !host.fromAccount && host.relayRoute == null && app.accounts.accounts.value.isEmpty())
             main.removeCallbacks(later)
             if (!left) show()
         }
     }
+
+    /** L'appareil est relié à un réseau, même sans Internet. */
+    private fun online() = getSystemService(android.net.ConnectivityManager::class.java)?.activeNetwork != null
 
     /** La dernière image de la session, pour l'accueil et la rangée d'Android TV. */
     private fun captureLastImage(next: (Bitmap?) -> Unit) {
@@ -1122,6 +1146,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
      * le menu du téléviseur, jusqu'à ce que la barre se ferme (voir `observe`).
      */
     private fun toggleMenu(fromPad: Boolean = false) {
+        if (reconnecting()) return
         if (tv) {
             if (ui.menuOpen) resume() else {
                 padDowns.clear()
@@ -1144,6 +1169,10 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     /** La manette a été prise pour la liste des raccourcis (rien d'autre ne la tenait) : elle revient à sa fermeture. */
     private var shortcutsCaptured = false
+    /** De même pour un panneau, une question ou une coupure. */
+    private var panelCaptured = false
+    /** Une coupure : sa question est par-dessus l'image. */
+    private fun reconnecting() = ui.passageDone && state.capsule.value is Capsule.Reconnecting
 
     /**
      * Ce qu'est la session pour la liste des raccourcis : l'appareil, un clavier ou une manette branchés, face à une Station
@@ -1173,6 +1202,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     /** Ferme ce qui est ouvert, du dessus vers le dessous ; `false` s'il n'y avait rien. */
     private fun closeTop(): Boolean = when {
+        // Rien à fermer pendant une coupure : sa question reste, sans menu dessous.
+        reconnecting() -> true
         ui.shortcutsOpen -> { ui.shortcuts = null; true }
         ui.typing -> { ui.typing = false; true }
         ui.leaveAsk -> { ui.leaveAsk = false; true }
@@ -2003,11 +2034,18 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // Manettes (Retour et Menu d'une manette, comme sa touche Select ou Start, partent au jeu).
         val fromPad = event.device?.let(Gamepads::isGamepad) == true
         if (Gamepads.isGamepadEvent(event) || (fromPad && (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_MENU))) {
-            if (pads.captured || ui.anythingModal()) {
+            if (pads.captured || ui.anythingModal() || reconnecting()) {
                 // Menu ouvert : la manette pilote l'app ; A valide, B ou Retour ferme.
                 // Le relâché d'un bouton enfoncé avant (L1 + R1 + Start + Select) ne compte pas,
                 // et les autres boutons sont avalés : Android en ferait OK ou Menu.
                 if (down) padDowns += code else if (!padDowns.remove(code)) return true
+                // L1 + R1 + Start + Select ferme comme elle a ouvert : le cœur ne voit plus les boutons.
+                if (down && host.settings.combo && MENU_COMBO.all { it in padDowns } && !reconnecting()) {
+                    padDowns.clear()
+                    ui.leaveAsk = false
+                    if (tv) resume() else { ui.typing = false; ui.giveBackConfirm = false; ui.shortcuts = null; ui.barOpen = false }
+                    return true
+                }
                 if (code == KeyEvent.KEYCODE_BUTTON_B || code == KeyEvent.KEYCODE_BACK) { if (!down) closeTop(); return true }
                 return when (code) {
                     KeyEvent.KEYCODE_BUTTON_A -> super.dispatchKeyEvent(KeyEvent(event.action, KeyEvent.KEYCODE_DPAD_CENTER))
@@ -2049,21 +2087,25 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 return true
             }
         }
-        if (ui.anythingModal()) return super.dispatchKeyEvent(event)
+        // Ce qu'un raccourci a ouvert, le même le ferme.
+        if (down && event.repeatCount == 0 && isKeyboard(event) && event.isCtrlPressed && event.isAltPressed && event.isShiftPressed && !reconnecting()) {
+            if (code == KeyEvent.KEYCODE_S && ui.statsOpen || code == KeyEvent.KEYCODE_M && (ui.menuOpen || ui.barOpen)) { if (tv) resume() else ui.barOpen = false; return true }
+        }
+        if (ui.anythingModal() || reconnecting()) return super.dispatchKeyEvent(event)
         // Clavier physique : scancode Linux → scancode Windows.
         if (isKeyboard(event)) {
             if (down && event.isCtrlPressed && event.isAltPressed && event.isShiftPressed) {
                 when (code) {
                     KeyEvent.KEYCODE_M -> { Native.inputReleaseAll(handle); toggleMenu(); return true }
-                    KeyEvent.KEYCODE_Q -> { quit(); return true }
+                    KeyEvent.KEYCODE_Q -> { Native.inputReleaseAll(handle); ui.leave(); return true }
                     KeyEvent.KEYCODE_V -> { setMicrophone(!ui.micChoice); return true }
                     // P : « Stylet : Pression / Souris », avec l'avis bref « Stylet : souris » / « Stylet : pression ».
                     KeyEvent.KEYCODE_P -> { setPen(PenMode.toggled(host.settings.pen), notice = true); return true }
                     // Les autres raccourcis de docs/link-ui.md : C caméra, D se déconnecter, R enregistrer, S statistiques.
                     KeyEvent.KEYCODE_C -> { toggleCamera(); return true }
-                    KeyEvent.KEYCODE_D -> { quit(); return true }
+                    KeyEvent.KEYCODE_D -> { Native.inputReleaseAll(handle); ui.leave(); return true }
                     KeyEvent.KEYCODE_R -> { record(); return true }
-                    KeyEvent.KEYCODE_S -> { if (ui.statsOpen) { ui.menuOpen = false; ui.barOpen = false } else ui.statsOpen = true; return true }
+                    KeyEvent.KEYCODE_S -> { Native.inputReleaseAll(handle); ui.statsOpen = true; return true }
                 }
             }
             // Un invité sans le clavier : ses touches ne partent pas.

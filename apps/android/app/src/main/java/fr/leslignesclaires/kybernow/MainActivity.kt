@@ -586,6 +586,7 @@ class MainActivity : AppCompatActivity() {
             Handovers.Then.REINSTALLED -> if (host != null) route = Route.Reinstalled(r.host)
             Handovers.Then.WAKE -> host?.let(::wake)
             Handovers.Then.JOIN -> route = Route.Join()
+            Handovers.Then.ACCOUNT -> signIn(KyberNowApp.instance.accounts.signInRelay(), Route.Home)
             Handovers.Then.JOURNAL -> route = Route.JournalCode
             Handovers.Then.AGAIN -> if (host != null) connect(host) else KyberNowApp.instance.ps.store.console(r.host)?.let(::playConsole)
             Handovers.Then.NOTHING -> {}

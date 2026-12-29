@@ -50,7 +50,10 @@ Où sont passés les éléments de l'ancienne barre et de l'ancien menu de la t�
 
 | Avant | Maintenant |
 | --- | --- |
-| Geste Retour, L1 + R1 + Start + Select | Les mêmes, et la poignée au bord droit de l'image |
+| Geste Retour, L1 + R1 + Start + Select | Les mêmes, et la poignée au bord droit de l'image ; la combinaison ferme aussi ce qu'elle a ouvert |
+| « Essai » (APK d'essai seulement) | Panneau « Commandes », en bas |
+| Ouvrir un panneau touches ou boutons tenus | Tout est relâché chez l'ordinateur à l'ouverture ; la manette lui revient à la fermeture |
+| Pendant une coupure | La question « Se déconnecter » a les touches ; aucun menu ne s'ouvre dessous |
 | Mesures en direct dans la barre | « Fluide » et la latence en tête ; tout le reste dans « Statistiques » |
 | Profils, HDR, « Remettre 2560 × 1440 » | Image |
 | Débit, format vidéo, débit adaptatif | Image (avant : dans les réglages seulement) |

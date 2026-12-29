@@ -48,7 +48,7 @@ import fr.leslignesclaires.kybernow.ui.cristal.liveBlock
  * Ce que l'accueil laisse à la session, en mémoire : la place de son bloc (en dp de l'écran), sa teinte, sa dernière
  * image, et le haut du nom. La session reprend au même endroit : on ne voit pas l'une céder à l'autre.
  */
-class Handover(val place: BlockPlace, val tint: KnTokens.Tint, val picture: Bitmap?, val console: Boolean, val nameTop: Float)
+class Handover(val place: BlockPlace, val tint: KnTokens.Tint, val picture: Bitmap?, val console: Boolean, val nameTop: Float, val nameStart: Float = 0f)
 
 /** D'une activité à l'autre sans l'animation du système : c'est le bloc qui fait le passage. */
 fun Activity.noTransition() {
@@ -66,7 +66,7 @@ object Handovers {
         private set
 
     /** Ce que l'accueil doit faire en plus : le mot de passe à redonner, l'empreinte à comparer, l'ordinateur à réveiller, un code à taper, recommencer, ou le journal à envoyer (à la télé, son QR code). */
-    enum class Then { NOTHING, PASSWORD, REINSTALLED, WAKE, JOIN, AGAIN, JOURNAL }
+    enum class Then { NOTHING, ACCOUNT, PASSWORD, REINSTALLED, WAKE, JOIN, AGAIN, JOURNAL }
     class Return(val host: String, val picture: Bitmap?, val then: Then = Then.NOTHING)
 
     fun leave(h: Handover?) { toSession = h }
@@ -127,11 +127,17 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
         onShown = { if (from != null) root.postOnAnimation(::reveal) }
     }
     private val steps = CrystalSteps(route, block, reduced)
+    /** La fenêtre a changé de forme pendant les étapes : l'accueil d'où elles viennent n'est plus une référence. */
+    private var moved by mutableStateOf(false)
     private val view = ComposeView(activity).apply { setContent { Pages() } }
     private var gone: (() -> Unit)? = null
     private var inside = false
     private var left: (() -> Unit)? = null
     private var placed = false
+    /** Rotation, pliage, fenêtre redimensionnée : le bloc suit la page. */
+    private val follows = android.view.View.OnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+        if (placed && page !is Page.Empty && !(inside && page is Page.Steps) && (or - ol to ob - ot) != (0 to 0) && (r - l to b - t) != (or - ol to ob - ot)) { moved = true; block.setPlace(journeyPlace()) }
+    }
 
     /** L'image est à l'écran et le bloc parti : la session commence vraiment. */
     val done get() = !placed && inside
@@ -139,6 +145,7 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
     init {
         activity.noTransition()
         put()
+        root.addOnLayoutChangeListener(follows)
         bars()
         if (from == null) opaque()
         steps.at(CrystalSteps.Stage.Preparing)
@@ -251,6 +258,7 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
     }
 
     fun release() {
+        root.removeOnLayoutChangeListener(follows)
         block.onPhase = null
         block.onShown = null
         steps.release()
@@ -270,7 +278,7 @@ class SessionStage(private val activity: Activity, private val root: FrameLayout
                     val bottom = safe.calculateBottomPadding()
                     val start = safe.calculateStartPadding(LayoutDirection.Ltr)
                     when (val p = page) {
-                        Page.Steps -> if (!inside) ConnectionScreen(Connecting(name, moment, detail, first), form, cancel, inPlace = inPlace, y = (from?.nameTop?.takeIf { it > 0 } ?: if (tv) 300f else 424f).dp, top = top, bottom = bottom, start = start, width = maxWidth)
+                        Page.Steps -> if (!inside) ConnectionScreen(Connecting(name, moment, detail, first), form, cancel, inPlace = inPlace && !moved, y = (from?.nameTop?.takeIf { it > 0 } ?: if (tv) 300f else 424f).dp, x = (from?.nameStart?.takeIf { it > 0 } ?: 706f).dp, top = top, bottom = bottom, start = start, width = maxWidth)
                         is Page.Failed -> ProblemPage(p.problem(), form, journal = journal, top = top, bottom = bottom, start = start, width = maxWidth)
                         Page.Empty -> {}
                     }
