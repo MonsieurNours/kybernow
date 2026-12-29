@@ -555,6 +555,10 @@ public final class SessionEngine: @unchecked Sendable {
     private var pyrowaveFailed = false
     private var vsync = true
     private var topMarker = false
+    /// Agrandissement net de l'image : une règle pour la session, tous écrans
+    /// compris ; nil tant que l'app ne l'a pas demandé.
+    private var upscale: UpscaleRule?
+    private var upscaleAsked: UpscaleSettings?
     private var signals: CGImage?
     private var signalsTop: CGFloat = 14
     private var volume: Float = 1
@@ -1411,6 +1415,50 @@ public final class SessionEngine: @unchecked Sendable {
         input?.gamepad.setCaptured(captured)
     }
 
+    /// « Agrandir l'image à la taille de l'écran » et sa netteté
+    /// (docs/agrandissement.md), tout de suite ; nil : coupé par la personne.
+    /// Réglage de cet appareil. `again` : la personne vient de le rallumer, une
+    /// coupure s'efface ; jamais pour un changement de profil.
+    public func setUpscale(_ settings: UpscaleSettings?, again: Bool = false) {
+        lock.lock()
+        // Rien de changé : ne rien redessiner.
+        guard upscale == nil || settings != upscaleAsked || again else { return lock.unlock() }
+        upscaleAsked = settings
+        let rule = upscale ?? UpscaleRule()
+        if upscale == nil {
+            rule.onCut = { [weak self] in DispatchQueue.main.async { self?.onUpscaleCut?() } }
+            upscale = rule
+        }
+        let renderers = videos.map { ($0.value.renderer, streamScreens[$0.key] ?? 0) }
+        lock.unlock()
+        rule.set(settings)
+        if again { rule.retry() }
+        for (renderer, screen) in renderers {
+            renderer.setUpscale(rule, screen: screen)
+            renderer.redraw()
+        }
+    }
+
+    /// Où en est l'agrandissement de l'écran montré, et l'aide du réglage ;
+    /// nil : ne pas le proposer. `window` : l'image est dans une fenêtre.
+    public func upscaleHelp(window: Bool) -> String? {
+        lock.lock()
+        let (rule, screen) = (upscale, shownStream.flatMap { streamScreens[$0] } ?? 0)
+        lock.unlock()
+        return rule?.help(screen: screen, window: window)
+    }
+
+    public var upscaleReport: UpscaleReport? {
+        lock.lock()
+        let (rule, screen) = (upscale, shownStream.flatMap { streamScreens[$0] } ?? 0)
+        lock.unlock()
+        return rule?.report(screen: screen)
+    }
+
+    /// L'agrandissement s'est coupé tout seul (fil principal), une fois :
+    /// montrer `UpscaleRule.cutNotice`.
+    public var onUpscaleCut: (() -> Void)?
+
     /// Trait de repère de la barre, tracé dans l'image (Mac) : allumé quand le
     /// geste qui ouvre la barre est possible. Repris par chaque flux d'image.
     public func setTopMarker(_ on: Bool) {
@@ -1846,6 +1894,7 @@ public final class SessionEngine: @unchecked Sendable {
         pipeline.renderer.paused = waits(screen)
         if primaryScreen != nil { pipeline.renderer.label = "écran \(screen)" }
         pipeline.renderer.topMarker = topMarker
+        if let upscale { pipeline.renderer.setUpscale(upscale, screen: screen) }
         if signals != nil { pipeline.renderer.setSignals(signals, top: signalsTop) }
         if primary {
             pipeline.renderer.latency = self
@@ -1905,7 +1954,7 @@ public final class SessionEngine: @unchecked Sendable {
             // Plus aucun paquet ne viendra : le pipeline peut être arrêté.
             lock.lock()
             let pipeline = videos.removeValue(forKey: p.stream)
-            streamScreens.removeValue(forKey: p.stream)
+            if let screen = streamScreens.removeValue(forKey: p.stream), !streamScreens.values.contains(screen) { upscale?.forget(screen: screen) }
             lock.unlock()
             pipeline?.stop()
         case KN_PACKET_CODEC:

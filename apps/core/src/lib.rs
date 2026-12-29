@@ -46,6 +46,7 @@ pub mod station_offer;
 pub mod session;
 pub mod titles;
 pub mod update;
+pub mod upscale;
 mod url;
 pub mod wake;
 pub mod welcome;

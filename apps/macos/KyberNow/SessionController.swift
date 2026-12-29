@@ -787,11 +787,47 @@ final class SessionController: NSObject, ObservableObject {
     /// Un réglage changé depuis un panneau : gardé, et donné au cœur.
     func edit(live: Bool = true, _ change: @escaping (inout ConnectionSettings) -> Void) {
         guard !isVisitor else { return }
-        let codec = host.settings.codec
+        let before = host.settings
         commit { change(&$0.settings) }
-        if host.settings.codec != codec { codecOverride = nil }
+        if host.settings.codec != before.codec { codecOverride = nil }
+        // Ici, donc aussi depuis Réglages › Image pendant une session.
+        if host.settings.upscaleSettings != before.upscaleSettings {
+            applyUpscale(again: host.settings.upscale == true && before.upscale != true)
+        }
         guard live else { return }
         engine?.setSettings(engineSettings)
+    }
+
+    /// L'agrandissement : ce que dit le cœur, et s'il s'est coupé tout seul ;
+    /// nil : ce Mac ne sait pas le faire.
+    var upscaleState: (help: String, cut: Bool)? {
+        #if DEBUG
+        if let rule = demoUpscale {
+            let cut = if case .tooSlow = rule.report()?.state { true } else { false }
+            return rule.help(window: false).map { ($0, cut) }
+        }
+        #endif
+        guard let engine, let help = engine.upscaleHelp(window: !isFullScreen) else { return nil }
+        if case .tooSlow = engine.upscaleReport?.state { return (help, true) }
+        return (help, false)
+    }
+
+    /// L'agrandissement et sa netteté : ce Mac seul, l'image ne repart pas.
+    /// `again` : la personne le rallume, même sans que le réglage ait changé
+    /// (il s'était coupé tout seul).
+    func editUpscale(again: Bool = false, _ change: @escaping (inout ConnectionSettings) -> Void) {
+        edit(live: false, change)
+        if again { applyUpscale(again: true) }
+    }
+
+    /// Ce que valent maintenant les réglages, choix de la personne ou valeur
+    /// d'office du profil : la même image, redessinée sur place.
+    private func applyUpscale(again: Bool = false) {
+        #if DEBUG
+        demoUpscale?.set(host.settings.upscaleSettings)
+        if again { demoUpscale?.retry() }
+        #endif
+        engine?.setUpscale(host.settings.upscaleSettings, again: again)
     }
 
     /// Une autre définition ou cadence : l'écran de l'ordinateur est refait, l'image relancée.
@@ -2017,6 +2053,7 @@ final class SessionController: NSObject, ObservableObject {
         // cœur refait la session s'il change).
         updateExpectedScreens()
         engine?.setSettings(engineSettings)
+        applyUpscale()
     }
 
     /// Les réglages de l'image, pour le cœur (il calcule le débit du mode).
@@ -2058,6 +2095,8 @@ final class SessionController: NSObject, ObservableObject {
     }
     #if DEBUG
     private var demoLink: PyroWaveLink?
+    /// Démonstration : l'agrandissement, sans image.
+    var demoUpscale: UpscaleRule?
     #endif
 
     /// La puce ambre de la barre : l'image est en PyroWave sans câble ou par le relais.
@@ -2331,6 +2370,8 @@ final class SessionController: NSObject, ObservableObject {
             guard let self, !self.isVisitor else { return }
             self.commit { $0.settings.encoderMax = mbps }
         }
+        engine.setUpscale(host.settings.upscaleSettings)
+        engine.onUpscaleCut = { [weak self] in self?.showHint(.notice(UpscaleRule.cutNotice, .ecran), after: 0, for: 6) }
         engine.onAudioStats = { [weak self] in self?.audioStats = $0 }
         engine.onGamepadCombo = { [weak self] in self?.gamepadCombo() }
         engine.onGamepadNavigate = { [weak self] in self?.gamepadNavigate($0) }
@@ -4006,6 +4047,9 @@ final class SessionController: NSObject, ObservableObject {
             : #"{"record":"Enregistrer","pill":"Enregistrement · {time}","stop":"Arrêter l'enregistrement","on_computer":"Sur l'ordinateur","guest_pill":"Enregistrement","guest_tooltip":"Matthieu enregistre la session.","disabled":""}"#
         recording = RecordingState(json: #"{"available":true,"allowed":true,"active":\#(active),"elapsed":134,"texts":\#(texts)}"#)
         guard !isVisitor else { return }
+        demoUpscale = UpscaleRule()
+        demoUpscale?.set(host.settings.upscaleSettings)
+        demoUpscale?.demo(cut: false)
         modeRestoreOffer = String(localized: "Remettre \(LinkFormat.dims(2560, 1440))")
         screenOffer = ScreenMode(width: 3024, height: 1964, refresh: 120)
         virtualDisplay = false

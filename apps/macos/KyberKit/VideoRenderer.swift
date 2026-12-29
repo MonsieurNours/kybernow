@@ -931,6 +931,7 @@ final class VideoRenderer {
                                        shown: (Int(w), Int(h)), target: target, commands: commands)
         }
         #endif
+        upscaledLast = upscaled != nil
         guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return false }
         encoder.setViewport(MTLViewport(originX: originX, originY: originY, width: w, height: h, znear: 0, zfar: 1))
         if let (image, sharpen, uniforms) = upscaled {
@@ -978,64 +979,66 @@ final class VideoRenderer {
         return true
     }
 
-    /// Agrandissement MetalFX de l'image (consoles, `Upscaler`) ; nil : filtre
-    /// bilinéaire, comme pour un ordinateur. Un changement redessine l'image.
-    /// Sans MetalFX (Apple TV avant tvOS 27.2), l'état dit `unavailable`.
-    var upscale: UpscaleSettings? {
-        get { lock.lock(); defer { lock.unlock() }; return upscaleWanted }
-        set {
-            lock.lock()
-            let changed = upscaleWanted != newValue
-            upscaleWanted = newValue
-            lock.unlock()
-            if changed { renderQueue.async { [weak self] in self?.redrawInPlace() } }
-        }
+    /// Agrandissement net de l'image (`Upscaler`), selon la règle de la session
+    /// ou de la partie ; nil : filtre bilinéaire. `screen` : son écran.
+    func setUpscale(_ rule: UpscaleRule?, screen: Int = 0) {
+        lock.lock()
+        let old = upscaleRule
+        (upscaleRule, upscaleScreen) = (rule, screen)
+        lock.unlock()
+        if old !== rule { redraw() }
     }
-    private var upscaleWanted: UpscaleSettings?
-    /// L'état de l'agrandissement change (fil de rendu ; statistiques).
-    var onUpscale: ((UpscaleReport) -> Void)?
+    private var upscaleRule: UpscaleRule?
+    private var upscaleScreen = 0
     /// Créé à la première image à agrandir (fil de rendu) : un `Upscaler`,
     /// gardé sans son type (il n'existe qu'avec MetalFX).
     private var upscalerBox: AnyObject?
-    private var upscalerTried = false
+    /// Une image étirée est à redessiner quand la taille tiendra (fil de rendu).
+    private var upscaleDue = false
+    /// La dernière image dessinée l'a été agrandie (essais).
+    private(set) var upscaledLast = false
 
     #if canImport(MetalFX)
-    @available(macOS 13.0, iOS 16.0, tvOS 27.2, *)
-    private var upscaler: Upscaler? { upscalerBox as? Upscaler }
-
-    /// Passes 1 et 2 de l'agrandissement, dans une commande à part (son coût
-    /// est mesuré seul) : l'image en RGB à sa taille, puis MetalFX à la
-    /// taille affichée. Rend l'image agrandie et la passe 3 à faire, ou nil
-    /// (pas voulu, pas plus petite que l'écran, trop lent, refusé).
+    /// Passes 1 et 2 de l'agrandissement : l'image en RGB à sa taille, puis
+    /// MetalFX à la taille affichée. Rend l'image agrandie et la passe 3 à
+    /// faire, ou nil (la règle ne le veut pas, ou MetalFX refuse).
     @available(macOS 13.0, iOS 16.0, tvOS 27.2, *)
     private func upscaleIfWanted(luma: CVMetalTexture, chroma: CVMetalTexture, color: inout ColorConversion,
                                  source: (Int, Int), shown: (Int, Int), target: MTLTexture,
                                  commands: MTLCommandBuffer) -> (MTLTexture, MTLRenderPipelineState, UpscalerSharpenUniforms)? {
         lock.lock()
-        let wanted = upscaleWanted
+        let (rule, screen) = (upscaleRule, upscaleScreen)
         lock.unlock()
-        guard let wanted else { return nil }
-        if !upscalerTried {
-            upscalerTried = true
-            upscalerBox = Upscaler(device: device)
-            if upscalerBox == nil { KyberLog.video.notice("MetalFX absent : pas d'agrandissement") }
+        guard let rule else { return nil }
+        let sharpness: Float
+        switch rule.picture(screen: screen, source: source, shown: shown) {
+        case .plain: return nil
+        case let .wait(delay):
+            // La fenêtre bouge : étirée, puis nette quand elle s'arrête, même
+            // si l'ordinateur n'envoie plus rien.
+            guard !upscaleDue else { return nil }
+            upscaleDue = true
+            renderQueue.asyncAfter(deadline: .now() + delay + 0.002) { [weak self] in
+                self?.upscaleDue = false
+                self?.redrawInPlace()
+            }
+            return nil
+        case let .sharp(s): sharpness = s
         }
-        guard let upscaler else { return report(UpscaleReport(state: .unavailable, gpuMs: nil)) }
-        if let slow = upscaler.tooSlow { return report(UpscaleReport(state: .tooSlow(ms: slow), gpuMs: slow)) }
-        // Pas plus petite que l'écran (à 2 % près) : rien à agrandir.
-        guard Double(shown.0) > Double(source.0) * 1.02 || Double(shown.1) > Double(source.1) * 1.02 else {
-            return report(UpscaleReport(state: .notNeeded, gpuMs: nil))
-        }
+        if upscalerBox == nil { upscalerBox = Upscaler(device: device) }
         let hdrTarget = target.pixelFormat == Self.hdrPixelFormat
         let linear = hdrTarget && color.mode == ColorConversion.pqToEDR
-        guard let t = upscaler.prepare(format: target.pixelFormat, input: source.0, source.1, output: shown.0, shown.1, hdr: linear),
-              let pre = queue.makeCommandBuffer()
-        else { return report(UpscaleReport(state: .unavailable, gpuMs: nil)) }
+        guard let upscaler = upscalerBox as? Upscaler,
+              let t = upscaler.prepare(format: target.pixelFormat, input: source.0, source.1, output: shown.0, shown.1, hdr: linear)
+        else {
+            rule.refused()
+            return nil
+        }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = t.input
         pass.colorAttachments[0].loadAction = .dontCare
         pass.colorAttachments[0].storeAction = .store
-        guard let encoder = pre.makeRenderCommandEncoder(descriptor: pass) else { return nil }
+        guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return nil }
         encoder.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(source.0), height: Double(source.1), znear: 0, zfar: 1))
         encoder.setRenderPipelineState(hdrTarget ? hdrPipeline : pipeline)
         encoder.setFragmentTexture(CVMetalTextureGetTexture(luma), index: 0)
@@ -1043,23 +1046,9 @@ final class VideoRenderer {
         encoder.setFragmentBytes(&color, length: MemoryLayout<ColorConversion>.stride, index: 0)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
-        t.scaler.encode(commandBuffer: pre)
-        pre.addCompletedHandler { [weak upscaler] cb in upscaler?.record(cb) }
-        // Envoyée avant la commande de l'image : la file les garde dans l'ordre.
-        pre.commit()
-        _ = report(UpscaleReport(state: .active(width: shown.0, height: shown.1), gpuMs: upscaler.medianMs.map { ($0 * 10).rounded() / 10 }))
-        return (t.output, t.sharpen, UpscalerSharpenUniforms(sharpness: wanted.sharpness, hdr: linear ? 1 : 0, origin: .zero))
-    }
-
-    /// Dit l'état de l'agrandissement s'il a changé ; rend toujours nil.
-    @available(macOS 13.0, iOS 16.0, tvOS 27.2, *)
-    private func report(_ r: UpscaleReport) -> (MTLTexture, MTLRenderPipelineState, UpscalerSharpenUniforms)? {
-        if let upscaler {
-            guard upscaler.lastReport != r else { return nil }
-            upscaler.lastReport = r
-        }
-        onUpscale?(r)
-        return nil
+        t.scaler.encode(commandBuffer: commands)
+        commands.addCompletedHandler { cb in rule.drawn(ms: (cb.gpuEndTime - cb.gpuStartTime) * 1000) }
+        return (t.output, t.sharpen, UpscalerSharpenUniforms(sharpness: sharpness, hdr: linear ? 1 : 0, origin: .zero))
     }
     #endif
 
