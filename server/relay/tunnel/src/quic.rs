@@ -41,6 +41,9 @@ pub(crate) fn roomy(socket: std::net::UdpSocket) -> std::net::UdpSocket {
     let _ = sizes().take_while(|n| *n > had).find(|n| s.set_recv_buffer_size(*n).is_ok());
     let had = s.send_buffer_size().unwrap_or(0);
     let _ = sizes().take_while(|n| *n > had).find(|n| s.set_send_buffer_size(*n).is_ok());
+    // Un plafond ne se dit pas : seule la taille relue compte.
+    let kib = |n: std::io::Result<usize>| n.unwrap_or(0) / 1024;
+    log::info!("socket du tunnel : {} Kio en réception, {} en envoi", kib(s.recv_buffer_size()), kib(s.send_buffer_size()));
     socket
 }
 
