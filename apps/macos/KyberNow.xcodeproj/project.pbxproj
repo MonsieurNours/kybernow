@@ -168,6 +168,7 @@
 		97E12C1F3347C2FC01D7FC3E /* KNPicture.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDD754056D4CCD04E16936CF /* KNPicture.swift */; };
 		98D483C12A84AE80698C8EE0 /* VitrineHorloge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 936E323F04DEFF7D88DFD3CF /* VitrineHorloge.swift */; };
 		997D4AA31EA82D7E269548A2 /* WelcomeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12E23FB2EC046A6F93E8D8AA /* WelcomeViews.swift */; };
+		9AED550407D8C720415EEFC7 /* ManetteRegles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7137FF3123DE9BDFF1718AE2 /* ManetteRegles.swift */; };
 		9B6087306C7528CC56BA7C06 /* KNTexts.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB940075A4F8675D050F29DE /* KNTexts.swift */; };
 		9B6BD0BF8B3D0D186AF710FF /* Share.swift in Sources */ = {isa = PBXBuildFile; fileRef = 886C131A95488837E1F01A0F /* Share.swift */; };
 		9BF5071AF7E8B9C7BB51B30B /* g-jour.webp in Resources */ = {isa = PBXBuildFile; fileRef = 2F220896BC68A208849B5F68 /* g-jour.webp */; };
@@ -411,6 +412,7 @@
 		6E168E41971761B61C566A18 /* PlayStationHandoffModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayStationHandoffModel.swift; sourceTree = "<group>"; };
 		6FAD44684FBEA4476355FBB2 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		709E1B34D6D39E4AF68740C7 /* AutoTestCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoTestCore.swift; sourceTree = "<group>"; };
+		7137FF3123DE9BDFF1718AE2 /* ManetteRegles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManetteRegles.swift; sourceTree = "<group>"; };
 		717E10095CEFB522B9FA7C2A /* d-rubis-nuit.webp */ = {isa = PBXFileReference; path = "d-rubis-nuit.webp"; sourceTree = "<group>"; };
 		7343E9471127AFC6EB0FF3CA /* KyberNow.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = KyberNow.entitlements; sourceTree = "<group>"; };
 		739C1E1708819C32701F2AEC /* Pret.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pret.swift; sourceTree = "<group>"; };
@@ -836,6 +838,7 @@
 				DBAC0455487BDDFB25FBEB47 /* HorlogeRegles.swift */,
 				F0762ACB3E86A8DF354264FF /* Inactif.swift */,
 				0D291D05E4F4B62023317F93 /* InactifRegles.swift */,
+				7137FF3123DE9BDFF1718AE2 /* ManetteRegles.swift */,
 				2C79563648B61D2733437116 /* Parcours.swift */,
 				8AAF5E4FE06646169728C133 /* ParcoursDialogues.swift */,
 				194A55EF62AB94F7E59F225B /* ParcoursModel.swift */,
@@ -1219,6 +1222,7 @@
 				2C876AFF7B45789300963E0E /* KyberNowTokens.swift in Sources */,
 				75227C866A6518982A77082E /* Lend.swift in Sources */,
 				6571954B787635B3287AE649 /* LinkUI.swift in Sources */,
+				9AED550407D8C720415EEFC7 /* ManetteRegles.swift in Sources */,
 				50406270A670BB5C2BA37545 /* MenuBar.swift in Sources */,
 				73369CA48A1A5A22C82DFFCD /* Model.swift in Sources */,
 				52EE9AA7AF37743769EB7E41 /* Moment.swift in Sources */,

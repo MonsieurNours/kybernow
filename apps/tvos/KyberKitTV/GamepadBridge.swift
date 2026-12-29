@@ -1564,7 +1564,7 @@ public final class GamepadBridge: ObservableObject {
     }
 
     /// La manette à l'écran se présente comme une manette Xbox 360 filaire
-    /// (045E:028E), quel que soit le réglage « Manette vue par l'ordinateur ».
+    /// (045E:028E) ; avec « Manette vue par les jeux : DualSense », le cœur la présente comme les autres.
     private static func usbIDs(_ slot: Slot) -> (vendor: UInt16, product: UInt16)? {
         guard let c = slot.controller else { return (0x045E, 0x028E) }
         return usbIDs(c)

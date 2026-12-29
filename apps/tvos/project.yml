@@ -84,6 +84,8 @@ targets:
       # reconnexion), communes avec l'iPhone ; essais : apps/ios/tests/session-rules.
       - path: ../ios/KyberNowIOS/SessionRules.swift
       - path: ../macos/KyberNow/Model.swift
+      # Le choix « Manette vue par les jeux », gardé avec les réglages de l'ordinateur.
+      - path: ../macos/KyberNow/Cristal/ManetteRegles.swift
       # Jeux et apps d'un ordinateur (docs/titres.md).
       - path: ../macos/KyberNow/Cristal/Titles.swift
       - path: ../macos/KyberNow/Discovery.swift

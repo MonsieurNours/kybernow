@@ -103,6 +103,7 @@
 		B155FDF44F97218547919B63 /* AutoProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CD1BD29DC0FE276610E4B1 /* AutoProfile.swift */; };
 		B606DD6572DA515DD9B3A300 /* SignInTurn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FFB7D1D66B184FAE7062B40 /* SignInTurn.swift */; };
 		B919089FA82FE2DAD0A3D3FC /* AppSpace.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD716E0D8309DCB1AA4E9C8B /* AppSpace.swift */; };
+		B956C0049E50CD5A51CB040D /* ManetteRegles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 017C49EDBEAD78A9379AB01E /* ManetteRegles.swift */; };
 		B96BE33574AF78B3735C1016 /* libiconv.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 35E2162DA9EA9189EFA5F4A1 /* libiconv.tbd */; };
 		BA2E2F4A7D80F8CB7FA3E17A /* pyrowave_decoder.mm in Sources */ = {isa = PBXBuildFile; fileRef = 8620FA11AE8DFDA78C261DBA /* pyrowave_decoder.mm */; };
 		BC4ECC7D0BFB0206E7EDC270 /* AccountCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 250EA933B889CC56DE287CE4 /* AccountCore.swift */; };
@@ -186,6 +187,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		017C49EDBEAD78A9379AB01E /* ManetteRegles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManetteRegles.swift; sourceTree = "<group>"; };
 		0339810BB789E02E13966DEA /* KyberNow.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = KyberNow.xcframework; path = Vendor/KyberNow.xcframework; sourceTree = "<group>"; };
 		068D8A600E0E74D6C09073FD /* ConsoleClientCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleClientCore.swift; sourceTree = "<group>"; };
 		06F2FA219C2C78FC300186EC /* Titles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Titles.swift; sourceTree = "<group>"; };
@@ -381,6 +383,7 @@
 		2AA8ED691F0B4298E5815132 /* Cristal */ = {
 			isa = PBXGroup;
 			children = (
+				017C49EDBEAD78A9379AB01E /* ManetteRegles.swift */,
 				06F2FA219C2C78FC300186EC /* Titles.swift */,
 			);
 			name = Cristal;
@@ -793,6 +796,7 @@
 				D13262077E649595A39D82B3 /* Lend.swift in Sources */,
 				63925E12706E9601407337F1 /* LendViews.swift in Sources */,
 				62D55CC21A49D57DE1CBF8D3 /* LinkUI.swift in Sources */,
+				B956C0049E50CD5A51CB040D /* ManetteRegles.swift in Sources */,
 				9F9EA4BB5B137A5F4AF8485D /* Model.swift in Sources */,
 				9DDACBC5030D4B3D6219E1B7 /* Platform.swift in Sources */,
 				51B42E73AD0356BAF5E868E7 /* PlayStation.swift in Sources */,

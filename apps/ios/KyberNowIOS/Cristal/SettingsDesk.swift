@@ -5,6 +5,7 @@
 
 import AVFoundation
 import AVKit
+import Combine
 import GameController
 import KyberKit
 import Network
@@ -54,6 +55,8 @@ struct ComputerSettings: View {
     @State private var micDenied = false
     @State private var password = ""
     @State private var pads = 0
+    /// Ce que les jeux voient des manettes, si la session de cet ordinateur est ouverte.
+    @State private var reading: PadReading?
 
     private var tablet: Bool { DeviceDisplay.isPad }
 
@@ -72,6 +75,8 @@ struct ComputerSettings: View {
         .environment(\.rgAim, aim)
         .knTheme(host.crystal)
         .modifier(StationAsking(station: station))
+        .onReceive(app.session.flatMap { $0.host.id == hostID ? $0.$padReading.eraseToAnyPublisher() : nil } ?? Just(nil).eraseToAnyPublisher()) { reading = $0 }
+        .onAppear { if let s = app.session, s.host.id == hostID { s.readPads() } }
         .modifier(StationQuestion(host: host, store: store))
         .onAppear { if section == nil, let start { section = start.rawValue } }
         .onChange(of: section) { old, _ in if old != nil { aim = nil } }
@@ -150,6 +155,7 @@ struct ComputerSettings: View {
         }
         if let l = LastSessionSummary(host), let median = l.median { d.last = .init(when: l.when, median: median, p95: l.p95, chain: nil) }
         station.fill(&d, host, info, status, store: store, names: [UIDevice.current.name], live: app.session?.host.id == host.id)
+        d.padParts = (reading?.pads.first { !$0.told.isEmpty }?.told ?? []).compactMap { f in f.name.map { ($0, f.works) } }
         d.first = touch()
         d.autoKeyboard = prefs.autoKeyboard
         d.more = { more($0, host) }
