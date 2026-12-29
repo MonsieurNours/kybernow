@@ -5,6 +5,7 @@
 # tailles de texte d'accessibilité, en français et en anglais, par la vitrine.
 #
 #   run.sh <KyberNow.app (Debug, simulateur)> <simulateur iPhone> [dossier des photos]
+#   PLACES="744x1133 1133x744" run.sh <KyberNow.app> <simulateur iPad>      l'iPad mini
 #
 # Un simulateur suffit : la vitrine tient dans un coin de son écran (KYBERNOW_VITRINE_PLACE).
 set -euo pipefail

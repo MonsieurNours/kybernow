@@ -10,7 +10,7 @@ const ECRANS = (process.env.ECRANS || [
   ...tel('pret.ami.tel', 'ailleurs annule arrivee code coupure creneau demande fin hors invitation lanceur libre muet occupe off refus regarder rendu verrou'),
 ].join(' ')).split(' ')
 // Un nom d'ordinateur peut finir par « … ».
-const NOMS = /^(PC du bureau|Office PC|Desk PC|Study PC|Mac Studio|PC du salon|Living room PC|PC de montage|Editing PC)$/
+const NOMS = /^(Invité sur |Guest on )?(PC du bureau|Office PC|Desk PC|Study PC|Mac Studio|PC du salon|Living room PC|PC de montage|Editing PC)$/
 const attends = ms => new Promise(r => setTimeout(r, ms))
 let bad = 0, vus = 0, boutons = 0
 const absents = []

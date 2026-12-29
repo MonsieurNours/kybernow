@@ -355,7 +355,13 @@ struct KNText: View {
             Canvas(opaque: false, rendersAsynchronously: false) { ctx, size in
                 let l = KNTextLayout(text, style: s, width: size.width - 2 * KNTextSizing.bleed + 0.5, wrap: wrap, maxLines: maxLines)
                 #if DEBUG
-                if l.isCut { KNTextLayout.cuts.add(text.string) }
+                #if os(iOS)
+                // L'accueil caché derrière une session ou une page ne se lit pas.
+                let read = ctx.environment.knDefaultKeys
+                #else
+                let read = true
+                #endif
+                if l.isCut, read { KNTextLayout.cuts.add(text.string) }
                 #endif
                 let c = (color ?? kn.text).resolve(in: ctx.environment).cgColor
                 ctx.withCGContext { cg in

@@ -43,7 +43,7 @@ struct HomeLent: View {
                 if layout.form == .lying { LyingSwipe(board: board, app: app, place: layout.block(.lend)) }
                 TabletFrame(board: board, app: app, layout: layout)
             }
-            TouchLendColumn(facts: facts, layout: layout, frame: frame, above: layout.isPhone ? layout.origin.y + 100 * u : r.minY) { stage.homePlace($0) }
+            TouchLendColumn(facts: facts, layout: layout, frame: frame, above: layout.isPhone ? layout.origin.y + 100 * u : layout.form == .tabletUp ? layout.point(0, 120).y : r.minY) { stage.homePlace($0) }
         }
     }
 }

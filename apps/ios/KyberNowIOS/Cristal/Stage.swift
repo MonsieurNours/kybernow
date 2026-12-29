@@ -237,7 +237,7 @@ struct RootStage: View {
             .environment(\.knButtonWraps, layout.isPhone)
             .coordinateSpace(.named(KNStage.space))
             #if DEBUG
-            .modifier(VitrineTurned(on: app.vitrineTurned, size: full))
+            .modifier(VitrineTurned(on: app.vitrineTurned && TouchVitrine.size == nil, size: full))
             #endif
             .ignoresSafeArea()
         }
