@@ -545,6 +545,7 @@ internal fun capsuleText(c: Capsule): String = when (c) {
     Capsule.AutoTestLater -> stringResource(R.string.autotest_later)
     is Capsule.RecordingNotice -> c.text
     is Capsule.MicNotice -> c.text
+    is Capsule.PathNotice -> c.text
     is Capsule.PyroWaveFallback -> c.text
     is Capsule.DecoderFallback -> c.text
     is Capsule.PenNotice -> c.text

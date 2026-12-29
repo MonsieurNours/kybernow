@@ -79,6 +79,8 @@ data class HostSettings(
     /** « Ctrl agit comme ⌘ », face à une Station Mac seulement ; nul : jamais changé, allumé (`keymap::control_as_command` du cœur). */
     val ctrlCommand: Boolean? = null,
     val reconnect: Boolean = true,
+    /** « Connexion directe hors de chez vous » (docs/connexion-directe.md), sur cet appareil : éteinte au départ, elle montre l'adresse IP. */
+    val direct: Boolean = false,
     /** Transport de l'image : `auto` (celui du profil), `fast`, `reliable`. */
     val transport: String = "auto",
     /** Manette à l'écran (téléphone, tablette) : affichée ou non, retenu à chaque bascule de la barre. */
@@ -155,7 +157,7 @@ data class HostSettings(
         .put("codec", codec).put("mbps", mbps).put("audio", audio).put("xbox360", xbox360).put("padView", padView).put("combo", combo)
         .put("backOpensMenu", backOpensMenu).put("guide", guide).put("matchDisplay", matchDisplay)
         .put("gameMode", gameMode).put("mouse", mouse).put("directTouch", directTouch).put("autoKeyboard", autoKeyboard)
-        .put("clipboard", clipboard).put("camera1080", camera1080).put("cameraSeen", cameraSeen).put("ctrlCommand", ctrlCommand ?: JSONObject.NULL).put("reconnect", reconnect).put("transport", transport)
+        .put("clipboard", clipboard).put("camera1080", camera1080).put("cameraSeen", cameraSeen).put("ctrlCommand", ctrlCommand ?: JSONObject.NULL).put("reconnect", reconnect).put("direct", direct).put("transport", transport)
         .put("onScreenPad", onScreenPad).put("padLayout", padLayout).put("padSize", padSize)
         .put("padOpacity", padOpacity).put("padHaptics", padHaptics).put("hdr", hdr)
         .put("adaptive", adaptive).put("autoResult", autoResult ?: JSONObject.NULL)
@@ -191,6 +193,7 @@ data class HostSettings(
                 cameraSeen = o.optBoolean("cameraSeen", d.cameraSeen),
                 ctrlCommand = if (o.has("ctrlCommand") && !o.isNull("ctrlCommand")) o.optBoolean("ctrlCommand") else d.ctrlCommand,
                 reconnect = o.optBoolean("reconnect", d.reconnect),
+                direct = o.optBoolean("direct", d.direct),
                 // Jusqu'à la 0.4.x : `reliable`, le transport fiable forcé.
                 transport = o.optString("transport", "").ifEmpty { if (o.optBoolean("reliable")) "reliable" else d.transport },
                 // Absents des fichiers d'avant la manette à l'écran : ses valeurs par défaut.

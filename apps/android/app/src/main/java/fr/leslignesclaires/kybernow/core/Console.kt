@@ -30,6 +30,14 @@ data class HostInfo(
     /** Ce que « Prêter l'ordinateur… » peut faire (`lend` : Station 0.9.0 et suivantes, prêt activé dans Admin). */
     val lend: LendAvailable get() = LendAvailable.of(raw)
 
+    /**
+     * La connexion directe hors de chez soi (`direct`, docs/connexion-directe.md) : nul face à une Station d'avant, faux
+     * quand Admin ne l'autorise pas. Un prêt en cours ou un relais qui ne sait pas la faire n'est pas un refus d'Admin.
+     */
+    val directAllowed: Boolean? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        runCatching { JSONObject(raw).optJSONObject("direct") }.getOrNull()?.let { it.optBoolean("allowed") || it.optString("reason") in listOf("relay", "lent") }
+    }
+
     /** Ce que cet appareil peut faire sur l'ordinateur, par le chemin qui a donné cette réponse ; lu une fois. */
     val rights: ComputerRights by lazy(LazyThreadSafetyMode.PUBLICATION) { ComputerRights.of(this) }
 

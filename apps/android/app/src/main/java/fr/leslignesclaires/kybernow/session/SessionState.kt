@@ -165,6 +165,8 @@ sealed class Capsule {
      * l'utilisateur, ou, au toucher de « Micro » estompé, la raison du refus de l'ordinateur.
      */
     data class MicNotice(val text: String) : Capsule()
+    /** Le chemin de l'image a changé (connexion directe), le texte du cœur tel quel. */
+    data class PathNotice(val text: String) : Capsule()
     /** « KyberNow Link n'a pas accès au micro. Autorisez-le dans les Réglages. » (autorisation refusée). */
     data object MicNoAccess : Capsule()
     /** Le raccourci Ctrl+Alt+Maj+P : « Stylet : souris » / « Stylet : pression », le texte du cœur tel quel. */
@@ -266,6 +268,8 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
      * statistiques et celle de la « Dernière session ».
      */
     val route = MutableStateFlow<RouteInfo?>(null)
+    /** La connexion directe : son code et sa phrase, celle du cœur (`{n}` : l'ordinateur) ; nul sur le réseau, ou avec une Station d'avant. */
+    val direct = MutableStateFlow<Pair<Int, String>?>(null)
 
     // Caméra de l'appareil (docs/webcam.md).
     /** L'ordinateur propose la caméra pour cette image : « Caméra » dans la barre. */
@@ -588,6 +592,14 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
 
     override fun onRoute(json: String) {
         RouteInfo.parse(json)?.let { route.value = it }
+    }
+
+    override fun onDirect(state: Int, text: String) {
+        direct.value = state to text
+    }
+
+    override fun onDirectNotice(text: String) {
+        if (text.isNotBlank()) show(Capsule.PathNotice(text))
     }
 
     override fun onCameraOffer(offered: Boolean) {

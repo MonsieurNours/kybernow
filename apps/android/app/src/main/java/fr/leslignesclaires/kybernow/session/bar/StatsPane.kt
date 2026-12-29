@@ -68,9 +68,9 @@ internal fun StatsPane(ui: SessionUi) {
     val right = @Composable { Curves(ui, frame, ::n) }
     if (LocalTv.current) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(2f.em)) {
         // Une télé ne défile que par ses commandes : tout tient à l'écran, le bilan passe à gauche.
-        Column(Modifier.weight(1f)) { left(); Gap(1.2f); Pin(ui); Losses(ui, first) }
+        Column(Modifier.weight(1f)) { left(); Gap(1.2f); Pin(ui); DirectPath(ui); Losses(ui, first) }
         Box(Modifier.weight(1f)) { right() }
-    } else Column(Modifier.fillMaxWidth()) { left(); Gap(1.2f); Pin(ui); Gap(1.2f); right() }
+    } else Column(Modifier.fillMaxWidth()) { left(); Gap(1.2f); Pin(ui); DirectPath(ui); Gap(1.2f); right() }
 }
 
 /** Depuis le début de la session, et la part des images mesurées. */
@@ -85,6 +85,16 @@ private fun Losses(ui: SessionUi, sec: fr.leslignesclaires.kybernow.session.Seco
 private fun measured(s: fr.leslignesclaires.kybernow.session.Second) = (100 * s.measured / s.fps).coerceIn(0, 100)
 
 @Composable private fun Pin(ui: SessionUi) = Switch(texts().session("statistics.keepOnScreen"), ui.pinned) { ui.pinned = it }
+
+/** « Connexion directe », hors de chez soi, pour qui tient la session (docs/connexion-directe.md). */
+@Composable
+private fun DirectPath(ui: SessionUi) {
+    val route by ui.state.route.collectAsState()
+    val (state, text) = ui.state.direct.collectAsState().value ?: return
+    if (!fr.leslignesclaires.kybernow.ui.cristal.Available.directPath || ui.guest || ui.borrower || route?.viaRelay != true) return
+    // 1 : Admin ne l'autorise pas.
+    Switch(texts().settings("setting.directe.label"), ui.settings.direct && state != 1, text.replace("{n}", ui.hostName), enabled = state != 1) { on -> ui.actions.change { it.copy(direct = on) } }
+}
 
 /** Le plâtre pour l'ordinateur, le trait blanc pour le réseau, la teinte pour cet appareil ; un pointillé à la durée d'une image. */
 @Composable
