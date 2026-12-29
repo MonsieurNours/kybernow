@@ -259,6 +259,9 @@ fn un_autre_compte_windows() {
     let shown = with(|i| (i["state"] = Value::Null, i["silent"] = true.into(), i["locked"] = true.into()).0);
     assert_eq!(shown["panel"]["home"]["head"]["title"], "L’icône suit une autre session");
     assert!(!shown.to_string().contains("Admin ne répond pas"));
+    // Refusé depuis un instant seulement (Admin redémarre) : on n'accuse personne.
+    let starting = with(|i| (i["state"] = Value::Null, i["locked"] = true.into()).0);
+    assert!(!starting.to_string().contains("autre session"), "{starting}");
 }
 
 /// Sans WebView2 : le menu arrête un partage ; avec le panneau, il n'a pas à le faire.
