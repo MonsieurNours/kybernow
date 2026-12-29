@@ -16,7 +16,7 @@ Away from the computer's network, the picture goes through the relay today ([rel
 ## Decided
 
 - **Off by default**, with the sentence saying that the IP address becomes visible to the other device. Admin allows it or not.
-- **Guests always go through the relay**: a share, “Watch”, a friend borrowing the computer, a device added by an invitation, a browser.
+- **Guests always go through the relay**: a share, “Watch”, a friend borrowing the computer, a browser. A device added by an invitation may use it like any added device, if Admin allows it.
 - **No port opened on the router** (no UPnP, no NAT-PMP), **no outside service**, no extra port on the relay.
 - **Kyber is not modified**: no patch.
 
@@ -51,7 +51,7 @@ At 60 pictures per second, one arrives every 17 ms: 21 to 28 ms cannot be seen. 
 2. **IPv6.** A second socket, with the device's public address. Nothing to ask the relay.
 3. **The exchange.** The app gives its addresses to Admin (`POST /api/stream/direct`) over `admin_tls`: encrypted end to end, Admin's certificate pinned, the device's account checked. Admin answers with its own and a secret for this session. The relay carries this exchange without being able to read or change it.
 4. **The probes.** Both ends send each other small packets signed with that secret, at the same time: each one opens its router to the other. A probe from an unexpected port, but correctly signed, gives one more address to try.
-5. **The channel.** A pair of addresses that answers both ways gets `kn-direct/1`. The Station presents its usual identity, the one the app knows; the app, a key drawn for the session and announced in step 3.
+5. **The channel.** A pair of addresses that answers both ways gets `kn-direct/1`. The Station presents its usual identity, the one the app knows; the app proves that it holds the secret from step 3, with a proof valid for this TLS connection only.
 
 Limits: 8 addresses per side, one probe every 50 ms per address, 3 seconds in all. Then another try after 30 seconds, 2 minutes, then every 10 minutes; at once if either address changes.
 
@@ -99,7 +99,7 @@ Each end then moves what it sends to the direct path and marks the end on the re
 | `open_flow`, `to: "tunnel"` | app → relay → Station | service flow: echoes through the relay and end mark; Admin answers, nothing reaches Kyber |
 | `access_check` | relay → Station | `account`, or all: a right or an account has changed |
 | `GET /api/stream/info`, `direct` | Station → app | `{"allowed": bool, "reason": null\|"off"\|"guest"\|"relay"}` |
-| `POST /api/stream/direct` | app → Station, over `admin_tls` | `v`, `key` (fingerprint of the app's key), `addresses`; answer: `id`, `secret`, `addresses`, `expires` |
+| `POST /api/stream/direct` | app → Station, over `admin_tls` | `v`, `addresses`; answer: `id`, `secret`, `addresses`, `expires` |
 | `DELETE /api/stream/direct` | app → Station | the session goes back to the relay |
 
 Settings: `[relay] direct` in `kyber-admin.toml`, `PUT /api/relay {"direct"}`, and `PUT /api/computer/away {"direct"}` for a trusted device ([droits.en.md](droits.en.md)).
@@ -118,9 +118,9 @@ A relay hosted by someone can do it as soon as it is updated, on the same UDP po
 
 ## Security
 
-- **Encryption**: the picture stays encrypted by Kyber end to end, as today. `kn-direct/1` adds TLS 1.3, each end checking the other's key.
-- **Who may use it**: only a device whose session is already authorised to reach Kyber (`grant_device`), and which was not added by an invitation. Never a guest, a friend or a browser. Admin checks again on request and at each sign of life.
-- **What the channel carries**: this session's flows to Kyber, and Admin with the same guard as through the relay. Not the rest of the network, not the consoles.
+- **Encryption**: the picture stays encrypted by Kyber end to end, as today. `kn-direct/1` adds TLS 1.3: the app checks the Station's identity, the Station checks the app's proof.
+- **Who may use it**: only a device whose session is already authorised to reach Kyber (`grant_device`), including a still-open invitation. Never a guest, a friend or a browser. Admin checks again on request and at each sign of life.
+- **What the channel carries**: this session's flows to Kyber, those to the PlayStation consoles the Station already allows through the relay, and Admin with the same guard. Not the rest of the network.
 - **End of access**: device removed, account blocked in Admin, session ended, “Access away from home” turned off, computer lent: all already go through `revoke_where`, which closes the flow and therefore both paths, at once. If a right or an account changes on the relay, the relay warns the Station (`access_check`): the direct path closes at once and only reopens with a fresh token.
 - **Silent Station**: outside a search in progress, its socket answers no one but the relay. During the search, a packet without a valid signature is dropped without an answer, and QUIC is only open to an address already proven.
 - **Accepted addresses**: public only. Never a local, private, broadcast or reserved address: the app cannot make the Station write to its own network.
@@ -147,13 +147,16 @@ Those of the mockups ([REGLAGES.md](refonte-0.90/REGLAGES.md), [SESSION.md](refo
 - No notice for a search or a failure: the session is fine, there is nothing to say.
 - In the core, `RouteTransport` gains `direct_away` (“Direct connection”, code 3 of the bridges). `direct` remains the local network: automatic bitrate, PyroWave and the Auto profile still tell “at home” from “away from home”.
 
+## PlayStation consoles
+
+A game reached through a Station takes the direct connection too: its packets already go through the same tunnel flows. The authorisation remains that of the consoles (`grant_console`), separate from Kyber's: one can end without the other, and a device added by an invitation still has no access to them. The channel closes when neither is left. Opening the console session, over TCP, stays on the relay.
+
 ## Web client
 
-**No, it stays on the relay.** A page can neither share the tunnel's socket nor send the probes. WebTransport, which Kyber can serve, needs a Station reachable from the internet, so an open port. That leaves WebRTC, which can cross routers: it would have to be added to the Station next to Kyber, for a second picture path. To be studied separately, not in 0.90.
+**Away from home, it stays on the relay.** On the computer's network, it already reaches it without one. A page can neither share the tunnel's socket nor send the probes. WebTransport, which Kyber can serve, needs a Station reachable from the internet, so an open port. That leaves WebRTC, which can cross routers: it would have to be added to the Station next to Kyber, for a second picture path. To be studied separately, not in 0.90.
 
 ## What is not in it
 
-- PlayStation consoles reached through a Station: through the relay.
 - Kyber's TCP control (`kyber_tcp`): through the relay. Picture, sound, keyboard, mouse and controllers take the direct path.
 - Returning to the local network mid-session, when coming home: at the next connection.
 

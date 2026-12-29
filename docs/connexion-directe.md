@@ -16,7 +16,7 @@ Hors du réseau de l'ordinateur, l'image passe aujourd'hui par le relais ([relai
 ## Décidé
 
 - **Éteinte d'office**, avec la phrase qui dit que l'adresse IP devient visible par l'autre appareil. Admin autorise ou non.
-- **Les invités passent toujours par le relais** : partage, « Regarder », ami d'un prêt, appareil ajouté par une invitation, navigateur.
+- **Les invités passent toujours par le relais** : partage, « Regarder », ami d'un prêt, navigateur. Un appareil ajouté par une invitation, lui, y a droit comme un appareil ajouté, si Admin l'autorise.
 - **Aucun port ouvert sur la box** (ni UPnP, ni NAT-PMP), **aucun service extérieur**, aucun port de plus au relais.
 - **Kyber n'est pas modifié** : aucun correctif.
 
@@ -51,7 +51,7 @@ Mesuré le 29/12/2026 en boucle locale, avec des retards simulés : QUIC réglé
 2. **IPv6.** Un second socket, avec l'adresse publique de l'appareil. Rien à demander au relais.
 3. **L'échange.** L'app donne ses adresses à Admin (`POST /api/stream/direct`) par `admin_tls` : chiffré de bout en bout, certificat d'Admin épinglé, compte de l'appareil vérifié. Admin répond avec les siennes et un secret pour cette session. Le relais transporte cet échange sans pouvoir le lire ni le changer.
 4. **Les sondes.** Les deux bouts s'envoient de petits paquets signés avec ce secret, en même temps : chacun ouvre ainsi sa box à l'autre. Une sonde venue d'un port inattendu, mais bien signée, donne une adresse de plus à essayer.
-5. **Le canal.** Une paire d'adresses qui répond dans les deux sens reçoit `kn-direct/1`. La Station y présente son identité de toujours, celle que l'app connaît ; l'app, une clé tirée pour la session et annoncée à l'étape 3.
+5. **Le canal.** Une paire d'adresses qui répond dans les deux sens reçoit `kn-direct/1`. La Station y présente son identité de toujours, celle que l'app connaît ; l'app prouve qu'elle tient le secret de l'étape 3, par une preuve qui ne vaut que pour cette connexion TLS.
 
 Bornes : 8 adresses par côté, une sonde toutes les 50 ms et par adresse, 3 secondes en tout. Ensuite, nouvel essai après 30 secondes, 2 minutes, puis toutes les 10 minutes ; tout de suite si l'adresse d'un des deux change.
 
@@ -99,7 +99,7 @@ Chaque bout passe alors ses envois sur le direct et marque la fin sur le relais.
 | `open_flow`, `to: "tunnel"` | app → relais → Station | flux de service : échos par le relais et marque de fin ; Admin y répond, rien n'atteint Kyber |
 | `access_check` | relais → Station | `account`, ou tous : un droit ou un compte a changé |
 | `GET /api/stream/info`, `direct` | Station → app | `{"allowed": bool, "reason": null\|"off"\|"guest"\|"relay"}` |
-| `POST /api/stream/direct` | app → Station, par `admin_tls` | `v`, `key` (empreinte de la clé de l'app), `addresses` ; réponse : `id`, `secret`, `addresses`, `expires` |
+| `POST /api/stream/direct` | app → Station, par `admin_tls` | `v`, `addresses` ; réponse : `id`, `secret`, `addresses`, `expires` |
 | `DELETE /api/stream/direct` | app → Station | la session revient sur le relais |
 
 Réglages : `[relay] direct` dans `kyber-admin.toml`, `PUT /api/relay {"direct"}`, et `PUT /api/computer/away {"direct"}` pour un appareil de confiance ([droits.md](droits.md)).
@@ -118,9 +118,9 @@ Un relais hébergé chez quelqu'un sait le faire dès sa mise à jour, sur le m�
 
 ## Sécurité
 
-- **Chiffrement** : l'image reste chiffrée par Kyber de bout en bout, comme aujourd'hui. `kn-direct/1` ajoute TLS 1.3, chaque bout vérifiant la clé de l'autre.
-- **Qui y a droit** : seulement un appareil dont la session est déjà autorisée à joindre Kyber (`grant_device`), et qui n'a pas été ajouté par une invitation. Jamais un invité, un ami ni un navigateur. Admin revérifie à la demande et à chaque signe de vie.
-- **Ce que porte le canal** : les flux vers Kyber de cette session, et Admin avec la même garde que par le relais. Pas le reste du réseau, pas les consoles.
+- **Chiffrement** : l'image reste chiffrée par Kyber de bout en bout, comme aujourd'hui. `kn-direct/1` ajoute TLS 1.3 : l'app vérifie l'identité de la Station, la Station la preuve de l'app.
+- **Qui y a droit** : seulement un appareil dont la session est déjà autorisée à joindre Kyber (`grant_device`), invitation encore ouverte comprise. Jamais un invité, un ami ni un navigateur. Admin revérifie à la demande et à chaque signe de vie.
+- **Ce que porte le canal** : les flux vers Kyber de cette session, ceux vers les consoles PlayStation que la Station permet déjà par le relais, et Admin avec la même garde. Pas le reste du réseau.
 - **Fin de l'accès** : appareil retiré, compte bloqué dans Admin, session finie, « Accès hors de chez vous » coupé, prêt : tous passent déjà par `revoke_where`, qui ferme le flux et donc les deux chemins, tout de suite. Si un droit ou un compte change au relais, celui-ci prévient la Station (`access_check`) : le direct se ferme aussitôt et ne rouvre qu'avec un jeton neuf.
 - **Station muette** : hors d'une recherche en cours, son socket ne répond à personne d'autre que le relais. Pendant la recherche, un paquet sans signature valable est jeté sans réponse, et QUIC n'est ouvert qu'à une adresse déjà prouvée.
 - **Adresses acceptées** : publiques seulement. Jamais une adresse locale, privée, de diffusion ou réservée : l'app ne peut pas faire écrire la Station sur son propre réseau.
@@ -147,13 +147,16 @@ Ceux des maquettes ([REGLAGES.md](refonte-0.90/REGLAGES.md), [SESSION.md](refont
 - Pas d'avis de recherche ni d'échec : la session va bien, il n'y a rien à dire.
 - Dans le cœur, `RouteTransport` gagne `direct_away` (« Connexion directe », code 3 des ponts). `direct` reste le réseau local : le débit automatique, PyroWave et le profil Auto distinguent toujours « chez vous » et « hors de chez vous ».
 
+## Consoles PlayStation
+
+Une partie jointe par une Station prend aussi la connexion directe : ses paquets passent déjà par les mêmes flux du tunnel. L'autorisation reste celle des consoles (`grant_console`), à part de Kyber : l'une peut tomber sans l'autre, et un appareil ajouté par une invitation n'y a toujours pas accès. Le canal se ferme quand il ne reste aucune des deux. La session d'ouverture de la console, en TCP, reste sur le relais.
+
 ## Client web
 
-**Non, il reste sur le relais.** Une page ne peut ni partager le socket du tunnel, ni envoyer les sondes. WebTransport, que Kyber sait servir, demande une Station joignable depuis Internet, donc un port ouvert. Reste WebRTC, qui sait traverser les box : il faudrait l'ajouter à la Station à côté de Kyber, pour un second chemin d'image. À étudier à part, pas dans la 0.90.
+**Hors de chez vous, il reste sur le relais.** Sur le réseau de l'ordinateur, il le joint déjà sans relais. Une page ne peut ni partager le socket du tunnel, ni envoyer les sondes. WebTransport, que Kyber sait servir, demande une Station joignable depuis Internet, donc un port ouvert. Reste WebRTC, qui sait traverser les box : il faudrait l'ajouter à la Station à côté de Kyber, pour un second chemin d'image. À étudier à part, pas dans la 0.90.
 
 ## Ce qui n'y est pas
 
-- Les consoles PlayStation jointes par une Station : par le relais.
 - Le contrôle de Kyber en TCP (`kyber_tcp`) : par le relais. L'image, le son, le clavier, la souris et les manettes passent par le direct.
 - Retrouver le réseau local en pleine session, en rentrant chez soi : à la connexion suivante.
 

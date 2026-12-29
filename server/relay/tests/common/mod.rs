@@ -18,6 +18,7 @@ use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use kybernow_relay::config::Config;
 use kybernow_relay::{Relay, start};
+use kybernow_tunnel::direct::{Net, SystemNet};
 use kybernow_tunnel::station::{Agent, AgentConfig, Incoming};
 use kybernow_tunnel::{ConsoleTarget, RelayAddr, StationIdentity, StreamHeader, StreamKind, id};
 use rustls::RootCertStore;
@@ -87,11 +88,15 @@ pub struct Policy {
     /// Sert les flux `browser_tls` (Admin 0.11.8), avec un certificat pour
     /// `<id>.station.share.test` signé par une autorité à elle (`FakeStation::station_roots`).
     pub browser_tls: bool,
+    /// Le réseau de la Station (essais de la connexion directe : simulé).
+    pub net: Arc<dyn Net>,
+    /// Où vont les paquets de Kyber (`None` : l'écho).
+    pub kyber: Option<SocketAddr>,
 }
 
 impl Default for Policy {
     fn default() -> Self {
-        Policy { flows: true, kyber_tcp: true, wait_status: 200, browser_tls: false }
+        Policy { flows: true, kyber_tcp: true, wait_status: 200, browser_tls: false, net: SystemNet::shared(), kyber: None }
     }
 }
 
@@ -220,6 +225,7 @@ pub fn fake_station_with(identity: Arc<StationIdentity>, relay: RelayAddr, roots
         roots: Some(roots),
         force_tcp,
         browser_tls: policy.browser_tls,
+        net: policy.net.clone(),
     });
     // Le certificat de bout en bout : `<id>.station.share.test`, d'une autorité que le relais ignore.
     let (station_roots, e2e) = {
@@ -331,14 +337,14 @@ pub fn fake_station_with(identity: Arc<StationIdentity>, relay: RelayAddr, roots
                             req.accept("127.0.0.1:0".parse().unwrap(), udp_echo_addr).unwrap();
                         }
                     } else if policy.flows {
-                        req.accept("127.0.0.1:0".parse().unwrap(), udp_echo_addr).unwrap();
+                        req.accept("127.0.0.1:0".parse().unwrap(), policy.kyber.unwrap_or(udp_echo_addr)).unwrap();
                     } else {
                         req.refuse("not_authorized");
                     }
                 }
                 Incoming::ClientGone { .. } => {}
                 Incoming::Attached(a) => got_attached.lock().unwrap().push(*a),
-                Incoming::ScreenCheck { .. } => {}
+                Incoming::ScreenCheck { .. } | Incoming::AccessCheck { .. } => {}
                 Incoming::Detached => {
                     got_detached.fetch_add(1, Ordering::Relaxed);
                 }

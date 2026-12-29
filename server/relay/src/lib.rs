@@ -29,7 +29,7 @@ pub mod textes;
 pub mod ui;
 #[cfg(all(test, feature = "vitrine"))]
 mod vitrine;
-mod quic;
+pub mod quic;
 mod tcp;
 pub mod web;
 

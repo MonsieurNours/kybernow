@@ -24,9 +24,13 @@ use tokio::time::timeout;
 use crate::addr::RelayAddr;
 use crate::error::TunnelError;
 use crate::dial::{DialConfig, DialError, Pinger, QUIC_RETRY_EVERY, Session, backoff, dial, dial_quic_only};
+use crate::direct::host::{self, Host, OFFER_EVERY, Slot};
+use crate::direct::link::{Ends, SERVICE, Way};
+use crate::direct::probe::{Search, Searches};
+use crate::direct::{Ask, DirectError, MAX_ADDRESSES, Net, Offer, Port, SEARCH, SECRET_LIFE, VERSION, public};
 use crate::frame::read_msg;
 use crate::identity::StationIdentity;
-use crate::msg::{PersonWithRight, ScreenAnswer, ScreenAsk, ScreenStatus, Attached, ConsoleTarget, ErrorCode, ErrorMsg, Hello, Msg, Role, StreamHeader};
+use crate::msg::{To, PersonWithRight, ScreenAnswer, ScreenAsk, ScreenStatus, Attached, ConsoleTarget, ErrorCode, ErrorMsg, Hello, Msg, Role, StreamHeader};
 use crate::quic::STATION_KEEP_ALIVE;
 use crate::transport::{AbortOnDrop, ActiveCounter, ActiveGuard, Conn, MediaReceiver, MediaSender, RelayStream, Transport};
 
@@ -52,6 +56,8 @@ pub struct AgentConfig {
     /// La Station sert les flux `browser_tls` (Admin 0.11.8, docs/relais.md, « Navigateur chiffré de
     /// bout en bout ») : dit au relais dans `hello`.
     pub browser_tls: bool,
+    /// D'où viennent les sockets (essais : un réseau simulé).
+    pub net: Arc<dyn Net>,
 }
 
 /// Ce que la Station dit d'Admin au relais (`hello`, `admin_status`).
@@ -117,6 +123,9 @@ pub enum Incoming {
     Detached,
     /// Les sessions d'écran de ce compte (`None` : toutes) sont à redemander tout de suite.
     ScreenCheck { account: Option<String> },
+    /// Un droit ou un compte a changé (`None` : tous) : la connexion directe
+    /// de ce compte est à refermer (docs/connexion-directe.md).
+    AccessCheck { account: Option<String> },
 }
 
 impl fmt::Debug for Incoming {
@@ -128,6 +137,7 @@ impl fmt::Debug for Incoming {
             Incoming::Attached(a) => write!(f, "Attached({} chez {})", a.owner.id, a.relay),
             Incoming::Detached => write!(f, "Detached"),
             Incoming::ScreenCheck { .. } => write!(f, "ScreenCheck"),
+            Incoming::AccessCheck { .. } => write!(f, "AccessCheck"),
         }
     }
 }
@@ -139,6 +149,10 @@ struct Live {
     transport: Transport,
     next_req: AtomicU32,
     pending: Mutex<HashMap<u32, oneshot::Sender<Msg>>>,
+    /// Le socket de cette connexion (QUIC), que le direct partage.
+    port: Option<Port>,
+    /// L'adresse que le relais nous voit.
+    observed: watch::Sender<Option<SocketAddr>>,
 }
 
 type FlowKey = (String, u32);
@@ -159,13 +173,18 @@ struct FlowSock {
 struct StationFlows {
     by_key: HashMap<FlowKey, FlowSock>,
     by_relay: HashMap<u64, FlowKey>,
+    /// Flux de service de chaque client, chez le relais (clé [`SERVICE`]).
+    service: HashMap<String, u64>,
 }
 
 impl StationFlows {
     fn orphan(&mut self, relay_flow: u64) {
-        if let Some(key) = self.by_relay.remove(&relay_flow)
-            && let Some(s) = self.by_key.get_mut(&key)
-        {
+        if let Some(key) = self.by_relay.remove(&relay_flow) {
+            if key.1 == SERVICE {
+                self.service.remove(&key.0);
+                return;
+            }
+            let Some(s) = self.by_key.get_mut(&key) else { return };
             s.relay_flow.store(0, Ordering::Relaxed);
             s.orphan_since = Some(Instant::now());
         }
@@ -173,6 +192,7 @@ impl StationFlows {
 
     fn orphan_all(&mut self) {
         self.by_relay.clear();
+        self.service.clear();
         for s in self.by_key.values_mut() {
             s.relay_flow.store(0, Ordering::Relaxed);
             s.orphan_since.get_or_insert_with(Instant::now);
@@ -192,9 +212,127 @@ struct AgentShared {
     admin: Mutex<AdminInfo>,
     /// La zone annoncée par le relais (`tls_zone`) sur la connexion en cours.
     tls_zone: watch::Sender<Option<String>>,
+    /// La place du canal direct de chaque client.
+    slots: Mutex<HashMap<String, Arc<Slot>>>,
+    searches: Arc<Searches>,
+    /// Le socket IPv6, ouvert à la première offre.
+    v6: Mutex<Option<(Port, AbortOnDrop)>>,
+    /// La configuration de `kn-direct/1`, à la première offre.
+    direct_cfg: std::sync::OnceLock<Option<quinn::ServerConfig>>,
+}
+
+/// Un client de la Station, vu de son canal direct.
+struct ClientEnds {
+    shared: Weak<AgentShared>,
+    client: String,
+}
+
+impl Ends for ClientEnds {
+    fn relay(&self, key: u32, payload: &[u8]) {
+        let Some(shared) = self.shared.upgrade() else { return };
+        let Some(live) = shared.current() else { return };
+        let flow = {
+            let flows = shared.flows.lock().unwrap();
+            if key == SERVICE {
+                flows.service.get(&self.client).copied()
+            } else {
+                flows.by_key.get(&(self.client.clone(), key)).map(|s| s.relay_flow.load(Ordering::Relaxed)).filter(|f| *f != 0)
+            }
+        };
+        if let Some(flow) = flow {
+            live.media.send(flow, payload);
+        }
+    }
+
+    fn deliver(&self, key: u32, payload: bytes::Bytes) {
+        let Some(shared) = self.shared.upgrade() else { return };
+        let socket = shared.flows.lock().unwrap().by_key.get(&(self.client.clone(), key)).map(|s| s.socket.clone());
+        if let Some(s) = socket {
+            let _ = s.try_send(&payload);
+        }
+    }
+}
+
+struct DirectHost(Weak<AgentShared>);
+
+impl Host for DirectHost {
+    fn claim(&self, search: &Arc<Search>) -> Option<(String, Arc<Slot>)> {
+        let shared = self.0.upgrade()?;
+        // Une seule fois, et seulement la dernière recherche de ce client : un
+        // accès retiré entre-temps l'a déjà ôtée.
+        shared.searches.remove(&search.id)?;
+        if search.started.elapsed() > SECRET_LIFE {
+            return None;
+        }
+        let slots = shared.slots.lock().unwrap();
+        slots
+            .iter()
+            .find(|(_, s)| s.search.lock().unwrap().as_ref().is_some_and(|mine| Arc::ptr_eq(mine, search)))
+            .map(|(c, s)| (c.clone(), s.clone()))
+    }
+
+    fn ends(&self, client: &str) -> Arc<dyn Ends> {
+        Arc::new(ClientEnds { shared: self.0.clone(), client: client.into() })
+    }
+
+    fn admin(&self, client: &str, from: SocketAddr, stream: RelayStream) {
+        let Some(shared) = self.0.upgrade() else { return };
+        let header = StreamHeader::new(crate::msg::StreamKind::AdminTls, client, from.ip(), None);
+        let stream = stream.counted(&shared.active);
+        let _ = shared.incoming.try_send(Incoming::Stream { header, stream });
+    }
 }
 
 impl AgentShared {
+    fn slot(&self, client: &str) -> Arc<Slot> {
+        self.slots.lock().unwrap().entry(client.to_string()).or_default().clone()
+    }
+
+    fn link(&self, client: &str) -> Option<Arc<crate::direct::link::Link>> {
+        let slot = self.slots.lock().unwrap().get(client).cloned();
+        slot.and_then(|s| s.link())
+    }
+
+    fn close_direct(&self, client: &str) {
+        let slot = self.slots.lock().unwrap().get(client).cloned();
+        if let Some(slot) = slot {
+            self.close_slot(&slot);
+        }
+    }
+
+    fn close_all_direct(&self) {
+        let slots: Vec<Arc<Slot>> = self.slots.lock().unwrap().values().cloned().collect();
+        for slot in slots {
+            self.close_slot(&slot);
+        }
+    }
+
+    fn close_slot(&self, slot: &Slot) {
+        // La recherche d'abord : une connexion qui arrive à l'instant ne la trouve plus.
+        if let Some(search) = slot.search.lock().unwrap().take() {
+            self.searches.remove(&search.id);
+            search.finish(None);
+        }
+        slot.close();
+    }
+
+    /// Le socket IPv6 et son adresse publique, si l'appareil en a une.
+    fn v6_port(self: &Arc<Self>, main_v6: bool) -> Option<(Port, SocketAddr)> {
+        if main_v6 {
+            return None;
+        }
+        let ip = self.cfg.net.own_v6()?;
+        let mut slot = self.v6.lock().unwrap();
+        if slot.is_none() {
+            let port = Port::open(&*self.cfg.net, true).ok()?;
+            let door = tokio::spawn(host::accept(port.clone(), self.searches.clone(), Arc::new(DirectHost(Arc::downgrade(self)))));
+            *slot = Some((port, AbortOnDrop(door)));
+        }
+        let port = slot.as_ref()?.0.clone();
+        let local = port.local_port()?;
+        Some((port, (ip, local).into()))
+    }
+
     fn current(&self) -> Option<Arc<Live>> {
         self.live.borrow().clone()
     }
@@ -261,7 +399,7 @@ impl FlowRequest {
                 }
             };
             let relay_flow = Arc::new(AtomicU64::new(self.flow));
-            let reader = tokio::spawn(flow_reader(socket.clone(), relay_flow.clone(), self.shared.live.subscribe()));
+            let reader = tokio::spawn(flow_reader(socket.clone(), relay_flow.clone(), self.shared.live.subscribe(), self.shared.slot(&self.client), self.key));
             if let Some(old) = flows.by_key.insert(
                 key.clone(),
                 FlowSock {
@@ -304,7 +442,7 @@ impl Drop for FlowRequest {
     }
 }
 
-async fn flow_reader(socket: Arc<UdpSocket>, relay_flow: Arc<AtomicU64>, live: watch::Receiver<Option<Arc<Live>>>) {
+async fn flow_reader(socket: Arc<UdpSocket>, relay_flow: Arc<AtomicU64>, live: watch::Receiver<Option<Arc<Live>>>, slot: Arc<Slot>, key: u32) {
     let mut buf = vec![0u8; 65_536];
     loop {
         let Ok(n) = socket.recv(&mut buf).await else {
@@ -312,6 +450,11 @@ async fn flow_reader(socket: Arc<UdpSocket>, relay_flow: Arc<AtomicU64>, live: w
             tokio::time::sleep(Duration::from_millis(50)).await;
             continue;
         };
+        if let Some(link) = slot.link()
+            && !link.send(key, &buf[..n])
+        {
+            continue;
+        }
         let flow = relay_flow.load(Ordering::Relaxed);
         if flow == 0 {
             continue;
@@ -363,6 +506,10 @@ impl Agent {
             active: ActiveCounter::default(),
             admin: Mutex::new(AdminInfo::default()),
             tls_zone: watch::channel(None).0,
+            slots: Mutex::default(),
+            searches: Arc::default(),
+            v6: Mutex::default(),
+            direct_cfg: std::sync::OnceLock::new(),
         });
         let task = tokio::spawn(run(shared.clone()));
         let gc = tokio::spawn(collect_sockets(Arc::downgrade(&shared)));
@@ -562,8 +709,9 @@ impl Agent {
         self.shared.codes.lock().unwrap().iter().cloned().collect()
     }
 
-    /// Ferme les flux UDP de ce client (autorisation retirée).
+    /// Ferme les flux UDP de ce client (autorisation retirée), et son canal direct.
     pub fn close_client(&self, client: &str) {
+        self.shared.close_direct(client);
         self.close_where(client, |_| true);
     }
 
@@ -590,9 +738,93 @@ impl Agent {
         }
     }
 
+    // --- Connexion directe (docs/connexion-directe.md) ---
+
+    /// Le relais nous dit-il notre adresse (0.90, joint en QUIC) ?
+    pub fn direct_ready(&self) -> bool {
+        self.shared.current().is_some_and(|l| l.observed.borrow().is_some())
+    }
+
+    /// L'offre pour ce client, qu'Admin vient d'autoriser : nos adresses et un
+    /// secret, à lui rendre par `admin_tls`. Les sondes partent aussitôt.
+    pub fn direct_offer(&self, client: &str, ask: &Ask) -> Result<Offer, DirectError> {
+        let shared = &self.shared;
+        if ask.v != VERSION || ask.addresses.len() > MAX_ADDRESSES {
+            return Err(DirectError::Refused);
+        }
+        let live = shared.current().ok_or(DirectError::Closed)?;
+        let main = live.port.clone().ok_or(DirectError::NoAddress)?;
+        let seen = (*live.observed.borrow()).ok_or(DirectError::NoAddress)?;
+        let slot = shared.slot(client);
+        {
+            let mut last = slot.last_offer.lock().unwrap();
+            if last.is_some_and(|t| t.elapsed() < OFFER_EVERY) {
+                return Err(DirectError::Refused);
+            }
+            *last = Some(Instant::now());
+        }
+        let cfg = shared.direct_cfg.get_or_init(|| host::server_config(&shared.cfg.identity).ok()).clone().ok_or(DirectError::Closed)?;
+        let v6 = shared.v6_port(main.v6);
+        let ports: Vec<Port> = std::iter::once(main).chain(v6.as_ref().map(|(p, _)| p.clone())).collect();
+        let addresses: Vec<SocketAddr> = std::iter::once(seen).chain(v6.map(|(_, a)| a)).filter_map(public).collect();
+        // Le même réseau, vu de dehors : la box ne se joint pas elle-même.
+        let theirs: Vec<SocketAddr> = ask.addresses.iter().copied().filter(|a| seen.ip().is_ipv6() || a.ip() != seen.ip()).collect();
+        let search = Search::fresh(true, ports.clone(), &theirs);
+        if addresses.is_empty() || !search.has_targets() {
+            return Err(DirectError::NoAddress);
+        }
+        for p in &ports {
+            shared.searches.listen(p);
+            p.endpoint.set_server_config(Some(cfg.clone()));
+        }
+        shared.searches.add(search.clone());
+        if let Some(old) = slot.search.lock().unwrap().replace(search.clone()) {
+            shared.searches.remove(&old.id);
+            old.finish(None);
+        }
+        let offer = Offer {
+            v: VERSION,
+            id: crate::id::hex(&search.id),
+            secret: crate::id::hex(&search.secret),
+            addresses,
+            expires: SECRET_LIFE.as_secs(),
+        };
+        let weak = Arc::downgrade(shared);
+        tokio::spawn(async move {
+            search.clone().run(SEARCH + Duration::from_secs(1)).await;
+            tokio::time::sleep(SECRET_LIFE.saturating_sub(search.started.elapsed())).await;
+            // Pas servie : elle ne vaut plus.
+            if let Some(shared) = weak.upgrade()
+                && shared.searches.remove(&search.id).is_some()
+            {
+                search.finish(None);
+            }
+        });
+        Ok(offer)
+    }
+
+    /// Ferme le canal direct de ce client, et sa recherche en cours : accès
+    /// retiré, session finie, réglage coupé. Ce que Kyber envoie encore repart
+    /// par le relais, s'il est toujours permis.
+    pub fn direct_close(&self, client: &str) {
+        self.shared.close_direct(client);
+    }
+
+    /// Ferme tous les canaux directs (réglage coupé).
+    pub fn direct_close_all(&self) {
+        self.shared.close_all_direct();
+    }
+
+    /// Les clients dont l'image passe en direct en ce moment.
+    pub fn direct_clients(&self) -> Vec<String> {
+        let slots = self.shared.slots.lock().unwrap();
+        slots.iter().filter(|(_, s)| s.link().is_some_and(|l| matches!(l.way(), Way::Direct | Way::Doubt))).map(|(c, _)| c.clone()).collect()
+    }
+
     /// Arrête l'agent tout de suite.
     pub fn stop(&self) {
         self.task.0.abort();
+        self.shared.close_all_direct();
         if let Some(l) = self.shared.live.send_replace(None) {
             l.conn.close("arrêt");
         }
@@ -612,7 +844,17 @@ async fn collect_sockets(shared: Weak<AgentShared>) {
     loop {
         tick.tick().await;
         let Some(shared) = shared.upgrade() else { return };
-        shared.flows.lock().unwrap().by_key.retain(|_, s| s.orphan_since.is_none_or(|t| t.elapsed() < FLOW_SOCKET_KEEP));
+        let slots: HashMap<String, Arc<Slot>> = shared.slots.lock().unwrap().clone();
+        let direct = |client: &str| slots.get(client).and_then(|s| s.link()).is_some_and(|l| l.in_use());
+        // Le relais parti, un flux que le direct porte vit encore.
+        let kept: BTreeSet<String> = {
+            let mut flows = shared.flows.lock().unwrap();
+            flows.by_key.retain(|(c, _), s| s.orphan_since.is_none_or(|t| t.elapsed() < FLOW_SOCKET_KEEP) || direct(c));
+            flows.by_key.keys().map(|(c, _)| c.clone()).collect()
+        };
+        shared.slots.lock().unwrap().retain(|c, s| {
+            kept.contains(c) || s.link().is_some() || s.last_offer.lock().unwrap().is_some_and(|t| t.elapsed() < SECRET_LIFE)
+        });
     }
 }
 
@@ -639,9 +881,11 @@ fn dial_config(shared: &AgentShared) -> DialConfig {
             tls_ready: admin.tls_ready,
             device: None,
             share_code: None,
+            observe: true,
         },
         with_media: true,
         force_tcp: shared.cfg.force_tcp,
+        net: shared.cfg.net.clone(),
     }
 }
 
@@ -700,7 +944,7 @@ async fn run(shared: Arc<AgentShared>) {
 }
 
 async fn serve(shared: &Arc<AgentShared>, session: Session) -> End {
-    let Session { conn, ctl_tx, mut ctl_rx, media, welcome, transport, _endpoint, _writer } = session;
+    let Session { conn, ctl_tx, mut ctl_rx, media, welcome, transport, port, _writer } = session;
     let Some((media_tx, media_rx)) = media else { return End::Lost };
     // Les codes que le relais n'a pas gardés pendant la coupure sont perdus :
     // Admin en réserve un autre quand l'état repasse à « joint ».
@@ -715,6 +959,8 @@ async fn serve(shared: &Arc<AgentShared>, session: Session) -> End {
         transport,
         next_req: AtomicU32::new(1),
         pending: Mutex::new(HashMap::new()),
+        port,
+        observed: watch::channel(None).0,
     });
     shared.live.send_replace(Some(live.clone()));
     // L'adresse d'Admin sur le réseau et « Admin à distance » sont dans le
@@ -728,6 +974,11 @@ async fn serve(shared: &Arc<AgentShared>, session: Session) -> End {
     shared.tls_zone.send_replace(None);
     shared.state.send_replace(AgentState::Joined { transport });
     log::info!("relais {} joint en {transport} (Station {})", shared.cfg.relay, welcome.id);
+    // Un canal ouvert sur ce socket lui survit : seule la porte se ferme avec la connexion.
+    let _direct_door = live
+        .port
+        .clone()
+        .map(|port| AbortOnDrop(tokio::spawn(host::accept(port, shared.searches.clone(), Arc::new(DirectHost(Arc::downgrade(shared)))))));
     let _media_task = AbortOnDrop(tokio::spawn(media_loop(shared.clone(), media_rx)));
     let _streams = AbortOnDrop(tokio::spawn(accept_streams(shared.clone(), conn.clone())));
     let pinger = (transport == Transport::Tcp).then(|| Pinger::start(conn.clone(), ctl_tx.clone()));
@@ -748,6 +999,30 @@ async fn serve(shared: &Arc<AgentShared>, session: Session) -> End {
         };
         let Ok(Some(msg)) = msg else { break End::Lost };
         match msg {
+            Msg::Observed { ip, port } => {
+                let seen = SocketAddr::new(ip.to_canonical(), port);
+                live.observed.send_if_modified(|o| o.replace(seen) != Some(seen));
+            }
+            Msg::AccessCheck { account } => {
+                // File pleine : tous les canaux directs se ferment, sans attendre Admin.
+                if shared.incoming.try_send(Incoming::AccessCheck { account }).is_err() {
+                    shared.close_all_direct();
+                }
+            }
+            Msg::FlowOpen { flow, client, to: Some(To::Tunnel), .. } => {
+                // Seulement pour un client dont le canal direct est ouvert.
+                let open = shared.link(&client).is_some();
+                let _ = ctl_tx.send(if open {
+                    let mut flows = shared.flows.lock().unwrap();
+                    if let Some(old) = flows.service.insert(client.clone(), flow) {
+                        flows.by_relay.remove(&old);
+                    }
+                    flows.by_relay.insert(flow, (client, SERVICE));
+                    Msg::FlowAccept { flow }
+                } else {
+                    Msg::FlowRefuse { flow, reason: "not_authorized".into() }
+                });
+            }
             Msg::FlowOpen { flow, client, key, ip, to, host_id, port } => {
                 let Ok(console) = ConsoleTarget::from_fields(to, &host_id, port) else {
                     let _ = ctl_tx.send(Msg::FlowRefuse { flow, reason: "bad_request".into() });
@@ -867,6 +1142,13 @@ async fn accept_streams(shared: Arc<AgentShared>, conn: Conn) {
 
 async fn media_loop(shared: Arc<AgentShared>, mut rx: MediaReceiver) {
     while let Some((flow, payload)) = rx.recv().await {
+        let service = shared.flows.lock().unwrap().by_relay.get(&flow).filter(|k| k.1 == SERVICE).map(|k| k.0.clone());
+        if let Some(client) = service {
+            if let Some(link) = shared.link(&client) {
+                link.on_service(false, &payload);
+            }
+            continue;
+        }
         let socket = {
             let flows = shared.flows.lock().unwrap();
             flows.by_relay.get(&flow).and_then(|k| flows.by_key.get(k)).map(|s| s.socket.clone())

@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use common::*;
 use kybernow_tunnel::client::{ClientConfig, Tunnel};
+use kybernow_tunnel::direct::SystemNet;
 use kybernow_tunnel::lookup::CodeLookup;
 use kybernow_tunnel::{StreamKind, Transport, TunnelError};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -18,7 +19,7 @@ use tokio::time::timeout;
 const T: Duration = Duration::from_secs(20);
 
 fn client_cfg(relay: &kybernow_relay::Relay, pki: &Pki, station: &str, force_tcp: bool) -> ClientConfig {
-    ClientConfig { relay: relay_addr(relay), station: station.into(), roots: Some(pki.roots.clone()), force_tcp, version: None, share_code: None }
+    ClientConfig { relay: relay_addr(relay), station: station.into(), roots: Some(pki.roots.clone()), force_tcp, version: None, share_code: None, net: SystemNet::shared() }
 }
 
 /// Écho TCP puis UDP par le point d'écoute Kyber du tunnel (même port).
@@ -630,7 +631,7 @@ async fn repli_tcp_quand_l_udp_ne_passe_pas() {
         let station = fake_station(addr.clone(), pki.roots.clone(), false, Policy::default());
         station.joined().await;
         assert_eq!(station.agent.transport(), Some(Transport::Tcp));
-        let cfg = ClientConfig { relay: addr, station: station.id().into(), roots: Some(pki.roots.clone()), force_tcp: false, version: None, share_code: None };
+        let cfg = ClientConfig { relay: addr, station: station.id().into(), roots: Some(pki.roots.clone()), force_tcp: false, version: None, share_code: None, net: SystemNet::shared() };
         let tunnel = Tunnel::open(cfg).await.unwrap();
         assert!(tunnel.wait_station(T).await);
         assert_eq!(tunnel.stats().transport, Some(Transport::Tcp));
@@ -965,6 +966,7 @@ async fn un_bout_qui_ne_lit_pas_ses_reponses_est_coupe() {
             tls_ready: false,
             device: None,
             share_code: None,
+            observe: false,
         };
         send.write_all(&encode(&Msg::Hello(hello))).await.unwrap();
         assert!(matches!(read_msg(&mut recv).await.unwrap(), Some(Msg::Welcome(_))));

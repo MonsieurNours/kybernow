@@ -14,7 +14,7 @@ use std::collections::{HashMap, VecDeque};
 use std::fmt;
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -27,6 +27,10 @@ use tokio::time::timeout;
 use crate::addr::RelayAddr;
 use crate::dial::{DialConfig, DialError, Pinger, Session, backoff, dial};
 pub use crate::error::TunnelError;
+use crate::direct::app::AppSide;
+use crate::direct::link::{Ended, Ends, Measure, SERVICE, Way};
+use crate::direct::probe::Searches;
+use crate::direct::{Ask, DirectError, MAX_ADDRESSES, Net, Offer, PACKET_CAP, Port, SystemNet, VERSION, public};
 use crate::frame::{read_msg, write_msg};
 use crate::id;
 use crate::msg::{ConsoleTarget, ErrorCode, ErrorMsg, Hello, Msg, Role, Service};
@@ -59,11 +63,13 @@ pub struct ClientConfig {
     pub version: Option<String>,
     /// Invitée d'un partage : le code qui l'a fait entrer (relais à appareils approuvés).
     pub share_code: Option<String>,
+    /// D'où viennent les sockets (essais : un réseau simulé).
+    pub net: Arc<dyn Net>,
 }
 
 impl ClientConfig {
     pub fn new(relay: RelayAddr, station: impl Into<String>) -> Self {
-        ClientConfig { relay, station: station.into(), roots: None, force_tcp: false, version: None, share_code: None }
+        ClientConfig { relay, station: station.into(), roots: None, force_tcp: false, version: None, share_code: None, net: SystemNet::shared() }
     }
 }
 
@@ -87,9 +93,17 @@ enum FlowState {
     Refused(String),
 }
 
+/// Où mène un flux UDP.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Dest {
+    Kyber,
+    Console(ConsoleTarget),
+    /// Le tunnel lui-même, clé [`SERVICE`] (connexion directe).
+    Tunnel,
+}
+
 struct FlowEntry {
-    /// Vers une console (`None` : Kyber).
-    to: Option<ConsoleTarget>,
+    to: Dest,
     relay_flow: Option<u64>,
     /// Une demande `open_flow` est partie sur la connexion en cours.
     requested: bool,
@@ -130,6 +144,10 @@ struct Live {
     open_reqs: Mutex<HashMap<u32, u32>>,
     /// Autres demandes (`status`).
     pending: Mutex<HashMap<u32, oneshot::Sender<Msg>>>,
+    /// Le socket de cette connexion (QUIC), que le direct partage.
+    port: Option<Port>,
+    /// L'adresse que le relais nous voit.
+    observed: watch::Sender<Option<SocketAddr>>,
 }
 
 impl Live {
@@ -148,9 +166,53 @@ struct Shared {
     last_error: Mutex<Option<TunnelError>>,
     /// Clés des flux UDP, uniques pour tout le tunnel (Kyber et consoles).
     next_key: AtomicU32,
+    direct: Mutex<Option<Arc<AppSide>>>,
+    searches: Arc<Searches>,
+    /// Le socket IPv6, ouvert à la première recherche.
+    v6: Mutex<Option<Port>>,
+    /// Taille d'un paquet de Kyber, au plus (0 : libre).
+    cap: AtomicUsize,
+}
+
+impl Ends for Shared {
+    fn relay(&self, key: u32, payload: &[u8]) {
+        let Some(live) = self.current() else { return };
+        let flow = self.flows.lock().unwrap().by_key.get(&key).and_then(|e| e.relay_flow);
+        if let Some(flow) = flow {
+            live.media.send(flow, payload);
+        }
+    }
+
+    fn deliver(&self, key: u32, payload: Bytes) {
+        if self.too_big(payload.len()) {
+            return;
+        }
+        let flows = self.flows.lock().unwrap();
+        if let Some(tx) = flows.by_key.get(&key).and_then(|e| e.to_local.as_ref()) {
+            let _ = tx.try_send(payload);
+        }
+    }
 }
 
 impl Shared {
+    /// Le canal direct en ce moment.
+    fn direct(&self) -> Option<Arc<AppSide>> {
+        self.direct.lock().unwrap().clone()
+    }
+
+    fn end_direct(&self) {
+        let old = self.direct.lock().unwrap().take();
+        if let Some(old) = old {
+            old.link.end(Ended::Asked);
+        }
+    }
+
+    /// Au-delà du plafond : perdu, et la recherche de MTU de Kyber redescend.
+    fn too_big(&self, len: usize) -> bool {
+        let cap = self.cap.load(Ordering::Relaxed);
+        cap != 0 && len > cap
+    }
+
     fn new_key(&self) -> u32 {
         loop {
             let k = self.next_key.fetch_add(1, Ordering::Relaxed);
@@ -187,7 +249,11 @@ impl Shared {
         };
         let req = live.req();
         live.open_reqs.lock().unwrap().insert(req, key);
-        let _ = live.ctl.send(Msg::open_flow(req, key, to.as_ref()));
+        let _ = live.ctl.send(match &to {
+            Dest::Kyber => Msg::open_flow(req, key, None),
+            Dest::Console(c) => Msg::open_flow(req, key, Some(c)),
+            Dest::Tunnel => Msg::open_tunnel_flow(req, key),
+        });
     }
 
     fn reopen_flows(&self, live: &Live) {
@@ -242,6 +308,12 @@ struct TunnelInner {
     _task: AbortOnDrop,
 }
 
+impl Drop for TunnelInner {
+    fn drop(&mut self) {
+        self.shared.end_direct();
+    }
+}
+
 impl fmt::Debug for Tunnel {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "Tunnel({} → {})", self.0.shared.cfg.relay, self.0.shared.cfg.station)
@@ -267,6 +339,10 @@ impl Tunnel {
             active: ActiveCounter::default(),
             last_error: Mutex::new(None),
             next_key: AtomicU32::new(1),
+            direct: Mutex::default(),
+            searches: Arc::default(),
+            v6: Mutex::default(),
+            cap: AtomicUsize::new(0),
         });
         let (first_tx, first_rx) = oneshot::channel();
         let task = tokio::spawn(run(shared.clone(), first_tx));
@@ -346,6 +422,15 @@ impl Tunnel {
     }
 
     async fn open_stream_msg(&self, open: Msg) -> Result<RelayStream, TunnelError> {
+        // Le relais redémarre et le direct tient : Admin y répond aussi.
+        if matches!(open, Msg::Open { service: Service::AdminTls, .. })
+            && !self.station_online()
+            && let Some(d) = self.shared().direct().filter(|d| d.link.in_use())
+        {
+            let mut s = Conn::Quic(d.link.conn().clone()).open().await.map_err(|e| TunnelError::Io(e.to_string()))?;
+            write_msg(&mut s, &open).await.map_err(|e| TunnelError::Io(e.to_string()))?;
+            return Ok(s.counted(&self.shared().active));
+        }
         let live = self.shared().wait_live(LIVE_TIMEOUT).await?;
         if !live.station_online.load(Ordering::Relaxed) {
             return Err(TunnelError::StationOffline);
@@ -368,6 +453,10 @@ impl Tunnel {
 
     /// [`Tunnel::flow`] vers Kyber (`None`) ou un port d'une console.
     pub fn flow_to(&self, key: u32, to: Option<ConsoleTarget>) -> Flow {
+        self.flow_dest(key, to.map_or(Dest::Kyber, Dest::Console))
+    }
+
+    fn flow_dest(&self, key: u32, to: Dest) -> Flow {
         let shared = self.shared().clone();
         let (to_local, rx) = mpsc::channel(1024);
         let (state, state_rx) = watch::channel(FlowState::Pending);
@@ -382,7 +471,7 @@ impl Tunnel {
         }
         Flow {
             sender: FlowSender { key, shared: shared.clone() },
-            receiver: FlowReceiver { key, shared, rx, state: state_rx, _guard: self.shared().active.guard() },
+            receiver: FlowReceiver { key, shared, rx, state: state_rx, _guard: (key != SERVICE).then(|| self.shared().active.guard()) },
         }
     }
 
@@ -433,8 +522,110 @@ impl Tunnel {
         Ok(LocalListener { addr, _tasks: vec![AbortOnDrop(t1), AbortOnDrop(t2)] })
     }
 
+    // --- Connexion directe (docs/connexion-directe.md) ---
+
+    /// Limite les paquets de Kyber à ce qui tient sur les deux chemins : dès
+    /// l'ouverture de la session, avant que Kyber ne cherche sa taille.
+    pub fn cap_packets(&self) {
+        self.shared().cap.store(PACKET_CAP, Ordering::Relaxed);
+    }
+
+    /// Les adresses de cet appareil, à donner à la Station (`POST
+    /// /api/stream/direct`, par `admin_tls`). Aucune : [`DirectError::NoAddress`].
+    pub async fn direct_ask(&self) -> Result<Ask, DirectError> {
+        let shared = self.shared();
+        let live = shared.current().ok_or(DirectError::Closed)?;
+        let port = live.port.clone().ok_or(DirectError::NoAddress)?;
+        let mut observed = live.observed.subscribe();
+        // Un relais d'avant ne dit rien.
+        let _ = timeout(Duration::from_secs(1), observed.wait_for(|o| o.is_some())).await;
+        let seen = *observed.borrow();
+        if seen.is_none() {
+            return Err(DirectError::NoAddress);
+        }
+        shared.searches.listen(&port);
+        let v6 = own_v6(&shared.cfg.net, &shared.v6, &shared.searches, port.v6);
+        let addresses: Vec<SocketAddr> = seen.into_iter().chain(v6).filter_map(public).take(MAX_ADDRESSES).collect();
+        if addresses.is_empty() { Err(DirectError::NoAddress) } else { Ok(Ask { v: VERSION, addresses }) }
+    }
+
+    /// Cherche la Station avec son offre, mesure les deux chemins, et passe
+    /// au direct s'il est meilleur. La session continue pendant ce temps.
+    pub async fn direct_connect(&self, offer: &Offer) -> Result<Measure, DirectError> {
+        let shared = self.shared();
+        let live = shared.current().ok_or(DirectError::Closed)?;
+        let main = live.port.clone().ok_or(DirectError::NoAddress)?;
+        let ports: Vec<Port> = std::iter::once(main).chain(shared.v6.lock().unwrap().clone()).collect();
+        // Le même réseau, vu de dehors : la box ne se joint pas elle-même.
+        let mine = *live.observed.borrow();
+        let mut offer = offer.clone();
+        offer.addresses.retain(|a| mine.is_none_or(|m| m.ip().is_ipv6() || m.ip() != a.ip()));
+        shared.end_direct();
+        let ends: Arc<dyn Ends> = shared.clone();
+        let side = Arc::new(AppSide::open(&shared.searches, ports, &shared.cfg.station, &offer, ends).await?);
+        // Le flux de service par le relais : sans lui, rien à comparer.
+        let mut service = self.flow_dest(SERVICE, Dest::Tunnel);
+        if service.receiver.ready().await.is_err() {
+            return Err(DirectError::Refused);
+        }
+        let pump = {
+            let link = side.link.clone();
+            AbortOnDrop(tokio::spawn(async move {
+                while let Some(p) = service.receiver.recv().await {
+                    link.on_service(false, &p);
+                }
+            }))
+        };
+        let measured = side.engage().await?;
+        *shared.direct.lock().unwrap() = Some(side.clone());
+        log::info!("connexion directe : l'image prend ce chemin");
+        // La place se libère quand le canal finit.
+        let (weak, mut way) = (Arc::downgrade(shared), side.subscribe());
+        tokio::spawn(async move {
+            let _pump = pump;
+            let _ = way.wait_for(|w| matches!(w, Way::Ended(_))).await;
+            log::info!("connexion directe : finie, la session est sur le relais");
+            if let Some(shared) = weak.upgrade() {
+                let mut d = shared.direct.lock().unwrap();
+                if d.as_ref().is_some_and(|d| Arc::ptr_eq(d, &side)) {
+                    *d = None;
+                }
+            }
+        });
+        Ok(measured)
+    }
+
+    /// Revient au relais, sans arrêt de l'image.
+    pub async fn direct_leave(&self) {
+        let side = self.shared().direct();
+        if let Some(side) = side {
+            side.leave(Ended::Asked).await;
+        }
+    }
+
+    /// Par où part ce que l'app envoie ; `None` : pas de canal direct.
+    pub fn direct_way(&self) -> Option<Way> {
+        self.shared().direct().map(|d| d.link.way())
+    }
+
+    /// Suit le canal en cours.
+    pub fn direct_subscribe(&self) -> Option<watch::Receiver<Way>> {
+        self.shared().direct().map(|d| d.subscribe())
+    }
+
+    /// L'aller-retour récent de bout en bout : par le relais, puis en direct.
+    pub fn direct_round_trips(&self) -> Option<(Option<Duration>, Option<Duration>)> {
+        self.shared().direct().map(|d| d.link.round_trips())
+    }
+
+    /// Suit l'adresse que le relais nous voit : un changement de réseau.
+    pub fn observed(&self) -> Option<watch::Receiver<Option<SocketAddr>>> {
+        self.shared().current().map(|l| l.observed.subscribe())
+    }
+
     /// Ferme la connexion au relais tout de suite (les clones ne servent plus).
     pub fn close(&self) {
+        self.shared().end_direct();
         self.0._task.0.abort();
         if let Some(l) = self.shared().live.send_replace(None) {
             l.conn.close("fermé");
@@ -490,6 +681,16 @@ impl FlowSender {
     /// Envoie un paquet ; gardé tant que le flux n'est pas prêt (64 au plus).
     /// Faux si le flux est refusé ou fermé.
     pub fn send(&self, payload: &[u8]) -> bool {
+        if self.shared.too_big(payload.len()) {
+            return true;
+        }
+        // Avant le verrou des flux : le canal le prend de son côté.
+        if self.key != SERVICE
+            && let Some(d) = self.shared.direct()
+            && !d.link.send(self.key, payload)
+        {
+            return true;
+        }
         let live = self.shared.current();
         let mut flows = self.shared.flows.lock().unwrap();
         let Some(e) = flows.by_key.get_mut(&self.key) else { return false };
@@ -517,7 +718,8 @@ pub struct FlowReceiver {
     shared: Arc<Shared>,
     rx: mpsc::Receiver<Bytes>,
     state: watch::Receiver<FlowState>,
-    _guard: crate::transport::ActiveGuard,
+    /// Le flux de service ne tient pas le tunnel ouvert.
+    _guard: Option<crate::transport::ActiveGuard>,
 }
 
 impl FlowReceiver {
@@ -559,6 +761,22 @@ impl Drop for FlowReceiver {
     }
 }
 
+/// L'adresse IPv6 de l'appareil, sur un socket à elle ; rien si le relais est
+/// déjà joint en IPv6 (`main_v6` : le même socket sert).
+fn own_v6(net: &Arc<dyn Net>, slot: &Mutex<Option<Port>>, searches: &Arc<Searches>, main_v6: bool) -> Option<SocketAddr> {
+    if main_v6 {
+        return None;
+    }
+    let ip = net.own_v6()?;
+    let mut slot = slot.lock().unwrap();
+    if slot.is_none() {
+        let port = Port::open(&**net, true).ok()?;
+        searches.listen(&port);
+        *slot = Some(port);
+    }
+    Some((ip, slot.as_ref()?.local_port()?).into())
+}
+
 async fn ask_presence(live: &Live, stations: &[String]) -> Result<Vec<bool>, TunnelError> {
     let req = live.req();
     let (tx, rx) = oneshot::channel();
@@ -595,9 +813,11 @@ pub async fn presence(relay: &RelayAddr, roots: Option<Arc<RootCertStore>>, stat
             browser_tls: false,
             tls_ready: false,
             share_code: None,
+            observe: false,
         },
         with_media: false,
         force_tcp: false,
+        net: SystemNet::shared(),
     };
     let mut session = dial(&cfg).await?;
     let req = 1;
@@ -642,9 +862,11 @@ async fn run(shared: Arc<Shared>, first: oneshot::Sender<Result<(), TunnelError>
                 tls_ready: false,
                 device: crate::device::local_hello(&shared.cfg.relay.host, &shared.token),
                 share_code: shared.cfg.share_code.clone(),
+                observe: true,
             },
             with_media: true,
             force_tcp: shared.cfg.force_tcp,
+            net: shared.cfg.net.clone(),
         };
         match dial(&cfg).await {
             Ok(session) => {
@@ -681,7 +903,7 @@ async fn run(shared: Arc<Shared>, first: oneshot::Sender<Result<(), TunnelError>
 
 /// Sert une connexion jusqu'à sa fin ; vrai si le relais l'a remplacée.
 async fn serve(shared: &Arc<Shared>, session: Session) -> bool {
-    let Session { conn, ctl_tx, mut ctl_rx, media, welcome, transport, _endpoint, _writer } = session;
+    let Session { conn, ctl_tx, mut ctl_rx, media, welcome, transport, port, _writer } = session;
     let Some((media_tx, media_rx)) = media else { return false };
     let live = Arc::new(Live {
         conn: conn.clone(),
@@ -693,6 +915,8 @@ async fn serve(shared: &Arc<Shared>, session: Session) -> bool {
         next_req: AtomicU32::new(1),
         open_reqs: Mutex::new(HashMap::new()),
         pending: Mutex::new(HashMap::new()),
+        port,
+        observed: watch::channel(None).0,
     });
     shared.live.send_replace(Some(live.clone()));
     if live.station_online.load(Ordering::Relaxed) {
@@ -729,6 +953,10 @@ async fn serve(shared: &Arc<Shared>, session: Session) -> bool {
                     live.rtt_station_ms.store(0, Ordering::Relaxed);
                     shared.flows.lock().unwrap().unbind_all();
                 }
+            }
+            Msg::Observed { ip, port } => {
+                let seen = SocketAddr::new(ip.to_canonical(), port);
+                live.observed.send_if_modified(|o| o.replace(seen) != Some(seen));
             }
             Msg::Stats { rtt_station_ms } => {
                 // 0 veut dire « pas encore mesuré » : une mesure de 0 ms devient 1.
@@ -775,6 +1003,9 @@ async fn serve(shared: &Arc<Shared>, session: Session) -> bool {
 
 async fn media_loop(shared: Arc<Shared>, mut rx: MediaReceiver) {
     while let Some((flow, payload)) = rx.recv().await {
+        if shared.too_big(payload.len()) {
+            continue;
+        }
         let flows = shared.flows.lock().unwrap();
         let Some(key) = flows.by_relay.get(&flow) else { continue };
         if let Some(tx) = flows.by_key.get(key).and_then(|e| e.to_local.as_ref()) {

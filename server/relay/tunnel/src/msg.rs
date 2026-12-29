@@ -50,6 +50,9 @@ impl Service {
 pub enum To {
     Kyber,
     Console,
+    /// Le tunnel lui-même : échos et marques de la connexion directe
+    /// (docs/connexion-directe.md) ; rien n'atteint Kyber.
+    Tunnel,
 }
 
 /// Une console PlayStation vue par la Station : son identifiant (`host-id`)
@@ -81,7 +84,7 @@ impl ConsoleTarget {
         match (to, host_id, port) {
             (None | Some(To::Kyber), _, _) => Ok(None),
             (Some(To::Console), Some(h), Some(p)) if !h.is_empty() && p != 0 => Ok(Some(ConsoleTarget { host_id: h.clone(), port: p })),
-            (Some(To::Console), _, _) => Err(()),
+            (Some(To::Console | To::Tunnel), _, _) => Err(()),
         }
     }
 }
@@ -207,6 +210,9 @@ pub struct Hello {
     /// approuvés laisse passer les invités de ses Stations acceptées.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub share_code: Option<String>,
+    /// Veut savoir quelle adresse le relais lui voit (`observed`, 0.90).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub observe: bool,
 }
 
 /// `welcome` : la réponse du relais à `hello`.
@@ -534,6 +540,29 @@ pub enum Msg {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         account: Option<String>,
     },
+    /// Relais → bout qui l'a demandé (`hello.observe`) : l'adresse et le port
+    /// qu'il lui voit, en QUIC seulement ; redit à chaque changement.
+    Observed {
+        ip: IpAddr,
+        port: u16,
+    },
+    /// Relais → Station : un droit ou un compte a changé (tous sans `account`) :
+    /// la connexion directe de ce compte se referme.
+    AccessCheck {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account: Option<String>,
+    },
+    /// App → Station, premier message de `kn-direct/1` : la recherche, et la
+    /// preuve (base64) qu'elle en tient le secret, pour cette connexion TLS.
+    DirectHello {
+        id: String,
+        proof: String,
+    },
+    DirectReady {},
+    /// App → Station : par où envoyer, désormais.
+    DirectUse {
+        direct: bool,
+    },
     /// Station → relais : qui a un droit sur cet ordinateur, pour donner une clé
     /// à quelqu'un qui n'est jamais venu. Réponse `people_list`.
     People {
@@ -576,6 +605,11 @@ impl Msg {
         Msg::OpenFlow { req, key, to, host_id, port }
     }
 
+    /// `open_flow` vers le tunnel de la Station lui-même (connexion directe).
+    pub fn open_tunnel_flow(req: u32, key: u32) -> Msg {
+        Msg::OpenFlow { req, key, to: Some(To::Tunnel), host_id: None, port: None }
+    }
+
     /// Le type, pour les journaux.
     pub fn kind(&self) -> &'static str {
         match self {
@@ -616,6 +650,11 @@ impl Msg {
             Msg::ScreenRenewed { .. } => "screen_renewed",
             Msg::ScreenCheck { .. } => "screen_check",
             Msg::ScreenOpened { .. } => "screen_opened",
+            Msg::Observed { .. } => "observed",
+            Msg::AccessCheck { .. } => "access_check",
+            Msg::DirectHello { .. } => "direct_hello",
+            Msg::DirectReady {} => "direct_ready",
+            Msg::DirectUse { .. } => "direct_use",
             Msg::People { .. } => "people",
             Msg::PeopleList { .. } => "people_list",
             Msg::Unknown => "unknown",
@@ -752,6 +791,7 @@ mod tests {
             tls_ready: false,
             device: None,
             share_code: None,
+            observe: false,
         });
         assert_eq!(serde_json::to_string(&c).unwrap(), r#"{"t":"hello","v":1,"role":"client","station":"s","token":"t"}"#);
         // Un relais d'avant lit les refus nouveaux comme `other`.

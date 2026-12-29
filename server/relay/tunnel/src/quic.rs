@@ -2,7 +2,6 @@
 //! 1280, recherche jusqu'à 1472, coupure après 30 s ; `kn-ctl/1` en Cubic,
 //! `kn-media/1` en contrôle permissif avec une file de datagrammes bornée.
 
-use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -34,6 +33,8 @@ pub const DATAGRAM_RECEIVE_BUFFER: usize = 4 * 1024 * 1024;
 pub enum Kind {
     Ctl,
     Media,
+    /// `kn-direct/1` : les paquets comme `Media`, et des flux vers Admin.
+    Direct,
 }
 
 fn base(keep_alive: Duration) -> TransportConfig {
@@ -61,6 +62,16 @@ pub fn transport(kind: Kind, keep_alive: Duration) -> TransportConfig {
             t.receive_window(VarInt::from_u32(16 * 1024 * 1024));
             t.send_window(16 * 1024 * 1024);
         }
+        Kind::Direct => {
+            // Le silence se voit en 100 ms ([`crate::direct::link`]) ; ceci ne
+            // sert qu'à un canal ouvert et pas encore utilisé.
+            t.max_idle_timeout(Some(IdleTimeout::try_from(Duration::from_secs(12)).expect("12 s tient dans un VarInt")));
+            t.congestion_controller_factory(Arc::new(PermissiveFactory));
+            t.max_concurrent_bidi_streams(VarInt::from_u32(16));
+            t.max_concurrent_uni_streams(VarInt::from_u32(256));
+            t.datagram_receive_buffer_size(Some(DATAGRAM_RECEIVE_BUFFER));
+            t.datagram_send_buffer_size(DATAGRAM_SEND_BUFFER);
+        }
         Kind::Media => {
             t.congestion_controller_factory(Arc::new(PermissiveFactory));
             t.max_concurrent_bidi_streams(VarInt::from_u32(0));
@@ -79,15 +90,6 @@ pub fn client_config(tls: rustls::ClientConfig, kind: Kind, keep_alive: Duration
     let mut cfg = quinn::ClientConfig::new(Arc::new(crypto));
     cfg.transport_config(Arc::new(transport(kind, keep_alive)));
     Ok(cfg)
-}
-
-/// Un point d'envoi QUIC pour joindre cette adresse (même famille d'adresses).
-pub fn client_endpoint(target: SocketAddr) -> std::io::Result<quinn::Endpoint> {
-    let local: SocketAddr = match target {
-        SocketAddr::V4(_) => (Ipv4Addr::UNSPECIFIED, 0).into(),
-        SocketAddr::V6(_) => (Ipv6Addr::UNSPECIFIED, 0).into(),
-    };
-    quinn::Endpoint::client(local)
 }
 
 #[cfg(feature = "server")]
