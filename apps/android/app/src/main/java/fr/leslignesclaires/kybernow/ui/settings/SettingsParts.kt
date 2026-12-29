@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -110,7 +111,9 @@ internal fun PictureLead(state: HostSettingsState, actions: HostSettingsActions,
     val set = state.host.settings
     val wide = LocalTablet.current
     Column {
-        Profiles(state, actions, if (wide) 4 else 2)
+        // Quatre de front, deux, ou un par ligne : ce que la page et la taille des textes laissent.
+        val room = LocalPageWidth.current / LocalDensity.current.fontScale
+        Profiles(state, actions, if (room >= 600) 4 else if (room >= 240) 2 else 1)
         if (set.custom) FlowRow(Modifier.padding(top = 10.dp), Arrangement.spacedBy(12.dp), Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             val from = t.settings("profils.noms.${set.profile.ordinal}")
             val n = listOf(set.codec != "auto", set.mbps != 0, set.transport != "auto").count { it }
@@ -184,7 +187,7 @@ private fun EffectRows(state: HostSettingsState, now: Planned, modifier: Modifie
 private fun EffectRow(name: String, text: String, said: String, first: Boolean = false, mark: @Composable () -> Unit) {
     val p = LocalCristal.current
     Row(Modifier.fillMaxWidth().padding(top = if (first) 10.dp else 12.dp).drawBehind { if (!first) drawRect(p.line, Offset(0f, 0f), Size(size.width, 1.dp.toPx())) }.padding(top = if (first) 0.dp else 12.dp).semantics(mergeDescendants = true) { }) {
-        KText(name, KnStyle.body(15f, 600), Modifier.width(86.dp), spoken = "$name, $said")
+        KText(name, KnStyle.body(15f, 600), Modifier.width(86.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)), spoken = "$name, $said")
         Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) { Box(Modifier.padding(top = 5.dp)) { mark() }; KText(text, KnStyle.body(14.5f, leading = 1.34f), color = p.textSecond) }
     }
 }
@@ -224,7 +227,7 @@ internal fun LastSessionView(last: LastSession, now: Long) {
             KText(stringResource(R.string.last_median), KnStyle.body(15f), Modifier.alignByBaseline().padding(start = 12.dp), p.muted)
         }
         Ruler(last.median, last.p95, Modifier.padding(top = 10.dp))
-        KText(stringResource(R.string.last_p95, ms(last.p95)) + " " + t.settings("lastSession.1"), KnStyle.body(15f), Modifier.padding(top = 10.dp), p.muted)
+        KText(stringResource(R.string.last_p95, ms(last.p95)) + ". " + t.settings("lastSession.1"), KnStyle.body(15f), Modifier.padding(top = 10.dp), p.muted)
         val sent = listOfNotNull(
             if (last.width > 0 && last.height > 0) "${last.width} × ${last.height}" else null, last.refresh.takeIf { it > 0 }?.let { "$it Hz" }, last.codec?.let(::codecName), "HDR".takeIf { last.hdr },
             last.mbps.takeIf { it > 0 }?.let { "$it Mbit/s" }, last.route?.let { stringResource(R.string.stats_path, Core.routeLabel(RouteTransport.parse(it))) },
@@ -243,7 +246,9 @@ private fun Ruler(median: Double, p95: Double, modifier: Modifier) {
     Column(modifier.fillMaxWidth()) {
         androidx.compose.ui.layout.Layout({ KText("120 Hz", s, color = p.muted, spoken = ""); KText("60 Hz", s, color = p.muted, spoken = "") }, Modifier.fillMaxWidth()) { all, c ->
             val q = all.map { it.measure(c.copy(minWidth = 0)) }
-            layout(c.maxWidth, q[0].height) { q.forEachIndexed { i, x -> x.place((c.maxWidth * at(1000.0 / (120 - 60 * i)) - x.width / 2f).toInt().coerceIn(0, c.maxWidth - x.width), 0) } }
+            val x = q.mapIndexed { i, a -> (c.maxWidth * at(1000.0 / (120 - 60 * i)) - a.width / 2f).toInt().coerceIn(0, c.maxWidth - a.width) }
+            // Une latence très haute resserre les repères : « 60 Hz » reste, « 120 Hz » ne s'écrit pas dessus.
+            layout(c.maxWidth, q[0].height) { q[1].place(x[1], 0); if (x[0] + q[0].width + 4.dp.roundToPx() <= x[1]) q[0].place(x[0], 0) }
         }
         Spacer(Modifier.fillMaxWidth().height(26.dp).drawBehind {
             val y = size.height / 2

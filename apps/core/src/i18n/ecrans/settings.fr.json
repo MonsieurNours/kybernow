@@ -557,7 +557,9 @@
     },
     "inactives": {
       "0": "Jamais",
-      "1": "{n} min"
+      "1": "15 min",
+      "2": "30 min",
+      "3": "60 min"
     }
   },
   "button": {
@@ -654,6 +656,7 @@
     "essai": "écran noir secours rallumer",
     "reveil": "wake on lan wol mac veille",
     "eveille": "veille dormir",
+    "inactives": "inactivité fermer oublié absent minuterie",
     "demarrer": "démarrage",
     "ouvrir": "steam big picture playnite lancer priorité",
     "partage": "code invité share ami",
@@ -681,8 +684,7 @@
     "testpad": "manette",
     "rappel": "touches",
     "journal": "log bug aide support",
-    "canalapp": "bêta stable",
-    "inactives": "inactivité fermer oublié absent minuterie"
+    "canalapp": "bêta stable"
   },
   "profils": {
     "titre": "Profil",

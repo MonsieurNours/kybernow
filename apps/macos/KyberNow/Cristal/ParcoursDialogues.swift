@@ -26,6 +26,7 @@ struct HomeDialogs: View {
         stations
         ready
         LendDialogs(app: app, found: found)
+        ConsoleDialogs(model: app.consoles).knTheme(.rubis)
     }
 
     private func title(_ s: String) -> some View { KNText(s, .title(26), wrap: .balance).accessibilityAddTraits(.isHeader).knItem() }

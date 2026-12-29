@@ -1,0 +1,139 @@
+package fr.leslignesclaires.kybernow.ui.cristal
+
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalInputModeManager
+
+/*
+ * Une fenêtre par-dessus une page (test Auto, dialogue, feuille, menu, avis), à la télécommande, à la manette et au clavier :
+ * tant qu'elle est là, rien dessous ne prend le focus ni n'agit ; son bouton principal a le focus à l'ouverture et à chaque
+ * page ; fermée, le focus revient d'où il venait. Une seule pièce : [Modifier.overWindow] sur la fenêtre, [mainButton] sur
+ * son bouton principal ; les commandes ([Pressable], [TvPressable]) suivent d'elles-mêmes ([covered], [remembered]).
+ */
+
+/** Les fenêtres ouvertes d'une activité, la dernière au-dessus, et la commande qui a le focus. */
+@Stable
+class Windows {
+    internal val open = mutableStateListOf<OverWindow>()
+    internal val top get() = open.lastOrNull()
+    var last: FocusRequester? = null
+        internal set
+}
+
+@Stable
+class OverWindow {
+    /** Ses boutons principaux posés, le plus récent en dernier : pendant un changement de page, il y en a deux. */
+    internal val mains = mutableStateListOf<FocusRequester>()
+    /** Un champ à remplir passe avant le bouton. */
+    internal val fields = mutableStateListOf<FocusRequester>()
+    internal val main get() = fields.lastOrNull() ?: mains.lastOrNull()
+    internal var inside by mutableStateOf(false)
+    internal var from: FocusRequester? = null
+}
+
+val LocalWindows = staticCompositionLocalOf<Windows?> { null }
+val LocalOverWindow = staticCompositionLocalOf<OverWindow?> { null }
+
+/** À la racine d'une activité. */
+@Composable
+fun WithWindows(content: @Composable () -> Unit) {
+    val here = LocalWindows.current ?: remember { Windows() }
+    CompositionLocalProvider(LocalWindows provides here, content = content)
+}
+
+/** Une commande est-elle sous une fenêtre ouverte (ou dans une fenêtre qui s'en va) ? À demander au moment d'agir. */
+@Composable
+fun covered(): () -> Boolean {
+    val all = LocalWindows.current
+    val mine = LocalOverWindow.current
+    return remember(all, mine) { { all != null && all.top !== mine } }
+}
+
+/** Retient la commande qui a le focus, pour y revenir. */
+@Composable
+fun Modifier.remembered(): Modifier {
+    val all = LocalWindows.current ?: return this
+    val own = remember { FocusRequester() }
+    return focusRequester(own).onFocusChanged { if (it.isFocused) all.last = own }
+}
+
+/** Le contenu d'une fenêtre, ouverte tant que [shown]. [modifier] : sa place et son dessin. */
+@Composable
+fun Window(shown: Boolean = true, modifier: Modifier = Modifier, content: @Composable () -> Unit) = WithWindows {
+    val all = LocalWindows.current!!
+    val own = remember { OverWindow() }
+    val input = LocalInputModeManager.current
+    DisposableEffect(own, shown) {
+        if (shown) { own.from = all.last; all.open += own }
+        // La fenêtre suivante (un menu qui mène à un autre) revient au même endroit, pas à un bouton parti.
+        onDispose { if (own in all.open) { all.open -= own; own.from?.let { all.last = it } } }
+    }
+    val top = all.top === own
+    val main = own.main
+    // Le bouton principal, dès qu'il est posé ; et si le focus se perd (un bouton qui part), il y revient.
+    LaunchedEffect(top, main, input.inputMode) { if (top && input.inputMode == InputMode.Keyboard) take(main) { false } }
+    LaunchedEffect(top, own.inside, input.inputMode) { if (top && !own.inside && input.inputMode == InputMode.Keyboard) take(own.main) { own.inside } }
+    // Fermée : d'où l'on venait. L'effet vit dans la page, pas dans la fenêtre qui s'en va.
+    if (!shown) LaunchedEffect(own) { giveBack(own) }
+    CompositionLocalProvider(LocalOverWindow provides own) {
+        Box(modifier.focusProperties { onExit = { if (all.top === own) cancelFocusChange() } }.onFocusChanged { own.inside = it.hasFocus }.focusGroup(), propagateMinConstraints = true) { content() }
+    }
+}
+
+/** Demandé à chaque image tant qu'il n'est pas pris : un bouton qui vient d'arriver n'est pas encore posé. */
+private suspend fun take(to: FocusRequester?, done: () -> Boolean) {
+    if (to == null) return
+    repeat(20) {
+        if (done() || runCatching { to.requestFocus() }.getOrDefault(false)) return
+        withFrameNanos { }
+    }
+}
+
+private suspend fun giveBack(w: OverWindow) {
+    val to = w.from ?: return
+    w.from = null
+    take(to) { false }
+}
+
+/** Après le départ d'une fenêtre retirée d'un coup (`if (ouverte) Window { … }`) : la page rend le focus. À poser une fois, dans la page. */
+@Composable
+fun ReturnsFocus(open: Boolean) {
+    val all = LocalWindows.current ?: return
+    var from by remember { mutableStateOf<FocusRequester?>(null) }
+    val input = LocalInputModeManager.current
+    // Retenu avant que la fenêtre ne prenne le focus.
+    if (open && from == null) from = all.last
+    LaunchedEffect(open) { if (!open && from != null) { val to = from; from = null; if (input.inputMode == InputMode.Keyboard) take(to) { false } } }
+}
+
+/** Le bouton principal d'une fenêtre, ou d'une de ses pages. Hors d'une fenêtre : il prend le focus en arrivant. */
+@Composable
+fun Modifier.mainButton(field: Boolean = false): Modifier {
+    val w = LocalOverWindow.current
+    val own = remember { FocusRequester() }
+    if (w == null) LaunchedEffect(own) { take(own) { false } }
+    else DisposableEffect(w, own) { val l = if (field) w.fields else w.mains; l += own; onDispose { l -= own } }
+    return focusRequester(own)
+}
+
+/** Rien ne passe à l'écran de dessous, au doigt et à la souris ; ce n'est pas une commande : la télécommande ne s'y pose pas. */
+fun Modifier.stopsTouch() = pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }

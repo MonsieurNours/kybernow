@@ -85,16 +85,40 @@ export class Stage {
     this.fit()
   }
 
+  /** La dernière image reste à l'écran pendant que la suivante se prépare. */
+  hold = () => {
+    const c = canvas() as HTMLCanvasElement | null
+    if (!c?.width || !this.box || this.still) return
+    const still = document.createElement('canvas')
+    still.className = 'still'
+    still.width = c.width
+    still.height = c.height
+    still.style.cssText = c.style.cssText
+    still.style.cursor = 'default'
+    try {
+      still.getContext('2d')!.drawImage(c, 0, 0)
+    } catch {
+      return
+    }
+    this.still = still
+    this.box.appendChild(still)
+  }
+  release = () => {
+    this.still?.remove()
+    this.still = null
+  }
+  private still: HTMLCanvasElement | null = null
+
   /** Une toile neuve pour le moteur (la précédente lui appartient). */
   freshCanvas = () => {
     if (!this.box) return
-    this.box.querySelector('canvas')?.remove()
+    canvas()?.remove()
     const c = document.createElement('canvas')
     c.id = CANVAS_ID
     c.width = 800
     c.height = 600
     c.tabIndex = 0
-    this.box.appendChild(c)
+    this.box.prepend(c)
     this.keepPointerVisible(c)
   }
 
@@ -124,6 +148,7 @@ export class Stage {
   }
 
   destroy() {
+    this.release()
     this.cursorWatch?.disconnect()
     this.rectWatch?.disconnect()
     document.removeEventListener('pointerlockchange', this.cursorFix)

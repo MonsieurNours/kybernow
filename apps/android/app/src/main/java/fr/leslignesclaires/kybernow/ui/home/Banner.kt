@@ -95,7 +95,8 @@ fun BannerView(b: Banner, form: Form, modifier: Modifier = Modifier) {
         act?.let { a -> if (tv) TvButton(a.title, a.go, look = TvLook.Action, active = true) else KButton(a.title, a.go, scale = Scale.Small, icon = a.icon, enabled = a.enabled, padding = if (phone) 13.dp else 14.dp, fill = androidx.compose.ui.graphics.Color.Transparent) }
         (b.other.takeIf { !phone && form != Form.PhoneLand } ?: b.close)?.let { a ->
             if (tv) TvButton(a.title, a.go, look = TvLook.Action)
-            else if (phone || whole != null) IconButton(a.icon ?: Icons.non, a.title, a.go, if (phone) Modifier.layout { m, c -> val q = m.measure(c); val l = 6.dp.roundToPx(); layout(q.width - l - 2.dp.roundToPx(), q.height) { q.place(-l, 0) } } else Modifier, text = 14f, radius = 8.dp, color = p.textSecond)
+            // Téléphone couché, grands textes : une croix laisse la place au titre.
+            else if (phone || whole != null || form == Form.PhoneLand && androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f) IconButton(a.icon ?: Icons.non, a.title, a.go, if (phone) Modifier.layout { m, c -> val q = m.measure(c); val l = 6.dp.roundToPx(); layout(q.width - l - 2.dp.roundToPx(), q.height) { q.place(-l, 0) } } else Modifier, text = 14f, radius = 8.dp, color = p.textSecond)
             else KButton(a.title, a.go, kind = Kind.Bare, scale = Scale.Small)
         }
     }

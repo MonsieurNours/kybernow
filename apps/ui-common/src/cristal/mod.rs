@@ -24,7 +24,8 @@ pub mod trait_svg;
 
 pub use css::Live;
 pub use fenetre::{Exact, Window};
-pub use galerie::{memory, set_memory, wanted_pictures};
+pub use galerie::{Reader, memory, set_memory, set_reader, wanted_pictures};
+pub use lettres::readable;
 pub use dom::{Dom, Html, Id, NONE};
 pub use mise::{Screen, Styler};
 pub use peint::{Frame, Scene, Surface, load_picture, set_loader, set_picture, set_picture_once, version_of};

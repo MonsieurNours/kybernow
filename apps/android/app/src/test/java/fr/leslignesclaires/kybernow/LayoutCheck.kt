@@ -41,6 +41,7 @@ internal object LayoutCheck {
             for (n in nodes) {
                 val d = n.config.getOrNull(fr.leslignesclaires.kybernow.ui.cristal.DrawnText)?.invoke() ?: continue
                 val text = n.name()
+                if (d.broken) out += "mot coupé : « $text » dans ${n.size.width}"
                 if (d.cut) out += "texte abrégé : « $text » dans ${n.size.width} × ${n.size.height}"
                 if (d.width > n.size.width + 1f) out += "texte plus large que sa place : « $text »"
                 if (d.height > n.size.height + 1f) out += "texte rogné en hauteur : « $text »"

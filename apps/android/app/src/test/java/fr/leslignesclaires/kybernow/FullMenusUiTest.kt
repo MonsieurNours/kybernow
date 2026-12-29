@@ -1,5 +1,7 @@
 package fr.leslignesclaires.kybernow
 
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.performKeyInput
 import fr.leslignesclaires.kybernow.update.UpdateState
 import fr.leslignesclaires.kybernow.ui.settings.AppSettingsState
 import fr.leslignesclaires.kybernow.ui.settings.AppSettingsContent
@@ -144,6 +146,25 @@ class FullMenusUiTest(private val size: String, private val qualifiers: String, 
         }
     }
 
+    /** À la télécommande, une page entière : descendre jusqu'au bout, remonter jusqu'en haut ; toujours un seul focus, entier à l'écran. */
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    private fun tour(name: String) {
+        rule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        fun at(): SemanticsNode {
+            val all = rule.onAllNodes(isFocused()).fetchSemanticsNodes()
+            assertEquals("$name : un seul élément a le focus", 1, all.size)
+            val n = all[0]
+            assertTrue("$name : focus coupé ou hors de l'écran, ${n.boundsInRoot} pour ${n.size}", n.boundsInRoot.height >= minOf(n.size.height - 2, 400) && n.boundsInRoot.width >= n.size.width - 2)
+            return n
+        }
+        // La touche qui ouvre la page a donné le focus à son bouton ; ici, la première touche le donne.
+        if (rule.onAllNodes(isFocused()).fetchSemanticsNodes().isEmpty()) rule.runOnIdle { focus.moveFocus(FocusDirection.Down) }
+        for (k in listOf(androidx.compose.ui.input.key.Key.DirectionDown, androidx.compose.ui.input.key.Key.DirectionUp)) {
+            var last = at().id
+            for (step in 0 until 60) { rule.onNode(isFocused()).performKeyInput { pressKey(k) }; rule.waitForIdle(); val now = at().id; if (now == last) break; last = now }
+        }
+    }
+
     /** Ce que les maquettes elles-mêmes posent sur deux lignes, dans le tiroir : partir, et rendre l'ordinateur. */
     private val twoLines = setOf("Se déconnecter", "Disconnect", "Rendre l’ordinateur", "Give back the computer", "Arrêter de regarder", "Stop watching", "Quitter le partage", "Leave the share", "Player, keyboard and mouse", "Joueur, clavier et souris")
 
@@ -272,7 +293,10 @@ class FullMenusUiTest(private val size: String, private val qualifiers: String, 
     /** Accueil de la première fois, avis des Stations, réglages d'un ordinateur : les textes longs y passent à la ligne, jamais un mot. */
     @Test
     fun autres_ecrans() {
-        fun check(name: String, content: @Composable () -> Unit) = render(name, content) { assertEquals(name, emptyList<String>(), LayoutCheck.problems(rule, lines = { true })) }
+        fun check(name: String, content: @Composable () -> Unit) = render(name, { input = LocalInputModeManager.current; focus = LocalFocusManager.current; content() }) {
+            assertEquals(name, emptyList<String>(), LayoutCheck.problems(rule, lines = { true }))
+            if (tv) tour(name)
+        }
         fun page(name: String, content: @Composable () -> Unit) = check(name) { AppFrame(form, Appearance.DARK) { content() } }
         for (at in 0..2) page("bienvenue-$at") { WelcomePages(null, WelcomeUi(at, listOf(Announced("s", "PC-DE-JEAN-CHRISTOPHE", "192.168.1.34", 40911, null))), WelcomeActions()) }
         page("ajouter") { AddListPage(null, listOf(Seen("s", "PC-DE-JEAN-CHRISTOPHE", "Windows 11", false), Seen("b", "Bureau", "", true)), {}, AddWays(if (tv) null else ({}), {}, {}, {}, {}, {}), {}) }

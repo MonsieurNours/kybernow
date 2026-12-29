@@ -30,7 +30,10 @@ android {
         targetSdk = 36
         versionCode = versionParts[0] * 10000 + versionParts[1] * 100 + versionParts[2]
         versionName = kyberNowVersion
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        // Seulement les processeurs dont libkybernow.so est là : avec les seules bibliothèques d'Android, l'app s'installerait sur un
+        // appareil Intel et tomberait au lancement. Aucune (essais JVM, CI) : la liste entière, rien n'est assemblé.
+        val abis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        ndk { abiFilters += abis.filter { file("src/main/jniLibs/$it/libkybernow.so").exists() }.ifEmpty { abis } }
         // Mises à jour par GitHub (update/Updates.kt) : oui partout, sauf la version Google Play.
         buildConfigField("boolean", "SELF_UPDATE", "true")
         // Les liens que l'app ouvre (« kybernow://… ») : à part pour l'APK d'essai, sinon Android demanderait laquelle ouvrir.

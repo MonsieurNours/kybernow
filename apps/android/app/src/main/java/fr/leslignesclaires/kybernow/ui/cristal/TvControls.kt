@@ -50,9 +50,10 @@ fun TvPressable(onClick: () -> Unit, modifier: Modifier = Modifier, grow: Float 
     val still = LocalReduced.current || LocalFrozen.current != null
     val s by animateFloatAsState(if (focused) grow else 1f, if (still) snap() else tween(320, easing = KnTokens.Curves.out), label = "foyer")
     if (onFocus != null) androidx.compose.runtime.LaunchedEffect(focused) { onFocus(focused) }
+    val under = covered()
     Box(
-        modifier.graphicsLayer { scaleX = s; scaleY = s }.onFocusChanged { focused = it.isFocused }
-            .combinedClickable(i, null, enabled, role = Role.Button, onLongClick = onLong, onClick = onClick)
+        modifier.graphicsLayer { scaleX = s; scaleY = s }.remembered().onFocusChanged { focused = it.isFocused }
+            .combinedClickable(i, null, enabled, role = Role.Button, onLongClick = onLong?.let { { if (!under()) it() } }, onClick = { if (!under()) onClick() })
             .semantics { if (label != null) contentDescription = label; if (selected != null) this.selected = selected; if (inert) disabled() },
         propagateMinConstraints = true,
     ) { content(focused) }

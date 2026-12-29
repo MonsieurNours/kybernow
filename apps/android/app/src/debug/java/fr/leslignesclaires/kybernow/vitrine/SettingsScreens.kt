@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import fr.leslignesclaires.kybernow.ui.cristal.CristalTheme
 import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
 import fr.leslignesclaires.kybernow.ui.cristal.TvUnits
 import androidx.compose.runtime.remember
@@ -54,8 +55,9 @@ private const val COMPUTER = """{"screen":{"trigger":"apps","on_mode_change":"fo
 /** Le téléphone des maquettes a une barre d'état ; la télé se compte sur 1 920 points. */
 @Composable
 private fun Computer(s: Shot, d: VitrineData.Lang, tv: Boolean, start: String?, aim: Pair<String, String>? = null, choosing: Boolean = false, change: (HostSettings) -> HostSettings = { it }) {
-    if (tv) TvUnits(s.width) { Shown(d, true, start, aim, choosing, change) }
-    else Box(Modifier.fillMaxSize().background(LocalCristal.current.background).padding(top = if (s.width < s.height) 40.dp else 0.dp)) { Shown(d, false, start, aim, choosing, change) }
+    // Le thème de la photographie : sans lui, tout sortait en sombre.
+    CristalTheme(appearance = s.appearance, alwaysDark = tv) { if (tv) TvUnits(s.width) { Shown(d, true, start, aim, choosing, change) }
+    else Box(Modifier.fillMaxSize().background(LocalCristal.current.background).padding(top = if (s.width < s.height) 40.dp else 0.dp)) { Shown(d, false, start, aim, choosing, change) } }
 }
 
 @Composable
@@ -97,11 +99,11 @@ private fun App(s: Shot, tv: Boolean, start: String?, aim: String = "", choosing
         listOf(AccountSummary("a", "Camille", "camille@exemple.org", "share.kybernow.app", ""), AccountSummary("b", "Studio Méridien", "camille@meridien.exemple", "relais.exemple.org", "")),
         mics = if (tv) null else emptyList(), shortcuts = ShortcutTexts("Raccourcis", "", "Ctrl+Alt+Maj+/", "Voir les raccourcis", "Rappel à chaque session", "Un avis bref en bas de l’image dit comment ouvrir cette liste.", "Raccourcis", "Fermer"),
         shortcutKeys = ShortcutSection("keyboard", "Clavier", null, listOf("/" to "Tous les raccourcis", "D" to "Se déconnecter", "F" to "Plein écran", "O" to "Ordinateur suivant", "M" to "Souris des jeux ou du bureau", "P" to "Stylet : pression ou souris", "V" to "Micro", "C" to "Caméra", "R" to "Enregistrer ou arrêter", "S" to "Statistiques").map { ShortcutRow("Ctrl+Alt+Maj+" + it.first, it.second, null) }),
-        appearance = fr.leslignesclaires.kybernow.ui.cristal.Appearance.DARK, pyrowave = true,
+        appearance = if (tv) fr.leslignesclaires.kybernow.ui.cristal.Appearance.DARK else s.appearance, pyrowave = true,
     )
     val actions = AppSettingsActions({}, {}, {}, {}, {})
-    if (tv) TvUnits(s.width) { AppSettingsContent(state, actions, aim = (start ?: "") to aim, choosing = choosing, list = list) }
-    else Box(Modifier.fillMaxSize().background(LocalCristal.current.background).padding(top = if (s.width < s.height) 40.dp else 0.dp)) { AppSettingsContent(state, actions, start) }
+    CristalTheme(appearance = s.appearance, alwaysDark = tv) { if (tv) TvUnits(s.width) { AppSettingsContent(state, actions, aim = (start ?: "") to aim, choosing = choosing, list = list) }
+    else Box(Modifier.fillMaxSize().background(LocalCristal.current.background).padding(top = if (s.width < s.height) 40.dp else 0.dp)) { AppSettingsContent(state, actions, start) } }
 }
 
 internal fun settingsScreens() = with(VitrineScreens) {
@@ -115,8 +117,8 @@ internal fun settingsScreens() = with(VitrineScreens) {
         add("tvset.$r.$x") { s, _ -> App(s, true, r, if (x == "manettes") "testpad" else x) }
         if (x == "langue" || x == "canalapp") add("tvset.$r.$x.choix") { s, _ -> App(s, true, r, x, choosing = true) }
     }
-    fun test(id: String, make: (VitrineData.Lang) -> AutoTestState) = add("phoneset.$id", 900) { _, d ->
-        AutoTestPanel(make(d), AutoTestActions({}, {}, {}), picture = d.title("valrouge")?.asImageBitmap(), onBlock = VitrineScreens::follow)
+    fun test(id: String, make: (VitrineData.Lang) -> AutoTestState) = add("phoneset.$id", 900) { s, d ->
+        CristalTheme(appearance = s.appearance) { AutoTestPanel(make(d), AutoTestActions({}, {}, {}), picture = d.title("valrouge")?.asImageBitmap(), onBlock = VitrineScreens::follow) }
     }
     test("test") { AutoTestState("main", it.name("main"), testSteps(it, 2, AWAY)) }
     test("test.cable.cours") { AutoTestState("main", it.name("main"), testSteps(it, 4, CABLE)) }

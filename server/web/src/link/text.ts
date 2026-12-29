@@ -5,3 +5,5 @@ import { i18n } from '../lib/i18n/index.svelte'
 type Params = Record<string, string | number>
 export const w = (key: string, params?: Params) => tx('games', `web.${key}`, params)
 export const loadTexts = (lang = i18n.lang) => load(['games', 'link'], lang)
+/** Ce que disent la barre et ses panneaux : lu avec la session. */
+export const loadSessionTexts = (lang = i18n.lang) => load(['session', 'settings'], lang)

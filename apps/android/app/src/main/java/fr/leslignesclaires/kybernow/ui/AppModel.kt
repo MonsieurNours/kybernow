@@ -122,6 +122,12 @@ data class HostStatus(
     val checked get() = online != null
     /** Ce que l'ordinateur a dit de lui, par le chemin du moment. */
     val known get() = info ?: far
+
+    /** Ce que l'ordinateur vient de répondre par le relais : un refus ferme ce qui était ouvert, une coupure garde ce qui a été lu. */
+    fun heardAway(reply: Reply<HostInfo>) = when (reply) {
+        is Reply.Ok -> copy(far = reply.value, farError = null)
+        is Reply.Failed -> copy(far = far.takeIf { !reply.unauthorized }, farError = reply.message)
+    }
 }
 
 /**
@@ -501,15 +507,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             is Reply.Failed -> when {
                 reply.accountSignedOut -> h.account?.let { kn.accounts.signedOut(it.key, reply.message) }
                 reply.accountComputerGone -> kn.accounts.computerGone(h, reply.message)
-                // Un refus ferme ce qui était ouvert ; une coupure garde ce qui a été lu.
-                else -> _status.value = _status.value + (id to st.copy(far = st.far.takeIf { !reply.unauthorized }, farError = reply.message))
+                else -> _status.value = _status.value + (id to st.heardAway(reply))
             }
         }
     }
 
     private fun heardAway(id: String, info: HostInfo) {
         val st = _status.value[id]?.takeIf { it.away } ?: return
-        _status.value = _status.value + (id to st.copy(far = info, farError = null))
+        _status.value = _status.value + (id to st.heardAway(Reply.Ok(info)))
         info.station?.let { store.keepStationAway(id, StationKept(it, info.rights.update)) }
         hosts.value.firstOrNull { it.id == id }?.let(::refreshOffer)
     }
@@ -625,7 +630,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         _lendErrors.value = _lendErrors.value - id
         viewModelScope.launch {
             when (val r = client(h).use { it.lendTakeBack(now) }) {
-                is Reply.Ok -> _lend.value = r.value?.let { _lend.value + (id to it) } ?: (_lend.value - id)
+                // Rendu : l'accueil, ses droits et sa Station sont relus tout de suite, pas au prochain sondage.
+                is Reply.Ok -> { _lend.value = r.value?.let { _lend.value + (id to it) } ?: (_lend.value - id); if (r.value?.lent != true) poll(h) }
                 is Reply.Failed -> _lendErrors.value = _lendErrors.value + (id to r.message)
             }
         }

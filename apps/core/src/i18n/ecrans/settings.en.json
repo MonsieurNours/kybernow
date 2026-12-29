@@ -557,7 +557,9 @@
     },
     "inactives": {
       "0": "Never",
-      "1": "{n} min"
+      "1": "15 min",
+      "2": "30 min",
+      "3": "60 min"
     }
   },
   "button": {
@@ -654,6 +656,7 @@
     "essai": "black screen rescue",
     "reveil": "wake on lan wol mac sleep",
     "eveille": "sleep",
+    "inactives": "inactivity idle close forgotten away timer",
     "demarrer": "startup boot",
     "ouvrir": "steam big picture playnite launch priority",
     "partage": "code guest share friend",
@@ -681,8 +684,7 @@
     "testpad": "gamepad",
     "rappel": "keys",
     "journal": "bug help support",
-    "canalapp": "beta stable",
-    "inactives": "inactivity idle close forgotten away timer"
+    "canalapp": "beta stable"
   },
   "profils": {
     "titre": "Profile",

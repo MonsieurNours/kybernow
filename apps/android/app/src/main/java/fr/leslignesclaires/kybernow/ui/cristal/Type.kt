@@ -268,6 +268,14 @@ private class Laid(val said: String, private val bold: BooleanArray?, val style:
         for (s in stops) { m = max(m, trimmed(from, s)); from = s }
         return m
     }
+
+    /** Le plus long mot fait de lettres : lui ne se coupe jamais. Une adresse, une empreinte peuvent l'être. */
+    fun longestWord(): Float {
+        var from = 0
+        var m = 0f
+        for (s in stops) { if ((from until s).none { text[it].isDigit() || text[it] in "/@_" }) m = max(m, trimmed(from, s)); from = s }
+        return m
+    }
 }
 
 /** Marque les morceaux entre `*` en gras, comme dans les catalogues. */
@@ -283,11 +291,11 @@ private fun parse(s: String): Pair<String, BooleanArray?> {
 /** De quoi écrire un mot dans un dessin, hors d'un [KText] (la manette à l'écran) : [px], sa taille en pixels. */
 fun wordPaint(context: Context, px: Float, weight: Int): TextPaint = TextPaint(Paints.of(context, KnStyle.body(16f, weight), px, weight))
 
-/** Un texte posé : [lines], sa largeur et sa hauteur en pixels, [cut] : abrégé par « … ». */
-data class Drawn(val lines: Int, val width: Float, val height: Float, val cut: Boolean)
+/** Un texte posé : [lines], sa largeur et sa hauteur en pixels ; [cut] : abrégé par « … » ; [broken] : un mot coupé en deux ; [scale] : sa taille, 1 pour celle demandée. */
+data class Drawn(val lines: Int, val width: Float, val height: Float, val cut: Boolean, val broken: Boolean, val scale: Float)
 val DrawnText = androidx.compose.ui.semantics.SemanticsPropertyKey<() -> Drawn>("DrawnText")
 
-private class TextState(given: Laid, val wrap: Wrap, val max: Int, val align: Int, private val smaller: ((Float) -> Laid)? = null) : MeasurePolicy {
+private class TextState(given: Laid, val wrap: Wrap, val max: Int, val align: Int, private val fit: Boolean, private val smaller: (Float) -> Laid) : MeasurePolicy {
     /** Le texte posé ; rapetissé s'il ne tenait pas ([smaller]). */
     var laid = given
         private set
@@ -296,14 +304,19 @@ private class TextState(given: Laid, val wrap: Wrap, val max: Int, val align: In
     private var at = -1
 
     private fun lay(width: Int) {
-        if (width != at && smaller != null && width != Constraints.Infinity) {
+        if (width != at) laid = full
+        if (width != at && fit && width != Constraints.Infinity) {
             // Les largeurs d'une police ne suivent pas exactement sa taille : on réessaie jusqu'à ce que rien ne soit abrégé.
             var k = 1f
-            laid = full
             // Deux lignes permises : il se resserre d'abord un peu pour tenir sur une.
             val alone = if (max == 1) 1f else width / full.lines(1e7f, Wrap.Plain, 1)[0].width
-            if (alone < 1f && alone > 0.84f) laid = smaller.invoke(alone * 0.985f)
-            while (k > LEAST && laid.shortened(width + 0.5f, wrap, max)) { k = (if (max == 1) k * (width / laid.lines(1e7f, Wrap.Plain, 1)[0].width).coerceAtMost(1f) * 0.99f else k * 0.93f).coerceAtLeast(LEAST); laid = smaller.invoke(k) }
+            if (alone < 1f && alone > 0.84f) laid = smaller(alone * 0.985f)
+            while (k > LEAST && laid.shortened(width + 0.5f, wrap, max)) { k = (if (max == 1) k * (width / laid.lines(1e7f, Wrap.Plain, 1)[0].width).coerceAtMost(1f) * 0.99f else k * 0.93f).coerceAtLeast(LEAST); laid = smaller(k) }
+        }
+        // Un mot plus large que sa place rapetisse, il ne se coupe pas.
+        if (width != at && max > 1 && width in 1 until Constraints.Infinity) {
+            var n = 0
+            while (n++ < 4 && laid.longestWord() > width + 0.5f && laid.style.size > full.style.size * LEAST) laid = smaller((laid.style.size / full.style.size * width / laid.longestWord() * 0.99f).coerceAtLeast(LEAST))
         }
         if (width != at) { lines = laid.lines(if (width == Constraints.Infinity) 1e7f else width.toFloat() + 0.5f, wrap, max); at = width }
     }
@@ -318,7 +331,7 @@ private class TextState(given: Laid, val wrap: Wrap, val max: Int, val align: In
     }
 
     /** Ce qui est vraiment à l'écran, pour les essais : lignes, largeur, et si le texte est abrégé. */
-    fun drawn() = Drawn(lines.size, lines.maxOfOrNull { it.width } ?: 0f, lines.size * laid.line, lines.any { it.runs.firstOrNull()?.let { r -> it.text !== laid.text && r.from == 0 } == true })
+    fun drawn() = Drawn(lines.size, lines.maxOfOrNull { it.width } ?: 0f, lines.size * laid.line, lines.any { it.runs.firstOrNull()?.let { r -> it.text !== laid.text && r.from == 0 } == true }, max > 1 && at > 0 && laid.longestWord() > at + 0.5f, laid.style.size / full.style.size)
 
     override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = laid.lines(1e7f, Wrap.Plain, max).maxOf { it.width }.roundToInt()
     override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int) = if (max == 1) maxIntrinsicWidth(measurables, height) else ceil(laid.longest()).toInt()
@@ -340,7 +353,7 @@ fun KText(
     val density = LocalDensity.current
     val state = remember(text, style, wrap, maxLines, align, bold, density, fit) {
         val (s, marks) = parse(text)
-        TextState(Laid(s, marks, style, density, context, bold), wrap, maxLines, align, if (fit) { k -> Laid(s, marks, style.copy(size = style.size * k), density, context, bold) } else null)
+        TextState(Laid(s, marks, style, density, context, bold), wrap, maxLines, align, fit) { k -> Laid(s, marks, style.copy(size = style.size * k), density, context, bold) }
     }
     val ink = color.takeOrElse { palette.text }
     val shade = shaded && palette.overPicture && palette.dark

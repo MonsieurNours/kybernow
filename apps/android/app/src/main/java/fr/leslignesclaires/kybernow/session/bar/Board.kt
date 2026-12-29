@@ -344,11 +344,15 @@ private fun Leave(ui: SessionUi) {
     }
     val box = Modifier.fillMaxWidth().padding(0.9f.em, 0.2f.em, 0.9f.em, 0.9f.em)
     BoxWithConstraints(box) {
-        // Côte à côte ; l'un sous l'autre quand un des deux mots prendrait plus de deux lignes.
+        // Côte à côte ; l'un sous l'autre quand l'un des deux prendrait plus de deux lignes, ou qu'un de ses mots ne tiendrait pas. L'enregistrement en cours prend trop de place pour trois de front.
         val context = androidx.compose.ui.platform.LocalContext.current
         val d = LocalDensity.current
-        val stack = ui.borrower && listOf(t.session("leave.giveBackTheComputer") to 1.3f, leaveWord(ui) to 1f).any { (w, k) -> fr.leslignesclaires.kybernow.ui.cristal.textWidth(context, d, w, KnStyle.body(16f, 620)) > 1.55f * ((maxWidth.value - 8) * k / 2.3f - 53) }
-        if (stack) Column(verticalArrangement = Arrangement.spacedBy(0.5f.em)) { giveBack(Modifier.fillMaxWidth()); leave(Modifier.fillMaxWidth()) }
+        val stack = ui.borrower && (rec?.active == true || listOf(t.session("leave.giveBackTheComputer") to 1.3f, leaveWord(ui) to 1f).any { (w, k) ->
+            val room = (maxWidth.value - 8) * k / 2.3f - 53
+            fun wide(s: String) = fr.leslignesclaires.kybernow.ui.cristal.textWidth(context, d, s, KnStyle.body(16f, 620))
+            wide(w) > 1.55f * room || w.split(' ').any { wide(it) > room }
+        })
+        if (stack) Column(verticalArrangement = Arrangement.spacedBy(0.5f.em)) { if (rec?.active == true) Box(Modifier.padding(horizontal = 0.4f.em)) { Recording(ui) }; giveBack(Modifier.fillMaxWidth()); leave(Modifier.fillMaxWidth()) }
         else Row(horizontalArrangement = Arrangement.spacedBy(0.5f.em), verticalAlignment = Alignment.CenterVertically) {
             if (rec?.active == true) Box(Modifier.padding(horizontal = 0.4f.em)) { Recording(ui) }
             if (ui.borrower) giveBack(Modifier.weight(1.3f))
