@@ -186,7 +186,7 @@ private struct HomeStage: View {
         }
         // Un lien ouvert au tout premier lancement est passé devant : fini, la suite reprend.
         .onChange(of: journey.page == nil) { _, home in
-            if home, !app.firstRun.searches, !app.firstRun.begin(fresh: app.neverUsed, onDiskImage: false) { discovery.start() }
+            if home, !app.firstRun.searches { _ = app.firstRun.begin(fresh: app.neverUsed, onDiskImage: false) }
         }
         .onAppear {
             #if DEBUG
@@ -195,10 +195,13 @@ private struct HomeStage: View {
                 return
             }
             #endif
-            // La permission du réseau local est annoncée d'abord (Cristal/PremierLancement.swift).
-            if app.firstRun.searches { discovery.start() }
-            // Consoles PlayStation : cherchées tant que l'accueil est à l'écran.
-            playstation.startSearching { AppModel.shared.homeWindow?.isVisible ?? true }
+            // Rien ne cherche avant d'avoir annoncé la question de macOS sur le réseau local
+            // (Cristal/PremierLancement.swift) : ni les ordinateurs, ni les consoles.
+            app.firstRun.whenAllowed { [discovery, playstation] in
+                discovery.start()
+                // Consoles PlayStation : cherchées tant que l'accueil est à l'écran.
+                playstation.startSearching { AppModel.shared.homeWindow?.isVisible ?? true }
+            }
             #if DEBUG
             app.demoAppeared()
             if AppModel.demo, UserDefaults.standard.string(forKey: "screen") == "app" {

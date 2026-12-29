@@ -116,6 +116,22 @@ await MainActor.run {
     expect(!run.begin(fresh: false, onDiskImage: false) && run.searches, "ordinateur ajouté : c'est fini, la recherche part")
 }
 
+// Ordinateurs et consoles : aucune recherche avant l'annonce.
+await MainActor.run {
+    let run = FirstRun(defaults: defaults("recherche"), demo: false)
+    var searching: [String] = []
+    _ = run.begin(fresh: true, onDiskImage: false)
+    run.leave()
+    run.whenAllowed { searching.append("accueil") }
+    expect(searching.isEmpty, "un lien amène à l'accueil : rien ne cherche, consoles comprises")
+    _ = run.begin(fresh: true, onDiskImage: false)
+    expect(searching.isEmpty, "ni quand les étapes reviennent")
+    run.ask(start: {}, denied: { false }, pace: .milliseconds(5))
+    expect(searching == ["accueil"], "« Continuer » : la recherche part, une fois")
+    run.whenAllowed { searching.append("retour") }
+    expect(searching == ["accueil", "retour"], "ensuite, l'accueil cherche tout de suite")
+}
+
 // La copie dans Applications.
 let files = FileManager.default, place = files.temporaryDirectory.appendingPathComponent("essai-copie-\(UUID().uuidString)")
 let source = place.appendingPathComponent("volume/KyberNow Link.app"), folder = place.appendingPathComponent("Applications")
@@ -148,6 +164,22 @@ try? await Task.sleep(for: .milliseconds(400))
 expect(problem != nil && NSDictionary(contentsOf: daily.appendingPathComponent("Contents/Info.plist"))?["CFBundleIdentifier"] as? String == "fr.exemple.link", "une app d'essai ne remplace pas l'app de tous les jours")
 expect(!AppCopy.replaces(trial, place.appendingPathComponent("vide/KyberNow Link.app")), "ni ne prend son nom quand la place est libre")
 expect(AppCopy.replaces(newer, daily), "une nouvelle version de la même app, si")
+// Ni une version plus récente, ni sans pouvoir revenir en arrière.
+func versioned(_ at: String, _ v: String, _ build: String) throws -> URL {
+    let u = try app(at, "fr.exemple.link")
+    try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "fr.exemple.link", "CFBundleShortVersionString": v, "CFBundleVersion": build], format: .xml, options: 0).write(to: u.appendingPathComponent("Contents/Info.plist"))
+    return u
+}
+let old = try versioned("a/KyberNow Link.app", "0.9.9", "99"), fresh = try versioned("b/KyberNow Link.app", "0.10.0", "100"), again = try versioned("c/KyberNow Link.app", "0.10.0", "101")
+expect(AppCopy.newer(fresh, than: old) == "0.10.0" && AppCopy.newer(old, than: fresh) == nil, "0.10.0 passe après 0.9.9")
+expect(AppCopy.newer(again, than: fresh) == "0.10.0" && AppCopy.newer(fresh, than: fresh) == nil, "à version égale, la construction décide")
+problem = nil
+await MainActor.run { AppCopy.toApplications(from: old, folder: fresh.deletingLastPathComponent(), opens: false) { problem = $0 } }
+try? await Task.sleep(for: .milliseconds(400))
+expect(problem?.contains("0.10.0") == true && AppCopy.newer(fresh, than: old) != nil, "une version plus récente reste, et on le dit")
+struct Stuck: Error {}
+let failedMove: Void? = try? AppCopy.swap(old, fresh) { _, _ in throw Stuck() }
+expect(failedMove == nil && files.fileExists(atPath: fresh.appendingPathComponent("Contents/Info.plist").path) && AppCopy.newer(fresh, than: old) != nil, "la nouvelle ne passe pas : l'ancienne revient à sa place")
 await MainActor.run {
     expect(!FirstRun.offersCopy(URL(fileURLWithPath: "/private/var/AppTranslocation/x/KyberNow essai.app"), trial: true), "et la page « Copiez » ne se propose pas")
     expect(FirstRun.offersCopy(URL(fileURLWithPath: "/private/var/AppTranslocation/x/KyberNow Link.app"), trial: false), "sauf pour la vraie app")

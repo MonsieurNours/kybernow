@@ -14,13 +14,15 @@ OUT="${2:?sortie manquante}"
 NAME="$(basename "$APP")"
 WORK="$(mktemp -d)"
 MOUNT="$WORK/volume"
-cleanup() { [ ! -d "$MOUNT/$NAME" ] || hdiutil detach -quiet "$MOUNT" || hdiutil detach -quiet -force "$MOUNT" || true; rm -rf "$WORK"; }
+MOUNTED=0
+cleanup() { [ "$MOUNTED" = 0 ] || hdiutil detach -quiet "$MOUNT" || hdiutil detach -quiet -force "$MOUNT" || true; rm -rf "$WORK"; }
 trap cleanup EXIT
 
 mkdir -p "$MOUNT" "$(dirname "$OUT")"
 hdiutil create -quiet -volname "KyberNow Link" -fs HFS+ -size "$(($(du -sm "$APP" | cut -f1) + 40))m" "$WORK/image.dmg"
 # `-nobrowse` : ni fenêtre du Finder, ni icône sur le bureau.
 hdiutil attach -quiet -nobrowse -noautoopen -mountpoint "$MOUNT" "$WORK/image.dmg"
+MOUNTED=1
 ditto "$APP" "$MOUNT/$NAME"
 ln -s /Applications "$MOUNT/Applications"
 xcrun swift "$HERE/image-disque.swift" "$MOUNT" "$NAME"
@@ -28,6 +30,7 @@ xcrun swift "$HERE/image-disque.swift" "$MOUNT" "$NAME"
 codesign --verify --deep --strict "$MOUNT/$NAME"
 rm -rf "$MOUNT/.fseventsd" "$MOUNT/.Trashes"
 hdiutil detach -quiet "$MOUNT" || { sleep 3; hdiutil detach -quiet -force "$MOUNT"; }
+MOUNTED=0
 rm -f "$OUT"
 hdiutil convert -quiet "$WORK/image.dmg" -format ULFO -o "$OUT"
 

@@ -184,13 +184,15 @@ final class AppModel: ObservableObject {
 
     /// Ajouter un ordinateur : la liste, ou tout de suite celui-là.
     func add(link: Candidate? = nil) {
+        // Les étapes du tout premier lancement mènent déjà aux ordinateurs.
+        if link == nil, firstRun.page != nil { return showWindow() }
         enter()
         if let link { journey.choose(link) } else { journey.add() }
     }
 
     func addConsole() {
+        if firstRun.page != nil { return showWindow() }
         if welcome.showing { welcome.finish() }
-        firstRun.leave()
         route = .home
         addingConsole = true
     }
