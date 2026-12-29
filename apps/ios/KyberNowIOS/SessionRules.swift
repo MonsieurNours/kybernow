@@ -48,7 +48,7 @@ enum SessionRules {
 
 /// Ce que l'app fait d'une session qui se termine. Le cœur annonce la fin deux
 /// fois : « fin en cours », avec sa raison, puis « terminée ». La première décide.
-enum SessionEnd: Equatable {
+enum SessionFate: Equatable {
     /// Voulue ici : retour à l'accueil.
     case leave
     /// Subie : sa raison reste à l'écran.
@@ -67,7 +67,7 @@ enum SessionEnd: Equatable {
     ///   - visitor: invité ou ami ; personne ne lui « prend la main ».
     ///   - comesBack: l'ordinateur prêté l'est toujours.
     static func decide(_ stage: SessionStep, idle: String? = nil, share: String? = nil, lend: String? = nil, reason: String? = nil,
-                       givingBack: Bool = false, visitor: Bool = false, comesBack: Bool = false) -> SessionEnd? {
+                       givingBack: Bool = false, visitor: Bool = false, comesBack: Bool = false) -> SessionFate? {
         switch stage {
         case .ending, .ended, .failed: return nil
         case .preparing, .connecting, .starting, .streaming, .reconnecting: break
