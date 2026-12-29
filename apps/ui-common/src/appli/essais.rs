@@ -112,7 +112,7 @@ fn un_titre_attend_le_reveil() {
     let mut t = Try::new(Place::Desk);
     t.click(".l-autres [data-a=pc]");
     t.click(".l-tr [data-v=b]");
-    assert_eq!(t.orders(), [Order::Wake { machine: "deux".into() }]);
+    assert_eq!(t.orders(), [Order::Shown { machine: "deux".into() }, Order::Wake { machine: "deux".into() }]);
     t.ui.answered(true);
     t.wait(500.0);
     assert!(t.orders().is_empty());

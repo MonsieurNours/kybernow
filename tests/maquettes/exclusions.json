@@ -112,6 +112,8 @@
   {"apps": ["console-portable"], "ecrans": "deck.tout", "rect": [76, 220, 140, 24], "raison": "la maquette réduit une page de 1728 points à 1280 pixels et ses bords tombent entre deux pixels ; l'app pose les siens au pixel, à un pixel près"},
   {"apps": ["console-portable"], "ecrans": "deck.tout", "rect": [912, 226, 134, 14], "raison": "la maquette réduit une page de 1728 points à 1280 pixels et ses bords tombent entre deux pixels ; l'app pose les siens au pixel, à un pixel près"},
   {"apps": ["console-portable"], "ecrans": "deck.tout", "rect": [180, 410, 34, 18], "raison": "la maquette réduit une page de 1728 points à 1280 pixels et ses bords tombent entre deux pixels ; l'app pose les siens au pixel, à un pixel près"},
-  {"apps": ["console-portable"], "ecrans": "deck.accueil", "rect": [78, 476, 388, 224], "raison": "la maquette réduit une page de 1728 points à 1280 pixels et ses bords tombent entre deux pixels ; l'app pose les siens au pixel, à un pixel près"}
+  {"apps": ["console-portable"], "ecrans": "deck.accueil", "rect": [78, 476, 388, 224], "raison": "la maquette réduit une page de 1728 points à 1280 pixels et ses bords tombent entre deux pixels ; l'app pose les siens au pixel, à un pixel près"},
+  {"apps": ["console-portable"], "ecrans": "deck.accueil,deck.eteint", "rect": [440, 756, 190, 36], "raison": "la maquette réduit une page de 1728 points à 1280 pixels et ses bords tombent entre deux pixels ; l'app pose les siens au pixel, à un pixel près"},
+  {"apps": ["console-portable"], "ecrans": "deck.accueil,deck.eteint", "rect": [1074, 756, 34, 36], "raison": "la maquette réduit une page de 1728 points à 1280 pixels et ses bords tombent entre deux pixels ; l'app pose les siens au pixel, à un pixel près"}
  ]
 }
