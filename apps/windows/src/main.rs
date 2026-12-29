@@ -134,7 +134,7 @@ mod shell;
 // touche « / » de la disposition du clavier (se teste sur le Mac).
 #[cfg_attr(not(windows), allow(dead_code))]
 mod shortcuts;
-#[cfg(windows)]
+#[cfg_attr(not(windows), allow(dead_code))]
 mod space;
 #[cfg(windows)]
 mod store;

@@ -124,8 +124,8 @@ struct World {
     last: HashMap<(SocketAddr, SocketAddr), Instant>,
     /// Quand un chemin bridé aura fini ce qu'il a déjà pris.
     busy: HashMap<(IpAddr, IpAddr), Instant>,
-    /// Paquets vus vers chaque adresse publique.
-    to: HashMap<IpAddr, u64>,
+    /// Paquets vus entre deux adresses publiques.
+    between: HashMap<(IpAddr, IpAddr), u64>,
     next: u64,
     port: u16,
     seen: Vec<(SocketAddr, SocketAddr)>,
@@ -200,9 +200,9 @@ impl Internet {
         self.world.lock().unwrap().seen.clone()
     }
 
-    /// Paquets partis vers cette adresse publique.
-    pub fn sent_to(&self, ip: IpAddr) -> u64 {
-        self.world.lock().unwrap().to.get(&ip).copied().unwrap_or(0)
+    /// Paquets partis d'une adresse publique vers une autre.
+    pub fn sent_to(&self, from: IpAddr, to: IpAddr) -> u64 {
+        self.world.lock().unwrap().between.get(&(from, to)).copied().unwrap_or(0)
     }
 
     /// Paquets partis en tout.
@@ -245,7 +245,7 @@ fn travel(w: &mut World, from: SocketAddr, to: SocketAddr, bytes: &[u8]) {
     if !w.seen.contains(&(from, to)) {
         w.seen.push((from, to));
     }
-    *w.to.entry(to.ip()).or_default() += 1;
+    *w.between.entry(pair).or_default() += 1;
     let p = w.paths.get(&pair).copied().unwrap_or(w.default);
     if w.cut.contains(&pair) || random() < p.loss || (p.mtu != 0 && bytes.len() > p.mtu) {
         return;

@@ -16,7 +16,7 @@ use base64::engine::general_purpose::STANDARD;
 use rustls::pki_types::PrivateKeyDer;
 use tokio::time::timeout;
 
-use super::link::{Ended, Ends, LOAD_STEPS, Link};
+use super::link::{Ended, Ends, LOAD_AGAIN, LOAD_STEPS, Link};
 use super::probe::{Search, Searches, check_proof, unhex};
 use super::{ALPN_DIRECT, Port};
 use crate::frame::{read_msg, write_msg};
@@ -26,24 +26,27 @@ use crate::quic::{self, Kind};
 use crate::transport::{Conn, RelayStream};
 
 const HANDSHAKE: Duration = Duration::from_secs(5);
-/// Recherches permises par heure, tous appareils confondus.
+/// Recherches permises par heure : à la Station, et à chaque appareil.
 const SEARCHES_PER_HOUR: usize = 20;
+const PER_DEVICE: usize = 6;
 
-/// Le rythme des recherches, tenu par la Station quoi qu'on lui demande.
+/// Le rythme des recherches, tenu par la Station quoi qu'on lui demande. Un
+/// appareil qui épuise sa part ne touche pas à celle des autres.
 #[derive(Default)]
-pub(crate) struct Budget(Mutex<VecDeque<Instant>>);
+pub(crate) struct Budget(Mutex<VecDeque<(Instant, String)>>);
 
 impl Budget {
-    /// Une recherche de plus, si la précédente a au moins `every`.
-    pub fn take(&self, every: Duration) -> bool {
+    /// Une recherche de plus pour cet appareil, si la précédente a au moins `every`.
+    pub fn take(&self, device: &str, every: Duration) -> bool {
         let mut all = self.0.lock().unwrap();
-        while all.front().is_some_and(|t| t.elapsed() >= Duration::from_secs(3600)) {
+        while all.front().is_some_and(|(t, _)| t.elapsed() >= Duration::from_secs(3600)) {
             all.pop_front();
         }
-        if all.len() >= SEARCHES_PER_HOUR || all.back().is_some_and(|t| t.elapsed() < every) {
+        let mine = all.iter().filter(|(_, d)| d == device).count();
+        if all.len() >= SEARCHES_PER_HOUR || mine >= PER_DEVICE || all.back().is_some_and(|(t, _)| t.elapsed() < every) {
             return false;
         }
-        all.push_back(Instant::now());
+        all.push_back((Instant::now(), device.to_string()));
         true
     }
 }
@@ -191,11 +194,14 @@ async fn serve(incoming: quinn::Incoming, searches: Arc<Searches>, host: Arc<dyn
                 }
             })
         };
-        let mut loaded = 0;
+        let (mut loaded, mut again) = (0, LOAD_AGAIN);
         while let Ok(Some(msg)) = read_msg(&mut ctl).await {
             match msg {
-                // Chaque palier une fois, dans l'ordre, avant que l'image ne passe.
-                Msg::DirectLoad { step, kbps } if step == loaded + 1 && step <= LOAD_STEPS && !link.in_use() => {
+                // Les paliers dans l'ordre, deux refaits au plus, avant que l'image ne passe.
+                Msg::DirectLoad { step, kbps } if (step == loaded + 1 || step == loaded && again > 0) && (1..=LOAD_STEPS).contains(&step) && !link.in_use() => {
+                    if step == loaded {
+                        again -= 1;
+                    }
                     loaded = step;
                     let sent = link.load(step, kbps).await;
                     if write_msg(&mut ctl, &Msg::DirectLoaded { step, sent }).await.is_err() {
@@ -230,9 +236,11 @@ mod tests {
     #[test]
     fn au_rythme_de_la_station() {
         let b = Budget::default();
-        assert!(b.take(Duration::from_secs(30)));
-        assert!(!b.take(Duration::from_secs(30)), "trop tôt");
-        assert_eq!((0..1000).filter(|_| b.take(Duration::ZERO)).count(), SEARCHES_PER_HOUR - 1);
+        assert!(b.take("a", Duration::from_secs(30)));
+        assert!(!b.take("b", Duration::from_secs(30)), "trop tôt, pour tous");
+        assert_eq!((0..1000).filter(|_| b.take("a", Duration::ZERO)).count(), PER_DEVICE - 1);
+        assert!(b.take("b", Duration::ZERO), "la part d'un autre reste entière");
+        assert_eq!((0..1000).filter(|n| b.take(&n.to_string(), Duration::ZERO)).count(), SEARCHES_PER_HOUR - PER_DEVICE - 1);
     }
 
     #[test]

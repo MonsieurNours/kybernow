@@ -276,12 +276,14 @@ function jeu(p) {
       const g = '[aria-label=Profil]'
       const ecart = () => p.js(`(() => { const g = document.querySelector(${JSON.stringify(g)}), a = g.querySelector('.kn-marker').getBoundingClientRect(), b = g.querySelector('[aria-checked=true]').getBoundingClientRect(); return Math.max(Math.abs(a.x - b.x), Math.abs(a.width - b.width)) })()`)
       await p.js(`document.querySelector(${JSON.stringify(g)}).style.width = '420px'`)
-      await pause(120)
-      assert.ok((await ecart()) < 0.6)
+      const suit = async () => {
+        for (let i = 0; i < 60 && (await ecart()) >= 0.6; i++) await pause(50)
+        assert.ok((await ecart()) < 0.6, `repère à ${await ecart()} points de son choix`)
+      }
+      await suit()
       // Une autre police : les choix changent de largeur, pas le groupe.
       await p.js(`document.querySelectorAll('${g} [role=radio]').forEach((b, i) => (b.style.letterSpacing = i ? '0' : '6px'))`)
-      await pause(120)
-      assert.ok((await ecart()) < 0.6, `repère à ${await ecart()} points de son choix`)
+      await suit()
     },
     '15c. un choix impossible et sa raison au clavier ; un groupe impossible se lit': async () => {
       await p.js("document.querySelector('[aria-label=Profil] [aria-checked=true]').focus()")

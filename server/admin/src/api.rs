@@ -1730,10 +1730,13 @@ async fn prepare_for(
     if let Some(d) = body.device.as_mut().filter(|d| gate.is_none() && !d.id.trim().is_empty()) {
         d.id = rights::device_key(&s, &user, &d.id);
     }
-    // Pendant un prêt, pas de session d'un autre appareil (docs/pret.md).
-    if let Some(name) = s.lend.borrower() {
-        return Err(ApiError::msg(StatusCode::CONFLICT, Msg::new("lend.inUse").with("name", name)));
-    }
+    // Pendant un prêt, pas de session d'un autre appareil (docs/pret.md). Relu
+    // après l'attente de la main, et juste avant d'ouvrir : un prêt a pu commencer.
+    let not_lent = || match s.lend.borrower() {
+        Some(name) => Err(ApiError::msg(StatusCode::CONFLICT, Msg::new("lend.inUse").with("name", name))),
+        None => Ok(()),
+    };
+    not_lent()?;
     let trigger = s.display.settings.lock().unwrap().trigger;
     // Sans écrans virtuels possibles (Station Mac pour l'instant), l'écran tel qu'il est.
     let virtual_display = trigger != Trigger::Off && body.virtual_display != Some(false) && s.display.supported();
@@ -1752,7 +1755,7 @@ async fn prepare_for(
     let _preparing = Preparing::new(&s.preparing);
     let port = s.kyber.port();
     let (device_id, device_name) = activity::identity(body.device.as_ref(), &user);
-    crate::accounts::note_session(&s, &headers, &device_id);
+    let (entry, key) = crate::accounts::session_owner(&s, &headers);
     // Par le relais : ce client joint Kyber, et le fil le dit une fois.
     let relay_session = via.map(|axum::Extension(v)| (v, device_id.clone(), device_name.clone()));
     // Station Mac branchée en Ethernet et en Wi-Fi : l'image par l'Ethernet.
@@ -1800,11 +1803,15 @@ async fn prepare_for(
             if tokio::time::Instant::now() >= deadline {
                 // Il ne répond plus : sa session est close, ses écrans et son
                 // son seront repris par la préparation qui suit.
-                s.activity.drop_live(Msg::new("events.noHandover").with("device", device_name.as_str()));
+                if let Some(live) = s.activity.live() {
+                    s.activity.drop_live(Msg::new("events.noHandover").with("device", device_name.as_str()));
+                    crate::cut::replaced(&s, &live, &user).await;
+                }
                 break;
             }
             tokio::time::sleep(Duration::from_millis(200)).await;
         }
+        not_lent()?;
     }
 
     // Un partage qui n'est pas celui de cet appareil (lancé depuis le PC, ou
@@ -1833,7 +1840,9 @@ async fn prepare_for(
             }
             _ => vec![false],
         };
+        not_lent()?;
         s.activity.begin(body.device.clone(), &user, Some(mode_info), body.profile.clone());
+        s.activity.owned_by(&device_id, entry, key);
         let title = start(&s, device_id, device_name, title, launch, body.profile.clone());
         relay_ready(&s);
         let mut answer = json!({
@@ -1904,7 +1913,16 @@ async fn prepare_for(
     let mode_info = taken.first().copied().unwrap_or(mode_info);
     // La session n'est ouverte qu'une fois l'écran en place : un échec ne
     // laisse pas un appareil « connecté » dans la vue d'ensemble.
+    if let Err(lent) = not_lent() {
+        // L'écran est à l'ami, sauf s'il est encore celui de cet appareil.
+        if s.display.owned_by(&device_id) {
+            let d = s.display.clone();
+            blocking(move || Ok(d.stop("un prêt commence"))).await?;
+        }
+        return Err(lent);
+    }
     s.activity.begin_screens(body.device.clone(), &user, Some(mode_info), taken, body.profile.clone());
+    s.activity.owned_by(&device_id, entry, key);
     // Son partage suit son écran principal (recréé, il a pu changer de nom).
     share_api::refresh_host_display(&s, &device_id).await;
     // L'app de l'appareil s'ouvre sur l'écran virtuel, en fond (elle attend
@@ -2580,6 +2598,7 @@ pub fn supervise_access(s: AppState) {
         loop {
             tick.tick().await;
             crate::cut::overdue(&s).await;
+            crate::cut::repeat(&s).await;
             if s.pending_access.waiting() {
                 rights::hold_cuts(&s).await;
                 apply_pending_access(&s, None, Some("events.contextNobody")).await;

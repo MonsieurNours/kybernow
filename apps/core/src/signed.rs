@@ -101,6 +101,7 @@ mod tests {
         assert!(matches!(call(), Answer::Refused(r) if r.status == 403), "un autre refus ne se rejoue pas");
         let paths: Vec<bool> = seen.lock().unwrap().iter().map(|(line, _)| line.contains("/api/device/challenge")).collect();
         assert_eq!(paths, [true, false, false, false, true, false, false]);
-        assert_eq!((c.challenge.lock().unwrap().id.as_deref(), c.challenge.lock().unwrap().number), (Some("deux"), 2));
+        let kept = c.challenge.lock().unwrap();
+        assert_eq!((kept.id.as_deref(), kept.number), (Some("deux"), 2));
     }
 }

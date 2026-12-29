@@ -687,6 +687,8 @@ pub struct Inner {
     pub accounts: accounts::Accounts,
     /// Les défis que les appareils signent à chaque appel (docs/droits.md).
     pub challenges: device_key::Challenges,
+    /// Les coupures à redire à Kyber.
+    pub cuts: cut::Cuts,
     /// L'écran ouvert dans un navigateur, depuis le relais.
     pub screens: screen::Screens,
     /// La dernière partie de chaque ami (`lend-last.json`).
@@ -784,6 +786,7 @@ impl AppState {
             rights: rights::Rights::load(&data_dir),
             accounts: accounts::Accounts::load(&data_dir),
             challenges: Default::default(),
+            cuts: Default::default(),
             screens: screen::Screens::load(&data_dir),
             last_played: lend_last::LastPlayed::load(&data_dir),
             lend_history: lend::History::load(&data_dir),
@@ -1200,6 +1203,7 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
         rights: rights::Rights::load(&data_dir),
         accounts: accounts::Accounts::load(&data_dir),
         challenges: Default::default(),
+        cuts: Default::default(),
             screens: screen::Screens::load(&data_dir),
         last_played: lend_last::LastPlayed::load(&data_dir),
         lend_history: lend::History::load(&data_dir),

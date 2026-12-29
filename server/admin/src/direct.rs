@@ -55,12 +55,13 @@ const CONTEXT: &str = "kn-direct/1";
 #[derive(Debug, Clone, Copy)]
 pub struct Here;
 
-/// Par ce canal : les signes de vie, et la fin du direct. Un compte KyberNow ne
+/// Par ce canal : le signe de vie de la session, et la fin du direct. Une
+/// partie sur une console, elle, finit quand le relais manque 30 secondes. Un compte KyberNow ne
 /// dépasse pas l'échéance de son dernier jeton, que seul le relais renouvelle.
 pub fn gate(s: &AppState, req: &Request) -> Result<(), Response> {
     let ok = matches!(
         (req.method(), req.uri().path()),
-        (&Method::POST, "/api/stream/heartbeat" | "/api/consoles/beat") | (&Method::DELETE, "/api/stream/direct")
+        (&Method::POST, "/api/stream/heartbeat") | (&Method::DELETE, "/api/stream/direct")
     );
     if !ok {
         return Err(refuse(StatusCode::FORBIDDEN, "relay_forbidden", "relay.forbidden"));
@@ -106,14 +107,15 @@ pub async fn open(
     let may = || {
         let live = s.activity.live().filter(|l| l.user == device.user && !l.end_requested);
         let console = device.entry.as_ref().map_or_else(|| device.user.clone(), |e| format!("kn-{e}"));
-        allowed_here(&s) && s.relay.may_go_direct(&via.client, live.as_ref().map(|l| (l.user.as_str(), l.device_id.as_str())), Some(&console)) && crate::accounts::fresh(&s, &headers)
+        // Pendant un prêt, tout passe par le relais.
+        allowed_here(&s) && crate::rights::not_lent(&s).is_ok() && s.relay.may_go_direct(&via.client, live.as_ref().map(|l| (l.user.as_str(), l.device_id.as_str())), Some(&console)) && crate::accounts::fresh(&s, &headers)
     };
     if !may() {
         return refuse(StatusCode::FORBIDDEN, "not_authorized", "relay.forbidden");
     }
     let Some(agent) = s.relay.agent() else { return refuse(StatusCode::CONFLICT, "relay", "relay.directRelay") };
     let Some(seen) = peer.map(|p| p.0.0.ip()) else { return refuse(StatusCode::CONFLICT, "relay", "relay.directRelay") };
-    match agent.direct_offer(&via.client, seen, &ask) {
+    match agent.direct_offer(&via.client, &device.key, seen, &ask) {
         Ok(offer) => {
             tracing::info!("connexion directe : demandée par l'appareil {}", device.code);
             // Retiré pendant ces quelques lignes : l'offre ne vaut plus.
@@ -156,8 +158,8 @@ pub fn set(s: &AppState, on: bool) -> anyhow::Result<bool> {
 pub fn applied(s: &AppState, on: bool) {
     tracing::info!("relais : connexion directe {}", if on { "autorisée" } else { "coupée" });
     s.activity.event("info", Msg::new(if on { "events.directOn" } else { "events.directOff" }));
-    if !on && let Some(agent) = s.relay.agent() {
-        agent.direct_close_all();
+    if !on {
+        s.relay.close_direct();
     }
 }
 
@@ -281,14 +283,14 @@ mod tests {
         assert_eq!(ask(s, Path::Tunnel, &basic("added"), &key, &list).await.0, StatusCode::CONFLICT);
     }
 
-    /// Par le canal direct, rien d'autre que les signes de vie et la fin.
+    /// Par le canal direct, rien d'autre que le signe de vie de la session et la fin.
     #[tokio::test]
     async fn presque_rien_par_ce_canal() {
         let st = station();
         for route in crate::routes::ROUTES {
             let path = crate::routes::tests::sample(route.path);
             let req = axum::http::Request::builder().method(&route.method).uri(&path).body(axum::body::Body::empty()).unwrap();
-            let open = matches!(path.as_str(), "/api/stream/heartbeat" | "/api/consoles/beat") || (path == "/api/stream/direct" && route.method == Method::DELETE);
+            let open = path == "/api/stream/heartbeat" || (path == "/api/stream/direct" && route.method == Method::DELETE);
             assert_eq!(gate(&st.s, &req).is_ok(), open, "{} {path}", route.method);
         }
     }

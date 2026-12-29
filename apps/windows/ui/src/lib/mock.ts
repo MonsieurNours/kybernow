@@ -2277,7 +2277,7 @@ export function mockTauri() {
           }
           // `?auto=reseau` : profil Auto sur un autre réseau que celui du test, son bandeau discret.
           if (host && autoFlag === 'reseau') {
-            setTimeout(() => cb({ payload: { ...shown, label: 'Auto · HEVC 4:4:4', profile: 'auto', pinned: true, notice: t('autotest.adaptive_help'), notice_kind: 'auto_network' } }), 2000)
+            setTimeout(() => cb({ payload: { ...shown, label: 'Auto · HEVC 4:4:4', profile: 'auto', pinned: true, notice: t('autotest.retry'), notice_kind: 'auto_network' } }), 2000)
           }
           // `?pyrowave=sature` : le réseau sature depuis 5 s, le même bandeau titré « Le réseau sature ».
           if (host && pyroFlag === 'sature' && !relayJoined) {
