@@ -102,7 +102,8 @@ pub struct Summary {
     pub median_ms: Option<f64>,
     pub p95_ms: Option<f64>,
     pub seconds: u64,
-    /// Ce que l'accueil sait expliquer lui-même : `remote_off`, l'accès hors de chez vous est coupé dans Admin.
+    /// Ce que l'accueil sait expliquer lui-même : `remote_off`, l'accès hors de chez vous est coupé dans Admin ;
+    /// `share_stopped`, `share_removed`, la fin d'un partage pour un invité.
     pub cause: Option<&'static str>,
     /// Fermée faute d'activité (`IdleEnd::ui_json`) : ni une panne, ni l'hôte.
     pub idle: Option<serde_json::Value>,
@@ -740,6 +741,8 @@ struct WinPlatform {
     relay_error: Mutex<Option<RelayError>>,
     /// La session s'est fermée faute d'activité : ce qu'en dit la page de fin.
     idle_end: Mutex<Option<kybernow_core::idle::IdleEnd>>,
+    /// Comment le partage a fini, pour un invité.
+    share_end: Mutex<Option<&'static str>>,
     /// Les secondes qui ont mesuré tout le trajet d'une image : leur nombre et la somme de chaque étape (ms).
     stages: Mutex<(u32, [f64; 6])>,
     /// La capture du micro de ce PC, tant que le cœur la demande (`on_microphone`).
@@ -1003,6 +1006,11 @@ impl Platform for WinPlatform {
         self.events.share_role(role, previous);
     }
     fn on_share_end(&self, end: &ShareEnd, text: &str) {
+        *self.share_end.locked() = match end {
+            ShareEnd::Stopped => Some("share_stopped"),
+            ShareEnd::Removed => Some("share_removed"),
+            _ => None,
+        };
         self.events.share_end(end, text);
     }
     // Sessions inactives (docs/sessions-inactives.md) : l'avis, puis la fin avec sa raison.
@@ -1155,6 +1163,7 @@ fn run(
         clipboard: params.clipboard,
         relay_error: Mutex::new(None),
         idle_end: Mutex::new(None),
+        share_end: Mutex::new(None),
         stages: Mutex::default(),
         mic: Mutex::new(None),
         mic_session: Arc::new(Mutex::new(None)),
@@ -1229,7 +1238,7 @@ fn run(
     // Par le relais, l'échec dit le nom de l'ordinateur (docs/link-ui.md, « Hors de
     // chez vous ») : le texte vient de l'erreur typée du cœur, pas de celui d'Admin.
     let error = crate::relais::failure_text(platform.relay_error.locked().as_ref(), app.error.locked().clone(), &computer, crate::i18n::lang());
-    let cause = matches!(*platform.relay_error.locked(), Some(RelayError::AccessOff)).then_some("remote_off");
+    let cause = matches!(*platform.relay_error.locked(), Some(RelayError::AccessOff)).then_some("remote_off").or(*platform.share_end.locked());
     *platform.session.locked() = None;
     let last_image = app.take_last_image();
     let (requested, shown, was_front) = (app.user_ended(), app.ever_shown(), app.was_front());

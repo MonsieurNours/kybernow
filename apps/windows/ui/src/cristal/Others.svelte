@@ -9,16 +9,15 @@
     /** Sans voyant : en ligne, l'état suffit. */
     dot?: DotState
     picture: string | null
-    tint: Tint
+    /** `rubis` : une console, sa stèle à la place du bloc. */
+    tint: Tint | 'rubis'
     off: boolean
-    /** Une console : la stèle à la place du bloc. */
-    console?: boolean
     pick: (from: HTMLElement) => void
   }
 </script>
 
 <script lang="ts">
-  import { Button, Choice, Dot, Icon } from '$cristal'
+  import { Button, Choice, Dot } from '$cristal'
   import { tx } from '$cristal/texts'
   import Thumb from './Thumb.svelte'
 
@@ -43,7 +42,7 @@
   <div class="tiles" onwheel={wheel}>
     {#each tiles as o (o.id)}
       <button type="button" onclick={(e) => o.pick(e.currentTarget)}>
-        {#if o.console}<span class="pad"><Icon name="pad" /></span>{:else}<Thumb picture={o.picture} tint={o.tint} off={o.off} />{/if}
+        <Thumb picture={o.picture} tint={o.tint} off={o.off} />
         <span><b>{o.name}</b><small><Dot state={o.dot ?? 'on'} />{o.state}</small></span>
       </button>
     {/each}
@@ -110,15 +109,6 @@
     font-size: 14.5px;
     margin-top: 2px;
     white-space: nowrap;
-  }
-  .pad {
-    display: grid;
-    place-items: center;
-    width: 54px;
-    height: 54px;
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--kn-surface) 70%, transparent);
-    font-size: 22px;
   }
   .plus {
     margin-left: auto;

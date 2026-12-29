@@ -13,9 +13,9 @@
   import AllTitles from './AllTitles.svelte'
   import { available } from './available.svelte'
   import Band from './Band.svelte'
+  import ConsoleHero from './ConsoleHero.svelte'
   import Hero, { type HeroAction, type HeroFacts } from './Hero.svelte'
-  import Journey from './Journey.svelte'
-  import Option from './Option.svelte'
+  import Empty from './Empty.svelte'
   import Others, { type Tile } from './Others.svelte'
   import StationBand from './StationBand.svelte'
   import { tintOf } from './tints.svelte'
@@ -60,6 +60,7 @@
     onplay,
     onpair,
     onconsolesettings,
+    onconsoles,
     onchooseaccount,
     onpssearch,
     accounts = [],
@@ -126,6 +127,7 @@
     onplay: (id: string) => void
     onpair: (found: PsFound) => void
     onconsolesettings: (id: string) => void
+    onconsoles: () => void
     onchooseaccount: (id: string, account: string) => void
     onpssearch: () => void
     accounts?: AccountView[]
@@ -326,58 +328,29 @@
     }
   })
 
-  const consoleFacts = $derived.by((): HeroFacts | null => {
-    const c = selectedConsole
-    if (!c) return null
-    const on = c.status === 'on' || c.status === 'away'
-    const main: HeroAction =
-      c.accounts.length === 0
-        ? { id: 'pair', label: t('ps.pair'), main: true, run: () => onpair(psTarget(c)) }
-        : c.in_session
-          ? { id: 'show', label: h('showSession'), main: true, run: () => onshow(c.id) }
-          : c.waking
-            ? { id: 'play', label: t('ps.waking'), main: true, disabled: true, run: () => {} }
-            : c.reaching
-              ? { id: 'play', label: t('ps.connecting'), main: true, disabled: true, run: () => {} }
-              : c.status === 'offline'
-                ? { id: 'retry', label: h('retry'), main: true, disabled: psSearching, run: onpssearch }
-                : { id: 'play', label: c.status === 'standby' ? t('ps.wake_and_play') : t('ps.play'), main: true, icon: c.status === 'standby' ? 'power' : undefined, disabled: !on && c.status !== 'standby', run: () => onplay(c.id) }
-    const chosen = c.accounts.find((a) => a.id === c.chosen) ?? c.accounts[0]
-    return {
-      key: c.id,
-      dot: c.waking || c.reaching || c.status === 'searching' || (psSearching && c.status === 'offline') ? 'waiting' : on ? 'on' : 'off',
-      state: psStatusText(c),
-      system: c.model,
-      name: c.name,
-      line: c.running_app ?? '',
-      alert: error ?? undefined,
-      actions: [main, { id: 'console', label: t('home.settings'), run: () => onconsolesettings(c.id) }],
-      // Associée avec plusieurs comptes : celui avec lequel la console ouvre la partie.
-      profile: c.accounts.length > 1 && chosen ? { value: chosen.id, options: c.accounts.map((a) => ({ value: a.id, label: psAccountName(a) })), text: '', pick: (v) => onchooseaccount(c.id, v) } : undefined,
-    }
-  })
-  const facts = $derived(consoleFacts ?? friendFacts ?? computerFacts)
+  const facts = $derived(selectedConsole ? null : (friendFacts ?? computerFacts))
+  /** Quelque chose à montrer : un ordinateur, celui d'un ami, une console. */
+  const some = $derived(!!facts || !!selectedConsole)
 
   /** « HDR » : montré seulement sur un écran HDR ; sa place définitive est dans les réglages (« Couleurs »). */
   const hdr = $derived.by(() => {
-    if (selectedConsole) {
-      const c = selectedConsole
-      return c.accounts.length > 0 && c.model === 'PS5' && homeHdr && thisPc?.hdr ? { on: c.hdr, why: null, toggle: () => invoke('ps_set_hdr', { id: c.id, on: !c.hdr }).catch(() => {}) } : null
-    }
     if (!selected || watching?.only || !info?.hdr.shown) return null
     const c = selected
     const on = info.hdr.available && (c.settings.hdr ?? true)
     return { on, why: info.hdr.reason, toggle: () => invoke('save_settings', { id: c.id, settings: { ...$state.snapshot(c.settings), hdr: !on } }).catch(() => {}) }
   })
 
-  /** « Image : Auto » ou « Personnalisé » d'une console associée : ses réglages d'un geste. */
-  const pictureOf = $derived(selectedConsole && selectedConsole.accounts.length > 0 ? selectedConsole : null)
+  /** Hors de chez soi, une console se joint par un ordinateur : on ne le nomme que s'il n'y en a qu'un. */
+  const linkOf = $derived.by(() => {
+    const l = computers.filter((c) => c.online)
+    return l.length === 1 ? l[0].name : null
+  })
 
   /** Les consoles du réseau pas encore associées. */
   const unpaired = $derived(psFound.filter((f) => !consoles.some((c) => c.host_id === f.host_id)))
 
   const tiles = $derived.by((): Tile[] => {
-    const here = consoleFacts?.key ?? friendFacts?.key ?? computerFacts?.key
+    const here = selectedConsole?.id ?? friendFacts?.key ?? computerFacts?.key
     const mine = computers.filter((c) => (c.account?.owner.kind === 'organization' ? c.account.owner.id : 'home') === list)
     const all: Tile[] = mine.map((c) => ({
       id: c.id,
@@ -390,10 +363,10 @@
       pick: (from) => onselect(c.id, from),
     }))
     if (list === 'home') {
-      for (const c of consoles) all.push({ id: c.id, name: c.name, state: c.waking ? t('ps.waking') : psStatusText(c), dot: c.status === 'on' || c.status === 'away' ? 'on' : c.status === 'searching' || c.waking ? 'waiting' : 'off', picture: null, tint: 'spectre', off: false, console: true, pick: () => onselect(c.id) })
+      for (const c of consoles) all.push({ id: c.id, name: c.name, state: c.waking ? t('ps.waking') : psStatusText(c), dot: c.status === 'on' || c.status === 'away' ? 'on' : c.status === 'searching' || c.waking ? 'waiting' : 'off', picture: null, tint: 'rubis', off: c.status === 'offline', pick: () => onselect(c.id) })
       for (const f of friends) all.push({ id: f.id, name: t('lend.computer_of', { host: f.owner }), state: friendStateText(f.state) || f.computer, dot: f.state === 'free' ? 'on' : 'off', picture: null, tint: 'spectre', off: !canBorrow(f), pick: () => onselect(f.id) })
       for (const f of discovered) all.push({ id: `found-${f.id}`, name: f.name, state: h('nearby'), dot: 'waiting', picture: null, tint: 'spectre', off: true, pick: () => onadd(f) })
-      for (const f of unpaired) all.push({ id: `found-${f.host_id}`, name: f.name, state: h('nearby'), dot: 'waiting', picture: null, tint: 'spectre', off: true, console: true, pick: () => onpair(f) })
+      for (const f of unpaired) all.push({ id: `found-${f.host_id}`, name: f.name, state: h('nearby'), dot: 'waiting', picture: null, tint: 'rubis', off: false, pick: () => onpair(f) })
     }
     return all.filter((x) => x.id !== here)
   })
@@ -446,20 +419,38 @@
 
 <div class="top">
   {#if update}<span class="new"><Button kind="bare" icon="telecharger" disabled={progress !== null} onclick={oninstall}>{progress === null ? t('app.update_ready', { version: update.version }) : `${progress} %`}</Button><Button kind="bare" onclick={onnews}>{t('app.whats_new')}</Button></span>{/if}
-  {#if available.palette && facts}<span class="search"><Button kind="bare" icon="loupe" aria-haspopup="dialog" aria-keyshortcuts="Control+K" onclick={onpalette}>{tx('link', 'titles.search.ouvrir')}<kbd>Ctrl K</kbd></Button></span>{/if}
+  {#if selectedConsole}<Button kind="bare" icon="pad" onclick={onconsoles}>{tx('games', 'common.accountsAndConsoles')}</Button>{/if}
+  {#if available.palette && some}<span class="search"><Button kind="bare" icon="loupe" aria-haspopup="dialog" aria-keyshortcuts="Control+K" onclick={onpalette}>{tx('link', 'titles.search.ouvrir')}<kbd>Ctrl K</kbd></Button></span>{/if}
   <Button kind="bare" icon="reglages" onclick={onapp}>{h('settings')}</Button>
   {#if signingIn}
     <Button kind="bare" icon="accounts" title={t('common.cancel')} onclick={oncancelsignin}>{tx('link', 'start.account.signingIn')}</Button>
   {:else if accounts.length}
     <span class="account"><Button kind="bare" icon="accounts" bind:el={accountButton} title={accountName} aria-haspopup="menu" aria-expanded={!!accountMenu} onclick={() => (accountMenu = accountMenu ? null : { confirm: null })}>{accountName}</Button></span>
-  {:else if facts}
+  {:else if some}
     <Button kind="bare" icon="accounts" onclick={onsignin}>{signInLabel ?? h('connectAccount')}</Button>
   {/if}
 </div>
 
-{#if facts}
+{#if selectedConsole}
+  {@const c = selectedConsole}
+  <ConsoleHero
+    console={c}
+    {fresh}
+    {error}
+    searching={psSearching}
+    hdr={homeHdr && !!thisPc?.hdr}
+    link={linkOf}
+    onplay={() => onplay(c.id)}
+    onshow={() => onshow(c.id)}
+    {onpair}
+    onsearch={onpssearch}
+    onsettings={() => onconsolesettings(c.id)}
+    onaccount={(a) => onchooseaccount(c.id, a)}
+    onhdr={(on) => void invoke('ps_set_hdr', { id: c.id, on }).catch(() => {})}
+  />
+{:else if facts}
   {#snippet under()}
-    {#if hdr || pictureOf}<p class="hdr">{#if pictureOf}<Button size="small" icon="ecran" onclick={() => onconsolesettings(pictureOf.id)}>{tx('games', pictureOf.custom ? 'common.pictureCustom' : 'common.pictureAuto')}</Button>{/if}{#if hdr}<Button size="small" aria-pressed={hdr.on} disabled={!!hdr.why} title={hdr.why ?? undefined} onclick={hdr.toggle}>{hdr.on ? t('hdr.on') : t('hdr.off')}</Button>{/if}</p>{/if}
+    {#if hdr}<p class="hdr"><Button size="small" aria-pressed={hdr.on} disabled={!!hdr.why} title={hdr.why ?? undefined} onclick={hdr.toggle}>{hdr.on ? t('hdr.on') : t('hdr.off')}</Button></p>{/if}
     {#if stationBand && selected}
       {#key selected.id}<StationBand computer={selected} />{/key}
     {:else if invite}
@@ -480,34 +471,10 @@
     {#key shelfOf.id}<TitleRow computer={shelfOf.id} name={shelfOf.name} view={shelf} picture={shelfOf.preview} off={shelfOf.online === false} planned={planned?.id === shelfOf.id ? planned.title : null} bind:all={allButton} onopen={openTitle} onall={() => (allOpen = true)} onfavourite={favourite} onapps={() => onsettings(shelfOf.id)} />{/key}
   {/if}
 {:else}
-  <Journey
-    page={{
-      title: tx('link', 'start.emptyHome.findYourComputers'),
-      lead: tx('link', 'start.emptyHome.withAKybernowAccountYour'),
-      actions: signingIn
-        ? [
-            { label: tx('link', 'start.account.signingIn'), run: () => {}, main: true, disabled: true },
-            { label: t('common.cancel'), run: oncancelsignin },
-          ]
-        : [
-            { label: signInLabel ?? h('connectAccount'), run: onsignin, main: true },
-            { label: tx('link', 'start.account.createAnAccount'), run: onsignup },
-          ],
-    }}
-  >
-    {#if error}<p class="kn-error empty-error" role="alert">{error}</p>{/if}
-    <div class="or">
-      <p>{tx('link', 'start.emptyHome.orWithoutAnAccount')}</p>
-      <div>
-        <Option icon="plus" title={h('add')} dot="waiting" text={discovered.length ? tx('link', 'start.emptyHome.isNearby', { n: discovered[0].name }) : tx('link', 'start.emptyHome.searchingThisNetwork')} onpick={() => onadd(discovered[0])} />
-        {#each unpaired as c (c.host_id)}<Option icon="pad" title={c.name} dot="waiting" text={h('nearby')} onpick={() => onpair(c)} />{/each}
-        <Option icon="code" title={h('join')} text={tx('link', 'start.add.someoneIsSharingOrLending')} onpick={onjoin} />
-      </div>
-    </div>
-  </Journey>
+  <Empty {discovered} consoles={unpaired} {signInLabel} {signingIn} {error} {onsignin} {oncancelsignin} {onsignup} {onadd} {onjoin} {onpair} />
 {/if}
 
-{#if facts}<Others {tiles} {lists} {list} {onlist} {plusOpen} onplus={() => (plusOpen = !plusOpen)} bind:plus={plusButton} />{/if}
+{#if some}<Others {tiles} {lists} {list} {onlist} {plusOpen} onplus={() => (plusOpen = !plusOpen)} bind:plus={plusButton} />{/if}
 
 <div class="menus">
   {#if shelfOf && rowShown}<AllTitles open={allOpen} computer={shelfOf.id} name={shelfOf.name} view={shelf} from={() => allButton} onclose={() => (allOpen = false)} onopen={openTitle} onfavourite={favourite} />{/if}
@@ -563,27 +530,7 @@
     color: var(--kn-accent);
   }
   .hdr {
-    display: flex;
-    gap: 8px;
     margin-top: 12px;
-  }
-  .or {
-    margin-top: 28px;
-    padding-top: 20px;
-    border-top: 1px solid var(--kn-line);
-  }
-  .or > p {
-    font-size: 15px;
-    color: var(--kn-muted);
-    margin-bottom: 10px;
-  }
-  .or > div {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-  }
-  .empty-error {
-    margin-top: 14px;
   }
   /* L'ombre suit la découpe du front : elle est sur la couche, pas sur le menu. */
   .menus {

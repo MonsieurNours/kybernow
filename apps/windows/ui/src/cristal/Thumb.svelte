@@ -3,7 +3,7 @@
   import { type Tint } from '$cristal'
   import { BlockThumb } from '$cristal/thumb'
 
-  let { picture, tint, off }: { picture: string | null; tint: Tint; off: boolean } = $props()
+  let { picture, tint, off }: { picture: string | null; tint: Tint | 'rubis'; off: boolean } = $props()
 </script>
 
 <span class="vg" class:off>

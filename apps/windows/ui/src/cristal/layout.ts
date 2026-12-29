@@ -3,7 +3,7 @@
 // reste se partage autour du bloc et de son texte ; l'en-tête et la rangée du bas restent contre
 // leurs bords. Même règle que sur Mac (HomeLayout.swift).
 
-export type Kind = 'titles' | 'alone' | 'journey' | 'console'
+export type Kind = 'titles' | 'alone' | 'journey' | 'near' | 'console'
 
 export const REFERENCE = { width: 1280, height: 800 }
 
@@ -12,8 +12,10 @@ const BLOCK: Record<Kind, { x: number; y: number; side: number }> = {
   titles: { x: 232, y: 250, side: 318 },
   alone: { x: 296, y: 334, side: 430 },
   journey: { x: 296, y: 404, side: 400 },
+  // Une page pleine de choses : le bloc se fait petit.
+  near: { x: 232, y: 404, side: 300 },
   // Une console : une stèle, debout ; son côté est sa hauteur.
-  console: { x: 320, y: 340, side: 430 },
+  console: { x: 300, y: 340, side: 430 },
 }
 
 export type Layout = {
