@@ -73,7 +73,14 @@ function global:Start-Process { }
 $global:reg = @{}
 function global:Set-ItemProperty { [CmdletBinding()] param([Parameter(Position = 0)][string]$Path, [string]$Name, $Value) $global:reg["$Path|$Name"] = $Value }
 function global:Remove-ItemProperty { [CmdletBinding()] param([Parameter(Position = 0)][string]$Path, [string]$Name) $global:reg.Remove("$Path|$Name") }
-function global:Write-VolumeCache { [CmdletBinding()] param($DriveLetter) }
+# Comme sous Windows : le premier appel charge le module Storage, qui apporte
+# l'alias `Flush-Volume` ; il passe avant toute fonction du meme nom.
+$global:flushed = @()
+function global:Write-VolumeCache {
+    [CmdletBinding()] param([Parameter(Position = 0)]$DriveLetter)
+    $global:flushed += [string]$DriveLetter
+    Set-Alias -Name Flush-Volume -Value Write-VolumeCache -Scope Global
+}
 function global:Rename-Item {
     param([string]$LiteralPath, [string]$NewName)
     if ($global:renameBack -and $NewName -eq $global:renameBack -and $LiteralPath.EndsWith('.prev')) { throw "dossier pris (simulation)" }
@@ -131,6 +138,8 @@ Write-Host '1. Mise a jour reussie'
 $sb = New-Sandbox 'nouvelle console'
 $err = Invoke-Update $sb
 Check ($null -eq $err) "pas d'erreur ($err)"
+$drive = (Get-Item -LiteralPath $sb.Dir).PSDrive.Name
+Check ($global:flushed.Count -eq 2 -and @($global:flushed | Where-Object { $_ -ne $drive }).Count -eq 0) "volume force sur le disque avant et apres la bascule ($($global:flushed -join ' ; '))"
 Check ((Read-File "$($sb.Dir)/kyber/kyavserver.exe") -match 'nouveau') 'kyavserver remplace'
 Check ((Read-File "$($sb.Dir)/kyber/kyber_config.toml") -match 'reglages') 'kyber_config.toml garde'
 Check ((Read-File "$($sb.Dir)/kyber/cert.pem") -match 'certificat') 'certificat garde'

@@ -78,7 +78,8 @@ function Rename-Retry([string]$Path, [string]$NewName) {
 # Force sur le disque ce qui attend sur le volume (copies, renommages) : un
 # gel du PC juste apres laisserait sinon des fichiers remplis de zeros (le
 # 03/11, kyber_config.toml et la cle de Kyber).
-function Flush-Volume([string]$Path) {
+# Pas `Flush-Volume` : Windows donne ce nom a un alias, qui passerait devant.
+function Sync-Volume([string]$Path) {
     try {
         $letter = (Get-Item -LiteralPath $Path).PSDrive.Name
         Write-VolumeCache -DriveLetter $letter -ErrorAction Stop
@@ -385,7 +386,7 @@ try {
         # Puis les fichiers du paquet par-dessus.
         Copy-Item (Join-Path $pkg "$p\*") "$cur.new" -Recurse -Force
     }
-    Flush-Volume $dir
+    Sync-Volume $dir
 
     Write-Host '==> Bascule (les dossiers precedents restent en .prev)'
     Write-SwitchMarker $version
@@ -399,7 +400,7 @@ try {
     # Journaux de Kyber : deplaces, pas copies.
     $prevLog = Join-Path $dir 'kyber.prev\log'
     if ((Test-Path $prevLog) -and -not (Test-Path (Join-Path $dir 'kyber\log'))) { Move-Item -LiteralPath $prevLog (Join-Path $dir 'kyber\log') }
-    Flush-Volume $dir
+    Sync-Volume $dir
     Remove-SwitchMarker
 
     Write-Host '==> Droits des services (l''icone les demarre et les arrete sans droits administrateur)'
@@ -516,7 +517,7 @@ try {
                 if ($swapped[$i].HadPrevious) { Rename-Retry "$cur.prev" $p }
             }
             foreach ($p in $parts) { Remove-Item -LiteralPath (Join-Path $dir "$p.bad") -Recurse -Force -ErrorAction SilentlyContinue }
-            Flush-Volume $dir
+            Sync-Volume $dir
             $rolledBack = $true
             Write-Host '    version precedente remise en place'
         } catch {
@@ -532,7 +533,7 @@ try {
                 }
                 $prevLog = Join-Path $dir 'kyber.prev\log'
                 if ((Test-Path $prevLog) -and -not (Test-Path (Join-Path $dir 'kyber\log'))) { Move-Item -LiteralPath $prevLog (Join-Path $dir 'kyber\log') }
-                Flush-Volume $dir
+                Sync-Volume $dir
                 Write-Version $version
                 $keptNew = $true
                 Write-Host "    la version $version reste en place, entiere"
