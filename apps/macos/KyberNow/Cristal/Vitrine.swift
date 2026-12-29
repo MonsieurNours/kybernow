@@ -10,10 +10,13 @@
 // montre ses vraies vues. Ni réseau, ni trousseau, ni préférences : rien n'est
 // lu ni gardé.
 
+#if os(macOS)
 import AppKit
+#endif
 import KyberKit
 import SwiftUI
 
+#if os(macOS)
 @MainActor
 enum Vitrine {
     struct Shot: Decodable {
@@ -58,7 +61,10 @@ enum Vitrine {
                     if single { exit(3) }
                     continue
                 }
-                if let out = s.sortie { save(to: out) }
+                if let out = s.sortie {
+                    save(to: out)
+                    VitrineHorloge.words(s.ecran, app, to: out)
+                }
                 if let ready = env["KYBERNOW_VITRINE_PRET"] { FileManager.default.createFile(atPath: ready, contents: nil) }
             }
             if !single { exit(0) }
@@ -71,6 +77,8 @@ enum Vitrine {
         data.fill(app)
         app.homePage = .home
         app.toast = nil
+        app.firstRun.pose(nil)
+        HomeStartup.frozen = nil
         guard let scene = VitrineScenes.pose(s.ecran, app: app, data: data) else { return false }
         let size = s.taille.flatMap { $0.count == 2 ? CGSize(width: $0[0], height: $0[1]) : nil } ?? CGSize(width: 1280, height: 800)
         let dark = s.theme != "clair"
@@ -177,6 +185,13 @@ enum VitrineScenes {
             app.store.setDemoWake(d.id("attic"), waking: true, unanswered: false, by: d.name("studio"))
         case "link.connexion": return stage(steps(d.name("main"), .connecting), alone ? .alone : .withTitles, beam: 1 / 3, d)
         case _ where id.hasPrefix("computer.") || id.hasPrefix("settings."): return VitrineReglages.scene(id, d)
+        case _ where id.hasPrefix("linkinstall."): return VitrineHorloge.firstRun(id, app, d)
+        // La fenêtre se montre avec sa première image : rien à photographier avant.
+        case _ where id.hasPrefix("demarrage.ordi.normal."):
+            guard let at = id.split(separator: ".").last.flatMap({ Double($0) }) else { return nil }
+            HomeStartup.frozen = at
+            return VitrineScene(view: home.view, wait: 1500)
+        case _ where id.hasPrefix("barre."): return VitrineHorloge.scene(id, app, d)
         case "link.compte": app.demoMenu = "account"
         case "link.plus": app.demoMenu = "add"
         case "ajouter.ordi.c1": return stage(steps(d.name("main"), .connecting), .journey, beam: 1 / 3, d)
@@ -199,6 +214,7 @@ enum VitrineScenes {
         case "ajouter.ordi.p1": app.homePage = .password(d.id("main"))
         case "ajouter.ordi.p2": app.homePage = .reinstalled(d.id("main"))
         case _ where VitrinePret.absent(id): return nil
+        case _ where id.hasPrefix("console."): if let s = VitrineConsoles.scene(id, app, d) { return s }
         case _ where VitrineParcours.pose(id, app, d): break
         case _ where id.hasPrefix("pret."): if let s = VitrinePret.scene(id, app, d) { return s }
         case _ where id.hasPrefix("session.") || id.hasPrefix("mouvement.barre.") || id.hasPrefix("mouvement.panneau"): return VitrineSessions.scene(id, d)
@@ -216,8 +232,8 @@ enum VitrineScenes {
 
 extension VitrineScenes {
     /// Un instant de la connexion : l'étape installée, la lumière au repos dans sa boucle.
-    private static func steps(_ name: String, _ stage: CrystalSteps.Stage, long: Bool = false) -> ConnectionSteps {
-        let s = CrystalSteps(.computer), start = 1_600_000.0
+    private static func steps(_ name: String, _ stage: CrystalSteps.Stage, long: Bool = false, route: CrystalSteps.Route = .computer) -> ConnectionSteps {
+        let s = CrystalSteps(route), start = 1_600_000.0
         s.at(stage == .restarting ? .firstImages : stage)
         for i in 0 ..< 20 { _ = s.moment(at: start + Double(i) * 100) }
         if stage == .restarting {
@@ -233,6 +249,10 @@ extension VitrineScenes {
         stage(.steps(s), kind: kind, beam: beam, alive: true, d)
     }
 
+    /// La fenêtre d'une partie, avant l'image.
+    static func consoleStage(asleep: Bool, title: String, _ d: VitrineData) -> VitrineScene {
+        VitrineScene(view: AnyView(VitrineStage(page: .steps(steps(title, asleep ? .preparing : .firstImages, route: asleep ? .consoleAsleep : .console)), kind: .console, beam: asleep ? 0 : 0.5, alive: true, faded: false, picture: d.image("jeu2.webp"))))
+    }
     static func lendStage(_ page: StagePage, _ d: VitrineData) -> VitrineScene { stage(page, kind: .lend, beam: 0, alive: true, d) }
     private static func stage(_ page: StagePage, _ d: VitrineData, picture: String? = nil) -> VitrineScene { stage(page, kind: .journey, beam: 0, alive: true, d, picture: picture) }
 
@@ -255,14 +275,15 @@ private struct VitrineStage: View {
     var body: some View {
         ZStack {
             CrystalBlockSurface(driver.block)
-            StageContent(page: page, kind: kind, tint: .spectre, overPicture: picture != nil)
+            StageContent(page: page, kind: kind, tint: kind == .console ? .rubis : .spectre, overPicture: picture != nil)
         }
         .onAppear {
-            driver.show(BlockScene(id: UUID(), alive: alive, faded: faded, dark: scheme == .dark, picture: picture), at: HomeLayout(size: HomeLayout.reference, kind: kind).block)
+            driver.show(BlockScene(id: UUID(), stele: kind == .console, tint: kind == .console ? .rubis : .spectre, alive: alive, faded: faded, dark: scheme == .dark, picture: picture), at: HomeLayout(size: HomeLayout.reference, kind: kind).block)
             if beam > 0 { driver.block.pose(beam: beam, opening: 0) }
         }
     }
 }
+#endif
 
 /// Les données communes à toutes les apps (`vitrine/donnees.json`), posées dans le modèle.
 @MainActor

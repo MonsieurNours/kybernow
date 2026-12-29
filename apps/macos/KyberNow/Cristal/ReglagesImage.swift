@@ -482,7 +482,7 @@ private struct RgWindowSizes: View {
                         Canvas { c, _ in c.scaleBy(x: u, y: u); Self.draw(i, RgPen(c: c, kn: kn, u: u)) }.frame(width: 84 * u, height: 54 * u)
                         VStack(alignment: .leading, spacing: 0) {
                             KNText(rg("windowSize.\(i).0"), .custom(15, weight: 620))
-                            KNText(desk.t("windowSize.\(i).1"), .custom(14.5, leading: 1.35), color: kn.muted)
+                            KNText(i == 0 && desk.isWindows ? String(localized: "Sur cet ordinateur, changer de taille prend quelques secondes. L'app vous le propose, sans rien changer seule.") : desk.t("windowSize.\(i).1"), .custom(14.5, leading: 1.35), color: kn.muted)
                         }
                     }
                     .padding(.vertical, 7 * u).padding(.top, i == 0 ? 0 : 2 * u)

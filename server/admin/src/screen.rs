@@ -30,7 +30,7 @@ use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use kybernow_tunnel::StreamKind;
 use kybernow_tunnel::access::{AccessError, CLOCK_SKEW_SECS, Right, Rights};
-use kybernow_tunnel::msg::{ScreenAsk, ScreenStatus};
+use kybernow_tunnel::msg::{SIGNED_OUT, ScreenAsk, ScreenStatus};
 use kybernow_tunnel::screen::{Aim, OPENING_SECS, ScreenClaims, ScreenVerifier};
 use kybernow_tunnel::webauthn::Rp;
 use ring::hmac;
@@ -96,6 +96,8 @@ pub enum End {
     WatchOnly,
     /// Le relais ne répond plus.
     RelayLost,
+    /// La session du relais qui l'avait ouvert est finie : se reconnecter là suffit.
+    SignedOut,
     /// Bloqué, clé retirée, réglage coupé : décidé sur cet ordinateur.
     Here,
     Suspended,
@@ -113,6 +115,7 @@ impl End {
             End::Revoked => "revoked",
             End::WatchOnly => "watch_only",
             End::RelayLost => "relay_lost",
+            End::SignedOut => "signed_out",
             End::Here => "closed_here",
             End::Suspended => "suspended",
             End::Replaced => "replaced",
@@ -126,6 +129,7 @@ impl End {
             End::Revoked => "screen.endRevoked",
             End::WatchOnly => "screen.endWatchOnly",
             End::RelayLost => "screen.endRelayLost",
+            End::SignedOut => "screen.endSignedOut",
             End::Here => "screen.endHere",
             End::Suspended => "screen.suspended",
             End::Replaced => "screen.endReplaced",
@@ -154,6 +158,8 @@ struct Session {
     person: String,
     browser_name: String,
     rights: Rights,
+    /// Quand finit chaque droit qui a une échéance, à l'horloge d'ici.
+    ends: Vec<(Right, Instant)>,
     /// La clé qui l'a ouverte, et si c'est une clé d'Admin.
     key: (String, Usage),
     rp: String,
@@ -251,6 +257,13 @@ pub struct Screens {
 /// Le relais, la Station et les clés épinglées d'un vérificateur.
 type Pinned = (String, String, Vec<kybernow_tunnel::access::PublicKey>);
 
+/// Les échéances d'un jeton, à l'horloge d'ici : comptées depuis son heure d'émission, pour qu'une horloge
+/// décalée ne change rien.
+fn ends_of(claims: &ScreenClaims) -> Vec<(Right, Instant)> {
+    let now = Instant::now();
+    claims.ends.iter().filter_map(|(r, end)| Some((*r, now.checked_add(Duration::from_secs(end.saturating_sub(claims.iat)))?))).collect()
+}
+
 /// Un nom neuf chez Kyber : un par bureau ouvert, jamais repris.
 fn kyber_name() -> String {
     format!("{KYBER_USER}{}", kybernow_tunnel::id::base32_lower(&rand::random::<[u8; 10]>()))
@@ -341,6 +354,7 @@ impl Screens {
             person: claims.name.account.clone(),
             browser_name: claims.name.device.clone(),
             rights: claims.rights.clone(),
+            ends: ends_of(claims),
             key,
             rp: rp.into(),
             kyber_user: kyber_name(),
@@ -635,9 +649,14 @@ fn due_cuts(s: &AppState) -> Vec<String> {
         .collect()
 }
 
+/// Secondes pendant lesquelles Kyber doit encore refuser ce nom, celui d'une session d'écran finie.
+pub fn refused_for(s: &AppState, name: &str) -> u64 {
+    s.screens.cuts.lock().unwrap().get(name).map_or(0, |c| c.until.saturating_sub(now_secs()))
+}
+
 async fn cut_one(s: &AppState, user: String) {
     // Rien n'écoute sur le port de Kyber : il ne sert personne, et le jeton échoit de lui-même.
-    let done = crate::rights::cut_in_kyber(s, &user).await || matches!(crate::rights::who_is_there(s).await, crate::rights::There::Nobody);
+    let done = crate::rights::cut_in_kyber(s, &user, crate::rights::BAN_SECONDS).await || matches!(crate::rights::who_is_there(s).await, crate::rights::There::Nobody);
     if let Some(c) = s.screens.cuts.lock().unwrap().get_mut(&user) {
         c.done = done;
         // Un essai qui a duré : le suivant attend son tour à partir d'ici.
@@ -698,12 +717,18 @@ pub fn tick(s: &AppState) {
 
 fn close_due(s: &AppState) -> Vec<Closed> {
     let list: Vec<(String, Option<End>, bool)> = {
-        let sessions = s.screens.sessions.lock().unwrap();
+        let mut sessions = s.screens.sessions.lock().unwrap();
         let facts: Vec<_> = sessions
-            .values()
+            .values_mut()
             .map(|x| {
+                // Un droit échu s'en va à l'heure, sans attendre la réponse suivante du relais.
+                let over: Vec<Right> = x.ends.extract_if(.., |(_, end)| *end <= Instant::now()).map(|(r, _)| r).collect();
+                if !over.is_empty() {
+                    x.rights = x.rights.iter().filter(|r| !over.contains(r)).collect();
+                }
+                let right = still(&x.doing, &x.rights).err();
                 let holds = (x.doing == Doing::Desktop).then(|| (x.kyber_user.clone(), x.asked_out));
-                (x.id.clone(), x.account.clone(), x.browser.clone(), x.key.clone(), x.rp.clone(), x.opened.elapsed(), x.touched.elapsed(), x.beat.elapsed(), x.renewed.elapsed(), holds)
+                (x.id.clone(), x.account.clone(), x.browser.clone(), x.key.clone(), x.rp.clone(), x.opened.elapsed(), x.touched.elapsed(), x.beat.elapsed(), x.renewed.elapsed(), holds, right)
             })
             .collect();
         drop(sessions);
@@ -712,7 +737,7 @@ fn close_due(s: &AppState) -> Vec<Closed> {
         let name = remote_keys::e2e_name(s);
         facts
             .into_iter()
-            .map(|(id, account, browser, key, rp, opened, touched, beat, renewed, holds)| {
+            .map(|(id, account, browser, key, rp, opened, touched, beat, renewed, holds, right)| {
                 let why = match possible {
                     Err("suspended") => Some(End::Suspended),
                     Err(_) => Some(End::Here),
@@ -722,6 +747,7 @@ fn close_due(s: &AppState) -> Vec<Closed> {
                     Ok(()) if name.as_ref().is_some_and(|n| *n != rp) => Some(End::Here),
                     // Un autre appareil a pris la main et tient l'écran.
                     Ok(()) if holds.as_ref().is_some_and(|(me, _)| live.as_ref().is_some_and(|l| l.user != *me)) => Some(End::Replaced),
+                    Ok(()) if right.is_some() => right,
                     Ok(()) if opened >= LONGEST => Some(End::TooLong),
                     Ok(()) if touched >= IDLE => Some(End::Idle),
                     Ok(()) if beat >= SILENT => Some(End::Silent),
@@ -785,8 +811,12 @@ async fn renew(s: &AppState) {
     match agent.screen_renew(asked.clone()).await {
         Ok(answers) => {
             for ask in asked {
-                let token = answers.iter().find(|a| a.id == ask.id).and_then(|a| a.token.as_deref());
-                renewed(s, &ask, token).await;
+                let answer = answers.iter().find(|a| a.id == ask.id);
+                if answer.is_some_and(|a| a.token.is_none() && a.why.as_deref() == Some(SIGNED_OUT)) {
+                    end(s, &ask.id, End::SignedOut).await;
+                    continue;
+                }
+                renewed(s, &ask, answer.and_then(|a| a.token.as_deref())).await;
             }
         }
         // Sans réponse : la veille finit la session si cela dure.
@@ -802,15 +832,8 @@ async fn renewed(s: &AppState, ask: &ScreenAsk, token: Option<&str>) {
         Ok(c) if c.account == ask.account && c.browser == ask.browser => {
             let keep = s.screens.with(&ask.id, |x| {
                 x.renewed = Instant::now();
-                x.rights = c.rights.clone();
-                match &x.doing {
-                    Doing::Nothing if c.rights.is_empty() => Err(End::Revoked),
-                    Doing::Nothing => Ok(()),
-                    Doing::Preparing | Doing::Desktop if c.rights.has(Right::Session) => Ok(()),
-                    Doing::Preparing | Doing::Desktop if c.rights.has(Right::View) => Err(End::WatchOnly),
-                    Doing::Seat(_, right) if allows(&c.rights, *right) => Ok(()),
-                    Doing::Preparing | Doing::Desktop | Doing::Seat(..) => Err(End::Revoked),
-                }
+                (x.rights, x.ends) = (c.rights.clone(), ends_of(&c));
+                still(&x.doing, &x.rights)
             });
             if let Some(Err(why)) = keep {
                 end(s, &ask.id, why).await;
@@ -818,6 +841,18 @@ async fn renewed(s: &AppState, ask: &ScreenAsk, token: Option<&str>) {
         }
         // Un jeton qui n'est pas pour cette session : comme pas de réponse.
         other => tracing::warn!("écran : jeton « continuer » refusé ({})", other.err().map_or("autre", AccessError::code)),
+    }
+}
+
+/// Ce qu'elle fait lui est-il encore permis ?
+fn still(doing: &Doing, rights: &Rights) -> Result<(), End> {
+    match doing {
+        Doing::Nothing if rights.is_empty() => Err(End::Revoked),
+        Doing::Nothing => Ok(()),
+        Doing::Preparing | Doing::Desktop if rights.has(Right::Session) => Ok(()),
+        Doing::Preparing | Doing::Desktop if rights.has(Right::View) => Err(End::WatchOnly),
+        Doing::Seat(_, right) if allows(rights, *right) => Ok(()),
+        Doing::Preparing | Doing::Desktop | Doing::Seat(..) => Err(End::Revoked),
     }
 }
 
@@ -1129,7 +1164,9 @@ fn mine(s: &AppState, me: Option<axum::Extension<Me>>, headers: &HeaderMap) -> R
     }
     let why = cookie_of(headers, COOKIE).and_then(|c| s.screens.ended.lock().unwrap().get(&digest(&c)).map(|(e, _)| *e));
     let (code, msg) = why.map_or(("ended", Msg::new("screen.end")), |e| (e.code(), e.msg()));
-    Err(with_cookies(refuse(StatusCode::UNAUTHORIZED, code, msg), vec![unset(COOKIE)]))
+    // De quoi rouvrir : « Vos ordinateurs », chez le relais.
+    let body = json!({ "error": msg.text(), "code": code, "again": computers_url(s) });
+    Err(with_cookies((StatusCode::UNAUTHORIZED, no_store(), Json(body)).into_response(), vec![unset(COOKIE)]))
 }
 
 /// `GET /api/ecran/session` : à qui elle est, ce qu'elle permet, et qui tient l'écran.

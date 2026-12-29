@@ -38,15 +38,22 @@ struct SessionBarFacts {
     var camera: Switch?
     var fullScreen: String?
     var end: String
+    /// Une partie sur une console : sa stèle, la souris, la mise en veille.
+    var stele = false
+    var mouse: Switch?
+    var rest: String?
 }
 
 /// Les commandes de la barre, dans leur ordre.
-enum SessionBarPart: String { case computer, state, picture, sound, controls, share, recording, microphone, camera, fullScreen, end }
+enum SessionBarPart: String { case computer, state, picture, sound, controls, share, recording, microphone, camera, mouse, fullScreen, rest, end }
 
 /// Couleurs du verre des sessions (jetons `session…`), toujours sombres.
 extension EnvironmentValues {
     /// Dessiné hors de la fenêtre (tracé dans l'image) : l'encre seule, sans flou.
     @Entry var sessionFlat = false
+    /// La barre reste sur l'image pendant qu'on joue (mesures ouvertes) : même encre, sans le
+    /// flou, que macOS referait à chaque image du flux.
+    @Entry var sessionStill = false
 }
 
 enum SessionInk {
@@ -68,18 +75,26 @@ struct SessionGlass<S: Shape>: View {
     let shape: S
     let density: Double
     @Environment(\.sessionFlat) private var flat
+    @Environment(\.sessionStill) private var still
 
     var body: some View {
         let through = (1 - density) / 0.54
         func ink(_ shift: UInt32) -> Double {
             // Le matériau du système tire un peu vers le rouge : un niveau de vert, un et demi de bleu.
+            // Sur iOS il est plus clair : deux à quatre niveaux de trop, mesurés sur les captures.
+            #if os(iOS)
+            let c = Double(KN.Fixed.sessionGlass >> shift & 0xFF) + (shift == 8 ? -3.4 : shift == 0 ? -1.8 : -2.2)
+            #else
             let c = Double(KN.Fixed.sessionGlass >> shift & 0xFF) + (shift == 8 ? 1 : shift == 0 ? 1.6 : 0)
+            #endif
             return max(0, (density * c - through * 23) / (1 - through)) / 255
         }
         return ZStack {
             if flat {
                 // Sans flou, ce qui est écrit dessous gênerait la lecture.
                 shape.fill(KN.color(KN.Fixed.sessionGlass, max(density, 0.97)))
+            } else if still {
+                shape.fill(KN.color(KN.Fixed.sessionGlass, density))
             } else {
                 shape.fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
                 shape.fill(Color(.sRGB, red: ink(16), green: ink(8), blue: ink(0), opacity: 1 - through))
@@ -234,7 +249,7 @@ struct SessionBarView<Slot: View>: View {
 
     private var columnComputer: some View {
         HStack(spacing: 9.3 * u) {
-            KNMark(product: .link, side: 26.25 * u)
+            mark
             VStack(alignment: .leading, spacing: 0) {
                 KNText(facts.name, .custom(15, weight: 600, leading: 1.22), wrap: .balance, maxLines: 2)
                 KNText(facts.place, .custom(13.05, leading: 1.22), color: SessionInk.quiet, maxLines: 1)
@@ -313,7 +328,9 @@ struct SessionBarView<Slot: View>: View {
                 SessionInk.line.frame(width: u, height: 26 * u).padding(.horizontal, 4.5 * u)
                 if let m = facts.microphone { part(.microphone, AnyView(toggle(m.on ? .micro : .microno, m, fit))) }
                 if let c = facts.camera { part(.camera, AnyView(toggle(c.on ? .cam : .camno, c, fit, tint: SessionInk.live))) }
+                if let m = facts.mouse { part(.mouse, AnyView(toggle(.souris2, m, fit))) }
                 if let f = facts.fullScreen { part(.fullScreen, AnyView(toggle(.plein, .init(on: false, help: f), fit))) }
+                if let r = facts.rest { part(.rest, AnyView(toggle(.power, .init(on: false, help: r), fit))) }
                 part(.end, AnyView(end(fit)))
             }
             .padding(.trailing, 3 * u)
@@ -344,7 +361,7 @@ struct SessionBarView<Slot: View>: View {
 
     private func computer(_ fit: SessionBarFit) -> some View {
         HStack(spacing: 9.3 * u) {
-            KNMark(product: .link, side: 26.25 * u)
+            mark
             BarName(limit: (fit >= .icons ? 135 : 195) * u) { two(facts.name, facts.place, limit: .infinity) }
         }
         .padding(.horizontal, pad(fit))
@@ -364,6 +381,10 @@ struct SessionBarView<Slot: View>: View {
         .modifier(BarGround())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "\(Ecran.session("group.statistics")), \(facts.state), \(facts.latency)"))
+    }
+
+    @ViewBuilder private var mark: some View {
+        if facts.stele { CrystalBlockImage(shape: .stele, tint: .rubis, side: 32 * u) } else { KNMark(product: .link, side: 26.25 * u) }
     }
 
     private var light: some View {

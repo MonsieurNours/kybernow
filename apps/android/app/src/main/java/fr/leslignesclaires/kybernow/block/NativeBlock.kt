@@ -63,6 +63,9 @@ internal object NativeBlock {
     external fun pointer(h: Long, x: Double, y: Double): Boolean
     external fun step(h: Long, n: Int, of: Int)
     external fun beam(h: Long, share: Double, ms: Double)
+    external fun split(h: Long, share: Double, ms: Double)
+    external fun fixed(h: Long, on: Boolean)
+    external fun backdrop(h: Long, on: Boolean)
     external fun open(h: Long)
     external fun videoReady(h: Long)
     external fun close(h: Long, x: Double, y: Double, side: Double)

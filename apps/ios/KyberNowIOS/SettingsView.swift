@@ -85,10 +85,11 @@ private struct SettingsPane: View {
         self.host = host
         self.info = info
         self.size = size
+        let asked = AppModel.shared?.settingsSection
         #if DEBUG
-        _section = State(initialValue: AppModel.demoSection ?? .picture)
+        _section = State(initialValue: asked ?? AppModel.demoSection ?? .picture)
         #else
-        _section = State(initialValue: .picture)
+        _section = State(initialValue: asked ?? .picture)
         #endif
     }
 

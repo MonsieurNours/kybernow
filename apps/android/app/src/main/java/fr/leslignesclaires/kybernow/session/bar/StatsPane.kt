@@ -77,6 +77,8 @@ internal fun StatsPane(ui: SessionUi) {
 @Composable
 private fun Losses(ui: SessionUi, sec: fr.leslignesclaires.kybernow.session.Second) {
     val totals by ui.state.totals.collectAsState()
+    // Rien de perdu : le tableau d'à côté le dit déjà.
+    if (LocalTv.current && totals.first + totals.second == 0 && (sec.fps <= 0 || measured(sec) in listOf(0, 100))) return
     Note(stringResource(R.string.stats_session_losses, totals.first, totals.second) + if (LocalTv.current && sec.fps > 0) " · " + texts().session("statistics.measurements") + " " + stringResource(R.string.stats_measured, measured(sec)) else "", Modifier.padding(top = 0.4f.em), 0.84f)
 }
 

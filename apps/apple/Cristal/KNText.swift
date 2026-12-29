@@ -18,6 +18,8 @@ struct KNStyle {
     var tracking: CGFloat
     /// Penché (jaquettes) : degrés.
     var slant: CGFloat = 0
+    /// Chiffres à leur largeur propre : un grand nombre seul, qui ne s'aligne sur rien.
+    var loose = false
 
     init(_ text: KN.TextStyle, size: CGFloat? = nil, leading: CGFloat? = nil, tracking: CGFloat? = nil, slant: CGFloat = 0) {
         self.text = text
@@ -36,6 +38,8 @@ struct KNStyle {
     static func title(_ size: CGFloat, leading: CGFloat? = nil, tracking: CGFloat? = nil) -> KNStyle { KNStyle(KN.Text.title, size: size, leading: leading, tracking: tracking) }
     static func strong(_ size: CGFloat = 16) -> KNStyle { .custom(size, weight: 620) }
 
+    func looseDigits() -> KNStyle { var s = self; s.loose = true; return s }
+
     func scaled(_ k: CGFloat) -> KNStyle {
         guard k != 1 else { return self }
         var s = self
@@ -46,7 +50,7 @@ struct KNStyle {
     }
 
     func font(weight: CGFloat? = nil) -> CTFont {
-        KNFonts.shared.font(mono: text.mono, weight: weight ?? text.weight, width: text.width, size: size, slant: slant)
+        KNFonts.shared.font(mono: text.mono, weight: weight ?? text.weight, width: text.width, size: size, slant: slant, loose: loose)
     }
 }
 
@@ -57,15 +61,19 @@ final class KNFonts: @unchecked Sendable {
     /// Vitrine : une espace ordinaire à la place de la fine, comme l'écrivent certaines maquettes.
     nonisolated(unsafe) static var plainSpaces = false
     #endif
-    private struct Key: Hashable { let mono: Bool, weight, width, size, slant: CGFloat }
+    private struct Key: Hashable { let mono: Bool, weight, width, size, slant: CGFloat, loose: Bool }
     private var made: [Key: CTFont] = [:]
     private let lock = NSLock()
 
-    func font(mono: Bool, weight: CGFloat, width: CGFloat, size: CGFloat, slant: CGFloat) -> CTFont {
-        let key = Key(mono: mono, weight: weight, width: width, size: size, slant: slant)
+    func font(mono: Bool, weight: CGFloat, width: CGFloat, size: CGFloat, slant: CGFloat, loose: Bool = false) -> CTFont {
+        let key = Key(mono: mono, weight: weight, width: width, size: size, slant: slant, loose: loose)
         return lock.withLock {
             if let f = made[key] { return f }
             var f = KN.TextStyle(mono: mono, weight: weight, width: width, size: size, relativeSize: nil, tracking: 0, leading: nil).font(size)
+            if loose {
+                let own = [kCTFontFeatureSettingsAttribute: [[kCTFontFeatureTypeIdentifierKey: kNumberSpacingType, kCTFontFeatureSelectorIdentifierKey: kProportionalNumbersSelector]]] as CFDictionary
+                f = CTFontCreateCopyWithAttributes(f, size, nil, CTFontDescriptorCreateWithAttributes(own))
+            }
             if slant != 0 {
                 var m = CGAffineTransform(a: 1, b: 0, c: tan(slant * .pi / 180), d: 1, tx: 0, ty: 0)
                 f = CTFontCreateCopyWithAttributes(f, size, &m, nil)
@@ -295,17 +303,22 @@ struct KNText: View {
         }
         .modifier(KNTextShadow(shadow: shadowOff ? nil : kn.textShadow))
         .accessibilityElement()
-        .accessibilityLabel(Text(verbatim: string.filter { $0 != "*" && $0 != "`" }))
+        .accessibilityLabel(Text(verbatim: Self.pieces(Self.pieces(string[...], "*").joined()[...], "`").joined()))
         .accessibilityAddTraits(.isStaticText)
     }
 
     /// La largeur d'une espace fine, en part de la taille.
     private static func thinSpace(mono: Bool) -> CGFloat { mono ? 0.2 : 0.107 }
 
+    /// Les morceaux entre deux signes. Un signe seul est un caractère : la touche « * » ou « ` » d'un clavier.
+    private static func pieces(_ s: Substring, _ mark: Character) -> [Substring] {
+        s.reduce(0) { $0 + ($1 == mark ? 1 : 0) } % 2 == 1 ? [s] : s.split(separator: mark, omittingEmptySubsequences: false)
+    }
+
     /// `*mot*` : en gras ; la couleur vient du contexte de dessin.
     static func attributed(_ s: String, _ style: KNStyle, bold: CGFloat, strong: CGColor? = nil) -> NSAttributedString {
         let out = NSMutableAttributedString()
-        for (i, part) in s.split(separator: "*", omittingEmptySubsequences: false).enumerated() where !part.isEmpty {
+        for (i, part) in pieces(s[...], "*").enumerated() where !part.isEmpty {
             var a: [NSAttributedString.Key: Any] = [
                 NSAttributedString.Key(kCTFontAttributeName as String): style.font(weight: i % 2 == 1 ? bold : nil),
                 NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
@@ -316,7 +329,7 @@ struct KNText: View {
             }
             if style.tracking != 0 { a[NSAttributedString.Key(kCTKernAttributeName as String)] = style.tracking }
             // `02:14` : un chiffre dans la phrase, en Martian Mono.
-            for (k, piece) in part.split(separator: "`", omittingEmptySubsequences: false).enumerated() where !piece.isEmpty {
+            for (k, piece) in pieces(part, "`").enumerated() where !piece.isEmpty {
                 var b = a
                 if k % 2 == 1 {
                     let mono = KNStyle.custom((style.text.size ?? 15) * 0.84, tracking: -0.035, mono: true)

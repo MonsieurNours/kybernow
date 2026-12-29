@@ -10,6 +10,8 @@ import org.json.JSONObject
  * que l'app soit essayée sur ce qu'elle en fait. Chaque essai qui en a besoin le pose et le retire ([install], [reset]).
  */
 open class FakeCore : Core.Source {
+    /** Les droits tels qu'un essai les écrit dans `rights` de la réponse d'Admin. */
+    override fun computerRights(infoJson: String): String? = runCatching { org.json.JSONObject(infoJson).optJSONObject("rights")?.toString() }.getOrNull()
     override fun shortFingerprint(fp: String) = "7C41 E09B AABB CCDD"
     override fun fingerprintSame(a: String, b: String) = a.lowercase().removePrefix("sha256:") == b.lowercase().removePrefix("sha256:")
     override fun parseAddress(text: String, defaultPort: Int): String? = null

@@ -5,39 +5,6 @@
 import KyberKit
 import SwiftUI
 
-/// L'apparence de la puce « HDR » : ordinateurs et consoles PlayStation.
-struct HDRChipButton: View {
-    let on: Bool
-    let available: Bool
-    let help: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Icon("sparkle", size: 16, bold: true)
-                Text(verbatim: HDRText.label).lineLimit(1)
-            }
-            .font(Theme.sans(14, .semibold))
-            .foregroundStyle(on ? Theme.accent : Theme.text2)
-            .padding(.horizontal, 16)
-            .frame(height: 40)
-            .background(on ? Theme.accentSoft : Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(on ? Theme.accentLine : Theme.line2))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        // Jamais « HD / R » sur deux lignes.
-        .fixedSize()
-        .disabled(!available)
-        .opacity(available ? 1 : 0.45)
-        .help(help)
-        .accessibilityLabel(HDRText.accessibility(on))
-        .accessibilityHint(help)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-}
-
 /// L'écran de la fenêtre de l'accueil est-il HDR ? Suivi quand la fenêtre
 /// change d'écran ou que les écrans changent.
 @MainActor
@@ -111,7 +78,7 @@ enum HomeScreen {
         case .window:
             // Session fenêtrée : l'écran prendra la taille de la fenêtre, en pixels.
             let window = NSApp.keyWindow ?? NSApp.mainWindow
-            let content = window?.contentLayoutRect.size ?? screen.frame.size
+            let content = window?.frame.size ?? screen.frame.size
             let scale = CGFloat(DisplayInfo.nativePixels(screen).width) / screen.frame.width
             let w = Int(content.width * scale) / 2 * 2, h = Int(content.height * scale) / 2 * 2
             guard virtual else { return LinkText.screen(width: w, height: h, refresh: 0, virtual: false, sizedForThisScreen: false) }
@@ -139,57 +106,3 @@ extension HomeScreen {
 let cardSize = CGSize(width: 244, height: 164)
 
 // MARK: - Outils
-
-/// Arrivée en cascade : opacité et petite montée, une fois.
-struct Rise: ViewModifier {
-    let arrived: Bool
-    let delay: Double
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func body(content: Content) -> some View {
-        content
-            .opacity(arrived || reduceMotion ? 1 : 0)
-            .offset(y: arrived || reduceMotion ? 0 : 18)
-            .animation(Animation.timingCurve(0.2, 0.9, 0.1, 1, duration: 0.8).delay(delay), value: arrived)
-    }
-}
-
-/// Dates, durées et mesures dites comme on les dit.
-enum Moment {
-    /// Français : « 14 h 05 », « le 3 octobre » ; anglais : heure et date
-    /// dans le format de la région du Mac.
-    private static var french: Bool { LanguageChoice.effective == "fr" }
-
-    static func describe(_ date: Date, now: Date = Date()) -> String {
-        let cal = Calendar.current
-        let time = french
-            ? date.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(Locale(identifier: "fr_FR")))
-                .replacingOccurrences(of: ":", with: " h ")
-            : date.formatted(date: .omitted, time: .shortened)
-        if cal.isDateInToday(date) {
-            return now.timeIntervalSince(date) < 120 ? String(localized: "à l'instant") : String(localized: "aujourd'hui, \(time)")
-        }
-        if cal.isDateInYesterday(date) { return String(localized: "hier, \(time)") }
-        let days = cal.dateComponents([.day], from: cal.startOfDay(for: date), to: cal.startOfDay(for: now)).day ?? 0
-        if days < 7 { return String(localized: "il y a \(days) jours") }
-        let day = french
-            ? date.formatted(.dateTime.day().month(.wide).locale(Locale(identifier: "fr_FR")))
-            : date.formatted(.dateTime.day().month(.wide))
-        return String(localized: "le \(day)")
-    }
-
-    static func duration(_ seconds: TimeInterval) -> String {
-        let minutes = Int(seconds / 60)
-        if minutes < 60 { return "\(max(1, minutes)) min" }
-        let rest = String(format: "%02d", minutes % 60)
-        return "\(minutes / 60) h \(rest)"
-    }
-
-    /// Une décimale sous 100 ms, virgule en français, point en anglais.
-    static func ms(_ value: Double, unit: Bool = true) -> String {
-        var text = value >= 100 ? String(Int(value.rounded())) : String(format: "%.1f", value)
-        if french { text = text.replacingOccurrences(of: ".", with: ",") }
-        return unit ? "\(text) ms" : text
-    }
-}
-

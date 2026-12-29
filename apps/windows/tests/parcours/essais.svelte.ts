@@ -1,0 +1,38 @@
+// Pose un composant de l'app dans la page d'essai, avec des propriétés que l'essai change ensuite.
+import { mount, unmount, type Component } from 'svelte'
+import '../../../../brand/v3/produits/web/kybernow.css'
+import '../../ui/src/app.css'
+import '$cristal/cristal.css'
+import { setAppearance } from '$cristal'
+import { load } from '$cristal/texts'
+import { answerBy, noticeBy } from '../../ui/src/lib/arrivals'
+import { loans } from '../../ui/src/cristal/loans.svelte'
+import Add from '../../ui/src/journey/Add.svelte'
+import LendAsk from '../../ui/src/journey/LendAsk.svelte'
+import Pair from '../../ui/src/console/Pair.svelte'
+import Settings from '../../ui/src/console/Settings.svelte'
+import Shelf from '../../ui/src/console/Shelf.svelte'
+import LendCode from '../../ui/src/settings/LendCode.svelte'
+
+const all = { Add, LendAsk, Pair, Settings, Shelf, LendCode } as unknown as Record<string, Component>
+setAppearance('dark')
+await load(['link', 'settings', 'games', 'session'], 'fr')
+const target = document.getElementById('app')!
+target.className = 'kn'
+target.dataset.theme = 'dark'
+target.style.cssText = 'position:fixed;inset:0'
+let shown: object | null = null
+Object.assign(window, {
+  essai: {
+    pose(name: string, given: Record<string, unknown>) {
+      if (shown) void unmount(shown)
+      const props = $state(given)
+      shown = mount(all[name], { target, props })
+      return props
+    },
+    retire: () => (shown && void unmount(shown), (shown = null)),
+    answerBy,
+    noticeBy,
+    loans,
+  },
+})

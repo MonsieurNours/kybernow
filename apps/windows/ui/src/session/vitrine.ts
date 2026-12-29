@@ -1,6 +1,8 @@
 // Les écrans `session.*` du banc : le catalogue des maquettes (tests/maquettes/catalogue/session.json) dit
 // la situation et les gestes, rejoués ici sur les vrais composants. Développement seulement.
 
+import type { NoticeFacts } from '$cristal/session'
+import { asked, cancelled, takenBack } from './loan'
 import { mount } from 'svelte'
 import { setAppearance } from '$cristal'
 import { load } from '$cristal/texts'
@@ -94,7 +96,14 @@ function play(d: Demo, step: string) {
 /** Les animations qui partent d'un écran de session ; `mouvement.<nom>`, sans son instant. */
 const MOVES = moves.mouvements as Record<string, { depuis: string; geste: string }>
 const moveOf = (id: string) => MOVES[id.replace(/^mouvement\./, '').replace(/@\d+$/, '')]
-export const isSession = (id: string) => id.startsWith('session.') || (id.startsWith('mouvement.') && !!moveOf(id)?.depuis.startsWith('session.'))
+/** Les avis du prêt posés sur l'image (`pret.*`) : ceux que la session montre vraiment. */
+const LOANS: Record<string, () => NoticeFacts> = {
+  'pret.hote.session.demande': () => asked({ name: 'Sam', app: 'Mac', away: true, slot: false, ends: Date.now() + 120_000 }, () => {}, () => {}),
+  'pret.hote.session.creneau': () => asked({ name: 'Sam', app: '', away: false, slot: true, ends: Date.now() + 118_000 }, () => {}, () => {}),
+  'pret.hote.session.annule': cancelled,
+  'pret.ami.ordi.preavis': () => takenBack('Camille', Date.now() + 118_000),
+}
+export const isSession = (id: string) => id in LOANS || id.startsWith('session.') || (id.startsWith('mouvement.') && !!moveOf(id)?.depuis.startsWith('session.'))
 
 const blur = () => (document.activeElement as HTMLElement | null)?.blur()
 function quiet() {
@@ -104,6 +113,23 @@ function quiet() {
 
 export async function showSession(id: string, q: URLSearchParams, data: { fr: Data; en: Data }) {
   const root = document.documentElement
+  if (id in LOANS) {
+    const fr = q.get('langue') !== 'en'
+    root.lang = fr ? 'fr' : 'en'
+    setAppearance('dark')
+    await load(['session', 'settings'], fr ? 'fr' : 'en')
+    document.getElementById('app')!.className = 'kn'
+    const d = new Demo(fr, fr ? data.fr : data.en, { work: false, narrow: false, game: false, still: true })
+    await new Promise<void>((ready) => mount(Vitrine, { target: document.getElementById('app')!, props: { demo: d, picture: image(id.includes('.ami.') ? 'jeu2' : 'jeu'), bright: false, ready } }))
+    await Promise.all([...document.fonts].map((f) => f.load().catch(() => {})))
+    // Le temps s'arrête : la maquette est photographiée au premier instant.
+    const now = Date.now()
+    Date.now = () => now
+    d.hooks.notify(LOANS[id]())
+    await new Promise((r) => setTimeout(r, 900))
+    root.dataset.vitrine = 'prete'
+    return
+  }
   const move = id.startsWith('mouvement.') ? moveOf(id) : null
   const e = unfold((move?.depuis ?? id).replace(/^session\./, ''))
   const p = new URLSearchParams(e?.params)
@@ -114,11 +140,13 @@ export async function showSession(id: string, q: URLSearchParams, data: { fr: Da
   setAppearance('dark')
   await load(['session', 'settings'], fr ? 'fr' : 'en')
   const narrow = p.get('appareil') === 'etroit'
+  // Au toucher : le tiroir du client web.
+  const touch = { tablette: [2360, 1640, 120], telephone: [2622, 1206, 120], debout: [2622, 1206, 120] }[p.get('appareil') ?? ''] as [number, number, number] | undefined
   const use = p.get('usage')
   const game = state.startsWith('partie')
   const still = p.has('fige')
   document.getElementById('app')!.className = 'kn'
-  const d = new Demo(fr, fr ? data.fr : data.en, { work: use === 'travail' || use === 'clair', narrow, game, still })
+  const d = new Demo(fr, fr ? data.fr : data.en, { touch, work: use === 'travail' || use === 'clair', narrow, game, still })
   if (e.choix?.menu === 'bouton') d.menu = 'button'
   await new Promise<void>((ready) => mount(Vitrine, { target: document.getElementById('app')!, props: { demo: d, picture: image(game ? 'jeu2' : use === 'jeu' ? 'jeu' : 'pro2'), bright: use === 'clair', ready } }))
   // Comme l'app (bar.ts) : ses polices avant la première ouverture.

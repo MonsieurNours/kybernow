@@ -1,5 +1,7 @@
 package fr.leslignesclaires.kybernow.ui
 
+import fr.leslignesclaires.kybernow.ui.cristal.remembered
+import fr.leslignesclaires.kybernow.ui.cristal.covered
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.AnnotatedString
@@ -129,7 +131,7 @@ fun KnTheme(form: FormFactor, motion: Boolean = true, content: @Composable () ->
         FormFactor.PHONE -> KnScale(false, 1f)
     }
     MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography) {
-        CompositionLocalProvider(LocalScale provides scale, LocalForm provides form, LocalMotion provides motion, content = content)
+        CompositionLocalProvider(LocalScale provides scale, LocalForm provides form, LocalMotion provides motion) { fr.leslignesclaires.kybernow.ui.cristal.WithWindows(content) }
     }
 }
 
@@ -268,10 +270,12 @@ fun CardName(text: String, selected: Boolean = false) =
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, singleLine: Boolean = true) {
     val s = LocalScale.current
+    val under = covered()
+    val onClick = { if (!under()) onClick() }
     val i = remember { MutableInteractionSource() }
     val focused by i.collectIsFocusedAsState()
     Box(
-        modifier
+        modifier.remembered()
             .neon(i, strong = true)
             .clip(RoundedCornerShape(14.dp))
             .background(if (!enabled) Kn.panel else if (focused || !s.tv) Kn.neonCore else Kn.frost)
@@ -293,9 +297,11 @@ fun GlassButton(
     leading: (@Composable RowScope.() -> Unit)? = null, detail: String? = null, singleLine: Boolean = false,
 ) {
     val s = LocalScale.current
+    val under = covered()
+    val onClick = { if (!under()) onClick() }
     val i = remember { MutableInteractionSource() }
     Row(
-        modifier
+        modifier.remembered()
             .neon(i, RoundedCornerShape(999.dp))
             .clip(RoundedCornerShape(999.dp))
             .background(if (selected) Kn.spectre.copy(alpha = 0.18f) else Kn.frost.copy(alpha = 0.06f))
@@ -325,10 +331,12 @@ fun Modifier.panel(radius: Dp = 18.dp): Modifier = this
 /** Une surface qui prend le focus et s'allume (cartes, tuiles). */
 @Composable
 fun FocusCard(onClick: () -> Unit, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(16.dp), onLongClick: (() -> Unit)? = null, content: @Composable (focused: Boolean) -> Unit) {
+    val under = covered()
+    val onClick = { if (!under()) onClick() }
     val i = remember { MutableInteractionSource() }
     val focused by i.collectIsFocusedAsState()
     Box(
-        modifier
+        modifier.remembered()
             .neon(i, shape)
             .clip(shape)
             .then(

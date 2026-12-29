@@ -20,6 +20,11 @@ const REQUEST_CONTEXT: &str = "kn-appareil-demande/1";
 const STATION_CONTEXT: &str = "kn-appareil-station/1";
 /// L'en-tête qui porte cette preuve ([`local_station_proof`]).
 pub const STATION_HEADER: &str = "x-kybernow-device";
+/// Ce que signe l'app pour un appel à prouver un par un ([`Call`]).
+const CALL_CONTEXT: &str = "kn-appareil-appel/1";
+/// Les en-têtes d'un tel appel : `<clé publique>.<signature>`, et `<défi>.<numéro>`.
+pub const PROOF_HEADER: &str = "x-kybernow-proof";
+pub const CHALLENGE_HEADER: &str = "x-kybernow-challenge";
 /// Une demande d'accès signée vaut 5 minutes autour de l'heure du relais.
 pub const REQUEST_SKEW_SECS: i64 = 300;
 /// Le nom d'un appareil : 64 caractères au plus.
@@ -56,6 +61,32 @@ pub fn local_request(relay_host: &str, now: i64) -> Option<DeviceProof> {
 /// (en-tête [`STATION_HEADER`]) : le relais qui signe le jeton n'a pas la clé.
 pub fn local_station_proof(token: &str) -> Option<String> {
     LOCAL.read().unwrap_or_else(|e| e.into_inner()).as_ref().map(|(k, _)| k.station_proof(token))
+}
+
+/// La clé publique de cet appareil, en base64.
+pub fn local_public() -> Option<String> {
+    LOCAL.read().unwrap_or_else(|e| e.into_inner()).as_ref().map(|(k, _)| STANDARD.encode(k.public()))
+}
+
+/// La preuve de cet appareil pour cet appel (en-tête [`PROOF_HEADER`]).
+pub fn local_call_proof(call: &Call) -> Option<String> {
+    LOCAL.read().unwrap_or_else(|e| e.into_inner()).as_ref().map(|(k, _)| k.call_proof(call))
+}
+
+/// Un appel qu'un appareil signe : cette Station, ce défi, ce numéro, cette
+/// route et ce corps. La signature ne vaut pour aucun autre.
+#[derive(Debug, Clone, Copy)]
+pub struct Call<'a> {
+    /// Ce que l'appel concerne (« kn-direct/1 ») : une preuve ne passe pas d'un usage à l'autre.
+    pub context: &'a str,
+    /// L'empreinte du certificat d'Admin.
+    pub station: &'a str,
+    pub challenge: &'a str,
+    pub number: u64,
+    pub method: &'a str,
+    /// Le chemin, avec ses paramètres (« /api/… »).
+    pub path: &'a str,
+    pub body: &'a [u8],
 }
 
 /// La preuve d'un appareil : sa clé publique, une signature, son nom (« PC de l'accueil »).
@@ -112,6 +143,12 @@ impl DeviceKey {
         format!("{}.{}", p.key, p.sig)
     }
 
+    /// La preuve d'un appel : `<clé publique>.<signature>`, en base64.
+    pub fn call_proof(&self, call: &Call) -> String {
+        let p = self.proof(&call_message(call), "");
+        format!("{}.{}", p.key, p.sig)
+    }
+
     /// La preuve d'une demande d'accès (`POST /v1/appareils`), à l'heure `now` (secondes Unix).
     pub fn request_proof(&self, relay_host: &str, now: i64, name: &str) -> DeviceProof {
         self.proof(&request_message(relay_host, now), name)
@@ -139,9 +176,26 @@ fn station_message(token: &str) -> Vec<u8> {
 /// (base64), ou `None`. La clé entière, pas son code : il est trop court pour
 /// décider d'un droit.
 pub fn verify_station(proof: &str, token: &str) -> Option<String> {
+    verify_pair(proof, &station_message(token))
+}
+
+/// Vérifie la preuve d'un appel : la clé publique de l'appareil (base64), ou `None`.
+pub fn verify_call(proof: &str, call: &Call) -> Option<String> {
+    verify_pair(proof, &call_message(call))
+}
+
+fn call_message(c: &Call) -> Vec<u8> {
+    let body = crate::id::hex(digest(&SHA256, c.body).as_ref());
+    let Call { context, challenge, number, method, path, .. } = c;
+    // Une seule écriture de l'empreinte : l'app et la Station la gardent chacune à leur façon.
+    let station = c.station.trim().to_ascii_lowercase().trim_start_matches("sha256:").replace(':', "");
+    format!("{CALL_CONTEXT}\n{context}\n{station}\n{challenge}\n{number}\n{method}\n{path}\n{body}").into_bytes()
+}
+
+fn verify_pair(proof: &str, message: &[u8]) -> Option<String> {
     let (key, sig) = proof.trim().split_once('.')?;
     let proof = DeviceProof { key: key.into(), sig: sig.into(), name: String::new() };
-    verify(&proof, &station_message(token))?;
+    verify(&proof, message)?;
     // Une seule écriture par clé.
     Some(STANDARD.encode(STANDARD.decode(key).ok()?))
 }
@@ -215,5 +269,27 @@ mod tests {
         assert_eq!(verify_station(&s, "kn1.autre.signe"), None, "un autre jeton");
         assert_eq!(verify_station(&format!("{}.{}", p.key, p.sig), "jeton"), None, "un hello ne vaut pas pour une Station");
         assert_eq!(verify_station("rien", "jeton"), None);
+    }
+
+    #[test]
+    fn une_preuve_ne_vaut_que_pour_son_appel() {
+        let key = DeviceKey::from_seed(&DeviceKey::new_seed()).unwrap();
+        let call = Call { context: "kn-essai/1", station: "sha256:AB", challenge: "defi", number: 1, method: "POST", path: "/api/x?a=1", body: b"{}" };
+        let proof = key.call_proof(&call);
+        assert_eq!(verify_call(&proof, &call), Some(STANDARD.encode(key.public())));
+        assert!(verify_call(&proof, &Call { station: "ab", ..call }).is_some(), "la même empreinte, écrite autrement");
+        let others = [
+            Call { context: "kn-autre/1", ..call },
+            Call { station: "sha256:CD", ..call },
+            Call { challenge: "autre", ..call },
+            Call { number: 2, ..call },
+            Call { method: "DELETE", ..call },
+            Call { path: "/api/x", ..call },
+            Call { body: b"{ }", ..call },
+        ];
+        for other in others {
+            assert_eq!(verify_call(&proof, &other), None, "{other:?}");
+        }
+        assert_eq!(verify_station(&proof, "defi"), None, "un appel ne vaut pas un jeton");
     }
 }

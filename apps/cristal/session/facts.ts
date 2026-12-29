@@ -28,6 +28,8 @@ export type BarFacts = {
   /** `rubis` : une partie sur une console. */
   tint: Tint | 'rubis'
   role: Role
+  /** Le nom n'ouvre rien : cette app n'a ni autre écran ni autre ordinateur à proposer ici. */
+  fixed?: boolean
   link: LinkState
   /** La latence du moment, unité comprise. */
   latency: string
@@ -42,6 +44,9 @@ export type BarFacts = {
   recording?: { time: string; locked?: string }
   mic?: Flip
   camera?: Flip
+  /** Au toucher : le clavier de l'appareil, et la manette à l'écran. */
+  keyboard?: Flip
+  pad?: Flip
   /** Partie sur une console : prendre la souris, et mettre en veille. */
   capture?: boolean
   rest?: boolean
@@ -56,18 +61,20 @@ export type Slide = { value: number; min: number; max: number; step: number; tex
 export type PictureFacts = {
   /** Le profil, ou celui d'où viennent les réglages faits à la main (`changed` réglages). */
   profile: ProfileName | null
+  /** Les profils proposés ; absents : les quatre. Un réglage absent (débit adaptatif, couleurs…) ne se montre pas. */
+  profiles?: ProfileName[]
   changed: number
   received: string[]
   restarting: boolean
   bitrate: { auto: boolean; mbps: number; max: number }
-  adaptive: Flip
+  adaptive?: Flip
   /** Agrandir l'image ; absent tant que l'app ne sait pas le faire. */
   upscale?: Flip & { sharpness: number }
   format: Pick
-  colours: Pick<number>
-  size: Pick<number>
+  colours?: Pick<number>
+  size?: Pick<number>
   custom?: Pick<number>
-  pace: Pick<number>
+  pace?: Pick<number>
   displays?: Pick<number>
 }
 /** L'image d'un invité (qualité), d'un ami (HDR seulement), d'une partie (réglages de la suivante). */
@@ -87,7 +94,13 @@ export type SoundFacts = {
 export type Pad = { id: string; name: string; detail: string; seen?: Pick; works?: { label: string; note?: string; ok: boolean }[]; note?: string }
 export type ControlsFacts = {
   keys: { id: string; name: string; does: string }[]
-  mouse: Pick
+  mouse?: Pick
+  /** Au toucher : pavé tactile ou toucher direct, et le clavier qui s'ouvre tout seul. */
+  touch?: Pick
+  autoKeyboard?: Flip
+  /** La manette à l'écran, et le retour haptique : absents tant que l'app ne les a pas. */
+  screenPad?: Pick
+  haptics?: Flip
   pen?: Pick
   controlIsCommand?: Flip
   immersive?: Pick
@@ -172,6 +185,11 @@ export type NoticeFacts = {
   buttons?: NoticeButton[]
   ms?: number
   low?: boolean
+  /**
+   * Une question qui a son heure, en grand dans le coin de l'image. `{t}` dans le titre : le temps qui reste jusqu'à `ends`
+   * (millisecondes), sur `of` secondes. `brief` : un avis sans réponse, sur une ligne.
+   */
+  ask?: { who?: string; strong?: boolean; ends?: number; of?: number; brief?: boolean }
 }
 /** Une fenêtre au centre de l'image : on y répond. */
 export type CardFacts = {
@@ -209,9 +227,9 @@ export type Ask =
   | { do: 'profile'; value: ProfileName }
   | { do: 'back-to-profile' | 'bitrate-auto' | 'all-settings' | 'computer-settings' }
   | { do: 'bitrate'; value: number }
-  | { do: 'adaptive' | 'upscale' | 'mute' | 'keep' | 'mic' | 'camera' | 'command' | 'clipboard' | 'pin' | 'direct' | 'speak' | 'friend-hdr'; on: boolean }
+  | { do: 'adaptive' | 'upscale' | 'mute' | 'keep' | 'mic' | 'camera' | 'command' | 'clipboard' | 'keyboard' | 'pad' | 'haptics' | 'auto-keyboard' | 'pin' | 'direct' | 'speak' | 'friend-hdr'; on: boolean }
   | { do: 'sharpness' | 'colours' | 'size' | 'custom' | 'pace' | 'displays' | 'channels' | 'guest-screen' | 'display' | 'window' | 'duration' | 'steam'; value: number }
-  | { do: 'format' | 'quality' | 'source' | 'key' | 'mouse' | 'pen' | 'immersive' | 'offer' | 'other'; value: string }
+  | { do: 'format' | 'quality' | 'source' | 'key' | 'mouse' | 'touch' | 'screen-pad' | 'pen' | 'immersive' | 'offer' | 'other'; value: string }
   | { do: 'console-size' | 'console-pace' | 'console-format' | 'rumble' | 'triggers'; value: number }
   | { do: 'menu'; value: 'bar' | 'button' }
   | { do: 'pad-seen'; pad: string; value: string }

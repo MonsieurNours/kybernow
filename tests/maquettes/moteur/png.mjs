@@ -26,3 +26,5 @@ export function ecrisPng({l,h,d},niveau=4){const r=l*3,b=Buffer.alloc((r+1)*h);
  const e=Buffer.alloc(13);e.writeUInt32BE(l,0);e.writeUInt32BE(h,4);e.set([8,2,0,0,0],8);return Buffer.concat([SIG,bloc('IHDR',e),bloc('IDAT',deflateSync(b,{level:niveau})),bloc('IEND',Buffer.alloc(0))])}
 
 export const coupe=(im,x,y,l,h)=>{x=Math.max(0,Math.round(x));y=Math.max(0,Math.round(y));l=Math.min(im.l-x,Math.round(l));h=Math.min(im.h-y,Math.round(h));const d=new Uint8Array(Math.max(0,l)*Math.max(0,h)*4);for(let i=0;i<h;i++)d.set(im.d.subarray(((y+i)*im.l+x)*4,((y+i)*im.l+x+l)*4),i*l*4);return{l,h,d}};
+// un quart de tour à gauche : une vue que l'app a couchée elle-même, à droite
+export const redresse=im=>{const l=im.h,h=im.l,d=new Uint8Array(l*h*4);for(let y=0;y<h;y++)for(let x=0;x<l;x++){const a=(x*im.l+im.l-1-y)*4,b=(y*l+x)*4;d[b]=im.d[a];d[b+1]=im.d[a+1];d[b+2]=im.d[a+2];d[b+3]=im.d[a+3]}return{...im,l,h,d}};

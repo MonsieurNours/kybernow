@@ -84,6 +84,8 @@ targets:
       # reconnexion), communes avec l'iPhone ; essais : apps/ios/tests/session-rules.
       - path: ../ios/KyberNowIOS/SessionRules.swift
       - path: ../macos/KyberNow/Model.swift
+      # Jeux et apps d'un ordinateur (docs/titres.md).
+      - path: ../macos/KyberNow/Cristal/Titles.swift
       - path: ../macos/KyberNow/Discovery.swift
       - path: ../macos/KyberNow/LinkUI.swift
       # La liste des raccourcis, dessinée comme sur Mac (docs/link-ui.md, « Raccourcis »).

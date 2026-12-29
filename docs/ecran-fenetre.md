@@ -13,7 +13,7 @@ La règle est dans le cœur (`apps/core/src/follow.rs`), la même pour toutes le
 | La fenêtre bouge encore | l'image s'étire, rien ne change sur l'ordinateur |
 | Le geste est fini, en direct | la dernière image reste, puis l'image nette arrive à la nouvelle taille |
 | Le geste est fini, sur demande | l'image s'ajuste à la fenêtre ; un avis discret propose « Adapter l'écran » : « Sur cet ordinateur, changer de taille prend quelques secondes. » La commande reste dans le panneau Image |
-| Un jeu est ouvert | « Adapter l'écran à cette fenêtre ? » ; « Garder » vaut pour cette taille, l'accord pour ce changement seulement |
+| Un jeu est ouvert | « Adapter l'écran à cette fenêtre ? » pendant 10 s ; sans réponse, rien ne change et la commande reste dans le panneau Image ; « Garder » vaut pour cette taille, l'accord pour ce changement seulement |
 | Écran à refaire pendant un enregistrement ou un partage | la même question, avec la raison |
 | Plein écran | l'ordinateur garde sa taille ; au retour, la fenêtre redonne la sienne |
 | L'ordinateur refuse | la taille d'avant revient, et l'app le dit |
@@ -31,6 +31,8 @@ Un invité, un ami à qui l'ordinateur est prêté ou une session à plusieurs �
 - **Bornes** : de 640 × 480 à la plus grande taille annoncée au début, sans dépasser 7680 × 4320, ni 4096 pixels de côté en H.264.
 - **Échelle** : celle de l'appareil au début de la session. Elle ne change pas avec la taille, sinon le texte sauterait du simple au double.
 - **Jeu** : l'app demande à la Station avant d'arrêter l'image. Si la Station ne sait pas (certains bureaux Linux), le profil Jeu ou un titre lancé depuis l'accueil comptent pour un jeu.
+- **Une autre définition choisie en session** : la dernière demande gagne. Pendant un changement, elle attend sa fin ; l'app reçoit toujours `Adapted` ou `AdaptFailed`.
+- **Écran plus grand branché en cours de session** : l'app annonce le plus grand écran branché. Au-delà de la place réservée au début, un Mac doit refaire son écran : l'app le propose.
 - **Reprise** : après une coupure, la session redemande la dernière taille obtenue.
 - **Enregistrement** : en direct, il continue dans un nouveau fichier. Si l'écran doit être refait, l'app demande d'abord : il s'arrête après 3 s sans image.
 - **Invités du partage** : en direct, ils suivent. Si l'écran doit être refait, l'app demande d'abord.
