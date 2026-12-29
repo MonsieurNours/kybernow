@@ -1163,12 +1163,18 @@ final class VideoRenderer {
         var upscaled: (MTLTexture, MTLRenderPipelineState, UpscalerSharpenUniforms)?
         #if canImport(MetalFX)
         if upscaling, #available(macOS 13.0, iOS 16.0, tvOS 27.2, *) {
-            upscaled = upscaleIfWanted(luma: luma, chroma: chroma, color: &color, source: (Int(width), Int(height)),
+            upscaled = upscaleIfWanted(buffer, luma: luma, chroma: chroma, color: &color, source: (Int(width), Int(height)),
                                        shown: (Int(w), Int(h)), target: target, commands: commands)
         }
         #endif
         upscaledLast = upscaled != nil
-        guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return false }
+        guard let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else {
+            // La commande ne partira pas : les textures agrandies ne valent rien.
+            #if canImport(MetalFX)
+            if #available(macOS 13.0, iOS 16.0, tvOS 27.2, *) { (upscalerBox as? Upscaler)?.forget() }
+            #endif
+            return false
+        }
         encoder.setViewport(MTLViewport(originX: originX, originY: originY, width: w, height: h, znear: 0, zfar: 1))
         if let (image, sharpen, uniforms) = upscaled {
             // Passe 3 : l'image agrandie, plus nette, dans le tampon de l'écran.
@@ -1243,7 +1249,7 @@ final class VideoRenderer {
     /// MetalFX à la taille affichée. Rend l'image agrandie et la passe 3 à
     /// faire, ou nil (la règle ne le veut pas, ou MetalFX refuse).
     @available(macOS 13.0, iOS 16.0, tvOS 27.2, *)
-    private func upscaleIfWanted(luma: CVMetalTexture, chroma: CVMetalTexture, color: inout ColorConversion,
+    private func upscaleIfWanted(_ buffer: CVPixelBuffer, luma: CVMetalTexture, chroma: CVMetalTexture, color: inout ColorConversion,
                                  source: (Int, Int), shown: (Int, Int), target: MTLTexture,
                                  commands: MTLCommandBuffer) -> (MTLTexture, MTLRenderPipelineState, UpscalerSharpenUniforms)? {
         lock.lock()
@@ -1252,8 +1258,11 @@ final class VideoRenderer {
         guard let rule else { return nil }
         let sharpness: Float
         switch rule.picture(screen: screen, source: source, shown: shown) {
-        case .plain: return nil
+        case .plain:
+            (upscalerBox as? Upscaler)?.forget()
+            return nil
         case let .wait(delay):
+            (upscalerBox as? Upscaler)?.forget()
             // La fenêtre bouge : étirée, puis nette quand elle s'arrête, même
             // si l'ordinateur n'envoie plus rien.
             guard !upscaleDue else { return nil }
@@ -1274,6 +1283,9 @@ final class VideoRenderer {
             rule.refused()
             return nil
         }
+        let sharp = (t.output, t.sharpen, UpscalerSharpenUniforms(sharpness: sharpness, hdr: linear ? 1 : 0, origin: .zero))
+        // La même image vidéo (une surface s'anime sur une image immobile) : la dernière passe suffit.
+        if upscaler.holds(buffer, color: color) { return sharp }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = t.input
         pass.colorAttachments[0].loadAction = .dontCare
@@ -1287,6 +1299,7 @@ final class VideoRenderer {
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
         t.scaler.encode(commandBuffer: commands)
+        upscaler.keep(buffer, color: color)
         #if os(macOS)
         // Une surface dans la même commande : son temps n'est pas celui de l'agrandissement.
         let alone = overlays.isEmpty
@@ -1294,7 +1307,7 @@ final class VideoRenderer {
         let alone = true
         #endif
         if alone { commands.addCompletedHandler { cb in rule.drawn(ms: (cb.gpuEndTime - cb.gpuStartTime) * 1000) } }
-        return (t.output, t.sharpen, UpscalerSharpenUniforms(sharpness: sharpness, hdr: linear ? 1 : 0, origin: .zero))
+        return sharp
     }
     #endif
 
