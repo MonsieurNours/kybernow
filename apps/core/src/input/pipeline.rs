@@ -1551,6 +1551,11 @@ impl InputPipeline {
             }
             return;
         }
+        // Les effets de cette manette suivent sa réponse de près : ils seront
+        // là avant que le fil des entrées ne la traite.
+        if let GamepadExtra::Model { id, .. } = extra {
+            self.extras.lock().unwrap().answered(id);
+        }
         let mut received = self.extras_received.lock().unwrap();
         // Une annonce et une réponse par manette : au-delà, l'ordinateur s'emballe.
         if received.len() < 64 {
@@ -2265,6 +2270,35 @@ mod tests {
         assert_eq!(played(), [(0, pad_extras::reset_effect(0))], "rendue à la fin");
         effect();
         assert!(played().is_empty(), "plus rien après la fin");
+    }
+
+    /// Les Stations envoient la réponse et les effets l'un derrière l'autre :
+    /// le fil des entrées n'a pas eu le temps de lire la première, et les
+    /// effets ne seront pas redits.
+    #[test]
+    fn un_effet_juste_derriere_la_reponse_est_joue() {
+        let (b, platform) = effects_bench();
+        complete_pad(&b);
+        station(&b, PadModel::DualSense, ALL_FEATURES);
+        let report = [1; EFFECT_SIZE];
+        let answer = || {
+            b.pipeline.extra_received(GamepadExtra::Model { id: 0, model: PadModel::DualSense, features: ALL_FEATURES });
+            b.pipeline.extra_received(GamepadExtra::Effect { id: 0, report });
+        };
+        let played = || std::mem::take(&mut *platform.0.lock().unwrap()).len();
+        // La session revient devant.
+        b.pipeline.set_active(false);
+        b.pipeline.set_active(true);
+        b.pipeline.extra_received(GamepadExtra::Effect { id: 0, report });
+        assert_eq!(played(), 0, "avant la réponse : pas pour elle");
+        answer();
+        assert_eq!(played(), 1);
+        // La manette change de forme en pleine partie.
+        b.pipeline.set_pad_view(PadView::Xbox, None);
+        assert_eq!(played(), 1, "rendue");
+        b.pipeline.set_pad_view(PadView::DualSense, None);
+        answer();
+        assert_eq!(played(), 1);
     }
 
     /// Une Station d'avant ne dit rien : « Auto » y montre une Xbox, sans attendre.

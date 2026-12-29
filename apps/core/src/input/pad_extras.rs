@@ -96,6 +96,10 @@ struct Pad {
     touch_due: Option<Duration>,
     battery: Option<(u8, bool)>,
     battery_sent: Option<(u8, bool)>,
+    /// L'ordinateur a répondu de cette manette-là ([`PadExtras::answered`]) :
+    /// ses effets sont pour elle. À part de `seen`, que le fil des entrées
+    /// pose un peu plus tard.
+    answered: bool,
     /// Un jeu tient ses gâchettes ou ses lumières.
     effect: bool,
 }
@@ -333,11 +337,20 @@ impl PadExtras {
         out
     }
 
+    /// La réponse de l'ordinateur arrive (`Model`) ; à noter dès sa réception,
+    /// avant que [`Self::seen`] ne la traite : ses effets la suivent de près,
+    /// et il ne les redit pas.
+    pub fn answered(&mut self, id: PadId) {
+        if let Some(pad) = self.pads.get_mut(&id) {
+            pad.answered = true;
+        }
+    }
+
     /// Un jeu demande des gâchettes ou des lumières : `true` si cette manette
     /// en a. L'ordinateur répond d'une manette avant d'en envoyer les effets :
     /// un effet plus tôt est celui de la manette d'avant, encore en route.
     pub fn effect(&mut self, id: PadId) -> bool {
-        let Some(pad) = self.pads.get_mut(&id).filter(|p| p.seen.is_some()) else { return false };
+        let Some(pad) = self.pads.get_mut(&id).filter(|p| p.answered) else { return false };
         let takes = pad.has & (feature::TRIGGERS | feature::LIGHTBAR | feature::PLAYER_LEDS | feature::MUTE) != 0;
         pad.effect |= takes;
         takes
@@ -349,6 +362,7 @@ impl PadExtras {
     pub fn leaves(&mut self, id: PadId) -> bool {
         let Some(pad) = self.pads.get_mut(&id) else { return false };
         pad.seen = None;
+        pad.answered = false;
         std::mem::take(&mut pad.effect)
     }
 
@@ -442,6 +456,7 @@ mod tests {
         assert_eq!(x.plugged(0), None);
         assert_eq!(x.set_features(0, ALL), None, "l'ordinateur n'a rien annoncé");
         assert_eq!(x.announced(PadModel::DualSense, ALL), [GamepadExtra::Caps { id: 0, features: ALL }]);
+        x.answered(0);
         assert!(x.seen(0, PadModel::DualSense, ALL).is_empty());
         x
     }
@@ -617,14 +632,14 @@ mod tests {
         assert!(x.effect(0));
         x.plugged(0);
         assert_eq!(x.take_effects(), [0], "rebranchée sans être rendue : pas oubliée");
-        x.seen(0, PadModel::DualSense, ALL);
+        x.answered(0);
         assert!(x.effect(0));
         assert!(x.leaves(0));
         assert!(!x.leaves(0), "rendue une fois");
         assert!(!x.effect(0), "encore en route : celui de la manette d'avant");
         x.plugged(0);
         assert!(!x.effect(0), "l'ordinateur n'a pas encore répondu");
-        x.seen(0, PadModel::DualSense, ALL);
+        x.answered(0);
         assert!(x.effect(0));
         assert!(!x.leaves(7));
     }
