@@ -7088,16 +7088,31 @@ mod tests {
         let (mut w, _) = worker(crate::profile::Profile::Bureau, two_screens(0));
         // Windows : l'app veille elle-même et dit `no_image`.
         assert!(!w.params.recovery.watch_image);
-        for _ in 0..5 {
-            w.streaming = Some(display(1, 0, 0, 1920, 1080));
+        // Ce que fait la boucle quand un flux part, puis à chaque tour.
+        let starts = |w: &mut Worker| {
             w.start_at = None;
-            assert!(w.no_image_restart().is_none(), "une relance de temps en temps n'arrête pas la session");
+            w.streaming = Some(display(1, 0, 0, 1920, 1080));
+            w.image_expected();
             w.image_back();
+        };
+        starts(&mut w);
+        // Une relance de temps en temps, dans une longue session : jamais la fin.
+        for _ in 0..5 {
+            assert!(w.no_image_restart().is_none());
+            assert!(w.streaming.is_none(), "arrêté : la boucle ne regarde plus l'image d'avant");
+            starts(&mut w);
             assert_eq!(w.no_image, 1, "pas encore d'image : la relance compte");
             w.has_image.store(true, Ordering::Relaxed);
             w.image_back();
             assert_eq!(w.no_image, 0);
         }
+        // L'image ne revient pas : trois relances, puis la fin, même si une image s'était montrée avant.
+        for n in 1..=3 {
+            assert!(w.no_image_restart().is_none());
+            starts(&mut w);
+            assert_eq!(w.no_image, n);
+        }
+        assert!(w.no_image_restart().is_some(), "la quatrième y met fin");
     }
 
     /// Bbox 4K, Freebox Player (12/2026) : le décodeur de l'appareil reste
