@@ -14,7 +14,6 @@
 //! d'Admin, l'enchaînement des phases, les textes, le cache et le tri des
 //! touches des crochets.
 
-pub mod host;
 pub mod store;
 
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]

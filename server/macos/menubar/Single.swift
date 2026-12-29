@@ -117,7 +117,7 @@ func claimSingleInstance() -> Bool {
         return false
     case .openAdminAndExit:
         instanceLock.unlock()
-        if let url = adminURL() { _ = run("/usr/bin/open", [url.absoluteString]) }
+        if let url = adminURL() { _ = launch("/usr/bin/open", [url.absoluteString]) }
         return false
     case .replaceHolder:
         if let pid = holder?.pid, pid != getpid() { kill(pid, SIGTERM) }
