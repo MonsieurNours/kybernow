@@ -12,8 +12,10 @@ enum HomePage: Equatable {
     case home
     /// La session vient de finir : « Session terminée ».
     case ended(SessionEnd)
+    #if os(macOS)
     /// Une partie sur une console vient de finir.
     case consoleEnded(ConsoleEnd)
+    #endif
     /// Le mot de passe d'un ordinateur a changé.
     case password(UUID)
     /// La Station a été réinstallée : elle présente une autre empreinte.

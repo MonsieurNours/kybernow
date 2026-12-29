@@ -163,10 +163,16 @@ struct RootView: View {
         // (LinkUI.swift), sur l'accueil seulement.
         .modifier(StationNoticePresenter(store: app.store, free: app.launched && app.sheet == nil && !app.inSession))
         .onChange(of: app.inSession, initial: true) { _, inSession in
-            // Une partie sur console se joue couchée ; un ordinateur, comme on tient l'appareil.
-            Orientation.lockLandscape(app.consoleSession != nil)
-            // Mise à jour des Stations : ni bandeau ni vérification en session ; l'avis attend la fin.
-            app.store.sessionOpen = inSession
+            sessionChanged(inSession)
         }
+    }
+
+    private func sessionChanged(_ inSession: Bool) {
+        // Une partie sur console se joue couchée ; un ordinateur, comme on tient l'appareil, sauf avec la manette à l'écran.
+        if let lock = HomeRules.locksLandscape(session: app.session != nil, console: app.consoleSession != nil) { Orientation.lockLandscape(lock) }
+        // Une partie sur console : rien n'est demandé aux ordinateurs pour leurs titres.
+        Titles.pause(app.consoleSession != nil)
+        // Mise à jour des Stations : ni bandeau ni vérification en session ; l'avis attend la fin.
+        app.store.sessionOpen = inSession
     }
 }

@@ -2383,6 +2383,16 @@
         }
       }
     },
+    "Choisissez l'ordinateur" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the computer"
+          }
+        }
+      }
+    },
     "Clavier complet" : {
       "localizations" : {
         "en" : {

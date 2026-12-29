@@ -45,7 +45,10 @@ struct HomePhone: View {
     /// Sous l'état : le chemin de la connexion, ou ce que dit l'ordinateur éteint.
     private func loin(_ hero: HomeHero) -> String? {
         if board.away, hero.banner == nil { return "\(Ecran.link("phone.home.away")).\n\(Ecran.link("phone.home.awayHelp"))" }
-        if board.off, board.shelf.map({ if case .titles = $0 { true } else { false } }) == true { return Ecran.link("titles.eteint") }
+        if board.shelf.map({ if case .titles = $0 { true } else { false } }) == true, let host = board.host {
+            if !app.titles.opens(host.id) { return Ecran.link("titles.inviteT", ["personne": host.name]) }
+            if board.off, hero.detail.isPlain, app.titles.planned?.host != host.id { return Ecran.link("titles.eteint") }
+        }
         guard case let .line(text) = hero.detail else { return nil }
         // Chez soi, l'écran demandé n'est pas dit : la page n'a que ce qui sert.
         if let host = board.host, !board.off, text == HomeScreen.line(for: host, info: app.store.status[host.id]?.info) { return nil }
@@ -56,7 +59,7 @@ struct HomePhone: View {
     private var invite: HomeBanner? {
         guard app.welcome.cardVisible, board.host != nil else { return nil }
         return HomeBanner(icon: .account, title: Ecran.link("start.accountHint.findItAwayFromHome"), text: app.accounts.signInTitle,
-                          primary: .init(id: "account", title: app.accounts.signInTitle) { app.accounts.signInMain() },
+                          primary: .init(id: "account", title: app.accounts.signInTitle) { app.present(.account) },
                           secondary: .init(id: "close", title: Ecran.link(app.welcome.cardCloseIsFinal ? "start.accountHint.dontShowAgain" : "start.common.later")) { app.welcome.closeCard() })
     }
 }
@@ -202,7 +205,7 @@ struct PhoneTop: View {
     var body: some View {
         HStack {
             RoundButton(icon: .accounts, label: accounts.accounts.isEmpty ? accounts.signInTitle : AccountText.menuAccount(AccountText.names(accounts.accounts))) {
-                accounts.accounts.isEmpty ? accounts.signInMain() : app.present(.account)
+                app.present(.account)
             }
             .disabled(accounts.signingIn)
             Spacer()
@@ -277,6 +280,12 @@ private struct SwipeZone: View {
     var body: some View {
         Color.clear
             .contentShape(Rectangle())
+            // Au lecteur d'écran, le bloc se balaie d'un ordinateur à l'autre et porte les actions de l'appui long.
+            .accessibilityElement()
+            .accessibilityLabel(Text(verbatim: Ecran.link("tel.swipe")))
+            .accessibilityValue(Text(verbatim: board.current.map { board.tileLook($0).name } ?? ""))
+            .accessibilityAdjustableAction { d in go(d == .increment ? 1 : -1) }
+            .accessibilityActions { if let item = board.current { ForEach(board.menu(item)) { a in if a.enabled { Button(a.title, action: a.run) } } } }
             .overlay(alignment: .topLeading) { neighbour(-1) }
             .overlay(alignment: .topTrailing) { neighbour(1) }
             .clipped()
@@ -288,9 +297,6 @@ private struct SwipeZone: View {
             .gesture(drag)
             // L'appui long sur le bloc : se connecter, regarder, régler, retirer.
             .contextMenu { if let item = board.current { ForEach(board.menu(item)) { a in Button(a.title, role: a.id == "remove" ? .destructive : nil, action: a.run).disabled(!a.enabled) } } }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(Text(verbatim: Ecran.link("tel.swipe")))
-            .accessibilityAdjustableAction { d in go(d == .increment ? 1 : -1) }
     }
 
     @ViewBuilder private func neighbour(_ step: Int) -> some View {
@@ -593,12 +599,13 @@ struct PhoneTitles: View {
     }
 
     private func row(_ all: [GameTitle]) -> some View {
-        ScrollView(.horizontal) {
+        let opens = titles.opens(host.id)
+        return ScrollView(.horizontal) {
             HStack(spacing: 10 * u) {
-                ForEach(Array(all.enumerated()), id: \.element.id) { i, t in PhoneCover(title: t, first: i == 0 && titles.resumes(host.id), favorite: titles.isFavorite(t, of: host.id), off: off) {
+                ForEach(Array(all.enumerated()), id: \.element.id) { i, t in PhoneCover(title: t, first: i == 0 && opens && titles.resumes(host.id), favorite: opens && titles.isFavorite(t, of: host.id), off: off) {
                     titles.open(t, host.id)
                 } star: { titles.toggleFavorite(t, of: host.id) }
-                    .modifier(OnlySeen(on: !titles.opens(host.id))) }
+                    .modifier(OnlySeen(on: !opens)) }
             }
             .padding(EdgeInsets(top: 4 * u, leading: 20 * u, bottom: 14 * u, trailing: 20 * u))
         }

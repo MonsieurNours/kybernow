@@ -150,6 +150,8 @@ extension HomeHero {
                 detail = .silent(store.wakeNotes[host.id] ?? Ecran.link("titles.wake.rien"),
                                  store.wakeNotes[host.id] == nil ? [Ecran.link("titles.wake.verif.0"), Ecran.link("titles.wake.verif.1")] : [])
             }
+        } else if online == false, let p = app.titles.planned, p.host == host.id {
+            detail = .line(Ecran.link("titles.prevu", ["t": p.title.name, "n": host.name]))
         } else if online == false, let line = HomeScreen.demoLine(host.id) {
             detail = .line(line)
         } else if online == false, let seen = host.lastSession {
@@ -187,11 +189,15 @@ extension HomeHero {
                     HomeAction(id: "wakesettings", title: Ecran.link("titles.wake.regler")) { app.openSettings(host, section: .veille) }]
         }
         if online == false {
+            if app.titles.planned?.host == host.id {
+                return [HomeAction(id: "stopplanned", title: Ecran.link("titles.wake.stop")) { app.titles.planned = nil }, computer]
+            }
             if store.canWake(host) {
                 return [HomeAction(id: "wake", title: Ecran.link("titles.reveiller"), icon: .power, kind: .primary) { store.wake(host) }, computer]
             }
             // Pas de carte réseau connue : on regarde de nouveau s'il répond.
-            return [HomeAction(id: "retry", title: Ecran.link("home.retry"), icon: .update, kind: .primary) { Task { await app.retry(host) } }, computer]
+            let looks = store.looking.contains(host.id)
+            return [HomeAction(id: "retry", title: Ecran.link(looks ? "home.states.searching" : "home.retry"), icon: .update, kind: .primary, enabled: !looks) { Task { await app.retry(host) } }, computer]
         }
         let watch = store.watchOnly(host)
         var all = [HomeAction(id: "connect", title: watch ? Share.watchWord(.action) : Ecran.link("home.connect"), kind: .primary,
