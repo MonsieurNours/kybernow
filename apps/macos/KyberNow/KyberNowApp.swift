@@ -38,6 +38,10 @@ final class AppModel: ObservableObject {
     @Published var section: RgSection = .image
     /// Rubrique ouverte dans les réglages d'une console.
     @Published var consoleSection: ConsoleSection = .picture
+    /// Associer une console, les comptes, envoyer et recevoir (`ConsoleDialogs`).
+    lazy var consoles = ConsoleSheets(app: self)
+    /// Vitrine : la définition de l'écran des maquettes.
+    var demoScreen: String?
     /// Les sessions, une fenêtre chacune (plusieurs ordinateurs à la fois, Sessions.swift).
     let sessions = SessionManager()
     @Published var toast: String?

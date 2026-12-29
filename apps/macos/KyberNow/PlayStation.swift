@@ -813,6 +813,9 @@ final class PlayStationStore: ObservableObject {
     /// La Station par laquelle joindre cette console hors de chez soi : une
     /// qui la voit et que le relais joint en ce moment (la première).
     func awayStation(_ c: PlayStationConsole) -> Host? {
+        #if DEBUG
+        if let h = demoAway[c.id] { return h }
+        #endif
         guard Relay.mode != .off, let hosts else { return nil }
         let ids = seenBy[c.hostID.uppercased()] ?? []
         return ids.lazy.filter { self.awayHosts.contains($0) }.compactMap { hosts.host($0) }.first { $0.relayRoute != nil }
@@ -1047,6 +1050,18 @@ final class PlayStationStore: ObservableObject {
     #if DEBUG
     /// Démonstration (`-demoPlayStation YES`) : deux comptes, une console
     /// associée avec les deux (puce du compte), une autre sur le réseau.
+    /// Vitrine : la Station qui fait le lien avec cette console.
+    private lazy var demoAway: [UUID: Host] = [:]
+    /// Vitrine : cet état, en mémoire seulement.
+    func demoSet(consoles c: [PlayStationConsole], accounts a: [PSNAccount], pairings p: [UUID: Set<UUID>], found f: [String: PlayStation.Found], away: UUID?) {
+        guard demo else { return }
+        (consoles, accounts, pairings) = (c, a, p)
+        accountIDs = Dictionary(uniqueKeysWithValues: a.map { ($0.id, "AAAAAAAAAAA=") })
+        found = f.mapValues { (Date().addingTimeInterval(3600), $0) }
+        searched = true
+        demoAway = away.flatMap { hosts?.host($0) }.map { [c[0].id: $0] } ?? [:]
+    }
+
     func loadDemo() {
         guard demo else { return }
         let a = PSNAccount(name: "Matthieu_PSN"), b = PSNAccount(name: "Camille-92"), old = PSNAccount(name: nil)

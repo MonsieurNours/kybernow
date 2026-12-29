@@ -198,7 +198,8 @@ enum VitrineScenes {
         case "ajouter.ordi.f4": return stage(.problem(.stopped(d.name("main"), reason: Ecran.link("start.sessionStopped.hasntAnsweredFor20Seconds", ["n": d.name("main")]), again: {}, home: SessionProblem.backHome(true) {})), d)
         case "ajouter.ordi.p1": app.homePage = .password(d.id("main"))
         case "ajouter.ordi.p2": app.homePage = .reinstalled(d.id("main"))
-        case _ where VitrinePret.absent(id): return nil
+        case _ where VitrinePret.absent(id) || ["console.connexion", "console.connexion.veille", "console.partie"].contains(id): return nil
+        case _ where id.hasPrefix("console."): if let s = VitrineConsoles.scene(id, app, d) { return s }
         case _ where VitrineParcours.pose(id, app, d): break
         case _ where id.hasPrefix("pret."): if let s = VitrinePret.scene(id, app, d) { return s }
         case _ where id.hasPrefix("session.") || id.hasPrefix("mouvement.barre.") || id.hasPrefix("mouvement.panneau"): return VitrineSessions.scene(id, d)

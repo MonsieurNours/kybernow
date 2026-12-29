@@ -29,7 +29,8 @@ struct ConsoleFacts {
 
 struct ConsoleColumn: View {
     let facts: ConsoleFacts
-    @Binding var picking: Bool
+    /// Ouvre ou ferme le choix du compte.
+    let pick: () -> Void
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -42,11 +43,11 @@ struct ConsoleColumn: View {
             }
             .accessibilityElement(children: .combine)
             ComputerName(facts.name, size: 58, width: 704).padding(.top, 10 * u).padding(.bottom, 12 * u)
-            if let t = facts.text { KNText(t, .body(17), color: kn.muted).frame(maxWidth: 418 * u, alignment: .leading) }
+            if let t = facts.text { KNText(t, .body(17), color: kn.muted).frame(maxWidth: 440 * u, alignment: .leading) }
             HStack(spacing: 10 * u) {
                 HeroButton(action: facts.main)
                 if facts.accounts.count > 1 {
-                    KNButton(facts.accounts.first { $0.id == facts.account }?.title ?? "", icon: .accounts, trailing: .bas, size: .large) { picking.toggle() }
+                    KNButton(facts.accounts.first { $0.id == facts.account }?.title ?? "", icon: .accounts, trailing: .bas, size: .large) { pick() }
                         .fixedSize().knCommand("compte")
                         .accessibilityLabel(Text(verbatim: gm("common.accountForTheGame", ["c": facts.accounts.first { $0.id == facts.account }?.title ?? ""])))
                 }
@@ -97,11 +98,13 @@ private struct ConsoleChip: View {
 /// Le compte de la partie.
 struct ConsoleAccounts: View {
     let facts: ConsoleFacts
+    let add: () -> Void
     let close: () -> Void
     @Environment(\.knUnit) private var u
     var body: some View {
         VStack(spacing: 0) {
             ForEach(facts.accounts, id: \.id) { a in KNMenuRow(a.title, icon: a.id == facts.account ? .ok : .accounts) { close(); facts.choose(a.id) }.accessibilityAddTraits(a.id == facts.account ? .isSelected : []) }
+            KNMenuRow(gm("settings.pairWithAnotherAccount"), icon: .plus) { close(); add() }
         }
         .padding(6 * u).frame(width: 286 * u).knPanel()
         .accessibilityElement(children: .contain).accessibilityLabel(Text(verbatim: gm("common.whichAccount")))

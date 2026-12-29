@@ -637,6 +637,13 @@ extension ConsoleClient {
 /// « Envoyer à un appareil » et « Recevoir d'un autre appareil » : le
 /// protocole est dans le cœur (`playstation::handoff`), le paquet est un JSON
 /// opaque pour lui (format : apps/macos/KyberNow/PlayStationSync.swift).
+#if DEBUG
+extension PSHandoff.Waiting {
+    /// Vitrine.
+    public init(demo name: String, platform: String, address: String) { self.init(name: name, platform: platform, address: address) }
+}
+#endif
+
 public enum PSHandoff {
     /// Un appareil du réseau qui attend un envoi.
     public struct Waiting: Equatable, Sendable, Identifiable, Hashable {

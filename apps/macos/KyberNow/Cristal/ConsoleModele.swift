@@ -151,6 +151,13 @@ final class ConsoleSheets: ObservableObject {
     }
     func closeAccounts() { handoff.stop(); (accounts, renaming, removing) = (nil, nil, nil) }
 
+    /// « 2 comptes et 2 consoles ».
+    var load: String {
+        let n = store.accounts.count
+        let a = n == 1 ? String(localized: "1 compte") : String(localized: "\(n) comptes"), c = PSText.consoleCount(store.consoles.count)
+        return String(localized: "\(a) et \(c)")
+    }
+
     func send() {
         guard digits.count == 6, let to = handoff.chosen else { return }
         error = nil

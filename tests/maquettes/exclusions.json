@@ -28,6 +28,8 @@
   {"apps": ["mac"], "ecrans": "pret.*", "sel": ".h-att", "raison": "trait qui passe sans fin : photographié à un autre instant"},
   {"apps": ["mac"], "ecrans": "pret.hote.app.demande,pret.hote.app.creneau,pret.hote.app.code*,pret.ami.ordi.lien,pret.ami.ordi.compte,pret.ami.ordi.invitation", "sel": ".h-col", "raison": "derrière la fenêtre, l'app garde son vrai accueil (profils, bandeau), comparé avec link.accueil"},
   {"apps": ["mac"], "ecrans": "pret.hote.app.code", "sel": ".qr", "raison": "QR code d'exemple dessiné à la main dans la maquette ; l'app encode un vrai lien"},
+  {"apps": ["mac"], "ecrans": "console.*", "rect": [760, 40, 330, 48], "raison": "l'app garde « Réglages de l'app » à côté de « Comptes et consoles »"},
+  {"apps": ["mac"], "ecrans": "console.*", "sel": ".g-dr input,.g-cp input", "raison": "un vrai champ de macOS ; le contour du clavier est resté dans la photo de la maquette"},
   {"apps": ["mac"], "ecrans": "computer.*", "sel": ".rg-res", "raison": "choix du réseau de démonstration, propre à la maquette ; l'app lit le vrai réseau"},
   {"apps": ["mac"], "ecrans": "computer.*", "sel": ".c-f", "raison": "pointillés qui avancent sans fin : photographiés à un autre instant"},
   {"apps": ["mac"], "ecrans": "computer.sansdroit,computer.fiche.sansdroit", "sel": ".rg-verrou", "raison": "second bouton de démonstration, qui revient à l'écran avec ce droit"},

@@ -47,7 +47,7 @@ struct HomeLayout: Equatable {
 
     /// Une console : une stèle, debout ; son côté est sa hauteur.
     var stele: CrystalBlock.Place {
-        let p = point(320, 340)
+        let p = point(300, 340)
         return .init(x: p.x, y: p.y, side: 430 * unit)
     }
 
