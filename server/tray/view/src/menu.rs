@@ -70,12 +70,11 @@ pub(crate) fn status(f: &Facts) -> String {
 
 /// Admin n'a rien dit : il démarre, il est muet, ou il ne parle qu'à une autre session.
 pub(crate) fn unanswered(f: &Facts) -> String {
-    let key = if f.raw["locked"] == true {
-        "station.otherAccount"
-    } else if f.raw["silent"] == true {
-        "station.adminSilent"
-    } else {
-        "status.aFewSeconds"
+    // Au redémarrage d'Admin, l'ancien jeton est refusé un instant : rien avant dix secondes (`silent`).
+    let key = match (f.raw["silent"] == true, f.raw["locked"] == true) {
+        (true, true) => "station.otherAccount",
+        (true, false) => "station.adminSilent",
+        (false, _) => "status.aFewSeconds",
     };
     f.s(key, &[])
 }
