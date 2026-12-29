@@ -477,10 +477,18 @@ struct AccountInvite: View {
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
+    private func signIn() {
+        #if os(macOS)
+        AppModel.shared.journey.signIn()
+        #else
+        AppModel.shared?.journey.signIn()
+        #endif
+    }
+
     var body: some View {
         let r = RoundedRectangle(cornerRadius: 12 * u, style: .circular)
         HStack(spacing: 0) {
-            KNPressable(action: { AppModel.shared.journey.signIn() }, radius: 12 * u) { _ in
+            KNPressable(action: signIn, radius: 12 * u) { _ in
                 HStack(spacing: 14 * u) {
                     KNIcon(.accounts, side: KNIcon.side(for: 19) * u, color: kn.accent)
                     VStack(alignment: .leading, spacing: 0) {
@@ -501,6 +509,7 @@ struct AccountInvite: View {
 
 // MARK: - Sans aucun ordinateur
 
+#if os(macOS)
 struct EmptyHome: View {
     let app: AppModel
     let found: FoundComputers.Item?
@@ -543,6 +552,7 @@ struct EmptyHome: View {
         }
     }
 }
+#endif
 
 /// La colonne des parcours : centrée en hauteur, à côté du bloc.
 struct JourneyColumn<Content: View>: View {

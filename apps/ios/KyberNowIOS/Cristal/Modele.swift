@@ -16,6 +16,15 @@ extension SessionController {
     func bringToFront() {}
 }
 
+enum WakeSettings { case veille }
+
+/// Les premiers pas vus de l'accueil.
+@MainActor
+struct TouchJourney {
+    let app: AppModel
+    func signIn() { app.accounts.signInMain() }
+}
+
 /// Les sessions vues de l'accueil : une seule à la fois sur iPhone et iPad.
 @MainActor
 struct TouchSessions {
@@ -83,6 +92,10 @@ extension AppModel {
         settingsSection = section
         sheet = .settings(host.id)
     }
+
+    /// « Régler le réveil » : dans « Réseau », tant que les réglages d'avant sont là.
+    func openSettings(_ host: Host, section: WakeSettings) { openSettings(host, section: .network) }
+    var journey: TouchJourney { TouchJourney(app: self) }
 
     /// Auto sans test gardé : le panneau du test (AutoProfile.swift).
     func apply(_ profile: Profile, to host: Host) { autoTest.choose(profile, for: host) }
