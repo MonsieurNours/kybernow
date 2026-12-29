@@ -37,14 +37,15 @@ final class SessionController: SessionModel {
     @Published private(set) var barOpen = false
     /// La manette pilote la barre (L1 + R1 + Start + Select).
     @Published private(set) var padMode = false
-    @Published private(set) var stats: VideoStats?
-    @Published private(set) var audioStats: AudioStats?
+    /// Une mesure par seconde ; elles ne redessinent rien tant que personne ne les lit (`measured`).
+    private(set) var stats: VideoStats?
+    private(set) var audioStats: AudioStats?
     /// Latences des dernières secondes (courbe de la barre).
-    @Published private(set) var latencyHistory: [Double] = []
+    private(set) var latencyHistory: [Double] = []
     /// Mesures des 30 dernières secondes (feuille des mesures).
-    @Published private(set) var statsHistory: [VideoStats] = []
+    private(set) var statsHistory: [VideoStats] = []
     /// Pertes depuis le début de la session.
-    @Published private(set) var sessionLosses = (frames: 0, packets: 0)
+    private(set) var sessionLosses = (frames: 0, packets: 0)
 
     /// Les caméras de cet appareil (avant, arrière), relues à l'ouverture du menu.
     @Published private(set) var cameras: [CameraChoice] = []
@@ -60,9 +61,24 @@ final class SessionController: SessionModel {
     @Published private(set) var screenPad = false
     /// Ctrl, Alt, ⊞ collants allumés (rangée de touches).
     @Published private(set) var sticky: Set<UInt16> = []
-    /// Feuilles : menu Touches, statistiques.
-    @Published var keysMenu = false
-    @Published var statsSheet = false
+    /// Le panneau ouvert dans le tiroir ; nil : le tiroir lui-même.
+    @Published var panel: SessionBarPart?
+    /// L'onglet de « Partager ».
+    @Published var sharingTab: SharingFacts.Tab = .share
+    /// « Lien copié. »
+    @Published var copied: String?
+    /// « Garder à l'écran » : trois mesures en bas à droite.
+    @Published var figuresPinned = false { didSet { if figuresPinned != oldValue { measuresShown() } } }
+    /// Le son de l'ordinateur, coupé sur cet appareil.
+    @Published var soundMuted = false { didSet { engine?.muted = soundMuted } }
+    /// À l'arrivée, les trois premières fois : où est le menu.
+    @Published private(set) var menuReminder = false
+    /// Ce que la session a pris au départ : changé depuis, il attend la prochaine.
+    private(set) var startedAudio = AudioChoice.auto
+    private(set) var startedClipboard = true
+    private(set) var startedXbox = false
+    /// La manette dans le tiroir.
+    let deck = KNDeck()
     /// Écrans de l'ordinateur (choix dans la barre, sans écran virtuel).
     @Published private(set) var screens: [KyberDisplay] = []
     @Published private(set) var shownDisplay: UInt32?
@@ -108,7 +124,6 @@ final class SessionController: SessionModel {
     // MARK: KyberNow Share
 
     /// Le panneau de l'hôte (code, QR code, invités) est ouvert.
-    @Published var shareSheet = false
 
     // MARK: Prêt de l'ordinateur
 
@@ -116,8 +131,6 @@ final class SessionController: SessionModel {
     /// (docs/link-ui.md). Un invité ou un ami ne connaît pas le système de
     /// l'ordinateur : touches d'un PC.
     var macKeys: Bool { !isVisitor && host.isMac }
-    /// Le panneau « Prêter l'ordinateur… » est ouvert.
-    @Published var lendSheet = false
 
     // MARK: - Création
 
@@ -348,6 +361,14 @@ final class SessionController: SessionModel {
 
     /// La première image est affichée, sous le bloc : il s'ouvre et l'on y entre.
     override func revealed() {
+        // Où est le menu : les trois premières sessions d'un ordinateur ici.
+        if ArrivalNotice.due(for: host.id) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                guard let self, self.phase == .streaming, !self.barOpen else { return }
+                self.menuReminder = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.menuReminder = false }
+            }
+        }
         steps.picture()
         stage?.enter(video: videoArea) { [weak self] in self?.engine?.snapshot(maxWidth: 1600) }
     }
@@ -481,6 +502,8 @@ final class SessionController: SessionModel {
             if !pads.isEmpty { self?.padsUnavailableNotice() }
         }
         watchShortcutDevices()
+        // Les témoins suivent ce qui change dans la session.
+        signalsWatch = objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.refreshSignals() }
         let hdr = HDRDisplay.isHDR(imageScreen) && host.settings.hdr
         begin(shareScreen: DeviceDisplay.shareScreen(),
               lendScreen: LendScreen(width: mode.width, height: mode.height, refresh: mode.refresh, hdr: hdr,
@@ -492,6 +515,7 @@ final class SessionController: SessionModel {
     /// La session du cœur : celle de l'ordinateur, d'un invité ou d'un ami qui emprunte.
     private func startEngine(mode: (width: Int, height: Int, refresh: Int), password: String) {
         let settings = host.settings
+        (startedAudio, startedClipboard, startedXbox) = (settings.audio, settings.clipboard, settings.gamepad == .xbox360)
         let engine = SessionEngine(view: streamView)
         wire(engine)
         engine.onDisplays = { [weak self] in self?.screens = $0 }
@@ -586,12 +610,8 @@ final class SessionController: SessionModel {
         updateScreenHDR()
         streamView.showImage(in: on ? display.imageHost : nil)
         display.showingImage(on)
-        if on {
-            setBar(true)
-            if DeviceDisplay.isPad { statsSheet = true }
-        } else {
-            statsSheet = false
-        }
+        // Sur l'iPad qui sert de pavé, les mesures restent sous les yeux.
+        if DeviceDisplay.isPad { figuresPinned = on }
         guard adapt else { return }
         show(notice: on ? String(localized: "L'image passe sur l'écran externe") : String(localized: "L'image est revenue sur \(deviceName)"))
         let mode = on ? display.mode(for: host.settings) : DeviceDisplay.mode(for: host.settings, screen: deviceScreen)
@@ -697,6 +717,7 @@ final class SessionController: SessionModel {
     }
 
     private func received(_ stats: VideoStats) {
+        let wasWeak = networkWeak
         self.stats = stats
         if let ms = stats.latencyMs {
             latencyHistory.append(ms)
@@ -707,6 +728,7 @@ final class SessionController: SessionModel {
         sessionLosses.frames += stats.lostFrames
         sessionLosses.packets += stats.lostPackets
         followCodec()
+        if measured || networkWeak != wasWeak { objectWillChange.send() }
     }
 
     /// Les droits de l'invité ont changé (`SessionModel`) : le clavier et la
@@ -719,8 +741,8 @@ final class SessionController: SessionModel {
         if !role.pads, screenPad { toggleScreenPad() }
     }
 
-    override var sharePanelOpen: Bool { shareSheet }
-    override var lendPanelOpen: Bool { lendSheet }
+    override var sharePanelOpen: Bool { barOpen && panel == .share && sharingTab == .share }
+    override var lendPanelOpen: Bool { barOpen && panel == .share && sharingTab == .lend }
     override func restoreOfferHint(_ offer: String) -> String { String(localized: " · « \(offer) » dans la barre") }
     override func openAutoTestAfterSession() { AppModel.shared?.autoTest.openAfterSession(host) }
 
@@ -732,16 +754,19 @@ final class SessionController: SessionModel {
 
     func setBar(_ open: Bool) {
         guard phase == .streaming || !open else { return }
-        // Pupitre (image sur l'écran externe) : la barre reste.
-        if !open, external, phase == .streaming { return }
         if !open, padMode {
             padMode = false
+            GamepadBridge.shared.onCapturedPress = nil
             GamepadBridge.shared.setCaptured(false)
+            deck.clear()
         }
         guard open != barOpen else { return }
         // La tuile « Stylet » : relue à l'ouverture de la barre.
         if open { refreshPen() }
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { barOpen = open }
+        if open { panel = nil }
+        barOpen = open
+        measuresShown()
+        refreshSignals()
         // Pupitre : tout l'écran reste le pavé tactile, barre ouverte ou non.
         streamView.touchesSuspended = open && !external
     }
@@ -754,10 +779,117 @@ final class SessionController: SessionModel {
         if padMode {
             setBar(false)
         } else {
-            withAnimation(.easeOut(duration: 0.2)) { padMode = true }
+            deck.clear()
+            padMode = true
+            GamepadBridge.shared.onCapturedPress = { [weak self] in self?.padPressed($0) }
             GamepadBridge.shared.setCaptured(true)
             setBar(true)
         }
+    }
+
+    /// La manette dans le tiroir : la croix va d'une commande à l'autre, A
+    /// choisit, B revient d'un pas.
+    private func padPressed(_ button: String) {
+        switch button {
+        case PadButton.dpadLeft.name: deck.move(-1, 0)
+        case PadButton.dpadRight.name: deck.move(1, 0)
+        case PadButton.dpadUp.name: deck.move(0, -1)
+        case PadButton.dpadDown.name: deck.move(0, 1)
+        case PadButton.a.name: deck.press()
+        case PadButton.b.name: if panel != nil { panel = nil } else { setBar(false) }
+        default: break
+        }
+    }
+
+    /// Ouvre un panneau du tiroir, et le tiroir s'il le faut.
+    func openPanel(_ part: SessionBarPart) {
+        if !barOpen { setBar(true) }
+        guard barOpen else { return }
+        if part == .share, sharingTab == .lend || !lend.requests.isEmpty { Task { await lend.load() } }
+        panel = part
+    }
+
+    /// Le tiroir s'est refermé.
+    func drawerGone() { if !barOpen { panel = nil } }
+
+    /// Les mesures arrivent chaque seconde : elles ne redessinent l'interface
+    /// que si quelqu'un les lit.
+    private var measured: Bool { barOpen || figuresPinned }
+    private func measuresShown() { if measured { objectWillChange.send() } }
+
+    /// « Tous les réglages » : ceux de l'ordinateur, par-dessus la session ;
+    /// refermés, elle prend ce qui a changé.
+    func allSettings() {
+        guard !isVisitor else { return }
+        setBar(false)
+        AppModel.shared?.openSettings(host)
+    }
+
+    func settingsReturned() {
+        guard !isVisitor, isLive, let saved = store.host(host.id), saved.settings != host.settings else { return }
+        let old = host.settings
+        host = saved
+        if saved.settings.codec != old.codec { codecOverride = nil }
+        engine?.setSettings(engineSettings)
+        streamView.mouseMode = saved.settings.mouse.streamMode
+        if saved.settings.screenPad != screenPad { showScreenPad(saved.settings.screenPad) }
+        resize { _ in }
+    }
+
+    /// Ouvrir un autre ordinateur : une session à la fois, celle-ci se termine.
+    func goTo(_ other: Host) {
+        end()
+        AppModel.shared?.reconnect(other)
+    }
+
+    /// « Réessayer », pendant une coupure : une nouvelle session, tout de suite.
+    func connectAgain() {
+        let host = host
+        end()
+        AppModel.shared?.reconnect(host)
+    }
+
+    func setAutoKeyboard(_ on: Bool) {
+        prefs.autoKeyboard = on
+        followPhysicalKeyboard()
+    }
+
+    /// Le mode que demandent les réglages, sur l'écran qui montre l'image.
+    var wantedMode: (width: Int, height: Int, refresh: Int) {
+        ExternalDisplay.shared.mode(for: host.settings) ?? DeviceDisplay.mode(for: host.settings, screen: deviceScreen)
+    }
+
+    /// Couché, l'encoche est-elle à droite ?
+    var notchRight: Bool { streamView.window?.windowScene?.interfaceOrientation == .landscapeLeft }
+
+    // MARK: - Témoins
+
+    /// Ce qui part de cet appareil ou s'enregistre, tiroir fermé : tracé dans
+    /// l'image elle-même, sans rien poser au-dessus d'elle.
+    private var signals: SignalFacts {
+        guard phase == .streaming, !barOpen else { return SignalFacts() }
+        return SignalFacts(recording: recordingActive ? isGuest ? "" : recording?.clock() : nil, camera: cameraState == .sending, microphone: micShown && micOn && mic.reason == nil)
+    }
+    private var drawnSignals = SignalFacts()
+    private var signalsClock: Timer?
+    private var signalsWatch: AnyCancellable?
+
+    func refreshSignals() {
+        let now = signals, ticks = now.recording?.isEmpty == false && engine != nil
+        if ticks != (signalsClock != nil) {
+            signalsClock?.invalidate()
+            signalsClock = ticks ? Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refreshSignals() } } : nil
+        }
+        guard now != drawnSignals, let engine else { return }
+        if now.any, now.camera != drawnSignals.camera || now.microphone != drawnSignals.microphone || (now.recording == nil) != (drawnSignals.recording == nil) {
+            UIAccessibility.post(notification: .announcement, argument: now.spoken)
+        }
+        drawnSignals = now
+        guard now.any else { return engine.setSignals(nil) }
+        let drawing = ImageRenderer(content: SessionSignals(facts: now).environment(\.sessionFlat, true).environment(\.knUnit, 16 / 15)
+            .environment(\.kn, KNPalette(dark: true, tint: host.crystal)).environment(\.colorScheme, .dark))
+        drawing.scale = streamView.window?.screen.scale ?? 3
+        engine.setSignals(drawing.cgImage, top: streamView.bounds.width <= 600 ? 54 : 14)
     }
 
     /// Souris : Auto (jeu en plein écran), Bureau, Jeu.
@@ -813,14 +945,14 @@ final class SessionController: SessionModel {
             if button == "b" { self?.closeShortcuts() }
         }
         GamepadBridge.shared.setCaptured(true)
-        withAnimation(Theme.easeOut) { shortcuts = sheet }
+        shortcuts = sheet
     }
 
     /// Échap, ⌃⌥⌘/, la croix, un toucher à côté, B : la liste se ferme,
     /// le clavier et la manette reviennent à l'ordinateur.
     func closeShortcuts() {
         guard shortcuts != nil else { return }
-        withAnimation(Theme.easeOut) { shortcuts = nil }
+        shortcuts = nil
         GamepadBridge.shared.onCapturedPress = nil
         streamView.keyboardKeptByApp = false
         streamView.touchesSuspended = barOpen && !external
@@ -841,7 +973,7 @@ final class SessionController: SessionModel {
         case "c": toggleCamera()
         case "d": end()
         case "r": if recordingShown { toggleRecording() }
-        case "s": withAnimation(Theme.easeOut) { statsSheet.toggle() }
+        case "s": barOpen && panel == .state ? setBar(false) : openPanel(.state)
         case "v": if micShown { toggleMicrophone() }
         default: break
         }
@@ -934,7 +1066,7 @@ final class SessionController: SessionModel {
             }
             return
         }
-        let busy = barOpen || screenPad || shortcuts != nil || shareSheet || lendSheet || streamView.touchesSuspended
+        let busy = barOpen || screenPad || shortcuts != nil || streamView.touchesSuspended
         if !keyboardShown, phase != .streaming || busy || (isGuest && !shareRole.keyboardAndMouse) {
             engine?.keyboardByHand(false)
             return
@@ -1060,7 +1192,7 @@ final class SessionController: SessionModel {
             self.demoEverything()
             // `-demoStats YES` : les statistiques ouvertes.
             if UserDefaults.standard.bool(forKey: "demoStats") {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.statsSheet = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.openPanel(.state) }
             }
             if what == .bar { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.setBar(true) } }
             if UserDefaults.standard.bool(forKey: "demoKeyboard") {
@@ -1075,7 +1207,7 @@ final class SessionController: SessionModel {
                     self.share.demoAddGuest(name: "Hugo", app: "tvos", image: ShareImage.demo("host", 2560, 1440, 120, follows: true))
                     self.share.demoAddGuest(name: "Sam", app: "web", role: .playerKbm, image: ShareImage.demo("720p30", 1280, 720, 30, follows: false))
                     self.share.demoAddGuest(name: "Zoé", app: "mac", role: .kbm, image: ShareImage.demo("auto"))
-                    self.shareSheet = true
+                    self.sharingTab = .share; self.openPanel(.share)
                 }
             }
             // `-demoLend YES` : le panneau « Prêter l'ordinateur… » ouvert ; `-demoLendRequest Léa` :
@@ -1086,7 +1218,7 @@ final class SessionController: SessionModel {
                     if let name = UserDefaults.standard.string(forKey: "demoLendRequest") {
                         self.demoLendRequest(name: name)
                     }
-                    if UserDefaults.standard.bool(forKey: "demoLend") { self.lendSheet = true }
+                    if UserDefaults.standard.bool(forKey: "demoLend") { self.sharingTab = .lend; self.openPanel(.share) }
                 }
             }
             // `-demoRelay YES` : la session passe par le relais (puce « Par le relais », ligne « Chemin »).
@@ -1104,7 +1236,7 @@ final class SessionController: SessionModel {
                     if requests > 1 { self.share.demoAddGuest(name: "Hugo", app: "tvos", pending: true, viaRelay: true) }
                     self.share.demoAddGuest(name: "Sam", app: "android", role: .player, viaRelay: true)
                     self.share.demoAddGuest(name: "Zoé", app: "mac", role: .kbm)
-                    if UserDefaults.standard.bool(forKey: "demoSheetClosed") == false { self.shareSheet = true }
+                    if UserDefaults.standard.bool(forKey: "demoSheetClosed") == false { self.sharingTab = .share; self.openPanel(.share) }
                 }
             }
             // `-demoRole spectator|player|kbm|player_kbm` : séance d'invité (`-screen guest`), les droits d'abord ;
@@ -1271,5 +1403,10 @@ final class SessionController: SessionModel {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
         padsWatch = nil
+        signalsWatch = nil
+        signalsClock?.invalidate()
+        signalsClock = nil
+        GamepadBridge.shared.onCapturedPress = nil
+        deck.clear()
     }
 }

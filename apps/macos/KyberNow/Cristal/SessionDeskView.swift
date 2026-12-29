@@ -32,7 +32,7 @@ struct VisitorPicturePanel: View {
                     PanelStack(name: t("common.pictureQuality"), help: q.help, ruled: false) { QualityChoice(pick: q) { act(.quality($0)) } }
                 }
                 if let d = facts.displays {
-                    PanelRow(name: t("displays.displayShown")) { PanelChoice(label: t("displays.displayShown"), options: d.options, selection: d.selection) { act(.display($0)) }.fixedSize() }
+                    PanelStack(name: t("displays.displayShown"), low: true) { PanelChoice(label: t("displays.displayShown"), options: d.options, selection: d.selection, wide: true) { act(.display($0)) } }
                 }
                 if let h = facts.hdr {
                     PanelRow(name: t("common.hdr"), help: h.help, dimmed: !h.enabled, ruled: false) { PanelSwitch(label: t("common.hdr"), on: h.on, enabled: h.enabled) { act(.hdr($0)) } }
@@ -98,6 +98,7 @@ struct LeavePanel: View {
     }
 }
 
+#if os(macOS)
 // MARK: - Le pupitre
 
 struct SessionDeskView: View {
@@ -315,3 +316,4 @@ extension SessionController {
         if leave { end() } else if isBorrower { closePanel(); giveBackNow() } else { closePanel() }
     }
 }
+#endif

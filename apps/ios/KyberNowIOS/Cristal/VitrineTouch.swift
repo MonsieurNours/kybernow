@@ -66,6 +66,8 @@ enum TouchVitrine {
         app.store.stationConfirm = nil
         app.vitrineInstant = nil
         app.vitrine = nil
+        app.vitrineSession = nil
+        KNFonts.plainSpaces = s.ecran.hasPrefix("session.")
         app.vitrineBanner = nil
         TouchVitrineState.reset()
         app.vitrineState = nil
@@ -133,6 +135,10 @@ enum TouchVitrine {
         let name = d.name("main"), home = SessionProblem.backHome(true) {}
         if !phone, id.hasPrefix("bienvenue.m") {
             app.store.setDemoStatus(HostStatus(online: true, info: HostInfo(station: StationInfo(version: "0.90", updateAvailable: true, updateVersion: "0.91", installable: true, requiresSetup: false))), for: d.id("studio"))
+        }
+        if full.hasPrefix("session.") {
+            app.vitrineSession = TouchVitrineSession.scene(full, d)
+            return app.vitrineSession == nil ? nil : 500
         }
         switch id {
         case "phone.accueil", "bienvenue.h": break
