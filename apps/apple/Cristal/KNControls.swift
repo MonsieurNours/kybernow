@@ -182,7 +182,7 @@ struct KNButton: View {
     private var tall: CGFloat { height ?? (size == .large ? KN.Size.buttonLargeHeight : KN.Size.buttonHeight) }
 
     var body: some View {
-        let flows = wraps && wide
+        let flows = wraps && (wide || fills)
         KNPressable(action: action, name: title, main: kind == .primary) { s in
             HStack(spacing: text * 0.55 * u) {
                 if let icon { KNIcon(icon, side: KNIcon.side(for: text) * iconScale * u, color: ink(s)) }
@@ -498,6 +498,7 @@ struct KNMenuRow: View {
     let action: () -> Void
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
+    @Environment(\.knButtonWraps) private var wraps
 
     init(_ title: String, icon: KN.Icon?, detail: String? = nil, height: CGFloat = 46, action: @escaping () -> Void) {
         self.title = title
@@ -511,7 +512,7 @@ struct KNMenuRow: View {
         KNPressable(action: action, radius: KN.Radius.field * u, focusGap: -2 - KN.Size.focusWidth) { s in
             HStack(spacing: 13 * u) {
                 if let icon { KNIcon(icon, side: KNIcon.side(for: 16) * u, color: kn.muted) }
-                KNText(title, .body(16, weight: 550), color: s.enabled ? kn.text : kn.faint, maxLines: 1)
+                KNText(title, .body(16, weight: 550), color: s.enabled ? kn.text : kn.faint, maxLines: wraps ? nil : 1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if let detail { KNText(detail, .body(14.5), color: kn.muted, maxLines: 1) }
             }

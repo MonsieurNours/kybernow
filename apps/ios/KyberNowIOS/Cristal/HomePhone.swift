@@ -427,6 +427,7 @@ struct PhoneText: View {
         ViewThatFits(in: .horizontal) {
             line(system: true)
             line(system: false)
+            KNText(hero.state, .body(16, weight: 600), wrap: .balance, align: .center)
         }
         .accessibilityElement(children: .combine)
     }

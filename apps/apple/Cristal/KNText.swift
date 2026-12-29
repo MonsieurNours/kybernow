@@ -166,14 +166,16 @@ struct KNTextLayout {
     /// Le premier mot qu'une fin de ligne coupe en deux : ses lettres de part et d'autre.
     private static func broken(_ s: NSAttributedString, _ lines: [NSRange]) -> NSRange? {
         let text = s.string as NSString
-        // Le chinois et le japonais passent à la ligne entre deux signes.
-        func inWord(_ i: Int) -> Bool { let c = text.character(at: i); return c < 0x2E80 && Unicode.Scalar(c).map { CharacterSet.alphanumerics.contains($0) } ?? false }
+        // Le chinois et le japonais passent à la ligne entre deux signes ; une ponctuation collée au mot en fait partie.
+        func scalar(_ i: Int) -> Unicode.Scalar? { let c = text.character(at: i); return c < 0x2E80 ? Unicode.Scalar(c) : nil }
+        func letter(_ i: Int) -> Bool { scalar(i).map { CharacterSet.alphanumerics.contains($0) } ?? false }
+        func tied(_ i: Int) -> Bool { scalar(i).map { $0 == "\u{A0}" || $0 == "\u{202F}" || !CharacterSet.whitespacesAndNewlines.contains($0) && !"-–—/_@\u{200B}".unicodeScalars.contains($0) } ?? false }
         for r in lines.dropLast() {
             let at = r.location + r.length
-            guard r.length > 0, at < text.length, inWord(at - 1), inWord(at) else { continue }
+            guard r.length > 0, at < text.length, letter(at - 1), tied(at) else { continue }
             var from = at - 1, to = at
-            while from > 0, inWord(from - 1) { from -= 1 }
-            while to + 1 < text.length, inWord(to + 1) { to += 1 }
+            while from > 0, tied(from - 1) { from -= 1 }
+            while to + 1 < text.length, tied(to + 1) { to += 1 }
             return NSRange(location: from, length: to - from + 1)
         }
         return nil
@@ -184,7 +186,6 @@ struct KNTextLayout {
         guard width > 1, CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(s), nil, nil, nil)) > width + 0.5 else { return 1 }
         var k: CGFloat = 1, now = s
         while k > 0.5, let word = broken(now, breaks(now, width: width)) {
-            // Une ponctuation collée au mot (« ordinateur. ») prend aussi sa place.
             k = max(0.5, k * min(0.97, 0.98 * width / line(now, word).width))
             now = scaled(s, k)
         }

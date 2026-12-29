@@ -14,7 +14,7 @@ struct TouchLendPage: View {
     @Environment(\.knUnit) private var u
 
     var body: some View {
-        TouchLendColumn(facts: facts, layout: layout, frame: layout.lend, above: layout.insets.top + 12 * u) { stage.pagePlace($0, owner: id) }
+        TouchLendColumn(facts: facts, layout: layout, frame: layout.lend, above: layout.insets.top + 12 * u) { place, _ in stage.pagePlace(place, owner: id) }
             .onDisappear { stage.pagePlace(nil, owner: id) }
     }
 }
@@ -27,6 +27,8 @@ struct HomeLent: View {
     let layout: TouchLayout
     let stage: StageDirector
     @State private var tall: CGFloat = 0
+    /// De combien le texte est remonté.
+    @State private var raised: CGFloat = 0
     @Environment(\.knUnit) private var u
 
     var body: some View {
@@ -35,7 +37,7 @@ struct HomeLent: View {
         let frame = CGRect(x: r.minX, y: r.minY, width: r.width, height: max(0, min(r.maxY, layout.size.height - bar) - r.minY))
         ZStack(alignment: .topLeading) {
             if layout.isPhone {
-                PhoneSwipe(board: board, app: app, stage: stage, top: layout.origin.y + 88 * u, height: 288 * u)
+                PhoneSwipe(board: board, app: app, stage: stage, top: layout.origin.y + 88 * u, height: max(84 * u, 288 * u - raised))
                 PhoneTop(app: app, accounts: app.accounts).padding(.horizontal, 12 * u).frame(width: layout.width).frame(maxWidth: .infinity).padding(.top, layout.origin.y + 48 * u)
                 if !loose { PhoneBar(app: app).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tall = $0 }.padding(.horizontal, 10 * u).frame(width: layout.width).padding(.bottom, max(24 * u, layout.insets.bottom - 10 * u))
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom) }
@@ -43,8 +45,8 @@ struct HomeLent: View {
                 if layout.form == .lying { LyingSwipe(board: board, app: app, place: layout.block(.lend)) }
                 TabletFrame(board: board, app: app, layout: layout)
             }
-            TouchLendColumn(facts: facts, layout: layout, frame: frame, above: layout.isPhone ? layout.origin.y + 100 * u : layout.form == .tabletUp ? layout.point(0, 120).y : r.minY,
-                            block: { stage.homePlace($0) }, footer: loose ? AnyView(PhoneBar(app: app).padding(.top, 22 * u).padding(.bottom, 12 * u)) : AnyView(EmptyView()))
+            TouchLendColumn(facts: facts, layout: layout, frame: frame, above: layout.isPhone ? layout.origin.y + (88 + 100) * u : layout.form == .tabletUp ? layout.point(0, 120).y : r.minY,
+                            block: { if layout.isPhone { raised = $1 } else { stage.homePlace($0) } }, footer: loose ? AnyView(PhoneBar(app: app).padding(.top, 22 * u).padding(.bottom, 12 * u)) : AnyView(EmptyView()))
         }
     }
 }
@@ -57,7 +59,7 @@ struct TouchLendColumn: View {
     /// Le plus haut où le texte peut commencer, quand il ne tient pas sous le bloc.
     let above: CGFloat
     /// La place du bloc, qui suit le texte.
-    let block: (CrystalBlock.Place) -> Void
+    let block: (_ place: CrystalBlock.Place, _ raised: CGFloat) -> Void
     /// Ce qui suit le texte et défile avec lui : la barre du bas, quand la place est comptée.
     var footer = AnyView(EmptyView())
     @State private var said: CGFloat = 0
@@ -94,7 +96,7 @@ struct TouchLendColumn: View {
         .frame(width: r.width, height: r.height, alignment: side)
         .offset(x: r.minX, y: r.minY)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onChange(of: PlaceKey(layout: layout, top: at.top), initial: true) { block(at.place) }
+        .onChange(of: PlaceKey(layout: layout, top: at.top), initial: true) { block(at.place, frame.minY - at.top) }
     }
 
     private struct PlaceKey: Equatable { let layout: TouchLayout, top: CGFloat }

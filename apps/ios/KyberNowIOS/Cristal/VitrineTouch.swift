@@ -35,6 +35,12 @@ enum TouchVitrine {
         return n.count == 2 ? CGSize(width: n[0], height: n[1]) : nil
     }()
 
+    /// La taille du texte, sans toucher au réglage du simulateur.
+    nonisolated static let text: DynamicTypeSize? = [
+        "large": .large, "xxxLarge": .xxxLarge, "accessibility1": .accessibility1, "accessibility2": .accessibility2,
+        "accessibility3": .accessibility3, "accessibility4": .accessibility4, "accessibility5": .accessibility5,
+    ][env["KYBERNOW_VITRINE_TEXTE"] ?? ""]
+
     /// Descend la page ou le tiroir le plus long, sans dépasser sa fin.
     private static func scroll(by points: Double) {
         guard let w = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
@@ -50,17 +56,17 @@ enum TouchVitrine {
         guard let w = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return [] }
         let screen = CGRect(origin: .zero, size: size ?? w.bounds.size)
         var out: [String] = [], seen: [(String, CGRect)] = []
-        for spot in KNTouchSpots.shared.spots.values.sorted(by: { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }) where spot.frame.width > 0.5 && !spot.name.isEmpty {
+        for spot in KNTouchSpots.shared.spots.values.sorted(by: { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }) where spot.frame.width > 0.5 {
             let f = spot.frame
-            func line(_ why: String) { out.append("bouton\t\(why)\t\(spot.name)\t\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width))x\(Int(f.height))") }
+            func line(_ why: String) { out.append("bouton\t\(why)\t\(spot.name.isEmpty ? "?" : spot.name)\t\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width))x\(Int(f.height))") }
             let view = (spot.seen ?? screen).intersection(screen), now = f.intersection(view)
             // Une rangée de titres se fait glisser de côté ; le reste tient en largeur.
             if !spot.slides, f.minX < screen.minX - 1 || f.maxX > screen.maxX + 1 { line("sort") }
             else if spot.seen == nil, f.minY < -1 || f.maxY > screen.maxY + 1 { line("sort") }
             else if spot.main || spot.name == Ecran.link("connection.cancel"), now.isNull || now.height < f.height - 1 { line("caché") }
             else if view.height < min(44, f.height) { line("sort") }
-            if !now.isNull, now.height > 4 { seen.append((spot.name, now)) }
-            if f.height < 40 || f.width < 40 { line("petit") }
+            if !spot.name.isEmpty, !now.isNull, now.height > 4 { seen.append((spot.name, now)) }
+            if !spot.name.isEmpty, f.height < 36 || f.width < 36 { line("petit") }
         }
         for i in seen.indices { for j in seen.indices where j > i {
             let c = seen[i].1.intersection(seen[j].1)

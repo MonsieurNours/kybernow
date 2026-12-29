@@ -416,7 +416,7 @@ private struct TouchJoin: View {
             VStack(alignment: .leading, spacing: 20 * u) {
                 VStack(alignment: .leading, spacing: 0) {
                     KNText(t("join.sixDigitCode"), .custom(14.5, weight: 600)).padding(.bottom, 8 * u).accessibilityHidden(true)
-                    CodeEntry(code: $share.code, wrong: said != nil, size: phone ? 29 : 32) { model.sendJoin() }.disabled(share.busy)
+                    CodeEntry(code: $share.code, wrong: said != nil, size: phone ? min(29, (layout.journey(small: true).width / u - 40) / 8.82) : 32) { model.sendJoin() }.disabled(share.busy)
                     HStack(spacing: 8 * u) {
                         if share.looking { KNDot(state: .waiting, text: 15 * u); KNText(t("join.lookingForTheShare"), .body(15)) } else if let said { KNText(said, .custom(15, weight: 550), color: kn.bad) }
                     }

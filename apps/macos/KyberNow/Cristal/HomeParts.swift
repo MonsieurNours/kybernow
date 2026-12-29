@@ -203,23 +203,41 @@ struct BannerView: View {
         if compact { phone } else { wide }
     }
 
+    /// À côté du texte tant qu'il garde assez de large ; en très grand texte, le bouton passe dessous.
     private var phone: some View {
-        HStack(spacing: 10 * u) {
-            icon
-            VStack(alignment: .leading, spacing: 0) {
-                KNText(banner.title, .custom(15, weight: 620, leading: 1.3), wrap: .balance)
-                if let text = banner.text { KNText(text, .body(14, leading: banner.primary == nil && banner.secondary != nil ? 1.25 : 1.3), color: kn.muted) }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10 * u) {
+                icon
+                words.frame(minWidth: 110 * u, idealWidth: 110 * u, maxWidth: .infinity, alignment: .leading)
+                if let b = banner.primary { KNButton(b.title, kind: .outline, size: .small, padding: 13, action: b.run).fixedSize() }
+                cross
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if let b = banner.primary { KNButton(b.title, kind: .outline, size: .small, padding: 13, action: b.run).fixedSize() }
-            if let b = banner.secondary {
-                KNIconButton(icon: .non, label: b.title, picto: KNIcon.side(for: 14), action: b.run)
-                    .padding(EdgeInsets(top: 0, leading: -6 * u, bottom: 0, trailing: -2 * u))
+            VStack(spacing: 8 * u) {
+                HStack(spacing: 10 * u) {
+                    icon
+                    words.frame(maxWidth: .infinity, alignment: .leading)
+                    cross
+                }
+                if let b = banner.primary { KNButton(b.title, kind: .outline, size: .small, padding: 13, wide: true, action: b.run).padding(.trailing, 8 * u) }
             }
         }
         .padding(EdgeInsets(top: 7 * u, leading: 14 * u, bottom: 7 * u, trailing: 6 * u))
         .frame(minHeight: 62 * u)
         .modifier(BannerGround())
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            KNText(banner.title, .custom(15, weight: 620, leading: 1.3), wrap: .balance)
+            if let text = banner.text { KNText(text, .body(14, leading: banner.primary == nil && banner.secondary != nil ? 1.25 : 1.3), color: kn.muted) }
+        }
+    }
+
+    @ViewBuilder private var cross: some View {
+        if let b = banner.secondary {
+            KNIconButton(icon: .non, label: b.title, picto: KNIcon.side(for: 14), action: b.run)
+                .padding(EdgeInsets(top: 0, leading: -6 * u, bottom: 0, trailing: -2 * u))
+        }
     }
 
     private var wide: some View {

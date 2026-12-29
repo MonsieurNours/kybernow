@@ -42,7 +42,7 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
         return r
     }
     /// Au téléphone, une page un peu trop longue descend vers le trait d'accueil avant que le bloc rapetisse.
-    private var spare: CGFloat { layout.isPhone && keyboard == .infinity ? min(20 * u, max(layout.insets.bottom, 16 * u) - 8 * u) : 0 }
+    private var spare: CGFloat { layout.isPhone && keyboard == .infinity ? max(0, min(20 * u, max(layout.insets.bottom, 16 * u) + low * u - (low > 0 ? 28 : 8) * u)) : 0 }
     /// En très grand texte, une page longue prend aussi la place du bloc.
     private var away: Bool { room == .alone || layout.isPhone && layout.large && needed > layout.journey(small: true).height }
     private var small: Bool { room == .small || room == .full && needed > frame(small: false).height + spare + 1 }
@@ -164,7 +164,7 @@ struct JourneyTitle: View {
     var body: some View {
         let (usual, leading): (CGFloat, CGFloat) = switch layout.form { case .phone: (29, 1.08); case .lying: (28, 1.04); default: (44, 1.04) }
         let size = large ?? usual
-        ComputerName(text, size: size, width: layout.journey(small: false).width / u - (layout.isPhone ? 3 : 0), leading: leading, tracking: -0.028, lines: 3)
+        ComputerName(text, size: size, width: layout.journey(small: false).width / u - (layout.isPhone ? 3 : 0), leading: leading, tracking: -0.028, lines: 9)
             .padding(.leading, layout.isPhone ? 0.03 * size * u : 0)
     }
 }

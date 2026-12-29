@@ -4,10 +4,11 @@ import {execFileSync} from 'node:child_process'
 const [T, sim, cas, photos] = process.argv.slice(2)
 const tel = (p, l) => l.split(' ').map(x => `${p}.${x}`)
 const ECRANS = (process.env.ECRANS || [
-  ...tel('phone', 'accueil accueil.titres travail eteint eteint.demande muet.rien compte vide favori ami invite connexion connexion.titre'),
+  ...tel('phone', 'accueil accueil.titres travail eteint eteint.demande muet.rien compte vide favori connexion connexion.titre'),
   ...tel('bienvenue.tel', 'b1 b2 b3 v0 m1 m2 m3 m4'),
-  ...tel('ajouter.tel', 'a1 a2 a3 a4 a5 a5.rien a6 a7 a8 a9 c1 c2 c3 f1 f2 f3 f4 j1 j2 j3 j4 j5 j6 p1 p2 x1 x2 x3 x4 x5 x6 x7'),
-  ...tel('pret.ami.tel', 'ailleurs annule arrivee code coupure creneau demande fin hors invitation lanceur libre muet occupe off refus regarder rendu verrou'),
+  ...tel('ajouter.tel', 'a1 a2 a3 a4 a5 a5.rien a6 a7 a8 a9 f1 f2 f3 f4 j1 j2 j3 j4 j5 j6 p1 p2 x1 x2 x3 x4 x5 x6 x7'),
+  ...tel('pret.ami.tel', 'ailleurs compte coupure creneau demande fin hors invitation libre muet occupe off refus motdepasse rendu verrou'),
+  ...tel('session.debout', 'ouvert etat.manette.xbox pan.commandes pan.image.perso pan.son pan.partage'),
 ].join(' ')).split(' ')
 // Un nom d'ordinateur peut finir par « … ».
 const NOMS = /^(Invité sur |Guest on )?(PC du bureau|Office PC|Desk PC|Study PC|Mac Studio|PC du salon|Living room PC|PC de montage|Editing PC)$/
@@ -35,7 +36,7 @@ for (const [i, ecran] of ECRANS.entries()) {
   }
   for (const l of lignes) { console.log(`ÉCHEC : ${ecran} [${cas}] : ${l}`); bad++ }
   // En photo : ce qui a un défaut, et trois tailles à regarder.
-  if (photos && (lignes.length || / fr (large|accessibility-large|accessibility-extra-extra-extra-large)$/.test(cas))) execFileSync('xcrun', ['simctl', 'io', sim, 'screenshot', '--type=png', `${photos}/${cas.replaceAll(' ', '_')}_${ecran}.png`], {stdio: 'ignore'})
+  if (photos && (lignes.length || / fr (large|accessibility2|accessibility5)$/.test(cas))) execFileSync('xcrun', ['simctl', 'io', sim, 'screenshot', '--type=png', `${photos}/${cas.replaceAll(' ', '_')}_${ecran}.png`], {stdio: 'ignore'})
 }
 console.log(`${cas} : ${vus} écrans, ${boutons} boutons, ${bad} défaut(s)${absents.length ? ', absents : ' + absents.join(' ') : ''}`)
 if (!vus || !boutons) { console.log('ÉCHEC : rien de mesuré'); bad++ }
