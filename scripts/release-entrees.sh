@@ -43,8 +43,8 @@ release_chemins() {
         # L'app Apple TV compile des sources de l'app Mac, et l'app iPhone/iPad
         # celles de l'Apple TV (apps/ios/project.yml : KyberKitTV).
         # Et l'Apple TV, depuis la 0.11.8, les règles de session de l'iPhone
-        # (SessionRules.swift, citée par apps/tvos/project.yml).
-        tvos) printf '%s\n' "${RELEASE_COEUR[@]}" apps/macos apps/apple apps/tvos apps/ios/KyberNowIOS/SessionRules.swift ;;
+        # (SessionRules.swift et des pages de Cristal, citées par apps/tvos/project.yml).
+        tvos) printf '%s\n' "${RELEASE_COEUR[@]}" apps/macos apps/apple apps/tvos apps/ios/KyberNowIOS/SessionRules.swift apps/ios/KyberNowIOS/Cristal ;;
         ios) printf '%s\n' "${RELEASE_COEUR[@]}" apps/macos apps/apple apps/tvos apps/ios ;;
         station_mac) release_server_sauf linux; printf '%s\n' apps/macos/kyber-patches apps/webos/kyber-patches "${RELEASE_PYROWAVE[@]}" \
             "${RELEASE_KYBER[@]}" scripts/identite.sh brand LICENSE LICENSE.md ;;
