@@ -158,7 +158,7 @@ fun TvSettings(subject: Subject, sections: List<Section>, onBack: () -> Unit, pi
                         if (s.settings.isEmpty()) KText(t.settings("tv.setting.vide.label"), KnStyle.body(26f), Modifier.padding(24.dp), p.muted)
                     }
                     c is Control.Choice -> c.options.forEachIndexed { i, o ->
-                        TvRow(o.name, "", mark = i == c.at, off = o.off != null, modifier = if (i == c.at) Modifier.focusRequester(first) else Modifier, onFocus = { seen = i }) { if (o.off == null) { c.go(i); setting = null } }
+                        TvRow(o.name, "", mark = i == c.at, off = o.off != null, modifier = if (i == c.at) Modifier.focusRequester(first) else Modifier, onFocus = { if (test?.error != null && seen != i) onStopTest(); seen = i }) { if (o.off == null) { c.go(i); setting = null } }
                     }
                     c is Control.Level -> TvLevel(c, Modifier.focusRequester(first)) { setting = null }
                     else -> { LaunchedEffect(Unit) { runCatching { inside.requestFocus() } }; TvRow(t.settings("tv.back"), "", Icons.retour, modifier = Modifier.focusRequester(first), onFocus = {}) { setting = null } }
@@ -192,7 +192,7 @@ fun TvSettings(subject: Subject, sections: List<Section>, onBack: () -> Unit, pi
                 if (side.isNotEmpty()) KText(side, KnStyle.body(26f, leading = 1.35f), color = p.muted)
             }
             val words = if (test != null) test.error ?: test.steps.getOrNull(step)?.title.orEmpty() else if (option != null) option.off ?: option.help.ifEmpty { x?.help.orEmpty() } else (x ?: aimed)?.let { y -> listOf(y.help, y.said).filter { it.isNotEmpty() }.joinToString(" ") } ?: room?.help.orEmpty()
-            KText(words, KnStyle.body(28f, leading = 1.38f), Modifier.padding(top = 8.dp).semantics { if (test != null) liveRegion = LiveRegionMode.Polite }, if (test?.error != null || test == null && (x ?: aimed)?.warn == true) p.warn else p.textSecond, maxLines = 4)
+            KText(words, KnStyle.body(28f, leading = 1.38f), Modifier.padding(top = 8.dp).semantics { if (test != null) liveRegion = LiveRegionMode.Polite }, if (test?.error != null || test == null && option == null && (x ?: aimed)?.let { it.warn && it.said.isNotEmpty() } == true) p.warn else p.textSecond, maxLines = 4)
         }
         if (room?.id == "image" && effects != null && test == null) TvEffects(effects, rate, Modifier.offset(800.dp, 822.dp).width(1010.dp))
         Row(Modifier.offset(800.dp, 1002.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {

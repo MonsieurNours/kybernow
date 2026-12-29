@@ -132,7 +132,7 @@ class SettingsUiTest {
         key(Key.DirectionDown)
         key(Key.DirectionCenter)
         // Le débit : droite l'augmente, OK le garde et revient à la liste.
-        rule.onNode(isFocused()).assertExists()
+        rule.onNode(hasContentDescription("Mbit/s", substring = true) and !hasContentDescription("Débit", substring = true)).assertIsFocused()
         val before = set.mbps
         key(Key.DirectionRight)
         assertEquals("rien avant de valider", before, set.mbps)
