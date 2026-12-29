@@ -76,7 +76,7 @@ La Station pour Linux dans une machine virtuelle, son contrôleur avant et aprè
 | Autres profils, 50 Mbit/s et un envoi de fichiers | 5,8 s | **98 à 105 ms** | 5,8 s | 93 à 121 ms | 32 → 0 à 6 |
 | Autres profils, sans limite | 11 ms | 6 ms | 45 ms | 45 ms | 0 → 0 |
 
-Une app plus ancienne (cœur 0.13.2) face à cette Station : 30 ms avec 0,05 % de pertes et 200 ms à 15 Mbit/s en Bureau, 158 ms à 15 Mbit/s sinon. Les flux reçus en Bureau (331 à 451 images, 10 à 16 réparations) se décodent sans une image manquante dans la chaîne.
+Une app plus ancienne (cœur 0.13.2) face à cette Station : 30 ms avec 0,05 % de pertes et 200 ms à 15 Mbit/s en Bureau, 158 ms à 15 Mbit/s sinon. Dans les flux reçus en Bureau (quatre sessions, 331 à 451 images, 10 à 16 réparations), le décodeur ne relève aucune image manquante entre deux réparations ; avant, il en relevait 1 à 19 par session dans les autres profils.
 
 ### Le vrai transport de Kyber
 
@@ -97,6 +97,12 @@ Une app plus ancienne (cœur 0.13.2) face à cette Station : 30 ms avec 0,05 % d
 | 50 Mbit/s et un envoi de fichiers | 5,9 s | **195 ms** | 3 → 3 (15 s → 1 s par minute) | 6,5 s | 139 ms | 2 % → 0 ; 19 → 0 |
 | 4K à 60 Mbit/s, images clés huit fois plus lourdes, ligne à 80 | 0,7 s | **39 ms** | 0 → 4 | 0,7 s | 32 ms | 0 → 0 |
 | La même, avec 0,05 % de pertes | 2,7 s | **44 ms** | 18 → 12 | 2,6 s | 37 ms | 0 ; 24 → 1,5 |
+| Bureau, sans limite, 60 Mbit/s | 1,9 ms | 2,4 ms | 0 → 0 | 1,1 ms | 1,2 ms | 0 → 0 |
+| Bureau, 0,05 % de pertes, 48 ms | 1,4 s, une image sur deux | **39 ms** | 4 → 0 | 38 ms | 28 ms | 0 → 0 |
+| Bureau, ligne à 15 Mbit/s | 0,8 s, deux images sur trois | **199 ms** | 8 → 4 | 128 ms | 110 ms | 0 → 0 |
+| Bureau, 50 Mbit/s et un envoi de fichiers | 0,8 s | **233 ms** | 6 → 8 | 125 ms | 125 ms | 0 → 0 |
+
+En Bureau, le contrôle (60 octets toutes les 100 ms, sur son propre flux) arrive en 30 ms avec des pertes, en 111 ms sur la ligne à 15 Mbit/s et en 127 ms avec l'envoi de fichiers : la file de la box, pas celle de l'image.
 
 ### La simulation
 

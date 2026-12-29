@@ -76,7 +76,7 @@ The Linux Station in a virtual machine, its controller before and after this pat
 | Other profiles, 50 Mbit/s and a file transfer | 5.8 s | **98 to 105 ms** | 5.8 s | 93 to 121 ms | 32 → 0 to 6 |
 | Other profiles, no limit | 11 ms | 6 ms | 45 ms | 45 ms | 0 → 0 |
 
-An older app (core 0.13.2) against this Station: 30 ms with 0.05% lost and 200 ms at 15 Mbit/s with the Desktop profile, 158 ms at 15 Mbit/s otherwise. The streams received with the Desktop profile (331 to 451 frames, 10 to 16 repairs) decode without a frame missing from the chain.
+An older app (core 0.13.2) against this Station: 30 ms with 0.05% lost and 200 ms at 15 Mbit/s with the Desktop profile, 158 ms at 15 Mbit/s otherwise. In the streams received with the Desktop profile (four sessions, 331 to 451 frames, 10 to 16 repairs), the decoder finds no frame missing between two repairs; before, it found 1 to 19 per session with the other profiles.
 
 ### Kyber's real transport
 
@@ -97,6 +97,12 @@ An older app (core 0.13.2) against this Station: 30 ms with 0.05% lost and 200 m
 | 50 Mbit/s and a file transfer | 5.9 s | **195 ms** | 3 → 3 (15 s → 1 s per minute) | 6.5 s | 139 ms | 2% → 0; 19 → 0 |
 | 4K at 60 Mbit/s, keyframes eight times heavier, 80 Mbit/s line | 0.7 s | **39 ms** | 0 → 4 | 0.7 s | 32 ms | 0 → 0 |
 | The same, with 0.05% lost | 2.7 s | **44 ms** | 18 → 12 | 2.6 s | 37 ms | 0; 24 → 1.5 |
+| Desktop, no limit, 60 Mbit/s | 1.9 ms | 2.4 ms | 0 → 0 | 1.1 ms | 1.2 ms | 0 → 0 |
+| Desktop, 0.05% lost, 48 ms | 1.4 s, one frame in two | **39 ms** | 4 → 0 | 38 ms | 28 ms | 0 → 0 |
+| Desktop, 15 Mbit/s line | 0.8 s, two frames in three | **199 ms** | 8 → 4 | 128 ms | 110 ms | 0 → 0 |
+| Desktop, 50 Mbit/s and a file transfer | 0.8 s | **233 ms** | 6 → 8 | 125 ms | 125 ms | 0 → 0 |
+
+With the Desktop profile, the control (60 bytes every 100 ms, on a stream of its own) arrives in 30 ms with losses, in 111 ms on the 15 Mbit/s line and in 127 ms with the file transfer: the router's queue, not the picture's.
 
 ### The simulation
 
