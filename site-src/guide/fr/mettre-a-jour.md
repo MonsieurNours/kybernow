@@ -62,7 +62,7 @@ Ce chemin vérifie que le paquet n'est pas abîmé, sans les contrôles de signa
 | Mac | Toute seule : elle cherche chaque jour, télécharge et installe. KyberNow Link › « Rechercher des mises à jour… » cherche tout de suite. | Réglages de l'app, « Mises à jour », « Versions reçues » : « Bêta » |
 | PC Windows | Elle cherche au lancement, puis toutes les 6 heures, et vous le propose : « Installer et relancer », jamais pendant une session. | Réglages de l'app, « Versions proposées » : « Aussi les bêtas » |
 | Apple TV, iPhone, iPad | Par l'App Store, comme vos autres apps. | |
-| Android | « Version X » apparaît sur l'accueil ; un bouton la télécharge et l'installe. La première fois, Android demande d'autoriser KyberNow à installer des applications. | Réglages de l'app › Mises à jour |
+| Android | Par Google Play, comme vos autres apps. Installée par son fichier : « Version X » apparaît sur l'accueil ; un bouton la télécharge et l'installe. La première fois, Android demande d'autoriser KyberNow à installer des applications. | Réglages de l'app › Mises à jour |
 | Téléviseur LG | « Version X disponible » s'affiche sur l'accueil. Installez le nouveau fichier KyberNow-Link-webOS.ipk depuis l'ordinateur, comme la première fois. | Réglages › Ce téléviseur › Mises à jour |
 | Linux, Steam Deck, SteamOS | « Version X disponible » s'affiche sur l'accueil. Installez le nouveau paquet par-dessus : double clic, ou `flatpak install --user` suivi du fichier. | Réglages de l'app › « Versions proposées » |
 | Raspberry Pi, l'app seule | « Version X disponible » s'affiche sur l'accueil. Installez le nouveau paquet : `sudo apt install ./KyberNow-Link-RaspberryPi-arm64.deb`. | Réglages de l'app › « Versions proposées » |

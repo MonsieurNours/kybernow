@@ -1,6 +1,6 @@
 # Textes prêts, pas encore en ligne
 
-Quatre fonctions en cours de développement. Rien de ce qui suit n'est sur le site : les essais refusent leurs mots tant qu'elles ne sont pas fusionnées dans `refonte-0.90` et essayées. Le jour venu : relire les faits, poser le texte à l'endroit indiqué, puis retirer le mot de la liste « Pas encore prêts » de `essais/site.test.mjs`.
+Quatre fonctions en cours de développement, puis celles qui n'existent encore que dans certaines apps. Rien de ce qui suit n'est sur le site : les essais refusent leurs mots tant qu'elles ne sont pas fusionnées dans `refonte-0.90` et essayées. Le jour venu : relire les faits, poser le texte à l'endroit indiqué, puis retirer le mot de la liste « Pas encore prêts » de `essais/site.test.mjs`.
 
 ## 1. Connexion directe hors de chez vous
 
@@ -46,3 +46,14 @@ Quatre fonctions en cours de développement. Rien de ce qui suit n'est sur le si
 | La Station ajoute un pilote pour cela. Certains jeux en ligne refusent les manettes virtuelles : si un jeu ignore la vôtre, revenez à la manette Xbox dans les réglages. | The Station adds a driver for this. Some online games refuse virtual controllers: if a game ignores yours, go back to the Xbox controller in the settings. |
 
 À vérifier avant : ce qui marche vraiment (son et vibrations fines compris), les systèmes de la Station, la signature du pilote.
+
+## 5. Ce qui n'est allumé que dans certaines apps
+
+Relevé le 29/12/2026 dans `available` (Mac : `Cristal/Available.swift` ; Windows : `ui/src/cristal/available.svelte.ts` ; Linux et LG : `ui-common/src/vues/dispo.rs`). Quand une ligne passe à vrai, le guide se complète.
+
+| Fonction | Allumée | Où l'écrire ensuite |
+|---|---|---|
+| Jeux et apps à l'accueil | Windows | article de l'app ; « Puis-je lancer un jeu directement… » dans `faq.md` ; « Ensuite, à l'accueil » dans `connecter-un-appareil.md` |
+| Recherche ⌘K, Ctrl+K | Windows | article de l'app |
+| Avis « Vous êtes toujours là ? » | Windows, navigateur | article de l'app ; « Une session oubliée… » dans `faq.md` |
+| « Comme la fenêtre » | aucune app | `profils-et-qualite.md`, « La définition » : « Sur un ordinateur, « Comme la fenêtre » fait suivre l'écran de l'ordinateur quand vous redimensionnez la fenêtre. Quand il doit refaire son écran (Windows, KDE), l'app propose « Adapter l'écran ». Devant un jeu, elle demande d'abord. » / “On a computer, “Match the window” makes the computer's display follow when you resize the window. When the computer has to rebuild its display (Windows, KDE), the app offers “Match the display”. In a game, it asks first.” |

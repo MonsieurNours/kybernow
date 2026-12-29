@@ -64,7 +64,7 @@ This route checks that the package isn't damaged, without Admin's signature chec
 | Mac | By itself: it checks every day, downloads and installs. KyberNow Link › “Check for updates…” checks straight away. | App settings, “Updates”, “Versions you receive”: “Beta” |
 | Windows PC | It checks at launch, then every 6 hours, and offers it to you: “Install and relaunch”, never during a session. | App settings, “Versions offered”: “Betas too” |
 | Apple TV, iPhone, iPad | Through the App Store, like your other apps. | |
-| Android | “Version X” appears on the home screen; a button downloads and installs it. The first time, Android asks you to allow KyberNow to install apps. | App settings › Updates |
+| Android | Through Google Play, like your other apps. Installed from its file: “Version X” appears on the home screen; a button downloads and installs it. The first time, Android asks you to allow KyberNow to install apps. | App settings › Updates |
 | LG TV | “Version X available” appears on the home screen. Install the new KyberNow-Link-webOS.ipk file from the computer, as the first time. | Settings › This TV › Updates |
 | Linux, Steam Deck, SteamOS | “Version X available” appears on the home screen. Install the new package over the old one: double-click, or `flatpak install --user` followed by the file. | App settings › “Versions offered” |
 | Raspberry Pi, the app alone | “Version X available” appears on the home screen. Install the new package: `sudo apt install ./KyberNow-Link-RaspberryPi-arm64.deb`. | App settings › “Versions offered” |

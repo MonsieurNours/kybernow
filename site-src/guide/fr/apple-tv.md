@@ -44,8 +44,6 @@ Choisissez ensuite un profil (Jeu, Bureau, Max ou Auto), puis « Se connecter�
 
 ## Sur l'accueil de l'Apple TV
 
-Dans l'app, sous l'ordinateur choisi, ses jeux et ses apps attendent : un clic ouvre la session et lance le titre.
-
 Placez KyberNow dans la rangée du haut de l'accueil de l'Apple TV. La rangée « Reprendre sur un ordinateur » montre alors chaque ordinateur avec sa dernière image : un clic ouvre directement la session.
 
 Chaque membre du foyer a ses propres ordinateurs et réglages : l'app suit l'utilisateur choisi dans le Centre de contrôle de l'Apple TV.

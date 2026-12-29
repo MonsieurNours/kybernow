@@ -55,7 +55,7 @@ Sur la page de connexion, choisissez « Mot de passe oublié ? » : un l
 
 ## Une session oubliée se ferme-t-elle toute seule ?
 
-Seulement si vous le voulez. Dans Admin, « Sécurité », « Sessions inactives » vaut « Jamais » au départ, ou 15, 30 ou 60 minutes. Deux minutes avant la fin, « Vous êtes toujours là ? » s'affiche, et n'importe quel geste suffit pour rester. Un invité inactif part seul, un prêt inactif rend l'ordinateur et un enregistrement en cours repousse la fin. Une app qui ne sait pas encore prévenir n'est jamais coupée.
+Seulement si vous le voulez. Dans Admin, « Sécurité », « Sessions inactives » vaut « Jamais » au départ, ou 15, 30 ou 60 minutes. Deux minutes avant la fin, « Vous êtes toujours là ? » s'affiche, et n'importe quel geste suffit pour rester. L'avis existe dans l'app Windows et dans le navigateur. Un invité inactif part seul, un prêt inactif rend l'ordinateur et un enregistrement en cours repousse la fin. Une app qui ne sait pas encore prévenir n'est jamais coupée.
 
 # Chez vous et ailleurs
 
@@ -107,7 +107,7 @@ Oui, pour l'iPhone, l'iPad et l'Apple TV : cherchez « KyberNow ». Il fau
 
 ## KyberNow fonctionne-t-il sur Android ?
 
-Oui. La même app sert au téléphone, à la tablette et au téléviseur, à partir d'Android 10. Elle s'installe à partir de son fichier APK, publié avec chaque version, puis se met à jour elle-même. Voir [Utiliser votre ordinateur depuis Android](/guide/android/).
+Oui. La même app sert au téléphone, à la tablette et au téléviseur, à partir d'Android 10. Vous la trouvez sur {{googlePlay}}. Son fichier APK, publié avec chaque version, sert aux appareils sans Google Play. Voir [Utiliser votre ordinateur depuis Android](/guide/android/).
 
 ## KyberNow fonctionne-t-il sur un téléviseur LG ?
 
@@ -137,7 +137,7 @@ Un format d'image qui se compresse et se décompresse en une fraction de millise
 
 ## Puis-je lancer un jeu directement depuis l'accueil ?
 
-Oui. Vos jeux et vos apps s'affichent sous l'ordinateur choisi, avec vos favoris. Un clic ouvre la session et lance le titre ; si l'ordinateur est en veille, l'app le réveille d'abord. Un invité les voit sans pouvoir les lancer. La Station doit être à jour.
+Avec l'app Windows, oui. Vos jeux et vos apps s'affichent sous l'ordinateur choisi : celui que vous venez de quitter, vos favoris, puis les derniers ouverts. Un clic ouvre la session et lance le titre. Si l'ordinateur est en veille, l'app le réveille, et le titre s'ouvre quand il répond. La Station doit être à jour. Avec les autres apps, vous choisissez une app à ouvrir au début de chaque session, dans les réglages de l'ordinateur, « Applications ».
 
 ## Puis-je jouer à ma PlayStation avec KyberNow ?
 

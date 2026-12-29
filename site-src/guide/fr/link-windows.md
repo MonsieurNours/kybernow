@@ -39,11 +39,19 @@ Sur l'accueil, choisissez « Ajouter un ordinateur ». Votre ordinateur appa
 
 Choisissez ensuite un profil (Jeu, Bureau, Max ou Auto), puis « Se connecter » : la session s'ouvre.
 
+## À l'accueil
+
+- **Vos jeux et vos apps** : sous l'ordinateur choisi, celui que vous venez de quitter, vos favoris, puis les derniers ouverts. Un clic ouvre la session et lance le titre. Si l'ordinateur est en veille, l'app le réveille, et le titre s'ouvre quand il répond. « Tout voir » donne la liste entière, avec une recherche. La Station doit être à jour.
+- **La recherche** : Ctrl+K trouve un ordinateur, un jeu ou un réglage.
+- **Les réglages de l'ordinateur** sont rangés par lieu : d'un côté ce PC, de l'autre l'ordinateur, que seul un appareil de confiance peut régler. L'app suit le thème de Windows, ou celui que vous choisissez.
+
 ## Pendant la session
 
 - Amenez la souris en haut de l'écran pour afficher la barre de session. Chacun de ses groupes (« Image », « Son », « Commandes », « Partager ») ouvre un panneau. Dans « Commandes », « Menu de session » remplace au choix la barre par un bouton flottant.
 - Les raccourcis de l'app sont Ctrl+Alt+Maj suivi d'une lettre : D pour se déconnecter, F pour passer du plein écran à la fenêtre, M pour passer de la souris du bureau à la souris des jeux, B pour ouvrir ou fermer la barre.
-- Dans « Commandes », « Touches » envoie « Ctrl + Alt + Suppr », « ⊞ seule », « Alt + Tab » et « Impr. écran ».
+- Dans « Commandes », « Touches » envoie « Ctrl + Alt + Suppr », « ⊞ seule », « Alt + Tab » et « Impr. écran ».
+- À la manette, tenez L1 + R1 + Start + Select : la croix va d'une commande à l'autre, A choisit, B remonte d'un niveau. Le jeu ne reçoit rien tant que la barre est ouverte.
+- Si l'ordinateur ferme les sessions inactives, « Vous êtes toujours là ? » s'affiche deux minutes avant la fin. N'importe quel geste suffit pour rester.
 
 <!-- capture : session.bureau.pan.commandes | Le panneau « Commandes », avec les touches à envoyer. -->
 

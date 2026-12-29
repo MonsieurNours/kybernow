@@ -103,9 +103,9 @@ Dans « Image », « Couleurs » propose « Standard », « Texte 
 - « Rapide » : l'image suivante arrive tout de suite, pour jouer sur un bon réseau ;
 - « Fiable » : ce qui se perd est renvoyé, au prix d'un peu de délai.
 
-## La définition et la fenêtre
+## La définition
 
-« Définition » vaut « Comme cet écran », « Au plus 4K » ou « Sur mesure ». Sur Mac, Windows et Linux, « Comme la fenêtre » fait suivre l'écran de l'ordinateur quand vous redimensionnez la fenêtre. Quand l'ordinateur doit refaire son écran (Windows, KDE), l'app propose « Adapter l'écran ». Devant un jeu, elle demande d'abord.
+« Définition » vaut « Comme cet écran », « Au plus 4K » ou « Sur mesure ».
 
 ## Le HDR
 

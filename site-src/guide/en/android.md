@@ -18,19 +18,23 @@ The same app works on phones, tablets and TVs (Android TV, Google TV, NVIDIA Shi
 
 - A device running Android 10 or later.
 - The Station installed on the computer you want to reach.
-- For a TV, a computer on the same network to install the app from.
 
-The app installs from its file, [KyberNow-Link-Android.apk](https://github.com/MonsieurNours/kybernow/releases/latest/download/KyberNow-Link-Android.apk).
+## Install the app
 
-## On a phone or tablet
+1. On the phone, the tablet or the TV, open {{googlePlay}} and install KyberNow Link.
+2. Open the app. Google Play keeps it up to date.
 
-1. On the device, open the KyberNow-Link-Android.apk link, then the downloaded file.
+## Without Google Play
+
+Get the app's file, {{linkAndroid}}. On a phone or tablet:
+
+1. Open this link, then the downloaded file.
 2. Android asks you to allow your browser to install apps: allow it, go back, then tap “Install”.
-3. Open KyberNow.
+3. Open KyberNow. The app will tell you when a new version is out.
 
-## On a TV
+## On a TV without Google Play
 
-The simplest way is through a computer on the same network, with adb, Android's developer tool. Allow five minutes the first time.
+Go through a computer on the same network, with adb, Android's developer tool. Allow five minutes the first time.
 
 1. On the TV, turn on developer options: Settings › Device Preferences › About (on Google TV: Settings › System › About), then press Build seven times.
 2. In Developer options, turn on Network debugging (or ADB debugging), and note the TV's address.
@@ -80,6 +84,9 @@ The details are in [Keyboard, mouse and shortcuts](/guide/clavier-et-raccourcis/
 - **Android refuses to install the file.** Allow your browser, or your file manager, to install apps in Android's settings.
 - **`adb connect` does not respond.** Check the TV's address and that network debugging is turned on.
 - **The computer does not show up.** It must be on, on the same network, with KyberNow Station running. Over a VPN, use “Enter an address”.
+- **There is sound but no picture.** The app tries other ways of reading the picture by itself, and remembers the one that works. If none does, it says which format to try: change “Video format” in the computer's settings, Picture.
+- **The sound arrives late on a Shield.** Without a home cinema system, set “Sound” to “Stereo”.
+- **KyberNow isn't among a Shield's apps.** Android puts it with your games.
 - **The camera does not open.** Allow the camera for KyberNow in Android's settings.
 - **The code expired.** Choose “Ask for a new code” and accept it more quickly in Admin.
 - **The app asks you to update the Station.** Update the Station on the computer, or add the computer with its account.

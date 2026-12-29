@@ -41,11 +41,19 @@ On the home screen, choose “Add a computer”. Your computer shows up “On th
 
 Then choose a profile (Game, Desktop, Max or Auto), and “Connect”: the session opens.
 
+## On the home screen
+
+- **Your games and your apps**: under the chosen computer, the one you have just left, your favourites, then the last ones opened. One click opens the session and starts the title. If the computer is asleep, the app wakes it, and the title opens when it answers. “See all” gives the whole list, with a search. The Station must be up to date.
+- **Search**: Ctrl+K finds a computer, a game or a setting.
+- **The computer's settings** are arranged by place: this PC on one side, the computer on the other, which only a trusted device can change. The app follows the Windows theme, or the one you choose.
+
 ## During the session
 
 - Move the mouse to the top of the screen to show the session bar. Each of its groups (“Picture”, “Sound”, “Controls”, “Share”) opens a panel. In “Controls”, “Session menu” lets you swap the bar for a floating button.
 - The app's shortcuts are Ctrl+Alt+Shift followed by a letter: D to disconnect, F to switch between full screen and a window, M to switch between the desktop mouse and the gaming mouse, B to open or close the bar.
 - In “Controls”, “Keys” sends “Ctrl + Alt + Del”, “⊞ alone”, “Alt + Tab” and “Print Screen”.
+- With a controller, hold L1 + R1 + Start + Select: the d-pad goes from one control to the next, A chooses, B goes back one level. The game receives nothing while the bar is open.
+- If the computer closes idle sessions, “Are you still there?” appears two minutes before the end. Any action is enough to stay.
 
 <!-- capture: session.bureau.pan.commandes | The “Controls” panel, with the keys to send. -->
 

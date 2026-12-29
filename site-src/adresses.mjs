@@ -1,5 +1,7 @@
 // Toutes les adresses du site, au même endroit : pages, téléchargements, services.
 
+import { readFileSync } from 'node:fs';
+
 export const BASE = 'https://www.kybernow.app';
 
 /** Adresse de l'app sur l'App Store (iPhone, iPad et Apple TV), sans pays : « https://apps.apple.com/app/id… ».
@@ -14,6 +16,11 @@ export const COURRIEL = 'hello@kybernow.app';
 export const EDITEUR = 'https://www.leslignesclaires.fr';
 
 const publie = (f) => `${GITHUB}/releases/latest/download/${f}`;
+/** Les fichiers que chaque version publie : la liste que lit aussi scripts/release.sh. */
+const PUBLIES = readFileSync(new URL('../scripts/release-fichiers.txt', import.meta.url), 'utf8');
+// Link pour Mac : l'image disque dès que la publication en fait une, l'archive sinon. Ce nom ne s'écrit nulle part ailleurs :
+// les pages, le guide ({{linkMac}}) et llms.txt le prennent ici.
+const LINK_MAC = ['KyberNow-Link-macOS.dmg', 'KyberNow-Link-macOS.zip'].find((f) => new RegExp(`^${f.replaceAll('.', '\\.')}\\s`, 'm').test(PUBLIES));
 export const FICHIERS = {
   stationWindows: publie('KyberNow-Station-Setup.exe'),
   stationMac: publie('KyberNow-Station-Mac.dmg'),
@@ -22,7 +29,7 @@ export const FICHIERS = {
   stationDebArm: publie('KyberNow-Station-Linux-arm64.deb'),
   stationRpmArm: publie('KyberNow-Station-Linux-arm64.rpm'),
   linkAndroid: publie('KyberNow-Link-Android.apk'),
-  linkMac: publie('KyberNow-Link-macOS.zip'),
+  linkMac: publie(LINK_MAC),
   linkWindows: publie('KyberNow-Link-Setup.exe'),
   linkLinux: publie('KyberNow-Link-Linux-x86_64.flatpak'),
   linkLinuxArm: publie('KyberNow-Link-Linux-aarch64.flatpak'),
@@ -30,6 +37,10 @@ export const FICHIERS = {
   empreintes: publie('SHA256SUMS'),
   notes: `${GITHUB}/releases/latest`,
 };
+
+/** Dans un article ou llms.txt : {{linkMac}} donne le nom du fichier (et son lien dans un article), {{googlePlay}} la boutique. */
+export const CITES = { ...Object.fromEntries(Object.entries(FICHIERS).filter(([, u]) => u.includes('/download/')).map(([k, u]) => [k, { nom: u.split('/').pop(), url: u }])), googlePlay: { nom: 'Google Play', url: GOOGLE_PLAY } };
+export const cite = (s, forme) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => { if (!CITES[k]) throw new Error(`citation inconnue : {{${k}}}`); return forme(CITES[k]); });
 
 /** Les pages, dans les deux langues. L'adresse courte /app/ n'en a qu'une : elle suit la langue de l'appareil. */
 export const PAGES = {

@@ -105,9 +105,9 @@ In “Picture”, “Colours” offers “Standard”, “Sharp text” or “HD
 - “Fast”: the next frame arrives straight away, for gaming on a good network;
 - “Reliable”: whatever is lost is sent again, at the cost of a little delay.
 
-## Resolution and the window
+## Resolution
 
-“Resolution” is “Match this screen”, “4K at most” or “Custom”. On Mac, Windows and Linux, “Match the window” makes the computer's display follow when you resize the window. When the computer has to rebuild its display (Windows, KDE), the app offers “Match the display”. In a game, it asks first.
+“Resolution” is “Match this screen”, “4K at most” or “Custom”.
 
 ## HDR
 

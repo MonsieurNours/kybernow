@@ -57,7 +57,7 @@ On the sign-in page, choose “Forgot your password?”: a link valid for one ho
 
 ## Does a forgotten session close by itself?
 
-Only if you want it to. In Admin, “Security”, “Idle sessions” is set to “Never” to begin with, or 15, 30 or 60 minutes. Two minutes before the end, “Are you still there?” appears, and any action is enough to stay. An idle guest leaves on their own, an idle loan gives the computer back, and a recording in progress puts the end off. An app that can't warn you yet is never cut off.
+Only if you want it to. In Admin, “Security”, “Idle sessions” is set to “Never” to begin with, or 15, 30 or 60 minutes. Two minutes before the end, “Are you still there?” appears, and any action is enough to stay. The notice exists in the Windows app and in the browser. An idle guest leaves on their own, an idle loan gives the computer back, and a recording in progress puts the end off. An app that can't warn you yet is never cut off.
 
 # At home and away
 
@@ -109,7 +109,7 @@ Yes, for iPhone, iPad and Apple TV: search for “KyberNow”. You need iOS 18 o
 
 ## Does KyberNow work on Android?
 
-Yes. The same app works on phones, tablets and TVs, from Android 10. It installs from its APK file, published with every version, then updates itself. See [Use your computer from Android](/guide/android/).
+Yes. The same app works on phones, tablets and TVs, from Android 10. You will find it on {{googlePlay}}. Its APK file, published with every version, is for devices without Google Play. See [Use your computer from Android](/guide/android/).
 
 ## Does KyberNow work on an LG TV?
 
@@ -139,7 +139,7 @@ A picture format that is compressed and decompressed in a fraction of a millisec
 
 ## Can I start a game straight from the home screen?
 
-Yes. Your games and apps appear under the chosen computer, with your favourites. One click opens the session and starts the title; if the computer is asleep, the app wakes it first. A guest sees them but can't start them. The Station must be up to date.
+With the Windows app, yes. Your games and apps appear under the chosen computer: the one you have just left, your favourites, then the last ones opened. One click opens the session and starts the title. If the computer is asleep, the app wakes it, and the title opens when it answers. The Station must be up to date. With the other apps, you choose an app to open at the start of each session, in the computer's settings, “Applications”.
 
 ## Can I play my PlayStation with KyberNow?
 

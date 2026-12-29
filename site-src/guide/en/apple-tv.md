@@ -46,8 +46,6 @@ Then choose a profile (Game, Desktop, Max or Auto), and “Connect”.
 
 ## On the Apple TV Home Screen
 
-In the app, the selected computer's games and apps wait underneath it: one click opens the session and starts the title.
-
 Put KyberNow in the top row of the Apple TV Home Screen. The “Resume on a computer” row then shows each computer with its last picture: one click opens the session directly.
 
 Each member of the household has their own computers and settings: the app follows the user chosen in the Apple TV's Control Centre.

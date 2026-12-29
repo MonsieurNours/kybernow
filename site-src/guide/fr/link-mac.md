@@ -19,7 +19,7 @@ L'app Mac affiche votre ordinateur en plein écran ou dans une fenêtre, avec le
 
 ## Installer l'app
 
-1. Téléchargez [KyberNow-Link-macOS.zip](https://github.com/MonsieurNours/kybernow/releases/latest/download/KyberNow-Link-macOS.zip) et ouvrez-le.
+1. Téléchargez {{linkMac}} et ouvrez-le.
 2. Glissez KyberNow Link dans le dossier Applications. L'app est signée et notarisée par Apple.
 3. Ouvrez-la. Au premier lancement, trois écrans d'accueil vous proposent un compte KyberNow, facultatif : voir [Votre compte KyberNow](/guide/compte-kybernow/).
 

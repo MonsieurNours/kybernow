@@ -102,7 +102,7 @@ Chaque Station prouve son identité avec un certificat qu'elle a créé à l'ins
 
 L'ordinateur s'affiche avec son état : « En ligne », « Hors ligne », ou « Hors de chez vous » quand l'app le joint par le relais. Hors ligne, « Réveiller l'ordinateur » l'allume à distance, si le réveil par le réseau est autorisé dans Admin, page Réseau.
 
-Choisissez un profil : Jeu, Bureau, Max ou Auto. Voir [Profils, format vidéo, débit et HDR](/guide/profils-et-qualite/). Sous l'ordinateur, l'accueil montre ses jeux et ses apps : un clic ouvre la session et lance celui que vous avez choisi.
+Choisissez un profil : Jeu, Bureau, Max ou Auto. Voir [Profils, format vidéo, débit et HDR](/guide/profils-et-qualite/).
 
 ## Si ça ne marche pas
 

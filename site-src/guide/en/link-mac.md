@@ -21,7 +21,7 @@ The Mac app shows your computer full screen or in a window, with the keyboard, m
 
 ## Install the app
 
-1. Download [KyberNow-Link-macOS.zip](https://github.com/MonsieurNours/kybernow/releases/latest/download/KyberNow-Link-macOS.zip) and open it.
+1. Download {{linkMac}} and open it.
 2. Drag KyberNow Link into the Applications folder. The app is signed and notarised by Apple.
 3. Open it. The first time, three welcome screens offer you a KyberNow account, which is optional: see [Your KyberNow account](/guide/compte-kybernow/).
 

@@ -16,7 +16,7 @@ The same app works on a Linux PC, on the Steam Deck and in the living room, on a
 
 ## What the app does
 
-- On a PC, you use it with the mouse and keyboard, with a session bar at the top of the screen, or a floating button.
+- On a PC, you use it with the mouse and keyboard, with a session bar at the top of the screen, or a floating button. It follows your desktop's settings: light or dark, high contrast, reduced motion, large text.
 - On the Deck, it switches to a handheld interface, driven by controller, with a legend for the buttons.
 - On a TV, it moves to the living-room interface, readable from three metres away.
 - It decodes the picture on the graphics card whenever it can (VA-API), supports variable refresh rate on displays that have it, stereo, 5.1 or 7.1 sound, and four controllers with their rumble.
@@ -76,7 +76,7 @@ Over a VPN, choose “Add a computer”, then “Enter an address”: the comput
 On the Deck and in the living room:
 
 - A confirms, B goes back, Y opens the computer's settings, X adds a computer.
-- L1 and R1 change the profile, Start opens the app's settings.
+- L1 and R1 change the profile, Select joins with a code, Start opens the app's settings.
 - In a session, L1 + R1 + Start + Select held together, or a tap at the top of the screen, opens the session bar; the same combination closes it. “Keyboard” there opens Steam's keyboard.
 
 On a PC, with the keyboard: Ctrl+Alt+Shift+D disconnects, Ctrl+Alt+Shift+F goes full screen, Ctrl+Alt+Shift+M switches between the desktop mouse and the gaming mouse, Ctrl+Alt+Shift+B opens the bar, and holding Esc for a second releases the mouse. See [Keyboard, mouse and shortcuts](/guide/clavier-et-raccourcis/).
@@ -97,4 +97,4 @@ A Flatpak installed from a file does not update by itself. The app tells you abo
 - **Flatpak cannot find the runtime.** Add the Flathub repository and install org.freedesktop.Platform 25.08, with the two commands above.
 - **The Deck's trackpad does not move the mouse.** Check the “Gamepad with Mouse Trackpad” layout on KyberNow Link's page.
 - **The app stays in the handheld interface on the TV.** Force Living room in App settings › Interface.
-- **To report a problem.** Attach the app's log, in `~/.var/app/fr.leslignesclaires.kybernow/config/kybernow/kybernow.log`.
+- **To report a problem.** Choose “Send the log”. Without an email app, “Download the log” saves it where you like.

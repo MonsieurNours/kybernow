@@ -16,19 +16,23 @@ La même app sert au téléphone, à la tablette et au téléviseur (Android TV,
 
 - Un appareil sous Android 10 ou plus récent.
 - La Station installée sur l'ordinateur à retrouver.
-- Pour un téléviseur, un ordinateur sur le même réseau, d'où installer l'app.
 
-L'app s'installe à partir de son fichier, [KyberNow-Link-Android.apk](https://github.com/MonsieurNours/kybernow/releases/latest/download/KyberNow-Link-Android.apk).
+## Installer l'app
 
-## Sur un téléphone ou une tablette
+1. Sur le téléphone, la tablette ou le téléviseur, ouvrez {{googlePlay}} et installez KyberNow Link.
+2. Ouvrez l'app. Google Play la garde à jour.
 
-1. Sur l'appareil, ouvrez le lien de KyberNow-Link-Android.apk, puis le fichier téléchargé.
-2. Android vous demande d'autoriser votre navigateur à installer des applications : autorisez-le, revenez en arrière, puis touchez « Installer ».
-3. Ouvrez KyberNow.
+## Sans Google Play
 
-## Sur un téléviseur
+Prenez le fichier de l'app, {{linkAndroid}}. Sur un téléphone ou une tablette :
 
-Le plus simple est de passer par un ordinateur du même réseau, avec adb, l'outil d'Android pour les développeurs. Comptez cinq minutes la première fois.
+1. Ouvrez ce lien, puis le fichier téléchargé.
+2. Android vous demande d'autoriser votre navigateur à installer des applications : autorisez-le, revenez en arrière, puis touchez « Installer ».
+3. Ouvrez KyberNow. L'app vous dira quand une nouvelle version sort.
+
+## Sur un téléviseur sans Google Play
+
+Passez par un ordinateur du même réseau, avec adb, l'outil d'Android pour les développeurs. Comptez cinq minutes la première fois.
 
 1. Sur le téléviseur, activez les options pour les développeurs : Paramètres › Préférences de l'appareil › À propos (sur Google TV : Paramètres › Système › À propos), puis appuyez sept fois sur Build.
 2. Dans les Options pour les développeurs, activez Débogage réseau (ou Débogage ADB), et notez l'adresse du téléviseur.
@@ -78,6 +82,9 @@ Le détail est dans [Clavier, souris et raccourcis](/guide/clavier-et-raccourcis
 - **Android refuse d'installer le fichier.** Autorisez votre navigateur, ou votre gestionnaire de fichiers, à installer des applications dans les paramètres d'Android.
 - **`adb connect` ne répond pas.** Vérifiez l'adresse du téléviseur et que le débogage réseau est bien activé.
 - **L'ordinateur n'apparaît pas.** Il doit être allumé, sur le même réseau, avec KyberNow Station en marche. Par un VPN, passez par « Entrer une adresse ».
+- **Le son arrive, mais pas l'image.** L'app essaie d'elle-même d'autres façons de lire l'image, et retient celle qui marche. Si rien ne va, elle dit quel format essayer : changez « Format vidéo » dans les réglages de l'ordinateur, Image.
+- **Le son arrive en retard sur une Shield.** Sans home cinéma, mettez « Son » sur « Stéréo ».
+- **KyberNow n'est pas parmi les applications d'une Shield.** Android la range avec vos jeux.
 - **La caméra ne s'ouvre pas.** Autorisez la caméra pour KyberNow dans les réglages d'Android.
 - **Le code a expiré.** Choisissez « Demander un nouveau code » et acceptez-le plus vite dans Admin.
 - **L'app demande de mettre la Station à jour.** Mettez la Station à jour sur l'ordinateur, ou ajoutez-le avec son compte.

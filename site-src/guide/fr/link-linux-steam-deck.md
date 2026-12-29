@@ -14,7 +14,7 @@ La même app sert au PC sous Linux, au Steam Deck et au salon, sur une Steam Mac
 
 ## Ce que fait l'app
 
-- Sur un PC, elle s'utilise à la souris et au clavier, avec une barre de session en haut de l'écran, ou un bouton flottant.
+- Sur un PC, elle s'utilise à la souris et au clavier, avec une barre de session en haut de l'écran, ou un bouton flottant. Elle suit les réglages de votre bureau : clair ou sombre, contraste fort, animations réduites, grands textes.
 - Sur le Deck, elle prend une interface portable, à la manette, avec la légende des boutons.
 - Sur une télé, elle passe à l'interface du salon, lisible à trois mètres.
 - Elle décode l'image par la carte graphique quand elle le peut (VA-API), gère la fréquence variable des écrans qui l'ont, le son stéréo, 5.1 ou 7.1, et quatre manettes avec leurs vibrations.
@@ -74,7 +74,7 @@ Par un VPN, choisissez « Ajouter un ordinateur », puis « Entrer une adr
 Sur le Deck et au salon :
 
 - A valide, B revient, Y ouvre les réglages de l'ordinateur, X ajoute un ordinateur.
-- L1 et R1 changent de profil, Start ouvre les réglages de l'app.
+- L1 et R1 changent de profil, Select rejoint avec un code, Start ouvre les réglages de l'app.
 - En session, L1 + R1 + Start + Select tenus ensemble, ou un toucher en haut de l'écran, ouvrent la barre de session ; la même combinaison la referme. « Clavier » y ouvre le clavier de Steam.
 
 Sur un PC, au clavier : Ctrl+Alt+Maj+D se déconnecte, Ctrl+Alt+Maj+F passe en plein écran, Ctrl+Alt+Maj+M passe de la souris du bureau à la souris des jeux, Ctrl+Alt+Maj+B ouvre la barre, et Échap tenu une seconde rend la souris. Voir [Clavier, souris et raccourcis](/guide/clavier-et-raccourcis/).
@@ -95,4 +95,4 @@ Un Flatpak installé depuis un fichier ne se met pas à jour seul. L'app vous si
 - **Flatpak ne trouve pas le runtime.** Ajoutez le dépôt Flathub et installez org.freedesktop.Platform 25.08, avec les deux commandes plus haut.
 - **Le pavé du Deck ne déplace pas la souris.** Vérifiez la disposition « Manette avec pavé tactile en souris » dans la fiche de KyberNow Link.
 - **L'app reste en interface portable sur la télé.** Imposez Salon dans Réglages de l'app › Interface.
-- **Pour signaler un problème.** Joignez le journal de l'app, dans `~/.var/app/fr.leslignesclaires.kybernow/config/kybernow/kybernow.log`.
+- **Pour signaler un problème.** Choisissez « Envoyer le journal ». Sans app d'e-mail, « Télécharger le journal » l'enregistre où vous voulez.

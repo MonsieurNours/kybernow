@@ -104,7 +104,7 @@ Every Station proves who it is with a certificate it created during installation
 
 The computer shows with its state: “Online”, “Offline”, or “Away from home” when the app reaches it through the relay. When it is offline, “Wake the computer” turns it on remotely, if Wake on LAN is allowed in Admin, on the Network page.
 
-Choose a profile: Game, Desktop, Max or Auto. See [Profiles, video format, bitrate and HDR](/guide/profils-et-qualite/). Under the computer, the home screen shows its games and apps: one click opens the session and starts the one you picked.
+Choose a profile: Game, Desktop, Max or Auto. See [Profiles, video format, bitrate and HDR](/guide/profils-et-qualite/).
 
 ## If something goes wrong
 
