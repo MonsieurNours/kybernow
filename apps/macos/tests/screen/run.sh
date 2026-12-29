@@ -1,6 +1,11 @@
 #!/bin/bash
 # Test d'affichage réel (deux passages de 2,5 s, avec et sans la garde « une image en vol »), voir main.swift.
 set -euo pipefail
+# Une vraie fenêtre s'ouvre à l'écran : jamais sans l'accord de la personne qui s'en sert.
+if [ "${KYBERNOW_COMPILE_ONLY:-0}" != 1 ] && [ "${KYBERNOW_ECRAN_ACCORD:-0}" != 1 ] && [ -z "${CI:-}" ]; then
+    echo "Cet essai ouvre une fenêtre à l'écran : KYBERNOW_ECRAN_ACCORD=1 une fois l'accord obtenu, ou KYBERNOW_COMPILE_ONLY=1." >&2
+    exit 2
+fi
 HERE="$(cd "$(dirname "$0")" && pwd)"
 KIT="$HERE/../../KyberKit"
 WORK="$(mktemp -d)"

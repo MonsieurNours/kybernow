@@ -1,7 +1,10 @@
 //! Les avis, montrés par les notifications du système : une fois chacun, et
 //! retirés quand ils n'ont plus lieu d'être. `id` les reconnaît d'un relevé à
 //! l'autre ; `open` est ce qu'ouvre un clic ; `reveal` : sous Windows, le
-//! panneau s'ouvre de lui-même (un code à comparer, Admin ouvert à distance).
+//! panneau s'ouvre de lui-même (un code à comparer, Admin ouvert à distance) ;
+//! `knock` : quelqu'un demande, « Toc toc » (docs/sons.md). Les autres avis sont
+//! muets, et tous le sont dès qu'une session est ouverte : la Station capte ce
+//! que joue son ordinateur.
 
 use serde_json::{Value, json};
 
@@ -10,10 +13,11 @@ use crate::{Facts, when};
 
 pub(crate) fn notices(f: &Facts) -> Vec<Value> {
     let mut out = vec![];
+    let knock = !f.in_session() && !f.lent();
     let id = |kind: &str, of: &Value| format!("{kind}:{}", of.as_str().map_or_else(|| of.to_string(), str::to_owned));
     for r in f.pairing() {
         out.push(json!({
-            "id": id("pair", &r["id"]), "reveal": true, "open": open("home"),
+            "id": id("pair", &r["id"]), "knock": knock, "reveal": true, "open": open("home"),
             "title": f.s("request.isAskingForAccess", &[("n", r["name"].as_str().unwrap_or_default())]),
             "text": f.s("request.compareThisCodeWithThe", &[]),
             "buttons": [{ "text": f.s("request.checkInAdmin", &[]), "cmd": { "cmd": "openAdmin", "page": "appareils" } }],
@@ -22,7 +26,7 @@ pub(crate) fn notices(f: &Facts) -> Vec<Value> {
     for r in f.borrowing() {
         // Accepter ouvre la session à quelqu'un : pas depuis un écran verrouillé.
         out.push(json!({
-            "id": id("borrow", &r["id"]), "open": open("home"),
+            "id": id("borrow", &r["id"]), "knock": knock, "open": open("home"),
             "title": f.s("notification.wantsToBorrowTheComputer", &[("personne", r["name"].as_str().unwrap_or_default())]),
             "text": crate::pages::borrow_text(f, r, false),
             "buttons": [
@@ -33,7 +37,7 @@ pub(crate) fn notices(f: &Facts) -> Vec<Value> {
     }
     for g in f.joining() {
         out.push(json!({
-            "id": id("join", &g["id"]), "open": open("share"),
+            "id": id("join", &g["id"]), "knock": knock, "open": open("share"),
             "title": f.s("notification.asksToJoin", &[("personne", g["name"].as_str().unwrap_or_default())]),
             "text": crate::pages::join_text(f, g),
             "buttons": [

@@ -76,13 +76,13 @@ private fun Shown(d: VitrineData.Lang, tv: Boolean, start: String?, aim: Pair<St
 }
 
 /** Les étapes du test : [done] faites, une en cours. Les mesures des maquettes. */
-private fun testSteps(d: VitrineData.Lang, done: Int, measures: List<String>) = listOf("Liaison", "Latence au repos", "Débit vers cet iPhone", "Décodage de cet iPhone", "Encodeur de ${d.name("main")}").mapIndexed { i, x ->
+internal fun testSteps(d: VitrineData.Lang, done: Int, measures: List<String>) = listOf("Liaison", "Latence au repos", "Débit vers cet iPhone", "Décodage de cet iPhone", "Encodeur de ${d.name("main")}").mapIndexed { i, x ->
     AutoStep("$i", x, if (i < done) AutoStep.State.DONE else if (i == done) AutoStep.State.RUNNING else AutoStep.State.WAITING, measures.getOrNull(i)?.takeIf { i < done })
 }
 
-private val AWAY = listOf("Par le relais", "24 ms, gigue 12 ms", "90 Mbit/s", "HEVC 4K : 240 images/s", "")
-private val CABLE = listOf("Câble", "1,1 ms, gigue 0,2 ms", "2 350 Mbit/s", "PyroWave 4K : 180 images/s", "")
-private val PROPOSED = listOf(
+internal val AWAY = listOf("Par le relais", "24 ms, gigue 12 ms", "90 Mbit/s", "HEVC 4K : 240 images/s", "")
+internal val CABLE = listOf("Câble", "1,1 ms, gigue 0,2 ms", "2 350 Mbit/s", "PyroWave 4K : 180 images/s", "")
+internal val PROPOSED = listOf(
     AutoChoice("codec", "Format vidéo", "HEVC", "PyroWave demande un câble"), AutoChoice("def", "Définition", "2622 × 1206 · 120 Hz", "comme cet écran"),
     AutoChoice("mbps", "Débit", "35 Mbit/s", "90 Mbit/s mesurés, avec une marge"), AutoChoice("colour", "Couleurs", "HDR", "cet écran est HDR"),
     AutoChoice("reliable", "Quand une image se perd", "Fiable", "réseau irrégulier"), AutoChoice("adaptive", "Débit adaptatif", "Activé", "suit le réseau pendant la session"),

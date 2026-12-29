@@ -9,6 +9,7 @@ import type { Asks, BarFacts, CardFacts, ControlsFacts, NoticeFacts, Panel, Pict
 import { joinedGuests, shareRequests, type LendSteam, type LendView, type ShareQuality, type ShareView } from '../lib/api'
 import { copyText, sinceText } from '../lib/format'
 import { t, tn } from '../lib/i18n/index.svelte'
+import { knocker } from '../lib/sounds.svelte'
 import { askingRequests, LEND_DURATIONS, proposedDuration, slotStarting } from '../lib/lend'
 import { errorText } from '../lib/store.svelte'
 import { backend } from './backend'
@@ -148,8 +149,10 @@ export class Desk {
     const name = this.s.phase === 'live' ? slotStarting(lend) : null
     return name === null ? null : { name, key: `${name} ${lend?.notice?.at}` }
   })
+  private readonly knock = knocker()
   private tell(asked: { tab: ShareTab; id: string; title: string; detail: string }[], slot: { name: string; key: string } | null) {
     const ids = new Set(asked.map((q) => `${q.tab}:${q.id}`))
+    this.knock([...ids])
     for (const id of this.known) if (!ids.has(id)) this.known.delete(id)
     for (const q of asked) {
       const id = `${q.tab}:${q.id}`

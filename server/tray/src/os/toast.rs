@@ -10,13 +10,25 @@ use windows::Data::Xml::Dom::XmlDocument;
 use windows::Foundation::TypedEventHandler;
 use windows::UI::Notifications::{NotificationSetting, ToastActivatedEventArgs, ToastNotification, ToastNotificationManager, ToastNotifier};
 use windows::core::{HSTRING, IInspectable, Interface};
+use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
 use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, REG_SZ, RegSetKeyValueW};
-use windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
+use windows_sys::Win32::UI::Shell::{QUERY_USER_NOTIFICATION_STATE, QUNS_ACCEPTS_NOTIFICATIONS, SHQueryUserNotificationState, SetCurrentProcessExplicitAppUserModelID};
 
 use crate::{TITLE, wide};
 
 const APP: &str = "LesLignesClaires.KyberNow.Station";
 const ICON: &[u8] = include_bytes!("../../../../brand/v3/produits/icones-app/png/station-256.png");
+
+/// « Toc toc » (docs/sons.md), en mémoire. Muet si Windows dit de ne pas
+/// déranger (présentation, plein écran, première heure) ou sans sortie son.
+pub fn knock() {
+    static KNOCK: &[u8] = include_bytes!("../../../../brand/v3/produits/sons/knock.wav");
+    let mut state: QUERY_USER_NOTIFICATION_STATE = 0;
+    if unsafe { SHQueryUserNotificationState(&mut state) } == 0 && state != QUNS_ACCEPTS_NOTIFICATIONS {
+        return;
+    }
+    unsafe { PlaySoundW(KNOCK.as_ptr().cast(), std::ptr::null_mut(), SND_MEMORY | SND_ASYNC | SND_NODEFAULT) };
+}
 
 /// Avant toute fenêtre : le nom sous lequel Windows range les notifications.
 pub fn prepare() {
@@ -67,7 +79,7 @@ impl Toasts {
         let text = |k: &str| escape(notice[k].as_str().unwrap_or_default());
         let xml = XmlDocument::new()?;
         xml.LoadXml(&HSTRING::from(format!(
-            r#"<toast launch="open"><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text></binding></visual><actions>{actions}</actions></toast>"#,
+            r#"<toast launch="open"><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text></binding></visual><actions>{actions}</actions><audio silent="true"/></toast>"#,
             text("title"),
             text("text")
         )))?;
