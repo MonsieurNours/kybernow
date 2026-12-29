@@ -17,7 +17,7 @@ Un iPad, un téléphone, une télé ou un autre ordinateur devient un écran de 
 | 5. Arrêter | « Retirer » | un geste montre « Écran de droite de PC du salon » et « Arrêter » |
 | 6. Retour | les fenêtres reviennent, chacune à sa place | le bloc se referme vers le même bord, puis l'accueil |
 
-L'appareil peut aussi commencer : « Utiliser cet appareil comme écran » sur son accueil. Il a les mêmes droits que pour ouvrir une session : si personne d'autre n'est en session, il n'y a rien à accepter ; **si un autre appareil est en session, c'est lui qui accepte**, avec « Accepter » ou « Refuser », et la demande dit qui la fait.
+L'appareil peut aussi commencer : « Utiliser cet appareil comme écran » sur son accueil. Il a les mêmes droits que pour ouvrir une session : si personne d'autre n'est en session, il n'y a rien à accepter ; **si un autre appareil est en session, c'est lui qui accepte**, avec « Accepter » ou « Refuser », et la demande dit qui la fait. Un navigateur ou une app d'avant ne sait pas répondre : la demande est alors refusée, jamais accordée d'office.
 
 **La personne devant l'ordinateur le sait toujours** : l'icône de la Station affiche « iPad est un écran de cet ordinateur », avec « Retirer », tant que l'écran est là.
 
@@ -55,7 +55,7 @@ Un nom et un identifiant annoncés par l'app ne prouvent rien, et un compte peut
 
 Un ordinateur peut avoir les appareils de plusieurs personnes. Parmi les appareils ajoutés où l'app est ouverte, chacun voit seulement :
 
-1. **les siens** : ceux du même compte, KyberNow ou de l'ordinateur ;
+1. **les siens** : ceux du même compte, KyberNow ou de l'ordinateur. Un compte de l'ordinateur peut servir à plusieurs personnes : le code de chaque appareil s'affiche avec son nom, et un appareil d'un tel compte n'apparaît qu'une fois un accord donné ;
 2. **ceux avec qui un accord existe déjà**.
 
 **Quand on ne sait pas à qui est un appareil, il n'est pas montré**, ni compté. C'est le cas d'un appareil ajouté par un code : il a son propre compte, que rien ne relie à une personne. Il se fait connaître d'un geste, puis l'accord le garde dans la liste :
@@ -126,7 +126,7 @@ La réponse de `near` :
 - Refus : `{"error", "code"}`, avec `not_there`, `unable`, `busy`, `too_soon`, `unknown`, `no_session`, `lent`, `no_key`.
 - Un mot inconnu, dans un sens ou dans l'autre, est laissé de côté.
 
-La personne devant l'ordinateur a les mêmes gestes dans l'icône de la Station : `POST /api/local/near`, `POST /api/local/near/asks`, `DELETE /api/local/near/asks/{id}`. `GET /api/stream/info` annonce `near` (`{"can": ["screen"]}`) : ce que cette Station sait faire. Absent ou `null`, l'app ne montre rien.
+La personne devant l'ordinateur a les mêmes gestes dans l'icône de la Station. Qui tient le clavier de loin ne s'en sert pas à sa place : pendant une session, demander par l'icône suit la règle « devant l'ordinateur » des autres réglages ([droits.md](droits.md)) ; « Retirer » reste toujours possible. Les routes : `POST /api/local/near`, `POST /api/local/near/asks`, `DELETE /api/local/near/asks/{id}`. `GET /api/stream/info` annonce `near` (`{"can": ["screen"]}`) : ce que cette Station sait faire. Absent ou `null`, l'app ne montre rien.
 
 ## L'image et les commandes
 
@@ -213,6 +213,7 @@ Quand un écran arrive ou part, le système recale parfois des fenêtres qui n'�
 - L'accord : autre sens, autre usage, retiré par chacun, effacé après une réinstallation de l'app ou de l'ordinateur.
 - Le jeton : autre appareil du même compte, autre demande, autre usage, rejoué, échu, droit retiré entre l'accord et l'échange.
 - La coupure, un essai par cas : appareil retiré, bloqué, droit perdu ; compte supprimé ; comptes KyberNow coupés ; accès hors de chez soi coupé, relais changé, Station détachée ; prêt qui commence ; accord retiré. Chacun pendant une demande, un jeton pas encore servi, un écran en plus, un direct, une fenêtre et un passage, avec Kyber muet aussi.
+- L'icône pendant une session tenue de loin ; la session d'un navigateur ou d'une app d'avant ; un compte partagé.
 - La liste : un appareil d'une autre personne, ou dont on ne sait rien, n'y est pas.
 - L'ordinateur verrouillé avant, et pendant.
 - Les fenêtres, en simulation et sur des fenêtres d'essai : recalée, agrandie de quelques points, dépassant de l'écran, posée sur le nouvel écran, fermée, déplacée par la personne au même moment.
