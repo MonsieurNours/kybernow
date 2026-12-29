@@ -26,6 +26,6 @@ export async function captureWeb(L,{serveur,adresse,cadre='html',prepare='',sign
    if(signal){let e='';for(let i=0;i<150;i++){await p.js('__banc.avance(17)');e=await p.js('document.documentElement.dataset.vitrine||""');if(e)break;await new Promise(r=>setTimeout(r,20))}if(e!=='prete'){soucis.push({cle:q.cle,erreur:e==='inconnue'?'pas encore dans la vitrine':'la vitrine ne s’est jamais annoncée prête'});return}}
    await p.js(RELEVE);await p.js(`__banc.avance(${q.montre.instant??repos})`);await p.js(`(()=>{const s=document.createElement('style');s.textContent='*{caret-color:transparent!important}::-webkit-scrollbar{display:none}';document.head.append(s)})()`);await p.js('__banc.fige()');
    const r=await p.js(`(()=>{const e=document.querySelector(${JSON.stringify(cadre)});return{rel:__releve(e),h:Math.round(e.getBoundingClientRect().height)}})()`),H=pleine?r.h:Math.round(h);
-   const b=await photo(p,{clip:{x:0,y:0,width:Math.round(w),height:H,scale:1},captureBeyondViewport:pleine});
+   const b=await photo(p,{clip:{x:0,y:pleine?0:await p.js('scrollY'),width:Math.round(w),height:H,scale:1},captureBeyondViewport:pleine});
    const f=join(sortie,`${q.ecran.id}.${q.langue}.${q.theme}`);ecris(f+'.png',b);ecris(f+'.json',JSON.stringify({...r.rel,densite:den}))}catch(e){soucis.push({cle:q.cle,erreur:e.message})}
   dit(++n,L.length,q.cle)})}finally{await s.ferme()}return soucis}

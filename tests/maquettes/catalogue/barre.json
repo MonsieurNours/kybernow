@@ -48,7 +48,6 @@
   "win.station.preter": {"dit": "Station, Prêter", "etapes": ["js:yBar.poser({\"sys\": \"win\", \"prod\": \"station\", \"etat\": \"repos\", \"page\": \"preter\"})"]},
   "win.station.station": {"dit": "Station, Station, réglages", "etapes": ["js:yBar.poser({\"sys\": \"win\", \"prod\": \"station\", \"etat\": \"repos\", \"page\": \"station\"})"]},
   "win.station.web": {"dit": "Station, Ouvrir dans un navigateur", "etapes": ["js:yBar.poser({\"sys\": \"win\", \"prod\": \"station\", \"etat\": \"repos\", \"page\": \"web\"})"]},
-  "win.station.quitter": {"dit": "Station, Fermer l’icône", "etapes": ["js:yBar.poser({\"sys\": \"win\", \"prod\": \"station\", \"etat\": \"repos\", \"page\": \"quitter\"})"]},
   "win.station.q.fin": {"dit": "Station, Confirmer : mettre fin à la session", "etapes": ["js:yBar.poser({\"sys\": \"win\", \"prod\": \"station\", \"etat\": \"session\", \"page\": \"q.fin\"})"]},
   "win.station.q.stop": {"dit": "Station, Confirmer : arrêter", "etapes": ["js:yBar.poser({\"sys\": \"win\", \"prod\": \"station\", \"etat\": \"repos\", \"page\": \"q.stop\"})"]},
   "win.station.q.redem": {"dit": "Station, Confirmer : redémarrer", "etapes": ["js:yBar.poser({\"sys\": \"win\", \"prod\": \"station\", \"etat\": \"repos\", \"page\": \"q.redem\"})"]},

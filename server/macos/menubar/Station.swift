@@ -26,9 +26,12 @@ enum Paths {
 }
 
 // MARK: - launchd
+//
+// Compilée avec ESSAI (server/macos/menubar/essai.sh), l'icône ne touche à
+// aucun service : la vraie Station du Mac continue sans elle.
 
 @discardableResult
-func run(_ program: String, _ args: [String]) -> (Int32, String) {
+func launch(_ program: String, _ args: [String]) -> (Int32, String) {
     let p = Process()
     p.executableURL = URL(fileURLWithPath: program)
     p.arguments = args
@@ -43,10 +46,14 @@ func run(_ program: String, _ args: [String]) -> (Int32, String) {
 
 let domain = "gui/\(getuid())"
 
-enum ServiceState { case running, stopped, starting, missing }
+/// Noms lus par `StationView`.
+enum ServiceState: String { case running, stopped, starting, missing }
 
 func serviceState(_ label: String) -> ServiceState {
-    let (code, out) = run("/bin/launchctl", ["print", "\(domain)/\(label)"])
+    #if ESSAI
+    return ProcessInfo.processInfo.environment["KYBERNOW_ESSAI_KYBER"].flatMap(ServiceState.init) ?? .running
+    #else
+    let (code, out) = launch("/bin/launchctl", ["print", "\(domain)/\(label)"])
     if code != 0 { return FileManager.default.fileExists(atPath: Paths.plist(label).path) ? .stopped : .missing }
     let state = out.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.first { $0.hasPrefix("state = ") }?.dropFirst(8) ?? ""
     switch state {
@@ -54,27 +61,40 @@ func serviceState(_ label: String) -> ServiceState {
     case "spawn scheduled", "xpcproxy": return .starting
     default: return .stopped
     }
+    #endif
 }
 
 func startService(_ label: String) {
-    if run("/bin/launchctl", ["print", "\(domain)/\(label)"]).0 != 0 {
-        run("/bin/launchctl", ["bootstrap", domain, Paths.plist(label).path])
+    #if ESSAI
+    return
+    #else
+    if launch("/bin/launchctl", ["print", "\(domain)/\(label)"]).0 != 0 {
+        launch("/bin/launchctl", ["bootstrap", domain, Paths.plist(label).path])
     }
-    run("/bin/launchctl", ["kickstart", "\(domain)/\(label)"])
+    launch("/bin/launchctl", ["kickstart", "\(domain)/\(label)"])
+    #endif
 }
 
 func stopService(_ label: String) {
-    if run("/bin/launchctl", ["print", "\(domain)/\(label)"]).0 == 0 {
-        run("/bin/launchctl", ["bootout", "\(domain)/\(label)"])
+    #if ESSAI
+    return
+    #else
+    if launch("/bin/launchctl", ["print", "\(domain)/\(label)"]).0 == 0 {
+        launch("/bin/launchctl", ["bootout", "\(domain)/\(label)"])
     }
+    #endif
 }
 
 func restartService(_ label: String) {
-    if run("/bin/launchctl", ["print", "\(domain)/\(label)"]).0 == 0 {
-        run("/bin/launchctl", ["kickstart", "-k", "\(domain)/\(label)"])
+    #if ESSAI
+    return
+    #else
+    if launch("/bin/launchctl", ["print", "\(domain)/\(label)"]).0 == 0 {
+        launch("/bin/launchctl", ["kickstart", "-k", "\(domain)/\(label)"])
     } else {
         startService(label)
     }
+    #endif
 }
 
 /// « Démarrer avec le Mac » : `RunAtLoad` des trois services, et leur
@@ -101,6 +121,9 @@ func startingAtLoad(_ plist: [String: Any], _ on: Bool) -> [String: Any] {
 }
 
 func setStartsWithMac(_ on: Bool) {
+    #if ESSAI
+    return
+    #else
     for label in Labels.all {
         let url = Paths.plist(label)
         guard let data = try? Data(contentsOf: url),
@@ -116,6 +139,7 @@ func setStartsWithMac(_ on: Bool) {
             try? out.write(to: Paths.record, options: .atomic)
         }
     }
+    #endif
 }
 
 // MARK: - Admin
@@ -130,6 +154,12 @@ var consolePort: Int? { readRecord()?["console_port"] as? Int }
 func adminURL(_ page: String = "") -> URL? {
     guard let port = consolePort else { return nil }
     return URL(string: "https://localhost:\(port)/\(page.isEmpty ? "" : "#/\(page)")")
+}
+
+/// Pourquoi une demande n'a pas abouti, en clair.
+struct Refusal: Error {
+    let text: String
+    init(_ text: String) { self.text = text }
 }
 
 /// Client d'Admin : n'accepte que le certificat dont l'empreinte est notée
@@ -171,10 +201,23 @@ final class AdminClient: NSObject, URLSessionDelegate {
         (try? String(contentsOf: Paths.admin.appendingPathComponent("local-token"), encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 
-    /// Appel bloquant (fil de fond) ; `nil` si Admin ne répond pas.
-    func call(_ method: String, _ path: String, body: [String: Any]? = nil) -> [String: Any]? {
-        guard let port = consolePort, let url = URL(string: "https://127.0.0.1:\(port)\(path)") else { return nil }
-        var request = URLRequest(url: url, timeoutInterval: 4)
+    /// L'état de l'ordinateur ; `nil` si Admin ne répond pas. Appel bloquant (fil de fond).
+    func state() -> [String: Any]? {
+        guard case .success(let value) = ask("GET", "/api/local/state", timeout: 4) else { return nil }
+        return value as? [String: Any]
+    }
+
+    /// Admin a-t-il un mot de passe ? (`GET /api/session`, sans compte)
+    func configured() -> Bool? {
+        guard case .success(let value) = ask("GET", "/api/session", timeout: 4) else { return nil }
+        return (value as? [String: Any])?["configured"] as? Bool
+    }
+
+    /// Une demande à Admin (`StationView.command`), appel bloquant (fil de
+    /// fond). Un refus donne son message, déjà dans la langue de l'icône.
+    func ask(_ method: String, _ path: String, body: Any? = nil, timeout: TimeInterval = 30) -> Result<Any, Refusal> {
+        guard let port = consolePort, let url = URL(string: "https://127.0.0.1:\(port)\(path)") else { return .failure(Refusal(t("error.noAdmin"))) }
+        var request = URLRequest(url: url, timeoutInterval: timeout)
         request.httpMethod = method
         request.setValue(token, forHTTPHeaderField: "x-kyber-local")
         // Admin refuse sans lui les appels qui changent quelque chose (comme l'icône Windows).
@@ -185,46 +228,21 @@ final class AdminClient: NSObject, URLSessionDelegate {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         let done = DispatchSemaphore(value: 0)
-        var result: [String: Any]?
-        session.dataTask(with: request) { data, response, _ in
-            if let data, (response as? HTTPURLResponse)?.statusCode == 200 {
-                result = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        var result: Result<Any, Refusal> = .failure(Refusal(t("error.noAdmin")))
+        session.dataTask(with: request) { data, response, error in
+            let value = data.flatMap { try? JSONSerialization.jsonObject(with: $0, options: [.fragmentsAllowed]) }
+            if let code = (response as? HTTPURLResponse)?.statusCode {
+                if code < 400 {
+                    result = .success(value ?? NSNull())
+                } else {
+                    result = .failure(Refusal((value as? [String: Any])?["error"] as? String ?? t("error.askFailed", ["error": code])))
+                }
+            } else if let error {
+                result = .failure(Refusal(t("error.askFailed", ["error": error.localizedDescription])))
             }
             done.signal()
         }.resume()
-        _ = done.wait(timeout: .now() + 5)
+        _ = done.wait(timeout: .now() + timeout + 1)
         return result
     }
-}
-
-/// Instantané de la Station pour le menu.
-struct Snapshot {
-    var kyber: ServiceState = .missing
-    var admin: ServiceState = .missing
-    var state: [String: Any]?
-    var startWithMac = false
-    var permissions = PermissionState(screen: false, accessibility: false, microphone: "undetermined")
-
-    var live: [String: Any]? { (state?["activity"] as? [String: Any])?["live"] as? [String: Any] }
-    var last: [String: Any]? { (state?["activity"] as? [String: Any])?["last"] as? [String: Any] }
-    var update: String? { state?["update_available"] as? String }
-    var version: String { state?["version"] as? String ?? (readRecord()?["version"] as? String ?? "") }
-    var requests: Int { state?["pair_requests_count"] as? Int ?? 0 }
-    var sharing: Bool { state?["share"] is [String: Any] }
-    var lend: [String: Any]? { state?["lend"] as? [String: Any] }
-    var lent: Bool {
-        guard let lend, lend["borrower"] is [String: Any] else { return false }
-        return ["preparing", "lent", "ending"].contains(lend["state"] as? String ?? "")
-    }
-    var borrower: String { ((lend?["borrower"] as? [String: Any])?["name"] as? String) ?? "" }
-    var lendUntil: Double? { (lend?["borrower"] as? [String: Any])?["until"] as? Double }
-    /// Fin annoncée (préavis de reprise ou fin prévue), en secondes Unix.
-    var lendNotice: Double? { (lend?["notice"] as? [String: Any])?["at"] as? Double }
-    /// Demandes d'accès d'un appareil (`id`, `name`).
-    var pairRequests: [[String: Any]] { state?["pair_requests"] as? [[String: Any]] ?? [] }
-    /// Les personnes qui ont Admin ouvert à distance, par KyberNow Share.
-    var remoteAdmin: [String] { state?["remote_admin_sessions"] as? [String] ?? [] }
-    /// Demandes d'emprunt en attente (`id`, `name`, `steam`).
-    var lendRequests: [[String: Any]] { lend?["requests"] as? [[String: Any]] ?? [] }
-    var inSession: Bool { live != nil || (state?["session"] as? Bool ?? false) }
 }

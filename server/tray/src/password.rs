@@ -60,7 +60,7 @@ pub fn elevated_main(handoff: Option<&str>) -> i32 {
     match run(handoff) {
         Ok(()) => 0,
         Err(e) => {
-            crate::app::alert(&format!("{e:#}"));
+            crate::os::alert(&format!("{e:#}"));
             FAILED as i32
         }
     }
