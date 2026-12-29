@@ -76,13 +76,15 @@ Everything that lets someone else onto your computer. Name chosen on 26/10/2026;
 - **Lending the computer** (released in 0.9.0, contract: [docs/pret.en.md](docs/pret.en.md)), next: waking a sleeping computer for a friend away from your home; controllers and touchscreen plugged into the PC blocked during a loan; windows of apps run as administrator.
 - **Lead**: lending the computer while you use it, through a virtual machine that shares the graphics card (Hyper-V); needs Windows Pro and a second licence, runs into anti-cheat, encoder to be checked.
 
-## Sony controllers in “Faithful” mode
+## The whole DualSense ([docs/dualsense.en.md](docs/dualsense.en.md))
 
-The computer sees a DualShock 4 (ViGEmBus driver): buttons, sticks, triggers and rumble go through; the touchpad is only a button.
+Written for the Mac and Linux Stations, and on Windows' virtual DualShock 4: gyroscope, touchpad, battery, light, and adaptive triggers outside Windows. **Never tried with a real controller nor in a game.**
 
-- **Light bar**: send back to the app the colour the game gives the virtual DualShock 4 (the driver already receives it), to light the real controller.
-- **Gyroscope and touchpad**: extend Kyber's controller protocol (patches on the apps' side and the Station's side, to offer to Kyber) and the virtual DualShock 4's extended report, then each app.
-- No adaptive triggers: Windows does not see a DualSense, and no free driver creates a virtual one.
+- **Tests**: the page's “Still to try” list.
+- **Windows**: a real DualSense needs a driver; way to be chosen.
+- **HD haptics and speaker**: with that driver; the format is ready.
+- **Browser**: WebHID in Chrome and Edge.
+- **“Controller seen by games” setting** in each app, instead of “Xbox 360” and “Faithful”.
 
 ## Publishing, CI, website, brand
 

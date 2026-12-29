@@ -142,6 +142,13 @@ test("démarrage, stèle et polices à jour", () => {
   for (const [f, h] of Object.entries(p.images)) assert.equal(sha(join(PRODUITS, "polices", f)), h, f);
 });
 
+test("sons de l'interface à jour", () => {
+  const d = join(PRODUITS, "sons"), e = JSON.parse(readFileSync(join(d, "empreintes.json"), "utf8")), sha = (f) => createHash("sha256").update(readFileSync(f)).digest("hex").slice(0, 16);
+  for (const [f, h] of Object.entries(e.entrees)) assert.equal(sha(join(V3, "sons", f)), h, `${f} : relancer python3 brand/v3/sons/sons.py`);
+  assert.equal(Object.keys(e.sons).length, 16);
+  for (const [f, h] of Object.entries(e.sons)) assert.equal(sha(join(d, f)), h, f);
+});
+
 test("catalogues des écrans à jour, mêmes clés et mêmes variables, espaces fines", () => {
   assert.deepEqual(ecartsTextes(), []);
   const plat = (o, p = "") => Object.entries(o).flatMap(([k, v]) => (typeof v === "string" ? [[p + k, v]] : plat(v, p + k + ".")));

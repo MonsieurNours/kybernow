@@ -23,6 +23,8 @@ final class HostImagery: ObservableObject {
 
     @Published private(set) var pictures: [UUID: Picture] = [:]
     private var lastFetch: [UUID: Date] = [:]
+    /// Les images réduites pour les vignettes (iPhone, iPad), tant que l'image n'a pas changé.
+    var small: [UUID: (date: Date, image: CGImage)] = [:]
     private let folder: URL
 
     init() {
@@ -41,6 +43,10 @@ final class HostImagery: ObservableObject {
 
     /// Date de l'image de cet ordinateur (Top Shelf : republié quand elle change).
     func date(_ id: UUID) -> Date? { pictures[id]?.date }
+
+    #if DEBUG
+    func setPicture(_ p: Picture, for id: UUID) { pictures[id] = p }
+    #endif
 
     func file(_ id: UUID) -> String? {
         guard let p = pictures[id] else { return nil }

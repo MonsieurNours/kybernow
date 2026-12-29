@@ -6,9 +6,13 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 
 ## Next version
 
+- **Sound is there from the start, in every session.** It was sometimes missing from beginning to end, until you reconnected. Updating either the app or the Station is enough.
+- **iPhone and iPad: a new home, with your games and apps.** Swipe from one computer to the next; under the one you pick, the game you left off, your favourites and the last ones opened. One tap opens the session and starts it; if the computer is asleep, the app wakes it first. Connecting shows its three steps, and a failure says why and what to do. Light or dark, like your device. For the games, update the Station too.
 - **PlayStation account: a more discreet log.** When the network dropped while signing in to Sony, the app's log could keep a temporary sign-in token. It now only records the kind of failure.
 - **Windows: your games and apps on the home screen.** Under each computer, the one you just left, your favourites, then the last ones you opened. One click opens the session and launches the title. Is the computer off? The app wakes it, and the title opens once it answers. “See all” gives the whole list, with a search. Update the Station too.
 - **Windows: every setting, sorted by place.** This device on one side, the computer on the other: picture, sound, controls, games and apps, sharing, lending, videos, its Station's update. Diagrams show what each choice changes. Ctrl + K finds a computer, a game or a setting. Away from home too: if the computer allows it, its Station updates from afar. The app follows the Windows theme, or the one you choose.
+- **Windows: adding, joining and lending all happen in the window.** One page at a time, beside the block, which lights up as you move on. A changed password, a reinstalled Station, another network: the page says what is going on and fixes it right there. During a loan you see the time left, at your place and at your friend's.
+- **Windows: your PlayStation consoles have their own page.** A stele instead of the block, the account for the game next to “Play”, and settings in four sections with the controller drawn: click a key to change it.
 - **Windows: the controller opens the session bar.** Hold L1 + R1 + Start + Select: the d-pad moves from one control to the next, A picks, B goes up a level, and the game receives nothing while the bar is open. When the network slows down or the connection drops, the app says so without taking over what you are doing elsewhere.
 - **A forgotten session closes by itself, if you want it to.** In Admin, “Inactive sessions”: never (the default), 15, 30 or 60 minutes. Two minutes before, a notice asks whether you're still there, and any gesture is enough to stay. An inactive guest leaves on their own, an inactive loan gives the computer back, a recording in progress holds back the end. The notice is in the web client and the Windows app; an app that can't warn yet is never cut off.
 - **Remote Admin: adding a key asks for the Admin password, then a confirmation.** The key added from your phone shows up in Admin, with the device and the time, and works once confirmed on site. The ones you already have don't change.
@@ -20,6 +24,7 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 - **Statistics: the computer's times and the latency show again** when they stayed empty (“0% of frames”).
 - **Android: a “Controller” line in Statistics** shows the time the device adds to your commands.
 - **Linux Station: the mouse wheel and two-finger scrolling respond.** On recent systems, Fedora 45 first among them, nothing scrolled, from any device. The touchpad now scrolls smoothly instead of jumping notch by notch. Updating the Station is enough.
+- **Linux Station: a PlayStation controller's buttons are right in more games.** In some, cross came as square. Just update the Station.
 - **Linux Station: clicks land where you aim, with their key.** A quick click or tap could go to the pointer's previous place, and Ctrl + click arrive as a plain click. Updating the Station is enough.
 - **A click no longer goes to the old place when the network struggles.** In every app, the pointer's last position now goes along with the click. Updating the app is enough.
 - **Web client: one wheel notch makes a real notch.** In Chrome and Edge on Windows, it took six to make five on the computer.
@@ -29,6 +34,7 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 - **Linux: “Send the log” without an e-mail app.** The app now offers “Download the log”: you choose where to save it, and the place stays on screen. A log already saved is no longer replaced. A contribution from e4glenight.
 - **Android: the picture reaches more devices**, TV boxes, phones and tablets. On some operators' boxes (Bbox 4K, Freebox Player), the sound came through but never the picture, and the session ended up stopping. When the device's decoder shows nothing, the app now tries other ways of opening it, then H.264, then decoding with the processor, and remembers for a while what works. These boxes are still to be tried: tell us what you see.
 - **Android and Android TV: a clear reason when the picture doesn't come.** If nothing works, the app says which format to try, and the Station is no longer restarted when it is the device that can't show the picture. A console game also ends with its reason, instead of a black screen.
+- **A withdrawn access is cut faster, everywhere.** Device removed or blocked, “Access away from home” turned off, relay changed: whatever goes through the relay closes at once, even if the computer's engine doesn't answer. A session asked to end is cut after 20 seconds if the app doesn't do it. Updating the Station is enough.
 
 ## 0.13.5
 

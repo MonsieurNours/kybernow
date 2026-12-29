@@ -3601,6 +3601,22 @@
         }
       }
     },
+    "Adapter l'écran" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Match the display"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adapter l’écran"
+          }
+        }
+      }
+    },
     "Admin s'ouvre dans votre navigateur et demande son mot de passe. Le navigateur peut signaler le certificat : la Station signe elle-même sa connexion, c'est normal." : {
       "localizations" : {
         "en" : {
@@ -6038,7 +6054,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The update will end its session."
+            "value" : "The update will cut its session off."
           }
         },
         "fr" : {
@@ -7750,7 +7766,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Restarting the Station will end its session."
+            "value" : "Restarting the Station will cut its session off."
           }
         },
         "fr" : {
@@ -8845,6 +8861,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Suivant"
+          }
+        }
+      }
+    },
+    "Sur cet ordinateur, changer de taille prend quelques secondes. L'app vous le propose, sans rien changer seule." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On this computer, changing the size takes a few seconds. The app offers it and never changes it on its own."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur cet ordinateur, changer de taille prend quelques secondes. L’app vous le propose, sans rien changer seule."
           }
         }
       }
@@ -12113,6 +12145,70 @@
         }
       }
     },
+    "%@ en ligne" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ online"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ en ligne"
+          }
+        }
+      }
+    },
+    "%@ hors ligne" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ offline"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hors ligne"
+          }
+        }
+      }
+    },
+    "Un ordinateur autour de vous" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One computer near you"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un ordinateur autour de vous"
+          }
+        }
+      }
+    },
+    "%@ ordinateurs autour de vous" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ computers near you"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ordinateurs autour de vous"
+          }
+        }
+      }
+    },
     "Elle sert de fond à cette console sur l’accueil, et reste sur cet appareil." : {
       "localizations" : {
         "en" : {
@@ -12125,6 +12221,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Elle sert de fond à cette console sur l’accueil, et reste sur cet appareil."
+          }
+        }
+      }
+    },
+    "KyberNow Link est déjà ouverte depuis Applications. Quittez-la, puis recommencez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Link is already open from Applications. Quit it, then try again."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Link est déjà ouverte depuis Applications. Quittez-la, puis recommencez."
+          }
+        }
+      }
+    },
+    "Applications contient déjà une version plus récente, la %@. Ouvrez-la à la place de celle-ci." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applications already contains a newer version, %@. Open that one instead."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applications contient déjà une version plus récente, la %@. Ouvrez-la à la place de celle-ci."
           }
         }
       }

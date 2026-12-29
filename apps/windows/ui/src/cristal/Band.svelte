@@ -7,26 +7,19 @@
 
   export type BandAction = { label: string; run: () => void; main?: boolean; disabled?: boolean }
 
-  let { icon, title, text = '', actions = [], link, state = '' }: { icon: IconName | 'arrow'; title: string; text?: string; actions?: BandAction[]; /** À la suite du texte. */ link?: BandAction; state?: '' | 'busy' | 'failed' } = $props()
+  let { icon, title, text = '', actions = [], state = '' }: { icon: IconName | 'arrow'; title: string; text?: string; actions?: BandAction[]; state?: '' | 'busy' | 'failed' } = $props()
 </script>
 
 <section class="band {state}" role="status">
   {#if icon === 'arrow'}<i class="flag" aria-hidden="true"></i>{:else}<Icon name={icon} />{/if}
   <div>
     <b>{title}</b>
-    {#if text}<small>{text}{#if link}<button type="button" onclick={link.run}>{link.label}</button>{/if}</small>{/if}
+    {#if text}<small>{text}</small>{/if}
   </div>
   {#each actions as a (a.label)}<Button size="small" kind={a.main ? 'outline' : 'bare'} disabled={a.disabled} onclick={a.run}>{a.label}</Button>{/each}
 </section>
 
 <style>
-  small button {
-    margin-left: 0.5em;
-    font-weight: 600;
-    color: var(--kn-accent);
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
   .band {
     display: flex;
     align-items: center;

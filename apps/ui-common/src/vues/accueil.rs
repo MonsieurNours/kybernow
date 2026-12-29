@@ -36,7 +36,7 @@ impl State {
     pub fn dark(&self) -> bool {
         matches!(self, State::Offline | State::Waking(_) | State::Silent(_))
     }
-    fn dot(&self) -> &'static str {
+    pub(super) fn dot(&self) -> &'static str {
         match self {
             State::Offline | State::Searching => "eteint",
             State::Waking(_) | State::Working(_) => "veille",
@@ -170,6 +170,8 @@ pub struct Home {
     pub card: bool,
     /// La variante de l'accueil dessinée avec les bandeaux et les avis : sans recherche, sans étoiles. Pour la vitrine.
     pub plain: bool,
+    /// KyberNow Link OS : l'appareil entier se règle d'ici.
+    pub os: bool,
     /// Ce qui ne va pas et que l'on peut régler, sous le nom.
     pub problem: Option<String>,
     pub banner: Option<Banner>,
@@ -435,7 +437,7 @@ fn tv_top(f: &str, h: &Home) -> Html {
         when(!h.plain, || one("join", "code", tx("link.tv.home.join"))),
         h.update.as_ref().map(|v| item("appmaj", html!("{}{}", picto("update"), txv("link.start.update.versionAvailable", &[("v", v)])), "ac", f)),
         when(has(Fonction::EcranEnPlus) && !h.plain, || one("ecran", "ecranplus", tx("link.titles.useAsDisplay.court"))),
-        one("settings", "reglages", tx(if h.plain { "link.home.settings" } else { "link.tv.home.settings" })),
+        one("settings", "reglages", tx(if h.os { "linkos.legend.boxSettings" } else if h.plain { "link.home.settings" } else { "link.tv.home.settings" })),
         when(h.plain, || one("compte", "accounts", if h.account.is_empty() { tx("link.home.connectAccount") } else { &h.account }))
     )
 }
@@ -479,7 +481,7 @@ pub fn tv(h: &Home, hints: Html) -> Html {
         tv_top(f, h),
         state_row(h, "t-etat"),
         if nobody { tx("link.start.emptyHome.findYourComputers") } else { &c.name },
-        if nobody { Some(html!("<p class=\"d2\">{}</p>", tx("link.start.emptyHome.withAKybernowAccountYour"))) } else { said.clone().or_else(|| problem(h, true)) },
+        if nobody { Some(html!("<p class=\"d2\">{}</p>", tx("link.start.emptyHome.withAKybernowAccountYour"))) } else { said.clone().or_else(|| problem(h, true)).or_else(|| (h.role == Role::Host && !c.display.is_empty() && matches!(c.state, State::Known(_) | State::Trouble(_))).then(|| html!("<p class=\"d2\">{}</p>", c.display))) },
         main,
         second,
         when(said.is_none() && !nobody && (h.commands.is_empty() || h.keeps_profiles), || html!("<div class=\"t-prof\" role=\"group\">{}</div>", profiles)),
