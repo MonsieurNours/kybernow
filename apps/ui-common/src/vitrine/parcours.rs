@@ -79,6 +79,9 @@ fn form(s: &Show, v: View, state: &str) -> Form {
 /// `qPar.ajouter.poser('ordi','a1')`
 pub fn pose(s: &mut Show, call: &str) -> Result<(), String> {
     let state = call.rsplit('\'').nth(1).unwrap_or("").to_string();
+    if matches!(state.as_str(), "h" | "s1" | "s2" | "s3") || state.starts_with('m') {
+        return home(s, &state);
+    }
     let v = view(match state.as_str() { "j5" | "j6" => "j1", "c2" | "c3" => "c1", "r2" | "r3" => "r1", s => s }).ok_or(format!("vue pas encore dans la vitrine : {state}"))?;
     let mut f = form(s, v, &state);
     if matches!(v, View::A1 | View::B3) {
@@ -95,6 +98,91 @@ pub fn pose(s: &mut Show, call: &str) -> Result<(), String> {
         // La maquette ouvre cette partie au clavier : sa première commande est choisie.
         let n = s.win.find(".q-ui button:not([disabled])");
         if n != crate::cristal::NONE { s.win.set_focus(n, true) }
+        s.frame(false);
+    }
+    Ok(())
+}
+
+/// L'accueil et ce qui s'y ajoute : bandeaux, carte du compte, avis (`maison()` de `parcours.js`).
+fn home(s: &mut Show, state: &str) -> Result<(), String> {
+    use crate::appli::{Titles, Ui};
+    use crate::vues::accueil::{Banner, Command};
+    use crate::vues::avis::{Notice, Row};
+    let pick = |fr: &str, en: &str| if english() { en } else { fr }.to_string();
+    let t = |k: &str| tx(&format!("link.start.{k}")).to_string();
+    let v = |k: &str, n: &[(&str, &str)]| crate::textes::txv(&format!("link.start.{k}"), n);
+    let cmd = |act, label: String, main| Command { act, label, main, ..Command::default() };
+    let desk = s.ui.place == crate::vues::Place::Desk;
+    let mut w = std::mem::take(&mut s.ui.world);
+    (w.plain, w.lists, w.console) = (true, Vec::new(), None);
+    w.machines.retain(|m| m.list == 0);
+    if !desk { w.machines.truncate(1) }
+    w.account = (state.starts_with('m') || state == "h").then(|| ("Camille".to_string(), String::new()));
+    let study = pick("PC du bureau", "Study PC");
+    for m in &mut w.machines {
+        if let Titles::Ready(l) = &mut m.titles {
+            l.truncate(7);
+            l.iter_mut().for_each(|e| e.title.favourite = false);
+        }
+    }
+    for m in w.machines.iter_mut().skip(1).filter(|m| state.starts_with('m') && !m.state.dark()) {
+        m.state = State::Known(format!("{} · {}", tx("link.home.states.online"), t("update.update")));
+    }
+    let later = || cmd("sansban", t("common.later"), false);
+    let go = || cmd("majgo", t("update.update2"), true);
+    let title = || v("update.kybernowStationIsAvailable", &[("v", "0.91")]);
+    let b = |kind, title: String, text: String, acts: Vec<Command>| Some(Banner { kind, title, text, acts });
+    w.machines[0].banner = match state {
+        "m1" | "m3" => b("dispo", title(), t("update.aboutAMinute"), vec![go(), later()]),
+        "m2" => b("cours", t("update.updatingTheStation"), v("update.willBeBackInAbout", &[("n", &study)]), Vec::new()),
+        "m4" => b("echec", t("update.theUpdateDidntGoThrough"), v("update.stillWorksWithThePrevious", &[("n", &study)]), vec![cmd("majgo", t("common.tryAgain"), true), cmd("admin", t("update.openAdmin"), false)]),
+        "m5" => b("inst", title(), t("update.itInstallsOnTheComputer"), vec![later()]),
+        "m6" => b("loin", title(), t("update.itCantBeInstalledWhile"), vec![later()]),
+        "s2" => b("apres", t(if desk { "accountHint.findItAwayFromHomeAnd" } else { "accountHint.findItAwayFromHome" }), String::new(), vec![cmd("compte", t("account.connectAnAccount"), true), later()]),
+        _ => None,
+    };
+    match state {
+        "m2" => w.machines[0].state = State::Working(t("update.updatingTheStation")),
+        "m6" => w.machines[0].state = State::Away,
+        "m8" => w.update = Some("0.91".into()),
+        "s1" => w.card = true,
+        _ => {}
+    }
+    let notice = match state {
+        "m3" => Some(Notice::Busy { title: pick("iPhone de Camille est connecté", "Camille’s iPhone is connected") }),
+        "m8" => Some(Notice::Update { version: "0.91".into(), text: t("update.itInstallsInOneClick"), news: ["addingAComputerTakesA", "aFailedConnectionSaysWhy", "theTvConnectsToYour"].map(|k| t(&format!("update.{k}"))).to_vec() }),
+        "s3" => Some(Notice::Away { name: pick("Mac de l’atelier", "Workshop Mac") }),
+        "m7" => {
+            let all = crate::vitrine::world(s.data, english(), crate::vues::Place::Desk).machines;
+            let of = |id: &str| all.iter().find(|m| m.id == id).map(|m| Computer { id: m.id.clone(), name: m.name.clone(), state: m.state.clone(), picture: m.thumb.clone(), tint: m.tint, ..Computer::default() }).unwrap_or_default();
+            Some(Notice::Stations {
+                title: t("update.yourStationsHaveAnUpdate"),
+                text: v("update.kybernowLinkIsNowUpdate", &[("v", "0.91")]),
+                version: "0.91".into(),
+                rows: vec![(of("main"), Row::Ready), (of("studio"), Row::Ready), (of("attic"), Row::Said(t("update.offlineToDoLater")))],
+                main: Some(t("update.updateAll")),
+                later: t("common.later"),
+            })
+        }
+        _ => None,
+    };
+    let (size, dark, place) = (s.ui.size, s.ui.dark, s.ui.place);
+    let k = s.win.screen().k;
+    let mut ui = Ui::starting_at(place, size, w, 0);
+    ui.dark = dark;
+    ui.block.set_dark(dark);
+    ui.resize(size, k);
+    ui.set_keyboard(!desk);
+    ui.at(s.now);
+    if !desk { ui.block.set_place(crate::appli::bloc::home(place, size, false)); }
+    s.ui = ui;
+    s.slab = s.gl.slab();
+    s.win.reset();
+    s.frame(false);
+    if notice.is_some() {
+        let mut w = s.ui.world.clone();
+        w.notice = notice;
+        s.ui.set_world(w);
         s.frame(false);
     }
     Ok(())

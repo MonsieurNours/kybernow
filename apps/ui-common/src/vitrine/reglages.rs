@@ -11,6 +11,7 @@ use crate::vues::accueil::State;
 use crate::autotest::{Step, StepState};
 use crate::vues::manettes::{Model, Pad, Sheet, Touch};
 use crate::vues::reglages::*;
+use crate::vues::reglages_salon::Handheld;
 use crate::vues::reglages_tele::Log;
 use crate::vues::{Place, Tint};
 
@@ -61,7 +62,7 @@ fn scale(w: u32, h: u32, hz: u32) -> f64 {
     ((w as f64 * h as f64 * hz as f64) / (3840.0 * 2160.0 * 60.0)).powf(0.75).clamp(0.4, 3.0)
 }
 fn screen_of(p: Place) -> (u32, u32, u32) {
-    if p == Place::Desk { (2560, 1440, 120) } else { (3840, 2160, 60) }
+    match p { Place::Desk => (2560, 1440, 120), Place::Tv => (3840, 2160, 60), Place::Deck => (1280, 800, 90) }
 }
 const CODECS: [Codec; 4] = [Codec::Hevc, Codec::H264, Codec::Av1, Codec::PyroWave];
 
@@ -201,7 +202,16 @@ fn sheet(m: &Machine, all: &[Machine], data: &serde_json::Value, place: Place) -
         section("videos", "recordings", Pc, vec![Row::switch("enreg", true), Row::choice("gardervid", 1), Row::action("dossier")]),
         section("maj", "update", Pc, vec![Row::action("version"), Row::choice("canal", 0), Row::action("relance")]),
     ];
-    let sections = if tv { tv_sections(windows, &wakers_of(&up)) } else { sections };
+    let mut sections = if tv { tv_sections(windows, &wakers_of(&up)) } else { sections };
+    if place == Place::Deck {
+        // Une console a aussi un micro, un pavé et un écran tactile ; chaque rubrique dit où elle en est.
+        let mut add = |k: &str, r: Row| if let Some(s) = sections.iter_mut().find(|s| s.key == k) { s.rows.push(r) };
+        add("son", Row::switch("micro", false));
+        add("commandes", Row::choice("souris", 0));
+        for (k, t) in [("image", pick("1280 × 800 à 90 Hz", "1280 × 800 at 90 Hz")), ("son", "Auto".into()), ("commandes", pick("Manette Auto", "Controller Auto")), ("connexion", pick("Directe, en Wi-Fi", "Direct, over Wi-Fi")), ("veille", pick("Réveil par le réseau", "Wake over the network"))] {
+            if let Some(s) = sections.iter_mut().find(|s| s.key == k) { s.told = Some(t) }
+        }
+    }
     let devices = data["appareils"].as_array().unwrap();
     let launch = |i: usize, app: usize| { let d = &devices[i]; Launch { kind: d["id"].as_str().unwrap().into(), name: d["name"].as_str().unwrap().into(), app, other: None, close: true, not_desktop: true } };
     let mut found: Vec<_> = m.entries().to_vec();
@@ -293,6 +303,13 @@ fn fresh(id: &str, place: Place) -> Room {
 pub(super) fn fill(w: &mut World, data: &serde_json::Value, place: Place) {
     w.sheets = w.machines.iter().map(|m| { let mut s = sheet(m, &w.machines, data, place); work_out(&mut s, &fresh(&m.id, place), place != Place::Desk); (m.id.clone(), s) }).collect();
     w.app = own(place);
+    if place == Place::Deck {
+        // La maquette part de « Standard », sans compter ce que l'écran et l'ordinateur savent faire.
+        for (_, s) in &mut w.sheets { if let Some(r) = s.row_mut("couleurs") { r.set(0) } }
+        w.app.device_inline = pick("la console", "the console");
+        w.app.device = w.app.device_inline.clone();
+        w.handheld = Handheld { resume: true, account: Some(("Camille".into(), "camille@exemple.org".into())), version: "0.90".into(), flatpak: true, ..Handheld::default() };
+    }
 }
 
 /// La scène des maquettes s'ouvre sur sa page.
@@ -535,6 +552,13 @@ pub(super) fn pads(s: &mut Show, k: &str) {
         "g-hf" => b.lights = [60, 52, 42, 48],
         "g-usee" => b.drift = Some(14),
         _ => {}
+    }
+    // La maquette fait tourner le stick gauche tant qu'aucune manette n'est là ; voici l'instant qu'elle photographie.
+    if matches!(k, "" | "g-quatre" | "g-xbox" | "g-liste") {
+        for i in 0..46 {
+            let t = (1.586 - (45 - i) as f32 / 60.0) * 2.1;
+            s.ui.touched(Touch { sticks: [t.sin() * 0.92, t.cos() * 0.92, 0.0, 0.0], ..Touch::default() });
+        }
     }
     if k == "g-usee" { s.ui.touched(Touch { sticks: [0.135, -0.05, 0.0, 0.0], ..Touch::default() }) }
     if matches!(k, "g-auto" | "g-autos") {

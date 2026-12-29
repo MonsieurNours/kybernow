@@ -1,0 +1,127 @@
+//! Le bloc éteint de KyberNow Link OS, et son trait qui avance : l'image du démarrage (Plymouth), du premier réglage et de
+//! l'essai d'une version. Une seule fonction la dessine, pour que rien ne bouge quand l'app prend la suite du système.
+
+use crate::images::brand;
+use tiny_skia::{FilterQuality, Pixmap, PixmapPaint, Transform};
+
+/// Ce que le bloc demande autour de lui pour sa lueur, en parts de son côté.
+pub const AROUND: f32 = 0.1;
+
+/// La moitié de plâtre, en parts du côté (`SIL_G` des maquettes).
+const PLASTER: [(f32, f32); 24] = [(0.010, 0.915), (0.010, 0.110), (0.011, 0.101), (0.015, 0.086), (0.020, 0.073), (0.027, 0.059), (0.048, 0.036), (0.058, 0.029), (0.071, 0.023), (0.082, 0.019), (0.097, 0.016), (0.228, 0.014), (0.605, 0.012), (0.897, 0.012), (0.915, 0.014), (0.928, 0.016), (0.941, 0.019), (0.961, 0.026), (0.963, 0.029), (0.033, 0.966), (0.031, 0.965), (0.025, 0.956), (0.019, 0.945), (0.015, 0.934)];
+
+/// La moitié de cristal (`SIL_D`).
+const CRYSTAL: [(f32, f32); 21] = [(0.966, 0.034), (0.976, 0.053), (0.981, 0.066), (0.984, 0.076), (0.988, 0.090), (0.990, 0.143), (0.991, 0.750), (0.991, 0.897), (0.990, 0.911), (0.988, 0.925), (0.980, 0.942), (0.974, 0.952), (0.956, 0.971), (0.938, 0.981), (0.928, 0.983), (0.877, 0.984), (0.269, 0.983), (0.088, 0.981), (0.053, 0.977), (0.042, 0.973), (0.038, 0.970)];
+
+fn outline(l: &[(f32, f32)], side: f32, pad: f32, k: f32) -> Option<tiny_skia::Path> {
+    let mut b = tiny_skia::PathBuilder::new();
+    for (i, (x, y)) in l.iter().enumerate() {
+        let at = |v: f32| pad + (0.5 + (v - 0.5) * k) * side;
+        if i == 0 { b.move_to(at(*x), at(*y)) } else { b.line_to(at(*x), at(*y)) }
+    }
+    b.close();
+    b.finish()
+}
+
+/// L'épaisseur du bloc, derrière ses deux faces : elle ne se voit qu'à la coupe.
+fn sides(o: &mut Pixmap, side: f32, pad: f32) {
+    use tiny_skia::{Color, FillRule, GradientStop, LinearGradient, Paint, Point, Shader, SpreadMode};
+    let c = Color::from_rgba8;
+    for i in (1..=6).rev() {
+        let k = 3.4 / (3.4 + 0.026 * i as f32);
+        let grey = LinearGradient::new(Point::from_xy(0.0, pad), Point::from_xy(0.0, pad + side), vec![GradientStop::new(0.0, c(174, 180, 187, 255)), GradientStop::new(1.0, c(111, 118, 126, 255))], SpreadMode::Pad, Transform::identity());
+        for (l, shader) in [(&PLASTER[..], grey.unwrap_or(Shader::SolidColor(Color::BLACK))), (&CRYSTAL[..], Shader::SolidColor(c(42, 26, 114, 255)))] {
+            if let Some(p) = outline(l, side, pad, k) { o.fill_path(&p, &Paint { shader, anti_alias: true, ..Paint::default() }, FillRule::Winding, Transform::identity(), None) }
+        }
+    }
+}
+
+/// L'intégrale de la courbe en cloche, de −∞ à `x` écarts.
+fn bell(x: f32) -> f32 {
+    let t = 1.0 / (1.0 + 0.231_641_9 * x.abs());
+    let d = 0.398_942_3 * (-x * x / 2.0).exp();
+    let p = d * t * (0.319_381_53 + t * (-0.356_563_78 + t * (1.781_477_9 + t * (-1.821_256 + t * 1.330_274_4))));
+    if x > 0.0 { 1.0 - p } else { p }
+}
+
+/// Ce que couvre un trait flou : de `a` à `b`, flouté de `s`.
+fn cover(x: f32, a: f32, b: f32, s: f32) -> f32 {
+    if s <= 0.0 { ((x + 0.5).min(b) - (x - 0.5).max(a)).max(0.0) } else { bell((b - x) / s) - bell((a - x) / s) }
+}
+
+/// Le bloc de côté `side`, en pixels, sur fond transparent, au milieu d'une image plus grande de [`AROUND`] de chaque bord.
+/// `beam` : de 0 à 1, ce que le trait a déjà parcouru.
+pub fn picture(side: f32, beam: f32) -> Option<Pixmap> {
+    let pad = (side * AROUND).ceil();
+    let size = (side + 2.0 * pad).ceil() as u32;
+    let mut o = Pixmap::new(size, size)?;
+    let lay = |o: &mut Pixmap, name: &str, light: f32| -> Option<()> {
+        let mut p = brand(name)?;
+        for c in p.pixels_mut() {
+            let v = |x: u8| (x as f32 * light) as u8;
+            *c = tiny_skia::PremultipliedColorU8::from_rgba(v(c.red()), v(c.green()), v(c.blue()), c.alpha())?;
+        }
+        // Divisée par deux tant qu'elle est bien trop grande : rien ne scintille.
+        while p.width() as f32 >= side * 2.0 {
+            let mut h = Pixmap::new(p.width() / 2, p.height() / 2)?;
+            h.draw_pixmap(0, 0, p.as_ref(), &PixmapPaint { quality: FilterQuality::Bilinear, ..PixmapPaint::default() }, Transform::from_scale(0.5, 0.5), None);
+            p = h;
+        }
+        let k = side / p.width() as f32;
+        o.draw_pixmap(0, 0, p.as_ref(), &PixmapPaint { quality: FilterQuality::Bicubic, ..PixmapPaint::default() }, Transform::from_scale(k, k).post_translate(pad, pad), None);
+        Some(())
+    };
+    sides(&mut o, side, pad);
+    lay(&mut o, "g-nuit", 0.42)?;
+    glow(&mut o, side, pad, beam);
+    lay(&mut o, "d-eteint-nuit", 1.0)?;
+    line(&mut o, side, pad, beam);
+    Some(o)
+}
+
+/// La lueur du trait sur le plâtre.
+fn glow(o: &mut Pixmap, side: f32, pad: f32, beam: f32) {
+    if beam <= 0.0 { return }
+    let Some(path) = outline(&PLASTER, side, pad, 1.0) else { return };
+    let c = |r, g, b, a: f32| tiny_skia::Color::from_rgba8(r, g, b, (a * beam * 0.5 * 255.0) as u8);
+    let stop = |at, c| tiny_skia::GradientStop::new(at, c);
+    let Some(shader) = tiny_skia::LinearGradient::new(
+        tiny_skia::Point::from_xy(pad, pad),
+        tiny_skia::Point::from_xy(pad + side, pad + side),
+        vec![stop(0.35, c(128, 92, 255, 0.0)), stop(0.42, c(128, 92, 255, 0.13)), stop(0.486, c(140, 100, 255, 0.5)), stop(0.5, c(196, 172, 255, 0.86))],
+        tiny_skia::SpreadMode::Pad,
+        Transform::identity(),
+    ) else { return };
+    o.fill_path(&path, &tiny_skia::Paint { shader, anti_alias: true, ..tiny_skia::Paint::default() }, tiny_skia::FillRule::Winding, Transform::identity(), None);
+}
+
+/// Le trait au repos, à peine visible, et la partie parcourue avec ses halos.
+fn line(o: &mut Pixmap, side: f32, pad: f32, beam: f32) {
+    let (x0, y0, long) = (pad + side * 0.0365, pad + side * 0.9677, side * 1.3096);
+    let (sin, cos) = (-45.26f32).to_radians().sin_cos();
+    let (rest, lit) = ((side * 0.0042).max(1.4), (side * 0.0095).max(2.0));
+    // Épaisseur, longueur, flou, couleur, opacité : du dessous au-dessus.
+    let mut l: Vec<(f32, f32, f32, [f32; 3], f32)> = vec![(rest, long, side * 0.003, [154.0, 140.0, 255.0], 0.12), (rest, long, 0.0, [244.0, 241.0, 255.0], 0.12)];
+    if beam > 0.0 {
+        let n = long * beam;
+        l.extend([(lit, n, side * 0.03, [109.0, 91.0, 255.0], 1.0), (lit, n, side * 0.011, [154.0, 140.0, 255.0], 1.0), (lit, n, side * 0.004, [244.0, 241.0, 255.0], 1.0), (lit, n, 0.0, [249.0, 247.0, 255.0], 1.0)]);
+    }
+    let reach = lit / 2.0 + side * 0.09;
+    let w = o.width() as usize;
+    for (i, p) in o.pixels_mut().iter_mut().enumerate() {
+        let (x, y) = ((i % w) as f32 + 0.5 - x0, (i / w) as f32 + 0.5 - y0);
+        let (u, v) = (x * cos + y * sin, y * cos - x * sin - side * 0.0008);
+        if v.abs() > reach { continue }
+        let mut c = [p.red() as f32, p.green() as f32, p.blue() as f32, p.alpha() as f32];
+        for (t, n, s, color, a) in &l {
+            // Le trait parcouru est le trait entier, comprimé dans sa longueur : son halo se resserre avec lui.
+            let s = if *t == lit { s * beam.sqrt() } else { *s };
+            let k = (cover(v, -t / 2.0, t / 2.0, s) * cover(u, 0.0, *n, s)).clamp(0.0, 1.0) * a;
+            for j in 0..3 { c[j] = c[j] * (1.0 - k) + color[j] * k }
+            c[3] = c[3] * (1.0 - k) + 255.0 * k;
+        }
+        let q = |v: f32| (v + 0.5) as u8;
+        let a = q(c[3]);
+        *p = tiny_skia::PremultipliedColorU8::from_rgba(q(c[0]).min(a), q(c[1]).min(a), q(c[2]).min(a), a).unwrap();
+    }
+}

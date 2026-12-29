@@ -414,6 +414,17 @@ impl Activity {
         true
     }
 
+    /// La session de cet appareil se ferme faute d'activité
+    /// (docs/sessions-inactives.md). Faux si une autre l'a remplacée.
+    pub fn end_idle(&self, user: &str, device_id: Option<&str>, minutes: u32) -> bool {
+        let mut s = self.state.lock().unwrap();
+        let Some(live) = s.live.as_mut().filter(|l| Self::is_live(l, user, device_id)) else { return false };
+        live.end_requested = true;
+        let name = live.name.clone();
+        self.push(&mut s, "info", Msg::new("events.idleHost").with("name", name).with("minutes", minutes));
+        true
+    }
+
     /// La console demande la fin de la session d'une app. Faux sans session d'app.
     pub fn request_end(&self) -> bool {
         self.expire();

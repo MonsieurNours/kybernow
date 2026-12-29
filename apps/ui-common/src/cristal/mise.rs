@@ -216,6 +216,9 @@ impl Bx {
     fn new(node: Id, pseudo: Pseudo, style: Rc<Computed>, kind: Kind, parent: usize) -> Bx {
         Bx { node, pseudo, style, kind, kids: Vec::new(), hoisted: Vec::new(), parent, holder: 0, layout: Layout::new(), x: 0.0, y: 0.0, lines: None, nudge: 0.0, inset_top: 0.0, center: false, cache: Cache::new(), grid: taffy::DetailedLayoutInfo::None }
     }
+    fn turned(&self) -> bool {
+        self.style.rotate != 0.0 || self.style.transform.iter().any(|t| matches!(t, style::Transform::Rotate(_)))
+    }
     pub fn w(&self) -> f32 {
         self.layout.size.width
     }
@@ -573,8 +576,7 @@ impl Tree {
             self.boxes[k].holder = i;
             let (x, y) = (x + l.x, y + l.y);
             // Ce qui tourne se pose d'abord sur un pixel : un navigateur ne garde pas la fraction au-delà.
-            let s = &self.boxes[k].style;
-            if s.rotate != 0.0 || s.transform.iter().any(|t| matches!(t, style::Transform::Rotate(_))) { self.place(k, x.round(), y.round()) } else { self.place(k, x, y) }
+            if self.boxes[k].turned() { self.place(k, x.round(), y.round()) } else { self.place(k, x, y) }
         }
     }
 
@@ -599,7 +601,11 @@ impl Tree {
     fn shift(&mut self, i: usize, d: f32) {
         self.boxes[i].y += d;
         let kids: Vec<usize> = self.boxes[i].kids.iter().copied().filter(|k| !matches!(self.boxes[*k].style.lay.position, Position::Absolute | Position::Fixed)).chain(self.boxes[i].hoisted.iter().copied()).collect();
-        for k in kids { self.shift(k, d) }
+        for k in kids {
+            // Ce qui tourne reste sur un pixel.
+            let d = if self.boxes[k].turned() { (self.boxes[i].y + self.boxes[k].layout.location.y).round() - self.boxes[k].y } else { d };
+            self.shift(k, d)
+        }
     }
 
     fn compute(&mut self, node: NodeId, inputs: LayoutInput, ctx: Option<&mut taffy::BlockContext<'_>>) -> LayoutOutput {

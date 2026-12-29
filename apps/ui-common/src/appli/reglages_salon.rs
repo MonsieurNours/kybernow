@@ -1,4 +1,4 @@
-//! Les réglages d'une console portable et d'un boîtier, et le clavier à l'écran. À gauche les rubriques, à droite la page :
+//! Les réglages d'une console portable, et son clavier à l'écran. À gauche les rubriques, à droite la page :
 //! gauche et droite changent une valeur, OK bascule ou agit, Retour revient à la rubrique puis referme.
 
 use super::reglages::{Change, Page, Value};
@@ -8,7 +8,8 @@ use crate::textes::tx;
 use crate::vues::accueil::Layer;
 use crate::vues::manette::{Button, Pad};
 use crate::vues::reglages::{Control, Section};
-use crate::vues::reglages_salon::{Halves, Keys, Room, Sheet, appliance, handheld, keyboard, rows_of};
+use crate::vues::boitier::{Keyboard, keyboard, keys};
+use crate::vues::reglages_salon::{Room, Sheet, handheld, portable};
 
 /// De quoi l'on parle.
 #[derive(Clone, Debug, PartialEq)]
@@ -16,8 +17,6 @@ pub(super) enum About {
     Computer(String),
     /// L'app, sur une console portable.
     App,
-    /// Le boîtier KyberNow Link OS.
-    Box,
 }
 
 #[derive(Clone, Debug)]
@@ -25,7 +24,9 @@ pub(super) struct SalonPages {
     pub about: About,
     room: Room,
     since: f64,
-    turn: Option<(f64, bool, Html)>,
+    turn: Option<(f64, bool)>,
+    /// Toutes les rubriques, et plus seulement celles d'une console.
+    all: bool,
 }
 
 impl SalonPages {
@@ -34,19 +35,11 @@ impl SalonPages {
     }
 }
 
-/// Une question avant d'éteindre ou de redémarrer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Sure {
-    Restart,
-    PowerOff,
-}
-
 impl Ui {
     fn salon_sections(&self) -> Vec<Section> {
         match self.salon.as_ref().map(|p| &p.about) {
-            Some(About::Computer(id)) => self.sheet(id).map_or(Vec::new(), |s| s.sections.clone()),
+            Some(About::Computer(id)) => self.sheet(id).map_or(Vec::new(), |s| portable(s, self.salon.as_ref().is_some_and(|p| p.all))),
             Some(About::App) => handheld(&self.world.handheld),
-            Some(About::Box) => self.world.appliance.as_ref().map_or(Vec::new(), appliance),
             None => Vec::new(),
         }
     }
@@ -54,14 +47,10 @@ impl Ui {
         let (about, section) = match page { Page::Computer(m, s) => (About::Computer(m), s), Page::App(s) => (About::App, s) };
         self.show_salon(about, section)
     }
-    /// Les réglages du boîtier (KyberNow Link OS). Faux : cet appareil n'en est pas un.
-    pub fn open_box(&mut self, section: &str) -> bool {
-        self.world.appliance.is_some() && self.show_salon(About::Box, section)
-    }
     fn show_salon(&mut self, about: About, section: &str) -> bool {
         let before = self.salon.take();
         let (now, computer) = (self.now, if let About::Computer(m) = &about { Some(m.clone()) } else { None });
-        self.salon = Some(SalonPages { about, room: Room::default(), since: now, turn: None });
+        self.salon = Some(SalonPages { about, room: Room::default(), since: now, turn: None, all: false });
         let l = self.salon_sections();
         let Some(first) = l.iter().find(|s| s.key == section).or(l.first()).map(|s| s.key) else { self.salon = before; return false };
         if let Some(m) = &computer { let m = m.clone(); self.select(&m) }
@@ -76,7 +65,6 @@ impl Ui {
 
     fn salon_sheet<T>(&self, l: &[Section], f: impl FnOnce(Sheet) -> T) -> Option<T> {
         let p = self.salon.as_ref()?;
-        let a = self.world.appliance.as_ref();
         let m = self.machine();
         let own = &self.world.app;
         let (title, sub, vars): (String, String, Vec<(&str, &str)>) = match &p.about {
@@ -86,18 +74,16 @@ impl Ui {
                 v
             }),
             About::App => (tx("linkos.handheldSettings.appSettings").into(), format!("KyberNow Link {}", self.world.handheld.version), Vec::new()),
-            About::Box => (tx("linkos.boxSettings.boxSettings").into(), a.map_or(String::new(), |a| format!("{} · KyberNow Link OS {}", a.name, a.version)), Vec::new()),
         };
         let screen = self.sheet(&m.id).map_or((0, 0, 0), |s| s.picture.screen);
         let (w, h, hz) = (screen.0.to_string(), screen.1.to_string(), screen.2.to_string());
         let mut vars = vars;
         vars.extend([("l", w.as_str()), ("h", h.as_str()), ("hz", hz.as_str())]);
-        let none = Halves::None;
-        Some(f(Sheet { title: &title, sub: &sub, sections: l, vars: &vars, room: &p.room, halves: a.map_or(&none, |a| &a.halves), pad: self.pad.unwrap_or(Pad::Deck) }))
+        Some(f(Sheet { title: &title, sub: &sub, sections: l, vars: &vars, room: &p.room, pad: self.pad.unwrap_or(Pad::Deck) }))
     }
     pub(super) fn salon_html(&self) -> Html {
         let l = self.salon_sections();
-        let (since, turn) = self.salon.as_ref().map_or((0.0, None), |p| (p.since, p.turn.clone()));
+        let (since, turn) = self.salon.as_ref().map_or((0.0, None), |p| (p.since, p.turn));
         self.salon_sheet(&l, |s| s.html(since, turn)).unwrap_or_default()
     }
 
@@ -110,9 +96,9 @@ impl Ui {
             let l = self.salon_sections();
             let rank = |k: &str| l.iter().position(|x| x.key == k).unwrap_or(0);
             let back = rank(s) < rank(&p.room.section);
-            let old = self.salon_sheet(&l, |x| x.page()).filter(|_| !self.reduced);
+            let calm = self.reduced;
             let p = self.salon.as_mut().unwrap();
-            p.turn = old.map(|h| (now, back, h));
+            p.turn = (!calm).then_some((now, back));
             p.room.section = s.into();
             self.salon_top = true;
         }
@@ -135,8 +121,6 @@ impl Ui {
         }
         let l = self.salon_sections();
         let Some(r) = l.iter().flat_map(|s| &s.rows).find(|r| r.key == id) else {
-            // Les deux boutons d'une version prête.
-            match id { "majtard" => self.close_settings(), _ => self.salon_ask(id, "") }
             return;
         };
         let key = r.key;
@@ -151,13 +135,26 @@ impl Ui {
                 for _ in 0..n { to = (to + step + n) % n; if r.why_not(to as usize).is_none() { break } }
                 self.salon_set(key, to as usize);
             }
+            // De dix en dix, sauf un débit sous 20.
+            Control::Slider { at, max } => {
+                let by = if key == "debit" && *at < 20 + 5 * (step < 0) as u32 { 5 } else { 10 };
+                let v = (*at as i32 + step * by).clamp(if key == "debit" { 5 } else { 0 }, *max as i32) as usize;
+                self.sound("notch");
+                self.salon_set(key, v);
+            }
             Control::Switch(on) => { let v = !on as usize; self.sound("notch"); self.salon_set(key, v) }
             Control::Action { .. } => {
                 self.sound("notch");
                 match key {
-                    "nom" => { let name = self.world.appliance.as_ref().map_or(String::new(), |a| a.name.clone()); self.open_keys(Keys { what: "nom", title: tx("linkos.place.nameOfTheBox").into(), text: name, reveal: true, most: 24, ..Keys::default() }) }
-                    "redemarrer" => self.ask_sure(Sure::Restart),
-                    "arret" => self.ask_sure(Sure::PowerOff),
+                    // Tout ce que cet ordinateur sait régler, sur la même page.
+                    "plus" => {
+                        let p = self.salon.as_mut().unwrap();
+                        (p.all, p.room) = (true, Room { section: "apps".into(), focus: "r-apps".into() });
+                        let l = self.salon_sections();
+                        if !l.iter().any(|s| s.key == "apps") && let Some(k) = l.first().map(|s| s.key) { self.salon.as_mut().unwrap().room = Room { section: k.into(), focus: format!("r-{k}") } }
+                        self.want = Some(format!("[data-id=\"{}\"]", self.salon.as_ref().unwrap().room.focus));
+                        self.salon_top = true;
+                    }
                     "vers" => { self.say("pad", tx("linkos.handheldSettings.theConsoleOpensItsOwn").into()); self.salon_ask(key, "") }
                     _ => self.salon_ask(key, ""),
                 }
@@ -175,18 +172,9 @@ impl Ui {
     fn salon_set(&mut self, key: &str, v: usize) {
         let computer = self.salon_computer();
         if let Some(r) = computer.as_ref().and_then(|c| self.sheet_mut(c)).and_then(|s| s.row_mut(key)) { r.set(v) }
-        let on = v == 1;
-        let box_ = self.salon.as_ref().is_some_and(|p| p.about == About::Box);
-        match (box_, key, &mut self.world.appliance) {
-            (false, "interface", _) => self.world.handheld.interface = v,
-            (false, "reprise", _) => self.world.handheld.resume = on,
-            (true, "usage", Some(a)) => a.usage = v,
-            (true, "mode", Some(a)) => a.mode = v,
-            (true, "cec", Some(a)) => a.cec = on,
-            (true, "voies", Some(a)) => a.voices = v,
-            (true, "allumage", Some(a)) => a.chime = on,
-            (true, "majauto", Some(a)) => a.automatic = on,
-            (true, "ssh", Some(a)) => a.ssh = on,
+        match key {
+            "interface" => self.world.handheld.interface = v,
+            "reprise" => self.world.handheld.resume = v == 1,
             _ => {}
         }
         self.change(Change::Set { computer, key: key.into(), value: Value::Number(v) });
@@ -216,7 +204,7 @@ impl Ui {
                     self.salon_go(n, win);
                     return true;
                 }
-                if dx != 0 && self.salon_sections().iter().flat_map(|s| &s.rows).any(|r| r.key == id && matches!(r.control, Control::Choice { .. })) {
+                if dx != 0 && self.salon_sections().iter().flat_map(|s| &s.rows).any(|r| r.key == id && matches!(r.control, Control::Choice { .. } | Control::Slider { .. })) {
                     self.salon_act(&id, dx, win);
                     return true;
                 }
@@ -265,54 +253,36 @@ impl Ui {
         }
     }
 
-    // MARK: Une question
-
-    fn ask_sure(&mut self, s: Sure) {
-        self.sure = Some(s);
-        self.open(Kind::Sure, "");
-        self.focus_layer("sureNon");
-    }
-    pub(super) fn sure_layer(&self) -> Layer {
-        use crate::html;
-        use crate::vues::accueil::item_text;
-        let k = |k: &str| tx(&format!("linkos.boxSettings.{k}"));
-        let (title, text, yes, main) = match self.sure { Some(Sure::Restart) | None => ("restartTheBox", "itComesBackByItself", "restart", "pr"), Some(Sure::PowerOff) => ("powerOffTheBox2", "toSwitchItBackOn", "powerOff", "") };
-        Layer { class: "dia".into(), veil: true, body: html!("<h2>{}</h2><p>{}</p><div class=\"sf-bts\">{}{}</div>", k(title), k(text), item_text("sureOui", k(yes), main, &self.layer_focus), item_text("sureNon", k("cancel"), "", &self.layer_focus)) }
-    }
-    pub(super) fn sure_act(&mut self, id: &str) {
-        let s = self.sure;
-        self.close(Kind::Sure);
-        if id == "sureOui" { self.salon_ask(if s == Some(Sure::PowerOff) { "arret" } else { "redemarrer" }, "") }
-    }
-
     // MARK: Le clavier à l'écran
 
-    /// Ouvre le clavier. À la fin, l'app reçoit [`Order::Keys`], sauf pour une recherche, qui s'ouvre d'elle-même.
-    pub fn open_keys(&mut self, k: Keys) {
-        let first = if k.digits { "k-1".to_string() } else { format!("k-{}", rows_of(&k)[0].chars().next().unwrap_or('a')) };
+    /// Ouvre le clavier d'une console portable (un boîtier a le sien : [`Ui::case_keyboard`]). À la fin, l'app reçoit [`Order::Keys`], sauf pour une recherche, qui s'ouvre d'elle-même.
+    pub fn open_keys(&mut self, k: Keyboard) {
+        let first = if k.digits { "k-1".to_string() } else { format!("k-{}", keys(&k)[0].chars().next().unwrap_or('a')) };
         self.keys = Some(k);
         self.open(Kind::Keys, "");
+        // Le foyer quitte le bloc : il se redresse.
+        if self.mode == Mode::Home { self.block.lean_to(0.0, 0.0, false); }
         self.focus_layer(&first);
     }
     /// Chercher un titre, sur une console qui n'a pas de clavier.
     pub fn type_search(&mut self) {
         let query = self.query.clone();
-        self.open_keys(Keys { what: "recherche", title: tx("link.titles.chercher").into(), text: query, reveal: true, most: 80, ..Keys::default() });
+        self.open_keys(Keyboard { what: "recherche", title: tx("link.titles.chercher").into(), text: query, max: 80, ..Keyboard::default() });
     }
     /// Ce qui a été tapé ne convient pas : le clavier reste, l'erreur se lit.
     pub fn keys_failed(&mut self, error: String) {
-        if let Some(k) = &mut self.keys { k.error = Some(error); self.sound("snag") }
+        if let Some(k) = &mut self.keys { (k.help, k.wrong) = (error, true); self.sound("snag") }
     }
     pub(super) fn keys_layer(&self) -> Layer {
         let k = self.keys.clone().unwrap_or_default();
-        keyboard(&Keys { focus: self.layer_focus.clone(), ..k }, self.pad.unwrap_or(Pad::Xbox))
+        Layer { class: if k.digits { "dia kb court" } else { "dia kb" }.into(), veil: true, body: keyboard(&k, self.pad.unwrap_or(Pad::Deck)) }
     }
     fn key_typed(&mut self, c: &str) {
         let Some(k) = &mut self.keys else { return };
-        k.error = None;
+        k.wrong = false;
         if c == "<" { k.text.pop(); } else {
             if k.digits && !c.chars().all(|c| c.is_ascii_digit()) { return }
-            if k.most > 0 && k.text.chars().filter(|c| !c.is_whitespace()).count() >= k.most { return }
+            if k.max > 0 && k.text.chars().filter(|c| !c.is_whitespace()).count() >= k.max { return }
             k.text.push_str(c);
         }
         self.sound("notch");
@@ -325,7 +295,6 @@ impl Ui {
             self.query = k.text;
             return;
         }
-        if k.what == "nom" && !k.text.trim().is_empty() && let Some(a) = &mut self.world.appliance { a.name = k.text.trim().into() }
         self.orders.push(Order::Keys { what: k.what, text: k.text });
     }
     pub(super) fn keys_act(&mut self, id: &str) {
@@ -334,8 +303,8 @@ impl Ui {
             "k_eff" => self.key_typed("<"),
             "k_esp" => self.key_typed(" "),
             "k_maj" => k.upper = !k.upper,
-            "k_num" => k.numbers = !k.numbers,
-            "k_voir" => k.reveal = !k.reveal,
+            "k_num" => k.symbols = !k.symbols,
+            "k_voir" => k.hidden = !k.hidden,
             "k_ok" => self.keys_done(),
             id => if let Some(c) = id.strip_prefix("k-") {
                 // Une majuscule ne vaut que pour une lettre.

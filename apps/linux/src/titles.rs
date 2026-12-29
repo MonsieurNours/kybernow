@@ -4,36 +4,7 @@
 
 use crate::app::{Action, App, ButtonStyle, Online, Row, RowKind, Section, Setting};
 
-/// Un titre, prêt à montrer.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct TitleRow {
-    pub id: String,
-    pub name: String,
-    /// « Steam · Hier, 1 h 20 ».
-    pub detail: String,
-    /// D'où il vient : la clé (`steam`, `app`…) et le mot ; quand il a été ouvert, en mots.
-    pub source: String,
-    pub source_name: String,
-    pub when: String,
-    pub opened: bool,
-    /// Un jeu, sinon une app.
-    pub game: bool,
-    pub favourite: bool,
-    /// Le fichier de sa jaquette ou de son icône ; sans lui, ses initiales sur une des huit teintes.
-    pub image: Option<String>,
-    pub initials: String,
-    pub tone: u8,
-}
-
-/// Ce que la rangée de l'accueil a à montrer pour un ordinateur (`titles::Shelf` du cœur).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Shown {
-    #[default]
-    Hidden,
-    Reading,
-    Empty,
-    Ready,
-}
+pub use kybernow_ui::titles::{Shown, TitleRow};
 
 /// Les rubriques d'un ordinateur qui montre des titres : les siennes, puis eux.
 pub const SECTIONS: [Section; 8] =

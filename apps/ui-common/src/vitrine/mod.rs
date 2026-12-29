@@ -4,11 +4,12 @@
 //! puis les gestes du catalogue (cliquer, choisir, écrire, attendre) sont joués sur le vrai écran, à une horloge simulée.
 //! Une Station et un cœur de démonstration répondent aux demandes de l'app, aux délais des maquettes.
 
+mod boitier;
 mod hors_ecran;
 mod parcours;
 mod reglages;
 
-use crate::appli::{Ask, Entry, Event, Key, Machine, Mode, Order, Titles, Ui, World};
+use crate::appli::{Page, Ask, Entry, Event, Key, Machine, Mode, Order, Titles, Ui, World};
 use crate::cristal::{Screen, Window};
 use crate::textes::{tx, txv};
 use crate::vues::accueil::{Role, State, Title};
@@ -219,6 +220,9 @@ struct Show<'a> {
     /// Les réglages choisis à la main, par ordinateur ; celui que les maquettes choisissent d'avance.
     rooms: Vec<reglages::Room>,
     chosen: Option<&'static str>,
+    /// Un boîtier KyberNow Link OS, et l'image de fin d'une situation qui se déroule.
+    boxed: bool,
+    last: bool,
 }
 
 fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Vec<(Screen, Window)>) -> Result<(), String> {
@@ -232,7 +236,7 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
         None => (t.id.clone(), None),
     };
     let (scene, s) = script(bench, &id)?;
-    let place = match scene.as_str() { "link" | "computer" | "settings" => Place::Desk, "tv" | "tvset" | "manettes" => Place::Tv, "deck" => Place::Deck, "ajouter" | "bienvenue" | "compte" => match id.split('.').nth(1) { Some("ordi") => Place::Desk, Some("tele") => Place::Tv, _ => return Err("autre appareil".into()) }, _ => return Err("pas encore dans la vitrine".into()) };
+    let place = match scene.as_str() { "link" | "computer" | "settings" => Place::Desk, "tv" | "tvset" | "manettes" => Place::Tv, "deck" => Place::Deck, "linkos" => Place::Tv, "ajouter" | "bienvenue" | "compte" => match id.split('.').nth(1) { Some("ordi") => Place::Desk, Some("tele") => Place::Tv, _ => return Err("autre appareil".into()) }, _ => return Err("pas encore dans la vitrine".into()) };
     crate::i18n::force_english(t.english);
     // La console portable se dessine en 1728 × 1080, réduits à son écran.
     let (size, k) = if place == Place::Deck { ((1728.0, 1080.0), t.k * t.size.0 / 1728.0) } else { (t.size, t.k) };
@@ -250,7 +254,7 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
     ui.scale = k as f64;
     ui.block.set_surface(size.0 as f64, size.1 as f64, k as f64);
     let slab = gl.slab();
-    let mut p = Show { ui, win, gl, slab, now: 0.0, replies: Vec::new(), deaf: false, untitled: Vec::new(), titled: false, lost: None, data, place, rooms: Vec::new(), chosen: None };
+    let mut p = Show { ui, win, gl, slab, now: 0.0, replies: Vec::new(), deaf: false, untitled: Vec::new(), titled: false, lost: None, data, place, rooms: Vec::new(), chosen: None, boxed: scene == "linkos", last: id.starts_with("linkos.") && id.ends_with(".fin") };
     if matches!(scene.as_str(), "computer" | "settings" | "tvset" | "manettes") { reglages::open(&mut p, &scene) }
     p.frame(false);
     p.advance(s.arrival);
@@ -432,6 +436,7 @@ impl Show<'_> {
             "scene" => reglages::go(self, v),
             "attend" => self.advance(v.parse().map_err(|_| "attente")?),
             "situ" if v.starts_with("g-") => { self.ui.at(self.now); reglages::pads(self, v); self.frame(false); }
+            "situ" if self.boxed => { let k = if self.last { v.to_string() + ".fin" } else { v.to_string() }; boitier::pose(self, &k)? }
             "situ" => self.situation(v)?,
             "js" if reglages::script(self, v) => {}
             "js" if v.starts_with("qPar.") => parcours::pose(self, v)?,
@@ -457,6 +462,13 @@ impl Show<'_> {
         let mut show = 0;
         // « Tout voir », ouvert d'emblée (console portable).
         if k == "tout" { self.ui.at(self.now); self.ui.open_all(); self.frame(false); return Ok(()) }
+        if matches!(k, "ordi" | "boutons" | "clavier") {
+            self.ui.at(self.now);
+            let id = self.ui.machine().id.clone();
+            match k { "ordi" => { self.ui.open_settings(Page::Computer(id, "")); } "boutons" => { self.ui.open_settings(Page::App("boutons")); } _ => self.ui.type_search() }
+            self.frame(false);
+            return Ok(());
+        }
         match k {
             "normal" => { let t = self.ui.world.machines[0].tint; w.machines[0].tint = t; }
             "vide" => w.machines[0].titles = Titles::Empty,

@@ -3,6 +3,8 @@
 //! (`data-a`, `data-v`), que l'app reçoit ([`Act`]).
 
 pub mod accueil;
+pub mod avis;
+pub mod boitier;
 pub mod dispo;
 pub mod manette;
 pub mod manettes;

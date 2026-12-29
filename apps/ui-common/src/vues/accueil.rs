@@ -26,6 +26,8 @@ pub enum State {
     Trouble(String),
     /// Il répond, et son état se dit autrement : « Disponible », « Sur le réseau ».
     Known(String),
+    /// Il travaille : « Mise à jour de la Station… ».
+    Working(String),
 }
 
 impl State {
@@ -36,7 +38,7 @@ impl State {
     fn dot(&self) -> &'static str {
         match self {
             State::Offline | State::Searching => "eteint",
-            State::Waking(_) => "veille",
+            State::Waking(_) | State::Working(_) => "veille",
             State::Silent(_) | State::Lent(_) | State::Trouble(_) => "alerte",
             _ => "",
         }
@@ -49,7 +51,7 @@ impl State {
             State::Away => tx("link.home.states.away").into(),
             State::Waking(_) => tx("link.titles.wake.etat").into(),
             State::Silent(_) => tx("link.titles.wake.rien").into(),
-            State::Lent(t) | State::Trouble(t) | State::Known(t) => t.clone(),
+            State::Lent(t) | State::Trouble(t) | State::Known(t) | State::Working(t) => t.clone(),
         }
     }
 }
@@ -69,7 +71,7 @@ pub struct Command {
 /// Un mot sous les profils : mise à jour de la Station, compte.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Banner {
-    /// `dispo`, `cours`, `fait`, `echec`, `compte`.
+    /// `dispo`, `inst` (par l'installateur), `loin` (pas d'ici), `cours`, `fait`, `echec`, `apres` (le compte).
     pub kind: &'static str,
     pub title: String,
     pub text: String,
@@ -87,7 +89,7 @@ pub enum Role {
     Guest,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Computer {
     pub id: String,
     pub name: String,
@@ -158,6 +160,12 @@ pub struct Home {
     pub commands: Vec<Command>,
     /// Avec ces commandes, les profils restent.
     pub keeps_profiles: bool,
+    /// Une version de l'app est prête : l'en-tête le dit.
+    pub update: Option<String>,
+    /// « Retrouvez vos ordinateurs partout », en bas (bureau).
+    pub card: bool,
+    /// La variante de l'accueil dessinée avec les bandeaux et les avis : sans recherche, sans étoiles. Pour la vitrine.
+    pub plain: bool,
     /// Ce qui ne va pas et que l'on peut régler, sous le nom.
     pub problem: Option<String>,
     pub banner: Option<Banner>,
@@ -182,7 +190,7 @@ pub fn cover(t: &Title) -> Html {
 }
 
 /// La vignette d'un ordinateur : sa dernière image, son bloc posé dans le coin.
-fn thumb(c: &Computer) -> Html {
+pub fn thumb(c: &Computer) -> Html {
     let off = c.state.dark();
     html!("<span class=\"vg {}\">{}{}</span>", if off { "off" } else { "" }, c.picture.as_ref().map(|p| html!("<img src=\"{}\"></img>", p)), petit(c.tint, !off))
 }
@@ -227,7 +235,7 @@ fn heading(h: &Home) -> &'static str {
 
 /// Un bandeau, au bureau ou à la télé.
 fn banner(b: &Banner, tv: bool, focus: &str) -> Html {
-    let icon = match b.kind { "dispo" => html!("<i class=\"q-fl\"></i>"), "cours" => picto("update"), "fait" => picto("ok"), "echec" => picto("non"), _ => picto("accounts") };
+    let icon = match b.kind { "dispo" | "inst" | "loin" => html!("<i class=\"q-fl\"></i>"), "cours" => picto("update"), "fait" => picto("ok"), "echec" => picto("non"), _ => picto("accounts") };
     let acts: Vec<Html> = b.acts.iter().map(|c| if tv { item_text(c.act, &c.label, if c.main { "ac" } else { "ac nu" }, focus) } else { bt(&c.label, c.act, if c.main { "pt" } else { "nu pt" }, "") }).collect();
     html!("<section class=\"q-ban {}\" role=\"status\">{}<div><b>{}</b>{}</div>{}</section>", b.kind, icon, b.title, when(!b.text.is_empty(), || html!("<small>{}</small>", b.text)), acts)
 }
@@ -289,7 +297,7 @@ fn desk_titles(h: &Home) -> Option<Html> {
                 if off { "off" } else { "" },
                 name,
                 say,
-                when(h.role == Role::Host, || html!("<button class=\"bt nu pt\" data-a=\"tout\"><span>{}</span>{}</button>", tx("link.titles.tout"), picto("suite"))),
+                when(h.role == Role::Host, || html!("<button class=\"bt nu pt\" data-a=\"tout\"><span>{}</span>{}</button>", tx("link.titles.tout"), when(!h.plain, || picto("suite")))),
                 if resume.is_some() { "" } else { "sans-rep" },
                 first,
                 rest
@@ -329,8 +337,8 @@ pub fn desk(h: &Home) -> Html {
     }).collect::<Vec<_>>();
     let lists: Vec<&str> = h.lists.iter().map(String::as_str).collect();
     html!(
-        "<div class=\"l-ui {}\" data-mode=\"accueil\">{}<div class=\"l-col {}\"><p class=\"l-etat\">{}<b>{}</b><span class=\"d2\">{}</span></p><h1>{}</h1>{}<div class=\"l-act\">{}{}</div>{}{}</div>{}<div class=\"l-bas\">{}<div class=\"l-autres\">{}</div>{}</div><div class=\"l-haut\"><button class=\"bt nu l-rech\" data-a=\"palette\">{}<span>{}</span><kbd>{}</kbd></button>{}<button class=\"bt nu\" data-a=\"menu\" aria-expanded=\"{}\">{}<span>{}</span></button></div></div>",
-        if matches!(h.shelf, Shelf::Hidden) { "sans-ti" } else { "" },
+        "<div class=\"l-ui {}\" data-mode=\"accueil\">{}<div class=\"l-col {}\"><p class=\"l-etat\">{}<b>{}</b><span class=\"d2\">{}</span></p><h1>{}</h1>{}<div class=\"l-act\">{}{}</div>{}{}</div>{}<div class=\"l-bas\">{}<div class=\"l-autres\">{}</div>{}{}</div><div class=\"l-haut\">{}{}{}<button class=\"bt nu\" data-a=\"menu\" aria-expanded=\"{}\">{}<span>{}</span></button></div></div>",
+        match (&h.shelf, h.plain) { (Shelf::Hidden, _) => "sans-ti", (_, true) => "m-ordi", _ => "" },
         window_bar(),
         if h.fresh { "neuf" } else { "" },
         voyant(c.state.dot()),
@@ -345,10 +353,10 @@ pub fn desk(h: &Home) -> Html {
         desk_titles(h),
         when(h.lists.len() > 1 && has(Fonction::Listes), || choix(&core_text("computer_lists.label", &[]), &lists, Some(h.list), "liste", "")),
         shown,
+        when(h.card, || html!("<section class=\"q-carte\"><button class=\"q-cc\" data-a=\"autrecompte\">{}<span><b>{}</b><small>{}</small></span></button><button class=\"q-x\" data-a=\"sanscarte\" aria-label=\"{}\">{}</button></section>", picto("accounts"), tx("link.start.accountHint.findYourComputersEverywhere"), tx("link.start.accountHint.onAllYourDevicesEven"), tx("link.start.common.close"), picto("non"))),
         html!("<button class=\"bt nu l-plus\" data-a=\"plus\" aria-expanded=\"{}\">{}<span>{}</span></button>", h.menu == Some(Menu::Add), picto("plus"), tx("link.titles.plus")),
-        picto("loupe"),
-        tx("link.titles.search.ouvrir"),
-        h.keys,
+        h.update.as_ref().map(|v| bt(&txv("link.start.update.versionAvailable", &[("v", v)]), "appmaj", "nu q-neuf", "update")),
+        when(!h.plain, || html!("<button class=\"bt nu l-rech\" data-a=\"palette\">{}<span>{}</span><kbd>{}</kbd></button>", picto("loupe"), tx("link.titles.search.ouvrir"), h.keys)),
         bt(tx("link.home.settings"), "reglagesapp", "nu", "reglages"),
         h.menu == Some(Menu::Account),
         picto("accounts"),
@@ -393,7 +401,7 @@ fn tv_titles(h: &Home) -> Option<Html> {
                 h.shift,
                 first,
                 rest,
-                when(h.role == Role::Host, || item("tout", html!("<span>{}{}</span>", picto("apps"), tx("link.titles.tout")), "tt fin", f))
+                when(h.role == Role::Host && !h.plain, || item("tout", html!("<span>{}{}</span>", picto("apps"), tx("link.titles.tout")), "tt fin", f))
             )
         }
     })
@@ -405,14 +413,16 @@ fn tile(t: &Title, class: &str, name: Option<&str>, focus: &str) -> Html {
 }
 
 /// Les petites commandes en haut à droite de la télé.
-fn tv_top(f: &str) -> Html {
+fn tv_top(f: &str, h: &Home) -> Html {
     let one = |id: &str, icon: &str, text: &str| item(id, html!("{}{}", picto(icon), text), "ac", f);
     html!(
-        "<div class=\"t-haut\">{}{}{}{}</div>",
+        "<div class=\"t-haut\">{}{}{}{}{}{}</div>",
         one("add", "plus", tx("link.tv.home.add")),
-        one("join", "code", tx("link.tv.home.join")),
-        when(has(Fonction::EcranEnPlus), || one("ecran", "ecranplus", tx("link.titles.useAsDisplay.court"))),
-        one("settings", "reglages", tx("link.tv.home.settings"))
+        when(!h.plain, || one("join", "code", tx("link.tv.home.join"))),
+        h.update.as_ref().map(|v| item("appmaj", html!("{}{}", picto("update"), txv("link.start.update.versionAvailable", &[("v", v)])), "ac", f)),
+        when(has(Fonction::EcranEnPlus) && !h.plain, || one("ecran", "ecranplus", tx("link.titles.useAsDisplay.court"))),
+        one("settings", "reglages", tx(if h.plain { "link.home.settings" } else { "link.tv.home.settings" })),
+        when(h.plain, || one("compte", "accounts", if h.account.is_empty() { tx("link.home.connectAccount") } else { &h.account }))
     )
 }
 
@@ -443,11 +453,11 @@ pub fn tv(h: &Home, hints: Html) -> Html {
     let others: Vec<Html> = h.others.iter().map(|(i, x)| item(&format!("pc{i}"), html!("{}<b>{}</b><span>{}{}</span>", thumb(x), x.name, voyant(x.state.dot()), state_line(&x.state)), "pc", f)).collect();
     let console = h.console.as_ref().map(|(name, state, pic)| item("ps5", html!("<span class=\"vg\">{}</span><b>{}</b><span>{}{}</span>", pic.as_ref().map(|p| html!("<img src=\"{}\"></img>", p)), name, voyant("veille"), state), "pc", f));
     html!(
-        "<div class=\"t-ui {}\"><div class=\"t-page {} {}\">{}<div class=\"t-col\"><p class=\"t-etat\">{}<b>{}</b><span class=\"d2\">{}</span></p><h1>{}</h1>{}<div class=\"t-act\">{}{}</div>{}{}</div>{}<section class=\"t-autres\"><h2>{}</h2><div class=\"t-rang\">{}{}</div></section></div>{}</div>",
-        if matches!(h.shelf, Shelf::Hidden) { "sans-ti" } else { "" },
+        "<div class=\"t-ui {}\"><div class=\"t-page {} {}\">{}<div class=\"t-col\"><p class=\"t-etat\">{}<b>{}</b><span class=\"d2\">{}</span></p><h1>{}</h1>{}<div class=\"t-act\">{}{}</div>{}{}</div>{}{}</div>{}</div>",
+        match (&h.shelf, h.plain) { (Shelf::Hidden, _) => "sans-ti", (_, true) => "m-tv", _ => "" },
         if h.low { "bas" } else { "" },
         if silent { "muet" } else { "" },
-        tv_top(f),
+        tv_top(f, h),
         voyant(c.state.dot()),
         if h.role == Role::Host { c.state.text() } else { c.display.clone() },
         c.os,
@@ -458,10 +468,8 @@ pub fn tv(h: &Home, hints: Html) -> Html {
         when(said.is_none() && (h.commands.is_empty() || h.keeps_profiles), || html!("<div class=\"t-prof\" role=\"group\">{}</div>", profiles)),
         h.banner.as_ref().map(|b| banner(b, true, f)),
         tv_titles(h),
-        tx("link.tv.home.others"),
-        others,
-        console,
-        hints
+        when(!h.plain, || html!("<section class=\"t-autres\"><h2>{}</h2><div class=\"t-rang\">{}{}</div></section>", tx("link.tv.home.others"), others, console)),
+        when(!h.plain, || hints)
     )
 }
 
@@ -495,7 +503,8 @@ pub struct Shown<'a> {
 }
 
 /// Les surfaces ouvertes, de la première à la dernière.
-pub fn layers(l: Vec<Shown>) -> Option<Html> {
+/// `dev` : `tele` pour les avis, dont la taille au salon tient à ce nom ; vide ailleurs.
+pub fn layers(l: Vec<Shown>, dev: &str) -> Option<Html> {
     let one: Vec<Html> = l
         .into_iter()
         .map(|s| {
@@ -507,7 +516,7 @@ pub fn layers(l: Vec<Shown>) -> Option<Html> {
             )
         })
         .collect();
-    when(!one.is_empty(), || html!("<div class=\"sf-c\">{}</div>", one))
+    when(!one.is_empty(), || html!("<div class=\"sf-c\" data-dev=\"{}\">{}</div>", dev, one))
 }
 
 /// Un mot bref en bas de l'écran.

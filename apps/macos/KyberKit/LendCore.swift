@@ -459,6 +459,8 @@ public enum LendEnd: Sendable, Equatable {
     case left
     /// « Le prêt s'est arrêté. » (la Station ne le connaît plus).
     case stopped
+    /// Rendu faute d'activité (docs/sessions-inactives.md).
+    case idle
 
     init(code: Int32) {
         switch code {
@@ -466,6 +468,7 @@ public enum LendEnd: Sendable, Equatable {
         case KN_LEND_END_TIME_UP: self = .timeUp
         case KN_LEND_END_SLOT_END: self = .slotEnd
         case KN_LEND_END_LEFT: self = .left
+        case KN_LEND_END_IDLE: self = .idle
         default: self = .stopped
         }
     }

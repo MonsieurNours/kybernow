@@ -218,8 +218,10 @@ pub fn scene(d: &Dom, p: &Page, screen: Screen, tweak: &dyn Tweak) -> Scene {
 }
 
 fn snap(x: f32, y: f32, w: f32, h: f32) -> (f32, f32, f32, f32) {
-    let (a, b) = (x.round(), y.round());
-    (a, b, (x + w).round() - a, (y + h).round() - b)
+    // Une somme de demi-points tombe parfois un rien au-dessous : elle s'arrondit comme le demi-point.
+    let r = |v: f32| (v + 0.004).round();
+    let (a, b) = (r(x), r(y));
+    (a, b, r(x + w) - a, r(y + h) - b)
 }
 
 fn opt(p: Option<Path>) -> Option<Rc<Path>> {

@@ -432,7 +432,7 @@ impl Win {
     /// Ferme la fenêtre et ce qui lui appartient.
     fn destroy(mut self) {
         if let Some(f) = &mut self.front {
-            f.destroy();
+            f.destroy(self.renderer);
         }
         self.video.reset();
         // La sous-surface HDR avant la fenêtre dont elle dépend.
@@ -1205,8 +1205,8 @@ pub fn run(args: &[String]) {
             dirty = true;
         }
 
-        // Lancement fini : l'accueil.
-        if app.screen == Screen::Launch && app.os_loading.is_none() && app.launched.elapsed().as_secs_f32() >= if app.reduce_motion { ui::LAUNCH_REDUCED } else { ui::LAUNCH } {
+        // Rien à attendre : l'accueil, dès la première image (la 0.90 n'a plus d'animation de lancement).
+        if app.screen == Screen::Launch && app.os_loading.is_none() {
             app.launch_done();
             dirty = true;
             if let Some(dev) = chime.take() {
@@ -1293,7 +1293,7 @@ pub fn run(args: &[String]) {
             }
         }
         // Les images des titres attendent la fin des sessions.
-        titles::HOLD.store(!app.sessions.is_empty(), Ordering::Relaxed);
+        titles::hold(!app.sessions.is_empty());
         if last_clip.elapsed() > Duration::from_millis(500) {
             last_clip = Instant::now();
             focus::sync_clipboards(&lives);
@@ -1869,7 +1869,7 @@ fn draw_frame(win: &mut Win, show_ui: bool, strip: Option<c_int>, live: Option<&
             }
         };
         if let Some(f) = win.front.as_mut().filter(|f| f.on) {
-            f.draw(win.renderer, win.out_size);
+            f.draw(win.renderer, win.premul, win.out_size);
         }
         if show_ui && !win.ui.is_null() {
             match strip {
@@ -3322,8 +3322,10 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
             // Gardé, choisi, l'accueil ; sans compte, le bandeau du compte sous ses boutons (`App::paired`).
             app.paired(host);
             app.store.save();
+            // Le premier réglage d'un boîtier finit avec son premier ordinateur.
+            if app.setup.active { actions.extend(app.finish_setup()) }
         }
-        Event::PairFailed(msg) => app.add.message = Some(msg),
+        Event::PairFailed(msg) => (app.add.declined, app.add.message) = (true, Some(msg)),
         Event::Session(id, e) => session_event(id, e, app, pads, lives, wins, actions),
         // KyberNow Share, invité : un ordinateur a pris le code. La session s'ouvre si la recherche est encore celle
         // de l'écran ; sinon (retour, autre recherche) l'invité repart de la Station tout de suite.
@@ -4267,7 +4269,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
             let targets: Vec<jobs::Target> = app
                 .new_found()
                 .iter()
-                .filter(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address))
+                .filter(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address) && app.add.only.as_ref().is_none_or(|a| *a == f.address))
                 .map(|f| jobs::Target { name: f.name.clone(), address: f.address.clone(), port: f.port, fingerprint: f.fingerprint.clone() })
                 .collect();
             if targets.is_empty() {
@@ -4289,6 +4291,12 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
             jobs::pair(vec![t], app.add.code.clone(), device_info(app), cancel.clone(), tx.clone());
             pairing.push(cancel);
         }
+        Action::PasteLink => if let Some(t) = sdl::clipboard() { (app.add.link, app.add.message) = (t.trim().to_string(), None) },
+        // Un lien collé : celui d'Admin, d'un partage ou d'une invitation.
+        Action::PastedLink(text) => match link::parse(&text) {
+            Some(l) => { let _ = tx.send(Event::Link(l)); }
+            None => app.add.message = Some(kybernow_ui::textes::tx("link.start.scan.thisLinkIsntCompleteCopy").into()),
+        },
         Action::StopPairing => {
             for c in pairing.drain(..) {
                 c.store(true, Ordering::Relaxed);
