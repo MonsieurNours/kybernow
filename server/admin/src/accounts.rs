@@ -206,9 +206,6 @@ pub struct Accounts {
     verifier: Mutex<Option<Arc<Verifier>>>,
     /// Lot 4 : « Se connecter avec KyberNow » en cours, par `nonce` (et leur échéance).
     web_logins: Mutex<HashMap<String, Instant>>,
-    /// L'entrée (compte et appareil) de chaque session ouverte par un jeton,
-    /// d'après l'identifiant que l'appareil a annoncé.
-    sessions: Mutex<HashMap<String, String>>,
     /// Les clés d'Admin à distance de la Station (STWIN-17, docs/relais.md).
     pub remote_keys: crate::remote_keys::RemoteKeys,
 }
@@ -224,7 +221,6 @@ impl Accounts {
             relay_marks: Mutex::new(HashMap::new()),
             verifier: Mutex::new(None),
             web_logins: Mutex::new(HashMap::new()),
-            sessions: Mutex::new(HashMap::new()),
             remote_keys: crate::remote_keys::RemoteKeys::load(data_dir),
         }
     }
@@ -387,11 +383,6 @@ impl Accounts {
     /// Les appareils non bloqués du compte de ce compte Kyber ([`kyber_user`]).
     pub fn entries_of_kyber_user(&self, user: &str) -> Vec<Entry> {
         self.entries().into_iter().filter(|e| kyber_user(&e.account) == user && !self.is_blocked(&e.account, &e.device)).collect()
-    }
-
-    /// L'entrée dont vient la session de cet appareil, si on la connaît.
-    pub fn entry_in_session(&self, device_id: &str) -> Option<String> {
-        self.sessions.lock().unwrap().get(device_id).cloned()
     }
 
     /// La garde du relais vient de vérifier un jeton de cette entrée.
@@ -1526,15 +1517,12 @@ fn yes() -> bool {
     true
 }
 
-/// Note qui ouvre une session avec le jeton de cette requête (`prepare`).
-pub fn note_session(s: &AppState, headers: &HeaderMap, device_id: &str) {
-    if let Some(Ok(grant)) = authorize(s, headers, Some(Right::Session), Use::Reusable, false) {
-        let mut sessions = s.accounts.sessions.lock().unwrap();
-        // Une session à la fois : les anciennes n'ont plus d'intérêt.
-        if sessions.len() >= MAX_ENTRIES {
-            sessions.clear();
-        }
-        sessions.insert(device_id.to_string(), grant.entry);
+/// L'entrée et la clé de qui ouvre une session avec le jeton de cette requête
+/// (`prepare`) ; vides pour un compte de la Station.
+pub fn session_owner(s: &AppState, headers: &HeaderMap) -> (Option<String>, Option<String>) {
+    match authorize(s, headers, Some(Right::Session), Use::Reusable, false) {
+        Some(Ok(grant)) => (Some(grant.entry), grant.key),
+        _ => (None, None),
     }
 }
 
@@ -1552,6 +1540,9 @@ pub async fn block(State(s): State<AppState>, UrlPath(id): UrlPath<String>, Json
     s.activity.event("info", Msg::new(key).with("name", if body.account { entry.name.clone() } else { label }));
     if body.account {
         s.screens.keys.block_browsers_of(&entry.account, body.blocked);
+    }
+    if !body.blocked {
+        cut::forget(&s, &kyber_user(&entry.account));
     }
     if body.blocked {
         cut_blocked(&s, &entry.account, (!body.account).then_some(entry.id.as_str())).await;

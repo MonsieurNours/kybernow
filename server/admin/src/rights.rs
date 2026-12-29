@@ -1086,6 +1086,13 @@ pub fn set_role(s: &AppState, id: &str, role: Role, by: Option<&Caller>, shown: 
     if let (Target::KyberNow(entry), Role::Trusted, Some(key)) = (&subject.target, role, shown) {
         s.accounts.adopt_key(entry, key);
     }
+    if withdrawn {
+        let who = match &subject.target {
+            Target::Account(a) => cut::Who::Account(a.clone()),
+            Target::KyberNow(entry) => cut::Who::Entry(entry.clone()),
+        };
+        cut::soon(s, who, Why::RightLost);
+    }
     tracing::info!("droits : {name} devient {}", role.as_str());
     let who = by.map(|c| c.name(s));
     let msg = match (role, who) {

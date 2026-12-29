@@ -94,7 +94,18 @@ pub struct Live {
     pub device_id: String,
     pub name: String,
     pub kind: String,
+    /// Le compte sous lequel l'appareil est venu : c'est sur lui, l'entrée et la
+    /// clé que se décide un retrait ([`crate::cut`]).
     pub user: String,
+    /// Son entrée, s'il vient avec un compte KyberNow, et la clé qu'il a prouvée.
+    #[serde(skip)]
+    pub entry: Option<String>,
+    #[serde(skip)]
+    pub key: Option<String>,
+    /// Le nom de sa session dans Kyber, celui que l'on ferme : son compte,
+    /// sauf si elle est passée d'un appareil à l'autre ([`Activity::renamed`]).
+    #[serde(skip)]
+    pub kyber_name: String,
     pub started_at: u64,
     pub mode: Option<ModeInfo>,
     /// Modes des écrans de la session quand elle en a plusieurs (le
@@ -282,6 +293,8 @@ impl Activity {
         // redémarrage de Kyber. La session continue.
         if let Some(live) = s.live.as_mut().filter(|l| l.device_id == info.id && l.user == user) {
             live.last_beat = now;
+            // Il rejoint Kyber avec son compte.
+            live.kyber_name = user.to_string();
             if mode.is_some() {
                 live.mode = mode;
                 live.screens = screens;
@@ -330,6 +343,9 @@ impl Activity {
             name: info.name.clone(),
             kind,
             user: user.to_string(),
+            entry: None,
+            key: None,
+            kyber_name: user.to_string(),
             started_at: now,
             mode,
             screens: screens.clone(),
@@ -429,6 +445,21 @@ impl Activity {
         let name = live.name.clone();
         self.push(&mut s, "info", Msg::new("events.idleHost").with("name", name).with("minutes", minutes));
         true
+    }
+
+    /// L'appareil de la session en cours : son entrée et sa clé, s'il les a prouvées.
+    pub fn owned_by(&self, device_id: &str, entry: Option<String>, key: Option<String>) {
+        if let Some(live) = self.state.lock().unwrap().live.as_mut().filter(|l| l.device_id == device_id) {
+            (live.entry, live.key) = (entry, key);
+        }
+    }
+
+    /// La session de cet appareil porte un autre nom dans Kyber que son compte.
+    #[cfg_attr(not(test), expect(dead_code, reason = "servira aux sessions passées d'un appareil à l'autre"))]
+    pub fn renamed(&self, device_id: &str, kyber_name: &str) {
+        if let Some(live) = self.state.lock().unwrap().live.as_mut().filter(|l| l.device_id == device_id) {
+            live.kyber_name = kyber_name.to_string();
+        }
     }
 
     /// Pour les essais : la fin demandée depuis longtemps.

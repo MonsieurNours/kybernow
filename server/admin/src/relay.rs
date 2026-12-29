@@ -31,6 +31,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -180,12 +181,16 @@ enum Holder {
     Guest(String),
     /// Un appareil appairé en session (son identifiant d'appareil).
     Device(String),
+    /// Ce qu'un appareil reçoit sans être en session, sous ce nom dans Kyber.
+    Near(String),
 }
 
 /// Une autorisation d'un client du relais. Un client peut en tenir plusieurs,
 /// une par porteur : en retirer une ne touche pas aux autres.
 struct Grant {
     holder: Holder,
+    /// Son rang : un flux qui s'ouvre est au dernier porteur venu.
+    rank: u64,
     /// Le compte Kyber sous lequel il l'a obtenue (vide pour un invité) : un
     /// retrait vise le compte, pas l'identifiant que l'appareil annonce.
     user: String,
@@ -289,7 +294,10 @@ pub struct Relay {
     /// Clients du relais autorisés à joindre Kyber, par identifiant de client.
     grants: Mutex<HashMap<String, Vec<Grant>>>,
     /// Connexions `kyber_tcp` en cours, par client (coupées quand son autorisation tombe).
-    kyber_tcp: Mutex<HashMap<String, Vec<AbortHandle>>>,
+    kyber_tcp: Mutex<HashMap<String, Vec<(Holder, AbortHandle)>>>,
+    /// À quel porteur est chaque flux UDP vers Kyber, par client et par clé.
+    kyber_flows: Mutex<HashMap<(String, u32), Holder>>,
+    ranks: AtomicU64,
     /// Clients du relais autorisés à joindre les consoles PlayStation du réseau
     /// (`/api/consoles/beat`), jusqu'à cet instant, et pour qui : le compte
     /// Kyber, ou `kn-<appareil>` d'un compte KyberNow.
@@ -333,6 +341,8 @@ impl Relay {
             running: Mutex::new(None),
             grants: Mutex::new(HashMap::new()),
             kyber_tcp: Mutex::new(HashMap::new()),
+            kyber_flows: Mutex::default(),
+            ranks: AtomicU64::new(0),
             console_grants: Mutex::new(HashMap::new()),
             console_tcp: Mutex::new(HashMap::new()),
             lockout: Mutex::new(Lockout::default()),
@@ -509,22 +519,41 @@ impl Relay {
 
     // --- Autorisations vers Kyber ---
 
-    fn grant(&self, client: &str, holder: Holder, user: &str) {
+    /// `opens` : le porteur ouvre (ou rouvre) sa session, et les flux qui
+    /// suivent sont à lui ; sinon, il prolonge.
+    fn grant(&self, client: &str, holder: Holder, user: &str, opens: bool) {
         let mut grants = self.grants.lock().unwrap();
         let mine = grants.entry(client.to_string()).or_default();
-        mine.retain(|g| g.holder != holder);
-        mine.push(Grant { holder, user: user.to_string(), until: Instant::now() + GRANT });
+        let old = mine.iter().position(|g| g.holder == holder).map(|i| mine.remove(i).rank);
+        let rank = old.filter(|_| !opens).unwrap_or_else(|| self.ranks.fetch_add(1, Ordering::Relaxed) + 1);
+        mine.push(Grant { holder, rank, user: user.to_string(), until: Instant::now() + GRANT });
+    }
+
+    /// À qui est ce flux : au porteur qui l'avait déjà, s'il tient encore,
+    /// sinon au dernier venu. `None` : personne n'est autorisé.
+    fn owner(&self, client: &str, key: Option<u32>) -> Option<Holder> {
+        let now = Instant::now();
+        let had = key.and_then(|k| self.kyber_flows.lock().unwrap().get(&(client.to_string(), k)).cloned());
+        let grants = self.grants.lock().unwrap();
+        let valid = || grants.get(client).into_iter().flatten().filter(|g| g.until > now);
+        had.filter(|h| valid().any(|g| g.holder == *h)).or_else(|| valid().max_by_key(|g| g.rank).map(|g| g.holder.clone()))
     }
 
     /// Un invité accepté joint Kyber par ce client du relais (`wait`, `beat`, `join`).
     pub fn grant_guest(&self, via: &Via, guest_id: &str) {
-        self.grant(&via.client, Holder::Guest(guest_id.to_string()), "");
+        self.grant(&via.client, Holder::Guest(guest_id.to_string()), "", false);
     }
 
     /// Un appareil appairé joint Kyber par ce client (`prepare`, signe de vie).
     /// `user` : son compte Kyber.
     pub fn grant_device(&self, via: &Via, device_id: &str, user: &str) {
-        self.grant(&via.client, Holder::Device(device_id.to_string()), user);
+        self.grant(&via.client, Holder::Device(device_id.to_string()), user, false);
+    }
+
+    /// Un appareil qui n'est pas en session joint Kyber sous ce nom.
+    #[cfg_attr(not(test), expect(dead_code, reason = "servira aux appareils proches"))]
+    pub fn grant_near(&self, via: &Via, kyber_name: &str, user: &str) {
+        self.grant(&via.client, Holder::Near(kyber_name.to_string()), user, true);
     }
 
     pub fn authorized(&self, client: &str) -> bool {
@@ -542,34 +571,56 @@ impl Relay {
         })
     }
 
-    /// Retire les autorisations qui répondent à `pred` : flux UDP fermés,
-    /// connexions TCP vers Kyber coupées.
+    /// Retire les autorisations qui répondent à `pred`, avec les flux UDP et
+    /// les connexions TCP vers Kyber de leurs porteurs ; ceux des autres
+    /// porteurs du même client restent.
     fn revoke_where(&self, pred: impl Fn(&Grant) -> bool) {
-        let clients: Vec<String> = {
+        // Par client : les porteurs partis, et s'il n'en reste aucun.
+        let gone: Vec<(String, Vec<Holder>, bool)> = {
             let mut grants = self.grants.lock().unwrap();
-            for list in grants.values_mut() {
-                list.retain(|g| !pred(g));
+            let mut gone = Vec::new();
+            for (client, list) in grants.iter_mut() {
+                let left: Vec<Holder> = list.iter().filter(|g| pred(g)).map(|g| g.holder.clone()).collect();
+                if !left.is_empty() {
+                    list.retain(|g| !pred(g));
+                    gone.push((client.clone(), left, list.is_empty()));
+                }
             }
-            // Les flux ne se ferment qu'avec la dernière autorisation du client.
-            let gone: Vec<String> = grants.iter().filter(|(_, l)| l.is_empty()).map(|(c, _)| c.clone()).collect();
-            for c in &gone {
-                grants.remove(c);
-            }
+            grants.retain(|_, l| !l.is_empty());
             gone
         };
-        if clients.is_empty() {
+        if gone.is_empty() {
             return;
         }
         let agent = self.agent();
-        let mut tcp = self.kyber_tcp.lock().unwrap();
-        for client in clients {
+        for (client, holders, last) in gone {
+            let keys: Vec<u32> = {
+                let mut flows = self.kyber_flows.lock().unwrap();
+                let keys = flows.iter().filter(|((c, _), h)| *c == client && (last || holders.contains(h))).map(|((_, k), _)| *k).collect();
+                flows.retain(|(c, _), h| *c != client || !(last || holders.contains(h)));
+                keys
+            };
             if let Some(agent) = &agent {
-                agent.close_client_flows(&client, false);
+                if last {
+                    agent.close_client_flows(&client, false);
+                } else {
+                    agent.close_flows(&client, &keys);
+                }
             }
-            for task in tcp.remove(&client).unwrap_or_default() {
-                task.abort();
+            let mut tcp = self.kyber_tcp.lock().unwrap();
+            if let Some(tasks) = tcp.get_mut(&client) {
+                tasks.retain(|(h, t)| {
+                    let ends = last || holders.contains(h);
+                    if ends {
+                        t.abort();
+                    }
+                    !ends
+                });
+                if tasks.is_empty() {
+                    tcp.remove(&client);
+                }
             }
-            tracing::debug!("relais : {client} n'est plus autorisé à joindre Kyber");
+            tracing::debug!("relais : {client} perd une autorisation{}", if last { ", la dernière" } else { "" });
         }
     }
 
@@ -597,13 +648,18 @@ impl Relay {
     /// Plus aucun appareil ne joint Kyber ni les consoles par le relais, tout
     /// de suite (sans attendre la fin de son autorisation).
     pub fn revoke_devices(&self) {
-        self.revoke_sessions();
+        self.revoke_sessions(None);
         self.revoke_consoles_where(|_, _| true);
     }
 
     /// Plus aucun appareil ne joint Kyber par le relais ; les consoles restent.
-    pub fn revoke_sessions(&self) {
-        self.revoke_where(|g| matches!(g.holder, Holder::Device(_)));
+    /// `but` : sauf la session de cet appareil.
+    pub fn revoke_sessions(&self, but: Option<&str>) {
+        self.revoke_where(|g| match &g.holder {
+            Holder::Device(d) => but != Some(d.as_str()),
+            Holder::Near(_) => true,
+            Holder::Guest(_) => false,
+        });
     }
 
     pub fn revoke_all(&self) {
@@ -669,11 +725,11 @@ impl Relay {
         tasks.push(task);
     }
 
-    fn track_tcp(&self, client: &str, task: AbortHandle) {
+    fn track_tcp(&self, client: &str, holder: Holder, task: AbortHandle) {
         let mut tcp = self.kyber_tcp.lock().unwrap();
         let tasks = tcp.entry(client.to_string()).or_default();
-        tasks.retain(|t| !t.is_finished());
-        tasks.push(task);
+        tasks.retain(|(_, t)| !t.is_finished());
+        tasks.push((holder, task));
     }
 
     // --- Blocage ---
@@ -743,7 +799,7 @@ impl Relay {
     /// Un appareil se prépare par le relais : autorisé à joindre Kyber ; vrai
     /// si sa session par le relais commence (une ligne dans le fil).
     pub fn note_session(&self, via: &Via, device_id: &str, user: &str, name: &str) -> bool {
-        self.grant_device(via, device_id, user);
+        self.grant(&via.client, Holder::Device(device_id.to_string()), user, true);
         let mut session = self.session.lock().unwrap();
         if session.as_ref().is_some_and(|r| r.device_id == device_id) {
             return false;
@@ -1214,10 +1270,10 @@ fn kyber_tcp<I>(s: &AppState, header: &StreamHeader, mut stream: I)
 where
     I: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    if !s.relay.authorized(&header.client) {
+    let Some(holder) = s.relay.owner(&header.client, None) else {
         tracing::debug!("relais : {} n'est pas autorisé à joindre Kyber", header.client);
         return;
-    }
+    };
     let Some((lan, port)) = kyber_lan(s) else {
         tracing::warn!("relais : adresse du réseau local ou port de Kyber inconnu");
         return;
@@ -1239,24 +1295,31 @@ where
             Err(e) => tracing::warn!("relais : Kyber injoignable sur {lan}:{port} : {e}"),
         }
     });
-    s.relay.track_tcp(&client, task.abort_handle());
+    s.relay.track_tcp(&client, holder, task.abort_handle());
 }
 
 /// Un flux UDP vers Kyber (l'image) : accepté pour un client autorisé, de
 /// l'adresse du réseau local vers Kyber à la même adresse.
 fn kyber_flow(s: &AppState, req: FlowRequest) {
-    if !s.relay.authorized(&req.client) {
+    let Some(holder) = s.relay.owner(&req.client, Some(req.key)) else {
         tracing::debug!("relais : flux UDP refusé à {}", req.client);
         req.refuse("not_authorized");
         return;
-    }
+    };
     let Some((lan, port)) = kyber_lan(s) else {
         req.refuse("kyber");
         return;
     };
-    let client = req.client.clone();
+    let (client, key) = (req.client.clone(), req.key);
+    // Noté avant : retiré à l'instant, il se ferme avec son porteur.
+    s.relay.kyber_flows.lock().unwrap().insert((client.clone(), key), holder.clone());
     if let Err(e) = req.accept(SocketAddr::new(lan, 0), SocketAddr::new(lan, port)) {
         tracing::warn!("relais : flux UDP de {client} vers Kyber impossible : {e}");
+    }
+    if s.relay.owner(&client, Some(key)) != Some(holder)
+        && let Some(agent) = s.relay.agent()
+    {
+        agent.close_flows(&client, &[key]);
     }
 }
 
@@ -1929,6 +1992,43 @@ mod tests {
         assert_eq!(relay.end_attempt_at(ip, false, t0), None);
         assert_eq!(relay.end_attempt_at(ip, false, t0), Some(Blocked::Address));
         assert!(relay.begin_attempt_at(ip, t0).is_err());
+    }
+
+    /// Un flux est à qui l'a ouvert : un porteur qui part ne laisse rien aux autres.
+    #[test]
+    fn chaque_flux_a_son_porteur() {
+        let relay = Relay::new(Path::new("/nonexistent"));
+        let via = Via { kind: StreamKind::AdminTls, client: "c1".into() };
+        let device = || Holder::Device("mac".into());
+        let open = |key: u32| {
+            let h = relay.owner("c1", Some(key));
+            if let Some(h) = &h {
+                relay.kyber_flows.lock().unwrap().insert(("c1".into(), key), h.clone());
+            }
+            h
+        };
+        let left = || {
+            let mut k: Vec<u32> = relay.kyber_flows.lock().unwrap().keys().map(|(_, k)| *k).collect();
+            k.sort();
+            k
+        };
+        assert_eq!(open(1), None);
+        relay.note_session(&via, "mac", "mac", "Mac");
+        assert_eq!(open(1), Some(device()));
+        relay.grant_guest(&via, "g1");
+        assert_eq!(open(2), Some(Holder::Guest("g1".into())), "le dernier venu");
+        // Un signe de vie prolonge, sans prendre les flux suivants.
+        relay.grant_device(&via, "mac", "mac");
+        assert_eq!(open(3), Some(Holder::Guest("g1".into())));
+        assert_eq!(open(1), Some(device()), "le même flux, après une coupure, reste au sien");
+        relay.grant_near(&via, "kn-near-1", "mac");
+        assert_eq!(open(4), Some(Holder::Near("kn-near-1".into())));
+        relay.revoke_device("mac");
+        assert_eq!(left(), [2, 3, 4], "la place d'invité ne garde pas le flux de l'appareil");
+        relay.revoke_sessions(None);
+        assert_eq!(left(), [2, 3]);
+        relay.revoke_guest("g1");
+        assert!(left().is_empty() && !relay.authorized("c1"));
     }
 
     #[test]

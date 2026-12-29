@@ -1744,7 +1744,7 @@ async fn prepare_for(
     let _preparing = Preparing::new(&s.preparing);
     let port = s.kyber.port();
     let (device_id, device_name) = activity::identity(body.device.as_ref(), &user);
-    crate::accounts::note_session(&s, &headers, &device_id);
+    let (entry, key) = crate::accounts::session_owner(&s, &headers);
     // Par le relais : ce client joint Kyber, et le fil le dit une fois.
     let relay_session = via.map(|axum::Extension(v)| (v, device_id.clone(), device_name.clone()));
     // Station Mac branchée en Ethernet et en Wi-Fi : l'image par l'Ethernet.
@@ -1826,6 +1826,7 @@ async fn prepare_for(
             _ => vec![false],
         };
         s.activity.begin(body.device.clone(), &user, Some(mode_info), body.profile.clone());
+        s.activity.owned_by(&device_id, entry, key);
         let title = start(&s, device_id, device_name, title, launch, body.profile.clone());
         relay_ready(&s);
         let mut answer = json!({
@@ -1896,6 +1897,7 @@ async fn prepare_for(
     // La session n'est ouverte qu'une fois l'écran en place : un échec ne
     // laisse pas un appareil « connecté » dans la vue d'ensemble.
     s.activity.begin_screens(body.device.clone(), &user, Some(mode_info), taken, body.profile.clone());
+    s.activity.owned_by(&device_id, entry, key);
     // Son partage suit son écran principal (recréé, il a pu changer de nom).
     share_api::refresh_host_display(&s, &device_id).await;
     // L'app de l'appareil s'ouvre sur l'écran virtuel, en fond (elle attend
@@ -2569,6 +2571,7 @@ pub fn supervise_access(s: AppState) {
         loop {
             tick.tick().await;
             crate::cut::overdue(&s).await;
+            crate::cut::repeat(&s).await;
             if s.pending_access.waiting() {
                 rights::hold_cuts(&s).await;
                 apply_pending_access(&s, None, Some("events.contextNobody")).await;

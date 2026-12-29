@@ -22,8 +22,10 @@ use crate::rights::{self, Who};
 
 /// Un défi sert dix minutes ; l'app en redemande un ensuite.
 const LIFE: Duration = Duration::from_secs(600);
-/// Défis gardés, par compte puis en tout : le plus ancien laisse sa place.
-const MAX_PER_USER: usize = 16;
+/// Défis gardés, par clé, par compte, puis en tout : le plus ancien laisse sa
+/// place. Un appareil d'un compte partagé ne chasse pas celui d'un autre.
+const MAX_PER_KEY: usize = 4;
+const MAX_PER_USER: usize = 64;
 const MAX: usize = 512;
 
 /// Un défi donné à cette clé, sous ce compte.
@@ -62,12 +64,10 @@ impl Challenges {
     fn issue(&self, user: &str, key: &str) -> String {
         let (mut all, now) = (self.0.lock().unwrap(), Instant::now());
         all.retain(|_, c| c.until > now);
-        while all.values().filter(|c| c.user == user).count() >= MAX_PER_USER {
-            drop_oldest(&mut all, |c| c.user == user);
-        }
-        while all.len() >= MAX {
-            drop_oldest(&mut all, |_| true);
-        }
+        let mine = |c: &Challenge| c.user == user && c.key == key;
+        keep_under(&mut all, MAX_PER_KEY, mine);
+        keep_under(&mut all, MAX_PER_USER, |c| c.user == user);
+        keep_under(&mut all, MAX, |_| true);
         let id = kybernow_tunnel::id::random_id();
         all.insert(id.clone(), Challenge { user: user.into(), key: key.into(), until: now + LIFE, last: 0, seen: 0 });
         id
@@ -80,10 +80,11 @@ impl Challenges {
     }
 }
 
-fn drop_oldest(all: &mut HashMap<String, Challenge>, of: impl Fn(&Challenge) -> bool) {
-    let oldest = all.iter().filter(|(_, c)| of(c)).min_by_key(|(_, c)| c.until).map(|(id, _)| id.clone());
-    if let Some(id) = oldest {
-        all.remove(&id);
+/// Fait une place parmi ceux-là, s'ils sont déjà `max`.
+fn keep_under(all: &mut HashMap<String, Challenge>, max: usize, of: impl Fn(&Challenge) -> bool) {
+    while all.values().filter(|c| of(c)).count() >= max {
+        let oldest = all.iter().filter(|(_, c)| of(c)).min_by_key(|(_, c)| c.until).map(|(id, _)| id.clone());
+        all.remove(&oldest.unwrap_or_default());
     }
 }
 
@@ -179,9 +180,14 @@ mod tests {
     #[test]
     fn les_defis_gardes_sont_bornes() {
         let c = Challenges::default();
-        let kept = c.issue("autre", "cle");
-        for _ in 0..MAX_PER_USER * 3 {
+        let (kept, shared) = (c.issue("autre", "cle"), c.issue("lea", "tablette"));
+        for _ in 0..100 {
             c.issue("lea", "cle");
+        }
+        assert_eq!(c.0.lock().unwrap().len(), MAX_PER_KEY + 2);
+        assert!(c.take(&shared, 1, "lea", "tablette"), "un appareil ne chasse pas l'autre du même compte");
+        for i in 0..100 {
+            c.issue("lea", &format!("cle-{i}"));
         }
         assert_eq!(c.0.lock().unwrap().len(), MAX_PER_USER + 1);
         assert!(c.take(&kept, 1, "autre", "cle"), "un compte ne prend pas la place d'un autre");
