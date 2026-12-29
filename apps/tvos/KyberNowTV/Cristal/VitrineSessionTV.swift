@@ -95,7 +95,7 @@ struct TVVitrineSession {
         case "pan.image": panel(.picture, "profil/0", PicturePanel(facts: picture(), maxHeight: high, close: {}) { _ in })
         case "pan.image.perso", "pan.image.relance", "pan.image.pyrowave":
             var f = tuned(V.custom(id.hasSuffix("pyrowave") ? "pyrowave" : "h264"))
-            if id.hasSuffix("relance") { f.restarting = true; s.cut = false }
+            if id.hasSuffix("relance") { f.restarting = true }
             panel(.picture, "profil/0", PicturePanel(facts: f, maxHeight: high, close: {}) { _ in })
             s.facts?.picture = t("profile.custom") + (id.hasSuffix("pyrowave") ? " · PyroWave" : " · H.264")
         case "pan.son":
@@ -121,7 +121,7 @@ struct TVVitrineSession {
         case "pan.enreg": panel(.share, tab, sharing(.record))
         case "pan.enreg.lance": panel(.share, tab, sharing(.record) { $0.recording = "00:00" }); s.facts?.recording = "00:00"; notice(.rec, t("recording.recordingStartedOnTheComputer"))
         case "pan.enreg.fini": panel(.share, tab, sharing(.record)); notice(.ok, t("recording.recordingSavedFindItIn"))
-        case "pan.enreg.non": panel(.share, tab, sharing(.record)); notice(.rec, t("recording.pyrowaveAndAv1CantBe"), warns: true)
+        case "pan.enreg.non": panel(.share, tab, sharing(.record)); s.facts?.picture = t("profile.custom") + " · PyroWave"; notice(.rec, t("recording.pyrowaveAndAv1CantBe"), warns: true)
         case "etat.faible.ouvert": var f = bar(V.weakBar(name)); open(f)
         case "etat.relais.ouvert": var f = bar(V.bar(name)); f.place = t("common.viaTheRelay"); open(f)
         case "etat.directe.ouvert": open()

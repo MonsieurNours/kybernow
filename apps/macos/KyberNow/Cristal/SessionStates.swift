@@ -254,7 +254,7 @@ struct SessionDialog: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             KNText(title, .custom(23.25, weight: 640, width: 112, leading: 1.06, tracking: -0.02), wrap: .balance).accessibilityAddTraits(.isHeader)
-            if !text.isEmpty { KNText(text, .custom(15, leading: 1.35), color: SessionInk.quiet).padding(.top, (sizes.tele ? 10.5 : 9) * u) }
+            if !text.isEmpty { KNText(text, .custom(15, leading: 1.35), color: SessionInk.quiet).padding(.top, (sizes.tele ? 9.5 : 9) * u) }
             if let status { KNText(status, .custom(15, weight: 560, leading: 1.35)).padding(.top, 9 * u).accessibilityAddTraits(.updatesFrequently) }
             if let extra { extra }
             Flow(spacing: 7.5 * u, line: 7.5 * u) {

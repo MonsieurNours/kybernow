@@ -363,6 +363,33 @@ final class RemoteNavigationTests: XCTestCase {
         XCTAssertEqual(focused(app).label, tile, "l'ordinateur est toujours là, et garde le focus")
     }
 
+    /// « Se connecter », puis ailleurs pendant la relecture des réglages (`-demoSlowSync YES`, trois secondes) :
+    /// la session ne s'ouvre pas toute seule.
+    func testLeavingBeforeTheSessionStays() {
+        let app = launch(["-demoSlowSync", "YES"])
+        XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 8))
+        sleep(1)
+        remote.press(.select)
+        usleep(500_000)
+        XCTAssertTrue(reach("Votre ordinateur", by: .right, limit: 2, in: app), focused(app).label)
+        remote.press(.select)
+        sleep(1)
+        XCTAssertFalse(app.buttons["Se connecter"].exists, "les réglages sont ouverts")
+        sleep(5)
+        XCTAssertFalse(app.buttons["Annuler"].exists, "aucune connexion ne part")
+        remote.press(.menu)
+        XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 4), "l'accueil est toujours là")
+    }
+
+    /// Un emprunt commence pendant la session (`-demoEnd lent`) : l'accueil dit à qui l'ordinateur est
+    /// prêté ; personne n'a « pris la main ».
+    func testLoanIsNotATakeover() {
+        let app = launch(["-screen", "passage", "-demoEnd", "lent"])
+        XCTAssertTrue(app.buttons["Reprendre l’ordinateur"].waitForExistence(timeout: 20), "l'accueil, avec l'ordinateur prêté")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "pris la main")).firstMatch.exists)
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Léa")).firstMatch.exists)
+    }
+
     /// L'ordinateur d'un ami se retire comme les autres : la question d'abord, puis le focus va à un voisin.
     func testFriendsComputerCanBeRemoved() {
         let app = launch(["-demoBorrowed", "free"])

@@ -660,11 +660,22 @@ private struct FeatureList: View {
     @Environment(\.knUnit) private var u
     @Environment(\.sessionTouch) private var finger
     var body: some View {
-        Grid(alignment: .leading, horizontalSpacing: 15 * u, verticalSpacing: 0) {
-            ForEach(Array(stride(from: 0, to: features.count, by: 2)), id: \.self) { i in
-                GridRow {
-                    item(features[i])
-                    if i + 1 < features.count { item(features[i + 1]) }
+        Group {
+            // À la télé, une rangée grandit quand un nom passe à la ligne.
+            if sizes.tele {
+                VStack(spacing: 0) {
+                    ForEach(Array(stride(from: 0, to: features.count, by: 2)), id: \.self) { i in
+                        HStack(spacing: 15 * u) { item(features[i]); if i + 1 < features.count { item(features[i + 1]) } else { Color.clear.frame(maxWidth: .infinity, maxHeight: 0) } }
+                    }
+                }
+            } else {
+                Grid(alignment: .leading, horizontalSpacing: 15 * u, verticalSpacing: 0) {
+                    ForEach(Array(stride(from: 0, to: features.count, by: 2)), id: \.self) { i in
+                        GridRow {
+                            item(features[i])
+                            if i + 1 < features.count { item(features[i + 1]) }
+                        }
+                    }
                 }
             }
         }

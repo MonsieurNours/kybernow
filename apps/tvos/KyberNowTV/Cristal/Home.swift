@@ -90,6 +90,9 @@ struct TVHome: View {
                 state.back = next
                 Task { await giveBack(false) }
             }
+            // « Reprendre l'ordinateur » devient « Reprendre tout de suite » au même endroit : un second appui
+            // déjà parti n'enlève pas ses deux minutes à la personne.
+            .onChange(of: hero.actions.first?.title) { _, _ in tv.settles() }
             .onChange(of: board.index, initial: true) { _, i in app.lastIndex = i }
             .onChange(of: board.current?.id) { _, id in
                 // Celui que l'on regardait a disparu : le suivant ne prend pas un appui déjà parti.

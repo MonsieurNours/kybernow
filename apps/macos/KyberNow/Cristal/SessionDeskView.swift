@@ -30,6 +30,7 @@ struct VisitorPicturePanel: View {
     var maxHeight: CGFloat = 722
     let close: () -> Void
     let act: (VisitorPictureAction) -> Void
+    @Environment(\.knUnit) private var u
 
     var body: some View {
         SessionPanel(title: t("panel.pictureAndQuality"), width: Self.width, maxHeight: maxHeight, close: close) {
@@ -43,7 +44,7 @@ struct VisitorPicturePanel: View {
                 if let h = facts.hdr {
                     PanelRow(name: t("common.hdr"), help: h.help, dimmed: !h.enabled, ruled: false) { PanelSwitch(label: t("common.hdr"), on: h.on, enabled: h.enabled) { act(.hdr($0)) } }
                 }
-                ReceivedBox(items: facts.received).padding(.top, 15)
+                ReceivedBox(items: facts.received).padding(.top, 15 * u)
             }
         }
     }
