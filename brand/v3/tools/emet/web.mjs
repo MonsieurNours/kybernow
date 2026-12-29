@@ -124,7 +124,7 @@ export function open(el: HTMLElement, o?: { from?: Origin | null; chamfer?: numb
 export function close(el: HTMLElement, o?: { to?: Origin | null; chamfer?: number }): Promise<unknown>
 export function swap(el: HTMLElement, render: () => void, o?: { direction?: Direction; items?: Items }): void
 export function expand(el: HTMLElement, open: boolean): Promise<unknown>
-export function marker(group: HTMLElement, el: HTMLElement): void
+export function marker(group: HTMLElement, el: HTMLElement, exact?: boolean): void
 export function cascade(items: Iterable<Element>, o?: { direction?: Direction; shift?: number; delay?: number }): void
 `;
 
