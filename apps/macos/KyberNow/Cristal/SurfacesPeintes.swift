@@ -113,37 +113,6 @@ struct LayerScan {
     mutating func forget() { (marks, ink) = ([:], []) }
 }
 
-/// Ce qui rend une vue transparente sans la toucher : la vue, dessous, reste entière pour qui la
-/// peint. Transparente elle-même, elle ne montrerait plus rien au relevé, et rien ne serait tracé.
-final class PaintVeil: NSView {
-    let inside: NSView
-
-    init(_ view: NSView) {
-        inside = view
-        super.init(frame: view.frame)
-        wantsLayer = true
-        autoresizingMask = view.autoresizingMask
-        view.frame = bounds
-        view.autoresizingMask = [.width, .height]
-        addSubview(view)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError() }
-
-    /// Dessinée dans l'image : la vue ne montre rien, et garde clics, clavier et VoiceOver.
-    var isClear: Bool {
-        get { alphaValue == 0 }
-        set { if newValue != isClear { alphaValue = newValue ? 0 : 1 } }
-    }
-
-    /// Jamais la cible elle-même : ce qui n'est pas à la vue va dessous.
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        let hit = super.hitTest(point)
-        return hit === self ? nil : hit
-    }
-}
-
 @MainActor
 final class SurfacePainter {
     /// Une surface à peindre : sa place dans la vue, montrée ou non, et la commande d'où elle naît.
@@ -174,7 +143,11 @@ final class SurfacePainter {
     static let byDefault = false
     /// Le secours, sans ligne dans les réglages : `defaults write <app> surfacesPeintes -bool NO` rend
     /// l'ancien affichage, `YES` donne celui-ci. Lu au départ d'une session.
-    static var on: Bool { (UserDefaults.standard.object(forKey: "surfacesPeintes") as? Bool ?? byDefault) && SessionEngine.overlaysWork }
+    static var on: Bool { asked && SessionEngine.overlaysWork }
+    /// Au lancement (`-surfacesPeintes YES`), la valeur arrive en texte : `bool(forKey:)` la comprend.
+    static var asked: Bool { UserDefaults.standard.object(forKey: "surfacesPeintes") == nil ? byDefault : UserDefaults.standard.bool(forKey: "surfacesPeintes") }
+    /// Pour le journal, au départ d'une session.
+    static func says(_ on: Bool) -> String { on ? "surfaces tracées dans l'image" : asked ? "surfaces au-dessus de l'image (tracé demandé, pas disponible)" : "surfaces au-dessus de l'image" }
     /// Le temps de fil principal d'une tranche, en ms : au-delà, la suite attend le tour de boucle d'après.
     static let slice = 1.2
     /// Une bande : tant de pixels en tout, large ou haute selon la zone.
@@ -205,6 +178,20 @@ final class SurfacePainter {
     /// Pixels par point de l'image, relus à chaque peinture.
     var scale: () -> CGFloat = { 1 }
     var beam: (core: SIMD3<Float>, glow: SIMD3<Float>) = (.one, .one)
+    /// L'image de la vue de session montre ses surfaces. Faux (cet écran est bloqué) : seules celles
+    /// de l'écran principal restent tracées.
+    var here = true {
+        didSet {
+            guard here != oldValue else { return }
+            others = []
+            if let host { scans[ObjectIdentifier(host)] = nil }
+            let gone = surfaces.filter { !$0.value.home }.map(\.key)
+            guard !here, !gone.isEmpty else { return }
+            gone.forEach { surfaces[$0] = nil }
+            order.removeAll { gone.contains($0) }
+            give()
+        }
+    }
     /// Le temps de fil principal de chaque tour, en ms, s'il est mesuré (essais).
     var measure: ((Double) -> Void)?
 
@@ -275,7 +262,7 @@ final class SurfacePainter {
         let began = Self.busy()
         defer { measure?((Self.busy() - began) * 1000) }
         let k = scale()
-        var list = wanted(), changed = false, busy = false, moved = false, fresh = false
+        var list = wanted().filter { here || $0.home }, changed = false, busy = false, moved = false, fresh = false
         let animated = live > 0 && !resumed
         if animated { live -= 1 }
         var zones: [ObjectIdentifier: [CGRect]] = [:]
@@ -286,11 +273,11 @@ final class SurfacePainter {
             // Une file d'images change sans le dire. La repeindre ne compte pas pour un changement : sinon on n'arrêterait pas.
             zones[ObjectIdentifier(v)] = new + (animated ? moving : [])
         }
-        look(host)
+        if here { look(host) }
         for w in list { if let v = w.view, w.shown { look(v) } }
         // Celles qui se referment encore ne sont pas des avis.
         let known = list.filter { $0.view == nil && ($0.shown || surfaces[$0.id] != nil) }.map(\.frame)
-        list += notices(scans[ObjectIdentifier(host)]?.blobs(outside: known) ?? [])
+        if here { list += notices(scans[ObjectIdentifier(host)]?.blobs(outside: known) ?? []) }
         for w in list {
             let s = surfaces[w.id], view = w.view ?? host
             if w.shown, w.frame.width > 1, w.frame.height > 1, let scan = scans[ObjectIdentifier(view)], let root = view.layer {

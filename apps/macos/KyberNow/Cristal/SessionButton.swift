@@ -152,7 +152,7 @@ final class FloatingMenuButton: NSView {
     var onRedraw: (() -> Void)?
     /// La pastille et ses signes, pour la passe de la vidéo.
     var painted: [SurfacePainter.Wanted] {
-        let r = rectFromTop, on = !isHidden && superview != nil
+        let r = rectFromTop, on = !isHidden && superview != nil && isPainted
         let b = CGRect(x: r.minX + badge.frame.minX, y: r.minY + (r.height - badge.frame.maxY), width: badge.frame.width, height: badge.frame.height)
         return [.init(id: "pastille", frame: r, shown: on, view: face, home: true), .init(id: "signes", frame: b, shown: on && !badge.isHidden, view: badge, home: true)]
     }
