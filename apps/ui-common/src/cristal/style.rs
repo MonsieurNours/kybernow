@@ -1520,6 +1520,13 @@ mod tests {
     const U: Units = Units { k: 2.0, em: 10.0, ch: 5.0, cqw: 3.0, vw: 1.0, vh: 1.0 };
 
     #[test]
+    fn un_fond_a_deux_dimensions() {
+        let size = |v: &str| { let mut c = Computed::root(1.0); assert!(background(&mut c, v, &U)); c.layers[0].size.clone() };
+        assert_eq!(size("linear-gradient(red,red) 0 0/300% 50% no-repeat"), BgSize::Size(length("300%", &U), length("50%", &U)));
+        assert_eq!(size("linear-gradient(red,red) center/10px no-repeat"), BgSize::Size(length("10px", &U), None));
+    }
+
+    #[test]
     fn longueurs() {
         assert_eq!(length("12px", &U), Some(Len::Px(24.0)));
         assert_eq!(length("1.5em", &U), Some(Len::Px(15.0)));

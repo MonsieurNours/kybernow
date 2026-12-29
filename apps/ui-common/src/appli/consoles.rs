@@ -363,10 +363,11 @@ impl Ui {
             }
             // Comptes et consoles
             "liste" | "ajouter" => self.sheet(Sheet::List, self.on_sheet()),
-            "renommer" => {
+            "renommer" | "retirecompte" => {
+                let next = if name == "renommer" { Sheet::Rename } else { Sheet::Remove };
                 let name = self.world.playstation.accounts.iter().find(|a| a.id == value).map_or(String::new(), |a| a.name.clone());
                 self.ps.entry = Entry { renamed: value.into(), name, ..Entry::default() };
-                self.sheet(Sheet::Rename, false);
+                self.sheet(next, false);
             }
             "renommeok" => {
                 let (account, name) = (self.ps.entry.renamed.clone(), self.ps.entry.name.trim().to_string());
@@ -374,7 +375,11 @@ impl Ui {
                 self.ask(ConsoleAsk::Rename { account, name });
                 self.sheet(Sheet::List, true);
             }
-            "retirecompte" => self.ask(ConsoleAsk::RemoveAccount { account: value.into() }),
+            "retirecompteok" => {
+                let account = self.ps.entry.renamed.clone();
+                self.ask(ConsoleAsk::RemoveAccount { account });
+                self.sheet(Sheet::List, true);
+            }
             "envoyer" => { let back = self.ps.sheet == Sheet::SendCode; self.ps.entry = Entry::default(); self.sheet(Sheet::Send, back) }
             "versa" => {
                 let name = self.world.playstation.devices.iter().find(|d| d.id == value).map_or(String::new(), |d| d.name.clone());
@@ -502,7 +507,7 @@ impl Ui {
     }
     /// Une flèche sur un curseur. Vrai : c'en était un.
     pub(super) fn nudge(&mut self, here: Id, forward: bool, win: &Window) -> bool {
-        if here == NONE { return false }
+        if here == NONE || self.mode != Mode::Console { return false }
         let Some((a, key)) = win.act(here) else { return false };
         if a != "curseur" { return false }
         let step = range_of(&key).2;

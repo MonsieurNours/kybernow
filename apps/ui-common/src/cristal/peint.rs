@@ -713,8 +713,9 @@ impl Walk<'_> {
             _ => (o.w, o.h),
         };
         let (dx, dy) = (l.pos.0.get(o.w - w), l.pos.1.get(o.h - h));
-        // Une image qui ne se répète pas se pose au pixel, d'où que vienne son cadre.
-        let (dx, dy) = if l.repeat { (dx, dy) } else { (dx.round(), dy.round()) };
+        // Plus grande que son cadre et sans répétition, une image se décale au pixel.
+        let set = |d: f32| if d < 0.0 && !l.repeat { d.round() } else { d };
+        let (dx, dy) = (set(dx), set(dy));
         let one = |x: f32, y: f32, out: &mut Vec<Op>| {
             if let Image::Url(u) = &l.image {
                 if let Some(p) = path {
@@ -722,8 +723,16 @@ impl Walk<'_> {
                 }
             } else if let Some(g) = gradient(&l.image, o.x + x, o.y + y, w, h) {
                 let whole = (w - o.w).abs() < 0.5 && (h - o.h).abs() < 0.5;
-                let p = if whole || path.is_none() { path.clone() } else { opt(Round { x: o.x + x, y: o.y + y, w, h, r: [(0.0, 0.0); 4] }.path()) };
-                fill_op(out, p, g, t, false, o.plain());
+                if whole || path.is_none() { return fill_op(out, path.clone(), g, t, false, o.plain()) }
+                // Un morceau de fond ne sort pas de son cadre, même plus grand que lui.
+                let (l, r) = (x.max(0.0), (x + w).min(o.w));
+                let (a, b) = (y.max(0.0), (y + h).min(o.h));
+                if r <= l || b <= a { return }
+                let p = opt(Round { x: o.x + l, y: o.y + a, w: r - l, h: b - a, r: [(0.0, 0.0); 4] }.path());
+                if o.plain() { return fill_op(out, p, g, t, false, true) }
+                let mut inner = Vec::new();
+                fill_op(&mut inner, p, g, t, false, false);
+                group_op(out, Group { ops: inner, opacity: 1.0, clip: path.as_ref().and_then(|p| (**p).clone().transform(t)).map(Rc::new), ..Group::default() }, t);
             }
         };
         if l.repeat && w > 0.5 && h > 0.5 && (w < o.w - 0.5 || h < o.h - 0.5) {
@@ -912,6 +921,9 @@ impl Walk<'_> {
                 early.push((z.unwrap(), k));
             } else if c.positioned || c.stacks() || z.is_some() {
                 late.push((z.unwrap_or(0), k));
+            } else if let Some(z) = self.p.tree.boxes[k].kids.iter().filter_map(|n| { let c = self.style(*n); c.z.filter(|z| *z > 0 && c.positioned) }).max() {
+                // Il ne fait que porter un élément qui passe devant : c'est parmi ses voisins que celui-ci se range.
+                late.push((z, k));
             }
         }
         early.sort_by_key(|k| k.0);
@@ -1998,7 +2010,8 @@ fn paint(i: &Fill, aa: bool) -> Paint<'static> {
             tiny_skia::RadialGradient::new(c, c, b, list(stops, 0.0, b), SpreadMode::Pad, Transform::from_row(r.0, 0.0, 0.0, r.1, at.0, at.1))
         }
     };
-    Paint { shader: shader.unwrap_or(Shader::SolidColor(tiny_skia::Color::TRANSPARENT)), anti_alias: aa, ..Paint::default() }
+    // Un dégradé se calcule en nombres à virgule : en entiers, chaque voile superposé éclaircit d'un niveau.
+    Paint { force_hq_pipeline: !matches!(i, Fill::Color(_)), shader: shader.unwrap_or(Shader::SolidColor(tiny_skia::Color::TRANSPARENT)), anti_alias: aa, ..Paint::default() }
 }
 
 fn kernel(sigma: f32) -> Vec<f32> {

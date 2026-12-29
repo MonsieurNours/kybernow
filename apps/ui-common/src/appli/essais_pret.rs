@@ -48,6 +48,7 @@ impl Try {
         t
     }
     fn lend(place: Place, v: Moment, change: impl FnOnce(&mut Loan)) -> Try {
+        crate::vues::dispo::show_all(true);
         let mut t = Try::new(place);
         let mut l = loan();
         l.ends = Some(t.now + v.lasts() * 1000.0);
@@ -314,6 +315,20 @@ fn recevoir_puis_fermer_arrete_l_attente() {
     let look = |b| Order::Console(ConsoleAsk::Look(b));
     let receive = |b| Order::Console(ConsoleAsk::Receive(b));
     assert_eq!(t.orders(), [look(true), receive(true), look(false), receive(false)]);
+}
+
+#[test]
+fn retirer_un_compte_se_confirme() {
+    let mut t = Try::console(Place::Desk);
+    t.click("[data-a=liste]");
+    t.wait(500.0);
+    t.click("[data-a=retirecompte][data-v=b]");
+    t.wait(500.0);
+    assert!(t.win.dom.text_of(0).contains("Retirer le compte Compte b et sa console ?"));
+    t.orders();
+    t.click("[data-a=retirecompteok]");
+    // La liste revient, à jour.
+    assert_eq!(t.orders(), [Order::Console(ConsoleAsk::RemoveAccount { account: "b".into() }), Order::Console(ConsoleAsk::Look(true))]);
 }
 
 #[test]

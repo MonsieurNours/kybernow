@@ -247,8 +247,9 @@ pub enum Sheet {
     Refused,
     Paired,
     List,
-    /// Renommer un compte.
+    /// Renommer un compte ; le retirer, avec ses consoles.
     Rename,
+    Remove,
     /// Envoyer : à qui, le code affiché là-bas, c'est parti.
     Send,
     SendCode,
@@ -368,12 +369,17 @@ pub fn sheet(v: Sheet, c: Option<&Console>, all: &Consoles, e: &Entry, place: Pl
                 let l: Vec<Html> = all.accounts.iter().map(|a| choice("prend", &a.id, "accounts", &a.name, true)).collect();
                 (sony(), html!("<h2>{}</h2><p>{}</p><div class=\"g-qui\">{}{}</div><div class=\"sf-bts\">{}</div>", tx("games.common.whichAccount"), txv("games.pairing.pair", &[("n", n)]), l, choice("vasony", "", "plus", tx("games.pairing.addAnAccount"), false), cancel()))
             }
+            // Une télé n'ouvre pas la page de Sony : le compte vient d'un autre appareil, ou se tape.
+            Sheet::SignIn if !desk => (html!("<div class=\"g-ill g-illp\">{}</div>", little(true, "gr")), html!(
+                "<h2>{}</h2><p>{}</p>{}<div class=\"sf-bts\">{}{}</div>{}",
+                tx("games.pairing.addAnAccount"), tx("games.accounts.accountsAndPairedConsolesTravel"), when(e.snag == Some(Snag::Unread), || error(tx("games.pairing.couldntReadTheAccountId"))),
+                main_bt(tx("games.accounts.receiveFromAnotherDevice"), "recevoir", false), cancel(), hand()
+            )),
             Sheet::SignIn => (sony(), html!(
                 "{}<h2>{}</h2><p>{}</p><ul class=\"g-lit\"><li>{}{}</li><li>{}{}</li></ul>{}<div class=\"sf-bts\">{}{}</div>{}",
                 part(1), tx("games.pairing.signInToYourPlaystation"), tx("games.pairing.sonysPageOpensInIts"), picto("oeil2"), tx("games.pairing.theAccountsIdAndOnline"), picto("cadenas"), tx("games.pairing.yourPasswordYouTypeIt"),
                 when(e.snag == Some(Snag::Unread), || error(tx("games.pairing.couldntReadTheAccountId"))),
-                // Une télé n'ouvre pas la page de Sony : le compte vient d'un autre appareil.
-                if desk { main_bt(tx("games.pairing.signInToPlaystationNetwork"), "sony", false) } else { main_bt(tx("games.accounts.receiveFromAnotherDevice"), "recevoir", false) },
+                main_bt(tx("games.pairing.signInToPlaystationNetwork"), "sony", false),
                 cancel(), hand()
             )),
             Sheet::Wait if all.browser => (sony(), html!(
@@ -429,6 +435,11 @@ pub fn sheet(v: Sheet, c: Option<&Console>, all: &Consoles, e: &Entry, place: Pl
             )
         }
         Sheet::Rename => one(html!("<h2>{}</h2>{}<div class=\"sf-bts\">{}{}</div>", tx("games.accounts.rename"), field("nom", tx("games.pairing.name"), &e.name, "", "", None), main_bt(tx("games.common.continue"), "renommeok", e.name.trim().is_empty()), back("liste"))),
+        Sheet::Remove => {
+            let k = all.accounts.iter().find(|a| a.id == e.renamed).map_or(0, |a| a.consoles);
+            let q = match k { 0 => tr("Retirer le compte {c} ?", "Remove the account {c}?"), 1 => tr("Retirer le compte {c} et sa console ?", "Remove the account {c} and its console?"), _ => tr("Retirer le compte {c} et ses {n} consoles ?", "Remove the account {c} and its {n} consoles?") };
+            one(html!("<h2>{}</h2><div class=\"sf-bts\">{}{}</div>", crate::textes::fill(q, &[("c", &e.name), ("n", &k.to_string())]), bt(tx("games.accounts.remove"), "retirecompteok", "g-er", ""), bt(tx("games.common.cancel"), "liste", "", "")))
+        }
         Sheet::Send => {
             let what = txv("games.send.goTogetherEncryptedOverYour", &[("x", &count(all.accounts.len(), all.list.len()))]);
             let l: Vec<Html> = all.devices.iter().map(|d| choice("versa", &d.id, if d.tv { "tv" } else { "laptop" }, &d.name, true)).collect();
