@@ -1502,7 +1502,7 @@ Fait sur iPhone et iPad le 28/12/2026 ([IPHONE-IPAD.md](refonte-0.90/IPHONE-IPAD
 
 Fait sur Apple TV ([APPLE-TV.md](refonte-0.90/APPLE-TV.md) : où est passé chaque élément).
 
-- **Un seul élément a le focus**, clair et plein ; à l'arrivée d'une page, c'est le bouton principal. Il n'est jamais perdu, même quand son élément disparaît, et reste entier à l'écran : la page et la rangée avancent avec lui. Remonté, l'accueil est exactement où il était. Une rangée quittée rend l'élément laissé. Une fenêtre ouverte garde toutes les touches ; fermée, elle rend le focus d'où l'on venait.
+- **Un seul élément a le focus**, clair et plein ; à l'arrivée d'une page, c'est le bouton principal. Il n'est jamais perdu, même quand son élément disparaît, et reste entier à l'écran : la page et la rangée avancent avec lui. Remonté, l'accueil est exactement où il était. Une rangée quittée rend l'élément laissé. Une fenêtre ouverte garde toutes les touches ; fermée, elle rend le focus d'où l'on venait. Une question qui retire, déconnecte ou interrompt s'ouvre sur « Annuler ». Un appui parti d'une page ne choisit rien sur la suivante.
 - **OK** choisit ; **OK maintenu** met un titre en favori, ou ouvre ce que l'on peut faire d'un autre ordinateur. **Retour** remonte à « Se connecter », puis quitte l'app ; pendant une connexion, il annule.
 - **Le bloc se tourne** vers « Se connecter » quand ce bouton a le focus.
 - **En bas**, les manettes branchées, puis ce que fait chaque touche.

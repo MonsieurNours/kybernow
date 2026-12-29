@@ -72,13 +72,19 @@ struct StationNoticeView: View {
                         .focused($focus, equals: .dismiss)
                     }
                     .padding(.top, 10)
+                    // Sur toute la largeur : on y descend depuis les boutons des lignes, à droite.
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .focusSection()
                 }
                 .frame(width: 1240, alignment: .leading)
             }
         }
-        .defaultFocus($focus, store.stationNotice?.allDone == true ? .dismiss : .primary)
+        .defaultFocus($focus, first)
+        .tvKeepsFocus($focus, first)
     }
+
+    /// Pendant les mises à jour, le bouton principal attend : il reste « Plus tard ».
+    private var first: Focus { store.stationNotice.map { $0.allDone || $0.busy } == true ? .dismiss : .primary }
 
     @ViewBuilder private func primary(_ notice: StationNotice) -> some View {
         if notice.single, let line = notice.lines.first {

@@ -357,10 +357,12 @@ private struct TVHero: View {
                 ForEach(actions) { TVActionItem(item: $0, focus: focus) }
             }
             .padding(.top, (silent ? 20 : 34) * u)
+            // Chaque ligne va jusqu'au bord : haut et bas passent de l'une à l'autre sans en sauter.
+            .frame(maxWidth: .infinity, alignment: .leading)
             .focusSection()
             choices
             if let b = hero.banner ?? Self.accountCard(welcome, app: app, board: board) {
-                TVBanner(banner: b, focus: focus).padding(.top, 14 * u).focusSection()
+                TVBanner(banner: b, focus: focus).padding(.top, 14 * u).frame(maxWidth: .infinity, alignment: .leading).focusSection()
             }
         }
     }
@@ -457,7 +459,7 @@ private struct TVChoices: ViewModifier {
     let label: String
     @Environment(\.knUnit) private var u
     func body(content: Content) -> some View {
-        content.padding(.top, 20 * u).padding(.leading, -4 * u).focusSection()
+        content.padding(.top, 20 * u).padding(.leading, -4 * u).frame(maxWidth: .infinity, alignment: .leading).focusSection()
             .accessibilityElement(children: .contain).accessibilityLabel(Text(verbatim: label))
     }
 }

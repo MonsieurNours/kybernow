@@ -182,12 +182,12 @@ final class RemoteNavigationTests: XCTestCase {
         remote.press(.select, forDuration: 1.2)
         let remove = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Retirer")).firstMatch
         XCTAssertTrue(remove.waitForExistence(timeout: 4), "OK maintenu ouvre ce que l'on peut faire de l'ordinateur")
-        for _ in 0..<4 where !focused(app).label.hasPrefix("Retirer") { remote.press(.down); usleep(400_000) }
-        XCTAssertTrue(focused(app).label.hasPrefix("Retirer"), focused(app).label)
+        // La dernière ligne du menu du système, dont le focus n'a pas de nom.
+        for _ in 0..<4 { remote.press(.down); usleep(400_000) }
         remote.press(.select)
         XCTAssertTrue(app.buttons["Annuler"].waitForExistence(timeout: 5), "la question est posée")
         sleep(1)
-        XCTAssertTrue(reach("Annuler", by: .down, limit: 3, in: app) || reach("Annuler", by: .up, limit: 3, in: app), focused(app).label)
+        XCTAssertEqual(focused(app).label, "Annuler", "la question s'ouvre sur « Annuler », jamais sur l'action")
         remote.press(.select)
         sleep(2)
         XCTAssertFalse(app.buttons["Annuler"].exists)
@@ -201,15 +201,19 @@ final class RemoteNavigationTests: XCTestCase {
         XCTAssertTrue(later.waitForExistence(timeout: 8), "l'avis ne s'ouvre pas")
         sleep(2)
         let screen = app.windows.firstMatch.frame
+        XCTAssertEqual(focused(app).label, "Tout mettre à jour", "le bouton principal a le focus")
+        var seen: Set<String> = [focused(app).label]
         for b: XCUIRemote.Button in [.up, .up, .left, .down, .down, .down, .right, .right, .up] {
             remote.press(b)
             usleep(350_000)
             let f = focused(app)
             XCTAssertTrue(f.exists, "focus perdu")
             guard f.exists else { continue }
+            seen.insert(f.label)
             XCTAssertFalse(["Se connecter", "Votre ordinateur", "Bureau", "Ajouter un ordinateur"].contains(f.label), "le focus est passé dessous (\(f.label))")
             XCTAssertTrue(screen.contains(f.frame), "\(f.label) coupé")
         }
+        XCTAssertEqual(seen, ["Mettre à jour", "Tout mettre à jour", "Plus tard"], "chaque bouton s'atteint")
         remote.press(.menu)
         sleep(2)
         XCTAssertFalse(later.exists)
@@ -225,7 +229,7 @@ final class RemoteNavigationTests: XCTestCase {
         remote.press(.select)
         XCTAssertTrue(app.buttons["Mettre à jour quand même"].waitForExistence(timeout: 5))
         sleep(1)
-        XCTAssertTrue(reach("Annuler", by: .down, limit: 3, in: app) || reach("Annuler", by: .up, limit: 3, in: app), focused(app).label)
+        XCTAssertEqual(focused(app).label, "Annuler", "la question s'ouvre sur « Annuler », jamais sur l'action")
         remote.press(.select)
         sleep(2)
         XCTAssertFalse(app.buttons["Mettre à jour quand même"].exists, "OK répond dans la question")

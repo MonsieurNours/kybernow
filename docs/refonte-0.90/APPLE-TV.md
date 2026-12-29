@@ -11,6 +11,7 @@ Suivi du lot, étape par étape. Maquettes : scènes `tv`, `session` (télé), `
 | `Home.swift` | L'accueil : en-tête, ordinateur choisi, bandeau, autres ordinateurs |
 | `TitlesTV.swift` | La rangée des titres, « Tout voir », le champ de saisie |
 | `Pages.swift` | Étapes, échecs, mot de passe changé, Station réinstallée, sans ordinateur, avis |
+| `Question.swift` | Les questions avant de retirer, se déconnecter ou interrompre |
 | `Modele.swift` | Le modèle de l'app sous les noms que lisent les vues communes |
 | `VitrineTV.swift` | La vitrine du banc, en Debug seulement |
 

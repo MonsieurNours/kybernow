@@ -1502,7 +1502,7 @@ Done on iPhone and iPad on 28/12/2026 ([IPHONE-IPAD.md](refonte-0.90/IPHONE-IPAD
 
 Done on Apple TV ([APPLE-TV.md](refonte-0.90/APPLE-TV.md), in French: where each element went).
 
-- **Only one element has the focus**, bright and filled; when a page arrives, it is the main button. It is never lost, even when its element goes away, and stays whole on screen: the page and the row move with it. Back at the top, the home screen is exactly where it was. A row you left gives back the element you were on. An open window keeps every button press; once closed, it gives the focus back where you were.
+- **Only one element has the focus**, bright and filled; when a page arrives, it is the main button. It is never lost, even when its element goes away, and stays whole on screen: the page and the row move with it. Back at the top, the home screen is exactly where it was. A row you left gives back the element you were on. An open window keeps every button press; once closed, it gives the focus back where you were. A question that removes, disconnects or interrupts opens on “Cancel”. A press started on one page selects nothing on the next.
 - **OK** selects; **holding OK** makes a title a favourite, or opens what can be done with another computer. **Back** goes up to “Connect”, then leaves the app; while connecting, it cancels.
 - **The block turns** towards “Connect” when that button has the focus.
 - **At the bottom**, the connected controllers, then what each button does.
