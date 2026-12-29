@@ -3723,3 +3723,32 @@ textarea.w-code {
     outline: 2px solid Highlight;
   }
 }
+
+/* Clés : celle qui attend d'être confirmée, et les numéros de certificats d'une suspension. */
+.kn .w-alerte > div {
+  min-width: 0;
+}
+
+.kn .w-alerte p.w-num {
+  font: 400 13.5px/1.65 var(--kn-font-mono);
+  overflow-wrap: anywhere;
+}
+
+.kn .w-liste > .w-att > .act {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 0;
+}
+
+@media (max-width: 720px) {
+  .kn .w-liste > .w-att {
+    flex-wrap: wrap;
+  }
+
+  .kn .w-liste > .w-att > .act {
+    flex: 1 0 100%;
+    margin: 8px 0 0 40px;
+  }
+}

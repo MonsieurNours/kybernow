@@ -3,7 +3,10 @@
 //! (`data-a`, `data-v`), que l'app reçoit ([`Act`]).
 
 pub mod accueil;
+pub mod avis;
 pub mod dispo;
+pub mod manette;
+pub mod parcours;
 
 use crate::cristal::Html;
 use crate::html;
@@ -63,9 +66,33 @@ pub fn picto_c(name: &str, class: &str) -> Html {
     html!("<svg class=\"pic {}\" viewBox=\"0 0 24 24\"><path d=\"{}\"></path></svg>", class, d)
 }
 
+/// Le symbole d'un produit : sa moitié de cristal dit lequel (Link, à droite).
+pub fn symbol(product: &str) -> Html {
+    static F: OnceLock<Value> = OnceLock::new();
+    let f = F.get_or_init(|| serde_json::from_str(include_str!("../../styles/facettes.json")).unwrap());
+    let cut = |half: &str| -> Html {
+        let mut o = String::new();
+        for x in f[half]["spectre"].as_array().into_iter().flatten() {
+            let (d, c) = (x[0].as_str().unwrap_or(""), x[1].as_str().unwrap_or(""));
+            o += &html!("<path d=\"{}\" fill=\"{}\" stroke=\"{}\" stroke-width=\".15\"></path>", d, c, c).0;
+        }
+        Html(o)
+    };
+    let (a, b) = ("M7 0L42.275 0A1.2 1.2 0 0 1 43.123 2.049L2.049 43.123A1.2 1.2 0 0 1 0 42.275L0 7A7 7 0 0 1 7 0Z", "M48 5.725L48 41A7 7 0 0 1 41 48L5.725 48A1.2 1.2 0 0 1 4.877 45.951L45.951 4.877A1.2 1.2 0 0 1 48 5.725Z");
+    let flat = |d: &str| html!("<path class=\"s-pla\" d=\"{}\"></path>", d);
+    html!("<svg class=\"sym\" viewBox=\"-1 -1 50 50\">{}{}<path class=\"s-gaine\" d=\"M3.500 44.500L44.500 3.500\"></path><path class=\"s-coeur\" d=\"M3.500 44.500L44.500 3.500\"></path></svg>", if matches!(product, "station" | "share") { cut("h") } else { flat(a) }, if matches!(product, "link" | "share") { cut("b") } else { flat(b) })
+}
+pub fn logo(product: &str) -> Html {
+    html!("<span class=\"logo\">{}<span><b>KyberNow</b><em>{}</em></span></span>", symbol(product), product)
+}
+
 /// Un bouton. `class` : `pr` principal, `gr` grand, `nu` sans contour, `pt` petit.
 pub fn bt(text: &str, act: &str, class: &str, icon: &str) -> Html {
     btv(text, act, "", class, icon)
+}
+pub fn bt_off(text: &str, act: &str, class: &str, icon: &str, off: bool) -> Html {
+    if !off { return bt(text, act, class, icon) }
+    html!("<button class=\"bt {}\" data-a=\"{}\" disabled=\"\">{}<span>{}</span></button>", class, act, (!icon.is_empty()).then(|| picto(icon)), text)
 }
 pub fn btv(text: &str, act: &str, value: &str, class: &str, icon: &str) -> Html {
     html!("<button class=\"bt {}\" data-a=\"{}\" data-v=\"{}\">{}<span>{}</span></button>", class, act, value, (!icon.is_empty()).then(|| picto(icon)), text)
@@ -106,14 +133,27 @@ pub struct Stage<'a> {
     pub block: Option<bool>,
     pub scene: &'a str,
     pub body: Html,
+    /// Un parcours : les classes de sa scène.
+    pub journey: Option<String>,
+    /// La légende des boutons est en bas : le reste lui laisse la place.
+    pub legend: bool,
+    /// Ce qui reste de part et d'autre des maquettes, en points.
+    pub margin: (f32, f32),
 }
 
 pub fn stage(s: Stage) -> Html {
     let dark = s.dark || s.place != Place::Desk;
-    let class = match (s.place, dark) { (Place::Desk, _) => "ecran", _ => "ecran nuit" };
-    let inner = html!("<div class=\"{}\" data-teinte=\"{}\">{}{}</div>", class, s.tint.name(), s.block.map(|o| html!("<div class=\"bloc vif {}\"></div>", if o { "ouvre" } else { "" })), s.body);
+    let class = match (s.place, s.legend) { (Place::Desk, _) => "ecran", (_, true) => "ecran nuit dk-e", _ => "ecran nuit" };
+    // Un écran plus grand que les maquettes (`appli::bloc::margin`).
+    let place = if s.margin == (0.0, 0.0) { String::new() } else { format!("--dx:{}px;--dy:{}px", s.margin.0, s.margin.1) };
+    if let Some(j) = &s.journey {
+        let dev = if s.place == Place::Desk { "ordi" } else { "tele" };
+        let inner = html!("<div style=\"{}\" class=\"q-app ecran {} {}\" data-dev=\"{}\" data-teinte=\"{}\">{}<div class=\"rideau\"></div>{}</div>", place, if dark { "nuit" } else { "" }, j, dev, s.tint.name(), s.block.map(|o| html!("<div class=\"bloc vif {}\"></div>", if o { "ouvre" } else { "" })), s.body);
+        return html!("<html class=\"{}\"><body><section class=\"scene on\" data-scene=\"{}\"><div class=\"ecran q-ecran {}\">{}</div></section></body></html>", shell(dark), s.scene, if dark { "nuit" } else { "" }, inner);
+    }
+    let inner = html!("<div style=\"{}\" class=\"{}\" data-teinte=\"{}\">{}{}</div>", place, class, s.tint.name(), s.block.map(|o| html!("<div class=\"bloc vif {}\"></div>", if o { "ouvre" } else { "" })), s.body);
     let inner = if s.place == Place::Deck { html!("<div class=\"dk-w\" data-scene=\"tv\">{}</div>", inner) } else { inner };
-    html!("<html class=\"{}\"><body><section class=\"scene on\" data-scene=\"{}\">{}</section></body></html>", if dark { "sombre" } else { "" }, s.scene, inner)
+    html!("<html class=\"{}\"><body><section class=\"scene on\" data-scene=\"{}\">{}</section></body></html>", shell(dark), s.scene, inner)
 }
 
 /// La feuille de style de tous les écrans.
@@ -126,4 +166,47 @@ pub fn named(key: &str, n: &str) -> String {
 
 pub fn title_of(key: &str) -> &'static str {
     tx(key)
+}
+
+/// La barre du haut d'une fenêtre d'ordinateur : celle des maquettes (feux d'un Mac), aucune, ou celle que l'app dessine
+/// elle-même sous Linux, où sa fenêtre n'a pas de décor.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Bar {
+    #[default]
+    Mockup,
+    None,
+    Buttons,
+}
+
+thread_local! {
+    static CONTRAST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static BAR: std::cell::Cell<Bar> = const { std::cell::Cell::new(Bar::Mockup) };
+}
+
+/// L'appareil demande un contraste fort : plus de textes ni de traits en demi-teinte.
+pub fn set_contrast(on: bool) {
+    CONTRAST.set(on);
+}
+
+/// Les classes de tout l'écran.
+pub fn shell(dark: bool) -> &'static str {
+    match (dark, CONTRAST.get()) { (true, false) => "sombre", (false, false) => "", (true, true) => "sombre contraste", (false, true) => "contraste" }
+}
+
+pub fn set_window_bar(b: Bar) {
+    BAR.set(b);
+}
+
+pub fn window_bar() -> Html {
+    let one = |act: &str, name: &str, d: &str| html!("<button class=\"{}\" data-a=\"{}\" aria-label=\"{}\" tabindex=\"-1\"><svg viewBox=\"0 0 16 16\"><path d=\"{}\"></path></svg></button>", act, act, name, d);
+    match BAR.get() {
+        Bar::Mockup => html!("<div class=\"fen\"><span class=\"feux\"><i></i><i></i><i></i></span>KyberNow Link</div>"),
+        Bar::None => Html::default(),
+        Bar::Buttons => html!(
+            "<div class=\"fen\">KyberNow Link<span class=\"fen-b\">{}{}{}</span></div>",
+            one("reduire", crate::i18n::tr("Réduire", "Minimise"), "M3 8.5h10"),
+            one("agrandir", crate::i18n::tr("Agrandir", "Maximise"), "M3.5 3.5h9v9h-9z"),
+            one("fermerfen", crate::i18n::tr("Fermer", "Close"), "M3.5 3.5l9 9M12.500 3.5l-9 9")
+        ),
+    }
 }
