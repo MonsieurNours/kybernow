@@ -51,13 +51,14 @@ struct TVPress<Label: View>: View {
     /// Lu à la même place que `focus` : `isFocused` ignore l'appui maintenu, qui a son propre élément.
     @FocusState private var mine: Bool
 
-    private func act() { if page.takes { action() } }
+    /// Éteint, il reste atteignable et garde le focus : c'est l'appui qui ne fait rien.
+    private func act() { if enabled, page.takes { action() } }
 
     var body: some View {
         if let hold {
             Look(id: id, focused: mine, label: label)
-                .focusable(enabled)
-                .modifier(Hold(action: act, hold: { if page.takes { hold() } }))
+                .focusable()
+                .modifier(Hold(action: act, hold: { if enabled, page.takes { hold() } }))
                 .focused(focus, equals: id)
                 .focused($mine)
                 .accessibilityElement(children: .combine)
@@ -68,7 +69,7 @@ struct TVPress<Label: View>: View {
                 .buttonStyle(Style(id: id, focused: mine, label: label))
                 .focused(focus, equals: id)
                 .focused($mine)
-                .disabled(!enabled)
+                .accessibilityRespondsToUserInteraction(enabled)
         }
     }
 
@@ -124,8 +125,11 @@ struct TVKeepsFocus<ID: Hashable>: ViewModifier {
     let first: ID?
     /// Faux : un changement de `first` laisse la personne où elle est (accueil, liste vivante).
     var takes = true
+    /// Vrai : à l'arrivée de la page seulement. Ensuite, un focus posé reste où il est.
+    var once = false
     /// D'où l'on vient, au retour d'une fenêtre : essayé d'abord.
     var last: () -> ID? = { nil }
+    @State private var arrived = false
 
     private struct Turn: Equatable { var first: ID?; var lost: Bool }
 
@@ -133,7 +137,8 @@ struct TVKeepsFocus<ID: Hashable>: ViewModifier {
         content.task(id: Turn(first: first, lost: focus.wrappedValue == nil)) {
             guard let first else { return }
             let from = focus.wrappedValue
-            guard takes || from == nil else { return }
+            guard takes && !(once && arrived) || from == nil else { return }
+            defer { if focus.wrappedValue != nil { arrived = true } }
             let back = from == nil ? last() : nil
             for i in 0 ..< 12 {
                 let wanted = i < 4 ? back ?? first : first
@@ -149,8 +154,8 @@ struct TVKeepsFocus<ID: Hashable>: ViewModifier {
 
 extension View {
     /// `first` nil : une fenêtre est ouverte devant, rien ici ne réclame le focus.
-    func tvKeepsFocus<ID: Hashable>(_ focus: FocusState<ID?>.Binding, _ first: ID?, takes: Bool = true, last: @escaping () -> ID? = { nil }) -> some View {
-        modifier(TVKeepsFocus(focus: focus, first: first, takes: takes, last: last))
+    func tvKeepsFocus<ID: Hashable>(_ focus: FocusState<ID?>.Binding, _ first: ID?, takes: Bool = true, once: Bool = false, last: @escaping () -> ID? = { nil }) -> some View {
+        modifier(TVKeepsFocus(focus: focus, first: first, takes: takes, once: once, last: last))
     }
 }
 
@@ -205,7 +210,7 @@ struct TVItem: View {
             .padding(.horizontal, side * u)
             .frame(height: height * u)
             .background { ground(on) }
-            .scaleEffect(on && primary ? 1.04 : 1)
+            .scaleEffect(on && primary && enabled ? 1.04 : 1)
             .animation(KN.Motion.tvFocus, value: on)
         }
         .accessibilityLabel(Text(verbatim: label ?? title))
@@ -218,6 +223,9 @@ struct TVItem: View {
         let r = RoundedRectangle(cornerRadius: 12 * u, style: .circular)
         if on, enabled {
             if primary { KNCutShape(radius: 12 * u, chamfer: 20.4 * u).fill(kn.fill) } else { r.fill(KN.color(0xE3EDF0)) }
+        } else if on {
+            // Éteint, mais le focus se voit.
+            r.strokeBorder(KN.color(0xE3EDF0), lineWidth: 3 * u)
         } else {
             switch look {
             case .plain, .primary, .boxed: r.strokeBorder(enabled ? kn.lineStrong : kn.line, lineWidth: 2 * u)

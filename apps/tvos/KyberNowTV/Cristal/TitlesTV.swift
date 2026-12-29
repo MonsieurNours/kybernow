@@ -342,6 +342,8 @@ struct TVAllTitles: View {
         .defaultFocus($focus, "ti-\(all.first?.id ?? "")")
         .tvKeepsFocus($focus, shown.first.map { "ti-\($0.id)" } ?? "efface", takes: false)
         .onExitCommand { app.allTitles = nil }
+        // Le second appui d'un double appui sur « Tout voir » n'ouvre pas un titre.
+        .onAppear { tv.settles() }
         #if DEBUG
         .onAppear {
             guard TVVitrine.on else { return }

@@ -89,6 +89,8 @@ final class AppModel: ObservableObject {
     var lastIndex = 0
     /// « Tout voir », ouvert sur cet ordinateur.
     @Published var allTitles: UUID?
+    /// L'ordinateur à qui « Ajouter » enverra son code, déjà choisi.
+    var adding: Candidate?
     /// Le menu du compte ; « Retirer », « Se déconnecter du compte » : à confirmer.
     @Published var accountMenu = false
     @Published var removing: HomeRemoval?
@@ -270,6 +272,14 @@ final class AppModel: ObservableObject {
             // `-demoStationNotice YES` : l'avis des Stations à mettre à jour, au premier lancement après une mise à jour de l'app.
             if UserDefaults.standard.bool(forKey: "demoStationNotice") {
                 store.stationNotice = StationNotice(lines: store.ordered.prefix(2).map { .init(hostID: $0.id, name: $0.name, version: "0.91") }, app: "0.91")
+            }
+            // `-demoOpenAfter 6` : le lien du Top Shelf vers le deuxième ordinateur, six secondes plus tard.
+            let after = UserDefaults.standard.double(forKey: "demoOpenAfter")
+            if after > 0 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak self] in
+                    guard let self, let h = self.store.ordered.dropFirst().first, let url = URL(string: "kybernow-tv://connect/\(h.id.uuidString)") else { return }
+                    self.open(url)
+                }
             }
             // `-demoOne YES` : un seul ordinateur.
             if UserDefaults.standard.bool(forKey: "demoOne") { for h in store.ordered.dropFirst() { store.remove(h) } }
@@ -526,6 +536,7 @@ final class AppModel: ObservableObject {
             return
         }
         selected = id
+        closeWindows()
         let controller = SessionController(host: host, store: store) { [weak self] _ in
             self?.session = nil
             self?.screen = .home
@@ -655,6 +666,7 @@ final class AppModel: ObservableObject {
         if url.host == "connect", store.status[id]?.online != false {
             connect(id)
         } else if session == nil {
+            closeWindows()
             selected = id
             screen = .home
         }

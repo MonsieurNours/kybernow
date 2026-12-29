@@ -15,6 +15,8 @@ struct TVColumn<Content: View>: View {
     var small = false
     /// Le bouton qui a le focus à l'arrivée.
     let first: String
+    /// Ce que visent les boutons, quand cela peut changer tout seul.
+    var target = ""
     var back: (() -> Void)?
     let focus: FocusState<String?>.Binding
     @ViewBuilder let content: () -> Content
@@ -41,7 +43,9 @@ struct TVColumn<Content: View>: View {
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .environment(\.tvFocus, tv)
         .defaultFocus(focus, first)
-        .tvKeepsFocus(focus, first)
+        // Pendant qu'on lit, le focus ne part pas sur un autre bouton.
+        .tvKeepsFocus(focus, first, once: true)
+        .onChange(of: first + target) { _, _ in tv.settles() }
         .onExitCommand(perform: back)
         .onAppear {
             stage.pagePlace(layout.block(small ? .small : .journey), owner: owner)
@@ -196,9 +200,13 @@ private struct TVSteps: View {
         .defaultFocus($focus, "annuler")
         .tvKeepsFocus($focus, "annuler")
         .onExitCommand(perform: steps.cancel)
-        #if DEBUG
-        .onAppear { if TVVitrine.on { tv.shown = "annuler" } }
-        #endif
+        .onAppear {
+            // Le second appui d'un double appui sur « Se connecter » n'annule rien.
+            tv.settles()
+            #if DEBUG
+            if TVVitrine.on { tv.shown = "annuler" }
+            #endif
+        }
     }
 }
 
@@ -277,7 +285,11 @@ struct TVPassword: View {
     let app: AppModel
     let layout: TVLayout
     let stage: StageDirector
+    #if DEBUG
+    @State private var password = UserDefaults.standard.string(forKey: "demoPassword") ?? ""
+    #else
     @State private var password = ""
+    #endif
     @State private var checking = false
     @State private var refused = false
     @FocusState private var focus: String?
@@ -299,7 +311,7 @@ struct TVPassword: View {
             }
             .padding(.top, 34 * u)
             TVActions(actions: [HomeAction(id: "connect", title: Ecran.link("home.connect"), kind: .primary, enabled: !password.isEmpty && !checking, run: save),
-                                HomeAction(id: "code", title: t("passwordChanged.askForAccessWithA")) { app.homePage = .home; app.add() }], focus: $focus)
+                                HomeAction(id: "code", title: t("passwordChanged.askForAccessWithA")) { app.homePage = .home; app.add(link: .init(name: host.name, address: host.address, port: host.consolePort, expected: nil)) }], focus: $focus)
         }
         .onChange(of: password) { _, _ in refused = false }
     }
@@ -310,7 +322,12 @@ struct TVPassword: View {
         refused = false
         Task {
             await app.store.replacePassword(password, for: host)
+            #if DEBUG
+            if app.store.demo { try? await Task.sleep(for: .seconds(3)) }
+            #endif
             checking = false
+            // Retour pendant la vérification : le mot de passe est gardé, mais la session ne s'ouvre pas.
+            guard app.homePage == .password(host.id) else { return }
             if app.store.status[host.id]?.problem == .passwordRefused { refused = true; return }
             app.homePage = .home
             if app.store.status[host.id]?.online == true, app.store.status[host.id]?.problem == nil, let h = app.store.host(host.id) { app.connect(h) }
@@ -336,7 +353,7 @@ struct TVReinstalled: View {
     private func t(_ k: String, _ v: [String: String] = [:]) -> String { Ecran.link("start.reinstalled.\(k)", v) }
 
     var body: some View {
-        TVColumn(layout: layout, stage: stage, first: presented == nil ? "no" : "trust", back: { app.homePage = .home }, focus: $focus) {
+        TVColumn(layout: layout, stage: stage, first: "no", back: { app.homePage = .home }, focus: $focus) {
             TVWho(name: host.name)
             TVHeadline(t("thisDeviceNoLongerRecognises", ["n": host.name]))
             TVLead(t("thatsNormalIfYouReinstalled"))
@@ -399,7 +416,7 @@ struct TVEmpty: View {
     private func t(_ k: String, _ v: [String: String] = [:]) -> String { Ecran.link("start.emptyHome.\(k)", v) }
 
     var body: some View {
-        TVColumn(layout: layout, stage: stage, first: found == nil ? "account" : "add", focus: $focus) {
+        TVColumn(layout: layout, stage: stage, first: found == nil ? "account" : "add", target: found?.id ?? "", focus: $focus) {
             if let found {
                 TVHeadline(t("isNearby", ["n": found.name]))
                 TVLead(t("kybernowStationIsInstalledOn"), color: kn.textSecond)

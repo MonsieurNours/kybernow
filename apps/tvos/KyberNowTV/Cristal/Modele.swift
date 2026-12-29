@@ -76,7 +76,24 @@ extension AppModel {
 
     func connect(_ host: Host) { connect(host.id) }
     func watch(_ host: Host) { watch(host.id) }
-    func add(link: Candidate? = nil) { screen = .addHost }
+    /// `link` : l'ordinateur choisi, le seul à recevoir le code.
+    func add(link: Candidate? = nil) {
+        adding = link
+        screen = .addHost
+    }
+
+    /// Une session s'ouvre d'ailleurs (Top Shelf, lien) : rien ne reste ouvert devant ou dessous.
+    func closeWindows() {
+        allTitles = nil
+        accountMenu = false
+        (removing, signingOut) = (nil, nil)
+        welcome.away = nil
+        if let c = store.stationConfirm, c.home {
+            store.stationConfirm = nil
+            store.cancelStationFromBanner(c.hostID)
+        }
+        homePage = .home
+    }
     func join() { screen = .join(nil) }
     func openSettings(_ host: Host) { showSettings(host.id) }
     /// « Veille et réveil » : dans « Réseau », tant que les réglages d'avant sont là.

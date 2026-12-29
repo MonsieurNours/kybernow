@@ -479,6 +479,7 @@
   {"apps": ["appletv"], "ecrans": "bienvenue.tele.m*,bienvenue.tele.s*", "rect": [780, 670, 280, 70], "raison": "étoiles des favoris, absentes de cette suite ; tv.accueil fait foi"},
   {"apps": ["appletv"], "ecrans": "bienvenue.tele.v0,bienvenue.tele.v1", "rect": [150, 250, 600, 620], "raison": "le bloc éteint de la maquette garde l'image d'un ordinateur ; sans ordinateur, l'app n'en a aucune"},
   {"apps": ["appletv"], "ecrans": "ajouter.tele.c1,ajouter.tele.c2,ajouter.tele.c3", "rect": [850, 680, 190, 40], "raison": "dans la maquette, la lueur du bloc passe au-dessus du haut du bouton ; dans l'app, elle reste dessous"},
+  {"apps": ["appletv"], "ecrans": "ajouter.tele.p2", "rect": [830, 740, 740, 110], "raison": "la maquette donne le foyer à « Je l'ai réinstallée » ; l'app le laisse sur « Ne pas me connecter », qui n'accorde rien à un ordinateur inconnu"},
   {"apps": ["appletv"], "ecrans": "ajouter.tele.f1", "sel": ".voyant", "raison": "voyant posé au point entier ; ajouter.tele.f2, le même à une autre hauteur, est conforme"},
   {"apps": ["appletv"], "ecrans": "tv.*", "sel": ".pc .vg>img", "raison": "vignettes réduites par un autre filtre que celui de Chrome : quelques points au bord des formes, aucun décalage"},
   {"apps": ["appletv"], "ecrans": "bienvenue.tele.*", "sel": ".t-haut", "raison": "ancienne rangée du haut ; tv.accueil fait foi"},

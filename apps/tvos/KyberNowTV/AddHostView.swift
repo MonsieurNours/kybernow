@@ -19,9 +19,10 @@ struct AddHostView: View {
     @ObservedObject private var prefs = Preferences.shared
     #if DEBUG
     /// Vérification sans télécommande : `-addMethod 0…3`.
-    @State private var method = UserDefaults.standard.integer(forKey: "addMethod")
+    @State private var method = AppModel.current?.adding != nil ? 2 : UserDefaults.standard.integer(forKey: "addMethod")
     #else
-    @State private var method = 0
+    /// Un ordinateur déjà choisi : son code, tout de suite.
+    @State private var method = AppModel.current?.adding != nil ? 2 : 0
     #endif
     @FocusState private var focus: Target?
 
@@ -88,7 +89,7 @@ struct AddHostView: View {
         .ignoresSafeArea()
         // Le volet change au clic seulement : après le clavier (écran ou
         // iPhone), tvOS rend le focus à la colonne, et le formulaire doit rester.
-        .defaultFocus($focus, .method(0))
+        .defaultFocus($focus, .method(method))
         .onExitCommand { app.screen = .home }
     }
 
@@ -383,38 +384,128 @@ private struct LoginForm: View {
 
 // MARK: - Code à l'écran
 
-/// L'Apple TV tire un code (valable cinq minutes) et le présente à toutes
-/// les Stations trouvées par Bonjour, jamais par VPN ; la première qui
-/// l'accepte (Admin, Appareils Link › Accepter) lui donne son accès.
+/// On choisit l'ordinateur, puis il demande l'accord : le code part à lui seul
+/// (PairOne.swift). Une demande refusée ou expirée ne repart pas sans un geste.
 private struct CodePane: View {
     @EnvironmentObject private var app: AppModel
-    @State private var code = String(format: "%06d", Int.random(in: 0...999_999))
-    @State private var expires = Date().addingTimeInterval(300)
-    @State private var now = Date()
-    @State private var unsupported = false
-    @State private var refused: String?
-    /// QR code d'Admin de la première Station trouvée.
-    @State private var adminQR: CGImage?
     @EnvironmentObject private var discovery: Discovery
+    @StateObject private var pair = PairOne()
+    @State private var now = Date()
+    @State private var resolving: String?
+    /// QR code d'Admin de l'ordinateur choisi.
+    @State private var adminQR: CGImage?
+    /// La liste change toute seule : un appui parti trop tôt viserait un autre ordinateur.
+    @State private var gate = ListGate()
+    @FocusState private var focus: Target?
     private let tick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
+    private enum Target: Hashable { case again, cancel, computer(String) }
+
     var body: some View {
+        Group {
+            if pair.step == .choosing { list } else { request }
+        }
+        .onReceive(tick) { now = $0 }
+        .onAppear {
+            pair.asks = !app.store.demo
+            pair.accepted = { c, username, password, fingerprint in await added(c, username, password, fingerprint) }
+            if let c = app.adding { app.adding = nil; ask(c) }
+        }
+        .onDisappear { pair.back() }
+        .onChange(of: found.map(\.id), initial: true) { _, ids in gate.show(ids) }
+        .tvKeepsFocus($focus, first, takes: true)
+    }
+
+    private var found: [Discovery.Found] {
+        #if DEBUG
+        if app.store.demo { return ["PC du salon", "PC du bureau d'à côté"].map { .init(id: $0, name: $0, fingerprint: nil, endpoint: .hostPort(host: "192.0.2.40", port: 9443)) } }
+        #endif
+        return discovery.found
+    }
+
+    /// Dans la liste, le focus est à la personne ; pendant une demande, au geste qui reste.
+    private var first: Target? {
+        switch pair.step {
+        case .choosing: nil
+        case .waiting, .wrong: .cancel
+        case .declined, .expired, .refused: .again
+        }
+    }
+
+    // MARK: Choisir
+
+    private var list: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            HStack(spacing: 14) {
+                Theme.eyebrow(String(localized: "Appairage par code"))
+                WaitingDots()
+            }
+            Text("Choisissez l'ordinateur").font(Theme.display(48, 640)).tracking(-48 * 0.03)
+            Text("Il recevra le code, et lui seul.").font(Theme.sans(23)).foregroundStyle(Theme.muted)
+            if found.isEmpty {
+                Text("Rien de nouveau pour l'instant.").font(Theme.sans(23)).foregroundStyle(Theme.muted)
+            }
+            ForEach(found.prefix(4)) { f in
+                Button { gate.run { choose(f) } } label: {
+                    HStack(spacing: 24) {
+                        Icon("monitor", size: 36).foregroundStyle(Theme.accent)
+                            .frame(width: 72, height: 72)
+                            .background(RoundedRectangle(cornerRadius: 16).fill(Theme.surface))
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(f.name).font(Theme.display(34, 640)).tracking(-0.7).lineLimit(1)
+                            Text(resolving == f.id ? "Recherche de son adresse…" : "Annoncé par KyberNow Station")
+                                .font(Theme.mono(17)).foregroundStyle(Theme.muted)
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal, 32)
+                    .frame(height: 120)
+                }
+                .buttonStyle(GlassButton(radius: 22, scale: 1.04, fill: Theme.accentFill.opacity(0.14)))
+                .focused($focus, equals: .computer(f.id))
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// Celui qui était montré au moment de l'appui.
+    private func choose(_ f: Discovery.Found) {
+        #if DEBUG
+        if app.store.demo { return ask(Candidate(name: f.name, address: "192.0.2.40", port: 9443, expected: nil)) }
+        #endif
+        resolving = f.id
+        Task {
+            let c = await Discovery.resolve(f)
+            guard resolving == f.id else { return }
+            resolving = nil
+            if let c { ask(c) }
+        }
+    }
+
+    private func ask(_ c: Candidate) {
+        adminQR = CoreAddress.adminURL(host: c.address, port: Int(c.port)).flatMap { Share.qrImage(for: $0.absoluteString) }
+        pair.ask(c)
+    }
+
+    // MARK: Demander
+
+    private var name: String { pair.chosen?.name ?? "" }
+
+    private var request: some View {
         HStack(alignment: .top, spacing: 60) {
             VStack(alignment: .leading, spacing: 26) {
-                paneTitle(String(localized: "Appairage par code"), String(localized: "Acceptez ce code sur l'ordinateur"))
+                paneTitle(name, String(localized: "Acceptez ce code sur l'ordinateur"))
                 // Toujours entier : la chasse fixe de Martian Mono est large.
-                Text(verbatim: "\(code.prefix(3)) \(code.suffix(3))")
+                Text(verbatim: "\(pair.code.prefix(3)) \(pair.code.suffix(3))")
                     .font(Theme.mono(112, .medium))
                     .tracking(112 * 0.04)
                     .lineLimit(1)
                     .minimumScaleFactor(0.5)
                     .fixedSize(horizontal: false, vertical: true)
-                    .foregroundStyle(Theme.neonCore)
-                    .shadow(color: Theme.neonCore, radius: 1)
-                    .shadow(color: Theme.accent, radius: 14)
-                    .shadow(color: Theme.accentFill, radius: 40)
+                    .foregroundStyle(pair.step == .waiting ? Theme.neonCore : Theme.faint)
+                    .shadow(color: pair.step == .waiting ? Theme.accent : .clear, radius: 14)
                     .padding(.vertical, 10)
-                    .accessibilityLabel("Code \(code)")
+                    .accessibilityLabel("Code \(pair.code)")
                 VStack(alignment: .leading, spacing: 14) {
                     step(1, String(localized: "Sur l'ordinateur, ouvrez KyberNow Admin (icône KyberNow Station près de l'horloge)."))
                     step(2, String(localized: "Appareils Link › « \(deviceName) » demande l'accès › Accepter."))
@@ -422,22 +513,33 @@ private struct CodePane: View {
                 }
                 Spacer(minLength: 0)
                 HStack(spacing: 14) {
-                    if unsupported {
+                    if let trouble {
                         Icon("warning", size: 24).foregroundStyle(Theme.warn)
-                        Text("Les ordinateurs trouvés n'ont pas encore la version de KyberNow Station qui accepte les codes : mettez-la à jour sur l'ordinateur.")
-                            .font(Theme.sans(20)).foregroundStyle(Theme.warnText)
-                            .fixedSize(horizontal: false, vertical: true)
-                    } else if let refused {
-                        Icon("warning", size: 24).foregroundStyle(Theme.warn)
-                        Text(refused).font(Theme.sans(20)).foregroundStyle(Theme.warnText)
+                        Text(trouble).font(Theme.sans(20)).foregroundStyle(Theme.warnText)
                             .fixedSize(horizontal: false, vertical: true)
                     } else {
                         WaitingDots()
-                        Text("En attente d'un ordinateur…").font(Theme.sans(21)).foregroundStyle(Theme.muted)
-                            .fixedSize()
+                        Text("En attente de votre accord sur \(name)…").font(Theme.sans(21)).foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
                         Text("valable \(remaining)").font(Theme.mono(18)).foregroundStyle(Theme.faint)
                             .fixedSize()
                     }
+                }
+                HStack(spacing: 18) {
+                    if first == .again {
+                        Button { pair.again() } label: { Text(verbatim: Ecran.link("start.compareCode.askForANewCode")) }
+                            .buttonStyle(PrimaryButton(height: 72, fontSize: 25))
+                            .focused($focus, equals: .again)
+                    }
+                    Button {
+                        let from = pair.chosen?.name
+                        pair.back()
+                        if let f = found.first(where: { $0.name == from }) ?? found.first { focus = .computer(f.id) }
+                    } label: {
+                        Text(verbatim: Ecran.link("start.common.cancel")).font(Theme.sans(25, .medium)).padding(.horizontal, 28).frame(height: 72)
+                    }
+                    .buttonStyle(GlassButton(radius: 18))
+                    .focused($focus, equals: .cancel)
                 }
             }
             VStack(spacing: 18) {
@@ -456,14 +558,44 @@ private struct CodePane: View {
             .frame(width: 300)
             .frame(maxHeight: .infinity)
         }
-        .onReceive(tick) { now = $0; if now > expires { renew() } }
-        .task(id: code) { await pairLoop() }
+    }
+
+    /// Chaque refus a sa vraie raison.
+    private var trouble: String? {
+        switch pair.step {
+        case .choosing, .waiting: nil
+        case .declined: String(localized: "\(name) a refusé l'accès.")
+        case .expired: PairText.expired + ". " + PairText.expiredHelp(name)
+        case .wrong: String(localized: "\(name) ne présente pas le certificat annoncé : ce n'est peut-être pas votre ordinateur. Rien n'a été gardé.")
+        case .refused(.noCodes): String(localized: "La Station de \(name) n'accepte pas encore les codes : mettez-la à jour sur l'ordinateur, ou passez par son identifiant.")
+        case .refused(.tooMany): PairText.tooMany
+        case .refused(.silent): String(localized: "Rien ne répond sur \(name). Vérifiez qu'il est allumé, sur le même réseau.")
+        case let .refused(.said(why)): why
+        }
+    }
+
+    private func added(_ c: Candidate, _ username: String, _ password: String, _ fingerprint: String?) async {
+        // Déjà là, reconnu à son empreinte : il prend le nouvel accès et garde ses réglages.
+        if let known = app.store.same(fingerprint) {
+            _ = app.store.renew(known, address: c.address, port: c.port, username: username, password: password, byCode: true)
+            app.selected = known.id
+        } else {
+            let info = try? await ConsoleClient(host: c.address, port: c.port, username: username, password: password, fingerprint: fingerprint).info()
+            var host = Host(name: info?.hostname ?? c.name, address: c.address, consolePort: c.port, username: username)
+            host.consoleFingerprint = fingerprint
+            // Compte créé par Admin pour cette Apple TV, à l'accord.
+            host.pairedByCode = true
+            app.store.add(host, password: password)
+            app.selected = host.id
+            app.welcome.paired(host)
+        }
+        app.screen = .home
     }
 
     private var deviceName: String { UIDevice.current.name }
 
     private var remaining: String {
-        let s = max(0, Int(expires.timeIntervalSince(now)))
+        let s = max(0, Int(pair.expires.timeIntervalSince(now)))
         return "\(s / 60) min \(String(format: "%02d", s % 60))"
     }
 
@@ -472,65 +604,6 @@ private struct CodePane: View {
             Text(verbatim: "\(n).").font(Theme.sans(23, .semibold)).foregroundStyle(Theme.accent)
             Text(text).font(Theme.sans(23)).foregroundStyle(Theme.text2).lineSpacing(6)
                 .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func renew() {
-        code = String(format: "%06d", Int.random(in: 0...999_999))
-        expires = Date().addingTimeInterval(300)
-        refused = nil
-    }
-
-    /// Demande envoyée à chaque Station trouvée, puis attente de la réponse.
-    private func pairLoop() async {
-        var requests: [(Candidate, ConsoleClient, String)] = []
-        var anySupported = false
-        for found in discovery.found {
-            guard let c = await Discovery.resolve(found) else { continue }
-            if adminQR == nil, let url = CoreAddress.adminURL(host: c.address, port: Int(c.port)) {
-                // QR code d'Admin sur la première Station trouvée (sa page, sur le téléphone), fait une fois.
-                adminQR = Share.qrImage(for: url.absoluteString)
-            }
-            let console = ConsoleClient(host: c.address, port: c.port, username: "", password: "", fingerprint: nil)
-            do {
-                let id = try await console.pairRequest(code: code)
-                requests.append((c, console, id))
-                anySupported = true
-            } catch ConsoleError.http(404, _) {
-                continue
-            } catch {
-                continue
-            }
-        }
-        unsupported = !anySupported && !discovery.found.isEmpty
-        while !Task.isCancelled, !requests.isEmpty {
-            try? await Task.sleep(for: .seconds(1.5))
-            for (c, console, id) in requests {
-                guard let state = try? await console.pairStatus(id) else { continue }
-                switch state {
-                case let .accepted(username, password):
-                    if let expected = c.expected, let seen = console.fingerprint, expected.lowercased() != seen.lowercased() { continue }
-                    let check = ConsoleClient(host: c.address, port: c.port, username: username, password: password, fingerprint: console.fingerprint)
-                    let info = try? await check.info()
-                    var host = Host(name: info?.hostname ?? c.name, address: c.address, consolePort: c.port, username: username)
-                    host.consoleFingerprint = console.fingerprint
-                    // Compte créé par Admin pour cette Apple TV, à l'accord.
-                    host.pairedByCode = true
-                    app.store.add(host, password: password)
-                    app.selected = host.id
-                    app.welcome.paired(host)
-                    app.screen = .home
-                    return
-                case .refused:
-                    refused = String(localized: "\(c.name) a refusé l'accès.")
-                    requests.removeAll { $0.2 == id }
-                case .expired:
-                    renew()
-                    return
-                case .pending:
-                    break
-                }
-            }
         }
     }
 }

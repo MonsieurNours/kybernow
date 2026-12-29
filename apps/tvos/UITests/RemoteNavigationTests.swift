@@ -172,6 +172,141 @@ final class RemoteNavigationTests: XCTestCase {
         holdsEverything(["-demoAccount", "YES"], from: "Camille", moves: [.up, .right, .right, .right, .right], window: "Changer de compte")
     }
 
+    /// Son premier choix, qui a le focus, ne change rien au compte.
+    func testAccountMenuOpensOnManage() {
+        let app = launch(["-demoAccount", "YES"])
+        XCTAssertTrue(app.buttons["Camille"].waitForExistence(timeout: 8))
+        sleep(1)
+        remote.press(.up)
+        usleep(500_000)
+        XCTAssertTrue(reach("Camille", by: .right, limit: 5, in: app), focused(app).label)
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["Gérer le compte"].waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertEqual(focused(app).label, "Gérer le compte")
+    }
+
+    /// Un double appui sur « Se connecter » ne connecte puis n'annule pas : le second ne compte pas.
+    func testDoublePressDoesNotCancel() {
+        let app = launch()
+        XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 8))
+        sleep(1)
+        remote.press(.select)
+        remote.press(.select)
+        sleep(2)
+        XCTAssertFalse(app.buttons["Votre ordinateur"].exists, "le second appui a rendu l'accueil")
+    }
+
+    /// Un double appui sur « Tout voir » n'ouvre pas le premier titre.
+    func testDoublePressOnAllTitles() {
+        let app = launch(["-demoTitles", "YES"])
+        XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 8))
+        sleep(1)
+        XCTAssertTrue(reach("Reprendre, Valrouge", by: .down, limit: 3, in: app))
+        XCTAssertTrue(reach("Tout voir", by: .right, limit: 12, in: app))
+        remote.press(.select)
+        remote.press(.select)
+        sleep(3)
+        XCTAssertTrue(app.buttons["Tout"].exists, "la fenêtre est toujours là")
+        XCTAssertTrue(focused(app).label.hasPrefix("Valrouge"), focused(app).label)
+    }
+
+    /// Une Station réinstallée : le focus reste sur « Ne pas me connecter » pendant qu'on lit.
+    func testReinstalledStaysOnTheSafeButton() {
+        let app = launch(["-demoProblem", "certificate"])
+        XCTAssertTrue(reachFix(app), focused(app).label)
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["Ne pas me connecter"].waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertEqual(focused(app).label, "Ne pas me connecter")
+        sleep(4)
+        XCTAssertEqual(focused(app).label, "Ne pas me connecter", "le focus a sauté pendant la lecture")
+        remote.press(.menu)
+        XCTAssertTrue(app.buttons["Votre ordinateur"].waitForExistence(timeout: 5))
+    }
+
+    /// Le bouton du problème, à côté de sa phrase.
+    private func reachFix(_ app: XCUIApplication) -> Bool {
+        guard app.buttons["Votre ordinateur"].waitForExistence(timeout: 8) else { return false }
+        sleep(1)
+        for b: XCUIRemote.Button in [.up, .right, .right, .left] {
+            if ["Comparer avant et maintenant", "Entrer le mot de passe"].contains(focused(app).label) { return true }
+            remote.press(b)
+            usleep(450_000)
+        }
+        return !["Se connecter", "Votre ordinateur", "Ajouter un ordinateur", "Rejoindre avec un code", "Réglages de l’app"].contains(focused(app).label)
+    }
+
+    /// Retour pendant la vérification du mot de passe : l'accueil, et aucune session ensuite.
+    func testBackWhileCheckingThePassword() {
+        let app = launch(["-demoProblem", "password", "-demoPassword", "essai"])
+        XCTAssertTrue(reachFix(app), focused(app).label)
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts["Nouveau mot de passe"].waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertTrue(reach("Se connecter", by: .down, limit: 3, in: app), focused(app).label)
+        remote.press(.select)
+        usleep(500_000)
+        remote.press(.menu)
+        XCTAssertTrue(app.buttons["Votre ordinateur"].waitForExistence(timeout: 5), "Retour rend l'accueil")
+        sleep(5)
+        XCTAssertTrue(app.buttons["Votre ordinateur"].exists, "la session s'est ouverte quand même")
+    }
+
+    /// Un bouton principal éteint (recherche en cours) garde le focus, et OK n'y fait rien.
+    func testDimmedMainButtonKeepsFocus() {
+        let app = launch(["-demoState", "searching"])
+        XCTAssertTrue(app.buttons["Votre ordinateur"].waitForExistence(timeout: 8))
+        sleep(1)
+        let main = focused(app).label
+        XCTAssertFalse(main.isEmpty || ["Votre ordinateur", "Ajouter un ordinateur"].contains(main), "le focus est sur le bouton principal (\(main))")
+        remote.press(.select)
+        sleep(1)
+        XCTAssertEqual(focused(app).label, main, "OK n'y fait rien")
+        remote.press(.right)
+        usleep(500_000)
+        XCTAssertEqual(focused(app).label, "Votre ordinateur")
+        remote.press(.menu)
+        sleep(1)
+        XCTAssertEqual(focused(app).label, main, "Retour y revient")
+        remote.press(.menu)
+        sleep(2)
+        XCTAssertNotEqual(app.state, .runningForeground, "Retour, de là, quitte l'app")
+    }
+
+    /// Le lien du Top Shelf : « Tout voir » se referme, rien ne reste devant la connexion.
+    func testTopShelfLinkClosesWindows() {
+        let app = launch(["-demoTitles", "YES", "-demoOpenAfter", "12"])
+        XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 8))
+        sleep(1)
+        XCTAssertTrue(reach("Reprendre, Valrouge", by: .down, limit: 3, in: app))
+        XCTAssertTrue(reach("Tout voir", by: .right, limit: 12, in: app))
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["Tout"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons["Tout"].waitForNonExistence(timeout: 14), "la fenêtre est restée devant")
+        sleep(1)
+        XCTAssertFalse(app.buttons["Votre ordinateur"].exists, "la connexion est à l'écran")
+        XCTAssertTrue(focused(app).exists, "et elle a le focus")
+    }
+
+    /// Ajouter par code : on choisit l'ordinateur, lui seul est nommé ; « Annuler » rend la liste.
+    func testCodeGoesToTheChosenComputer() {
+        let app = launch(["-screen", "add", "-addMethod", "2"])
+        XCTAssertTrue(app.staticTexts["Choisissez l'ordinateur"].waitForExistence(timeout: 6))
+        sleep(1)
+        XCTAssertFalse(app.staticTexts["Acceptez ce code sur l'ordinateur"].exists, "aucun code avant un choix")
+        remote.press(.right)
+        usleep(500_000)
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts["Acceptez ce code sur l'ordinateur"].waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertEqual(focused(app).label, "Annuler")
+        let first = app.staticTexts["En attente de votre accord sur PC du salon…"].exists, second = app.staticTexts["En attente de votre accord sur PC du bureau d'à côté…"].exists
+        XCTAssertTrue(first != second, "un seul ordinateur est demandé")
+        remote.press(.select)
+        XCTAssertTrue(app.staticTexts["Choisissez l'ordinateur"].waitForExistence(timeout: 4))
+    }
+
     /// Retirer un ordinateur : OK maintenu sur sa tuile, puis la question ; « Annuler » le garde et rend le focus à la tuile.
     func testRemovalAsksFirst() {
         let app = launch()

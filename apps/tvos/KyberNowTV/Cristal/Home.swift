@@ -634,8 +634,9 @@ private struct TVHomeQuestions: ViewModifier {
             .confirmationDialog(AccountText.buttonName(accounts.accounts), isPresented: $app.accountMenu, titleVisibility: .visible) {
                 ForEach(accounts.accounts) { a in
                     let more = accounts.accounts.count > 1 ? " · \(a.displayName)" : ""
-                    Button(AccountText.switchAccount + more) { app.perform(.switchAccount(a.key)) }
+                    // Le premier a le focus : celui qui ne change rien.
                     Button(AccountText.manage + more) { app.perform(.manageAccount(a.key)) }
+                    Button(AccountText.switchAccount + more) { app.perform(.switchAccount(a.key)) }
                     Button(AccountText.signOut + more, role: .destructive) { app.perform(.signOutAccount(a.key)) }
                 }
                 Button(StationText.cancel, role: .cancel) {}

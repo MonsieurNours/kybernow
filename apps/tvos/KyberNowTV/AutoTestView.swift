@@ -22,6 +22,7 @@ struct AutoTestView: View {
     @FocusState private var focus: Target?
 
     enum Target: Hashable { case cancel, apply, again, retry }
+    @State private var gate = ListGate()
 
     var body: some View {
         ZStack {
@@ -47,6 +48,7 @@ struct AutoTestView: View {
         .animation(Theme.easeOut, value: model.phase)
         // Les boutons d'une phase n'existent qu'après elle : demandé tout de suite, le focus se perdait.
         .tvKeepsFocus($focus, first)
+        .onChange(of: first, initial: true) { _, f in gate.show(["\(f)"]) }
     }
 
     private var first: Target {
@@ -77,7 +79,8 @@ struct AutoTestView: View {
             .padding(.horizontal, 32)
             .glass(28)
             HStack(spacing: 20) {
-                Button(AutoText.apply) { model.apply() }
+                // La page vient de changer : un appui sur « Annuler » déjà parti n'applique rien.
+                Button(AutoText.apply) { gate.run { model.apply() } }
                     .buttonStyle(PrimaryButton(height: 80, fontSize: 28))
                     .frame(width: 420)
                     .focused($focus, equals: .apply)
