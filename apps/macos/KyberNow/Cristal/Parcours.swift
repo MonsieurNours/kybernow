@@ -183,22 +183,18 @@ private struct ComputerList: View {
 
     var body: some View {
         let news = found.newcomers(app.store), known = found.known(app.store), consoles = playstation.newcomers
-        JourneyHead(t("add.addAComputer"))
+        let rows = news.count + consoles.count + known.count
+        if rows < 3 {
+            // Les deux premiers trouvés, comme l'aide tardive, montent le titre :
+            // les choix du bas ne bougent pas.
+            VStack(alignment: .leading, spacing: 24 * u) { head; JourneyWait(t("add.searchingThisNetwork")) }.hidden()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .bottomLeading) { VStack(alignment: .leading, spacing: 24 * u) { head; list(news, consoles, known) }.fixedSize(horizontal: false, vertical: true) }
+        } else {
+            head
+            list(news, consoles, known).padding(.top, 24 * u)
+        }
         VStack(alignment: .leading, spacing: 0) {
-            if news.isEmpty, known.isEmpty, consoles.isEmpty {
-                JourneyWait(t("add.searchingThisNetwork"), late ? t("add.kybernowStationHasToBe") : nil)
-                    // La place du premier trouvé.
-                    .frame(minHeight: 78 * u, alignment: .topLeading)
-            } else {
-                VStack(spacing: 8 * u) {
-                    ForEach(news) { n in FoundRow(name: n.name, detail: t("add.onThisNetwork")) { gate.run { model.choose(n.candidate) } } }
-                    ForEach(consoles, id: \.hostID) { c in
-                        FoundRow(name: c.name, detail: t("add.onThisNetwork"), stele: true) { gate.run { model.close(); playstation.pairing = PairTarget(found: c) } }
-                    }
-                    ForEach(known, id: \.id) { h in KnownRow(host: h, picture: app.store.imagery.thumbnail(h.id)) }
-                }
-                .accessibilityElement(children: .contain).accessibilityLabel(Text(verbatim: t("add.onThisNetwork")))
-            }
             KNText(t("add.notInTheList"), .body(16, weight: 600, leading: 1.06), color: kn.textSecond).padding(.top, 22 * u).padding(.bottom, 8 * u).accessibilityAddTraits(.isHeader)
             VStack(spacing: 8 * u) {
                 HStack(spacing: 8 * u) {
@@ -213,13 +209,29 @@ private struct ComputerList: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(.top, 24 * u)
         HStack(spacing: 26 * u) {
             JourneyLink(t("add.addAPlaystationConsole")) { gate.run { model.close(); app.addConsole() } }
             JourneyLink(LendText.withFriendAccount) { gate.run { model.borrow(nil) } }
         }
         .padding(.top, 18 * u)
         .task { try? await Task.sleep(for: .seconds(6)); late = true }
+    }
+
+    private var head: some View { VStack(alignment: .leading, spacing: 0) { JourneyHead(t("add.addAComputer")) } }
+
+    @ViewBuilder private func list(_ news: [FoundComputers.Item], _ consoles: [PlayStation.Found], _ known: [Host]) -> some View {
+        if news.isEmpty, known.isEmpty, consoles.isEmpty {
+            JourneyWait(t("add.searchingThisNetwork"), late ? t("add.kybernowStationHasToBe") : nil)
+        } else {
+            VStack(spacing: 8 * u) {
+                ForEach(news) { n in FoundRow(name: n.name, detail: t("add.onThisNetwork")) { gate.run { model.choose(n.candidate) } } }
+                ForEach(consoles, id: \.hostID) { c in
+                    FoundRow(name: c.name, detail: t("add.onThisNetwork"), stele: true) { gate.run { model.close(); playstation.pairing = PairTarget(found: c) } }
+                }
+                ForEach(known, id: \.id) { h in KnownRow(host: h, picture: app.store.imagery.thumbnail(h.id)) }
+            }
+            .accessibilityElement(children: .contain).accessibilityLabel(Text(verbatim: t("add.onThisNetwork")))
+        }
     }
 }
 
@@ -286,7 +298,8 @@ private struct CheckComputer: View {
             VStack(alignment: .leading, spacing: 10 * u) {
                 KNText(t("checkComputer.onThisDevice"), .body(15), color: kn.muted)
                 FingerprintGroups(fingerprint: model.seen)
-                KNText(t("checkComputer.compareWithWhatAdminShows"), .body(15), color: kn.muted)
+                // À côté de la vignette, plus haute : rien ne descend.
+                KNText(t("checkComputer.compareWithWhatAdminShows"), .body(15), color: kn.muted).padding(.bottom, -14 * u)
             }
             VStack(alignment: .leading, spacing: 10 * u) {
                 KNText(t("checkComputer.inAdmin"), .body(15), color: kn.muted)
