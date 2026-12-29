@@ -67,7 +67,7 @@ struct JourneyView: View {
                 KNButton(t("wrongComputer.backToTheList"), size: .large) { model.list() }
             }
         case .expired:
-            JourneyHead(t("compareCode.theRequestHasExpired"), t("compareCode.nobodyAcceptedItInTime", ["n": model.name]))
+            JourneyHead(PairText.expired, PairText.expiredHelp(model.name))
             JourneyActions {
                 KNButton(t("compareCode.askForANewCode"), kind: .primary, size: .large) { model.ask() }.keyboardShortcut(.defaultAction)
                 KNButton(t("wrongComputer.backToTheList"), size: .large) { model.list() }
@@ -299,7 +299,7 @@ private struct CheckComputer: View {
                 KNText(t("checkComputer.onThisDevice"), .body(15), color: kn.muted)
                 FingerprintGroups(fingerprint: model.seen)
                 // À côté de la vignette, plus haute : rien ne descend.
-                KNText(t("checkComputer.compareWithWhatAdminShows"), .body(15), color: kn.muted).padding(.bottom, -14 * u)
+                KNText(PairText.compare, .body(15), color: kn.muted).padding(.bottom, -14 * u)
             }
             VStack(alignment: .leading, spacing: 10 * u) {
                 KNText(t("checkComputer.inAdmin"), .body(15), color: kn.muted)
