@@ -8,7 +8,7 @@ WORK="$(mktemp -d)"
 # Ce que seul le code dit, un contrat par défaut trouvé à la relecture de l'étape 2.
 tient() { grep -qF "$2" "$APP/$1" || { echo "ÉCHEC : $3"; exit 1; }; }
 tient KyberNowIOS/Cristal/SessionTouchDesk.swift "case .giveBack: openPanel(.end)" "« Rendre l'ordinateur » n'ouvre plus sa question"
-tient KyberNowIOS/SessionController.swift "if keep, keyboardShown { toggleKeyboard() }" "le clavier de l'écran reste sorti sous une fenêtre"
+tient KyberNowIOS/SessionController.swift "if keep || barOpen, keyboardShown { toggleKeyboard() }" "le clavier de l'écran reste sorti sous une fenêtre"
 tient KyberKitIOS/StreamView.swift "if pencilTouch != nil || pencilHovering, let at = pencilAt" "le Pencil reste posé quand une fenêtre s'ouvre"
 tient KyberNowIOS/SessionController.swift "streamView.onKeptKey = { [weak self] in self?.stayed() }" "une touche dans le tiroir ne dit plus que l'on est là"
 tient KyberNowIOS/Cristal/TouchBoard.swift "session.dialogShown(true)" "la manette ne choisit plus quand la connexion est coupée"
@@ -17,6 +17,9 @@ tient KyberNowIOS/SessionController.swift "takeLive(old, saved.settings)" "les r
 tient KyberKitIOS/StreamView.swift "// Le service neuf ne tient plus rien : la rangée non plus." "Ctrl, Alt et ⊞ restent allumés quand l'ordinateur les a relâchés"
 if bash "$APP/scripts/sideload.sh" --team ESSAI --bundle fr.leslignesclaires.kybernow >/dev/null 2>&1 || ! grep -qF 'REPLACE" = 0' "$APP/scripts/sideload.sh"; then
     echo "ÉCHEC : sideload.sh remplace l'app publiée sans qu'on le demande"; exit 1
+fi
+if ! grep -qF "n'a pas été touchée" "$APP/scripts/sideload.sh" || grep -qE "devicectl device uninstall" "$APP/scripts/sideload.sh"; then
+    echo "ÉCHEC : une installation refusée doit s'arrêter là, sans rien retirer"; exit 1
 fi
 # La raison donnée par le cœur ne se perd pas entre le moteur et la page.
 grep -q "over(reason: engine?.endingError)" "$APP/../tvos/KyberNowTV/SessionModel.swift" || { echo "ÉCHEC : la raison d'une fin n'est plus lue"; exit 1; }
