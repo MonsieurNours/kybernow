@@ -1787,12 +1787,18 @@ impl Ui {
             // Un élément vient d'apparaître : il prend le foyer.
             // Plusieurs souhaits, un par ligne : le premier qui existe.
             if let Some(q) = self.want.take() {
-                if let Some(first) = q.lines().find_map(|q| win.all(q, 0).into_iter().next()) {
+                // L'ancienne page, qui s'efface encore, ne compte pas.
+                let old = |win: &Window, mut n: Id| { while n != NONE && !win.dom.nodes[n].has_class("m-fantome") { n = win.dom.nodes[n].parent } n != NONE };
+                if let Some(first) = q.lines().find_map(|q| win.all(q, 0).into_iter().find(|n| !old(win, *n))) {
                     if self.desk() { win.set_focus(first, self.keyboard || self.top() == Some(Kind::Notice) || win.dom.nodes[first].tag == "input") } else if self.case.is_some() { win.set_focus(first, true) } else { self.land(first, win) }
                 }
             } else if !self.desk() && win.focused() == NONE && self.mode == Mode::Home && self.top().is_none() && self.case.is_none() {
                 let id = self.focus.clone();
                 self.go(&id, win);
+            }
+            // À la télé, une page garde toujours un choix : la télécommande n'aurait plus rien à presser.
+            if !self.desk() && self.mode == Mode::Journey && self.case.is_none() && self.top().is_none() && win.focused() == NONE && let Some(n) = parcours::FIRST.lines().find_map(|q| win.all(q, 0).into_iter().next()) {
+                self.land(n, win);
             }
             if std::mem::take(&mut self.show_choice) {
                 let n = win.find(".pal [aria-selected=true]");

@@ -325,3 +325,19 @@ fn la_bienvenue_se_lit_jusqu_a_l_accueil() {
         }
     }
 }
+
+/// À la télé, le code du compte arrive sur la page déjà ouverte : ce qui était choisi le reste.
+#[test]
+fn le_choix_reste_quand_la_page_se_complete() {
+    use crate::vues::parcours::{Form, View};
+    let mut b = Try::new(Place::Tv);
+    for v in [View::B1, View::B2] {
+        b.ui.show_step(v, Form::default(), false);
+        b.wait(1500.0);
+        assert_eq!(b.focus(), "va", "{v:?}");
+    }
+    let f = b.ui.step_form().unwrap();
+    f.account_code = "8H3M34K7".into();
+    b.wait(1500.0);
+    assert_eq!(b.focus(), "va");
+}
