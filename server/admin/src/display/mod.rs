@@ -274,6 +274,20 @@ fn sudovda_sizes(built: Mode) -> Vec<(u32, u32)> {
     sizes
 }
 
+/// Où en est l'extinction des écrans du Mac ([`Backend::switch_off`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(windows, allow(dead_code))]
+pub enum SwitchOff {
+    /// Pas fini : à redemander dans une seconde.
+    Waiting,
+    Done,
+    /// Abandonnée par prudence, et pourquoi.
+    KeptOn(String),
+}
+
+/// Sans image sur l'appareil après ce temps, les écrans du Mac reviennent.
+const PICTURE_WITHIN: Duration = Duration::from_secs(10);
+
 /// Ce qu'est devenu l'écran ([`Manager::resize`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Resize {
@@ -809,6 +823,13 @@ struct Session {
     others_since: Option<Instant>,
     /// Dernier changement de taille demandé par la fenêtre de l'app.
     resized_at: Option<Instant>,
+    /// Écrans du Mac encore à éteindre.
+    to_switch_off: bool,
+    /// L'appareil dit s'il a montré une image ; `None` : il ne le dit pas
+    /// (apps d'avant 0.90), rien à en conclure.
+    picture: Option<bool>,
+    /// Quand le vérifier, une fois.
+    picture_due: Option<Instant>,
     last_reisolate: Option<Instant>,
     /// Politique donnée par l'app (sinon, celle des réglages).
     policy: Option<ModePolicy>,
@@ -1041,6 +1062,16 @@ trait Backend: Send + Sync {
     fn set_mode(&self, gdi_name: &str, mode: Mode) -> Result<Mode>;
     /// Avant `create` : l'écran suivra la fenêtre de l'app, ou non.
     fn reserve(&self, _: Option<Follow>) {}
+    /// Éteint un écran physique de plus, sans attendre (Station Mac : `isolate`
+    /// dit combien il en reste, `to_switch_off`).
+    fn switch_off(&self) -> Result<SwitchOff> {
+        Ok(SwitchOff::Done)
+    }
+    /// Rallume les écrans physiques jusqu'à la fin de la session ; faux : ce
+    /// système ne sait pas, ou n'en a pas besoin.
+    fn light(&self) -> Result<bool> {
+        Ok(false)
+    }
     /// L'écran en place peut prendre n'importe quelle taille par `set_mode`.
     /// Faux sous Windows : SudoVDA fixe ses modes à la création de l'écran.
     fn resizes(&self) -> bool {
@@ -1954,6 +1985,11 @@ impl Manager {
                         s.until = duration.map(|d| Instant::now() + d);
                     }
                     s.user = user.clone().or(s.user.take());
+                    // Un autre appareil : l'image du précédent ne prouve rien.
+                    if device.is_some() && device != s.device {
+                        s.picture = None;
+                        s.picture_due = s.picture_due.map(|_| Instant::now() + PICTURE_WITHIN);
+                    }
                     s.device = device.clone().or(s.device.take());
                     if let Some(choice) = policy {
                         s.policy = choice.policy();
@@ -2139,6 +2175,13 @@ impl Manager {
         if missing > 0 {
             self.event("warn", Msg::new("events.screensMissing").with("count", missing).with("requested", layout.len()));
         }
+        // Station Mac : macOS changeait encore ses écrans, la veille finira.
+        let to_switch_off = applied["to_switch_off"].as_u64().unwrap_or(0) > 0;
+        // Ou l'extinction n'était pas sûre : la session continue ainsi.
+        let kept_on = !applied["kept_on"].is_null();
+        if kept_on {
+            self.event("warn", Msg::new("events.displaysKeptOn"));
+        }
         *self.last_error.lock().unwrap() = None;
         self.backend.watch(&slots.iter().map(|s| s.created).collect::<Vec<_>>());
         let session = Session {
@@ -2154,6 +2197,9 @@ impl Manager {
             observed: None,
             others_since: None,
             resized_at: None,
+            to_switch_off,
+            picture: None,
+            picture_due: (origin == Origin::App && !keep_others).then(|| Instant::now() + PICTURE_WITHIN),
             last_reisolate: None,
             policy: policy.and_then(PolicyChoice::policy),
             last_mode_fix: None,
@@ -2161,7 +2207,7 @@ impl Manager {
             restore_gave_up: false,
             reisolations: Vec::new(),
             reisolate_failures: 0,
-            reisolate_gave_up: false,
+            reisolate_gave_up: kept_on,
             keep_others,
         };
         let started = session.started();
@@ -2433,6 +2479,60 @@ impl Manager {
         self.session.lock().unwrap().as_ref().and_then(|s| s.observed.clone())
     }
 
+    /// Des écrans du Mac sont restés allumés à côté de l'écran virtuel.
+    pub fn displays_on(&self) -> bool {
+        self.session.lock().unwrap().as_ref().is_some_and(|s| s.to_switch_off || !s.applied["kept_on"].is_null())
+    }
+
+    /// L'appareil de la session dit s'il a montré une image.
+    pub fn picture(&self, device: &str, seen: bool) {
+        if let Some(s) = self.session.lock().unwrap().as_mut().filter(|s| s.device.as_deref() == Some(device)) {
+            s.picture = Some(seen || s.picture == Some(true));
+        }
+    }
+
+    /// Station Mac : finit l'extinction que l'ouverture n'a pas pu attendre, un
+    /// écran par tour ; et rend les écrans si l'appareil n'a reçu aucune image.
+    fn follow_displays(&self, now: Instant) {
+        let (dark, pending) = {
+            let mut guard = self.session.lock().unwrap();
+            let Some(s) = guard.as_mut() else { return };
+            let late = s.picture_due.is_some_and(|due| now >= due) && s.picture_due.take().is_some();
+            (late && s.picture == Some(false), s.to_switch_off)
+        };
+        if dark {
+            match self.backend.light() {
+                Ok(false) => {}
+                Ok(true) => {
+                    if let Some(s) = self.session.lock().unwrap().as_mut() {
+                        (s.to_switch_off, s.reisolate_gave_up) = (false, true);
+                    }
+                    self.event("warn", Msg::new("events.displaysNoPicture"));
+                }
+                Err(e) => tracing::warn!("retour des écrans du Mac : {e:#}"),
+            }
+            return;
+        }
+        if !pending {
+            return;
+        }
+        let step = self.backend.switch_off();
+        if matches!(step, Ok(SwitchOff::Waiting)) {
+            return;
+        }
+        let kept = !matches!(step, Ok(SwitchOff::Done));
+        if let Some(s) = self.session.lock().unwrap().as_mut() {
+            s.to_switch_off = false;
+            s.reisolate_gave_up |= kept;
+        }
+        match step {
+            Ok(SwitchOff::KeptOn(why)) => tracing::warn!("écrans du Mac laissés allumés : {why}"),
+            Err(e) => tracing::warn!("écrans du Mac laissés allumés : {e:#}"),
+            _ => return tracing::info!("écrans du Mac éteints"),
+        }
+        self.event("warn", Msg::new("events.displaysKeptOn"));
+    }
+
     /// Un tour de veille (chaque seconde pendant une session) : relit le mode
     /// des écrans virtuels et les écrans actifs, annonce un changement de
     /// mode, et éteint de nouveau un écran physique rallumé depuis 2 s.
@@ -2443,6 +2543,7 @@ impl Manager {
             return;
         }
         let observed = self.backend.observe();
+        self.follow_displays(now);
         let mut notes: Vec<(&str, Msg)> = Vec::new();
         let mut reisolate: Option<(Vec<(Created, Screen)>, u32)> = None;
         let mut fixes: Vec<Fix> = Vec::new();
@@ -2463,7 +2564,7 @@ impl Manager {
             }
 
             // Écran physique rallumé pendant la session.
-            if o.others > 0 && !s.reisolate_gave_up && !s.keep_others {
+            if o.others > 0 && !s.reisolate_gave_up && !s.keep_others && !s.to_switch_off {
                 let since = *s.others_since.get_or_insert(now);
                 // 10 s entre deux isolements, doublés après chaque échec (20, puis 40 s).
                 let cooldown = REISOLATE_COOLDOWN * (1 << s.reisolate_failures.min(4));
@@ -2538,12 +2639,23 @@ impl Manager {
             match self.backend.isolate(&asked) {
                 Ok(mut applied) => {
                     log_notes(&mut applied);
+                    let kept_on = !applied["kept_on"].is_null();
+                    let pending = applied["to_switch_off"].as_u64().unwrap_or(0) > 0;
                     if let Some(s) = self.session.lock().unwrap().as_mut() {
+                        s.to_switch_off = pending;
+                        s.reisolate_gave_up |= kept_on;
                         s.applied = applied;
                         s.last_reisolate = Some(now);
                         s.others_since = None;
                         s.reisolations.push(now);
                         s.reisolate_failures = 0;
+                    }
+                    // « Éteint de nouveau » seulement si c'est vrai.
+                    if kept_on {
+                        return self.event("warn", Msg::new("events.displaysKeptOn"));
+                    }
+                    if pending {
+                        return;
                     }
                     self.event("info", if others > 1 {
                         Msg::new("events.displaysOffAgain").with("count", others)
@@ -2834,6 +2946,12 @@ struct SimScreen {
     extend_alone: bool,
     /// L'écran suit la fenêtre de l'app.
     follow: Option<Follow>,
+    /// Station Mac agitée : les écrans s'éteignent après l'ouverture, un par
+    /// demande ; `keeps_on` : ils restent allumés par prudence.
+    later: bool,
+    keeps_on: bool,
+    switch_offs: u32,
+    lights: u32,
     /// Comme SudoVDA : ses modes sont ceux de sa création.
     fixed_modes: bool,
     /// Attente demandée (`wait_ms`) à chaque pose de profil, et à chaque appel de l'agent de l'utilisateur.
@@ -2970,6 +3088,18 @@ impl Backend for Simulated {
         screen.hdr[slot] = false;
         Ok(())
     }
+    fn light(&self) -> Result<bool> {
+        let mut screen = self.screen.lock().unwrap();
+        screen.lights += 1;
+        screen.others = 2;
+        Ok(true)
+    }
+    fn switch_off(&self) -> Result<SwitchOff> {
+        let mut screen = self.screen.lock().unwrap();
+        screen.switch_offs += 1;
+        screen.others = screen.others.saturating_sub(1);
+        Ok(if screen.others == 0 { SwitchOff::Done } else { SwitchOff::Waiting })
+    }
     fn ping(&self) -> Result<()> {
         self.screen.lock().unwrap().pings += 1;
         Ok(())
@@ -2980,8 +3110,7 @@ impl Backend for Simulated {
         if screen.isolate_fails {
             bail!("(simulé) l'écran virtuel n'apparaît pas dans la configuration d'affichage");
         }
-        let disabled = screen.others;
-        screen.others = 0;
+        let disabled = if screen.later || screen.keeps_on { 0 } else { std::mem::take(&mut screen.others) };
         screen.isolations += 1;
         screen.last_isolate = screens.iter().map(|(c, s)| (c.target, s.x, s.y)).collect();
         let mut list = Vec::new();
@@ -2995,6 +3124,11 @@ impl Backend for Simulated {
         }
         let (_, primary) = screens[0];
         let mut applied = json!({ "gdi_name": sim_gdi_name(0), "width": primary.width, "height": primary.height, "refresh": primary.refresh, "disabled_others": disabled });
+        if screen.keeps_on {
+            applied["kept_on"] = json!("unconfirmed");
+        } else if screen.later {
+            applied["to_switch_off"] = json!(screen.others);
+        }
         if screens.len() > 1 {
             applied["screens"] = Value::Array(list);
             applied["scales"] = json!(vec![150; screens.len()]);
@@ -3936,6 +4070,106 @@ mod tests {
         // Un signal de vie sans politique ne la change pas.
         assert!(m.heartbeat(Some("web"), None));
         assert_eq!(m.policy(), Some(ModePolicy::Restore));
+    }
+
+    /// Une session d'une Station Mac à deux écrans, et une veille par seconde.
+    fn mac_session(origin: Origin, prepare: impl Fn(&mut SimScreen)) -> (Arc<Manager>, Simulated, Arc<Mutex<Vec<String>>>, impl Fn(std::ops::Range<u64>)) {
+        let (m, sim, events) = simulated(VdSettings::default());
+        {
+            let mut screen = sim.screen.lock().unwrap();
+            screen.others = 2;
+            prepare(&mut screen);
+        }
+        m.start(origin, TV, None, Some("tv".into()), None, None).unwrap();
+        let (begun, watched) = (Instant::now(), m.clone());
+        (m, sim, events, move |seconds| seconds.for_each(|s| watched.watch_tick(begun + Duration::from_secs(s))))
+    }
+
+    #[test]
+    fn les_ecrans_du_mac_s_eteignent_a_l_ouverture() {
+        for origin in [Origin::App, Origin::Test] {
+            let (m, sim, events, ticks) = mac_session(origin, |_| {});
+            assert_eq!(sim.screen.lock().unwrap().others, 0, "{origin:?}");
+            assert!(!m.displays_on());
+            // L'essai depuis Admin n'a pas d'appareil pour confirmer une image.
+            ticks(0..60);
+            let screen = sim.screen.lock().unwrap();
+            assert_eq!((screen.others, screen.switch_offs, screen.lights, screen.isolations), (0, 0, 0, 1));
+            assert!(events.lock().unwrap().is_empty());
+        }
+    }
+
+    /// macOS changeait encore ses écrans : la session est ouverte, la veille finit.
+    #[test]
+    fn la_veille_finit_d_eteindre_un_ecran_par_tour() {
+        let (m, sim, events, ticks) = mac_session(Origin::App, |s| s.later = true);
+        assert!(m.displays_on());
+        ticks(0..1);
+        assert_eq!(sim.screen.lock().unwrap().others, 1, "un par tour");
+        ticks(1..40);
+        let screen = sim.screen.lock().unwrap();
+        assert_eq!((screen.others, screen.switch_offs, screen.isolations), (0, 2, 1), "aucun nouvel isolement");
+        assert!(events.lock().unwrap().is_empty() && !m.displays_on());
+    }
+
+    #[test]
+    fn ecrans_du_mac_laisses_allumes() {
+        let (m, sim, events, ticks) = mac_session(Origin::App, |s| s.keeps_on = true);
+        assert!(m.displays_on());
+        ticks(0..300);
+        let screen = sim.screen.lock().unwrap();
+        assert_eq!((screen.isolations, screen.switch_offs, screen.others), (1, 0, 2), "aucun autre essai");
+        let said = events.lock().unwrap();
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(said[0].contains("pas sûr"), "{said:?}");
+    }
+
+    /// Dix secondes sans image sur l'appareil : les écrans du Mac reviennent, et c'est dit.
+    #[test]
+    fn sans_image_les_ecrans_du_mac_reviennent() {
+        let lights = |sim: &Simulated| sim.screen.lock().unwrap().lights;
+        let (m, sim, events, ticks) = mac_session(Origin::App, |_| {});
+        m.picture("tv", false);
+        ticks(0..10);
+        assert_eq!(lights(&sim), 0);
+        ticks(11..60);
+        assert_eq!(lights(&sim), 1, "une fois, et rien ne les éteint de nouveau");
+        assert_eq!(sim.screen.lock().unwrap().others, 2);
+        let said = events.lock().unwrap().clone();
+        assert!(said.len() == 1 && said[0].contains("aucune image"), "{said:?}");
+        // Une image vue, ou une app qui ne le dit pas : rien.
+        for say in [Some(true), None] {
+            let (m, sim, _, ticks) = mac_session(Origin::App, |_| {});
+            if let Some(seen) = say {
+                m.picture("tv", seen);
+                m.picture("tv", false);
+                m.picture("autre", false);
+            }
+            ticks(0..60);
+            assert_eq!(lights(&sim), 0, "{say:?}");
+        }
+        // Un autre appareil reprend l'écran : l'image du premier ne compte plus.
+        let (m, sim, _, ticks) = mac_session(Origin::App, |_| {});
+        m.picture("tv", true);
+        m.start(Origin::App, TV, None, Some("mac".into()), None, None).unwrap();
+        m.picture("mac", false);
+        ticks(0..60);
+        assert_eq!(lights(&sim), 1);
+    }
+
+    /// Un écran rallumé par macOS, que la Station n'arrive pas à éteindre : elle
+    /// ne dit pas « éteint de nouveau ».
+    #[test]
+    fn eteint_de_nouveau_seulement_si_c_est_vrai() {
+        let (_m, sim, events, ticks) = mac_session(Origin::App, |_| {});
+        {
+            let mut screen = sim.screen.lock().unwrap();
+            (screen.others, screen.keeps_on) = (1, true);
+        }
+        ticks(0..30);
+        let said = events.lock().unwrap().clone();
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(said[0].contains("pas sûr"), "{said:?}");
     }
 
     #[test]

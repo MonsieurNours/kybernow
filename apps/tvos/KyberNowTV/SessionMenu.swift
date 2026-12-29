@@ -154,7 +154,7 @@ struct SessionMenu: View {
             }
         }
         .frame(width: 1920, height: 1080, alignment: .topLeading)
-        .defaultFocus($focus, .resume)
+        .tvArrives($focus, .resume)
         .onAppear {
             // Le menu s'ouvre sur « Reprendre », allumé.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { focus = .resume }
@@ -196,7 +196,7 @@ struct SessionMenu: View {
         let format = s?.format.components(separatedBy: " ").first ?? "4:2:0"
         return HStack(spacing: 28) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(s?.latencyMs.map(HomeView.ms) ?? "—").font(Theme.mono(30, .medium)).foregroundStyle(Theme.text)
+                Text(s?.latencyMs.map { LinkFormat.decimal($0) } ?? "—").font(Theme.mono(30, .medium)).foregroundStyle(Theme.text)
                 Text(verbatim: "ms")
             }
             Rectangle().fill(Color.white.opacity(0.14)).frame(width: 1, height: 32)
@@ -484,7 +484,7 @@ struct SessionMenu: View {
     private var padsDetail: String {
         guard !pads.pads.isEmpty else { return String(localized: "Aucune manette") }
         return pads.pads.prefix(2).map { p in
-            let kind = p.kind == .xbox ? "Xbox" : p.kind == .playstation ? HomeView.short(p.name) : String(localized: "Manette")
+            let kind = p.kind == .xbox ? "Xbox" : p.kind == .playstation ? p.name.replacingOccurrences(of: " Controller", with: "") : String(localized: "Manette")
             return String(localized: "J\(p.player) \(kind)")
         }.joined(separator: " · ")
     }

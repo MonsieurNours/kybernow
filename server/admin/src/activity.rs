@@ -123,6 +123,10 @@ pub struct Live {
     /// Depuis quand (secondes Unix) : une app qui n'en tient pas compte est coupée.
     #[serde(skip)]
     pub end_since: Option<u64>,
+    /// Demandée par Admin, ou faute d'activité : elle tient, même si l'appareil
+    /// se prépare de nouveau. Sinon, c'est qu'un autre voulait la main.
+    #[serde(skip)]
+    pub end_holds: bool,
     /// Nom de l'appareil qui prend la main (la fin a été demandée pour lui).
     #[serde(default)]
     pub taking_over: Option<String>,
@@ -192,6 +196,17 @@ struct State {
     stored: Stored,
     events: VecDeque<Event>,
     live: Option<Live>,
+    /// Appareils qui attendent que la session en cours finisse ([`Activity::waits`]).
+    waiting: usize,
+}
+
+/// Un appareil attend la main, le temps de sa vie ; il peut renoncer.
+pub struct Waits<'a>(&'a Activity);
+
+impl Drop for Waits<'_> {
+    fn drop(&mut self) {
+        self.0.state.lock().unwrap().waiting -= 1;
+    }
 }
 
 pub struct Activity {
@@ -203,7 +218,7 @@ impl Activity {
     pub fn new(data_dir: &Path) -> Self {
         let stored = crate::store::load_json(&data_dir.join(DEVICES_FILE));
         let events: VecDeque<Event> = crate::store::load_json(&data_dir.join(EVENTS_FILE));
-        Self { dir: data_dir.to_path_buf(), state: Mutex::new(State { stored, events, live: None }) }
+        Self { dir: data_dir.to_path_buf(), state: Mutex::new(State { stored, events, live: None, waiting: 0 }) }
     }
 
     fn save_devices(&self, s: &State) {
@@ -266,6 +281,12 @@ impl Activity {
         Claim::Waiting { previous }
     }
 
+    /// À garder tant qu'un appareil attend la main.
+    pub fn waits(&self) -> Waits<'_> {
+        self.state.lock().unwrap().waiting += 1;
+        Waits(self)
+    }
+
     /// Identifiant de l'appareil en session, s'il y en a un.
     pub fn live_device_id(&self) -> Option<String> {
         self.expire();
@@ -295,8 +316,17 @@ impl Activity {
         let kind = info.kind.clone().unwrap_or_else(|| "other".into());
         // Même appareil déjà en session : il redemande son écran après un
         // redémarrage de Kyber. La session continue.
+        let waiting = s.waiting > 0;
         if let Some(live) = s.live.as_mut().filter(|l| l.device_id == info.id && l.user == user) {
             live.last_beat = now;
+            // On lui avait demandé de finir pour un appareil qui a renoncé
+            // depuis : revenu, il continue. Une fin demandée par Admin tient.
+            if !waiting {
+                live.taking_over = None;
+                if !live.end_holds {
+                    (live.end_requested, live.end_since) = (false, None);
+                }
+            }
             if mode.is_some() {
                 live.mode = mode;
                 live.screens = screens;
@@ -356,6 +386,7 @@ impl Activity {
             latency_ms: None,
             end_requested: false,
             end_since: None,
+            end_holds: false,
             taking_over: None,
             last_beat: now,
         });
@@ -443,6 +474,7 @@ impl Activity {
     pub fn end_idle(&self, user: &str, device_id: Option<&str>, minutes: u32) -> bool {
         let mut s = self.state.lock().unwrap();
         let Some(live) = s.live.as_mut().filter(|l| Self::is_live(l, user, device_id)) else { return false };
+        live.end_holds = true;
         live.end_requested = true;
         live.end_since.get_or_insert_with(now_secs);
         let name = live.name.clone();
@@ -486,6 +518,7 @@ impl Activity {
         self.expire();
         let mut s = self.state.lock().unwrap();
         let Some(live) = s.live.as_mut() else { return false };
+        live.end_holds = true;
         live.end_requested = true;
         live.end_since.get_or_insert_with(now_secs);
         let name = live.name.clone();

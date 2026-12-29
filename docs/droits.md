@@ -215,7 +215,7 @@ Tout passe par une seule fonction, `cut::access` (`server/admin/src/cut.rs`) : e
 - **Un compte KyberNow bloqué**, les comptes coupés ou la Station détachée : la session finit, comme sa place dans un partage et son prêt. Les autres appareils du même compte peuvent attendre deux minutes avant de se reconnecter.
 - **Une fin demandée** (Admin, un autre appareil prend la main) : l'app a 20 secondes pour finir, pendant lesquelles son autorisation par le relais ne se renouvelle plus ; ensuite, elle est coupée. L'appareil garde son accès et peut revenir.
 - **Une reprise de main** : l'app qui n'a pas répondu en 7 secondes est fermée dans Kyber, sans refus.
-- **Un prêt qui commence** : tout ce que les appareils tiennent d'ouvert finit, session en cours ou non. La session a 7 secondes pour finir ; son dernier jeton ne la ramène pas pendant le prêt, et ce refus se lève à la fin du prêt.
+- **Un prêt qui commence** : tout ce que les appareils tiennent d'ouvert finit, session en cours ou non. La session a 7 secondes pour finir ; Kyber refuse son compte jusqu'à la fin du prêt, mot de passe compris, et ce refus se lève alors aussitôt.
 - **Un appareil qui n'est plus de confiance** : sa session continue.
 - **Un appareil ajouté de nouveau** : son ancien accès est coupé de la même façon.
 - Si le disque refuse l'écriture, le retrait vaut quand même, et Admin affiche l'erreur ; un droit donné, lui, n'est pas pris.

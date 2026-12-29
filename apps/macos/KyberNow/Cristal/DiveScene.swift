@@ -18,6 +18,8 @@ final class DiveScene: NSView {
     var stage: () -> CGRect? = { nil }
     /// La vidéo a pris toute la place : plus rien à composer ici.
     var onGone: (() -> Void)?
+    /// Le bloc ne dessine plus : la vidéo peut se présenter, dessous (une seule couche Metal à la fois).
+    var onHand: (() -> Void)?
     /// La session de cette scène : ses propres Passage et Retour ne se taisent pas pour elle.
     weak var owner: AnyObject?
     private var entering = false
@@ -123,7 +125,10 @@ final class DiveScene: NSView {
         if entering, phase == .opening || phase == .inside || phase == .handing || phase == .gone { entering = false; UISounds.shared.play(.pass, but: owner) }
         if let s = leaving, phase == .closing || phase == .dimming || phase == .rest { leaving = nil; UISounds.shared.play(s, but: owner) }
         switch phase {
-        case .gone: onGone?()
+        case .handing: onHand?()
+        case .gone:
+            onHand?()
+            onGone?()
         case .rest:
             // Les moitiés sont jointes et le trait éteint : la même image que l'accueil, qui prend la suite.
             closed?()

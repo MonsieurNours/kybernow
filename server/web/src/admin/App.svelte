@@ -6,7 +6,7 @@
   import { onMount, tick, untrack } from 'svelte'
   import { Notice, theme } from '$cristal'
   import { BlockThumb } from '$cristal/thumb'
-  import { api, setUnauthorizedHandler } from '../lib/api'
+  import { api, setUnauthorizedHandler, shareRequests } from '../lib/api'
   import { i18n, list, setPlatform, t, tn } from '../lib/i18n/index.svelte'
   import { poll } from '../lib/poll'
   import { accessReason, app, errorText, kyber, loadKyber, notify, refreshStatus } from '../lib/store.svelte'
@@ -34,6 +34,8 @@
   import { session as now } from './live.svelte'
   import { follow, go, href, nav, spaceOf } from './nav.svelte'
   import { pageOf, type Page } from './routes'
+  import { askingRequests } from '../lib/lend'
+  import { knocker, useSounds } from '../lib/sounds.svelte'
   import { waiting } from './pairing.svelte'
   import { a, loadTexts } from './text'
   import Users from './Users.svelte'
@@ -97,6 +99,17 @@
   $effect(() => {
     document.title = t('app.title')
   })
+  // « Toc toc » (docs/sons.md) : une demande arrive et personne n'est en session (l'appareil de l'hôte le dit alors, et la
+  // Station enverrait le son dans la session). Ouvert sur l'ordinateur même, l'icône de la Station s'en charge.
+  onMount(() => useSounds(['knock']))
+  const knock = knocker()
+  const here = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+  const asking = $derived([
+    ...(status?.pair_requests ?? []).map((r) => `pair:${r.id}`),
+    ...(status?.share?.origin === 'local' ? shareRequests(status.share) : []).map((g) => `join:${g.id}`),
+    ...askingRequests(status?.lend).map((r) => `lend:${r.id}`),
+  ])
+  $effect(() => knock(asking, here || !!status?.activity.live || !!status?.lend?.borrower))
   // La langue change : textes des écrans, réglages de Kyber et état, écrits par la Station.
   let seen = i18n.lang
   $effect(() => {

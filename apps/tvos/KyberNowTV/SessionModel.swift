@@ -536,7 +536,7 @@ class SessionModel: ObservableObject {
     // MARK: - États du cœur
 
     /// Les états du cœur : l'image n'apparaît qu'après `revealDelay`, seule.
-    private func phaseChanged(_ p: SessionEngine.Phase) {
+    func phaseChanged(_ p: SessionEngine.Phase) {
         if case .failed = phase { return }
         engineStreaming = p == .streaming
         if p != .connecting, stationRestarting { stationRestarting = false }

@@ -281,7 +281,7 @@ impl Info {
     /// jeux : Auto », docs/dualsense.md).
     pub fn creates_dualsense(&self) -> bool {
         let said = self.gamepads.as_ref().and_then(|g| g.dualsense);
-        crate::input::pad_view::station_has_dualsense(said, &self.os)
+        crate::input::pad_view::station_has_dualsense(said)
     }
 }
 
@@ -734,6 +734,9 @@ pub struct Prepared {
     pub resize: ResizeAbility,
     /// Les tailles que l'écran prend sans être refait ([`ResizeAbility::OnRequest`]).
     pub sizes: Vec<(u32, u32)>,
+    /// Les écrans de l'ordinateur sont encore allumés : celui de la session est
+    /// en (0, 0), à la taille d'`applied`.
+    pub displays_on: bool,
 }
 
 /// `resize` de la réponse de `prepare` (docs/ecran-fenetre.md).
@@ -795,6 +798,8 @@ struct PreparedWire {
     resize: ResizeAbility,
     #[serde(default)]
     sizes: Vec<(u32, u32)>,
+    #[serde(default)]
+    displays_on: bool,
 }
 
 #[derive(Deserialize)]
@@ -837,6 +842,7 @@ impl PreparedWire {
             title: self.title,
             resize: if self.virtual_display { self.resize } else { ResizeAbility::None },
             sizes: self.sizes,
+            displays_on: self.displays_on,
         }
     }
 }
@@ -844,6 +850,8 @@ impl PreparedWire {
 #[derive(Debug, Clone, Serialize)]
 pub struct Heartbeat {
     pub device_id: String,
+    /// L'appareil a montré une image de cette session.
+    pub picture: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub latency_ms: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2081,7 +2089,8 @@ pub(crate) mod tests {
         assert_eq!(mac.gamepads.unwrap().reason.as_deref(), Some("entitlement"));
         assert!(!info(r#"{"os": "Windows 11 Pro"}"#).creates_dualsense(), "Station Windows d'avant");
         assert!(info(r#"{"os": "Windows 11 Pro", "gamepads": {"available": true, "dualsense": true}}"#).creates_dualsense());
-        assert!(info(r#"{"os": "macOS 26.1", "gamepads": {"available": true}}"#).creates_dualsense());
+        assert!(!info(r#"{"os": "macOS 26.1", "gamepads": {"available": true}}"#).creates_dualsense(), "Station Mac d'avant");
+        assert!(!info(r#"{"os": "Ubuntu 24.04.5 LTS", "gamepads": {"available": true}}"#).creates_dualsense(), "croix y arriverait comme carré");
     }
 
     #[test]

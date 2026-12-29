@@ -199,6 +199,19 @@ ensure_kynput() {
     kyber_kynput_mark "$prefix" "$stamp"
 }
 
+# Un rootfs copié d'un autre dossier (arbre de travail) garde dans ses .pc le chemin d'origine : l'éditeur de liens y
+# prenait alors aussi une vieille libkynput.a. Les .pc d'un rootfs disent toujours ce rootfs-là.
+own_pc() {
+    local prefix=$1 pc old
+    for pc in "$prefix"/lib/pkgconfig/*.pc; do
+        [ -f "$pc" ] || continue
+        old="$(sed -n 's/^prefix=//p' "$pc" | head -1)"
+        case "$old" in "" | "$prefix") continue ;; esac
+        OLD="$old" NEW="$prefix" perl -pi -e 's/\Q$ENV{OLD}\E(?=\/|\s|$)/$ENV{NEW}/g' "$pc"
+        echo "    $(basename "$pc") : chemin remis à $prefix"
+    done
+}
+
 # libopus (moteur de son du cœur), statique, dans le rootfs de la cible.
 # Sources : le tag v$KYBER_OPUS du dépôt d'Opus (la version de Kyber 0.30,
 # scripts/kyber-toolchain.sh) ; refaite quand la version change (marqueur).
@@ -287,6 +300,7 @@ build_target() {
     ensure_kynput "$target" "$prefix"
     ensure_opus "$target" "$prefix"
     ensure_libvlc_pc "$prefix"
+    own_pc "$prefix"
     [ "$PROFILE" = release ] && flags+=(--release)
     if [ "$COMMAND" = essais ]; then
         # Le binaire d'essai du pont, sans PyroWave (sa bibliothèque n'est pas sur l'appareil).

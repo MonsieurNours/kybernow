@@ -438,6 +438,9 @@ public final class SessionEngine: @unchecked Sendable {
     public var onScreens: (([StreamScreen], [Int]) -> Void)?
     /// Multi-écrans : la première image d'un écran est décodée.
     public var onScreenImage: ((Int) -> Void)?
+    /// Mac : rien ne s'affiche depuis 2 s sur l'écran `index`. Son rendu attend déjà ; à l'app de
+    /// dire si l'écran est bloqué, ou s'il dort (`setScreenStuck(false, …)` : il repart). Fil principal.
+    public var onScreenStuck: ((Int) -> Void)?
     /// La première image décodée de l'écran principal, à chaque flux (l'accueil
     /// entre dans l'image à ce moment-là, docs/plongee.md).
     public var onPicture: (() -> Void)?
@@ -541,6 +544,10 @@ public final class SessionEngine: @unchecked Sendable {
     private var takenScreens: [StreamScreen] = []
     /// Multi-écrans : écrans dont la fenêtre est occultée (leur rendu attend).
     private var occludedScreens: Set<Int> = []
+    /// Écrans qui n'affichent plus rien : plus d'image vers eux (`setScreenStuck`).
+    private var stuckScreens: Set<Int> = []
+    /// Vue encore derrière le bloc de cristal : son rendu attend (`setCovered`).
+    private weak var coveredView: StreamView?
     private var input: InputPipeline?
     private var lastDisplay: KyberDisplay?
     private var lastSecond: LatencySecond?
@@ -1329,6 +1336,7 @@ public final class SessionEngine: @unchecked Sendable {
         let old = Array(screenViews.values)
         screenViews = views
         lock.unlock()
+        updatePauses()
         for v in old where v !== view && !views.values.contains(where: { $0 === v }) {
             v.detach()
             v.surface.show(nil)
@@ -1413,15 +1421,6 @@ public final class SessionEngine: @unchecked Sendable {
         input?.gamepad.setCaptured(captured)
     }
 
-    /// Synchro verticale à chaud.
-    public func setVSync(_ on: Bool) {
-        lock.lock()
-        vsync = on
-        let renderers = videos.values.map(\.renderer)
-        lock.unlock()
-        renderers.forEach { $0.vsync = on }
-    }
-
     /// Trait de repère de la barre, tracé dans l'image (Mac) : allumé quand le
     /// geste qui ouvre la barre est possible. Repris par chaque flux d'image.
     public func setTopMarker(_ on: Bool) {
@@ -1466,11 +1465,9 @@ public final class SessionEngine: @unchecked Sendable {
     public func setBackground(_ background: Bool) {
         lock.lock()
         self.occluded = background
-        let renderers = videos.map { ($0.value.renderer, streamScreens[$0.key]) }
-        let screens = occludedScreens
         let s = session
         lock.unlock()
-        for (renderer, screen) in renderers { renderer.paused = background || screen.map(screens.contains) == true }
+        updatePauses()
         if let s { kn_session_set_background(s, background) }
     }
 
@@ -1480,10 +1477,45 @@ public final class SessionEngine: @unchecked Sendable {
     public func setScreenOccluded(_ occluded: Bool, screen: Int) {
         lock.lock()
         if occluded { occludedScreens.insert(screen) } else { occludedScreens.remove(screen) }
-        let all = self.occluded
-        let renderers = videos.filter { streamScreens[$0.key] == screen }.map(\.value.renderer)
         lock.unlock()
-        renderers.forEach { $0.paused = all || occluded }
+        updatePauses()
+    }
+
+    /// Cette vue est derrière une autre couche Metal (le bloc de cristal) : son rendu attend, le
+    /// décodeur continue. Nil : elle paraît, sa dernière image d'abord.
+    public func setCovered(_ covered: StreamView?) {
+        lock.lock()
+        let changed = coveredView !== covered
+        coveredView = covered
+        lock.unlock()
+        if changed { updatePauses() }
+    }
+
+    /// Mac : cet écran n'affiche plus ce qu'on lui envoie, ou on réessaie.
+    /// `rearm` : ce n'était pas une panne (l'écran dort…), ou la personne réessaie ; la surveillance repart entière.
+    public func setScreenStuck(_ stuck: Bool, screen: Int, rearm: Bool = false) {
+        lock.lock()
+        if stuck { stuckScreens.insert(screen) } else { stuckScreens.remove(screen) }
+        let renderers = rearm ? videos.filter { streamScreens[$0.key] == screen }.map(\.value.renderer) : []
+        lock.unlock()
+        renderers.forEach { $0.rearmStuck() }
+        updatePauses()
+    }
+
+    /// Ce rendu attend-il ? Sous `lock`.
+    private func waits(_ screen: Int?) -> Bool {
+        if occluded { return true }
+        if let screen, occludedScreens.contains(screen) || stuckScreens.contains(screen) { return true }
+        guard let coveredView else { return false }
+        let target = primaryScreen == nil ? view : screen.flatMap { screenViews[$0] ?? ($0 == primaryScreen ? view : nil) }
+        return target === coveredView
+    }
+
+    private func updatePauses() {
+        lock.lock()
+        let renderers = videos.map { ($0.value.renderer, waits(streamScreens[$0.key])) }
+        lock.unlock()
+        for (renderer, wait) in renderers where renderer.paused != wait { renderer.paused = wait }
     }
 
     /// Multi-écrans : la fenêtre d'un écran vient de devenir visible ou de
@@ -1821,7 +1853,7 @@ public final class SessionEngine: @unchecked Sendable {
         if primaryScreen == nil, let white = params?.screenLuminance?.sdrWhite, white > 0 {
             pipeline.renderer.sdrWhite = white
         }
-        pipeline.renderer.paused = occluded || (primaryScreen != nil && occludedScreens.contains(screen))
+        pipeline.renderer.paused = waits(screen)
         if primaryScreen != nil { pipeline.renderer.label = "écran \(screen)" }
         pipeline.renderer.topMarker = topMarker
         if signals != nil { pipeline.renderer.setSignals(signals, top: signalsTop) }
@@ -1838,7 +1870,13 @@ public final class SessionEngine: @unchecked Sendable {
                 }
             }
         }
-        #if !os(macOS)
+        #if os(macOS)
+        pipeline.renderer.onStuck = { [weak self] in
+            // Tout de suite, sur le fil de rendu : plus une image vers cet écran.
+            self?.setScreenStuck(true, screen: screen)
+            DispatchQueue.main.async { self?.onScreenStuck?(screen) }
+        }
+        #else
         pipeline.renderer.onStuck = { [weak self] in
             DispatchQueue.main.async { self?.view.surface.heal() }
         }

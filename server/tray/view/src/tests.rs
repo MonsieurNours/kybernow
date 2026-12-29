@@ -368,3 +368,21 @@ fn un_ecran_en_plus_se_voit_et_se_retire() {
         assert!(!open(asked_here)["notices"].to_string().contains("display:"), "demandé d'ici : pas d'avis");
     }
 }
+
+/// « Toc toc » : pour une demande, et jamais pendant une session (docs/sons.md).
+#[test]
+fn only_requests_knock_and_never_during_a_session() {
+    let knocks = |i: &Value| -> Vec<(String, bool)> {
+        view(i)["notices"].as_array().unwrap().iter().map(|n| (n["id"].as_str().unwrap().split(':').next().unwrap().to_owned(), n["knock"] == true)).collect()
+    };
+    let mut i = quiet();
+    i["state"]["pair_requests"] = json!([{ "id": "a", "name": "Apple TV", "code": "123456" }]);
+    i["state"]["lend"]["requests"] = json!([{ "id": "c", "name": "Max", "steam": "host", "via": "relay" }]);
+    i["state"]["remote_admin_sessions"] = json!(["Léa"]);
+    assert_eq!(knocks(&i), [("pair".into(), true), ("borrow".into(), true), ("remote".into(), false)]);
+    for open in [live as fn(&mut Value), lent] {
+        let mut i = i.clone();
+        open(&mut i);
+        assert!(knocks(&i).iter().all(|(_, k)| !k), "{:?}", knocks(&i));
+    }
+}
