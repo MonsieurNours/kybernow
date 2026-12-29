@@ -48,7 +48,7 @@ final class SessionController: NSObject, ObservableObject {
     @Published private(set) var phase: Phase = .preparing
     /// Instant où l'image est apparue (gerbe de particules).
     @Published private(set) var revealedAt: Date?
-    @Published private(set) var barVisible = false
+    @Published private(set) var barVisible = false { didSet { if barVisible != oldValue { noteOverlays() } } }
     /// La manette pilote la barre (L1 + R1 + START + SELECT).
     @Published private(set) var padMode = false
     /// Le clavier parcourt la barre ouverte par ⌃⌥⌘B ou ⌃⌥⌘O : Tab, les
@@ -115,7 +115,7 @@ final class SessionController: NSObject, ObservableObject {
     /// 3840 × 2160 » dans la barre (le cœur le propose et le retire).
     @Published private(set) var modeRestoreOffer: String?
     /// Rappel affiché quelques secondes en haut de l'écran.
-    @Published private(set) var hint: Hint?
+    @Published private(set) var hint: Hint? { didSet { if hint != oldValue { noteOverlays() } } }
     private var mouseHintShown = false
     /// « Manettes indisponibles sur cet ordinateur. » déjà dit dans cette session.
     private var gamepadsHintShown = false
@@ -692,7 +692,7 @@ final class SessionController: NSObject, ObservableObject {
     // MARK: Le panneau de la barre
 
     /// La commande dont le panneau est ouvert ; nil : la barre seule.
-    @Published private(set) var panel: SessionBarPart? { didSet { if panel != oldValue { barMenuOpen = panel != nil } } }
+    @Published private(set) var panel: SessionBarPart? { didSet { if panel != oldValue { barMenuOpen = panel != nil; noteOverlays() } } }
     /// Où il se tient : ses clics sont à l'app, un clic ailleurs le referme.
     var panelRect: CGRect = .zero
     @Published var sharingTab: SharingFacts.Tab = .share
@@ -1174,6 +1174,7 @@ final class SessionController: NSObject, ObservableObject {
         let needed = !streaming || stageLeaving || barVisible || barLeaving || figuresPinned || padMode || hint != nil || screenOfferShown
             || pyrowaveBanner || (engine == nil && signals.any) || shortcuts != nil || shortcutsReminder != nil || lendShown != nil || isBorrower && lendNotice != nil || idleHere != nil || followShown?.notice == true
         if chrome?.isHidden == needed { chrome?.isHidden = !needed }
+        noteOverlays()
         // Trait de repère de la barre, tracé dans l'image : là où le geste qui
         // ouvre la barre est possible (app au premier plan, session active,
         // souris du bureau, barre fermée), pas ailleurs.
@@ -1215,6 +1216,32 @@ final class SessionController: NSObject, ObservableObject {
                 if scene.isHidden { scene.isHidden = false }
             }
         }
+    }
+
+    private var overlayLog = OverlayLog()
+
+    /// Au journal : ce qui est posé sur l'image en ce moment (barre, panneau, avis, mesures, bloc).
+    private func noteOverlays() {
+        var now: Set<String> = []
+        if phase == .streaming {
+            if barVisible { now.insert("barre") }
+            if barLeaving { now.insert("barre qui se retire") }
+            if let panel { now.insert("panneau \(panel.rawValue)") }
+            if let id = noticeShown?.id {
+                // Les autres identifiants portent le texte de l'avis.
+                let known = ["copied", "auto", "pyrowave", "screen", "mouse", "weak", "follow.question", "follow.offer"]
+                now.insert("avis \(known.contains(id) ? id : id.hasPrefix("ask.") ? "demande" : "rappel")")
+            }
+            if figuresPinned { now.insert("mesures épinglées") }
+            if shortcuts != nil { now.insert("raccourcis") }
+            if shortcutsReminder != nil { now.insert("rappel des raccourcis") }
+            if lendShown != nil { now.insert("carte du prêt") }
+            if idleHere != nil { now.insert("inactivité") }
+            if floatingButton?.isHidden == false { now.insert("bouton flottant") }
+            if !scene.isHidden { now.insert("bloc") }
+            if chrome?.isHidden == false { now.insert("couche de l'interface") }
+        }
+        overlayLog.note(now, on: chromeSurface?.window ?? window)
     }
 
     /// Fenêtre plus visible (autre espace, réduite dans le Dock, recouverte) :
