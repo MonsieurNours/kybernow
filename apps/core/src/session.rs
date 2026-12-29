@@ -4560,7 +4560,7 @@ impl Worker {
         }
         match self.adaptive.watch(second) {
             Load::Loaded | Load::Heavy => self.pyrowave_strain += 1,
-            Load::Clean => self.pyrowave_strain = 0,
+            Load::Clean | Load::Light => self.pyrowave_strain = 0,
             Load::Unknown => {}
         }
         if self.pyrowave_strain >= PYROWAVE_STRAIN {
