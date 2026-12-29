@@ -96,6 +96,8 @@ final class AppModel: ObservableObject {
     var demoHomeList: String?
     var demoMenu: String?
     @Published var vitrine: VitrinePage?
+    /// L'écran refuse de se coucher : la vue se couche seule.
+    @Published var vitrineTurned = false
     @Published var vitrineInstant: Double?
     @Published var vitrineBanner: HomeBanner?
     @Published var vitrineState: String?
