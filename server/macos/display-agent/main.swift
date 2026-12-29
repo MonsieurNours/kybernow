@@ -286,7 +286,9 @@ final class Agent {
     private func prepareSwitchOff(_ ids: [CGDirectDisplayID], primary: CGDirectDisplayID, calm: Double) {
         let screens = MacScreens(primary: primary)
         self.screens = screens
-        extinction = ids.isEmpty || keptOn != nil ? nil : Extinction(ids, calm: calm / 1000, screens)
+        let tool = runningDisplayTool()
+        if let tool, !ids.isEmpty { Journal.write("outil d'écrans : \(tool)") }
+        extinction = ids.isEmpty || keptOn != nil ? nil : Extinction(ids, calm: calm / 1000, tool: tool != nil, screens)
     }
 
     /// Tout pendant l'ouverture, un écran au plus ensuite (`switch_off`), gardien
@@ -810,6 +812,7 @@ func oneShot(_ command: String, _ rest: [String]) throws -> [String: Any]? {
     case "audio": return try audioCommand(rest)
     case "self-test": return try selfTest()
     case "guard": return try guardAgent(rest)
+    case "stuck-reading": return try stuckReading()
     default: return try appsCommand(command, rest)
     }
 }
@@ -886,18 +889,20 @@ desk.thawed = {
     agent.thawed()
     exit(0)
 }
+desk.abandoned = yieldToGuard
 /// Le temps laissé à macOS, toujours moins que ce qu'Admin attend
 /// (`agent_pipe.rs`, `agent_backend.rs`) : c'est l'agent qui dit « figé ».
 func patience(_ command: String?) -> Double {
     switch command {
-    case "state", "ping", "hdr", "displays": 4
+    case _ where isReading(command): 4
     case "isolate", "restore", "remove", "switch_off", "light": 30
     default: 20
     }
 }
 
 /// Admin s'arrête : les écrans du Mac reviennent, macOS retire les écrans
-/// virtuels. Figé : on reste là sans rien demander, `thawed` finira.
+/// virtuels. Figé : on reste là sans rien demander ; `thawed` finira, ou le
+/// gardien si ce n'est qu'une lecture qui ne revient pas.
 func leave() {
     if desk.run(30, { agent.shutdown() }) != nil { exit(0) }
     Journal.write("macOS ne répond pas : l'agent attend sans insister")
@@ -917,7 +922,8 @@ while let line = readLine() {
         reply(["ok": false, "error": "requête illisible"])
         continue
     }
-    let answer = desk.run(patience(req["cmd"] as? String)) { Result { try agent.handle(req) } }
+    let command = req["cmd"] as? String
+    let answer = desk.run(patience(command), changes: !isReading(command), owes: owesScreens(command)) { Result { try agent.handle(req) } }
     switch answer {
     case nil:
         reply(["ok": false, "frozen": true, "error": "macOS ne répond pas"])

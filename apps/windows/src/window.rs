@@ -1705,6 +1705,7 @@ fn register_classes() -> windows::core::Result<()> {
     }
     unsafe {
         let instance = GetModuleHandleW(None)?;
+        let (icon, small) = crate::shell::window_icons(instance.into());
         let screen = WNDCLASSEXW {
             cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
             style: CS_HREDRAW | CS_VREDRAW,
@@ -1712,6 +1713,8 @@ fn register_classes() -> windows::core::Result<()> {
             hInstance: instance.into(),
             hCursor: LoadCursorW(None, IDC_ARROW)?,
             hbrBackground: HBRUSH(GetStockObject(BLACK_BRUSH).0),
+            hIcon: icon,
+            hIconSm: small,
             lpszClassName: w!("KyberNowSession"),
             ..Default::default()
         };
@@ -3287,7 +3290,7 @@ fn first_image(app: &Arc<App>, win: &Arc<ScreenWin>) {
 
 /// Windows compose la fenêtre sans la montrer (`DWMWA_CLOAK`) : elle reçoit ses images comme une autre. Faux si
 /// Windows refuse : elle se montre alors tout de suite.
-fn cloak(hwnd: HWND, on: bool) -> bool {
+pub fn cloak(hwnd: HWND, on: bool) -> bool {
     use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
     let on = windows::core::BOOL::from(on);
     let set = unsafe { DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, (&raw const on).cast(), size_of_val(&on) as u32) };
