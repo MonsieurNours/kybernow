@@ -47,7 +47,7 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
                     .fixedSize()
                     .keyboardShortcut(.cancelAction)
                     .padding(.leading, layout.isPhone ? (layout.size.width - layout.width) / 2 + 8 * u : layout.point(26, 0).x)
-                    .padding(.top, layout.isPhone ? layout.origin.y + 48 * u : max(layout.insets.top + 4, layout.point(0, layout.form == .tabletUp ? 56 : 24).y))
+                    .padding(.top, layout.isPhone ? layout.origin.y + 48 * u : max(layout.insets.top - 2, layout.point(0, layout.form == .tabletUp ? 56 : 24).y))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -452,8 +452,8 @@ struct TouchEmpty: View {
                 if layout.form != .lying { KNText(t("orWithoutAnAccount"), .body(15), color: kn.muted).padding(.top, (layout.isPhone ? 14 : 20) * u).padding(.bottom, 10 * u) }
                 let rows = layout.isPhone ? AnyLayout(VStackLayout(spacing: 8 * u)) : AnyLayout(HStackLayout(spacing: 8 * u))
                 rows {
-                    OptionRow(icon: .plus, title: t("addAComputer"), text: t("searchingThisNetwork"), waiting: true, low: layout.isPhone) { app.add() }
-                    OptionRow(icon: .code, title: t("joinWithACode"), text: Ecran.link("start.add.someoneIsSharingOrLending"), low: layout.isPhone) { app.join() }
+                    OptionRow(icon: .plus, paired: !layout.isPhone, title: t("addAComputer"), text: t("searchingThisNetwork"), waiting: true, low: layout.isPhone) { app.add() }
+                    OptionRow(icon: .code, paired: !layout.isPhone, title: t("joinWithACode"), text: Ecran.link("start.add.someoneIsSharingOrLending"), low: layout.isPhone) { app.join() }
                 }
                 .fixedSize(horizontal: false, vertical: true)
             }

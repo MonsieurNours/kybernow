@@ -52,9 +52,10 @@ struct Sheet<Content: View>: View {
     }
 
     private var panel: some View {
-        let shape = UnevenRoundedRectangle(topLeadingRadius: 24 * u, bottomLeadingRadius: low ? 0 : 24 * u, bottomTrailingRadius: low ? 0 : 24 * u, topTrailingRadius: 24 * u, style: .circular)
+        let r = (low ? 24 : 16) * u, edge = (low ? side : max(side, 36)) * u
+        let shape = UnevenRoundedRectangle(topLeadingRadius: r, bottomLeadingRadius: low ? 0 : r, bottomTrailingRadius: low ? 0 : r, topTrailingRadius: r, style: .circular)
         return VStack(alignment: .leading, spacing: gap * u, content: content)
-            .padding(EdgeInsets(top: 34 * u, leading: side * u, bottom: tall ? 0 : max(36 * u, low ? layout.insets.bottom + 2 * u : 0), trailing: side * u))
+            .padding(EdgeInsets(top: 34 * u, leading: edge, bottom: tall ? 0 : low ? max(36 * u, layout.insets.bottom + 2 * u) : 28 * u, trailing: edge))
             .frame(maxWidth: low ? layout.width : 560 * u, alignment: .leading)
             .frame(height: tall ? layout.size.height - (low ? max(layout.insets.top + 17 * u, 24) : 120 * u) : nil, alignment: .top)
             .overlay(alignment: .top) { if low { handle } }
@@ -171,7 +172,8 @@ private struct ConfirmSheet: View {
             }
             KNButton(Ecran.link("start.common.cancel"), size: .large, wide: phone, action: close).keyboardShortcut(.cancelAction)
         }
-        .padding(.top, 5.7 * u)
+        .fixedSize(horizontal: !phone, vertical: true)
+        .padding(.top, (phone ? 5.7 : 12) * u)
         .knItem()
     }
 }

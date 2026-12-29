@@ -131,6 +131,9 @@ enum TouchVitrine {
             return 500
         }
         let name = d.name("main"), home = SessionProblem.backHome(true) {}
+        if !phone, id.hasPrefix("bienvenue.m") {
+            app.store.setDemoStatus(HostStatus(online: true, info: HostInfo(station: StationInfo(version: "0.90", updateAvailable: true, updateVersion: "0.91", installable: true, requiresSetup: false))), for: d.id("studio"))
+        }
         switch id {
         case "phone.accueil", "bienvenue.h": break
         case "phone.accueil.bureau": d.profile(.bureau, app)
@@ -189,7 +192,9 @@ enum TouchVitrine {
         case "bienvenue.m3":
             app.vitrineBanner = banner(.update, "kybernowStationIsAvailable", ["v": "0.91"], "aboutAMinute", go: "home.update.action")
             app.store.stationConfirm = StationConfirm(hostID: d.id("main"), kind: .update, device: Ecran.link("home.connect") == "Connect" ? "Camille’s iPhone" : "iPhone de Camille", home: true)
-        case "bienvenue.m4": app.vitrineBanner = banner(.failed, "theUpdateDidntGoThrough", [:], nil, go: "home.retry")
+        case "bienvenue.m4":
+            app.vitrineBanner = banner(.failed, "theUpdateDidntGoThrough", [:], phone ? nil : "stillWorksWithThePrevious", ["n": name], go: "home.retry")
+            if !phone { app.vitrineBanner?.secondary = .init(id: "admin", title: Ecran.link("start.update.openAdmin")) {} }
         case "bienvenue.m5": app.vitrineBanner = banner(.update, "kybernowStationIsAvailable", ["v": "0.91"], "itInstallsOnTheComputer")
         case "bienvenue.m6":
             app.vitrineBanner = banner(.update, "kybernowStationIsAvailable", ["v": "0.91"], "itCantBeInstalledWhile")
@@ -201,6 +206,17 @@ enum TouchVitrine {
         case "ajouter.x6": return session(.problem(.away(name, signIn: {}, home: home)))
         case "ajouter.x7": return session(.problem(.offline(name, again: {}, home: home)))
         case "ajouter.x5": return session(.problem(.remoteOff(name, home: home)))
+        case "ajouter.c1": return session(.steps(steps(name, .connecting)), beam: 1 / 3)
+        case "ajouter.c2": return session(.steps(steps(name, .firstImages, long: true)), beam: 2 / 3)
+        case "ajouter.c3": return session(.steps(steps(name, .restarting)), beam: 2 / 3)
+        case "ajouter.f1", "ajouter.f2":
+            let sam = d.lent("nom"), end: SessionProblem = id.hasSuffix("f1")
+                ? .shareStopped(sam, sentence: Ecran.link("start.shareStopped.stoppedSharing", ["personne": "Sam"]), join: {}, home: home)
+                : .shareRemoved(sam, sentence: Ecran.link("start.removedFromShare.removedYouFromTheShare", ["personne": "Sam"]), home: home)
+            let wait = session(.problem(end))
+            app.vitrine?.picture = d.image(d.lent("image"))
+            return wait
+        case "ajouter.f3": return session(.problem(.elsewhere(name, device: LanguageChoice.effective == "fr" ? "Télé du salon" : "Living room TV", back: {}, home: home)))
         case "ajouter.f4": return session(.problem(.stopped(name, reason: Ecran.link("start.sessionStopped.hasntAnsweredFor20Seconds", ["n": name]), again: {}, home: home)))
         case "ajouter.p1": app.homePage = .password(d.id("main"))
         case "ajouter.p2": app.homePage = .reinstalled(d.id("main"))
@@ -216,12 +232,16 @@ enum TouchVitrine {
     }
 
     /// Un instant de la connexion : l'étape installée, la lumière au repos dans sa boucle.
-    private static func steps(_ name: String, _ stage: CrystalSteps.Stage) -> ConnectionSteps {
+    private static func steps(_ name: String, _ stage: CrystalSteps.Stage, long: Bool = false) -> ConnectionSteps {
         let s = CrystalSteps(.computer), start = 1_600_000.0
-        s.at(stage)
+        s.at(stage == .restarting ? .firstImages : stage)
         for i in 0 ..< 20 { _ = s.moment(at: start + Double(i) * 100) }
+        if stage == .restarting {
+            s.at(.restarting)
+            for i in 20 ..< 40 { _ = s.moment(at: start + Double(i) * 100) }
+        }
         // La maquette est photographiée 1 100 ms après le geste : la lumière finit de passer.
-        let last = start + 3 * 1600 + 1100
+        let last = start + (long ? 8.0 : 3) * 1600 + 1100
         for t in stride(from: start + 4000, to: last, by: 100) { _ = s.moment(at: t) }
         return ConnectionSteps(title: name, source: .still(s.moment(at: last)), cancel: {})
     }
