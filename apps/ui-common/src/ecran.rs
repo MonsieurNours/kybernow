@@ -88,6 +88,8 @@ pub struct Sheet {
     small: bool,
     frame: Option<Frame>,
     look: Option<Look>,
+    /// L'interface apparaît encore, à l'ouverture de l'app.
+    fading: bool,
     /// Depuis quand le bloc s'ouvre sur l'image : l'interface ne se dessine plus, sa dernière image s'efface.
     diving: Option<f64>,
     cost: Cost,
@@ -109,7 +111,7 @@ struct Cost {
 impl Sheet {
     pub fn new(win: Window, small: bool) -> Sheet {
         prepare(small);
-        Sheet { win, begun: Instant::now(), tex: std::ptr::null_mut(), tex_size: (0, 0), slab: None, broken: false, small, frame: None, look: None, diving: None, cost: Cost { on: std::env::var_os("KYBERNOW_MESURE").is_some(), ..Cost::default() } }
+        Sheet { win, begun: Instant::now(), tex: std::ptr::null_mut(), tex_size: (0, 0), slab: None, broken: false, small, frame: None, look: None, fading: false, diving: None, cost: Cost { on: std::env::var_os("KYBERNOW_MESURE").is_some(), ..Cost::default() } }
     }
 
     /// De combien la page s'est effacée pendant la plongée : en 180 ms, comme dans la feuille de style.
@@ -124,7 +126,7 @@ impl Sheet {
 
     /// Quelque chose bouge : une autre image est attendue tout de suite.
     pub fn moving(&self) -> bool {
-        self.win.moving() || self.frame.is_none_or(|f| f.moving)
+        self.win.moving() || self.fading || self.frame.is_none_or(|f| f.moving)
     }
 
     /// Dessine l'interface si elle a changé, et avance le bloc. Vrai : la fenêtre doit être présentée.
@@ -167,7 +169,8 @@ impl Sheet {
             c.why[1] += self.frame.is_some_and(|f| f.moving) as u32;
             c.why[2] += whole as u32;
         }
-        let changed = !cuts.is_empty() || self.frame.is_some_and(|f| f.moving) || was.map(drawn) != self.frame.map(drawn);
+        let changed = !cuts.is_empty() || ui.veil().0 < 1.0 || self.frame.is_some_and(|f| f.moving) || was.map(drawn) != self.frame.map(drawn);
+        self.fading = ui.veil().0 < 1.0;
         self.measure(card, begun, changed);
         changed
     }
@@ -194,6 +197,12 @@ impl Sheet {
 
     /// Le bloc : son image, ses textures, l'heure.
     fn advance(&mut self, ui: &mut Ui, card: &impl Card, now: f64) {
+        // La première image part sans attendre les programmes de la carte graphique : le bloc éteint, celui du démarrage
+        // du système, reste à l'écran pendant qu'ils se préparent.
+        if self.frame.is_none() {
+            self.frame = Some(ui.block.tick(now));
+            return;
+        }
         if self.slab.is_none() && !self.broken {
             card.flush();
             match unsafe { Engine::new(|n| card.find(n)) } {
@@ -212,6 +221,8 @@ impl Sheet {
                 }
             }
         }
+        // Prêt à s'allumer : ses textures sont là, ou il n'y en aura pas.
+        if self.broken || self.slab.as_ref().is_some_and(|s| s.warm) || self.begun.elapsed().as_millis() > 2500 { ui.ready() }
         let wanted = ui.backdrop.clone().map(|n| { let v = version_of(&n); (n, v) });
         let Some(s) = &mut self.slab else {
             let size = wanted.as_ref().and_then(|(n, _)| load_picture(n)).map(|p| (p.width() as f64, p.height() as f64));
@@ -278,8 +289,9 @@ impl Sheet {
             _ => {}
         }
         if !self.tex.is_null() && f.phase != Phase::Gone {
-            let (opacity, down) = (1.0 - self.gone(), 0.0);
-            if opacity > 0.0 { card.copy(self.tex, opacity, down) }
+            let (opacity, down) = ui.veil();
+            let opacity = opacity * (1.0 - self.gone());
+            if opacity > 0.0 { card.copy(self.tex, opacity, down / ui.size.1.max(1.0)) }
         }
     }
 

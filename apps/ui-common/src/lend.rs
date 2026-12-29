@@ -152,6 +152,11 @@ impl LendSteam {
     }
 }
 
+/// Les durées d'un code de prêt, dans l'ordre du choix : 1 h, 2 h (proposée), 4 h, « Jusqu'à ce que je reprenne ».
+pub const LEND_DURATIONS: [Option<u64>; 4] = [Some(3600), Some(7200), Some(14400), None];
+/// La durée proposée quand la Station n'en dit pas : 2 heures.
+pub const LEND_DURATION_DEFAULT: usize = 1;
+
 /// « 1 heure », « 2 heures », « 4 heures », « Jusqu'à ce que je reprenne ».
 pub fn lend_duration_label(d: Option<u64>) -> String {
     match d {
@@ -203,6 +208,9 @@ pub struct LendHostView {
     pub notice: Option<(LendNoticeKind, u64)>,
     pub requests: Vec<LendRequestUi>,
     pub code: Option<LendCodeUi>,
+    /// « Durée proposée » d'un nouveau code, réglée sur l'ordinateur (`Some(None)` : jusqu'à ce que je reprenne) ;
+    /// `None` : il ne la dit pas.
+    pub proposed: Option<Option<u64>>,
 }
 
 /// Ce que fait l'hôte avec le prêt (une demande à Admin, avec le compte de l'appareil).
@@ -364,6 +372,11 @@ impl LendCodeUi {
 }
 
 impl LendHostView {
+    /// Le rang, dans [`LEND_DURATIONS`], de la durée que l'ordinateur propose.
+    pub fn duration(&self) -> usize {
+        self.proposed.and_then(|d| LEND_DURATIONS.iter().position(|x| *x == d)).unwrap_or(LEND_DURATION_DEFAULT)
+    }
+
     /// Garde le moment où l'app a vu le code en préparation chez le relais (`before` : la vue d'avant, même code).
     pub fn keep_relay_since(&mut self, before: Option<&LendHostView>) {
         let Some(c) = self.code.as_mut() else { return };
