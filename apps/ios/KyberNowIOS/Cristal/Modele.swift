@@ -64,7 +64,7 @@ extension AppModel {
     /// Une fenêtre est devant l'accueil : le clavier est à elle, rien n'agit derrière.
     var windowOpen: Bool {
         journeying || panel != nil || menu != nil || settingsPage != nil || removing != nil || signingOut != nil || mobileDataAsk != nil || calibrating
-            || lending != nil || borrowPassword != nil || journey.lent != nil || journey.invite != nil || consoles.pair != nil || consoles.accounts != nil
+            || lending != nil || borrowPassword != nil || journey.lent != nil || journey.lentAccount || journey.invite != nil || consoles.pair != nil || consoles.accounts != nil
             || welcome.away != nil || store.stationConfirm?.home == true || store.stationNotice != nil
     }
 

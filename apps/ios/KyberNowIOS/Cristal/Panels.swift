@@ -88,7 +88,7 @@ struct Sheet<Content: View>: View {
                                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttons = $0 }
                         }
                     }
-                    .onChange(of: over) { _, on in pins = on }
+                    .onChange(of: over, initial: true) { _, on in pins = on }
             } else { inside }
         }
             .frame(maxWidth: low ? layout.width : 560 * u, alignment: .leading)
