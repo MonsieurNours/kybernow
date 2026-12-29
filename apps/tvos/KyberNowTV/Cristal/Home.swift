@@ -496,7 +496,7 @@ private struct TVComputerTile: View {
     @ViewBuilder private var picture: some View {
         let r = RoundedRectangle(cornerRadius: 14 * u, style: .circular)
         if let cg = tile.picture {
-            Image(decorative: tile.alive ? cg : KNPicture.dimmed(cg, gray: 0.85, brightness: 0.5), scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
+            KNDimmedPicture(image: cg, dim: tile.alive ? nil : (0.85, 0.5))
                 .frame(width: 228 * u, height: 128 * u)
                 .clipShape(r)
                 .overlay { r.inset(by: -0.5).stroke(KN.color(0xE3EDF0, 0.1), lineWidth: 1) }

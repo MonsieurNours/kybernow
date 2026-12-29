@@ -837,12 +837,13 @@ final class SessionController: SessionModel {
 
     /// Jamais un retour muet à l'accueil : ce qui a pu se passer, et de quoi reprendre.
     override func closedElsewhere() {
-        if revealedAt != nil { recordEnd(last: engine?.snapshot(maxWidth: 1920), hdr: streamHDR) }
         fail(Ecran.session("openElsewhere.anotherDeviceTookOverOr"))
     }
 
     override func fail(_ message: String) {
         KyberLog.app.error("session : \(message, privacy: .public)")
+        // Tombée en route : sa dernière image et ses mesures se gardent comme une fin voulue.
+        if revealedAt != nil { recordEnd(last: engine?.snapshot(maxWidth: 1920), hdr: streamHDR) }
         GamepadBridge.shared.onMenuRequest = nil
         padsWatch = nil
         GamepadBridge.shared.macKeys = false
