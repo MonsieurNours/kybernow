@@ -91,6 +91,7 @@ struct TVHome: View {
                     TVAllTitles(host: h, titles: titles, app: app, layout: layout)
                         .environment(\.knUnit, u)
                         .environment(\.kn, kn.solid)
+                        .presentationBackground(.clear)
                 }
             }
         }

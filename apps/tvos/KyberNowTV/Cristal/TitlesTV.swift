@@ -165,7 +165,6 @@ struct TVTitle: View {
     var resumes = true
     let favorite: Bool
     let off: Bool
-    var prefix = "ti-"
     var width: CGFloat = 192
     /// Dans « Tout voir » : son nom dessous.
     var named = false

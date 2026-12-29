@@ -5,6 +5,7 @@
 
 import Combine
 import KyberKit
+import Network
 import SwiftUI
 import TVServices
 
@@ -89,6 +90,10 @@ final class AppModel: ObservableObject {
     /// Le bloc de cristal : né avec l'app, jamais pendant une session (docs/plongee.md).
     let stage = StageDirector()
     let titles = TitleStore()
+    /// Le réseau de cette Apple TV : ce qu'un échec doit dire.
+    private let path = NWPathMonitor()
+    var offline: Bool { path.currentPath.status == .unsatisfied }
+    var cellularOnly: Bool { false }
     /// Un titre choisi attend son ordinateur (Cristal/Modele.swift).
     var plannedWatch: AnyCancellable?
     #if DEBUG
@@ -188,7 +193,10 @@ final class AppModel: ObservableObject {
             .sink { [weak self] in self?.accounts.noteNetwork($0) }
             .store(in: &bag)
         // Une démonstration et la vitrine n'écoutent ni ne parlent au réseau.
-        if !demo { discovery.start() }
+        if !demo {
+            discovery.start()
+            path.start(queue: DispatchQueue(label: "fr.leslignesclaires.kybernow.path"))
+        }
         selected = store.ordered.first?.id ?? playstation.consoles.first?.id
         Self.current = self
         startTitles()
@@ -214,7 +222,7 @@ final class AppModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] target in
                 self?.playstation.pairing = nil
-                self?.screen = .consolePair(PairRequest(hostID: target.hostID))
+                self?.screen = .consolePair(PairRequest(hostID: target.found?.hostID))
             }
             .store(in: &bag)
 

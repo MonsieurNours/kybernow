@@ -203,6 +203,8 @@ final class SessionController: SessionModel {
     // MARK: - Déroulé
 
     func start() {
+        stageTitles = Available.titles && AppModel.current?.titles.shelves[host.id] != nil
+        stage?.sessionBegins()
         let settings = host.settings
         let mode = TVDisplay.mode(for: settings)
         streamMode = mode
@@ -422,7 +424,7 @@ final class SessionController: SessionModel {
     /// Où l'image se montre dans la fenêtre, en points : entière, centrée, bandes noires comprises.
     private var videoArea: CGRect {
         let area = streamView.window?.bounds ?? streamView.bounds, m = streamMode
-        guard !external, area.width > 0, m.width > 0, m.height > 0 else { return area }
+        guard area.width > 0, m.width > 0, m.height > 0 else { return area }
         let k = min(area.width / CGFloat(m.width), area.height / CGFloat(m.height))
         let w = CGFloat(m.width) * k, h = CGFloat(m.height) * k
         return CGRect(x: (area.width - w) / 2, y: (area.height - h) / 2, width: w, height: h)
@@ -608,6 +610,8 @@ final class SessionController: SessionModel {
     /// Démonstration (simulateur), sans ordinateur : les étapes de la
     /// connexion (arrêtées sur « Connexion »), l'image seule, ou le menu.
     func demo(_ kind: Demo) {
+        stageTitles = Available.titles && AppModel.current?.titles.shelves[host.id] != nil
+        stage?.sessionBegins()
         phase = .preparing
         // KyberNow Share : le partage et le prêt se jouent ici, sans Station.
         share.demo = true
@@ -812,6 +816,12 @@ final class SessionController: SessionModel {
             stage?.cancel()
             finish()
         }
+    }
+
+    /// Un échec refermé : l'accueil reprend la place.
+    func dismissFailure() {
+        stage?.cancel()
+        finish()
     }
 
     override func finish() {

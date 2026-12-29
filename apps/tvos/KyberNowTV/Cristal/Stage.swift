@@ -229,7 +229,7 @@ struct TVStageView: View {
     private func scene(_ board: HomeBoard) -> BlockScene {
         if let s = app.session {
             return BlockScene(id: s.isVisitor ? s.sceneID : s.host.id, tint: s.host.crystal, alive: true, faded: s.problem != nil, dark: true,
-                              picture: s.isVisitor ? nil : s.titlePicture ?? imagery.cgImage(s.host.id))
+                              picture: s.isVisitor ? nil : imagery.cgImage(s.host.id))
         }
         #if DEBUG
         if let v = app.vitrine, let h = board.host {

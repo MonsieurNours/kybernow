@@ -25,6 +25,7 @@
 		0FBBBDD54F9DA62037A2AA30 /* PyroWaveConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6095E916254A254C29B6C0B2 /* PyroWaveConfig.swift */; };
 		104E1B5E76DB860C90182D09 /* ShortcutsTV.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22FAF58FD5ED631C7B5C9198 /* ShortcutsTV.swift */; };
 		114568C2325FDEA9D35A29A8 /* HomeHero.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F5DD1589CA228E0B53DC277 /* HomeHero.swift */; };
+		12525F7F165CFF11A8B10BF3 /* Clavier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 770D7AAC64E5693E6D2E25F2 /* Clavier.swift */; };
 		1762724A7CCDEFAF71DAC02D /* d-cle.webp in Resources */ = {isa = PBXBuildFile; fileRef = 6906E9093A26FA1EEE3F37DE /* d-cle.webp */; };
 		19D8AE6837C4ACE5E4F2D44B /* g-jour.webp in Resources */ = {isa = PBXBuildFile; fileRef = CA9C656F90AE3579B26B1844 /* g-jour.webp */; };
 		19EC14DFC8515AF215310E98 /* CloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = 717AA2D038A1CC613B959D31 /* CloudSync.swift */; };
@@ -355,6 +356,7 @@
 		7531C686A3D883AC1D448499 /* StatsCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatsCard.swift; sourceTree = "<group>"; };
 		75C0EFFD1940104A390D7BC4 /* CrystalBlockView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrystalBlockView.swift; sourceTree = "<group>"; };
 		76DC2BB76AFA2154ADC06BA3 /* d-rubis-nuit.webp */ = {isa = PBXFileReference; path = "d-rubis-nuit.webp"; sourceTree = "<group>"; };
+		770D7AAC64E5693E6D2E25F2 /* Clavier.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Clavier.swift; sourceTree = "<group>"; };
 		7A5D35E1D1F39460ADA6CF27 /* MetalSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalSurface.swift; sourceTree = "<group>"; };
 		7C20535452D171EFD9C95B4D /* pyrowave_common.mm */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.cpp.objcpp; path = pyrowave_common.mm; sourceTree = "<group>"; };
 		7D19025864917F11AC048351 /* KeymapTV.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeymapTV.swift; sourceTree = "<group>"; };
@@ -795,6 +797,7 @@
 		E4C62B511F55157B3F50A048 /* Cristal */ = {
 			isa = PBXGroup;
 			children = (
+				770D7AAC64E5693E6D2E25F2 /* Clavier.swift */,
 				C455FCCD2725BEFC90ED5937 /* Home.swift */,
 				FA905C71F4C599A3A6174245 /* Item.swift */,
 				F3FE194BF50C6AE70F09D2F6 /* Modele.swift */,
@@ -1121,6 +1124,7 @@
 				992390AA803A76822B34FCFE /* Block.swift in Sources */,
 				CFB0C7DE1375AF284BA1F202 /* BlockProgram.swift in Sources */,
 				F5D67B2619491F97EA2C7FAC /* Borrowed.swift in Sources */,
+				12525F7F165CFF11A8B10BF3 /* Clavier.swift in Sources */,
 				19EC14DFC8515AF215310E98 /* CloudSync.swift in Sources */,
 				20B89512F0140912CD3ECC17 /* ConnectionStage.swift in Sources */,
 				753A4BDC09BBBF5A5410BA02 /* CrystalBlock.swift in Sources */,
