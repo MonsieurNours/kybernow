@@ -102,13 +102,17 @@ fn strokes<'a>(d: &Dom, p: &'a Page) -> Vec<(Id, &'a Rc<Computed>)> {
 
 impl Anim {
     /// Prépare une image. `fresh` : l'écran vient d'être remis en page ; sinon seule l'heure a changé.
-    pub fn prepare(&mut self, d: &Dom, p: &Page, sheet: &Sheet, keys: &[u64], screen: Screen, now: f64, fresh: bool) {
+    ///
+    /// `steps` : même sans mouvement, la lumière d'une connexion continue de passer, sur une machine trop lente pour le reste.
+    #[allow(clippy::too_many_arguments)]
+    pub fn prepare(&mut self, d: &Dom, p: &Page, sheet: &Sheet, keys: &[u64], screen: Screen, now: f64, fresh: bool, steps: bool) {
         self.shown.clear();
         self.moving = false;
         if screen.reduced {
             self.tracks.clear();
             self.gestures.clear();
             self.fades(d, p, now);
+            if steps { self.lights(d, p, sheet, screen, now) }
             return;
         }
         // Les traits d'un dessin n'ont pas de boîte, mais ils bougent comme les autres.
@@ -145,6 +149,19 @@ impl Anim {
             }
         }
         self.gestures(d, p, keys, screen, now);
+    }
+
+    /// La seule lumière d'une étape en cours : elle dit que rien n'est figé.
+    fn lights(&mut self, d: &Dom, p: &Page, sheet: &Sheet, screen: Screen, now: f64) {
+        for (node, style) in p.tree.boxes.iter().filter(|b| b.node != NONE && b.pseudo == Pseudo::None).map(|b| (b.node, &b.style)).chain(strokes(d, p)) {
+            for m in style.animations.iter().filter(|m| m.ms > 0.0 && m.name.starts_with("cx-")) {
+                let Some(frames) = sheet.keyframes.get(&*m.name) else { continue };
+                if let (Some(c), more) = play(m, frames, style, screen, now) {
+                    self.moving |= more;
+                    self.shown.insert((node, Pseudo::None), Rc::new(c));
+                }
+            }
+        }
     }
 
     /// Mouvement réduit : un voile et une surface apparaissent en fondu, sans rien déplacer.

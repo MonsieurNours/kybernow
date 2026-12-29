@@ -139,6 +139,12 @@ impl Window {
         }
     }
 
+    /// Une machine qui ne suit pas : chaque image coûte ce temps de plus.
+    #[cfg(test)]
+    pub fn lagging(&mut self, ms: f64) {
+        self.lag = ms;
+    }
+
     pub fn screen(&self) -> Screen {
         self.screen
     }
@@ -272,7 +278,7 @@ impl Window {
             self.page.as_mut().expect("rien à dessiner").tree.stick(|b| dom.nodes.get(b.node).and_then(|n| n.attr("data-haut")).and_then(|v| v.parse::<f32>().ok()).map_or(0.0, |v| (v * k).clamp(0.0, b.overflow().1.max(0.0).round()).round()));
             let page = self.page.as_ref().expect("rien à dessiner");
             let screen = Screen { reduced: self.screen.reduced || self.calm(), ..self.screen };
-            self.anim.prepare(&self.dom, page, &self.styler.sheet, &self.keys, screen, now, std::mem::take(&mut self.fresh));
+            self.anim.prepare(&self.dom, page, &self.styler.sheet, &self.keys, screen, now, std::mem::take(&mut self.fresh), !self.screen.reduced);
             quick = settled && (self.anim.moving || rolling);
             // L'image qui suit un mouvement rend chaque couche à sa place ; les suivantes redessinent à la lettre.
             carried = quick || settled && self.quick;

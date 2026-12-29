@@ -133,6 +133,7 @@ pub fn world(titles: usize) -> World {
         account: Some(("Camille".into(), "camille@exemple.org".into())),
         recent: vec!["ti:pc-0:t1".into()],
         settings: vec![("computer", "image", "codec"), ("computer", "son", "micro")],
+        ..World::default()
     }
 }
 
