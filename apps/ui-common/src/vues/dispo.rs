@@ -34,6 +34,12 @@ pub enum Fonction {
 
 thread_local! {
     static VITRINE: Cell<bool> = const { Cell::new(false) };
+    static WINDOW: Cell<bool> = const { Cell::new(false) };
+}
+
+/// L'app a une fenêtre que l'on redimensionne, et sait la faire suivre : un bureau, jamais une télé ni une console portable.
+pub fn window_follows(on: bool) {
+    WINDOW.set(on);
 }
 
 /// La vitrine montre tout, telle que dessinée.
@@ -51,7 +57,7 @@ pub fn has(f: Fonction) -> bool {
         Fonction::ManetteVue => false,
         Fonction::EcranEnPlus => false,
         Fonction::Continuer => false,
-        Fonction::CommeLaFenetre => false,
+        Fonction::CommeLaFenetre => WINDOW.get(),
         Fonction::Agrandissement => false,
         Fonction::Inactivite => false,
         Fonction::SansEtreDevant => false,

@@ -42,6 +42,7 @@ mod tray;
 mod ui;
 mod video_rules;
 mod welcome;
+mod window_follow;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();

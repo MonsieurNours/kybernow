@@ -85,6 +85,9 @@ pub struct HostSettings {
     pub resolution: u32,
     /// La largeur d'une définition sur mesure ; 0 : celle qui garde les proportions de l'écran.
     pub resolution_width: u32,
+    /// « Comme la fenêtre » (docs/ecran-fenetre.md), au bureau. À part de `resolution`, qui reste alors à 0 : une version
+    /// de l'app qui ne connaît pas ce choix lit « Comme cet écran », et garde tout le reste.
+    pub follow_window: bool,
     /// Écrans pris par la session (multi-écrans, docs/multi-ecrans.md) : `auto`
     /// (tous les écrans de cet appareil en Bureau et Max, un seul en Jeu et
     /// en Personnalisé), `this` (cet écran), `all` (tous les écrans). Gardé
@@ -171,6 +174,7 @@ impl Default for HostSettings {
             profile: Profile::Jeu,
             resolution: 0,
             resolution_width: 0,
+            follow_window: false,
             displays: "auto".into(),
             fps: 0,
             codec: "auto".into(),
@@ -224,6 +228,17 @@ impl HostSettings {
             (p, _) => self.reliable && p != Profile::Bureau,
         };
         [self.codec != "auto", self.mbps != 0, text, transport].into_iter().filter(|x| *x).count()
+    }
+
+    /// Choisit une définition ; 0 × 0 : comme cet écran. La largeur 0 garde la forme de l'écran.
+    pub fn set_size(&mut self, width: u32, height: u32) {
+        (self.resolution_width, self.resolution, self.follow_window) = (width, height, false);
+    }
+
+    /// Choisit « Comme la fenêtre ».
+    pub fn follow(&mut self) {
+        self.set_size(0, 0);
+        self.follow_window = true;
     }
 
     /// Le résultat gardé du test, tel que l'interface le lit.

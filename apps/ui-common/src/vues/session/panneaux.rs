@@ -106,14 +106,15 @@ pub(super) fn image(s: &Session, v: &View) -> Html {
         Some(seg("coul", tx("settings.setting.couleurs.label"), &cv, &i.colours.to_string(), &coff, tv)),
         "haut2",
     );
-    let defs: Vec<(String, String)> = [(0, tx("settings.value.def.0")), (3, tx("settings.value.def.3")), (1, tx("settings.value.def.1")), (2, tx("settings.value.def.2"))].into_iter().filter(|(k, _)| if tv { k % 2 == 0 } else { *k != 3 || has(Fonction::CommeLaFenetre) }).map(|(k, t)| (k.to_string(), t.to_string())).collect();
+    let defs: Vec<(String, String)> = [(0, tx("settings.value.def.0")), (3, tx("settings.value.def.3")), (1, tx("settings.value.def.1")), (2, tx("settings.value.def.2"))].into_iter().filter(|(k, _)| if tv { k % 2 == 0 } else { *k != 3 || i.follows && has(Fonction::CommeLaFenetre) }).map(|(k, t)| (k.to_string(), t.to_string())).collect();
     let sizes: Vec<String> = SIZES.iter().map(|z| size_text(z.0, z.1)).collect();
     let sizes: Vec<&str> = sizes.iter().map(String::as_str).collect();
     let def = li(tx("settings.setting.def.label"), "", Some(html!("{}{}", seg("def", tx("session.common.resolution"), &defs, &i.definition.to_string(), &[], tv), when(i.definition == 2, || fold("sur", segn("sur", tx("session.common.resolution"), &sizes, i.custom, tv))))), "");
+    let fit = i.fit.as_ref().map(|(name, why)| li(name, why, Some(btn(tx("session.taille.match"), "adapter", "", "", "panneau")), "haut2"));
     let hz = li(tx("settings.setting.hz.label"), "", Some(segn("hz", tx("session.common.framesPerSecond"), &[tx("settings.value.hz.0"), tx("settings.value.hz.1"), tx("settings.value.hz.2")], i.rate, tv)), "");
     let seen = when(!tv, || li(tx("settings.setting.vus.label"), "", Some(segn("vus", tx("session.common.displays"), &[tx("settings.value.vus.0"), tx("settings.value.vus.1"), tx("settings.value.vus.2")], i.displays, tv)), ""));
     let rest = html!(
-        "{}{}{}{}{}{}{}{}{}{}{}{}",
+        "{}{}{}{}{}{}{}{}{}{}{}{}{}",
         effect("session.effet.appliesRightAway", "vite"),
         rate,
         lsw("adapt", i.adaptive, tx("settings.setting.adaptatif.label"), if i.codec == Codec::PyroWave { tx("settings.debit.pause") } else { tx("settings.setting.adaptatif.help") }, None),
@@ -123,6 +124,7 @@ pub(super) fn image(s: &Session, v: &View) -> Html {
         format,
         colours,
         def,
+        fit,
         hz,
         seen,
         btn(tx("session.common.allSettings"), "reglages", "nu", "reglages", "")
