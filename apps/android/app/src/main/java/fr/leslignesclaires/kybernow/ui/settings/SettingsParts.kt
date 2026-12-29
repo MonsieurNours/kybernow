@@ -227,7 +227,7 @@ internal fun LastSessionView(last: LastSession, now: Long) {
             KText(stringResource(R.string.last_median), KnStyle.body(15f), Modifier.alignByBaseline().padding(start = 12.dp), p.muted)
         }
         Ruler(last.median, last.p95, Modifier.padding(top = 10.dp))
-        KText(stringResource(R.string.last_p95, ms(last.p95)) + " " + t.settings("lastSession.1"), KnStyle.body(15f), Modifier.padding(top = 10.dp), p.muted)
+        KText(stringResource(R.string.last_p95, ms(last.p95)) + ". " + t.settings("lastSession.1"), KnStyle.body(15f), Modifier.padding(top = 10.dp), p.muted)
         val sent = listOfNotNull(
             if (last.width > 0 && last.height > 0) "${last.width} × ${last.height}" else null, last.refresh.takeIf { it > 0 }?.let { "$it Hz" }, last.codec?.let(::codecName), "HDR".takeIf { last.hdr },
             last.mbps.takeIf { it > 0 }?.let { "$it Mbit/s" }, last.route?.let { stringResource(R.string.stats_path, Core.routeLabel(RouteTransport.parse(it))) },
@@ -246,7 +246,9 @@ private fun Ruler(median: Double, p95: Double, modifier: Modifier) {
     Column(modifier.fillMaxWidth()) {
         androidx.compose.ui.layout.Layout({ KText("120 Hz", s, color = p.muted, spoken = ""); KText("60 Hz", s, color = p.muted, spoken = "") }, Modifier.fillMaxWidth()) { all, c ->
             val q = all.map { it.measure(c.copy(minWidth = 0)) }
-            layout(c.maxWidth, q[0].height) { q.forEachIndexed { i, x -> x.place((c.maxWidth * at(1000.0 / (120 - 60 * i)) - x.width / 2f).toInt().coerceIn(0, c.maxWidth - x.width), 0) } }
+            val x = q.mapIndexed { i, a -> (c.maxWidth * at(1000.0 / (120 - 60 * i)) - a.width / 2f).toInt().coerceIn(0, c.maxWidth - a.width) }
+            // Une latence très haute resserre les repères : « 60 Hz » reste, « 120 Hz » ne s'écrit pas dessus.
+            layout(c.maxWidth, q[0].height) { q[1].place(x[1], 0); if (x[0] + q[0].width + 4.dp.roundToPx() <= x[1]) q[0].place(x[0], 0) }
         }
         Spacer(Modifier.fillMaxWidth().height(26.dp).drawBehind {
             val y = size.height / 2

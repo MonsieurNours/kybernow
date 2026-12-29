@@ -366,10 +366,8 @@ private fun SignInStep(block: HomeBlock?, step: PsStep.SignIn, setStep: (PsStep)
                                 val name = o.optString("online_id").takeIf { !o.isNull("online_id") && it.isNotEmpty() }
                                 val kept = ps.store.keep(id, name)
                                 exists = kept.existed
-                                if (kept.existed && step.found == null) {
-                                    reading = false
-                                    delay(1500)
-                                }
+                                // « Ce compte est déjà là. » : le temps de le lire, sans rouvrir la page de Sony.
+                                if (kept.existed && step.found == null) delay(1500)
                                 setStep(afterAccount(step.found, kept.account))
                             }
                             return true

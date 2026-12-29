@@ -630,7 +630,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         _lendErrors.value = _lendErrors.value - id
         viewModelScope.launch {
             when (val r = client(h).use { it.lendTakeBack(now) }) {
-                is Reply.Ok -> _lend.value = r.value?.let { _lend.value + (id to it) } ?: (_lend.value - id)
+                // Rendu : l'accueil, ses droits et sa Station sont relus tout de suite, pas au prochain sondage.
+                is Reply.Ok -> { _lend.value = r.value?.let { _lend.value + (id to it) } ?: (_lend.value - id); if (r.value?.lent != true) poll(h) }
                 is Reply.Failed -> _lendErrors.value = _lendErrors.value + (id to r.message)
             }
         }

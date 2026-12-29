@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import fr.leslignesclaires.kybernow.core.Late
 import fr.leslignesclaires.kybernow.core.Accounts
 import fr.leslignesclaires.kybernow.core.BorrowAsk
 import fr.leslignesclaires.kybernow.core.Core
@@ -263,7 +264,7 @@ class MainActivity : AppCompatActivity() {
                             manageAccount = { a -> if (app.form == FormFactor.TV) route = Route.ManageAccount(a.key) else openBrowser(a.console) },
                             signOut = { a -> app.accounts.signOut(a.key) },
                             // « Regarder » (droit d'un compte) : la session d'un invité spectateur, comme « Rejoindre avec un code ».
-                            watch = { h -> model.watch(h.id, fr.leslignesclaires.kybernow.model.Screen.of(this@MainActivity).current, ::joined) },
+                            watch = { h -> val here = here(); model.watch(h.id, fr.leslignesclaires.kybernow.model.Screen.of(this@MainActivity).current) { found -> if (here()) joined(found) else Share.leave(found) } },
                             borrow = { b, password -> model.borrow(b.id, password, ::borrowed) },
                             cancelBorrow = { b -> model.cancelBorrow(b.id) },
                             removeBorrowed = { b -> model.removeBorrowed(b.id) },
@@ -589,13 +590,18 @@ class MainActivity : AppCompatActivity() {
      * l'accueil : éteint, accès coupé, relais muet) ; les autres s'ouvrent aussitôt. La session part en « Auto » : le
      * réseau d'abord, le relais sinon.
      */
+    /** Une réponse tardive n'ouvre une session que si la page et l'ordinateur sont encore ceux de la demande. */
+    private fun here() = Late.here { route to KyberNowApp.instance.hosts.selectedId }
+
     private fun connect(h: Host) {
+        val here = here()
         model.connect(h.id) { open ->
+            if (!here()) return@connect
             // Un ordinateur du compte : ses réglages synchronisés d'abord (un instant au plus, jamais un refus).
             if (open.account == null) openSession(Intent(this, SessionActivity::class.java).putExtra(SessionActivity.EXTRA_HOST, open.id))
             else lifecycleScope.launch {
                 KyberNowApp.instance.accounts.syncBeforeSession(open)
-                openSession(Intent(this@MainActivity, SessionActivity::class.java).putExtra(SessionActivity.EXTRA_HOST, open.id))
+                if (here()) openSession(Intent(this@MainActivity, SessionActivity::class.java).putExtra(SessionActivity.EXTRA_HOST, open.id))
             }
         }
     }
@@ -633,6 +639,7 @@ class MainActivity : AppCompatActivity() {
      */
     private fun playConsole(c: PsConsole) {
         val ps = KyberNowApp.instance.ps
+        val here = here()
         lifecycleScope.launch {
             var address = c.address
             var remote: PsRemote? = null
@@ -646,7 +653,7 @@ class MainActivity : AppCompatActivity() {
                 PsStatus.OFFLINE -> return@launch
                 else -> ps.live(c.hostId)?.let { address = it.address }
             }
-            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            if (!here() || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                 remote?.close()
                 return@launch
             }
