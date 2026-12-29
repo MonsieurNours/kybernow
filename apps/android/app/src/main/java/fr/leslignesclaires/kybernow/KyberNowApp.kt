@@ -42,6 +42,9 @@ class KyberNowApp : Application() {
     lateinit var ps: fr.leslignesclaires.kybernow.playstation.PlayStations
         private set
 
+    /** Les sessions ouvertes (ordinateur, PlayStation) : ce qui peut attendre leur fin leur laisse le réseau. */
+    val sessions = kotlinx.coroutines.flow.MutableStateFlow(0)
+
     /** Décodeurs matériels, vérifiés une fois au lancement. */
     val decoders: Decoders by lazy { Decoders.detect() }
 

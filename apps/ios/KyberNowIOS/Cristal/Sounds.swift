@@ -42,6 +42,12 @@ final class UISounds: ObservableObject {
     /// Une session qui s'ouvre ou se referme : elle ne compte pas pour elle-même.
     func playOwn(_ s: UISound) { play(s, but: AppModel.shared?.session ?? AppModel.shared?.consoleSession) }
 
+    /// Quelqu'un demande à rejoindre ou à emprunter : une fois par demande, en session comme à l'accueil.
+    func knock(_ id: String, person: String, borrows: Bool, host: Host) { play(.knock, id: id) }
+
+    /// Fin d'un réveil : l'ordinateur répond, ou non.
+    func woken(_ online: Bool) { play(online ? .lamp : .snag) }
+
     /// Le micro s'allume : un son déjà parti s'arrête aussi.
     func hush() {
         rules.hush()

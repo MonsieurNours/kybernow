@@ -47,6 +47,8 @@ struct AppDesk {
     var language: Int?
     var languageNote: String?
     var appearance: KNAppearance = .dark
+    /// Les sons de l'interface ; la maquette les dessine éteints.
+    var sounds = false
     var opensAtLogin = true
     var loginNote: String?
     var chip = ""
@@ -79,7 +81,6 @@ struct AppDesk {
 
     func shows(_ id: String) -> Bool {
         switch id {
-        case "sons": return Available.everything
         case "ouverture", "quelmicro": return mac || !Available.everything && id == "quelmicro"
         case "hdrcal": return hdr != nil
         case "versionapp", "canalapp": return updates
@@ -225,7 +226,7 @@ struct RgAppPage: View {
         if let n = desk.languageNote { lang.help = n }
         let looks = [rg("value.apparence.0"), rg("value.apparence.1")]
         var all = [lang, Available.everything ? choice("apparence", looks, desk.appearance == .light ? 0 : 1) : choice("apparence", [String(localized: "Système")] + looks, desk.appearance == .system ? 0 : desk.appearance == .light ? 1 : 2)]
-        if desk.shows("sons") { all.append(toggle("sons", false)) }
+        all.append(toggle("sons", desk.sounds))
         guard desk.shows("ouverture") else {
             all.append(row("accueil", KNButton(rg("button.accueil.label"), size: .small) { desk.act(.welcome) }))
             return all + desk.more(.general)

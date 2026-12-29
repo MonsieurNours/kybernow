@@ -581,6 +581,7 @@ struct AppSettings: View {
     @ObservedObject private var cloud = AppModel.shared.cloud
     @ObservedObject private var playstation = AppModel.shared.playstation
     @ObservedObject private var login = LoginItem.shared
+    @ObservedObject private var sounds = UISounds.shared
     @ObservedObject private var updates = UpdateChannels.shared
     @AppStorage(UpdateChannels.betaKey) private var beta = false
     @AppStorage(Shortcuts.reminderKey) private var reminder = true
@@ -632,6 +633,7 @@ struct AppSettings: View {
         d.language = language == .fr ? 0 : language == .en ? 1 : nil
         d.languageNote = language != Self.launched ? String(localized: "Relancez KyberNow Link pour changer de langue.") : String(localized: "Auto : la langue de macOS. Ce choix ne vaut que pour KyberNow Link.")
         d.appearance = app.appearance
+        d.sounds = sounds.on
         d.opensAtLogin = login.enabled
         d.loginNote = login.needsApproval ? String(localized: "À autoriser dans Réglages Système › Général.") : nil
         d.chip = Self.chip
@@ -687,6 +689,7 @@ struct AppSettings: View {
         case "synchro": accounts.syncSettings = v == 1
         case "langue": language = v == 0 ? .auto : v == 1 ? .fr : .en; LanguageChoice.current = language
         case "apparence": app.appearance = [.system, .light, .dark][v]
+        case "sons": sounds.on = v == 1
         case "ouverture": login.set(v == 1)
         case "quelmicro": microphone = v == 0 ? nil : microphones[safe: v - 1]?.id; MicrophonePrefs.device = microphone; app.sessions.all.forEach { $0.microphoneSettingsChanged() }
         case "echo": echo = v == 1; MicrophonePrefs.voiceProcessing = echo; app.sessions.all.forEach { $0.microphoneSettingsChanged() }

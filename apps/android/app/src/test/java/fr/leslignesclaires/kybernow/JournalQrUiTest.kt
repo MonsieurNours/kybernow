@@ -2,10 +2,12 @@ package fr.leslignesclaires.kybernow
 
 import android.app.Application
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import fr.leslignesclaires.kybernow.core.FormFactor
-import fr.leslignesclaires.kybernow.ui.KnTheme
+import fr.leslignesclaires.kybernow.ui.AppFrame
+import fr.leslignesclaires.kybernow.ui.cristal.Appearance
 import fr.leslignesclaires.kybernow.ui.settings.JournalQrContent
 import fr.leslignesclaires.kybernow.ui.settings.JournalQrStep
 import org.junit.Assert.assertEquals
@@ -25,9 +27,19 @@ class JournalQrUiTest {
 
     private var done = 0
     private var retried = 0
+    private var sent = 0
 
     private fun show(step: JournalQrStep) = rule.setContent {
-        KnTheme(FormFactor.TV, motion = false) { JournalQrContent(step, onDone = { done++ }, onRetry = { retried++ }) }
+        AppFrame(FormFactor.TV, Appearance.DARK) { JournalQrContent(step, onDone = { done++ }, onRetry = { retried++ }, onSend = { sent++ }) }
+    }
+
+    @Test
+    fun nothingLeavesBeforeItIsAsked() {
+        show(JournalQrStep.Before)
+        rule.onNodeWithText("Rien n’est parti pour l’instant.").assertExists()
+        rule.onNodeWithText("Vos mots de passe").assertExists()
+        rule.onNodeWithText("Afficher le QR code").performClick()
+        assertEquals(1, sent)
     }
 
     @Test
@@ -36,8 +48,8 @@ class JournalQrUiTest {
         show(JournalQrStep.Shown("https://share.kybernow.app/journal/AAAAAAAAAAAAAAAAAAAAAA#k=" + "A".repeat(43), relay, "AAAAAAAAAAAAAAAAAAAAAA", "BBBBBBBBBBBBBBBBBBBBBB", 0))
         rule.onNodeWithText("Envoyer le journal").assertExists()
         rule.onNodeWithText("Scannez ce QR code avec votre téléphone, puis enregistrez ou partagez le journal.").assertExists()
-        rule.onNodeWithText("Chiffré sur cet appareil : seul ce QR code l'ouvre. Il sert une fois, pendant une heure.").assertExists()
-        rule.onNodeWithText("Terminé").performClick()
+        rule.onNodeWithText("Chiffré sur cet appareil : seul ce QR code l’ouvre. Il sert une fois, pendant une heure.").assertExists()
+        rule.onNodeWithContentDescription("Terminé").performClick()
         assertEquals(1, done)
     }
 
@@ -52,7 +64,7 @@ class JournalQrUiTest {
     @Test
     fun unreachableRelayOffersToTryAgain() {
         show(JournalQrStep.Unreachable)
-        rule.onNodeWithText("Le relais ne répond pas : vérifiez la connexion à Internet, puis réessayez.").assertExists()
+        rule.onNodeWithText("Vérifiez la connexion à Internet, puis réessayez.").assertExists()
         rule.onNodeWithText("Réessayer").performClick()
         assertEquals(1, retried)
     }

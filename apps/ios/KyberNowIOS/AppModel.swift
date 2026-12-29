@@ -131,6 +131,7 @@ final class AppModel: ObservableObject {
         welcome = WelcomeStore(accounts: accounts, demo: demo)
         borrowed = BorrowedStore(demo: demo)
         playstation = PlayStationStore(demo: demo)
+        playstation.woke = { _ in UISounds.shared.play(.lamp) }
         // L'écran du test du profil Auto : celui de l'appareil (« Comme cet écran »).
         autoTest = AutoTestModel(store: store)
         defer { journey.app = self }

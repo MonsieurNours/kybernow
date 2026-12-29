@@ -62,7 +62,7 @@ fun BoxScope.ActionMenu(shown: Boolean, name: String, command: String, entries: 
         val p = LocalCristal.current
         // Contre sa commande : sous elle, ou au-dessus si elle est en bas ; jamais hors de l'écran.
         Layout({
-            Surface45(shown, from = { commands[command] }, shape = CutShape(KnTokens.Radius.card)) {
+            Window(shown) { Surface45(shown, from = { commands[command] }, shape = CutShape(KnTokens.Radius.card)) {
                 Column(
                     Modifier.semantics { paneTitle = name }.width(width).shade(Color(0x4D05070A), 52.dp, 14.dp, shape = CutShape(KnTokens.Radius.card)).slab()
                         .verticalScroll(rememberScrollState()).focusGroup().padding(6.dp),
@@ -70,7 +70,7 @@ fun BoxScope.ActionMenu(shown: Boolean, name: String, command: String, entries: 
                     if (who != null) WhoLine(who)
                     entries.forEachIndexed { i, e -> MenuRow(e.title, e.icon, { go(e) }, Modifier.arrives().then(if (i == 0) firstFocus() else Modifier), e.detail.ifEmpty { null }) }
                 }
-            }
+            } }
         }, Modifier.fillMaxSize()) { m, c ->
             val q = m.firstOrNull()?.measure(c.copy(minWidth = 0, minHeight = 0)) ?: return@Layout layout(c.maxWidth, c.maxHeight) {}
             val r = commands[command] ?: Rect(c.maxWidth.toFloat(), 0f, c.maxWidth.toFloat(), 0f)
@@ -86,11 +86,7 @@ fun BoxScope.ActionMenu(shown: Boolean, name: String, command: String, entries: 
 
 /** Prend le focus quand la surface s'ouvre au clavier ou à la télécommande. */
 @Composable
-fun firstFocus(): Modifier {
-    val f = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { f.requestFocus() } }
-    return Modifier.focusRequester(f)
-}
+fun firstFocus(): Modifier = Modifier.mainButton()
 
 @Composable
 private fun WhoLine(who: Pair<String, String>) {
@@ -122,7 +118,7 @@ fun BoxScope.Dialog(
     Tinted(LocalCristal.current.solid) {
         val p = LocalCristal.current
         val shape = CutShape(if (tv) 28.dp else KnTokens.Radius.card)
-        Surface45(shown, modifier.align(Alignment.Center).padding(vertical = 24.dp), from, shape) {
+        Window(shown, modifier.align(Alignment.Center)) { Surface45(shown, Modifier.padding(vertical = 24.dp), from, shape) {
             Column(
                 Modifier.semantics { paneTitle = title }.widthIn(max = if (tv) 1120.dp else 560.dp).fillMaxWidth().ground(p.surface, shape, p.line, if (tv) 2.dp else 1.dp)
                     .verticalScroll(rememberScrollState()).focusGroup().padding(horizontal = if (tv) 70.dp else 36.dp).padding(top = if (tv) 64.dp else 34.dp, bottom = if (tv) 50.dp else 28.dp),
@@ -137,6 +133,6 @@ fun BoxScope.Dialog(
                     }
                 }
             }
-        }
+        } }
     }
 }

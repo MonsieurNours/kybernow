@@ -191,6 +191,9 @@ native! {
     Java_fr_leslignesclaires_kybernow_block_NativeBlock_open(env, h: i64) = view(h).block.open();
     Java_fr_leslignesclaires_kybernow_block_NativeBlock_videoReady(env, h: i64) = view(h).block.video_ready();
     Java_fr_leslignesclaires_kybernow_block_NativeBlock_close(env, h: i64, x: f64, y: f64, side: f64) = view(h).block.close((side > 0.0).then_some(Place { x, y, side }));
+    Java_fr_leslignesclaires_kybernow_block_NativeBlock_backdrop(env, h: i64, on: u8) = view(h).block.set_backdrop(on != 0);
+    Java_fr_leslignesclaires_kybernow_block_NativeBlock_fixed(env, h: i64, on: u8) = view(h).block.set_fixed(on != 0);
+    Java_fr_leslignesclaires_kybernow_block_NativeBlock_split(env, h: i64, share: f64, ms: f64) = view(h).block.split(share, ms);
     Java_fr_leslignesclaires_kybernow_block_NativeBlock_pose(env, h: i64, beam: f64, opening: f64) = view(h).block.pose(beam, opening);
     Java_fr_leslignesclaires_kybernow_block_NativeBlock_startup(env, h: i64, kind: i32, x0: f64, y0: f64, s0: f64, x1: f64, y1: f64, s1: f64) = view(h).block.startup(
         match kind { 1 => Startup::First, 2 => Startup::Title, _ => Startup::Normal },

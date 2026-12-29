@@ -18,6 +18,7 @@ struct AppSettings: View {
     let size: CGSize
     let insets: EdgeInsets
     @ObservedObject private var prefs = Preferences.shared
+    @ObservedObject private var sounds = UISounds.shared
     @StateObject private var link = SettingsLink()
     @State private var section: String?
     @State private var query = ""
@@ -87,6 +88,7 @@ struct AppSettings: View {
         d.languageNote = language != Self.launched ? String(localized: "Relancez KyberNow Link pour changer de langue.")
             : tablet ? String(localized: "Auto : la langue de l'iPad ; pour KyberNow Link seulement.") : String(localized: "Auto : la langue de l'iPhone ; pour KyberNow Link seulement.")
         d.appearance = app.appearance
+        d.sounds = sounds.on
         d.chip = String(localized: "Écran")
         d.screen = [LinkFormat.dims(own.width, own.height), "\(own.refresh) Hz", bright ? "HDR" : nil].compactMap { $0 }.joined(separator: " · ")
         let no = tablet ? String(localized: "Pas sur cet iPad") : String(localized: "Pas sur cet iPhone")
@@ -150,6 +152,7 @@ struct AppSettings: View {
         case "apparence": app.appearance = [.system, .light, .dark][v]
         case "quelmicro": microphone = v == 0 ? nil : microphones[safe: v - 1]?.id; MicrophonePrefs.device = microphone; app.session?.microphoneSettingsChanged()
         case "echo": echo = v == 1; MicrophonePrefs.voiceProcessing = echo; app.session?.microphoneSettingsChanged()
+        case "sons": sounds.on = v == 1
         case "rappel": prefs.shortcutsReminder = v == 1
         default: break
         }
