@@ -401,6 +401,10 @@ impl Crystal {
     }
 
     fn give_pictures(&mut self, app: &App) {
+        // Réduites faute de place, elles se montrent de nouveau en grand.
+        for n in kybernow_ui::cristal::wanted_pictures() {
+            if let Some(id) = n.strip_prefix("vue:") { self.given.remove(id); }
+        }
         for (id, p) in &app.images {
             let at = p.data().as_ptr() as usize;
             if self.given.insert(id.clone(), at) != Some(at) {

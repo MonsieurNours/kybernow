@@ -6,7 +6,6 @@ use std::ffi::{CStr, c_int, c_void};
 use std::time::{Duration, Instant};
 
 use kybernow_ui::appli::bloc::fit;
-use kybernow_ui::appli::bloc::fit;
 use kybernow_ui::appli::{Event, Key, Touch};
 use kybernow_rules::block::Rect;
 use kybernow_ui::cristal::{Screen as Surface, Window};

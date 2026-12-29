@@ -2644,8 +2644,6 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, lives: 
             if app_combo && (list_key || matches!(sc, sdl::SC_B | sdl::SC_C | sdl::SC_D | sdl::SC_F | sdl::SC_M | sdl::SC_O | sdl::SC_P | sdl::SC_R | sdl::SC_S | sdl::SC_V)) {
                 if down && !repeat {
                     match sc {
-                        // La liste ouverte depuis les réglages s'y referme.
-                        _ if list_key && app.shortcuts_settings => app.close_shortcuts(),
                         // Hors de l'image, seules la fenêtre et la fin ont un sens.
                         sdl::SC_D if !in_image => actions.extend(routed.map(Action::Disconnect)),
                         sdl::SC_F if !in_image => actions.push(Action::ToggleFullscreen(routed)),
