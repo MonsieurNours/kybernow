@@ -38,22 +38,29 @@ const SETTLE: f64 = 0.15;
 const MAX_BUSY: f64 = 0.6;
 /// Ou bien chaque image arrive trop tard : dessin médian, en ms.
 const MAX_MS: f64 = 8.0;
+/// Pour une console, ce dessin ne prend pas plus que cette part du temps d'une
+/// image : 6,7 ms à 60 par seconde, 3,3 ms à 120. On y joue, et il est allumé
+/// d'office : le retard passe avant la netteté. Un tiers couperait à tort en 6K
+/// (jusqu'à 5,4 ms sur un M4 Max, docs/agrandissement.md).
+const CONSOLE_SHARE: f64 = 0.4;
 /// Secondes trop lentes de suite avant de renoncer.
 const LATE_SECONDS: u8 = 3;
-/// Sous cette cadence, une seconde ne juge pas l'appareil : un écran presque
-/// immobile laisse la puce graphique au ralenti, et chaque image lui coûte plus.
+/// Sous cette cadence, une seconde où la puce est peu occupée ne juge pas
+/// l'appareil : un écran presque immobile la laisse au ralenti, et chaque image
+/// lui coûte plus. Très occupée, c'est elle qui retient les images.
 const MIN_IMAGES: usize = 20;
 /// Images écartées après chaque préparation.
 const WARM_UP: u8 = 10;
 
 /// L'agrandissement est-il allumé pour cet ordinateur ? `choice` : ce que la
 /// personne a choisi elle-même, `None` tant qu'elle n'a rien touché. Sinon,
-/// allumé, sauf en profil Jeu, où chaque milliseconde compte (décision de
+/// allumé, sauf en profil Jeu : le délai passe avant la netteté (décision de
 /// l'auteur, 29/12/2026). `base` : le profil dont part un réglage
-/// « Personnalisé », qui en garde la valeur. Auto n'est pas Jeu. Une console n'a
-/// pas de profil : elle a son propre réglage (`PlaySettings::upscale`).
+/// « Personnalisé », qui en garde la valeur ; inconnu, dans le doute, on
+/// n'ajoute rien. Auto n'est pas Jeu. Une console n'a pas de profil : elle a son
+/// propre réglage (`PlaySettings::upscale`).
 pub fn on(choice: Option<bool>, profile: Option<Profile>, base: Option<Profile>) -> bool {
-    choice.unwrap_or(profile.or(base) != Some(Profile::Jeu))
+    choice.unwrap_or_else(|| profile.or(base).is_some_and(|p| p != Profile::Jeu))
 }
 
 /// Comment dessiner une image.
@@ -137,10 +144,13 @@ pub struct Upscale {
     on: bool,
     sharpness: u8,
     available: bool,
+    console: bool,
     screens: HashMap<u32, Screen>,
     watch: Watch,
     cost: Option<f64>,
     slow: Option<f64>,
+    /// La coupure a été dite : une fois par session, pas plus.
+    told: bool,
 }
 
 impl Default for Upscale {
@@ -151,18 +161,26 @@ impl Default for Upscale {
 
 impl Upscale {
     pub fn new() -> Self {
-        Self { on: true, sharpness: DEFAULT_SHARPNESS, available: true, screens: HashMap::new(), watch: Watch::new(), cost: None, slow: None }
+        Self { on: true, sharpness: DEFAULT_SHARPNESS, available: true, console: false, screens: HashMap::new(), watch: Watch::new(), cost: None, slow: None, told: false }
     }
 
-    /// Les réglages de la personne. Le rallumer lui redonne sa chance après
-    /// une coupure.
+    /// Une partie sur une console : limite plus basse, selon la cadence.
+    pub fn console() -> Self {
+        Self { console: true, ..Self::new() }
+    }
+
+    /// Ce que valent les réglages maintenant, choix de la personne ou valeur du
+    /// profil. Une coupure tient : l'appareil n'a pas changé.
     pub fn set(&mut self, on: bool, sharpness: u8) {
-        if on && !self.on {
-            self.slow = None;
-            self.watch = Watch::new();
-        }
         self.on = on;
         self.sharpness = sharpness.min(100);
+    }
+
+    /// La personne vient de le rallumer elle-même : une coupure s'efface. Jamais
+    /// pour un changement de profil.
+    pub fn retry(&mut self) {
+        self.slow = None;
+        self.watch = Watch::new();
     }
 
     /// La puce graphique ne sait pas agrandir, ou l'a refusé.
@@ -192,8 +210,9 @@ impl Upscale {
     /// Une image vient d'être agrandie : ce que son dessin a coûté à la puce
     /// graphique, sans la barre ni les panneaux. Une app qui ne sait pas les
     /// compter à part ne dit rien tant qu'ils sont ouverts, ni quand elle
-    /// redessine une image déjà agrandie. Vrai : l'agrandissement vient de se couper, à dire
-    /// une fois ([`State::cut_notice`]).
+    /// redessine une image déjà agrandie. Vrai : l'agrandissement vient de se
+    /// couper pour la première fois de la session, à dire
+    /// ([`State::cut_notice`]) ; ensuite, seul l'état le montre.
     pub fn drawn(&mut self, now: f64, ms: f64) -> bool {
         if self.slow.is_some() || !ms.is_finite() || ms <= 0.0 {
             return false;
@@ -219,14 +238,17 @@ impl Upscale {
         if time > 2.0 {
             w.late = 0;
         }
-        if costs.len() < MIN_IMAGES || time > 2.0 {
+        let busy = costs.iter().sum::<f64>() / (time * 1000.0);
+        if time > 2.0 || (costs.len() < MIN_IMAGES && busy <= MAX_BUSY) {
             return false;
         }
-        let busy = costs.iter().sum::<f64>() / (time * 1000.0);
+        // Le temps d'une image, à la cadence reçue pendant cette seconde.
+        let frame = time * 1000.0 / (costs.len() - 1).max(1) as f64;
+        let limit = if self.console { MAX_MS.min(CONSOLE_SHARE * frame) } else { MAX_MS };
         costs.sort_by(f64::total_cmp);
         let median = costs[costs.len() / 2];
         self.cost = Some(median);
-        if busy <= MAX_BUSY && median <= MAX_MS {
+        if busy <= MAX_BUSY && median <= limit {
             w.late = 0;
             return false;
         }
@@ -235,7 +257,7 @@ impl Upscale {
             return false;
         }
         self.slow = Some(median);
-        true
+        !std::mem::replace(&mut self.told, true)
     }
 
     /// Ce que coûte le dessin d'une image, en ms : la médiane de la dernière
@@ -385,13 +407,16 @@ mod tests {
         assert_eq!(u.cost(), Some(12.0));
         assert_eq!(u.picture(0, 9.0, HD, UHD), Draw::Plain);
         assert_eq!(State::cut_notice(Lang::Fr), "L’agrandissement s’est coupé\u{202f}: cet appareil n’allait pas assez vite.");
-        // Pour toute la session, sauf si la personne le rallume.
-        u.set(true, 60);
-        assert_eq!(u.picture(0, 10.0, HD, UHD), Draw::Plain);
+        // Pour toute la session : un profil qui l'éteint puis le rallume n'y
+        // change rien, la personne si.
         u.set(false, 60);
+        assert_eq!(u.state(0), State::Off);
         u.set(true, 60);
+        assert_eq!((u.picture(0, 10.0, HD, UHD), u.state(0)), (Draw::Plain, State::TooSlow { ms: 12.0 }));
+        u.retry();
         assert!(matches!(u.picture(0, 11.0, HD, UHD), Draw::Sharp(_)));
-        assert_eq!(play(&mut u, 11.0, 8.0, 60.0, 12.0), 1, "et il se recoupe");
+        assert_eq!(play(&mut u, 11.0, 8.0, 60.0, 12.0), 0, "il se recoupe sans le redire");
+        assert!(matches!(u.state(0), State::TooSlow { .. }));
     }
 
     #[test]
@@ -406,6 +431,21 @@ mod tests {
         let mut u = Upscale::new();
         u.picture(0, 0.0, HD, UHD);
         assert_eq!(play(&mut u, 0.0, 8.0, 120.0, 6.0), 1);
+    }
+
+    #[test]
+    fn une_console_a_une_limite_selon_la_cadence() {
+        let cut = |mut u: Upscale, hz, ms| {
+            u.picture(0, 0.0, HD, UHD);
+            play(&mut u, 0.0, 10.0, hz, ms) == 1
+        };
+        // 40 % du temps d'une image : 6,7 ms à 60 par seconde, 3,3 ms à 120 ;
+        // à 30, jamais plus de 8 ms.
+        for (hz, fits, late) in [(60.0, 6.5, 6.9), (120.0, 3.2, 3.5), (30.0, 7.9, 8.1)] {
+            assert!(!cut(Upscale::console(), hz, fits) && cut(Upscale::console(), hz, late), "{hz}");
+        }
+        // Le plus long mesuré en 6K sur un M4 Max tient ; un ordinateur garde sa limite.
+        assert!(!cut(Upscale::console(), 60.0, 5.4) && !cut(Upscale::new(), 60.0, 7.5));
     }
 
     #[test]
@@ -428,6 +468,10 @@ mod tests {
         // Bureau presque immobile, puce au ralenti : pas un jugement.
         assert_eq!(play(&mut u, 100.0, 30.0, 10.0, 20.0), 0);
         assert!(!u.drawn(200.0, f64::NAN) && !u.drawn(200.0, 0.0));
+        // Quinze images par seconde parce que la puce ne va pas plus vite.
+        let mut u = Upscale::new();
+        u.picture(0, 0.0, HD, UHD);
+        assert_eq!(play(&mut u, 0.0, 8.0, 15.0, 62.0), 1);
     }
 
     #[test]
@@ -464,8 +508,8 @@ mod tests {
         }
         // Un profil en place l'emporte sur un ancien point de départ.
         assert!(on(None, Some(Bureau), Some(Jeu)));
-        // Personnalisé d'avant la 0.90 : on ne sait pas d'où il vient.
-        assert!(on(None, None, None));
+        // Personnalisé d'avant la 0.90 : on ne sait pas d'où il vient, éteint.
+        assert!(!on(None, None, None) && on(Some(true), None, None));
     }
 
     /// Profil changé en pleine session : l'image déjà là change de dessin tout

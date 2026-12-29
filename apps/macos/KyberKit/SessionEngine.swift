@@ -561,6 +561,7 @@ public final class SessionEngine: @unchecked Sendable {
     /// Agrandissement net de l'image : une règle pour la session, tous écrans
     /// compris ; nil tant que l'app ne l'a pas demandé.
     private var upscale: UpscaleRule?
+    private var upscaleAsked: UpscaleSettings?
     private var signals: CGImage?
     private var signalsTop: CGFloat = 14
     private var volume: Float = 1
@@ -1419,9 +1420,13 @@ public final class SessionEngine: @unchecked Sendable {
 
     /// « Agrandir l'image à la taille de l'écran » et sa netteté
     /// (docs/agrandissement.md), tout de suite ; nil : coupé par la personne.
-    /// Réglage de cet appareil : un invité l'a aussi.
-    public func setUpscale(_ settings: UpscaleSettings?) {
+    /// Réglage de cet appareil. `again` : la personne vient de le rallumer, une
+    /// coupure s'efface ; jamais pour un changement de profil.
+    public func setUpscale(_ settings: UpscaleSettings?, again: Bool = false) {
         lock.lock()
+        // Rien de changé : ne rien redessiner.
+        guard upscale == nil || settings != upscaleAsked || again else { return lock.unlock() }
+        upscaleAsked = settings
         let rule = upscale ?? UpscaleRule()
         if upscale == nil {
             rule.onCut = { [weak self] in DispatchQueue.main.async { self?.onUpscaleCut?() } }
@@ -1430,6 +1435,7 @@ public final class SessionEngine: @unchecked Sendable {
         let renderers = videos.map { ($0.value.renderer, streamScreens[$0.key] ?? 0) }
         lock.unlock()
         rule.set(settings)
+        if again { rule.retry() }
         for (renderer, screen) in renderers {
             renderer.setUpscale(rule, screen: screen)
             renderer.redraw()

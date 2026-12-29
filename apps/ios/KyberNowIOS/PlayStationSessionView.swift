@@ -91,8 +91,8 @@ struct PlayStationSessionView: View {
     @ViewBuilder
     private func chrome(size: CGSize) -> some View {
         ZStack {
-            if session.cantDisplay {
-                StateCapsule(icon: "warning", tint: Theme.warn, title: PSText.cantDisplay, detail: nil) { EmptyView() }
+            if session.cantDisplay || session.upscaleCut {
+                StateCapsule(icon: "warning", tint: Theme.warn, title: session.cantDisplay ? PSText.cantDisplay : UpscaleRule.cutNotice, detail: nil) { EmptyView() }
                     .frame(maxWidth: 620)
                     .frame(maxHeight: .infinity, alignment: .top)
                     .padding(.top, session.barOpen ? 80 : 44)

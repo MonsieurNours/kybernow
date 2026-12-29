@@ -141,7 +141,9 @@ public struct OverlayPiece: @unchecked Sendable {
         /// Fini à cet instant : le trait est éteint, ou la surface partie.
         func over(_ now: Double) -> Bool { (now - start) * 1000 >= duration }
     }
-    public let texture: MTLTexture
+    /// Tenue tant que la surface se montre ou qu'une commande la lit.
+    public let sheet: OverlaySheet
+    public var texture: MTLTexture { sheet.texture }
     /// En points, dans la vue, origine en haut à gauche.
     public var frame: CGRect
     public var gesture: Gesture?
@@ -149,43 +151,46 @@ public struct OverlayPiece: @unchecked Sendable {
     public var frosted = true
     /// Le trait de lumière du front : son cœur et sa lueur (sRGB), le retrait et l'épaisseur en points.
     public var beam: (core: SIMD3<Float>, glow: SIMD3<Float>, inset: Float, thickness: Float)
-    public init(texture: MTLTexture, frame: CGRect, gesture: Gesture? = nil,
+    public init(sheet: OverlaySheet, frame: CGRect, gesture: Gesture? = nil,
                 beam: (core: SIMD3<Float>, glow: SIMD3<Float>, inset: Float, thickness: Float) = (.one, .one, 0, 2)) {
-        (self.texture, self.frame, self.gesture, self.beam) = (texture, frame, gesture, beam)
+        (self.sheet, self.frame, self.gesture, self.beam) = (sheet, frame, gesture, beam)
     }
 }
 
-/// Où l'app peint une surface : la mémoire que la puce graphique lira, sans copie. Trois
-/// feuilles à tour de rôle : on ne peint jamais celle qui est peut-être à l'écran.
+/// Une feuille peinte : la mémoire que la puce graphique lira, sans copie.
+public final class OverlaySheet: @unchecked Sendable {
+    public let context: CGContext, texture: MTLTexture
+    fileprivate init(_ context: CGContext, _ texture: MTLTexture) { (self.context, self.texture) = (context, texture) }
+}
+
+/// Les feuilles d'une surface. Celle qu'un autre tient encore (la surface montrée, une commande
+/// graphique en cours) n'est jamais rendue pour être repeinte : elle clignoterait.
 public final class OverlayCanvas {
-    private var sheets: [(context: CGContext, texture: MTLTexture)] = []
-    private var next = 0
+    private var sheets: [OverlaySheet] = []
     private var size = (0, 0)
     public init() {}
+    /// Combien il en existe (essais).
+    public var count: Int { sheets.count }
 
-    /// Une feuille vide de `width` × `height` pixels, et sa texture ; nil sans Metal.
-    public func sheet(_ width: Int, _ height: Int) -> (context: CGContext, texture: MTLTexture)? {
+    /// Une feuille libre et vide de `width` × `height` pixels ; nil sans Metal.
+    public func sheet(_ width: Int, _ height: Int) -> OverlaySheet? {
         guard width > 0, height > 0, let device = VideoRenderer.sharedDevice else { return nil }
-        if size != (width, height) || sheets.isEmpty {
-            let row = (width * 4 + 255) / 256 * 256
-            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
-            d.usage = .shaderRead
-            d.storageMode = .shared
-            sheets = (0..<3).compactMap { _ in
-                guard let buffer = device.makeBuffer(length: row * height, options: .storageModeShared),
-                      let texture = buffer.makeTexture(descriptor: d, offset: 0, bytesPerRow: row),
-                      let space = CGColorSpace(name: CGColorSpace.sRGB),
-                      let context = CGContext(data: buffer.contents(), width: width, height: height, bitsPerComponent: 8, bytesPerRow: row, space: space,
-                                              bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
-                return (context, texture)
-            }
-            size = (width, height)
-            next = 0
+        if size != (width, height) { (sheets, size) = ([], (width, height)) }
+        for i in sheets.indices where isKnownUniquelyReferenced(&sheets[i]) {
+            let s = sheets[i]
+            if let data = s.context.data { memset(data, 0, s.context.bytesPerRow * height) }
+            return s
         }
-        guard sheets.count == 3 else { return nil }
-        let s = sheets[next]
-        next = (next + 1) % 3
-        if let data = s.context.data { memset(data, 0, s.context.bytesPerRow * height) }
+        let row = (width * 4 + 255) / 256 * 256
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+        d.usage = .shaderRead
+        d.storageMode = .shared
+        guard let buffer = device.makeBuffer(length: row * height, options: .storageModeShared), let texture = buffer.makeTexture(descriptor: d, offset: 0, bytesPerRow: row),
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(data: buffer.contents(), width: width, height: height, bitsPerComponent: 8, bytesPerRow: row, space: space,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+        let s = OverlaySheet(context, texture)
+        sheets.append(s)
         return s
     }
 }
@@ -1292,7 +1297,11 @@ final class VideoRenderer {
         }
         #if os(macOS)
         // Jamais dans une photographie (`upscaling` : l'image qui part à l'écran).
-        if upscaling { drawOverlays(encoder, target: target, hdr: hdrTarget, frost: frost) }
+        if upscaling, !overlays.isEmpty {
+            drawOverlays(encoder, target: target, hdr: hdrTarget, frost: frost)
+            let held = overlays.map(\.sheet)
+            commands.addCompletedHandler { _ in withExtendedLifetime(held) {} }
+        }
         #endif
         encoder.endEncoding()
         commands.addCompletedHandler { _ in _ = (luma, chroma) } // garde les textures jusqu'à la fin du GPU

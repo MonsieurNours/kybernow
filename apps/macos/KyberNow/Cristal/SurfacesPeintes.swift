@@ -20,7 +20,8 @@ struct LayerScan {
         let frame: CGRect, cut: CGRect, origin: CGPoint, opacity: Float, hidden: Bool, radius: CGFloat
         let ground: CGColor?, fill: CGColor?, stroke: CGColor?, path: CGPath?, dash: Double
         let parent: ObjectIdentifier?, index: Int
-        /// Tout ce qu'elle porte, en points de la vue.
+        /// Sa place, puis tout ce qu'elle porte, en points de la vue.
+        let place: CGRect
         var area: CGRect
 
         func same(_ o: Mark) -> Bool {
@@ -31,27 +32,35 @@ struct LayerScan {
         }
     }
     private var marks: [ObjectIdentifier: Mark] = [:]
+    /// Les zones où quelque chose se voit, au dernier relevé.
+    private(set) var ink: [CGRect] = []
 
     /// Les zones qui ont changé depuis le dernier relevé, en points de la vue. `live` : celles des
     /// files d'images (un dessin animé), dont le contenu change sans le dire.
     mutating func changes(of root: CALayer) -> (zones: [CGRect], live: [CGRect]) {
         var now: [ObjectIdentifier: Mark] = [:]
         now.reserveCapacity(marks.count + 16)
-        var zones: [CGRect] = [], live: [CGRect] = []
-        @discardableResult func visit(_ l: CALayer, _ at: CGPoint, _ around: CGRect, _ parent: ObjectIdentifier?, _ index: Int) -> CGRect {
+        var zones: [CGRect] = [], live: [CGRect] = [], seen: [CGRect] = []
+        @discardableResult func visit(_ l: CALayer, _ at: CGPoint, _ around: CGRect, _ clip: CGRect, _ alpha: Float, _ parent: ObjectIdentifier?, _ index: Int) -> CGRect {
             // Un dessin en attente se fait ici : sinon la couche montrerait encore l'ancien.
             if l.needsDisplay() { l.displayIfNeeded() }
             let id = ObjectIdentifier(l), f = l.frame, b = l.bounds.origin
             let place = parent == nil ? f.offsetBy(dx: -f.minX, dy: -f.minY) : f.offsetBy(dx: at.x, dy: at.y)
             let inner = CGPoint(x: place.minX - b.x, y: place.minY - b.y)
             // SwiftUI pose ses textes dans des couches sans taille, découpées dans une planche : la zone est celle du parent.
-            var area = l.contents != nil && (place.width < 1 || place.height < 1) ? around : place
-            for (i, c) in (l.sublayers ?? []).enumerated() where !l.isHidden { area = area.union(visit(c, inner, place, id, i)) }
-            if let m = l.mask { visit(m, inner, place, id, -1) }
+            let own = l.contents != nil && (place.width < 1 || place.height < 1) ? around : place
+            var area = own, inside = l.masksToBounds ? clip.intersection(place) : clip
+            let dim = l.isHidden ? 0 : alpha * l.opacity
+            if let m = l.mask { inside = inside.intersection(visit(m, inner, place, .null, 0, id, -1)) }
+            for (i, c) in (l.sublayers ?? []).enumerated() where !l.isHidden { area = area.union(visit(c, inner, place, inside, dim, id, i)) }
             let shape = l as? CAShapeLayer
+            if dim > 0.02, l.contents != nil || (l.backgroundColor?.alpha ?? 0) > 0 || shape?.path != nil && ((shape?.fillColor?.alpha ?? 0) > 0 || (shape?.strokeColor?.alpha ?? 0) > 0) {
+                let r = own.intersection(inside)
+                if r.width > 0.5, r.height > 0.5 { seen.append(r) }
+            }
             let mark = Mark(layer: l, contents: l.contents.map { $0 as AnyObject }, frame: f, cut: l.contentsRect, origin: b, opacity: l.opacity, hidden: l.isHidden, radius: l.cornerRadius,
                             ground: l.backgroundColor, fill: shape?.fillColor, stroke: shape?.strokeColor, path: shape?.path, dash: Double(shape?.lineDashPhase ?? 0) + Double(shape?.strokeEnd ?? 0),
-                            parent: parent, index: index, area: area)
+                            parent: parent, index: index, place: place, area: area)
             now[id] = mark
             if let old = marks[id] {
                 if !old.same(mark) { zones.append(old.area); zones.append(area) } else if mark.contents.map({ "\(type(of: $0))".contains("ImageQueue") }) == true { live.append(area) }
@@ -59,29 +68,63 @@ struct LayerScan {
             return area
         }
         root.layoutIfNeeded()
-        visit(root, .zero, .zero, nil, 0)
+        visit(root, .zero, .zero, .infinite, 1, nil, 0)
         for (id, old) in marks where now[id] == nil { zones.append(old.area) }
         marks = now
+        ink = seen
         return (zones, live)
     }
 
-    mutating func forget() { marks = [:] }
+    /// Ce qui se voit hors de ces cadres, réuni par voisinage : chaque avis, chaque carte.
+    func blobs(outside known: [CGRect]) -> [CGRect] {
+        var out: [CGRect] = []
+        for r in ink where !known.contains(where: { $0.insetBy(dx: -3, dy: -3).contains(CGPoint(x: r.midX, y: r.midY)) }) {
+            var u = r, i = 0
+            while i < out.count {
+                if out[i].insetBy(dx: -8, dy: -8).intersects(u) { u = u.union(out[i]); out.remove(at: i); i = 0 } else { i += 1 }
+            }
+            out.append(u)
+        }
+        return out.map { $0.insetBy(dx: -1, dy: -1).integral }
+    }
+
+    /// La plus petite branche qui dessine tout ce que montre `r`, et sa place : le reste de la
+    /// fenêtre n'est pas à parcourir. Une branche fondue ou découpée se prend entière, par son parent.
+    func branch(of root: CALayer, showing r: CGRect) -> (layer: CALayer, at: CGPoint) {
+        func plain(_ l: CALayer) -> Bool { l.opacity == 1 && l.mask == nil && !l.masksToBounds && l.cornerRadius == 0 && CATransform3DIsIdentity(l.transform) && l.filters?.isEmpty != false }
+        var l = root, at = CGPoint.zero
+        while l.contents == nil, (l.backgroundColor?.alpha ?? 0) == 0, !(l is CAShapeLayer) {
+            let on = (l.sublayers ?? []).filter { !$0.isHidden && marks[ObjectIdentifier($0)]?.area.intersects(r) == true }
+            guard on.count == 1, plain(on[0]), let m = marks[ObjectIdentifier(on[0])] else { break }
+            l = on[0]
+            at = CGPoint(x: m.place.minX - m.origin.x, y: m.place.minY - m.origin.y)
+        }
+        return (l, at)
+    }
+
+    mutating func forget() { (marks, ink) = ([:], []) }
 }
 
 @MainActor
 final class SurfacePainter {
     /// Une surface à peindre : sa place dans la vue, montrée ou non, et la commande d'où elle naît.
-    struct Wanted { let id: String; let frame: CGRect; let shown: Bool; var command: CGRect? }
+    struct Wanted {
+        let id: String; let frame: CGRect; let shown: Bool
+        var command: CGRect?
+        /// Une autre vue que celle de la session (le bouton flottant) ; `frame` est alors sa place entière.
+        var view: NSView?
+    }
 
     private final class Surface {
         let canvas = OverlayCanvas()
         var piece: OverlayPiece?
         var front: MotionFront?
         var shown = false
-        /// La feuille en cours, ses pixels par point et ce qu'il y reste à peindre (pixels, origine en haut).
-        var sheet: (context: CGContext, texture: MTLTexture)?
-        var last: CGContext?
-        var at = CGRect.zero, scale: CGFloat = 1
+        /// La feuille en cours, celle d'avant et ce qu'il reste à peindre (pixels, origine en haut).
+        var sheet: OverlaySheet?
+        var last: OverlaySheet?
+        /// La zone de la vue, en pixels, et sa place dans l'image, en points.
+        var at = CGRect.zero, place = CGPoint.zero, scale: CGFloat = 1
         var todo: [CGRect] = []
     }
 
@@ -97,7 +140,10 @@ final class SurfacePainter {
     private weak var host: NSView?
     private var surfaces: [String: Surface] = [:]
     private var order: [String] = []
-    private var scan = LayerScan()
+    /// Un relevé par vue, et les avis trouvés dans celle de la session.
+    private var scans: [ObjectIdentifier: LayerScan] = [:]
+    private var others: [(id: String, frame: CGRect)] = []
+    private var named = 0
     private var clock: Timer?
     private var until = 0.0
     private var resumed = false
@@ -144,7 +190,8 @@ final class SurfacePainter {
         clock = nil
         if let events { NSEvent.removeMonitor(events) }
         events = nil
-        scan.forget()
+        scans = [:]
+        others = []
         guard !surfaces.isEmpty else { return }
         surfaces = [:]
         order = []
@@ -153,19 +200,28 @@ final class SurfacePainter {
 
     /// Un tour : ce qui a changé, une tranche de peinture, puis ce qui s'ouvre ou se ferme. Vrai si l'image a changé.
     @discardableResult func tick(at now: Double = CACurrentMediaTime()) -> Bool {
-        guard let host, let root = host.layer else { clear(); return false }
+        guard let host else { clear(); return false }
         let began = Self.busy()
         defer { measure?((Self.busy() - began) * 1000) }
-        let list = wanted(), k = scale()
-        // Un dessin animé se repeint à chaque relevé, sans compter pour un changement : sinon on n'arrêterait pas.
-        let (fresh, live) = scan.changes(of: root), zones = fresh + (resumed ? [] : live)
-        var changed = false, busy = false, moved = false
+        let k = scale()
+        var list = wanted(), changed = false, busy = false, moved = false, fresh = false
+        var zones: [ObjectIdentifier: [CGRect]] = [:]
+        func look(_ v: NSView) {
+            guard let root = v.layer, zones[ObjectIdentifier(v)] == nil else { return }
+            let (new, live) = scans[ObjectIdentifier(v), default: LayerScan()].changes(of: root)
+            if !new.isEmpty { fresh = true }
+            // Un dessin animé se repeint à chaque relevé, sans compter pour un changement : sinon on n'arrêterait pas.
+            zones[ObjectIdentifier(v)] = new + (resumed ? [] : live)
+        }
+        look(host)
+        for w in list { if let v = w.view, w.shown { look(v) } }
+        list += notices(scans[ObjectIdentifier(host)]?.blobs(outside: list.filter { $0.shown && $0.view == nil }.map(\.frame)) ?? [])
         for w in list {
-            let s = surfaces[w.id]
-            if w.shown, w.frame.width > 1, w.frame.height > 1 {
+            let s = surfaces[w.id], view = w.view ?? host
+            if w.shown, w.frame.width > 1, w.frame.height > 1, let scan = scans[ObjectIdentifier(view)], let root = view.layer {
                 let surface = s ?? { let n = Surface(); surfaces[w.id] = n; order.append(w.id); return n }()
-                prepare(surface, w.frame, k, zones)
-                if paint(surface, host, since: began) {
+                let slid = prepare(surface, w, k, zones[ObjectIdentifier(view)] ?? [])
+                if paint(surface, scan, root, since: began) || slid {
                     changed = true
                 } else if !surface.todo.isEmpty { busy = true }
                 // Elle ne paraît qu'entière.
@@ -201,13 +257,31 @@ final class SurfacePainter {
         if busy { resume() }
         // Une surface qui part ne se repeint plus : seule la fin de son geste reste à attendre.
         let leaving = surfaces.values.contains { !$0.shown }
-        same = moved || busy || !fresh.isEmpty ? 0 : same + 1
+        same = moved || busy || fresh ? 0 : same + 1
         if !leaving, same >= 2 || now > until, !busy {
             clock?.invalidate()
             clock = nil
             if surfaces.isEmpty { clear() }
         }
         return changed
+    }
+
+    /// Les avis et les cartes de ce relevé, reconnus d'une fois à l'autre par leur place.
+    private func notices(_ found: [CGRect]) -> [Wanted] {
+        var next: [(id: String, frame: CGRect)] = [], left = others, out: [Wanted] = []
+        for f in found {
+            func share(_ o: CGRect) -> CGFloat { let i = o.intersection(f); return i.isNull ? 0 : i.width * i.height / max(1, min(o.width * o.height, f.width * f.height)) }
+            if let i = left.indices.max(by: { share(left[$0].frame) < share(left[$1].frame) }), share(left[i].frame) > 0.3 {
+                next.append((left.remove(at: i).id, f))
+            } else {
+                named += 1
+                next.append(("avis \(named)", f))
+            }
+            out.append(Wanted(id: next.last!.id, frame: f, shown: true))
+        }
+        for o in left { out.append(Wanted(id: o.id, frame: o.frame, shown: false)) }
+        others = next
+        return out
     }
 
     /// La tranche suivante au tour de boucle d'après : la souris et le clavier passent entre deux.
@@ -252,28 +326,33 @@ final class SurfacePainter {
         }
     }
 
-    /// Ce qu'il faut repeindre de cette surface, ajouté à ce qui l'attend déjà.
-    private func prepare(_ s: Surface, _ frame: CGRect, _ k: CGFloat, _ zones: [CGRect]) {
+    /// Ce qu'il faut repeindre de cette surface, ajouté à ce qui l'attend déjà. Vrai si elle n'a fait que glisser.
+    private func prepare(_ s: Surface, _ w: Wanted, _ k: CGFloat, _ zones: [CGRect]) -> Bool {
         // Au pixel près, comme la passe la posera.
-        let at = CGRect(x: (frame.minX * k).rounded(), y: (frame.minY * k).rounded(), width: 0, height: 0)
-            .union(CGRect(x: (frame.maxX * k).rounded(), y: (frame.maxY * k).rounded(), width: 0, height: 0))
-        let whole = CGRect(origin: .zero, size: at.size)
-        if at.size != s.at.size || k != s.scale || s.piece == nil && s.sheet == nil {
+        let x = (w.frame.minX * k).rounded(), y = (w.frame.minY * k).rounded()
+        let size = CGSize(width: (w.frame.maxX * k).rounded() - x, height: (w.frame.maxY * k).rounded() - y)
+        let at = CGRect(origin: w.view == nil ? CGPoint(x: x, y: y) : .zero, size: size), place = CGPoint(x: x / k, y: y / k), whole = CGRect(origin: .zero, size: size)
+        var slid = false
+        if size != s.at.size || k != s.scale || s.piece == nil && s.sheet == nil {
             // Une autre taille : tout est à refaire, sur une feuille neuve.
             s.sheet = nil
             s.last = nil
             s.todo = [whole]
-        } else if at.origin != s.at.origin, !zones.isEmpty || s.piece != nil {
-            // Déplacée : le même dessin, ailleurs ; les zones de l'ancienne place n'en sont pas.
+        } else if at.origin != s.at.origin {
+            // Déplacée dans sa vue : le même dessin, ailleurs.
             s.todo = [whole]
         } else {
             for z in zones {
                 let r = CGRect(x: z.minX * k - at.minX, y: z.minY * k - at.minY, width: z.width * k, height: z.height * k).insetBy(dx: -1, dy: -1).integral.intersection(whole)
                 if r.width > 0, r.height > 0 { add(r, to: s) }
             }
+            if place != s.place, s.piece != nil {
+                s.piece?.frame.origin = place
+                slid = s.shown
+            }
         }
-        s.at = at
-        s.scale = k
+        (s.at, s.place, s.scale) = (at, place, k)
+        return slid
     }
 
     /// Des zones qui se touchent n'en font qu'une, si cela ne fait pas repeindre beaucoup plus.
@@ -287,18 +366,19 @@ final class SurfacePainter {
     }
 
     /// Une tranche ; vrai quand la surface est à jour et vient de changer.
-    private func paint(_ s: Surface, _ host: NSView, since began: Double) -> Bool {
+    private func paint(_ s: Surface, _ scan: LayerScan, _ root: CALayer, since began: Double) -> Bool {
         guard !s.todo.isEmpty else { return false }
         let w = Int(s.at.width), h = Int(s.at.height)
         if s.sheet == nil {
             guard let sheet = s.canvas.sheet(w, h) else { s.todo = []; return false }
             // Repart de la peinture à l'écran ; seul le reste est à faire.
-            if let old = s.last?.data, let new = sheet.context.data { memcpy(new, old, sheet.context.bytesPerRow * h) }
+            if let old = s.last?.context.data, let new = sheet.context.data { memcpy(new, old, sheet.context.bytesPerRow * h) }
             s.sheet = sheet
         }
         guard let sheet = s.sheet else { return false }
         let c = sheet.context, k = s.scale
         var first = true
+        let k0 = 1 / k, from = scan.branch(of: root, showing: CGRect(x: s.at.minX * k0, y: s.at.minY * k0, width: s.at.width * k0, height: s.at.height * k0))
         let slice = s.shown ? Self.slice : Self.firstSlice, band = s.shown ? Self.band : Self.firstBand
         while var r = s.todo.last, first || (Self.busy() - began) * 1000 < slice {
             first = false
@@ -313,14 +393,14 @@ final class SurfacePainter {
             c.clear(CGRect(x: 0, y: 0, width: w, height: h))
             c.translateBy(x: 0, y: CGFloat(h))
             c.scaleBy(x: k, y: -k)
-            c.translateBy(x: -s.at.minX / k, y: -s.at.minY / k)
-            Self.draw(host, in: c)
+            c.translateBy(x: from.at.x - s.at.minX / k, y: from.at.y - s.at.minY / k)
+            from.layer.render(in: c)
             c.restoreGState()
         }
         guard s.todo.isEmpty else { return false }
-        s.last = c
+        s.last = sheet
         s.sheet = nil
-        s.piece = OverlayPiece(texture: sheet.texture, frame: CGRect(x: s.at.minX / k, y: s.at.minY / k, width: s.at.width / k, height: s.at.height / k), gesture: s.piece?.gesture,
+        s.piece = OverlayPiece(sheet: sheet, frame: CGRect(origin: s.place, size: CGSize(width: s.at.width / k, height: s.at.height / k)), gesture: s.piece?.gesture,
                                beam: (beam.core, beam.glow, Float(KN.Motion.frontInset), Float(KN.Motion.frontThickness)))
         return true
     }

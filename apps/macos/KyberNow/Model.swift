@@ -298,7 +298,13 @@ struct ConnectionSettings: Codable, Hashable {
     /// que la personne a choisi ; nil tant qu'elle n'a rien touché, la valeur
     /// d'office suit alors le profil (`upscales`, éteint en Jeu).
     var upscale: Bool?
+    #if os(macOS)
+    /// Éteint d'office dans tous les profils, le temps de l'essai de l'auteur
+    /// (docs/agrandissement.md, « Sur Mac, pour l'instant »).
+    var upscales: Bool { upscale ?? false }
+    #else
     var upscales: Bool { UpscaleRule.on(choice: upscale, profile: profile?.rawValue, base: profileBase?.rawValue) }
+    #endif
     /// Sa netteté, de 0 à 100.
     var sharpness = UpscaleSettings.defaultSharpness
     var upscaleSettings: UpscaleSettings? { upscales ? UpscaleSettings(sharpness: Float(sharpness) / 100) : nil }

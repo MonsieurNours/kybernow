@@ -73,7 +73,7 @@ struct ConsoleSessionView: View {
                     .padding(.bottom, 64)
                     .transition(.opacity)
             }
-            if let note = pads.notice, streaming, revealed, !session.menuOpen {
+            if let note = pads.notice ?? (session.upscaleCut ? UpscaleRule.cutNotice : nil), streaming, revealed, !session.menuOpen {
                 MenuHint(text: note, glyph: false)
                     .frame(maxHeight: .infinity, alignment: .top)
                     .padding(.top, 124)

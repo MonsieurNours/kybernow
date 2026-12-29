@@ -182,7 +182,7 @@ func checks() {
     sheet.context.fill(CGRect(x: 0, y: 0, width: 1400, height: 80))
     let still = buffer(page), t = target(3840, 2160)
     func frame(_ image: CVPixelBuffer, _ share: Double?) -> (pixels: [UInt8], gpu: Double) {
-        renderer.trialOverlays(share.map { s in [OverlayPiece(texture: sheet.texture, frame: CGRect(x: 1220, y: 0, width: 1400, height: 80),
+        renderer.trialOverlays(share.map { s in [OverlayPiece(sheet: sheet, frame: CGRect(x: 1220, y: 0, width: 1400, height: 80),
                                                               gesture: .init(start: CACurrentMediaTime(), duration: 1e6, fromEnd: false, opening: true) { _ in (1480 * s, 1) })] } ?? [])
         renderer.setUpscale(calm)
         let c = renderer.commandQueue.makeCommandBuffer()!
@@ -221,8 +221,16 @@ func checks() {
     if case .tooSlow = slow.report()?.state {} else { check(false, "état « coupé »") }
     check(seen(image, 3840, 2160, slow).pixels == seen(image, 3840, 2160, nil).pixels, "image étirée ensuite")
     check(slow.help(window: false) != nil && !UpscaleRule.cutNotice.isEmpty, "texte : \(UpscaleRule.cutNotice)")
+    // La même lenteur, 7 ms à 80 images par seconde : une console se coupe, pas un ordinateur.
+    let (game, desk) = (UpscaleRule(console: true), rule(0.4))
+    for r in [game, desk] { _ = r.picture(screen: 0, source: (1920, 1080), shown: (3840, 2160)) }
+    for _ in 0..<330 { for r in [game, desk] { r.drawn(ms: 7) }; usleep(12_000) }
+    if case .tooSlow = game.report()?.state {} else { check(false, "console : coupé à 7 ms par image") }
+    check(desk.report()?.state == .active(width: 3840, height: 2160), "ordinateur : gardé à 7 ms par image")
     slow.set(nil)
     slow.set(UpscaleSettings(sharpness: 0.4))
+    if case .tooSlow = slow.report()?.state {} else { check(false, "coupé même si un profil le rallume") }
+    slow.retry()
     check(slow.report() == nil || slow.report()?.state == .active(width: 3840, height: 2160), "rallumé par la personne")
 
     print("HDR, couche \(VideoRenderer.hdrLayer.rawValue)")
