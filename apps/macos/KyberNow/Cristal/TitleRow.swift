@@ -18,8 +18,6 @@ struct TitleRow: View {
     /// Nulle : en lecture, ou aucun titre.
     let list: TitleList?
     let off: Bool
-    /// Prêté à quelqu'un : la rangée reste, sans rien ouvrir.
-    var away = false
     /// Le titre qui attend que l'ordinateur réponde.
     var planned: GameTitle?
     /// La dernière image de l'ordinateur, derrière le titre que l'on reprend.
@@ -54,27 +52,20 @@ struct TitleRow: View {
 
     private func row(_ l: TitleList) -> some View {
         // Rien à reprendre encore : huit jaquettes d'un bord à l'autre.
-        let wide = l.resume == nil ? 0 : 1, places = 8 - 2 * wide, opens = l.canLaunch && !away, dim = off || away
+        let wide = l.resume == nil ? 0 : 1, places = 8 - 2 * wide
         return VStack(alignment: .leading, spacing: 6 * u) {
-            head(l.heading, note: note(l), all: !away && (!l.lent || l.others.count > places))
+            head(l.heading, note: !off || !l.canLaunch ? nil : planned.map { Ecran.link("titles.prevu", ["t": $0.name, "n": name]) } ?? Ecran.link("titles.eteint"), all: !l.lent || l.others.count > places)
             // Une grande tuile et six jaquettes, l'espace partagé entre elles.
             ZStack(alignment: .topLeading) {
-                if let r = l.resume { Resume(title: r, off: dim, picture: picture, says: opens) { act.open(r) } }
+                if let r = l.resume { Resume(title: r, off: off, picture: picture) { act.open(r) } }
                 ForEach(Array(l.others.prefix(places).enumerated()), id: \.element.id) { i, t in
-                    CoverTile(title: t, favorite: l.favorites.contains(t.id), off: dim, canStar: l.canStar && !away) { act.open(t) } star: { act.star(t) }
+                    CoverTile(title: t, favorite: l.favorites.contains(t.id), off: off, canStar: l.canStar) { act.open(t) } star: { act.star(t) }
                         .offset(x: wide == 1 ? Self.x(i, u) : (CGFloat(i) * (120 + (1200 - 8 * 120) / 7) * u * 2).rounded() / 2)
                 }
             }
-            .modifier(Seen(only: !opens))
+            .modifier(Seen(only: !l.canLaunch))
         }
         .accessibilityElement(children: .contain)
-    }
-
-    /// Pourquoi rien ne s'ouvre d'ici, ou ce que fera l'ordinateur éteint.
-    private func note(_ l: TitleList) -> String? {
-        if !l.canLaunch { return Ecran.link("titles.inviteT", ["personne": name]) }
-        if away { return Ecran.link("titles.prete") }
-        return !off ? nil : planned.map { Ecran.link("titles.prevu", ["t": $0.name, "n": name]) } ?? Ecran.link("titles.eteint")
     }
 
     /// La place d'une jaquette, au demi-point près : la place libre se partage en sixièmes.
@@ -151,8 +142,6 @@ struct Resume: View {
     var plain = false
     /// La dernière image de l'ordinateur, à défaut d'image large.
     var picture: CGImage?
-    /// Faux : il se voit sans s'ouvrir, « Reprendre » n'y est pas.
-    var says = true
     let open: () -> Void
     @Environment(\.knUnit) private var u
 
@@ -171,7 +160,7 @@ struct Resume: View {
                     if !plain { Cover(title: title, width: 52, radius: title.isApp ? 12 : 5, off: off, hover: s.hover)
                         .overlay { RoundedRectangle(cornerRadius: (title.isApp ? 12 : 5) * u + 0.5, style: .circular).inset(by: -0.5).stroke(.white.opacity(0.2), lineWidth: 1) } }
                     VStack(alignment: .leading, spacing: 0) {
-                        if says { KNText(Ecran.link("titles.reprendre"), .body(14, leading: 1.35), color: KN.color(0xDCE5E9), maxLines: 1) }
+                        KNText(Ecran.link("titles.reprendre"), .body(14, leading: 1.35), color: KN.color(0xDCE5E9), maxLines: 1)
                         KNText(title.name, .custom(plain ? 17 : 20, weight: 660, width: 112, leading: 1.15, tracking: -0.015), color: .white, maxLines: 1)
                         KNText(title.lastPlayed ?? "", .body(14, leading: 1.35), color: KN.color(0xDCE5E9), maxLines: 1)
                     }
@@ -187,7 +176,7 @@ struct Resume: View {
             .knShadow(shape, KN.color(0x05070A, s.hover ? 0.42 : 0.32), blur: (s.hover ? 28 : 22) * u, y: (s.hover ? 14 : 8) * u)
             .offset(y: s.hover ? -3 * u : 0)
         }
-        .accessibilityLabel(Text(verbatim: says ? "\(Ecran.link("titles.reprendre")), \(title.name)" : title.name))
+        .accessibilityLabel(Text(verbatim: "\(Ecran.link("titles.reprendre")), \(title.name)"))
     }
 }
 

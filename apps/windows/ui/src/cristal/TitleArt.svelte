@@ -1,4 +1,3 @@
-<!-- L'image change avec son adresse : jamais celle du titre d'avant le temps d'une lecture. -->
 <!-- La jaquette d'un jeu (2:3) ou l'icône d'une app (un carré). Sans image, ses initiales sur une des huit teintes que le cœur choisit. -->
 <script lang="ts">
   import { titleImage, type Title } from './titles.svelte'
@@ -9,7 +8,7 @@
 </script>
 
 <span class="art" class:app={!title.game}>
-  {#key src}{#if src && failed !== src}<img {src} alt="" draggable="false" loading="lazy" decoding="async" onerror={() => (failed = src)} />{:else}<i style:--a={title.drawn.from} style:--b={title.drawn.to} aria-hidden="true">{title.drawn.initials}</i>{/if}{/key}
+  {#if src && failed !== src}<img {src} alt="" draggable="false" loading="lazy" decoding="async" onerror={() => (failed = src)} />{:else}<i class="t{title.drawn.tint}" aria-hidden="true">{title.drawn.initials}</i>{/if}
 </span>
 
 <style>
@@ -50,5 +49,37 @@
     letter-spacing: -0.02em;
     color: #fff;
     background: linear-gradient(135deg, var(--a), var(--b));
+  }
+  .t0 {
+    --a: #4a3fae;
+    --b: #241d63;
+  }
+  .t1 {
+    --a: #1f6f96;
+    --b: #0f3a52;
+  }
+  .t2 {
+    --a: #1f7a63;
+    --b: #0e3f34;
+  }
+  .t3 {
+    --a: #5d7327;
+    --b: #2f3b12;
+  }
+  .t4 {
+    --a: #94651a;
+    --b: #4c320b;
+  }
+  .t5 {
+    --a: #9a4727;
+    --b: #4f2112;
+  }
+  .t6 {
+    --a: #95335f;
+    --b: #4c1830;
+  }
+  .t7 {
+    --a: #4b5a66;
+    --b: #232c34;
   }
 </style>

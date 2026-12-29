@@ -316,7 +316,7 @@ final class AppModel: ObservableObject {
             return
         }
         openBorrowSession(BorrowSource(target: target, credentials: .account(login: computer.login, password: password),
-                                       name: GuestName.proposed, hostHint: computer.hostName, computer: computer.id, title: title?.id), title: title)
+                                       name: GuestName.proposed, hostHint: computer.hostName, computer: computer.id, title: title?.id))
     }
 
     /// « Retirer cet ordinateur » : l'ordinateur d'un ami, retiré de cet appareil
@@ -334,15 +334,13 @@ final class AppModel: ObservableObject {
     /// La session d'un ami qui emprunte, dans sa fenêtre comme toute session
     /// (comptée parmi les quatre) : elle emprunte d'abord (« Préparation de
     /// l'ordinateur », « En attente de {hôte}… »), puis se connecte.
-    func openBorrowSession(_ source: BorrowSource, title: GameTitle? = nil) {
+    func openBorrowSession(_ source: BorrowSource) {
         DispatchQueue.main.async { [self] in
             guard !sessions.isFull else { return }
             let first = sessions.isEmpty
             let opening: SessionController.Opening = first ? .first(home: homeWindow) : .next(anchor: sessions.anchorWindow)
             let session = SessionController(borrow: source, store: store, opening: opening) { [weak self] in self?.sessionFinished($0) }
             session.onWindowClosed = { [weak self] in self?.sessionWindowClosed($0) }
-            // Son nom : pour dire que l'app choisie ne s'ouvre pas.
-            session.wantedTitle = title
             session.onEnded = { [weak self] in
                 self?.sessionEnded($0)
                 // La carte de l'accueil dit de nouveau l'état de l'ordinateur.

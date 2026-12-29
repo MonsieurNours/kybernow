@@ -3,7 +3,7 @@
   import { onMount } from 'svelte'
   import { Button, Choice, Icon } from '$cristal'
   import TitleArt from '../cristal/TitleArt.svelte'
-  import { titles, type Title } from '../cristal/titles.svelte'
+  import type { Title } from '../cristal/titles.svelte'
   import { arrows } from './arrows'
   import Dropdown from './Dropdown.svelte'
   import Fold from './Fold.svelte'
@@ -35,7 +35,7 @@
   const kinds = $derived(SOURCES.filter((s) => station.titles.some((t) => t.source === s)))
   const found = $derived(station.titles.filter((t) => !filter || t.source === filter))
   const name = (s: string) => (s === 'app' ? T('titles.apps') : { steam: 'Steam', epic: 'Epic', gog: 'GOG', ubisoft: 'Ubisoft' }[s])
-  const art = (t: TitleSetting): Title => ({ id: t.id, name: t.name, game: t.kind === 'game', source: t.source, source_text: '', image: t.image, favourite: t.favourite, when: '', drawn: titles.of(room.computer.id).titles.find((x) => x.id === t.id)?.drawn ?? { initials: t.name.slice(0, 1).toUpperCase(), tint: 7, from: '#5F6B2A', to: '#292F10' } })
+  const art = (t: TitleSetting): Title => ({ id: t.id, name: t.name, game: t.kind === 'game', source: t.source, source_text: '', image: t.image, favourite: t.favourite, when: '', drawn: { initials: t.name.slice(0, 1).toUpperCase(), tint: 7 } })
 </script>
 
 {#snippet list(l: TitleSetting[], more: boolean)}

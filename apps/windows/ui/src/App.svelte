@@ -440,7 +440,7 @@
     if (first) select(first.id)
   }
   /** Les jeux et les apps de l'ordinateur choisi : le bloc leur laisse la place, connexion et fin comprises. */
-  const rowShown = $derived(available.titles && !!selected && !selectedConsole && !selectedFriend && titles.of(selected.id).shelf !== 'hidden' && (selected.lend ? titles.of(selected.id).shelf === 'ready' : !(lendWords && loans.shows(selected))))
+  const rowShown = $derived(available.titles && !!selected && !selectedConsole && !selectedFriend && !selected.lend && titles.of(selected.id).shelf !== 'hidden' && !(lendWords && loans.shows(selected)))
   /** Où se tient le bloc. */
   /** Un parcours donne son bloc ; sans lui, celui de l'accueil. */
   const stele = $derived(!!selectedConsole && !look.now)
@@ -458,7 +458,7 @@
       dive.view?.block.ajar(l?.ajar ?? 0, 520)
     })
   })
-  const kind = $derived<Kind>(look.now ? look.now.at : selectedConsole ? 'console' : problem || (journey && dive.scene === 'connecting') || (!selected && !selectedFriend) ? 'journey' : selectedFriend || (lendWords && loans.shows(selected) && !rowShown) ? 'loan' : rowShown ? 'titles' : 'alone')
+  const kind = $derived<Kind>(look.now ? look.now.at : selectedConsole ? 'console' : problem || (journey && dive.scene === 'connecting') || (!selected && !selectedFriend) ? 'journey' : selectedFriend || (lendWords && loans.shows(selected)) ? 'loan' : rowShown ? 'titles' : 'alone')
   /** Le titre choisi, tant que sa session n'est pas à l'écran. */
   let opening = $state<{ id: string; title: Title } | null>(null)
   const openingOf = $derived(opening && passage?.id === opening.id ? opening.title : null)

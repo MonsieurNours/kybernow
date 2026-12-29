@@ -26,16 +26,11 @@ struct HomeLent: View {
     let app: AppModel
     let layout: TouchLayout
     let stage: StageDirector
-    @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
     var body: some View {
         let r = layout.lend, bar = layout.isPhone ? (55 + 11) * u + max(24 * u, layout.insets.bottom - 10 * u) : layout.form == .lying ? 0 : 110 * u
-        let up = layout.form == .tabletUp, wide = layout.form != .lying && !layout.isPhone, row = board.shelf != nil && board.lentOut
-        // Avec ses titres dessous, la page prend les places de l'accueil.
-        let p = layout.point(up ? 60 : 424, up ? 462 : 92)
-        let frame = wide && row ? CGRect(x: p.x, y: p.y, width: (up ? 700 : 720) * u, height: (up ? 288 : 366) * u)
-            : CGRect(x: r.minX, y: r.minY, width: r.width, height: max(0, min(r.maxY, layout.size.height - bar) - r.minY))
+        let frame = CGRect(x: r.minX, y: r.minY, width: r.width, height: max(0, min(r.maxY, layout.size.height - bar) - r.minY))
         ZStack(alignment: .topLeading) {
             if layout.isPhone {
                 PhoneSwipe(board: board, app: app, stage: stage, top: layout.origin.y + 88 * u, height: 288 * u)
@@ -46,27 +41,9 @@ struct HomeLent: View {
                 if layout.form == .lying { LyingSwipe(board: board, app: app, place: layout.block(.lend)) }
                 TabletFrame(board: board, app: app, layout: layout)
             }
-            TouchLendColumn(facts: facts, layout: layout, frame: frame, under: row && !wide ? AnyView(titles) : nil)
-            if row, wide, let host = board.host, let shelf = board.shelf {
-                TabletTitles(host: host, shelf: shelf, titles: app.titles, off: board.off, app: app, up: up)
-                    .padding(.leading, layout.point(up ? 44 : 36, 0).x)
-                    .padding(.trailing, up ? 0 : layout.size.width - layout.point(1144, 0).x)
-                    .padding(.top, layout.point(0, up ? 760 : 468).y)
-            }
+            TouchLendColumn(facts: facts, layout: layout, frame: frame)
         }
-        .onChange(of: layout, initial: true) { _, l in stage.homePlace(l.block(wide && row ? .home(titles: true) : .lend)) }
-        .onChange(of: row) { _, on in if wide { stage.homePlace(layout.block(on ? .home(titles: true) : .lend), moving: true) } }
-    }
-
-    /// Au téléphone, après les boutons : ses jeux et ses apps, et pourquoi rien ne s'ouvre.
-    @ViewBuilder private var titles: some View {
-        if let host = board.host, let shelf = board.shelf {
-            VStack(spacing: 0) {
-                KNText(Ecran.link(app.titles.opens(host.id) ? "titles.prete" : "titles.inviteT", ["personne": host.name]), .body(15), color: kn.muted, wrap: .balance, align: .center)
-                PhoneTitles(host: host, shelf: shelf, titles: app.titles, off: board.off, app: app, lent: true)
-            }
-            .padding(.top, 26 * u)
-        }
+        .onChange(of: layout, initial: true) { _, l in stage.homePlace(l.block(.lend)) }
     }
 }
 
@@ -75,8 +52,6 @@ struct TouchLendColumn: View {
     let facts: LendFacts
     let layout: TouchLayout
     let frame: CGRect
-    /// Ce qui suit les boutons, dans la même page.
-    var under: AnyView?
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -85,9 +60,8 @@ struct TouchLendColumn: View {
     var body: some View {
         let r = frame
         ScrollView(.vertical) {
-            VStack(spacing: 0) {
+            Group {
                 if let c = facts.clock { TimelineView(.periodic(from: .now, by: 1)) { column(c, $0.date) } } else { column(nil, .now) }
-                under
             }
             .frame(width: r.width, alignment: center ? .top : .topLeading)
             .frame(minHeight: r.height, alignment: center ? .top : .leading)

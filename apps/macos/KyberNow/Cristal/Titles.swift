@@ -80,8 +80,6 @@ final class TitleStore: ObservableObject {
     var console: (UUID) -> ConsoleClient? = { _ in nil }
     /// Un favori refusé par l'ordinateur : pourquoi.
     var refused: (String) -> Void = { _ in }
-    /// Quand la liste de chaque ordinateur est arrivée ou a changé d'ordre.
-    private var moved: [UUID: TimeInterval] = [:]
     private var live = false
     private var syncing: Set<UUID> = []
 
@@ -145,8 +143,7 @@ final class TitleStore: ObservableObject {
         case .ready: .titles(v.titles.map(GameTitle.init))
         }
         let extra = Extra(sorted: true, resumes: v.resume != nil && v.titles.first?.id == v.resume, opens: v.canLaunch, note: v.note)
-        let stars = Set(v.titles.filter(\.favourite).map(\.id)), before = ordered(id).map(\.id)
-        defer { if ordered(id).map(\.id) != before { settles(id) } }
+        let stars = Set(v.titles.filter(\.favourite).map(\.id))
         if shelves[id] != shelf { shelves[id] = shelf }
         if favorites[id] != stars { favorites[id] = stars }
         if extras[id] != extra { extras[id] = extra }
@@ -172,19 +169,8 @@ final class TitleStore: ObservableObject {
     func lent(_ id: UUID) -> Bool { extras[id]?.lent ?? false }
     func note(_ id: UUID) -> String? { extras[id]?.note }
 
-    /// La rangée ou « Tout voir » arrive, ou change : une demi-seconde sans appui.
-    /// Un double appui sur « Tout voir » n'ouvre pas le titre qui se pose dessous,
-    /// et une jaquette qui change de place ne prend pas l'appui d'une autre.
-    func settles(_ id: UUID) { moved[id] = ProcessInfo.processInfo.systemUptime }
-    func settling(_ id: UUID) -> Bool { ProcessInfo.processInfo.systemUptime - (moved[id] ?? -1) < 0.5 }
-    /// L'appui sur une jaquette, ou sur son étoile.
-    func choose(_ title: GameTitle, _ id: UUID) { if !settling(id) { open(title, id) } }
-    func star(_ title: GameTitle, of id: UUID) { if !settling(id) { toggleFavorite(title, of: id) } }
-
     func toggleFavorite(_ title: GameTitle, of id: UUID) {
         guard opens(id), !lent(id) else { return }
-        let before = ordered(id).map(\.id)
-        defer { if ordered(id).map(\.id) != before { settles(id) } }
         let on = !isFavorite(title, of: id)
         // Tout de suite à l'écran ; la réponse remet la liste dans son ordre.
         if on { favorites[id, default: []].insert(title.id) } else { favorites[id]?.remove(title.id) }

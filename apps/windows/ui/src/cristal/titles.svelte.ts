@@ -15,7 +15,7 @@ export type Title = {
   favourite: boolean
   /** « Hier, 1 h 20 » ; « Pas encore ouvert d'ici ». */
   when: string
-  drawn: { initials: string; tint: number; from: string; to: string }
+  drawn: { initials: string; tint: number }
 }
 export type TitlesView = {
   shelf: 'hidden' | 'reading' | 'empty' | 'ready'
@@ -52,21 +52,6 @@ class Titles {
   }
 }
 export const titles = new Titles()
-
-/**
- * Vrai une demi-seconde après l'arrivée d'une liste ou un changement de [what] : un double clic sur « Tout voir » n'ouvre pas le
- * titre qui se pose dessous, et une jaquette qui change de place ne prend pas le clic d'une autre.
- */
-export function steady(what: () => string): () => boolean {
-  const now = $derived(what())
-  let at = 0
-  $effect(() => {
-    void now
-    at = performance.now()
-  })
-  return () => performance.now() - at < 500
-}
-export const order = (l: Title[]) => l.map((t) => t.id).join('\n')
 export const listenTitles = () => listen<string>('titles-changed', (id) => void titles.read(id))
 
 /** L'adresse de l'image d'un titre : l'app la sert, jamais une page du réseau. */

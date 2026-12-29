@@ -130,14 +130,7 @@ struct PanelLayer: View {
             }
         }
         .allowsHitTesting(now != nil)
-        // Prêté, ou plus de liste : « Tout voir » se ferme pour de bon.
-        .onChange(of: gone, initial: true) { _, g in if g { app.panel = nil } }
         .onChange(of: now) { _, n in if let n { last = n } }
-    }
-
-    private var gone: Bool {
-        guard case let .titles(id)? = app.panel else { return false }
-        return app.store.lends[id]?.isLent == true || app.titles.shelves[id] == nil
     }
 
     private func close() {
@@ -264,8 +257,7 @@ private struct AllTitles: View {
             .submitLabel(.search)
             .knItem()
         sources.padding(.top, 12 * u).padding(.horizontal, -20 * u).knItem()
-        Group { if list.isEmpty { nothing } else { grid(list) } }
-            .onChange(of: list.map(\.id)) { titles.settles(host.id) }
+        if list.isEmpty { nothing } else { grid(list) }
     }
 
     private var sources: some View {
@@ -296,7 +288,7 @@ private struct AllTitles: View {
             VStack(spacing: 0) {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(width * u), spacing: gap * u, alignment: .bottom), count: columns), alignment: .leading, spacing: 18 * u) {
                 ForEach(Array(list.enumerated()), id: \.element.id) { i, t in
-                    GridTitle(title: t, width: width, favorite: titles.isFavorite(t, of: host.id), only: !titles.opens(host.id)) { titles.choose(t, host.id) } star: { titles.star(t, of: host.id) }
+                    GridTitle(title: t, width: width, favorite: titles.isFavorite(t, of: host.id), only: !titles.opens(host.id)) { titles.open(t, host.id) } star: { titles.toggleFavorite(t, of: host.id) }
                         .modifier(OnlySeen(on: !titles.opens(host.id)))
                         .knListItem(i, since: since)
                 }

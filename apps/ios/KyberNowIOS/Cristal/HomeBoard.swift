@@ -65,13 +65,7 @@ struct HomeBoard {
         default: return nil
         }
     }
-    var shelf: TitleStore.Shelf? {
-        guard let host, let shelf = app.titles.shelves[host.id] else { return nil }
-        let some = if case let .titles(all) = shelf { !all.isEmpty } else { false }
-        return HomeRules.showsTitles(available: Available.titles, page: lent != nil, lent: lentOut, some: some) ? shelf : nil
-    }
-    /// Son ordinateur, prêté à quelqu'un en ce moment.
-    var lentOut: Bool { host.map { app.store.lends[$0.id]?.isLent == true } ?? false }
+    var shelf: TitleStore.Shelf? { HomeRules.showsTitles(available: Available.titles, lent: lent != nil) ? host.flatMap { app.titles.shelves[$0.id] } : nil }
     var off: Bool { host.map { app.store.status[$0.id]?.online == false } ?? false }
     /// Hors de chez soi : la connexion passera par le relais.
     var away: Bool { host.map { app.store.status[$0.id]?.away == true } ?? false }

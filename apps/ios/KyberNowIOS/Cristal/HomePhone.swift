@@ -27,7 +27,7 @@ struct HomePhone: View {
                         PhoneText(hero: hero, loin: loin(hero)).id(hero.id).layoutValue(key: PhonePart.self, value: .text)
                         if let banner = hero.banner ?? invite { BannerSlot(banner: banner, invite: hero.banner == nil).layoutValue(key: PhonePart.self, value: .banner) }
                         if let host = board.host, let shelf = board.shelf, !hero.isSilent {
-                            PhoneTitles(host: host, shelf: shelf, titles: titles, off: board.off, app: app).onChange(of: host.id, initial: true) { _, id in titles.settles(id) }.layoutValue(key: PhonePart.self, value: .titles)
+                            PhoneTitles(host: host, shelf: shelf, titles: titles, off: board.off, app: app).layoutValue(key: PhonePart.self, value: .titles)
                         }
                         PhoneActions(hero: hero).layoutValue(key: PhonePart.self, value: .actions)
                         PhoneBar(app: app).layoutValue(key: PhonePart.self, value: .bar)
@@ -585,8 +585,6 @@ struct PhoneTitles: View {
     @ObservedObject var titles: TitleStore
     let off: Bool
     let app: AppModel
-    /// Prêté à quelqu'un : les titres se voient, sans s'ouvrir.
-    var lent = false
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -597,45 +595,45 @@ struct PhoneTitles: View {
             let all = titles.ordered(host.id)
             if all.isEmpty { empty } else {
                 VStack(spacing: 0) {
-                    head(Ecran.link(all.allSatisfy(\.isApp) ? "titles.apps" : "titles.mixte"), enabled: !lent)
+                    head(Ecran.link(all.allSatisfy(\.isApp) ? "titles.apps" : "titles.mixte"), enabled: true)
                     row(Array(all.prefix(8)))
                 }
             }
         }
     }
 
-    private func headRow(_ name: String, all: Bool, arrow: Bool = true) -> some View {
+    private func headRow(_ name: String, all: Bool) -> some View {
         HStack(spacing: 0) {
             KNText(name, .custom(17, weight: 620, leading: 1.06), maxLines: all ? 1 : 2).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8 * u)
             HStack(spacing: 4 * u) {
                 if all { KNText(Ecran.link("titles.tout"), .body(15, weight: 550), color: kn.muted, maxLines: 1) }
-                if arrow { KNIcon(.suite, side: KNIcon.side(for: 12) * u, color: kn.muted) }
+                KNIcon(.suite, side: KNIcon.side(for: 12) * u, color: kn.muted)
             }
         }
     }
 
     private func head(_ name: String, enabled: Bool) -> some View {
-        KNPressable(action: { titles.settles(host.id); app.present(.titles(host.id)) }) { _ in
+        KNPressable(action: { app.present(.titles(host.id)) }) { _ in
             // « Tout voir » ne tient pas à côté : sa flèche le dit.
             ViewThatFits(in: .horizontal) {
-                if !lent { headRow(name, all: true) }
-                headRow(name, all: false, arrow: !lent)
+                headRow(name, all: true)
+                headRow(name, all: false)
             }
             .padding(.horizontal, 20 * u)
             .frame(height: 44 * u)
         }
         .disabled(!enabled)
-        .accessibilityLabel(Text(verbatim: lent ? name : "\(name), \(Ecran.link("titles.tout"))"))
+        .accessibilityLabel(Text(verbatim: "\(name), \(Ecran.link("titles.tout"))"))
     }
 
     private func row(_ all: [GameTitle]) -> some View {
-        let opens = titles.opens(host.id) && !lent
+        let opens = titles.opens(host.id)
         return ScrollView(.horizontal) {
             HStack(spacing: 10 * u) {
-                ForEach(Array(all.enumerated()), id: \.element.id) { i, t in PhoneCover(title: t, first: i == 0 && opens && titles.resumes(host.id), favorite: opens && titles.isFavorite(t, of: host.id), off: off || lent) {
-                    titles.choose(t, host.id)
-                } star: { titles.star(t, of: host.id) }
+                ForEach(Array(all.enumerated()), id: \.element.id) { i, t in PhoneCover(title: t, first: i == 0 && opens && titles.resumes(host.id), favorite: opens && titles.isFavorite(t, of: host.id), off: off) {
+                    titles.open(t, host.id)
+                } star: { titles.toggleFavorite(t, of: host.id) }
                     .modifier(OnlySeen(on: !opens)) }
             }
             .padding(EdgeInsets(top: 4 * u, leading: 20 * u, bottom: 14 * u, trailing: 20 * u))
