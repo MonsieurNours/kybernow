@@ -15,8 +15,10 @@
       "openAnyway": "Ouvrir quand même",
       "lent": "Prêté à {name}",
       "lentUntil": "Prêté à {name} jusqu’à {time}",
-      "lentText": "Un ordinateur prêté ne se reprend pas d’ici.",
-      "nothingKept": "Ce navigateur ne garde rien : vos choix valent jusqu’à la fermeture de cet onglet.",
+      "lentText": "Un ordinateur prêté ne s’ouvre pas d’ici. Il reviendra sur cette page une fois rendu.",
+      "signOut": "Sur un ordinateur partagé, déconnectez-vous aussi de votre compte, dans « Vos ordinateurs ».",
+      "shared": "Cette page ne garde rien. Sur un ordinateur partagé, déconnectez-vous aussi de votre compte en partant.",
+      "nothingKept": "Cette page ne garde rien : vos choix valent jusqu’à la fermeture de cet onglet.",
       "noShare": "Aucun partage n’est ouvert sur cet ordinateur.",
       "cannotRead": "Ce navigateur ne sait pas lire l’image de cet ordinateur. Ouvrez-le avec KyberNow Link.",
       "idle": "Sans un geste de votre part, il faudra de nouveau votre clé."

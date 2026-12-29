@@ -69,7 +69,7 @@
     <p class="kn-second">{who.lent ? t('cristal.fromRelay.lentText') : t('cristal.fromRelay.busyText', { name: who.name })}</p>
     <div class="acts">
       {#if !who.lent}<Button size="large" onclick={() => screen.replace()}>{t('cristal.fromRelay.openAnyway')}</Button>{/if}
-      {#if screen.canWatch}<Button kind={who.lent ? 'primary' : 'outline'} size="large" onclick={() => screen.watchInstead()}>{t('cristal.fromRelay.watch')}</Button>{/if}
+      {#if screen.canWatch}<Button size="large" onclick={() => screen.watchInstead()}>{t('cristal.fromRelay.watch')}</Button>{/if}
       <Button kind="bare" size="large" onclick={() => s.quit()}>{t('session.start.cancel')}</Button>
     </div>
   </main>

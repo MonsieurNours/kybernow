@@ -53,6 +53,7 @@
     guest = null,
     borrow = null,
     screen = null,
+    idle,
     platform,
     onEnd,
     onLendEnd = () => {},
@@ -63,6 +64,8 @@
     borrow?: BorrowStart | null
     /** L'ordinateur ouvert depuis le relais, au nom d'un compte (screen.svelte.ts) ; avec `guest`, une place. */
     screen?: ScreenInfo | null
+    /** Depuis quand la personne n'a rien touché dans la page (ms), avec `screen`. */
+    idle?: () => number
     /** Le système de l'ordinateur, quand la page le sait déjà. */
     platform?: string
     onEnd: () => void
@@ -106,6 +109,7 @@
     guest: untrack(() => guest),
     borrow: untrack(() => borrow),
     screen: untrack(() => screen),
+    idle: untrack(() => idle),
     onEnd: () => onEnd(),
     onLendEnd: (error, over) => onLendEnd(error, over),
     view: {

@@ -20,7 +20,7 @@ fn nonce(n: u8) -> String {
 }
 
 fn status(open: &str, state: &str) -> ScreenStatus {
-    ScreenStatus { open: open.into(), state: state.into(), since: None, until: None }
+    ScreenStatus { open: open.into(), state: state.into(), since: None, until: None, accounts: None }
 }
 
 /// Une Station reliée, prête, avec son certificat ; à Ana.
@@ -174,7 +174,7 @@ fn chaque_refus_dit_pourquoi() {
     assert_eq!((status_known, status_unknown), (403, 403));
     assert!(known.contains("n’a pas accès à l’écran") && unknown.contains("n’a pas accès à l’écran") && !known.contains("PC du salon") && !known.contains("Ana"));
     assert_eq!(start(&mut b, "x").0, 403);
-    for (open, words) in [("off", "coupé sur cet ordinateur"), ("suspended", "suspendue"), ("no_certificate", "réessayez dans quelques minutes"), ("no_key", "aucune clé")] {
+    for (open, words) in [("off", "coupé sur cet ordinateur"), ("suspended", "suspendue"), ("no_certificate", "réessayez dans quelques minutes"), ("no_key", "pas encore de clé")] {
         link.screen.lock().unwrap().insert(st.clone(), status(open, "free"));
         let (code, page) = start(&mut b, &st);
         assert!(code == 409 && page.contains(words), "{open} : {page}");
@@ -678,7 +678,7 @@ fn l_etat_se_montre_a_qui_a_un_droit() {
     assert_eq!(say(Right::Session, status("ready", "free")), (Some(Right::Session), None));
     assert_eq!(say(Right::Session, busy), (Some(Right::Session), Some("Occupé depuis 12 minutes".into())));
     assert_eq!(say(Right::Session, lent.clone()), (None, Some("Prêté, encore 1 heure".into())));
-    assert_eq!(say(Right::View, lent).0, Some(Right::View));
+    assert_eq!(say(Right::View, lent).0, None, "un ordinateur prêté ne se regarde pas");
     assert_eq!(say(Right::Session, status("no_key", "free")), (None, None));
 }
 
@@ -717,13 +717,29 @@ fn le_bouton_est_partout_ou_dit_pourquoi() {
     let shown = html(&b.get(&list)).to_string();
     assert!(button(&shown) && shown.contains("Occupé"), "{shown}");
     // Chaque raison, à la place du bouton, sur sa page ; à qui a le droit seulement.
-    for (open, words) in [("off", "coupé sur cet ordinateur"), ("suspended", "suspendue"), ("no_certificate", "réessayez dans quelques minutes"), ("no_key", "aucune clé")] {
+    for (open, words) in [("off", "coupé sur cet ordinateur"), ("suspended", "suspendue"), ("no_certificate", "réessayez dans quelques minutes"), ("no_key", "pas encore de clé")] {
         link.screen.lock().unwrap().insert(st.clone(), status(open, "free"));
         let shown = html(&b.get(&sheet)).replace('\u{202F}', " ");
         assert!(!button(&shown) && shown.contains(words), "{open} : {shown}");
         assert!(!button(html(&b.get(&list))));
         assert!(!html(&l.get(&sheet)).contains(words), "{open}");
     }
+    // Prêté : la raison à la place du bouton, et aucun départ.
+    link.screen.lock().unwrap().insert(st.clone(), status("ready", "lent"));
+    let shown = html(&b.get(&sheet)).to_string();
+    assert!(!button(&shown) && shown.contains("prêté en ce moment"), "{shown}");
+    assert!(!button(html(&b.get(&list))));
+    let r = b.post(&format!("/compte/ecran?{LANG}"), &[("id", &st)]);
+    assert!(r.status == 409 && html(&r).contains("prêté en ce moment"));
+    // La clé est celle de quelqu'un d'autre : pas de bouton, et rien qui le dise.
+    let key_of = |id: i64| ScreenStatus { accounts: Some(vec![w.acc.public_account_id(id)]), ..status("ready", "free") };
+    link.screen.lock().unwrap().insert(st.clone(), key_of(lea + 100));
+    let shown = html(&b.get(&sheet)).to_string();
+    assert!(!button(&shown) && shown.contains("pas encore de clé") && !shown.contains("acc_"), "{shown}");
+    assert!(!button(html(&b.get(&list))));
+    assert_eq!(b.post(&format!("/compte/ecran?{LANG}"), &[("id", &st)]).status, 409);
+    link.screen.lock().unwrap().insert(st.clone(), key_of(ana));
+    assert!(button(html(&b.get(&list))), "la sienne");
     link.screen.lock().unwrap().insert(st.clone(), status("ready", "free"));
     link.tls.lock().unwrap().clear();
     assert!(!button(html(&b.get(&list))), "sans adresse de bout en bout");

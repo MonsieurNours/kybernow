@@ -231,7 +231,7 @@
     },
     "direct": {
       "titre": "Direct connection",
-      "aide": "Faster when it is possible, with no port to open. The other device sees your IP address.",
+      "aide": "The picture takes the shortest path. In return, the devices you added, even with an invitation, can see this computer’s IP address.",
       "coupe": "Off: away from home, everything goes through the relay.",
       "avant": "Turn on access away from home first.",
       "invites": "Your guests",

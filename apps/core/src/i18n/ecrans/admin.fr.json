@@ -231,7 +231,7 @@
     },
     "direct": {
       "titre": "Connexion directe",
-      "aide": "Plus rapide quand elle est possible, sans port à ouvrir. L’autre appareil voit votre adresse IP.",
+      "aide": "L’image prend le chemin le plus court. En échange, les appareils que vous avez ajoutés, même par une invitation, peuvent voir l’adresse IP de cet ordinateur.",
       "coupe": "Coupée : hors de chez vous, tout passe par le relais.",
       "avant": "Allumez d’abord l’accès hors de chez vous.",
       "invites": "Vos invités",
