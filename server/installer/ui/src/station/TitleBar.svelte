@@ -2,10 +2,10 @@
 <script lang="ts">
   import { tx } from './texts'
   import { mark } from '../../../../../brand/v3/produits/web/symboles.js'
-  import { app } from './state.svelte'
+  import { app, holding } from './state.svelte'
   import { host, mode, send } from './bridge'
 
-  const busy = $derived(app.installing || app.removing || (app.finished && app.passwordWait))
+  const busy = $derived(app.installing || app.removing || holding())
   const title = $derived(mode !== 'install' || (host.mac && ['permissions', 'removal', 'removed'].includes(app.screen)) ? tx('installer', 'station.installer.kybernowStation') : tx('installer', 'windowTitle'))
   /** Tirer la fenêtre par son titre, pas par ses boutons. */
   function drag(e: PointerEvent) {

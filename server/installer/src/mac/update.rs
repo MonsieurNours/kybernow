@@ -16,6 +16,7 @@ use serde_json::Value;
 
 use super::commands::{Emit, Event, UpdatePhase};
 use super::http::Client;
+use crate::i18n::t;
 
 fn client() -> Result<(Client, u16, String)> {
     let record = super::read_record().context("KyberNow Station n'est pas installée")?;
@@ -76,9 +77,15 @@ fn running_version() -> Option<String> {
     call("GET", "/api/session", None, Duration::from_secs(3)).ok().and_then(|v| v["version"].as_str().map(str::to_string))
 }
 
+/// Admin laisse 150 s à la nouvelle version, puis remet l'ancienne et la
+/// relance (server/admin/src/update/mac.rs) : on attend la fin des deux.
+const PATIENCE: Duration = Duration::from_secs(300);
+/// L'ancienne version répond un peu avant que l'applicateur écrive sa raison.
+const REASON: Duration = Duration::from_secs(20);
+
 /// Lance l'installation et la suit : téléchargement et vérification par
-/// Admin, arrêt de la Station, retour dans la nouvelle version (3 minutes au
-/// plus), sinon la raison écrite par l'applicateur (`update/resultat.json`).
+/// Admin, arrêt de la Station, retour dans la nouvelle version, sinon la
+/// raison écrite par l'applicateur (`update/resultat.json`).
 pub fn start(emit: &Emit) {
     let progress = |phase, percent| emit(Event::UpdateProgress { phase, percent });
     progress(UpdatePhase::Download, 5.0);
@@ -88,32 +95,73 @@ pub fn start(emit: &Emit) {
         Err(e) => return emit(Event::UpdateFailed { message: format!("{e:#}") }),
     };
     progress(UpdatePhase::Install, 55.0);
-    let deadline = Instant::now() + Duration::from_secs(180);
-    let mut down = false;
-    while Instant::now() < deadline {
+    let start = Instant::now();
+    let end = follow(&version, before.as_deref(), running_version, failure, || progress(UpdatePhase::Restart, 75.0), || {
         std::thread::sleep(Duration::from_secs(2));
-        match running_version() {
-            None => {
-                if !down {
-                    down = true;
-                    progress(UpdatePhase::Restart, 75.0);
-                }
-            }
-            Some(v) if v == version => return emit(Event::UpdateDone { version }),
-            Some(v) if down && Some(&v) == before.as_ref() => {
-                // Revenue dans l'ancienne version : l'applicateur a remis la précédente.
-                return emit(Event::UpdateFailed { message: failure().unwrap_or_else(|| format!("La Station est revenue en version {v}.")) });
-            }
-            Some(_) => {}
-        }
-    }
-    emit(Event::UpdateFailed { message: failure().unwrap_or_else(|| "La Station n'est pas revenue en 3 minutes : voyez ~/Library/Logs/KyberNow/admin.log.".into()) })
+        start.elapsed()
+    });
+    emit(match end {
+        Ok(()) => Event::UpdateDone { version },
+        Err(message) => Event::UpdateFailed { message },
+    });
 }
 
-/// Raison d'un échec, écrite par l'applicateur.
-fn failure() -> Option<String> {
+/// Suit la Station jusqu'à la nouvelle version, ou dit pourquoi elle n'y est
+/// pas. `pause` attend un peu, puis rend le temps passé depuis le début.
+fn follow(
+    version: &str,
+    before: Option<&str>,
+    running: impl Fn() -> Option<String>,
+    failure: impl Fn() -> Option<Value>,
+    restarting: impl Fn(),
+    mut pause: impl FnMut() -> Duration,
+) -> Result<(), String> {
+    let (mut down, mut back) = (false, None);
+    loop {
+        let elapsed = pause();
+        let now = running();
+        if now.as_deref() == Some(version) {
+            return Ok(());
+        }
+        // Admin efface la raison précédente avant de commencer : celle-ci est la bonne.
+        if let Some(failure) = failure() {
+            return Err(explain(&failure, before));
+        }
+        match now {
+            None if !down => {
+                down = true;
+                restarting();
+            }
+            Some(v) if down && Some(v.as_str()) == before && elapsed >= *back.get_or_insert(elapsed) + REASON => {
+                return Err(t("mac.update.back", &[("version", &v)]));
+            }
+            _ => {}
+        }
+        if elapsed >= PATIENCE {
+            return Err(t("mac.update.silent", &[]));
+        }
+    }
+}
+
+/// Ce que la Station est devenue, puis la raison de l'applicateur (en
+/// français, comme son journal).
+fn explain(failure: &Value, before: Option<&str>) -> String {
+    let yes = |key: &str| failure[key].as_bool() == Some(true);
+    let version = before.unwrap_or(crate::VERSION);
+    let state = if yes("undo_failed") {
+        t("mac.update.stuck", &[])
+    } else {
+        t(if yes("rolled_back") { "mac.update.back" } else { "mac.update.kept" }, &[("version", &version)])
+    };
+    let reason = failure["message"].as_str().unwrap_or_default();
+    let reason = reason.strip_prefix("version remise en place: ").or_else(|| reason.strip_prefix("retour arrière: ")).unwrap_or(reason);
+    if reason.is_empty() { state } else { format!("{state} {}", t("mac.update.reason", &[("reason", &reason)])) }
+}
+
+/// L'échec écrit par l'applicateur.
+fn failure() -> Option<Value> {
     let v: Value = serde_json::from_slice(&std::fs::read(super::admin_dir().join("update").join("resultat.json")).ok()?).ok()?;
-    (v["ok"].as_bool() == Some(false)).then(|| v["message"].as_str().map(str::to_string)).flatten()
+    (v["ok"].as_bool() == Some(false)).then_some(v)
 }
 
 #[cfg(test)]
@@ -137,5 +185,42 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
+    }
+
+    /// Joue une mise à jour : à chaque pas de 2 s, la version qui répond et la raison écrite.
+    fn play(running: impl Fn(u64) -> Option<&'static str>, reason: impl Fn(u64) -> Option<Value>) -> (Result<(), String>, u64) {
+        let now = std::cell::Cell::new(0);
+        let end = follow("1.0.1", Some("1.0.0"), || running(now.get()).map(str::to_string), || reason(now.get()), || {}, || {
+            now.set(now.get() + 2);
+            Duration::from_secs(now.get())
+        });
+        (end, now.get())
+    }
+
+    #[test]
+    fn une_station_qui_revient_en_arriere_dit_pourquoi() {
+        let why = || Some(serde_json::json!({ "ok": false, "rolled_back": true, "message": "version remise en place: Admin muet" }));
+        // Nouvelle version muette 150 s, ancienne relancée, raison écrite 4 s plus tard.
+        let (end, at) = play(|s| if s < 4 || s >= 190 { Some("1.0.0") } else { None }, |s| (s >= 194).then(why).flatten());
+        let message = end.unwrap_err();
+        assert!(message.contains("1.0.0") && message.contains("Admin muet") && !message.contains("remise en place"), "{message}");
+        assert_eq!(at, 194);
+        // Une nouvelle version lente, mais dans le temps laissé par Admin.
+        assert_eq!(play(|s| (s >= 230).then_some("1.0.1"), |_| None), (Ok(()), 230));
+        // Sans raison écrite, on dit quand même où en est la Station.
+        let (end, at) = play(|s| if s < 4 || s >= 100 { Some("1.0.0") } else { None }, |_| None);
+        assert!(end.unwrap_err().contains("1.0.0"));
+        assert_eq!(at, 120);
+        // Plus rien ne répond : 5 minutes, pas 3.
+        assert_eq!(play(|_| None, |_| None).1, PATIENCE.as_secs());
+    }
+
+    #[test]
+    fn chaque_echec_a_sa_phrase() {
+        let say = |v: Value| explain(&v, Some("1.0.0"));
+        let kept = say(serde_json::json!({ "message": "signature invalide" }));
+        let stuck = say(serde_json::json!({ "undo_failed": true, "message": "retour arrière: disque" }));
+        assert!(kept.contains("1.0.0") && kept.contains("signature invalide"));
+        assert!(!stuck.contains("1.0.0") && stuck.ends_with("disque"));
     }
 }
