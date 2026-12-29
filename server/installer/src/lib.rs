@@ -5,6 +5,7 @@ pub mod account;
 /// Droits du dossier de données, partagés avec Admin.
 #[path = "../../admin/src/update/acl.rs"]
 pub mod acl;
+pub mod alone;
 pub mod checks;
 /// Listes partagées avec l'applicateur des mises à jour d'Admin.
 #[path = "../../admin/src/update/windows_common.rs"]

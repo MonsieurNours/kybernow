@@ -128,7 +128,7 @@ The package installs everything; `kybernow-ui` (same window, `src/bin/linux_host
 Details: [docs/comptes.en.md](../../docs/comptes.en.md), “Installers”.
 
 - **During installation**, on Windows and Mac: the “Your access” step above. Attaching starts as soon as Admin has started; the relay's page opens in the person's browser, where their passwords and passkeys already are.
-- **Silent installation**: `KyberNow-Station-Setup.exe /quiet [/enroll=<token>] [/relay=<address>]` (no screen nor WebView2, default options, installation account `kybernow` with a random password), then enrollment by Admin (`POST /api/local/account/enroll`); exit codes `0`, `3010` (reboot needed), `1` (installation failed), `2` (not enrolled); log `install.log`. Mac: `kybernow-ui --quiet [--enroll=<token>] [--relay=<address>]`, in the user's session (`src/quiet.rs`, `mac::run_quiet`).
+- **Silent installation**: `KyberNow-Station-Setup.exe /quiet [/enroll=<token>] [/relay=<address>]` (no screen nor WebView2, default options, installation account `kybernow` with a random password), then enrollment by Admin (`POST /api/local/account/enroll`); exit codes `0`, `3010` (reboot needed), `1` (installation failed), `2` (not enrolled), `1618` (another Station installer is already at work on this computer, nothing is touched; `src/alone.rs`); log `install.log`. Mac: `kybernow-ui --quiet [--enroll=<token>] [--relay=<address>]`, in the user's session (`src/quiet.rs`, `mac::run_quiet`).
 - **Browser**: `npm --prefix server/installer/ui run dev` plays a fake installer (`ui/src/station/simulation.ts`, never shipped): `?existant`, `?ancien` (driver), `?echec`, `?redemarrage`, `?sans-steam`, `?retrait`; `?mac` for the Mac, with `&mode=permissions`, `&mode=update` or `&retrait`.
 
 ## Languages

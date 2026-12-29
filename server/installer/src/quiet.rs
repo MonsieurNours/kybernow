@@ -13,7 +13,8 @@
 //!
 //! Codes de sortie : `0` installée (et enrôlée), `3010` installée, à
 //! redémarrer (manettes, écran virtuel), `1` installation échouée, `2`
-//! installée mais pas enrôlée (jeton refusé, relais injoignable).
+//! installée mais pas enrôlée (jeton refusé, relais injoignable), `1618` un
+//! autre installateur de la Station travaille déjà (rien n'est touché).
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -30,6 +31,9 @@ pub const EXIT_OK: i32 = 0;
 pub const EXIT_INSTALL_FAILED: i32 = 1;
 pub const EXIT_ENROLL_FAILED: i32 = 2;
 pub const EXIT_REBOOT: i32 = 3010;
+/// Celui de Windows Installer (ERROR_INSTALL_ALREADY_RUNNING) : les outils de
+/// déploiement le connaissent et réessaient plus tard.
+pub const EXIT_BUSY: i32 = 1618;
 
 /// `/quiet` (ou `--quiet`, `/q`) présent : les arguments ; `/enroll=…`,
 /// `--enroll=…` ou `--enroll …`, de même pour `relay`.
