@@ -116,10 +116,15 @@ N
     local x; for x in h a m; do ip netns exec "${p}net" tc qdisc add dev $x root netem limit 20000 delay 3500us $jitter $loss; done
     for x in bh ba bm; do ip netns exec "$p$x" tc qdisc add dev up root netem limit 20000 delay 1750us; done
     ip netns exec "${p}net" tc qdisc add dev r root netem limit 20000 delay 8500us
-    ip netns exec "${p}relais" tc qdisc add dev up root netem limit 20000 delay 8500us
+    # Chaque bout découpe d'abord ses envois groupés (GSO), par une ligne très
+    # rapide : sinon une perte emporterait dix paquets d'un coup.
+    for x in "h up" "a up" "a mob" "relais up"; do
+        ip netns exec "$p${x% *}" tc qdisc add dev "${x#* }" root handle 1: tbf rate 4gbit burst 3000 limit 40mb
+    done
+    ip netns exec "${p}relais" tc qdisc add dev up parent 1:1 handle 10: netem limit 20000 delay 8500us
     if [ "$cas" = k-lointain ]; then # 90 ms par le relais, à l'aller
         ip netns exec "${p}net" tc qdisc change dev r root netem limit 20000 delay 39500us
-        ip netns exec "${p}relais" tc qdisc change dev up root netem limit 20000 delay 39500us
+        ip netns exec "${p}relais" tc qdisc change dev up parent 1:1 handle 10: netem limit 20000 delay 39500us
     fi
 
     ip netns exec "${p}relais" "$bin" relais "$d" 9.9.9.9:443 >"$d/relais.log" 2>&1 &
