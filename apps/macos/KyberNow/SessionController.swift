@@ -163,6 +163,8 @@ final class SessionController: NSObject, ObservableObject {
     var followRect: CGRect = .zero
     /// L'heure des avis de « Comme la fenêtre » ; simulée dans les essais.
     let followClock = FollowClock()
+    /// Une demande d'invité qui arrive en jeu : ses boutons attendent une demi-seconde.
+    let noticeGate = ListGate()
     private(set) lazy var followGate = ListGate { [followClock] in followClock.now() }
     var followHide: Task<Void, Never>?
     @Published var followSize: String?
@@ -3742,6 +3744,7 @@ final class SessionController: NSObject, ObservableObject {
         alert.messageText = LendText.giveBackQuestion(lendHost)
         alert.addButton(withTitle: LendText.giveBack)
         alert.addButton(withTitle: String(localized: "Annuler"))
+        alert.cancelsByDefault()
         let answer: (NSApplication.ModalResponse) -> Void = { [weak self] response in
             guard response == .alertFirstButtonReturn, let self, self.isLive else { return }
             self.givingBack = true

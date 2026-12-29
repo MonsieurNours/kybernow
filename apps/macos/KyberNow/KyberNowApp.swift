@@ -326,6 +326,7 @@ final class AppModel: ObservableObject {
         alert.messageText = LendText.removeQuestion(computer.hostName)
         alert.addButton(withTitle: StationText.removeConfirm)
         alert.addButton(withTitle: StationText.cancel)
+        alert.cancelsByDefault()
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         borrowed.remove(computer)
         if selectedID == computer.id { selectedID = nil }
