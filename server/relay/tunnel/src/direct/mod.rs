@@ -189,7 +189,7 @@ impl SystemNet {
 impl Net for SystemNet {
     fn bind(&self, v6: bool) -> io::Result<Arc<dyn AsyncUdpSocket>> {
         let local: SocketAddr = if v6 { (Ipv6Addr::UNSPECIFIED, 0).into() } else { (Ipv4Addr::UNSPECIFIED, 0).into() };
-        quinn::TokioRuntime.wrap_udp_socket(std::net::UdpSocket::bind(local)?)
+        quinn::TokioRuntime.wrap_udp_socket(crate::quic::roomy(std::net::UdpSocket::bind(local)?))
     }
 
     fn own_v6(&self) -> Option<Ipv6Addr> {

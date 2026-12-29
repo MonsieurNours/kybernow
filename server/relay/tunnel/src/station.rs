@@ -394,7 +394,7 @@ impl FlowRequest {
             }
         } else {
             let opened = (|| {
-                let std = std::net::UdpSocket::bind(bind)?;
+                let std = crate::quic::roomy(std::net::UdpSocket::bind(bind)?);
                 std.connect(target)?;
                 std.set_nonblocking(true)?;
                 UdpSocket::from_std(std)

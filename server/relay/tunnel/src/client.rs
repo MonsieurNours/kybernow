@@ -1073,7 +1073,7 @@ fn bind_pair() -> io::Result<(std::net::TcpListener, std::net::UdpSocket)> {
         if let Ok(udp) = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, port)) {
             tcp.set_nonblocking(true)?;
             udp.set_nonblocking(true)?;
-            return Ok((tcp, udp));
+            return Ok((tcp, crate::quic::roomy(udp)));
         }
     }
     Err(io::Error::new(io::ErrorKind::AddrInUse, "pas de port libre en TCP et en UDP"))
