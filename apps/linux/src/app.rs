@@ -6609,7 +6609,7 @@ impl App {
 
     /// La session de l'hôte `id` finit sans erreur : ce qu'il faut demander à la Station avant d'en dire la raison.
     pub fn lend_after(&self, id: SessionId) -> Option<Action> {
-        let s = self.session_by(id).filter(|s| !s.visitor() && s.idle_end.is_none())?;
+        let s = self.session_by(id).filter(|s| !s.visitor())?;
         if self.lend_avail(s).is_some_and(|a| a != LendAvail::Available) { return None }
         let expected = s.lend_accepted || s.lend.as_ref().is_some_and(|v| v.state != LendHostState::Free || v.code.is_some() || v.notice.is_some() || !v.requests.is_empty());
         Some(Action::LendAfter { host: s.host.clone(), expected })
@@ -6671,7 +6671,7 @@ impl App {
     }
 
     /// Une demande de l'hôte à Admin pour le prêt (une à la fois, jusqu'à la réponse).
-    fn lend_op(&mut self, id: SessionId, op: LendOp) -> Vec<Action> {
+    pub fn lend_op(&mut self, id: SessionId, op: LendOp) -> Vec<Action> {
         let Some(s) = self.session_by_mut(id) else { return Vec::new() };
         if s.lend_busy {
             return Vec::new();

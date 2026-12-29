@@ -325,7 +325,7 @@ pub fn put(app: &mut App, flow: &mut Flow) -> Vec<Action> {
 fn still_lent(app: &mut App, flow: &mut Flow) -> Vec<Action> {
     let Some((id, since, asked)) = &mut flow.cut else { return Vec::new() };
     let id = *id;
-    let cut = app.session_by(id).filter(|s| matches!(s.phase, Phase::Ended { error: Some(_) }) && s.idle_end.is_none()).and_then(|s| s.borrow.as_ref()).filter(|b| !b.ended_by_lend);
+    let cut = app.session_by(id).filter(|s| matches!(s.phase, Phase::Ended { error: Some(_) })).and_then(|s| s.borrow.as_ref()).filter(|b| !b.ended_by_lend);
     let Some(source) = cut.map(|b| b.source.clone()) else {
         flow.cut = None;
         return Vec::new();
