@@ -83,8 +83,11 @@ extension SessionController {
         if NSScreen.screens.count > 1 || s.screens != .auto {
             facts.displays = .init(options: (0..<3).map { .init(id: $0, title: r("value.vus.\($0)")) }, selection: ScreensChoice.allCases.firstIndex(of: s.screens))
         }
-        // Sans écran virtuel, l'ordinateur garde sa définition.
-        if s.display == .physical { facts.definition.selection = nil; facts.refresh.selection = nil }
+        // Sans écran virtuel, l'ordinateur garde ses écrans : rien ne se choisit, et on dit pourquoi.
+        if s.display == .physical {
+            facts.definition.refuse(SettingsText.ownDefinition)
+            facts.refresh.refuse(SettingsText.ownRefresh)
+        }
         return facts
     }
 

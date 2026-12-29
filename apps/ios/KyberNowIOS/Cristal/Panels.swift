@@ -25,11 +25,17 @@ struct Sheet<Content: View>: View {
     var tall = false
     var gap: CGFloat = 14
     var side: CGFloat = 22
+    /// Un contenu qui peut dépasser l'écran : il défile, et reste au-dessus du clavier.
+    var scrolls = false
     /// Une question courte : au centre dès que l'écran est couché.
     var card = false
+    /// Une fenêtre du prêt : pas de poignée, le titre plus haut, le geste du bas plus loin.
+    var plain = false
     let close: () -> Void
     @ViewBuilder let content: () -> Content
     @State private var pulled: CGFloat = 0
+    @State private var keyboard: CGFloat = 0
+    @State private var needed: CGFloat = 0
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -48,19 +54,32 @@ struct Sheet<Content: View>: View {
                 panel
             }
             .offset(y: pulled)
+            .padding(.bottom, scrolls ? keyboard : 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
+            guard scrolls, let f = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
+            withAnimation(.easeOut(duration: 0.25)) { keyboard = f.height < 80 ? 0 : max(0, layout.size.height - f.minY) }
+        }
         .accessibilityAction(.escape, close)
     }
 
     private var panel: some View {
         let r = (low ? 24 : 16) * u, edge = (low ? side : max(side, 36)) * u
         let shape = UnevenRoundedRectangle(topLeadingRadius: r, bottomLeadingRadius: low ? 0 : r, bottomTrailingRadius: low ? 0 : r, topTrailingRadius: r, style: .circular)
-        return VStack(alignment: .leading, spacing: gap * u, content: content)
-            .padding(EdgeInsets(top: 34 * u, leading: edge, bottom: tall ? 0 : low ? max(36 * u, layout.insets.bottom + 2 * u) : 28 * u, trailing: edge))
+        let most = layout.size.height - keyboard - max(layout.insets.top + 17 * u, 24), under = tall ? 0 : low ? (keyboard > 0 ? 16 * u : max(36 * u, layout.insets.bottom + 2 * u)) : 28 * u
+        return Group {
+            let inside = VStack(alignment: .leading, spacing: gap * u, content: content)
+                .padding(EdgeInsets(top: (plain ? 28 : 34) * u, leading: edge, bottom: plain && keyboard == 0 ? max(under, 42 * u) : under, trailing: edge))
+            if scrolls {
+                ScrollView(.vertical) { inside.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { needed = $0 } }
+                    .scrollBounceBehavior(.basedOnSize).scrollIndicators(.hidden)
+                    .frame(height: min(needed > 0 ? needed : most, most))
+            } else { inside }
+        }
             .frame(maxWidth: low ? layout.width : 560 * u, alignment: .leading)
             .frame(height: tall ? layout.size.height - (low ? max(layout.insets.top + 17 * u, 24) : 120 * u) : nil, alignment: .top)
-            .overlay(alignment: .top) { if low { handle } }
+            .overlay(alignment: .top) { if low { handle.opacity(plain ? 0 : 1) } }
             .background {
                 shape.fill(kn.surface).overlay { shape.strokeBorder(kn.line, lineWidth: 1) }
                     // Tirée vers le haut, elle ne laisse pas voir dessous.

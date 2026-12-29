@@ -105,6 +105,25 @@ check([5, 19, 20, 72, 99, 100, 290, 300, 480].map { BitrateSteps.next(from: $0, 
 check([5, 6, 20, 25, 72, 100, 110, 300, 350, 500].map { BitrateSteps.next(from: $0, by: -1, in: rates) } == [5, 5, 19, 20, 70, 95, 100, 290, 300, 450], "débit : un cran de moins")
 for v in stride(from: 20, through: 95, by: 5) { check(BitrateSteps.next(from: BitrateSteps.next(from: v, by: 1, in: rates), by: -1, in: rates) == v, "débit : \(v) retrouvé") }
 
+// Les réglages ouverts pendant la session : ce que l'on y change reste, quoi que la session écrive ensuite.
+struct Ordi: Equatable { var nom = "PC", teinte = "spectre", profil = "jeu", hdr = true, manette = false, derniere = 0 }
+var liste: Ordi? = Ordi(), session = Ordi()
+func ecrit(_ change: (inout Ordi) -> Void) {
+    change(&session)
+    if let n = SessionRules.committed(change, on: liste) { liste = n }
+}
+liste!.nom = "PC du salon"
+liste!.teinte = "glacier"
+liste!.profil = "bureau"
+ecrit { $0.hdr = false }
+check(liste == Ordi(nom: "PC du salon", teinte: "glacier", profil: "bureau", hdr: false), "un réglage de la session garde le nom, la couleur et le profil changés")
+ecrit { $0.manette.toggle() }
+ecrit { $0.derniere = 42 }
+check(liste == Ordi(nom: "PC du salon", teinte: "glacier", profil: "bureau", hdr: false, manette: true, derniere: 42), "la fin de session aussi")
+liste = nil
+ecrit { $0.derniere = 43 }
+check(liste == nil, "un ordinateur retiré pendant la session ne revient pas")
+
 if failures == 0 {
     print("session-rules : tout est bon")
 } else {

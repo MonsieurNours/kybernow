@@ -297,7 +297,7 @@ final class ScreenPadView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         let insets = window?.safeAreaInsets ?? safeAreaInsets
-        let factor = PadGeometry.factor(size.rawValue) * (DeviceDisplay.isPad ? 1.1 : 1)
+        let factor = PadGeometry.factor(size.rawValue)
         let word = CTLineGetTypographicBounds(CTLineCreateWithAttributedString(NSAttributedString(string: toggleWord, attributes: [.font: KNStyle.custom(14, weight: 560).font()])), nil, nil, nil)
         let next = PadGeometry.make(size: bounds.size, insets: PadInsets(top: insets.top, left: insets.left, bottom: insets.bottom, right: insets.right),
                                     factor: factor, simple: layout == .simple, toggle: CGFloat(word).rounded(.up) + 26)

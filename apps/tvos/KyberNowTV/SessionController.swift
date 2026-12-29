@@ -50,6 +50,8 @@ final class SessionController: SessionModel {
     private(set) var statsHistory: [VideoStats] = []
     /// Ce que la session a pris au départ : changé depuis, il attend la prochaine.
     private(set) var startedAudio = AudioChoice.auto
+    /// Ce que les jeux voient de chaque manette (SessionTouchDesk.swift).
+    @Published var padReading: PadReading?
     /// Écrans de l'ordinateur (choix dans la barre, sans écran virtuel).
     @Published private(set) var screens: [KyberDisplay] = []
     @Published private(set) var shownDisplay: UInt32?
@@ -205,8 +207,7 @@ final class SessionController: SessionModel {
     /// pour un ami qui emprunte), le cœur relance l'image, le téléviseur suit.
     func setHDR(_ on: Bool) {
         guard !isGuest, hdrState.available, on != host.settings.hdr else { return }
-        host.settings.hdr = on
-        if !isBorrower { store.update(host) }
+        commit { $0.settings.hdr = on }
         hdrAsked = on ? Date() : nil
         if on { DispatchQueue.main.asyncAfter(deadline: .now() + SessionRules.hdrPatience) { [weak self] in self?.objectWillChange.send() } }
         engine?.setHDR(on)
@@ -607,6 +608,7 @@ final class SessionController: SessionModel {
         if !menuOpen { openMenu() }
         guard menuOpen else { return }
         if part == .share, sharingTab == .lend || !lend.requests.isEmpty { Task { await lend.load() } }
+        if part == .controls { readPads() }
         panel = part
     }
 
@@ -695,7 +697,7 @@ final class SessionController: SessionModel {
             host.settings.hdr = old.hdr
             setHDR(saved.settings.hdr)
         }
-        if saved.settings.padView != old.padView { engine?.setPadView(saved.settings.padView.rawValue) }
+        if saved.settings.padView != old.padView { padViewChanged() }
         resize { _ in }
     }
 

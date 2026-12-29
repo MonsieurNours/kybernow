@@ -112,6 +112,23 @@ func expect(_ ok: Bool, _ what: String) { print(ok ? "ok     " : "ÉCHEC  ", wha
         PlayStationSession.opened.last?.close()
     }
 
+    // Une session d'ordinateur s'est ouverte entre-temps, ou l'on est parti ailleurs : la partie
+    // ne démarre pas par-dessus, et ne prend pas les manettes.
+    do {
+        let (s, c, _) = made()
+        fake.state = "ready"
+        await s.searchOnce()
+        PlayStationSession.opened = []
+        var busy = true
+        s.mayOpen = { !busy }
+        s.play(c, app: app)
+        expect(PlayStationSession.opened.isEmpty && s.sessions.isEmpty, "une session est à l'écran : rien ne s'ouvre par-dessus")
+        busy = false
+        s.play(c, app: app)
+        expect(PlayStationSession.opened.count == 1, "plus rien à l'écran : la partie s'ouvre")
+        PlayStationSession.opened.first?.close()
+    }
+
     // 4. Le compte pendant l'envoi du code.
     do {
         keys.forEach { UserDefaults.standard.removeObject(forKey: $0) }

@@ -50,7 +50,14 @@ struct Flow: Layout {
 struct PictureFacts {
     struct Dial { var auto: Bool; var help: String; var value: Double; var spoken: String }
     struct Toggle { var on: Bool; var help: String; var enabled = true; var warns = false }
-    struct Pick<ID: Hashable> { var options: [PanelChoice<ID>.Option]; var selection: ID?; var help = ""; var warns = false }
+    struct Pick<ID: Hashable> {
+        var options: [PanelChoice<ID>.Option]; var selection: ID?; var help = ""; var warns = false
+        /// Plus rien à choisir, et pourquoi.
+        mutating func refuse(_ why: String) {
+            (selection, help) = (nil, why)
+            for i in options.indices { options[i].refused = why }
+        }
+    }
 
     /// Le profil choisi, ou celui dont on est parti quand `changed` n'est pas nul.
     var profile: Int?
@@ -228,12 +235,13 @@ struct PicturePanel: View {
 
     /// Une rangée à choix ; dans une fenêtre étroite, le choix passe dessous.
     @ViewBuilder private func wide(_ name: String, _ pick: PictureFacts.Pick<Int>, _ go: @escaping (Int) -> Void) -> some View {
+        let why = pick.help.isEmpty ? nil : pick.help
         if touch != nil {
-            PanelStack(name: name, low: true) { PanelChoice(label: name, options: pick.options, selection: pick.selection, wide: true, pick: go) }
+            PanelStack(name: name, help: why, low: true) { PanelChoice(label: name, options: pick.options, selection: pick.selection, wide: true, pick: go) }
         } else if slim, pick.options.count > 3 {
-            PanelStack(name: name) { PanelChoice(label: name, options: pick.options, selection: pick.selection, wide: true, pick: go) }
+            PanelStack(name: name, help: why) { PanelChoice(label: name, options: pick.options, selection: pick.selection, wide: true, pick: go) }
         } else {
-            PanelRow(name: name) { PanelChoice(label: name, options: pick.options, selection: pick.selection, pick: go).fixedSize() }
+            PanelRow(name: name, help: why) { PanelChoice(label: name, options: pick.options, selection: pick.selection, pick: go).fixedSize() }
         }
     }
 }
@@ -382,8 +390,10 @@ struct ControlsFacts {
         let id: String
         let name: String
         var detail: String
-        /// « Manette vue par les jeux » ; nil : elle est déjà ce qu'elle semble (une Xbox).
+        /// « Manette vue par les jeux » ; nil : ce n'est pas à cette personne de le choisir.
         var seen: PictureFacts.Pick<String>?
+        /// L'ordinateur dit la voir comme une Xbox.
+        var xbox = true
         var features: [(name: String, note: String?, works: Bool)] = []
     }
     var keys: [Key]
@@ -583,14 +593,42 @@ struct ControlsPanel: View {
                             PanelChoice(label: t("common.controllerSeenByGames"), options: seen.options, selection: seen.selection, wide: true) { act(.padSeen(pad.id, $0)) }
                         }
                         .padding(.top, 1.5 * u).padding(.bottom, 7.5 * u)
-                        FeatureList(features: pad.features)
-                    } else {
+                        if !pad.features.isEmpty { FeatureList(features: pad.features) }
+                    } else if pad.xbox {
                         KNText(t("gamepadView.gamesSeeItAsAn"), .custom(13.8, leading: 1.35), color: SessionInk.quiet).padding(.top, 6.9 * u).padding(.bottom, 4.14 * u)
                     }
                 }
                 .padding(.bottom, 7.5 * u)
                 .transition(.opacity)
             }
+        }
+    }
+}
+
+extension ControlsFacts.Pad {
+    /// La manette d'après le cœur (`padChoice`) : ce que les jeux en voient, et ce qui
+    /// marche. Une Station d'avant ne dit rien : sa place seule, le choix n'est pas ce que les jeux voient.
+    init(id: String, player: String, name: String, told: PadReading.Pad?, view: PadView, chooses: Bool) {
+        let what = told?.seen.map { ["dualsense": t("gamepadView.dualsense"), "dualshock4": "DualShock 4"][$0] ?? t("gamepadView.xbox") }
+        let colon = LanguageChoice.effective == "fr" ? "\u{202F}: " : ": "
+        self.init(id: id, name: name, detail: [player, what.map { t("gamepadView.seenByGames") + colon + $0 }].compactMap { $0 }.joined(separator: " · "))
+        xbox = told?.seen == "xbox"
+        guard chooses else { return }
+        let help = [PadView.auto: "theDualsenseForGamesThat", .dualsense: "gamesShowTheDualsenseButtons", .xbox: "forGamesThatOnlyKnow"][view.shown] ?? ""
+        seen = .init(options: PadView.choices.map { .init(id: $0.rawValue, title: t("gamepadView.\($0.rawValue)")) }, selection: view.shown.rawValue, help: t("gamepadViewHelp.\(help)"))
+        features = (told?.told ?? []).compactMap { f in
+            f.name.map { ($0, f.works ? nil : f.why == "xbox" ? t("gamepadFeatures.notAsXbox") : String(localized: "pas sur cet ordinateur"), f.works) }
+        }
+    }
+}
+
+extension PadReading.Feature {
+    /// nil : une clé que cette version ne connaît pas.
+    var name: String? {
+        switch key {
+        case "gyroscope", "touchpad", "adaptiveTriggers", "hdRumble": t("gamepadFeatures.\(key)")
+        case "lightbar": String(localized: "Lumière")
+        default: nil
         }
     }
 }

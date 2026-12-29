@@ -183,7 +183,8 @@ enum AudioChoice: String, Codable, CaseIterable {
     }
 }
 
-/// Manette vue par l'ordinateur (`gamepad_force_xbox360` de la session, qui
+/// L'ancien réglage de la manette, encore écrit pour les apps d'avant la 0.90 ; le choix
+/// est `PadView` (Cristal/ManetteRegles.swift). Manette vue par l'ordinateur (`gamepad_force_xbox360` de la session, qui
 /// prime sur le réglage de la console ; celui-ci ne reste qu'un défaut pour
 /// les autres clients).
 enum GamepadChoice: String, Codable, CaseIterable {
@@ -206,24 +207,6 @@ enum GamepadChoice: String, Codable, CaseIterable {
         case .faithful: return String(localized: "Une manette Sony reste une DualShock 4 sur l'ordinateur (pavé tactile, barre lumineuse pour les jeux qui s'en servent) ; les autres restent des Xbox 360. Certains jeux anciens ne la voient pas.")
         }
     }
-}
-
-/// « Manette vue par les jeux » (docs/dualsense.md) : ce que la session demande
-/// au cœur. Trois choix à l'écran ; `asis` est l'ancien « Fidèle », montré
-/// comme DualSense jusqu'à ce que la personne choisisse.
-enum PadView: String, Codable, CaseIterable {
-    case auto, dualsense, xbox, asis
-
-    /// L'ancien réglage, repris une fois : « Xbox 360 » était d'office, il devient Auto.
-    init(former: GamepadChoice) { self = former == .xbox360 ? .auto : .asis }
-
-    /// Ce qui est gardé : la nouvelle clé, sinon (app d'avant, ou choix inconnu) l'ancien réglage.
-    static func kept(_ key: String?, former: GamepadChoice?) -> PadView { key.flatMap(PadView.init(rawValue:)) ?? PadView(former: former ?? .xbox360) }
-
-    /// L'ancienne clé, toujours écrite pour les apps d'avant la 0.90 (iCloud, compte).
-    var former: GamepadChoice { self == .auto || self == .xbox ? .xbox360 : .faithful }
-
-    var shown: PadView { self == .asis ? .dualsense : self }
 }
 
 /// Manette à l'écran (iPhone, iPad, Android ; docs/link-ui.md) : ses deux
@@ -280,10 +263,19 @@ struct ConnectionSettings: Codable, Hashable {
     var camera1080 = false
     /// Garder la dernière image de la session sur ce Mac (fond de l'accueil).
     var keepLastImage = true
-    /// « Manette vue par les jeux » : Auto, DualSense, Xbox. L'ancienne clé suit, et réciproquement.
-    var padView: PadView = .auto { didSet { if gamepad != padView.former { gamepad = padView.former } } }
-    /// L'ancienne clé : Xbox 360 (compatible) ou fidèle.
-    var gamepad: GamepadChoice = .xbox360 { didSet { if padView.former != gamepad { padView = PadView(former: gamepad) } } }
+    /// Manette vue par l'ordinateur : Xbox 360 (compatible) ou fidèle.
+    /// « Manette vue par les jeux » (docs/dualsense.md).
+    var padView = PadView.auto {
+        didSet {
+            let former: GamepadChoice = padView.formerXbox ? .xbox360 : .faithful
+            if gamepad != former { gamepad = former }
+        }
+    }
+    /// L'ancienne clé, qui suit la nouvelle : une app d'avant la lit encore. Changée
+    /// ici par un écran pas encore refait, c'est un vrai choix.
+    var gamepad: GamepadChoice = .xbox360 {
+        didSet { if padView.formerXbox != (gamepad == .xbox360) { padView = gamepad == .xbox360 ? .xbox : .asis } }
+    }
     /// Manette à l'écran (iPhone, iPad) : affichée (bouton de la barre de
     /// session), sa disposition, sa taille, son opacité (0,2 à 1) et son
     /// retour haptique. Les autres apps lisent et gardent ces champs sans
@@ -480,9 +472,9 @@ extension ConnectionSettings {
     // sa valeur par défaut au lieu de faire perdre les ordinateurs enregistrés.
     private enum Keys: String, CodingKey {
         case profile, display, customWidth, customHeight, customRefresh, codec, yuv444, bitrateMbps, transport
-        case autoReconnect, commandAsControl, immersive, menu, audio, vsync, limit4K, screens, mouse, clipboard, keepLastImage, gamepad
+        case autoReconnect, commandAsControl, immersive, menu, audio, vsync, limit4K, screens, mouse, clipboard, keepLastImage, gamepad, padView
         case screenPad, screenPadLayout, screenPadSize, screenPadOpacity, screenPadHaptics, hdr
-        case adaptive, autoResult, encoderMax, pyrowaveRateFollows, microphone, camera1080, pen, profileBase, padView
+        case adaptive, autoResult, encoderMax, pyrowaveRateFollows, microphone, camera1080, pen, profileBase
     }
 
     init(from decoder: Decoder) throws {
@@ -509,9 +501,9 @@ extension ConnectionSettings {
         mouse = (try? c.decodeIfPresent(MouseChoice.self, forKey: .mouse)) ?? mouse
         clipboard = (try? c.decodeIfPresent(Bool.self, forKey: .clipboard)) ?? clipboard
         keepLastImage = (try? c.decodeIfPresent(Bool.self, forKey: .keepLastImage)) ?? keepLastImage
-        // Écrit par une app d'avant, qui ne connaît pas la nouvelle clé : l'ancien choix est repris.
-        padView = PadView.kept((try? c.decodeIfPresent(String.self, forKey: .padView)) ?? nil, former: (try? c.decodeIfPresent(GamepadChoice.self, forKey: .gamepad)) ?? nil)
-        gamepad = padView.former
+        let former = (try? c.decodeIfPresent(GamepadChoice.self, forKey: .gamepad)) ?? .xbox360
+        padView = .kept(try? c.decodeIfPresent(String.self, forKey: .padView), formerXbox: former == .xbox360)
+        gamepad = padView.formerXbox ? .xbox360 : .faithful
         screenPad = (try? c.decodeIfPresent(Bool.self, forKey: .screenPad)) ?? screenPad
         screenPadLayout = (try? c.decodeIfPresent(ScreenPadLayout.self, forKey: .screenPadLayout)) ?? screenPadLayout
         screenPadSize = (try? c.decodeIfPresent(ScreenPadSize.self, forKey: .screenPadSize)) ?? screenPadSize
@@ -1284,7 +1276,7 @@ final class HostStore: ObservableObject {
             wakeNotes[host.id] = status[host.id]?.online == true ? nil : silent
             waking.remove(host.id)
             if status[host.id]?.online != true { unanswered.insert(host.id) }
-            #if os(macOS)
+            #if os(macOS) || os(iOS)
             UISounds.shared.woken(status[host.id]?.online == true)
             #endif
         }
@@ -1320,7 +1312,7 @@ final class HostStore: ObservableObject {
         let old = lends[id]
         guard old != view else { return }
         lends[id] = view
-        #if os(macOS)
+        #if os(macOS) || os(iOS)
         if let view, let host = host(id) { for r in view.requests where !r.slot { UISounds.shared.knock(r.id, person: r.name, borrows: true, host: host) } }
         #endif
         // L'ami n'est plus là : son prêt reste ouvert un quart d'heure.

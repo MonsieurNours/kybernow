@@ -152,8 +152,8 @@ struct TVVitrineSession {
         case "etat.manette", "etat.manette.ds", "etat.manette.xbox":
             let view: PadView = id.hasSuffix("ds") ? .dualsense : id.hasSuffix("xbox") ? .xbox : .auto, fr = LanguageChoice.effective == "fr"
             var f = controls()
-            f.pads[0].detail = "\(t("common.player", ["n": "1"])) · \(t("gamepadView.seenByGames"))\(fr ? "\u{A0}: " : ": ")\(view.title)"
-            f.pads[0].seen = .init(options: PadView.choices.map { .init(id: $0.rawValue, title: $0.title) }, selection: view.rawValue, help: view.help + " " + t("gamepadView.theControllerReconnectsForA"))
+            f.pads[0].detail = "\(t("common.player", ["n": "1"])) · \(t("gamepadView.seenByGames"))\(fr ? "\u{A0}: " : ": ")\(t("gamepadView.\(view.rawValue)"))"
+            f.pads[0].seen = .init(options: PadView.choices.map { .init(id: $0.rawValue, title: t("gamepadView.\($0.rawValue)")) }, selection: view.rawValue, help: t("gamepadViewHelp." + (view == .auto ? "theDualsenseForGamesThat" : view == .dualsense ? "gamesShowTheDualsenseButtons" : "forGamesThatOnlyKnow")) + " " + t("gamepadView.theControllerReconnectsForA"))
             f.pads[0].features = ["gyroscope", "touchpad", "adaptiveTriggers", "hdRumble", "rumble"].map {
                 let lost = view == .xbox && $0 != "rumble"
                 return (t("gamepadFeatures.\($0)"), lost ? t("gamepadFeatures.notAsXbox") : $0 == "hdRumble" ? t("gamepadFeatures.overUsb") : nil, !lost)

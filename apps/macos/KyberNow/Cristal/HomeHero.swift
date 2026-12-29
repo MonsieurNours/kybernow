@@ -6,7 +6,7 @@ import Foundation
 import KyberKit
 
 struct HomeAction: Identifiable {
-    enum Kind { case primary, plain }
+    enum Kind { case primary, plain, bare }
     let id: String
     let title: String
     var icon: KN.Icon?

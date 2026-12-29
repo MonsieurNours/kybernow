@@ -36,6 +36,4 @@ enum Available {
     static var sharpUpscale: Bool { everything }
     /// Essai d'une manette, touche par touche.
     static var padTest: Bool { everything }
-    /// Vraie DualSense (fonction 5).
-    static var realDualSense: Bool { everything }
 }

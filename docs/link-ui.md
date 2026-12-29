@@ -806,7 +806,7 @@ Ce qui vaut pour toute l'app (langue, iCloud, mises à jour de l'app, test des m
 | Garder la dernière image | Keep the last image | |
 | Son | Sound | Auto ; Stéréo / Stereo ; 5.1 ; 7.1 ; Sur l'ordinateur / On the computer |
 | Micro | Microphone | interrupteur, le même que « Micro » de la session, retenu pour cet ordinateur ; aide : « Envoie le micro de cet appareil à l'ordinateur pendant la session, pour parler dans un jeu, un appel ou une visio. » / “Sends this device's microphone to the computer during the session, to talk in a game, a call or a video meeting.” ; absent sans micro sur l'appareil (Apple TV, téléviseurs) |
-| Manette vue par l'ordinateur | Controller seen by the computer | Xbox 360 ; Fidèle / As is |
+| Manette vue par les jeux | Controller seen by games | Auto ; DualSense ; Xbox (avant la 0.90 : Xbox 360 ; Fidèle / As is) |
 | Souris | Mouse | Auto ; Souris du bureau / Desktop mouse ; Souris des jeux / Game mouse |
 | Mode immersif | Immersive mode | En plein écran / In full screen ; Toujours / Always ; Jamais / Never (voir « Mode immersif ») |
 | Menu de session | Session menu | Barre en haut / Top bar ; Bouton flottant / Floating button (voir « Bouton flottant ») |
@@ -1568,12 +1568,13 @@ Faits sur Mac le 29/12/2026 ; les autres apps suivent avec leur lot. Textes : `l
 | Compte | « Connexion au compte… » pendant la page du relais ; connecté ; « Un autre relais » ; l'accès d'un relais qui choisit ses appareils |
 
 - **Un code ne part que vers l'ordinateur choisi.** Rien n'est demandé aux autres ordinateurs trouvés.
-- **L'empreinte** n'est comparée à l'œil que si ni le lien ni l'annonce ne la donnent : quatre groupes, les mêmes que dans Admin. « Ils sont différents » arrête tout. La vignette « Dans Admin » montre où regarder, avec des groupes neutres « •••• » : jamais l'empreinte reçue, les deux côtés seraient toujours identiques.
+- **L'empreinte** se compare à l'œil : quatre groupes, les mêmes que dans Admin. « Ils sont différents » arrête tout. La vignette « Dans Admin » montre où regarder, avec des groupes neutres « •••• » : jamais l'empreinte reçue, les deux côtés seraient toujours identiques. Deux cas s'en passent : l'annonce du réseau la donne, ou le QR code d'Admin est lu dans l'app, devant l'ordinateur.
+- **Un lien `kybernow://` ne vaut pas confiance**, même avec une empreinte : n'importe qui peut l'écrire. Ouvert ou collé, il mène à la page d'adresse, remplie ; rien ne part avant « Continuer », puis l'empreinte vue d'ici se compare. Il n'ouvre jamais la page du mot de passe. La règle ne vise que les liens : un ordinateur trouvé sur le réseau garde son chemin, et l'empreinte de son annonce est toujours vérifiée contre celle qu'il présente.
 - **On vise ce qu'on voit.** Une liste qui vient de changer, ou une page qui arrive, ne prend ni clic ni Entrée pendant une demi-seconde, et un nouvel ordinateur se met après ceux déjà trouvés. La liste grandit vers le haut pour les deux premiers : les choix du bas ne bougent pas. La demande part vers l'ordinateur écrit sur le bouton.
 - **Une demande expirée ne repart pas seule** : « La demande a expiré », puis « Demander un nouveau code ».
 - **Chaque refus a sa raison** : trop de demandes, refusée là-bas, rien ne répond, certificat changé, ou ce que dit la Station.
 - **Le même ordinateur** (même empreinte) n'est jamais ajouté deux fois : il prend le nouvel accès et garde son nom, ses réglages et ses statistiques.
-- **Un parcours ouvert d'ailleurs** (lien, partage, prêt, barre des menus, réglages) termine la bienvenue et ne garde rien de l'ajout en cours : ni code, ni nom, ni identifiant. Le lien d'un ordinateur montre son adresse pendant la recherche.
+- **Un parcours ouvert d'ailleurs** (lien, partage, prêt, barre des menus, réglages) termine la bienvenue et ne garde rien de l'ajout en cours : ni code, ni nom, ni identifiant. Le lien d'un ordinateur remplit la page d'adresse et attend « Continuer ».
 - **« Annuler » la connexion à un compte** agit tout de suite, même pendant l'échange final ; un accès ouvert entre-temps est refermé.
 - **Un ordinateur déjà ajouté** reste visible dans la liste, sans rien à faire.
 - **Le mot de passe d'un compte** se tape sur la page du relais, jamais dans l'app.
@@ -1615,7 +1616,7 @@ Fait sur Mac le 29/12/2026 ; les autres apps suivent avec leur lot. Textes : `se
 - **« Accepter » attend** : la carte et la fenêtre d'une demande ne prennent ni clic ni Entrée pendant une demi-seconde, puis la carte reste jusqu'à la réponse de la Station. Une réponse pas partie dit sa raison.
 - **« Un autre appareil a pris la main »** ne se dit qu'après avoir demandé à la Station si l'ordinateur est prêté.
 - **Le mot de passe d'un ami** est vérifié dans la fenêtre « Emprunter à {hôte} », avant d'ouvrir une session. S'il a changé, « Emprunter » y mène ; l'ancien ne repart plus.
-- **L'empreinte de la Station** est retenue avant tout mot de passe : donnée par le lien ou par l'annonce du réseau, sinon comparée à l'œil. Un lien ne change jamais une empreinte connue.
+- **L'empreinte de la Station** est retenue avant tout mot de passe : donnée par l'annonce du réseau ou par le QR code lu dans l'app, sinon comparée à l'œil, lien compris. Un lien ne change jamais une empreinte connue.
 - **« Avec un compte d'ami »** montre d'abord les ordinateurs trouvés sur ce réseau, puis l'adresse.
 - **Un lien de prêt** ajoute l'ordinateur sans demander le mot de passe : il viendra à « Emprunter ».
 - **Prêter demande ce droit** (`access.lend`, [droits.md](droits.md)) ; sans lui, la raison est écrite.

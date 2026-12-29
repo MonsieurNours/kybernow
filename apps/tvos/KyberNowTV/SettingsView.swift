@@ -566,7 +566,7 @@ struct SettingsView: View {
             if prefs.menuCombo, !prefs.menuBack { return }
             prefs.menuCombo.toggle()
         }
-        seg("gamepad", Ecran.settings("setting.manette.label"), s.padView.help, PadView.choices.map { ($0.rawValue, $0.title) }, s.padView.shown.rawValue) { v in
+        seg("gamepad", Ecran.settings("setting.manette.label"), Ecran.session("gamepadViewHelp." + (s.padView.shown == .auto ? "theDualsenseForGamesThat" : s.padView.shown == .dualsense ? "gamesShowTheDualsenseButtons" : "forGamesThatOnlyKnow")), PadView.choices.map { ($0.rawValue, Ecran.session("gamepadView.\($0.rawValue)")) }, s.padView.shown.rawValue) { v in
             // Reprendre le choix déjà montré ne change rien à l'ancien « Fidèle ».
             if let view = PadView(rawValue: v), view != s.padView.shown { edit { st in st.padView = view } }
         }

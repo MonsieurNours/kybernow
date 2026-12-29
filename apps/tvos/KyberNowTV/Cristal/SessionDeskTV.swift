@@ -69,17 +69,10 @@ extension SessionController {
     private var hasPads: Bool { !isGuest || shareRole.pads }
 
     var controlsFacts: ControlsFacts {
-        let s = host.settings, french = LanguageChoice.effective == "fr", typing = hasKeyboardAndMouse
-        let told = PadSeen.read(engine?.padChoice())
-        let pads = !hasPads ? [] : GamepadBridge.shared.pads.map { pad in
-            let place = pad.waiting ? String(localized: "En attente d'une place") : t("common.player", ["n": "\(pad.player)"])
-            guard !isVisitor else { return ControlsFacts.Pad(id: "\(pad.id)", name: pad.name, detail: place) }
-            let mine = told.first { $0.id == pad.id }
-            return ControlsFacts.Pad(
-                id: "\(pad.id)", name: pad.name, detail: PadSeen.detail(place, of: mine, french: french) { t($0) },
-                seen: .init(options: PadView.choices.map { .init(id: $0.rawValue, title: $0.title) }, selection: s.padView.shown.rawValue,
-                            help: s.padView.help + " " + t("gamepadView.theControllerReconnectsForA")),
-                features: mine?.rows ?? [])
+        let s = host.settings, typing = hasKeyboardAndMouse
+        let pads = !hasPads ? [] : GamepadBridge.shared.pads.map { p in
+            ControlsFacts.Pad(id: "\(p.id)", player: p.waiting ? String(localized: "En attente d'une place") : t("common.player", ["n": "\(p.player)"]), name: p.name,
+                              told: padReading?.pad(p.id), view: s.padView, chooses: !isVisitor)
         }
         var facts = ControlsFacts(
             keys: !typing ? [] : (macKeys ? Self.macKeyList : Self.pcKeyList).map { .init(id: $0.id, name: t("keys.\($0.id)"), does: t("keys.\($0.does)")) },
@@ -99,7 +92,7 @@ extension SessionController {
     func change(_ a: ControlsAction) {
         switch a {
         case let .key(id): if let k = (Self.pcKeyList + Self.macKeyList).first(where: { $0.id == id }) { chord(k.held, k.key) }
-        case let .padSeen(_, v): if let view = PadView(rawValue: v), view != host.settings.padView.shown { seePads(as: view) }
+        case let .padSeen(_, v): if let view = PadView(rawValue: v), view != host.settings.padView.shown { edit(live: false) { $0.padView = view } }
         case .shortcuts: sheet = .shortcuts
         case .pads: sheet = .pads
         case .type: sheet = .typing
@@ -114,15 +107,6 @@ extension SessionController {
             }
         case .touch, .autoKeyboard, .screenPad, .haptics, .mouse, .pen, .controlIsCommand, .immersive, .menu, .clipboard: break
         }
-    }
-}
-
-extension SessionController {
-    /// « Manette vue par les jeux » : gardé, et pris tout de suite. Ce qui marche se relit une seconde après.
-    func seePads(as view: PadView) {
-        edit(live: false) { $0.padView = view }
-        engine?.setPadView(view.rawValue)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.objectWillChange.send() }
     }
 }
 

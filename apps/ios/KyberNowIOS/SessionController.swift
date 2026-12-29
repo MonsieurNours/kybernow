@@ -30,6 +30,9 @@ import Combine
 import GameController
 import KyberKit
 import SwiftUI
+
+/// Les textes du prêt ; dans la session, `lend` est l'hôte qui prête.
+private func said(_ key: String, _ values: [String: String] = [:]) -> String { lend(key, values) }
 import UIKit
 
 final class SessionController: SessionModel {
@@ -60,7 +63,9 @@ final class SessionController: SessionModel {
     /// Ctrl, Alt, ⊞ collants allumés (rangée de touches).
     @Published private(set) var sticky: Set<UInt16> = []
     /// Le panneau ouvert dans le tiroir ; nil : le tiroir lui-même.
-    @Published var panel: SessionBarPart?
+    @Published var panel: SessionBarPart? { didSet { if panel == .controls, panel != oldValue { readPads() } } }
+    /// Ce que les jeux voient des manettes, dit par le cœur.
+    @Published var padReading: PadReading?
     /// L'onglet de « Partager ».
     @Published var sharingTab: SharingFacts.Tab = .share
     /// « Lien copié. »
@@ -78,12 +83,13 @@ final class SessionController: SessionModel {
     var lastStay = Date.distantPast
     func confirmIdle(_ id: UInt64) { engine?.idleWarned(id) }
     func idleStay() { engine?.stay() }
+    /// Les demandes de prêt déjà vues.
+    @Published var lendSeen: Set<String> = []
     /// À l'arrivée, les trois premières fois : où est le menu.
     @Published private(set) var menuReminder = false
     /// Ce que la session a pris au départ : changé depuis, il attend la prochaine.
     private(set) var startedAudio = AudioChoice.auto
     private(set) var startedClipboard = true
-    private(set) var startedXbox = false
     /// La manette dans le tiroir.
     let deck = KNDeck()
     /// Écrans de l'ordinateur (choix dans la barre, sans écran virtuel).
@@ -103,6 +109,12 @@ final class SessionController: SessionModel {
 
     /// La scène de l'app : le bloc s'ouvre sur l'image, et se referme sur elle.
     private var stage: StageDirector? { AppModel.shared?.stage }
+    /// L'emprunt : une réponse de l'hôte, ou sa fin, plein cadre.
+    @Published private var lendPage: StagePage?
+    /// La demande est partie à cette heure : le temps qui reste se compte ici.
+    private let askedAt = Date()
+    /// La dernière image d'un emprunt, gardée pour sa fin.
+    private var farewell: CGImage?
     /// L'échec affiché, et quoi faire.
     @Published private(set) var problem: SessionProblem?
     /// Les trois étapes de la connexion (docs/plongee.md, « Les étapes ») : un
@@ -234,9 +246,8 @@ final class SessionController: SessionModel {
 
     func setHDR(_ on: Bool) {
         guard !isGuest, hdrState.available, on != host.settings.hdr else { return }
-        host.settings.hdr = on
+        commit { $0.settings.hdr = on }
         hdrAsked = on ? Date() : nil
-        if !isBorrower { store.update(host) }
         engine?.setHDR(on)
     }
 
@@ -284,8 +295,8 @@ final class SessionController: SessionModel {
     }
 
     private func applyMicrophone(_ on: Bool) {
-        host.settings.microphone = on
-        if !isVisitor { store.update(host) }
+        commit { $0.settings.microphone = on }
+        if on { UISounds.shared.hush() }
         micUI.set(on)
         refreshMic()
         engine?.setMicrophone(on)
@@ -328,8 +339,7 @@ final class SessionController: SessionModel {
     /// pour l'ordinateur, appliqué tout de suite.
     func setPenMode(_ mode: PenMode) {
         guard mode != host.settings.pen else { return }
-        host.settings.pen = mode
-        if !isVisitor { store.update(host) }
+        commit { $0.settings.pen = mode }
         engine?.setPenMode(mode)
         refreshPen()
     }
@@ -398,9 +408,15 @@ final class SessionController: SessionModel {
 
     /// La page à côté du bloc.
     var stagePage: StagePage {
+        if let lendPage { return lendPage }
         if let problem { return .problem(problem) }
         guard revealedAt == nil else { return .none }
         switch phase {
+        case .preparing where borrowFlow != nil && loan == nil:
+            // L'emprunt d'abord : l'hôte, ou l'ordinateur qui se prépare.
+            let stop: () -> Void = { [weak self] in self?.end() }
+            if case let .waiting(h)? = borrowFlow?.state { return .lend(.waiting(h, computer: title, since: askedAt, cancel: stop)) }
+            return .lend(.preparing(computer: title, cancel: stop))
         case .preparing, .connecting, .starting:
             return .steps(ConnectionSteps(title: isVisitor ? title : host.name, source: .live(steps), first: firstStep) { [weak self] in self?.end() })
         default: return .none
@@ -411,6 +427,30 @@ final class SessionController: SessionModel {
     private var firstStep: String? {
         if case let .waiting(host)? = borrowFlow?.state { return LendText.waiting(host) }
         return isBorrower ? LendText.preparing : nil
+    }
+
+    /// L'emprunt refusé, resté sans réponse, ou fini. nil : une autre panne, que son message dit mieux.
+    private func lendFinished(_ reason: String) -> StagePage? {
+        let h = lendHost, close = HomeAction(id: "close", title: said("close")) { [weak self] in self?.dismissFailure() }
+        if loan == nil {
+            switch borrowFlow?.failure {
+            case .refused?: return .lend(.declined(h, computer: title, close: close))
+            case .expired?: return .lend(.unanswered(h, computer: title, again: { [weak self] in self?.comeBack() }, close: close))
+            // On revenait, et le code ne sert plus : le prêt a fini entre-temps.
+            case .noCode? where borrowSource?.returning == true: return .farewell(LendFarewell(title: String(localized: "Le prêt est terminé.").replacingOccurrences(of: "'", with: "’"), actions: [close]), farewell)
+            default: return nil
+            }
+        }
+        // Le nom de l'appareil n'est pas un prénom : la phrase s'arrête avant « À bientôt ».
+        let name = borrowSource?.name ?? "", whole = said("yourGamesAreClosedSee", ["a": name])
+        let bye = name.isEmpty || name == GuestName.deviceName ? whole.range(of: ". ").map { String(whole[..<$0.lowerBound]) + "." } ?? whole : whole
+        if let text = lendEndText {
+            let words = switch lendEnd { case .takenBack?: said("tookBackTheComputer", ["h": h]); case .left?: LendFarewell.gaveBack; default: text.replacingOccurrences(of: "'", with: "’") }
+            return .farewell(LendFarewell(title: words, text: bye, actions: [close]), farewell)
+        }
+        guard canComeBack else { return nil }
+        return .farewell(LendFarewell(title: said("theConnectionDropped"), text: said("theComputerWillWaitFor", ["t": "%t"]), clock: LendClock(end: Date().addingTimeInterval(900), total: 900),
+                                      actions: [HomeAction(id: "back", title: said("comeBack"), kind: .primary) { [weak self] in self?.comeBack() }, close]), farewell)
     }
 
     /// Un échec : ce que l'on sait tout de suite, puis ce que l'ordinateur en dit, une fois interrogé.
@@ -439,6 +479,7 @@ final class SessionController: SessionModel {
             return
         }
         if isBorrower {
+            if let page = lendFinished(String(reason)) { lendPage = page; return }
             let back = HomeAction(id: "back", title: LendText.comeBack, kind: .primary) { [weak self] in self?.comeBack() }
             if let text = lendEndText {
                 problem = .ended(name, sentence: text, lead: canComeBack ? LendText.comeBackHint : nil, actions: canComeBack ? [back, home] : [home])
@@ -534,7 +575,7 @@ final class SessionController: SessionModel {
     /// La session du cœur : celle de l'ordinateur, d'un invité ou d'un ami qui emprunte.
     private func startEngine(mode: (width: Int, height: Int, refresh: Int), password: String) {
         let settings = host.settings
-        (startedAudio, startedClipboard, startedXbox) = (settings.audio, settings.clipboard, settings.gamepad == .xbox360)
+        (startedAudio, startedClipboard) = (settings.audio, settings.clipboard)
         let engine = SessionEngine(view: streamView)
         wire(engine)
         engine.onDisplays = { [weak self] in self?.screens = $0 }
@@ -908,10 +949,12 @@ final class SessionController: SessionModel {
         AppModel.shared?.openSettings(host)
     }
 
+    /// Reprend l'ordinateur de la liste tel que les réglages l'ont laissé : nom, couleur, profil et le reste.
     func settingsReturned() {
-        guard !isVisitor, isLive, let saved = store.host(host.id), saved.settings != host.settings else { return }
+        guard !isVisitor, let saved = store.host(host.id), saved != host else { return }
         let old = host.settings
         host = saved
+        guard isLive, saved.settings != old else { return }
         if saved.settings.codec != old.codec { codecOverride = nil }
         engine?.setSettings(engineSettings)
         streamView.mouseMode = saved.settings.mouse.streamMode
@@ -932,6 +975,7 @@ final class SessionController: SessionModel {
             host.settings.pen = old.pen
             setPenMode(new.pen)
         }
+        if new.padView != old.padView { padViewChanged() }
         if new.microphone != old.microphone {
             host.settings.microphone = old.microphone
             setMicrophone(new.microphone)
@@ -1003,8 +1047,7 @@ final class SessionController: SessionModel {
 
     /// Souris : Auto (jeu en plein écran), Bureau, Jeu.
     func setMouse(_ choice: MouseChoice) {
-        host.settings.mouse = choice
-        store.update(host)
+        commit { $0.settings.mouse = choice }
         streamView.mouseMode = choice.streamMode
     }
 
@@ -1090,8 +1133,8 @@ final class SessionController: SessionModel {
     /// Bouton de la barre : la manette s'affiche (et se branche sur
     /// l'ordinateur) ou se retire (et se débranche) ; retenu pour cet ordinateur.
     func toggleScreenPad() {
-        host.settings.screenPad.toggle()
-        store.update(host)
+        let on = !host.settings.screenPad
+        commit { $0.settings.screenPad = on }
         showScreenPad(host.settings.screenPad)
     }
 
@@ -1106,8 +1149,8 @@ final class SessionController: SessionModel {
     /// Le petit bouton de la manette : Complète ou Simple, retenu pour cet
     /// ordinateur. La manette reste branchée, à la même place.
     func toggleScreenPadLayout() {
-        host.settings.screenPadLayout = host.settings.screenPadLayout == .full ? .simple : .full
-        store.update(host)
+        let layout: ScreenPadLayout = host.settings.screenPadLayout == .full ? .simple : .full
+        commit { $0.settings.screenPadLayout = layout }
     }
 
     /// Pavé tactile ou toucher direct.
@@ -1475,6 +1518,8 @@ final class SessionController: SessionModel {
         onFinish(self)
     }
 
+    override func requestKnocks(_ id: String) { UISounds.shared.play(.knock, id: id) }
+    override func recordingBegins() { UISounds.shared.play(.clap) }
     override func onStopped() { AppModel.shared?.show(Ecran.link("start.sessionStopped.theSessionStopped")) }
 
     /// Jamais un retour muet à l'accueil : ce qui a pu se passer, et de quoi reprendre.
@@ -1486,7 +1531,11 @@ final class SessionController: SessionModel {
         KyberLog.app.error("session : \(message, privacy: .public)")
         GamepadBridge.shared.onMenuRequest = nil
         // Une session vraiment commencée garde sa dernière image, même finie par une panne.
-        if revealedAt != nil { recordEnd(last: engine?.snapshot(maxWidth: 1600), hdr: sessionHDR) }
+        if revealedAt != nil {
+            let last = engine?.snapshot(maxWidth: 1600)
+            if isBorrower { farewell = last }
+            recordEnd(last: last, hdr: sessionHDR)
+        }
         tearDown()
         barOpen = false
         shortcuts = nil
