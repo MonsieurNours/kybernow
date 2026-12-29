@@ -3363,7 +3363,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
             app.found = list;
             // Un ordinateur d'un compte annoncé sur le réseau (même empreinte d'Admin) y prend son adresse.
             accounts::locate(app);
-            if app.screen == Screen::Add && app.add.step == AddStep::Code && !app.add.code.is_empty() && app.new_found().iter().any(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address)) {
+            if app.screen == Screen::Add && app.add.step == AddStep::Code && app.add.only.is_some() && !app.add.code.is_empty() && app.new_found().iter().any(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address)) {
                 actions.push(Action::StartPairing);
             }
         }
@@ -4337,7 +4337,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
             let targets: Vec<jobs::Target> = app
                 .new_found()
                 .iter()
-                .filter(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address) && app.add.only.as_ref().is_none_or(|a| *a == f.address))
+                .filter(|f| app.add.only.as_ref() == Some(&f.address) && !app.add.asked.iter().any(|(_, a)| *a == f.address))
                 .map(|f| jobs::Target { name: f.name.clone(), address: f.address.clone(), port: f.port, fingerprint: f.fingerprint.clone() })
                 .collect();
             if targets.is_empty() {

@@ -406,8 +406,9 @@ pub const BUDGETS: &[Budget] = &[
     Budget { place: Place::Deck, titles: 300, what: "« Tout voir »", median: 75.0, worst: 220.0, pixels: 950 },
 ];
 
-/// Les gestes qui sortent de leur budget. `slack` : une version d'essai (vérifications, moins d'optimisation) en fait plus.
-pub fn over_budget(slack: f64, n: usize) -> Vec<String> {
+/// Chaque geste qui a un budget, et la part qu'il en prend : de 1, il en sort. `slack` : une version d'essai (vérifications,
+/// moins d'optimisation) en fait plus.
+pub fn shares(slack: f64, n: usize) -> Vec<(f64, String)> {
     let mut out = Vec::new();
     for (place, titles) in [Place::Tv, Place::Desk, Place::Deck].into_iter().flat_map(|p| [(p, 10), (p, 300)]) {
         for c in measured(place, titles, n) {
@@ -415,12 +416,16 @@ pub fn over_budget(slack: f64, n: usize) -> Vec<String> {
             let drawn = c.frames.iter().filter(|f| f.pixels > 0).count().max(1) as i64;
             let pixels = c.frames.iter().map(|f| f.pixels).sum::<i64>() / 1000 / drawn;
             let (m, w) = (c.median().total() / slack, c.worst().total() / slack);
-            if m > b.median || w > b.worst || pixels > b.pixels {
-                out.push(format!("{place:?}, {titles} titres, {} : {m:.0} Mi (budget {}), au pire {w:.0} ({}), {pixels} milliers de pixels par image ({})", c.what, b.median, b.worst, b.pixels));
-            }
+            let share = (m / b.median).max(w / b.worst).max(pixels as f64 / b.pixels as f64);
+            out.push((share, format!("{place:?}, {titles} titres, {} : {m:.0} Mi (budget {}), au pire {w:.0} ({}), {pixels} milliers de pixels par image ({})", c.what, b.median, b.worst, b.pixels)));
         }
     }
     out
+}
+
+/// Les gestes qui sortent de leur budget.
+pub fn over_budget(slack: f64, n: usize) -> Vec<String> {
+    shares(slack, n).into_iter().filter(|s| s.0 > 1.0).map(|s| s.1).collect()
 }
 
 /// Le tableau, à l'écran.

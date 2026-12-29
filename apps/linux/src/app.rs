@@ -1889,7 +1889,7 @@ pub struct AddState {
     pub code: String,
     /// Stations à qui le code a été présenté : (nom, adresse).
     pub asked: Vec<(String, String)>,
-    /// L'adresse du seul ordinateur à qui le code est destiné ; `None` : à tous (ancien parcours).
+    /// L'adresse du seul ordinateur à qui montrer le code : celui que l'on a choisi. `None` : à personne.
     pub only: Option<String>,
     /// Le nom de l'ordinateur choisi.
     pub name: String,
@@ -4716,6 +4716,7 @@ impl App {
                 self.add.name = f.name.clone();
                 vec![Action::StopPairing, Action::StartPairing]
             }
+            // Ouvrir la page ne demande rien à personne : le code attend que l'on choisisse un ordinateur.
             Target::AddCard => {
                 self.start_add();
                 self.add.step = AddStep::List;
