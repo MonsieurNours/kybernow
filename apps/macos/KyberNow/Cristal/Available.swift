@@ -14,8 +14,6 @@ enum Available {
     static let searching = true
     #endif
 
-    /// Jeux et apps à l'accueil (fonction 3).
-    static var titles: Bool { everything }
     /// Recherche ⌘K (fonction 11).
     static var palette: Bool { everything && searching }
     /// Cet appareil comme écran en plus (fonction 6).

@@ -89,10 +89,11 @@ private struct HomeStage: View {
     @State private var commands = KNCommands()
     @State private var gate = ListGate()
     @State private var menu: Menu?
+    @State private var search = TitleSearch()
     @State private var list: String?
     @Environment(\.colorScheme) private var scheme
 
-    private enum Menu { case account, add, psn }
+    private enum Menu { case account, add, psn, titles }
     @StateObject private var hdr = HDRScreenWatch()
 
     // MARK: Ce qui est choisi
@@ -132,7 +133,7 @@ private struct HomeStage: View {
         return app.lendBack == h.id ? .back(h, app: app) : nil
     }
 
-    private var shelf: TitleStore.Shelf? { Available.titles ? featured.flatMap { titles.shelves[$0.id] } : nil }
+    private var shelf: TitleStore.Shelf? { featured.flatMap { titles.shelves[$0.id] } }
 
     private var kind: HomeLayout.Kind {
         if welcome.showing { return welcome.page == .intro ? .first : welcome.page == .account ? .small : .journey }
@@ -187,7 +188,8 @@ private struct HomeStage: View {
         .onAppear {
             #if DEBUG
             if Vitrine.on {
-                menu = app.demoMenu == "account" ? .account : app.demoMenu == "add" ? .add : app.demoMenu == "psn" ? .psn : nil
+                menu = app.demoMenu == "account" ? .account : app.demoMenu == "add" ? .add : app.demoMenu == "psn" ? .psn : app.demoMenu == "titles" ? .titles : nil
+                search = app.demoSearch
                 return
             }
             #endif
@@ -281,7 +283,10 @@ private struct HomeStage: View {
                     }
                 }
                 if let host = featured, lent == nil, let shelf {
-                    TitleRow(host: host, shelf: shelf, titles: titles, off: app.store.status[host.id]?.online == false, layout: l)
+                    TitleRow(name: host.name, shelf: shelf, off: app.store.status[host.id]?.online == false,
+                             planned: titles.planned.flatMap { $0.host == host.id ? $0.title : nil }, picture: imagery.cgImage(host.id), layout: l,
+                             act: .init(open: { app.open($0, on: host) }, star: { star($0, host) }, all: { search = TitleSearch(); menu = .titles },
+                                        choose: { app.openSettings(host, section: .apps) }))
                 }
                 bottom(l)
                 header
@@ -377,6 +382,13 @@ private struct HomeStage: View {
         app.homePage = .home
     }
 
+    private var allTitles: TitleList? { lent == nil && app.homePage == .home ? shelf?.list : nil }
+
+    private func star(_ t: GameTitle, _ host: Host) {
+        titles.toggleFavorite(t, of: host.id)
+        app.show(Ecran.link(titles.isFavorite(t, of: host.id) ? "titles.mis" : "titles.enleve", ["t": t.name]), icon: .etoile)
+    }
+
     private func bottom(_ l: HomeLayout) -> some View {
         let u = l.unit
         return HStack(spacing: 26 * u) {
@@ -427,6 +439,14 @@ private struct HomeStage: View {
         .shadow(color: KN.color(0x05070A, 0.3), radius: 26 * u, y: 14 * u)
         .offset(x: commands.frames["compte"]?.minX ?? 0, y: (commands.frames["compte"]?.maxY ?? 0) + 8 * u)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        KNSurface(shown: menu == .titles && allTitles != nil, from: commands.frames["titles"]) {
+            if let host = featured, let list = allTitles {
+                AllTitles(name: host.name, list: list, search: $search, open: { menu = nil; app.open($0, on: host) }, star: { titles.toggleFavorite($0, of: host.id) }) { menu = nil }
+            }
+        }
+        .shadow(color: KN.color(0x05070A, 0.3), radius: 26 * u, y: 14 * u)
+        .padding(.top, 58 * u)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         KNSurface(shown: menu == .add, from: commands.frames["add"]) {
             VStack(spacing: 0) {
                 KNMenuRow(Ecran.link("home.add"), icon: .plus) { menu = nil; app.add() }

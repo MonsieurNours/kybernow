@@ -17,6 +17,8 @@ import SwiftUI
 enum MenuAction: Equatable {
     case disconnect(UUID), fullScreen(UUID), statistics(UUID), shortcuts(UUID), recording(UUID), show(UUID), keepSound(UUID)
     case mouse(UUID, MouseChoice), hdr(UUID)
+    /// Un jeu ou une app d'un ordinateur.
+    case title(UUID, String)
     case connect(UUID), wake(UUID), retry(UUID), profile(UUID, Profile), settings(UUID), admin(UUID), restart(UUID), update(UUID)
     case open, add, join, appSettings, checkForUpdates, quit
     /// « Reprendre » un ordinateur prêté ; une version à voir plus tard ; connecter un compte.
@@ -136,7 +138,7 @@ enum MenuContent {
             out.append(computer(host, store: store, sessions: app.sessions))
         }
         let recents = ClockDesk.recents(app)
-        if !recents.isEmpty { out.append(MenuEntry(title: tray("recentGamesAndApps"), children: recents.map { MenuEntry(title: "\($0.name) — \(app.store.host($0.host)?.name ?? "")", action: .connect($0.host)) })) }
+        if !recents.isEmpty { out.append(MenuEntry(title: tray("recentGamesAndApps"), children: recents.map { MenuEntry(title: "\($0.name) — \(app.store.host($0.host)?.name ?? "")", action: .title($0.host, $0.title.id)) })) }
         if !hosts.isEmpty { out.append(.line) }
         // Avec un compte : « Compte : {nom} » et ses trois actions, une ligne par compte.
         for account in app.accounts.accounts {

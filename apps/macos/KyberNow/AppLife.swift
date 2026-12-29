@@ -393,6 +393,9 @@ extension AppModel {
         case let .keepSound(id):
             guard let session = sessions.session(for: id) else { return }
             sessions.setKeepSound(!session.keepSound, for: session)
+        case let .title(id, title):
+            guard let host = store.host(id), let l = titles.shelves[id]?.list, l.canLaunch, let t = l.titles.first(where: { $0.id == title }) else { return }
+            connectFromOutside(host, title: t)
         case let .connect(id): if let host = store.host(id) { connectFromOutside(host) }
         case let .wake(id): if let host = store.host(id) { store.wake(host) }
         case let .retry(id): if let host = store.host(id) { Task { await retry(host) } }
@@ -462,10 +465,11 @@ extension AppModel {
     /// session, sa fenêtre passe devant. Une session de cet ordinateur qui
     /// finit encore (fermeture du passage), ou la dernière en train de finir,
     /// est attendue, 3 s au plus.
-    func connectFromOutside(_ host: Host, attempt: Int = 0) {
+    func connectFromOutside(_ host: Host, title: GameTitle? = nil, attempt: Int = 0) {
         let same = sessions.session(for: host.id)
         if let same, same.isLive, same.phase != .ending {
             same.bringToFront()
+            if let title { same.open(title) }
             return
         }
         // Les sessions qui tiennent (ni en échec, ni en train de finir).
@@ -475,15 +479,15 @@ extension AppModel {
             for s in sessions.all {
                 if case .failed = s.phase, s === same || running.isEmpty { s.dismissFailure() }
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.connectFromOutside(host, attempt: attempt + 1) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.connectFromOutside(host, title: title, attempt: attempt + 1) }
             return
         }
-        guard running.isEmpty else { return connect(host) }
+        guard running.isEmpty else { return connect(host, title: title) }
         selectedID = host.id
         route = .home
         showWindow()
         // L'accueil se redessine sur cet ordinateur avant d'être photographié par le passage.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.connect(host) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.connect(host, title: title) }
     }
 
     /// Profil choisi dans le menu : comme sur l'accueil ; en session sur cet
