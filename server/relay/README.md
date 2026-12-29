@@ -175,6 +175,12 @@ Avec une image épinglée ou construite sur place, rien n'est repris : reprenez 
 
 **Depuis les sources**, sans l'image publiée : clonez le dépôt, mettez `RELAY_IMAGE=kybernow-relay:local` dans `.env`, puis, dans `server/relay`, `docker compose build relay && docker compose up -d`. La mise à jour de la nuit voit une image construite sur place et ne la remplace pas. L'image se construit avec le réseau de la machine (`network: host`) : derrière un DNS local (Pi-hole, unbound), le réseau de construction de Docker ne résout pas les noms. `RELAY_IMAGE` dans `.env` choisit une autre image (une version précise, `…:0.8.0`).
 
+### Revenir à la version d'avant
+
+Épinglez-la dans `.env` (`RELAY_IMAGE=ghcr.io/monsieurnours/kybernow-relay:0.13.5`), puis `docker compose up -d`, sans nom de service. Un relais refuse de démarrer sur une base d'une version plus récente que la sienne : sauvegardez `data/`, base et clés ensemble, avant chaque mise à jour.
+
+**De la 0.90 à la 0.13.5**, la base se rouvre telle quelle, et la 0.90 la reprend ensuite. Une seule chose à savoir : la 0.13.5 peut redonner le numéro du dernier compte créé s'il est effacé pendant ce temps, à la main ou parce qu'il n'a jamais été vérifié. Le compte suivant prend alors son identité chez les Stations, avec ce qu'elles en avaient gardé (clés, blocages). La 0.90, elle, ne redonne jamais un numéro. Restez donc le moins longtemps possible en 0.13.5, et n'y effacez aucun compte. La marche entière, sauvegarde comprise : [docs/relais-public-0-90.md](../../docs/relais-public-0-90.md).
+
 ## Réglages
 
 Les variables d'environnement (`docker-compose.yml`) passent avant `config/relay.toml` (modèle : `relay.toml.example`).

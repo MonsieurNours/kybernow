@@ -62,7 +62,8 @@ que la réparation déjà partie satisfait, est ignorée pendant 200 ms.
 Limite : une perte n'est vue qu'à l'arrivée de l'image suivante (numéro
 sauté, ou `Lost` qui part au paquet suivant). Sur un écran immobile, la
 dernière image perdue attend la prochaine image de la Station ; celle du Mac
-redonne la dernière pendant 3 s (Mac 0097), la perte se voit donc en 100 ms.
+redonne la dernière une dizaine de fois en 1,7 s (Mac 0097), la perte se voit
+donc en 100 ms, 0,6 s au plus pendant une frappe.
 
 ## Encodeurs
 

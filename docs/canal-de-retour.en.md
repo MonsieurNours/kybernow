@@ -87,7 +87,23 @@ Orders of magnitude, clean network (`p` = 0.5 %): 1 repair symbol for a one-symb
 
 Safe fallback: before the first second of reports, or after a second without one, the Station goes back to the former 30 % and at least 2.
 
-**Within the video bitrate's budget.** A profile's bitrate is already computed to leave 30 % for repair ([profil-auto.en.md](profil-auto.en.md): "less error correction (30 %)"). While repair stays under those 30 %, the encoder keeps the target bitrate and the network carries less than before. When it goes over 30 % (a network losing a lot), the app lowers the bitrate it asks for to `target × 1.3 / (1 + r)` (`r` = the beat's `repair_ratio_pm`): picture and repair together never exceed what the session sent before. Reason shown in Statistics: "lowered" (automatic bitrate).
+**Within the video bitrate's budget.** A profile's bitrate is already computed to leave 30 % for repair ([profil-auto.en.md](profil-auto.en.md): "less error correction (30 %)"). While repair stays under those 30 %, the encoder keeps the target bitrate and the network carries less than before. When it goes over 30 % (a network losing a lot), the app lowers the bitrate it asks for to `target × 1.3 / (1 + r)`: picture and repair together don't exceed what the session sent before. Reason shown in Statistics: "lowered" (automatic bitrate).
+
+`r` is the smaller of the two shares the Station reports (`adaptive::RepairShare`):
+
+- **sent** (`repair_ratio_pm`), relative to the picture's weight. It soars when the picture weighs next to nothing: a menu picture fits in 300 bytes, its only repair datagram takes 1,200, that is 390 % on a perfect cable, for 0.6 Mbit/s;
+- **aimed at** for an ordinary picture (`repair_pm`), which only depends on losses and never exceeds 50 %.
+
+Repair therefore never takes more than 13 % off the bitrate. It takes it at once and gives it back 5 points per second, without a round trip at each loss.
+
+**Session of 29/12/2026** (television, HEVC 4K, home network, four losses in 95 s), bitrate asked for out of 60 Mbit/s, replayed second by second from the app's log:
+
+| | Before | After, at worst |
+|---|---|---|
+| Lowest | 15 Mbit/s | 52 Mbit/s |
+| Largest jump from one second to the next | 45 Mbit/s | 8 Mbit/s |
+
+"At worst" takes every share under 100 % for a real loss. The log only had the share sent.
 
 ### Sound: the previous packet in the same datagram
 
