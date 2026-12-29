@@ -1,0 +1,82 @@
+{
+ "coupe-2": [
+  "cristal-coupe-403",
+  0,
+  1.6
+ ],
+ "bord": [
+  "verre-bord-302",
+  0.9,
+  2.0
+ ],
+ "souffle": [
+  "souffle-409",
+  2.75,
+  2.2
+ ],
+ "glisse": [
+  "platre-glisse-307",
+  1.8,
+  0.7
+ ],
+ "pose-1": [
+  "platre-pose-202",
+  4.86,
+  0.3
+ ],
+ "pose-2": [
+  "platre-pose-202",
+  0.11,
+  0.3
+ ],
+ "paume-1": [
+  "platre-paume-309",
+  4.71,
+  0.3
+ ],
+ "paume-2": [
+  "platre-paume-309",
+  5.45,
+  0.3
+ ],
+ "interrupteur-1": [
+  "interrupteur-312",
+  4.35,
+  0.2
+ ],
+ "cle-1": [
+  "cle-laiton-313",
+  0.09,
+  0.12
+ ],
+ "cle-2": [
+  "cle-laiton-313",
+  1.86,
+  0.1
+ ],
+ "laiton": [
+  "laiton-coupe-405",
+  0.05,
+  1.2
+ ],
+ "toc-bois-1": [
+  "bois-toc-314",
+  0.94,
+  0.3
+ ],
+ "toc-bois-2": [
+  "bois-toc-314",
+  2.26,
+  0.3
+ ],
+ "cran-bois": [
+  "bois-cran-411",
+  5.48,
+  0.12
+ ],
+ "clap-bois": [
+  "bois-clap-315",
+  1.61,
+  0.3
+ ]
+}

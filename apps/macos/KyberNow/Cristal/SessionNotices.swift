@@ -40,7 +40,11 @@ extension SessionController {
         // La carte du prêt passe devant : les autres avis attendent.
         guard phase == .streaming, shortcuts == nil, lendShown == nil else { return nil }
         if let copied, copied == t("share.linkCopied") { return NoticeFacts(id: "copied", icon: .ok, text: copied) }
+        // Quelqu'un attend une réponse : avant la question de la fenêtre, elle-même avant les rappels.
+        if case .request? = hint, let hint { return facts(hint) }
+        if let ask = followNotice(.question) { return ask }
         if let hint { return facts(hint) }
+        if let offer = followNotice(.offer) { return offer }
         if pyrowaveBanner {
             if autoNetworkBanner {
                 return NoticeFacts(id: "auto", icon: .sessionStats, title: AutoText.otherNetwork, text: AutoText.otherNetworkText,
@@ -97,9 +101,16 @@ struct SessionNotices: View {
                             session.hintRect = r
                             session.screenOfferRect = r
                             session.pyrowaveBannerRect = r
+                            session.followRect = r
                         }
                 }
                 .id(n.id)
+                // À la manette, la barre ouverte, la question se choisit d'abord.
+                .environment(\.knDeckLayer, n.id == "follow.question" ? 2 : 0)
+                .onAppear {
+                    // Revenue après une autre : de nouveau une demi-seconde.
+                    if n.id.hasPrefix("follow.") { session.followGate.show([]); session.followGate.show([n.id]) }
+                }
             }
         }
         .padding(.top, session.barVisible && session.barAnchor == nil ? 72 : 14)

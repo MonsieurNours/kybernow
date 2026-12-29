@@ -77,8 +77,7 @@ fi
 # Lanceur, fiche AppStream, icônes, licences (les mêmes que le Flatpak).
 install -Dm644 "$HERE/flatpak/fr.leslignesclaires.kybernow.desktop" "$STAGE/usr/share/applications/fr.leslignesclaires.kybernow.desktop"
 install -Dm644 "$HERE/flatpak/fr.leslignesclaires.kybernow.metainfo.xml" "$STAGE/usr/share/metainfo/fr.leslignesclaires.kybernow.metainfo.xml"
-install -Dm644 "$ROOT/brand/v2/app-icon/kybernow-link-1024.svg" "$STAGE/usr/share/icons/hicolor/scalable/apps/fr.leslignesclaires.kybernow.svg"
-install -Dm644 "$HERE/flatpak/icon-256.png" "$STAGE/usr/share/icons/hicolor/256x256/apps/fr.leslignesclaires.kybernow.png"
+"$HERE/scripts/icones.sh" "$STAGE/usr/share/icons"
 install -Dm644 "$ROOT/third_party/kyber-desktop/COPYING.AGPLv3" "$STAGE/usr/share/doc/kybernow-link/COPYING.AGPLv3"
 install -Dm644 "$HERE/flatpak/LICENSES.md" "$STAGE/usr/share/doc/kybernow-link/LICENSES.md"
 cat > "$STAGE/usr/share/doc/kybernow-link/copyright" <<EOF
@@ -108,7 +107,7 @@ Priority: optional
 Architecture: $DEB_ARCH
 Installed-Size: $SIZE_KB
 Depends: $DEPENDS
-Recommends: pipewire, bluez${PYROWAVE_LIB:+, libvulkan1, mesa-vulkan-drivers}
+Recommends: pipewire, bluez, fonts-droid-fallback${PYROWAVE_LIB:+, libvulkan1, mesa-vulkan-drivers}
 Maintainer: $MAINTAINER
 Homepage: https://www.kybernow.app
 Description: KyberNow Link, votre ordinateur sur tous vos appareils

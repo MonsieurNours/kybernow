@@ -38,6 +38,7 @@ mod session;
 mod system;
 mod titles;
 mod theme;
+mod tray;
 mod video;
 
 use std::collections::HashMap;
@@ -105,7 +106,14 @@ pub enum Event {
     /// Prêt de l'ordinateur, ami : le prêt accordé, ou le texte du refus.
     Borrowed { source: crate::app::BorrowSource, result: Result<Box<lend::Loan>, String> },
     /// Prêt de l'ordinateur, ami : l'état de l'ordinateur emprunté `id`.
-    LendStatus { id: String, live: crate::app::LendLive },
+    /// `refused` : le mot de passe que la Station refuse.
+    LendStatus { id: String, live: crate::app::LendLive, refused: Option<String> },
+    /// L'emprunt coupé de cette session : le prêt a fini.
+    LoanOver(SessionId),
+    /// « Avec un compte d'ami » : l'empreinte que présente la Station (`None` : pas de réponse).
+    FriendProbed { address: String, port: u16, fingerprint: Option<String> },
+    /// La vue du prêt, relue hors session.
+    LendSeen { host: String, asked: u32, view: crate::app::LendHostView },
     /// « Avec un compte d'ami » : l'ordinateur vérifié (à garder, son état, le mot de passe donné), ou le refus.
     FriendAdded(Result<Box<(crate::model::Borrowed, crate::app::LendLive, String)>, String>),
     /// Prêt de l'ordinateur, hôte : la vue du prêt après une demande à Admin (en session, sur l'accueil), ou le refus.
@@ -135,7 +143,7 @@ pub enum Event {
     Probed { address: String, port: u16, fingerprint: Result<String, String> },
     PairAsked { name: String },
     PairAccepted(crate::model::Host),
-    PairFailed(String),
+    PairFailed(crate::app::PairEnd),
     /// Invitations : la réponse au mot de passe (numéro de l'essai) : l'ordinateur à garder, ou le texte du refus
     /// (`InviteError::text`).
     Invited { attempt: u32, result: Result<crate::model::Host, String> },
@@ -914,6 +922,8 @@ pub fn run(args: &[String]) {
     sdl::hint("SDL_RENDER_SCALE_QUALITY", "1");
     sdl::hint("SDL_MOUSE_FOCUS_CLICKTHROUGH", "1");
     sdl::hint("SDL_GRAB_KEYBOARD", "1");
+    // Fermer la dernière fenêtre ne quitte pas d'office : l'icône près de l'horloge garde l'app.
+    sdl::hint("SDL_QUIT_ON_LAST_WINDOW_CLOSE", "0");
     // Plusieurs fenêtres plein écran (multi-écrans, plusieurs ordinateurs) : le clavier passe de l'une à l'autre sans que SDL les réduise.
     sdl::hint("SDL_VIDEO_MINIMIZE_ON_FOCUS_LOSS", "0");
     sdl::hint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "0");
@@ -1122,9 +1132,11 @@ pub fn run(args: &[String]) {
     let mut dirty = true;
     let mut present = true;
     let mut quit = false;
+    // L'icône près de l'horloge, au bureau seulement : KyberNow Link OS et une console n'ont pas de barre à elles.
     theme::start();
     let still = system::reduce_motion();
     desk_wishes(&mut app, still);
+    let mut icon = (app.layout == Layout::Desktop && !app.is_os()).then(|| tray::Tray::start(&app));
     // Ce que les écrans de la 0.90 ont demandé au tour d'avant.
     let mut asked: Vec<Action> = Vec::new();
 
@@ -1207,15 +1219,37 @@ pub fn run(args: &[String]) {
         if desk_wishes(&mut app, still) {
             dirty = true;
         }
+        // Le menu de l'icône : ce qu'on y choisit se fait comme dans la fenêtre, qui s'ouvre quand il le faut.
+        for a in icon.as_mut().map(|i| i.step(&app)).unwrap_or_default() {
+            if crate::tray::opens(&a) && app.sessions.is_empty() { show_app(&mut wins) }
+            match a {
+                crate::tray::Act::Quit => (quit, dirty) = (true, true),
+                crate::tray::Act::Show(id) => show_session(&mut app, &lives, &wins, id),
+                a => actions.extend(crate::tray::obey(&mut app, &a)),
+            }
+            dirty = true;
+        }
         for a in actions.drain(..) {
+            // Fermer la fenêtre n'arrête pas l'app quand son icône est là : elle le dit une fois.
+            if matches!(a, Action::Quit) && icon.as_ref().is_some_and(tray::Tray::alive) {
+                for s in &app.sessions { asked.push(Action::Disconnect(s.id)) }
+                unsafe { sdl::SDL_HideWindow(wins.app().window) };
+                if !app.store.app.closed_once {
+                    app.store.app.closed_once = true;
+                    app.store.save();
+                    let (title, text) = crate::tray::first_close();
+                    tray::notify(title, text);
+                }
+                continue;
+            }
             if let Some(a) = route_ps(a, &mut ps, &mut app, &mut pads, &mut wins) {
                 perform(a, &mut app, &mut pads, &mut lives, &mut wins, &tx, &mut pairing, &mut quit);
             }
             dirty = true;
         }
 
-        // Lancement fini : l'accueil.
-        if app.screen == Screen::Launch && app.os_loading.is_none() && app.launched.elapsed().as_secs_f32() >= if app.reduce_motion { ui::LAUNCH_REDUCED } else { ui::LAUNCH } {
+        // Rien à attendre : l'accueil, dès la première image (la 0.90 n'a plus d'animation de lancement).
+        if app.screen == Screen::Launch && app.os_loading.is_none() {
             app.launch_done();
             dirty = true;
             if let Some(dev) = chime.take() {
@@ -1336,8 +1370,7 @@ pub fn run(args: &[String]) {
                     }
                     // Les ordinateurs empruntés : leur état (« Disponible », « Occupé »…), avec le mot de passe connu.
                     for b in &app.store.borrowed {
-                        let password = if b.remember { b.password.clone() } else { app.lend_passwords.get(&b.id).cloned().unwrap_or_default() };
-                        if !password.is_empty() && !(app.borrow.busy && app.borrow.id == b.id) {
+                        if let Some(password) = app.lend_password(b).filter(|_| !(app.borrow.busy && app.borrow.id == b.id)) {
                             jobs::lend_poll(b.clone(), password, tx.clone());
                         }
                     }
@@ -1593,6 +1626,9 @@ pub fn run(args: &[String]) {
     if let Some(path) = app.journal.as_ref().and_then(|s| s.temporary()) {
         crate::journal::discard(path);
     }
+    if icon.is_some() {
+        tray::unsay();
+    }
     app.store.save();
     unsafe { sdl::SDL_Quit() };
     log::info!("{}", log_file::STOPPED);
@@ -1739,7 +1775,10 @@ fn front_event(ev: &sdl::SDL_Event, app: &mut App, lives: &Lives, wins: &mut Win
     let kind = ev.kind();
     let input = matches!(kind, sdl::SDL_KEYDOWN | sdl::SDL_KEYUP | sdl::SDL_TEXTINPUT | sdl::SDL_MOUSEMOTION | sdl::SDL_MOUSEBUTTONDOWN | sdl::SDL_MOUSEBUTTONUP | sdl::SDL_MOUSEWHEEL);
     let release = kind == sdl::SDL_CONTROLLERBUTTONUP && ev.pad().1 == 0;
-    if !input && !release && kind != sdl::SDL_WINDOWEVENT || crate::crystal::covered(app) {
+    // Le clic pris pour une commande : son relâchement n'appuie sur rien.
+    if kind == sdl::SDL_MOUSEBUTTONUP && std::mem::take(&mut app.ps.released) { return true }
+    let press = matches!(kind, sdl::SDL_KEYDOWN | sdl::SDL_MOUSEBUTTONDOWN);
+    if !input && !release && kind != sdl::SDL_WINDOWEVENT || crate::crystal::covered(app) || press && crate::crystal_ps::takes_input(app) {
         return false;
     }
     let wi = if release { app.active_id().and_then(|id| wins.main_of(id)).unwrap_or(0) } else if wins.list.len() == 1 { 0 } else { match wins.index_of(ev.window_id()) { Some(i) => i, None => return false } };
@@ -1787,7 +1826,7 @@ fn front_step(app: &mut App, wins: &mut Wins, dirty: &mut bool) -> Vec<Action> {
         let shows = match &w.front {
             Some(f) => f.shows(app, s),
             None => crate::crystal::owns(app, s),
-        } && (s.is_some() || app.sessions.is_empty() || app.screen == Screen::Home);
+        } && (s.is_some() || app.sessions.is_empty() || app.screen == Screen::Home || crate::crystal_steps::page(app).is_some());
         if !shows {
             if let Some(f) = w.front.as_mut().filter(|f| f.on) {
                 f.rest();
@@ -3280,7 +3319,6 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
                 entry.own_device = own_device;
                 entry.share = share;
                 entry.lend = lend;
-                entry.lend_view = lend_view;
                 entry.pads_unavailable = gamepads == Some(false);
                 entry.hdr = hdr;
                 // Le réveil a marché : l'ordinateur répond.
@@ -3288,6 +3326,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
                     app.waking = None;
                 }
             }
+            if online { app.lend_polled(&id, lend, lend_view) }
             app.station_progress(&id);
             // « Partager » attendait cette réponse : le partage s'ouvre, ou le panneau dit pourquoi il ne le peut pas.
             actions.extend(app.share_known(&id));
@@ -3349,8 +3388,10 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
             // Gardé, choisi, l'accueil ; sans compte, le bandeau du compte sous ses boutons (`App::paired`).
             app.paired(host);
             app.store.save();
+            // Le premier réglage d'un boîtier finit avec son premier ordinateur.
+            if app.setup.active { actions.extend(app.finish_setup()) }
         }
-        Event::PairFailed(msg) => app.add.message = Some(msg),
+        Event::PairFailed(end) => app.pair_failed(end),
         Event::Session(id, e) => session_event(id, e, app, pads, lives, wins, actions),
         // KyberNow Share, invité : un ordinateur a pris le code. La session s'ouvre si la recherche est encore celle
         // de l'écran ; sinon (retour, autre recherche) l'invité repart de la Station tout de suite.
@@ -3416,11 +3457,12 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
                 connect_borrower(app, lives, wins, tx, *loan, source);
             }
             Ok(loan) => jobs::borrow_leave(*loan),
-            Err(e) => app.borrow_failed(&source, e),
+            Err(e) => actions.extend(app.borrow_failed(&source, e)),
         },
-        Event::LendStatus { id, live } => {
-            app.lend_live.insert(id, live);
-        }
+        Event::LendStatus { id, live, refused } => app.borrowed_seen(&id, live, refused),
+        Event::LoanOver(session) => app.loan_over(session),
+        Event::FriendProbed { address, port, fingerprint } => app.friend_probed(address, port, fingerprint),
+        Event::LendSeen { host, asked, view } => app.lend_seen(&host, asked, view),
         Event::FriendAdded(result) => match result {
             Ok(b) => {
                 let (b, live, password) = *b;
@@ -3659,6 +3701,8 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
             if finished {
                 // Un emprunt rendu : « Vous avez rendu l'ordinateur. », en avis sur l'accueil qui revient.
                 let said = s.borrow.as_ref().and_then(|b| b.end_text.clone());
+                // L'hôte n'a plus la main : un prêt commence peut-être, l'accueil le dira.
+                actions.extend(app.lend_after(id));
                 // Fin sans erreur : la session sort de la liste, sa fenêtre se ferme ; la dernière ramène l'accueil.
                 app.close_session(id);
                 if app.sessions.is_empty() {
@@ -3943,6 +3987,12 @@ fn session_mode_of(app: &mut App, wins: &Wins, l: &Live, h: &crate::model::Host)
 
 /// La fenêtre de cette session passe devant et la session devient l'active (« Afficher », « Se connecter »
 /// sur un ordinateur déjà en session, « Ordinateur suivant »).
+/// La fenêtre de l'app revient, devant.
+fn show_app(wins: &mut Wins) {
+    unsafe { sdl::SDL_ShowWindow(wins.app().window) };
+    sdl::raise(wins.app().window);
+}
+
 fn show_session(app: &mut App, lives: &Lives, wins: &Wins, id: SessionId) {
     focus::activate(app, lives, id);
     if let Some(i) = wins.main_of(id) {
@@ -4309,6 +4359,12 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
             jobs::pair(vec![t], app.add.code.clone(), device_info(app), cancel.clone(), tx.clone());
             pairing.push(cancel);
         }
+        Action::PasteLink => if let Some(t) = sdl::clipboard() { (app.add.link, app.add.message) = (t.trim().to_string(), None) },
+        // Un lien collé : celui d'Admin, d'un partage ou d'une invitation.
+        Action::PastedLink(text) => match link::parse(&text) {
+            Some(l) => { let _ = tx.send(Event::Link(l)); }
+            None => app.add.message = Some(kybernow_ui::textes::tx("link.start.scan.thisLinkIsntCompleteCopy").into()),
+        },
         Action::StopPairing => {
             for c in pairing.drain(..) {
                 c.store(true, Ordering::Relaxed);
@@ -4439,6 +4495,18 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         Action::LendHome { host, op } => {
             if let Some(h) = app.store.host(&host).cloned() {
                 jobs::lend_home(h, op, tx.clone());
+            }
+        }
+        Action::LendLook(id) => {
+            if let Some(h) = app.store.host(&id).cloned() { jobs::lend_look(h, app.lend_asked, tx.clone()) }
+        }
+        Action::LendAfter { host, expected } => {
+            if let Some(h) = app.store.host(&host).cloned() { jobs::lend_after(h, app.lend_asked, expected, tx.clone()) }
+        }
+        Action::FriendProbe { address, port } => jobs::friend_probe(address, port, tx.clone()),
+        Action::LoanCheck { session, borrowed } => {
+            if let Some(b) = app.store.borrowed(&borrowed).cloned() && let Some(password) = app.lend_password(&b) {
+                jobs::loan_check(session, b, password, tx.clone());
             }
         }
         Action::TextInput => unsafe { sdl::SDL_StartTextInput() },

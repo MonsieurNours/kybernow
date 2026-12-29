@@ -56,7 +56,8 @@ struct KNDimmedPicture: View {
             if let shown { Image(decorative: shown, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill) } else { KN.color(0x10151C) }
         }
         .task(id: Key(image: ObjectIdentifier(image), gray: dim?.gray, brightness: dim?.brightness)) {
-            guard let dim else { return }
+            // Montrée telle quelle, elle attend sa version ternie : rien ne clignote quand l'ordinateur s'éteint.
+            guard let dim else { return last = (image, image) }
             let image = image
             let made = await Task.detached(priority: .userInitiated) { KNPicture.dimmed(image, gray: dim.gray, brightness: dim.brightness) }.value
             last = (image, made)
