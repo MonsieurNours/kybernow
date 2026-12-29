@@ -66,6 +66,10 @@ body {
 .room .state .kn-second {
   margin-left: 4px;
 }
+/* Étroite, cette ligne peut passer dessous : sans retrait. */
+.room:not(.wide) .state .kn-second {
+  margin-left: 0;
+}
 .room h1 {
   margin: 10px 0 12px -0.03em;
   font-size: 50px;

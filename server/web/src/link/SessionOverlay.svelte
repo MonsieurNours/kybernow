@@ -9,11 +9,11 @@
   import { Button, Dot } from '$cristal'
   import { StepList, Steps, type Stage } from '$cristal/steps'
   import { hhmm } from '../lib/format'
-  import { i18n, t } from '../lib/i18n/index.svelte'
+  import { t } from '../lib/i18n/index.svelte'
   import { step } from './dive.svelte'
   import type { LiveSession } from './livesession.svelte'
   import { tName } from './names'
-  import { canReopen, START } from './screen.svelte'
+  import ScreenAgain from './ScreenAgain.svelte'
 
   let { s }: { s: LiveSession } = $props()
 
@@ -36,15 +36,15 @@
 
 {#if s.phase === 'ended'}
   <main class="col steps-col" role="status">
+    <!-- Un onglet par ordinateur : lequel vient de finir. Sans voyant : la page ne sait plus s'il est en ligne. -->
+    {#if screen}<p class="state"><b>{s.hostname}</b></p>{/if}
     <h1 class="ask">{s.wasLive || borrowing?.over || screen?.over ? t('session.start.ended') : t('session.start.failed')}</h1>
     <p class="kn-second">{s.error}</p>
     {#if s.errorDetail}<p class="kn-second">{t('session.error.details')}{' '}<code>{s.errorDetail}</code></p>{/if}
     {#if borrowing && !borrowing.over}<p class="kn-second">{t('lend.friend.comeBackHint')}</p>{/if}
     <div class="acts">
       {#if screen?.over}
-        <!-- La session du compte est finie : la clé de nouveau, si elle peut encore ouvrir ; sinon « Vos ordinateurs ». -->
-        {#if canReopen(screen.over.code)}<Button kind="primary" size="large" href={`${START}?lang=${i18n.lang}`}>{t('cristal.fromRelay.useKey')}</Button>{/if}
-        {#if screen.over.again}<Button size="large" href={screen.over.again} rel="noreferrer">{t('cristal.fromRelay.computers')}</Button>{/if}
+        <ScreenAgain end={screen.over} />
       {:else if screen}
         {#if !s.guest}<Button kind="primary" size="large" onclick={() => s.reconnect()}>{t('session.start.reconnect')}</Button>{/if}
         <Button kind={s.guest ? 'primary' : 'outline'} size="large" onclick={() => s.quit()}>{t('session.start.home')}</Button>
@@ -69,7 +69,7 @@
     <p class="kn-second">{who.lent ? t('cristal.fromRelay.lentText') : t('cristal.fromRelay.busyText', { name: who.name })}</p>
     <div class="acts">
       {#if !who.lent}<Button size="large" onclick={() => screen.replace()}>{t('cristal.fromRelay.openAnyway')}</Button>{/if}
-      {#if screen.canWatch}<Button size="large" onclick={() => screen.watchInstead()}>{t('cristal.fromRelay.watch')}</Button>{/if}
+      {#if screen.canWatch}<Button kind={who.lent ? 'primary' : 'outline'} size="large" onclick={() => screen.watchInstead()}>{t('cristal.fromRelay.watch')}</Button>{/if}
       <Button kind="bare" size="large" onclick={() => s.quit()}>{t('session.start.cancel')}</Button>
     </div>
   </main>

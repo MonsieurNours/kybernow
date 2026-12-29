@@ -6,8 +6,9 @@
 <script lang="ts">
   import { Button, Dot } from '$cristal'
   import { hhmm } from '../lib/format'
-  import { i18n, t } from '../lib/i18n/index.svelte'
-  import { canReopen, START, type ScreenEnd, type ScreenInfo } from './screen.svelte'
+  import { t } from '../lib/i18n/index.svelte'
+  import ScreenAgain from './ScreenAgain.svelte'
+  import type { ScreenEnd, ScreenInfo } from './screen.svelte'
 
   let {
     info,
@@ -29,6 +30,9 @@
 
   const can = (right: string) => !!info?.rights.includes(right)
   const who = $derived(info?.occupant ?? null)
+  /** Prêté : le bureau ne s'ouvre pas d'ici ; « Regarder » devient la première chose à faire. */
+  const lent = $derived(can('session') && !!who?.lent)
+  const note = $derived(lent ? 'lentText' : !can('session') && !can('view') && !info?.share_open ? 'noShare' : 'nothingKept')
 </script>
 
 {#if end}
@@ -36,8 +40,7 @@
     <h1 class="ask">{t('session.start.ended')}</h1>
     <p class="kn-second">{text}</p>
     <div class="acts">
-      {#if canReopen(end.code)}<Button kind="primary" size="large" href={`${START}?lang=${i18n.lang}`}>{t('cristal.fromRelay.useKey')}</Button>{/if}
-      {#if end.again}<Button size="large" href={end.again} rel="noreferrer">{t('cristal.fromRelay.computers')}</Button>{/if}
+      <ScreenAgain {end} />
     </div>
   </main>
 {:else if info}
@@ -49,10 +52,10 @@
       {#if info.person}<span class="kn-second">{t('cristal.fromRelay.as', { person: info.person })}</span>{/if}
     </p>
     <h1>{(info.computer ?? t('web.app.thisComputer')).replace(/([._])/g, '$1\u200b')}</h1>
-    {#if text}<p class="kn-error" role="alert">{text}</p>{:else}<p class="kn-second">{t(!can('session') && !can('view') && !info.share_open ? 'cristal.fromRelay.noShare' : 'cristal.fromRelay.nothingKept')}</p>{/if}
+    {#if text}<p class="kn-error" role="alert">{text}</p>{:else}<p class="kn-second">{t(`cristal.fromRelay.${note}`)}</p>{/if}
     <div class="acts">
-      {#if can('session')}<Button kind="primary" size="large" disabled={busy || !!who?.lent} onclick={() => onopen('desk')}>{t('cristal.fromRelay.open')}</Button>{/if}
-      {#if can('session') || can('view')}<Button kind={can('session') ? 'outline' : 'primary'} size="large" disabled={busy} onclick={() => onopen('watch')}>{t('cristal.fromRelay.watch')}</Button>
+      {#if can('session') && !lent}<Button kind="primary" size="large" disabled={busy} onclick={() => onopen('desk')}>{t('cristal.fromRelay.open')}</Button>{/if}
+      {#if can('session') || can('view')}<Button kind={can('session') && !lent ? 'outline' : 'primary'} size="large" disabled={busy} onclick={() => onopen('watch')}>{t('cristal.fromRelay.watch')}</Button>
       {:else if can('share')}<Button kind="primary" size="large" disabled={busy || !info.share_open} onclick={() => onopen('join')}>{t('cristal.fromRelay.join')}</Button>{/if}
     </div>
   </main>
