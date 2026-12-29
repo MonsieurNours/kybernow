@@ -4,7 +4,7 @@
 
 Quand l'image arrive plus petite que l'écran ou la fenêtre, KyberNow Link l'agrandit à ses pixels, puis la rend plus nette. Pour un ordinateur comme pour une console PlayStation.
 
-Quand cela sert avec un ordinateur : « Définition » « Sur mesure », ou « Au plus 4K » sur un écran 6K ; image allégée quand le réseau ralentit ; définition ramenée en PyroWave ; invité, spectateur ou ami devant un écran plus grand que celui de l'hôte.
+Quand cela sert avec un ordinateur : « Définition » « Sur mesure », ou « Au plus 4K » sur un écran 6K ; image allégée quand le réseau ralentit ; définition ramenée en PyroWave.
 
 La règle est dans le cœur (`apps/core/src/upscale.rs`), la même pour toutes les apps. L'app dit la taille de chaque image et ce que le dessin a coûté ; elle ne décide de rien.
 
@@ -39,7 +39,7 @@ Deux réglages, propres à l'appareil et gardés par ordinateur : « Agrandir l'
 
 ## Comment, sur Mac, iPhone, iPad et Apple TV
 
-`apps/macos/KyberKit/Upscaler.swift`, trois passes dans la commande de l'image : couleurs à la taille reçue, MetalFX « spatial » jusqu'à la taille affichée, puis netteté (RCAS de FidelityFX, licence MIT). HDR compris : en PQ, MetalFX travaille en mode perceptuel ; en lumière linéaire, en mode HDR. Sur l'Apple TV, à partir de tvOS 27.2, et en SDR seulement : en HDR, la couche vidéo du système agrandit elle-même.
+`apps/macos/KyberKit/Upscaler.swift`, trois passes dans la commande de l'image : couleurs à la taille reçue, MetalFX « spatial » jusqu'à la taille affichée, puis netteté (RCAS de FidelityFX, licence MIT). HDR compris : en PQ, MetalFX travaille en mode perceptuel ; en lumière linéaire, en mode HDR. L'image agrandie est gardée tant que la vidéo ne change pas : une barre qui s'anime sur une image immobile ne refait que la dernière passe. Sur l'Apple TV, à partir de tvOS 27.2, et en SDR seulement : en HDR, la couche vidéo du système agrandit elle-même.
 
 La super-résolution de VideoToolbox a été écartée : sa version « à faible latence » refuse plus de 1280 pixels de côté, et l'autre prend 413 ms par image en 1080p.
 
@@ -88,7 +88,7 @@ Rust, un `Upscale` par session :
 |---|---|
 | Au début, et à chaque changement, profil compris | `set(upscale::on(choix, profil, base), netteté)` ; `choix` vaut `None` tant que la personne n'a rien touché |
 | Avant de dessiner chaque image | `picture(écran, maintenant, reçue, affichée)` : `Plain`, `Wait(secondes)` ou `Sharp(netteté)` |
-| L'image agrandie est dessinée | `drawn(maintenant, ms)` ; vrai : montrer `State::cut_notice` |
+| Une image vient d'être agrandie | `drawn(maintenant, ms)`, sans la barre ni les panneaux : ne rien dire tant qu'ils sont ouverts ; vrai : montrer `State::cut_notice` |
 | L'aide sous le réglage | `state(écran).text(langue, fenêtre)` |
 | La puce graphique ne sait pas faire | `unavailable()` |
 | Avant la session, dans les réglages | `plan(reçue, écran)` |

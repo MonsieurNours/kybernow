@@ -51,6 +51,7 @@ export class SessionIdle {
   tell() {
     this.told = performance.now()
     this.s.heartbeat.idle(this.presence.idle(), this.notice?.id ?? null)
+    this.s.screen?.tell(this.presence.idle(), this.notice?.id ?? null)
   }
 
   /** Ce que répond la Station (`idle` du signe de vie). */
@@ -130,6 +131,7 @@ export class SessionIdle {
     if (!n) return ''
     const params = { minutes: n.minutes, host: this.s.b ? (this.s.borrowing?.host ?? '') : '' }
     if (n.left === null) return t('session.idle.recording', params)
+    if (this.s.screen) return t('cristal.fromRelay.idle', params)
     if (this.s.b) return t('session.idle.borrower', params)
     return t(this.s.g ? 'session.idle.guest' : 'session.idle.host', params)
   }

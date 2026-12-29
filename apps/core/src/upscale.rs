@@ -189,8 +189,10 @@ impl Upscale {
         Draw::Sharp(sharpness(self.sharpness, ratio(from, to)))
     }
 
-    /// Une image agrandie est dessinée : ce qu'elle a coûté à la puce
-    /// graphique, en tout. Vrai : l'agrandissement vient de se couper, à dire
+    /// Une image vient d'être agrandie : ce que son dessin a coûté à la puce
+    /// graphique, sans la barre ni les panneaux. Une app qui ne sait pas les
+    /// compter à part ne dit rien tant qu'ils sont ouverts, ni quand elle
+    /// redessine une image déjà agrandie. Vrai : l'agrandissement vient de se couper, à dire
     /// une fois ([`State::cut_notice`]).
     pub fn drawn(&mut self, now: f64, ms: f64) -> bool {
         if self.slow.is_some() || !ms.is_finite() || ms <= 0.0 {
@@ -211,7 +213,12 @@ impl Upscale {
         }
         let mut costs = std::mem::take(&mut w.costs);
         w.start = Some(now);
-        // Trop peu d'images, ou une longue pause au milieu : rien à en dire.
+        // Trop peu d'images, ou une longue pause au milieu (une surface ouverte :
+        // l'app ne dit alors rien) : rien à en dire. Après une pause, les
+        // secondes lentes d'avant ne se suivent plus.
+        if time > 2.0 {
+            w.late = 0;
+        }
         if costs.len() < MIN_IMAGES || time > 2.0 {
             return false;
         }
@@ -411,6 +418,13 @@ mod tests {
             said += play(&mut u, f64::from(i) * 3.0 + 2.0, 1.0, 60.0, 2.0);
         }
         assert_eq!(said, 0, "deux secondes lentes, une bonne");
+        // Une surface ouverte entre-temps, l'app ne dit rien : les secondes lentes
+        // d'avant et d'après ne s'ajoutent pas.
+        let mut u = Upscale::new();
+        u.picture(0, 0.0, HD, UHD);
+        for i in 0..5 {
+            assert_eq!(play(&mut u, f64::from(i) * 20.0, 2.5, 60.0, 14.0), 0, "{i}");
+        }
         // Bureau presque immobile, puce au ralenti : pas un jugement.
         assert_eq!(play(&mut u, 100.0, 30.0, 10.0, 20.0), 0);
         assert!(!u.drawn(200.0, f64::NAN) && !u.drawn(200.0, 0.0));

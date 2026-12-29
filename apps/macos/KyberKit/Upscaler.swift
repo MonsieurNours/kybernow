@@ -119,7 +119,9 @@ public final class UpscaleRule: @unchecked Sendable {
         }
     }
 
-    /// Une image agrandie est dessinée, en `ms` de puce graphique.
+    /// Une image vient d'être agrandie, en `ms` de puce graphique, sans la barre
+    /// ni les panneaux : ne rien dire tant qu'une surface est ouverte, ni pour
+    /// une image gardée (`Upscaler.holds`).
     func drawn(ms: Double) {
         if kn_upscale_drawn(rule, CACurrentMediaTime(), ms) {
             KyberLog.video.notice("agrandissement coupé : \(String(format: "%.1f", ms), privacy: .public) ms par image, l'appareil ne suit pas")
@@ -187,6 +189,13 @@ struct UpscalerSharpenUniforms {
     var origin: SIMD2<Int32>
 }
 
+extension VideoRenderer.ColorConversion {
+    /// Les mêmes couleurs à l'écran : l'image déjà convertie reste bonne.
+    func same(as o: Self) -> Bool {
+        matrix == o.matrix && offset == o.offset && mode == o.mode && headroom == o.headroom && white == o.white && peak == o.peak
+    }
+}
+
 #if canImport(MetalFX)
 @available(macOS 13.0, iOS 16.0, tvOS 27.2, *)
 final class Upscaler {
@@ -224,6 +233,37 @@ final class Upscaler {
         }
     }
 
+    // MARK: L'image agrandie, gardée
+    //
+    // Une barre qui s'anime sur une vidéo immobile redessine l'écran sans que
+    // l'image change : les passes 1 et 2 (3 ms en 4K) ne se refont pas. Dans
+    // l'ordre, sur le fil de rendu : `prepare`, puis, si `holds` est faux, les
+    // deux passes et `keep` ; la passe 3 ensuite, dans tous les cas.
+
+    /// L'image que portent les textures et ses couleurs. Elle est tenue : le
+    /// décodeur ne réemploie pas sa mémoire pour une autre tant qu'elle est là.
+    private var held: (image: CVPixelBuffer, color: VideoRenderer.ColorConversion)?
+
+    /// Les textures de `prepare` portent déjà cette image, avec ces couleurs :
+    /// rien à refaire que la passe 3. La même image, c'est le même tampon.
+    func holds(_ image: CVPixelBuffer, color: VideoRenderer.ColorConversion) -> Bool {
+        held.map { $0.image === image && $0.color.same(as: color) } ?? false
+    }
+
+    /// Les passes 1 et 2 de cette image viennent d'entrer dans une commande, qui
+    /// sera envoyée. Sinon, `forget`.
+    func keep(_ image: CVPixelBuffer, color: VideoRenderer.ColorConversion) { held = (image, color) }
+
+    /// La commande n'est pas partie, ou l'agrandissement s'arrête : les textures
+    /// ne valent plus rien, et l'image n'est plus tenue.
+    func forget() { held = nil }
+
+    /// L'image agrandie, sans la netteté ni les bandes noires, à la taille
+    /// affichée ; nil : aucune. Privée, lisible par un nuanceur avec un
+    /// échantillonneur, dans une commande de la même file : le flou d'une
+    /// surface peut la lire. Dans le format et les couleurs de la couche.
+    var enlarged: MTLTexture? { held == nil ? nil : output }
+
     /// Les textures et le scaler pour cette taille (refaits si elle change).
     /// `hdr` : valeurs au-delà de 1 (couche en lumière linéaire).
     func prepare(format: MTLPixelFormat, input inW: Int, _ inH: Int, output outW: Int, _ outH: Int, hdr: Bool) -> Textures? {
@@ -231,6 +271,7 @@ final class Upscaler {
         let wanted = Key(format: format, inW: inW, inH: inH, outW: outW, outH: outH, hdr: hdr)
         if key != wanted || scaler == nil {
             scaler = nil
+            held = nil
             let d = MTLFXSpatialScalerDescriptor()
             d.colorTextureFormat = format
             d.outputTextureFormat = format
