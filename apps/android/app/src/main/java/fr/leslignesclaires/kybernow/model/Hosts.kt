@@ -284,6 +284,8 @@ data class Host(
      * pastille est celle du compte).
      */
     val account: HostAccount? = null,
+    /** La teinte de son bloc : `spectre` (d'office, nul) ou `glacier` ; propre à cet appareil. */
+    val tint: String? = null,
 ) {
     /** L'ordinateur n'est à l'accueil que par un compte : il en part avec le compte (« Se déconnecter », code 70, 71). */
     val fromAccount: Boolean get() = account != null && user.isEmpty()
@@ -316,6 +318,7 @@ data class Host(
         .put("relay", relay?.json() ?: JSONObject.NULL).put("gamepads", gamepads)
         .put("pyrowave", pyrowave ?: JSONObject.NULL)
         .put("account", account?.json() ?: JSONObject.NULL)
+        .put("tint", tint ?: JSONObject.NULL)
 
     companion object {
         private fun JSONObject.str(key: String): String? = if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
@@ -340,6 +343,7 @@ data class Host(
             gamepads = o.optBoolean("gamepads", true),
             pyrowave = if (o.has("pyrowave") && !o.isNull("pyrowave")) o.optBoolean("pyrowave") else null,
             account = HostAccount.parse(o.optJSONObject("account")),
+            tint = o.str("tint"),
         )
     }
 }

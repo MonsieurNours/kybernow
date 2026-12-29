@@ -1,0 +1,289 @@
+package fr.leslignesclaires.kybernow.session
+
+import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.os.Build
+import android.widget.FrameLayout
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import fr.leslignesclaires.kybernow.KyberNowApp
+import fr.leslignesclaires.kybernow.block.BlockPlace
+import fr.leslignesclaires.kybernow.block.CrystalBlockView
+import fr.leslignesclaires.kybernow.block.CrystalSteps
+import fr.leslignesclaires.kybernow.core.FormFactor
+import fr.leslignesclaires.kybernow.ui.AppFrame
+import fr.leslignesclaires.kybernow.ui.KnTokens
+import fr.leslignesclaires.kybernow.ui.connection.Connecting
+import fr.leslignesclaires.kybernow.ui.connection.ConnectionScreen
+import fr.leslignesclaires.kybernow.ui.connection.Problem
+import fr.leslignesclaires.kybernow.ui.connection.ProblemPage
+import fr.leslignesclaires.kybernow.ui.cristal.Appearance
+import fr.leslignesclaires.kybernow.ui.cristal.Cristal
+import fr.leslignesclaires.kybernow.ui.cristal.Form
+import fr.leslignesclaires.kybernow.ui.cristal.JourneyBlock
+import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
+import fr.leslignesclaires.kybernow.ui.cristal.Tinted
+import fr.leslignesclaires.kybernow.ui.cristal.block
+import fr.leslignesclaires.kybernow.ui.cristal.blockPlace
+import fr.leslignesclaires.kybernow.ui.cristal.liveBlock
+
+/**
+ * Ce que l'accueil laisse à la session, en mémoire : la place de son bloc (en dp de l'écran), sa teinte, sa dernière
+ * image, et le haut du nom. La session reprend au même endroit : on ne voit pas l'une céder à l'autre.
+ */
+class Handover(val place: BlockPlace, val tint: KnTokens.Tint, val picture: Bitmap?, val console: Boolean, val nameTop: Float, val nameStart: Float = 0f)
+
+/** D'une activité à l'autre sans l'animation du système : c'est le bloc qui fait le passage. */
+fun Activity.noTransition() {
+    if (Build.VERSION.SDK_INT >= 34) {
+        overrideActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        overrideActivityTransition(Activity.OVERRIDE_TRANSITION_OPEN, 0, 0)
+    } else @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+}
+
+object Handovers {
+    var toSession: Handover? = null
+        private set
+    /** Au retour : l'ordinateur, sa nouvelle image, et si le trait doit encore s'éteindre. */
+    var toHome: Return? = null
+        private set
+
+    /** Ce que l'accueil doit faire en plus : le mot de passe à redonner, l'empreinte à comparer, l'ordinateur à réveiller, un code à taper, recommencer, ou le journal à envoyer (à la télé, son QR code). */
+    enum class Then { NOTHING, ACCOUNT, PASSWORD, REINSTALLED, WAKE, JOIN, AGAIN, JOURNAL }
+    class Return(val host: String, val picture: Bitmap?, val then: Then = Then.NOTHING)
+
+    fun leave(h: Handover?) { toSession = h }
+    fun take() = toSession.also { toSession = null }
+    fun back(r: Return?) { toHome = r }
+    fun takeBack() = toHome.also { toHome = null }
+}
+
+/**
+ * L'avant et l'après d'une session, par-dessus la vidéo : les étapes de la connexion, l'entrée dans l'image, un échec, le
+ * retour. Pendant la session, il n'en reste rien : ni vue, ni surface (docs/plongee.md, « Mode d'emploi »).
+ *
+ * L'activité naît transparente au-dessus de l'accueil et y dessine le même bloc au même endroit ; elle ne se montre
+ * qu'une fois ce bloc dessiné, puis devient opaque, et l'accueil s'arrête.
+ */
+class SessionStage(private val activity: Activity, private val root: FrameLayout, private val name: String, private val detail: String, private val first: String, route: CrystalSteps.Route, private val cancel: () -> Unit, private val journal: () -> Unit) {
+    private sealed interface Page {
+        data object Steps : Page
+        class Failed(val problem: @Composable () -> Problem) : Page
+        /** Le retour : le bloc seul. */
+        data object Empty : Page
+    }
+
+    private val app = KyberNowApp.instance
+    private val tv = app.form == FormFactor.TV
+    private val from = Handovers.take()
+    private val metrics get() = activity.resources.displayMetrics
+    private val appearance = app.appearance.current.value
+    private val dark = tv || when (appearance) {
+        Appearance.DARK -> true
+        Appearance.LIGHT -> false
+        Appearance.SYSTEM -> activity.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
+    }
+    /** Le fond de l'app, sous le bloc et les pages ; noir autour de l'image. */
+    private val ground = Cristal(dark).background.toArgb()
+    private var page by mutableStateOf<Page>(Page.Steps)
+    private var shown by mutableStateOf(from == null)
+    private val reduced = android.provider.Settings.Global.getFloat(activity.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+
+    private fun size() = root.width.takeIf { it > 0 }?.let { it to root.height } ?: (metrics.widthPixels to metrics.heightPixels)
+    private fun form(): Form { val (w, h) = size(); return Form.of((w / metrics.density).dp, (h / metrics.density).dp, tv) }
+
+    /** La place du bloc à côté d'une page, en dp de l'écran. */
+    private fun journeyPlace(): BlockPlace {
+        val (w, h) = size()
+        val k = if (tv) w / 1920.0 / metrics.density else 1.0
+        return form().blockPlace(JourneyBlock.Large, w / metrics.density / k, h / metrics.density / k).let { BlockPlace(it.x * k, it.y * k, it.side * k) }
+    }
+
+    private val inPlace = from != null && form().let { it == Form.Phone || it == Form.Tv }
+    private val block: CrystalBlockView = liveBlock(activity, from?.place ?: journeyPlace(), dark, from?.tint ?: KnTokens.Tint.Spectre).apply {
+        if (from?.console == true) setLook(CrystalBlockView.Shape.Stele, CrystalBlockView.Tint.Rubis) else from?.let { setLook(CrystalBlockView.Shape.Block, it.tint.block()) }
+        setPicture(from?.picture)
+        if (!inPlace) setPlace(journeyPlace(), if (from == null) 0.0 else 320.0)
+        onPhase = ::phase
+        // Dessiné mais pas montré : la surface n'existe que si la vue se dessine.
+        if (from != null) alpha = 0.01f
+        onShown = { if (from != null) root.postOnAnimation(::reveal) }
+    }
+    private val steps = CrystalSteps(route, block, reduced)
+    /** La fenêtre a changé de forme pendant les étapes : l'accueil d'où elles viennent n'est plus une référence. */
+    private var moved by mutableStateOf(false)
+    private val view = ComposeView(activity).apply { setContent { Pages() } }
+    private var gone: (() -> Unit)? = null
+    private var inside = false
+    private var left: (() -> Unit)? = null
+    private var placed = false
+    /** Rotation, pliage, fenêtre redimensionnée : le bloc suit la page. */
+    private val follows = android.view.View.OnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+        if (placed && page !is Page.Empty && !(inside && page is Page.Steps) && (or - ol to ob - ot) != (0 to 0) && (r - l to b - t) != (or - ol to ob - ot)) { moved = true; block.setPlace(journeyPlace()) }
+    }
+
+    /** L'image est à l'écran et le bloc parti : la session commence vraiment. */
+    val done get() = !placed && inside
+
+    init {
+        activity.noTransition()
+        put()
+        root.addOnLayoutChangeListener(follows)
+        bars()
+        if (from == null) opaque()
+        steps.at(CrystalSteps.Stage.Preparing)
+    }
+
+    private fun put() {
+        if (placed) return
+        placed = true
+        val all = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        root.addView(block, all)
+        root.addView(view, all)
+    }
+
+    private fun take() {
+        if (!placed) return
+        placed = false
+        root.removeView(view)
+        root.removeView(block)
+    }
+
+    /** Le premier dessin du bloc : l'activité se montre, et couvre l'accueil. */
+    private fun reveal() {
+        if (shown) return
+        shown = true
+        block.alpha = 1f
+        // Une image plus tard : le bloc est déjà là quand la fenêtre se ferme sur l'accueil.
+        root.postDelayed(::opaque, 60)
+        onShown?.also { onShown = null }?.invoke()
+    }
+
+    private var onShown: (() -> Unit)? = null
+    /** [then] : l'activité est à l'écran (tout de suite si elle l'est déjà). */
+    fun onShown(then: () -> Unit) { if (shown) then() else onShown = then }
+
+    /** Les barres du système : là autour d'une page, dans le ton du thème ; l'image les cache. */
+    private fun bars() = WindowInsetsControllerCompat(activity.window, activity.window.decorView).run {
+        show(WindowInsetsCompat.Type.systemBars())
+        isAppearanceLightStatusBars = !dark
+        isAppearanceLightNavigationBars = !dark
+    }
+
+    private fun opaque() {
+        if (page is Page.Empty) return
+        root.setBackgroundColor(if (inside) Color.BLACK else ground)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) activity.setTranslucent(false)
+    }
+
+    fun at(stage: CrystalSteps.Stage) = steps.at(stage)
+
+    /** Où la vidéo se montre, en pixels : l'image de la plongée finit exactement là. */
+    fun video(x: Int, y: Int, width: Int, height: Int) {
+        val d = metrics.density.toDouble()
+        block.setStage(x / d, y / d, width / d, height / d)
+    }
+
+    /** La première image est à l'écran, sous le bloc. [then] : on est entré, il ne reste que la vidéo. */
+    fun enter(then: () -> Unit) {
+        if (page !is Page.Steps || inside) return
+        inside = true
+        gone = then
+        steps.picture()
+        block.open()
+        block.videoReady()
+    }
+
+    private fun phase(p: CrystalBlockView.Phase) {
+        when (p) {
+            CrystalBlockView.Phase.Gone -> { take(); root.setBackgroundColor(Color.BLACK); steps.release(); gone?.also { gone = null }?.invoke() }
+            // Le bloc est refermé : l'accueil reprend la main et éteint le trait.
+            CrystalBlockView.Phase.Dimming, CrystalBlockView.Phase.Rest -> left?.also { left = null }?.invoke()
+            else -> {}
+        }
+    }
+
+    /** L'échec remplace les étapes, ou l'image qui s'est arrêtée ([picture] : la dernière connue). [problem] suit ce que l'on apprend. */
+    fun fail(picture: Bitmap? = null, problem: @Composable () -> Problem) {
+        val was = page
+        if (was is Page.Empty) return
+        page = Page.Failed(problem)
+        if (was is Page.Failed) return
+        reveal()
+        if (inside) {
+            inside = false
+            if (picture != null) block.setPicture(picture)
+            put()
+        } else steps.stop()
+        bars()
+        block.setLife(0.42)
+        block.close(journeyPlace())
+        opaque()
+    }
+
+    /** Fin de session ou annulation : la dernière image se referme dans le bloc, puis [then]. */
+    fun leave(picture: Bitmap?, then: () -> Unit) {
+        page = Page.Empty
+        reveal()
+        left = then
+        if (picture != null) block.setPicture(picture)
+        bars()
+        block.setLife(1.0, 0.0)
+        val was = inside
+        if (!was) steps.stop()
+        inside = false
+        put()
+        // L'accueil se redessine derrière, pour être là quand l'activité s'en va.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) activity.setTranslucent(true)
+        block.close(from?.place)
+        // Jamais entré dans l'image : le bloc reprend sa place, rien ne se referme. Sinon, le dessin ne retient jamais personne.
+        root.postDelayed({ left?.also { left = null }?.invoke() }, if (was) 1500L else 330L)
+    }
+
+    fun release() {
+        root.removeOnLayoutChangeListener(follows)
+        block.onPhase = null
+        block.onShown = null
+        steps.release()
+        block.release()
+    }
+
+    @Composable
+    private fun Pages() {
+        val moment by steps.watch()
+        AppFrame(app.form, appearance) {
+            Tinted(LocalCristal.current.copy(tint = from?.tint ?: KnTokens.Tint.Spectre, overPicture = true)) {
+                BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = if (shown) 1f else 0f }) {
+                    val form = Form.of(maxWidth, maxHeight, tv)
+                    // Les barres du système et l'encoche : la page passe dessous, ses commandes non.
+                    val safe = WindowInsets.safeDrawing.asPaddingValues()
+                    val top = safe.calculateTopPadding()
+                    val bottom = safe.calculateBottomPadding()
+                    val start = safe.calculateStartPadding(LayoutDirection.Ltr)
+                    when (val p = page) {
+                        Page.Steps -> if (!inside) ConnectionScreen(Connecting(name, moment, detail, first), form, cancel, inPlace = inPlace && !moved, y = (from?.nameTop?.takeIf { it > 0 } ?: if (tv) 300f else 424f).dp, x = (from?.nameStart?.takeIf { it > 0 } ?: 706f).dp, top = top, bottom = bottom, start = start, width = maxWidth)
+                        is Page.Failed -> ProblemPage(p.problem(), form, journal = journal, top = top, bottom = bottom, start = start, width = maxWidth)
+                        Page.Empty -> {}
+                    }
+                }
+            }
+        }
+    }
+}

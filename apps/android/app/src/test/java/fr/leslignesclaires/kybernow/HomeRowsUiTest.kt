@@ -75,27 +75,19 @@ class HomeRowsUiTest {
         for (label in labels) {
             val nodes = rule.onAllNodesWithText(label, useUnmergedTree = true).fetchSemanticsNodes()
             for (node in nodes) {
-                val layouts = mutableListOf<TextLayoutResult>()
-                node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
-                val layout = layouts.single()
-                assertEquals("« $label » sur plus d'une ligne", 1, layout.lineCount)
-                // Le texte d'une ligne, mesuré, et la place que la mise en page lui donne : rien de rogné.
-                val text = layout.getLineRight(0) - layout.getLineLeft(0)
-                assertTrue("« $label » rogné : ${text} px de texte dans ${node.size.width} px", text <= node.size.width + 1f)
+                val d = node.config[fr.leslignesclaires.kybernow.ui.cristal.DrawnText]()
+                assertEquals("« $label » sur plus d'une ligne", 1, d.lines)
+                assertTrue("« $label » rogné : ${d.width} px de texte dans ${node.size.width} px", !d.cut && d.width <= node.size.width + 1f)
             }
         }
     }
 
     private fun check(form: FormFactor, name: String, tall: Boolean) {
         home(form, name)
-        val ids = mutableListOf(
-            R.string.home_connect, R.string.profile_game, R.string.profile_desktop, R.string.profile_max, R.string.profile_auto,
-            R.string.profile_custom, R.string.hdr, R.string.station_offer_update, R.string.station_offer_later,
-        )
-        // Le téléphone montre l'icône seule pour le compte et les réglages de l'app ; en pile, l'engrenage seul.
-        if (form != FormFactor.PHONE) ids += listOf(R.string.account_sign_in, R.string.home_app_settings)
-        if (!tall) ids += R.string.home_host_settings
-        assertOneLine(*ids.toIntArray(), extra = listOf(context.getString(R.string.updates_available, "0.11.3")))
+        val ids = mutableListOf(R.string.home_connect, R.string.profile_game, R.string.profile_desktop, R.string.profile_max, R.string.profile_auto, R.string.profile_custom, R.string.station_offer_update)
+        // Le téléphone debout montre l'icône seule pour le compte et les réglages de l'app.
+        if (form != FormFactor.PHONE || !tall) ids += R.string.home_app_settings
+        assertOneLine(*ids.toIntArray())
         assertTrue(rule.onAllNodesWithText(context.getString(R.string.profile_auto), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
     }
 

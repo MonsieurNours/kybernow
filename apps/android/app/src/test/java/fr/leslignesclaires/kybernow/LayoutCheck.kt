@@ -30,12 +30,27 @@ internal object LayoutCheck {
             n.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text } ?: n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString("")
         }.distinct().joinToString(" / ").ifEmpty { "?" }.take(60)
 
-    /** [lines] : les boutons dont le libellé peut tenir sur plusieurs lignes (tuiles du téléviseur, cartes). */
-    fun problems(rule: SemanticsNodeInteractionsProvider, lines: (String) -> Boolean = { false }): List<String> {
+    /** [beyond] : les boutons voulus au bord de l'écran (l'ordinateur d'à côté, la rangée du bas d'une télé qui monte au focus).
+     * [lines] : les boutons dont le libellé peut tenir sur plusieurs lignes (tuiles du téléviseur, cartes). */
+    fun problems(rule: SemanticsNodeInteractionsProvider, lines: (String) -> Boolean = { false }, beyond: (String) -> Boolean = { false }): List<String> {
         val out = mutableListOf<String>()
         for (root in rule.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes()) {
             val screen = root.rect()
             val nodes = all(root)
+            // Les textes de la 0.90 se dessinent eux-mêmes : ils disent leurs lignes et leur largeur.
+            for (n in nodes) {
+                val d = n.config.getOrNull(fr.leslignesclaires.kybernow.ui.cristal.DrawnText)?.invoke() ?: continue
+                val text = n.name()
+                if (d.cut) out += "texte abrégé : « $text » dans ${n.size.width} × ${n.size.height}"
+                if (d.width > n.size.width + 1f) out += "texte plus large que sa place : « $text »"
+                if (d.height > n.size.height + 1f) out += "texte rogné en hauteur : « $text »"
+                val button = (listOf(n) + n.above()).firstOrNull { it.clickable } ?: continue
+                if (d.lines > 1 && !lines(text)) out += "bouton sur ${d.lines} lignes : « $text »"
+                val box = button.rect()
+                val r = n.rect()
+                if (n.above().takeWhile { it.id != button.id }.any { it.scrollsX || it.scrollsY }) continue
+                if (r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1) out += "texte hors de son bouton : « $text »"
+            }
             for (n in nodes) {
                 val action = n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action ?: continue
                 val layouts = mutableListOf<TextLayoutResult>()
@@ -65,6 +80,7 @@ internal object LayoutCheck {
                 // Hors de ce qui le contient : atteignable seulement par un défilement.
                 val scrollX = b.above().any { it.scrollsX }
                 val scrollY = b.above().any { it.scrollsY }
+                if (beyond(b.name())) continue
                 if (!scrollX && (r.left < screen.left - 1 || r.right > screen.right + 1)) out += "bouton hors de l'écran : « ${b.name()} » (${r.left.toInt()} à ${r.right.toInt()}, écran ${screen.right.toInt()})"
                 if (!scrollY && (r.top < screen.top - 1 || r.bottom > screen.bottom + 1)) out += "bouton hors de l'écran en hauteur : « ${b.name()} »"
                 // Un défilement écrasé ne montre rien.

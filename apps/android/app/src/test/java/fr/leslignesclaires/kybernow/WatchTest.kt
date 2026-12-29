@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow
 
+import fr.leslignesclaires.kybernow.session.bar.Panel
 import android.app.Application
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.SemanticsMatcher
@@ -196,7 +197,7 @@ class WatchTest {
         home(false, watches = watches, connects = connects)
         rule.onNodeWithText("Se connecter").assertExists()
         rule.onAllNodesWithText("Regarder").assertCountEquals(0)
-        // Le menu de l'ordinateur : un appui long sur sa carte.
+        // Le menu de l'ordinateur : un appui long sur « Votre ordinateur ».
         openMenu()
         rule.onNodeWithText("Regarder").performClick()
         assertEquals(listOf("a"), watches)
@@ -211,13 +212,9 @@ class WatchTest {
         rule.onAllNodesWithText("Regarder").assertCountEquals(0)
     }
 
-    /** Un appui long sur la carte de l'ordinateur, dans la rangée : l'image cliquable juste au-dessus de son nom. */
+    /** Un appui long sur « Votre ordinateur » : ce qu'il permet en plus. */
     private fun openMenu() {
-        val name = rule.onAllNodesWithText("PC du salon").fetchSemanticsNodes().maxBy { it.boundsInRoot.top }.boundsInRoot
-        val card = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes()
-            .filter { it.boundsInRoot.bottom <= name.top + 1f && it.boundsInRoot.left <= name.left + 1f && it.boundsInRoot.right > name.left }
-            .maxBy { it.boundsInRoot.bottom }
-        rule.onNode(SemanticsMatcher("la carte") { it.id == card.id }).performTouchInput { longClick() }
+        rule.onNodeWithText("Votre ordinateur").performTouchInput { longClick() }
         rule.waitForIdle()
     }
 
@@ -282,14 +279,13 @@ class WatchTest {
     fun theBar_screen_listsTheScreens_ticksTheWatchedOne_andChoosingCallsTheCore() {
         val ui = ui(false, twoScreens) { barOpen = true }
         show(FormFactor.PHONE) { SessionOverlay(ui) }
-        // « Écran » montre celui qu'on regarde.
-        rule.onNodeWithText("Écran 1 — 3840 × 2160", substring = true).assertExists()
-        rule.onNodeWithText("Écran").performClick()
+        // L'ordinateur, en tête du tiroir, ouvre ses écrans.
+        rule.onNodeWithText("Regarder PC du salon").performClick()
         assertTrue(ui.watchScreenOpen)
-        rule.onAllNodesWithText("Écran 1 — 3840 × 2160")[1].assertIsSelected()
-        rule.onNodeWithText("Écran 2 — 1920 × 1080").performClick()
+        rule.onNodeWithText("Écran 1").assertIsSelected()
+        rule.onNodeWithText("3840 × 2160").assertExists()
+        rule.onNodeWithText("Écran 2").performClick()
         assertEquals(listOf(5), actions.screens)
-        assertFalse(ui.watchScreenOpen)
     }
 
     @Test
@@ -310,12 +306,12 @@ class WatchTest {
 
     @Test
     fun theTelevisionMenu_stopWatching_andTheScreenTile() {
-        val ui = ui(true, twoScreens) { menuOpen = true }
+        val ui = ui(true, twoScreens) { menuOpen = true; panel = Panel.COMPUTER }
         show(FormFactor.TV) { SessionOverlay(ui) }
-        rule.onNodeWithText("Regarder PC du salon · Spectateur", substring = true, ignoreCase = true).assertExists()
+        rule.onNodeWithText("Regarder PC du salon").assertExists()
+        rule.onNodeWithText("Spectateur").assertExists()
         rule.onAllNodesWithText("Quitter le partage").assertCountEquals(0)
-        rule.onNodeWithText("Écran").performClick()
-        rule.onNodeWithText("Écran 2 — 1920 × 1080").performClick()
+        rule.onNodeWithText("Écran 2").performClick()
         assertEquals(listOf(5), actions.screens)
         rule.onNodeWithText("Arrêter de regarder").performClick()
         assertEquals(1, actions.quits)

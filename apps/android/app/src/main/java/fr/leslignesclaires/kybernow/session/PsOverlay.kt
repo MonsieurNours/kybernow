@@ -81,34 +81,6 @@ class ConsoleUi(
     var recoveredTotal by mutableStateOf(0L)
 }
 
-/** La barre d'une partie : mesures, manette à l'écran, son, veille (« Se déconnecter » et la croix suivent, comme pour un ordinateur). */
-@Composable
-internal fun ConsoleBarItems(ui: SessionUi, c: ConsoleUi, first: FocusRequester) {
-    val sec by ui.state.second.collectAsState()
-    StatsCard(ui, sec, Modifier.focusRequester(first))
-    GlassButton(stringResource(R.string.pad_on_screen), { ui.actions.setOnScreenPad(!ui.padShown) }, selected = ui.padShown)
-    GlassButton(stringResource(if (c.muted) R.string.ps_unmute else R.string.ps_mute), { c.onMute(!c.muted) }, selected = c.muted)
-    GlassButton(stringResource(R.string.ps_rest_mode), { c.onRestMode() })
-    ShortcutsBarButton(ui)
-}
-
-/** Le menu du téléviseur d'une partie : reprendre, le chemin, le son, les statistiques, la veille, se déconnecter. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun ConsoleTiles(ui: SessionUi, c: ConsoleUi, first: FocusRequester) {
-    val s = LocalScale.current
-    val route by ui.state.route.collectAsState()
-    FlowRow(Modifier.widthIn(max = s.dp(900f)), horizontalArrangement = Arrangement.spacedBy(s.dp(14f), Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(s.dp(14f)), maxItemsInEachRow = 5) {
-        Tile(KnIcons.play, stringResource(R.string.session_resume), null, Modifier.focusRequester(first), primary = true) { ui.actions.resume() }
-        if (route?.viaRelay == true) Tile(KnIcons.network, Core.routeLabel(RouteTransport.RELAY), null, selected = true) { ui.statsOpen = !ui.statsOpen }
-        Tile(KnIcons.sound, stringResource(if (c.muted) R.string.ps_unmute else R.string.ps_mute), null, selected = c.muted) { c.onMute(!c.muted) }
-        Tile(KnIcons.pulse, stringResource(R.string.session_stats), null) { ui.statsOpen = !ui.statsOpen }
-        ShortcutsTile(ui)
-        Tile(KnIcons.power, stringResource(R.string.ps_rest_mode), null) { c.onRestMode() }
-        Tile(KnIcons.exit, stringResource(R.string.session_disconnect), null, danger = true) { ui.actions.quit() }
-    }
-}
-
 /** Les lignes du panneau des statistiques d'une partie (docs/link-ui.md, « Barre de la partie »). */
 @Composable
 internal fun ConsoleStatsLines(c: ConsoleUi) {
@@ -159,5 +131,5 @@ internal fun ConsoleKeyboard(c: ConsoleUi, touch: Boolean, modifier: Modifier) {
 internal fun ConsoleCantDisplay(c: ConsoleUi, modifier: Modifier) {
     val s = LocalScale.current
     if (!c.cantDisplay) return
-    Body(stringResource(R.string.ps_cant_display), modifier.fillMaxWidth().padding(s.dp(24f)).panel(18.dp).padding(s.dp(18f)), size = 16f)
+    androidx.compose.runtime.CompositionLocalProvider(fr.leslignesclaires.kybernow.session.bar.LocalEm provides s.sp(16f).value) { fr.leslignesclaires.kybernow.session.bar.NoticeCard(fr.leslignesclaires.kybernow.ui.cristal.texts().session("playstation.theConsoleCantStreamWhat"), modifier.padding(24.dp)) }
 }

@@ -593,3 +593,55 @@ fn obligatoire_sans_strict_seuls_les_autres_domaines_donnent_un_code() {
         }
     }
 }
+
+/// Une passkey attendue après un mot de passe refait par e-mail : aucune identité ne se lie avant qu'elle
+/// ait servi, quoi qu'il reste au compte. Une identité liée avant continue d'ouvrir.
+#[test]
+fn une_passkey_attendue_passe_avant_le_premier_lien() {
+    let day = 24 * 3600;
+    let sign_in = |w: &World, idp: &FakeIdp| {
+        let mut c = claims("s-ana", "ana@exemple.org");
+        c["auth_time"] = json!(w.now());
+        c["exp"] = json!(w.now() + 600);
+        *idp.claims.lock().unwrap() = c;
+        let mut b = w.browser_at("198.51.100.70");
+        let url = depart(&mut b, idp, "/compte/sso/0?lang=fr");
+        retour(&mut b, &url)
+    };
+    for (case, age) in [("récente, effacée", 2), ("ancienne, retirée ensuite", 30), ("application de codes ajoutée depuis", 30), ("liée avant", 30)] {
+        let (w, idp) = world_sso(&[], false, false, Value::Null);
+        let id = w.acc.add_verified("ana@exemple.org", "Ana", PASSWORD).unwrap();
+        if case == "liée avant" {
+            assert_eq!(sign_in(&w, &idp).status, 303);
+        }
+        let key = crate::accounts::store::NewPasskey { credential: b"cle".to_vec(), public_key: b"k".to_vec(), alg: -7, counter: 0 };
+        let key = w.acc.db().add_passkey(id, &key, "Clé", "", w.now() - age * day).unwrap().unwrap();
+        // Ce que fait la page du nouveau mot de passe (essayée dans `espace_090`).
+        assert!(w.acc.db().await_passkey(id, w.now()).unwrap());
+        w.acc.db().delete_passkeys_since(id, w.now() - 7 * day).unwrap();
+        match case {
+            "récente, effacée" => assert!(w.acc.db().passkeys(id).unwrap().is_empty()),
+            "ancienne, retirée ensuite" => assert!(w.acc.db().delete_passkey(key, id).unwrap()),
+            "application de codes ajoutée depuis" => {
+                w.acc.db().set_pending_totp(id, b"secret").unwrap();
+                w.acc.db().activate_totp(id, 1, w.now()).unwrap();
+            }
+            _ => {}
+        }
+        let r = sign_in(&w, &idp);
+        let linked = w.acc.db().external_account("https://idp.exemple.fr", "s-ana").unwrap().is_some();
+        if case == "liée avant" {
+            assert!(r.status == 303 && linked, "{case} {:?}", r.html);
+            continue;
+        }
+        assert!(r.status == 400 && html(&r).contains("la passkey que vous aviez déjà") && !linked, "{case} {:?} {:?}", r.location, r.html);
+        // Le gestionnaire a vérifié la personne : la règle habituelle reprend.
+        assert!(w.acc.accept_person("ana@exemple.org").unwrap());
+        let r = sign_in(&w, &idp);
+        assert!(!html_or_empty(&r).contains("la passkey que vous aviez déjà"), "{case}");
+    }
+}
+
+fn html_or_empty(r: &Reply) -> String {
+    r.html.clone().unwrap_or_default()
+}
