@@ -41,4 +41,5 @@ html,body,.scene.on{display:block;position:absolute;inset:0;margin:0;padding:0;b
 /* contraste fort demandé par l'appareil : ni texte ni trait en demi-teinte */
 .contraste :is(.l-ui,.t-ui,.p-ui,.q-ui,.g-ui,.h-ui,.sf){--br:var(--g)!important;--g2:var(--g)!important;--fa:var(--g)!important;--l1:color-mix(in srgb,var(--g) 60%,transparent)!important;--l2:color-mix(in srgb,var(--g) 80%,transparent)!important}
 /* « Envoyer le journal » après un échec, à la télé : sous les boutons, plus discret */
-.t-ui .q-jnl{margin:26px 0 0 -18px;font-size:26px;color:var(--br)}
+/* Sous les boutons, sans décaler la page. */
+.t-ui .q-jnl{height:58px;margin:26px 0 -84px -18px;font-size:26px;color:var(--br)}
