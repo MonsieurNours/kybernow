@@ -2506,6 +2506,8 @@ struct StatsEvent<'a> {
     id: &'a str,
     /// Le débit reste loin de celui voulu : l'état et le témoin de la barre le disent.
     slow: bool,
+    /// Les manettes branchées : la page relit ce que les jeux en voient quand la liste change.
+    pads: Vec<u32>,
     #[serde(flatten)]
     stats: &'a Stats,
 }
@@ -2610,7 +2612,7 @@ impl HostEvents for UiEvents {
             sent.mode.height = s.height;
         }
         let slow = self.watch_network(s);
-        let _ = self.app.emit_to("bar", "stats", StatsEvent { id: &self.id, slow, stats: s });
+        let _ = self.app.emit_to("bar", "stats", StatsEvent { id: &self.id, slow, pads: kybernow_core::gamepads::pads().iter().map(|p| p.id).collect(), stats: s });
         *self.stats.locked() = Some(s.clone());
         self.tell_pads_off();
         self.tell_pyrowave(s);
@@ -2924,7 +2926,6 @@ impl HostEvents for UiEvents {
         {
             log::info!("[{}] {name} demande à rejoindre (par le relais)", self.connexion.name);
             share::request_notice(&self.app, &self.id, &self.connexion.name, name);
-            sounds::knock(&self.app);
         }
     }
 

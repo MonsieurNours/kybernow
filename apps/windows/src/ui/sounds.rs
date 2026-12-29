@@ -49,12 +49,18 @@ fn play(app: &AppHandle, sound: &'static LazyLock<Vec<u8>>) {
     let app = app.clone();
     std::thread::spawn(move || {
         let state = app.state::<UiState>();
-        // Micro allumé : le son partirait avec la voix.
-        if !allowed(&state) || state.sessions.locked().iter().any(|r| r.events.mic.locked().sent()) {
+        // Micro allumé, même s'il attend encore la réponse de l'ordinateur : le son partirait avec la voix.
+        if !allowed(&state) || state.sessions.locked().iter().any(|r| r.events.mic.locked().lit()) {
             return;
         }
         let _ = unsafe { PlaySoundW(PCWSTR(sound.as_ptr().cast()), None, SND_MEMORY | SND_ASYNC | SND_NODEFAULT) };
     });
+}
+
+/// Le micro s'allume : ce qui se joue s'arrête, ici et dans la page de l'accueil.
+pub(super) fn hush(app: &AppHandle) {
+    let _ = unsafe { PlaySoundW(PCWSTR::null(), None, SND_ASYNC) };
+    let _ = app.emit_to("main", "hush", ());
 }
 
 /// « Sons de l'interface » dans les réglages de l'app ; rend l'état gardé.

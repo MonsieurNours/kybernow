@@ -36,7 +36,7 @@ export function padLine(p: { id: number; name: string }, n: number, view: PadVie
     works:
       own && it?.seen
         ? [
-            ...it.features.filter((f) => f.key !== 'lightbar').map((f) => ({ label: s(`gamepadFeatures.${f.key}`), ok: f.works, note: f.works ? (f.key === 'hdRumble' ? s('gamepadFeatures.overUsb') : undefined) : f.why === 'xbox' ? s('gamepadFeatures.notAsXbox') : t('settings.pad_not_here') })),
+            ...it.features.map((f) => ({ label: f.key === 'lightbar' ? t('settings.pad_light') : s(`gamepadFeatures.${f.key}`), ok: f.works, note: f.works ? (f.key === 'hdRumble' ? s('gamepadFeatures.overUsb') : undefined) : f.why === 'xbox' ? s('gamepadFeatures.notAsXbox') : t('settings.pad_not_here') })),
             { label: s('gamepadFeatures.rumble'), ok: true },
           ]
         : undefined,

@@ -4834,8 +4834,11 @@ impl Worker {
                         self.choose_display(true);
                     }
                 }
-            } else if self.params.recovery.watch_image {
-                if let Some(e) = self.watch_image(now) {
+            } else {
+                self.image_back();
+                if self.params.recovery.watch_image
+                    && let Some(e) = self.watch_image(now)
+                {
                     return Some(e);
                 }
             }
@@ -4924,6 +4927,19 @@ impl Worker {
         }
     }
 
+    /// Une image est là : les relances sans image repartent de zéro, que la veille soit au cœur ou à l'app. Trois de
+    /// suite au plus, pas trois sur toute la session (une relance de temps en temps finissait par l'arrêter).
+    fn image_back(&mut self) {
+        if !self.has_image.load(Ordering::Relaxed) {
+            return;
+        }
+        self.decoder_trouble = None;
+        if self.no_image > 0 {
+            info!("image revenue après {} relance(s) sans image", self.no_image);
+            self.no_image = 0;
+        }
+    }
+
     /// Veilles du cœur (`watch_image`) : première image en 4 s, image clé en
     /// 1,5 s (redemandée toutes les 300 ms ; un invité : `keyframe_timing`).
     fn watch_image(&mut self, now: Instant) -> Option<Failure> {
@@ -4933,14 +4949,6 @@ impl Worker {
         }
         if self.has_image.load(Ordering::Relaxed) {
             self.image_deadline = None;
-            self.decoder_trouble = None;
-            // Une image est là : les relances sans image repartent de zéro. Trois
-            // de suite au plus, pas trois sur toute la session (une relance de
-            // temps en temps, Wi-Fi qui perd des paquets, finissait par l'arrêter).
-            if self.no_image > 0 {
-                info!("image revenue après {} relance(s) sans image", self.no_image);
-                self.no_image = 0;
-            }
         } else if let Some(deadline) = self.image_deadline {
             if now >= deadline {
                 self.image_deadline = None;
@@ -7078,10 +7086,18 @@ mod tests {
     #[test]
     fn une_image_remet_les_relances_sans_image_a_zero() {
         let (mut w, _) = worker(crate::profile::Profile::Bureau, two_screens(0));
-        w.no_image = 3;
-        w.has_image.store(true, Ordering::Relaxed);
-        assert!(w.watch_image(Instant::now()).is_none());
-        assert_eq!(w.no_image, 0);
+        // Windows : l'app veille elle-même et dit `no_image`.
+        assert!(!w.params.recovery.watch_image);
+        for _ in 0..5 {
+            w.streaming = Some(display(1, 0, 0, 1920, 1080));
+            w.start_at = None;
+            assert!(w.no_image_restart().is_none(), "une relance de temps en temps n'arrête pas la session");
+            w.image_back();
+            assert_eq!(w.no_image, 1, "pas encore d'image : la relance compte");
+            w.has_image.store(true, Ordering::Relaxed);
+            w.image_back();
+            assert_eq!(w.no_image, 0);
+        }
     }
 
     /// Bbox 4K, Freebox Player (12/2026) : le décodeur de l'appareil reste

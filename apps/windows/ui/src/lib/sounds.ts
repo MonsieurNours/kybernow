@@ -54,7 +54,8 @@ export class Sounds {
     clearTimeout(this.rest)
     this.rest = window.setTimeout(() => void this.context?.suspend().catch(() => {}), REST)
   }
-  private cut() {
+  /** Ce qui se joue s'arrête, en 8 ms : le micro s'allume. */
+  cut() {
     const l = this.last
     this.last = null
     if (!l || !this.context) return

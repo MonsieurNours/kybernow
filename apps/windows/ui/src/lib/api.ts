@@ -613,7 +613,7 @@ export type Stats = {
 
 /** Événement `stats` de la barre : les mesures de la session `id` (une seule barre, elle garde celles de la session qu'elle sert). */
 /** `slow` : le débit reste loin de celui voulu depuis trois secondes, à cause du réseau. */
-export type SessionStats = Stats & { id: string; slow?: boolean }
+export type SessionStats = Stats & { id: string; slow?: boolean; pads?: number[] }
 
 /**
  * Un ordinateur du menu « Ordinateurs » de la barre (`bar_computers`, événement `bar-computers`) :
