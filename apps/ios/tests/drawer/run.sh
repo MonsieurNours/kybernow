@@ -4,7 +4,7 @@
 #
 #   run.sh <KyberNow.app (Debug, simulateur)> <simulateur iPhone>
 #
-# Seul un nom d'ordinateur peut finir par « … ».
+# Seul un nom d'ordinateur peut finir par « … », seul ou après « Invité sur ».
 set -euo pipefail
 APP="$1" SIM="$2" ID=fr.leslignesclaires.kybernow
 ROOT="$(cd "$(dirname "$0")/../../../.." && pwd)"; T="$(mktemp -d)"
@@ -20,7 +20,7 @@ mesure() {
         xcrun simctl launch --terminate-running-process "$SIM" $ID -AppleLanguages "($langue)" >/dev/null
     node -e "const fs=require('fs');const f=process.argv[1],fin=Date.now()+15000;const t=setInterval(()=>{if(fs.existsSync(f)||Date.now()>fin){clearInterval(t)}},50)" "$pret"
     [ -f "$pret" ] || return 1
-    { cat "$pret"; echo; } | awk -F'\t' '$1 == "coupe" && $2 !~ /^(PC du bureau|Office PC|Desk PC|Study PC)$/ { print $2 }' | LC_ALL=C sort -u > "$1"
+    { cat "$pret"; echo; } | awk -F'\t' '$1 == "coupe" && $2 !~ /^(Invité sur |Guest on )?(PC du bureau|Office PC|Desk PC|Study PC)$/ { print $2 }' | LC_ALL=C sort -u > "$1"
 }
 for taille in large extra-extra-extra-large accessibility-extra-extra-extra-large; do
     xcrun simctl ui "$SIM" content_size $taille
