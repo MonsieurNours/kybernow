@@ -26,8 +26,8 @@ fn main() {
 
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         println!("cargo:rerun-if-changed=resources");
-        let setup = version_resources("setup", "kybernow.ico");
-        let ui = version_resources("ui", "kybernow.ico");
+        let setup = version_resources("setup");
+        let ui = version_resources("ui");
         embed_resource::compile_for(&setup, ["KyberNow-Link-Setup"], embed_resource::NONE)
             .manifest_required()
             .unwrap();
@@ -67,9 +67,12 @@ fn collect(root: &Path, dir: &Path, out: &mut Vec<(String, String)>) {
 
 /// Écrit `<nom>.rc` et `<nom>.manifest` dans OUT_DIR à partir des gabarits
 /// `resources/<nom>.rc.in` et `.manifest.in` (comme l'installateur du serveur).
-fn version_resources(name: &str, icon: &str) -> PathBuf {
+fn version_resources(name: &str) -> PathBuf {
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     let dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("resources");
+    // L'icône de Link, la même pour l'app et son installateur (brand/v3).
+    let icon = dir.join("../../../../brand/v3/produits/icones-app/windows/link.ico").canonicalize().expect("brand/v3 : link.ico");
+    println!("cargo:rerun-if-changed={}", icon.display());
     let part = |k: &str| std::env::var(k).unwrap().parse::<u16>().expect(k);
     let (major, minor, patch) = (part("CARGO_PKG_VERSION_MAJOR"), part("CARGO_PKG_VERSION_MINOR"), part("CARGO_PKG_VERSION_PATCH"));
     let path = |p: PathBuf| p.display().to_string().replace('\\', "/");
@@ -79,7 +82,7 @@ fn version_resources(name: &str, icon: &str) -> PathBuf {
         text.replace("@VERSION_COMMAS@", &format!("{major},{minor},{patch},0"))
             .replace("@VERSION4@", &format!("{major}.{minor}.{patch}.0"))
             .replace("@VERSION@", &format!("{major}.{minor}.{patch}"))
-            .replace("@ICON@", &path(dir.join(icon)))
+            .replace("@ICON@", &path(icon.clone()))
             .replace("@MANIFEST@", &path(manifest.clone()))
     };
     std::fs::write(&manifest, fill(&format!("{name}.manifest.in"))).unwrap();

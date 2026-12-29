@@ -2,7 +2,7 @@
 // annoncé avant d'être fait, et l'app ne s'ouvre qu'une fois en place.
 import { onEvent, send, type Arch, type BackendEvent, type CheckStatus, type RelayAnswer, type TaskStatus } from './bridge'
 
-export type Screen = 'welcome' | 'account' | 'last' | 'update' | 'progress' | 'finished' | 'installed' | 'uninstall' | 'removed' | 'open' | 'stuck' | 'space' | 'failed'
+export type Screen = 'welcome' | 'account' | 'last' | 'update' | 'older' | 'progress' | 'finished' | 'installed' | 'uninstall' | 'removed' | 'open' | 'stuck' | 'space' | 'failed'
 export const DEFAULT_RELAY = 'share.kybernow.app'
 export const CHECKS = ['windows', 'arch', 'gpu', 'display', 'network', 'webview'] as const
 /** « 0.90 », et non « 0.90.0 » : le correctif ne se dit que s'il y en a un. */
@@ -46,6 +46,14 @@ export const app = $state({
   relayAnswer: null as RelayAnswer | null,
 })
 
+/** `a` vient après `b` : la version installée est plus récente que celle de cet installateur. */
+function newer(a: string, b: string) {
+  const n = (v: string) => v.split(/[.+-]/).map((x) => parseInt(x) || 0)
+  const [x, y] = [n(a), n(b)]
+  const i = [0, 1, 2].find((k) => (x[k] ?? 0) !== (y[k] ?? 0))
+  return i !== undefined && (x[i] ?? 0) > (y[i] ?? 0)
+}
+
 /** Rien ne ferme la fenêtre pendant la copie. */
 export const busy = () => (app.started && !app.finished && !app.failure) || app.removing
 
@@ -57,7 +65,7 @@ function handle(e: BackendEvent) {
       break
     case 'checksDone':
       Object.assign(app, { checked: true, arch: e.arch, existing: e.existing, running: e.running, desktop: e.desktop, login: e.login, dir: e.dir, drive: e.drive, free: e.free, needed: e.needed })
-      if (app.screen === 'welcome' || app.screen === 'space') app.screen = e.free > 0 && e.free < e.needed ? 'space' : !e.existing ? 'welcome' : e.existing === app.version ? 'installed' : 'update'
+      if (app.screen === 'welcome' || app.screen === 'space') app.screen = e.free > 0 && e.free < e.needed ? 'space' : !e.existing ? 'welcome' : e.existing === app.version ? 'installed' : newer(e.existing, app.version) ? 'older' : 'update'
       if (app.asked && app.screen === 'welcome') install()
       app.asked = false
       break
@@ -75,6 +83,8 @@ function handle(e: BackendEvent) {
       break
     case 'failed':
       app.failure = { task: e.task, message: e.message }
+      // La page du relais couvre la fenêtre : elle se referme, l'échec se lit.
+      send({ cmd: 'accountViewHide' })
       app.screen = e.task === 'close' ? 'stuck' : 'failed'
       break
     case 'removed':
@@ -132,6 +142,8 @@ export function retry() {
 
 /** Compte connecté, ou « Continuer sans compte ». */
 export function next() {
+  // La copie a échoué entre-temps : sa page reste.
+  if (app.failure) return
   send({ cmd: 'accountViewHide' })
   app.screen = 'last'
   settle()

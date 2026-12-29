@@ -1,6 +1,6 @@
 // L'ouverture de l'app (docs/mouvement.md, « Démarrage ») : la fenêtre reste cachée jusqu'à la première image du bloc,
-// éteint et à sa place ; il s'allume, et l'accueil paraît en 640 ms. Rien n'attend l'animation : l'accueil accepte un
-// clic dès qu'il se voit. Lecture longue : rien avant deux secondes, puis ce que l'app fait.
+// éteint et à sa place ; il s'allume, et l'accueil paraît en 640 ms. L'accueil accepte un clic ou une touche dès qu'il se
+// voit, jamais avant. Lecture longue : rien avant deux secondes, puis ce que l'app fait.
 import type { BlockView, Place } from '../../../../../brand/v3/produits/web/plongee.js'
 import { STARTUP } from '../../../../../brand/v3/produits/web/bloc.js'
 import { invoke } from '../lib/api'
@@ -14,16 +14,34 @@ const PATIENCE = 1200
 export class Opening {
   /** `reading` : rien encore ; `slow`, puis `long` : la lecture dure ; `done` : l'accueil est là. */
   phase = $state<'reading' | 'slow' | 'long' | Start | 'done'>('reading')
+  /** L'accueil se voit : il répond. */
+  awake = $state(false)
   private view!: (v: BlockView) => void
   private block = new Promise<BlockView>((ok) => (this.view = ok))
   /** Un écran de la vitrine est déjà ouvert. */
   constructor(open = false) {
-    if (!open) return
+    if (!open) {
+      // Une touche ou un clic parti avant l'accueil ne lui est pas destiné ; ceux de Windows (Alt) passent.
+      for (const kind of ['keydown', 'keyup', 'pointerdown', 'click'] as const) addEventListener(kind, this.deaf, { capture: true })
+      return
+    }
+    this.awake = true
     this.phase = 'done'
     this.timers.forEach(clearTimeout)
     if (import.meta.env.DEV) demo.opening = this
   }
   private timers = [setTimeout(() => void this.slow(), 2000), setTimeout(() => this.phase === 'slow' && (this.phase = 'long'), 8000)]
+  private deaf = (e: Event) => {
+    if (this.awake || (e instanceof KeyboardEvent && (e.altKey || e.key === 'Tab'))) return
+    // La barre de titre, et les boutons d'une lecture longue.
+    if (e.target instanceof Element && e.target.closest('.reading, header')) return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+  }
+  private wakes() {
+    this.awake = true
+    for (const kind of ['keydown', 'keyup', 'pointerdown', 'click'] as const) removeEventListener(kind, this.deaf, { capture: true })
+  }
   private beam: ReturnType<typeof setInterval> | undefined
 
   ready = (v: BlockView) => {
@@ -73,6 +91,9 @@ export class Opening {
     }
     this.phase = kind
     if (!late) await this.show()
+    // À mi-chemin de son arrivée, l'accueil se lit.
+    const [from, to] = kind === 'first' ? STARTUP.first.home : STARTUP.normal.home
+    setTimeout(() => this.wakes(), (from + to) / 2)
     setTimeout(() => (this.phase = 'done'), STARTUP.normal.home[1] + 60)
   }
 }

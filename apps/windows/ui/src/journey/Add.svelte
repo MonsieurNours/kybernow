@@ -20,7 +20,7 @@
   import Wait from './Wait.svelte'
 
   type View = 'list' | 'code' | 'declined' | 'expired' | 'link' | 'address' | 'check' | 'wrong' | 'credentials' | 'friend' | 'added' | 'password' | 'reinstalled'
-  export type Start = { kind: 'list' } | { kind: 'found'; found: Found } | { kind: 'password' | 'reinstalled'; computer: Computer }
+  export type Start = { kind: 'list' } | { kind: 'found'; found: Found } | { kind: 'address'; host: string } | { kind: 'password' | 'reinstalled'; computer: Computer }
 
   let { start, discovered, computers, onclose, onadded, onfriend, onaccount, onjoin, onconsole, onconsolefound, onconnect }: {
     start: Start
@@ -127,7 +127,7 @@
 
   // ── Lien, adresse ─────────────────────────────────────────────────────────
   let link = $state('')
-  let host = $state('')
+  let host = $state(first.kind === 'address' ? first.host : '')
   async function fromLink() {
     const c = await run(() => invoke<Candidate>('parse_link', { link: link.trim() }))
     if (c === null) return
