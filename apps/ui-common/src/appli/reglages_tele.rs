@@ -203,6 +203,10 @@ impl Ui {
         self.notice(tx("settings.saved"));
     }
 
+    /// Cette ligne mène à une page de plus.
+    fn opens(&self, id: &str) -> bool {
+        self.tele_view(|v| v.row(id).is_some_and(|r| matches!(r.control, Control::Choice { .. } | Control::Slider { .. } | Control::Text(_)) || matches!(id, "manettes" | "hdrcal" | "journal"))).unwrap_or(false)
+    }
     fn choose_row(&mut self, id: &str) {
         let dead = self.tele_view(|v| v.row(id).is_none_or(|r| v.dead(r))).unwrap_or(true);
         if dead { return self.sound("snag") }
@@ -329,7 +333,8 @@ impl Ui {
             Key::Left if sliding => self.glide(false),
             Key::Right if sliding => self.glide(true),
             Key::Left if !repeat => self.tele_back(),
-            Key::Right if !repeat && level < 2 && !self.tele_view(|v| v.row(&focus).is_some_and(|r| level == 1 && matches!(r.control, Control::Switch(_)))).unwrap_or(false) => self.choose_tv(&focus),
+            // À droite, on entre dans une rubrique ou un choix ; ce qui agit (réveiller, redémarrer, retirer) attend OK.
+            Key::Right if !repeat && (level == 0 || level == 1 && self.opens(&focus)) => self.choose_tv(&focus),
             Key::Up | Key::Down => {
                 let l = self.targets();
                 let i = l.iter().position(|x| *x == focus).unwrap_or(0);

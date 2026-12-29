@@ -663,3 +663,24 @@ fn une_reponse_apres_la_page_n_ouvre_rien() {
     let mut t = on(Layout::Desktop, "videos");
     assert!(act(&mut t.c.ui, &mut t.app, "a", "lire", "../partie.sh").is_empty());
 }
+
+/// À la télé, la flèche Droite entre dans une page ; elle ne lance rien. « Redémarrer la Station » attend OK.
+#[test]
+fn la_fleche_droite_ne_lance_rien() {
+    let mut t = page(Layout::Tv);
+    t.app.open_settings(false, Screen::Home);
+    t.run(900.0);
+    let at = |t: &Test| t.win.dom.nodes.get(t.win.find("[data-id].vu")).and_then(|n| n.attr("data-id")).unwrap_or("").to_string();
+    let press = |t: &mut Test, key: Key| {
+        t.c.ui.event(Event::Key { key, ctrl: false, shift: false, repeat: false }, &mut t.win, t.now);
+        t.run(400.0)
+    };
+    for _ in 0..30 { if at(&t) == "maj" { break } press(&mut t, Key::Down); }
+    assert_eq!(at(&t), "maj");
+    press(&mut t, Key::Right);
+    for _ in 0..30 { if at(&t) == "relance" { break } press(&mut t, Key::Down); }
+    assert_eq!(at(&t), "relance");
+    let acts = press(&mut t, Key::Right);
+    assert!(!acts.iter().any(|a| matches!(a, Action::Station { .. } | Action::Computer { .. })) && at(&t) == "relance", "{acts:?}");
+    assert!(press(&mut t, Key::Enter).iter().any(|a| matches!(a, Action::Station { .. })));
+}
