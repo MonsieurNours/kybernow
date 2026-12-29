@@ -546,7 +546,7 @@ mod tests {
         assert!(t.text().contains("Votre créneau"));
         // Retirer cet ordinateur : la question, puis il part.
         t.choose("[data-a=retirer]");
-        t.run(300.0);
+        t.run(700.0);
         t.choose("[data-a=oui]");
         t.run(500.0);
         assert!(t.app.store.borrowed.is_empty());

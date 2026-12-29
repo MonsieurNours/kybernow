@@ -2823,7 +2823,8 @@ mod tests {
         let mut app = tv();
         app.session = Some(SessionUi::guest("share:g1", "Atelier", ShareRole::PlayerKbm));
         app.screen = Screen::Session;
-        app.session.as_mut().unwrap().phase = Phase::Streaming;
+        let s = app.session.as_mut().unwrap();
+        (s.phase, s.streamed) = (Phase::Streaming, true);
         assert!(app.in_game() && app.pads_play());
         app.session.as_mut().unwrap().pad_mouse = true;
         assert!(app.in_game() && !app.pads_play(), "elle pilote le pointeur");

@@ -29,7 +29,8 @@ pub enum Notice {
     Stations { title: String, text: String, version: String, rows: Vec<(Computer, Row)>, main: Option<String>, later: String },
     /// Une version de l'app est prête : ce qu'elle apporte.
     Update { version: String, text: String, news: Vec<String> },
-    Question { title: String, text: String, acts: Vec<Command> },
+    /// `careful` : ce qui se retire ne revient pas ; « Annuler » a le foyer.
+    Question { title: String, text: String, acts: Vec<Command>, careful: bool },
     /// Un QR code à scanner : son tracé, son côté en modules.
     Scan { title: String, text: String, qr: (String, u32), acts: Vec<Command> },
 }
@@ -93,7 +94,7 @@ pub fn notice(n: &Notice, place: Place, focus: &str) -> Layer {
             "<div class=\"sf-t\"><h2>{}</h2><p>{}</p><svg class=\"lo-q\" viewBox=\"-2 -2 {} {}\"><path fill=\"#fff\" d=\"M-2-2h{}v{}h-{}z\"></path><path fill=\"#05070A\" d=\"{}\"></path></svg></div>{}",
             title, text, n + 4, n + 4, n + 4, n + 4, n + 4, d, row(acts.iter().map(|c| b(&c.label, c.act, c.main, false, c.off)).collect())
         ),
-        Notice::Question { title, text, acts } => html!("<div class=\"sf-t\"><h2>{}</h2>{}</div>{}", title, when(!text.is_empty(), || html!("<p>{}</p>", text)), row(acts.iter().map(|c| b(&c.label, c.act, c.main, false, c.off)).collect())),
+        Notice::Question { title, text, acts, .. } => html!("<div class=\"sf-t\"><h2>{}</h2>{}</div>{}", title, when(!text.is_empty(), || html!("<p>{}</p>", text)), row(acts.iter().map(|c| b(&c.label, c.act, c.main, false, c.off)).collect())),
     };
     Layer { class: "dia q-dia".into(), veil: true, body }
 }

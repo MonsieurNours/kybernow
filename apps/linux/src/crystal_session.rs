@@ -1484,6 +1484,7 @@ mod tests {
         std::thread::sleep(CUT);
         t.run(400.0);
         assert!(t.has(".ks-modal") && t.c.ui.holds_input());
+        t.run(600.0);
         let acts = t.choose("[data-a=reessayer]");
         assert!(acts.iter().any(|a| matches!(a, Action::Disconnect(_))), "{acts:?}");
         // La session d'avant se ferme, puis la même connexion repart.

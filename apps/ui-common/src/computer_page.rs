@@ -368,7 +368,7 @@ pub fn act(d: &mut Desk, name: &str, value: &str) -> Option<Option<Ask>> {
             let body = if name == "favori" { json!({ "favourite": t["favourite"] != true }) } else { json!({ "shown": t["shown"] != true }) };
             call("PUT", format!("titles/{}", escaped(value)), Some(body))
         }),
-        "lire" | "telecharger" => (!d.downloads.contains_key(value)).then(|| {
+        "lire" | "telecharger" => (crate::computer::video_name(value) && !d.downloads.contains_key(value)).then(|| {
             d.downloads.insert(value.into(), Some(0.0));
             Ask::Download { name: value.into(), play: name == "lire" }
         }),

@@ -503,7 +503,9 @@ impl Window {
 
     /// Ce qui manque au foyer pour être entier à l'écran : `None`, rien (essais, vitrine).
     pub fn cut_short(&self) -> Option<String> {
-        let n = self.focused();
+        self.cut_short_at(self.focused())
+    }
+    pub fn cut_short_at(&self, n: Id) -> Option<String> {
         if n == NONE { return Some("aucun foyer".into()) }
         let x = &self.dom.nodes[n];
         let name = format!("« {} »", x.attr("data-id").or(x.attr("data-v")).or(x.attr("data-a")).unwrap_or(&x.tag));

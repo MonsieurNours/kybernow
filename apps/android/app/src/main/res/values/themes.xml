@@ -1,14 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Fond d'encre dès le lancement (pas d'éclair blanc). -->
+    <!-- Dès le lancement, la même image que la première de l'app : le bloc éteint au milieu, au thème du système (la télé
+         est toujours sombre). Avant Android 12, c'est le fond de la fenêtre ; après, l'écran de démarrage du système. -->
     <style name="Theme.KyberNow" parent="Theme.AppCompat.NoActionBar">
-        <item name="android:windowBackground">@color/ink</item>
+        <item name="android:windowBackground">@drawable/splash_window</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightStatusBar">@bool/splash_light</item>
+        <item name="android:windowLightNavigationBar">@bool/splash_light</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
     </style>
     <style name="Theme.KyberNow.Session">
         <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
     </style>
+    <bool name="splash_light">true</bool>
 </resources>

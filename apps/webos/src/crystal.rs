@@ -76,7 +76,7 @@ fn notice(app: &App) -> Option<Notice> {
         return Some(match d {
             Dialog::Away { name, .. } => Notice::Away { name: name.clone() },
             Dialog::Force { op: StationOp::Update, .. } => Notice::Busy { title },
-            _ => Notice::Question { title, text, acts: vec![command("oui", yes, true), command("ferme", tx("link.start.common.cancel"), false)] },
+            _ => Notice::Question { title, text, careful: matches!(d, Dialog::Remove { .. } | Dialog::SignOut { .. }), acts: vec![command("oui", yes, true), command("ferme", tx("link.start.common.cancel"), false)] },
         });
     }
     if let Some(n) = journal(app) { return Some(n) }
@@ -126,7 +126,7 @@ fn journal(app: &App) -> Option<Notice> {
         None if matches!(l.step, L::Preparing | L::Uploading) => vec![command("ferme", tx("link.start.common.cancel"), false)],
         None => vec![command("ferme", done(), true)],
     };
-    Some(Notice::Question { title, text: text.into(), acts })
+    Some(Notice::Question { title, text: text.into(), acts, careful: false })
 }
 
 /// La réponse.

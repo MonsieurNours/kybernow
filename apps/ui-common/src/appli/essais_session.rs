@@ -256,6 +256,11 @@ fn une_coupure_ferme_tout_et_le_retour_se_dit() {
     let since = t.board().view.modal.as_ref().unwrap().1.since;
     t.update(|s| s.question = Some(Modal::Lost(2)));
     assert_eq!(t.board().view.modal.as_ref().unwrap().1.since, since, "le décompte ne rejoue pas l'entrée");
+    // Une manette avait déjà appuyé quand la page est arrivée : rien ne repart.
+    t.click("[data-a=reessayer]");
+    t.click("[data-a=accueil]");
+    assert!(t.asked().is_empty() && t.board().view.modal.is_some());
+    t.wait(600.0);
     t.click("[data-a=reessayer]");
     assert_eq!(t.asked(), [Command::Retry]);
     t.update(|s| (s.link, s.question) = (Link::Ok, None));
@@ -594,5 +599,19 @@ fn un_avis_en_remplace_un_autre() {
         t.board().say("fleche", "Souris des jeux".into());
         for _ in 0..100 { t.now += 16.0; t.ui.frame(&mut t.win, t.now); }
         assert!(t.win.text().contains("Souris des jeux") && !t.win.text().contains("Le réseau ralentit"), "{place:?} : {}", t.win.text());
+    }
+}
+
+/// Un autre appareil a pris la main : la reprendre se choisit après l'avoir lu ; « Vous êtes toujours là ? » répond tout de suite.
+#[test]
+fn reprendre_la_main_attend_une_demi_seconde() {
+    for place in [Place::Desk, Place::Deck, Place::Tv] {
+        let mut t = Try::new(place, session());
+        t.update(|s| s.question = Some(Modal::Elsewhere));
+        t.key(Key::Enter);
+        assert!(t.asked().is_empty() && t.board().view.modal.is_some(), "{place:?}");
+        t.wait(600.0);
+        t.key(Key::Enter);
+        assert_eq!(t.asked(), [Command::TakeOver], "{place:?}");
     }
 }

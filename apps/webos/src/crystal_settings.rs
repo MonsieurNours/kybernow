@@ -775,7 +775,9 @@ pub fn replied(app: &mut App, host: &str, r: Reply) {
     }
     let (said, again) = app.desks.entry(host.to_string()).or_default().take(r);
     if let Some(t) = said.filter(|t| !t.is_empty()) { app.toast(t) }
-    if let Some((text, path, body)) = again { app.dialog = Some(app::Dialog::Computer { host: host.into(), text, path, body }) }
+    // La page quittée entre-temps : rien ne se demande par-dessus ce que l'on fait.
+    let here = open(app) && app.selected().is_some_and(|h| h.id == host);
+    if let Some((text, path, body)) = again.filter(|_| here) { app.dialog = Some(app::Dialog::Computer { host: host.into(), text, path, body }) }
 }
 
 #[cfg(test)]
