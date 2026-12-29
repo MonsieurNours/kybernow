@@ -113,6 +113,8 @@ fun JoinScreen(
 
     // Retour ou « Annuler » : l'écran revient au code (rien n'a été ajouté).
     val leaveInvite = { work?.cancel(); invite = null; adding = false; inviteError = null }
+    // Avant toute autre page de cet écran : le retour du QR code ne rejoue pas une erreur déjà dite.
+    LaunchedEffect(error) { if (error != null) app.sounds.play(UiSound.SNAG) }
     LaunchedEffect(inviteError) { if (inviteError != null) app.sounds.play(UiSound.SNAG) }
     BackHandler(enabled = invite != null) { leaveInvite() }
     invite?.let { code ->
@@ -231,7 +233,7 @@ fun JoinScreen(
             }
         }
     }
-    LaunchedEffect(over, error) { if (over != null || error != null) app.sounds.play(UiSound.SNAG) }
+    LaunchedEffect(over) { if (over != null) app.sounds.play(UiSound.SNAG) }
     over?.let { silent -> return JoinOverPage(block, silent, { asked?.let { (d, n, q) -> join(d, n, q) } }, onBack) }
     JoinPage(
         block, shown, app.guestName, app.guestQuality, wait, error, if (link == null && hasCamera) ({ scanning = true }) else null, onBack,

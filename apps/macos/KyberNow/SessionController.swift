@@ -2377,6 +2377,7 @@ final class SessionController: NSObject, ObservableObject {
         engine.onIdleEnd = { [weak self] in self?.idleEnded = $0 }
         watchPresence()
         engine.onRoute = { [weak self] in self?.routeChanged($0) }
+        engine.onTitle = { [weak self] in self?.titleChanged($0) }
         engine.onMicrophone = { [weak self] in self?.microphoneChanged($0) }
         engine.onHDR = { [weak self] screens in
             guard let self else { return }
@@ -2424,6 +2425,7 @@ final class SessionController: NSObject, ObservableObject {
         }
         // Par le relais, une fin faute de joindre l'ordinateur le dit avec son nom (l'ordinateur du partage pour un invité).
         params.computerName = host.name
+        params.title = wantedTitle?.id
         params.autoReconnect = settings.autoReconnect
         params.gamepadAsXbox360 = settings.gamepad == .xbox360
         // Pour toute la session : jamais basculée sur une couche affichée. Un changement vaut à la suivante.
@@ -2968,6 +2970,46 @@ final class SessionController: NSObject, ObservableObject {
             self.showHint(which, after: 0, for: duration)
         }
     }
+
+    /// Un titre choisi à l'accueil, la session déjà ouverte.
+    func open(_ title: GameTitle) {
+        guard isLive, !isVisitor else { return }
+        wantedTitle = title
+        titleHint = nil
+        engine?.openTitle(title.id)
+    }
+
+    /// Où en est le titre choisi : un avis bref par étape, sans jamais retenir
+    /// la session ; ouvert, il se voit, rien à dire (docs/titres.md).
+    private func titleChanged(_ p: TitleProgress) {
+        guard let title = wantedTitle else { return }
+        let (text, problem, _) = p.said(title: title.name, computer: host.name)
+        titleSaid = text.isEmpty ? nil : .notice(text, problem ? .aide : title.isApp ? .apps : .pad)
+        if titleSaid == nil, titleHint != nil, hint == titleHint { dismissHint() } else { showTitle() }
+    }
+
+    /// Avant l'image, l'avis attend l'arrivée ; derrière un autre, son tour, et
+    /// seule la dernière étape se montre. Cinq secondes, même si le titre est
+    /// encore en route : rien ne reste posé sur la vidéo.
+    private func showTitle() {
+        guard let said = titleSaid, revealedAt != nil, isLive, phase != .ending else { return }
+        let mine = hint != nil && hint == titleHint, wait = hintEnds.timeIntervalSinceNow
+        if !mine, wait > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait + 0.5) { [weak self] in self?.showTitle() }
+            return
+        }
+        titleSaid = nil
+        // La même étape redite n'est pas montrée deux fois.
+        guard said != titleHint else { return }
+        titleHint = said
+        showHint(said, after: 0, for: 5)
+    }
+
+    /// Le titre ouvert avec la session, ou pendant elle.
+    var wantedTitle: GameTitle?
+    private var titleSaid: Hint?
+    /// Le dernier avis montré pour lui.
+    private var titleHint: Hint?
 
     /// Un avis choisi, ou fermé.
     func dismissHint() {
@@ -3603,6 +3645,7 @@ final class SessionController: NSObject, ObservableObject {
         checkScreenMode()
         gamepadsUnavailableHint()
         showShortcutsReminder()
+        showTitle()
     }
 
     /// La première image est là : le bloc s'ouvre et l'on y entre ; le texte
@@ -3653,7 +3696,7 @@ final class SessionController: NSObject, ObservableObject {
     }
 
     private var connection: ConnectionSteps {
-        ConnectionSteps(title: isVisitor ? title : host.name, source: .live(steps), first: firstStep, patient: waitsForHost) { [weak self] in self?.end() }
+        ConnectionSteps(title: wantedTitle?.name ?? (isVisitor ? title : host.name), detail: wantedTitle.map { _ in Ecran.link("titles.sur", ["n": host.name]) }, source: .live(steps), first: firstStep, patient: waitsForHost) { [weak self] in self?.end() }
     }
 
     /// La première étape, dite autrement : l'ordinateur d'un ami, plusieurs écrans.
@@ -3788,9 +3831,10 @@ final class SessionController: NSObject, ObservableObject {
 
     /// « Réessayer » : la même connexion, dans une nouvelle session.
     func retry() {
-        let again = host
+        // Un titre jamais arrivé jusqu'à l'image est encore voulu.
+        let again = host, title = revealedAt == nil ? wantedTitle : nil
         finish()
-        AppModel.shared.reconnect(again)
+        AppModel.shared.reconnect(again, title: title)
     }
 
     func dismissFailure() {

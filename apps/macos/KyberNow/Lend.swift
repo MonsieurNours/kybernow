@@ -30,9 +30,11 @@ struct BorrowSource: Equatable {
     var computer: UUID?
     /// « Revenir » : le même prêt, repris.
     var returning = false
+    /// Une app choisie dans la rangée de l'ordinateur prêté.
+    var title: String?
 
     func request(screen: LendScreen) -> BorrowRequest {
-        BorrowRequest(target: target, credentials: credentials, name: name, screen: screen)
+        BorrowRequest(target: target, credentials: credentials, name: name, screen: screen, title: returning ? nil : title)
     }
 }
 

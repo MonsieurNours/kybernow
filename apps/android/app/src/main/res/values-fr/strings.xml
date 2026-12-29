@@ -182,6 +182,8 @@
     <string name="gamepads_right_high">Droite · aiguë</string>
     <string name="gamepads_both">Les deux</string>
     <string name="gamepads_no_rumble">Pas de vibrations pour cette manette sur cet appareil.</string>
+    <string name="pad_lightbar">Lumière</string>
+    <string name="pad_not_here">pas sur cet ordinateur</string>
     <string name="gamepads_no_access">Cet appareil ne donne pas accès aux vibrations de cette manette.</string>
     <string name="gamepads_one_motor_help">Un seul vibreur sur cet appareil : les deux moteurs du jeu y sont réunis.</string>
     <string name="session_failed">La connexion a échoué</string>
