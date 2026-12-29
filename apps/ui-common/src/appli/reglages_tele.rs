@@ -222,6 +222,10 @@ impl Ui {
                 self.step_to(false, 2, None);
             }
             Control::Action { busy: Some(_), .. } => {}
+            Control::Text(now) => {
+                let (what, title) = (r.key, r.label());
+                self.open_keys(super::Keyboard { what, title, text: now, max: 80, ..Default::default() });
+            }
             Control::Action { .. } if id == "journal" => self.open_log(Log::Inside),
             // Ces deux pages sont ici.
             Control::Action { .. } if matches!(id, "manettes" | "hdrcal") => {
@@ -248,7 +252,9 @@ impl Ui {
         self.point_to(None);
     }
     pub fn log_state(&mut self, l: Log) {
-        if self.tele.as_ref().is_some_and(|p| p.on.log.is_some()) { self.open_log(l) }
+        let Some(old) = self.tele.as_mut().and_then(|p| p.on.log.as_mut()) else { return };
+        // Les minutes du code passent sans que la page change.
+        if std::mem::discriminant(old) == std::mem::discriminant(&l) { *old = l } else { self.open_log(l) }
     }
     /// Le QR code à montrer : son tracé, son côté en modules.
     pub fn log_code(&mut self, qr: Option<(String, u32)>) {
@@ -257,6 +263,10 @@ impl Ui {
     /// Un geste fini, dit brièvement : « Vous avez la dernière version ».
     pub fn settings_say(&mut self, x: &str) {
         self.notice(x)
+    }
+    /// Auto vient d'être choisi à la télé : son test est dans la page.
+    pub fn tv_testing(&self) -> bool {
+        self.tele.as_ref().is_some_and(|p| p.on.test.is_some())
     }
     /// Le test Auto est fini et appliqué.
     pub fn test_done(&mut self) {
@@ -366,7 +376,7 @@ impl Ui {
     pub(super) fn tele_pictures(&self) {
         self.tele_view(|v| {
             if !v.compares() { return }
-            let Some(sample) = v.set.picture.sample.clone() else { return };
+            let sample = v.set.picture.sample.clone().unwrap_or_default();
             let at = |k: &str| v.row(k).map_or(0, Row::at);
             if v.shows_upscale() {
                 let (key, k) = v.aimed();

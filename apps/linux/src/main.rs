@@ -6,12 +6,16 @@
 mod accounts;
 mod app;
 mod autotest;
+mod computer;
 mod country;
 mod crystal;
+mod crystal_app;
 mod crystal_lend;
 mod crystal_os;
+mod crystal_pads;
 mod crystal_ps;
 mod crystal_session;
+mod crystal_settings;
 mod crystal_steps;
 #[cfg(feature = "device")]
 mod device;

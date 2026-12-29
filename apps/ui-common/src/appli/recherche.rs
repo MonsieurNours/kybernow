@@ -47,7 +47,7 @@ impl Ui {
         }
         for (page, section, id) in &self.world.settings {
             let Some(name) = maybe(&format!("settings.setting.{id}.label")) else { continue };
-            let title = if section.is_empty() { "" } else { tx(&format!("settings.section.{section}.title")) };
+            let title = if section.is_empty() { "" } else { self.section_title(section) };
             let who = if *page == "computer" { self.machine().name.clone() } else { tx("link.titles.search.app").to_string() };
             let detail = if title.is_empty() { who } else { format!("{who} · {title}") };
             let words = format!("{} {title}", maybe(&format!("settings.searchWords.{id}")).unwrap_or(""));
@@ -60,6 +60,11 @@ impl Ui {
             l.push(Found { id: format!("ac:{id}"), group: "actions", hit: Hit { icon: HitIcon::Picto(icon), name: tx(name).into(), detail: String::new(), verb: tx("link.titles.search.aller").into() }, words: tx(&format!("link.titles.search.mots.{id}")).into() });
         }
         l
+    }
+
+    /// La rubrique de l'appareil porte son nom.
+    fn section_title(&self, key: &str) -> &str {
+        if key == "appareil" && !self.world.app.device.is_empty() { &self.world.app.device } else { tx(&format!("settings.section.{key}.title")) }
     }
 
     /// Refait la liste des réponses.

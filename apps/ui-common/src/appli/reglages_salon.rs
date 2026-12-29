@@ -30,6 +30,9 @@ pub(super) struct SalonPages {
 }
 
 impl SalonPages {
+    pub(super) fn section(&self) -> &str {
+        &self.room.section
+    }
     pub fn focus(&self) -> &String {
         &self.room.focus
     }
@@ -161,6 +164,7 @@ impl Ui {
                     _ => self.salon_ask(key, ""),
                 }
             }
+            Control::Text(now) => { let k = Keyboard { what: key, title: r.label(), text: now.clone(), max: 80, ..Keyboard::default() }; self.open_keys(k) }
             _ => {}
         }
     }

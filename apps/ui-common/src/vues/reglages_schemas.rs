@@ -84,6 +84,8 @@ pub(super) struct Facts<'a> {
     pub guests: Vec<(String, usize)>,
     /// La coupe à 45°, les moitiés et leurs noms : rien pour « Applications », « Invités » et « Prêt », dont le dessin nomme déjà.
     pub launch: (usize, String, String),
+    /// Le nom de l'app qui s'ouvre, tel que la Station le donne.
+    pub app: Option<String>,
     pub wake: Option<&'a Wake>,
     pub loan: &'a Loan,
     pub versions: (&'a str, &'a str),
@@ -139,6 +141,8 @@ fn desk(id: &str, f: &Facts) -> Html {
                 o.push(word(286.0, y + 5.0, s(&format!("recus.{k}.{}", v(k))), "g", "end"));
             }
         }
+        // Une app qui ne mesure pas chaque étape montre seulement le trajet.
+        "connexion" if f.steps.iter().all(|m| *m == 0.0) => o.extend([screen(136.0, 34.0, 104.0, 66.0, true, image(2.5, 2.5, 99.0, 61.0, "s-ap")), wire(262.0, 742.0, 68.0, ""), screen(776.0, 34.0, 104.0, 66.0, true, image(2.5, 2.5, 99.0, 61.0, "s-ap"))]),
         "connexion" => {
             let mut a = 247.0;
             for (i, m) in f.steps.iter().enumerate() {
@@ -185,7 +189,7 @@ fn desk(id: &str, f: &Facts) -> Html {
                 2 => [path("s-i", "M2.5 2.5h171v107H2.5z"), path("s-b", "M10 12h36v88H10z")].into_iter().chain((0..8).map(|i| path(if i > 0 { "s-v" } else { "s-so" }, &format!("M{} {}h21v34h-21z", 56 + i % 4 * 28, 14 + (i > 3) as i32 * 44)))).collect(),
                 _ => vec![path("s-p1", "M58 26h60v56H58z"), path("s-t", "M88 40v28M74 54h28")],
             };
-            o.extend([screen(136.0, 20.0, 176.0, 112.0, true, html!("{}", inside)), word(224.0, 158.0, if a > 0 { app_name(a) } else { s("rien") }, "g", "middle"), wire(720.0, 330.0, 76.0, "r"), icon(kind, 772.0, 34.0, 3.4), word(812.0, 146.0, device, "g", "middle")]);
+            o.extend([screen(136.0, 20.0, 176.0, 112.0, true, html!("{}", inside)), word(224.0, 158.0, if a > 0 { f.app.as_deref().unwrap_or_else(|| app_name(a)) } else { s("rien") }, "g", "middle"), wire(720.0, 330.0, 76.0, "r"), icon(kind, 772.0, 34.0, 3.4), word(812.0, 146.0, device, "g", "middle")]);
         }
         "invites" => {
             o.push(screen(120.0, 40.0, 124.0, 78.0, true, image(2.5, 2.5, 119.0, 73.0, "s-ap")));
@@ -244,6 +248,7 @@ fn tv(id: &str, f: &Facts) -> Html {
                 o.extend([word(56.0, y + 9.0, b, "g", "start"), wire_to(&format!("M652 {y}H446"), "r"), word(868.0, y + 9.0, a, "", "end"), icon(p, 892.0, y - 31.0, 2.6)]);
             }
         }
+        "connexion" if f.steps.iter().all(|m| *m == 0.0) => o.extend([at(PC, true, full(PC)), wire_to(go, ""), at(TV, true, full(TV))]),
         "connexion" => {
             let mut a = 56.0;
             for (i, m) in f.steps.iter().enumerate() {
@@ -286,7 +291,7 @@ fn tv(id: &str, f: &Facts) -> Html {
                 _ => [path("s-i", "M2.5 2.5h339v201H2.5z"), path("s-b", "M18 20h68v166H18z")].into_iter().chain((0..8).map(|i| path(if i > 0 { "s-v" } else { "s-so" }, &format!("M{} {}h42v70h-42z", 108 + i % 4 * 56, 24 + (i > 3) as i32 * 84)))).collect(),
             };
             let inside = html!("{}", inside);
-            o.extend([at(PC, true, inside.clone()), wire_to(go, ""), at(TV, true, inside), word(56.0, 372.0, if a > 0 { app_name(a) } else { s("rien") }, "g", "start")]);
+            o.extend([at(PC, true, inside.clone()), wire_to(go, ""), at(TV, true, inside), word(56.0, 372.0, if a > 0 { f.app.as_deref().unwrap_or_else(|| app_name(a)) } else { s("rien") }, "g", "start")]);
         }
         "invites" => {
             o.push(at(PC, true, full(PC)));
@@ -353,6 +358,7 @@ impl View<'_> {
             device: &self.own.device,
             guests,
             launch: l.map_or_else(Default::default, |l| (l.app, l.kind.clone(), if self.on.device == 0 { self.own.device.clone() } else { l.name.clone() })),
+            app: l.and_then(|l| l.other.clone().or_else(|| self.find("ouvrir").and_then(|r| r.words().get(l.app).cloned()))),
             wake: c.asleep.as_ref(),
             loan: &c.loan,
             versions: (&c.versions.0, &c.versions.1),

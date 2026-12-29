@@ -18,6 +18,7 @@ mod autotest;
 /// La caméra de l'appareil vers l'ordinateur (docs/webcam.md).
 mod camera;
 mod chime;
+mod computer;
 mod crystal;
 mod focus;
 mod hdr_wl;
@@ -87,6 +88,7 @@ pub enum Event {
         max_screens: Option<usize>,
         station: Option<crate::app::StationLive>,
         /// Les cartes réseau de l'ordinateur (vide : Station 0.4.9, ou rien de neuf).
+        rights: Option<crate::computer::Rights>,
         wake: Vec<crate::model::WakeCard>,
         own_device: Option<bool>,
         /// Le HDR que la Station propose ; `None` : pas de réponse.
@@ -128,6 +130,8 @@ pub enum Event {
     AutoProgress { attempt: u32, steps: Vec<crate::autotest::Step> },
     AutoDone { attempt: u32, result: Result<(Vec<crate::autotest::Choice>, serde_json::Value), String> },
     Preview { id: String, jpeg: Vec<u8> },
+    /// La Station a répondu sur un réglage de l'ordinateur (`computer`).
+    Computer { host: String, reply: crate::computer::Reply },
     /// Les titres de cet ordinateur ont changé (docs/titres.md).
     Titles { id: String },
     Found(Vec<Found>),
@@ -1471,15 +1475,14 @@ pub fn run(args: &[String]) {
         if !wins.any_focused() || app.session().is_some_and(|s| lives.get(s.id).is_some_and(|l| l.background)) {
             asked.extend(crate::crystal_session::idle_behind(&mut app));
         }
-        let covered = crate::crystal::covered(&app);
         let views: Vec<(ui::View, bool, bool)> = wins
             .list
             .iter()
             .map(|w| {
                 let view = view_of(&app, &lives, w);
-                // Un écran de la 0.90 a la fenêtre : l'ancien dessin n'y pose que ce qui s'ouvre par-dessus.
+                // Un écran de la 0.90 a la fenêtre.
                 if w.front.as_ref().is_some_and(|f| f.on) {
-                    return (view, covered && !w.extra, false);
+                    return (view, false, false);
                 }
                 // Une fenêtre dont la session n'est pas l'active garde sa session quel que soit l'écran de l'app.
                 let background = view.session.is_some_and(|id| Some(id) != active);
@@ -1526,7 +1529,7 @@ pub fn run(args: &[String]) {
                     if hover != Some(win.id) {
                         app.pointer = None;
                     }
-                    let hits = if win.front.as_ref().is_some_and(|f| f.on) { ui::draw_over(&app, &mut win.cv) } else { ui::draw_view(&app, &mut win.cv, view) };
+                    let hits = ui::draw_view(&app, &mut win.cv, view);
                     app.pointer = pointer;
                     if wi == hits_win {
                         app.hits.clone_from(&hits);
@@ -1732,7 +1735,7 @@ fn nav(app: &mut App, wins: &mut Wins, n: Nav) -> Vec<Action> {
     let win = &mut wins.list[wi];
     let session = win.session;
     let at_session = session.is_none() || app.screen == Screen::Session;
-    match win.front.as_mut().filter(|f| at_session && (f.on || f.in_session() && f.holds()) && !crate::crystal::covered(app)) {
+    match win.front.as_mut().filter(|f| at_session && (f.on || f.in_session() && f.holds())) {
         Some(f) => f.nav(app, n, session),
         None => app.nav(n),
     }
@@ -1746,7 +1749,7 @@ fn front_event(ev: &sdl::SDL_Event, app: &mut App, lives: &Lives, wins: &mut Win
     // Le clic pris pour une commande : son relâchement n'appuie sur rien.
     if kind == sdl::SDL_MOUSEBUTTONUP && std::mem::take(&mut app.ps.released) { return true }
     let press = matches!(kind, sdl::SDL_KEYDOWN | sdl::SDL_MOUSEBUTTONDOWN);
-    if !input && !release && kind != sdl::SDL_WINDOWEVENT || crate::crystal::covered(app) || press && crate::crystal_ps::takes_input(app) {
+    if !input && !release && kind != sdl::SDL_WINDOWEVENT || press && crate::crystal_ps::takes_input(app) {
         return false;
     }
     let wi = if release { app.active_id().and_then(|id| wins.main_of(id)).unwrap_or(0) } else if wins.list.len() == 1 { 0 } else { match wins.index_of(ev.window_id()) { Some(i) => i, None => return false } };
@@ -1806,7 +1809,7 @@ fn front_step(app: &mut App, wins: &mut Wins, dirty: &mut bool) -> Vec<Action> {
             Some(f) => f.shows(app, s),
             None => crate::crystal::owns(app, s),
         } && (s.is_none_or(|s| !w.front.as_ref().is_some_and(|f| f.in_session()) || Some(s.id) != app.active_id() || app.screen == Screen::Session))
-            && (s.is_some() || app.sessions.is_empty() || app.screen == Screen::Home || crate::crystal_steps::page(app).is_some());
+            && (s.is_some() || app.sessions.is_empty() || matches!(app.screen, Screen::Home | Screen::Settings | Screen::Gamepads) || crate::crystal_steps::page(app).is_some());
         // Tout fermé, l'app se relit de loin en loin, ou quand elle a changé : rien n'attend devant une image de la vidéo.
         let live = s.is_some() && w.front.as_ref().is_some_and(|f| f.in_session());
         if live && w.front.as_ref().is_some_and(|f| f.due(*dirty)) {
@@ -2980,9 +2983,10 @@ fn combo_key(which: u8) -> Option<usize> {
 #[allow(clippy::too_many_arguments)]
 fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, wins: &mut Wins, actions: &mut Vec<Action>, pairing: &mut Vec<Arc<AtomicBool>>, tx: &Sender<Event>) {
     match e {
-        Event::HostInfo { id, online, away, relay, os, gpu, av1, pyrowave, virtual_display, max_screens, station, wake, own_device, share, lend, lend_view, gamepads, hdr, error } => {
+        Event::HostInfo { id, online, away, relay, os, gpu, av1, pyrowave, virtual_display, max_screens, station, rights, wake, own_device, share, lend, lend_view, gamepads, hdr, error } => {
             let entry = app.live.entry(id.clone()).or_insert_with(HostLive::default);
             entry.error = error;
+            let was = entry.online;
             entry.online = if online {
                 Online::Online
             } else if away {
@@ -2990,10 +2994,13 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
             } else {
                 Online::Offline
             };
+            // D'un chemin à l'autre, les droits ne sont pas les mêmes.
+            if entry.online == Online::Away && was != Online::Away { entry.rights = None }
             if online {
                 entry.virtual_display = virtual_display;
                 entry.max_screens = max_screens;
                 entry.station = station;
+                entry.rights = rights;
                 entry.own_device = own_device;
                 entry.share = share;
                 entry.lend = lend;
@@ -3028,6 +3035,9 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
                     app.store.save();
                 }
             }
+        }
+        Event::Computer { host, reply } => {
+            actions.extend(crate::crystal_settings::replied(app, &host, reply));
         }
         Event::Titles { id } => {
             titles::show(app, &id);
@@ -4248,6 +4258,12 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
                 jobs::wake(h, app.away_hosts(&id), tx.clone());
             }
         }
+        Action::Computer { host, ask } => {
+            if let Some(h) = app.store.host(&host).cloned() {
+                let away = app.live.get(&host).is_some_and(|l| l.online == Online::Away);
+                computer::ask(h, away, ask, tx.clone());
+            }
+        }
         Action::AutoTest { host, attempt } => autotest::start(app, &host, attempt, tx.clone()),
         Action::AutoTestCancel => autotest::cancel(),
         Action::Rumble { pad, low, high, triggers } => pads.test_rumble(pad, low, high, triggers),
@@ -4325,6 +4341,7 @@ fn borrower_host(loan: &lend::Loan, key: &str) -> crate::model::Host {
         relay: None,
         settings: crate::model::HostSettings { clipboard: false, ..crate::model::HostSettings::default() },
         last: None,
+        tint: String::new(),
     }
 }
 
@@ -4359,6 +4376,7 @@ fn guest_host(found: &share::Found, title: &str) -> crate::model::Host {
         relay: None,
         settings: crate::model::HostSettings::default(),
         last: None,
+        tint: String::new(),
     }
 }
 
@@ -5003,6 +5021,7 @@ mod tests {
             relay: None,
             settings: Default::default(),
             last: None,
+            tint: String::new(),
         }
     }
 

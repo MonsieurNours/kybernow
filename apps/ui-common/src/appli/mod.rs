@@ -362,6 +362,8 @@ pub struct Ui {
     pub pad: Option<Pad>,
     /// KyberNow Link OS : l'appareil entier est à l'app, il se règle et se met en veille d'ici.
     pub os: bool,
+    /// Un appareil modeste (Raspberry Pi, télé LG) : les dessins des réglages ne bougent pas.
+    pub small: bool,
     /// L'app s'ouvre : `Some(None)`, le bloc éteint attend d'être prêt ; `Some(Some(t))`, il s'allume depuis `t`.
     dawn: Option<Option<f64>>,
     /// Le clavier à l'écran, ouvert pour un champ.
@@ -471,6 +473,7 @@ impl Ui {
             reduced: false,
             pad: (place == Place::Deck).then_some(Pad::Deck),
             os: false,
+            small: false,
             case: None,
             dawn: None,
             typing: None,
@@ -1178,8 +1181,10 @@ impl Ui {
             self.orders.push(Order::Window(name.into()));
             return;
         }
+        // Une question par-dessus une page de réglages, ou celle d'un boîtier, passe avant elle.
+        if (self.mode == Mode::Settings || self.case.is_some()) && self.top() == Some(Kind::Notice) { return self.notice_act(name, value) }
         if name == "ok" && self.top() == Some(Kind::Keys) { return self.keys_act(value) }
-        if self.mode == Mode::Settings && self.salon.is_some() {
+        if self.mode == Mode::Settings && self.salon.is_some() && self.pads.is_none() {
             if name == "ok" { self.salon_act(value, 1, win) } else if name == "sfFerme" && let Some(k) = self.top() { self.close(k) } else if name == "lg" && value == "B" { self.close_settings() }
             return;
         }
@@ -1212,10 +1217,7 @@ impl Ui {
             return;
         }
         if self.top() == Some(Kind::Notice) {
-            // Fermer, d'un clic à côté ou à Échap, vaut « pas maintenant ».
-            let act = if name == "sfFerme" { "ferme" } else { name };
-            self.orders.push(Order::Notice { act: act.into(), value: value.into() });
-            return;
+            return self.notice_act(name, value);
         }
         if self.mode == Mode::Journey && self.top().is_none() {
             if name == "champ" && !self.desk() {
@@ -1314,6 +1316,16 @@ impl Ui {
         self.sound("notch");
     }
 
+    fn notice_act(&mut self, name: &str, value: &str) {
+        // À la télé, la valeur d'un élément est son nom. Fermer, d'un clic à côté ou à Échap, vaut « pas maintenant ».
+        let (act, value) = match name {
+            "ok" => value.strip_prefix("majun-").map_or((value, ""), |v| ("majun", v)),
+            "sfFerme" => ("ferme", ""),
+            _ => (name, value),
+        };
+        self.orders.push(Order::Notice { act: act.into(), value: value.into() });
+    }
+
     fn act_tv(&mut self, id: &str, win: &Window, on: Id) {
         if self.ask.is_some() && self.now < self.ask_since + ASK_GUARD {
             return;
@@ -1322,9 +1334,7 @@ impl Ui {
             return;
         }
         if self.top() == Some(Kind::Notice) {
-            let (act, value) = id.strip_prefix("majun-").map_or((id, ""), |v| ("majun", v));
-            self.orders.push(Order::Notice { act: act.into(), value: value.into() });
-            return;
+            return self.notice_act("ok", id);
         }
         if let Some(t) = id.strip_prefix("ti-") {
             if self.top().is_none() { self.focus = id.into(); self.in_row = Some(id.into()) }
@@ -1374,7 +1384,7 @@ impl Ui {
 
     pub fn event(&mut self, e: Event, win: &mut Window, now: f64) {
         self.now = now;
-        if self.case.is_some() {
+        if self.case.is_some() && self.top() != Some(Kind::Notice) {
             self.case_event(e, win);
             return;
         }
@@ -1384,7 +1394,7 @@ impl Ui {
             self.gather();
             return;
         }
-        if self.top() == Some(Kind::Keys) && self.layer_event(&e, win) || self.mode == Mode::Settings && if self.salon.is_some() { self.salon_event(&e, win) } else if self.pads.is_some() { self.pads_event(&e, win) } else if self.tele.is_some() { self.tele_event(&e, win) } else { self.pages_event(&e, win) } {
+        if self.top() == Some(Kind::Keys) && self.layer_event(&e, win) || self.mode == Mode::Settings && self.top() != Some(Kind::Notice) && if self.pads.is_some() { self.pads_event(&e, win) } else if self.salon.is_some() { self.salon_event(&e, win) } else if self.tele.is_some() { self.tele_event(&e, win) } else { self.pages_event(&e, win) } {
             return;
         }
         if self.typing.is_some() {
@@ -1680,6 +1690,7 @@ impl Ui {
     }
 
     fn back(&mut self, win: &mut Window) {
+        if self.top() == Some(Kind::Notice) { return self.notice_act("sfFerme", "") }
         if self.console_back() || self.loan_back() { return }
         match self.mode {
             Mode::Connecting => self.cancel(),
@@ -1843,6 +1854,7 @@ impl Ui {
     pub fn next(&self) -> f64 {
         let mut t = self.timers.iter().map(|t| t.0).fold(f64::INFINITY, f64::min);
         if let Some(b) = &self.board { t = t.min(b.next()) }
+        if self.pads_leaving() { t = self.now }
         if let Some((_, h)) = &self.held { t = t.min(h + HOLD) }
         // Un décompte change à chaque seconde ronde.
         if let Some(e) = self.counting() { t = t.min(self.now + (e - self.now - 1.0).rem_euclid(1000.0) + 1.0) }
@@ -1968,8 +1980,8 @@ impl Ui {
             }
             Mode::Ended => vue::ended(wide),
             Mode::Journey => self.step_page().zip(self.journey.as_ref()).map_or(Html::default(), |(p, j)| p.html(&j.form, self.place)),
-            Mode::Settings if self.salon.is_some() => self.salon_html(),
             Mode::Settings if self.pads.is_some() => self.pads.as_ref().unwrap().board.html(),
+            Mode::Settings if self.salon.is_some() => self.salon_html(),
             Mode::Settings => if self.tele.is_some() { self.tele_html() } else { self.pages_html() },
             Mode::Session => html!("<div class=\"{}\" data-mode=\"session\"></div>", if self.desk() { "l-ui" } else { "t-ui" }),
             Mode::Display => { let (id, right) = self.screen_of.clone().unwrap_or_default(); let n = self.world.machines.iter().find(|m| m.id == id).map_or(String::new(), |m| m.name.clone()); vue::being_display(&n, right, self.place) }
@@ -1990,17 +2002,22 @@ impl Ui {
         }
         if !self.has_fields() { self.typing = None }
         let typing = self.typing_html().filter(|_| self.mode != Mode::Lend);
-        let layers: Vec<vue::Shown> = self.layers.iter().map(|l| vue::Shown { layer: self.layer(l.kind), since: l.closing.unwrap_or(l.since), closing: l.closing.is_some(), from: l.from }).collect();
+        let over = self.over();
         let grown = self.grown.as_ref().map(|(r, p, t)| html!("<img class=\"grandit\" src=\"{}\" data-mouv=\"grandit\" data-t=\"{}\" data-de=\"{} {} {} {}\"></img>", p, t, r[0], r[1], r[2], r[3]));
         let toast = self.toast.as_ref().map(|t| vue::toast(t.icon, &t.text, t.closing.unwrap_or(t.since), t.closing.is_some()));
         let flight = self.flight.as_ref().map(|f| {
             let (s, x, y) = (f.to[2], f.to[0] - f.to[2] / 2.0, f.to[1] - f.to[2] / 2.0);
             html!("<div class=\"envol\" style=\"left:{}px;top:{}px;width:{}px;height:{}px\" data-mouv=\"envol\" data-t=\"{}\" data-fin=\"{}\" data-de=\"{} {} {} {}\"><img src=\"{}\"></img></div>", x, y, s, s, f.since, f.dropped.map_or(String::new(), |d| d.to_string()), f.from[0], f.from[1], f.from[2], f.from[3], f.cover)
         });
-        let over = vue::layers(layers, if !self.desk() && self.last_notice.is_some() && self.layers.iter().any(|l| l.kind == Kind::Notice) { "tele" } else { "" });
         // Une feuille des consoles par-dessus une autre page de la télé garde ses tailles.
         let over = if !self.desk() && self.on_sheet() && !self.on_console() { over.map(|o| html!("<div class=\"g-tele\">{}</div>", o)) } else { over };
         html!("{}{}{}{}{}{}", Html(body), grown, flight, over, typing, toast)
+    }
+
+    /// Ce qui est ouvert par-dessus.
+    pub(super) fn over(&self) -> Option<Html> {
+        let layers: Vec<vue::Shown> = self.layers.iter().map(|l| vue::Shown { layer: self.layer(l.kind), since: l.closing.unwrap_or(l.since), closing: l.closing.is_some(), from: l.from }).collect();
+        vue::layers(layers, if !self.desk() && self.last_notice.is_some() && self.layers.iter().any(|l| l.kind == Kind::Notice) { "tele" } else { "" })
     }
 
     /// Le gabarit de l'écran, à cette heure.
@@ -2024,19 +2041,21 @@ impl Ui {
         if let (Mode::Journey, Some(p)) = (self.mode, self.step_page()) {
             return vues::stage(Stage { place: self.place, dark: self.dark, tint: self.machine().tint, block: Some(open), scene: "ajouter", body, journey: Some(p.shell_class()), legend: false, class: "", margin });
         }
-        if self.mode == Mode::Settings && self.salon.is_some() {
+        if self.mode == Mode::Settings && self.pads.is_none() && self.salon.is_some() {
             return vues::stage(Stage { place: self.place, dark: true, tint: self.machine().tint, block: None, scene: "tv", body, journey: None, legend: true, class: "", margin });
         }
         if self.mode == Mode::Settings && self.pads.is_some() {
-            return vues::stage(Stage { place: self.place, dark: true, tint: Tint::Spectre, block: None, scene: "manettes", body, journey: None, legend: false, class: "", margin });
+            // Dessinée pour la télé ; au bureau, la fenêtre prend son échelle ([`Ui::on_pads`]).
+            let (place, margin) = if self.desk() { (Place::Tv, bloc::margin(Place::Tv, self.size)) } else { (self.place, margin) };
+            return vues::stage(Stage { place, dark: true, tint: Tint::Spectre, block: None, scene: "manettes", body, journey: None, legend: false, class: "", margin });
         }
         if let (Mode::Settings, Some(p)) = (self.mode, &self.tele) {
             let tint = if p.on.app { Tint::Spectre } else { self.machine().tint };
-            return vues::stage(Stage { place: self.place, dark: true, tint, block: None, scene: "tvset", body, journey: None, legend: false, class: "", margin });
+            return vues::stage(Stage { place: self.place, dark: true, tint, block: None, scene: "tvset", body, journey: None, legend: false, class: if self.small { "fige" } else { "" }, margin });
         }
         if let (Mode::Settings, Some(p)) = (self.mode, &self.pages) {
             let tint = if p.on.app { Tint::Spectre } else { self.machine().tint };
-            return vues::stage(Stage { place: self.place, dark: self.dark, tint, block: None, scene: if p.on.app { "settings" } else { "computer" }, body, journey: None, legend: false, class: if p.on.app { "rg rg-app" } else { "rg" }, margin });
+            return vues::stage(Stage { place: self.place, dark: self.dark, tint, block: None, scene: if p.on.app { "settings" } else { "computer" }, body, journey: None, legend: false, class: match (p.on.app, self.small) { (true, _) => "rg rg-app", (_, true) => "rg fige", _ => "rg" }, margin });
         }
         vues::stage(Stage { place: self.place, dark: self.dark, tint: self.machine().tint, block: Some(open), scene: if self.desk() { "link" } else { "tv" }, body, journey: None, legend: self.pad.is_some(), class: "", margin })
     }
@@ -2050,7 +2069,7 @@ impl Ui {
     /// Met l'écran à jour, sans dessiner.
     pub fn update(&mut self, win: &mut Window, now: f64) {
         self.tick(now);
-        win.mark_focus = !self.desk() && (self.mode == Mode::Journey || self.case.is_some() || self.typing.is_some() || self.pads.is_some() || self.salon.is_some() || self.top() == Some(Kind::Keys)) || self.loan_view() == Some(crate::vues::pret::View::Launcher);
+        win.mark_focus = self.pads.is_some() || !self.desk() && (self.mode == Mode::Journey || self.case.is_some() || self.typing.is_some() || self.pads.is_some() || self.salon.is_some() || self.top() == Some(Kind::Keys)) || self.loan_view() == Some(crate::vues::pret::View::Launcher);
         if self.in_session() && self.board.is_some() {
             // Un avis arrivé sans qu'on l'ait demandé ne prend pas le foyer.
             let want = self.want.take().filter(|_| self.loan_held);

@@ -276,7 +276,10 @@ impl Sheet {
             _ if f.phase == Phase::Gone => {}
             (Some(s), Some(look)) if f.program != Program::Still => {
                 card.flush();
-                unsafe { s.view.draw(&f, look, [0, 0, out.0, out.1]) };
+                // Pendant le test Auto, le bloc n'a que la place de sa boîte ; OpenGL compte depuis le bas.
+                let k = ui.scale as f32;
+                let area = ui.block_area().map_or([0, 0, out.0, out.1], |[x, y, w, h]| [(x * k).round() as i32, out.1 - ((y + h) * k).round() as i32, (w * k).round() as i32, (h * k).round() as i32]);
+                unsafe { s.view.draw(&f, look, area) };
             }
             _ => {
                 let [r, g, b] = if ui.dark || ui.place != Place::Desk { [5, 7, 10] } else { [242, 245, 246] };

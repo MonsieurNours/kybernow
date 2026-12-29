@@ -123,6 +123,12 @@ impl Ui {
         self.pages.as_ref().filter(|_| self.mode == Mode::Settings).map(|p| ((!p.on.app).then_some(p.machine.as_str()), p.on.section.as_str()))
     }
 
+    /// La rubrique ouverte, où que soit la page.
+    pub fn settings_section(&self) -> Option<&str> {
+        if self.mode != Mode::Settings { return None }
+        self.pages.as_ref().map(|p| p.on.section.as_str()).or(self.tele.as_ref().map(|p| p.on.section.as_str())).or(self.salon.as_ref().map(|p| p.section()))
+    }
+
     pub fn close_settings(&mut self) {
         if let Some(p) = self.salon.take() {
             self.change(Change::Closed);
@@ -263,6 +269,11 @@ impl Ui {
     // MARK: Le test du profil Auto
 
     fn start_test(&mut self) {
+        self.show_test();
+        self.ask("tester", "");
+    }
+    /// Ouvre la boîte du test, sans le demander : l'app l'a lancé d'ailleurs.
+    pub fn show_test(&mut self) {
         let now = self.now;
         let Some(p) = &mut self.pages else { return };
         let since = p.on.test.as_ref().filter(|t| !t.closing).map_or(now, |t| t.since);
@@ -277,7 +288,6 @@ impl Ui {
         self.block.pose(0.0, 0.0);
         self.place_test();
         self.block.beam(0.2, TEST_STEP);
-        self.ask("tester", "");
     }
     /// Le bloc reprend tout l'écran.
     fn end_test(&mut self) {
@@ -307,6 +317,16 @@ impl Ui {
         (t.at, t.offer, t.turned) = (5, offer, Some(now));
         self.sound("lamp");
         self.want = Some(".rg-test .bt.pr".into());
+    }
+    /// Le test s'est arrêté sans résultat : la phrase dit pourquoi, et rien n'a changé.
+    pub fn test_failed(&mut self, error: String) {
+        if self.pads.is_some() { return self.auto_failed() }
+        if let Some(p) = &mut self.tele {
+            p.on.test = None;
+            return self.settings_say(&error);
+        }
+        self.close_test();
+        self.say("non", error);
     }
     /// Il n'a pas pu finir, ou l'on annule.
     pub fn close_test(&mut self) {
@@ -392,7 +412,7 @@ impl Ui {
             "autre" => {
                 let d = p.on.device;
                 let Some(s) = self.mine() else { return };
-                let l: Vec<String> = s.found.iter().take(7).map(|t| t.title.name.clone()).collect();
+                let l: Vec<String> = if s.choices.is_empty() { s.found.iter().take(7).map(|t| t.title.name.clone()).collect() } else { s.choices.clone() };
                 let at = s.launches.get(d).filter(|x| x.app == 3).and_then(|x| l.iter().position(|n| Some(n) == x.other.as_ref()));
                 self.open_menu("autre", l, at, on, win);
             }
@@ -540,18 +560,19 @@ impl Ui {
         let n = win.focused();
         let field = win.dom.nodes.get(n).and_then(|n| n.attr("data-ch")).unwrap_or("").to_string();
         let now = win.dom.nodes.get(n).and_then(|n| n.attr("data-valeur")).unwrap_or("").to_string();
+        let own = self.pages_view(|v| v.sections().to_vec()).unwrap_or_default();
         let Some(p) = &mut self.pages else { return };
         match field.as_str() {
             "q" => { change(&mut p.on.query); let l = p.on.query.chars().take(80).collect(); p.on.query = l }
             "relais" => { change(&mut p.on.relay_text); self.world.app.relay = Default::default() }
-            "nom" | "largeur" | "hauteur" => {
-                let k = match field.as_str() { "nom" => "nom", "largeur" => "largeur", _ => "hauteur" };
+            f => {
+                let text = |s: &[crate::vues::reglages::Section]| s.iter().flat_map(|s| &s.rows).find(|r| r.key == f && matches!(r.control, Control::Text(_))).map(|r| r.key);
+                let k = match f { "nom" => "nom", "largeur" => "largeur", "hauteur" => "hauteur", _ => match text(&own) { Some(k) => k, None => return } };
                 let mut t = now;
                 change(&mut t);
-                if k == "nom" { t = t.chars().take(40).collect() } else { t.retain(|c| c.is_ascii_digit()); t.truncate(4) }
+                if !matches!(k, "largeur" | "hauteur") { t = t.chars().take(if k == "nom" { 40 } else { 240 }).collect() } else { t.retain(|c| c.is_ascii_digit()); t.truncate(4) }
                 p.on.typing = Some((k, t));
             }
-            _ => {}
         }
     }
 
@@ -565,6 +586,7 @@ impl Ui {
             self.put("nom", Value::Text(t.trim().into()));
             return;
         }
+        if !matches!(k, "largeur" | "hauteur") { return self.put(k, Value::Text(t.trim().into())) }
         let Some((w, h)) = self.mine().map(|s| s.picture.custom) else { return };
         let v = t.parse().unwrap_or(0);
         if k == "largeur" { self.resize_to(v, h) } else { self.resize_to(w, v) }
@@ -674,7 +696,7 @@ impl Ui {
     pub(super) fn pages_pictures(&self) {
         let Some(p) = self.pages.as_ref().filter(|p| !p.on.app && p.on.section == "image") else { return };
         let Some(s) = self.sheet(&p.machine) else { return };
-        let Some(sample) = s.picture.sample.clone() else { return };
+        let sample = s.picture.sample.clone().unwrap_or_default();
         let i = &s.picture;
         comparaison::compare(&Look { sample: sample.clone(), text: p.on.view == 1, size: (346, 226), image: i.now, screen: (i.screen.0, i.screen.1) }, false);
         let at = |k: &str| s.sections.iter().flat_map(|s| &s.rows).find(|r| r.key == k).map_or(0, Row::at);

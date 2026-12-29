@@ -40,6 +40,7 @@ impl Sheet<'_> {
             Control::Slider { at, .. } => Line::Choice { id, name, help, value: if r.key == "debit" { format!("{at} Mbit/s") } else { super::reglages::percent(*at as u32) } },
             Control::Switch(on) => Line::Switch { id, name, help, on: *on },
             Control::Action { .. } => Line::Act { id, name, help, icon: if r.icon.is_empty() { "suite" } else { r.icon } },
+            Control::Text(_) => Line::Act { id, name, help, icon: "stylet" },
             Control::Fixed(value) => Line::Info { name, help, value: value.clone() },
             Control::None => Line::Info { name, help, value: String::new() },
         }
@@ -112,6 +113,9 @@ pub struct Handheld {
     pub version: String,
     /// L'app sait dire d'où elle se met à jour (Flatpak, en mode Bureau).
     pub flatpak: bool,
+    /// Ce que cette app ne fait pas, et ce qu'elle a de plus : dans la rubrique de même clé, ou une de plus.
+    pub hidden: Vec<&'static str>,
+    pub more: Vec<Section>,
 }
 
 fn part(key: &'static str, icon: &'static str, name: &str, told: String, help: &str, rows: Vec<Row>) -> Section {
@@ -123,13 +127,18 @@ pub fn handheld(h: &Handheld) -> Vec<Section> {
     let k = |k: &str| tx(&format!("linkos.handheldSettings.{k}"));
     let modes: Vec<String> = ["auto", "desktop", "handheld", "livingRoom"].iter().map(|m| k(m).to_string()).collect();
     let language = crate::i18n::english() as usize;
-    vec![
+    let mut l = vec![
         part("interface", "ecran", k("interface"), modes[h.interface.min(3)].clone(), k("autoSwitchesToTheTv"), vec![Row::choice("interface", h.interface).values(modes).named(k("interface"), ""), Row::switch("reprise", h.resume).named(k("afterSleep"), k("resumeTheSessionWhenThe"))]),
         part("boutons", "pad", k("consoleButtons"), k("whatEachControlDoes").into(), k("inASessionEverythingGoes"), vec![Row::action("vers").icon("biais").named(k("changeItOnTheConsole"), k("opensKybernowLinksControllerLayout"))]),
         part("general", "reglages", k("general"), tx(&format!("settings.value.langue.{language}")).into(), "", vec![Row::choice("langue", language).named(tx("settings.setting.langue.label"), ""), Row::action("etapes").named(tx("linkos.library.inTheLibrary"), tx("linkos.library.addItToTheConsoles"))]),
         part("compte", "accounts", k("accounts"), h.account.as_ref().map_or(String::new(), |a| a.0.clone()), b("yourComputersFollowYouFrom"), account_rows(&h.account)),
         part("maj", "update", k("update"), txv("linkos.handheldSettings.upToDate", &[("version", &h.version)]), if h.flatpak { k("kybernowLinkIsUpdatedThrough") } else { "" }, vec![Row { control: Control::Fixed(h.version.clone()), ..Row::new("version") }.named(b("version"), ""), Row::action("chercher").icon("update").named(tx("linkos.systemUpdate.checkForAVersion"), tx("linkos.systemUpdate.lastCheckJustNow"))]),
-    ]
+    ];
+    for x in &mut l { x.rows.retain(|r| !h.hidden.contains(&r.key)) }
+    for m in &h.more {
+        match l.iter_mut().find(|x| x.key == m.key) { Some(x) => x.rows.extend(m.rows.iter().cloned()), None => l.push(m.clone()) }
+    }
+    l
 }
 fn account_rows(a: &Option<(String, String)>) -> Vec<Row> {
     match a {

@@ -1048,6 +1048,7 @@ mod tests {
             relay: None,
             settings,
             last: None,
+            tint: String::new(),
         }
     }
 

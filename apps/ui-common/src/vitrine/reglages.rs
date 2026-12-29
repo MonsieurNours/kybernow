@@ -213,7 +213,7 @@ fn sheet(m: &Machine, all: &[Machine], data: &serde_json::Value, place: Place) -
         }
     }
     let devices = data["appareils"].as_array().unwrap();
-    let launch = |i: usize, app: usize| { let d = &devices[i]; Launch { kind: d["id"].as_str().unwrap().into(), name: d["name"].as_str().unwrap().into(), app, other: None, close: true, not_desktop: true } };
+    let launch = |i: usize, app: usize| { let d = &devices[i]; Launch { kind: d["id"].as_str().unwrap().into(), name: d["name"].as_str().unwrap().into(), mine: i == if tv { 0 } else { 3 }, app, other: None, close: true, not_desktop: true } };
     let mut found: Vec<_> = m.entries().to_vec();
     found.sort_by_key(|e| e.rank);
     let sleeper = all.iter().filter(near).find(|x| x.state.dark());
@@ -540,7 +540,7 @@ fn test(s: &mut Show, id: &str) {
 /// Les situations de la scène des manettes : qui joue, l'essai, le HDR, le test Auto.
 pub(super) fn pads(s: &mut Show, k: &str) {
     s.replies.retain(|r| !matches!(r.1, Reply::Do(_)));
-    let pad = |name: String, model, usb, battery, rumble| Some(Pad { name, model, usb, battery: Some(battery), rumble });
+    let pad = |name: String, model, usb, battery, rumble| Some(Pad { name, model, usb, battery: Some(battery), rumble, said: None });
     let mut l = vec![pad(pick("DualSense de Camille", "Camille’s DualSense"), Model::Ps, true, 82, true), pad(tx("linkos.controller.xboxController").into(), Model::Xbox, false, 47, true)];
     if k == "g-quatre" { l.extend([pad(pick("DualSense de Léo", "Léo’s DualSense"), Model::Ps, false, 100, true), pad(pick("Manette 8BitDo", "8BitDo controller"), Model::Xbox, false, 64, false)]) }
     if k == "g-aucune" { l.clear() }
@@ -599,7 +599,7 @@ fn pose_tv(s: &mut Show, v: &str) -> bool {
             let by = s.ui.world.machines.iter().filter(|m| m.id != id && m.list == 0 && !m.state.dark()).next_back().map(|m| (m.id.clone(), m.name.clone()));
             let who = s.ui.machine().name.clone();
             let state = match j["rv"].as_str() { Some("envoi") => Rising::Sending, Some("attente") => Rising::Waiting, _ => Rising::Rest };
-            if let Some(x) = s.ui.sheet_mut(&id) { x.asleep = Some(Wake { state, who, who_id: id.clone(), by }) }
+            if let Some(x) = s.ui.sheet_mut(&id) { x.asleep = Some(Wake { state, who, who_id: id.clone(), by, said: None }) }
         }
         _ => {}
     }

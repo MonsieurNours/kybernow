@@ -30,6 +30,8 @@ pub enum Notice {
     /// Une version de l'app est prête : ce qu'elle apporte.
     Update { version: String, text: String, news: Vec<String> },
     Question { title: String, text: String, acts: Vec<Command> },
+    /// Un QR code à scanner : son tracé, son côté en modules.
+    Scan { title: String, text: String, qr: (String, u32), acts: Vec<Command> },
 }
 
 pub fn notice(n: &Notice, place: Place, focus: &str) -> Layer {
@@ -86,6 +88,10 @@ pub fn notice(n: &Notice, place: Place, focus: &str) -> Layer {
             text,
             when(!news.is_empty(), || html!("<ul class=\"q-nou\">{}</ul>", news.iter().map(|n| html!("<li>{}</li>", n)).collect::<Vec<_>>())),
             row(vec![b(t("update.update2"), "majapp", true, false, false), b(t("common.later"), "ferme", false, false, false)])
+        ),
+        Notice::Scan { title, text, qr: (d, n), acts } => html!(
+            "<div class=\"sf-t\"><h2>{}</h2><p>{}</p><svg class=\"lo-q\" viewBox=\"-2 -2 {} {}\"><path fill=\"#fff\" d=\"M-2-2h{}v{}h-{}z\"></path><path fill=\"#05070A\" d=\"{}\"></path></svg></div>{}",
+            title, text, n + 4, n + 4, n + 4, n + 4, n + 4, d, row(acts.iter().map(|c| b(&c.label, c.act, c.main, false, c.off)).collect())
         ),
         Notice::Question { title, text, acts } => html!("<div class=\"sf-t\"><h2>{}</h2>{}</div>{}", title, when(!text.is_empty(), || html!("<p>{}</p>", text)), row(acts.iter().map(|c| b(&c.label, c.act, c.main, false, c.off)).collect())),
     };
