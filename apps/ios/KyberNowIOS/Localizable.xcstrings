@@ -2504,6 +2504,12 @@
             "state" : "translated",
             "value" : "This device can't decode AV1 in hardware."
           }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet appareil ne décode pas l'AV1 en matériel."
+          }
         }
       }
     },
@@ -2513,6 +2519,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This device can't decode HEVC in hardware."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet appareil ne décode pas l'HEVC en matériel."
           }
         }
       }
@@ -2524,15 +2536,11 @@
             "state" : "translated",
             "value" : "At home"
           }
-        }
-      }
-    },
-    "Choisissez l'ordinateur" : {
-      "localizations" : {
-        "en" : {
+        },
+        "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose the computer"
+            "value" : "Chez vous"
           }
         }
       }
@@ -2591,6 +2599,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Decompression of the picture by this device"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Décompression de l'image par cet appareil"
           }
         }
       }
@@ -2810,6 +2824,12 @@
             "state" : "translated",
             "value" : "Not on this iPad"
           }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas sur cet iPad"
+          }
         }
       }
     },
@@ -2819,6 +2839,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Not on this iPhone"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas sur cet iPhone"
           }
         }
       }
