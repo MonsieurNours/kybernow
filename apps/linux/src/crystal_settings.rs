@@ -86,10 +86,6 @@ pub fn profile_mbps(p: Profile, codec: Codec, sharp: bool, hevc: bool, mode: (u3
     ((base as f64 * scale(mode)).round() as u32).clamp(5, 4294)
 }
 
-fn codec(k: &str) -> Codec {
-    match k { "h264" => Codec::H264, "av1" => Codec::Av1, "pyrowave" => Codec::PyroWave, _ => Codec::Hevc }
-}
-
 /// De quoi calculer l'image d'un réglage, pour la page comme pour l'aperçu de la télé.
 #[derive(Clone)]
 struct Eye {

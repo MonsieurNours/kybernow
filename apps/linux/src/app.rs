@@ -2006,27 +2006,6 @@ pub enum Section {
 }
 
 impl Section {
-    /// Son nom dans la recherche de l'accueil (`kybernow_ui::appli::World::settings`).
-    const KEYS: [(Section, &'static str); 11] = [
-        (Section::Profile, "profile"),
-        (Section::Picture, "picture"),
-        (Section::Sound, "sound"),
-        (Section::Controls, "controls"),
-        (Section::Network, "network"),
-        (Section::Station, "station"),
-        (Section::Titles, "titles"),
-        (Section::App, "app"),
-        (Section::Accounts, "accounts"),
-        (Section::Shortcuts, "shortcuts"),
-        (Section::Gamepads, "gamepads"),
-    ];
-    pub fn key(self) -> &'static str {
-        Section::KEYS.iter().find(|k| k.0 == self).map_or("", |k| k.1)
-    }
-    pub fn parse(key: &str) -> Option<Section> {
-        Section::KEYS.iter().find(|k| k.1 == key).map(|k| k.0)
-    }
-
     pub fn label(self) -> &'static str {
         match self {
             Section::Profile => tr("Profil", "Profile"),
@@ -2353,7 +2332,6 @@ pub enum Target {
     /// Le panneau du test du profil Auto : « Appliquer », « Annuler », « Refaire le test », « Réessayer ».
     AutoApply,
     AutoCancel,
-    AutoAgain,
     AutoRetry,
     BarPick(Profile),
     BarKeys,
@@ -3344,11 +3322,6 @@ impl App {
                 self.focus = self.first_setting().map(Target::Setting).unwrap_or(Target::Back);
             }
         }
-    }
-
-    /// Les rubriques des réglages de l'app.
-    pub fn app_sections(&self) -> &'static [Section] {
-        &APP_SECTIONS
     }
 
     /// Ouvre une rubrique des réglages de l'app.
@@ -4554,7 +4527,7 @@ impl App {
                 self.close_autotest();
                 if running { vec![Action::AutoTestCancel] } else { Vec::new() }
             }
-            Target::AutoAgain | Target::AutoRetry => {
+            Target::AutoRetry => {
                 let Some(id) = self.autotest.as_ref().map(|p| p.host.clone()) else { return Vec::new() };
                 self.open_autotest(&id)
             }

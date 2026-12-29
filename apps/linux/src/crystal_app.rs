@@ -74,6 +74,7 @@ fn machine(app: &App) -> Vec<(String, String)> {
         (tr("Système", "System"), [m.os.as_str(), &m.desktop].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · ")),
         (tr("Carte graphique", "Graphics card"), gpu),
         (tr("Mémoire", "Memory"), memory),
+        (tr("Sortie HDMI", "HDMI output"), m.pi.as_ref().map(|p| format!("{} · {} {} Hz {}", p.hdmi(), app::Machine::height_label(p.max_height()), m.max_hz(p.max_height()), tr("au plus", "at most"))).unwrap_or_default()),
         (tr("Sortie du son", "Sound output"), format!("{} · {} {}", m.audio_name, m.audio_channels, tr("voies", "channels"))),
         (tr("Réseau", "Network"), net),
         (tr("Température", "Temperature"), m.temp_c.map(|t| format!("{}\u{a0}°C", t.round() as i32)).unwrap_or_default()),

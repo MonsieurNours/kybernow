@@ -15,8 +15,6 @@ pub struct Seen {
     test: Option<(u32, bool)>,
     /// Il a été demandé depuis l'accueil : on y revient.
     from_home: bool,
-    /// Ses réglages s'appliquent sans demander.
-    apply: bool,
     list: bool,
 }
 
