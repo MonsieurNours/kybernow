@@ -3061,7 +3061,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
             app.found = list;
             // Un ordinateur d'un compte annoncé sur le réseau (même empreinte d'Admin) y prend son adresse.
             accounts::locate(app);
-            if app.screen == Screen::Add && app.add.step == AddStep::Code && !app.add.code.is_empty() && app.new_found().iter().any(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address)) {
+            if app.screen == Screen::Add && app.add.step == AddStep::Code && app.add.only.is_some() && !app.add.code.is_empty() && app.new_found().iter().any(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address)) {
                 actions.push(Action::StartPairing);
             }
         }
@@ -3407,8 +3407,8 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
                 }
             }
             if finished {
-                // Un emprunt rendu : « Vous avez rendu l'ordinateur. », en avis sur l'accueil qui revient.
-                let said = s.borrow.as_ref().and_then(|b| b.end_text.clone());
+                // Un emprunt rendu a sa page ; annulé avant l'image, il n'a que cet avis.
+                let said = s.borrow.as_ref().filter(|_| s.opened_at.is_none()).and_then(|b| b.end_text.clone());
                 // L'hôte n'a plus la main : un prêt commence peut-être, l'accueil le dira.
                 actions.extend(app.lend_after(id));
                 // Fin sans erreur : la session sort de la liste, sa fenêtre se ferme ; la dernière ramène l'accueil.
@@ -4102,7 +4102,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
             let targets: Vec<jobs::Target> = app
                 .new_found()
                 .iter()
-                .filter(|f| !app.add.asked.iter().any(|(_, a)| *a == f.address) && app.add.only.as_ref().is_none_or(|a| *a == f.address))
+                .filter(|f| app.add.only.as_ref() == Some(&f.address) && !app.add.asked.iter().any(|(_, a)| *a == f.address))
                 .map(|f| jobs::Target { name: f.name.clone(), address: f.address.clone(), port: f.port, fingerprint: f.fingerprint.clone() })
                 .collect();
             if targets.is_empty() {
@@ -4260,6 +4260,9 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         Action::LendHome { host, op } => {
             if let Some(h) = app.store.host(&host).cloned() {
                 jobs::lend_home(h, op, tx.clone());
+            } else {
+                // Retiré entre-temps : personne ne répondra.
+                app.lend_home_busy = false;
             }
         }
         Action::LendLook(id) => {

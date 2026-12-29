@@ -42,6 +42,7 @@
 		38321DAE3FE6D1220AFA349E /* RealNetwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 367E1EB39B8CBDDEAD8CDF49 /* RealNetwork.swift */; };
 		3AF2A47B1780A6EF38E902EF /* PlayStationCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E507C6F92BBBC66E91277CD6 /* PlayStationCore.swift */; };
 		3C818532EDC9B3E2AD14165F /* SessionStats.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3F54BF416D5315CDBC05036 /* SessionStats.swift */; };
+		3DAC512177E9FDE82DEFCB7E /* Borrowed.swift in Sources */ = {isa = PBXBuildFile; fileRef = B11D56B150733874BAC747E5 /* Borrowed.swift */; };
 		420B9C9DFB363B4B19E275D8 /* GamepadBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87E8B27E96302CC1E18EB72E /* GamepadBridge.swift */; };
 		47C37D332CD0B56F626DCB89 /* PlayStationSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7ED34E62CB7D180D7EE6F2A /* PlayStationSettings.swift */; };
 		4A243449E9012A83F5B25EBA /* SessionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C061F9A3683E8F0952178D5A /* SessionEngine.swift */; };
@@ -244,6 +245,7 @@
 		A2B1FC1C1CB40956666D1104 /* Discovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Discovery.swift; sourceTree = "<group>"; };
 		A311A16A82D70847AAB768D2 /* CoreBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreBridge.swift; sourceTree = "<group>"; };
 		A3E7A618783C6CB97DA829D6 /* AppJournal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppJournal.swift; sourceTree = "<group>"; };
+		B11D56B150733874BAC747E5 /* Borrowed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Borrowed.swift; sourceTree = "<group>"; };
 		B15AA9F9EFA3E6C151832988 /* LinkUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkUI.swift; sourceTree = "<group>"; };
 		B160EDF59D85B480BE914AEE /* HostImagery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostImagery.swift; sourceTree = "<group>"; };
 		B3F54BF416D5315CDBC05036 /* SessionStats.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStats.swift; sourceTree = "<group>"; };
@@ -449,6 +451,7 @@
 				7B5B4BA304FBE4823B808F3D /* Accounts.swift */,
 				9DA666EFDB697E3073C49AC0 /* AppIcon.icon */,
 				20A940CD2E9BEF2AB9FFC201 /* AutoProfile.swift */,
+				B11D56B150733874BAC747E5 /* Borrowed.swift */,
 				A2B1FC1C1CB40956666D1104 /* Discovery.swift */,
 				12873856FE243A1B653ADFD4 /* Lend.swift */,
 				B15AA9F9EFA3E6C151832988 /* LinkUI.swift */,
@@ -655,6 +658,7 @@
 				F2E1C103FC4F99AA4EEBE269 /* AutoProfile.swift in Sources */,
 				B06A29E06BBE505CCA9BDCE1 /* AutoTestView.swift in Sources */,
 				812AD19263390D73ABB5265E /* Backdrops.swift in Sources */,
+				3DAC512177E9FDE82DEFCB7E /* Borrowed.swift in Sources */,
 				C17855BA68F77C49CA160194 /* CloudSync.swift in Sources */,
 				2638F094374303FC6BBF7ABE /* Discovery.swift in Sources */,
 				1BC0E5168D4A7AA78955BB8D /* ExternalDisplay.swift in Sources */,

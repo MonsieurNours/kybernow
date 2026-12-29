@@ -399,6 +399,20 @@ public final class SessionEngine: @unchecked Sendable {
     /// redescendre jusqu'à ce plafond (Mbit/s par écran), à garder pour cet
     /// ordinateur (`Settings.encoderMax`) ; rien à l'écran.
     public var onEncoderCeiling: ((Int) -> Void)?
+    /// « Comme la fenêtre » (docs/ecran-fenetre.md), textes dans la langue de l'app.
+    public enum FollowNotice: Equatable, Sendable {
+        /// L'écran est à refaire : « Adapter l'écran », dans un avis discret et
+        /// dans le panneau Image (`followAnswer(true)`). Refermer l'avis n'est
+        /// pas une réponse : le panneau garde la commande.
+        case offer(Mode, text: String)
+        /// « Adapter l'écran à cette fenêtre ? », et ce que cela gêne.
+        case question(Mode, text: String)
+        /// Plus rien à proposer ni à demander.
+        case cleared
+        /// L'ordinateur a gardé cette taille ; `stopped` : il ne suit plus la fenêtre.
+        case failed(Mode, stopped: Bool, text: String)
+    }
+    public var onFollow: ((FollowNotice) -> Void)?
     /// Les écrans annoncés par Kyber (choix dans la barre, sans écran virtuel).
     public var onDisplays: (([KyberDisplay]) -> Void)?
     /// L'écran affiché (aussi quand sa taille change).
@@ -1345,6 +1359,33 @@ public final class SessionEngine: @unchecked Sendable {
         if let s = live { kn_session_set_mode(s, KnMode(width: UInt32(mode.width), height: UInt32(mode.height), refresh: UInt32(mode.refresh))) }
     }
 
+    // « Comme la fenêtre » (docs/ecran-fenetre.md).
+
+    /// L'écran de l'ordinateur suit la fenêtre, jusqu'à `max` (en pixels),
+    /// à `scale` pixels par point ; nil : il garde sa taille.
+    public func followWindow(max: (width: Int, height: Int)?, scale: Int = 1) {
+        if let s = live { kn_session_follow_window(s, UInt32(max?.width ?? 0), UInt32(max?.height ?? 0), UInt32(scale)) }
+    }
+
+    /// La zone de l'image dans la fenêtre, en pixels.
+    public func windowSize(width: Int, height: Int) {
+        if width > 0, height > 0, let s = live { kn_session_window_size(s, UInt32(width), UInt32(height)) }
+    }
+
+    /// La souris prend, puis lâche le bord de la fenêtre.
+    public func windowDragging(_ on: Bool) {
+        if let s = live { kn_session_window_dragging(s, on) }
+    }
+
+    public func windowFullScreen(_ on: Bool) {
+        if let s = live { kn_session_window_full_screen(s, on) }
+    }
+
+    /// « Adapter l'écran », ou la réponse à la question.
+    public func followAnswer(_ yes: Bool) {
+        if let s = live { kn_session_follow_answer(s, yes) }
+    }
+
     /// « Remettre » : le mode du début de session redemandé à la console.
     public func restoreMode() {
         if let s = live { kn_session_restore_mode(s) }
@@ -1723,6 +1764,15 @@ public final class SessionEngine: @unchecked Sendable {
             // À part aussi (`onPyroWaveStrained`), comme `onLowered`.
             DispatchQueue.main.async { [self] in onPyroWaveStrained?() }
             return
+        case KN_NOTICE_FOLLOW_OFFER, KN_NOTICE_FOLLOW_QUESTION, KN_NOTICE_FOLLOW_CLEARED, KN_NOTICE_FOLLOW_FAILED:
+            let size = Mode(width: Int(n.width), height: Int(n.height), refresh: 0), text = n.error.map { String(cString: $0) } ?? ""
+            let follow: FollowNotice = switch Int32(n.kind) {
+            case KN_NOTICE_FOLLOW_OFFER: .offer(size, text: text)
+            case KN_NOTICE_FOLLOW_QUESTION: .question(size, text: text)
+            case KN_NOTICE_FOLLOW_FAILED: .failed(size, stopped: n.back, text: text)
+            default: .cleared
+            }
+            return DispatchQueue.main.async { [self] in onFollow?(follow) }
         case KN_NOTICE_ENCODER_CEILING:
             let mbps = Int(n.bitrate_mbps)
             KyberLog.app.notice("plafond de l'encodeur de l'ordinateur : \(mbps) Mbit/s par écran")

@@ -19,6 +19,13 @@ fn main() {
         println!("{:.1} Mi", (0..5).map(|_| { let a = work(); etalon(); work() - a }).fold(f64::INFINITY, f64::min));
         return;
     }
+    // `marge` : la part de son budget que prend chaque geste, la plus grande d'abord.
+    if std::env::args().nth(1).as_deref() == Some("marge") {
+        let mut l = kybernow_ui::cristal::cout::shares(if cfg!(debug_assertions) { 4.0 } else { 1.0 }, 2);
+        l.sort_by(|a, b| b.0.total_cmp(&a.0));
+        l.iter().take(20).for_each(|(s, t)| println!("{:3.0} % {t}", s * 100.0));
+        return;
+    }
     if std::env::args().nth(1).as_deref() == Some("budget") {
         let over = kybernow_ui::cristal::cout::over_budget(1.0, 3);
         over.iter().for_each(|o| println!("hors budget : {o}"));

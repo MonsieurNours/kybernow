@@ -198,7 +198,9 @@ enum VitrineScenes {
         case "ajouter.ordi.f4": return stage(.problem(.stopped(d.name("main"), reason: Ecran.link("start.sessionStopped.hasntAnsweredFor20Seconds", ["n": d.name("main")]), again: {}, home: SessionProblem.backHome(true) {})), d)
         case "ajouter.ordi.p1": app.homePage = .password(d.id("main"))
         case "ajouter.ordi.p2": app.homePage = .reinstalled(d.id("main"))
+        case _ where VitrinePret.absent(id): return nil
         case _ where VitrineParcours.pose(id, app, d): break
+        case _ where id.hasPrefix("pret."): if let s = VitrinePret.scene(id, app, d) { return s }
         case _ where id.hasPrefix("session.") || id.hasPrefix("mouvement.barre.") || id.hasPrefix("mouvement.panneau"): return VitrineSessions.scene(id, d)
         case "link.session":
             return VitrineSessions.scene(id, d)
@@ -231,6 +233,7 @@ extension VitrineScenes {
         stage(.steps(s), kind: kind, beam: beam, alive: true, d)
     }
 
+    static func lendStage(_ page: StagePage, _ d: VitrineData) -> VitrineScene { stage(page, kind: .lend, beam: 0, alive: true, d) }
     private static func stage(_ page: StagePage, _ d: VitrineData, picture: String? = nil) -> VitrineScene { stage(page, kind: .journey, beam: 0, alive: true, d, picture: picture) }
 
     /// La fenêtre d'une session avant l'image : les vues de l'app, et son bloc.
@@ -305,6 +308,8 @@ final class VitrineData {
     var guests: [String] { ((tree["gens"] as? [String: Any])?["guests"] as? [String]) ?? ["Nadia", "Léo"] }
     func picture(_ key: String) -> CGImage? { image(computers.first { $0["id"] as? String == key }?["image"] as? String) }
 
+    /// La grande image d'un titre.
+    func game(_ key: String) -> CGImage? { ((tree["titres"] as? [String: [String: Any]])?[key]?["image"] as? String).flatMap { image($0) } }
     /// L'ordinateur de Sam, prêté.
     func lent(_ key: String) -> String { (tree["pret"] as? [String: Any])?[key] as? String ?? "" }
     func gameTitles(_ key: String) -> [GameTitle] { computers.first { $0["id"] as? String == key }.map(titles) ?? [] }

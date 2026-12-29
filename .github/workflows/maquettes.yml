@@ -68,6 +68,8 @@ jobs:
           node apps/cristal/tests/comportement.mjs
       - name: Pages d'Admin, ce qu'elles garantissent
         run: node server/web/tests/comportement.mjs
+      - name: Client web, ce qu'il garantit
+        run: node server/web/tests/client.mjs
       - name: Panneau de la Station, ce qu'il garantit
         run: node server/tray/panel/tests/comportement.mjs
       - name: Fenêtre de l'installateur, ce qu'elle garantit
