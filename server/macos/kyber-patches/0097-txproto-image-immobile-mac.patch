@@ -1,5 +1,5 @@
 diff --git a/subprojects/txproto/src/encode.c b/subprojects/txproto/src/encode.c
-index fa6a0fd..ca751a3 100644
+index fa6a0fd..b0edcaf 100644
 --- a/subprojects/txproto/src/encode.c
 +++ b/subprojects/txproto/src/encode.c
 @@ -641,6 +641,7 @@ static int recreate_encoder(EncodingContext *ctx, AVFrame *conf)
@@ -85,7 +85,16 @@ index fa6a0fd..ca751a3 100644
      }
  }
  
-@@ -1101,6 +1143,9 @@ static int encoder_ioctx_ctrl_cb(AVBufferRef *event_ref, void *callback_ctx,
+@@ -835,6 +877,8 @@ static void *encoding_thread(void *arg)
+ 
+             if (ctx->avctx->flags & AV_CODEC_FLAG_GLOBAL_HEADER)
+                 ctx->attach_sidedata = 1;
++            if (ctx->codec->type == AVMEDIA_TYPE_VIDEO)
++                kn_refine_start(ctx); /* KyberNow (Mac 0097) */
+         } else if (!flush) {
+             /* KyberNow (0060): a video image, or the last one again. */
+             if (ctx->codec->type == AVMEDIA_TYPE_VIDEO && ctx->kn_repeat_us)
+@@ -1101,6 +1145,9 @@ static int encoder_ioctx_ctrl_cb(AVBufferRef *event_ref, void *callback_ctx,
              long ms = strtol(tmp_val, NULL, 10);
              ctx->kn_repeat_us = ms > 0 ? ms * 1000 : 0;
          }
@@ -95,7 +104,7 @@ index fa6a0fd..ca751a3 100644
          /* KyberNow (0040): "latest_only" = 0 brings back the plain FIFO. */
          if ((tmp_val = dict_get(event->opts, "latest_only"))) {
              ctx->kn_latest_only = !!strtol(tmp_val, NULL, 10);
-@@ -1274,6 +1319,7 @@ AVBufferRef *sp_encoder_alloc(void)
+@@ -1274,6 +1321,7 @@ AVBufferRef *sp_encoder_alloc(void)
      ctx->kn_recovery = kn_recovery_new(); /* KyberNow (0060) */
      ctx->kn_last = av_frame_alloc();
      ctx->kn_repeat_us = 50000;
