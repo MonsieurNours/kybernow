@@ -17,7 +17,7 @@ final class JourneyModel: ObservableObject {
         // Ajouter
         case list, compare, declined, expired, link, address, check, wrong, credentials, added
         // Rejoindre
-        case join, joinWaiting, joinDeclined, joinSilent, invitation, friend
+        case join, joinWaiting, joinDeclined, joinSilent
         // Compte
         case signingIn, connected, relay, askAccess, waitingAccess, accessGranted, accessRefused
     }
@@ -45,7 +45,9 @@ final class JourneyModel: ObservableObject {
     // Rejoindre
     @Published private(set) var share: ShareJoinModel?
     @Published private(set) var invite: InviteAddModel?
-    @Published private(set) var lent: LendInvite?
+    /// Un lien de prêt à accepter, et « Avec un compte d'ami » : des fenêtres posées sur la page (PretDialogues.swift).
+    @Published var lent: LendInvite?
+    @Published var lentAccount = false
     /// La demande s'arrête à cette heure.
     @Published private(set) var joinEnds: Date?
 
@@ -79,7 +81,7 @@ final class JourneyModel: ObservableObject {
     func back() {
         switch page {
         case .compare, .declined, .expired, .link, .address, .check, .wrong, .credentials: go(.list, back: true)
-        case .joinWaiting, .joinDeclined, .joinSilent, .invitation:
+        case .joinWaiting, .joinDeclined, .joinSilent:
             share?.cancel()
             go(share == nil ? nil : .join, back: true)
         case .askAccess, .waitingAccess, .accessRefused:
@@ -88,7 +90,6 @@ final class JourneyModel: ObservableObject {
         case .relay:
             relay.reset()
             go(beforeAccount, back: true)
-        case .friend: go(lent == nil ? .list : nil, back: true)
         default: close()
         }
     }
@@ -109,6 +110,7 @@ final class JourneyModel: ObservableObject {
         share?.cancel(); share?.stop()
         invite?.cancel()
         (share, invite, lent, joinEnds, follower) = (nil, nil, nil, nil, nil)
+        lentAccount = false
         relay.reset()
         (candidate, seen, added, beforeAccount) = (nil, nil, nil, nil)
         (name, code, link, address, username, password) = ("", "", "", "", "", "")
@@ -396,14 +398,23 @@ final class JourneyModel: ObservableObject {
             go(.added)
         }
         invite = m
-        go(.invitation)
     }
 
     /// L'ordinateur qu'un ami prête : son lien, ou son compte d'ami.
     func borrow(_ i: LendInvite?) {
-        clear()
+        if let i { lent = i } else { lentAccount = true }
+    }
+
+    /// Un lien de prêt ouvert d'ailleurs : l'ajout en cours s'arrête.
+    func open(_ i: LendInvite) {
+        close()
         lent = i
-        go(.friend)
+    }
+
+    /// « Annuler » une invitation : on reste où l'on était.
+    func dropInvite() {
+        invite?.cancel()
+        invite = nil
     }
 
     func borrowed(_ c: BorrowedComputer) {
@@ -465,6 +476,7 @@ final class JourneyModel: ObservableObject {
 
     #if DEBUG
     /// Vitrine : une page, avec ses valeurs.
+    func demoInvite(_ computer: String) { invite = InviteAddModel(found: InviteCodeFound(demoComputer: computer)) }
     func pose(_ p: Page?, name: String = "", code: String = "", seen: String? = nil, error: String? = nil, busy: Bool = false, added: UUID? = nil, joinEnds: Date? = nil) {
         go(p)
         (self.name, self.code, self.seen, self.busy, self.added, self.joinEnds) = (name, code, seen, busy, added, joinEnds)

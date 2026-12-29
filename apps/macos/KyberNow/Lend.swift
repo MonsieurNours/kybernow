@@ -14,258 +14,6 @@ import Combine
 import Foundation
 import KyberKit
 
-// MARK: - Les ordinateurs qu'on prête à cet appareil
-
-/// L'ordinateur d'un ami, ajouté à l'accueil : la Station de l'invitation (ou
-/// celle choisie sur le réseau), l'identifiant de l'ami, et ce que le dernier
-/// statut a dit de l'hôte. Le mot de passe est au trousseau (« Retenir le mot
-/// de passe »), sinon en mémoire le temps de l'app.
-struct BorrowedComputer: Codable, Identifiable, Equatable {
-    var id = UUID()
-    var invite: LendInvite
-    /// Le prénom de l'hôte (« Ordinateur de {hôte} »), d'après le dernier statut.
-    var host: String = ""
-    /// Le nom de l'ordinateur, d'après le dernier statut.
-    var computer: String = ""
-    var rememberPassword = true
-
-    var login: String { invite.login }
-    var target: LendTarget? { invite.target }
-
-    /// {hôte} des textes : le prénom de l'hôte (celui du dernier statut, sinon
-    /// celui du lien d'invitation), sinon le nom de l'ordinateur, sinon son adresse.
-    var hostName: String {
-        if !host.isEmpty { return host }
-        if let name = invite.name { return name }
-        return computer.isEmpty ? invite.host : computer
-    }
-
-    /// « Ordinateur de {hôte} ».
-    var title: String { LendText.computerOf(hostName) }
-}
-
-/// L'état de la carte « Ordinateur de {hôte} ».
-enum BorrowedState: Equatable {
-    /// Pas encore de réponse.
-    case checking
-    /// La Station ne répond pas : « Hors ligne ».
-    case offline
-    case status(LendStatus)
-    /// Un refus de la Station à montrer sous le nom (« Identifiant ou mot de passe refusé. »).
-    case refused(String)
-
-    var availability: LendAvailability? {
-        if case let .status(s) = self { return s.state }
-        return nil
-    }
-
-    /// « Disponible », « Occupé »…, « Hors ligne », ou rien tant qu'on ne sait
-    /// pas ; le prêt en cours est le sien : « Prêté par {hôte} ».
-    var label: String? {
-        switch self {
-        case .checking: return nil
-        case .offline: return LinkText.status(false)
-        case let .status(s): return s.mine && s.state == .lent ? LendText.lentBy(s.host) : s.state.label
-        case .refused: return nil
-        }
-    }
-
-    /// On peut demander l'ordinateur : libre (« Emprunter »), utilisé
-    /// (« Demander à {hôte} »), ou déjà prêté à cet ami (« Revenir »).
-    var canBorrow: Bool {
-        guard case let .status(s) = self else { return false }
-        return s.state == .free || s.state == .busy || (s.state == .lent && s.mine)
-    }
-
-    /// Le prêt en cours est le sien : « Revenir ».
-    var comesBack: Bool {
-        guard case let .status(s) = self else { return false }
-        return s.state == .lent && s.mine
-    }
-}
-
-/// Les ordinateurs prêtés à cet appareil, à part des ordinateurs appairés.
-@MainActor
-final class BorrowedStore: ObservableObject {
-    @Published private(set) var computers: [BorrowedComputer] = []
-    @Published private(set) var states: [UUID: BorrowedState] = [:]
-    /// Démonstration (`-demo YES`, Debug) : préférences à part, rien sur le réseau.
-    let demo: Bool
-    private let defaults: UserDefaults
-    private let key = "borrowed"
-    /// Mots de passe non retenus (et ceux de la démonstration) : le temps de l'app.
-    private var memory: [UUID: String] = [:]
-    private var polling: Task<Void, Never>?
-    /// Le statut coûte un mot de passe vérifié chez la Station (dix essais par
-    /// minute et par adresse) : un tour toutes les 30 s, et à la demande.
-    private static let pollInterval: TimeInterval = 30
-
-    init(demo: Bool = false) {
-        self.demo = demo
-        defaults = demo ? (UserDefaults(suiteName: AppSpace.demoSuite) ?? .standard) : .standard
-        if let data = defaults.data(forKey: key), let saved = try? JSONDecoder().decode([BorrowedComputer].self, from: data) {
-            computers = saved
-        }
-        if !demo { startPolling() }
-    }
-
-    func computer(_ id: UUID) -> BorrowedComputer? { computers.first { $0.id == id } }
-
-    /// Déjà ajouté (même Station, même identifiant).
-    func existing(for invite: LendInvite) -> BorrowedComputer? {
-        computers.first { $0.invite.same(as: invite) }
-    }
-
-    func password(for computer: BorrowedComputer) -> String? {
-        if demo || !computer.rememberPassword { return memory[computer.id] }
-        return Keychain.get(computer.id)
-    }
-
-    private func setPassword(_ password: String, for computer: BorrowedComputer) {
-        if demo || !computer.rememberPassword {
-            memory[computer.id] = password
-            if !demo { Keychain.delete(computer.id) }
-        } else {
-            Keychain.set(password, for: computer.id)
-            memory[computer.id] = nil
-        }
-    }
-
-    /// « Ajouter » : l'identifiant et le mot de passe sont vérifiés auprès de la
-    /// Station (le statut donne aussi le prénom de l'hôte). Un refus de la
-    /// Station est rendu tel quel ; une Station injoignable n'empêche pas
-    /// l'ajout (la carte dira « Hors ligne »). Déjà là : mis à jour.
-    @discardableResult
-    func add(invite: LendInvite, password: String, remember: Bool) async throws -> BorrowedComputer {
-        var computer = existing(for: invite) ?? BorrowedComputer(invite: invite)
-        computer.invite = invite
-        computer.rememberPassword = remember
-        var state = BorrowedState.offline
-        #if DEBUG
-        if demo {
-            computer.host = "Matthieu"
-            computer.computer = "PC-SALON"
-            state = .status(LendStatus(state: .free, host: "Matthieu", computer: "PC-SALON"))
-        }
-        #endif
-        if !demo, let target = invite.target {
-            do {
-                let status = try await Lend.status(target, login: invite.login, password: password)
-                computer.host = status.host
-                computer.computer = status.computer
-                state = .status(status)
-            } catch let error as LendError where !error.unreachable {
-                throw error
-            } catch {
-                state = .offline
-            }
-        }
-        if let i = computers.firstIndex(where: { $0.id == computer.id }) { computers[i] = computer } else { computers.append(computer) }
-        setPassword(password, for: computer)
-        states[computer.id] = state
-        save()
-        return computer
-    }
-
-    /// Un nouveau mot de passe (refusé, ou pas retenu) : gardé, puis vérifié.
-    func updatePassword(_ password: String, remember: Bool, for computer: BorrowedComputer) {
-        guard var c = self.computer(computer.id) else { return }
-        c.rememberPassword = remember
-        update(c)
-        setPassword(password, for: c)
-        Task { await refresh(c) }
-    }
-
-    func remove(_ computer: BorrowedComputer) {
-        computers.removeAll { $0.id == computer.id }
-        states[computer.id] = nil
-        memory[computer.id] = nil
-        if !demo { Keychain.delete(computer.id) }
-        save()
-    }
-
-    private func update(_ computer: BorrowedComputer) {
-        guard let i = computers.firstIndex(where: { $0.id == computer.id }) else { return }
-        computers[i] = computer
-        save()
-    }
-
-    private func save() {
-        if let data = try? JSONEncoder().encode(computers) { defaults.set(data, forKey: key) }
-    }
-
-    private func startPolling() {
-        polling = Task { [weak self] in
-            while !Task.isCancelled {
-                await self?.refreshAll()
-                try? await Task.sleep(for: .seconds(Self.pollInterval))
-            }
-        }
-    }
-
-    func refreshAll() async {
-        await withTaskGroup(of: Void.self) { group in
-            for c in computers { group.addTask { await self.refresh(c) } }
-        }
-    }
-
-    /// Le statut de la carte (« Disponible », « Occupé »…). Sans mot de passe
-    /// (pas retenu, app relancée), rien n'est demandé : l'ami le tapera à « Emprunter ».
-    func refresh(_ computer: BorrowedComputer) async {
-        guard !demo, let target = computer.target else { return }
-        guard let password = password(for: computer) else {
-            if states[computer.id] == nil { states[computer.id] = .checking }
-            return
-        }
-        do {
-            let status = try await Lend.status(target, login: computer.login, password: password)
-            // Retiré pendant l'attente : rien n'est recréé pour lui (MAC-19).
-            guard self.computer(computer.id) != nil else { return }
-            states[computer.id] = .status(status)
-            if var c = self.computer(computer.id), c.host != status.host || c.computer != status.computer {
-                c.host = status.host
-                c.computer = status.computer
-                update(c)
-            }
-        } catch let error as LendError where !error.unreachable {
-            if self.computer(computer.id) != nil { states[computer.id] = .refused(ShareText.sentence(error.localizedDescription)) }
-        } catch {
-            if self.computer(computer.id) != nil { states[computer.id] = .offline }
-        }
-    }
-
-    #if DEBUG
-    /// Démonstration : « Ordinateur de Matthieu » sur l'accueil, dans l'état demandé
-    /// (`-demoBorrowed free|busy|lent|locked|off|offline|slot`).
-    func loadDemo(_ state: String) {
-        for c in computers { remove(c) }
-        guard let invite = LendInvite(json: #"{"host":"192.168.1.30","port":37462,"fingerprint":"sha256:ab12","login":"camille"}"#) else { return }
-        let c = BorrowedComputer(invite: invite, host: "Matthieu", computer: "PC-SALON")
-        computers = [c]
-        memory[c.id] = "demo"
-        setDemoState(state, for: c.id)
-    }
-
-    func setDemoState(_ state: String, for id: UUID) {
-        let now = Date()
-        switch state {
-        case "offline": states[id] = .offline
-        case "refused": states[id] = .refused(String(localized: "Identifiant ou mot de passe refusé."))
-        case "mine":
-            states[id] = .status(LendStatus(state: .lent, host: "Matthieu", computer: "PC-SALON", mine: true))
-        case "slot":
-            states[id] = .status(LendStatus(state: .busy, host: "Matthieu", computer: "PC-SALON",
-                                            slot: LendSlot(now: false, next: LendPeriod(start: now.addingTimeInterval(86400 * 2), end: now.addingTimeInterval(86400 * 2 + 4 * 3600)))))
-        case "slot-now":
-            states[id] = .status(LendStatus(state: .free, host: "Matthieu", computer: "PC-SALON",
-                                            slot: LendSlot(now: true, next: LendPeriod(start: now.addingTimeInterval(-3600), end: now.addingTimeInterval(2 * 3600)))))
-        default:
-            states[id] = .status(LendStatus(state: LendAvailability(rawValue: state) ?? .free, host: "Matthieu", computer: "PC-SALON"))
-        }
-    }
-    #endif
-}
-
 // MARK: - Emprunter
 
 /// Ce qu'il faut pour emprunter : la Station, le code ou le compte, le prénom
@@ -280,6 +28,8 @@ struct BorrowSource: Equatable {
     var hostHint: String = ""
     /// L'ordinateur de l'accueil d'où vient l'emprunt (son statut est relu à la fin).
     var computer: UUID?
+    /// « Revenir » : le même prêt, repris.
+    var returning = false
 
     func request(screen: LendScreen) -> BorrowRequest {
         BorrowRequest(target: target, credentials: credentials, name: name, screen: screen)
@@ -311,6 +61,8 @@ final class BorrowFlow: ObservableObject {
     private(set) var request: BorrowRequest?
     /// Le prêt, une fois obtenu.
     private(set) var loan: LendLoan?
+    /// Le dernier refus : l'hôte a dit non, n'a pas répondu…
+    private(set) var failure: LendError?
     var onReady: ((LendLoan) -> Void)?
     var onFailed: ((String) -> Void)?
     private var task: Task<Void, Never>?
@@ -399,6 +151,7 @@ final class BorrowFlow: ObservableObject {
         guard mine == attempt else { return }
         pending = nil
         let text = Self.text(error)
+        failure = error as? LendError
         state = .failed(text)
         onFailed?(text)
     }
@@ -585,13 +338,18 @@ final class LendHostModel: ObservableObject {
 
     /// « Accepter » (avec le compte Steam choisi) ou « Refuser ». Accepter
     /// ferme la session de l'hôte (« Votre session va se fermer. »).
-    func answer(_ request: LendRequest, accept: Bool) async {
+    /// Rend la raison si la réponse n'est pas partie.
+    @discardableResult
+    func answer(_ request: LendRequest, accept: Bool) async -> String? {
         #if DEBUG
-        if demo { return demoUpdate { $0.requests.removeAll { $0.id == request.id } } }
+        if demo { demoUpdate { $0.requests.removeAll { $0.id == request.id } }; return nil }
         #endif
+        // Un autre appel en cours (code, vue) : elle attend son tour, elle ne se perd pas.
+        while busy { try? await Task.sleep(for: .milliseconds(50)) }
         // Le compte Steam proposé par la demande (celui du compte d'ami, ou du code).
         let steam = request.steam
         await run { try await $0.lendAnswer(request.id, accept: accept, steam: steam) }
+        return console == nil ? LendText.notPossible : error
     }
 
     /// Ce que le signe de vie du cœur dit du prêt.
@@ -655,7 +413,19 @@ final class LendHostModel: ObservableObject {
 extension HostStore {
     /// « Prêter l'ordinateur… » avec cet ordinateur.
     func lendAvailability(of id: UUID) -> LendHostAvailability {
-        LendHostAvailability.of(status[id]?.info)
+        // La Station dit aussi si cet appareil a le droit de prêter (docs/droits.md).
+        let known = LendHostAvailability.of(status[id]?.info)
+        guard known.isAvailable, let host = host(id), let r = rights(host), !r.lend else { return known }
+        return .unavailable(r.text.isEmpty ? LendText.notPossible : r.text)
+    }
+
+    /// Répondre à une demande depuis l'accueil, sans session ouverte. Rend le texte d'un refus.
+    func answerLend(_ host: Host, _ request: LendRequest, accept: Bool) async -> String? {
+        #if DEBUG
+        if demo, host.id != trialHost { return nil }
+        #endif
+        guard let console = console(for: host) else { return nil }
+        do { setLend(try await console.lendAnswer(request.id, accept: accept, steam: request.steam), for: host.id); return nil } catch { return ShareText.sentence(error.localizedDescription) }
     }
 
     /// « Reprendre l'ordinateur » (préavis de 2 min) ou « Reprendre tout de
@@ -663,7 +433,7 @@ extension HostStore {
     @discardableResult
     func takeBack(_ host: Host, now: Bool) async -> String? {
         #if DEBUG
-        if demo {
+        if demo, host.id != trialHost {
             guard var view = lends[host.id], let borrower = view.borrower else { return nil }
             if now {
                 setDemoLend(nil, for: host.id)
@@ -682,6 +452,11 @@ extension HostStore {
             setLend(view, for: host.id)
             return nil
         } catch {
+            // Rendu entre-temps : rien à reprendre, l'accueil le dit.
+            if let view = try? await console.lendState() {
+                setLend(view, for: host.id)
+                if !view.isLent { return nil }
+            }
             return ShareText.sentence(error.localizedDescription)
         }
     }
@@ -708,15 +483,6 @@ enum LentHome {
     static func takingBack(_ view: LendView, now: Date = Date()) -> String? {
         guard let notice = view.notice, notice.reason == .takenBack else { return nil }
         return LendText.takingBackIn(max(0, notice.at.timeIntervalSince(now)))
-    }
-}
-
-extension LendInvite {
-    /// L'invitation avec l'identifiant tapé par l'ami, la Station et la route du lien gardées.
-    func with(login: String) -> LendInvite {
-        guard !login.isEmpty, login != self.login, var j = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] else { return self }
-        j["login"] = login
-        return (try? JSONSerialization.data(withJSONObject: j)).flatMap { String(data: $0, encoding: .utf8) }.flatMap(LendInvite.init(json:)) ?? self
     }
 }
 

@@ -115,15 +115,20 @@ final class Agent {
         let slot = try int(req, "slot")
         let (w, h, hz) = (try int(req, "width"), try int(req, "height"), try int(req, "refresh"))
         let hidpi = req["hidpi"] as? Bool ?? false
+        // Un écran qui suivra la fenêtre de l'app (`set_mode`) : macOS refuse
+        // un mode plus grand que la place déclarée ici. Une seule échelle,
+        // celle de l'appareil : elle tient d'une taille à l'autre.
+        let room = (w: max(w, (req["max_width"] as? NSNumber)?.intValue ?? 0), h: max(h, (req["max_height"] as? NSNumber)?.intValue ?? 0))
+        let follows = req["max_width"] != nil
         remove(slot)
         let desc = CGVirtualDisplayDescriptor()
         desc.queue = displayQueue
         desc.name = slot == 0 ? "KyberNow" : "KyberNow \(slot + 1)"
-        let allScales = hidpi && w >= scaledFromWidth
+        let allScales = hidpi && w >= scaledFromWidth && !follows
         // Toutes les échelles : macOS dessine jusqu'au double de la définition
         // de l'appareil (« 2560 × 1440 » sur un écran 4K : 5120 × 2880).
-        desc.maxPixelsWide = UInt32(allScales ? 2 * w : w)
-        desc.maxPixelsHigh = UInt32(allScales ? 2 * h : h)
+        desc.maxPixelsWide = UInt32(allScales ? 2 * w : room.w)
+        desc.maxPixelsHigh = UInt32(allScales ? 2 * h : room.h)
         // Taille physique : environ 110 points par pouce, ce que macOS
         // considère comme une densité normale (pas d'agrandissement imposé) ;
         // un écran 4K se présente comme un 27 pouces, macOS y recommande

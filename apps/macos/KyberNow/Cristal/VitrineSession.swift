@@ -210,6 +210,12 @@ enum VitrineSessions {
             s.dialog = AnyView(SessionDialog(title: t("connectionLost.theConnectionDropped"), text: t("connectionLost.yourComputerKeepsRunningThe"),
                                              status: id.hasSuffix("cours") ? t("connectionLost.reconnecting") : t("connectionLost.nextTryInS", ["n": "3"]),
                                              actions: [NoticeAction("end", t("common.disconnect")) {}, NoticeAction("again", t("connectionLost.tryAgain"), primary: true) {}]))
+        case "session.bureau.etat.absent", "session.bureau.etat.absentInv", "session.bureau.etat.absentRec":
+            let rec = id.hasSuffix("Rec"), inv = id.hasSuffix("Inv"), d = ["duree": "30 min"]
+            if rec { s.signals = SignalFacts(recording: "45:10") }
+            s.dialog = AnyView(SessionDialog(title: t("stillThere.areYouStillThere"), text: t(rec ? "stillThere.nothingHasMovedForThe" : inv ? "stillThere.nothingHasMovedForWithNo" : "stillThere.nothingHasMovedForWith", d),
+                                             extra: AnyView(IdleCount(ends: rec ? nil : Date().addingTimeInterval(73.6), recording: { _ in "45:10" })), keys: false,
+                                             actions: [NoticeAction("end", t(rec ? "stillThere.stopRecording" : inv ? "leave.leave" : "common.disconnect")) {}, NoticeAction("stay", t("stillThere.stay"), primary: true) {}]))
         case "session.bureau.etat.autre":
             s.cut = true
             s.dialog = AnyView(SessionDialog(title: t("openElsewhere.theSessionOnHasEnded", ["n": name]), text: t("openElsewhere.anotherDeviceTookOverOr"),
@@ -452,6 +458,8 @@ struct VitrineSession: View {
     var panel: AnyView?
     var notice: AnyView?
     var foot: AnyView?
+    /// En haut à droite : la carte et le préavis du prêt.
+    var corner: AnyView?
     var noticeTop: CGFloat = 14
     var signals: SignalFacts?
     /// L'image assombrie ; vrai : fendue.
@@ -481,6 +489,7 @@ struct VitrineSession: View {
             } else if let facts { SessionBarView(facts: facts, slot: { _, label in label }, open: open) }
             if let panel, let open, let from = frames[open] { SessionPanelPlace(from: from, column: button == nil ? nil : column, bar: (frames[.end]?.maxX ?? 0) + 3 - (frames[.computer]?.minX ?? 0)) { panel } }
             if let notice { notice.padding(.top, noticeTop) }
+            if let corner { corner.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing) }
             if let foot { foot.padding(.bottom, 16).frame(maxHeight: .infinity, alignment: .bottom) }
         }
         .coordinateSpace(.named(SessionBoardSpace.name))
