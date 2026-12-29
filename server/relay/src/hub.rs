@@ -146,6 +146,15 @@ pub struct ClientPeer {
 }
 
 impl ClientPeer {
+    /// Son adresse en ce moment : en QUIC, l'app garde sa connexion en changeant
+    /// de réseau (du Wi-Fi à la 4G).
+    fn ip_now(&self) -> IpAddr {
+        match &self.conn {
+            Conn::Quic(c) => c.remote_address().ip().to_canonical(),
+            Conn::Yamux(_) => self.ip,
+        }
+    }
+
     /// Depuis quand il n'a ni flux ni connexion relayée ; `None` s'il en a.
     fn idle_since(&self) -> Option<Instant> {
         let busy = self.streams.load(Ordering::Relaxed) > 0 || !self.flows.lock().unwrap().is_empty();
@@ -1058,7 +1067,7 @@ impl Hub {
                 let sflow = station.next_flow.fetch_add(1, Ordering::Relaxed);
                 let cflow = peer.next_flow.fetch_add(1, Ordering::Relaxed);
                 station.pending.lock().unwrap().insert(sflow, Pending { client: Arc::downgrade(peer), req, cflow });
-                let _ = station.ctl.send(Msg::FlowOpen { flow: sflow, client: peer.id.clone(), key, ip: peer.ip, to, host_id, port });
+                let _ = station.ctl.send(Msg::FlowOpen { flow: sflow, client: peer.id.clone(), key, ip: peer.ip_now(), to, host_id, port });
                 let (st, client) = (Arc::downgrade(&station), Arc::downgrade(peer));
                 tokio::spawn(async move {
                     tokio::time::sleep(FLOW_TIMEOUT).await;
@@ -1108,9 +1117,9 @@ impl Hub {
                 // son identifiant et son port (la Station décide) ; `console_tcp`
                 // sans console, ou une console pour un autre service : coupé.
                 let header = match (service, ConsoleTarget::from_fields(to, &host_id, port)) {
-                    (Service::ConsoleTcp, Ok(Some(target))) => StreamHeader::console_tcp(peer.id.clone(), peer.ip, &target),
+                    (Service::ConsoleTcp, Ok(Some(target))) => StreamHeader::console_tcp(peer.id.clone(), peer.ip_now(), &target),
                     (Service::ConsoleTcp, _) | (_, Err(())) | (_, Ok(Some(_))) => return s.reset(),
-                    (_, Ok(None)) => StreamHeader::new(service.kind(), peer.id.clone(), peer.ip, None),
+                    (_, Ok(None)) => StreamHeader::new(service.kind(), peer.id.clone(), peer.ip_now(), None),
                 };
                 let Some(mut to_station) = open_to_station(&station, header).await else { return s.reset() };
                 let (up, down) = copy_until_idle(&mut s, &mut to_station, idle).await;

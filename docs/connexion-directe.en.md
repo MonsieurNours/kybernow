@@ -214,6 +214,33 @@ Those of the mockups ([REGLAGES.md](refonte-0.90/REGLAGES.md), [SESSION.md](refo
 2. **Network simulated in memory** (`server/relay/tests/direct.rs`): the real relay, the agent and the tunnel, behind routers of all kinds. Fast, run at each change.
 3. **Linux VM** (`server/relay/tests/banc-reseaux.sh`): network namespaces, real NAT rules, `netem`, then the **real Kyber**.
 
+### Measured on 29 December 2026
+
+In a Linux VM, through real NAT rules, 24 ms one way through the relay, 7 ms from one router to the other. First with a test picture:
+
+| Case | Result |
+|---|---|
+| Ordinary routers, double NAT, IPv6 only | direct: from 24 to 6 ms, no picture lost on the move |
+| Phone facing a strict router, two phones, UDP blocked | relay |
+| Jittery network (8 ms) | direct: from 31 to 13 ms |
+| Direct path cut | 164 to 169 ms stall, then direct again |
+| Relay gone for six seconds | the picture goes on; 0 picture lost, then 9 in a second test |
+| Wi-Fi to 4G | 152 ms stall, then direct from the new network |
+
+Then with **Kyber's real transport** (`tools/retard-reseau/reel`, its limited queue), picture at 20 Mbit/s, 30 seconds per test, the move included:
+
+| Case | Relay alone, median delay | With direct | Stalls over 100 ms, relay then direct |
+|---|---|---|---|
+| Healthy network | 28.7 ms | 7.6 ms | 0, 0 |
+| Distant relay (90 ms), five runs | 94 to 95 ms | 7.3 to 7.8 ms | 2 in four runs, 7 in five |
+| 0.05% of losses on the direct path | 26.5 ms | 25.6 ms | 0, 0 |
+| 0.5% of losses on the direct path | 31.0 ms | 26.9 ms | 0, 0 |
+| Sudden cut | 25.8 ms | 24.8 ms | 0, 1 |
+| Direct path at three quarters of the picture's bitrate | 28.6 ms | 27.0 ms | 2, 1; left after 124 ms and 8 lost packets |
+| Wi-Fi silent for 200 ms, ten times | 30.2 ms | 8.4 ms | 8, 8 |
+
+**What this does not tell**: the VM stutters by itself, hence stalls even through the relay alone; at 60 Mbit/s, it does so too much to conclude. Still to be tried: a real Station, real routers, a mobile network, a TV, and a phone's battery.
+
 ### Networks and versions
 
 | Case | Expected |
