@@ -55,7 +55,7 @@ struct TVSessionBoard: View {
             TVSessionNotices(session: session)
             if session.figuresPinned, session.phase == .streaming, !(session.menuOpen && session.panel == .state) { TVPinned(session: session, meter: session.meter) }
             if case .reconnecting = session.phase { dropped }
-            if session.sheet == .shortcuts { shortcuts(scale) }
+            if session.sheet == .shortcuts, let sheet = Shortcuts.sheet(session.shortcutsContext) { shortcuts(sheet) }
             if let idle = session.idle { TVIdle(session: session, idle: idle).id(idle.notice.id) }
         }
         .frame(width: 1920, height: 1080, alignment: .topLeading)
@@ -71,9 +71,9 @@ struct TVSessionBoard: View {
     }
 
     /// La liste des raccourcis, au milieu de l'image ; Retour la ferme.
-    private func shortcuts(_ scale: CGFloat) -> some View {
+    private func shortcuts(_ sheet: ShortcutSheet) -> some View {
         KNSurface(shown: true, space: SessionBoardSpace.name, radius: 0) {
-            ShortcutBoard(facts: ShortcutBoardFacts(Shortcuts.sheet(session.shortcutsContext)), size: CGSize(width: 1920, height: 1080)) { session.sheet = nil }
+            ShortcutBoard(facts: ShortcutBoardFacts(sheet), size: CGSize(width: 1920, height: 1080)) { session.sheet = nil }
         }
         .frame(width: 1920, height: 1080)
         .onExitCommand { session.sheet = nil }
