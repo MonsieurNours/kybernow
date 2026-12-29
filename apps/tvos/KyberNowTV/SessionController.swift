@@ -503,7 +503,7 @@ final class SessionController: SessionModel {
             case (false, _) where self.host.account == nil && self.host.relayRoute == nil && AppModel.shared?.cellularOnly == true:
                 self.problem = .away(name, signIn: { [weak self] in
                     self?.dismissFailure()
-                    AppModel.shared?.accounts.signInMain()
+                    AppModel.shared?.journey.signIn()
                 }, home: home)
             case (false, _) where self.store.canWake(self.host):
                 self.problem = .asleep(name, wake: { [weak self] in
