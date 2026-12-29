@@ -993,13 +993,9 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 val current = hosts.value.firstOrNull { it.id == id } ?: break
                 back = check(current).online == true
             }
-<<<<<<< HEAD
             if (back) _woken.tryEmit(h.name) else titles.dropPlan(id)
-=======
-            if (back) _woken.tryEmit(h.name)
             // Retiré pendant son réveil : rien n'a échoué.
             if (back) kn.sounds.play(UiSound.LAMP) else if (hosts.value.any { it.id == id }) kn.sounds.play(UiSound.SNAG)
->>>>>>> origin/refonte-0.90
             _wakeNotes.value = if (back) _wakeNotes.value - id else _wakeNotes.value + (id to WakeNote.Silent(by, outcome.optString("silent")))
             _waking.value = _waking.value - id
             // Le temps d'un réveil, on regarde ailleurs : un avis bref dit que l'ordinateur est là.
