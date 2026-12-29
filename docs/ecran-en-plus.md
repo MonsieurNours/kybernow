@@ -17,7 +17,7 @@ Un iPad, un téléphone, une télé ou un autre ordinateur devient un écran de 
 | 5. Arrêter | « Retirer » | un geste montre « Écran de droite de PC du salon » et « Arrêter » |
 | 6. Retour | les fenêtres reviennent, chacune à sa place | le bloc se referme vers le même bord, puis l'accueil |
 
-L'appareil peut aussi commencer : « Utiliser cet appareil comme écran » sur son accueil. Il a les mêmes droits que pour ouvrir une session : si personne d'autre n'est en session, il n'y a rien à accepter ; **si un autre appareil est en session, c'est lui qui accepte**, avec « Accepter » ou « Refuser », et la demande dit qui la fait. Un navigateur ou une app d'avant ne sait pas répondre : la demande est alors refusée, jamais accordée d'office.
+L'appareil peut aussi commencer : « Utiliser cet appareil comme écran » sur son accueil. Il a les mêmes droits que pour ouvrir une session : si personne d'autre n'est en session, il n'y a rien à accepter ; **si un autre appareil est en session, c'est lui qui accepte**, avec « Accepter » ou « Refuser », et la demande dit qui la fait. Un navigateur ou une app d'avant ne sait pas répondre : la demande est alors refusée, jamais accordée d'office, et l'appareil qui la fait lit « {appareil} est en session et ne peut pas répondre. Réessayez quand la session sera finie. »
 
 **La personne devant l'ordinateur le sait toujours** : l'icône de la Station affiche « iPad est un écran de cet ordinateur », avec « Retirer », tant que l'écran est là.
 

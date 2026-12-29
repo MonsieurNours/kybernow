@@ -600,6 +600,7 @@
     "accepted_help": "Leurs demandes passent sans question. Retirés, ils vous la poseront de nouveau.",
     "accepted_here": "Depuis cet ordinateur",
     "accepted_from": "Sur {computer}",
-    "accepted_drop": "Retirer"
+    "accepted_drop": "Retirer",
+    "cannot_answer": "{device} est en session et ne peut pas répondre. Réessayez quand la session sera finie."
   }
 }

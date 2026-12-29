@@ -600,6 +600,7 @@
     "accepted_help": "Their requests go through without asking. Once removed, they ask again.",
     "accepted_here": "From this computer",
     "accepted_from": "On {computer}",
-    "accepted_drop": "Remove"
+    "accepted_drop": "Remove",
+    "cannot_answer": "{device} is in a session and cannot answer. Try again once the session is over."
   }
 }
