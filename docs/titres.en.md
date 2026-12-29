@@ -10,7 +10,7 @@ This document is the shared contract of Admin, the Rust core and the Link apps. 
 
 - Under the chosen computer: the title to continue, then the favourites, then the last ones opened. "See all" gives the whole list, with a search and a filter by source.
 - One click opens the session and starts the title. **It comes before the "At session start" app** ([link-ui.en.md](link-ui.en.md)), even with the Desktop profile.
-- Computer off: the list kept by the device stays there. A chosen title opens once the computer answers.
+- Computer off: the list kept by the device stays there. A chosen title opens once the computer answers, within two minutes; “Stop waiting” forgets it.
 - Station older than this version, titles turned off, or no title allowed: the row doesn't appear.
 
 ## Where titles come from

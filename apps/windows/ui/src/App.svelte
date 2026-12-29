@@ -345,7 +345,7 @@
     if (shown) return page(f('sessionStopped.theSessionStopped'), reason, [again, back()], { journal })
     if (!navigator.onLine) return page(e('network.title'), e('network.text'), [{ ...again, label: e('network.action') }, back()])
     // Ajouté par un code, l'ordinateur a créé un accès pour cet appareil : refusé, c'est qu'on le lui a retiré.
-    if (c?.problem === 'password_refused' && c.by_code) return page(e('revoked.title'), e('revoked.text'), [{ label: f('passwordChanged.askForAccessWithA'), main: true, run: () => (goHome(), (adding = { kind: 'found', found: { id: c.id, name: c.name, host: c.host, port: c.port, fingerprint: c.fingerprint } })) }, back()])
+    if (c?.problem === 'password_refused' && c.by_code) return page(e('revoked.title'), e('revoked.text'), [{ label: f('passwordChanged.askForAccessWithA'), main: true, run: () => (goHome(), repair(c)) }, back()])
     if (c?.online === false && elsewhere && accounts.length === 0) return page(e('away.title'), e('away.text'), [{ label: e('away.action'), main: true, run: () => (goHome(), void connectAccount()) }, back()])
     if (c?.online === false && (c.wake?.length ?? 0) > 0) return page(e('asleep.title'), e('asleep.text'), [{ label: f('asleep.wake'), icon: 'power', main: true, run: () => (goHome(), wake(id)) }, back()])
     if (c?.online === false) return page(e('silent.title'), f('noAnswer.hasntSentAnythingBackFor', { n: name }), [again, back()], { checks: [f('noAnswer.itsOnAndSignedIn'), f('noAnswer.theStationIconIsNext'), f('noAnswer.thisDeviceAndTheComputer')], journal })
@@ -358,9 +358,15 @@
   $effect(() => {
     const c = failed && !failed.said && !failed.shown ? computers.find((x) => x.id === failed!.id) : null
     if (!c || (c.problem === 'password_refused' && c.by_code) || !c.problem) return
-    const kind = c.problem === 'reinstalled' ? 'reinstalled' : 'password'
-    untrack(() => (goHome(), (adding = { kind, computer: c })))
+    untrack(() => (goHome(), repair(c)))
   })
+
+  /** Mot de passe refusé, accès retiré, Station réinstallée : on redonne un accès à cet appareil, sur le même ordinateur. */
+  function repair(c: Computer) {
+    settingsId = null
+    if (c.problem === 'password_refused' && c.by_code) adding = { kind: 'found', found: { id: c.id, name: c.name, host: c.host, port: c.port, fingerprint: c.fingerprint } }
+    else adding = { kind: c.problem === 'reinstalled' ? 'reinstalled' : 'password', computer: c }
+  }
 
   function reconnect(id: string) {
     journey = !!failed
@@ -426,7 +432,7 @@
     if (first) select(first.id)
   }
   /** Les jeux et les apps de l'ordinateur choisi : le bloc leur laisse la place, connexion et fin comprises. */
-  const rowShown = $derived(available.titles && !!selected && !selectedConsole && !selectedFriend && titles.of(selected.id).shelf !== 'hidden' && !(lendWords && loans.shows(selected)))
+  const rowShown = $derived(available.titles && !!selected && !selectedConsole && !selectedFriend && !selected.lend && titles.of(selected.id).shelf !== 'hidden' && !(lendWords && loans.shows(selected)))
   /** Où se tient le bloc. */
   /** Un parcours donne son bloc ; sans lui, celui de l'accueil. */
   const stele = $derived(!!selectedConsole && !look.now)
@@ -448,12 +454,19 @@
   /** Le titre choisi, tant que sa session n'est pas à l'écran. */
   let opening = $state<{ id: string; title: Title } | null>(null)
   const openingOf = $derived(opening && passage?.id === opening.id ? opening.title : null)
-  /** Le titre choisi pendant que son ordinateur était éteint : il s'ouvre quand il répond. */
+  /** Le titre choisi pendant que son ordinateur était éteint : il s'ouvre quand il répond, dans les deux minutes que
+   *  dure son réveil. Après, ou « Ne plus attendre », rien ne s'ouvre plus de soi-même. */
   let planned = $state<{ id: string; title: Title } | null>(null)
+  const PLANNED_FOR = 120_000
+  $effect(() => {
+    if (!planned) return
+    const timer = setTimeout(() => (planned = null), PLANNED_FOR)
+    return () => clearTimeout(timer)
+  })
   let land = () => {}
   function openTitle(id: string, title: Title, art: Element | null) {
     const c = computers.find((x) => x.id === id)
-    if (!c) return
+    if (!c || (c.lend && c.online !== false) || !titles.of(id).can_launch) return
     if (c.online === false) {
       planned = { id, title }
       if ((c.wake?.length ?? 0) > 0 && !c.waking) void wake(id)
@@ -468,7 +481,8 @@
     const c = p && computers.find((x) => x.id === p.id)
     if (!p || !c?.online || passage || sessions.length > 0) return
     planned = null
-    void connect(p.id, p.title)
+    // Prêté entre-temps : ouvrir le reprendrait à la personne.
+    if (!c.lend) void connect(p.id, p.title)
   })
   const consoleSettingsFor = $derived(ps.consoles.find((c) => c.id === consoleSettingsId) ?? null)
   const settingsFor = $derived(pages ? (computers.find((c) => c.id === settingsId) ?? null) : null)
@@ -1222,6 +1236,7 @@
       onback={leaveSettings}
       onremoved={leaveSettings}
       onwake={wake}
+      onfix={repair}
     />
   {/key}
 {:else if pages && appSheet}
@@ -1399,6 +1414,7 @@
         onwake={wake}
         ontitle={openTitle}
         {planned}
+        onunplan={() => (planned = null)}
         onnotice={(text, icon) => (brief = { text, icon })}
         onsettings={(id, rubric) => ((settingsRubric = rubric ?? null), (settingsId = id))}
         onprofile={setProfile}

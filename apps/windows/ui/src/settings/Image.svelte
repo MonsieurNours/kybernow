@@ -4,6 +4,7 @@
   import { lang, tx, txs } from '$cristal/texts'
   import { available } from '../cristal/available.svelte'
   import { t } from '../lib/i18n/index.svelte'
+  import { arrows } from './arrows'
   import Fold from './Fold.svelte'
   import Glass from './Glass.svelte'
   import { lookOf } from './glass'
@@ -104,7 +105,7 @@
     <h3 class="rg-gt">{T('groupes.0')}</h3>
     <ul class="rg-ls serre">
       <Row id="codec" large>
-        <div class="rg-fmt" role="radiogroup" aria-label={T('setting.codec.label')}>
+        <div class="rg-fmt" role="radiogroup" tabindex="-1" aria-label={T('setting.codec.label')} onkeydown={arrows}>
           {#each formats as f (f.label)}
             {@const on = f.value === room.s.codec}
             <button type="button" role="radio" aria-checked={on} tabindex={on ? 0 : -1} aria-disabled={!!f.why || undefined} onclick={() => !f.why && room.format(f.value)}><i></i><b>{f.label}</b><span>{f.help}</span></button>

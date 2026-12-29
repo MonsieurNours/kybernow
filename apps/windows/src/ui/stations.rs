@@ -19,6 +19,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::{Live, UiState, account, console_for, emit_computers};
+use crate::i18n;
 use crate::store::Computer;
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -31,20 +32,20 @@ fn now() -> u64 {
 /// Cet appareil peut mettre la Station à jour : un ordinateur appairé (ou
 /// ajouté par code, par une invitation : un compte Kyber sur ce PC), ou un
 /// ordinateur d'un compte KyberNow avec le droit `admin`.
-fn may_update(c: &Computer) -> bool {
-    c.account.as_ref().is_none_or(|a| a.can("admin"))
+fn may_update(c: &Computer, l: &Live) -> bool {
+    // Hors de chez soi, `look_away` n'a gardé une version que si cet appareil peut l'installer, d'ici ou une fois rentré.
+    c.account.as_ref().is_none_or(|a| a.can("admin")) && (l.away || l.info.as_ref().is_some_and(|i| i.can_update()))
 }
 
 /// Ce que l'app sait de l'ordinateur pour le calcul du cœur. `in_session` :
 /// une session de l'app est ouverte (avec cet ordinateur ou un autre).
 fn context(c: &Computer, l: &Live, in_session: bool, now: u64) -> Context {
     Context {
-        station: l.info.as_ref().and_then(|i| i.station.clone()),
-        may_update: may_update(c),
+        station: l.far.as_ref().filter(|_| l.away).and_then(|f| f.station.clone()).or_else(|| l.info.as_ref()?.station.clone()),
+        may_update: may_update(c, l),
         online: l.online == Some(true),
         away: l.away,
-        // `station_offer::look_away` pas encore branché dans cette app.
-        away_update: false,
+        away_update: l.away && l.far.as_ref().is_some_and(|f| f.update),
         in_session,
         now,
     }
@@ -57,12 +58,17 @@ pub struct Offer {
     /// `{ kind: none | update | installing | setup | away, version? }`.
     banner: Banner,
     chip: bool,
+    /// Mise à jour lancée de loin : ce que l'ordinateur fera pendant ce temps, dit par le cœur.
+    away_text: Option<String>,
 }
 
 /// [`Offer`] de l'ordinateur `c` (vue de l'accueil).
 pub fn offer(c: &Computer, l: &Live, in_session: bool) -> Offer {
     let ctx = context(c, l, in_session, now());
-    Offer { banner: station_offer::banner(&ctx, &c.station_offer), chip: station_offer::chip(&ctx) }
+    let banner = station_offer::banner(&ctx, &c.station_offer);
+    // La première phrase est le titre du bandeau.
+    let away_text = (ctx.away && matches!(banner, Banner::Update { .. })).then(|| station_offer::banner_text(&ctx, &banner, i18n::lang())).and_then(|t| Some(t.split_once(". ")?.1.to_string()));
+    Offer { banner, chip: station_offer::chip(&ctx), away_text }
 }
 
 /// Demande à la Station de `c` (sur le réseau : `c` déjà situé) de vérifier
@@ -131,6 +137,34 @@ pub fn check(app: &AppHandle, c: &Computer) -> bool {
         state.checking.locked().remove(&c.id);
     });
     true
+}
+
+/// « Hors de chez vous » : la version de la Station, et si cet appareil peut l'installer d'ici, lues par le relais une
+/// fois par jour (`station_offer::look_away`), jamais en session.
+pub fn look_away(app: &AppHandle, c: &Computer) {
+    let state = app.state::<UiState>();
+    if !state.session_ids().is_empty() || !station_offer::away_due(&c.station_offer, APP_VERSION, now()) || !state.checking.locked().insert(c.id.clone()) {
+        return;
+    }
+    let (app, c) = (app.clone(), c.clone());
+    std::thread::spawn(move || {
+        let state = app.state::<UiState>();
+        let found = station_offer::look_away(&super::console_via(&c, true), &c.station_offer, APP_VERSION, now());
+        state.with_store(|s| {
+            if let Some(m) = s.get_mut(&c.id) {
+                m.station_offer = found.memory;
+                s.save();
+            }
+        });
+        if let Some(station) = found.station {
+            if let Some(l) = state.live.locked().get_mut(&c.id).filter(|l| l.away) {
+                let restart = l.far.as_ref().is_some_and(|f| f.restart);
+                l.far = Some(super::Far { station: Some(station), restart, update: found.can_update });
+            }
+            emit_computers(&app);
+        }
+        state.checking.locked().remove(&c.id);
+    });
 }
 
 /// Une Station de l'avis après une mise à jour de l'app.

@@ -56,13 +56,26 @@ export class StationSettings {
     return this.rights?.kind === 'open' || this.rights?.kind === 'lent'
   }
 
-  private async call<T>(method: string, path: string, body: unknown = null): Promise<T | null> {
+  /** Les changements partent un par un, dans l'ordre des gestes : deux réglages rapprochés arrivent tous les deux. */
+  private queue: Promise<unknown> = Promise.resolve()
+  private waiting = 0
+  private failed = ''
+  private call<T>(method: string, path: string, body: unknown = null): Promise<T | null> {
+    if (method === 'GET') return this.send<T>(method, path, body)
+    this.waiting++
+    const sent = this.queue.then(() => this.send<T>(method, path, body))
+    this.queue = sent.finally(() => this.waiting--)
+    return sent
+  }
+  private async send<T>(method: string, path: string, body: unknown): Promise<T | null> {
     try {
       const v = await invoke<T>('computer_call', { id: this.id, method, path, body })
-      this.error = ''
+      // La relecture qui suit un refus n'efface pas sa raison.
+      if (method !== 'GET' || this.failed === 'GET') this.error = ''
       if (method === 'PUT') this.saved++
       return v
     } catch (e) {
+      this.failed = method
       const r = (typeof e === 'object' && e ? e : { kind: 'other', text: String(e) }) as Refusal
       if (r.kind === 'confirm') this.confirm = { text: r.text, run: () => void this.put(path, { ...(body as object), confirm: true }) }
       else this.error = r.text
@@ -72,18 +85,31 @@ export class StationSettings {
     }
   }
 
+  private reading = 0
+  /** Les droits et les réglages, relus. Un changement parti entre-temps passe avant ce qui a été lu. */
   async read() {
-    this.rights = await invoke<Rights>('computer_rights', { id: this.id }).catch(() => null)
+    const n = ++this.reading
+    const rights = await invoke<Rights>('computer_rights', { id: this.id }).catch(() => null)
+    if (n !== this.reading) return
+    this.rights = rights
     if (!this.readable) return
+    await this.queue
     const all = await this.call<Settings>('GET', '')
-    if (all) seen.set(this.id, (this.all = all))
+    if (all && n === this.reading && !this.waiting) this.keep(all)
+  }
+  private keep(all: Settings) {
+    seen.set(this.id, (this.all = all))
   }
   /** Seuls les champs donnés changent ; la réponse dit ce qui vaut maintenant. */
   async put(path: string, body: object) {
+    const part = this.all?.[path as keyof Settings]
+    // Montré tout de suite ; la réponse, ou une relecture après un refus, dit ce qui vaut.
+    if (this.all && part && typeof part === 'object') this.all = { ...this.all, [path]: { ...part, ...body } }
     const v = await this.call<Settings>('PUT', path, body)
-    if (!v || !this.all) return
-    const known = Object.fromEntries(Object.entries(v).filter(([k]) => k in this.all!)) as Settings
-    if (Object.keys(known).length) seen.set(this.id, (this.all = { ...this.all, ...known }))
+    if (this.waiting) return
+    if (!v) return void this.read()
+    const known = this.all && (Object.fromEntries(Object.entries(v).filter(([k]) => k in this.all!)) as Settings)
+    if (known && Object.keys(known).length) this.keep({ ...this.all, ...known })
     else void this.read()
   }
 

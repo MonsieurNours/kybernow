@@ -31,7 +31,7 @@ use serde::{Deserialize, Serialize};
 use tauri::window::Color;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
-use kybernow_core::console::{self, Console, Info, PairStatus, StationError};
+use kybernow_core::console::{self, Console, Info, PairStatus, StationError, StationInfo};
 use kybernow_core::relay::RouteInfo;
 use kybernow_core::profile::{Codec, Profile};
 use kybernow_core::screens::{self, DisplaysSetting};
@@ -124,6 +124,15 @@ struct Live {
     /// l'ordinateur) : la session d'un ordinateur d'un compte y passe même
     /// quand la découverte ne le voit pas (`account::session_params`).
     on_network: bool,
+    /// Ce que la Station a dit par le relais, et ce qu'elle laisse faire à cet appareil par ce chemin.
+    far: Option<Far>,
+}
+
+#[derive(Debug, Clone, Default)]
+struct Far {
+    station: Option<StationInfo>,
+    restart: bool,
+    update: bool,
 }
 
 /// Admin de cet ordinateur a répondu sur le réseau au dernier relevé de l'accueil.
@@ -1395,6 +1404,7 @@ fn refresh(app: &AppHandle, c: &Computer) -> bool {
     l.on_network = on_network;
     if info.is_some() {
         l.info = info;
+        l.far = None;
     }
     if let Some(p) = preview {
         l.preview = Some(p);
@@ -1404,6 +1414,8 @@ fn refresh(app: &AppHandle, c: &Computer) -> bool {
     // La Station vérifie ses mises à jour quand l'app a changé de version (ou qu'elle est en retard sur l'app).
     if on_network {
         stations::check(app, c);
+    } else if away {
+        stations::look_away(app, c);
     }
     changed
 }
@@ -1955,6 +1967,33 @@ fn computer_via_relay(app: &AppHandle, id: &str) -> bool {
     session_via_relay || away
 }
 
+/// Une Station d'avant les rôles ne dit pas ce qu'elle laisse faire par le relais : rien.
+fn far_of(info: &Info) -> Far {
+    Far { station: info.station.clone(), restart: info.access.as_ref().is_some_and(|a| a.restart), update: info.access.as_ref().is_some_and(|a| a.update) }
+}
+
+/// `info`, relu maintenant par le chemin du moment (réseau ou relais) : les droits, la version. Gardé pour l'accueil.
+fn read_info(app: &AppHandle, id: &str) -> Option<Info> {
+    // Éteint : rien à attendre.
+    if app.state::<UiState>().live.locked().get(id).is_some_and(|l| l.online == Some(false)) {
+        return None;
+    }
+    let info = console_of(app, id).ok()?.info().inspect_err(|e| log::info!("info pas relu ({e})")).ok()?;
+    let state = app.state::<UiState>();
+    let far = computer_via_relay(app, id).then(|| far_of(&info));
+    let changed = {
+        let mut live = state.live.locked();
+        let l = live.get_mut(id)?;
+        let before = l.info.replace(info.clone());
+        l.far = far;
+        before.is_none_or(|b| b.access != info.access || b.station != info.station)
+    };
+    if changed {
+        emit_computers(app);
+    }
+    Some(info)
+}
+
 /// Refus d'une commande de la Station, comme `StationError::to_json` : `kind`
 /// (`in_session` : redemander avec `force` coupe la session de `device` ;
 /// `too_soon` : attendre `seconds` ; `nothing_to_install`, `requires_setup`,
@@ -1998,11 +2037,15 @@ impl Refusal {
 /// vienne des réglages ou du menu de l'icône (`from_menu` : une notification
 /// à la fin). Rend la version installée.
 fn station_call(app: &AppHandle, id: &str, kind: Kind, force: bool, from_menu: bool) -> Result<Option<String>, Refusal> {
-    // Par le relais, Admin refuse le redémarrage et la mise à jour : l'app ne les demande pas, et dit pourquoi.
-    if computer_via_relay(app, id) {
-        return Err(Refusal::Text(t("station.via_relay", &[])));
-    }
     let console = console_of(app, id).map_err(Refusal::Text)?;
+    // Par le relais, la Station ne l'ouvre qu'à certains comptes : elle le dit elle-même, et l'app en donne la raison.
+    if computer_via_relay(app, id) {
+        let info = console.info().map_err(|e| Refusal::Text(e.text(i18n::lang())))?;
+        let far = far_of(&info);
+        if !(if kind == Kind::Restart { far.restart } else { far.update }) {
+            return Err(Refusal::Text(t("station.via_relay", &[])));
+        }
+    }
     let device = system::device_info().id;
     let version = match kind {
         Kind::Restart => {
@@ -2724,6 +2767,12 @@ impl HostEvents for UiEvents {
 
     fn rescaled(&self) {
         desk::again(&self.app, &self.id);
+    }
+
+    fn front(&self) {
+        if self.spot.locked().shown {
+            self.title_notice();
+        }
     }
 
     fn moved(&self, hwnd: isize) {
@@ -4480,6 +4529,7 @@ pub fn tray_state(app: &AppHandle) -> menu::State {
                 online: l.and_then(|l| l.online),
                 away: l.is_some_and(|l| l.away),
                 via_relay: l.is_some_and(|l| l.away) || relayed.contains(&c.id),
+                far: l.and_then(|l| l.far.as_ref()).map(|f| (f.restart, f.update)).unwrap_or_default(),
                 profile: c.settings.profile.clone(),
                 custom: is_custom(c, pc.as_ref()),
                 can_wake: !c.wake.is_empty(),

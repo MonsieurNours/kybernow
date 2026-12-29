@@ -214,6 +214,8 @@ pub trait HostEvents: Send + Sync {
     fn pad_key(&self, _key: kybernow_core::input::PadKey) {}
     /// L'écran de la session a changé d'échelle : ses témoins et son bouton se redessinent.
     fn rescaled(&self) {}
+    /// Une fenêtre de la session vient de passer au premier plan.
+    fn front(&self) {}
     /// La fenêtre `_hwnd` a bougé ou changé de taille : la page de la barre la suit.
     fn moved(&self, _hwnd: isize) {}
     /// Ctrl+Alt+Maj+S sur une fenêtre de la session : la barre et son panneau

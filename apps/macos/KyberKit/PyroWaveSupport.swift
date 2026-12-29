@@ -95,12 +95,20 @@ public final class NetworkLink: @unchecked Sendable {
     private let lock = NSLock()
     private var current = false
     private var currentKind = Kind.other
+    private var reached = true
 
     /// Relié par câble (Ethernet).
     public var wired: Bool {
         lock.lock()
         defer { lock.unlock() }
         return current
+    }
+
+    /// Faux : cet appareil n'est relié à aucun réseau.
+    public var online: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return reached
     }
 
     public var kind: Kind {
@@ -121,6 +129,7 @@ public final class NetworkLink: @unchecked Sendable {
             let changed = wired != self.current
             self.current = wired
             self.currentKind = kind
+            self.reached = path.status == .satisfied
             self.lock.unlock()
             if changed {
                 KyberLog.video.notice("lien réseau : \(wired ? "Ethernet" : "sans câble", privacy: .public)")

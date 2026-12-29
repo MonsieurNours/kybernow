@@ -43,6 +43,7 @@ final class AppModel: ObservableObject {
     @Published var toast: String?
     /// Le dernier avis : il garde ses mots pendant qu'il se referme.
     private(set) var lastToast = ""
+    private(set) var toastIcon = KN.Icon.ok
     /// Ce que montre la fenêtre de l'accueil (HomeView.swift).
     @Published var homePage: HomePage = .home
     /// Jeux et apps des ordinateurs (Titles.swift).
@@ -61,10 +62,12 @@ final class AppModel: ObservableObject {
     /// Le menu ouvert d'emblée : `account` ou `add`.
     var demoMenu: String?
     #endif
-    /// Feuille « Ajouter un ordinateur », avec le lien kybernow:// qui l'a ouverte.
-    @Published var adding = false
-    var pendingLink: Candidate?
-    var addTab: AddHostSheet.Tab = .network
+    /// Ajouter, rejoindre, connecter un compte : dans la fenêtre de l'accueil (Cristal/ParcoursModel.swift).
+    let journey = JourneyModel()
+    /// Comptes et consoles PlayStation, dans leur feuille en attendant leur dessin.
+    @Published var addingConsole = false
+    /// « KyberNow Link {v} est prête ».
+    @Published var updateReady = false
     /// Ordinateurs annoncés sur le réseau local (Bonjour), montrés sur l'accueil.
     let discovery = Discovery()
     /// Ordinateurs et accès publiés dans iCloud pour l'Apple TV.
@@ -106,6 +109,7 @@ final class AppModel: ObservableObject {
         DeviceKey.install()
         #endif
         store = HostStore(demo: Self.demo)
+        defer { journey.app = self }
         accounts = AccountStore(hosts: store)
         borrowed = BorrowedStore(demo: Self.demo)
         playstation = PlayStationStore(demo: Self.demo)
@@ -128,7 +132,7 @@ final class AppModel: ObservableObject {
         accounts.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers)
         accounts.onNotice = { [weak self] in self?.show($0) }
         welcome.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers)
-        welcome.onNotice = { [weak self] in self?.show($0) }
+        welcome.onNotice = { [weak self] _ in self?.show(Ecran.link("start.welcomeScreen2.yourBrowserIsOpeningOnce"), icon: .navigateur) }
         discovery.$found
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.accounts.noteNetwork($0) }
@@ -150,32 +154,38 @@ final class AppModel: ObservableObject {
         cloud.attach(playstation: playstation)
     }
 
-    func add(link: Candidate? = nil, tab: AddHostSheet.Tab = .network) {
-        pendingLink = link
-        addTab = tab
-        route = .home
-        adding = true
+    /// Ajouter un ordinateur : la liste, ou tout de suite celui-là.
+    func add(link: Candidate? = nil) {
+        enter()
+        if let link { journey.choose(link) } else { journey.add() }
     }
 
-    /// Feuille « Rejoindre avec un code » (KyberNow Share), avec le lien
-    /// `kybernow://join?…` qui l'a ouverte, s'il y en a un.
-    @Published var joining = false
-    var pendingJoin: ShareJoinLink?
+    func addConsole() {
+        if welcome.showing { welcome.finish() }
+        route = .home
+        addingConsole = true
+    }
 
-    /// « Rejoindre avec un code » : l'écran du code et du prénom, par-dessus
-    /// l'accueil (aussi pendant les sessions).
+    /// « Rejoindre avec un code », avec le lien `kybernow://join?…` s'il y en a un.
     func join(link: ShareJoinLink? = nil) {
-        pendingJoin = link
-        route = .home
-        showWindow()
-        joining = true
+        enter()
+        journey.join(link)
     }
 
-    /// Un QR code ou un lien de partage lu dans la feuille d'ajout : elle se
-    /// ferme, puis l'écran « Rejoindre » s'ouvre à sa place.
-    func join(fromAddSheet link: ShareJoinLink) {
-        adding = false
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.join(link: link) }
+    /// « Connecter un compte », ailleurs que sur l'accueil (réglages, fin de session).
+    func signIn(_ relay: String? = nil) {
+        enter()
+        journey.signIn(relay)
+    }
+
+    /// Un parcours commence : l'accueil devant, rien par-dessus (aussi pendant les
+    /// sessions). La bienvenue le cacherait : elle est finie.
+    private func enter() {
+        if welcome.showing { welcome.finish() }
+        route = .home
+        homePage = .home
+        addingConsole = false
+        showWindow()
     }
 
     /// Réglages d'un ordinateur, à la rubrique ouverte la dernière fois.
@@ -201,11 +211,7 @@ final class AppModel: ObservableObject {
         guard let kind = LinkKind.parse(url.absoluteString) else { return }
         // kybernow://join?… : un partage à rejoindre (le code est déjà dans le lien).
         guard case let .computer(candidate) = kind else {
-            if case let .join(link) = kind {
-                adding = false
-                joining = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self.join(link: link) }
-            }
+            if case let .join(link) = kind { join(link: link) }
             // kybernow://borrow?… : un ami prête son ordinateur ; illisible, on le dit.
             if case let .borrow(invite) = kind { openInvite(invite) }
             if case .badInvite = kind {
@@ -220,39 +226,25 @@ final class AppModel: ObservableObject {
             show(String(localized: "\(candidate.name) est déjà dans vos ordinateurs"))
             return
         }
-        adding = false
-        DispatchQueue.main.async { self.add(link: candidate) }
+        enter()
+        journey.open(candidate)
     }
 
     // MARK: Prêter l'ordinateur (l'ami)
 
-    /// Le lien d'invitation d'un ami qui prête son ordinateur, à son compte d'ami.
-    @Published var inviting: LendInvite?
     /// Le mot de passe d'un ordinateur prêté, demandé à « Emprunter ».
     @Published var borrowPassword: BorrowedComputer?
 
     /// « {hôte} vous prête son ordinateur. » : l'ajout, identifiant rempli.
     func openInvite(_ invite: LendInvite) {
-        showWindow()
-        route = .home
-        adding = false
-        joining = false
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.inviting = invite }
+        enter()
+        journey.borrow(invite)
     }
 
-    /// Un QR code ou un lien d'invitation lu dans la feuille d'ajout : elle se
-    /// ferme, l'ajout de l'ordinateur prêté s'ouvre à sa place.
-    /// Une console à associer depuis la fenêtre d'ajout (onglets
-    /// « PlayStation », « Sur ce réseau », « Par adresse ») : elle se ferme,
-    /// puis l'association s'ouvre à sa place.
+    /// Une console à associer depuis la feuille PlayStation : elle se ferme d'abord.
     func pair(fromAddSheet target: PairTarget) {
-        adding = false
+        addingConsole = false
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.playstation.pairing = target }
-    }
-
-    func openInvite(fromAddSheet invite: LendInvite) {
-        adding = false
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.inviting = invite }
     }
 
     /// « Emprunter » (« Demander à {hôte} », « Revenir ») : la session
@@ -287,8 +279,7 @@ final class AppModel: ObservableObject {
     /// (comptée parmi les quatre) : elle emprunte d'abord (« Préparation de
     /// l'ordinateur », « En attente de {hôte}… »), puis se connecte.
     func openBorrowSession(_ source: BorrowSource) {
-        joining = false
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [self] in
+        DispatchQueue.main.async { [self] in
             guard !sessions.isFull else { return }
             let first = sessions.isEmpty
             let opening: SessionController.Opening = first ? .first(home: homeWindow) : .next(anchor: sessions.anchorWindow)
@@ -445,8 +436,7 @@ final class AppModel: ObservableObject {
     /// n'est ajouté à la liste de cet appareil. La feuille « Rejoindre » se
     /// ferme d'abord : l'accueil est photographié sans elle pour le passage.
     func openGuestSession(_ found: ShareFound) {
-        joining = false
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [self] in
+        DispatchQueue.main.async { [self] in
             // Quatre ordinateurs au plus, invités compris : une session ouverte
             // entre-temps a pris la dernière place, l'invité repart tout de suite.
             guard !sessions.isFull else {
@@ -487,7 +477,8 @@ final class AppModel: ObservableObject {
     @Published var toastWarning = false
     private var toastCount = 0
 
-    func show(_ text: String, warning: Bool = false) {
+    func show(_ text: String, warning: Bool = false, icon: KN.Icon = .ok) {
+        toastIcon = icon
         toastWarning = warning
         lastToast = text
         toast = text
@@ -561,8 +552,7 @@ final class AppModel: ObservableObject {
             if let console = playstation.consoles.first { selectedID = console.id }
         }
         if let tab = args.string(forKey: "demoAdd") {
-            let tabs: [String: AddHostSheet.Tab] = ["playstation": .playstation, "network": .network, "address": .address]
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.add(tab: tabs[tab] ?? .network) }
+DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if tab == "playstation" { self.addConsole() } else { self.add(); if tab == "address" { self.journey.enterAddress() } } }
         }
         // Plusieurs appareils, essai sans l'interface : `-demoHandoff receive`
         // (attente d'un envoi dès le lancement, le code au journal) ou
@@ -654,6 +644,8 @@ final class UpdateChannels: NSObject, SPUUpdaterDelegate, ObservableObject {
     /// Version trouvée par la dernière vérification (« Version {v} disponible »
     /// en haut de l'accueil), nil si l'app est à jour.
     @Published var available: String?
+    /// Ses nouveautés, en quelques lignes. Pas encore données par les versions : la vitrine seule les pose.
+    @Published var news: [String] = []
 
     func allowedChannels(for updater: SPUUpdater) -> Set<String> {
         UserDefaults.standard.bool(forKey: Self.betaKey) ? ["beta"] : []
@@ -724,6 +716,8 @@ struct KyberNowApp: App {
         // fenêtre » et l'app se relançait sans rien montrer. La place de la
         // fenêtre est gardée à part.
         UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true])
+        // Le texte tapé dans un champ, aussi fin que le reste : macOS l'épaissit d'office.
+        UserDefaults.standard.set(0, forKey: "AppleFontSmoothing")
         Theme.registerFonts()
         AppModel.shared.checkForUpdates = { [updater] in updater.checkForUpdates(nil) }
         // Décodeurs sondés (PyroWave compris : une image de test décodée par le GPU)

@@ -87,7 +87,8 @@
   {#if channel}<Row id="canal"><Choice label={T('setting.canal.label')} options={(['stable', 'beta'] as const).map((value, i) => ({ value, label: T(`value.canal.${i}`) }))} value={channel} onpick={(c) => station.put('update', { channel: c })} /></Row>{/if}
   {#if can?.restart}<Row id="relance"><Button size="small" disabled={busy} bind:el={el.restart} onclick={() => run('restart')}>{T(restarting ? 'stationUpdate.redemarre' : 'button.relance.label')}</Button></Row>{/if}
 </ul>
-{#if room.relayed}<p class="d2 rg-pied">{t('station.via_relay')}</p>{/if}
+{#if update?.installable && can?.update && room.computer.offer?.away_text}<p class="d2 rg-pied">{room.computer.offer.away_text}</p>{/if}
+{#if room.relayed && can && !(can.restart && can.update)}<p class="d2 rg-pied">{t('station.via_relay')}</p>{/if}
 <Surface open={!!ask} onclose={() => (ask = null)} role="alertdialog" place="dialog" labelledby="rg-coupe" describedby="rg-coupe-t" from={() => last && el[last.kind]}>
   {#if last}
     <h2 id="rg-coupe">{last.device ? t('station.in_session_title', { device: last.device }) : t('station.in_session_anonymous')}</h2>

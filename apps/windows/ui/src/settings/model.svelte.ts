@@ -26,13 +26,20 @@ export class Room {
   drawn = $state({ window: false, rate: 'match', upscale: true, sharpness: 40, direct: false, pad: 'auto' })
   private epoch = $state(0)
   private saving: Promise<unknown> = Promise.resolve()
+  private pending = 0
+  /** Les réglages gardés par l'app, tels que cette page les a vus en dernier. */
+  private kept: Settings
+  /** Les mêmes, avant le dernier enregistrement d'ici. */
+  private before: Settings | null = null
+  private savedAt = 0
   private turn = 0
 
   constructor(computer: Computer, thisPc: ThisPc | null, battery: Battery) {
     this.computer = computer
     this.thisPc = thisPc
     this.battery = battery
-    this.s = structuredClone($state.snapshot(computer.settings)) as Settings
+    this.kept = $state.snapshot(computer.settings) as Settings
+    this.s = structuredClone(this.kept)
   }
 
   start() {
@@ -43,15 +50,18 @@ export class Room {
     return () => void off.then((f) => f())
   }
 
-  /** L'ordinateur a été relu, ou changé ailleurs (barre, raccourcis) : le micro et le stylet suivent. */
+  /** L'ordinateur a été relu, ou changé ailleurs (barre, raccourcis, icône) : ce qui a changé là-bas suit ici, sinon le
+   *  prochain réglage de cette page l'effacerait. Une nouvelle partie avant notre enregistrement ne nous fait pas revenir
+   *  en arrière : la suivante dira ce qui vaut. */
   follow(computer: Computer) {
-    const before = this.computer.settings
     this.computer = computer
-    const now = computer.settings
-    const patch: Partial<Settings> = {}
-    if (!!before.microphone !== !!now.microphone) patch.microphone = now.microphone
-    if (before.pen !== now.pen) patch.pen = now.pen
-    if (Object.keys(patch).length) this.s = { ...this.s, ...patch }
+    const now = $state.snapshot(computer.settings) as Settings
+    const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+    const before = this.pending || Date.now() - this.savedAt < 2000 ? this.before : null
+    const keys = [...new Set([...Object.keys(this.kept), ...Object.keys(now)])] as (keyof Settings)[]
+    const moved = Object.fromEntries(keys.filter((k) => !same(this.kept[k], now[k]) && !(before && same(before[k], now[k]))).map((k) => [k, now[k]])) as Partial<Settings>
+    this.kept = { ...this.kept, ...moved }
+    if ((Object.keys(moved) as (keyof Settings)[]).some((k) => !same(this.s[k], now[k]))) this.s = { ...this.s, ...moved }
   }
 
   /** Revu quand un réglage, un écran ou ce que ce PC décode change ; lu dans un `$effect`. */
@@ -78,7 +88,13 @@ export class Room {
     const settings = $state.snapshot(this.s)
     this.saved++
     // À la suite : le dernier état gagne. Refusé (ordinateur retiré entre-temps) : noté, la suite part quand même.
-    this.saving = this.saving.then(() => invoke('save_settings', { id: this.computer.id, settings })).catch((e) => console.error('save_settings :', e))
+    if (!this.pending) this.before = this.kept
+    this.pending++
+    this.kept = settings as Settings
+    this.saving = this.saving
+      .then(() => invoke('save_settings', { id: this.computer.id, settings }))
+      .catch((e) => console.error('save_settings :', e))
+      .finally(() => (this.pending--, (this.savedAt = Date.now())))
   }
 
   get auto() {

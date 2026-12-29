@@ -9,7 +9,7 @@ struct GameTitle: Identifiable, Equatable {
     let name: String
     /// `steam`, `epic`, `gog`, `ubisoft` ou `app` ; `source` : son nom affiché.
     let origin: String
-    let source: String
+    var source: String
     let isApp: Bool
     /// La jaquette (un carré pour une app), et l'image large d'un jeu.
     let cover: URL?
