@@ -137,7 +137,7 @@ struct SessionDeskView: View {
                                 // Il reste ouvert pendant qu'on joue : un flou serait refait à chaque image du flux.
                                 .environment(\.sessionFlat, part == .state)
                                 .background(GeometryReader { p in
-                                    Color.clear.onChange(of: p.frame(in: .global), initial: true) { _, r in if session.panel != nil { session.panelRect = r } }
+                                    Color.clear.onChange(of: p.frame(in: .global), initial: true) { _, r in if session.panel != nil { session.panelRect = r; session.panelCommand = from; session.painter?.poke() } }
                                 })
                         }
                     }

@@ -695,6 +695,10 @@ final class SessionController: NSObject, ObservableObject {
     @Published private(set) var panel: SessionBarPart? { didSet { if panel != oldValue { barMenuOpen = panel != nil; noteOverlays() } } }
     /// Où il se tient : ses clics sont à l'app, un clic ailleurs le referme.
     var panelRect: CGRect = .zero
+    /// Le cadre de la commande qui l'ouvre : le front en part.
+    var panelCommand: CGRect?
+    /// La barre et les panneaux, tracés dans l'image au lieu d'une couche par-dessus.
+    private(set) var painter: SurfacePainter?
     @Published var sharingTab: SharingFacts.Tab = .share
     /// « Lien copié. », ou l'adresse à copier à la main.
     @Published var copied: String?
@@ -1040,6 +1044,7 @@ final class SessionController: NSObject, ObservableObject {
         chrome.autoresizingMask = [.width, .height]
         container.addSubview(chrome)
         self.chrome = chrome
+        if SurfacePainter.on { preparePainter(chrome) }
         // Le bouton flottant, au-dessus de tout, caché tant qu'il n'a pas lieu d'être.
         let button = FloatingMenuButton(hostID: host.id, tint: host.crystal)
         button.onClick = { [weak self] in self?.floatingButtonClicked() }
@@ -1221,6 +1226,8 @@ final class SessionController: NSObject, ObservableObject {
             }
         }
         noteOverlays()
+        followPainter(alone: streaming && !stageLeaving && hint == nil && !screenOfferShown && !pyrowaveBanner && shortcuts == nil && shortcutsReminder == nil
+            && lendShown == nil && idleHere == nil && followShown?.notice != true && !figuresPinned && !padMode)
         // Trait de repère de la barre, tracé dans l'image : là où le geste qui
         // ouvre la barre est possible (app au premier plan, session active,
         // souris du bureau, barre fermée), pas ailleurs.
@@ -1264,6 +1271,36 @@ final class SessionController: NSObject, ObservableObject {
                 if scene.isHidden { scene.isHidden = false }
             }
         }
+    }
+
+    private func preparePainter(_ chrome: NSView) {
+        let p = SurfacePainter(chrome)
+        let palette = KNPalette(dark: true, tint: host.crystal)
+        func rgb(_ c: Color) -> SIMD3<Float> {
+            let n = NSColor(c).usingColorSpace(.sRGB) ?? .white
+            return SIMD3(Float(n.redComponent), Float(n.greenComponent), Float(n.blueComponent))
+        }
+        p.beam = (rgb(palette.beam), rgb(palette.sheath))
+        p.wanted = { [weak self] in
+            guard let self else { return [] }
+            return [.init(id: "barre", frame: barRect, shown: barVisible, command: barAnchor),
+                    .init(id: "panneau", frame: panelRect, shown: barVisible && panel != nil, command: panelCommand)]
+        }
+        p.scale = { [weak self] in self?.chromeSurface?.streamView.pixelsPerPoint ?? 1 }
+        p.push = { [weak self] in
+            guard let self, let surface = self.chromeSurface else { return }
+            self.engine?.setOverlays($0, on: surface.streamView)
+        }
+        painter = p
+    }
+
+    /// `alone` : la barre et ses panneaux seuls. Le reste (avis, prêt…) passe encore par la couche.
+    private func followPainter(alone: Bool) {
+        guard let painter, let chrome else { return }
+        let paints = alone && engine != nil
+        // Transparente, elle garde clics, clavier et VoiceOver.
+        if (chrome.alphaValue == 0) != paints { chrome.alphaValue = paints ? 0 : 1 }
+        if paints { painter.poke() } else { painter.clear() }
     }
 
     private var overlayLog = OverlayLog()

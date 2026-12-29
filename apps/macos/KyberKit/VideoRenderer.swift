@@ -120,6 +120,72 @@ private final class PresentOnce: @unchecked Sendable {
     }
 }
 
+#if os(macOS)
+/// Une surface de la session tracée dans l'image, par la passe de la vidéo (docs/surimpressions-mac.md) :
+/// une peinture, sa place, et son geste. macOS ne voit qu'une couche, la nôtre.
+public struct OverlayPiece: @unchecked Sendable {
+    public struct Gesture: @unchecked Sendable {
+        /// `CACurrentMediaTime` du début, et la durée en millisecondes.
+        public var start: Double, duration: Double
+        /// Le front part du coin bas droit, sinon du haut gauche.
+        public var fromEnd: Bool
+        public var opening: Bool
+        /// La distance du front, et l'opacité (du trait à l'ouverture, de la surface à la fermeture).
+        public var at: @Sendable (_ ms: Double) -> (distance: Double, fade: Double)
+        public init(start: Double, duration: Double, fromEnd: Bool, opening: Bool, at: @escaping @Sendable (Double) -> (distance: Double, fade: Double)) {
+            (self.start, self.duration, self.fromEnd, self.opening, self.at) = (start, duration, fromEnd, opening, at)
+        }
+        /// Fini à cet instant : le trait est éteint, ou la surface partie.
+        func over(_ now: Double) -> Bool { (now - start) * 1000 >= duration }
+    }
+    public let texture: MTLTexture
+    /// En points, dans la vue, origine en haut à gauche.
+    public var frame: CGRect
+    public var gesture: Gesture?
+    /// Le trait de lumière du front : son cœur et sa lueur (sRGB), le retrait et l'épaisseur en points.
+    public var beam: (core: SIMD3<Float>, glow: SIMD3<Float>, inset: Float, thickness: Float)
+    public init(texture: MTLTexture, frame: CGRect, gesture: Gesture? = nil,
+                beam: (core: SIMD3<Float>, glow: SIMD3<Float>, inset: Float, thickness: Float) = (.one, .one, 0, 2)) {
+        (self.texture, self.frame, self.gesture, self.beam) = (texture, frame, gesture, beam)
+    }
+}
+
+/// Où l'app peint une surface : la mémoire que la puce graphique lira, sans copie. Trois
+/// feuilles à tour de rôle : on ne peint jamais celle qui est peut-être à l'écran.
+public final class OverlayCanvas {
+    private var sheets: [(context: CGContext, texture: MTLTexture)] = []
+    private var next = 0
+    private var size = (0, 0)
+    public init() {}
+
+    /// Une feuille vide de `width` × `height` pixels, et sa texture ; nil sans Metal.
+    public func sheet(_ width: Int, _ height: Int) -> (context: CGContext, texture: MTLTexture)? {
+        guard width > 0, height > 0, let device = VideoRenderer.sharedDevice else { return nil }
+        if size != (width, height) || sheets.isEmpty {
+            let row = (width * 4 + 255) / 256 * 256
+            let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+            d.usage = .shaderRead
+            d.storageMode = .shared
+            sheets = (0..<3).compactMap { _ in
+                guard let buffer = device.makeBuffer(length: row * height, options: .storageModeShared),
+                      let texture = buffer.makeTexture(descriptor: d, offset: 0, bytesPerRow: row),
+                      let space = CGColorSpace(name: CGColorSpace.sRGB),
+                      let context = CGContext(data: buffer.contents(), width: width, height: height, bitsPerComponent: 8, bytesPerRow: row, space: space,
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+                return (context, texture)
+            }
+            size = (width, height)
+            next = 0
+        }
+        guard sheets.count == 3 else { return nil }
+        let s = sheets[next]
+        next = (next + 1) % 3
+        if let data = s.context.data { memset(data, 0, s.context.bytesPerRow * height) }
+        return s
+    }
+}
+#endif
+
 final class VideoRenderer {
     /// Couche dessinée : celle du rendu, ou celle de la surface de session
     /// (`attach(to:)`, couche de la vue elle-même sur Mac : présentation
@@ -328,6 +394,169 @@ final class VideoRenderer {
         return texture
     }
 
+    #if os(macOS)
+    static var sharedDevice: MTLDevice? { core?.device }
+
+    /// Les surfaces posées sur l'image, de la plus basse à la plus haute. La vidéo mène : elles
+    /// partent avec ses images, et l'image affichée n'est redessinée que si la vidéo se tait.
+    func setOverlays(_ pieces: [OverlayPiece]) {
+        renderQueue.async { [self] in
+            guard !overlays.isEmpty || !pieces.isEmpty else { return }
+            overlays = pieces
+            overlaysChanged = CACurrentMediaTime()
+            followOverlays()
+        }
+    }
+    /// Tout ce qui suit : sur le fil de rendu.
+    private(set) var overlays: [OverlayPiece] = []
+    private var overlaysChanged = 0.0
+    private var overlaysFollowed = false
+    /// La dernière image envoyée, vidéo ou redessin.
+    private var drawnAt = 0.0
+    /// Images de plus par seconde, au plus, quand la vidéo n'en donne pas.
+    var overlayRate = 60.0
+
+    private func followOverlays() {
+        guard !overlaysFollowed else { return }
+        overlaysFollowed = true
+        renderQueue.asyncAfter(deadline: .now() + 1 / overlayRate) { [weak self] in
+            guard let self else { return }
+            overlaysFollowed = false
+            let now = CACurrentMediaTime()
+            // Un geste fini compte jusqu'à l'image qui le montre fini.
+            let moving = overlays.contains { p in p.gesture.map { !$0.over(drawnAt) } ?? false }
+            guard moving || drawnAt < overlaysChanged else { return }
+            if now - drawnAt > 0.9 / overlayRate { redrawInPlace() }
+            // Fenêtre cachée : rien ne se dessine, le retour redessinera.
+            if !paused { followOverlays() }
+        }
+    }
+
+    /// Trace les surfaces, dans l'encodeur de l'image.
+    private func drawOverlays(_ encoder: MTLRenderCommandEncoder, target: MTLTexture, hdr: Bool) {
+        guard !overlays.isEmpty, let pipelines = Self.overlayCore else { return }
+        let now = CACurrentMediaTime()
+        lock.lock()
+        let scale = Float(markerPixelsPerPoint)
+        lock.unlock()
+        encoder.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(target.width), height: Double(target.height), znear: 0, zfar: 1))
+        encoder.setRenderPipelineState(hdr ? pipelines.hdr : pipelines.sdr)
+        for p in overlays {
+            var u = OverlayUniforms()
+            // Au pixel près : la peinture se lit telle quelle.
+            let x = (Float(p.frame.minX) * scale).rounded(), y = (Float(p.frame.minY) * scale).rounded()
+            u.rect = SIMD4(x, y, x + Float(p.texture.width), y + Float(p.texture.height))
+            u.target = SIMD2(Float(target.width), Float(target.height))
+            u.scale = scale
+            u.white = !hdr ? 1 : Self.hdrLayer == .linear ? 2 : 3
+            u.core = SIMD4(p.beam.core, p.beam.thickness)
+            u.glow = SIMD4(p.beam.glow, p.beam.inset)
+            if let g = p.gesture {
+                let ms = min(g.duration, (now - g.start) * 1000)
+                if g.over(now) {
+                    // Fermée : plus rien ; ouverte : entière, sans trait.
+                    if !g.opening { continue }
+                } else {
+                    let v = g.at(max(0, ms))
+                    u.front = SIMD4(Float(v.distance), Float(v.fade), g.fromEnd ? 1 : 0, g.opening ? 1 : 2)
+                }
+            }
+            encoder.setVertexBytes(&u, length: MemoryLayout<OverlayUniforms>.stride, index: 0)
+            encoder.setFragmentBytes(&u, length: MemoryLayout<OverlayUniforms>.stride, index: 0)
+            encoder.setFragmentTexture(p.texture, index: 0)
+            encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        }
+    }
+
+    private struct OverlayUniforms {
+        var rect = SIMD4<Float>.zero
+        /// Distance, opacité, départ (0 : haut gauche, 1 : bas droit), geste (0 : aucun, 1 : ouvre, 2 : ferme).
+        var front = SIMD4<Float>.zero
+        /// Couleur, puis épaisseur ou retrait, en points.
+        var core = SIMD4<Float>.zero, glow = SIMD4<Float>.zero
+        var target = SIMD2<Float>.zero
+        var scale: Float = 1, white: Float = 1
+    }
+
+    private static let overlayCore: (sdr: MTLRenderPipelineState, hdr: MTLRenderPipelineState)? = {
+        guard let device = core?.device else { return nil }
+        do {
+            let library = try device.makeLibrary(source: overlayShader, options: nil)
+            let desc = MTLRenderPipelineDescriptor()
+            desc.vertexFunction = library.makeFunction(name: "kn_overlay_vertex")
+            desc.fragmentFunction = library.makeFunction(name: "kn_overlay_fragment")
+            let color = desc.colorAttachments[0]!
+            color.pixelFormat = sdrPixelFormat
+            color.isBlendingEnabled = true
+            color.sourceRGBBlendFactor = .sourceAlpha
+            color.sourceAlphaBlendFactor = .one
+            color.destinationRGBBlendFactor = .oneMinusSourceAlpha
+            color.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+            let sdr = try device.makeRenderPipelineState(descriptor: desc)
+            color.pixelFormat = hdrPixelFormat
+            return (sdr, try device.makeRenderPipelineState(descriptor: desc))
+        } catch {
+            KyberLog.video.error("surfaces sur l'image : \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }()
+    /// Les surfaces peuvent se tracer ici ; sinon l'app garde ses vues à l'écran.
+    static var overlaysWork: Bool { overlayCore != nil }
+
+    private static let overlayShader = """
+    #include <metal_stdlib>
+    using namespace metal;
+    struct U { float4 rect; float4 front; float4 core; float4 glow; float2 target; float scale; float white; };
+    struct O { float4 position [[position]]; };
+    vertex O kn_overlay_vertex(uint id [[vertex_id]], constant U &u [[buffer(0)]]) {
+        float2 px = mix(u.rect.xy, u.rect.zw, float2(id & 1, id >> 1));
+        return { float4(px.x / u.target.x * 2.0 - 1.0, 1.0 - px.y / u.target.y * 2.0, 0.0, 1.0) };
+    }
+    // L'intégrale d'une gaussienne : une bande floue se calcule, sans flou (à 1e-4 près).
+    float erf1(float x) {
+        float a = abs(x), t = 1.0 + a * (0.278393 + a * (0.230389 + a * (0.000972 + a * 0.078108)));
+        return sign(x) * (1.0 - 1.0 / (t * t * t * t));
+    }
+    // Un trait de demi-largeur `h`, flou de rayon `s`, à la distance `d`.
+    float band(float d, float h, float s) { float k = 0.70710678 / s; return 0.5 * (erf1((d + h) * k) - erf1((d - h) * k)); }
+    float4 over(float4 below, float3 c, float a) {
+        float o = a + below.a * (1.0 - a);
+        return float4(o > 0.0 ? (c * a + below.rgb * below.a * (1.0 - a)) / o : float3(0.0), o);
+    }
+    fragment float4 kn_overlay_fragment(O in [[stage_in]], constant U &u [[buffer(0)]], texture2d<float> image [[texture(0)]]) {
+        float2 p = in.position.xy - u.rect.xy;
+        if (any(p < 0.0) || p.x >= image.get_width() || p.y >= image.get_height()) discard_fragment();
+        float4 c = image.read(uint2(p));
+        if (c.a <= 0.0) discard_fragment();
+        c.rgb /= c.a;
+        if (u.front.w > 0.5) {
+            // Le front à 45° : la même géométrie que KNFrontClip et KNFrontBeam.
+            float2 q = p / u.scale, size = (u.rect.zw - u.rect.xy) / u.scale;
+            float at = u.front.z > 0.5 ? size.x + size.y - q.x - q.y : q.x + q.y;
+            float inside = saturate((u.front.x - at) * 0.70710678 * u.scale + 0.5);
+            if (u.front.w < 1.5) {
+                float d = (at - (u.front.x - 2.0 * u.glow.w)) * 0.70710678, h = u.core.w * 0.5, k = u.front.y;
+                float shape = c.a;
+                c = over(c, u.glow.rgb, band(d, h + 4.0, 17.0) * 0.45 * k);
+                c = over(c, u.glow.rgb, band(d, h + 1.0, 5.0) * k);
+                c = over(c, u.core.rgb, saturate((h - abs(d)) * u.scale + 0.5) * k);
+                // Les bords de la surface arrêtent le trait.
+                c.a *= saturate(shape * 1.12);
+            } else { c.a *= u.front.y; }
+            c.a *= inside;
+        }
+        if (u.white > 1.5) {
+            c.rgb = select(pow((c.rgb + 0.055) / 1.055, 2.4), c.rgb / 12.92, c.rgb <= 0.04045);
+            if (u.white > 2.5) {
+                float3 m = pow(c.rgb * 0.0203, 0.1593017578);
+                c.rgb = pow((0.8359375 + 18.8515625 * m) / (1.0 + 18.6875 * m), 78.84375);
+            }
+        }
+        return c;
+    }
+    """
+    #endif
+
     private var markerOn = false
     private var markerPixelsPerPoint: CGFloat = 1
 
@@ -464,6 +693,7 @@ final class VideoRenderer {
         _ = core
         #if os(macOS)
         _ = markerCore
+        _ = overlayCore
         #endif
     }
 
@@ -776,6 +1006,9 @@ final class VideoRenderer {
         commands.present(drawable)
         commands.commit()
         present.rendered += 1
+        #if os(macOS)
+        drawnAt = committed
+        #endif
         lock.lock()
         shown = (buffer, layout)
         lock.unlock()
@@ -852,6 +1085,9 @@ final class VideoRenderer {
         #endif
         commands.present(drawable)
         commands.commit()
+        #if os(macOS)
+        drawnAt = CACurrentMediaTime()
+        #endif
     }
 
     /// Matrice de couleur de l'image, lue à chaque changement de format ou de
@@ -974,6 +1210,10 @@ final class VideoRenderer {
             encoder.setFragmentTexture(image, index: 0)
             encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         }
+        #if os(macOS)
+        // Jamais dans une photographie (`upscaling` : l'image qui part à l'écran).
+        if upscaling { drawOverlays(encoder, target: target, hdr: hdrTarget) }
+        #endif
         encoder.endEncoding()
         commands.addCompletedHandler { _ in _ = (luma, chroma) } // garde les textures jusqu'à la fin du GPU
         return true
@@ -1047,7 +1287,13 @@ final class VideoRenderer {
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
         t.scaler.encode(commandBuffer: commands)
-        commands.addCompletedHandler { cb in rule.drawn(ms: (cb.gpuEndTime - cb.gpuStartTime) * 1000) }
+        #if os(macOS)
+        // Une surface dans la même commande : son temps n'est pas celui de l'agrandissement.
+        let alone = overlays.isEmpty
+        #else
+        let alone = true
+        #endif
+        if alone { commands.addCompletedHandler { cb in rule.drawn(ms: (cb.gpuEndTime - cb.gpuStartTime) * 1000) } }
         return (t.output, t.sharpen, UpscalerSharpenUniforms(sharpness: sharpness, hdr: linear ? 1 : 0, origin: .zero))
     }
     #endif
