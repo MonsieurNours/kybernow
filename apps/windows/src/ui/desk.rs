@@ -339,6 +339,8 @@ pub(super) enum Open<'a> {
     Panel(&'static str),
     /// La liaison est coupée : la question au centre, sans la barre.
     Cut,
+    /// « Vous êtes toujours là ? » au centre. Le clavier et les manettes restent à l'ordinateur : tout geste répond.
+    Idle,
     /// Un avis bref, seul : il ne prend pas le clavier. `kind` : ce qu'il propose (`share`, `pyrowave_wifi`…).
     Notice { text: &'a str, kind: &'static str, icon: Option<&'static str> },
 }
@@ -379,7 +381,7 @@ pub(super) fn open(app: &AppHandle, id: &str, hwnd: isize, what: Open) {
     if let Some(prev) = before.filter(|p| p != id && crate::consoles::host_of(p).is_some()) {
         playstation::bar_hidden(app, &prev, false);
     }
-    let open = !matches!(what, Open::Notice { .. });
+    let open = !matches!(what, Open::Notice { .. } | Open::Idle);
     let keys = open && what != Open::Pointer;
     // Avant qu'elle prenne le clavier : ouverte par Ctrl+Alt+Maj, le mode immersif croirait à un Alt+Tab pris par Windows.
     window::set_bar_shown(Some(session), BarHold { open, keys, pads: matches!(what, Open::Pad | Open::Cut) });
@@ -416,6 +418,7 @@ pub(super) fn open(app: &AppHandle, id: &str, hwnd: isize, what: Open) {
         panel: match what {
             Open::Panel(p) => Some(p),
             Open::Cut => Some("cut"),
+            Open::Idle => Some("idle"),
             // La même barre, ouverte sans la souris : son premier bouton prend le focus.
             Open::Pad => Some("bar"),
             _ => None,
@@ -462,6 +465,34 @@ pub fn bar_tell(app: AppHandle, id: String, kind: String, text: String) {
         _ => return,
     };
     tell(&app, &id, kind, text);
+}
+
+/// `bar-idle` : l'avis de la session `id` à montrer ou à recaler (`IdleNotice::ui_json`), ou à enlever.
+#[derive(Serialize, Clone)]
+pub(super) struct Idle<'a> {
+    pub id: &'a str,
+    pub notice: Option<serde_json::Value>,
+}
+
+/// L'avis de la session `id`, posé sur celle qu'on regarde (`on`).
+pub(super) fn ask_idle(app: &AppHandle, id: &str, on: &str, notice: serde_json::Value) {
+    if !is_open(app, on) {
+        let Some(hwnd) = app.state::<UiState>().with_session(on, |r| r.host.bar_window()) else { return };
+        open(app, on, hwnd, Open::Idle);
+    }
+    let _ = app.emit_to("bar", "bar-idle", Idle { id, notice: Some(notice) });
+}
+
+/// La page l'a vraiment dessiné : la personne est prévenue, le décompte de la Station avance.
+#[tauri::command(async)]
+pub fn idle_shown(app: AppHandle, id: String, notice: u64) {
+    app.state::<UiState>().with_session(&id, |r| r.host.idle_warned(notice));
+}
+
+/// « Rester », ou un geste dans la page, que la session ne voit pas.
+#[tauri::command(async)]
+pub fn session_stay(app: AppHandle, id: String) {
+    app.state::<UiState>().with_session(&id, |r| r.host.stay());
 }
 
 /// Une touche de la manette qui pilote la page.
