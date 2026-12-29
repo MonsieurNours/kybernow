@@ -5210,8 +5210,11 @@ pub fn run(args: Vec<String>) {
                 let _ = h.emit_to("main", "this-pc", pc);
             });
             let h = handle.clone();
-            let d = discovery::start(move |_| emit_discovered(&h));
-            let _ = handle.state::<UiState>().discovery.set(d);
+            // Version d'essai : ouvrir l'ajout sans voir ni déranger les Stations du réseau.
+            if !(crate::space::TRIAL && std::env::var_os("KYBERNOW_NO_DISCOVERY").is_some()) {
+                let d = discovery::start(move |_| emit_discovered(&h));
+                let _ = handle.state::<UiState>().discovery.set(d);
+            }
             let h = handle.clone();
             std::thread::spawn(move || poll(h));
             // Comptes KyberNow : leurs ordinateurs relevés au lancement.
