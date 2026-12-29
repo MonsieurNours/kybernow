@@ -63,10 +63,10 @@ Le bout qui se connecte ouvre le premier flux bidirectionnel de `kn-ctl/1` (ou l
 | `reserve` | Station → relais | `req`, `preferred` (code voulu, facultatif) |
 | `reserved` | relais → Station | `req`, `code` (le code voulu s'il est libre, sinon un autre) |
 | `release` | Station → relais | `code` |
-| `open_flow` | app → relais | `req`, `key` (numéro de flux de l'app, stable tant que son point d'écoute vit), et `holder` : à quel porteur est ce flux (« Un flux dit à qui il est ») |
+| `open_flow` | app → relais | `req`, `key` (numéro de flux de l'app, stable tant que son point d'écoute vit), et `holder` : à quel porteur est ce flux (« Un flux dit à qui il est ») ; 0.90 : `to: "tunnel"`, vers le tunnel de la Station lui-même (échos et marques de la connexion directe), hors du compte des quatre flux |
 | `flow_open` | relais → Station | `flow`, `client`, `key`, `ip` (adresse publique du client), et `holder` tel que l'app l'a écrit |
-| `flow_accept` / `flow_refuse` | Station → relais | `flow` ; `reason` pour un refus |
-| `flow_ready` / `flow_refused` | relais → app | `req`, `flow` ; `reason` pour un refus |
+| `flow_accept` / `flow_refuse` | Station → relais | `flow`, et `direct` si ce flux peut prendre la connexion directe ; `reason` pour un refus |
+| `flow_ready` / `flow_refused` | relais → app | `req`, `flow`, `direct` tel que la Station l'a dit ; `reason` pour un refus |
 | `flow_close` | dans les deux sens | `flow` (le numéro de flux de celui qui reçoit) |
 | `client_gone` | relais → Station | `client` (plus aucune connexion de ce client) |
 | `station` | relais → app | `online` (la Station part ou revient) |
@@ -83,6 +83,8 @@ Le bout qui se connecte ouvre le premier flux bidirectionnel de `kn-ctl/1` (ou l
 | `screen_check` | relais → Station | 0.90 : la réponse d'une session en cours changerait (`account`, ou tous) : redemander tout de suite |
 | `screen_opened` | Station → relais | 0.90 : une session d'écran s'ouvre (`id`, `account`, `browser`), pour le journal |
 | `people` / `people_list` | Station → relais / réponse | 0.90 : qui a un droit d'écran sur cet ordinateur (`account`, `name`, vide pour un compte sans nom), pour donner une clé à quelqu'un qui n'est jamais venu ; 150 au plus. `partial` : d'autres y ont accès sans être nommés (une équipe dont le propriétaire n'est pas, ou plus de 300 personnes à lire). Deux personnes dont le nom se lit pareil, accents et lettres d'autres alphabets compris, ont chacune leur repère (« Ana · 8IGY »), que la page de l'ordinateur et celle de l'équipe montrent aussi. 6 par minute ; `screen_renew` et `screen_opened`, ensemble, 60 par minute, à part des demandes de rattachement |
+| `observed` | relais → Station, app | 0.90, à qui l'a demandé (`hello.observe`), en QUIC seulement : `ip`, `port`, l'adresse que le relais lui voit ; après `welcome`, puis à chaque changement ([connexion-directe.md](connexion-directe.md)) |
+| `access_check` | relais → Station | 0.90 : un droit, un appareil ou un compte a changé (`account`, ou tous ; `at` : l'heure du relais) : sa connexion directe se referme, et ne rouvre qu'avec un jeton délivré depuis |
 | `attached` / `detached` | relais → Station | Rattachée (relais, compte, propriétaire, clés) ; détachée dans la console |
 | `enroll` | Station → relais | Comptes KyberNow, lot 5 : enrôlement (installation silencieuse) par un jeton d'organisation ; réponse `attached` (avec `req`) ou `error` `enroll_refused` (raison dans `message`) / `no_accounts` (docs/comptes.md, « Personnes, droits et organisations » et « Installateurs ») |
 

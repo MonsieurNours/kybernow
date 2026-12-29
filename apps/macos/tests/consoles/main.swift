@@ -112,6 +112,42 @@ func expect(_ ok: Bool, _ what: String) { print(ok ? "ok     " : "ÉCHEC  ", wha
         PlayStationSession.opened.last?.close()
     }
 
+    // Une session d'ordinateur s'est ouverte entre-temps : la partie
+    // ne démarre pas par-dessus, et ne prend pas les manettes.
+    do {
+        let (s, c, _) = made()
+        fake.state = "ready"
+        await s.searchOnce()
+        PlayStationSession.opened = []
+        var busy = true
+        s.mayOpen = { !busy }
+        s.play(c, app: app)
+        expect(PlayStationSession.opened.isEmpty && s.sessions.isEmpty, "une session est à l'écran : rien ne s'ouvre par-dessus")
+        busy = false
+        s.play(c, app: app)
+        expect(PlayStationSession.opened.count == 1, "plus rien à l'écran : la partie s'ouvre")
+        PlayStationSession.opened.first?.close()
+    }
+    // Jointe de loin, elle répond quand la personne est déjà partie ailleurs : rien ne s'ouvre tout seul.
+    do {
+        for stays in [false, true] {
+            let (s, c, hosts) = made()
+            let station = Host()
+            hosts.hosts = [station]
+            s.learn(station: station.id, consoles: [.init(hostID: "ABC")])
+            fake.state = nil
+            await s.searchOnce()
+            hosts.status = [station.id: HostStatus(away: true)]
+            var asked = false
+            s.staying = { asked = true; return { stays } }
+            s.playAway(c, app: app)
+            _ = await until { asked && !s.reaching.contains(c.id) }
+            try? await Task.sleep(for: .milliseconds(100))
+            expect(asked && PlayStationSession.opened.isEmpty == !stays, stays ? "encore là : la partie s'ouvre" : "parti ailleurs : la partie ne s'ouvre pas toute seule")
+            PlayStationSession.opened.forEach { $0.close() }
+        }
+    }
+
     // 4. Le compte pendant l'envoi du code.
     do {
         keys.forEach { UserDefaults.standard.removeObject(forKey: $0) }

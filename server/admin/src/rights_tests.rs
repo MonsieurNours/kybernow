@@ -52,7 +52,7 @@ fn empty_station() -> Station {
     Station { s, dir }
 }
 
-fn info(id: &str, name: &str) -> DeviceInfo {
+pub(crate) fn info(id: &str, name: &str) -> DeviceInfo {
     DeviceInfo { id: id.into(), name: name.into(), kind: Some("tablet".into()), os: None, app: None }
 }
 
@@ -76,7 +76,7 @@ pub(crate) fn basic(user: &str) -> HeaderMap {
     h
 }
 
-fn admin_cookie(s: &AppState) -> HeaderMap {
+pub(crate) fn admin_cookie(s: &AppState) -> HeaderMap {
     let mut h = HeaderMap::new();
     h.insert(header::COOKIE, format!("{}={}", crate::auth::COOKIE, s.auth.open_session()).parse().unwrap());
     h
@@ -163,7 +163,7 @@ pub(crate) fn account(s: &AppState, k: &Signer, device: &str, rights: &[Right]) 
     proven(crate::accounts::token_headers(s, k, "acc_lea", device, rights), &DeviceKey::from_seed(&seed).unwrap())
 }
 
-fn proven(mut h: HeaderMap, key: &DeviceKey) -> HeaderMap {
+pub(crate) fn proven(mut h: HeaderMap, key: &DeviceKey) -> HeaderMap {
     let proof = key.station_proof(crate::accounts::bearer(&h).unwrap());
     h.insert(STATION_HEADER, proof.parse().unwrap());
     h

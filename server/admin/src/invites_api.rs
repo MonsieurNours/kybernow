@@ -146,10 +146,10 @@ pub async fn new_password(State(s): State<AppState>, Path(id): Path<String>) -> 
 /// Les invitations échues tombent, avec les appareils qu'elles ont ajoutés.
 pub fn supervise(s: AppState) {
     tokio::spawn(async move {
-        let mut tick = tokio::time::interval(EXPIRY_CHECK);
         loop {
-            tick.tick().await;
             expire(&s).await;
+            // À l'heure de l'échéance, sans attendre le passage suivant.
+            tokio::time::sleep(s.invites.next_expiry().map_or(EXPIRY_CHECK, |left| left.min(EXPIRY_CHECK))).await;
         }
     });
 }
