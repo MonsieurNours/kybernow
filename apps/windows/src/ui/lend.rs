@@ -622,6 +622,8 @@ pub fn lend_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
         cut_told: std::sync::atomic::AtomicBool::new(false),
         auto_check: None,
         auto_told: AtomicBool::new(false),
+        title: Mutex::new(None),
+        title_text: Mutex::new(None),
         recording: Mutex::new(None),
         mic: Default::default(),
     });

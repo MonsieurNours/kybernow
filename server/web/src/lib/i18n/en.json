@@ -132,6 +132,14 @@
       "alt": "What the computer is showing",
       "share": "A friend can watch it, with a code."
     },
+    "web": {
+      "noHdrCamera": "In a browser: no HDR, no camera.",
+      "more": "All settings",
+      "less": "Fewer settings",
+      "softwareText": "The processor does the work: more delay, and the device runs hotter.",
+      "camera": "Camera to the computer",
+      "onMac": "{browser} on this Mac"
+    },
     "requests": {
       "one": "{n} device is asking for access",
       "other": "{n} devices are asking for access"
@@ -217,9 +225,6 @@
       "ended": "Session ended",
       "reconnect": "Reconnect",
       "home": "Back to home",
-      "preparing": "Preparing the display",
-      "connecting": "Connecting",
-      "firstImages": "First frames",
       "cancel": "Cancel",
       "failed": "The connection failed"
     },

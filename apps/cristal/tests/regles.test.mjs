@@ -117,7 +117,7 @@ test('aucune couleur en dur : seulement des jetons', () => {
 })
 
 test('chaque composant est donné par une entrée', () => {
-  const index = ['index', 'block', 'thumb', 'texts'].map((f) => readFileSync(join(here, `../${f}.ts`), 'utf8')).join()
+  const index = ['index', 'block', 'thumb', 'texts', 'steps'].map((f) => readFileSync(join(here, `../${f}.ts`), 'utf8')).join()
   for (const [name] of sources) if (name.endsWith('.svelte')) assert.ok(index.includes(`./lib/${name}`), name)
 })
 

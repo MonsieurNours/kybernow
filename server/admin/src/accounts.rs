@@ -1214,7 +1214,7 @@ pub async fn web_login_begin(
 /// L'adresse d'Admin telle que le navigateur l'a appelée : l'en-tête `Host`
 /// (HTTP/1.1), sinon l'autorité de la requête (HTTP/2 : `:authority`, sans
 /// `Host`, ce que fait Safari sur iPhone en HTTPS).
-fn browser_host(headers: &HeaderMap, uri: &axum::http::Uri) -> String {
+pub(crate) fn browser_host(headers: &HeaderMap, uri: &axum::http::Uri) -> String {
     headers
         .get(header::HOST)
         .and_then(|h| h.to_str().ok())

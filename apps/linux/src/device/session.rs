@@ -1053,6 +1053,7 @@ mod tests {
             audio: Mutex::new(None),
             silenced: Arc::new(AtomicBool::new(false)),
             key_hook: Mutex::new(None),
+            title: Mutex::new(None),
         });
         let weak = Arc::downgrade(&shared);
         pointer.set_on_changed(move |state, change| {
