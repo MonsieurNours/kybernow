@@ -1125,7 +1125,8 @@ pub fn run(args: &[String]) {
     let mut quit = false;
     // L'icône près de l'horloge, au bureau seulement : KyberNow Link OS et une console n'ont pas de barre à elles.
     theme::start();
-    app.desk_light = theme::light();
+    let still = system::reduce_motion();
+    desk_wishes(&mut app, still);
     let mut icon = (app.layout == Layout::Desktop && !app.is_os()).then(|| tray::Tray::start(&app));
     // Ce que les écrans de la 0.90 ont demandé au tour d'avant.
     let mut asked: Vec<Action> = Vec::new();
@@ -1206,7 +1207,9 @@ pub fn run(args: &[String]) {
             }
             handle_event(e, &mut app, &mut pads, &mut lives, &mut wins, &mut actions, &mut pairing, &tx);
         }
-        app.desk_light = theme::light();
+        if desk_wishes(&mut app, still) {
+            dirty = true;
+        }
         // Le menu de l'icône : ce qu'on y choisit se fait comme dans la fenêtre, qui s'ouvre quand il le faut.
         for a in icon.as_mut().map(|i| i.step(&app)).unwrap_or_default() {
             if crate::tray::opens(&a) && app.sessions.is_empty() { show_app(&mut wins) }
@@ -1788,6 +1791,15 @@ fn front_event(ev: &sdl::SDL_Event, app: &mut App, lives: &Lives, wins: &mut Win
     let taken = f.event(ev, app, session, density, actions);
     *dirty |= taken && !actions.is_empty();
     taken
+}
+
+/// Ce que le bureau préfère va à l'app. Vrai : quelque chose a changé.
+fn desk_wishes(app: &mut App, still: bool) -> bool {
+    let w = theme::wishes();
+    let new = (w.light, w.contrast, w.text, w.still || still);
+    let changed = (app.desk_light, app.desk_contrast, app.desk_text, app.reduce_motion) != new;
+    (app.desk_light, app.desk_contrast, app.desk_text, app.reduce_motion) = new;
+    changed
 }
 
 /// Chaque fenêtre qui montre un écran de la 0.90 : il suit l'app, se dessine s'il a changé, et rend ce qu'il demande.

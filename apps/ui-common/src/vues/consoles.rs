@@ -483,7 +483,7 @@ pub fn stage(place: Place, dark: bool, margin: (f32, f32), mode: &str, open: boo
     let tv = place != Place::Desk;
     html!(
         "<html class=\"{}\"><body><section class=\"scene on\" data-scene=\"console\"><div class=\"ecran {} {}\" data-teinte=\"{}\" style=\"--dx:{}px;--dy:{}px\"><div class=\"g-stele {}\"></div><div class=\"rideau\"></div>{}</div></section></body></html>",
-        if dark || tv { "sombre" } else { "" }, if tv { "nuit g-tele" } else { "" }, if mode == "reglages" { "g-enreg" } else { "" }, Tint::Rubis.name(), margin.0, margin.1, if open { "ouvre" } else { "" }, body
+        super::shell(dark || tv), if tv { "nuit g-tele" } else { "" }, if mode == "reglages" { "g-enreg" } else { "" }, Tint::Rubis.name(), margin.0, margin.1, if open { "ouvre" } else { "" }, body
     )
 }
 

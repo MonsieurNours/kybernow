@@ -2814,7 +2814,10 @@ pub struct App {
     /// Fenêtre plein écran, agrandie (bureau).
     pub fullscreen: bool,
     pub maximized: bool,
-    /// Moins d'animations (`KYBERNOW_REDUCE_MOTION=1`).
+    /// Contraste fort et textes agrandis, demandés par le bureau.
+    pub desk_contrast: bool,
+    pub desk_text: f32,
+    /// Moins d'animations (demandé par le bureau, ou `KYBERNOW_REDUCE_MOTION=1`).
     pub reduce_motion: bool,
     /// Le nom de cet appareil pour Admin (« Steam Deck », nom de la machine).
     pub device_name: String,
@@ -3116,6 +3119,8 @@ impl App {
             screen_since: Instant::now(),
             fullscreen: false,
             maximized: false,
+            desk_contrast: false,
+            desk_text: 1.0,
             reduce_motion: false,
             device_name: String::new(),
             os: None,
