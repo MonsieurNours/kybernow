@@ -288,8 +288,7 @@ fn reglages_manettes_mesures_et_depart() {
     t.run(100.0);
     assert!(t.app.screen == Screen::Session && !s(&mut t).held, "on revient au jeu");
     t.app.pads.push(PadInfo { name: "Manette".into(), ..Default::default() });
-    panel(&mut t, Pan::Controls);
-    t.choose("[data-a=manettes]");
+    send(&mut t, Command::OpenPads);
     assert!(t.app.screen == Screen::Gamepads && t.app.back_to == Screen::Session);
     t.app.back();
     assert_eq!(send(&mut t, Command::Leave { give_back: false }), [Action::Disconnect]);
@@ -391,6 +390,7 @@ fn une_coupure_se_dit_puis_se_rattrape() {
     std::thread::sleep(CUT);
     t.run(400.0);
     assert!(t.has(".ks-modal") && s(&mut t).held);
+    t.run(600.0);
     assert!(t.choose("[data-a=reessayer]").contains(&Action::Disconnect));
     // La session d'avant se ferme, puis la même connexion repart.
     (s(&mut t).phase, s(&mut t).quit) = (Phase::Ending, true);

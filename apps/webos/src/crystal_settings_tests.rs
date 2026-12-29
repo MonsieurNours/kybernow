@@ -231,7 +231,7 @@ fn les_actions_de_la_station() {
     assert!(!t.has(".lo-q") && t.app.admin_code.is_none() && t.c.ui.mode == Mode::Settings);
     // Retirer demande d'abord.
     ok(&mut t, &["retirer"]);
-    t.run(400.0);
+    t.run(700.0);
     assert!(matches!(t.app.dialog, Some(Dialog::Remove { .. })) && t.has(".q-dia"), "{}", t.text());
     assert!(t.choose("[data-id=oui]").contains(&Action::Save));
     t.run(600.0);
@@ -269,7 +269,7 @@ fn un_refus_et_une_confirmation() {
     let mut t = on("veille");
     ok(&mut t, &["demarrer"]);
     replied(&mut t.app, "a", Reply::Refused { text: "Une fois éteint, il faudra l'allumer.".into(), confirm: Some(("startup".into(), json!({ "with_computer": false }))) });
-    t.run(400.0);
+    t.run(700.0);
     assert!(t.text().contains("Une fois éteint"), "{}", t.text());
     let acts = t.choose("[data-id=oui]");
     assert_eq!(asked(&acts), [("PUT", "startup".to_string(), json!({ "with_computer": false, "confirm": true }))]);
@@ -312,7 +312,7 @@ fn les_comptes() {
     t.run(900.0);
     assert!(t.app.screen == Screen::Settings && t.c.ui.settings_section() == Some("comptes"));
     ok(&mut t, &["sortir:0"]);
-    t.run(400.0);
+    t.run(700.0);
     assert!(matches!(t.app.dialog, Some(Dialog::SignOut { .. })) && t.has(".q-dia"));
     assert!(t.choose("[data-id=oui]").iter().any(|a| matches!(a, Action::AccountSignOut(_))));
     assert!(t.app.store.accounts.is_empty());

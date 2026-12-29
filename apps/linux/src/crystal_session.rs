@@ -1343,12 +1343,10 @@ mod tests {
         // Les appareils à une session n'en ouvrent pas d'autre.
         let (mut t, _) = playing(Layout::Tv);
         assert!(board(&t).session.computer.others.is_empty());
-        // Une manette de la liste mène à la page qui l'essaie, et l'on en revient.
+        // La page qui essaie une manette, et l'on en revient.
         t.app.pads.push(PadInfo { name: "Manette".into(), ..Default::default() });
         t.run(50.0);
-        t.c.ui.board.as_mut().unwrap().panel(Pan::Controls, true, None);
-        t.run(400.0);
-        t.choose("[data-a=manettes]");
+        send(&mut t, Command::OpenPads);
         assert!(t.app.screen == Screen::Gamepads && t.app.back_to == Screen::Session);
     }
 

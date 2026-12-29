@@ -950,6 +950,9 @@ pub(crate) mod tests {
         t.run(200.0);
         assert!(t.text().contains("La connexion a échoué") && t.text().contains("Le décodeur ne répond pas."), "{}", t.text());
         assert!(t.has(".q-ui .pr.vu"), "Réessayer a le foyer");
+        // Un appui déjà parti ne relance rien.
+        assert!(t.key(Key::Enter).is_empty());
+        t.run(600.0);
         let acts = t.key(Key::Enter);
         assert!(matches!(acts.last(), Some(Action::Connect { .. })), "{acts:?}");
         assert!(t.app.session.is_none());

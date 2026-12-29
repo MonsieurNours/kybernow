@@ -532,7 +532,7 @@ mod tests {
         assert!(t.text().contains("Votre créneau"));
         // Retirer cet ordinateur : la question, puis il part.
         t.choose("[data-id=retirer]");
-        t.run(300.0);
+        t.run(700.0);
         assert!(t.has("[data-id=oui]"), "{:?} {}", t.app.dialog, t.text());
         t.choose("[data-id=oui]");
         t.run(500.0);
