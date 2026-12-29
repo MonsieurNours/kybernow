@@ -13,7 +13,6 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableDoubleStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -41,11 +40,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.dp
 import fr.leslignesclaires.kybernow.ui.KnTokens
 import fr.leslignesclaires.kybernow.ui.KnTokens.Motion
 import kotlin.math.max
@@ -324,16 +319,6 @@ fun Unfold(open: Boolean, modifier: Modifier = Modifier, content: @Composable ()
 }
 
 // Cascade
-
-/** Une liste ou des résultats qui arrivent : une horloge pour toute la liste. */
-@Composable
-fun rememberCascade(key: Any?): GestureClock {
-    val frozen = LocalFrozen.current
-    val still = LocalReduced.current
-    val clock = remember(key) { GestureClock(frozen ?: if (still) AT_REST else null) }
-    LaunchedEffect(clock) { if (!still) run(clock, Motion.cascadeMaxDelay + Motion.cascadeDuration, frozen) }
-    return clock
-}
 
 fun Modifier.listItem(index: Int, clock: GestureClock): Modifier {
     val e = cascadeItem(index) ?: return this

@@ -1,21 +1,6 @@
 package fr.leslignesclaires.kybernow
 
-import androidx.lifecycle.lifecycleScope
-import fr.leslignesclaires.kybernow.core.Core
-import fr.leslignesclaires.kybernow.playstation.PsConsole
-import fr.leslignesclaires.kybernow.playstation.PsRemote
-import fr.leslignesclaires.kybernow.playstation.PsStatus
-import fr.leslignesclaires.kybernow.session.PsSessionActivity
-import fr.leslignesclaires.kybernow.ui.playstation.PsHomeActions
-import fr.leslignesclaires.kybernow.ui.settings.ConsoleSettingsScreen
-import kotlinx.coroutines.launch
-
 import android.content.Intent
-import fr.leslignesclaires.kybernow.session.Handovers
-import fr.leslignesclaires.kybernow.session.noTransition
-import fr.leslignesclaires.kybernow.ui.connection.PasswordRoute
-import fr.leslignesclaires.kybernow.ui.connection.ReinstalledRoute
-import fr.leslignesclaires.kybernow.ui.home.HomeBlock
 import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
@@ -31,53 +16,73 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import fr.leslignesclaires.kybernow.core.Late
 import fr.leslignesclaires.kybernow.core.Accounts
-import fr.leslignesclaires.kybernow.core.FormFactor
-import fr.leslignesclaires.kybernow.ui.account.AccountCodeScreen
-import fr.leslignesclaires.kybernow.ui.account.AccountRelayScreen
-import fr.leslignesclaires.kybernow.ui.account.LocalLastRelay
 import fr.leslignesclaires.kybernow.core.BorrowAsk
+import fr.leslignesclaires.kybernow.core.Core
+import fr.leslignesclaires.kybernow.core.FormFactor
 import fr.leslignesclaires.kybernow.core.Lend
 import fr.leslignesclaires.kybernow.core.LendInvite
 import fr.leslignesclaires.kybernow.core.Loan
 import fr.leslignesclaires.kybernow.core.Share
 import fr.leslignesclaires.kybernow.core.ShareFound
 import fr.leslignesclaires.kybernow.core.ShareLink
+import fr.leslignesclaires.kybernow.core.Welcome
+import fr.leslignesclaires.kybernow.model.Gamepads
 import fr.leslignesclaires.kybernow.model.Host
+import fr.leslignesclaires.kybernow.playstation.PsConsole
+import fr.leslignesclaires.kybernow.playstation.PsRemote
+import fr.leslignesclaires.kybernow.playstation.PsStatus
+import fr.leslignesclaires.kybernow.session.Handovers
+import fr.leslignesclaires.kybernow.session.PsSessionActivity
 import fr.leslignesclaires.kybernow.session.SessionActivity
+import fr.leslignesclaires.kybernow.session.noTransition
 import fr.leslignesclaires.kybernow.tv.TvChannel
-import androidx.compose.ui.Modifier
 import fr.leslignesclaires.kybernow.ui.AppFrame
 import fr.leslignesclaires.kybernow.ui.AppModel
-import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
-import fr.leslignesclaires.kybernow.ui.home.HomeBlockSurface
-import fr.leslignesclaires.kybernow.ui.home.rememberHomeBlock
 import fr.leslignesclaires.kybernow.ui.AutoTestActions
-import fr.leslignesclaires.kybernow.ui.AutoTestPanel
-import androidx.compose.runtime.collectAsState
 import fr.leslignesclaires.kybernow.ui.KnTheme
 import fr.leslignesclaires.kybernow.ui.StationNoticeActions
-import fr.leslignesclaires.kybernow.ui.StationNoticePanel
+import fr.leslignesclaires.kybernow.ui.OverPages
+import fr.leslignesclaires.kybernow.ui.account.AccountCodeScreen
+import fr.leslignesclaires.kybernow.ui.account.AccountRelayScreen
+import fr.leslignesclaires.kybernow.ui.account.LocalLastRelay
 import fr.leslignesclaires.kybernow.ui.add.AddHostScreen
 import fr.leslignesclaires.kybernow.ui.add.PairingLink
 import fr.leslignesclaires.kybernow.ui.add.Target
+import fr.leslignesclaires.kybernow.ui.connection.PasswordRoute
+import fr.leslignesclaires.kybernow.ui.connection.ReinstalledRoute
+import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
 import fr.leslignesclaires.kybernow.ui.gamepads.GamepadsScreen
 import fr.leslignesclaires.kybernow.ui.gamepads.PadMonitor
 import fr.leslignesclaires.kybernow.ui.home.HomeActions
+import fr.leslignesclaires.kybernow.ui.home.HomeBlock
+import fr.leslignesclaires.kybernow.ui.home.HomeBlockSurface
 import fr.leslignesclaires.kybernow.ui.home.HomeScreen
-import fr.leslignesclaires.kybernow.ui.share.JoinScreen
-import fr.leslignesclaires.kybernow.core.Welcome
-import fr.leslignesclaires.kybernow.ui.welcome.AwayHintDialog
-import fr.leslignesclaires.kybernow.ui.welcome.WelcomeActions
-import fr.leslignesclaires.kybernow.ui.welcome.WelcomeContent
-import fr.leslignesclaires.kybernow.ui.welcome.WelcomeUi
+import fr.leslignesclaires.kybernow.ui.home.rememberHomeBlock
+import fr.leslignesclaires.kybernow.ui.home.tint
+import fr.leslignesclaires.kybernow.ui.playstation.PsHomeActions
 import fr.leslignesclaires.kybernow.ui.settings.AppSettingsScreen
+import fr.leslignesclaires.kybernow.ui.settings.ConsoleSettingsScreen
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsScreen
+import fr.leslignesclaires.kybernow.ui.share.JoinScreen
+import fr.leslignesclaires.kybernow.ui.start.Arrival
+import fr.leslignesclaires.kybernow.ui.start.AwayQuestion
+import fr.leslignesclaires.kybernow.ui.start.ConnectedPage
+import fr.leslignesclaires.kybernow.ui.start.ManagePage
+import fr.leslignesclaires.kybernow.ui.start.WelcomePages
+import fr.leslignesclaires.kybernow.ui.welcome.WelcomeActions
+import fr.leslignesclaires.kybernow.ui.welcome.WelcomeUi
+import kotlinx.coroutines.launch
 
 /** Les écrans hors session. */
 sealed class Route {
@@ -86,7 +91,7 @@ sealed class Route {
      * « Ajouter un ordinateur » ; [invite] : un lien d'invitation `kybernow://borrow` (prêt de l'ordinateur, compte d'ami) ;
      * [inviteUnreadable] : un lien `kybernow://borrow` illisible.
      */
-    data class Add(val target: Target? = null, val invite: LendInvite? = null, val inviteUnreadable: Boolean = false, val pairConsole: String? = null) : Route()
+    data class Add(val target: Target? = null, val invite: LendInvite? = null, val inviteUnreadable: Boolean = false, val pairConsole: String? = null, val ask: Boolean = false, val scan: Boolean = false) : Route()
     /** « Réglages de {nom} » d'une console PlayStation. */
     data class ConsoleSettings(val id: String) : Route()
     data class HostSettings(val id: String) : Route()
@@ -110,7 +115,11 @@ sealed class Route {
      * Comptes KyberNow : « Ajouter un compte », le relais d'abord (`share.kybernow.app` proposé, « Un autre relais… ») ;
      * [other] : le champ « Un autre relais » ouvert d'emblée (depuis l'écran du code).
      */
-    data class AccountRelay(val other: Boolean = false, val back: Route = AppSettings) : Route()
+    data class AccountRelay(val back: Route = AppSettings) : Route()
+    /** À la télé, après le code approuvé : « Le compte de {personne} est connecté ». */
+    data class Connected(val person: String) : Route()
+    /** « Gérer votre compte », à la télé : la page du compte s'ouvre sur le téléphone ([key] : lequel). */
+    data class ManageAccount(val key: String, val back: Route = Home) : Route()
     /**
      * L'accueil en trois écrans (docs/link-ui.md, « Accueil et compte KyberNow ») : [page] 0, 1 ou 2 ; [accounts] : les
      * comptes connectés à son ouverture (un compte de plus : la connexion a réussi, l'accueil se termine).
@@ -133,7 +142,9 @@ sealed class Route {
         Gamepads -> "gamepads"
         is Join -> "join"
         is AccountCode -> "code|$relay|${back.saved()}"
-        is AccountRelay -> "relay|$other|${back.saved()}"
+        is AccountRelay -> "relay|${back.saved()}"
+        is Connected -> "home"
+        is ManageAccount -> "manage|$key|${back.saved()}"
         is Welcome -> "welcome|$page|$accounts"
     }
 
@@ -153,7 +164,8 @@ sealed class Route {
                 "gamepads" -> Gamepads
                 "join" -> Join()
                 "code" -> p.getOrNull(1)?.let { AccountCode(it, restore(rest(2)) ?: Home) }
-                "relay" -> AccountRelay(p.getOrNull(1) == "true", restore(rest(2)) ?: AppSettings)
+                "relay" -> AccountRelay(restore(rest(1)) ?: AppSettings)
+                "manage" -> p.getOrNull(1)?.let { ManageAccount(it, restore(rest(2)) ?: Home) }
                 "welcome" -> Welcome(p.getOrNull(1)?.toIntOrNull() ?: 0, p.getOrNull(2)?.toIntOrNull() ?: 0)
                 else -> null
             }
@@ -168,8 +180,6 @@ class MainActivity : AppCompatActivity() {
     private var route by mutableStateOf<Route>(Route.Home)
     /** « Hors de chez vous ? » : l'ordinateur, et ce que « Pas maintenant » laisse faire (réessayer, réveiller). */
     private var awayHint by mutableStateOf<Pair<Host, () -> Unit>?>(null)
-    /** « Gérer le compte » au téléviseur, depuis le bouton du compte de l'accueil : le QR code de la page du compte. */
-    private var manageQr by mutableStateOf<fr.leslignesclaires.kybernow.core.AccountSummary?>(null)
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -209,15 +219,14 @@ class MainActivity : AppCompatActivity() {
                         Route.Gamepads -> Route.AppSettings
                         is Route.AccountCode -> r.back
                         is Route.AccountRelay -> r.back
+                        is Route.ManageAccount -> r.back
                         // L'accueil : l'écran d'avant ; au premier, comme « Passer ».
                         is Route.Welcome -> if (r.page > 0) r.copy(page = r.page - 1) else { app.welcome.done(); Route.Home }
                         else -> Route.Home
                     }
                 }
                 val appearance by app.appearance.current.collectAsState()
-                // Les écrans pas encore refaits sont sombres : la barre d'état les suit.
-                val redone = when (route) { Route.Home, is Route.Password, is Route.Reinstalled, is Route.HostSettings, Route.AppSettings, Route.JournalCode -> true; else -> false }
-                AppFrame(app.form, appearance, alwaysDark = !redone) {
+                AppFrame(app.form, appearance) {
                     // Un seul bloc, posé avec l'app et gardé d'un écran à l'autre : jamais créé près d'une session (docs/plongee.md).
                     val block = rememberHomeBlock()
                     homeBlock = block
@@ -232,7 +241,8 @@ class MainActivity : AppCompatActivity() {
                             connect = { h -> awayFirst(h) { connect(h) } },
                             retry = { h -> awayFirst(h) { model.retry(h.id) } },
                             add = { route = Route.Add() },
-                            addAnnounced = { a -> route = Route.Add(Target(a.address, a.port, a.name, a.fingerprint)) },
+                            scan = { route = Route.Add(scan = true) },
+                            addAnnounced = { a -> route = Route.Add(Target(a.address, a.port, a.name, a.fingerprint), ask = true) },
                             hostSettings = { h -> route = Route.HostSettings(h.id) },
                             appSettings = { route = Route.AppSettings },
                             // Réveiller : l'ordinateur dort chez vous, il n'est pas « hors de chez vous ».
@@ -250,10 +260,10 @@ class MainActivity : AppCompatActivity() {
                             showPairedBanner = { h -> app.welcome.showPaired(app.accounts.accounts.value.isNotEmpty(), h.id) },
                             // Le bouton du compte, avec un compte : « Changer de compte », « Gérer le compte », « Se déconnecter ».
                             switchAccount = { a -> switchAccount(a.key, Route.Home) },
-                            manageAccount = { a -> if (app.form == FormFactor.TV) manageQr = a else openBrowser(a.console) },
+                            manageAccount = { a -> if (app.form == FormFactor.TV) route = Route.ManageAccount(a.key) else openBrowser(a.console) },
                             signOut = { a -> app.accounts.signOut(a.key) },
                             // « Regarder » (droit d'un compte) : la session d'un invité spectateur, comme « Rejoindre avec un code ».
-                            watch = { h -> model.watch(h.id, fr.leslignesclaires.kybernow.model.Screen.of(this@MainActivity).current, ::joined) },
+                            watch = { h -> val here = here(); model.watch(h.id, fr.leslignesclaires.kybernow.model.Screen.of(this@MainActivity).current) { found -> if (here()) joined(found) else Share.leave(found) } },
                             borrow = { b, password -> model.borrow(b.id, password, ::borrowed) },
                             cancelBorrow = { b -> model.cancelBorrow(b.id) },
                             removeBorrowed = { b -> model.removeBorrowed(b.id) },
@@ -274,7 +284,7 @@ class MainActivity : AppCompatActivity() {
                         )
                         // Les reprises gardent le bloc : même fond, il se range à côté de la page.
                         when (val r = route) {
-                            is Route.Password -> PasswordRoute(model, r.id, block, askCode = { route = Route.Add(app.hosts.get(r.id)?.let { h -> Target(h.address, h.port, h.name, h.fingerprint) }) }, onBack = { route = Route.Home }, onDone = { h -> route = Route.Home; connect(h) })
+                            is Route.Password -> PasswordRoute(model, r.id, block, askCode = { route = Route.Add(app.hosts.get(r.id)?.let { h -> Target(h.address, h.port, h.name, h.fingerprint) }, ask = true) }, onBack = { route = Route.Home }, onDone = { h -> route = Route.Home; connect(h) })
                             is Route.Reinstalled -> ReinstalledRoute(model, r.id, block, onBack = { route = Route.Home }, onDone = { h -> route = Route.Home; connect(h) })
                             Route.JournalCode -> fr.leslignesclaires.kybernow.ui.settings.JournalQrScreen(app.accounts.accounts.value.firstOrNull()?.relay ?: Core.values().defaultRelay) { route = Route.Home }
                             is Route.HostSettings -> HostSettingsScreen(model, r.id, onBack = { route = Route.Home }, onRemoved = { route = Route.Home })
@@ -282,74 +292,83 @@ class MainActivity : AppCompatActivity() {
                                 onBack = { route = Route.Home }, onGamepads = { route = Route.Gamepads },
                                 onSignIn = { signIn(app.accounts.signInRelay(), Route.AppSettings) },
                                 onAddAccount = { route = Route.AccountRelay(back = Route.AppSettings) },
-                                onOtherRelay = { route = Route.AccountRelay(other = true, back = Route.AppSettings) },
+                                onOtherRelay = { route = Route.AccountRelay(back = Route.AppSettings) },
+                                onManage = { a -> route = Route.ManageAccount(a.key, Route.AppSettings) },
                                 onReplayWelcome = { route = Route.Welcome(accounts = app.accounts.accounts.value.size) },
                             )
-                            else -> {}
-                        }
-                        // Profil Auto : le panneau du test, par-dessus l'écran du moment (docs/link-ui.md). À la télé, les réglages le suivent dans leur page.
-                        val autoTest by model.autoTest.collectAsState()
-                        fr.leslignesclaires.kybernow.ui.cristal.ReturnsFocus(autoTest != null)
-                        autoTest?.takeIf { !(app.form == FormFactor.TV && route is Route.HostSettings) }?.let { st ->
-                            val images by model.images.collectAsState()
-                            AutoTestPanel(
-                                st, AutoTestActions(apply = model::applyAutoTest, cancel = model::closeAutoTest, again = { model.openAutoTest(st.hostId) }),
-                                if (app.hosts.get(st.hostId)?.tint == "glacier") fr.leslignesclaires.kybernow.ui.KnTokens.Tint.Glacier else fr.leslignesclaires.kybernow.ui.KnTokens.Tint.Spectre, images[st.hostId],
+                            // Un autre lien, un autre ajout : rien ne reste du précédent.
+                            is Route.Add -> key(r) { AddHostScreen(
+                                r.target, onDone = { h -> model.select(h.id); paired(h); route = Route.Home }, onBack = { route = Route.Home },
+                                onShareLink = { link -> route = Route.Join(link) },
+                                invite = r.invite,
+                                inviteUnreadable = r.inviteUnreadable,
+                                onFriendAdded = { c -> model.select(c.id); route = Route.Home },
+                                pairConsole = r.pairConsole,
+                                onConsolePaired = { c, play -> model.select(c.id); route = Route.Home; if (play) playConsole(c) },
+                                block = block,
+                                connect = { h -> model.select(h.id); paired(h); route = Route.Home; connect(h) },
+                                join = { route = Route.Join() },
+                                account = if (app.accounts.accounts.value.isEmpty()) ({ signIn(app.accounts.signInRelay(), Route.Home) }) else null,
+                                scan = r.scan,
+                                ask = r.ask,
+                            ) }
+                            is Route.ConsoleSettings -> ConsoleSettingsScreen(r.id, onBack = { route = Route.Home }, onRemoved = { route = Route.Home }, tryPad = { route = Route.Gamepads }, pairOther = { c -> route = Route.Add(pairConsole = c.hostId) })
+                            is Route.Join -> key(r) { JoinScreen(r.link, unreadable = r.unreadable, onBack = { route = Route.Home }, onJoined = ::joined, onBorrowed = ::borrowed, onInvited = ::invited, block = block) }
+                            is Route.Welcome -> WelcomeRoute(r, block)
+                            is Route.AccountCode -> AccountCodeScreen(
+                                r.relay,
+                                onApproved = { a -> app.accounts.added(a); route = Route.Connected(Accounts.summary(a).displayName) },
+                                onOtherRelay = { route = Route.AccountRelay(back = r) },
+                                onBack = { route = r.back },
+                                block = block,
                             )
+                            is Route.Connected -> {
+                                val hosts by app.hosts.hosts.collectAsState()
+                                val status by model.status.collectAsState()
+                                val images by model.images.collectAsState()
+                                ConnectedPage(block, r.person, hosts.filter { it.fromAccount }.map { h -> Arrival(h.name, images[h.id], h.tint(), status[h.id]?.online != false) }) { route = Route.Home }
+                            }
+                            is Route.AccountRelay -> AccountRelayScreen(
+                                onChosen = { relay -> signIn(relay, if (r.back is Route.AccountCode) r.back.back else r.back) },
+                                onBack = { route = r.back },
+                                block = block,
+                            )
+                            is Route.ManageAccount -> {
+                                val accounts by app.accounts.accounts.collectAsState()
+                                val a = accounts.firstOrNull { it.key == r.key }
+                                if (a == null) androidx.compose.runtime.LaunchedEffect(Unit) { route = r.back }
+                                else ManagePage(block, Accounts.summary(a), signOut = { app.accounts.signOut(a.key); route = r.back }, back = { route = r.back })
+                            }
+                            Route.Gamepads -> {
+                                DisposableEffect(Unit) {
+                                    PadMonitor.active = true
+                                    app.gamepads.start()
+                                    onDispose { PadMonitor.active = false; app.gamepads.stop() }
+                                }
+                                GamepadsScreen(onBack = { route = Route.AppSettings })
+                            }
+                            Route.Home -> {}
                         }
-                    }
+                        // « Hors de chez vous ? » (sans compte), par-dessus l'accueil.
+                        AwayQuestion(
+                            awayHint?.first?.name,
+                            notNow = { val then = awayHint?.second; awayHint = null; then?.invoke() },
+                            create = { awayHint = null; createAccount(Route.Home) },
+                            signIn = { awayHint = null; signIn(app.accounts.signInRelay(), Route.Home) },
+                        )
+                        // Après une mise à jour de l'app : l'avis des Stations à mettre à jour aussi (docs/link-ui.md, « Mise à jour des Stations »).
+                        val notice by model.notice.collectAsState()
+                        val stationTasks by model.station.collectAsState()
+                        val autoTest by model.autoTest.collectAsState()
+                        val images by model.images.collectAsState()
+                        // Profil Auto : le panneau du test, par-dessus l'écran du moment (docs/link-ui.md). À la télé, les réglages le suivent dans leur page.
+                        OverPages(
+                            notice, stationTasks, StationNoticeActions(update = model::noticeUpdate, updateAll = model::noticeUpdateAll, close = model::noticeClose),
+                            autoTest?.takeIf { !(app.form == FormFactor.TV && route is Route.HostSettings) },
+                            { st -> AutoTestActions(apply = model::applyAutoTest, cancel = model::closeAutoTest, again = { model.openAutoTest(st.hostId) }) },
+                            autoTest?.let { app.hosts.get(it.hostId)?.tint } == "glacier", autoTest?.let { images[it.hostId] },
+                        )
                 }
-                when (val r = route) {
-                    // L'accueil est posé sous cet aiguillage, avec le bloc.
-                    Route.Home, is Route.Password, is Route.Reinstalled, is Route.HostSettings, Route.AppSettings, Route.JournalCode -> Unit
-                    is Route.Add -> AddHostScreen(
-                        r.target, onDone = { h -> model.select(h.id); paired(h); route = Route.Home }, onBack = { route = Route.Home },
-                        onShareLink = { link -> route = Route.Join(link) },
-                        invite = r.invite,
-                        inviteUnreadable = r.inviteUnreadable,
-                        onFriendAdded = { c -> model.select(c.id); route = Route.Home },
-                        pairConsole = r.pairConsole,
-                        onConsolePaired = { c -> model.select(c.id); route = Route.Home },
-                    )
-                    is Route.ConsoleSettings -> ConsoleSettingsScreen(r.id, onBack = { route = Route.Home }, onRemoved = { route = Route.Home })
-                    is Route.Join -> JoinScreen(r.link, unreadable = r.unreadable, onBack = { route = Route.Home }, onJoined = ::joined, onBorrowed = ::borrowed, onInvited = ::invited)
-                    is Route.Welcome -> WelcomeRoute(r)
-                    is Route.AccountCode -> AccountCodeScreen(
-                        r.relay,
-                        onApproved = { a -> app.accounts.added(a); route = Route.Home },
-                        onOtherRelay = { route = Route.AccountRelay(other = true, back = r) },
-                        onBack = { route = r.back },
-                    )
-                    is Route.AccountRelay -> AccountRelayScreen(
-                        r.other,
-                        onChosen = { relay -> signIn(relay, if (r.back is Route.AccountCode) r.back.back else r.back) },
-                        onBack = { route = r.back },
-                    )
-                    Route.Gamepads -> {
-                        DisposableEffect(Unit) {
-                            PadMonitor.active = true
-                            app.gamepads.start()
-                            onDispose { PadMonitor.active = false; app.gamepads.stop() }
-                        }
-                        GamepadsScreen(onBack = { route = Route.AppSettings })
-                    }
-                }
-                // « Hors de chez vous ? » (sans compte), par-dessus l'accueil.
-                awayHint?.let { (h, then) ->
-                    AwayHintDialog(
-                        h.name,
-                        onNotNow = { awayHint = null; then() },
-                        onCreate = { awayHint = null; createAccount(Route.Home) },
-                        onSignIn = { awayHint = null; signIn(app.accounts.signInRelay(), Route.Home) },
-                    )
-                }
-                manageQr?.let { a -> fr.leslignesclaires.kybernow.ui.account.AccountManageQrDialog(a) { manageQr = null } }
-                // Après une mise à jour de l'app : l'avis des Stations à mettre à jour aussi (docs/link-ui.md, « Mise à jour des Stations »).
-                val notice by model.notice.collectAsState()
-                val stationTasks by model.station.collectAsState()
-                fr.leslignesclaires.kybernow.ui.cristal.ReturnsFocus(notice != null)
-                notice?.let { n ->
-                    StationNoticePanel(n, stationTasks, StationNoticeActions(update = model::noticeUpdate, updateAll = model::noticeUpdateAll, close = model::noticeClose))
                 }
                 }
             }
@@ -362,7 +381,7 @@ class MainActivity : AppCompatActivity() {
      * les ordinateurs vus sur le réseau, « Rejoindre avec un code » et le lien de la Station.
      */
     @androidx.compose.runtime.Composable
-    private fun WelcomeRoute(r: Route.Welcome) {
+    private fun WelcomeRoute(r: Route.Welcome, block: HomeBlock) {
         val app = KyberNowApp.instance
         val accounts by app.accounts.accounts.collectAsState()
         // Un compte de plus qu'à l'ouverture : la connexion a réussi, l'accueil se termine (ses ordinateurs arrivent).
@@ -374,14 +393,15 @@ class MainActivity : AppCompatActivity() {
             fr.leslignesclaires.kybernow.ui.account.rememberTvCode(app.accounts.signInRelay(), attempt) { a -> app.accounts.added(a) }
         } else null
         val station = Welcome.stationUrl
-        WelcomeContent(
+        WelcomePages(
+            block,
             WelcomeUi(r.page, announced, Accounts.relayLabel(app.accounts.signInRelay()), Welcome.stationLabel(station), code, signingIn),
             WelcomeActions(
                 next = { route = r.copy(page = (r.page + 1).coerceAtMost(2)) },
                 skip = { finishWelcome(Route.Home) },
                 signIn = { signIn(app.accounts.signInRelay(), r) },
                 createAccount = { createAccount(r) },
-                addAnnounced = { a -> finishWelcome(Route.Add(Target(a.address, a.port, a.name, a.fingerprint))) },
+                addAnnounced = { a -> finishWelcome(Route.Add(Target(a.address, a.port, a.name, a.fingerprint), ask = true)) },
                 join = { finishWelcome(Route.Join()) },
                 download = { openBrowser(station) },
                 newCode = { attempt++ },
@@ -566,13 +586,18 @@ class MainActivity : AppCompatActivity() {
      * l'accueil : éteint, accès coupé, relais muet) ; les autres s'ouvrent aussitôt. La session part en « Auto » : le
      * réseau d'abord, le relais sinon.
      */
+    /** Une réponse tardive n'ouvre une session que si la page et l'ordinateur sont encore ceux de la demande. */
+    private fun here() = Late.here { route to KyberNowApp.instance.hosts.selectedId }
+
     private fun connect(h: Host) {
+        val here = here()
         model.connect(h.id) { open ->
+            if (!here()) return@connect
             // Un ordinateur du compte : ses réglages synchronisés d'abord (un instant au plus, jamais un refus).
             if (open.account == null) openSession(Intent(this, SessionActivity::class.java).putExtra(SessionActivity.EXTRA_HOST, open.id))
             else lifecycleScope.launch {
                 KyberNowApp.instance.accounts.syncBeforeSession(open)
-                openSession(Intent(this@MainActivity, SessionActivity::class.java).putExtra(SessionActivity.EXTRA_HOST, open.id))
+                if (here()) openSession(Intent(this@MainActivity, SessionActivity::class.java).putExtra(SessionActivity.EXTRA_HOST, open.id))
             }
         }
     }
@@ -610,6 +635,7 @@ class MainActivity : AppCompatActivity() {
      */
     private fun playConsole(c: PsConsole) {
         val ps = KyberNowApp.instance.ps
+        val here = here()
         lifecycleScope.launch {
             var address = c.address
             var remote: PsRemote? = null
@@ -623,7 +649,7 @@ class MainActivity : AppCompatActivity() {
                 PsStatus.OFFLINE -> return@launch
                 else -> ps.live(c.hostId)?.let { address = it.address }
             }
-            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            if (!here() || !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                 remote?.close()
                 return@launch
             }
@@ -637,11 +663,14 @@ class MainActivity : AppCompatActivity() {
     // L'écran de test des manettes lit tout ce qu'elles envoient.
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         PadMonitor.key(event)
+        // Pendant l'essai d'une manette, ses touches ne pilotent plus l'app (Retour, lui, reste sur l'écran ou la télécommande).
+        if (PadMonitor.trying && Gamepads.isGamepadEvent(event)) return true
         return super.dispatchKeyEvent(event)
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         PadMonitor.motion(event)
+        if (PadMonitor.trying && event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK)) return true
         return super.dispatchGenericMotionEvent(event)
     }
 }
