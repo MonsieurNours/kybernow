@@ -21,8 +21,24 @@ pub enum Step {
 }
 pub const STEPS: [&str; 6] = ["gabarit", "analyse", "cascade", "places", "scène", "dessin"];
 
+/// Une image : par étape, les millisecondes de processeur et les millions d'instructions ; les pixels redessinés.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Image {
+    pub ms: [f64; 6],
+    pub work: [f64; 6],
+    pub pixels: i64,
+}
+impl Image {
+    pub fn time(&self) -> f64 {
+        self.ms.iter().sum()
+    }
+    pub fn total(&self) -> f64 {
+        self.work.iter().sum()
+    }
+}
+
 thread_local! {
-    static NOW: RefCell<Option<(Step, f64, [f64; 6])>> = const { RefCell::new(None) };
+    static NOW: RefCell<Option<(Step, f64, f64, Image)>> = const { RefCell::new(None) };
 }
 
 /// Le temps du processeur de ce fil, en millisecondes : pas celui de la montre, la machine est partagée.
@@ -32,31 +48,34 @@ pub fn clock() -> f64 {
     t.tv_sec as f64 * 1e3 + t.tv_nsec as f64 / 1e6
 }
 
+/// Les millions d'instructions de ce processus, noyau compris : la charge de la machine n'y change rien, et une puce ARM
+/// de 64 bits exécute à peu près les mêmes. Zéro là où le système ne les compte pas.
+#[cfg(target_os = "macos")]
+pub fn work() -> f64 {
+    let mut i: libc::rusage_info_v4 = unsafe { std::mem::zeroed() };
+    unsafe { libc::proc_pid_rusage(libc::getpid(), libc::RUSAGE_INFO_V4, &mut i as *mut _ as *mut libc::rusage_info_t) };
+    i.ri_instructions as f64 / 1e6
+}
+#[cfg(not(target_os = "macos"))]
+pub fn work() -> f64 {
+    0.0
+}
+
 /// Le moteur passe à cette étape.
 pub fn step(s: Step) {
-    NOW.with_borrow_mut(|n| if let Some((at, from, sum)) = n {
-        let t = clock();
-        sum[*at as usize] += t - *from;
-        (*at, *from) = (s, t);
+    NOW.with_borrow_mut(|n| if let Some((at, ms, w, sum)) = n {
+        let (t, i) = (clock(), work());
+        sum.ms[*at as usize] += t - *ms;
+        sum.work[*at as usize] += i - *w;
+        (*at, *ms, *w) = (s, t, i);
     });
 }
 
-thread_local! { pub static OPS: RefCell<[(f64, u32); 10]> = const { RefCell::new([(0.0, 0); 10]) }; static CUR: std::cell::Cell<(usize, f64)> = const { std::cell::Cell::new((9, 0.0)) }; }
-pub fn op(k: usize) -> usize {
-    let (o, t) = CUR.get();
-    let n = clock();
-    OPS.with_borrow_mut(|v| { v[o].0 += n - t; v[k].1 += 1; });
-    CUR.set((k, n));
-    o
-}
-
-/// Une image : son temps par étape, et les pixels redessinés.
-fn timed(f: impl FnOnce() -> Vec<Frame>) -> ([f64; 6], i64) {
-    NOW.set(Some((Step::Html, clock(), [0.0; 6])));
+fn timed(f: impl FnOnce() -> Vec<Frame>) -> Image {
+    NOW.set(Some((Step::Html, clock(), work(), Image::default())));
     let cuts = f();
     step(Step::Html);
-    let (_, _, sum) = NOW.take().unwrap();
-    (sum, cuts.iter().map(Frame::area).sum())
+    Image { pixels: cuts.iter().map(Frame::area).sum(), ..NOW.take().unwrap().3 }
 }
 
 /// Une jaquette inventée : un dégradé et des bandes, jamais deux fois la même.
@@ -120,26 +139,26 @@ pub fn world(titles: usize) -> World {
 /// Un geste mesuré.
 pub struct Cost {
     pub what: String,
-    /// Par image : le temps de chaque étape, en millisecondes de processeur, et les pixels redessinés.
-    pub frames: Vec<([f64; 6], i64)>,
+    pub frames: Vec<Image>,
 }
 
 impl Cost {
-    fn sums(&self) -> Vec<f64> {
-        self.frames.iter().map(|f| f.0.iter().sum()).collect()
+    /// L'image du milieu parmi celles où quelque chose est dessiné, et la pire de toutes ; par le nombre d'instructions,
+    /// sinon par le temps.
+    pub fn median(&self) -> Image {
+        let mut l: Vec<Image> = self.frames.iter().copied().filter(|f| f.pixels > 0).collect();
+        l.sort_by(|a, b| (a.total(), a.time()).partial_cmp(&(b.total(), b.time())).unwrap());
+        l.get(l.len() / 2).copied().unwrap_or_default()
     }
-    /// La médiane des images où quelque chose est dessiné.
-    pub fn median(&self) -> f64 {
-        let mut l: Vec<f64> = self.frames.iter().filter(|f| f.1 > 0).map(|f| f.0.iter().sum()).collect();
-        l.sort_by(f64::total_cmp);
-        l.get(l.len() / 2).copied().unwrap_or(0.0)
+    pub fn worst(&self) -> Image {
+        self.frames.iter().copied().max_by(|a, b| (a.total(), a.time()).partial_cmp(&(b.total(), b.time())).unwrap()).unwrap_or_default()
     }
-    pub fn worst(&self) -> f64 {
-        self.sums().into_iter().fold(0.0, f64::max)
+    /// Tout le geste, en millisecondes.
+    pub fn time(&self) -> f64 {
+        self.frames.iter().map(Image::time).sum()
     }
-    /// Tout le geste.
     pub fn total(&self) -> f64 {
-        self.sums().iter().sum()
+        self.frames.iter().map(Image::total).sum()
     }
 }
 
@@ -180,14 +199,15 @@ impl Try {
             }
             self.now += 1000.0 / 60.0;
         }
-        if std::env::var_os("OPS").is_some() {
-            op(9);
-            let v = OPS.replace([(0.0, 0); 10]);
-            let n = ["fond", "trait", "trou", "image", "texte", "halo", "ombre", "verre", "groupe", "autre"];
-            println!("    {what:30} {}", n.iter().zip(v).take(9).map(|(n, v)| format!("{n} {:.1}/{}", v.0, v.1)).collect::<Vec<_>>().join("  "));
+        if std::env::var("IMAGES").is_ok_and(|q| what.contains(&q)) {
+            println!("{what} : {}", frames.iter().map(|f| format!("{:.1}/{}", f.total(), f.pixels / 1000)).collect::<Vec<_>>().join(" "));
+        }
+        if self.seen.is_some() {
+            // Jusqu'à l'arrêt complet ; la lumière d'une connexion, elle, ne s'arrête pas.
+            for _ in 0..90 { if !self.win.moving() { break } self.ui.frame(&mut self.win, self.now); self.ui.block.tick(self.now); self.now += 1000.0 / 60.0 }
         }
         self.done.push(Cost { what: what.into(), frames });
-        if let Some(f) = &mut self.seen { f(what, &self.win) }
+        if let Some(f) = self.seen.as_mut().filter(|_| !self.win.moving()) { f(what, &self.win) }
     }
     pub fn run(&mut self, what: &str, n: usize) {
         self.play(what, n, |_| {});
@@ -273,7 +293,10 @@ pub fn measured(place: Place, titles: usize, n: usize) -> Vec<Cost> {
         match &mut best {
             None => best = Some(new),
             Some(b) => for (x, y) in b.iter_mut().flat_map(|c| c.frames.iter_mut()).zip(new.iter().flat_map(|c| &c.frames)) {
-                x.0.iter_mut().zip(y.0).for_each(|(a, b)| *a = a.min(b));
+                {
+                x.ms.iter_mut().zip(y.ms).for_each(|(a, b)| *a = a.min(b));
+                x.work.iter_mut().zip(y.work).for_each(|(a, b)| *a = a.min(b));
+            }
             },
         }
     }
@@ -283,11 +306,11 @@ pub fn measured(place: Place, titles: usize, n: usize) -> Vec<Cost> {
 /// Le tableau, à l'écran.
 pub fn report(n: usize) {
     for (name, place, titles) in [("télé, 1920 × 1080, 10 titres", Place::Tv, 10), ("télé, 300 titres", Place::Tv, 300), ("ordinateur, 1280 × 800, 10 titres", Place::Desk, 10), ("ordinateur, 300 titres", Place::Desk, 300)] {
-        println!("{name}\n  {:32}{:>8}{:>8}{:>9}  la pire image, par étape : {}{:>14}", "", "médiane", "pire", "geste", STEPS.map(|s| format!("{s:>9}")).join(""), "kpx/image");
+        println!("{name}\n  {:32}{:>16}{:>16}{:>9}  la pire, en Mi :{}{:>11}", "", "médiane ms · Mi", "pire ms · Mi", "geste Mi", STEPS.map(|s| format!("{s:>8}")).join(""), "kpx/image");
         for c in measured(place, titles, n) {
-            let w = c.frames.iter().max_by(|a, b| a.0.iter().sum::<f64>().total_cmp(&b.0.iter().sum())).unwrap();
-            let drawn = c.frames.iter().filter(|f| f.1 > 0).count().max(1);
-            println!("  {:32}{:8.2}{:8.2}{:9.1}  {:25}{}{:14}", c.what, c.median(), c.worst(), c.total(), "", w.0.map(|v| format!("{v:9.2}")).join(""), c.frames.iter().map(|f| f.1).sum::<i64>() / 1000 / drawn as i64);
+            let (m, w) = (c.median(), c.worst());
+            let drawn = c.frames.iter().filter(|f| f.pixels > 0).count().max(1);
+            println!("  {:32}{:7.2} ·{:7.1}{:7.2} ·{:7.1}{:9.0}  {:16}{}{:11}", c.what, m.time(), m.total(), w.time(), w.total(), c.total(), "", w.work.map(|v| format!("{v:8.1}")).join(""), c.frames.iter().map(|f| f.pixels).sum::<i64>() / 1000 / drawn as i64);
         }
         println!();
     }

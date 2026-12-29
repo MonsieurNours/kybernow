@@ -7,6 +7,7 @@
 
 pub mod aire;
 pub mod anime;
+pub mod couches;
 #[cfg(any(test, feature = "vitrine"))]
 pub mod cout;
 pub mod css;
@@ -16,6 +17,7 @@ pub mod lettres;
 pub mod lignes;
 pub mod mise;
 pub mod peint;
+pub mod pixels;
 pub mod style;
 pub mod trait_svg;
 

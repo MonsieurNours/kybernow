@@ -2,11 +2,12 @@
 //! donne un gabarit et l'heure ; elle rend les cadres redessinés, et ne refait que ce qui a changé.
 
 use super::anime::{self, Anim};
+use super::couches;
 use super::css::{Live, Pseudo, Selector, selector};
 use super::dom::{Dom, Html, Id, NONE};
 use super::mise::{self, Page, Screen, Styler};
 use super::peint::{self, Frame, Scene, Surface};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// Une zone défile vers `to` ; `from`, `start` : le défilement doux en cours.
 #[derive(Clone, Copy, Debug, Default)]
@@ -20,6 +21,11 @@ const SCROLL_MS: f64 = 220.0;
 /// Au-delà, un mouvement se voit saccader ; et combien d'images de suite.
 const SLOW_MS: f64 = 45.0;
 const SLOW_RUN: u32 = 4;
+/// Un écran qui vient de s'arrêter se redessine à la lettre par morceaux de cette surface, un par image : un geste qui
+/// arrive entre-temps n'attend pas.
+const FINE: i64 = 1 << 18;
+/// Ce que les couches gardent d'un geste à l'autre, en octets.
+const KEPT: usize = 16 << 20;
 
 impl Scroll {
     fn at(&self, now: f64) -> (f32, f32) {
@@ -36,6 +42,7 @@ pub struct Window {
     pub dom: Dom,
     pub page: Option<Page>,
     pub anim: Anim,
+    uid: u64,
     keys: Vec<u64>,
     screen: Screen,
     html: String,
@@ -54,6 +61,12 @@ pub struct Window {
     drawn: bool,
     /// Dessinés pendant un mouvement, à refaire.
     rough: Vec<Frame>,
+    /// L'image d'avant était celle d'un mouvement, et les éléments qui avaient leur couche.
+    quick: bool,
+    held: HashSet<u64>,
+    /// Un défilement vient d'être posé ; les images que l'on connaissait.
+    rolled: bool,
+    pictures: u64,
     pub exact: Exact,
     /// Images d'un mouvement trop longues à dessiner, de suite ; au bout de quelques-unes, les gestes se passent de
     /// mouvement (Raspberry Pi 3) : l'écran d'arrivée vient tout de suite.
@@ -80,6 +93,7 @@ impl Window {
             dom: Dom::default(),
             page: None,
             anim: Anim::default(),
+            uid: { thread_local!(static N: std::cell::Cell<u64> = const { std::cell::Cell::new(0) }); N.set(N.get() + 1); N.get() },
             keys: Vec::new(),
             screen,
             html: String::new(),
@@ -96,6 +110,10 @@ impl Window {
             moving: false,
             drawn: false,
             rough: Vec::new(),
+            quick: false,
+            held: HashSet::new(),
+            rolled: false,
+            pictures: 0,
             exact: Exact::Settled,
             slow: 0,
             keep_moving: false,
@@ -124,8 +142,9 @@ impl Window {
 
     /// Un écran neuf : ni foyer, ni défilement, ni mouvement en cours. Les styles déjà calculés restent.
     pub fn reset(&mut self) {
-        let old = std::mem::replace(self, Window::new("", self.screen));
-        (self.styler, self.exact, self.slow, self.mark_focus) = (old.styler, old.exact, old.slow, old.mark_focus);
+        let mut old = std::mem::replace(self, Window::new("", self.screen));
+        std::mem::swap(&mut self.styler, &mut old.styler);
+        (self.exact, self.slow, self.mark_focus, self.keep_moving) = (old.exact, old.slow, old.mark_focus, old.keep_moving);
     }
 
     /// Une autre image est attendue, sans qu'il se passe rien.
@@ -221,36 +240,57 @@ impl Window {
         super::step!(Scene);
         let begun = std::time::Instant::now();
         let rolling = self.scrolls.values().any(|s| now - s.start < SCROLL_MS && s.from != s.to);
-        let (dom, k) = (&self.dom, self.screen.k);
-        self.page.as_mut().expect("rien à dessiner").tree.stick(|b| dom.nodes.get(b.node).and_then(|n| n.attr("data-haut")).and_then(|v| v.parse::<f32>().ok()).map_or(0.0, |v| (v * k).clamp(0.0, b.overflow().1.max(0.0).round()).round()));
-        let page = self.page.as_ref().expect("rien à dessiner");
-        let screen = Screen { reduced: self.screen.reduced || self.calm(), ..self.screen };
-        self.anim.prepare(&self.dom, page, &self.styler.sheet, &self.keys, screen, now, std::mem::take(&mut self.fresh));
-        self.moving = self.anim.moving || rolling || self.sliding;
-        let scene = peint::scene(&self.dom, page, self.screen, &self.anim);
-        let all = self.surface.frame();
-        let mut cuts = if self.drawn { scene.damage(&self.scene, all) } else { vec![all] };
-        // Ce qui a été dessiné vite se redessine juste, une fois arrêté.
-        let quick = self.anim.moving && self.exact == Exact::Settled;
-        if quick {
-            self.rough.extend(cuts.iter().copied());
-            if self.rough.len() > 8 { let j = self.rough.iter().fold(Frame::EMPTY, |a, b| if a.is_empty() { *b } else { a.join(b) }); self.rough = vec![j] }
-        } else {
-            cuts.append(&mut self.rough);
-            if cuts.len() > 6 { let j = cuts.iter().fold(Frame::EMPTY, |a, b| if a.is_empty() { *b } else { a.join(b) }); cuts = vec![j] }
+        let settled = self.exact == Exact::Settled;
+        let pictures = peint::pictures_changed();
+        let mut cuts = Vec::new();
+        let mut before = Scene::default();
+        let (mut quick, mut carried) = (false, false);
+        // Rien n'a bougé depuis l'image d'avant : sa scène vaut encore.
+        if !self.drawn || self.fresh || self.anim.moving || rolling || self.sliding || self.quick || self.rolled || pictures != self.pictures {
+            let (dom, k) = (&self.dom, self.screen.k);
+            self.page.as_mut().expect("rien à dessiner").tree.stick(|b| dom.nodes.get(b.node).and_then(|n| n.attr("data-haut")).and_then(|v| v.parse::<f32>().ok()).map_or(0.0, |v| (v * k).clamp(0.0, b.overflow().1.max(0.0).round()).round()));
+            let page = self.page.as_ref().expect("rien à dessiner");
+            let screen = Screen { reduced: self.screen.reduced || self.calm(), ..self.screen };
+            self.anim.prepare(&self.dom, page, &self.styler.sheet, &self.keys, screen, now, std::mem::take(&mut self.fresh));
+            quick = settled && (self.anim.moving || rolling);
+            // L'image qui suit un mouvement rend chaque couche à sa place ; les suivantes redessinent à la lettre.
+            carried = quick || settled && self.quick;
+            let roll: Vec<u64> = self.scrolls.iter().filter(|(_, s)| now - s.start < SCROLL_MS && s.from != s.to).map(|(k, _)| *k).collect();
+            let scene = peint::scene_of(&self.dom, page, self.screen, &self.anim, peint::Moving { window: self.uid, keys: &self.keys, on: carried, held: &self.held, rolling: &roll });
+            let all = self.surface.frame();
+            cuts = if self.drawn { scene.damage(&self.scene, all) } else { vec![all] };
+            self.held = if carried { scene.held.clone() } else { HashSet::new() };
+            before = std::mem::replace(&mut self.scene, scene);
         }
+        (self.rolled, self.pictures, self.quick) = (rolling, pictures, quick);
         super::step!(Draw);
-        peint::set_quick(quick);
-        for f in &cuts {
-            if let Some(mut s) = Surface::new(*f) {
-                s.draw(&scene.ops);
-                self.surface.copy(&s, *f);
+        if carried {
+            self.rough = peint::tidy(self.rough.drain(..).chain(cuts.iter().copied()), 6);
+        } else if !self.rough.is_empty() {
+            self.rough.retain(|f| !cuts.iter().any(|c| c.cut(f) == *f));
+            if let Some(f) = self.rough.pop() {
+                let h = ((FINE / f.w().max(1) as i64) as i32).max(32);
+                if f.h() > h * 5 / 4 { self.rough.push(Frame { y0: f.y0 + h, ..f }) }
+                cuts.push(if f.h() > h * 5 / 4 { Frame { y1: f.y0 + h, ..f } } else { f });
             }
         }
+        couches::begin(carried);
+        peint::set_quick(carried);
+        if carried {
+            self.held.extend(couches::compose(&mut self.surface, &self.scene.ops, &before.ops, &cuts, self.uid));
+        } else {
+            for f in &cuts {
+                if let Some(mut s) = Surface::new(*f) {
+                    s.draw(&self.scene.ops);
+                    self.surface.copy(&s, *f);
+                }
+            }
+        }
+        if carried { couches::keep(self.uid, &self.held) } else { couches::rest(self.uid, KEPT) }
         super::step!(Html);
-        self.scene = scene;
+        self.moving = self.anim.moving || rolling || self.sliding || carried || !self.rough.is_empty();
         self.drawn = true;
-        if self.exact == Exact::Settled && self.anim.moving && !self.calm() {
+        if settled && self.anim.moving && !self.calm() {
             self.slow = if begun.elapsed().as_secs_f64() * 1e3 > SLOW_MS { self.slow + 1 } else { 0 };
         }
         // Ce qui est sous le pointeur a pu changer sans qu'il bouge.
@@ -274,6 +314,7 @@ impl Window {
     #[cfg(any(test, feature = "vitrine"))]
     pub fn apart(&self) -> usize {
         peint::set_quick(false);
+        couches::begin(false);
         let mut s = blank(self.screen);
         s.draw(&self.scene.ops);
         s.pix.data().chunks_exact(4).zip(self.surface.pix.data().chunks_exact(4)).filter(|(a, b)| a != b).count()
@@ -323,6 +364,7 @@ impl Window {
         }
         let from = now.map_or(to, |t| e.at(t));
         *e = Scroll { from, to, start: now.unwrap_or(0.0) };
+        self.rolled = true;
         true
     }
 
@@ -506,6 +548,12 @@ impl Window {
             n = x.parent;
         }
         None
+    }
+}
+
+impl Drop for Window {
+    fn drop(&mut self) {
+        couches::rest(self.uid, 0);
     }
 }
 
