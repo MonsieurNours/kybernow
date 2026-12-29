@@ -17,7 +17,7 @@ An iPad, a phone, a TV or another computer becomes one more display of your comp
 | 5. Stop | “Remove” | a gesture shows “Right display of Living room PC” and “Stop” |
 | 6. Back | the windows come back, each to its place | the block closes towards the same edge, then the home screen |
 
-The device can also start: “Use this device as a display” on its home screen. It has the same rights as for opening a session: if nobody else is in a session, there is nothing to accept; **if another device is in a session, that device accepts**, with “Accept” or “Decline”, and the request says who is asking. A browser or an earlier app cannot answer: the request is then declined, never granted by default.
+The device can also start: “Use this device as a display” on its home screen. It has the same rights as for opening a session: if nobody else is in a session, there is nothing to accept; **if another device is in a session, that device accepts**, with “Accept” or “Decline”, and the request says who is asking. A browser or an earlier app cannot answer: the request is then declined, never granted by default, and the device asking reads “{device} is in a session and cannot answer. Try again once the session is over.”
 
 **The person at the computer always knows**: the Station's icon shows “iPad is a display of this computer”, with “Remove”, as long as the display is there.
 
