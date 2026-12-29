@@ -40,6 +40,21 @@ Un invité, un ami à qui l'ordinateur est prêté ou une session à plusieurs �
 
 Quand la Station ne peut pas, ou ne connaît pas la demande (0.13.5 et avant), l'écran est refait par `prepare`, comme lorsque la fenêtre passe sur un autre écran. Cela prend quelques secondes ; les écrans de l'ordinateur peuvent se rallumer un instant.
 
+### Mesuré
+
+De la souris lâchée à la première image, dans une VM Ubuntu 24.04 (GNOME 46), encodage par le processeur, le 29/12/2026 :
+
+| Cas | Durée |
+|---|---|
+| En direct | 0,33 à 1,07 s ; une fois 2,7 s, pendant l'ouverture de deux apps |
+| Écran refait (Station 0.13.5) | 1,2 et 1,3 s |
+
+GNOME défait deux fois sa disposition quand un écran virtuel change de taille : l'échelle se perd et l'écran de l'ordinateur se rallume, moins d'une demi-seconde. L'agent des écrans la remet aussitôt, pendant 4 s. La veille d'Admin attend le même temps avant de croire qu'un jeu a changé la définition.
+
+Mac, Windows, Sway, Hyprland et KDE : pas encore mesurés.
+
+Pour rejouer : `apps/core/examples/fenetre.rs`, une session sans fenêtre face à une vraie Station.
+
 ## Le protocole
 
 - `POST /api/stream/prepare` accepte `follow` : `{"max_width", "max_height", "scale"}`. La réponse gagne `resize` : l'écran peut changer en direct.

@@ -40,6 +40,21 @@ A guest, a friend borrowing the computer or a session with several displays neve
 
 When the Station cannot, or does not know the request (0.13.5 and earlier), the display is rebuilt by `prepare`, as when the window moves to another screen. This takes a few seconds; the computer's own displays may light up for a moment.
 
+### Measured
+
+From the mouse released to the first frame, in an Ubuntu 24.04 VM (GNOME 46), encoding on the processor, on 29/12/2026:
+
+| Case | Time |
+|---|---|
+| Live | 0.33 to 1.07 s; once 2.7 s, while two apps were opening |
+| Display rebuilt (Station 0.13.5) | 1.2 and 1.3 s |
+
+GNOME undoes its layout twice when a virtual display changes size: the scale is lost and the computer's display lights up, for less than half a second. The display agent puts it back at once, for 4 s. Admin's watch waits as long before believing that a game changed the resolution.
+
+Mac, Windows, Sway, Hyprland and KDE: not measured yet.
+
+To run it again: `apps/core/examples/fenetre.rs`, a session without a window against a real Station.
+
 ## The protocol
 
 - `POST /api/stream/prepare` accepts `follow`: `{"max_width", "max_height", "scale"}`. The answer gains `resize`: the display can change live.
