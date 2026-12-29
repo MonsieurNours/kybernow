@@ -120,17 +120,85 @@ import SwiftUI
         painter.beam = (rgb(palette.beam), rgb(palette.sheath))
         painter.wanted = { [.init(id: "barre", frame: s.barRect, shown: s.barVisible), .init(id: "panneau", frame: s.panelRect, shown: s.panel != nil, command: s.panelCommand)] }
         painter.push = { pieces = $0 }
-        let began = CACurrentMediaTime()
-        painter.tick(at: began)
-        expect(pieces.count == 2, "deux surfaces : la barre et les statistiques")
-        var idle: [Double] = [], changed = 0
-        for i in 1...20 {
-            let t = SurfacePainter.busy()
-            if painter.tick(at: began + Double(i) / 60) { changed += 1 }
-            idle.append((SurfacePainter.busy() - t) * 1000)
+        /// Tours de boucle jusqu'à ce que la peinture soit à jour ; le temps de chacun.
+        func settle() -> [Double] {
+            var turns: [Double] = [], quiet = 0
+            painter.measure = { turns.append($0) }
+            painter.poke()
+            while quiet < 4, turns.count < 400 { painter.tick(); quiet = painter.idle ? quiet + 1 : 0 }
+            painter.measure = nil
+            return turns
         }
-        idle.sort()
-        print(String(format: "repeindre les deux, temps de processeur : médiane %.1f ms, plus long %.1f ms ; %d changement(s) sur 20 alors que rien ne bouge", idle[10], idle[19], changed))
+        // Une lueur floue coupée en bandes diffère de quelques niveaux (11 au pire, mesuré) : invisible, tolérée.
+        /// La peinture faite par morceaux est-elle celle qu'on ferait d'un coup ?
+        func exact() -> Int {
+            var off = 0
+            for p in pieces {
+                let w = p.texture.width, h = p.texture.height
+                let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+                c.translateBy(x: 0, y: CGFloat(h)); c.scaleBy(x: scale, y: -scale); c.translateBy(x: -p.frame.minX, y: -p.frame.minY)
+                SurfacePainter.draw(host, in: c)
+                var got = [UInt8](repeating: 0, count: w * h * 4)
+                p.texture.getBytes(&got, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
+                let want = UnsafeRawBufferPointer(start: c.data!, count: w * h * 4)
+                var rows: [Int: Int] = [:], worst = 0, minX = w, maxX = 0
+                for i in 0..<got.count { let e = abs(Int(got[i]) - Int(want[i])); if e > 12 { off += 1; rows[i / 4 / w, default: 0] += 1; worst = max(worst, e); minX = min(minX, i / 4 % w); maxX = max(maxX, i / 4 % w) } }
+                if !rows.isEmpty { print("    \(w) × \(h) : au pire \(worst), colonnes \(minX) à \(maxX), lignes \(rows.sorted { $0.key < $1.key }.prefix(14).map { "\($0.key):\($0.value)" }.joined(separator: " "))") }
+            }
+            return off
+        }
+        func say(_ what: String, _ t: [Double]) {
+            let o = t.sorted()
+            print(String(format: "%@ : %d tours ; fil principal, d'affilée : médiane %.1f ms, 95 %% sous %.1f, au plus %.1f ; %.1f ms en tout", what, t.count, o[o.count / 2], o[o.count * 95 / 100], o.last ?? 0, t.reduce(0, +)))
+        }
+        painter.poke()
+        say("ouverture de la barre et des statistiques", settle())
+        expect(pieces.count == 2, "deux surfaces : la barre et les statistiques")
+        expect(exact() == 0, "peintes par tranches comme d'un seul coup (\(exact()) écarts)")
+        say("rien n'a changé", settle())
+        let steps: [(String, () -> Void)] = [
+            ("une seconde de mesures", { s.trialMeasures(23.4) }), ("une autre", { s.trialMeasures(9.1) }),
+            ("le micro", { s.toggleMicrophone() }), ("« Garder à l'écran »", { s.figuresPinned.toggle() }), ("et retour", { s.figuresPinned.toggle() }),
+            ("un autre panneau", { s.openPanel(.sound) }), ("retour aux statistiques", { s.openPanel(.state) }),
+        ]
+        // Au hasard, toujours le même : cinquante changements, la peinture comparée à chaque fois.
+        var seed: UInt64 = 29_12_2026, wrong = 0, longest = 0.0, sum = 0.0
+        func dice(_ n: Int) -> Int { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Int(seed >> 33) % n }
+        func stress() async {
+            let parts: [SessionBarPart] = [.computer, .state, .picture, .sound, .controls, .share]
+            for i in 0..<50 {
+                var did = ""
+                switch dice(6) {
+                case 0: let p = parts[dice(parts.count)]; did = "panneau \(p.rawValue)"; s.openPanel(p)
+                case 1: did = "son"; s.soundMuted.toggle()
+                case 2: did = "épingler"; s.figuresPinned.toggle()
+                case 3: did = "copié"; s.copied = s.copied == nil ? "Lien copié." : nil
+                default: did = "mesures"; s.trialMeasures(Double(dice(400)) / 10)
+                }
+                for _ in 0..<3 { host.layoutSubtreeIfNeeded(); try? await Task.sleep(for: .milliseconds(60)) }
+                // Comme dans l'app : on regarde pendant que les gestes finissent.
+                _ = settle()
+                for _ in 0..<4 { host.layoutSubtreeIfNeeded(); try? await Task.sleep(for: .milliseconds(60)) }
+                let t = settle()
+                longest = max(longest, t.max() ?? 0); sum += t.reduce(0, +)
+                let off = exact()
+                if off > 0 { wrong += 1; print("    \(i), \(did) : \(off) écarts") }
+            }
+        }
+
+        for (name, act) in steps {
+            act()
+            for _ in 0..<8 { host.layoutSubtreeIfNeeded(); try? await Task.sleep(for: .milliseconds(60)) }
+            say(name, settle())
+            let off = exact()
+            expect(off == 0, "\(name) : la peinture est à jour (\(off) écarts)")
+        }
+
+        await stress()
+        expect(wrong == 0, "cinquante changements au hasard : \(wrong) peinture(s) fausse(s)")
+        s.openPanel(.state)
+        for _ in 0..<8 { host.layoutSubtreeIfNeeded(); try? await Task.sleep(for: .milliseconds(60)) }
+        _ = settle()
 
         guard let renderer = VideoRenderer(), let device = VideoRenderer.sharedDevice, let queue = device.makeCommandQueue() else { return expect(false, "Metal") }
         renderer.markerScale = CGFloat(scale)

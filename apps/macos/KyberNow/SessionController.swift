@@ -3996,6 +3996,14 @@ final class SessionController: NSObject, ObservableObject {
         }
     }
 
+    /// Essai hors écran : une seconde de mesures de plus (tests/peinture).
+    func trialMeasures(_ latency: Double) {
+        var s = stats ?? VideoStats()
+        s.latencyMs = latency
+        stats = s
+        statsHistory.append(s)
+    }
+
     /// Démonstration sans fenêtre : la session « en image », sa barre ouverte,
     /// pour la dessiner dans un PNG (`bar-render`, SharePanel.swift) sans rien
     /// ouvrir à l'écran.
