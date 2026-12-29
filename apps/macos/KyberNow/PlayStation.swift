@@ -34,6 +34,8 @@ struct PlayStationConsole: Codable, Identifiable, Hashable {
     var layout: String?
     /// Le compte choisi à l'accueil (la puce « {pseudo} »), parmi ceux associés.
     var account: UUID?
+    /// « Garder la dernière image » de cette console (nil : oui).
+    var keepLastImage: Bool?
 
     var hasHDR: Bool { model == "PS5" }
 }
@@ -481,6 +483,22 @@ struct PairTarget: Identifiable {
     private init() { found = nil }
 }
 
+/// L'attente du réveil d'une console, tenue par la fenêtre de la partie : finie avec elle.
+@MainActor
+final class ConsoleWake {
+    private var task: Task<Void, Never>?
+
+    /// `then` : son adresse, ou rien si elle ne répond pas ; jamais après `stop`.
+    func start(_ asleep: @escaping () async -> String?, then: @escaping (String?) -> Void) {
+        task = Task {
+            let found = await asleep()
+            if !Task.isCancelled { then(found) }
+        }
+    }
+
+    func stop() { task?.cancel() }
+}
+
 @MainActor
 final class PlayStationStore: ObservableObject {
     /// État d'une console vue d'ici.
@@ -595,6 +613,8 @@ final class PlayStationStore: ObservableObject {
     /// Comptes, consoles ou associations changés : la synchro iCloud
     /// (CloudPublisher) repart.
     var onChange: (() -> Void)?
+    /// La dernière image de cette console s'efface (Mac : HostImagery).
+    var forgetPicture: ((UUID) -> Void)?
 
     /// Version précédente (un seul compte, une association par console) :
     /// le compte devient « Compte PlayStation », sans pseudo, et chaque
@@ -761,12 +781,25 @@ final class PlayStationStore: ObservableObject {
         for a in pairings[c.id] ?? [] { unpair(c, account: a) }
         consoles.removeAll { $0.id == c.id }
         save()
+        forgetPicture?(c.id)
     }
 
     func update(_ c: PlayStationConsole) {
         guard let i = consoles.firstIndex(where: { $0.id == c.id }) else { return }
         consoles[i] = c
         save()
+    }
+
+    /// La dernière image d'une partie : gardée derrière la stèle, sauf si la
+    /// personne l'a coupée ou a retiré la console entre-temps.
+    func keepsPicture(_ id: UUID) -> Bool { console(id).map { $0.keepLastImage ?? true } ?? false }
+
+    /// Coupé : l'image déjà gardée s'efface tout de suite.
+    func setKeepsPicture(_ on: Bool, for c: PlayStationConsole) {
+        guard var c = console(c.id) else { return }
+        c.keepLastImage = on
+        update(c)
+        if !on { forgetPicture?(c.id) }
     }
 
     func console(hostID: String) -> PlayStationConsole? { consoles.first { $0.hostID == hostID } }
@@ -941,9 +974,14 @@ final class PlayStationStore: ObservableObject {
         // La fenêtre s'ouvre tout de suite : le réveil est sa première étape.
         play(c, app: app, asleep: { [weak self] in
             guard let self else { return nil }
-            waking.insert(c.id)
-            defer { waking.remove(c.id) }
-            return await wake(c, registered: registered) ? live(c)?.address ?? c.address : nil
+            // La fenêtre se ferme : le bouton de l'accueil revient tout de suite, sans
+            // attendre la fin de la recherche en cours ; celle-ci ne touche plus à rien.
+            let mine = UUID()
+            (wakes[c.id], _) = (mine, waking.insert(c.id))
+            defer { woken(c.id, mine) }
+            return await withTaskCancellationHandler {
+                await self.wake(c, registered: registered) ? self.live(c)?.address ?? c.address : nil
+            } onCancel: { Task { @MainActor in self.woken(c.id, mine) } }
         })
         #else
         waking.insert(c.id)
@@ -955,13 +993,32 @@ final class PlayStationStore: ObservableObject {
         #endif
     }
 
-    /// Réveille la console, puis attend qu'elle se dise allumée : une minute au plus.
+    /// Le réveil en cours de chaque console : un ancien, abandonné, ne finit pas le nouveau.
+    private var wakes: [UUID: UUID] = [:]
+    private func woken(_ id: UUID, _ mine: UUID) {
+        guard wakes[id] == mine else { return }
+        wakes[id] = nil
+        waking.remove(id)
+    }
+
+    /// Jouer de nouveau (« Réessayer », « Reprendre la partie ») : par le relais si
+    /// la console n'est pas sur ce réseau, réveillée si elle s'est mise en veille.
+    func resume(_ c: PlayStationConsole, app: AppModel, rests: Bool = false) {
+        switch status(c) {
+        case .away: playAway(c, app: app)
+        case .standby: wakeAndPlay(c, app: app)
+        default: rests ? wakeAndPlay(c, app: app) : play(c, app: app)
+        }
+    }
+
+    /// Réveille la console, puis attend qu'elle se dise allumée : une minute au
+    /// plus, et plus du tout si la fenêtre se ferme.
     private func wake(_ c: PlayStationConsole, registered: String) async -> Bool {
         let address = live(c)?.address ?? c.address
         let sent = await Task.detached { PlayStation.wake(address: address, registered: registered) }.value
         KyberLog.app.notice("PlayStation : réveil \(sent ? "envoyé" : "pas envoyé", privacy: .public)")
         let deadline = Date().addingTimeInterval(60)
-        while sent, Date() < deadline {
+        while sent, !Task.isCancelled, Date() < deadline {
             await searchOnce(wait: 1500)
             if live(c)?.ready == true { return true }
         }
@@ -1006,7 +1063,7 @@ final class PlayStationStore: ObservableObject {
         session.again = { [weak self, weak session] in
             session?.close()
             guard let self, let c = self.console(id) else { return }
-            status(c) == .away ? playAway(c, app: app) : status(c) == .standby ? wakeAndPlay(c, app: app) : play(c, app: app)
+            resume(c, app: app)
         }
         #else
         let session = PlayStationSession(console: console, address: address, remote: remote, registered: registered, settings: settingsJSON,

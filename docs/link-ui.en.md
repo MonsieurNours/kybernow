@@ -306,11 +306,11 @@ iPad: ⌃⌥⌘C, D, R, S and V do the same as on the Mac (added on 02/12/2026; 
 | ⌃⌥⌘F, Ctrl+Alt+Shift+F | « Sortir : quitter le plein écran » | “Exit: leave full screen” | Mac; Windows, Linux |
 | Click another window | « Sortir » | “Exit” | Mac, Windows, Linux |
 
-**3. « Manette » / “Controller”** (computer session; not Windows, where controllers go to the game)
+**3. « Manette » / “Controller”** (computer session; not the Windows app, where controllers go to the game; in the browser, when a controller is connected)
 
 | Keys | Français | English | Apps |
 |---|---|---|---|
-| L1 + R1 + Start + Select (held) | « Barre de session » (Mac, iPhone, iPad, Android except TV); « Menu » (Apple TV, Android TV, Linux, LG); below « Réglage de l'ordinateur » when it can be turned off | “Session bar”; “Menu”; “Computer setting” | Mac, iPhone, iPad, Apple TV, Android, Linux, LG |
+| L1 + R1 + Start + Select (held) | « Barre de session » (Mac, iPhone, iPad, Android except TV); « Ouvrir ou fermer la barre » (browser); « Menu » (Apple TV, Android TV, Linux, LG); below « Réglage de l'ordinateur » when it can be turned off | “Session bar”; “Menu”; “Computer setting” | Mac, iPhone, iPad, Apple TV, Android, Linux, LG, browser |
 | D-pad, A, B | « Dans la barre ou le menu : aller, choisir, fermer » | “In the bar or menu: move, select, close” | the same |
 | Start or Select | « Menu, pour un invité sans les manettes » | “Menu, for a guest without the controllers” | Android, Linux, LG |
 | Start held (Apple TV: Menu or Options held) | « Bouton Guide » (« Si le bouton Guide est sur Appui long ») | “Guide button” (“If the Guide button is set to Long press”) | Apple TV, Android |
@@ -991,6 +991,7 @@ Technical contract: [pyrowave.en.md](pyrowave.en.md). PyroWave is a value of “
 | Inactive value | “{name} doesn't offer PyroWave.”; “{this device} can't decode PyroWave.” |
 | Inactive value, Raspberry Pi ([pyrowave-client-pi.en.md](pyrowave-client-pi.en.md)) | Pi 4, 3, Zero 2 W: “This Raspberry Pi can't decode PyroWave: it takes a Raspberry Pi 5.”; Pi 5 on Raspberry Pi OS: “This Raspberry Pi can't decode PyroWave: it needs an up-to-date Raspberry Pi OS “Trixie”.”; Pi 5 on KyberNow Link OS: “This Raspberry Pi can't decode PyroWave.” |
 | Label of the value, and the Pi's “This device” card | “graphics card” (on the Pi too: PyroWave goes through V3D, not the Pi's decoder); line “PyroWave by the graphics card” |
+| Web client, inactive value ([pyrowave-client-web.en.md](pyrowave-client-web.en.md)) | the reason, and what can fix it: “PyroWave is turned off on {name}: Admin, Troubleshooting, “Advanced settings”.”; “{name}'s graphics card isn't suitable for PyroWave.”; “{name} couldn't check its graphics card for PyroWave. Reinstall or update its Station.”; “Checking PyroWave in this browser…”; “The PyroWave decoder didn't load. Reload the page.”; “PyroWave needs WebGPU: this browser doesn't have it, or has it turned off. Try an up-to-date Chrome or Edge.”; “This browser can't use the graphics card, which PyroWave needs. Check that hardware acceleration is on.”; “Update the Station to read PyroWave in a browser.” | « PyroWave est coupé sur {name} : Admin, Dépannage, « Réglages avancés ». » ; « La carte graphique de {name} ne convient pas à PyroWave. » ; « {name} n'a pas pu vérifier sa carte graphique pour PyroWave. Réinstallez ou mettez à jour sa Station. » ; « Vérification de PyroWave dans ce navigateur… » ; « Le décodeur PyroWave ne s'est pas chargé. Rechargez la page. » ; « PyroWave a besoin de WebGPU : ce navigateur ne l'a pas, ou l'a coupé. Essayez Chrome ou Edge à jour. » ; « Ce navigateur n'a pas accès à la carte graphique, dont PyroWave a besoin. Vérifiez que l'accélération matérielle est allumée. » ; « Mettez la Station à jour pour lire PyroWave dans un navigateur. » |
 | Web client, Auto help (computer offers it), after the format's | “Pick PyroWave yourself: a browser can't tell whether this device is connected by cable.” |
 | Web client, warning under the choice, unknown network (**proposed**, instead of the Wi-Fi one) | “This browser can't tell whether you're connected by cable. Without an Ethernet cable, PyroWave may stutter: it needs about 300 Mbit/s at 1080p. Keep “Auto” if you're not sure.” |
 | Web client, start banner, unknown network (**proposed**) | title “PyroWave, unknown network”; “Without an Ethernet cable, the picture may stutter.”; button “Switch to {format}” |
@@ -1001,6 +1002,7 @@ Technical contract: [pyrowave.en.md](pyrowave.en.md). PyroWave is a value of “
 | Admin, “Maximum bitrate” | Auto; 300; 500; 800 Mbit/s; Auto help: “Auto: based on this computer's network port, here {n} Mbit/s. Above that, your devices lower the resolution rather than sharpness.” |
 | Admin, card warning | “PyroWave compresses little: it sends 5 to 10 times more data than HEVC. On Wi-Fi or away from home, the picture may stutter; your devices warn you first.” |
 | Admin, unavailable (first that applies) | “The graphics driver doesn't provide Vulkan 1.3. Update it, then restart the Station.”; “This graphics card can't run PyroWave.”; “PyroWave starts with the Station: restart it to try it.”; “PyroWave couldn't start: {error}.” |
+| Admin, checking tool missing (`reason: "tool"`), “Advanced settings” | “The Station couldn't check the graphics card: reinstall or update it. HEVC and H.264 work normally.” |
 | Admin, Mac Station (Apple chip, Metal encoder) | chip “Ready · {chip}” (“Ready · Apple M4 Max”); unavailable (`reason: "metal"`), instead of the first two: “This Mac's chip can't run PyroWave.” (a chip older than the Apple7 family: no Apple silicon Mac, so in practice never), then the last two as on Windows; “Maximum bitrate” on Auto: the Mac's port (Ethernet, or the Wi-Fi rate) |
 | Admin, Linux Station (Vulkan encoder) | as on Windows: chip “Ready · {GPU}”, unavailable (`reason: "vulkan"`) with the same texts; “Maximum bitrate” on Auto: the Station's port when Admin knows it |
 | Admin, current sessions | the “PyroWave” format and bitrate; “Ethernet” or “Wi-Fi” chip; “resolution lowered” when it is |
@@ -1125,7 +1127,7 @@ The Mac and Windows apps have an icon next to the clock: in the menu bar on the 
 Under the icon, 392 points wide, in the app's theme. It closes with Escape, a click elsewhere or an action that leads elsewhere; Escape and the left arrow first go up one level. The commands are the menu's, with the same words.
 
 - **At the top**: “Your computers” and their count (“Two online, one offline”); or the session, its metrics, its picture, “Show” and “Disconnect” (“Give the computer back”, “Leave the share”).
-- **A card**, when something is waiting: a version of the app, with “Update” and “Later” (until the next version).
+- **A card**, when something is waiting: first, someone asking to join or to borrow (“Show” leads to the request, in the session or on the home), otherwise a version of the app, with “Update” and “Later” (until the next version).
 - **The computers**: last picture, state, a single button (“Connect”, “Wake”, “Try again”, “Show”, “Take back” for a lent computer). The first computer that is ready has the only filled button, if nothing else is waiting. A click on the row opens its profiles, its settings, Admin and its Station.
 - **At the bottom**: “Session controls” during a session, “Open KyberNow Link”, “Add or join”, “Account, settings, quit”.
 
@@ -1178,7 +1180,7 @@ At the bottom:
 - Mac: the Dock icon is only there while a window is open (home, settings, session); without a window, the app lives in the menu bar only. Opening the app again (Finder, Launchpad, Spotlight) opens the home screen.
 - **Ouvrir à l'ouverture de session** / “Open at login”, in the App settings, checked by default (from the first launch of the version that brings it; turning it off in the system, System Settings or Task Manager, is respected). Help: « KyberNow Link démarre avec votre Mac, sans fenêtre : vos ordinateurs vous attendent dans la barre des menus. » / “KyberNow Link starts with your Mac, without a window: your computers wait for you in the menu bar.” (Windows: « … démarre avec Windows, … dans la zone de notification. » / “… starts with Windows, … in the notification area.”). Launched this way, the app starts without a window, in the icon only.
 - **Startup (Mac)**: the window shows with its first picture. Computer online: the block lights up, the line runs, the last picture comes, then the home, in 640 ms; otherwise the block stays off and the home arrives in 560 ms. Reduced motion: a fade. Nothing waits for the network. The timings are the core's (`STARTUP_*`).
-- **Very first launch (Mac)**: three steps, “Network”, “Your account”, “Your computers”. macOS asks for local network access on the first search: the app explains it first and **searches nothing before “Continue”**. Refused: the page says so, with “Open System Settings” and “Continue with an account”. Opened from the disk image: “Copy KyberNow Link to this Mac” comes first. Anyone who already had a computer, a console, an account, or saw the welcome does not see these steps.
+- **Very first launch (Mac)**: three steps, “Network”, “Your account”, “Your computers”. macOS asks for local network access on the first search: the app explains it first and **searches nothing before “Continue”**. Refused: the page says so, with “Open System Settings” and “Continue with an account”. Opened from the disk image: “Copy KyberNow Link to this Mac” comes first. Anyone who already had a computer, a console, an account, or saw the welcome does not see these steps. A link opened at that point comes first; if abandoned, the steps return. A trial app never offers the copy.
 - With the window closed, the app keeps following your computers (less often than with the window open, and at once when the menu opens): the menu and the notifications are up to date.
 
 ### Notifications
@@ -1596,14 +1598,14 @@ Done on Mac on 29/12/2026; the other apps follow with their own lot. Texts: `set
 
 Done on Mac on 29/12/2026; the other apps follow with their own lot. Texts: the `games` domain of `apps/core/src/i18n/ecrans`. The rules above (“PlayStation consoles”) still hold; this is the shape.
 
-- **A stele**, not a cube, in Ruby: it is a console. Behind it, the last picture played on that console, kept like a computer's.
+- **A stele**, not a cube, in Ruby: it is a console. Behind it, the last picture played on that console, kept like a computer's: the same “Keep the last image” setting (the console's Picture page), and it is erased when that is turned off or the console is removed.
 - **On the home screen**: state and model, name, one sentence (“Northern Night is open on the console.”, “It wakes up when you press the button.”), one button. The account for the game sits next to it when there are several; below, “Picture: Auto” opens its settings and “HDR” turns on with one press.
 - **Pairing**: a single sheet, the picture on the left. First the account (if one is missing, Sony's page in its own window), then the console's code. A refused code is said under the field, which keeps the code; a refused account has its own page.
 - **“Accounts and consoles”**, at the top: renaming and removing happen on the row, with no alert; sending and receiving are two pages of the same sheet.
 - **Settings**: Picture, Keyboard and mouse, Controller, Console. The chosen key lights up on the drawn controller, and the other way round. A key taken from elsewhere says so.
 - **A game opens like a session**: the steps next to the stele, “Waking the console” first if it is in rest mode, then you enter the picture. The bar and its panels are a computer's: Picture, Sound, Controls, the figures; instead of Share and the microphone, the mouse and rest mode.
 - **One notice at the bottom of the picture**: protected content, the console's keyboard, shortcuts, controller in the bar, mouse captured, or “Click the picture to play with the keyboard and mouse.”, in that order.
-- **When it ends**, the home screen says so: “Game ended”, “Resume the game” or “Wake and play”. A failure stays in the window, with “Try again”.
+- **When it ends**, the home screen says so: “Game ended”, “Resume the game” or “Wake and play”: away from home, it goes through the Station again. Closing the window while the console wakes stops the wait. A failure stays in the window, with “Try again”.
 
 ### The settings
 

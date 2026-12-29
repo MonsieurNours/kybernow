@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
   import { onMount } from 'svelte'
+  import { Button, Surface } from '$cristal'
   import { tx } from '$cristal/texts'
   import type { Computer, StationOutcome } from '../lib/api'
   import { invoke, listen, stationRefusal, stationRefusalText } from '../lib/api'
@@ -64,22 +65,46 @@
     if (version) invoke('station_later', { id: computer.id, version }).catch(() => {})
   }
 
+  /** Gardée le temps de sa fermeture. */
+  let connected = $state('')
+  $effect(() => {
+    if (confirm) connected = confirm.device ? u('isConnected', { appareil: confirm.device }) : t('station.in_session_anonymous')
+  })
   const wait: BandAction = $derived({ label: tx('link', 'start.common.later'), run: later })
-  const connected = $derived(confirm?.device ? u('isConnected', { appareil: confirm.device }) : t('station.in_session_anonymous'))
 </script>
 
 {#if done}
   <Band icon="ok" title={u('kybernowStationIsInPlace', { v: done })} />
 {:else if installing}
   <Band icon="update" state="busy" title={u('updatingTheStation')} text={u('willBeBackInAbout', { n: computer.name })} />
-{:else if confirm}
-  <Band icon="alerte" title={connected} text={u('theUpdateWillCutIts')} actions={[{ label: u('updateAnyway'), run: () => update(true), main: true }, { label: tx('link', 'connection.cancel'), run: () => (confirm = null) }]} />
 {:else if failure}
   <Band icon="non" state="failed" title={u('theUpdateDidntGoThrough')} text={failure} actions={[{ label: tx('link', 'start.common.tryAgain'), run: () => update(), main: true }, { label: u('openAdmin'), run: () => invoke('open_admin', { id: computer.id }).catch(() => {}) }]} />
 {:else if banner.kind === 'update'}
-  <Band icon="arrow" title={u('kybernowStationIsAvailable', { v: banner.version })} text={u('aboutAMinute')} actions={[{ label: u('update2'), run: () => update(), main: true }, wait]} />
+  <Band icon="arrow" title={u('kybernowStationIsAvailable', { v: banner.version })} text={computer.offer?.away_text ?? u('aboutAMinute')} actions={[{ label: u('update2'), run: () => update(), main: true }, wait]} />
 {:else if banner.kind === 'setup'}
   <Band icon="arrow" title={u('kybernowStationIsAvailable', { v: banner.version })} text={u('itInstallsOnTheComputer')} actions={[wait]} />
 {:else if banner.kind === 'away'}
   <Band icon="arrow" title={u('kybernowStationIsAvailable', { v: banner.version })} text={u('itCantBeInstalledWhile')} actions={[wait]} />
 {/if}
+
+<Surface open={!!confirm} onclose={() => (confirm = null)} role="alertdialog" place="dialog" from={() => document.querySelector('.band button')} class="station-ask" labelledby="station-ask-t">
+  <h2 id="station-ask-t">{connected}</h2>
+  <p>{u('theUpdateWillCutIts')}</p>
+  <div class="acts"><Button kind="primary" size="large" onclick={() => update(true)}>{u('updateAnyway')}</Button><Button size="large" onclick={() => (confirm = null)}>{tx('link', 'connection.cancel')}</Button></div>
+</Surface>
+
+<style>
+  h2 {
+    font-size: 26px;
+  }
+  h2 + p {
+    margin-top: 10px;
+    color: var(--kn-text-second);
+  }
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 26px;
+  }
+</style>

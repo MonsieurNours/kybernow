@@ -31,7 +31,7 @@ use serde::{Deserialize, Serialize};
 use tauri::window::Color;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
-use kybernow_core::console::{self, Console, Info, PairStatus, StationError};
+use kybernow_core::console::{self, Console, Info, PairStatus, StationError, StationInfo};
 use kybernow_core::relay::RouteInfo;
 use kybernow_core::profile::{Codec, Profile};
 use kybernow_core::screens::{self, DisplaysSetting};
@@ -94,6 +94,8 @@ mod camera;
 mod pen;
 // Jeux et apps à l'accueil (docs/titres.md).
 mod titles;
+// Réglages de l'ordinateur depuis un appareil de confiance (docs/droits.md).
+mod computer;
 // Raccourcis : la liste du cœur dans la barre et les réglages, Ctrl+Alt+Maj+/,
 // l'avis de la première image, « Rappel à chaque session » (docs/link-ui.md
 // « Raccourcis »).
@@ -122,6 +124,15 @@ struct Live {
     /// l'ordinateur) : la session d'un ordinateur d'un compte y passe même
     /// quand la découverte ne le voit pas (`account::session_params`).
     on_network: bool,
+    /// Ce que la Station a dit par le relais, et ce qu'elle laisse faire à cet appareil par ce chemin.
+    far: Option<Far>,
+}
+
+#[derive(Debug, Clone, Default)]
+struct Far {
+    station: Option<StationInfo>,
+    restart: bool,
+    update: bool,
 }
 
 /// Admin de cet ordinateur a répondu sur le réseau au dernier relevé de l'accueil.
@@ -232,6 +243,8 @@ pub struct ComputerView {
     station_pending: Option<&'static str>,
     /// Prêté à un ami : « Prêté à {prénom} », « Reprendre l'ordinateur ».
     lend: Option<crate::lending::HomeLend>,
+    /// Une demande d'emprunt, ou un créneau qui commence : la question se pose à l'accueil.
+    lend_ask: Option<crate::lending::HomeAsk>,
     /// La pastille d'origine (comptes KyberNow, seulement avec un compte
     /// connecté) : « Compte », « Compte · {relais} », l'organisation, « Ouvert
     /// par {prénom} », « Appairé ».
@@ -704,11 +717,12 @@ impl UiState {
                 let station_pending = pending.get(&c.id).map(|k| k.code());
                 let via_relay = l.away || relayed.contains(&c.id);
                 let lend = l.lend.as_ref().and_then(crate::lending::HomeLend::of);
+                let lend_ask = l.lend.as_ref().and_then(crate::lending::HomeAsk::of);
                 let origin = origins.remove(&c.id);
                 let fingerprint_short = c.fingerprint.as_deref().map(console::short_fingerprint).unwrap_or_default();
                 let relay_label = c.account.as_ref().map(|a| kybernow_core::account::relay_label(&a.relay)).unwrap_or_default();
                 let address = format!("{}:{}", console::host_for_url(&c.host), c.port);
-                ComputerView { computer: c, fingerprint_short, problem: l.problem, address, relay_label, online: l.online, away: l.away, via_relay, info: l.info, preview, preview_source, waking, wake_note, station_pending, lend, origin, offer }
+                ComputerView { computer: c, fingerprint_short, problem: l.problem, address, relay_label, online: l.online, away: l.away, via_relay, info: l.info, preview, preview_source, waking, wake_note, station_pending, lend, lend_ask, origin, offer }
             })
             .collect()
     }
@@ -1390,6 +1404,7 @@ fn refresh(app: &AppHandle, c: &Computer) -> bool {
     l.on_network = on_network;
     if info.is_some() {
         l.info = info;
+        l.far = None;
     }
     if let Some(p) = preview {
         l.preview = Some(p);
@@ -1399,6 +1414,8 @@ fn refresh(app: &AppHandle, c: &Computer) -> bool {
     // La Station vérifie ses mises à jour quand l'app a changé de version (ou qu'elle est en retard sur l'app).
     if on_network {
         stations::check(app, c);
+    } else if away {
+        stations::look_away(app, c);
     }
     changed
 }
@@ -1523,7 +1540,9 @@ fn follow_loop(app: AppHandle) {
         }
         for id in following {
             let Some(c) = state.with_store(|s| s.get(&id).cloned()) else { continue };
-            let (online, info) = state.live.locked().get(&id).map(|l| (l.online, l.info.clone())).unwrap_or_default();
+            let (online, away, info) = state.live.locked().get(&id).map(|l| (l.online, l.away, l.info.clone())).unwrap_or_default();
+            // Hors de chez soi, le relevé ne donne que la présence : la version et l'état se lisent par le relais.
+            let info = if away { read_info(&app, &id) } else { info };
             let seen = info.as_ref().and_then(|i| i.station.as_ref()).map(|s| follow::Seen {
                 version: &s.version,
                 restarting: s.restarting,
@@ -1580,6 +1599,22 @@ fn poll_now(app: AppHandle, id: String) -> Result<(), String> {
     // Toujours : l'accueil sort de « Recherche… » même si rien n'a changé.
     emit_computers(&app);
     Ok(())
+}
+
+/// Ce PC est sur un autre réseau que l'ordinateur (qui a une adresse privée) : la page de l'échec propose un compte.
+/// La route vers son adresse suffit à le dire ; rien n'est envoyé.
+#[tauri::command(async)]
+fn on_other_network(app: AppHandle, id: String) -> bool {
+    let Some(host) = app.state::<UiState>().with_store(|s| s.get(&id).map(|c| c.host.clone())) else { return false };
+    let Ok(there) = host.parse::<std::net::Ipv4Addr>() else { return false };
+    if !there.is_private() {
+        return false;
+    }
+    let here = std::net::UdpSocket::bind((std::net::Ipv4Addr::UNSPECIFIED, 0)).and_then(|s| s.connect((there, 9)).and_then(|()| s.local_addr()));
+    match here {
+        Ok(std::net::SocketAddr::V4(a)) => a.ip().octets()[..3] != there.octets()[..3],
+        _ => false,
+    }
 }
 
 /// Les écrans, vus par l'accueil et les réglages d'un ordinateur : ce que le
@@ -1829,7 +1864,7 @@ fn add(app: &AppHandle, candidate: &Candidate, user: &str, password: &str, by_co
     // n'est pas ajouté (il apparaîtrait, et chaque connexion échouerait), et
     // un ordinateur déjà connu garde son compte.
     let id = state
-        .with_store(|s| s.computers.iter().find(|o| o.host == candidate.host && o.port == candidate.port).map(|o| o.id.clone()))
+        .with_store(|s| s.place_of(&candidate.host, candidate.port, fingerprint.as_deref()).map(|i| s.computers[i].id.clone()))
         .unwrap_or_else(store::new_id);
     if !store::set_password(&id, user, password) {
         return Err(t("errors.password_store", &[]));
@@ -1880,7 +1915,10 @@ fn pair_start(state: tauri::State<'_, UiState>, candidate: Candidate) -> Result<
     let _ = getrandom::getrandom(&mut b);
     let code = format!("{:06}", u32::from_le_bytes(b) % 1_000_000);
     let console = Console::new(&candidate.host, candidate.port, "", "", candidate.fingerprint.clone());
-    let id = console.pair_request(&code, &system::device_info()).map_err(|e| e.to_string())?;
+    let id = console.pair_request(&code, &system::device_info()).map_err(|e| match e {
+        console::ConsoleError::Http { status: 429, .. } => t("errors.too_many_requests", &[]),
+        e => e.to_string(),
+    })?;
     *state.pairing.locked() = Some(Pairing { candidate, id });
     Ok(code)
 }
@@ -1934,6 +1972,33 @@ fn computer_via_relay(app: &AppHandle, id: &str) -> bool {
     session_via_relay || away
 }
 
+/// Une Station d'avant les rôles ne dit pas ce qu'elle laisse faire par le relais : rien.
+fn far_of(info: &Info) -> Far {
+    Far { station: info.station.clone(), restart: info.access.as_ref().is_some_and(|a| a.restart), update: info.access.as_ref().is_some_and(|a| a.update) }
+}
+
+/// `info`, relu maintenant par le chemin du moment (réseau ou relais) : les droits, la version. Gardé pour l'accueil.
+fn read_info(app: &AppHandle, id: &str) -> Option<Info> {
+    // Éteint : rien à attendre.
+    if app.state::<UiState>().live.locked().get(id).is_some_and(|l| l.online == Some(false)) {
+        return None;
+    }
+    let info = console_of(app, id).ok()?.info().inspect_err(|e| log::info!("info pas relu ({e})")).ok()?;
+    let state = app.state::<UiState>();
+    let far = computer_via_relay(app, id).then(|| far_of(&info));
+    let changed = {
+        let mut live = state.live.locked();
+        let l = live.get_mut(id)?;
+        let before = l.info.replace(info.clone());
+        l.far = far;
+        before.is_none_or(|b| b.access != info.access || b.station != info.station)
+    };
+    if changed {
+        emit_computers(app);
+    }
+    Some(info)
+}
+
 /// Refus d'une commande de la Station, comme `StationError::to_json` : `kind`
 /// (`in_session` : redemander avec `force` coupe la session de `device` ;
 /// `too_soon` : attendre `seconds` ; `nothing_to_install`, `requires_setup`,
@@ -1977,11 +2042,15 @@ impl Refusal {
 /// vienne des réglages ou du menu de l'icône (`from_menu` : une notification
 /// à la fin). Rend la version installée.
 fn station_call(app: &AppHandle, id: &str, kind: Kind, force: bool, from_menu: bool) -> Result<Option<String>, Refusal> {
-    // Par le relais, Admin refuse le redémarrage et la mise à jour : l'app ne les demande pas, et dit pourquoi.
-    if computer_via_relay(app, id) {
-        return Err(Refusal::Text(t("station.via_relay", &[])));
-    }
     let console = console_of(app, id).map_err(Refusal::Text)?;
+    // Par le relais, la Station ne l'ouvre qu'à certains comptes : elle le dit elle-même, et l'app en donne la raison.
+    if computer_via_relay(app, id) {
+        let info = console.info().map_err(|e| Refusal::Text(e.text(i18n::lang())))?;
+        let far = far_of(&info);
+        if !(if kind == Kind::Restart { far.restart } else { far.update }) {
+            return Err(Refusal::Text(t("station.via_relay", &[])));
+        }
+    }
     let device = system::device_info().id;
     let version = match kind {
         Kind::Restart => {
@@ -2073,26 +2142,31 @@ fn open_admin(app: AppHandle, id: String) -> Result<(), String> {
 /// montrer. Refus, dans la langue de l'app : rien n'est parti, et pourquoi.
 #[tauri::command(async)]
 fn wake(app: AppHandle, id: String) -> Result<String, String> {
-    let c = app.state::<UiState>().with_store(|s| s.get(&id).cloned()).ok_or_else(|| t("errors.unknown_computer", &[]))?;
-    // Attendu dès maintenant (2 min au plus), que la fenêtre soit ouverte ou non.
-    let state = app.state::<UiState>();
-    state.wake_notes.locked().remove(&id);
-    state.waking.locked().insert(id.clone(), Instant::now());
-    emit_computers(&app);
-    let lang = kybernow_core::i18n::current();
     // Hors de chez soi, les autres ordinateurs ne se joignent que par le relais.
+    let state = app.state::<UiState>();
     let away: Vec<String> = state.live.locked().iter().filter(|(k, l)| **k != id && l.away).map(|(k, _)| k.clone()).collect();
     let away: Vec<Console> = state.with_store(|s| away.iter().filter_map(|k| s.get(k).cloned()).collect::<Vec<_>>()).iter().map(|c| console_via(c, true)).collect();
-    let outcome = kybernow_core::wake::run(&c.wake, &away.iter().collect::<Vec<_>>());
+    wake_with(&app, id, |targets| kybernow_core::wake::run(targets, &away.iter().collect::<Vec<_>>()))
+}
+
+/// La demande de réveil elle-même, et l'attente de l'ordinateur `id` (2 min au plus), que la fenêtre soit ouverte ou non.
+fn wake_with(app: &AppHandle, id: String, ask: impl FnOnce(&[kybernow_core::wake::WakeTarget]) -> kybernow_core::wake::Outcome) -> Result<String, String> {
+    let state = app.state::<UiState>();
+    let c = state.with_store(|s| s.get(&id).cloned()).ok_or_else(|| t("errors.unknown_computer", &[]))?;
+    state.wake_notes.locked().remove(&id);
+    state.waking.locked().insert(id.clone(), Instant::now());
+    emit_computers(app);
+    let lang = kybernow_core::i18n::current();
+    let outcome = ask(&c.wake);
     let text = outcome.text(lang);
     if !outcome.sent() {
         state.waking.locked().remove(&id);
-        emit_computers(&app);
+        emit_computers(app);
         return Err(text);
     }
     log::info!("réveil de {} : demande envoyée{}", c.name, if outcome.by.is_some() { " par un autre ordinateur" } else { "" });
     state.wake_notes.locked().insert(id, (text.clone(), outcome.silent(lang, &c.name)));
-    emit_computers(&app);
+    emit_computers(app);
     Ok(text)
 }
 
@@ -2238,6 +2312,8 @@ struct UiEvents {
     slow: Mutex<crate::notice::Slow>,
     /// « Réessayer » : cette fin est suivie d'une connexion.
     again: std::sync::atomic::AtomicBool,
+    /// Le dernier avis « Vous êtes toujours là ? » dit par une notification.
+    idle_told: std::sync::atomic::AtomicU64,
     /// Une coupure pendant qu'une autre app est devant : dite une fois par une notification.
     cut_told: std::sync::atomic::AtomicBool,
     /// Profil Auto : le test gardé et le réseau de ce PC au lancement (nom du
@@ -2648,6 +2724,37 @@ impl HostEvents for UiEvents {
         let _ = self.app.run_on_main_thread(move || show_bar_notice(&app, &id, hwnd, None, Some("computer"), None));
     }
 
+    /// La session à l'écran : la question au centre de l'image. Une autre de l'app à l'écran : la même question
+    /// au-dessus d'elle. Une autre app devant : une notification, et le bouton de la barre des tâches qui clignote.
+    fn idle(&self, notice: Option<&kybernow_core::idle::IdleNotice>) {
+        let Some(n) = notice else {
+            let _ = self.app.emit_to("bar", "bar-idle", desk::Idle { id: &self.id, notice: None });
+            return;
+        };
+        let (app, id, view, number, lang) = (self.app.clone(), self.id.clone(), n.ui_json(i18n::lang()), n.id, i18n::lang());
+        let (visible, away, text) = (n.visible, n.away(lang), n.text(lang));
+        let fresh = self.idle_told.swap(number, std::sync::atomic::Ordering::Relaxed) != number;
+        let _ = self.app.run_on_main_thread(move || {
+            let state = app.state::<UiState>();
+            let front = shell::app_in_front();
+            if front {
+                // Sous les yeux de la personne : cette session, ou celle qu'elle regarde.
+                let on = if visible { Some(id.clone()) } else { state.active_id() }.unwrap_or_else(|| id.clone());
+                desk::ask_idle(&app, &id, &on, view);
+                return;
+            }
+            if fresh {
+                shell::notify_to(&format!("kybernow://open?id={id}"), &away, &text, None);
+            }
+            state.with_session(&id, |r| {
+                if fresh && let Some(a) = r.host.window_app() {
+                    a.call();
+                }
+                r.host.idle_warned(number);
+            });
+        });
+    }
+
     fn pad_combo(&self, hwnd: isize) {
         let (app, id) = (self.app.clone(), self.id.clone());
         let _ = self.app.run_on_main_thread(move || {
@@ -2910,6 +3017,7 @@ impl HostEvents for UiEvents {
                     mbps: Some(sent.mbps()),
                     route: self.route.locked().clone(),
                     hdr: s.hdr,
+                    stages: s.stages,
                     label: String::new(),
                 }
             };
@@ -2992,7 +3100,9 @@ impl HostEvents for UiEvents {
         // Un autre appareil a pris la main, ou Admin y a mis fin : la dernière image reste, avec la question
         // (docs/link-ui.md, « Session finie d'ailleurs »). Un invité et un ami gardent leur propre fin.
         let own = self.guest.is_none() && self.borrow.is_none();
-        let elsewhere = self.first && s.shown && remaining == 0 && !quitting && !s.requested && s.error.is_none() && own && shell::app_in_front() && desk::ask_elsewhere(&self.app, &self.id, &self.connexion.name, s);
+        // La session de l'hôte se ferme quand son ami arrive : l'accueil dit « Prêté à {prénom} ».
+        let lent = if own && !quitting && !s.requested && s.error.is_none() && s.idle.is_none() { self.lent_now() } else { None };
+        let elsewhere = self.first && s.shown && remaining == 0 && !quitting && !s.requested && s.error.is_none() && own && lent.is_none() && s.idle.is_none() && shell::app_in_front() && desk::ask_elsewhere(&self.app, &self.id, &self.connexion.name, s);
         if elsewhere {
             // L'accueil attend la réponse (`session_elsewhere`).
         } else if remaining == 0 {
@@ -3049,6 +3159,9 @@ impl HostEvents for UiEvents {
             let home = format!("kybernow://open?id={}", self.id);
             let again = format!("kybernow://connect?id={}", self.id);
             match &s.error {
+                // Fermée faute d'activité : ce n'est ni une panne ni un autre appareil.
+                _ if s.idle.is_some() => shell::notify_to(&home, &name, s.idle.as_ref().and_then(|i| i["text"].as_str()).unwrap_or_default(), Some((&t("notify.resume", &[]), &again))),
+                _ if lent.is_some() => shell::notify_to(&home, &name, &t("lend.lent_to", &[("name", lent.as_deref().unwrap_or_default())]), None),
                 Some(e) => shell::notify_to(&home, &t("notify.stopped_title", &[("name", &name)]), e, Some((&t("notify.resume", &[]), &again))),
                 None => shell::notify_to(
                     &home,
@@ -3064,13 +3177,15 @@ impl HostEvents for UiEvents {
             summary: &'a Summary,
             /// Session d'emprunt : la carte de fin, ou l'avis de l'ordinateur rendu (absente : pas un emprunt).
             lend: Option<crate::lending::EndView>,
+            /// Session de l'hôte : elle s'est fermée parce que l'ordinateur est prêté.
+            lent: bool,
             /// « Réessayer » sur une liaison coupée : l'accueil enchaîne sur la connexion.
             resume: bool,
         }
         // La nouvelle dernière image d'abord : l'accueil la montre en recevant la fin.
         emit_computers(&self.app);
         if !elsewhere {
-            let _ = self.app.emit("session-ended", Ended { id: &self.id, summary: s, lend: lend_end, resume: self.again.load(std::sync::atomic::Ordering::Relaxed) && !quitting });
+            let _ = self.app.emit("session-ended", Ended { id: &self.id, summary: s, lend: lend_end, lent: lent.is_some(), resume: self.again.load(std::sync::atomic::Ordering::Relaxed) && !quitting });
         }
         emit_sessions(&self.app);
         // L'app se fermait : la console est prévenue, on peut partir quand la
@@ -3896,6 +4011,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
         gone_told: std::sync::atomic::AtomicBool::new(false),
         slow: Mutex::default(),
         again: std::sync::atomic::AtomicBool::new(false),
+        idle_told: std::sync::atomic::AtomicU64::new(0),
         cut_told: std::sync::atomic::AtomicBool::new(false),
         auto_check,
         auto_told: std::sync::atomic::AtomicBool::new(false),
@@ -4423,6 +4539,7 @@ pub fn tray_state(app: &AppHandle) -> menu::State {
                 online: l.and_then(|l| l.online),
                 away: l.is_some_and(|l| l.away),
                 via_relay: l.is_some_and(|l| l.away) || relayed.contains(&c.id),
+                far: l.and_then(|l| l.far.as_ref()).map(|f| (f.restart, f.update)).unwrap_or_default(),
                 profile: c.settings.profile.clone(),
                 custom: is_custom(c, pc.as_ref()),
                 can_wake: !c.wake.is_empty(),
@@ -4712,6 +4829,8 @@ pub fn run(args: Vec<String>) {
             desk::bar_button,
             desk::bar_closed,
             desk::bar_tell,
+            desk::idle_shown,
+            desk::session_stay,
             desk::bar_info,
             desk::bar_settings,
             desk::session_settings,
@@ -4726,8 +4845,19 @@ pub fn run(args: Vec<String>) {
             autotest::autotest_later,
             titles::titles_view,
             titles::titles_favourite,
+            computer::computer_rights,
+            computer::computer_call,
+            computer::recordings_here,
+            computer::recording_download,
+            computer::recording_stop,
+            computer::recording_open,
+            computer::station_check,
+            computer::wake_from,
+            computer::wake_choice,
+            computer::wake_choose,
             install_update,
             poll_now,
+            on_other_network,
             station_restart,
             station_update,
             stations::station_later,
@@ -4773,6 +4903,7 @@ pub fn run(args: Vec<String>) {
             lend::lend_wait,
             lend::lend_cancel,
             lend::lend_come_back,
+            lend::lend_still,
             lend::lend_connect,
             lend::lend_give_back,
             lend::lend_state,
@@ -4803,6 +4934,7 @@ pub fn run(args: Vec<String>) {
             playstation::ps_state,
             playstation::ps_search_now,
             playstation::ps_login,
+            playstation::ps_login_close,
             playstation::ps_account_manual,
             playstation::ps_account_rename,
             playstation::ps_account_remove,

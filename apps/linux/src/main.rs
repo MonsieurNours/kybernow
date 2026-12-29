@@ -8,6 +8,10 @@ mod app;
 mod autotest;
 mod country;
 mod crystal;
+mod crystal_lend;
+mod crystal_os;
+mod crystal_ps;
+mod crystal_steps;
 #[cfg(feature = "device")]
 mod device;
 mod displays;
@@ -29,6 +33,7 @@ mod splash;
 mod station_offer;
 mod synced;
 mod titles;
+mod tray;
 mod ui;
 mod video_rules;
 mod welcome;

@@ -7,5 +7,5 @@ APP="$HERE/../../KyberNow/Cristal"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 xcrun swiftc -Onone -swift-version 5 -target "$(uname -m)-apple-macos14.0" -module-name KyberKit -suppress-warnings -o "$WORK/clock" \
-    "$HERE/main.swift" "$HERE/stubs.swift" "$APP/HorlogeRegles.swift" "$APP/PremierRegles.swift"
+    "$HERE/main.swift" "$HERE/stubs.swift" "$APP/HorlogeRegles.swift" "$APP/PremierRegles.swift" "$APP/ParcoursRegles.swift"
 "$WORK/clock"

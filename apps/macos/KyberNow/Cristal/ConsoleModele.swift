@@ -65,7 +65,8 @@ final class ConsoleSheets: ObservableObject {
     func go(_ p: Pair, back: Bool = false) { (self.back, error) = (back, nil); if p == .code { code = "" }; pair = p }
     func take(_ a: PSNAccount) { account = a; go(.code) }
     /// Le choix du compte, ou celui de Sony quand il n'y en a pas d'autre.
-    func other() { go(free.isEmpty ? .sony : .which, back: true) }
+    /// Pas pendant l'envoi du code : la console répondrait pour un autre compte que celui affiché.
+    func other() { guard !busy else { return }; go(free.isEmpty ? .sony : .which, back: true) }
     func closePair() { turn += 1; (pair, web, busy) = (nil, false, false) }
 
     func openSony() { error = nil; web = true; if pair != .waiting { go(.waiting) } }
@@ -115,6 +116,8 @@ final class ConsoleSheets: ObservableObject {
             if case let .success(r) = result { done = store.paired(found, registered: r, account: account.id) }
             guard mine == turn else { return }
             busy = false
+            // Le compte associé, pas celui qu'on regarderait entre-temps.
+            self.account = account
             if let done { pairedID = done.id; app.selectedID = done.id; return go(.paired) }
             guard case let .failure(e) = result else { return }
             if e == .account { go(.refused) } else { error = Self.words(e) }

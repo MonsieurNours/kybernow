@@ -338,7 +338,14 @@ pub fn net() -> NetInfo {
             info.link_mbps = std::fs::read_to_string(path.join("speed")).ok().and_then(|s| s.trim().parse::<i64>().ok()).filter(|v| *v > 0).map(|v| v as u32);
         }
     }
+    info.address = address();
     info
+}
+
+/// L'adresse de l'appareil sur son réseau : celle d'où partirait un paquet, sans rien envoyer.
+fn address() -> String {
+    let s = std::net::UdpSocket::bind("0.0.0.0:0").and_then(|s| s.connect("192.0.2.1:9").and_then(|_| s.local_addr()));
+    s.map(|a| a.ip().to_string()).unwrap_or_default()
 }
 
 /// La bande du Wi-Fi en service (« 2,4 GHz », « 5 GHz », « 6 GHz »), lue par

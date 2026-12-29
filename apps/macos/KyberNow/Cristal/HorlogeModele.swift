@@ -9,7 +9,7 @@ private func t(_ key: String, _ values: [String: String] = [:]) -> String { Ecra
 extension ClockSign {
     @MainActor static func of(_ app: AppModel) -> ClockSign {
         let live = app.sessions.live
-        return of(recording: live.contains { !$0.isVisitor && $0.recordingShown?.active == true },
+        return of(attention: !ClockDesk.asks(app).isEmpty, recording: live.contains { !$0.isVisitor && $0.recordingShown?.active == true },
                   lent: live.contains(where: \.isBorrower) || app.store.lends.values.contains(where: \.isLent),
                   session: !live.isEmpty, update: UpdateChannels.shared.available != nil, online: app.store.hosts.map { app.store.status[$0.id]?.online })
     }
@@ -44,6 +44,12 @@ enum ClockDesk {
         }
     }
 
+    /// Un créneau suit son cours tout seul : ce n'est pas une demande.
+    static func asks(_ app: AppModel) -> [ClockAsk] {
+        ClockAsk.all(live: app.sessions.live.filter { !$0.isVisitor }.map { s in (s.host.id, s.share.requests.map(\.name), s.lend.requests.filter { !$0.slot }.map(\.name)) },
+                     lends: app.store.ordered.map { h in (h.id, app.store.lends[h.id]?.requests.filter { !$0.slot }.map(\.name) ?? []) })
+    }
+
     private static func root(_ app: AppModel) -> ClockFacts {
         let store = app.store, hosts = store.ordered, live = app.sessions.active.flatMap { $0.isLive ? $0 : nil } ?? app.sessions.live.first
         var f = ClockFacts(title: t("yourComputers"))
@@ -54,7 +60,13 @@ enum ClockDesk {
         } else if !online.isEmpty, online.allSatisfy({ $0 == false }) {
             (f.title, f.text) = (t("noComputerOnline"), t("checkYourNetworkOrWake"))
         } else { f.text = ClockWords.count(on: online.filter { $0 == true }.count, off: online.filter { $0 == false }.count) }
-        if let v = UpdateChannels.shared.available, v != dismissed, live == nil {
+        let asks = asks(app)
+        if let a = asks.first {
+            f.title = asks.count == 1 ? Ecran.system("status.aRequestIsWaitingFor") : asks.count == 2 ? Ecran.system("status.twoRequestsAreWaitingFor") : ShareText.requestCount(asks.count)
+            if live == nil { f.text = t("requestFrom", ["personne": a.person]) }
+            f.card = ClockCard(title: Ecran.system(a.borrows ? "notification.wantsToBorrowTheComputer" : "notification.asksToJoin", ["personne": a.person]), text: store.host(a.host)?.name ?? "",
+                               buttons: [ClockButton(title: t("show"), primary: live == nil, action: a.live ? .request(a.host, borrows: a.borrows) : .open)])
+        } else if let v = UpdateChannels.shared.available, v != dismissed, live == nil {
             f.card = ClockCard(title: t("kybernowLinkIsReady", ["version": v]), text: t("itInstallsInOneClick"),
                                buttons: [ClockButton(title: Ecran.system("notification.update"), primary: true, action: .checkForUpdates), ClockButton(title: Ecran.system("notification.later"), action: .later)])
         }
@@ -176,17 +188,26 @@ enum ClockDesk {
     }
 }
 
+extension ClockFacts {
+    /// Ce que visent les boutons du premier niveau, dans l'ordre.
+    var aims: [String] { [card?.title ?? ""] + computers.map { "\($0.id) \($0.button?.action.map { "\($0)" } ?? "")" } }
+}
+
 /// Le panneau, tenu à jour tant qu'il est ouvert.
 struct ClockPanelHost: View {
     @ObservedObject var app: AppModel
     @ObservedObject var window: ClockWindow
     @ObservedObject private var updates = UpdateChannels.shared
     @Environment(\.accessibilityReduceMotion) private var reduce
+    /// « Reprendre » devient « reprendre maintenant » au même endroit : un double clic ne doit pas couper l'ami.
+    @State private var gate = ListGate()
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { _ in
-            ClockPanel(facts: ClockDesk.facts(app, page: window.page), page: window.page, act: { a in window.act(a) }, play: { r in window.play(r) }, go: { p in withAnimation(reduce ? nil : .easeOut(duration: 0.18)) { window.page = p } })
+            let facts = ClockDesk.facts(app, page: window.page), aims = facts.aims
+            ClockPanel(facts: facts, page: window.page, act: { a in if window.page == .root { gate.run { window.act(a) } } else { window.act(a) } }, play: { r in window.play(r) }, go: { p in withAnimation(reduce ? nil : .easeOut(duration: 0.18)) { window.page = p } })
                 .id(window.page)
+                .onChange(of: aims, initial: true) { _, ids in if window.page == .root { gate.show(ids) } }
         }
         .knTheme(.spectre)
         .background { ClockGround() }

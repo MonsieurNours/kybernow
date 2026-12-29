@@ -14,6 +14,8 @@ mod autostart;
 mod awake;
 mod computer_api;
 mod consoles;
+mod cut;
+mod device_key;
 mod discovery;
 mod display;
 mod encoder;
@@ -682,6 +684,10 @@ pub struct Inner {
     pub rights: rights::Rights,
     /// Comptes KyberNow (docs/comptes.md) : liste locale, vérification des jetons.
     pub accounts: accounts::Accounts,
+    /// Les défis que les appareils signent à chaque appel (docs/droits.md).
+    pub challenges: device_key::Challenges,
+    /// Les coupures à redire à Kyber.
+    pub cuts: cut::Cuts,
     /// L'écran ouvert dans un navigateur, depuis le relais.
     pub screens: screen::Screens,
     /// La dernière partie de chaque ami (`lend-last.json`).
@@ -778,6 +784,8 @@ impl AppState {
             invites: invites::Invites::load(&data_dir),
             rights: rights::Rights::load(&data_dir),
             accounts: accounts::Accounts::load(&data_dir),
+            challenges: Default::default(),
+            cuts: Default::default(),
             screens: screen::Screens::load(&data_dir),
             last_played: lend_last::LastPlayed::load(&data_dir),
             lend_history: lend::History::load(&data_dir),
@@ -1191,6 +1199,8 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
         invites: invites::Invites::load(&data_dir),
         rights: rights::Rights::load(&data_dir),
         accounts: accounts::Accounts::load(&data_dir),
+        challenges: Default::default(),
+        cuts: Default::default(),
             screens: screen::Screens::load(&data_dir),
         last_played: lend_last::LastPlayed::load(&data_dir),
         lend_history: lend::History::load(&data_dir),

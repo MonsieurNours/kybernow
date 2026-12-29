@@ -18,23 +18,23 @@
     { ms: 1000 / 120, label: '120 Hz', up: false },
     { ms: 1000 / 60, label: '60 Hz', up: false },
   ]
-  /** Une étiquette seulement si elle a la place (38 px jusqu'à la suivante du même côté). */
-  const crowded = (i: number) => ticks.some((o, j) => j !== i && o.up === ticks[i].up && o.ms > ticks[i].ms && x(o.ms) - x(ticks[i].ms) < 38)
+  /** Une étiquette seulement si elle a la place (44 px jusqu'à la suivante du même côté). */
+  const crowded = (i: number) => ticks.some((o, j) => j !== i && o.up === ticks[i].up && o.ms > ticks[i].ms && x(o.ms) - x(ticks[i].ms) < 44)
 </script>
 
 <div class="ruler" bind:clientWidth={width} role="img" aria-label={t('web.stats.rulerAria', { ms: decimal(median) })}>
   {#if width}
     <span class="track"></span>
     {#if p95 !== null}
-      <span class="band" style="left: {x(median)}px; width: {Math.max(4, x(p95) - x(median))}px"></span>
+      <span class="band" style:left="{x(median)}px" style:width="{Math.max(4, x(p95) - x(median))}px"></span>
     {/if}
     {#each ticks as tick, i (tick.label)}
-      <span class="tick" style="left: {x(tick.ms)}px"></span>
+      <span class="tick" style:left="{x(tick.ms)}px"></span>
       {#if !crowded(i)}
-        <span class="mono label" class:up={tick.up} style="left: {x(tick.ms)}px">{tick.label}</span>
+        <span class="label" class:up={tick.up} style:left="{x(tick.ms)}px">{tick.label}</span>
       {/if}
     {/each}
-    <span class="median" style="left: {x(median)}px"></span>
+    <span class="median" style:left="{x(median)}px"></span>
   {/if}
 </div>
 
@@ -42,7 +42,7 @@
   .ruler {
     position: relative;
     height: 44px;
-    margin: 8px 0 2px;
+    margin: 12px 0 6px;
   }
 
   .ruler > span {
@@ -54,35 +54,35 @@
     right: 0;
     top: 16px;
     height: 2px;
-    background: rgb(255 255 255 / 0.16);
+    background: var(--kn-line-strong);
   }
 
   .band {
     top: 12px;
     height: 10px;
     border-radius: 3px;
-    background: rgb(154 140 255 / 0.2);
-    box-shadow: inset 0 0 0 1px rgb(154 140 255 / 0.5);
+    background: color-mix(in srgb, var(--kn-accent) 20%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kn-accent) 50%, transparent);
   }
 
   .tick {
     top: 8px;
     width: 1px;
     height: 18px;
-    background: rgb(138 153 163 / 0.7);
+    background: var(--kn-muted);
   }
 
   .label {
     top: 32px;
     translate: -50% 0;
-    font-size: 9px;
+    font-size: 11px;
     line-height: 1;
     white-space: nowrap;
-    color: var(--faint);
+    color: var(--kn-muted);
   }
 
   .label.up {
-    top: -7px;
+    top: -9px;
   }
 
   .median {
@@ -91,6 +91,6 @@
     height: 24px;
     translate: -1.5px 0;
     border-radius: 2px;
-    background: var(--signal);
+    background: var(--kn-accent);
   }
 </style>

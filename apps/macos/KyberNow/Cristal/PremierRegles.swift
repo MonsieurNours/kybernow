@@ -2,6 +2,7 @@
 // et la copie dans Applications. Essai : apps/macos/tests/clock.
 
 import AppKit
+import KyberKit
 
 @MainActor
 final class FirstRun: ObservableObject {
@@ -26,6 +27,9 @@ final class FirstRun: ObservableObject {
         url.path.hasPrefix("/Volumes/") && (try? url.resourceValues(forKeys: [.volumeIsReadOnlyKey]))?.volumeIsReadOnly == true || url.path.contains("/AppTranslocation/")
     }
 
+    /// Une app d'essai ne prend jamais la place de l'app de tous les jours : la copie ne se propose pas.
+    static func offersCopy(_ url: URL = Bundle.main.bundleURL, trial: Bool = AppSpace.isTrial) -> Bool { !trial && onDiskImage(url) }
+
     /// Faux : ce n'est pas un premier lancement.
     func begin(fresh: Bool, onDiskImage: Bool) -> Bool {
         if !fresh { announced() }
@@ -39,9 +43,18 @@ final class FirstRun: ObservableObject {
     /// Après « Pas maintenant » : la suite, si elle n'a pas été vue.
     func skipCopy() { page = searches ? nil : .network }
 
+    private var waiting: (() -> Void)?
+
+    /// Tout ce qui parle au réseau local à l'accueil : tout de suite, ou dès que la question est annoncée.
+    func whenAllowed(_ start: @escaping () -> Void) {
+        if searches { start() } else { waiting = start }
+    }
+
     private func announced() {
         searches = true
         if !demo { defaults.set(true, forKey: Self.key) }
+        waiting?()
+        waiting = nil
     }
 
     /// `denied` : ce que dit la recherche. Une réponse tarde : on avance, l'écran
@@ -65,6 +78,9 @@ final class FirstRun: ObservableObject {
 
     func finish() { page = nil }
 
+    /// Un lien passe devant : ces pages reviennent après lui, si rien n'a été ajouté.
+    func leave() { page = nil }
+
     #if DEBUG
     func pose(_ p: Page?) { page = p }
     #endif
@@ -80,16 +96,18 @@ extension FirstRun.Page {
 enum AppCopy {
     static func toApplications(from source: URL = Bundle.main.bundleURL, folder: URL = URL(fileURLWithPath: "/Applications"), opens: Bool = true, failed: @escaping (String) -> Void) {
         let target = folder.appendingPathComponent("KyberNow Link.app"), files = FileManager.default
+        let open = NSRunningApplication.runningApplications(withBundleIdentifier: Bundle(url: target)?.bundleIdentifier ?? "").contains { $0.bundleURL?.standardizedFileURL == target.standardizedFileURL }
         Task.detached {
             do {
+                guard !open else { throw Refusal.open }
+                if let v = newer(target, than: source) { throw Refusal.newer(v) }
+                guard replaces(source, target) else { throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: target.path]) }
                 // À côté d'abord : une copie interrompue ne laisse pas une app à moitié écrite.
                 let part = folder.appendingPathComponent(".KyberNow Link \(UUID().uuidString).app")
                 defer { try? files.removeItem(at: part) }
                 try files.copyItem(at: source, to: part)
                 if signed(part) { release(part) }
-                // Celle d'avant va à la Corbeille, jamais effacée.
-                if files.fileExists(atPath: target.path) { try files.trashItem(at: target, resultingItemURL: nil) }
-                try files.moveItem(at: part, to: target)
+                try swap(part, target)
                 await MainActor.run {
                     guard opens else { return }
                     let c = NSWorkspace.OpenConfiguration()
@@ -100,6 +118,48 @@ enum AppCopy {
                 }
             } catch { await MainActor.run { failed(error.localizedDescription) } }
         }
+    }
+
+    /// Pourquoi l'app d'Applications reste en place.
+    enum Refusal: LocalizedError {
+        case open, newer(String)
+        var errorDescription: String? {
+            switch self {
+            case .open: String(localized: "KyberNow Link est déjà ouverte depuis Applications. Quittez-la, puis recommencez.")
+            case let .newer(v): String(localized: "Applications contient déjà une version plus récente, la \(v). Ouvrez-la à la place de celle-ci.")
+            }
+        }
+    }
+
+    /// La version de `target` si elle dépasse celle de `source`.
+    nonisolated static func newer(_ target: URL, than source: URL) -> String? {
+        func read(_ u: URL, _ k: String) -> String { NSDictionary(contentsOf: u.appendingPathComponent("Contents/Info.plist"))?[k] as? String ?? "" }
+        for k in ["CFBundleShortVersionString", "CFBundleVersion"] {
+            switch read(target, k).compare(read(source, k), options: .numeric) {
+            case .orderedDescending: return read(target, "CFBundleShortVersionString")
+            case .orderedAscending: return nil
+            case .orderedSame: continue
+            }
+        }
+        return nil
+    }
+
+    /// Celle d'avant va à la Corbeille, jamais effacée ; si la nouvelle ne peut pas prendre sa place, elle y revient.
+    nonisolated static func swap(_ part: URL, _ target: URL, move: (URL, URL) throws -> Void = { try FileManager.default.moveItem(at: $0, to: $1) }) throws {
+        let files = FileManager.default
+        var old: NSURL?
+        if files.fileExists(atPath: target.path) { try files.trashItem(at: target, resultingItemURL: &old) }
+        do { try move(part, target) } catch {
+            if let old = old as URL? { try? files.moveItem(at: old, to: target) }
+            throw error
+        }
+    }
+
+    /// Seulement une app du même identifiant, jamais une app d'essai.
+    nonisolated static func replaces(_ source: URL, _ target: URL) -> Bool {
+        let mine = Bundle(url: source)?.bundleIdentifier
+        if mine?.hasSuffix(".essai") == true { return false }
+        return !FileManager.default.fileExists(atPath: target.path) || mine != nil && mine == Bundle(url: target)?.bundleIdentifier
     }
 
     /// La copie est entière, et signée.

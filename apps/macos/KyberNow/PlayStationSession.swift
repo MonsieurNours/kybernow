@@ -31,6 +31,8 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     private(set) lazy var steps = CrystalSteps(asleep == nil ? .console : .consoleAsleep, block: scene.block, reduced: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     /// Réveille la console et attend qu'elle réponde ; rend l'adresse à joindre, nil : pas de réponse.
     private let asleep: (() async -> String?)?
+    /// L'attente du réveil : finie avec la fenêtre.
+    private let waking = ConsoleWake()
     /// Le thème de l'accueil, repris par la connexion ; une dernière image derrière la stèle.
     private(set) var stageDark = true
     private(set) var stageHasPicture = false
@@ -212,9 +214,9 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         observe()
         guard let asleep else { return begin() }
         steps.at(.preparing)
-        Task {
-            guard let found = await asleep() else { return stateChanged(.ended(.unreachable)) }
-            guard !finished else { return }
+        waking.start(asleep) { [weak self] found in
+            guard let self, !finished else { return }
+            guard let found else { return stateChanged(.ended(.unreachable)) }
             address = found
             begin()
         }
@@ -270,7 +272,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
 
     /// L'image a duré : elle sera derrière la stèle, à l'accueil.
     private func keepPicture() {
-        guard revealed, let last = play?.snapshot() else { return }
+        guard revealed, AppModel.shared.playstation.keepsPicture(console.id), let last = play?.snapshot() else { return }
         AppModel.shared.store.imagery.saveLast(last, for: .console(console.id))
     }
 
@@ -700,6 +702,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     func close() {
         guard !finished else { return }
         finished = true
+        waking.stop()
         keepPicture()
         steps.stop()
         openBar?.cancel()

@@ -143,6 +143,20 @@ pub async fn start(cfg: Config) -> Result<Relay> {
         }));
     }
     {
+        // Un droit, un compte ou une session web qui change : les Stations concernées redemandent aussitôt
+        // si leurs sessions d'écran valent encore.
+        let hub = hub.clone();
+        tasks.push(tokio::spawn(async move {
+            let mut tick = tokio::time::interval(Duration::from_secs(1));
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                tick.tick().await;
+                let Some(accounts) = hub.accounts.clone() else { return };
+                let _ = tokio::task::spawn_blocking(move || accounts.screens_watch()).await;
+            }
+        }));
+    }
+    {
         // Les clients d'une Station sans flux ni connexion : renvoyés.
         let hub = hub.clone();
         tasks.push(tokio::spawn(async move {

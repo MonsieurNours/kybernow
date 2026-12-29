@@ -893,7 +893,7 @@ let friends: Friend[] =
 const emitFriends = () => emit('lend-friends', structuredClone(friends))
 // L'hôte : Bureau-Salon prêté à Léa (`?pret=prete`, `?pret=reprise`).
 if (lendFlag === 'prete' || lendFlag === 'reprise') {
-  const lent: HomeLend = { state: 'lent', name: 'Léa', until: now + 80 * 60, notice_at: lendFlag === 'reprise' ? now + 102 : null, notice: lendFlag === 'reprise' ? 'taken_back' : null }
+  const lent: HomeLend = { state: 'lent', name: 'Léa', since: now - 40 * 60, connected: true, until: now + 80 * 60, notice_at: lendFlag === 'reprise' ? now + 102 : null, notice: lendFlag === 'reprise' ? 'taken_back' : null }
   ;(computers[0] as Computer).lend = lent
 }
 /** Le prêt de l'hôte dans la barre (`/bar.html?pret=…`). */
@@ -1058,6 +1058,7 @@ const commands: Record<string, (a: Record<string, unknown>) => unknown> = {
     console.info(`lend_cancel : la demande n°${a.wait} est retirée chez l'hôte`)
     return null
   },
+  lend_still: async () => true,
   lend_come_back: async () => {
     await sleep(1500)
     return loanReady()
@@ -1879,6 +1880,7 @@ const psCommands: Record<string, (a: Record<string, unknown>) => unknown> = {
     return psState()
   },
   // La fenêtre de Sony : le compte est lu au bout de 1,5 s.
+  ps_login_close: () => null,
   ps_login: async () => {
     await sleep(1500)
     const account: PsAccount = { id: `acc-${++psAccountSeq}`, name: t('mock.ps_new_account'), consoles: 0 }
@@ -2277,7 +2279,7 @@ export function mockTauri() {
           }
           // `?auto=reseau` : profil Auto sur un autre réseau que celui du test, son bandeau discret.
           if (host && autoFlag === 'reseau') {
-            setTimeout(() => cb({ payload: { ...shown, label: 'Auto · HEVC 4:4:4', profile: 'auto', pinned: true, notice: t('autotest.adaptive_help'), notice_kind: 'auto_network' } }), 2000)
+            setTimeout(() => cb({ payload: { ...shown, label: 'Auto · HEVC 4:4:4', profile: 'auto', pinned: true, notice: t('autotest.retry'), notice_kind: 'auto_network' } }), 2000)
           }
           // `?pyrowave=sature` : le réseau sature depuis 5 s, le même bandeau titré « Le réseau sature ».
           if (host && pyroFlag === 'sature' && !relayJoined) {

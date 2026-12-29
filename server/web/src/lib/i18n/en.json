@@ -138,7 +138,10 @@
       "less": "Fewer settings",
       "softwareText": "The processor does the work: more delay, and the device runs hotter.",
       "camera": "Camera to the computer",
-      "onMac": "{browser} on this Mac"
+      "onMac": "{browser} on this Mac",
+      "cannotRead": "This browser can’t read this format.",
+      "newerStation": "Needs a newer Station: update it in Admin.",
+      "shortcutsHint": "{keys}: all shortcuts"
     },
     "requests": {
       "one": "{n} device is asking for access",
@@ -180,14 +183,11 @@
   },
   "session": {
     "idle": {
-      "title": "Are you still there?",
       "away": "{computer}: are you still there?",
       "host": "Nothing has moved for {minutes} minutes. With no answer, the session closes; your windows stay open.",
       "guest": "Nothing has moved for {minutes} minutes. With no answer, you leave the share.",
       "borrower": "Nothing has moved for {minutes} minutes. With no answer, the computer goes back to {host}.",
       "recording": "Nothing has moved for {minutes} minutes. The session stays open while the computer is recording, and closes afterwards.",
-      "stay": "Stay",
-      "left": "{time} left",
       "comeBack": "Come back",
       "ended": {
         "host": "Session closed after {minutes} minutes without activity.",
@@ -228,75 +228,8 @@
       "cancel": "Cancel",
       "failed": "The connection failed"
     },
-    "sound": {
-      "tap": "Tap for sound",
-      "click": "Click for sound",
-      "mute": "Mute",
-      "unmute": "Unmute",
-      "stereo": "Stereo",
-      "off": "Sound off"
-    },
     "gamepads": {
       "unavailable": "Controllers unavailable on this computer."
-    },
-    "mouse": {
-      "auto": "Auto",
-      "game": "Game mouse",
-      "desktop": "Desktop mouse",
-      "hint": "Mouse: Auto switches to the game mouse when a game is full screen on the computer ({shortcut} switches)",
-      "name": "Mouse"
-    },
-    "bar": {
-      "show": "Show the session bar",
-      "hide": "Close the session bar",
-      "keys": "Keys",
-      "fullscreen": "Full screen",
-      "quit": "Disconnect",
-      "relay": "Via the relay",
-      "showHint": "Session bar: Ctrl + Alt + Shift",
-      "floating": "Session menu (drag to move)",
-      "toolbar": "Session bar",
-      "fps": "{fps} fps",
-      "statsHint": "Statistics ({shortcut})",
-      "profileHint": "Profile: Game, Desktop or Max",
-      "fullscreenHint": "Full screen ({shortcut})",
-      "quitHint": "Disconnect ({shortcut})",
-      "more": "More",
-      "moreHint": "More controls",
-      "clipboard": "Clipboard",
-      "clipboardOn": "Clipboard shared with the computer (text)",
-      "clipboardOff": "Clipboard not shared (Settings)"
-    },
-    "keys": {
-      "title": "Keys",
-      "cad": "Ctrl + Alt + Del",
-      "cadSub": "lock, switch user",
-      "win": "⊞ key alone",
-      "winSub": "Start menu",
-      "altTab": "Alt + Tab",
-      "altTabSub": "switch apps",
-      "print": "Print Screen",
-      "printSub": "screenshot",
-      "desktop": "⊞ + D",
-      "desktopSub": "desktop",
-      "lock": "⊞ + L",
-      "lockSub": "lock",
-      "close": "Alt + F4",
-      "closeSub": "close the window",
-      "taskManager": "Task Manager",
-      "taskManagerSub": "Ctrl + Shift + Esc",
-      "f11": "F11",
-      "f11Sub": "full screen",
-      "macSwitch": "⌘ ⇥",
-      "macSwitchSub": "switch app",
-      "macSpotlight": "⌘ Space",
-      "macSpotlightSub": "Spotlight",
-      "macLock": "⌃ ⌘ Q",
-      "macLockSub": "lock",
-      "macScreenshot": "⇧ ⌘ 5",
-      "macScreenshotSub": "screenshot",
-      "macForceQuit": "⌥ ⌘ Esc",
-      "macForceQuitSub": "force quit"
     },
     "stats": {
       "title": "Statistics",
@@ -342,21 +275,9 @@
       "sound": "Sound"
     },
     "touch": {
-      "modes": "Touch",
-      "trackpad": "Trackpad",
-      "direct": "Direct touch",
-      "keyboard": "Keyboard",
-      "hideBar": "Hide the bar",
-      "openKeyboard": "Open the keyboard",
-      "letters": "Full keyboard",
-      "enter": "Enter",
       "specialKeys": "Special keys",
-      "cad": "Ctrl+Alt+Del",
-      "closeKeyboard": "Close the keyboard",
-      "gestures": "Gestures",
       "guideTrackpad": "Slide to move the pointer, tap to click, tap with two fingers to right-click. Slide with two fingers to scroll.",
-      "guideDirect": "Tap to click where your finger is, touch and hold to right-click. Slide with two fingers to scroll.",
-      "gotIt": "Got it"
+      "guideDirect": "Tap to click where your finger is, touch and hold to right-click. Slide with two fingers to scroll."
     },
     "textInput": "Typing to the computer",
     "pyrowave": {
@@ -365,13 +286,10 @@
       "titleRelay": "PyroWave away from home",
       "textRelay": "The picture may stutter.",
       "switch": "Switch to {format}",
-      "close": "Close",
       "switched": "Picture restarted in {format} for this session.",
       "lowered": "Resolution lowered to {width} × {height} to fit in {mbps} Mbit/s.",
-      "lost": "Lost frames",
       "decode": "PyroWave decoding"
-    },
-    "shortcut": "Ctrl + Alt + Shift + {key}"
+    }
   },
   "web": {
     "app": {
@@ -476,8 +394,18 @@
       "pyrowaveWarnNetwork": "This browser can't tell whether you're connected by cable. Without an Ethernet cable, PyroWave may stutter: it needs about 300 Mbit/s at 1080p. Keep “Auto” if you're not sure.",
       "pyrowaveWarnRelay": "Away from home, PyroWave goes through the relay and your internet connection: the picture may stutter. Keep “Auto” if you're not sure.",
       "pyrowave444": "With PyroWave, almost free: only the bitrate goes up.",
-      "pyrowaveStation": "{name} doesn't offer PyroWave.",
-      "pyrowaveBrowser": "This browser can't decode PyroWave.",
+      "pyrowaveNo": {
+        "station": "{name} doesn't offer PyroWave.",
+        "off": "PyroWave is turned off on {name}: Admin, Troubleshooting, “Advanced settings”.",
+        "card": "{name}'s graphics card isn't suitable for PyroWave.",
+        "tool": "{name} couldn't check its graphics card for PyroWave. Reinstall or update its Station.",
+        "probing": "Checking PyroWave in this browser…",
+        "file": "The PyroWave decoder didn't load. Reload the page.",
+        "browser": "This browser can't decode PyroWave.",
+        "webgpu": "PyroWave needs WebGPU: this browser doesn't have it, or has it turned off. Try an up-to-date Chrome or Edge.",
+        "adapter": "This browser can't use the graphics card, which PyroWave needs. Check that hardware acceleration is on.",
+        "engine": "Update the Station to read PyroWave in a browser."
+      },
       "pyrowaveLowered": "Resolution lowered to {width} × {height} to fit in {mbps} Mbit/s.",
       "journal": "Download the log",
       "journalHelp": "If the app closes or a session cuts out, this text file tells what happened. Attach it to your message: you choose who to send it to."
@@ -960,6 +888,7 @@
     }
   },
   "imageSound": {
+    "pyrowaveTool": "The Station couldn't check the graphics card: reinstall or update it. HEVC and H.264 work normally.",
     "micro": {
       "missing": "The virtual microphone isn't there: reinstall or update the Station.",
       "unsupported": "This Station can't receive the microphone: update it.",
@@ -1073,13 +1002,9 @@
     "off": "Sharing is turned off on this computer (Admin › Access).",
     "inSession": "{name} is in a session: share from that device.",
     "titleLocal": "Sharing display {n}",
-    "titleHost": "Share {name}",
     "openedBy": "Opened from {name}'s session.",
     "watchFor": "Opened for {name}, who is watching with their account.",
     "codeLabel": "Code",
-    "codeAria": "Code {digits}",
-    "copy": "Copy link",
-    "copied": "Link copied.",
     "copyFailed": "Could not copy: select the link by hand.",
     "qrLabel": "QR code for the share",
     "help": "On the same network: “Join with a code” in KyberNow Link, or this link in a browser.",
@@ -1087,14 +1012,12 @@
     "relayPreparing": "Getting the away-from-home link ready…",
     "relayUnreachable": "Not reachable away from home yet.",
     "people": "Guests",
-    "participants": "Participants",
     "nobody": "Nobody yet.",
     "requests": "Requests",
     "asks": "{name} wants to join",
     "away": "away from home",
     "accept": "Accept",
     "refuse": "Decline",
-    "host": "{name} · Host",
     "role": {
       "spectator": "{name} · Spectator",
       "player": "{name} · Player",
@@ -1135,7 +1058,6 @@
       "web": "Browser"
     },
     "bar": {
-      "share": "Share",
       "tooOld": "Sharing needs KyberNow Station 0.8.0 or later."
     },
     "join": {
@@ -1171,9 +1093,6 @@
     },
     "guest": {
       "on": "Guest on {name}",
-      "spectator": "Spectator",
-      "player": "Player",
-      "leave": "Leave",
       "canPlay": "You can play with a controller.",
       "lostPads": "The controllers were taken back.",
       "gotKbm": "You have the keyboard and mouse.",
@@ -1185,13 +1104,10 @@
       "noImage": "{host} is sending the picture, but it does not reach this browser. Try Chrome or Edge.",
       "decode": "This browser cannot decode {host}'s picture.",
       "lightened": "Picture lightened to keep up.",
-      "noMoreImage": "The computer can't make another picture: you get {quality}.",
-      "leaveHint": "Leave ({shortcut})"
+      "noMoreImage": "The computer can't make another picture: you get {quality}."
     }
   },
   "lend": {
-    "open": "Lend the computer…",
-    "title": "Lend {name}",
     "startHelp": "Hand the computer to a friend while you're not using it: a code for one session, with its link and QR code.",
     "duration": {
       "label": "Duration",
@@ -1208,7 +1124,6 @@
     "create": "Create a code",
     "once": "For one session, valid for 24 h.",
     "help": "Your friend enters this code with “Join with a code” in KyberNow Link, or opens this link in a browser.",
-    "closesSession": "Your session will close when your friend arrives.",
     "cancelCode": "Cancel code",
     "warning": "Your friend plays in your Windows session. They see neither your desktop nor your windows, but a game can read your files: lend to friends you trust.",
     "off": "Lending is off in Admin (“Lending” page).",
@@ -1281,9 +1196,7 @@
     "bar": {
       "lentBy": "Lent by {host}",
       "left": "{time} left",
-      "untilTaken": "Until {host} takes it back",
-      "giveBack": "Give back the computer",
-      "confirm": "Give the computer back to {host}?"
+      "untilTaken": "Until {host} takes it back"
     },
     "notice": {
       "takenBack": "{host} is taking back the computer in 2 min: save your game.",
@@ -1400,12 +1313,6 @@
     }
   },
   "macos": {
-    "session": {
-      "keys": {
-        "win": "⌘ key alone",
-        "winSub": "Command"
-      }
-    },
     "web": {
       "keys": {
         "start": "Command key"
@@ -1514,11 +1421,6 @@
     }
   },
   "linux": {
-    "session": {
-      "keys": {
-        "winSub": "Activities"
-      }
-    },
     "devices": {
       "card": {
         "launchText": "An app opens on the computer as soon as the virtual display is ready, in your session. If it's already open, it stays as it is."
@@ -1598,14 +1500,9 @@
     }
   },
   "recording": {
-    "record": "Record",
     "pill": "Recording · {time}",
-    "record_tooltip": "Record the session on the computer ({shortcut})",
-    "stop_tooltip": "Stop recording ({shortcut})",
-    "stop": "Stop recording",
     "started": "Recording started on the computer.",
     "saved": "Recording saved: find it in Admin › Troubleshooting › Recordings.",
-    "guest_pill": "Recording",
     "guest_notice": "{name} is recording the session.",
     "guest_stopped": "Recording stopped.",
     "disabled": "Recording is turned off on this computer (Admin › Troubleshooting › Recordings).",

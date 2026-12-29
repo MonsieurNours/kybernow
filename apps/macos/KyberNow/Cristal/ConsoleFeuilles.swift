@@ -170,7 +170,7 @@ private struct PairPage: View {
                 Spacer(minLength: 0)
                 foot {
                     KNButton(gm(model.busy ? "pairing.pairing" : "pairing.pair2"), kind: .primary) { model.associate() }.disabled(model.digits.count < 8 || model.busy).keyboardShortcut(.defaultAction)
-                    KNButton(gm("common.back")) { model.other() }
+                    KNButton(gm("common.back")) { model.other() }.disabled(model.busy)
                 }
             case .refused:
                 KNText(gm("pairing.account", ["c": account]), .custom(15, weight: 550), color: kn.muted, maxLines: 1)

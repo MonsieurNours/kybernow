@@ -5,7 +5,7 @@
 
 import { PyroWaveDecoder, PyroWaveGPU } from './decoder'
 
-export type ProbeFailure = 'webgpu' | 'adapter' | 'decode'
+export type ProbeFailure = 'webgpu' | 'adapter' | 'decode' | 'file'
 
 export interface ProbeResult {
   ok: boolean

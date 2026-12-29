@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import StatusIcon from '../lib/StatusIcon.svelte'
-  import Switch from '$appui/lib/Switch.svelte'
+  import Switch from '../lib/Switch.svelte'
   import { t } from '../lib/i18n/index.svelte'
   import { afterWelcome, app, rerunChecks } from '../lib/state.svelte'
 

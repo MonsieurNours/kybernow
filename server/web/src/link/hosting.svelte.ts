@@ -29,12 +29,6 @@ export class Hosting {
   readonly guestCount = $derived(joinedGuests(this.share).length)
   /** Demandes venues par le relais : leur pastille « 1 demande », à côté de celle des invités. */
   readonly requestCount = $derived(shareRequests(this.share).length)
-  /** « Partager », avec ses pastilles, pour les lecteurs d'écran. */
-  readonly shareAria = $derived(
-    [t('share.bar.share'), this.guestCount ? tn('share.guests', this.guestCount) : '', this.requestCount ? tn('share.requestCount', this.requestCount) : ''].filter(Boolean).join(' · '),
-  )
-  readonly lendRequests = $derived(this.lend?.requests ?? [])
-  readonly lendAria = $derived([t('lend.open'), this.lendRequests.length ? tn('share.requestCount', this.lendRequests.length) : ''].filter(Boolean).join(' · '))
 
   constructor(s: LiveSession) {
     this.s = s

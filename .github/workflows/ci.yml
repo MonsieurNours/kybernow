@@ -184,6 +184,9 @@ jobs:
         run: apps/macos/tests/lend/run.sh
       - name: Essai d'apps/macos/tests/clock
         run: apps/macos/tests/clock/run.sh
+      # Consoles PlayStation : reprendre la partie, dernière image, réveil abandonné.
+      - name: Essai d'apps/macos/tests/consoles
+        run: apps/macos/tests/consoles/run.sh
 
   tvos:
     name: App Apple TV (simulateur)

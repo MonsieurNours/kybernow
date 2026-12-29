@@ -25,7 +25,7 @@ use std::sync::{Arc, Mutex, RwLock, Weak};
 use anyhow::{Context, Result};
 use kybernow_tunnel::access::{KeySet, Signer};
 use kybernow_tunnel::id::base32_lower;
-use kybernow_tunnel::msg::{AttachOwner, Attached, Msg};
+use kybernow_tunnel::msg::{AttachOwner, Attached, Msg, ScreenStatus};
 use rusqlite::{OptionalExtension, params};
 use serde_json::json;
 
@@ -104,6 +104,11 @@ pub trait StationLink: Send + Sync {
     /// `https://<id>.<tls_zone>` quand la Station est connectée et tient son certificat de bout en
     /// bout (docs/relais.md, « Navigateur chiffré de bout en bout ») ; `None` sinon.
     fn tls_origin(&self, _station: &str) -> Option<String> {
+        None
+    }
+    /// Ce que la Station connectée dit de son écran dans un navigateur (docs/ouvrir-dans-le-navigateur.md) ;
+    /// `None` : absente, ou d'avant.
+    fn screen(&self, _station: &str) -> Option<ScreenStatus> {
         None
     }
 }
@@ -221,6 +226,11 @@ impl Stations {
     /// `https://<id>.<tls_zone>` quand la Station tient son certificat de bout en bout.
     pub fn tls_origin(&self, station: &str) -> Option<String> {
         self.link().and_then(|l| l.tls_origin(station))
+    }
+
+    /// Ce que la Station connectée dit de son écran.
+    pub fn screen(&self, station: &str) -> Option<ScreenStatus> {
+        self.link().and_then(|l| l.screen(station))
     }
 
     /// Un nouveau code pour cette Station (le précédent ne vaut plus).

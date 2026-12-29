@@ -14,6 +14,8 @@
     "bad_address": "invalid address",
     "no_port": "the link has no port",
     "password_store": "the password could not be saved in the Windows Credential Manager",
+    "not_a_video": "This file isn't a video: it wasn't kept.",
+    "too_many_requests": "Too many requests in a short time. Try again in a minute.",
     "unknown_computer": "unknown computer",
     "session_already_open": "a session is already open",
     "four_at_most": "Four computers at most at the same time.",
@@ -28,7 +30,8 @@
     "share_code": "The code has six digits.",
     "unknown_quality": "unknown picture quality",
     "lend_link": "This invitation link can't be read.",
-    "lend_password": "Enter your password to borrow."
+    "lend_password": "Enter your password to borrow.",
+    "lend_changed": "This link no longer matches {host}'s computer as you know it. Remove it, then add it again."
   },
   "notify": {
     "cut_title": "The connection to {name} dropped",
@@ -161,7 +164,8 @@
   "lend": {
     "computer_of": "{host}'s computer",
     "notice_request": "{name} wants to borrow the computer.",
-    "come_back": "You can come back for 15 min."
+    "come_back": "You can come back for 15 min.",
+    "lent_to": "Lent to {name}"
   },
   "ps": {
     "sign_in_title": "Sign in to PlayStation Network",

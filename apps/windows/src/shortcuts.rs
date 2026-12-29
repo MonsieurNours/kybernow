@@ -114,7 +114,7 @@ mod tests {
         assert_eq!(ids(&s), ["keyboard", "immersive"]);
         assert_eq!(s["sections"][0]["rows"][0]["keys"], "Ctrl+Alt+Maj+/");
         let keys: Vec<&str> = s["sections"][0]["rows"].as_array().unwrap().iter().map(|r| r["keys"].as_str().unwrap()).collect();
-        assert_eq!(keys, ["Ctrl+Alt+Maj+/", "Ctrl+Alt+Maj+C", "Ctrl+Alt+Maj+D", "Ctrl+Alt+Maj+F", "Ctrl+Alt+Maj+M", "Ctrl+Alt+Maj+O", "Ctrl+Alt+Maj+P", "Ctrl+Alt+Maj+R", "Ctrl+Alt+Maj+S", "Ctrl+Alt+Maj+V"]);
+        assert_eq!(keys, ["Ctrl+Alt+Maj+/", "Ctrl+Alt+Maj+B", "Ctrl+Alt+Maj+C", "Ctrl+Alt+Maj+D", "Ctrl+Alt+Maj+F", "Ctrl+Alt+Maj+M", "Ctrl+Alt+Maj+O", "Ctrl+Alt+Maj+P", "Ctrl+Alt+Maj+R", "Ctrl+Alt+Maj+S", "Ctrl+Alt+Maj+V"]);
         assert_eq!(s["sections"][1]["note"], "Jamais\u{202F}: les raccourcis du système restent à cet appareil.");
         // Une partie PlayStation : sa rubrique seule.
         assert_eq!(ids(&sheet(&session_context(true, false, Some("always")))), ["playstation"]);

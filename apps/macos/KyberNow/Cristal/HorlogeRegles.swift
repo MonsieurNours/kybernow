@@ -15,6 +15,23 @@ enum ClockSign: String, CaseIterable {
     }
 }
 
+/// Quelqu'un attend une réponse : il demande à rejoindre, ou à emprunter l'ordinateur.
+struct ClockAsk: Equatable {
+    let host: UUID, person: String, borrows: Bool, live: Bool
+
+    /// Les demandes des sessions ouvertes, puis celles des ordinateurs sans session.
+    static func all(live: [(host: UUID, joins: [String], borrows: [String])], lends: [(host: UUID, borrows: [String])]) -> [ClockAsk] {
+        live.flatMap { s in s.joins.map { ClockAsk(host: s.host, person: $0, borrows: false, live: true) } + s.borrows.map { ClockAsk(host: s.host, person: $0, borrows: true, live: true) } }
+            + lends.filter { l in !live.contains { $0.host == l.host } }.flatMap { l in l.borrows.map { ClockAsk(host: l.host, person: $0, borrows: true, live: false) } }
+    }
+}
+
+/// « Se déconnecter », « Rendre l'ordinateur », depuis l'icône : la même commande.
+enum ClockLeave {
+    case giveBack, end, dismiss
+    static func of(live: Bool, borrower: Bool) -> ClockLeave { !live ? .dismiss : borrower ? .giveBack : .end }
+}
+
 enum ClockPlace {
     /// Sous l'icône, centré, jamais hors de l'écran.
     static func frame(size: CGSize, anchor: CGRect, area: CGRect) -> CGRect {
