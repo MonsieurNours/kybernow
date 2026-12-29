@@ -60,6 +60,9 @@ final class TitleStore: ObservableObject {
     struct Planned: Equatable {
         let host: UUID
         let title: GameTitle
+        var since = Date()
+        /// Au-delà, il ne s'ouvre plus tout seul.
+        var late: Bool { Date().timeIntervalSince(since) > 120 }
     }
 
     @Published private(set) var shelves: [UUID: Shelf] = [:]

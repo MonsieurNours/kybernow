@@ -233,17 +233,26 @@ struct RemotePicture: View {
     let url: URL?
     /// Ternie : part de gris, clarté.
     var dim: (gray: CGFloat, brightness: CGFloat)?
+    @State private var read: (url: URL, image: CGImage)?
     var body: some View {
-        if let cg = Self.read(url) { Image(decorative: dim.map { KNPicture.dimmed(cg, gray: $0.gray, brightness: $0.brightness) } ?? cg, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill) } else { KN.color(0x10151C) }
+        let shown = url.flatMap { u in Self.cache.object(forKey: u as NSURL) ?? (read?.url == u ? read?.image : nil) }
+        ZStack {
+            if let cg = shown { Image(decorative: dim.map { KNPicture.dimmed(cg, gray: $0.gray, brightness: $0.brightness) } ?? cg, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill) } else { KN.color(0x10151C) }
+        }
+        .task(id: url) {
+            guard let url, Self.cache.object(forKey: url as NSURL) == nil, let i = await Self.load(url) else { return }
+            Self.cache.setObject(i, forKey: url as NSURL)
+            read = (url, i)
+        }
     }
 
     private static let cache = NSCache<NSURL, CGImage>()
-    private static func read(_ url: URL?) -> CGImage? {
-        guard let url else { return nil }
-        if let i = cache.object(forKey: url as NSURL) { return i }
-        guard let s = CGImageSourceCreateWithURL(url as CFURL, nil), let i = CGImageSourceCreateImageAtIndex(s, 0, nil) else { return nil }
-        cache.setObject(i, forKey: url as NSURL)
-        return i
+    /// Lue et décodée hors du fil de l'interface : la rangée glisse sans à-coup.
+    private static func load(_ url: URL) async -> CGImage? {
+        await Task.detached(priority: .userInitiated) {
+            guard let s = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+            return CGImageSourceCreateImageAtIndex(s, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+        }.value
     }
 }
 

@@ -24,6 +24,7 @@ final class StageDirector: ObservableObject {
     private var page: CrystalBlock.Place?
     private var holder: UUID?
     private var left: (() -> Void)?
+    private var exits = 0
 
     init() {
         driver = BlockDriver()
@@ -88,7 +89,12 @@ final class StageDirector: ObservableObject {
             self.driver.block.close(to: self.home)
         }
         // Une vue cachée ne joue pas ses animations : la fin ne l'attend pas plus de 1,5 s.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.back() }
+        exits += 1
+        let mine = exits
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            // Une autre session a pu commencer entre-temps : ce délai n'est pas le sien.
+            if let self, self.exits == mine, self.left != nil { self.back() }
+        }
     }
 
     /// Annulée ou échouée avant l'image : le trait s'éteint, l'accueil revient.

@@ -171,26 +171,33 @@ extension AppModel {
     /// Un titre choisi : la session s'ouvre et il se lance. Ordinateur éteint :
     /// réveillé d'abord, le titre gardé jusqu'à sa réponse.
     func open(_ title: GameTitle, on id: UUID) {
-        guard session == nil, consoleSession == nil, let host = store.host(id), titles.opens(id) else { return }
+        guard session == nil, consoleSession == nil, let host = store.host(id), titles.opens(id), store.lends[id]?.isLent != true else { return }
         panel = nil
         guard store.status[id]?.online == false else {
             titles.planned = nil
             connect(id, title: title)
             return
         }
-        titles.planned = .init(host: id, title: title)
+        let planned = TitleStore.Planned(host: id, title: title)
+        titles.planned = planned
+        // Deux minutes, pas plus : une session ne s'ouvre jamais seule longtemps après.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(121))
+            if self?.titles.planned == planned { self?.titles.planned = nil }
+        }
         if store.canWake(host) { store.wake(host) } else { Task { await retry(host) } }
     }
 
     /// L'ordinateur attendu répond, ou ne répondra pas.
     func plannedTitle() {
         guard let p = titles.planned else { return }
+        if p.late { titles.planned = nil; return }
         if store.status[p.host]?.online == true {
             titles.planned = nil
             // Le temps de lire « en ligne », comme dans la maquette.
             Task {
                 try? await Task.sleep(for: .milliseconds(900))
-                guard selected == p.host, UIApplication.shared.applicationState == .active else { return }
+                guard selected == p.host, titles.planned == nil, UIApplication.shared.applicationState == .active else { return }
                 connect(p.host, title: p.title)
             }
         } else if !store.waking.contains(p.host), store.host(p.host).map(store.canWake) == true {

@@ -243,7 +243,13 @@ extension HomeHero {
         } else if case let .status(st) = s, let slot = st.slot.flatMap(LendText.slot) {
             detail = .line(slot)
         }
-        let remove = HomeAction(id: "remove", title: LendText.removeComputer) { app.removeBorrowed(c) }
+        let remove = HomeAction(id: "remove", title: LendText.removeComputer) {
+            #if os(iOS)
+            app.removing = .borrowed(c)
+            #else
+            app.removeBorrowed(c)
+            #endif
+        }
         if let session = app.sessions.all.first(where: { $0.borrowSource?.computer == c.id }) {
             actions = [HomeAction(id: "show", title: Ecran.link("home.showSession"), kind: .primary) { session.bringToFront() }, remove]
         } else if s == .offline || s == .checking && app.borrowed.password(for: c) != nil {

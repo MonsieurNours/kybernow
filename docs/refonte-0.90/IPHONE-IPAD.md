@@ -60,6 +60,7 @@ Les pièces de l'accueil et de la connexion du Mac (`apps/macos/KyberNow/Cristal
 | Partager, prêter, enregistrer | « Partager », trois onglets |
 | Clavier, touches de l'ordinateur, manette à l'écran | la poignée ouvre le clavier ou referme la manette ; le reste dans « Commandes » |
 | Avis en capsules | un seul à la fois, en haut de l'image |
+| Clavier de chiffres d'iOS sur un code PIN | un pavé dessiné par l'app : chiffres, Effacer, Valider, « Clavier complet » |
 | *Nouveau* : « Vous êtes toujours là ? » | l'avis des sessions oubliées. L'app en arrière-plan, rien ne peut prévenir : la session n'est pas fermée |
 | Glisser du bord haut, trois doigts, L1 + R1 + Start + Select, ⌃⌥⌘ | inchangés : ils ouvrent le tiroir |
 
