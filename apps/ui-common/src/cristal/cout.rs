@@ -319,6 +319,129 @@ pub fn report(n: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cristal::{Html, Styler, couches, galerie, mise, peint};
+
+    /// Un écran de 240 × 160 mené d'un gabarit à l'autre par petits pas, au moins une fois en mouvement, puis comparé au
+    /// dernier dessiné d'un coup, sans rien d'avant : ni styles, ni places, ni couches, ni calculs gardés.
+    fn stepped(what: &str, css: &str, bodies: &[&str], turn: impl Fn(&mut Window, usize, f64)) {
+        let css = format!("html,body{{margin:0;padding:0;display:block}}body{{background:#123;color:#fff;font:16px sans-serif}}{css}");
+        let screen = Screen { w: 240.0, h: 160.0, k: 1.0, reduced: false };
+        let html = |b: &str| Html(format!("<html><body>{b}</body></html>"));
+        galerie::set_loader(|n| n.starts_with('i').then(|| cover(5, 200, 300)));
+        let mut w = Window::new(&css, screen);
+        w.keep_moving = true;
+        let mut now = 0.0;
+        let mut moved = 0;
+        for (i, b) in bodies.iter().enumerate() {
+            let h = html(&b.replace("MAINTENANT", &now.to_string()));
+            for n in 0.. {
+                w.lay(&h, now);
+                if n == 0 { turn(&mut w, i, now); w.lay(&h, now) }
+                w.paint(now);
+                moved += w.moving() as usize;
+                now += 1000.0 / 60.0;
+                assert!(n < 200, "{what} : ne s'arrête pas");
+                if !w.moving() { break }
+            }
+            assert_eq!(w.apart(), 0, "{what} : après l'étape {i}, l'écran n'est plus celui de sa scène");
+        }
+        assert!(moved > 4, "{what} : rien n'a bougé");
+        let (last, from) = (bodies.last().unwrap().replace("MAINTENANT", "0"), w.scrolled(w.find(".z").min(w.dom.nodes.len() - 1)));
+        let (css, name, seen) = (css.clone(), what.to_string(), w.surface.pix.data().to_vec());
+        std::thread::spawn(move || {
+            galerie::set_loader(|n| n.starts_with('i').then(|| cover(5, 200, 300)));
+            let mut w = Window::new(&css, screen);
+            w.exact = Exact::Always;
+            let h = Html(format!("<html><body>{last}</body></html>"));
+            w.lay(&h, 1e6);
+            let z = w.find(".z");
+            if z != NONE { w.scroll_to(z, from, None); w.lay(&h, 1e6) }
+            w.paint(1e6);
+            let n = w.surface.pix.data().chunks_exact(4).zip(seen.chunks_exact(4)).filter(|(a, b)| a != b).count();
+            assert_eq!(n, 0, "{name} : {n} pixels séparent les petits pas du même écran dessiné d'un coup");
+        }).join().unwrap();
+    }
+
+    #[test]
+    fn petits_pas_et_un_coup() {
+        let still = |_: &mut Window, _: usize, _: f64| {};
+        let slide = |css: &str| format!(".a{{position:absolute;left:20px;top:30px;transition:transform .2s linear,translate .2s linear,opacity .2s,clip-path .2s linear}}{css}");
+        let two = |a: &str, b: &str, body: &str| [format!("<div class=\"a\" style=\"{a}\">{body}</div>"), format!("<div class=\"a\" style=\"{b}\">{body}</div>")];
+        let go = |what: &str, css: &str, a: &str, b: &str, body: &str| { let t = two(a, b, body); stepped(what, &slide(css), &[&t[0], &t[1]], still) };
+        go("un halo", ".a{text-shadow:0 2px 9px #000}", "", "transform:translate(31.5px,12.25px)", "Un texte et son halo");
+        go("une ombre", ".a{width:60px;height:40px;border-radius:9px;background:#345;box-shadow:0 8px 22px #000,inset 0 0 6px #fff}", "", "transform:scale(1.2)", "");
+        go("un dégradé", ".a{width:90px;height:50px;border-radius:9px;background:linear-gradient(135deg,#f00,#00f8)}", "", "transform:translate(40.4px,7.7px)", "");
+        go("une image", "img{width:70px;height:90px;border-radius:7px;object-fit:cover}", "", "transform:translate(13.3px,-9.6px) scale(1.1)", "<img src=\"i\"></img>");
+        go("un groupe estompé", ".b{width:50px;height:50px;background:#0f0}.c{margin-top:-30px;width:90px;height:50px;background:#f00}", "opacity:.3", "opacity:.8", "<div class=\"b\"></div><div class=\"c\"></div>");
+        go("une découpe", ".a{width:180px;height:100px;background:#fff}", "clip-path:polygon(0 0,40px 0,0 40px)", "clip-path:polygon(0 0,170px 0,0 170px)", "<p>dedans</p>");
+        go("un flou", ".b{width:80px;height:60px;background:#f80;filter:blur(8px)}", "", "transform:translate(50px,20px)", "<div class=\"b\"></div>");
+        go("ce qui revient à sa place", ".b{width:60px;height:30px;background:#5af}", "transform:translate(80px,40px)", "", "<div class=\"b\">ici</div>");
+        // Une surface qui s'ouvre et se ferme, avec son voile : le front, sa lumière, ce qui entre au passage.
+        let css = ".v{position:absolute;inset:0;background:#0009}.s{position:absolute;left:20px;top:15px;width:200px;height:130px;background:#eef;color:#123;border-radius:14px}.m-front::before{content:'';position:absolute;left:0;top:0;width:900px;height:2px;margin:-1px 0 0 -450px;background:#fff;box-shadow:0 0 10px 1px #65f}";
+        let sheet = |v: &str, o: &str| format!("<p>dessous</p><div class=\"v\" data-mouv=\"{v}\" data-t=\"MAINTENANT\"></div><div class=\"s\" data-mouv=\"{o}\" data-t=\"MAINTENANT\"><p>un</p><p>deux</p><i class=\"m-front h\"></i></div>");
+        stepped("une surface", css, &["<p>dessous</p>", &sheet("voile", "ouvre")], still);
+        stepped("une surface refermée", css, &["<p>dessous</p>", &sheet("voile", "ouvre"), &sheet("devoile", "ferme"), "<p>dessous</p>"], still);
+        // Une zone qui défile, plus haute que la vue ; un titre collé, un élément choisi qui grandit dedans.
+        let rows: String = (0..40).map(|i| format!("<div class=\"l\" data-k=\"{i}\">ligne {i}</div>")).collect();
+        let zone = format!("<div class=\"z\"><div class=\"t\">titre</div>{rows}</div>");
+        let grown = zone.replace("class=\"l\" data-k=\"22\"", "class=\"l g\" data-k=\"22\"");
+        stepped("un défilement", ".z{margin:10px;height:120px;overflow-y:auto;display:block;background:#0f1a}.t{position:sticky;top:0;background:#a33;height:22px;display:block}.l{height:26px;display:block;text-shadow:0 1px 5px #000;transition:transform .2s}.g{transform:scale(1.1);background:#fff4}", &[&zone, &zone, &grown, &grown], |w, i, now| {
+            if i == 1 { w.scroll_to(w.find(".z"), (0.0, 480.0), Some(now)); }
+            if i == 3 { w.scroll_to(w.find(".z"), (0.0, 505.0), Some(now)); }
+        });
+        // Des règles qui regardent les voisins et le contenu : ce qui est gardé d'un élément n'y suffit pas.
+        let near = |on: &str| format!("<div class=\"r\"><b class=\"{on}\">a</b><b>b</b><b>c</b></div><div class=\"r\"><b>d</b></div>");
+        stepped("des voisins", ".r{height:40px;display:block}.r b{display:block;width:30px;transition:translate .2s}.on+b{translate:60px 0px}.r:has(.on) b:last-child{background:#f0f}.r b:only-child{color:#ff0}", &[&near(""), &near("on"), &near("")], still);
+        // Un texte à la mesure de sa boîte : la largeur connue d'un geste à l'autre.
+        let sized = |w: u32| format!("<div class=\"k\" style=\"width:{w}px\"><b>grand</b></div><div class=\"o\"><div class=\"k\" style=\"width:90px\"><b>autre</b></div></div><div class=\"a\" style=\"translate:{w}px 60px\">x</div>");
+        stepped("une boîte mesurée", &slide(".k{container-type:inline-size;display:block}.k b{font-size:20cqw}"), &[&sized(60), &sized(150)], still);
+    }
+
+    /// Les vrais écrans, geste après geste.
+    #[test]
+    fn les_gestes_arrivent_au_meme_ecran() {
+        let run = |place, exact| std::thread::spawn(move || prints(place, 10, exact));
+        for place in [Place::Tv, Place::Desk] {
+            let (a, b) = (run(place, Exact::Settled), run(place, Exact::Always));
+            let (a, b) = (a.join().unwrap(), b.join().unwrap());
+            assert!(a.len() > 14 && a.len() == b.len());
+            for (x, y) in a.iter().zip(&b) {
+                assert_eq!((x.2, y.2), (0, 0), "{place:?}, {} : petits pas et un coup", x.0);
+                assert_eq!(x.1, y.1, "{place:?}, {} : en couches et sans", x.0);
+            }
+        }
+    }
+
+    /// Styles, places et scène d'un écran souvent repris, contre les mêmes calculés de rien.
+    #[test]
+    fn ce_qui_est_garde_ne_change_pas_l_ecran() {
+        for place in [Place::Tv, Place::Desk] {
+            let mut t = play(Try::new(place, 30));
+            for _ in 0..90 { t.run("", 1) }
+            let w = &mut t.win;
+            let size = |n: &str| peint::size_of(n).map(|(w, h)| (w as f32, h as f32));
+            let page = mise::lay(&Styler::new(SHEET), &w.dom, w.live(), w.screen(), &size, None);
+            let old = w.page.as_ref().unwrap();
+            assert_eq!(page.tree.boxes.len(), old.tree.boxes.len());
+            for (a, b) in page.tree.boxes.iter().zip(&old.tree.boxes) { assert_eq!((a.node, a.x, a.y, a.w(), a.h()), (b.node, b.x, b.y, b.w(), b.h())) }
+            let (a, b) = (peint::scene(&w.dom, &page, w.screen(), &peint::Still), peint::scene(&w.dom, old, w.screen(), &peint::Still));
+            let list = |s: &peint::Scene| { let mut l = Vec::new(); couches::plain(&s.ops, &mut l); l.iter().map(|o| (o.sig, o.frame)).collect::<Vec<_>>() };
+            assert_eq!(list(&a), list(&b));
+        }
+    }
+
+    #[test]
+    fn les_couches_se_rendent() {
+        let mut t = Try::new(Place::Tv, 60);
+        t.choose("tout", "[data-id=tout]", 12);
+        assert!(couches::bytes() > 0);
+        // En mouvement : trois écrans au plus.
+        assert!(couches::bytes() <= 3 * 1920 * 1080 * 4, "{} Mo", couches::bytes() >> 20);
+        t.run("", 60);
+        assert!(!t.win.moving() && couches::bytes() <= 16 << 20);
+        drop(t);
+        assert_eq!(couches::bytes(), 0);
+    }
 
     /// La mise en page seule, en boucle, pour un profil : `… -- --ignored boucle`.
     #[test]

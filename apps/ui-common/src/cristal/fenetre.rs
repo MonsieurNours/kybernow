@@ -66,6 +66,8 @@ pub struct Window {
     /// L'image d'avant était celle d'un mouvement, et les éléments qui avaient leur couche.
     quick: bool,
     held: HashSet<u64>,
+    /// La scène gardée est celle d'un mouvement : des couches, à refaire pour dessiner à la lettre.
+    posed: bool,
     /// Un défilement vient d'être posé ; les images que l'on connaissait.
     rolled: bool,
     pictures: u64,
@@ -121,6 +123,7 @@ impl Window {
             drawn: false,
             rough: Vec::new(),
             quick: false,
+            posed: false,
             held: HashSet::new(),
             rolled: false,
             moved: false,
@@ -263,7 +266,7 @@ impl Window {
         let mut before = Scene::default();
         let (mut quick, mut carried) = (false, false);
         // Rien n'a bougé depuis l'image d'avant : sa scène vaut encore.
-        if !self.drawn || self.fresh || self.anim.moving || rolling || self.sliding || self.quick || self.rolled || pictures != self.pictures {
+        if !self.drawn || self.fresh || self.anim.moving || rolling || self.sliding || self.quick || self.posed || self.rolled || pictures != self.pictures {
             let (dom, k) = (&self.dom, self.screen.k);
             self.page.as_mut().expect("rien à dessiner").tree.stick(|b| dom.nodes.get(b.node).and_then(|n| n.attr("data-haut")).and_then(|v| v.parse::<f32>().ok()).map_or(0.0, |v| (v * k).clamp(0.0, b.overflow().1.max(0.0).round()).round()));
             let page = self.page.as_ref().expect("rien à dessiner");
@@ -279,7 +282,7 @@ impl Window {
             self.held = if carried { scene.held.clone() } else { HashSet::new() };
             before = std::mem::replace(&mut self.scene, scene);
         }
-        (self.rolled, self.pictures, self.quick) = (rolling, pictures, quick);
+        (self.rolled, self.pictures, self.quick, self.posed) = (rolling, pictures, quick, carried);
         super::step!(Draw);
         if carried {
             self.rough = peint::tidy(self.rough.drain(..).chain(cuts.iter().copied()), 6);
@@ -333,6 +336,11 @@ impl Window {
             a.push(("data-haut".into(), y.to_string()));
             a.push(("data-gauche".into(), x.to_string()));
         }
+    }
+
+    #[cfg(test)]
+    pub fn live(&self) -> &Live {
+        &self.live
     }
 
     /// Combien de pixels séparent l'écran, obtenu image après image, du même écran dessiné d'un coup (essais).
