@@ -1,5 +1,5 @@
 diff --git a/kynput/src/dualsense.rs b/kynput/src/dualsense.rs
-index 0508de8..21ff40b 100644
+index e14bda8..e4cf122 100644
 --- a/kynput/src/dualsense.rs
 +++ b/kynput/src/dualsense.rs
 @@ -53,9 +53,12 @@ const DUALSHOCK4_TOUCHPAD: (u32, u32) = (1920, 942);

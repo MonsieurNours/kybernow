@@ -1,9 +1,9 @@
 diff --git a/kynput/src/dualsense.rs b/kynput/src/dualsense.rs
 new file mode 100644
-index 0000000..0508de8
+index 0000000..e14bda8
 --- /dev/null
 +++ b/kynput/src/dualsense.rs
-@@ -0,0 +1,864 @@
+@@ -0,0 +1,915 @@
 +// Project Kyber: dualsense.rs
 +// Copyright © 2022-2026 Kyber SAS
 +// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
@@ -111,9 +111,11 @@ index 0000000..0508de8
 +    accel: [i16; 3],
 +    clock: SensorClock,
 +    fingers: [Finger; 2],
-+    /// Contact numbers: a finger put down again is another contact.
++    /// Contact numbers, the client's: a finger put down again is another
++    /// contact.
 +    contacts: [u8; 2],
-+    next_contact: u8,
++    /// Slides that came before their finger: contact, place.
++    early: [Option<(u8, (u16, u16))>; 2],
 +    click: bool,
 +    mute: bool,
 +    /// Percent and charging; `None`: unknown.
@@ -153,26 +155,34 @@ index 0000000..0508de8
 +                self.accel = accel;
 +                true
 +            }
-+            GamepadExtra::Touch { fingers, click, mute, .. } => {
-+                for (i, finger) in fingers.iter().enumerate() {
-+                    if finger.is_some() && self.fingers[i].is_none() {
-+                        self.next_contact = (self.next_contact + 1) & 0x7f;
-+                        self.contacts[i] = self.next_contact;
++            GamepadExtra::Touch { fingers, contacts, click, mute, .. } => {
++                self.fingers = fingers;
++                for i in 0..2 {
++                    if fingers[i].is_none() {
++                        continue;
 +                    }
-+                }
-+                // A lifted finger stays where it left, as on the real one.
-+                for (known, finger) in self.fingers.iter_mut().zip(fingers) {
-+                    *known = finger;
++                    let early = self.early[i].take();
++                    self.contacts[i] = contacts[i] & 0x7f;
++                    if let Some((contact, at)) = early
++                        && contact == self.contacts[i]
++                    {
++                        self.fingers[i] = Some(at);
++                    }
 +                }
 +                self.click = click;
 +                self.mute = mute;
 +                true
 +            }
-+            GamepadExtra::Slide { fingers, .. } => {
++            GamepadExtra::Slide { fingers, contacts, .. } => {
 +                let mut moved = false;
-+                for (known, finger) in self.fingers.iter_mut().zip(fingers) {
-+                    if known.is_some() && finger.is_some() && *known != finger {
-+                        *known = finger;
++                for i in 0..2 {
++                    let Some(at) = fingers[i] else { continue };
++                    let contact = contacts[i] & 0x7f;
++                    if self.fingers[i].is_none() || contact != self.contacts[i] {
++                        // Late, for a finger that is gone, or early.
++                        self.early[i] = Some((contact, at));
++                    } else if self.fingers[i] != Some(at) {
++                        self.fingers[i] = Some(at);
 +                        moved = true;
 +                    }
 +                }
@@ -310,27 +320,36 @@ index 0000000..0508de8
 +/// moment, and forget it (ViGEmBus). The next one carries the whole state, but
 +/// a release has no next one: it is tried again for a while. All gamepads share
 +/// one thread: a driver that stays silent is waited for once, not at each
-+/// button, until it takes a report again.
++/// button, until it takes a report again. Whatever it refused is owed: the
++/// state is sent again [`Self::AGAIN`] later, and so on until it takes it, so
++/// that a released button never stays down.
 +#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 +#[derive(Default)]
 +pub(crate) struct Patience {
 +    over: bool,
++    owed: bool,
 +}
 +
 +#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 +impl Patience {
++    pub(crate) const AGAIN: Duration = Duration::from_millis(10);
 +    const PAUSE: Duration = Duration::from_millis(1);
 +    const LONGEST: Duration = Duration::from_millis(3);
 +
-+    /// `sure`: a button, a stick or a finger; otherwise one try, its next one
-+    /// comes.
++    /// The last report was refused: to be sent again.
++    pub(crate) fn owed(&self) -> bool {
++        self.owed
++    }
++
++    /// `sure`: a button, a stick or a finger, worth a wait; otherwise one try.
 +    pub(crate) fn submit<E>(&mut self, sure: bool, mut once: impl FnMut() -> Result<(), E>) -> Result<(), E> {
 +        let begin = Instant::now();
 +        loop {
 +            let Err(err) = once() else {
-+                self.over = false;
++                *self = Self::default();
 +                return Ok(());
 +            };
++            self.owed = true;
 +            if !sure || self.over {
 +                return Err(err);
 +            }
@@ -343,45 +362,35 @@ index 0000000..0508de8
 +    }
 +}
 +
-+/// Motions and slides waiting for the gamepads' thread. Late, it only sends
-+/// the last of each gamepad, so that they never pile up in front of a button.
++/// Motions and slides on their way to the gamepads' thread: one of each per
++/// gamepad at most, the last one. The thread may be late, or the driver hang:
++/// they neither pile up in front of a button nor lose the state that counts,
++/// the last (a gamepad that stopped turning).
 +#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 +#[derive(Default)]
-+pub(crate) struct Waiting(Mutex<HashMap<u32, usize>>);
++pub(crate) struct Waiting(Mutex<HashMap<(u32, bool), GamepadExtra>>);
 +
 +#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 +impl Waiting {
-+    /// A quarter of a second of motions.
-+    const MOST: usize = 64;
-+
-+    fn pad(extra: &GamepadExtra) -> Option<u32> {
++    fn key(extra: &GamepadExtra) -> Option<(u32, bool)> {
 +        match extra {
-+            GamepadExtra::Motion { id, .. } | GamepadExtra::Slide { id, .. } => Some(*id),
++            GamepadExtra::Motion { id, .. } => Some((*id, false)),
++            GamepadExtra::Slide { id, .. } => Some((*id, true)),
 +            _ => None,
 +        }
 +    }
 +
-+    /// `false`: too many wait already, this one is forgotten.
++    /// `false`: it takes the place of one that waits already, which the thread
++    /// will ask for with [`Self::last`].
 +    pub(crate) fn arrives(&self, extra: &GamepadExtra) -> bool {
-+        let (Some(id), Ok(mut waiting)) = (Self::pad(extra), self.0.lock()) else { return true };
-+        let n = waiting.entry(id).or_default();
-+        if *n >= Self::MOST {
-+            return false;
-+        }
-+        *n += 1;
-+        true
++        let (Some(key), Ok(mut waiting)) = (Self::key(extra), self.0.lock()) else { return true };
++        waiting.insert(key, extra.clone()).is_none()
 +    }
 +
-+    /// `false`: a later one of this gamepad waits, no need to send this one.
-+    pub(crate) fn leaves(&self, extra: &GamepadExtra) -> bool {
-+        let (Some(id), Ok(mut waiting)) = (Self::pad(extra), self.0.lock()) else { return true };
-+        let left = waiting.get(&id).map_or(0, |n| n.saturating_sub(1));
-+        if left == 0 {
-+            waiting.remove(&id);
-+        } else {
-+            waiting.insert(id, left);
-+        }
-+        left == 0
++    /// What to do of a packet whose turn has come: the last of its kind.
++    pub(crate) fn last(&self, extra: &GamepadExtra) -> GamepadExtra {
++        let (Some(key), Ok(mut waiting)) = (Self::key(extra), self.0.lock()) else { return extra.clone() };
++        waiting.remove(&key).unwrap_or_else(|| extra.clone())
 +    }
 +}
 +
@@ -578,8 +587,8 @@ index 0000000..0508de8
 +        GamepadExtra::Motion { id: 0, timestamp_us, gyro, accel: [0, 8192, 0] }
 +    }
 +
-+    fn touch(fingers: [Finger; 2], click: bool) -> GamepadExtra {
-+        GamepadExtra::Touch { id: 0, fingers, click, mute: false }
++    fn touch(fingers: [Finger; 2], contacts: [u8; 2], click: bool) -> GamepadExtra {
++        GamepadExtra::Touch { id: 0, fingers, contacts, click, mute: false }
 +    }
 +
 +    /// Kernel's and SDL's reading of a contact: active, number, x, y.
@@ -646,37 +655,68 @@ index 0000000..0508de8
 +    #[test]
 +    fn touchpad_contacts() {
 +        let mut s = PadState::default();
-+        assert!(s.set_extra(&touch([Some((0, 65535)), Some((65535, 0))], true), 0));
++        assert!(s.set_extra(&touch([Some((0, 65535)), Some((65535, 0))], [1, 2], true), 0));
 +        let r = s.dualsense_report(0);
 +        assert_eq!(contact(&r, 0), (true, 1, 0, 1079));
 +        assert_eq!(contact(&r, 1), (true, 2, 1919, 0));
 +        assert_eq!(r[10], 0x02, "click");
 +        // The first finger moves, the second leaves then comes back: another contact.
-+        s.set_extra(&touch([Some((32768, 32768)), None], false), 0);
++        s.set_extra(&touch([Some((32768, 32768)), None], [1, 0], false), 0);
 +        let r = s.dualsense_report(0);
 +        assert_eq!(contact(&r, 0), (true, 1, 960, 540));
 +        assert!(!contact(&r, 1).0);
 +        assert_eq!(r[10], 0);
-+        s.set_extra(&touch([Some((32768, 32768)), Some((1, 1))], false), 0);
++        s.set_extra(&touch([Some((32768, 32768)), Some((1, 1))], [1, 3], false), 0);
 +        assert_eq!(contact(&s.dualsense_report(0), 1).1, 3);
 +    }
 +
++    fn slide(fingers: [Finger; 2], contacts: [u8; 2]) -> GamepadExtra {
++        GamepadExtra::Slide { id: 0, fingers, contacts }
++    }
++
 +    #[test]
-+    fn a_late_slide_neither_puts_down_nor_lifts() {
++    fn a_slide_neither_puts_down_nor_lifts() {
 +        let mut s = PadState::default();
-+        let slide = |fingers| GamepadExtra::Slide { id: 0, fingers };
-+        assert!(!s.set_extra(&slide([Some((9, 9)), None]), 0), "before the finger");
-+        s.set_extra(&touch([Some((0, 0)), None], true), 0);
-+        assert!(s.set_extra(&slide([Some((65535, 0)), Some((1, 1))]), 0));
++        assert!(!s.set_extra(&slide([Some((9, 9)), None], [1, 0]), 0), "nobody on the touchpad");
++        assert!(!contact(&s.dualsense_report(0), 0).0);
++        s.set_extra(&touch([Some((0, 0)), None], [2, 0], true), 0);
++        assert!(s.set_extra(&slide([Some((65535, 0)), Some((1, 1))], [2, 3]), 0));
 +        let r = s.dualsense_report(0);
-+        assert_eq!(contact(&r, 0), (true, 1, 1919, 0));
++        assert_eq!(contact(&r, 0), (true, 2, 1919, 0));
 +        assert!(!contact(&r, 1).0);
 +        assert_eq!(r[10], 0x02, "still clicked");
-+        assert!(!s.set_extra(&slide([None, None]), 0));
++        assert!(!s.set_extra(&slide([None, None], [2, 0]), 0));
 +        assert!(contact(&s.dualsense_report(0), 0).0);
-+        s.set_extra(&touch([None, None], false), 0);
-+        assert!(!s.set_extra(&slide([Some((5, 5)), None]), 0), "after the finger");
++        s.set_extra(&touch([None, None], [0, 0], false), 0);
++        assert!(!s.set_extra(&slide([Some((5, 5)), None], [2, 0]), 0), "after the finger");
 +        assert!(!contact(&s.dualsense_report(0), 0).0);
++    }
++
++    /// The finger was lifted and put down elsewhere: the slide of the former
++    /// contact, held by the network, must not carry it back.
++    #[test]
++    fn a_late_slide_does_not_move_the_next_contact() {
++        let mut s = PadState::default();
++        s.set_extra(&touch([Some((0, 0)), None], [7, 0], false), 0);
++        s.set_extra(&touch([None, None], [7, 0], false), 0);
++        s.set_extra(&touch([Some((65535, 65535)), None], [8, 0], false), 0);
++        assert!(!s.set_extra(&slide([Some((0, 0)), None], [7, 0]), 0));
++        assert_eq!(contact(&s.dualsense_report(0), 0), (true, 8, 1919, 1079));
++        // A click then does not bring it back either.
++        s.set_extra(&touch([Some((65535, 65535)), None], [8, 0], true), 0);
++        assert_eq!(contact(&s.dualsense_report(0), 0), (true, 8, 1919, 1079));
++    }
++
++    /// The other way: the network holds the finger, its slide is there first.
++    #[test]
++    fn an_early_slide_waits_for_its_finger() {
++        let mut s = PadState::default();
++        s.set_extra(&touch([Some((0, 0)), None], [7, 0], false), 0);
++        assert!(!s.set_extra(&slide([Some((65535, 0)), None], [8, 0]), 0));
++        assert_eq!(contact(&s.dualsense_report(0), 0), (true, 7, 0, 0));
++        s.set_extra(&touch([None, None], [7, 0], false), 0);
++        s.set_extra(&touch([Some((0, 0)), None], [8, 0], false), 0);
++        assert_eq!(contact(&s.dualsense_report(0), 0), (true, 8, 1919, 0));
 +    }
 +
 +    /// A driver that has nobody reading: every button of every gamepad waits
@@ -703,30 +743,41 @@ index 0000000..0508de8
 +        };
 +        assert!(patience.submit(true, second).is_ok());
 +        assert_eq!(tries, 2);
-+        // A motion never waits, and does not use up the buttons' patience.
++        assert!(!patience.owed());
++        // A motion never waits, but is owed too: it may be the last one, that
++        // stops the rotation. It does not use up the buttons'
++        // patience.
 +        let mut tries = 0;
 +        assert!(patience.submit(false, || { tries += 1; Err::<(), ()>(()) }).is_err());
 +        assert_eq!(tries, 1);
-+        assert!(!patience.over);
++        assert!(!patience.over && patience.owed());
++        assert!(patience.submit(false, || Ok::<(), ()>(())).is_ok());
++        assert!(!patience.owed());
 +    }
 +
 +    #[test]
-+    fn only_the_last_waiting_motion_is_sent() {
++    fn only_the_last_waiting_motion_is_kept() {
 +        let waiting = Waiting::default();
-+        let (a, other) = (motion(1, [1; 3]), GamepadExtra::Motion { id: 9, timestamp_us: 1, gyro: [0; 3], accel: [0; 3] });
-+        assert!(waiting.arrives(&a) && waiting.arrives(&a) && waiting.arrives(&other));
-+        assert!(!waiting.leaves(&a), "another one follows");
-+        assert!(waiting.leaves(&a));
-+        assert!(waiting.leaves(&other), "each gamepad has its own");
-+        // A driver that hangs: no more than MOST wait, buttons and fingers do.
-+        let kept = (0..Waiting::MOST * 3).filter(|_| waiting.arrives(&a)).count();
-+        assert_eq!(kept, Waiting::MOST);
-+        let finger = touch([None, None], false);
-+        assert!((0..Waiting::MOST * 3).all(|_| waiting.arrives(&finger) && waiting.leaves(&finger)));
-+        for i in 1..=kept {
-+            assert_eq!(waiting.leaves(&a), i == kept);
-+        }
-+        assert!(waiting.arrives(&a));
++        let other = GamepadExtra::Motion { id: 9, timestamp_us: 1, gyro: [0; 3], accel: [0; 3] };
++        // The thread is late: a thousand motions, then the gamepad stops.
++        let first = motion(0, [500; 3]);
++        let queued = (0..1000).filter(|i| waiting.arrives(&motion(*i, [500; 3]))).count();
++        assert_eq!(queued, 1, "one place in the queue");
++        let stopped = motion(1000, [0; 3]);
++        assert!(!waiting.arrives(&stopped));
++        assert!(waiting.arrives(&other), "each gamepad has its own");
++        let slid = slide([Some((1, 1)), None], [1, 0]);
++        assert!(waiting.arrives(&slid), "and each kind");
++        assert_eq!(waiting.last(&first), stopped, "it does not go on turning");
++        assert_eq!(waiting.last(&other), other);
++        assert_eq!(waiting.last(&slid), slid);
++        // Its turn has come: the next one takes a place again.
++        assert!(waiting.arrives(&first));
++        assert_eq!(waiting.last(&first), first);
++        // Fingers, clicks and batteries all go through.
++        let finger = touch([None, None], [0, 0], false);
++        assert!((0..100).all(|_| waiting.arrives(&finger)));
++        assert_eq!(waiting.last(&finger), finger);
 +    }
 +
 +    #[test]
@@ -748,7 +799,7 @@ index 0000000..0508de8
 +        let mut s = PadState::default();
 +        s.set_extra(&motion(1_000, [160, -1, 0]), 0);
 +        s.set_extra(&motion(17_000, [160, -1, 0]), 0);
-+        s.set_extra(&touch([Some((65535, 65535)), None], true), 0);
++        s.set_extra(&touch([Some((65535, 65535)), None], [1, 0], true), 0);
 +        s.set_extra(&GamepadExtra::Battery { id: 0, percent: 40, charging: true }, 0);
 +        let mut r = [0u8; DUALSHOCK4_INPUT_SIZE];
 +        r[6] = 0x01;
@@ -870,10 +921,10 @@ index 0000000..0508de8
 +}
 diff --git a/kynput/src/dualsense_driver.rs b/kynput/src/dualsense_driver.rs
 new file mode 100644
-index 0000000..ca48b6f
+index 0000000..065905c
 --- /dev/null
 +++ b/kynput/src/dualsense_driver.rs
-@@ -0,0 +1,270 @@
+@@ -0,0 +1,342 @@
 +// Project Kyber: dualsense_driver.rs
 +// Copyright © 2022-2026 Kyber SAS
 +// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
@@ -1025,8 +1076,7 @@ index 0000000..ca48b6f
 +        self.send()
 +    }
 +
-+    /// `last`: no later motion or slide waits behind this one.
-+    pub(crate) fn extra(&mut self, extra: &GamepadExtra, last: bool) -> Result<()> {
++    pub(crate) fn extra(&mut self, extra: &GamepadExtra) -> Result<()> {
 +        if matches!(extra, GamepadExtra::Caps { .. }) {
 +            // What games asked before the client could be told.
 +            let effect = self.effects.lock().ok().and_then(|mut e| e.wanted());
@@ -1036,13 +1086,17 @@ index 0000000..ca48b6f
 +            return Ok(());
 +        }
 +        let ticks = self.ticks();
-+        if self.state.set_extra(extra, ticks) && last { self.send() } else { Ok(()) }
++        if self.state.set_extra(extra, ticks) { self.send() } else { Ok(()) }
 +    }
 +}
 +
 +#[cfg(test)]
 +mod tests {
 +    use super::*;
++    use crate::dualsense::Patience;
++    use crate::utils::threaded_consumer::{ThreadedConsumer, ThreadedConsumerBackend};
++    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
++    use std::time::Duration;
 +
 +    /// Keeps the reports it is given and plays the game's.
 +    #[derive(Default)]
@@ -1100,10 +1154,7 @@ index 0000000..ca48b6f
 +        assert_eq!(last(8), 0x28);
 +        pad.set_axis(GamepadAxis::TriggerRight, i16::MAX).unwrap();
 +        assert_eq!(last(6), 0xff);
-+        pad.extra(&GamepadExtra::Touch { id: 3, fingers: [Some((0, 0)), None], click: true, mute: false }, true).unwrap();
-+        let before = fake.reports.lock().unwrap().len();
-+        pad.extra(&GamepadExtra::Slide { id: 3, fingers: [Some((65535, 0)), None] }, false).unwrap();
-+        assert_eq!(fake.reports.lock().unwrap().len(), before, "a later one follows");
++        pad.extra(&GamepadExtra::Touch { id: 3, fingers: [Some((0, 0)), None], contacts: [1, 0], click: true, mute: false }).unwrap();
 +        assert_eq!((last(10), last(33)), (0x02, 1));
 +
 +        // A game asks for a colour before the client says what its gamepad has.
@@ -1113,7 +1164,7 @@ index 0000000..ca48b6f
 +        early[47] = 64;
 +        fake.game.lock().unwrap().as_mut().unwrap()(&early);
 +        assert!(client.0.lock().unwrap().is_empty(), "an older client would not know it");
-+        pad.extra(&GamepadExtra::Caps { id: 3, features: 0 }, true).unwrap();
++        pad.extra(&GamepadExtra::Caps { id: 3, features: 0 }).unwrap();
 +        let told = std::mem::take(&mut *client.0.lock().unwrap());
 +        assert!(matches!(told[..], [InputPacket { payload: Payload::GamepadExtra(GamepadExtra::Effect { id: 3, report }), .. }] if report[46] == 64));
 +
@@ -1128,12 +1179,84 @@ index 0000000..ca48b6f
 +        assert!(matches!(got[0].payload, Payload::GamepadEvent(GamepadEvent::Rumble { id: 3, large_motor: 65535, .. })));
 +        assert!(matches!(got[1].payload, Payload::GamepadExtra(GamepadExtra::Effect { id: 3, report }) if report[10] == 0x21 && report[44] == 200));
 +        // The client comes back: told again.
-+        pad.extra(&GamepadExtra::Caps { id: 3, features: 0 }, true).unwrap();
++        pad.extra(&GamepadExtra::Caps { id: 3, features: 0 }).unwrap();
 +        assert_eq!(client.0.lock().unwrap().len(), 1);
 +
 +        pad.unplug();
 +        assert!(fake.reports.lock().unwrap().last().unwrap().is_empty(), "gone with its handle");
 +        pad.set_button(GamepadButton::A, false).unwrap();
++    }
++
++    /// A bus that refuses for a while, as ViGEmBus when nobody reads: what it
++    /// took last, and what it was asked.
++    struct Bus {
++        open: AtomicBool,
++        taken: Mutex<Vec<bool>>,
++    }
++
++    struct Refused {
++        bus: Arc<Bus>,
++        patience: Patience,
++        pressed: bool,
++    }
++
++    impl Refused {
++        fn submit(&mut self, sure: bool) {
++            let (bus, pressed) = (&self.bus, self.pressed);
++            let _ = self.patience.submit(sure, || {
++                if !bus.open.load(Relaxed) {
++                    return Err(());
++                }
++                bus.taken.lock().unwrap().push(pressed);
++                Ok(())
++            });
++        }
++    }
++
++    impl ThreadedConsumerBackend for Refused {
++        fn on_packet(&mut self, pkt: InputPacket) -> Result<()> {
++            if let Payload::GamepadEvent(GamepadEvent::Button { pressed, .. }) = pkt.payload {
++                self.pressed = pressed;
++                self.submit(true);
++            }
++            Ok(())
++        }
++
++        fn retry(&self) -> Option<Duration> {
++            self.patience.owed().then_some(Patience::AGAIN)
++        }
++
++        fn on_retry(&mut self) {
++            self.submit(false);
++        }
++    }
++
++    /// The driver is judged silent, the button is released, nothing follows:
++    /// once it reads again, the release is there by itself.
++    #[test]
++    fn a_refused_release_is_sent_again() {
++        let bus = Arc::new(Bus { open: AtomicBool::new(true), taken: Mutex::default() });
++        let backend = Refused { bus: bus.clone(), patience: Patience::default(), pressed: false };
++        let consumer = ThreadedConsumer::new("test", Box::new(move || Ok(Box::new(backend) as _)));
++        let press = |pressed| {
++            let button = GamepadEvent::Button { id: 0, type_: GamepadButton::A, pressed };
++            consumer.consume(InputPacket::new(InputTarget::Host, Payload::GamepadEvent(button))).unwrap();
++        };
++        let wait = Duration::from_millis(40);
++        press(true);
++        std::thread::sleep(wait);
++        assert_eq!(*bus.taken.lock().unwrap(), [true]);
++        bus.open.store(false, Relaxed);
++        for _ in 0..5 {
++            press(true);
++        }
++        press(false);
++        std::thread::sleep(wait);
++        assert_eq!(*bus.taken.lock().unwrap(), [true], "refused so far");
++        bus.open.store(true, Relaxed);
++        std::thread::sleep(wait * 2);
++        assert_eq!(*bus.taken.lock().unwrap(), [true, false], "released, once");
++        consumer.stop().unwrap();
 +    }
 +
 +    #[test]
@@ -1158,8 +1281,73 @@ index 3894fd7..558a88e 100644
  mod error;
  mod events;
  mod filters;
+diff --git a/kynput/src/utils/threaded_consumer.rs b/kynput/src/utils/threaded_consumer.rs
+index 366cf1c..0492d78 100644
+--- a/kynput/src/utils/threaded_consumer.rs
++++ b/kynput/src/utils/threaded_consumer.rs
+@@ -20,6 +20,7 @@
+ 
+ use std::sync::{Arc, Mutex};
+ use std::thread;
++use std::time::{Duration, Instant};
+ 
+ use log::error;
+ 
+@@ -31,6 +32,14 @@ use crate::{HostConfig, InputConsumer, InputPacket};
+ pub trait ThreadedConsumerBackend {
+     fn on_packet(&mut self, pkt: InputPacket) -> Result<()>;
+ 
++    /// KyberNow: something could not be done and is to be tried again after
++    /// this delay, whether packets come or not: see [`Self::on_retry`].
++    fn retry(&self) -> Option<Duration> {
++        None
++    }
++
++    fn on_retry(&mut self) {}
++
+     fn on_config(&mut self, _host_config: Arc<HostConfig>) -> Result<()> {
+         Ok(())
+     }
+@@ -99,18 +108,27 @@ impl ThreadedConsumer {
+     ) -> Result<()> {
+         let mut backend = builder()?;
+ 
+-        while let Some(pkt) = queue.pop() {
+-            match pkt {
+-                QueueItem::Packet(pkt) => {
+-                    backend.on_packet(pkt)?;
+-                }
+-                QueueItem::HostConfig(config) => {
+-                    backend.on_config(config)?;
+-                }
++        let mut due: Option<Instant> = None;
++        loop {
++            let now = Instant::now();
++            // The delay runs from the refusal, not from the last packet.
++            due = backend.retry().map(|delay| due.unwrap_or(now + delay));
++            if due.is_some_and(|at| at <= now) {
++                due = None;
++                backend.on_retry();
++                continue;
++            }
++            let item = match due {
++                Some(at) => queue.pop_timeout(at - now),
++                None => queue.pop(),
++            };
++            match item {
++                Some(QueueItem::Packet(pkt)) => backend.on_packet(pkt)?,
++                Some(QueueItem::HostConfig(config)) => backend.on_config(config)?,
++                None if due.is_none() || queue.is_closed()? => return Ok(()),
++                None => {}
+             }
+         }
+-
+-        Ok(())
+     }
+ }
+ 
 diff --git a/kynput/src/windows/host_gamepad/ds4.rs b/kynput/src/windows/host_gamepad/ds4.rs
-index 7425dfe..d49eba1 100644
+index 7425dfe..4ec1820 100644
 --- a/kynput/src/windows/host_gamepad/ds4.rs
 +++ b/kynput/src/windows/host_gamepad/ds4.rs
 @@ -18,23 +18,107 @@
@@ -1271,7 +1459,7 @@ index 7425dfe..d49eba1 100644
  }
  
  impl Device {
-@@ -50,28 +134,103 @@ impl Device {
+@@ -50,28 +134,111 @@ impl Device {
          target.wait_ready()?;
  
          // Register rumble handler
@@ -1351,7 +1539,15 @@ index 7425dfe..d49eba1 100644
 +        (PadModel::DualShock4, if self.extended.is_some() { DUALSHOCK4_FEATURES } else { 0 })
 +    }
 +
-+    fn extra(&mut self, extra: &GamepadExtra, last: bool) -> Result<()> {
++    fn owed(&self) -> bool {
++        self.patience.owed()
++    }
++
++    fn send_again(&mut self) {
++        let _ = self.submit(false);
++    }
++
++    fn extra(&mut self, extra: &GamepadExtra) -> Result<()> {
 +        if matches!(extra, GamepadExtra::Caps { .. }) {
 +            self.complete = true;
 +            // The colour games asked for before the client could be told.
@@ -1362,10 +1558,10 @@ index 7425dfe..d49eba1 100644
 +            return Ok(());
 +        }
 +        let ticks = (self.born.elapsed().as_micros() as u64 * 3) as u32;
-+        if !self.state.set_extra(extra, ticks) || !last {
++        if !self.state.set_extra(extra, ticks) {
 +            return Ok(());
 +        }
-+        // Fingers and clicks are like buttons; a refused motion has a next one.
++        // Fingers and clicks are like buttons; a refused motion is only sent again later.
 +        if matches!(extra, GamepadExtra::Touch { .. }) {
 +            return self.submit(true);
 +        }
@@ -1376,7 +1572,7 @@ index 7425dfe..d49eba1 100644
      fn unplug(&mut self) -> Result<()> {
          self.target.unplug()?;
  
-@@ -159,9 +318,7 @@ impl DeviceInterface for Device {
+@@ -159,9 +326,7 @@ impl DeviceInterface for Device {
              }
          }
  
@@ -1387,7 +1583,7 @@ index 7425dfe..d49eba1 100644
      }
  
      fn inject_axis(&mut self, type_: &GamepadAxis, value: &i16) -> Result<()> {
-@@ -205,9 +362,7 @@ impl DeviceInterface for Device {
+@@ -205,9 +370,7 @@ impl DeviceInterface for Device {
              }
          }
  
@@ -1398,7 +1594,7 @@ index 7425dfe..d49eba1 100644
      }
  }
  
-@@ -215,9 +370,17 @@ struct DeviceRumbleHandler {
+@@ -215,9 +378,17 @@ struct DeviceRumbleHandler {
      id: u32,
      rumble_initialized: bool,
      consumer: Weak<dyn InputConsumer>,
@@ -1416,7 +1612,7 @@ index 7425dfe..d49eba1 100644
      fn on_notification(&mut self, large_motor: u8, small_motor: u8) -> Result<()> {
          if !self.rumble_initialized {
              if large_motor != 0 || small_motor != 0 {
-@@ -247,3 +410,17 @@ impl DeviceRumbleHandler {
+@@ -247,3 +418,17 @@ impl DeviceRumbleHandler {
          }
      }
  }
@@ -1435,21 +1631,25 @@ index 7425dfe..d49eba1 100644
 +    }
 +}
 diff --git a/kynput/src/windows/host_gamepad/mod.rs b/kynput/src/windows/host_gamepad/mod.rs
-index 98f3ee9..c27cb34 100644
+index 98f3ee9..1ff7b73 100644
 --- a/kynput/src/windows/host_gamepad/mod.rs
 +++ b/kynput/src/windows/host_gamepad/mod.rs
-@@ -27,7 +27,10 @@ use std::sync::{Arc, Weak};
+@@ -24,10 +24,14 @@ mod xbox360;
+ use std::collections::HashMap;
+ use std::rc::Rc;
+ use std::sync::{Arc, Weak};
++use std::time::Duration;
  
  use log::{error, info, warn};
  
-+use crate::dualsense::{DUALSENSE_FEATURES, DUALSHOCK4_FEATURES, Waiting};
++use crate::dualsense::{DUALSENSE_FEATURES, DUALSHOCK4_FEATURES, Patience, Waiting};
 +use crate::dualsense_driver::{self, send_extra};
  use crate::pipeline::{InputConsumerHandle, InputHandler};
 +use crate::types::gamepad_extra::{GamepadExtra, PadModel};
  use crate::utils::threaded_consumer::{ThreadedConsumer, ThreadedConsumerBackend};
  use crate::{Error, Result};
  use crate::{
-@@ -35,12 +38,58 @@ use crate::{
+@@ -35,12 +39,64 @@ use crate::{
      InputType, Payload,
  };
  
@@ -1478,10 +1678,16 @@ index 98f3ee9..c27cb34 100644
 +    }
 +
 +    /// KyberNow: the client's gamepad beyond its buttons.
-+    /// `last`: no later motion or slide waits behind this one.
-+    fn extra(&mut self, _extra: &GamepadExtra, _last: bool) -> Result<()> {
++    fn extra(&mut self, _extra: &GamepadExtra) -> Result<()> {
 +        Ok(())
 +    }
++
++    /// KyberNow: its last report was refused, to be sent again.
++    fn owed(&self) -> bool {
++        false
++    }
++
++    fn send_again(&mut self) {}
 +}
 +
 +impl DeviceInterface for dualsense_driver::Device {
@@ -1502,13 +1708,13 @@ index 98f3ee9..c27cb34 100644
 +        (PadModel::DualSense, DUALSENSE_FEATURES)
 +    }
 +
-+    fn extra(&mut self, extra: &GamepadExtra, last: bool) -> Result<()> {
-+        dualsense_driver::Device::extra(self, extra, last)
++    fn extra(&mut self, extra: &GamepadExtra) -> Result<()> {
++        dualsense_driver::Device::extra(self, extra)
 +    }
  }
  
  struct Backend {
-@@ -48,12 +97,14 @@ struct Backend {
+@@ -48,12 +104,14 @@ struct Backend {
      client: Rc<vigem_client::Client>,
      consumer: Weak<dyn InputConsumer>,
      gamepad_force_xbox360: bool,
@@ -1523,7 +1729,7 @@ index 98f3ee9..c27cb34 100644
      ) -> Result<Box<dyn ThreadedConsumerBackend>> {
          if gamepad_force_xbox360 {
              info!("Force all gamepad to be plugged as Xbox 360 controllers");
-@@ -66,6 +117,7 @@ impl Backend {
+@@ -66,6 +124,7 @@ impl Backend {
              devices: HashMap::new(),
              consumer,
              gamepad_force_xbox360,
@@ -1531,7 +1737,7 @@ index 98f3ee9..c27cb34 100644
          }))
      }
  
-@@ -107,7 +159,14 @@ impl Backend {
+@@ -107,7 +166,14 @@ impl Backend {
              return Err(Error::Rejected);
          }
  
@@ -1547,27 +1753,38 @@ index 98f3ee9..c27cb34 100644
              info!("Plug DS4 gamepad {}", id);
  
              Box::new(ds4::Device::new(
-@@ -188,6 +247,19 @@ impl Backend {
+@@ -188,7 +254,30 @@ impl Backend {
      }
  }
  
 +impl Backend {
 +    fn handle_extra(&mut self, extra: &GamepadExtra) -> Result<()> {
-+        let last = self.waiting.leaves(extra);
++        let extra = &self.waiting.last(extra);
 +        let Some(id) = extra.id() else { return Ok(()) };
 +        let Some(device) = self.devices.get_mut(&id) else { return Ok(()) };
 +        if matches!(extra, GamepadExtra::Caps { .. }) {
 +            let (model, features) = device.seen();
 +            send_extra(&self.consumer, GamepadExtra::Model { id, model, features });
 +        }
-+        device.extra(extra, last)
++        device.extra(extra)
 +    }
 +}
 +
  impl ThreadedConsumerBackend for Backend {
++    fn retry(&self) -> Option<Duration> {
++        self.devices.values().any(|device| device.owed()).then_some(Patience::AGAIN)
++    }
++
++    fn on_retry(&mut self) {
++        for device in self.devices.values_mut().filter(|device| device.owed()) {
++            device.send_again();
++        }
++    }
++
      fn on_packet(&mut self, pkt: InputPacket) -> Result<()> {
          match pkt.payload {
-@@ -209,6 +281,13 @@ impl ThreadedConsumerBackend for Backend {
+             Payload::GamepadControl(ref event) => {
+@@ -209,6 +298,13 @@ impl ThreadedConsumerBackend for Backend {
  
                  Ok(())
              }
@@ -1581,7 +1798,7 @@ index 98f3ee9..c27cb34 100644
              _ => {
                  error!("Unexpected packet type {:?}", pkt.get_type());
                  Err(Error::InvalidType)
-@@ -219,20 +298,29 @@ impl ThreadedConsumerBackend for Backend {
+@@ -219,20 +315,29 @@ impl ThreadedConsumerBackend for Backend {
  
  pub struct HostGamepadHandler {
      handler: ThreadedConsumer,
@@ -1612,7 +1829,7 @@ index 98f3ee9..c27cb34 100644
          self.handler.consume(pkt)
      }
  }
-@@ -251,7 +339,7 @@ impl InputHandler for HostGamepadHandler {
+@@ -251,7 +356,7 @@ impl InputHandler for HostGamepadHandler {
      fn to_consumer(self: Arc<Self>) -> Option<InputConsumerHandle> {
          Some(InputConsumerHandle {
              consumer: self,
@@ -1622,7 +1839,7 @@ index 98f3ee9..c27cb34 100644
      }
  }
 diff --git a/kynputservice/src/pipeline_state.rs b/kynputservice/src/pipeline_state.rs
-index 56b49c5..850dfcd 100644
+index 56b49c5..e6c6487 100644
 --- a/kynputservice/src/pipeline_state.rs
 +++ b/kynputservice/src/pipeline_state.rs
 @@ -68,6 +68,23 @@ pub struct State {
@@ -1721,7 +1938,7 @@ index 56b49c5..850dfcd 100644
 +        for id in ids {
 +            let Some(known) = self.extras.get_mut(id) else { continue };
 +            if mem::take(&mut known.touching) {
-+                rest.push(GamepadExtra::Touch { id: *id, fingers: [None; 2], click: false, mute: false });
++                rest.push(GamepadExtra::Touch { id: *id, fingers: [None; 2], contacts: [0; 2], click: false, mute: false });
 +            }
 +            if let Some((timestamp_us, accel)) = known.turning.take() {
 +                rest.push(GamepadExtra::Motion { id: *id, timestamp_us, gyro: [0; 3], accel });
@@ -1807,7 +2024,7 @@ index 56b49c5..850dfcd 100644
 +
 +    fn touching(on: bool) -> Packet {
 +        let finger = on.then_some((5, 6));
-+        extra(kynput_rs::GamepadExtra::Touch { id: 4, fingers: [finger, None], click: false, mute: false })
++        extra(kynput_rs::GamepadExtra::Touch { id: 4, fingers: [finger, None], contacts: [1, 0], click: false, mute: false })
 +    }
 +
 +    #[test]

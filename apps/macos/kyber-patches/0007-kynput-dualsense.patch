@@ -63,10 +63,10 @@ index 2af0444..2e7a165 100644
      Plug {
 diff --git a/kynput-types/src/types/gamepad_extra.rs b/kynput-types/src/types/gamepad_extra.rs
 new file mode 100644
-index 0000000..c697070
+index 0000000..dc18f7b
 --- /dev/null
 +++ b/kynput-types/src/types/gamepad_extra.rs
-@@ -0,0 +1,395 @@
+@@ -0,0 +1,401 @@
 +// KyberNow: what a gamepad has beyond buttons, axes and rumble (DualSense and
 +// DualShock 4: motion sensors, touchpad, battery, adaptive triggers, lights,
 +// HD haptics). docs/dualsense.md in KyberNow describes the exchange.
@@ -178,12 +178,14 @@ index 0000000..c697070
 +        /// 1/8192 g.
 +        accel: [i16; 3],
 +    },
-+    /// Client to host.
-+    Touch { id: u32, fingers: [Finger; 2], click: bool, mute: bool },
++    /// Client to host. `contacts`: a number for each finger, new each time it
++    /// is put down (it only counts for a finger that is down).
++    Touch { id: u32, fingers: [Finger; 2], contacts: [u8; 2], click: bool, mute: bool },
 +    /// Client to host: where the fingers already down have slid. It travels
-+    /// apart from the buttons, like `Motion`, so it may come late: it neither
-+    /// puts a finger down nor lifts one.
-+    Slide { id: u32, fingers: [Finger; 2] },
++    /// apart from the buttons, like `Motion`, so it may come late or early: it
++    /// neither puts a finger down nor lifts one, and only counts for the same
++    /// contact.
++    Slide { id: u32, fingers: [Finger; 2], contacts: [u8; 2] },
 +    /// Client to host: 0 to 100, or `BATTERY_UNKNOWN`.
 +    Battery { id: u32, percent: u8, charging: bool },
 +    /// Host to client: a DualSense output report without its number. Its flags
@@ -226,21 +228,21 @@ index 0000000..c697070
 +    fn u32(&mut self) -> Option<u32> {
 +        self.take().map(u32::from_be_bytes)
 +    }
-+    fn fingers(&mut self) -> Option<(u8, [Finger; 2])> {
++    fn fingers(&mut self) -> Option<(u8, [Finger; 2], [u8; 2])> {
 +        let flags = self.u8()?;
 +        let mut fingers = [None; 2];
 +        for (finger, bit) in fingers.iter_mut().zip(TOUCH_FINGER) {
 +            let at = (self.u16()?, self.u16()?);
 +            *finger = (flags & bit != 0).then_some(at);
 +        }
-+        Some((flags, fingers))
++        Some((flags, fingers, self.take()?))
 +    }
 +    fn xyz(&mut self) -> Option<[i16; 3]> {
 +        Some([self.u16()? as i16, self.u16()? as i16, self.u16()? as i16])
 +    }
 +}
 +
-+fn put_fingers(out: &mut Vec<u8>, mut flags: u8, fingers: &[Finger; 2]) {
++fn put_fingers(out: &mut Vec<u8>, mut flags: u8, fingers: &[Finger; 2], contacts: &[u8; 2]) {
 +    for (finger, bit) in fingers.iter().zip(TOUCH_FINGER) {
 +        if finger.is_some() {
 +            flags |= bit;
@@ -252,6 +254,7 @@ index 0000000..c697070
 +        out.extend(x.to_be_bytes());
 +        out.extend(y.to_be_bytes());
 +    }
++    out.extend(contacts);
 +}
 +
 +impl GamepadExtra {
@@ -308,7 +311,7 @@ index 0000000..c697070
 +                    out.extend(v.to_be_bytes());
 +                }
 +            }
-+            Self::Touch { id, fingers, click, mute } => {
++            Self::Touch { id, fingers, contacts, click, mute } => {
 +                out.push(TOUCH);
 +                out.extend(id.to_be_bytes());
 +                let mut flags = 0;
@@ -318,12 +321,12 @@ index 0000000..c697070
 +                if *mute {
 +                    flags |= TOUCH_MUTE;
 +                }
-+                put_fingers(&mut out, flags, fingers);
++                put_fingers(&mut out, flags, fingers, contacts);
 +            }
-+            Self::Slide { id, fingers } => {
++            Self::Slide { id, fingers, contacts } => {
 +                out.push(SLIDE);
 +                out.extend(id.to_be_bytes());
-+                put_fingers(&mut out, 0, fingers);
++                put_fingers(&mut out, 0, fingers, contacts);
 +            }
 +            Self::Battery { id, percent, charging } => {
 +                out.push(BATTERY);
@@ -358,10 +361,13 @@ index 0000000..c697070
 +            MODEL => Self::Model { id, model: PadModel::from_u8(r.u8()?)?, features: r.u32()? },
 +            MOTION => Self::Motion { id, timestamp_us: r.u32()?, gyro: r.xyz()?, accel: r.xyz()? },
 +            TOUCH => {
-+                let (flags, fingers) = r.fingers()?;
-+                Self::Touch { id, fingers, click: flags & TOUCH_CLICK != 0, mute: flags & TOUCH_MUTE != 0 }
++                let (flags, fingers, contacts) = r.fingers()?;
++                Self::Touch { id, fingers, contacts, click: flags & TOUCH_CLICK != 0, mute: flags & TOUCH_MUTE != 0 }
 +            }
-+            SLIDE => Self::Slide { id, fingers: r.fingers()?.1 },
++            SLIDE => {
++                let (_, fingers, contacts) = r.fingers()?;
++                Self::Slide { id, fingers, contacts }
++            }
 +            BATTERY => {
 +                let percent = r.u8()?;
 +                Self::Battery {
@@ -399,9 +405,9 @@ index 0000000..c697070
 +            GamepadExtra::Caps { id: 3, features: u32::MAX },
 +            GamepadExtra::Model { id: 3, model: PadModel::DualShock4, features: feature::LIGHTBAR },
 +            GamepadExtra::Motion { id: 1, timestamp_us: 0xfffe_0001, gyro: [-1, 2, i16::MIN], accel: [0, 8192, i16::MAX] },
-+            GamepadExtra::Touch { id: 0, fingers: [Some((0, 65535)), None], click: true, mute: false },
-+            GamepadExtra::Touch { id: 0, fingers: [None, Some((12, 13))], click: false, mute: true },
-+            GamepadExtra::Slide { id: 5, fingers: [None, Some((65535, 1))] },
++            GamepadExtra::Touch { id: 0, fingers: [Some((0, 65535)), None], contacts: [9, 0], click: true, mute: false },
++            GamepadExtra::Touch { id: 0, fingers: [None, Some((12, 13))], contacts: [0, 255], click: false, mute: true },
++            GamepadExtra::Slide { id: 5, fingers: [None, Some((65535, 1))], contacts: [1, 2] },
 +            GamepadExtra::Battery { id: 2, percent: 55, charging: true },
 +            GamepadExtra::Battery { id: 2, percent: BATTERY_UNKNOWN, charging: false },
 +            GamepadExtra::Effect { id: 7, report },

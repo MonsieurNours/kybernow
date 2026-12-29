@@ -62,7 +62,7 @@ One more kynput input type, `GamepadExtra` (12), next to buttons, axes and rumbl
 
 1. On connection, the Station announces the best controller it creates and what goes through it (`Host`).
 2. After each plug, the app says what the controller has (`Caps`); the Station answers with what games see (`Model`).
-3. The app only sends what both have: `Motion` (gyroscope in 1/16 degree per second, accelerometer in 1/8192 g, time of the measure), `Touch` (two fingers, click, microphone), `Slide` (fingers already down that slide: this message, which travels apart and may come late, neither puts one down nor lifts one), `Battery`.
+3. The app only sends what both have: `Motion` (gyroscope in 1/16 degree per second, accelerometer in 1/8192 g, time of the measure), `Touch` (two fingers, click, microphone), `Slide` (fingers already down that slide: this message, which travels apart and may come late or early, neither puts one down nor lifts one, and only counts for the same contact, numbered by the app), `Battery`.
 4. The Station sends back `Effect`: a DualSense's output report, cut down to triggers and lights. Volumes, microphone and power never go through, and the app removes them on its side too. Of the triggers, only real effects go through (modes 0x01, 0x02, 0x05, 0x06, 0x11, 0x12, 0x21 to 0x23, 0x25 to 0x27); any other frees the trigger, on both sides (`safe_trigger`). Modes 0xFC to 0xFE set the trigger's motor and could leave a real controller out of order.
 
 Each message carries a whole state: the next one makes up for a lost one.
@@ -108,7 +108,7 @@ With its own stream, a button never waits longer than before, and less when the 
   - SDL 2 (2.30.0 and 2.32.8) does not see the `hidraw` of a virtual USB controller and goes through `evdev`: buttons and rumble, sensors with 2.32, but no touchpad, light or triggers. A game that ships an old SDL stays there;
   - the controller now announces a real one's HID version (1.11). With the former one, SDL 2 got the button order wrong: cross came as square, already in 0.13.5.
 - **Mac** (`0021`): the “KyberNow Manettes” helper does not change; it already gave back the output reports. GameController, SDL and Steam read a real DualSense's reports. **To check**: that GameController gives sensors and triggers for a virtual controller (it does not announce rumble there, [station-macos.en.md](station-macos.en.md)).
-- **Windows** (`0098`): ViGEmBus's DualShock 4 gets the complete report (ViGEmBus 1.17 and later; older, the short report as before), and its light comes back. The driver forgets a report that arrives with no pending read: a button, a stick or a finger is now tried again, for about 3 ms. All controllers share one thread: if the driver stays silent, it is waited for once only, until it takes a report again. Simulated on a Mac, 400 buttons refused in a row: 2.6 ms of waiting in all, against 3.9 s without this rule. When late, the thread only sends each controller's last motion, and keeps no more than 64. None of this has run on Windows.
+- **Windows** (`0098`): ViGEmBus's DualShock 4 gets the complete report (ViGEmBus 1.17 and later; older, the short report as before), and its light comes back. The driver forgets a report that arrives with no pending read: a button, a stick or a finger is now tried again, for about 3 ms. All controllers share one thread: if the driver stays silent, it is waited for once only, until it takes a report again. What it refused is given to it again every 10 ms until it takes it: a released button does not stay down, a controller that stopped no longer turns. Simulated on a Mac, 400 buttons refused in a row: 2.6 ms of waiting in all, against 3.9 s without this rule. Only one motion per controller waits in the queue, always the last. None of this has run on Windows.
 
 ## A real DualSense on Windows: to be decided
 
@@ -125,11 +125,19 @@ ViGEmBus stays in every case, and the “Xbox” choice goes back. No driver sho
 
 ## Still to try
 
-With a real DualSense, over USB then Bluetooth. Steam was tried nowhere.
+With a real DualSense. Nothing was tried that way, Steam included. Start with the Linux or Mac Station, over USB then Bluetooth; then the Windows Station, with “DualSense” chosen (gyroscope, touchpad and light, without the triggers). Steps 1 to 5 show in Steam, “Test controller”.
 
-1. Linux, Mac, then Windows Station: the controller is recognised in Steam (“Test controller”); gyroscope, touchpad, touchpad click and battery respond there.
-2. A game with trigger effects: they stiffen, the light changes, and everything is released when leaving the session.
-3. Session menu open, controller moved: the game does not move.
-4. “Xbox”, then “Auto” in the middle of a game.
-5. iPhone or iPad, Apple TV, Android 12 or later, Linux: same. LG TV: what the log says about the controller.
-6. A 0.13.5 app with a 0.90 Station, and the reverse.
+1. Press each button: the right one lights up, cross is cross.
+2. Turn the controller, then lay it down: the picture follows, then stops.
+3. Slide one finger, then two; lift, put down elsewhere: the dots follow, without going back to the former place.
+4. Click the touchpad: the touchpad responds, not Create.
+5. Look at the battery: about the controller's own.
+6. Press R2 in a game with adaptive triggers: it stiffens, the light changes.
+7. Open the session menu while turning the controller: the game no longer moves.
+8. Leave the app (iPhone, iPad, Apple TV, Android), come back: triggers and light are released, then come back; nothing turns meanwhile.
+9. Choose “Xbox”, then “Auto”, in the middle of a game: the game's icons change, the controller still responds.
+10. Switch the controller off, then on: everything works again.
+11. Leave the session: loose triggers, original light.
+12. Invite someone who also has a DualSense, Linux Station: both controllers respond.
+13. Mix a 0.13.5 app and a 0.90 Station, then the reverse: buttons and rumble as before.
+14. LG TV: read in the log what the controller gives there.
