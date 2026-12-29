@@ -51,6 +51,9 @@ enum SessionBarPart: String { case computer, state, picture, sound, controls, sh
 extension EnvironmentValues {
     /// Dessiné hors de la fenêtre (tracé dans l'image) : l'encre seule, sans flou.
     @Entry var sessionFlat = false
+    /// La barre reste sur l'image pendant qu'on joue (mesures ouvertes) : même encre, sans le
+    /// flou, que macOS referait à chaque image du flux.
+    @Entry var sessionStill = false
 }
 
 enum SessionInk {
@@ -72,18 +75,26 @@ struct SessionGlass<S: Shape>: View {
     let shape: S
     let density: Double
     @Environment(\.sessionFlat) private var flat
+    @Environment(\.sessionStill) private var still
 
     var body: some View {
         let through = (1 - density) / 0.54
         func ink(_ shift: UInt32) -> Double {
             // Le matériau du système tire un peu vers le rouge : un niveau de vert, un et demi de bleu.
+            // Sur iOS il est plus clair : deux à quatre niveaux de trop, mesurés sur les captures.
+            #if os(iOS)
+            let c = Double(KN.Fixed.sessionGlass >> shift & 0xFF) + (shift == 8 ? -3.4 : shift == 0 ? -1.8 : -2.2)
+            #else
             let c = Double(KN.Fixed.sessionGlass >> shift & 0xFF) + (shift == 8 ? 1 : shift == 0 ? 1.6 : 0)
+            #endif
             return max(0, (density * c - through * 23) / (1 - through)) / 255
         }
         return ZStack {
             if flat {
                 // Sans flou, ce qui est écrit dessous gênerait la lecture.
                 shape.fill(KN.color(KN.Fixed.sessionGlass, max(density, 0.97)))
+            } else if still {
+                shape.fill(KN.color(KN.Fixed.sessionGlass, density))
             } else {
                 shape.fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
                 shape.fill(Color(.sRGB, red: ink(16), green: ink(8), blue: ink(0), opacity: 1 - through))

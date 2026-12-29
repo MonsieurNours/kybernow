@@ -1,0 +1,46 @@
+// Ce que l'accueil et la scène décident, sans interface : essayé par
+// tests/home-rules/run.sh.
+
+import Foundation
+
+enum HomeRules {
+    /// L'accueil suit ses ordinateurs ; pendant une session, rien ne se redessine sur l'image.
+    static func redraws(session: Bool, console: Bool) -> Bool { !session && !console }
+
+    /// La rangée des titres : pas pour un ordinateur prêté à quelqu'un.
+    static func showsTitles(available: Bool, lent: Bool) -> Bool { available && !lent }
+
+    /// Un titre choisi ouvre une session : jamais à la place d'une autre, ni sur un ordinateur prêté.
+    static func opensTitle(session: Bool, console: Bool, allowed: Bool, lent: Bool) -> Bool { !session && !console && allowed && !lent }
+
+    /// Un titre attend son ordinateur deux minutes au plus : aucune session ne s'ouvre seule bien après.
+    static let patience: TimeInterval = 120
+    static func forgets(since: Date, now: Date = Date()) -> Bool { now.timeIntervalSince(since) > patience }
+
+    /// L'ordinateur montré. Celui que l'on regardait n'est plus là (une trouvaille
+    /// qui quitte le réseau) : on reste à la même place de la suite, jamais au début.
+    static func index<ID: Equatable>(_ items: [ID], selected: ID?, last: Int) -> Int {
+        if let s = selected, let i = items.firstIndex(of: s) { return i }
+        return selected == nil ? 0 : min(max(0, last), max(0, items.count - 1))
+    }
+
+    /// L'iPhone reste couché pour une partie sur console ; pour un ordinateur, la
+    /// session en décide seule (la manette à l'écran le couche). nil : ne rien changer.
+    static func locksLandscape(session: Bool, console: Bool) -> Bool? { console ? true : session ? nil : false }
+}
+
+/// Dans l'image ou devant l'accueil, et à qui appartient le délai de sortie.
+struct StageGate {
+    /// On est dans l'image : ni bloc, ni accueil.
+    private(set) var inside = false
+    private var exits = 0
+
+    mutating func entered() { inside = true }
+    /// Une fin, une panne, « Annuler » : la page, avec sa raison et ses boutons, revient toujours.
+    mutating func out() { inside = false }
+    /// Une sortie commence ; le numéro rendu dit à son délai s'il compte encore.
+    mutating func leaves() -> Int { inside = false; exits += 1; return exits }
+    /// Une autre session a commencé : les délais d'avant ne comptent plus.
+    mutating func begins() { exits += 1 }
+    func current(_ exit: Int) -> Bool { exit == exits }
+}

@@ -1,7 +1,7 @@
 KyberNow - logiciels tiers inclus
 ==================================
 
-KyberNow (installateur et console d'administration)
+KyberNow (Station, installateur et console d'administration)
   Les Lignes Claires - https://www.leslignesclaires.fr
   Licence : GNU Affero General Public License v3.0 ou ultérieure (AGPL-3.0.txt)
 
@@ -22,6 +22,32 @@ nefcon (nefconc.exe) - installation de pilotes
 ViGEmBus 1.21.442 - pilote de manettes virtuelles
   Nefarius Software Solutions - https://github.com/nefarius/ViGEmBus
   Licence : BSD-3-Clause
+
+inputtino - réponses d'une DualSense à l'ordinateur (appairage, micrologiciel)
+  Games on Whales - https://github.com/games-on-whales/inputtino
+  Licence : MIT, dont voici le texte :
+
+    MIT License
+
+    Copyright (c) 2021-2024 Games on Whales https://github.com/games-on-whales/
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
 
 VB-CABLE - micro virtuel (le micro de vos appareils, docs/micro.md)
   VB-Audio Software (Vincent Burel) - https://vb-cable.com

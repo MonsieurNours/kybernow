@@ -1,0 +1,129 @@
+# The whole DualSense
+
+English · [Français](dualsense.md)
+
+Feature 5 of 0.90: the device's controller behaves in the computer's games as if it were plugged into it. **Written and tried without a controller, on Linux as far as the kernel's driver and SDL; not yet tried with a real DualSense, nor in a game** (“Still to try”).
+
+No setting is needed. In a session, “Controller seen by games: Auto, DualSense, Xbox” changes what games see; the controller reconnects for a moment.
+
+## What goes through
+
+| | Linux Station | Mac Station | Windows Station, today | Windows with a DualSense driver |
+|---|---|---|---|---|
+| Seen by games | DualSense (uhid) | DualSense (CoreHID) | DualShock 4 (ViGEmBus) | DualSense |
+| Buttons, sticks, triggers, rumble | yes | yes | yes | yes |
+| Gyroscope, accelerometer | yes | yes | yes | yes |
+| Touchpad (two fingers, click) | yes | yes | yes | yes |
+| Adaptive triggers | yes | yes | no | yes |
+| Light | yes | yes | yes | yes |
+| Player lights, microphone button | yes | yes | no | yes |
+| Battery | yes | yes | yes | yes |
+| HD haptics, speaker | no | no | no | depends on the driver |
+
+Mac and Windows get it through the core's controller reader; the other apps, in the next step.
+
+**Sound.** A DualSense plugged in by cable is also a sound card: speaker (channels 1 and 2), HD haptics (channels 3 and 4), microphone, headphone jack. Neither uhid nor CoreHID creates a sound card.
+
+- **HD haptics: worth it**, with a Windows Station whose driver presents the whole controller. The protocol has room for them (`Haptics`) in the format of PlayStation games: 16-bit, stereo, 3 kHz, 96 kbit/s, to be played by the same ring ([playstation.en.md](playstation.en.md)). Nothing sends them yet.
+- **Speaker: later.** Few games use it, and it would need one more codec.
+- **Microphone and headphone jack: no.** KyberNow already carries the device's microphone and sound.
+
+**Browser.** The web's controller interface gives neither sensors, touchpad nor triggers. WebHID would, in Chrome and Edge on a computer, after a permission given to each site; not in Safari, Firefox, nor on phones. Not written.
+
+## Auto, DualSense, Xbox
+
+The choice is made in the app, by announcing to the computer which controller to create (`apps/core/src/input/pad_view.rs`). So it also works with 0.13.5 Stations, and changes in the middle of a session.
+
+- **Auto**: a PlayStation controller stays a DualSense if the computer can create one; otherwise it becomes an Xbox controller, like all the others. On Windows without a driver it is therefore Xbox, which every game knows.
+- **DualSense**: every controller shows as a DualSense; on Windows without a driver, as a DualShock 4, with gyroscope, touchpad and light.
+- **Xbox**: all of them as Xbox.
+
+As long as an app only has the former setting (“Xbox 360” or “Faithful”), nothing changes for it. The Station says what it can do in `gamepads.dualsense` of `GET /api/stream/info`, then at the start of the session; the session's word prevails. “Auto per game” does not exist: the computer does not know in advance what a game knows.
+
+`Session::pad_choice()` (`kn_session_pad_choice_json`, `Native.padChoice`) gives, for each controller, what games see and what works, with the reason otherwise.
+
+## Protocol
+
+One more kynput input type, `GamepadExtra` (12), next to buttons, axes and rumble, which do not change. Format and tests: `kynput-types/src/types/gamepad_extra.rs` (patch `apps/macos/kyber-patches/0007`).
+
+1. On connection, the Station announces the best controller it creates and what goes through it (`Host`).
+2. After each plug, the app says what the controller has (`Caps`); the Station answers with what games see (`Model`).
+3. The app only sends what both have: `Motion` (gyroscope in 1/16 degree per second, accelerometer in 1/8192 g, time of the measure), `Touch` (two fingers, click, microphone), `Slide` (fingers already down that slide: this message, which travels apart and may come late or early, neither puts one down nor lifts one, and only counts for the same contact, numbered by the app), `Battery`.
+4. The Station sends back `Effect`: a DualSense's output report, cut down to triggers and lights. Volumes, microphone and power never go through, and the app removes them on its side too. Of the triggers, only real effects go through (modes 0x01, 0x02, 0x05, 0x06, 0x11, 0x12, 0x21 to 0x23, 0x25 to 0x27); any other frees the trigger, on both sides (`safe_trigger`). Modes 0xFC to 0xFE set the trigger's motor and could leave a real controller out of order.
+
+Each message carries a whole state: the next one makes up for a lost one.
+
+| | 0.13.5 Station | 0.90 Station |
+|---|---|---|
+| **0.13.5 app** | as before | the app ignores the announcement (one line in the log); as before |
+| **0.90 app** | no announcement: nothing new is sent | everything |
+
+Nothing is sent without an announcement because a 0.13.5 Station stops on an unknown controller button. The same holds the other way: effects only come after `Caps`, which a 0.13.5 app does not send. Linux gives the controller a colour as soon as it is created, before any game; it is kept and leaves with the answer to `Caps`.
+
+**Rights.** A guest without the controllers neither sends nor receives any of this. Session behind another one, menu open, device gone: fingers lifted, rotation stopped, triggers and light given back to the controller. A motion does not count as presence ([sessions-inactives.en.md](sessions-inactives.en.md)): a controller lying on a table always measures something. A finger or a click does.
+
+## Latency
+
+Buttons, sticks and triggers keep their path. Motions are grouped by 4 ms (the gyroscope's average keeps the rotation right), never retried, and a still controller only sends ten per second.
+
+**On the network.** Kyber sends every input on a single QUIC stream, in order: a lost packet holds back the next ones. Motions, and a finger sliding on the touchpad, therefore leave on a stream of their own, opened by the first one (`server/kyber-patches/0099`). A finger put down or lifted and the touchpad's click stay with the buttons. Measured on 29/12/2026 (`cargo run --release -p kybernow-core --features pyrowave --example touches_et_mouvements`), wait of a button in milliseconds, travel included, 28 s per case:
+
+| One way, losses | | Median | 95% | 99% |
+|---|---|---|---|---|
+| 2 ms, 0% | without motions | 3.0 | 4.2 | 4.4 |
+| | 250 per second, own stream | 3.0 | 4.1 | 4.4 |
+| 2 ms, 1% | without motions | 3.1 | 4.3 | 46.4 |
+| | same stream | 3.2 | 4.4 | 13.8 |
+| | own stream | 3.1 | 4.2 | 5.3 |
+| 15 ms, 1% | without motions | 16.5 | 17.2 | 74.1 |
+| | same stream | 16.5 | 30.4 | 53.5 |
+| | own stream | 16.5 | 17.2 | 22.6 |
+
+With its own stream, a button never waits longer than before, and less when the network loses packets: steady sending reveals the loss sooner. This is a fake network on one computer, not a real link.
+
+**In the app.** Mac and Windows read controllers every 4 ms instead of 10 when a computer uses the motions; buttons gain from it. Effects are played like rumble, the last one replacing the others.
+
+## Stations
+
+- **Common** (`kynput/src/dualsense.rs`, patch `0098`): a DualSense's USB input report, its feature reports, the reading of its output reports. The calibration announced is neutral: the measure is exact for whoever applies it (Linux, SDL, Steam) and for whoever ignores it. The sensors' clock follows the device's, not the arrival of packets.
+- **Rumble**: an output report without a rumble flag stops the motors, as on a real controller; that is how SDL stops them.
+- **Address**: Linux refuses two DualSense with the same Bluetooth address. Each session has its own process, which counts its controllers from 0: a number drawn once per process sets the host's apart from a guest's.
+- **Linux** (`0016`): uhid and the kernel's `hid-playstation` driver. Tried on 29/12/2026 (Ubuntu 24.04, kernel 6.8, no network):
+  - kernel (`evdev`): 90 °/s and 1 g read back exactly, touchpad with two fingers, click, battery. From a button reaching the Station to a program reading it: median 0.15 ms, 95% 0.27 ms without motions; 0.08 and 0.13 ms with 250 motions per second;
+  - SDL 3, through `hidraw`: sensors, touchpad, click, buttons, and the way back to the app for the light, a trigger effect and a rumble;
+  - SDL 2 (2.30.0 and 2.32.8) does not see the `hidraw` of a virtual USB controller and goes through `evdev`: buttons and rumble, sensors with 2.32, but no touchpad, light or triggers. A game that ships an old SDL stays there;
+  - the controller now announces a real one's HID version (1.11). With the former one, SDL 2 got the button order wrong: cross came as square, already in 0.13.5.
+- **Mac** (`0021`): the “KyberNow Manettes” helper does not change; it already gave back the output reports. GameController, SDL and Steam read a real DualSense's reports. **To check**: that GameController gives sensors and triggers for a virtual controller (it does not announce rumble there, [station-macos.en.md](station-macos.en.md)).
+- **Windows** (`0098`): ViGEmBus's DualShock 4 gets the complete report (ViGEmBus 1.17 and later; older, the short report as before), and its light comes back. The driver forgets a report that arrives with no pending read: a button, a stick or a finger is now tried again, for about 3 ms. All controllers share one thread: if the driver stays silent, it is waited for once only, until it takes a report again. What it refused is given to it again every 10 ms until it takes it: a released button does not stay down, a controller that stopped no longer turns. Simulated on a Mac, 400 buttons refused in a row: 2.6 ms of waiting in all, against 3.9 s without this rule. Only one motion per controller waits in the queue, always the last. None of this has run on Windows.
+
+## A real DualSense on Windows: to be decided
+
+Study of 29/12/2026, on documents only; **no driver was installed or tried**. Windows offers no way to create a controller without a driver. Everything else is written and tried against a fake driver (`kynput/src/dualsense_driver.rs`); with no driver chosen, nothing changes.
+
+| Way | Licence | Controller sound | x64 | ARM64 | Signature | Risks |
+|---|---|---|---|---|---|---|
+| Driver of [usbip-win2](https://github.com/vadimgrn/usbip-win2), with our local USB/IP server | BSD-2 | yes | yes | yes | Microsoft, done by the project | kernel; in 0.9.8.1 its filter attaches to every USB 3 hub and a blue screen is confirmed; fixes written, not released |
+| Our own driver, user mode (UMDF2) | ours | no | yes | no | ordinary certificate | trust dialog at installation; a similar driver is refused by BattlEye |
+| Our own driver, kernel mode | ours | yes | yes | yes | Microsoft, with an EV certificate | cost, delays, blue screens on us |
+| ViGEmBus | BSD-3 | no | yes | yes | already signed | archived repository; DualShock 4 only |
+
+ViGEmBus stays in every case, and the “Xbox” choice goes back. No driver should be promised for online games: two games refuse to start with a similar driver, and anti-cheat vendors publish no rule.
+
+## Still to try
+
+With a real DualSense. Nothing was tried that way, Steam included. Start with the Linux or Mac Station, over USB then Bluetooth; then the Windows Station, with “DualSense” chosen (gyroscope, touchpad and light, without the triggers). Steps 1 to 5 show in Steam, “Test controller”.
+
+1. Press each button: the right one lights up, cross is cross.
+2. Turn the controller, then lay it down: the picture follows, then stops.
+3. Slide one finger, then two; lift, put down elsewhere: the dots follow, without going back to the former place.
+4. Click the touchpad: the touchpad responds, not Create.
+5. Look at the battery: about the controller's own.
+6. Press R2 in a game with adaptive triggers: it stiffens, the light changes.
+7. Open the session menu while turning the controller: the game no longer moves.
+8. Leave the app (iPhone, iPad, Apple TV, Android), come back: triggers and light are released, then come back; nothing turns meanwhile.
+9. Choose “Xbox”, then “Auto”, in the middle of a game: the game's icons change, the controller still responds.
+10. Switch the controller off, then on: everything works again.
+11. Leave the session: loose triggers, original light.
+12. Invite someone who also has a DualSense, Linux Station: both controllers respond.
+13. Mix a 0.13.5 app and a 0.90 Station, then the reverse: buttons and rumble as before.
+14. LG TV: read in the log what the controller gives there.

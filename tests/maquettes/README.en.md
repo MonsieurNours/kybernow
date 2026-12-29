@@ -27,6 +27,6 @@ Exit codes: 0 everything matches, 1 differences, 2 a capture is missing or a nam
 
 ## Files
 
-`catalogue/*.json` holds the screens and the gestures that lead to them; `catalogue/hors-ecran.jsonc` the texts the mockups never show, and why ("jamais dessiné" means never drawn: ask for a design first); `appareils.json` the devices and the screens of each app; `mouvements.json` the animations; `empreintes.json` the fingerprint of the approved mockups. Images and reports go to `.sortie/`, outside git.
+`catalogue/*.json` holds the screens and the gestures that lead to them; `catalogue/hors-ecran.jsonc` the texts the mockups never show, and why ("jamais dessiné" means never drawn: ask for a design first); `appareils.json` the devices and the screens of each app (`style`: one more rule for an effect the system cannot do, with its reason; Android compares the session panels with the mockup without its blur, so everything else is strict again and nothing is excluded); `mouvements.json` the animations; `empreintes.json` the fingerprint of the approved mockups. Images and reports go to `.sortie/`, outside git.
 
 `node banc.mjs couverture` finds what the mockups show and the catalogue misses. `node banc.mjs cadence <film>` measures the frame rate. `node banc.mjs livraison <packages>` refuses any file that contains the showcase. Self tests: `node --test tests/maquettes/essais/*.test.mjs`.

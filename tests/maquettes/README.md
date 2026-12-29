@@ -35,7 +35,7 @@ cd tests/maquettes && node banc.mjs etat
 |---|---|
 | `catalogue/*.json` | les écrans : un nom, une phrase, les gestes qui y mènent. `depuis` part d'un autre écran |
 | `catalogue/hors-ecran.jsonc` | les textes que les maquettes ne montrent pas, et pourquoi. « jamais dessiné » : demander un dessin avant de coder |
-| `appareils.json` | densité et système de chaque appareil, écrans de chaque app |
+| `appareils.json` | densité et système de chaque appareil, écrans de chaque app. `style` : une règle de plus pour un effet que le système ne sait pas faire, avec sa `raison` (Android compare les panneaux de session à la maquette sans son flou : le reste redevient strict, sans rien exclure) |
 | `mouvements.json` | les animations et leurs instants |
 | `empreintes.json` | l'empreinte des maquettes validées, et une vignette de contrôle par écran |
 | `.sortie/` | images, captures et rapports : hors de git, refaits à la demande. Tout le catalogue pèse environ 7 Go ; `node banc.mjs menage` l'efface |
