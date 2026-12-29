@@ -132,8 +132,10 @@ pub struct View {
     pub combo: [bool; 4],
     /// Le point de la courbe sous le pointeur : laquelle, quelle mesure.
     pub probe: Option<(bool, usize)>,
-    /// La fenêtre change de taille : la nouvelle se lit en bas.
-    pub sizing: Option<(f32, f32)>,
+    /// Les raccourcis, à la télé : la première colonne en porte deux rubriques.
+    pub first_long: bool,
+    /// La fenêtre change de taille : la nouvelle, en pixels, se lit en bas.
+    pub sizing: Option<(u32, u32)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -173,6 +175,7 @@ impl View {
             edge: false,
             combo: [false; 4],
             probe: None,
+            first_long: false,
             sizing: None,
         }
     }
@@ -259,7 +262,7 @@ pub(super) fn head(v: &View, title: &str, more: Option<Html>, under: Option<Html
 /// Les signes des touches que la charte n'a pas, et que toutes les machines n'ont pas : dessinés, à la taille du texte. Leur
 /// largeur, le vide de chaque côté et leur tracé, en centièmes de la taille.
 const SIGNS: [(char, u32, &str); 6] = [
-    ('⊞', 73, "M11 14h54v54h-54zM38 14v54M11 41h54"),
+    ('⊞', 73, "M10 12h56v56h-56zM38 12v56M10 40h56"),
     ('⌘', 93, "M31 27V18a10 10 0 1 0-10 10H71a10 10 0 1 0-10-10V62a10 10 0 1 0 10-10H21a10 10 0 1 0 10 10z"),
     ('⇧', 107, "M53 6L92 42H72V70H34V42H14z"),
     ('⌥', 97, "M10 18H31L53 66H76M52 18H76"),
@@ -397,7 +400,7 @@ pub fn session(s: &Session, v: &View) -> Html {
         panel,
         (tv && v.bar.is_some()).then(|| html!("<p class=\"ks-aidetv\"><span>{}</span><span>{}</span></p>", with_combo(if v.place == Place::Deck { "linkos.docking.closeTheMenu" } else if v.inside { "session.tv.backPreviousLevelBackTo" } else { "session.tv.backOrCloseTheMenu" }, s.console.is_some(), v.combo), tx("session.tv.whileTheMenuIsOpen"))),
         wall,
-        v.sizing.map(|(w, h)| html!("<span class=\"sc-dim\">{}</span>", size_text(w.round() as u32 * 2, h.round() as u32 * 2))),
+        v.sizing.map(|(w, h)| html!("<span class=\"sc-dim\">{}</span>", size_text(w, h))),
         v.modal.as_ref().map(|m| avis::modal(s, v, m))
     )
 }

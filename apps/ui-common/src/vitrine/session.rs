@@ -234,7 +234,8 @@ pub fn start(p: &mut Show, params: &str) -> Result<(), String> {
     let work = usage != "jeu";
     let play = state.starts_with("partie");
     let tint = if play { Tint::Rubis } else if work { Tint::Glacier } else { Tint::Spectre };
-    let console = p.data["console"]["name"].as_str().unwrap_or("").to_string();
+    // La scène de la session écrit ce nom sans trait d'union, les autres avec.
+    let console = p.data["console"]["name"].as_str().unwrap_or("").replace("Living-room", "Living room");
     let who = if play { console.as_str() } else if work && !matches!(&*state, "invite" | "ami") { "montage" } else { "main" };
     let mut s = sim(p.data, tv, still, tint, work as usize, who);
     s.game = !work;
@@ -429,7 +430,7 @@ pub fn happen(p: &mut Show, e: Event) {
         }
         Event::Play => s.s.role = Role::Guest(Right::Play),
         Event::Page(sub) => { if let Some(b) = &mut p.ui.board { b.panel(Pan::Computer, true, Some(sub)) } return }
-        Event::Sizing => { let (w, h) = p.ui.size; p.ui.under = html!("<div class=\"sc-fen\" style=\"position:absolute;inset:0;width:auto;height:auto;border-radius:0;box-shadow:none\"><div class=\"sc-vue fige\"><img src=\"img/jeu.webp\" style=\"width:853px;height:533px;transform:scale({},{})\"></img></div></div>", w / 853.0, h / 533.0); if let Some(b) = &mut p.ui.board { b.view.sizing = Some(p.ui.size) } later(p, 900.0, Event::Sized); return }
+        Event::Sizing => { let (w, h) = p.ui.size; p.ui.under = html!("<div class=\"sc-fen\" style=\"position:absolute;inset:0;width:auto;height:auto;border-radius:0;box-shadow:none\"><div class=\"sc-vue fige\"><img src=\"img/jeu.webp\" style=\"width:853px;height:533px;transform:scale({},{})\"></img></div></div>", w / 853.0, h / 533.0); if let Some(b) = &mut p.ui.board { b.resizing(Some((w as u32 * 2, h as u32 * 2))) } later(p, 900.0, Event::Sized); return }
         Event::Sized => {
             // Un jeu change de définition : la question est posée. Au bureau, l'écran suit tout de suite.
             if let Some(b) = &mut p.ui.board { b.ask_size() }
@@ -480,8 +481,8 @@ pub fn obey(p: &mut Show, c: Command) {
             if *yes && !refused { s.window = Some((size.0 as u32 * 2, size.1 as u32 * 2)) }
             let class = if *yes && !refused { "" } else { "bandes" };
             p.ui.under = html!("<div class=\"sc-fen\" style=\"position:absolute;inset:0;width:auto;height:auto;border-radius:0;box-shadow:none\">{}</div>", picture("img/jeu.webp", class));
-            let text = txv("session.taille.theComputerCouldntUseThis", &[("n", "1706\u{a0}×\u{a0}1066")]);
-            if let Some(b) = &mut p.ui.board { b.view.sizing = None }
+            let text = txv("session.taille.theComputerCouldntUseThis", &[("n", "1708\u{a0}×\u{a0}1068")]);
+            if let Some(b) = &mut p.ui.board { b.resizing(None) }
             if *yes && refused { say(p, "image", text, Tone::Warning, 6000.0) }
         }
         _ => {}

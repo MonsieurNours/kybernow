@@ -378,6 +378,8 @@ impl Board {
     pub fn weak(&mut self) {
         let i = &self.session.image;
         let text = txv("session.weakNetwork.theBitrateWentFromTo", &[("n", &i.bitrate.to_string()), ("m", &i.now.to_string())]);
+        // Un nombre ne se sépare pas de son unité.
+        let text = text.replace(" Mbit/s", "\u{a0}Mbit/s");
         self.toast(Toast { title: tx("session.weakNetwork.theNetworkIsSlowingDown").into(), tone: Tone::Warning, replies: vec![reply(tx("session.weakNetwork.seeWhy"), "pourquoi", false), reply(tx("session.weakNetwork.lightenThePicture"), "alleger", true)], ..plain("stats", text) }, 14000.0);
     }
 
@@ -808,6 +810,10 @@ impl Board {
         }
     }
 
+    /// La fenêtre change de taille : la nouvelle, en pixels, se lit pendant le geste.
+    pub fn resizing(&mut self, pixels: Option<(u32, u32)>) {
+        self.view.sizing = pixels;
+    }
     /// La fenêtre a changé de taille en jeu : l'écran de l'ordinateur la suit-il ?
     pub fn ask_size(&mut self) {
         self.toast(Toast { title: tx("session.taille.matchTheDisplayToThis").into(), replies: vec![reply(tx("session.taille.keep"), "garderTaille", false), reply(tx("session.taille.match"), "adapter", true)], ..plain("image", tx("session.taille.theGameChangesResolutionIt").into()) }, 20000.0);
@@ -1218,6 +1224,11 @@ impl Board {
         }
         if let (Some((p, _, m)), true) = (self.view.panel, self.view.open) && !m.closing {
             again |= self.place_panel(p, bar, win, (w, h));
+        }
+        if tv && self.asking() {
+            // La liste des raccourcis se partage en deux colonnes de hauteurs proches.
+            let l: Vec<f32> = win.all(".ks-racc section", 0).into_iter().filter_map(|n| win.laid(n)).map(|r| r[3]).collect();
+            if let [a, _, c] = l[..] { again |= std::mem::replace(&mut self.view.first_long, a <= c + 0.5) != self.view.first_long }
         }
         if again { return true }
         if let Some((q, up)) = self.reveal.take() { let mut n = win.find(q); while !up.is_empty() && n != NONE && win.find_in(up, n) != n { n = win.dom.nodes[n].parent } if n != NONE { win.reveal(n, 8.0, 20.0, (!self.still && !self.reduced).then_some(self.now)); } }

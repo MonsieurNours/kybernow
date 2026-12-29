@@ -734,7 +734,9 @@ impl Walk<'_> {
                 }
             } else if let Some(g) = gradient(&l.image, o.x + x, o.y + y, w, h) {
                 let whole = (w - o.w).abs() < 0.5 && (h - o.h).abs() < 0.5;
-                let p = if whole || path.is_none() { path.clone() } else { opt(Round { x: o.x + x, y: o.y + y, w, h, r: [(0.0, 0.0); 4] }.path()) };
+                // Une couche plus grande que sa boîte s'arrête à ses bords.
+                let over = x <= 0.5 && y <= 0.5 && x + w >= o.w - 0.5 && y + h >= o.h - 0.5;
+                let p = if whole || over || path.is_none() { path.clone() } else { opt(Round { x: o.x + x, y: o.y + y, w, h, r: [(0.0, 0.0); 4] }.path()) };
                 fill_op(out, p, g, t, false, o.plain());
             }
         };
@@ -775,7 +777,13 @@ impl Walk<'_> {
                 // La place de l'image entière tombe elle aussi sur les pixels.
                 let (dx, dy, dw, dh) = snap(x + s.fit_at.0.get(w - dw), y + s.fit_at.1.get(h - dh), dw, dh);
                 let dst = [dx, dy, dw, dh];
-                let shape = Round { x: sx, y: sy, w: sw, h: sh, r: self.radii(s, sw, sh) };
+                let mut shape = Round { x: sx, y: sy, w: sw, h: sh, r: self.radii(s, sw, sh) };
+                if s.fit == Fit::Contain {
+                    // Entière, elle laisse des bandes : rien ne s'y étire.
+                    let (x1, y1) = ((sx + sw).min(dx + dw), (sy + sh).min(dy + dh));
+                    (shape.x, shape.y) = (sx.max(dx), sy.max(dy));
+                    (shape.w, shape.h) = ((x1 - shape.x).max(0.0), (y1 - shape.y).max(0.0));
+                }
                 if let Some(p) = opt(shape.path()) {
                     picture_op(out, src, dst, p, t);
                 }
