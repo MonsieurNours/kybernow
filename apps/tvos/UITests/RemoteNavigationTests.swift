@@ -241,7 +241,10 @@ final class RemoteNavigationTests: XCTestCase {
         remote.press(.select)
         XCTAssertTrue(app.staticTexts["Nouveau mot de passe"].waitForExistence(timeout: 5))
         sleep(1)
-        XCTAssertTrue(reach("Se connecter", by: .down, limit: 3, in: app), focused(app).label)
+        // Sous le champ, le bouton de droite est le plus proche ; « Se connecter » est à sa gauche.
+        remote.press(.down)
+        usleep(500_000)
+        XCTAssertTrue(reach("Se connecter", by: .left, limit: 3, in: app), focused(app).label)
         remote.press(.select)
         usleep(500_000)
         remote.press(.menu)
