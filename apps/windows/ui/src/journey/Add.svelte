@@ -19,7 +19,7 @@
   import Stage from './Stage.svelte'
   import Wait from './Wait.svelte'
 
-  type View = 'list' | 'code' | 'declined' | 'silent' | 'link' | 'address' | 'check' | 'wrong' | 'credentials' | 'friend' | 'added' | 'password' | 'reinstalled'
+  type View = 'list' | 'code' | 'declined' | 'expired' | 'link' | 'address' | 'check' | 'wrong' | 'credentials' | 'friend' | 'added' | 'password' | 'reinstalled'
   export type Start = { kind: 'list' } | { kind: 'found'; found: Found } | { kind: 'password' | 'reinstalled'; computer: Computer }
 
   let { start, discovered, computers, onclose, onadded, onfriend, onaccount, onjoin, onconsole, onconsolefound, onconnect }: {
@@ -72,6 +72,8 @@
   }
 
   // ── Le code à comparer : un appel à la fois, 1,5 s après la réponse ───────
+  /** Le banc des maquettes n'attend pas une seconde et demie. */
+  const EVERY = import.meta.env.DEV && new URLSearchParams(location.search).has('vitrine') ? 40 : 1500
   let code = $state<string | null>(null)
   let turn = 0
   function stopCode() {
@@ -90,12 +92,12 @@
       if (n !== turn) return void invoke('pair_cancel').catch(() => {})
       code = c
       while (n === turn) {
-        await new Promise((r) => setTimeout(r, 1500))
+        await new Promise((r) => setTimeout(r, EVERY))
         if (n !== turn) return
         const r = await invoke<string>('pair_poll')
         if (n !== turn) return
         if (r === 'refused') return go('declined')
-        if (r === 'expired') return go('silent')
+        if (r === 'expired') return go('expired')
         if (r !== 'pending') return done(r)
       }
     } catch (e) {
@@ -208,8 +210,8 @@
     </Stage>
   {:else if view === 'declined'}
     <Stage look={dark('journey')} title={f('compareCode.theRequestWasDeclinedOn', { n: name })} lead={f('compareCode.ifThatWasAMistake')} onback={list} actions={[{ label: f('compareCode.askForANewCode'), main: true, run: () => void askCode() }, { label: f('wrongComputer.backToTheList'), run: list }]} />
-  {:else if view === 'silent'}
-    <Stage look={dark('journey')} title={t('add.silent', { name })} onback={list} actions={[{ label: f('compareCode.askForANewCode'), main: true, run: () => void askCode() }, { label: f('wrongComputer.backToTheList'), run: list }]} />
+  {:else if view === 'expired'}
+    <Stage look={dark('journey')} title={t('add.expired')} lead={t('add.expired_text', { name })} onback={list} actions={[{ label: f('compareCode.askForANewCode'), main: true, run: () => void askCode() }, { label: f('wrongComputer.backToTheList'), run: list }]} />
   {:else if view === 'link'}
     <Stage look={dark('journey')} title={f('scan.pasteTheLink')} lead={f('scan.onTheComputerOpenAdmin')} onback={list} onsubmit={fromLink} actions={[{ label: f('common.continue'), main: true, submit: true, disabled: !link.trim() || working }, { label: f('scan.paste'), run: paste }]}>
       {#snippet body()}<Entry label={f('scan.adminLink')} mono placeholder="kybernow://" bind:value={link} {error} oninput={() => (error = null)} />{/snippet}
@@ -225,7 +227,7 @@
     <Stage look={dark('journey', 0.35)} title={f('checkComputer.isThisReally', { n: name })} lead={f('checkComputer.lookAtAdminOnThe')} onback={list} foot={f('checkComputer.adminCallsThemTheFingerprint')} actions={[{ label: f('checkComputer.theyMatch'), main: true, run: () => go('credentials') }, { label: f('checkComputer.theyreDifferent'), run: () => go('wrong') }]}>
       {#snippet body()}
         <div class="compare">
-          <div><small>{f('checkComputer.onThisDevice')}</small><Groups fingerprint={candidate?.fingerprint_short ?? candidate?.fingerprint ?? null} /></div>
+          <div><small>{f('checkComputer.onThisDevice')}</small><Groups fingerprint={candidate?.fingerprint_short ?? candidate?.fingerprint ?? null} /><p class="hint">{t('add.compare_admin')}</p></div>
           <div aria-hidden="true"><small>{f('checkComputer.inAdmin')}</small><!-- Jamais ce que l'ordinateur a répondu : la comparaison se fait sur son écran. --><div class="admin"><span></span><p><i></i><i></i><i></i></p><Groups small fingerprint={null} /></div></div>
         </div>
       {/snippet}
@@ -327,6 +329,17 @@
     display: flex;
     gap: 28px;
     align-items: flex-start;
+  }
+  .compare > div {
+    position: relative;
+  }
+  /* Sous l'empreinte, sans rien décaler. */
+  .hint {
+    position: absolute;
+    top: calc(100% + 10px);
+    white-space: nowrap;
+    font-size: 14.5px;
+    color: var(--kn-muted);
   }
   .admin {
     width: 226px;

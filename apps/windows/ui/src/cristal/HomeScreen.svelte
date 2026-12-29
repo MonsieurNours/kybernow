@@ -357,7 +357,7 @@
       for (const c of consoles) all.push({ id: c.id, name: c.name, state: c.waking ? t('ps.waking') : psStatusText(c), dot: c.status === 'on' || c.status === 'away' ? 'on' : c.status === 'searching' || c.waking ? 'waiting' : 'off', picture: null, tint: 'rubis', off: c.status === 'offline', pick: () => onselect(c.id) })
       for (const f of friends) all.push({ id: f.id, name: t('lend.computer_of', { host: f.owner }), state: friendStateText(f.state) || f.computer, dot: f.state === 'free' ? 'on' : 'off', picture: null, tint: 'spectre', off: !canBorrow(f), pick: () => onselect(f.id) })
       for (const f of discovered) all.push({ id: `found-${f.id}`, name: f.name, state: h('nearby'), dot: 'waiting', picture: null, tint: 'spectre', off: true, pick: () => onadd(f) })
-      for (const f of unpaired) all.push({ id: `found-${f.host_id}`, name: f.name, state: h('nearby'), dot: 'waiting', picture: null, tint: 'rubis', off: false, pick: () => onpair(f) })
+      for (const f of unpaired) all.push({ id: `found-${f.host_id}`, name: f.name, state: h('nearby'), dot: 'on', picture: null, tint: 'rubis', off: false, pick: () => onpair(f) })
     }
     return all.filter((x) => x.id !== here)
   })

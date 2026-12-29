@@ -70,7 +70,9 @@
   "add": {
     "own_account": "With my own access",
     "add": "Add",
-    "silent": "Nobody answered on {name}"
+    "expired": "The request has expired",
+    "expired_text": "Nobody accepted it in time on {name}.",
+    "compare_admin": "Compare with what Admin shows"
   },
   "settings": {
     "settings_of": "Settings for",

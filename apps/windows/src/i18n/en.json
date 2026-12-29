@@ -15,6 +15,7 @@
     "no_port": "the link has no port",
     "password_store": "the password could not be saved in the Windows Credential Manager",
     "not_a_video": "This file isn't a video: it wasn't kept.",
+    "too_many_requests": "Too many requests in a short time. Try again in a minute.",
     "unknown_computer": "unknown computer",
     "session_already_open": "a session is already open",
     "four_at_most": "Four computers at most at the same time.",

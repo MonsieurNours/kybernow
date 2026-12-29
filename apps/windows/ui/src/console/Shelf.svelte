@@ -217,7 +217,7 @@
         <h2>{g('receive.receiveFromAnotherDevice')}</h2>
         <p class="code" class:dead={expired} aria-label={mine ?? undefined}>{#each (mine ?? '      ').split(' ') as part, i (i)}<span>{part}</span>{/each}</p>
         <p>{g('receive.onYourComputerOrPhone')}</p>
-        {#if error}<p class="error" role="alert">{error}</p>{:else if expired}<p role="status">{g('receive.codeExpired')}</p>{:else}<p class="aid" role="timer" aria-live="off">{validity[0]}<span class="mono">{clock}</span>{validity[1] ?? ''}</p>{/if}
+        {#if error}<p class="error" role="alert">{error}</p>{:else if expired}<p role="status">{g('receive.codeExpired')}</p>{:else}<p class="aid left" role="timer" aria-live="off">{validity[0]}<span class="mono">{clock}</span>{validity[1] ?? ''}</p>{/if}
         <div class="acts">{#if expired}<Button kind="primary" onclick={receive}>{g('receive.newCode')}</Button>{/if}<Button onclick={() => go('list')}>{g('common.back')}</Button></div>
       </div>
     {:else}
@@ -350,6 +350,10 @@
   .one > .aid {
     font-size: 15px;
     color: var(--kn-muted);
+  }
+  .one > .left {
+    font-size: 16px;
+    color: var(--kn-text-second);
   }
   .one > .error,
   .two > .error {

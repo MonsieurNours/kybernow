@@ -93,7 +93,7 @@ const bienvenue: Record<string, Ecran> = {
       document.querySelector<HTMLElement>('.plus-menu button')?.click()
       await g.attend(50)
       g.clic('.page .strong')
-      await g.attend(1560)
+      await g.attend(140)
       g.dit('discovered', [])
       appuie(S('common.backToHome'))
       await g.attend(50)
@@ -226,7 +226,7 @@ const ajouter: Record<string, Ecran> = {
     x.m.computers[0].away = true
   }),
   a2: ajoute(parCode),
-  a3: ajoute(async (g) => (await parCode(g), await g.attend(1560)), ({ r }) => void (r.pair_poll = 'refused')),
+  a3: ajoute(async (g) => (await parCode(g), await g.attend(140)), ({ r }) => void (r.pair_poll = 'refused')),
   a4: ajoute(() => appuie(S('add.pasteALink'))),
   'a4.faux': ajoute(
     async (g) => {
@@ -267,7 +267,7 @@ const ajouter: Record<string, Ecran> = {
   a9: {
     ...ajoute(async (g) => {
       await parCode(g)
-      await g.attend(1560)
+      await g.attend(140)
     }, ({ r, m, fr, image }) => {
       r.pair_poll = () => {
         m.computers.push({ ...m.computers[0], id: 'salon', name: nom(fr, 'salon'), preview: image('jeu.webp'), account: null })
@@ -473,7 +473,7 @@ const pret: Record<string, Ecran> = {
   'ami.ordi.fin': ami('free', finit({}).gestes),
   'ami.ordi.rendu': ami('free', finit({ left: true }).gestes),
   'ami.ordi.coupure': ami('free', finit({ come_back: true }).gestes),
-  'ami.ordi.lien': { ...ami('free'), prepare: ({ r, fr }) => ((r.take_action = { kind: 'lend_invite', link: 'kybernow://lend' }), void (r.lend_invite = { login: 'sam', host: fr ? 'Camille' : 'Camille', relay: false })) },
+  'ami.ordi.lien': { ...ami('free'), prepare: ({ r, fr }) => ((r.take_action = { kind: 'borrow', link: 'kybernow://lend' }), void (r.lend_invite = { login: 'sam', host: fr ? 'Camille' : 'Camille', relay: false })) },
 }
 /** La fenêtre du code, ouverte depuis les réglages : la même, posée sur l'accueil. */
 const fenetre = (avec: boolean): Ecran => ({

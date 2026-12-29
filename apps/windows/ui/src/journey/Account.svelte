@@ -74,7 +74,7 @@
     {@const no = a.status !== 'pending'}
     <Stage look={dark(no ? 0 : 0.5)} title={f(no ? 'deviceAccess.accessWasRefused' : 'deviceAccess.requestSent')} lead={no ? f('deviceAccess.thePersonWhoManagesDidnt', { r: a.relay }) : f('deviceAccess.giveThisCodeToThe')} error={check.accessError || null} actions={no ? [{ label: f('relay.requestAccess'), main: true, run: () => void check.request(a.relay) }, { label: f('relay.anotherRelay'), run: () => (check.drop(), (view = 'relay')) }] : [{ label: f('common.cancel'), run: () => (check.drop(), (view = 'relay')) }]}>
       {#snippet body()}
-        <div class="code"><small>{f('deviceAccess.thisDevicesCode')}</small><CodeTiles code={a.code.replace('-', ' ')} /></div>
+        <div class="code" class:more={!no}><small>{f('deviceAccess.thisDevicesCode')}</small><CodeTiles code={a.code.replace('-', ' ')} /></div>
         {#if !no}<Wait text={f('deviceAccess.waitingForTheirApproval')} />{/if}
       {/snippet}
     </Stage>
@@ -118,8 +118,9 @@
     color: var(--kn-text-second);
     max-width: 52ch;
   }
-  .code {
-    margin-bottom: 24px;
+  .code.more {
+    margin: 0 0 24px;
+    max-width: none;
   }
   .code small {
     display: block;

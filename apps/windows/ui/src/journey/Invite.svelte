@@ -36,7 +36,7 @@
   <h2 id="invite-t">{computer ? t('invite.title', { name: computer }) : t('invite.title_unnamed')}</h2>
   <p>{t('invite.help')}</p>
   <form onsubmit={(e) => (e.preventDefault(), add())}>
-    <Entry tight label={t('invite.password')} secret mono placeholder="xxxx-xxxx-xxxx" maxlength={40} disabled={working} bind:value={password} {error} oninput={() => (error = null)} />
+    <Entry tight label={t('invite.password')} secret placeholder="xxxx-xxxx-xxxx" maxlength={40} disabled={working} bind:value={password} {error} oninput={() => (error = null)} />
     {#if working}<Wait text={computer ? t('invite.adding', { name: computer }) : t('invite.adding_unnamed')} />{/if}
     <div class="acts"><Button kind="primary" size="large" type="submit" disabled={working || !password.trim()}>{t('invite.add')}</Button><Button kind="bare" size="large" disabled={working} onclick={leave}>{tx('link', 'start.common.cancel')}</Button></div>
   </form>

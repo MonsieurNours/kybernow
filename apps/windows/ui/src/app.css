@@ -11,6 +11,7 @@ body,
   overflow: hidden;
   font: 400 16px/1.45 var(--kn-font-text);
   color: var(--kn-text);
+  -webkit-font-smoothing: antialiased;
   /* Une app, pas un document : on ne sélectionne que ce qui se copie. */
   user-select: none;
 }

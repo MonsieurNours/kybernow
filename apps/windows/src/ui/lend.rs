@@ -252,7 +252,8 @@ pub fn lend_invite(link: String) -> Result<InviteView, String> {
 /// « Ajouter » : l'ordinateur d'un ami, par son lien d'invitation (`link`) ou
 /// trouvé par « Ajouter un ordinateur » (`candidate` : réseau, lien d'Admin,
 /// adresse), avec l'identifiant et le mot de passe de son compte d'ami, vérifiés
-/// par `lend::status` (« Identifiant ou mot de passe refusé. »). Rend son
+/// par `lend::status` (« Identifiant ou mot de passe refusé. »). Un lien d'invitation
+/// s'ajoute sans mot de passe : il se demande au premier emprunt. Rend son
 /// identifiant dans l'app.
 #[tauri::command(async)]
 pub fn lend_add(app: AppHandle, link: Option<String>, candidate: Option<Candidate>, login: String, password: String, remember: bool) -> Result<String, String> {
@@ -277,13 +278,29 @@ pub fn lend_add(app: AppHandle, link: Option<String>, candidate: Option<Candidat
     if !login.is_empty() {
         f.login = login;
     }
-    if f.login.is_empty() || password.is_empty() {
+    let later = password.is_empty() && link.is_some();
+    if f.login.is_empty() || (password.is_empty() && !later) {
         return Err(lend::LendError::BadCredentials.text(lang(), ""));
     }
     if system::is_this_pc(&f.host) {
         return Err(t("errors.this_pc", &[]));
     }
     f.remember = remember;
+    if later {
+        let id = state.lend.with_friends(|l| lending::id_for(l, &f));
+        let remember = state.lend.friend(&id).map_or(remember, |old| old.remember);
+        let f = Friend { id: id.clone(), remember, ..f };
+        // Déjà là avec son mot de passe : il le garde.
+        let known = state.lend.password(&f).is_some();
+        state.lend.with_friends(|l| lending::upsert(l, f.clone()));
+        state.lend.save();
+        if !known {
+            state.lend.seen.locked().insert(id.clone(), Seen::NoPassword);
+        }
+        log::info!("prêt : ordinateur de {} ajouté, mot de passe au premier emprunt", f.owner_name());
+        emit_friends(&app);
+        return Ok(id);
+    }
     let status = lend::status(&f.target(), f.route().as_ref(), &f.login, &password).map_err(|e| e.text(lang(), ""))?;
     f.learn(&status);
     // Le mot de passe d'abord : s'il ne peut pas être gardé, l'ordinateur

@@ -70,7 +70,9 @@
   "add": {
     "own_account": "Avec mon propre accès",
     "add": "Ajouter",
-    "silent": "Personne n'a répondu sur {name}"
+    "expired": "La demande a expiré",
+    "expired_text": "Personne ne l’a acceptée à temps sur {name}.",
+    "compare_admin": "Comparez avec ce qu’affiche Admin"
   },
   "settings": {
     "settings_of": "Réglages de",

@@ -1277,7 +1277,7 @@
       shape={stele ? 'stele' : 'block'}
       tint={stele ? 'rubis' : tintOf(selected?.id)}
       dark={theme.now === 'dark'}
-      life={look.now?.life ?? (!selected && !selectedConsole && !selectedFriend ? 0 : selectedConsole ? +(selectedConsole.waking || !['standby', 'offline'].includes(selectedConsole.status)) : selectedFriend ? +!['off', 'offline'].includes(selectedFriend.state) : problem ? 0.42 : selected && selected.online === false ? 0 : 1)}
+      life={look.now?.life ?? (!selected && !selectedConsole && !selectedFriend ? 0 : selectedConsole ? +(!!passage?.console || selectedConsole.waking || !['standby', 'offline'].includes(selectedConsole.status)) : selectedFriend ? +!['off', 'offline'].includes(selectedFriend.state) : problem ? 0.42 : selected && selected.online === false ? 0 : 1)}
       picture={behind}
       follow={page}
       onready={(v) => ((dive.view = v), (ready = true))}
@@ -1564,6 +1564,9 @@
   }
   .pictured :global(:not(.loan) > .acts .kn-bt.outline) {
     background: color-mix(in srgb, var(--kn-background) 42%, transparent);
+  }
+  .pictured :global(.surface .acts .kn-bt.outline) {
+    background: none;
   }
   .pictured :global(.kn-bt.primary) {
     text-shadow: none;

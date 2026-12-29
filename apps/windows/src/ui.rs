@@ -1913,7 +1913,10 @@ fn pair_start(state: tauri::State<'_, UiState>, candidate: Candidate) -> Result<
     let _ = getrandom::getrandom(&mut b);
     let code = format!("{:06}", u32::from_le_bytes(b) % 1_000_000);
     let console = Console::new(&candidate.host, candidate.port, "", "", candidate.fingerprint.clone());
-    let id = console.pair_request(&code, &system::device_info()).map_err(|e| e.to_string())?;
+    let id = console.pair_request(&code, &system::device_info()).map_err(|e| match e {
+        console::ConsoleError::Http { status: 429, .. } => t("errors.too_many_requests", &[]),
+        e => e.to_string(),
+    })?;
     *state.pairing.locked() = Some(Pairing { candidate, id });
     Ok(code)
 }
