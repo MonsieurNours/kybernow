@@ -191,6 +191,8 @@ export type LastSession = {
   route?: RouteInfo | null
   /** Un écran au moins a été en HDR : « HDR » après le format. */
   hdr?: boolean
+  /** Le trajet moyen d'une image, étape par étape (ms) : capture, encodage, envoi, réseau, décodage, affichage. */
+  stages?: number[] | null
   /** « Bureau · HEVC 4:4:4 », en français (0.4.x). */
   label?: string
 }
@@ -275,7 +277,7 @@ export type Computer = {
 export type StationBanner = { kind: 'none' } | { kind: 'installing' } | { kind: 'update' | 'setup' | 'away'; version: string }
 
 /** `chip` : la puce « · Mise à jour » (« Plus tard » ne l'enlève pas). */
-export type StationOffer = { banner: StationBanner; chip: boolean }
+export type StationOffer = { banner: StationBanner; chip: boolean; /** Lancée de loin : ce que l'ordinateur fera pendant ce temps. */ away_text?: string | null }
 
 /**
  * L'avis au premier lancement après une mise à jour de l'app (`take_station_notice`, après l'événement
@@ -552,7 +554,7 @@ export type Phase = { id: string; phase: 'preparing' | 'connecting' | 'first_ima
 export type StationRestarting = { id: string }
 
 /** `cause` : `remote_off`, l'accès hors de chez vous est coupé dans Admin. */
-export type Summary = { error: string | null; median_ms: number | null; p95_ms: number | null; seconds: number; cause?: string | null }
+export type Summary = { error: string | null; median_ms: number | null; p95_ms: number | null; seconds: number; cause?: string | null; idle?: { who: string; text: string; come_back: string | null } | null }
 
 export type Stats = {
   /** PyroWave : « Définition ramenée à {l} × {h} pour tenir dans {n} Mbit/s. », le texte du cœur. */
