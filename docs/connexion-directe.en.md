@@ -245,7 +245,7 @@ At **60 Mbit/s**, the bench showed two faults in the tunnel, fixed since:
 
 | At 60 Mbit/s, healthy network | Before | After |
 |---|---|---|
-| Through the relay: stalls per minute | 9 to 15 in four runs | 0, 0, 0 and 12 |
+| Through the relay: stalls per minute | 9 to 15 in four runs | none in six runs, 12 in the seventh |
 | Through the relay: packets dropped by the device | 43 to 97 | none |
 | Direct: median delay | 36 to 37 ms | 10 to 12 ms, no stall, in three runs |
 | The same Kyber without the tunnel, on the direct path | | 10 to 11 ms |
@@ -253,7 +253,7 @@ At **60 Mbit/s**, the bench showed two faults in the tunnel, fixed since:
 - The app and the Station left their sockets the room the system gives: a large picture overflowed it. The tunnel asks for 4 MiB for what it receives, and the log says what it got. Sending keeps the system's room: with more, the picture would fall behind in it on a line that is too narrow. Linux's cap (`net.core.rmem_max`, 208 KiB) is enough here.
 - The queue of the move to the direct path never emptied under a large picture.
 
-**What this does not tell**: one of the four fixed runs through the relay still stalled, with no packet dropped; the cause is not known, and the machine carrying the VM was very busy. Still to be tried: a real Station, real routers, a mobile network, a TV, and a phone's battery.
+**What this does not tell**: one of the seven fixed runs through the relay still stalled, with no packet dropped. The likely cause is the VM itself: a witness later saw it freeze as a whole, 50 to 170 ms, at the same instant in the app, the Station and the relay (`COMPTEURS=1`). It was not there during that run. Still to be tried: a real Station, real routers, a mobile network, a TV, and a phone's battery.
 
 ### Networks and versions
 
