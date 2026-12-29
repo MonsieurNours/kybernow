@@ -4,14 +4,7 @@
 
 use crate::app::{Action, App, ButtonStyle, Online, Row, RowKind, Section, Setting};
 
-/// Un titre, prêt à montrer.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct TitleRow {
-    pub id: String,
-    pub name: String,
-    /// « Steam · Hier, 1 h 20 ».
-    pub detail: String,
-}
+pub use kybernow_ui::titles::{Shown, TitleRow};
 
 /// Les rubriques d'un ordinateur qui montre des titres : les siennes, puis eux.
 pub const SECTIONS: [Section; 8] =
@@ -62,7 +55,7 @@ mod tests {
         let mut app = App::new(crate::model::Store::default(), crate::app::Layout::Desktop);
         app.store.hosts.push(crate::app::tests::host());
         app.live.insert("a".into(), HostLive { online: Online::Online, ..Default::default() });
-        app.titles.insert("a".into(), vec![TitleRow { id: "steam-101".into(), name: "Valrouge".into(), detail: "Steam · Hier".into() }, TitleRow { id: "app-1".into(), name: "Navigateur".into(), detail: "Apps".into() }]);
+        app.titles.insert("a".into(), vec![TitleRow { id: "steam-101".into(), name: "Valrouge".into(), detail: "Steam · Hier".into(), ..Default::default() }, TitleRow { id: "app-1".into(), name: "Navigateur".into(), detail: "Apps".into(), ..Default::default() }]);
         app
     }
 
