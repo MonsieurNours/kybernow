@@ -315,3 +315,48 @@ pub fn report(n: usize) {
         println!();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// La mise en page seule, en boucle, pour un profil : `… -- --ignored boucle`.
+    #[test]
+    #[ignore = "mesure"]
+    fn boucle() {
+        let mut t = Try::new(Place::Tv, 300);
+        t.choose("tout", "[data-id=tout]", 40);
+        let html = t.ui.html();
+        let dom = super::super::Dom::parse(&html.0);
+        let screen = t.win.screen();
+        for (what, warm) in [("à froid", false), ("à chaud", true)] {
+            let a = work();
+            for _ in 0..20 {
+                let page = t.win.page.take();
+                super::super::mise::lay(&t.win.styler, &dom, &Default::default(), screen, &|n| super::super::peint::size_of(n).map(|(w, h)| (w as f32, h as f32)), if warm { page.as_ref() } else { None });
+                t.win.page = page;
+            }
+            println!("{what} : {:.1} Mi, {} éléments", (work() - a) / 20.0, dom.nodes.len());
+        }
+        {
+            use super::super::css::*;
+            let sheet = &t.win.styler.sheet;
+            let mut above: Vec<Above> = Vec::new();
+            for x in &dom.nodes { above.push(if x.parent == NONE { sheet.top() } else { sheet.under(&above[x.parent], &dom.nodes[x.parent]) }); }
+            let live = Live::default();
+            let mut out = Vec::new();
+            for loose in [false, true] {
+                forget_answers();
+                let a = work();
+                for p in [Pseudo::None, Pseudo::Before, Pseudo::After] { for i in 1..dom.nodes.len() { if !dom.nodes[i].is_text() { out.clear(); sheet.find(&dom, i, p, &live, &above[i], loose, &mut out); } } }
+                println!("règles, mobiles {loose} : {:.1} Mi ; {} règles", work() - a, sheet.rules.len());
+            }
+            let page = t.win.page.as_ref().unwrap();
+            println!("Mi : boîte {} octets, style {}, {} boîtes", std::mem::size_of::<super::super::mise::Bx>(), std::mem::size_of::<super::super::style::Computed>(), page.tree.boxes.len());
+        }
+        if std::env::var_os("LONG").is_some() {
+            let end = std::time::Instant::now();
+            while end.elapsed().as_secs() < 12 { std::hint::black_box(super::super::mise::lay(&t.win.styler, &dom, &Default::default(), screen, &|_| Some((480.0, 720.0)), None)); }
+        }
+    }
+}

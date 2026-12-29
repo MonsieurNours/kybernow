@@ -1,7 +1,7 @@
 //! De l'arbre aux places : styles, boîtes, mise en page (flex, grille et blocs par `taffy`, paragraphes par
 //! [`super::lignes`]).
 
-use super::css::{Decl, Live, Pseudo, Sheet, Trace, decls, forget_answers};
+use super::css::{Above, Decl, Live, Pseudo, Sheet, decls, forget_answers};
 use super::dom::{Dom, Id, NONE, Name};
 use super::lignes::{AtomSize, Flow, Item, Lines, Raw};
 use super::style::{self, Computed, Disp, Len, Space, Units, calc_value};
@@ -62,16 +62,57 @@ pub struct Tree {
     pub boxes: Vec<Bx>,
 }
 
-type MemoKey = (u32, Vec<u32>, String, u32, Pseudo, Name);
+/// Une empreinte de 128 bits : assez pour servir de nom sans garder ce qu'elle résume.
+#[derive(Clone, Copy)]
+struct Print(u64, u64);
+impl Print {
+    fn new() -> Print {
+        Print(0x9E37_79B9_7F4A_7C15, 0xC2B2_AE3D_27D4_EB4F)
+    }
+    fn add(&mut self, v: u64) {
+        self.0 = (self.0 ^ v).wrapping_mul(0xFF51_AFD7_ED55_8CCD).rotate_left(31);
+        self.1 = (self.1.rotate_left(27) ^ v).wrapping_mul(0x9FB2_1C65_1E98_DF25);
+    }
+    fn text(&mut self, t: &str) {
+        t.as_bytes().chunks(8).for_each(|c| self.add(c.iter().fold(0, |a, b| a << 8 | *b as u64)));
+        self.add(t.len() as u64 | 1 << 63);
+    }
+    fn get(self) -> u128 {
+        let m = |v: u64| { let v = (v ^ v >> 33).wrapping_mul(0xC4CE_B9FE_1A85_EC53); v ^ v >> 29 };
+        (m(self.0) as u128) << 64 | m(self.1) as u128
+    }
+}
+
+/// Des clés qui sont déjà des empreintes : rien à y remuer.
+#[derive(Default)]
+struct Same(u64);
+impl std::hash::Hasher for Same {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, b: &[u8]) {
+        b.iter().for_each(|b| self.0 = self.0.rotate_left(8) ^ *b as u64);
+    }
+    fn write_u128(&mut self, v: u128) {
+        self.0 = v as u64;
+    }
+    fn write_u64(&mut self, v: u64) {
+        self.0 = v;
+    }
+}
+type Prints<K, V> = HashMap<K, V, std::hash::BuildHasherDefault<Same>>;
 
 #[derive(Default)]
 struct Memo {
-    styles: HashMap<MemoKey, Rc<Computed>>,
+    styles: Prints<u128, Rc<Computed>>,
+    /// Les règles d'un élément qui ne dépendent que de lui et de ses ancêtres, par leur empreinte.
+    rules: Prints<u128, Rc<[u32]>>,
     inline: HashMap<String, Rc<[Decl]>>,
     next: u32,
     screen: Option<Screen>,
-    /// Dernière largeur connue d'un conteneur, d'après ses classes : la première passe tombe presque toujours juste.
-    widths: HashMap<Vec<Name>, (f32, f32)>,
+    /// Dernière largeur connue d'un conteneur, d'après ses classes et celles d'au-dessus : la première passe tombe presque
+    /// toujours juste.
+    widths: Prints<u128, (f32, f32)>,
 }
 
 /// La feuille, et les valeurs déjà calculées d'une image à l'autre.
@@ -138,10 +179,14 @@ struct Build<'a> {
     sizes: &'a HashMap<Id, (f32, f32)>,
     styles: Vec<Option<Rc<Computed>>>,
     boxes: Vec<Bx>,
-    above: &'a [Trace],
+    above: &'a [Above],
+    /// Chaque élément et ses ancêtres, en une empreinte : ce que les sélecteurs en lisent.
+    lines: &'a [Print],
     /// L'empreinte de tout ce qui décide des places.
     print: u64,
     picture: &'a dyn Fn(&str) -> Option<(f32, f32)>,
+    /// La classe `sr` : pour un lecteur d'écran seulement.
+    sr: Name,
 }
 
 pub struct Page {
@@ -154,31 +199,55 @@ pub struct Page {
 pub fn lay(s: &Styler, d: &Dom, live: &Live, screen: Screen, picture: &dyn Fn(&str) -> Option<(f32, f32)>, before: Option<&Page>) -> Page {
     forget_answers();
     // Les parents viennent toujours avant leurs enfants.
-    let mut above: Vec<Trace> = Vec::with_capacity(d.nodes.len());
+    let mut below: Vec<Option<Above>> = vec![None; d.nodes.len()];
+    let mut above: Vec<Above> = Vec::with_capacity(d.nodes.len());
     for x in &d.nodes {
-        above.push(if x.parent == NONE { Trace::default() } else { let mut t = above[x.parent]; let p = &d.nodes[x.parent]; p.classes.iter().chain([&p.kind]).for_each(|n| t.add(*n)); t });
+        above.push(match x.parent { NONE => s.sheet.top(), p => below[p].get_or_insert_with(|| s.sheet.under(&above[p], &d.nodes[p])).clone() });
+    }
+    let mut lines: Vec<Print> = Vec::with_capacity(d.nodes.len());
+    for x in &d.nodes {
+        let mut p = if x.parent == NONE { Print::new() } else { lines[x.parent] };
+        if !x.is_text() {
+            p.add(x.kind as u64 | 1 << 40);
+            x.classes.iter().for_each(|c| p.add(*c as u64));
+            x.attrs.iter().filter(|a| s.sheet.asks(&a.0)).for_each(|(k, v)| { p.text(k); p.text(v) });
+        }
+        lines.push(p);
     }
     {
         let mut m = s.memo.borrow_mut();
-        if m.screen != Some(screen) || m.styles.len() > 6000 {
+        if m.rules.len() > 20000 { m.rules.clear() }
+        if m.screen != Some(screen) || m.styles.len() > 6000 || m.inline.len() > 4000 || m.widths.len() > 2000 {
             m.styles.clear();
+            m.inline.clear();
+            m.widths.clear();
             m.screen = Some(screen);
         }
     }
-    let class_key = |n: Id| d.nodes[n].classes.clone();
+    let class_key = |n: Id| {
+        let (mut k, mut n) = (Print::new(), n);
+        for _ in 0..4 {
+            if n == NONE { break }
+            d.nodes[n].classes.iter().for_each(|c| k.add(*c as u64));
+            k.add(u64::MAX);
+            n = d.nodes[n].parent;
+        }
+        k.get()
+    };
     let mut sizes: HashMap<Id, (f32, f32)> = HashMap::new();
     {
         let m = s.memo.borrow();
-        for (i, n) in d.nodes.iter().enumerate().filter(|(_, n)| !n.classes.is_empty()) {
-            if let Some(w) = m.widths.get(&n.classes) {
-                sizes.insert(i, *w);
+        if !m.widths.is_empty() {
+            for i in d.nodes.iter().enumerate().filter(|(_, n)| !n.classes.is_empty()).map(|n| n.0) {
+                if let Some(w) = m.widths.get(&class_key(i)) { sizes.insert(i, *w); }
             }
         }
     }
+    let sr = super::dom::name("sr");
     let mut pass = 0;
     loop {
         super::step!(Cascade);
-        let mut b = Build { s, d, live, screen, sizes: &sizes, styles: vec![None; d.nodes.len()], boxes: Vec::new(), above: &above, print: 0, picture };
+        let mut b = Build { s, d, live, screen, sizes: &sizes, styles: vec![None; d.nodes.len()], boxes: Vec::new(), above: &above, lines: &lines, print: 0, picture, sr };
         let root = Rc::new(Computed::root(screen.k));
         b.styles[0] = Some(root.clone());
         b.boxes.push(Bx::new(0, Pseudo::None, Rc::new(Computed { disp: Disp::Block, lay: Style { display: Display::Block, position: Position::Relative, size: taffy::Size { width: Dimension::length(screen.w), height: Dimension::length(screen.h) }, ..Style::DEFAULT }, ..(*root).clone() }), Kind::Block, 0));
@@ -268,7 +337,19 @@ impl Build<'_> {
         let x = &self.d.nodes[n];
         let up = if pseudo == Pseudo::None { x.parent } else { n };
         let mut found = Vec::new();
-        self.s.sheet.matching(self.d, n, pseudo, self.live, &self.above[n], &mut found);
+        let mut key = self.lines[n];
+        key.add(pseudo as u64);
+        let sheet = &self.s.sheet;
+        let known = self.s.memo.borrow().rules.get(&key.get()).cloned();
+        match known {
+            Some(l) => found.extend_from_slice(&l),
+            None => {
+                sheet.find(self.d, n, pseudo, self.live, &self.above[n], false, &mut found);
+                self.s.memo.borrow_mut().rules.insert(key.get(), found.as_slice().into());
+            }
+        }
+        sheet.find(self.d, n, pseudo, self.live, &self.above[n], true, &mut found);
+        sheet.sort(&mut found);
         let k = self.screen.k;
         found.retain(|i| {
             self.s.sheet.rules[*i as usize].when.iter().all(|(who, c)| match who {
@@ -279,24 +360,28 @@ impl Build<'_> {
         let cq = self.container(up, "").map_or(self.screen.w, |c| c.0);
         let inline = if pseudo == Pseudo::None { x.attr("style").unwrap_or("") } else { "" };
         // Les dessins portent des attributs qui valent des styles.
-        let mut own = String::new();
-        if pseudo == Pseudo::None && x.attr("hidden").is_some() {
-            own.push_str("display:none;");
+        let styled = |a: &str| matches!(a, "fill" | "stroke" | "stroke-width" | "stroke-linecap" | "stroke-linejoin" | "stroke-dasharray" | "stroke-dashoffset" | "opacity" | "fill-opacity" | "text-anchor") || a.starts_with("font-");
+        let hidden = pseudo == Pseudo::None && x.attr("hidden").is_some();
+        let attrs = || x.attrs.iter().filter(|(a, _)| pseudo == Pseudo::None && styled(a));
+        let mut key = Print::new();
+        key.add((parent.id as u64) << 32 | x.kind as u64);
+        key.add((cq.to_bits() as u64) << 32 | (hidden as u64) << 8 | pseudo as u64);
+        found.iter().for_each(|i| key.add(*i as u64));
+        for (a, v) in attrs() {
+            key.text(a);
+            key.text(v);
         }
-        if pseudo == Pseudo::None {
-            for (a, v) in &x.attrs {
-                if matches!(a.as_str(), "fill" | "stroke" | "stroke-width" | "stroke-linecap" | "stroke-linejoin" | "stroke-dasharray" | "stroke-dashoffset" | "opacity" | "fill-opacity" | "text-anchor") || a.starts_with("font-") {
-                    own.push_str(&format!("{a}:{v};"));
-                }
-            }
-        }
-        let key: MemoKey = (parent.id, found, format!("{own}\u{1}{inline}"), cq.to_bits(), pseudo, x.kind);
+        key.text(inline);
+        let key = key.get();
         if let Some(c) = self.s.memo.borrow().styles.get(&key) {
             return c.clone();
         }
+        let mut own = String::new();
+        if hidden { own.push_str("display:none;") }
+        for (a, v) in attrs() { own.push_str(&format!("{a}:{v};")) }
         let cached = |t: &str| self.s.memo.borrow_mut().inline.entry(t.to_string()).or_insert_with(|| decls(t)).clone();
         let (own, inline) = (cached(&own), cached(inline));
-        let rules: Vec<&Decl> = key.1.iter().flat_map(|i| self.s.sheet.rules[*i as usize].decls.iter()).collect();
+        let rules: Vec<&Decl> = found.iter().flat_map(|i| self.s.sheet.rules[*i as usize].decls.iter()).collect();
         let all: Vec<&Decl> = own.iter().chain(rules.iter().copied().filter(|d| !d.important)).chain(inline.iter().filter(|d| !d.important)).chain(rules.iter().copied().filter(|d| d.important)).chain(inline.iter().filter(|d| d.important)).collect();
         let units = Units { k, em: parent.font.size, ch: 0.5 * parent.font.size, cqw: cq / 100.0, vw: self.screen.w / 100.0, vh: self.screen.h / 100.0 };
         let mut unknown = Vec::new();
@@ -340,7 +425,7 @@ impl Build<'_> {
                 continue;
             }
             // Pour un lecteur d'écran seulement.
-            if d.nodes[k].has_class("sr") {
+            if d.nodes[k].classes.contains(&self.sr) {
                 continue;
             }
             let c = self.style(k, parent, Pseudo::None);

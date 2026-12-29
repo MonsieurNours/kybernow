@@ -230,6 +230,8 @@ struct Walk<'a> {
     /// Les trous de l'écran : percés en dernier, à travers tout.
     holes: Vec<(Rc<Path>, Option<Rc<Path>>, f32)>,
     clipping: bool,
+    /// Dans une zone qui défile : ce qui est loin de la vue ne se dessine pas.
+    zone: bool,
 }
 
 /// L'écran entier en gestes.
@@ -238,7 +240,7 @@ pub fn scene(d: &Dom, p: &Page, screen: Screen, tweak: &dyn Tweak) -> Scene {
 }
 
 pub fn scene_of(d: &Dom, p: &Page, screen: Screen, tweak: &dyn Tweak, moving: Moving) -> Scene {
-    let mut w = Walk { moving, d, p, screen, tweak, scene: Scene::default(), clip: [0.0, 0.0, screen.w, screen.h], scroller: (0.0, 0.0), clipping: false, holes: Vec::new() };
+    let mut w = Walk { moving, d, p, screen, tweak, scene: Scene::default(), clip: [0.0, 0.0, screen.w, screen.h], scroller: (0.0, 0.0), clipping: false, zone: false, holes: Vec::new() };
     let mut ops = Vec::new();
     w.boxed(0, Transform::identity(), &mut ops);
     for (shape, clip, opacity) in std::mem::take(&mut w.holes) {
@@ -605,7 +607,11 @@ impl Walk<'_> {
                 // Ce qui défile garde son propre repère : le défilement, entier, n'y change rien.
                 let key = self.key(b.node, b.pseudo) ^ 1;
                 let still = !self.moving.held.contains(&key) && !self.moving.rolling.contains(&self.moving.keys.get(b.node).copied().unwrap_or(0));
-                self.couche(key, still, Transform::from_translate(-sx, -sy), 1.0, None, true, &mut held, |me, held| me.content(i, s, t, held));
+                self.couche(key, still, Transform::from_translate(-sx, -sy), 1.0, None, true, &mut held, |me, held| {
+                    let zone = std::mem::replace(&mut me.zone, true);
+                    me.content(i, s, t, held);
+                    me.zone = zone;
+                });
             } else {
                 self.content(i, s, t.pre_translate(-sx, -sy), &mut held);
             }
@@ -719,12 +725,9 @@ impl Walk<'_> {
     fn ground(&mut self, i: usize, s: &Rc<Computed>, t: Transform, out: &mut Vec<Op>) {
         let b = &self.p.tree.boxes[i];
         let (fx, fy, fw, fh) = (b.x, b.y, b.w(), b.h());
-        if b.node != NONE && b.pseudo == Pseudo::None {
-            let n = &self.d.nodes[b.node];
-            if s.hit && (n.attr("data-a").is_some() || n.attr("role").is_some() || matches!(n.tag.as_str(), "button" | "input" | "h1" | "h2" | "h3" | "a")) {
-                let rect = mapped(t, [fx, fy, fw, fh]);
-                self.scene.spots.push(Spot { node: b.node, rect, seen: meet(rect, self.clip) });
-            }
+        if self.answers(b) {
+            let rect = mapped(t, [fx, fy, fw, fh]);
+            self.scene.spots.push(Spot { node: b.node, rect, seen: meet(rect, self.clip) });
         }
         let (x, y, w, h) = snap(fx, fy, fw, fh);
         let shape = Round { x, y, w, h, r: self.radii(s, w, h) };
@@ -1111,10 +1114,40 @@ impl Walk<'_> {
         }
     }
 
+    /// Loin de ce que l'on voit de la zone, ombres comprises ? Ses éléments se notent quand même : le foyer y va.
+    fn far(&mut self, i: usize, t: Transform) -> bool {
+        let b = &self.p.tree.boxes[i];
+        // Rien de ce qui se place d'après autre chose que son parent, ni de ce qui bouge en ce moment.
+        if b.node == NONE || b.style.sticky || b.style.lay.position == taffy::Position::Absolute || self.tweak.style(b.node, b.pseudo, &b.style).is_some() { return false }
+        let l = &b.layout.scrollable_overflow_rect;
+        let (x0, y0, x1, y1) = (l.left().min(0.0), l.top().min(0.0), l.right().max(b.w()), l.bottom().max(b.h()));
+        let r = mapped(t, [b.x + x0, b.y + y0, x1 - x0, y1 - y0]);
+        const AWAY: f32 = 200.0;
+        let c = self.clip;
+        if r[0] - AWAY < c[0] + c[2] && r[0] + r[2] + AWAY > c[0] && r[1] - AWAY < c[1] + c[3] && r[1] + r[3] + AWAY > c[1] { return false }
+        self.skim(i, t);
+        true
+    }
+
+    fn skim(&mut self, i: usize, t: Transform) {
+        let b = &self.p.tree.boxes[i];
+        let t = self.matrix(&b.style, b.x, b.y, b.w(), b.h(), t);
+        if b.style.visible && self.answers(b) { let rect = mapped(t, [b.x, b.y, b.w(), b.h()]); self.scene.spots.push(Spot { node: b.node, rect, seen: meet(rect, self.clip) }) }
+        for k in &self.p.tree.boxes[i].kids { self.skim(*k, t) }
+    }
+
+    /// Répond-elle au pointeur, à la manette, au lecteur d'écran ?
+    fn answers(&self, b: &super::mise::Bx) -> bool {
+        if b.node == NONE || b.pseudo != Pseudo::None || !b.style.hit { return false }
+        let n = &self.d.nodes[b.node];
+        matches!(n.tag.as_str(), "button" | "input" | "h1" | "h2" | "h3" | "a") || n.attr("data-a").is_some() || n.attr("role").is_some()
+    }
+
     /// Ce que la boîte contient, dans l'ordre du dessin.
     fn content(&mut self, i: usize, s: &Rc<Computed>, t: Transform, out: &mut Vec<Op>) {
         let b = &self.p.tree.boxes[i];
-        let kids = b.kids.clone();
+        let mut kids = b.kids.clone();
+        if self.zone { kids.retain(|k| !self.far(*k, t)) }
         let flex = matches!(b.kind, Kind::Flex | Kind::Grid);
         let mut late: Vec<(i32, usize)> = Vec::new();
         let mut early = Vec::new();
