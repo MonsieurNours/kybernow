@@ -3,10 +3,13 @@
 # le runtime org.freedesktop.Platform 25.08 (plus rust-stable et llvm20), pour
 # l'architecture de la machine ou celle donnée :
 #
-#   apps/linux/scripts/flatpak.sh [x86_64|aarch64] [--sans-pyrowave]
+#   apps/linux/scripts/flatpak.sh [x86_64|aarch64] [--sans-pyrowave] [--essai]
 #
 # PyroWave est demandé à Kyber par défaut (build.sh --kyber-pyrowave) ;
 # --sans-pyrowave construit l'app qui le décode sans le demander.
+# --essai : une app à part, « KyberNow Link essai », qui s'installe à côté de la
+# vraie sans toucher ni à elle ni à ses réglages, et ne prend pas les liens
+# kybernow:// → apps/linux/dist/KyberNow-Link-essai-Linux-<arch>.flatpak.
 #
 # → apps/linux/dist/KyberNow-Link-Linux-<arch>.flatpak, un paquet unique qui
 # s'installe par `flatpak install --user <fichier>` (le runtime vient de Flathub).
@@ -15,10 +18,12 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 ARCH="$(uname -m)"
 KP=" --kyber-pyrowave"
+ID=fr.leslignesclaires.kybernow NOM=KyberNow-Link-Linux
 for a in "$@"; do
     case "$a" in
         --kyber-pyrowave) KP=" --kyber-pyrowave" ;;
         --sans-pyrowave) KP=" --sans-pyrowave" ;;
+        --essai) ID=fr.leslignesclaires.kybernow.essai NOM=KyberNow-Link-essai-Linux ;;
         *) ARCH="$a" ;;
     esac
 done
@@ -34,11 +39,16 @@ mkdir -p "$WORK" "$HERE/dist"
 # --kyber-pyrowave : le module de l'app compile avec (les dépendances ne changent pas).
 sed "s|build.sh --prefix /app/lib/kybernow-sdk --install /app|build.sh$KP --prefix /app/lib/kybernow-sdk --install /app|" \
     "$HERE/flatpak/fr.leslignesclaires.kybernow.yml" > "$WORK/fr.leslignesclaires.kybernow.yml"
+if [ "$ID" != fr.leslignesclaires.kybernow ]; then
+    sed -i -e "s|^app-id: .*|app-id: $ID\nrename-desktop-file: fr.leslignesclaires.kybernow.desktop\nrename-appdata-file: fr.leslignesclaires.kybernow.metainfo.xml\nrename-icon: fr.leslignesclaires.kybernow\ndesktop-file-name-suffix: ' essai'|" \
+        -e "s|^    CARGO_HOME: .*|&\n    KYBERNOW_APP_ID: $ID|" "$WORK/fr.leslignesclaires.kybernow.yml"
+    find "$WORK/src" -name 'fr.leslignesclaires.kybernow.desktop' -exec sed -i -e '/^MimeType=/d' -e "s|^StartupWMClass=.*|StartupWMClass=$ID|" {} +
+fi
 cd "$WORK"
 # --ccache : /run/ccache garde aussi les crates de cargo d'une construction à l'autre (build.sh).
 flatpak-builder --arch="$ARCH" --user --force-clean --disable-rofiles-fuse --ccache --state-dir="$WORK/state-$ARCH" \
     --repo="$WORK/repo" "$WORK/build-$ARCH" fr.leslignesclaires.kybernow.yml
-OUT="$HERE/dist/KyberNow-Link-Linux-$ARCH.flatpak"
+OUT="$HERE/dist/$NOM-$ARCH.flatpak"
 flatpak build-bundle --arch="$ARCH" --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-    "$WORK/repo" "$OUT" fr.leslignesclaires.kybernow
+    "$WORK/repo" "$OUT" "$ID"
 echo "$OUT ($(du -h "$OUT" | cut -f1))"

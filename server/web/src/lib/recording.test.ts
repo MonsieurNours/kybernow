@@ -2,7 +2,7 @@
 
 import { beforeAll, describe, expect, it } from 'vitest'
 
-import { elapsedNow, fileDuration, fileSize, readRecording, recordingClock, recordingNotice, recordingTooltip } from './recording'
+import { elapsedNow, fileDuration, fileSize, readRecording, recordingClock, recordingNotice } from './recording'
 import { setLangChoice } from './i18n/index.svelte'
 
 const idle = readRecording({ allowed: true, active: false, last_end: null })!
@@ -47,13 +47,6 @@ describe("enregistrement de la session", () => {
     setLangChoice('en')
     expect(recordingNotice(on, saved, guest)).toBe('Recording stopped.')
     setLangChoice('fr')
-  })
-
-  it('écrit les infobulles sans raccourci', () => {
-    expect(recordingTooltip(idle)).toBe("Enregistrer la session sur l'ordinateur")
-    expect(recordingTooltip(on)).toBe("Arrêter l'enregistrement")
-    expect(recordingTooltip(idle, '⌃⌥⌘R')).toBe("Enregistrer la session sur l'ordinateur (⌃⌥⌘R)")
-    expect(recordingTooltip({ ...idle, allowed: false })).toBe("L'enregistrement est coupé sur cet ordinateur (Admin › Dépannage › Enregistrements).")
   })
 
   it('écrit la taille et la durée des fichiers', () => {

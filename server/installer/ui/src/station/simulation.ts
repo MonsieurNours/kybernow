@@ -1,5 +1,5 @@
 // Un faux installateur, pour travailler les écrans dans un navigateur (`npm run dev`). Jamais livré : chargé derrière
-// import.meta.env.DEV. Dans l'adresse : ?existant, ?ancien (pilote), ?echec (?echec=fin : après le démarrage d'Admin), ?lent (Admin tarde à prendre le mot de passe), ?redemarrage, ?sans-steam, ?retrait ;
+// import.meta.env.DEV. Dans l'adresse : ?existant, ?ancien (pilote), ?echec (?echec=fin : après le démarrage d'Admin), ?lent (Admin tarde à prendre le mot de passe ; ?lent=signal : jusqu'à l'événement « admin-repond »), ?redemarrage, ?sans-steam, ?retrait ;
 // ?mac pour le Mac, avec &mode=permissions, &mode=update ou &retrait.
 
 import { host, type Command, type Event } from './bridge'
@@ -60,7 +60,8 @@ export async function simulate(c: Command, emit: (e: Event) => void) {
       break
     case 'localPassword':
       while (!ready) await wait(200)
-      if (has('lent')) await wait(6000)
+      if (value('lent') === 'signal') await new Promise((r) => window.addEventListener('admin-repond', r, { once: true }))
+      else if (has('lent')) await wait(6000)
       emit({ type: 'passwordSet' })
       break
     case 'deviceWatch':

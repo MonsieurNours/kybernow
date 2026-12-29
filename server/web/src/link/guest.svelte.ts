@@ -48,8 +48,6 @@ export class GuestSession {
 
   readonly canPlay = $derived(rights(this.role).pads)
   readonly canKbm = $derived(rights(this.role).kbm)
-  /** « Spectateur » ou « Joueur ». */
-  readonly roleText = $derived(this.role === 'spectator' ? t('share.guest.spectator') : t('share.guest.player'))
   /** La qualité reçue (« 1080p · 60 Hz »), celle demandée tant que Kyber ne la dit pas. */
   readonly receivedText = $derived(imageQuality(this.image) || qualityName(this.quality))
 
@@ -120,7 +118,7 @@ export class GuestSession {
     if (key === this.imageNoticeKey) return
     this.imageNoticeKey = key
     // Pas d'avis pour une image demandée, ni deux fois (l'image décodée a déjà rapetissé).
-    if (!text || this.s.notice === text) return
+    if (!text || this.s.isSaying(text)) return
     if (this.s.phase === 'live' && !this.switching) this.s.showNotice(text)
     else this.s.pendingNotice = text
   }

@@ -21,7 +21,7 @@
   const state = $derived(s(b.link === 'ok' ? 'state.smooth' : b.link === 'weak' ? 'state.weakNetwork' : 'state.reconnecting'))
   const linkClass = $derived(b.link === 'ok' ? 'ok' : b.link === 'weak' ? 'faible' : 'coupe')
   /** Un invité et un ami n'ont pas d'autre écran à choisir ici ; une console non plus. */
-  const fixed = $derived(b.role !== 'host')
+  const fixed = $derived(b.role !== 'host' || !!b.fixed)
   const leave = () => (b.asks ? onpanel('leave') : ask({ do: 'leave' }))
 </script>
 

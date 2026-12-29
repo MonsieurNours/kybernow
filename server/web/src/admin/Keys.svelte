@@ -13,6 +13,7 @@
   import Confirm from './Confirm.svelte'
   import { data, put, watch } from './data.svelte'
   import FormField from './FormField.svelte'
+  import { places } from './places'
   import Qr from './Qr.svelte'
   import { remoteAdminNotes } from './remote'
   import { a } from './text'
@@ -24,8 +25,16 @@
 
   const relay = $derived(data.relay)
   const keys = $derived(relay?.remote_keys ?? [])
-  /** Ajoutées, pas encore confirmées. */
-  const waiting = $derived((relay?.screen?.keys ?? []).filter((k) => k.usage === 'admin' && !k.confirmed))
+  /** Ajoutées, pas encore confirmées. La liste est relue toutes les 3 s : chacune garde sa place sous le doigt. */
+  const queue = places<Held>((k) => k.added)
+  const waiting = $derived(queue.of((relay?.screen?.keys ?? []).filter((k) => k.usage === 'admin' && !k.confirmed)))
+  // L'avis de suspension, au-dessus, déplace tout quand il paraît ou s'en va.
+  const above = $derived(relay?.screen?.suspended ? 1 + (relay.screen.certificates?.length ?? 0) : 0)
+  let was = 0
+  $effect.pre(() => {
+    if (above !== was) queue.shift()
+    was = above
+  })
   const canAdd = $derived(!!relay && !relay.via_relay && relay.remote_tls?.state === 'ready')
   const canTurn = $derived(!!relay && (relay.remote_admin || (!!relay.remote_admin_ready && relay.remote_access && !relay.via_relay)))
   let busy = $state(false)
@@ -94,6 +103,8 @@
       if (wrong) tick().then(() => field?.focus())
     }
   }
+  /** Répondre pour une clé qui attend : jamais pour celle qui vient de prendre sa place. */
+  const answer = (call: () => void) => queue.steady() && call()
   const confirm = (k: Held) =>
     run(async () => {
       put('relay', await api.confirmRemoteKey(k.id))
@@ -145,8 +156,8 @@
               <Icon name={look(k.name)} />
               <div><b>{[k.name, k.code && t('cristal.keys.code', { code: k.code })].filter(Boolean).join(' · ')}</b><small>{t('cristal.keys.waiting', { person: k.person || t('cristal.keys.anyone'), time: hhmm(k.added) })}</small></div>
               <div class="act">
-                <Button size="small" disabled={busy || relay.via_relay} onclick={() => confirm(k)}>{t('cristal.keys.confirm')}<span class="kn-sr"> {k.name}</span></Button>
-                <Button size="small" kind="bare" disabled={busy} onclick={() => remove(k)}>{a('common.remove')}<span class="kn-sr"> {k.name}</span></Button>
+                <Button size="small" disabled={busy || relay.via_relay} onclick={() => answer(() => confirm(k))}>{t('cristal.keys.confirm')}<span class="kn-sr"> {k.name}</span></Button>
+                <Button size="small" kind="bare" disabled={busy} onclick={() => answer(() => remove(k))}>{a('common.remove')}<span class="kn-sr"> {k.name}</span></Button>
               </div>
             </li>
           {/each}

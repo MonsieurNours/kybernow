@@ -567,6 +567,15 @@ impl App {
         (name, c.pairings.len() > 1)
     }
 
+    /// Le compte suivant de la console choisie.
+    pub fn ps_next_account(&mut self) -> Vec<Action> {
+        let Some(c) = self.selected_console() else { return Vec::new() };
+        let now = c.pairing().map(|p| p.account.clone());
+        let i = c.pairings.iter().position(|p| Some(&p.account) == now.as_ref()).unwrap_or(0);
+        let n = c.pairings.len().max(1);
+        self.activate(Target::PsAccountPick((i + 1) % n))
+    }
+
     /// Ce que fait le bouton principal de la console : cible, libellé, symbole ▶.
     pub fn ps_main_action(&self, c: &PsConsole) -> (Target, &'static str, bool) {
         let live = self.ps_live(&c.host_id);

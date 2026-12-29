@@ -24,7 +24,8 @@
       nav.querySelector(':scope > .kn-marker')?.remove()
       place()
     })
-    seen.observe(nav)
+    // Les onglets aussi : au téléphone la barre défile, et garde sa largeur quand la police arrive après elle.
+    for (const el of [nav, ...nav.querySelectorAll('a')]) seen.observe(el)
     return () => seen.disconnect()
   })
 </script>

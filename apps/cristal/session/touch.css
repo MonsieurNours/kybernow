@@ -1,0 +1,347 @@
+/* Ce que porte une page qui dessine toute la session (client web) : le trait du bord haut, la poignée et le
+   tiroir au toucher, la rangée de touches, les boutons « son » et « Clavier ». Produit d'abord depuis
+   docs/refonte-0.90/cristal/session.css. L'app Windows n'en a pas l'usage : à importer après `session.css`. */
+.ks[data-app=tactile] {
+  font-size: 16px;
+}
+/* Les bords arrondis et la barre de geste d’un téléphone : le tiroir s’en écarte. */
+.ks[data-app=tactile]>.ks-barre {
+  padding-right: env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+/* le repère du bord haut : il ne se montre que quand le pointeur bouge */
+.ks .ks-fente {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  top: 0;
+  width: 220px;
+  height: 14px;
+  margin-left: -110px;
+  opacity: 0;
+  transition: opacity .25s;
+}
+.ks .ks-fente.la, .ks .ks-fente:focus-visible {
+  opacity: 1;
+}
+.ks .ks-fente i {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 3px;
+  background: #F4F1FF;
+  box-shadow: 0 0 0 1px rgb(5 7 10/.5);
+}
+.ks .ks-fente:focus-visible {
+  outline-offset: 2px;
+}
+.ks .ks-poignee {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  top: 50%;
+  margin-top: -50px;
+  width: 44px;
+  height: 100px;
+  touch-action: none;
+}
+.ks .ks-poignee button {
+  position: absolute;
+  inset: 0;
+  color: var(--kn-text);
+  background: rgb(9 13 18/.62);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  display: flex;
+  justify-content: center;
+}
+.ks .ks-poignee button:first-child {
+  clip-path: polygon(8px 0,100% 0,100% 27px,0 71px,0 8px);
+  align-items: flex-start;
+  padding-top: 14px;
+}
+.ks .ks-poignee button:last-child:not(:first-child) {
+  clip-path: polygon(100% 31px,100% 100%,8px 100%,0 92px,0 75px);
+  align-items: flex-end;
+  padding-bottom: 14px;
+  background: rgb(9 13 18/.5);
+}
+.ks .ks-poignee button:only-child {
+  clip-path: polygon(8px 0,100% 0,100% 56px,0 100px,0 8px);
+  padding-top: 28px;
+}
+.ks .ks-poignee [aria-pressed=true] {
+  background: #E3EDF0!important;
+  color: #05070A;
+}
+.ks[data-app=tactile]>.ks-barre {
+  --co: 26px;
+  left: auto;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  transform: none;
+  height: auto;
+  width: 24em;
+  display: flex;
+  flex-direction: column;
+  white-space: normal;
+  border-radius: 0;
+  clip-path: none;
+  -webkit-mask: var(--mhg);
+  mask: var(--mhg);
+  --mhg: linear-gradient(135deg,#0000 calc(var(--co)*.7071),#000 calc(var(--co)*.7071 + .7px));
+}
+.ks[data-app=tactile]>.ks-barre::after {
+  right: auto;
+  bottom: auto;
+  left: calc(var(--co)*-.207);
+  top: calc(var(--co)/2 - 1px);
+}
+.ks[data-app=tactile] .ks-t1 {
+  align-items: center;
+  padding: .35em .3em .35em .6em;
+}
+.ks[data-app=tactile] .ks-t1 .ks-b {
+  padding: 0 .6em;
+}
+.ks[data-app=tactile] .ks-t1 .ks-ordi {
+  min-height: 52px;
+}
+.ks[data-app=tactile] .ks-t1 .ks-etat {
+  min-height: 52px;
+  border-radius: 8px;
+}
+.ks[data-app=tactile] .ks-t1 .ks-etat .ks-2 {
+  min-width: 0;
+}
+.ks .ks-t2 {
+  display: flex;
+  gap: .4em;
+  padding: .7em .9em .2em;
+}
+.ks .ks-q {
+  flex: 1 1 0;
+  min-width: 0;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: .2em;
+  min-height: 62px;
+  border-radius: 9px;
+  font-size: .88em;
+  font-weight: 560;
+  color: var(--kn-text-second);
+  background: var(--ks-light);
+}
+.ks .ks-q .ks-ic {
+  font-size: 1.2em;
+}
+.ks .ks-q.on {
+  background: #E3EDF0;
+  color: #05070A;
+}
+.ks .ks-t4 {
+  padding: .5em .9em;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .4em;
+}
+.ks .ks-t4 .ks-b {
+  min-height: 58px;
+  border-radius: 9px;
+  padding: 0 .8em;
+}
+.ks .ks-t5 {
+  margin-top: auto;
+  padding: .2em .9em .9em;
+  display: flex;
+  gap: .5em;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ks .ks-t5 .ks-fin {
+  flex: 1;
+  justify-content: center;
+  min-height: 50px;
+  border-radius: 9px;
+  background: rgb(255 107 107/.13);
+}
+.ks .cp .ks-seg[aria-label] {
+  flex-wrap: wrap;
+}
+.ks[data-app=tactile] .cp .ks-ld {
+  grid-template-columns: auto minmax(0,1fr)!important;
+}
+.ks .cp .ks-ld p {
+  display: none;
+}
+.ks[data-app=tactile] .ks-ld output {
+  min-width: 5.6em;
+}
+@container ks (max-height:480px) {
+  .ks[data-app=tactile] .cp .ks-dit, .ks[data-app=tactile] .cp .ks-l.sw p {
+    display: none;
+  }
+  .ks[data-app=tactile] .ks-corps.cp {
+    padding-top: .55em;
+  }
+  .ks .cp .ks-l {
+    min-height: 44px;
+    padding: 0;
+  }
+  .ks .cp .ks-l.haut2 {
+    padding: .2em 0 .4em;
+  }
+  .ks .cp .ks-effet {
+    padding: .25em 0 0;
+  }
+  .ks .cp .ks-l+.ks-effet {
+    margin-top: 0;
+    padding-top: .45em;
+  }
+}
+.ks[data-app=tactile] .ks-tete {
+  padding: .2em .4em .2em .5em;
+  border-bottom: 1px solid var(--kn-session-line);
+}
+.ks[data-app=tactile] .ks-corps {
+  padding: .9em 1.1em 1.4em;
+  flex: 1;
+}
+.ks[data-app=tactile] .ks-corps.deux {
+  display: block;
+}
+.ks[data-app=tactile] .ks-corps.deux>*+* {
+  margin-top: 1.2em;
+}
+.ks[data-app=tactile] .ks-corps .ks-l:not(.sw) {
+  grid-template-columns: minmax(0,1fr);
+}
+.ks[data-app=tactile] .ks-l:not(.sw)>.ks-c {
+  justify-items: stretch;
+}
+.ks[data-app=tactile] .ks-seg button {
+  padding: 0 .4em;
+  min-width: 44px;
+}
+.ks[data-app=tactile] input[type=range] {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.ks[data-app=tactile] .ks-racc .ks-corps {
+  padding-top: .6em;
+}
+@container ks (min-width:1000px) {
+  .ks[data-app=tactile]>.ks-barre {
+    width: 26em;
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+    max-height: calc(100% - 40px);
+  }
+  .ks[data-app=tactile] .ks-t4 {
+    grid-template-columns: 1fr;
+  }
+  .ks .ks-t4 .ks-b {
+    min-height: 60px;
+  }
+  .ks[data-app=tactile] .ks-t1 .ks-ordi {
+    min-height: 60px;
+  }
+}
+@container ks (max-width:600px) {
+  .ks[data-app=tactile]>.ks-barre {
+    left: 0;
+    width: auto;
+    top: auto;
+    max-height: 76%;
+    padding-bottom: max(16px,env(safe-area-inset-bottom));
+  }
+  .ks .ks-poignee {
+    top: 58%;
+  }
+  .ks .ks-avis {
+    flex-wrap: wrap;
+    width: calc(100% - 28px);
+  }
+  .ks .ks-racc .ks-corps {
+    display: block!important;
+  }
+  .ks .ks-temoins {
+    top: 54px;
+  }
+  .ks .ks-avis {
+    top: 54px;
+  }
+}
+.ks .ks-clavier {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  text-align: center;
+}
+.ks .ks-pc {
+  display: flex;
+  gap: 4px;
+  padding: 6px 8px;
+  background: #0B1016;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ks .ks-pc button {
+  flex: 1 0 auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 .7em;
+  border-radius: 6px;
+  text-align: center;
+  font-size: .92em;
+  font-weight: 560;
+  background: var(--ks-mid);
+  white-space: nowrap;
+}
+.ks .ks-pc [aria-pressed=true] {
+  background: var(--kn-fill);
+  color: var(--kn-on-fill);
+}
+.ks .ks-pc .ks-ferme {
+  position: sticky;
+  right: -8px;
+  flex: none;
+  border-radius: 0;
+  background: #0B1016;
+  display: grid;
+  place-items: center;
+}
+.ks .ks-poignee.haut {
+  top: 12px!important;
+  margin-top: 0;
+}
+.ks :is(.ks-sonb,.ks-kbp) {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: .6em;
+  min-height: 48px;
+  padding: 0 1.2em;
+  border-radius: 9px;
+  font-weight: 600;
+  background: #E3EDF0;
+  color: #05070A;
+  clip-path: polygon(0 0,100% 0,100% calc(100% - 11px),calc(100% - 11px) 100%,0 100%);
+}
+.ks .ks-sonb {
+  left: 50%;
+  bottom: 28px;
+  translate: -50% 0;
+}
+/* La page est la session : ces pièces prennent la souris et le doigt, le reste va à l'image. */
+.ks :is(.ks-poignee,.ks-clavier) {
+  pointer-events: auto;
+}

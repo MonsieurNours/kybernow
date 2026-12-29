@@ -306,11 +306,11 @@ iPad: ⌃⌥⌘C, D, R, S and V do the same as on the Mac (added on 02/12/2026; 
 | ⌃⌥⌘F, Ctrl+Alt+Shift+F | « Sortir : quitter le plein écran » | “Exit: leave full screen” | Mac; Windows, Linux |
 | Click another window | « Sortir » | “Exit” | Mac, Windows, Linux |
 
-**3. « Manette » / “Controller”** (computer session; not Windows, where controllers go to the game)
+**3. « Manette » / “Controller”** (computer session; not the Windows app, where controllers go to the game; in the browser, when a controller is connected)
 
 | Keys | Français | English | Apps |
 |---|---|---|---|
-| L1 + R1 + Start + Select (held) | « Barre de session » (Mac, iPhone, iPad, Android except TV); « Menu » (Apple TV, Android TV, Linux, LG); below « Réglage de l'ordinateur » when it can be turned off | “Session bar”; “Menu”; “Computer setting” | Mac, iPhone, iPad, Apple TV, Android, Linux, LG |
+| L1 + R1 + Start + Select (held) | « Barre de session » (Mac, iPhone, iPad, Android except TV); « Ouvrir ou fermer la barre » (browser); « Menu » (Apple TV, Android TV, Linux, LG); below « Réglage de l'ordinateur » when it can be turned off | “Session bar”; “Menu”; “Computer setting” | Mac, iPhone, iPad, Apple TV, Android, Linux, LG, browser |
 | D-pad, A, B | « Dans la barre ou le menu : aller, choisir, fermer » | “In the bar or menu: move, select, close” | the same |
 | Start or Select | « Menu, pour un invité sans les manettes » | “Menu, for a guest without the controllers” | Android, Linux, LG |
 | Start held (Apple TV: Menu or Options held) | « Bouton Guide » (« Si le bouton Guide est sur Appui long ») | “Guide button” (“If the Guide button is set to Long press”) | Apple TV, Android |
@@ -1419,7 +1419,7 @@ Contract: [titres.en.md](titres.en.md). Wording: `titles` in the `ecrans/link` a
 - **One click opens the session and starts the title**, ahead of the "At session start" app. Computer off: wake it, keep the title, open it once it answers.
 - **No row**: older Station, titles turned off, nothing allowed. The block takes the space.
 - **Say where the title is**, without ever holding up the session: a short notice per step, kept while the title is on its way, shown as an error if it won't open. Open: nothing, you can see it.
-- **A guest sees the titles but can't open them**: no button, no favourite.
+- **A guest sees the titles but can't open them**: "{name} shows you their games and apps."; no button, no favourite, and with the computer off, no "Choose a title…".
 - A title's name never goes into a log or a system notification.
 - The Linux app has a first use without the row: the computer's settings, "Games and apps", one button per title.
 

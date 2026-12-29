@@ -112,6 +112,14 @@ macro_rules! signed_in {
 }
 pub(super) use signed_in;
 
+/// « Ouvrir dans le navigateur » et l'état de l'écran : rien tant que le bouton est coupé.
+fn later_of(cx: &Cx<'_>, account: &Account, station: &StationRow) -> console::Later {
+    if !super::super::screens::OPEN_IN_BROWSER {
+        return console::Later::default();
+    }
+    cx.acc.screen_view(account, station).map(|s| console::Later::of(cx.lang, &s, cx.now)).unwrap_or_default()
+}
+
 /// `GET /compte/ordinateurs` : les siens, ceux qu'on lui a ouverts, ceux de ses organisations.
 pub(super) fn computers(cx: Cx<'_>, notice: Option<Notice>) -> Reply {
     let account = signed_in!(cx);
@@ -144,7 +152,7 @@ pub(super) fn computers(cx: Cx<'_>, notice: Option<Notice>) -> Reply {
         };
         let online = acc.stations.online(&s.id);
         let rank = (!online, if standing.mine { 0 } else if s.org.is_some() { 1 } else { 2 });
-        cards.push((rank, ComputerCard { id: s.id.clone(), name: s.name.clone(), online, detail, manage: standing.manage, admin: standing.rights.has(Right::Admin), later: Default::default() }));
+        cards.push((rank, ComputerCard { id: s.id.clone(), name: s.name.clone(), online, detail, manage: standing.manage, admin: standing.rights.has(Right::Admin), later: later_of(&cx, &account, s) }));
     }
     cards.sort_by_key(|(rank, _)| *rank);
     let mut list: Vec<ComputerCard> = cards.into_iter().map(|(_, card)| card).collect();
@@ -487,13 +495,16 @@ pub(super) fn people_page(cx: Cx<'_>, account: &Account, station: &StationRow, n
     let mut losses: Vec<Loss> = grants.iter().map(|g| if standing.manage { loss(&cx, &viewer, &reach, &g.subject, station) } else { Loss::default() }).collect();
     // Les organisations dont il est membre : lui seul peut rouvrir l'ordinateur à elles et à leurs groupes.
     let own_orgs: Vec<super::super::orgs::Org> = acc.db().orgs_of(account.id).unwrap_or_default().into_iter().map(|(o, _)| o).collect();
+    // Deux personnes du même nom : leur repère, celui qu'Admin montre en donnant une clé.
+    let marks = if standing.manage { acc.screen_marks(&station.id) } else { Default::default() };
+    let mark = |account: i64| marks.get(&acc.public_account_id(account)).map(|m| format!(" · {m}")).unwrap_or_default();
     {
         let db = acc.db();
         let everything = |name: String, icon: &'static str, detail: String| PersonRow { grant: None, edit: Edit::No, icon, name, detail, rights: Rights::new(Right::ALL), until: None, loss: Loss::default() };
         match (station.account, station.org) {
             (Some(owner), _) => {
                 let name = if owner == account.id { account.display_name() } else { db.account(owner).ok().flatten().map(|a| a.display_name()).unwrap_or_default() };
-                rows.push(everything(name, "", cx.tr("Propriétaire : tout", "Owner: everything")));
+                rows.push(everything(name, "", format!("{}{}", cx.tr("Propriétaire : tout", "Owner: everything"), mark(owner))));
             }
             (None, Some(org)) => {
                 let org = db.org(org).ok().flatten();
@@ -514,6 +525,9 @@ pub(super) fn people_page(cx: Cx<'_>, account: &Account, station: &StationRow, n
         for (g, loss) in grants.into_iter().zip(losses.drain(..)) {
             let (_, mut icon, name, state) = subject_words(&cx, &g.subject, g.sent_at);
             let mut detail = if state.is_empty() { detail_of(&g.rights, g.expires_at, g.expired(cx.now)) } else { state };
+            if let Subject::Person { account, .. } = &g.subject {
+                detail.push_str(&mark(*account));
+            }
             let edit = match &g.subject {
                 Subject::Person { email, .. } => Edit::Person(email.clone()),
                 Subject::Invite { .. } => Edit::Invite(g.sent_at + super::super::people::INVITE_SECS),
