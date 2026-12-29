@@ -1,6 +1,6 @@
 // Ce qu'on écrit d'un appareil, d'une personne, d'un moment, avec les mots des écrans.
 import type { IconName } from '$cristal'
-import type { AccountAccess, AccountRight, AccountView, Device, LendFriend, LendSlot, PairRequest } from '../lib/api'
+import type { AccountAccess, AccountRight, AccountView, Device, LendFriend, LendPast, LendSlot, PairRequest } from '../lib/api'
 import { ago, capital, hhmm, sinceText } from '../lib/format'
 import { i18n, list, locale, t } from '../lib/i18n/index.svelte'
 import { a } from './text'
@@ -48,7 +48,7 @@ export function eventTime(seconds: number): string {
   return `${capital(day)}, ${hhmm(seconds)}`
 }
 
-const hour = (s: string) => (i18n.lang === 'fr' ? s.replace(/^0/, '').replace(':00', ' h').replace(':', ' h ') : s)
+const hour = (s: string) => (i18n.lang === 'fr' ? s.replace(/^0/, '').replace(':00', '\u00a0h').replace(':', '\u00a0h\u00a0') : s)
 const dayName = (n: number) => {
   // Le 5 janvier 2026 est un lundi.
   const name = new Date(2026, 0, 4 + n).toLocaleDateString(locale(), { weekday: 'long' })
@@ -94,10 +94,48 @@ export function accessLine(e: AccountAccess): string {
 /** « 20 s », puis « 3 min ». */
 export const short = (seconds: number) => (seconds < 60 ? t('cristal.seconds', { n: Math.max(1, Math.round(seconds)) }) : sinceText(seconds))
 
+/** « Hier à 21:12 », « Samedi à 03:27 », « À 14:03 ». */
+export function momentText(seconds: number): string {
+  const d = daysAgo(seconds)
+  const day = d <= 0 ? t('cristal.today') : d === 1 ? t('format.yesterday') : d < 7 ? weekday(seconds) : new Date(seconds * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })
+  return capital(t('cristal.at', { day, time: hhmm(seconds) }))
+}
+
 /** Le titre d'un jour : « Aujourd'hui », « Hier », « Samedi », « 12 décembre ». */
 export function dayTitle(seconds: number): string {
   const d = daysAgo(seconds)
   if (d <= 0) return a('eventList.today')
   if (d === 1) return a('eventList.yesterday')
   return capital(d < 7 ? weekday(seconds) : new Date(seconds * 1000).toLocaleDateString(locale(), { day: 'numeric', month: 'long' }))
+}
+
+/** « 14 h 03 » ou « 14:03 ». */
+const hourOf = (seconds: number) => hour(new Date(seconds * 1000).toTimeString().slice(0, 5))
+const plainDay = (n: number) => new Date(2026, 0, 4 + n).toLocaleDateString(locale(), { weekday: 'long' })
+
+/** « Mercredi, 14 h – 18 h · a joué hier », « Sans créneau : il vous demande à chaque fois ». */
+export function friendLine(f: LendFriend, loans: LendPast[] = []): string {
+  const slots = f.slots.map((s) => `${capital(list([...s.days].sort().map(plainDay)))}, ${hour(s.start)} – ${hour(s.end)}`).join(' · ')
+  const last = loans.find((p) => p.friend === f.id)?.end ?? f.last_used
+  if (!f.slots.length) return [t('cristal.lend.noSlot'), last && t('cristal.lend.played', { when: lately(last) })].filter(Boolean).join(' · ')
+  return `${slots} · ${last ? t('cristal.lend.played', { when: lately(last) }) : t('cristal.lend.never')}`
+}
+
+/** « Sam · hier, 14 h 03 à 18 h », « Code pour une séance · le 12, 2 h ». */
+export function loanLine(p: LendPast): string {
+  const d = daysAgo(p.since)
+  const n = new Date(p.since * 1000).getDate()
+  if (!p.name) return `${t('cristal.lend.code')} · ${t('cristal.lend.onThe', { n: n + ordinal(n) })}, ${lasted(p.end - p.since)}`
+  const day = d <= 0 ? t('cristal.today') : d === 1 ? t('format.yesterday') : d < 7 ? weekday(p.since) : `${weekday(p.since)} ${n}`
+  return `${p.name} · ${t('cristal.lend.range', { day, start: hourOf(p.since), end: hourOf(p.end) })}`
+}
+/** « 2 h », « 1 h 20 ». */
+const lasted = (seconds: number) => (seconds >= 3600 && seconds % 3600 < 60 ? t('cristal.hours', { n: Math.floor(seconds / 3600) }) : sinceText(seconds))
+const ordinal = (n: number) => (i18n.lang === 'fr' ? '' : n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'))
+
+/** Une heure tapée, sur 24 heures : « 14 », « 14h30 », « 1430 » donnent « 14:00 », « 14:30 ». Ce qui n'en est pas une reste tel quel. */
+export function typedHour(text: string): string {
+  const m = /^\s*(\d{1,2})\s*(?:[:h.]\s*(\d{1,2})?|(\d{2}))?\s*$/i.exec(text)
+  const [h, min] = [Number(m?.[1]), Number(m?.[2] ?? m?.[3] ?? 0)]
+  return m && h < 24 && min < 60 ? `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}` : text.trim()
 }

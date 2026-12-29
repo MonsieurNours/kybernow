@@ -1,5 +1,11 @@
 package fr.leslignesclaires.kybernow.session
 
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusGroup
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -26,6 +32,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -102,6 +109,23 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import kotlinx.coroutines.delay
 import fr.leslignesclaires.kybernow.R
+import fr.leslignesclaires.kybernow.ui.cristal.texts
+import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
+import fr.leslignesclaires.kybernow.ui.cristal.KnStyle
+import fr.leslignesclaires.kybernow.ui.cristal.KText
+import fr.leslignesclaires.kybernow.ui.cristal.Appearance
+import fr.leslignesclaires.kybernow.ui.KnTokens
+import fr.leslignesclaires.kybernow.ui.AppFrame
+import fr.leslignesclaires.kybernow.session.bar.Witnesses
+import fr.leslignesclaires.kybernow.session.bar.TvBoard
+import fr.leslignesclaires.kybernow.session.bar.Sign
+import fr.leslignesclaires.kybernow.session.bar.Questions
+import fr.leslignesclaires.kybernow.session.bar.Pinned
+import fr.leslignesclaires.kybernow.session.bar.Notices
+import fr.leslignesclaires.kybernow.session.bar.Glass
+import fr.leslignesclaires.kybernow.session.bar.Drawer
+import fr.leslignesclaires.kybernow.session.bar.Command
+import fr.leslignesclaires.kybernow.KyberNowApp
 import fr.leslignesclaires.kybernow.core.Core
 import fr.leslignesclaires.kybernow.core.LendAvailable
 import fr.leslignesclaires.kybernow.core.LendDuration
@@ -120,6 +144,7 @@ import fr.leslignesclaires.kybernow.model.KeyboardKeys
 import fr.leslignesclaires.kybernow.model.HdrState
 import fr.leslignesclaires.kybernow.model.PenChoice
 import fr.leslignesclaires.kybernow.model.Profile
+import fr.leslignesclaires.kybernow.session.bar.Panel
 import fr.leslignesclaires.kybernow.model.PyroWaveLink
 import fr.leslignesclaires.kybernow.ui.Body
 import fr.leslignesclaires.kybernow.ui.Eyebrow
@@ -145,6 +170,9 @@ import fr.leslignesclaires.kybernow.ui.share.qualityLabel
 /** Ce qu'a donné « Copier le lien ». */
 enum class ShareCopy { COPIED, FAILED }
 
+/** Un autre ordinateur, dans le panneau de celui de la session. */
+class Other(val name: String, val on: Boolean, val tint: fr.leslignesclaires.kybernow.ui.KnTokens.Tint)
+
 /** Ce que l'interface de session montre et ce qu'elle peut demander. */
 class SessionUi(
     /** Le nom de l'ordinateur ; pour un invité, « Invité sur {nom} » (docs/link-ui.md, « Partage »). */
@@ -158,6 +186,8 @@ class SessionUi(
     val guest: Boolean = false,
     /** Le nom de l'ordinateur tel quel, pour le panneau de partage de l'hôte (« Partager {nom} »). */
     val computerName: String = hostName,
+    /** La teinte de l'ordinateur : la même qu'à l'accueil. */
+    val tint: fr.leslignesclaires.kybernow.ui.KnTokens.Tint = fr.leslignesclaires.kybernow.ui.KnTokens.Tint.Spectre,
     /**
      * Session d'emprunt (prêt de l'ordinateur, docs/pret.md) : [lender] est le prénom de l'hôte (« Prêté par {hôte} »),
      * [lendUntil] la fin prévue (secondes Unix ; nulle : « Jusqu'à ce que {hôte} reprenne »). Ni profil, ni réglages de
@@ -184,14 +214,63 @@ class SessionUi(
      */
     val watch: WatchUi? = null,
 ) {
-    var menuOpen by mutableStateOf(false)
-    var barOpen by mutableStateOf(false)
+    private var menu by mutableStateOf(false)
+    private var bar by mutableStateOf(false)
+    /** Le menu de la télé ; fermé, son panneau l'est aussi. */
+    var menuOpen: Boolean
+        get() = menu
+        set(v) { menu = v; if (!v) panel = null }
+    /** Le tiroir du téléphone et de la tablette. */
+    var barOpen: Boolean
+        get() = bar
+        set(v) { bar = v; if (!v) panel = null }
+    /** Le panneau ouvert dans le menu ou le tiroir (docs/link-ui.md, « La session ») : un seul à la fois. */
+    var panel by mutableStateOf<Panel?>(null)
+    /** L'onglet de « Partager » : partager, prêter, enregistrer. */
+    var shareTab by mutableStateOf(0)
+    private fun panelIs(p: Panel, tab: Int? = null) = panel == p && (tab == null || shareTab == tab)
+    private fun open(p: Panel, tab: Int? = null) { if (tab != null) shareTab = tab; if (tv) menu = true else bar = true; panel = p }
+    /** Les réglages de l'ordinateur, tels que la session les suit ; nuls chez un invité, un ami et sur une console. */
+    var settings by mutableStateOf<fr.leslignesclaires.kybernow.model.HostSettings?>(null)
+    /** L'ordinateur propose PyroWave, encode l'AV1. */
+    var pyroOffered by mutableStateOf(false)
+    /** Ce que cet appareil décode, au-delà du H.264. */
+    var hevc = true
+    var av1 = false
+    var av1Offered by mutableStateOf(false)
+    /** Le son changé en session : il vaut à la prochaine connexion, et le dit. */
+    var audioChanged by mutableStateOf(false)
+    /** Les autres réglages changés en session et gardés pour la prochaine connexion. */
+    val later = androidx.compose.runtime.mutableStateListOf<String>()
+    /** Une souris est branchée : son choix se montre. */
+    var mousePlugged by mutableStateOf(false)
+    /** « Garder à l'écran » : trois chiffres, en bas à droite. */
+    var pinned by mutableStateOf(false)
+    /** Partir arrêterait un enregistrement ou un partage : la question est posée. */
+    var leaveAsk by mutableStateOf(false)
+    /** La session a quelque chose à montrer par-dessus l'image ; faux : l'interface n'est même pas composée. */
+    var overlaid by mutableStateOf(true)
+    /** À la télé, Retour depuis un panneau : le focus revient sur « Reprendre ». */
+    var recenter by mutableStateOf(0)
+    /** À la télé : le focus est dans le panneau, pas sur la barre. */
+    var inPanel by mutableStateOf(false)
+    /** À la télé : l'avis à boutons affiché, que la flèche du haut atteint depuis la barre. */
+    val notice = androidx.compose.ui.focus.FocusRequester()
+    var noticeAsks by mutableStateOf(false)
+    /** Vitrine seulement : le panneau montre sa fin. */
+    var bottom = false
+    /** Vitrine seulement, tant qu'on ne change pas d'ordinateur en session : les autres, et s'ils sont en ligne. */
+    var others: List<Other> = emptyList()
+    /** Vitrine seulement : le focus commence dans le panneau. */
+    var inside = false
+    fun leave() { if (!guest && !borrower && (state.recording.value?.active == true || state.share.value?.guests?.isNotEmpty() == true)) leaveAsk = true else actions.quit() }
     var keyboardOpen by mutableStateOf(false)
     /** Ouvert par l'ordinateur sur un champ de texte (docs/clavier-automatique.md), et les touches de ce champ. */
     var keyboardAuto by mutableStateOf(false)
     var keyboardKeys by mutableStateOf(KeyboardKeys.TEXT)
-    var keysOpen by mutableStateOf(false)
-    var statsOpen by mutableStateOf(false)
+    var statsOpen: Boolean
+        get() = panelIs(Panel.STATS)
+        set(v) { if (v) open(Panel.STATS) else if (panelIs(Panel.STATS)) panel = null }
     /**
      * Raccourcis (docs/link-ui.md, « Raccourcis ») : la liste ouverte, telle que le cœur la donne ([shortcuts], nulle
      * fermée) ; l'avis du début de session ([reminder], en bas de l'image, cinq secondes) ; ce qui est branché (un
@@ -268,13 +347,19 @@ class SessionUi(
 
     // KyberNow Share, côté invité.
     /** La feuille « Qualité de l'image » (les cinq choix, la qualité reçue) est ouverte. */
-    var qualityOpen by mutableStateOf(false)
+    var qualityOpen: Boolean
+        get() = guest && panelIs(Panel.PICTURE)
+        set(v) { if (v) open(Panel.PICTURE) else if (qualityOpen) panel = null }
     /** Qui regarde : la feuille « Écran » (les écrans du PC, celui qu'on regarde coché) est ouverte. */
-    var watchScreenOpen by mutableStateOf(false)
+    var watchScreenOpen: Boolean
+        get() = watch != null && panelIs(Panel.COMPUTER)
+        set(v) { if (v) open(Panel.COMPUTER) else if (watchScreenOpen) panel = null }
 
     // KyberNow Share, côté hôte.
     /** Le panneau du partage (code, lien, QR code, invités) est ouvert. */
-    var shareOpen by mutableStateOf(false)
+    var shareOpen: Boolean
+        get() = panelIs(Panel.SHARE, 0)
+        set(v) { if (v) open(Panel.SHARE, 0) else if (shareOpen) panel = null }
     /** Ce que « Partager » peut faire avec cet ordinateur d'après son info ; nul tant qu'on ne le sait pas (« Partager » reste actif : le toucher le vérifie). */
     var shareAvailability by mutableStateOf<ShareAvailability?>(null)
     /** Pourquoi « Partager » est inactif (le texte du cœur) ; nul s'il est disponible. */
@@ -294,7 +379,9 @@ class SessionUi(
 
     // Prêt de l'ordinateur, côté hôte.
     /** Le panneau « Prêter {nom} » (durée, compte Steam, code, demandes) est ouvert. */
-    var lendOpen by mutableStateOf(false)
+    var lendOpen: Boolean
+        get() = panelIs(Panel.SHARE, 1)
+        set(v) { if (v) open(Panel.SHARE, 1) else if (lendOpen) panel = null }
     /** Ce que « Prêter l'ordinateur… » peut faire, d'après l'info de l'ordinateur ; nul tant qu'on ne le sait pas. */
     var lendAvailable by mutableStateOf<LendAvailable?>(null)
     /** Un appel d'Admin du prêt est en cours. */
@@ -319,10 +406,24 @@ class SessionUi(
     fun keyboardMouseAllowed(role: ShareRole = state.shareRole.value) = !guest || role.keyboardMouse
 
     /** Un menu, une feuille, la barre, le clavier… par-dessus l'image (la manette à part). */
-    val covering get() = leaving || !passageDone || menuOpen || barOpen || keyboardOpen || statsOpen || typing || shareOpen || qualityOpen || watchScreenOpen || lendOpen || giveBackConfirm || shortcutsOpen
+    val covering get() = leaving || !passageDone || menuOpen || barOpen || keyboardOpen || typing || leaveAsk || giveBackConfirm || shortcutsOpen
 
     /** Quelque chose est à l'écran par-dessus l'image (l'avis des raccourcis compris, qui ne prend rien). */
-    val anything get() = covering || padShown || reminder != null
+    val anything get() = passageDone && !leaving && (covering || padShown || pinned || reminder != null || pyroBanner || otherNetwork || mic.sent)
+
+    /** Suit ce qu'il y a à montrer ; [extra] : ce qu'une partie PlayStation ajoute. Au départ d'un menu, le temps de son mouvement. */
+    suspend fun followOverlay(extra: () -> Boolean = { false }, show: (Boolean) -> Unit) {
+        combine(snapshotFlow { anything || extra() }, state.capsule, state.witness) { a, c, w -> a || c != null || w && passageDone && !leaving }.distinctUntilChanged().collectLatest { on ->
+            if (!on) delay(380)
+            overlaid = on
+            show(on)
+        }
+    }
+
+    /** La session s'arrête : plus un menu ni une feuille. */
+    fun closeAll() {
+        menuOpen = false; barOpen = false; keyboardOpen = false; typing = false; leaveAsk = false; giveBackConfirm = false; pinned = false; shortcuts = null; reminder = null
+    }
 }
 
 /**
@@ -338,6 +439,8 @@ interface SessionActions {
     fun setProfile(p: Profile)
     /** « HDR » coché ou non en session : gardé pour cet ordinateur, l'image est relancée. */
     fun setHdr(on: Boolean) {}
+    /** Un réglage de l'ordinateur change en session : gardé, et donné au cœur. */
+    fun change(f: (fr.leslignesclaires.kybernow.model.HostSettings) -> fr.leslignesclaires.kybernow.model.HostSettings) {}
     /** « Micro » allumé ou coupé (barre, raccourci V) ; refusé par l'ordinateur : la raison en avis. */
     fun setMicrophone(on: Boolean) {}
     /** « Stylet » : bascule entre « Pression » et « Souris » (tuile, raccourci P) ; retenu pour l'ordinateur. */
@@ -437,246 +540,52 @@ data class ComeBack(val step: Step, val message: String? = null) {
 }
 
 @Composable
-fun SessionOverlay(ui: SessionUi) {
+fun SessionOverlay(ui: SessionUi, handle: () -> androidx.compose.ui.geometry.Rect? = { null }) {
     val ended by ui.state.ended.collectAsState()
     val role by ui.state.shareRole.collectAsState()
-    // Le bas de la barre (téléphone, tablette) et des avis : la barre peut prendre deux lignes ou plus, les avis passent
-    // dessous ; au téléviseur, le menu commence sous les avis, dont les boutons restent à la télécommande.
-    var barBottom by remember { mutableIntStateOf(0) }
-    var capsulesBottom by remember { mutableIntStateOf(0) }
-    var height by remember { mutableIntStateOf(0) }
-    Box(Modifier.fillMaxSize().onSizeChanged { height = it.height }) {
-        // Sous la liste des raccourcis ouverte, rien ne s'atteint (lecteur d'écran compris) : elle garde la main.
-        Box(Modifier.fillMaxSize().then(if (ui.shortcutsOpen) Modifier.clearAndSetSemantics { } else Modifier)) {
-        // La manette sous tout le reste : la barre, la rangée du clavier et les feuilles gardent leurs touchers.
-        // Un invité sans les manettes n'en a pas : rien de ce qu'il toucherait ne partirait.
-        if (!ui.tv && ui.padShown && (!ui.guest || role.pads) && ui.passageDone && !ui.leaving && ended?.error == null) OnScreenPadLayer(ui)
-        Capsules(ui, if (ui.barOpen) barBottom else 0, Modifier.align(Alignment.TopCenter).onSizeChanged { capsulesBottom = it.height })
-        // Barre fermée (téléphone, tablette : pas de barre permanente) : la petite icône du micro tant qu'il est envoyé.
-        if (!ui.tv && !ui.barOpen && ui.passageDone && !ui.leaving && ui.mic.sent) MicIndicator(ui, Modifier.align(Alignment.TopEnd))
-        CameraIndicator(ui, Modifier.align(Alignment.TopStart))
-        if (!ui.passageDone) Passage(ui)
-        if (ui.tv) {
-            // Sous les avis et leurs boutons, que son voile ne couvre pas (pendant la connexion, au-dessus de l'écran de connexion).
-            AnimatedVisibility(ui.menuOpen, Modifier.zIndex(if (ui.passageDone) -1f else 0f), enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) { TvMenu(ui, capsulesBottom) }
-        } else {
-            // Rien sur l'image tant que la barre est fermée : elle s'ouvre par le geste Retour.
-            AnimatedVisibility(ui.barOpen, Modifier.align(Alignment.TopCenter), enter = slideInVertically { -it } + fadeIn(), exit = slideOutVertically { -it } + fadeOut()) {
-                PhoneBar(ui, Modifier.onSizeChanged { barBottom = it.height })
-            }
-            if (ui.keyboardOpen) KeyRow(ui, Modifier.align(Alignment.BottomCenter).imePadding())
-        }
-        if (ui.statsOpen) {
-            // Sous la barre tant qu'il y reste de quoi les lire (elles défilent) ; sinon par-dessus.
-            val under = with(LocalDensity.current) { if (ui.barOpen && height - barBottom >= 200.dp.roundToPx()) barBottom.toDp() else 0.dp }
-            Stats(ui, Modifier.align(if (ui.tv) Alignment.TopEnd else Alignment.BottomEnd).padding(top = under).padding(LocalScale.current.dp(20f)))
-        }
-        if (ui.keysOpen) KeysSheet(ui, Modifier.align(Alignment.Center))
-        if (ui.qualityOpen && ui.guest) QualitySheet(ui, Modifier.align(Alignment.Center))
-        if (ui.watchScreenOpen && ui.watch != null) WatchScreenSheet(ui, ui.watch, Modifier.align(Alignment.Center))
-        if (ui.typing) TypeText(ui, Modifier.align(Alignment.Center))
-        if (ui.shareOpen) SharePanel(ui, Modifier.align(Alignment.Center))
-        if (ui.lendOpen && !ui.guest && !ui.borrower) LendPanel(ui, Modifier.align(Alignment.Center))
-        if (ui.giveBackConfirm && ui.borrower) GiveBackConfirm(ui, Modifier.align(Alignment.Center))
-        ui.console?.let { c ->
-            if (ui.passageDone && ended == null) ConsoleCantDisplay(c, Modifier.align(Alignment.Center))
-            if (ended == null) ConsoleKeyboard(c, !ui.tv, Modifier.align(Alignment.BottomCenter).imePadding())
-        }
-        // L'avis du début de session, en bas de l'image ; il s'efface sous un menu, le clavier de l'écran ou la liste.
-        ui.reminder?.takeIf { !ui.menuOpen && !ui.keyboardOpen && !ui.shortcutsOpen && ui.console?.keyboard == null && ended == null }?.let {
-            ShortcutsReminderCapsule(it, Modifier.align(Alignment.BottomCenter))
-        }
-        }
-        // La liste des raccourcis, par-dessus tout (la barre, le menu, une feuille) : elle garde le clavier et la manette.
-        ui.shortcuts?.takeIf { ended == null }?.let { ShortcutsSheet(it, { ui.shortcuts = null }) }
-        ended?.takeIf { it.error != null }?.let { EndedCard(ui, it, Modifier.align(Alignment.Center)) }
-        // Un invité et l'ami qui emprunte ne changent rien à l'ordinateur : pas de remise en place à attendre.
-        AnimatedVisibility(ui.leaving, enter = fadeIn(tween(220)), exit = fadeOut(tween(160))) { Leaving(ui.guest || ui.borrower || ui.console != null) }
-    }
-}
-
-/**
- * Pendant la fin de session : l'image s'efface, l'ordinateur se remet (un invité ne change rien à
- * l'ordinateur : pas de remise en place à attendre).
- */
-@Composable
-private fun Leaving(guest: Boolean) {
-    val s = LocalScale.current
-    Box(Modifier.fillMaxSize().background(Kn.ink.copy(alpha = 0.9f)), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(s.dp(14f))) {
-            androidx.compose.material3.CircularProgressIndicator(Modifier.size(s.dp(36f)), color = Kn.spectre, strokeWidth = s.dp(3f))
-            Body(stringResource(R.string.session_leaving), size = 20f, weight = 600)
-            if (!guest) Body(stringResource(R.string.session_leaving_detail), size = 14f, color = Kn.muted)
-        }
-    }
-}
-
-// MARK: - Passage
-
-/**
- * L'écran de connexion : l'accueil se coupe le long de la couture à 45°, le tube néon s'allume ;
- * le nom de l'ordinateur et les trois étapes (docs/link-ui.md), ou « La Station redémarre… »
- * quand le cœur la redémarre en dernier recours, comment ouvrir le menu, Annuler.
- * À la première image, les deux moitiés s'écartent sur l'image seule.
- */
-@Composable
-private fun Passage(ui: SessionUi) {
-    val s = LocalScale.current
-    val phase by ui.state.phase.collectAsState()
-    val ended by ui.state.ended.collectAsState()
-    val restarting by ui.state.stationRestarting.collectAsState()
-    val open = remember { Animatable(0f) }
-    val neon = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { neon.animateTo(1f, tween(900)) }
-    LaunchedEffect(phase) {
-        if (phase == Phase.STREAMING) {
-            open.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
-            ui.passageDone = true
-        }
-    }
-    Box(Modifier.fillMaxSize()) {
-        Canvas(Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val d = (w + h) * 0.6f * open.value
-            // Moitié haute-gauche (l'ordinateur) et basse-droite (vous), le long de la couture.
-            val top = Path().apply { moveTo(0f, 0f); lineTo(w, 0f); lineTo(0f, h); close() }
-            val bottom = Path().apply { moveTo(w, 0f); lineTo(w, h); lineTo(0f, h); close() }
-            translate(left = -d * 0.7f, top = -d * 0.7f) { drawPath(top, Kn.ink) }
-            translate(left = d * 0.7f, top = d * 0.7f) { drawPath(bottom, Kn.ink2) }
-            val a = neon.value * (1f - open.value)
-            if (a > 0f) {
-                for (i in 4 downTo 1) drawLine(Kn.spectreFlat.copy(alpha = 0.12f * a), Offset(0f, h), Offset(w, 0f), strokeWidth = i * 9.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(Kn.spectre.copy(alpha = a), Offset(0f, h), Offset(w, 0f), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(Kn.neonCore.copy(alpha = a), Offset(0f, h), Offset(w, 0f), strokeWidth = 1.dp.toPx(), cap = StrokeCap.Round)
-            }
-        }
-        // Un échec laisse sa carte seule (EndedCard).
-        if (open.value < 0.5f && ended == null) {
-            // Une console : « Connexion à la console », puis « Premières images ».
-            val woke = if (ui.console?.woken == true) 1 else 0
-            val step = if (ui.console != null) woke + when (phase) {
-                Phase.PREPARING, Phase.CONNECTING -> 0
-                Phase.FIRST_IMAGES -> 1
-                else -> 2
-            } else when (phase) {
-                Phase.PREPARING -> 0
-                Phase.CONNECTING -> 1
-                Phase.FIRST_IMAGES -> 2
-                else -> 3
-            }
-            Column(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = s.dp(if (ui.tv) 56f else 24f)).padding(horizontal = s.dp(20f))
-                    .panel(22.dp).verticalScroll(rememberScrollState()).padding(horizontal = s.dp(26f), vertical = s.dp(18f)).widthIn(min = s.dp(280f), max = s.dp(520f)),
-                verticalArrangement = Arrangement.spacedBy(s.dp(8f)),
-            ) {
-                FitTitle(ui.hostName, size = if (ui.tv) 30f else 22f, min = 12f)
-                Spacer(Modifier.height(s.dp(2f)))
-                // La Station redémarre (dernier recours) : à la place des étapes, qui reprennent ensuite.
-                if (restarting) StepLine(stringResource(R.string.station_restarting), done = false, current = true)
-                // L'emprunt : « Préparation de l'ordinateur » en première étape (le mode console de la Station).
-                else (if (ui.console != null) listOfNotNull(R.string.ps_step_wake.takeIf { ui.console.woken }, R.string.ps_step_connect, R.string.session_first_images) else listOf(if (ui.borrower) R.string.lend_preparing else R.string.session_preparing, R.string.session_connecting, R.string.session_first_images)).forEachIndexed { i, label ->
-                    StepLine(stringResource(label), done = i < step, current = i == step)
+    val covered = fr.leslignesclaires.kybernow.session.bar.asked(ui)
+    pyroWatch(ui)
+    networkWatch(ui)
+    // Rien à montrer : rien de composé non plus. L'image a l'écran pour elle, aucune mesure ne fait travailler l'interface.
+    if (!ui.overlaid) return
+    AppFrame(if (ui.tv) fr.leslignesclaires.kybernow.core.FormFactor.TV else fr.leslignesclaires.kybernow.core.FormFactor.PHONE, Appearance.DARK, alwaysDark = true) { fr.leslignesclaires.kybernow.ui.cristal.Tinted(fr.leslignesclaires.kybernow.ui.cristal.LocalCristal.current.copy(tint = ui.tint)) {
+        Box(Modifier.fillMaxSize()) {
+            // Sous la liste des raccourcis ouverte, rien ne s'atteint (lecteur d'écran compris) : elle garde la main.
+            Box(Modifier.fillMaxSize().then(if (ui.shortcutsOpen) Modifier.clearAndSetSemantics { } else Modifier)) {
+                // La manette sous tout le reste. Un invité sans les manettes n'en a pas : rien de ce qu'il toucherait ne partirait.
+                if (!ui.tv && ui.padShown && (!ui.guest || role.pads) && ui.passageDone && !ui.leaving && ended?.error == null) OnScreenPadLayer(ui)
+                Witnesses(ui)
+                if (ui.pinned) Pinned(ui, Modifier.align(Alignment.BottomEnd))
+                // Sous une question, la barre se voit encore, mais la télécommande n'y va plus.
+                if (ui.tv) Box(Modifier.fillMaxSize().focusProperties { if (covered) onEnter = { cancelFocusChange() } }.focusGroup()) { TvBoard(ui) } else {
+                    if (ui.keyboardOpen) KeyRow(ui, Modifier.align(Alignment.BottomCenter).imePadding())
+                    Drawer(ui, handle, hidden = covered)
                 }
-                hint(ui)?.let { Body(it, size = 13f, color = Kn.muted, modifier = Modifier.padding(top = s.dp(4f))) }
-                Spacer(Modifier.height(s.dp(2f)))
-                GlassButton(stringResource(R.string.cancel), { ui.actions.quit() })
-            }
-        }
-    }
-}
-
-/** Une étape : faite (coche), en cours (point qui bat), à venir (cercle). */
-@Composable
-private fun StepLine(label: String, done: Boolean, current: Boolean) {
-    val s = LocalScale.current
-    val a = if (current && LocalMotion.current) {
-        val pulse = rememberInfiniteTransition(label = "étape")
-        pulse.animateFloat(1f, 0.35f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "battement").value
-    } else 1f
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(s.dp(16f)), contentAlignment = Alignment.Center) {
-            when {
-                done -> KnIcon(KnIcons.check, tint = Kn.spectre, size = 16f)
-                current -> Box(Modifier.size(s.dp(8f)).alpha(a).clip(CircleShape).background(Kn.neonCore))
-                else -> Box(Modifier.size(s.dp(8f)).clip(CircleShape).border(1.dp, Kn.muted, CircleShape))
-            }
-        }
-        Spacer(Modifier.width(s.dp(12f)))
-        Body(label, size = 15f, color = if (done || current) Kn.frost else Kn.muted, weight = if (current) 600 else 400)
-    }
-}
-
-/** Comment ouvrir le menu ou la barre, d'après les réglages de l'ordinateur ; nul s'il n'y a rien à dire. */
-@Composable
-private fun hint(ui: SessionUi): String? {
-    val role by ui.state.shareRole.collectAsState()
-    // Un invité sans les manettes ne forme pas la combinaison de la manette (le cœur ne reçoit pas ses touches) : Retour ouvre le menu, la combinaison non.
-    val combo = ui.combo && !(ui.guest && !role.pads)
-    return when {
-        !ui.tv -> stringResource(R.string.session_hint_touch)
-        ui.console != null -> stringResource(R.string.ps_hint_tv)
-        ui.backOpensMenu && combo -> stringResource(R.string.session_hint_tv_both)
-        ui.backOpensMenu -> stringResource(R.string.session_hint_tv_back)
-        combo -> stringResource(R.string.session_hint_combo)
-        else -> null
-    }
-}
-
-// MARK: - Capsules
-
-@Composable
-private fun Capsules(ui: SessionUi, barBottom: Int, modifier: Modifier) {
-    val s = LocalScale.current
-    // Sous la barre, aussi haute qu'elle soit ; à l'étroit (petit téléphone couché), les avis défilent.
-    val top = with(LocalDensity.current) { maxOf(s.dp(14f), barBottom.toDp()) }
-    val menu = ui.barOpen || ui.menuOpen
-    val c by ui.state.capsule.collectAsState()
-    val restore by ui.state.restoreOffer.collectAsState()
-    Column(modifier.then(if (menu) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(top = top), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(s.dp(8f))) {
-        // L'enregistrement en cours : la pastille rouge, toujours là, au-dessus des avis.
-        RecordingPill(ui)
-        // La définition ramenée est déjà dans le bandeau PyroWave du début quand il est là.
-        c?.takeUnless { it is Capsule.ResolutionLowered && ui.pyroBanner }?.let { capsule ->
-            // La demande d'un invité se choisit : elle ouvre le panneau du partage (docs/link-ui.md, « Partage ») ; celle d'un
-            // ami qui veut emprunter l'ordinateur, le panneau du prêt.
-            val open = when (capsule) {
-                is Capsule.ShareRequest -> Modifier.clip(RoundedCornerShape(999.dp)).clickable { ui.actions.share() }
-                is Capsule.LendRequest -> Modifier.clip(RoundedCornerShape(999.dp)).clickable { ui.actions.lend() }
-                else -> Modifier
-            }
-            Row(
-                Modifier.panel(999.dp).then(open).padding(horizontal = s.dp(16f), vertical = s.dp(9f)),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (capsule is Capsule.Reconnecting) {
-                    Box(Modifier.size(s.dp(8f)).clip(CircleShape).background(Kn.spectre))
-                    Spacer(Modifier.width(s.dp(10f)))
+                if (!covered) Notices(ui, Modifier.align(Alignment.TopCenter))
+                ui.console?.let { c ->
+                    if (ui.passageDone && ended == null) ConsoleCantDisplay(c, Modifier.align(Alignment.Center))
+                    if (ended == null) ConsoleKeyboard(c, !ui.tv, Modifier.align(Alignment.BottomCenter).imePadding())
                 }
-                if (capsule is Capsule.PadsUnavailable) {
-                    KnIcon(KnIcons.gamepad, tint = Kn.frost2, size = 16f)
-                    Spacer(Modifier.width(s.dp(8f)))
+                // L'avis du début de session, en bas de l'image ; il s'efface sous un menu, le clavier de l'écran ou la liste.
+                ui.reminder?.takeIf { !ui.menuOpen && !ui.barOpen && !ui.keyboardOpen && !ui.shortcutsOpen && ui.console?.keyboard == null && ended == null }?.let {
+                    ShortcutsReminderCapsule(it, Modifier.align(Alignment.BottomCenter))
                 }
-                Body(capsuleText(capsule), Modifier.weight(1f, fill = false), size = 14f)
-                if (capsule is Capsule.Reconnecting) {
-                    Spacer(Modifier.width(s.dp(12f)))
-                    GlassButton(leaveLabel(ui), { ui.actions.quit() }, singleLine = true)
-                }
+                Questions(ui)
             }
+            // La liste des raccourcis, par-dessus tout (le tiroir, le menu) : elle garde le clavier et la manette.
+            ui.shortcuts?.takeIf { ended == null }?.let { ShortcutsSheet(it, { ui.shortcuts = null }) }
         }
-        PyroBanner(ui)
-        OtherNetworkBanner(ui)
-        // Au téléphone et à la tablette, « Remettre 2560 × 1440 » est dans la barre.
-        if (ui.menuOpen) restore?.let { (w, h) ->
-            GlassButton(stringResource(R.string.session_restore, w, h), { ui.actions.restoreMode() }, singleLine = true)
-        }
-    }
+    } }
 }
 
 @Composable
-private fun capsuleText(c: Capsule): String = when (c) {
+internal fun capsuleText(c: Capsule): String = when (c) {
     is Capsule.Reconnecting -> stringResource(R.string.capsule_reconnecting, c.attempt, c.max)
     Capsule.Relaunched -> stringResource(R.string.capsule_relaunched)
+    is Capsule.Back -> texts().session("connectionLost.youreBackAfterAS", "n" to "${c.seconds}")
+    Capsule.ByRelay -> texts().session("relayNotice.awayFromHomeThePicture")
+    is Capsule.Weak -> texts().session("weakNetwork.theNetworkIsSlowingDown")
+    Capsule.WhereMenu -> texts().session("arrival.pullTheMenuInFrom")
     is Capsule.ModeChanged -> stringResource(if (c.back) R.string.capsule_mode_back else R.string.capsule_mode_changed, c.width, c.height)
     is Capsule.Fallback -> if (c.level >= 2) stringResource(R.string.capsule_fallback_420) else stringResource(R.string.capsule_fallback_bitrate, c.mbps)
     is Capsule.Adapting -> stringResource(R.string.capsule_adapting, c.width, c.height)
@@ -707,361 +616,6 @@ private fun capsuleText(c: Capsule): String = when (c) {
 
 // MARK: - Téléphone et tablette
 
-/** Ce que les réglages de la barre gardent au moins de large ; en dessous, la barre passe à la ligne. */
-private val barSettingsMin = 160.dp
-
-/**
- * Les trois parties de la barre : les réglages, qui défilent ; les pastilles, « Partager », « Prêter l'ordinateur… » et
- * « Enregistrer », toujours visibles ; « Se déconnecter » et la croix. Sur une ligne tant que les réglages y gardent
- * [barSettingsMin] ; sinon les parties passent à la ligne (docs/link-ui.md, « Principes » : la rangée, jamais un
- * libellé) : rien n'est écrasé ni poussé hors de l'écran, quel que soit ce qui s'affiche à la fois.
- */
-@Composable
-private fun BarParts(settings: @Composable () -> Unit, chips: @Composable () -> Unit, leave: @Composable () -> Unit) {
-    val gap = LocalScale.current.dp(6f)
-    Layout(contents = listOf(settings, chips, leave)) { (settingsParts, chipsParts, leaveParts), constraints ->
-        val set = settingsParts.first()
-        val chip = chipsParts.first()
-        val quit = leaveParts.first()
-        val g = gap.roundToPx()
-        val w = constraints.maxWidth
-        val leaveWidth = quit.maxIntrinsicWidth(Constraints.Infinity)
-        val chipsWidth = chip.maxIntrinsicWidth(Constraints.Infinity).let { if (it > 0) it + g else 0 }
-        val setMin = minOf(set.maxIntrinsicWidth(Constraints.Infinity), (barSettingsMin * fontScale.coerceAtLeast(1f)).roundToPx())
-        val oneLine = setMin + g + chipsWidth + leaveWidth <= w
-        val leaveFirst = setMin + g + leaveWidth <= w
-        val l = quit.measure(Constraints(maxWidth = w))
-        val st = set.measure(Constraints(maxWidth = if (oneLine) w - g - chipsWidth - leaveWidth else if (leaveFirst) w - g - leaveWidth else w))
-        if (oneLine) {
-            val c = chip.measure(Constraints(maxWidth = w, maxHeight = constraints.maxHeight))
-            val h = maxOf(st.height, c.height, l.height)
-            layout(st.width + g + chipsWidth + l.width, h) {
-                st.placeRelative(0, (h - st.height) / 2)
-                c.placeRelative(st.width + g, (h - c.height) / 2)
-                l.placeRelative(st.width + g + chipsWidth, (h - l.height) / 2)
-            }
-        } else {
-            val first = if (leaveFirst) maxOf(st.height, l.height) else st.height
-            val last = if (leaveFirst) 0 else l.height + g
-            val c = chip.measure(Constraints(maxWidth = w, maxHeight = if (constraints.hasBoundedHeight) (constraints.maxHeight - first - g - last).coerceAtLeast(0) else Constraints.Infinity))
-            val second = if (c.height > 0) first + g + c.height else first
-            layout(w, second + last) {
-                st.placeRelative(0, (first - st.height) / 2)
-                c.placeRelative(0, first + g)
-                l.placeRelative(w - l.width, if (leaveFirst) (first - l.height) / 2 else second + g)
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun PhoneBar(ui: SessionUi, modifier: Modifier = Modifier) {
-    val s = LocalScale.current
-    val sec by ui.state.second.collectAsState()
-    val role by ui.state.shareRole.collectAsState()
-    val first = remember { FocusRequester() }
-    // Ouverte à la manette : le focus sur le premier élément, et de nouveau quand la feuille des
-    // touches se ferme. Une image d'attente : la vue d'interface vient de passer de GONE à visible.
-    LaunchedEffect(ui.padBar, ui.keysOpen, ui.shareOpen, ui.qualityOpen, ui.watchScreenOpen, ui.lendOpen, ui.giveBackConfirm, ui.shortcutsOpen) {
-        if (ui.padBar && !ui.keysOpen && !ui.shareOpen && !ui.qualityOpen && !ui.watchScreenOpen && !ui.lendOpen && !ui.giveBackConfirm && !ui.shortcutsOpen) {
-            withFrameNanos { }
-            runCatching { first.requestFocus() }
-        }
-    }
-    // Petit téléphone en paysage : « Partager » n'a plus que son icône, pour laisser de la place aux réglages qui défilent.
-    BoxWithConstraints(modifier) {
-        val compact = maxWidth < 700.dp
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            // Les réglages défilent ; « Partager » et sa pastille, « Se déconnecter » et la croix restent toujours visibles, à droite.
-            Box(Modifier.weight(1f, fill = false).padding(s.dp(10f)).panel(16.dp).padding(s.dp(8f))) {
-                BarParts(
-                    settings = {
-                        Row(
-                            Modifier.horizontalScroll(rememberScrollState()),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(s.dp(6f)),
-                        ) {
-                            when {
-                                ui.console != null -> ConsoleBarItems(ui, ui.console, first)
-                                ui.guest -> GuestBarItems(ui, sec, role, first)
-                                ui.borrower -> BorrowerBarItems(ui, sec, first)
-                                else -> HostBarItems(ui, sec, first)
-                            }
-                        }
-                    },
-                    chips = {
-                        // Petit téléphone couché, très grands textes : si elles ne tiennent pas en hauteur, elles défilent.
-                        Box(Modifier.verticalScroll(rememberScrollState())) {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(s.dp(6f)), verticalArrangement = Arrangement.spacedBy(s.dp(6f)),
-                                itemVerticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                // Par le relais (hors de chez vous) : la puce, dans la partie fixe comme « Partager ».
-                                RouteChip(ui)
-                                // PyroWave en Wi-Fi ou par le relais : la puce ambre, à côté.
-                                PyroChip(ui)
-                                // Un invité n'a rien à partager ; l'ami qui emprunte a « Prêté par {hôte} », le temps et « Rendre l'ordinateur ».
-                                if (ui.borrower) LentItems(ui)
-                                else if (!ui.guest && ui.console == null) {
-                                    ShareItems(ui, compact)
-                                    LendItems(ui)
-                                    // « Enregistrer » (Station qui enregistre), après « Prêter l'ordinateur… ».
-                                    RecordingItems(ui)
-                                }
-                                // L'ordinateur a changé de définition : « Remettre 2560 × 1440 ».
-                                val restore by ui.state.restoreOffer.collectAsState()
-                                restore?.let { (w, h) -> GlassButton(stringResource(R.string.session_restore, w, h), { ui.actions.restoreMode() }, singleLine = true) }
-                            }
-                        }
-                    },
-                    leave = {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(s.dp(6f))) {
-                            // Un invité quitte le partage : l'ordinateur, lui, ne change pas. L'ami qui emprunte se déconnecte sans rendre
-                            // l'ordinateur (il peut revenir pendant 15 min).
-                            Box(Modifier.weight(1f, fill = false)) { GlassButton(leaveLabel(ui), { ui.actions.quit() }, singleLine = true) }
-                            BarIcon(KnIcons.close, stringResource(R.string.session_close)) { ui.barOpen = false }
-                        }
-                    },
-                )
-            }
-            if (ui.padBar) Body(stringResource(if (ui.console != null) R.string.ps_pad_bar else R.string.session_pad_bar), Modifier.panel(999.dp).padding(horizontal = s.dp(14f), vertical = s.dp(6f)), size = 12f, color = Kn.frost2)
-        }
-    }
-}
-
-/**
- * Les mesures en direct (latence, images par seconde, débit) ; un toucher ouvre leur panneau. Ce qui ne touche
- * que l'appareil : un invité l'a aussi.
- */
-@Composable
-internal fun StatsCard(ui: SessionUi, sec: Second?, modifier: Modifier) {
-    val s = LocalScale.current
-    val statsLabel = stringResource(R.string.session_stats)
-    FocusCard({ ui.statsOpen = !ui.statsOpen }, modifier.semantics { contentDescription = statsLabel }) {
-        Column(Modifier.padding(horizontal = s.dp(8f))) {
-            Mono(sec?.latencyMs?.let { fmt("%.1f ms", it) } ?: "—", size = 14f, color = Kn.frost, weight = 500)
-            Mono(stringResource(R.string.session_fps, sec?.fps ?: 0) + " · " + fmt("%.0f Mbit/s", sec?.mbps ?: 0.0), size = 9f)
-        }
-    }
-}
-
-/** La barre de l'hôte (ordinateur ajouté à l'appareil) : mesures, profils, toucher, manette, souris, écran, clavier, touches. */
-@Composable
-private fun HostBarItems(ui: SessionUi, sec: Second?, first: FocusRequester) {
-    StatsCard(ui, sec, Modifier.focusRequester(first))
-    Profile.entries.forEach { p -> GlassButton(profileLabel(p), { ui.actions.setProfile(p) }, selected = ui.profile == p, leading = profileIcon(p)) }
-    // « HDR », cochable, près du profil (écran HDR seulement).
-    HdrChip(ui.hdrState, ui.hdrChoice, { ui.actions.setHdr(!ui.hdrChoice) }, icon = true)
-    MicChip(ui)
-    // La caméra de l'appareil (seulement si l'ordinateur la propose).
-    CameraButton(ui)
-    GlassButton(stringResource(if (ui.directTouch) R.string.touch_direct else R.string.touch_trackpad), { ui.actions.setDirectTouch(!ui.directTouch) })
-    GlassButton(stringResource(R.string.pad_on_screen), { ui.actions.setOnScreenPad(!ui.padShown) }, selected = ui.padShown)
-    GlassButton(
-        stringResource(listOf(R.string.session_mouse_auto, R.string.mouse_desktop, R.string.mouse_game)[ui.mouseMode]),
-        { ui.actions.setMouseMode((ui.mouseMode + 1) % 3) },
-    )
-    // « Stylet », après la souris (seulement avec un stylet, face à un ordinateur qui le reçoit).
-    PenChip(ui)
-    screenChoice(ui)?.let { c -> GlassButton(stringResource(R.string.session_screen, c.index + 1, c.width, c.height), { ui.actions.pickDisplay(c.next) }) }
-    BarIcon(KnIcons.keyboard, stringResource(R.string.session_keyboard)) { ui.actions.openKeyboard(true) }
-    GlassButton(stringResource(R.string.session_keys), { ui.keysOpen = true })
-    ShortcutsBarButton(ui)
-}
-
-/**
- * La barre réduite d'un invité (docs/link-ui.md, « Partage », comme le client web) : ce qui ne touche que
- * l'appareil (la latence et les statistiques, « Qualité de l'image » qui montre la qualité reçue), son rôle
- * (« Spectateur » sans aucun droit, « Joueur » dès qu'il en a un) et « Quitter le partage » ; la manette à l'écran
- * seulement avec les manettes ; le toucher, le mode de la souris, le clavier et les touches seulement avec le
- * clavier et la souris. Ni profil, ni réglages de l'ordinateur, ni presse-papiers.
- */
-@Composable
-private fun GuestBarItems(ui: SessionUi, sec: Second?, role: ShareRole, first: FocusRequester) {
-    val s = LocalScale.current
-    StatsCard(ui, sec, Modifier.focusRequester(first))
-    QualityButton(ui)
-    // « Micro » quand l'hôte laisse les invités parler.
-    MicChip(ui)
-    // Qui regarde, sur un PC à plusieurs écrans : « Écran » et celui qu'on regarde.
-    ui.watch?.takeIf { it.screens.isNotEmpty() }?.let { w ->
-        val shown by ui.state.watchDisplay.collectAsState()
-        GlassButton(w.screen, { ui.watchScreenOpen = true }, selected = ui.watchScreenOpen, detail = w.screens.firstOrNull { it.first == shown }?.second)
-    }
-    Body(
-        roleLabel(role), Modifier.clip(RoundedCornerShape(999.dp)).background(Kn.frost.copy(alpha = 0.06f)).padding(horizontal = s.dp(14f), vertical = s.dp(8f)),
-        size = 14f, weight = 600, color = Kn.frost,
-    )
-    if (role.pads) GlassButton(stringResource(R.string.pad_on_screen), { ui.actions.setOnScreenPad(!ui.padShown) }, selected = ui.padShown)
-    if (role.keyboardMouse) {
-        GlassButton(stringResource(if (ui.directTouch) R.string.touch_direct else R.string.touch_trackpad), { ui.actions.setDirectTouch(!ui.directTouch) })
-        GlassButton(
-            stringResource(listOf(R.string.session_mouse_auto, R.string.mouse_desktop, R.string.mouse_game)[ui.mouseMode]),
-            { ui.actions.setMouseMode((ui.mouseMode + 1) % 3) },
-        )
-        // Le stylet est la souris : un invité l'a avec le clavier et la souris.
-        PenChip(ui)
-        BarIcon(KnIcons.keyboard, stringResource(R.string.session_keyboard)) { ui.actions.openKeyboard(true) }
-        GlassButton(stringResource(R.string.session_keys), { ui.keysOpen = true })
-    }
-    // Les raccourcis de l'app (statistiques, micro, quitter…) valent quel que soit son rôle.
-    ShortcutsBarButton(ui)
-}
-
-/**
- * « Raccourcis » dans la partie qui défile de la barre au toucher (docs/link-ui.md, « Raccourcis ») : seulement quand
- * un clavier ou une manette est branché ; il ouvre la liste.
- */
-@Composable
-internal fun ShortcutsBarButton(ui: SessionUi) {
-    val t = ui.shortcutTexts ?: return
-    if (!ui.keyboardPlugged && !ui.padPlugged) return
-    val s = LocalScale.current
-    GlassButton(t.entry, { ui.actions.openShortcuts() }, selected = ui.shortcutsOpen, leading = { KnIcon(KnIcons.help, size = 16f); Spacer(Modifier.width(s.dp(6f))) })
-}
-
-/** La tuile « Raccourcis » d'un menu au téléviseur, après « Touches » ; avec un clavier, le raccourci en sous-titre. */
-@Composable
-internal fun ShortcutsTile(ui: SessionUi) {
-    val t = ui.shortcutTexts ?: return
-    Tile(KnIcons.help, t.entry, t.shortcut.ifEmpty { null }) { ui.actions.openShortcuts() }
-}
-
-/**
- * « Qualité de l'image » d'un invité : montre la qualité reçue (« 1080p · 60 Hz », écrite par le cœur) et ouvre
- * [QualitySheet] pour en changer. Tant que la Station ne dit pas la taille de l'image, aucune qualité n'est montrée.
- */
-@Composable
-private fun QualityButton(ui: SessionUi) {
-    val image by ui.state.shareImage.collectAsState()
-    GlassButton(stringResource(R.string.share_quality_title), { ui.qualityOpen = true }, selected = ui.qualityOpen, detail = image?.label)
-}
-
-/**
- * La feuille « Qualité de l'image » d'un invité : les cinq choix (« Auto », « Comme l'hôte », « 4K · 60 Hz »,
- * « 1080p · 60 Hz », « 720p · 30 Hz »), celui qu'il a choisi allumé, et la qualité reçue quand la Station la dit. Choisir relance son
- * image seulement (jamais celle de l'hôte), puis la feuille se ferme.
- */
-@Composable
-private fun QualitySheet(ui: SessionUi, modifier: Modifier) {
-    val s = LocalScale.current
-    val chosen by ui.state.shareQuality.collectAsState()
-    val image by ui.state.shareImage.collectAsState()
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
-    // Pleine, comme le panneau du partage : par-dessus le menu du téléviseur, le verre laisserait transparaître les tuiles.
-    Column(modifier.padding(s.dp(20f)).widthIn(max = s.dp(720f)).opaquePanel().verticalScroll(rememberScrollState()).padding(s.dp(22f)), verticalArrangement = Arrangement.spacedBy(s.dp(14f))) {
-        Eyebrow(stringResource(R.string.share_quality_title))
-        image?.label?.let { Mono(it, size = 14f, color = Kn.spectre) }
-        QualityChoices(chosen, { ui.actions.setShareQuality(it); ui.qualityOpen = false }, focus = first)
-        GlassButton(stringResource(R.string.session_close), { ui.qualityOpen = false })
-    }
-}
-
-/** « Quitter le partage » d'un invité, « Arrêter de regarder » de qui regarde, « Se déconnecter » sinon. */
-@Composable
-private fun leaveLabel(ui: SessionUi): String = when {
-    ui.watch != null -> ui.watch.stop
-    ui.guest -> stringResource(R.string.share_leave)
-    else -> stringResource(R.string.session_disconnect)
-}
-
-/**
- * La feuille « Écran » de qui regarde (docs/link-ui.md, « Regarder, barre ») : les écrans du PC (« Écran 1 — 3840 ×
- * 2160 », le principal d'abord), celui qu'on regarde allumé. En choisir un autre relance l'image sur lui, puis la
- * feuille se ferme.
- */
-@Composable
-private fun WatchScreenSheet(ui: SessionUi, watch: WatchUi, modifier: Modifier) {
-    val s = LocalScale.current
-    val shown by ui.state.watchDisplay.collectAsState()
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
-    Column(modifier.padding(s.dp(20f)).widthIn(max = s.dp(720f)).opaquePanel().verticalScroll(rememberScrollState()).padding(s.dp(22f)), verticalArrangement = Arrangement.spacedBy(s.dp(14f))) {
-        Eyebrow(watch.screen)
-        watch.screens.forEachIndexed { i, (id, label) ->
-            GlassButton(
-                label, { if (id != shown) ui.actions.watchScreen(id); ui.watchScreenOpen = false },
-                if (i == 0) Modifier.focusRequester(first) else Modifier, selected = id == shown,
-            )
-        }
-        GlassButton(stringResource(R.string.session_close), { ui.watchScreenOpen = false })
-    }
-}
-
-/**
- * « Partager » ; un partage ouvert se voit aussi par sa pastille (« 2 invités »), qui rouvre le panneau. Dans la
- * partie fixe de la barre, à côté de « Se déconnecter » : on les voit sans la faire défiler. [compact] : un petit
- * écran, « Partager » n'a que son icône (nommée pour l'accessibilité).
- *
- * Impossible (Station trop ancienne, partage coupé), il est estompé mais reste sélectionnable : au toucher et à la
- * télécommande il ouvre le panneau réduit à la raison ; à la souris il est inactif et son infobulle dit pourquoi
- * (`SessionActivity.share`).
- */
-@Composable
-private fun ShareItems(ui: SessionUi, compact: Boolean) {
-    val s = LocalScale.current
-    val share by ui.state.share.collectAsState()
-    val label = stringResource(R.string.share_button)
-    val dim = if (ui.shareUsable) 1f else 0.5f
-    WithReason(if (ui.shareUsable) null else ui.shareUnavailable) {
-        if (compact) {
-            val shape = RoundedCornerShape(12.dp)
-            FocusCard({ ui.actions.share() }, Modifier.semantics { contentDescription = label }, shape = shape) {
-                Box(Modifier.alpha(dim).background(if (share != null) Kn.spectre.copy(alpha = 0.22f) else Kn.frost.copy(alpha = 0.07f)).padding(s.dp(10f))) {
-                    KnIcon(KnIcons.share, size = 18f, tint = Kn.frost)
-                }
-            }
-        } else {
-            GlassButton(
-                label, { ui.actions.share() }, Modifier.alpha(dim),
-                selected = share != null,
-                leading = { KnIcon(KnIcons.share, size = 16f); Spacer(Modifier.width(s.dp(6f))) },
-            )
-        }
-    }
-    // La pastille, à partir d'un invité (jamais « 0 invité ») : elle rouvre le panneau.
-    share?.takeIf { it.guests.isNotEmpty() }?.let { GlassButton(guestsLabel(it.guests.size), { ui.actions.share() }, selected = true) }
-    // Les demandes venues par le relais ont la leur, à côté (« 1 demande ») : elle rouvre aussi le panneau.
-    share?.takeIf { it.requests.isNotEmpty() }?.let { GlassButton(requestsLabel(it.requests.size), { ui.actions.share() }, selected = true) }
-}
-
-/**
- * La puce « Par le relais » (docs/link-ui.md, « Hors de chez vous »), dans la partie toujours visible de la barre ;
- * un toucher ouvre les statistiques, où la ligne « Chemin » dit lequel (« Par le relais (TCP) » compris). Rien sur le réseau.
- */
-@Composable
-private fun RouteChip(ui: SessionUi) {
-    val s = LocalScale.current
-    val route by ui.state.route.collectAsState()
-    if (route?.viaRelay != true) return
-    GlassButton(
-        Core.routeLabel(RouteTransport.RELAY), { ui.statsOpen = !ui.statsOpen }, selected = true,
-        leading = { KnIcon(KnIcons.network, size = 16f); Spacer(Modifier.width(s.dp(6f))) },
-    )
-}
-
-
-/** L'infobulle d'un élément inactif à la souris : [reason], au survol ; sans raison, l'élément seul. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun WithReason(reason: String?, content: @Composable () -> Unit) {
-    if (reason == null) {
-        content()
-        return
-    }
-    TooltipBox(
-        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
-        tooltip = { PlainTooltip(containerColor = Kn.panel, contentColor = Kn.frost) { Body(reason, size = 13f) } },
-        state = rememberTooltipState(),
-    ) { content() }
-}
-
-/** « Spectateur » (aucun droit) ou « Joueur » (un droit au moins : les manettes, le clavier et la souris, ou les deux). */
-@Composable
-fun roleLabel(role: ShareRole) = stringResource(if (role.plays) R.string.share_role_player else R.string.share_role_spectator)
-
 /** « 0 invité », « 1 invité », « 2 invités » (le pluriel suit la langue de l'app). */
 @Composable
 fun guestsLabel(count: Int) = pluralStringResource(R.plurals.share_guests, count, count)
@@ -1069,28 +623,6 @@ fun guestsLabel(count: Int) = pluralStringResource(R.plurals.share_guests, count
 /** « 1 demande », « 2 demandes » (le pluriel suit la langue de l'app) : les invités venus par le relais qui attendent l'hôte. */
 @Composable
 fun requestsLabel(count: Int) = pluralStringResource(R.plurals.share_requests, count, count)
-
-/** L'écran de l'ordinateur à l'image : son rang, sa taille, et le suivant (un toucher passe à lui). */
-private class ScreenChoice(val index: Int, val count: Int, val width: Int, val height: Int, val next: Int)
-
-/** Sans écran virtuel, quand l'ordinateur a plusieurs écrans ; `null` sinon. */
-@Composable
-private fun screenChoice(ui: SessionUi): ScreenChoice? {
-    val list by ui.state.displays.collectAsState()
-    val shown by ui.state.display.collectAsState()
-    val virtual by ui.state.virtualDisplay.collectAsState()
-    if (virtual || list.size < 2) return null
-    val i = list.indexOfFirst { it.id == shown?.id }.coerceAtLeast(0)
-    return ScreenChoice(i, list.size, list[i].width, list[i].height, list[(i + 1) % list.size].id)
-}
-
-@Composable
-internal fun BarIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    val s = LocalScale.current
-    FocusCard(onClick, Modifier.semantics { contentDescription = label }, shape = RoundedCornerShape(12.dp)) {
-        Box(Modifier.background(Kn.frost.copy(alpha = 0.07f)).padding(s.dp(10f))) { KnIcon(icon, size = 18f) }
-    }
-}
 
 /**
  * Au-dessus du clavier de l'écran : Échap, Tab, Ctrl, Alt et ⊞ collants,
@@ -1105,6 +637,7 @@ private fun KeyRow(ui: SessionUi, modifier: Modifier) {
     val keyboard = LocalSoftwareKeyboardController.current
     // Le champ garde toujours un caractère : l'effacement se voit comme une suppression.
     var value by remember { mutableStateOf(TextFieldValue(" ", TextRange(1))) }
+    var functions by remember { mutableStateOf(false) }
     val keys = ui.keyboardKeys
     LaunchedEffect(keys) { focus.requestFocus(); keyboard?.show() }
     FoldWithSystemKeyboard(ui)
@@ -1131,27 +664,29 @@ private fun KeyRow(ui: SessionUi, modifier: Modifier) {
             keyboardActions = KeyboardActions { ui.actions.key(Sc.ENTER) },
             singleLine = keys != KeyboardKeys.TEXT,
         )
-        Row(
-            Modifier.fillMaxWidth().background(Kn.panel.copy(alpha = 0.95f)).horizontalScroll(rememberScrollState()).padding(s.dp(6f)),
-            horizontalArrangement = Arrangement.spacedBy(s.dp(5f)),
-        ) {
-            // Un code PIN de Windows peut avoir des lettres.
-            if (keys == KeyboardKeys.PIN) {
-                val letters = stringResource(R.string.keyboard_letters)
-                KeyCap("ABC", Modifier.semantics { contentDescription = letters }) { ui.actions.keyboardLetters() }
+        Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color(0xFF0B1016)), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                // Un code PIN de Windows peut avoir des lettres.
+                if (keys == KeyboardKeys.PIN) {
+                    val letters = stringResource(R.string.keyboard_letters)
+                    KeyCap("ABC", Modifier.semantics { contentDescription = letters }) { ui.actions.keyboardLetters() }
+                }
+                KeyCap(stringResource(R.string.keys_escape)) { ui.actions.key(Sc.ESC) }
+                KeyCap("Tab") { ui.actions.key(Sc.TAB) }
+                for ((code, label) in stickyKeys(ui.mac)) {
+                    KeyCap(label, selected = code in ui.sticky) { ui.sticky = if (code in ui.sticky) ui.sticky - code else ui.sticky + code }
+                }
+                if (!ui.mac) KeyCap(stringResource(R.string.keys_delete)) { ui.actions.key(Sc.DELETE) }
+                // Les touches de fonction se déplient à la demande : la rangée reste courte.
+                KeyCap("F1–F12", selected = functions) { functions = !functions }
+                if (functions) Sc.F.forEachIndexed { i, c -> KeyCap("F${i + 1}") { ui.actions.key(c) } }
+                KeyCap("←") { ui.actions.key(Sc.LEFT) }
+                KeyCap("↓") { ui.actions.key(Sc.DOWN) }
+                KeyCap("↑") { ui.actions.key(Sc.UP) }
+                KeyCap("→") { ui.actions.key(Sc.RIGHT) }
+                KeyCap(keysDetail(ui)) { ui.actions.shortcut(Shortcut.rowKey(ui.mac)) }
             }
-            KeyCap(stringResource(R.string.keys_escape)) { ui.actions.key(Sc.ESC) }
-            KeyCap("Tab") { ui.actions.key(Sc.TAB) }
-            for ((code, label) in stickyKeys(ui.mac)) {
-                KeyCap(label, selected = code in ui.sticky) { ui.sticky = if (code in ui.sticky) ui.sticky - code else ui.sticky + code }
-            }
-            KeyCap("←") { ui.actions.key(Sc.LEFT) }
-            KeyCap("↑") { ui.actions.key(Sc.UP) }
-            KeyCap("↓") { ui.actions.key(Sc.DOWN) }
-            KeyCap("→") { ui.actions.key(Sc.RIGHT) }
-            Sc.F.forEachIndexed { i, c -> KeyCap("F${i + 1}") { ui.actions.key(c) } }
-            KeyCap(keysDetail(ui)) { ui.actions.shortcut(Shortcut.rowKey(ui.mac)) }
-            KeyCap("✕") { ui.actions.openKeyboard(false) }
+            Command({ ui.actions.openKeyboard(false) }, Modifier.size(44.dp), label = texts().session("clavier.hideTheKeyboard")) { Box(contentAlignment = Alignment.Center) { Sign(KnTokens.Icons.bas, 1.3f, Glass.second) } }
         }
     }
 }
@@ -1192,308 +727,15 @@ private fun FoldWithSystemKeyboard(ui: SessionUi) {
 
 @Composable
 private fun KeyCap(label: String, modifier: Modifier = Modifier, selected: Boolean = false, onClick: () -> Unit) {
-    val s = LocalScale.current
-    FocusCard(onClick, modifier, shape = RoundedCornerShape(8.dp)) {
-        Box(Modifier.background(if (selected) Kn.spectre.copy(alpha = 0.3f) else Kn.frost.copy(alpha = 0.08f)).padding(horizontal = s.dp(11f), vertical = s.dp(8f))) {
-            Mono(label, size = 12f, color = Kn.frost)
-        }
+    val p = LocalCristal.current
+    Command(onClick, modifier, 6.dp, if (selected) p.fill else Glass.middle, selected = selected) {
+        Box(Modifier.heightIn(min = 44.dp).widthIn(min = 44.dp).padding(horizontal = 11.dp), contentAlignment = Alignment.Center) { KText(label, KnStyle.body(14.7f, 560), color = if (selected) p.onFill else Glass.text, maxLines = 1, shaded = false) }
     }
-}
-
-// MARK: - Téléviseur
-
-@Composable
-private fun TvMenu(ui: SessionUi, capsulesBottom: Int) {
-    val s = LocalScale.current
-    // Sous les avis et leurs boutons (« Remettre 2560 × 1440 », « Passer en HEVC ») : jamais l'un sur l'autre.
-    val top = with(LocalDensity.current) { capsulesBottom.toDp() }
-    val sec by ui.state.second.collectAsState()
-    val mode by ui.state.mode.collectAsState()
-    val audio by ui.state.audioOutput.collectAsState()
-    val role by ui.state.shareRole.collectAsState()
-    val first = remember { FocusRequester() }
-    // Le focus sur « Reprendre » à l'ouverture, et de nouveau quand la liste des raccourcis se referme.
-    LaunchedEffect(ui.shortcutsOpen) { if (!ui.shortcutsOpen) runCatching { first.requestFocus() } }
-    Box(Modifier.fillMaxSize().background(Kn.ink.copy(alpha = 0.72f)).padding(top = if (top > s.dp(14f)) top - s.dp(14f) else 0.dp)) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = s.dp(32f), vertical = s.dp(28f)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(s.dp(16f))) {
-            // La santé du flux ne touche que l'appareil : un invité l'a aussi (mais ni profil ni réglages de l'ordinateur).
-            // Sur une ligne, textes du système agrandis compris.
-            val health = 15f * (1.05f / LocalDensity.current.fontScale).coerceAtMost(1f)
-            Row(Modifier.panel(999.dp).padding(horizontal = s.dp(26f), vertical = s.dp(12f)), horizontalArrangement = Arrangement.spacedBy(s.dp(26f)), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(s.dp(8f)).clip(CircleShape).background(Kn.spectre))
-                Mono(sec?.latencyMs?.let { fmt("%.1f ms", it) } ?: "—", size = health, color = Kn.frost)
-                Mono(stringResource(R.string.session_fps, sec?.fps ?: 0), size = health, color = Kn.frost)
-                Mono(fmt("%.0f Mbit/s", sec?.mbps ?: 0.0), size = health, color = Kn.frost)
-                mode?.let { (w, h, r) -> Mono("$w × $h · $r Hz", size = health, color = Kn.frost) }
-                Mono(stringResource(R.string.session_losses, (sec?.lostFrames ?: 0) + (sec?.holes ?: 0)), size = health)
-            }
-            Eyebrow(
-                when {
-                    ui.console != null -> ui.hostName
-                    ui.guest -> "${ui.hostName} · ${roleLabel(role)}"
-                    ui.borrower -> "${ui.hostName} · ${stringResource(R.string.lend_lent_by, ui.lender)}"
-                    else -> "${ui.hostName} · ${profileLabel(ui.profile)}"
-                },
-            )
-            when {
-                ui.console != null -> ConsoleTiles(ui, ui.console, first)
-                ui.guest -> GuestTiles(ui, role, first, audio)
-                ui.borrower -> BorrowerTiles(ui, first, audio)
-                else -> TvTiles(ui, first, audio)
-            }
-        }
-    }
-}
-
-/**
- * Le menu d'un invité : reprendre, le son, les statistiques et « Qualité de l'image » (ce qui ne touche que
- * l'appareil), puis ce que son rôle permet (la souris, le texte et les touches avec le clavier et la souris), et
- * quitter le partage.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun GuestTiles(ui: SessionUi, role: ShareRole, first: FocusRequester, audio: Pair<Int, Double>?) {
-    val s = LocalScale.current
-    val image by ui.state.shareImage.collectAsState()
-    val chosen by ui.state.shareQuality.collectAsState()
-    val route by ui.state.route.collectAsState()
-    FlowRow(Modifier.widthIn(max = s.dp(900f)), horizontalArrangement = Arrangement.spacedBy(s.dp(14f), Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(s.dp(14f)), maxItemsInEachRow = 5) {
-        Tile(KnIcons.play, stringResource(R.string.session_resume), null, Modifier.focusRequester(first), primary = true) { ui.actions.resume() }
-        // Par le relais (hors de chez vous) : une tuile, comme la puce de la barre ; elle ouvre les statistiques (« Chemin »).
-        if (route?.viaRelay == true) Tile(KnIcons.network, Core.routeLabel(RouteTransport.RELAY), null, selected = true) { ui.statsOpen = !ui.statsOpen }
-        Tile(KnIcons.sound, stringResource(R.string.session_sound), audio?.let { (c, _) -> stringResource(R.string.session_sound_channels, c) }) { ui.statsOpen = !ui.statsOpen }
-        Tile(KnIcons.pulse, stringResource(R.string.session_stats), null) { ui.statsOpen = !ui.statsOpen }
-        // La qualité reçue (« 1080p · 60 Hz ») quand la Station la dit, sinon celle qu'on a choisie (« Auto »).
-        Tile(KnIcons.screen, stringResource(R.string.share_quality_title), image?.label ?: qualityLabel(chosen)) { ui.qualityOpen = true }
-        ui.watch?.takeIf { it.screens.isNotEmpty() }?.let { w ->
-            val shown by ui.state.watchDisplay.collectAsState()
-            Tile(KnIcons.screen, w.screen, w.screens.firstOrNull { it.first == shown }?.second) { ui.watchScreenOpen = true }
-        }
-        if (role.keyboardMouse) {
-            Tile(KnIcons.remote, stringResource(R.string.session_remote_mouse), stringResource(if (ui.remoteMouse) R.string.session_on else R.string.session_off), selected = ui.remoteMouse) { ui.actions.setRemoteMouse(!ui.remoteMouse) }
-            Tile(KnIcons.gamepad, stringResource(R.string.session_pad_mouse), stringResource(if (ui.padMouse) R.string.session_on else R.string.session_off), selected = ui.padMouse) { ui.actions.setPadMouse(!ui.padMouse) }
-            PenTile(ui)
-            Tile(KnIcons.keyboard, stringResource(R.string.session_type_text), null) { ui.typing = true }
-            Tile(KnIcons.keys, stringResource(R.string.session_keys), stringResource(R.string.keys_ctrl_alt_del_short)) { ui.keysOpen = true }
-        }
-        ShortcutsTile(ui)
-        // L'ordinateur enregistre la session : la tuile inactive.
-        RecordingTile(ui)
-        Tile(KnIcons.exit, leaveLabel(ui), null, danger = true) { ui.actions.quit() }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TvTiles(ui: SessionUi, first: FocusRequester, audio: Pair<Int, Double>?) {
-    val s = LocalScale.current
-    val share by ui.state.share.collectAsState()
-    val route by ui.state.route.collectAsState()
-    FlowRow(Modifier.widthIn(max = s.dp(900f)), horizontalArrangement = Arrangement.spacedBy(s.dp(14f), Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(s.dp(14f)), maxItemsInEachRow = 5) {
-        Tile(KnIcons.play, stringResource(R.string.session_resume), null, Modifier.focusRequester(first), primary = true) { ui.actions.resume() }
-        if (route?.viaRelay == true) Tile(KnIcons.network, Core.routeLabel(RouteTransport.RELAY), null, selected = true) { ui.statsOpen = !ui.statsOpen }
-        PyroTile(ui)
-        Profile.entries.forEach { p ->
-            if (p != ui.profile) Tile(if (p == Profile.AUTO) KnIcons.sparkles else KnIcons.screen, profileLabel(p), stringResource(R.string.session_switch_profile)) { ui.actions.setProfile(p) }
-        }
-        HdrTile(ui)
-        Tile(KnIcons.sound, stringResource(R.string.session_sound), audio?.let { (c, _) -> stringResource(R.string.session_sound_channels, c) }) { ui.statsOpen = !ui.statsOpen }
-        Tile(KnIcons.remote, stringResource(R.string.session_remote_mouse), stringResource(if (ui.remoteMouse) R.string.session_on else R.string.session_off), selected = ui.remoteMouse) { ui.actions.setRemoteMouse(!ui.remoteMouse) }
-        Tile(KnIcons.gamepad, stringResource(R.string.session_pad_mouse), stringResource(if (ui.padMouse) R.string.session_on else R.string.session_off), selected = ui.padMouse) { ui.actions.setPadMouse(!ui.padMouse) }
-        PenTile(ui)
-        // Le menu reste ouvert : on passe d'un écran à l'autre en voyant l'image derrière.
-        screenChoice(ui)?.let { c -> Tile(KnIcons.screen, stringResource(R.string.session_computer_screen), "${c.index + 1} / ${c.count} · ${c.width} × ${c.height}") { ui.actions.pickDisplay(c.next) } }
-        Tile(KnIcons.keyboard, stringResource(R.string.session_type_text), null) { ui.typing = true }
-        Tile(KnIcons.keys, stringResource(R.string.session_keys), keysDetail(ui)) { ui.keysOpen = true }
-        ShortcutsTile(ui)
-        // Sous-titre de la tuile (link-ui) : les demandes d'abord, puis les invités (« 1 demande · 2 invités » ; sans
-        // pastille dans un menu à tuiles, c'est ce qui les montre à l'hôte) ; ni l'un ni l'autre : le code du partage
-        // ouvert, sinon « Code et QR code ». Impossible : estompée, mais sélectionnable (OK ouvre le panneau réduit à la raison).
-        val open = share
-        val shareDetail = when {
-            open == null -> stringResource(R.string.share_tile_detail)
-            open.requests.isNotEmpty() || open.guests.isNotEmpty() ->
-                listOfNotNull(
-                    open.requests.takeIf { it.isNotEmpty() }?.let { requestsLabel(it.size) },
-                    open.guests.takeIf { it.isNotEmpty() }?.let { guestsLabel(it.size) },
-                ).joinToString(" · ")
-            else -> open.codeText
-        }
-        Tile(KnIcons.share, stringResource(R.string.share_button), shareDetail, selected = share != null, dimmed = !ui.shareUsable) { ui.actions.share() }
-        LendTile(ui)
-        RecordingTile(ui)
-        Tile(KnIcons.pulse, stringResource(R.string.session_stats), null) { ui.statsOpen = !ui.statsOpen }
-        // APK d'essai seulement (PadTrial).
-        ui.state.trial.collectAsState().value?.let { t -> Tile(KnIcons.pulse, stringResource(R.string.stats_row_trial), stringResource(t.label), selected = t != PadTrial.NORMAL) { ui.actions.nextTrial() } }
-        Tile(KnIcons.exit, stringResource(R.string.session_disconnect), null, danger = true) { ui.actions.quit() }
-    }
-}
-
-/**
- * « HDR » au menu du téléviseur (écran HDR seulement) : allumé ou éteint ; estompée quand le HDR n'est pas possible
- * (la raison est dans Réglages › Image).
- */
-@Composable
-internal fun HdrTile(ui: SessionUi) {
-    val state = ui.hdrState
-    if (!state.shown) return
-    val on = state.on(ui.hdrChoice)
-    Tile(KnIcons.sparkle, stringResource(R.string.hdr), stringResource(if (on) R.string.hdr_tile_on else R.string.hdr_tile_off), selected = on, dimmed = !state.available) {
-        if (state.available) ui.actions.setHdr(!ui.hdrChoice)
-    }
-}
-
-/** La largeur d'une tuile et sa marge : cinq tuiles font toute la largeur du menu. */
-private const val tileWidth = 168f
-private const val tilePad = 14f
-
-@Composable
-internal fun Tile(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, detail: String?, modifier: Modifier = Modifier, primary: Boolean = false, selected: Boolean = false, danger: Boolean = false, dimmed: Boolean = false, onClick: () -> Unit) {
-    val s = LocalScale.current
-    // Le texte du système agrandi : la tuile grandit en hauteur avec lui ; le titre, jamais un mot coupé en deux.
-    val grow = LocalDensity.current.fontScale.coerceIn(1f, 2f)
-    // Estompée, une tuile reste atteignable et sélectionnable à la télécommande.
-    FocusCard(onClick, modifier.width(s.dp(tileWidth)).height(s.dp(104f * grow)), shape = RoundedCornerShape(16.dp)) { focused ->
-        Column(
-            Modifier.fillMaxSize().alpha(if (dimmed) 0.5f else 1f).background(if (focused && danger) Kn.danger else if (focused) Kn.neonCore else if (danger) Kn.danger.copy(alpha = 0.22f) else if (selected) Kn.spectre.copy(alpha = 0.22f) else Kn.panel.copy(alpha = 0.92f)).padding(s.dp(tilePad)),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            KnIcon(icon, tint = if (focused) Kn.ink else if (danger) Kn.danger else Kn.frost, size = 22f)
-            Column(verticalArrangement = Arrangement.spacedBy(s.dp(2f))) {
-                BasicText(
-                    title, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(
-                        color = if (focused) Kn.ink else if (danger) Kn.danger else Kn.frost, fontFamily = KnFonts.text,
-                        fontSize = s.sp(15f), fontWeight = FontWeight(600), lineHeight = 1.4.em,
-                    ),
-                    autoSize = WordFit(8f * s.unit, 15f * s.unit),
-                )
-                // Deux lignes au besoin (« 2 demandes · 4 invités », « 1 / 2 · 3840 × 2160 »).
-                detail?.let { Mono(it, size = 10f, color = if (focused) Kn.ink2 else Kn.frost2, maxLines = 2) }
-            }
-        }
-    }
-}
-
-// MARK: - Feuilles
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun KeysSheet(ui: SessionUi, modifier: Modifier) {
-    val s = LocalScale.current
-    val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
-    // Face à une Station Mac, ses touches à la place de celles d'un PC (docs/link-ui.md).
-    val items = Shortcut.menu(ui.mac).map { Triple(it, shortcutLabel(it), shortcutHint(it)) }
-    Column(modifier.padding(s.dp(20f)).panel(22.dp).verticalScroll(rememberScrollState()).padding(s.dp(22f)).widthIn(max = s.dp(720f)), verticalArrangement = Arrangement.spacedBy(s.dp(14f))) {
-        Eyebrow(stringResource(R.string.session_keys))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(s.dp(8f)), verticalArrangement = Arrangement.spacedBy(s.dp(8f))) {
-            items.forEachIndexed { i, (sc, label, hint) ->
-                GlassButton(label, { ui.actions.shortcut(sc); ui.keysOpen = false }, if (i == 0) Modifier.focusRequester(first) else Modifier, detail = hint)
-            }
-        }
-        GlassButton(stringResource(R.string.session_close), { ui.keysOpen = false })
-    }
-}
-
-/** Le nom d'un raccourci du menu Touches. */
-@Composable
-private fun shortcutLabel(s: Shortcut): String = when (s) {
-    Shortcut.CTRL_ALT_DEL -> stringResource(R.string.keys_ctrl_alt_del)
-    Shortcut.ALT_TAB -> "Alt + Tab"
-    Shortcut.WIN -> stringResource(R.string.keys_win)
-    Shortcut.WIN_D -> "⊞ + D"
-    Shortcut.WIN_L -> "⊞ + L"
-    Shortcut.PRINT -> stringResource(R.string.keys_print)
-    Shortcut.ALT_F4 -> "Alt + F4"
-    Shortcut.TASK_MANAGER -> stringResource(R.string.keys_task_manager)
-    Shortcut.F11 -> "F11"
-    Shortcut.ESC -> stringResource(R.string.keys_escape)
-    Shortcut.MAC_SWITCH_APP -> stringResource(R.string.keys_mac_switch)
-    Shortcut.MAC_SPOTLIGHT -> stringResource(R.string.keys_mac_spotlight)
-    Shortcut.MAC_LOCK -> stringResource(R.string.keys_mac_lock)
-    Shortcut.MAC_SCREENSHOT -> stringResource(R.string.keys_mac_screenshot)
-    Shortcut.MAC_FORCE_QUIT -> stringResource(R.string.keys_mac_force_quit)
-}
-
-/** L'indication d'un raccourci, en petit dessous (« verrouiller, changer », « menu Démarrer »…) ; nulle pour Échap et face à un Mac. */
-@Composable
-private fun shortcutHint(s: Shortcut): String? = when (s) {
-    Shortcut.CTRL_ALT_DEL -> stringResource(R.string.keys_hint_ctrl_alt_del)
-    Shortcut.WIN -> stringResource(R.string.keys_hint_win)
-    Shortcut.ALT_TAB -> stringResource(R.string.keys_hint_alt_tab)
-    Shortcut.PRINT -> stringResource(R.string.keys_hint_print)
-    Shortcut.WIN_D -> stringResource(R.string.keys_hint_win_d)
-    Shortcut.WIN_L -> stringResource(R.string.keys_hint_win_l)
-    Shortcut.ALT_F4 -> stringResource(R.string.keys_hint_alt_f4)
-    Shortcut.TASK_MANAGER -> stringResource(R.string.keys_hint_task_manager)
-    Shortcut.F11 -> stringResource(R.string.keys_hint_f11)
-    else -> null
 }
 
 /** La touche que montrent la tuile « Touches » et la rangée du clavier de l'écran : « Ctrl+Alt+Suppr », « ⌥ ⌘ Échap » face à un Mac. */
 @Composable
 internal fun keysDetail(ui: SessionUi): String = stringResource(if (ui.mac) R.string.keys_mac_force_quit else R.string.keys_ctrl_alt_del_short)
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TypeText(ui: SessionUi, modifier: Modifier) {
-    val s = LocalScale.current
-    var text by remember { mutableStateOf("") }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    Column(modifier.padding(s.dp(20f)).panel(22.dp).verticalScroll(rememberScrollState()).padding(s.dp(22f)).widthIn(min = s.dp(420f), max = s.dp(720f)), verticalArrangement = Arrangement.spacedBy(s.dp(14f))) {
-        Eyebrow(stringResource(R.string.session_type_text))
-        BasicTextField(
-            text, { text = it },
-            Modifier.fillMaxWidth().background(Kn.frost.copy(alpha = 0.06f), RoundedCornerShape(10.dp)).padding(s.dp(14f)).focusRequester(focus),
-            textStyle = TextStyle(color = Kn.frost, fontSize = s.sp(18f)),
-            singleLine = true,
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(s.dp(10f)), verticalArrangement = Arrangement.spacedBy(s.dp(10f)), itemVerticalAlignment = Alignment.CenterVertically) {
-            PrimaryButton(stringResource(R.string.session_send), { ui.actions.text(text); text = ""; ui.typing = false })
-            GlassButton(stringResource(R.string.session_send_enter), { ui.actions.text(text); ui.actions.key(Sc.ENTER); text = ""; ui.typing = false })
-            GlassButton(stringResource(R.string.session_close), { ui.typing = false })
-        }
-    }
-}
-
-/** Mesures détaillées : trajet d'une image, pertes, aller-retour, décodeur, son. */
-@Composable
-private fun Stats(ui: SessionUi, modifier: Modifier) {
-    // Une session d'ordinateur : le panneau complet de link-ui (StatsPanel.kt).
-    val c = ui.console ?: return SessionStatsPanel(ui, modifier)
-    // Une console : ce qui est demandé, ce qui arrive, les images perdues et réparées, le chemin.
-    val s = LocalScale.current
-    val route by ui.state.route.collectAsState()
-    Column(modifier.panel(18.dp).padding(s.dp(16f)).widthIn(max = s.dp(340f)), verticalArrangement = Arrangement.spacedBy(s.dp(5f))) {
-        Eyebrow(stringResource(R.string.session_stats))
-        ConsoleStatsLines(c)
-        route?.let { Mono(stringResource(R.string.stats_path, Core.routeLabel(it.transport)), size = 11f) }
-        if (!ui.tv) GlassButton(stringResource(R.string.session_close), { ui.statsOpen = false })
-    }
-}
-
-@Composable
-private fun EndedCard(ui: SessionUi, e: Ended, modifier: Modifier) {
-    if (ui.borrower) {
-        BorrowEndedCard(ui, e, modifier)
-        return
-    }
-    val s = LocalScale.current
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    Column(modifier.padding(s.dp(20f)).panel(22.dp).verticalScroll(rememberScrollState()).padding(s.dp(24f)).widthIn(max = s.dp(620f)), verticalArrangement = Arrangement.spacedBy(s.dp(12f))) {
-        // Avant la première image, c'est la connexion qui a échoué ; la raison, en une phrase.
-        val failed = ui.state.firstImageAt.get() == 0L
-        Title(stringResource(if (failed) R.string.session_failed else R.string.session_ended_title), size = 24f)
-        // La fin d'un partage est une phrase du cœur, avec le nom de l'hôte (« iPhone de Léa a arrêté le partage. ») : telle quelle.
-        val text = e.error ?: ""
-        Body(if (text == ui.state.shareEndText) text else sentence(text), color = Kn.frost2, size = 15f)
-        if (e.displayRestored == false || e.audioRestored == false) Body(stringResource(R.string.session_not_restored), color = Kn.warn, size = 13f)
-        PrimaryButton(stringResource(R.string.session_back_home), { ui.actions.quit() }, Modifier.focusRequester(focus))
-    }
-}
 
 /** Un message du cœur (« l'ordinateur ne répond plus ») en phrase : majuscule, point final. */
 internal fun sentence(m: String): String {
