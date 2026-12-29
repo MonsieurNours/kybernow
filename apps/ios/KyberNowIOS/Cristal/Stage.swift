@@ -247,11 +247,12 @@ struct TouchPages: View {
     private func scene(_ board: HomeBoard) -> BlockScene {
         if let s = app.session {
             return BlockScene(id: s.isVisitor ? s.sceneID : s.host.id, tint: s.host.crystal, alive: true, faded: s.problem != nil, dark: dark,
-                              picture: s.isVisitor ? nil : app.store.imagery.cgImage(s.host.id))
+                              picture: s.isVisitor ? nil : app.store.imagery.cgImage(s.host.id), glow: s.problem?.life)
         }
         #if DEBUG
         if let v = app.vitrine, let h = board.host {
-            return BlockScene(id: h.id, tint: h.crystal, faded: { if case .problem = v.page { true } else { false } }(), dark: dark, picture: v.picture ?? app.store.imagery.cgImage(h.id))
+            let problem: SessionProblem? = if case let .problem(p) = v.page { p } else { nil }
+            return BlockScene(id: h.id, tint: h.crystal, faded: problem != nil, dark: dark, picture: v.picture ?? app.store.imagery.cgImage(h.id), glow: problem?.life)
         }
         #endif
         guard var s = board.hero?.scene else { return BlockScene(alive: false, dark: dark) }
