@@ -15,7 +15,7 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms))
 await p.d('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false })
 // Le pont avec l'app : `rep[commande]` répond ; `appels` garde ce qui est parti.
 await p.d('Page.addScriptToEvaluateOnNewDocument', {
-  source: `window.rep = {}; window.appels = []; window.dit = [];
+  source: `window.rep = { common_values: { manual_mbps: { min: 5, step: 5, max: 500, max_pyrowave: 2500, lg_tv_max: 100 }, max_sessions: 4, max_guests: 3, default_relay: 'share.kybernow.app', address_example: '192.168.1.24', admin_port: 31544 } }; window.appels = []; window.dit = [];
     window.plus_tard = () => { let ok; const p = new Promise((r) => (ok = r)); p.ok = ok; return p };
     window.__TAURI__ = { core: { invoke: async (c, a) => { appels.push(c); const r = rep[c]; return (typeof r === 'function' ? await r(a) : r) ?? null } }, event: { listen: async () => () => {} }, window: { getCurrentWindow: () => ({ minimize() {}, toggleMaximize() {}, close() {} }) } };`,
 })
@@ -32,7 +32,7 @@ const attends = async (expr) => {
   }
   return false
 }
-const nomme = (texte) => `[...document.querySelectorAll('button')].filter((x) => !x.closest('.kn-ghost') && x.textContent.trim() === ${JSON.stringify(texte)}).at(-1)`
+const nomme = (texte) => `[...document.querySelectorAll('button')].filter((x) => !x.closest('.kn-ghost') && x.textContent.trim().replace(/\\s/g, ' ') === ${JSON.stringify(texte)}).at(-1)`
 const bouton = async (texte) => {
   await attends(`(${nomme(texte)})?.disabled === false`)
   const ok = await p.js(`(() => { const b = ${nomme(texte)}; if (!b || b.disabled) return false; b.click(); return true })()`)
@@ -183,7 +183,7 @@ for (const [nom, essai] of Object.entries(essais)) {
     console.log('✔', nom)
   } catch (e) {
     rates++
-    console.log('✖', nom, '\n  ', e.message)
+    console.log('✖', nom, '\n  ', e.message, ...cassees.splice(0).slice(0, 2))
   }
 }
 await chrome.ferme()
