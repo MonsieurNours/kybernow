@@ -79,7 +79,7 @@ struct HomeTablet: View {
         .frame(height: 70 * u)
         .padding(.leading, layout.point(up ? 44 : 36, 0).x)
         .padding(.trailing, layout.size.width - layout.point(up ? 788 : 1158, 0).x)
-        .padding(.bottom, max((up ? 34 : 18) * u - 0, layout.insets.bottom - 2))
+        .padding(.bottom, max((up ? 35 : 19) * u, layout.insets.bottom - 1))
         .frame(maxHeight: .infinity, alignment: .bottom)
         .accessibilityElement(children: .contain)
     }
@@ -176,7 +176,7 @@ struct TabletColumn: View {
             if let banner = hero.banner {
                 BannerView(banner: banner)
                     .frame(width: (up ? 700 : min(700, width)) * u)
-                    .padding(.top, 12 * u)
+                    .padding(.top, (small ? 10 : up ? 14 : 16) * u)
                     .modifier(Rising(index: 3, arrived: arrived))
             }
         }
@@ -290,12 +290,12 @@ private struct TabletTitles: View {
 
     var body: some View {
         let all = titles.ordered(host.id)
-        VStack(alignment: .leading, spacing: 6 * u) {
+        VStack(alignment: .leading, spacing: (up ? 0 : 6) * u) {
             HStack(spacing: 16 * u) {
                 KNText(Ecran.link(!all.isEmpty && all.allSatisfy(\.isApp) ? "titles.apps" : "titles.mixte"), .custom(17, weight: 620, leading: 1.06, tracking: -0.005), maxLines: 1).accessibilityAddTraits(.isHeader)
                 if off { KNText(Ecran.link("titles.eteint"), .body(15), color: kn.muted, maxLines: 1) }
                 Spacer(minLength: 0)
-                KNButton(Ecran.link("titles.tout"), trailing: .suite, kind: .bare, size: .small) { app.present(.titles(host.id)) }.fixedSize()
+                KNButton(Ecran.link("titles.tout"), kind: .bare, size: .small) { app.present(.titles(host.id)) }.fixedSize()
                     .padding(.trailing, up ? 20 * u : -12 * u)
             }
             .frame(height: 44 * u)
@@ -308,12 +308,14 @@ private struct TabletTitles: View {
                         .modifier(OnlySeen(on: !titles.opens(host.id)))
                     }
                 }
-                .padding(.vertical, up ? 0 : 0)
+                // Debout, la rangée est coupée à ses bords, avec la place de l'ombre.
+                .padding(EdgeInsets(top: up ? 6 * u : 0, leading: up ? 4 * u : 0, bottom: up ? 26 * u : 0, trailing: up ? 20 * u : 0))
             }
             .scrollIndicators(.hidden)
             .knPlainEdges()
-            .scrollClipDisabled()
+            .scrollClipDisabled(!up)
             .scrollDisabled(!up && all.count <= 7)
+            .padding(.leading, up ? -4 * u : 0)
         }
     }
 }

@@ -101,11 +101,14 @@ export type Shown = {
   /** La largeur que la page aura, en points. */
   view?: number | null
   handle?: { left: number; top: number; width: number; height: number } | null
-  panel?: 'bar' | 'stats' | 'shortcuts' | 'share' | 'lend' | 'computer' | 'cut' | 'elsewhere' | null
+  panel?: 'bar' | 'stats' | 'shortcuts' | 'share' | 'lend' | 'computer' | 'cut' | 'elsewhere' | 'idle' | null
   notice?: string | null
   notice_kind?: string | null
   notice_icon?: string | null
 }
+
+/** L'avis « Vous êtes toujours là ? » (`IdleNotice::ui_json`), textes du cœur. */
+type IdleView = { id: number; who: 'host' | 'guest' | 'watcher' | 'borrower'; ends_in: number | null; visible: boolean; title: string; away: string; text: string; stay: string; left: string }
 
 type Camera = { id: string; offered: boolean; state: number; cameras: { id: string; name: string }[]; current: string | null; line: string | null }
 
@@ -305,6 +308,7 @@ export class Desk {
       listen<ShareImageEvent>('share-image', (e) => void (mine(e.id) && this.guest && (this.guest = { ...this.guest, quality: e.quality, image: e.label }))),
       listen<Phase>('session-status', (e) => void (mine(e.id) && this.phase(e))),
       listen<string>('session-shown', (id) => void (mine(id) && this.settled())),
+      listen<{ id: string; notice: IdleView | null }>('bar-idle', (e) => this.idling(e.id, e.notice)),
       listen<PsBar>('ps-bar', (b) => void (mine(b.id) && (this.console = b))),
       listen<PsStats>('ps-stats', (x) => {
         const rates = [...(this.consoles.get(x.id)?.rates ?? []), x.mbps].slice(-31)
@@ -376,6 +380,8 @@ export class Desk {
     if (x.notice) this.told(x.notice, x.notice_kind ?? '', x.notice_icon ?? null)
     else if (x.panel === 'cut') this.phase({ id: x.id, phase: 'reconnecting', detail: null })
     else if (x.panel === 'elsewhere') this.elsewhere()
+    // L'avis suit (`bar-idle`).
+    else if (x.panel === 'idle') return
     // Le même raccourci ferme ce qu'il a ouvert.
     else if (x.panel === 'shortcuts') void this.shortcuts(!this.sheet)
     else {
@@ -458,6 +464,69 @@ export class Desk {
         { label: s('openElsewhere.takeBackControl'), primary: true, run: answer(true) },
       ],
     }
+  }
+
+  // ── Toujours là ? ─────────────────────────────────────────────────────────
+  private idle: { id: string; notice: IdleView; ends: number | null } | null = null
+  private idleClock: ReturnType<typeof setInterval> | undefined
+  /** L'avis d'une session restée sans geste, ou sa levée. Il revient avec le même numéro : seul le décompte se recale. */
+  private idling(id: string, notice: IdleView | null) {
+    if (!notice) {
+      if (this.idle?.id === id) this.idleGone()
+      return
+    }
+    const fresh = this.idle?.notice.id !== notice.id || this.idle.id !== id
+    this.idle = { id, notice, ends: notice.ends_in === null ? null : Date.now() + notice.ends_in * 1000 }
+    // La coupure passe devant : sans image, l'avis ne se verrait pas.
+    if (this.cut) return
+    this.drawIdle()
+    clearInterval(this.idleClock)
+    this.idleClock = setInterval(() => this.drawIdle(), 1000)
+    // Prévenue une fois la question vraiment peinte, et à chaque rappel de la Station.
+    const seen = () => this.idle?.id === id && document.visibilityState === 'visible' && void invoke('idle_shown', { id, notice: notice.id })
+    if (fresh) setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(seen)), 400)
+    else seen()
+  }
+  private drawIdle() {
+    const i = this.idle
+    if (!i || this.cut) return
+    const seconds = i.ends === null ? null : Math.max(0, Math.ceil((i.ends - Date.now()) / 1000))
+    const mine = i.id === this.id
+    const time = this.clockOf(this.live[i.id]?.recording ?? null, this.live[i.id]?.at ?? 0)
+    const run = (f: () => void) => () => {
+      this.idleGone()
+      f()
+    }
+    this.now = Date.now()
+    this.card = {
+      kind: 'away',
+      title: mine ? i.notice.title : i.notice.away,
+      text: i.notice.text,
+      left: seconds === null ? undefined : { seconds, of: 120 },
+      recording: seconds === null ? time : undefined,
+      buttons: [
+        seconds === null
+          ? { label: s('stillThere.stopRecording'), run: run(() => void invoke('session_record', { id: i.id, record: false }).catch(this.fail)) }
+          : { label: i.notice.who === 'guest' ? s('leave.leave') : i.notice.who === 'watcher' ? (this.guest?.watch?.stop ?? s('leave.leave')) : s('common.disconnect'), run: run(() => void invoke('session_command', { id: i.id, command: 'disconnect' })) },
+        { label: i.notice.stay, primary: true, run: () => this.stay() },
+      ],
+    }
+  }
+  private idleGone() {
+    clearInterval(this.idleClock)
+    this.idle = null
+    if (this.card?.kind === 'away') this.card = null
+  }
+  private stayed = 0
+  /** Un geste dans la page, que la session ne voit pas : quelqu'un est là. */
+  stay = () => {
+    if (this.idle) {
+      void invoke('session_stay', { id: this.idle.id })
+      return this.idleGone()
+    }
+    if (!this.id || Date.now() - this.stayed < 5000) return
+    this.stayed = Date.now()
+    void invoke('session_stay', { id: this.id }).catch(() => {})
   }
 
   // ── La liaison ────────────────────────────────────────────────────────────
