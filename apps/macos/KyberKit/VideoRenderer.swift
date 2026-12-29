@@ -407,6 +407,10 @@ final class VideoRenderer {
             followOverlays()
         }
     }
+    #if DEBUG
+    /// Essai hors écran : les surfaces, sans redessin.
+    func trialOverlays(_ pieces: [OverlayPiece]) { renderQueue.sync { overlays = pieces } }
+    #endif
     /// Tout ce qui suit : sur le fil de rendu.
     private(set) var overlays: [OverlayPiece] = []
     private var overlaysChanged = 0.0
@@ -424,7 +428,8 @@ final class VideoRenderer {
             overlaysFollowed = false
             let now = CACurrentMediaTime()
             // Un geste fini compte jusqu'à l'image qui le montre fini.
-            let moving = overlays.contains { p in p.gesture.map { !$0.over(drawnAt) } ?? false }
+            let drawn = drawnAt
+            let moving = overlays.contains { p in p.gesture.map { !$0.over(drawn) } ?? false }
             guard moving || drawnAt < overlaysChanged else { return }
             if now - drawnAt > 0.9 / overlayRate { redrawInPlace() }
             // Fenêtre cachée : rien ne se dessine, le retour redessinera.

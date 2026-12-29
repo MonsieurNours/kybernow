@@ -2,7 +2,7 @@
 // quelles façons rendent la vue entière, et en combien de temps ?
 // La fenêtre est créée, jamais affichée.
 import AppKit
-import KyberKit
+@testable import KyberKit
 import Metal
 import QuartzCore
 import SwiftUI
@@ -32,6 +32,136 @@ import SwiftUI
     static func context(_ r: CGRect) -> CGContext {
         CGContext(data: nil, width: Int((r.width * scale).rounded(.up)), height: Int((r.height * scale).rounded(.up)), bitsPerComponent: 8, bytesPerRow: 0,
                   space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+    }
+
+    static var failures = 0
+    static func expect(_ ok: Bool, _ text: String) { if !ok { failures += 1 }; print((ok ? "ok      " : "ÉCHEC   ") + text) }
+
+    /// Transparente, la vue répond-elle encore : souris, lecteur d'écran, clavier ?
+    static func use(_ s: SessionController, _ host: ChromeHostingView, _ window: NSWindow) async {
+        func click(_ p: CGPoint) async {
+            let at = host.convert(host.isFlipped ? p : CGPoint(x: p.x, y: size.height - p.y), to: nil)
+            for kind in [NSEvent.EventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+                if let e = NSEvent.mouseEvent(with: kind, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: kind == .leftMouseDown ? 1 : 0) {
+                    let v = host.hitTest(host.convert(at, from: nil))
+                    switch kind { case .leftMouseDown: v?.mouseDown(with: e); case .leftMouseUp: v?.mouseUp(with: e); default: v?.mouseMoved(with: e) }
+                }
+                try? await Task.sleep(for: .milliseconds(80))
+            }
+        }
+        expect(host.superview?.alphaValue == 0, "la vue est transparente")
+        let end = CGPoint(x: s.panelRect.maxX - 30, y: s.panelRect.minY + 30)
+        expect(host.hitTest(host.convert(host.isFlipped ? end : CGPoint(x: end.x, y: size.height - end.y), to: host.superview)) != nil, "elle reçoit la souris là où est le panneau")
+        await click(end)
+        expect(s.panel == nil, "un clic sur la croix ferme le panneau")
+        s.openPanel(.state)
+        try? await Task.sleep(for: .milliseconds(400))
+        var names: [String] = [], left = 4000
+        func walk(_ e: Any?) {
+            guard left > 0, let a = e as? NSAccessibilityProtocol else { return }
+            left -= 1
+            if let l = a.accessibilityLabel(), !l.isEmpty { names.append(l) }
+            a.accessibilityChildren()?.forEach(walk)
+        }
+        walk(host)
+        expect(names.count > 10, "VoiceOver trouve \(names.count) éléments nommés, dont \(names.prefix(6).joined(separator: " | "))")
+        s.toggleBar()
+        s.toggleBar()
+        try? await Task.sleep(for: .milliseconds(300))
+        expect(s.barVisible && s.keyMode, "la barre s'ouvre au clavier")
+        s.openPanel(.state)
+        try? await Task.sleep(for: .milliseconds(500))
+    }
+
+    /// L'image de démonstration : un dégradé et des bandes, en 4:2:0.
+    static func video() -> CVPixelBuffer {
+        var b: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 3840, 2160, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, [kCVPixelBufferIOSurfacePropertiesKey: [:], kCVPixelBufferMetalCompatibilityKey: true] as CFDictionary, &b)
+        CVPixelBufferLockBaseAddress(b!, [])
+        for plane in 0..<2 {
+            let base = CVPixelBufferGetBaseAddressOfPlane(b!, plane)!.assumingMemoryBound(to: UInt8.self), row = CVPixelBufferGetBytesPerRowOfPlane(b!, plane)
+            let h = CVPixelBufferGetHeightOfPlane(b!, plane)
+            for y in 0..<h { for x in 0..<3840 {
+                base[y * row + x] = plane == 0 ? UInt8(40 + (x / 24 + y / 24) % 2 * 60 + 100 * x / 3840) : UInt8(x % 2 == 0 ? 100 + 60 * y / h : 170 - 70 * x / 3840)
+            } }
+        }
+        CVPixelBufferUnlockBaseAddress(b!, [])
+        return b!
+    }
+
+    /// Le peintre de l'app et la passe de la vidéo, du début à la fin.
+    static func film(_ s: SessionController, _ host: NSView) async {
+        let painter = SurfacePainter(host)
+        var pieces: [OverlayPiece] = []
+        painter.scale = { CGFloat(scale) }
+        let palette = KNPalette(dark: true, tint: s.host.crystal)
+        func rgb(_ c: Color) -> SIMD3<Float> { let n = NSColor(c).usingColorSpace(.sRGB)!; return SIMD3(Float(n.redComponent), Float(n.greenComponent), Float(n.blueComponent)) }
+        painter.beam = (rgb(palette.beam), rgb(palette.sheath))
+        painter.wanted = { [.init(id: "barre", frame: s.barRect, shown: s.barVisible), .init(id: "panneau", frame: s.panelRect, shown: s.panel != nil, command: s.panelCommand)] }
+        painter.push = { pieces = $0 }
+        let began = CACurrentMediaTime()
+        painter.tick(at: began)
+        expect(pieces.count == 2, "deux surfaces : la barre et les statistiques")
+        var idle: [Double] = [], changed = 0
+        for i in 1...20 {
+            let t = CACurrentMediaTime()
+            if painter.tick(at: began + Double(i) / 60) { changed += 1 }
+            idle.append((CACurrentMediaTime() - t) * 1000)
+        }
+        idle.sort()
+        print(String(format: "repeindre les deux : médiane %.1f ms, plus long %.1f ms ; %d changement(s) sur 20 alors que rien ne bouge", idle[10], idle[19], changed))
+
+        guard let renderer = VideoRenderer(), let device = VideoRenderer.sharedDevice, let queue = device.makeCommandQueue() else { return expect(false, "Metal") }
+        renderer.markerScale = CGFloat(scale)
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: 3840, height: 2160, mipmapped: false)
+        d.usage = [.renderTarget, .shaderRead]; d.storageMode = .shared
+        let target = device.makeTexture(descriptor: d)!, frame = video(), layout = VideoRenderer.layout(CVPixelBufferGetPixelFormatType(frame))!
+        func draw(_ name: String, _ list: [OverlayPiece], n: Int = 40, save: Bool = true) -> [UInt8] {
+            renderer.trialOverlays(list)
+            var ms: [Double] = []
+            for _ in 0..<n {
+                let c = queue.makeCommandBuffer()!
+                _ = renderer.draw(frame, layout: layout, into: target, commands: c, upscaling: true)
+                c.commit(); c.waitUntilCompleted()
+                ms.append((c.gpuEndTime - c.gpuStartTime) * 1000)
+            }
+            ms.sort()
+            print(String(format: "passe vidéo, %@ : GPU médiane %.2f ms", name, ms[n / 2]))
+            let row = 3840 * 4
+            var bytes = [UInt8](repeating: 0, count: row * 2160)
+            target.getBytes(&bytes, bytesPerRow: row, from: MTLRegionMake2D(0, 0, 3840, 2160), mipmapLevel: 0)
+            if save, let dir, let image = bytes.withUnsafeMutableBytes({ CGContext(data: $0.baseAddress, width: 3840, height: 2160, bitsPerComponent: 8, bytesPerRow: row, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)?.makeImage() }) {
+                try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("passe-\(name).png"))
+            }
+            return bytes
+        }
+        let plain = draw("sans surface", [])
+        let still = draw("ouvertes", pieces.map { var p = $0; p.gesture = nil; return p })
+        _ = draw("sans surface (reprise)", [], save: false)
+        // Le geste, figé à trois instants.
+        for ms in [80.0, 160, 260] {
+            _ = draw("ouverture à \(Int(ms)) ms", pieces.map { var p = $0
+                if let g = p.gesture { let v = g.at(ms); p.gesture = .init(start: CACurrentMediaTime(), duration: 1e6, fromEnd: g.fromEnd, opening: g.opening) { _ in v } }
+                return p
+            })
+        }
+        // La passe pose-t-elle la peinture au point près ? La peinture de SwiftUI, composée par le processeur sur la même image.
+        var worst = 0, off = 0, seen = 0
+        for p in pieces {
+            let x0 = Int((p.frame.minX * scale).rounded()), y0 = Int((p.frame.minY * scale).rounded()), w = p.texture.width, h = p.texture.height
+            var ink = [UInt8](repeating: 0, count: w * h * 4)
+            p.texture.getBytes(&ink, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
+            for y in stride(from: 0, to: h, by: 3) { for x in stride(from: 0, to: w, by: 3) where x0 + x < 3840 && y0 + y < 2160 {
+                let i = (y * w + x) * 4, o = ((y0 + y) * 3840 + x0 + x) * 4, a = Double(ink[i + 3]) / 255
+                // La barre est sous le panneau : on ne compare que là où une seule surface se tient.
+                if p.frame != pieces.last?.frame, pieces.last!.frame.contains(CGPoint(x: Double(x0 + x) / scale, y: Double(y0 + y) / scale)) { continue }
+                for k in 0..<3 {
+                    let e = abs(Int((Double(ink[i + k]) + Double(plain[o + k]) * (1 - a)).rounded()) - Int(still[o + k]))
+                    worst = max(worst, e); seen += 1; if e > 2 { off += 1 }
+                }
+            } }
+        }
+        expect(off * 1000 < seen, "la passe rend la peinture telle quelle : \(off) écarts de plus de 2 niveaux sur \(seen), au pire \(worst)")
     }
 
     static func run() async {
@@ -101,12 +231,14 @@ import SwiftUI
             ca.layer = nil
         }
         if let l = host.layer { whole(l, "carenderer-dans-la-fenetre") }
+        await use(s, host, window)
+        await film(s, host)
         window.contentView = nil
         host.removeFromSuperview()
         host.layoutSubtreeIfNeeded()
         if let l = host.layer { whole(l, "carenderer-hors-fenetre") }
         withExtendedLifetime(window) {}
-        exit(0)
+        exit(failures == 0 ? 0 : 1)
     }
 }
 
