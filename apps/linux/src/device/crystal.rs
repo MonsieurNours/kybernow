@@ -159,6 +159,8 @@ impl Front {
             self.crystal.ui.block.set_stage(stage);
         }
         self.crystal.sync(app, s, now);
+        // Tout fermé, rien ne se dessine, mais l'heure passe : la barre qui s'ouvre au bord, un avis à venir.
+        if self.in_session() { self.crystal.ui.tick(now); }
         (self.stale, self.read) = (true, Instant::now());
         self.crystal.orders(app, session)
     }
@@ -186,6 +188,12 @@ impl Front {
     /// Les touches et le pointeur sont à l'écran, pas à l'ordinateur.
     pub fn holds(&self) -> bool {
         self.crystal.ui.holds_input()
+    }
+
+    /// Ce qu'un mouvement du pointeur peut changer, tout fermé : l'élément survolé, le repère du bord, le bouton flottant.
+    fn sight(&self) -> (kybernow_ui::cristal::Id, bool, Option<(kybernow_ui::vues::session::ButtonLook, (f32, f32))>) {
+        let v = self.crystal.ui.board.as_ref().map(|b| &b.view);
+        (self.sheet.win.hovered(), v.is_some_and(|v| v.edge), v.map(|v| (v.button, v.button_at)))
     }
 
     /// Un geste sur les commandes : l'ordinateur ne le voit pas, la personne est pourtant là.
@@ -221,8 +229,10 @@ impl Front {
                     None => self.from = asked.then_some(p),
                 }
                 if self.touch.is_some() && holds { return self.event_here(ev, app, session, density, actions) }
+                let before = self.sight();
                 self.crystal.ui.event(Event::Move(p.0, p.1), &mut self.sheet.win, now);
-                self.stale = true;
+                // Un pointeur qui passe ne remet rien en page, tant que rien ne change sous lui.
+                self.stale |= holds || self.grabbed || before != self.sight();
                 actions.extend(self.crystal.orders(app, session));
                 holds || self.grabbed || self.crystal.ui.owns(&self.sheet.win, p.0, p.1)
             }
@@ -404,6 +414,12 @@ impl Front {
         if self.in_session() && !self.stale && !self.sheet.moving() && self.crystal.ui.next() > 0.0 { return false }
         self.stale = false;
         self.sheet.paint(&mut self.crystal.ui, &Card(renderer, premul))
+    }
+
+    /// Tout vient de se fermer : la page vide remplace la précédente.
+    pub fn empty(&mut self, renderer: *mut sdl::SDL_Renderer, premul: c_int) {
+        self.stale = true;
+        self.paint(renderer, premul);
     }
 
     /// Pose le bloc puis l'interface sur ce qui est déjà dessiné (le noir, ou la vidéo).

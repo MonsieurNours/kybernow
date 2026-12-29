@@ -1817,6 +1817,8 @@ fn front_step(app: &mut App, wins: &mut Wins, dirty: &mut bool) -> Vec<Action> {
         let shows = if live { w.front.as_ref().is_some_and(|f| f.posed()) && (session != app.active_id() || app.screen == Screen::Session) } else { shows };
         if !shows {
             if let Some(f) = w.front.as_mut().filter(|f| f.on) {
+                // La dernière page est vide : ce qui vient de se fermer ne répond plus sous le pointeur.
+                if live { f.empty(w.renderer, w.premul) }
                 f.rest();
                 (*dirty, w.present) = (true, true);
             }
@@ -4012,7 +4014,11 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
                 l.typing = false;
             }
         }
-        Action::Stay(id) => if let Some(l) = lives.get(id) { l.handle.session.stay() },
+        Action::Stay(id) => if let Some(l) = lives.get(id) {
+            l.handle.session.stay();
+            // L'avis s'en va tout de suite, sans attendre que la Station le dise.
+            if let Some(s) = app.session_by_mut(id) { s.idle = None }
+        },
         Action::IdleWarned(id, notice) => if let Some(l) = lives.get(id) { l.handle.session.idle_warned(notice) },
         // Le cœur ne compte qu'une fois l'avis du système accepté.
         Action::Notify { session, idle, title, text } => {

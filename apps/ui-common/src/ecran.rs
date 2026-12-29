@@ -272,15 +272,16 @@ impl Sheet {
     pub fn draw(&mut self, ui: &Ui, card: &impl Card, out: (i32, i32)) {
         let Some(f) = self.frame else { return };
         match (&mut self.slab, self.look) {
+            // Parti : ses textures sont rendues, il ne reste que les commandes de la session.
+            _ if f.phase == Phase::Gone => {}
             (Some(s), Some(look)) if f.program != Program::Still => {
                 card.flush();
                 unsafe { s.view.draw(&f, look, [0, 0, out.0, out.1]) };
             }
-            _ if f.phase != Phase::Gone => {
+            _ => {
                 let [r, g, b] = if ui.dark || ui.place != Place::Desk { [5, 7, 10] } else { [242, 245, 246] };
                 card.fill([r, g, b, (f.cover * 255.0) as u8]);
             }
-            _ => {}
         }
         if !self.tex.is_null() && (f.phase != Phase::Gone || ui.in_session()) {
             let (opacity, down) = ui.veil();

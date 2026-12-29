@@ -602,7 +602,11 @@ fn command(ui: &mut Ui, app: &mut App, id: SessionId, c: Command, flow: &mut Flo
             flow.again = Some(host);
             vec![Action::Disconnect(id)]
         }
-        C::Stay => vec![Action::Stay(flow.still.unwrap_or(id))],
+        C::Stay => {
+            let id = flow.still.take().unwrap_or(id);
+            session_of(app, id, |s| s.idle = None);
+            vec![Action::Stay(id)]
+        }
 
         // Image
         C::Profile(p) => {
@@ -819,6 +823,10 @@ fn command(ui: &mut Ui, app: &mut App, id: SessionId, c: Command, flow: &mut Flo
         // Leur moteur n'est pas encore là : rien ne les propose (`vues::dispo`).
         C::Upscale(_) | C::Sharpness(_) | C::MatchWindow(_) | C::PadSeen { .. } | C::RemoteMouse(_) | C::AddDisplay(_) | C::CancelDisplay | C::RemoveDisplay | C::DisplayLeft(_) | C::Continue { .. } | C::CancelContinue | C::BringBack | C::Direct(_) => Vec::new(),
     }
+}
+
+fn session_of(app: &mut App, id: SessionId, f: impl FnOnce(&mut SessionUi)) {
+    if let Some(s) = app.session_by_mut(id) { f(s) }
 }
 
 /// Un écran de l'app s'ouvre à la place de la session.
@@ -1335,7 +1343,6 @@ mod tests {
             assert!(board(&t).view.modal.as_ref().unwrap().1.since == since && t.text().contains("Il reste 1:00") || t.text().contains("0:59"));
             let acts = key(&mut t, Key::Enter);
             assert!(acts.iter().any(|a| matches!(a, Action::Stay(i) if *i == id)), "{layout:?} : {acts:?}");
-            s(&mut t, id).idle = None;
             t.run(600.0);
             assert!(!t.c.ui.shown() && !t.c.ui.holds_input());
             // Un enregistrement tient la session : rien ne se décompte.
