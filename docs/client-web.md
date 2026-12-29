@@ -19,6 +19,32 @@ Le bloc et l'image de l'ordinateur restent d'une page à l'autre (`Room.svelte`,
 
 Aucune clé du navigateur ne change (`kybernow.ecran.prefs`, `kybernow.lang`…) : les réglages déjà faits restent.
 
+## Pendant la session
+
+Les commandes sont celles de toutes les pages ([apps/cristal](../apps/cristal/README.md), `session/`) : la barre en haut ou le bouton flottant, et au toucher une poignée au bord droit qui tire un tiroir. Règles et textes : [link-ui.md](link-ui.md), « Version 0.90 », « La session ».
+
+| Avant | Maintenant |
+|---|---|
+| Latence, courbe, format ; « Statistiques » | L'état (« Fluide »), puis « Statistiques » ; le format sous « Image » |
+| Profil | « Image et qualité », avec le débit et le format, jusque-là réservés aux réglages de l'accueil |
+| Son, micro | « Son, micro et caméra » ; le micro aussi d'un coup dans la barre |
+| Souris, « Touches », presse-papiers, menu de session, « Ctrl agit comme ⌘ » | « Commandes » |
+| « Partager », « Prêter l'ordinateur… », « Enregistrer » | « Partager », trois onglets ; le temps d'enregistrement reste dans la barre |
+| Demande à rejoindre ou à emprunter, carte flottante | Un avis, avec « Accepter » et « Refuser » |
+| Bandeau « PyroWave », avis, « Connexion perdue » | Un avis ; une question au centre tant que la liaison est coupée |
+| « Vous êtes toujours là ? » | La même question, au centre, avec son compte à rebours |
+| Pavé tactile ou toucher direct, gestes, clavier | « Commandes » dans le tiroir ; le clavier sur la poignée |
+| « Rendre l'ordinateur », « Se déconnecter » | Au bout de la barre ; la question vient seulement si partir arrête un enregistrement ou un partage |
+| Menu « Plus » | Retiré : la barre se resserre et garde toutes ses commandes |
+
+- **Changer un réglage d'image** garde la dernière image, assombrie, jusqu'à la suivante ; des choix rapprochés ne font qu'une relance. Le débit change sans relance quand le moteur sait le faire.
+- **Ce que le navigateur ne sait pas faire ne se montre pas** : caméra, HDR, écrans, autres ordinateurs, consoles, manette à l'écran, débit reçu. Son panneau « Image » n'a donc ni couleurs, ni définition, ni débit adaptatif.
+- **Nouveau au clavier** : `B` ouvre la barre, `/` la liste des raccourcis (après Ctrl + Alt + Maj). Ouverte au clavier, la barre prend le focus : Tab, flèches et Échap restent à la page.
+- **La manette conduit la barre** : L1 + R1 + Start + Select, tenues 250 ms, l'ouvrent et la ferment ; croix ou stick gauche pour aller, A choisir, B remonter. Pendant ce temps, et jusqu'à ce que ses touches soient relâchées, le jeu voit une manette au repos.
+- **Une question au centre prend le clavier, la souris et la manette** : rien ne part à l'ordinateur tant qu'elle attend. « La connexion est coupée » propose « Réessayer » (un invité ou un ami, lui, revient par son code).
+- **Le stylet est une souris** : ni pression ni inclinaison dans le navigateur (voir [stylet.md](stylet.md)).
+- **Aucun travail en plus pendant l'image** : barre fermée, rien n'est redessiné ; les mesures ne montent à l'écran que si la barre est ouverte ou les chiffres épinglés.
+
 ## Ce que la page garantit
 
 - **Une étape à venir se voit** : préparation, connexion, première image, dites aussi au lecteur d'écran.

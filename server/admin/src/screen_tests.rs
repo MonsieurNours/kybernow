@@ -1053,7 +1053,15 @@ async fn une_cle_pour_quelqu_un_jamais_venu() {
     let names = |all: Vec<Person>| all.into_iter().map(|p| p.account).collect::<Vec<_>>();
     assert_eq!(names(crate::accounts::people_with(s, told.to_vec())), ["acc_owner", "acc_nora", "acc_lea"]);
     // Sans réponse du relais : celles que la Station connaît.
-    assert_eq!(names(crate::accounts::people(s).await), ["acc_owner", "acc_lea"]);
+    let (known, partial) = crate::accounts::people(s).await;
+    assert_eq!((names(known), partial), (["acc_owner", "acc_lea"].map(String::from).to_vec(), true));
+    // Un compte sans nom : dit ici, jamais son adresse.
+    let nameless = crate::accounts::people_with(s, vec![PersonWithRight { account: "acc_x".into(), name: " ".into() }]);
+    assert_eq!(nameless.iter().find(|p| p.account == "acc_x").unwrap().name, "Sans nom");
+    // Deux personnes du même nom, dont l'une seulement déjà venue : chacune son repère.
+    let twins = crate::accounts::people_with(s, vec![PersonWithRight { account: "acc_x9".into(), name: "léa martin".into() }]);
+    let label = |a: &str| twins.iter().find(|p| p.account == a).unwrap().name.clone();
+    assert_eq!((label("acc_x9"), label("acc_lea")), ("léa martin · X9".into(), "Léa Martin · LEA".into()));
 }
 
 /// Une app garde ses droits à l'icône quand son compte a aussi un navigateur.
@@ -1589,4 +1597,65 @@ async fn la_main_change_pendant_que_la_page_insiste() {
     }
     let bad: Vec<String> = all.join_all().await.into_iter().flatten().collect();
     assert!(bad.is_empty(), "{} fois sur 12 : {:#?}", bad.len(), &bad[..bad.len().min(2)]);
+}
+
+// --- Ce que dit le relais en finissant ------------------------------------------------------------
+
+/// Un droit qui finit coupe à l'heure, sans attendre le relais ; l'heure de cet ordinateur n'y change rien.
+#[tokio::test]
+async fn un_droit_echu_coupe_a_l_heure() {
+    let s = station();
+    let mut kyber = fake_kyber(&s.st).await;
+    let mut phone = s.phone();
+    s.add(&phone, Some("lea"), Usage::Screen, true);
+    for (rights, why) in [(&[Right::Session][..], "revoked"), (&[Right::Session, Right::View][..], "watch_only")] {
+        let cookie = s.open("lea", "nav1", rights, &mut phone).await;
+        let user = s.desk(&cookie).await;
+        // Le relais a cinquante secondes d'avance sur cet ordinateur ; le droit finit dans une seconde.
+        let id = s.id_of(&cookie);
+        let mut c = s.claims("lea", "nav1", Aim::Continue, rights, &id);
+        (c.iat, c.exp) = (c.iat + 50, c.exp + 50);
+        let c = c.clone().with_ends([(Right::Session, c.iat + 1)]);
+        let ask = ScreenAsk { id: id.clone(), account: "lea".into(), browser: "nav1".into() };
+        renewed(&s, &ask, Some(&screen::sign(&s.signer, &c))).await;
+        settle(&s).await;
+        assert!(s.screens.alive(&id), "{why} : pas avant");
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+        settle(&s).await;
+        s.ended(&cookie, why).await;
+        assert_eq!(kyber.closed().await.0, user);
+    }
+}
+
+/// La session du relais finie : dit comme telle, avec de quoi rouvrir.
+#[tokio::test]
+async fn la_session_du_relais_finie_se_dit() {
+    let s = station();
+    let mut phone = s.phone();
+    s.add(&phone, Some("lea"), Usage::Screen, true);
+    let cookie = s.open("lea", "nav1", &[Right::Session], &mut phone).await;
+    end(&s, &s.id_of(&cookie), End::SignedOut).await;
+    let r = s.get("/api/ecran/session", &cookie).await;
+    let v = r.json();
+    assert_eq!((r.status, r.code().as_str()), (StatusCode::UNAUTHORIZED, "signed_out"));
+    assert!(v["error"].as_str().unwrap().contains("reconnectez-vous") && !v["error"].as_str().unwrap().contains("plus accès"));
+    assert_eq!(v["again"], "https://share.kybernow.app/compte/ordinateurs");
+}
+
+/// La liste des personnes se lit devant l'ordinateur, comme l'ajout d'une clé.
+#[tokio::test]
+async fn la_liste_des_personnes_reste_sur_place() {
+    let s = station();
+    s.settings.lock().unwrap().relay.remote_admin = true;
+    let here = format!("{}={}", crate::auth::COOKIE, s.auth.open_session());
+    let away = format!("{}={}", crate::auth::REMOTE_COOKIE, s.auth.open_remote_session("Léa", true));
+    let ask = |kind: Option<StreamKind>, cookie: &str| {
+        let mut a = s.ask(Method::GET, "/api/relay/people", &[cookie], "");
+        a.kind = kind;
+        s.send(a)
+    };
+    let r = ask(None, &here).await;
+    assert!(r.status == StatusCode::OK && r.json()["people"].is_array() && r.json()["partial"] == true, "{}", r.body);
+    let r = ask(Some(E2E), &away).await;
+    assert_eq!((r.status, r.code().as_str()), (StatusCode::FORBIDDEN, "network_only"), "{}", r.body);
 }
