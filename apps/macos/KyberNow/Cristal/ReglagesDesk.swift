@@ -32,7 +32,7 @@ enum RgSection: String, CaseIterable {
         switch self {
         case .image: ["codec", "debit", "adaptatif", "couleurs", "transport", "def", "agrandir", "nettete", "hz", "sync", "vus", "garder"]
         case .son: ["voies", "micro", "camera"]
-        case .commandes: ["menu", "souris", "stylet", "immersif", "cmd", "manette", "presse"]
+        case .commandes: ["menu", "clavauto", "souris", "stylet", "immersif", "cmd", "manette", "presse"]
         case .connexion: ["chemin", "directe", "invrelais", "reconnexion"]
         case .ecrans: ["virtuel", "jeudef", "hdrpc", "gamma", "sonpc", "qualite", "essai"]
         case .veille: ["reveil", "reveilpar", "reveille", "essaireveil", "eveille", "demarrer"]
@@ -47,6 +47,8 @@ enum RgSection: String, CaseIterable {
 }
 
 struct ComputerDesk {
+    /// L'appareil qui montre ces réglages.
+    enum Device { case mac, phone, tablet }
     enum Link: Int { case cable, wifi, relay }
     /// Pourquoi les réglages de l'ordinateur ne se changent pas d'ici.
     /// `lent` : ils se lisent, et l'ordinateur se reprend.
@@ -70,6 +72,11 @@ struct ComputerDesk {
     /// La version écrite dans le schéma ; nil : celle de l'app.
     var linkVersion: String?
     // Cet appareil
+    var device = Device.mac
+    /// Les réglages que seul cet appareil a, à la suite des autres.
+    var more: (RgSection) -> [RgRow] = { _ in [] }
+    /// Et avant ceux des commandes : le doigt et le clavier de l'écran.
+    var first: [RgRow] = []
     var here = rg("thisDevice")
     var hereInline = rg("thisDeviceInline")
     var settings = ConnectionSettings()
@@ -255,8 +262,10 @@ struct ComputerDesk {
 
     /// Un réglage que cette Station, ce système ou cette version n'a pas.
     func shows(_ id: String) -> Bool {
+        if device != .mac, ["menu", "immersif", "cmd", "vus"].contains(id) || device == .phone && id == "stylet" { return false }
         switch id {
-        case "agrandir", "nettete": return Available.sharpUpscale
+        case "clavauto": return device != .mac
+        case "agrandir", "nettete": return Available.sharpUpscale && (device == .mac || Available.everything)
         case "directe": return Available.directPath
         case "titres", "catalogue", "titresinv", "titrespret": return titles != nil
         case "cmd": return !isMac

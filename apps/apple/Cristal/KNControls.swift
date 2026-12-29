@@ -214,6 +214,15 @@ struct KNShareRow: Layout {
     var spacing: CGFloat = 0
     /// Trop large, elle passe à la ligne ; chaque ligne partage sa place.
     var wraps = false
+    /// Trop large, chacun se resserre et son texte passe à la ligne (téléphone).
+    var shrinks = false
+
+    private func narrow(_ s: [CGSize], _ width: CGFloat) -> [CGFloat]? {
+        let all = s.map(\.width).reduce(0, +) + spacing * CGFloat(max(0, s.count - 1))
+        guard shrinks, width.isFinite, all > width + 0.5 else { return nil }
+        let k = (width - all) / max(1, s.map(\.width).reduce(0, +))
+        return s.map { $0.width * (1 + k) }
+    }
 
     private func rows(_ s: [CGSize], _ width: CGFloat) -> [Range<Int>] {
         guard wraps, width.isFinite else { return [0..<s.count] }
@@ -228,6 +237,9 @@ struct KNShareRow: Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let s = subviews.map { $0.sizeThatFits(.unspecified) }, all = rows(s, proposal.width ?? .infinity)
+        if let w = proposal.width, let thin = narrow(s, w) {
+            return CGSize(width: w, height: zip(subviews, thin).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }.max() ?? 0)
+        }
         let least = all.map { natural(s[$0]) }.max() ?? 0
         let w = proposal.width.map { $0.isFinite ? max(least, $0) : least } ?? least
         return CGSize(width: w, height: all.map { s[$0].map(\.height).max() ?? 0 }.reduce(0, +))
@@ -235,6 +247,11 @@ struct KNShareRow: Layout {
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let s = subviews.map { $0.sizeThatFits(.unspecified) }
         var y = b.minY
+        if let thin = narrow(s, b.width) {
+            var x = b.minX
+            for (i, w) in thin.enumerated() { subviews[i].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: w, height: b.height)); x += w + spacing }
+            return
+        }
         for row in rows(s, b.width) where !row.isEmpty {
             let more = (b.width - natural(s[row])) / CGFloat(row.count), h = row.count == s.count ? b.height : s[row].map(\.height).max() ?? 0
             var x = b.minX
@@ -262,6 +279,8 @@ struct KNChoice<ID: Hashable>: View {
     var padding: CGFloat = KN.Size.fieldPadding
     /// Un choix impossible est barré.
     var strikes = false
+    /// Au téléphone : toute la largeur, sur deux lignes s'il le faut.
+    var narrow = false
     let choose: (ID) -> Void
     @Namespace private var space
     @FocusState private var focused: ID?
@@ -270,9 +289,9 @@ struct KNChoice<ID: Hashable>: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
-        KNShareRow {
+        KNShareRow(shrinks: narrow) {
             ForEach(options) { o in
-                Item(title: o.title, on: o.id == selection, padding: padding, struck: strikes && !o.enabled) { choose(o.id) }
+                Item(title: o.title, on: o.id == selection, padding: padding, struck: strikes && !o.enabled, narrow: narrow) { choose(o.id) }
                     .background {
                         if o.id == selection {
                             RoundedRectangle(cornerRadius: KN.Radius.control * u, style: .circular)
@@ -310,12 +329,13 @@ struct KNChoice<ID: Hashable>: View {
         let on: Bool
         let padding: CGFloat
         var struck = false
+        var narrow = false
         let action: () -> Void
         @Environment(\.kn) private var kn
         @Environment(\.knUnit) private var u
         var body: some View {
             KNPressable(action: action, radius: KN.Radius.control * u) { s in
-                KNText(title, KN.Text.choice, color: !s.enabled ? kn.faint : on || s.hover ? kn.text : kn.muted)
+                KNText(title, narrow ? .custom(14.5, weight: 550, leading: 1.15) : KN.Text.choice, color: !s.enabled ? kn.faint : on || s.hover ? kn.text : kn.muted, align: narrow ? .center : .leading)
                     .overlay { if struck { kn.faint.frame(height: 1).offset(y: u) } }
                     .padding(.horizontal, padding * u)
                     .frame(maxWidth: .infinity, minHeight: KN.Size.buttonHeight * u)

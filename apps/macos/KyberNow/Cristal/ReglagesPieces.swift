@@ -22,6 +22,8 @@ struct RgRow: Identifiable {
     var bottom: CGFloat?
     /// Montré, pas réglable pour l'instant.
     var off = false
+    /// Au téléphone, la commande passe sous le texte, sauf celle-ci : un interrupteur, un mot.
+    var beside = false
     var control: AnyView = AnyView(EmptyView())
     /// Sous la ligne : un détail, un avis.
     var below: AnyView?
@@ -87,18 +89,19 @@ struct RgLineView: View {
     let tight: Bool
     let aimed: Bool
     @Environment(\.rgMeasures) private var measures
+    @Environment(\.rgPhone) private var phone
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4 * u) {
-            if row.stack {
-                VStack(alignment: .leading, spacing: (row.gap ?? (tight ? 9 : 4)) * u) {
+        VStack(alignment: .leading, spacing: (phone ? 8 : 4) * u) {
+            if row.stack || phone && !row.beside {
+                VStack(alignment: .leading, spacing: (row.gap.map { phone ? $0 + 4 : $0 } ?? (tight && row.stack ? 9 : phone ? 8 : 4)) * u) {
                     words
                     control.frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else {
-                HStack(alignment: .center, spacing: 32 * u) {
+                HStack(alignment: .center, spacing: (phone ? 16 : 32) * u) {
                     words.frame(maxWidth: .infinity, alignment: .leading)
                     control.fixedSize(horizontal: true, vertical: false)
                 }
@@ -162,12 +165,67 @@ extension EnvironmentValues {
     /// Le réglage que la recherche vient de trouver.
     @Entry var rgAim: String?
     @Entry var rgMeasures = false
+    /// Les réglages au téléphone : une colonne, la commande sous son texte.
+    @Entry var rgPhone = false
 }
 
 /// Montré, pas réglable : tout s'éteint à moitié, sans changer de couleur.
 struct RgInert: ViewModifier {
     let on: Bool
     func body(content: Content) -> some View { content.transformEnvironment(\.knInert) { if on { $0 = true } }.disabled(on).opacity(on ? 0.45 : 1) }
+}
+
+/// Des commandes côte à côte ; au téléphone, elles passent à la ligne.
+struct RgControls<Content: View>: View {
+    var spacing: CGFloat = 10
+    @ViewBuilder let content: () -> Content
+    @Environment(\.knUnit) private var u
+    @Environment(\.rgPhone) private var phone
+    var body: some View {
+        if phone { Flow(spacing: spacing * u, line: spacing * u) { content() } } else { HStack(spacing: spacing * u) { content() } }
+    }
+}
+
+/// Deux parties côte à côte ; au téléphone, l'une sous l'autre.
+struct RgColumns<Content: View>: View {
+    var alignment = VerticalAlignment.top
+    let spacing: CGFloat
+    var gap: CGFloat = 16
+    @ViewBuilder let content: () -> Content
+    @Environment(\.knUnit) private var u
+    @Environment(\.rgPhone) private var phone
+    var body: some View {
+        let layout = phone ? AnyLayout(VStackLayout(alignment: .leading, spacing: gap * u)) : AnyLayout(HStackLayout(alignment: alignment, spacing: spacing * u))
+        layout { content() }
+    }
+}
+
+/// Un grand schéma : il n'est pas dessiné au téléphone.
+struct RgScene: View {
+    let desk: ComputerDesk
+    let section: RgSection
+    @Environment(\.rgPhone) private var phone
+    var body: some View { if !phone { desk.scene(section) } }
+}
+
+extension View {
+    /// Une liste née de son bouton le reste sur iPhone, au lieu de devenir une feuille.
+    @ViewBuilder func rgPopover() -> some View {
+        #if os(iOS)
+        presentationCompactAdaptation(.popover)
+        #else
+        self
+        #endif
+    }
+    /// Une largeur du Mac ; au téléphone, toute la place.
+    func rgWidth(_ w: CGFloat) -> some View { modifier(RgWidth(w: w)) }
+}
+
+private struct RgWidth: ViewModifier {
+    let w: CGFloat
+    @Environment(\.rgPhone) private var phone
+    @Environment(\.knUnit) private var u
+    func body(content: Content) -> some View { if phone { content.frame(maxWidth: .infinity, alignment: .leading) } else { content.frame(width: w * u, alignment: .leading) } }
 }
 
 /// Un titre de groupe et son filet.
@@ -194,9 +252,10 @@ struct RgSwitch: View {
     let change: (Bool) -> Void
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
+    @Environment(\.rgPhone) private var phone
     var body: some View {
         HStack(spacing: 10 * u) {
-            RgState(rg(on ? "yes" : "no"), color: kn.muted, weight: 500).accessibilityHidden(true)
+            if !phone { RgState(rg(on ? "yes" : "no"), color: kn.muted, weight: 500).accessibilityHidden(true) }
             KNToggle(label: label, isOn: on, change: change)
         }
     }
@@ -281,10 +340,11 @@ struct RgChoice: View {
     var wide = false
     var padding: CGFloat?
     let choose: (Int) -> Void
+    @Environment(\.rgPhone) private var phone
     var body: some View {
         KNChoice(label: label, options: (order ?? Array(titles.indices)).map { .init(id: $0, title: titles[$0], enabled: !refused.contains($0)) },
-                 selection: selection, padding: padding ?? (wide ? 10 : KN.Size.fieldPadding), strikes: true, choose: choose)
-            .fixedSize(horizontal: !wide, vertical: true)
+                 selection: selection, padding: phone ? 5 : padding ?? (wide ? 10 : KN.Size.fieldPadding), strikes: true, narrow: phone, choose: choose)
+            .fixedSize(horizontal: !wide && !phone, vertical: true)
     }
 }
 
@@ -388,7 +448,7 @@ struct RgPicker: View {
             .background { let r = RoundedRectangle(cornerRadius: 8 * u, style: .circular); r.fill(s.hover ? kn.surface : kn.band).overlay { r.strokeBorder(kn.lineStrong, lineWidth: 1) } }
         }
         .accessibilityLabel(Text(verbatim: label + ", " + (selection.flatMap { titles.indices.contains($0) ? titles[$0] : nil } ?? "")))
-        .popover(isPresented: $open, arrowEdge: .bottom) { RgMenu(titles: titles, selection: selection) { open = false; choose($0) }.environment(\.kn, kn).environment(\.knUnit, u) }
+        .popover(isPresented: $open, arrowEdge: .bottom) { RgMenu(titles: titles, selection: selection) { open = false; choose($0) }.environment(\.kn, kn).environment(\.knUnit, u).rgPopover() }
     }
 }
 
