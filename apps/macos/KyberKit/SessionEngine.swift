@@ -555,6 +555,7 @@ public final class SessionEngine: @unchecked Sendable {
 
     /// Ouvre la session : `onPhase` suit, jusqu'à `.ended`.
     public func start(_ p: Params) throws {
+        guard RealNetwork.reaches(p.host) else { throw ConsoleError.network(RealNetwork.refusal) }
         // Plusieurs ordinateurs : pas de session de plus que le registre n'en tient.
         if p.focusName != nil, Self.focusCount >= Self.focusMax { throw StartError.tooManyComputers }
         lock.lock()

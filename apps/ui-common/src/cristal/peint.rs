@@ -10,7 +10,7 @@ pub use super::galerie::{load_picture, pictures_changed, resize, set_loader, set
 use super::lettres;
 use super::lignes::Item;
 use super::mise::{Kind, Page, Screen};
-use super::pixels::{blend_row, blur_edges, blur_mask, blur_pix, filter, over, stretch, tint_row};
+use super::pixels::{blend_row, blur_edges, blur_fast, blur_mask, blur_pix, filter, over, stretch, tint_row};
 use super::style::{BgSize, Blend, Clip, Computed, Filter, Fit, FontSpec, Image, Ink, Layer, Len, Line, RadialSize, Rgba, Shadow, Stop, TextAlign, Transform as Move};
 use super::trait_svg;
 use std::collections::HashSet;
@@ -1816,7 +1816,7 @@ impl Surface {
                     let ops: Vec<Op> = g.ops.iter().map(|o| shrunk(o, k)).collect::<Option<_>>()?;
                     let mut s = Surface::new(own)?;
                     s.draw(&ops);
-                    blur_pix(&mut s.pix, b * k);
+                    blur_fast(&mut s.pix, b * k);
                     rest.iter().for_each(|x| filter(&mut s.pix, x));
                     // Son opacité s'y compte déjà : posée, elle ne coûte plus rien.
                     if g.opacity < 1.0 { filter(&mut s.pix, &Filter::Opacity(g.opacity)) }
@@ -1841,7 +1841,7 @@ impl Surface {
                     let v = sum * a as u32 / (N * N) as u32 / 255;
                     q.copy_from_slice(&[(cr as u32 * v / 255) as u8, (cg as u32 * v / 255) as u8, (cb as u32 * v / 255) as u8, v as u8]);
                 }
-                blur_pix(&mut s.pix, d.blur * k);
+                blur_fast(&mut s.pix, d.blur * k);
                 let mut o = Surface { pix: back(&s)?, ox: f.x0, oy: f.y0 };
                 o.put(&top.pix, whole, 1.0, BlendMode::SourceOver);
                 if g.opacity < 1.0 { filter(&mut o.pix, &Filter::Opacity(g.opacity)) }
