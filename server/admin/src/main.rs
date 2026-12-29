@@ -725,7 +725,6 @@ impl Deref for AppState {
     }
 }
 
-#[cfg(test)]
 /// Station Linux : ce que `kybernow-station-setup` laisse à la première
 /// initialisation. Un mot de passe choisi, où que ce soit, rend caducs celui
 /// tiré au hasard et la fenêtre du premier lancement (server/installer/src/linux.rs).
@@ -747,6 +746,7 @@ impl AppState {
     }
 }
 
+#[cfg(test)]
 impl AppState {
     /// Console de test : dossier de données donné, réglages par défaut, service Kyber fourni.
     pub fn for_tests(data_dir: PathBuf, service: Box<dyn service::ServiceControl>) -> Self {
