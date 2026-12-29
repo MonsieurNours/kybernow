@@ -92,6 +92,12 @@ export class Presence {
     this.acted = this.now()
   }
 
+  /** Rien touché depuis `ms`, d'après la Station : une page rechargée repart de là. */
+  since(ms: number) {
+    this.seen = true
+    this.acted = this.now() - ms
+  }
+
   /** Une touche ou un bouton : seul un changement compte. */
   press(code: string, pressed: boolean) {
     if (pressed === this.held.has(code)) return

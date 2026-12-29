@@ -74,6 +74,8 @@ export interface SessionOptions {
   borrow: BorrowStart | null
   /** Ouvert depuis le relais, au nom d'un compte ; avec `guest`, une place dans un partage. */
   screen?: ScreenInfo | null
+  /** Avec `screen` : depuis quand la personne n'a rien touché dans la page (ms). */
+  idle?: () => number
   onEnd: () => void
   /** Un ami : pourquoi le prêt n'a pas pu commencer, ou s'il est fini. */
   onLendEnd: (error: string | null, over: boolean) => void
@@ -189,6 +191,7 @@ export class LiveSession {
     this.mic = new SessionMic(this)
     this.controls = new SessionControls(this)
     this.idle = new SessionIdle(this)
+    if (o.screen) this.idle.presence.since(o.idle?.() ?? 0)
     // Signal de vie depuis un Worker : il continue dans un onglet masqué. Celui d'un invité va à
     // `/api/share/beat`, celui d'un ami à `/api/lend/beat`, avec leur secret.
     this.heartbeat = new Heartbeat(

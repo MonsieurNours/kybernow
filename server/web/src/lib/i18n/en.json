@@ -15,8 +15,10 @@
       "openAnyway": "Open anyway",
       "lent": "Lent to {name}",
       "lentUntil": "Lent to {name} until {time}",
-      "lentText": "A lent computer can’t be taken back from here.",
-      "nothingKept": "This browser keeps nothing: your choices last until you close this tab.",
+      "lentText": "A lent computer can’t be opened from here. It will come back on this page once given back.",
+      "signOut": "On a shared computer, also sign out of your account, in “Your computers”.",
+      "shared": "This page keeps nothing. On a shared computer, also sign out of your account when you leave.",
+      "nothingKept": "This page keeps nothing: your choices last until you close this tab.",
       "noShare": "No sharing is open on this computer.",
       "cannotRead": "This browser can’t read this computer’s picture. Open it with KyberNow Link.",
       "idle": "Without any action from you, your key will be needed again."

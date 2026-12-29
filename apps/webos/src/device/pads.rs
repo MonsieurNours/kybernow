@@ -8,6 +8,9 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use kybernow_core::gamepads;
+use kybernow_core::input::pad_extras::effect_color;
+use kybernow_core::input::pad_view::is_dualsense;
 use kybernow_core::input::{InputPipeline, PadAxis, PadButton};
 use kybernow_core::kynput_rs::MouseButtonType;
 
@@ -100,6 +103,12 @@ impl Pads {
                 motors: (0.0, 0.0),
                 motors_until: Instant::now(),
             };
+            // Gyroscope et accéléromètre, quand le pilote de SDL les lit : pour les jeux de l'ordinateur.
+            for kind in [sdl::SDL_SENSOR_GYRO, sdl::SDL_SENSOR_ACCEL] {
+                if sdl::SDL_GameControllerHasSensor(ctrl, kind) != 0 {
+                    sdl::SDL_GameControllerSetSensorEnabled(ctrl, kind, 1);
+                }
+            }
             log::info!("manettes : J{} {name} ({:04x}:{:04x}), vibrations {}", slot + 1, pad.vendor, pad.product, if pad.rumble { "oui" } else { "non" });
             self.pads.push(pad);
             self.pads.sort_by_key(|p| p.slot);
@@ -125,6 +134,29 @@ impl Pads {
 
     pub fn ids(&self, slot: usize) -> (u16, u16) {
         self.pads.iter().find(|p| p.slot == slot).map(|p| (p.vendor, p.product)).unwrap_or((0, 0))
+    }
+
+    /// Ce que la manette a au-delà de ses touches (docs/dualsense.md), et sa batterie, pour l'ordinateur.
+    pub fn extras(&self, slot: usize) -> (u32, Option<(u8, bool)>) {
+        let Some(p) = self.pads.iter().find(|p| p.slot == slot) else { return (0, None) };
+        unsafe {
+            let motion = sdl::SDL_GameControllerHasSensor(p.ctrl, sdl::SDL_SENSOR_GYRO) != 0;
+            let touchpad = sdl::SDL_GameControllerGetNumTouchpads(p.ctrl) > 0;
+            let light = sdl::SDL_GameControllerHasLED(p.ctrl) != 0;
+            let level = sdl::SDL_JoystickCurrentPowerLevel(sdl::SDL_GameControllerGetJoystick(p.ctrl));
+            (gamepads::features_of(Some(p.vendor), Some(p.product), motion, touchpad, light), gamepads::battery_of(level))
+        }
+    }
+
+    /// Gâchettes, lumière et voyants demandés par un jeu de l'ordinateur : le rapport entier pour une DualSense, sa
+    /// couleur pour une autre manette qui a une lumière.
+    pub fn game_effect(&mut self, slot: usize, data: &[u8]) {
+        let Some(p) = self.pads.iter().find(|p| p.slot == slot) else { return };
+        if is_dualsense((Some(p.vendor), Some(p.product))) {
+            self.effect(slot, data);
+        } else if let Some([r, g, b]) = effect_color(data) {
+            unsafe { sdl::SDL_GameControllerSetLED(p.ctrl, r, g, b) };
+        }
     }
 
     pub fn name(&self, slot: usize) -> String {
