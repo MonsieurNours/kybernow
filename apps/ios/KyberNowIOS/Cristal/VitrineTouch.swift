@@ -83,21 +83,23 @@ enum TouchVitrine {
         data.fill(app)
         guard let wait = pose(s.ecran, app: app, data: data) else { return false }
         app.vitrineInstant = s.instant ?? 100_000
-        await turn(s.ecran)
+        app.vitrineTurned = false
+        app.vitrineTurned = await !turn(s.ecran)
         try? await Task.sleep(for: .milliseconds(Double(env["KYBERNOW_VITRINE_ATTENTE"] ?? "") ?? Double(wait)))
-        if let p = s.pret { FileManager.default.createFile(atPath: p, contents: nil) }
+        if let p = s.pret { FileManager.default.createFile(atPath: p, contents: app.vitrineTurned ? Data("tournee".utf8) : nil) }
         return true
     }
 
-    /// L'écran se couche ou se lève comme dans la maquette.
-    private static func turn(_ id: String) async {
+    /// L'écran se couche ou se lève comme dans la maquette ; faux : un iPad qui refuse.
+    private static func turn(_ id: String) async -> Bool {
         let lying = [".couche.", ".tab.", "tablette."].contains { id.contains($0) } || id.hasPrefix("session.telephone.")
-        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return true }
         AppDelegate.orientationLock = lying ? .landscapeRight : .portrait
-        guard scene.interfaceOrientation.isLandscape != lying else { return }
+        guard scene.interfaceOrientation.isLandscape != lying else { return true }
         scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
         scene.requestGeometryUpdate(.iOS(interfaceOrientations: AppDelegate.orientationLock)) { fputs("vitrine : orientation refusée, \($0)\n", stderr) }
         try? await Task.sleep(for: .milliseconds(900))
+        return scene.interfaceOrientation.isLandscape == lying
     }
 
     // MARK: Un écran

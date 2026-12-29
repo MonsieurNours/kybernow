@@ -99,7 +99,7 @@ extension SessionController {
         var noColours: [Int: String] = [:]
         if deep { noColours[1] = r(codec == .h264 ? "couleursNon.h264" : "couleursNon.av1") }
         if !hdr.available { noColours[2] = HDRText.help(hdr) }
-        let colours = s.hdrOn(info, screenHDR: screenHDR) ? 2 : s.yuv444 && !deep ? 1 : 0
+        let colours = hdrShown ? 2 : s.yuv444 && !deep ? 1 : 0
 
         // « Sur mesure » à la taille de cet écran : seule la cadence a été choisie.
         let sameSize = s.display == .custom && s.customWidth == own.width && s.customHeight == own.height
@@ -195,7 +195,8 @@ extension SessionController {
                 $0.customRefresh = hz
                 if i == 0, $0.customWidth == own.width, $0.customHeight == own.height { $0.display = .match }
             }
-        case .displays: break
+        // « Comme la fenêtre » : l'app Mac seule.
+        case .displays, .fit: break
         case .settings: allSettings()
         }
     }
@@ -511,7 +512,7 @@ extension SessionController {
             if !watchScreens.isEmpty { f.displays = .init(options: watchScreens.map { .init(id: $0.id, title: $0.label) }, selection: watchDisplay) }
         } else {
             let h = hdrState
-            if h.shown { f.hdr = .init(on: h.on(host.settings.hdr), help: h.available ? t("hdr.richerColoursAndBrighterHighlights") : HDRText.help(h), enabled: h.available) }
+            if h.shown { f.hdr = .init(on: hdrShown, help: h.available ? t("hdr.richerColoursAndBrighterHighlights") : HDRText.help(h), enabled: h.available) }
         }
         return f
     }
@@ -532,7 +533,7 @@ extension SessionController {
             return LeaveFacts(title: t("leave.giveTheComputerBackTo", ["n": lendHost]), lines: [t("leave.disconnectingClosesTheSessionYou") + " " + t("leave.givingItBackEndsThe")],
                               first: (t("leave.giveBackTheComputer"), .lend), leave: t("common.disconnect"))
         }
-        guard !isGuest else { return nil }
+        guard SessionRules.asksBeforeLeaving(borrower: isBorrower, guest: isGuest, recording: recordingActive, guests: share.guests.count) else { return nil }
         var lines: [String] = []
         if recordingActive, let r = recording { lines.append("\(t("recording.recording")) `\(r.clock())`. \(t("leave.recordingStopsAndTheFile"))") }
         if !share.guests.isEmpty { lines.append(t("leave.sharingStops", ["n": share.guests.count == 1 ? t("count.n1Guest") : t("count.guests", ["n": "\(share.guests.count)"])])) }
@@ -541,7 +542,12 @@ extension SessionController {
     }
 
     func answerLeave(_ leave: Bool) {
-        if leave { end() } else if isBorrower { giveBack() } else { panel = nil }
+        let next = leavingFor
+        leavingFor = nil
+        if leave {
+            end()
+            if let next { AppModel.shared?.reconnect(next) }
+        } else if isBorrower { giveBack() } else { panel = nil }
     }
 
     /// Ce que montre le tiroir.
@@ -562,8 +568,11 @@ extension SessionController {
         case .camera: toggleCamera()
         case .stopRecording: if !isGuest { toggleRecording() }
         case .rest: break
-        case .giveBack: askGiveBack()
-        case .end: leaveFacts == nil || isBorrower ? end() : openPanel(.end)
+        // Rendre ou se déconnecter ne font pas la même chose : le panneau le dit avant.
+        case .giveBack: openPanel(.end)
+        case .end:
+            leavingFor = nil
+            leaveFacts == nil ? end() : openPanel(.end)
         }
     }
 }

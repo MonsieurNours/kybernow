@@ -4,6 +4,7 @@
 // combinaison de la manette ouvrent le menu. Vérifiées sans simulateur par
 // `apps/ios/tests/session-rules/run.sh`.
 
+import Foundation
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -45,6 +46,23 @@ enum SessionRules {
     /// sur l'iPhone et ne couvre pas l'image.
     static func keepsInputs(drawer: Bool, shortcuts: Bool, settings: Bool, external: Bool) -> Bool {
         shortcuts || settings || drawer && !external
+    }
+
+    /// Partir pose une question quand cela arrête autre chose : un prêt à rendre,
+    /// un enregistrement, des invités. Un invité part sans rien arrêter.
+    static func asksBeforeLeaving(borrower: Bool, guest: Bool, recording: Bool, guests: Int) -> Bool {
+        borrower || !guest && (recording || guests > 0)
+    }
+
+    /// « Vous êtes toujours là ? » ne compte comme lu que s'il se voit : ni app
+    /// cachée, ni réglages ouverts par-dessus.
+    static func confirmsIdle(background: Bool, settings: Bool) -> Bool { !background && !settings }
+
+    /// HDR montré allumé : voulu, et vraiment dans l'image. Le temps que l'image
+    /// reparte après l'avoir demandé, le choix se voit déjà.
+    static let hdrPatience: TimeInterval = 8
+    static func showsHDR(wanted: Bool, active: Bool, asked: Date?, now: Date = Date()) -> Bool {
+        wanted && (active || asked.map { now.timeIntervalSince($0) < hdrPatience } == true)
     }
 
     /// La manette et la télécommande vont au jeu (Retour compris) seulement

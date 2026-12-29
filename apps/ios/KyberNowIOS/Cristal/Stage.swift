@@ -209,7 +209,7 @@ struct RootStage: View {
         // Mesurée dans la zone sûre, la scène prend tout l'écran : ses vues savent où sont l'encoche et la barre d'accueil.
         GeometryReader { geo in
             let i = geo.safeAreaInsets
-            let full = CGSize(width: geo.size.width + i.leading + i.trailing, height: geo.size.height + i.top + i.bottom)
+            let full = turned(CGSize(width: geo.size.width + i.leading + i.trailing, height: geo.size.height + i.top + i.bottom))
             let layout = TouchLayout(size: full, insets: i.filled(full), textScale: type.knScale)
             ZStack(alignment: .topLeading) {
                 KN.Colors.background.color
@@ -232,6 +232,9 @@ struct RootStage: View {
             .frame(width: full.width, height: full.height, alignment: .topLeading)
             .environment(\.knUnit, layout.unit)
             .coordinateSpace(.named(KNStage.space))
+            #if DEBUG
+            .modifier(VitrineTurned(on: app.vitrineTurned, size: full))
+            #endif
             .ignoresSafeArea()
         }
         // Le clavier passe par-dessus : une page qui en a besoin fait elle-même de la place.
@@ -257,7 +260,26 @@ struct RootStage: View {
     }
 
     private var dark: Bool { scheme == .dark }
+
+    /// Vitrine : un simulateur qui refuse de se coucher montre la vue couchée quand même.
+    private func turned(_ s: CGSize) -> CGSize {
+        #if DEBUG
+        if app.vitrineTurned { return CGSize(width: s.height, height: s.width) }
+        #endif
+        return s
+    }
 }
+
+#if DEBUG
+/// Un quart de tour dans le sens des aiguilles ; le banc redresse la photographie.
+private struct VitrineTurned: ViewModifier {
+    let on: Bool
+    let size: CGSize
+    func body(content: Content) -> some View {
+        if on { content.rotationEffect(.degrees(90)).frame(width: size.height, height: size.width) } else { content }
+    }
+}
+#endif
 
 private extension EdgeInsets {
     /// Couché, l'encoche n'est que d'un côté pour le système ; le dessin garde la même marge des deux.

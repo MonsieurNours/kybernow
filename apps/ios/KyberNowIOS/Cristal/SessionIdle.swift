@@ -14,7 +14,7 @@ extension SessionController {
         let fresh = idle?.notice.id != notice.id
         idle = IdleShown(notice)
         watchTouches()
-        guard !inBackground else { return }
+        guard SessionRules.confirmsIdle(background: inBackground, settings: covered) else { return }
         if fresh { UIAccessibility.post(notification: .announcement, argument: notice.title + " " + notice.text) }
         if idleTold == notice.id { confirmIdle(notice.id) }
     }
@@ -23,7 +23,7 @@ extension SessionController {
     func idleDisplayed(_ id: UInt64) {
         guard idle?.notice.id == id else { return }
         idleTold = id
-        if !inBackground { confirmIdle(id) }
+        if SessionRules.confirmsIdle(background: inBackground, settings: covered) { confirmIdle(id) }
     }
 
     /// « Rester », ou une action que l'ordinateur ne reçoit pas.

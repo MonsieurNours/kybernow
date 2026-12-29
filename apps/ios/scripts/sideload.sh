@@ -8,8 +8,11 @@
 #
 #   --team ID      identifiant d'équipe de votre compte Apple (Xcode › Réglages › Comptes)
 #   --bundle ID    identifiant de l'app (défaut : kybernow.<équipe>) ; terminé par
-#                  « .essai », une app d'essai à côté de l'autre : son nom, ses
+#                  « .essai », une app d'essai à côté de l'autre : son nom,
+#                  un coin orange sur son icône, ses
 #                  ordinateurs et ses comptes à elle, sans les liens kybernow://
+#   --remplacer    accepte l'identifiant de l'app publiée (fr.leslignesclaires.kybernow) :
+#                  elle prend sa place sur l'appareil ; refusé sans cette option
 #   --full         compte payant : garde iCloud et le Trousseau partagé (« Depuis
 #                  votre Mac », avec une app Mac signée par la même équipe) ; sans
 #                  lui, l'app s'installe avec un compte gratuit, sans ces deux-là
@@ -19,20 +22,25 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 REPO="MonsieurNours/kybernow"
-TEAM="" BUNDLE="" FULL=0 DEVICE="" VERSION="latest"
+TEAM="" BUNDLE="" FULL=0 REPLACE=0 DEVICE="" VERSION="latest"
 while [ $# -gt 0 ]; do
     case "$1" in
         --team) TEAM="$2"; shift 2 ;;
         --bundle) BUNDLE="$2"; shift 2 ;;
         --full) FULL=1; shift ;;
+        --remplacer) REPLACE=1; shift ;;
         --device) DEVICE="$2"; shift 2 ;;
         --version) VERSION="$2"; shift 2 ;;
-        -h|--help) sed -n 2,17p "$0"; exit 0 ;;
+        -h|--help) sed -n 2,20p "$0"; exit 0 ;;
         *) echo "Option inconnue : $1 (voir --help)" >&2; exit 1 ;;
     esac
 done
 [ -n "$TEAM" ] || { echo "Il faut --team (Xcode › Réglages › Comptes › votre équipe)" >&2; exit 1; }
 BUNDLE="${BUNDLE:-kybernow.$TEAM}"
+if [ "$BUNDLE" = fr.leslignesclaires.kybernow ] && [ "$REPLACE" = 0 ]; then
+    echo "$BUNDLE est l'app publiée : elle serait remplacée sur l'appareil. Un essai s'installe à côté avec --bundle $BUNDLE.essai ; pour la remplacer quand même : --remplacer." >&2
+    exit 1
+fi
 
 command -v xcodebuild >/dev/null || { echo "Xcode est nécessaire (App Store du Mac)" >&2; exit 1; }
 command -v xcodegen >/dev/null || { echo "XcodeGen est nécessaire : brew install xcodegen" >&2; exit 1; }
@@ -81,7 +89,24 @@ s = s.replace("path: KyberNowIOS/KyberNowIOS.entitlements", "path: build/sideloa
 s = re.sub(r"\n      configs:\n(?:        .*\n)+", "\n", s)
 if bundle.endswith(".essai"):
     # À côté de l'app de tous les jours : un autre nom, et les liens restent à l'autre.
-    s = re.sub(r"CFBundleDisplayName: .*", "CFBundleDisplayName: KyberNow essai", s)
+    s = re.sub(r"CFBundleDisplayName: .*", 'CFBundleDisplayName: "0.90 essai"', s)
+    # Son icône : la même, avec un coin orange (une couche de plus, sur les autres).
+    import json, os, shutil
+    here = os.path.dirname(src)
+    icon = re.search(r"- path: (\S*AppIcon\.icon)", s).group(1)
+    made = os.path.join(here, "build/sideload/AppIcon.icon")
+    shutil.rmtree(made, ignore_errors=True)
+    shutil.copytree(os.path.join(here, icon), made)
+    with open(os.path.join(made, "Assets/repere.svg"), "w") as f:
+        f.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024"><path d="M1024 600V1024H600Z" fill="#FFB020"/></svg>')
+    with open(os.path.join(made, "icon.json")) as f:
+        d = json.load(f)
+    d["groups"].insert(0, {"layers": [{"blend-mode": "normal", "fill": "automatic", "glass": False, "hidden": False, "image-name": "repere.svg", "name": "repere", "opacity": 1,
+                                       "position": {"scale": 1, "translation-in-points": [0, 0]}}],
+                           "shadow": {"kind": "none", "opacity": 0}, "translucency": {"enabled": False, "value": 0}})
+    with open(os.path.join(made, "icon.json"), "w") as f:
+        json.dump(d, f, indent=2)
+    s = s.replace(icon, "build/sideload/AppIcon.icon", 1)
     s = re.sub(r"\n        CFBundleURLTypes:\n(?:          .*\n)+", "\n", s)
 if not full:
     # Compte gratuit : ni iCloud, ni Trousseau partagé.
