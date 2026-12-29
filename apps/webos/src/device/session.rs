@@ -60,6 +60,8 @@ pub struct Shared {
     local: Mutex<crate::journal::Local>,
     /// Une partie sur une console PlayStation (`super::playstation`) : ses images clés et sa première image montrée.
     pub console: OnceLock<Arc<dyn ConsoleHooks>>,
+    /// Une première image a été acceptée par le décodeur : la session s'ouvre.
+    pub shown: AtomicBool,
     /// Le titre ouvert avec la session et l'ordinateur, pour dire où il en est.
     title: Option<(String, String)>,
 }
@@ -171,6 +173,7 @@ impl Shared {
             chain: Mutex::new(crate::journal::Chain::default()),
             local: Mutex::new(crate::journal::Local::default()),
             console: OnceLock::new(),
+            shown: AtomicBool::new(false),
             title: None,
         });
         let _ = s.console.set(hooks);
@@ -671,6 +674,7 @@ pub fn start(title: Option<kybernow_ui::titles::TitleRow>, host: &Host, profile:
         chain: Mutex::new(crate::journal::Chain::default()),
         local: Mutex::new(crate::journal::Local::default()),
         console: OnceLock::new(),
+            shown: AtomicBool::new(false),
         title: title.as_ref().map(|t| (t.name.clone(), host.name.clone())),
     });
     // Le pointeur de l'ordinateur, dessiné par l'app : position et forme.

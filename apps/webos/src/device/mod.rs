@@ -592,6 +592,13 @@ pub fn run(args: &[String]) {
         if dirty {
             app.pads = pads.infos();
         }
+        // La première image : la session est ouverte, le bloc s'écarte, et l'avis des raccourcis passe (une fois par
+        // session, `App::first_image`).
+        if live.as_ref().is_some_and(|l| l.handle.shared.shown.load(Ordering::Relaxed)) && app.session.as_ref().is_some_and(|s| !s.streamed && s.phase == Phase::Streaming) {
+            if let Some(s) = app.session.as_mut() { s.streamed = true }
+            app.first_image();
+            dirty = true;
+        }
         let mut shown = front.shows(&app);
         if shown {
             front.on = true;
@@ -1060,7 +1067,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
         Event::PairFailed(msg) => (app.add.declined, app.add.message) = (true, Some(msg)),
         Event::Status(st) => {
             let Some(s) = app.session.as_mut() else { return };
-            let mut first_image = false;
+            let mut console_shown = false;
             s.restarted |= matches!(st, Status::StationRestarting);
             s.phase = match st {
                 Status::Preparing => Phase::Preparing,
@@ -1072,8 +1079,9 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
                     if s.phase != Phase::Streaming && app.screen == Screen::Session {
                         app.focus = crate::app::Target::Menu(crate::app::MenuItem::Resume);
                     }
-                    s.streamed = true;
-                    first_image = true;
+                    // Une console ne le dit qu'avec sa première image ; un ordinateur, dès le lien établi (`Shared::shown`).
+                    console_shown = s.ps.is_some();
+                    s.streamed |= console_shown;
                     Phase::Streaming
                 }
                 Status::Reconnecting { attempt, max } => Phase::Reconnecting { attempt, max },
@@ -1112,8 +1120,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
                 app.pads_unavailable_notice(pads.slots().len());
                 app.auto_banner_check();
             }
-            // La première image : l'avis des raccourcis (une fois par session, `App::first_image`).
-            if first_image {
+            if console_shown {
                 app.first_image();
             }
             // Un ordinateur d'un compte KyberNow : la session de l'appareil fermée (le compte est oublié), ou un

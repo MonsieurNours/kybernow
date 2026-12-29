@@ -298,6 +298,7 @@ impl Feeder {
         match ndl::play(bytes) {
             Ok(queued) => {
                 self.flow.fed(pts);
+                self.shared.shown.store(true, std::sync::atomic::Ordering::Relaxed);
                 let now = Instant::now();
                 self.queue.add(queued, now - call);
                 if self.queue.due(now) {

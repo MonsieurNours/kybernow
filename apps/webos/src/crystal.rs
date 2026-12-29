@@ -48,7 +48,7 @@ pub struct Crystal {
 /// Le nouvel écran a-t-il de quoi montrer ce que l'app montre ? Le reste garde son dessin en attendant sa refonte.
 pub fn owns(app: &App) -> bool {
     match &app.session {
-        Some(s) if app.screen == Screen::Session => s.ps.is_none() && (matches!(s.phase, Phase::Preparing | Phase::Connecting | Phase::StationRestarting | Phase::FirstImages) && !s.streamed || matches!(s.phase, Phase::Ended { error: Some(_) })),
+        Some(s) if app.screen == Screen::Session => s.ps.is_none() && (stage(s).is_some() || matches!(s.phase, Phase::Ending) || matches!(s.phase, Phase::Ended { error: Some(_) })),
         _ => app.screen == Screen::Home || crate::crystal_steps::page(app).is_some(),
     }
 }
@@ -302,11 +302,13 @@ fn mark(w: &World) -> String {
     format!("{w:?}")
 }
 
-fn stage(p: &Phase) -> Option<Stage> {
-    Some(match p {
+/// Où en est la connexion ; plus rien une fois la première image montrée. Le lien établi n'en est pas une.
+fn stage(s: &SessionUi) -> Option<Stage> {
+    Some(match &s.phase {
+        _ if s.streamed => return None,
         Phase::Preparing => Stage::Preparing,
-        Phase::Connecting => Stage::Connecting,
-        Phase::FirstImages => Stage::FirstImages,
+        Phase::Connecting | Phase::Reconnecting { .. } => Stage::Connecting,
+        Phase::FirstImages | Phase::Streaming => Stage::FirstImages,
         Phase::StationRestarting => Stage::Restarting,
         _ => return None,
     })
@@ -376,6 +378,11 @@ impl Crystal {
     }
 
     fn follow(&mut self, app: &App, s: &SessionUi) {
+        // Quitter se voit tout de suite : le bloc se referme pendant que l'ordinateur rend ses écrans.
+        if let Phase::Ending = s.phase {
+            if std::mem::take(&mut self.session) { self.leave() }
+            return;
+        }
         if let Phase::Ended { error: Some(e) } = &s.phase {
             if self.told.as_ref() != Some(e) {
                 self.told = Some(e.clone());
@@ -386,7 +393,7 @@ impl Crystal {
             return;
         }
         self.told = None;
-        if let Some(st) = stage(&s.phase).filter(|_| !s.streamed) {
+        if let Some(st) = stage(s) {
             if self.ui.mode != Mode::Connecting {
                 self.ui.connecting_as(&s.host, &s.name);
             }
@@ -423,11 +430,15 @@ impl Crystal {
         true
     }
 
+    /// La fin voulue d'une session : le bloc se referme. Une annulation ou un échec : l'accueil, tout de suite.
+    fn leave(&mut self) {
+        if matches!(self.ui.mode, Mode::Session) { self.ui.session_over() } else { self.ui.go_home() }
+    }
+
     fn home(&mut self, app: &App) {
         self.told = None;
         if std::mem::take(&mut self.session) {
-            // La fin voulue d'une session : le bloc se referme. Une annulation ou un échec : l'accueil, tout de suite.
-            if matches!(self.ui.mode, Mode::Session) { self.ui.session_over() } else { self.ui.go_home() }
+            self.leave();
         } else if self.ui.mode == Mode::Connecting && !self.asked {
             self.ui.go_home();
         }
@@ -487,6 +498,12 @@ impl Crystal {
     pub fn orders(&mut self, app: &mut App) -> Vec<Action> {
         let mut acts = Vec::new();
         for o in std::mem::take(&mut self.ui.orders) {
+            // Se reconnecter pendant que la session d'avant finit : la demande part dès qu'elle est finie.
+            if matches!(o, Order::Connect { .. }) && app.session.as_ref().is_some_and(|s| matches!(s.phase, Phase::Ending)) {
+                self.asked = true;
+                self.ui.orders.push(o);
+                continue;
+            }
             self.asked |= matches!(o, Order::Connect { .. });
             if matches!(o, Order::Wake { .. }) {
                 self.woke = self.ui.now();
@@ -784,9 +801,15 @@ mod tests {
         t.run(300.0);
         assert!(t.c.ui.mode == Mode::Connecting && owns(&t.app));
         t.app.session.as_mut().unwrap().phase = Phase::Streaming;
+        t.run(1500.0);
+        assert!(t.c.ui.mode == Mode::Connecting && owns(&t.app), "le lien établi n'est pas encore une image");
         t.app.session.as_mut().unwrap().streamed = true;
         t.run(2500.0);
         assert_eq!(t.c.ui.mode, Mode::Session);
+        // La fin se voit dès la demande, et ne se rejoue pas quand la session finit.
+        t.app.session.as_mut().unwrap().phase = Phase::Ending;
+        t.run(100.0);
+        assert!(t.c.ui.mode == Mode::Home && owns(&t.app));
         t.app.session = None;
         t.app.go(Screen::Home);
         t.run(100.0);
