@@ -656,7 +656,7 @@ struct OptionRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 KNIcon(trailing, side: KNIcon.side(for: 13) * u, color: kn.muted)
             }
-            .padding(EdgeInsets(top: (terse ? 4 : low ? 6 : 8) * u, leading: (low ? 14 : 16) * u, bottom: (terse ? 4 : low ? 6 : 8) * u, trailing: (low ? 14 : 18) * u))
+            .padding(EdgeInsets(top: (terse ? 4 : low ? 6 : 8) * u, leading: (terse ? 12 : low ? 14 : 16) * u, bottom: (terse ? 4 : low ? 6 : 8) * u, trailing: (low ? 14 : 18) * u))
             .frame(maxWidth: .infinity, minHeight: (terse ? 52 : low ? 60 : 68) * u, maxHeight: paired ? .infinity : nil)
             .background {
                 let r = RoundedRectangle(cornerRadius: 12 * u, style: .circular)

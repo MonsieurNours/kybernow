@@ -42,6 +42,13 @@ final class KeyboardMouse {
     var commandAsControl = false {
         didSet { let v = commandAsControl; queue.async { self.commandControl = v } }
     }
+    /// Une fenêtre de l'app est ouverte devant l'image : la souris est à elle.
+    /// Ce qui était enfoncé se relâche encore sur l'ordinateur. Fil principal.
+    var keepsMouse = false {
+        didSet { let v = keepsMouse; queue.async { self.mouseKept = v } }
+    }
+    /// Sur la file seulement.
+    private var mouseKept = false
     #if os(iOS)
     /// iPad avec un clavier : ⌃⌥⌘ + une de ces lettres reste à l'app
     /// (`onShortcut`, fil principal) au lieu de partir à l'ordinateur
@@ -67,6 +74,8 @@ final class KeyboardMouse {
             }
         }
     }
+    /// Une touche gardée par l'app vient d'être enfoncée (fil principal).
+    var onKept: (() -> Void)?
     /// Sur la file seulement : les lettres gardées, les modificateurs tenus,
     /// les touches gardées (leur relâchement ne part pas non plus), les
     /// usages de « / », tout le clavier gardé.
@@ -93,6 +102,7 @@ final class KeyboardMouse {
             return true
         }
         guard keepAll else { return false }
+        DispatchQueue.main.async { [weak self] in self?.onKept?() }
         if usage == 0x29 { DispatchQueue.main.async { [weak self] in self?.onShortcut?("escape") } }
         return true
     }
@@ -193,7 +203,7 @@ final class KeyboardMouse {
         let systemPointer = UIDevice.current.userInterfaceIdiom == .pad
         #endif
         m.mouseMovedHandler = { [weak self] _, dx, dy in
-            guard let self, let input = self.input else { return }
+            guard let self, !self.mouseKept, let input = self.input else { return }
             if !self.activitySent {
                 self.activitySent = true
                 DispatchQueue.main.async { self.onMouseActivity?() }
@@ -214,12 +224,12 @@ final class KeyboardMouse {
             }
             input.mouseMove(dx: Int16(clamping: Int(dx.rounded())), dy: Int16(clamping: Int((-dy).rounded())))
         }
-        m.leftButton.pressedChangedHandler = { [weak self] _, _, pressed in self?.input?.mouseButton(.left, pressed: pressed) }
-        m.rightButton?.pressedChangedHandler = { [weak self] _, _, pressed in self?.input?.mouseButton(.right, pressed: pressed) }
-        m.middleButton?.pressedChangedHandler = { [weak self] _, _, pressed in self?.input?.mouseButton(.middle, pressed: pressed) }
+        m.leftButton.pressedChangedHandler = { [weak self] _, _, pressed in self?.button(.left, pressed) }
+        m.rightButton?.pressedChangedHandler = { [weak self] _, _, pressed in self?.button(.right, pressed) }
+        m.middleButton?.pressedChangedHandler = { [weak self] _, _, pressed in self?.button(.middle, pressed) }
         // Boutons 4 et 5 (côté du pouce) : précédent et suivant, X1 et X2 sous Windows.
         for (button, kind) in zip(m.auxiliaryButtons ?? [], [InputPipeline.MouseButton.side, .extra]) {
-            button.pressedChangedHandler = { [weak self] _, _, pressed in self?.input?.mouseButton(kind, pressed: pressed) }
+            button.pressedChangedHandler = { [weak self] _, _, pressed in self?.button(kind, pressed) }
         }
         // iPad : la molette arrive déjà par UIKit (défilement de la vue de
         // session) ; la lire ici aussi la faisait défiler deux fois.
@@ -231,6 +241,11 @@ final class KeyboardMouse {
         #endif
     }
 
+    private func button(_ b: InputPipeline.MouseButton, _ pressed: Bool) {
+        guard !pressed || !mouseKept else { return }
+        input?.mouseButton(b, pressed: pressed)
+    }
+
     /// Molette de GameController : premier axe vertical (positif = vers le
     /// bas), second axe horizontal (positif = vers la droite), en crans (1,0 =
     /// un cran de molette, fractions pour un pavé ou une Magic Mouse), comme
@@ -240,6 +255,7 @@ final class KeyboardMouse {
     /// molette part en plusieurs paquets. Envoyer x et y tels quels les
     /// échangerait : la molette défilerait de côté.
     private func scrolled(first: Float, second: Float) {
+        guard !mouseKept else { return }
         if scrollLogged < 8, first != 0 || second != 0 {
             // Unités à confirmer sur une vraie souris : les premières valeurs au journal.
             scrollLogged += 1
