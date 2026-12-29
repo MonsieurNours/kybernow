@@ -778,6 +778,22 @@ final class SessionController: NSObject, ObservableObject {
         engine?.setVSync(host.settings.vsync)
     }
 
+    /// L'agrandissement : ce que dit le cœur, et s'il s'est coupé tout seul ;
+    /// nil : ce Mac ne sait pas le faire.
+    var upscaleState: (help: String, cut: Bool)? {
+        guard let engine, let help = engine.upscaleHelp(window: !isFullScreen) else { return nil }
+        if case .tooSlow = engine.upscaleReport?.state { return (help, true) }
+        return (help, false)
+    }
+
+    /// L'agrandissement et sa netteté : ce Mac seul, l'image ne repart pas.
+    /// `again` : rallumé après s'être coupé tout seul, il a de nouveau sa chance.
+    func editUpscale(again: Bool = false, _ change: @escaping (inout ConnectionSettings) -> Void) {
+        edit(live: false, change)
+        if again { engine?.setUpscale(nil) }
+        engine?.setUpscale(host.settings.upscaleSettings)
+    }
+
     /// Une autre définition ou cadence : l'écran de l'ordinateur est refait, l'image relancée.
     func resize(_ change: @escaping (inout ConnectionSettings) -> Void) {
         edit(change)
@@ -2200,6 +2216,8 @@ final class SessionController: NSObject, ObservableObject {
             guard let self, !self.isVisitor else { return }
             self.commit { $0.settings.encoderMax = mbps }
         }
+        engine.setUpscale(host.settings.upscaleSettings)
+        engine.onUpscaleCut = { [weak self] in self?.showHint(.notice(UpscaleRule.cutNotice, .ecran), after: 0, for: 6) }
         engine.onAudioStats = { [weak self] in self?.audioStats = $0 }
         engine.onGamepadCombo = { [weak self] in self?.gamepadCombo() }
         engine.onGamepadNavigate = { [weak self] in self?.gamepadNavigate($0) }

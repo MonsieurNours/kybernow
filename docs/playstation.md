@@ -83,9 +83,9 @@ Toutes les apps Link ont les consoles : Mac, iPhone et iPad, Apple TV, Windows, 
 
 ## Agrandissement
 
-La console n'envoie pas plus de 1080p (la PS5 Pro refuse 1440p et 4K). L'app agrandit l'image aux pixels réels de l'écran, ou de la fenêtre (4K, 5K, 6K…), en trois passes sur la puce graphique : YCbCr → RGB à la taille reçue, MetalFX « spatial » (FSR 1 d'AMD, image par image) vers la taille affichée, puis netteté (RCAS de FidelityFX, licence MIT) en recopiant dans le tampon de l'écran. HDR compris : en PQ, MetalFX travaille en mode perceptuel ; en lumière linéaire, en mode HDR. Consoles seulement : un ordinateur envoie déjà à la taille de l'écran (`apps/macos/KyberKit/Upscaler.swift`).
+La console n'envoie pas plus de 1080p (la PS5 Pro refuse 1440p et 4K). L'app agrandit l'image aux pixels réels de l'écran, ou de la fenêtre (4K, 5K, 6K…), puis la rend plus nette, HDR compris. C'est l'agrandissement des ordinateurs : la règle, les passes, les coûts et les mesures sont dans [agrandissement.md](agrandissement.md).
 
-Mesures du 03/11/2026 sur un M4 Max : MetalFX, 0,4 ms vers 4K, 0,7 ms vers 5K et 1 ms vers 6K, en SDR comme en HDR. Le coût est mesuré pendant la partie, sur 120 images : au-delà de 2 ms en médiane, l'agrandissement se coupe pour la partie, et le journal le dit. La super-résolution de VideoToolbox a été écartée : sa version « à faible latence » refuse plus de 1280 pixels de côté, et l'autre ne fait que ×4 (8K) et prend 413 ms par image en 1080p.
+Jusqu'à la 0.13.5, il se coupait au-delà de 2 ms par image, mesurés une seule fois. En 5K et en 6K, il se coupait donc à tort au bout de deux secondes, même sur un M4 Max : la puce graphique tourne au ralenti quand elle a peu à faire, et 2 ms ne disent rien de ce qu'elle peut tenir.
 
 ## Points ouverts
 

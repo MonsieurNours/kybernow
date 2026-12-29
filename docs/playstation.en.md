@@ -83,9 +83,9 @@ Every Link app has consoles: Mac, iPhone and iPad, Apple TV, Windows, Linux (des
 
 ## Upscaling
 
-The console sends 1080p at most (the PS5 Pro refuses 1440p and 4K). The app upscales the picture to the real pixels of the screen, or of the window (4K, 5K, 6K…), in three passes on the graphics chip: YCbCr → RGB at the received size, MetalFX “spatial” (AMD's FSR 1, frame by frame) to the shown size, then sharpening (FidelityFX RCAS, MIT licence) while copying into the screen's buffer. HDR included: in PQ, MetalFX works in perceptual mode; in linear light, in HDR mode. Consoles only: a computer already sends at the screen's size (`apps/macos/KyberKit/Upscaler.swift`).
+The console sends 1080p at most (the PS5 Pro refuses 1440p and 4K). The app upscales the picture to the real pixels of the screen, or of the window (4K, 5K, 6K…), then sharpens it, HDR included. It is the same upscaling as for computers: the rule, the passes, the costs and the measurements are in [agrandissement.en.md](agrandissement.en.md).
 
-Measured on 2026-11-03 on an M4 Max: MetalFX, 0.4 ms to 4K, 0.7 ms to 5K and 1 ms to 6K, in SDR as in HDR. The cost is measured during the game, over 120 frames: above a 2 ms median, upscaling turns off for that game, and the log says so. VideoToolbox super-resolution was ruled out: its “low latency” version refuses more than 1280 pixels per side, and the other only does ×4 (8K) and takes 413 ms per frame at 1080p.
+Up to 0.13.5, it turned itself off above 2 ms per picture, measured only once. In 5K and 6K it therefore turned off wrongly after two seconds, even on an M4 Max: the graphics chip slows down when it has little to do, and 2 ms say nothing about what it can sustain.
 
 ## Open points
 
