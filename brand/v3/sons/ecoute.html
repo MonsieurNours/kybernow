@@ -26,7 +26,7 @@ button:focus{outline:none}button:focus-visible{outline:2px solid var(--s);outlin
 section{padding:clamp(48px,6vw,90px) var(--b);border-top:1px solid var(--l1)}
 header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:20px 40px}header p{margin-top:12px;color:var(--g2);max-width:36em}
 .sons{display:grid;grid-template-columns:repeat(4,1fr);gap:0 30px;margin-top:30px}
-.sons button{display:block;width:100%;height:100%;padding:20px 0;border-top:1px solid var(--l1)}
+.sons button{display:block;width:100%;padding:20px 0;border-top:1px solid var(--l1)}
 .onde{display:block;width:102px;height:28px;fill:var(--br)}.sons button:hover .onde{fill:var(--s)}
 .onde.joue path{animation:passe var(--d) linear var(--r) both}@keyframes passe{0%{fill:var(--br)}1%,100%{fill:var(--s)}}
 .sons b{display:block;margin-top:12px}small{font-size:15px;color:var(--br);line-height:1.3;display:block}
@@ -37,7 +37,7 @@ header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between
 </style>
 </head>
 <body>
-<div class="tete"><h1>Sons</h1><p>Quatre familles pour les mêmes huit sons. Touchez un son pour l’écouter ; vous pouvez en prendre un ici et un autre là.</p></div>
+<div class="tete"><h1>Sons</h1><p>Quatre familles pour les mêmes huit sons. Touchez un son pour l’écouter ; vous pouvez en prendre un ici et un autre là.</p></div>
 <section id="geste"><header><div><h2>Avec l’image</h2><p>Le Passage part quand le bloc s’ouvre, le Retour quand il se referme.</p></div></header>
 <div class="scene"></div>
 <div class="cmd"><div class="choix" role="radiogroup" aria-label="Famille"></div><button class="bt pr" id="pass">Passage</button><button class="bt" id="back" disabled>Retour</button></div></section>
@@ -1199,9 +1199,9 @@ return { THUMBNAIL, homeAt, Block, textureNames, thumbnail, BlockEngine, BlockSc
 
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const FAMILLES={
- cristal:['Cristal','Du verre épais que l’on touche et que l’on frotte : clair, il résonne.'],
- platre:['Plâtre','Du plâtre que l’on pose et que l’on fait glisser, un souffle d’air : mat et chaud.'],
- atelier:['Atelier','Le contact est en plâtre ou en bois, la lumière en cristal, avec une pointe de laiton. C’est la famille que je vous conseille : elle ressemble au bloc, et chaque son se reconnaît.'],
+ cristal:['Cristal','Du verre épais que l’on touche et que l’on frotte : clair, il résonne.'],
+ platre:['Plâtre','Du plâtre que l’on pose et que l’on fait glisser, un souffle d’air : mat et chaud.'],
+ atelier:['Atelier','Le contact est en plâtre ou en bois, la lumière en cristal, avec une pointe de laiton. C’est la famille que je vous conseille : elle ressemble au bloc, et chaque son se reconnaît.'],
  synthese:['Synthèse','La première version, entièrement calculée, pour comparer.']};
 const onde=(f,s)=>`<svg class="onde" viewBox="0 0 102 28" aria-hidden="true" style="--d:${D.barre[s]*17}ms">${D.ondes[f][s].map((h,i)=>`<path style="--r:${D.barre[s]*i}ms" d="M${i*6+1} ${14-h}h2.5v${h*2}h-2.5z"/>`).join('')}</svg>`;
 
