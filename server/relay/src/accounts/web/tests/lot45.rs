@@ -68,7 +68,7 @@ fn ajouter_des_personnes_droits_echeance_et_retrait() {
     assert!(text.contains("Invitation envoyée aujourd’hui") && text.contains("lea@exemple.org"), "{text}");
     let mail = w.mail("lea@exemple.org");
     assert_eq!(mail.subject, "Ana vous ouvre PC du salon");
-    assert!(mail.text.contains("Ouvrir le bureau, Rejoindre vos partages, Administrer, jusqu’au 30/11/2026") && mail.text.contains("https://share.test/compte/invitations?lang=fr"));
+    assert!(mail.text.contains("Jusqu’au 30\u{A0}novembre 2026") && mail.text.contains("parce que ana@exemple.org a entré") && mail.text.contains("https://share.test/compte/invitations?lang=fr"), "{}", mail.text);
     // Rien n'est ouvert avant qu'elle accepte, dans son espace.
     assert_eq!(computers(&w, &lea), json!([]));
     let mut lea_b = w.browser_at("192.0.2.11");
@@ -92,8 +92,8 @@ fn ajouter_des_personnes_droits_echeance_et_retrait() {
     assert_eq!(access.body["rights"], json!(["session", "share"]));
     assert_eq!(w.outbox.count_to("ana@exemple.org"), before + 1);
     let notice = w.mail("ana@exemple.org");
-    assert_eq!(notice.subject, "Nouvel appareil sur PC du salon");
-    assert!(notice.text.contains("avec le compte KyberNow de Léa Martin") && notice.text.contains("/compte/ordinateur?id="));
+    assert_eq!(notice.subject, "Un nouvel appareil ouvre PC du salon");
+    assert!(notice.text.contains("la première fois que Léa Martin l’ouvre") && notice.text.contains("/compte/ordinateur?id="));
     api(&w, true, "/v1/access", Some(&lea), json!({ "station": st }));
     assert_eq!(w.outbox.count_to("ana@exemple.org"), before + 1, "une seule fois par appareil");
     // Léa voit « Ordinateurs » : celui d'Ana, ouvert pour elle ; ses droits, et l'avis pour Administrer.
@@ -200,7 +200,7 @@ fn organisation_membres_groupes_ordinateurs_et_journal() {
     let before = w.outbox.count_to("ana@exemple.org");
     assert_eq!(api(&w, true, "/v1/access", Some(&hugo), json!({ "station": st })).status, 200);
     assert_eq!(w.outbox.count_to("ana@exemple.org"), before + 1);
-    assert!(w.mail("ana@exemple.org").text.contains("avec le compte KyberNow de Hugo"));
+    assert!(w.mail("ana@exemple.org").text.contains("la première fois que Hugo l’ouvre"));
     let log = w.acc.db().org_log_of(org.id, 50).unwrap();
     let kinds: Vec<&str> = log.iter().map(|l| l.kind.as_str()).collect();
     for k in ["organisation_creee", "membre_ajoute", "membre_invite", "groupe_cree", "groupe_membre_ajoute", "station_rattachee", "droits_donnes", "acces", "nouvel_appareil"] {

@@ -288,7 +288,8 @@
       key: c.id,
       dot: wake === 'silent' ? 'alert' : wake === 'asked' ? 'waiting' : dot(c, retrying),
       state: wake === 'silent' ? w('rien') : wake === 'asked' ? w('etat') : stateOf(c, retrying),
-      system: c.info?.os || c.os,
+      // D'où il vient, quand un compte est connecté (« Compte », « Ouvert par Léa », « Appairé »).
+      system: [c.info?.os || c.os, c.origin].filter(Boolean).join(' · '),
       name: c.name,
       line: takingBack ?? (watching?.only ? '' : line),
       // Qui a envoyé la demande, puis quoi vérifier : les mots du cœur (`wake_note`), jamais « réveillé ».
@@ -369,9 +370,14 @@
     return { on, why: info.hdr.reason, toggle: () => invoke('save_settings', { id: c.id, settings: { ...$state.snapshot(c.settings), hdr: !on } }).catch(() => {}) }
   })
 
+  /** « Image : Auto » ou « Personnalisé » d'une console associée : ses réglages d'un geste. */
+  const pictureOf = $derived(selectedConsole && selectedConsole.accounts.length > 0 ? selectedConsole : null)
+
+  /** Les consoles du réseau pas encore associées. */
+  const unpaired = $derived(psFound.filter((f) => !consoles.some((c) => c.host_id === f.host_id)))
+
   const tiles = $derived.by((): Tile[] => {
     const here = consoleFacts?.key ?? friendFacts?.key ?? computerFacts?.key
-    const fresh = psFound.filter((f) => !consoles.some((c) => c.host_id === f.host_id))
     const mine = computers.filter((c) => (c.account?.owner.kind === 'organization' ? c.account.owner.id : 'home') === list)
     const all: Tile[] = mine.map((c) => ({
       id: c.id,
@@ -387,7 +393,7 @@
       for (const c of consoles) all.push({ id: c.id, name: c.name, state: c.waking ? t('ps.waking') : psStatusText(c), dot: c.status === 'on' || c.status === 'away' ? 'on' : c.status === 'searching' || c.waking ? 'waiting' : 'off', picture: null, tint: 'spectre', off: false, console: true, pick: () => onselect(c.id) })
       for (const f of friends) all.push({ id: f.id, name: t('lend.computer_of', { host: f.owner }), state: friendStateText(f.state) || f.computer, dot: f.state === 'free' ? 'on' : 'off', picture: null, tint: 'spectre', off: !canBorrow(f), pick: () => onselect(f.id) })
       for (const f of discovered) all.push({ id: `found-${f.id}`, name: f.name, state: h('nearby'), dot: 'waiting', picture: null, tint: 'spectre', off: true, pick: () => onadd(f) })
-      for (const f of fresh) all.push({ id: `found-${f.host_id}`, name: f.name, state: h('nearby'), dot: 'waiting', picture: null, tint: 'spectre', off: true, console: true, pick: () => onpair(f) })
+      for (const f of unpaired) all.push({ id: `found-${f.host_id}`, name: f.name, state: h('nearby'), dot: 'waiting', picture: null, tint: 'spectre', off: true, console: true, pick: () => onpair(f) })
     }
     return all.filter((x) => x.id !== here)
   })
@@ -453,7 +459,7 @@
 
 {#if facts}
   {#snippet under()}
-    {#if hdr}<p class="hdr"><Button size="small" aria-pressed={hdr.on} disabled={!!hdr.why} title={hdr.why ?? undefined} onclick={hdr.toggle}>{hdr.on ? t('hdr.on') : t('hdr.off')}</Button></p>{/if}
+    {#if hdr || pictureOf}<p class="hdr">{#if pictureOf}<Button size="small" icon="ecran" onclick={() => onconsolesettings(pictureOf.id)}>{tx('games', pictureOf.custom ? 'common.pictureCustom' : 'common.pictureAuto')}</Button>{/if}{#if hdr}<Button size="small" aria-pressed={hdr.on} disabled={!!hdr.why} title={hdr.why ?? undefined} onclick={hdr.toggle}>{hdr.on ? t('hdr.on') : t('hdr.off')}</Button>{/if}</p>{/if}
     {#if stationBand && selected}
       {#key selected.id}<StationBand computer={selected} />{/key}
     {:else if invite}
@@ -465,6 +471,7 @@
           { label: signInLabel ?? h('connectAccount'), run: onsignin, main: true, disabled: signingIn },
           invite === 'paired' ? { label: tx('link', 'start.common.later'), run: onpairedlater } : { label: tx('link', welcome?.card_final ? 'start.accountHint.dontShowAgain' : 'start.common.later'), run: onclosecard },
         ]}
+        link={invite === 'card' ? { label: tx('link', 'start.account.createAnAccount'), run: onsignup } : undefined}
       />
     {/if}
   {/snippet}
@@ -493,6 +500,7 @@
       <p>{tx('link', 'start.emptyHome.orWithoutAnAccount')}</p>
       <div>
         <Option icon="plus" title={h('add')} dot="waiting" text={discovered.length ? tx('link', 'start.emptyHome.isNearby', { n: discovered[0].name }) : tx('link', 'start.emptyHome.searchingThisNetwork')} onpick={() => onadd(discovered[0])} />
+        {#each unpaired as c (c.host_id)}<Option icon="pad" title={c.name} dot="waiting" text={h('nearby')} onpick={() => onpair(c)} />{/each}
         <Option icon="code" title={h('join')} text={tx('link', 'start.add.someoneIsSharingOrLending')} onpick={onjoin} />
       </div>
     </div>
@@ -555,6 +563,8 @@
     color: var(--kn-accent);
   }
   .hdr {
+    display: flex;
+    gap: 8px;
     margin-top: 12px;
   }
   .or {

@@ -157,6 +157,7 @@ export type Deck = {
   current: () => Panel | null
   notify: (n: NoticeFacts, after?: boolean) => void
   endNotice: () => void
+  pad: (k: PsBarNav['key']) => void
 }
 
 /** Ce que chaque session signale, même quand la page en sert une autre ou dort. */
@@ -222,8 +223,6 @@ export class Desk {
   private lends = new Map<string, LendPanel>()
   private routes = new Map<string, RouteView>()
   private consoles = new Map<string, { stats: PsStats; rates: number[] }>()
-  private slow = 0
-  private toldSlow = new Map<string, number>()
   private cutAt = 0
   private shareRelay: ReturnType<typeof relayPhase>
   private lendRelay: ReturnType<typeof relayPhase>
@@ -286,7 +285,7 @@ export class Desk {
         if (!mine(e.id)) return
         this.route = e.route
         // Le repli TCP ou un retour ne se dit pas ; passer par le relais, une fois.
-        if (e.route.via_relay && !before) this.deck.notify({ text: s('relayNotice.awayFromHomeThePicture'), icon: 'globe' }, true)
+        if (e.route.via_relay && !before) void invoke('bar_tell', { id: e.id, kind: 'relay', text: '' })
       }),
       listen<ShareStateEvent>('share-state', (e) => {
         this.shares.set(e.id, e.share)
@@ -312,7 +311,7 @@ export class Desk {
         this.consoles.set(x.id, { stats: x, rates })
         if (mine(x.id)) ((this.consoleStats = x), (this.consoleSeconds = rates))
       }),
-      listen<PsBarNav>('ps-bar-nav', (n) => void (mine(n.id) && this.pad(n.key))),
+      listen<PsBarNav>('ps-bar-nav', (n) => void (mine(n.id) && this.deck.pad(n.key))),
       listen<string>('lang', (l) => {
         setLang(l)
         void load(['session', 'settings'], l === 'en' ? 'en' : 'fr')
@@ -415,20 +414,15 @@ export class Desk {
     this.seconds = entry.seconds
     this.multi = x.screens > 1
     this.now = Date.now()
-    this.watchNetwork(x)
+    this.weak = !!x.slow
   }
 
-  /** Le débit tombe sous les deux tiers de celui voulu pendant trois secondes : on le dit, une fois toutes les dix minutes. */
-  private watchNetwork(x: SessionStats) {
-    const goal = this.info?.plan.plan.mbps ?? 0
-    const now = x.target?.mbps ?? goal
-    this.slow = this.host && goal > 0 && now < (goal * 2) / 3 ? this.slow + 1 : 0
-    this.weak = this.slow >= 3
-    if (this.slow !== 3 || Date.now() - (this.toldSlow.get(x.id) ?? 0) < 600_000) return
-    this.toldSlow.set(x.id, Date.now())
+  /** « Le réseau ralentit » : l'app l'a vu (`notice::Slow`), `text` porte le débit voulu et celui d'à présent. */
+  private slows(text: string) {
+    const [n, m] = text.split(' ')
     this.deck.notify({
       title: s('weakNetwork.theNetworkIsSlowingDown'),
-      text: s('weakNetwork.theBitrateWentFromTo', { n: goal, m: Math.round(now) }),
+      text: s('weakNetwork.theBitrateWentFromTo', { n, m }),
       icon: 'stats',
       tone: 'averti',
       ms: 14000,
@@ -476,7 +470,11 @@ export class Desk {
         title: s('connectionLost.theConnectionDropped'),
         text: s('connectionLost.yourComputerKeepsRunningThe'),
         state: s('connectionLost.reconnecting'),
-        buttons: [{ label: this.guest ? s('leave.leave') : s('common.disconnect'), run: () => this.ask({ do: 'leave' }) }],
+        buttons: [
+          { label: this.guest ? s('leave.leave') : s('common.disconnect'), run: () => this.ask({ do: 'leave' }) },
+          // L'essai suivant n'attend pas : une connexion neuve. Un invité et un ami reviennent par leur code.
+          ...(this.host ? [{ label: s('connectionLost.tryAgain'), primary: true, run: () => void this.command('again') }] : []),
+        ],
       }
     } else if (e.phase === 'first_images' || e.phase === 'preparing') this.dim = this.deck.isOpen()
     else if (e.phase === 'streaming') this.settled()
@@ -487,7 +485,7 @@ export class Desk {
     this.cut = false
     this.card = null
     this.dim = this.restarting = false
-    if (was && tell) this.deck.notify({ text: s('connectionLost.youreBackAfterAS', { n: Math.max(1, Math.round((Date.now() - this.cutAt) / 1000)) }), icon: 'ok' })
+    if (was && tell) void invoke('bar_tell', { id: this.id, kind: 'back', text: String(Math.max(1, Math.round((Date.now() - this.cutAt) / 1000))) })
   }
 
   // ── Les avis ──────────────────────────────────────────────────────────────
@@ -511,9 +509,12 @@ export class Desk {
         ],
       })
     if (kind === 'arrival') return this.deck.notify({ text: s(this.handle ? 'arrival.theMenuIsInThis' : 'arrival.theMenuIsAtThe'), ms: 5000 })
-    if (kind === 'reminder') {
+    if (kind === 'slow') return this.slows(text)
+    if (kind === 'relay') return this.deck.notify({ text: s('relayNotice.awayFromHomeThePicture'), icon: 'globe' }, true)
+    if (kind === 'back') return this.deck.notify({ text: s('connectionLost.youreBackAfterAS', { n: text }), icon: 'ok' })
+    if (kind === 'reminder' || kind === 'reminder_pad') {
       // Une manette branchée : ses quatre touches, dessinées ; sinon le raccourci de la liste.
-      const pads = this.info?.pads.length ? ['L1', 'R1', 'Start', 'Select'] : undefined
+      const pads = kind === 'reminder_pad' ? ['L1', 'R1', 'Start', 'Select'] : undefined
       return this.deck.notify({ text: pads ? s(this.handle ? 'arrival.menuAndShortcuts' : 'arrival.barAndShortcuts') : text, icon: pads ? 'pad' : 'clavier', pads, ms: 5000, low: !pads })
     }
     if (kind === 'share' || kind === 'lend') return this.asked(kind, text, live)
@@ -904,16 +905,6 @@ export class Desk {
     if (!v) return
     this.consoleSettings = { ...v, settings: { ...v.settings, ...change } }
     void invoke('ps_save_settings', { id: v.id, settings: this.consoleSettings.settings }).catch(this.fail)
-  }
-
-  /** La manette pilote la barre : la croix se déplace, Croix choisit, Rond remonte d'un niveau. */
-  private pad(key: PsBarNav['key']) {
-    const at = document.activeElement as HTMLElement | null
-    const send = (k: string) => (at && at !== document.body ? at : document.querySelector<HTMLElement>('.ks-barre button'))?.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }))
-    if (key === 'accept') at?.click()
-    else if (key === 'back') send('Escape')
-    else if (!at || at === document.body) document.querySelector<HTMLElement>('.ks-barre button:not([aria-disabled=true])')?.focus()
-    else send({ left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown' }[key])
   }
 
   // ── Les demandes ──────────────────────────────────────────────────────────

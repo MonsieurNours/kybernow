@@ -31,6 +31,8 @@
     "lend_password": "Entrez votre mot de passe pour emprunter."
   },
   "notify": {
+    "cut_title": "La connexion à {name} est coupée",
+    "cut_body": "Votre ordinateur continue de tourner. L'app se reconnecte.",
     "update_title": "KyberNow Link {version} est prête",
     "update_body": "Elle s'installe en un clic depuis l'app.",
     "stopped_title": "La session sur {name} s'est arrêtée",

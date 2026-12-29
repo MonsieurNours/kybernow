@@ -59,6 +59,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/computer/screen/restore", post(restore_screens))
         .route("/api/computer/sound", put(put_sound))
         .route("/api/computer/awake", put(put_awake))
+        .route("/api/computer/idle", put(put_idle))
         .route("/api/computer/startup", put(put_startup))
         .route("/api/computer/wake/others", put(put_wake_others))
         .route("/api/computer/wake/by", put(put_wake_by))
@@ -206,6 +207,7 @@ async fn overview(State(s): State<AppState>, Extension(me): Extension<Caller>, v
         "wake": crate::wake::cards(),
         "waking": wake_others::view(&s),
         "awake": awake_view(&s),
+        "idle": idle_view(&s),
         "startup": startup_view(&s).await,
         "titles": titles::settings(&s),
         "share": { "enabled": share_api::enabled(&s), "open": s.share.is_open() },
@@ -359,6 +361,29 @@ async fn put_awake(State(s): State<AppState>, Extension(me): Extension<Caller>, 
     s.update_settings(|st| st.power.stay_awake = b.session).map_err(invalid)?;
     changed(&s, &me, "awake");
     Ok(Json(json!({ "awake": awake_view(&s) })))
+}
+
+fn idle_view(s: &AppState) -> Value {
+    json!({ "minutes": crate::idle::minutes(s), "choices": crate::idle::CHOICES })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct IdleBody {
+    /// « Sessions inactives » : 0 (jamais), 15, 30 ou 60 minutes.
+    minutes: u32,
+}
+
+/// `PUT /api/computer/idle` : vaut au signe de vie suivant, session en cours
+/// comprise ; une durée raccourcie laisse toujours les deux minutes de l'avis.
+async fn put_idle(State(s): State<AppState>, Extension(me): Extension<Caller>, bytes: axum::body::Bytes) -> Answer {
+    let b: IdleBody = body(&bytes)?;
+    if !crate::idle::CHOICES.contains(&b.minutes) {
+        return Err(Refusal::new(StatusCode::BAD_REQUEST, "bad_request", Msg::new("rights.badBody")));
+    }
+    s.update_settings(|st| st.idle.minutes = b.minutes).map_err(invalid)?;
+    changed(&s, &me, "idle");
+    Ok(Json(json!({ "idle": idle_view(&s) })))
 }
 
 /// Le vrai réglage du système ; `null` s'il ne se lit pas : rien à montrer.
