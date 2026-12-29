@@ -71,3 +71,6 @@ input[type=checkbox]{margin:3px 3px 3px 4px}
 
 /* Où regarder, sous l'empreinte de cet appareil : à côté de la vignette, plus haute, rien ne descend. */
 .q-comp .q-vois{margin:10px 0 -28px}
+/* « Ajouter » : plus d'ordinateurs que l'écran n'en montre, la liste défile entre le titre et le pied */
+.q-col.v-a1>.q-corps{flex:0 1 auto;min-height:0;overflow-y:auto;scrollbar-width:none;margin:18px -8px -6px;padding:6px 8px}
+.t-ui .q-col.v-a1>.q-corps{margin-top:28px}

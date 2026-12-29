@@ -60,7 +60,7 @@ fn first(s: Step, f: &Facts) -> String {
         Step::Phone => "retourwifi".into(),
         Step::Computer if f.network.is_none() => "reseau".into(),
         Step::Computer if f.near.is_empty() => "finir".into(),
-        Step::Computer => "o-0".into(),
+        Step::Computer => vue::near_id(0, &f.near[0]),
         Step::Compare => "annule".into(),
         Step::Empty => "ajoute".into(),
         Step::Controller | Step::Cable => "suite".into(),

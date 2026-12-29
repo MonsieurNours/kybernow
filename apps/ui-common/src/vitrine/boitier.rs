@@ -10,7 +10,7 @@ use crate::vues::manette::Pad;
 
 fn facts() -> Facts {
     let w = |n: &str, bars, locked| Wifi { name: n.into(), bars, locked };
-    let c = |n: &str, os: &str, tint| Near { name: n.into(), os: os.into(), tint };
+    let c = |n: &str, os: &str, tint| Near { name: n.into(), os: os.into(), tint, ..Near::default() };
     Facts {
         name: tr("Salon", "Living room").into(),
         version: "0.90".into(),

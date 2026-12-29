@@ -63,6 +63,8 @@ pub struct Wifi {
 /// Un ordinateur trouvé.
 #[derive(Clone, Debug, Default)]
 pub struct Near {
+    /// Ce qui le désigne quand la liste change ; vide : son rang.
+    pub key: String,
     pub name: String,
     pub os: String,
     pub tint: Tint,
@@ -329,11 +331,16 @@ fn place(f: &Facts) -> Html {
     )
 }
 
+/// Le bouton d'un ordinateur trouvé : il vise l'ordinateur lu, pas son rang.
+pub fn near_id(i: usize, c: &Near) -> String {
+    if c.key.is_empty() { format!("o-{i}") } else { format!("o-{}", c.key) }
+}
+
 fn computer(f: &Facts) -> Html {
     if f.network.is_none() {
         return html!("{}<div class=\"lo-ac\">{}{}</div>", title(t("computer.noComputerFound"), t("computer.withoutANetworkTheBox")), plain("reseau", "pr", t("computer.backToTheNetwork")), plain("finir", "", t("computer.finishWithoutAComputer")));
     }
-    let l: Vec<Html> = f.near.iter().enumerate().map(|(i, c)| it(&format!("o-{i}"), "sp-l", html!("{}<span><b>{}</b><small>{}</small></span><em class=\"sp-v\">{}</em>", petit(c.tint, true), c.name, c.os, t("computer.add")))).collect();
+    let l: Vec<Html> = f.near.iter().enumerate().map(|(i, c)| it(&near_id(i, c), "sp-l", html!("{}<span><b>{}</b><small>{}</small></span><em class=\"sp-v\">{}</em>", petit(c.tint, true), c.name, c.os, t("computer.add")))).collect();
     html!(
         "{}<div class=\"lo-or\"><section><h2>{}</h2><div class=\"lo-li\">{}</div><div class=\"lo-ac\">{}{}</div></section>{}</div>",
         title(t("computer.addYourComputer"), t("computer.kybernowStationMustBeInstalled")),

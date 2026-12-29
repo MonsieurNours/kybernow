@@ -182,7 +182,7 @@ fn share_avail(info: &Info) -> ShareAvail {
 /// d'avant la 0.5.0 n'en dit rien (sa version est celle d'Admin).
 fn station_live(info: &Info) -> StationLive {
     match &info.station {
-        Some(s) => station_live_of(s),
+        Some(s) => StationLive { no_restart: !info.can_restart(), ..station_live_of(s) },
         None => StationLive { version: info.admin_version.clone().unwrap_or_default(), ..Default::default() },
     }
 }
@@ -198,6 +198,7 @@ pub fn station_live_of(s: &StationInfo) -> StationLive {
         requires_setup: s.update.requires_setup,
         installing: s.update.installing,
         restarting: s.restarting,
+        no_restart: false,
     }
 }
 
@@ -1003,6 +1004,7 @@ pub fn lend_view(v: &lend::LendView) -> LendHostView {
     let steam = |s: lend::LendSteam| if s == lend::LendSteam::Host { LendSteam::Host } else { LendSteam::Friend };
     LendHostView {
         enabled: v.enabled,
+        proposed: Some(v.proposed_duration.0),
         state: match v.state {
             lend::LendHostState::Free => LendHostState::Free,
             lend::LendHostState::Preparing => LendHostState::Preparing,
