@@ -286,7 +286,7 @@
     if (column && Math.abs(t1 - t) > 1) moved.top = [`${t}px`, `${t1}px`]
     if (Object.keys(moved).length) pan.animate(moved, { duration: 260, easing: 'cubic-bezier(.2,.9,.1,1)' })
   }
-  const first = (x: HTMLElement) => x.querySelector<HTMLElement>('.ks-corps [aria-checked=true],.ks-corps button:not([disabled]),.ks-corps input')?.focus({ preventScroll: true })
+  const first = (x: HTMLElement) => (x.querySelector<HTMLElement>('.ks-corps [role=radio][aria-checked=true]') ?? x.querySelector<HTMLElement>('.ks-corps button:not([disabled]),.ks-corps input'))?.focus({ preventScroll: true })
 
   function leavePanel() {
     const p = panel
