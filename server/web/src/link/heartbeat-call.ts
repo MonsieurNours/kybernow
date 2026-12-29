@@ -31,6 +31,17 @@ export interface HeartbeatResult {
   data: any
 }
 
+/** Sessions inactives : la dernière action (`performance.now()` de qui envoie), et l'avis à l'écran. */
+export interface IdleSince {
+  since: number
+  shown: number | null
+}
+
+/** Le corps, avec la durée d'inactivité au moment où il part. Sans elle, la Station ne ferme jamais la session. */
+export function withIdle(body: unknown, idle: IdleSince | null, now = performance.now()): unknown {
+  return idle ? { ...(body as object), idle: { ms: Math.max(0, Math.round(now - idle.since)), shown: idle.shown } } : body
+}
+
 /** `origin` : celle de la page. Un Worker intégré (URL `blob:`) ne sait pas
  * résoudre une adresse relative : il lui faut l'adresse complète. `timeout` (ms) : au-delà, le signal est
  * abandonné (WEB-11 : derrière un relais lent, les signaux ne s'empilent plus). */

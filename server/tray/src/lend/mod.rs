@@ -14,7 +14,6 @@
 //! d'Admin, l'enchaînement des phases, les textes, le cache et le tri des
 //! touches des crochets.
 
-pub mod host;
 pub mod store;
 
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
@@ -476,6 +475,7 @@ pub fn end_text(lang: Lang, reason: &str, host: &str) -> String {
         "taken_back" => "lend.end.takenBack",
         "time_up" => "lend.end.timeUp",
         "slot_end" => "lend.end.slotEnd",
+        "idle" => "lend.end.idle",
         _ => "lend.end.stopped",
     };
     tr(lang, key, &[("host", &host)])

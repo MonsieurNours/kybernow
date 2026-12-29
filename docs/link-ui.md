@@ -1391,6 +1391,26 @@ Le texte d'un refus de l'ordinateur se choisit d'après la raison que donne son 
 
 **Le micro** a sa section (« Micro ») : son entrée « Micro » vient juste avant « Caméra » (barre, menu de l'icône, tuile des menus en tuiles), avec son signe à lui (voir le voyant ci-dessus), son raccourci (V) et ses refus.
 
+## Sessions inactives
+
+Règle, échange et état des apps : [sessions-inactives.md](sessions-inactives.md). Les textes viennent du cœur (`idle`) ; le client web a les mêmes.
+
+| Élément | Français | English |
+|---|---|---|
+| Avis, au centre de l'image, barre et menus fermés | « Vous êtes toujours là ? » | “Are you still there?” |
+| Session de l'hôte | « Rien n'a bougé depuis 28 minutes. Sans réponse, la session se ferme ; vos fenêtres restent ouvertes. » | “Nothing has moved for 28 minutes. With no answer, the session closes; your windows stay open.” |
+| Invité ; qui regarde | « … Sans réponse, vous quittez le partage. » ; « … vous arrêtez de regarder. » | “… With no answer, you leave the share.”; “… you stop watching.” |
+| Emprunteur | « … Sans réponse, l'ordinateur est rendu à {hôte}. » | “… With no answer, the computer goes back to {host}.” |
+| Une vidéo s'enregistre, sans décompte | « … La session reste ouverte tant que l'ordinateur enregistre, et se fermera ensuite. » | “… The session stays open while the computer is recording, and closes afterwards.” |
+| Session pas à l'écran : titre de l'onglet, notification, avis au-dessus d'une autre session | « {ordinateur} : vous êtes toujours là ? » ; même texte, même bouton | “{computer}: are you still there?”; same text, same button |
+| Bouton ; temps restant, chaque seconde | « Rester » ; « Il reste 1:45 » | “Stay”; “1:45 left” |
+| Carte de fin | « Session fermée après 30 minutes sans activité. » ; « Vous avez quitté le partage après 30 minutes sans activité. » ; « L'ordinateur a été rendu à {hôte} après 30 minutes sans activité. » | “Session closed after 30 minutes without activity.”; “You left the share after 30 minutes without activity.”; “The computer went back to {host} after 30 minutes without activity.” |
+| Bouton de la carte | « Revenir » ; emprunteur : « Fermer » ; invité du client web : « Rejoindre » | “Come back”; borrower: “Close”; web client guest: “Join” |
+
+- L'avis s'enlève à la première vraie action, qui va aussi à l'ordinateur ; « Rester » a le focus sur une télé.
+- Un lecteur d'écran lit l'avis une fois, pas le décompte.
+- La fin n'est pas une erreur : pas de rouge, pas de « Se reconnecter ».
+
 ## Jeux et apps à l'accueil
 
 Contrat : [titres.md](titres.md). Textes : `titles` des catalogues `ecrans/link` et `ecrans/settings`, états dans le catalogue du cœur (`titles.*`).

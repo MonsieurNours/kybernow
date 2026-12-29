@@ -1,0 +1,34 @@
+[package]
+name = "station-view"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Ce que l'icône de KyberNow Station montre : état, panneau, menu, avis, commandes. Commun à Windows, au Mac et à Linux"
+license = "AGPL-3.0-or-later"
+authors = ["Les Lignes Claires"]
+publish = false
+
+[lib]
+# rlib : l'icône de Windows et de Linux (server/tray) ; staticlib : celle du Mac
+# (server/macos/menubar), par les fonctions C de src/ffi.rs.
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+qrcodegen = "1.8"
+serde_json = "1.0.154"
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Globalization"] }
+
+[features]
+# Les écrans des maquettes, pour le banc (tests/maquettes) : jamais livrée.
+vitrine = []
+
+[[example]]
+name = "vitrine"
+required-features = ["vitrine"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
