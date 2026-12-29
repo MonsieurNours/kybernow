@@ -33,10 +33,7 @@ pub fn run(keep_settings: bool) -> Result<()> {
         let _ = std::process::Command::new(&agent).arg("recover").output();
         let _ = std::process::Command::new(&agent).args(["audio", "restore"]).output();
     }
-    for label in super::LABELS {
-        let _ = std::fs::remove_file(super::plist_path(label));
-    }
-    log("services retirés");
+    log("services arrêtés");
 
     // 2. En administrateur : sortie son, pare-feu, l'app.
     let mut script = String::new();
@@ -49,7 +46,19 @@ pub fn run(keep_settings: bool) -> Result<()> {
     if app.exists() {
         script.push_str(&format!("rm -rf {}\necho 'app retirée'\n", quote_path(&app)));
     }
-    let out = root::run(&script, &t("mac.uninstall.passwordPrompt", &[]))?;
+    let out = match root::run(&script, &t("mac.uninstall.passwordPrompt", &[])) {
+        Ok(out) => out,
+        // Mot de passe annulé : rien n'est retiré, la Station repart.
+        Err(e) => {
+            log(&format!("arrêtée : {e:#}"));
+            super::start_again();
+            return Err(e);
+        }
+    };
+    for label in super::LABELS {
+        let _ = std::fs::remove_file(super::plist_path(label));
+    }
+    log("services retirés");
     log(&out.replace(['\n', '\r'], ", "));
 
     // 3. Autorisations données à l'app (sans effet si déjà oubliées).

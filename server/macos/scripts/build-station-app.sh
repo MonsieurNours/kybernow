@@ -131,11 +131,7 @@ step "Fenêtres (installation, mise à jour, désinstallation, autorisations)"
 UI="$ROOT/server/installer/target/release/kybernow-ui"
 
 step "Icône de l'app"
-ICNS="$WORK/AppIcon.icns"
-SVG="$ROOT/brand/v2/app-icon/kybernow-station-1024.svg"
-if [ ! -f "$ICNS" ] || [ "$SVG" -nt "$ICNS" ]; then
-    swift "$HERE/svg-to-icns.swift" "$SVG" "$ICNS"
-fi
+ICNS="$ROOT/brand/v3/produits/icones-app/mac/station.icns"
 
 # Info.plist d'un paquet : exécutable, identifiant, nom, puis lignes en plus.
 info_plist() {
