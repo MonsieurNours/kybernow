@@ -5465,8 +5465,6 @@ impl Worker {
         match (answer.state, self.prepared.clone()) {
             (ResizeState::Changed, Some(mut p)) => {
                 p.applied = answer.applied.or(Some(mode));
-                // Kyber relit la taille de l'écran un instant après.
-                self.size_awaited = p.applied.map(|m| (m.width, m.height));
                 self.adapted(mode, None, Ok(p));
             }
             (ResizeState::Rebuild, Some(mut p)) => {
@@ -5638,6 +5636,10 @@ impl Worker {
                 self.requested = mode;
                 if !screens_changed {
                     self.single_mode = mode;
+                    // Kyber annonce l'écran un instant après. Refait, il est
+                    // d'abord absent de sa liste : l'image repartirait sur
+                    // l'écran de l'ordinateur, refusé, et la session finirait.
+                    self.size_awaited = p.applied.filter(|_| p.virtual_display).map(|m| (m.width, m.height));
                 }
                 self.apply_prepared(p);
                 if screens_changed {
@@ -5727,7 +5729,8 @@ impl Worker {
     fn refresh_restore_offer(&mut self) {
         let offer = match (self.params.settings.profile, self.prepared.as_ref().and_then(|p| p.applied)) {
             (Some(crate::profile::Profile::Bureau), Some(m))
-                if self.virtual_display() && (m.width, m.height) != self.host_size && self.host_size != (0, 0) =>
+                // La fenêtre vient de changer l'écran : Kyber va l'annoncer.
+                if self.size_awaited.is_none() && self.virtual_display() && (m.width, m.height) != self.host_size && self.host_size != (0, 0) =>
             {
                 Some(m)
             }
@@ -5924,8 +5927,7 @@ impl Worker {
             }
             return;
         }
-        // Écran changé en direct : Kyber doit l'annoncer à sa nouvelle taille,
-        // sinon l'image repartirait à l'ancienne.
+        // Écran changé ou refait : Kyber doit l'annoncer à sa nouvelle taille.
         if let Some((w, h)) = self.size_awaited {
             let seen = self.displays.iter().any(|d| (d.width.unsigned_abs(), d.height.unsigned_abs()) == (w, h));
             if !seen && !deadline_passed {
@@ -7591,6 +7593,10 @@ mod tests {
         assert!(w.adapting && w.follow_back, "l'écran d'avant est redemandé");
         w.adapted(w.single_mode, None, Ok(prepared(None)));
         assert!(!w.adapting && !w.follow_back);
+        // Kyber n'annonce encore que l'écran de l'ordinateur : l'image attend le bon.
+        w.displays = vec![display(1, 0, 0, 1024, 768)];
+        w.choose_display(false);
+        assert!(w.size_awaited.is_some() && w.streaming.is_none());
         assert_eq!(rec.follow.lock().unwrap().len(), 1);
         assert!(rec.notices.lock().unwrap().is_empty());
     }

@@ -338,6 +338,21 @@ fn shift_to_origin(places: impl Iterator<Item = (i32, i32)>) -> (i32, i32) {
     if min_x == i32::MAX { (0, 0) } else { (-min_x, -min_y) }
 }
 
+/// La disposition d'une session est tenue ce temps après un changement de taille.
+const HOLD: Duration = Duration::from_secs(4);
+
+/// Le bureau a-t-il défait `layout` : un écran de l'ordinateur rallumé, ou
+/// l'échelle d'un écran virtuel perdue ?
+fn undone(layout: &Layout, connectors: &[Option<String>], mons: &[Mon]) -> bool {
+    let lit = !layout.keep_others && mons.iter().any(|m| !m.virt && m.enabled);
+    lit || layout.screens.iter().any(|ls| {
+        let connector = connectors[ls.slot].as_deref();
+        mons.iter().any(|m| {
+            Some(m.connector.as_str()) == connector && (m.scale - nearest_scale(&m.scales, if ls.hidpi { 2.0 } else { 1.0 })).abs() > 0.01
+        })
+    })
+}
+
 /// Chaque écran virtuel de `layout` a-t-il la taille demandée ? GNOME la
 /// change quand la capture de Kyber la redemande.
 fn at_their_size(layout: &Layout, connectors: &[Option<String>], virtuals: &[&Mon]) -> bool {
@@ -487,12 +502,29 @@ impl Agent {
         let shared = Arc::clone(&self.shared);
         std::thread::spawn(move || {
             let mut tries = LayoutTries::default();
+            // Après un changement de taille : la disposition à tenir, et jusqu'à quand.
+            let mut held: Option<(Layout, u64, Instant)> = None;
+            let mut hurry = false;
             loop {
-                std::thread::sleep(Duration::from_millis(250));
+                std::thread::sleep(Duration::from_millis(if hurry || held.is_some() { 40 } else { 250 }));
                 let (pending, generation) = {
                     let sh = shared.lock().unwrap();
                     (sh.pending.clone(), sh.generation)
                 };
+                hurry = pending.as_ref().is_some_and(|l| l.sized);
+                // GNOME remet sa disposition quand un écran virtuel change de
+                // taille, parfois après la nôtre : échelle perdue, écran de
+                // l'ordinateur rallumé. La nôtre revient aussitôt.
+                if held.as_ref().is_some_and(|(_, g, until)| *g != generation || Instant::now() > *until) {
+                    held = None;
+                }
+                if pending.is_none()
+                    && let Some((layout, ..)) = &held
+                    && desk.monitors().is_ok_and(|mons| undone(layout, &shared.lock().unwrap().connectors, &mons))
+                    && let Err(e) = apply_layout(desk.as_ref(), &shared, layout)
+                {
+                    log(&format!("disposition remise après un changement de taille : {e}"));
+                }
                 let Some(layout) = pending else { continue };
                 if !tries.due(generation, Instant::now()) {
                     continue;
@@ -503,6 +535,9 @@ impl Agent {
                         let mut sh = shared.lock().unwrap();
                         if sh.generation == generation {
                             sh.pending = None;
+                            if layout.sized {
+                                held = Some((layout, generation, Instant::now() + HOLD));
+                            }
                         }
                     }
                     Ok(false) => {}
@@ -1050,7 +1085,20 @@ mod signal_tests {
 
 #[cfg(test)]
 mod tests {
-    use super::{Layout, LayoutScreen, Mon, at_their_size, shift_to_origin};
+    use super::{Layout, LayoutScreen, Mon, at_their_size, shift_to_origin, undone};
+
+    #[test]
+    fn un_bureau_qui_defait_la_disposition_se_voit() {
+        let mon = |connector: &str, virt, enabled, scale| Mon { connector: connector.into(), width: 1600, height: 1000, enabled, virt, scale, scales: vec![1.0, 2.0], ..Mon::default() };
+        let screen = LayoutScreen { slot: 0, width: 1600, height: 1000, x: 0, y: 0, hidpi: true };
+        let layout = Layout { screens: vec![screen], keep_others: false, sized: true };
+        let connectors = vec![Some("Meta-0".to_string())];
+        assert!(!undone(&layout, &connectors, &[mon("Meta-0", true, true, 2.0), mon("HDMI-1", false, false, 1.0)]));
+        assert!(undone(&layout, &connectors, &[mon("Meta-0", true, true, 1.0)]), "échelle perdue");
+        assert!(undone(&layout, &connectors, &[mon("Meta-0", true, true, 2.0), mon("HDMI-1", false, true, 1.0)]), "écran rallumé");
+        let lent = Layout { keep_others: true, ..layout };
+        assert!(!undone(&lent, &connectors, &[mon("Meta-0", true, true, 2.0), mon("HDMI-1", false, true, 1.0)]));
+    }
 
     #[test]
     fn la_disposition_attend_la_nouvelle_taille() {

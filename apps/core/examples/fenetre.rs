@@ -8,7 +8,7 @@
 //!
 //! `dossier` (ou `-`) reçoit chaque flux (`flux-1.h265`…), à lire avec
 //! `ffprobe` : la taille encodée, pas celle annoncée. `jeu` à la place d'une
-//! taille : la réponse à la prochaine question est « Adapter ».
+//! taille : la réponse à la prochaine question est « Adapter » ; `pause` : 10 s.
 
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -20,6 +20,7 @@ use kybernow_core::input::{Clock, InputPipeline, InputPlatform, MonotonicClock, 
 use kybernow_core::latency::now_micros;
 use kybernow_core::media::{Packet, PacketHandler};
 use kybernow_core::profile::{Capabilities, Codec, Profile, StreamSettings};
+use kyvlcplayer::WindowHandle;
 use kybernow_core::session::{FollowNotice, Notice, Platform, Recovery, Route, Session, SessionParams, SessionRole, Status};
 
 #[derive(Default)]
@@ -53,7 +54,16 @@ impl InputPlatform for Inputs {}
 
 impl PacketHandler for Video {
     fn packet(&self, packet: Packet<'_>) {
-        let Packet::Media { is_config, is_key, pts, data, .. } = packet else { return };
+        let Packet::Media { is_config, is_key, pts, data, .. } = packet else {
+            // Une vraie app attend alors une image clé : le fichier, lui, garde le trou.
+            if matches!(packet, Packet::Hole { .. }) {
+                self.0.say("perte dans le flux".into());
+                if let Some(s) = self.0.session.lock().unwrap().upgrade() {
+                    s.request_keyframe();
+                }
+            }
+            return;
+        };
         if let Some(f) = self.0.file.lock().unwrap().as_mut() {
             let _ = f.write_all(data);
         }
@@ -73,8 +83,15 @@ impl PacketHandler for Video {
 }
 
 impl Platform for Shared {
-    fn window_handle(&self) -> kyvlcplayer::WindowHandle {
-        unreachable!("pas de lecteur VLC")
+    fn window_handle(&self) -> WindowHandle {
+        // Les paquets viennent ici : Kyber ne crée pas de lecteur VLC.
+        #[cfg(target_os = "macos")]
+        let handle = WindowHandle::AppKit(0);
+        #[cfg(target_os = "windows")]
+        let handle = WindowHandle::Win32(0);
+        #[cfg(target_os = "linux")]
+        let handle = WindowHandle::Xlib(0);
+        handle
     }
     fn video_handler(&self) -> Arc<dyn PacketHandler> {
         let n = self.0.streams.fetch_add(1, Ordering::Relaxed) + 1;
@@ -187,6 +204,10 @@ fn main() {
     for step in &args[6..] {
         if step == "jeu" {
             app.accept.store(true, Ordering::Relaxed);
+            continue;
+        }
+        if step == "pause" {
+            std::thread::sleep(Duration::from_secs(10));
             continue;
         }
         let Some((w, h)) = size(step) else { continue };

@@ -553,6 +553,9 @@ const DISPLAY_HDR_CACHE: Duration = Duration::from_secs(30);
 const PHYSICAL_DEBOUNCE: Duration = Duration::from_secs(2);
 /// Au plus un nouvel isolement dans cet intervalle (Windows qui insiste).
 const REISOLATE_COOLDOWN: Duration = Duration::from_secs(10);
+/// L'écran vient de suivre la fenêtre : le bureau se remet en place (GNOME
+/// change la taille avec l'image, un instant après la demande), la veille attend.
+const RESIZE_GRACE: Duration = Duration::from_secs(4);
 /// Politique `restore` : au plus une remise du mode dans cet intervalle.
 const MODE_FIX_INTERVAL: Duration = Duration::from_secs(5);
 /// Un jeu qui remet sa définition après chaque remise : au bout de trois
@@ -747,6 +750,8 @@ struct Session {
     observed: Option<Observed>,
     /// Écrans physiques vus allumés depuis cet instant.
     others_since: Option<Instant>,
+    /// Dernier changement de taille demandé par la fenêtre de l'app.
+    resized_at: Option<Instant>,
     last_reisolate: Option<Instant>,
     /// Politique donnée par l'app (sinon, celle des réglages).
     policy: Option<ModePolicy>,
@@ -2061,6 +2066,7 @@ impl Manager {
             applied,
             observed: None,
             others_since: None,
+            resized_at: None,
             last_reisolate: None,
             policy: policy.and_then(PolicyChoice::policy),
             last_mode_fix: None,
@@ -2198,6 +2204,7 @@ impl Manager {
         }
         s.observed = None;
         s.others_since = None;
+        s.resized_at = Some(Instant::now());
         s.last_seen = Instant::now();
     }
 
@@ -2330,6 +2337,10 @@ impl Manager {
                 s.others_since = None;
                 return;
             };
+
+            if s.resized_at.is_some_and(|t| now.saturating_duration_since(t) < RESIZE_GRACE) {
+                return;
+            }
 
             // Écran physique rallumé pendant la session.
             if o.others > 0 && !s.reisolate_gave_up && !s.keep_others {
@@ -3481,6 +3492,17 @@ mod tests {
         m.watch_tick(Instant::now());
         m.watch_tick(Instant::now() + Duration::from_secs(60));
         assert_eq!(sim.screen.lock().unwrap().mode_fixes, fixes);
+        // GNOME rend encore l'ancienne taille et rallume un écran : la veille attend.
+        assert_eq!(m.resize("mac", Mode { width: 1600, ..FENETRE }).unwrap(), Some(Resize::Changed(Mode { width: 1600, ..FENETRE })));
+        let (fixes, built) = (sim.screen.lock().unwrap().mode_fixes, sim.screen.lock().unwrap().isolations);
+        sim.screen.lock().unwrap().mode = Some(FENETRE);
+        sim.screen.lock().unwrap().others = 1;
+        m.watch_tick(Instant::now());
+        m.watch_tick(Instant::now() + Duration::from_secs(3));
+        assert_eq!((sim.screen.lock().unwrap().mode_fixes, sim.screen.lock().unwrap().isolations), (fixes, built));
+        assert!(m.resize("mac", FENETRE).unwrap().is_some());
+        sim.screen.lock().unwrap().others = 0;
+        let built = sim.screen.lock().unwrap().isolations;
         assert!(events.lock().unwrap().is_empty(), "rien au fil : personne n'a changé de définition");
         // Une reprise de la session, à la même taille, garde l'écran.
         m.set_follow(Some(PLACE));
