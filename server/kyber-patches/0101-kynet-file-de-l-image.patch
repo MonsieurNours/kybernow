@@ -892,7 +892,7 @@ diff --git a/kyproto/src/picture_queue.rs b/kyproto/src/picture_queue.rs
 new file mode 100644
 --- /dev/null
 +++ b/kyproto/src/picture_queue.rs
-@@ -0,0 +1,696 @@
+@@ -0,0 +1,710 @@
 +// Project Kyber: picture_queue.rs
 +// Copyright © 2022-2026 Kyber SAS
 +// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
@@ -1201,9 +1201,9 @@ new file mode 100644
 +    /// frame of a picture that needs nothing skipped (it is kept).
 +    fn late(&self, now: Duration, new: &FrameInfo) -> Vec<u16> {
 +        let mut late = Vec::new();
-+        if self.begun && self.frames.front().is_some_and(|f| f.info.is_key) {
-+            return late;
-+        }
++        // While a keyframe leaves, what follows it is given its time. Not the
++        // images that all stand alone: each would excuse the next.
++        let key_leaves = self.begun && self.frames.front().is_some_and(|f| f.info.is_key);
 +        let mut alone: Vec<u16> = Vec::new();
 +        if new.needs == Needs::Nothing {
 +            alone.push(new.endpoint);
@@ -1214,8 +1214,10 @@ new file mode 100644
 +            if f.info.needs == Needs::Nothing && !alone.contains(&endpoint) {
 +                alone.push(endpoint);
 +            }
-+            let waited = now.saturating_sub(f.since.max(self.key_left));
-+            if counts && waited > self.limit && !late.contains(&endpoint) {
++            let follows = f.info.needs == Needs::Previous;
++            let from = if follows { f.since.max(self.key_left) } else { f.since };
++            let waited = now.saturating_sub(from);
++            if counts && !(follows && key_leaves) && waited > self.limit && !late.contains(&endpoint) {
 +                late.push(endpoint);
 +            }
 +        }
@@ -1475,6 +1477,18 @@ new file mode 100644
 +        assert_eq!(s.frame(&mut q, ms(112), Needs::Nothing), (true, vec![]));
 +        assert_eq!(leave(&mut q, ms(112), 8), [(0, 8)]);
 +        assert!(q.is_empty());
++    }
++
++    #[test]
++    fn images_alone_do_not_excuse_each_other() {
++        // PyroWave on a path that takes three datagrams of four.
++        let (mut q, mut s) = (PictureQueue::new(LIMIT), Source::new(EP));
++        for i in 0..600 {
++            s.frame(&mut q, ms(16 * i), Needs::Nothing);
++            leave(&mut q, ms(16 * i + 8), 3);
++            assert!(q.waiting().count() <= 8, "{} wait at {i}", q.waiting().count());
++        }
++        assert!((100..200).contains(&q.skipped()), "{}", q.skipped());
 +    }
 +
 +    #[test]
