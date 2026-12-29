@@ -137,7 +137,7 @@ impl Ui {
     fn lend(&mut self, a: LoanAsk) {
         self.orders.push(Order::Lend(a));
     }
-    fn change(&mut self, v: View) {
+    fn show_moment(&mut self, v: View) {
         let Some(mut l) = self.loan.as_ref().map(|p| p.loan.clone()) else { return };
         (l.wrong, l.reveal, l.told) = (false, false, None);
         self.show_loan(v, l);
@@ -165,7 +165,7 @@ impl Ui {
             "duree" => { l.duration = i; self.sound("notch") }
             "steam" => { l.steam = i; self.sound("notch") }
             // L'ami
-            "emprunter" if l.password.is_empty() || !l.remember => self.change(View::Password),
+            "emprunter" if l.password.is_empty() || !l.remember => self.show_moment(View::Password),
             "emprunter" | "mdpok" => {
                 l.busy = true;
                 let a = LoanAsk::Borrow { login: l.login.trim().into(), password: l.password.clone(), remember: l.remember };
@@ -204,15 +204,15 @@ impl Ui {
             "journal" => self.lend(LoanAsk::Log),
             "revenir" => { l.busy = true; self.lend(LoanAsk::ComeBack) }
             // L'hôte
-            "preter" => { self.lend(LoanAsk::Prepare); self.change(View::NewCode) }
+            "preter" => { self.lend(LoanAsk::Prepare); self.show_moment(View::NewCode) }
             "creer" => { l.busy = true; let a = LoanAsk::Create { duration: l.duration, own_steam: l.steam == 1 }; self.lend(a) }
-            "annulercode" => { self.lend(LoanAsk::CancelCode); self.change(View::Home) }
+            "annulercode" => { self.lend(LoanAsk::CancelCode); self.show_moment(View::Home) }
             "copier" => { l.copied = true; self.sound("notch"); self.lend(LoanAsk::CopyLink) }
             "accepter" => { self.sound("key"); self.lend(LoanAsk::Accept) }
             "refuser" => { self.sound("back"); self.lend(LoanAsk::Decline) }
             "compris" => {
                 self.lend(if v == View::NoticeCancelled { LoanAsk::Close } else { LoanAsk::SlotSeen });
-                if v.over_video() { self.leave_loan() } else { self.change(View::Home) }
+                if v.over_video() { self.leave_loan() } else { self.show_moment(View::Home) }
             }
             "pasfois" => { self.sound("back"); self.lend(LoanAsk::NotThisTime) }
             "reprendre" => { self.sound("knock"); self.lend(LoanAsk::TakeBack) }
@@ -222,8 +222,8 @@ impl Ui {
             "fermer" => {
                 self.lend(LoanAsk::Close);
                 match v {
-                    View::Password | View::Declined | View::Silent | View::Cancelled => self.change(View::Free),
-                    View::NewCode | View::HasCode | View::Request | View::Slot => self.change(View::Home),
+                    View::Password | View::Declined | View::Silent | View::Cancelled => self.show_moment(View::Free),
+                    View::NewCode | View::HasCode | View::Request | View::Slot => self.show_moment(View::Home),
                     _ => self.leave_loan(),
                 }
             }

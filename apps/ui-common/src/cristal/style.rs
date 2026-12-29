@@ -272,6 +272,8 @@ pub struct Motion {
     /// Zéro : sans fin.
     pub count: f32,
     pub alternate: bool,
+    /// À l'envers.
+    pub reverse: bool,
     pub fill_back: bool,
     pub fill_forward: bool,
 }
@@ -703,7 +705,8 @@ pub fn color(v: &str, current: Rgba) -> Option<Rgba> {
     }
     if let Some(a) = args(v, "rgb").or_else(|| args(v, "rgba")) {
         let (c, alpha) = match a.split_once('/') { Some((c, x)) => (c, ratio(x)?), None => (a, 1.0) };
-        let n: Vec<f32> = c.split([' ', ',']).filter(|x| !x.is_empty()).map(number).collect::<Option<_>>()?;
+        let c = c.replace(',', " ");
+        let n: Vec<f32> = words(&c).into_iter().map(ratio).collect::<Option<_>>()?;
         return Some(Rgba { r: n.first()? / 255.0, g: n.get(1)? / 255.0, b: n.get(2)? / 255.0, a: n.get(3).copied().unwrap_or(alpha) });
     }
     if let Some(a) = args(v, "color-mix") {
@@ -750,7 +753,7 @@ fn time(v: &str) -> Option<f32> {
 }
 
 fn motion(v: &str) -> Motion {
-    let mut m = Motion { name: "all".into(), ms: 0.0, delay: 0.0, ease: ease("ease"), count: 1.0, alternate: false, fill_back: false, fill_forward: false };
+    let mut m = Motion { name: "all".into(), ms: 0.0, delay: 0.0, ease: ease("ease"), count: 1.0, alternate: false, reverse: false, fill_back: false, fill_forward: false };
     let mut times = 0;
     for w in words(v) {
         if let Some(t) = time(w) {
@@ -764,6 +767,7 @@ fn motion(v: &str) -> Motion {
             match w {
                 "infinite" => m.count = 0.0,
                 "alternate" => m.alternate = true,
+                "reverse" => m.reverse = true,
                 "backwards" => m.fill_back = true,
                 "forwards" => m.fill_forward = true,
                 "both" => (m.fill_back, m.fill_forward) = (true, true),
@@ -895,15 +899,13 @@ fn background(c: &mut Computed, v: &str, u: &Units) -> bool {
                 } else if let Some((p, s)) = w.split_once('/') {
                     pos = format!("{pos} {p}");
                     size = s.into();
-                    l.size = bg_size(s, u);
-                } else if !size.is_empty() && !size.contains(' ') && (w == "auto" || length(w, u).is_some()) {
-                    // « / 300% 100% » : la hauteur suit la largeur.
+                } else if w != "none" && !size.is_empty() {
                     size = format!("{size} {w}");
-                    l.size = bg_size(&size, u);
                 } else if w != "none" {
                     pos = format!("{pos} {w}");
                 }
             }
+            if !size.is_empty() { l.size = bg_size(&size, u) }
             if !pos.trim().is_empty() {
                 match position(&pos, u) { Some(p) => l.pos = p, None => return false }
             }
@@ -1220,6 +1222,13 @@ pub fn compute(parent: &Computed, tag_defaults: fn(&mut Computed), decls: &[&Dec
             continue;
         }
         let Some(v) = real(d) else { continue };
+        if &*d.prop == "font" {
+            // La police entière, à son rang : elle efface la graisse d'une règle plus faible, pas la taille déjà trouvée.
+            let size = c.font.size;
+            if &*v == "inherit" { (c.font, c.line_height) = (parent.font, parent.line_height) } else { font(&mut c, &v, &Units { em: parent.font.size, ..u }, parent) }
+            c.font.size = size;
+            continue;
+        }
         if apply(&mut c, parent, &d.prop, &v, &u).is_none() {
             unknown.push(format!("{}:{v}", d.prop));
         }
@@ -1435,7 +1444,11 @@ fn apply(c: &mut Computed, parent: &Computed, prop: &str, v: &str, u: &Units) ->
         "border-bottom-left-radius" => { let r = length(v, u)?; c.radius[3] = (r.clone(), r) }
         "background" => return background(c, v, u).then_some(()),
         "background-color" => c.background = color(v, c.color)?,
-        "background-image" => c.layers = if v == "none" { Rc::from([]) } else { split(v, ',').into_iter().map(|i| Some(Layer { image: image(i.trim(), u, c.color)?, size: c.layers.first().map_or(BgSize::Auto, |l| l.size.clone()), pos: c.layers.first().map_or((Len::ZERO, Len::ZERO), |l| l.pos.clone()), repeat: c.layers.first().is_none_or(|l| l.repeat) })).collect::<Option<Vec<_>>>()?.into() },
+        "background-image" => c.layers = if v == "none" { Rc::from([]) } else { { // Chaque image reprend la place et la taille de celle du même rang.
+            let old = c.layers.clone();
+            let at = |i: usize| if old.is_empty() { None } else { Some(&old[i % old.len()]) };
+            split(v, ',').into_iter().enumerate().map(|(n, i)| Some(Layer { image: image(i.trim(), u, c.color)?, size: at(n).map_or(BgSize::Auto, |l| l.size.clone()), pos: at(n).map_or((Len::ZERO, Len::ZERO), |l| l.pos.clone()), repeat: at(n).is_none_or(|l| l.repeat) })).collect::<Option<Vec<_>>>()?.into()
+        } },
         "background-size" => c.layers = c.layers.iter().map(|l| Layer { size: bg_size(v, u), ..l.clone() }).collect(),
         "background-position" => { let p = split(v, ',').into_iter().map(|p| position(p.trim(), u)).collect::<Option<Vec<_>>>()?; c.layers = c.layers.iter().enumerate().map(|(i, l)| Layer { pos: p[i % p.len()].clone(), ..l.clone() }).collect() }
         "background-repeat" => c.layers = c.layers.iter().map(|l| Layer { repeat: v == "repeat", ..l.clone() }).collect(),
@@ -1510,7 +1523,7 @@ fn apply(c: &mut Computed, parent: &Computed, prop: &str, v: &str, u: &Units) ->
         "animation-delay" => { let t = time(v)?; c.animations = c.animations.iter().map(|m| Motion { delay: t, ..m.clone() }).collect() }
         "animation-duration" => { let t = time(v)?; c.animations = c.animations.iter().map(|m| Motion { ms: t, ..m.clone() }).collect() }
         "animation-name" => c.animations = if v == "none" { Rc::from([]) } else { c.animations.iter().map(|m| Motion { name: v.into(), ..m.clone() }).collect() },
-        "animation-direction" => c.animations = c.animations.iter().map(|m| Motion { alternate: v == "alternate", ..m.clone() }).collect(),
+        "animation-direction" => c.animations = c.animations.iter().map(|m| Motion { alternate: v.starts_with("alternate"), reverse: v.ends_with("reverse"), ..m.clone() }).collect(),
         "animation-timing-function" => { let e = ease(v); c.animations = c.animations.iter().map(|m| Motion { ease: e, ..m.clone() }).collect() }
         "animation-iteration-count" => { let n = if v == "infinite" { 0.0 } else { number(v)? }; c.animations = c.animations.iter().map(|m| Motion { count: n, ..m.clone() }).collect() }
         "transition" => c.transitions = if v == "none" { Rc::from([]) } else { split(v, ',').into_iter().map(motion).collect() },
@@ -1553,11 +1566,23 @@ mod tests {
         let c = |v| color(v, INK).unwrap().bytes();
         assert_eq!(c("#fff"), [255, 255, 255, 255]);
         assert_eq!(c("rgb(5 7 10/.5)"), [5, 7, 10, 128]);
+        assert_eq!(c("rgb(calc(255*.5) calc(255*.5) 0)"), [128, 128, 0, 255]);
         assert_eq!(c("color-mix(in srgb,#ffffff 8%,transparent)"), [255, 255, 255, 20]);
         assert_eq!(c("color-mix(in srgb,#ffffff 50%,#000)"), [128, 128, 128, 255]);
         let v: HashMap<Rc<str>, Rc<str>> = [("--a".into(), "var(--b)".into()), ("--b".into(), "3px".into())].into();
         assert_eq!(resolve_vars("0 var(--a) var(--c,1px)", &v).unwrap(), "0 3px 1px");
         assert_eq!(resolve_vars("var(--c)", &v), None);
+    }
+
+    #[test]
+    fn la_police_entiere_garde_son_rang() {
+        let d = |p: &str, v: &str| Decl { prop: p.into(), value: v.into(), important: false };
+        let l = [d("font-weight", "640"), d("font", "400 27px/20px \"Martian Mono\""), d("font-size", "30px")];
+        let c = compute(&Computed::root(1.0), |_| {}, &l.iter().collect::<Vec<_>>(), Units { k: 1.0, ..U }, &mut Vec::new());
+        assert_eq!((c.font.weight, c.font.size, c.font.mono, c.line_height), (400.0, 30.0, true, LineHeight::Px(20.0)));
+        let l = [d("font", "400 27px/1 Archivo"), d("font-weight", "640")];
+        let c = compute(&Computed::root(1.0), |_| {}, &l.iter().collect::<Vec<_>>(), Units { k: 1.0, ..U }, &mut Vec::new());
+        assert_eq!((c.font.weight, c.font.size), (640.0, 27.0));
     }
 
     #[test]

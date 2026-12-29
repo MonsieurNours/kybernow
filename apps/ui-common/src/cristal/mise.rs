@@ -51,6 +51,8 @@ pub struct Bx {
     pub lines: Option<Rc<Lines>>,
     /// Décalage du texte centré en hauteur (bouton, champ).
     pub inset_top: f32,
+    /// Ce que [`Tree::stick`] a ajouté à sa place.
+    pub nudge: f32,
     pub center: bool,
     cache: Cache,
     grid: taffy::DetailedLayoutInfo,
@@ -116,7 +118,7 @@ fn defaults(tag: &str) -> fn(&mut Computed) {
     fn mono(c: &mut Computed) { c.font.mono = true }
     fn inline(_: &mut Computed) {}
     match tag {
-        "div" | "p" | "section" | "header" | "footer" | "h1" | "h2" | "h3" | "h4" | "ul" | "ol" | "li" | "nav" | "dl" | "dd" | "dt" | "article" | "main" | "aside" | "form" | "figure" | "figcaption" | "html" | "body" | "racine" | "hr" | "fieldset" | "table" | "tr" | "tbody" | "thead" | "td" | "th" | "details" | "summary" | "blockquote" => block,
+        "div" | "p" | "section" | "header" | "footer" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "ul" | "ol" | "li" | "nav" | "dl" | "dd" | "dt" | "article" | "main" | "aside" | "form" | "figure" | "figcaption" | "html" | "body" | "racine" | "hr" | "fieldset" | "table" | "tr" | "tbody" | "thead" | "td" | "th" | "details" | "summary" | "blockquote" => block,
         "b" | "strong" => bold,
         "i" | "em" | "cite" => lean,
         "button" => button,
@@ -186,7 +188,7 @@ pub fn lay(s: &Styler, d: &Dom, live: &Live, screen: Screen, picture: &dyn Fn(&s
         // Rien n'a bougé depuis l'image d'avant (un survol, une couleur) : les places sont déjà connues.
         if let Some(p) = before.filter(|p| p.print == print && p.tree.boxes.len() == tree.boxes.len()) {
             for (x, y) in tree.boxes.iter_mut().zip(&p.tree.boxes) {
-                (x.layout, x.x, x.y, x.lines, x.inset_top, x.holder) = (y.layout, y.x, y.y, y.lines.clone(), y.inset_top, y.holder);
+                (x.layout, x.x, x.y, x.lines, x.inset_top, x.holder, x.nudge) = (y.layout, y.x, y.y, y.lines.clone(), y.inset_top, y.holder, y.nudge);
                 x.hoisted.clone_from(&y.hoisted);
             }
             return Page { print, tree, styles };
@@ -212,7 +214,10 @@ pub fn lay(s: &Styler, d: &Dom, live: &Live, screen: Screen, picture: &dyn Fn(&s
 
 impl Bx {
     fn new(node: Id, pseudo: Pseudo, style: Rc<Computed>, kind: Kind, parent: usize) -> Bx {
-        Bx { node, pseudo, style, kind, kids: Vec::new(), hoisted: Vec::new(), parent, holder: 0, layout: Layout::new(), x: 0.0, y: 0.0, lines: None, inset_top: 0.0, center: false, cache: Cache::new(), grid: taffy::DetailedLayoutInfo::None }
+        Bx { node, pseudo, style, kind, kids: Vec::new(), hoisted: Vec::new(), parent, holder: 0, layout: Layout::new(), x: 0.0, y: 0.0, lines: None, nudge: 0.0, inset_top: 0.0, center: false, cache: Cache::new(), grid: taffy::DetailedLayoutInfo::None }
+    }
+    fn turned(&self) -> bool {
+        self.style.rotate != 0.0 || self.style.transform.iter().any(|t| matches!(t, style::Transform::Rotate(_)))
     }
     pub fn w(&self) -> f32 {
         self.layout.size.width
@@ -234,10 +239,15 @@ impl Bx {
         ((x + w).round() - x.round(), (y + h).round() - y.round())
     }
     /// De combien l'intérieur dépasse : `(en largeur, en hauteur)`.
+    /// Le bas de ce qu'un élément contient : la fin de la page, s'il défile.
+    pub fn floor(&self) -> f32 {
+        if self.style.lay.overflow.y == taffy::Overflow::Scroll { self.y + self.layout.border.top + self.layout.scrollable_overflow_rect.bottom() } else { self.y + self.h() - self.layout.padding.bottom }
+    }
     pub fn overflow(&self) -> (f32, f32) {
         let r = &self.layout.scrollable_overflow_rect;
         let (w, h) = (self.w() - self.layout.border.left - self.layout.border.right, self.h() - self.layout.border.top - self.layout.border.bottom);
-        ((r.right() - w).max(0.0), (r.bottom() - h).max(0.0))
+        // La page moins la fenêtre, chacune arrondie au pixel, comme dans un navigateur.
+        ((r.right().round() - w.round()).max(0.0), (r.bottom().round() - h.round()).max(0.0))
     }
 }
 
@@ -577,7 +587,37 @@ impl Tree {
         for k in kids {
             let l = self.boxes[k].layout.location;
             self.boxes[k].holder = i;
-            self.place(k, x + l.x, y + l.y);
+            let (x, y) = (x + l.x, y + l.y);
+            // Ce qui tourne se pose d'abord sur un pixel : un navigateur ne garde pas la fraction au-delà.
+            if self.boxes[k].turned() { self.place(k, x.round(), y.round()) } else { self.place(k, x, y) }
+        }
+    }
+
+    /// Un élément collé avance d'une longueur qui n'est pas ronde : cette poussière s'ajoute à la place de tout ce qu'il
+    /// contient, comme dans un navigateur, et le reste du chemin se fait en pixels entiers.
+    pub fn stick(&mut self, scrolled: impl Fn(&Bx) -> f32) {
+        for i in 0..self.boxes.len() {
+            if !self.boxes[i].style.sticky { continue }
+            let b = &self.boxes[i];
+            let mut z = b.parent;
+            while z != 0 && self.boxes[z].style.lay.overflow.y != taffy::Overflow::Scroll { z = self.boxes[z].parent }
+            let (s, p) = (&self.boxes[z], &self.boxes[b.holder]);
+            let y = b.y - b.nudge;
+            let room = (p.floor() - y - b.h()).max(0.0);
+            let scroll = scrolled(s);
+            let off = if scroll > 0.0 { ((s.y + s.layout.border.top).round() + s.layout.padding.top + scroll + b.style.stick_top - y).clamp(0.0, room) } else { 0.0 };
+            let d = off - off.round() - b.nudge;
+            self.boxes[i].nudge += d;
+            if d != 0.0 { self.shift(i, d) }
+        }
+    }
+    fn shift(&mut self, i: usize, d: f32) {
+        self.boxes[i].y += d;
+        let kids: Vec<usize> = self.boxes[i].kids.iter().copied().filter(|k| !matches!(self.boxes[*k].style.lay.position, Position::Absolute | Position::Fixed)).chain(self.boxes[i].hoisted.iter().copied()).collect();
+        for k in kids {
+            // Ce qui tourne reste sur un pixel.
+            let d = if self.boxes[k].turned() { (self.boxes[i].y + self.boxes[k].layout.location.y).round() - self.boxes[k].y } else { d };
+            self.shift(k, d)
         }
     }
 

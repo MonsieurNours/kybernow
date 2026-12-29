@@ -19,6 +19,7 @@
 
 pub mod appli;
 pub mod autotest;
+pub mod comparaison;
 pub mod cristal;
 #[cfg(feature = "bloc")]
 pub mod ecran;

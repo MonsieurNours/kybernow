@@ -10,9 +10,19 @@ pub mod consoles_reglages;
 pub mod dessin_manette;
 pub mod dispo;
 pub mod manette;
+pub mod manettes;
 pub mod parcours;
 pub mod pret;
 pub mod session;
+pub mod reglages;
+mod reglages_image;
+mod reglages_rubriques;
+pub mod reglages_salon;
+mod reglages_schemas;
+pub mod reglages_tele;
+
+pub use reglages::Image;
+pub use reglages_image::{CRISP, Effects, HERE, PLAIN, SOFT, density, first_cut, held_cut, mbps_at, slot_of};
 
 use crate::cristal::Html;
 use crate::html;
@@ -67,9 +77,24 @@ pub fn picto(name: &str) -> Html {
     picto_c(name, "")
 }
 pub fn picto_c(name: &str, class: &str) -> Html {
+    html!("<svg class=\"pic {}\" viewBox=\"0 0 24 24\"><path d=\"{}\"></path></svg>", class, picto_path(name))
+}
+/// Son tracé seul, pour un dessin.
+pub fn picto_path(name: &str) -> &'static str {
     let p = &traces()["pictos"]["traces"];
-    let d = p[name].as_str().unwrap_or_else(|| p["plus"].as_str().unwrap());
-    html!("<svg class=\"pic {}\" viewBox=\"0 0 24 24\"><path d=\"{}\"></path></svg>", class, d)
+    p[name].as_str().unwrap_or_else(|| p["plus"].as_str().unwrap())
+}
+
+/// Une moitié du symbole en cristal : `h` en haut à gauche, `b` en bas à droite.
+pub fn crystal_half(half: &str, tint: Tint) -> Html {
+    static F: OnceLock<Value> = OnceLock::new();
+    let f = F.get_or_init(|| serde_json::from_str(include_str!("../../styles/facettes.json")).unwrap());
+    let mut o = String::new();
+    for x in f[half][tint.name()].as_array().or_else(|| f[half]["spectre"].as_array()).into_iter().flatten() {
+        let (d, c) = (x[0].as_str().unwrap_or(""), x[1].as_str().unwrap_or(""));
+        o += &html!("<path d=\"{}\" fill=\"{}\" stroke=\"{}\" stroke-width=\".15\"></path>", d, c, c).0;
+    }
+    Html(o)
 }
 
 /// Le symbole d'un produit : sa moitié de cristal dit lequel (Link, à droite).
@@ -83,16 +108,7 @@ pub fn symbol_in(product: &str, tint: Tint) -> Html {
 }
 /// Ses deux moitiés, celle du haut et celle du bas.
 pub fn symbol_halves(product: &str, tint: Tint) -> (Html, Html) {
-    static F: OnceLock<Value> = OnceLock::new();
-    let f = F.get_or_init(|| serde_json::from_str(include_str!("../../styles/facettes.json")).unwrap());
-    let cut = |half: &str| -> Html {
-        let mut o = String::new();
-        for x in f[half][tint.name()].as_array().or_else(|| f[half]["spectre"].as_array()).into_iter().flatten() {
-            let (d, c) = (x[0].as_str().unwrap_or(""), x[1].as_str().unwrap_or(""));
-            o += &html!("<path d=\"{}\" fill=\"{}\" stroke=\"{}\" stroke-width=\".15\"></path>", d, c, c).0;
-        }
-        Html(o)
-    };
+    let cut = |half: &str| crystal_half(half, tint);
     let (a, b) = ("M7 0L42.275 0A1.2 1.2 0 0 1 43.123 2.049L2.049 43.123A1.2 1.2 0 0 1 0 42.275L0 7A7 7 0 0 1 7 0Z", "M48 5.725L48 41A7 7 0 0 1 41 48L5.725 48A1.2 1.2 0 0 1 4.877 45.951L45.951 4.877A1.2 1.2 0 0 1 48 5.725Z");
     let flat = |d: &str| html!("<path class=\"s-pla\" d=\"{}\"></path>", d);
     (if matches!(product, "station" | "share") { cut("h") } else { flat(a) }, if matches!(product, "link" | "share") { cut("b") } else { flat(b) })
@@ -152,6 +168,8 @@ pub struct Stage<'a> {
     pub journey: Option<String>,
     /// La légende des boutons est en bas : le reste lui laisse la place.
     pub legend: bool,
+    /// Ce que la scène ajoute à son écran (`rg` : les réglages).
+    pub class: &'a str,
     /// Ce qui reste de part et d'autre des maquettes, en points.
     pub margin: (f32, f32),
 }
@@ -166,7 +184,7 @@ pub fn stage(s: Stage) -> Html {
         let inner = html!("<div style=\"{}\" class=\"q-app ecran {} {}\" data-dev=\"{}\" data-teinte=\"{}\">{}<div class=\"rideau\"></div>{}</div>", place, if dark { "nuit" } else { "" }, j, dev, s.tint.name(), s.block.map(|o| html!("<div class=\"bloc vif {}\"></div>", if o { "ouvre" } else { "" })), s.body);
         return html!("<html class=\"{}\"><body><section class=\"scene on\" data-scene=\"{}\"><div class=\"ecran q-ecran {}\">{}</div></section></body></html>", shell(dark), s.scene, if dark { "nuit" } else { "" }, inner);
     }
-    let inner = html!("<div style=\"{}\" class=\"{}\" data-teinte=\"{}\">{}{}</div>", place, class, s.tint.name(), s.block.map(|o| html!("<div class=\"bloc vif {}\"></div>", if o { "ouvre" } else { "" })), s.body);
+    let inner = html!("<div style=\"{}\" class=\"{} {}\" data-teinte=\"{}\">{}{}</div>", place, class, s.class, s.tint.name(), s.block.map(|o| html!("<div class=\"bloc vif {}\"></div>", if o { "ouvre" } else { "" })), s.body);
     let inner = if s.place == Place::Deck { html!("<div class=\"dk-w\" data-scene=\"tv\">{}</div>", inner) } else { inner };
     html!("<html class=\"{}\"><body><section class=\"scene on\" data-scene=\"{}\">{}</section></body></html>", shell(dark), s.scene, inner)
 }

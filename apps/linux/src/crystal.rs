@@ -653,6 +653,8 @@ fn obey(app: &mut App, session: Option<SessionId>, o: Order) -> Vec<Action> {
         // Les consoles et le prêt ont déjà eu leurs ordres (`crystal_ps`, `crystal_lend`).
         Order::Console(_) | Order::Lend(_) => Vec::new(),
         Order::TakeBack { .. } | Order::GiveBack { .. } | Order::BecomeDisplay { .. } | Order::StopDisplay | Order::Answer { .. } | Order::Typed(_) | Order::Session(_) | Order::Sound(_) => Vec::new(),
+        // Les réglages et les manettes de la 0.90 : `World` ne les remplit pas encore, leurs pages s'ouvrent par `Order::Page`.
+        Order::Settings(_) | Order::Pads(_) | Order::Keys { .. } => Vec::new(),
     }
 }
 

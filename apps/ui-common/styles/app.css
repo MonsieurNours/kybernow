@@ -30,6 +30,16 @@ html,body,.scene.on{display:block;position:absolute;inset:0;margin:0;padding:0;b
 /* la fenêtre de Linux n'a pas de décor : l'app pose ses commandes */
 .fen-b{position:absolute;right:6px;top:3px;display:flex;gap:2px}.fen-b button{width:38px;height:34px;display:grid;place-items:center;border-radius:7px;background:none;color:var(--br)}.fen-b svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round}
 .fen-b button:hover{background:color-mix(in srgb,var(--g) 9%,transparent);color:var(--g)}.fen-b .fermerfen:hover{background:var(--er);color:#fff}
+.vitre img{position:absolute;inset:0;width:100%;height:100%}
+.e-sa{fill:var(--sa)}
+/* les réglages couvrent la dernière image */
+.ecran.rg{background:var(--e0)}
+.rg-grad{display:block}
+/* le bloc du test : dessiné par la carte graphique, vu à travers la boîte */
+.rg-tb{left:1px;top:1px;width:389px;height:calc(100% - 2px);border-radius:17px 0 0 17px}
+/* effacer la recherche : la croix qu'un navigateur dessine lui-même */
+.rg-q:has(.rg-x) input{padding-right:34px}.rg-x{position:absolute;right:0;top:0;width:36px;height:44px;display:grid;place-items:center}.rg-x svg{width:8px;height:8px;fill:none;stroke:#fff;stroke-width:2.1}html:not(.sombre) .rg-x svg{stroke:#000}
+.rg-pad .lg-s{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2}
 [data-scene=link] .q-dia:has([data-a=creer]){width:640px;margin-left:-320px}
 /* l'icône d'une app, comme dans systeme.css */
 .y-app{display:inline-grid;place-items:center;flex:none;width:var(--p);height:var(--p);border-radius:calc(var(--p)*.225);background:linear-gradient(135deg,#1a222b,#05070A);box-shadow:inset 0 0 0 1px rgb(255 255 255/.12)}.y-app>svg{width:62%;height:62%;font-size:calc(var(--p)*.62)}.y-app .s-pla{fill:#E3EDF0}.y-app .s-gaine{stroke:#6D5BFF}
@@ -80,3 +90,4 @@ input[type=checkbox]{margin:3px 3px 3px 4px}
 [data-app=tele]>.ks-pan{mask:none;clip-path:polygon(calc(var(--co) + .5px) 0,100% 0,100% 100%,0 100%,0 calc(var(--co) + .5px))}
 [data-app=tele]>.ks-barre .ks-d{position:relative}
 [data-app=tele] .ks-racc .ks-corps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 2.4em}
+.rg-pad button{display:inline-grid;place-items:center}

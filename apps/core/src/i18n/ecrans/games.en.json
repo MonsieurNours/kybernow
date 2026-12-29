@@ -381,7 +381,11 @@
     "gamesNowKnowItsReal": "Games now know its real brightness. The calibration will apply from the next session.",
     "backToAutomatic": "Back to automatic",
     "startAgain": "Start again",
-    "thisMockUpShowsWithout": "This mock-up shows without HDR: the pattern is simulated."
+    "thisMockUpShowsWithout": "This mock-up shows without HDR: the pattern is simulated.",
+    "page": {
+      "0": "Shoot on 14 January",
+      "1": "Meet at 8:00 at the studio. The lighting van arrives half an hour earlier, someone should be there to open the gate."
+    }
   },
   "autoTest": {
     "0": "Connection",

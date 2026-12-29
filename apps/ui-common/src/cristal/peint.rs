@@ -108,6 +108,8 @@ pub enum What {
     /// Une forme pleine : couleur ou dégradé.
     Fill { path: Rc<Path>, ink: Fill, even_odd: bool, sharp: bool },
     Stroke { path: Rc<Path>, color: Rgba, stroke: Stroke },
+    /// Un trou dans l'interface (`data-trou`) : ce qui est dessous, le bloc de la carte graphique, se voit là.
+    Hole { shape: Rc<Path>, clip: Option<Rc<Path>>, opacity: f32 },
     /// Une image déjà à sa taille, dans une forme.
     Picture { name: Rc<str>, dst: [f32; 4], shape: Rc<Path> },
     Text { font: FontSpec, glyphs: Rc<[(u32, f32, f32)]>, color: Rgba },
@@ -196,14 +198,21 @@ struct Walk<'a> {
     clip: [f32; 4],
     /// La zone qui défile : son bord haut, son défilement.
     scroller: (f32, f32),
+    /// Les trous de l'écran : percés en dernier, à travers tout.
+    holes: Vec<(Rc<Path>, Option<Rc<Path>>, f32)>,
     clipping: bool,
 }
 
 /// L'écran entier en gestes.
 pub fn scene(d: &Dom, p: &Page, screen: Screen, tweak: &dyn Tweak) -> Scene {
-    let mut w = Walk { d, p, screen, tweak, scene: Scene::default(), clip: [0.0, 0.0, screen.w, screen.h], scroller: (0.0, 0.0), clipping: false };
+    let mut w = Walk { d, p, screen, tweak, scene: Scene::default(), clip: [0.0, 0.0, screen.w, screen.h], scroller: (0.0, 0.0), clipping: false, holes: Vec::new() };
     let mut ops = Vec::new();
     w.boxed(0, Transform::identity(), &mut ops);
+    for (shape, clip, opacity) in std::mem::take(&mut w.holes) {
+        let frame = frame_of(&shape, Transform::identity(), 0.0);
+        let sig = clip.iter().fold(Sig::new(11).path(&shape).f(&[opacity]), |s, c| s.path(c));
+        ops.push(Op { frame, sig: sig.0, t: Transform::identity(), what: What::Hole { shape, clip, opacity } });
+    }
     w.scene.ops = ops;
     w.scene
 }
@@ -426,16 +435,20 @@ impl Walk<'_> {
         if s.sticky && self.scroller.1 > 0.0 {
             // Collé au haut de la zone tant que son parent est là.
             let p = &self.p.tree.boxes[b.holder];
-            // Le parent qui défile lui-même va jusqu'au bout de son contenu.
-            let long = if p.style.lay.overflow.y == Overflow::Scroll { p.overflow().1 } else { 0.0 };
-            let room = (p.y + p.h() + long - p.layout.padding.bottom - y - h).max(0.0);
-            t = t.pre_translate(0.0, (self.scroller.0 + self.scroller.1 + s.stick_top - y).clamp(0.0, room));
+            let room = (p.floor() - y - h).max(0.0);
+            t = t.pre_translate(0.0, (self.scroller.0 + self.scroller.1 + s.stick_top - y).clamp(0.0, room).round());
         }
         let t = self.matrix(&s, x, y, w, h, t);
         let clips = s.lay.overflow.x != Overflow::Visible || s.lay.overflow.y != Overflow::Visible;
         let grouped = s.opacity < 1.0 || !s.filter.is_empty() || s.clip.is_some() || s.mask.is_some() || self.fading(i, &s) > 0.0 || s.blend != Blend::Normal || s.isolate && self.blends(i);
         if s.visible && s.opacity > 0.0 {
             self.pane(i, &s, t, out);
+        }
+        let before = self.holes.len();
+        if s.visible && b.node != NONE && b.pseudo == Pseudo::None && self.d.nodes[b.node].attr("data-trou").is_some() {
+            let (x, y, w, h) = snap(x, y, w, h);
+            let r = Round { x, y, w, h, r: self.radii(&s, w, h) };
+            if let Some(p) = opt(r.path().and_then(|p| p.transform(t))) { self.holes.push((p, None, 1.0)) }
         }
         let mut inner = Vec::new();
         let into: &mut Vec<Op> = if grouped { &mut inner } else { out };
@@ -457,7 +470,7 @@ impl Walk<'_> {
             if b.node != NONE && (s.lay.overflow.x == Overflow::Scroll || s.lay.overflow.y == Overflow::Scroll) {
                 self.scene.scrolls.push((b.node, seen, b.reach()));
             }
-            let outer = std::mem::replace(&mut self.scroller, (cy, sy));
+            let outer = std::mem::replace(&mut self.scroller, (cy + b.layout.padding.top, sy));
             self.content(i, &s, t.pre_translate(-sx, -sy), &mut held);
             self.scroller = outer;
             // Rien ne dépasse des coins : le découpage ne servirait à rien.
@@ -489,6 +502,9 @@ impl Walk<'_> {
         let clip = match clip { Some(None) if matches!(s.clip.as_deref(), Some(Clip::Polygon(_))) => return, c => c.flatten() };
         if matches!(s.clip.as_deref(), Some(Clip::Inset(..))) && clip.is_none() {
             return;
+        }
+        for h in &mut self.holes[before..] {
+            (h.1, h.2) = (h.1.take().or_else(|| clip.clone()), h.2 * s.opacity);
         }
         let fade = self.fading(i, &s);
         let faded = (fade > 0.0).then(|| Image::Linear { angle: 180.0, corner: None, repeat: false, stops: vec![Stop { color: Rgba::hex(0), at: Some(Len::Px(h - fade)) }, Stop { color: Rgba::CLEAR, at: Some(Len::Px(h)) }] });
@@ -676,6 +692,25 @@ impl Walk<'_> {
             return;
         }
         let (x, y, w, h) = (o.x, o.y, o.w, o.h);
+        // Des bords épais et de couleurs différentes se rejoignent en biais : sans rien dedans, ce sont des triangles.
+        if o.plain() && bw.iter().all(|b| *b > 1.0) && s.border.iter().all(|b| b.0 == Line::Solid) {
+            let (a, b) = ([(x, y), (x + w, y), (x + w, y + h), (x, y + h)], [(x + bw[3], y + bw[0]), (x + w - bw[1], y + bw[0]), (x + w - bw[1], y + h - bw[2]), (x + bw[3], y + h - bw[2])]);
+            let mut done = [false; 4];
+            for i in 0..4 {
+                if done[i] { continue }
+                let mut pb = PathBuilder::new();
+                // Deux côtés de même couleur se dessinent ensemble : pas de couture entre eux.
+                for j in (i..4).filter(|j| s.border[*j].1 == s.border[i].1) {
+                    done[j] = true;
+                    let n = (j + 1) % 4;
+                    pb.move_to(a[j].0, a[j].1);
+                    for p in [a[n], b[n], b[j]] { pb.line_to(p.0, p.1) }
+                    pb.close();
+                }
+                fill_op(out, opt(pb.finish()), Fill::Color(s.border[i].1), t, false, false);
+            }
+            return;
+        }
         for (i, r) in [[x, y, w, bw[0]], [x + w - bw[1], y, bw[1], h], [x, y + h - bw[2], w, bw[2]], [x, y, bw[3], h]].into_iter().enumerate() {
             let (line, c) = s.border[i];
             if line == Line::None || r[2] <= 0.0 || r[3] <= 0.0 {
@@ -724,31 +759,31 @@ impl Walk<'_> {
                 }
             }
             (BgSize::Cover, Some((w, h))) => { let k = (o.w / w).max(o.h / h); (w * k, h * k) }
-            (BgSize::Contain, Some((w, h))) => { let k = (o.w / w).min(o.h / h); (w * k, h * k) }
+            (BgSize::Contain, Some((w, h))) => { // Le côté qui ne remplit pas tombe sur un pixel entier.
+                let k = (o.w / w).min(o.h / h); ((w * k).round().max(1.0), (h * k).round().max(1.0)) }
             (_, Some(n)) => n,
             _ => (o.w, o.h),
         };
         let (dx, dy) = (l.pos.0.get(o.w - w), l.pos.1.get(o.h - h));
         // Plus grande que son cadre et sans répétition, une image se décale au pixel.
         let set = |d: f32| if d < 0.0 && !l.repeat { d.round() } else { d };
-        let (dx, dy) = (set(dx), set(dy));
+        let (dx, dy) = if l.size == BgSize::Contain { (dx.round(), dy.round()) } else { (set(dx), set(dy)) };
         let one = |x: f32, y: f32, out: &mut Vec<Op>| {
             if let Image::Url(u) = &l.image {
                 if let Some(p) = path {
                     picture_op(out, u.clone(), [o.x + x, o.y + y, w, h], p.clone(), t);
                 }
             } else if let Some(g) = gradient(&l.image, o.x + x, o.y + y, w, h) {
-                let whole = (w - o.w).abs() < 0.5 && (h - o.h).abs() < 0.5;
-                if whole || path.is_none() { return fill_op(out, path.clone(), g, t, false, o.plain()) }
-                // Un morceau de fond ne sort pas de son cadre, même plus grand que lui.
-                let (l, r) = (x.max(0.0), (x + w).min(o.w));
-                let (a, b) = (y.max(0.0), (y + h).min(o.h));
-                if r <= l || b <= a { return }
-                let p = opt(Round { x: o.x + l, y: o.y + a, w: r - l, h: b - a, r: [(0.0, 0.0); 4] }.path());
-                if o.plain() { return fill_op(out, p, g, t, false, true) }
-                let mut inner = Vec::new();
-                fill_op(&mut inner, p, g, t, false, false);
-                group_op(out, Group { ops: inner, opacity: 1.0, clip: path.as_ref().and_then(|p| (**p).clone().transform(t)).map(Rc::new), ..Group::default() }, t);
+                let whole = (w - o.w).abs() < 0.5 && (h - o.h).abs() < 0.5 && x.abs() < 0.5 && y.abs() < 0.5;
+                let covers = x <= 0.0 && y <= 0.0 && x + w >= o.w && y + h >= o.h;
+                let inside = x >= 0.0 && y >= 0.0 && x + w <= o.w && y + h <= o.h;
+                let tile = || opt(Round { x: o.x + x, y: o.y + y, w, h, r: [(0.0, 0.0); 4] }.path());
+                if whole || covers || path.is_none() { fill_op(out, path.clone(), g, t, false, o.plain()) } else if inside { fill_op(out, tile(), g, t, false, o.plain()) } else {
+                    // Une image qui dépasse sa boîte s'arrête à son bord.
+                    let mut held = Vec::new();
+                    fill_op(&mut held, tile(), g, t, false, false);
+                    group_op(out, Group { ops: held, opacity: 1.0, clip: path.as_ref().and_then(|p| (**p).clone().transform(t)).map(Rc::new), ..Group::default() }, t);
+                }
             }
         };
         if l.repeat && w > 0.5 && h > 0.5 && (w < o.w - 0.5 || h < o.h - 0.5) {
@@ -805,26 +840,37 @@ impl Walk<'_> {
 
     /// Un dessin SVG.
     #[allow(clippy::too_many_arguments)]
-    fn drawing(&mut self, n: Id, _s: &Rc<Computed>, x: f32, y: f32, w: f32, h: f32, t: Transform, out: &mut Vec<Op>) {
+    fn drawing(&mut self, n: Id, s: &Rc<Computed>, x: f32, y: f32, w: f32, h: f32, t: Transform, out: &mut Vec<Op>) {
         let v: Vec<f32> = self.d.nodes[n].attr("viewBox").map(|v| v.split([' ', ',']).filter_map(|n| n.parse().ok()).collect()).unwrap_or_default();
         // Le coin du dessin se pose sur un pixel, comme dans un navigateur ; sa taille ne change pas.
         if w <= 0.0 || h <= 0.0 {
             return;
         }
-        let (x, y) = (x.round(), y.round());
+        // Au 64e près, comme lui : une poussière de calcul ne change pas de pixel.
+        let on = |v: f32| ((v * 64.0).round() / 64.0 + 0.001).round();
+        let (x, y) = (on(x), on(y));
         let m = if let [vx, vy, vw, vh] = v[..] {
             if self.d.nodes[n].attr("preserveAspectRatio") == Some("none") {
                 Transform::from_row(w / vw, 0.0, 0.0, h / vh, x - vx * w / vw, y - vy * h / vh)
             } else {
-                let k = (w / vw).min(h / vh);
-                Transform::from_row(k, 0.0, 0.0, k, x + (w - vw * k) / 2.0 - vx * k, y + (h - vh * k) / 2.0 - vy * k)
+                // `xMidYMin slice` : le dessin remplit la place, son haut reste en vue.
+                let fit = self.d.nodes[n].attr("preserveAspectRatio").unwrap_or("");
+                let k = if fit.ends_with("slice") { (w / vw).max(h / vh) } else { (w / vw).min(h / vh) };
+                let part = |min: &str, max: &str| if fit.contains(min) { 0.0 } else if fit.contains(max) { 1.0 } else { 0.5 };
+                Transform::from_row(k, 0.0, 0.0, k, x + (w - vw * k) * part("xMin", "xMax") - vx * k, y + (h - vh * k) * part("YMin", "YMax") - vy * k)
             }
         } else {
             Transform::from_row(self.screen.k, 0.0, 0.0, self.screen.k, x, y)
         };
         let kids: Vec<Id> = self.d.elements(n).collect();
+        // Des coins ronds coupent aussi le dessin.
+        let r = self.radii(s, w, h);
+        let mut held = Vec::new();
         for k in kids {
-            self.shape(k, t.pre_concat(m), out);
+            self.shape(k, t.pre_concat(m), &mut held);
+        }
+        if r.iter().all(|r| r.0 <= 0.0) { out.append(&mut held) } else {
+            group_op(out, Group { ops: held, opacity: 1.0, clip: opt(Round { x, y, w, h, r }.path().and_then(|p| p.transform(t))), ..Group::default() }, t);
         }
     }
 
@@ -1537,7 +1583,19 @@ impl Surface {
             }
             What::Stroke { path, color, stroke } => {
                 // Le trait devient une forme, dans le repère du dessin, assez finement pour l'échelle de l'écran.
-                let k = o.t.sx.hypot(o.t.ky);
+                let at = o.t.sx.hypot(o.t.ky);
+                let k = at.max(1.0);
+                // Plus fin qu'un pixel, un navigateur ne remplit pas une forme : il trace un fil d'un pixel, plus clair.
+                if stroke.width * at <= 1.0 && stroke.width * o.t.sy.hypot(o.t.kx) <= 1.0 {
+                    // Sur sa propre feuille : coupé par le bord d'une zone redessinée, un fil se décalerait.
+                    let Some(mut own) = Surface::new(o.frame) else { return };
+                    let t = own.at(o.t);
+                    own.pix.stroke_path(path, &paint(&Fill::Color(*color), true), stroke, t, None);
+                    let f = o.frame;
+                    let Some(r) = tiny_skia::Rect::from_ltrb(f.x0 as f32, f.y0 as f32, f.x1 as f32, f.y1 as f32) else { return };
+                    self.lay(&own.pix, f, f.cut(&self.frame()), &aire::flatten(&PathBuilder::from_rect(r), Transform::identity()), false);
+                    return;
+                }
                 // Des tirets tous hors du trait : rien à peindre.
                 let p = match &stroke.dash { Some(d) => path.dash(d, k), None => Some((**path).clone()) };
                 // Plus fin qu'un pixel, un navigateur trace une ligne d'un pixel, plus claire d'autant.
@@ -1549,6 +1607,13 @@ impl Surface {
                 if let Some(s) = p.and_then(|p| p.stroke(stroke, k)) {
                     self.fill(&edges(&s, o.t), false, &Fill::Color(*color), o.t);
                 }
+            }
+            What::Hole { shape, clip, opacity } => {
+                let t = self.at(Transform::identity());
+                let mask = clip.as_ref().and_then(|c| { let mut m = Mask::new(self.pix.width(), self.pix.height())?; m.fill_path(c, FillRule::Winding, true, t); Some(m) });
+                let mut p = paint(&Fill::Color(Rgba { a: *opacity, ..Rgba::hex(0) }), true);
+                p.blend_mode = BlendMode::DestinationOut;
+                self.pix.fill_path(shape, &p, FillRule::Winding, t, mask.as_ref());
             }
             What::Picture { name, dst, shape } => {
                 let straight = o.t.kx == 0.0 && o.t.ky == 0.0 && (o.t.tx.fract() != 0.0 || o.t.ty.fract() != 0.0);

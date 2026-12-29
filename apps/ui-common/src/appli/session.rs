@@ -1284,7 +1284,7 @@ impl Board {
             let (l, cw) = (self.view.column_at.0, c[2].round());
             let free = w - l - cw - 8.0 - m;
             let x = if free >= pw || free >= l - 8.0 - m { l + cw + 8.0 } else { l - pw - 8.0 };
-            let y = (b[1] - c[1]).round() + self.view.column_at.1 - win.scrolled(bar);
+            let y = (b[1] - c[1]).round() + self.view.column_at.1 - win.scrolled_down(bar);
             (bound(x, m, (w - pw - m).max(m)), Some(bound((y - 10.0).max(self.view.column_at.1), m, (h - ph - m).max(m))))
         } else {
             // Comme les maquettes : la barre du bureau compte depuis le milieu de l'image, sans son recul de moitié.

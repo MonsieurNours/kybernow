@@ -180,7 +180,7 @@ impl Ui {
 
     /// Le bloc éteint, redessiné quand son trait a bougé.
     fn case_block(&mut self) -> Html {
-        let k = self.scale;
+        let k = self.scale as f32;
         let beam = (self.case_beam() * 440.0).round() / 440.0;
         let side = SPOT.side as f32;
         let key = ((beam * 1e4) as u32, (side * k * 100.0) as u32);
@@ -230,7 +230,7 @@ if let Some((h, t)) = &c.ghost {
         if let Some(k) = &c.keyboard { body += &over(if k.digits { "dia kb court" } else { "dia kb" }, vue::keyboard(k, p)).0 }
         if let Some(k) = c.sure { body += &over("dia", vue::confirm(k)).0 }
         let hints = match &c.now { Now::Setup(s) => Some(vue::legend_of(Some(*s), p)), Now::Settings => Some(vue::legend_of(None, p)), _ => None };
-        vues::stage(Stage { place: self.place, dark: true, tint: Default::default(), block: None, scene: "tv", body: html!("{}<div class=\"sf-c\">{}{}</div>", block.map(|b| html!("<div class=\"lo-en vie\">{}{}</div>", b, said)), Html(body), hints), journey: None, legend: true, margin })
+        vues::stage(Stage { place: self.place, dark: true, tint: Default::default(), block: None, scene: "tv", body: html!("{}<div class=\"sf-c\">{}{}</div>", block.map(|b| html!("<div class=\"lo-en vie\">{}{}</div>", b, said)), Html(body), hints), journey: None, legend: true, class: "", margin })
     }
 
     fn case_order(&mut self, act: &str, value: &str) {
