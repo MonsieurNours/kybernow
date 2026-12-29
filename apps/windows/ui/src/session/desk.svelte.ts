@@ -76,6 +76,8 @@ export type BarInfo = {
   pads: { name: string; sony: boolean }[]
   pads_ok: boolean
   muted: boolean
+  /** La phrase sous « Connexion directe » ; absente : pas d'interrupteur (sur le réseau, Station d'avant). */
+  direct?: string | null
 }
 
 /** `bar-shown` : la barre s'ouvre sur une session, ou un avis bref se montre seul. */
@@ -291,6 +293,10 @@ export class Desk {
         this.route = e.route
         // Le repli TCP ou un retour ne se dit pas ; passer par le relais, une fois.
         if (e.route.via_relay && !before) void invoke('bar_tell', { id: e.id, kind: 'relay', text: '' })
+      }),
+      listen<{ id: string; notice: string | null }>('session-direct', (e) => {
+        if (e.notice) void invoke('bar_tell', { id: e.id, kind: 'direct', text: e.notice })
+        else if (mine(e.id)) this.reread()
       }),
       listen<ShareStateEvent>('share-state', (e) => {
         this.shares.set(e.id, e.share)
@@ -585,6 +591,7 @@ export class Desk {
     if (kind === 'arrival') return this.deck.notify({ text: s(this.handle ? 'arrival.theMenuIsInThis' : 'arrival.theMenuIsAtThe'), ms: 5000 })
     if (kind === 'slow') return this.slows(text)
     if (kind === 'relay') return this.deck.notify({ text: s('relayNotice.awayFromHomeThePicture'), icon: 'globe' }, true)
+    if (kind === 'direct') return this.deck.notify({ text, icon: this.route?.transport === 'direct_away' ? 'vite' : 'globe' }, live)
     if (kind === 'back') return this.deck.notify({ text: s('connectionLost.youreBackAfterAS', { n: text }), icon: 'ok' })
     if (kind === 'reminder' || kind === 'reminder_pad') {
       // Une manette branchée : ses quatre touches, dessinées ; sinon le raccourci de la liste.
@@ -914,7 +921,7 @@ export class Desk {
     const sum = (f: (y: Stats) => number | undefined) => String(this.seconds.reduce((a, y) => a + (f(y) ?? 0), 0))
     const rows: [string, string][] = []
     if (x?.target) rows.push([s('statistics.targetBitrate'), x.target.text])
-    rows.push([s('statistics.connection'), this.route?.via_relay ? t(`relay.path_${this.route.transport}`) : s('common.direct')])
+    rows.push([s('statistics.connection'), this.route && this.route.transport !== 'direct' ? t(`relay.path_${this.route.transport}`) : s('common.direct')])
     rows.push([s('statistics.network'), s('statistics.roundTripMs', { n: x?.rtt_ms != null ? number(x.rtt_ms) : '–' })])
     if (x) rows.push([s('group.picture'), [...(x.screens > 1 ? [t('stats.screens', { count: x.screens })] : []), ...this.received.slice(0, -1)].join(' · ')])
     if (x?.lowered) rows.push([s('common.resolution'), x.lowered])
@@ -941,6 +948,7 @@ export class Desk {
       rows,
       pinned: this.pinned,
       relayed: this.guest && this.route?.via_relay ? s('path.aGuestAlwaysGoesThrough') : undefined,
+      direct: this.host && this.info?.direct ? { on: !!this.info.settings.direct, help: this.info.direct } : undefined,
     }
   }
 
@@ -1230,6 +1238,8 @@ export class Desk {
         return void this.set({ menu: a.value }, false)
       case 'clipboard':
         return void this.set({ clipboard: a.on }, false)
+      case 'direct':
+        return void this.set({ direct: a.on }, false)
       case 'pad-seen':
         return void this.set({ gamepad: a.value as Settings['gamepad'] }, false)
       case 'pin':

@@ -462,6 +462,7 @@ pub fn bar_tell(app: AppHandle, id: String, kind: String, text: String) {
     let kind = match kind.as_str() {
         "relay" => "relay",
         "back" => "back",
+        "direct" => "direct",
         _ => return,
     };
     tell(&app, &id, kind, text);
@@ -688,6 +689,8 @@ pub struct BarInfo {
     pads: Vec<PadView>,
     pads_ok: bool,
     muted: bool,
+    /// La phrase du cœur sous « Connexion directe » ; absente : pas d'interrupteur.
+    direct: Option<String>,
 }
 
 /// Les réglages lus au départ de la session, qu'elle garde jusqu'à sa fin.
@@ -721,6 +724,8 @@ pub fn bar_info(app: AppHandle, id: String) -> Result<Option<BarInfo>, String> {
     let Some(settings) = state.with_store(|s| s.get(&id).map(|c| c.settings.clone())).filter(|_| host) else { return Ok(None) };
     let info = state.live.locked().get(&id).and_then(|l| l.info.clone());
     let started = state.with_session(&id, |r| r.started.clone()).unwrap_or_default();
+    let name = state.with_store(|s| s.get(&id).map(|c| c.name.clone())).unwrap_or_default();
+    let direct = state.with_session(&id, |r| *r.events.direct.locked()).flatten().map(|d| d.text(i18n::lang(), &name));
     let virtual_display = info.as_ref().is_none_or(|i| i.virtual_display.available) && settings.virtual_display;
     let pc = state.this_pc.locked().clone();
     Ok(Some(BarInfo {
@@ -736,6 +741,7 @@ pub fn bar_info(app: AppHandle, id: String) -> Result<Option<BarInfo>, String> {
         pads: kybernow_core::gamepads::pads().into_iter().map(|p| PadView { sony: p.vendor == Some(0x054C), name: p.name }).collect(),
         pads_ok: info.as_ref().is_none_or(|i| i.gamepads_available()),
         muted,
+        direct,
         pc,
         settings,
     }))

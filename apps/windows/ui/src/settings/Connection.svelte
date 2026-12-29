@@ -3,15 +3,16 @@
   import { Dot, Icon } from '$cristal'
   import { lang } from '$cristal/texts'
   import { available } from '../cristal/available.svelte'
-  import { duration, moment } from '../lib/api'
+  import { directAllowed, duration, moment } from '../lib/api'
   import { t } from '../lib/i18n/index.svelte'
   import type { Room } from './model.svelte'
   import { page } from './page.svelte'
   import Row from './Row.svelte'
   import Scene from './Scene.svelte'
+  import type { StationSettings } from './station.svelte'
   import { HALF_BOTTOM, HALF_TOP, mot, pic } from './scenes'
 
-  let { room }: { room: Room } = $props()
+  let { room, station }: { room: Room; station?: StationSettings } = $props()
   const T = page.text
   const W = 922
   const last = $derived(room.computer.last?.median_ms != null ? room.computer.last : null)
@@ -43,6 +44,13 @@
         ].filter(Boolean)
       : [],
   )
+  // Pas autorisée dans Admin : grisée, sauf pour un appareil de confiance, qui l'autorise du même geste.
+  const allowed = $derived(directAllowed(room.computer.info) || station?.all?.away?.direct === true)
+  const grants = $derived(!allowed && station?.rights?.kind === 'open' && station.all?.away?.remote_access === true)
+  const away = (direct: boolean) => {
+    if (direct && !allowed) void station?.put('away', { direct: true })
+    room.save({ direct })
+  }
   // Directe, ou par le relais : ce que prend l'image aujourd'hui.
   const direct = $derived(!room.relayed)
   const way = $derived(direct ? 'local' : 'relais')
@@ -77,7 +85,9 @@
       <p><Dot state="on" /><b>{T(`path.${way}`)}</b> <span>{T(`path.${way}T`, { relais: room.computer.relay_label || t('relay.default') })}{direct ? ` ${T('path.relaisA')}` : ''}</span></p>
     </div>
   </Row>
-  {#if available.directPath}<Row id="directe" on={room.drawn.direct} onchange={(on) => (room.drawn.direct = on)} />{/if}
+  {#if available.directPath && room.computer.info?.direct}
+    <Row id="directe" on={!!room.s.direct && allowed} off={!allowed && !grants} help={allowed || grants ? undefined : T('path.adm', { n: room.computer.name })} onchange={away} />
+  {/if}
   <Row id="invrelais"><span class="o-etat rg-fixe"><Icon name="cadenas" />{T('path.toujours')}</span></Row>
   <Row id="reconnexion" on={room.s.auto_reconnect} onchange={(auto_reconnect) => room.save({ auto_reconnect })} />
 </ul>
