@@ -44,7 +44,7 @@ pub(super) fn image(s: &Session, v: &View) -> Html {
     match s.role {
         Role::Guest(_) => {
             let q: Vec<&str> = (0..5).map(quality).collect();
-            return html!("{}<div class=\"ks-corps\">{}{}{}</div>", head(v, title, None, None), when(s.computer.displays.len() > 1, || super::ordi::screens(s, v)), li(tx("session.common.pictureQuality"), tx("session.qualite.theHostAlwaysComesFirst"), Some(segn("qualite", tx("session.common.pictureQuality"), &q, i.quality, tv)), "haut2 q5"), received_card(i));
+            return html!("{}<div class=\"ks-corps\">{}{}{}</div>", head(v, title, None, None), when(s.computer.guest_chooses && s.computer.displays.len() > 1, || super::ordi::screens(s, v)), li(tx("session.common.pictureQuality"), tx("session.qualite.theHostAlwaysComesFirst"), Some(segn("qualite", tx("session.common.pictureQuality"), &q, i.quality, tv)), "haut2 q5"), received_card(i));
         }
         Role::Friend => return html!("{}<div class=\"ks-corps\">{}{}</div>", head(v, title, None, None), lsw("hdr", i.colours == 2, tx("session.common.hdr"), tx("session.hdr.richerColoursAndBrighterHighlights"), None), received_card(i)),
         Role::Host => {}

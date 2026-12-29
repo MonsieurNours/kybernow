@@ -297,6 +297,8 @@ pub struct Computer {
     /// Ses écrans : la taille de chacun ; celui que l'on voit.
     pub displays: Vec<(u32, u32)>,
     pub shown: usize,
+    /// Qui regarde peut choisir l'écran qu'il voit.
+    pub guest_chooses: bool,
     pub others: Vec<Other>,
     /// Les appareils qui peuvent devenir un écran, ou prendre la suite.
     pub devices: Vec<Apparatus>,
