@@ -1505,7 +1505,7 @@ impl Ui {
         use kybernow_rules::block::Phase;
         // Refermé, il retrouve le bouton choisi pendant qu'il se fermait.
         let closed = self.block.phase() == Phase::Rest;
-        if closed && !std::mem::replace(&mut self.closed, closed) && !self.desk() && self.mode == Mode::Home && self.dawn.is_none() { self.face_button() }
+        if closed && !std::mem::replace(&mut self.closed, closed) && !self.desk() && self.mode == Mode::Home { self.face_button() }
         self.closed = closed;
         if closed && let Some(t) = self.landing.take() {
             self.settle();
