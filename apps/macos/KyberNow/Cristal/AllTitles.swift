@@ -122,6 +122,6 @@ struct AllTitles: View {
             KNButton(Ecran.link("titles.effacer")) { search = TitleSearch() }.fixedSize()
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 70 * u)
+        .padding(.top, 76 * u).padding(.bottom, 70 * u)
     }
 }
