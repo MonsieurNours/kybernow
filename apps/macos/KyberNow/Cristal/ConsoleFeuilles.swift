@@ -486,7 +486,7 @@ private struct HandoffPage: View {
         let parts = gm("receive.validForAnother", ["t": "|"]).split(separator: "|", omittingEmptySubsequences: false).map(String.init)
         return HStack(alignment: .firstTextBaseline, spacing: 0) {
             KNText(parts.first ?? "", .body(), color: kn.muted, maxLines: 1)
-            KNText(time, .custom(16, mono: true), maxLines: 1)
+            KNText(time, .custom(13.76, mono: true), maxLines: 1)
             if parts.count > 1 { KNText(parts[1], .body(), color: kn.muted, maxLines: 1) }
         }
         .accessibilityElement(children: .combine)

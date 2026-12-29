@@ -7,6 +7,7 @@
 //
 // Tout ce qui parle au réseau bloque : hors du fil de l'interface.
 
+import CoreGraphics
 import Foundation
 @_implementationOnly import CKyberNow
 
@@ -497,6 +498,14 @@ public final class PlayStationPlay: @unchecked Sendable {
             KyberLog.app.notice("PlayStation : fin de la partie (\(code)) \(detail, privacy: .public)")
         }
         DispatchQueue.main.async { [weak self] in self?.onState?(state) }
+    }
+
+    /// La dernière image montrée ; nil : aucune.
+    public func snapshot(maxWidth: Int = 1600) -> CGImage? {
+        lock.lock()
+        let shown = videos.values.first
+        lock.unlock()
+        return shown?.renderer.snapshot(maxWidth: maxWidth)
     }
 
     private func pipeline(for stream: UInt64) -> VideoPipeline? {

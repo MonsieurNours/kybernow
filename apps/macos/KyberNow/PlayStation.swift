@@ -934,25 +934,41 @@ final class PlayStationStore: ObservableObject {
     /// s'ouvre dès qu'elle se dit allumée (une minute au plus).
     func wakeAndPlay(_ c: PlayStationConsole, app: AppModel) {
         guard let registered = registered(c), !waking.contains(c.id) else { return }
+        #if os(macOS)
+        // La fenêtre s'ouvre tout de suite : le réveil est sa première étape.
+        play(c, app: app, asleep: { [weak self] in
+            guard let self else { return nil }
+            waking.insert(c.id)
+            defer { waking.remove(c.id) }
+            return await wake(c, registered: registered) ? live(c)?.address ?? c.address : nil
+        })
+        #else
         waking.insert(c.id)
         Task {
-            let address = live(c)?.address ?? c.address
-            let sent = await Task.detached { PlayStation.wake(address: address, registered: registered) }.value
-            KyberLog.app.notice("PlayStation : réveil \(sent ? "envoyé" : "pas envoyé", privacy: .public)")
-            let deadline = Date().addingTimeInterval(60)
-            while sent, Date() < deadline {
-                await searchOnce(wait: 1500)
-                if live(c)?.ready == true { break }
-            }
+            let ready = await wake(c, registered: registered)
             waking.remove(c.id)
-            if live(c)?.ready == true { play(c, app: app) }
+            if ready { play(c, app: app) }
         }
+        #endif
+    }
+
+    /// Réveille la console, puis attend qu'elle se dise allumée : une minute au plus.
+    private func wake(_ c: PlayStationConsole, registered: String) async -> Bool {
+        let address = live(c)?.address ?? c.address
+        let sent = await Task.detached { PlayStation.wake(address: address, registered: registered) }.value
+        KyberLog.app.notice("PlayStation : réveil \(sent ? "envoyé" : "pas envoyé", privacy: .public)")
+        let deadline = Date().addingTimeInterval(60)
+        while sent, Date() < deadline {
+            await searchOnce(wait: 1500)
+            if live(c)?.ready == true { return true }
+        }
+        return false
     }
 
     /// « Jouer » : la partie dans sa fenêtre (déjà ouverte : elle passe devant).
     /// `remote` : hors de chez soi, la console jointe par une Station (gardée
     /// le temps de la partie).
-    func play(_ c: PlayStationConsole, app: AppModel, remote: PlayStation.Remote? = nil) {
+    func play(_ c: PlayStationConsole, app: AppModel, remote: PlayStation.Remote? = nil, asleep: (() async -> String?)? = nil) {
         if let s = sessions[c.id] {
             s.bringToFront()
             return
@@ -969,15 +985,31 @@ final class PlayStationStore: ObservableObject {
         let settingsJSON = (try? JSONEncoder().encode(settings)).flatMap { String(data: $0, encoding: .utf8) } ?? Self.defaultSettings
         let id = c.id
         let account = chosenAccount(c)?.id
-        let session = PlayStationSession(console: console, address: address, remote: remote, registered: registered, settings: settingsJSON,
-                                         layout: layoutJSON(c), fullScreen: settings.fullscreen,
-                                         onFullScreen: { [weak self] on in self?.rememberFullScreen(on, id: id) }) { [weak self] s, end in
+        let ended: (PlayStationSession, PlayStationPlay.End?) -> Void = { [weak self] s, end in
             guard let self else { return }
             self.sessions[s.console.id] = nil
             // La fin se dit dans la fenêtre ; la console ne reconnaît plus ce
             // compte : son association est effacée (« Associer » revient si c'était la dernière).
             if end == .notPaired, let account, let c = self.console(s.console.id) { self.unpair(c, account: account) }
+            #if os(macOS)
+            // Une partie qui a eu lieu : « Partie terminée », à l'accueil.
+            if s.revealed, end == nil || end == .stopped { app.selectedID = s.console.id; app.homePage = .consoleEnded(ConsoleEnd(console: s.console.id, rests: s.resting)) }
+            #endif
         }
+        #if os(macOS)
+        let session = PlayStationSession(console: console, address: address, remote: remote, registered: registered, settings: settingsJSON,
+                                         layout: layoutJSON(c), fullScreen: settings.fullscreen, account: chosenAccount(c).map(name), asleep: asleep,
+                                         onFullScreen: { [weak self] on in self?.rememberFullScreen(on, id: id) }, onEnd: ended)
+        session.again = { [weak self, weak session] in
+            session?.close()
+            guard let self, let c = self.console(id) else { return }
+            status(c) == .away ? playAway(c, app: app) : status(c) == .standby ? wakeAndPlay(c, app: app) : play(c, app: app)
+        }
+        #else
+        let session = PlayStationSession(console: console, address: address, remote: remote, registered: registered, settings: settingsJSON,
+                                         layout: layoutJSON(c), fullScreen: settings.fullscreen,
+                                         onFullScreen: { [weak self] on in self?.rememberFullScreen(on, id: id) }, onEnd: ended)
+        #endif
         sessions[c.id] = session
         session.open()
     }

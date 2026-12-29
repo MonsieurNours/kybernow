@@ -198,7 +198,7 @@ enum VitrineScenes {
         case "ajouter.ordi.f4": return stage(.problem(.stopped(d.name("main"), reason: Ecran.link("start.sessionStopped.hasntAnsweredFor20Seconds", ["n": d.name("main")]), again: {}, home: SessionProblem.backHome(true) {})), d)
         case "ajouter.ordi.p1": app.homePage = .password(d.id("main"))
         case "ajouter.ordi.p2": app.homePage = .reinstalled(d.id("main"))
-        case _ where VitrinePret.absent(id) || ["console.connexion", "console.connexion.veille", "console.partie"].contains(id): return nil
+        case _ where VitrinePret.absent(id): return nil
         case _ where id.hasPrefix("console."): if let s = VitrineConsoles.scene(id, app, d) { return s }
         case _ where VitrineParcours.pose(id, app, d): break
         case _ where id.hasPrefix("pret."): if let s = VitrinePret.scene(id, app, d) { return s }
@@ -217,8 +217,8 @@ enum VitrineScenes {
 
 extension VitrineScenes {
     /// Un instant de la connexion : l'étape installée, la lumière au repos dans sa boucle.
-    private static func steps(_ name: String, _ stage: CrystalSteps.Stage, long: Bool = false) -> ConnectionSteps {
-        let s = CrystalSteps(.computer), start = 1_600_000.0
+    private static func steps(_ name: String, _ stage: CrystalSteps.Stage, long: Bool = false, route: CrystalSteps.Route = .computer) -> ConnectionSteps {
+        let s = CrystalSteps(route), start = 1_600_000.0
         s.at(stage == .restarting ? .firstImages : stage)
         for i in 0 ..< 20 { _ = s.moment(at: start + Double(i) * 100) }
         if stage == .restarting {
@@ -234,6 +234,10 @@ extension VitrineScenes {
         stage(.steps(s), kind: kind, beam: beam, alive: true, d)
     }
 
+    /// La fenêtre d'une partie, avant l'image.
+    static func consoleStage(asleep: Bool, title: String, _ d: VitrineData) -> VitrineScene {
+        VitrineScene(view: AnyView(VitrineStage(page: .steps(steps(title, asleep ? .preparing : .firstImages, route: asleep ? .consoleAsleep : .console)), kind: .console, beam: asleep ? 0 : 0.5, alive: true, faded: false, picture: d.image("jeu2.webp"))))
+    }
     static func lendStage(_ page: StagePage, _ d: VitrineData) -> VitrineScene { stage(page, kind: .lend, beam: 0, alive: true, d) }
     private static func stage(_ page: StagePage, _ d: VitrineData, picture: String? = nil) -> VitrineScene { stage(page, kind: .journey, beam: 0, alive: true, d, picture: picture) }
 
@@ -256,10 +260,10 @@ private struct VitrineStage: View {
     var body: some View {
         ZStack {
             CrystalBlockSurface(driver.block)
-            StageContent(page: page, kind: kind, tint: .spectre, overPicture: picture != nil)
+            StageContent(page: page, kind: kind, tint: kind == .console ? .rubis : .spectre, overPicture: picture != nil)
         }
         .onAppear {
-            driver.show(BlockScene(id: UUID(), alive: alive, faded: faded, dark: scheme == .dark, picture: picture), at: HomeLayout(size: HomeLayout.reference, kind: kind).block)
+            driver.show(BlockScene(id: UUID(), stele: kind == .console, tint: kind == .console ? .rubis : .spectre, alive: alive, faded: faded, dark: scheme == .dark, picture: picture), at: HomeLayout(size: HomeLayout.reference, kind: kind).block)
             if beam > 0 { driver.block.pose(beam: beam, opening: 0) }
         }
     }

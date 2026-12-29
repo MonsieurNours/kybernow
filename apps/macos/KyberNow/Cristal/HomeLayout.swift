@@ -7,7 +7,7 @@ import SwiftUI
 
 struct HomeLayout: Equatable {
     /// `small` : un parcours dont la colonne est large ; `first` : le tout premier écran.
-    enum Kind { case withTitles, alone, journey, small, first, lend }
+    enum Kind { case withTitles, alone, journey, small, first, lend, console }
 
     static let reference = CGSize(width: 1280, height: 800)
     static let minimum = CGSize(width: 1100, height: 690)
@@ -37,6 +37,7 @@ struct HomeLayout: Equatable {
         case .journey, .first: (296, 404, 400)
         case .small: (232, 404, 300)
         case .lend: (296, 330, 420)
+        case .console: (300, 340, 430)
         }
     }
 
@@ -60,11 +61,12 @@ struct HomeLayout: Equatable {
         case .small: (440, 64, 776)
         case .first: (606, 64, 610)
         case .lend: (566, 196, 658)
+        case .console: (536, 186, 704)
         }
     }
 
     /// Le haut de la colonne pendant la connexion.
-    var steps: CGFloat { kind == .withTitles ? 132 : 214 }
+    var steps: CGFloat { kind == .withTitles ? 132 : kind == .console ? 206 : 214 }
     /// Et quand la session est finie ; sans les titres, le nom est plus grand.
     var end: CGFloat { kind == .withTitles ? 190 : 176 }
     var endTitle: CGFloat { kind == .withTitles ? 58 : 64 }

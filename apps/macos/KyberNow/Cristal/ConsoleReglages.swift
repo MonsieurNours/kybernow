@@ -355,7 +355,7 @@ private struct ConsoleRow<Control: View>: View {
                 HStack(spacing: 30 * u) { words.frame(maxWidth: .infinity, alignment: .leading); control().fixedSize() }
             }
         }
-        .padding(.vertical, 10 * u).frame(minHeight: 66 * u)
+        .padding(.vertical, 10 * u).padding(.top, 1).frame(minHeight: 66 * u)
         .overlay(alignment: .top) { kn.line.frame(height: 1) }
         .padding(.leading, inset ? 20 * u : 0)
         .accessibilityElement(children: .contain).knItem()
@@ -405,7 +405,7 @@ private struct ConsoleSlider: View {
                     .onEnded { d in change(snap(range.lowerBound + min(1, max(0, (d.location.x - thumb / 2) / (w - thumb))) * (range.upperBound - range.lowerBound)), true) })
             }
             .frame(width: wide ? nil : 230 * u, height: 44 * u)
-            KNText(spoken, .custom(16, mono: true), maxLines: 1, align: .trailing).frame(minWidth: 92 * u, alignment: .trailing).accessibilityHidden(true)
+            KNText(spoken, .custom(13.76, mono: true), maxLines: 1, align: .trailing).frame(minWidth: 92 * u, alignment: .trailing).accessibilityHidden(true)
         }
         .focusable().focused($focused).focusEffectDisabled()
         .onMoveCommand { d in change(snap(value + (d == .right || d == .up ? step : -step)), true) }

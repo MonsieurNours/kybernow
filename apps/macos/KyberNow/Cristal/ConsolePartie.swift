@@ -1,0 +1,360 @@
+// Une partie sur une console : la stèle et ses étapes, puis la barre et les
+// panneaux d'une session d'ordinateur, avec ce qui a du sens pour une console
+// (docs/link-ui.md, « Consoles PlayStation »). La barre ouverte, la console ne
+// reçoit rien ; à la manette, la croix y choisit.
+
+import AppKit
+import KyberKit
+import SwiftUI
+
+private func t(_ key: String, _ values: [String: String] = [:]) -> String { Ecran.session(key, values) }
+
+/// La couche SwiftUI de la partie : elle ne prend que ce qui est à elle, le
+/// reste va à la vue du clavier et de la souris.
+final class PlayStationChromeView: NSHostingView<PlayStationChrome> {
+    weak var session: PlayStationSession?
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let session else { return nil }
+        if session.phase != .streaming || session.shortcuts != nil { return super.hitTest(point) }
+        guard session.barVisible else { return nil }
+        let local = convert(point, from: superview)
+        let spot = CGPoint(x: local.x, y: isFlipped ? local.y : bounds.height - local.y)
+        return spot.y < session.barHeight || session.panel != nil && session.panelRect.contains(spot) ? super.hitTest(point) : nil
+    }
+}
+
+struct PlayStationChrome: View {
+    @ObservedObject var session: PlayStationSession
+    @ObservedObject var store: PlayStationStore
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            StageContent(page: session.stagePage, kind: .console, tint: .rubis, overPicture: session.stageHasPicture, title: !session.isFullScreen)
+                .environment(\.colorScheme, session.stageDark ? .dark : .light)
+            if session.phase == .streaming {
+                ConsoleDesk(session: session, store: store)
+                notice.frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 16).allowsHitTesting(false)
+                if let sheet = session.shortcuts { ShortcutsOverlay(sheet: sheet, close: session.closeShortcuts) }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .ignoresSafeArea()
+        .onPreferenceChange(SessionBarRectKey.self) { if $0 != .zero { session.barRect = $0 } }
+        .environment(\.kn, KNPalette(dark: true, tint: .rubis))
+        .environment(\.knDeck, session.padMode ? session.deck : nil)
+        .animation(.easeOut(duration: 0.2), value: session.shortcuts != nil)
+        .animation(.easeOut(duration: 0.2), value: session.notice)
+        .preferredColorScheme(.dark)
+    }
+
+    /// Un seul avis en bas de l'image ; le clavier de la console l'emporte.
+    @ViewBuilder private var notice: some View {
+        if let n = session.notice {
+            Group {
+                switch n {
+                case .protected: SessionNotice(icon: .oeilnon, text: t("playstation.theConsoleCantStreamWhat"))
+                case .keyboard: SessionNotice(icon: .sessionClavier, text: t("playstation.typeYourTextReturnTo"))
+                case let .shortcuts(r): ShortcutsReminderToast(reminder: r)
+                case .pad: SessionNotice(combo: "L1 + R1 + Options + Create", text: t("common.theControllerGoesBackTo"))
+                case .release: SessionNotice(icon: .souris2, text: PSText.releaseMouse)
+                case .click: SessionNotice(icon: .souris2, text: t("playstation.clickThePictureToPlay"))
+                }
+            }
+            .transition(.opacity)
+        }
+    }
+}
+
+enum ConsoleNotice: Equatable { case protected, keyboard, shortcuts(ShortcutReminder), pad, release, click }
+
+// MARK: - Le bloc et ses pages
+
+extension PlayStationSession {
+    var stagePage: StagePage {
+        switch phase {
+        case .streaming: return .none
+        case .connecting:
+            // Reprise après une coupure : l'image reste, la barre le dit.
+            return revealed ? .none : .steps(ConnectionSteps(title: console.name, source: .live(steps)) { [weak self] in self?.close() })
+        case let .ended(text):
+            guard let text else { return .none }
+            let home = SessionProblem.backHome(true) { [weak self] in self?.close() }
+            return .problem(SessionProblem(name: console.name, title: t("playstation.theGameStopped"), lead: text,
+                                           actions: [HomeAction(id: "again", title: t("playstation.tryAgain"), kind: .primary) { [weak self] in self?.again() }, home]))
+        }
+    }
+
+    var notice: ConsoleNotice? {
+        guard phase == .streaming else { return nil }
+        if cantDisplay { return .protected }
+        if consoleKeyboard { return .keyboard }
+        if shortcuts != nil { return nil }
+        if padMode, barVisible { return .pad }
+        if let shortcutsReminder { return .shortcuts(shortcutsReminder) }
+        if showReleaseHint { return .release }
+        // Une manette branchée l'emporte sur le clavier et la souris.
+        return mouseCaptured || padConnected || barVisible ? nil : .click
+    }
+}
+
+// MARK: - La barre et ses panneaux
+
+private struct ConsoleDesk: View {
+    @ObservedObject var session: PlayStationSession
+    @ObservedObject var store: PlayStationStore
+    @State private var frames: [SessionBarPart: CGRect] = [:]
+    @State private var shown: SessionBarPart?
+    @State private var back = false
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    var body: some View {
+        GeometryReader { g in
+            let high = g.size.height - 78
+            ZStack(alignment: .top) {
+                Color.clear
+                KNSurface(shown: session.barVisible, space: SessionBoardSpace.name, chamfer: KN.Chamfer.session) { bar }.frame(maxWidth: .infinity)
+                if let part = session.panel ?? shown, let from = frames[part] {
+                    SessionPanelPlace(from: from, column: nil, bar: (frames[.end]?.maxX ?? 0) + 3 - (frames[.computer]?.minX ?? 0)) {
+                        KNSurface(shown: session.panel != nil, from: from, space: SessionBoardSpace.name, chamfer: KN.Chamfer.session, gone: { shown = nil }) {
+                            KNPage(id: part, back: back) { panel($0, high) }
+                                .environment(\.panelBare, true).modifier(PanelGlass()).environment(\.knDeckLayer, 1).environment(\.sessionFlat, part == .state)
+                                .background(GeometryReader { p in Color.clear.onChange(of: p.frame(in: .global), initial: true) { _, r in if session.panel != nil { session.panelRect = r } } })
+                        }
+                    }
+                    .animation(reduce ? nil : .timingCurve(0.2, 0.9, 0.1, 1, duration: KN.Motion.swapDuration / 1000), value: part)
+                }
+                if session.pinned, session.panel != .state {
+                    PinnedFigures(items: session.pinnedItems).environment(\.sessionFlat, true).padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).allowsHitTesting(false)
+                }
+            }
+        }
+        .coordinateSpace(.named(SessionBoardSpace.name))
+        .onPreferenceChange(SessionPartFrames.self) { new in if !new.isEmpty { frames = new } }
+        .onChange(of: session.panel) { old, p in
+            if let old, let p { back = p.rank < old.rank }
+            if let p { shown = p }
+        }
+        .ignoresSafeArea()
+    }
+
+    private var bar: some View {
+        SessionBarView(facts: session.barFacts(custom: store.isCustom(session.console)), slot: { part, label in
+            Button { press(part) } label: { label }.buttonStyle(.plain).knDeckTarget(radius: 7, gap: -4) { press(part) }.disabled(part == .computer).help(help(part))
+        }, open: session.panel)
+        .background(GeometryReader { g in Color.clear.preference(key: SessionBarRectKey.self, value: g.frame(in: SessionChrome.space)) })
+        .padding(.horizontal, 8)
+    }
+
+    private func help(_ p: SessionBarPart) -> String {
+        switch p {
+        case .state: t("statistics.statistics") + " (⌃⌥⌘S)"
+        case .mouse: t(session.mouseCaptured ? "playstation.releaseTheMouse" : "playstation.captureTheMouse") + " (⌃⌥⌘M)"
+        case .fullScreen: t(session.isFullScreen ? "plein.exitFullScreen" : "common.fullScreen") + " (⌃⌥⌘F)"
+        case .rest: t("playstation.putTheConsoleInRest")
+        case .end: t("common.disconnect") + " (⌃⌥⌘D)"
+        default: ""
+        }
+    }
+
+    private func press(_ p: SessionBarPart) {
+        switch p {
+        case .mouse: session.toggleMouse()
+        case .fullScreen: session.panel = nil; session.toggleFullScreen()
+        case .rest: session.goToRest()
+        case .end: session.close()
+        default: session.panel = session.panel == p ? nil : p
+        }
+    }
+
+    @ViewBuilder private func panel(_ p: SessionBarPart, _ high: CGFloat) -> some View {
+        let close = { session.panel = nil }
+        switch p {
+        case .picture: ConsolePicture(session: session, store: store, maxHeight: high, close: close)
+        case .sound:
+            SessionPanel(title: t("group.sound"), maxHeight: high, close: close) {
+                PanelRow(name: t("common.muteHere"), ruled: false) { PanelSwitch(label: t("common.muteHere"), on: session.muted) { _ in session.toggleMute() } }
+            }
+        case .controls: ConsoleControls(session: session, store: store, maxHeight: high, close: close)
+        case .state: ConsoleFigures(session: session, maxHeight: high, close: close)
+        default: EmptyView()
+        }
+    }
+}
+
+extension PlayStationSession {
+    func barFacts(custom: Bool) -> SessionBarFacts {
+        let codec = stats.map { $0.hevc ? "H.265" : "H.264" } ?? (console.hasHDR ? "H.265" : "H.264"), lost = phase == .connecting
+        return SessionBarFacts(
+            name: console.name, place: path.viaRelay ? t("common.viaTheRelay") : [console.model, account].compactMap { $0 }.joined(separator: " · "),
+            link: lost ? .lost : .ok, state: t(lost ? "state.reconnecting" : "state.smooth"), latency: stats.map { t("common.fps", ["n": "\(Int($0.fps.rounded()))"]) } ?? "–",
+            picture: t(custom ? "profile.custom" : "profile.auto") + " · " + codec, sound: t(muted ? "common.soundOff" : "channels.stereo"), muted: muted,
+            controls: t(padConnected ? "playstation.dualsense" : "playstation.keyboardAndMouse"),
+            fullScreen: t(isFullScreen ? "plein.exitFullScreen" : "common.fullScreen"), end: t("common.disconnect"),
+            stele: true, mouse: padConnected ? nil : .init(on: mouseCaptured, help: t(mouseCaptured ? "playstation.releaseTheMouse" : "playstation.captureTheMouse")),
+            rest: t("playstation.putTheConsoleInRest"))
+    }
+
+    /// Ce qu'on reçoit : « 1920 × 1080 », « 60 i/s », « H.265 », « HDR ».
+    var received: [String] {
+        guard let s = stats, s.width > 0 else { return [] }
+        return [LinkFormat.dims(s.width, s.height), t("common.fps", ["n": "\(Int(s.fps.rounded()))"]), s.hevc ? "H.265" : "H.264"] + (s.hdr ? ["HDR"] : [])
+    }
+
+    var pinnedItems: [String] { received + (stats.map { [t("common.mbitS", ["n": FiguresPanel.number($0.mbps)])] } ?? []) }
+}
+
+private struct ConsolePicture: View {
+    @ObservedObject var session: PlayStationSession
+    @ObservedObject var store: PlayStationStore
+    let maxHeight: CGFloat
+    let close: () -> Void
+
+    private var s: PSSettings { store.settings(session.console) }
+    private func update(_ change: (inout PSSettings) -> Void) { var v = s; change(&v); store.setSettings(v, for: session.console) }
+    private func choice<T: Hashable>(_ label: String, _ o: [(T, String)], _ now: T, wide: Bool = false, _ set: @escaping (T) -> Void) -> some View {
+        PanelChoice(label: label, options: o.map { .init(id: $0.0, title: $0.1) }, selection: now, wide: wide, pick: set)
+    }
+
+    var body: some View {
+        SessionPanel(title: t("group.picture"), maxHeight: maxHeight, close: close) {
+            VStack(alignment: .leading, spacing: 0) {
+                PartTitle(gm("settings.appliesRightAway"), .vite)
+                PanelRow(name: t("common.upscaleThePictureToThe"), ruled: false) { PanelSwitch(label: t("common.upscaleThePictureToThe"), on: s.upscale) { v in update { $0.upscale = v } } }
+                if s.upscale {
+                    PanelStack(name: t("common.sharpness") + " · " + PSText.percent(s.sharpness), ruled: false) {
+                        PanelSlider(label: t("common.sharpness"), spoken: PSText.percent(s.sharpness), value: Double(s.sharpness) / 100) { v, done in if done { update { $0.sharpness = Int((v * 20).rounded()) * 5 } } }
+                    }
+                }
+                PartTitle(t("playstation.fromTheNextGame"), .update).padding(.top, 15)
+                PanelStack(name: t("common.resolution"), ruled: false) { choice(t("common.resolution"), PSSettings.resolutions.map { ($0, PSSettings.resolutionLabel($0)) }, s.resolution, wide: true) { v in update { $0.resolution = v } } }
+                PanelRow(name: t("common.framesPerSecond")) { choice(t("common.framesPerSecond"), [(60, "60"), (30, "30")], s.fps == 30 ? 30 : 60) { v in update { $0.fps = v } }.fixedSize() }
+                PanelRow(name: t("common.videoFormat"), help: session.console.hasHDR ? nil : t("playstation.264")) {
+                    if session.console.hasHDR { choice(t("common.videoFormat"), PSSettings.codecs.map { ($0, $0 == "h264" ? "H.264" : $0 == "h265" ? "H.265" : t("format.auto")) }, s.codec) { v in update { $0.codec = v } }.fixedSize() }
+                }
+                ReceivedBox(items: session.received).padding(.top, 15)
+            }
+        }
+    }
+}
+
+private struct PartTitle: View {
+    let text: String
+    let icon: KN.Icon
+    init(_ text: String, _ icon: KN.Icon) { (self.text, self.icon) = (text, icon) }
+    var body: some View {
+        HStack(spacing: 7.5) { KNIcon(icon, side: 18, color: SessionInk.quiet); KNText(text, .part, color: SessionInk.quiet, maxLines: 1) }.padding(.bottom, 4.5).accessibilityAddTraits(.isHeader)
+    }
+}
+
+private struct ConsoleControls: View {
+    @ObservedObject var session: PlayStationSession
+    @ObservedObject var store: PlayStationStore
+    let maxHeight: CGFloat
+    let close: () -> Void
+
+    var body: some View {
+        let s = store.settings(session.console)
+        SessionPanel(title: t("group.controls"), maxHeight: maxHeight, close: close) {
+            VStack(alignment: .leading, spacing: 0) {
+                if session.padConnected {
+                    KNText(t("playstation.dualsense"), .part).padding(.bottom, 4.5).accessibilityAddTraits(.isHeader)
+                    strength(gm("settings.rumble"), s.rumble, ruled: false) { v in var n = s; n.rumble = v; store.setSettings(n, for: session.console) }
+                    strength(gm("settings.adaptiveTriggers"), s.triggers) { v in var n = s; n.triggers = v; store.setSettings(n, for: session.console) }
+                    KNText(t("playstation.hdHapticsGoThroughThe"), .rowHelp, color: SessionInk.quiet).padding(.top, 6)
+                } else {
+                    KNText(t("playstation.theKeyboardAndMouseStand"), .panelText, color: SessionInk.quiet).padding(.bottom, 6)
+                    PanelRow(name: t("playstation.mouse"), help: t("playstation.capturedItTurnsTheCamera"), ruled: false) {
+                        PanelButton(title: t(session.mouseCaptured ? "playstation.releaseTheMouse" : "playstation.captureTheMouse")) { session.toggleMouse() }
+                    }
+                }
+                HStack(spacing: 7.5) {
+                    PanelButton(title: t("playstation.setUpTheKeys"), icon: .sessionClavier) { session.openConsoleSettings(session.padConnected ? .pad : .controls) }
+                    PanelButton(title: Shortcuts.texts(.settings(.mac)).entry, icon: .aide, kind: .bare) { session.toggleShortcuts() }
+                }
+                .padding(.top, 15)
+            }
+        }
+    }
+
+    private func strength(_ name: String, _ value: Int, ruled: Bool = true, _ set: @escaping (Int) -> Void) -> some View {
+        PanelStack(name: name + " · " + PSText.percent(value), ruled: ruled) { PanelSlider(label: name, spoken: PSText.percent(value), value: Double(value) / 100, step: 0.1) { v, done in if done { set(Int((v * 10).rounded()) * 10) } } }
+    }
+}
+
+private struct ConsoleFigures: View {
+    @ObservedObject var session: PlayStationSession
+    let maxHeight: CGFloat
+    let close: () -> Void
+
+    var body: some View {
+        SessionPanel(title: t("statistics.statistics"), maxHeight: maxHeight, close: close) {
+            VStack(alignment: .leading, spacing: 0) {
+                FigureCurve(curve: .init(name: t("statistics.bitrate"), values: session.rates, guide: Double(session.stats?.targetKbps ?? 0) / 1000, guideName: t("statistics.targetBitrate")) { t("common.mbitS", ["n": FiguresPanel.number($0)]) })
+                VStack(spacing: 5.5) { ForEach(rows, id: \.0) { name, value in
+                    HStack(alignment: .firstTextBaseline, spacing: 16.5) { KNText(name, .custom(13.8, leading: 1.35), color: SessionInk.quiet, maxLines: 1).fixedSize(); KNText(value, .custom(13.8, leading: 1.35), align: .trailing).frame(maxWidth: .infinity, alignment: .trailing) }.accessibilityElement(children: .combine)
+                } }
+                .padding(.top, 15)
+                PanelRow(name: t("statistics.keepOnScreen")) { PanelSwitch(label: t("statistics.keepOnScreen"), on: session.pinned) { session.pinned = $0 } }.padding(.top, 9)
+            }
+        }
+    }
+
+    private var rows: [(String, String)] {
+        guard let s = session.stats else { return [] }
+        return [(t("playstation.received"), t("common.fps", ["n": "\(Int(s.fps.rounded()))"]) + " · " + t("common.mbitS", ["n": FiguresPanel.number(s.mbps)])),
+                (t("group.picture"), [LinkFormat.dims(s.width, s.height), t("common.fps", ["n": "\(session.requestedFps)"]), s.hevc ? "H.265" : "H.264"].joined(separator: " · ") + (s.hdr ? " · HDR" : "")),
+                (t("playstation.requestedBitrate"), t("common.mbitS", ["n": "\(s.targetKbps / 1000)"])),
+                (t("statistics.connection"), t(session.path.viaRelay ? "common.viaTheRelay" : "common.direct")),
+                (t("statistics.lostFrames"), "\(session.lostTotal)"), (t("playstation.repairedFrames"), "\(session.repairedTotal)")]
+    }
+}
+
+#if DEBUG
+extension PlayStationStore {
+    /// `essai-geste.sh console …` : une partie de démonstration, conduite de l'extérieur.
+    func trial(_ words: [String], _ app: AppModel) {
+        let s = sessions.values.first
+        switch words.first {
+        case "jouer": if let c = consoles.first { status(c) == .standby ? wakeAndPlay(c, app: app) : play(c, app: app) }
+        case "barre": s?.setBar(words.last != "non", pad: words.last == "manette")
+        case "panneau": s?.setBar(true); s?.panel = words.last.flatMap(SessionBarPart.init(rawValue:))
+        case "fin": s?.close()
+        case "veille": s?.goToRest()
+        case "raccourcis": s?.toggleShortcuts()
+        case "touche": s?.trialPad(words.last ?? "")
+        case "mesures": s?.pinned.toggle()
+        default: break
+        }
+    }
+}
+#endif
+
+// MARK: - La fin
+
+/// La partie finie, à l'accueil.
+struct ConsoleEnd: Equatable {
+    let console: UUID
+    /// La console se met en veille.
+    var rests = false
+}
+
+struct ConsoleEndColumn: View {
+    let end: ConsoleEnd
+    let again: () -> Void
+    let home: () -> Void
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ComputerName(gm("common.gameEnded"), size: 58, width: 704).padding(.bottom, 12 * u)
+            KNText(gm(end.rests ? "common.theConsoleIsGoingInto" : "common.theConsoleStaysOn"), .body(), color: kn.muted)
+            HStack(spacing: 10 * u) {
+                KNButton(gm(end.rests ? "common.wakeAndPlay" : "common.resumeTheGame"), kind: .primary, size: .large, action: again).keyboardShortcut(.defaultAction)
+                KNButton(gm("common.backToHome"), size: .large, action: home)
+            }
+            .fixedSize().padding(.top, 22 * u)
+        }
+    }
+}

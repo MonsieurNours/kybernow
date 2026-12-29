@@ -146,7 +146,9 @@ extension ConsoleFacts {
         if let session = store.sessions[c.id] {
             self.main = HomeAction(id: "show", title: Ecran.link("home.showSession"), kind: .primary) { session.bringToFront() }
         } else if store.waking.contains(c.id) || store.reaching.contains(c.id) {
+            // Hors de chez soi, la Station la joint d'abord ; la fenêtre s'ouvre ensuite.
             self.main.enabled = false
+            self.text = gm(store.waking.contains(c.id) ? "common.wakingTheConsole" : "common.connectingToTheConsole") + "…"
         }
         guard paired else { return }
         if s != .offline {

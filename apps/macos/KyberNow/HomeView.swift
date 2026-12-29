@@ -12,6 +12,8 @@ enum HomePage: Equatable {
     case home
     /// La session vient de finir : « Session terminée ».
     case ended(SessionEnd)
+    /// Une partie sur une console vient de finir.
+    case consoleEnded(ConsoleEnd)
     /// Le mot de passe d'un ordinateur a changé.
     case password(UUID)
     /// La Station a été réinstallée : elle présente une autre empreinte.
@@ -117,6 +119,7 @@ private struct HomeStage: View {
         if nothing { return .journey }
         switch app.homePage {
         case .password, .reinstalled: return .journey
+        case .consoleEnded: return .console
         case .home where lent != nil: return .lend
         case .home, .ended: return shelf == nil ? .alone : .withTitles
         }
@@ -255,6 +258,13 @@ private struct HomeStage: View {
             case let .ended(end):
                 EndColumn(end: end, title: l.endTitle) { app.homePage = .home; app.connectAgain(end) } home: { app.homePage = .home }
                     .modifier(Column(layout: l, top: l.end))
+            case let .consoleEnded(end):
+                ConsoleEndColumn(end: end) {
+                    app.homePage = .home
+                    guard let c = playstation.console(end.console) else { return }
+                    end.rests || playstation.status(c) == .standby ? playstation.wakeAndPlay(c, app: app) : playstation.play(c, app: app)
+                } home: { app.homePage = .home }
+                    .modifier(Column(layout: l, top: 232, x: 536, width: 704))
             case let .password(id):
                 if let host = app.store.host(id) { PasswordPage(host: host, app: app, layout: l) }
             case let .reinstalled(id):

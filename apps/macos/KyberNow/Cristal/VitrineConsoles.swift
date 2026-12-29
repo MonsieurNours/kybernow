@@ -54,6 +54,8 @@ enum VitrineConsoles {
         case "touches.2": return settings(.controls, scrolled: 1)
         case "touches.bas": return settings(.controls, scrolled: 2)
         case "manette": return settings(.pad)
+        case "connexion", "connexion.veille": return VitrineScenes.consoleStage(asleep: what.hasSuffix("veille"), title: c.name, d)
+        case "partie": return VitrineScene(view: AnyView(VitrineSession(picture: d.image("jeu2.webp"), tint: .rubis, foot: AnyView(SessionNotice(icon: .souris2, text: Ecran.session("playstation.clickThePictureToPlay"))))))
         default: return nil
         }
         return nil
