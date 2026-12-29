@@ -1409,7 +1409,8 @@ final class SessionController: NSObject, ObservableObject {
         let settings = host.settings
         // Face à une Station Mac, ⌘ part comme ⌘ (réglage ni montré ni appliqué).
         view.commandAsControl = host.commandAsControl
-        view.mouseMode = settings.mouse.streamMode
+        // Un écran en plus : la Station refuse les mouvements sans position (docs/ecran-en-plus.md).
+        view.mouseMode = near == nil ? settings.mouse.streamMode : .desktop
         view.pcGameFullscreen = pcGame
         view.tracksInActiveApp = multiScreen && focusActive
         view.onPointerMoved = { [weak self, weak surface] spot in
@@ -3161,7 +3162,7 @@ final class SessionController: NSObject, ObservableObject {
     /// Choix de la barre ou de ⌃⌥⌘M, gardé pour cet ordinateur.
     func setMouse(_ choice: MouseChoice) {
         // Un invité sans le clavier et la souris n'a pas de souris à régler.
-        guard hasKeyboardAndMouse else { return }
+        guard hasKeyboardAndMouse, near == nil else { return }
         commit { $0.settings.mouse = choice }
         // Tous les écrans de la session, pas seulement le principal (MAC-12).
         for view in allViews { view.mouseMode = choice.streamMode }
