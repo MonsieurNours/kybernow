@@ -649,7 +649,10 @@ const consoles: Record<string, Ecran> = {
     ps4Seule = true
     c.name = NOMS.ps4[x.fr ? 0 : 1]
     c.running_app = x.fr ? 'Nuit boréale' : 'Northern Night'
-    ;(x.r.ps_state as { found: PsFound[] }).found = [{ ...ps4(x.fr), host_id: '5', name: NOMS.ps5[x.fr ? 0 : 1], model: 'PS5' }]
+    // La PS5 est associée, elle aussi.
+    const etat = x.r.ps_state as { consoles: PsConsole[]; found: PsFound[] }
+    etat.found = []
+    etat.consoles = [c, { ...c, id: 'ps-5', host_id: '5', name: NOMS.ps5[x.fr ? 0 : 1], model: 'PS5', running_app: null }]
   }),
   veille: joue({ status: 'standby', running_app: null }),
   hors: joue({ status: 'offline', running_app: null }),

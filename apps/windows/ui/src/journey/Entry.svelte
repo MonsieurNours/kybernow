@@ -50,7 +50,7 @@
     padding: 0 16px;
     border: 0;
     border-radius: 10px;
-    background: color-mix(in srgb, var(--kn-band) 82%, transparent);
+    background: var(--kn-band);
     box-shadow: inset 0 0 0 1px var(--kn-line-strong);
     font-size: 17px;
   }
