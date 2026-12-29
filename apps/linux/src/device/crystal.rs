@@ -79,10 +79,7 @@ pub fn prepare(small: bool) {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         // Les dernières images des ordinateurs sont données par `Crystal` ; ici, les jaquettes, lues dans leur fichier.
-        images::install(|n| {
-            let b = std::fs::read(n).ok()?;
-            if n.ends_with(".png") { crate::ui::canvas::decode_png(&b) } else { crate::ui::canvas::decode_jpeg(&b) }
-        });
+        images::install_reader(kybernow_ui::cristal::Reader { read: |n| std::fs::read(n).ok(), decode: crate::ui::canvas::decode_picture });
         ecran::prepare(small);
     });
 }
@@ -320,8 +317,8 @@ impl Front {
             sdl::SDL_MOUSEWHEEL => {
                 let (wx, wy) = ev.wheel();
                 let Some((x, y)) = self.sheet.win.pointer() else { return true };
-                let step = 60.0 * self.k;
-                Event::Wheel { x, y, dx: wx * step, dy: -wy * step }
+                // En points : un cran avance autant sur tous les écrans.
+                Event::Wheel { x, y, dx: wx * 60.0, dy: -wy * 60.0 }
             }
             sdl::SDL_KEYDOWN | sdl::SDL_KEYUP => {
                 let (sc, repeat, mods) = ev.key();

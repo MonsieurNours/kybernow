@@ -49,7 +49,7 @@ pub fn clock() -> f64 {
 }
 
 /// Les millions d'instructions de ce processus, noyau compris : la charge de la machine n'y change rien, et une puce ARM
-/// de 64 bits exécute à peu près les mêmes. Zéro là où le système ne les compte pas.
+/// de 64 bits exécute à peu près les mêmes.
 #[cfg(target_os = "macos")]
 pub fn work() -> f64 {
     let mut i: libc::rusage_info_v4 = unsafe { std::mem::zeroed() };
@@ -58,7 +58,63 @@ pub fn work() -> f64 {
 }
 #[cfg(not(target_os = "macos"))]
 pub fn work() -> f64 {
-    0.0
+    // Celles de ce fil, quand le système les compte ; sinon (une machine virtuelle, celles de la CI), son temps de
+    // processeur, rapporté à un calcul dont on connaît les instructions.
+    match counted() { Some(n) => n as f64 / 1e6, None => clock() * pace() }
+}
+
+/// Le compteur d'instructions du processeur, pour ce fil. `None` : le système ne le donne pas.
+#[cfg(target_os = "linux")]
+fn counted() -> Option<u64> {
+    #[repr(C)]
+    struct Ask { kind: u32, size: u32, config: u64, period: u64, sample: u64, format: u64, flags: u64, wake: u32, bp: u32, more: u64 }
+    thread_local!(static FD: Option<std::fs::File> = {
+        use std::os::fd::FromRawFd;
+        // PERF_TYPE_HARDWARE, PERF_COUNT_HW_INSTRUCTIONS ; ni le noyau, ni l'hyperviseur.
+        let a = Ask { kind: 0, size: 64, config: 1, period: 0, sample: 0, format: 0, flags: 1 << 5 | 1 << 6, wake: 0, bp: 0, more: 0 };
+        // SAFETY: la structure de la première version de l'appel, à sa taille ; il ne garde pas l'adresse.
+        let fd = unsafe { libc::syscall(libc::SYS_perf_event_open, &a, 0, -1, -1, 0) };
+        (fd >= 0).then(|| unsafe { std::fs::File::from_raw_fd(fd as i32) })
+    });
+    FD.with(|f| {
+        let mut b = [0u8; 8];
+        std::io::Read::read_exact(&mut f.as_ref()?, &mut b).ok()?;
+        Some(u64::from_ne_bytes(b)).filter(|n| *n > 0)
+    })
+}
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn counted() -> Option<u64> {
+    None
+}
+
+/// Comment `work` compte ici.
+pub fn exact() -> bool {
+    #[cfg(target_os = "macos")]
+    return true;
+    #[cfg(not(target_os = "macos"))]
+    counted().is_some()
+}
+
+/// Un calcul qui ressemble à ceux du dessin, toujours le même : son nombre d'instructions est connu ([`ETALON`]).
+pub fn etalon() -> f64 {
+    let begun = clock();
+    for i in 0..4 {
+        let mut p = cover(i, 480, 720);
+        while p.width() > 40 { p = super::pixels::half(&p).unwrap() }
+        std::hint::black_box(&p);
+    }
+    clock() - begun
+}
+
+/// Les millions d'instructions de [`etalon`], en version finie et en version d'essai : relevés sur Mac (`cout etalon`).
+pub const ETALON: [f64; 2] = [22.6, 93.0];
+
+/// Les millions d'instructions par milliseconde de cette machine, à cette compilation : le plus rapide de plusieurs
+/// passages, ce que le reste de la machine ajoute n'y est pas.
+#[allow(dead_code)]
+fn pace() -> f64 {
+    static PACE: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    *PACE.get_or_init(|| ETALON[cfg!(debug_assertions) as usize] / (0..8).map(|_| etalon()).fold(f64::INFINITY, f64::min).max(1e-3))
 }
 
 /// Le moteur passe à cette étape.
@@ -177,8 +233,9 @@ impl Try {
     pub fn new(place: Place, titles: usize) -> Try {
         crate::i18n::force_english(false);
         pictures(titles);
-        let (w, h) = if place == Place::Desk { (1280.0, 800.0) } else { (1920.0, 1080.0) };
-        let mut t = Try { ui: Ui::new(place, (w, h), world(titles)), win: Window::new(SHEET, Screen { w, h, k: 1.0, reduced: false }), now: 0.0, done: Vec::new(), seen: None };
+        // La taille des maquettes, et l'écran de l'appareil : 1280 × 800 pour une console portable.
+        let (w, h, k) = match place { Place::Desk => (1280.0, 800.0, 1.0), Place::Deck => (1728.0, 1080.0, 1280.0 / 1728.0), _ => (1920.0, 1080.0, 1.0) };
+        let mut t = Try { ui: Ui::new(place, (w, h), world(titles)), win: Window::new(SHEET, Screen { w: w * k, h: h * k, k, reduced: false }), now: 0.0, done: Vec::new(), seen: None };
         // La montre d'une machine chargée ne doit pas couper le mouvement que l'on mesure.
         t.win.keep_moving = true;
         t.run("premier écran", 80);
@@ -319,26 +376,47 @@ pub struct Budget {
 pub const BUDGETS: &[Budget] = &[
     Budget { place: Place::Tv, titles: 10, what: "foyer", median: 35.0, worst: 100.0, pixels: 750 },
     Budget { place: Place::Tv, titles: 10, what: "la page", median: 27.0, worst: 90.0, pixels: 1600 },
-    Budget { place: Place::Tv, titles: 10, what: "grille", median: 32.0, worst: 70.0, pixels: 850 },
-    Budget { place: Place::Tv, titles: 10, what: "« Tout voir »", median: 70.0, worst: 125.0, pixels: 1500 },
-    Budget { place: Place::Tv, titles: 10, what: "un autre ordinateur", median: 110.0, worst: 170.0, pixels: 1550 },
-    Budget { place: Place::Tv, titles: 10, what: "la connexion", median: 10.0, worst: 115.0, pixels: 300 },
-    Budget { place: Place::Tv, titles: 10, what: "premier écran", median: 245.0, worst: 245.0, pixels: 2100 },
-    Budget { place: Place::Tv, titles: 300, what: "grille", median: 45.0, worst: 165.0, pixels: 900 },
-    Budget { place: Place::Tv, titles: 300, what: "« Tout voir »", median: 105.0, worst: 300.0, pixels: 1500 },
+    Budget { place: Place::Tv, titles: 10, what: "grille", median: 35.0, worst: 75.0, pixels: 850 },
+    Budget { place: Place::Tv, titles: 10, what: "« Tout voir »", median: 75.0, worst: 130.0, pixels: 1500 },
+    Budget { place: Place::Tv, titles: 10, what: "un autre ordinateur", median: 110.0, worst: 185.0, pixels: 1550 },
+    Budget { place: Place::Tv, titles: 10, what: "la connexion", median: 10.0, worst: 120.0, pixels: 300 },
+    Budget { place: Place::Tv, titles: 10, what: "premier écran", median: 235.0, worst: 235.0, pixels: 2100 },
+    Budget { place: Place::Tv, titles: 300, what: "grille", median: 50.0, worst: 180.0, pixels: 900 },
+    Budget { place: Place::Tv, titles: 300, what: "« Tout voir »", median: 100.0, worst: 215.0, pixels: 1500 },
+    Budget { place: Place::Desk, titles: 10, what: "un bouton", median: 3.0, worst: 8.0, pixels: 40 },
+    Budget { place: Place::Desk, titles: 10, what: "un menu", median: 30.0, worst: 52.0, pixels: 200 },
+    Budget { place: Place::Desk, titles: 10, what: "« Tout voir »", median: 45.0, worst: 85.0, pixels: 950 },
+    Budget { place: Place::Desk, titles: 10, what: "la recherche", median: 55.0, worst: 85.0, pixels: 950 },
+    Budget { place: Place::Desk, titles: 10, what: "une lettre", median: 38.0, worst: 38.0, pixels: 400 },
+    Budget { place: Place::Desk, titles: 10, what: "un autre ordinateur", median: 80.0, worst: 110.0, pixels: 800 },
+    Budget { place: Place::Desk, titles: 10, what: "la connexion", median: 8.0, worst: 100.0, pixels: 200 },
+    Budget { place: Place::Desk, titles: 10, what: "premier écran", median: 195.0, worst: 195.0, pixels: 1030 },
+    Budget { place: Place::Desk, titles: 300, what: "la grille", median: 33.0, worst: 105.0, pixels: 700 },
+    Budget { place: Place::Desk, titles: 300, what: "« Tout voir »", median: 80.0, worst: 235.0, pixels: 950 },
+    Budget { place: Place::Desk, titles: 300, what: "une lettre", median: 155.0, worst: 155.0, pixels: 900 },
+    Budget { place: Place::Desk, titles: 300, what: "elle s'efface", median: 95.0, worst: 145.0, pixels: 300 },
+    Budget { place: Place::Deck, titles: 10, what: "foyer", median: 26.0, worst: 75.0, pixels: 400 },
+    Budget { place: Place::Deck, titles: 10, what: "la page", median: 22.0, worst: 100.0, pixels: 1000 },
+    Budget { place: Place::Deck, titles: 10, what: "grille", median: 23.0, worst: 58.0, pixels: 450 },
+    Budget { place: Place::Deck, titles: 10, what: "« Tout voir »", median: 55.0, worst: 115.0, pixels: 950 },
+    Budget { place: Place::Deck, titles: 10, what: "un autre ordinateur", median: 70.0, worst: 135.0, pixels: 900 },
+    Budget { place: Place::Deck, titles: 10, what: "la connexion", median: 8.0, worst: 98.0, pixels: 200 },
+    Budget { place: Place::Deck, titles: 10, what: "premier écran", median: 185.0, worst: 185.0, pixels: 1030 },
+    Budget { place: Place::Deck, titles: 300, what: "grille", median: 36.0, worst: 150.0, pixels: 450 },
+    Budget { place: Place::Deck, titles: 300, what: "« Tout voir »", median: 75.0, worst: 220.0, pixels: 950 },
 ];
 
 /// Les gestes qui sortent de leur budget. `slack` : une version d'essai (vérifications, moins d'optimisation) en fait plus.
 pub fn over_budget(slack: f64, n: usize) -> Vec<String> {
     let mut out = Vec::new();
-    for titles in [10, 300] {
-        for c in measured(Place::Tv, titles, n) {
-            let Some(b) = BUDGETS.iter().find(|b| b.titles == titles && c.what.starts_with(b.what)) else { continue };
+    for (place, titles) in [Place::Tv, Place::Desk, Place::Deck].into_iter().flat_map(|p| [(p, 10), (p, 300)]) {
+        for c in measured(place, titles, n) {
+            let Some(b) = BUDGETS.iter().find(|b| b.place == place && b.titles == titles && c.what.starts_with(b.what)) else { continue };
             let drawn = c.frames.iter().filter(|f| f.pixels > 0).count().max(1) as i64;
             let pixels = c.frames.iter().map(|f| f.pixels).sum::<i64>() / 1000 / drawn;
             let (m, w) = (c.median().total() / slack, c.worst().total() / slack);
             if m > b.median || w > b.worst || pixels > b.pixels {
-                out.push(format!("{titles} titres, {} : {m:.0} Mi (budget {}), au pire {w:.0} ({}), {pixels} milliers de pixels par image ({})", c.what, b.median, b.worst, b.pixels));
+                out.push(format!("{place:?}, {titles} titres, {} : {m:.0} Mi (budget {}), au pire {w:.0} ({}), {pixels} milliers de pixels par image ({})", c.what, b.median, b.worst, b.pixels));
             }
         }
     }
@@ -347,7 +425,7 @@ pub fn over_budget(slack: f64, n: usize) -> Vec<String> {
 
 /// Le tableau, à l'écran.
 pub fn report(n: usize) {
-    for (name, place, titles) in [("télé, 1920 × 1080, 10 titres", Place::Tv, 10), ("télé, 300 titres", Place::Tv, 300), ("ordinateur, 1280 × 800, 10 titres", Place::Desk, 10), ("ordinateur, 300 titres", Place::Desk, 300)] {
+    for (name, place, titles) in [("télé, 1920 × 1080, 10 titres", Place::Tv, 10), ("télé, 300 titres", Place::Tv, 300), ("ordinateur, 1280 × 800, 10 titres", Place::Desk, 10), ("ordinateur, 300 titres", Place::Desk, 300), ("console portable, 1280 × 800, 10 titres", Place::Deck, 10), ("console portable, 300 titres", Place::Deck, 300)] {
         println!("{name}\n  {:32}{:>16}{:>16}{:>9}  la pire, en Mi :{}{:>11}", "", "médiane ms · Mi", "pire ms · Mi", "geste Mi", STEPS.map(|s| format!("{s:>8}")).join(""), "kpx/image");
         for c in measured(place, titles, n) {
             let (m, w) = (c.median(), c.worst());
@@ -492,7 +570,9 @@ mod tests {
     #[ignore = "lancé par `budget`, seul dans son processus"]
     fn budget_seul() {
         // Les vérifications d'une version d'essai empêchent de traiter plusieurs pixels à la fois : quatre fois plus.
-        let slack = if cfg!(debug_assertions) { 4.0 } else { 1.0 };
+        assert!({ let a = work(); etalon(); work() > a }, "rien ne se compte ici : le budget ne serait pas vérifié");
+        // Au temps, un processeur va plus ou moins vite d'un calcul à l'autre : une marge de plus.
+        let slack = if cfg!(debug_assertions) { 4.0 } else { 1.0 } * if exact() { 1.0 } else { 1.5 };
         let over = over_budget(slack, 2);
         assert!(over.is_empty(), "hors budget :\n{}", over.join("\n"));
     }

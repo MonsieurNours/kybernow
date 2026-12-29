@@ -558,3 +558,75 @@ fn le_bloc_referme_retrouve_son_bouton() {
     assert_eq!(before[3..], after[3..]);
     assert_eq!((before[2], after[2]), (457.6, 440.0), "revenu à sa place, il n'avance qu'au prochain choix");
 }
+
+/// Un nom que l'appareil ne sait pas écrire du tout ne laisse pas un vide.
+#[test]
+fn un_nom_impossible_a_lire_en_prend_un_autre() {
+    let mut t = Try::new(Place::Desk);
+    let mut w = world();
+    // Rien que des signes sans dessin.
+    w.machines[0].name = "\u{FE0F}\u{200D}".into();
+    if let Titles::Ready(l) = &mut w.machines[0].titles { l[1].title.name = "\u{200B}".into() }
+    t.ui.set_world(w);
+    t.wait(200.0);
+    let s = t.win.text();
+    assert!(s.contains("Ordinateur 1"), "{s}");
+    assert_eq!(t.ui.machine().entries()[1].title.name, "Jeu 2");
+}
+
+/// Sur console portable et à la télé, la rangée suit le doigt jusqu'à « Tout voir », et la page montre les autres
+/// ordinateurs ; rien n'est choisi en chemin.
+#[test]
+fn la_rangee_de_l_accueil_suit_le_doigt() {
+    let run = |t: &mut Try, ms: f64| for _ in 0..(ms / 16.0) as usize { t.now += 16.0; t.ui.frame(&mut t.win, t.now); };
+    for place in [Place::Deck, Place::Tv] {
+        let mut t = Try::new(place);
+        let mut w = world();
+        if let Titles::Ready(l) = &mut w.machines[0].titles { *l = (0..30).map(|i| entry(&format!("t{i}"), i, false)).collect() }
+        t.ui.set_world(w);
+        run(&mut t, 600.0);
+        let end = |t: &mut Try| { t.ui.frame(&mut t.win, t.now); t.win.rect(t.win.find("[data-id=tout]")).unwrap() };
+        let from = end(&mut t);
+        assert!(from[0] > t.ui.size.0 - 100.0, "{place:?} : hors de l'écran au départ");
+        let y = from[1] + from[3] / 2.0;
+        let swipe = |t: &mut Try, a: (f32, f32), b: (f32, f32)| {
+            t.send(Event::Finger(Touch::Down, a.0, a.1));
+            for i in 1..=12 { let v = i as f32 / 12.0; t.send(Event::Finger(Touch::Move, a.0 + (b.0 - a.0) * v, a.1 + (b.1 - a.1) * v)); run(t, 16.0) }
+            t.send(Event::Finger(Touch::Up, b.0, b.1));
+            run(t, 900.0);
+        };
+        swipe(&mut t, (900.0, y), (700.0, y));
+        let r = end(&mut t);
+        assert!(r[0] < from[0] - 180.0, "{place:?} : {} puis {}", from[0], r[0]);
+        for _ in 0..5 { swipe(&mut t, (1200.0, y), (300.0, y)) }
+        let r = end(&mut t);
+        assert!(r[0] + r[2] <= t.ui.size.0 && r[0] + r[2] > t.ui.size.0 - 200.0, "{place:?} : « Tout voir » au bout, {r:?}");
+        assert!(t.orders().is_empty(), "rien n'est choisi");
+        swipe(&mut t, (900.0, 900.0), (900.0, 700.0));
+        t.ui.frame(&mut t.win, t.now);
+        assert!(t.win.rect(t.win.find("[data-id=pc1]")).unwrap()[1] < 800.0, "{place:?} : les autres ordinateurs");
+        let r = end(&mut t);
+        t.send(Event::Finger(Touch::Down, r[0] + 20.0, r[1] + 20.0));
+        t.send(Event::Finger(Touch::Up, r[0] + 20.0, r[1] + 20.0));
+        run(&mut t, 400.0);
+        assert!(t.there(".tout"), "{place:?} : « Tout voir » se touche");
+    }
+}
+
+/// Trois cents titres arrivent par morceaux, tous, en quelques images ; une recherche repart du début.
+#[test]
+fn tout_voir_arrive_par_morceaux() {
+    for place in [Place::Desk, Place::Tv] {
+        let mut t = Try::new(place);
+        let mut w = world();
+        if let Titles::Ready(l) = &mut w.machines[0].titles { *l = (0..300).map(|i| entry(&format!("t{i}"), i, false)).collect() }
+        t.ui.set_world(w);
+        t.wait(100.0);
+        t.send(Event::Choose(if place == Place::Desk { "[data-a=tout]" } else { "[data-id=tout]" }.into()));
+        let count = |t: &Try| t.win.all(".tout .tu,.tout .tt", 0).len();
+        assert!((40..100).contains(&count(&t)), "{place:?} : {}", count(&t));
+        assert_eq!(t.ui.next(), 0.0, "la suite n'attend pas un geste");
+        for _ in 0..6 { t.now += 16.0; t.ui.update(&mut t.win, t.now) }
+        assert_eq!(count(&t), 300, "{place:?}");
+    }
+}

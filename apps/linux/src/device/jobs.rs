@@ -87,7 +87,10 @@ pub fn poll(mut host: Host, want_preview: bool, tx: Sender<Event>) {
                     && let Ok(bytes) = c.preview(960)
                     && !bytes.is_empty()
                 {
-                    let _ = tx.send(Event::Preview { id: host.id.clone(), jpeg: bytes });
+                    // Décodé et gardé ici : le fil de l'interface n'a plus qu'à le montrer.
+                    if let Some(image) = crate::ui::canvas::decode_jpeg(&bytes) {
+                        let _ = tx.send(Event::Preview { id: host.id.clone(), jpeg: bytes, image });
+                    }
                 }
             }
             Err(e) => {
