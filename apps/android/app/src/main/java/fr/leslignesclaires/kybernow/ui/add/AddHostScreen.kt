@@ -240,8 +240,14 @@ fun AddHostScreen(
         is Step.Address -> AddressPage(block, "", busy, error, { typed -> busy = true; error = null; scope.launch { find(typed, { f -> from(st) { psStep = startPairing(app.ps, f); to(Step.PlayStation) } }, { g, seen -> from(st) { to(Step.Verify(g, seen, st.friend)) } }) { from(st) { busy = false; error = t.link("start.address.nothingAnswersAtThisAddress") } } } }, back)
         is Step.Verify -> CheckPage(block, st.target.name, Core.shortFingerprint(st.seen), { to(if (st.friend) Step.Friend(ShareTarget(st.target.address, st.target.port, st.seen), st.target.name) else Step.Account(st.target.copy(fingerprint = st.seen))) }, { to(Step.Wrong) }, back)
         Step.Wrong -> WrongPage(block, list, back)
-        is Step.Account -> AccessPage(
-            block, t.link("start.credentials.yourAccessTo", "n" to st.target.name), t.link("start.credentials.theUsernameAndPasswordChosen"), if (busy) stringResource(R.string.add_contacting) else t.link("start.credentials.addTheComputer"), "", busy, error,
+        is Step.Account -> { // Sans empreinte (un lien abîmé ou recopié à la main) : la comparer d'abord. Aucun mot de passe ne part vers un inconnu.
+            val unknown = st.target.fingerprint.isNullOrBlank()
+            if (unknown) LaunchedEffect(st) {
+                val seen = ConsoleClient(st.target.address, st.target.port).use { c -> c.probe(); c.fingerprintSeen }
+                from(st) { to(if (seen != null) Step.Verify(st.target, seen) else Step.Declined(st.target, st.target.name, unreachable, st.known)) }
+            }
+            AccessPage(
+                block, t.link("start.credentials.yourAccessTo", "n" to st.target.name), t.link("start.credentials.theUsernameAndPasswordChosen"), if (busy || unknown) stringResource(R.string.add_contacting) else t.link("start.credentials.addTheComputer"), "", busy || unknown, error,
             { user, password ->
                 busy = true; error = null
                 scope.launch {
@@ -262,7 +268,8 @@ fun AddHostScreen(
                     }
                 }
             }, back, byCode = { to(Step.Code(st.target, st.known)) },
-        )
+            )
+        }
         is Step.Added -> AddedPage(block, st.host.name, null, { connect(st.host) }, { onDone(st.host) }, account)
         Step.PlayStation -> PlayStationPages(block, psStep, { psStep = it }, back, onConsolePaired)
         Step.FriendList -> AddListPage(
