@@ -3175,18 +3175,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
                 actions.push(Action::StartPairing);
             }
         }
-        Event::Probed { address, port, fingerprint } => {
-            if !app.probe_waited(&address, port) { return }
-            app.add.busy = false;
-            match fingerprint {
-                Ok(fp) => {
-                    app.add.step = AddStep::Verify { address, port, fingerprint: fp };
-                    app.add.message = None;
-                    app.go(Screen::Add);
-                }
-                Err(e) => app.add.message = Some(e),
-            }
-        }
+        Event::Probed { address, port, fingerprint } => app.probed(address, port, fingerprint),
         Event::PairAsked { name } => {
             app.add.message = Some(format!("{} {name} : {}", tr("Code présenté à", "Code shown to"), tr("acceptez-le dans Admin", "accept it in Admin")));
         }
@@ -3195,7 +3184,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
                 c.store(true, Ordering::Relaxed);
             }
             // Gardé, choisi, l'accueil ; sans compte, le bandeau du compte sous ses boutons (`App::paired`).
-            app.paired(host);
+            app.pair_accepted(host);
             app.store.save();
             // Le premier réglage d'un boîtier finit avec son premier ordinateur.
             if app.setup.active { actions.extend(app.finish_setup()) }

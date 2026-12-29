@@ -1295,6 +1295,8 @@ pub enum LinkUi {
     Join(JoinLinkUi),
     /// Un lien d'invitation illisible : « Ce lien d'invitation est illisible. »
     BadInvite,
+    /// Le lien ou le QR code d'Admin : il remplit l'adresse, et rien d'autre.
+    Admin { address: String, port: u16, fingerprint: Option<String> },
     /// Comptes KyberNow : le retour de la page du relais (`kybernow://compte?code=…&etat=…`), à échanger contre la
     /// session d'appareil (bureau).
     Account(String),
@@ -1994,6 +1996,8 @@ pub struct AddState {
     pub differs: bool,
     /// Le lien collé.
     pub link: String,
+    /// L'empreinte du lien d'Admin qui a rempli l'adresse : l'ordinateur vu d'ici doit la présenter, et se compare quand même.
+    pub claimed: Option<(String, u16, String)>,
     pub address: String,
     /// L'adresse MAC en cours de saisie (`AddStep::Mac`).
     pub mac: String,
@@ -3263,7 +3267,7 @@ impl App {
             net: NetInfo::default(),
             pads: Vec::new(),
             mics: Vec::new(),
-            add: AddState {
+            add: AddState { claimed: None,
                 step: AddStep::Code,
                 code: String::new(),
                 asked: Vec::new(),
@@ -3382,6 +3386,13 @@ impl App {
                 Vec::new()
             }
             LinkUi::Account(url) => vec![Action::AccountCallback(url)],
+            LinkUi::Admin { address, port, fingerprint } => {
+                let mut acts = if self.screen == Screen::Add { vec![Action::StopPairing] } else { Vec::new() };
+                acts.extend(self.activate(Target::AddByAddress).into_iter().filter(|a| !matches!(a, Action::OpenKeyboard(_))));
+                (self.add.address, self.add.busy, self.add.differs) = (format!("{}:{port}", kybernow_rules::address::host_for_url(&address)), false, false);
+                self.add.claimed = fingerprint.map(|f| (address, port, f));
+                acts
+            }
             LinkUi::Invite(mut inv) => {
                 match self.trusted(&inv.address, inv.port, &inv.login, inv.fingerprint.take()) {
                     Ok(fp) => inv.fingerprint = fp,
@@ -6088,7 +6099,7 @@ impl App {
     }
 
     pub fn start_add(&mut self) {
-        self.add = AddState {
+        self.add = AddState { claimed: None,
             step: AddStep::Code,
             code: crate::model::pair_code(),
             asked: Vec::new(),
@@ -6589,6 +6600,36 @@ impl App {
     /// La réponse sur un compte d'ami est encore attendue : sa page n'a pas été quittée.
     fn friend_waited(&self) -> bool {
         self.screen == Screen::Add && self.add.step == AddStep::Friend && self.friend.busy
+    }
+
+    /// L'ordinateur à cette adresse a répondu : son empreinte se compare à l'œil, qu'un lien l'ait donnée ou non. Une autre
+    /// que celle du lien, ou que celle de l'ordinateur déjà connu là, arrête tout.
+    pub fn probed(&mut self, address: String, port: u16, answer: Result<String, String>) {
+        if !self.probe_waited(&address, port) { return }
+        self.add.busy = false;
+        let fingerprint = match answer {
+            Ok(fp) => fp,
+            Err(why) => return self.add.message = Some(why),
+        };
+        let claimed = self.add.claimed.as_ref().filter(|c| c.0 == address && c.1 == port).map(|c| c.2.clone());
+        if claimed.is_some() && !kybernow_rules::fingerprint::same_opt(claimed.as_deref(), Some(&fingerprint)) {
+            self.add.message = Some(tr("L'ordinateur qui répond à cette adresse n'est pas celui du lien. Ouvrez Admin sur l'ordinateur voulu et copiez son lien de nouveau.", "The computer answering at this address isn't the one in the link. Open Admin on the computer you want and copy its link again.").into());
+            return;
+        }
+        (self.add.step, self.add.message) = (AddStep::Verify { address, port, fingerprint }, None);
+        self.go(Screen::Add);
+    }
+
+    /// Admin a accepté le code. Encore sur la page qui l'attend : l'ordinateur est ajouté, et la page le dit. Partis ailleurs
+    /// entre-temps : il est gardé, un mot le dit, et rien ne change d'écran.
+    pub fn pair_accepted(&mut self, host: crate::model::Host) {
+        if self.setup.active || self.sessions.is_empty() && self.screen == Screen::Add && matches!(self.add.step, AddStep::Code | AddStep::Verify { .. }) {
+            self.paired(host);
+            return;
+        }
+        let name = host.name.clone();
+        self.store.put_known(host);
+        self.toast(format!("{name} {}", tr("est ajouté", "added")));
     }
 
     /// La réponse d'une adresse est encore attendue : la page n'a pas été quittée, ni l'adresse changée.

@@ -1176,12 +1176,14 @@ impl App {
             c.account = Some(account);
         }
         let key = c.key();
-        self.store.selected = Some(key);
+        // Partis ailleurs entre-temps : la console est gardée, l'écran ne change pas.
+        let awaited = self.screen == Screen::Add && self.session.is_none();
+        if awaited { self.store.selected = Some(key) }
         self.store.save();
         self.ps.add.pairing = None;
         self.ps.add.busy = false;
         self.ps.add.from = None;
-        self.go(Screen::Home);
+        if awaited { self.go(Screen::Home) }
     }
 
     pub fn ps_pair_failed(&mut self, e: PairError) {
