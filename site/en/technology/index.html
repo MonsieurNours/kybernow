@@ -1,336 +1,48 @@
-<!doctype html>
-<html lang="en" data-u="commun" data-theme="dark">
+<!DOCTYPE html>
+<html lang="en" data-tint="spectre">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>KyberNow · Technology: measured latency, QUIC, the Kyber engine and a comparison with Sunshine and Moonlight</title>
-<meta name="description" content="How a frame gets from your PC to your screen, with a median latency of 9.4&nbsp;ms measured on a local network, plus encrypted transport over QUIC, the Kyber engine, PyroWave for the home network and a comparison with Sunshine and Moonlight.">
+<title>How KyberNow works · Latency, QUIC and comparison</title>
+<meta name="description" content="The 9.4 ms journey of a picture, transport over QUIC, the Kyber engine and a comparison with Sunshine and Moonlight. Every measurement has its date and hardware.">
 <link rel="canonical" href="https://www.kybernow.app/en/technology/">
-<meta name="theme-color" content="#05070A">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="KyberNow">
-<meta property="og:locale" content="en_GB">
-<meta property="og:locale:alternate" content="fr_FR">
-<meta property="og:title" content="How KyberNow works: latency, QUIC and the Kyber engine">
-<meta property="og:description" content="How a frame gets from your PC to your screen, with a median latency of 9.4&nbsp;ms measured on a local network, plus encrypted transport over QUIC, the Kyber engine, PyroWave for the home network and a comparison with Sunshine and Moonlight.">
-<meta property="og:url" content="https://www.kybernow.app/en/technology/">
-<meta property="og:image" content="https://www.kybernow.app/assets/og/technologie-en.jpg">
-<meta property="og:image:type" content="image/jpeg">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="How KyberNow works: how a frame gets from your computer to your screen, in 9.4&nbsp;ms on a local network.">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="How KyberNow works: latency, QUIC and the Kyber engine">
-<meta name="twitter:description" content="How a frame gets from your PC to your screen, with a median latency of 9.4&nbsp;ms measured on a local network, plus encrypted transport over QUIC, the Kyber engine, PyroWave for the home network and a comparison with Sunshine and Moonlight.">
-<meta name="twitter:image" content="https://www.kybernow.app/assets/og/technologie-en.jpg">
-<meta name="twitter:image:alt" content="How KyberNow works: how a frame gets from your computer to your screen, in 9.4&nbsp;ms on a local network.">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="alternate" hreflang="fr" href="https://www.kybernow.app/technologie/">
 <link rel="alternate" hreflang="en" href="https://www.kybernow.app/en/technology/">
 <link rel="alternate" hreflang="x-default" href="https://www.kybernow.app/en/technology/">
-<script src="/assets/lang.js"></script>
-<script src="/assets/kn/theme.js"></script>
+<script>(function(){if(/bot|crawl|spider|slurp|lighthouse/i.test(navigator.userAgent))return;var h=document.documentElement.lang,w;try{w=localStorage.getItem('kn-lang')}catch(e){}if(w!=='fr'&&w!=='en')w=/^fr\b/i.test((navigator.languages||[])[0]||navigator.language||'fr')?'fr':'en';if(w===h)return;var a=document.querySelector('link[hreflang="'+w+'"]');if(a)location.replace(new URL(a.href).pathname+location.hash)})()</script>
+<meta name="theme-color" content="#F2F5F6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#05070A" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="KyberNow">
+<meta property="og:locale" content="en_GB">
+<meta property="og:title" content="How KyberNow works">
+<meta property="og:description" content="The 9.4 ms journey of a picture, transport over QUIC, the Kyber engine and a comparison with Sunshine and Moonlight. Every measurement has its date and hardware.">
+<meta property="og:url" content="https://www.kybernow.app/en/technology/">
+<meta property="og:image" content="https://www.kybernow.app/assets/og/technologie-en.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="How KyberNow works">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preload" href="/fonts/Archivo-wdth-wght.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/kn/base.css">
-<link rel="stylesheet" href="/assets/kn/legacy.css">
-<script type="application/ld+json">
-{"@context":"https://schema.org","@type":"WebPage","@id":"https://www.kybernow.app/en/technology/","url":"https://www.kybernow.app/en/technology/","name":"How KyberNow works: latency, QUIC and the Kyber engine","inLanguage":"en","isPartOf":{"@id":"https://www.kybernow.app/#site"},"about":{"@id":"https://www.kybernow.app/#kybernow"}}
-</script>
+<link rel="stylesheet" href="/assets/base.css?v=cfb56a40">
+<link rel="stylesheet" href="/assets/pages.css?v=59f00e6b">
+<script type="module" src="/assets/pages.js?v=86f4c934"></script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","url":"https://www.kybernow.app/en/technology/","name":"How KyberNow works · Latency, QUIC and comparison","description":"The 9.4 ms journey of a picture, transport over QUIC, the Kyber engine and a comparison with Sunshine and Moonlight. Every measurement has its date and hardware.","inLanguage":"en","isPartOf":{"@id":"https://www.kybernow.app/#site"}}</script>
+<script>(function(h,t){h=location.hash.slice(1);t={"pyrowave":"/en/guide/profiles-and-quality/","fonctions":"/en/guide/profiles-and-quality/","telecharger":"/en/download/"}[h];if(t)addEventListener('DOMContentLoaded',function(){document.getElementById(h)||location.replace(t)})})()</script>
 </head>
-<body>
-<a class="skip" href="#contenu">Skip to content</a>
-<header class="top">
-  <div class="wrap">
-    <a class="logo" href="/en/" aria-label="KyberNow, beta, home">
-      <img class="dk" src="/assets/img/logo/logo-spectre.svg" alt="KyberNow" width="150" height="21">
-      <img class="lt" src="/assets/img/logo/logo-spectre-clair.svg" alt="" width="150" height="21" aria-hidden="true">
-      <span class="beta" aria-hidden="true">Beta</span>
-    </a>
-    <nav class="nav" aria-label="Sections">
-      <a class="j" href="/en/play/">Play</a>
-      <a class="p" href="/en/pro/">Work</a>
-      <a href="/en/share/">Share</a>
-      <a href="/en/technology/" aria-current="page">Technology</a>
-      <a href="/en/guide/">Guide</a>
-      <a class="disc" href="https://discord.gg/sVy2mu5WdT" rel="noopener"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#discord-logo"/></svg>Discord</a>
-    </nav>
-    <div class="tools">
-      <button class="thm" type="button" aria-label="Switch to light theme"><svg class="moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
-      <a class="signin" href="https://share.kybernow.app/compte/connexion?lang=en" rel="noopener"><span>Sign in</span></a>
-      <a class="lang" href="/technologie/" hreflang="fr" lang="fr" data-set-lang="fr">FR</a>
-      <a class="btn sig" href="/en/download/">Download</a>
-      <button class="burger" type="button" aria-expanded="false" aria-controls="menu" aria-label="Open menu"><span></span><span></span><span></span></button>
-    </div>
-  </div>
-</header>
-<div class="sheet" id="menu" role="dialog" aria-modal="true" aria-label="Menu">
-  <nav aria-label="Main menu">
-    <a class="mi j" href="/en/play/" style="--i: 0">Play</a>
-    <a class="mi p" href="/en/pro/" style="--i: 1">Work</a>
-    <a class="mi" href="/en/share/" style="--i: 2">Share</a>
-    <a class="mi" href="/en/technology/" aria-current="page" style="--i: 3">Technology</a>
-    <a class="mi" href="/en/guide/" style="--i: 4">Guide</a>
-    <a class="mi" href="https://discord.gg/sVy2mu5WdT" rel="noopener" style="--i: 5">Discord</a>
-  </nav>
-  <div class="sheet-foot">
-    <a href="https://share.kybernow.app/compte/connexion?lang=en" rel="noopener">Sign in</a>
-    <a href="/technologie/" hreflang="fr" lang="fr" data-set-lang="fr">Français</a>
-    <a class="btn sig" href="/en/download/">Download KyberNow</a>
-  </div>
-</div>
-
-<main id="contenu">
-
-<section class="page-hero">
-  <div class="wrap">
-    <p class="k rv">Technology</p>
-    <h1 class="disp">How <em>KyberNow</em> works.</h1>
-    <p class="lead rv">Here you'll find a frame's journey from your PC to your screen, with the time each step takes, then transport over QUIC, the Kyber engine that KyberNow is built on, a comparison with Sunshine and Moonlight and a closer look at each feature. Every measurement comes with its date and the hardware used.</p>
-    <ul class="quick rv">
-      <li><a href="#trajet"><span>01</span>The journey</a></li>
-      <li><a href="#quic"><span>02</span>QUIC</a></li>
-      <li><a href="#kyber"><span>03</span>Kyber</a></li>
-      <li><a href="#comparer"><span>04</span>Compare</a></li>
-      <li><a href="#pyrowave"><span>05</span>PyroWave</a></li>
-      <li><a href="#fonctions"><span>06</span>Features</a></li>
-    </ul>
-  </div>
-</section>
-
-<!-- 1 · A frame's journey (pinned) -->
-<section class="trajet" id="trajet">
-  <div class="trajet-sticky">
-    <div class="wrap">
-      <div class="trajet-head">
-        <p class="k">A frame's journey</p>
-        <h2 class="disp">Six steps <em>from PC to screen.</em></h2>
-      </div>
-
-      <div class="counter" aria-live="off">
-        <span class="counter-value" id="counter" data-total="9.36">9.36</span><span class="counter-unit">ms</span>
-        <p class="counter-caption" id="counter-caption" data-start="Time since the frame was captured, as a median on a local network." data-final="Capture to display, median over 3,263 frames.">Capture to display, median over 3,263 frames.</p>
-      </div>
-
-      <ol class="stages" id="stages">
-        <li data-ms="0" data-cap="The PC captures its screen, real or virtual."><span class="stage-n">01</span><b>Capture</b><span>Copied from the PC's screen, real or virtual</span><em>t&nbsp;=&nbsp;0</em></li>
-        <li data-ms="5.19" data-cap="The PC compresses the frame in 5.19 ms."><span class="stage-n">02</span><b>Encoding</b><span>Compressed by the graphics card, or else the processor</span><em>5.19&nbsp;ms</em></li>
-        <li data-ms="0.12" data-cap="Kyber cuts it into encrypted QUIC packets."><span class="stage-n">03</span><b>Sending</b><span>Split by Kyber into encrypted packets</span><em>0.12&nbsp;ms</em></li>
-        <li data-ms="0.66" data-cap="It crosses the local network in 0.66 ms."><span class="stage-n">04</span><b>Network</b><span>Carried across the local network</span><em>0.66&nbsp;ms</em></li>
-        <li data-ms="2.50" data-cap="Your device decodes it in hardware."><span class="stage-n">05</span><b>Decoding</b><span>Decompressed by your device's video hardware</span><em>2.50&nbsp;ms</em></li>
-        <li data-ms="0.62" data-cap="It shows up as soon as the screen is ready."><span class="stage-n">06</span><b>Display</b><span>On screen as soon as it is decoded</span><em>0.62&nbsp;ms</em></li>
-      </ol>
-      <div class="track" aria-hidden="true"><div class="track-fill" id="track-fill"></div><div class="track-pulse" id="track-pulse"></div></div>
-
-      <p class="footnote">Measured on 19&nbsp;October 2026 with the Kyber&nbsp;0.29 engine and its own command-line client, from a PC with an RTX&nbsp;3080&nbsp;Ti (4K display, H.264) to a MacBook Pro M4&nbsp;Max over a local network: 3,263 frames, displayed at 59 per second. Each step is a median; the total is the median of the whole journey, and 95% of frames took less than 17.4&nbsp;ms. The same day, with KyberNow's virtual display at 3840&nbsp;×&nbsp;2160 and 160&nbsp;Hz, the median was 8.3&nbsp;ms (stream received at 152 frames per second).</p>
-    </div>
-  </div>
-</section>
-
-<!-- 2 · QUIC -->
-<section class="sec" id="quic">
-  <div class="wrap">
-    <div class="sechead">
-      <p class="k rv">Transport</p>
-      <h2 class="disp">QUIC keeps <em>video, sound and input apart.</em></h2>
-      <p class="lead rv">Kyber sends video, sound and your input (keyboard, mouse, gamepad) over QUIC (RFC&nbsp;9000), the IETF-standardised protocol that HTTP/3 also runs on. Each has its own channel, so if a video packet goes missing, sound and input keep arriving. If the connection drops, the app on your device reconnects by itself, with ten attempts one second apart, and the PC holds your session for 20&nbsp;seconds.</p>
-    </div>
-
-    <div class="sim rv">
-      <div class="sim-bar">
-        <div class="segmented" role="group" aria-label="Simulated transport">
-          <button type="button" aria-pressed="true" data-mode="quic"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#stack"/></svg>QUIC</button>
-          <button type="button" aria-pressed="false" data-mode="single"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#minus"/></svg>Single connection</button>
-        </div>
-        <div class="sim-stats"><p class="sim-stat"><span class="mono-label">Blocked channels</span> <b id="sim-blocked" data-of=" of ">0 of 4</b></p><p class="sim-stat"><span class="mono-label">Losses repaired</span> <b id="sim-fixed">0</b></p></div>
-      </div>
-      <div class="sim-body">
-        <ul class="sim-lanes" aria-hidden="true"><li>Video</li><li>Sound</li><li>Input</li><li>Cursor</li></ul>
-        <canvas id="sim" height="240" data-lanes="COMPUTER|NETWORK|DEVICE" role="img" aria-label="Simulation: video, sound, input and cursor packets crossing the network, some of them lost"></canvas>
-      </div>
-      <p class="sim-legend"><span><i class="lg lg-pkt"></i>Packet</span><span><i class="lg lg-lost"></i>Lost</span><span><i class="lg lg-fix"></i>Repaired on arrival</span><span class="sim-note">Simulation: losses exaggerated so you can see them.</span></p>
-    </div>
-
-    <div class="points">
-      <div class="point rv"><svg class="ic-lg" aria-hidden="true"><use href="/assets/icons.svg#lock-simple"/></svg><h3>Encryption</h3><p>QUIC has TLS&nbsp;1.3 built in, the encryption used by HTTPS websites, so video, sound and your keystrokes are always encrypted, even at home. In Safari, on iPhone and in Firefox, the web version uses a WebSocket connection instead, which is encrypted too.</p></div>
-      <div class="point rv"><svg class="ic-lg" aria-hidden="true"><use href="/assets/icons.svg#stack"/></svg><h3>Separate channels</h3><p>On a single connection such as TCP, one lost packet holds up everything behind it until it is sent again, which is known as head-of-line blocking. With QUIC, a loss only delays its own channel.</p></div>
-      <div class="point rv"><svg class="ic-lg" aria-hidden="true"><use href="/assets/icons.svg#shield-check"/></svg><h3>Repairing losses</h3><p>In the Game and Max profiles, video is sent with spare data that rebuilds lost packets on arrival (forward error correction, or FEC). Sound is always sent this way. In the Desktop profile, lost video packets are sent again. After a loss, the native apps immediately ask for a complete frame; the web version does not.</p></div>
-      <div class="point rv"><svg class="ic-lg" aria-hidden="true"><use href="/assets/icons.svg#plugs"/></svg><h3>Two ports</h3><p>The installer picks two ports at random between 20000 and 44999, and you can change them: one for the stream (TCP and UDP), the other for KyberNow Admin, the settings page (TCP). Discovery on the local network uses Bonjour (UDP&nbsp;5353). Away from home, go through KyberNow's relay (an Admin setting, where the Station itself opens the connection: nothing to open on the router) or through a VPN such as Tailscale or WireGuard.</p></div>
-    </div>
-  </div>
-</section>
-
-<!-- 3 · Kyber -->
-<section class="sec" id="kyber">
-  <div class="wrap">
-    <div class="sechead">
-      <p class="k rv">The engine</p>
-      <h2 class="disp">KyberNow is built on <em>the Kyber engine.</em></h2>
-      <p class="lead rv"><a href="https://kyber.tech" rel="noopener">Kyber</a> is a free, open-source streaming engine (AGPL-3.0 licence), created by VLC developers, written in Rust and built on FFmpeg and QUIC. KyberNow uses it to capture, compress and carry video and sound, and adds the installation, the settings and the apps for your devices.</p>
-    </div>
-
-    <div class="split-cols">
-      <div class="col rv">
-        <p class="mono-label">What Kyber does</p>
-        <ul class="ticks">
-          <li>Capturing video and sound, and compressing the video on an NVIDIA, AMD or Intel graphics card, or on the processor if needed</li>
-          <li>Encrypted transport over QUIC, with error correction (FEC)</li>
-          <li>Sending keyboard, mouse and gamepad input</li>
-          <li>A development kit (SDK) for writing client apps</li>
-        </ul>
-      </div>
-      <div class="col rv">
-        <p class="mono-label">What KyberNow adds</p>
-        <ul class="ticks ticks-on">
-          <li>KyberNow Station: the installer (engine, virtual display, gamepad driver, firewall), settings in the browser with KyberNow Admin, and updates; a Station for Linux, for GNOME and KDE Plasma, is in the works</li>
-          <li>A virtual display created for each session, with sound switched to Steam's virtual speakers when Steam is installed</li>
-          <li>KyberNow Link: native apps for Mac, Windows, Apple TV, iPhone and iPad, Android and Android TV, LG TVs, Linux, Steam Deck and Raspberry Pi (with KyberNow Link OS), which decode and display the video themselves, plus a web version served by the Station</li>
-          <li>Engine fixes, <a href="https://github.com/MonsieurNours/kybernow/blob/main/docs/kyber-changes.md" rel="noopener">published and documented</a></li>
-        </ul>
-      </div>
-    </div>
-
-    <aside class="notice rv">
-      <svg class="ic-lg" aria-hidden="true"><use href="/assets/icons.svg#sparkle"/></svg>
-      <div>
-        <h3>A community, non-commercial project</h3>
-        <p>KyberNow is free and open source, and all of its code is public. It needs no subscription or online account (the KyberNow account is optional), shows no ads and sends no telemetry. It is developed by <a href="https://www.leslignesclaires.fr" rel="noopener">Les Lignes Claires</a>. KyberNow is not affiliated with Kyber: it is neither published nor endorsed by the Kyber team.</p>
-        <p class="notice-links"><a href="https://kyber.tech" rel="noopener">Find out about Kyber<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"/></svg></a><a href="https://github.com/MonsieurNours/kybernow" rel="noopener">View KyberNow's source code<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"/></svg></a></p>
-      </div>
-    </aside>
-  </div>
-</section>
-
-<!-- 4 · Comparison -->
-<section class="sec" id="comparer">
-  <div class="wrap">
-    <div class="sechead">
-      <p class="k rv">Compare</p>
-      <h2 class="disp">KyberNow compared with <em>Sunshine and Moonlight.</em></h2>
-      <p class="lead rv">Sunshine and Moonlight brought open-source computer streaming to everyone, and they remain excellent software. KyberNow is built on a newer engine, Kyber, and brings the server, its settings and the apps for each device together in a single project.</p>
-    </div>
-
-    <div class="compare rv" role="table" aria-label="Comparison of KyberNow with Sunshine and Moonlight">
-      <div class="cmp-row cmp-head" role="row"><span role="columnheader"></span><span role="columnheader" class="cmp-us">KyberNow</span><span role="columnheader">Sunshine + Moonlight</span></div>
-      <div class="cmp-row" role="row"><span role="rowheader">Transport</span><span class="yes" role="cell" data-h="KyberNow">QUIC, standardised by the IETF (RFC&nbsp;9000)</span><span role="cell" data-h="Sunshine + Moonlight">GameStream, NVIDIA's protocol (RTSP, then RTP and ENet over UDP)</span></div>
-      <div class="cmp-row" role="row"><span role="rowheader">Stream encryption</span><span class="yes" role="cell" data-h="KyberNow">Always (TLS&nbsp;1.3, through QUIC)</span><span role="cell" data-h="Sunshine + Moonlight">Optional, off by default on the local network</span></div>
-      <div class="cmp-row" role="row"><span role="rowheader">Ports used</span><span class="yes" role="cell" data-h="KyberNow">Two, picked at random during installation (the stream on TCP and UDP, Admin on TCP), plus local discovery</span><span role="cell" data-h="Sunshine + Moonlight">Several TCP and UDP ports</span></div>
-      <div class="cmp-row" role="row"><span role="rowheader">Display at the device's resolution</span><span class="yes" role="cell" data-h="KyberNow">Built in, created and removed with each session, verified up to 3840&nbsp;×&nbsp;2160 at 160&nbsp;Hz</span><span role="cell" data-h="Sunshine + Moonlight">Outside Sunshine (Apollo fork or a driver to add)</span></div>
-      <div class="cmp-row" role="row"><span role="rowheader">Pairing</span><span class="yes" role="cell" data-h="KyberNow">Six-digit code accepted in Admin, or password; certificate fingerprint checked</span><span role="cell" data-h="Sunshine + Moonlight">PIN shown by Moonlight, entered in Sunshine's web interface</span></div>
-      <div class="cmp-row" role="row"><span role="rowheader">Sound</span><span class="yes" role="cell" data-h="KyberNow">Stereo, 5.1 or 7.1 depending on the device (5.1 at most on LG, stereo in the browser)</span><span role="cell" data-h="Sunshine + Moonlight">Stereo, 5.1 and 7.1</span></div>
-      <div class="cmp-row" role="row"><span role="rowheader">On Mac</span><span class="yes" role="cell" data-h="KyberNow">Native app (SwiftUI, VideoToolbox, Metal), and an Apple-silicon Mac can be the Station too</span><span role="cell" data-h="Sunshine + Moonlight">Cross-platform (Qt); Sunshine runs on Mac as well</span></div>
-      <div class="cmp-row" role="row"><span role="rowheader">In the browser</span><span class="yes" role="cell" data-h="KyberNow">Yes, served by the Station, with stereo sound</span><span role="cell" data-h="Sunshine + Moonlight">No official client</span></div>
-      <div class="cmp-row" role="row"><span role="rowheader">Installation</span><span class="yes" role="cell" data-h="KyberNow">One installer for the engine, virtual display, gamepad driver and firewall, plus Steam's virtual speakers if Steam is installed</span><span role="cell" data-h="Sunshine + Moonlight">The server; a virtual display is installed separately</span></div>
-      <div class="cmp-row" role="row"><span role="rowheader">HDR</span><span class="yes" role="cell" data-h="KyberNow">Yes (HEVC Main&nbsp;10 or 10-bit AV1), virtual display switched to HDR on its own, your device's screen brightness passed on to games, test patterns; Mac, iPhone, iPad, Apple TV and LG TVs</span><span role="cell" data-h="Sunshine + Moonlight">Yes</span></div>
-      <div class="cmp-row" role="row"><span role="rowheader">Guests</span><span class="yes" role="cell" data-h="KyberNow">KyberNow Share: up to four guests with a code, each with their own picture, rights handed over one by one; the computer lent out in console mode</span><span role="cell" data-h="Sunshine + Moonlight">One session at a time</span></div>
-      <div class="cmp-row" role="row"><span role="rowheader">Away from home</span><span class="yes" role="cell" data-h="KyberNow">A public relay or your own, with nothing to open on your router; end-to-end encrypted in the apps</span><span role="cell" data-h="Sunshine + Moonlight">Port forwarding or a VPN</span></div>
-      <div class="cmp-row" role="row"><span role="rowheader">PlayStation consoles</span><span class="yes" role="cell" data-h="KyberNow">PS5 and PS4 in the same apps, the full DualSense, through the relay with a Station</span><span role="cell" data-h="Sunshine + Moonlight">No</span></div>
-    </div>
-    <p class="footnote rv">Comparison made in November 2026, with each piece of software in its default configuration. To mute the PC during a session, KyberNow, like Sunshine, uses Steam's virtual speakers. If you spot a mistake, <a href="https://github.com/MonsieurNours/kybernow/issues" rel="noopener">let us know</a>.</p>
-  </div>
-</section>
-
-<!-- 4b · PyroWave -->
-<section class="sec" id="pyrowave">
-  <div class="wrap">
-    <div class="sechead">
-      <p class="k rv">PyroWave</p>
-      <h2 class="disp">A picture format <em>for your home network.</em></h2>
-      <p class="lead rv">On the journey measured above, compression and decompression take more than three quarters of the time. <a href="https://github.com/Themaister/pyrowave" rel="noopener">PyroWave</a>, an open-source picture format (MIT licence), does both in a fraction of a millisecond, on the graphics card: through Vulkan on a PC, through Metal on a Mac. In return, it needs a lot of bandwidth. It's one more format alongside H.264, HEVC and AV1, chosen under “Video format”, and made for the local network, ideally over a cable.</p>
-    </div>
-    <div class="points">
-      <div class="point rv"><svg class="ic-lg" aria-hidden="true"><use href="/assets/icons.svg#frame-corners"/></svg><h3>Every picture stands alone</h3><p>PyroWave compresses each picture on its own, using wavelets, without relying on the previous one. A picture lost on the way is simply skipped: there's no full picture to ask for again.</p></div>
-      <div class="point rv"><svg class="ic-lg" aria-hidden="true"><use href="/assets/icons.svg#plugs"/></svg><h3>Lots of bandwidth</h3><p>About 300&nbsp;Mbit/s at 1080p, five to ten times more than HEVC. On “Auto”, the app only picks it when your device is connected by cable. Chosen by hand on Wi-Fi or through the relay, it's allowed, with a warning.</p></div>
-      <div class="point rv"><svg class="ic-lg" aria-hidden="true"><use href="/assets/icons.svg#monitor"/></svg><h3>Resolution rather than sharpness</h3><p>If the bandwidth isn't enough, the app lowers the resolution, then the refresh rate, but never the sharpness, and a banner tells you the resolution it settled on.</p></div>
-      <div class="point rv"><svg class="ic-lg" aria-hidden="true"><use href="/assets/icons.svg#wifi-high"/></svg><h3>“Switch to HEVC”</h3><p>Automatic bitrate leaves PyroWave alone: lowering its bitrate would spoil every picture at once. If the network stays saturated for five seconds in a row, the app offers to switch to HEVC instead, in one click.</p></div>
-    </div>
-    <p class="footnote rv">You need a Station that offers it: a Windows PC with a graphics card that supports Vulkan&nbsp;1.3, or an Apple-silicon Mac. By default, Admin caps its bitrate according to the computer's network connection. Among Raspberry Pi boards, only the Pi&nbsp;5 decodes it. In full screen, the Mac app turns on macOS Game Mode, which gives the session priority, most useful with PyroWave in 4K.</p>
-  </div>
-</section>
-
-<!-- 5 · Features -->
-<section class="sec" id="fonctions">
-  <div class="wrap">
-    <div class="sechead">
-      <p class="k rv">Features</p>
-      <h2 class="disp">What <em>each feature</em> does.</h2>
-    </div>
-
-    <div class="bento">
-      <article class="card card-feature rv">
-        <svg class="ic-lg" aria-hidden="true"><use href="/assets/icons.svg#frame-corners"/></svg>
-        <h3>A display that matches your device</h3>
-        <p>For each session, the Station creates a virtual display on the computer, Windows PC or Mac, at your device's resolution and refresh rate, turns off its screens, then turns them back on at the end. There is nothing to set up. The virtual display accepts up to 7680&nbsp;×&nbsp;4320 and 500&nbsp;Hz.</p>
-        <div class="res-demo" aria-hidden="true"><span>1920&nbsp;×&nbsp;1080</span><span>2560&nbsp;×&nbsp;1440</span><span>3840&nbsp;×&nbsp;2160</span></div>
-      </article>
-      <article class="card rv"><svg class="ic-lg" aria-hidden="true"><use href="/assets/icons.svg#speaker-hifi"/></svg><h3>Stereo, 5.1 or 7.1 sound</h3><p>The format depends on the device: 5.1 at most on an LG TV, stereo in the browser. Sound is compressed with Opus (up to 768&nbsp;kbit/s in 7.1), in 10&nbsp;ms packets, with a buffer of about twenty milliseconds. If Steam is installed, sound moves from the PC's speakers to Steam's virtual speakers; otherwise it also plays on the PC.</p></article>
-      <article class="card rv"><svg class="ic-lg" aria-hidden="true"><use href="/assets/icons.svg#gauge"/></svg><h3>Variable refresh rate (VRR)</h3><p>Each frame is shown as soon as it is decoded, and a variable refresh rate screen refreshes as each one arrives. This works with the Mac, Windows, Linux and Android phone apps. The TV apps have no access to it.</p></article>
-      <article class="card rv"><svg class="ic-lg" aria-hidden="true"><use href="/assets/icons.svg#qr-code"/></svg><h3>Adding a device</h3><p>The PC appears on your local network by itself. Otherwise, the QR code or link shown in Admin gives its address and its certificate fingerprint, which the app checks. A six-digit code, accepted in Admin, gives each device its own access, which you can revoke.</p></article>
-      <article class="card rv"><svg class="ic-lg" aria-hidden="true"><use href="/assets/icons.svg#browser"/></svg><h3>In a browser</h3><p>The Station also serves a web version of Link. Open its address in Chrome or Edge on a computer, tablet or phone, and use a trackpad or your finger. In Safari, on iPhone and in Firefox, it goes through WebSocket, which adds a little latency. Sound is in stereo.</p></article>
-      <article class="card rv"><svg class="ic-lg" aria-hidden="true"><use href="/assets/icons.svg#sparkle"/></svg><h3>HDR</h3><p>The Station captures the screen in 16-bit floating point, converts it to PQ BT.2020 on the graphics card and encodes it in HEVC Main&nbsp;10 or 10-bit AV1, in 4:2:0. The virtual display switches to HDR at the start of the session (Windows 11 24H2), and the Station tells games the brightness of your device's screen, not that of some generic virtual display. A Mac used as the Station does the same with VideoToolbox. A guest without an HDR screen gets a picture converted to SDR.</p></article>
-      <article class="card rv"><svg class="ic-lg" aria-hidden="true"><use href="/assets/icons.svg#arrows-clockwise"/></svg><h3>Updates</h3><p>The Station updates in one click from Admin. The Mac, Windows and Android apps update themselves; the Linux, Raspberry Pi and LG TV apps tell you when a new version is out. On Apple TV, iPhone and iPad, you reinstall the app from a Mac. Every package is verified before it is installed.</p></article>
-      <article class="card rv"><svg class="ic-lg" aria-hidden="true"><use href="/assets/icons.svg#gauge"/></svg><h3>Automatic bitrate</h3><p>With the bitrate on “Auto”, the app checks the network round trip, lost packets and gaps in the picture every second. After two strained seconds in a row, it lowers the bitrate by 30%; after four clean seconds, it raises it again step by step. A one-off spike changes nothing, a bitrate set by hand never moves, and the Station switches bitrate without freezing the picture. The Statistics show the target bitrate, for example “42 / 60&nbsp;Mbit/s · lowered, network saturated”. Not in the browser yet.</p></article>
-      <article class="card rv"><svg class="ic-lg" aria-hidden="true"><use href="/assets/icons.svg#keyboard"/></svg><h3>Immersive mode</h3><p>In the computer apps, the whole keyboard goes to the computer, system shortcuts included: ⌘&nbsp;⇥, ⌘ Space and Mission Control on a Mac, Alt+Tab and the ⊞ key on a PC. Only the app's own shortcuts (⌃⌥⌘ or Ctrl+Alt+Shift with a letter) and what the system never lets go of, such as Ctrl+Alt+Del, stay on the device. It's set for each computer: in full screen (the default), always or never. On a Mac, it asks once for the Accessibility permission.</p></article>
-    </div>
-
-    <div class="profiles rv">
-      <div>
-        <p class="mono-label" id="profils-titre">Three profiles</p>
-        <div class="segmented segmented-lg" role="tablist" aria-labelledby="profils-titre">
-          <button type="button" role="tab" id="profil-jeu" aria-selected="true" aria-controls="profil-jeu-p" data-profile="jeu"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#game-controller"/></svg>Game</button>
-          <button type="button" role="tab" id="profil-bureau" aria-selected="false" aria-controls="profil-bureau-p" tabindex="-1" data-profile="bureau"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#monitor"/></svg>Desktop</button>
-          <button type="button" role="tab" id="profil-max" aria-selected="false" aria-controls="profil-max-p" tabindex="-1" data-profile="max"><svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#lightning"/></svg>Max</button>
-        </div>
-      </div>
-      <div class="profile-panels">
-        <div class="profile-panel" role="tabpanel" id="profil-jeu-p" aria-labelledby="profil-jeu">
-          <h3>Lowest latency</h3>
-          <p>The picture follows your screen's refresh rate, in 4:2:0 colour, which is quicker to compress and decompress. Error correction rebuilds lost packets, and a damaged frame is skipped rather than waited for.</p>
-          <ul class="chips"><li>Screen refresh rate</li><li>4:2:0</li><li>Error correction</li></ul>
-        </div>
-        <div class="profile-panel" role="tabpanel" id="profil-bureau-p" aria-labelledby="profil-bureau">
-          <h3>Sharp text</h3>
-          <p>4:4:4 colour keeps text as sharp as on the PC. A lost frame is sent again rather than repaired, so nothing goes missing, at the cost of a short wait on a busy network.</p>
-          <ul class="chips"><li>4:4:4</li><li>Frames resent</li><li>Clipboard</li></ul>
-        </div>
-        <div class="profile-panel" role="tabpanel" id="profil-max-p" aria-labelledby="profil-max">
-          <h3>Highest quality</h3>
-          <p>Low latency, 4:4:4 colour and a high bitrate at once, with error correction. For a wired network and a recent device.</p>
-          <ul class="chips"><li>4:4:4</li><li>High bitrate</li><li>Wired network</li></ul>
-        </div>
-      </div>
-    </div>
-    <p class="footnote rv">In 4:4:4, every pixel keeps its own colour and text stays sharp; in 4:2:0, four pixels share their colour, which lightens the stream. Profiles adapt to what your device can decode: if it cannot decode 4:4:4, they switch to 4:2:0 with a higher bitrate, and without HEVC, to H.264.</p>
-  </div>
-</section>
-
-<!-- Getting started: download -->
-<section class="sec" id="telecharger">
-  <div class="wrap">
-    <div class="sechead">
-      <p class="k rv">Getting started</p>
-      <h2 class="disp">Install KyberNow <em>in three steps.</em></h2>
-      <p class="lead rv">Install KyberNow Station on the computer you want to share, PC or Mac, connect your device with the KyberNow Link app, then start your first session. The guide covers each step, screen by screen. KyberNow is free, and no online account is required.</p>
-    </div>
-    <div class="hero-cta rv"><a class="btn sig" href="/en/download/">Download</a><a class="btn" href="/en/guide/">Read the guide<svg class="ic" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"/></svg></a></div>
-  </div>
-</section>
-
-</main>
-
-<footer class="ft">
-  <div class="wrap">
-    <div class="who">
-      <img class="dk" src="/assets/img/logo/logo-spectre.svg" alt="KyberNow" width="132" height="18">
-      <img class="lt" src="/assets/img/logo/logo-spectre-clair.svg" alt="" width="132" height="18" aria-hidden="true">
-      <span>A free and open project by <a href="https://www.leslignesclaires.fr" rel="noopener">Les Lignes Claires</a>.</span>
-    </div>
-    <nav aria-label="Footer">
-      <a href="/en/play/">Play</a><a href="/en/pro/">Work</a><a href="/en/share/">Share</a><a href="/en/technology/">Technology</a><a href="/en/guide/">Guide</a><a href="/en/guide/faq/">FAQ</a><a href="/en/download/">Download</a><a href="https://discord.gg/sVy2mu5WdT" rel="noopener">Discord</a><a href="https://github.com/MonsieurNours/kybernow" rel="noopener">GitHub</a><a href="/en/legal/">Legal notice</a>
-    </nav>
-  </div>
-</footer>
-<script src="/assets/kn/base.js" defer></script>
-<script src="/assets/kn/legacy.js" defer></script>
+<body class="pages w-site">
+<svg width="0" height="0" class="sprite" aria-hidden="true"><symbol id="s-kybernow" viewBox="-1 -1 50 50" overflow="visible"><path d="M7.296 0.576L41.16 0.576C41.626 0.576 42.046 0.857 42.224 1.287C42.403 1.718 42.304 2.214 41.974 2.543L2.543 41.974C2.214 42.304 1.718 42.403 1.287 42.224C0.857 42.046 0.576 41.626 0.576 41.16L0.576 7.296C0.576 3.585 3.585 0.576 7.296 0.576Z" fill="#8171FF"/><path d="M15.52 0L12.5 15.07L13.17 15.94L27.47 10.13L36.72 0Z" fill="#8171FF" stroke="#8171FF" stroke-width="0.15"/><path d="M0 7L0 14.03L12.5 15.07L15.52 0L7 0L6.22 0.04L5.44 0.18L4.69 0.39L3.96 0.69L3.28 1.07L2.64 1.53L2.05 2.05L1.53 2.64L1.07 3.28L0.69 3.96L0.39 4.69L0.18 5.44L0.04 6.22Z" fill="#9384FF" stroke="#9384FF" stroke-width="0.15"/><path d="M11.08 24.11L14.74 28.71L17.05 28.12L29.72 15.46L27.47 10.13L13.17 15.94Z" fill="#6653F5" stroke="#6653F5" stroke-width="0.15"/><path d="M0 35.26L0 42.27L0.05 42.62L0.2 42.94L0.44 43.2L0.74 43.38L1.08 43.47L1.43 43.45L1.77 43.33L2.05 43.12L5.81 39.36L14.74 28.71L11.08 24.11L4.53 26.8Z" fill="#6551F3" stroke="#6551F3" stroke-width="0.15"/><path d="M13.17 15.94L12.5 15.07L0 14.03L0 22.15L4.53 26.8L11.08 24.11Z" fill="#7F6FFF" stroke="#7F6FFF" stroke-width="0.15"/><path d="M42.27 0L36.72 0L27.47 10.13L29.72 15.46L43.12 2.05L43.33 1.77L43.45 1.43L43.47 1.08L43.38 0.74L43.2 0.44L42.94 0.2L42.62 0.05Z" fill="#6451F3" stroke="#6451F3" stroke-width="0.15"/><path d="M0 35.26L4.53 26.8L0 22.15Z" fill="#7C6BFF" stroke="#7C6BFF" stroke-width="0.15"/><path d="M14.74 28.71L5.81 39.36L17.05 28.12Z" fill="#482FCB" stroke="#482FCB" stroke-width="0.15"/><path d="M47.424 6.84L47.424 40.704C47.424 44.415 44.415 47.424 40.704 47.424L6.84 47.424C6.374 47.424 5.954 47.143 5.776 46.713C5.597 46.282 5.696 45.786 6.026 45.457L45.457 6.026C45.786 5.696 46.282 5.597 46.713 5.776C47.143 5.954 47.424 6.374 47.424 6.84Z" fill="#6653F6"/><path d="M16.61 36.88L9.14 48L33.5 48L38.81 39.89L37 35.05L35.24 31.79L29.1 28.66Z" fill="#6653F6" stroke="#6653F6" stroke-width="0.15"/><path d="M48 26.99L48 7.22L35.24 31.79L37 35.05L40.11 37.52Z" fill="#6450F2" stroke="#6450F2" stroke-width="0.15"/><path d="M48 6.35L43.58 7.25L34.12 16.71L29.1 28.66L35.24 31.79L48 7.22Z" fill="#7361FF" stroke="#7361FF" stroke-width="0.15"/><path d="M48 26.99L40.11 37.52L40 40.41L44.91 46.8L45.36 46.47L45.95 45.95L46.47 45.36L46.93 44.72L47.31 44.04L47.61 43.31L47.82 42.56L47.96 41.78L48 41Z" fill="#5B46E6" stroke="#5B46E6" stroke-width="0.15"/><path d="M29.1 28.66L34.12 16.71L13.94 36.89L16.61 36.88Z" fill="#9F92FF" stroke="#9F92FF" stroke-width="0.15"/><path d="M44.91 46.8L40 40.41L38.81 39.89L33.5 48L41 48L41.78 47.96L42.56 47.82L43.31 47.61L44.04 47.31L44.72 46.93Z" fill="#5A44E4" stroke="#5A44E4" stroke-width="0.15"/><path d="M16.61 36.88L13.94 36.89L4.88 45.95L4.67 46.23L4.55 46.57L4.53 46.92L4.62 47.26L4.8 47.56L5.06 47.8L5.38 47.95L5.73 48L9.14 48Z" fill="#8878FF" stroke="#8878FF" stroke-width="0.15"/><path d="M40.11 37.52L37 35.05L38.81 39.89L40 40.41Z" fill="#624EEF" stroke="#624EEF" stroke-width="0.15"/><path d="M46.23 4.67L45.95 4.88L43.58 7.25L48 6.35L48 5.73L47.95 5.38L47.8 5.06L47.56 4.8L47.26 4.62L46.92 4.53L46.57 4.55Z" fill="#7664FF" stroke="#7664FF" stroke-width="0.15"/><path fill="none" stroke-linecap="round" d="M3.5 44.5L44.5 3.5" stroke-width="1.1" stroke="var(--kn-sheath)"/><path fill="none" stroke-linecap="round" d="M3.5 44.5L44.5 3.5" stroke-width="0.45" stroke="#F4F1FF"/></symbol></svg>
+<a class="s-saut" href="#contenu">Skip to content</a>
+<div class="w-st"><header class="w-tete"><a class="w-lg" href="/en/"><span class="logo" role="img" aria-label="KyberNow"><svg class="sym" aria-hidden="true"><use href="#s-kybernow"/></svg><span aria-hidden="true"></span></span></a>
+<button type="button" class="bt nu w-burger" data-menu aria-expanded="false" aria-controls="menu" aria-label="Open the menu" data-ouvrir="Open the menu" data-fermer="Close the menu"><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h16M4 16.5h16"/></svg><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+<nav id="menu" aria-label="Main menu"><a href="/en/">Play</a><a href="/en/pro/">Work</a><a href="/en/share/">Share</a><a href="/en/technology/" aria-current="page">Technology</a><a href="/en/guide/">Guide</a><span></span><a class="bt" href="/en/download/"><span>Download</span></a></nav></header></div>
+<main class="w-sp" id="contenu" tabindex="-1"><div class="w-sg"><section class="w-gh"><h1>How KyberNow works</h1><p>The journey of a picture, the transport, and a comparison with Sunshine and Moonlight. Each measurement is given with its date and hardware.</p></section>
+<section class="w-traj" id="trajet"><h2>The journey of a picture</h2><p>From capture on the PC to display on the other screen, a picture takes 9.4 ms: less than a hundredth of a second.</p><div class="w-frise"><div class="w-fb" aria-hidden="true"><i style="flex:5.19" class="c0"></i><i style="flex:0.12" class="c1"></i><i style="flex:0.66" class="c2"></i><i style="flex:2.5" class="c3"></i><i style="flex:0.62" class="c4"></i></div><ol><li><i class="c0" aria-hidden="true"></i><b>Compression</b><span>by the graphics card</span><em>5.19 ms</em></li><li><i class="c1" aria-hidden="true"></i><b>Sending</b><span>in encrypted packets</span><em>0.12 ms</em></li><li><i class="c2" aria-hidden="true"></i><b>Network</b><span>on the local network</span><em>0.66 ms</em></li><li><i class="c3" aria-hidden="true"></i><b>Decompression</b><span>by the device</span><em>2.50 ms</em></li><li><i class="c4" aria-hidden="true"></i><b>Display</b><span>as soon as it is ready</span><em>0.62 ms</em></li></ol></div><p class="d2">Measured on 19 October 2026 with the Kyber 0.29 engine and its own client, from a PC with an RTX 3080 Ti (4K, H.264) to a MacBook Pro M4 Max, on a local network. Medians over 3,263 pictures; the total, 9.36 ms, is the median of the whole journey. 95% of pictures took less than 17.4 ms.</p></section>
+<section class="w-can" id="quic"><div><h2>Four channels on the same connection</h2><p>KyberNow sends everything over QUIC, the protocol of the modern web. The picture, the sound, your input and the pointer each have their own channel: a lost picture packet doesn’t delay your keyboard.</p><p>Everything is encrypted with TLS 1.3, even at home. If the network drops, the app tries to reconnect ten times, and the computer keeps your session for 20 seconds.</p></div><div class="w-cx" role="img" aria-label="Four channels on the same connection"><div><b>Picture</b><span><i></i><i></i><i></i><i></i><i></i><i></i><i class="perdu"></i><i></i><i></i><i></i><i></i><i></i></span></div><div><b>Sound</b><span><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div><div><b>Input</b><span><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div><div><b>Pointer</b><span><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div><p><i class="perdu"></i>A lost packet</p></div></section>
+<section class="w-comp" id="comparer"><h2>KyberNow, Sunshine and Moonlight</h2><p>Sunshine and Moonlight opened remote play to everyone, and remain excellent software. Here is how they differ from KyberNow.</p><table class="w-tab comp"><thead><tr><td></td><th scope="col">KyberNow</th><th scope="col">Sunshine + Moonlight</th></tr></thead><tbody><tr><th scope="row">Transport</th><td>QUIC (RFC 9000)</td><td>GameStream, by NVIDIA</td></tr><tr><th scope="row">Picture encryption</th><td>Always</td><td>Optional</td></tr><tr><th scope="row">Display at the device’s size</th><td>Included</td><td>To be added</td></tr><tr><th scope="row">Away from home</th><td>Relay included</td><td>Ports to open, or VPN</td></tr><tr><th scope="row">Guests</th><td>Up to four, with a code</td><td>One session at a time</td></tr><tr><th scope="row">In a browser</th><td>Yes</td><td>No official client</td></tr></tbody></table><p class="d2">Comparison from November 2026, software in its default settings. A mistake? Tell us on Discord.</p></section>
+<section class="w-mot" id="kyber"><h2>The Kyber engine</h2><p>KyberNow is built on Kyber, an open-source engine designed by VLC developers. It captures, compresses and carries the picture and the sound. KyberNow adds the installation, the settings, sharing and the apps for your devices. KyberNow is neither published nor endorsed by the Kyber team.</p><a class="lien" href="https://github.com/MonsieurNours/kybernow"><span>View the source code</span><svg class="pic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13.5M12.5 6l6 6-6 6"/></svg></a></section></div></main>
+<footer class="w-sf"><div><span class="logo" role="img" aria-label="KyberNow"><svg class="sym" aria-hidden="true"><use href="#s-kybernow"/></svg><span aria-hidden="true"></span></span><p>Your computer on all your devices</p></div><nav aria-label="Footer"><a href="/en/guide/">Guide</a><a href="/en/guide/faq/">Frequently asked questions</a><a href="/en/download/">Download</a><a href="/en/technology/">Technology</a><a href="/en/share/">Share</a><a href="/en/legal/">Legal notice</a><a href="/technologie/" hreflang="fr" lang="fr" data-langue="fr" data-en-plus>Français</a></nav><p class="d2">Open-source software by Les Lignes Claires, under the AGPL-3.0 licence</p></footer>
 </body>
 </html>

@@ -1,0 +1,1054 @@
+{
+ "home": {
+  "nav": {
+   "skip": "Skip to content",
+   "home": "KyberNow, home",
+   "beta": "Beta",
+   "play": "Play",
+   "work": "Work",
+   "share": "Share",
+   "technology": "Technology",
+   "guide": "Guide",
+   "account": "Your account",
+   "download": "Download",
+   "language": "Français",
+   "openMenu": "Open the menu",
+   "closeMenu": "Close the menu"
+  },
+  "hero": {
+   "title": "Your computer on all your devices",
+   "lead": "KyberNow shows your computer on whichever screen is closest to hand. You use it as if you were sitting in front of it, without getting up from the sofa.",
+   "play": "Play",
+   "work": "Work",
+   "download": "Download KyberNow",
+   "note": "Free and open source. Version 0.90, in beta.",
+   "choice": "You are here to",
+   "playAlt": "A block cut on a slant, half plaster, half violet crystal."
+  },
+  "pro": {
+   "title": "Open your workstation from another screen",
+   "lead": "Your software, your projects and the graphics card stay at the office. You work on them from a laptop, a tablet or the meeting room.",
+   "alt": "A block cut on a slant, half plaster, half blue crystal."
+  },
+  "scene": {
+   "jeu": {
+    "title": "Play on the living-room TV",
+    "text": "Your games run on the computer, with its graphics card. You’re on the sofa, with the controller.",
+    "alt": "In the evening, a couple play on the sofa, controllers in hand. The game fills the TV."
+   },
+   "pro": {
+    "title": "Edit on the studio machine",
+    "text": "The project and the graphics card stay on the workstation. Its displays appear on your screens.",
+    "alt": "Two people in front of two screens: the editing software on the left, the film on the right."
+   }
+  },
+  "situations": {
+   "jeu": {
+    "title": "Your game comes with you",
+    "items": [
+     {
+      "id": "train",
+      "title": "Pick up your game on the train",
+      "text": "The game runs at home. When you’re away, the connection goes through the KyberNow relay and the picture reaches your phone. You need a good mobile connection.",
+      "alt": "On a train, a woman plays on her phone, clipped to a controller."
+     },
+     {
+      "id": "nuit",
+      "title": "Finish the evening in bed",
+      "text": "You go from the TV to the handheld without closing the game. It stays open on the computer.",
+      "alt": "In bed, a man smiles at a handheld console. Beside him, a woman is reading."
+     }
+    ]
+   },
+   "pro": {
+    "title": "Your workstation comes with you",
+    "items": [
+     {
+      "id": "chantier",
+      "title": "Open the 3D model in front of your client",
+      "text": "The laptop shows the picture. The model and the software stay on the machine at the practice, and you work on it from the building site.",
+      "alt": "On a building site, an architect shows her client a house in 3D on a laptop."
+     },
+     {
+      "id": "dessin",
+      "title": "Draw with a pen, in the armchair",
+      "text": "Pressure and tilt reach your drawing software, which runs on the computer at the office.",
+      "alt": "In an armchair, a man draws with a pen on a tablet."
+     }
+    ]
+   }
+  },
+  "ready": {
+   "title": "What’s already set up when you play",
+   "items": [
+    {
+     "id": "controllers",
+     "title": "The controller you already use",
+     "text": "You connect it to the TV or the tablet, and the PC sees it as an Xbox controller."
+    },
+    {
+     "id": "launcher",
+     "title": "Your game launcher opens by itself",
+     "text": "You choose Steam Big Picture or another app, and it opens every time you connect."
+    },
+    {
+     "id": "console",
+     "title": "Your PS5 or PS4 too",
+     "text": "You play them in the same apps. This doesn’t work in the browser."
+    }
+   ]
+  },
+  "latency": {
+   "value": "9.4 ms",
+   "title": "Less than a hundredth of a second between the computer and the screen",
+   "text": "A median of 9.4 milliseconds, measured with the Kyber engine on a local network.",
+   "detail": "From a PC with an RTX 3080 Ti to a MacBook Pro M4 Max, in H.264, on 19 October 2026.",
+   "link": "See how it was measured"
+  },
+  "tools": {
+   "title": "What you keep away from the office",
+   "items": [
+    {
+     "id": "text",
+     "title": "Sharp text",
+     "text": "The Desktop profile keeps the colour of every pixel. You notice it most on small letters."
+    },
+    {
+     "id": "displays",
+     "title": "All your screens",
+     "text": "From another computer, each of your screens shows one of the office machine’s."
+    },
+    {
+     "id": "pen",
+     "title": "The pen",
+     "text": "Pressure and tilt carry through to your drawing software."
+    },
+    {
+     "id": "calls",
+     "title": "Video calls",
+     "text": "For a call running on the computer, you use the microphone and camera of your laptop or phone."
+    }
+   ]
+  },
+  "uses": {
+   "title": "For one person, a studio or a team",
+   "items": [
+    {
+     "id": "studio",
+     "title": "Creative work and studios",
+     "text": "Editing, 3D or retouching runs on the studio machine. Text and lines stay sharp, and pen pressure reaches the software.",
+     "who": "Video, pictures, sound, architecture"
+    },
+    {
+     "id": "station",
+     "title": "Remote workstation",
+     "text": "The workstation stays in the machine room, cool and quiet. You open it from a light computer, with all your displays.",
+     "who": "Simulation, CAD, sensitive data"
+    },
+    {
+     "id": "parc",
+     "title": "Teams and fleets",
+     "text": "Everyone finds their team’s computers. They sign in with their company account, through a relay you host yourself.",
+     "who": "In-house IT, agencies"
+    },
+    {
+     "id": "jeu",
+     "title": "Game studios",
+     "text": "Let people try a build without sending the files. Up to four people see it, and you choose who plays.",
+     "who": "Playtests, reviews, demos"
+    }
+   ]
+  },
+  "share": {
+   "jeu": {
+    "title": "Invite friends or lend the computer",
+    "text": "KyberNow Share lets other people in, with a code, a link or a QR code.",
+    "together": {
+     "title": "Play together",
+     "text": "Up to four guests see your screen. You give them a controller or the keyboard, and take them back whenever you like."
+    },
+    "lend": {
+     "title": "Lend the computer",
+     "text": "One person at a time borrows it while you’re not using it. They open the apps you have chosen. If you take it back, they have two minutes to save."
+    },
+    "note": "A game can read the files on the computer. Lend it to people you trust.",
+    "join": "Join with a code",
+    "link": "See KyberNow Share",
+    "alt": "Four friends laughing on a sofa, controllers in hand.",
+    "places": "Guest seats",
+    "place": "Seat {n}"
+   },
+   "pro": {
+    "title": "Show your work or lend a workstation",
+    "text": "KyberNow Share lets other people in, with a code, a link or a QR code.",
+    "alt": "A team in a meeting looks at a bicycle in 3D on a large screen.",
+    "together": {
+     "title": "Watch, then take over",
+     "text": "Up to four people see your screen. They watch, or you let one of them use the keyboard. You take it back whenever you like."
+    },
+    "lend": {
+     "title": "Lend a workstation",
+     "text": "One person at a time works on the machine while you’re not using it. They open the apps you have chosen. If you take it back, they have two minutes to save."
+    },
+    "note": "Software can read the files on the machine. Lend it to people you trust.",
+    "places": "Guests",
+    "regarde": "Watching",
+    "main": "In control",
+    "libre": "Free seat"
+   }
+  },
+  "family": {
+   "title": "The KyberNow family",
+   "text": "Four products. You install two of them: the Station and Link.",
+   "items": {
+    "station": "Installs on the computer you want to reach and gets it ready for your devices.",
+    "link": "Opens on the screen in front of you and shows the computer.",
+    "share": "Lets your guests in, and links you to the computer when you’re away.",
+    "admin": "Sets who has access, security and the network for the computer, in a browser."
+   }
+  },
+  "devices": {
+   "title": "What you need",
+   "text": "One app on the computer, and another on the device that shows it.",
+   "computer": {
+    "title": "The computer you want to reach",
+    "text": "You install KyberNow Station on it.",
+    "items": [
+     {
+      "id": "windows",
+      "name": "Windows",
+      "detail": "Windows 10 or 11"
+     },
+     {
+      "id": "mac",
+      "name": "Mac",
+      "detail": "Apple silicon, macOS 15 or later"
+     },
+     {
+      "id": "linux",
+      "name": "Linux",
+      "detail": "Ubuntu 24.04, Debian 13, Fedora 42 or later, with GNOME or KDE on Wayland"
+     }
+    ]
+   },
+   "device": {
+    "title": "The device in front of you",
+    "text": "You install KyberNow Link on it, or open a browser.",
+    "items": [
+     {
+      "id": "appletv",
+      "name": "Apple TV",
+      "detail": "Apple TV 4K"
+     },
+     {
+      "id": "lg",
+      "name": "LG TV",
+      "detail": "webOS 5 or later"
+     },
+     {
+      "id": "android",
+      "name": "Android and Android TV",
+      "detail": "Android 10 or later"
+     },
+     {
+      "id": "ios",
+      "name": "iPhone and iPad",
+      "detail": "iOS 18 or later"
+     },
+     {
+      "id": "mac",
+      "name": "Mac",
+      "detail": "Apple silicon, macOS 14 or later"
+     },
+     {
+      "id": "windows",
+      "name": "Windows",
+      "detail": "Windows 10 22H2 or 11"
+     },
+     {
+      "id": "linux",
+      "name": "Linux",
+      "detail": "Including the Steam Deck"
+     },
+     {
+      "id": "pi",
+      "name": "Raspberry Pi",
+      "detail": "From Pi 3 to Pi 5"
+     },
+     {
+      "id": "browser",
+      "name": "Browser",
+      "detail": "Nothing to install"
+     }
+    ]
+   }
+  },
+  "how": {
+   "title": "Install KyberNow in three steps",
+   "steps": [
+    {
+     "id": "station",
+     "title": "Install the Station",
+     "text": "On the computer you want to reach. Allow about three minutes."
+    },
+    {
+     "id": "link",
+     "title": "Open Link",
+     "text": "On the TV, the tablet or another computer. Yours shows up by itself if it’s on the same network."
+    },
+    {
+     "id": "code",
+     "title": "Compare the code",
+     "text": "The same code appears on both screens. You accept it, once per device."
+    }
+   ],
+   "link": "Read the installation guide"
+  },
+  "trust": {
+   "title": "Who can see your screen",
+   "text": "You choose the devices and the people that come in.",
+   "items": [
+    {
+     "id": "encrypted",
+     "title": "Everything is encrypted",
+     "text": "The picture, the sound and what you type travel encrypted, even at home."
+    },
+    {
+     "id": "home",
+     "title": "At home",
+     "text": "The picture goes straight from the computer to your device, over your own network."
+    },
+    {
+     "id": "away",
+     "title": "Away from home",
+     "text": "The connection goes through a relay. In the apps, it can’t read the picture or your keystrokes. It does see addresses, bitrates and share codes."
+    },
+    {
+     "id": "browser",
+     "title": "In a browser",
+     "text": "The picture stays encrypted all the way from the computer, even through the relay, once the Station and the relay are both on version 0.11.8 or later."
+    },
+    {
+     "id": "account",
+     "title": "The account is optional",
+     "text": "It lets you find your computers on all your devices. At home, the codes are enough."
+    },
+    {
+     "id": "source",
+     "title": "The software is open source",
+     "text": "The code is public, under the AGPL-3.0 licence. You can also set up your own relay."
+    }
+   ],
+   "source": "Read the code on GitHub",
+   "privacy": "Read the privacy page"
+  },
+  "path": {
+   "label": "The path of the picture",
+   "vous": "Your computer",
+   "app": "Your device",
+   "nav": "The browser",
+   "relais": "Relay",
+   "relaisV": "Your relay",
+   "reseau": "Your network",
+   "compte": "Your account"
+  },
+  "beta": {
+   "title": "Where KyberNow is today",
+   "text": "KyberNow is still in beta. We use it every day, and some settings may still change. After 0.90, we are working towards 1.0. It doesn’t have a date yet.",
+   "newTitle": "What’s new in 0.90",
+   "news": [
+    "The installer stays with you until your first device is connected.",
+    "Everyday settings are in Link, on the device you’re using.",
+    "Admin tells you whether all is well and who has access to the computer."
+   ],
+   "price": "KyberNow is free. Plans for teams will come later.",
+   "notes": "Read the release notes",
+   "discord": "Ask a question on Discord"
+  },
+  "download": {
+   "title": "Download KyberNow",
+   "station": {
+    "title": "KyberNow Station",
+    "text": "For the computer you want to reach",
+    "button": "Download the Station",
+    "platform": "For Windows 10 and 11",
+    "others": "For Mac or Linux"
+   },
+   "link": {
+    "title": "KyberNow Link",
+    "text": "For the device in front of you",
+    "button": "Download Link",
+    "platform": "For Mac with Apple silicon",
+    "others": "For another device"
+   },
+   "browser": "In a browser, open your computer’s address followed by /link."
+  },
+  "footer": {
+   "tagline": "Your computer on all your devices",
+   "columns": {
+    "use": {
+     "title": "Use it",
+     "play": "Play",
+     "work": "Work",
+     "share": "Share",
+     "download": "Download"
+    },
+    "learn": {
+     "title": "Learn more",
+     "guide": "Guide",
+     "technology": "Technology",
+     "notes": "Release notes"
+    },
+    "project": {
+     "title": "The project",
+     "github": "GitHub",
+     "discord": "Discord",
+     "contact": "Email us"
+    }
+   },
+   "maker": "Open-source software by Les Lignes Claires, under the AGPL-3.0 licence",
+   "legal": "Legal notice",
+   "privacy": "Privacy",
+   "sony": "KyberNow is not affiliated with Sony. PS4 and PS5 are trademarks of Sony."
+  }
+ },
+ "nav": {
+  "play": "Play",
+  "work": "Work",
+  "share": "Share",
+  "technology": "Technology",
+  "guide": "Guide",
+  "download": "Download",
+  "open": "Open the menu",
+  "close": "Close the menu",
+  "faq": "Frequently asked questions"
+ },
+ "guide": {
+  "title": "The KyberNow guide",
+  "lead": "From installation to the first session, in the order of the screens.",
+  "search": "Search the guide",
+  "example": "Apple TV, code, PS5, HDR…",
+  "none": "No article matches. Try another word, or ask on Discord.",
+  "start": "Get started",
+  "all": "All articles",
+  "helpTitle": "Can’t find it?",
+  "helpText": "The frequently asked questions cover the most common problems. On Discord, we answer in French and in English.",
+  "discord": "Join the Discord",
+  "minutes": "{n} min",
+  "paths": [
+   {
+    "title": "Play on the TV",
+    "steps": [
+     "Install the Station on the PC",
+     "Install Link on the TV",
+     "Compare the code"
+    ]
+   },
+   {
+    "title": "Work remotely",
+    "steps": [
+     "Install the Station at the office",
+     "Turn on access away from home",
+     "Open Link on your laptop"
+    ]
+   },
+   {
+    "title": "Equip a team",
+    "steps": [
+     "Create the team and its groups",
+     "Install the Stations with a token",
+     "Open the computers by group"
+    ]
+   }
+  ],
+  "sections": [
+   {
+    "title": "Get started",
+    "articles": [
+     {
+      "slug": "ce-qu-il-vous-faut",
+      "name": "What you need to get started",
+      "minutes": 3
+     }
+    ]
+   },
+   {
+    "title": "Install the Station",
+    "articles": [
+     {
+      "slug": "installer-station-windows",
+      "name": "On Windows",
+      "minutes": 5
+     },
+     {
+      "slug": "installer-station-mac",
+      "name": "On Mac",
+      "minutes": 5
+     },
+     {
+      "slug": "installer-station-linux",
+      "name": "On Linux",
+      "minutes": 5
+     }
+    ]
+   },
+   {
+    "title": "Connect a device",
+    "articles": [
+     {
+      "slug": "connecter-un-appareil",
+      "name": "Connect a device to your computer",
+      "minutes": 3
+     },
+     {
+      "slug": "apple-tv",
+      "name": "Apple TV",
+      "minutes": 3
+     },
+     {
+      "slug": "iphone-ipad",
+      "name": "iPhone and iPad",
+      "minutes": 2
+     },
+     {
+      "slug": "android",
+      "name": "Android",
+      "minutes": 5
+     },
+     {
+      "slug": "link-mac",
+      "name": "Mac",
+      "minutes": 2
+     },
+     {
+      "slug": "link-windows",
+      "name": "Windows PC",
+      "minutes": 2
+     },
+     {
+      "slug": "link-linux-steam-deck",
+      "name": "Linux and Steam Deck",
+      "minutes": 10
+     },
+     {
+      "slug": "televiseur-lg",
+      "name": "LG TV",
+      "minutes": 15
+     },
+     {
+      "slug": "raspberry-pi",
+      "name": "Raspberry Pi",
+      "minutes": 10
+     },
+     {
+      "slug": "navigateur",
+      "name": "In a browser",
+      "minutes": 2
+     }
+    ]
+   },
+   {
+    "title": "During the session",
+    "articles": [
+     {
+      "slug": "clavier-et-raccourcis",
+      "name": "Keyboard, mouse and shortcuts",
+      "minutes": 6
+     },
+     {
+      "slug": "profils-et-qualite",
+      "name": "Profiles, video format, bitrate and HDR",
+      "minutes": 7
+     },
+     {
+      "slug": "plusieurs-ecrans-et-ordinateurs",
+      "name": "Several displays and several computers",
+      "minutes": 4
+     },
+     {
+      "slug": "stylet-micro-webcam",
+      "name": "Pen, microphone, camera and recording",
+      "minutes": 6
+     }
+    ]
+   },
+   {
+    "title": "Consoles",
+    "articles": [
+     {
+      "slug": "playstation",
+      "name": "Play your PS5 or PS4",
+      "minutes": 5
+     }
+    ]
+   },
+   {
+    "title": "Share",
+    "articles": [
+     {
+      "slug": "partager",
+      "name": "Share your screen",
+      "minutes": 4
+     },
+     {
+      "slug": "preter",
+      "name": "Lend your computer",
+      "minutes": 6
+     }
+    ]
+   },
+   {
+    "title": "Accounts and teams",
+    "articles": [
+     {
+      "slug": "compte-kybernow",
+      "name": "Your KyberNow account",
+      "minutes": 10
+     },
+     {
+      "slug": "familles-et-equipes",
+      "name": "Families and teams",
+      "minutes": 15
+     }
+    ]
+   },
+   {
+    "title": "Away from home",
+    "articles": [
+     {
+      "slug": "hors-de-chez-vous",
+      "name": "Find your computer away from home",
+      "minutes": 5
+     },
+     {
+      "slug": "installer-votre-relais",
+      "name": "Install your own relay",
+      "minutes": 45
+     }
+    ]
+   },
+   {
+    "title": "Upkeep",
+    "articles": [
+     {
+      "slug": "mettre-a-jour",
+      "name": "Update KyberNow",
+      "minutes": 5
+     },
+     {
+      "slug": "desinstaller",
+      "name": "Uninstall KyberNow",
+      "minutes": 5
+     }
+    ]
+   }
+  ]
+ },
+ "article": {
+  "toc": "In this article",
+  "reviewed": "Reviewed on 28 December 2026 · version 0.90",
+  "goodToKnow": "Good to know",
+  "helpful": "Did this article help you?",
+  "yes": "Yes",
+  "no": "Not really",
+  "thanks": "Thank you.",
+  "thanksNo": "Tell us what is missing on Discord.",
+  "next": "Read next",
+  "network": {
+   "away": "Access away from home",
+   "awayHelp": "Your devices go through the relay when they’re on another network.",
+   "relay": "Relay",
+   "joined": "Relay reached"
+  }
+ },
+ "faq": {
+  "title": "Frequently asked questions",
+  "lead": "Price, security, devices and the most common problems.",
+  "groups": [
+   {
+    "title": "Discover",
+    "items": [
+     {
+      "q": "Is KyberNow really free?",
+      "a": "Yes. It is free software, under the AGPL-3.0 licence, developed by Les Lignes Claires. There is no subscription and no advertising. The public relay and the accounts are free too."
+     },
+     {
+      "q": "Why is KyberNow in beta?",
+      "a": "It hasn’t reached version 1.0 yet. We use it every day, but settings or screens may change from one version to the next."
+     },
+     {
+      "q": "Is this cloud gaming?",
+      "a": "No. Cloud gaming rents you a computer. KyberNow uses yours, with your games and software already installed. At home, the picture goes straight from the computer to the device."
+     }
+    ]
+   },
+   {
+    "title": "Account and security",
+    "items": [
+     {
+      "q": "Do I need an account?",
+      "a": "No. At home, a six-digit code is enough. The account is for finding your computers on all your devices and opening them to other people."
+     },
+     {
+      "q": "Can somebody see my screen?",
+      "a": "Only the devices and people you have accepted. The picture, the sound and your keystrokes are encrypted between the computer and the app."
+     }
+    ]
+   },
+   {
+    "title": "Troubleshooting",
+    "items": [
+     {
+      "q": "My device can’t find the computer",
+      "a": "Check that they are on the same network: a “guest” Wi-Fi often separates them. Otherwise, in Admin, open Access, “Add a device”, and scan the QR code."
+     },
+     {
+      "q": "The picture is blurred or stutters",
+      "a": "Connect the computer to the router with a cable. If it goes on, run the Auto profile test in the computer’s settings: it measures your network and chooses the bitrate."
+     },
+     {
+      "q": "The computer’s displays stay black",
+      "a": "In Admin, open Troubleshooting, then “Turn the displays back on”."
+     }
+    ]
+   }
+  ]
+ },
+ "download": {
+  "title": "Download KyberNow",
+  "lead": "The Station goes on the computer you want to reach, Link on the screens where you want to use it.",
+  "seen": "You are on {n}",
+  "os": {
+   "win": {
+    "name": "Windows",
+    "title": "KyberNow Station for Windows",
+    "text": "Install it here first, if this is the computer you want to use from elsewhere.",
+    "button": "Download for Windows",
+    "file": "KyberNow-Station-Setup.exe · Windows 10 or 11",
+    "other": "Will this computer be a screen? Get Link for Windows"
+   },
+   "mac": {
+    "name": "Mac",
+    "title": "KyberNow Station for Mac",
+    "text": "Install it here first, if this is the computer you want to use from elsewhere.",
+    "button": "Download for Mac",
+    "file": "KyberNow-Station-Mac.dmg · Apple silicon, macOS 15 or later",
+    "other": "Will this Mac be a screen? Get Link for Mac"
+   },
+   "linux": {
+    "name": "Linux",
+    "title": "KyberNow Station for Linux",
+    "text": "Install it here first, if this is the computer you want to use from elsewhere.",
+    "button": "Download the .deb package",
+    "file": "Debian, Ubuntu and derivatives · GNOME or KDE, on Wayland",
+    "other": "Do you need the .rpm package, or Link as a Flatpak?"
+   },
+   "ios": {
+    "name": "iPhone",
+    "title": "KyberNow Link for iPhone and iPad",
+    "text": "The app that shows your computer on this iPhone. The Station goes on the computer.",
+    "button": "Install on this iPhone",
+    "file": "iOS and iPadOS 18 or later",
+    "other": "Send me the Station link for later"
+   },
+   "android": {
+    "name": "Android",
+    "title": "KyberNow Link for Android",
+    "text": "The app that shows your computer on this phone. The Station goes on the computer.",
+    "button": "Install on this phone",
+    "file": "Android 10 or later · phone, tablet and Android TV",
+    "other": "Would you rather have the .apk file? Here it is"
+   }
+  },
+  "all": "All downloads",
+  "station": "On the computer you want to reach",
+  "link": "On your screens",
+  "stations": [
+   [
+    "Windows",
+    "10 or 11, with any recent graphics card",
+    ".exe"
+   ],
+   [
+    "Mac",
+    "Apple silicon, macOS 15 or later",
+    ".dmg"
+   ],
+   [
+    "Linux",
+    "GNOME or KDE, x86_64 and arm64",
+    ".deb  .rpm"
+   ]
+  ],
+  "links": [
+   [
+    "iPhone and iPad",
+    "iOS and iPadOS 18",
+    "App Store"
+   ],
+   [
+    "Apple TV",
+    "Apple TV 4K from 2021 or later",
+    "App Store"
+   ],
+   [
+    "Android and Android TV",
+    "Android 10 or later",
+    ".apk"
+   ],
+   [
+    "Mac",
+    "Apple silicon, macOS 14 or later",
+    ".dmg"
+   ],
+   [
+    "Windows",
+    "10 22H2 or 11, x64 and ARM64",
+    ".exe"
+   ],
+   [
+    "Linux and Steam Deck",
+    "x86_64 and ARM",
+    "Flatpak"
+   ],
+   [
+    "LG TV",
+    "webOS 5 or later",
+    "Guide"
+   ],
+   [
+    "Raspberry Pi",
+    "Pi 3, 4, 5, 400 and 500",
+    "Image"
+   ]
+  ],
+  "browser": "Nothing to install in a browser: Admin offers “Open in the browser”.",
+  "signed": "Every file is signed, and its fingerprint is published with the version.",
+  "sums": "View the SHA-256 fingerprints",
+  "notes": "Release notes",
+  "next": "What next",
+  "steps": [
+   [
+    "Open Link on a device",
+    "Your computer shows up by itself, on the same network."
+   ],
+   [
+    "Compare the code",
+    "It shows on the device and in Admin. Once per device."
+   ],
+   [
+    "You are ready",
+    "One click on the computer, and you are there."
+   ]
+  ]
+ },
+ "technology": {
+  "title": "How KyberNow works",
+  "lead": "The journey of a picture, the transport, and a comparison with Sunshine and Moonlight. Each measurement is given with its date and hardware.",
+  "journey": {
+   "title": "The journey of a picture",
+   "text": "From capture on the PC to display on the other screen, a picture takes 9.4 ms: less than a hundredth of a second.",
+   "steps": [
+    {
+     "name": "Compression",
+     "text": "by the graphics card",
+     "ms": "5.19"
+    },
+    {
+     "name": "Sending",
+     "text": "in encrypted packets",
+     "ms": "0.12"
+    },
+    {
+     "name": "Network",
+     "text": "on the local network",
+     "ms": "0.66"
+    },
+    {
+     "name": "Decompression",
+     "text": "by the device",
+     "ms": "2.50"
+    },
+    {
+     "name": "Display",
+     "text": "as soon as it is ready",
+     "ms": "0.62"
+    }
+   ],
+   "measured": "Measured on 19 October 2026 with the Kyber 0.29 engine and its own client, from a PC with an RTX 3080 Ti (4K, H.264) to a MacBook Pro M4 Max, on a local network. Medians over 3,263 pictures; the total, 9.36 ms, is the median of the whole journey. 95% of pictures took less than 17.4 ms."
+  },
+  "channels": {
+   "title": "Four channels on the same connection",
+   "text": "KyberNow sends everything over QUIC, the protocol of the modern web. The picture, the sound, your input and the pointer each have their own channel: a lost picture packet doesn’t delay your keyboard.",
+   "text2": "Everything is encrypted with TLS 1.3, even at home. If the network drops, the app tries to reconnect ten times, and the computer keeps your session for 20 seconds.",
+   "names": [
+    "Picture",
+    "Sound",
+    "Input",
+    "Pointer"
+   ],
+   "lost": "A lost packet"
+  },
+  "compare": {
+   "title": "KyberNow, Sunshine and Moonlight",
+   "text": "Sunshine and Moonlight opened remote play to everyone, and remain excellent software. Here is how they differ from KyberNow.",
+   "rows": [
+    [
+     "Transport",
+     "QUIC (RFC 9000)",
+     "GameStream, by NVIDIA"
+    ],
+    [
+     "Picture encryption",
+     "Always",
+     "Optional"
+    ],
+    [
+     "Display at the device’s size",
+     "Included",
+     "To be added"
+    ],
+    [
+     "Away from home",
+     "Relay included",
+     "Ports to open, or VPN"
+    ],
+    [
+     "Guests",
+     "Up to four, with a code",
+     "One session at a time"
+    ],
+    [
+     "In a browser",
+     "Yes",
+     "No official client"
+    ]
+   ],
+   "note": "Comparison from November 2026, software in its default settings. A mistake? Tell us on Discord."
+  },
+  "engine": {
+   "title": "The Kyber engine",
+   "text": "KyberNow is built on Kyber, an open-source engine designed by VLC developers. It captures, compresses and carries the picture and the sound. KyberNow adds the installation, the settings, sharing and the apps for your devices. KyberNow is neither published nor endorsed by the Kyber team.",
+   "source": "View the source code"
+  }
+ },
+ "share": {
+  "title": "Invite somebody onto your computer",
+  "lead": "A friend plays with you, a colleague follows your screen, someone close to you borrows your PC while you are out. They come in with a code, no account needed.",
+  "join": "Join with a code",
+  "guests": {
+   "title": "Up to four guests",
+   "text": "Everyone arrives as a viewer: they see and hear, without touching anything. You give them a controller, or the keyboard and mouse, and take them back whenever you like.",
+   "items": [
+    [
+     "Viewer",
+     "They see and hear."
+    ],
+    [
+     "Controllers",
+     "Their controller becomes the next one, as if they were sitting next to you."
+    ],
+    [
+     "Keyboard and mouse",
+     "They can type and move the pointer. The clipboard stays with you."
+    ]
+   ]
+  },
+  "lend": {
+   "title": "Lend it when you aren’t using it",
+   "text": "You choose which games and software are allowed. Your friend sees neither your desktop nor your windows. Still, lend only to people you trust: a game can read your files.",
+   "items": [
+    [
+     "With a code",
+     "For a session of 1, 2 or 4 hours."
+    ],
+    [
+     "With a friend account",
+     "They borrow when the computer is free."
+    ],
+    [
+     "On a time slot",
+     "On Wednesday afternoons, without asking you."
+    ]
+   ]
+  },
+  "teams": {
+   "title": "As a family or a team",
+   "text": "Bring people together in a family or a team, and open your computers to them in one go. At work, the workstation stays in the studio and everyone connects to it in turn.",
+   "link": "Read the articles on sharing and lending"
+  }
+ },
+ "commun": {
+  "mainMenu": "Main menu",
+  "footer": "Footer",
+  "crumbs": "Breadcrumb"
+ },
+ "seo": {
+  "play": {
+   "title": "KyberNow · Your computer on all your devices, a Sunshine and Moonlight alternative",
+   "description": "KyberNow shows your computer on the TV, the tablet or another screen, for play as well as work. A Sunshine and Moonlight alternative, free and open source.",
+   "share": "KyberNow, your computer on all your devices"
+  },
+  "work": {
+   "title": "KyberNow for work · Your workstation from another screen",
+   "description": "Editing, 3D, drawing, computing: your software stays on the office machine and you work on it from elsewhere. Sharp text, pen, several displays. Free and open source.",
+   "share": "Your workstation from another screen"
+  },
+  "share": {
+   "title": "KyberNow Share · Invite somebody or lend your computer",
+   "description": "Up to four guests watch or play with you, with a simple code. You can also lend your computer when you aren’t using it.",
+   "share": "Invite somebody onto your computer"
+  },
+  "technology": {
+   "title": "How KyberNow works · Latency, QUIC and comparison",
+   "description": "The 9.4 ms journey of a picture, transport over QUIC, the Kyber engine and a comparison with Sunshine and Moonlight. Every measurement has its date and hardware.",
+   "share": "How KyberNow works"
+  },
+  "download": {
+   "title": "Download KyberNow · Station and Link",
+   "description": "KyberNow Station for the computer you want to reach, KyberNow Link for your screens. Signed files, published fingerprints, free.",
+   "share": "Download KyberNow"
+  },
+  "guide": {
+   "title": "The KyberNow guide · Install, connect, share",
+   "description": "Install KyberNow Station, connect your devices, share your computer and find it away from home, in the order of the screens.",
+   "share": "The KyberNow guide"
+  },
+  "faq": {
+   "title": "Frequently asked questions · KyberNow",
+   "description": "Price, security, the account, devices and the most common problems: short answers about KyberNow.",
+   "share": "Frequently asked questions about KyberNow"
+  },
+  "legal": {
+   "title": "Legal notice and privacy · KyberNow",
+   "description": "Publisher, hosting, intellectual property, privacy and credits for the www.kybernow.app website.",
+   "share": "KyberNow legal notice"
+  },
+  "app": {
+   "title": "Install KyberNow Link on this device",
+   "description": "The right version of KyberNow Link for your phone, your tablet or your computer.",
+   "share": "Install KyberNow Link"
+  },
+  "missing": {
+   "title": "Page not found · KyberNow",
+   "description": "This page doesn’t exist, or no longer does.",
+   "share": "Page not found"
+  }
+ },
+ "adresses": {
+  "admin": "/en/guide/connect-a-device/"
+ },
+ "legal": {
+  "toc": "Contents"
+ },
+ "app": {
+  "title": "Install KyberNow Link",
+  "text": "The app that shows your computer on this device. Choose yours.",
+  "other": "Another device"
+ },
+ "missing": {
+  "title": "This page doesn’t exist",
+  "text": "It may have moved. The home page and the guide lead everywhere.",
+  "home": "Back to the home page"
+ }
+}

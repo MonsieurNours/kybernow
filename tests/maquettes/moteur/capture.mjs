@@ -14,6 +14,9 @@ const STYLE=`#coque,.sc-tete,.h-outils{display:none!important}html{scroll-behavi
 ::-webkit-scrollbar{display:none}*{caret-color:transparent!important}`;
 const TOUCHES={Enter:[13,'\r'],Escape:[27],Tab:[9],Backspace:[8],' ':[32,' '],ArrowLeft:[37],ArrowUp:[38],ArrowRight:[39],ArrowDown:[40],Home:[36],End:[35]};
 
+// Un écran pris « comme dans la fenêtre » : le relevé et l'image partent du même coin, même quand la page a défilé.
+export const FENETRE='const enFenetre=e=>{e.getBoundingClientRect=()=>new DOMRect(0,0,innerWidth,innerHeight)};';
+
 export function gestes(p){
  const q=JSON.stringify;
  const vise=async(sel)=>{const r=await p.js(`(()=>{const l=[...document.querySelectorAll(${q(sel.startsWith('!')?sel.slice(1):'.scene.on '+sel)})].filter(e=>e.getClientRects().length);const e=l[0];if(!e)return null;const v=e.getBoundingClientRect();if(v.top<0||v.left<0||v.bottom>innerHeight||v.right>innerWidth||(e.closest('[data-defile],.rg-page,.ks-corps,.tv-g')))e.scrollIntoView({block:'nearest',inline:'nearest'});const r=e.getBoundingClientRect();for(const[a,b]of[[.5,.5],[.5,.3],[.5,.7],[.3,.5],[.7,.5],[.25,.25],[.75,.75],[.75,.25],[.25,.75],[.1,.5],[.9,.5]]){const x=r.left+r.width*a,y=r.top+r.height*b,t=document.elementFromPoint(x,y);if(t&&(t===e||e.contains(t)||t.closest?.('button,a,label')===e))return[x,y]}return[r.left+r.width/2,r.top+r.height/2]})()`);if(!r)throw Error('rien à toucher ici : '+sel);return r};
@@ -61,7 +64,7 @@ export async function joue(p,url,e,a,{langue,theme,instant,images=true}){
  await p.js(`__banc.avance(${instant??e.repos??900})`);
  if(e.abime)await p.js(`void(()=>{${e.abime}})();__banc.avance(500)`); // défaut semé par les tests
  await p.js('__banc.fige()');
- const info=await p.js(`(()=>{const F=${cadre==='fenetre'},e=F?document.documentElement:[...document.querySelectorAll(${JSON.stringify(cadre==='fenetre'?'html':cadre)})].find(x=>x.getClientRects().length);if(!e||!e.getClientRects().length)return null;const r=F?{left:0,top:0,width:innerWidth,height:innerHeight}:e.getBoundingClientRect();return{x:r.left+(F?0:scrollX),y:r.top+(F?0:scrollY),l:r.width,h:r.height,rel:__releve(e,${JSON.stringify(e.masques||[])},${JSON.stringify(ZONES)}),err:__banc.erreurs}})()`);
+ const info=await p.js(`(()=>{const F=${cadre==='fenetre'},e=F?document.documentElement:[...document.querySelectorAll(${JSON.stringify(cadre==='fenetre'?'html':cadre)})].find(x=>x.getClientRects().length);if(!e||!e.getClientRects().length)return null;${FENETRE}if(F)enFenetre(e);const r=e.getBoundingClientRect();return{x:r.left+scrollX,y:r.top+scrollY,l:r.width,h:r.height,rel:__releve(e,${JSON.stringify(e.masques||[])},${JSON.stringify(ZONES)}),err:__banc.erreurs}})()`);
  if(!info)throw Error('cadre absent : '+cadre);if(info.err.length)throw Error('erreur dans la maquette : '+info.err[0]);
  const m=e.marge||0,fen=cadre==='fenetre',clip={x:Math.round(info.x)-m,y:Math.round(info.y)-m,width:Math.round(info.l)+2*m,height:Math.round(info.h)+2*m,scale:1};
  const image=images?await photo(p,{clip,captureBeyondViewport:!fen&&(clip.height>vh||clip.width>vl||clip.y+clip.height>vh)}):null;

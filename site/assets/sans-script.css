@@ -1,0 +1,8 @@
+/* Sans JavaScript : pas de descente dans l'image, et tout ce qui se déplie est ouvert. */
+.s-visite { height:auto }
+.s-fixe { display:none }
+.s-vis { position:static }
+.s-ht { width:auto }
+.accueil .s-items [hidden] { display:block }
+.s-items button>.pic:last-child,.s-menu,.w-burger,.w-cher,.w-util { display:none!important }
+@media (max-width:899px) { :is(.s-tete,.w-tete) { height:auto; flex-wrap:wrap } :is(.s-tete,.w-tete) nav { display:flex; position:static } }

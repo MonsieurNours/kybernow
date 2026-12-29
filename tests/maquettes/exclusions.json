@@ -218,6 +218,19 @@
   {"apps": ["windows"], "ecrans": "link.tout*", "rect": [690, 408, 40, 20], "raison": "bord d'une jaquette posé à une fraction de pixel (la place libre se partage en parts égales) : un voile d'un pixel, pas un décalage"},
   {"apps": ["windows"], "ecrans": "link.tout*", "sel": ".j-cita", "raison": "lettrage de la jaquette et son voile : une vraie jaquette porte déjà son nom, l'app n'écrit rien dessus"},
   {"apps": ["windows"], "ecrans": "link.favori.enleve", "rect": [440, 636, 400, 72], "raison": "la maquette est photographiée pendant l'entrée de l'avis ; posé, il se compare dans link.favori"},
-  {"apps": ["windows"], "ecrans": "link.tout.studio", "rect": [220, 280, 420, 20], "raison": "bord d'une jaquette posé à une fraction de pixel : un voile d'un pixel, pas un décalage"}
- ]
+  {"apps": ["windows"], "ecrans": "link.tout.studio", "rect": [220, 280, 420, 20], "raison": "bord d'une jaquette posé à une fraction de pixel : un voile d'un pixel, pas un décalage"},
+ {"apps": ["site", "site-mobile"], "ecrans": "site.*,guide.*", "sel": ".sym,.s-plan2 g:has(>.s-coeur)", "raison": "le symbole de brand/v3 pose la moitié entière sous ses facettes : les maquettes laissent voir le fond entre elles (brand/v3/README.md, « Facettes »)"},
+ {"apps": ["site"], "ecrans": "site.jouer,site.travailler,site.jouer.confiance*,site.jouer.avance", "rect": [0, 832, 1440, 72], "raison": "la toile de la maquette s'arrête 64 points avant le bas de la fenêtre et laisse une bande noire ; ici, l'image va jusqu'en bas"},
+ {"apps": ["site", "site-mobile"], "ecrans": "guide.article*", "sel": ".w-art figure>img", "raison": "la maquette a déjà la grande version de cette photo en mémoire et Chrome la reprend ; la page seule charge la version de 800 points, faite pour cette largeur"},
+ {"apps": ["site", "site-mobile"], "ecrans": "guide.dl.android", "rect": [20, 660, 480, 60], "raison": "la maquette n'a pas ce texte et montre sa clé, [gu.d.android.l] ; ici, le lien du fichier .apk"},
+ {"apps": ["site", "site-mobile"], "ecrans": "guide.article.oui,guide.article.non", "sel": ".w-util p", "raison": "« Merci » sans « c'est noté » : rien n'est envoyé ni gardé, le site n'a pas de traceur ; et « Discord » y est un lien"},
+ {"apps": ["site"], "ecrans": "guide.article*", "langue": "fr", "rect": [530, 2846, 690, 7], "raison": "ce filet tombe sur un demi-point : Chrome le pose au-dessus ou au-dessous selon les prises, dans la maquette comme ici"},
+ {"apps": ["site"], "ecrans": "guide.article*", "langue": "fr", "rect": [530, 2975, 690, 8], "raison": "ce filet tombe sur un demi-point : Chrome le pose au-dessus ou au-dessous selon les prises, dans la maquette comme ici"},
+ {"apps": ["site"], "ecrans": "guide.article*", "langue": "fr", "rect": [530, 3314, 690, 20], "raison": "ce filet tombe sur un demi-point : Chrome le pose au-dessus ou au-dessous selon les prises, dans la maquette comme ici"},
+ {"apps": ["site"], "ecrans": "guide.article*", "langue": "fr", "rect": [0, 3609, 1440, 8], "raison": "ce filet tombe sur un demi-point : Chrome le pose au-dessus ou au-dessous selon les prises, dans la maquette comme ici"},
+ {"apps": ["site-mobile"], "ecrans": "site.menu", "rect": [0, 526, 390, 318], "raison": "sous le menu, Chrome sans fenêtre ne photographie pas la toile de la maquette et laisse du noir ; ici, le bloc se voit"},
+ {"apps": ["site-mobile"], "ecrans": "site.jouer,site.travailler,site.jouer.confiance*,site.jouer.avance", "rect": [0, 64, 390, 780], "raison": "au téléphone, le bloc prend ses textures de 480 points (docs/plongee.md, « Quelle taille ») et l'image de 1200 : quelques niveaux d'écart dans les facettes, trois fois moins à télécharger"},
+ {"apps": ["site-mobile"], "ecrans": "guide.dl.android", "rect": [10, 580, 370, 100], "raison": "la maquette n'a pas ce texte et montre sa clé, [gu.d.android.l] ; ici, le lien du fichier .apk"},
+ {"apps": ["site", "site-mobile"], "ecrans": "guide.dl*", "sel": ".w-tout section+section li:nth-child(4) .mono", "raison": "Link pour Mac se publie en .zip ; la maquette dit .dmg. Le site écrit l'extension du vrai fichier"}
+]
 }
