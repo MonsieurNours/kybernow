@@ -273,11 +273,11 @@ final class AppModel: ObservableObject {
             if UserDefaults.standard.bool(forKey: "demoStationNotice") {
                 store.stationNotice = StationNotice(lines: store.ordered.prefix(2).map { .init(hostID: $0.id, name: $0.name, version: "0.91") }, app: "0.91")
             }
-            // `-demoOpenAfter 6` : le lien du Top Shelf vers le deuxième ordinateur, six secondes plus tard.
+            // `-demoOpenAfter 6` : le lien du Top Shelf vers un autre ordinateur en ligne, six secondes plus tard.
             let after = UserDefaults.standard.double(forKey: "demoOpenAfter")
             if after > 0 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak self] in
-                    guard let self, let h = self.store.ordered.dropFirst().first, let url = URL(string: "kybernow-tv://connect/\(h.id.uuidString)") else { return }
+                    guard let self, let h = self.store.ordered.dropFirst().first(where: { self.store.status[$0.id]?.online == true }), let url = URL(string: "kybernow-tv://connect/\(h.id.uuidString)") else { return }
                     self.open(url)
                 }
             }
