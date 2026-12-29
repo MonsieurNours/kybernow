@@ -1043,7 +1043,7 @@ pub fn act(ui: &mut Ui, app: &mut App, id: &str, name: &str, value: &str) -> Vec
             call(id, "PUT", format!("titles/{}", escaped(value)), Some(body))
         }
         "lire" | "telecharger" => {
-            if !crate::computer::video_name(value) { app.toast(crate::computer::not_a_video().into()); return Vec::new() }
+            if !crate::computer::video_name(value) { app.toast(crate::computer::not_a_video()); return Vec::new() }
             let d = app.desks.entry(id.into()).or_default();
             if d.downloads.contains_key(value) { return Vec::new() }
             d.downloads.insert(value.into(), Some(0.0));
