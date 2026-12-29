@@ -254,7 +254,8 @@ async fn app(dir: PathBuf, addr: SocketAddr, seconds: u64) {
     }
     let end = last().saturating_sub(30);
     let after = latency(end.saturating_sub(60), end);
-    let all = images.lock().unwrap();
+    // Une copie : le verrou gardé pendant l'attente de la fin figeait la réception.
+    let all = std::mem::take(&mut *images.lock().unwrap());
     let (mut lost, mut stall, mut prev) = (0, 0.0f64, None::<Instant>);
     for n in first..end {
         match all.get(&n).and_then(|i| i.done) {
