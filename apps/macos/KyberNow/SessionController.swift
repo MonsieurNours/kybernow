@@ -103,12 +103,10 @@ final class SessionController: NSObject, ObservableObject {
         case mouse, fallback(String), notice(String, KN.Icon = .displays), request(ShareGuest), lendRequest(LendRequest), gamepads(String), arrival(String)
         /// « Le réseau ralentit » : le débit d'avant et celui d'à présent (Mbit/s).
         case weak(Int, Int)
-        /// « Comme la fenêtre », un jeu ouvert : la taille proposée.
-        case followGame(ScreenMode)
         /// Les avis d'une demande se choisissent (panneau du partage, du prêt).
         var takesClick: Bool {
             switch self {
-            case .request, .lendRequest, .weak, .followGame: return true
+            case .request, .lendRequest, .weak: return true
             default: return false
             }
         }
@@ -139,8 +137,6 @@ final class SessionController: NSObject, ObservableObject {
     /// Capsule de la proposition, dans le repère de la vue de session : seul
     /// endroit cliquable hors de la barre.
     var screenOfferRect: CGRect = .zero
-    /// « Comme la fenêtre » (`Cristal/SuiviFenetre.swift`).
-    var follower: WindowFollower?
     /// L'avis d'une demande (« Léa demande à rejoindre. »), dans le repère de la
     /// vue de session : il se choisit, il ouvre le panneau du partage.
     var hintRect: CGRect = .zero
@@ -301,7 +297,7 @@ final class SessionController: NSObject, ObservableObject {
     /// pas active ; éteint au départ, pour cette session (registre du cœur).
     @Published private(set) var keepSound = false
     /// La fenêtre d'une session de plus, donnée par le cœur (`start`).
-    var extraWindow: SessionEngine.ExtraWindow?
+    private var extraWindow: SessionEngine.ExtraWindow?
     /// La session s'est terminée par la fermeture de sa fenêtre (bouton rouge,
     /// ⌘W) : la dernière ne ramène pas l'accueil, l'app reste dans l'icône.
     private(set) var closedByWindow = false
@@ -389,8 +385,8 @@ final class SessionController: NSObject, ObservableObject {
     /// synchronisation du son se calent, les premières images irrégulières
     /// restent sous l'écran d'attente.
     private static let revealDelay: TimeInterval = 0.9
-    var window: NSWindow?
-    var engine: SessionEngine?
+    private var window: NSWindow?
+    private var engine: SessionEngine?
     var hasEngine: Bool { engine != nil }
     /// La seule session ouverte, dans sa première fenêtre.
     var isAlone: Bool { isFirst && AppModel.shared.sessions.all.allSatisfy { $0 === self } }
@@ -744,9 +740,6 @@ final class SessionController: NSObject, ObservableObject {
     /// Une autre définition ou cadence : l'écran de l'ordinateur est refait, l'image relancée.
     func resize(_ change: @escaping (inout ConnectionSettings) -> Void) {
         edit(change)
-        followWindow()
-        // Le cœur amène lui-même l'écran à la taille de la fenêtre.
-        if follower != nil { return clearScreenOffer() }
         guard virtualDisplay, host.settings.display != .physical, let screen = window?.screen ?? NSScreen.main else { return }
         let m = wantedMode(host.settings, on: screen), next = ScreenMode(width: m.width, height: m.height, refresh: m.refresh)
         guard next != requested, requestedBeforeAdapt == nil else { return }
@@ -1027,7 +1020,7 @@ final class SessionController: NSObject, ObservableObject {
     }
 
     /// La définition et la cadence que ces réglages demandent sur cet écran.
-    func wantedMode(_ settings: ConnectionSettings, on screen: NSScreen) -> (width: Int, height: Int, refresh: Int) {
+    private func wantedMode(_ settings: ConnectionSettings, on screen: NSScreen) -> (width: Int, height: Int, refresh: Int) {
         switch settings.display {
         case .custom:
             return (settings.customWidth, settings.customHeight, settings.customRefresh)
@@ -2275,7 +2268,6 @@ final class SessionController: NSObject, ObservableObject {
             try engine.start(params)
             // PyroWave : le débit du lien, juste après le démarrage (définition ramenée).
             followLink()
-            followWindow()
         } catch SessionEngine.StartError.tooManyComputers {
             fail(LinkText.computersLimit)
         } catch {
@@ -2744,7 +2736,7 @@ final class SessionController: NSObject, ObservableObject {
         showHint(.request(request), after: 0, for: 14)
     }
 
-    func showHint(_ which: Hint, after delay: TimeInterval = 1.6, for duration: TimeInterval = 3.4) {
+    private func showHint(_ which: Hint, after delay: TimeInterval = 1.6, for duration: TimeInterval = 3.4) {
         // Chaque rappel a son numéro : le même rappel reposé reste sa durée
         // entière, la minuterie du précédent ne l'efface plus (MAC-24).
         hintGeneration += 1

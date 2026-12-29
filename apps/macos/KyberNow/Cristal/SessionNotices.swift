@@ -27,7 +27,6 @@ extension SessionController.Hint {
         case let .fallback(s), let .notice(s, _), let .gamepads(s), let .arrival(s): s
         case let .request(g): t("share.wantsToJoin2", ["n": g.name])
         case let .lendRequest(q): LendText.wantsToBorrow(q.name)
-        case .followGame: t("taille.matchTheDisplayToThis") + " " + t("taille.theGameChangesResolutionIt")
         case let .weak(from, to): t("weakNetwork.theNetworkIsSlowingDown") + ". " + t("weakNetwork.theBitrateWentFromTo", ["n": "\(from)", "m": "\(to)"])
         }
     }
@@ -70,9 +69,6 @@ extension SessionController {
         case let .lendRequest(q):
             return NoticeFacts(id: "lend." + q.id, icon: .lend, title: LendText.wantsToBorrow(q.name), text: [LendText.requestDetail(q), LendText.acceptCloses].compactMap { $0 }.joined(separator: " · "),
                                actions: [NoticeAction("no", t("common.decline")) { [weak self] in self?.answer(q, false) }, NoticeAction("yes", t("common.accept"), primary: true) { [weak self] in self?.answer(q, true) }])
-        case let .followGame(size):
-            return NoticeFacts(id: "follow.\(size.width).\(size.height)", icon: .displays, title: t("taille.matchTheDisplayToThis"), text: t("taille.theGameChangesResolutionIt"),
-                               actions: [NoticeAction("no", t("taille.keep")) { [weak self] in self?.answerFollow(false) }, NoticeAction("yes", t("taille.match"), primary: true) { [weak self] in self?.answerFollow(true) }])
         case let .weak(from, to):
             var actions = [NoticeAction("why", t("weakNetwork.seeWhy")) { [weak self] in self?.dismissHint(); self?.openPanel(.state) }]
             if lighterMode != nil { actions.append(NoticeAction("lighten", t("weakNetwork.lightenThePicture"), primary: true) { [weak self] in self?.lighten() }) }
