@@ -43,6 +43,33 @@ check(holds.set(ObjectIdentifier(a), false), "rendre deux fois ne change rien")
 check(!holds.set(ObjectIdentifier(b), false), "plus rien quand b rend")
 check(!holds.held, "veille rendue")
 
+// La fin : le cœur dit « fin en cours » avec sa raison, puis « terminée ». Chaque cas
+// rejoue les deux ; seule la première compte.
+func ends(from: SessionStep = .streaming, idle: String? = nil, share: String? = nil, lend: String? = nil, reason: String? = nil,
+          givingBack: Bool = false, visitor: Bool = false, comesBack: Bool = false) -> [SessionEnd] {
+    var stage = from, seen: [SessionEnd] = []
+    for step in 0 ..< 2 {
+        guard let e = SessionEnd.decide(stage, idle: idle, share: share, lend: lend, reason: reason, givingBack: givingBack, visitor: visitor, comesBack: comesBack) else { continue }
+        check(step == 0, "la fin est décidée dès « fin en cours »")
+        seen.append(e)
+        stage = e == .leave ? .ending : .failed
+    }
+    return seen
+}
+for s in alive { check(ends(from: s, reason: "réseau perdu") == [.fail("réseau perdu")], "la vraie raison en \(s), une seule fois") }
+check(ends(reason: "L'accès hors de chez vous est coupé.") == [.fail("L'accès hors de chez vous est coupé.")], "refus du relais")
+check(ends() == [.elsewhere], "sans raison ni demande d'ici : Admin ou un autre appareil")
+check(ends(reason: "") == [.elsewhere], "une raison vide n'en est pas une")
+check(ends(givingBack: true, visitor: true) == [.leave], "ordinateur rendu : l'accueil, sans page d'échec")
+check(ends(lend: "Vous avez rendu l'ordinateur.", givingBack: true, visitor: true) == [.fail("Vous avez rendu l'ordinateur.")], "rendu depuis le lanceur : dit")
+check(ends(lend: "Le prêt est terminé.", reason: "autre", visitor: true) == [.fail("Le prêt est terminé.")], "la fin du prêt passe avant la raison du cœur")
+check(ends(visitor: true, comesBack: true) == [.lost], "prêt coupé sans raison : on peut revenir")
+check(ends(share: "Sam a arrêté le partage.", reason: "autre", visitor: true) == [.fail("Sam a arrêté le partage.")], "fin du partage")
+check(ends(reason: "réseau perdu", visitor: true) == [.fail("réseau perdu")], "un invité coupé sait pourquoi")
+check(ends(visitor: true) == [.leave], "un invité : jamais « un autre appareil a pris la main »")
+check(ends(idle: "Fermée faute d'activité.", reason: "autre") == [.fail("Fermée faute d'activité.")], "session oubliée")
+for s in over { check(ends(from: s, reason: "trop tard").isEmpty, "quittée ici, plus rien à dire en \(s)") }
+
 if failures == 0 {
     print("session-rules : tout est bon")
 } else {

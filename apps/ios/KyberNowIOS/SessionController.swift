@@ -409,7 +409,7 @@ final class SessionController: SessionModel {
             return
         }
         if isGuest {
-            problem = SessionProblem(name: name, title: String(localized: "La connexion a échoué"), lead: String(reason), actions: [home], journal: true)
+            problem = SessionProblem(name: name, title: revealedAt != nil ? Ecran.link("start.sessionStopped.theSessionStopped") : String(localized: "La connexion a échoué"), lead: String(reason), actions: [home], journal: true)
             return
         }
         if message == RelayFailure.accessOff.text(name: name) {
@@ -1240,13 +1240,14 @@ final class SessionController: SessionModel {
 
     /// Jamais un retour muet à l'accueil : ce qui a pu se passer, et de quoi reprendre.
     override func closedElsewhere() {
-        if revealedAt != nil { recordEnd(last: engine?.snapshot(maxWidth: 1600), hdr: sessionHDR) }
         fail(Ecran.session("openElsewhere.anotherDeviceTookOverOr"))
     }
 
     override func fail(_ message: String) {
         KyberLog.app.error("session : \(message, privacy: .public)")
         GamepadBridge.shared.onMenuRequest = nil
+        // Une session vraiment commencée garde sa dernière image, même finie par une panne.
+        if revealedAt != nil { recordEnd(last: engine?.snapshot(maxWidth: 1600), hdr: sessionHDR) }
         tearDown()
         barOpen = false
         shortcuts = nil

@@ -54,7 +54,7 @@ final class AddHostFlow: ObservableObject {
     @Published var stage: AddHostStage = .pane
 
     init(link: Candidate?, scan: Bool = false) {
-        if AppModel.shared?.codeFor != nil {
+        if AppModel.shared?.codeAsk != nil {
             method = .code
         } else if let link {
             stage = .verify(link)
@@ -73,6 +73,7 @@ final class AddHostFlow: ObservableObject {
     }
 
     func pick(_ m: AddHostMethod) {
+        AppModel.shared?.codeAsk = nil
         method = m
         stage = .pane
     }
@@ -93,6 +94,7 @@ final class AddHostFlow: ObservableObject {
             return true
         case .pane:
             guard method != nil else { return false }
+            AppModel.shared?.codeAsk = nil
             method = nil
             return true
         }

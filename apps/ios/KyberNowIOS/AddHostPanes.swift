@@ -408,24 +408,27 @@ struct AddHostNetworkPane: View {
 
 /// L'appareil tire un code et le présente à l'ordinateur choisi, et à lui seul ;
 /// accepté là-bas (Appareils Link), il reçoit son propre accès. Valable cinq minutes, puis un autre code est tiré.
+/// Un code montré à un seul ordinateur : `AppModel` le garde tant que l'ajout est ouvert.
+struct CodeAsk {
+    let to: Candidate
+    var code = draw()
+    var expires = Date().addingTimeInterval(300)
+
+    private static func draw() -> String { String(format: "%06d", Int.random(in: 0 ... 999_999)) }
+}
+
 struct AddHostCodePane: View {
     @EnvironmentObject private var app: AppModel
     @EnvironmentObject private var discovery: Discovery
     @Environment(\.addHostWide) private var wide
-    @State private var code = AddHostCodePane.draw()
-    @State private var expires = Date().addingTimeInterval(300)
     @State private var unsupported = false
     @State private var refused: String?
-    /// L'ordinateur choisi : lui seul reçoit la demande.
-    @State private var target: Candidate?
     @State private var resolving: String?
 
-    init() {
-        _target = State(initialValue: AppModel.shared?.codeFor)
-        AppModel.shared?.codeFor = nil
-    }
-
-    private static func draw() -> String { String(format: "%06d", Int.random(in: 0 ... 999_999)) }
+    /// L'ordinateur choisi : lui seul reçoit la demande.
+    private var target: Candidate? { app.codeAsk?.to }
+    private var code: String { app.codeAsk?.code ?? "" }
+    private var expires: Date { app.codeAsk?.expires ?? .distantFuture }
 
     var body: some View {
         if target == nil { choice } else { ask }
@@ -462,7 +465,7 @@ struct AddHostCodePane: View {
         Task {
             let c = await Discovery.resolve(found)
             resolving = nil
-            if let c { target = c } else { refused = String(localized: "\(found.name) ne répond pas. Il est peut-être en veille.") }
+            if let c { app.codeAsk = CodeAsk(to: c) } else { refused = String(localized: "\(found.name) ne répond pas. Il est peut-être en veille.") }
         }
     }
 
@@ -546,8 +549,7 @@ struct AddHostCodePane: View {
     }
 
     private func renew() {
-        code = Self.draw()
-        expires = Date().addingTimeInterval(300)
+        if let c = target { app.codeAsk = CodeAsk(to: c) }
         refused = nil
     }
 

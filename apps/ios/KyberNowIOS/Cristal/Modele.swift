@@ -80,7 +80,7 @@ extension AppModel {
     func watch(_ host: Host) { watch(host.id) }
     func add(link: Candidate? = nil) { sheet = .addHost(link) }
     /// Le code va à cet ordinateur, sans repasser par la liste.
-    func askWithCode(_ c: Candidate) { codeFor = c; sheet = .addHost(nil) }
+    func askWithCode(_ c: Candidate) { codeAsk = CodeAsk(to: c); sheet = .addHost(nil) }
     func join(link: ShareJoinLink? = nil) { sheet = .join(link) }
     func scan() { sheet = .scan }
 
