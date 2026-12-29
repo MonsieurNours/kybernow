@@ -616,7 +616,7 @@ impl RelayTunnel {
         Ok(addr)
     }
 
-    fn in_direct(&self) -> bool {
+    pub(crate) fn in_direct(&self) -> bool {
         self.0.tunnel.direct_way() == Some(DirectWay::Direct)
     }
 

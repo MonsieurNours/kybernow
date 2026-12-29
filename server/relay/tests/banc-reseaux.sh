@@ -32,6 +32,9 @@ compteurs() {
     [ -n "${COMPTEURS:-}" ] || return 0
     local ns pid
     echo "             charge $(cut -d' ' -f1-3 /proc/loadavg)"
+    for ns in station relais pont; do # les réveils en retard de plus de 50 ms
+        [ -f "$2/gel-$ns" ] && echo "             gels $ns : machine $(grep -c machine "$2/gel-$ns"), tâche $(grep -c tâche "$2/gel-$ns") $(tail -4 "$2/gel-$ns" | tr '\n' ',')"
+    done
     for ns in h relais a; do
         echo "             $ns : $(ip netns exec "$1$ns" awk '/^Udp:/ { if (n++) for (i = 2; i <= NF; i++) { if (k[i] ~ /Errors|OutDatagrams/) printf "%s=%s ", k[i], $i } else for (i = 2; i <= NF; i++) k[i] = $i }' /proc/net/snmp)"
         # Par socket : port local, paquets jetés, octets en attente.
@@ -71,7 +74,7 @@ image() {
             done ;;
     esac
     wait $app
-    compteurs "$p" >"$d/compteurs"
+    compteurs "$p" "$d" >"$d/compteurs"
     echo "$cas  $(cat "$d/image.txt" 2>/dev/null | grep . || echo "$mode échec : $(tail -2 "$d/image.log" "$d/pont.log" | tr '\n' ' ')")"
     cat "$d/compteurs"
     wait $pont
@@ -165,7 +168,7 @@ N
         fi
         ip netns exec "${p}relais" "$REEL" station 9.9.9.9:7000 >"$d/kyber.log" 2>&1 &
         sleep 1; ip netns exec "${p}a" "$REEL" app 9.9.9.9:7000 nom=temoin duree="${DUREE:-40}" mbit="${MBIT:-20}" 2>"$d/image.log" | sed "s/^/$cas  /"
-        compteurs "$p"; return
+        compteurs "$p" "$d"; return
     fi
     local source="${MBIT:-20}"
     if [[ $cas = k-* ]]; then

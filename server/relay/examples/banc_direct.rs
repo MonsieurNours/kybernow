@@ -279,6 +279,42 @@ async fn app(dir: PathBuf, addr: SocketAddr, seconds: u64) {
     tunnel.direct_leave().await;
 }
 
+/// Un réveil toutes les 5 ms, par un fil à part et par une tâche : ce qui tarde de
+/// plus de 50 ms va dans `gel-<rôle>`. Les deux : la machine s'est figée ; la
+/// tâche seule : le programme.
+fn stalls(dir: &Path, role: &str) {
+    let file = dir.join(format!("gel-{role}"));
+    let _ = std::fs::write(&file, "");
+    let note = move |who: &str, late: Duration| {
+        use std::io::Write;
+        if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(&file) {
+            let _ = writeln!(f, "{who} {} ms à {}", late.as_millis(), micros() / 1000 % 1_000_000);
+        }
+    };
+    let (every, much) = (Duration::from_millis(5), Duration::from_millis(50));
+    let by_thread = note.clone();
+    std::thread::spawn(move || {
+        loop {
+            let t = Instant::now();
+            std::thread::sleep(every);
+            let late = t.elapsed().saturating_sub(every);
+            if late > much {
+                by_thread("machine", late);
+            }
+        }
+    });
+    tokio::spawn(async move {
+        loop {
+            let t = Instant::now();
+            sleep(every).await;
+            let late = t.elapsed().saturating_sub(every);
+            if late > much {
+                note("tâche", late);
+            }
+        }
+    });
+}
+
 #[tokio::main]
 async fn main() {
     let _ = rustls::crypto::ring::default_provider().install_default();
@@ -287,6 +323,7 @@ async fn main() {
     let word = |key: &str| a.iter().find_map(|x| x.strip_prefix(&format!("{key}=")).map(str::to_owned));
     let (role, dir, addr) = (a.first().expect(usage).clone(), PathBuf::from(a.get(1).expect(usage)), a.get(2).expect(usage).parse().expect(usage));
     let n = a.get(3).and_then(|n| n.parse().ok());
+    stalls(&dir, &role);
     match role.as_str() {
         "relais" => relay(dir, addr).await,
         "station" => station(dir, addr, n.unwrap_or(20), word("kyber").map(|k| k.parse().expect(usage))).await,

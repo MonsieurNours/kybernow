@@ -2333,6 +2333,10 @@ struct Worker {
     direct_said: Option<crate::direct::DirectState>,
     direct_notices: crate::direct::Notices,
     last_route: Option<crate::relay::RouteInfo>,
+    /// L'image passe en direct, au dernier regard.
+    in_direct: bool,
+    /// Le chemin vient de changer : la seconde en cours est à cheval.
+    path_moved: bool,
     route_check_at: Option<Instant>,
     /// L'image que l'invité reçoit, d'après la Station.
     share_image: Option<ShareImage>,
@@ -2630,6 +2634,8 @@ impl Worker {
             direct_said: None,
             direct_notices: Default::default(),
             last_route: None,
+            in_direct: false,
+            path_moved: false,
             route_check_at: None,
             share_image: None,
             quality_asked: Arc::new(std::sync::atomic::AtomicU64::new(0)),
@@ -3919,6 +3925,11 @@ impl Worker {
         let Some(pilot) = &self.direct else { return };
         pilot.set(wanted);
         let state = if self.params.direct && !wanted { crate::direct::DirectState::PyroWave } else { pilot.state() };
+        // Tout de suite, dans les deux sens : l'état du pilote ne suit qu'ensuite.
+        let direct = self.relay_tunnel.as_ref().is_some_and(|t| t.in_direct());
+        if std::mem::replace(&mut self.in_direct, direct) != direct {
+            self.announce_route();
+        }
         if self.direct_said == Some(state) {
             return;
         }
@@ -3973,6 +3984,7 @@ impl Worker {
             info!("chemin : {}", route.transport.label(Lang::Fr));
             // Un aller-retour plus long n'est pas un réseau chargé.
             self.adaptive.new_path();
+            self.path_moved = self.last_route.is_some();
         }
         self.last_route = Some(route.clone());
         self.platform.on_route(&route);
@@ -4591,6 +4603,17 @@ impl Worker {
         true
     }
 
+    /// La seconde où le chemin a changé ne se juge pas : elle mêle les deux
+    /// allers-retours, et celui d'avant, gardé pour repos, ferait passer le
+    /// nouveau chemin pour un réseau chargé.
+    fn judge_second(&mut self, second: &Second) {
+        if std::mem::take(&mut self.path_moved) {
+            self.adaptive.new_path();
+        } else {
+            self.adapt_bitrate(second);
+        }
+    }
+
     /// Une seconde de plus pour le débit automatique. En pause quand l'app
     /// plafonne le débit (fenêtre cachée, arrière-plan) : ce qui passe alors
     /// ne dit rien du réseau.
@@ -4955,7 +4978,7 @@ impl Worker {
                     self.platform.on_direct_notice(&text);
                 }
                 self.follow_repair(&second);
-                self.adapt_bitrate(&second);
+                self.judge_second(&second);
                 self.platform.on_second(&second);
             }
         }
@@ -8642,6 +8665,34 @@ mod tests {
         assert!(rates.iter().min().unwrap() >= &52_000_000, "{}", rates.iter().min().unwrap());
         assert!(rates.windows(2).all(|p| p[0].abs_diff(p[1]) <= 8_000_000), "jamais plus de 8 Mbit/s d'un coup");
         assert_eq!(rates.last(), Some(&need), "et tout revient");
+    }
+
+    /// Du direct au relais et retour : l'aller-retour change, le débit reste.
+    #[test]
+    fn changer_de_chemin_ne_baisse_pas_le_debit() {
+        let sec = |rtt: f64| Second { rtt_ms: Some(rtt), bytes: 7_500_000, ..Second::default() };
+        // `known` : la session apprend que le chemin a changé.
+        let share = |known: bool| {
+            let (mut w, _) = worker(crate::profile::Profile::Jeu, two_screens(0));
+            w.streaming = Some(display(7, 0, 0, 1920, 1080));
+            for _ in 0..12 {
+                w.judge_second(&sec(14.0));
+            }
+            for far in [90.0, 14.0, 90.0] {
+                if known {
+                    w.adaptive.new_path();
+                    w.path_moved = true;
+                }
+                // La seconde à cheval garde l'aller-retour du chemin quitté.
+                w.judge_second(&sec(14.0));
+                for _ in 0..10 {
+                    w.judge_second(&sec(far));
+                }
+            }
+            w.adaptive.share()
+        };
+        assert_eq!(share(true), 1.0);
+        assert!(share(false) < 0.5, "sans le savoir : {}", share(false));
     }
 
     #[test]
