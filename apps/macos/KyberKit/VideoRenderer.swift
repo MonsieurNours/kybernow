@@ -145,13 +145,28 @@ final class VideoRenderer {
         set {
             settings.withLockUnchecked { $0.vsync = newValue }
             #if os(macOS)
-            renderQueue.async { [self] in Self.settle { layer.displaySyncEnabled = newValue } }
+            renderQueue.async { [self] in Self.settle { layer.displaySyncEnabled = syncs } }
             #endif
         }
     }
+    #if os(macOS)
+    /// Plein écran sur un écran à cadence variable : la synchronisation reste allumée, même si le réglage
+    /// l'éteint. L'écran attend notre image : elle part dès qu'elle est prête, sans rien attendre de plus.
+    /// Éteinte, elle ne gagne rien là et envoie des images hors du pas de l'écran.
+    var followed: Bool {
+        get { settings.withLockUnchecked { $0.followed } }
+        set {
+            guard settings.withLockUnchecked({ s in defer { s.followed = newValue }; return s.followed != newValue }) else { return }
+            renderQueue.async { [self] in Self.settle { layer.displaySyncEnabled = syncs } }
+        }
+    }
+    #endif
+    /// La synchronisation telle qu'elle s'applique.
+    var syncs: Bool { settings.withLockUnchecked { $0.vsync || $0.followed } }
     private struct Settings {
         var latency: (any LatencyReporting)?
         var vsync = true
+        var followed = false
     }
     private let settings = OSAllocatedUnfairLock(uncheckedState: Settings())
 
@@ -345,6 +360,7 @@ final class VideoRenderer {
         }
     }
     #if DEBUG
+    func waitUntilIdle() { renderQueue.sync {} }
     /// Essai hors écran : les surfaces, sans redessin.
     func trialOverlays(_ pieces: [OverlayPiece]) { renderQueue.sync { overlays = pieces } }
     #endif
@@ -801,7 +817,7 @@ final class VideoRenderer {
             layer.backgroundColor = CGColor(gray: 0, alpha: 1)
             layer.allowsNextDrawableTimeout = true
             #if os(macOS)
-            if layer.displaySyncEnabled != vsync { layer.displaySyncEnabled = vsync }
+            if layer.displaySyncEnabled != syncs { layer.displaySyncEnabled = syncs }
             #endif
             apply(chain, edr: nil, to: layer)
         }
@@ -1515,7 +1531,7 @@ final class VideoRenderer {
         redrawnShown = 0
         if logPresentStats {
             // Metal ne dit pas publiquement si la présentation est directe ou composée : voir MTL_HUD_ENABLED=1.
-            KyberLog.video.notice("présentation : \(stats.rendered) rendues, \(stats.presented) montrées (\(stats.estimated) estimées), \(stats.discarded) écartées, commit → écran p50 \(String(format: "%.1f", stats.p50Ms), privacy: .public) ms, p95 \(String(format: "%.1f", stats.p95Ms), privacy: .public) ms, synchro verticale \(self.vsync ? "oui" : "non", privacy: .public), garde une image en vol \(self.inFlightGuard ? "oui" : "non", privacy: .public), \(Int(self.layer.drawableSize.width))×\(Int(self.layer.drawableSize.height))")
+            KyberLog.video.notice("présentation : \(stats.rendered) rendues, \(stats.presented) montrées (\(stats.estimated) estimées), \(stats.discarded) écartées, commit → écran p50 \(String(format: "%.1f", stats.p50Ms), privacy: .public) ms, p95 \(String(format: "%.1f", stats.p95Ms), privacy: .public) ms, synchro verticale \(self.syncs ? "oui" : "non", privacy: .public), garde une image en vol \(self.inFlightGuard ? "oui" : "non", privacy: .public), \(Int(self.layer.drawableSize.width))×\(Int(self.layer.drawableSize.height))")
         }
         onPresentStats?(stats)
         guard stats.rendered > 0 else { return }

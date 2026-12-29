@@ -51,6 +51,7 @@ final class MetalSurface: NSView {
         renderer.attach(to: metal)
         renderer.hdrDisplay = screenHDR
         renderer.setPointer(pointer)
+        updateFollowed()
         updateDrawableSize()
     }
 
@@ -66,18 +67,38 @@ final class MetalSurface: NSView {
         screenObservers.forEach(NotificationCenter.default.removeObserver)
         screenObservers = []
         if let window {
+            for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
+                screenObservers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in self?.updateFollowed() })
+            }
             screenObservers.append(NotificationCenter.default.addObserver(forName: NSWindow.didChangeScreenNotification, object: window, queue: .main) { [weak self] _ in
                 self?.updateScreenHDR()
                 self?.updatePanelRatio()
+                self?.updateFollowed()
             })
             // Écrans changés (dont le mode « plus d'espace » de l'écran de la fenêtre).
             screenObservers += HDRDisplay.observe { [weak self] in
                 self?.updateScreenHDR()
                 self?.updatePanelRatio()
+                self?.updateFollowed()
             }
         }
         updateScreenHDR()
+        updateFollowed()
     }
+
+    /// L'écran suit-il nos images ? En plein écran seulement, sur un écran à cadence variable (les deux
+    /// conditions d'Apple). Dit au rendu, et au journal.
+    private func updateFollowed() {
+        guard let renderer else { return }
+        let screen = window?.screen, full = window?.styleMask.contains(.fullScreen) == true
+        let variable = screen.map { $0.maximumRefreshInterval - $0.minimumRefreshInterval > 0.0005 } ?? false
+        renderer.followed = full && variable
+        let now = "synchronisation \(renderer.syncs ? "allumée" : "éteinte")\(renderer.syncs && !renderer.vsync ? ", malgré le réglage" : ""), écran \(variable ? "variable" : "fixe"), \(full ? "plein écran" : "fenêtre")"
+        guard now != syncSaid else { return }
+        syncSaid = now
+        KyberLog.video.notice("\(now, privacy: .public)")
+    }
+    private var syncSaid = ""
 
     /// L'écran de la fenêtre est-il HDR ? Dit au rendu (et au journal s'il change).
     func updateScreenHDR() {

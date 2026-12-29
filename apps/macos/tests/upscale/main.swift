@@ -128,6 +128,17 @@ func bands(_ width: Int, _ height: Int, _ levels: [Double]) -> CVPixelBuffer {
 }
 
 func checks() {
+    // Plein écran sur un écran à cadence variable : la synchronisation reste allumée, même éteinte au réglage.
+    let layer = CAMetalLayer()
+    renderer.attach(to: layer)
+    func synced(_ asked: Bool, _ followed: Bool) -> Bool {
+        (renderer.vsync, renderer.followed) = (asked, followed)
+        renderer.waitUntilIdle()
+        return layer.displaySyncEnabled
+    }
+    check(synced(true, false) && !synced(false, false) && synced(false, true) && synced(true, true) && !synced(false, false), "synchronisation : le réglage, sauf sur un écran qui suit nos images")
+    renderer.vsync = true
+    renderer.attach(to: nil)
     print("Netteté, 1080p sur un écran 4K")
     for scene in [Scene.page, .code, .bureau] {
         let want = scene.draw(width: 3840, height: 2160, density: 2), image = buffer(scene.draw(width: 1920, height: 1080, density: 1))

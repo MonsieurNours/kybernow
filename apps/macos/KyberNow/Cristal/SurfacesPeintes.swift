@@ -261,6 +261,7 @@ final class SurfacePainter {
         guard let host else { clear(); return false }
         let began = Self.busy()
         defer { measure?((Self.busy() - began) * 1000) }
+        (host.superview as? PaintVeil)?.settle()
         let k = scale()
         var list = wanted().filter { here || $0.home }, changed = false, busy = false, moved = false, fresh = false
         let animated = live > 0 && !resumed

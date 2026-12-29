@@ -116,7 +116,7 @@ enum Mode: String, CaseIterable {
         case .metal: "une seconde couche Metal, en fondu"
         case .metalSynchro: "la même, synchronisation basculée"
         case .integree: "dessinée par le rendu de la vidéo, une seule couche"
-        case .transparente: "comme integree, avec la vue SwiftUI posée dessus, dans l'enveloppe transparente de l'app"
+        case .transparente: "comme integree, avec la vue SwiftUI posée dessus, redessinée dix fois par seconde dans l'enveloppe de l'app"
         case .composee: "encre figée, sur une image toujours composée (un point transparent reste posé)"
         }
     }
@@ -135,6 +135,8 @@ struct Panel: View {
                 content(0).clipShape(Front(share: k))
             }
         case .statistiques: TimelineView(.periodic(from: opened, by: 1)) { t in content(t.date.timeIntervalSince(opened)) }
+        // Comme de vraies mesures : dix fois par seconde, le cas qui a bloqué un écran quand la vue se voyait.
+        case .transparente: TimelineView(.periodic(from: opened, by: 0.1)) { t in content(t.date.timeIntervalSince(opened)) }
         case .statistiquesVives: TimelineView(.animation) { t in content(t.date.timeIntervalSince(opened)) }
         default: content(0)
         }
@@ -565,6 +567,11 @@ func id(_ s: NSScreen) -> UInt32 { s.deviceDescription[NSDeviceDescriptionKey("N
     }
 }
 
+/// Un numéro, ou « variable » : le premier écran à cadence variable qui n'est pas celui du Mac.
+@MainActor func named(_ s: String) -> UInt32? {
+    s == "variable" ? NSScreen.screens.first { $0.maximumRefreshInterval - $0.minimumRefreshInterval > 0.0005 && CGDisplayIsBuiltin(id($0)) == 0 }.map(id) : UInt32(s)
+}
+
 func cadence(_ s: NSScreen) -> String {
     let slow = s.maximumRefreshInterval > 0 ? Int((1 / s.maximumRefreshInterval).rounded()) : 0
     return slow > 0 && slow < s.maximumFramesPerSecond ? "\(slow) à \(s.maximumFramesPerSecond) Hz variable" : "\(s.maximumFramesPerSecond) Hz fixe"
@@ -586,7 +593,7 @@ MainActor.assumeIsolated {
         Use.run()
         NSApplication.shared.run()
     }
-    guard let mode = option("--mode").flatMap(Mode.init(rawValue:)), let wanted = option("--ecran").flatMap(UInt32.init),
+    guard let mode = option("--mode").flatMap(Mode.init(rawValue:)), let wanted = option("--ecran").flatMap(named),
           let screen = NSScreen.screens.first(where: { id($0) == wanted }) else {
         print("surimpression --mode <mode> --ecran <numéro> --accord [--secondes 8] [--images 60] [--rythme 1]")
         for m in Mode.allCases { print("  \(m.rawValue) : \(m.says)") }

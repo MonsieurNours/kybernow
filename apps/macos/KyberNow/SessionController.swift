@@ -1364,6 +1364,7 @@ final class SessionController: NSObject, ObservableObject {
         let here = streaming && picture && !stuck(chromeSurface)
         #endif
         chromeVeil?.isClear = here
+        chromeVeil?.settle()
         // Le bouton reste sur l'écran principal, où que soit la barre.
         let home = streaming && picture && !stuck(mainSurface)
         floatingButton?.isPainted = home
