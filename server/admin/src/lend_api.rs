@@ -270,9 +270,7 @@ fn loan_answer(s: &AppState, loan: &lend::Loan, via: Option<&Via>) -> Response {
         tracing::warn!("prêt : pas de clé pour les jetons de Kyber, ou pas d'écran virtuel");
         return friend_error(StatusCode::SERVICE_UNAVAILABLE, "off");
     };
-    if let Some(via) = via {
-        s.relay.grant_guest(via, &loan.id);
-    }
+    let holder = via.and_then(|via| s.relay.grant_guest(via, &loan.id));
     let (id, screen) = loan.display.unwrap_or((0, loan.who.screen));
     let mut answer = json!({
         "lend": loan.id,
@@ -284,6 +282,7 @@ fn loan_answer(s: &AppState, loan: &lend::Loan, via: Option<&Via>) -> Response {
             "fingerprint": crate::kyber_proxy::kyber_fingerprint(s),
             "token": token,
             "expires": lend::TOKEN_LIFETIME,
+            "holder": holder,
         },
         // `hdr` : l'écran virtuel de l'ami est en HDR (docs/hdr.md).
         "display": { "id": id, "width": screen.width, "height": screen.height, "refresh": screen.refresh, "hdr": loan.display_hdr },
