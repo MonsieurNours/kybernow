@@ -175,6 +175,7 @@ final class AppModel: ObservableObject {
     }
 
     func addConsole() {
+        if welcome.showing { welcome.finish() }
         route = .home
         addingConsole = true
     }
@@ -185,8 +186,16 @@ final class AppModel: ObservableObject {
         journey.join(link)
     }
 
-    /// Un parcours commence : l'accueil devant, rien par-dessus (aussi pendant les sessions).
+    /// « Connecter un compte », ailleurs que sur l'accueil (réglages, fin de session).
+    func signIn(_ relay: String? = nil) {
+        enter()
+        journey.signIn(relay)
+    }
+
+    /// Un parcours commence : l'accueil devant, rien par-dessus (aussi pendant les
+    /// sessions). La bienvenue le cacherait : elle est finie.
     private func enter() {
+        if welcome.showing { welcome.finish() }
         route = .home
         homePage = .home
         addingConsole = false
@@ -278,7 +287,7 @@ final class AppModel: ObservableObject {
     /// « {hôte} vous prête son ordinateur. » : l'ajout, identifiant rempli.
     func openInvite(_ invite: LendInvite) {
         enter()
-        journey.borrow(invite)
+        journey.open(invite)
     }
 
     /// Une console à associer depuis la feuille PlayStation : elle se ferme d'abord.

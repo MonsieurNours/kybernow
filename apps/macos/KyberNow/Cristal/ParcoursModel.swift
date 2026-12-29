@@ -15,7 +15,7 @@ import SwiftUI
 final class JourneyModel: ObservableObject {
     enum Page: Equatable {
         // Ajouter
-        case list, compare, declined, link, address, check, wrong, credentials, added
+        case list, compare, declined, expired, link, address, check, wrong, credentials, added
         // Rejoindre
         case join, joinWaiting, joinDeclined, joinSilent
         // Compte
@@ -80,7 +80,7 @@ final class JourneyModel: ObservableObject {
     /// « Retour ».
     func back() {
         switch page {
-        case .compare, .declined, .link, .address, .check, .wrong, .credentials: go(.list, back: true)
+        case .compare, .declined, .expired, .link, .address, .check, .wrong, .credentials: go(.list, back: true)
         case .joinWaiting, .joinDeclined, .joinSilent:
             share?.cancel()
             go(share == nil ? nil : .join, back: true)
@@ -96,25 +96,37 @@ final class JourneyModel: ObservableObject {
 
     /// L'accueil.
     func close() {
+        clear()
+        go(nil, back: true)
+    }
+
+    /// Un parcours en remplace un autre (lien ouvert d'ailleurs, retour à
+    /// l'accueil) : rien de l'ancien ne reste, ni demande, ni nom, ni identifiant.
+    private func clear() {
+        if page == .signingIn {
+            app?.accounts.onSignIn = nil
+            app?.accounts.cancelSignIn()
+        }
         share?.cancel(); share?.stop()
         invite?.cancel()
-        (share, invite, lent, joinEnds) = (nil, nil, nil, nil)
+        (share, invite, lent, joinEnds, follower) = (nil, nil, nil, nil, nil)
         lentAccount = false
         relay.reset()
-        (link, address, username, password) = ("", "", "", "")
-        go(nil, back: true)
+        (candidate, seen, added, beforeAccount) = (nil, nil, nil, nil)
+        (name, code, link, address, username, password) = ("", "", "", "", "", "")
     }
 
     // MARK: Ajouter
 
-    func add() { go(.list) }
+    func add() { clear(); go(.list) }
     func pasteLink() { link = ""; go(.link) }
     func enterAddress() { address = ""; go(.address) }
     func list() { go(.list, back: true) }
 
     /// Un ordinateur de la liste, ou de la rangée de l'accueil.
     func choose(_ c: Candidate) {
-        (candidate, name, seen) = (c, c.name, nil)
+        clear()
+        (candidate, name) = (c, c.name)
         ask()
     }
 
@@ -129,21 +141,27 @@ final class JourneyModel: ObservableObject {
         task = Task {
             let console = ConsoleClient(host: c.address, port: c.port, username: "", password: "", fingerprint: nil)
             let id: String
-            do { id = try await console.pairRequest(code: digits) } catch ConsoleError.http(404, _) {
-                // Une Station qui ne connaît pas les codes : l'identifiant.
-                if mine == turn { notThere() }
-                return
-            } catch {
-                if mine == turn { app?.show(words("address.nothingAnswersAtThisAddress"), warning: true); list() }
+            do { id = try await console.pairRequest(code: digits) } catch {
+                if mine == turn { refused(PairRefusal(error)) }
                 return
             }
+            var misses = 0
             while mine == turn, !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1.5))
-                guard mine == turn, let state = try? await console.pairStatus(id), mine == turn else { continue }
+                try? await Task.sleep(for: Self.pace)
+                guard mine == turn else { return }
+                let state: ConsoleClient.PairState
+                do { (state, misses) = (try await console.pairStatus(id), 0) } catch {
+                    // Un réseau qui hoquette ne coupe pas la demande ; un ordinateur éteint, si.
+                    misses += 1
+                    if mine == turn, misses == 10 { refused(PairRefusal(error)) }
+                    continue
+                }
+                guard mine == turn else { return }
                 switch state {
                 case .pending: continue
                 case .refused: return go(.declined)
-                case .expired: return ask()
+                // Personne n'a répondu là-bas : rien ne repart sans un geste.
+                case .expired: return go(.expired)
                 case let .accepted(username, password):
                     // Annoncé avec une autre empreinte que celle qu'il présente : on s'arrête là.
                     guard c.expected == nil || Fingerprint.same(c.expected, console.fingerprint) else { return go(.wrong) }
@@ -151,6 +169,23 @@ final class JourneyModel: ObservableObject {
                 }
             }
         }
+    }
+
+    /// Entre deux questions à l'ordinateur.
+    static var pace = Duration.seconds(1.5)
+
+    /// La demande n'est pas partie : sa vraie raison, sur la liste.
+    private func refused(_ why: PairRefusal) {
+        let text: String
+        switch why {
+        // Une Station qui ne connaît pas les codes : l'identifiant.
+        case .noCodes: return notThere()
+        case .tooMany: text = words("compareCode.tooManyRequests")
+        case .silent: text = words("address.nothingAnswersAtThisAddress")
+        case let .said(s): text = ShareText.sentence(s)
+        }
+        app?.show(text, warning: true)
+        list()
     }
 
     /// Une démonstration ne demande rien à un vrai ordinateur : ce Mac, ou la Station d'essai.
@@ -187,10 +222,11 @@ final class JourneyModel: ObservableObject {
     func same() { go(.credentials) }
     func different() { go(.wrong) }
 
-    /// Un lien d'Admin, d'un partage ou d'un prêt.
+    /// Un lien collé : d'Admin, d'un partage ou d'un prêt.
     func open(link text: String) {
+        guard !busy else { return }
         switch LinkKind.parse(text.trimmingCharacters(in: .whitespacesAndNewlines)) {
-        case let .computer(c)?: open(c)
+        case let .computer(c)?: look(at: c)
         case let .join(l)?: join(l)
         case let .borrow(i)?: borrow(i)
         case .badInvite?: error = LendText.badInvite
@@ -198,17 +234,25 @@ final class JourneyModel: ObservableObject {
         }
     }
 
-    /// Un ordinateur donné par un lien : son empreinte est dedans.
+    /// Un lien ouvert d'ailleurs : une page neuve, à son adresse, quoi qu'on ait été en train de faire.
     func open(_ c: Candidate) {
+        clear()
+        address = c.port == Host.adminPort ? c.address : "\(c.address):\(c.port)"
+        go(.address)
+        look(at: c)
+    }
+
+    /// Un ordinateur donné par un lien : son empreinte est dedans.
+    private func look(at c: Candidate) {
         (candidate, name, seen) = (c, c.name, nil)
-        if page == nil { go(.list) }
+        (username, password) = ("", "")
         busy = true
         let mine = turn
         task = Task {
             let print = await ConsoleClient(host: c.address, port: c.port, username: "", password: "", fingerprint: nil).probeFingerprint()
             guard mine == turn else { return }
             busy = false
-            if print == nil, page == .link { error = words("address.nothingAnswersAtThisAddress") } else { verified(c, print) }
+            if print == nil { error = words("address.nothingAnswersAtThisAddress") } else { verified(c, print) }
         }
     }
 
@@ -228,6 +272,7 @@ final class JourneyModel: ObservableObject {
             guard mine == turn else { return }
             if let print {
                 (candidate, name, seen) = (c, c.name, print)
+                (username, password) = ("", "")
                 return go(.check)
             }
             let console = await consoles.first { $0.address == host }
@@ -267,10 +312,17 @@ final class JourneyModel: ObservableObject {
         let mine = turn
         let info = try? await ConsoleClient(host: c.address, port: c.port, username: username, password: password, fingerprint: fingerprint).info()
         guard let app else { return }
-        var host = Host(name: info?.hostname ?? c.name, address: c.address, consolePort: c.port, username: username)
-        host.consoleFingerprint = fingerprint
-        host.pairedByCode = byCode
-        app.store.add(host, password: password)
+        let host: Host
+        if let known = app.store.same(fingerprint) {
+            // Le même ordinateur, avec un nouvel accès : jamais deux fois.
+            host = app.store.renew(known, address: c.address, port: c.port, username: username, password: password, byCode: byCode)
+        } else {
+            var new = Host(name: info?.hostname ?? c.name, address: c.address, consolePort: c.port, username: username)
+            new.consoleFingerprint = fingerprint
+            new.pairedByCode = byCode
+            app.store.add(new, password: password)
+            host = new
+        }
         app.selectedID = host.id
         app.paired(host)
         guard mine == turn else { return }
@@ -289,7 +341,7 @@ final class JourneyModel: ObservableObject {
     // MARK: Rejoindre
 
     func join(_ link: ShareJoinLink? = nil) {
-        share?.cancel(); share?.stop()
+        clear()
         let m = ShareJoinModel(link: link) { DisplayInfo.shareScreen(NSApp.keyWindow?.screen) }
         // Quatre ordinateurs au plus, invités compris : refusé après coup, avec la limite.
         m.onJoined = { [weak self, weak m] found in
@@ -351,6 +403,12 @@ final class JourneyModel: ObservableObject {
     /// L'ordinateur qu'un ami prête : son lien, ou son compte d'ami.
     func borrow(_ i: LendInvite?) {
         if let i { lent = i } else { lentAccount = true }
+    }
+
+    /// Un lien de prêt ouvert d'ailleurs : l'ajout en cours s'arrête.
+    func open(_ i: LendInvite) {
+        close()
+        lent = i
     }
 
     /// « Annuler » une invitation : on reste où l'on était.

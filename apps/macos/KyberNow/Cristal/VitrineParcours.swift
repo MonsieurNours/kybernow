@@ -56,6 +56,7 @@ enum VitrineParcours {
         case "ajouter.ordi.a1": j.pose(.list)
         case "ajouter.ordi.a2": j.pose(.compare, name: salon, code: "482 913")
         case "ajouter.ordi.a3": j.pose(.declined, name: salon)
+        case "ajouter.ordi.a3.expire": j.pose(.expired, name: salon)
         case "ajouter.ordi.a4": j.pose(.link)
         case "ajouter.ordi.a4.faux": j.link = "kybernow://"; j.pose(.link, error: Ecran.link("start.scan.thisLinkIsntCompleteCopy"))
         case "ajouter.ordi.a5": j.address = "192.168.1.24"; j.pose(.address)

@@ -3493,7 +3493,7 @@ final class SessionController: NSObject, ObservableObject {
             case (false, _) where AppModel.shared.welcome.offerAway(self.host, status: s, ask: false):
                 self.problem = .away(name, signIn: { [weak self] in
                     self?.dismissFailure()
-                    AppModel.shared.journey.signIn()
+                    AppModel.shared.signIn()
                 }, home: home)
             case (false, _): self.problem = .silent(name, again: again, home: home)
             case (true, .passwordRefused?), (true, .certificateChanged?):

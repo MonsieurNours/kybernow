@@ -460,8 +460,9 @@ apps/macos/tests/screen/run.sh  # window for 2 × 2.5 s: the session surface rea
 apps/macos/tests/fullscreen/run.sh  # several displays: another display's window, frames received while it is occluded then a full-screen transition with no new frame: the frame is rendered, redrawn, shown at the full-screen size and whole (`run.sh 5120x2880 444`: a 5K in 4:4:4, `&8v4` frames like a Studio Display)
 apps/macos/tests/session-bar/run.sh  # session off screen (nothing opens), in French and English: the bar for every role, from 2000 to 480 points; each panel in a wide, a narrow and a short window; notices with buttons; the floating button's column and place; KYBERNOW_BAR_SNAPSHOTS=folder writes the images there (a Debug build first)
 apps/macos/tests/modifiers/run.sh  # modifiers and clicks of the session view, through real AppKit events (nothing opens, nothing to build first): Ctrl, Shift or ⌘ goes before the click, once
-apps/macos/tests/demo-network/run.sh  # a demonstration (`-demo YES`) and the showcase open no connection: every call to the network goes through `RealNetwork` (KyberKit, shared by the Apple apps); with a Debug app as argument, it is launched and its sockets counted. Only exception: the test Station of `KN_ESSAI_STATION`
+apps/macos/tests/demo-network/run.sh  # a demonstration (`-demo YES`) and the showcase open no connection: every call to the network goes through `RealNetwork` (KyberKit, shared by the Apple apps), and removing any lock must be noticed; with a Debug app as argument, a real console in demonstration does not knock on a port of this Mac, then the app is launched and its sockets counted. Only exception: the test Station of `KN_ESSAI_STATION`
 apps/macos/tests/settings/run.sh  # rules of the computer's settings: rights, lending, updating from afar, close changes, received videos
+apps/macos/tests/journey/run.sh  # first steps: the real flow against simulated computers (codes, refusals, links, computer already there, cancelled account, clicks right after a list change)
 ```
 
 Sound, clipboard and inputs are tested in the core (`cargo test -p kybernow-core`, [apps/core/README.en.md](../core/README.en.md)).

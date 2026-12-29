@@ -24,7 +24,7 @@ const station=cadre=>async(L,o)=>{const systeme=L.filter(q=>q.ecran.comparaison=
 
 export const APPS={
  'installateur-link':{etat:'marche : vitrine d’exemple, 6 écrans',capture:viteApp('apps/windows/setup/ui'),manque:'les autres écrans dans src/lib/vitrine.ts, et la vraie fenêtre dans la VM Windows avant la livraison'},
- 'installateur-station':{etat:'commande prête',capture:viteApp('server/installer/ui'),manque:'src/lib/vitrine.ts, sur le modèle d’apps/windows/setup/ui ; et la simulation, aujourd’hui livrée avec l’installateur, derrière import.meta.env.DEV'},
+ 'installateur-station':{etat:'marche : tous les écrans de Windows et du Mac',capture:viteApp('server/installer/ui'),manque:'rien'},
  windows:{etat:'commande prête',capture:viteApp('apps/windows/ui'),manque:'src/lib/vitrine.ts : remplir mock.ts avec donnees.json, ouvrir réglages et session par identifiant (état local d’App.svelte), thème clair'},
  'windows-vm':{app:'windows',etat:'commande prête, VM vérifiée',capture:surVm('Windows 11',{exe:'C:\\vitrine\\KyberNow Link.exe'}),manque:'une compilation avec « --features vitrine », copiée dans C:\\vitrine, qui écrit elle-même son image'},
  admin:{etat:'commande prête',capture:viteApp('server/web'),manque:'src/lib/vitrine.ts : réponses d’API tirées de donnees.json, connexion automatique, thème clair'},

@@ -156,6 +156,19 @@ pub fn loaded(label: &str) -> bool {
     launchctl(&["print", &format!("{}/{label}", domain())]).is_ok_and(|o| o.status.success())
 }
 
+/// Relance les services encore inscrits : l'installation ou la désinstallation
+/// s'est arrêtée (mot de passe annulé, copie refusée), la Station en place ne
+/// reste pas éteinte.
+pub fn start_again() {
+    for label in LABELS {
+        let plist = plist_path(label);
+        if plist.is_file() && !loaded(label) {
+            let _ = launchctl(&["bootstrap", &domain(), &plist.to_string_lossy()]);
+            let _ = launchctl(&["kickstart", &format!("{}/{label}", domain())]);
+        }
+    }
+}
+
 /// Décharge un service de la session s'il l'est (arrêt du processus compris).
 pub fn bootout(label: &str) {
     if loaded(label) {
