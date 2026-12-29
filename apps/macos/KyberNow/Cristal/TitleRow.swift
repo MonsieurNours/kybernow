@@ -108,9 +108,13 @@ struct TitleRow: View {
 }
 
 /// Le dernier titre ouvert, en large.
-private struct Resume: View {
+struct Resume: View {
     let title: GameTitle
     let off: Bool
+    var width: CGFloat = 316
+    var height: CGFloat = 180
+    /// Sans la petite jaquette, et le texte plus petit (téléphone couché).
+    var plain = false
     let open: () -> Void
     @Environment(\.knUnit) private var u
 
@@ -118,15 +122,15 @@ private struct Resume: View {
         KNPressable(action: open, radius: 11 * u, focusGap: 4) { s in
             let shape = RoundedRectangle(cornerRadius: 11 * u, style: .circular)
             ZStack(alignment: .bottomLeading) {
-                RemotePicture(url: title.art, dim: off ? (s.hover ? (0.2, 0.86) : (0.75, 0.62)) : nil).frame(width: 316 * u, height: 180 * u)
+                RemotePicture(url: title.art ?? (title.isApp ? nil : title.cover), dim: off ? (s.hover ? (0.2, 0.86) : (0.75, 0.62)) : nil).frame(width: width * u, height: height * u)
                     .scaleEffect(s.hover ? 1.03 : 1)
                 LinearGradient(stops: [.init(color: KN.color(0x05070A, 0), location: 0.34), .init(color: KN.color(0x05070A, 0.86), location: 1)], startPoint: .top, endPoint: .bottom)
                 HStack(alignment: .bottom, spacing: 14 * u) {
-                    Cover(title: title, width: 52, radius: title.isApp ? 12 : 5, off: off, hover: s.hover)
-                        .overlay { RoundedRectangle(cornerRadius: (title.isApp ? 12 : 5) * u + 0.5, style: .circular).inset(by: -0.5).stroke(.white.opacity(0.2), lineWidth: 1) }
+                    if !plain { Cover(title: title, width: 52, radius: title.isApp ? 12 : 5, off: off, hover: s.hover)
+                        .overlay { RoundedRectangle(cornerRadius: (title.isApp ? 12 : 5) * u + 0.5, style: .circular).inset(by: -0.5).stroke(.white.opacity(0.2), lineWidth: 1) } }
                     VStack(alignment: .leading, spacing: 0) {
                         KNText(Ecran.link("titles.reprendre"), .body(14, leading: 1.35), color: KN.color(0xDCE5E9), maxLines: 1)
-                        KNText(title.name, .custom(20, weight: 660, width: 112, leading: 1.15, tracking: -0.015), color: .white, maxLines: 1)
+                        KNText(title.name, .custom(plain ? 17 : 20, weight: 660, width: 112, leading: 1.15, tracking: -0.015), color: .white, maxLines: 1)
                         KNText(title.lastPlayed ?? "", .body(14, leading: 1.35), color: KN.color(0xDCE5E9), maxLines: 1)
                     }
                     .shadow(color: KN.color(0x05070A, 0.6), radius: 4 * u, y: 1 * u)
@@ -137,7 +141,7 @@ private struct Resume: View {
             }
             .clipShape(shape)
             .overlay { shape.strokeBorder(.white.opacity(0.16), lineWidth: 1) }
-            .frame(width: 316 * u, height: 180 * u)
+            .frame(width: width * u, height: height * u)
             .knShadow(shape, KN.color(0x05070A, s.hover ? 0.42 : 0.32), blur: (s.hover ? 28 : 22) * u, y: (s.hover ? 14 : 8) * u)
             .offset(y: s.hover ? -3 * u : 0)
         }
@@ -145,10 +149,11 @@ private struct Resume: View {
     }
 }
 
-private struct CoverTile: View {
+struct CoverTile: View {
     let title: GameTitle
     let favorite: Bool
     let off: Bool
+    var width: CGFloat = 120
     let open: () -> Void
     let star: () -> Void
     @Environment(\.kn) private var kn
@@ -157,11 +162,11 @@ private struct CoverTile: View {
     var body: some View {
         KNPressable(action: open, radius: 11 * u, focusGap: 4) { s in
             VStack(spacing: 10 * u) {
-                Cover(title: title, width: 120, radius: title.isApp ? 0.22 * 120 : 9, off: off, hover: s.hover)
-                    .knShadow(RoundedRectangle(cornerRadius: (title.isApp ? 0.22 * 120 : 9) * u, style: .circular),
+                Cover(title: title, width: width, radius: title.isApp ? 0.22 * width : 9, off: off, hover: s.hover)
+                    .knShadow(RoundedRectangle(cornerRadius: (title.isApp ? 0.22 * width : 9) * u, style: .circular),
                               KN.color(0x05070A, s.hover ? 0.42 : 0.32), blur: (s.hover ? 28 : 22) * u, y: (s.hover ? 14 : 8) * u)
                     .offset(y: s.hover ? -4 * u : 0)
-                if title.isApp { KNText(title.name, .custom(14.5, weight: 600, leading: 1.2), maxLines: 1).frame(width: 120 * u) }
+                if title.isApp { KNText(title.name, .custom(14.5, weight: 600, leading: 1.2), maxLines: 1).frame(width: width * u) }
             }
         }
         .overlay(alignment: title.id == "potager" || title.id == "cita" ? .bottomTrailing : .topTrailing) {
@@ -188,10 +193,38 @@ struct Cover: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius * u, style: .circular)
-        RemotePicture(url: title.cover, dim: off ? (hover ? (0.2, 0.86) : (0.75, 0.62)) : nil)
+        ZStack {
+            if title.cover == nil, !title.initials.isEmpty {
+                DrawnCover(initials: title.initials, tint: title.tint, size: width * (title.isApp ? 0.4 : 0.34))
+                    .grayscale(off && !hover ? 0.75 : 0).brightness(off && !hover ? -0.12 : 0)
+            } else {
+                RemotePicture(url: title.cover, dim: off ? (hover ? (0.2, 0.86) : (0.75, 0.62)) : nil)
+            }
+        }
             .frame(width: width * u, height: (title.isApp ? width : width * 1.5) * u)
             .clipShape(shape)
             .overlay { shape.strokeBorder(.white.opacity(0.16), lineWidth: 1) }
+    }
+}
+
+/// Une jaquette sans image : ses initiales sur une teinte, la même pour ce
+/// titre sur tous les appareils (docs/link-ui.md, « Jeux et apps à l'accueil »).
+struct DrawnCover: View {
+    let initials: String
+    let tint: Int
+    let size: CGFloat
+    @Environment(\.knUnit) private var u
+
+    /// Huit teintes sombres : le blanc y tient toujours 4,5 pour 1.
+    static let tints: [(UInt32, UInt32)] = [
+        (0x4A3FA8, 0x231C5E), (0x1F6F8B, 0x0D3242), (0x1E7A5A, 0x0C3527), (0x8A5A1B, 0x3D260A),
+        (0x9A3B4F, 0x451824), (0x7A3C94, 0x351842), (0x3E5C8F, 0x1A2842), (0x5F6B2A, 0x292F10),
+    ]
+
+    var body: some View {
+        let t = Self.tints[abs(tint) % Self.tints.count]
+        LinearGradient(colors: [KN.color(t.0), KN.color(t.1)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            .overlay { KNText(initials, .custom(size, weight: 660, width: 112, leading: 1), color: .white, maxLines: 1) }
     }
 }
 
@@ -200,22 +233,31 @@ struct RemotePicture: View {
     let url: URL?
     /// Ternie : part de gris, clarté.
     var dim: (gray: CGFloat, brightness: CGFloat)?
+    @State private var read: (url: URL, image: CGImage)?
     var body: some View {
-        if let cg = Self.read(url) { Image(decorative: dim.map { KNPicture.dimmed(cg, gray: $0.gray, brightness: $0.brightness) } ?? cg, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill) } else { KN.color(0x10151C) }
+        let shown = url.flatMap { u in Self.cache.object(forKey: u as NSURL) ?? (read?.url == u ? read?.image : nil) }
+        ZStack {
+            if let cg = shown { KNDimmedPicture(image: cg, dim: dim) } else { KN.color(0x10151C) }
+        }
+        .task(id: url) {
+            guard let url, Self.cache.object(forKey: url as NSURL) == nil, let i = await Self.load(url) else { return }
+            Self.cache.setObject(i, forKey: url as NSURL)
+            read = (url, i)
+        }
     }
 
     private static let cache = NSCache<NSURL, CGImage>()
-    private static func read(_ url: URL?) -> CGImage? {
-        guard let url else { return nil }
-        if let i = cache.object(forKey: url as NSURL) { return i }
-        guard let s = CGImageSourceCreateWithURL(url as CFURL, nil), let i = CGImageSourceCreateImageAtIndex(s, 0, nil) else { return nil }
-        cache.setObject(i, forKey: url as NSURL)
-        return i
+    /// Lue et décodée hors du fil de l'interface : la rangée glisse sans à-coup.
+    private static func load(_ url: URL) async -> CGImage? {
+        await Task.detached(priority: .userInitiated) {
+            guard let s = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+            return CGImageSourceCreateImageAtIndex(s, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+        }.value
     }
 }
 
 /// Une place qui attend sa jaquette : elle respire doucement.
-private struct Waiting: ViewModifier {
+struct Waiting: ViewModifier {
     let delay: Double
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.knFrozen) private var frozen

@@ -12,8 +12,10 @@ enum HomePage: Equatable {
     case home
     /// La session vient de finir : « Session terminée ».
     case ended(SessionEnd)
+    #if os(macOS)
     /// Une partie sur une console vient de finir.
     case consoleEnded(ConsoleEnd)
+    #endif
     /// Le mot de passe d'un ordinateur a changé.
     case password(UUID)
     /// La Station a été réinstallée : elle présente une autre empreinte.
@@ -30,6 +32,7 @@ struct SessionEnd: Equatable {
     var reason: String?
 }
 
+#if os(macOS)
 struct HomeView: View {
     @EnvironmentObject var app: AppModel
     @ObservedObject var playstation = AppModel.shared.playstation
@@ -56,6 +59,7 @@ struct HomeView: View {
             .onChange(of: playstation.pairing?.id, initial: true) { _, id in if id != nil, let t = playstation.pairing { playstation.pairing = nil; app.consoles.start(t) } }
     }
 }
+#endif
 
 /// Un élément de la rangée du bas.
 struct HomeTile: Identifiable {
@@ -72,6 +76,7 @@ struct HomeTile: Identifiable {
     let choose: () -> Void
 }
 
+#if os(macOS)
 private struct HomeStage: View {
     @EnvironmentObject var app: AppModel
     @ObservedObject var imagery: HostImagery
@@ -480,6 +485,7 @@ struct HomeNotice: View {
         .allowsHitTesting(false)
     }
 }
+#endif
 
 /// Le nom de l'app dans la barre de titre.
 struct TitleText: View {
