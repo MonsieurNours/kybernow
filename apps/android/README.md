@@ -100,7 +100,8 @@ Nouveau, d'après ce que la Station permet à cet appareil ([docs/droits.md](../
 | « Ajouter », onglets Réseau, Adresse, QR code, compte d'ami, PlayStation | Une liste : les ordinateurs de ce réseau, puis « Scanner un QR code », « Entrer une adresse », « Connecter un compte », « Rejoindre avec un code », « Avec un compte d'ami », « Ajouter une console PlayStation » |
 | Le code envoyé à toutes les Stations du réseau | Le code envoyé **au seul ordinateur touché**, qui l'affiche pour comparer |
 | Identifiant et mot de passe tout de suite | « Je ne suis pas devant l'ordinateur » : son empreinte d'abord, à comparer à celle d'Admin, puis l'identifiant. Rien n'est envoyé avant « Ce sont les mêmes » |
-| Un lien ou un QR code d'Admin | L'identifiant tout de suite (l'empreinte vient d'Admin) ; aucune demande ne part d'elle-même |
+| Un lien ou un QR code d'Admin | L'identifiant tout de suite (l'empreinte vient d'Admin ; un lien sans empreinte la fait d'abord comparer) ; aucune demande ne part d'elle-même. Un nouveau lien ne garde rien du précédent |
+| La liste du réseau | Pendant une demi-seconde après chaque changement, elle ne prend aucun appui : un ordinateur qui apparaît ne prend pas la place de celui qu'on touche. Le même ordinateur (même empreinte) ne s'ajoute pas deux fois |
 | « Rejoindre », choix Code ou QR code | Le code, « Scanner plutôt un QR code » dessous ; refus et absence de réponse de l'hôte ont leur page, avec « Demander de nouveau » |
 | Code de la télé, relais, demande d'accès | Une page chacun ; « Un autre relais » mène à la demande d'accès quand le relais choisit ses appareils |
 | « Gérer le compte » à la télé (fenêtre) | Une page avec le QR code ; « Se déconnecter » demande confirmation |

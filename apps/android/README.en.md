@@ -100,7 +100,8 @@ New, depending on what the Station allows this device ([docs/droits.md](../../do
 | "Add", tabs for Network, Address, QR code, friend account, PlayStation | One list: the computers on this network, then "Scan a QR code", "Enter an address", "Connect an account", "Join with a code", "With a friend account", "Add a PlayStation console" |
 | The code sent to every Station on the network | The code sent **only to the computer you tapped**, which shows it for comparison |
 | Username and password right away | "I'm not at the computer": its fingerprint first, to compare with the one in Admin, then the username. Nothing is sent before "They match" |
-| An Admin link or QR code | The username right away (the fingerprint comes from Admin); no request leaves on its own |
+| An Admin link or QR code | The username right away (the fingerprint comes from Admin; a link without one asks to compare it first); no request leaves on its own. A new link keeps nothing from the previous one |
+| The network list | For half a second after each change it takes no press: a computer that appears never takes the place of the one being touched. The same computer (same fingerprint) is never added twice |
 | "Join", Code or QR code | The code, with "Scan a QR code instead" below; a refusal and no answer from the host have their own page, with "Ask again" |
 | TV code, relay, access request | One page each; "Another relay" leads to the access request when the relay chooses its devices |
 | "Manage account" on TV (dialog) | A page with the QR code; "Sign out" asks for confirmation |
