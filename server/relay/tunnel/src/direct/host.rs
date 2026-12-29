@@ -26,24 +26,27 @@ use crate::quic::{self, Kind};
 use crate::transport::{Conn, RelayStream};
 
 const HANDSHAKE: Duration = Duration::from_secs(5);
-/// Recherches permises par heure, tous appareils confondus.
+/// Recherches permises par heure : à la Station, et à chaque appareil.
 const SEARCHES_PER_HOUR: usize = 20;
+const PER_DEVICE: usize = 6;
 
-/// Le rythme des recherches, tenu par la Station quoi qu'on lui demande.
+/// Le rythme des recherches, tenu par la Station quoi qu'on lui demande. Un
+/// appareil qui épuise sa part ne touche pas à celle des autres.
 #[derive(Default)]
-pub(crate) struct Budget(Mutex<VecDeque<Instant>>);
+pub(crate) struct Budget(Mutex<VecDeque<(Instant, String)>>);
 
 impl Budget {
-    /// Une recherche de plus, si la précédente a au moins `every`.
-    pub fn take(&self, every: Duration) -> bool {
+    /// Une recherche de plus pour cet appareil, si la précédente a au moins `every`.
+    pub fn take(&self, device: &str, every: Duration) -> bool {
         let mut all = self.0.lock().unwrap();
-        while all.front().is_some_and(|t| t.elapsed() >= Duration::from_secs(3600)) {
+        while all.front().is_some_and(|(t, _)| t.elapsed() >= Duration::from_secs(3600)) {
             all.pop_front();
         }
-        if all.len() >= SEARCHES_PER_HOUR || all.back().is_some_and(|t| t.elapsed() < every) {
+        let mine = all.iter().filter(|(_, d)| d == device).count();
+        if all.len() >= SEARCHES_PER_HOUR || mine >= PER_DEVICE || all.back().is_some_and(|(t, _)| t.elapsed() < every) {
             return false;
         }
-        all.push_back(Instant::now());
+        all.push_back((Instant::now(), device.to_string()));
         true
     }
 }
@@ -230,9 +233,11 @@ mod tests {
     #[test]
     fn au_rythme_de_la_station() {
         let b = Budget::default();
-        assert!(b.take(Duration::from_secs(30)));
-        assert!(!b.take(Duration::from_secs(30)), "trop tôt");
-        assert_eq!((0..1000).filter(|_| b.take(Duration::ZERO)).count(), SEARCHES_PER_HOUR - 1);
+        assert!(b.take("a", Duration::from_secs(30)));
+        assert!(!b.take("b", Duration::from_secs(30)), "trop tôt, pour tous");
+        assert_eq!((0..1000).filter(|_| b.take("a", Duration::ZERO)).count(), PER_DEVICE - 1);
+        assert!(b.take("b", Duration::ZERO), "la part d'un autre reste entière");
+        assert_eq!((0..1000).filter(|n| b.take(&n.to_string(), Duration::ZERO)).count(), SEARCHES_PER_HOUR - PER_DEVICE - 1);
     }
 
     #[test]

@@ -57,7 +57,7 @@ QUIC can change address along the way, and Kyber 0.30 allows it (quinn 0.11.9, d
 | Probes to an address that does not answer | 5, further and further apart, then dropped |
 | Searches at the same time | one per Station |
 | Between two searches | 30 seconds |
-| Searches per hour | 20 |
+| Searches per hour | 20, of which 6 per device |
 | Length of a search | 3 seconds |
 
 A requested IPv4 address must be the one the relay sees for this app. The app itself tries again after 30 seconds, 2 minutes, then every 10 minutes, and as soon as its network changes, within these limits.
@@ -128,6 +128,7 @@ Doing better would mean sending the picture twice all the time, which is ruled o
 - **It restarts**: the picture goes on over the direct path, whereas it stops today. Only the app's sign of life goes through `kn-direct/1` until it is back.
 - **A device of the Station** (Kyber account): the Station alone decides, the session goes on.
 - **A KyberNow account**: only the relay renews its token. The session ends exactly when the last one expires, with no tolerance: 2 minutes at most.
+- **A game on a console**: it ends if the relay is missing for more than 30 seconds, as today.
 - A removed flow does not survive for all that: it falls with its authorisation.
 
 **Change of network** (Wi-Fi to 4G): the relay follows first, then the search starts again from the new address.
@@ -168,8 +169,10 @@ A relay hosted by someone can do it as soon as it is updated, on the same UDP po
 - **Encryption**: the picture stays encrypted by Kyber end to end, as today. `kn-direct/1` adds TLS 1.3, with fixed roles and ALPN, and no session resumption.
 - **Who may use it**: a request that came over `admin_tls`, from the client whose session (or console game) is in progress, with its account, and never a guest, a friend borrowing the computer or a browser. This is checked on request and at each sign of life.
 - **A channel belongs to an authorisation**, and falls with it. A single function cuts everything an access kept open: device removed or blocked, right lost, account deleted, invitation expired, session ended, start of a loan, “Access away from home” turned off, relay changed, Station detached. In under a second.
+- **A loan that starts** closes every direct channel, and none opens during the loan. A game on a console does not belong to the computer being lent: it goes on through the relay, without stopping.
+- **An invitation**: its expiry closes the channel right on time. A device it added reaches no console, by any path.
 - **A right that changes on the relay**: the Station closes this account's direct path and refuses, for direct, any token issued before the time given by `access_check`. Through the relay, today's rule does not change: the session may last about another 3 minutes 30 (token, clock tolerance, authorisation).
-- **What the channel carries**: this session's flows to Kyber, and those to the consoles and ports the Station already allows this device, checked again on opening and at each removal. The numbers are those of the flows it accepted for this client: any other number is dropped. To Admin, the sign of life and the end of the direct path, nothing more.
+- **What the channel carries**: this session's flows to Kyber, and those to the consoles and ports the Station already allows this device, checked again on opening and at each removal. The numbers are those of the flows it accepted for this client: any other number is dropped. To Admin, the session's sign of life and the end of the direct path, nothing more.
 - **Silent Station**: outside a search, its socket listens only to the relay; during one, only to proven addresses. The rest is dropped before QUIC, without an answer.
 - **Allowed addresses**: a single function, the same on both sides, for a given address as for a learned one. It unfolds disguised forms, accepts only ordinary public ranges, and refuses the networks of its own interfaces, its own outside address and ports below 1024.
 - **Probes**: signed over the version, the search, the direction, a counter and a challenge. An answer is never larger than the request. Only the answer to a challenge proves an address.

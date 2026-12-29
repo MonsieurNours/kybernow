@@ -57,7 +57,7 @@ QUIC sait changer d'adresse en cours de route, et Kyber 0.30 le permet (quinn 0.
 | Sondes vers une adresse qui ne répond pas | 5, de plus en plus espacées, puis abandonnée |
 | Recherches en même temps | une par Station |
 | Entre deux recherches | 30 secondes |
-| Recherches par heure | 20 |
+| Recherches par heure | 20, dont 6 par appareil |
 | Durée d'une recherche | 3 secondes |
 
 Une adresse IPv4 demandée doit être celle que le relais voit pour cette app. L'app, elle, réessaie après 30 secondes, 2 minutes, puis toutes les 10 minutes, et dès que son réseau change, dans ces bornes.
@@ -128,6 +128,7 @@ Faire mieux demanderait d'envoyer l'image en double en permanence, ce qui est ex
 - **Il redémarre** : l'image continue par le direct, alors qu'elle s'arrête aujourd'hui. Seul le signe de vie de l'app passe par `kn-direct/1` jusqu'à son retour.
 - **Un appareil de la Station** (compte Kyber) : elle seule en décide, la session continue.
 - **Un compte KyberNow** : seul le relais renouvelle son jeton. La session s'arrête à l'échéance exacte du dernier, sans tolérance : 2 minutes au plus.
+- **Une partie sur une console** : elle finit si le relais manque plus de 30 secondes, comme aujourd'hui.
 - Un flux retiré ne survit pas pour autant : il tombe avec son autorisation.
 
 **Changement de réseau** (Wi-Fi vers 4G) : le relais suit d'abord, puis la recherche recommence depuis la nouvelle adresse.
@@ -168,8 +169,10 @@ Un relais hébergé chez quelqu'un sait le faire dès sa mise à jour, sur le m�
 - **Chiffrement** : l'image reste chiffrée par Kyber de bout en bout, comme aujourd'hui. `kn-direct/1` ajoute TLS 1.3, ses rôles et son ALPN fixés, sans reprise de session.
 - **Qui y a droit** : une demande venue par `admin_tls`, du client dont la session (ou la partie sur console) est en cours, avec son compte, et jamais un invité, l'ami d'un prêt ni un navigateur. Le critère est vérifié à la demande et à chaque signe de vie.
 - **Un canal appartient à une autorisation**, et tombe avec elle. Une seule fonction coupe tout ce qu'un accès tenait ouvert : appareil retiré ou bloqué, droit perdu, compte supprimé, invitation échue, session finie, début d'un prêt, « Accès hors de chez vous » coupé, relais changé, Station détachée. En moins d'une seconde.
+- **Un prêt qui commence** ferme tous les canaux directs, et aucun ne s'ouvre pendant le prêt. Une partie sur une console n'est pas à l'ordinateur prêté : elle continue par le relais, sans s'arrêter.
+- **Une invitation** : son échéance ferme le canal à l'heure juste. Un appareil qu'elle a ajouté ne joint aucune console, par aucun chemin.
 - **Un droit qui change au relais** : la Station ferme le direct de ce compte et refuse, pour le direct, tout jeton délivré avant l'heure donnée par `access_check`. Par le relais, la règle d'aujourd'hui ne change pas : la session peut durer encore environ 3 minutes 30 (jeton, tolérance d'horloge, autorisation).
-- **Ce que porte le canal** : les flux de cette session vers Kyber, et ceux vers les consoles et les ports que la Station permet déjà à cet appareil, revérifiés à l'ouverture et à chaque retrait. Les numéros sont ceux des flux qu'elle a acceptés pour ce client : tout autre numéro est jeté. Vers Admin, le signe de vie et la fin du direct, rien de plus.
+- **Ce que porte le canal** : les flux de cette session vers Kyber, et ceux vers les consoles et les ports que la Station permet déjà à cet appareil, revérifiés à l'ouverture et à chaque retrait. Les numéros sont ceux des flux qu'elle a acceptés pour ce client : tout autre numéro est jeté. Vers Admin, le signe de vie de la session et la fin du direct, rien de plus.
 - **Station muette** : hors d'une recherche, son socket n'écoute que le relais ; pendant, que les adresses prouvées. Le reste est jeté avant QUIC, sans réponse.
 - **Adresses permises** : une seule fonction, la même des deux côtés, pour une adresse donnée comme pour une adresse apprise. Elle déplie les formes déguisées, n'accepte que les plages publiques ordinaires, et refuse le réseau de ses propres interfaces, sa propre adresse extérieure et les ports sous 1024.
 - **Sondes** : signées sur la version, la recherche, le sens, un compteur et un défi. Une réponse n'est jamais plus grande que la demande. Seule la réponse à un défi prouve une adresse.

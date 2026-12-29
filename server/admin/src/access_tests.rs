@@ -76,8 +76,7 @@ async fn un_appareil_bloque_perd_le_relais() {
         .iter()
         .map(|d| {
             let headers = account(s, &k, d, &[Right::Session]);
-            crate::accounts::note_session(s, &headers, d);
-            s.accounts.entry_in_session(d).unwrap()
+            crate::accounts::session_owner(s, &headers).0.unwrap()
         })
         .collect();
     let user = s.accounts.entries().iter().find(|e| e.id == ids[0]).map(|e| crate::accounts::kyber_user(&e.account)).unwrap();
@@ -87,6 +86,7 @@ async fn un_appareil_bloque_perd_le_relais() {
     };
     // Celui qui est bloqué n'est pas en session : l'autre continue.
     s.activity.begin(Some(info("dev-deux", "deux")), &user, None, None);
+    s.activity.owned_by("dev-deux", Some(ids[1].clone()), None);
     kyber.connect(&user, None);
     open();
     cut::access(s, &Cut::Entry(ids[0].clone()), Why::Blocked).await;
@@ -100,19 +100,115 @@ async fn un_appareil_bloque_perd_le_relais() {
     assert_eq!(kyber.closed().await.0, user);
 }
 
-/// Un prêt commence : l'appareil resté en session est coupé de Kyber, et peut
-/// revenir après sans attendre deux minutes.
+/// Un prêt commence : la session finit, et son dernier jeton ne la ramène pas
+/// pendant le prêt ; à la fin, l'hôte revient sans attendre.
 #[tokio::test]
-async fn un_pret_coupe_la_session_en_cours() {
+async fn un_pret_ferme_tout_puis_rend_la_place() {
     let st = station();
+    let s = &st.s;
+    // Personne en session : ce que les appareils tiennent d'autre finit aussi.
+    s.relay.grant_near(&via("b"), "kn-near-1", "added");
+    s.relay.grant_guest(&via("c"), "g1");
+    cut::access(s, &Cut::Everyone, Why::Lent).await;
+    assert_eq!((s.relay.authorized("b"), s.relay.authorized("c")), (false, true), "l'ami du prêt, lui, est un invité");
     let mut kyber = fake_kyber(&st).await;
-    st.s.activity.begin(Some(info("id-trusted", "trusted")), "trusted", None, None);
-    st.s.relay.grant_device(&via("a"), "id-trusted", "trusted");
-    cut::access(&st.s, &Cut::Everyone, Why::Lent).await;
-    assert!(!st.s.relay.authorized("a"));
+    s.activity.begin(Some(info("id-trusted", "trusted")), "trusted", None, None);
+    s.relay.grant_device(&via("a"), "id-trusted", "trusted");
+    let ends = {
+        let s = s.clone();
+        tokio::spawn(async move {
+            while !s.activity.live().is_some_and(|l| l.end_requested) {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+            assert!(s.relay.authorized("a"), "le temps de finir");
+            s.activity.end("trusted", Some("id-trusted"), None)
+        })
+    };
+    cut::access(s, &Cut::Everyone, Why::Lent).await;
+    assert!(ends.await.unwrap());
+    assert!(!s.relay.authorized("a"));
     let (user, ban) = kyber.closed().await;
-    assert_eq!(user, "trusted");
-    assert!(ban <= 5, "{ban}");
+    assert!(user == "trusted" && ban > 100, "{user} {ban}");
+    cut::lift_loan(s).await;
+    assert_eq!(kyber.closed().await, ("trusted".to_string(), 0));
+    // Un appareil retiré pendant le prêt ne revient pas avec sa fin.
+    cut::access(s, &Cut::Account("trusted".into()), Why::Blocked).await;
+    assert_eq!(kyber.closed().await.0, "trusted");
+    s.activity.begin(Some(info("id-trusted", "trusted")), "trusted", None, None);
+    s.activity.end("trusted", Some("id-trusted"), None);
+    cut::access(s, &Cut::Everyone, Why::Lent).await;
+    cut::lift_loan(s).await;
+    assert!(kyber.closed.try_recv().is_err());
+}
+
+/// Kyber muet, puis redémarré : l'ordre lui est redit tant qu'un jeton vaut.
+#[tokio::test]
+async fn kyber_reentend_ce_qu_il_a_manque_ou_oublie() {
+    let st = station();
+    let s = &st.s;
+    cut::access(s, &Cut::Account("added".into()), Why::Blocked).await;
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    let mut kyber = fake_kyber(&st).await;
+    cut::repeat(s).await;
+    assert_eq!(kyber.closed().await.0, "added", "muet au premier ordre");
+    cut::repeat(s).await;
+    assert!(kyber.closed.try_recv().is_err(), "fait, et Kyber n'a pas bougé");
+    s.service.stop().unwrap();
+    s.service.start().unwrap();
+    cut::repeat(s).await;
+    let (user, ban) = kyber.closed().await;
+    assert!(user == "added" && ban > 100, "il a oublié ses refus : {ban}");
+    cut::forget(s, "added");
+    s.service.stop().unwrap();
+    s.service.start().unwrap();
+    cut::repeat(s).await;
+    assert!(kyber.closed.try_recv().is_err(), "débloqué");
+}
+
+/// Une session passée d'un appareil à l'autre porte un autre nom dans Kyber :
+/// on décide sur le compte et l'entrée, on ferme ce nom-là.
+#[tokio::test]
+async fn une_session_renommee_se_coupe_aussi() {
+    let st = station();
+    let s = &st.s;
+    let k = crate::accounts::attach_for_tests(s);
+    let entry = crate::accounts::session_owner(s, &account(s, &k, "dev-un", &[Right::Session])).0.unwrap();
+    let user = s.accounts.entries().iter().find(|e| e.id == entry).map(|e| crate::accounts::kyber_user(&e.account)).unwrap();
+    let mut kyber = fake_kyber(&st).await;
+    let cases = [
+        (Cut::Entry(entry.clone()), Why::Blocked),
+        (Cut::Account(user.clone()), Why::Blocked),
+        (Cut::Account(user.clone()), Why::Removed),
+        (Cut::KyberNow, Why::Detached),
+    ];
+    for (who, why) in cases {
+        s.activity.begin(Some(info("dev-un", "un")), &user, None, None);
+        s.activity.owned_by("dev-un", Some(entry.clone()), None);
+        s.activity.renamed("dev-un", "kn-near-7");
+        cut::access(s, &who, why).await;
+        assert!(s.activity.live().unwrap().end_requested, "{who:?}");
+        let closed = [kyber.closed().await.0, kyber.closed().await.0];
+        assert!(closed.contains(&"kn-near-7".to_string()) && closed.contains(&user), "{who:?} : {closed:?}");
+        s.activity.end(&user, Some("dev-un"), None);
+    }
+    // Une app qui n'écoute pas, sous ce nom-là aussi.
+    s.activity.begin(Some(info("dev-un", "un")), &user, None, None);
+    s.activity.renamed("dev-un", "kn-near-7");
+    s.activity.request_end();
+    s.activity.end_asked_long_ago();
+    cut::overdue(s).await;
+    assert_eq!(kyber.closed().await.0, "kn-near-7");
+}
+
+/// Plus de confiance : la session continue.
+#[tokio::test]
+async fn un_droit_baisse_ne_ferme_pas_la_session() {
+    let st = station();
+    let s = &st.s;
+    s.relay.grant_device(&via("a"), "id-trusted", "trusted");
+    s.activity.begin(Some(info("id-trusted", "trusted")), "trusted", None, None);
+    cut::access(s, &Cut::Account("trusted".into()), Why::RightLost).await;
+    assert!(s.relay.authorized("a") && !s.activity.live().unwrap().end_requested);
 }
 
 /// Une app à qui l'on demande de finir et qui n'écoute pas : plus

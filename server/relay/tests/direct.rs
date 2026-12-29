@@ -180,7 +180,7 @@ impl Scene {
     /// Ce que fait Admin : l'adresse que le relais voit à l'app.
     fn offer(&self, ask: &Ask) -> Result<Offer, DirectError> {
         let seen = self.tunnel.observed().unwrap().borrow().unwrap().ip();
-        self.station.agent.direct_offer(self.tunnel.client_id(), seen, ask)
+        self.station.agent.direct_offer(self.tunnel.client_id(), "cle", seen, ask)
     }
 
     fn mark(&self) -> u32 {
