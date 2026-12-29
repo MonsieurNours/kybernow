@@ -247,6 +247,11 @@ pub fn station(host: Host, kind: StationKind, force: bool, device_id: String, tx
 
 /// Découverte des Stations sur le réseau (annonce Bonjour d'Admin).
 pub fn discover(tx: Sender<Event>) {
+    // Pour les essais : une app qui ne voit pas le réseau de la maison ne peut rien demander à ses ordinateurs.
+    if std::env::var_os("KYBERNOW_NO_DISCOVERY").is_some_and(|v| v == "1") {
+        log::info!("découverte : coupée (KYBERNOW_NO_DISCOVERY)");
+        return;
+    }
     std::thread::spawn(move || {
         let daemon = match mdns_sd::ServiceDaemon::new() {
             Ok(d) => d,

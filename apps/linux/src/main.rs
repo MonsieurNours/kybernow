@@ -33,6 +33,7 @@ mod splash;
 mod station_offer;
 mod synced;
 mod titles;
+mod tray;
 mod ui;
 mod video_rules;
 mod welcome;

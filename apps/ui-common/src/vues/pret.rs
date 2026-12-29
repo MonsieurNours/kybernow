@@ -511,7 +511,7 @@ pub fn stage(s: Shown, dark: bool, size: (f32, f32), margin: (f32, f32), open: b
     let at = if tv { format!("width:{}px;height:{}px;left:0;top:0;transform:scale({z})", (size.0 / z).ceil(), (size.1 / z).ceil()) } else { format!("width:{}px;height:{}px;left:0;top:0", size.0, size.1) };
     html!(
         "<html class=\"{}\"><body><section class=\"scene on\" data-scene=\"pret\"><div class=\"ecran {}\"><div class=\"ecran h-dev {} {} {} {}\" data-d=\"{}\" data-teinte=\"{}\" style=\"{};--ray:0px;--dx:{}px;--dy:{}px\">{}<div class=\"rideau\"></div>{}</div>{}</div></section></body></html>",
-        if dark || tv { "sombre" } else { "" }, if dark || tv { "nuit" } else { "" }, if s.view.host() { "hote" } else { "ami" }, if tv { "nuit" } else { "" }, if s.view.full() { "sans" } else { "" }, if s.view.over_video() { "vid" } else { "" }, kind, Tint::Spectre.name(), at, margin.0, margin.1,
+        super::shell(dark || tv), if dark || tv { "nuit" } else { "" }, if s.view.host() { "hote" } else { "ami" }, if tv { "nuit" } else { "" }, if s.view.full() { "sans" } else { "" }, if s.view.over_video() { "vid" } else { "" }, kind, Tint::Spectre.name(), at, margin.0, margin.1,
         when(s.view.host() || !s.view.full(), || html!("<div class=\"bloc vif {}\"></div>", if open { "ouvre" } else { "" })), body, typing
     )
 }

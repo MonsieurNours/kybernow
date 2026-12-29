@@ -239,11 +239,7 @@ fn show(ui: &mut Ui, flow: &mut Flow, v: View, mut l: Loan) {
 pub fn sync(ui: &mut Ui, app: &App, flow: &mut Flow) -> bool {
     if waits(ui) { return ui.mode == Mode::Lend }
     if app.screen != Screen::Add || app.add.step != AddStep::Friend { flow.accepted = false }
-    // L'emprunt vient de finir, sans erreur : on l'a rendu.
-    if let Some(l) = flow.borrowing.take() && ui.mode == Mode::Session && app.screen == Screen::Home {
-        flow.given_back = true;
-        ui.show_loan(View::GivenBack, l);
-    }
+    if app.screen == Screen::Home { over(ui, flow) }
     let page = match app.screen {
         Screen::Add => adding(app, flow),
         Screen::Join => borrowing(ui, app),
@@ -262,6 +258,17 @@ pub fn sync(ui: &mut Ui, app: &App, flow: &mut Flow) -> bool {
     true
 }
 
+/// L'emprunt finit sans erreur : on l'a rendu ; annulé avant l'image, il n'y a rien à dire.
+fn over(ui: &mut Ui, flow: &mut Flow) {
+    let Some(l) = flow.borrowing.take() else { return };
+    if ui.mode == Mode::Session {
+        flow.given_back = true;
+        ui.show_loan(View::GivenBack, l);
+    } else {
+        ui.leave_loan();
+    }
+}
+
 /// Un emprunt : l'arrivée, puis l'image ; ou sa fin.
 pub fn follow(ui: &mut Ui, s: &SessionUi, flow: &mut Flow) {
     let Some(b) = &s.borrow else { return };
@@ -269,7 +276,7 @@ pub fn follow(ui: &mut Ui, s: &SessionUi, flow: &mut Flow) {
     let loan = Loan { host: b.host.clone(), computer: b.computer.clone(), ..Loan::default() };
     match &s.phase {
         Phase::Ended { error: Some(e) } => {
-            flow.borrowing = None;
+            (flow.borrowing, flow.given_back) = (None, false);
             let v = if b.ended_by_lend { View::TakenBack } else { View::Dropped };
             if ui.loan_view() == Some(v) { return }
             let mut chars = e.chars();
@@ -280,8 +287,10 @@ pub fn follow(ui: &mut Ui, s: &SessionUi, flow: &mut Flow) {
             let ends = (!b.ended_by_lend).then(|| ui.now() + COME_BACK);
             ui.show_loan(v, Loan { said: if own { String::new() } else { e }, ends, ..loan });
         }
-        Phase::Streaming if ui.loan_view() == Some(View::Arriving) => if ui.loan_mut().is_some_and(|l| !l.ready) { ui.loan_ready() },
-        Phase::Preparing | Phase::Connecting | Phase::StationRestarting | Phase::FirstImages if s.opened_at.is_none() => {
+        // Quitter se voit tout de suite, pendant que l'ordinateur se rend.
+        Phase::Ending => over(ui, flow),
+        Phase::Streaming if s.opened_at.is_some() => if ui.loan_view() == Some(View::Arriving) &&  ui.loan_mut().is_some_and(|l| !l.ready) { ui.loan_ready() },
+        _ if crate::crystal::stage(s).is_some() => {
             flow.borrowing = Some(loan.clone());
             if ui.loan_view() != Some(View::Arriving) { ui.show_loan(View::Arriving, loan) }
         }
@@ -697,6 +706,9 @@ mod tests {
         let s = t.app.session_by_mut(id).unwrap();
         (s.opened_at, s.phase) = (Some(Instant::now()), Phase::Streaming);
         t.run(5000.0);
+        t.app.session_by_mut(id).unwrap().phase = Phase::Ending;
+        t.run(500.0);
+        assert!(view(&t) == Some(View::GivenBack) && shown(&t.app, t.app.session()), "rendu : cela se voit tout de suite");
         t.app.close_session(id);
         t.app.go(Screen::Home);
         t.run(900.0);

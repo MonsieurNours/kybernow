@@ -131,13 +131,9 @@ pub fn open(app: &App) -> bool {
     app.sessions.is_empty() && (step(app).is_some() || settings(app))
 }
 
-/// Une partie qui n'a pas encore son image, qui s'annule, ou qui a échoué.
+/// Une partie qui n'a pas encore son image, qui finit, ou qui a échoué.
 pub fn owns(s: &SessionUi) -> bool {
-    match s.phase {
-        Phase::Preparing | Phase::Connecting | Phase::FirstImages | Phase::Ending => s.opened_at.is_none(),
-        Phase::Ended { error: Some(_) } => true,
-        _ => false,
-    }
+    crate::crystal::stage(s).is_some() || matches!(s.phase, Phase::Ending | Phase::Ended { error: Some(_) })
 }
 
 fn snag(w: PsWhy) -> Snag {
@@ -295,14 +291,16 @@ pub fn sync(ui: &mut Ui, app: &App, seen: &mut Seen) {
 }
 
 /// Une partie en route : ses étapes, son image, ou pourquoi elle n'a pas lieu.
-pub fn follow(ui: &mut Ui, s: &SessionUi, seen: &Seen) {
+pub fn follow(ui: &mut Ui, app: &App, s: &SessionUi, seen: &Seen) {
     if seen.cancelled == Some(s.id) || waits(ui) { return }
     let Some(id) = s.console.as_ref().map(|c| c.host_id.clone()) else { return };
     match &s.phase {
         Phase::Ended { error: Some(e) } if ui.console_page().playing => ui.console_failed(e.clone()),
         Phase::Ended { .. } => {}
-        Phase::Streaming => ui.first_image(),
-        p => if let Some(st) = crate::crystal::stage(p).filter(|_| s.opened_at.is_none()) {
+        // Quitter se voit tout de suite, pendant que la partie se ferme.
+        Phase::Ending => left(ui, app, false),
+        Phase::Streaming if s.opened_at.is_some() => ui.first_image(),
+        _ => if let Some(st) = crate::crystal::stage(s) {
             if ui.mode != Mode::Connecting || !ui.console_page().playing || ui.console_page().console != id { ui.joining_console(&id) }
             ui.stage(st);
         },
@@ -579,6 +577,9 @@ mod tests {
             assert_eq!(t.c.ui.mode, Mode::Session);
             assert!(!shown(&t.app, t.app.session()), "l'image a l'écran");
             t.app.ps.resting = true;
+            t.app.session_by_mut(id).unwrap().phase = Phase::Ending;
+            t.run(100.0);
+            assert!(shown(&t.app, t.app.session()) && t.c.ui.mode == Mode::Console, "la fin se voit tout de suite");
             t.app.ps_ended(id, PsEnd::Stopped);
             t.run(900.0);
             assert!(t.text().contains("Partie terminée") && t.text().contains("La console se met en veille."), "{}", t.text());

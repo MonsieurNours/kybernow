@@ -26,6 +26,9 @@ pub fn picture_name(id: &str) -> String {
     format!("vue:{id}")
 }
 
+/// La première image de la session, pour la plongée.
+const FIRST: &str = "vue:premiere";
+
 pub struct Crystal {
     pub ui: Ui,
     /// La session que cette fenêtre montre ou montrait.
@@ -52,7 +55,7 @@ pub struct Crystal {
 pub fn owns(app: &App, session: Option<&SessionUi>) -> bool {
     match session {
         Some(s) if s.console.is_some() => crate::crystal_ps::owns(s),
-        Some(s) => (matches!(s.phase, Phase::Preparing | Phase::Connecting | Phase::StationRestarting | Phase::FirstImages) && s.opened_at.is_none() || matches!(s.phase, Phase::Ended { error: Some(_) })),
+        Some(s) => stage(s).is_some() || matches!(s.phase, Phase::Ending) || matches!(s.phase, Phase::Ended { error: Some(_) }),
         None => app.screen == Screen::Home || crate::crystal_os::page(app).is_some() || crate::crystal_steps::page(app).is_some() || crate::crystal_ps::open(app) || crate::crystal_lend::open(app),
     }
 }
@@ -311,11 +314,13 @@ fn mark(w: &World) -> String {
     format!("{w:?}")
 }
 
-pub fn stage(p: &Phase) -> Option<Stage> {
-    Some(match p {
+/// Où en est la connexion ; plus rien une fois la première image montrée. Le lien établi n'en est pas une.
+pub fn stage(s: &SessionUi) -> Option<Stage> {
+    Some(match &s.phase {
+        _ if s.opened_at.is_some() => return None,
         Phase::Preparing => Stage::Preparing,
-        Phase::Connecting => Stage::Connecting,
-        Phase::FirstImages => Stage::FirstImages,
+        Phase::Connecting | Phase::Reconnecting { .. } => Stage::Connecting,
+        Phase::FirstImages | Phase::Streaming => Stage::FirstImages,
         Phase::StationRestarting => Stage::Restarting,
         _ => return None,
     })
@@ -331,6 +336,7 @@ impl Crystal {
         let at = app.store.selected.as_deref().and_then(|id| w.machines.iter().position(|m| m.id == id)).unwrap_or(0);
         c.ui = Ui::starting_at(place(app.layout), size, w, at);
         c.ui.reduced = app.reduce_motion;
+        c.ui.set_dark(!app.light());
         c.ui.at(now);
         c.ui.dawn();
         c
@@ -356,6 +362,7 @@ impl Crystal {
     pub fn sync(&mut self, app: &App, session: Option<&SessionUi>, now: f64) {
         self.ui.at(now);
         self.ui.reduced = app.reduce_motion;
+        self.ui.set_dark(!app.light());
         self.ui.os = app.is_os();
         // La légende parle de la manette en main ; à la télécommande (CEC), celle des maquettes de la télé.
         self.ui.pad = match app.layout {
@@ -385,7 +392,7 @@ impl Crystal {
             }
         }
         match session {
-            Some(s) if s.console.is_some() => crate::crystal_ps::follow(&mut self.ui, s, &self.ps),
+            Some(s) if s.console.is_some() => crate::crystal_ps::follow(&mut self.ui, app, s, &self.ps),
             Some(s) if s.borrow.is_some() => {
                 self.session = Some(s.id);
                 crate::crystal_lend::follow(&mut self.ui, s, &mut self.lend);
@@ -404,6 +411,11 @@ impl Crystal {
     }
 
     fn follow(&mut self, app: &App, s: &SessionUi) {
+        // Quitter se voit tout de suite : le bloc se referme pendant que l'ordinateur rend ses écrans.
+        if let Phase::Ending = s.phase {
+            if self.session.take_if(|id| *id == s.id).is_some() { self.leave() }
+            return;
+        }
         if let Phase::Ended { error: Some(e) } = &s.phase {
             if self.told.as_ref() != Some(e) || self.session != Some(s.id) {
                 self.told = Some(e.clone());
@@ -414,7 +426,7 @@ impl Crystal {
             return;
         }
         self.told = None;
-        if let Some(st) = stage(&s.phase).filter(|_| s.opened_at.is_none()) {
+        if let Some(st) = stage(s) {
             if self.ui.mode != Mode::Connecting || self.session.is_some_and(|id| id != s.id) {
                 self.ui.connecting_as(&s.host, &s.name);
             }
@@ -422,6 +434,10 @@ impl Crystal {
             self.ui.stage(st);
         } else if matches!(s.phase, Phase::Streaming) {
             self.session = Some(s.id);
+            if self.ui.backdrop.is_none() && self.ui.mode == Mode::Connecting && let Some(p) = &s.first_picture {
+                set_picture(FIRST, Some((**p).clone()));
+                self.ui.backdrop = Some(FIRST.into());
+            }
             self.ui.first_image();
         }
     }
@@ -451,11 +467,15 @@ impl Crystal {
         true
     }
 
+    /// La fin voulue d'une session : le bloc se referme. Une annulation ou un échec : l'accueil, tout de suite.
+    fn leave(&mut self) {
+        if matches!(self.ui.mode, Mode::Session) { self.ui.session_over() } else { self.ui.go_home() }
+    }
+
     fn home(&mut self, app: &App) {
         self.told = None;
         if self.session.take().is_some() {
-            // La fin voulue d'une session : le bloc se referme. Une annulation ou un échec : l'accueil, tout de suite.
-            if matches!(self.ui.mode, Mode::Session) { self.ui.session_over() } else { self.ui.go_home() }
+            self.leave();
         } else if self.ui.mode == Mode::Connecting && !self.asked {
             self.ui.go_home();
         }
@@ -515,6 +535,12 @@ impl Crystal {
     pub fn orders(&mut self, app: &mut App, session: Option<SessionId>) -> Vec<Action> {
         let mut acts = Vec::new();
         for o in std::mem::take(&mut self.ui.orders) {
+            // Se reconnecter pendant que la session d'avant finit : la demande part dès qu'elle est finie.
+            if let Order::Connect { machine, .. } = &o && app.sessions.iter().any(|s| s.host == *machine && matches!(s.phase, Phase::Ending)) {
+                self.asked = true;
+                self.ui.orders.push(o);
+                continue;
+            }
             self.asked |= matches!(o, Order::Connect { .. } | Order::Console(ConsoleAsk::Play { .. }));
             // L'app garde peut-être autre chose que ce que l'écran vient de changer : il le relit.
             if let Some(a) = crate::crystal_ps::obey(&mut self.ui, app, session, &o, &mut self.ps).or_else(|| crate::crystal_lend::obey(&mut self.ui, app, session, &o, &mut self.lend)) {
@@ -820,14 +846,24 @@ pub(crate) mod tests {
         assert_eq!(t.c.ui.mode, Mode::Connecting);
         assert!(owns(&t.app, t.app.session()));
         t.app.session_by_mut(id).unwrap().phase = Phase::Streaming;
+        t.run(1500.0);
+        assert!(t.c.ui.mode == Mode::Connecting && owns(&t.app, t.app.session()), "le lien établi n'est pas encore une image");
+        t.app.session_by_mut(id).unwrap().first_picture = tiny_skia::Pixmap::new(64, 36).map(std::sync::Arc::new);
         t.app.session_by_mut(id).unwrap().opened_at = Some(Instant::now());
         t.run(2500.0);
         // La vidéo prend l'écran quand la couche appareil le dit ; ici, seulement l'état.
         assert_eq!(t.c.ui.mode, Mode::Session);
+        // La fin se voit dès la demande, et ne se rejoue pas quand la session finit ; se reconnecter attend jusque-là.
+        t.app.session_by_mut(id).unwrap().phase = Phase::Ending;
+        t.run(100.0);
+        assert!(t.c.ui.mode == Mode::Ended && owns(&t.app, t.app.session()));
+        assert!(t.choose("[data-a=connecter]").is_empty());
+        t.run(100.0);
+        assert_eq!(t.c.ui.mode, Mode::Connecting);
         t.app.close_session(id);
         t.app.go(Screen::Home);
-        t.run(100.0);
-        assert_eq!(t.c.ui.mode, Mode::Ended);
+        let acts = t.run(100.0);
+        assert!(matches!(&acts[..], [Action::Connect { host, .. }] if host == "a"), "{acts:?}");
     }
 
     #[test]
@@ -1049,6 +1085,7 @@ pub(crate) mod tests {
         t.app.os = Some(crate::app::OsInfo { version: "0.90".into(), ab: true, ..Default::default() });
         t.app.store.hosts.clear();
         t.app.start_setup();
+        t.app.net.kind = crate::app::NetKind::Wifi;
         t.run(900.0);
         assert_eq!(t.c.ui.case_step_now(), Some(Step::Controller));
         t.choose("[data-id=suite]");
@@ -1072,6 +1109,11 @@ pub(crate) mod tests {
         t.choose("[data-id=suite]");
         t.run(900.0);
         assert_eq!(t.c.ui.case_step_now(), Some(Step::Computer));
+        // Le code du compte arrive à côté des ordinateurs.
+        let attempt = t.app.accounts.flow.attempt;
+        t.app.account_code(attempt, Ok(crate::accounts::TvCodeUi { code: "KQ7M-4XPA".into(), relay: "share.kybernow.app".into(), url_complete: "https://share.kybernow.app/tv?code=KQ7M-4XPA".into(), ..Default::default() }));
+        t.run(300.0);
+        assert!(t.text().contains("KQ7M-4XPA") && t.has(".lo-q"));
         t.choose("[data-id=finir]");
         assert!(t.app.store.app.os_setup_done);
         t.app.store.app.welcome.welcome_done();

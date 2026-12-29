@@ -1434,6 +1434,10 @@ pub struct SessionUi {
     /// La première image : l'image seule à partir d'elle ; sans elle, une
     /// fin sur erreur est un échec de la connexion.
     pub opened_at: Option<Instant>,
+    /// La première image, réduite : la plongée s'ouvre dessus quand l'ordinateur n'en a pas encore laissé.
+    pub first_picture: Option<std::sync::Arc<tiny_skia::Pixmap>>,
+    /// La taille des images de l'écran principal : la plongée finit là où la vidéo se pose.
+    pub picture_size: Option<(u32, u32)>,
     /// Écrans pris par la session (multi-écrans), tels que le cœur les a
     /// annoncés : 1 tant qu'il ne l'a pas fait. Le même compte partout : les
     /// statistiques de la barre, la dernière session (docs/link-ui.md,
@@ -1619,6 +1623,8 @@ impl SessionUi {
             started: Instant::now(),
             ending_since: None,
             opened_at: None,
+            first_picture: None,
+            picture_size: None,
             screens: 1,
             expected_screens,
             keep_sound: false,
@@ -2808,11 +2814,16 @@ pub struct App {
     /// Fenêtre plein écran, agrandie (bureau).
     pub fullscreen: bool,
     pub maximized: bool,
-    /// Moins d'animations (`KYBERNOW_REDUCE_MOTION=1`).
+    /// Contraste fort et textes agrandis, demandés par le bureau.
+    pub desk_contrast: bool,
+    pub desk_text: f32,
+    /// Moins d'animations (demandé par le bureau, ou `KYBERNOW_REDUCE_MOTION=1`).
     pub reduce_motion: bool,
     /// Le nom de cet appareil pour Admin (« Steam Deck », nom de la machine).
     pub device_name: String,
     /// KyberNow Link OS : ce que l'app sait de l'OS (`None` ailleurs).
+    /// Le bureau est en thème clair.
+    pub desk_light: bool,
     pub os: Option<OsInfo>,
     pub setup: SetupState,
     /// Rubrique des réglages de l'appareil.
@@ -3110,9 +3121,12 @@ impl App {
             screen_since: Instant::now(),
             fullscreen: false,
             maximized: false,
+            desk_contrast: false,
+            desk_text: 1.0,
             reduce_motion: false,
             device_name: String::new(),
             os: None,
+            desk_light: false,
             setup: SetupState::default(),
             device_section: 0,
             os_update: OsUpdate::default(),
@@ -3207,6 +3221,11 @@ impl App {
                 acts
             }
         }
+    }
+
+    /// Le thème de l'app : celui choisi dans ses réglages, sinon celui du bureau.
+    pub fn light(&self) -> bool {
+        match self.store.app.appearance.as_str() { "light" => true, "dark" => false, _ => self.desk_light }
     }
 
     /// KyberNow Link OS.
@@ -3684,6 +3703,9 @@ impl App {
                 acts.push(Action::Save);
                 // L'ordinateur : ceux du réseau, puis le code à comparer pour celui que l'on choisit.
                 self.setup.step = SetupStep::Computer;
+                self.go(Screen::Setup);
+                acts.extend(self.setup_ask_code());
+                return acts;
             }
             SetupStep::Computer => {
                 return self.finish_setup();
@@ -3693,12 +3715,20 @@ impl App {
         acts
     }
 
+    /// Le code du compte, demandé en arrivant sur la dernière étape ; sans réseau, rien à demander.
+    pub fn setup_ask_code(&mut self) -> Vec<Action> {
+        if self.net.kind == NetKind::Unknown || self.has_accounts() { return Vec::new() }
+        let relay = self.last_relay().unwrap_or_default().to_string();
+        self.accounts.flow = crate::accounts::AccountFlow { attempt: self.accounts.flow.attempt + 1, back_to: Some(Screen::Setup), ..Default::default() };
+        self.account_start(relay, false)
+    }
+
     /// Fin du premier démarrage : l'usage choisi s'applique, l'accueil.
     pub fn finish_setup(&mut self) -> Vec<Action> {
         self.setup.active = false;
         self.store.app.os_setup_done = true;
         self.home_or_welcome();
-        vec![Action::Save, Action::Interface, Action::Os(OsAction::SetupDone), Action::StopPairing]
+        vec![Action::Save, Action::Interface, Action::Os(OsAction::SetupDone), Action::StopPairing, Action::AccountCancel]
     }
 
     /// Fin du lancement animé : l'accueil prend la main (ou, la première fois, l'accueil en trois écrans).
