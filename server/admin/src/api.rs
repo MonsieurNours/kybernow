@@ -1786,6 +1786,7 @@ async fn prepare_for(
         // Si l'arrivant veut la même app que le partant, elle reste ouverte.
         let next = title.as_ref().and_then(|t| t.as_ref().ok()).map(|w| &w.launch).or(launch.as_ref());
         s.launcher.expect_takeover(&device_name, next);
+        let _waits = s.activity.waits();
         let deadline = tokio::time::Instant::now() + TAKEOVER_WAIT;
         loop {
             match s.activity.live_device_id() {
