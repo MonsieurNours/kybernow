@@ -463,6 +463,7 @@ apps/macos/tests/modifiers/run.sh  # modifiers and clicks of the session view, t
 apps/macos/tests/demo-network/run.sh  # a demonstration (`-demo YES`) and the showcase open no connection: every call to the network goes through `RealNetwork` (KyberKit, shared by the Apple apps), and removing any lock must be noticed; with a Debug app as argument, a real console in demonstration does not knock on a port of this Mac, then the app is launched and its sockets counted. Only exception: the test Station of `KN_ESSAI_STATION`
 apps/macos/tests/settings/run.sh  # rules of the computer's settings: rights, lending, updating from afar, close changes, received videos
 apps/macos/tests/journey/run.sh  # first steps: the real flow against simulated computers (codes, refusals, links, computer already there, cancelled account, clicks right after a list change)
+apps/macos/tests/lend/run.sh  # lending: the friend's fingerprint and password, the host's answer, end of the loan, inactivity notice (simulated Stations)
 ```
 
 Sound, clipboard and inputs are tested in the core (`cargo test -p kybernow-core`, [apps/core/README.en.md](../core/README.en.md)).

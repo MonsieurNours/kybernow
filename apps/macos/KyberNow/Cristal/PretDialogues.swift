@@ -13,7 +13,7 @@ struct LendDialog<Content: View>: View {
     @ViewBuilder let content: () -> Content
     @Environment(\.knUnit) private var u
     var body: some View {
-        KNDialog(shown: shown, width: wide ? 560 : 480, insets: EdgeInsets(top: 32, leading: 34, bottom: 28, trailing: 34), cancel: cancel) { content() }
+        KNDialog(shown: shown, width: wide ? 560 : 480, insets: EdgeInsets(top: 32, leading: 34, bottom: 28, trailing: 34), fades: true, cancel: cancel) { content() }
     }
 }
 
@@ -37,14 +37,15 @@ struct LendDialogs: View {
     @ObservedObject var app: AppModel
     @ObservedObject var store: HostStore
     @ObservedObject var journey: JourneyModel
-    init(app: AppModel) { (self.app, store, journey) = (app, app.store, app.journey) }
+    let found: FoundComputers
+    init(app: AppModel, found: FoundComputers) { (self.app, store, journey, self.found) = (app, app.store, app.journey, found) }
 
     var body: some View {
         LendCodeDialog(app: app)
         LendAsked(app: app, store: store)
         BorrowPassword(app: app)
         LendInvited(app: app, journey: journey)
-        LendAccount(app: app, journey: journey)
+        LendAccount(app: app, journey: journey, found: found)
         LendRedeem(app: app, journey: journey)
     }
 }
@@ -110,7 +111,7 @@ private struct LendCodePage: View {
                 .fixedSize().padding(.top, 22 * u)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let link = model.linkToCopy { SessionQR(link: link).frame(width: 152 * u, height: 152 * u) }
+            if let link = model.linkToCopy { SessionQR(link: link, framed: true).frame(width: 152 * u, height: 152 * u) }
         }
         .padding(.top, 20 * u)
         LendAllowed(apps: app.lendApps).padding(.top, 18 * u)
@@ -173,6 +174,7 @@ private struct LendAsked: View {
     @State private var last: Asked?
     @State private var seen: Set<String> = []
     @State private var busy = false
+    @State private var gate = ListGate()
 
     private struct Asked: Equatable { var host: Host, request: LendRequest }
 
@@ -189,10 +191,13 @@ private struct LendAsked: View {
         LendDialog(shown: now != nil, cancel: { if let r = now?.request { seen.insert(r.id) } }) {
             if let a {
                 LendAskWords(request: a.request)
-                LendAskActions(request: a.request, keys: true) { yes in if let yes { answer(a, yes) } else { seen.insert(a.request.id) } }.disabled(busy)
+                LendAskActions(request: a.request, keys: true) { yes in gate.run { if let yes { answer(a, yes) } else { seen.insert(a.request.id) } } }.disabled(busy)
             }
         }
-        .onChange(of: now) { _, n in if let n { last = n } }
+        .onChange(of: now, initial: true) { _, n in
+            gate.show([n?.request.id ?? ""])
+            if let n { last = n }
+        }
     }
 
     private func answer(_ a: Asked, _ yes: Bool) {
@@ -279,7 +284,9 @@ private struct LendInvited: View {
                 DialogTitle((i.name ?? app.borrowed.existing(for: i)?.hostName).map { lend("isLendingYouTheirComputer", ["h": $0]) } ?? lend("withAFriendAccount"))
                 DialogWords(lend("itsAddedToYourHome", ["identifiant": i.login]))
                 HStack(spacing: 10 * u) {
-                    KNButton(lend("add"), kind: .primary, size: .large) { let c = app.borrowed.keep(i); journey.lent = nil; journey.borrowed(c) }.keyboardShortcut(.defaultAction)
+                    KNButton(lend("add"), kind: .primary, size: .large) { 
+                        do { let c = try app.borrowed.keep(i); journey.lent = nil; journey.borrowed(c) } catch { journey.lent = nil; app.show(BorrowTrust.changed(app.borrowed.existing(for: i)?.hostName ?? i.host), warning: true) }
+                    }.keyboardShortcut(.defaultAction)
                     KNButton(lend("cancel"), kind: .bare, size: .large) { journey.lent = nil }.keyboardShortcut(.cancelAction)
                 }
                 .fixedSize().padding(.top, 22 * u).knItem()
@@ -289,54 +296,139 @@ private struct LendInvited: View {
     }
 }
 
-/// « Avec un compte d'ami » : l'adresse, l'identifiant et le mot de passe.
+/// « Avec un compte d'ami » : son ordinateur (trouvé sur ce réseau, ou son
+/// adresse), l'identifiant et le mot de passe. Sans empreinte annoncée, elle se
+/// compare avant que le mot de passe parte.
 private struct LendAccount: View {
     @ObservedObject var app: AppModel
     @ObservedObject var journey: JourneyModel
+    @ObservedObject var found: FoundComputers
+    @State private var picked: FoundComputers.Item?
     @State private var address = ""
     @State private var login = ""
     @State private var password = ""
     @State private var error: String?
     @State private var busy = false
+    /// L'empreinte à comparer, et l'invitation qui la prendra.
+    @State private var compare: LendInvite?
+    @State private var gate = ListGate()
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
+
+    private var near: [FoundComputers.Item] { Available.everything ? [] : Array(found.all.prefix(4)) }
+
     var body: some View {
         LendDialog(shown: journey.lentAccount, wide: true, cancel: close) {
-            DialogTitle(lend("withAFriendAccount"))
-            DialogWords(lend("onTheSameNetworkAs", ["h": Available.everything ? "Camille" : String(localized: "votre ami")]))
-            VStack(alignment: .leading, spacing: 14 * u) {
-                LendField(lend("addressOfTheComputer"), text: $address, prompt: "192.168.1.24:9443", mono: true, starts: true) { add() }
-                HStack(alignment: .top, spacing: 14 * u) {
-                    LendField(lend("username"), text: $login) { add() }.frame(width: 206 * u)
-                    LendField(lend("password"), text: $password, error: error != nil, secret: true) { add() }
-                }
-                if let error { KNText(error, .custom(15, weight: 550), color: kn.bad) }
-                HStack(spacing: 10 * u) {
-                    KNButton(lend("add"), kind: .primary, size: .large, action: add).disabled(address.trimmed.isEmpty || login.trimmed.isEmpty || password.isEmpty || busy).keyboardShortcut(.defaultAction)
-                    KNButton(lend("cancel"), kind: .bare, size: .large, action: close).keyboardShortcut(.cancelAction)
-                }
-                .fixedSize().padding(.top, 4 * u)
-            }
-            .padding(.top, 18 * u).knItem()
+            if let compare { check(compare) } else { form }
+        }
+        .onChange(of: near.map(\.id), initial: true) { _, ids in
+            gate.show(ids)
+            if let p = picked, !ids.contains(p.id) { picked = nil }
         }
         .onChange(of: journey.lentAccount, initial: true) { _, on in
             guard on else { return }
-            (address, login, password, error, busy) = ("", "", "", nil, false)
+            (picked, address, login, password, error, busy, compare) = (nil, "", "", "", nil, false, nil)
             #if DEBUG
             if Available.everything { (address, login, password) = ("192.168.1.24:8080", "sam", "meridien") }
             #endif
         }
     }
+
+    @ViewBuilder private var form: some View {
+        DialogTitle(lend("withAFriendAccount"))
+        DialogWords(lend("onTheSameNetworkAs", ["h": Available.everything ? "Camille" : String(localized: "votre ami")]))
+        VStack(alignment: .leading, spacing: 14 * u) {
+            if !near.isEmpty {
+                VStack(spacing: 6 * u) { ForEach(near) { n in LendNear(name: n.name, on: picked?.id == n.id) { gate.run { picked = picked?.id == n.id ? nil : n; address = ""; error = nil } } } }
+                    .accessibilityElement(children: .contain).accessibilityLabel(Text(verbatim: Ecran.link("start.add.onThisNetwork")))
+            }
+            if picked == nil { LendField(lend("addressOfTheComputer"), text: $address, prompt: "192.168.1.24:9443", mono: true, starts: near.isEmpty) { add() } }
+            HStack(alignment: .top, spacing: 14 * u) {
+                LendField(lend("username"), text: $login) { add() }.frame(width: 206 * u)
+                LendField(lend("password"), text: $password, error: error != nil, secret: true) { add() }
+            }
+            if let error { KNText(error, .custom(15, weight: 550), color: kn.bad) }
+            HStack(spacing: 10 * u) {
+                KNButton(lend("add"), kind: .primary, size: .large, action: add).disabled(picked == nil && address.trimmed.isEmpty || login.trimmed.isEmpty || password.isEmpty || busy).keyboardShortcut(.defaultAction)
+                KNButton(lend("cancel"), kind: .bare, size: .large, action: close).keyboardShortcut(.cancelAction)
+            }
+            .fixedSize().padding(.top, 4 * u)
+        }
+        .padding(.top, 18 * u).knItem()
+    }
+
+    /// La forme de « Est-ce bien {nom} ? », dans la fenêtre. Rien n'est parti encore.
+    @ViewBuilder private func check(_ i: LendInvite) -> some View {
+        DialogTitle(Ecran.link("start.checkComputer.isThisReally", ["n": i.host]))
+        DialogWords(Ecran.link("start.checkComputer.lookAtAdminOnThe"))
+        VStack(alignment: .leading, spacing: 10 * u) {
+            FingerprintGroups(fingerprint: i.fingerprint)
+            KNText(PairText.compare, .body(15), color: kn.muted)
+        }
+        .padding(.top, 20 * u).knItem()
+        HStack(spacing: 10 * u) {
+            KNButton(Ecran.link("start.checkComputer.theyMatch"), kind: .primary, size: .large) { compare = nil; send(i) }
+            KNButton(Ecran.link("start.checkComputer.theyreDifferent"), size: .large) { close(); app.show(Ecran.link("start.wrongComputer.thisIsntTheComputerYou"), warning: true) }
+        }
+        .fixedSize().padding(.top, 22 * u).knItem()
+    }
+
     private func close() { journey.lentAccount = false }
+
     private func add() {
-        guard !busy else { return }
-        guard let (host, port) = CoreAddress.parse(address.trimmed, defaultPort: Int(Host.adminPort)) else { return error = Ecran.link("start.address.nothingAnswersAtThisAddress") }
+        guard !busy, !login.trimmed.isEmpty, !password.isEmpty else { return }
+        let nothing = Ecran.link("start.address.nothingAnswersAtThisAddress")
+        if let p = picked, p.candidate.expected != nil { return send(LendInvite(host: p.candidate.address, port: p.candidate.port, fingerprint: p.candidate.expected, login: login.trimmed)) }
+        guard let (host, port) = picked.map({ ($0.candidate.address, Int($0.candidate.port)) }) ?? CoreAddress.parse(address.trimmed, defaultPort: Int(Host.adminPort)) else { return error = nothing }
+        let invite = LendInvite(host: host, port: UInt16(clamping: port), fingerprint: nil, login: login.trimmed)
+        // Déjà connu : son empreinte aussi.
+        if let known = app.borrowed.existing(for: invite)?.invite.fingerprint { return send(invite.with(fingerprint: known)) }
         (busy, error) = (true, nil)
-        let invite = LendInvite(host: host, port: UInt16(clamping: port), fingerprint: nil, login: login.trimmed), password = password
+        Task {
+            let seen = await BorrowedStore.probe(invite.host, invite.port)
+            busy = false
+            guard journey.lentAccount else { return }
+            if let seen { compare = invite.with(fingerprint: seen) } else { error = nothing }
+        }
+    }
+
+    private func send(_ invite: LendInvite) {
+        (busy, error) = (true, nil)
+        let password = password
         Task {
             defer { busy = false }
-            do { let c = try await app.borrowed.add(invite: invite, password: password, remember: true); close(); journey.borrowed(c) } catch { self.error = BorrowFlow.text(error) }
+            do { let c = try await app.borrowed.add(invite: invite, password: password, remember: true); close(); journey.borrowed(c) } catch LendError.certificateChanged {
+                self.error = BorrowTrust.changed(app.borrowed.existing(for: invite)?.hostName ?? invite.host)
+            } catch { self.error = BorrowFlow.text(error) }
         }
+    }
+}
+
+/// Un ordinateur trouvé, à choisir.
+private struct LendNear: View {
+    let name: String
+    let on: Bool
+    let action: () -> Void
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+    var body: some View {
+        KNPressable(action: action, radius: 8 * u) { s in
+            HStack(spacing: 12 * u) {
+                KNMiniBlock(side: 30 * u, alive: on)
+                KNText(name, .body(16, weight: 600), maxLines: 1).frame(maxWidth: .infinity, alignment: .leading)
+                if on { KNIcon(.ok, side: 16 * u, color: kn.accent) }
+            }
+            .padding(.horizontal, 12 * u).frame(maxWidth: .infinity, minHeight: 46 * u)
+            .background { let r = RoundedRectangle(cornerRadius: 8 * u, style: .circular); r.fill(s.hover ? kn.relief : kn.surface.opacity(0.62)).overlay { r.strokeBorder(on ? kn.accent : kn.line, lineWidth: on ? 1.5 : 1) } }
+        }
+        .accessibilityLabel(Text(verbatim: name)).accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Un lien donne une autre empreinte que celle qu'on connaît : on garde la nôtre.
+enum BorrowTrust {
+    static func changed(_ host: String) -> String {
+        String(localized: "Ce lien ne vient pas de l'ordinateur que vous connaissez chez \(host). Si \(host) a réinstallé KyberNow Station, retirez cet ordinateur, puis ajoutez-le de nouveau.")
     }
 }
 

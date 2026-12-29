@@ -344,7 +344,9 @@ extension AppModel {
             var shownInWindow = false
             if case .failed = session.phase { shownInWindow = true }
             let others = !shownInWindow && sessions.live.contains { $0 !== session }
-            if session.isVisitor {
+            if let idle = session.idleEnded {
+                notifier.shareEnded(idle.text, session: session.host.id, evenInForeground: others)
+            } else if session.isVisitor {
                 // Un invité : la raison du partage (« {hôte} a arrêté le partage. »), sans bouton :
                 // jamais « Reprendre la main ». Quand elle reste dans la fenêtre, app au second plan seulement.
                 // Un ami : la fin du prêt (« {hôte} a repris l'ordinateur. »), de même.

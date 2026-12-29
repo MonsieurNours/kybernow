@@ -52,13 +52,15 @@ struct LendAskActions: View {
 /// La carte de l'hôte, en session.
 struct LendAskCard: View {
     let request: LendRequest
+    /// La réponse est partie.
+    var busy = false
     let answer: (Bool?) -> Void
 
     var body: some View {
         let r = RoundedRectangle(cornerRadius: 16, style: .circular)
         VStack(alignment: .leading, spacing: 0) {
             LendAskWords(request: request, heading: 25)
-            LendAskActions(request: request, answer: answer)
+            LendAskActions(request: request, answer: answer).disabled(busy)
         }
         .padding(EdgeInsets(top: 24, leading: 26, bottom: 22, trailing: 26))
         .frame(width: 430, alignment: .leading)
@@ -110,7 +112,8 @@ struct LendLeaving: View {
             .animation(reduce ? nil : .easeInOut(duration: 0.5), value: big)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: title("2 min") + ". " + lend("saveYourGame")))
+        .accessibilityLabel(Text(verbatim: title(LinkFormat.countdown(max(0, notice.at.timeIntervalSinceNow).rounded(.up))) + ". " + lend("saveYourGame")))
+        .accessibilityAddTraits(.updatesFrequently)
     }
 }
 
@@ -118,6 +121,8 @@ struct LendLeaving: View {
 struct SessionLend: View {
     @ObservedObject var session: SessionController
     @ObservedObject var model: LendHostModel
+    /// La carte arrive pendant qu'on joue : ses boutons attendent une demi-seconde.
+    @State private var gate = ListGate()
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
@@ -125,7 +130,7 @@ struct SessionLend: View {
         ZStack(alignment: .topTrailing) {
             Color.clear
             if let asked {
-                LendAskCard(request: asked) { session.answerLend(asked, $0) }
+                LendAskCard(request: asked, busy: session.lendAnswering) { yes in gate.run { session.answerLend(asked, yes) } }
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { session.lendAskedRect = $0 }
                     .padding(.top, session.barVisible && session.barAnchor == nil ? 72 : 24).padding(.trailing, 24)
                     .transition(.opacity)
@@ -135,6 +140,7 @@ struct SessionLend: View {
             }
         }
         .animation(reduce ? nil : .easeOut(duration: 0.25), value: asked?.id)
+        .onChange(of: asked?.id, initial: true) { _, id in gate.show([id ?? ""]) }
         .ignoresSafeArea()
     }
 }

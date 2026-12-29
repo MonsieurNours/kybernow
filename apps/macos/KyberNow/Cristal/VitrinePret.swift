@@ -45,7 +45,7 @@ enum VitrinePret {
             case "arrivee": lent(.preparing)
             case "lanceur": lent(.lent)
             case "preavis": lent(.ending, notice: at)
-            case "fin": app.lendBack = (main, nil)
+            case "fin": app.lendBack = main
             case "coupure": lent(.lent, connected: false); store.lendGone[main] = Date().addingTimeInterval(-0.4)
             case "hors": store.setDemoStatus(HostStatus(online: false, info: nil), for: main)
             default: break
