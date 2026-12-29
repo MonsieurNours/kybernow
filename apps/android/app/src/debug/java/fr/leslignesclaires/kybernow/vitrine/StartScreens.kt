@@ -78,13 +78,12 @@ internal fun startScreens() = with(VitrineScreens) {
         val code = TvCode(RELAY, "KQ7M-4XPA", "$RELAY/tv", "https://$RELAY/tv?code=KQ7M4XPA", 5, "{}")
 
         // Bienvenue
-        val seen = @Composable { listOf(Announced("salon", found(), "192.168.1.31", 8080, "sha256:7f3a")) }
-        for (i in 0..2) page("bienvenue", "b${i + 1}", when (i) { 0 -> Lights(1.0, "main", 1.0, open = 0.105); 1 -> NONE.copy(place = if (phone || tv) null else JourneyBlock.Small); else -> NONE.copy(place = if (phone) null else JourneyBlock.Large) }) { d -> WelcomePages(null, WelcomeUi(i, seen(), RELAY, texts().link("start.welcomeScreen3.wwwKybernowAppEnDownload"), if (tv) CodeStep.Showing(code, 9) else null), WelcomeActions()) }
+        val seen = @Composable { emptyList<Announced>() }
+        for (i in 0..2) page("bienvenue", "b${i + 1}", when (i) { 0 -> Lights(1.0, "main", 1.0, open = 0.105); 1 -> if (phone || tv) NONE.copy(place = null) else Lights(1.0, "main", 0.0, place = JourneyBlock.Small); else -> NONE.copy(place = if (phone) null else JourneyBlock.Large) }) { d -> WelcomePages(null, WelcomeUi(i, seen(), RELAY, texts().link("start.welcomeScreen3.wwwKybernowAppEnDownload"), if (tv) CodeStep.Showing(code, 9) else null), WelcomeActions()) }
 
         // Ajouter
         page("ajouter", "a1", small) { d ->
-            val here = texts().link("start.add.onThisNetwork")
-            AddListPage(null, listOf(Seen("salon", found(), if (phone) here else "Windows 11 · $here", false), Seen("main", d.name("main"), "Windows 11 Pro", true)), {}, AddWays(if (tv) null else ({}), {}, {}, {}, {}, {}), {})
+            AddListPage(null, emptyList(), {}, AddWays(if (tv) null else ({}), {}, {}, {}, {}, {}), {})
         }
         page("ajouter", "a2", NONE.copy(beam = 0.35)) { d -> ComparePage(null, found(), "482913", {}, {}, {}) }
         page("ajouter", "a3", NONE) { d -> val t = texts(); DeclinedPage(null, t.link("start.compareCode.theRequestWasDeclinedOn", "n" to found()), t.link("start.compareCode.ifThatWasAMistake"), {}, {}, {}) }

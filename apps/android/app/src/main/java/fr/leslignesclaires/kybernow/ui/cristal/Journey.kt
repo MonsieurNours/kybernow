@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -71,6 +72,9 @@ private fun tabletSide(width: Double) = ((width - 1280) / 2).coerceAtLeast(0.0)
 
 /** Le clavier est ouvert, et le bloc s'est effacé : la page prend sa place. */
 val LocalTyping = staticCompositionLocalOf { false }
+
+/** Un titre qui dépasse d'un rien, arrondis compris, ne passe pas à la ligne pour autant. */
+private val roomy = Modifier.layout { m, c -> val q = m.measure(c.copy(maxWidth = c.maxWidth + 4.dp.roundToPx())); layout(q.width.coerceAtMost(c.maxWidth), q.height) { q.place(0, 0) } }
 
 /** Un bouton d'une page. */
 @Immutable data class JourneyAct(val title: String, val kind: Kind = Kind.Outline, val icon: String? = null, val enabled: Boolean = true, val go: () -> Unit)
@@ -119,7 +123,7 @@ fun Journey(
                 KText(who.name, KnStyle.body(s, 600))
             }
             val size = titleSize ?: when (form) { Form.Phone -> if (big) 34f else 29f; Form.PhoneLand -> 28f; Form.Tablet, Form.TabletPortrait -> if (big) 54f else 44f; Form.Tv -> if (big) 92f else 72f }
-            KText(title, KnStyle.title(size, if (phone) 1.08f else 1.04f, if (tv) -0.03f else -0.028f), Modifier.offset(x = if (phone) 0.dp else (-size * 0.03f).dp), wrap = wrapTitle, title = true)
+            KText(title, KnStyle.title(size, if (phone) 1.08f else 1.04f, if (tv) -0.03f else -0.028f), Modifier.offset(x = if (phone) 0.dp else (-size * 0.03f).dp).then(if (tv) roomy else Modifier), wrap = wrapTitle, title = true)
             if (lead.isNotEmpty()) {
                 val s = when (form) { Form.Phone -> if (big) 17f else 16f; Form.PhoneLand -> 15.5f; Form.Tablet, Form.TabletPortrait -> if (big) 20f else 17.5f; Form.Tv -> 31f }
                 val space = when (form) { Form.Phone -> 10.dp; Form.PhoneLand -> 8.dp; Form.Tv -> 22.dp; else -> 14.dp }
