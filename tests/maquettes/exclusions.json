@@ -314,8 +314,8 @@
   {"apps": ["salon", "lg"], "ecrans": "console.tele", "rect": [984, 518, 416, 86], "raison": "le même décor flou, vu à travers deux boutons translucides ; leurs textes et leurs bords se comparent à l'ordinateur (console.accueil)"},
   {"apps": ["salon", "lg"], "ecrans": "console.tele", "rect": [1384, 920, 34, 72], "raison": "petite stèle : la même image au même endroit, réduite autrement que par Chrome, à deux niveaux près sur 255"},
   {"apps": ["salon", "lg"], "ecrans": "console.telerecevoir", "rect": [1230, 560, 392, 46], "raison": "espace fine avant « : » ou dans les guillemets (docs/i18n.md) au lieu d'une espace pleine"},
-  {"apps": ["linux"], "ecrans": "ajouter.ordi.a6", "rect": [974, 440, 216, 34], "raison": "vignette « Dans Admin » : la maquette y recopie l'empreinte de l'appareil, les deux côtés seraient toujours identiques ; l'app y met des points"},
-  {"apps": ["linux"], "ecrans": "ajouter.ordi.a6", "rect": [560, 460, 260, 30], "raison": "« Comparez avec ce qu'affiche Admin » : ajouté dans toutes les apps, ne décale rien"},
+  {"apps": ["linux"], "ecrans": "ajouter.ordi.a6", "rect": [974, 440, 216, 58], "raison": "vignette « Dans Admin » : la maquette y recopie l'empreinte de l'appareil, les deux côtés seraient toujours identiques ; l'app y met des points"},
+  {"apps": ["linux"], "ecrans": "ajouter.ordi.a6", "rect": [560, 460, 260, 52], "raison": "« Comparez avec ce qu'affiche Admin » : ajouté dans toutes les apps, ne décale rien"},
   {"apps": ["salon", "lg"], "ecrans": "ajouter.tele.a6", "rect": [866, 704, 420, 52], "raison": "vignette « Dans Admin » : la maquette y recopie l'empreinte de l'appareil, les deux côtés seraient toujours identiques ; l'app y met des points"}
  ]
 }
