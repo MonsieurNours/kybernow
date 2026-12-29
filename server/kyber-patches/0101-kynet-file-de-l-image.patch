@@ -1,3 +1,80 @@
+diff --git a/kymux-types/src/av.rs b/kymux-types/src/av.rs
+--- a/kymux-types/src/av.rs
++++ b/kymux-types/src/av.rs
+@@ -22,7 +22,7 @@
+ 
+ use byteorder::{BigEndian, ByteOrder};
+ use bytes::{Bytes, BytesMut};
+-use std::io::{ErrorKind, Result};
++use std::io::{Error, ErrorKind, Result};
+ use tokio::io::{AsyncReadExt, AsyncWriteExt};
+ 
+ #[derive(Debug, Clone)]
+@@ -197,6 +197,11 @@
+     }
+ }
+ 
++/// KyberNow (0101): the largest packet read. The size announced was allocated
++/// as is, up to 4 GiB. An uncompressed 8K image in 4:4:4 is about 100 MB; no
++/// encoded one comes near this.
++const MAX_PAYLOAD: u32 = 128 << 20;
++
+ impl super::Serializable for AVPacket {
+     async fn write(&self, writer: &mut (dyn KyAsyncWrite + Unpin)) -> Result<()> {
+         match self {
+@@ -228,9 +233,19 @@
+             }
+         }
+ 
++        // KyberNow (0101): what the other side writes never stops the program.
++        if header[..8] == [0; 8] {
++            return Err(Error::new(ErrorKind::InvalidData, "hole packet of no sample"));
++        }
+         let header = AVPacketHeader::deserialize(&header);
+         let packet = match header {
+             AVPacketHeader::Media(header) => {
++                if header.size > MAX_PAYLOAD {
++                    return Err(Error::new(
++                        ErrorKind::InvalidData,
++                        format!("packet of {} bytes, {MAX_PAYLOAD} at most", header.size),
++                    ));
++                }
+                 let mut buf = BytesMut::zeroed(header.size as usize);
+ 
+                 reader.read_exact(&mut buf).await?;
+@@ -249,3 +264,32 @@
+ }
+ 
+ impl super::AutoFramedSerializable for AVPacket {}
++
++#[cfg(all(test, not(target_family = "wasm")))]
++mod tests {
++    use super::*;
++    use crate::Serializable;
++
++    async fn read(bytes: &[u8]) -> Result<Option<AVPacket>> {
++        AVPacket::read(&mut &bytes[..]).await
++    }
++
++    #[tokio::test]
++    async fn what_is_read_never_stops_the_program() {
++        let media = |size| MediaPacketHeader { is_config: false, is_key: true, pts: 7, size }.serialize();
++        let mut packet = media(3).to_vec();
++        packet.extend(b"abc");
++        assert!(matches!(read(&packet).await, Ok(Some(AVPacket::Media(p))) if &p.payload[..] == b"abc"));
++        // 4 GiB announced: refused before any is allocated.
++        for size in [MAX_PAYLOAD + 1, u32::MAX] {
++            assert_eq!(read(&media(size)).await.unwrap_err().kind(), ErrorKind::InvalidData);
++        }
++        // A hole of no sample was an assertion.
++        assert_eq!(read(&[0; 12]).await.unwrap_err().kind(), ErrorKind::InvalidData);
++        let hole = HolePacketHeader { missing_audio_samples: 480 }.serialize();
++        assert!(matches!(read(&hole).await, Ok(Some(AVPacket::Hole(_)))));
++        // Cut in the middle of a packet, and between two.
++        assert_eq!(read(&packet[..14]).await.unwrap_err().kind(), ErrorKind::UnexpectedEof);
++        assert!(matches!(read(&[]).await, Ok(None)));
++    }
++}
 diff --git a/kynet/src/lib.rs b/kynet/src/lib.rs
 --- a/kynet/src/lib.rs
 +++ b/kynet/src/lib.rs
@@ -2442,7 +2519,7 @@ diff --git a/kyproto/src/feedback/loopback.rs b/kyproto/src/feedback/loopback.rs
  /// One side of the in-memory connection. Datagrams this side sends are
  /// dropped when `drop(n)` says so (n: their rank, from 0).
  #[derive(Debug)]
-@@ -292,4 +295,76 @@
+@@ -292,4 +295,116 @@
      }
      let media_n = counter.await.unwrap();
      assert!(media_n < 201 && media_n >= 186, "{media_n}");
@@ -2470,7 +2547,7 @@ diff --git a/kyproto/src/feedback/loopback.rs b/kyproto/src/feedback/loopback.rs
 +    let pts = packet.header.pts;
 +    assert!(packet.payload.iter().all(|&b| b == (pts % 251) as u8), "frame {pts} damaged");
 +    Some(pts)
- }
++}
 +
 +#[tokio::test]
 +async fn a_stream_that_is_not_read_skips_whole_frames() {
@@ -2499,7 +2576,7 @@ diff --git a/kyproto/src/feedback/loopback.rs b/kyproto/src/feedback/loopback.rs
 +    assert!((12..40).contains(&got.len()), "{got:?}");
 +    assert!(got.windows(2).all(|w| w[0] < w[1]), "in order: {got:?}");
 +    assert!(got.contains(&last_key), "the repair is not skipped: {last_key} in {got:?}");
-+}
+ }
 +
 +#[tokio::test]
 +async fn a_stream_that_stops_ends_after_a_whole_frame() {
@@ -2518,6 +2595,46 @@ diff --git a/kyproto/src/feedback/loopback.rs b/kyproto/src/feedback/loopback.rs
 +        }
 +    }
 +    assert!((6..20).contains(&got.len()), "what had begun, not the rest: {got:?}");
++}
++
++/// KyberNow (0101): groups of pictures, whatever the other side writes.
++#[tokio::test]
++async fn a_group_of_pictures_never_stops_the_program() {
++    use tokio::io::AsyncWriteExt;
++    let (a, b) = pair(0);
++    let raw = a.clone();
++    let (station, viewer) = tokio::join!(Connection::accept(a), Connection::connect(b));
++    let (station, viewer) = (station.unwrap(), viewer.unwrap());
++    let (id, out) = station.register_video_endpoint(VideoProtocol::GopStream).await.unwrap();
++    let inp = viewer.connect_video_endpoint(id, VideoProtocol::GopStream).unwrap();
++    let (out, inp) = tokio::join!(out.ready(), inp.ready());
++    let (mut out, mut inp) = (out.unwrap(), inp.unwrap());
++    let mut next = async || {
++        tokio::time::timeout(Duration::from_secs(2), inp.recv()).await.expect("a packet").unwrap().unwrap()
++    };
++
++    // A keyframe before its headers waits for the next one; so does a hole.
++    out.send(media(1, true, 50)).await.unwrap();
++    out.send(codec(0)).await.unwrap();
++    out.send(media(2, true, 50)).await.unwrap();
++    out.send(AVPacket::Hole(HolePacket { header: HolePacketHeader { missing_audio_samples: 480 } })).await.unwrap();
++    out.send(config()).await.unwrap();
++    out.send(media(3, true, 50)).await.unwrap();
++    out.send(media(4, false, 50)).await.unwrap();
++    assert!(matches!(next().await, AVPacket::Codec(_)));
++    assert!(matches!(next().await, AVPacket::Media(p) if p.header.is_config));
++    assert_eq!((whole(next().await), whole(next().await)), (Some(3), Some(4)));
++
++    // A newer group, written by hand: a hole, then a frame.
++    let mut stream = raw.open_uni().await.unwrap();
++    let mut bytes = id.to_be_bytes().to_vec();
++    bytes.extend([0, 0, 0, 9, 0, 0, 0, 1, 0, 0, 0, 1]);
++    bytes.extend([0, 0, 0, 0, 0, 0, 1, 0xe0, 0, 0, 0, 0]);
++    let AVPacket::Media(frame) = media(5, true, 20) else { unreachable!() };
++    bytes.extend(frame.header.serialize());
++    bytes.extend(&frame.payload[..]);
++    stream.write_all(&bytes).await.unwrap();
++    assert_eq!(whole(next().await), Some(5));
 +}
 diff --git a/kyproto/src/protocol/mod.rs b/kyproto/src/protocol/mod.rs
 --- a/kyproto/src/protocol/mod.rs
@@ -2547,11 +2664,74 @@ diff --git a/kyproto/src/protocol/driver/av/mod.rs b/kyproto/src/protocol/driver
 +pub(crate) mod video_reliable;
  pub(crate) mod video_unreliable;
  pub(crate) mod video_unreliable_fec;
+diff --git a/kyproto/src/protocol/driver/av/video_gopstream.rs b/kyproto/src/protocol/driver/av/video_gopstream.rs
+--- a/kyproto/src/protocol/driver/av/video_gopstream.rs
++++ b/kyproto/src/protocol/driver/av/video_gopstream.rs
+@@ -140,7 +140,16 @@
+                     self.config_gen += 1;
+                     self.config_packet = Some(packet);
+                 } else {
+-                    if packet.header.is_key {
++                    // KyberNow (0101): a keyframe before its headers cannot be
++                    // read; it waits for the next one.
++                    let headers = self.codec_packet.as_ref().zip(self.config_packet.as_ref());
++                    if packet.header.is_key && headers.is_none() {
++                        warn!("Keyframe before its headers: not sent");
++                        return Ok(());
++                    }
++                    if packet.header.is_key
++                        && let Some((codec_packet, config_packet)) = headers
++                    {
+                         // Start a new stream
+                         let mut new_stream = self
+                             .ky_channel
+@@ -162,9 +171,6 @@
+ 
+                         self.gop_id += 1;
+ 
+-                        let codec_packet = &self.codec_packet.as_ref().unwrap();
+-                        let config_packet = &self.config_packet.as_ref().unwrap();
+-
+                         buf.extend_from_slice(&codec_packet.header.serialize());
+                         buf.extend_from_slice(&config_packet.header.serialize());
+                         buf.extend_from_slice(&config_packet.payload);
+@@ -199,7 +205,8 @@
+                     }
+                 }
+             }
+-            AVPacket::Hole(_) => panic!("Unexpected input hole packet"),
++            // KyberNow (0101): only the sound has holes.
++            AVPacket::Hole(_) => {}
+         }
+         Ok(())
+     }
+@@ -373,8 +380,8 @@
+                     }
+                 }
+                 RecvMsg::NewPacket { packet, gop_id } => {
+-                    let gop = self.gop.as_ref().unwrap();
+-                    if gop_id == gop.id {
++                    // KyberNow (0101): only the packets of the current stream.
++                    if let Some(gop) = self.gop.as_ref().filter(|gop| gop.id == gop_id) {
+                         match packet {
+                             AVPacket::Codec(_) => {
+                                 if gop.codec_gen == self.last_codec_gen {
+@@ -394,7 +401,9 @@
+                                     self.last_config_gen = gop.config_gen;
+                                 }
+                             }
+-                            AVPacket::Hole(_) => panic!("Unexpected input hole packet"),
++                            // KyberNow (0101): the other side may write
++                            // anything; a picture has no hole.
++                            AVPacket::Hole(_) => continue,
+                         }
+ 
+                         return Ok(Some(packet));
 diff --git a/kyproto/src/protocol/driver/av/video_reliable.rs b/kyproto/src/protocol/driver/av/video_reliable.rs
 new file mode 100644
 --- /dev/null
 +++ b/kyproto/src/protocol/driver/av/video_reliable.rs
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,88 @@
 +// Project Kyber: video_reliable.rs
 +// Copyright © 2022-2026 Kyber SAS
 +// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
@@ -2634,7 +2814,8 @@ new file mode 100644
 +                let info = FrameInfo { endpoint, seq: 0, pts: packet.header.pts, is_key, needs };
 +                self.picture.send(info, marked, packet.payload.len(), || media(&packet)).await
 +            }
-+            AVPacket::Hole(_) => panic!("Unexpected input hole packet"),
++            // Only the sound has holes.
++            AVPacket::Hole(_) => Ok(()),
 +        };
 +        sent.map_err(ProtocolError)
 +    }
