@@ -90,6 +90,6 @@ Admin's feed says so: “Session of {device} closed after 30 min without activit
 
 - **Windows app**: `ui/desk.rs` (`ask_idle`), `session/desk.svelte.ts` (`idling`). The question sits on the session being watched, keyboard and controllers left to the computer; behind another app, a notification and the flashing taskbar button.
 
-**Where the apps stand**: the web client and the Windows app show the notice. The others have everything they need and will show it with their new session screen; until then they say nothing and their session is never closed.
+**Where the apps stand**: the web client, the Mac app and the Windows app show the notice. The others have everything they need and will show it with their new session screen; until then they say nothing and their session is never closed.
 
 Tests: simulated clocks in `idle.rs` (Station), `idle_tests.rs` (through the real routes), `presence.rs` and `session.rs` (core), `presence.test.ts` and `idle.test.ts` (web client). To do on real devices: [ROADMAP.en.md](../ROADMAP.en.md).

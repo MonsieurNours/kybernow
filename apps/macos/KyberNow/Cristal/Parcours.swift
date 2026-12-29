@@ -106,7 +106,9 @@ struct JourneyView: View {
                     .disabled(model.username.isEmpty || model.password.isEmpty || model.busy).keyboardShortcut(.defaultAction)
             }
         case .added:
-            JourneyHead(t("added.hasBeenAdded", ["n": model.name]), t("added.hereIsItsLatestPicture"))
+            // Sans image à montrer (Station qui n'en donne pas), la seconde phrase seule.
+            let both = t("added.hereIsItsLatestPicture"), seen = Available.everything || model.added.map { app.store.imagery.cgImage($0) != nil } == true
+            JourneyHead(t("added.hasBeenAdded", ["n": model.name]), seen ? both : both.range(of: ". ").map { String(both[$0.upperBound...]) } ?? both)
             JourneyActions {
                 KNButton(t("common.connect"), kind: .primary, size: .large) { model.connectAdded() }.disabled(app.sessions.isFull).keyboardShortcut(.defaultAction)
                 KNButton(t("common.backToHome"), size: .large) { model.close() }
@@ -125,8 +127,6 @@ struct JourneyView: View {
             JourneyActions { KNButton(t("common.cancel"), size: .large) { model.back() }.keyboardShortcut(.cancelAction) }
         case .joinDeclined: again(t("joinRefused.yourRequestWasDeclined"), t("joinRefused.checkWithThePersonSharing"))
         case .joinSilent: again(t("joinNoAnswer.nobodyAnswered"), t("joinNoAnswer.thePersonSharingDidntSee"))
-        case .invitation: if let invite = model.invite { InvitationPage(invite: invite, app: app) }
-        case .friend: FriendPage(app: app, invite: model.lent) { model.borrowed($0) }
         case .signingIn:
             JourneyHead(t("account.signingIn"), t("account.finishOnTheAccountPage"))
             JourneyWait(t("account.kybernowAccount", ["r": model.signingInTo])).padding(.top, 24 * u)
@@ -211,7 +211,7 @@ private struct ComputerList: View {
         }
         HStack(spacing: 26 * u) {
             JourneyLink(t("add.addAPlaystationConsole")) { gate.run { model.close(); app.addConsole() } }
-            JourneyLink(LendText.withFriendAccount) { gate.run { model.borrow(nil) } }
+            JourneyLink(lend("withAFriendAccount")) { gate.run { model.borrow(nil) } }
         }
         .padding(.top, 18 * u)
         .task { try? await Task.sleep(for: .seconds(6)); late = true }
@@ -405,75 +405,6 @@ private struct CodeEntry: View {
     }
 }
 
-/// Le mot de passe d'une invitation (jamais dessinée : la forme de « Votre accès »).
-private struct InvitationPage: View {
-    @ObservedObject var invite: InviteAddModel
-    let app: AppModel
-    @Environment(\.knUnit) private var u
-    var body: some View {
-        JourneyHead(invite.title, InviteText.help)
-        VStack(alignment: .leading, spacing: 0) {
-            JourneyField(InviteText.password, text: $invite.password, prompt: InviteText.placeholder, error: invite.failure, mono: true, secret: true, starts: true) { invite.add(to: app.store) }.frame(maxWidth: 420 * u)
-            if invite.adding { JourneyWait(InviteText.adding(invite.computer)) }
-        }
-        .padding(.top, 24 * u)
-        .onChange(of: invite.password) { _, _ in invite.passwordChanged() }
-        JourneyActions { KNButton(InviteText.add, kind: .primary, size: .large) { invite.add(to: app.store) }.disabled(!invite.canAdd).keyboardShortcut(.defaultAction) }
-    }
-}
-
-/// L'ordinateur qu'un ami prête, avec son compte d'ami (jamais dessiné : la forme de « Votre accès »).
-private struct FriendPage: View {
-    let app: AppModel
-    let invite: LendInvite?
-    let added: (BorrowedComputer) -> Void
-    @State private var login = ""
-    @State private var password = ""
-    @State private var remember = true
-    @State private var picked: String?
-    @State private var working = false
-    @State private var error: String?
-    @StateObject private var near = FoundComputers()
-    @Environment(\.kn) private var kn
-    @Environment(\.knUnit) private var u
-
-    private var target: LendInvite? {
-        if let invite { return invite.with(login: login.trimmed) }
-        guard let c = near.all.first(where: { $0.id == picked })?.candidate else { return nil }
-        return LendInvite(host: c.address, port: c.port, fingerprint: c.expected, login: login.trimmed)
-    }
-
-    var body: some View {
-        JourneyHead(invite == nil ? LendText.withFriendAccount : LendText.invitationTitle(invite?.name ?? invite.flatMap(app.borrowed.existing)?.hostName), invite?.host)
-        VStack(alignment: .leading, spacing: 18 * u) {
-            if invite == nil {
-                if near.all.isEmpty { JourneyWait(t("add.searchingThisNetwork")) } else {
-                    KNChoice(label: t("add.onThisNetwork"), options: near.all.map { .init(id: $0.id, title: $0.name) }, selection: picked) { picked = $0 }.fixedSize()
-                }
-            }
-            HStack(alignment: .top, spacing: 18 * u) {
-                JourneyField(LendText.username, text: $login, starts: invite == nil)
-                JourneyField(LendText.password, text: $password, error: error, secret: true) { add() }
-            }
-            KNSwitchRow(title: LendText.rememberPassword, on: $remember)
-        }
-        .padding(.top, 24 * u)
-        .onAppear { if let invite { login = invite.login } }
-        .task(id: app.discovery.found.map(\.id)) { await near.resolve(app.discovery.found) }
-        JourneyActions { KNButton(LendText.add, kind: .primary, size: .large, action: add).disabled(target == nil || login.trimmed.isEmpty || password.isEmpty || working).keyboardShortcut(.defaultAction) }
-    }
-
-    private func add() {
-        guard !working, let target, !password.isEmpty else { return }
-        (working, error) = (true, nil)
-        let (password, remember) = (password, remember)
-        Task {
-            defer { working = false }
-            do { added(try await app.borrowed.add(invite: target, password: password, remember: remember)) } catch { self.error = BorrowFlow.text(error) }
-        }
-    }
-}
-
 // MARK: - Compte
 
 private struct ConnectedPage: View {
@@ -634,25 +565,27 @@ struct WelcomePage: View {
 struct KNLogo: View {
     /// Corps du nom, en points de la maquette.
     var size: CGFloat = 25
+    var product = KNMark.Product.link
+    var wedge: Color?
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
         let tag = max(0.26 * size, 9)
         HStack(alignment: .top, spacing: 0.34 * size * u) {
-            KNMark(product: .link, side: 1.042 * size * u).padding(.top, -0.02 * size * u).padding(.leading, -0.02 * size * u)
+            KNMark(product: product, side: 1.042 * size * u).padding(.top, -0.02 * size * u).padding(.leading, -0.02 * size * u)
             VStack(alignment: .trailing, spacing: 0) {
                 HStack(spacing: 0) {
                     KNText("Kyber", .custom(size, weight: 480, width: 125, leading: 1), maxLines: 1).fixedSize()
                     KNText("Now", .custom(size, weight: 720, width: 125, leading: 1), maxLines: 1).fixedSize()
                 }
-                KNText("LINK", .custom(tag, weight: 500, leading: 1.42, tracking: 0.02, mono: true), color: kn.textSecond, maxLines: 1).fixedSize()
+                KNText(product == .share ? "SHARE" : "LINK", .custom(tag, weight: 500, leading: 1.42, tracking: 0.02, mono: true), color: kn.textSecond, maxLines: 1).fixedSize()
                     .padding(.leading, 1.55 * tag * u).padding(.trailing, 0.38 * tag * u)
-                    .background { LogoWedge(cut: 1.42 * tag * u).fill(kn.line) }
+                    .background { LogoWedge(cut: 1.42 * tag * u).fill(wedge ?? kn.line) }
                     .padding(.top, -0.02 * tag * u).padding(.trailing, 0.2 * tag * u)
             }
         }
         .fixedSize()
-        .accessibilityElement().accessibilityLabel(Text(verbatim: "KyberNow Link"))
+        .accessibilityElement().accessibilityLabel(Text(verbatim: product == .share ? "KyberNow Share" : "KyberNow Link"))
     }
 }
 
@@ -745,6 +678,8 @@ struct JourneyField: View {
     var secret = false
     /// Prend le clavier en arrivant.
     var starts = false
+    /// Dans une fenêtre : plus bas, sans ligne d'aide dessous.
+    var plain = false
     var submit: () -> Void = {}
     @State private var shown = false
     @FocusState private var focused: Bool
@@ -752,22 +687,23 @@ struct JourneyField: View {
     @Environment(\.knUnit) private var u
     @Environment(\.knFrozen) private var frozen
 
-    init(_ label: String, text: Binding<String>, prompt: String = "", help: String? = nil, error: String? = nil, mono: Bool = false, secret: Bool = false, starts: Bool = false, submit: @escaping () -> Void = {}) {
+    init(_ label: String, text: Binding<String>, prompt: String = "", help: String? = nil, error: String? = nil, mono: Bool = false, secret: Bool = false, starts: Bool = false, plain: Bool = false, submit: @escaping () -> Void = {}) {
+        self.plain = plain
         (self.label, _text, self.prompt, self.help, self.error) = (label, text, prompt, help, error)
         (self.mono, self.secret, self.starts, self.submit) = (mono, secret, starts, submit)
     }
 
     var body: some View {
-        let style: KNStyle = mono ? .custom(15.5, tracking: -0.03, mono: true) : .body(17)
-        VStack(alignment: .leading, spacing: 7 * u) {
-            KNText(label, .custom(14.5, weight: 600)).accessibilityHidden(true)
+        let style: KNStyle = mono ? .custom(plain ? 16 : 15.5, tracking: plain ? 0 : -0.03, mono: true) : .body(plain ? 16 : 17), side: CGFloat = plain ? 14 : 16
+        VStack(alignment: .leading, spacing: (plain ? 6 : 7) * u) {
+            KNText(label, .custom(plain ? 14 : 14.5, weight: 600)).accessibilityHidden(true)
             Group { if secret, !shown { SecureField("", text: $text) } else { TextField("", text: $text) } }
                 .textFieldStyle(.plain).autocorrectionDisabled()
                 .font(Font(style.scaled(u).font())).foregroundStyle(kn.text)
                 .focused($focused).focusEffectDisabled().onSubmit(submit)
                 .background(alignment: .leading) { if text.isEmpty { KNText(prompt, style, color: kn.faint, maxLines: 1).accessibilityHidden(true) } }
-                .padding(.leading, 16 * u).padding(.trailing, (secret ? 104 : 16) * u)
-                .frame(height: 50 * u)
+                .padding(.leading, side * u).padding(.trailing, (secret ? 104 : side) * u)
+                .frame(height: (plain ? 46 : 50) * u)
                 .background {
                     let r = RoundedRectangle(cornerRadius: 10 * u, style: .circular)
                     r.fill(kn.band.opacity(kn.overPicture ? 0.82 : 1)).overlay { r.strokeBorder(error == nil ? kn.lineStrong : kn.bad, lineWidth: error == nil ? 1 : 1.5) }
@@ -782,19 +718,10 @@ struct JourneyField: View {
                 }
                 .knFocusRing(focused, radius: 10 * u, gap: 1)
                 .accessibilityLabel(Text(verbatim: label))
-            KNText(error ?? help ?? " ", error == nil ? .body(14.5) : .custom(14.5, weight: 550), color: error == nil ? kn.muted : kn.bad)
-                .frame(minHeight: 20.3 * u, alignment: .top).accessibilityHidden(error == nil && help == nil)
+            if !plain { KNText(error ?? help ?? " ", error == nil ? .body(14.5) : .custom(14.5, weight: 550), color: error == nil ? kn.muted : kn.bad)
+                .frame(minHeight: 20.3 * u, alignment: .top).accessibilityHidden(error == nil && help == nil) }
         }
         .onAppear { if starts, frozen == nil { focused = true } }
     }
 }
 
-/// Une phrase et son interrupteur, dans une colonne de parcours.
-struct KNSwitchRow: View {
-    let title: String
-    @Binding var on: Bool
-    @Environment(\.knUnit) private var u
-    var body: some View {
-        HStack(spacing: 14 * u) { RgSwitch(label: title, on: on) { on = $0 }; KNText(title, .body()).accessibilityHidden(true) }
-    }
-}

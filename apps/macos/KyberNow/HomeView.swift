@@ -107,6 +107,14 @@ private struct HomeStage: View {
         return nil
     }
 
+    /// L'ordinateur d'un ami, ou celui-ci pendant qu'il est prêté : une colonne à part.
+    private var lent: LendFacts? {
+        if let c = featuredBorrowed { return .friend(c, app: app) }
+        guard let h = featured else { return nil }
+        if let v = app.store.lends[h.id], let f = LendFacts.host(v, h, app: app) { return f }
+        return app.lendBack == h.id ? .back(h, app: app) : nil
+    }
+
     private var shelf: TitleStore.Shelf? { Available.titles ? featured.flatMap { titles.shelves[$0.id] } : nil }
 
     private var kind: HomeLayout.Kind {
@@ -115,6 +123,7 @@ private struct HomeStage: View {
         if nothing { return .journey }
         switch app.homePage {
         case .password, .reinstalled: return .journey
+        case .home where lent != nil: return .lend
         case .home, .ended: return shelf == nil ? .alone : .withTitles
         }
     }
@@ -205,6 +214,7 @@ private struct HomeStage: View {
             return s
         }
         var s = hero.scene
+        if app.homePage == .home, let lent { s.alive = !lent.dark }
         switch app.homePage {
         case .password, .reinstalled: (s.alive, s.faded) = (true, true)
         default: break
@@ -239,13 +249,17 @@ private struct HomeStage: View {
                     if let console = featuredConsole {
                         ConsoleHero(console: console, store: playstation, arrived: true, size: CGSize(width: l.size.width * 0.9, height: l.size.height))
                             .offset(x: l.point(590, 0).x, y: l.point(0, 176).y)
+                    } else if let lent {
+                        LendColumn(facts: lent)
+                            .contextMenu { if let c = featuredBorrowed { Button(LendText.removeComputer) { app.removeBorrowed(c) } } }
+                            .modifier(Column(layout: l, top: l.column.y))
                     } else if let hero {
                         HeroColumn(hero: hero, alone: l.kind == .alone)
                             .id(hero.id)
                             .modifier(Column(layout: l, top: l.column.y - (hero.banner == nil || l.kind == .alone ? 0 : 12)))
                     }
                 }
-                if let host = featured, let shelf {
+                if let host = featured, lent == nil, let shelf {
                     TitleRow(host: host, shelf: shelf, titles: titles, off: app.store.status[host.id]?.online == false, layout: l)
                 }
                 bottom(l)
@@ -320,11 +334,16 @@ private struct HomeStage: View {
             if !app.store.watchOnly(h) { out.append(HomeAction(id: "connect", title: Ecran.link("home.connect"), enabled: on) { app.connect(h) }) }
             if app.store.canWatch(h) || app.store.watchOnly(h) { out.append(HomeAction(id: "watch", title: Share.watchWord(.action), enabled: on) { app.watch(h) }) }
         }
+        if app.sessions.session(for: h.id) == nil, app.store.lendAvailability(of: h.id).isAvailable {
+            out.append(HomeAction(id: "lend", title: lend("lendTheComputer"), enabled: app.store.status[h.id]?.online == true) { select(h.id); app.lending = h })
+        }
         out.append(HomeAction(id: "settings", title: LinkText.settingsTitle(h.name)) { app.openSettings(h) })
         return out
     }
 
     private func select(_ id: UUID) {
+        // « L'ordinateur est à vous » se lit une fois.
+        app.lendBack = nil
         app.selectedID = id
         app.homePage = .home
     }
@@ -340,7 +359,11 @@ private struct HomeStage: View {
                 .fixedSize()
             }
             HStack(spacing: 26 * u) {
-                TileStrip(tiles: tiles).padding(.leading, lists.count > 1 ? 0 : -8 * u)
+                TileStrip(tiles: tiles, yours: featuredBorrowed != nil).padding(.leading, lists.count > 1 ? 0 : -8 * u)
+                    .overlay(alignment: .topLeading) {
+                        if featuredBorrowed != nil, !tiles.isEmpty { LendYours().offset(y: -23 * u) }
+                    }
+                    .offset(y: featuredBorrowed != nil ? -7.5 * u : 0)
                 if app.welcome.cardVisible, featured != nil { AccountInvite(welcome: app.welcome, accounts: app.accounts).fixedSize() }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -385,7 +408,7 @@ private struct HomeStage: View {
         .padding(.bottom, 86 * u).padding(.trailing, 28 * u)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         ConfirmUpdate(app: app)
-        HomeDialogs(app: app)
+        HomeDialogs(app: app, found: found)
     }
 
     private func notice(_ u: CGFloat) -> some View {

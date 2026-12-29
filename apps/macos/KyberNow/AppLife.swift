@@ -344,7 +344,9 @@ extension AppModel {
             var shownInWindow = false
             if case .failed = session.phase { shownInWindow = true }
             let others = !shownInWindow && sessions.live.contains { $0 !== session }
-            if session.isVisitor {
+            if let idle = session.idleEnded {
+                notifier.shareEnded(idle.text, session: session.host.id, evenInForeground: others)
+            } else if session.isVisitor {
                 // Un invité : la raison du partage (« {hôte} a arrêté le partage. »), sans bouton :
                 // jamais « Reprendre la main ». Quand elle reste dans la fenêtre, app au second plan seulement.
                 // Un ami : la fin du prêt (« {hôte} a repris l'ordinateur. »), de même.
@@ -1025,11 +1027,6 @@ enum DemoRemote {
             // moment-render:<end|play|kbm|watch|unpads|unkbm>:<fichier> : une session d'invité sans fenêtre à ce moment (fin par le partage, avis de droits).
             guard parts.count > 2 else { return }
             Task { await SharePanelDemo.renderGuestMoment(parts[1], app: app, to: parts[2]) }
-        case "lend-render":
-            // lend-render:<bar|waiting|notice|end|lost|home|lent|lent-notice>:<fichier> : le prêt de
-            // l'ordinateur dessiné sans fenêtre (barre et moments de l'ami, accueil).
-            guard parts.count > 2 else { return }
-            Task { await LendDemo.render(parts[1], app: app, to: parts[2]) }
         case "bar-render":
             // bar-render:<host|spectator|player|kbm|player_kbm>:<fichier> : la barre de session ouverte, sans fenêtre.
             guard parts.count > 2 else { return }
