@@ -329,8 +329,10 @@ pub struct KnInputCallbacks {
     pub release_userdata: Option<unsafe extern "C" fn(userdata: *mut c_void)>,
     /// Gâchettes adaptatives, lumière et voyants demandés par un jeu à une
     /// manette de l'app (docs/dualsense.md) : 47 octets (`DS5EffectsState_t`
-    /// de SDL), valables pendant l'appel, l'état entier à chaque fois. Ne
-    /// jamais bloquer, comme `on_rumble`.
+    /// de SDL), valables pendant l'appel, l'état entier à chaque fois. Nul :
+    /// plus aucun jeu ne la tient (fin de session, droit retiré, autre vue),
+    /// l'app lui rend ses gâchettes et la couleur de son joueur. Ne jamais
+    /// bloquer, comme `on_rumble`.
     pub on_pad_effect: Option<unsafe extern "C" fn(userdata: *mut c_void, pad: u32, report: *const u8, len: usize)>,
     /// Les mouvements de cette manette servent, ou ne servent plus.
     pub on_pad_motion_wanted: Option<unsafe extern "C" fn(userdata: *mut c_void, pad: u32, wanted: bool)>,
@@ -385,7 +387,9 @@ impl InputPlatform for Callbacks {
 
     fn pad_effect(&self, pad: PadId, report: &[u8; pad_extras::EFFECT_SIZE]) {
         if let Some(f) = self.0.on_pad_effect {
-            unsafe { f(self.0.userdata, pad, report.as_ptr(), report.len()) };
+            // La couleur du joueur est celle de l'app, pas celle de SDL.
+            let (at, len) = if *report == pad_extras::reset_effect(pad) { (std::ptr::null(), 0) } else { (report.as_ptr(), report.len()) };
+            unsafe { f(self.0.userdata, pad, at, len) };
         }
     }
 
@@ -1119,6 +1123,23 @@ mod tests {
         use pad_extras::feature as f;
         assert_eq!((KN_PAD_FEATURE_MOTION, KN_PAD_FEATURE_TOUCHPAD, KN_PAD_FEATURE_TRIGGERS), (f::MOTION, f::TOUCHPAD, f::TRIGGERS));
         assert_eq!((KN_PAD_FEATURE_LIGHTBAR, KN_PAD_FEATURE_PLAYER_LEDS, KN_PAD_FEATURE_BATTERY), (f::LIGHTBAR, f::PLAYER_LEDS, f::BATTERY));
+    }
+
+    /// Une manette rendue se dit par un rapport nul : l'app sait la couleur du
+    /// joueur, le cœur non.
+    #[test]
+    fn manette_rendue_sans_rapport() {
+        static SEEN: std::sync::Mutex<Vec<(u32, bool, usize)>> = std::sync::Mutex::new(Vec::new());
+        unsafe extern "C" fn seen(_: *mut c_void, pad: u32, report: *const u8, len: usize) {
+            SEEN.lock().unwrap().push((pad, report.is_null(), len));
+        }
+        // Pointeur nul et rappels absents.
+        let mut c: KnInputCallbacks = unsafe { std::mem::zeroed() };
+        c.on_pad_effect = Some(seen);
+        let c = Callbacks(c);
+        c.pad_effect(2, &[1; pad_extras::EFFECT_SIZE]);
+        c.pad_effect(2, &pad_extras::reset_effect(2));
+        assert_eq!(*SEEN.lock().unwrap(), [(2, false, pad_extras::EFFECT_SIZE), (2, true, 0)]);
     }
 
     use std::sync::atomic::{AtomicU32, Ordering};

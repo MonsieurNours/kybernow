@@ -41,13 +41,18 @@ struct KyberNowTVApp: App {
 struct RootView: View {
     @EnvironmentObject private var app: AppModel
 
+    private var onConsole: Bool { if case .console = app.screen { true } else { false } }
+    /// L'accueil ou la session : rien par-dessus eux.
+    private var staged: Bool { switch app.screen { case .home, .session: true; default: false } }
+
     var body: some View {
         ZStack {
-            Theme.background.ignoresSafeArea()
+            KN.color(0x05070A).ignoresSafeArea()
+            // L'accueil, la session et leur bloc. Une partie sur une console a encore les siens.
+            if !onConsole { TVStageView(app: app) }
+            Group {
             switch app.screen {
-            case .home:
-                HomeView()
-                    .transition(.opacity)
+            case .home, .session: EmptyView()
             case .addHost:
                 AddHostView()
                     .transition(.opacity.combined(with: .scale(scale: 1.02)))
@@ -74,11 +79,6 @@ struct RootView: View {
             case .hdrCalibration:
                 HDRCalibrationView()
                     .transition(.opacity)
-            case .session:
-                if let session = app.session {
-                    SessionView(session: session)
-                        .transition(.identity)
-                }
             case .console:
                 if let session = app.consoleSession {
                     ConsoleSessionView(session: session)
@@ -105,22 +105,19 @@ struct RootView: View {
                 WelcomeTVView(welcome: app.welcome)
                     .transition(.opacity)
             }
+            }
+            .background { if !staged { Theme.background.ignoresSafeArea() } }
         }
         // Le panneau du test du profil Auto (plein écran), de l'accueil ou des réglages.
         .modifier(AutoTestPresenter(model: app.autoTest))
         // Après une mise à jour de l'app : les Stations à mettre à jour aussi
         // (LinkUI.swift), en plein écran, depuis l'accueil seulement.
         .modifier(StationNoticePresenter(store: app.store, free: app.screen == .home))
-        .overlay(alignment: .top) {
+        .overlay(alignment: .bottom) {
             if let notice = app.notice {
-                HStack(spacing: 14) {
-                    Icon("warning", size: 28).foregroundStyle(Theme.warn)
-                    Text(notice).font(Theme.sans(24)).foregroundStyle(Theme.text)
-                }
-                .padding(.horizontal, 30).frame(height: 76)
-                .glass(38)
-                .padding(.top, 60)
-                .transition(.opacity.combined(with: .offset(y: -14)))
+                TVNotice(text: notice, icon: app.noticeIcon, warning: app.noticeWarning)
+                    .padding(.bottom, 110)
+                    .transition(.opacity.combined(with: .offset(y: 14)))
             }
         }
         .overlay {
@@ -131,6 +128,6 @@ struct RootView: View {
         }
         .ignoresSafeArea()
         .animation(Theme.join, value: app.screen)
-        .animation(Theme.join, value: app.notice)
+        .animation(KN.Curves.out.animation(240), value: app.notice)
     }
 }

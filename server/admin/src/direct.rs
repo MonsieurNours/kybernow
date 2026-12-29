@@ -32,14 +32,17 @@ fn allowed_here(s: &AppState) -> bool {
     st.relay.remote_access && st.relay.direct
 }
 
-/// `direct` de `GET /api/stream/info` : `guest` pour qui ne fait que
-/// regarder ; `relay` : le relais ne nous dit pas notre adresse (d'avant, ou
+/// `direct` de `GET /api/stream/info`, de `prepare` et des signes de vie par le relais : l'app le lit avant de
+/// donner ses adresses, et ne les donne pas si ce n'est pas permis. `guest` pour
+/// qui ne fait que regarder ; `lent` pendant un prêt ; `relay` : le relais ne nous dit pas notre adresse (d'avant, ou
 /// joint en TCP).
 pub fn info(s: &AppState, watcher: bool) -> Value {
     let reason = if watcher {
         Some("guest")
     } else if !allowed_here(s) {
         Some("off")
+    } else if crate::rights::not_lent(s).is_err() {
+        Some("lent")
     } else if !s.relay.agent().is_some_and(|a| a.direct_ready()) {
         Some("relay")
     } else {
@@ -103,7 +106,6 @@ pub async fn open(
         Ok(d) => d,
         Err(e) => return e.into_response(),
     };
-    let Ok(ask) = serde_json::from_slice::<Ask>(&body) else { return StatusCode::BAD_REQUEST.into_response() };
     let may = || {
         let live = s.activity.live().filter(|l| l.user == device.user && !l.end_requested);
         let console = device.entry.as_ref().map_or_else(|| device.user.clone(), |e| format!("kn-{e}"));
@@ -113,9 +115,11 @@ pub async fn open(
     if !may() {
         return refuse(StatusCode::FORBIDDEN, "not_authorized", "relay.forbidden");
     }
+    // Permis seulement : refusées, les adresses de l'app ne sont ni lues ni transmises.
+    let Ok(ask) = serde_json::from_slice::<Ask>(&body) else { return StatusCode::BAD_REQUEST.into_response() };
     let Some(agent) = s.relay.agent() else { return refuse(StatusCode::CONFLICT, "relay", "relay.directRelay") };
     let Some(seen) = peer.map(|p| p.0.0.ip()) else { return refuse(StatusCode::CONFLICT, "relay", "relay.directRelay") };
-    match agent.direct_offer(&via.client, &device.key, seen, &ask) {
+    match agent.direct_offer(&via.client, &device.key, &device.user, seen, &ask) {
         Ok(offer) => {
             tracing::info!("connexion directe : demandée par l'appareil {}", device.code);
             // Retiré pendant ces quelques lignes : l'offre ne vaut plus.
@@ -268,6 +272,59 @@ mod tests {
         assert!(!r.may_go_direct("c1", None, Some("legacy")) && !r.may_go_direct("c2", None, Some("added")));
         r.revoke_consoles_of(|h| h == "added");
         assert!(!r.may_go_direct("c1", None, Some("added")));
+    }
+
+    /// Seuls la session d'un appareil et une console prennent le direct, et le
+    /// gardent ouvert ; à côté d'eux, chacun garde son chemin.
+    #[tokio::test]
+    async fn qui_prend_le_direct_et_qui_le_garde() {
+        let st = station();
+        let r = &st.s.relay;
+        let held = || r.holds_direct("c1");
+        // Un invité qui joue, un autre qui regarde, l'emprunteur d'un prêt.
+        for guest in ["invite", "regarde", "pret-1"] {
+            r.grant_guest(&via(), guest);
+            assert!(r.authorized("c1") && !held() && !r.flow_may_go_direct("c1", 1), "{guest}");
+        }
+        // Un écran en plus, un envoi entre appareils.
+        r.grant_near(&via(), "kn-near-1", "added");
+        assert!(!held() && !r.flow_may_go_direct("c1", 2));
+        assert!(!r.may_go_direct("c1", Some(("added", "id-added")), None));
+        // La session de l'appareil : elle, et ses flux seulement.
+        r.note_session(&via(), "id-added", "added", "iPad");
+        assert!(held() && r.flow_may_go_direct("c1", 3));
+        assert!(!r.flow_may_go_direct("c1", 2), "l'écran en plus garde son chemin");
+        // Elle finit : les autres places ne gardent pas le canal ouvert.
+        r.revoke_device("id-added");
+        assert!(r.authorized("c1") && !held());
+        // Une console seule, puis plus rien.
+        r.grant_console(&via(), "added");
+        assert!(held());
+        r.revoke_consoles_of(|h| h == "added");
+        assert!(r.authorized("c1") && !held());
+    }
+
+    /// Le relais ne répond plus : l'autorisation s'arrête avec le jeton.
+    #[tokio::test]
+    async fn sans_relais_l_autorisation_finit_avec_le_jeton() {
+        let st = station();
+        let r = &st.s.relay;
+        let live = Some(("added", "id-added"));
+        let both = || {
+            r.grant_device(&via(), "id-added", "added");
+            r.grant_console(&via(), "added");
+            (r.may_go_direct("c1", live, None), r.console_authorized("c1"))
+        };
+        // Un compte de la Station n'a pas de jeton.
+        r.dated("c1", None);
+        assert_eq!(both(), (true, true));
+        r.keep_to_tokens();
+        assert!(r.may_go_direct("c1", live, None));
+        r.dated("c1", Some(1));
+        r.keep_to_tokens();
+        assert!(r.may_go_direct("c1", live, None), "il vaut encore une seconde");
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+        assert!(!r.may_go_direct("c1", live, None) && !r.console_authorized("c1"));
     }
 
     /// Une partie sur une console et une session par le même client du relais :

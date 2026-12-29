@@ -208,7 +208,7 @@ pub struct Accounts {
     web_logins: Mutex<HashMap<String, Instant>>,
     /// Par compte (`None` : tous), l'heure du relais au dernier changement de
     /// droits : un jeton d'avant ne vaut plus pour la connexion directe.
-    changed: Mutex<HashMap<Option<String>, i64>>,
+    changed: Mutex<Changes>,
     /// Les clés d'Admin à distance de la Station (STWIN-17, docs/relais.md).
     pub remote_keys: crate::remote_keys::RemoteKeys,
 }
@@ -727,7 +727,11 @@ fn set_relay_locally(s: &AppState, relay: Option<&str>) -> Result<(), Response> 
     }
     let before = s.settings.lock().unwrap().relay.server();
     if before != server {
-        s.update_settings(|st| st.relay.server = if server == crate::relay::DEFAULT_SERVER { None } else { Some(server.clone()) })
+        s.update_settings(|st| {
+            st.relay.server = if server == crate::relay::DEFAULT_SERVER { None } else { Some(server.clone()) };
+            // L'accord pour la connexion directe valait avec l'ancien relais.
+            st.relay.direct = false;
+        })
             .map_err(|e| crate::api::ApiError::from(e).into_response())?;
         tracing::info!("relais : adresse réglée à « {server} » (installateur)");
         s.relay.wake();
@@ -1105,17 +1109,38 @@ fn check(s: &AppState, token: &str, need: Option<Right>, use_: Use, relay_guard:
     Ok(grant)
 }
 
+/// Les derniers changements de droits, et le relais qui les a dits.
+#[derive(Default)]
+struct Changes {
+    relay: String,
+    at: HashMap<Option<String>, i64>,
+}
+
+/// Ceux du relais réglé : ce qu'un autre a dit, à son heure, ne vaut plus.
+fn changes(s: &AppState) -> std::sync::MutexGuard<'_, Changes> {
+    let relay = s.settings.lock().unwrap().relay.server();
+    let mut c = s.accounts.changed.lock().unwrap();
+    if c.relay != relay {
+        *c = Changes { relay, at: HashMap::new() };
+    }
+    c
+}
+
 /// Un droit ou un compte a changé au relais à cette heure, la sienne
 /// (`access_check`, `None` : tous) : ses canaux directs se ferment, et n'en
 /// rouvrent qu'avec un jeton délivré depuis. La session, elle, suit la règle
 /// de toujours par le relais.
 pub fn access_changed(s: &AppState, account: Option<&str>, at: i64) {
     {
-        let mut changed = s.accounts.changed.lock().unwrap();
-        let last = changed.entry(account.map(str::to_owned)).or_insert(at);
+        let now = now_secs() as i64;
+        // L'heure du relais, à une minute près : plus loin, elle fermerait la
+        // connexion directe pour longtemps.
+        let at = at.min(now + 60);
+        let mut changed = changes(s);
+        let last = changed.at.entry(account.map(str::to_owned)).or_insert(at);
         *last = at.max(*last);
         // Un jeton d'avant n'existe plus depuis longtemps.
-        changed.retain(|_, t| at - *t < 3600);
+        changed.at.retain(|_, t| now.saturating_sub(*t) < 3600);
     }
     let user = account.map(kyber_user);
     let ids: Vec<String> = s.accounts.entries().iter().filter(|e| account.is_none_or(|x| x == e.account)).map(|e| format!("kn-{}", e.id)).collect();
@@ -1128,8 +1153,8 @@ pub fn fresh(s: &AppState, headers: &HeaderMap) -> bool {
     match authorize(s, headers, None, Use::Reusable, false) {
         None => true,
         Some(Ok(g)) => {
-            let changed = s.accounts.changed.lock().unwrap();
-            [None, Some(g.claims.account.clone())].iter().all(|who| changed.get(who).is_none_or(|at| g.claims.iat as i64 > *at))
+            let changed = changes(s);
+            [None, Some(g.claims.account.clone())].iter().all(|who| changed.at.get(who).is_none_or(|at| g.claims.iat as i64 > *at))
         }
         Some(Err(_)) => false,
     }
@@ -1662,6 +1687,24 @@ mod tests {
 
     fn signer() -> Signer {
         Signer::from_pkcs8(&Signer::generate_pkcs8().unwrap()).unwrap()
+    }
+
+    /// L'heure d'un changement vient du relais : une minute d'avance au plus, et
+    /// ce qu'un autre relais a dit ne vaut plus.
+    #[tokio::test]
+    async fn l_heure_d_un_changement_est_bornee() {
+        let st = crate::rights_tests::station();
+        let s = &st.s;
+        let now = now_secs() as i64;
+        for far in [now + 86_400, i64::MAX] {
+            access_changed(s, Some("acc_lea"), far);
+        }
+        access_changed(s, None, i64::MIN);
+        let at = changes(s).at.clone();
+        assert!(at[&Some("acc_lea".to_string())] <= now + 62);
+        assert!(!at.contains_key(&None), "bien trop vieux");
+        s.settings.lock().unwrap().relay.server = Some("relais.exemple.org".into());
+        assert!(changes(s).at.is_empty());
     }
 
     #[test]

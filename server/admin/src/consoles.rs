@@ -286,7 +286,7 @@ pub fn supervise(s: AppState) {
 
 /// Qui demande : le compte Kyber, ou `kn-<appareil>` d'un compte KyberNow. Un
 /// appareil ajouté par une invitation a sa session, pas le reste de la maison.
-fn holder(s: &AppState, headers: &HeaderMap) -> ApiResult<String> {
+pub(crate) fn holder(s: &AppState, headers: &HeaderMap) -> ApiResult<String> {
     if let Some(found) = crate::accounts::authorize(s, headers, Some(Right::Session), Use::Reusable, false) {
         return found.map(|g| format!("kn-{}", g.entry)).map_err(|d| ApiError::msg(d.status(), d.msg()));
     }
@@ -317,6 +317,7 @@ pub async fn beat(State(s): State<AppState>, headers: HeaderMap, via: Option<axu
     let holder = holder(&s, &headers)?;
     if let Some(axum::Extension(via)) = &via {
         s.relay.grant_console(via, &holder);
+        s.relay.dated(&via.client, crate::accounts::token_left(&s, &headers));
     }
     s.consoles.fresh().await;
     Ok(Json(s.consoles.list()))

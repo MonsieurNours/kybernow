@@ -57,6 +57,10 @@ const QUEUE_BYTES: usize = 2 * 1024 * 1024;
 pub const HOLD_MAX: Duration = ms(300);
 /// Après un retour au relais, les paquets en route sur le direct arrivent encore.
 const LINGER: Duration = ms(300);
+/// Trous suivis à la fois ; au-delà, perdus tout de suite.
+const HOLES: usize = 2048;
+/// Ce que coûte un paquet qui attend, même vide.
+const PER_PACKET: usize = 64;
 /// Un trou dans les numéros est une perte après ce temps, pas un désordre.
 const REORDER: Duration = ms(60);
 
@@ -226,10 +230,10 @@ struct Paced {
 impl Paced {
     /// Faux si elle déborde.
     fn push(&mut self, key: u32, p: Bytes) -> bool {
-        if self.bytes + p.len() > QUEUE_BYTES {
+        if self.bytes + p.len() + PER_PACKET > QUEUE_BYTES {
             return false;
         }
-        self.bytes += p.len();
+        self.bytes += p.len() + PER_PACKET;
         self.q.push_back((key, p));
         true
     }
@@ -242,7 +246,7 @@ impl Paced {
         let keep = (at_first as u128 * left.as_micros() / span.as_micros()) as usize;
         let n = self.q.len().saturating_sub(keep).max(8).min(self.q.len());
         let out: Vec<_> = self.q.drain(..n).collect();
-        self.bytes -= out.iter().map(|(_, p)| p.len()).sum::<usize>();
+        self.bytes -= out.iter().map(|(_, p)| p.len() + PER_PACKET).sum::<usize>();
         self.draining = !self.q.is_empty();
         if !self.draining {
             self.since = None;
@@ -275,10 +279,13 @@ impl Losses {
             return;
         }
         let now = Instant::now();
-        for n in 1..ahead.min(512) {
-            self.missing.insert(top.wrapping_add(n), now);
+        let holes = (ahead - 1) as usize;
+        let kept = holes.min(HOLES - self.missing.len().min(HOLES));
+        // Les plus récents peuvent encore arriver ; le reste est perdu.
+        for n in (holes - kept + 1)..=holes {
+            self.missing.insert(top.wrapping_add(n as u32), now);
         }
-        self.lost = self.lost.wrapping_add(ahead.saturating_sub(512));
+        self.lost = self.lost.wrapping_add((holes - kept) as u32);
         self.top = Some(seq);
     }
 
@@ -322,6 +329,8 @@ struct State {
     kept: VecDeque<(Instant, u32, Bytes)>,
     out: Paced,
     // Réception.
+    /// Le direct est prouvé : l'image peut venir. Avant, elle est refusée.
+    expected: bool,
     open_epoch: u8,
     marked: u8,
     waiting: Option<u8>,
@@ -390,6 +399,7 @@ impl Link {
                 seq: 0,
                 kept: VecDeque::new(),
                 out: Paced::default(),
+                expected: false,
                 open_epoch: 0,
                 marked: 0,
                 waiting: None,
@@ -520,7 +530,14 @@ impl Link {
 
     /// Ce que les premiers paquets directs reçus attendront, au plus.
     pub fn holds(&self, hold: Duration) {
-        self.st.lock().unwrap().hold = hold.min(HOLD_MAX);
+        let mut st = self.st.lock().unwrap();
+        st.hold = hold.min(HOLD_MAX);
+        st.expected = true;
+    }
+
+    /// Côté Station, la charge finie : l'image peut venir par ici.
+    pub fn expect(&self) {
+        self.st.lock().unwrap().expected = true;
     }
 
     /// Côté app, juste avant [`Link::engage`] : à l'essai, puis surveillé.
@@ -631,7 +648,7 @@ impl Link {
         let epoch = rest[0];
         let payload = rest.slice(5..);
         let mut st = self.st.lock().unwrap();
-        if matches!(st.way, Way::Ended(_)) {
+        if !st.expected || matches!(st.way, Way::Ended(_)) {
             return;
         }
         self.touch(&mut st);
@@ -1113,6 +1130,25 @@ mod tests {
         assert_eq!(growth([ms(48), ms(14)]), GROWTH, "un relais ordinaire");
         assert_eq!(growth([ms(200), ms(20)]), ms(45), "un relais lointain");
         assert_eq!(growth([ms(10), ms(30)]), GROWTH);
+    }
+
+    /// Des trous à chaque paquet, sans qu'on les compte : la place reste la même.
+    #[test]
+    fn les_trous_ont_une_place_bornee() {
+        let (mut l, mut seq) = (Losses::default(), 0u32);
+        for _ in 0..10_000 {
+            l.got(seq);
+            seq = seq.wrapping_add(512);
+        }
+        assert!(l.missing.len() <= HOLES);
+        let all = 9_999 * 511;
+        assert_eq!(l.lost as usize + l.missing.len(), all, "aucune perte oubliée");
+        std::thread::sleep(REORDER + ms(5));
+        assert_eq!(l.count() as usize, all);
+        // Une file de paquets vides aussi.
+        let mut q = Paced::default();
+        let fits = (0..100_000).take_while(|_| q.push(1, Bytes::new())).count();
+        assert!(fits <= QUEUE_BYTES / PER_PACKET);
     }
 
     #[test]

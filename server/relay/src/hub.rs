@@ -15,7 +15,7 @@ use bytes::Bytes;
 use kybernow_tunnel::frame::{read_msg, write_msg};
 use kybernow_tunnel::id;
 use kybernow_tunnel::lookup::{self, CodeLookup};
-use kybernow_tunnel::msg::{ConsoleTarget, ErrorCode, Hello, Msg, Role, ScreenAsk, ScreenStatus, Service, StreamHeader, StreamKind, To, Welcome};
+use kybernow_tunnel::msg::{ConsoleTarget, ErrorCode, Hello, Msg, Role, ScreenAsk, ScreenStatus, Service, StreamHeader, StreamKind, To, Welcome, holder_ok};
 use kybernow_tunnel::transport::{Conn, DropReason, MediaReceiver, MediaSender, RelayStream, Sent, Transport, media_over_stream};
 use tokio::io::{AsyncRead, AsyncWrite, ReadHalf};
 use tokio::sync::mpsc;
@@ -710,7 +710,7 @@ impl Hub {
                 });
             }
             Msg::Release { code } => self.codes.lock().unwrap().release(&peer.id, &code),
-            Msg::FlowAccept { flow } => {
+            Msg::FlowAccept { flow, direct } => {
                 let pending = peer.pending.lock().unwrap().remove(&flow);
                 let Some(p) = pending else { return };
                 match p.client.upgrade() {
@@ -718,7 +718,7 @@ impl Hub {
                         client.touch();
                         client.flows.lock().unwrap().insert(p.cflow, (Arc::downgrade(peer), flow));
                         peer.flows.lock().unwrap().insert(flow, (Arc::downgrade(&client), p.cflow));
-                        let _ = client.ctl.send(Msg::FlowReady { req: p.req, flow: p.cflow });
+                        let _ = client.ctl.send(Msg::FlowReady { req: p.req, flow: p.cflow, direct });
                     }
                     _ => {
                         let _ = peer.ctl.send(Msg::FlowClose { flow });
@@ -1038,20 +1038,22 @@ impl Hub {
             return;
         }
         match msg {
-            Msg::OpenFlow { req, key, to, host_id, port } => {
+            Msg::OpenFlow { req, key, to, host_id, port, holder } => {
                 // Vers une console (docs/relais.md, « Consoles PlayStation ») :
                 // passé tel quel à la Station, qui seule décide ; incomplet, refusé.
                 // Vers le tunnel de la Station (docs/connexion-directe.md) : de même,
                 // et ce flux de service ne prend pas la place d'un autre.
                 let tunnel = to == Some(To::Tunnel);
-                let (to, host_id, port) = if tunnel {
-                    (to, None, None)
+                let (to, host_id, port, holder) = if tunnel {
+                    (to, None, None, None)
                 } else {
-                    let Ok(console) = ConsoleTarget::from_fields(to, &host_id, port) else {
+                    let console = ConsoleTarget::from_fields(to, &host_id, port).ok().filter(|_| holder.as_deref().is_none_or(holder_ok));
+                    let Some(console) = console else {
                         let _ = peer.ctl.send(Msg::FlowRefused { req, reason: "bad_request".into() });
                         return;
                     };
-                    ConsoleTarget::fields(console.as_ref())
+                    let (to, host_id, port) = ConsoleTarget::fields(console.as_ref());
+                    (to, host_id, port, holder)
                 };
                 let Some(station) = peer.station.as_deref().and_then(|s| self.station(s)) else {
                     let _ = peer.ctl.send(Msg::FlowRefused { req, reason: "offline".into() });
@@ -1067,7 +1069,7 @@ impl Hub {
                 let sflow = station.next_flow.fetch_add(1, Ordering::Relaxed);
                 let cflow = peer.next_flow.fetch_add(1, Ordering::Relaxed);
                 station.pending.lock().unwrap().insert(sflow, Pending { client: Arc::downgrade(peer), req, cflow });
-                let _ = station.ctl.send(Msg::FlowOpen { flow: sflow, client: peer.id.clone(), key, ip: peer.ip_now(), to, host_id, port });
+                let _ = station.ctl.send(Msg::FlowOpen { flow: sflow, client: peer.id.clone(), key, ip: peer.ip_now(), to, host_id, port, holder });
                 let (st, client) = (Arc::downgrade(&station), Arc::downgrade(peer));
                 tokio::spawn(async move {
                     tokio::time::sleep(FLOW_TIMEOUT).await;
@@ -1104,7 +1106,7 @@ impl Hub {
     /// connexion des paquets du repli TCP.
     async fn client_stream(self: Arc<Self>, peer: Arc<ClientPeer>, mut s: RelayStream) {
         match timeout(HELLO_TIMEOUT, read_msg(&mut s)).await {
-            Ok(Ok(Some(Msg::Open { service, to, host_id, port }))) => {
+            Ok(Ok(Some(Msg::Open { service, to, host_id, port, holder }))) => {
                 // Admin ne tient pas la place du client, et se coupe s'il se tait (REL-15).
                 let Some(_busy) = StreamBusy::new(peer.clone(), service != Service::AdminTls) else {
                     self.metrics.limit_hit("streams_per_client");
@@ -1119,7 +1121,11 @@ impl Hub {
                 let header = match (service, ConsoleTarget::from_fields(to, &host_id, port)) {
                     (Service::ConsoleTcp, Ok(Some(target))) => StreamHeader::console_tcp(peer.id.clone(), peer.ip_now(), &target),
                     (Service::ConsoleTcp, _) | (_, Err(())) | (_, Ok(Some(_))) => return s.reset(),
-                    (_, Ok(None)) => StreamHeader::new(service.kind(), peer.id.clone(), peer.ip_now(), None),
+                    (Service::KyberTcp, _) if !holder.as_deref().is_none_or(holder_ok) => return s.reset(),
+                    (_, Ok(None)) => StreamHeader {
+                        holder: holder.filter(|_| service == Service::KyberTcp),
+                        ..StreamHeader::new(service.kind(), peer.id.clone(), peer.ip_now(), None)
+                    },
                 };
                 let Some(mut to_station) = open_to_station(&station, header).await else { return s.reset() };
                 let (up, down) = copy_until_idle(&mut s, &mut to_station, idle).await;

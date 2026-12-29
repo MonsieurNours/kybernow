@@ -57,7 +57,7 @@ QUIC can change address along the way, and Kyber 0.30 allows it (quinn 0.11.9, d
 | Probes to an address that does not answer | 5, further and further apart, then dropped |
 | Searches at the same time | one per Station |
 | Between two searches | 30 seconds |
-| Searches per hour | 20, of which 6 per device |
+| Searches per hour | 20, of which 10 per account and 6 per device |
 | Length of a search | 3 seconds |
 
 A requested IPv4 address must be the one the relay sees for this app. The app itself tries again after 30 seconds, 2 minutes, then every 10 minutes, and as soon as its network changes, within these limits.
@@ -127,7 +127,7 @@ Doing better would mean sending the picture twice all the time, which is ruled o
 
 - **It restarts**: the picture goes on over the direct path, whereas it stops today. Only the app's sign of life goes through `kn-direct/1` until it is back.
 - **A device of the Station** (Kyber account): the Station alone decides, the session goes on.
-- **A KyberNow account**: only the relay renews its token. The session ends exactly when the last one expires, with no tolerance: 2 minutes at most.
+- **A KyberNow account**: only the relay renews its token. The session ends exactly when the last one expires, with no tolerance: 2 minutes at most. The authorisation is shortened as soon as the relay is missing.
 - **A game on a console**: it ends if the relay is missing for more than 30 seconds, as today.
 - A removed flow does not survive for all that: it falls with its authorisation.
 
@@ -141,14 +141,15 @@ Doing better would mean sending the picture twice all the time, which is ruled o
 | `observed` | relay → app, Station | `ip`, `port`; after `welcome`, then at each change; never on the TCP fallback |
 | `open_flow`, `to: "tunnel"` | app → relay → Station | service flow: echoes and end mark, **signed** (secret, direction, counter); accepted only for an authorised client with a search or a channel in progress |
 | `access_check` | relay → Station | `account` (or all), `at` (the relay's time): a right, a device or an account has changed |
-| `GET /api/stream/info` and `prepare`, `direct` | Station → app | `{"allowed": bool, "reason": null\|"off"\|"guest"\|"relay"}` |
+| `GET /api/stream/info`, `prepare` and sign of life through the relay, `direct` | Station → app | `{"allowed": bool, "reason": null\|"off"\|"guest"\|"lent"\|"relay"}` |
 | `POST /api/stream/direct` | app → Station, over `admin_tls`, **signed by the device's key** ([droits.en.md](droits.en.md), “The key on every call”, use `kn-direct/1`) | `v`, `addresses`; answer: `id`, `secret`, `addresses`, `expires` |
+| `flow_accept`, `flow_ready`, `direct` | Station → relay → app | this flow may take the direct connection; absent: it stays on the relay |
 | `DELETE /api/stream/direct` | app → Station | the session goes back to the relay |
 | `direct_hello`, `direct_ready` | first stream of `kn-direct/1` | the app's search and proof; ready |
 | `direct_load`, `direct_loaded` | the same | `step` (1 to 4, in order), `kbps` (the picture's bitrate); answer: `step`, `sent` (packets sent) |
 | `direct_use` | the same, after the four steps | `hold_ms`: the picture takes the direct path; how long its first packets wait at most |
 
-Refusals of `POST /api/stream/direct`: `403 direct_off` (not allowed in Admin), `403 not_authorized` (guest, no session in progress, token from before a change of rights), `403 relay_forbidden` (not through an app's tunnel), `401 challenge` and `403 bad_proof` (key), `409 relay` (no address to exchange), `429 too_many` (one search every 30 seconds).
+Refusals of `POST /api/stream/direct`: `403 direct_off` (not allowed in Admin), `403 not_authorized` (guest, no session in progress, token from before a change of rights), `403 relay_forbidden` (not through an app's tunnel), `401 challenge` and `403 bad_proof` (key), `409 relay` (no address to exchange), `429 too_many` (one search every 30 seconds). The app reads `direct.allowed` before giving its addresses, and does not give them when it is not allowed; the Station only reads them once access has been checked.
 
 Settings: `[relay] direct` in `kyber-admin.toml`, `PUT /api/relay {"direct"}`, and `PUT /api/computer/away {"direct"}` for a trusted device ([droits.en.md](droits.en.md)).
 
@@ -168,10 +169,11 @@ A relay hosted by someone can do it as soon as it is updated, on the same UDP po
 
 - **Encryption**: the picture stays encrypted by Kyber end to end, as today. `kn-direct/1` adds TLS 1.3, with fixed roles and ALPN, and no session resumption.
 - **Who may use it**: a request that came over `admin_tls`, from the client whose session (or console game) is in progress, with its account, and never a guest, a friend borrowing the computer or a browser. This is checked on request and at each sign of life.
-- **A channel belongs to an authorisation**, and falls with it. A single function cuts everything an access kept open: device removed or blocked, right lost, account deleted, invitation expired, session ended, start of a loan, “Access away from home” turned off, relay changed, Station detached. In under a second.
+- **Only these take it**: the flows of a device's session, and those of consoles. A guest, playing or watching, someone borrowing the computer, a browser, an extra display and a transfer between devices keep their usual path, even next to a direct session. The Station says so flow by flow, and drops whatever would arrive otherwise.
+- **A channel belongs to an authorisation**, and falls with it: it closes as soon as neither a device's session nor a console is left. A single function cuts everything an access kept open: device removed or blocked, right lost, account deleted, invitation expired, session ended, start of a loan, “Access away from home” turned off, relay changed, Station detached. In under a second.
 - **A loan that starts** closes every direct channel, and none opens during the loan. A game on a console does not belong to the computer being lent: it goes on through the relay, without stopping.
 - **An invitation**: its expiry closes the channel right on time. A device it added reaches no console, by any path.
-- **A right that changes on the relay**: the Station closes this account's direct path and refuses, for direct, any token issued before the time given by `access_check`. Through the relay, today's rule does not change: the session may last about another 3 minutes 30 (token, clock tolerance, authorisation).
+- **A right that changes on the relay**: the Station closes this account's direct path and refuses, for direct, any token issued before the time given by `access_check` (at most one minute ahead; forgotten if the relay changes). Through the relay, today's rule does not change: the session may last about another 3 minutes 30 (token, clock tolerance, authorisation).
 - **What the channel carries**: this session's flows to Kyber, and those to the consoles and ports the Station already allows this device, checked again on opening and at each removal. The numbers are those of the flows it accepted for this client: any other number is dropped. To Admin, the session's sign of life and the end of the direct path, nothing more.
 - **Silent Station**: outside a search, its socket listens only to the relay; during one, only to proven addresses. The rest is dropped before QUIC, without an answer.
 - **Allowed addresses**: a single function, the same on both sides, for a given address as for a learned one. It unfolds disguised forms, accepts only ordinary public ranges, and refuses the networks of its own interfaces, its own outside address and ports below 1024.
