@@ -202,6 +202,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        KyberNowApp.instance.languageSeen()
         // L'app montre elle-même l'image du système : celle-ci s'en va d'un coup, sans fondu.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) splashScreen.setOnExitAnimationListener { it.remove() }
         // Recréée (langue changée…) : le lien qui l'avait ouverte est déjà traité, il ne se rejoue pas (AND-24).

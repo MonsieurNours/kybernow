@@ -1,7 +1,11 @@
 package fr.leslignesclaires.kybernow
 
 import android.app.Application
+import android.content.res.Configuration
+import android.os.Build
+import android.os.LocaleList
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 import fr.leslignesclaires.kybernow.core.BorrowAsk
 import fr.leslignesclaires.kybernow.core.DeviceIdentity
 import fr.leslignesclaires.kybernow.core.Loan
@@ -13,10 +17,13 @@ import fr.leslignesclaires.kybernow.model.Decoders
 import fr.leslignesclaires.kybernow.model.Discovery
 import fr.leslignesclaires.kybernow.model.Gamepads
 import fr.leslignesclaires.kybernow.model.HostStore
-import java.util.Locale
+
+/** Les textes dans ces langues, quelle que soit celle du système. */
+internal fun android.content.Context.spokenIn(locales: LocaleList): android.content.res.Resources =
+    createConfigurationContext(Configuration(resources.configuration).apply { setLocales(locales) }).resources
 
 /** Ce que toute l'app partage : ordinateurs, manettes, découverte, décodeurs. */
-class KyberNowApp : Application() {
+open class KyberNowApp : Application() {
     lateinit var hosts: HostStore
         private set
     lateinit var gamepads: Gamepads
@@ -133,7 +140,7 @@ class KyberNowApp : Application() {
         discovery = Discovery(this)
         device = DeviceIdentity.of(this)
         form = DeviceIdentity.formFactor(this)
-        Native.init(language(), fr.leslignesclaires.kybernow.model.Journal.dir(this).path)
+        speak()
         // Ce qui a marché pour les décodeurs de cet appareil, oublié après une mise à jour du système ou de l'app.
         val installed = runCatching { packageManager.getPackageInfo(packageName, 0).lastUpdateTime }.getOrDefault(0)
         Native.decoderMemory(java.io.File(filesDir, "decodeurs.json").path, "${android.os.Build.FINGERPRINT}|$installed")
@@ -160,9 +167,58 @@ class KyberNowApp : Application() {
 
     /** `fr` ou `en` : réglage de l'app (Auto / Français / English), sinon le système. */
     fun language(): String {
-        val app = AppCompatDelegate.getApplicationLocales()
-        val tag = if (!app.isEmpty) app[0]!!.language else Locale.getDefault().language
+        val tag = chosenLanguage.ifEmpty { systemLocales()[0].language }
         return if (tag.startsWith("fr")) "fr" else "en"
+    }
+
+    // Avant Android 13, le système ignore la langue choisie dans l'app : AppCompat la donne aux écrans, pas à l'app. Les phrases
+    // écrites hors d'un écran (états des ordinateurs, erreurs) et celles du cœur restaient dans la langue du système.
+    private val languages by lazy { getSharedPreferences("langue", MODE_PRIVATE) }
+    private var spoken: android.content.res.Resources? = null
+
+    private val chosenLanguage: String get() {
+        val app = AppCompatDelegate.getApplicationLocales()
+        return if (!app.isEmpty) app[0]!!.language else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) languages.getString("choisie", "").orEmpty() else ""
+    }
+
+    /** « Langue » : [tag] `fr`, `en`, ou `auto` (celle du système). Tout de suite, partout. */
+    fun setLanguage(tag: String) {
+        val chosen = if (tag == "auto") "" else tag
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) languages.edit().putString("choisie", chosen).apply()
+        // AppCompat lit la langue du système dans les ressources de l'app : traduites, elles la lui cacheraient (retour à « Auto »).
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) spoken = baseContext.spokenIn(systemLocales())
+        AppCompatDelegate.setApplicationLocales(if (chosen.isEmpty()) LocaleListCompat.getEmptyLocaleList() else LocaleListCompat.forLanguageTags(chosen))
+        speak()
+    }
+
+    /** Les langues de l'appareil, que rien dans l'app ne change. */
+    private fun systemLocales(): LocaleList = android.content.res.Resources.getSystem().configuration.locales
+
+    /** Les textes de l'app et du cœur, dans la langue choisie. */
+    private fun speak() {
+        val chosen = chosenLanguage
+        // Jamais les ressources de base : AppCompat a pu y laisser la langue d'avant.
+        spoken = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) null
+        else baseContext.spokenIn(if (chosen.isEmpty()) systemLocales() else LocaleList.forLanguageTags(chosen))
+        tellCore(language())
+    }
+
+    /** La langue des phrases du cœur. */
+    protected open fun tellCore(language: String) = Native.init(language, fr.leslignesclaires.kybernow.model.Journal.dir(this).path)
+
+    /** Une langue choisie avant que l'app ne la garde elle-même : AppCompat ne la rend qu'au premier écran. */
+    fun languageSeen() {
+        val app = AppCompatDelegate.getApplicationLocales()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU || app.isEmpty || languages.getString("choisie", "") == app[0]!!.language) return
+        languages.edit().putString("choisie", app[0]!!.language).apply()
+        speak()
+    }
+
+    override fun getResources(): android.content.res.Resources = spoken ?: super.getResources()
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        speak()
     }
 
     companion object {
