@@ -5,6 +5,12 @@
 # de la machine, et tout est défait à la fin.
 #
 #   banc-reseaux.sh <binaire banc_direct> [cas…]
+#   REEL=<binaire retard-reseau-reel> banc-reseaux.sh <binaire banc_direct> k-sain…
+#
+# Les cas « k- » font passer le vrai transport de Kyber (tools/retard-reseau/reel) :
+# l'un après l'autre, et chacun deux fois, par le relais seul puis avec le direct
+# demandé à la dixième seconde. Ce qui arrive au direct n'arrive qu'à lui.
+#   DUREE=40 MBIT=20   secondes mesurées, débit de l'image
 #
 # Trajets : 12 ms par bout vers le relais (48 ms d'aller-retour par lui), 7 ms
 # d'une box à l'autre (14 ms).
@@ -13,7 +19,39 @@ bin="${1:?binaire banc_direct}"; shift
 [ "$(id -u)" = 0 ] || { echo "en root, sur une machine d'essai" >&2; exit 1; }
 for t in ip tc nft; do command -v $t >/dev/null || { echo "il manque $t" >&2; exit 1; }; done
 work="$(mktemp -d /tmp/kn-banc.XXXXXX)"
+kyber="k-sain k-lointain k-perte-0,05 k-perte-0,5 k-bride k-coupure k-pause"
 all="ordinaires double telephone telephones ipv6 udp_bloque pertes gigue coupure relais_coupe reseau"
+
+# Le vrai transport de Kyber dans le tunnel : $1 le cas, $4 « relais » ou « direct ».
+image() {
+    local cas="$1" p="$2" d="$3" mode="$4" secs=$((${DUREE:-40} + 14)) mbit="${MBIT:-20}" ask="" app
+    [ "$mode" = direct ] && ask="direct=10 debit=$((mbit * 1000))"
+    # shellcheck disable=SC2086
+    ip netns exec "${p}a" "$bin" pont "$d" 9.9.9.9:443 $secs $ask >"$d/pont.json" 2>"$d/pont.log" &
+    local pont=$!
+    for _ in $(seq 60); do [ -s "$d/kyber" ] && break; sleep 0.1; done
+    ip netns exec "${p}a" "$REEL" app "$(cat "$d/kyber")" nom="$mode" duree="${DUREE:-40}" mbit="$mbit" >"$d/image.txt" 2>"$d/image.log" &
+    app=$!
+    # D'une box à l'autre, et seulement là : le relais ne sent rien.
+    entre() { ip netns exec "${p}net" nft "table ip c { chain f { type filter hook forward priority 0; ip saddr { 82.1.1.1, 90.2.2.2 } ip daddr { 82.1.1.1, 90.2.2.2 } $1 drop; }; }"; }
+    case "$cas" in
+        k-perte-0,05) sleep 20; entre "numgen random mod 10000 < 5" ;;
+        k-perte-0,5) sleep 20; entre "numgen random mod 1000 < 5" ;;
+        k-bride) entre "limit rate over $((mbit * 1000 / 8 * 3 / 4)) kbytes/second burst 60 kbytes" ;;
+        k-coupure) sleep 25; entre "" ;;
+        k-pause) # le Wi-Fi de l'app se tait 200 ms, dix fois, sur tous les chemins
+            sleep 20; for _ in $(seq 10); do
+                ip netns exec "${p}ba" tc qdisc change dev up root netem limit 20000 delay 1750us loss 100%
+                ip netns exec "${p}net" tc qdisc change dev a root netem limit 20000 delay 3500us loss 100%; sleep 0.2
+                ip netns exec "${p}ba" tc qdisc change dev up root netem limit 20000 delay 1750us loss 0%
+                ip netns exec "${p}net" tc qdisc change dev a root netem limit 20000 delay 3500us loss 0%; sleep 1.8
+            done ;;
+    esac
+    wait $app
+    echo "$cas  $(cat "$d/image.txt" 2>/dev/null | grep . || echo "$mode échec : $(tail -2 "$d/image.log" "$d/pont.log" | tr '\n' ' ')")"
+    wait $pont
+    [ "$mode" = direct ] && echo "             $(tail -1 "$d/pont.json")"
+}
 
 # Un cas dans ses propres espaces de noms : $1 le nom, $2 un préfixe court.
 run() {
@@ -30,6 +68,7 @@ run() {
         gigue) jitter="8ms" ;;
         coupure|relais_coupe) secs=14 ;;
         reseau) secs=16 ;;
+        k-*) ;;
         *) echo "cas inconnu : $cas" >&2; return 1 ;;
     esac
     # net : Internet. relais. bh, ba, bm : les box de la maison, d'ailleurs, du
@@ -78,11 +117,22 @@ N
     for x in bh ba bm; do ip netns exec "$p$x" tc qdisc add dev up root netem limit 20000 delay 1750us; done
     ip netns exec "${p}net" tc qdisc add dev r root netem limit 20000 delay 8500us
     ip netns exec "${p}relais" tc qdisc add dev up root netem limit 20000 delay 8500us
+    if [ "$cas" = k-lointain ]; then # 90 ms par le relais, à l'aller
+        ip netns exec "${p}net" tc qdisc change dev r root netem limit 20000 delay 39500us
+        ip netns exec "${p}relais" tc qdisc change dev up root netem limit 20000 delay 39500us
+    fi
 
     ip netns exec "${p}relais" "$bin" relais "$d" 9.9.9.9:443 >"$d/relais.log" 2>&1 &
     for _ in $(seq 50); do [ -s "$d/relais.pem" ] && break; sleep 0.1; done; sleep 0.3
-    ip netns exec "${p}h" "$bin" station "$d" 9.9.9.9:443 20 >"$d/station.log" 2>&1 &
+    local source=20
+    if [[ $cas = k-* ]]; then
+        source="20 kyber=127.0.0.1:7000"
+        ip netns exec "${p}h" "$REEL" station 127.0.0.1:7000 >"$d/kyber.log" 2>&1 &
+    fi
+    # shellcheck disable=SC2086
+    ip netns exec "${p}h" "$bin" station "$d" 9.9.9.9:443 $source >"$d/station.log" 2>&1 &
     for _ in $(seq 50); do [ -s "$d/station" ] && break; sleep 0.1; done; sleep 1.5
+    if [[ $cas = k-* ]]; then image "$cas" "$p" "$d" "$3"; return; fi
     ip netns exec "${p}a" "$bin" app "$d" 9.9.9.9:443 $secs >"$d/app.json" 2>"$d/app.log" &
     local app=$!
     case "$cas" in
@@ -100,8 +150,15 @@ N
 
 # Quatre cas à la fois, chacun dans son sous-shell et ses espaces.
 i=0
+[ -n "${REEL:-}" ] && all="$all $kyber"
 for cas in ${*:-$all}; do
-    i=$((i + 1)); ( run "$cas" "kn$i" ) &
+    i=$((i + 1))
+    if [[ $cas = k-* ]]; then
+        # Seul : on mesure des millisecondes.
+        wait; for mode in relais direct; do ( run "$cas" "kn$i" "$mode" ); rm -rf "${work:?}/$cas"; done
+        continue
+    fi
+    ( run "$cas" "kn$i" ) &
     [ $((i % 4)) = 0 ] && wait
 done
 wait

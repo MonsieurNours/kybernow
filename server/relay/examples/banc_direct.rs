@@ -3,22 +3,28 @@
 //! et les vraies box du noyau. `tests/banc-reseaux.sh` les met en place.
 //!
 //! - `relais <dossier> <adresse:port>` : le vrai relais, certificat d'essai ;
-//! - `station <dossier> <adresse:port>` : le vrai agent, une image à 60 par
-//!   seconde à la place de Kyber ;
+//! - `station <dossier> <adresse:port> [kyber=<adresse:port>]` : le vrai agent ;
+//!   sans `kyber`, une image à 60 par seconde à sa place ;
 //! - `app <dossier> <adresse:port> <secondes>` : le vrai tunnel ; écrit une ligne
-//!   JSON : le chemin, la latence avant et après, le plus long arrêt, les images perdues.
+//!   JSON : le chemin, la latence avant et après, le plus long arrêt, les images perdues ;
+//! - `pont <dossier> <adresse:port> <secondes> [direct=<après tant de secondes>]
+//!   [debit=<kbit/s>]` : le vrai tunnel aussi, dont l'écoute locale (écrite dans
+//!   `<dossier>/kyber`) sert à une autre app : celle de `tools/retard-reseau/reel`,
+//!   avec le vrai transport de Kyber. Dit à chaque seconde par où passe l'image.
 //!
 //! L'offre passe par un flux `kyber_tcp` : ici, pas d'Admin.
 
 use std::collections::BTreeMap;
-use std::net::SocketAddr;
+use std::io;
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use kybernow_relay::config::Config;
 use kybernow_tunnel::client::{ClientConfig, Tunnel};
-use kybernow_tunnel::direct::{Ask, Offer, SystemNet};
+use kybernow_tunnel::direct::link::Way;
+use kybernow_tunnel::direct::{Ask, Net, Offer, SystemNet};
 use kybernow_tunnel::station::{Agent, AgentConfig, Incoming};
 use kybernow_tunnel::{RelayAddr, Service, StationIdentity, StreamKind, id};
 use rustls::pki_types::CertificateDer;
@@ -30,6 +36,32 @@ use tokio::time::{sleep, timeout};
 fn micros() -> u64 {
     // Les trois rôles tournent sur la même machine : une seule horloge.
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_micros() as u64
+}
+
+/// Les sockets du système, avec deux libertés de banc : des recherches plus
+/// rapprochées, et l'adresse IPv6 donnée telle quelle (dans un espace de noms,
+/// elle n'est jamais temporaire).
+#[derive(Debug)]
+struct BenchNet;
+
+impl Net for BenchNet {
+    fn bind(&self, v6: bool) -> io::Result<Arc<dyn quinn::AsyncUdpSocket>> {
+        SystemNet.bind(v6)
+    }
+    fn own_v6(&self) -> Option<Ipv6Addr> {
+        let s = std::net::UdpSocket::bind((Ipv6Addr::UNSPECIFIED, 0)).ok()?;
+        s.connect((Ipv6Addr::new(0x2a01, 0xe0a, 0xff, 0, 0, 0, 0, 1), 9)).ok()?;
+        match s.local_addr().ok()?.ip() {
+            IpAddr::V6(ip) if ip.segments()[0] == 0x2a01 => Some(ip),
+            _ => None,
+        }
+    }
+    fn mine(&self) -> Vec<IpAddr> {
+        SystemNet.mine()
+    }
+    fn search_every(&self) -> Duration {
+        Duration::from_millis(500)
+    }
 }
 
 fn relay_addr(dir: &Path, addr: SocketAddr) -> RelayAddr {
@@ -73,7 +105,7 @@ async fn picture(mbit: u32) -> SocketAddr {
     addr
 }
 
-async fn station(dir: PathBuf, addr: SocketAddr, mbit: u32) {
+async fn station(dir: PathBuf, addr: SocketAddr, mbit: u32, kyber: Option<SocketAddr>) {
     let identity = Arc::new(StationIdentity::generate().unwrap());
     let (agent, mut incoming) = Agent::start(AgentConfig {
         relay: relay_addr(&dir, addr),
@@ -83,11 +115,14 @@ async fn station(dir: PathBuf, addr: SocketAddr, mbit: u32) {
         roots: None,
         force_tcp: false,
         browser_tls: false,
-        net: SystemNet::shared(),
+        net: Arc::new(BenchNet),
     });
     let agent = Arc::new(agent);
     std::fs::write(dir.join("station"), identity.id()).unwrap();
-    let kyber = picture(mbit).await;
+    let kyber = match kyber {
+        Some(k) => k,
+        None => picture(mbit).await,
+    };
     while let Some(event) = incoming.recv().await {
         match event {
             Incoming::Flow(req) => req.accept("127.0.0.1:0".parse().unwrap(), kyber).unwrap(),
@@ -98,7 +133,7 @@ async fn station(dir: PathBuf, addr: SocketAddr, mbit: u32) {
                     if stream.read_to_string(&mut asked).await.is_ok()
                         && let Ok(ask) = serde_json::from_str::<Ask>(&asked)
                     {
-                        let answer = match agent.direct_offer(&header.client, &ask) {
+                        let answer = match agent.direct_offer(&header.client, "banc", header.ip, &ask) {
                             Ok(offer) => serde_json::to_string(&offer).unwrap(),
                             Err(e) => e.to_string(),
                         };
@@ -118,7 +153,7 @@ struct Image {
     done: Option<(Instant, u64)>,
 }
 
-async fn connect(tunnel: &Tunnel) -> Result<(), String> {
+async fn connect(tunnel: &Tunnel, kbps: u32) -> Result<(), String> {
     let ask = tunnel.direct_ask().await.map_err(|e| e.to_string())?;
     let mut s = tunnel.open_stream(Service::KyberTcp).await.map_err(|e| e.to_string())?;
     s.write_all(serde_json::to_string(&ask).unwrap().as_bytes()).await.map_err(|e| e.to_string())?;
@@ -126,7 +161,7 @@ async fn connect(tunnel: &Tunnel) -> Result<(), String> {
     let mut answer = String::new();
     s.read_to_string(&mut answer).await.map_err(|e| e.to_string())?;
     let offer: Offer = serde_json::from_str(&answer).map_err(|_| answer)?;
-    tunnel.direct_connect(&offer).await.map(|_| ()).map_err(|e| e.to_string())
+    tunnel.direct_connect(&offer, kbps).await.map(|_| ()).map_err(|e| e.to_string())
 }
 
 fn median(mut v: Vec<u64>) -> f64 {
@@ -134,11 +169,37 @@ fn median(mut v: Vec<u64>) -> f64 {
     v.get(v.len() / 2).map_or(f64::NAN, |us| *us as f64 / 1000.0)
 }
 
-async fn app(dir: PathBuf, addr: SocketAddr, seconds: u64) {
+async fn open(dir: &Path, addr: SocketAddr) -> Tunnel {
     let station = std::fs::read_to_string(dir.join("station")).expect("la Station d'abord");
-    let tunnel = timeout(Duration::from_secs(12), Tunnel::open(ClientConfig::new(relay_addr(&dir, addr), station))).await.expect("tunnel : délai").expect("tunnel");
+    let cfg = ClientConfig { net: Arc::new(BenchNet), ..ClientConfig::new(relay_addr(dir, addr), station) };
+    let tunnel = timeout(Duration::from_secs(12), Tunnel::open(cfg)).await.expect("tunnel : délai").expect("tunnel");
     tunnel.cap_packets();
     assert!(tunnel.wait_station(Duration::from_secs(8)).await, "Station absente");
+    tunnel
+}
+
+/// Le tunnel seul, pour le vrai transport de Kyber dans une autre app.
+async fn bridge(dir: PathBuf, addr: SocketAddr, seconds: u64, after: Option<u64>, kbps: u32) {
+    let tunnel = open(&dir, addr).await;
+    let local = tunnel.listen_kyber().await.expect("écoute locale");
+    std::fs::write(dir.join("kyber"), local.addr().to_string()).unwrap();
+    let (mut path, mut said, mut tries) = (String::new(), Vec::new(), 0);
+    for second in 0..seconds {
+        let begun = Instant::now();
+        let direct = tunnel.direct_way() == Some(Way::Direct);
+        path.push(if direct { 'D' } else { 'r' });
+        if !direct && tries < 6 && after.is_some_and(|a| second >= a) {
+            tries += 1;
+            said.push(format!("{second} s : {}", connect(&tunnel, kbps).await.err().unwrap_or_else(|| "direct".into())));
+        }
+        sleep(Duration::from_secs(1).saturating_sub(begun.elapsed())).await;
+    }
+    println!("{}", serde_json::json!({ "chemin": path, "essais": said }));
+    tunnel.direct_leave().await;
+}
+
+async fn app(dir: PathBuf, addr: SocketAddr, seconds: u64) {
+    let tunnel = open(&dir, addr).await;
     let transport = tunnel.stats().transport.map(|t| t.as_str()).unwrap_or("?");
     let mut flow = tunnel.open_flow(tunnel.new_key()).await.expect("flux");
     flow.send(b"image");
@@ -162,7 +223,7 @@ async fn app(dir: PathBuf, addr: SocketAddr, seconds: u64) {
     let latency = |from: u32, to: u32| median(images.lock().unwrap().range(from..to).filter_map(|(_, i)| i.done.map(|d| d.1)).collect());
     let before = latency(first.saturating_sub(60), first);
     let started = Instant::now();
-    let found = connect(&tunnel).await;
+    let found = connect(&tunnel, 20_000).await;
     let took = started.elapsed();
     let switched = last();
     // La suite du scénario (coupure, changement de réseau) se joue dehors ;
@@ -170,10 +231,10 @@ async fn app(dir: PathBuf, addr: SocketAddr, seconds: u64) {
     let mut path = String::new();
     for _ in 0..seconds {
         sleep(Duration::from_secs(1)).await;
-        let direct = tunnel.direct_way().is_some();
+        let direct = tunnel.direct_way() == Some(Way::Direct);
         path.push(if direct { 'D' } else { 'r' });
         if !direct && found.is_ok() {
-            let _ = connect(&tunnel).await;
+            let _ = connect(&tunnel, 20_000).await;
         }
     }
     let end = last().saturating_sub(30);
@@ -206,12 +267,14 @@ async fn app(dir: PathBuf, addr: SocketAddr, seconds: u64) {
 async fn main() {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let a: Vec<String> = std::env::args().skip(1).collect();
-    let usage = "banc_direct relais|station|app <dossier> <adresse:port> [Mbit/s ou secondes]";
+    let usage = "banc_direct relais|station|app|pont <dossier> <adresse:port> [Mbit/s ou secondes] [clé=valeur…]";
+    let word = |key: &str| a.iter().find_map(|x| x.strip_prefix(&format!("{key}=")).map(str::to_owned));
     let (role, dir, addr) = (a.first().expect(usage).clone(), PathBuf::from(a.get(1).expect(usage)), a.get(2).expect(usage).parse().expect(usage));
     let n = a.get(3).and_then(|n| n.parse().ok());
     match role.as_str() {
         "relais" => relay(dir, addr).await,
-        "station" => station(dir, addr, n.unwrap_or(20)).await,
+        "station" => station(dir, addr, n.unwrap_or(20), word("kyber").map(|k| k.parse().expect(usage))).await,
+        "pont" => bridge(dir, addr, u64::from(n.unwrap_or(45)), word("direct").map(|d| d.parse().expect(usage)), word("debit").map_or(20_000, |d| d.parse().expect(usage))).await,
         "app" => app(dir, addr, u64::from(n.unwrap_or(5))).await,
         _ => panic!("{usage}"),
     }
