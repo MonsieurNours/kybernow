@@ -50,6 +50,14 @@ The setting stays visible and the person can turn it on. PlayStation consoles do
 
 VideoToolbox super-resolution was ruled out: its “low latency” version refuses more than 1280 pixels per side, and the other takes 413 ms per picture at 1080p.
 
+## How, on Linux
+
+`apps/linux/src/device/upscaler.rs` and `src/native/upscale_gl.c`: AMD's FidelityFX Super Resolution 1.0 (MIT license, notice in the file), in OpenGL or OpenGL ES, within the context of SDL's renderer. SDL lays the picture at its own size, two passes upscale it (EASU) and sharpen it, on the same scale as on Mac (RCAS), then SDL copies the result in place of the stretched picture.
+
+- The upscaled picture is kept until another one arrives: a menu animating over a still desktop redoes nothing.
+- Nothing is created before the first upscaled picture; turned off, or when the picture already has the screen's size, the drawing is the same as before.
+- A card that can't say how long it draws doesn't upscale: nothing would stop a device that can't keep up.
+
 ## Measured
 
 M4 Max Mac, on 29/12/2026, with `apps/macos/tests/upscale/run.sh nettete` and `cout`. The reference is the same picture, drawn directly at the screen's size.
@@ -105,5 +113,6 @@ After `Wait`, draw the last picture again once the delay is over: a still deskto
 
 ## Not there yet
 
-- Windows, Linux, Android, LG TVs and the web client have no upscaler: they stretch the picture, and the setting doesn't show there.
+- Windows, Android, LG TVs and the web client have no upscaler: they stretch the picture, and the setting doesn't show there.
+- Linux: for a computer only, and in SDR. An HDR picture has its own surface, which nothing upscales yet; a game on a console is stretched. On a Raspberry Pi, never: its graphics chip isn't strong enough.
 - iPhone, iPad and Apple TV: the engine is ready for computers, the app doesn't turn it on yet. For a console, it already is.
