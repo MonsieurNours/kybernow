@@ -1751,8 +1751,9 @@ impl InputPipeline {
         }
     }
 
-    /// Les six axes d'une manette au repos, tout de suite et sûrement (l'app
-    /// prend la manette, arrière-plan, fin de session) ; ce qui attendait est oublié.
+    /// Une manette au repos : touches tenues relâchées, six axes au centre, tout
+    /// de suite et sûrement (l'app prend la manette, arrière-plan, fin de
+    /// session) ; ce qui attendait est oublié.
     pub fn gamepad_axes_rest(&self, id: PadId) {
         // Ses touches aussi : le menu qui s'ouvre prend leur relâchement, et
         // le jeu garderait enfoncée celle que l'on tenait.
