@@ -49,6 +49,7 @@ struct PlayStationChrome: View {
         .onPreferenceChange(SessionBarRectKey.self) { if $0 != .zero { session.barRect = $0 } }
         .environment(\.kn, KNPalette(dark: true, tint: .rubis))
         // Sur la vidéo, aucun geste ne se redessine à la cadence de l'écran.
+        .environment(\.knPainted, session.phase == .streaming && session.painter != nil)
         .environment(\.knCalm, session.phase == .streaming && session.hasPlay)
         .environment(\.knDeck, session.padMode ? session.deck : nil)
         .animation(.easeOut(duration: 0.2), value: session.shortcuts != nil)
@@ -64,6 +65,7 @@ struct PlayStationChrome: View {
                 case .stuck: SessionNotice(icon: .alerte, text: LinkText.screenStuck)
                 case .protected: SessionNotice(icon: .oeilnon, text: t("playstation.theConsoleCantStreamWhat"))
                 case .keyboard: SessionNotice(icon: .sessionClavier, text: t("playstation.typeYourTextReturnTo"))
+                case .cut: SessionNotice(icon: .ecran, text: UpscaleRule.cutNotice)
                 case let .shortcuts(r): ShortcutsReminderToast(reminder: r)
                 case .pad: SessionNotice(combo: "L1 + R1 + Options + Create", text: t("common.theControllerGoesBackTo"))
                 case .release: SessionNotice(icon: .souris2, text: PSText.releaseMouse)
@@ -75,7 +77,7 @@ struct PlayStationChrome: View {
     }
 }
 
-enum ConsoleNotice: Equatable { case stuck, protected, keyboard, shortcuts(ShortcutReminder), pad, release, click }
+enum ConsoleNotice: Equatable { case stuck, protected, keyboard, cut, shortcuts(ShortcutReminder), pad, release, click }
 
 // MARK: - Le bloc et ses pages
 
@@ -100,6 +102,7 @@ extension PlayStationSession {
         if cantDisplay { return .protected }
         if consoleKeyboard { return .keyboard }
         if shortcuts != nil { return nil }
+        if upscaleCut { return .cut }
         if padMode, barVisible { return .pad }
         if let shortcutsReminder { return .shortcuts(shortcutsReminder) }
         if showReleaseHint { return .release }
@@ -149,7 +152,7 @@ private struct ConsoleDesk: View {
 
     private var bar: some View {
         SessionBarView(facts: session.barFacts(custom: store.isCustom(session.console)), slot: { part, label in
-            Button { press(part) } label: { label }.buttonStyle(.plain).knDeckTarget(radius: 7, gap: -4) { press(part) }.allowsHitTesting(part != .computer).help(help(part))
+            Button { press(part) } label: { label }.buttonStyle(.plain).knDeckTarget(radius: 7, gap: -4) { press(part) }.allowsHitTesting(part != .computer).knHelp(help(part))
         }, open: session.panel)
         .background(GeometryReader { g in Color.clear.preference(key: SessionBarRectKey.self, value: g.frame(in: SessionChrome.space)) })
         .padding(.horizontal, 8)

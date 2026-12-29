@@ -21,10 +21,10 @@ IDENTITY="${EXPANDED_CODE_SIGN_IDENTITY:--}"
 # exigés par la notarisation. Développement : signature locale, plus rapide.
 if [ "${ENABLE_HARDENED_RUNTIME:-NO}" = YES ]; then
     SIGN_FLAGS=(--options runtime --timestamp)
-    MODE="$IDENTITY runtime"
+    MODE="$IDENTITY runtime @rpath"
 else
     SIGN_FLAGS=(--timestamp=none)
-    MODE="$IDENTITY"
+    MODE="$IDENTITY @rpath"
 fi
 
 # Modules de VLC jamais embarqués : diffusion RTP, flux adaptatif (HLS, DASH) et TLS. Link ne s'en
@@ -51,6 +51,13 @@ if [ ! -f "$STAMP" ] || [ "$(cat "$STAMP")" != "$MODE" ]; then
 fi
 if [ -n "$CHANGED" ]; then
     echo "Signature de $(echo "$CHANGED" | wc -l | tr -d ' ') bibliothèque(s)"
+    # Leur identité : le chemin du poste où elles ont été compilées, avec le nom de son compte. Personne ne
+    # le lit (l'app les charge par @rpath, VLC ouvre ses modules lui-même), mais il partirait avec l'app.
+    # Un seul otool dit lesquelles changer.
+    (cd "$STAGE" && echo "$CHANGED" | tr '\n' '\0' | xargs -0 otool -D 2>/dev/null | awk '/:$/ { f = substr($0, 1, length($0) - 1); next } /^\// { print f }' | sort -u | while read -r f; do
+        [ -f "$f" ] && [ ! -L "$f" ] || continue
+        install_name_tool -id "@rpath/$(basename "$f")" "$f" 2>/dev/null
+    done)
     (cd "$STAGE" && echo "$CHANGED" | while read -r f; do
         [ -f "$f" ] && [ ! -L "$f" ] || continue
         ref=$(stat -f %m "$SRC/$f")

@@ -117,6 +117,8 @@ final class MetalSurface: NSView {
     /// Pixels de la dalle par pixel dessiné par macOS sur l'écran de la
     /// fenêtre (`ScreenPixels.panelRatio`), relu quand l'écran ou son mode change.
     private var panelRatio: CGFloat = 1
+    /// Pixels de l'image par point de la vue.
+    private(set) var pixelsPerPoint: CGFloat = 1
 
     private func updateDrawableSize() {
         guard let renderer else { return }
@@ -128,6 +130,7 @@ final class MetalSurface: NSView {
         // de tampon 6K en FP16 à réduire par le compositeur (avec la barre ou
         // les statistiques par-dessus, en HDR à 160 Hz, l'écran a gelé).
         let pixels = scale * panelRatio
+        pixelsPerPoint = pixels
         metal.contentsScale = pixels
         renderer.markerScale = pixels
         renderer.setDrawableSize(CGSize(width: (bounds.width * pixels).rounded(), height: (bounds.height * pixels).rounded()))

@@ -63,7 +63,9 @@ final class SessionController: SessionModel {
     /// Ctrl, Alt, ⊞ collants allumés (rangée de touches).
     @Published private(set) var sticky: Set<UInt16> = []
     /// Le panneau ouvert dans le tiroir ; nil : le tiroir lui-même.
-    @Published var panel: SessionBarPart?
+    @Published var panel: SessionBarPart? { didSet { if panel == .controls, panel != oldValue { readPads() } } }
+    /// Ce que les jeux voient des manettes, dit par le cœur.
+    @Published var padReading: PadReading?
     /// L'onglet de « Partager ».
     @Published var sharingTab: SharingFacts.Tab = .share
     /// « Lien copié. »
@@ -88,7 +90,6 @@ final class SessionController: SessionModel {
     /// Ce que la session a pris au départ : changé depuis, il attend la prochaine.
     private(set) var startedAudio = AudioChoice.auto
     private(set) var startedClipboard = true
-    private(set) var startedXbox = false
     /// La manette dans le tiroir.
     let deck = KNDeck()
     /// Écrans de l'ordinateur (choix dans la barre, sans écran virtuel).
@@ -574,7 +575,7 @@ final class SessionController: SessionModel {
     /// La session du cœur : celle de l'ordinateur, d'un invité ou d'un ami qui emprunte.
     private func startEngine(mode: (width: Int, height: Int, refresh: Int), password: String) {
         let settings = host.settings
-        (startedAudio, startedClipboard, startedXbox) = (settings.audio, settings.clipboard, settings.gamepad == .xbox360)
+        (startedAudio, startedClipboard) = (settings.audio, settings.clipboard)
         let engine = SessionEngine(view: streamView)
         wire(engine)
         engine.onDisplays = { [weak self] in self?.screens = $0 }
@@ -974,6 +975,7 @@ final class SessionController: SessionModel {
             host.settings.pen = old.pen
             setPenMode(new.pen)
         }
+        if new.padView != old.padView { padViewChanged() }
         if new.microphone != old.microphone {
             host.settings.microphone = old.microphone
             setMicrophone(new.microphone)

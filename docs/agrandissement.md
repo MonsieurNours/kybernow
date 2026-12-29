@@ -1,0 +1,109 @@
+# Agrandir l'image à la taille de l'écran
+
+[English](agrandissement.en.md) · Français
+
+Quand l'image arrive plus petite que l'écran ou la fenêtre, KyberNow Link l'agrandit à ses pixels, puis la rend plus nette. Pour un ordinateur comme pour une console PlayStation.
+
+Quand cela sert avec un ordinateur : « Définition » « Sur mesure », ou « Au plus 4K » sur un écran 6K ; image allégée quand le réseau ralentit ; définition ramenée en PyroWave.
+
+La règle est dans le cœur (`apps/core/src/upscale.rs`), la même pour toutes les apps. L'app dit la taille de chaque image et ce que le dessin a coûté ; elle ne décide de rien.
+
+## Ce que voit la personne
+
+| Situation | Ce qui se passe |
+|---|---|
+| Image plus petite que l'écran | agrandie et plus nette, sans rien faire |
+| À la taille de l'écran, plus grande, ou presque à sa taille | dessinée comme avant |
+| La fenêtre change de taille | étirée pendant le geste, nette dès qu'elle s'arrête |
+| L'appareil ne suit pas | coupé pour cette session, même si l'on change de profil ; un avis le dit une seule fois, l'aide du réglage aussi. Le rallumer soi-même lui redonne sa chance |
+| L'appareil ne sait pas le faire | le réglage n'apparaît pas |
+
+Deux réglages, propres à l'appareil et gardés par ordinateur : « Agrandir l'image à la taille de l'écran » et « Netteté » (0 à 100 % par pas de 5, 40 % d'office). Ils s'appliquent tout de suite et ne changent pas le profil.
+
+**D'office, éteint en profil Jeu, allumé en Bureau, Max et Auto** (`upscale::on`) : le délai passe avant la netteté.
+
+- « Personnalisé, à partir de Jeu » reste éteint : changer le débit à la main n'allume rien. Sans profil de départ connu, éteint aussi : dans le doute, on n'ajoute rien.
+- Changer de profil en session applique la valeur d'office du nouveau profil. L'image est redessinée sur place, les lettres ne bougent pas.
+- **Le choix de la personne passe avant**, dans tous les profils, dès qu'elle touche à l'interrupteur. Il est gardé pour cet ordinateur. Depuis le panneau de la session ou depuis Réglages, l'image en cours suit tout de suite.
+- Un invité, un ami ou un spectateur n'a pas ce réglage : il suit le profil Jeu, donc éteint.
+- Une console n'a pas de profil. Elle garde son propre réglage, allumé d'office.
+
+### Sur Mac, pour l'instant
+
+**Éteint d'office dans tous les profils**, le temps de l'essayer en session sur plusieurs écrans. Un écran peut se bloquer pendant une telle session ; la cause n'est pas encore prouvée, et rien ne dit si l'agrandissement y joue un rôle. Il ajoute du travail à la puce graphique : dans le doute, il attend.
+
+Le réglage reste visible et la personne peut l'allumer. Les consoles PlayStation ne changent pas. La règle du cœur non plus : elle vaut pour les autres apps. Pour y revenir sur Mac : `upscales`, dans `Model.swift`.
+
+## La règle
+
+- **À partir de 1,2 fois**, ou de 1,5 fois pour une image déjà en 4K, dont les lettres ont deux pixels par point. En dessous, l'agrandissement durcit les contours sans rien rendre : l'image est simplement étirée. Une image 4K reste donc étirée sur un écran 5K.
+- **La netteté suit l'agrandissement** : entière à partir du double, 30 % de la valeur choisie à 1,2 fois. Plus près de la taille de l'écran, les contours sont déjà francs.
+- **Texte et jeu de la même façon.** À agrandissement égal, les mêmes valeurs conviennent aux deux : seul le rapport de taille compte.
+- **Une taille doit tenir 0,15 s** avant d'être agrandie : rien n'est refait à chaque pas pendant que la fenêtre bouge. La première image n'attend pas.
+- **Coupé tout seul** quand la puce graphique passe plus de 60 % du temps à dessiner, ou plus de 8 ms par image en médiane, trois secondes de suite. Tous les écrans de la session comptent ensemble : la puce est la même.
+- **Pour une console, la limite suit la cadence** : 40 % du temps d'une image, donc 6,7 ms à 60 images par seconde, et jamais plus de 8 ms. On y joue, et l'agrandissement y est allumé d'office. Un M4 Max, à 5,4 ms au plus en 6K, reste en dessous.
+- **Une seconde de moins de 20 images ne juge pas l'appareil si la puce est peu occupée** : devant un bureau presque immobile, elle tourne au ralenti et chaque image lui coûte plus. Occupée plus de 60 % du temps, c'est elle qui retient les images : la seconde compte.
+
+## Comment, sur Mac, iPhone, iPad et Apple TV
+
+`apps/macos/KyberKit/Upscaler.swift`, trois passes dans la commande de l'image : couleurs à la taille reçue, MetalFX « spatial » jusqu'à la taille affichée, puis netteté (RCAS de FidelityFX, licence MIT). HDR compris : en PQ, MetalFX travaille en mode perceptuel ; en lumière linéaire, en mode HDR. L'image agrandie est gardée tant que la vidéo ne change pas : une barre qui s'anime sur une image immobile ne refait que la dernière passe. Sur l'Apple TV, à partir de tvOS 27.2, et en SDR seulement : en HDR, la couche vidéo du système agrandit elle-même.
+
+La super-résolution de VideoToolbox a été écartée : sa version « à faible latence » refuse plus de 1280 pixels de côté, et l'autre prend 413 ms par image en 1080p.
+
+## Mesuré
+
+Mac M4 Max, le 29/12/2026, par `apps/macos/tests/upscale/run.sh nettete` et `cout`. La référence est la même image, dessinée directement à la taille de l'écran.
+
+**Ressemblance** avec la référence, de 0 à 1 (SSIM, sur les lettres et les contours), étirée puis agrandie à 40 % de netteté :
+
+| Reçue → écran | Page de texte | Code, fond sombre | Jeu |
+|---|---|---|---|
+| 1080p → 4K | 0,827 → 0,901 | 0,814 → 0,879 | 0,783 → 0,826 |
+| 1440p → 4K | 0,874 → 0,914 | 0,884 → 0,924 | 0,894 → 0,915 |
+| 1080p → 1440p | 0,859 → 0,887 | 0,855 → 0,875 | 0,928 → 0,939 |
+| 4K → 5K | 0,909 → 0,911 | 0,876 → 0,868 | – |
+
+- Une image étirée garde de 45 à 80 % de la force des contours ; agrandie, de 89 à 120 %.
+- 4K vers 5K : le texte n'y gagne rien, pour 4 ms de plus. La règle laisse donc l'image étirée.
+- Après l'encodage de la Station (HEVC, 24 Mbit/s en 1080p), les gains sont les mêmes à 0,005 près.
+- À 1,1 fois, l'image étirée ressemble davantage à la référence, en texte comme en jeu : d'où la limite de 1,2.
+- Netteté à 100 % au double : liseré visible, et un jeu ressemble moins à la référence qu'étiré (0,706 contre 0,783).
+- Jeu : deux images du dépôt, réduites puis agrandies du même rapport.
+
+**Retard ajouté**, de l'appel de dessin à la fin du travail de la puce graphique, au rythme d'une session (médianes, 60 et 120 images par seconde, SDR et HDR) :
+
+| Écran | Étirée | Agrandie | En plus |
+|---|---|---|---|
+| 2560 × 1440 | 0,6 à 0,7 ms | 1,7 à 1,8 ms | 1,1 ms |
+| 3840 × 2160 | 0,7 à 0,9 ms | 3,0 à 3,4 ms | 2,4 ms |
+| 5120 × 2880 | 0,8 à 0,9 ms | 3,6 à 5,0 ms | 4 ms |
+| 6016 × 3384 | 1,0 ms | 4,4 à 5,4 ms | 4 ms |
+
+Dans une vraie fenêtre de 1920 × 1080, de l'envoi à l'écran : 9,8 ms étirée, 10,2 ms agrandie. Un agrandisseur refait pour une nouvelle taille coûte 2 ms de plus, une fois.
+
+La puce graphique règle sa vitesse sur le travail demandé : MetalFX seul prend 0,4 ms vers 4K quand elle tourne à plein, 2 ms au rythme d'une session. Un seuil en millisecondes jugeait donc mal : l'ancienne limite de 2 ms coupait l'agrandissement en 5K et en 6K sur ce même Mac.
+
+HDR : une plage claire garde sa valeur à 0,2 % près avec la couche employée.
+
+**Pas essayé** : une vraie session face à une Station, un Mac moins puissant, un iPhone, un iPad, une Apple TV, plusieurs écrans.
+
+## API
+
+Rust, un `Upscale` par session (`Upscale::console()` pour une console) :
+
+| Moment | Appel |
+|---|---|
+| Au début, et à chaque changement, profil compris | `set(upscale::on(choix, profil, base), netteté)` ; `choix` vaut `None` tant que la personne n'a rien touché |
+| Avant de dessiner chaque image | `picture(écran, maintenant, reçue, affichée)` : `Plain`, `Wait(secondes)` ou `Sharp(netteté)` |
+| Une image vient d'être agrandie | `drawn(maintenant, ms)`, sans la barre ni les panneaux : ne rien dire tant qu'ils sont ouverts ; vrai, une fois par session : montrer `State::cut_notice` |
+| La personne le rallume elle-même | `retry()`, jamais pour un changement de profil |
+| L'aide sous le réglage | `state(écran).text(langue, fenêtre)` |
+| La puce graphique ne sait pas faire | `unavailable()` |
+| Avant la session, dans les réglages | `plan(reçue, écran)` |
+
+Après `Wait`, redessiner la dernière image au bout du délai : un bureau immobile n'en envoie pas d'autre. Apple : `kn_upscale_*`, et dans KyberKit `SessionEngine.setUpscale`, `upscaleHelp`, `onUpscaleCut`.
+
+## Pas encore là
+
+- Windows, Linux, Android, téléviseurs LG et client web n'ont pas d'agrandisseur : ils étirent l'image, et le réglage ne s'y montre pas.
+- iPhone, iPad et Apple TV : le moteur est prêt pour les ordinateurs, l'app ne l'allume pas encore. Pour une console, il l'est déjà.

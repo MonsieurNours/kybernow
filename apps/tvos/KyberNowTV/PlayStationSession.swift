@@ -57,6 +57,8 @@ final class PlayStationSession: ObservableObject {
     /// « Retour : menu et raccourcis », en bas, à l'arrivée de la première
     /// image ; il remplace l'ancien rappel « Retour ou Options + Create + L1 + R1 : menu ».
     @Published private(set) var shortcutsReminder: ShortcutReminder?
+    /// L'agrandissement vient de se couper tout seul.
+    @Published private(set) var upscaleCut = false
     private var shortcutsReminderGeneration = 0
 
     let console: PlayStationConsole
@@ -117,6 +119,7 @@ final class PlayStationSession: ObservableObject {
         play.onNavigate = { _ in }
         let s = try? JSONDecoder().decode(PSSettings.self, from: Data(settings.utf8))
         play.setUpscale(s?.upscaleSettings)
+        play.onUpscaleCut = { [weak self] in self?.upscaleWasCut() }
         self.play = play
         if !play.start(address: address, registered: registered, settings: settings,
                        hevcDecoder: DecoderCapabilities.current.hevc, layout: layout) {
@@ -241,6 +244,14 @@ final class PlayStationSession: ObservableObject {
                 guard let self, self.shortcutsReminderGeneration == generation else { return }
                 self.hideShortcutsReminder()
             }
+        }
+    }
+
+    /// L'agrandissement s'est coupé tout seul : dit six secondes, une fois.
+    private func upscaleWasCut() {
+        withAnimation(Theme.easeOut) { upscaleCut = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+            withAnimation(Theme.easeOut) { self?.upscaleCut = false }
         }
     }
 
