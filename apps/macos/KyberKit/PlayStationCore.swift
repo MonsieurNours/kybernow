@@ -419,6 +419,24 @@ public final class PlayStationPlay: @unchecked Sendable {
         }
     }
 
+    #if os(macOS)
+    /// Rien ne s'affiche depuis 2 s : le rendu attend, l'app dit la suite (`setStuck(false)` : il repart). Fil principal.
+    public var onStuck: (() -> Void)? {
+        get { lock.lock(); defer { lock.unlock() }; return stuckCall }
+        set { lock.lock(); stuckCall = newValue; lock.unlock() }
+    }
+    private var stuckCall: (() -> Void)?
+    private var stuck = false
+
+    public func setStuck(_ on: Bool) {
+        lock.lock()
+        stuck = on
+        let renderers = videos.values.map(\.renderer)
+        lock.unlock()
+        for r in renderers where r.paused != on { r.paused = on }
+    }
+    #endif
+
     /// Trait de repère de la barre, tracé dans l'image : allumé quand le
     /// geste qui ouvre la barre est possible.
     public func setTopMarker(_ on: Bool) {
@@ -521,6 +539,13 @@ public final class PlayStationPlay: @unchecked Sendable {
         pipeline.renderer.streamHDR = hdr
         pipeline.renderer.topMarker = marker
         pipeline.renderer.upscale = upscale
+        #if os(macOS)
+        pipeline.renderer.paused = stuck
+        pipeline.renderer.onStuck = { [weak self] in
+            self?.setStuck(true)
+            DispatchQueue.main.async { self?.onStuck?() }
+        }
+        #endif
         pipeline.renderer.onUpscale = { [weak self] r in
             self?.upscaleReport = r
             KyberLog.video.notice("PlayStation : agrandissement \(String(describing: r.state), privacy: .public)")

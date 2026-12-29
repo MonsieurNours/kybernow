@@ -1311,13 +1311,14 @@ final class SessionController: NSObject, ObservableObject {
 
     /// Rien ne s'affiche depuis 2 s : le moteur n'envoie déjà plus d'image à cet écran. En plein
     /// écran, la fenêtre en sort et le dit ; le son, les entrées et les autres écrans continuent.
+    /// Jamais quand l'écran dort ou que le Mac est verrouillé (EcranRegles.swift).
     /// Dans une fenêtre, l'image est redessinée et reprend, comme avant.
     private func screenStuck(_ index: Int) {
         let found = multiScreen ? surface(forDevice: index) : mainSurface
-        guard phase == .streaming, let surface = found, let window = surface.window,
-              window.styleMask.contains(.fullScreen), !FullScreenLine.shared.holds(window) else {
+        let window = found?.window, state = window.map { ScreenState.now($0) }
+        guard phase == .streaming, let surface = found, let window, let state, state.verdict == .stop else {
             engine?.setScreenStuck(false, screen: index)
-            engine?.refreshScreen(index)
+            if state?.verdict == .redraw { engine?.refreshScreen(index) }
             return
         }
         KyberLog.app.error("écran \(index) : rien d'affiché en 2 s (\(OverlayLog.place(window), privacy: .public)), plus d'image vers lui, sortie du plein écran")

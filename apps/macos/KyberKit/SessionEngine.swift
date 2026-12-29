@@ -434,8 +434,8 @@ public final class SessionEngine: @unchecked Sendable {
     public var onScreens: (([StreamScreen], [Int]) -> Void)?
     /// Multi-écrans : la première image d'un écran est décodée.
     public var onScreenImage: ((Int) -> Void)?
-    /// Mac : rien ne s'affiche depuis 2 s sur l'écran `index` ; plus aucune image ne lui est
-    /// présentée jusqu'à `setScreenStuck(false, …)`. Fil principal.
+    /// Mac : rien ne s'affiche depuis 2 s sur l'écran `index`. Son rendu attend déjà ; à l'app de
+    /// dire si l'écran est bloqué, ou s'il dort (`setScreenStuck(false, …)` : il repart). Fil principal.
     public var onScreenStuck: ((Int) -> Void)?
     /// La première image décodée de l'écran principal, à chaque flux (l'accueil
     /// entre dans l'image à ce moment-là, docs/plongee.md).
