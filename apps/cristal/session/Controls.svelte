@@ -1,5 +1,6 @@
 <!-- « Commandes » : les touches d'abord, puis la souris, le stylet, le mode immersif, le menu et les manettes. -->
 <script lang="ts">
+  import { getContext } from 'svelte'
   import { tx } from '../lib/texts.svelte'
   import Btn from './Btn.svelte'
   import type { Asks, ConsoleControls, ControlsFacts } from './facts'
@@ -21,6 +22,8 @@
     onshortcuts,
   }: { facts?: ControlsFacts; game?: ConsoleControls; ask: Asks; refuse: (why: string) => void; onclose: () => void; onshortcuts: () => void } = $props()
   const s = (k: string) => tx('session', k)
+  /** Dans le tiroir au toucher, les réglages passent devant les touches. */
+  const drawer = !!getContext('ks-drawer')
   let opened: string | null = $state(null)
   let pads: HTMLElement | undefined = $state()
 
@@ -30,7 +33,17 @@
   }
 </script>
 
-<Head title={s('group.controls')} {onclose}><Btn class="nu" icon="aide" label={s('common.shortcuts')} onclick={onshortcuts} /></Head>
+{#snippet keys()}
+  <div class="ks-a">
+    <div class="ks-tch">
+      <h3>{s('common.keys')}</h3>
+      <p>{s('touches.sentToTheComputerEven')}</p>
+      <div class="ks-gr">{#each facts?.keys ?? [] as k (k.id)}<button type="button" onclick={() => ask({ do: 'key', value: k.id })}><b>{k.name}</b><small>{k.does}</small></button>{/each}</div>
+    </div>
+  </div>
+{/snippet}
+
+<Head title={s('group.controls')} {onclose}>{#if !drawer}<Btn class="nu" icon="aide" label={s('common.shortcuts')} onclick={onshortcuts} />{/if}</Head>
 {#if game}
   <div class="ks-corps">
     {#if game.pad}
@@ -46,16 +59,18 @@
   </div>
 {:else if facts}
   <div class="ks-corps deux com">
-    <div class="ks-a">
-      <div class="ks-tch">
-        <h3>{s('common.keys')}</h3>
-        <p>{s('touches.sentToTheComputerEven')}</p>
-        <div class="ks-gr">{#each facts.keys as k (k.id)}<button type="button" onclick={() => ask({ do: 'key', value: k.id })}><b>{k.name}</b><small>{k.does}</small></button>{/each}</div>
-      </div>
-    </div>
+    {#if !drawer}{@render keys()}{/if}
     <div class="ks-z">
-      <Row title={s('common.mouse')} help={s('souris.autoSwitchesToTheGame')} class="haut2"><Seg label={s('common.mouse')} options={facts.mouse.options} value={facts.mouse.value} onpick={(value) => ask({ do: 'mouse', value })} {refuse} /></Row>
+      {#if facts.mouse}
+        <Row title={s('common.mouse')} help={s('souris.autoSwitchesToTheGame')} class="haut2"><Seg label={s('common.mouse')} options={facts.mouse.options} value={facts.mouse.value} onpick={(value) => ask({ do: 'mouse', value })} {refuse} /></Row>
+      {/if}
+      {#if facts.touch}
+        <Row title={s('common.touch')} help={facts.touch.help ?? s('toucher.touchpadTheWholeScreenMoves')} class="haut2"><Seg label={s('common.touch')} options={facts.touch.options} value={facts.touch.value} onpick={(value) => ask({ do: 'touch', value })} /></Row>
+      {/if}
+      {#if facts.autoKeyboard}<Switch title={tx('settings', 'setting.clavauto.label')} flip={facts.autoKeyboard} onflip={(on) => ask({ do: 'auto-keyboard', on })} />{/if}
+      {#if facts.screenPad}<Row title={s('common.onScreenController')}><Seg label={s('common.onScreenController')} options={facts.screenPad.options} value={facts.screenPad.value} onpick={(value) => ask({ do: 'screen-pad', value })} /></Row>{/if}
       {#if facts.pen}<Row title={s('common.pen')}><Seg label={s('common.pen')} options={facts.pen.options} value={facts.pen.value} onpick={(value) => ask({ do: 'pen', value })} {refuse} /></Row>{/if}
+      {#if facts.haptics}<Switch title={s('common.hapticFeedback')} flip={facts.haptics} onflip={(on) => ask({ do: 'haptics', on })} />{/if}
       {#if facts.controlIsCommand}<Switch title={s('common.ctrlActsAs')} flip={facts.controlIsCommand} onflip={(on) => ask({ do: 'command', on })} />{/if}
       {#if facts.immersive}
         <Row title={s('common.immersiveMode')} help={s('immersif.altTabTheKeyAnd')} class="haut2"><Seg label={s('common.immersiveMode')} options={facts.immersive.options} value={facts.immersive.value} onpick={(value) => ask({ do: 'immersive', value })} /></Row>
@@ -109,5 +124,6 @@
         </div>
       {/if}
     </div>
+    {#if drawer}{@render keys()}{/if}
   </div>
 {/if}
