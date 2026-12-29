@@ -690,6 +690,9 @@ fn failure(app: &App, s: &SessionUi, error: &str) -> (View, Form) {
         let close = if e.come_back.is_some() { home() } else { command("accueil", t("common.close"), true) };
         return tell(f, e.text.clone(), String::new(), back.into_iter().chain([close]).collect(), false);
     }
+    if s.elsewhere {
+        return tell(f, txv("session.openElsewhere.theSessionOnHasEnded", &[("n", &s.name)]), said, vec![command("relier", tx("session.openElsewhere.takeBackControl"), true), home()], false);
+    }
     // Un partage : la phrase de l'hôte, ou celle de la demande.
     if s.guest.is_some() {
         return tell(f, said, String::new(), vec![command("joindre", tx("link.start.join.joinWithACode"), true), home()], false);
@@ -1230,6 +1233,24 @@ pub(crate) mod tests {
             assert_eq!(t.c.ui.step(), Some(View::A1), "{layout:?}");
             assert!(t.app.toast.as_ref().is_some_and(|m| m.0.contains("Réessayez dans une minute")));
         }
+    }
+
+    /// Finie d'ailleurs : la page le dit et propose de revenir ; un ordinateur prêté ramène l'accueil.
+    #[test]
+    fn finie_par_un_autre_appareil() {
+        let mut t = Test::new(Layout::Desktop);
+        let id = t.open();
+        t.app.session_by_mut(id).unwrap().opened_at = Some(std::time::Instant::now());
+        let e = t.app.ended_elsewhere(id).unwrap();
+        t.app.session_by_mut(id).unwrap().phase = Phase::Ended { error: Some(e) };
+        t.run(900.0);
+        assert!(t.text().contains("Un autre appareil a pris la main") && t.text().contains("Reprendre la main"), "{}", t.text());
+        t.app.session_by_mut(id).unwrap().quit = true;
+        assert_eq!(t.app.ended_elsewhere(id), None, "quittée ici");
+        let (host, asked) = (t.app.session_by(id).unwrap().host.clone(), t.app.lend_asked);
+        t.app.live.entry(host.clone()).or_default();
+        t.app.lend_seen(&host, asked, crate::app::LendHostView { state: crate::app::LendHostState::Lent, ..Default::default() });
+        assert!(t.app.sessions.is_empty() && t.app.screen == Screen::Home);
     }
 
     /// La même Station, retrouvée à une autre adresse, n'est pas un ordinateur de plus.

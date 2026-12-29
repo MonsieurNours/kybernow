@@ -1604,6 +1604,10 @@ pub struct SessionUi {
     /// Session inactive (docs/sessions-inactives.md) : l'avis en cours, et pourquoi la session s'est fermée.
     pub idle: Option<IdleUi>,
     pub idle_end: Option<IdleEndUi>,
+    /// On l'a quittée ici : sa fin est voulue.
+    pub quit: bool,
+    /// Un autre appareil a pris la main, ou Admin y a mis fin.
+    pub elsewhere: bool,
     /// Sur l'ordinateur de quelqu'un d'autre, ce qui se choisit vaut pour cette session seulement.
     pub own: Own,
     /// Les vibrations sont coupées pour cette session.
@@ -1800,6 +1804,8 @@ impl SessionUi {
             asks: Vec::new(),
             idle: None,
             idle_end: None,
+            quit: false,
+            elsewhere: false,
             own: Own::default(),
             no_rumble: false,
         }
@@ -6685,12 +6691,26 @@ impl App {
         Some(Action::LendAfter { host: s.host.clone(), expected })
     }
 
+    /// La session `id` finit sans erreur, sans qu'on l'ait quittée ici : finie d'ailleurs. Rien à dire à qui n'a pas vu
+    /// l'image, ni à un invité ou à un ami, dont la fin a sa propre phrase.
+    pub fn ended_elsewhere(&mut self, id: SessionId) -> Option<String> {
+        let s = self.session_by_mut(id).filter(|s| !s.quit && s.opened_at.is_some() && !s.visitor() && s.idle_end.is_none())?;
+        s.elsewhere = true;
+        Some(kybernow_ui::textes::tx("session.openElsewhere.anotherDeviceTookOverOr").into())
+    }
+
     /// La vue du prêt, relue. `asked` : combien de demandes étaient parties avant elle.
     pub fn lend_seen(&mut self, host: &str, asked: u32, mut v: LendHostView) {
         if self.lend_home_busy || asked != self.lend_asked { return }
         let Some(live) = self.live.get_mut(host) else { return };
         v.keep_relay_since(live.lend_view.as_ref());
+        let lent = v.state != LendHostState::Free;
         live.lend_view = Some(v);
+        // Ni un autre appareil, ni Admin : l'ordinateur est prêté, et l'accueil le dit.
+        if lent && let Some(id) = self.sessions.iter().find(|s| s.elsewhere && s.host == host).map(|s| s.id) {
+            self.close_session(id);
+            if self.sessions.is_empty() { self.go(Screen::Home) }
+        }
     }
 
     /// Celle du sondage d'Admin. Une vue manquée ne dit rien : celle d'avant reste.

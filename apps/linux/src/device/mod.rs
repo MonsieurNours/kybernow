@@ -1076,6 +1076,8 @@ pub fn run(args: &[String]) {
     let mut last_scan = Instant::now();
     let mut pairing: Vec<Arc<AtomicBool>> = Vec::new();
     let mut last_poll = Instant::now() - Duration::from_secs(60);
+    // Les ordinateurs d'amis, toutes les 30 s : leur Station compte les essais de mot de passe.
+    let mut last_loans = Instant::now() - Duration::from_secs(60);
     let mut last_station_poll = Instant::now();
     let mut last_wake_poll = Instant::now();
     let mut last_net = Instant::now();
@@ -1337,7 +1339,9 @@ pub fn run(args: &[String]) {
                         jobs::poll(h.clone(), !app.images.contains_key(&h.id), tx.clone());
                     }
                     // Les ordinateurs empruntés : leur état (« Disponible », « Occupé »…), avec le mot de passe connu.
-                    for b in &app.store.borrowed {
+                    let ask = last_loans.elapsed() > Duration::from_secs(30);
+                    if ask { last_loans = Instant::now() }
+                    for b in app.store.borrowed.iter().filter(|_| ask) {
                         if let Some(password) = app.lend_password(b).filter(|_| !(app.borrow.busy && app.borrow.id == b.id)) {
                             jobs::lend_poll(b.clone(), password, tx.clone());
                         }
@@ -3332,6 +3336,8 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
                     Phase::Streaming
                 }
                 Status::Reconnecting { attempt, max } => Phase::Reconnecting { attempt, max },
+                // Finie d'ailleurs : l'image reste jusqu'à la raison.
+                Status::Ending if !s.quit && s.opened_at.is_some() && !s.visitor() => s.phase.clone(),
                 Status::Ending => {
                     s.ending_since.get_or_insert_with(Instant::now);
                     Phase::Ending
@@ -3365,6 +3371,14 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
                     s.expected_screens = plan_of(l).map_or(1, |p| p.len());
                 }
             }
+            if matches!(s.phase, Phase::Ended { error: None })
+                && let Some(why) = app.ended_elsewhere(id)
+            {
+                // Prêté, l'accueil le dira à la place.
+                actions.extend(app.lend_after(id));
+                if let Some(s) = app.session_by_mut(id) { s.phase = Phase::Ended { error: Some(why) } }
+            }
+            let Some(s) = app.session_by(id) else { return };
             let finished = matches!(s.phase, Phase::Ended { error: None });
             let failed = matches!(s.phase, Phase::Ended { .. }) && !finished;
             // Une session finie n'a plus la souris des jeux (la carte d'erreur est une carte de l'interface) ; si
@@ -4723,6 +4737,7 @@ fn disconnect(app: &mut App, lives: &mut Lives, wins: &mut Wins, id: SessionId) 
         focus::unregister(lives, l);
     }
     if let Some(s) = app.session_by_mut(id) {
+        s.quit = true;
         s.menu = false;
         s.keys = false;
         s.relative = false;
