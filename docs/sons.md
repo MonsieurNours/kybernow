@@ -4,7 +4,14 @@
 
 > **Proposition, à valider par l'auteur. Aucune app ne joue encore ces sons.** Il choisit d'abord une famille, ou un mélange, sur la page d'écoute [`brand/v3/sons/ecoute.html`](../brand/v3/sons/ecoute.html).
 
-Huit sons courts, d'une seule famille : un bloc de cristal posé dans du plâtre. Ils sont calculés par [`brand/v3/sons/sons.py`](../brand/v3/sons/sons.py), sans échantillon ni banque de sons.
+Huit sons courts, d'une seule famille : un bloc de cristal posé dans du plâtre. Ils partent de gestes sur de vraies matières (verre épais, plâtre, bois, laiton, un souffle d'air), coupés, accordés et dosés par [`brand/v3/sons/sons.py`](../brand/v3/sons/sons.py). Leur provenance, le modèle qui les a produits et sa licence : [`RECETTE.md`](../brand/v3/sons/prises/RECETTE.md).
+
+| Famille | Matières |
+|---|---|
+| Cristal | Du verre épais que l'on touche et que l'on frotte |
+| Plâtre | Du plâtre que l'on pose et que l'on fait glisser, un souffle d'air |
+| Atelier | Le cristal et le plâtre, avec un peu de bois et de laiton |
+| Synthèse | Aucune prise : la première version, entièrement calculée, gardée pour comparer |
 
 ## Qui joue quoi
 
@@ -86,7 +93,7 @@ python3 brand/v3/sons/sons.py            # sons, mesures et page d'écoute (nump
 python3 brand/v3/sons/sons.py --verifie  # recalcule et compare aux empreintes
 ```
 
-Les graines sont fixes. Une autre version de numpy peut changer un dernier chiffre, donc l'empreinte, sans que rien ne s'entende.
+Les prises sont dans le dépôt et les graines sont fixes. Une autre version de numpy peut changer un dernier chiffre, donc l'empreinte, sans que rien ne s'entende.
 
 ## À trancher
 
@@ -97,4 +104,4 @@ Les graines sont fixes. Une autre version de numpy peut changer un dernier chiff
 
 ## Ensuite
 
-Une fois la famille choisie, ses huit fichiers vont dans `brand/v3/produits/sons`, sous empreinte comme les images, et les deux autres familles s'en vont. Chaque app les branche dans son propre lot, avec un essai sur un vrai appareil.
+Une fois la famille choisie, ses huit fichiers vont dans `brand/v3/produits/sons`, sous empreinte comme les images, et les autres familles s'en vont avec leurs prises. Chaque app les branche dans son propre lot, avec un essai sur un vrai appareil.

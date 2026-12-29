@@ -61,4 +61,4 @@ def ecrit(sons, mesures):
         h = h.replace(k, v)
     p = ICI / 'ecoute.html'
     p.write_text(h)
-    print(f'{p} : {p.stat().st_size / 1e6:.1f} Mo ; sons : {sum(len(x) for f in d["flac"].values() for x in f.values()) * .75 / 1000:.0f} Ko pour les trois familles')
+    print(f'{p} : {p.stat().st_size / 1e6:.1f} Mo ; sons : {sum(len(x) for f in d["flac"].values() for x in f.values()) * .75 / 1000:.0f} Ko pour les quatre familles')

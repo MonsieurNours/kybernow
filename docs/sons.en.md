@@ -4,7 +4,14 @@ English · [Français](sons.md)
 
 > **A proposal, awaiting the author's approval. No app plays these sounds yet.** The author first picks a family, or a mix, on the listening page [`brand/v3/sons/ecoute.html`](../brand/v3/sons/ecoute.html).
 
-Eight short sounds from a single family: a block of crystal set in plaster. They are computed by [`brand/v3/sons/sons.py`](../brand/v3/sons/sons.py), with no samples and no sound library.
+Eight short sounds from a single family: a block of crystal set in plaster. They start from gestures on real materials (thick glass, plaster, wood, brass, a breath of air), cut, tuned and balanced by [`brand/v3/sons/sons.py`](../brand/v3/sons/sons.py). Where they come from, the model that produced them and its licence: [`RECETTE.md`](../brand/v3/sons/prises/RECETTE.md) (in French).
+
+| Family | Materials |
+|---|---|
+| Cristal (Crystal) | Thick glass, touched and rubbed |
+| Plâtre (Plaster) | Plaster set down and slid, a breath of air |
+| Atelier (Workshop) | Crystal and plaster, with a little wood and brass |
+| Synthèse (Synthesis) | No recordings: the first version, entirely computed, kept for comparison |
 
 File names: `pass` (Crossing), `back` (Return), `knock` (Knock knock), `key` (Key), `notch` (Notch), `lamp` (Lamp), `clap` (Clapperboard), `snag` (Snag).
 
@@ -88,7 +95,7 @@ python3 brand/v3/sons/sons.py            # sounds, measurements and listening pa
 python3 brand/v3/sons/sons.py --verifie  # recompute and compare with the fingerprints
 ```
 
-Seeds are fixed. Another numpy version may change a last digit, and so the fingerprint, with nothing to hear.
+The takes are in the repository and the seeds are fixed. Another numpy version may change a last digit, and so the fingerprint, with nothing to hear.
 
 ## To be decided
 
@@ -99,4 +106,4 @@ Seeds are fixed. Another numpy version may change a last digit, and so the finge
 
 ## Next
 
-Once the family is chosen, its eight files go into `brand/v3/produits/sons`, fingerprinted like the images, and the other two families are removed. Each app wires them in its own batch, with a test on a real device.
+Once the family is chosen, its eight files go into `brand/v3/produits/sons`, fingerprinted like the images, and the other families are removed along with their takes. Each app wires them in its own batch, with a test on a real device.

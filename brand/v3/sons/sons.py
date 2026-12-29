@@ -1,24 +1,27 @@
 #!/usr/bin/env python3
-"""Les huit sons de KyberNow Link, écrits par le calcul : aucun échantillon, aucune banque.
+"""Les huit sons de KyberNow Link : de vraies matières, finies par le calcul.
 
     python3 brand/v3/sons/sons.py            écrit les sons (sortie/), les mesures et la page d'écoute
     python3 brand/v3/sons/sons.py --mesures  écrit les sons et affiche les mesures, sans la page
     python3 brand/v3/sons/sons.py --verifie  recalcule et compare aux empreintes, n'écrit rien
 
-Seule dépendance : numpy. Les graines sont fixes : la même version de numpy rend les mêmes fichiers.
-Trois familles, un même accord ouvert (mi, fa dièse, si) :
-  cristal  du verre qu'on touche : clair, il résonne ;
-  platre   du plâtre qu'on pose : mat, chaud, très court ;
-  bloc     le plâtre pour le contact (un peu à gauche), le cristal pour la lumière (un peu à droite).
+Il faut numpy et ffmpeg (il lit les prises). Les graines sont fixes : les mêmes outils rendent les mêmes fichiers.
+Les prises (prises/, d'où elles viennent : prises/RECETTE.md) sont coupées au contact, accordées, dosées, puis
+posées dans une même petite pièce. Un même accord ouvert (mi, fa dièse, si), quatre familles :
+  cristal   du verre épais : clair, il résonne ;
+  platre    du plâtre que l'on pose et que l'on frotte : mat et chaud ;
+  atelier   le cristal et le plâtre, avec un peu de bois et de laiton ;
+  synthese  sans aucune prise, tout est calculé : gardée pour comparer.
 """
-import hashlib, json, sys, wave, zlib
+import hashlib, json, subprocess, sys, wave, zlib
+from functools import lru_cache
 from pathlib import Path
 import numpy as np
 
 SR = 48000
 ICI = Path(__file__).resolve().parent
 SORTIE = ICI / 'sortie'
-FAMILLES = ['cristal', 'platre', 'bloc']
+FAMILLES = ['cristal', 'platre', 'atelier', 'synthese']
 SONS = ['pass', 'back', 'knock', 'key', 'notch', 'lamp', 'clap', 'snag']
 
 # Forme dessinée dans la maquette (identite.js) : 17 barres, et la durée d'une barre en ms.
@@ -164,6 +167,166 @@ def piece(rng, x, part=.12, tient=.20, clair=4200):
     return x + part * y[:N]
 
 
+# ---------- Les prises ----------
+@lru_cache(None)
+def prise(nom):
+    r = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(ICI / 'prises' / f'{nom}.flac'), '-f', 's16le', '-'], capture_output=True, check=True).stdout
+    x = np.frombuffer(r, '<i2').reshape(-1, 2) / 32767
+    return .7 * x.mean(1, keepdims=True) + .3 * x  # largeur contenue : rien ne se perd sur un seul haut-parleur
+
+
+def vitesse_lue(x, r):
+    """Relit la prise r fois plus vite : plus haut et plus court, comme une bande. Suréchantillonnée huit fois."""
+    n = len(x)
+    s = np.fft.rfft(x, 2 * n, axis=0)
+    if r > 1:
+        s[int(len(s) / r):] = 0
+    f = np.fft.irfft(np.concatenate([s, np.zeros((8 * n + 1 - len(s), 2))]), 16 * n, axis=0)[:8 * n] * 8
+    t = np.arange(int(n / r)) * r * 8
+    return np.stack([np.interp(t, np.arange(8 * n), f[:, c]) for c in (0, 1)], 1)
+
+
+def enveloppe8(x):
+    return np.sqrt(np.convolve((x ** 2).mean(1), np.ones(384) / 384)[:len(x)])
+
+
+def geste(nom, t0=0.0, force=1.0, hauteur=1.0, tient=None, doux=.0004, bas=90, haut=16000, pan=0.0):
+    """Un contact enregistré, calé au moment exact du choc. force = son plus fort passage de 8 ms ; tient = il s'éteint en tant de secondes."""
+    x = vitesse_lue(prise(nom), hauteur)
+    e = np.sqrt(np.convolve((x ** 2).mean(1), np.ones(24) / 24, 'same'))
+    c = int(e[:int(.06 * SR)].argmax())
+    c -= int(np.argmax(e[c::-1] < e[c] * .06))  # on remonte jusqu'au tout début du choc
+    x = x[max(0, c):]
+    y = np.zeros((N, 2))
+    y[:min(N, len(x))] = x[:N]
+    s = np.fft.rfft(y, 2 * N, axis=0)
+    s *= ((FR / bas) ** 2 / np.sqrt(1 + (FR / bas) ** 4) / np.sqrt(1 + (FR / haut) ** 6))[:, None]
+    y = np.fft.irfft(s, axis=0)[:N]
+    y *= np.where(T < doux, .5 - .5 * np.cos(np.pi * T / doux), 1)[:, None]
+    if tient:
+        y *= np.exp(-T * 6.908 / tient)[:, None]
+    y *= force / enveloppe8(y).max()
+    a = (pan + 1) * np.pi / 4
+    y = y * [np.cos(a) * np.sqrt(2), np.sin(a) * np.sqrt(2)]
+    k = int(round(t0 * SR))
+    return y if k == 0 else np.concatenate([np.zeros((k, 2)), y[:-k]])
+
+
+def matiere(nom, env, force=1.0, hauteur=1.0, debut=.03, bas=90, haut=16000, pan=0.0, lisse=True):
+    """Une matière qui dure (verre frotté, plâtre qui glisse, souffle), tenue par notre enveloppe : la sienne est effacée."""
+    x = vitesse_lue(prise(nom), hauteur)[int(debut * SR / hauteur):]
+    f = int(.05 * SR)
+    r = np.linspace(0, 1, f)[:, None]
+    while len(x) < N + f:  # trop courte : elle se prolonge par un raccord fondu
+        x = np.concatenate([x[:-f], x[-f:] * np.sqrt(1 - r) + x[:f] * np.sqrt(r), x[f:]])
+    x = x[:N]
+    s = np.fft.rfft(x, 2 * N, axis=0)
+    s *= ((FR / bas) ** 3 / np.sqrt(1 + (FR / bas) ** 6) / np.sqrt(1 + (FR / haut) ** 6))[:, None]
+    x = np.fft.irfft(s, axis=0)[:N]
+    if lisse:
+        w = int(.06 * SR)
+        x = x / (np.sqrt(np.convolve((x ** 2).mean(1), np.ones(w) / w, 'same')) + 1e-4)[:, None]
+    x *= (env * force)[:, None]
+    a = (pan + 1) * np.pi / 4
+    return x * [np.cos(a) * np.sqrt(2), np.sin(a) * np.sqrt(2)]
+
+
+# Hauteur d'origine des prises qui chantent, mesurée. COUPE sonne aussi sa quinte : sur mi, elle donne mi et si.
+COUPE, TINTE, BORD, LAITON = 976., 1687., 755., 1465.
+
+
+def organique(rng, famille, son, vo, vf):
+    g, m = geste, matiere
+    coupe = lambda t0, note, force, tient, doux=.004, **k: g('coupe-2', t0, force, note / COUPE, tient, doux, **k)
+    bord = lambda note, env, force, **k: m('bord', env, force, note / BORD, bas=note * .7, **k)
+
+    if famille == 'cristal':
+        if son == 'pass':
+            return (g('ongle-3', 0, .10, .75) + m('souffle', bosse(.33, .33, .8), .22, 1.1, 1.0, bas=600)
+                    + bord(SI5, bosse(.33, .33, .85), .62, pan=.2) + bord(SI4, bosse(.33, .33, .85), .30, pan=-.2)
+                    + bord(MI5, bosse(.625, .10, 1.0), .34, pan=-.15) + coupe(.585, MI6, .62, .85, .040, haut=6000, pan=.15) + coupe(.585, MI5, .40, 1.0, .040)), .13
+        if son == 'back':
+            return (coupe(0, MI6, .62, .75, .003, haut=6500, pan=.15) + coupe(0, SI4, .42, .9, .003, pan=-.15) + bord(SI5, bosse(.02, .02, 1.0), .34, pan=-.1)
+                    + coupe(.318, MI5, .34, .85, .020, haut=5000) + bord(MI5, bosse(.36, .07, .9), .30) + m('souffle', bosse(.33, .2, .6), .08, .9, 1.0, bas=500)), .13
+        if son == 'knock':
+            return (g('doigt-verre-1', 0, 1, .82) + g('doigt-verre-2', .150, .97, .82)
+                    + coupe(0, SI5, .10, .16, .001) + coupe(.150, SI5, .10, .16, .001)), .11
+        if son == 'key':
+            return (g('ongle-1', 0, 1, .74, pan=-.15) + g('ongle-2', .080, .82, .98, pan=.1)
+                    + coupe(.160, MI6, .30, 1.4, .003, haut=7000, pan=.1) + coupe(.160, MI5, .22, 1.4, .006, pan=-.1) + bord(MI5, bosse(.19, .03, 1.15), .20)), .13
+        if son == 'notch':
+            return g('ongle-1', 0, 1, .74, haut=9000), .03
+        if son == 'lamp':
+            return (g('ongle-2', 0, .55, .66) + bord(SI5, bosse(.155, .085, 1.2), .52, pan=.2) + bord(MI5, bosse(.155, .085, 1.2), .46, pan=-.2)
+                    + coupe(.100, MI6, .26, 1.0, .045, haut=6000)), .14
+        if son == 'clap':
+            return g('clap-verre', 0, 1, .62, haut=5500) + g('doigt-verre-1', .012, .75, .62) + g('clap-verre', .026, .42, .50, haut=4000), .14
+        if son == 'snag':  # la main reste posée sur le verre : il ne chante pas
+            return (g('doigt-verre-1', 0, .80, .50, haut=3000) + g('paume-1', 0, .55, 1.25) + bord(FA5, bosse(.010, .010, .5) * coupure(.10, .148), .60)
+                    + g('doigt-verre-2', .152, .80, .44, haut=2700) + g('paume-2', .152, .60, 1.15) + bord(MI5, bosse(.165, .012, .62) * coupure(.31, .46), .62)), .11
+
+    if famille == 'platre':
+        if son == 'pass':
+            return (g('doigt-platre-1', 0, .10, 1.2) + m('glisse', bosse(.32, .32, .75), .40, .40, .03, bas=250, haut=1700, pan=-.1)
+                    + m('souffle', bosse(.33, .33, .8), .26, .75, 1.0, bas=350, pan=.1)
+                    + g('pose-1', .590, .95, 1.55, doux=.004) + g('pose-2', .592, .60, .90, doux=.004)
+                    + m('souffle', bosse(.625, .05, .75), .40, .62, 1.0, bas=350) + m('glisse', bosse(.62, .04, .5), .16, .40, .03, bas=250, haut=1700)), .13
+        if son == 'back':
+            return (g('pose-2', 0, .95, 1.0, doux=.0025) + g('pose-1', 0, .45, 1.75, doux=.0025)
+                    + m('glisse', bosse(.02, .02, .85), .52, .40, .03, bas=250, haut=1700, pan=.1) + m('souffle', bosse(.03, .03, .9), .40, .7, 1.0, bas=350)
+                    + g('pose-1', .310, .62, 1.30, doux=.003) + m('glisse', bosse(.35, .05, .75), .34, .36, .03, bas=220, haut=1500)), .12
+        if son == 'knock':
+            return g('toc-platre-1', 0, 1, 1.0) + g('toc-platre-2', .150, .97, 1.0), .12
+        if son == 'key':
+            return (g('doigt-platre-1', 0, .75, 1.35, bas=300, haut=3000, pan=-.15) + g('clap-platre', 0, .45, .45, haut=2800, pan=-.15)
+                    + g('doigt-platre-2', .080, .65, 1.55, bas=350, haut=3400, pan=.1) + g('clap-platre', .080, .42, .55, haut=3200, pan=.1)
+                    + g('pose-2', .160, .40, 1.2, doux=.003) + m('souffle', bosse(.185, .025, 1.0), .26, .47, 1.0, bas=300)
+                    + bord(MI5, bosse(.185, .025, .95), .14)), .13
+        if son == 'notch':
+            return g('doigt-platre-1', 0, 1, 1.30, haut=2800, bas=300) + g('toc-platre-2', 0, .35, 1.6, .06, haut=3000), .03
+        if son == 'lamp':
+            return (g('interrupteur-2', 0, .55, .55, haut=4500) + m('souffle', bosse(.150, .08, 1.1), .46, .47, 1.0, bas=300)
+                    + bord(MI5, bosse(.155, .085, 1.0), .24, pan=-.1) + bord(SI4, bosse(.155, .085, 1.0), .24, pan=.1)), .13
+        if son == 'clap':
+            return g('clap-platre', 0, 1, .42, haut=5000) + g('toc-platre-1', 0, .85, 1.35) + g('toc-platre-2', .024, .22, 1.1), .15
+        if son == 'snag':
+            return (g('paume-1', 0, .80, 1.35, bas=250) + g('pose-2', 0, .60, .72, haut=2500) + m('souffle', bosse(.010, .010, .5) * coupure(.10, .148), .50, .36, 1.0, bas=250)
+                    + g('paume-2', .152, .85, 1.2, bas=230) + g('pose-2', .152, .65, .64, haut=2300) + m('souffle', bosse(.165, .012, .62) * coupure(.31, .46), .55, .32, 1.0, bas=220)), .11
+
+    if famille == 'atelier':
+        if son == 'pass':
+            return (g('cran-bois', 0, .10, .55, pan=-.2) + m('glisse', bosse(.31, .31, .55), .22, .42, .03, bas=250, haut=1900, pan=-.35)
+                    + m('souffle', bosse(.33, .33, .8), .24, .95, 1.0, bas=450) + bord(SI5, bosse(.34, .30, .8), .26, pan=.3) + bord(SI4, bosse(.34, .32, .85), .28, pan=.1)
+                    + g('pose-2', .590, .42, 1.0, doux=.004, pan=-.25) + coupe(.585, MI5, .62, .95, .035, pan=.1) + coupe(.585, MI6, .26, .7, .035, haut=6000, pan=.3)
+                    + g('laiton', .590, .10, FA6 / LAITON, .5, .010, pan=.3) + bord(MI5, bosse(.625, .09, .95), .26)), .13
+        if son == 'back':
+            return (g('toc-bois-2', 0, .40, 1.0, doux=.002, pan=-.25) + coupe(0, MI5, .66, .9, .003, pan=.1) + coupe(0, MI6, .24, .6, .003, haut=6000, pan=.3) + bord(MI5, bosse(.02, .02, 1.0), .40)
+                    + m('glisse', bosse(.12, .10, .45), .16, .48, .03, bas=250, haut=2800, pan=-.3)
+                    + g('pose-1', .308, .46, 1.35, doux=.003, pan=-.25) + coupe(.318, SI4, .30, .85, .020, pan=.05) + bord(SI4, bosse(.36, .07, .9), .34)), .13
+        if son == 'knock':
+            return (g('toc-bois-1', 0, 1, 1.0, pan=-.1) + g('toc-bois-2', .150, .97, 1.0, pan=-.1)), .12
+        if son == 'key':
+            return (g('cle-1', 0, .55, .30, .08, haut=3000, pan=-.2) + g('cran-bois', 0, .80, .62, pan=-.2)
+                    + g('cle-2', .080, .24, .32, .05, haut=3200) + g('cran-bois', .080, .66, .80)
+                    + coupe(.160, MI5, .34, 1.4, .004, pan=.1) + bord(MI5, bosse(.19, .03, 1.15), .20) + g('laiton', .160, .16, MI6 / LAITON, .7, .003, pan=.25)), .13
+        if son == 'notch':
+            return g('cran-bois', 0, 1, .70, haut=8000), .03
+        if son == 'lamp':
+            return (g('interrupteur-1', 0, .60, .60, haut=5500, pan=-.25) + bord(MI5, bosse(.155, .085, 1.15), .56, pan=.05) + bord(SI5, bosse(.165, .09, 1.05), .24, pan=.3)
+                    + m('souffle', bosse(.15, .08, .9), .20, .55, 1.0, bas=350, pan=-.1)), .14
+        if son == 'clap':
+            return g('clap-bois', 0, 1, .62, haut=5500) + g('toc-bois-1', .003, .70, 1.25) + g('clap-bois', .024, .40, .50, haut=3800), .15
+        if son == 'snag':
+            return (g('paume-1', 0, .70, 1.12, pan=-.1) + g('toc-bois-1', 0, .60, .58, haut=2500, pan=-.1) + bord(FA5, bosse(.010, .010, .5) * coupure(.10, .148), .42, pan=.2)
+                    + g('paume-2', .152, .74, 1.0, pan=-.1) + g('toc-bois-2', .152, .64, .52, haut=2300, pan=-.1) + bord(MI5, bosse(.165, .012, .62) * coupure(.31, .46), .48, pan=.2)), .11
+    raise ValueError((famille, son))
+
+
+def coupure(a, b):
+    """La main se pose : le son s'arrête entre a et b."""
+    return np.clip((b - T) / (b - a), 0, 1) ** 1.5
+
+
 # ---------- Les huit sons, famille par famille ----------
 def compose(famille, son):
     rng = np.random.default_rng(zlib.crc32(f'kybernow-0.90/{famille}/{son}'.encode()))
@@ -174,96 +337,37 @@ def compose(famille, son):
     co, cf = OUVERTURE(np.clip(T / .69, 0, 1)), FERMETURE(np.clip(T / .64, 0, 1))
     fin = lambda a, b: np.clip((b - T) / (b - a), 0, 1) ** 1.5
 
-    if famille == 'cristal':
-        if son == 'pass':  # la lumière monte sur si, l'image se pose sur mi
-            return (t(0, verre(SI5, .12, .8), .17, .0011)
-                    + l(SI4, bosse(.33, .33, .85), .14, pan=-.25) + l(SI5, bosse(.33, .32, .85), .42, clair=.22, pan=.25)
-                    + l(FA6, bosse(.35, .28, .34), .16, clair=.2)
-                    + l(MI5, bosse(.625, .10, .95), .20, pan=-.2) + l(MI6, bosse(.625, .085, .90), .50, clair=.24, pan=.2)
-                    + l(SI6, bosse(.63, .07, .70), .24, clair=.2) + t(.598, verre(MI6, .5, 1), .20, .0014)), .15
-        if son == 'back':
-            return (t(0, verre(MI6, .5, .8), .30, .0018) + l(MI6, bosse(.012, .012, 1.0), .28, clair=.2, pan=.2) + l(SI5, bosse(.012, .012, 1.0), .24, clair=.2, pan=-.2)
-                    + l(MI5, bosse(.335, .09, .95), .23, clair=.26, pan=-.1) + l(SI5, bosse(.335, .09, .6), .06, pan=.2) + t(.300, verre(MI5, .42, .9), .08, .0018)), .14
-        if son == 'knock':
-            return sum(t(a, verre(SI5, .16, 1.5) + verre(MI6 * 1.02, .11, .8), f, .0008, grain=.55, grain_hz=2800, grain_ms=12)
-                       for a, f in ((0, 1), (.150, .98))), .11
-        if son == 'key':
-            return (t(0, verre(FA6, .075, 1), .85, .0007, grain=.5, grain_hz=3000, grain_ms=9, pan=-.15)
-                    + t(.080, verre(SI6, .075, .7), .78, .0007, grain=.4, grain_hz=3300, grain_ms=9, pan=.15)
-                    + t(.160, verre(MI6, .85, .9), .11, .0014) + l(MI5, bosse(.185, .03, 1.15), .10, clair=.2, pan=-.2) + l(SI5, bosse(.19, .03, 1.1), .09, clair=.24, pan=.2)), .14
-        if son == 'notch':
-            return t(0, verre(SI5, .040, 1.4), 1, .0008, grain=.28, grain_hz=2800, grain_ms=6), .03
-        if son == 'lamp':
-            return (t(0, verre(FA6, .055, .9), .85, .0008, grain=.45, grain_hz=2900, grain_ms=8)
-                    + l(MI5, bosse(.155, .085, 1.15), .16, clair=.2, pan=-.25) + l(SI5, bosse(.165, .09, 1.1), .34, clair=.24, pan=.25) + l(FA6, bosse(.18, .09, .9), .20, clair=.2)), .15
-        if son == 'clap':
-            return (t(0, verre(MI6, .20, .7) + verre(SI5 * .985, .20, .9), .70, .0010, grain=1.0, grain_hz=1900, grain_ms=90)
-                    + t(.009, verre(FA5, .20, .6), .60, .0012, grain=.7, grain_hz=1300, grain_ms=110)), .12
-        if son == 'snag':  # le verre tenu dans la main : il ne chante pas
-            return (l(FA5, bosse(.010, .010, .50) * fin(.10, .148), .52, clair=.25) + t(0, platre(FA4, .16, .8), .50, .0030)
-                    + l(MI5, bosse(.165, .012, .62) * fin(.31, .46), .56, clair=.25) + t(.152, platre(MI4, .20, .8), .50, .0030)), .10
+    if famille != 'synthese':
+        return organique(rng, famille, son, vo, vf)
 
-    if famille == 'platre':
-        if son == 'pass':  # les deux moitiés glissent, puis l'image se pose
-            return (t(0, platre(FA5, .035), .30, .0012, grain=.2, grain_hz=1200)
-                    + fr(bosse(.32, .32, .85) * .75 + vo * .20, 480, 1300, co, .80, .45, -.3, .3)
-                    + l(SI4, bosse(.32, .30, .40), .14, souffle=.6, clair=.3)
-                    + t(.596, platre(MI5, .30, 1) + platre(SI4, .26, .9), .50, .0034, grain=.35, grain_hz=1000, grain_ms=90)
-                    + fr(bosse(.62, .06, .75), 700, 1000, co, .85, .35)), .13
-        if son == 'back':
-            return (t(0, platre(MI5, .30, .9) + platre(SI4, .26, .8), .66, .0034, grain=.35, grain_hz=1000, grain_ms=80)
-                    + fr(bosse(.02, .02, .70) * .8 + vf * .10, 1200, 560, cf, .30, .20, .3, -.3)
-                    + t(.306, platre(SI4 * .75, .30, 1.1), .30, .0034, grain=.3, grain_hz=800, grain_ms=80)
-                    + fr(bosse(.35, .06, .75), 640, 520, cf, .08, .20)), .12
-        if son == 'knock':
-            return sum(t(a, platre(SI4, .12, 1.2) + platre(MI5 * 1.06, .10, 1), f, .0011, grain=.6, grain_hz=1500, grain_ms=18)
-                       for a, f in ((0, 1), (.150, .98))), .11
-        if son == 'key':
-            return (t(0, platre(FA5, .050, 1), .90, .0009, grain=.6, grain_hz=2000, grain_ms=10, pan=-.15)
-                    + t(.080, platre(SI5, .050, .9), .82, .0009, grain=.5, grain_hz=2300, grain_ms=10, pan=.15)
-                    + t(.160, platre(MI5, .24, .8), .13, .0022) + l(MI5, bosse(.18, .02, 1.1), .15, souffle=.4, clair=.25) + l(SI4, bosse(.18, .02, 1.0), .11, souffle=.4, clair=.3)), .12
-        if son == 'notch':
-            return t(0, platre(FA5, .032, .9), 1, .0011, grain=.3, grain_hz=1700, grain_ms=7), .03
-        if son == 'lamp':
-            return (t(0, platre(SI5, .035, .9), .85, .0010, grain=.5, grain_hz=1900, grain_ms=9)
-                    + l(MI5, bosse(.150, .08, 1.0), .24, souffle=.4, clair=.25) + l(SI4, bosse(.155, .085, 1.0), .26, souffle=.4, clair=.3)
-                    + fr(bosse(.15, .07, .9), 900, 900, co * 0, .20, .3)), .13
-        if son == 'clap':
-            return (t(0, platre(SI4, .18, 1.2), .72, .0010, grain=1.1, grain_hz=1300, grain_ms=95)
-                    + t(.010, platre(FA5, .16, 1), .62, .0012, grain=.9, grain_hz=1000, grain_ms=120)), .12
-        if son == 'snag':
-            return (t(0, platre(FA4, .30, 2) + platre(FA5, .24, 1), .60, .0026, grain=.3, grain_hz=800, grain_ms=90) + l(FA4, bosse(.010, .010, .6) * fin(.10, .148), .14, clair=1.4)
-                    + t(.152, platre(MI4, .34, 2) + platre(MI5, .28, 1), .60, .0026, grain=.3, grain_hz=760, grain_ms=100) + l(MI4, bosse(.165, .012, .8) * fin(.31, .46), .16, clair=1.4)), .09
-
-    if famille == 'bloc':
-        if son == 'pass':  # le plâtre s'écarte, le cristal s'éclaire, l'image se pose
-            return (t(0, platre(FA5, .035), .24, .0011, grain=.2, grain_hz=1400, pan=-.3)
-                    + fr(bosse(.31, .31, .46) * .5 + vo * .2, 520, 1900, co, .40, .45, -.45, .1)
-                    + l(SI4, bosse(.33, .32, .85), .26, clair=.2, pan=-.1) + l(SI5, bosse(.34, .30, .80), .24, clair=.2, pan=.35)
-                    + t(.596, platre(MI5, .14, .7), .22, .0026, pan=-.3)
-                    + l(MI5, bosse(.625, .085, .95), .54, clair=.2, pan=.05) + l(MI6, bosse(.63, .08, .75), .32, clair=.2, pan=.35) + l(FA6, bosse(.63, .08, .5), .08, pan=.35)), .14
-        if son == 'back':
-            return (t(0, platre(MI5, .12, .7), .22, .0026, pan=-.3) + l(MI5, bosse(.012, .012, .80), .38, clair=.2, pan=.05) + l(MI6, bosse(.012, .012, .62), .18, clair=.2, pan=.35)
-                    + fr(bosse(.12, .10, .5), 1300, 560, cf, .20, .45, .1, -.4)
-                    + t(.300, platre(SI4 * .75, .20, 1.1), .28, .0030, grain=.2, grain_hz=900, grain_ms=50, pan=-.25) + l(SI4, bosse(.335, .07, .85), .36, clair=.34, pan=.1)), .13
-        if son == 'knock':
-            return sum(t(a, platre(FA5, .11, 1), f, .0010, grain=.5, grain_hz=1800, grain_ms=14, pan=-.15) + t(a, verre(SI5, .14, .9), .36 * f, .0011, pan=.25)
-                       for a, f in ((0, 1), (.150, .98))), .11
-        if son == 'key':
-            return (t(0, platre(FA5, .045, 1), .92, .0008, grain=.55, grain_hz=2400, grain_ms=9, pan=-.3)
-                    + t(.080, platre(SI5, .045, .9), .84, .0008, grain=.5, grain_hz=2700, grain_ms=9, pan=-.1)
-                    + t(.160, verre(MI6, .80, .8), .11, .0016, pan=.3) + l(MI5, bosse(.18, .025, 1.15), .14, clair=.2, pan=.05) + l(SI5, bosse(.185, .025, 1.05), .08, clair=.2, pan=.35)), .13
-        if son == 'notch':
-            return t(0, platre(SI5 * .75, .030, .8), 1, .0010, grain=.3, grain_hz=2000, grain_ms=6, pan=-.1) + t(0, verre(SI5, .040, .7), .36, .0011, pan=.2), .03
-        if son == 'lamp':
-            return (t(0, platre(SI5, .032, .9), .85, .0009, grain=.5, grain_hz=2200, grain_ms=8, pan=-.3)
-                    + l(MI5, bosse(.155, .085, 1.1), .38, clair=.2, pan=.05) + l(SI5, bosse(.165, .09, 1.0), .24, clair=.22, pan=.35) + l(SI4, bosse(.15, .08, .8), .10, clair=.3, pan=-.1)), .14
-        if son == 'clap':
-            return (t(0, platre(SI4, .17, 1.2), .66, .0010, grain=1.1, grain_hz=1600, grain_ms=90, pan=-.2)
-                    + t(.010, platre(FA5, .15, 1), .56, .0011, grain=.8, grain_hz=1200, grain_ms=115, pan=.1) + t(.002, verre(MI6, .20, .7), .24, .0012, pan=.3)), .12
-        if son == 'snag':
-            return (t(0, platre(FA4, .27, 1.3) + platre(FA5, .16, .5), .55, .0026, grain=.25, grain_hz=800, grain_ms=70, pan=-.15) + l(FA5, bosse(.010, .010, .5) * fin(.10, .148), .26, clair=.2, pan=.2)
-                    + t(.152, platre(MI4, .32, 1.3) + platre(MI5, .18, .5), .55, .0026, grain=.25, grain_hz=740, grain_ms=80, pan=-.15) + l(MI5, bosse(.165, .012, .62) * fin(.31, .46), .30, clair=.2, pan=.2)), .10
+    if son == 'pass':  # le plâtre s'écarte, le cristal s'éclaire, l'image se pose
+        return (t(0, platre(FA5, .035), .24, .0011, grain=.2, grain_hz=1400, pan=-.3)
+                + fr(bosse(.31, .31, .46) * .5 + vo * .2, 520, 1900, co, .40, .45, -.45, .1)
+                + l(SI4, bosse(.33, .32, .85), .26, clair=.2, pan=-.1) + l(SI5, bosse(.34, .30, .80), .24, clair=.2, pan=.35)
+                + t(.596, platre(MI5, .14, .7), .22, .0026, pan=-.3)
+                + l(MI5, bosse(.625, .085, .95), .54, clair=.2, pan=.05) + l(MI6, bosse(.63, .08, .75), .32, clair=.2, pan=.35) + l(FA6, bosse(.63, .08, .5), .08, pan=.35)), .14
+    if son == 'back':
+        return (t(0, platre(MI5, .12, .7), .22, .0026, pan=-.3) + l(MI5, bosse(.012, .012, .80), .38, clair=.2, pan=.05) + l(MI6, bosse(.012, .012, .62), .18, clair=.2, pan=.35)
+                + fr(bosse(.12, .10, .5), 1300, 560, cf, .20, .45, .1, -.4)
+                + t(.300, platre(SI4 * .75, .20, 1.1), .28, .0030, grain=.2, grain_hz=900, grain_ms=50, pan=-.25) + l(SI4, bosse(.335, .07, .85), .36, clair=.34, pan=.1)), .13
+    if son == 'knock':
+        return sum(t(a, platre(FA5, .11, 1), f, .0010, grain=.5, grain_hz=1800, grain_ms=14, pan=-.15) + t(a, verre(SI5, .14, .9), .36 * f, .0011, pan=.25)
+                   for a, f in ((0, 1), (.150, .98))), .11
+    if son == 'key':
+        return (t(0, platre(FA5, .045, 1), .92, .0008, grain=.55, grain_hz=2400, grain_ms=9, pan=-.3)
+                + t(.080, platre(SI5, .045, .9), .84, .0008, grain=.5, grain_hz=2700, grain_ms=9, pan=-.1)
+                + t(.160, verre(MI6, .80, .8), .11, .0016, pan=.3) + l(MI5, bosse(.18, .025, 1.15), .14, clair=.2, pan=.05) + l(SI5, bosse(.185, .025, 1.05), .08, clair=.2, pan=.35)), .13
+    if son == 'notch':
+        return t(0, platre(SI5 * .75, .030, .8), 1, .0010, grain=.3, grain_hz=2000, grain_ms=6, pan=-.1) + t(0, verre(SI5, .040, .7), .36, .0011, pan=.2), .03
+    if son == 'lamp':
+        return (t(0, platre(SI5, .032, .9), .85, .0009, grain=.5, grain_hz=2200, grain_ms=8, pan=-.3)
+                + l(MI5, bosse(.155, .085, 1.1), .38, clair=.2, pan=.05) + l(SI5, bosse(.165, .09, 1.0), .24, clair=.22, pan=.35) + l(SI4, bosse(.15, .08, .8), .10, clair=.3, pan=-.1)), .14
+    if son == 'clap':
+        return (t(0, platre(SI4, .17, 1.2), .66, .0010, grain=1.1, grain_hz=1600, grain_ms=90, pan=-.2)
+                + t(.010, platre(FA5, .15, 1), .56, .0011, grain=.8, grain_hz=1200, grain_ms=115, pan=.1) + t(.002, verre(MI6, .20, .7), .24, .0012, pan=.3)), .12
+    if son == 'snag':
+        return (t(0, platre(FA4, .27, 1.3) + platre(FA5, .16, .5), .55, .0026, grain=.25, grain_hz=800, grain_ms=70, pan=-.15) + l(FA5, bosse(.010, .010, .5) * fin(.10, .148), .26, clair=.2, pan=.2)
+                + t(.152, platre(MI4, .32, 1.3) + platre(MI5, .18, .5), .55, .0026, grain=.25, grain_hz=740, grain_ms=80, pan=-.15) + l(MI5, bosse(.165, .012, .62) * fin(.31, .46), .30, clair=.2, pan=.2)), .10
     raise ValueError((famille, son))
 
 
@@ -316,9 +420,18 @@ def barres(x, son):
 
 
 # ---------- Rendu ----------
+def retient(x, haut=10 ** ((PLAFOND - .3) / 20)):
+    """Limiteur : le volume baisse et remonte en 1,5 ms autour d'une pointe, sans écrêter."""
+    k = 73
+    g = np.minimum(1, haut / np.maximum(np.abs(x).max(1), 1e-9))
+    g = np.lib.stride_tricks.sliding_window_view(np.pad(g, k - 1, constant_values=1), 2 * k - 1).min(1)
+    w = np.hanning(k + 2)[1:-1]
+    return x * np.convolve(np.pad(g, k // 2, mode='edge'), w / w.sum(), 'valid')[:, None]
+
+
 def rend(famille, son):
     x, part = compose(famille, son)
-    x = piece(np.random.default_rng(zlib.crc32(f'piece/{famille}'.encode())), x, part)
+    x = piece(np.random.default_rng(zlib.crc32(f'piece/{'synthese' if famille == 'synthese' else 'organique'}'.encode())), x, part)
     s = np.fft.rfft(x, 2 * N, axis=0)  # rien sous 90 Hz ; l'extrême aigu adouci
     s *= ((FR / 90) ** 3 / np.sqrt(1 + (FR / 90) ** 6) / np.sqrt(1 + (FR / 9500) ** 4))[:, None]
     x = np.fft.irfft(s, axis=0)[:N]
@@ -330,7 +443,8 @@ def rend(famille, son):
     x[:m] *= (np.linspace(0, 1, m) ** 1)[:, None]
     x[0] = x[-1] = 0
     cible = CIBLE + ECART.get(son, 0)
-    x = x * 10 ** ((cible - intensite(x)) / 20)
+    for _ in range(4):  # un choc très bref dépasse avant d'être assez fort : on retient sa pointe, pas tout le son
+        x = retient(x * 10 ** ((cible - intensite(x)) / 20))
     trop = crete(x) - PLAFOND
     if trop > 0:
         x *= 10 ** (-trop / 20)

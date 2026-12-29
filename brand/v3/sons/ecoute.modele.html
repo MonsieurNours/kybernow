@@ -20,7 +20,7 @@ button:focus{outline:none}button:focus-visible{outline:2px solid var(--s);outlin
 .bt.pr{--c:var(--sa);color:#fff;box-shadow:none;border-radius:6px 6px 0 6px;background:linear-gradient(315deg,transparent 7px,var(--c) 7.6px)}.bt.pr:hover{--c:var(--sa2)}
 .bt[disabled]{color:var(--br);background:none;box-shadow:inset 0 0 0 1px var(--l1);cursor:default}
 .choix{display:flex;padding:3px;border-radius:9px;background:var(--e1);box-shadow:inset 0 0 0 1px var(--l1)}
-.choix button{flex:1 1 0;min-height:44px;padding:0 14px;border-radius:6px;font-size:14.5px;font-weight:550;text-align:center;white-space:nowrap;color:var(--br);transition:background .2s,color .2s}
+.choix button{flex:1 1 0;min-height:44px;padding:0 6px;border-radius:6px;font-size:14.5px;font-weight:550;text-align:center;white-space:nowrap;color:var(--br);transition:background .2s,color .2s}
 .choix button:hover{color:var(--g)}.choix [aria-checked=true]{background:var(--e3);color:var(--g);box-shadow:inset 0 0 0 1px var(--l2)}
 .tete{padding:clamp(40px,6vw,96px) var(--b) clamp(28px,3vw,48px)}.tete p{margin-top:18px;color:var(--g2);max-width:36em}
 section{padding:clamp(48px,6vw,90px) var(--b);border-top:1px solid var(--l1)}
@@ -37,7 +37,7 @@ header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between
 </style>
 </head>
 <body>
-<div class="tete"><h1>Sons</h1><p>Trois familles pour les mêmes huit sons. Touchez un son pour l’écouter ; vous pouvez en prendre un ici et un autre là.</p></div>
+<div class="tete"><h1>Sons</h1><p>Quatre familles pour les mêmes huit sons. Touchez un son pour l’écouter ; vous pouvez en prendre un ici et un autre là.</p></div>
 <section id="geste"><header><div><h2>Avec l’image</h2><p>Le Passage part quand le bloc s’ouvre, le Retour quand il se referme.</p></div></header>
 <div class="scene"></div>
 <div class="cmd"><div class="choix" role="radiogroup" aria-label="Famille"></div><button class="bt pr" id="pass">Passage</button><button class="bt" id="back" disabled>Retour</button></div></section>
@@ -49,9 +49,10 @@ const M={};
 /*MOTEUR*/
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const FAMILLES={
- cristal:['Cristal','Du verre que l’on touche : clair, il résonne.'],
- platre:['Plâtre','Du plâtre que l’on pose : mat, chaud, très court.'],
- bloc:['Bloc','Le contact est en plâtre, la lumière en cristal, comme le bloc. C’est la famille que je vous conseille : elle se reconnaît, et elle fatigue moins que le Cristal seul.']};
+ cristal:['Cristal','Du verre épais que l’on touche et que l’on frotte : clair, il résonne.'],
+ platre:['Plâtre','Du plâtre que l’on pose et que l’on fait glisser, un souffle d’air : mat et chaud.'],
+ atelier:['Atelier','Le contact est en plâtre ou en bois, la lumière en cristal, avec une pointe de laiton. C’est la famille que je vous conseille : elle ressemble au bloc, et chaque son se reconnaît.'],
+ synthese:['Synthèse','La première version, entièrement calculée, pour comparer.']};
 const onde=(f,s)=>`<svg class="onde" viewBox="0 0 102 28" aria-hidden="true" style="--d:${D.barre[s]*17}ms">${D.ondes[f][s].map((h,i)=>`<path style="--r:${D.barre[s]*i}ms" d="M${i*6+1} ${14-h}h2.5v${h*2}h-2.5z"/>`).join('')}</svg>`;
 
 /* Les sons : décodés dès l'ouverture de la page, joués au premier appel ; jamais deux à la fois. */
@@ -86,7 +87,7 @@ $('#copier').onclick=async e=>{const b=e.currentTarget,x=D.sons.filter(s=>garde[
 etat();
 
 /* Avec l'image : le vrai moteur du bloc. Le son part à la phase « opening » ou « closing », pas au clic. */
-{const sc=$('.scene'),place=()=>({x:sc.clientWidth/2,y:sc.clientHeight*.48,side:Math.max(100,Math.min(sc.clientHeight*.56,sc.clientWidth*.5))});let fam='bloc';
+{const sc=$('.scene'),place=()=>({x:sc.clientWidth/2,y:sc.clientHeight*.48,side:Math.max(100,Math.min(sc.clientHeight*.56,sc.clientWidth*.5))});let fam='atelier';
  groupe($('#geste .choix'),noms,2,k=>fam=D.familles[k]);
  const vue=new M.plongee.BlockView(sc,{place:place(),dark:true,url:n=>D.bloc[n]||D.bloc[n.replace('-jour','-nuit')]}),P=$('#pass'),R=$('#back');vue.picture(D.image);
  new ResizeObserver(()=>vue.block.setPlace(place())).observe(sc);
