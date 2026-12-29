@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -115,7 +116,9 @@ internal fun PictureLead(state: HostSettingsState, actions: HostSettingsActions,
     val set = state.host.settings
     val wide = LocalTablet.current
     Column {
-        Profiles(state, actions, if (wide) 4 else 2)
+        // Quatre de front, deux, ou un par ligne : ce que la page et la taille des textes laissent.
+        val room = LocalPageWidth.current / LocalDensity.current.fontScale
+        Profiles(state, actions, if (room >= 600) 4 else if (room >= 240) 2 else 1)
         if (set.custom) FlowRow(Modifier.padding(top = 10.dp), Arrangement.spacedBy(12.dp), Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             val from = t.settings("profils.noms.${set.profile.ordinal}")
             val n = listOf(set.codec != "auto", set.mbps != 0, set.transport != "auto").count { it }
@@ -189,7 +192,7 @@ private fun EffectRows(state: HostSettingsState, now: Planned, modifier: Modifie
 private fun EffectRow(name: String, text: String, said: String, first: Boolean = false, mark: @Composable () -> Unit) {
     val p = LocalCristal.current
     Row(Modifier.fillMaxWidth().padding(top = if (first) 10.dp else 12.dp).drawBehind { if (!first) drawRect(p.line, Offset(0f, 0f), Size(size.width, 1.dp.toPx())) }.padding(top = if (first) 0.dp else 12.dp).semantics(mergeDescendants = true) { }) {
-        KText(name, KnStyle.body(15f, 600), Modifier.width(86.dp), spoken = "$name, $said")
+        KText(name, KnStyle.body(15f, 600), Modifier.width(86.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)), spoken = "$name, $said")
         Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) { Box(Modifier.padding(top = 5.dp)) { mark() }; KText(text, KnStyle.body(14.5f, leading = 1.34f), color = p.textSecond) }
     }
 }

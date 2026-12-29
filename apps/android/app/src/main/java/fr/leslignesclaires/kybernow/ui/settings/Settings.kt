@@ -62,7 +62,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import fr.leslignesclaires.kybernow.BuildConfig
 import fr.leslignesclaires.kybernow.core.Core
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import fr.leslignesclaires.kybernow.KyberNowApp
@@ -370,17 +369,7 @@ fun HostSettingsScreen(model: AppModel, hostId: String, onBack: () -> Unit, onRe
         own = ComputerModel(model.viewModelScope, { model.viewModelScope.launch { model.look(hostId); own.load() } }, { app.sessions.value > 0 }) { model.console(hostId) }
         own
     }
-    LaunchedEffect(hostId, st.online == true, rights?.readable) { if (st.online == true && rights?.readable == true) computer.load() }
-    // De loin, l'accueil n'a demandé que la présence : la page demande le reste, et réessaie tant qu'elle n'a rien. Jamais en session.
-    suspend fun free() { app.sessions.first { it == 0 } }
-    LaunchedEffect(hostId, st.away, st.known == null) { while (st.away && st.known == null) { free(); model.look(hostId); kotlinx.coroutines.delay(10_000) } }
-    LaunchedEffect(hostId, computer.unread) { if (computer.unread != null) { kotlinx.coroutines.delay(10_000); free(); computer.unread = null; computer.load() } }
-    // Un réglage changé ailleurs, la confiance donnée dans Admin : relus au retour dans l'app.
-    var left by remember { mutableStateOf(false) }
-    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { left = true }
-    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START) {
-        if (left) { left = false; model.viewModelScope.launch { model.look(hostId); if (model.status.value[hostId]?.known?.rights?.readable == true) computer.load() } }
-    }
+    KeepRead(hostId, st, computer, app.sessions, { model.status.value[hostId] }) { model.look(hostId) }
     HostSettingsContent(
         HostSettingsState(host, st, screen, app.decoders, adminUrl, tasks[hostId], check, vibrator = vibrator, mac = mac, hdr = hdr, pyrowave = pyrowave, microphone = app.hasMicrophone, picture = images[hostId], test = test?.takeIf { it.hostId == hostId }),
         actions, start, computer, rights,
