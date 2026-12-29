@@ -1328,6 +1328,7 @@ async fn un_ajout_ne_remplace_jamais_une_cle() {
     assert_eq!((s.screens.keys.ids_of("lea", &s.name), s.screens.keys.ids_of("max", &s.name).len()), (vec![id], 0));
     let r = add(s.phone(), Usage::Screen).await;
     let shown = r.json()["code"].as_str().unwrap().to_string();
+    assert!(matches!(r.json()["usage"].as_str(), Some("screen" | "admin")), "la page sait si elle ouvre Admin");
     let waiting = view(&s)["keys"].as_array().unwrap().iter().find(|k| k["confirmed"] == false).cloned().unwrap();
     assert_eq!((waiting["code"].as_str(), waiting["person"].as_str()), (Some(shown.as_str()), Some("max")));
 }
