@@ -55,8 +55,23 @@ fn browser_of(cx: &mut Cx<'_>, account: &Account) -> String {
 
 /// Pourquoi l'écran ne s'ouvre pas, et que faire.
 fn closed(cx: Cx<'_>, account: &Account, why: Closed) -> Reply {
-    let (status, text) = match why {
-        Closed::Failed => return cx.failed(),
+    match words(&cx, account, why) {
+        Some((status, text)) => refused(cx, status, &text),
+        None => cx.failed(),
+    }
+}
+
+/// La raison à la place du bouton, sur la page de l'ordinateur ; vide pour qui n'a pas de droit d'écran.
+pub(super) fn why_not(cx: &Cx<'_>, account: &Account, station: &StationRow) -> String {
+    match cx.acc.screen_ready(account, &station.id) {
+        Ok(_) | Err(Closed::NoRight | Closed::TwoFactor | Closed::Offline) => String::new(),
+        Err(why) => words(cx, account, why).map(|(_, text)| text).unwrap_or_default(),
+    }
+}
+
+fn words(cx: &Cx<'_>, account: &Account, why: Closed) -> Option<(u16, String)> {
+    Some(match why {
+        Closed::Failed => return None,
         Closed::NoRight => (
             403,
             cx.tr(
@@ -98,8 +113,7 @@ fn closed(cx: Cx<'_>, account: &Account, why: Closed) -> Reply {
                 "This computer has no key yet to open in a browser. It is added in Admin, on site.",
             ),
         ),
-    };
-    refused(cx, status, &text)
+    })
 }
 
 fn refused(cx: Cx<'_>, status: u16, text: &str) -> Reply {
@@ -128,6 +142,22 @@ fn too_many(cx: Cx<'_>, wait: Limited) -> Reply {
 /// `count` : l'écran s'ouvre vraiment.
 fn limit(cx: &Cx<'_>, account: &Account, count: bool) -> Result<(), Limited> {
     cx.acc.limits.lock().unwrap_or_else(|e| e.into_inner()).screen(cx.req.ip, account.id, count)
+}
+
+/// `GET /compte/ecran?id=…` : depuis la gestion, le même départ, demandé ici.
+pub(super) fn ask(cx: Cx<'_>) -> Reply {
+    let Some((_, account)) = cx.full_session() else { return sign_in_first(cx) };
+    let id = cx.req.query("id").unwrap_or("").to_string();
+    if !is_station_id(&id) {
+        return closed(cx, &account, Closed::NoRight);
+    }
+    let (station, rights) = match cx.acc.screen_ready(&account, &id) {
+        Ok((station, rights, _)) => (station, rights),
+        Err(why) => return closed(cx, &account, why),
+    };
+    let right = super::super::screens::strongest(&rights).unwrap_or(Right::Session);
+    let page = console::open_screen_page(&cx.view(), &station.id, &station.name, right);
+    cx.page(200, page)
 }
 
 /// `POST /compte/ecran` (`id`) : le départ.

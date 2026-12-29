@@ -710,8 +710,9 @@ impl Accounts {
             ("/compte/organisation/jetons/revoquer", true) => org_pages::token_revoke(cx),
             ("/compte/ouvrir-admin", _) => admin_login::open_admin(cx, post),
             ("/compte/admin", false) => admin_login::start(cx),
-            // L'écran dans un navigateur (docs/ouvrir-dans-le-navigateur.md) : rien n'y mène encore.
+            // L'écran dans un navigateur (docs/ouvrir-dans-le-navigateur.md).
             ("/compte/ecran", true) => screen_pages::start(cx),
+            ("/compte/ecran", false) => screen_pages::ask(cx),
             ("/compte/ouvrir-ecran", _) => screen_pages::back(cx, post),
             // Lot 3 : les appareils connectés.
             ("/compte/connecter-appareil", _) => device_pages::consent(cx, post),
