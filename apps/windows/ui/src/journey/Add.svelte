@@ -278,6 +278,9 @@
 {/key}
 
 <style>
+  .list + .wait {
+    margin-top: 16px;
+  }
   .list,
   .pairs {
     display: grid;
