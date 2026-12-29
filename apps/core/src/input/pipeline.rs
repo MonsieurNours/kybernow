@@ -2163,7 +2163,7 @@ mod tests {
         b.host.clear();
         b.pipeline.set_active(false);
         let got = b.host.received();
-        assert!(got.iter().any(|r| r.contains("fingers: [None, None], click: false")));
+        assert!(got.iter().any(|r| r.contains("fingers: [None, None], contacts: [1, 0], click: false")));
         assert!(got.iter().any(|r| r.contains("gyro: [0, 0, 0]")));
         b.host.clear();
         everything(&b, 9000);
