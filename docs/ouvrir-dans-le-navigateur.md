@@ -197,7 +197,8 @@ La Station annonce la capacité dans sa connexion de contrôle ; les champs et m
 - **« Ouvrir quand même »** : l'occupant change entre la question et l'accord.
 - **Page** : cadre, autre origine, zone sous le domaine du relais et sur un autre, cookies, rien dans le stockage ni les journaux (les fichiers sont relus par l'essai).
 - **Pannes** : chaque ligne du tableau, dans un vrai Chrome, avec un relais local, une fausse Station puis la vraie Admin.
-- **Un vrai Kyber** : ouvrir, prolonger, rendre le bureau, rouvrir (`avec_un_vrai_kyber`, lancé à la main).
+- **Un vrai Kyber** : ouvrir, prolonger, rendre le bureau, rouvrir (`avec_un_vrai_kyber`, lancé à la main). Avec l'image, la souris, le clavier et le rechargement, dans Chrome, depuis un relais local : `server/relay/tests/repetition/image.mjs`, à la main aussi.
+- **Un certificat** donné par une autorité de test à travers le relais, puis tout le parcours dans Chrome : `.github/workflows/relais-repetition.yml`.
 - **Compatibilité** : Station et relais 0.13.5 réels, dans les deux sens.
 - **Banc** : les écrans déjà dessinés de « Vos ordinateurs », de la gestion et du client web.
-- À la main avant la sortie : téléphone comme clé d'un ordinateur partagé, Safari, Firefox, une vraie image.
+- À la main avant la sortie : téléphone comme clé d'un ordinateur partagé, Safari, Firefox, un certificat d'une vraie autorité.

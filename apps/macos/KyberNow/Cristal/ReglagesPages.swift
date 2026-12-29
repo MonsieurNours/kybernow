@@ -116,11 +116,11 @@ struct RgComputerPage: View {
     }
 
     private var pad: RgRow {
-        let real = Available.realDualSense
         let names = (0..<3).map { rg("value.manette.\($0)") }
-        var r = row("manette", RgChoice(label: rg("setting.manette.label"), titles: names, selection: desk.padIndex, order: real ? nil : [1, 2]) { i in desk.edit { $0.gamepad = i == 2 ? .xbox360 : .faithful } },
-                    help: real ? nil : desk.settings.gamepad.hint)
-        if let why = desk.padsRefused { r.below = AnyView(RgWarn(why)) } else if real { r.below = AnyView(RgPadParts(desk: desk)) }
+        var r = row("manette", RgChoice(label: rg("setting.manette.label"), titles: names, selection: desk.padIndex) { i in
+            if PadView.choices[i] != desk.settings.padView.shown { desk.edit { $0.padView = PadView.choices[i] } }
+        })
+        if let why = desk.padsRefused { r.below = AnyView(RgWarn(why)) } else if Available.everything || !desk.padParts.isEmpty { r.below = AnyView(RgPadParts(desk: desk)) }
         return r
     }
 
@@ -339,22 +339,24 @@ private struct RgMenuDrawing {
     }
 }
 
-/// Ce que vos jeux peuvent utiliser de la manette.
+/// Ce que vos jeux peuvent utiliser de la manette : ce que le cœur en dit pendant une
+/// session. Hors session, rien n'est promis ; la vitrine a la liste de la maquette.
 private struct RgPadParts: View {
     let desk: ComputerDesk
     @Environment(\.rgPhone) private var phone
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
-        let xbox = desk.padIndex == 2 || !desk.padDriver, state = xbox ? [2, 2, 0, 0, 0, 0] : [2, 2, 2, 2, 2, 1]
+        let xbox = desk.padIndex == 2 || !desk.padDriver, demo = xbox ? [2, 2, 0, 0, 0, 0] : [2, 2, 2, 2, 2, 1]
+        let parts = Available.everything ? demo.enumerated().map { (name: rg("gamepadView.rows.\($0)"), state: $1) } : desk.padParts.map { (name: $0.name, state: $0.works ? 2 : 0) }
         VStack(alignment: .leading, spacing: 0) {
             KNText(rg("gamepadView.titre"), .custom(15, weight: 620))
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 28 * u), count: phone ? 1 : 3), spacing: 0) {
-                ForEach(0..<6, id: \.self) { i in
+                ForEach(Array(parts.enumerated()), id: \.offset) { _, p in
                     HStack(spacing: 10 * u) {
-                        KNIcon(state[i] == 2 ? .ok : state[i] == 1 ? .horloge : .non, side: KNIcon.side(for: 14) * u, color: state[i] == 2 ? kn.ok : state[i] == 1 ? kn.warn : kn.faint)
-                        KNText(rg("gamepadView.rows.\(i)"), .custom(15), color: state[i] == 0 ? kn.muted : kn.text, maxLines: 1).frame(maxWidth: .infinity, alignment: .leading)
-                        KNText(rg("gamepadView.\(["non", "pas", "oui"][state[i]])"), .custom(14), color: kn.muted, maxLines: 1)
+                        KNIcon(p.state == 2 ? .ok : p.state == 1 ? .horloge : .non, side: KNIcon.side(for: 14) * u, color: p.state == 2 ? kn.ok : p.state == 1 ? kn.warn : kn.faint)
+                        KNText(p.name, .custom(15), color: p.state == 0 ? kn.muted : kn.text, maxLines: 1).frame(maxWidth: .infinity, alignment: .leading)
+                        KNText(rg("gamepadView.\(["non", "pas", "oui"][p.state])"), .custom(14), color: kn.muted, maxLines: 1)
                     }
                     .frame(minHeight: 38 * u).overlay(alignment: .bottom) { kn.line.frame(height: 1) }
                     .accessibilityElement(children: .combine)

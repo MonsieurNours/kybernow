@@ -1348,7 +1348,7 @@ impl App {
         }
         let win = self.primary_window();
         self.ask_follow(session, win.as_deref());
-        // Pas encore montrée : elle le sera en plein écran, et l'image a déjà cette taille.
+        // Pas encore montrée : l'image a déjà la taille où elle s'ouvrira.
         let shown = win.filter(|_| self.ever_shown.load(Ordering::Relaxed));
         session.window_full_screen(shown.as_ref().map_or(self.fullscreen, |w| w.is_fullscreen()));
         if let Some(w) = shown.filter(|w| !w.is_fullscreen()) {

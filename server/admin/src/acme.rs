@@ -140,12 +140,23 @@ pub struct Client {
 }
 
 fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder()
+    let config = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(30)))
         .http_status_as_error(false)
-        .user_agent(format!("kyber-admin/{} (acme)", env!("CARGO_PKG_VERSION")))
-        .build()
-        .into()
+        .user_agent(format!("kyber-admin/{} (acme)", env!("CARGO_PKG_VERSION")));
+    #[cfg(test)]
+    let config = match trial_roots() {
+        Some(roots) => config.tls_config(ureq::tls::TlsConfig::builder().root_certs(roots).build()),
+        None => config,
+    };
+    config.build().into()
+}
+
+/// L'autorité de test d'un essai (`station_essai.rs`) a son propre certificat : `KN_ESSAI_AUTORITE_ACME`, PEM.
+#[cfg(test)]
+fn trial_roots() -> Option<ureq::tls::RootCerts> {
+    let pem = std::fs::read(std::env::var_os("KN_ESSAI_AUTORITE_ACME")?).expect("KN_ESSAI_AUTORITE_ACME");
+    Some(ureq::tls::RootCerts::new_with_certs(&[ureq::tls::Certificate::from_pem(&pem).unwrap()]))
 }
 
 fn retry_after(headers: &ureq::http::HeaderMap) -> Option<Duration> {
