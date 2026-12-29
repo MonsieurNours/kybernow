@@ -81,6 +81,7 @@ Where the former settings went (`ui/settings/`, one description for the phone, t
 | Admin, account, fingerprint, remove | At the top of "Your computer": its card; Admin at the bottom of the list (QR code on TV) |
 | Accounts, sync, device code | App settings, Accounts |
 | Language, see the welcome again | App settings, General, with the appearance (new; a TV stays dark) |
+| Interface sounds | App settings, General ([docs/sons.en.md](../../docs/sons.en.md)); on by default, silent during a session and while the microphone is on |
 | Device, decoding, chosen microphone, echo, controllers | App settings, This phone (This tablet, This TV) |
 | App updates | App settings, Updates; on TV, in "About"; nothing in the Google Play version |
 | Log | App settings, About; on TV, in "This TV", and nothing leaves before "Show the QR code" |

@@ -248,6 +248,13 @@ class MainActivity : AppCompatActivity() {
                     // Un seul bloc, posé avec l'app et gardé d'un écran à l'autre : jamais créé près d'une session (docs/plongee.md).
                     val block = rememberHomeBlock()
                     homeBlock = block
+                    if (app.form == FormFactor.TV) {
+                        val sounds by app.sounds.on.collectAsState()
+                        val windows = fr.leslignesclaires.kybernow.ui.cristal.LocalWindows.current
+                        val view = androidx.compose.ui.platform.LocalView.current
+                        // Le son de déplacement du système doublerait le nôtre.
+                        androidx.compose.runtime.SideEffect { windows?.moved = app.sounds::moved; view.isSoundEffectsEnabled = !sounds }
+                    }
                     Box(Modifier.fillMaxSize().background(LocalCristal.current.background)) {
                         HomeBlockSurface(block)
                         // L'image fixe de la fenêtre ne sert qu'au lancement : ensuite, une couleur unie (une fenêtre qu'on agrandit la montre).
@@ -689,6 +696,7 @@ class MainActivity : AppCompatActivity() {
     // L'écran de test des manettes lit tout ce qu'elles envoient.
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         PadMonitor.key(event)
+        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT && !fr.leslignesclaires.kybernow.model.realKeyboard(event.device)) KyberNowApp.instance.sounds.remote()
         // Pendant l'essai d'une manette, ses touches ne pilotent plus l'app (Retour, lui, reste sur l'écran ou la télécommande).
         if (PadMonitor.trying && Gamepads.isGamepadEvent(event)) return true
         return super.dispatchKeyEvent(event)

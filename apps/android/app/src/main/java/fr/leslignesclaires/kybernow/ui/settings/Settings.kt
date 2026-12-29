@@ -362,6 +362,8 @@ data class AppSettingsState(
     val appearance: fr.leslignesclaires.kybernow.ui.cristal.Appearance = fr.leslignesclaires.kybernow.ui.cristal.Appearance.SYSTEM,
     /** La carte graphique décode PyroWave. */
     val pyrowave: Boolean = false,
+    /** « Sons de l'interface » (docs/sons.md) : allumés d'office. */
+    val sounds: Boolean = true,
 )
 
 class AppSettingsActions(
@@ -389,6 +391,8 @@ class AppSettingsActions(
     /** Le micro choisi (nul : celui du système). */
     val setMic: (String?) -> Unit = {},
     val setVoiceProcessing: (Boolean) -> Unit = {},
+    /** « Sons de l'interface ». */
+    val setSounds: (Boolean) -> Unit = {},
     /** « Envoyer le journal » (À propos) : le fichier texte du journal, à la feuille de partage d'Android ; au téléviseur, par QR code. */
     val sendJournal: () -> Unit = {},
     /** « Voir les raccourcis » : la liste (toute celle de l'app), et sa fermeture. */
@@ -410,6 +414,7 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
     val syncTexts = remember { fr.leslignesclaires.kybernow.core.Accounts.syncSettingsTexts() }
     val deviceCode = remember { fr.leslignesclaires.kybernow.core.Accounts.deviceCode() }
     val appearance by app.appearance.current.collectAsState()
+    val sounds by app.sounds.on.collectAsState()
     val screen = remember { Screen.of(context) }
     val audio = remember { AudioOutput.current(context) }
     val update by app.updates.state.collectAsState()
@@ -455,10 +460,11 @@ fun AppSettingsScreen(onBack: () -> Unit, onGamepads: () -> Unit, onSignIn: () -
             syncSettings = syncSettings, syncTexts = syncTexts, mics = mics, micDevice = micDevice, voiceProcessing = voice,
             journalPreparing = journalPreparing, deviceCode = deviceCode,
             shortcuts = shortcutTexts, shortcutsReminder = shortcutsReminder, shortcutSheet = shortcutSheet, shortcutKeys = shortcutKeys,
-            appearance = appearance, pyrowave = PyroWave.decodes,
+            appearance = appearance, pyrowave = PyroWave.decodes, sounds = sounds,
         ),
         AppSettingsActions(
             setLanguage = { v -> app.setLanguage(v) },
+            setSounds = app.sounds::set,
             gamepads = onGamepads,
             updateAct = { app.updates.act() },
             setBeta = { app.updates.setBeta(it) },
