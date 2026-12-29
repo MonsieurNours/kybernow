@@ -305,6 +305,13 @@ impl Invites {
     }
 
     /// Retire et rend les invitations échues.
+    /// Le temps avant la prochaine échéance.
+    pub fn next_expiry(&self) -> Option<std::time::Duration> {
+        let next = self.list.lock().unwrap().iter().map(|i| i.expires).min()?;
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?;
+        Some(std::time::Duration::from_secs(next).saturating_sub(now).max(std::time::Duration::from_millis(200)))
+    }
+
     pub fn take_expired(&self) -> Vec<Invite> {
         let now = now_secs();
         let mut list = self.list.lock().unwrap();
@@ -440,6 +447,9 @@ mod tests {
         inv.add_device(&a.id, "d9").unwrap();
         assert_eq!(inv.add_device("inconnue", "x"), Err(AddError::Gone));
         assert!(inv.take_expired().is_empty());
+        inv.list.lock().unwrap()[0].expires = now_secs() + 5;
+        let left = inv.next_expiry().unwrap();
+        assert!(left.as_secs_f64() > 3.0 && left.as_secs_f64() <= 5.0, "à l'heure juste : {left:?}");
         inv.list.lock().unwrap()[0].expires = now_secs() - 1;
         assert!(!inv.any_active());
         assert!(inv.by_code(&a.code).is_none());

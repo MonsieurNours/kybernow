@@ -239,8 +239,13 @@ fn by_relay(s: &AppState, who: &Who) {
         }
         Who::Relay => s.relay.revoke_all(),
         Who::Away => s.relay.revoke_devices(),
-        // Celle à qui l'on demande de finir garde le relais le temps de le faire.
-        Who::Everyone => s.relay.revoke_sessions(s.activity.live().map(|l| l.device_id).as_deref()),
+        // Celle à qui l'on demande de finir garde le relais le temps de le faire. Une
+        // partie sur une console n'est pas à l'ordinateur prêté : elle continue, mais
+        // par le relais seul (docs/connexion-directe.md).
+        Who::Everyone => {
+            s.relay.close_direct();
+            s.relay.revoke_sessions(s.activity.live().map(|l| l.device_id).as_deref());
+        }
     }
 }
 
