@@ -89,6 +89,8 @@ export class LiveSession {
   readonly idle: SessionIdle
 
   phase = $state<Phase>('preparing')
+  /** Change à chaque connexion : l'écran des étapes repart de la première. */
+  attempt = $state(0)
   error = $state('')
   /** Le message du moteur sous l'échec (« Détails »), à recopier. */
   errorDetail = $state('')
@@ -746,6 +748,7 @@ export class LiveSession {
 
   /** « Se reconnecter » après un échec (hôte) : mesures et avis à zéro. */
   reconnect() {
+    this.attempt++
     this.ended = false
     this.idle.ended = false
     this.wasLive = false

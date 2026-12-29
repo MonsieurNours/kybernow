@@ -763,7 +763,7 @@ impl Hub {
                 }
             },
             // « Admin depuis KyberNow Share » (docs/comptes.md).
-            Msg::AdminStatus { admin_lan, remote_admin, tls_ready } => {
+            Msg::AdminStatus { admin_lan, remote_admin, tls_ready, .. } => {
                 *peer.admin.lock().unwrap() = (clean_admin_lan(admin_lan), remote_admin);
                 peer.tls_ready.store(peer.browser_tls && tls_ready, Ordering::Relaxed);
             }

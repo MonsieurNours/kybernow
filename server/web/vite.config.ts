@@ -1,6 +1,6 @@
 import { resolve } from 'node:path'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 
 // Deux pages : Admin (/) et le client web (/link/).
 // En dev (`npm run dev`), l'API et les appels du moteur de Kyber sont servis
@@ -14,6 +14,7 @@ const kyber = ['/session', '/kymux', '/capabilities', '/enumerate_displays', '/s
 export default defineConfig({
   plugins: [svelte()],
   resolve: { alias: { $cristal: resolve(depot, 'apps/cristal') }, dedupe: ['svelte'] },
+  test: { setupFiles: ['src/lib/i18n/essais.ts'] },
   build: {
     rollupOptions: {
       input: {
