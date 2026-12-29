@@ -61,6 +61,9 @@ const HOLES: usize = 2048;
 const PER_PACKET: usize = 64;
 /// Un trou dans les numéros est une perte après ce temps, pas un désordre.
 const REORDER: Duration = ms(60);
+/// Sans rien recevoir plus longtemps, ce temps ne compte plus : l'écran est
+/// immobile, ou l'appareil s'est figé et la suite attend d'être lue.
+const RECEIVING: Duration = ms(20);
 
 /// La mesure avant de choisir : autant d'échos, à ce rythme, par chemin.
 const MEASURES: usize = 30;
@@ -261,12 +264,22 @@ impl Paced {
 #[derive(Default)]
 struct Losses {
     top: Option<u32>,
-    missing: BTreeMap<u32, Instant>,
+    /// Par trou, l'heure de `clock` où il s'est vu.
+    missing: BTreeMap<u32, Duration>,
     lost: u32,
+    /// Le temps passé à recevoir.
+    clock: Duration,
+    last: Option<Instant>,
 }
 
 impl Losses {
-    fn got(&mut self, seq: u32) {
+    fn clock(&self, now: Instant) -> Duration {
+        self.clock + self.last.map_or(Duration::ZERO, |t| now.saturating_duration_since(t).min(RECEIVING))
+    }
+
+    fn got(&mut self, seq: u32, now: Instant) {
+        self.clock = self.clock(now);
+        self.last = Some(now);
         let Some(top) = self.top else {
             self.top = Some(seq);
             return;
@@ -276,20 +289,19 @@ impl Losses {
             self.missing.remove(&seq);
             return;
         }
-        let now = Instant::now();
         let holes = (ahead - 1) as usize;
         let kept = holes.min(511).min(HOLES - self.missing.len().min(HOLES));
         // Les plus récents peuvent encore arriver ; le reste est perdu.
         for n in (holes - kept + 1)..=holes {
-            self.missing.insert(top.wrapping_add(n as u32), now);
+            self.missing.insert(top.wrapping_add(n as u32), self.clock);
         }
         self.lost = self.lost.wrapping_add((holes - kept) as u32);
         self.top = Some(seq);
     }
 
-    fn count(&mut self) -> u32 {
-        let before = self.missing.len();
-        self.missing.retain(|_, at| at.elapsed() < REORDER);
+    fn count(&mut self, now: Instant) -> u32 {
+        let (before, clock) = (self.missing.len(), self.clock(now));
+        self.missing.retain(|_, at| clock - *at < REORDER);
         self.lost = self.lost.wrapping_add((before - self.missing.len()) as u32);
         self.lost
     }
@@ -642,7 +654,7 @@ impl Link {
             return;
         }
         self.touch(&mut st);
-        st.rx.got(number(&rest, 1).expect("quatre octets"));
+        st.rx.got(number(&rest, 1).expect("quatre octets"), Instant::now());
         if newer(epoch, st.open_epoch) && st.waiting != Some(epoch) {
             if st.marked == epoch {
                 st.open_epoch = epoch;
@@ -723,7 +735,7 @@ impl Link {
             }
             BEAT => {
                 let Some(n) = number(p, 1) else { return };
-                let lost = self.st.lock().unwrap().rx.count();
+                let lost = self.st.lock().unwrap().rx.count(Instant::now());
                 let mut back = [0u8; 9];
                 back[0] = BEAT_BACK;
                 back[1..5].copy_from_slice(&n.to_be_bytes());
@@ -936,7 +948,7 @@ impl Link {
         {
             return Some(Ended::Silent);
         }
-        let lost = st.rx.count().wrapping_add(st.peer_lost);
+        let lost = st.rx.count(Instant::now()).wrapping_add(st.peer_lost);
         let recent = |v: &VecDeque<Duration>| median(v.iter().rev().take(8).copied());
         let (r, d) = (recent(&st.rtts[RELAY]), recent(&st.rtts[DIRECT]));
         let moving = st.active.elapsed() < STILL;
@@ -1118,16 +1130,13 @@ mod tests {
     /// Des trous à chaque paquet, sans qu'on les compte : la place reste la même.
     #[test]
     fn les_trous_ont_une_place_bornee() {
-        let (mut l, mut seq) = (Losses::default(), 0u32);
+        let (mut l, mut seq, t) = (Losses::default(), 0u32, Instant::now());
         for _ in 0..10_000 {
-            l.got(seq);
+            l.got(seq, t);
             seq = seq.wrapping_add(512);
         }
         assert!(l.missing.len() <= HOLES);
-        let all = 9_999 * 511;
-        assert_eq!(l.lost as usize + l.missing.len(), all, "aucune perte oubliée");
-        std::thread::sleep(REORDER + ms(5));
-        assert_eq!(l.count() as usize, all);
+        assert_eq!(l.lost as usize + l.missing.len(), 9_999 * 511, "aucune perte oubliée");
         // Une file de paquets vides aussi.
         let mut q = Paced::default();
         let fits = (0..100_000).take_while(|_| q.push(1, Bytes::new())).count();
@@ -1136,15 +1145,36 @@ mod tests {
 
     #[test]
     fn les_pertes_ne_sont_pas_le_desordre() {
-        let mut l = Losses::default();
+        let (mut l, t) = (Losses::default(), Instant::now());
         for n in [1, 2, 4, 3, 5, 8] {
-            l.got(n);
+            l.got(n, t);
         }
-        assert_eq!(l.count(), 0, "6 et 7 peuvent encore arriver");
-        l.got(7);
-        std::thread::sleep(REORDER + ms(5));
-        assert_eq!(l.count(), 1);
-        l.got(2000);
-        assert!(l.count() > 1000, "un grand trou, tout de suite");
+        assert_eq!(l.count(t), 0, "6 et 7 peuvent encore arriver");
+        l.got(7, t);
+        for n in 1..=4u32 {
+            l.got(8 + n, t + ms(17) * n);
+        }
+        assert_eq!(l.count(t + ms(68)), 1);
+        l.got(2000, t + ms(70));
+        assert!(l.count(t + ms(70)) > 1000, "un grand trou, tout de suite");
+    }
+
+    /// L'appareil se fige : ce qui manque est arrivé, mais pas encore lu.
+    #[test]
+    fn une_pause_de_l_appareil_n_est_pas_une_perte() {
+        let (mut l, t) = (Losses::default(), Instant::now());
+        for n in [1, 2, 4, 6] {
+            l.got(n, t);
+        }
+        let back = t + ms(400);
+        assert_eq!(l.count(back), 0);
+        for n in [8, 3, 7, 5] {
+            l.got(n, back);
+            assert_eq!(l.count(back), 0);
+        }
+        for n in 1..=5u32 {
+            l.got(8 + n, back + ms(17) * n);
+        }
+        assert_eq!(l.count(back + ms(90)), 0, "tout est arrivé");
     }
 }

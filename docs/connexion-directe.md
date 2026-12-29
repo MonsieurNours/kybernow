@@ -104,7 +104,7 @@ Quand la connexion directe est permise, le tunnel limite les paquets de Kyber à
 Sa connexion reste ouverte pendant toute la session.
 
 - **Voulu** : réglage coupé, PyroWave, relais meilleur de 10 ms pendant 2 secondes. L'image attend le temps d'écart entre les deux chemins : 47 à 71 ms mesurés pour un relais à 45 ms. C'est court, ce n'est pas « sans arrêt ».
-- **Il perd** : trois paquets perdus en dix secondes, sauf si le relais en perdait autant juste avant.
+- **Il perd** : trois paquets perdus en dix secondes, sauf si le relais en perdait autant juste avant. Un paquet est perdu après 60 ms passées à en recevoir d'autres : si l'appareil se fige, ce qu'il n'a pas encore lu ne l'est pas.
 - **Il se tait** : un battement attendu reste sans réponse un aller-retour et 100 ms, **alors que le relais répond**. Le silence seul ne dit rien : sur un écran immobile, les battements sont espacés d'une seconde. De même, un seul battement perdu n'est pas un silence : écran immobile, il est refait tout de suite, et c'est le second qui conclut. Tout passe alors aussitôt au relais, et le canal se ferme : l'app en cherchera un autre. Ce qui s'est perdu n'est pas renvoyé : les dernières images s'appuient sur d'autres, perdues aussi, et Kyber répare.
 - **Les deux se taisent** (pause du Wi-Fi d'un téléphone) : ce n'est pas une chute. Rien ne change et rien n'est compté.
 
