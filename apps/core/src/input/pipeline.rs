@@ -2154,7 +2154,7 @@ mod tests {
         b.elapse(4);
         let got = b.host.received();
         assert_eq!(got.len(), 5, "{got:?}");
-        assert!(got[0].starts_with("Touch { id: 0, fingers: [Some((32768, 32768)), None], click: false"));
+        assert!(got[0].starts_with("Touch { id: 0, fingers: [Some((32768, 32768)), None], contacts: [1, 0], click: false"));
         assert!(got[1].contains("click: true"));
         assert_eq!(got[2], "Battery { id: 0, percent: 40, charging: false }");
         assert_eq!(got[3], "manette 0 A appuyée");
