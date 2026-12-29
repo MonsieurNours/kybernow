@@ -145,6 +145,12 @@ export function isFixedEngine(): boolean {
 }
 
 let pyrowaveEngine = false
+let loaded = false
+
+/** Le moteur est-il chargé ? Avant, on ne sait pas encore ce qu'il connaît. */
+export function engineLoaded(): boolean {
+  return loaded
+}
 
 /** Le moteur chargé passe-t-il les paquets PyroWave à la page (correctif 0025-kyctlweb) ? On le
  * reconnaît au réglage `fallback_codec` de sa configuration. `false` tant qu'il n'est pas chargé. */
@@ -204,6 +210,7 @@ function loadEngine(): Promise<Wasm> {
       } catch {
         pyrowaveEngine = false
       }
+      loaded = true
       return m
     })
     modulePromise.catch(() => (modulePromise = null))
