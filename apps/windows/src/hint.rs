@@ -206,7 +206,6 @@ impl Hint {
             let mut br = POINT { x: client.right, y: client.bottom };
             let _ = ClientToScreen(owner, &mut tl);
             let _ = ClientToScreen(owner, &mut br);
-            let margin = (12.0 * scale) as i32;
             let (x, y) = match self.place {
                 Place::Bottom => ((tl.x + br.x) / 2 - w / 2, br.y - h - (24.0 * scale) as i32),
                 Place::Middle => ((tl.x + br.x) / 2 - w / 2, (tl.y + br.y) / 2 - h / 2),

@@ -30,7 +30,7 @@ import kotlinx.coroutines.delay
  * tout seul après 8 s. Une fois par session, hôte seulement, dès que le chemin de la session est connu.
  */
 @Composable
-internal fun OtherNetworkBanner(ui: SessionUi) {
+internal fun networkWatch(ui: SessionUi) {
     val result = ui.autoResult ?: return
     val route by ui.state.route.collectAsState()
     val known = route != null
@@ -44,20 +44,13 @@ internal fun OtherNetworkBanner(ui: SessionUi) {
         delay(8_000)
         ui.otherNetwork = false
     }
-    if (!ui.otherNetwork) return
-    val s = LocalScale.current
-    BannerRow(
-        Modifier.padding(horizontal = s.dp(16f)).widthIn(max = s.dp(640f)).panel(14.dp).padding(s.dp(14f)),
-        icon = { KnIcon(KnIcons.network, tint = Kn.frost2, size = 18f) },
-        text = {
-            Body(stringResource(R.string.autotest_other_network), size = 14f, weight = 700)
-            Body(stringResource(R.string.autotest_other_network_text), size = 14f, color = Kn.frost2)
-        },
-    ) {
-        GlassButton(stringResource(R.string.autotest_again), { ui.otherNetwork = false; ui.actions.retestAuto() })
-        val close = stringResource(R.string.session_close)
-        FocusCard({ ui.otherNetwork = false }, Modifier.semantics { contentDescription = close }) {
-            KnIcon(KnIcons.close, tint = Kn.frost2, size = 16f, modifier = Modifier.padding(s.dp(8f)))
-        }
-    }
 }
+
+@Composable
+internal fun otherNetwork(ui: SessionUi): NetworkNotice? {
+    if (!ui.otherNetwork || ui.autoResult == null) return null
+    return NetworkNotice(stringResource(R.string.autotest_other_network), stringResource(R.string.autotest_other_network_text), stringResource(R.string.autotest_again), { ui.otherNetwork = false; ui.actions.retestAuto() }) { ui.otherNetwork = false }
+}
+
+/** « Autre réseau que celui du test » : ses mots, son geste, sa croix. */
+internal class NetworkNotice(val title: String, val text: String, val action: String, val go: () -> Unit, val close: () -> Unit)

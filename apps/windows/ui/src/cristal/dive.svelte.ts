@@ -52,6 +52,7 @@ export class Dive {
   phase(p: Phase) {
     if (p === 'opening' && this.scene === 'connecting') this.covered = true
     // Sans dernière image (toute première connexion), rien où entrer : le bloc allumé attend la vidéo, elle vient aussitôt.
+    // Mouvement réduit : le bloc ne s'ouvre pas, et la vidéo n'attend pas la fin du fondu.
     if ((p === 'inside' || p === 'waiting') && this.scene === 'connecting') this.onenter()
   }
 
@@ -74,6 +75,8 @@ export class Dive {
     const leaving = this.steps
     if (v && shown) {
       if (image) await v.picture(image)
+      // Une connexion est repartie pendant la lecture de l'image : le bloc est à elle.
+      if (this.steps !== leaving) return () => {}
       v.block.pose(1, 1)
       // L'image pleine est peinte avant que la fenêtre de la session parte.
       await new Promise<void>((ok) => {

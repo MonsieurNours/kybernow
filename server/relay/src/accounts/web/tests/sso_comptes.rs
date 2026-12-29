@@ -501,3 +501,147 @@ fn essai_de_chaque_fournisseur() {
     assert!(get("/gestion/sso/essai", &p("1")).location.unwrap().contains("client_id=autre"));
     assert_eq!(get("/gestion/sso/essai", &p("9")).location.as_deref(), Some("/gestion/sso?lang=fr"));
 }
+
+/// Sans `strict`, un compte protégé de la même adresse ne se lie pas sur l'adresse seule : son code
+/// d'abord, ou sa passkey. Le fournisseur fait foi avec `strict`, et un compte sans protection se lie.
+#[test]
+fn sans_strict_un_compte_protege_ne_se_lie_pas_seul() {
+    let start = |w: &World, idp: &FakeIdp, b: &mut Browser| {
+        let mut c = claims("s-ana", "ana@exemple.org");
+        c["auth_time"] = json!(w.now());
+        *idp.claims.lock().unwrap() = c;
+        let url = depart(b, idp, "/compte/sso/0?lang=fr");
+        retour(b, &url)
+    };
+    let linked = |w: &World| w.acc.db().external_account("https://idp.exemple.fr", "s-ana").unwrap().is_some();
+    // Une application de codes.
+    let (w, idp) = world_sso(&[], false, false, Value::Null);
+    let id = w.acc.add_verified("ana@exemple.org", "Ana", PASSWORD).unwrap();
+    let mut ana = w.browser();
+    ana.sign_in("ana@exemple.org", PASSWORD);
+    super::lot45::with_totp(&w, &mut ana, "ana@exemple.org");
+    let team = w.acc.db().create_org("Atelier", crate::accounts::orgs::Kind::Team, id, w.now()).unwrap();
+    let mut b = w.browser_at("198.51.100.30");
+    assert_eq!(location(&start(&w, &idp, &mut b)), "/compte/code?lang=fr");
+    for path in ["/compte?lang=fr".to_string(), format!("/compte/organisation?id={}&lang=fr", team.id)] {
+        assert!(location(&b.get(&path)).starts_with("/compte/code"), "{path}");
+    }
+    assert!(html(&b.post("/compte/code?lang=fr", &[("code", "000000")])).contains("code"));
+    assert!(!linked(&w), "rien n'est lié sans le code");
+    // Un autre navigateur qui donne le code n'y lie rien.
+    w.advance(30);
+    let mut other = w.browser_at("198.51.100.31");
+    other.sign_in("ana@exemple.org", PASSWORD);
+    other.post("/compte/code?lang=fr", &[("code", &w.totp_code("ana@exemple.org", 0))]);
+    assert!(!linked(&w));
+    w.advance(30);
+    let r = b.post("/compte/code?lang=fr", &[("code", &w.totp_code("ana@exemple.org", 0))]);
+    assert!(!location(&r).starts_with("/compte/code") && linked(&w));
+    // Ensuite, le fournisseur suffit.
+    let mut c = w.browser_at("198.51.100.32");
+    assert_eq!(location(&start(&w, &idp, &mut c)), "/compte/ordinateurs?lang=fr");
+    // Une passkey seulement : elle d'abord.
+    let (w, idp) = world_sso(&[], false, false, Value::Null);
+    let id = w.acc.add_verified("ana@exemple.org", "Ana", PASSWORD).unwrap();
+    let key = crate::accounts::store::NewPasskey { credential: b"cle".to_vec(), public_key: b"k".to_vec(), alg: -7, counter: 0 };
+    w.acc.db().add_passkey(id, &key, "Clé", "", w.now()).unwrap();
+    let mut b = w.browser();
+    let r = start(&w, &idp, &mut b);
+    assert!(r.status == 400 && html(&r).contains("Connectez-vous d’abord avec votre passkey") && !linked(&w), "{:?}", r.html);
+    assert!(b.get("/compte?lang=fr").location.is_some(), "aucune session");
+    // Son mot de passe refait par e-mail, sa passkey attendue : lier une identité ne la remplace pas.
+    w.acc.db().await_passkey(id, w.now() + 1).unwrap();
+    let mut b = w.browser();
+    b.sign_in("ana@exemple.org", PASSWORD);
+    let page = html(&b.post("/compte/sso/lier?lang=fr", &[("p", "0")])).to_string();
+    assert!(page.contains("connectez-vous d’abord avec la passkey que vous aviez déjà"), "{page}");
+    // Avec `strict`, ou sans protection : comme avant.
+    for (strict, protect) in [(true, true), (false, false)] {
+        let (w, idp) = world_sso(&[], false, strict, Value::Null);
+        let id = w.acc.add_verified("ana@exemple.org", "Ana", PASSWORD).unwrap();
+        if protect {
+            w.acc.db().add_passkey(id, &key, "Clé", "", w.now()).unwrap();
+        }
+        let r = start(&w, &idp, &mut w.browser());
+        // `strict` sans domaines réglés n'accepte que selon le fournisseur.
+        assert_eq!(linked(&w), r.status == 303, "{strict} {protect}");
+        assert!(linked(&w), "{strict} {protect} {:?}", r.html);
+    }
+}
+
+/// Un fournisseur obligatoire (`only`), sans `strict` : il est la seule entrée des comptes de ses domaines,
+/// une passkey ou une application de codes ne les laisse pas dehors. Hors de ces domaines, elle est demandée.
+#[test]
+fn obligatoire_sans_strict_seuls_les_autres_domaines_donnent_un_code() {
+    let key = crate::accounts::store::NewPasskey { credential: b"cle".to_vec(), public_key: b"k".to_vec(), alg: -7, counter: 0 };
+    for (only, email, links) in [(true, "ana@exemple.org", true), (true, "ana@ailleurs.org", false), (false, "ana@exemple.org", false)] {
+        for codes in [true, false] {
+            let (w, idp) = world_sso(&["exemple.org"], only, false, Value::Null);
+            let id = w.acc.add_verified(email, "Ana", PASSWORD).unwrap();
+            if codes {
+                w.acc.db().set_pending_totp(id, b"secret").unwrap();
+                w.acc.db().activate_totp(id, 1, w.now()).unwrap();
+            } else {
+                w.acc.db().add_passkey(id, &key, "Clé", "", w.now()).unwrap();
+            }
+            *idp.claims.lock().unwrap() = claims("s-ana", email);
+            let mut b = w.browser();
+            let url = depart(&mut b, &idp, "/compte/sso/0?lang=fr");
+            let r = retour(&mut b, &url);
+            let linked = w.acc.db().external_account("https://idp.exemple.fr", "s-ana").unwrap().is_some();
+            assert_eq!(linked, links, "{only} {email} {codes} {:?} {:?}", r.location, r.html);
+        }
+    }
+}
+
+/// Une passkey attendue après un mot de passe refait par e-mail : aucune identité ne se lie avant qu'elle
+/// ait servi, quoi qu'il reste au compte. Une identité liée avant continue d'ouvrir.
+#[test]
+fn une_passkey_attendue_passe_avant_le_premier_lien() {
+    let day = 24 * 3600;
+    let sign_in = |w: &World, idp: &FakeIdp| {
+        let mut c = claims("s-ana", "ana@exemple.org");
+        c["auth_time"] = json!(w.now());
+        c["exp"] = json!(w.now() + 600);
+        *idp.claims.lock().unwrap() = c;
+        let mut b = w.browser_at("198.51.100.70");
+        let url = depart(&mut b, idp, "/compte/sso/0?lang=fr");
+        retour(&mut b, &url)
+    };
+    for (case, age) in [("récente, effacée", 2), ("ancienne, retirée ensuite", 30), ("application de codes ajoutée depuis", 30), ("liée avant", 30)] {
+        let (w, idp) = world_sso(&[], false, false, Value::Null);
+        let id = w.acc.add_verified("ana@exemple.org", "Ana", PASSWORD).unwrap();
+        if case == "liée avant" {
+            assert_eq!(sign_in(&w, &idp).status, 303);
+        }
+        let key = crate::accounts::store::NewPasskey { credential: b"cle".to_vec(), public_key: b"k".to_vec(), alg: -7, counter: 0 };
+        let key = w.acc.db().add_passkey(id, &key, "Clé", "", w.now() - age * day).unwrap().unwrap();
+        // Ce que fait la page du nouveau mot de passe (essayée dans `espace_090`).
+        assert!(w.acc.db().await_passkey(id, w.now()).unwrap());
+        w.acc.db().delete_passkeys_since(id, w.now() - 7 * day).unwrap();
+        match case {
+            "récente, effacée" => assert!(w.acc.db().passkeys(id).unwrap().is_empty()),
+            "ancienne, retirée ensuite" => assert!(w.acc.db().delete_passkey(key, id).unwrap()),
+            "application de codes ajoutée depuis" => {
+                w.acc.db().set_pending_totp(id, b"secret").unwrap();
+                w.acc.db().activate_totp(id, 1, w.now()).unwrap();
+            }
+            _ => {}
+        }
+        let r = sign_in(&w, &idp);
+        let linked = w.acc.db().external_account("https://idp.exemple.fr", "s-ana").unwrap().is_some();
+        if case == "liée avant" {
+            assert!(r.status == 303 && linked, "{case} {:?}", r.html);
+            continue;
+        }
+        assert!(r.status == 400 && html(&r).contains("la passkey que vous aviez déjà") && !linked, "{case} {:?} {:?}", r.location, r.html);
+        // Le gestionnaire a vérifié la personne : la règle habituelle reprend.
+        assert!(w.acc.accept_person("ana@exemple.org").unwrap());
+        let r = sign_in(&w, &idp);
+        assert!(!html_or_empty(&r).contains("la passkey que vous aviez déjà"), "{case}");
+    }
+}
+
+fn html_or_empty(r: &Reply) -> String {
+    r.html.clone().unwrap_or_default()
+}

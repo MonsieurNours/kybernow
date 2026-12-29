@@ -531,7 +531,7 @@ impl InputPipeline {
         &self.held
     }
 
-    /// Manettes lues par kynput via SDL (le Mac l'installe ; Windows non) :
+    /// Manettes lues par kynput via SDL (Mac et Windows) :
     /// chaque paquet de manette passe par la combinaison L1 + R1 + Start + Select, et la
     /// manette peut être prise par l'app ([`Self::set_gamepad_captured`]).
     /// Une fois par chaîne ; sans effet avec `gamepads_from_app`.

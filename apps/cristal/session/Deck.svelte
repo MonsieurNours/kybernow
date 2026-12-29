@@ -10,7 +10,7 @@
 <script lang="ts">
   import { flushSync, onMount, setContext, tick, untrack } from 'svelte'
   import { close as shut, isCalm, open as front, swap } from '../../../brand/v3/produits/web/mouvement.js'
-  import { trap } from '../lib/keys'
+  import { nearest, trap, type Direction } from '../lib/keys'
   import { lang, tx } from '../lib/texts.svelte'
   import Bar from './Bar.svelte'
   import Btn from './Btn.svelte'
@@ -66,6 +66,9 @@
     /** Au toucher : un tiroir au bord droit (en bas, téléphone debout), dont chaque panneau est une page. `handle` : la poignée. */
     touch?: boolean
   } = $props()
+
+  /** Le nom de chaque panneau, pour un lecteur d'écran : celui de sa commande. */
+  const NAMES: Record<Panel, string> = { computer: 'group.computer', stats: 'group.statistics', picture: 'group.picture', sound: 'group.sound', controls: 'group.controls', share: 'group.share', leave: 'common.disconnect' }
 
   // Une page garde sa forme du début à la fin : au toucher ou au pointeur.
   if (untrack(() => touch)) setContext('ks-drawer', { close: () => closeBar() })
@@ -456,23 +459,56 @@
     return () => seen.disconnect()
   })
 
-  function key(e: KeyboardEvent) {
+  // ── La manette ────────────────────────────────────────────────────────────
+  const reachable = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),a[href]')].filter((x) => x.getClientRects().length > 0 && !x.closest('[inert]') && !(el === bar && x.ariaDisabled === 'true'))
+  const reach = (el: HTMLElement | null | undefined) => {
+    el?.focus({ preventScroll: true })
+    el?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+  /** La croix va à la commande la plus proche, règle un curseur ; Croix ou A choisit, Rond ou B remonte d'un niveau. */
+  export function pad(k: Direction | 'accept' | 'back') {
     const a = document.activeElement as HTMLElement | null
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      if (middle) {
-        if (middle.kind === 'shortcuts') onshortcuts(false)
-      } else if (panel) closePanel()
-      else closeBar()
+    // Au toucher, le panneau est une page du tiroir.
+    const beside = panel && !touch
+    const layer = middle ? centre : beside ? pan : open ? bar : null
+    if (!layer) return
+    if (k === 'back') return leaveLevel()
+    const at = a && (layer.contains(a) || (!middle && bar?.contains(a))) && a !== layer ? a : null
+    if (!at) return middle ? reach(centre.querySelector<HTMLElement>('.ks-bt.pr,.ks-x')) : beside ? first(pan) : reach(reachable(bar)[0])
+    if (k === 'accept') return at.click()
+    if (at instanceof HTMLInputElement && at.type === 'range' && (k === 'left' || k === 'right')) {
+      if (k === 'right') at.stepUp()
+      else at.stepDown()
+      for (const name of ['input', 'change']) at.dispatchEvent(new Event(name, { bubbles: true }))
       return
     }
+    // Un panneau est ouvert : la croix passe de l'un à l'autre, jamais au travers.
+    const here = layer.contains(at) ? layer : bar
+    if (here === bar && beside && k === (column ? 'right' : 'down')) return first(pan)
+    const next = nearest(reachable(here).filter((x) => x !== at), at.getBoundingClientRect(), k)
+    if (next) reach(next)
+    else if (here === pan && k === (column ? 'left' : 'up')) reach(command(panel))
+  }
+  function leaveLevel() {
+    if (middle) {
+      if (middle.kind === 'shortcuts') onshortcuts(false)
+    } else if (panel) closePanel()
+    else closeBar()
+  }
+
+  /** Aussi appelée par l'app quand la page a le clavier et que rien n'y a le focus. */
+  export function key(e: KeyboardEvent) {
+    const a = document.activeElement as HTMLElement | null
+    if (e.key === 'Escape') {
+      if (!open && !middle) return
+      e.preventDefault()
+      return leaveLevel()
+    }
     if (middle) return trap(centre, e)
-    const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
+    const d = ({ ArrowRight: 'right', ArrowDown: 'down', ArrowLeft: 'left', ArrowUp: 'up' } as Record<string, Direction>)[e.key]
     if (!d || !a || !bar?.contains(a)) return
     e.preventDefault()
-    if (e.key === 'ArrowDown' && !column && panel) return first(pan)
-    const all = [...bar.querySelectorAll<HTMLElement>('button:not([aria-disabled=true])')]
-    all[(all.indexOf(a) + d + all.length) % all.length]?.focus({ preventScroll: true })
+    pad(d)
   }
   // Le tiroir se repousse vers la droite.
   let swipe: [number, number] | null = null
@@ -519,12 +555,12 @@
   {/if}
   {#if barThere}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-    <div class="ks-barre" class:col={column} class:dedans={touch && !!drawn} role={touch ? 'dialog' : 'toolbar'} aria-label={tx('session', 'common.sessionBar')} tabindex="-1" bind:this={bar} onpointerdown={swiping} onpointerup={swiped}>
+    <div class="ks-barre" class:col={column} class:dedans={touch && !!drawn} role={touch ? 'dialog' : 'toolbar'} aria-label={tx('session', touch && drawn ? NAMES[drawn] : 'common.sessionBar')} tabindex="-1" bind:this={bar} onpointerdown={swiping} onpointerup={swiped}>
       {#if !touch}<Bar facts={facts.bar} {column} {panel} onpanel={choose} {ask} {refuse} />{:else if drawn}{@render page()}{:else}<Menu facts={facts.bar} onpanel={show} onclose={closeBar} {ask} {refuse} />{/if}
     </div>
   {/if}
   {#if drawn && !touch}
-    <section class="ks-pan" class:large={wide} aria-label={tx('session', 'common.sessionBar')} data-p={drawn} bind:this={pan}>{@render page()}</section>
+    <section class="ks-pan" class:large={wide} aria-label={tx('session', NAMES[drawn])} data-p={drawn} bind:this={pan}>{@render page()}</section>
   {/if}
   {#if middle}
     {@const m = middle}

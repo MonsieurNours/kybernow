@@ -151,18 +151,29 @@ pub fn set_bar_width(points: f64) {
 /// cacher (`None`) : le trait du bord haut de cette session s'efface pendant
 /// qu'elle est là, et l'ouverture au pointeur attend.
 pub fn set_bar_session(id: Option<u64>) {
-    set_bar_shown(id, true);
+    set_bar_shown(id, BarHold { open: true, keys: true, pads: false });
 }
 
-/// [`set_bar_session`] ; `open` : la barre elle-même, et non la capsule d'un
-/// avis bref seule (qui ne prend pas le clavier). Barre ouverte, le mode
-/// immersif de sa session est suspendu (docs/link-ui.md, « Mode immersif »,
-/// « Quand ») et son « Bouton flottant » s'inverse (il reste affiché).
-pub fn set_bar_shown(id: Option<u64>, open: bool) {
+/// Ce que la page de la barre tient pendant qu'elle est là.
+#[derive(Clone, Copy, Default)]
+pub struct BarHold {
+    /// La barre elle-même, et non la capsule d'un avis bref seule : le « Bouton flottant » s'inverse.
+    pub open: bool,
+    /// Le clavier : le mode immersif de la session est suspendu (docs/link-ui.md, « Mode immersif », « Quand »).
+    /// Ouverte au pointeur, la barre le laisse à l'ordinateur.
+    pub keys: bool,
+    /// Les manettes : elles la pilotent, le jeu ne reçoit plus rien d'elles.
+    pub pads: bool,
+}
+
+/// [`set_bar_session`], avec ce que la page tient.
+pub fn set_bar_shown(id: Option<u64>, hold: BarHold) {
     for a in apps() {
         let mine = Some(a.id) == id;
         a.bar_visible.store(mine, Ordering::Relaxed);
-        a.bar_open.store(mine && open, Ordering::Relaxed);
+        a.bar_open.store(mine && hold.open, Ordering::Relaxed);
+        a.bar_keys.store(mine && hold.keys, Ordering::Relaxed);
+        a.hold_pads(mine && hold.pads);
         a.refresh_hints();
         a.post(WM_APP_SIGNS);
     }
@@ -234,6 +245,11 @@ pub struct ButtonSpot {
 /// La session de cette fenêtre a le « Bouton flottant ».
 pub fn has_button(hwnd: isize) -> bool {
     app_of(hwnd).is_some_and(|(a, _)| a.menu_button.load(Ordering::Relaxed))
+}
+
+/// La barre elle-même est ouverte pour la session de cette fenêtre (pas un avis bref).
+pub fn bar_is_open(hwnd: isize) -> bool {
+    app_of(hwnd).is_some_and(|(a, _)| a.bar_open.load(Ordering::Relaxed))
 }
 
 pub fn button_spot(hwnd: isize) -> Option<ButtonSpot> {
@@ -658,7 +674,7 @@ fn grab_key(k: &KBDLLHOOKSTRUCT, msg: u32) -> bool {
         if shortcut {
             let (bit, why) = if !app.keyboard_mouse() {
                 (1, "invité sans le clavier et la souris")
-            } else if app.bar_open.load(Ordering::Relaxed) {
+            } else if app.bar_keys.load(Ordering::Relaxed) {
                 (2, "barre de session ouverte (mode immersif suspendu)")
             } else {
                 (3, "réglage « Mode immersif » (Jamais, ou En plein écran hors plein écran)")
@@ -741,7 +757,7 @@ fn immersive_now(app: &App, win: &ScreenWin) -> bool {
         2 => false,
         _ => win.fullscreen_now.load(Ordering::Relaxed),
     };
-    on && app.keyboard_mouse() && !app.bar_open.load(Ordering::Relaxed)
+    on && app.keyboard_mouse() && !app.bar_keys.load(Ordering::Relaxed)
 }
 
 /// Bits de `WM_APP_HOOK_KEY` : la touche est enfoncée ; puis les modificateurs
@@ -943,6 +959,10 @@ pub struct App {
     /// … et c'est la barre elle-même, pas la capsule d'un avis seule
     /// ([`set_bar_shown`]) : mode immersif suspendu, « Bouton flottant » inversé.
     bar_open: AtomicBool,
+    /// Elle a pris le clavier : mode immersif suspendu.
+    bar_keys: AtomicBool,
+    /// Les manettes la pilotent (combinaison L1 + R1 + Start + Select, question au centre).
+    bar_pads: AtomicBool,
     /// « Menu de session » sur « Bouton flottant » (docs/link-ui.md) : la
     /// pastille sur l'image ouvre la barre, le bord haut n'ouvre plus rien.
     menu_button: AtomicBool,
@@ -1102,6 +1122,8 @@ impl App {
             held: AtomicBool::new(false),
             bar_visible: AtomicBool::new(false),
             bar_open: AtomicBool::new(false),
+            bar_keys: AtomicBool::new(false),
+            bar_pads: AtomicBool::new(false),
             menu_button: AtomicBool::new(false),
             button_at: Mutex::new(None),
             face: Mutex::default(),
@@ -1404,7 +1426,32 @@ impl App {
     pub fn attach_input(&self, input: Arc<InputPipeline>) -> Option<Arc<InputPipeline>> {
         let mut current = self.input.locked();
         input.set_relative(self.relative());
+        input.set_gamepad_captured(self.bar_pads.load(Ordering::Relaxed));
         current.replace(input)
+    }
+
+    /// Les manettes vont à la barre, ou de nouveau au jeu (rien ne reste tenu d'un côté ni de l'autre).
+    fn hold_pads(&self, on: bool) {
+        let current = self.input.locked();
+        if self.bar_pads.swap(on, Ordering::Relaxed) != on
+            && let Some(input) = current.as_ref()
+        {
+            input.set_gamepad_captured(on);
+        }
+    }
+
+    /// Une de ses fenêtres a le premier plan.
+    pub fn is_front(&self) -> bool {
+        self.in_front()
+    }
+
+    /// La combinaison de la manette, ou une de ses touches pendant qu'elle pilote la barre.
+    pub fn pad_combo(&self) {
+        self.events.pad_combo(self.bar_window());
+    }
+
+    pub fn pad_key(&self, key: kybernow_core::input::PadKey) {
+        self.events.pad_key(key);
     }
 
     /// Image arrêtée : plus de chaîne d'entrées ; rend celle qui était là, à arrêter.
@@ -2275,6 +2322,17 @@ impl App {
         self.dismissed.store(true, Ordering::Release);
     }
 
+    /// La session ne finit pas : ses fenêtres disparaissent tout de suite, même si leur fil ne répond plus (Windows
+    /// cesse de les composer, sans rien demander à ce fil) ; elles se ferment vraiment quand il revient.
+    pub fn vanish(&self) {
+        self.held.store(false, Ordering::Release);
+        self.dismiss();
+        for w in self.windows() {
+            cloak(w.hwnd(), true);
+        }
+        self.post_command(Command::Close, 0);
+    }
+
     /// Une question attend sur la dernière image (`true`), ou sa réponse est là : l'accueil a de nouveau 700 ms.
     pub fn hold(&self, on: bool) {
         self.held.store(on, Ordering::Release);
@@ -2328,7 +2386,8 @@ impl App {
 
 /// Toutes les fenêtres ferment, la boucle de messages s'arrête. `why` : la
 /// raison (journal).
-fn quit(app: &Arc<App>, why: &str) {
+/// `forced` : le cœur ne finit pas, l'accueil n'attendra pas : aucune fenêtre ne reste, dernière image comprise.
+fn quit(app: &Arc<App>, why: &str, forced: bool) {
     log::info!("[{}] fenêtres de la session fermées : {why}", app.host_name);
     // Avant que ses fenêtres partent (une autre session prendrait la place).
     app.was_front.store(app.in_front(), Ordering::Relaxed);
@@ -2340,7 +2399,7 @@ fn quit(app: &Arc<App>, why: &str) {
     // session : `stop_video` y prend encore la dernière image.
     // L'écran principal reste avec sa dernière image, le temps que l'accueil la montre à son tour
     // (`App::let_go`) : ni bureau ni noir entre les deux.
-    let keep = app.shown_once() && app.events.keeps_image();
+    let keep = !forced && app.shown_once() && app.events.keeps_image();
     for w in app.windows() {
         if keep && w.is_primary() {
             edge_cancel(&w);
@@ -3096,7 +3155,7 @@ unsafe fn control_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                         let _ = SetWindowTextW(w.hwnd(), PCWSTR(title.as_ptr()));
                     }
                     if matches!(*a.status.locked(), Some(Status::Ended { .. })) {
-                        quit(&a, "session finie");
+                        quit(&a, "session finie", false);
                     }
                 }
                 LRESULT(0)
@@ -3130,7 +3189,7 @@ fn command(app: &Arc<App>, c: usize, arg: isize) {
             if let Some(s) = app.session.get() {
                 s.stop();
             }
-            quit(app, "fermeture demandée par l'app");
+            quit(app, "fermeture demandée par l'app", true);
         }
         x if x == Command::Reveal as usize => reveal(app),
         x if x == Command::Fullscreen as usize => toggle_fullscreen(app),
@@ -3295,6 +3354,11 @@ unsafe fn screen_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                 if windows::Win32::UI::HiDpi::AdjustWindowRectExForDpi(&mut r, style, false, ex, dpi).is_ok() {
                     let _ = SetWindowPos(hwnd, None, suggested.left, suggested.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
                 }
+                app.events.rescaled();
+                LRESULT(0)
+            }
+            // Plein écran : sa taille est celle de l'écran, seuls le bouton et les témoins changent d'échelle.
+            WM_DPICHANGED => {
                 app.events.rescaled();
                 LRESULT(0)
             }
