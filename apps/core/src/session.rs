@@ -3039,6 +3039,7 @@ impl Worker {
             title: p.title.clone().filter(|_| !self.title_asked),
             title_opened: self.title_asked,
             follow: self.follow_ask.lock().unwrap().filter(|_| plan.is_empty()),
+            displays_on: true,
         }
     }
 
@@ -4132,6 +4133,7 @@ impl Worker {
         let tx = self.tx.clone();
         let hb = Heartbeat {
             device_id: self.device_id.clone(),
+            picture: false,
             latency_ms: None,
             profile: Some(self.params.settings.label().to_string()),
             mode_policy: Some(self.params.settings.mode_policy().to_string()),
@@ -4139,6 +4141,7 @@ impl Worker {
         };
         let (presence, warns) = (self.presence.clone(), self.platform.warns_idle());
         let latency = self.last_latency.clone();
+        let has_image = self.has_image.clone();
         let profile = self.profile_label.clone();
         let alive = self.alive.clone();
         let label = journal::current();
@@ -4146,12 +4149,23 @@ impl Worker {
             .name("kybernow-heartbeat".into())
             .spawn(move || {
                 journal::resume(label);
+                let mut told = false;
                 loop {
-                    presence.nap(Duration::from_secs(seconds));
+                    // La première image se dit tout de suite : une Station Mac
+                    // l'attend pour éteindre ses écrans.
+                    let until = Instant::now() + Duration::from_secs(seconds);
+                    while !told && !has_image.load(Ordering::Relaxed) && alive.load(Ordering::Relaxed) && Instant::now() < until {
+                        std::thread::sleep(Duration::from_millis(250));
+                    }
+                    if told || !has_image.load(Ordering::Relaxed) {
+                        presence.nap(until.saturating_duration_since(Instant::now()));
+                    }
                     if !alive.load(Ordering::Relaxed) {
                         return;
                     }
                     let mut hb = hb.clone();
+                    hb.picture = has_image.load(Ordering::Relaxed);
+                    told |= hb.picture;
                     hb.latency_ms = latency.lock().unwrap().map(|l| (l * 10.0).round() / 10.0);
                     let (label, policy) = profile.lock().unwrap().clone();
                     hb.profile = Some(label);
@@ -6084,7 +6098,7 @@ impl Worker {
             }
             self.size_awaited = None;
         }
-        if self.virtual_display() && usable_count != 1 && !deadline_passed {
+        if self.virtual_display() && usable_count != 1 && !deadline_passed && !self.session_display_known() {
             if self.wait_until.is_none() {
                 self.wait_until = Some(Instant::now() + Duration::from_secs(6));
             }
@@ -6119,6 +6133,13 @@ impl Worker {
                 let _ = self.tx.send(Msg::Fail(Failure::no_image(t("share.display_missing", &[]))));
             }
         }
+    }
+
+    /// Station Mac : ses écrans s'éteignent après l'ouverture. Celui de la
+    /// session se reconnaît sans attendre : en haut à gauche, à sa taille.
+    fn session_display_known(&self) -> bool {
+        self.prepared.as_ref().is_some_and(|p| p.displays_on)
+            && self.prepared_size().is_some_and(|(w, h)| self.displays.iter().any(|d| (d.x, d.y) == (0, 0) && (d.width.unsigned_abs(), d.height.unsigned_abs()) == (w, h)))
     }
 
     fn best_display(&self) -> Option<Display> {
@@ -7724,6 +7745,27 @@ mod tests {
     }
 
     /// « 1080p » choisi pendant que l'écran change encore de taille.
+    /// Station Mac 0.90 : l'image part sans attendre que ses écrans s'éteignent.
+    #[test]
+    fn l_image_n_attend_pas_les_ecrans_du_mac() {
+        let mac = |displays_on| {
+            let (mut w, _) = follower(true);
+            w.streaming = None;
+            w.prepared.as_mut().unwrap().displays_on = displays_on;
+            let (width, height) = w.prepared_size().unwrap();
+            w.displays = vec![display(1, width as i32, 0, 3024, 1964), display(7, 0, 0, width as i32, height as i32)];
+            w
+        };
+        let w = mac(true);
+        assert!(w.session_display_known());
+        assert_eq!(w.best_display().map(|d| d.id), Some(7), "l'écran virtuel, pas celui du Mac");
+        assert!(!mac(false).session_display_known(), "une autre Station : un seul écran attendu, comme avant");
+        // Pas encore annoncé : on attend.
+        let mut w = mac(true);
+        w.displays.pop();
+        assert!(!w.session_display_known());
+    }
+
     #[test]
     fn la_derniere_definition_demandee_gagne() {
         let (mut w, rec) = follower(true);
@@ -8270,7 +8312,7 @@ mod tests {
         w.on_beat(HeartbeatReply { idle: warned(3, 120), ..HeartbeatReply::default() });
         assert!(r.idle.lock().unwrap().is_empty() && w.presence.notice().is_none());
         // Aucun champ `idle` dans son signe de vie : la Station ne la ferme pas.
-        let hb = Heartbeat { device_id: "a".into(), latency_ms: None, profile: None, mode_policy: None, idle: None };
+        let hb = Heartbeat { device_id: "a".into(), picture: false, latency_ms: None, profile: None, mode_policy: None, idle: None };
         assert_eq!(serde_json::to_value(&hb).unwrap(), serde_json::json!({ "device_id": "a" }));
         assert_eq!(crate::console::beat_body("guest", "g", None), serde_json::json!({ "guest": "g" }));
         let body = crate::console::beat_body("lend", "l", Some(IdleReport { ms: 5, shown: Some(2) }));

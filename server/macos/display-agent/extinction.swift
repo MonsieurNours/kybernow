@@ -4,13 +4,17 @@
 // chose. Donc : jamais pendant un changement, un écran à la fois, et au premier
 // doute on rallume tout et la session continue, écrans allumés.
 //
+// La session n'attend pas : elle s'ouvre sur l'écran virtuel, écrans du Mac
+// encore allumés. Quand l'appareil a montré une première image, Admin demande
+// `switch_off` à chaque seconde ; chaque appel éteint un écran au plus, et
+// répond aussitôt s'il faut encore attendre le calme.
+//
 // Le retour est garanti trois fois : par l'agent, par un gardien à part qui
 // attend sa fin (`guard`), et par Admin (`recover`). Un verrou les fait passer
 // l'un après l'autre.
 
 import CoreGraphics
 import Foundation
-import ScreenCaptureKit
 
 /// Ce que la règle demande aux écrans : macOS, ou un faux pour les essais.
 protocol ScreenControl: AnyObject {
@@ -22,8 +26,6 @@ protocol ScreenControl: AnyObject {
     func isOn(_ id: CGDirectDisplayID) -> Bool
     /// L'écran virtuel principal est actif, et c'est l'écran principal.
     func virtualReady() -> Bool
-    /// Une première image de cet écran est vraiment arrivée, `within` secondes au plus.
-    func firstImage(within: Double) -> Bool
     /// Rend l'erreur de macOS, 0 si l'appel est passé.
     func set(_ id: CGDirectDisplayID, on: Bool) -> Int32
     func name(_ id: CGDirectDisplayID) -> String
@@ -35,29 +37,34 @@ enum KeptOn: String {
     case busy, noPicture = "no_picture", refused, unconfirmed, noGuard = "no_guard", otherAgent = "other_agent"
 }
 
-enum Extinction {
+final class Extinction {
     /// macOS n'a rien changé depuis ce temps.
     static let quiet = 2.0
-    /// La première image de l'écran virtuel.
-    static let image = 3.0
     /// Entre deux de nos extinctions : seulement le temps de voir un autre changement.
     static let between = 0.3
     /// Attente du calme, en tout.
-    static let patience = 10.0
+    static let patience = 60.0
     static let confirm = 4.0
 
     enum Outcome: Equatable { case done, refused, unconfirmed }
+    enum Step: Equatable { case wait, more, done, kept(KeptOn) }
 
-    /// Attend que rien ne change depuis `calm` secondes ; faux après `limit`.
-    static func settled(_ s: ScreenControl, for calm: Double, until limit: Double) -> Bool {
-        var last = s.layout(), since = s.now()
-        while s.now() - since < calm {
-            if s.now() >= limit { return false }
-            s.pause(0.1)
-            let seen = s.layout()
-            if seen != last { (last, since) = (seen, s.now()) }
-        }
-        return true
+    private(set) var left: [CGDirectDisplayID]
+    private(set) var off: [CGDirectDisplayID] = []
+    /// Ce que macOS n'a pas confirmé : à rendre encore à la fin.
+    private(set) var doubtful: Set<CGDirectDisplayID> = []
+    private let begun: Double
+    private var layout: [String]
+    private var calmSince: Double
+
+    init(_ ids: [CGDirectDisplayID], _ s: ScreenControl) {
+        (left, begun, layout, calmSince) = (ids, s.now(), s.layout(), s.now())
+    }
+
+    /// Regarde si macOS a changé quelque chose (à chaque question d'Admin).
+    func look(_ s: ScreenControl) {
+        let seen = s.layout()
+        if seen != layout { (layout, calmSince) = (seen, s.now()) }
     }
 
     /// Un écran, seul dans sa configuration, et la confirmation de macOS.
@@ -72,33 +79,37 @@ enum Extinction {
         return error != 0 ? .refused : done ? .done : .unconfirmed
     }
 
-    /// Éteint `ids` un par un. Au premier doute, rallume ceux déjà éteints, le
-    /// dernier d'abord, et dit pourquoi ; `keptOn` nil : tous éteints.
-    /// `doubtful` : ce que macOS n'a pas confirmé, à rendre encore à la fin.
-    static func run(_ ids: [CGDirectDisplayID], _ s: ScreenControl) -> (keptOn: KeptOn?, doubtful: Set<CGDirectDisplayID>) {
-        let limit = s.now() + patience
-        var off: [CGDirectDisplayID] = []
-        var unsure: Set<CGDirectDisplayID> = []
-        func giveUp(_ why: KeptOn, _ doubtful: CGDirectDisplayID? = nil) -> (keptOn: KeptOn?, doubtful: Set<CGDirectDisplayID>) {
-            s.log("écrans du Mac laissés allumés : \(why.rawValue)")
-            // Un écran pas confirmé peut encore s'éteindre en retard : redemandé aussi.
-            if let doubtful {
-                unsure.insert(doubtful)
-                change(doubtful, on: true, s)
-            }
-            for id in off.reversed() where change(id, on: true, s) != .done { unsure.insert(id) }
-            return (why, unsure)
+    /// Un écran au plus. `claim` : la liste est écrite, à notre nom, juste
+    /// avant ; faux si un autre agent la tient encore.
+    func step(_ s: ScreenControl, claim: () -> Bool) -> Step {
+        guard let id = left.first else { return .done }
+        look(s)
+        guard s.now() - calmSince >= Self.quiet else {
+            return s.now() - begun < Self.patience ? .wait : giveUp(.busy, s)
         }
-        for (i, id) in ids.enumerated() {
-            guard settled(s, for: i == 0 ? quiet : between, until: limit) else { return giveUp(.busy) }
-            guard s.virtualReady(), i > 0 || s.firstImage(within: image) else { return giveUp(.noPicture) }
-            switch change(id, on: false, s) {
-            case .done: off.append(id)
-            case .refused: return giveUp(.refused)
-            case .unconfirmed: return giveUp(.unconfirmed, id)
-            }
+        guard s.virtualReady() else { return giveUp(.noPicture, s) }
+        guard claim() else { return giveUp(.otherAgent, s) }
+        switch Self.change(id, on: false, s) {
+        case .done:
+            off.append(left.removeFirst())
+            // Notre changement ne compte pas pour une agitation.
+            (layout, calmSince) = (s.layout(), s.now() - (Self.quiet - Self.between))
+            return left.isEmpty ? .done : .more
+        case .refused: return giveUp(.refused, s)
+        case .unconfirmed:
+            doubtful.insert(id)
+            return giveUp(.unconfirmed, s)
         }
-        return (nil, [])
+    }
+
+    /// Rallume ce qui est éteint, le dernier d'abord. Un écran pas confirmé
+    /// peut encore s'éteindre en retard : redemandé aussi.
+    private func giveUp(_ why: KeptOn, _ s: ScreenControl) -> Step {
+        s.log("écrans du Mac laissés allumés : \(why.rawValue)")
+        for id in doubtful { Self.change(id, on: true, s) }
+        for id in off.reversed() where Self.change(id, on: true, s) != .done { doubtful.insert(id) }
+        (left, off) = ([], [])
+        return .kept(why)
     }
 
     /// Ce qu'il reste à rendre à la fin : éteint, ou jamais confirmé.
@@ -126,19 +137,6 @@ final class MacScreens: ScreenControl {
         guard let primary else { return false }
         return isOn(primary) && CGDisplayIsMain(primary) != 0 && CGDisplayBounds(primary).width > 0
     }
-    /// Une vraie image, prise par ScreenCaptureKit comme le fait Kyber, avec
-    /// l'autorisation que la Station a déjà. Sans elle, aucune preuve : écrans allumés.
-    func firstImage(within: Double) -> Bool {
-        guard let primary else { return false }
-        guard CGPreflightScreenCaptureAccess() else {
-            log("première image : la Station n'a pas l'autorisation d'enregistrer l'écran")
-            return false
-        }
-        let begun = now(), probe = FirstImage()
-        let seen = probe.wait(for: primary, seconds: within)
-        log("première image de l'écran virtuel : \(seen ? "reçue" : "pas reçue") en \(Int((now() - begun) * 1000)) ms")
-        return seen
-    }
     /// `CGSConfigureDisplayEnabled`, privé.
     func set(_ id: CGDirectDisplayID, on: Bool) -> Int32 {
         typealias Fn = @convention(c) (CGDisplayConfigRef?, CGDirectDisplayID, Bool) -> CGError
@@ -155,33 +153,6 @@ final class MacScreens: ScreenControl {
     }
     func name(_ id: CGDirectDisplayID) -> String { Journal.name(id) }
     func log(_ text: String) { Journal.write(text) }
-}
-
-/// Attend une image complète d'un écran, puis s'arrête.
-private final class FirstImage: NSObject, SCStreamOutput, @unchecked Sendable {
-    private let arrived = DispatchSemaphore(value: 0)
-    private let queue = DispatchQueue(label: "fr.leslignesclaires.kybernow.first-image")
-    private var stream: SCStream?
-
-    func wait(for id: CGDirectDisplayID, seconds: Double) -> Bool {
-        SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: true) { [self] content, _ in
-            guard let display = content?.displays.first(where: { $0.displayID == id }) else { return }
-            let small = SCStreamConfiguration()
-            (small.width, small.height) = (64, 64)
-            let stream = SCStream(filter: SCContentFilter(display: display, excludingWindows: []), configuration: small, delegate: nil)
-            queue.sync { self.stream = stream }
-            guard (try? stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)) != nil else { return }
-            stream.startCapture { _ in }
-        }
-        let seen = arrived.wait(timeout: .now() + seconds) == .success
-        queue.sync { stream }?.stopCapture { _ in }
-        return seen
-    }
-
-    func stream(_: SCStream, didOutputSampleBuffer buffer: CMSampleBuffer, of _: SCStreamOutputType) {
-        let info = (CMSampleBufferGetSampleAttachmentsArray(buffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]])?.first
-        if (info?[.status] as? Int).flatMap(SCFrameStatus.init(rawValue:)) == .complete { arrived.signal() }
-    }
 }
 
 // MARK: retour garanti
@@ -211,6 +182,16 @@ struct ProcessMark: Equatable {
 extension OffState {
     /// Le fichier est celui d'un autre agent, bien vivant.
     static var heldByOther: Bool { load().map { $0.agent != .me && $0.agent.alive } ?? false }
+
+    /// Écrit la liste à notre nom ; faux si un autre agent la tient encore. La
+    /// question et l'écriture sous le même verrou : rien ne s'éteint sans être noté.
+    func claim() -> Bool {
+        Self.locked {
+            guard !Self.heldByOther else { return false }
+            save()
+            return true
+        }
+    }
 
     /// Un seul programme à la fois touche au fichier et rend des écrans :
     /// l'agent, le suivant, le gardien et `recover`.
@@ -281,8 +262,8 @@ private final class FakeScreens: ScreenControl {
     var on: Set<CGDirectDisplayID>
     var asked: [String] = []
     var ready = true
-    /// Quand la première image arrive.
-    var imageAt = 0.0
+    /// Un autre agent tient la liste.
+    var held = false
     /// Écrans que macOS refuse, ou ne confirme jamais.
     var refuses: Set<CGDirectDisplayID> = [], ignores: Set<CGDirectDisplayID> = []
     /// macOS change encore quelque chose jusqu'à cet instant.
@@ -293,11 +274,6 @@ private final class FakeScreens: ScreenControl {
     func layout() -> [String] { on.sorted().map(String.init) + (time < movingUntil ? ["\(time)"] : []) }
     func isOn(_ id: CGDirectDisplayID) -> Bool { on.contains(id) }
     func virtualReady() -> Bool { ready }
-    func firstImage(within: Double) -> Bool {
-        let seen = imageAt <= time + within
-        time = seen ? max(time, imageAt) : time + within
-        return seen
-    }
     func set(_ id: CGDirectDisplayID, on wanted: Bool) -> Int32 {
         asked.append((wanted ? "+" : "-") + "\(id)")
         if !wanted, refuses.contains(id) { return 1001 }
@@ -311,31 +287,41 @@ private final class FakeScreens: ScreenControl {
 
 func extinctionSelfTest() throws {
     func check(_ ok: Bool, _ what: String) throws { if !ok { throw Failure(message: "extinction : \(what)") } }
+    /// Comme Admin : une question par seconde. Rend la fin, et combien de questions.
+    func play(_ ids: [CGDirectDisplayID], _ s: FakeScreens) -> (end: Extinction.Step, asks: Int, e: Extinction) {
+        let e = Extinction(ids, s)
+        for asks in 1...200 {
+            let before = s.on.count, step = e.step(s) { !s.held }
+            if s.on.count < before - 1 { return (.kept(.refused), -1, e) }
+            if step != .wait, step != .more { return (step, asks, e) }
+            s.pause(1)
+        }
+        return (.wait, 200, e)
+    }
     var s = FakeScreens([1, 2, 3])
-    try check(Extinction.run([1, 2, 3], s).keptOn == nil && s.on.isEmpty && s.asked == ["-1", "-2", "-3"], "un à un, dans l'ordre")
-    try check(s.time >= Extinction.quiet && s.time < 4, "le calme d'abord, sans traîner (\(s.time) s)")
+    var r = play([1, 2, 3], s)
+    try check(r.end == .done && s.on.isEmpty && s.asked == ["-1", "-2", "-3"] && r.asks == 5, "un par question, dans l'ordre, après 2 s de calme (\(r.asks))")
+    s = FakeScreens([1, 2])
+    let first = Extinction([1, 2], s), begun = s.time
+    try check(first.step(s) { true } == .wait && s.time == begun, "la première question n'attend pas")
 
-    s = FakeScreens([1, 2]); s.movingUntil = 4
-    try check(Extinction.run([1, 2], s).keptOn == nil && s.time > 6, "attend la fin d'un autre changement")
-    s = FakeScreens([1, 2]); s.movingUntil = 60
-    try check(Extinction.run([1, 2], s).keptOn == .busy && s.asked.isEmpty && s.time < 11, "renonce si macOS ne se calme pas")
-
+    s = FakeScreens([1, 2]); s.movingUntil = 8
+    try check(play([1, 2], s).end == .done && s.time > 10, "attend la fin d'un autre changement")
+    s = FakeScreens([1, 2]); s.movingUntil = 900
+    try check(play([1, 2], s).end == .kept(.busy) && s.asked.isEmpty, "renonce si macOS ne se calme pas")
     s = FakeScreens([1, 2]); s.ready = false
-    try check(Extinction.run([1, 2], s).keptOn == .noPicture && s.asked.isEmpty, "rien sans écran virtuel principal")
-    s = FakeScreens([1, 2]); s.imageAt = 4
-    try check(Extinction.run([1, 2], s).keptOn == nil && s.on.isEmpty, "une image en retard, mais à temps")
-    s = FakeScreens([1, 2]); s.imageAt = 30
-    try check(Extinction.run([1, 2], s).keptOn == .noPicture && s.asked.isEmpty && s.time < 6, "pas de première image en 3 s : rien ne s'éteint")
+    try check(play([1, 2], s).end == .kept(.noPicture) && s.asked.isEmpty, "rien sans écran virtuel principal")
+    s = FakeScreens([1, 2]); s.held = true
+    try check(play([1, 2], s).end == .kept(.otherAgent) && s.asked.isEmpty, "rien tant qu'un autre agent tient la liste")
 
     s = FakeScreens([1, 2, 3]); s.refuses = [2]
-    try check(Extinction.run([1, 2, 3], s).keptOn == .refused && s.on == [1, 2, 3] && s.asked == ["-1", "-2", "+1"], "refusé : le premier revient, le troisième n'est pas touché")
+    try check(play([1, 2, 3], s).end == .kept(.refused) && s.on == [1, 2, 3] && s.asked == ["-1", "-2", "+1"], "refusé : le premier revient, le troisième n'est pas touché")
     s = FakeScreens([1, 2, 3]); s.ignores = [2]
-    let done = Extinction.run([1, 2, 3], s)
-    try check(done.keptOn == .unconfirmed && s.on == [1, 2, 3] && s.asked == ["-1", "-2", "+2", "+1"], "pas confirmé : tout revient")
+    r = play([1, 2, 3], s)
+    try check(r.end == .kept(.unconfirmed) && s.on == [1, 2, 3] && s.asked == ["-1", "-2", "+2", "+1"], "pas confirmé : tout revient")
     // macOS l'éteint plus tard : il est encore dû à la fin.
-    try check(done.doubtful == [2] && Extinction.stillOwed([1, 2, 3], on: [1, 2, 3], doubtful: done.doubtful) == [2], "l'écran douteux reste à rendre")
+    try check(r.e.doubtful == [2] && Extinction.stillOwed([1, 2, 3], on: [1, 2, 3], doubtful: r.e.doubtful) == [2], "l'écran douteux reste à rendre")
     try check(Extinction.stillOwed([1, 2, 3], on: [1, 3], doubtful: []) == [2], "un écran éteint reste à rendre")
-
     try returnSelfTest()
 }
 
@@ -344,9 +330,14 @@ func extinctionSelfTest() throws {
 private func returnSelfTest() throws {
     func check(_ ok: Bool, _ what: String) throws { if !ok { throw Failure(message: "retour des écrans : \(what)") } }
     let dir = FileManager.default.temporaryDirectory.appendingPathComponent("kybernow-gardien-\(getpid())")
-    defer { try? FileManager.default.removeItem(at: dir) }
+    let real = OffState.file
+    defer {
+        OffState.file = real
+        try? FileManager.default.removeItem(at: dir)
+    }
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     let file = dir.appendingPathComponent("display-off.json")
+    OffState.file = file
     var here: Bool { FileManager.default.fileExists(atPath: file.path) }
     func launch(_ path: String, _ arguments: [String] = [], input: Any? = FileHandle.nullDevice, output: Any? = FileHandle.nullDevice) throws -> Process {
         let p = Process()
@@ -375,12 +366,18 @@ private func returnSelfTest() throws {
     try check(here, "recover laisse les écrans d'un agent qui tourne")
     try check(FileManager.default.fileExists(atPath: dir.appendingPathComponent("display-journal.log").path), "le journal des essais reste dans leur dossier")
 
+    // Un nouvel agent, l'ancien encore là : il ne note rien, donc n'éteint rien.
+    let mine = OffState(ids: [], origins: [:])
+    try check(!mine.claim() && OffState.load()?.agent == mark, "la liste d'un agent vivant n'est pas prise")
+
     // Le gardien attend, puis rend, l'agent tué net comme s'il plantait.
     let said = Pipe(), guardian = try launch(ours, ["guard", "\(mark.pid)"], output: said)
     try check(!said.fileHandleForReading.availableData.isEmpty && guardian.isRunning && here, "le gardien est à son poste et attend")
     kill(mark.pid, SIGKILL)
     try guardian.waitUntilExitAndCheck("gardien")
     try check(!here, "l'agent parti, le gardien rend les écrans")
+    note(mark)
+    try check(mine.claim() && OffState.load()?.agent == .me, "l'ancien parti, la liste est écrite à notre nom avant d'éteindre")
 
     // Deux à la fois : le second attend le verrou du premier.
     note(mark)

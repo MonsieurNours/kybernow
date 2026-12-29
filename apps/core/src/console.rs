@@ -619,6 +619,9 @@ pub struct PrepareRequest {
     /// devenir pendant la session. Une Station qui ne le connaît pas l'ignore.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follow: Option<FollowAsk>,
+    /// L'app sait ouvrir la session pendant que l'ordinateur a encore ses
+    /// écrans allumés (Station Mac : ils s'éteignent après la première image).
+    pub displays_on: bool,
 }
 
 /// La place à prévoir pour un écran qui suivra la fenêtre : sa plus grande
@@ -728,6 +731,9 @@ pub struct Prepared {
     pub resize: ResizeAbility,
     /// Les tailles que l'écran prend sans être refait ([`ResizeAbility::OnRequest`]).
     pub sizes: Vec<(u32, u32)>,
+    /// Les écrans de l'ordinateur sont encore allumés : celui de la session est
+    /// en (0, 0), à la taille d'`applied`.
+    pub displays_on: bool,
 }
 
 /// `resize` de la réponse de `prepare` (docs/ecran-fenetre.md).
@@ -784,6 +790,8 @@ struct PreparedWire {
     resize: ResizeAbility,
     #[serde(default)]
     sizes: Vec<(u32, u32)>,
+    #[serde(default)]
+    displays_on: bool,
 }
 
 #[derive(Deserialize)]
@@ -825,6 +833,7 @@ impl PreparedWire {
             title: self.title,
             resize: if self.virtual_display { self.resize } else { ResizeAbility::None },
             sizes: self.sizes,
+            displays_on: self.displays_on,
         }
     }
 }
@@ -832,6 +841,9 @@ impl PreparedWire {
 #[derive(Debug, Clone, Serialize)]
 pub struct Heartbeat {
     pub device_id: String,
+    /// L'appareil a montré une image de cette session.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub picture: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub latency_ms: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2110,6 +2122,7 @@ pub(crate) mod tests {
             hdr: false,
             luminance: None,
             follow: None,
+            displays_on: false,
         }
     }
 

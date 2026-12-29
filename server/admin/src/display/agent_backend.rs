@@ -18,7 +18,7 @@ use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
 use super::agent_pipe::{AgentPipe, CALL_TIMEOUT, OBSERVE_TIMEOUT};
-use super::{Backend, Created, Follow, MAX_SCREENS, Mode, Observed, PhysicalDisplay, PointerRecord, Screen, hdr, slot_guid};
+use super::{Backend, Created, Follow, MAX_SCREENS, Mode, Observed, PhysicalDisplay, PointerRecord, Screen, SwitchOff, hdr, slot_guid};
 
 /// Variable d'environnement : chemin de l'agent, s'il n'est pas à côté d'Admin.
 pub const AGENT_ENV: &str = "KYBERNOW_DISPLAY_AGENT";
@@ -126,7 +126,7 @@ impl AgentBackend {
     /// rien à faire et la réponse est `None` ; sous Linux, toujours relancé).
     pub fn call(&self, req: Value, start: bool) -> Result<Option<Value>> {
         // Éteindre et rallumer attendent que macOS soit calme : plus longtemps.
-        let slow = self.system == System::Mac && matches!(req["cmd"].as_str(), Some("isolate" | "restore" | "remove"));
+        let slow = self.system == System::Mac && matches!(req["cmd"].as_str(), Some("isolate" | "restore" | "remove" | "switch_off"));
         self.pipe.call(&req, start || self.system.always_on(), if slow { SCREENS_TIMEOUT } else { CALL_TIMEOUT })
     }
 
@@ -176,8 +176,8 @@ fn applied(system: System, asked: usize, v: &Value) -> Result<Value> {
         "gdi_name": primary["gdi_name"], "width": primary["width"], "height": primary["height"],
         "refresh": primary["refresh"], "disabled_others": v["disabled_others"],
     });
-    if !v["kept_on"].is_null() {
-        applied["kept_on"] = v["kept_on"].clone();
+    if !v["to_switch_off"].is_null() {
+        applied["to_switch_off"] = v["to_switch_off"].clone();
     }
     if asked > 1 {
         applied["screens"] = Value::Array(placed);
@@ -257,6 +257,14 @@ impl Backend for AgentBackend {
     }
     fn isolate_keeping_others(&self, screens: &[(Created, Screen)]) -> Result<Value> {
         self.isolate_with(screens, true)
+    }
+    fn switch_off(&self) -> Result<SwitchOff> {
+        let v = self.call(json!({ "cmd": "switch_off" }), false)?.context("agent arrêté")?;
+        Ok(match (v["kept_on"].as_str(), v["state"].as_str()) {
+            (Some(why), _) => SwitchOff::KeptOn(why.to_string()),
+            (None, Some("done")) => SwitchOff::Done,
+            _ => SwitchOff::Waiting,
+        })
     }
     fn restore(&self) -> Result<()> {
         self.call(json!({ "cmd": "restore" }), false)?;
