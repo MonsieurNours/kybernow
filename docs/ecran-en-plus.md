@@ -148,7 +148,28 @@ La personne devant l'ordinateur a les mêmes gestes dans l'icône de la Station 
 
 À vérifier avant de l'annoncer : placer l'écran à gauche sous GNOME et KDE sans déplacer les autres ; créer un écran SudoVDA pendant une session sans refaire les siens. Un système qui n'y arrive pas n'annonce pas la fonction.
 
-**Les fenêtres des autres écrans aussi.** Quand un écran arrive ou part, le système peut recaler des fenêtres qui n'étaient pas dessus. L'agent note toutes les places avant de créer l'écran, et remet celles que le système a changées, jamais celles que la personne a déplacées depuis.
+### Aucune fenêtre ne bouge
+
+Quand un écran arrive ou part, le système recale parfois des fenêtres qui n'étaient pas dessus : une fenêtre qui dépassait est ramenée, une autre change de quelques points. Un essai sur un vrai Mac l'a montré. **Ajouter ou retirer un écran ne doit déplacer aucune fenêtre** ; la Station s'en charge sur Mac et sous Windows, de la même façon :
+
+1. **juste avant** de créer l'écran, elle relève la place de chaque fenêtre ;
+2. **juste après**, elle suit les fenêtres pendant 1,5 s, le temps que le système finisse, puis remet celles qu'il a changées, celles qu'il aurait posées sur le nouvel écran comprises ;
+3. **au retrait**, les fenêtres de l'écran en plus reviennent d'abord, chacune à sa dernière place ; puis même relevé et même remise pour les autres.
+
+**Ce que la personne a bougé reste où elle l'a mis** : une fenêtre qui change pendant qu'un bouton de la souris est enfoncé n'est pas remise. Dans le doute, la Station ne touche à rien.
+
+**Ce qui reste impossible :**
+
+| Cas | Ce qui se passe |
+|---|---|
+| Fenêtre en plein écran | laissée au système : elle a son propre espace |
+| Fenêtre d'un autre espace ou d'un autre bureau virtuel | la Station ne la voit pas ou ne peut pas la déplacer ; le système décide |
+| App qui refuse d'être déplacée, ou qui impose sa taille | un seul essai, puis elle reste où elle est |
+| Fenêtre qui dépassait de l'écran | remise si le système l'accepte ; sinon elle reste ramenée dans l'écran |
+| Windows : app lancée en administrateur | déplacée seulement si la Station en a le droit |
+| Windows : fenêtre agrandie ou ancrée | rendue à cet état sur le même écran, pas au point près |
+| La Station s'arrête d'un coup | l'écran disparaît avec elle et le système range seul |
+| Linux, sous Wayland | aucun programme ne place les fenêtres des autres : le bureau décide |
 
 ## Avec le reste
 
@@ -194,4 +215,5 @@ La personne devant l'ordinateur a les mêmes gestes dans l'icône de la Station 
 - La coupure, un essai par cas : appareil retiré, bloqué, droit perdu ; compte supprimé ; comptes KyberNow coupés ; accès hors de chez soi coupé, relais changé, Station détachée ; prêt qui commence ; accord retiré. Chacun pendant une demande, un jeton pas encore servi, un écran en plus, un direct, une fenêtre et un passage, avec Kyber muet aussi.
 - La liste : un appareil d'une autre personne, ou dont on ne sait rien, n'y est pas.
 - L'ordinateur verrouillé avant, et pendant.
+- Les fenêtres, en simulation et sur des fenêtres d'essai : recalée, agrandie de quelques points, dépassant de l'écran, posée sur le nouvel écran, fermée, déplacée par la personne au même moment.
 - L'écran demandé pendant la session d'un autre ; un clic, un déplacement et une touche qui voudraient sortir de l'écran en plus.

@@ -148,7 +148,28 @@ The person at the computer has the same gestures in the Station's icon: `POST /a
 
 To check before announcing it: placing the display on the left under GNOME and KDE without moving the others; creating a SudoVDA display during a session without rebuilding its own. A system that cannot do it does not announce the feature.
 
-**The windows of the other displays too.** When a display arrives or leaves, the system can shift windows that were not on it. The agent notes every place before creating the display, and puts back those the system changed, never those the person has moved since.
+### No window moves
+
+When a display arrives or leaves, the system sometimes shifts windows that were not on it: one that stuck out is brought back, another changes by a few points. A trial on a real Mac showed it. **Adding or removing a display must not move any window**; the Station sees to it on Mac and on Windows, in the same way:
+
+1. **just before** creating the display, it notes the place of every window;
+2. **just after**, it follows the windows for 1.5 s, long enough for the system to finish, then puts back those it changed, including any it may have placed on the new display;
+3. **on removal**, the extra display's windows come back first, each to its last place; then the same notes and the same return for the others.
+
+**What the person moved stays where they put it**: a window that changes while a mouse button is held is not put back. When in doubt, the Station touches nothing.
+
+**What remains impossible:**
+
+| Case | What happens |
+|---|---|
+| Full-screen window | left to the system: it has its own space |
+| Window in another space or virtual desktop | the Station cannot see it or cannot move it; the system decides |
+| App that refuses to be moved, or imposes its size | one try, then it stays where it is |
+| Window that stuck out of the screen | put back if the system accepts it; otherwise it stays brought in |
+| Windows: app started as administrator | moved only if the Station has the right to |
+| Windows: maximised or snapped window | given back that state on the same screen, not to the point |
+| The Station stops abruptly | the display goes with it and the system tidies up alone |
+| Linux, under Wayland | no program can place other programs' windows: the desktop decides |
 
 ## With everything else
 
@@ -194,4 +215,5 @@ To check before announcing it: placing the display on the left under GNOME and K
 - The cut-off, one test per case: device removed, blocked, right lost; account deleted; KyberNow accounts turned off; access away from home turned off, relay changed, Station detached; loan starting; consent removed. Each during a request, a token not yet used, an extra display, a live picture, a window and a handover, with a silent Kyber too.
 - The list: another person's device, or one nobody knows about, is not in it.
 - The computer locked before, and meanwhile.
+- The windows, in simulation and on test windows: shifted, grown by a few points, sticking out of the screen, placed on the new display, closed, moved by the person at the same moment.
 - A display asked for during someone else's session; a click, a move and a key that would leave the extra display.
