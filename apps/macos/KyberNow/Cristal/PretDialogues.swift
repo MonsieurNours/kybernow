@@ -267,6 +267,7 @@ private struct BorrowPassword: View {
     @State private var remember = true
     @State private var error: String?
     @State private var busy = false
+    @State private var asked = AskTurn()
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -289,6 +290,7 @@ private struct BorrowPassword: View {
             .padding(.top, 18 * u).knItem()
         }
         .onChange(of: app.borrowPassword?.id, initial: true) { _, _ in
+            asked.leave()
             guard let n = app.borrowPassword else { return }
             (last, login, password, remember, busy) = (n, n.login, "", n.rememberPassword, false)
             error = nil
@@ -303,10 +305,14 @@ private struct BorrowPassword: View {
     private func borrow() {
         guard !busy, !password.isEmpty, let c = app.borrowPassword else { return }
         busy = true
+        let asked = asked, mine = asked.ask()
         Task {
-            // Refusé : la fenêtre le dit, sans ouvrir de session pour rien.
-            if let why = await app.borrowed.check(password, login: login.trimmed, remember: remember, for: c) { (error, busy) = (why, false); return }
+            let why = await app.borrowed.check(password, login: login.trimmed, remember: remember, for: c)
+            // Fermée pendant la vérification : ni session, ni erreur sur la suivante.
+            guard asked.current(mine), app.borrowPassword?.id == c.id else { return }
             busy = false
+            // Refusé : la fenêtre le dit, sans ouvrir de session pour rien.
+            if let why { error = why; return }
             close()
             if let now = app.borrowed.computer(c.id) { app.borrow(now) }
         }
@@ -355,6 +361,7 @@ private struct LendAccount: View {
     /// L'empreinte à comparer, et l'invitation qui la prendra.
     @State private var compare: LendInvite?
     @State private var gate = ListGate()
+    @State private var asked = AskTurn()
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -369,6 +376,7 @@ private struct LendAccount: View {
             if let p = picked, !ids.contains(p.id) { picked = nil }
         }
         .onChange(of: journey.lentAccount, initial: true) { _, on in
+            asked.leave()
             guard on else { return }
             (picked, address, login, password, error, busy, compare) = (nil, "", "", "", nil, false, nil)
             #if DEBUG
@@ -427,22 +435,32 @@ private struct LendAccount: View {
         // Déjà connu : son empreinte aussi.
         if let known = app.borrowed.existing(for: invite)?.invite.fingerprint { return send(invite.with(fingerprint: known)) }
         (busy, error) = (true, nil)
+        let asked = asked, mine = asked.ask()
         Task {
             let seen = await BorrowedStore.probe(invite.host, invite.port)
+            guard asked.current(mine), journey.lentAccount else { return }
             busy = false
-            guard journey.lentAccount else { return }
             if let seen { compare = invite.with(fingerprint: seen) } else { error = nothing }
         }
     }
 
     private func send(_ invite: LendInvite) {
         (busy, error) = (true, nil)
-        let password = password
+        let password = password, asked = asked, mine = asked.ask(), known = app.borrowed.existing(for: invite) != nil
         Task {
-            defer { busy = false }
-            do { let c = try await app.borrowed.add(invite: invite, password: password, remember: true); close(); journey.borrowed(c) } catch LendError.certificateChanged {
-                self.error = BorrowTrust.changed(app.borrowed.existing(for: invite)?.hostName ?? invite.host)
-            } catch { self.error = BorrowFlow.text(error) }
+            let done: Result<BorrowedComputer, Error>
+            do { done = .success(try await app.borrowed.add(invite: invite, password: password, remember: true)) } catch { done = .failure(error) }
+            guard asked.current(mine), journey.lentAccount else {
+                // Annulé pendant cette question : rien n'est ajouté.
+                if case let .success(c) = done, !known { app.borrowed.remove(c) }
+                return
+            }
+            busy = false
+            switch done {
+            case let .success(c): close(); journey.borrowed(c)
+            case .failure(LendError.certificateChanged): error = BorrowTrust.changed(app.borrowed.existing(for: invite)?.hostName ?? invite.host)
+            case let .failure(e): error = BorrowFlow.text(e)
+            }
         }
     }
 }

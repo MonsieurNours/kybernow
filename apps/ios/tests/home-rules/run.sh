@@ -1,6 +1,6 @@
 #!/bin/bash
 # Règles de l'accueil de l'iPhone et de l'iPad, sans simulateur : un essai par
-# défaut trouvé à la relecture (PR 102).
+# défaut trouvé à la relecture.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 APP="$HERE/../.."
@@ -13,4 +13,14 @@ grep -q "store.objectWillChange.sink" "$APP/KyberNowIOS/AppModel.swift" || { ech
 if grep -rn "removeBorrowed(" "$APP/KyberNowIOS" --include='*.swift' | grep -v "func removeBorrowed\|case let .borrowed(c): removeBorrowed"; then
     echo "ÉCHEC : un ordinateur d'ami est retiré sans question"; exit 1
 fi
+# Une attente finie n'ouvre rien toute seule : chaque réponse qui ouvre une session vérifie où l'on est.
+suit() { grep -A"$3" -F "$2" "$1" | grep -qF "$4" || { echo "ÉCHEC : ${1##*/}, après « $2 », rien ne vérifie « $4 »"; exit 1; }; }
+MAC="$APP/../macos/KyberNow"
+suit "$APP/KyberNowIOS/Cristal/Pages.swift" "await app.store.replacePassword" 3 "app.homePage == .password(host.id)"
+suit "$MAC/Cristal/HomePages.swift" "await app.store.replacePassword" 3 "app.homePage == .password(host.id)"
+suit "$MAC/Cristal/PretDialogues.swift" "await app.borrowed.check(" 3 "asked.current(mine)"
+suit "$MAC/Cristal/PretDialogues.swift" "try await app.borrowed.add(" 2 "asked.current(mine)"
+suit "$APP/KyberNowIOS/AppModel.swift" "await accounts.beforeSession" 3 "place == from"
+suit "$APP/KyberNowIOS/Cristal/Modele.swift" "for: .milliseconds(900)" 2 "place == from"
+suit "$MAC/PlayStation.swift" "let ready = await wake(" 5 "app.place == from"
 echo "home-rules : tout est bon"

@@ -86,6 +86,9 @@ extension AppModel {
     }
 
     /// Un parcours, ou le premier lancement, tient la place de l'accueil.
+    /// Où l'on est, pour une réponse qui tarde.
+    var place: HomePlace<HomePage> { HomePlace(page: homePage, selected: selected, covered: windowOpen) }
+
     var journeying: Bool { session == nil && (journey.page != nil || welcome.showing && launched) }
 
     func add(link: Candidate? = nil) { panel = nil; if let link { journey.choose(link) } else { journey.add() } }
@@ -204,9 +207,11 @@ extension AppModel {
         if store.status[p.host]?.online == true {
             titles.planned = nil
             // Le temps de lire « en ligne », comme dans la maquette.
+            let from = place
+            guard from.page == .home, !from.covered else { return }
             Task {
                 try? await Task.sleep(for: .milliseconds(900))
-                guard selected == p.host, titles.planned == nil, UIApplication.shared.applicationState == .active else { return }
+                guard selected == p.host, place == from, titles.planned == nil, UIApplication.shared.applicationState == .active else { return }
                 connect(p.host, title: p.title)
             }
         } else if !store.waking.contains(p.host), store.host(p.host).map(store.canWake) == true {

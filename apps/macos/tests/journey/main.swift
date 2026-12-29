@@ -134,6 +134,24 @@ let a = Candidate(name: "A", address: "10.0.0.1", port: 9443, expected: nil), b 
         j.signIn(); j.open(b)
         check("un lien pendant la connexion l'abandonne", j.page == .address && !app.accounts.signInBusy)
     }
+    // Une réponse qui tarde (mot de passe vérifié, ordinateur d'un ami) n'ouvre rien après un retour en arrière.
+    do {
+        let asked = AskTurn()
+        var opened = 0
+        func verify(_ slow: Duration) {
+            let mine = asked.ask()
+            Task { try? await Task.sleep(for: slow); if asked.current(mine) { opened += 1 } }
+        }
+        verify(.milliseconds(40)); asked.leave()
+        try? await Task.sleep(for: .milliseconds(120))
+        check("revenu en arrière pendant la vérification : rien ne s'ouvre", opened == 0)
+        verify(.milliseconds(80)); asked.leave(); verify(.milliseconds(20))
+        try? await Task.sleep(for: .milliseconds(200))
+        check("redemandé : seule la dernière réponse compte", opened == 1)
+        verify(.milliseconds(10))
+        try? await Task.sleep(for: .milliseconds(80))
+        check("resté sur la page : elle s'ouvre", opened == 2)
+    }
     exit(failed == 0 ? 0 : 1)
 }
 

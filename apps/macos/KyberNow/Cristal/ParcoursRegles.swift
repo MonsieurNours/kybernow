@@ -26,6 +26,19 @@ final class ListGate {
     }
 }
 
+/// Une demande dont la réponse tarde : un mot de passe vérifié, un ordinateur
+/// ajouté. Revenu en arrière, ou redemandé entre-temps, la réponse d'avant
+/// n'ouvre plus rien et ne dit plus rien.
+@MainActor
+final class AskTurn {
+    private var turn = 0
+    /// Une demande part ; le numéro rendu dit si sa réponse compte encore.
+    func ask() -> Int { turn += 1; return turn }
+    /// La page se ferme.
+    func leave() { turn += 1 }
+    func current(_ mine: Int) -> Bool { mine == turn }
+}
+
 private struct ListGateKey: EnvironmentKey {
     static let defaultValue: ListGate? = nil
 }

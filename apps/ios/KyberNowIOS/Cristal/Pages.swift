@@ -286,6 +286,7 @@ struct TouchPassword: View {
     @State private var visible = false
     @State private var checking = false
     @State private var refused = false
+    @State private var asked = AskTurn()
     @FocusState private var focused: Bool
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
@@ -312,6 +313,7 @@ struct TouchPassword: View {
                 app.askWithCode(Candidate(name: host.name, address: host.address, port: host.consolePort, expected: host.consoleFingerprint))
             }, layout: layout)
         } foot: { EmptyView() }
+        .onDisappear { asked.leave() }
     }
 
     private var field: some View {
@@ -349,8 +351,11 @@ struct TouchPassword: View {
         guard !password.isEmpty, !checking else { return }
         checking = true
         refused = false
+        let asked = asked, mine = asked.ask()
         Task {
             await app.store.replacePassword(password, for: host)
+            // Revenu en arrière pendant la vérification : la réponse n'ouvre plus rien.
+            guard asked.current(mine), app.homePage == .password(host.id) else { return }
             checking = false
             if app.store.status[host.id]?.problem == .passwordRefused { refused = true; return }
             focused = false

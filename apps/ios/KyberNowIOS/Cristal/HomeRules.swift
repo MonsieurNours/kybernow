@@ -29,6 +29,15 @@ enum HomeRules {
     static func locksLandscape(session: Bool, console: Bool) -> Bool? { session || console ? nil : false }
 }
 
+/// Où en est la personne, le temps d'une réponse (console réveillée, réglages
+/// relus) : ailleurs, ou devant un autre ordinateur, rien ne s'ouvre tout seul.
+struct HomePlace<Page: Equatable>: Equatable {
+    let page: Page
+    let selected: UUID?
+    /// Une feuille, les réglages, un parcours : quelque chose couvre l'accueil.
+    let covered: Bool
+}
+
 /// Dans l'image ou devant l'accueil, et à qui appartient le délai de sortie.
 struct StageGate {
     /// On est dans l'image : ni bloc, ni accueil.

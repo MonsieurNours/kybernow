@@ -990,8 +990,15 @@ final class PlayStationStore: ObservableObject {
         #else
         waking.insert(c.id)
         Task {
+            #if os(iOS)
+            let from = app.place
+            #endif
             let ready = await wake(c, registered: registered)
             waking.remove(c.id)
+            #if os(iOS)
+            // Parti ailleurs pendant le réveil : la console est allumée, la partie ne s'ouvre pas toute seule.
+            guard app.place == from else { return }
+            #endif
             if ready { play(c, app: app) }
         }
         #endif

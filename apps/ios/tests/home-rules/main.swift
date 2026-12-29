@@ -39,6 +39,14 @@ check(!HomeRules.forgets(since: start, now: start.addingTimeInterval(119)), "il 
 check(HomeRules.forgets(since: start, now: start.addingTimeInterval(121)), "deux minutes : oublié")
 check(HomeRules.forgets(since: start, now: start.addingTimeInterval(3600)), "une heure après : jamais de session seule")
 
+// Une réponse qui tarde n'ouvre rien si la personne est partie ailleurs.
+let (one, two) = (UUID(), UUID())
+let asked = HomePlace(page: "accueil", selected: one, covered: false)
+check(asked == HomePlace(page: "accueil", selected: one, covered: false), "restée devant le même ordinateur : la réponse compte")
+check(asked != HomePlace(page: "accueil", selected: two, covered: false), "passée à un autre ordinateur")
+check(asked != HomePlace(page: "accueil", selected: one, covered: true), "les réglages, une feuille ou un parcours ouverts")
+check(asked != HomePlace(page: "mot de passe", selected: one, covered: false), "une autre page")
+
 // Un ordinateur prêté : ni rangée de titres, ni session.
 check(!HomeRules.showsTitles(available: true, lent: true), "pas de rangée")
 check(HomeRules.showsTitles(available: true, lent: false), "la rangée, sinon")

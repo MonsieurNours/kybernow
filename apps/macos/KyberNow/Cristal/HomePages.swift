@@ -71,6 +71,7 @@ struct PasswordPage: View {
     @State private var password = ""
     @State private var checking = false
     @State private var refused = false
+    @State private var asked = AskTurn()
     @Environment(\.knUnit) private var u
 
     private func t(_ k: String, _ v: [String: String] = [:]) -> String { Ecran.link("start.\(k)", v) }
@@ -93,15 +94,18 @@ struct PasswordPage: View {
             .fixedSize()
             .padding(.top, 28 * u)
         }
-        BackButton { app.homePage = .home }
+        BackButton { app.homePage = .home }.onDisappear { asked.leave() }
     }
 
     private func save() {
         guard !password.isEmpty, !checking else { return }
         checking = true
         refused = false
+        let asked = asked, mine = asked.ask()
         Task {
             await app.store.replacePassword(password, for: host)
+            // Revenu en arrière pendant la vérification : la réponse n'ouvre plus rien.
+            guard asked.current(mine), app.homePage == .password(host.id) else { return }
             checking = false
             if app.store.status[host.id]?.problem == .passwordRefused {
                 refused = true
