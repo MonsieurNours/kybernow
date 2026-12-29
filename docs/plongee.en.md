@@ -345,6 +345,8 @@ Outside the shipped apps, without Kyber or `Vendor`; `--mesure` writes the frame
 | First second after it leaves | 7.1 to 7.4 | 6.9 to 7.2 | 32 | 26 |
 | Afterwards | 6.8 to 7.0 | 6.6 to 7.5 | 20 | 21 |
 
+**On the Mac, only one Metal layer presents at a time** (since 29/12/2026, after a 160 Hz display froze). While the block covers the window, the video is decoded without being presented. At the handover to the video, the block's surface leaves, its last picture becomes an ordinary layer in the same place, and that layer fades out in 420 ms. Layer sync no longer changes along the way. The measurements in the table are from before: to be redone.
+
 During a session, the block adds nothing. One caveat: the very first draw of a new block makes the system miss a deadline, and the video then takes 40 ms instead of 8 for one to two seconds. **Never create a block just before or during a session**: create it with the app. Not measured: the real session end to end, the iPhone and the Apple TV.
 
 **A block created on the click, next to the home screen's** (the Mac app). The programs and pictures are then already loaded. Same tool, `--avant=<seconds>` before the picture, in a window, on a very busy Mac (load 47): only the comparison with the control counts. Average over the first second after leaving:

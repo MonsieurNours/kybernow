@@ -502,7 +502,7 @@ final class VideoRenderer {
             layer.backgroundColor = CGColor(gray: 0, alpha: 1)
             layer.allowsNextDrawableTimeout = true
             #if os(macOS)
-            layer.displaySyncEnabled = vsync
+            if layer.displaySyncEnabled != vsync { layer.displaySyncEnabled = vsync }
             #endif
             apply(chain, edr: nil, to: layer)
         }
@@ -1056,7 +1056,8 @@ final class VideoRenderer {
     /// de large (la dernière image d'un ordinateur, sur l'accueil).
     func snapshot(maxWidth: Int) -> CGImage? {
         lock.lock()
-        let last = shown
+        // Rien de montré encore (couche en attente) : la dernière image arrivée.
+        let last = shown ?? held.flatMap { f in Self.layout(CVPixelBufferGetPixelFormatType(f.buffer)).map { (buffer: f.buffer, layout: $0) } }
         lock.unlock()
         guard let last else { return nil }
         let w = CVPixelBufferGetWidth(last.buffer), h = CVPixelBufferGetHeight(last.buffer)
@@ -1174,23 +1175,25 @@ final class VideoRenderer {
         }
         onPresentStats?(stats)
         guard stats.rendered > 0 else { return }
-        if stats.presented > 0 {
-            stuckSeconds = 0
-            return
-        }
+        let alert = watch.second(rendered: stats.rendered, shown: stats.presented)
+        if stats.presented > 0 { return }
         if logPresentStats, unseenReports < 3 {
             unseenReports += 1
             describeUnseenLayer()
         }
-        stuckSeconds += 1
-        if stuckSeconds >= 2, heals < 3 {
-            stuckSeconds = 0
-            heals += 1
+        guard alert.tell else { return }
+        if alert.log {
             KyberLog.video.error("rien de montré en 2 s\(self.label.isEmpty ? "" : " (\(self.label))", privacy: .public) : \(stats.rendered) images rendues, toutes écartées par l'écran, \(Int(self.layer.drawableSize.width))×\(Int(self.layer.drawableSize.height))")
-            // Une image écartée n'est pas reprise : la dernière est redessinée.
-            redrawInPlace()
-            onStuck?()
         }
+        #if os(macOS)
+        // L'app décide d'abord : arrêté (`paused`), le rendu ne redessine rien.
+        onStuck?()
+        redrawInPlace()
+        #else
+        // Une image écartée n'est pas reprise : la dernière est redessinée.
+        redrawInPlace()
+        onStuck?()
+        #endif
     }
 
     /// Erreurs GPU déjà écrites au journal (trois au plus).
@@ -1198,9 +1201,11 @@ final class VideoRenderer {
 
     /// L'écran écarte toutes les images rendues depuis deux secondes : la
     /// couche Metal est à refaire (fil de rendu). Voir MetalSurface (UIKit).
+    /// Sur Mac, plus rien ne lui est présenté (`SessionEngine.onScreenStuck`).
     var onStuck: (() -> Void)?
-    private var stuckSeconds = 0
-    private var heals = 0
+    private var watch = StuckWatch()
+    /// L'app a vu que ce n'était pas une panne, ou la personne réessaie.
+    func rearmStuck() { renderQueue.async { [weak self] in self?.watch.rearm() } }
 
     /// Rapports « rien de montré » déjà écrits (trois au plus par rendu).
     private var unseenReports = 0

@@ -19,6 +19,7 @@
   import Stats from './Stats.svelte'
   import StationPanel from './StationPanel.svelte'
   import { logout } from './backend'
+  import { setSounds, sounds } from '../lib/sounds.svelte'
   import { w } from './text'
   import { downloadJournal } from './journal'
 
@@ -165,6 +166,9 @@
     <div class="rest">
       <Button aria-expanded={more} onclick={() => (more = !more)}>{t(more ? 'cristal.web.less' : 'cristal.web.more')}</Button>
       {#if more}
+        <h3>{t('common.general')}</h3>
+        {@render toggle(t('common.sounds'), t('common.soundsHelp'), sounds.on, setSounds)}
+
         <h3>{t('web.settings.picture')}</h3>
         {@render toggle(t('web.settings.virtualDisplay'), info && !info.virtual_display.available ? t('web.settings.virtualMissing') : t('web.settings.virtualHelp'), prefs.virtualDisplay, (v) => (prefs.virtualDisplay = v))}
         <div class="set">

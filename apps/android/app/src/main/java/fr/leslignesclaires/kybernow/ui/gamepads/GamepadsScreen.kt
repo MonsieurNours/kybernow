@@ -192,7 +192,7 @@ private fun Pads(pads: List<Gamepad>, pad: Gamepad, form: Form, live: () -> PadL
             Box(Modifier.heightIn(min = 82.dp).padding(horizontal = 40.dp)) { status(Modifier) }
             Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
                 TvButton(g("tryEveryButton"), tryIt, look = TvLook.Primary)
-                if (pad.motors > 0) TvButton(g("testRumble"), shake, icon = Icons.vibre, enabled = motor < 0) else KText(g("thisControllerHasNoRumble"), KnStyle.body(26f), color = p.muted)
+                if (pad.motors > 0) TvButton(g("testRumble"), shake, icon = Icons.vibre, enabled = motor < 0) else KText(stringResource(if (pad.rumbles) R.string.gamepads_no_access else R.string.gamepads_no_rumble), KnStyle.body(26f), color = p.muted)
             }
         }
     } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (form == Form.Phone) 20.dp else 36.dp).padding(top = 8.dp, bottom = 40.dp)) {
@@ -207,7 +207,7 @@ private fun Pads(pads: List<Gamepad>, pad: Gamepad, form: Form, live: () -> PadL
                 Box(Modifier.heightIn(min = 48.dp).padding(top = 10.dp)) { status(Modifier) }
                 FlowRow(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     KButton(g("tryEveryButton"), tryIt, kind = Kind.Primary)
-                    if (pad.motors > 0) KButton(g("testRumble"), shake, icon = Icons.vibre, enabled = motor < 0) else KText(g("thisControllerHasNoRumble"), KnStyle.body(15f), color = p.muted)
+                    if (pad.motors > 0) KButton(g("testRumble"), shake, icon = Icons.vibre, enabled = motor < 0) else KText(stringResource(if (pad.rumbles) R.string.gamepads_no_access else R.string.gamepads_no_rumble), KnStyle.body(15f), color = p.muted)
                 }
             }
         }

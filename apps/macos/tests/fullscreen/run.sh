@@ -5,6 +5,11 @@
 #   tests/fullscreen/run.sh                 1920 × 1080, 4:2:0
 #   tests/fullscreen/run.sh 5120x2880 444   5K en 4:4:4 (images '&8v4' du décodeur, comme un Studio Display)
 set -euo pipefail
+# Une vraie fenêtre s'ouvre à l'écran : jamais sans l'accord de la personne qui s'en sert.
+if [ "${KYBERNOW_COMPILE_ONLY:-0}" != 1 ] && [ "${KYBERNOW_ECRAN_ACCORD:-0}" != 1 ] && [ -z "${CI:-}" ]; then
+    echo "Cet essai ouvre une fenêtre à l'écran : KYBERNOW_ECRAN_ACCORD=1 une fois l'accord obtenu, ou KYBERNOW_COMPILE_ONLY=1." >&2
+    exit 2
+fi
 HERE="$(cd "$(dirname "$0")" && pwd)"
 KIT="$HERE/../../KyberKit"
 WORK="$(mktemp -d)"
