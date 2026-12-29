@@ -33,9 +33,9 @@ for taille in large extra-extra-extra-large accessibility-extra-extra-extra-larg
             mesure "$T/deux" || { echo "ÉCHEC : session.$sens.$etat ($langue, $taille) ne s'affiche pas"; bad=1; continue; }
             while IFS= read -r texte; do
                 echo "ÉCHEC : « $texte » est coupé (session.$sens.$etat, $langue, $taille)"; bad=1
-            done < <(comm -12 "$T/un" "$T/deux")
+            done < <(LC_ALL=C comm -12 "$T/un" "$T/deux")
         done
     done; done
 done
-[ $bad = 0 ] && echo "drawer : $n tiroirs, aucun mot coupé"
+[ $bad = 0 ] && echo "drawer : $n mesures, aucun mot coupé"
 exit $bad
