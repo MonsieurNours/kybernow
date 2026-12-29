@@ -82,7 +82,7 @@
 
   /** La session et sa barre : lues à part dès que l'entrée est à l'écran, pour que la page s'ouvre plus vite et que
    * « Se connecter » n'attende rien. */
-  let page = $state.raw<Promise<typeof import('./Session.svelte')> | null>(null)
+  let page: Promise<typeof import('./Session.svelte')> | null = null
   const readSession = () =>
     (page ??= import('./Session.svelte').catch((e) => {
       page = null
