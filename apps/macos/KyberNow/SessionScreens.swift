@@ -39,8 +39,8 @@ struct OverlayLog {
 }
 
 /// Les passages en plein écran, l'un après l'autre : une fenêtre n'entre ni ne sort tant que
-/// la précédente n'a pas fini. Trois passages dans la même seconde ont déréglé un écran à
-/// 160 Hz avant même la première image (essai du 29/12/2026).
+/// la précédente n'a pas fini. Le 29/12/2026, un écran à 160 Hz s'est déréglé pendant trois
+/// passages dans la même seconde, avant la première image ; le lien n'est pas prouvé.
 @MainActor
 final class FullScreenLine {
     static let shared = FullScreenLine()
