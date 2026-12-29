@@ -448,6 +448,9 @@
         "station": "{name} doesn't offer PyroWave.",
         "off": "PyroWave is turned off on {name}: Admin, Troubleshooting, “Advanced settings”.",
         "card": "{name}'s graphics card isn't suitable for PyroWave.",
+        "tool": "{name} couldn't check its graphics card for PyroWave. Reinstall or update its Station.",
+        "probing": "Checking PyroWave in this browser…",
+        "file": "The PyroWave decoder didn't load. Reload the page.",
         "browser": "This browser can't decode PyroWave.",
         "webgpu": "PyroWave needs WebGPU: this browser doesn't have it, or has it turned off. Try an up-to-date Chrome or Edge.",
         "adapter": "This browser can't use the graphics card, which PyroWave needs. Check that hardware acceleration is on.",
@@ -935,6 +938,7 @@
     }
   },
   "imageSound": {
+    "pyrowaveTool": "The Station couldn't check the graphics card: reinstall or update it. HEVC and H.264 work normally.",
     "micro": {
       "missing": "The virtual microphone isn't there: reinstall or update the Station.",
       "unsupported": "This Station can't receive the microphone: update it.",

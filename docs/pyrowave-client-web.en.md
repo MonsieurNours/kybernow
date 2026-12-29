@@ -21,9 +21,9 @@ See [kyber-changes.en.md](kyber-changes.en.md). The web engine starts from a sto
 ## Capabilities and rules
 
 - **Probe at load** (`main.ts` → `pyrowave/state.svelte.ts`): WebGPU present, an adapter (`high-performance`), shaders compiled, and a real decode of the Mac client's test image (128 × 128, Y ramp from 16 to 235, Cb and Cr at 128, 1,812 bytes), read back within 4. 0.3 to 1.2 s depending on the browser, in the background.
-- **Offered** in "Video format" only if the Station announces it (`pyrowave.available` in `GET /api/stream/info`; field missing: value hidden), the probe passed and Kyber's engine knows PyroWave. Otherwise an inactive value with its reason (`whyText`), and what can fix it: turned off in Admin, the computer's graphics card, WebGPU missing or turned off in this browser, graphics card refused by the browser (hardware acceleration off), engine of a Station that is too old. A PyroWave choice that is no longer offered is kept, "Auto" applies.
+- **Offered** in "Video format" only if the Station announces it (`pyrowave.available` in `GET /api/stream/info`; field missing: value hidden), the probe passed and Kyber's engine knows PyroWave. Otherwise an inactive value with its reason (`whyText`), and what can fix it: turned off in Admin, the computer's graphics card, checking impossible on the computer (`tool`), probe still running, decoder file not found, WebGPU missing or turned off in this browser, graphics card refused by the browser (hardware acceleration off), engine of a Station that is too old. A PyroWave choice that is no longer offered is kept, "Auto" applies.
 - **Auto never picks PyroWave**: a browser can't tell whether it is connected by cable. Picked by hand, it is always warned: the "unknown network" text (proposed in link-ui), or the relay one.
-- **Through the relay** (WebSocket): allowed, with the relay warning, no bitrate cap at the relay (common rule). Going through Admin holds that bitrate (“The WebSocket path”); the relay and a real network are still to try.
+- **Through the relay** (WebSocket): allowed, with the relay warning, no bitrate cap at the relay (common rule). Going through Admin is measured on a single Mac, with no network (“The WebSocket path”); the relay and a real network are still to try.
 - **Fallback**: the request carries `fallback_codec` (Auto's format, HEVC or H.264); a Station that no longer offers it uses that format. PyroWave that won't open in the page (decoder refused, or PyroWave frames arrive and none decodes): the picture restarts at once in Auto's format (`fallback_codec`), for this session only, with link-ui's brief notice “Picture in {format}: PyroWave couldn't start on this device.” (`fallback.ts`, `pyrowaveFallback`); the bar and Statistics show the format received.
 - **Bitrate and resolution**: the core's rule ([pyrowave.en.md](pyrowave.en.md), "Lowered resolution"), same computation (`pyrowave/rules.ts`, tested with the core's cases). Ceiling: the Station's `pyrowave.max_mbps` and the bitrate set by hand (slider up to 1,000 Mbit/s with PyroWave). The lowered resolution is that of the virtual display asked for in `prepare`; it is said at the start of the session and in the Statistics. 4:4:4 with the Desktop and Max profiles: PyroWave does it on its own, whatever WebCodecs decodes.
 - **For the host only**: a sharing guest follows the host's picture (host in PyroWave: a separate picture in a format it reads); a friend who borrows the computer keeps Auto's format.
@@ -58,25 +58,36 @@ Reading the stream on the CPU: 0.4 to 0.9 ms. Full path (canvas → `VideoFrame`
 
 ## The WebSocket path
 
-Safari and Firefox, and any browser through the relay, receive the picture over the WebSocket that Admin forwards. Measured on 29/12/2026: a fake Kyber (TLS) sends frames the size of PyroWave's, Admin forwards them over HTTPS, Chrome receives them. All on the same Mac (M4 Max, busy with other work), Admin built **without optimisation**: this is the worst case of Admin's forwarding, with no network.
+Safari and Firefox, and any browser through the relay, receive the picture over the WebSocket that Admin forwards. With WebTransport (Chrome, Edge), the picture doesn't go through Admin.
+
+`node server/web/tests/pyrowave/websocket.mjs <kyber-admin>` measures that forwarding: a fake Kyber (TLS) sends frames the size of PyroWave's, a test Admin forwards them over HTTPS, Chrome receives them. The delay runs from sending the frame to its arrival in the page, without decoding. **Everything is on the same computer: no network, no Safari, no Firefox, no relay.** These are orders of magnitude, neither a guarantee nor a worst case.
+
+Bitrates the rule asks for ([pyrowave.en.md](pyrowave.en.md), “Lowered resolution”) at 60 frames per second: 186 Mbit/s at 1080p, 331 at 1440p, 746 at 4K, 1,119 at 4K 4:4:4.
+
+First reading, 29/12/2026, MacBook Pro M4 Max busy with other work, Admin built without optimisation:
 
 | Bitrate | Frames | Median delay | 95% |
 |---|---|---|---|
-| 80 Mbit/s (HEVC) | 60 fps | 0.8 ms | 1.2 ms |
-| 300 Mbit/s (1080p) | 60 fps | 2.0 ms | 9.1 ms |
-| 600 Mbit/s (1440p) | 60 fps | 3.9 ms | 18.6 ms |
+| 80 Mbit/s | 60 fps | 0.8 ms | 1.2 ms |
+| 300 Mbit/s | 60 fps | 2.0 ms | 9.1 ms |
+| 600 Mbit/s | 60 fps | 3.9 ms | 18.6 ms |
 | 1,000 Mbit/s | 60 fps | 10.0 ms | 44.2 ms |
 | 1,500 Mbit/s | 60 fps | 72.6 ms | 494 ms |
 
-Nothing is lost. Up to 600 Mbit/s the path costs less than what PyroWave saves when encoding; beyond that, it eats up the benefit. With WebTransport (Chrome, Edge), the picture doesn't go through Admin.
+Nothing is lost. A frame lasts 16.7 ms: up to 1440p's bitrate, the delay mostly stays well below that. From 600 Mbit/s, one frame in twenty arrives more than a frame late; 4K asks for more. **4K over WebSocket, so in Safari and Firefox, isn't demonstrated.** Nor does any measurement say PyroWave stays faster than HEVC there.
 
 ## Conclusion
 
-PyroWave in the browser is possible, useful and done: decoded in 3 to 7 ms by the graphics card, in Chrome and Safari, with nothing to install. It keeps three limits, stated to the person:
+PyroWave in the browser is done, and tried in Chrome and Safari on a Mac: the graphics card decodes a frame in 3 to 7 ms, then moving it from the canvas to a `VideoFrame` takes another 3 to 8 (2.7 to 4.9 in Chrome, 8 in Safari).
+
+- **Over WebTransport, by cable** (Chrome, Edge): useful, to be confirmed in a real session.
+- **Over WebSocket** (Safari, Firefox, relay): promising up to 1440p at 60 frames per second; 4K isn't demonstrated.
+
+Its limits, stated to the person or accepted:
 
 - **never picked by Auto**: a browser can't tell whether it is connected by cable;
 - **WebGPU required**: where the browser doesn't have it or has it turned off, the page says so instead of a vague refusal;
-- **WebCodecs won't help**: it doesn't know this format, and nothing announces it. The canvas → `VideoFrame` round trip (3 to 5 ms in Chrome, 8 in Safari) is the price for keeping Kyber's engine, its pacing and its measurements; drawing straight into the session's canvas would remove it, at the cost of a second display path. To revisit if a measurement in a real session shows it matters.
+- **WebCodecs won't help**: it doesn't know this format, and nothing announces it. Moving the canvas to a `VideoFrame` is the price for keeping Kyber's engine, its pacing and its measurements; drawing straight into the session's canvas would remove it, at the cost of a second display path. To revisit if a real session shows it matters.
 
 ## Where PyroWave will be unavailable
 
