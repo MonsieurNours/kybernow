@@ -214,6 +214,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/share/watch", post(share_api::watch))
         .route("/api/share/watch/display", post(share_api::watch_display))
         // Prêt de l'ordinateur (docs/pret.md) : l'ami, l'hôte, les réglages.
+        .route("/api/device/challenge", post(crate::device_key::challenge))
         .route("/api/titles", get(crate::titles::api::titles))
         .route("/api/titles/image/{name}", get(crate::titles::api::image))
         .route("/api/titles/{id}/open", post(open_title))
@@ -1721,10 +1722,13 @@ async fn prepare_for(
     if let Some(d) = body.device.as_mut().filter(|d| gate.is_none() && !d.id.trim().is_empty()) {
         d.id = rights::device_key(&s, &user, &d.id);
     }
-    // Pendant un prêt, pas de session d'un autre appareil (docs/pret.md).
-    if let Some(name) = s.lend.borrower() {
-        return Err(ApiError::msg(StatusCode::CONFLICT, Msg::new("lend.inUse").with("name", name)));
-    }
+    // Pendant un prêt, pas de session d'un autre appareil (docs/pret.md). Relu
+    // après l'attente de la main, et juste avant d'ouvrir : un prêt a pu commencer.
+    let not_lent = || match s.lend.borrower() {
+        Some(name) => Err(ApiError::msg(StatusCode::CONFLICT, Msg::new("lend.inUse").with("name", name))),
+        None => Ok(()),
+    };
+    not_lent()?;
     let trigger = s.display.settings.lock().unwrap().trigger;
     // Sans écrans virtuels possibles (Station Mac pour l'instant), l'écran tel qu'il est.
     let virtual_display = trigger != Trigger::Off && body.virtual_display != Some(false) && s.display.supported();
@@ -1743,14 +1747,14 @@ async fn prepare_for(
     let _preparing = Preparing::new(&s.preparing);
     let port = s.kyber.port();
     let (device_id, device_name) = activity::identity(body.device.as_ref(), &user);
-    crate::accounts::note_session(&s, &headers, &device_id);
+    let (entry, key) = crate::accounts::session_owner(&s, &headers);
     // Par le relais : ce client joint Kyber, et le fil le dit une fois.
     let relay_session = via.map(|axum::Extension(v)| (v, device_id.clone(), device_name.clone()));
     // Station Mac branchée en Ethernet et en Wi-Fi : l'image par l'Ethernet.
     let kyber_host = if relay_session.is_none() { preferred_kyber_host(peer, &headers) } else { None };
     let relay_ready = |s: &AppState| {
         if let Some((via, id, name)) = &relay_session
-            && s.relay.note_session(via, id, name)
+            && s.relay.note_session(via, id, &user, name)
         {
             tracing::info!("{name} est en session par le relais");
             s.activity.event("info", Msg::new("events.relaySession").with("name", name.as_str()));
@@ -1791,11 +1795,15 @@ async fn prepare_for(
             if tokio::time::Instant::now() >= deadline {
                 // Il ne répond plus : sa session est close, ses écrans et son
                 // son seront repris par la préparation qui suit.
-                s.activity.drop_live(Msg::new("events.noHandover").with("device", device_name.as_str()));
+                if let Some(live) = s.activity.live() {
+                    s.activity.drop_live(Msg::new("events.noHandover").with("device", device_name.as_str()));
+                    crate::cut::replaced(&s, &live, &user).await;
+                }
                 break;
             }
             tokio::time::sleep(Duration::from_millis(200)).await;
         }
+        not_lent()?;
     }
 
     // Un partage qui n'est pas celui de cet appareil (lancé depuis le PC, ou
@@ -1824,7 +1832,9 @@ async fn prepare_for(
             }
             _ => vec![false],
         };
+        not_lent()?;
         s.activity.begin(body.device.clone(), &user, Some(mode_info), body.profile.clone());
+        s.activity.owned_by(&device_id, entry, key);
         let title = start(&s, device_id, device_name, title, launch, body.profile.clone());
         relay_ready(&s);
         let mut answer = json!({
@@ -1894,7 +1904,16 @@ async fn prepare_for(
     let mode_info = taken.first().copied().unwrap_or(mode_info);
     // La session n'est ouverte qu'une fois l'écran en place : un échec ne
     // laisse pas un appareil « connecté » dans la vue d'ensemble.
+    if let Err(lent) = not_lent() {
+        // L'écran est à l'ami, sauf s'il est encore celui de cet appareil.
+        if s.display.owned_by(&device_id) {
+            let d = s.display.clone();
+            blocking(move || Ok(d.stop("un prêt commence"))).await?;
+        }
+        return Err(lent);
+    }
     s.activity.begin_screens(body.device.clone(), &user, Some(mode_info), taken, body.profile.clone());
+    s.activity.owned_by(&device_id, entry, key);
     // Son partage suit son écran principal (recréé, il a pu changer de nom).
     share_api::refresh_host_display(&s, &device_id).await;
     // L'app de l'appareil s'ouvre sur l'écran virtuel, en fond (elle attend
@@ -2121,8 +2140,10 @@ fn heartbeat_for(s: &AppState, user: &str, body: HeartbeatBody, via: Option<crat
     // Par le relais : l'appareil en session reste autorisé à joindre Kyber.
     if let Some(via) = &via {
         let id = device.map(str::to_owned).unwrap_or_else(|| activity::identity(None, user).0);
-        if s.activity.live().is_some_and(|l| l.device_id == id && l.user == user) {
-            s.relay.grant_device(via, &id);
+        // La fin demandée, l'autorisation ne se renouvelle plus : une app qui
+        // n'écoute pas ne reste pas (le reste : `cut::overdue`).
+        if s.activity.live().is_some_and(|l| l.device_id == id && l.user == user && !l.end_requested) {
+            s.relay.grant_device(via, &id, user);
         }
     }
     s.audio.heartbeat();
@@ -2565,6 +2586,8 @@ pub fn supervise_access(s: AppState) {
         let mut tick = tokio::time::interval(ACCESS_CHECK);
         loop {
             tick.tick().await;
+            crate::cut::overdue(&s).await;
+            crate::cut::repeat(&s).await;
             if s.pending_access.waiting() {
                 rights::hold_cuts(&s).await;
                 apply_pending_access(&s, None, Some("events.contextNobody")).await;

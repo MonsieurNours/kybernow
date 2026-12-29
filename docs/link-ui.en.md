@@ -306,11 +306,11 @@ iPad: ⌃⌥⌘C, D, R, S and V do the same as on the Mac (added on 02/12/2026; 
 | ⌃⌥⌘F, Ctrl+Alt+Shift+F | « Sortir : quitter le plein écran » | “Exit: leave full screen” | Mac; Windows, Linux |
 | Click another window | « Sortir » | “Exit” | Mac, Windows, Linux |
 
-**3. « Manette » / “Controller”** (computer session; not Windows, where controllers go to the game)
+**3. « Manette » / “Controller”** (computer session; not the Windows app, where controllers go to the game; in the browser, when a controller is connected)
 
 | Keys | Français | English | Apps |
 |---|---|---|---|
-| L1 + R1 + Start + Select (held) | « Barre de session » (Mac, iPhone, iPad, Android except TV); « Menu » (Apple TV, Android TV, Linux, LG); below « Réglage de l'ordinateur » when it can be turned off | “Session bar”; “Menu”; “Computer setting” | Mac, iPhone, iPad, Apple TV, Android, Linux, LG |
+| L1 + R1 + Start + Select (held) | « Barre de session » (Mac, iPhone, iPad, Android except TV); « Ouvrir ou fermer la barre » (browser); « Menu » (Apple TV, Android TV, Linux, LG); below « Réglage de l'ordinateur » when it can be turned off | “Session bar”; “Menu”; “Computer setting” | Mac, iPhone, iPad, Apple TV, Android, Linux, LG, browser |
 | D-pad, A, B | « Dans la barre ou le menu : aller, choisir, fermer » | “In the bar or menu: move, select, close” | the same |
 | Start or Select | « Menu, pour un invité sans les manettes » | “Menu, for a guest without the controllers” | Android, Linux, LG |
 | Start held (Apple TV: Menu or Options held) | « Bouton Guide » (« Si le bouton Guide est sur Appui long ») | “Guide button” (“If the Guide button is set to Long press”) | Apple TV, Android |
@@ -1579,6 +1579,19 @@ Done on Mac on 29/12/2026; the other apps follow with their own lot. Texts: `set
 - **“With a friend account”** first shows the computers found on this network, then the address.
 - **A lending link** adds the computer without asking for the password: it comes with “Borrow”.
 - **Lending takes this right** (`access.lend`, [droits.en.md](droits.en.md)); without it, the reason is written.
+
+### PlayStation consoles (0.90)
+
+Done on Mac on 29/12/2026; the other apps follow with their own lot. Texts: the `games` domain of `apps/core/src/i18n/ecrans`. The rules above (“PlayStation consoles”) still hold; this is the shape.
+
+- **A stele**, not a cube, in Ruby: it is a console. Behind it, the last picture played on that console, kept like a computer's: the same “Keep the last image” setting (the console's Picture page), and it is erased when that is turned off or the console is removed.
+- **On the home screen**: state and model, name, one sentence (“Northern Night is open on the console.”, “It wakes up when you press the button.”), one button. The account for the game sits next to it when there are several; below, “Picture: Auto” opens its settings and “HDR” turns on with one press.
+- **Pairing**: a single sheet, the picture on the left. First the account (if one is missing, Sony's page in its own window), then the console's code. A refused code is said under the field, which keeps the code; a refused account has its own page.
+- **“Accounts and consoles”**, at the top: renaming and removing happen on the row, with no alert; sending and receiving are two pages of the same sheet.
+- **Settings**: Picture, Keyboard and mouse, Controller, Console. The chosen key lights up on the drawn controller, and the other way round. A key taken from elsewhere says so.
+- **A game opens like a session**: the steps next to the stele, “Waking the console” first if it is in rest mode, then you enter the picture. The bar and its panels are a computer's: Picture, Sound, Controls, the figures; instead of Share and the microphone, the mouse and rest mode.
+- **One notice at the bottom of the picture**: protected content, the console's keyboard, shortcuts, controller in the bar, mouse captured, or “Click the picture to play with the keyboard and mouse.”, in that order.
+- **When it ends**, the home screen says so: “Game ended”, “Resume the game” or “Wake and play”: away from home, it goes through the Station again. Closing the window while the console wakes stops the wait. A failure stays in the window, with “Try again”.
 
 ### The settings
 

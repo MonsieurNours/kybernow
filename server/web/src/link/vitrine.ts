@@ -3,6 +3,7 @@
 import { setAppearance } from '$cristal'
 import picture from '../../../../docs/refonte-0.90/cristal/img/jeu.webp?url'
 import { setLangChoice } from '../lib/i18n/index.svelte'
+import { loadSessionTexts } from './text'
 
 type Json = Record<string, any>
 const pause = (ms = 40) => new Promise<void>((r) => setTimeout(r, ms))
@@ -17,7 +18,14 @@ export async function prepare(q: URLSearchParams): Promise<() => Promise<void>> 
   setAppearance(q.get('theme') === 'clair' ? 'light' : 'dark')
   const low = !!q.get('vitrine')?.endsWith('.bas')
   const id = (q.get('vitrine') ?? '').replace(/\.bas$/, '')
-  const d = (await (await fetch('/_vitrine/donnees.json')).json())[lang] as Json
+  const both = (await (await fetch('/_vitrine/donnees.json')).json()) as Json
+  const d = both[lang] as Json
+  // Pendant la session : les commandes communes, sur la session de démonstration des maquettes (celle de l'app Windows).
+  if (id.startsWith('session.') || id === 'web.session') {
+    await loadSessionTexts(lang)
+    await (await import('./vitrine-session')).show(q, both)
+    return new Promise(() => {})
+  }
   const image = await (await fetch(picture)).blob()
   // Le moteur de Kyber n'est pas là : ce que ce navigateur lirait. Sans réponse, son serveur d'image est arrêté.
   const codecs = [{ codec: 'hevc', yuv444: true, hardware: true }, { codec: 'h264', yuv444: false, hardware: true }].slice(id === 'web.decode' ? 1 : 0)
