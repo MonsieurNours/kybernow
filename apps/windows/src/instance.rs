@@ -39,7 +39,7 @@ fn session_of(pid: u32) -> Option<u32> {
 fn pipe_name() -> String {
     let user: String = std::env::var("USERNAME").unwrap_or_default().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
     let session = session_of(unsafe { GetCurrentProcessId() }).unwrap_or(0);
-    format!(r"\\.\pipe\KyberNow-{user}-{session}")
+    format!(r"\\.\pipe\{}-{user}-{session}", crate::space::PREFIX)
 }
 
 /// Attend (2 minutes au plus) que l'installateur de KyberNow Link ait fini : il
@@ -61,7 +61,7 @@ pub fn wait_for_setup() {
 /// `true` : cette app est la première (elle garde le mutex jusqu'à sa fin).
 pub fn claim() -> bool {
     unsafe {
-        match CreateMutexW(None, false, w!("Local\\KyberNow.App")) {
+        match CreateMutexW(None, false, crate::space::apart!(w!("Local\\KyberNow.App"), w!("Local\\KyberNow.Essai"))) {
             // Le descripteur reste ouvert pour toute la vie du processus.
             Ok(_handle) => GetLastError() != ERROR_ALREADY_EXISTS,
             Err(_) => true,

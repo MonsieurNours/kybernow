@@ -1,0 +1,130 @@
+{
+  "minimize": "Réduire",
+  "checks": {
+    "items": {
+      "chip": {
+        "label": "Puce"
+      },
+      "macos": {
+        "label": "macOS"
+      },
+      "displays": {
+        "label": "Écrans"
+      }
+    }
+  },
+  "options": {
+    "ports": {
+      "title": "Ports réseau",
+      "text": "À changer seulement si votre box ou votre pare-feu le demande.",
+      "session": "Port des sessions",
+      "admin": "Port d’Admin",
+      "button": "Utiliser ces ports",
+      "cancel": "Annuler"
+    },
+    "mac": {
+      "display": {
+        "label": "Écran à la taille de l’appareil",
+        "help": "Le Mac crée un écran virtuel pour chaque session. Ses propres écrans s’éteignent et reviennent à la fin."
+      },
+      "sound": {
+        "label": "Son sur vos appareils",
+        "help": "Le Mac reste muet pendant la session. Une sortie son « KyberNow » est ajoutée."
+      },
+      "startup": {
+        "label": "Démarrer avec le Mac",
+        "help": "Vos appareils le trouvent dès l’ouverture de votre session."
+      },
+      "reachable": {
+        "label": "Garder le Mac joignable",
+        "help": "Il ne s’endort pas pendant une session, et vos appareils peuvent le réveiller."
+      }
+    },
+    "password": "macOS vous demandera une fois le mot de passe de votre Mac."
+  },
+  "access": {
+    "account": {
+      "soon": "La page du compte s’ouvrira dès que la Station sera prête."
+    },
+    "relay": {
+      "title": "Utiliser un autre relais",
+      "text": "Un relais installé chez vous ou par votre organisation. Il a ses propres comptes.",
+      "field": "Adresse du relais",
+      "help": "Par exemple relais.exemple.org. Sans port, c’est le 443.",
+      "checking": "Vérification…",
+      "bad": "Cette adresse n’est pas complète.",
+      "unreachable": "Ce relais ne répond pas.",
+      "ready": "Relais trouvé, version {version}",
+      "noAccounts": "Relais trouvé, sans comptes. La Station s’en servira pour le partage et l’accès hors de chez vous.",
+      "button": "Utiliser ce relais",
+      "default": "Revenir au relais de KyberNow",
+      "cancel": "Annuler"
+    },
+    "local": {
+      "saving": "Admin enregistre votre mot de passe…",
+      "late": "Admin n’a pas répondu : ce mot de passe n’est pas encore enregistré. Réessayez. S’il ne répond toujours pas, vous pourrez en choisir un autre plus tard depuis l’icône de la Station, avec « Réinitialiser le mot de passe d’Admin »."
+    }
+  },
+  "progress": {
+    "now": "En cours",
+    "lead": "Vous pouvez laisser cette fenêtre de côté.",
+    "mac": {
+      "kyber": "Copie de l’app et du moteur",
+      "cert": "Certificat de ce Mac",
+      "audio": "Ajout de la sortie son",
+      "startup": "Démarrage avec le Mac",
+      "admin": "Démarrage de la Station",
+      "firewall": "Accès depuis vos appareils"
+    }
+  },
+  "device": {
+    "compare": "Le même code doit s’afficher sur {appareil}."
+  },
+  "done": {
+    "menubar": "La Station démarre avec le Mac. Vous trouverez son icône dans la barre des menus."
+  },
+  "errors": {
+    "install": {
+      "other": "Rien n’a été perdu. Réessayez, et si cela recommence, envoyez-nous le journal."
+    }
+  },
+  "kept": {
+    "title": "Cet ordinateur a gardé vos réglages"
+  },
+  "removal": {
+    "title": "Retirer KyberNow Station de cet ordinateur ?",
+    "items": {
+      "0": "L’app, le moteur et Admin",
+      "1": "Le démarrage avec l’ordinateur et l’icône près de l’horloge",
+      "2": "L’écran virtuel et l’ouverture du pare-feu",
+      "3": "Les réglages de Windows changés à l’installation"
+    },
+    "note": "Le pilote des manettes reste en place : d’autres logiciels peuvent s’en servir.",
+    "running": "La Station est en cours de retrait…",
+    "kept": "Vos réglages et vos appareils sont gardés sur cet ordinateur.",
+    "gone": "Vos réglages et la liste de vos appareils sont effacés.",
+    "failed": "La Station n’a pas pu être retirée",
+    "cancel": "Annuler"
+  },
+  "permissions": {
+    "missing": "Il manque un accord : vous pourrez le donner depuis l’icône de la barre des menus."
+  },
+  "update": {
+    "checking": "Recherche d’une mise à jour…",
+    "title": "La version {version} est prête",
+    "lead": "Une minute environ. Vos réglages, vos comptes et vos appareils restent comme ils sont.",
+    "current": "La Station est à jour",
+    "currentLead": "Version {version}. L’icône vous préviendra de la prochaine.",
+    "notes": "Nouveautés",
+    "all": "Tout lire",
+    "session": "Une session est en cours sur {appareil}. Elle sera coupée.",
+    "button": "Mettre à jour",
+    "later": "Plus tard",
+    "download": "Téléchargement et vérification",
+    "install": "Installation",
+    "restart": "Redémarrage de la Station",
+    "failed": "La mise à jour n’a pas abouti",
+    "done": "La version {version} est installée",
+    "doneLead": "La Station est repartie avec vos réglages."
+  }
+}

@@ -172,6 +172,12 @@ impl Auth {
         if !self.verify(current) {
             bail!(Msg::new("auth.wrongCurrentPassword"));
         }
+        self.replace_password(new)
+    }
+
+    /// Le mot de passe choisi dans l'installateur, à la place de celui tiré au
+    /// hasard : la route est réservée au jeton de l'installateur.
+    pub fn replace_password(&self, new: &str) -> Result<String> {
         let hash = hash_password(new)?;
         *self.password_hash.lock().unwrap() = Some(hash.clone());
         // Toutes les autres sessions sont fermées.

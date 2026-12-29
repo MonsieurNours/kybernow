@@ -91,22 +91,23 @@ impl Gestion {
         crate::accounts::ct_eq(self.sign(data).as_bytes(), sig.as_bytes())
     }
 
-    /// Le gestionnaire de cette requête : « mot de passe », ou l'adresse d'un compte de `managers`.
-    fn who(&self, req: &Request<'_>, cfg: &AccessConfig, accounts: Option<&Accounts>) -> Option<String> {
+    /// Le gestionnaire de cette requête : « mot de passe » (vide), ou l'adresse d'un compte de `managers`.
+    /// Vrai avec elle : sa passkey d'avant est attendue, il n'entre pas encore.
+    fn who(&self, req: &Request<'_>, cfg: &AccessConfig, accounts: Option<&Accounts>) -> Option<(String, bool)> {
         let cookie = |name: &str| req.cookies.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str());
         if let Some(v) = cookie(COOKIE)
             && let Some((exp, sig)) = v.split_once('.')
             && exp.parse::<i64>().is_ok_and(|e| e > req.now)
             && self.check(&format!("gestion:{exp}"), sig)
         {
-            return Some(String::new());
+            return Some((String::new(), false));
         }
         let accounts = accounts?;
         if cfg.managers.is_empty() {
             return None;
         }
-        let email = accounts.session_email(cookie(crate::accounts::web::SESSION_COOKIE)?)?;
-        cfg.managers.iter().any(|m| m.eq_ignore_ascii_case(&email)).then_some(email)
+        let (email, awaited) = accounts.session_email(cookie(crate::accounts::web::SESSION_COOKIE)?)?;
+        cfg.managers.iter().any(|m| m.eq_ignore_ascii_case(&email)).then_some((email, awaited))
     }
 
     fn csrf(&self, req: &Request<'_>) -> String {
@@ -182,8 +183,17 @@ impl Gestion {
             _ => {}
         }
         // Tout le reste demande une entrée.
-        let Some(who) = self.who(req, cfg, accounts) else {
-            return login(200, None);
+        let who = match self.who(req, cfg, accounts) {
+            Some((who, false)) => who,
+            Some((_, true)) => {
+                let why = t(
+                    lang,
+                    "Votre mot de passe a été refait par e-mail : pour gérer ce relais avec votre compte, connectez-vous d’abord avec la passkey que vous aviez déjà, ou entrez le mot de passe du gestionnaire.",
+                    "Your password was reset by email: to manage this relay with your account, first sign in with the passkey you already had, or enter the manager password.",
+                );
+                return login(403, Some(why));
+            }
+            None => return login(200, None),
         };
         let by = if who.is_empty() { "mot de passe" } else { who.as_str() };
         let field = |k: &str| req.form.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str()).unwrap_or("");
@@ -241,14 +251,14 @@ impl Gestion {
                 let accounts = accounts.expect("vérifié");
                 if post {
                     let (notice, account) = decide_account(accounts, field("action"), field("email"), &who);
-                    if !matches!(notice, "soi" | "erreur" | "sans-codes") {
+                    if !matches!(notice, "soi" | "erreur" | "sans-codes" | "sans-attente") {
                         // Le numéro du compte, pas son adresse : un compte supprimé ne reste pas dans le journal.
                         tracing::info!(action = field("action"), compte = account, par = by, "gestion des comptes");
                     }
                     return Reply { status: 303, location: Some(format!("/gestion/comptes{q}&avis={notice}")), ..Reply::default() };
                 }
                 let notice = account_notice(lang, query("avis"));
-                match ctx.accounts(query("supprimer"), query("codes")) {
+                match ctx.accounts(query("supprimer"), query("codes"), query("verifier")) {
                     Ok(v) => html(200, view::accounts(&frame(Tab::Accounts), &AccountsView { notice, ..v })),
                     Err(e) => {
                         tracing::warn!("gestion : {e:#}");
@@ -286,7 +296,8 @@ pub(crate) fn decide_account(accounts: &Accounts, action: &str, email: &str, who
     // Le compte, pas l'adresse telle qu'elle est écrite : espaces et majuscules ne le changent pas.
     let id = |email: &str| crate::accounts::normalize_email(email).and_then(|e| accounts.db().account_by_email(&e).ok().flatten()).map(|a| a.id);
     let Some(account) = id(email) else { return ("erreur", None) };
-    // Un gestionnaire ne se ferme pas la porte : rien à changer à son propre compte ici.
+    // Un gestionnaire ne se ferme pas la porte : rien à changer ici au compte par lequel il est entré.
+    // Le mot de passe du gestionnaire n'est celui d'aucun compte : il les change tous.
     if !who.is_empty() && id(who) == Some(account) {
         return ("soi", Some(account));
     }
@@ -294,6 +305,7 @@ pub(crate) fn decide_account(accounts: &Accounts, action: &str, email: &str, who
         "suspendre" => accounts.suspend(email, true).map(|_| "suspendu"),
         "reprendre" => accounts.suspend(email, false).map(|_| "repris"),
         "supprimer" => accounts.erase_by_email(email).map(|_| "supprime"),
+        "verifier" => accounts.accept_person(email).map(|done| if done { "verifie" } else { "sans-attente" }),
         "retirer-codes" => accounts.remove_codes(email).map(|done| if done { "codes" } else { "sans-codes" }),
         _ => Ok(""),
     };
@@ -310,6 +322,8 @@ fn account_notice(lang: Lang, notice: &str) -> Option<(String, bool)> {
         "repris" => (t(lang, "Compte réactivé : il peut se reconnecter.", "Account turned back on: it can sign in again."), true),
         "supprime" => (t(lang, "Compte supprimé.", "Account deleted."), true),
         "codes" => (t(lang, "Application de codes retirée : la connexion n’en demande plus.", "Code app removed: signing in no longer asks for a code."), true),
+        "verifie" => (t(lang, "C’est noté : cette personne gère de nouveau ses équipes.", "Noted: this person manages their teams again."), true),
+        "sans-attente" => (t(lang, "Ce compte n’attendait rien.", "This account wasn’t waiting for anything."), false),
         "sans-codes" => (t(lang, "Ce compte n’a pas d’application de codes.", "This account has no code app."), false),
         "soi" => (t(lang, "Vous ne pouvez pas changer votre propre compte ici.", "You can’t change your own account here."), false),
         "erreur" => (t(lang, "Ce compte n’a pas changé : réessayez.", "This account didn’t change: try again."), false),
@@ -504,7 +518,7 @@ impl Ctx<'_> {
         if more > 0 { format!("{shown} {}", fill(text(self.lang, "relay.admin.plus"), &[("n", &more.to_string())])) } else { shown }
     }
 
-    fn accounts(&self, deleting: &str, uncoding: &str) -> anyhow::Result<AccountsView> {
+    fn accounts(&self, deleting: &str, uncoding: &str, checking: &str) -> anyhow::Result<AccountsView> {
         let accounts = self.accounts.expect("vérifié");
         let db = accounts.db();
         let list = db.all_accounts()?;
@@ -522,6 +536,7 @@ impl Ctx<'_> {
                     seen: a.signed_in_at.map(|at| self.ago(at)).unwrap_or_else(|| self.tr("Jamais connecté", "Never signed in")),
                     suspended: a.suspended(),
                     codes: db.has_codes(a.id).unwrap_or(false),
+                    awaited: db.passkey_awaited(a.id).unwrap_or(false),
                     mine: !self.who.is_empty() && a.email.eq_ignore_ascii_case(self.who),
                     email: a.email,
                     name: a.name,
@@ -529,7 +544,7 @@ impl Ctx<'_> {
             })
             .collect();
         let fates = db.account_by_email(deleting).ok().flatten().filter(|_| !deleting.is_empty()).map(|a| self.fates(&crate::accounts::web::org_fates(&db, a.id))).unwrap_or_default();
-        Ok(AccountsView { rows, deleting: deleting.to_string(), uncoding: uncoding.to_string(), fates, notice: None })
+        Ok(AccountsView { rows, deleting: deleting.to_string(), uncoding: uncoding.to_string(), checking: checking.to_string(), fates, notice: None })
     }
 
     /// Ce que deviennent ses familles et équipes. Une famille n'est jamais nommée ici, ni ceux qui en

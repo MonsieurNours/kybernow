@@ -26,7 +26,7 @@ fn client() -> Result<(Client, u16, String)> {
 
 fn call(method: &str, path: &str, body: Option<&[u8]>, timeout: Duration) -> Result<Value> {
     let (client, port, token) = client()?;
-    let reply = client.send(method, port, path, &[("x-kyber-local", &token)], body, timeout)?;
+    let reply = client.send(method, port, path, &[("x-kyber-local", &token), ("x-kyber-admin", "1")], body, timeout)?;
     let v: Value = serde_json::from_slice(&reply.body).unwrap_or_default();
     if reply.status != 200 {
         bail!("{}", v["error"].as_str().or(v["message"].as_str()).unwrap_or("KyberNow Admin a refusé"));

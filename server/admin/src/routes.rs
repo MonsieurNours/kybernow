@@ -84,6 +84,7 @@ pub const ROUTES: &[Route] = &[
     r(Method::POST, "/api/local/account/attach", Installer, Class::Never),
     r(Method::DELETE, "/api/local/account/attach", Local, Class::Never),
     r(Method::POST, "/api/local/account/enroll", Installer, Class::Never),
+    r(Method::PUT, "/api/local/password", Installer, Class::Never),
     r(Method::GET, "/api/local/displays", Local, Class::Never),
     r(Method::GET, "/api/local/share", Local, Class::Never),
     r(Method::DELETE, "/api/local/share", Local, Class::Never),
