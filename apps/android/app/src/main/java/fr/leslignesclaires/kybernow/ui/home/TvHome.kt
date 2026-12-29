@@ -85,12 +85,13 @@ enum class TvFocus { Connect, Computer, Titles, Others, Top, Profile, Cancel, No
 
 /**
  * L'accueil d'une télé, à la télécommande ou à la manette. L'ordinateur choisi et son bloc ; ses titres ; plus bas, les
- * autres ordinateurs, que la page remonte quand le focus y descend. [solo] : l'ordinateur d'un ami.
+ * autres ordinateurs, que la page remonte quand le focus y descend. Celui d'un ami n'a ni favoris ni « Tout voir ».
  */
 @Composable
-fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, modifier: Modifier = Modifier, solo: Boolean = false, focus: TvFocus = TvFocus.Connect, focusAt: Int = 0, banner: (@Composable () -> Unit)? = null) {
+fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, modifier: Modifier = Modifier, focus: TvFocus = TvFocus.Connect, focusAt: Int = 0, banner: (@Composable () -> Unit)? = null) {
     val item = items[at]
     val t = texts()
+    val solo = items[at].friend
     val p = LocalCristal.current
     val still = LocalReduced.current || LocalFrozen.current != null
     val roomy = item.shelf == null
@@ -138,11 +139,11 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
                 if (banner != null) Box(Modifier.padding(top = 14.dp)) { banner() }
             }
             TvShelf(item, a.shelf, onTitle, { onTitle = it }, Modifier.offset(y = if (banner != null) 614.dp else 586.dp), if (focus == TvFocus.Titles) focusAt to target else null, solo)
-            if (items.size > 1 || solo) Column(Modifier.offset(110.dp, 984.dp).semantics { contentDescription = t.link("tv.home.others") }) {
+            if (items.size > 1) Column(Modifier.offset(110.dp, 984.dp).semantics { contentDescription = t.link("tv.home.others") }) {
                 KText(t.link("tv.home.others"), KnStyle(false, 600, 100f, 28f, 1.06f), color = p.textSecond, title = true)
                 Row(Modifier.padding(top = 14.dp).offset(x = (-16).dp).wrapContentWidth(Alignment.Start, unbounded = true).focusGroup(), Arrangement.spacedBy(18.dp)) {
                     var n = 0
-                    items.forEachIndexed { i, x -> if (i != at || solo) { val rank = n++; TvComputer(x, { a.go(i) }, mark(TvFocus.Others, rank)) { f -> if (f) low = true } } }
+                    items.forEachIndexed { i, x -> if (i != at) { val rank = n++; TvComputer(x, { a.go(i) }, mark(TvFocus.Others, rank)) { f -> if (f) low = true } } }
                 }
             }
         }
@@ -241,7 +242,7 @@ private fun TvShelf(item: StageItem, a: ShelfActions, on: Int, onChange: (Int) -
         fun bring(i: Int, left: Float, width: Float) {
             var n = x
             if (left - x < 40) n = max(0f, left - 120) else if (left + width - x > 1920 - 110) n = left + width - 1920 + 230
-            n = min(n, max(0f, whole - 1920))
+            n = min(n, max(0f, whole - 1920 + 110))
             x = if (i == 0) 0f else n
         }
         Box(Modifier.padding(top = 20.dp).fillMaxWidth().height(300.dp)) {

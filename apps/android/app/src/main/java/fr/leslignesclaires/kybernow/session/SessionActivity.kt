@@ -34,6 +34,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import fr.leslignesclaires.kybernow.KyberNowApp
 import fr.leslignesclaires.kybernow.block.CrystalSteps
 import fr.leslignesclaires.kybernow.session.bar.HandleView
+import fr.leslignesclaires.kybernow.ui.home.tint
 import fr.leslignesclaires.kybernow.ui.cristal.Texts
 import fr.leslignesclaires.kybernow.R
 import fr.leslignesclaires.kybernow.core.BorrowAsk
@@ -307,7 +308,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // Manette en souris face à un Mac : ⌘ pour L1 / R1, ⌘ Espace pour Start.
         pads.mouse.mac = mac
         ui = SessionUi(
-            title, tv, state, this, OnScreenPad(onScreenOut), guest = guest != null, computerName = host.name,
+            title, tv, state, this, OnScreenPad(onScreenOut), guest = guest != null, computerName = host.name, tint = host.tint(),
             borrower = loan != null, lender = loan?.host ?: "", lendUntil = loan?.until, mac = mac, lendWarningText = Core.lendWarning(host.os), watch = watchUi,
         ).apply {
             lendWarning = !app.lendWarned
