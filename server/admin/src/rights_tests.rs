@@ -74,7 +74,7 @@ pub(crate) fn basic(user: &str) -> HeaderMap {
     h
 }
 
-fn admin_cookie(s: &AppState) -> HeaderMap {
+pub(crate) fn admin_cookie(s: &AppState) -> HeaderMap {
     let mut h = HeaderMap::new();
     h.insert(header::COOKIE, format!("{}={}", crate::auth::COOKIE, s.auth.open_session()).parse().unwrap());
     h

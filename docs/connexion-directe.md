@@ -2,7 +2,7 @@
 
 [English](connexion-directe.en.md) · Français
 
-**Plan du 29/12/2026, à relire. Aucun code encore.** Une fois le lot écrit, ce document deviendra sa description.
+**Écrit : le relais, la Station et le tunnel (`server/relay/tunnel/src/direct`), essayés sur un réseau simulé.** Viennent ensuite le cœur des apps et le banc de la VM, puis les réglages et l'affichage : d'ici là, rien ne se voit et aucune app ne s'en sert.
 
 Hors du réseau de l'ordinateur, l'image passe aujourd'hui par le relais ([relais.md](relais.md)). La connexion directe la fait passer d'un appareil à l'autre quand leurs réseaux le permettent. Le relais reste là, prêt à reprendre.
 
@@ -101,6 +101,9 @@ Chaque bout passe alors ses envois sur le direct et marque la fin sur le relais.
 | `GET /api/stream/info`, `direct` | Station → app | `{"allowed": bool, "reason": null\|"off"\|"guest"\|"relay"}` |
 | `POST /api/stream/direct` | app → Station, par `admin_tls` | `v`, `addresses` ; réponse : `id`, `secret`, `addresses`, `expires` |
 | `DELETE /api/stream/direct` | app → Station | la session revient sur le relais |
+| `direct_hello`, `direct_ready`, `direct_use` | premier flux de `kn-direct/1` | la recherche et la preuve de l'app ; prête ; par où envoyer désormais |
+
+Refus de `POST /api/stream/direct` : `403 direct_off` (pas autorisée dans Admin), `403 not_authorized` (invité, pas de session, jeton d'avant un changement de droits), `403 relay_forbidden` (pas par le tunnel d'une app), `409 relay` (pas d'adresse à échanger), `429 too_many` (deux demandes en deux secondes).
 
 Réglages : `[relay] direct` dans `kyber-admin.toml`, `PUT /api/relay {"direct"}`, et `PUT /api/computer/away {"direct"}` pour un appareil de confiance ([droits.md](droits.md)).
 
@@ -178,6 +181,22 @@ Deux niveaux, les mêmes cas :
 | Appareil retiré, compte bloqué, interrupteurs coupés, en session directe | direct fermé en moins d'une seconde |
 
 Mesures : part de réussites par cas, temps avant le direct, aller-retour et latence de l'image avant et après, plus long arrêt, images perdues, débit envoyé en double, processeur des deux bouts.
+
+### Relevé sur le réseau simulé (29/12/2026)
+
+`cargo test --test direct` dans `server/relay` : le vrai relais, l'agent de la Station et le tunnel des apps, une image à 60 par seconde (12 Mbit/s), 48 ms d'aller-retour par le relais et 14 en direct.
+
+| Cas | Chemin | Plus long arrêt | Images perdues |
+|---|---|---|---|
+| Deux box ordinaires, double NAT, IPv6 seul, téléphone vers une box large | direct en 2 s | 20 à 36 ms | 0 |
+| Téléphone vers une box stricte, deux téléphones, direct plus long, direct qui perd | relais | celui d'aujourd'hui | 0 |
+| Chemin direct coupé net | relais, puis direct de nouveau | 118 à 142 ms | 0 |
+| Retour voulu au relais | relais | 37 ms | 0 |
+| Relais redémarré en session directe | direct | 19 ms | 0 |
+| Changement de réseau | relais, puis direct | 870 ms | 49 |
+| Accès retiré | aucun | fermé en 12 ms | |
+
+Au changement de réseau, l'image attend que le relais retrouve l'appareil à sa nouvelle adresse, comme aujourd'hui : le direct n'y change rien.
 
 ## Découpage
 

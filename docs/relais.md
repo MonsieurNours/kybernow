@@ -63,7 +63,7 @@ Le bout qui se connecte ouvre le premier flux bidirectionnel de `kn-ctl/1` (ou l
 | `reserve` | Station → relais | `req`, `preferred` (code voulu, facultatif) |
 | `reserved` | relais → Station | `req`, `code` (le code voulu s'il est libre, sinon un autre) |
 | `release` | Station → relais | `code` |
-| `open_flow` | app → relais | `req`, `key` (numéro de flux de l'app, stable tant que son point d'écoute vit) |
+| `open_flow` | app → relais | `req`, `key` (numéro de flux de l'app, stable tant que son point d'écoute vit) ; 0.90 : `to: "tunnel"`, vers le tunnel de la Station lui-même (échos et marques de la connexion directe), hors du compte des quatre flux |
 | `flow_open` | relais → Station | `flow`, `client`, `key`, `ip` (adresse publique du client) |
 | `flow_accept` / `flow_refuse` | Station → relais | `flow` ; `reason` pour un refus |
 | `flow_ready` / `flow_refused` | relais → app | `req`, `flow` ; `reason` pour un refus |
@@ -83,6 +83,8 @@ Le bout qui se connecte ouvre le premier flux bidirectionnel de `kn-ctl/1` (ou l
 | `screen_check` | relais → Station | 0.90 : un droit ou un compte a changé (`account`, ou tous) : redemander tout de suite |
 | `screen_opened` | Station → relais | 0.90 : une session d'écran s'ouvre (`id`, `account`, `browser`), pour le journal |
 | `people` / `people_list` | Station → relais / réponse | 0.90 : qui a un droit sur cet ordinateur (`account`, `name`), pour donner une clé à quelqu'un qui n'est jamais venu |
+| `observed` | relais → Station, app | 0.90, à qui l'a demandé (`hello.observe`), en QUIC seulement : `ip`, `port`, l'adresse que le relais lui voit ; après `welcome`, puis à chaque changement ([connexion-directe.md](connexion-directe.md)) |
+| `access_check` | relais → Station | 0.90 : un droit, un appareil ou un compte a changé (`account`, ou tous) : sa connexion directe se referme, et ne rouvre qu'avec un jeton délivré depuis |
 | `attached` / `detached` | relais → Station | Rattachée (relais, compte, propriétaire, clés) ; détachée dans la console |
 | `enroll` | Station → relais | Comptes KyberNow, lot 5 : enrôlement (installation silencieuse) par un jeton d'organisation ; réponse `attached` (avec `req`) ou `error` `enroll_refused` (raison dans `message`) / `no_accounts` (docs/comptes.md, « Personnes, droits et organisations » et « Installateurs ») |
 

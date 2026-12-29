@@ -2,7 +2,7 @@
 
 English · [Français](connexion-directe.md)
 
-**Plan of 29 December 2026, for review. No code yet.** Once the work is written, this document will become its description.
+**Written: the relay, the Station and the tunnel (`server/relay/tunnel/src/direct`), tested on a simulated network.** Next come the core of the apps and the VM bench, then the settings and the display: until then nothing shows and no app uses it.
 
 Away from the computer's network, the picture goes through the relay today ([relais.en.md](relais.en.md)). The direct connection sends it from one device to the other when their networks allow it. The relay stays there, ready to take over.
 
@@ -101,6 +101,9 @@ Each end then moves what it sends to the direct path and marks the end on the re
 | `GET /api/stream/info`, `direct` | Station → app | `{"allowed": bool, "reason": null\|"off"\|"guest"\|"relay"}` |
 | `POST /api/stream/direct` | app → Station, over `admin_tls` | `v`, `addresses`; answer: `id`, `secret`, `addresses`, `expires` |
 | `DELETE /api/stream/direct` | app → Station | the session goes back to the relay |
+| `direct_hello`, `direct_ready`, `direct_use` | first stream of `kn-direct/1` | the app's search and proof; ready; which way to send from now on |
+
+Refusals of `POST /api/stream/direct`: `403 direct_off` (not allowed in Admin), `403 not_authorized` (guest, no session, token from before a change of rights), `403 relay_forbidden` (not through an app's tunnel), `409 relay` (no address to exchange), `429 too_many` (two requests within two seconds).
 
 Settings: `[relay] direct` in `kyber-admin.toml`, `PUT /api/relay {"direct"}`, and `PUT /api/computer/away {"direct"}` for a trusted device ([droits.en.md](droits.en.md)).
 
@@ -178,6 +181,22 @@ Two levels, the same cases:
 | Device removed, account blocked, switches turned off, in a direct session | direct closed in under a second |
 
 Measured: share of successes per case, time before direct, round trip and picture latency before and after, longest stall, pictures lost, amount sent twice, processor at both ends.
+
+### Measured on the simulated network (29 December 2026)
+
+`cargo test --test direct` in `server/relay`: the real relay, the Station's agent and the apps' tunnel, 60 pictures per second (12 Mbit/s), a 48 ms round trip through the relay and 14 directly.
+
+| Case | Path | Longest stall | Pictures lost |
+|---|---|---|---|
+| Two ordinary routers, double NAT, IPv6 only, phone to an open router | direct in 2 s | 20 to 36 ms | 0 |
+| Phone to a strict router, two phones, longer direct path, lossy direct path | relay | today's | 0 |
+| Direct path cut dead | relay, then direct again | 118 to 142 ms | 0 |
+| Intended return to the relay | relay | 37 ms | 0 |
+| Relay restarted in a direct session | direct | 19 ms | 0 |
+| Change of network | relay, then direct | 870 ms | 49 |
+| Access removed | none | closed in 12 ms | |
+
+On a change of network, the picture waits for the relay to find the device at its new address, as today: the direct path changes nothing there.
 
 ## Steps
 

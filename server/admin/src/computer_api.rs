@@ -60,6 +60,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/computer/sound", put(put_sound))
         .route("/api/computer/awake", put(put_awake))
         .route("/api/computer/idle", put(put_idle))
+        .route("/api/computer/away", put(put_away))
         .route("/api/computer/startup", put(put_startup))
         .route("/api/computer/wake/others", put(put_wake_others))
         .route("/api/computer/wake/by", put(put_wake_by))
@@ -208,6 +209,7 @@ async fn overview(State(s): State<AppState>, Extension(me): Extension<Caller>, v
         "waking": wake_others::view(&s),
         "awake": awake_view(&s),
         "idle": idle_view(&s),
+        "away": away_view(&s),
         "startup": startup_view(&s).await,
         "titles": titles::settings(&s),
         "share": { "enabled": share_api::enabled(&s), "open": s.share.is_open() },
@@ -384,6 +386,33 @@ async fn put_idle(State(s): State<AppState>, Extension(me): Extension<Caller>, b
     s.update_settings(|st| st.idle.minutes = b.minutes).map_err(invalid)?;
     changed(&s, &me, "idle");
     Ok(Json(json!({ "idle": idle_view(&s) })))
+}
+
+/// « Hors de chez vous » ; `null` sans relais réglé. L'accès lui-même se règle dans Admin.
+fn away_view(s: &AppState) -> Value {
+    let relay = s.settings.lock().unwrap().relay.clone();
+    relay.addr().map_or(Value::Null, |_| json!({ "remote_access": relay.remote_access, "direct": relay.direct }))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AwayBody {
+    /// « Connexion directe » (docs/connexion-directe.md).
+    direct: bool,
+}
+
+/// `PUT /api/computer/away` : tout de suite, session en cours comprise. `409
+/// away_off` : il faut d'abord « Accès hors de chez vous », dans Admin.
+async fn put_away(State(s): State<AppState>, Extension(me): Extension<Caller>, bytes: axum::body::Bytes) -> Answer {
+    let b: AwayBody = body(&bytes)?;
+    let relay = s.settings.lock().unwrap().relay.clone();
+    if b.direct && !(relay.remote_access && relay.addr().is_some()) {
+        return Err(Refusal::new(StatusCode::CONFLICT, "away_off", Msg::new("rights.awayOff")));
+    }
+    if crate::direct::set(&s, b.direct).map_err(invalid)? {
+        changed(&s, &me, "direct");
+    }
+    Ok(Json(json!({ "away": away_view(&s) })))
 }
 
 /// Le vrai réglage du système ; `null` s'il ne se lit pas : rien à montrer.

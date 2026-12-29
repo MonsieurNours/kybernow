@@ -24,7 +24,10 @@ use quinn::udp::{RecvMeta, Transmit};
 use quinn::{AsyncUdpSocket, Runtime, UdpPoller};
 use serde::{Deserialize, Serialize};
 
+// Chaque bout ne se sert que de sa moitié.
+#[cfg_attr(not(all(feature = "client", feature = "station")), allow(dead_code))]
 pub mod link;
+#[cfg_attr(not(all(feature = "client", feature = "station")), allow(dead_code))]
 pub mod probe;
 
 #[cfg(feature = "client")]

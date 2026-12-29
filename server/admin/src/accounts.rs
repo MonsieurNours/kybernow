@@ -208,6 +208,9 @@ pub struct Accounts {
     /// L'entrée (compte et appareil) de chaque session ouverte par un jeton,
     /// d'après l'identifiant que l'appareil a annoncé.
     sessions: Mutex<HashMap<String, String>>,
+    /// Par compte : la date (celle du relais) du dernier jeton vu, et celle
+    /// que le suivant doit dépasser pour la connexion directe.
+    issued: Mutex<HashMap<String, (u64, u64)>>,
     /// Les clés d'Admin à distance de la Station (STWIN-17, docs/relais.md).
     pub remote_keys: crate::remote_keys::RemoteKeys,
 }
@@ -224,6 +227,7 @@ impl Accounts {
             verifier: Mutex::new(None),
             web_logins: Mutex::new(HashMap::new()),
             sessions: Mutex::new(HashMap::new()),
+            issued: Mutex::default(),
             remote_keys: crate::remote_keys::RemoteKeys::load(data_dir),
         }
     }
@@ -1078,6 +1082,11 @@ fn check(s: &AppState, token: &str, need: Option<Right>, use_: Use, relay_guard:
     {
         return Err(Denied::Right(right));
     }
+    {
+        let mut issued = s.accounts.issued.lock().unwrap();
+        let seen = issued.entry(claims.account.clone()).or_default();
+        seen.0 = seen.0.max(claims.iat);
+    }
     let id = entry_id(&claims.account, &claims.device);
     let via_relay = relay_guard || s.accounts.relay_marked(&id);
     let (entry, new) = s.accounts.note(&claims, via_relay);
@@ -1091,6 +1100,33 @@ fn check(s: &AppState, token: &str, need: Option<Right>, use_: Use, relay_guard:
         s.activity.event("info", Msg::new("events.accountNewDevice").with("name", grant.label()));
     }
     Ok(grant)
+}
+
+/// Un droit ou un compte a changé au relais (`access_check`, `None` : tous) :
+/// ses canaux directs se ferment, et n'en rouvrent qu'avec un jeton délivré
+/// depuis. La session, elle, suit la règle de toujours par le relais.
+pub fn access_changed(s: &AppState, account: Option<&str>) {
+    {
+        let mut issued = s.accounts.issued.lock().unwrap();
+        for (_, seen) in issued.iter_mut().filter(|(a, _)| account.is_none_or(|x| x == a.as_str())) {
+            seen.1 = seen.0;
+        }
+    }
+    let ids: Vec<String> = {
+        let stored = s.accounts.stored.lock().unwrap();
+        stored.entries.iter().filter(|e| account.is_none_or(|x| x == e.account)).map(|e| format!("kn-{}", e.id)).collect()
+    };
+    s.relay.close_direct_of(|holder| ids.iter().any(|i| i == holder));
+}
+
+/// Le jeton de cette requête est-il d'après le dernier changement de droits ?
+/// Toujours, pour un compte de la Station : elle seule en décide.
+pub fn fresh(s: &AppState, headers: &HeaderMap) -> bool {
+    match authorize(s, headers, None, Use::Reusable, false) {
+        None => true,
+        Some(Ok(g)) => s.accounts.issued.lock().unwrap().get(&g.claims.account).is_none_or(|seen| g.claims.iat > seen.1),
+        Some(Err(_)) => false,
+    }
 }
 
 /// Dernier avis « horloge en retard » (au plus un toutes les 10 minutes).

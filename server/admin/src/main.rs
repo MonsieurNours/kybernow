@@ -14,6 +14,7 @@ mod autostart;
 mod awake;
 mod computer_api;
 mod consoles;
+mod direct;
 mod discovery;
 mod display;
 mod encoder;

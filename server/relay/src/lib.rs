@@ -153,6 +153,18 @@ pub async fn start(cfg: Config) -> Result<Relay> {
             }
         }));
     }
+    if let Some(accounts) = hub.accounts.clone() {
+        // Un droit retiré ferme la connexion directe de qui l'avait.
+        tasks.push(tokio::spawn(async move {
+            let mut tick = tokio::time::interval(Duration::from_secs(2));
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                tick.tick().await;
+                let accounts = accounts.clone();
+                let _ = tokio::task::spawn_blocking(move || accounts.check_accesses()).await;
+            }
+        }));
+    }
     tasks.push(tokio::spawn(egress_monitor(hub.clone())));
     let metrics_addr = match cfg.metrics.listen {
         Some(m) => {

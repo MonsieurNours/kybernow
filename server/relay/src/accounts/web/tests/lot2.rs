@@ -284,8 +284,16 @@ fn connecter_une_app_par_la_fenetre_du_systeme() {
     let page = b.get("/compte?lang=fr");
     assert!(html(&page).contains("Appareils connectés") && html(&page).contains("iPad de Léa"));
     let id = w.acc.db().devices_of(account.id).unwrap()[0].id.to_string();
+    // Tant que rien ne change, la Station n'entend rien ; l'appareil déconnecté, elle est prévenue
+    // une fois (docs/connexion-directe.md : la connexion directe se referme).
+    let warned = |link: &FakeLink| link.sent.lock().unwrap().iter().filter(|(to, m)| *to == st && matches!(m, Msg::AccessCheck { account: Some(a) } if *a == claims.account)).count();
+    w.acc.check_accesses();
+    assert_eq!(warned(&link), 0);
     let r = b.post("/compte/appareils/deconnecter?lang=fr", &[("id", &id)]);
     assert!(html(&r).contains("Appareil déconnecté"));
+    w.acc.check_accesses();
+    w.acc.check_accesses();
+    assert_eq!(warned(&link), 1);
     assert_eq!(api(&w, false, "/v1/computers", Some(&token), Value::Null).status, 401);
 }
 

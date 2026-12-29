@@ -182,6 +182,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/stream/foreground", get(stream_foreground))
         .route("/api/stream/preview", get(stream_preview))
         .route("/api/stream/end", post(stream_end))
+        .route("/api/stream/direct", post(crate::direct::open).delete(crate::direct::close))
         // Enregistrement de la session (docs/enregistrement.md) : l'appareil en session.
         .route("/api/stream/recording", post(crate::recording::stream_recording))
         // Enregistrements, depuis Admin : réglages, lancer, fichiers.
@@ -1171,8 +1172,12 @@ async fn pairing(State(s): State<AppState>) -> ApiResult<Json<Value>> {
 async fn stream_info(State(s): State<AppState>, headers: HeaderMap, via: Option<axum::Extension<crate::relay::Via>>) -> ApiResult<Json<Value>> {
     // Un compte KyberNow qui a seulement le droit « Regarder » lit aussi la
     // carte de l'ordinateur (et `share.watch` : cette Station sait regarder).
+    let mut watcher = false;
     let user = match crate::accounts::authorize(&s, &headers, None, Use::Reusable, false) {
-        Some(Ok(g)) if g.claims.rights.has(Right::View) && !g.claims.rights.has(Right::Session) => g.kyber_user(),
+        Some(Ok(g)) if g.claims.rights.has(Right::View) && !g.claims.rights.has(Right::Session) => {
+            watcher = true;
+            g.kyber_user()
+        }
         _ => stream_user(&s, &headers)?,
     };
     // Compte créé pour un appareil par l'appairage par code : les apps
@@ -1221,6 +1226,9 @@ async fn stream_info(State(s): State<AppState>, headers: HeaderMap, via: Option<
         "wake_pass": crate::wake_others::for_info(&s, &headers, via.as_ref().map(|v| &v.0)),
         // Le relais réglé (docs/relais.md, « info ») : absent sans relais.
         "relay": s.relay.info(&s),
+        // Connexion directe hors de chez soi (docs/connexion-directe.md) :
+        // `reason` dit pourquoi elle n'est pas permise.
+        "direct": crate::direct::info(&s, watcher),
         // Prêt de l'ordinateur (docs/pret.md).
         "lend": lend_api::info(&s),
         // HDR (docs/hdr.md) : `reason` dit pourquoi il n'est pas proposé.

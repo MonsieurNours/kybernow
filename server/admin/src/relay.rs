@@ -98,6 +98,10 @@ pub struct RelaySettings {
     /// « Accès hors de chez vous » : coupé au départ.
     #[serde(default)]
     pub remote_access: bool,
+    /// « Connexion directe » (docs/connexion-directe.md) : éteinte au départ,
+    /// l'autre appareil voit l'adresse IP de l'ordinateur.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub direct: bool,
     /// « Admin à distance » (docs/comptes.md, « Admin depuis KyberNow Share ») : coupé au départ ; ne
     /// s'allume que sur le réseau.
     #[serde(default)]
@@ -522,6 +526,30 @@ impl Relay {
         self.grants.lock().unwrap().get(client).is_some_and(|g| g.until > Instant::now())
     }
 
+    /// Ce client peut-il passer en direct : un appareil en session, ou qui joint
+    /// une console ; jamais un invité ni l'ami d'un prêt (docs/connexion-directe.md).
+    pub fn may_go_direct(&self, client: &str) -> bool {
+        let session = {
+            let grants = self.grants.lock().unwrap();
+            grants.get(client).filter(|g| g.until > Instant::now()).map(|g| matches!(g.holder, Holder::Device(_)))
+        };
+        session.unwrap_or_else(|| self.console_authorized(client))
+    }
+
+    /// Ferme le canal direct de ces appareils ; ils restent autorisés par le relais.
+    pub fn close_direct_of(&self, holder: impl Fn(&str) -> bool) {
+        let mut clients: Vec<String> = {
+            let grants = self.grants.lock().unwrap();
+            grants.iter().filter(|(_, g)| matches!(&g.holder, Holder::Device(d) if holder(d))).map(|(c, _)| c.clone()).collect()
+        };
+        clients.extend(self.console_grants.lock().unwrap().iter().filter(|(_, (_, h))| holder(h)).map(|(c, _)| c.clone()));
+        if let Some(agent) = self.agent() {
+            for c in clients {
+                agent.direct_close(&c);
+            }
+        }
+    }
+
     /// L'invité dont ce client du relais tient l'autorisation en ce moment
     /// (preuve qu'il revient, `share::Proof`).
     pub fn granted_guest(&self, client: &str) -> Option<String> {
@@ -551,6 +579,10 @@ impl Relay {
         for client in clients {
             if let Some(agent) = &agent {
                 agent.close_client_flows(&client, false);
+                // Le canal direct, sauf s'il porte encore une partie sur une console.
+                if !self.console_authorized(&client) {
+                    agent.direct_close(&client);
+                }
             }
             for task in tcp.remove(&client).unwrap_or_default() {
                 task.abort();
@@ -625,6 +657,9 @@ impl Relay {
         for client in clients {
             if let Some(agent) = &agent {
                 agent.close_client_flows(&client, true);
+                if !self.authorized(&client) {
+                    agent.direct_close(&client);
+                }
             }
             for task in tcp.remove(&client).unwrap_or_default() {
                 task.abort();
@@ -1006,6 +1041,7 @@ fn start(s: &AppState, router: &Router, relay: RelayAddr) {
         roots: None,
         force_tcp,
         browser_tls: true,
+        net: kybernow_tunnel::direct::SystemNet::shared(),
     });
     let agent = Arc::new(agent);
     tracing::info!("relais : connexion à {relay} (Station {})", agent.id());
@@ -1135,6 +1171,7 @@ async fn serve_incoming(s: AppState, router: Router, mut incoming: mpsc::Receive
             Incoming::ClientGone { client } => tracing::debug!("relais : {client} n'a plus de connexion"),
             Incoming::Attached(a) => crate::accounts::on_attached(&s, *a),
             Incoming::Detached => crate::accounts::on_detached(&s),
+            Incoming::AccessCheck { account } => crate::accounts::access_changed(&s, account.as_deref()),
             Incoming::ScreenCheck { account } => crate::screen::check_now(&s, account.as_deref()),
         }
     }
@@ -1654,6 +1691,9 @@ pub struct RelayBody {
     remote_access: Option<bool>,
     #[serde(default)]
     remote_admin: Option<bool>,
+    /// « Connexion directe » ([`crate::direct`]).
+    #[serde(default)]
+    direct: Option<bool>,
 }
 
 pub async fn get_relay(State(s): State<AppState>, via: Option<axum::Extension<Via>>) -> Json<Value> {
@@ -1680,6 +1720,9 @@ pub async fn put_relay(State(s): State<AppState>, via: Option<axum::Extension<Vi
         }
         if let Some(on) = body.remote_access {
             settings.relay.remote_access = on;
+        }
+        if let Some(on) = body.direct {
+            settings.relay.direct = on;
         }
         if let Some(on) = body.remote_admin {
             // Rallumé sur place : l'accord de l'hôte lève la suspension et la marque de bout en bout
@@ -1719,6 +1762,9 @@ pub async fn put_relay(State(s): State<AppState>, via: Option<axum::Extension<Vi
         if !after.remote_access {
             s.relay.revoke_devices();
         }
+    }
+    if before.direct != after.direct {
+        crate::direct::applied(&s, after.direct);
     }
     s.relay.wake();
     let mut status = s.relay.status(&s);
@@ -2144,7 +2190,7 @@ mod tests {
         s.settings.lock().unwrap().relay.remote_access = true;
         s.relay.grant_device(&Via { kind: StreamKind::AdminTls, client: "appareil".into() }, "mac-1");
         s.relay.grant_guest(&Via { kind: StreamKind::AdminTls, client: "invite".into() }, "g1");
-        let res = put_relay(State(s.clone()), None, Json(RelayBody { server: None, remote_access: Some(false), remote_admin: None })).await;
+        let res = put_relay(State(s.clone()), None, Json(RelayBody { server: None, remote_access: Some(false), remote_admin: None, direct: None })).await;
         assert_eq!(res.status(), StatusCode::OK);
         assert!(!s.relay.authorized("appareil"), "l'appareil joint encore Kyber par le relais");
         assert!(s.relay.authorized("invite"));
@@ -2264,14 +2310,14 @@ mod tests {
         assert_eq!(remote_admin_for(&s, StreamKind::BrowserTls).unwrap_err().0, "remote_admin_suspended");
         assert_eq!(s.relay.status(&s)["remote_tls"]["foreign"], true);
         // Rallumé sur place : suspension et marque levées.
-        let _ = put_relay(State(s.clone()), None, Json(RelayBody { server: None, remote_access: None, remote_admin: Some(false) })).await;
-        let _ = put_relay(State(s.clone()), None, Json(RelayBody { server: None, remote_access: None, remote_admin: Some(true) })).await;
+        let _ = put_relay(State(s.clone()), None, Json(RelayBody { server: None, remote_access: None, remote_admin: Some(false), direct: None })).await;
+        let _ = put_relay(State(s.clone()), None, Json(RelayBody { server: None, remote_access: None, remote_admin: Some(true), direct: None })).await;
         let relay = s.settings.lock().unwrap().relay.clone();
         assert_eq!((relay.e2e, relay.e2e_suspended), (None, None));
         assert!(remote_admin_for(&s, StreamKind::AdminHttp).is_ok());
         // Un autre relais efface la marque.
         s.settings.lock().unwrap().relay.e2e = Some(DEFAULT_SERVER.into());
-        let _ = put_relay(State(s.clone()), None, Json(RelayBody { server: Some("relais.exemple.org".into()), remote_access: None, remote_admin: None })).await;
+        let _ = put_relay(State(s.clone()), None, Json(RelayBody { server: Some("relais.exemple.org".into()), remote_access: None, remote_admin: None, direct: None })).await;
         assert_eq!(s.settings.lock().unwrap().relay.e2e, None);
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -2382,7 +2428,7 @@ mod tests {
         assert_eq!(console_route(&s, "app", &ConsoleTarget::new("C0151B2DAE08", 997), true).map(|r| r.1.port()), Ok(997));
         assert_eq!(console_route(&s, "autre", &takion, false), Err(ConsoleRefusal::NotAuthorized), "un autre client du relais");
         // « Accès hors de chez vous » coupé : l'autorisation tombe tout de suite.
-        let res = put_relay(State(s.clone()), None, Json(RelayBody { server: None, remote_access: Some(false), remote_admin: None })).await;
+        let res = put_relay(State(s.clone()), None, Json(RelayBody { server: None, remote_access: Some(false), remote_admin: None, direct: None })).await;
         assert_eq!(res.status(), StatusCode::OK);
         assert!(!s.relay.console_authorized("app"));
         s.settings.lock().unwrap().relay.remote_access = true;
