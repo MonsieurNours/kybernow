@@ -2,7 +2,7 @@
 
 English · [Français](connexion-directe.md)
 
-**Written: the relay, the Station and the tunnel (`server/relay/tunnel/src/direct`), tested on a simulated network.** Next come the core of the apps and the VM bench, then the settings and the display: until then nothing shows and no app uses it.
+**Written**: the relay, the Station and the tunnel (`server/relay/tunnel/src/direct`), the core (`apps/core/src/direct.rs`), Admin, and Link for Mac. The other apps have their bridges (`on_direct`, `on_direct_notice`, `set_direct`) and do not ask for it yet: they stay on the relay.
 
 Away from the computer's network, the picture goes through the relay today ([relais.en.md](relais.en.md)). The direct connection sends it from one device to the other when their networks allow it. The relay stays there, ready to take over.
 

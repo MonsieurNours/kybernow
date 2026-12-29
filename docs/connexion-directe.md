@@ -2,7 +2,7 @@
 
 [English](connexion-directe.en.md) · Français
 
-**Écrit : le relais, la Station et le tunnel (`server/relay/tunnel/src/direct`), essayés sur un réseau simulé.** Viennent ensuite le cœur des apps et le banc de la VM, puis les réglages et l'affichage : d'ici là, rien ne se voit et aucune app ne s'en sert.
+**Écrit** : le relais, la Station et le tunnel (`server/relay/tunnel/src/direct`), le cœur (`apps/core/src/direct.rs`), Admin, et Link pour Mac. Les autres apps ont leurs ponts (`on_direct`, `on_direct_notice`, `set_direct`) et ne la demandent pas encore : elles restent au relais.
 
 Hors du réseau de l'ordinateur, l'image passe aujourd'hui par le relais ([relais.md](relais.md)). La connexion directe la fait passer d'un appareil à l'autre quand leurs réseaux le permettent. Le relais reste là, prêt à reprendre.
 
