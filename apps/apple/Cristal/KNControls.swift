@@ -98,7 +98,14 @@ extension EnvironmentValues { var knButtonWraps: Bool { get { self[KNButtonWraps
     static let shared = KNTouchSpots()
     /// Seulement pendant l'essai.
     var on = false
-    var spots: [UUID: (name: String, main: Bool, frame: CGRect)] = [:]
+    struct Spot: Equatable {
+        let name: String, main: Bool, frame: CGRect
+        /// Ce que montre la page qui défile et le contient ; nil : il ne défile pas.
+        let seen: CGRect?
+        /// Dans une rangée qui glisse de côté.
+        let slides: Bool
+    }
+    var spots: [UUID: Spot] = [:]
 }
 private struct KNTouchSpot: ViewModifier {
     let name: String
@@ -110,15 +117,17 @@ private struct KNTouchSpot: ViewModifier {
             content.background {
                 GeometryReader { g in
                     let f = g.frame(in: .global)
+                    let spot = KNTouchSpots.Spot(name: name, main: main, frame: f, seen: g.bounds(of: .scrollView(axis: .vertical)).map { $0.offsetBy(dx: f.minX, dy: f.minY) },
+                                                 slides: g.bounds(of: .scrollView(axis: .horizontal)) != nil)
                     Color.clear
-                        .onChange(of: f, initial: true) { _, f in put(front ? f : nil) }
-                        .onChange(of: front) { _, on in put(on ? f : nil) }
+                        .onChange(of: spot, initial: true) { _, s in put(front ? s : nil) }
+                        .onChange(of: front) { _, on in put(on ? spot : nil) }
                 }
             }
             .onDisappear { put(nil) }
         } else { content }
     }
-    private func put(_ f: CGRect?) { KNTouchSpots.shared.spots[id] = f.map { (name, main, $0) } }
+    private func put(_ s: KNTouchSpots.Spot?) { KNTouchSpots.shared.spots[id] = s }
 }
 #endif
 
@@ -332,17 +341,17 @@ struct KNChoice<ID: Hashable>: View {
     var strikes = false
     /// Au téléphone : toute la largeur, sur deux lignes s'il le faut.
     var narrow = false
-    /// Trop large, il passe sur deux rangées.
-    var wraps = false
     let choose: (ID) -> Void
     @Namespace private var space
     @FocusState private var focused: ID?
+    /// Au téléphone, trop large, il passe sur deux rangées.
+    @Environment(\.knButtonWraps) private var flows
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     var body: some View {
-        KNShareRow(wraps: wraps, shrinks: narrow) {
+        KNShareRow(wraps: flows && !narrow, shrinks: narrow, least: flows ? 40 : 0) {
             ForEach(options) { o in
                 Item(title: o.title, on: o.id == selection, padding: padding, struck: strikes && !o.enabled, narrow: narrow) { choose(o.id) }
                     .background {

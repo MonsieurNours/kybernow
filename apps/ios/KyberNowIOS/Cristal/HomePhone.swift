@@ -23,9 +23,9 @@ struct HomePhone: View {
         if let hero = board.hero.map(board.phone) {
             let zone = PhoneZone(hero: hero, shelf: board.shelf, loin: loin(hero), banner: hero.banner != nil || invite != nil)
             GeometryReader { geo in
-                let low = max(24 * u, layout.insets.bottom - 10 * u), foot = buttons + 11 * u + low
-                // La page ne tient pas : elle défile, et ses boutons restent à l'écran, entiers.
-                let over = buttons > 1 && tall + (pinned ? foot - 8 * u : 0) > geo.size.height + 1
+                let low = max(24 * u, layout.insets.bottom - 10 * u), foot = buttons + 2 * u + low
+                // La page ne tient pas : elle défile avec le profil, et ses boutons restent à l'écran, entiers.
+                let over = buttons > 1 && tall + (pinned ? foot : 0) > geo.size.height + 1
                 VStack(spacing: 11 * u) {
                 ScrollView(.vertical) {
                     PhoneStack(viewport: geo.size.height, u: u, zone: zone, top: layout.origin.y + 48 * u, bottom: low, pinned: pinned ? buttons : nil) {
@@ -37,7 +37,9 @@ struct HomePhone: View {
                         if let host = board.host, let shelf = board.shelf, !hero.isSilent {
                             PhoneTitles(host: host, shelf: shelf, titles: titles, off: board.off, app: app).layoutValue(key: PhonePart.self, value: .titles)
                         }
-                        if !pinned { actions(hero).layoutValue(key: PhonePart.self, value: .actions) }
+                        if !pinned { actions(hero).layoutValue(key: PhonePart.self, value: .actions) } else if hero.profile != nil || hero.players.count > 1 {
+                            PhoneActions(hero: hero, buttons: false).layoutValue(key: PhonePart.self, value: .actions)
+                        }
                         PhoneBar(app: app).layoutValue(key: PhonePart.self, value: .bar)
                     }
                     .frame(width: layout.width)
@@ -55,7 +57,7 @@ struct HomePhone: View {
     }
 
     private func actions(_ hero: HomeHero) -> some View {
-        PhoneActions(hero: hero).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttons = $0 }
+        PhoneActions(hero: hero, choices: !pinned).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttons = $0 }
     }
 
     /// Sous l'état : le chemin de la connexion, ou ce que dit l'ordinateur éteint.
@@ -158,7 +160,8 @@ private struct PhoneStack: Layout {
         func height(_ p: PhonePart, _ w: CGFloat) -> CGFloat { at[p].map { s[$0].sizeThatFits(ProposedViewSize(width: w, height: nil)).height } ?? 0 }
         let side = 20 * u, inner = width - 2 * side
         let text = height(.text, inner), banner = height(.banner, inner), titles = height(.titles, width)
-        let actions = pinned ?? height(.actions, inner), bar = height(.bar, width - 20 * u)
+        let choices = height(.actions, inner), part = pinned == nil || at[.actions] == nil ? 0 : choices + 11 * u
+        let actions = pinned.map { $0 + (part > 0 ? choices + 10 * u : 0) } ?? choices, bar = height(.bar, width - 20 * u)
 
         /// La page pour une zone de cette hauteur : le bas de ce qui suit le bloc.
         func body(_ z: CGFloat) -> (text: CGFloat, banner: CGFloat, titles: CGFloat, end: CGFloat) {
@@ -175,7 +178,7 @@ private struct PhoneStack: Layout {
         var z = zone.height * u
         let over = body(z).end + gap + foot - viewport
         if over > 0 { z = max(z - over, min(z, 118 * u)) }
-        let y = body(z), total = pinned == nil ? max(viewport, y.end + gap + foot) : y.end + gap + bar + 8 * u, end = pinned == nil ? bottom : 8 * u
+        let y = body(z), total = pinned == nil ? max(viewport, y.end + gap + foot) : y.end + gap + part + bar + 8 * u, end = pinned == nil ? bottom : 8 * u
 
         var p = Plan(height: total)
         func put(_ part: PhonePart, _ r: CGRect) { if let i = at[part] { p.frames[i] = r } }
@@ -186,7 +189,7 @@ private struct PhoneStack: Layout {
         put(.banner, CGRect(x: side, y: y.banner, width: inner, height: banner))
         put(.titles, CGRect(x: 0, y: y.titles, width: width, height: titles))
         put(.bar, CGRect(x: 10 * u, y: total - end - bar, width: width - 20 * u, height: bar))
-        put(.actions, CGRect(x: side, y: total - bottom - bar - 11 * u - actions, width: inner, height: actions))
+        put(.actions, CGRect(x: side, y: total - end - bar - 11 * u - choices, width: inner, height: choices))
         return p
     }
 
@@ -561,21 +564,24 @@ private struct AccountBanner: View {
 
 struct PhoneActions: View {
     let hero: HomeHero
+    /// Le profil et les boutons se séparent quand la page défile.
+    var choices = true
+    var buttons = true
     @Environment(\.knUnit) private var u
 
     var body: some View {
         VStack(spacing: 10 * u) {
-            if let p = hero.profile { ProfileChooser(profile: p) }
-            if hero.players.count > 1 {
+            if choices, let p = hero.profile { ProfileChooser(profile: p) }
+            if choices, hero.players.count > 1 {
                 KNChoice(label: PSText.legacyAccount, options: hero.players.map { .init(id: $0.id, title: $0.name) }, selection: hero.players.first(where: \.chosen)?.id) { id in
                     hero.players.first { $0.id == id }?.choose()
                 }
             }
             // Côte à côte tant que chacun tient sur sa ligne.
-            ViewThatFits(in: .horizontal) {
+            if buttons { ViewThatFits(in: .horizontal) {
                 KNShareRow(spacing: 8 * u) { ForEach(hero.actions) { button($0) } }
                 VStack(spacing: 8 * u) { ForEach(hero.actions) { button($0) } }
-            }
+            } }
         }
     }
 
@@ -591,7 +597,7 @@ struct PhoneActions: View {
 struct ProfileChooser: View {
     let profile: HomeHero.ProfileChoice
     var body: some View {
-        KNChoice(label: Ecran.link("home.profileLabel"), options: Profile.allCases.map { .init(id: $0, title: $0.label) }, selection: profile.selection, wraps: true, choose: profile.choose)
+        KNChoice(label: Ecran.link("home.profileLabel"), options: Profile.allCases.map { .init(id: $0, title: $0.label) }, selection: profile.selection, choose: profile.choose)
     }
 }
 

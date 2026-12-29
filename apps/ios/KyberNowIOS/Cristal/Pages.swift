@@ -42,13 +42,13 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
         return r
     }
     /// Au téléphone, une page un peu trop longue descend vers le trait d'accueil avant que le bloc rapetisse.
-    private var spare: CGFloat { layout.isPhone && keyboard == .infinity ? 20 * u : 0 }
+    private var spare: CGFloat { layout.isPhone && keyboard == .infinity ? min(20 * u, max(layout.insets.bottom, 16 * u) - 8 * u) : 0 }
     /// En très grand texte, une page longue prend aussi la place du bloc.
     private var away: Bool { room == .alone || layout.isPhone && layout.large && needed > layout.journey(small: true).height }
     private var small: Bool { room == .small || room == .full && needed > frame(small: false).height + spare + 1 }
 
     var body: some View {
-        let full = frame(small: small), r = CGRect(origin: full.origin, size: CGSize(width: full.width, height: max(full.height, min(needed, full.height + spare))))
+        let full = frame(small: small), r = CGRect(origin: full.origin, size: CGSize(width: full.width, height: needed <= full.height + spare ? max(full.height, needed) : full.height))
         ZStack(alignment: .topLeading) {
             let over = needed > r.height + 1
             // Les boutons restent à l'écran, entiers : c'est le texte qui défile. Le clavier sorti, le champ passe avant.

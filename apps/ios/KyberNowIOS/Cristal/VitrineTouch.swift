@@ -39,28 +39,17 @@ enum TouchVitrine {
     private static func unreachable(_ app: AppModel) -> [String] {
         guard let w = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return [] }
         let screen = CGRect(origin: .zero, size: size ?? w.bounds.size)
-        var scrolls: [(seen: CGRect, all: CGRect)] = []
-        func walk(_ v: UIView) {
-            if let s = v as? UIScrollView, !s.isHidden, s.bounds.width > 40 {
-                scrolls.append((s.convert(s.bounds, to: w).intersection(screen), s.convert(CGRect(origin: .zero, size: s.contentSize), to: w)))
-            }
-            v.subviews.forEach(walk)
-        }
-        walk(w)
         var out: [String] = [], seen: [(String, CGRect)] = []
-        for (name, main, f) in KNTouchSpots.shared.spots.values.sorted(by: { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }) where f.width > 0.5 && !name.isEmpty {
-            func line(_ why: String) { out.append("bouton\t\(why)\t\(name)\t\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width))x\(Int(f.height))") }
-            let own = scrolls.filter { $0.all.insetBy(dx: -1, dy: -1).contains(f) }.min { $0.all.height < $1.all.height }
-            if let own, own.seen.height >= min(44, f.height) {
-                // Il défile jusque dans la partie vue ; une rangée de titres se fait aussi glisser de côté.
-                if own.all.width <= own.seen.width + 1, f.minX < screen.minX - 1 || f.maxX > screen.maxX + 1 { line("sort") }
-                let now = f.intersection(own.seen)
-                if main || name == Ecran.link("connection.cancel"), now.isNull || now.height < f.height - 1 { line("caché") }
-                if !now.isNull, now.height > 4 { seen.append((name, now)) }
-            } else {
-                if !screen.insetBy(dx: -1, dy: -1).contains(f) { line("sort") }
-                seen.append((name, f))
-            }
+        for spot in KNTouchSpots.shared.spots.values.sorted(by: { ($0.frame.minY, $0.frame.minX) < ($1.frame.minY, $1.frame.minX) }) where spot.frame.width > 0.5 && !spot.name.isEmpty {
+            let f = spot.frame
+            func line(_ why: String) { out.append("bouton\t\(why)\t\(spot.name)\t\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width))x\(Int(f.height))") }
+            let view = (spot.seen ?? screen).intersection(screen), now = f.intersection(view)
+            // Une rangée de titres se fait glisser de côté ; le reste tient en largeur.
+            if !spot.slides, f.minX < screen.minX - 1 || f.maxX > screen.maxX + 1 { line("sort") }
+            else if spot.seen == nil, f.minY < -1 || f.maxY > screen.maxY + 1 { line("sort") }
+            else if spot.main || spot.name == Ecran.link("connection.cancel"), now.isNull || now.height < f.height - 1 { line("caché") }
+            else if view.height < min(44, f.height) { line("sort") }
+            if !now.isNull, now.height > 4 { seen.append((spot.name, now)) }
             if f.height < 40 || f.width < 40 { line("petit") }
         }
         for i in seen.indices { for j in seen.indices where j > i {

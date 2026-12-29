@@ -1,5 +1,5 @@
 // Montre chaque écran l'un après l'autre et lit ce que la vitrine en dit.
-import {existsSync, readFileSync, writeFileSync} from 'node:fs'
+import {existsSync, readFileSync, renameSync, writeFileSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 const [T, sim, cas, photos] = process.argv.slice(2)
 const tel = (p, l) => l.split(' ').map(x => `${p}.${x}`)
@@ -11,6 +11,7 @@ const ECRANS = (process.env.ECRANS || [
 ].join(' ')).split(' ')
 // Un nom d'ordinateur peut finir par « … ».
 const NOMS = /^(Invité sur |Guest on )?(PC du bureau|Office PC|Desk PC|Study PC|Mac Studio|PC du salon|Living room PC|PC de montage|Editing PC)$/
+const ecris = s => { writeFileSync(`${T}/suite.tmp`, s); renameSync(`${T}/suite.tmp`, `${T}/suite.json`) }
 const attends = ms => new Promise(r => setTimeout(r, ms))
 let bad = 0, vus = 0, boutons = 0
 const absents = []
@@ -19,7 +20,7 @@ for (const [i, ecran] of ECRANS.entries()) {
   // Un vrai défaut se retrouve deux fois ; une mesure peut tomber pendant un changement de place.
   for (let essai = 0; essai < 2; essai++) {
     const pret = `${T}/pret-${i}-${essai}`
-    writeFileSync(`${T}/suite.json`, JSON.stringify({ecran, pret, instant: 100000 + essai}))
+    ecris(JSON.stringify({ecran, theme: 'sombre', pret, instant: 100000 + essai}))
     const fin = Date.now() + 15000
     while (!existsSync(pret) && !existsSync(pret + '.inconnu') && Date.now() < fin) await attends(30)
     if (existsSync(pret + '.inconnu')) { absents.push(ecran); lignes = []; break }
@@ -33,7 +34,8 @@ for (const [i, ecran] of ECRANS.entries()) {
     if (!ici.length) { lignes = []; break }
   }
   for (const l of lignes) { console.log(`ÉCHEC : ${ecran} [${cas}] : ${l}`); bad++ }
-  if (photos) execFileSync('xcrun', ['simctl', 'io', sim, 'screenshot', '--type=png', `${photos}/${cas.replaceAll(' ', '_')}_${ecran}.png`], {stdio: 'ignore'})
+  // En photo : ce qui a un défaut, et trois tailles à regarder.
+  if (photos && (lignes.length || / fr (large|accessibility-large|accessibility-extra-extra-extra-large)$/.test(cas))) execFileSync('xcrun', ['simctl', 'io', sim, 'screenshot', '--type=png', `${photos}/${cas.replaceAll(' ', '_')}_${ecran}.png`], {stdio: 'ignore'})
 }
 console.log(`${cas} : ${vus} écrans, ${boutons} boutons, ${bad} défaut(s)${absents.length ? ', absents : ' + absents.join(' ') : ''}`)
 if (!vus || !boutons) { console.log('ÉCHEC : rien de mesuré'); bad++ }
