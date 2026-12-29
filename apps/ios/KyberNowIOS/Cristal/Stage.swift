@@ -255,6 +255,7 @@ struct TouchPages: View {
         default:
             Group {
                 if board.empty { TouchEmpty(app: app, accounts: app.accounts, found: found.newcomers(app.store).first, layout: layout, stage: stage) }
+                else if let facts = board.lent { HomeLent(facts: facts, board: board, app: app, layout: layout, stage: stage) }
                 else if layout.isPhone { HomePhone(board: board, app: app, titles: app.titles, layout: layout, stage: stage) }
                 else if layout.form == .lying { HomeLying(board: board, app: app, titles: app.titles, layout: layout, stage: stage) }
                 else { HomeTablet(board: board, app: app, titles: app.titles, layout: layout, stage: stage) }
@@ -285,6 +286,7 @@ struct TouchPages: View {
             return s
         }
         guard var s = board.hero?.scene else { return BlockScene(alive: false, dark: dark) }
+        if board.lent?.dark == true { s.alive = false }
         switch app.homePage {
         case .password, .reinstalled: (s.alive, s.faded) = (true, true)
         default: break

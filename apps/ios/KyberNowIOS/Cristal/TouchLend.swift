@@ -5,19 +5,60 @@
 import KyberKit
 import SwiftUI
 
-/// Un moment du prêt : au téléphone, centré sous le bloc ; ailleurs, à côté.
+/// Un moment du prêt, dans la session de l'ami.
 struct TouchLendPage: View {
     let facts: LendFacts
     let layout: TouchLayout
     let stage: StageDirector
     @State private var id = UUID()
+
+    var body: some View {
+        TouchLendColumn(facts: facts, layout: layout, frame: layout.lend)
+            .onChange(of: layout, initial: true) { _, l in stage.pagePlace(l.block(.lend), owner: id) }
+            .onDisappear { stage.pagePlace(nil, owner: id) }
+    }
+}
+
+/// L'accueil d'un ordinateur prêté : sa page, et de quoi passer aux autres.
+struct HomeLent: View {
+    let facts: LendFacts
+    let board: HomeBoard
+    let app: AppModel
+    let layout: TouchLayout
+    let stage: StageDirector
+    @Environment(\.knUnit) private var u
+
+    var body: some View {
+        let r = layout.lend, bar = layout.isPhone ? (55 + 11) * u + max(24 * u, layout.insets.bottom - 10 * u) : layout.form == .lying ? 0 : 110 * u
+        let frame = CGRect(x: r.minX, y: r.minY, width: r.width, height: max(0, min(r.maxY, layout.size.height - bar) - r.minY))
+        ZStack(alignment: .topLeading) {
+            if layout.isPhone {
+                PhoneSwipe(board: board, app: app, stage: stage, top: layout.origin.y + 88 * u, height: 288 * u)
+                PhoneTop(app: app, accounts: app.accounts).padding(.horizontal, 12 * u).frame(width: layout.width).frame(maxWidth: .infinity).padding(.top, layout.origin.y + 48 * u)
+                PhoneBar(app: app).padding(.horizontal, 10 * u).frame(width: layout.width).padding(.bottom, max(24 * u, layout.insets.bottom - 10 * u))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            } else {
+                if layout.form == .lying { LyingSwipe(board: board, app: app, place: layout.block(.lend)) }
+                TabletFrame(board: board, app: app, layout: layout)
+            }
+            TouchLendColumn(facts: facts, layout: layout, frame: frame)
+        }
+        .onChange(of: layout, initial: true) { _, l in stage.homePlace(l.block(.lend)) }
+    }
+}
+
+/// Au téléphone, centré sous le bloc ; ailleurs, à côté.
+struct TouchLendColumn: View {
+    let facts: LendFacts
+    let layout: TouchLayout
+    let frame: CGRect
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
     private var center: Bool { layout.centered }
 
     var body: some View {
-        let r = layout.lend
+        let r = frame
         ScrollView(.vertical) {
             Group {
                 if let c = facts.clock { TimelineView(.periodic(from: .now, by: 1)) { column(c, $0.date) } } else { column(nil, .now) }
@@ -29,8 +70,6 @@ struct TouchLendPage: View {
         .frame(width: r.width, height: r.height)
         .offset(x: r.minX, y: r.minY)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onChange(of: layout, initial: true) { _, l in stage.pagePlace(l.block(.home(titles: false)), owner: id) }
-        .onDisappear { stage.pagePlace(nil, owner: id) }
     }
 
     private func words(_ s: String, _ c: LendClock?, _ now: Date) -> String {

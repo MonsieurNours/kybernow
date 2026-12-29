@@ -29,6 +29,8 @@ final class AppModel: ObservableObject {
     /// « Prêter {ordinateur} », depuis l'accueil ou les réglages.
     @Published var lending: Host? { didSet { if let h = lending, h.id != oldValue?.id { prepareLend(h) } } }
     @Published var lendModel: LendHostModel?
+    /// Un prêt vient de finir : « L'ordinateur est de nouveau à vous », lu une fois.
+    @Published var lendBack: UUID?
     @Published var lendApps: [LendAllowed.App] = []
     #if DEBUG
     var demoLendError: String?
@@ -159,6 +161,19 @@ final class AppModel: ObservableObject {
         accounts.onNotice = { [weak self] in self?.show($0) }
         welcome.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         welcome.onNotice = { [weak self] in self?.show($0) }
+        store.onLendBack = { [weak self] id in
+            guard let self, session?.host.id != id else { return }
+            lendBack = id
+            // Lu : une minute avec l'app sous les yeux, puis l'accueil ordinaire.
+            Task { @MainActor [weak self] in
+                var seen = 0
+                while seen < 60, self?.lendBack == id {
+                    try? await Task.sleep(for: .seconds(1))
+                    if UIApplication.shared.applicationState == .active { seen += 1 }
+                }
+                if self?.lendBack == id { self?.lendBack = nil }
+            }
+        }
         defer { Self.shared = self }
         #if DEBUG
         // La vitrine ne parle ni n'écoute le réseau : aucun vrai ordinateur sur une photographie.

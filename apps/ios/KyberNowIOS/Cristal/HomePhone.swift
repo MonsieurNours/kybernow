@@ -100,6 +100,10 @@ struct PhoneZone: Equatable {
         }
     }
 
+    private init(lent: Void) { (height, center, side, neighbour, dots, text, titles) = (288, 148, 228, 98, 283, 304, 0) }
+    /// Un ordinateur prêté.
+    static let lent = PhoneZone(lent: ())
+
     /// Le bloc quand la zone mesure `h` : il rapetisse avec elle.
     func block(in r: CGRect, u: CGFloat) -> CrystalBlock.Place {
         let k = min(1, r.height / (height * u))
@@ -261,6 +265,22 @@ private struct Dots: View {
         .frame(maxWidth: .infinity)
         .animation(reduce ? nil : .easeOut(duration: 0.2), value: index)
         .accessibilityHidden(true)
+    }
+}
+
+/// La page d'un ordinateur prêté : le même geste, le bloc à sa place.
+struct PhoneSwipe: View {
+    let board: HomeBoard
+    let app: AppModel
+    let stage: StageDirector
+    let top, height: CGFloat
+    @Environment(\.knUnit) private var u
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            SwipeZone(board: board, app: app, zone: .lent, stage: stage).frame(height: height)
+            if board.items.count > 1 { Dots(count: board.items.count, index: board.index).padding(.top, height - 5 * u) }
+        }
+        .padding(.top, top)
     }
 }
 

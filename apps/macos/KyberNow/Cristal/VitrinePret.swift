@@ -33,9 +33,8 @@ enum VitrinePret {
         }
     }
 
-    #if os(macOS)
-    /// nil : l'accueil, posé.
-    static func scene(_ id: String, _ app: AppModel, _ d: VitrineData) -> VitrineScene? {
+    /// L'accueil, posé, chez l'hôte puis chez l'ami ; faux : ce n'en est pas un.
+    static func home(_ id: String, _ app: AppModel, _ d: VitrineData) -> Bool {
         let store = app.store, main = d.id("main"), at = Date().addingTimeInterval(117.6)
         Available.searching = false
         app.titles.forget()
@@ -67,17 +66,9 @@ enum VitrinePret {
             case "hors": store.setDemoStatus(HostStatus(online: false, info: nil), for: main)
             default: break
             }
-            return nil
+            return true
         }
-        if id.hasPrefix("pret.hote.session.") {
-            let slot = id.hasSuffix("creneau")
-            let q = LendRequest(id: "sam", name: "Sam", app: "mac", viaRelay: true, since: Date().addingTimeInterval(slot ? -2.4 : -0.4), slot: slot)
-            return VitrineScene(view: AnyView(VitrineSession(picture: d.image("jeu.webp"), corner: AnyView(LendAskCard(request: q) { _ in }.padding(24)))))
-        }
-        if id == "pret.ami.ordi.preavis" {
-            return VitrineScene(view: AnyView(VitrineSession(picture: d.game("cap"), corner: AnyView(LendLeaving(notice: LendNotice(reason: .takenBack, at: at), host: "Camille")))))
-        }
-        guard id.hasPrefix("pret.ami.ordi.") else { return nil }
+        guard id.hasPrefix("pret.ami.ordi.") else { return false }
         let what = String(id.dropFirst("pret.ami.ordi.".count)), h = "Camille", computer = LendText.computerOf(h)
         only(["main"])
         // Son propre ordinateur, « PC de Sam » ; et une image de celui de Camille,
@@ -106,16 +97,40 @@ enum VitrinePret {
         case "lien": app.journey.lent = LendInvite(json: #"{"host":"192.168.1.24","port":9443,"login":"sam","name":"Camille"}"#)
         case "compte": app.journey.lentAccount = true
         case "invitation": app.journey.demoInvite(d.name("main"))
-        case _ where page(what, nil) != nil: return page(what, d.game("cap")).map { VitrineScenes.lendStage($0, d) }
-        default: return nil
+        default: return false
+        }
+        return true
+    }
+
+    #if os(macOS)
+    /// nil : l'accueil, posé.
+    static func scene(_ id: String, _ app: AppModel, _ d: VitrineData) -> VitrineScene? {
+        if id.hasPrefix("pret.ami.ordi."), let p = page(String(id.dropFirst("pret.ami.ordi.".count)), d.game("cap")) { return VitrineScenes.lendStage(p, d) }
+        if home(id, app, d) { return nil }
+        let at = Date().addingTimeInterval(117.6)
+        if id.hasPrefix("pret.hote.session.") {
+            let slot = id.hasSuffix("creneau")
+            let q = LendRequest(id: "sam", name: "Sam", app: "mac", viaRelay: true, since: Date().addingTimeInterval(slot ? -2.4 : -0.4), slot: slot)
+            return VitrineScene(view: AnyView(VitrineSession(picture: d.image("jeu.webp"), corner: AnyView(LendAskCard(request: q) { _ in }.padding(24)))))
+        }
+        if id == "pret.ami.ordi.preavis" {
+            return VitrineScene(view: AnyView(VitrineSession(picture: d.game("cap"), corner: AnyView(LendLeaving(notice: LendNotice(reason: .takenBack, at: at), host: "Camille")))))
         }
         return nil
     }
+    #endif
 
     private static var saturday: LendPeriod {
         let c = Calendar.current, day = c.nextDate(after: .now, matching: DateComponents(weekday: 7), matchingPolicy: .nextTime) ?? .now
         return LendPeriod(start: c.date(bySettingHour: 14, minute: 0, second: 0, of: day)!, end: c.date(bySettingHour: 18, minute: 0, second: 0, of: day)!)
     }
-    #endif
+}
+
+extension AppModel {
+    /// Les apps permises de la fenêtre « Prêter ».
+    func demoLendApps(_ d: VitrineData) {
+        let all = d.gameTitles("main")
+        lendApps = [.init(id: "steam", name: "Steam", cover: nil, steam: true)] + ["cap", "quin", "col", "cita", "potager"].compactMap { k in all.first { $0.id == k }.map { .init(id: k, name: $0.name, cover: $0.cover) } }
+    }
 }
 #endif

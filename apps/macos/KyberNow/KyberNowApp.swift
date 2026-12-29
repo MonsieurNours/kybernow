@@ -251,10 +251,6 @@ final class AppModel: ObservableObject {
     #if DEBUG
     /// Vitrine : le refus écrit dans la fenêtre.
     var demoLendError: String?
-    func demoLendApps(_ d: VitrineData) {
-        let all = d.gameTitles("main")
-        lendApps = [.init(id: "steam", name: "Steam", cover: nil, steam: true)] + ["cap", "quin", "col", "cita", "potager"].compactMap { k in all.first { $0.id == k }.map { .init(id: k, name: $0.name, cover: $0.cover) } }
-    }
     #endif
 
     // MARK: Prêter l'ordinateur (l'hôte)

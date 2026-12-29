@@ -22,6 +22,8 @@ struct TouchLayout: Equatable {
         case journey
         /// Le même quand le texte est long : le bloc plus petit.
         case small
+        /// Un ordinateur prêté.
+        case lend
     }
 
     let size: CGSize
@@ -78,15 +80,16 @@ struct TouchLayout: Equatable {
         case (.phone, .home(false)): (195, 232, 248)
         case (.phone, .journey): (195, 214, 206)
         case (.phone, .small): (195, 134, 104)
+        case (.phone, .lend): (195, 236, 228)
         case (.lying, .home(true)): (146, 132, 168)
-        case (.lying, .home(false)), (.lying, .journey): (166, 196, 214)
+        case (.lying, .home(false)), (.lying, .journey), (.lying, .lend): (166, 196, 214)
         case (.lying, .small): (120, 196, 140)
         case (.tablet, .home(true)): (220, 236, 300)
-        case (.tablet, .home(false)): (273, 308, 396)
+        case (.tablet, .home(false)), (.tablet, .lend): (273, 308, 396)
         case (.tablet, .journey): (276, 404, 360)
         case (.tablet, .small): (214, 404, 280)
         case (.tabletUp, .home(true)): (410, 262, 330)
-        case (.tabletUp, .home(false)): (410, 330, 400)
+        case (.tabletUp, .home(false)), (.tabletUp, .lend): (410, 330, 400)
         case (.tabletUp, .journey): (410, 330, 380)
         case (.tabletUp, .small): (410, 210, 220)
         }

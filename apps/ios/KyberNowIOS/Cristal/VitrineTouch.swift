@@ -236,8 +236,19 @@ enum TouchVitrine {
         case "ajouter.p2": app.homePage = .reinstalled(d.id("main"))
         case "ajouter.a4": app.journey.pose(.scan)
         case _ where id.hasPrefix("pret.ami.tel."):
-            guard let page = VitrinePret.page(String(id.dropFirst("pret.ami.tel.".count)), d.game("cap")) else { return nil }
-            return session(page)
+            let what = String(id.dropFirst("pret.ami.tel.".count))
+            if let page = VitrinePret.page(what, d.game("cap")) { return session(page) }
+            // Le préavis, sur l'image du jeu. Le lanceur et l'écran couvert sont à la Station.
+            if what == "preavis" {
+                app.vitrineSession = TouchVitrineSession(picture: d.game("cap"), handle: false, notice: AnyView(LendLeaving(notice: LendNotice(reason: .takenBack, at: Date().addingTimeInterval(117.6)), host: "Camille")))
+                app.stage.demo(home: false)
+                return 500
+            }
+            guard VitrinePret.home("pret.ami.ordi." + what, app, d) else { return nil }
+            app.launched = true
+        case _ where id.hasPrefix("pret.hote.tel."):
+            guard VitrinePret.home(id.replacingOccurrences(of: ".tel.", with: ".app."), app, d) else { return nil }
+            app.launched = true
         default:
             // Les parcours : les mêmes valeurs que sur le Mac.
             var key = full

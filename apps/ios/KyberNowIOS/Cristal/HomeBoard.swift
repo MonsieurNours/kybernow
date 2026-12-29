@@ -55,7 +55,17 @@ struct HomeBoard {
     var current: Item? { items.indices.contains(index) ? items[index] : nil }
     var empty: Bool { items.isEmpty }
     var host: Host? { if case let .computer(h)? = current { h } else { nil } }
-    var shelf: TitleStore.Shelf? { Available.titles ? host.flatMap { app.titles.shelves[$0.id] } : nil }
+    /// Un ordinateur prêté, le sien ou celui d'un ami : sa page prend la place de l'accueil ordinaire.
+    var lent: LendFacts? {
+        switch current {
+        case let .borrowed(c): return .friend(c, app: app)
+        case let .computer(h):
+            if let v = app.store.lends[h.id], let f = LendFacts.host(v, h, app: app) { return f }
+            return app.lendBack == h.id ? .back(h, app: app) : nil
+        default: return nil
+        }
+    }
+    var shelf: TitleStore.Shelf? { Available.titles && lent == nil ? host.flatMap { app.titles.shelves[$0.id] } : nil }
     var off: Bool { host.map { app.store.status[$0.id]?.online == false } ?? false }
     /// Hors de chez soi : la connexion passera par le relais.
     var away: Bool { host.map { app.store.status[$0.id]?.away == true } ?? false }
@@ -152,6 +162,9 @@ struct HomeBoard {
             var out: [HomeAction] = []
             if !app.store.watchOnly(h) { out.append(HomeAction(id: "connect", title: Ecran.link("home.connect"), enabled: on) { app.connect(h) }) }
             if app.store.canWatch(h) || app.store.watchOnly(h) { out.append(HomeAction(id: "watch", title: Share.watchWord(.action), enabled: on) { app.watch(h) }) }
+            if app.store.lendAvailability(of: h.id).isAvailable {
+                out.append(HomeAction(id: "lend", title: lend("lendTheComputer"), enabled: free && app.store.status[h.id]?.online == true) { app.choose(h.id); app.lending = h })
+            }
             out.append(HomeAction(id: "settings", title: LinkText.settingsTitle(h.name)) { app.openSettings(h) })
             // Un ordinateur d'un compte quitte l'accueil avec le compte.
             if h.account == nil { out.append(HomeAction(id: "remove", title: String(localized: "Retirer")) { app.removing = .computer(h) }) }
@@ -204,5 +217,6 @@ extension AppModel {
     func choose(_ id: UUID) {
         selected = id
         homePage = .home
+        lendBack = nil
     }
 }
