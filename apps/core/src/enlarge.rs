@@ -128,6 +128,11 @@ impl Enlarge {
         }
     }
 
+    /// Ce que coûte une image agrandie, en ms (essais).
+    pub fn cost(&self) -> Option<f64> {
+        self.kept().rule.cost()
+    }
+
     /// La carte ne sait pas agrandir, ou ne dit pas ce que cela lui coûte :
     /// sans mesure, rien ne l'arrêterait sur un appareil qui ne suit pas.
     pub fn unavailable(&self, why: &str) {
