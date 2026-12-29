@@ -809,6 +809,12 @@ final class SessionController: NSObject, ObservableObject {
     /// `again` : rallumé après s'être coupé tout seul, il a de nouveau sa chance.
     func editUpscale(again: Bool = false, _ change: @escaping (inout ConnectionSettings) -> Void) {
         edit(live: false, change)
+        applyUpscale(again: again)
+    }
+
+    /// Ce que valent maintenant les réglages, choix de la personne ou valeur
+    /// d'office du profil : la même image, redessinée sur place.
+    private func applyUpscale(again: Bool = false) {
         #if DEBUG
         if again { demoUpscale?.set(nil) }
         demoUpscale?.set(host.settings.upscaleSettings)
@@ -1942,6 +1948,7 @@ final class SessionController: NSObject, ObservableObject {
         updateExpectedScreens()
         engine?.setSettings(engineSettings)
         engine?.setVSync(host.settings.vsync)
+        applyUpscale()
     }
 
     /// Les réglages de l'image, pour le cœur (il calcule le débit du mode).
@@ -3887,6 +3894,7 @@ final class SessionController: NSObject, ObservableObject {
         recording = RecordingState(json: #"{"available":true,"allowed":true,"active":\#(active),"elapsed":134,"texts":\#(texts)}"#)
         guard !isVisitor else { return }
         demoUpscale = UpscaleRule()
+        demoUpscale?.set(host.settings.upscaleSettings)
         demoUpscale?.demo(cut: false)
         modeRestoreOffer = String(localized: "Remettre \(LinkFormat.dims(2560, 1440))")
         screenOffer = ScreenMode(width: 3024, height: 1964, refresh: 120)

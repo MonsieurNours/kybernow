@@ -130,9 +130,55 @@ import SwiftUI
         expect(area == frame.size && window.contentLayoutRect.height < area.height, "zone dessinée : \(Int(area.width)) × \(Int(area.height)), barre de titre comprise")
     }
 
+    /// L'agrandissement : la valeur d'office de chaque profil, le choix gardé, la
+    /// coupure, les réglages d'une ancienne version. Aucune vue, aucune fenêtre.
+    static func upscaling(_ app: AppModel) async {
+        let s = await host(app, recording: false, banner: nil)
+        func row() -> PictureFacts.Toggle? { s.pictureFacts.upscale }
+        func drawn() -> Bool { if case .active = s.demoUpscale?.report()?.state { true } else { false } }
+        for (profile, on) in [(Profile.jeu, false), (.bureau, true), (.max, true), (.jeu, false)] {
+            s.select(profile)
+            expect(row()?.on == on && drawn() == on && s.host.settings.upscale == nil, "profil \(profile.rawValue) : \(on ? "allumé" : "éteint") d'office")
+        }
+        s.change(.bitrate(0.5, done: true))
+        expect(s.host.settings.profile == nil && s.host.settings.profileBase == .jeu && row()?.on == false, "« Personnalisé, à partir de Jeu » reste éteint")
+        s.select(.bureau)
+        s.change(.sharpness(0.63, done: true))
+        expect(row()?.on == true && s.host.settings.sharpness == 65 && s.host.settings.profile == .bureau, "netteté à 65 %, le profil reste : \(row()?.help ?? "—")")
+        // Allumé par la personne en Jeu : gardé d'un profil à l'autre.
+        s.select(.jeu)
+        s.change(.upscale(true))
+        for profile in [Profile.bureau, .jeu, .max, .jeu] { s.select(profile) }
+        expect(row()?.on == true && drawn() && s.host.settings.upscale == true, "allumé par la personne en Jeu, gardé")
+        s.demoUpscale?.demo(cut: true)
+        expect(row()?.on == false && row()?.warns == true && s.host.settings.upscales, "coupé tout seul, le choix reste : \(row()?.help ?? "—")")
+        s.change(.upscale(true))
+        expect(row()?.on == true && row()?.warns == false, "rallumé : \(row()?.help ?? "—")")
+        s.change(.upscale(false))
+        s.select(.bureau)
+        expect(row()?.on == false && !drawn(), "éteint par la personne, gardé en Bureau : \(row()?.help ?? "—")")
+        // Réglages enregistrés avant l'agrandissement, puis avec un choix.
+        func read(_ profile: Profile, _ choice: Bool?) -> ConnectionSettings? {
+            var old = ConnectionSettings()
+            old.apply(profile)
+            guard let data = try? JSONEncoder().encode(old), var json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+            json["upscale"] = choice
+            json["sharpness"] = nil
+            return (try? JSONSerialization.data(withJSONObject: json)).flatMap { try? JSONDecoder().decode(ConnectionSettings.self, from: $0) }
+        }
+        expect(read(.jeu, nil)?.upscales == false && read(.bureau, nil)?.upscales == true && read(.max, nil)?.sharpness == 40, "réglages d'une ancienne version : la valeur du profil, netteté à 40 %")
+        expect(read(.jeu, true)?.upscale == true && read(.bureau, false)?.upscales == false, "le choix se relit")
+    }
+
     static func run() async {
         room()
         let app = AppModel.shared
+        await upscaling(app)
+        // Les règles seules : rien de dessiné.
+        if ProcessInfo.processInfo.environment["KYBERNOW_BAR_RULES"] == "1" {
+            print(failures == 0 ? "Règles de la session : tout est juste." : "Règles de la session : \(failures) échec(s).")
+            exit(failures == 0 ? 0 : 1)
+        }
         await follow(app)
         await bar("hôte qui enregistre", await host(app, recording: true, banner: nil))
         await bar("hôte, PyroWave en Wi-Fi", await host(app, recording: false, banner: "pyrowave"))
@@ -185,21 +231,12 @@ import SwiftUI
                 desk.closePanel()
             }
         }
-        // L'agrandissement : ce que dit la ligne, ce que gardent les réglages, et la coupure.
-        func row() -> PictureFacts.Toggle? { desk.pictureFacts.upscale }
-        expect(row()?.on == true && row()?.help.contains("1920 × 1080") == true && desk.pictureFacts.sharpness?.value == 0.4, "agrandissement allumé, netteté à 40 % : \(row()?.help ?? "—")")
-        desk.change(.sharpness(0.63, done: true))
-        expect(desk.host.settings.sharpness == 65 && desk.host.settings.profile != nil, "netteté à 65 %, le profil reste")
-        desk.change(.upscale(false))
-        expect(row()?.on == false && !desk.host.settings.upscale, "coupé par la personne : \(row()?.help ?? "—")")
+        // La ligne de l'agrandissement quand il s'est coupé tout seul.
         desk.change(.upscale(true))
         desk.demoUpscale?.demo(cut: true)
-        expect(row()?.on == false && row()?.warns == true && desk.host.settings.upscale, "coupé tout seul, le réglage reste : \(row()?.help ?? "—")")
         desk.openPanel(.picture)
         await show(desk, CGSize(width: 1512, height: 900), snapshot: "panneau-agrandissement-coupe")
         desk.closePanel()
-        desk.change(.upscale(true))
-        expect(row()?.on == true && row()?.warns == false, "rallumé : \(row()?.help ?? "—")")
         // Un avis à boutons reste dans une fenêtre étroite.
         for width in [1280.0, 860, 640, 480] {
             let s = await host(app, recording: false, banner: nil)

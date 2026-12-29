@@ -18,7 +18,15 @@ The rule is in the core (`apps/core/src/upscale.rs`), the same for every app. Th
 | The device can't keep up | off for this session; a notice says so once, and so does the setting's help. Turning it back on gives it another chance |
 | The device can't do it | the setting doesn't show |
 
-Two settings, specific to the device and kept per computer: “Upscale the picture to the screen size” (on) and “Sharpness” (0 to 100 % in steps of 5, 40 % from the start). They apply right away and don't change the profile.
+Two settings, specific to the device and kept per computer: “Upscale the picture to the screen size” and “Sharpness” (0 to 100 % in steps of 5, 40 % from the start). They apply right away and don't change the profile.
+
+**From the start, off in the Game profile, on in Desktop, Max and Auto** (`upscale::on`): in a game, every millisecond counts.
+
+- “Custom, based on Game” stays off: changing the bitrate by hand turns nothing on.
+- Changing profile in a session applies the new profile's starting value. The picture is redrawn in place, letters don't move.
+- **The person's choice comes first**, in every profile, as soon as they touch the switch. It is kept for that computer.
+- A guest, a friend or a viewer doesn't have this setting: they follow the Game profile, so it is off.
+- A console has no profile. It keeps its own setting, on from the start.
 
 ## The rule
 
@@ -78,7 +86,7 @@ Rust, one `Upscale` per session:
 
 | When | Call |
 |---|---|
-| At the start, and at each change | `set(on, sharpness)` |
+| At the start, and at each change, profile included | `set(upscale::on(choice, profile, base), sharpness)`; `choice` is `None` until the person touches it |
 | Before drawing each picture | `picture(display, now, received, shown)`: `Plain`, `Wait(seconds)` or `Sharp(sharpness)` |
 | The upscaled picture is drawn | `drawn(now, ms)`; true: show `State::cut_notice` |
 | The help under the setting | `state(display).text(language, window)` |

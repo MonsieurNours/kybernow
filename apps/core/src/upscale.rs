@@ -14,6 +14,7 @@ use std::collections::HashMap;
 
 use crate::follow::Size;
 use crate::i18n::{self, Lang};
+use crate::profile::Profile;
 
 /// Netteté d'office, en %.
 pub const DEFAULT_SHARPNESS: u8 = 40;
@@ -44,6 +45,16 @@ const LATE_SECONDS: u8 = 3;
 const MIN_IMAGES: usize = 20;
 /// Images écartées après chaque préparation.
 const WARM_UP: u8 = 10;
+
+/// L'agrandissement est-il allumé pour cet ordinateur ? `choice` : ce que la
+/// personne a choisi elle-même, `None` tant qu'elle n'a rien touché. Sinon,
+/// allumé, sauf en profil Jeu, où chaque milliseconde compte (décision de
+/// l'auteur, 29/12/2026). `base` : le profil dont part un réglage
+/// « Personnalisé », qui en garde la valeur. Auto n'est pas Jeu. Une console n'a
+/// pas de profil : elle a son propre réglage (`PlaySettings::upscale`).
+pub fn on(choice: Option<bool>, profile: Option<Profile>, base: Option<Profile>) -> bool {
+    choice.unwrap_or(profile.or(base) != Some(Profile::Jeu))
+}
 
 /// Comment dessiner une image.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -425,6 +436,40 @@ mod tests {
         assert_eq!(u.picture(0, 0.0, HD, UHD), Draw::Plain);
         assert_eq!(u.state(0), State::Unavailable);
         assert_eq!(u.state(0).text(Lang::Fr, false), None);
+    }
+
+    #[test]
+    fn eteint_d_office_en_jeu_seulement() {
+        use Profile::*;
+        for (profile, expected) in [(Jeu, false), (Bureau, true), (Max, true), (Auto, true)] {
+            assert_eq!(on(None, Some(profile), None), expected, "{profile:?}");
+            // « Personnalisé, à partir de… » : comme le profil de départ.
+            assert_eq!(on(None, None, Some(profile)), expected, "personnalisé depuis {profile:?}");
+            // Le choix de la personne passe avant, dans tous les profils.
+            assert!(on(Some(true), Some(profile), None) && !on(Some(false), Some(profile), None));
+        }
+        // Un profil en place l'emporte sur un ancien point de départ.
+        assert!(on(None, Some(Bureau), Some(Jeu)));
+        // Personnalisé d'avant la 0.90 : on ne sait pas d'où il vient.
+        assert!(on(None, None, None));
+    }
+
+    /// Profil changé en pleine session : l'image déjà là change de dessin tout
+    /// de suite, sans passer par l'attente d'une taille nouvelle.
+    #[test]
+    fn profil_change_en_session() {
+        let mut u = Upscale::new();
+        u.set(on(None, Some(Profile::Jeu), None), 40);
+        assert_eq!(u.picture(0, 0.0, HD, UHD), Draw::Plain);
+        u.set(on(None, Some(Profile::Bureau), None), 40);
+        assert_eq!(u.picture(0, 5.0, HD, UHD), Draw::Sharp(0.4));
+        u.set(on(None, Some(Profile::Jeu), None), 40);
+        assert_eq!(u.picture(0, 6.0, HD, UHD), Draw::Plain);
+        // Allumé par la personne en Jeu, gardé d'un profil à l'autre.
+        for profile in [Profile::Jeu, Profile::Max, Profile::Jeu] {
+            u.set(on(Some(true), Some(profile), None), 40);
+            assert_eq!(u.picture(0, 7.0, HD, UHD), Draw::Sharp(0.4));
+        }
     }
 
     #[test]

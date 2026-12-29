@@ -354,7 +354,7 @@ extension ComputerDesk {
     /// « Personnalisé », mais le format est celui du profil.
     var sameCodec: Bool { settings.profile == nil && settings.profileBase.flatMap { settings(for: $0) }.map { $0.codec == settings.codec } ?? false }
     /// Ce qui agrandit l'image reçue.
-    var upscale: (on: Bool, sharpness: Int) { demoUpscale ?? (settings.upscale, settings.sharpness) }
+    var upscale: (on: Bool, sharpness: Int) { demoUpscale ?? (settings.upscales, settings.sharpness) }
 }
 
 struct RgRate: View {

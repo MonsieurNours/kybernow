@@ -294,11 +294,14 @@ struct ConnectionSettings: Codable, Hashable {
     /// pour cet ordinateur ; le débit baisse quand le réseau sature, puis
     /// remonte. À part du profil : le changer ne fait pas passer en « Personnalisé ».
     var adaptive = true
-    /// « Agrandir l'image à la taille de l'écran » et sa netteté, de 0 à 100
-    /// (docs/agrandissement.md). À part du profil.
-    var upscale = true
+    /// « Agrandir l'image à la taille de l'écran » (docs/agrandissement.md) : ce
+    /// que la personne a choisi ; nil tant qu'elle n'a rien touché, la valeur
+    /// d'office suit alors le profil (`upscales`, éteint en Jeu).
+    var upscale: Bool?
+    var upscales: Bool { UpscaleRule.on(choice: upscale, profile: profile?.rawValue, base: profileBase?.rawValue) }
+    /// Sa netteté, de 0 à 100.
     var sharpness = UpscaleSettings.defaultSharpness
-    var upscaleSettings: UpscaleSettings? { upscale ? UpscaleSettings(sharpness: Float(sharpness) / 100) : nil }
+    var upscaleSettings: UpscaleSettings? { upscales ? UpscaleSettings(sharpness: Float(sharpness) / 100) : nil }
     /// Le résultat du test du profil Auto pour cet ordinateur (`AutoResult` du
     /// cœur en JSON), gardé à « Appliquer » ; nil : jamais testé.
     var autoResult: String?
@@ -504,7 +507,7 @@ extension ConnectionSettings {
         adaptive = (try? c.decodeIfPresent(Bool.self, forKey: .adaptive)) ?? adaptive
         microphone = (try? c.decodeIfPresent(Bool.self, forKey: .microphone)) ?? microphone
         pen = (try? c.decodeIfPresent(PenMode.self, forKey: .pen)) ?? pen
-        upscale = (try? c.decodeIfPresent(Bool.self, forKey: .upscale)) ?? upscale
+        upscale = try? c.decodeIfPresent(Bool.self, forKey: .upscale)
         sharpness = (try? c.decodeIfPresent(Int.self, forKey: .sharpness)).map { min(100, max(0, $0)) } ?? sharpness
         autoResult = try? c.decodeIfPresent(String.self, forKey: .autoResult)
         encoderMax = (try? c.decodeIfPresent(Int.self, forKey: .encoderMax)).flatMap { $0 > 0 ? $0 : nil }

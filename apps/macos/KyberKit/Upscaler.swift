@@ -95,6 +95,13 @@ public final class UpscaleRule: @unchecked Sendable {
 
     deinit { kn_upscale_free(rule) }
 
+    /// Allumé pour cet ordinateur ? `choice` : ce que la personne a choisi, nil
+    /// tant qu'elle n'a rien touché ; d'office, éteint en profil Jeu. `base` :
+    /// le profil dont part « Personnalisé ».
+    public static func on(choice: Bool?, profile: String?, base: String?) -> Bool {
+        kn_upscale_on(choice.map { $0 ? 1 : 0 } ?? -1, profile, base)
+    }
+
     /// nil : coupé par la personne.
     public func set(_ s: UpscaleSettings?) {
         kn_upscale_set(rule, s != nil, UInt8(((s?.sharpness ?? 0) * 100).rounded()))

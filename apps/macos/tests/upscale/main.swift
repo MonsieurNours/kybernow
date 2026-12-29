@@ -136,6 +136,19 @@ func checks() {
               String(format: "%@ : lettres %.1f → %.1f dB, ressemblance %.3f → %.3f", scene.rawValue, plain.psnr, sharp.psnr, plain.ssim, sharp.ssim))
     }
 
+    print("Changer de profil en session : les lettres ne bougent pas")
+    for (w, h) in [(3840, 2160), (2560, 1440)] {
+        let image = buffer(Scene.page.draw(width: 1920, height: 1080, density: 1))
+        let (a, b) = (seen(image, w, h, nil).luma, seen(image, w, h, rule(0.4)).luma)
+        // Le décalage qui fait le mieux passer l'une sur l'autre, en pixels de l'écran.
+        var (xx, yy, xd, yd) = (0.0, 0.0, 0.0, 0.0)
+        for y in 1..<h - 1 { for x in 1..<w - 1 {
+            let i = y * w + x, gx = Double(a[i + 1] - a[i - 1]) / 2, gy = Double(a[i + w] - a[i - w]) / 2, d = Double(b[i] - a[i])
+            xx += gx * gx; yy += gy * gy; xd += gx * d; yd += gy * d
+        } }
+        check(abs(xd / xx) < 0.1 && abs(yd / yy) < 0.1, String(format: "%d × %d : décalage de %.3f et %.3f pixel", w, h, xd / xx, yd / yy))
+    }
+
     print("Rien à agrandir : l'image d'avant, au bit près")
     let page = Scene.page.draw(width: 1920, height: 1080, density: 1), image = buffer(page)
     for (what, w, h) in [("à la taille de l'écran", 1920, 1080), ("un pixel de plus", 1921, 1081), ("dans une petite fenêtre", 1280, 720), ("un dixième de plus", 2112, 1188)] {

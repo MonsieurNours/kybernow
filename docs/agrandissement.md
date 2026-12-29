@@ -18,7 +18,15 @@ La règle est dans le cœur (`apps/core/src/upscale.rs`), la même pour toutes l
 | L'appareil ne suit pas | coupé pour cette session ; un avis le dit une fois, l'aide du réglage aussi. Le rallumer lui redonne sa chance |
 | L'appareil ne sait pas le faire | le réglage n'apparaît pas |
 
-Deux réglages, propres à l'appareil et gardés par ordinateur : « Agrandir l'image à la taille de l'écran » (allumé) et « Netteté » (0 à 100 % par pas de 5, 40 % d'office). Ils s'appliquent tout de suite et ne changent pas le profil.
+Deux réglages, propres à l'appareil et gardés par ordinateur : « Agrandir l'image à la taille de l'écran » et « Netteté » (0 à 100 % par pas de 5, 40 % d'office). Ils s'appliquent tout de suite et ne changent pas le profil.
+
+**D'office, éteint en profil Jeu, allumé en Bureau, Max et Auto** (`upscale::on`) : en jeu, chaque milliseconde compte.
+
+- « Personnalisé, à partir de Jeu » reste éteint : changer le débit à la main n'allume rien.
+- Changer de profil en session applique la valeur d'office du nouveau profil. L'image est redessinée sur place, les lettres ne bougent pas.
+- **Le choix de la personne passe avant**, dans tous les profils, dès qu'elle touche à l'interrupteur. Il est gardé pour cet ordinateur.
+- Un invité, un ami ou un spectateur n'a pas ce réglage : il suit le profil Jeu, donc éteint.
+- Une console n'a pas de profil. Elle garde son propre réglage, allumé d'office.
 
 ## La règle
 
@@ -78,7 +86,7 @@ Rust, un `Upscale` par session :
 
 | Moment | Appel |
 |---|---|
-| Au début, et à chaque changement | `set(allumé, netteté)` |
+| Au début, et à chaque changement, profil compris | `set(upscale::on(choix, profil, base), netteté)` ; `choix` vaut `None` tant que la personne n'a rien touché |
 | Avant de dessiner chaque image | `picture(écran, maintenant, reçue, affichée)` : `Plain`, `Wait(secondes)` ou `Sharp(netteté)` |
 | L'image agrandie est dessinée | `drawn(maintenant, ms)` ; vrai : montrer `State::cut_notice` |
 | L'aide sous le réglage | `state(écran).text(langue, fenêtre)` |

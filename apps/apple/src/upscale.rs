@@ -71,6 +71,18 @@ impl From<State> for KnUpscaleState {
     }
 }
 
+/// L'agrandissement est-il allumé pour cet ordinateur ? `choice` : 1 allumé ou 0
+/// éteint par la personne, -1 tant qu'elle n'a rien choisi. `profile` et
+/// `base` (« Personnalisé », le profil de départ) : `jeu`, `bureau`, `max`,
+/// `auto`, ou nul.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_upscale_on(choice: i32, profile: *const c_char, base: *const c_char) -> bool {
+    kybernow_core::ffi_guard!(true => {
+        let of = |p: *const c_char| kybernow_core::profile::Profile::parse(&crate::text(p));
+        kybernow_core::upscale::on((choice >= 0).then_some(choice > 0), of(profile), of(base))
+    })
+}
+
 /// Netteté d'office, en %.
 #[unsafe(no_mangle)]
 pub extern "C" fn kn_upscale_default_sharpness() -> u8 {
@@ -220,6 +232,9 @@ mod tests {
             assert!(!t.is_null());
             crate::kn_string_free(t);
             assert!(kn_upscale_plan(1920, 1080, 3840, 2160).is_null());
+            let (jeu, bureau, nul) = (c"jeu".as_ptr(), c"bureau".as_ptr(), std::ptr::null());
+            assert!(!kn_upscale_on(-1, jeu, nul) && !kn_upscale_on(-1, nul, jeu) && kn_upscale_on(-1, bureau, jeu) && kn_upscale_on(-1, nul, nul));
+            assert!(kn_upscale_on(1, jeu, nul) && !kn_upscale_on(0, bureau, nul));
             // Un pointeur nul ne fait rien.
             assert_eq!(kn_upscale_picture(std::ptr::null(), 0, 0.0, 1, 1, 2, 2).how, KN_UPSCALE_DRAW_PLAIN);
             kn_upscale_free(std::ptr::null_mut());
