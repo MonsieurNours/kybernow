@@ -22,7 +22,7 @@ final class ChromeHostingView: NSHostingView<SessionChrome> {
         let spot = CGPoint(x: local.x, y: fromTop)
         // Un avis à boutons, la proposition d'adapter l'image, le bandeau de PyroWave ou d'Auto
         // prennent leurs clics (MAC-11) ; le reste passe.
-        let notices = [(session.hint?.takesClick == true, session.hintRect), (session.screenOfferShown, session.screenOfferRect), (session.pyrowaveBanner, session.pyrowaveBannerRect)]
+        let notices = [(session.hint?.takesClick == true, session.hintRect), (session.lendShown != nil, session.lendAskedRect), (session.idleHere != nil, session.idleRect), (session.screenOfferShown, session.screenOfferRect), (session.pyrowaveBanner, session.pyrowaveBannerRect)]
         if notices.contains(where: { $0.0 && $0.1.contains(spot) }) { return super.hitTest(point) }
         if session.panel != nil, session.panelRect.contains(CGPoint(x: local.x, y: fromTop)) { return super.hitTest(point) }
         // Un écran de plus : « Arrêter » prend ses clics, le reste va à l'ordinateur.
@@ -68,6 +68,7 @@ struct SessionChrome: View {
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .padding(.bottom, 92)
             SessionNotices(session: session)
+            SessionLend(session: session, model: session.lend)
             // « ⌃⌥⌘/ : tous les raccourcis », en bas de l'image (docs/link-ui.md, « Avis à chaque session »).
             if streaming, let reminder = session.shortcutsReminder, session.shortcuts == nil {
                 ShortcutsReminderToast(reminder: reminder)
