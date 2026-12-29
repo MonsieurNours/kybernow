@@ -226,6 +226,8 @@ pub struct Member {
     pub two_factor: bool,
     /// Ses groupes, par nom.
     pub groups: Vec<String>,
+    /// Son repère, quand un autre membre porte le même nom.
+    pub mark: String,
 }
 
 /// Une invitation en attente (adresse sans compte).
@@ -422,7 +424,7 @@ impl Store {
     /// Le rôle d'un compte dans une organisation.
     pub fn org_role(&self, org: i64, account: i64) -> Result<Option<Role>> {
         let role: Option<String> =
-            self.conn.query_row("SELECT role FROM org_members WHERE org = ?1 AND account = ?2", params![org, account], |r| r.get(0)).optional()?;
+            self.conn.prepare_cached("SELECT role FROM org_members WHERE org = ?1 AND account = ?2")?.query_row(params![org, account], |r| r.get(0)).optional()?;
         Ok(role.as_deref().and_then(Role::parse))
     }
 
@@ -445,6 +447,7 @@ impl Store {
                     joined_at: r.get(4)?,
                     two_factor: r.get::<_, i64>(5)? > 0,
                     groups: Vec::new(),
+                    mark: String::new(),
                 })
             })?
             .collect::<rusqlite::Result<_>>()?;
