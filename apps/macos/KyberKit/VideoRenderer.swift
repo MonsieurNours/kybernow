@@ -142,7 +142,7 @@ final class VideoRenderer {
         set {
             settings.withLockUnchecked { $0.vsync = newValue }
             #if os(macOS)
-            renderQueue.async { [self] in layer.displaySyncEnabled = newValue }
+            renderQueue.async { [self] in Self.settle { layer.displaySyncEnabled = newValue } }
             #endif
         }
     }
@@ -495,15 +495,29 @@ final class VideoRenderer {
     }
 
     private func configure(_ layer: CAMetalLayer) {
-        layer.device = device
-        layer.framebufferOnly = true
-        layer.isOpaque = true
-        layer.backgroundColor = CGColor(gray: 0, alpha: 1)
-        layer.allowsNextDrawableTimeout = true
-        #if os(macOS)
-        layer.displaySyncEnabled = vsync
-        #endif
-        apply(chain, edr: nil, to: layer)
+        Self.settle {
+            layer.device = device
+            layer.framebufferOnly = true
+            layer.isOpaque = true
+            layer.backgroundColor = CGColor(gray: 0, alpha: 1)
+            layer.allowsNextDrawableTimeout = true
+            #if os(macOS)
+            layer.displaySyncEnabled = vsync
+            #endif
+            apply(chain, edr: nil, to: layer)
+        }
+    }
+
+    /// Règle une couche hors du fil de l'interface. La file de rendu n'a pas de boucle
+    /// d'événements : sans transaction explicite, Core Animation en ouvre une implicite et
+    /// le système d'affichage n'apprend le réglage que plus tard, au hasard du fil.
+    private static func settle(_ change: () -> Void) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        change()
+        CATransaction.commit()
+        // Une transaction implicite déjà ouverte sur ce fil retiendrait celle-ci.
+        if !Thread.isMainThread { CATransaction.flush() }
     }
 
     /// Règle la couche pour une chaîne (fil de rendu). HDR : FP16, PQ BT.2100,
@@ -547,7 +561,7 @@ final class VideoRenderer {
         let from = chain
         chain = wanted
         appliedEDR = wanted == .hdr ? edr : nil
-        apply(wanted, edr: edr, to: layer)
+        Self.settle { apply(wanted, edr: edr, to: layer) }
         if from != wanted {
             #if os(tvOS)
             let hdrLabel = video != nil ? "HDR (couche vidéo du système, image décodée telle quelle)" : "HDR (couche Metal FP16, PQ)"
@@ -582,7 +596,7 @@ final class VideoRenderer {
         guard size.width >= 1, size.height >= 1 else { return }
         renderQueue.async { [weak self] in
             guard let self, self.layer.drawableSize != size else { return }
-            self.layer.drawableSize = size
+            Self.settle { self.layer.drawableSize = size }
             // L'image affichée l'était à l'ancienne taille (fenêtre qui passe
             // en plein écran) : redessinée tout de suite, sans attendre la suivante.
             self.redrawInPlace()

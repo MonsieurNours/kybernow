@@ -12,6 +12,7 @@
     first,
     titles = false,
     journey = false,
+    stele = false,
     cancellable = true,
     oncancel,
     onstep,
@@ -25,6 +26,8 @@
     titles?: boolean
     /** Depuis une page à côté du bloc (après un échec, un ajout) : la connexion garde sa mise en page. */
     journey?: boolean
+    /** Une console : à côté de sa stèle. */
+    stele?: boolean
     cancellable?: boolean
     oncancel: () => void
     onstep?: (n: number, of: number) => void
@@ -32,7 +35,7 @@
   } = $props()
 </script>
 
-<div class="connecting" class:acts={journey} class:titles class:journey>
+<div class="connecting" class:acts={journey} class:titles class:journey class:stele>
   <b class="name">{name}</b>
   {#if sub}<small>{sub}</small>{/if}
   <Steps {steps} {first} {onstep} {onwake} />
@@ -50,6 +53,11 @@
     left: calc(var(--left) * 1px + 474px);
     top: calc(var(--top) * 1px + 132px);
     width: 760px;
+  }
+  .stele {
+    left: calc(var(--left) * 1px + 536px);
+    top: calc(var(--top) * 1px + 206px);
+    width: 704px;
   }
   .name {
     display: block;

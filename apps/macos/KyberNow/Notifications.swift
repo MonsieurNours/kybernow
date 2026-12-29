@@ -36,6 +36,8 @@ final class Notifier: NSObject {
         case connect, update
         case takeBack = "take-back"
         case resume
+        case open
+        case quit
     }
 
     private weak var app: AppModel?
@@ -61,6 +63,8 @@ final class Notifier: NSObject {
             category(.online, .connect, String(localized: "Se connecter")),
             category(.sessionEnded, .takeBack, String(localized: "Reprendre la main")),
             category(.sessionStopped, .resume, String(localized: "Reprendre")),
+            UNNotificationCategory(identifier: Kind.stillHere.rawValue, actions: [UNNotificationAction(identifier: Button.open.rawValue, title: Self.stillHereWords[2], options: .foreground),
+                                                                                UNNotificationAction(identifier: Button.quit.rawValue, title: Self.stillHereWords[3])], intentIdentifiers: []),
         ])
         let store = app.store
         store.$status.receive(on: DispatchQueue.main)
@@ -181,8 +185,12 @@ final class Notifier: NSObject {
     func stillHere() {
         guard let app, !app.defaults.bool(forKey: Self.stillHereKey) else { return }
         app.defaults.set(true, forKey: Self.stillHereKey)
-        post(.stillHere, host: nil, title: String(localized: "KyberNow Link est toujours là"),
-             body: String(localized: "Vos ordinateurs vous attendent dans la barre des menus."), always: true)
+        post(.stillHere, host: nil, title: Self.stillHereWords[0], body: Self.stillHereWords[1], always: true)
+    }
+
+    /// Le titre, le texte, puis « Ouvrir » et « Quitter plutôt ».
+    static var stillHereWords: [String] {
+        [Ecran.system("notification.kybernowLinkIsStillHere"), Ecran.system("notification.ferme.yourComputersAreWaitingIn"), Ecran.session("displays.open"), Ecran.system("notification.quitInstead")]
     }
 
     /// Les raisons du cœur commencent par une minuscule, sans point.
@@ -252,6 +260,8 @@ final class Notifier: NSObject {
         switch action {
         case Button.connect.rawValue, Button.takeBack.rawValue, Button.resume.rawValue:
             if let h { app.connectFromOutside(h) }
+        case Button.open.rawValue: app.showWindow()
+        case Button.quit.rawValue: NSApp.terminate(nil)
         case Button.update.rawValue:
             if let h { app.stationFromOutside(.update, h) }
         case UNNotificationDefaultActionIdentifier:

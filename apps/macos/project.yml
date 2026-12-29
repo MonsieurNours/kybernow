@@ -94,6 +94,10 @@ targets:
       - path: ../../brand/v3/produits/stele
         excludes: ["*.png"]
         buildPhase: resources
+      # Les sept états de l'icône près de l'horloge.
+      - path: ../../brand/v3/produits/icones-systeme/mac/modeles
+        includes: ["link-*"]
+        buildPhase: resources
       - path: ../core/src/i18n/ecrans
         includes: ["link.*", "session.*", "settings.*", "games.*", "system.*"]
         buildPhase: resources

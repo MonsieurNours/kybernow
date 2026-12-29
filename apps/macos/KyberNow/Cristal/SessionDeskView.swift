@@ -121,11 +121,11 @@ struct SessionDeskView: View {
                 Color.clear
                 if let button = session.barAnchor {
                     SessionColumnPlace(button: button, spot: session.buttonSpot) {
-                        KNSurface(shown: session.barVisible, from: button, space: SessionBoardSpace.name, chamfer: KN.Chamfer.session) { bar(column: true) }
+                        KNSurface(shown: session.barVisible, from: button, space: SessionBoardSpace.name, chamfer: KN.Chamfer.session) { bar(column: true).environment(\.sessionStill, session.panel == .state) }
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(SessionBoardSpace.name)) } action: { column = $0 }
                     }
                 } else {
-                    KNSurface(shown: session.barVisible, space: SessionBoardSpace.name, chamfer: KN.Chamfer.session) { bar(column: false) }.frame(maxWidth: .infinity)
+                    KNSurface(shown: session.barVisible, space: SessionBoardSpace.name, chamfer: KN.Chamfer.session) { bar(column: false).environment(\.sessionStill, session.panel == .state) }.frame(maxWidth: .infinity)
                 }
                 if let part = session.panel ?? shown, let from = frames[part] {
                     SessionPanelPlace(from: from, column: session.barAnchor == nil ? nil : column, bar: (frames[.end]?.maxX ?? 0) + 3 - (frames[.computer]?.minX ?? 0)) {
