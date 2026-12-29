@@ -241,14 +241,14 @@ impl Gestion {
                 let accounts = accounts.expect("vérifié");
                 if post {
                     let (notice, account) = decide_account(accounts, field("action"), field("email"), &who);
-                    if !matches!(notice, "soi" | "erreur" | "sans-codes") {
+                    if !matches!(notice, "soi" | "erreur" | "sans-codes" | "sans-attente") {
                         // Le numéro du compte, pas son adresse : un compte supprimé ne reste pas dans le journal.
                         tracing::info!(action = field("action"), compte = account, par = by, "gestion des comptes");
                     }
                     return Reply { status: 303, location: Some(format!("/gestion/comptes{q}&avis={notice}")), ..Reply::default() };
                 }
                 let notice = account_notice(lang, query("avis"));
-                match ctx.accounts(query("supprimer"), query("codes")) {
+                match ctx.accounts(query("supprimer"), query("codes"), query("verifier")) {
                     Ok(v) => html(200, view::accounts(&frame(Tab::Accounts), &AccountsView { notice, ..v })),
                     Err(e) => {
                         tracing::warn!("gestion : {e:#}");
@@ -294,6 +294,7 @@ pub(crate) fn decide_account(accounts: &Accounts, action: &str, email: &str, who
         "suspendre" => accounts.suspend(email, true).map(|_| "suspendu"),
         "reprendre" => accounts.suspend(email, false).map(|_| "repris"),
         "supprimer" => accounts.erase_by_email(email).map(|_| "supprime"),
+        "verifier" => accounts.accept_person(email).map(|done| if done { "verifie" } else { "sans-attente" }),
         "retirer-codes" => accounts.remove_codes(email).map(|done| if done { "codes" } else { "sans-codes" }),
         _ => Ok(""),
     };
@@ -310,6 +311,8 @@ fn account_notice(lang: Lang, notice: &str) -> Option<(String, bool)> {
         "repris" => (t(lang, "Compte réactivé : il peut se reconnecter.", "Account turned back on: it can sign in again."), true),
         "supprime" => (t(lang, "Compte supprimé.", "Account deleted."), true),
         "codes" => (t(lang, "Application de codes retirée : la connexion n’en demande plus.", "Code app removed: signing in no longer asks for a code."), true),
+        "verifie" => (t(lang, "C’est noté : cette personne gère de nouveau ses équipes.", "Noted: this person manages their teams again."), true),
+        "sans-attente" => (t(lang, "Ce compte n’attendait rien.", "This account wasn’t waiting for anything."), false),
         "sans-codes" => (t(lang, "Ce compte n’a pas d’application de codes.", "This account has no code app."), false),
         "soi" => (t(lang, "Vous ne pouvez pas changer votre propre compte ici.", "You can’t change your own account here."), false),
         "erreur" => (t(lang, "Ce compte n’a pas changé : réessayez.", "This account didn’t change: try again."), false),
@@ -504,7 +507,7 @@ impl Ctx<'_> {
         if more > 0 { format!("{shown} {}", fill(text(self.lang, "relay.admin.plus"), &[("n", &more.to_string())])) } else { shown }
     }
 
-    fn accounts(&self, deleting: &str, uncoding: &str) -> anyhow::Result<AccountsView> {
+    fn accounts(&self, deleting: &str, uncoding: &str, checking: &str) -> anyhow::Result<AccountsView> {
         let accounts = self.accounts.expect("vérifié");
         let db = accounts.db();
         let list = db.all_accounts()?;
@@ -522,6 +525,7 @@ impl Ctx<'_> {
                     seen: a.signed_in_at.map(|at| self.ago(at)).unwrap_or_else(|| self.tr("Jamais connecté", "Never signed in")),
                     suspended: a.suspended(),
                     codes: db.has_codes(a.id).unwrap_or(false),
+                    awaited: db.passkey_awaited(a.id).unwrap_or(false),
                     mine: !self.who.is_empty() && a.email.eq_ignore_ascii_case(self.who),
                     email: a.email,
                     name: a.name,
@@ -529,7 +533,7 @@ impl Ctx<'_> {
             })
             .collect();
         let fates = db.account_by_email(deleting).ok().flatten().filter(|_| !deleting.is_empty()).map(|a| self.fates(&crate::accounts::web::org_fates(&db, a.id))).unwrap_or_default();
-        Ok(AccountsView { rows, deleting: deleting.to_string(), uncoding: uncoding.to_string(), fates, notice: None })
+        Ok(AccountsView { rows, deleting: deleting.to_string(), uncoding: uncoding.to_string(), checking: checking.to_string(), fates, notice: None })
     }
 
     /// Ce que deviennent ses familles et équipes. Une famille n'est jamais nommée ici, ni ceux qui en

@@ -221,8 +221,8 @@ impl Store {
     /// une application de codes, une passkey, ou un fournisseur d'identité lié.
     fn protected(&self, accounts: &[i64]) -> Result<Vec<i64>> {
         let mut stmt = self.conn.prepare(
-            "SELECT value FROM json_each(?1) WHERE value IN (SELECT account FROM totp WHERE activated_at IS NOT NULL)
-             OR value IN (SELECT account FROM passkeys) OR value IN (SELECT account FROM external_identities)",
+            "SELECT value FROM json_each(?1) WHERE (value NOT IN (SELECT id FROM accounts WHERE passkey_awaited IS NOT NULL)
+             AND (value IN (SELECT account FROM totp WHERE activated_at IS NOT NULL) OR value IN (SELECT account FROM passkeys))) OR value IN (SELECT account FROM external_identities)",
         )?;
         let rows = stmt.query_map([serde_json::to_string(accounts)?], |r| r.get(0))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)

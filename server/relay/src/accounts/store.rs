@@ -159,6 +159,11 @@ const MIGRATIONS: &[&str] = &[
     // d'appareil, et « Pour bien démarrer » masquée (docs/comptes.md, « Avis à chaque nouvel
     // appareil » et « L'espace du compte »), voir `super::devices`.
     super::devices::FIRSTS_MIGRATION,
+    // 15 : un mot de passe refait par e-mail sur un compte que seule une passkey protège. Jusqu'à ce
+    // qu'une passkey d'avant serve, le compte ne vaut pas double authentification.
+    r#"
+    ALTER TABLE accounts ADD COLUMN passkey_awaited INTEGER;
+    "#,
 ];
 
 /// Les adresses IP du journal sont effacées après ce temps (docs/comptes.md : « quelques jours »).
@@ -840,7 +845,33 @@ impl Store {
     /// Note une connexion par la passkey : son compteur, l'heure.
     pub fn use_passkey(&self, id: i64, counter: i64, now: i64) -> Result<()> {
         self.conn.execute("UPDATE passkeys SET counter = ?2, seen_at = ?3 WHERE id = ?1", params![id, counter, now])?;
+        // Une passkey d'avant le nouveau mot de passe : c'est bien la même personne.
+        self.conn.execute(
+            "UPDATE accounts SET passkey_awaited = NULL WHERE passkey_awaited > (SELECT created_at FROM passkeys WHERE id = ?1) AND id = (SELECT account FROM passkeys WHERE id = ?1)",
+            [id],
+        )?;
         Ok(())
+    }
+
+    /// Le mot de passe est refait par e-mail, et seule une passkey protégeait ce compte : elle devra
+    /// servir une fois avant qu'il vaille de nouveau double authentification. Vrai si c'est le cas. Refait
+    /// encore, la première date reste : une passkey ajoutée depuis n'est pas « d'avant ».
+    pub fn await_passkey(&self, account: i64, now: i64) -> Result<bool> {
+        Ok(self.conn.execute(
+            "UPDATE accounts SET passkey_awaited = COALESCE(passkey_awaited, ?2) WHERE id = ?1 AND EXISTS (SELECT 1 FROM passkeys WHERE account = ?1)
+             AND NOT EXISTS (SELECT 1 FROM totp WHERE account = ?1 AND activated_at IS NOT NULL)",
+            params![account, now],
+        )? == 1
+            || self.passkey_awaited(account)?)
+    }
+
+    pub fn passkey_awaited(&self, account: i64) -> Result<bool> {
+        Ok(self.conn.query_row("SELECT passkey_awaited IS NOT NULL FROM accounts WHERE id = ?1", [account], |r| r.get::<_, i64>(0)).optional()?.unwrap_or(0) != 0)
+    }
+
+    /// Le gestionnaire du relais a vérifié qui est la personne ; faux si rien n'était attendu.
+    pub fn stop_awaiting_passkey(&self, account: i64) -> Result<bool> {
+        Ok(self.conn.execute("UPDATE accounts SET passkey_awaited = NULL WHERE id = ?1 AND passkey_awaited IS NOT NULL", [account])? == 1)
     }
 
     /// Renomme une passkey du compte ; faux si elle n'est pas à lui.
