@@ -1,0 +1,67 @@
+# The picture on time on a network that does not keep up
+
+English · [Français](file-de-l-image.md)
+
+When the network is too slow for a moment, the picture waits its turn on the computer. It could wait there for several seconds, and the sound with it. It now stays 100 ms at most: past that, the Station skips the late frames and is on time again at once. Everything happens on the Station (patches 0101, Windows, Mac and Linux): the apps already installed and the web client benefit without an update.
+
+## The defect
+
+- **A queue with no limit in time.** What the network does not take at once waits in quinn (QUIC), which kept up to 8 MB per device: more than three seconds of picture at 20 Mbit/s. Once the queue was full, the oldest packets were dropped one by one, which damaged almost every frame.
+- **The same queue for everything.** The sound and the beats of the feedback channel waited behind the picture.
+- **Cubic collapses at the slightest loss.** quinn's congestion control takes any loss for a full network: one packet lost in two thousand is enough to bring its window under what the picture needs.
+- **The automatic bitrate saw nothing** while the queue filled up: neither a loss nor a longer round trip.
+
+## What the Station does
+
+### A queue of its own for the picture, bounded in time
+
+The picture waits in its own queue (`kyproto/src/picture_queue.rs`), before quinn's. quinn is only given what the path carries in **8 ms**: the sound, what goes with the inputs and the control wait a few milliseconds behind it, never a whole frame. On a local network, 8 ms are several frames: they leave at once, as before.
+
+When a frame has waited **more than 100 ms**:
+
+1. all those waiting are **skipped, whole**; the frame already begun leaves to its end;
+2. the Station at once asks the encoder for a frame that only depends on the last one that left ([reprise-apres-perte.en.md](reprise-apres-perte.en.md)): without a keyframe when the encoder can, otherwise a keyframe;
+3. the frames encoded in the meantime, which depend on those skipped, do not leave.
+
+The picture therefore jumps a tenth of a second instead of freezing while the queue empties.
+
+What is never skipped: **the frame that repairs**, even if it waits. Otherwise each delay would ask for another one, and the keyframes would load the network a little more. While a large keyframe leaves (in 4K, this can take more than 100 ms), the next frames have their 100 ms from its end. With PyroWave, where each frame stands alone, only the last one is kept and nothing is asked for.
+
+A repair that does not come is asked for again every 250 ms; after one second, the frames leave again as they are, and the app asks for a keyframe itself, as before.
+
+The numbers of the skipped frames are used again: the app does not wait for a packet that will never come. It still sees the gap in the number the picture carries, and **the automatic bitrate goes down** ([debit-automatique.en.md](debit-automatique.en.md)).
+
+Each device has its own queue. A slow viewer delays neither the host nor the others, and a recording, which reads the encoder directly, never gets a gap from this. With several displays, only the late one is skipped and repaired.
+
+### A floor for Cubic
+
+Cubic's window no longer goes under what carries the picture for **one round trip and two frames** (`kynet/src/driver/congestion.rs`). The picture's bitrate is already bounded by the one the app asks for.
+
+The floor gives way, and Cubic is alone again, when the path is really full:
+
+- more than 5% lost over one second: for 2 s;
+- a round trip 40 ms longer than at rest (a queue fills up in the router or the Wi-Fi): until it comes back down.
+
+**Ruled out: BBR.** quinn calls it experimental, and it takes the place of the home's other uses: on a 25 Mbit/s line, it left only 2.8 Mbit/s to a file transfer next to it.
+
+## Setting
+
+None. “Frame send queue” (Deep or Short) is gone from Admin: it chose between two sizes, 8 and 3 MB, and even the small one kept nearly two seconds of picture. The `datagram_send_queue` key of an old settings file is ignored.
+
+## Measurements
+
+@@MESURES@@
+
+## Limits
+
+- A line shared with a large file transfer remains difficult: the round trip grows by the whole queue of the router, which the Station cannot empty.
+- A bitrate set by hand well above the line, with “Adaptive bitrate” off: the picture stays on time, but stutters.
+- The web client's WebSocket fallback (TCP) has no datagrams: it keeps its own queue.
+
+## In the log
+
+kycontroller writes, at most every 10 seconds when it happens: “The network does not keep up: 12 frames skipped to stay on time (30 since the start)”. Each repair is at `debug` level: “5 late frames skipped … repaired up to …”.
+
+## Tests
+
+`cargo test -p kyproto picture_queue` and `cargo test -p kynet` (kymux, patches applied); simulation and bench of the real transport: [tools/retard-reseau](../tools/retard-reseau/README.en.md).
