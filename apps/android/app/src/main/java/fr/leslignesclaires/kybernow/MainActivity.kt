@@ -696,7 +696,7 @@ class MainActivity : AppCompatActivity() {
     // L'écran de test des manettes lit tout ce qu'elles envoient.
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         PadMonitor.key(event)
-        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT && event.device?.keyboardType != android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC) KyberNowApp.instance.sounds.remote()
+        if (event.action == KeyEvent.ACTION_DOWN && event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT && !fr.leslignesclaires.kybernow.model.realKeyboard(event.device)) KyberNowApp.instance.sounds.remote()
         // Pendant l'essai d'une manette, ses touches ne pilotent plus l'app (Retour, lui, reste sur l'écran ou la télécommande).
         if (PadMonitor.trying && Gamepads.isGamepadEvent(event)) return true
         return super.dispatchKeyEvent(event)
