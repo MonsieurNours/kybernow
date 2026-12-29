@@ -539,6 +539,14 @@ mod tests {
         for (s, says) in [(LendState::Lent, "Revenez un peu plus tard"), (LendState::Locked, "ouvrir sa session"), (LendState::Off, "ne prête pas"), (LendState::Offline, "éteint ou en veille")] {
             let t = friend(Layout::Desktop, s);
             assert!(t.text().contains(says) && !t.has("[data-a=emprunter]:not([disabled])"), "{s:?} : {}", t.text());
+            // À la télécommande : cela se lit, un élément a le foyer, et OK n'emprunte rien.
+            for l in [Layout::Tv, Layout::Handheld] {
+                let mut t = friend(l, s);
+                assert!(t.text().contains(says) && t.has("[data-id].vu"), "{l:?} {s:?} : {}", t.text());
+                t.c.ui.event(Event::Key { key: Key::Enter, ctrl: false, shift: false, repeat: false }, &mut t.win, t.now);
+                let acts = t.run(400.0);
+                assert!(!acts.iter().any(|a| matches!(a, Action::Borrow { .. })), "{l:?} {s:?} : {acts:?}");
+            }
         }
         let mut t = friend(Layout::Desktop, LendState::Free);
         t.app.lend_live.get_mut("lend:1").unwrap().slot = Some(LendSlotUi { now: true, start: now_secs(), end: now_secs() + 3600 });
