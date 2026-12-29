@@ -32,7 +32,7 @@ Le compte seul n'ouvre rien, la clé seule non plus. Ce que cela ouvre est une *
 
 Le droit le plus fort l'emporte. Dans la gestion, un ordinateur sur lequel ce compte n'a pas de droit n'a pas de bouton, ni aucune information de plus qu'aujourd'hui.
 
-**Nouvel appareil : à venir.**
+**Nouvel appareil : à venir.** La phrase qui dit ce que la clé protège s'écrira avec cette décision.
 
 ## Les clés
 
@@ -163,7 +163,9 @@ Un bouton n'est jamais mort : le relais dit pourquoi, à sa place.
 | nouvelle | 0.13.5 | rien ne se montre ; le départ répond que ce relais ne le permet pas |
 | nouvelle | nouveau | ce plan |
 
-La Station annonce la capacité dans sa connexion de contrôle ; les champs et messages neufs sont ignorés par les versions d'avant. Les invités, les prêts et les apps ne changent pas. Une app garde les droits de son compte à l'icône près de l'horloge : ouvrir un navigateur ne les réduit pas. Relais : une migration qui ajoute seulement.
+La Station annonce la capacité dans sa connexion de contrôle ; les champs et messages neufs sont ignorés par les versions d'avant. Les invités, les prêts et les apps ne changent pas. Une app garde les droits de son compte à l'icône près de l'horloge : ouvrir un navigateur ne les réduit pas. Relais : des tables ajoutées, sans changer la version de la base, pour qu'un relais plus ancien la rouvre.
+
+**La liste des personnes, dans Admin.** Pour ajouter une clé, Admin demande au relais qui a un droit sur cet ordinateur. Un relais 0.13.5 ne connaît pas cette demande et n'y répond pas : après 5 secondes au plus, Admin propose le propriétaire et les personnes déjà venues sur cet ordinateur. Une personne jamais venue n'y est pas, et ne peut pas recevoir de clé avant la mise à jour du relais, ou sa première venue. De même si le relais est injoignable. Admin dira que la liste peut être incomplète (troisième PR). Rien n'est ouvert à personne : la liste sert à choisir, et la clé se confirme toujours sur place.
 
 ## Découpage
 
