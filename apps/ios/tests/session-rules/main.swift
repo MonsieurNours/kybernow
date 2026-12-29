@@ -46,10 +46,10 @@ check(!holds.held, "veille rendue")
 // La fin : le cœur dit « fin en cours » avec sa raison, puis « terminée ». Chaque cas
 // rejoue les deux ; seule la première compte.
 func ends(from: SessionStep = .streaming, idle: String? = nil, share: String? = nil, lend: String? = nil, reason: String? = nil,
-          givingBack: Bool = false, visitor: Bool = false, comesBack: Bool = false) -> [SessionEnd] {
-    var stage = from, seen: [SessionEnd] = []
+          givingBack: Bool = false, visitor: Bool = false, comesBack: Bool = false) -> [SessionFate] {
+    var stage = from, seen: [SessionFate] = []
     for step in 0 ..< 2 {
-        guard let e = SessionEnd.decide(stage, idle: idle, share: share, lend: lend, reason: reason, givingBack: givingBack, visitor: visitor, comesBack: comesBack) else { continue }
+        guard let e = SessionFate.decide(stage, idle: idle, share: share, lend: lend, reason: reason, givingBack: givingBack, visitor: visitor, comesBack: comesBack) else { continue }
         check(step == 0, "la fin est décidée dès « fin en cours »")
         seen.append(e)
         stage = e == .leave ? .ending : .failed

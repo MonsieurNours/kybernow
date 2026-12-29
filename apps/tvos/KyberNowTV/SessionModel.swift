@@ -553,9 +553,9 @@ class SessionModel: ObservableObject {
         }
     }
 
-    /// La session se termine : `SessionEnd` dit s'il faut en montrer la raison.
+    /// La session se termine : `SessionFate` dit s'il faut en montrer la raison.
     private func over(reason: String?) {
-        switch SessionEnd.decide(phase.stage, idle: isBorrower ? nil : idleEnded?.text, share: isGuest ? shareEndText : nil, lend: isBorrower ? lendEndText : nil, reason: reason,
+        switch SessionFate.decide(phase.stage, idle: isBorrower ? nil : idleEnded?.text, share: isGuest ? shareEndText : nil, lend: isBorrower ? lendEndText : nil, reason: reason,
                                  givingBack: givingBack, visitor: isVisitor, comesBack: canComeBack) {
         case nil: break
         case .leave: end()
