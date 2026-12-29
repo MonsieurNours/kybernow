@@ -48,6 +48,7 @@ import fr.leslignesclaires.kybernow.ui.start.JoinOverPage
 import fr.leslignesclaires.kybernow.ui.start.JoinPage
 import fr.leslignesclaires.kybernow.ui.start.JoinWait
 import fr.leslignesclaires.kybernow.ui.start.ScanPage
+import fr.leslignesclaires.kybernow.model.UiSound
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -112,6 +113,7 @@ fun JoinScreen(
 
     // Retour ou « Annuler » : l'écran revient au code (rien n'a été ajouté).
     val leaveInvite = { work?.cancel(); invite = null; adding = false; inviteError = null }
+    LaunchedEffect(inviteError) { if (inviteError != null) app.sounds.play(UiSound.SNAG) }
     BackHandler(enabled = invite != null) { leaveInvite() }
     invite?.let { code ->
         InvitePage(
@@ -185,6 +187,7 @@ fun JoinScreen(
                         busy = false
                         app.guestName = who
                         app.guestQuality = quality
+                        if (reply is JoinReply.Pending) app.sounds.play(UiSound.KEY)
                         onJoined(answer.found)
                     }
                     is JoinReply.Refused -> {
@@ -217,6 +220,7 @@ fun JoinScreen(
                         when (reply) {
                             is BorrowReply.Ready -> {
                                 app.guestName = who
+                                if (first is BorrowReply.Pending) app.sounds.play(UiSound.KEY)
                                 onBorrowed(reply.loan, ask)
                             }
                             is BorrowReply.Refused -> error = reply.message.ifBlank { unreachable }
@@ -227,6 +231,7 @@ fun JoinScreen(
             }
         }
     }
+    LaunchedEffect(over, error) { if (over != null || error != null) app.sounds.play(UiSound.SNAG) }
     over?.let { silent -> return JoinOverPage(block, silent, { asked?.let { (d, n, q) -> join(d, n, q) } }, onBack) }
     JoinPage(
         block, shown, app.guestName, app.guestQuality, wait, error, if (link == null && hasCamera) ({ scanning = true }) else null, onBack,

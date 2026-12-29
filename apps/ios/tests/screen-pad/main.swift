@@ -149,7 +149,7 @@ let screens = [
 for screen in screens {
     var scales: [CGFloat] = []
     for size in ["small", "medium", "large"] {
-        let factor = PadGeometry.factor(size) * (screen.compact ? 1 : 1.1)
+        let factor = PadGeometry.factor(size)
         for simple in [false, true] {
             let what = "\(screen.name), \(size)\(simple ? ", simple" : "")"
             guard let g = PadGeometry.make(size: screen.size, insets: screen.insets, factor: factor, simple: simple, toggle: simple ? 88 : 70) else {

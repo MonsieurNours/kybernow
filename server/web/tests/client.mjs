@@ -24,7 +24,7 @@ const neuf = () => ({ authenticated: true, moteur: true, apercu: true, lend: { e
 const ROUTES = {
   'GET /api/session': () => ({ configured: true, authenticated: etat.authenticated, hostname: 'PC du bureau', platform: 'windows', version: '0.90.0' }),
   'GET /api/status': () => ({ activity: { live: null, last: null } }),
-  'GET /api/stream/info': () => ({ os: 'Windows 11 Pro', virtual_display: { available: true }, share: { enabled: true }, lend: { enabled: true, available: true }, station: { version: '0.90.0' } }),
+  'GET /api/stream/info': () => ({ os: 'Windows 11 Pro', virtual_display: { available: true }, share: { enabled: true }, lend: { enabled: true, available: true }, station: { version: '0.90.0', update: { available: false, version: null, installable: false, requires_setup: false, installing: false } } }),
   'GET /api/web/ticket': () => ({ token: 'a.e30.b' }),
   'GET /api/lend': () => etat.lend,
   'POST /api/lend/take-back': () => etat.lend,
@@ -541,6 +541,42 @@ const essais = {
     assert.equal(await recu('input-mousedown'), avant + 1)
     for (const y of [300, 1]) await p.d('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 640, y, pointerType: 'pen' })
     await jusqua(() => document.querySelector('.ks-barre'), 'barre au survol du stylet')
+  },
+  'sons : Passage à l’ouverture, Retour à la fin, Accroc pour une panne ; coupés, rien ne part': async () => {
+    // Reconnus à leur durée (docs/sons.md) : le navigateur les a vraiment décodés.
+    const joues = () => js(() => window.joues)
+    const ecoute = () => js(() => { window.joues = []; const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { joues.push({ 1040: 'pass', 920: 'back', 380: 'knock', 660: 'key', 300: 'clap', 520: 'snag' }[Math.round(this.buffer.duration * 1000)] ?? this.buffer.duration); return start.apply(this, a) } })
+    const entre_ = async () => {
+      await clique('Se connecter')
+      await jusqua(() => document.querySelector('.kn.room.gone'), 'session', 30_000)
+      await pause(700)
+    }
+    await ouvre()
+    await texte('Se connecter')
+    await ecoute()
+    await entre_()
+    assert.deepEqual(await joues(), ['pass'])
+    await accord('d', 'KeyD')
+    await texte('Se connecter')
+    assert.deepEqual(await joues(), ['pass', 'back'])
+    await entre_()
+    await js(() => __stub.cb('stopped', { reason: 'essai' }))
+    await texte('Session terminée')
+    assert.deepEqual(await joues(), ['pass', 'back', 'pass', 'snag'])
+    // Coupés dans les réglages, puis gardés d'une visite à l'autre.
+    await clique('Revenir à l’accueil')
+    await pause(1200)
+    await clique('Réglages')
+    // Le panneau glisse encore : un clic trop tôt tombe à côté.
+    await pause(900)
+    await clique('Tous les réglages')
+    await jusqua(() => { const b = [...document.querySelectorAll('[role=switch]')].find((x) => x.ariaLabel?.replaceAll("'", '’') === 'Sons de l’interface'); return b && b.ariaChecked === 'true' && (b.click(), true) }, 'réglage allumé d’office')
+    await jusqua(() => localStorage.getItem('kybernow.sounds') === 'off', 'choix gardé')
+    await p.va(url)
+    await texte('Se connecter')
+    await ecoute()
+    await entre_()
+    assert.deepEqual(await joues(), [])
   },
   'mouvement réduit : l’image vient en 220 ms, sans ouverture': async () => {
     const vus = await entre({}, [{ name: 'prefers-reduced-motion', value: 'reduce' }])
