@@ -76,10 +76,8 @@ Ce qui ne se montre pas (`vues::dispo`) :
 - « Pas cette fois » : la Station sait refuser une demande, pas un créneau ;
 - agrandir l'image d'une console : le client Linux ne le fait pas.
 
-Reste à l'écran de session : l'avis d'une demande et d'un créneau, le préavis de l'emprunteur, « Rendre l'ordinateur »,
-« Vous regardez », la barre d'une partie, sa veille et le clavier de la console. Ses vues existent (`vues::pret`, `View::Playing`,
-`NoticeRequest`, `NoticeSlot`, `Watching`) ; l'ancien dessin les remplace jusque-là. Choisir l'écran avant de regarder demande une
-liste que la Station ne donne qu'une fois la session ouverte.
+Choisir l'écran avant de regarder demande une liste que la Station ne donne qu'une fois la session ouverte. La barre d'une partie,
+sa veille et le clavier de la console gardent l'ancien dessin.
 
 ## Parcours et ouverture (Linux)
 
