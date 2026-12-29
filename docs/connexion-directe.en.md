@@ -34,7 +34,7 @@ kyclient ─ loopback ─ app tunnel ─┬─ relay ──┬─ Admin agent �
                                   └─ direct ─┘
 ```
 
-A new channel, `kn-direct/1`, joins the two ends of the tunnel. It is QUIC. Its datagrams are like those of `kn-media/1`, with two more fields: `[flow][epoch][number][packet]`. The epoch is used to put packets back in order at the change, the number to count losses and to resend. Both paths lead to the same socket to Kyber.
+A new channel, `kn-direct/1`, joins the two ends of the tunnel. It is QUIC. Its datagrams are like those of `kn-media/1`, with two more fields: `[flow][epoch][number][packet]`. The epoch is used to put packets back in order at the change, the number to count losses. Both paths lead to the same socket to Kyber.
 
 ### Why not QUIC migration inside Kyber
 
