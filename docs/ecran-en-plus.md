@@ -14,7 +14,7 @@ Un iPad, un téléphone, une télé ou un autre ordinateur devient un écran de 
 | 2. Accepter, la première fois | « Demande envoyée à iPad », « Annuler » au même endroit | « PC du salon veut utiliser cet écran » : « Toujours accepter », « Accepter une fois », « Refuser » |
 | 3. Le bloc s'ouvre | l'écran apparaît du côté choisi | posé à droite, le bloc part du bord gauche de l'appareil : l'image entre par ce bord |
 | 4. S'en servir | le pointeur passe d'un écran à l'autre ; une fenêtre se glisse | l'image seule ; le toucher et le stylet agissent sur cet écran |
-| 5. Arrêter | « Retirer » | un geste montre « Écran de droite de PC du salon » et « Arrêter » |
+| 5. Arrêter | « Retirer » | « Écran de droite de PC du salon » et « Arrêter » se montrent au début, puis d'un geste : bouger la souris ; au doigt, glisser depuis le bord haut (chaque toucher va à l'ordinateur) |
 | 6. Retour | les fenêtres reviennent, chacune à sa place | le bloc se referme vers le même bord, puis l'accueil |
 
 L'appareil peut aussi commencer : « Utiliser cet appareil comme écran » sur son accueil. Il a les mêmes droits que pour ouvrir une session : si personne d'autre n'est en session, il n'y a rien à accepter ; **si un autre appareil est en session, c'est lui qui accepte**, avec « Accepter » ou « Refuser », et la demande dit qui la fait. Un navigateur ou une app d'avant ne sait pas répondre : la demande est alors refusée, jamais accordée d'office, et l'appareil qui la fait lit « {appareil} est en session et ne peut pas répondre. Réessayez quand la session sera finie. »

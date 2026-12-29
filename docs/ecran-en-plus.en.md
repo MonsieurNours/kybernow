@@ -14,7 +14,7 @@ An iPad, a phone, a TV or another computer becomes one more display of your comp
 | 2. Accept, the first time | “Request sent to iPad”, “Cancel” in the same place | “Living room PC wants to use this screen”: “Always accept”, “Accept once”, “Decline” |
 | 3. The block opens | the display appears on the chosen side | placed on the right, the block starts from the device's left edge: the picture comes in through that edge |
 | 4. Use it | the pointer moves from one display to the other; a window can be dragged | the picture alone; touch and pen act on this display |
-| 5. Stop | “Remove” | a gesture shows “Right display of Living room PC” and “Stop” |
+| 5. Stop | “Remove” | “Right display of Living room PC” and “Stop” show at first, then with a gesture: moving the mouse; by touch, a swipe from the top edge (every touch goes to the computer) |
 | 6. Back | the windows come back, each to its place | the block closes towards the same edge, then the home screen |
 
 The device can also start: “Use this device as a display” on its home screen. It has the same rights as for opening a session: if nobody else is in a session, there is nothing to accept; **if another device is in a session, that device accepts**, with “Accept” or “Decline”, and the request says who is asking. A browser or an earlier app cannot answer: the request is then declined, never granted by default, and the device asking reads “{device} is in a session and cannot answer. Try again once the session is over.”
