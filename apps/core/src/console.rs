@@ -259,6 +259,10 @@ pub struct Info {
     /// rien à montrer à cet appareil. À donner à [`crate::titles::Store::sync`].
     #[serde(default, deserialize_with = "crate::titles::lenient")]
     pub titles: Option<crate::titles::TitlesInfo>,
+    /// Connexion directe hors de chez soi (docs/connexion-directe.md) ;
+    /// `None` : une Station d'avant, le réglage dit de la mettre à jour.
+    #[serde(default)]
+    pub direct: Option<crate::direct::DirectInfo>,
 }
 
 impl Info {
@@ -717,6 +721,8 @@ pub struct Prepared {
     pub resize: ResizeAbility,
     /// Les tailles que l'écran prend sans être refait ([`ResizeAbility::OnRequest`]).
     pub sizes: Vec<(u32, u32)>,
+    /// Connexion directe (docs/connexion-directe.md) ; `None` : Station d'avant.
+    pub direct: Option<crate::direct::DirectInfo>,
 }
 
 /// `resize` de la réponse de `prepare` (docs/ecran-fenetre.md).
@@ -773,6 +779,8 @@ struct PreparedWire {
     resize: ResizeAbility,
     #[serde(default)]
     sizes: Vec<(u32, u32)>,
+    #[serde(default)]
+    direct: Option<crate::direct::DirectInfo>,
 }
 
 #[derive(Deserialize)]
@@ -814,6 +822,7 @@ impl PreparedWire {
             title: self.title,
             resize: if self.virtual_display { self.resize } else { ResizeAbility::None },
             sizes: self.sizes,
+            direct: self.direct,
         }
     }
 }
@@ -1480,6 +1489,15 @@ impl Console {
     pub fn heartbeat(&self, hb: &Heartbeat) -> Result<HeartbeatReply> {
         self.with_fresh_token(|| {
             let r = self.request("POST", "api/stream/heartbeat", Duration::from_secs(20)).send_json(hb);
+            self.read(r)
+        })
+    }
+
+    /// `POST /api/stream/direct` : les adresses de cet appareil contre celles
+    /// de la Station, par le tunnel (docs/connexion-directe.md).
+    pub(crate) fn direct_offer(&self, ask: &kybernow_tunnel::direct::Ask) -> Result<kybernow_tunnel::direct::Offer> {
+        self.with_fresh_token(|| {
+            let r = self.request("POST", "api/stream/direct", Duration::from_secs(6)).send_json(ask);
             self.read(r)
         })
     }

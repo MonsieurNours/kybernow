@@ -1838,6 +1838,7 @@ async fn prepare_for(
         let mut answer = json!({
             "virtual_display": false, "audio": audio, "kyber_port": port, "kyber_host": kyber_host, "heartbeat_seconds": 5,
             "kyber_fingerprint": crate::kyber_proxy::kyber_fingerprint(&s),
+            "direct": crate::direct::info(&s, false),
             "launch": launch_name,
             "title": title,
             "hdr": hdr,
@@ -1920,6 +1921,8 @@ async fn prepare_for(
         "sizes": sizes,
         "virtual_display": true, "applied": applied, "audio": audio, "kyber_port": port, "kyber_host": kyber_host, "heartbeat_seconds": 5,
         "kyber_fingerprint": crate::kyber_proxy::kyber_fingerprint(&s),
+        // Connexion directe : l'app le sait sans un appel de plus.
+        "direct": crate::direct::info(&s, false),
         "launch": launch_name,
         // Où en est le titre choisi ; la suite vient avec le signe de vie.
         "title": title,

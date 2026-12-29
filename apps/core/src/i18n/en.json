@@ -122,6 +122,13 @@
     "path_direct": "Direct",
     "path_relay": "Via the relay",
     "path_relay_tcp": "Via the relay (TCP)",
+    "path_direct_away": "Direct connection",
+    "direct_on": "Direct connection: the picture arrives {n} ms sooner.",
+    "direct_back": "The session goes through the relay, without interruption.",
+    "direct_help": "Often faster than the relay. Your IP address becomes visible to the computer.",
+    "direct_impossible": "This network doesn't allow it: the session stays on the relay.",
+    "direct_not_worth": "Here the relay is just as fast: the session stays on it.",
+    "direct_not_allowed": "Admin doesn't allow it for {name}.",
     "no_fingerprint": "through the relay, the computer's fingerprint is needed: pair this device on the computer's network",
     "fingerprint_mismatch": "the computer's fingerprint given by the relay is not the one this device knows"
   },

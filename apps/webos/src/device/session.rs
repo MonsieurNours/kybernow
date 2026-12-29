@@ -405,6 +405,7 @@ pub fn route_of(r: &RouteInfo) -> RouteUi {
         RouteTransport::Direct => PathKind::Direct,
         RouteTransport::Relay => PathKind::Relay,
         RouteTransport::RelayTcp => PathKind::RelayTcp,
+        RouteTransport::DirectAway => PathKind::DirectAway,
     };
     RouteUi { kind, rtt_client: r.rtt_client, rtt_station: r.rtt_station }
 }

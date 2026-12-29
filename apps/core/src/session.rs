@@ -179,6 +179,10 @@ pub struct SessionParams {
     /// place de l'app « Au début de la session » ; une reprise ne le rouvre
     /// pas. Ce qu'il devient : [`Platform::on_title`].
     pub title: Option<String>,
+    /// « Connexion directe hors de chez vous » de cet ordinateur, sur cet
+    /// appareil (docs/connexion-directe.md) : éteinte au départ. Sans effet
+    /// pour un invité ou un ami, ni sur le réseau de l'ordinateur.
+    pub direct: bool,
 }
 
 /// Par où une session joint l'ordinateur (docs/relais.md). Par le relais,
@@ -241,6 +245,7 @@ impl SessionParams {
             capabilities: None,
             account: None,
             title: None,
+            direct: false,
         }
     }
 
@@ -276,6 +281,7 @@ impl SessionParams {
             capabilities: None,
             account: None,
             title: None,
+            direct: false,
         }
     }
 
@@ -654,6 +660,15 @@ pub trait Platform: Send + Sync {
     /// la barre, ligne « Chemin » des statistiques, `route` de la « Dernière
     /// session ».
     fn on_route(&self, _route: &crate::relay::RouteInfo) {}
+    /// La connexion directe hors de chez soi, à chaque changement
+    /// (docs/connexion-directe.md) : l'interrupteur des statistiques et sa
+    /// phrase ([`crate::direct::DirectState::text`]). Jamais appelé sur le
+    /// réseau, ni face à une Station d'avant.
+    fn on_direct(&self, _state: crate::direct::DirectState) {}
+    /// L'avis bref du changement de chemin, dans la langue de l'app, une fois
+    /// par session chacun : « Connexion directe : l'image arrive {n} ms plus
+    /// tôt. », « La session passe par le relais, sans coupure. »
+    fn on_direct_notice(&self, _text: &str) {}
     /// Par le relais : la session finit parce que l'ordinateur n'est pas
     /// joignable hors de chez soi, juste avant [`Self::on_ending`] :
     /// [`RelayError::AccessOff`](crate::relay::RelayError::AccessOff) (accès
@@ -852,6 +867,8 @@ enum Msg {
     NoImage,
     /// Réponse du signal de vie.
     Beat(HeartbeatReply),
+    /// L'interrupteur « Connexion directe ».
+    SetDirect(bool),
     /// Une action a levé « Vous êtes toujours là ? ».
     Here,
     /// Un titre choisi alors que la session est ouverte, puis la réponse.
@@ -1973,6 +1990,12 @@ impl Session {
         self.send(Msg::SetHdr(hdr));
     }
 
+    /// « Connexion directe » allumée ou éteinte pendant la session : tout de
+    /// suite, sans arrêter l'image (docs/connexion-directe.md).
+    pub fn set_direct(&self, on: bool) {
+        self.send(Msg::SetDirect(on));
+    }
+
     /// L'écran de l'appareil `screen` (index dans [`Screens::list`] ; 0 pour
     /// une session à un écran) gagne ou perd le HDR (fenêtre glissée sur un
     /// écran SDR, téléviseur qui coupe le HDR) : l'image de cet écran repasse
@@ -2273,6 +2296,10 @@ struct Worker {
     /// Par le relais : le tunnel (tenu toute la session), le dernier chemin
     /// dit à la plateforme et quand le regarder de nouveau.
     relay_tunnel: Option<crate::relay::RelayTunnel>,
+    /// La connexion directe hors de chez soi, tenue tant que la session dure.
+    direct: Option<Arc<crate::direct::Pilot>>,
+    direct_said: Option<crate::direct::DirectState>,
+    direct_notices: crate::direct::Notices,
     last_route: Option<crate::relay::RouteInfo>,
     route_check_at: Option<Instant>,
     /// L'image que l'invité reçoit, d'après la Station.
@@ -2560,6 +2587,9 @@ impl Worker {
             share_reconnecting: false,
             kyber_renewed_at: None,
             relay_tunnel: None,
+            direct: None,
+            direct_said: None,
+            direct_notices: Default::default(),
             last_route: None,
             route_check_at: None,
             share_image: None,
@@ -2890,6 +2920,7 @@ impl Worker {
                 // `params` et `screens`) : HDR, écrans, mode (COEUR-14). Un
                 // écran de Kyber choisi ne vaut que pour la connexion close.
                 Ok(Msg::SetHdr(hdr)) if self.guest.is_none() => self.params.settings.hdr = hdr,
+                Ok(Msg::SetDirect(on)) => self.params.direct = on,
                 Ok(Msg::ScreenHdr(screen, hdr, luminance)) => match self.screens.as_mut() {
                     Some(list) => {
                         if let Some(d) = list.list.get_mut(screen) {
@@ -3457,6 +3488,7 @@ impl Worker {
         let prepared = self.prepared.clone().expect("prepare");
 
         self.status(Status::Connecting);
+        self.start_direct(&console, prepared.direct.as_ref());
         let (kyber_host, kyber_port) = self.kyber_endpoint(&console, prepared.kyber_host.as_deref(), prepared.kyber_port.unwrap_or(8080))?;
         let mut config = ConnectConfig {
             host: kyber_host,
@@ -3814,6 +3846,34 @@ impl Worker {
         }
         self.announce_route();
         Ok(())
+    }
+
+    /// La connexion directe hors de chez soi : cherchée pendant que la session
+    /// s'ouvre par le relais, sans rien attendre. Une Station d'avant (`None`) :
+    /// rien, pas même la limite de taille des paquets.
+    fn start_direct(&mut self, console: &Arc<Console>, info: Option<&crate::direct::DirectInfo>) {
+        let (Some(tunnel), Some(info)) = (&self.relay_tunnel, info) else { return };
+        tunnel.cap_packets();
+        if !info.allowed {
+            info!("connexion directe : pas permise ({})", info.reason.as_deref().unwrap_or("?"));
+        }
+        self.direct = Some(tunnel.direct(console.clone(), self.params.direct));
+        self.follow_direct();
+    }
+
+    /// Ce que devient la connexion directe : l'état, le chemin, l'avis.
+    fn follow_direct(&mut self) {
+        let Some(state) = self.direct.as_ref().map(|d| d.state()) else { return };
+        if self.direct_said == Some(state) {
+            return;
+        }
+        self.direct_said = Some(state);
+        self.platform.on_direct(state);
+        let text = self.direct_notices.state(state, i18n::current());
+        self.announce_route();
+        if let Some(text) = text {
+            self.platform.on_direct_notice(&text);
+        }
     }
 
     /// Où kyclient joint Kyber : par le relais, le point d'écoute du tunnel
@@ -4669,6 +4729,12 @@ impl Worker {
                 }
                 Ok(Msg::FollowChecked(size, rebuild, game)) => self.follow_checked(size, rebuild, game),
                 Ok(Msg::Resized(mode, result)) => self.resized(mode, result),
+                Ok(Msg::SetDirect(on)) => {
+                    self.params.direct = on;
+                    if let Some(d) = &self.direct {
+                        d.set(on);
+                    }
+                }
                 Ok(Msg::SetHdr(hdr)) => {
                     if self.guest.is_none() && self.params.settings.hdr != hdr {
                         info!("HDR {}", if hdr { "allumé" } else { "éteint" });
@@ -4790,6 +4856,7 @@ impl Worker {
                     self.refresh_restore_offer();
                 }
             }
+            self.follow_direct();
             if self.route_check_at.is_some_and(|at| now >= at) {
                 self.route_check_at = Some(now + ROUTE_CHECK);
                 self.announce_route();
@@ -4809,6 +4876,11 @@ impl Worker {
                 second.target = self.stats_target();
                 *self.last_latency.lock().unwrap() = second.latency_ms;
                 self.platform.on_latency(second.latency_ms);
+                if self.direct.is_some()
+                    && let Some(text) = self.direct_notices.second(second.latency_ms, i18n::current())
+                {
+                    self.platform.on_direct_notice(&text);
+                }
                 self.follow_repair(&second);
                 self.adapt_bitrate(&second);
                 self.platform.on_second(&second);

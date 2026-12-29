@@ -15,6 +15,7 @@ pub mod camera;
 pub mod computer;
 pub mod console;
 pub mod decoder;
+pub mod direct;
 pub mod discovery;
 pub mod ffi;
 pub mod focus;

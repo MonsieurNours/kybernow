@@ -603,6 +603,11 @@ impl Tunnel {
         }
     }
 
+    /// Ferme le canal tout de suite (session finie, recherche abandonnée).
+    pub fn direct_cut(&self) {
+        self.shared().end_direct();
+    }
+
     /// Par où part ce que l'app envoie ; `None` : pas de canal direct.
     pub fn direct_way(&self) -> Option<Way> {
         self.shared().direct().map(|d| d.link.way())

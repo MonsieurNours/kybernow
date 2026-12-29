@@ -122,6 +122,13 @@
     "path_direct": "Direct",
     "path_relay": "Par le relais",
     "path_relay_tcp": "Par le relais (TCP)",
+    "path_direct_away": "Connexion directe",
+    "direct_on": "Connexion directe : l'image arrive {n} ms plus tôt.",
+    "direct_back": "La session passe par le relais, sans coupure.",
+    "direct_help": "Souvent plus rapide que le relais. Votre adresse IP devient visible par l'ordinateur.",
+    "direct_impossible": "Ce réseau ne la permet pas : la session reste sur le relais.",
+    "direct_not_worth": "Ici, le relais va aussi vite : la session y reste.",
+    "direct_not_allowed": "Admin ne l'autorise pas pour {name}.",
     "no_fingerprint": "par le relais, l'empreinte de l'ordinateur est nécessaire : appairez cet appareil sur le réseau de l'ordinateur",
     "fingerprint_mismatch": "l'empreinte de l'ordinateur donnée par le relais n'est pas celle que connaît cet appareil"
   },
