@@ -560,7 +560,8 @@ final class AppModel: ObservableObject {
     }
 
     /// « Réglages de {nom} » d'une console, depuis l'accueil ou la barre de la partie.
-    func openConsoleSettings(_ c: PlayStationConsole) {
+    func openSettings(_ c: PlayStationConsole, section: ConsoleSection? = nil) {
+        if let section { consoleSection = section }
         settingsPage = .console(c.id)
     }
 

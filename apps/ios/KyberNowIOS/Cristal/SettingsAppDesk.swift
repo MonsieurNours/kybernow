@@ -173,7 +173,7 @@ struct AppSettings: View {
         case .addPSN: app.settingsPage = nil; app.consoles.start(.newAccount)
         case .send: app.settingsPage = nil; app.consoles.openAccounts(.send)
         case let .pair(id): if let c = playstation.consoles.first(where: { $0.id.uuidString == id }) { app.settingsPage = nil; playstation.pairing = PairTarget(console: c, live: playstation.live(c)) }
-        case let .console(id): if let c = playstation.consoles.first(where: { $0.id.uuidString == id }) { app.openConsoleSettings(c) }
+        case let .console(id): if let c = playstation.consoles.first(where: { $0.id.uuidString == id }) { app.openSettings(c) }
         case .update, .loginSettings: break
         }
     }

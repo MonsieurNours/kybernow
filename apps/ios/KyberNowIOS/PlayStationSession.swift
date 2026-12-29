@@ -246,7 +246,7 @@ final class PlayStationSession: ObservableObject {
     /// « Réglages de {nom} » : par-dessus la partie.
     func openSettings() {
         setBar(false)
-        AppModel.shared?.openConsoleSettings(console)
+        AppModel.shared?.openSettings(console)
     }
 
     func goToRest() {

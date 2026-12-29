@@ -174,7 +174,7 @@ struct HomeBoard {
             return [HomeAction(id: "borrow", title: LendText.borrow, enabled: s.canBorrow && free) { app.borrow(c) },
                     HomeAction(id: "remove", title: LendText.removeComputer) { app.removing = .borrowed(c) }]
         case let .console(c):
-            return [HomeAction(id: "settings", title: LinkText.settingsTitle(c.name)) { app.openConsoleSettings(c) },
+            return [HomeAction(id: "settings", title: LinkText.settingsTitle(c.name)) { app.openSettings(c) },
                     HomeAction(id: "accounts", title: gm("common.accountsAndConsoles")) { app.consoles.openAccounts() },
                     HomeAction(id: "remove", title: String(localized: "Retirer")) { app.removing = .console(c) }]
         case .nearby, .nearbyConsole: return []

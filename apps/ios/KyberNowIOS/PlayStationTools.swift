@@ -160,7 +160,7 @@ enum ConsoleDemo {
             app.selected = list[d.integer(forKey: "consoleIndex")].id
         }
         if d.string(forKey: "screen") == "consoleSettings", let c = list.first(where: { $0.id == app.selected }) ?? list.first {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { app.openConsoleSettings(c) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { app.openSettings(c) }
         }
     }
 }
