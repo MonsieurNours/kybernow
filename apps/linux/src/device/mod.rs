@@ -3297,6 +3297,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
         Event::HostInfo { id, online, away, relay, os, gpu, av1, pyrowave, virtual_display, max_screens, station, rights, wake, own_device, share, lend, lend_view, gamepads, hdr, error } => {
             let entry = app.live.entry(id.clone()).or_insert_with(HostLive::default);
             entry.error = error;
+            let was = entry.online;
             entry.online = if online {
                 Online::Online
             } else if away {
@@ -3304,6 +3305,8 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, lives: &mut Live
             } else {
                 Online::Offline
             };
+            // D'un chemin à l'autre, les droits ne sont pas les mêmes.
+            if entry.online == Online::Away && was != Online::Away { entry.rights = None }
             if online {
                 entry.virtual_display = virtual_display;
                 entry.max_screens = max_screens;
@@ -4511,7 +4514,8 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
         }
         Action::Computer { host, ask } => {
             if let Some(h) = app.store.host(&host).cloned() {
-                computer::ask(h, ask, tx.clone());
+                let away = app.live.get(&host).is_some_and(|l| l.online == Online::Away);
+                computer::ask(h, away, ask, tx.clone());
             }
         }
         Action::AutoTest { host, attempt } => autotest::start(app, &host, attempt, tx.clone()),

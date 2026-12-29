@@ -46,6 +46,8 @@ pub enum Ask {
 /// Ce qui en revient.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Reply {
+    /// Hors de chez soi, l'accueil ne sonde pas la Station : ce que cet appareil y peut arrive avec la lecture.
+    Rights(Rights),
     /// Tous les réglages, puis les listes d'une rubrique.
     Read { turn: u64, all: Value, parts: Vec<(&'static str, Value)> },
     /// La lecture a échoué.
@@ -149,6 +151,8 @@ impl Desk {
     /// La réponse. Rend ce qu'il faut dire, et ce qu'il faut confirmer.
     pub fn take(&mut self, r: Reply) -> (Option<String>, Option<(String, String, Value)>) {
         match r {
+            // `HostLive` les garde.
+            Reply::Rights(_) => {}
             Reply::Read { turn, all, parts } => {
                 self.failed = None;
                 // Un changement est parti entre-temps : ces réglages sont d'avant lui.

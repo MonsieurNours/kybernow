@@ -12,7 +12,7 @@ use kybernow_core::console::{Console, Info};
 use serde_json::json;
 
 use super::Event;
-use super::accounts::{console_of, lang};
+use super::accounts::{admin, console_of, lang};
 use crate::computer::{Ask, Reply, Rights, extra};
 use crate::model::Host;
 
@@ -22,13 +22,25 @@ pub fn rights(info: &Info) -> Rights {
     Rights { kind: a.kind().into(), text: a.text(lang()), restart: info.can_restart(), update: info.can_update() }
 }
 
-pub fn ask(host: Host, ask: Ask, tx: Sender<Event>) {
+/// `away` : l'ordinateur n'est joignable que par le relais.
+pub fn ask(host: Host, away: bool, ask: Ask, tx: Sender<Event>) {
     let own = matches!(ask, Ask::TryScreen | Ask::Check | Ask::Download { .. });
     let work = move || {
-        let c = console_of(&host);
+        let c = if away { admin(&host, true) } else { console_of(&host) };
         let say = |reply: Reply| { let _ = tx.send(Event::Computer { host: host.id.clone(), reply }); };
         match ask {
-            Ask::Read { turn, section } => say(read(&c, turn, section)),
+            Ask::Read { turn, section } => {
+                if away {
+                    let r = match c.info() {
+                        Ok(i) => rights(&i),
+                        Err(e) => return say(Reply::Unread(e.to_string())),
+                    };
+                    let readable = r.readable();
+                    say(Reply::Rights(r));
+                    if !readable { return }
+                }
+                say(read(&c, turn, section))
+            }
             Ask::Call { method, path, body } => say(match c.computer_call(method, &path, body.as_ref()) {
                 Ok(value) => Reply::Done { path, value },
                 Err(e) => {

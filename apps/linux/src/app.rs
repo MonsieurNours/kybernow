@@ -5758,6 +5758,7 @@ impl App {
             Some(Confirm::Remove { host, name }) => {
                 self.store.remove(&host);
                 self.live.remove(&host);
+                self.desks.remove(&host);
                 self.lend_live.remove(&host);
                 self.lend_passwords.remove(&host);
                 self.toast(format!("{name} {}", tr("est retiré de cet appareil", "is removed from this device")));

@@ -665,6 +665,7 @@ pub fn computer(app: &App, h: &Host) -> ComputerSettings {
     let silent = || (txv("settings.notAnswering", &[("n", &h.name)]), d.failed.clone().unwrap_or_default());
     let manque = || tx("settings.trust.manque").to_string();
     let closed = match rights {
+        None if d.failed.is_some() => Some(silent()),
         None => Some((tr("Lecture des réglages…", "Reading the settings…").to_string(), String::new())),
         Some(r) => match r.kind.as_str() {
             "lent" => Some((live.and_then(|l| l.lend_view.as_ref()).and_then(|v| v.lent_line()).unwrap_or_else(manque), r.text.clone())),
@@ -775,8 +776,13 @@ pub fn poll(ui: &Ui, app: &mut App) -> Vec<Action> {
         for d in app.desks.values_mut() { d.forget_asked() }
         return Vec::new();
     };
-    let live = app.live.get(&id);
-    if !live.is_some_and(|l| matches!(l.online, Online::Online | Online::Away) && l.rights.as_ref().is_some_and(|r| r.readable())) { return Vec::new() }
+    // Hors de chez soi, les droits ne sont connus qu'en demandant ; par ce chemin, ce ne sont pas ceux du réseau.
+    let ready = app.live.get(&id).is_some_and(|l| match l.online {
+        Online::Online => l.rights.as_ref().is_some_and(|r| r.readable()),
+        Online::Away => l.rights.as_ref().is_none_or(|r| r.readable()),
+        _ => false,
+    });
+    if !ready { return Vec::new() }
     let on = ui.settings_section().unwrap_or_default();
     let on = ["apps", "invites", "pret", "videos"].into_iter().find(|s| *s == on).unwrap_or("");
     app.desks.entry(id.clone()).or_default().due(on, Instant::now()).map(|ask| Action::Computer { host: id, ask }).into_iter().collect()
@@ -1060,6 +1066,10 @@ fn admin(app: &mut App, id: &str) -> Vec<Action> {
 /// La réponse de la Station.
 pub fn replied(app: &mut App, host: &str, r: crate::computer::Reply) -> Vec<Action> {
     use crate::computer::Reply;
+    if let Reply::Rights(r) = r {
+        if let Some(l) = app.live.get_mut(host) { l.rights = Some(r) }
+        return Vec::new();
+    }
     let played = match &r { Reply::Downloaded { path, play, .. } => Some((path.clone(), *play)), _ => None };
     let (said, ask) = app.desks.entry(host.to_string()).or_default().take(r);
     if let Some(t) = said { app.toast(t) }

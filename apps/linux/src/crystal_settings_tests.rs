@@ -544,3 +544,21 @@ fn voir_les_pages() {
     t.app.choose(Setting::Pads, usize::MAX);
     shot(&mut t, "bureau-manettes");
 }
+
+/// Hors de chez soi, la page demande d'abord ce que cet appareil peut faire par le relais.
+#[test]
+fn hors_de_chez_soi() {
+    let mut t = page(Layout::Desktop);
+    t.app.desks.clear();
+    let live = t.app.live.get_mut("a").unwrap();
+    (live.online, live.rights) = (Online::Away, None);
+    t.app.open_settings(false, Screen::Home);
+    assert!(t.run(300.0).iter().any(|a| matches!(a, Action::Computer { ask: Ask::Read { .. }, .. })));
+    replied(&mut t.app, "a", Reply::Rights(crate::computer::Rights { kind: "not_trusted".into(), text: "Pas de confiance.".into(), restart: false, update: false }));
+    assert!(t.run(300.0).is_empty(), "fermés, ils ne se relisent pas");
+    let c = computer(&t.app, &t.app.store.hosts[0]);
+    assert!(!c.trusted && c.path == Path::Relay);
+    // La mise à jour dit pourquoi elle ne se fait pas d'ici.
+    let v = c.sections.iter().flat_map(|s| &s.rows).find(|r| r.key == "version").unwrap();
+    assert_eq!(v.help.as_deref(), Some(app::station_via_relay_text()));
+}
