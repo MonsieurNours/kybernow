@@ -281,6 +281,8 @@ final class AppModel: ObservableObject {
                     self.open(url)
                 }
             }
+            // `-demoNoWake YES` : aucun ordinateur ne sait se réveiller, « Réessayer » à la place de « Réveiller ».
+            if UserDefaults.standard.bool(forKey: "demoNoWake") { for var h in store.ordered { h.wake = nil; store.update(h) } }
             // `-demoOne YES` : un seul ordinateur.
             if UserDefaults.standard.bool(forKey: "demoOne") { for h in store.ordered.dropFirst() { store.remove(h) } }
             // `-demoPlayStation YES` : deux comptes, une console associée aux deux, une autre sur le réseau.

@@ -152,7 +152,25 @@ struct TVKeepsFocus<ID: Hashable>: ViewModifier {
     }
 }
 
+/// Le focus à l'arrivée d'une page, et là seulement : tvOS le pose souvent
+/// d'abord sur le premier bouton de l'écran, « Retour ». Pour une page dont les
+/// volets gardent leur propre focus, que `TVKeepsFocus` croirait perdu.
+struct TVArrives<ID: Hashable>: ViewModifier {
+    let focus: FocusState<ID?>.Binding
+    let wanted: ID
+    func body(content: Content) -> some View {
+        content.defaultFocus(focus, wanted).task {
+            let id = wanted
+            for _ in 0 ..< 12 where focus.wrappedValue != id {
+                focus.wrappedValue = id
+                do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+            }
+        }
+    }
+}
+
 extension View {
+    func tvArrives<ID: Hashable>(_ focus: FocusState<ID?>.Binding, _ wanted: ID) -> some View { modifier(TVArrives(focus: focus, wanted: wanted)) }
     /// `first` nil : une fenêtre est ouverte devant, rien ici ne réclame le focus.
     func tvKeepsFocus<ID: Hashable>(_ focus: FocusState<ID?>.Binding, _ first: ID?, takes: Bool = true, once: Bool = false, last: @escaping () -> ID? = { nil }) -> some View {
         modifier(TVKeepsFocus(focus: focus, first: first, takes: takes, once: once, last: last))

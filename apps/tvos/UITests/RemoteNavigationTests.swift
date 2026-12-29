@@ -250,22 +250,28 @@ final class RemoteNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Votre ordinateur"].exists, "la session s'est ouverte quand même")
     }
 
-    /// Un bouton principal éteint (recherche en cours) garde le focus, et OK n'y fait rien.
+    /// Pendant la recherche, le bouton principal est éteint : il garde le focus, OK n'y fait rien, et Retour marche toujours.
     func testDimmedMainButtonKeepsFocus() {
-        let app = launch(["-demoState", "searching"])
-        XCTAssertTrue(app.buttons["Votre ordinateur"].waitForExistence(timeout: 8))
+        let app = launch(["-demoState", "offline", "-demoNoWake", "YES"])
+        XCTAssertTrue(app.buttons["Réessayer"].waitForExistence(timeout: 8))
         sleep(1)
-        let main = focused(app).label
-        XCTAssertFalse(main.isEmpty || ["Votre ordinateur", "Ajouter un ordinateur"].contains(main), "le focus est sur le bouton principal (\(main))")
+        XCTAssertEqual(focused(app).label, "Réessayer")
         remote.press(.select)
         sleep(1)
-        XCTAssertEqual(focused(app).label, main, "OK n'y fait rien")
+        let dimmed = focused(app).label
+        XCTAssertFalse(app.buttons["Réessayer"].exists, "la recherche a commencé")
+        XCTAssertFalse(["", "Votre ordinateur", "Ajouter un ordinateur"].contains(dimmed), "le focus a quitté le bouton éteint (\(dimmed))")
+        remote.press(.select)
+        usleep(400_000)
+        XCTAssertEqual(focused(app).label, dimmed, "OK n'y fait rien")
+        XCTAssertTrue(app.buttons["Réessayer"].waitForExistence(timeout: 6))
+        XCTAssertEqual(focused(app).label, "Réessayer", "rallumé, il a toujours le focus")
         remote.press(.right)
         usleep(500_000)
         XCTAssertEqual(focused(app).label, "Votre ordinateur")
         remote.press(.menu)
         sleep(1)
-        XCTAssertEqual(focused(app).label, main, "Retour y revient")
+        XCTAssertEqual(focused(app).label, "Réessayer", "Retour y revient")
         remote.press(.menu)
         sleep(2)
         XCTAssertNotEqual(app.state, .runningForeground, "Retour, de là, quitte l'app")

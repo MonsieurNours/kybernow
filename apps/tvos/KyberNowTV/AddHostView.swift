@@ -89,7 +89,7 @@ struct AddHostView: View {
         .ignoresSafeArea()
         // Le volet change au clic seulement : après le clavier (écran ou
         // iPhone), tvOS rend le focus à la colonne, et le formulaire doit rester.
-        .defaultFocus($focus, .method(method))
+        .tvArrives($focus, .method(method))
         .onExitCommand { app.screen = .home }
     }
 

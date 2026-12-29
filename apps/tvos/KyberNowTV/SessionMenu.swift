@@ -154,7 +154,7 @@ struct SessionMenu: View {
             }
         }
         .frame(width: 1920, height: 1080, alignment: .topLeading)
-        .defaultFocus($focus, .resume)
+        .tvArrives($focus, .resume)
         .onAppear {
             // Le menu s'ouvre sur « Reprendre », allumé.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { focus = .resume }
