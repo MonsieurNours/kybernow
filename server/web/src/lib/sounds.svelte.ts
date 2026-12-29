@@ -102,7 +102,8 @@ export function inSession(s: { mic: () => boolean } | null) {
   session = s
 }
 
-function hush() {
+/** Coupe en 8 ms le son en cours : un autre part, ou le micro s'allume (docs/sons.md, règles 3 et 4). */
+export function hush() {
   if (!playing || !context) return
   const { source, gain } = playing
   playing = null

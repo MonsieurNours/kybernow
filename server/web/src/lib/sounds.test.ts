@@ -75,6 +75,14 @@ it('en session : Toc toc et Clap seuls, 12 dB plus bas ; micro allumé, rien', a
   expect(log.at(-1)).toBe('back 1.00')
 })
 
+it('le micro s’allume : le son déjà parti s’arrête', async () => {
+  await click()
+  m.play('pass')
+  m.hush()
+  m.hush()
+  expect(log).toEqual(['pass 1.00', 'coupe pass'])
+})
+
 it('Toc toc : une fois par demande, trois secondes d’écart', async () => {
   await click()
   const knock = m.knocker()
