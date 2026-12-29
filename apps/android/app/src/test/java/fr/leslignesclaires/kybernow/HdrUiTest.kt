@@ -38,7 +38,6 @@ import fr.leslignesclaires.kybernow.ui.home.HomeState
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsActions
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsContent
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsState
-import fr.leslignesclaires.kybernow.ui.settings.Rubric
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -103,7 +102,7 @@ class HdrUiTest {
         var current = host.settings
         val actions = HostSettingsActions({ f -> current = f(current); updates += current }, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {}, {})
         show(FormFactor.PHONE) {
-            HostSettingsContent(HostSettingsState(host, HostStatus(true), screen, decoders, "https://192.168.1.20:41234/", hdr = hdr), actions, Rubric.PICTURE, only = Rubric.PICTURE)
+            HostSettingsContent(HostSettingsState(host, HostStatus(true), screen, decoders, "https://192.168.1.20:41234/", hdr = hdr), actions, "image")
         }
     }
 
@@ -111,9 +110,9 @@ class HdrUiTest {
     fun reglages_image_interrupteur_hdr_et_texte_net_inactif() {
         val updates = mutableListOf<HostSettings>()
         settings(on, updates)
-        rule.onNodeWithText("Le HDR n'existe pas en 4:4:4.").assertExists()
-        rule.onNodeWithText("Couleurs plus riches et lumières plus vives, sur cet écran HDR. Le texte net (4:4:4) n'existe pas en HDR.").assertExists()
-        rule.onNodeWithText("HDR").performScrollTo().performClick()
+        rule.onNodeWithText("Le texte net et le HDR ne vont pas ensemble", substring = true).assertExists()
+        rule.onNodeWithText("HDR").assertIsSelected()
+        rule.onNodeWithText("Standard").performScrollTo().performClick()
         assertEquals(false, updates.last().hdr)
     }
 
@@ -121,8 +120,7 @@ class HdrUiTest {
     fun reglages_image_hdr_inactif_avec_la_raison() {
         settings(inactive)
         rule.onNodeWithText("Le HDR demande Windows 11 24H2 sur l'ordinateur.").assertExists()
-        // Le HDR impossible : le texte net garde son aide.
-        rule.onNodeWithText("Couleurs complètes : le texte reste net, au prix d'un débit plus élevé.".replace(" :", " :")).assertExists()
+        rule.onNodeWithText("HDR").assertIsNotEnabled()
     }
 
     @Test

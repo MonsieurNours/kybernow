@@ -74,7 +74,7 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
     private func wide(_ r: CGRect) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             content()
-            HStack(spacing: 10 * u, content: actions).padding(.top, (layout.form == .lying ? 14 : 28) * u)
+            HStack(spacing: (layout.form == .lying ? 8 : 10) * u, content: actions).padding(.top, (layout.form == .lying ? 14 : 28) * u)
             foot()
         }
         .modifier(Needed(height: $needed, viewport: r.height, alignment: layout.form == .tabletUp ? .topLeading : .leading))

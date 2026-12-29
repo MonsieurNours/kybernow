@@ -112,11 +112,8 @@ macro_rules! signed_in {
 }
 pub(super) use signed_in;
 
-/// « Ouvrir dans le navigateur » et l'état de l'écran : rien tant que le bouton est coupé.
-fn later_of(cx: &Cx<'_>, account: &Account, station: &StationRow) -> console::Later {
-    if !super::super::screens::OPEN_IN_BROWSER {
-        return console::Later::default();
-    }
+/// « Ouvrir dans le navigateur » et l'état de l'écran, pour qui a un droit dessus.
+pub(super) fn later_of(cx: &Cx<'_>, account: &Account, station: &StationRow) -> console::Later {
     cx.acc.screen_view(account, station).map(|s| console::Later::of(cx.lang, &s, cx.now)).unwrap_or_default()
 }
 
@@ -162,7 +159,7 @@ pub(super) fn computers(cx: Cx<'_>, notice: Option<Notice>) -> Reply {
         let wanted = search.to_lowercase();
         list.retain(|card| format!("{} {}", card.name, card.detail).to_lowercase().contains(&wanted));
     }
-    let view = ComputersView { invites, list, total, search, shell: shell(&cx, &account) };
+    let view = ComputersView { invites, list, total, search, drawn: false, shell: shell(&cx, &account) };
     let page = console::computers(&cx.view(), &view, notice);
     cx.page(200, page)
 }
@@ -586,6 +583,9 @@ pub(super) fn people_page(cx: Cx<'_>, account: &Account, station: &StationRow, n
             super::super::moves::Dest::Org(o) => (o.public_id, o.name),
         })
         .collect();
+    let web = later_of(&cx, account, station).web;
+    // Un bouton n'est jamais mort : à sa place, pourquoi, et que faire.
+    let no_web = if web.is_some() || !acc.stations.online(&station.id) { String::new() } else { super::screen_pages::why_not(&cx, account, station) };
     let view = PeopleView {
         confirm: kept.confirm,
         id: station.id.clone(),
@@ -616,7 +616,8 @@ pub(super) fn people_page(cx: Cx<'_>, account: &Account, station: &StationRow, n
         },
         now: cx.now,
         shell: shell(&cx, account),
-        later_web: false,
+        web,
+        no_web,
     };
     let page = console::people(&cx.view(), &view, notice);
     cx.page(200, page)

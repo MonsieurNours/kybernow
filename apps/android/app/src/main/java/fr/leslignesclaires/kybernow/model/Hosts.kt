@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import fr.leslignesclaires.kybernow.core.StationKept
 import fr.leslignesclaires.kybernow.core.HostRelay
 import fr.leslignesclaires.kybernow.core.WakeTarget
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -547,6 +548,17 @@ class HostStore(private val context: Context) {
     private fun forgetStationMemory(id: String) {
         val all = stationMemories()
         if (all.has(id)) prefs.edit().putString("station_offer", all.apply { remove(id) }.toString()).apply()
+        val away = stationsAway()
+        if (away.has(id)) prefs.edit().putString("station_away", away.apply { remove(id) }.toString()).apply()
+    }
+
+    private fun stationsAway(): JSONObject = runCatching { JSONObject(prefs.getString("station_away", null) ?: "{}") }.getOrDefault(JSONObject())
+
+    /** Ce que la Station de [id] a annoncé « Hors de chez vous », et si cet appareil peut l'installer d'ici ; nul : rien encore. */
+    fun stationAway(id: String): StationKept? = stationsAway().optJSONObject(id)?.let(StationKept::parse)
+
+    fun keepStationAway(id: String, kept: StationKept) {
+        if (stationAway(id) != kept) prefs.edit().putString("station_away", stationsAway().put(id, kept.json()).toString()).apply()
     }
 
     /** La dernière version de l'app lancée sur cet appareil (nulle au tout premier lancement) : l'avis après une mise à jour de l'app. */

@@ -74,7 +74,7 @@ La règle est écrite une fois, `kybernow_rules::keyboard` (`apps/core/rules/src
 
 | App | Ce qu'elle fait |
 |---|---|
-| iPhone, iPad | ouvre et referme le clavier du système ; « ABC » et « ⏎ » dans la rangée pour un code PIN (le pavé d'iOS n'a pas d'Entrée) ; « Fermer le clavier » au bout de la rangée. Réglages › Commandes, pour tout l'appareil, comme « Toucher » |
+| iPhone, iPad | ouvre et referme le clavier du système ; pour un code PIN, un pavé de chiffres dessiné par l'app (Effacer, Valider, « Clavier complet » : celui d'iOS n'a pas d'Entrée) ; « Fermer le clavier » au bout de la rangée et sous le pavé. Réglages › Commandes, pour tout l'appareil, comme « Toucher » |
 | Android (téléphone, tablette) | de même ; replié par sa propre touche, la rangée part avec lui. Réglages › Commandes, par ordinateur |
 | Client web, au toucher | bouton « Clavier » près du champ touché ; il se referme quand on quitte le champ. Réglages › Commandes, pour ce navigateur |
 | Mac, Windows | pas concernées : ces ordinateurs ont un clavier. Sur une tablette Windows sans clavier, le clavier tactile est celui de Windows |
