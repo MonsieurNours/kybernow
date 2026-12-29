@@ -68,7 +68,7 @@ Les correctifs `server/kyber-patches/0030-*` (Stations Windows, Mac et Linux) et
 | AMF (Windows) | débit constant, mémoire d'une image imposée (`enforce_hrd`), sans remplissage, mode faible latence ; débit de crête et mémoire changés en direct avec le débit |
 | Quick Sync (Windows) | débit constant (choisi par FFmpeg quand la crête vaut le débit), mémoire d'une image |
 | VA-API (Linux) | débit constant, mémoire d'une image, prise telle quelle à chaque changement de débit |
-| VideoToolbox (Mac) | fenêtre `DataRateLimits` d'une image au lieu d'une seconde, changée en direct avec le débit |
+| VideoToolbox (Mac) | fenêtre `DataRateLimits` d'une image au lieu d'une seconde, changée en direct avec le débit ; quand VideoToolbox saute une image pour la tenir, elle est élargie une minute et des images sont laissées de côté avant l'encodage (Mac 0096) |
 | x264 (secours) | mémoire d'une image |
 
 PyroWave garde son propre réglage. Chaque option peut être remplacée dans `kyber_config.toml`, section `[kyavserver.video_encoder_config]` (par exemple `kn_vbv_frames = 0` : retour à la mémoire de FFmpeg).
