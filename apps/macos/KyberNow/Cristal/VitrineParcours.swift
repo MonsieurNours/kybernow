@@ -54,6 +54,11 @@ enum VitrineParcours {
         switch id {
         // Ajouter
         case "ajouter.ordi.a1": j.pose(.list)
+        // Jamais dessinés : un ordinateur trouvé, deux, trois.
+        case "ajouter.ordi.a1.un", "ajouter.ordi.a1.deux", "ajouter.ordi.a1.trois":
+            let names = [salon, fr ? "PC du bureau" : "Office PC", fr ? "PC du grenier" : "Attic PC"].prefix(id.hasSuffix("un") ? 1 : id.hasSuffix("deux") ? 2 : 3)
+            FoundComputers.demo = names.map { .init(id: $0, name: $0, candidate: Candidate(name: $0, address: "192.0.2.9", port: 1, expected: nil), fingerprint: nil) }
+            j.pose(.list)
         case "ajouter.ordi.a2": j.pose(.compare, name: salon, code: "482 913")
         case "ajouter.ordi.a3": j.pose(.declined, name: salon)
         case "ajouter.ordi.a3.expire": j.pose(.expired, name: salon)
