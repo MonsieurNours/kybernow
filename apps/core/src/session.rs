@@ -782,6 +782,12 @@ impl FollowNotice {
     }
 }
 
+/// Ce que le signe de vie dit de l'image. Cachée, l'app n'en montre pas : elle
+/// ne dit rien, et une Station Mac ne rallume pas ses écrans pour autant.
+fn picture_report(seen: bool, hidden: bool) -> Option<bool> {
+    (seen || !hidden).then_some(seen)
+}
+
 /// Ce qu'une session d'invité ne fait jamais : chaque appel à Admin ou à
 /// Kyber qui change l'ordinateur passe par [`Worker::host_only`], qui le
 /// ferme pour un invité (et le note, pour les tests).
@@ -2301,6 +2307,8 @@ struct Worker {
     /// Par le relais : le tunnel (tenu toute la session), le dernier chemin
     /// dit à la plateforme et quand le regarder de nouveau.
     relay_tunnel: Option<crate::relay::RelayTunnel>,
+    /// Le point d'écoute de Kyber de cette session dans ce tunnel, tenu tant qu'elle dure.
+    relay_kyber: Option<Arc<kybernow_tunnel::LocalListener>>,
     last_route: Option<crate::relay::RouteInfo>,
     route_check_at: Option<Instant>,
     /// L'image que l'invité reçoit, d'après la Station.
@@ -2595,6 +2603,7 @@ impl Worker {
             share_reconnecting: false,
             kyber_renewed_at: None,
             relay_tunnel: None,
+            relay_kyber: None,
             last_route: None,
             route_check_at: None,
             share_image: None,
@@ -3498,7 +3507,7 @@ impl Worker {
         let prepared = self.prepared.clone().expect("prepare");
 
         self.status(Status::Connecting);
-        let (kyber_host, kyber_port) = self.kyber_endpoint(&console, prepared.kyber_host.as_deref(), prepared.kyber_port.unwrap_or(8080))?;
+        let (kyber_host, kyber_port) = self.kyber_endpoint(&console, prepared.kyber_host.as_deref(), prepared.kyber_port.unwrap_or(8080), prepared.holder.clone())?;
         let mut config = ConnectConfig {
             host: kyber_host,
             port: kyber_port,
@@ -3591,6 +3600,7 @@ impl Worker {
             screens: None,
             hdr: Vec::new(),
             kyber_token: None,
+            holder: None,
             title: None,
             resize: ResizeAbility::None,
             sizes: Vec::new(),
@@ -3605,7 +3615,7 @@ impl Worker {
         }
 
         self.status(Status::Connecting);
-        let (kyber_host, kyber_port) = self.kyber_endpoint(&console, None, j.kyber.port)?;
+        let (kyber_host, kyber_port) = self.kyber_endpoint(&console, None, j.kyber.port, j.kyber.holder.clone())?;
         let mut config = ConnectConfig {
             host: kyber_host,
             port: kyber_port,
@@ -3654,6 +3664,7 @@ impl Worker {
             screens: None,
             hdr: vec![d.hdr],
             kyber_token: None,
+            holder: None,
             title: None,
             resize: ResizeAbility::None,
             sizes: Vec::new(),
@@ -3662,7 +3673,7 @@ impl Worker {
         self.apply_borrowed_hdr(d.hdr);
 
         self.status(Status::Connecting);
-        let (kyber_host, kyber_port) = self.kyber_endpoint(&console, None, b.kyber.port)?;
+        let (kyber_host, kyber_port) = self.kyber_endpoint(&console, None, b.kyber.port, b.kyber.holder.clone())?;
         let mut config = ConnectConfig {
             host: kyber_host,
             port: kyber_port,
@@ -3862,8 +3873,8 @@ impl Worker {
     /// Où kyclient joint Kyber : par le relais, le point d'écoute du tunnel
     /// sur la boucle locale (TCP et UDP, même numéro) ; sinon l'adresse
     /// préférée de la Station (`kyber_host` de `prepare`), ou celle d'Admin,
-    /// avec le port donné par Admin.
-    fn kyber_endpoint(&self, console: &Console, preferred: Option<&str>, port: u16) -> Result<(String, u16), Failure> {
+    /// avec le port donné par Admin. `holder` : par le relais, à qui sont ces flux.
+    fn kyber_endpoint(&mut self, console: &Console, preferred: Option<&str>, port: u16, holder: Option<String>) -> Result<(String, u16), Failure> {
         match &self.relay_tunnel {
             None => match preferred {
                 Some(host) if host != console.host() => {
@@ -3873,8 +3884,10 @@ impl Worker {
                 _ => Ok((console.host().to_string(), port)),
             },
             Some(t) => {
-                let a = t.kyber_addr(port).map_err(|e| self.relay_failure(e))?;
-                Ok(("127.0.0.1".to_string(), a.port()))
+                let l = t.kyber(port, holder).map_err(|e| self.relay_failure(e))?;
+                let port = l.port();
+                self.relay_kyber = Some(l);
+                Ok(("127.0.0.1".to_string(), port))
             }
         }
     }
@@ -4140,7 +4153,7 @@ impl Worker {
         let tx = self.tx.clone();
         let hb = Heartbeat {
             device_id: self.device_id.clone(),
-            picture: false,
+            picture: None,
             latency_ms: None,
             profile: Some(self.params.settings.label().to_string()),
             mode_policy: Some(self.params.settings.mode_policy().to_string()),
@@ -4148,7 +4161,7 @@ impl Worker {
         };
         let (presence, warns) = (self.presence.clone(), self.platform.warns_idle());
         let latency = self.last_latency.clone();
-        let has_image = self.has_image.clone();
+        let (has_image, hidden) = (self.has_image.clone(), self.hidden.clone());
         let profile = self.profile_label.clone();
         let alive = self.alive.clone();
         let label = journal::current();
@@ -4171,8 +4184,8 @@ impl Worker {
                         return;
                     }
                     let mut hb = hb.clone();
-                    hb.picture = has_image.load(Ordering::Relaxed);
-                    told |= hb.picture;
+                    hb.picture = picture_report(has_image.load(Ordering::Relaxed), hidden.load(Ordering::Relaxed));
+                    told |= hb.picture == Some(true);
                     hb.latency_ms = latency.lock().unwrap().map(|l| (l * 10.0).round() / 10.0);
                     let (label, policy) = profile.lock().unwrap().clone();
                     hb.profile = Some(label);
@@ -6813,6 +6826,7 @@ mod tests {
             screens,
             hdr: Vec::new(),
             kyber_token: None,
+            holder: None,
             title: None,
             resize: ResizeAbility::OnRequest,
             sizes: Vec::new(),
@@ -7790,6 +7804,14 @@ mod tests {
     /// « 1080p » choisi pendant que l'écran change encore de taille.
     /// Station Mac 0.90, écrans restés allumés : l'image part sans attendre.
     #[test]
+    fn une_app_cachee_ne_dit_pas_qu_il_manque_une_image() {
+        assert_eq!(picture_report(true, false), Some(true));
+        assert_eq!(picture_report(true, true), Some(true), "une image vue le reste");
+        assert_eq!(picture_report(false, false), Some(false));
+        assert_eq!(picture_report(false, true), None);
+    }
+
+    #[test]
     fn l_image_n_attend_pas_les_ecrans_du_mac() {
         let mac = |displays_on| {
             let (mut w, _) = follower(true);
@@ -8355,8 +8377,10 @@ mod tests {
         w.on_beat(HeartbeatReply { idle: warned(3, 120), ..HeartbeatReply::default() });
         assert!(r.idle.lock().unwrap().is_empty() && w.presence.notice().is_none());
         // Aucun champ `idle` dans son signe de vie : la Station ne la ferme pas.
-        let hb = Heartbeat { device_id: "a".into(), picture: false, latency_ms: None, profile: None, mode_policy: None, idle: None };
-        // `picture` part toujours, même faux : la Station reconnaît ainsi une app qui dit si elle a montré une image.
+        let mut hb = Heartbeat { device_id: "a".into(), picture: None, latency_ms: None, profile: None, mode_policy: None, idle: None };
+        assert_eq!(serde_json::to_value(&hb).unwrap(), serde_json::json!({ "device_id": "a" }), "app cachée : rien à en dire");
+        // Visible, `picture` part toujours, même faux : la Station reconnaît ainsi une app qui dit si elle a montré une image.
+        hb.picture = picture_report(false, false);
         assert_eq!(serde_json::to_value(&hb).unwrap(), serde_json::json!({ "device_id": "a", "picture": false }));
         assert_eq!(crate::console::beat_body("guest", "g", None), serde_json::json!({ "guest": "g" }));
         let body = crate::console::beat_body("lend", "l", Some(IdleReport { ms: 5, shown: Some(2) }));
@@ -8885,10 +8909,10 @@ mod tests {
         assert_eq!(*recorder.routes.lock().unwrap(), [crate::relay::RouteInfo::direct()]);
         assert!(w.route_check_at.is_none() && w.relay_tunnel.is_none());
         // Kyber sur l'ordinateur, à son port.
-        assert_eq!(w.kyber_endpoint(&direct, None, 24812).map_err(|f| f.text), Ok(("192.0.2.1".to_string(), 24812)));
+        assert_eq!(w.kyber_endpoint(&direct, None, 24812, None).map_err(|f| f.text), Ok(("192.0.2.1".to_string(), 24812)));
         // L'adresse préférée de la Station (Ethernet d'un Mac aussi en Wi-Fi) pour l'image.
-        assert_eq!(w.kyber_endpoint(&direct, Some("192.0.2.7"), 24812).map_err(|f| f.text), Ok(("192.0.2.7".to_string(), 24812)));
-        assert_eq!(w.kyber_endpoint(&direct, Some("192.0.2.1"), 24812).map_err(|f| f.text), Ok(("192.0.2.1".to_string(), 24812)));
+        assert_eq!(w.kyber_endpoint(&direct, Some("192.0.2.7"), 24812, None).map_err(|f| f.text), Ok(("192.0.2.7".to_string(), 24812)));
+        assert_eq!(w.kyber_endpoint(&direct, Some("192.0.2.1"), 24812, None).map_err(|f| f.text), Ok(("192.0.2.1".to_string(), 24812)));
     }
 
     #[test]

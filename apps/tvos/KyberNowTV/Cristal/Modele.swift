@@ -98,7 +98,7 @@ extension AppModel {
     func openSettings(_ host: Host) { showSettings(host.id) }
     /// « Veille et réveil » : dans « Réseau », tant que les réglages d'avant sont là.
     func openSettings(_ host: Host, section: WakeSettings) { showSettings(host.id, section: .network) }
-    func openConsoleSettings(_ c: PlayStationConsole) { screen = .consoleSettings(c.id) }
+    func openSettings(_ c: PlayStationConsole) { screen = .consoleSettings(c.id) }
     /// Admin s'ouvre par le QR code de la rubrique Station.
     func openAdmin(_ host: Host) { showSettings(host.id, section: .station) }
 
@@ -223,6 +223,39 @@ extension AppModel {
             }
         } else if !store.waking.contains(p.host), store.host(p.host).map(store.canWake) == true {
             titles.planned = nil
+        }
+    }
+}
+
+extension HomeHero {
+    /// Une console PlayStation : son état, son jeu en cours, un seul geste pour jouer. Les fiches
+    /// des consoles du Mac et de l'iPhone (Consoles.swift) arrivent avec l'étape des consoles.
+    @MainActor init(console c: PlayStationConsole, app: AppModel, dark: Bool) {
+        let store = app.playstation, status = store.status(c), paired = store.paired.contains(c.id)
+        self.init(id: c.id, name: c.name, system: c.model, state: status.text,
+                  dot: status.online == true ? .on : status.online == nil ? .waiting : .off,
+                  detail: store.live(c)?.runningApp.map(Detail.line) ?? .none,
+                  scene: BlockScene(id: c.id, stele: true, tint: .rubis, alive: status.online != false, dark: dark))
+        func main(_ title: String, icon: KN.Icon? = nil, enabled: Bool = true, _ run: @escaping () -> Void) -> HomeAction {
+            HomeAction(id: "main", title: title, icon: icon, kind: .primary, enabled: enabled, run: run)
+        }
+        let first: HomeAction = if !paired { main(PSText.pair) { store.pairing = PairTarget(console: c, live: store.live(c)) } }
+        else if store.waking.contains(c.id) { main(PSText.waking, enabled: false) {} }
+        else if store.reaching.contains(c.id) { main(PSText.connecting, enabled: false) {} }
+        else {
+            switch status {
+            case .on: main(PSText.play) { store.play(c, app: app) }
+            case .away: main(PSText.play) { store.playAway(c, app: app) }
+            case .standby: main(PSText.wakeAndPlay, icon: .power) { store.wakeAndPlay(c, app: app) }
+            case .offline: main(Ecran.link("home.retry"), icon: .update) { Task { await store.searchOnce() } }
+            case .searching: main(PSText.play, enabled: false) {}
+            }
+        }
+        actions = [first, HomeAction(id: "settings", title: String(localized: "Réglages")) { app.openSettings(c) }]
+        // Associée avec plusieurs comptes : celui de la partie.
+        let accounts = paired ? store.pairedAccounts(c) : []
+        if accounts.count > 1 {
+            players = accounts.map { a in Player(id: a.id, name: store.name(a), chosen: a.id == store.chosenAccount(c)?.id) { store.choose(a, for: c) } }
         }
     }
 }

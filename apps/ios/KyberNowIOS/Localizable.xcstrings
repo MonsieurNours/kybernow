@@ -225,6 +225,22 @@
         }
       }
     },
+    "%@ et %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ and %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ et %@"
+          }
+        }
+      }
+    },
     "%@ gauche" : {
       "localizations" : {
         "en" : {
@@ -253,6 +269,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ ne propose pas PyroWave."
+          }
+        }
+      }
+    },
+    "%@ ne répond pas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ isn't responding"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ne répond pas"
           }
         }
       }
@@ -529,6 +561,22 @@
         }
       }
     },
+    "%lld comptes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld accounts"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld comptes"
+          }
+        }
+      }
+    },
     "%lld Mbit/s" : {
       "localizations" : {
         "en" : {
@@ -801,6 +849,22 @@
         }
       }
     },
+    "1 compte" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 account"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 compte"
+          }
+        }
+      }
+    },
     "1 console" : {
       "localizations" : {
         "en" : {
@@ -993,6 +1057,22 @@
         }
       }
     },
+    "Aucune manette branchée" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No controller connected"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune manette branchée"
+          }
+        }
+      }
+    },
     "aujourd'hui, %@" : {
       "localizations" : {
         "en" : {
@@ -1005,6 +1085,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "aujourd'hui, %@"
+          }
+        }
+      }
+    },
+    "Autorisé" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allowed"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autorisé"
+          }
+        }
+      }
+    },
+    "Autorisez KyberNow Link dans Réglages Système › Confidentialité et sécurité › Accessibilité." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow KyberNow Link in System Settings › Privacy & Security › Accessibility."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autorisez KyberNow Link dans Réglages Système › Confidentialité et sécurité › Accessibilité."
           }
         }
       }
@@ -2353,12 +2465,50 @@
         }
       }
     },
+    "Ce fichier n'est pas une vidéo MP4 : KyberNow Link ne l'ouvre pas." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file isn't an MP4 video: KyberNow Link won't open it."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce fichier n'est pas une vidéo MP4 : KyberNow Link ne l'ouvre pas."
+          }
+        }
+      }
+    },
+    "Ce lien ne vient pas de l'ordinateur que vous connaissez chez %@. Si %@ a réinstallé KyberNow Station, retirez cet ordinateur, puis ajoutez-le de nouveau." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This link isn't from the computer you know at %1$@'s. If %2$@ reinstalled KyberNow Station, remove this computer, then add it again."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce lien ne vient pas de l'ordinateur que vous connaissez chez %@. Si %@ a réinstallé KyberNow Station, retirez cet ordinateur, puis ajoutez-le de nouveau."
+          }
+        }
+      }
+    },
     "Cet appareil ne décode pas l'AV1 en matériel." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "This device can't decode AV1 in hardware."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet appareil ne décode pas l'AV1 en matériel."
           }
         }
       }
@@ -2370,6 +2520,12 @@
             "state" : "translated",
             "value" : "This device can't decode HEVC in hardware."
           }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet appareil ne décode pas l'HEVC en matériel."
+          }
         }
       }
     },
@@ -2380,15 +2536,11 @@
             "state" : "translated",
             "value" : "At home"
           }
-        }
-      }
-    },
-    "Choisissez l'ordinateur" : {
-      "localizations" : {
-        "en" : {
+        },
+        "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose the computer"
+            "value" : "Chez vous"
           }
         }
       }
@@ -2448,6 +2600,12 @@
             "state" : "translated",
             "value" : "Decompression of the picture by this device"
           }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Décompression de l'image par cet appareil"
+          }
         }
       }
     },
@@ -2463,6 +2621,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Demander l'accès"
+          }
+        }
+      }
+    },
+    "Elle sert de fond à cette console sur l’accueil, et reste sur cet appareil." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It is this console’s background on the home, and stays on this device."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elle sert de fond à cette console sur l’accueil, et reste sur cet appareil."
+          }
+        }
+      }
+    },
+    "En attente du réseau…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the network…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente du réseau…"
           }
         }
       }
@@ -2499,6 +2689,22 @@
         }
       }
     },
+    "Hors de chez vous, vous acceptez chaque invité avant qu'il entre." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Away from home, you accept each guest before they come in."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hors de chez vous, vous acceptez chaque invité avant qu'il entre."
+          }
+        }
+      }
+    },
     "KyberNow Link" : {
       "localizations" : {
         "en" : {
@@ -2511,6 +2717,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "KyberNow Link"
+          }
+        }
+      }
+    },
+    "KyberNow Station est trop ancienne" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Station is too old"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Station est trop ancienne"
           }
         }
       }
@@ -2575,6 +2797,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrir le clavier tout seul"
+          }
+        }
+      }
+    },
+    "Ouvrir les réglages" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Settings"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir les réglages"
+          }
+        }
+      }
+    },
+    "Pas sur cet iPad" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not on this iPad"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas sur cet iPad"
+          }
+        }
+      }
+    },
+    "Pas sur cet iPhone" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not on this iPhone"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas sur cet iPhone"
           }
         }
       }
@@ -10707,6 +10977,22 @@
         }
       }
     },
+    "Se partage depuis une session : ouvrez-la, puis « Partager » dans la barre." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shared from a session: open it, then “Share” in the bar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se partage depuis une session : ouvrez-la, puis « Partager » dans la barre."
+          }
+        }
+      }
+    },
     "Sensibilité" : {
       "localizations" : {
         "en" : {
@@ -11699,6 +11985,22 @@
         }
       }
     },
+    "Téléchargement : %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Téléchargement : %@"
+          }
+        }
+      }
+    },
     "Terminé" : {
       "localizations" : {
         "en" : {
@@ -12259,6 +12561,22 @@
         }
       }
     },
+    "Verrouillée" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Locked"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verrouillée"
+          }
+        }
+      }
+    },
     "Verrouiller" : {
       "localizations" : {
         "en" : {
@@ -12303,6 +12621,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "verrouiller, changer"
+          }
+        }
+      }
+    },
+    "Vidéos › KyberNow" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videos › KyberNow"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vidéos › KyberNow"
+          }
+        }
+      }
+    },
+    "Vos appareils s'affichent ici après leur première session." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your devices appear here after their first session."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos appareils s'affichent ici après leur première session."
+          }
+        }
+      }
+    },
+    "Votre ami" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your friend"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre ami"
+          }
+        }
+      }
+    },
+    "votre ami" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "your friend"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "votre ami"
           }
         }
       }

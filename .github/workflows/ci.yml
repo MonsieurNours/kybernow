@@ -173,6 +173,9 @@ jobs:
       # Droits, prêt, mise à jour de loin, changements rapprochés, vidéos reçues.
       - name: Essai d'apps/macos/tests/settings
         run: apps/macos/tests/settings/run.sh
+      # Jeux et apps à l'accueil : rangée, recherche, invité, titre gardé pendant le réveil.
+      - name: Essai d'apps/macos/tests/titles
+        run: apps/macos/tests/titles/run.sh
       # Ajouter, rejoindre, connecter un compte : le vrai parcours, face à des ordinateurs simulés.
       - name: Essai d'apps/macos/tests/journey
         run: apps/macos/tests/journey/run.sh

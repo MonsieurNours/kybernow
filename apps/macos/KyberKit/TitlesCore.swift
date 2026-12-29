@@ -162,6 +162,15 @@ public enum Titles {
     }
 }
 
+extension LendTarget {
+    /// Les apps que l'hôte prête à cet ami. Compte comme un essai de connexion :
+    /// une fois par ouverture de la carte.
+    public func titles(login: String, password: String) async throws -> HomeTitles {
+        try await ConsoleClient(host: host, port: port, username: "", password: "", fingerprint: fingerprint, relay: routeJSON.flatMap(RelayRoute.init(json:)))
+            .lentTitles(login: login, password: password)
+    }
+}
+
 /// « Titres que voient les invités ».
 public enum TitlesGuests: String, CaseIterable, Sendable { case none, favourites, home }
 
