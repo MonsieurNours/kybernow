@@ -168,6 +168,18 @@ pub unsafe extern "C" fn kn_ps_remote_state(r: *const KnPsRemote) -> *mut c_char
     })
 }
 
+/// « Connexion directe hors de chez vous » de la Station qui joint la console
+/// (docs/connexion-directe.md) : juste après `kn_ps_remote_open`, puis à
+/// chaque changement ; le chemin se lit dans `kn_ps_remote_route`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_ps_remote_set_direct(r: *const KnPsRemote, on: bool) {
+    kybernow_core::ffi_guard!({
+        if let Some(r) = unsafe { r.as_ref() } {
+            r.remote.set_direct(on);
+        }
+    })
+}
+
 /// Le chemin (JSON de `on_route` : `transport`, `relay`, `rtt_client`,
 /// `rtt_station`) : puce « Par le relais », ligne « Chemin » des statistiques.
 #[unsafe(no_mangle)]

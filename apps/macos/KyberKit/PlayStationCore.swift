@@ -106,6 +106,9 @@ public enum PlayStation {
         /// (`ready`, `standby`) ; nil si elle ne la voit plus.
         public var state: String? { Core.take(kn_ps_remote_state(handle)) }
 
+        /// « Connexion directe hors de chez vous » de cette Station : avant la partie.
+        public func setDirect(_ on: Bool) { kn_ps_remote_set_direct(handle, on) }
+
         /// Le chemin : puce « Par le relais », ligne « Chemin » des statistiques.
         public var route: RouteInfo { RouteInfo(json: Core.take(kn_ps_remote_route(handle))) ?? .direct }
     }
