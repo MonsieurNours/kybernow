@@ -233,6 +233,13 @@ public struct RelayProbe: Sendable, Equatable {
     /// L'aide d'un relais sans comptes ; nil avec les comptes.
     public let help: String?
 
+    #if DEBUG
+    /// Vitrine : un relais joint.
+    public init(demo relay: String, accounts: Bool, approval: Bool) {
+        (self.relay, version, self.accounts, self.approval, sso, status, help) = (relay, "", accounts, approval, [], "", nil)
+    }
+    #endif
+
     init?(json text: String) {
         guard let j = AccountJSON.object(text), let relay = j["relay"] as? String, !relay.isEmpty else { return nil }
         self.relay = relay
@@ -262,6 +269,11 @@ public struct AccessRequest: Sendable, Equatable {
     public let text: String
     /// Le JSON du cœur, rendu tel quel à `Accounts.accessStatus`.
     let json: String
+
+    #if DEBUG
+    /// Vitrine : une demande à ce point.
+    public init(demo relay: String, code: String, status: Status) { (self.relay, self.code, self.status, text, json) = (relay, code, status, "", "{}") }
+    #endif
 
     init?(json text: String) {
         guard let j = AccountJSON.object(text), let relay = j["relay"] as? String, !relay.isEmpty else { return nil }
@@ -360,6 +372,7 @@ public enum Accounts {
     /// relais ne reprend pas en silence la personne encore connectée dans le
     /// navigateur (`changer=1`). Pas d'appel réseau.
     public static func signIn(relay: String, device: String, switching: Bool = false) throws -> AccountSignIn {
+        guard RealNetwork.allowed else { throw AccountError(.other, RealNetwork.refusal) }
         var out: UnsafeMutablePointer<CChar>?
         var error: UnsafeMutablePointer<CChar>?
         let status = switching ? kn_account_sign_in_switching(relay, device, &out, &error) : kn_account_sign_in(relay, device, &out, &error)
@@ -481,6 +494,7 @@ public enum Accounts {
     /// l'empreinte d'Admin épinglée (`fingerprint`, sinon celle du relais),
     /// 1,5 s au plus. La première qui répond ; nil sinon.
     public static func reachOnNetwork(_ computer: AccountComputer, fingerprint: String?, remembered: String?) async -> (host: String, port: UInt16, url: String)? {
+        guard RealNetwork.allowed else { return nil }
         let json = computer.json
         let text: String? = await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
@@ -576,6 +590,7 @@ public enum Accounts {
     /// un refus en `AccountError` (texte du cœur).
     private static func blocking<T>(_ call: @escaping @Sendable (UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>, UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>) -> Int32,
                                     read: @escaping @Sendable (String) -> T?) async throws -> T {
+        guard RealNetwork.allowed else { throw AccountError(.other, RealNetwork.refusal) }
         let result: (status: Int32, out: String?, message: String) = await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 var out: UnsafeMutablePointer<CChar>?
@@ -699,6 +714,7 @@ extension ConsoleClient {
     /// (`relay` : `Accounts.route`). Le cœur demande le jeton d'accès au
     /// relais et le renouvelle. Nil pour un compte illisible.
     public convenience init?(access: AccountAccess, host: String, port: UInt16, fingerprint: String?, relay: RelayRoute?) {
+        guard RealNetwork.allowed else { return nil }
         guard let console = kn_console_new_account(relay == nil ? host : "", relay == nil ? port : 0, fingerprint, access.json, relay?.json) else { return nil }
         self.init(raw: console, pinned: fingerprint)
     }

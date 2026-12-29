@@ -40,7 +40,8 @@ Everything is in `brand/v3`; `python3 brand/v3/tools/plongee.py` rebuilds the te
 | Mac, iPhone, iPad, Apple TV 4K | 960 | WebP (ImageIO) | 26 MB |
 | Windows, Admin, web client, site | 960 | WebP | 26 MB |
 | Android phones and tablets | 960 | WebP | 26 MB |
-| Android TV, LG TVs | 480 | WebP; PNG on LG (the app only reads PNG) | 6.5 MB |
+| Android TV | 960; 480 when the device is short of memory (`liveBlock`) | WebP | 26 MB, or 6.5 |
+| LG TVs | 480 | PNG (the only format the app reads) | 6.5 MB |
 | Linux, Steam Deck | 960 | PNG | 26 MB |
 | Raspberry Pi | 480 | PNG | 6.5 MB |
 

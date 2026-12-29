@@ -609,8 +609,14 @@ pub fn share_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> 
         pads_told: AtomicBool::new(false),
         pyrowave_told: AtomicBool::new(false),
         pyrowave_strained_pending: AtomicBool::new(false),
+        gone_told: std::sync::atomic::AtomicBool::new(false),
+        slow: Default::default(),
+        again: std::sync::atomic::AtomicBool::new(false),
+        cut_told: std::sync::atomic::AtomicBool::new(false),
         auto_check: None,
         auto_told: AtomicBool::new(false),
+        title: Mutex::new(None),
+        title_text: Mutex::new(None),
         recording: Mutex::new(None),
         mic: Default::default(),
     });
@@ -642,7 +648,6 @@ pub fn share_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> 
             // « Pression » au départ, choix gardé le temps de la session.
             pen: Default::default(),
             // L'avis des raccourcis à la première image, comme pour l'hôte.
-            reminder: shortcuts::session_reminder(&state),
             layout,
         },
         events.clone(),
@@ -654,7 +659,7 @@ pub fn share_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> 
             return Err(t("errors.session_thread", &[("error", &e.to_string())]));
         }
     };
-    running.push(Running { id: id.clone(), name: guest.title.clone(), host, bar, sent, stats, guest: Some(guest), borrow: None, share, lend, route, events });
+    running.push(Running { id: id.clone(), name: guest.title.clone(), host, bar, sent, stats, guest: Some(guest), borrow: None, share, lend, route, events, started: Default::default() });
     let cancelled = take_cancelled_launch(&state, &id);
     drop(running);
     drop(_launching);
@@ -922,7 +927,7 @@ fn notice_with(app: &AppHandle, id: &str, title: &str, text: &str, panel: Option
                 return;
             }
             let hwnd = state.with_session(&id, |r| r.host.bar_window()).unwrap_or(0);
-            show_bar_notice(&a, &id, hwnd, true, Some(text), panel, icon);
+            show_bar_notice(&a, &id, hwnd, Some(text), panel, icon);
         } else {
             let launch = match panel {
                 // Les bandeaux de PyroWave et du profil Auto n'ouvrent aucun panneau.
@@ -952,8 +957,7 @@ pub fn open_panel(app: &AppHandle, id: &str, panel: &'static str) -> bool {
         let Some(hwnd) = state.with_session(&id, |r| r.host.bar_window()) else { return };
         // La session passe devant (sa fenêtre prend le premier plan), puis la barre se montre sur elle.
         state.with_session(&id, |r| r.host.focus(hwnd));
-        show_bar(&a, &id, hwnd, true);
-        let _ = a.emit_to("bar", if panel == "lend" { "lend-open-panel" } else { "share-open-panel" }, id);
+        show_bar_notice(&a, &id, hwnd, None, Some(panel), None);
     });
     true
 }

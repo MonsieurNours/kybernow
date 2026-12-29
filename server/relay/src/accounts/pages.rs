@@ -151,6 +151,12 @@ pub enum Notice {
     NameAddress,
     Weak(Weak),
     PasswordChanged,
+    /// De même, et la connexion demandera un code : quoi faire si l'on ne reconnaît pas l'application.
+    PasswordChangedCodes,
+    /// De même, et une passkey d'avant est la seule protection du compte.
+    PasswordChangedPasskey,
+    /// De même, et toutes ses passkeys, récentes, sont retirées.
+    PasswordChangedPerson,
     Verified,
     BadPassword,
     /// Compte pas encore vérifié, et le relais n'envoie pas d'e-mails.
@@ -181,6 +187,8 @@ pub enum Notice {
     BadDate,
     /// Le droit Administrer, ou gérer une organisation, demande la double authentification.
     NeedTwoFactor,
+    /// Son mot de passe a été refait par e-mail : la passkey d'avant doit servir une fois.
+    NeedPasskey,
     NotAllowed,
     /// Lot 5 : les organisations.
     OrgCreated,
@@ -240,6 +248,9 @@ impl Notice {
             Notice::Resent
                 | Notice::Renamed
                 | Notice::PasswordChanged
+                | Notice::PasswordChangedCodes
+                | Notice::PasswordChangedPasskey
+                | Notice::PasswordChangedPerson
                 | Notice::Verified
                 | Notice::TotpOn
                 | Notice::TotpOff
@@ -302,6 +313,22 @@ impl Notice {
             Notice::NameAddress => tr("Un nom ne peut pas contenir d’adresse web (« :// » ou « www. »).", "A name can’t contain a web address (“://” or “www.”)."),
             Notice::Weak(w) => weak_text(lang, *w),
             Notice::PasswordChanged => tr("Mot de passe changé : connectez-vous avec le nouveau.", "Password changed: sign in with the new one."),
+            Notice::PasswordChangedCodes => tr(
+                "Mot de passe changé : connectez-vous avec le nouveau, puis avec un code de votre application. Vous ne reconnaissez pas cette application ? Écrivez au gestionnaire de ce relais : il peut la retirer, après avoir vérifié que c’est bien vous.",
+                "Password changed: sign in with the new one, then with a code from your app. You don’t recognize this app? Write to the manager of this relay: they can remove it, once they have checked it’s really you.",
+            ),
+            Notice::PasswordChangedPasskey => tr(
+                "Mot de passe changé : connectez-vous avec le nouveau. Pour gérer vos équipes et vos familles, connectez-vous une fois avec la passkey que vous aviez déjà. Vous ne l’avez plus ? Écrivez au gestionnaire de ce relais, qui vérifiera que c’est bien vous.",
+                "Password changed: sign in with the new one. To manage your teams and families, sign in once with the passkey you already had. You no longer have it? Write to the manager of this relay, who will check it’s really you.",
+            ),
+            Notice::PasswordChangedPerson => tr(
+                "Mot de passe changé : connectez-vous avec le nouveau. Votre passkey, ajoutée ces 7 derniers jours, a été retirée. Pour gérer vos équipes et vos familles, écrivez au gestionnaire de ce relais, qui vérifiera que c’est bien vous.",
+                "Password changed: sign in with the new one. Your passkey, added in the last 7 days, was removed. To manage your teams and families, write to the manager of this relay, who will check it’s really you.",
+            ),
+            Notice::NeedPasskey => tr(
+                "Votre mot de passe a été refait par e-mail : connectez-vous d’abord avec la passkey que vous aviez déjà. Vous ne l’avez plus ? Écrivez au gestionnaire de ce relais, qui vérifiera que c’est bien vous.",
+                "Your password was reset by email: first sign in with the passkey you already had. You no longer have it? Write to the manager of this relay, who will check it’s really you.",
+            ),
             Notice::Verified => tr("Adresse vérifiée : connectez-vous.", "Address verified: sign in."),
             Notice::BadPassword => tr("Mot de passe incorrect.", "Incorrect password."),
             Notice::UseSso => tr(
@@ -1253,8 +1280,11 @@ pub fn forgot(v: &View<'_>, email: &str, state: Forgot) -> String {
 }
 
 /// « Votre nouveau mot de passe », depuis le lien de l'e-mail ; `missing` : les caractères qui manquent.
-pub fn new_password(v: &View<'_>, token: &str, notice: Option<Notice>, missing: usize) -> String {
+///
+/// `before` : une passkey récente partira avec l'ancien mot de passe ; dit avant de valider.
+pub fn new_password(v: &View<'_>, token: &str, notice: Option<Notice>, missing: usize, before: Option<BeforeReset>) -> String {
     let k = |key: &str| h(v.lang, key);
+    let before = before.map(|b| b.html(v)).unwrap_or_default();
     let (top, wrong) = match notice {
         Some(Notice::Weak(w)) => (String::new(), Some(weak_html(v.lang, w, missing))),
         other => split_notice(v.lang, other, |_| false),
@@ -1268,7 +1298,40 @@ pub fn new_password(v: &View<'_>, token: &str, notice: Option<Notice>, missing: 
         &ui::submit("pr gr", "", &k("relay.forms.nouveau.changeThePassword"), ""),
     );
     // Le lien de l'autre langue ne porte pas le jeton : il mènerait à une page sans lui.
-    page90(v, "/compte/oubli", &k("relay.forms.nouveau.yourNewPassword"), &k("relay.forms.nouveau.theOtherSessionsOfYour"), true, &format!("{top}{form}"))
+    page90(v, "/compte/oubli", &k("relay.forms.nouveau.yourNewPassword"), &k("relay.forms.nouveau.theOtherSessionsOfYour"), true, &format!("{before}{top}{form}"))
+}
+
+/// Un nouveau mot de passe retirera une passkey de ces 7 derniers jours : ce qui attendra ensuite.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BeforeReset {
+    /// Rien : une application de codes protège aussi le compte.
+    Nothing,
+    /// Une passkey plus ancienne devra servir une fois avant de gérer ses équipes.
+    OlderPasskey,
+    /// C'était la seule : le gestionnaire du relais devra rendre la gestion.
+    Manager,
+}
+
+impl BeforeReset {
+    fn html(self, v: &View<'_>) -> String {
+        let first = v.tr(
+            "Vous avez ajouté une passkey ces 7 derniers jours : connectez-vous plutôt avec elle. Un nouveau mot de passe la retirera, ce qu’il faut faire si ce n’était pas vous.",
+            "You added a passkey in the last 7 days: sign in with it instead. A new password will remove it, which is what you want if it wasn’t you.",
+        );
+        let then = match self {
+            BeforeReset::Nothing => String::new(),
+            BeforeReset::OlderPasskey => v.tr(
+                " Pour gérer vos équipes et vos familles, il faudra ensuite vous connecter une fois avec votre passkey plus ancienne.",
+                " To manage your teams and families, you will then have to sign in once with your older passkey.",
+            ),
+            BeforeReset::Manager => v.tr(
+                " Pour gérer vos équipes et vos familles, il faudra ensuite écrire au gestionnaire de ce relais, qui vérifiera que c’est bien vous.",
+                " To manage your teams and families, you will then have to write to the manager of this relay, who will check it’s really you.",
+            ),
+        };
+        let link = ui::link(&format!("/compte/connexion{}", v.q()), "gr", "", &v.tr("Se connecter avec ma passkey", "Sign in with my passkey"));
+        format!("{}{link}", crate::pages::notice_line(&format!("{first}{then}"), false))
+    }
 }
 
 /// Une page de message : un titre, un texte, un bouton. Le bloc est éteint : quelque chose n'a pas abouti.
@@ -1699,7 +1762,9 @@ mod tests {
             ("oubli", forgot(&v, "ana@", Forgot::Form(None))),
             ("oubli/envoye", forgot(&v, "ana@", Forgot::Sent)),
             ("oubli/indisponible", forgot(&v, "ana@", Forgot::Unavailable)),
-            ("nouveau", new_password(&v, "jeton", Some(Notice::Weak(Weak::TooShort)), 1)),
+            ("nouveau", new_password(&v, "jeton", Some(Notice::Weak(Weak::TooShort)), 1, None)),
+            ("nouveau/passkey", new_password(&v, "jeton", None, 0, Some(BeforeReset::Manager))),
+            ("nouveau/passkey-ancienne", new_password(&v, "jeton", None, 0, Some(BeforeReset::OlderPasskey))),
             ("compte", account(&v, &account_view, &console::tests::shell(), Some(Notice::TotpOn))),
             ("compte/sans-2fa", account(&v, &AccountView { totp_on: false, passkeys: vec![], register: None, ..account_view.clone() }, &console::tests::shell(), None)),
             ("2fa", totp_setup(&v, "<svg></svg>", "GEZD GNBV", "otpauth://totp/x", true, "", Some(Notice::WrongCode))),
@@ -1725,6 +1790,10 @@ mod tests {
             Notice::NameMissing,
             Notice::NameAddress,
             Notice::PasswordChanged,
+            Notice::PasswordChangedCodes,
+            Notice::PasswordChangedPasskey,
+            Notice::PasswordChangedPerson,
+            Notice::NeedPasskey,
             Notice::Verified,
             Notice::BadPassword,
             Notice::UnverifiedNoMail,

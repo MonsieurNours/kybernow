@@ -29,6 +29,11 @@ extension View {
     }
 }
 
+extension EnvironmentValues {
+    /// Tout un ensemble hors d'usage, éteint d'un bloc : ses commandes gardent leurs couleurs.
+    @Entry var knInert = false
+}
+
 /// Où en est une commande : survolée, enfoncée, utilisable.
 struct KNPress { var hover = false, pressed = false, enabled = true }
 
@@ -41,7 +46,9 @@ struct KNPressable<Label: View>: View {
     @ViewBuilder let label: (KNPress) -> Label
     @State private var hover = false
     @FocusState private var focused: Bool
-    @Environment(\.isEnabled) private var enabled
+    @Environment(\.isEnabled) private var able
+    @Environment(\.knInert) private var inert
+    private var enabled: Bool { able || inert }
 
     var body: some View {
         Button(action: action) { EmptyView() }
@@ -86,12 +93,15 @@ struct KNButton: View {
     var iconScale: CGFloat = 1
     /// Prend toute la largeur proposée.
     var wide = false
+    /// Son texte, en couleur : une nouvelle à voir.
+    var tint: Color?
     let action: () -> Void
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
     init(_ title: String, icon: KN.Icon? = nil, trailing: KN.Icon? = nil, kind: Kind = .outline, size: Size = .regular,
-         key: String? = nil, padding: CGFloat? = nil, fontSize: CGFloat? = nil, iconScale: CGFloat = 1, wide: Bool = false, action: @escaping () -> Void) {
+         key: String? = nil, padding: CGFloat? = nil, fontSize: CGFloat? = nil, iconScale: CGFloat = 1, wide: Bool = false, tint: Color? = nil, action: @escaping () -> Void) {
+        self.tint = tint
         self.title = title
         self.icon = icon
         self.trailing = trailing
@@ -128,6 +138,7 @@ struct KNButton: View {
 
     private func ink(_ s: KNPress) -> Color {
         if !s.enabled { return kn.faint }
+        if let tint { return tint }
         switch kind {
         case .primary: return kn.onFill
         case .outline: return kn.text
@@ -241,6 +252,8 @@ struct KNChoice<ID: Hashable>: View {
     let options: [Option]
     let selection: ID?
     var padding: CGFloat = KN.Size.fieldPadding
+    /// Un choix impossible est barré.
+    var strikes = false
     let choose: (ID) -> Void
     @Namespace private var space
     @FocusState private var focused: ID?
@@ -251,7 +264,7 @@ struct KNChoice<ID: Hashable>: View {
     var body: some View {
         KNShareRow {
             ForEach(options) { o in
-                Item(title: o.title, on: o.id == selection, padding: padding) { choose(o.id) }
+                Item(title: o.title, on: o.id == selection, padding: padding, struck: strikes && !o.enabled) { choose(o.id) }
                     .background {
                         if o.id == selection {
                             RoundedRectangle(cornerRadius: KN.Radius.control * u, style: .circular)
@@ -288,12 +301,14 @@ struct KNChoice<ID: Hashable>: View {
         let title: String
         let on: Bool
         let padding: CGFloat
+        var struck = false
         let action: () -> Void
         @Environment(\.kn) private var kn
         @Environment(\.knUnit) private var u
         var body: some View {
             KNPressable(action: action, radius: KN.Radius.control * u) { s in
                 KNText(title, KN.Text.choice, color: !s.enabled ? kn.faint : on || s.hover ? kn.text : kn.muted)
+                    .overlay { if struck { kn.faint.frame(height: 1).offset(y: u) } }
                     .padding(.horizontal, padding * u)
                     .frame(maxWidth: .infinity, minHeight: KN.Size.buttonHeight * u)
             }
@@ -342,6 +357,11 @@ struct KNField: View {
     var secure = false
     /// Le message d'erreur, sous le champ ; le contour devient rouge.
     var error: String?
+    /// Contour rouge, le message étant écrit ailleurs.
+    var bad = false
+    var height: CGFloat = KN.Size.fieldHeight
+    var fontSize: CGFloat = 16
+    var mono = false
     var submit: () -> Void = {}
     @FocusState private var focused: Bool
     @Environment(\.kn) private var kn
@@ -354,18 +374,18 @@ struct KNField: View {
                 if secure { SecureField("", text: $text) } else { TextField("", text: $text) }
             }
             .textFieldStyle(.plain)
-            .font(Font(KNStyle(KN.Text.field).scaled(u).font()))
+            .font(Font((mono ? KNStyle.custom(15, mono: true) : KNStyle(KN.Text.field, size: fontSize)).scaled(u).font()))
             .foregroundStyle(kn.text)
             .focused($focused)
             .focusEffectDisabled()
             .onSubmit(submit)
-            .background(alignment: .leading) { if text.isEmpty { KNText(prompt, KN.Text.field, color: icon == nil ? kn.faint : kn.muted).accessibilityHidden(true) } }
+            .background(alignment: .leading) { if text.isEmpty { KNText(prompt, mono ? .custom(15, mono: true) : .custom(fontSize), color: icon == nil ? kn.faint : kn.muted).accessibilityHidden(true) } }
             .padding(.leading, (icon == nil ? KN.Size.fieldPadding : 44) * u)
             .padding(.trailing, KN.Size.fieldPadding * u)
-            .frame(height: KN.Size.fieldHeight * u)
+            .frame(height: height * u)
             .background {
                 let r = RoundedRectangle(cornerRadius: KN.Radius.field * u, style: .circular)
-                r.fill(kn.band).overlay { r.strokeBorder(error == nil ? kn.lineStrong : kn.bad, lineWidth: error == nil ? 1 : 1.5) }
+                r.fill(kn.band).overlay { r.strokeBorder(error == nil && !bad ? kn.lineStrong : kn.bad, lineWidth: error == nil && !bad ? 1 : 1.5) }
             }
             .overlay(alignment: .leading) { if let icon { KNIcon(icon, side: KNIcon.side(for: 16) * u, color: kn.muted).padding(.leading, 14 * u) } }
             .knFocusRing(focused, radius: KN.Radius.field * u)
@@ -487,7 +507,7 @@ final class KNImages: @unchecked Sendable {
     func image(_ name: String) -> CGImage? {
         lock.withLock {
             if let i = made[name] { return i }
-            guard let url = Bundle.main.url(forResource: name, withExtension: "webp"),
+            guard let url = Bundle.main.url(forResource: name, withExtension: "webp") ?? Bundle.main.url(forResource: name, withExtension: "png"),
                   let s = CGImageSourceCreateWithURL(url as CFURL, nil), let i = CGImageSourceCreateImageAtIndex(s, 0, nil) else { return nil }
             made[name] = i
             return i

@@ -207,77 +207,6 @@ private struct AccountChip: View {
 
 // MARK: - Dans la rangée
 
-/// Une console associée : son nom et son état.
-struct ConsoleCard: View {
-    @EnvironmentObject var app: AppModel
-    let console: PlayStationConsole
-    @ObservedObject var store: PlayStationStore
-    let select: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        let status = store.status(console)
-        Button(action: select) {
-            VStack(alignment: .leading, spacing: 0) {
-                Signature(seed: console.name)
-                    .frame(height: 86)
-                    .clipped()
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: console.name).font(Theme.sans(15, .semibold)).foregroundStyle(status.online == false ? Theme.muted : Theme.text).lineLimit(1)
-                    HStack(spacing: 7) {
-                        Circle()
-                            .fill(status.online == true ? Theme.ok : .clear)
-                            .overlay(Circle().strokeBorder(status.online == true ? .clear : Theme.faint))
-                            .frame(width: 6, height: 6)
-                        Text(status.text).font(Theme.sans(12)).foregroundStyle(Theme.muted).lineLimit(1)
-                    }
-                }
-                .padding(.horizontal, 14).padding(.vertical, 11)
-            }
-            .frame(width: cardSize.width, height: cardSize.height, alignment: .top)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .glass(14)
-            .offset(y: hovering ? -3 : 0)
-            .shadow(color: .black.opacity(hovering ? 0.5 : 0), radius: 18, y: 12)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { h in withAnimation(Theme.easeOut) { hovering = h } }
-        .contextMenu {
-            Button(LinkText.settingsTitle(console.name)) { app.openSettings(console) }
-            Button(String(localized: "Retirer")) { store.remove(console) }
-        }
-    }
-}
-
-/// Console trouvée sur le réseau, pas encore associée.
-struct ConsoleFoundCard: View {
-    let found: PlayStation.Found
-    let pair: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 7) {
-                    Icon("wifi-high", size: 14)
-                    Theme.eyebrow(String(localized: "Sur le réseau"), color: Theme.accentLight)
-                }
-                .foregroundStyle(Theme.accentLight)
-                Text(verbatim: found.name).font(Theme.display(22, .semibold)).tracking(-0.4).foregroundStyle(Theme.text).lineLimit(1)
-                Text(verbatim: found.model).font(Theme.sans(12)).foregroundStyle(Theme.muted)
-            }
-            Spacer(minLength: 0)
-            Button(PSText.pair, action: pair)
-                .buttonStyle(SignalButton(height: 32))
-        }
-        .padding(16)
-        .frame(width: cardSize.width, height: cardSize.height, alignment: .topLeading)
-        .background(Theme.accentFill.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.accent.opacity(0.6)))
-    }
-}
-
 // MARK: - Association
 
 struct PairConsoleSheet: View {
@@ -661,7 +590,7 @@ struct PSNWebView: NSViewRepresentable {
         let view = WKWebView(frame: .zero, configuration: config)
         view.customUserAgent = Self.userAgent
         view.navigationDelegate = context.coordinator
-        if let url = PlayStation.loginURL { view.load(URLRequest(url: url)) }
+        if RealNetwork.allowed, let url = PlayStation.loginURL { view.load(URLRequest(url: url)) }
         return view
     }
 

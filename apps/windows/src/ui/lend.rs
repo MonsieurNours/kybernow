@@ -616,8 +616,14 @@ pub fn lend_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
         pads_told: AtomicBool::new(false),
         pyrowave_told: AtomicBool::new(false),
         pyrowave_strained_pending: AtomicBool::new(false),
+        gone_told: std::sync::atomic::AtomicBool::new(false),
+        slow: Default::default(),
+        again: std::sync::atomic::AtomicBool::new(false),
+        cut_told: std::sync::atomic::AtomicBool::new(false),
         auto_check: None,
         auto_told: AtomicBool::new(false),
+        title: Mutex::new(None),
+        title_text: Mutex::new(None),
         recording: Mutex::new(None),
         mic: Default::default(),
     });
@@ -649,7 +655,6 @@ pub fn lend_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
             // « Pression » au départ, choix gardé le temps de la session.
             pen: Default::default(),
             // L'avis des raccourcis à la première image, comme pour l'hôte.
-            reminder: shortcuts::session_reminder(&state),
             layout,
         },
         events.clone(),
@@ -661,7 +666,7 @@ pub fn lend_connect(app: AppHandle, id: String) -> Result<ConnectInfo, String> {
             return Err(t("errors.session_thread", &[("error", &e.to_string())]));
         }
     };
-    running.push(Running { id: id.clone(), name: title, host, bar, sent, stats, guest: None, borrow: Some(borrow), share, lend: lend_view, route, events });
+    running.push(Running { id: id.clone(), name: title, host, bar, sent, stats, guest: None, borrow: Some(borrow), share, lend: lend_view, route, events, started: Default::default() });
     let cancelled = take_cancelled_launch(&state, &id);
     drop(running);
     drop(_launching);

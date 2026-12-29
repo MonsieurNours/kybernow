@@ -252,7 +252,7 @@ enum MenuContent {
     static func computer(_ host: Host, store: HostStore, sessions: SessionManager) -> MenuEntry {
         let state = ComputerState(host, store: store)
         let online = state.online
-        let station = store.status[host.id]?.info?.station
+        let station = store.stationInfo(host)
         let restarting = state.restarting, updating = state.updating
         let session = sessions.session(for: host.id)
         var items: [MenuEntry] = []
@@ -292,19 +292,19 @@ enum MenuContent {
         // Admin, redémarrer, mettre à jour.
         var admin: [MenuEntry] = []
         if online == true { admin.append(MenuEntry(title: StationText.openAdmin, action: .admin(host.id))) }
-        // Par le relais, pas d'action lourde : Admin refuse le redémarrage et la mise à jour (docs/relais.md) ;
-        // « Redémarrer la Station » reste, inactif, avec la raison ; plus de mise à jour.
+        // Selon ce que la Station permet à cet appareil par ce chemin (docs/droits.md) ;
+        // de loin, « Redémarrer la Station » reste, inactif, avec la raison.
         let relayed = store.viaRelay(host)
         if restarting {
             admin.append(MenuEntry(title: StationText.restarting, enabled: false))
-        } else if relayed, online == true {
+        } else if relayed, online == true, !store.mayRestart(host) {
             admin.append(MenuEntry(title: StationText.restart, enabled: false, help: StationText.viaRelay))
-        } else if updating || (online == true && station != nil) {
+        } else if updating || (online == true && station != nil && store.mayRestart(host)) {
             admin.append(MenuEntry(title: StationText.restart, enabled: !updating, action: .restart(host.id)))
         }
         if updating {
             admin.append(MenuEntry(title: StationText.updating, enabled: false))
-        } else if !relayed, online == true, let station, station.updateAvailable, station.installable, let v = station.updateVersion {
+        } else if online == true, store.mayUpdate(host), let station, station.updateAvailable, station.installable, let v = station.updateVersion {
             admin.append(MenuEntry(title: String(localized: "Mettre à jour la Station (\(v))"), enabled: !restarting, action: .update(host.id)))
         }
         if !admin.isEmpty {
@@ -459,54 +459,6 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     @objc private func run(_ sender: NSMenuItem) {
         guard let action = (sender.representedObject as? ActionBox)?.action else { return }
-        app.perform(action)
-    }
-}
-
-/// Un menu de `MenuEntry` ouvert sous un bouton de la fenêtre (le bouton du
-/// compte de l'accueil) : mêmes lignes et mêmes actions (`AppModel.perform`)
-/// que le menu de l'icône. Un menu SwiftUI ne garde pas l'allure des boutons
-/// de la barre de titre sur Mac.
-@MainActor
-final class MenuPopup: NSObject {
-    private let app: AppModel
-
-    init(app: AppModel) {
-        self.app = app
-        super.init()
-    }
-
-    /// Le menu, sous `view`, aligné sur son bord gauche.
-    func popUp(_ entries: [MenuEntry], below view: NSView) {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        for e in entries { menu.addItem(item(e)) }
-        let y = view.isFlipped ? view.bounds.height + 4 : -4
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: y), in: view)
-    }
-
-    private func item(_ e: MenuEntry) -> NSMenuItem {
-        if e.separator { return .separator() }
-        let it = NSMenuItem(title: e.title, action: nil, keyEquivalent: "")
-        it.isEnabled = e.enabled
-        it.state = e.checked ? .on : .off
-        it.toolTip = e.help
-        if let action = e.action {
-            it.target = self
-            it.action = #selector(run(_:))
-            it.representedObject = MenuBarController.ActionBox(action)
-        }
-        if let children = e.children {
-            let sub = NSMenu(title: e.title)
-            sub.autoenablesItems = false
-            for c in children { sub.addItem(item(c)) }
-            it.submenu = sub
-        }
-        return it
-    }
-
-    @objc private func run(_ sender: NSMenuItem) {
-        guard let action = (sender.representedObject as? MenuBarController.ActionBox)?.action else { return }
         app.perform(action)
     }
 }

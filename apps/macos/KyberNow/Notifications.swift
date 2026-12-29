@@ -90,8 +90,8 @@ final class Notifier: NSObject {
             guard let station = app.store.status[host.id]?.info?.station, station.updateAvailable,
                   let v = station.updateVersion, station.installable || station.requiresSetup,
                   !station.installing, app.store.stationTasks[host.id]?.working != true,
-                  // Par le relais, l'app ne met pas la Station à jour : l'annonce attend le retour sur le réseau.
-                  !app.store.viaRelay(host),
+                  // De loin, l'accueil le dit ; ici, à qui peut la mettre à jour.
+                  !app.store.viaRelay(host), app.store.mayUpdate(host),
                   announced[host.id.uuidString] != v else { continue }
             announced[host.id.uuidString] = v
             let title = French.elides(host.name)
@@ -243,7 +243,7 @@ final class Notifier: NSObject {
         case UNNotificationDefaultActionIdentifier:
             switch Kind(rawValue: kind) {
             case .stationUpdate?, .stationSetup?, .stationDone?:
-                if let h { app.openSettingsFromOutside(h, section: .station) } else { app.showWindow() }
+                if let h { app.openSettingsFromOutside(h, section: .maj) } else { app.showWindow() }
             case .online?, .wakeTimeout?, .sessionEnded?, .sessionStopped?:
                 app.openHome(selecting: h)
             default:

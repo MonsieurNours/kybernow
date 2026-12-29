@@ -559,3 +559,350 @@ fn retirer_administrer_se_confirme() {
     w.acc.db().grant_person(&st, lea, &admin, None, 1, w.now()).unwrap();
     assert!(txt(&ana.post("/compte/ordinateur/ajouter?lang=fr", &form)).contains("ses droits sont mis à jour"));
 }
+
+/// La boîte e-mail seule n'ôte jamais la double authentification : choisir un nouveau mot de passe par
+/// le lien de l'e-mail laisse l'application de codes et ses codes de secours, quel que soit leur âge.
+#[test]
+fn un_nouveau_mot_de_passe_garde_l_application_de_codes() {
+    use crate::accounts::store::NewPasskey;
+    let key = |id: &[u8]| NewPasskey { credential: id.to_vec(), public_key: vec![4; 65], alg: -7, counter: 0 };
+    // Ce qui protège le compte avant le nouveau mot de passe.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Case {
+        Recent,
+        Old,
+        RecentWithOldPasskey,
+        RecentWithRecentPasskey,
+        TurnedOffThenOn,
+    }
+    for case in [Case::Recent, Case::Old, Case::RecentWithOldPasskey, Case::RecentWithRecentPasskey, Case::TurnedOffThenOn] {
+        let w = world(true);
+        let mut ana = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+        let id = w.account_id("ana@exemple.org");
+        let day = 86_400;
+        let passkey = match case {
+            Case::RecentWithOldPasskey => Some(w.now() - 30 * day),
+            Case::RecentWithRecentPasskey => Some(w.now()),
+            _ => None,
+        };
+        if let Some(added) = passkey {
+            w.acc.db().add_passkey(id, &key(b"cle"), "Clé", "", added).unwrap();
+        }
+        super::lot45::with_totp(&w, &mut ana, "ana@exemple.org");
+        if case == Case::TurnedOffThenOn {
+            w.advance(30 * day);
+            w.acc.db().delete_totp(id).unwrap();
+            let mut again = w.browser();
+            again.sign_in("ana@exemple.org", PASSWORD);
+            super::lot45::with_totp(&w, &mut again, "ana@exemple.org");
+        }
+        // Une équipe, qui demande la double authentification à qui la gère.
+        let team = w.acc.db().create_org("Atelier", Kind::Team, id, w.now()).unwrap();
+        w.advance(if case == Case::Old { 30 * day } else { 3_600 });
+        let spare = w.acc.db().recovery_codes_left(id).unwrap();
+
+        let mut b = w.browser_at("198.51.100.20");
+        b.post("/compte/oubli?lang=fr", &[("email", "ana@exemple.org")]);
+        let link = between(&w.mail("ana@exemple.org").text, "https://share.test", "\n").to_string();
+        b.get(&link);
+        let token = between(&link, "jeton=", "&").to_string();
+        let page = txt(&b.post("/compte/nouveau-mot-de-passe?lang=fr", &[("jeton", &token), ("password", "lune verte et sel")]));
+        let mail = w.mail("ana@exemple.org").text.replace('\u{202F}', " ");
+        for words in [&page, &mail] {
+            assert!(words.contains("Vous ne reconnaissez pas cette application ? Écrivez au gestionnaire de ce relais"), "{case:?} {words}");
+        }
+
+        assert!(w.acc.db().has_codes(id).unwrap(), "{case:?}");
+        assert_eq!(w.acc.db().recovery_codes_left(id).unwrap(), spare, "{case:?}");
+        // Le nouveau mot de passe seul n'ouvre rien : ni le compte, ni l'équipe.
+        assert_eq!(location(&b.sign_in("ana@exemple.org", "lune verte et sel")), "/compte/code?lang=fr", "{case:?}");
+        for path in ["/compte?lang=fr".to_string(), format!("/compte/organisation?id={}&lang=fr", team.id)] {
+            assert!(location(&b.get(&path)).starts_with("/compte/code"), "{case:?} {path}");
+        }
+        w.advance(60);
+        let r = b.post("/compte/code?lang=fr", &[("code", &w.totp_code("ana@exemple.org", 0))]);
+        assert!(!location(&r).starts_with("/compte/code"), "{case:?} : le code ouvre toujours");
+    }
+}
+
+/// Sans application de codes, ni la page ni l'e-mail n'en parlent.
+#[test]
+fn un_nouveau_mot_de_passe_sans_application_de_codes() {
+    let w = world(true);
+    person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+    let mut b = w.browser_at("198.51.100.20");
+    b.post("/compte/oubli?lang=fr", &[("email", "ana@exemple.org")]);
+    let link = between(&w.mail("ana@exemple.org").text, "https://share.test", "\n").to_string();
+    b.get(&link);
+    let token = between(&link, "jeton=", "&").to_string();
+    let page = txt(&b.post("/compte/nouveau-mot-de-passe?lang=fr", &[("jeton", &token), ("password", "lune verte et sel")]));
+    assert!(page.contains("connectez-vous avec le nouveau.") && !page.contains("gestionnaire de ce relais"), "{page}");
+    assert!(!w.mail("ana@exemple.org").text.contains("gestionnaire de ce relais"));
+}
+
+/// Le gestionnaire retire une application de codes : confirmation, e-mail au compte, ligne au journal ;
+/// jamais la sienne, jamais sans le jeton du formulaire.
+#[test]
+fn le_gestionnaire_retire_une_application_de_codes() {
+    use crate::config::AccessConfig;
+    use crate::gestion::{Gestion, Network, Request as GReq};
+    let w = world(true);
+    let mut chef = person(&w, "chef@exemple.org", "Chef", "192.0.2.9");
+    super::lot45::with_totp(&w, &mut chef, "chef@exemple.org");
+    let mut ana = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+    super::lot45::with_totp(&w, &mut ana, "ana@exemple.org");
+    person(&w, "leo@exemple.org", "Léo", "192.0.2.11");
+    let (chef_id, id) = (w.account_id("chef@exemple.org"), w.account_id("ana@exemple.org"));
+    let cfg = AccessConfig { managers: vec!["chef@exemple.org".into()], ..AccessConfig::default() };
+    let g = Gestion::new();
+    let pairs = |p: &[(&str, &str)]| p.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<Vec<_>>();
+    let cookies: Vec<(String, String)> = chef.jar.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    let call = |post: bool, query: &[(String, String)], form: &[(String, String)]| {
+        let r = GReq { post, path: "/gestion/comptes", query, form, cookies: &cookies, ip: "192.0.2.9".parse().unwrap(), lang: Lang::Fr, cross_site: false, now: w.now() };
+        g.handle(&r, &cfg, None, Some(&w.acc), &Network::default())
+    };
+    let page = call(false, &[], &[]).html.unwrap().replace('\u{202F}', " ");
+    assert!(page.contains("Retirer l’application de codes : Ana"), "{page}");
+    assert!(!page.contains("application de codes : Léo") && !page.contains("application de codes : Chef"));
+    let csrf = between(&page, "name=\"csrf\" value=\"", "\"").to_string();
+    // La page demande d'abord, et ne change rien.
+    let ask = call(false, &pairs(&[("codes", "ana@exemple.org")]), &[]).html.unwrap();
+    assert!(ask.contains("Vérifiez d’abord, autrement que par e-mail") && w.acc.db().has_codes(id).unwrap());
+    assert!(!call(false, &pairs(&[("codes", "leo@exemple.org")]), &[]).html.unwrap().contains("Vérifiez d’abord"));
+    let act = |email: &str, csrf: &str| call(true, &[], &pairs(&[("csrf", csrf), ("action", "retirer-codes"), ("email", email)]));
+    assert_eq!(act("ana@exemple.org", "").status, 403);
+    assert!(w.acc.db().has_codes(id).unwrap());
+    // Le sien, de quelque façon que l'adresse soit écrite.
+    for mine in ["chef@exemple.org", " chef@exemple.org", "CHEF@Exemple.ORG ", "\tchef@exemple.org\n"] {
+        assert_eq!(act(mine, &csrf).location.as_deref(), Some("/gestion/comptes?lang=fr&avis=soi"), "{mine:?}");
+    }
+    assert_eq!(act("inconnu@exemple.org", &csrf).location.as_deref(), Some("/gestion/comptes?lang=fr&avis=erreur"));
+    assert!(w.acc.db().has_codes(chef_id).unwrap());
+    assert_eq!(act("leo@exemple.org", &csrf).location.as_deref(), Some("/gestion/comptes?lang=fr&avis=sans-codes"));
+    assert_eq!(act("ana@exemple.org", &csrf).location.as_deref(), Some("/gestion/comptes?lang=fr&avis=codes"));
+    assert!(!w.acc.db().has_codes(id).unwrap());
+    assert_eq!(w.acc.db().recovery_codes_left(id).unwrap(), 0);
+    assert!(w.acc.db().audit_of(id).unwrap().iter().any(|(k, _)| k == "double_authentification_retiree_par_le_gestionnaire"));
+    let mail = w.mail("ana@exemple.org");
+    assert!(mail.subject.contains("est retirée") && mail.text.contains("https://share.test/compte?lang=fr") && mail.text.contains("Le gestionnaire de ce relais l’a retirée"), "{}", mail.text);
+    // Le journal du relais dit quel compte, par son numéro.
+    assert_eq!(crate::gestion::decide_account(&w.acc, "retirer-codes", "ana@exemple.org", "chef@exemple.org"), ("sans-codes", Some(id)));
+    let mut b = w.browser_at("198.51.100.21");
+    assert!(!location(&b.sign_in("ana@exemple.org", PASSWORD)).starts_with("/compte/code"));
+}
+
+/// Un mot de passe refait par e-mail, sur un compte que seule une passkey protège : il ouvre le compte,
+/// jamais ses équipes, tant que cette passkey n'a pas servi. Rien d'ajouté depuis ne la remplace.
+#[test]
+fn une_vieille_passkey_doit_servir_avant_de_gerer_une_equipe() {
+    let w = world(true);
+    let link = linked(&w);
+    let mut ana = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+    let id = w.account_id("ana@exemple.org");
+    let mut old = Authenticator::new(ES256, "https://share.test");
+    old.user = w.acc.db().webauthn_user(id).unwrap();
+    ana.add_passkey(&old);
+    let team = w.acc.db().create_org("Atelier", Kind::Team, id, w.now()).unwrap();
+    let st = station(21);
+    link.online.lock().unwrap().insert(st.clone());
+    w.acc.db().attach_station_to_org(&st, "Poste 1", team.id, Some(id), None, w.now()).unwrap();
+    let account = || w.acc.db().account(id).unwrap().unwrap();
+    let manages = || w.acc.org_manager(&account(), Some(team.id));
+    let opens = || {
+        let row = w.acc.db().station(&st).unwrap().unwrap();
+        w.acc.rights_on(&account(), &row).is_some()
+    };
+    assert!(manages() && opens());
+    w.advance(30 * 86_400);
+
+    let reset = |ip: &str| {
+        let mut b = w.browser_at(ip);
+        b.post("/compte/oubli?lang=fr", &[("email", "ana@exemple.org")]);
+        let link = between(&w.mail("ana@exemple.org").text, "https://share.test", "\n").to_string();
+        b.get(&link);
+        let token = between(&link, "jeton=", "&").to_string();
+        let page = txt(&b.post("/compte/nouveau-mot-de-passe?lang=fr", &[("jeton", &token), ("password", "lune verte et sel")]));
+        (b, page)
+    };
+    let (mut b, page) = reset("198.51.100.20");
+    let mail = w.mail("ana@exemple.org").text.replace('\u{202F}', " ");
+    for words in [&page, &mail] {
+        assert!(words.contains("connectez-vous une fois avec la passkey que vous aviez déjà"), "{words}");
+    }
+    assert_eq!(location(&b.sign_in("ana@exemple.org", "lune verte et sel")), "/compte/ordinateurs?lang=fr");
+    assert!(!manages() && !opens());
+    let page = txt(&b.post("/compte/organisation/inviter?lang=fr", &[("id", &team.public_id), ("email", "x@exemple.org"), ("role", "admin")]));
+    assert!(page.contains("connectez-vous d’abord avec la passkey que vous aviez déjà"), "{page}");
+    // Ni une passkey neuve, même huit jours plus tard et après un autre mot de passe refait, ni une application de codes.
+    let mut fresh = Authenticator::new(ES256, "https://share.test");
+    fresh.user = old.user.clone();
+    b.add_passkey(&fresh);
+    w.browser_at("198.51.100.21").passkey("/compte/connexion?lang=fr", "/compte/connexion/passkey?lang=fr", &mut fresh, &[]);
+    assert!(!manages() && !opens(), "une passkey ajoutée depuis");
+    w.advance(8 * 86_400);
+    let (mut b, _) = reset("198.51.100.22");
+    w.browser_at("198.51.100.23").passkey("/compte/connexion?lang=fr", "/compte/connexion/passkey?lang=fr", &mut fresh, &[]);
+    assert!(!manages(), "elle n'est toujours pas « d'avant »");
+    b.sign_in("ana@exemple.org", "lune verte et sel");
+    super::lot45::with_totp(&w, &mut b, "ana@exemple.org");
+    assert!(!manages() && !opens(), "une application de codes ajoutée depuis");
+    // La passkey d'avant sert : tout revient.
+    w.browser_at("198.51.100.24").passkey("/compte/connexion?lang=fr", "/compte/connexion/passkey?lang=fr", &mut old, &[]);
+    assert!(manages() && opens());
+}
+
+/// La passkey d'avant est perdue : le gestionnaire du relais vérifie la personne, et lui rend ses équipes.
+#[test]
+fn le_gestionnaire_verifie_la_personne() {
+    let w = world(true);
+    person(&w, "chef@exemple.org", "Chef", "192.0.2.9");
+    person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+    let id = w.account_id("ana@exemple.org");
+    let key = crate::accounts::store::NewPasskey { credential: b"cle".to_vec(), public_key: b"k".to_vec(), alg: -7, counter: 0 };
+    w.acc.db().add_passkey(id, &key, "Clé", "", w.now()).unwrap();
+    w.advance(10);
+    let act = |email: &str| crate::gestion::decide_account(&w.acc, "verifier", email, "chef@exemple.org").0;
+    assert_eq!(act("ana@exemple.org"), "sans-attente");
+    assert!(w.acc.db().await_passkey(id, w.now()).unwrap() && !w.acc.db().two_factor(id).unwrap());
+    assert_eq!(act(" CHEF@exemple.org"), "soi");
+    assert_eq!(act("ana@exemple.org"), "verifie");
+    assert!(w.acc.db().two_factor(id).unwrap());
+    assert!(w.acc.db().audit_of(id).unwrap().iter().any(|(k, _)| k == "personne_verifiee_par_le_gestionnaire"));
+    assert_eq!(w.mail("ana@exemple.org").subject, "Vous gérez de nouveau vos équipes");
+}
+
+/// Refaire son mot de passe par e-mail ; la page montrée.
+fn reset_by_mail(w: &World, email: &str, ip: &str) -> String {
+    let mut b = w.browser_at(ip);
+    b.post("/compte/oubli?lang=fr", &[("email", email)]);
+    let link = between(&w.mail(email).text, "https://share.test", "\n").to_string();
+    b.get(&link);
+    let token = between(&link, "jeton=", "&").to_string();
+    txt(&b.post("/compte/nouveau-mot-de-passe?lang=fr", &[("jeton", &token), ("password", "lune verte et sel")]))
+}
+
+/// La seule passkey du compte a moins de sept jours : elle est retirée, et l'attente reste.
+#[test]
+fn une_passkey_recente_et_seule_laisse_une_attente() {
+    let w = world(true);
+    let mut ana = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+    let id = w.account_id("ana@exemple.org");
+    let mut key = Authenticator::new(ES256, "https://share.test");
+    key.user = w.acc.db().webauthn_user(id).unwrap();
+    ana.add_passkey(&key);
+    let team = w.acc.db().create_org("Atelier", Kind::Team, id, w.now()).unwrap();
+    let manages = || {
+        let account = w.acc.db().account(id).unwrap().unwrap();
+        w.acc.org_manager(&account, Some(team.id))
+    };
+    let awaited = |id: i64| w.acc.db().passkey_awaited(id).unwrap();
+    assert!(manages());
+    w.advance(2 * 86_400);
+    let page = reset_by_mail(&w, "ana@exemple.org", "198.51.100.40");
+    let mail = w.mail("ana@exemple.org").text.replace('\u{202F}', " ");
+    for words in [&page, &mail] {
+        assert!(words.contains("écrivez au gestionnaire de ce relais") && words.contains("a été retirée"), "{words}");
+    }
+    let left = w.acc.db().passkeys(id).unwrap();
+    assert!(left.is_empty() && awaited(id));
+    // Une nouvelle passkey ne rend pas la gestion ; le gestionnaire du relais, si.
+    let mut b = w.browser_at("198.51.100.41");
+    b.sign_in("ana@exemple.org", "lune verte et sel");
+    let mut fresh = Authenticator::new(ES256, "https://share.test");
+    fresh.user = key.user.clone();
+    b.add_passkey(&fresh);
+    w.browser_at("198.51.100.42").passkey("/compte/connexion?lang=fr", "/compte/connexion/passkey?lang=fr", &mut fresh, &[]);
+    assert!(!manages());
+    assert!(w.acc.accept_person("ana@exemple.org").unwrap() && manages());
+    // Un compte sans protection n'attend rien.
+    person(&w, "leo@exemple.org", "Léo", "192.0.2.11");
+    let page = reset_by_mail(&w, "leo@exemple.org", "198.51.100.43");
+    assert!(!page.contains("gestionnaire de ce relais") && !awaited(w.account_id("leo@exemple.org")));
+}
+
+/// `/gestion` avec un compte de `managers` dont la passkey d'avant est attendue : fermée, lecture et
+/// envois. Le mot de passe du gestionnaire et la ligne de commande restent.
+#[test]
+fn un_gestionnaire_dont_la_passkey_est_attendue_ne_gere_pas() {
+    use crate::config::AccessConfig;
+    use crate::gestion::{Gestion, Network, Request as GReq};
+    let w = world(true);
+    let mut chef = person(&w, "chef@exemple.org", "Chef", "192.0.2.9");
+    person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+    let id = w.account_id("chef@exemple.org");
+    let mut key = Authenticator::new(ES256, "https://share.test");
+    key.user = w.acc.db().webauthn_user(id).unwrap();
+    chef.add_passkey(&key);
+    w.advance(30 * 86_400);
+    reset_by_mail(&w, "chef@exemple.org", "198.51.100.50");
+    let dir = std::env::temp_dir().join(format!("kn-gestion-{}", kybernow_tunnel::id::random_id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("gestion"), "cheval agrafe\n").unwrap();
+    let cfg = AccessConfig { managers: vec!["chef@exemple.org".into()], password_file: Some(dir.join("gestion")), ..AccessConfig::default() };
+    let g = Gestion::new();
+    let pairs = |p: &[(&str, &str)]| p.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect::<Vec<_>>();
+    let call = |jar: &[(String, String)], post: bool, path: &str, form: &[(String, String)]| {
+        let r = GReq { post, path, query: &[], form, cookies: jar, ip: "192.0.2.9".parse().unwrap(), lang: Lang::Fr, cross_site: false, now: w.now() };
+        g.handle(&r, &cfg, None, Some(&w.acc), &Network::default())
+    };
+    let jar = |b: &Browser| b.jar.iter().map(|(k, v)| (k.clone(), v.clone())).collect::<Vec<_>>();
+    let mut b = w.browser_at("198.51.100.51");
+    b.sign_in("chef@exemple.org", "lune verte et sel");
+    let form = pairs(&[("action", "suspendre"), ("email", "ana@exemple.org")]);
+    for path in ["/gestion", "/gestion/comptes", "/gestion/equipes", "/gestion/sso", "/gestion/version", "/gestion/appareils"] {
+        let r = call(&jar(&b), false, path, &[]);
+        let page = r.html.unwrap();
+        assert!(r.status == 403 && page.contains("la passkey que vous aviez déjà") && !page.contains("name=\"csrf\""), "{path} {page}");
+        assert_eq!(call(&jar(&b), true, path, &form).status, 403, "{path}");
+    }
+    let ana = w.account_id("ana@exemple.org");
+    assert!(!w.acc.db().account(ana).unwrap().unwrap().suspended());
+    // Entré par le fournisseur d'identité : il gère, ici comme ses équipes. Une autre de ses sessions, non.
+    let team = w.acc.db().create_org("Atelier", Kind::Team, id, w.now()).unwrap();
+    let mut by_sso = w.browser_at("198.51.100.52");
+    by_sso.sign_in("chef@exemple.org", "lune verte et sel");
+    let page = |b: &mut Browser| b.get(&format!("/compte/organisation?id={}&lang=fr", team.public_id)).status;
+    let teams = |b: &mut Browser| txt(&b.post("/compte/organisation/inviter?lang=fr", &[("id", &team.public_id), ("email", "x@exemple.org"), ("role", "admin")])).contains("la passkey que vous aviez déjà");
+    assert!(teams(&mut by_sso) && call(&jar(&by_sso), false, "/gestion", &[]).status == 403);
+    let session = crate::accounts::token_hash(&by_sso.jar[crate::accounts::web::SESSION_COOKIE]);
+    let session = w.acc.db().session(&session, w.now()).unwrap().unwrap().id;
+    w.acc.db().set_session_sso(session, "https://idp.exemple.fr", "").unwrap();
+    assert_eq!((call(&jar(&by_sso), false, "/gestion", &[]).status, page(&mut by_sso)), (200, 200));
+    assert!(!teams(&mut by_sso));
+    assert!(teams(&mut b) && call(&jar(&b), false, "/gestion", &[]).status == 403);
+    // Le mot de passe du gestionnaire ouvre, et change aussi le compte du gestionnaire.
+    let r = call(&[], true, "/gestion/connexion", &pairs(&[("password", "cheval agrafe")]));
+    let cookie = r.cookies[0].split(';').next().unwrap().split_once('=').unwrap().1.to_string();
+    let by_password = pairs(&[(crate::gestion::COOKIE, &cookie)]);
+    let page = call(&by_password, false, "/gestion/comptes", &[]).html.unwrap().replace('\u{202F}', " ");
+    assert!(page.contains("Rendre la gestion de ses équipes : Chef"), "{page}");
+    assert_eq!(crate::gestion::decide_account(&w.acc, "verifier", "chef@exemple.org", ""), ("verifie", Some(id)));
+    assert_eq!(call(&jar(&b), false, "/gestion", &[]).status, 200);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Attendue, puis une application de codes ajoutée : la gestion propose les deux gestes.
+#[test]
+fn la_gestion_montre_les_deux_gestes() {
+    use crate::config::AccessConfig;
+    use crate::gestion::{Gestion, Network, Request as GReq};
+    let w = world(true);
+    let chef = person(&w, "chef@exemple.org", "Chef", "192.0.2.9");
+    let mut ana = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+    let id = w.account_id("ana@exemple.org");
+    let key = crate::accounts::store::NewPasskey { credential: b"cle".to_vec(), public_key: b"k".to_vec(), alg: -7, counter: 0 };
+    w.acc.db().add_passkey(id, &key, "Clé", "", w.now()).unwrap();
+    assert!(w.acc.db().await_passkey(id, w.now() + 1).unwrap());
+    super::lot45::with_totp(&w, &mut ana, "ana@exemple.org");
+    let cfg = AccessConfig { managers: vec!["chef@exemple.org".into()], ..AccessConfig::default() };
+    let cookies: Vec<(String, String)> = chef.jar.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    let g = Gestion::new();
+    let page = |query: &str| {
+        let query = [(query.to_string(), "ana@exemple.org".to_string())];
+        let r = GReq { post: false, path: "/gestion/comptes", query: &query, form: &[], cookies: &cookies, ip: "192.0.2.9".parse().unwrap(), lang: Lang::Fr, cross_site: false, now: w.now() };
+        g.handle(&r, &cfg, None, Some(&w.acc), &Network::default()).html.unwrap().replace('\u{202F}', " ")
+    };
+    let list = page("rien");
+    assert!(list.contains("Retirer l’application de codes : Ana") && list.contains("Rendre la gestion de ses équipes : Ana"), "{list}");
+    assert!(page("codes").contains("value=\"retirer-codes\"") && page("verifier").contains("value=\"verifier\""));
+}

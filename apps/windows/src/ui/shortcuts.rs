@@ -3,17 +3,14 @@
 //! image, le réglage « Rappel à chaque session » (`app.json`), et l'ouverture
 //! de la liste en session (Ctrl+Alt+Maj+/, « Raccourcis » du menu de l'icône).
 //!
-//! En session, la liste est un panneau de la barre (la barre est une fenêtre
-//! à part) : la fenêtre de la barre couvre alors toute l'image de la session
-//! (`bar_cover`), transparente, et le panneau s'y centre ; elle garde le
-//! clavier (rien ne part à l'ordinateur) et un clic à côté du panneau, sur
-//! l'image, le ferme.
+//! En session, la liste se centre sur l'image, dans la page de la barre (`desk.rs`) ; elle garde le clavier
+//! (rien ne part à l'ordinateur) et un clic à côté la ferme.
 
 use crate::sync::Locked;
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
-use super::{UiState, bar_hide, computer_os, show_bar_notice, update_prefs};
+use super::{UiState, computer_os, show_bar_notice, update_prefs};
 use crate::shortcuts;
 
 /// « Rappel à chaque session » (réglage de l'app, allumé par défaut).
@@ -22,9 +19,9 @@ pub(crate) fn reminder_on(state: &UiState) -> bool {
 }
 
 /// L'avis de la première image d'une session d'ordinateur (hôte, invité ou
-/// ami), tel que la capsule le montre ; `None` quand le rappel est éteint.
+/// ami) ; `None` quand le rappel est éteint.
 pub(crate) fn session_reminder(state: &UiState) -> Option<String> {
-    reminder_on(state).then(|| shortcuts::reminder_capsule(&shortcuts::session_context(false, false, None))).flatten()
+    reminder_on(state).then(|| shortcuts::reminder(&shortcuts::session_context(false, false, None))).flatten().map(|(text, _)| text)
 }
 
 /// L'avis de la première image d'une partie PlayStation.
@@ -90,20 +87,7 @@ pub(crate) fn set_shortcuts_reminder(app: AppHandle, on: bool) -> bool {
 /// clavier revient à la session.
 pub(crate) fn toggle_on(app: &AppHandle, id: &str, hwnd: isize) {
     let (a, id) = (app.clone(), id.to_string());
-    let _ = app.run_on_main_thread(move || {
-        let shown = a.get_webview_window("bar").and_then(|b| b.is_visible().ok()).unwrap_or(false);
-        let same = a.state::<UiState>().bar_session.locked().as_deref() == Some(id.as_str());
-        if shown && same && super::bar_covered() {
-            bar_hide(a.clone(), Some(id), None);
-            return;
-        }
-        a.state::<UiState>().with_session(&id, |r| r.host.end_reminder());
-        show_bar_notice(&a, &id, hwnd, true, None, Some("shortcuts"), None);
-        // La liste garde le clavier : rien ne part à l'ordinateur pendant qu'elle est ouverte.
-        if let Some(bar) = a.get_webview_window("bar") {
-            let _ = bar.set_focus();
-        }
-    });
+    let _ = app.run_on_main_thread(move || show_bar_notice(&a, &id, hwnd, None, Some("shortcuts"), None));
 }
 
 /// « Raccourcis » du menu de l'icône : sur la fenêtre de la session où est

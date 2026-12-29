@@ -272,6 +272,8 @@ final class AccountStore: ObservableObject {
     @Published private(set) var lastRelay: String?
     /// Un avis bref (« Connecté à {compte}. », un refus du cœur) : l'app le montre.
     var onNotice: ((String) -> Void)?
+    /// La fin d'une connexion : connecté (vrai), ou fermée, refusée.
+    var onSignIn: ((Bool) -> Void)?
 
     private unowned let hosts: HostStore
     private let defaults = UserDefaults.standard
@@ -295,9 +297,8 @@ final class AccountStore: ObservableObject {
     /// L'info d'un ordinateur du compte hors du réseau, demandée par le relais (2 min au plus).
     private var infoAsked: [UUID: Date] = [:]
     private var bag: Set<AnyCancellable> = []
-    #if os(iOS) || os(macOS)
-    private var web: AccountWebSignIn?
-    #endif
+    /// La connexion en cours, de la page du relais à la fin de l'échange.
+    private let turn = SignInTurn()
 
     private static let keysKey = "accounts"
     private static let computersKey = "accountComputers"
@@ -925,21 +926,26 @@ final class AccountStore: ObservableObject {
     /// `switching` : « Changer de compte » (le relais ne reprend pas en
     /// silence la personne encore connectée dans le navigateur).
     func signIn(relay: String = "", switching: Bool = false) {
-        guard !hosts.demo, !signingIn, web == nil else { return }
+        guard !hosts.demo, !signingIn, let mine = turn.begin() else { return }
         let request: AccountSignIn
         do {
             request = try Accounts.signIn(relay: relay, device: Self.deviceName, switching: switching)
         } catch {
+            turn.end(mine)
             onNotice?(AccountText.text(error))
+            onSignIn?(false)
             return
         }
         let web = AccountWebSignIn()
-        self.web = web
+        turn.opened(mine) { web.cancel() }
         web.start(request) { [weak self] callback in
-            guard let self else { return }
-            self.web = nil
-            guard let callback else { return }
-            self.finish(request, callback: callback)
+            guard let self, turn.isCurrent(mine) else { return }
+            guard let callback else {
+                turn.end(mine)
+                onSignIn?(false)
+                return
+            }
+            finish(request, callback: callback, turn: mine)
         }
     }
 
@@ -950,8 +956,18 @@ final class AccountStore: ObservableObject {
         signIn(relay: signInRelay)
     }
 
+    #if os(iOS) || os(macOS)
+    /// « Annuler », dans l'app : la fenêtre du système se ferme, ou l'échange
+    /// final est abandonné. Une autre connexion peut partir tout de suite.
+    func cancelSignIn() {
+        guard turn.cancel() else { return }
+        signingIn = false
+        onSignIn?(false)
+    }
+    #endif
+
     /// Une connexion est en cours (fenêtre du système ouverte, ou retour en échange).
-    var signInBusy: Bool { signingIn || web != nil }
+    var signInBusy: Bool { signingIn || turn.busy }
 
     /// « Changer de compte » (docs/link-ui.md, « Bouton du compte ») : se
     /// déconnecte du compte sans la confirmation de « Se déconnecter »
@@ -964,18 +980,24 @@ final class AccountStore: ObservableObject {
         signIn(relay: relay, switching: true)
     }
 
-    private func finish(_ request: AccountSignIn, callback: URL) {
+    private func finish(_ request: AccountSignIn, callback: URL, turn mine: Int) {
         signingIn = true
         Task {
             do {
                 let account = try await Accounts.finishSignIn(request, callback: callback.absoluteString)
+                guard turn.end(mine) else {
+                    // Annulée entre-temps : l'accès que le relais vient d'ouvrir est refermé.
+                    try? await Accounts.signOut(account)
+                    return
+                }
                 signingIn = false
                 add(account)
-            } catch let e as AccountError where e.failure == .cancelled {
-                signingIn = false
+                onSignIn?(true)
             } catch {
+                guard turn.end(mine) else { return }
                 signingIn = false
-                onNotice?(AccountText.text(error))
+                if (error as? AccountError)?.failure != .cancelled { onNotice?(AccountText.text(error)) }
+                onSignIn?(false)
             }
         }
     }
@@ -1143,6 +1165,8 @@ final class AccountWebSignIn: NSObject, ASWebAuthenticationPresentationContextPr
         self.session = session
         if !session.start() { done(nil) }
     }
+
+    @MainActor func cancel() { session?.cancel() }
 
     func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
         MainActor.assumeIsolated { Self.anchor() }
@@ -1373,6 +1397,11 @@ final class AccountRelayModel: ObservableObject {
             onReady = go
         }
     }
+
+    #if DEBUG
+    /// Vitrine : ce que dit la vérification, et la demande d'accès.
+    func pose(_ typed: String, _ c: Check, _ a: AccessRequest? = nil) { (text, check, access) = (typed, c, a) }
+    #endif
 
     /// « Annuler », ou le relais choisi : le champ vidé, la vérification arrêtée.
     func reset() {

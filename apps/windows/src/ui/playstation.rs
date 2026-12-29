@@ -798,6 +798,8 @@ fn launch_inner(app: &AppHandle, id: &str, host: String, kept: consoles::Kept, a
     // et « Annuler » la trouve dès cet instant.
     let session = Arc::new(PsSession::new(&start, events));
     ps(&app).sessions.locked().push(session.clone());
+    // La partie passe avant les listes et les images des titres.
+    kybernow_core::titles::pause(true);
     ps(&app).totals.locked().insert(id.clone(), (0, 0));
     ps(&app).launching.locked().retain(|l| l != &id);
     if ps(&app).cancelled.locked().iter().any(|c| c == &id) {
@@ -845,9 +847,21 @@ pub struct BarView {
 }
 
 #[derive(Clone, Serialize)]
-struct NavEvent<'a> {
-    id: &'a str,
-    key: &'static str,
+pub(super) struct NavEvent<'a> {
+    pub id: &'a str,
+    pub key: &'static str,
+}
+
+/// Le nom d'une touche de la manette pour la page de la barre.
+pub(super) fn pad_key_name(key: PadKey) -> &'static str {
+    match key {
+        PadKey::Left => "left",
+        PadKey::Right => "right",
+        PadKey::Up => "up",
+        PadKey::Down => "down",
+        PadKey::Accept => "accept",
+        PadKey::Back => "back",
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -911,7 +925,7 @@ impl ps_session::Events for Events {
 
     fn top_edge(&self, hwnd: isize) {
         let (a, id) = (self.app.clone(), self.id.clone());
-        let _ = self.app.run_on_main_thread(move || show_bar(&a, &id, hwnd, false, false, false));
+        let _ = self.app.run_on_main_thread(move || show_bar(&a, &id, hwnd, false, None));
     }
 
     fn menu(&self, hwnd: isize) {
@@ -923,7 +937,7 @@ impl ps_session::Events for Events {
             if served && shown {
                 super::bar_hide(a.clone(), Some(id), None);
             } else {
-                show_bar(&a, &id, hwnd, true, true, false);
+                show_bar(&a, &id, hwnd, true, None);
             }
         });
     }
@@ -938,15 +952,7 @@ impl ps_session::Events for Events {
     }
 
     fn navigate(&self, key: PadKey) {
-        let key = match key {
-            PadKey::Left => "left",
-            PadKey::Right => "right",
-            PadKey::Up => "up",
-            PadKey::Down => "down",
-            PadKey::Accept => "accept",
-            PadKey::Back => "back",
-        };
-        let _ = self.app.emit_to("bar", "ps-bar-nav", NavEvent { id: &self.id, key });
+        let _ = self.app.emit_to("bar", "ps-bar-nav", NavEvent { id: &self.id, key: pad_key_name(key) });
     }
 
     fn fullscreen(&self, on: bool) {
@@ -959,7 +965,12 @@ impl ps_session::Events for Events {
 
     fn ended(&self, end: Option<PlayEnd>, quiet: bool, seconds: u64) {
         let app = &self.app;
-        ps(app).sessions.locked().retain(|s| s.id() != self.id);
+        let playing = {
+            let mut sessions = ps(app).sessions.locked();
+            sessions.retain(|s| s.id() != self.id);
+            !sessions.is_empty()
+        };
+        kybernow_core::titles::pause(playing);
         ps(app).totals.locked().remove(&self.id);
         // La console ne reconnaît plus ce compte : son association est effacée
         // (« Associer » revient si c'était la dernière).
@@ -992,10 +1003,13 @@ impl ps_session::Events for Events {
 /// d'ordinateur) : au pointeur contre le bord haut, ou par la combinaison de
 /// la manette (`pad` : la manette la pilote). Ouverte, la console reçoit une
 /// manette au repos, ni clavier ni souris.
-fn show_bar(app: &AppHandle, id: &str, hwnd: isize, pinned: bool, pad: bool, shortcuts: bool) {
+fn show_bar(app: &AppHandle, id: &str, hwnd: isize, pad: bool, panel: Option<&'static str>) {
     let Some(s) = session(app, id) else { return };
     let state = app.state::<UiState>();
     let Some(bar) = app.get_webview_window("bar") else { return };
+    if !super::desk::lay(&bar, if hwnd != 0 { hwnd } else { s.hwnd() }) {
+        return;
+    }
     ps(app).pad_mode.store(pad, Ordering::Relaxed);
     let before = state.bar_session.locked().replace(id.to_string());
     if let Some(prev) = before.filter(|p| p != id && consoles::host_of(p).is_some()) {
@@ -1003,20 +1017,18 @@ fn show_bar(app: &AppHandle, id: &str, hwnd: isize, pinned: bool, pad: bool, sho
             s.command(Command::BarClosed);
         }
     }
-    super::bar_menu(app.clone(), false, None);
-    let hwnd = if hwnd != 0 { hwnd } else { s.hwnd() };
-    super::place_bar_for(&bar, hwnd);
-    let _ = bar.set_always_on_top(true);
-    let _ = bar.show();
-    if pad || shortcuts {
-        let _ = bar.set_focus();
-    }
+    super::desk::show(&bar, false);
     crate::window::set_bar_session(None);
     s.command(Command::BarOpen);
     let route = s.route().map(|r| relais::RouteView::new(&r, i18n::lang()));
     let sessions = state.sessions.locked().len() + ps(app).sessions.locked().len();
-    let shown = super::console_bar_shown(id, s.name(), pinned, shortcuts, sessions, route, bar_view(app, id, s.name(), s.bar_state()));
+    let shown = super::desk::console_shown(id, s.name(), panel, sessions, route, bar_view(app, id, s.name(), s.bar_state()));
     let _ = app.emit_to("bar", "bar-shown", shown);
+}
+
+/// La fenêtre de la partie `id`.
+pub(super) fn window_of(app: &AppHandle, id: &str) -> Option<isize> {
+    session(app, id).map(|s| s.hwnd())
 }
 
 /// Ctrl+Alt+Maj+/ dans la partie `id` (sur sa fenêtre `hwnd` ; 0 : la sienne), ou
@@ -1026,13 +1038,7 @@ fn show_bar(app: &AppHandle, id: &str, hwnd: isize, pinned: bool, pad: bool, sho
 pub(super) fn shortcuts(app: &AppHandle, id: &str, hwnd: isize) {
     let (a, id) = (app.clone(), id.to_string());
     let _ = app.run_on_main_thread(move || {
-        let served = a.state::<UiState>().bar_session.locked().as_deref() == Some(id.as_str());
-        let shown = a.get_webview_window("bar").and_then(|b| b.is_visible().ok()).unwrap_or(false);
-        if served && shown && super::bar_covered() {
-            super::bar_hide(a.clone(), Some(id), None);
-        } else {
-            show_bar(&a, &id, hwnd, true, false, true);
-        }
+        show_bar(&a, &id, hwnd, false, Some("shortcuts"));
     });
 }
 

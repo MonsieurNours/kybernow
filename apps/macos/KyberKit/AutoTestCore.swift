@@ -208,6 +208,7 @@ public final class AutoTestRun: @unchecked Sendable {
     public init?(console: ConsoleClient, device: AutoTestDevice,
                  onProgress: @escaping @MainActor ([AutoTestStep]) -> Void,
                  onDone: @escaping @MainActor (AutoTestOutcome) -> Void) {
+        guard RealNetwork.allowed || RealNetwork.trial != nil else { return nil }
         let box = Unmanaged.passRetained(Box(onProgress: onProgress, onDone: onDone)).toOpaque()
         var cb = KnAutoCallbacks()
         cb.userdata = box

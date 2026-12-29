@@ -33,21 +33,11 @@ struct HomeView: View {
     @ObservedObject var playstation = AppModel.shared.playstation
 
     var body: some View {
-        HomeStage(imagery: app.store.imagery, discovery: app.discovery, borrowed: app.borrowed, playstation: playstation, titles: app.titles, welcome: app.welcome)
-            .sheet(isPresented: $app.adding) { AddHostSheet(initialLink: app.pendingLink, initialTab: app.addTab) }
-            .sheet(isPresented: $app.joining) { JoinSheet(initialLink: app.pendingJoin) }
-            // Prêter l'ordinateur : le lien d'invitation d'un ami, le mot de passe d'un ordinateur prêté.
-            .sheet(item: $app.inviting) { InviteSheet(invite: $0) }
-            .sheet(item: $app.borrowPassword) { BorrowPasswordSheet(computer: $0) }
+        HomeStage(imagery: app.store.imagery, discovery: app.discovery, borrowed: app.borrowed, playstation: playstation, titles: app.titles, welcome: app.welcome, journey: app.journey)
+            .sheet(isPresented: $app.addingConsole) { AddConsoleSheet() }
             // Consoles PlayStation : l'association (compte PSN, puis le code de la console).
             .sheet(item: $playstation.pairing) { PairConsoleSheet(target: $0) }
-            // Après une mise à jour de l'app : les Stations à mettre à jour aussi (LinkUI.swift).
-            .sheet(isPresented: Binding(get: { app.store.stationNotice != nil && app.route == .home },
-                                        set: { if !$0, app.store.stationNotice != nil { app.store.noticeDismiss() } })) {
-                StationNoticeSheet(store: app.store)
-            }
-            // Accueil au premier lancement, « Hors de chez vous ? » (WelcomeViews.swift).
-            .modifier(WelcomeLayer(welcome: app.welcome))
+            .onAppear { app.welcome.showIfNeeded() }
             .preferredColorScheme(app.appearance.scheme)
             .frame(minWidth: HomeLayout.minimum.width, minHeight: HomeLayout.minimum.height)
     }
@@ -76,14 +66,15 @@ private struct HomeStage: View {
     @ObservedObject var playstation: PlayStationStore
     @ObservedObject var titles: TitleStore
     @ObservedObject var welcome: WelcomeStore
+    @ObservedObject var journey: JourneyModel
     @ObservedObject private var updates = UpdateChannels.shared
     @StateObject private var driver = BlockDriver()
     @StateObject private var found = FoundComputers()
     @State private var commands = KNCommands()
+    @State private var gate = ListGate()
     @State private var menu: Menu?
     @State private var list: String?
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.openSettings) private var openSettings
 
     private enum Menu { case account, add }
 
@@ -101,8 +92,14 @@ private struct HomeStage: View {
         featuredBorrowed != nil || featuredConsole != nil ? nil : hosts.first { $0.id == app.selectedID } ?? hosts.first
     }
     private var nothing: Bool { hosts.isEmpty && borrowed.computers.isEmpty && playstation.consoles.isEmpty }
-    private var dark: Bool { scheme == .dark || featuredConsole != nil }
+    private var dark: Bool { scheme == .dark || featuredConsole != nil && journey.page == nil }
     private var pairedReveal: String { "\(welcome.pairedPending?.uuidString ?? "")|\(featured?.id.uuidString ?? "")|\(featured.map { app.store.stationBanner($0) != nil } ?? false)" }
+
+    /// La page et ce qui s'y trouve sur le réseau : un changement déplace ce qu'on vise.
+    private var aimed: [String] {
+        [welcome.showing ? "welcome\(welcome.page.rawValue)" : journey.page.map { "\($0)" } ?? "home"] + tiles.map(\.id)
+            + found.newcomers(app.store).map(\.id) + playstation.newcomers.map(\.hostID) + found.known(app.store).map(\.id.uuidString)
+    }
 
     private var hero: HomeHero? {
         if let c = featuredBorrowed { return HomeHero(borrowed: c, app: app, dark: dark) }
@@ -113,6 +110,8 @@ private struct HomeStage: View {
     private var shelf: TitleStore.Shelf? { Available.titles ? featured.flatMap { titles.shelves[$0.id] } : nil }
 
     private var kind: HomeLayout.Kind {
+        if welcome.showing { return welcome.page == .intro ? .first : welcome.page == .account ? .small : .journey }
+        if let p = journey.page { return p.kind }
         if nothing { return .journey }
         switch app.homePage {
         case .password, .reinstalled: return .journey
@@ -120,7 +119,7 @@ private struct HomeStage: View {
         }
     }
 
-    private var tint: KN.Tint { featuredConsole != nil ? .rubis : featured?.crystal ?? .spectre }
+    private var tint: KN.Tint { welcome.showing || journey.page != nil ? .spectre : featuredConsole != nil ? .rubis : featured?.crystal ?? .spectre }
 
     var body: some View {
         GeometryReader { geo in
@@ -140,13 +139,15 @@ private struct HomeStage: View {
                 menus(u)
             }
             .environment(\.knUnit, u)
+            .environment(\.listGate, gate)
+            .onChange(of: aimed, initial: true) { _, ids in gate.show(ids) }
             .knTheme(tint)
             .coordinateSpace(.named(KNStage.space))
         }
         .ignoresSafeArea()
         .environment(\.knCommands, commands)
         .background(KN.Colors.background.color)
-        .onExitCommand { if menu != nil { menu = nil } else if app.homePage != .home { app.homePage = .home } }
+        .onExitCommand { if menu != nil { menu = nil } else if let p = journey.page { if p == .signingIn { journey.cancelSignIn() } else { journey.back() } } else if app.homePage != .home { app.homePage = .home } }
         .task(id: discovery.found.map(\.id)) { await found.resolve(discovery.found) }
         // Le bandeau après un appairage sans compte, dès que la place est libre (Welcome.swift).
         .task(id: pairedReveal) {
@@ -167,17 +168,42 @@ private struct HomeStage: View {
             #if DEBUG
             app.demoAppeared()
             if AppModel.demo, UserDefaults.standard.string(forKey: "screen") == "app" {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { openSettings() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { app.openAppSettings() }
             }
             #endif
         }
     }
 
+    /// L'image des tout premiers écrans : aucun ordinateur n'est encore là.
+    private static let first = KNImages.shared.image("bienvenue")
+
     private func scene(_ hero: HomeHero?) -> BlockScene {
+        if welcome.showing {
+            guard welcome.page != .computer else { return BlockScene(alive: false, dark: dark) }
+            var s = BlockScene(dark: dark, picture: Self.first)
+            if welcome.page == .intro { (s.beam, s.opening) = (1, 0.105) }
+            return s
+        }
+        if let p = journey.page {
+            var s = BlockScene(alive: false, dark: dark)
+            s.beam = p.beam
+            switch p {
+            case .added, .connected:
+                (s.alive, s.picture) = (true, (journey.added ?? app.store.ordered.first?.id).flatMap { imagery.cgImage($0) })
+            case .accessGranted: s.glow = 0.5
+            default: break
+            }
+            return s
+        }
         if let c = featuredConsole {
             return BlockScene(id: c.id, stele: true, tint: .rubis, alive: playstation.status(c).online != false, dark: dark)
         }
-        guard let hero else { return BlockScene(alive: false, dark: dark) }
+        guard let hero else {
+            var s = BlockScene(alive: false, dark: dark)
+            // Un ordinateur est tout près : le bloc s'éveille à peine.
+            if !found.newcomers(app.store).isEmpty { (s.glow, s.beam) = (0.12, 0.5) }
+            return s
+        }
         var s = hero.scene
         switch app.homePage {
         case .password, .reinstalled: (s.alive, s.faded) = (true, true)
@@ -186,10 +212,10 @@ private struct HomeStage: View {
         return s
     }
 
-    private func place(_ l: HomeLayout) -> CrystalBlock.Place { featuredConsole != nil ? l.stele : l.block }
+    private func place(_ l: HomeLayout) -> CrystalBlock.Place { featuredConsole != nil && journey.page == nil && !welcome.showing ? l.stele : l.block }
 
     /// Les textes sont posés sur une image : traits et gris plus francs.
-    private func overPicture(_ hero: HomeHero?) -> Bool { hero?.scene.picture != nil }
+    private func overPicture(_ hero: HomeHero?) -> Bool { scene(hero).picture != nil }
 
     /// Le nom de l'app, au centre de la barre de titre.
     private var title: some View {
@@ -199,8 +225,12 @@ private struct HomeStage: View {
     }
 
     @ViewBuilder private func page(_ hero: HomeHero?, _ l: HomeLayout) -> some View {
-        if nothing {
-            Header(app: app, accounts: app.accounts, version: updates.available, open: false, openSettings: { openSettings() }, account: false) {}
+        if welcome.showing {
+            WelcomePage(welcome: welcome, app: app, accounts: app.accounts, found: found, layout: l)
+        } else if let p = journey.page {
+            JourneyView(model: journey, page: p, app: app, found: found, accounts: app.accounts, layout: l)
+        } else if nothing {
+            Header(app: app, accounts: app.accounts, version: updates.available, open: false, openSettings: { app.openAppSettings() }, account: false) {}
             EmptyHome(app: app, found: found.newcomers(app.store).first, layout: l)
         } else {
             switch app.homePage {
@@ -234,7 +264,7 @@ private struct HomeStage: View {
     // MARK: En-tête
 
     private var header: some View {
-        Header(app: app, accounts: app.accounts, version: updates.available, open: menu == .account, openSettings: { openSettings() }) { menu = menu == .account ? nil : .account }
+        Header(app: app, accounts: app.accounts, version: updates.available, open: menu == .account, openSettings: { app.openAppSettings() }) { menu = menu == .account ? nil : .account }
     }
 
     // MARK: Rangée du bas
@@ -273,10 +303,10 @@ private struct HomeStage: View {
                             tint: .rubis, alive: s.online != false) { select(c.id) }
         }
         out += found.newcomers(app.store).map { n in
-            HomeTile(id: "near-\(n.id)", kind: .nearby, name: n.name, state: Ecran.link("home.nearby"), dot: .waiting) { app.add(link: n.candidate) }
+            HomeTile(id: "near-\(n.id)", kind: .nearby, name: n.name, state: Ecran.link("home.nearby"), dot: .waiting) { gate.run { app.add(link: n.candidate) } }
         }
         out += playstation.newcomers.map { f in
-            HomeTile(id: "near-\(f.hostID)", kind: .nearbyConsole, name: f.name, state: Ecran.link("home.nearby"), dot: .waiting, tint: .rubis) { playstation.pairing = PairTarget(found: f) }
+            HomeTile(id: "near-\(f.hostID)", kind: .nearbyConsole, name: f.name, state: Ecran.link("home.nearby"), dot: .waiting, tint: .rubis) { gate.run { playstation.pairing = PairTarget(found: f) } }
         }
         return out
     }
@@ -310,7 +340,7 @@ private struct HomeStage: View {
                 .fixedSize()
             }
             HStack(spacing: 26 * u) {
-                TileStrip(tiles: tiles)
+                TileStrip(tiles: tiles).padding(.leading, lists.count > 1 ? 0 : -8 * u)
                 if app.welcome.cardVisible, featured != nil { AccountInvite(welcome: app.welcome, accounts: app.accounts).fixedSize() }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -355,11 +385,12 @@ private struct HomeStage: View {
         .padding(.bottom, 86 * u).padding(.trailing, 28 * u)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         ConfirmUpdate(app: app)
+        HomeDialogs(app: app)
     }
 
     private func notice(_ u: CGFloat) -> some View {
         KNSurface(shown: app.toast != nil, radius: KN.Radius.window) {
-            KNNotice(text: app.toast ?? app.lastToast, icon: app.toastWarning ? .aide : .ok, warning: app.toastWarning)
+            KNNotice(text: app.toast ?? app.lastToast, icon: app.toastWarning ? .aide : app.toastIcon, warning: app.toastWarning)
         }
         .padding(.horizontal, 20 * u)
         .padding(.bottom, 104 * u)

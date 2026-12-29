@@ -50,6 +50,7 @@ import fr.leslignesclaires.kybernow.model.PyroWave
 import fr.leslignesclaires.kybernow.model.Screen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import fr.leslignesclaires.kybernow.ui.home.WakeNote
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -815,9 +816,21 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     /** Ordinateurs qu'on réveille en ce moment (« Réveil de l'ordinateur… »). */
     val waking: StateFlow<Set<String>> = _waking.asStateFlow()
 
-    private val _wakeNotes = MutableStateFlow<Map<String, String>>(emptyMap())
-    /** Qui a envoyé la demande, puis ce qu'il faut vérifier si l'ordinateur ne revient pas (textes du cœur). */
-    val wakeNotes: StateFlow<Map<String, String>> = _wakeNotes.asStateFlow()
+    private val _woken = MutableSharedFlow<String>(extraBufferCapacity = 2)
+    /** Un ordinateur réveillé d'ici vient de répondre : son nom. Le temps d'un réveil, on regarde ailleurs. */
+    val woken: SharedFlow<String> = _woken.asSharedFlow()
+
+    private val _wakeNotes = MutableStateFlow<Map<String, WakeNote>>(emptyMap())
+    private val wakes = mutableMapOf<String, kotlinx.coroutines.Job>()
+    /** Qui a envoyé la demande, puis ce qu'il faut vérifier si l'ordinateur ne revient pas. */
+    val wakeNotes: StateFlow<Map<String, WakeNote>> = _wakeNotes.asStateFlow()
+
+    /** « Ne plus attendre » : la demande est partie, l'accueil ne la suit plus. */
+    fun stopWaking(id: String) {
+        wakes.remove(id)?.cancel()
+        _waking.value = _waking.value - id
+        _wakeNotes.value = _wakeNotes.value - id
+    }
 
     /**
      * « Réveiller l'ordinateur » : la demande part d'un autre ordinateur allumé de son réseau, sinon
@@ -830,12 +843,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
         if (targets.isEmpty()) return retry(id)
         if (id in _waking.value) return
         _waking.value = _waking.value + id
-        viewModelScope.launch {
+        wakes[id] = viewModelScope.launch {
             _wakeNotes.value = _wakeNotes.value - id
             // Hors de chez soi, les autres ordinateurs ne se joignent que par le relais.
             val away = hosts.value.filter { it.id != id && _status.value[it.id]?.away == true }.mapNotNull { testConsole(it, away = true) }
             val outcome = ConsoleClient.wake(targets, h.name, away)
-            outcome?.optString("text")?.takeIf { it.isNotEmpty() }?.let { _wakeNotes.value = _wakeNotes.value + (id to it) }
+            val by = outcome?.optString("by")?.takeIf { it.isNotEmpty() && !outcome.isNull("by") }
             if (outcome?.optBoolean("sent") != true) {
                 // Rien n'est parti : pas deux minutes de « Réveil de l'ordinateur… » pour rien, on réessaie tout de suite (AND-21).
                 android.util.Log.w("KyberNow", "réveil : aucune demande partie")
@@ -843,6 +856,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 retry(id)
                 return@launch
             }
+            _wakeNotes.value = _wakeNotes.value + (id to WakeNote.Asked(by))
             val start = System.currentTimeMillis()
             var back = false
             while (!back && System.currentTimeMillis() - start < 120_000) {
@@ -850,7 +864,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 val current = hosts.value.firstOrNull { it.id == id } ?: break
                 back = check(current).online == true
             }
-            _wakeNotes.value = if (back) _wakeNotes.value - id else _wakeNotes.value + (id to outcome.optString("silent"))
+            if (back) _woken.tryEmit(h.name)
+            _wakeNotes.value = if (back) _wakeNotes.value - id else _wakeNotes.value + (id to WakeNote.Silent(by, outcome.optString("silent")))
             _waking.value = _waking.value - id
         }
     }
@@ -1104,6 +1119,12 @@ class AppModel(app: Application) : AndroidViewModel(app) {
             delay(2000)
         }
         setStation(id, StationTask.Failed(StationFailure.NOT_BACK))
+    }
+
+    /** [password] est-il accepté maintenant ? Essayé auprès d'Admin, sans rien garder. */
+    suspend fun tryPassword(id: String, password: String): Reply<HostInfo>? {
+        val h = hosts.value.firstOrNull { it.id == id } ?: return null
+        return ConsoleClient(h.address, h.port, h.user, password, h.fingerprint).use { it.info() }
     }
 
     // MARK: - Empreinte

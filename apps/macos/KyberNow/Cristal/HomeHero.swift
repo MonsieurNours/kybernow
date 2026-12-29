@@ -164,7 +164,7 @@ extension HomeHero {
         }
         if silent {
             return [HomeAction(id: "wake", title: Ecran.link("titles.wake.encore"), icon: .power, kind: .primary) { store.wake(host) },
-                    HomeAction(id: "wakesettings", title: Ecran.link("titles.wake.regler")) { app.openSettings(host, section: .station) }]
+                    HomeAction(id: "wakesettings", title: Ecran.link("titles.wake.regler")) { app.openSettings(host, section: .veille) }]
         }
         if online == false {
             if store.canWake(host) {
@@ -186,9 +186,10 @@ extension HomeHero {
             let later = HomeBanner.Button(id: "later", title: Ecran.link("home.update.later")) { app.store.stationLater(host, version: b.version) }
             let go = HomeBanner.Button(id: "update", title: Ecran.link("home.update.action")) { app.store.updateStationFromBanner(host) }
             switch b {
-            case let .update(v): return HomeBanner(icon: .update, title: t("kybernowStationIsAvailable", ["v": v]), text: t("aboutAMinute"), primary: go, secondary: later)
-            case let .setup(v): return HomeBanner(icon: .update, title: t("kybernowStationIsAvailable", ["v": v]), text: t("itInstallsOnTheComputer"), secondary: later)
-            case let .away(v): return HomeBanner(icon: .update, title: t("kybernowStationIsAvailable", ["v": v]), text: t("itCantBeInstalledWhile"), secondary: later)
+            case let .update(v, _), let .setup(v, _), let .away(v, _):
+                // Le titre dit la version ; la suite est celle du cœur, qui sait d'où elle s'installe.
+                let rest = b.text.range(of: ". ").map { String(b.text[$0.upperBound...]).replacingOccurrences(of: "'", with: "’") } ?? ""
+                return HomeBanner(icon: .update, title: t("kybernowStationIsAvailable", ["v": v]), text: rest, primary: b.canUpdate ? go : nil, secondary: later)
             case .updating: return HomeBanner(icon: .working, title: t("updatingTheStation"), text: t("willBeBackInAbout", ["n": host.name]))
             case let .done(text): return HomeBanner(icon: .done, title: text)
             case .failed:
@@ -199,7 +200,7 @@ extension HomeHero {
         }
         if app.welcome.showsPairedBanner(host, stationBanner: false) {
             return HomeBanner(icon: .account, title: Ecran.link("start.accountHint.findItAwayFromHomeAnd"),
-                              primary: .init(id: "account", title: app.accounts.signInTitle) { app.accounts.signInMain() },
+                              primary: .init(id: "account", title: app.accounts.signInTitle) { app.journey.signIn() },
                               secondary: .init(id: "notnow", title: Ecran.link("start.common.later")) { app.welcome.dismissPairedBanner() })
         }
         return nil

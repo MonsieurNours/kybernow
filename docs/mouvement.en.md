@@ -27,6 +27,8 @@ A menu is born from the control that opens it. A **front** of light at 45°, par
 
 **A native app calls the core once per gesture**, at the start: `Front::open(…)` returns the plan (direction, start, end, duration, curve), `front.item(…)` the delay of each item. Its own engine (Core Animation, SwiftUI, Compose) then animates a single value, the distance `d`, with that curve. The structures are `repr(C)` and live on the stack: a call through a bridge is not measurable. The bridge functions (`apps/apple`, `apps/android/jni`) are added with the first screen that uses them. Linux and LG TVs, which draw everything themselves, read `distance_at(ms)` on every frame, without a bridge. Windows, Admin, the web client, the installers and the site use `mouvement.js`.
 
+The Android app does this calculation in Kotlin (`apps/android/app/src/main/java/fr/leslignesclaires/kybernow/ui/cristal/Front.kt`): its tests run without the native library. `FrontTest` holds it to the same measurements as the core. A rule that changes must change in three places: core, web page, Kotlin.
+
 ## The front
 
 Surface coordinates: origin at the top left, y downwards, `W` × `H` points, `c` the side of the cut corner at the bottom right (0 without a cut corner).

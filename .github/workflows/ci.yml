@@ -86,10 +86,15 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: server/tray
+          workspaces: |
+            server/tray
+            server/installer
       - name: Tests de l'icône
         working-directory: server/tray
         run: cargo test --locked
+      - name: Fenêtre du premier lancement
+        working-directory: server/installer
+        run: cargo test --locked --features ui
 
   web:
     name: Interfaces Svelte
@@ -162,6 +167,15 @@ jobs:
       # Ce que l'app Mac publie dans iCloud : les cartes, jamais le billet de réveil.
       - name: Essai d'apps/macos/tests/cloud
         run: apps/macos/tests/cloud/run.sh
+      # Une démonstration ne cherche jamais les vrais ordinateurs du réseau.
+      - name: Essai d'apps/macos/tests/demo-network
+        run: apps/macos/tests/demo-network/run.sh
+      # Droits, prêt, mise à jour de loin, changements rapprochés, vidéos reçues.
+      - name: Essai d'apps/macos/tests/settings
+        run: apps/macos/tests/settings/run.sh
+      # Ajouter, rejoindre, connecter un compte : le vrai parcours, face à des ordinateurs simulés.
+      - name: Essai d'apps/macos/tests/journey
+        run: apps/macos/tests/journey/run.sh
 
   tvos:
     name: App Apple TV (simulateur)
