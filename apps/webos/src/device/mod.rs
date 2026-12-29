@@ -365,8 +365,8 @@ pub fn run(args: &[String]) {
         {
             present = true;
         }
-        // Menu ouvert par-dessus le jeu : la manette y est posée, doigts levés.
-        let playing_pads = in_game(&app);
+        // Menu ouvert, ou manette en souris : la manette est posée pour le jeu, doigts levés.
+        let playing_pads = app.pads_play();
         if pads_played && !playing_pads
             && let Some(p) = live.as_ref().and_then(|l| l.handle.shared.current_input())
         {
@@ -675,7 +675,7 @@ fn draw_frame(video: &Video, show_ui: bool, live: Option<&Live>, app: &App) {
 /// Les entrées vont à l'ordinateur (session à l'image, sans menu ni panneau ni confirmation par-dessus). Une partie
 /// sur une console n'est jamais « en jeu » ici : ses entrées passent par `playstation::handle_sdl`.
 fn in_game(app: &App) -> bool {
-    app.screen == Screen::Session && app.dialog.is_none() && app.session.as_ref().is_some_and(|s| s.ps.is_none() && !s.menu && !s.keys && !s.share_panel && matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. }))
+    app.in_game()
 }
 
 /// Une manette annoncée à l'ordinateur, avec ce qu'elle a au-delà de ses touches (docs/dualsense.md).
@@ -891,14 +891,14 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
             let (instance, finger, x, y) = ev.touchpad();
             let at = (ev.kind() != sdl::SDL_CONTROLLERTOUCHPADUP).then_some((x, y));
             if let (Some(slot), Some(p)) = (pads.slot_of(instance), &input)
-                && (in_game || at.is_none())
+                && (app.pads_play() || at.is_none())
             {
                 p.gamepad_finger(slot as u32, finger.max(0) as usize, at);
             }
         }
         sdl::SDL_CONTROLLERSENSORUPDATE => {
             let (instance, sensor, data, us) = ev.sensor();
-            if let (true, Some(slot), Some(p)) = (in_game, pads.slot_of(instance), &input) {
+            if let (true, Some(slot), Some(p)) = (app.pads_play(), pads.slot_of(instance), &input) {
                 p.gamepad_sensor(slot as u32, sensor == sdl::SDL_SENSOR_GYRO, data, us);
             }
         }
@@ -914,7 +914,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
             let down = ev.kind() == sdl::SDL_CONTROLLERBUTTONDOWN;
             // Clic du pavé tactile (SDL : 20) et touche du micro (15) : pas des touches de l'interface.
             if is_button && matches!(which, 15 | 20) {
-                if let Some(p) = input.as_ref().filter(|_| in_game || !down) {
+                if let Some(p) = input.as_ref().filter(|_| app.pads_play() || !down) {
                     if which == 20 { p.gamepad_touch_click(slot as u32, down) } else { p.gamepad_mute(slot as u32, down) }
                 }
                 return;

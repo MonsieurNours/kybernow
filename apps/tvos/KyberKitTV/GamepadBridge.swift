@@ -213,8 +213,8 @@ public final class GamepadBridge: ObservableObject {
         var guideHeld = Set<PadButton>()
         /// Appui court rendu au relâchement : le relâchement suit 50 ms après.
         var tapRelease: [PadButton: DispatchWorkItem] = [:]
-        /// Un jeu de l'ordinateur tient ses gâchettes ou sa lumière.
-        var gameEffect = false
+        /// Ce qu'un jeu de l'ordinateur demande à ses gâchettes et à sa lumière.
+        var effect = GameEffect()
         /// Le clic du pavé tactile tenu est parti comme tel, pas en Select.
         var touchClick = false
         var isScreen: Bool { controller == nil }
@@ -402,8 +402,8 @@ public final class GamepadBridge: ObservableObject {
         guard let c = slot.controller else { return }
         var features: Int32 = 0
         if c.motion?.hasRotationRate == true { features |= KN_PAD_FEATURE_MOTION }
-        if c.extendedGamepad is GCDualSenseGamepad { features |= KN_PAD_FEATURE_TOUCHPAD | KN_PAD_FEATURE_TRIGGERS }
-        if c.extendedGamepad is GCDualShockGamepad { features |= KN_PAD_FEATURE_TOUCHPAD }
+        if c.extendedGamepad is GCDualSenseGamepad { features |= KN_PAD_FEATURE_TRIGGERS }
+        if c.extendedGamepad is TouchpadGamepad { features |= KN_PAD_FEATURE_TOUCHPAD }
         if c.light != nil { features |= KN_PAD_FEATURE_LIGHTBAR }
         // Une manette Xbox n'a que des touches : l'ordinateur n'en apprend rien de plus.
         guard features != 0 else { return }
@@ -419,15 +419,14 @@ public final class GamepadBridge: ObservableObject {
     /// Un jeu demande des gâchettes ou une couleur à cette manette.
     private func gameEffect(_ id: UInt32, _ report: [UInt8]) {
         onQueue()
-        guard !inBackground, let slot = slots.values.first(where: { $0.id == id }), let c = slot.controller else { return }
-        slot.gameEffect = true
-        ConsolePads.applyGame(report: report, to: c)
+        guard let slot = slots.values.first(where: { $0.id == id }), let c = slot.controller,
+              let now = slot.effect.asked(report, away: inBackground) else { return }
+        ConsolePads.applyGame(report: now, to: c)
     }
 
     /// Fin de session, arrière-plan : gâchettes libres, couleur du joueur.
-    private func giveBackEffect(_ slot: Slot) {
-        guard slot.gameEffect, let c = slot.controller else { return }
-        slot.gameEffect = false
+    private func giveBackEffect(_ slot: Slot, over: Bool) {
+        guard over ? slot.effect.end() : slot.effect.leave(), let c = slot.controller else { return }
         if let ds = c.extendedGamepad as? GCDualSenseGamepad { ConsolePads.release(ds) }
         c.light?.color = Self.lightColor(slot.player)
     }
@@ -448,7 +447,7 @@ public final class GamepadBridge: ObservableObject {
             for slot in slots.values {
                 slot.motors?.stop()
                 slot.motors?.setSession(false)
-                giveBackEffect(slot)
+                giveBackEffect(slot, over: true)
                 setSensors(slot, on: false)
             }
             if let input { releaseMouse(input) }
@@ -621,7 +620,7 @@ public final class GamepadBridge: ObservableObject {
     private func appLeft() {
         // Les vibrations s'arrêtent avec l'app (un grondement continu durait
         // sur l'accueil de tvOS).
-        if !inBackground { for slot in slots.values { slot.motors?.stop(); giveBackEffect(slot) } }
+        if !inBackground { for slot in slots.values { slot.motors?.stop(); giveBackEffect(slot, over: false) } }
         if !inBackground, console {
             inBackground = true
             KyberLog.app.notice("app en arrière-plan : tout relâché sur la console")
@@ -642,6 +641,10 @@ public final class GamepadBridge: ObservableObject {
         guard inBackground else { return }
         inBackground = false
         KyberLog.app.notice("app au premier plan")
+        // L'ordinateur ne les redira pas : rien n'a changé pour lui.
+        for slot in slots.values {
+            if let c = slot.controller, let report = slot.effect.back() { ConsolePads.applyGame(report: report, to: c) }
+        }
         resync()
     }
 
@@ -794,21 +797,21 @@ public final class GamepadBridge: ObservableObject {
             (pad.leftThumbstickButton, .leftStick), (pad.rightThumbstickButton, .rightStick),
             (pad.dpad.up, .dpadUp), (pad.dpad.down, .dpadDown), (pad.dpad.left, .dpadLeft), (pad.dpad.right, .dpadRight),
         ]
-        if let ds = pad as? GCDualSenseGamepad { buttons.append((ds.touchpadButton, .back)) }
+        if let sony = pad as? TouchpadGamepad { buttons.append((sony.padClick, .back)) }
         return buttons
     }
 
     private func setUpPad(_ slot: Slot) {
         guard let pad = slot.controller?.extendedGamepad else { return }
-        let dualSense = pad as? GCDualSenseGamepad
+        let touchpad = pad as? TouchpadGamepad
         for (element, button) in Self.buttons(pad) {
             // Gestes du système (capture d'écran sur Options ou Partager) :
             // coupés, la touche part au jeu sans délai. Le bouton Home suit
             // le réglage « Bouton Guide » (`applyHomeGesture`).
             if button != .guide { element?.preferredSystemGestureState = .disabled }
-            // Pavé tactile de la DualSense : Select pour un ordinateur, le
+            // Pavé tactile d'une manette Sony : Select pour un ordinateur, le
             // clic du pavé pour une console.
-            if let element, element === dualSense?.touchpadButton {
+            if let element, element === touchpad?.padClick {
                 element.pressedChangedHandler = { [weak self, weak slot] _, _, pressed in
                     guard let self, let slot else { return }
                     if self.console {
@@ -830,13 +833,10 @@ public final class GamepadBridge: ObservableObject {
             }
         }
         // Doigts sur le pavé et mouvements : une console, ou un ordinateur
-        // dont les jeux voient une DualSense.
-        if let ds = dualSense {
-            ds.touchpadPrimary.valueChangedHandler = { [weak self, weak slot] _, x, y in
-                self?.finger(slot, 0, x, y)
-            }
-            ds.touchpadSecondary.valueChangedHandler = { [weak self, weak slot] _, x, y in
-                self?.finger(slot, 1, x, y)
+        // dont les jeux voient une manette PlayStation.
+        for (index, finger) in (touchpad?.padFingers ?? []).enumerated() {
+            finger.valueChangedHandler = { [weak self, weak slot] _, x, y in
+                self?.finger(slot, UInt32(index), x, y)
             }
         }
         slot.controller?.motion?.valueChangedHandler = { [weak self, weak slot] m in

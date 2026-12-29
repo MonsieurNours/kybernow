@@ -102,6 +102,17 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
     var guide = "game"
     /** La manette pilote le pointeur (« Manette en souris »). */
     @Volatile var asMouse = false
+        set(on) = synchronized(sensorLock) {
+            val h = handle()
+            if (on && !field && h != 0L) Native.padExtrasRest(h)
+            field = on
+        }
+    /** Capteurs, lumière et batterie : posés par l'activité, qui les ferme. */
+    var extras: PadExtras? = null
+    /** L'app n'est plus devant, ou n'a plus le focus. */
+    private var away = false
+    /** Une mesure ne part pas après la mise au repos : la manette tournerait sans fin dans le jeu. */
+    private val sensorLock = Any()
     private val last = HashMap<Int, PadAxes>()
     private val main = Handler(Looper.getMainLooper())
     private var guideFromStart = false
@@ -189,10 +200,12 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
 
     /** Le menu prend les manettes : l'ordinateur relâche tout (touches, sticks, gâchettes). */
     fun capture() {
-        captured = true
         val h = handle()
+        synchronized(sensorLock) {
+            captured = true
+            if (h != 0L) Native.padExtrasRest(h)
+        }
         gamepads.pads.value.filter { it.slot >= 0 }.forEach { Native.padAxesRest(h, it.slot) }
-        Native.padExtrasRest(h)
         Native.inputReleaseAll(h)
         mouse.stop()
     }
@@ -202,12 +215,34 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
         last.clear()
     }
 
+    /** Arrière-plan ou focus perdu : capteurs éteints, plus de rotation pour le jeu ; rallumés au retour. */
+    fun setAway(on: Boolean) {
+        val h = handle()
+        synchronized(sensorLock) {
+            if (away == on) return
+            away = on
+            if (on && h != 0L) Native.padExtrasRest(h)
+        }
+        extras?.awake(!on)
+    }
+
     /** Une mesure des capteurs d'une manette, sur le fil des capteurs : au jeu quand les touches y vont aussi. */
     fun sensor(deviceId: Int, gyro: Boolean, x: Float, y: Float, z: Float, us: Long) {
-        if (captured || asMouse) return
         val s = gamepads.byDevice(deviceId)?.slot ?: return
-        if (s >= 0) Native.padSensor(handle(), s, gyro, x, y, z, us)
+        synchronized(sensorLock) {
+            if (s >= 0 && !captured && !asMouse && !away) Native.padSensor(handle(), s, gyro, x, y, z, us)
+        }
     }
+
+    /** Sa batterie, lue pendant toute la session, sur le fil des capteurs. */
+    fun power(deviceId: Int, percent: Int, charging: Boolean) {
+        val s = gamepads.byDevice(deviceId)?.slot ?: return
+        val h = handle()
+        if (s >= 0 && h != 0L) Native.padBattery(h, s, percent, charging)
+    }
+
+    /** Les manettes confiées à [extras] (appareils d'Android). */
+    private val followed = HashSet<Int>()
 
     /** Places annoncées à l'ordinateur : place → manette (descripteur). */
     private val plugged = HashMap<Int, String>()
@@ -227,6 +262,10 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
     fun sync(): List<fr.leslignesclaires.kybernow.model.Gamepad> {
         val h = handle()
         val now = gamepads.pads.value.filter { it.slot >= 0 }.associateBy { it.slot }
+        for (id in gone(followed, now.values)) {
+            extras?.forget(id)
+            followed -= id
+        }
         for ((slot, desc) in plugged.toMap()) {
             if (now[slot]?.descriptor != desc) {
                 Native.padUnplug(h, slot)
@@ -240,10 +279,16 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
             val features = if (it.onScreen) 0 else PadExtras.features(it.deviceId)
             if (features != 0) {
                 Native.padFeatures(h, it.slot, features)
-                it.battery?.let { b -> Native.padBattery(h, it.slot, b, false) }
+                followed += it.deviceId
+                extras?.follow(it.deviceId)
             }
         }
         return added
+    }
+
+    companion object {
+        /** Les manettes suivies qui n'ont plus de place : parties, ou remplacées. */
+        fun gone(followed: Set<Int>, now: Collection<fr.leslignesclaires.kybernow.model.Gamepad>): Set<Int> = followed - now.map { it.deviceId }.toSet()
     }
 }
 

@@ -1,6 +1,7 @@
 package fr.leslignesclaires.kybernow.model
 
 import android.graphics.Color
+import android.hardware.BatteryState
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -14,6 +15,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.view.InputDevice
 import androidx.annotation.RequiresApi
+import kotlin.math.roundToInt
 
 /**
  * Une manette au-delà de ses touches (docs/dualsense.md), pour les jeux de l'ordinateur : gyroscope et accéléromètre
@@ -21,22 +23,57 @@ import androidx.annotation.RequiresApi
  * gâchettes adaptatives, ni les voyants un par un, et fait du pavé tactile une souris à part.
  *
  * Tout se passe sur un fil à lui : une écriture en Bluetooth peut prendre des dizaines de millisecondes, et les boutons
- * passent par le fil principal. Les capteurs ne sont allumés que quand l'ordinateur s'en sert ([wanted]).
+ * passent par le fil principal. Les capteurs ne sont allumés que quand l'ordinateur s'en sert ([wanted]) et que l'app
+ * est devant ([awake]). La batterie est relue chaque minute : Android ne prévient pas quand elle change.
  */
 class PadExtras(
     /** Une mesure : manette (appareil d'Android), gyroscope ou accéléromètre, trois axes, microsecondes. */
     private val measure: (deviceId: Int, gyro: Boolean, x: Float, y: Float, z: Float, us: Long) -> Unit,
+    /** La batterie d'une manette ([follow]) : appareil d'Android, 0 à 100, en charge. */
+    private val power: (deviceId: Int, percent: Int, charging: Boolean) -> Unit,
 ) {
     private val thread = HandlerThread("kybernow-capteurs").apply { start() }
     private val handler = Handler(thread.looper)
     private val sensors = HashMap<Int, Pair<SensorManager, SensorEventListener>>()
     private val sessions = HashMap<Int, LightsManager.LightsSession>()
     private val colors = LightOrders()
+    private val wishes = SensorWishes()
+    private val followed = HashSet<Int>()
+    private val readPower = Runnable(::readPowers)
 
     /** Les mouvements de cette manette servent à l'ordinateur, ou ne servent plus. */
-    fun wanted(deviceId: Int, on: Boolean) {
+    fun wanted(deviceId: Int, on: Boolean) = sensors { wishes.want(deviceId, on) }
+
+    /** L'app est devant, ou non : en arrière-plan ou sans le focus, aucun capteur ne reste allumé. */
+    fun awake(on: Boolean) = sensors { wishes.awake = on }
+
+    private fun sensors(change: () -> Unit) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        handler.post { if (on) listen(deviceId) else silence(deviceId) }
+        handler.post {
+            change()
+            val on = wishes.on()
+            (sensors.keys - on).forEach(::silence)
+            on.forEach(::listen)
+        }
+    }
+
+    /** La batterie de cette manette intéresse l'ordinateur, jusqu'à [forget]. */
+    fun follow(deviceId: Int) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        handler.post {
+            followed += deviceId
+            readPowers()
+        }
+    }
+
+    private fun readPowers() {
+        handler.removeCallbacks(readPower)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || followed.isEmpty()) return
+        for (id in followed) {
+            val b = runCatching { InputDevice.getDevice(id)?.batteryState }.getOrNull() ?: continue
+            charge(b.isPresent, b.capacity, b.status)?.let { (percent, charging) -> power(id, percent, charging) }
+        }
+        handler.postDelayed(readPower, POWER_MS)
     }
 
     /** La couleur qu'un jeu demande (`0xRRGGBB`), ou [RELEASE] : la manette reprend la sienne. */
@@ -48,6 +85,8 @@ class PadExtras(
     /** Une manette partie. */
     fun forget(deviceId: Int) {
         handler.post {
+            wishes.want(deviceId, false)
+            followed -= deviceId
             silence(deviceId)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) sessions.remove(deviceId)?.let { runCatching { it.close() } }
         }
@@ -56,6 +95,8 @@ class PadExtras(
     /** Fin de session : capteurs éteints, couleurs rendues, plus de fil. */
     fun close() {
         handler.post {
+            handler.removeCallbacks(readPower)
+            followed.clear()
             sensors.keys.toList().forEach(::silence)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) sessions.values.forEach { runCatching { it.close() } }
             sessions.clear()
@@ -105,6 +146,12 @@ class PadExtras(
 
         /** 250 mesures par seconde, la cadence d'une DualSense par un câble. */
         private const val PERIOD_US = 4000
+        private const val POWER_MS = 60_000L
+
+        /** Batterie telle qu'Android la donne (`BatteryState`) : pour cent et charge, `null` si elle n'est pas connue. */
+        fun charge(present: Boolean, capacity: Float, status: Int): Pair<Int, Boolean>? =
+            if (!present || capacity.isNaN()) null
+            else (capacity * 100).roundToInt().coerceIn(0, 100) to (status == BatteryState.STATUS_CHARGING || status == BatteryState.STATUS_FULL)
 
         /** Les capacités du protocole (`input::pad_extras::feature` du cœur). */
         const val MOTION = 1
@@ -125,6 +172,20 @@ class PadExtras(
             }.getOrDefault(0)
         }
     }
+}
+
+/** Les manettes dont l'ordinateur veut les mouvements, et celles dont les capteurs sont allumés pour autant. */
+class SensorWishes {
+    private val wanted = LinkedHashSet<Int>()
+
+    /** L'app est devant, avec le focus. */
+    var awake = true
+
+    fun want(deviceId: Int, on: Boolean) {
+        if (on) wanted += deviceId else wanted -= deviceId
+    }
+
+    fun on(): Set<Int> = if (awake) wanted.toSet() else emptySet()
 }
 
 /** Les couleurs qui attendent d'être écrites : la dernière de chaque manette. */
