@@ -1361,16 +1361,16 @@ impl InputPipeline {
     // Manettes produites par l'app (Apple TV, iPhone, iPad, Android, Linux, webOS).
 
     pub fn gamepad_plug(&self, id: PadId, vendor_id: Option<u16>, product_id: Option<u16>) {
-        self.plug(id, (vendor_id, product_id), false);
+        self.plug_pad(id, (vendor_id, product_id), false);
     }
 
     /// La manette dessinée à l'écran du téléphone ou de la tablette. Elle se dit
     /// elle-même : bien des vraies manettes ont les numéros d'une Xbox 360.
     pub fn gamepad_plug_on_screen(&self, id: PadId) {
-        self.plug(id, XBOX, true);
+        self.plug_pad(id, XBOX, true);
     }
 
-    fn plug(&self, id: PadId, real: PadIds, on_screen: bool) {
+    fn plug_pad(&self, id: PadId, real: PadIds, on_screen: bool) {
         self.combo.note(id);
         // Manettes retenues (KyberNow Share) : annoncée quand elles seront rendues.
         if !self.pads_allowed() {
