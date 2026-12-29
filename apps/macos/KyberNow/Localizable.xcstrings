@@ -12176,6 +12176,22 @@
           }
         }
       }
+    },
+    "Elle sert de fond à cette console sur l’accueil, et reste sur cet appareil." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It is this console’s background on the home, and stays on this device."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elle sert de fond à cette console sur l’accueil, et reste sur cet appareil."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

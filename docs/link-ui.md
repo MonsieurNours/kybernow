@@ -1596,14 +1596,14 @@ Fait sur Mac le 29/12/2026 ; les autres apps suivent avec leur lot. Textes : `se
 
 Fait sur Mac le 29/12/2026 ; les autres apps suivent avec leur lot. Textes : domaine `games` de `apps/core/src/i18n/ecrans`. Les règles plus haut (« Consoles PlayStation ») restent vraies ; ceci dit la forme.
 
-- **Une stèle**, pas un cube, en Rubis : c'est une console. Derrière elle, la dernière image jouée sur cette console, gardée comme celle d'un ordinateur.
+- **Une stèle**, pas un cube, en Rubis : c'est une console. Derrière elle, la dernière image jouée sur cette console, gardée comme celle d'un ordinateur : même réglage « Garder la dernière image » (page Image de la console), et elle s'efface quand on le coupe ou qu'on retire la console.
 - **À l'accueil** : l'état et le modèle, le nom, une phrase (« Nuit boréale est ouvert sur la console. », « Elle se réveille quand vous appuyez. »), un bouton. Le compte de la partie est à côté, s'il y en a plusieurs ; dessous, « Image : Auto » ouvre ses réglages et « HDR » s'allume d'un appui.
 - **Associer** : une seule feuille, l'illustration à gauche. D'abord le compte (s'il en manque un, la page de Sony dans sa fenêtre), puis le code de la console. Un code refusé se dit sous le champ, qui garde le code ; un compte refusé a sa page.
 - **« Comptes et consoles »**, en haut : renommer et retirer se font sur la ligne, sans alerte ; envoyer et recevoir sont deux pages de la même feuille.
 - **Réglages** : Image, Clavier et souris, Manette, Console. La touche choisie s'allume sur la manette dessinée, et l'inverse. Une touche prise ailleurs le dit.
 - **La partie s'ouvre comme une session** : les étapes à côté de la stèle, « Réveil de la console » d'abord si elle est en veille, puis on entre dans l'image. La barre et ses panneaux sont ceux d'un ordinateur : Image, Son, Commandes, les mesures ; à la place de Partager et du micro, la souris et la mise en veille.
 - **Un seul avis en bas de l'image** : contenu protégé, clavier de la console, raccourcis, manette dans la barre, souris prise, ou « Cliquez dans l'image pour jouer au clavier et à la souris. », dans cet ordre.
-- **Finie**, l'accueil le dit : « Partie terminée », « Reprendre la partie » ou « Réveiller et jouer ». Un échec reste dans la fenêtre, avec « Réessayer ».
+- **Finie**, l'accueil le dit : « Partie terminée », « Reprendre la partie » ou « Réveiller et jouer » : hors de chez soi, elle repasse par la Station. Fermer la fenêtre pendant le réveil arrête l'attente. Un échec reste dans la fenêtre, avec « Réessayer ».
 
 ### Les réglages
 
