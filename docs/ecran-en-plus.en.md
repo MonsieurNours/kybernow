@@ -136,7 +136,8 @@ The person at the computer has the same gestures in the Station's icon. Whoever 
 
 - The device gets a virtual display at its own size and refresh rate, and only that one: the Kyber token carries this display and a name of this request's own (`kn-near-…`), without clipboard or gamepads.
 - **Touch, pen and mouse do not leave this display.** A guest's role is not enough: it bounds positions, not relative moves, nor a click made where the pointer happens to be. A `kynput` patch refuses them: a button only goes through if the last position came from this device, on its display.
-- **The keyboard only goes through when the active window is on this display.** `kynput` checks it at each key, and releases whatever was held if that changes; system shortcuts do not go through. On a system where the active window's place cannot be known: keyboard off.
+- **The keyboard only goes through when the active window is on this display.** `kynput` reads the active window again twenty times a second, and releases whatever was held if that changes; system shortcuts do not go through. On a system where the active window's place cannot be known, such as Linux under Wayland: keyboard off.
+- **Locked computer**: no command from the extra display goes through.
 - Latency and sharpness: a picture of its own, at the device's resolution, without going through another session's.
 - Sound stays where it is.
 - One extra display at a time to begin with, four virtual displays in all with the session's.

@@ -136,7 +136,8 @@ La personne devant l'ordinateur a les mêmes gestes dans l'icône de la Station.
 
 - L'appareil reçoit un écran virtuel à sa taille et à sa fréquence, et lui seul : le jeton de Kyber porte cet écran et un nom propre à cette demande (`kn-near-…`), sans presse-papiers ni manettes.
 - **Le toucher, le stylet et la souris ne sortent pas de cet écran.** Le rôle d'un invité ne suffit pas : il borne les positions, pas les déplacements relatifs, ni un clic fait là où le pointeur se trouve. Un correctif de `kynput` les refuse : un bouton ne passe que si la dernière position vient de cet appareil, sur son écran.
-- **Le clavier ne passe que si la fenêtre active est sur cet écran.** `kynput` le vérifie à chaque touche, et relâche ce qui était tenu si elle change ; les raccourcis du système ne passent pas. Un système où l'on ne peut pas savoir où est la fenêtre active : clavier coupé.
+- **Le clavier ne passe que si la fenêtre active est sur cet écran.** `kynput` relit la fenêtre active vingt fois par seconde, et relâche ce qui était tenu si elle change ; les raccourcis du système ne passent pas. Un système où l'on ne peut pas savoir où est la fenêtre active, comme Linux sous Wayland : clavier coupé.
+- **Ordinateur verrouillé** : aucune commande de l'écran en plus ne passe.
 - Latence et netteté : une image à lui, à la définition de l'appareil, sans passer par celle d'une autre session.
 - Le son reste où il est.
 - Un seul écran en plus à la fois pour commencer, quatre écrans virtuels en tout avec ceux de la session.

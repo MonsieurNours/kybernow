@@ -1,0 +1,729 @@
+diff --git a/kynputservice-types/src/lib.rs b/kynputservice-types/src/lib.rs
+index ec31aae..b12c911 100644
+--- a/kynputservice-types/src/lib.rs
++++ b/kynputservice-types/src/lib.rs
+@@ -54,6 +54,10 @@ pub struct InputRights {
+     /// LockWorkStation): the host's alone. Absent: refused.
+     #[serde(default)]
+     pub system_keys: bool,
++    /// KyberNow: the client is one more display of the computer: what it
++    /// sends stays there (kynputservice, held.rs). Absent: not held.
++    #[serde(default)]
++    pub held: bool,
+ }
+ 
+ impl InputRights {
+@@ -63,6 +67,7 @@ impl InputRights {
+         gamepads: true,
+         clipboard: true,
+         system_keys: true,
++        held: false,
+     };
+ 
+     /// KyberNow: a spectator's rights.
+@@ -71,6 +76,7 @@ impl InputRights {
+         gamepads: false,
+         clipboard: false,
+         system_keys: false,
++        held: false,
+     };
+ }
+ 
+diff --git a/kynputservice/src/held.rs b/kynputservice/src/held.rs
+new file mode 100644
+index 0000000..75db09b
+--- /dev/null
++++ b/kynputservice/src/held.rs
+@@ -0,0 +1,382 @@
++// KyberNow: a client held in its display ("extra display"). Its device is one
++// more display of the computer, next to the person's own: what it sends must
++// stay there. The pointer, the pen and the wheel only act where it last
++// pointed; the keyboard only when the window in use is on its display; nothing
++// at all while the computer is locked.
++//
++// The window in use is read by a thread of its own, twenty times a second:
++// a program that hangs delays nothing, and an answer too old refuses the keys.
++
++use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
++use std::thread::JoinHandle;
++use std::time::{Duration, Instant};
++
++use kynputservice_types::Display;
++use log::warn;
++
++use crate::pipeline_state::ServerPipelineState;
++
++const EVERY: Duration = Duration::from_millis(50);
++/// An older answer is no answer.
++const FRESH: Duration = Duration::from_millis(300);
++/// The computer reports its pointer a little late: right after a position of
++/// the client, a report from another display is the one from before.
++const LATE_REPORT: Duration = Duration::from_millis(50);
++
++/// What the system says of the window in use.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Front {
++    pub ours: bool,
++    pub locked: bool,
++}
++
++/// Where the client stands, for the hook.
++pub struct Held {
++    pub displays: Vec<Display>,
++    front: Option<(Front, Instant)>,
++    /// The last position of the client, unless the pointer left since.
++    pointed: Option<Instant>,
++}
++
++impl Held {
++    pub fn new(displays: Vec<Display>) -> Self {
++        Self { displays, front: None, pointed: None }
++    }
++
++    /// Returns `true` when what the client holds must be released.
++    pub fn see(&mut self, front: Front, now: Instant) -> bool {
++        self.front = Some((front, now));
++        front.locked || !front.ours
++    }
++
++    fn fresh(&self, now: Instant) -> Option<Front> {
++        self.front.filter(|(_, at)| now.saturating_duration_since(*at) < FRESH).map(|(f, _)| f)
++    }
++
++    /// Unknown is locked: nothing passes before the first answer.
++    fn unlocked(&self, now: Instant) -> bool {
++        self.fresh(now).is_some_and(|f| !f.locked)
++    }
++
++    pub fn keyboard(&self, now: Instant) -> bool {
++        self.fresh(now).is_some_and(|f| f.ours && !f.locked)
++    }
++
++    /// A position of the client, already known to be on its display.
++    pub fn points(&mut self, now: Instant) -> bool {
++        let ok = self.unlocked(now);
++        if ok {
++            self.pointed = Some(now);
++        }
++        ok
++    }
++
++    /// A button, the wheel: only where the client itself pointed last.
++    pub fn acts(&self, now: Instant) -> bool {
++        self.pointed.is_some() && self.unlocked(now)
++    }
++
++    /// The computer's pointer is reported on another display.
++    pub fn pointer_elsewhere(&mut self, now: Instant) {
++        if self.pointed.is_some_and(|at| now.saturating_duration_since(at) >= LATE_REPORT) {
++            self.pointed = None;
++        }
++    }
++}
++
++/// Shortcuts that leave the display: another program, another desktop, the
++/// system's own menus. `held`: the keys already down.
++pub fn leaves(key: u16, held: impl Fn(&[u16]) -> bool) -> bool {
++    const ESC: u16 = 0x0001;
++    const TAB: u16 = 0x000f;
++    const CTRL: [u16; 2] = [0x001d, 0xe01d];
++    const ALT: [u16; 2] = [0x0038, 0xe038];
++    const WIN: [u16; 2] = [0xe05b, 0xe05c];
++    if cfg!(target_os = "macos") {
++        const SPACE: u16 = 0x0039;
++        const ARROWS: [u16; 4] = [0xe048, 0xe050, 0xe04b, 0xe04d];
++        const DIGITS: std::ops::RangeInclusive<u16> = 0x0002..=0x000b;
++        let (cmd, ctrl) = (held(&WIN), held(&CTRL));
++        return (cmd && [TAB, SPACE, ESC].contains(&key)) || (ctrl && (ARROWS.contains(&key) || DIGITS.contains(&key) || key == SPACE));
++    }
++    // The Windows key alone opens the Start menu, on the main display.
++    WIN.contains(&key) || (held(&ALT) && [TAB, ESC].contains(&key)) || (held(&CTRL) && key == ESC)
++}
++
++/// The thread that reads the window in use, stopped with its service.
++pub struct Watch {
++    stop: Sender<()>,
++    thread: Option<JoinHandle<()>>,
++}
++
++impl Watch {
++    pub fn start(state: ServerPipelineState, sink: kynput_rs::Consumer) -> Option<Self> {
++        let (stop, stopped): (Sender<()>, Receiver<()>) = channel();
++        let run = move || {
++            while let Err(RecvTimeoutError::Timeout) = stopped.recv_timeout(EVERY) {
++                let displays = state.held_displays();
++                let locked = system::locked();
++                let front = Front { ours: !locked && system::front_on(&displays), locked };
++                for pkt in state.see(front) {
++                    sink.consume(pkt);
++                }
++            }
++        };
++        match std::thread::Builder::new().name("kynput-held".into()).spawn(run) {
++            Ok(thread) => Some(Self { stop, thread: Some(thread) }),
++            // Without it nothing is known of the window: nothing passes.
++            Err(err) => {
++                warn!("Held client: no thread ({err})");
++                None
++            }
++        }
++    }
++}
++
++impl Drop for Watch {
++    fn drop(&mut self) {
++        let _ = self.stop.send(());
++        if let Some(thread) = self.thread.take() {
++            let _ = thread.join();
++        }
++    }
++}
++
++#[cfg(target_os = "macos")]
++mod system {
++    use std::ffi::{c_char, c_void};
++
++    use kynputservice_types::Display;
++
++    type Ref = *const c_void;
++
++    #[repr(C)]
++    #[derive(Clone, Copy, Default)]
++    struct Rect {
++        x: f64,
++        y: f64,
++        w: f64,
++        h: f64,
++    }
++
++    #[link(name = "ApplicationServices", kind = "framework")]
++    unsafe extern "C" {
++        fn AXUIElementCreateSystemWide() -> Ref;
++        fn AXUIElementCopyAttributeValue(element: Ref, name: Ref, value: *mut Ref) -> i32;
++        fn AXUIElementSetMessagingTimeout(element: Ref, seconds: f32) -> i32;
++        fn AXValueGetValue(value: Ref, kind: u32, out: *mut c_void) -> bool;
++        fn CGGetActiveDisplayList(max: u32, ids: *mut u32, count: *mut u32) -> i32;
++        fn CGDisplayBounds(id: u32) -> Rect;
++        fn CGSessionCopyCurrentDictionary() -> Ref;
++    }
++
++    #[link(name = "CoreFoundation", kind = "framework")]
++    unsafe extern "C" {
++        fn CFStringCreateWithCString(alloc: Ref, text: *const c_char, encoding: u32) -> Ref;
++        fn CFDictionaryGetValue(dictionary: Ref, key: Ref) -> Ref;
++        fn CFBooleanGetValue(value: Ref) -> u8;
++        fn CFGetTypeID(value: Ref) -> usize;
++        fn CFBooleanGetTypeID() -> usize;
++        fn CFRelease(value: Ref);
++    }
++
++    const POINT: u32 = 1;
++    const SIZE: u32 = 2;
++
++    /// Released when it goes; never null.
++    struct Owned(Ref);
++    impl Owned {
++        fn new(value: Ref) -> Option<Self> {
++            (!value.is_null()).then_some(Self(value))
++        }
++        fn text(text: &std::ffi::CStr) -> Option<Self> {
++            Self::new(unsafe { CFStringCreateWithCString(std::ptr::null(), text.as_ptr(), 0x0800_0100) })
++        }
++        fn get(&self, name: &std::ffi::CStr) -> Option<Self> {
++            let name = Self::text(name)?;
++            let mut value: Ref = std::ptr::null();
++            let ok = unsafe {
++                AXUIElementSetMessagingTimeout(self.0, 0.1);
++                AXUIElementCopyAttributeValue(self.0, name.0, &mut value)
++            };
++            if ok == 0 { Self::new(value) } else { None }
++        }
++        fn pair(&self, kind: u32) -> Option<[f64; 2]> {
++            let mut out = [0f64; 2];
++            unsafe { AXValueGetValue(self.0, kind, out.as_mut_ptr().cast()) }.then_some(out)
++        }
++    }
++    impl Drop for Owned {
++        fn drop(&mut self) {
++            unsafe { CFRelease(self.0) }
++        }
++    }
++
++    /// The middle of the window in use, in points.
++    fn front() -> Option<(f64, f64)> {
++        let system = Owned::new(unsafe { AXUIElementCreateSystemWide() })?;
++        let window = system.get(c"AXFocusedApplication")?.get(c"AXFocusedWindow")?;
++        let [x, y] = window.get(c"AXPosition")?.pair(POINT)?;
++        let [w, h] = window.get(c"AXSize")?.pair(SIZE)?;
++        Some((x + w / 2.0, y + h / 2.0))
++    }
++
++    pub fn front_on(displays: &[Display]) -> bool {
++        let Some((x, y)) = front() else { return false };
++        let (mut ids, mut count) = ([0u32; 16], 0u32);
++        if unsafe { CGGetActiveDisplayList(16, ids.as_mut_ptr(), &mut count) } != 0 {
++            return false;
++        }
++        ids[..(count as usize).min(16)].iter().any(|id| {
++            let b = unsafe { CGDisplayBounds(*id) };
++            let here = x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
++            here && b.w > 0.0 && displays.iter().any(|d| same(d, &b))
++        })
++    }
++
++    /// Kyber counts in pixels, the Mac in points (as `locate` in kynput's
++    /// host_keyboard_mouse.rs).
++    fn same(d: &Display, b: &Rect) -> bool {
++        let raw = f64::from(d.width) / b.w;
++        let scale = if (raw - raw.round()).abs() < 0.02 { raw.round().max(1.0) } else { raw };
++        let near = |a: i32, p: f64| (f64::from(a) - p * scale).abs() <= scale.ceil();
++        near(d.width, b.w) && near(d.height, b.h) && near(d.x, b.x) && near(d.y, b.y)
++    }
++
++    pub fn locked() -> bool {
++        // No session at all: nobody is there to use it.
++        let Some(session) = Owned::new(unsafe { CGSessionCopyCurrentDictionary() }) else { return true };
++        let Some(key) = Owned::text(c"CGSSessionScreenIsLocked") else { return true };
++        let value = unsafe { CFDictionaryGetValue(session.0, key.0) };
++        !value.is_null() && unsafe { CFGetTypeID(value) != CFBooleanGetTypeID() || CFBooleanGetValue(value) != 0 }
++    }
++}
++
++#[cfg(windows)]
++mod system {
++    use std::ffi::c_void;
++
++    use kynputservice_types::Display;
++
++    #[repr(C)]
++    #[derive(Clone, Copy, Default)]
++    struct Rect {
++        left: i32,
++        top: i32,
++        right: i32,
++        bottom: i32,
++    }
++
++    #[repr(C)]
++    #[derive(Default)]
++    struct MonitorInfo {
++        size: u32,
++        monitor: Rect,
++        work: Rect,
++        flags: u32,
++    }
++
++    #[link(name = "user32")]
++    unsafe extern "system" {
++        fn GetForegroundWindow() -> *mut c_void;
++        fn MonitorFromWindow(window: *mut c_void, flags: u32) -> *mut c_void;
++        fn GetMonitorInfoW(monitor: *mut c_void, info: *mut MonitorInfo) -> i32;
++        fn OpenInputDesktop(flags: u32, inherit: i32, access: u32) -> *mut c_void;
++        fn SwitchDesktop(desktop: *mut c_void) -> i32;
++        fn CloseDesktop(desktop: *mut c_void) -> i32;
++    }
++
++    pub fn front_on(displays: &[Display]) -> bool {
++        let mut info = MonitorInfo { size: size_of::<MonitorInfo>() as u32, ..Default::default() };
++        let known = unsafe {
++            let window = GetForegroundWindow();
++            let monitor = if window.is_null() { window } else { MonitorFromWindow(window, 0) };
++            !monitor.is_null() && GetMonitorInfoW(monitor, &mut info) != 0
++        };
++        let m = info.monitor;
++        known && displays.iter().any(|d| (d.x, d.y, d.width, d.height) == (m.left, m.top, m.right - m.left, m.bottom - m.top))
++    }
++
++    pub fn locked() -> bool {
++        const DESKTOP_SWITCHDESKTOP: u32 = 0x0100;
++        unsafe {
++            let desktop = OpenInputDesktop(0, 0, DESKTOP_SWITCHDESKTOP);
++            if desktop.is_null() {
++                return true;
++            }
++            // Fails on the lock screen, for whoever may open it.
++            let open = SwitchDesktop(desktop) != 0;
++            CloseDesktop(desktop);
++            !open
++        }
++    }
++}
++
++/// Wayland tells no program which window is in use: no keyboard.
++#[cfg(not(any(target_os = "macos", windows)))]
++mod system {
++    use kynputservice_types::Display;
++
++    pub fn front_on(_displays: &[Display]) -> bool {
++        false
++    }
++
++    pub fn locked() -> bool {
++        false
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    const OPEN: Front = Front { ours: true, locked: false };
++
++    fn held(front: Front) -> (Held, Instant) {
++        let now = Instant::now();
++        let mut held = Held::new(vec![]);
++        held.see(front, now);
++        (held, now)
++    }
++
++    #[test]
++    fn nothing_passes_before_the_first_answer_or_after_an_old_one() {
++        let now = Instant::now();
++        let mut held = Held::new(vec![]);
++        assert!(!held.points(now) && !held.acts(now) && !held.keyboard(now));
++        held.see(OPEN, now);
++        assert!(held.points(now) && held.acts(now) && held.keyboard(now));
++        let later = now + FRESH;
++        assert!(!held.points(later) && !held.acts(later) && !held.keyboard(later));
++    }
++
++    #[test]
++    fn a_click_only_where_the_client_pointed() {
++        let (mut held, now) = held(OPEN);
++        assert!(!held.acts(now), "it never pointed");
++        assert!(held.points(now));
++        held.pointer_elsewhere(now + Duration::from_millis(10));
++        assert!(held.acts(now + Duration::from_millis(10)), "a late report");
++        held.pointer_elsewhere(now + LATE_REPORT);
++        assert!(!held.acts(now + LATE_REPORT), "the computer's own mouse took the pointer away");
++    }
++
++    #[test]
++    fn a_window_elsewhere_takes_the_keyboard_only() {
++        let (mut held, now) = held(Front { ours: false, locked: false });
++        assert!(held.points(now) && held.acts(now) && !held.keyboard(now));
++        assert!(held.see(Front { ours: false, locked: true }, now));
++        assert!(!held.points(now) && !held.acts(now) && !held.keyboard(now), "locked");
++    }
++
++    #[test]
++    fn shortcuts_that_leave_the_display() {
++        let with = |down: u16| move |keys: &[u16]| keys.contains(&down);
++        assert!(!leaves(0x002e, with(0x001d)), "Ctrl + C stays");
++        if cfg!(target_os = "macos") {
++            assert!(leaves(0x000f, with(0xe05b)) && leaves(0xe04b, with(0x001d)) && !leaves(0x002e, with(0xe05b)));
++        } else {
++            assert!(leaves(0xe05b, |_| false) && leaves(0x000f, with(0x0038)) && leaves(0x0001, with(0x001d)));
++        }
++    }
++}
+diff --git a/kynputservice/src/lib.rs b/kynputservice/src/lib.rs
+index d5542ff..fda7116 100644
+--- a/kynputservice/src/lib.rs
++++ b/kynputservice/src/lib.rs
+@@ -20,6 +20,7 @@
+ 
+ mod config;
+ mod error;
++mod held;
+ mod pipeline_state;
+ mod utils;
+ 
+@@ -55,6 +56,8 @@ struct Service {
+     host_network: NetworkStream,
+     /// KyberNow: the hook's state, to change the client's rights.
+     state: ServerPipelineState,
++    /// KyberNow: reads the window in use, for a client held in its display.
++    watch: Option<held::Watch>,
+ }
+ 
+ /// KyberNow: the displays of a host configuration.
+@@ -101,12 +104,16 @@ impl Service {
+         if service_config.rights.is_some() {
+             state.set_displays(Some(display_ids(&host_config)));
+         }
++        if rights.held {
++            state.hold(host_config.display_list.clone());
++        }
+         pipeline.set_hook(Box::new(state.clone()))?;
+ 
+         Ok(Self {
+             host_network,
+             pipeline,
+             state,
++            watch: None,
+         })
+     }
+ 
+@@ -120,9 +127,12 @@ impl Service {
+         }
+     }
+ 
+-    fn start(&self) -> Result<()> {
++    fn start(&mut self) -> Result<()> {
+         // Start pipeline
+         self.pipeline.start()?;
++        if self.state.is_held() {
++            self.watch = held::Watch::start(self.state.clone(), self.pipeline.get_input_sink());
++        }
+ 
+         // Run
+         self.host_network.run()?;
+@@ -130,7 +140,9 @@ impl Service {
+         Ok(())
+     }
+ 
+-    fn stop(self) -> Result<()> {
++    fn stop(mut self) -> Result<()> {
++        // Its thread ends before the pipeline it writes to.
++        self.watch = None;
+         self.pipeline.flush_keys()?;
+         self.pipeline.stop()?;
+ 
+@@ -153,7 +165,7 @@ pub async fn run(mut worker: Worker<IpcApi>, config: Config) -> Result<()> {
+ 
+                 let msg_sink = Box::new(NetworkSink::new());
+                 let host_network = kynput_rs::tcp::new_server(msg_sink);
+-                let tcp_service = Service::new(host_config, service_config, host_network, &config)?;
++                let mut tcp_service = Service::new(host_config, service_config, host_network, &config)?;
+ 
+                 let clipboard = tcp_service.pipeline.produces_type(InputType::Clipboard);
+                 response.send(Ok(Response::Connected { clipboard }))?;
+@@ -170,7 +182,7 @@ pub async fn run(mut worker: Worker<IpcApi>, config: Config) -> Result<()> {
+ 
+                 let msg_sink = Box::new(NetworkSink::new());
+                 let host_network = kynput_rs::kymux::new_stream(InputTarget::Host, msg_sink, &uri);
+-                let kymux_service =
++                let mut kymux_service =
+                     Service::new(host_config, service_config, host_network, &config)?;
+ 
+                 let clipboard = kymux_service.pipeline.produces_type(InputType::Clipboard);
+@@ -189,6 +201,7 @@ pub async fn run(mut worker: Worker<IpcApi>, config: Config) -> Result<()> {
+ 
+                 info!("Update host configuration");
+                 service.state.update_displays(display_ids(&host_config));
++                service.state.move_held(&host_config.display_list);
+                 service.pipeline.update_host_config(host_config.convert())?;
+             }
+             Command::SetRights { rights } => {
+diff --git a/kynputservice/src/pipeline_state.rs b/kynputservice/src/pipeline_state.rs
+index 84dd663..37af77f 100644
+--- a/kynputservice/src/pipeline_state.rs
++++ b/kynputservice/src/pipeline_state.rs
+@@ -22,9 +22,11 @@ use std::collections::{HashMap, HashSet};
+ use std::mem;
+ use std::sync::{Arc, Mutex};
+ 
+-use kynputservice_types::InputRights;
++use kynputservice_types::{Display, InputRights};
+ use log::{debug, error, info, warn};
+ 
++use crate::held::{Front, Held, leaves};
++
+ /// KyberNow: most gamepads remembered per client (Windows plugs four at most).
+ /// A refused client could otherwise grow this table without end, and have
+ /// all of it plugged at once when given the gamepads.
+@@ -62,6 +64,8 @@ pub struct State {
+     /// another are refused, and the pointer there is not sent to it. `None`
+     /// for the host (every display).
+     displays: Option<HashSet<u32>>,
++    /// KyberNow: a client held in its display (held.rs).
++    held: Option<Held>,
+     /// KyberNow: the client's pen while it is near the surface, to lift it
+     /// and let it go when the keys are flushed or the mouse taken back.
+     pen: Option<kynput_rs::Pen>,
+@@ -107,6 +111,7 @@ impl State {
+             plugs: HashMap::new(),
+             injected: Vec::new(),
+             displays: None,
++            held: None,
+             pen: None,
+             pen_available: kynput_rs::host_pen_available(),
+             // The tests' machine may or may not have a virtual DualSense.
+@@ -134,6 +139,62 @@ impl State {
+         }
+     }
+ 
++    /// KyberNow: whether a client held in its display may send this. What it
++    /// already holds down can always be let go.
++    fn stays(&mut self, pkt: &kynput_rs::Packet) -> bool {
++        use kynput_rs::InputType;
++
++        let now = std::time::Instant::now();
++        let elsewhere = pkt.get_type() == InputType::Cursor && !self.on_its_display(pkt);
++        let (keys, buttons, pen) = (&self.keys, &self.mouse_btns, self.pen.is_some());
++        let Some(held) = self.held.as_mut() else {
++            return true;
++        };
++        match pkt.get_type() {
++            InputType::Cursor => {
++                if elsewhere {
++                    held.pointer_elsewhere(now);
++                }
++                true
++            }
++            // A relative move has no display: it would walk out of this one.
++            InputType::MouseMove => false,
++            InputType::MousePosition => held.points(now),
++            InputType::Pen => {
++                let lifted = kynput_rs::Pen::from_packet(pkt).is_some_and(|p| !p.has(kynput_rs::Pen::CONTACT));
++                held.points(now) || (pen && lifted)
++            }
++            InputType::MouseWheel => held.acts(now),
++            InputType::MouseButton => kynput_rs::MouseButton::from_packet(pkt)
++                .is_some_and(|b| if b.pressed { held.acts(now) } else { buttons.contains(&b.button) }),
++            InputType::Unicode => held.keyboard(now),
++            InputType::Keyboard => kynput_rs::KeyboardKey::from_packet(pkt).is_some_and(|k| {
++                if k.pressed {
++                    held.keyboard(now) && !leaves(k.scancode, |any| any.iter().any(|k| keys.contains(k)))
++                } else {
++                    keys.contains(&k.scancode)
++                }
++            }),
++            _ => true,
++        }
++    }
++
++    /// KyberNow: what the system says of the window in use. Returns the
++    /// releases to inject: the keys when it is no longer on this display,
++    /// everything when the computer is locked.
++    fn see(&mut self, front: Front) -> Vec<kynput_rs::Packet> {
++        let now = std::time::Instant::now();
++        let Some(held) = self.held.as_mut() else {
++            return vec![];
++        };
++        if !held.see(front, now) {
++            return vec![];
++        }
++        let packets = if front.locked { self.release_keys_and_buttons() } else { self.release_keys() };
++        self.injected.extend(packets.iter().map(|pkt| (pkt.clone(), now)));
++        packets
++    }
++
+     /// KyberNow: a Plug the computer refuses: more than `MAX_PLUGS`
+     /// gamepads at once (each is a virtual device, uhid or CoreHID).
+     fn too_many_gamepads(&self, pkt: &kynput_rs::Packet) -> bool {
+@@ -377,6 +438,11 @@ impl State {
+             if pkt.get_type() == kynput_rs::InputType::GamepadControl {
+                 self.remember_plug(pkt);
+             }
++            if !self.stays(pkt) {
++                return kynput_rs::RouterHookPacketResult {
++                    process_event: false,
++                };
++            }
+             if pkt.get_type() == kynput_rs::InputType::GamepadExtra && !self.on_gamepad_extra(pkt) {
+                 return kynput_rs::RouterHookPacketResult {
+                     process_event: false,
+@@ -497,17 +563,8 @@ impl State {
+ 
+     /// Releases of the pressed keys and mouse buttons, which are forgotten.
+     fn release_keys_and_buttons(&mut self) -> Vec<kynput_rs::Packet> {
+-        let mut generated_events = vec![];
+-
+         // Flush keyboard
+-        for scancode in self.get_keypresses() {
+-            let key = kynput_rs::KeyboardKey {
+-                scancode,
+-                pressed: false,
+-            };
+-
+-            generated_events.push(key.to_packet(kynput_rs::InputTarget::Host));
+-        }
++        let mut generated_events = self.release_keys();
+ 
+         // Flush mouse buttons
+         for button in self.get_mouse_button_presses() {
+@@ -532,6 +589,19 @@ impl State {
+         generated_events
+     }
+ 
++    fn release_keys(&mut self) -> Vec<kynput_rs::Packet> {
++        let mut generated_events = vec![];
++        for scancode in self.get_keypresses() {
++            let key = kynput_rs::KeyboardKey {
++                scancode,
++                pressed: false,
++            };
++
++            generated_events.push(key.to_packet(kynput_rs::InputTarget::Host));
++        }
++        generated_events
++    }
++
+     /// Every button released and every axis at rest, for these gamepads.
+     fn release_gamepads(ids: &[kynput_rs::GamepadId]) -> Vec<kynput_rs::Packet> {
+         let mut generated_events = vec![];
+@@ -613,6 +683,35 @@ impl ServerPipelineState {
+         }
+     }
+ 
++    /// KyberNow: a client held in its display (held.rs).
++    pub fn hold(&self, displays: Vec<Display>) {
++        if let Ok(mut state) = self.state.lock() {
++            state.held = Some(Held::new(displays));
++        }
++    }
++
++    pub fn is_held(&self) -> bool {
++        self.state.lock().is_ok_and(|state| state.held.is_some())
++    }
++
++    pub fn held_displays(&self) -> Vec<Display> {
++        self.state.lock().ok().and_then(|state| state.held.as_ref().map(|h| h.displays.clone())).unwrap_or_default()
++    }
++
++    /// KyberNow: its display has moved or changed.
++    pub fn move_held(&self, displays: &[Display]) {
++        if let Ok(mut state) = self.state.lock()
++            && let Some(held) = state.held.as_mut()
++        {
++            held.displays = displays.to_vec();
++        }
++    }
++
++    /// KyberNow: the releases to inject, outside the state lock.
++    pub fn see(&self, front: Front) -> Vec<kynput_rs::Packet> {
++        self.state.lock().map(|mut state| state.see(front)).unwrap_or_default()
++    }
++
+     /// KyberNow: with pens injected or not, whatever this build does.
+     #[cfg(test)]
+     fn with_pen(rights: InputRights, pen_available: bool) -> Self {
+@@ -1331,4 +1430,36 @@ mod tests {
+         passes(&state, &plug(50));
+         assert!(state.set_rights(PLAYER).contains(&plug(50)));
+     }
++
++    /// KyberNow: a client held in its display: nothing leaves it.
++    #[test]
++    fn a_held_client_stays_in_its_display() {
++        let rights = InputRights { held: true, system_keys: false, ..InputRights::ALL };
++        let state = ServerPipelineState::new(rights);
++        state.set_displays(Some(HashSet::from([2])));
++        state.hold(vec![Display { id: 2, x: 0, y: 0, width: 100, height: 100 }]);
++        let at = |display_id| MousePosition { display_id, x: 3, y: 4 }.to_packet(InputTarget::Host);
++        let key = |pressed| KeyboardKey { scancode: 0x1e, pressed }.to_packet(InputTarget::Host);
++        let button = |pressed| MouseButton { button: MouseButtonType::Left, pressed }.to_packet(InputTarget::Host);
++        assert!(!passes(&state, &at(2)), "nothing is known of the computer yet");
++
++        let ours = Front { ours: true, locked: false };
++        assert!(state.see(ours).is_empty());
++        assert!(!passes(&state, &button(true)), "a click where the computer's own mouse is");
++        assert!(!passes(&state, &at(1)) && passes(&state, &at(2)));
++        assert!(!passes(&state, &MouseMove { dx: 500, dy: 0 }.to_packet(InputTarget::Host)));
++        assert!(passes(&state, &button(true)) && passes(&state, &key(true)));
++
++        // Another window comes to the front, elsewhere: the key is let go.
++        let released = state.see(Front { ours: false, locked: false });
++        assert_eq!(released, vec![key(false)]);
++        assert!(passes(&state, &released[0]));
++        assert!(!passes(&state, &key(true)));
++
++        // Locked: everything is let go, and nothing passes.
++        let released = state.see(Front { ours: true, locked: true });
++        assert_eq!(released, vec![button(false)]);
++        assert!(passes(&state, &released[0]));
++        assert!(!passes(&state, &at(2)) && !passes(&state, &button(true)) && !passes(&state, &key(true)));
++    }
+ }

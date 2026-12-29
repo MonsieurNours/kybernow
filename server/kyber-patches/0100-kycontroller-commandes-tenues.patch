@@ -1,0 +1,100 @@
+diff --git a/kycontroller/src/auth/jwt.rs b/kycontroller/src/auth/jwt.rs
+index 374e477..79e56a9 100644
+--- a/kycontroller/src/auth/jwt.rs
++++ b/kycontroller/src/auth/jwt.rs
+@@ -152,6 +152,11 @@ struct Claims {
+     /// borrowing the computer, a share guest the host lets speak). Absent: no.
+     #[serde(default)]
+     kn_mic: bool,
++
++    /// KyberNow: the device is one more display of the computer: its pointer
++    /// and its keyboard stay in it (kynputservice). Absent: no.
++    #[serde(default)]
++    kn_held: bool,
+ }
+ 
+ pub struct Jwt {
+@@ -217,6 +222,7 @@ impl Backend for Jwt {
+                 qrev: jwt.claims.kn_qrev.unwrap_or(0),
+                 hdr: jwt.claims.kn_hdr,
+                 mic: jwt.claims.kn_mic,
++                held: jwt.claims.kn_held,
+             }),
+             (Some(_), None) => {
+                 return Err(Error::MissingField {
+@@ -359,6 +365,7 @@ mod tests {
+                 qrev: 0,
+                 hdr: false,
+                 mic: false,
++                held: false,
+             })
+         );
+         assert!(!session.admin);
+diff --git a/kycontroller/src/auth/mod.rs b/kycontroller/src/auth/mod.rs
+index f11029a..66e5ffa 100644
+--- a/kycontroller/src/auth/mod.rs
++++ b/kycontroller/src/auth/mod.rs
+@@ -190,6 +190,9 @@ pub struct GuestShare {
+     pub hdr: bool,
+     /// KyberNow (micro): it may send its microphone (`kn_mic`).
+     pub mic: bool,
++    /// KyberNow: its device is one more display of the computer: what it
++    /// sends stays in that display (`kn_held`).
++    pub held: bool,
+ }
+ 
+ /// Configuration for authentication backends loaded from TOML.
+diff --git a/kycontroller/src/kybernow.rs b/kycontroller/src/kybernow.rs
+index 336b0e5..7bdfeed 100644
+--- a/kycontroller/src/kybernow.rs
++++ b/kycontroller/src/kybernow.rs
+@@ -182,12 +182,16 @@ pub(crate) fn role_rights(role: ShareRole) -> InputRights {
+         gamepads: matches!(role, ShareRole::Player | ShareRole::PlayerKbm),
+         clipboard: false,
+         system_keys: false,
++        held: false,
+     }
+ }
+ 
+ /// `None` for the host (everything).
+ pub(crate) fn input_rights(share: Option<&GuestShare>) -> Option<InputRights> {
+-    share.map(|share| role_rights(share.role))
++    share.map(|share| InputRights {
++        held: share.held,
++        ..role_rights(share.role)
++    })
+ }
+ 
+ /// Whether a session sees this display: a guest only sees its own.
+@@ -1714,6 +1718,7 @@ mod tests {
+             qrev: 0,
+             hdr: false,
+             mic: false,
++            held: false,
+         })
+     }
+ 
+@@ -1743,6 +1748,7 @@ mod tests {
+                 gamepads: true,
+                 clipboard: false,
+                 system_keys: false,
++                held: false,
+             }
+         );
+         assert_eq!(
+@@ -1752,6 +1758,7 @@ mod tests {
+                 gamepads: false,
+                 clipboard: false,
+                 system_keys: false,
++                held: false,
+             }
+         );
+         assert_eq!(
+@@ -1761,6 +1768,7 @@ mod tests {
+                 gamepads: true,
+                 clipboard: false,
+                 system_keys: false,
++                held: false,
+             }
+         );
+         assert_eq!(input_rights(None), None);
