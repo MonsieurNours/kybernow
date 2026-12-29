@@ -91,12 +91,29 @@ enum class Shortcut(val keys: IntArray) {
 fun stickyKeys(mac: Boolean): List<Pair<Int, String>> =
     if (mac) listOf(Sc.CTRL to "⌃", Sc.ALT to "⌥", Sc.WIN to "⌘") else listOf(Sc.CTRL to "Ctrl", Sc.ALT to "Alt", Sc.WIN to "⊞")
 
+/** Où vont les commandes d'une manette : le cœur, ou ce que les essais mettent à sa place. */
+interface PadOut {
+    fun button(h: Long, pad: Int, button: Int, pressed: Boolean)
+    fun axis(h: Long, pad: Int, axis: Int, value: Int)
+    /** La manette au repos chez l'ordinateur : touches tenues relâchées, sticks et gâchettes au centre. */
+    fun rest(h: Long, pad: Int)
+    /** Clavier et souris. */
+    fun releaseAll(h: Long)
+}
+
+object NativeOut : PadOut {
+    override fun button(h: Long, pad: Int, button: Int, pressed: Boolean) = Native.padButton(h, pad, button, pressed)
+    override fun axis(h: Long, pad: Int, axis: Int, value: Int) = Native.padAxis(h, pad, axis, value)
+    override fun rest(h: Long, pad: Int) = Native.padAxesRest(h, pad)
+    override fun releaseAll(h: Long) = Native.inputReleaseAll(h)
+}
+
 /**
  * Les manettes vers l'ordinateur : chaque manette a sa place (J1 à J4) ; les
  * touches et les axes partent au cœur (axes filtrés et regroupés par 4 ms
  * là-bas). Le menu prend les manettes : plus rien ne part au jeu.
  */
-class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) {
+class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads, private val out: PadOut = NativeOut) {
     /** Le menu est ouvert : les manettes pilotent l'app. */
     @Volatile var captured = false
     /** Bouton Guide : `game`, `long` (Start tenu 600 ms), `system`. */
@@ -120,7 +137,7 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
     private val longGuide = Runnable {
         guideFromStart = true
         val slot = startSlot
-        if (slot >= 0) Native.padButton(handle(), slot, Pad.GUIDE, true)
+        if (slot >= 0) out.button(handle(), slot, Pad.GUIDE, true)
     }
     private var startSlot = -1
     val mouse = PadMouse(handle)
@@ -141,7 +158,7 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
         if (asMouse) return mouse.key(e)
         val trigger = Gamepads.digitalTrigger(e.keyCode)
         if (trigger >= 0) {
-            Native.padAxis(h, s, trigger, if (down) 32767 else 0)
+            out.axis(h, s, trigger, if (down) 32767 else 0)
             return true
         }
         val b = Gamepads.button(e.keyCode)
@@ -155,15 +172,15 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
             } else {
                 main.removeCallbacks(longGuide)
                 if (guideFromStart) {
-                    Native.padButton(h, s, Pad.GUIDE, false)
+                    out.button(h, s, Pad.GUIDE, false)
                 } else {
-                    Native.padButton(h, s, Pad.START, true)
-                    main.postDelayed({ Native.padButton(handle(), s, Pad.START, false) }, 50)
+                    out.button(h, s, Pad.START, true)
+                    main.postDelayed({ out.button(handle(), s, Pad.START, false) }, 50)
                 }
             }
             return true
         }
-        Native.padButton(h, s, b, down)
+        out.button(h, s, b, down)
         return true
     }
 
@@ -184,20 +201,20 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
         val h = handle()
         for (axis in Pad.LEFT_X..Pad.R2) {
             val v = now.value(axis)
-            if (v != before.value(axis)) Native.padAxis(h, s, axis, v)
+            if (v != before.value(axis)) out.axis(h, s, axis, v)
         }
         // Croix en chapeau (beaucoup de manettes Bluetooth) : quatre boutons.
         if (now.hatX != before.hatX) {
-            if (before.hatX < 0) Native.padButton(h, s, Pad.LEFT, false)
-            if (before.hatX > 0) Native.padButton(h, s, Pad.RIGHT, false)
-            if (now.hatX < 0) Native.padButton(h, s, Pad.LEFT, true)
-            if (now.hatX > 0) Native.padButton(h, s, Pad.RIGHT, true)
+            if (before.hatX < 0) out.button(h, s, Pad.LEFT, false)
+            if (before.hatX > 0) out.button(h, s, Pad.RIGHT, false)
+            if (now.hatX < 0) out.button(h, s, Pad.LEFT, true)
+            if (now.hatX > 0) out.button(h, s, Pad.RIGHT, true)
         }
         if (now.hatY != before.hatY) {
-            if (before.hatY < 0) Native.padButton(h, s, Pad.UP, false)
-            if (before.hatY > 0) Native.padButton(h, s, Pad.DOWN, false)
-            if (now.hatY < 0) Native.padButton(h, s, Pad.UP, true)
-            if (now.hatY > 0) Native.padButton(h, s, Pad.DOWN, true)
+            if (before.hatY < 0) out.button(h, s, Pad.UP, false)
+            if (before.hatY > 0) out.button(h, s, Pad.DOWN, false)
+            if (now.hatY < 0) out.button(h, s, Pad.UP, true)
+            if (now.hatY > 0) out.button(h, s, Pad.DOWN, true)
         }
         return true
     }
@@ -205,12 +222,15 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
     /** Le menu prend les manettes : l'ordinateur relâche tout (touches, sticks, gâchettes). */
     fun capture() {
         val h = handle()
+        // Start tenu pour Guide : il ne part plus une fois le menu ouvert.
+        main.removeCallbacks(longGuide)
+        startSlot = -1
         synchronized(sensorLock) {
             captured = true
             if (h != 0L) Native.padExtrasRest(h)
         }
-        gamepads.pads.value.filter { it.slot >= 0 }.forEach { Native.padAxesRest(h, it.slot) }
-        Native.inputReleaseAll(h)
+        gamepads.pads.value.filter { it.slot >= 0 }.forEach { out.rest(h, it.slot) }
+        out.releaseAll(h)
         mouse.stop()
     }
 

@@ -17,7 +17,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -124,17 +123,62 @@ class StickZonesTest {
 
     private fun key(code: Int, down: Boolean = true, flags: Int = 0, device: Int = Gamepads.ON_SCREEN_ID) = KeyEvent(0, 0, if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP, code, 0, 0, device, 0, flags)
 
+    /** Ce que le jeu voit d'une manette : les touches tenues, comme les tient le cœur. */
+    private class Game : fr.leslignesclaires.kybernow.session.PadOut {
+        val held = mutableSetOf<Int>()
+        val all = mutableListOf<String>()
+        override fun button(h: Long, pad: Int, button: Int, pressed: Boolean) { all += "$button ${if (pressed) "appuyée" else "relâchée"}"; if (pressed) held += button else held -= button }
+        override fun axis(h: Long, pad: Int, axis: Int, value: Int) {}
+        override fun rest(h: Long, pad: Int) { all += "repos"; held.clear() }
+        override fun releaseAll(h: Long) {}
+    }
+
     /** Le menu se ferme pendant qu'un stick est tenu : la flèche qu'Android en tire arrive encore. Jamais au jeu ; une vraie croix, si. */
     @Test fun uneFlecheFabriqueeNePartPasAuJeu() {
-        val gamepads = Gamepads(context).apply { setOnScreen(true) }
-        assertEquals(0, gamepads.slotOf(Gamepads.ON_SCREEN_ID))
-        val router = PadRouter({ 0L }, gamepads)
+        val game = Game()
+        val router = PadRouter({ 0L }, Gamepads(context).apply { setOnScreen(true) }, game)
         for (code in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_BACK)) for (down in listOf(true, false))
-            assertTrue("avalée, sans appeler le cœur", router.key(key(code, down, KeyEvent.FLAG_FALLBACK)))
-        // Sans la bibliothèque native, un envoi au cœur se voit : il échoue.
-        assertThrows(LinkageError::class.java) { router.key(key(KeyEvent.KEYCODE_DPAD_UP)) }
+            assertTrue("avalée", router.key(key(code, down, KeyEvent.FLAG_FALLBACK)))
+        assertEquals(emptyList<String>(), game.all)
+        router.key(key(KeyEvent.KEYCODE_DPAD_UP))
+        assertEquals("une vraie croix", setOf(Pad.UP), game.held)
         router.captured = true
         assertFalse("menu ouvert : elle navigue", router.key(key(KeyEvent.KEYCODE_DPAD_UP, flags = KeyEvent.FLAG_FALLBACK)))
+    }
+
+    /** Une touche dont l'appui est parti au jeu y est toujours relâchée, même si le menu s'ouvre entre les deux. */
+    @Test fun uneTouchePartieAuJeuYEstRelachee() {
+        val game = Game()
+        val router = PadRouter({ 0L }, Gamepads(context).apply { setOnScreen(true) }, game)
+        router.key(key(KeyEvent.KEYCODE_BUTTON_A)); router.key(key(KeyEvent.KEYCODE_BUTTON_R1))
+        assertEquals(setOf(Pad.A, Pad.R1), game.held)
+        router.capture()
+        assertEquals("le menu s'ouvre : plus rien n'est tenu", emptySet<Int>(), game.held)
+        val before = game.all.size
+        assertFalse("le relâchement va au menu", router.key(key(KeyEvent.KEYCODE_BUTTON_A, down = false)))
+        assertEquals(before, game.all.size)
+        router.release()
+        router.key(key(KeyEvent.KEYCODE_BUTTON_R1, down = false))
+        assertEquals("relâchée après la fermeture", emptySet<Int>(), game.held)
+        router.key(key(KeyEvent.KEYCODE_BUTTON_A))
+        assertEquals(setOf(Pad.A), game.held)
+    }
+
+    /** « Guide : appui long » : Start tenu, le menu s'ouvre avant les 600 ms ; Guide ne part pas au jeu. */
+    @Test fun leGuideNePartPasAuJeuMenuOuvert() {
+        val game = Game()
+        val router = PadRouter({ 0L }, Gamepads(context).apply { setOnScreen(true) }, game).apply { guide = "long" }
+        val main = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        router.key(key(KeyEvent.KEYCODE_BUTTON_START))
+        router.capture()
+        main.idleFor(java.time.Duration.ofSeconds(1))
+        assertEquals(emptySet<Int>(), game.held)
+        router.release()
+        router.key(key(KeyEvent.KEYCODE_BUTTON_START, down = false))
+        main.idleFor(java.time.Duration.ofSeconds(1))
+        router.key(key(KeyEvent.KEYCODE_BUTTON_START))
+        main.idleFor(java.time.Duration.ofSeconds(1))
+        assertEquals("sans menu, Start tenu vaut Guide", setOf(Pad.GUIDE), game.held)
     }
 
     @Test fun laPageNeMontreQueLesVraiesTouches() {

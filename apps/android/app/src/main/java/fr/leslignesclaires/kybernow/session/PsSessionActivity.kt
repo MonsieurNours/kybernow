@@ -551,6 +551,8 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
 
     private fun slot(deviceId: Int): Int = app.gamepads.slotOf(deviceId)
 
+    private fun inMenu() = captured || ui.menuOpen || ui.shortcutsOpen
+
     private fun padKey(e: KeyEvent): Boolean {
         if (e.repeatCount > 0) return true
         // Une flèche tirée d'un stick par Android : au menu, jamais à la console.
@@ -560,12 +562,12 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         if (s < 0) return true
         val trigger = Gamepads.digitalTrigger(e.keyCode)
         if (trigger >= 0) {
-            if (!(down && captured)) PsNative.padAxis(s, trigger, if (down) 32767 else 0)
+            if (!(down && inMenu())) PsNative.padAxis(s, trigger, if (down) 32767 else 0)
             return true
         }
         val b = Gamepads.button(e.keyCode)
         if (b < 0) return false
-        if (!(down && captured)) PsNative.padButton(s, b, down)
+        if (!(down && inMenu())) PsNative.padButton(s, b, down)
         return true
     }
 
@@ -662,7 +664,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         }
         val fromPad = event.device?.let(Gamepads::isGamepad) == true
         if (Gamepads.isGamepadEvent(event) || (fromPad && (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_MENU))) {
-            if (captured || ui.menuOpen || ui.shortcutsOpen) {
+            if (inMenu()) {
                 // La barre ou le menu : la manette pilote l'app ; Croix (A) valide, Rond (B) ou Retour ferme. Les relâchements
                 // partent quand même à la console (rien n'y reste tenu).
                 padKey(event)
