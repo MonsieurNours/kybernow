@@ -75,31 +75,25 @@ Une adresse IPv4 demandée doit être celle que le relais voit pour cette app. L
 
 Pas de devinette de ports : c'est lent, peu sûr, et cela ressemble à un balayage. Le banc comptera la part de réussites par type de réseau ; ce document n'annonce pas de chiffre avant.
 
-## Ce que Kyber supporte mal : les pertes
+## Ce que Kyber supporte mal : les pertes et les réseaux trop petits
 
-C'est ce qui commande les règles de passage. Kyber freine à chaque paquet perdu (contrôle de congestion Cubic), et sa fenêtre d'envoi ne se rouvre que lentement. Mesuré le 29/12/2026 avec [`tools/bascule`](../tools/bascule/src/main.rs), image à 60 par seconde, relais à 45 ms (aller), direct à 7 ms :
+C'est ce qui décide des règles de bascule. Quand un paquet se perd, Kyber ralentit (contrôle de congestion Cubic). L'image attend alors dans sa file d'envoi, qui tient 8 Mio, soit plus de 3 secondes à 20 Mbit/s. **Le symptôme est du retard : 4 à 7 secondes au pire, son compris**, dès 0,05 % de pertes à 48 ms d'aller-retour. Un réseau plus petit que l'image fait de même. **Cela arrive aussi par le relais seul.**
 
-| Situation | 20 Mbit/s | 60 Mbit/s |
-|---|---|---|
-| Retour au relais après 10 s de direct **sans perte** | aucune image perdue | aucune image perdue |
-| Le même, le direct ayant perdu 0,05 % | image cassée plus de 7 s | image cassée plus de 7 s |
-| Le même, débit baissé à un tiers au passage | encore des images perdues 6 s après | image cassée plus de 7 s |
-| Relais seul, 24 ms (aller), 0,05 % de pertes, sans aucun changement de chemin | image cassée | image cassée |
+Mesuré en simulation le 29 décembre 2026, avec les versions de quinn de Kyber, la réparation d'image et le débit automatique. Le correctif est à part, dans la Station seule : une file bornée à environ 100 ms, en sautant des images entières, et un plancher sous lequel Cubic ne descend pas. À 0,05 % de pertes, le retard passe de 4,5 s à 29 ms. Un autre contrôle de congestion (BBR) a été écarté : il prend la place des autres usages de la ligne.
 
-La dernière ligne dit que ce n'est pas la bascule qui casse l'image, mais les pertes. Dans une vraie session, la correction d'erreurs et le débit automatique adoucissent cela : l'image devient moins fine au lieu de se casser. Le banc le mesurera avec le vrai Kyber. Conséquences :
+**Ce correctif passe avant la bascule** : le retour au relais en dépend. Le banc sera rejoué avec lui. Les règles qui suivent restent :
 
 - **le direct doit être propre** : on n'y passe pas s'il perd, on le quitte dès qu'il perd plus que le relais ;
-- **on en part tôt** : quelques pertes suffisent à rétrécir la fenêtre, et elle manque ensuite sur le chemin long ;
-- baisser le débit au retour aide, sans suffire : c'est une précaution, pas la solution.
+- **on quitte tôt** : quelques pertes suffisent à ralentir Kyber, et cela se paie sur le chemin le plus long.
 
-Le même essai avec un autre contrôle de congestion de quinn (BBR) tient : 8 à 34 images perdues sur 480 par le relais seul, au lieu de presque toutes, et 1 au plus au retour. Il faudrait modifier Kyber, côté Station ; cela servirait aussi au relais et au Wi-Fi. À étudier à part, avec un réseau bridé et le vrai Kyber : la connexion directe n'en dépend pas.
+[`tools/bascule`](../tools/bascule/src/main.rs) mesure ce que voit le QUIC de Kyber au moment du changement. Un retour au relais après dix secondes sans perte n'y perd aucune image ; sa file, sans réparation ni débit automatique, montre des images cassées là où une vraie session prend du retard.
 
 ## Changer de chemin
 
 ### Vers le direct : le prouver
 
 1. **Les échos**, une seconde et demie, par les deux chemins, à la **taille réelle** des paquets de l'image. Il faut un aller-retour plus court d'au moins 2 ms et **aucune perte** sur le direct.
-2. **Une courte charge**, en quatre paliers de 200 ms, jusqu'au débit de l'image du moment. Elle s'arrête au premier paquet perdu ou dès que l'aller-retour s'allonge de 10 ms, sur l'un ou l'autre chemin : on reste alors sur le relais, dont l'image n'a pas souffert. C'est ce qui repère un réseau qui bride l'UDP.
+2. **Une courte charge**, en quatre paliers de 200 ms, jusqu'à **la moitié** du débit de l'image du moment. Elle s'ajoute à l'image, qui continue par le relais : aller jusqu'au débit entier demanderait une ligne montante deux fois trop grande. Elle s'arrête au premier paquet perdu ou dès que l'aller-retour s'allonge de 10 ms, sur l'un ou l'autre chemin : on reste alors sur le relais. Un réseau qui bride l'UDP se voit ici, ou pendant l'essai qui suit.
 3. **Le passage.** Chaque bout envoie désormais sur le direct et marque la fin sur le relais. L'autre garde les premiers paquets directs jusqu'à cette marque, puis les rend dans l'ordre, étalés. L'attente suit l'écart mesuré entre les deux chemins, avec moitié en plus et 20 ms, bornée en temps (300 ms) et en mémoire (2 Mio).
 4. **À l'essai**, les cinq premières secondes : la moindre perte, ou un aller-retour qui s'allonge de 10 ms, et le relais reprend.
 
@@ -111,7 +105,7 @@ Sa connexion reste ouverte pendant toute la session.
 
 - **Voulu** : réglage coupé, PyroWave, relais meilleur de 10 ms pendant 2 secondes. L'image attend le temps d'écart entre les deux chemins : 47 à 71 ms mesurés pour un relais à 45 ms. C'est court, ce n'est pas « sans arrêt ».
 - **Il perd** : trois paquets perdus en dix secondes, sauf si le relais en perdait autant juste avant.
-- **Il se tait** : rien depuis un aller-retour et 100 ms, **alors que le relais répond**. Tout passe aussitôt au relais ; le direct ne reçoit plus que des sondes. Ce qui n'était pas confirmé est renvoyé, trois images au plus, étalées.
+- **Il se tait** : un battement attendu reste sans réponse un aller-retour et 100 ms, **alors que le relais répond**. Le silence seul ne dit rien : sur un écran immobile, les battements sont espacés d'une seconde. Tout passe aussitôt au relais ; le direct ne reçoit plus que des sondes. Ce qui n'était pas confirmé est renvoyé, trois images au plus, étalées.
 - **Les deux se taisent** (pause du Wi-Fi d'un téléphone) : ce n'est pas une chute. Rien ne change et rien n'est compté.
 
 Après un retour, le débit automatique est prévenu que le chemin a changé (`new_path()`), pour ne pas prendre l'aller-retour plus long pour un réseau chargé. S'il y a eu des pertes, le débit part du tiers et remonte tant que rien ne se perd.
@@ -171,7 +165,7 @@ Un relais hébergé chez quelqu'un sait le faire dès sa mise à jour, sur le m�
 - **Qui y a droit** : une demande venue par `admin_tls`, du client dont la session (ou la partie sur console) est en cours, avec son compte, et jamais un invité, l'ami d'un prêt ni un navigateur. Le critère est vérifié à la demande et à chaque signe de vie.
 - **Un canal appartient à une autorisation**, et tombe avec elle. Une seule fonction coupe tout ce qu'un accès tenait ouvert : appareil retiré ou bloqué, droit perdu, compte supprimé, invitation échue, session finie, début d'un prêt, « Accès hors de chez vous » coupé, relais changé, Station détachée. En moins d'une seconde.
 - **Un droit qui change au relais** : la Station ferme le direct de ce compte et refuse, pour le direct, tout jeton délivré avant l'heure donnée par `access_check`. Par le relais, la règle d'aujourd'hui ne change pas : la session peut durer encore environ 3 minutes 30 (jeton, tolérance d'horloge, autorisation).
-- **Ce que porte le canal** : les flux de cette session vers Kyber, et ceux vers les consoles que la Station a déjà acceptés pour ce client. La Station donne leurs numéros, propres au canal : ils ne désignent rien d'autre. Vers Admin, le signe de vie et la fin du direct, rien de plus.
+- **Ce que porte le canal** : les flux de cette session vers Kyber, et ceux vers les consoles et les ports que la Station permet déjà à cet appareil, revérifiés à l'ouverture et à chaque retrait. La Station donne leurs numéros, propres au canal : ils ne désignent rien d'autre. Vers Admin, le signe de vie et la fin du direct, rien de plus.
 - **Station muette** : hors d'une recherche, son socket n'écoute que le relais ; pendant, que les adresses prouvées. Le reste est jeté avant QUIC, sans réponse.
 - **Adresses permises** : une seule fonction, la même des deux côtés, pour une adresse donnée comme pour une adresse apprise. Elle déplie les formes déguisées, n'accepte que les plages publiques ordinaires, et refuse le réseau de ses propres interfaces, sa propre adresse extérieure et les ports sous 1024.
 - **Sondes** : signées sur la version, la recherche, le sens, un compteur et un défi. Une réponse n'est jamais plus grande que la demande. Seule la réponse à un défi prouve une adresse.
@@ -191,7 +185,7 @@ Ceux des maquettes ([REGLAGES.md](refonte-0.90/REGLAGES.md), [SESSION.md](refont
 | Session, sous le nom et dans les statistiques | « Connexion directe » ou « Par le relais » |
 | Session, statistiques | l'interrupteur, avec effet tout de suite ; « Ce réseau ne la permet pas : la session reste sur le relais. » |
 | Avis, une fois par session chacun | « Connexion directe : l'image arrive {n} ms plus tôt. » ; « La session passe par le relais. » |
-| Admin, accès hors de chez vous | « Connexion directe », sous « Accès hors de chez vous », éteinte |
+| Admin, accès hors de chez vous | « Connexion directe », sous « Accès hors de chez vous », éteinte. « L'image prend le chemin le plus court, sans passer par le relais. En échange, les appareils que vous avez ajoutés, même par une invitation, peuvent voir l'adresse IP de cet ordinateur. » |
 
 - **{n}** est mesuré : la latence médiane de l'image avant le passage, moins celle d'après. Sous 1 ms, pas d'avis : seule la ligne du chemin change.
 - « La session passe par le relais, **sans coupure** » (maquette) devient « La session passe par le relais. » : il y a un court arrêt.

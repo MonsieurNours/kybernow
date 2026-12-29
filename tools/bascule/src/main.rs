@@ -192,7 +192,8 @@ async fn run(name: &str, case: Case) {
     let mut tr = quinn::TransportConfig::default();
     tr.keep_alive_interval(Some(Duration::from_secs(5)));
     tr.datagram_receive_buffer_size(Some(8 << 20));
-    // La file de Kyber : 100 ms d'image, les plus anciens jetés.
+    // 100 ms de file, les plus anciens jetés : ce que vise le correctif de la
+    // Station. Celle de Kyber aujourd'hui tient 8 Mio (`8 << 20`).
     tr.datagram_send_buffer_size((case.mbit * 1e6 / 8.0 / 10.0) as usize);
     if case.bbr {
         tr.congestion_controller_factory(Arc::new(quinn::congestion::BbrConfig::default()));

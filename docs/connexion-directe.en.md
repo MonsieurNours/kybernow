@@ -75,31 +75,25 @@ A requested IPv4 address must be the one the relay sees for this app. The app it
 
 No guessing of ports: it is slow, unreliable, and looks like a scan. The bench will count the share of successes per kind of network; this document gives no figure before that.
 
-## What Kyber handles badly: losses
+## What Kyber handles badly: losses and networks that are too small
 
-This is what drives the rules for changing path. Kyber slows down at each lost packet (Cubic congestion control), and its send window only reopens slowly. Measured on 29 December 2026 with [`tools/bascule`](../tools/bascule/src/main.rs), 60 pictures per second, relay at 45 ms (one way), direct at 7 ms:
+This is what drives the rules for changing path. When a packet is lost, Kyber slows down (Cubic congestion control). The picture then waits in its send queue, which holds 8 MiB, more than 3 seconds at 20 Mbit/s. **The symptom is delay: 4 to 7 seconds at worst, sound included**, from 0.05% of losses at a 48 ms round trip. A network smaller than the picture does the same. **It also happens through the relay alone.**
 
-| Situation | 20 Mbit/s | 60 Mbit/s |
-|---|---|---|
-| Return to the relay after 10 s of direct **without loss** | no picture lost | no picture lost |
-| The same, the direct path having lost 0.05% | picture broken for over 7 s | picture broken for over 7 s |
-| The same, bitrate cut to a third at the change | pictures still lost 6 s later | picture broken for over 7 s |
-| Relay alone, 24 ms (one way), 0.05% of losses, with no change of path at all | picture broken | picture broken |
+Measured in simulation on 29 December 2026, with Kyber's versions of quinn, picture repair and automatic bitrate. The fix is separate, in the Station alone: a queue limited to about 100 ms, skipping whole pictures, and a floor below which Cubic does not go. At 0.05% of losses, the delay goes from 4.5 s to 29 ms. Another congestion control (BBR) was ruled out: it takes the room of the line's other uses.
 
-The last line says that it is not the change of path that breaks the picture, but the losses. In a real session, error correction and automatic bitrate soften this: the picture becomes less fine instead of breaking. The bench will measure it with the real Kyber. Consequences:
+**That fix comes before the change of path**: returning to the relay depends on it. The bench will be run again with it. The rules that follow remain:
 
 - **the direct path must be clean**: we do not move to it if it loses, we leave it as soon as it loses more than the relay;
-- **we leave early**: a few losses are enough to shrink the window, and it is then missing on the long path;
-- lowering the bitrate on return helps, but is not enough: it is a precaution, not the solution.
+- **we leave early**: a few losses are enough to slow Kyber down, and that is paid for on the longer path.
 
-The same test with another of quinn's congestion controls (BBR) holds: 8 to 34 pictures lost out of 480 through the relay alone, instead of nearly all, and 1 at most on return. Kyber would have to be modified, on the Station; it would also help the relay and Wi-Fi. To be studied separately, with a throttled network and the real Kyber: the direct connection does not depend on it.
+[`tools/bascule`](../tools/bascule/src/main.rs) measures what Kyber's QUIC sees when the path changes. In it, a return to the relay after ten seconds without loss loses no picture; its queue, with neither repair nor automatic bitrate, shows broken pictures where a real session falls behind.
 
 ## Changing path
 
 ### To direct: prove it
 
 1. **Echoes**, for a second and a half, through both paths, at the **real size** of the picture's packets. The round trip must be at least 2 ms shorter, with **no loss** on the direct path.
-2. **A short load**, in four 200 ms steps, up to the picture's current bitrate. It stops at the first lost packet or as soon as the round trip grows by 10 ms, on either path: we then stay on the relay, whose picture has not suffered. This is what spots a network that throttles UDP.
+2. **A short load**, in four 200 ms steps, up to **half** the picture's current bitrate. It comes on top of the picture, which goes on through the relay: going up to the full bitrate would need an uplink twice as large. It stops at the first lost packet or as soon as the round trip grows by 10 ms, on either path: we then stay on the relay. A network that throttles UDP shows here, or during the trial that follows.
 3. **The move.** Each end now sends on the direct path and marks the end on the relay. The other keeps the first direct packets until that mark, then hands them over in order, spread out. The wait follows the measured gap between the two paths, plus half and 20 ms, limited in time (300 ms) and in memory (2 MiB).
 4. **On trial**, the first five seconds: any loss, or a round trip that grows by 10 ms, and the relay takes over.
 
@@ -111,7 +105,7 @@ Its connection stays open for the whole session.
 
 - **Intended**: setting turned off, PyroWave, relay better by 10 ms for 2 seconds. The picture waits for the difference between the two paths: 47 to 71 ms measured for a relay at 45 ms. It is short, it is not “without a stall”.
 - **It loses**: three packets lost in ten seconds, unless the relay was losing as many just before.
-- **It goes silent**: nothing for a round trip and 100 ms, **while the relay answers**. Everything moves to the relay at once; the direct path only gets probes. Whatever was not confirmed is sent again, three pictures at most, spread out.
+- **It goes silent**: an expected beat stays unanswered for a round trip and 100 ms, **while the relay answers**. Silence alone says nothing: on a still screen, beats are one second apart. Everything moves to the relay at once; the direct path only gets probes. Whatever was not confirmed is sent again, three pictures at most, spread out.
 - **Both go silent** (a phone's Wi-Fi pausing): this is not a failure. Nothing changes and nothing is counted.
 
 After a return, the automatic bitrate is told that the path has changed (`new_path()`), so that it does not mistake the longer round trip for a busy network. If there were losses, the bitrate starts at a third and climbs as long as nothing is lost.
@@ -171,7 +165,7 @@ A relay hosted by someone can do it as soon as it is updated, on the same UDP po
 - **Who may use it**: a request that came over `admin_tls`, from the client whose session (or console game) is in progress, with its account, and never a guest, a friend borrowing the computer or a browser. This is checked on request and at each sign of life.
 - **A channel belongs to an authorisation**, and falls with it. A single function cuts everything an access kept open: device removed or blocked, right lost, account deleted, invitation expired, session ended, start of a loan, “Access away from home” turned off, relay changed, Station detached. In under a second.
 - **A right that changes on the relay**: the Station closes this account's direct path and refuses, for direct, any token issued before the time given by `access_check`. Through the relay, today's rule does not change: the session may last about another 3 minutes 30 (token, clock tolerance, authorisation).
-- **What the channel carries**: this session's flows to Kyber, and those to the consoles the Station has already accepted for this client. The Station gives their numbers, which belong to the channel: they point to nothing else. To Admin, the sign of life and the end of the direct path, nothing more.
+- **What the channel carries**: this session's flows to Kyber, and those to the consoles and ports the Station already allows this device, checked again on opening and at each removal. The Station gives their numbers, which belong to the channel: they point to nothing else. To Admin, the sign of life and the end of the direct path, nothing more.
 - **Silent Station**: outside a search, its socket listens only to the relay; during one, only to proven addresses. The rest is dropped before QUIC, without an answer.
 - **Allowed addresses**: a single function, the same on both sides, for a given address as for a learned one. It unfolds disguised forms, accepts only ordinary public ranges, and refuses the networks of its own interfaces, its own outside address and ports below 1024.
 - **Probes**: signed over the version, the search, the direction, a counter and a challenge. An answer is never larger than the request. Only the answer to a challenge proves an address.
@@ -191,7 +185,7 @@ Those of the mockups ([REGLAGES.md](refonte-0.90/REGLAGES.md), [SESSION.md](refo
 | Session, under the name and in the statistics | “Direct connection” or “Via the relay” |
 | Session, statistics | the switch, taking effect at once; “This network doesn't allow it: the session stays on the relay.” |
 | Notices, once per session each | “Direct connection: the picture arrives {n} ms sooner.”; “The session goes through the relay.” |
-| Admin, access away from home | “Direct connection”, under “Access away from home”, off |
+| Admin, access away from home | “Direct connection”, under “Access away from home”, off. “The picture takes the shortest path, without going through the relay. In return, the devices you added, even with an invitation, can see this computer's IP address.” |
 
 - **{n}** is measured: the median picture latency before the move, minus the one after. Below 1 ms, no notice: only the path line changes.
 - “The session goes through the relay, **without interruption**” (mockup) becomes “The session goes through the relay.”: there is a short stall.
