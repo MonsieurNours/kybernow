@@ -126,7 +126,7 @@ const RUBRIQUES = {
   parcours: { g: "common", b: "welcome", b1: "welcomeScreen1", b2: "welcomeScreen2", b3: "welcomeScreen3", co: "account", v: "emptyHome", s: "accountHint", m: "update", a: "add", ac: "compareCode", al: "scan", ad: "address", ae: "checkComputer", af: "wrongComputer", ai: "credentials", ok: "added", p1: "passwordChanged", p2: "reinstalled", c: "connecting", x: "failed", x1: "noAnswer", x2: "asleep", x3: "noPicture",
     sess: "session", j: "join", ja: "joinWaiting", jr: "joinRefused", jm: "joinNoAnswer", f1: "shareStopped", f2: "removedFromShare", f3: "takenOver", f4: "sessionStopped", k: "tvAccount", r: "relay", d: "deviceAccess", g1: "manageAccount" },
   demarrage: { l: "slowStart", w: "welcome", kb: "keyboard", g: "legend", x: "buttonName", lo: "setupStep", c: "card", bo: "boot", m: "controller", la: "language", r: "network", u: "place", p: "computer", z: "emptyHome", d: "boxSettings", v: "systemUpdate", k: "handheldSettings", o2: "computerSettings", v2: "afterSleep", q: "docking", i: "library" },
-  jeux: { as: "pairing", cp: "accounts", en: "send", re: "receive", rg: "settings", g: "keyGroup", b: "consoleButton", t: "keyName", w: "web", m: "controllers", h: "hdr", a: "autoTest" },
+  jeux: { as: "pairing", cp: "accounts", en: "send", re: "receive", rg: "settings", g: "keyGroup", b: "consoleButton", t: "keyName", w: "web", m: "controllers", h: "hdr", a: "autoTest", z: "stickFix" },
   su: { tv: "tv", pr: "lend" },
   pt: { g: "common", ea: "signIn", ck: "remoteKeys", aj: "addDevice", cp: "account", us: "users", am: "friends", av: "advanced", jo: "log", ev: "eventList", bn: "banner", in: "installer", fo: "forms", ap: "approve", es: "space", ma: "mail", pa: "pages", gu: "guide" },
 };

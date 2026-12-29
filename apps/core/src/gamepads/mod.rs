@@ -248,6 +248,25 @@ impl Gamepads {
         }
     }
 
+    /// Une image de la page « Manettes » sur la manette `id`, avec sa position
+    /// brute : ce qu'elle montre ; une zone mesurée ou agrandie est posée.
+    /// `None` : la manette n'est plus là.
+    pub fn page(&self, page: &mut pad_zone::Page, id: PadId, raw: &pad_zone::Axes, now: std::time::Duration) -> Option<pad_zone::Shown> {
+        let key = self.zones.identity(id)?;
+        let shown = page.tick(raw, self.zones.kept(&key), now);
+        if shown.changed {
+            self.set_zones(&key, shown.zones);
+        }
+        Some(shown)
+    }
+
+    /// La barre, « Remettre comme avant » : la zone d'un stick.
+    pub fn set_zone(&self, id: PadId, part: pad_zone::Part, zone: u8) {
+        if let Some(key) = self.zones.identity(id) {
+            self.set_zones(&key, self.zones.kept(&key).with(part, zone));
+        }
+    }
+
     /// Les zones des manettes de l'app.
     pub fn zones(&self) -> &Arc<pad_zone::Table> {
         &self.zones

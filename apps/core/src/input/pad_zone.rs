@@ -208,7 +208,7 @@ impl PadIdentity {
 struct Known {
     /// Par [`PadIdentity::text`], sans les manettes à zéro.
     kept: BTreeMap<String, PadZones>,
-    pads: BTreeMap<PadId, (String, PadZones)>,
+    pads: BTreeMap<PadId, (PadIdentity, PadZones)>,
 }
 
 /// Les zones de cet appareil, et les manettes présentes. L'app garde
@@ -237,7 +237,7 @@ impl Table {
     /// dessinée à l'écran ne se dit pas : elle a déjà sa zone.
     pub fn identify(&self, id: PadId, key: &PadIdentity) {
         let mut known = self.known.write().unwrap();
-        known.pads.insert(id, (key.text(), PadZones::default()));
+        known.pads.insert(id, (key.clone(), PadZones::default()));
         self.refresh(&mut known);
     }
 
@@ -257,10 +257,15 @@ impl Table {
         if zones.is_none() {
             known.kept.remove(&text);
         } else {
-            known.kept.insert(text.clone(), zones);
+            known.kept.insert(text, zones);
         }
         self.refresh(&mut known);
-        known.pads.iter().filter(|(_, (k, _))| *k == text).map(|(id, _)| *id).collect()
+        known.pads.iter().filter(|(_, (k, _))| k == key).map(|(id, _)| *id).collect()
+    }
+
+    /// Qui est cette manette, si elle est là.
+    pub fn identity(&self, id: PadId) -> Option<PadIdentity> {
+        self.known.read().unwrap().pads.get(&id).map(|(k, _)| k.clone())
     }
 
     pub fn kept(&self, key: &PadIdentity) -> PadZones {
@@ -270,7 +275,7 @@ impl Table {
     fn refresh(&self, known: &mut Known) {
         let Known { kept, pads } = known;
         for (key, zones) in pads.values_mut() {
-            *zones = kept.get(key).copied().unwrap_or_default();
+            *zones = kept.get(&key.text()).copied().unwrap_or_default();
         }
         self.any.store(pads.values().any(|(_, z)| !z.is_none()), Ordering::Release);
     }
@@ -412,6 +417,97 @@ impl Watch {
         let (r, snapped) = self.still(now, GROW_AFTER)?;
         let z = f32::from(zone) / 100.0;
         (zone > 0 && snapped && r > z && r <= z + GROW_MOST && r <= f32::from(MOST) / 100.0).then(|| covering(r)).filter(|n| *n > zone)
+    }
+}
+
+// La page.
+
+/// Ce que montre la page « Manettes » à cet instant.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Shown {
+    /// Ce stick bouge tout seul : la page propose de le corriger.
+    pub drifts: Option<Part>,
+    pub measure: Option<Measured>,
+    /// Le cercle de ce stick vient de grandir.
+    pub grew: Option<Part>,
+    /// Les zones de la manette, après cet instant.
+    pub zones: PadZones,
+    /// Elles viennent de changer : à l'app de garder [`Table::json`].
+    pub changed: bool,
+}
+
+impl Shown {
+    /// Pour les ponts, en un nombre : bits 0-1 le stick qui dérive (1 gauche,
+    /// 2 droit) ; 2-3 la mesure (1 en cours, 2 finie, 3 stick usé) ; 4 on
+    /// tenait le stick, elle a recommencé ; 5-6 le stick dont le cercle a
+    /// grandi ; 7 à garder ; 8-15 l'avancée de la mesure, sur 200 ; 16-23 et
+    /// 24-31 les zones de gauche et de droite, en pour cent.
+    pub fn packed(&self) -> u32 {
+        let side = |p: Option<Part>| match p {
+            Some(Part::Left) => 1,
+            Some(Part::Right) => 2,
+            _ => 0,
+        };
+        let (state, held, done) = match self.measure {
+            None => (0, false, 0.0),
+            Some(Measured::Going { done, held }) => (1, held, done),
+            Some(Measured::Zone(_)) => (2, false, 1.0),
+            Some(Measured::Worn) => (3, false, 1.0),
+        };
+        side(self.drifts) | state << 2 | u32::from(held) << 4 | side(self.grew) << 5 | u32::from(self.changed) << 7 | ((done.clamp(0.0, 1.0) * 200.0) as u32) << 8 | u32::from(self.zones.left) << 16 | u32::from(self.zones.right) << 24
+    }
+}
+
+/// La page « Manettes », ouverte sur une manette : la même pour toutes les
+/// apps, qui lui donnent la position brute à chaque image et dessinent.
+#[derive(Default)]
+pub struct Page {
+    watch: [Watch; 2],
+    measure: Option<(Part, Measure)>,
+}
+
+impl Page {
+    const STICKS: [Part; 2] = [Part::Left, Part::Right];
+
+    /// « Corriger ce stick », « Refaire la mesure ».
+    pub fn measure(&mut self, part: Part, now: Duration) {
+        self.measure = Some((part, Measure::new(now)));
+    }
+
+    /// « Annuler », Retour.
+    pub fn cancel(&mut self) {
+        self.measure = None;
+    }
+
+    /// Une image. `raw` : tels que la manette les donne ; `zones` : les siennes.
+    pub fn tick(&mut self, raw: &Axes, zones: PadZones, now: Duration) -> Shown {
+        for (w, part) in self.watch.iter_mut().zip(Self::STICKS) {
+            w.tick(part.at(raw), now);
+        }
+        let mut shown = Shown { zones, ..Shown::default() };
+        if let Some((part, measure)) = &mut self.measure {
+            let (part, said) = (*part, measure.tick(part.at(raw), now));
+            shown.measure = Some(said);
+            if !matches!(said, Measured::Going { .. }) {
+                self.measure = None;
+            }
+            if let Measured::Zone(z) = said {
+                shown.zones = zones.with(part, z);
+            }
+        } else {
+            for (w, part) in self.watch.iter().zip(Self::STICKS) {
+                let zone = zones.get(part);
+                if zone == 0 && w.drifts(now) && shown.drifts.is_none() {
+                    shown.drifts = Some(part);
+                }
+                if let Some(z) = w.grown(zone, now) {
+                    shown.zones = shown.zones.with(part, z);
+                    shown.grew = Some(part);
+                }
+            }
+        }
+        shown.changed = shown.zones != zones;
+        shown
     }
 }
 
@@ -638,6 +734,58 @@ mod tests {
         assert!(!drifts(&[(1.2, (0.14, 0.0))]), "pas encore");
         assert!(!drifts(&[(1.6, (1.0, 0.0))]), "poussé à fond");
         assert!(!drifts(&[(1.6, (0.14, 0.0)), (0.1, (0.5, 0.0))]), "on s'en sert");
+    }
+
+    /// Toute la page : proposer, mesurer, corriger, agrandir, remettre.
+    #[test]
+    fn la_page_de_bout_en_bout() {
+        let raw = |x: f32, y: f32| [(x * FULL) as i16, (y * FULL) as i16, 0, 0, 0, 0];
+        let (mut page, mut zones, mut now) = (Page::default(), PadZones::default(), Duration::ZERO);
+        let mut run = |page: &mut Page, zones: &mut PadZones, at: Axes, ms: u64| {
+            let until = now + Duration::from_millis(ms);
+            let mut all = vec![];
+            while now < until {
+                let s = page.tick(&at, *zones, now);
+                *zones = s.zones;
+                all.push(s);
+                now += FRAME;
+            }
+            (all, now)
+        };
+        let (seen, _) = run(&mut page, &mut zones, raw(0.14, -0.075), 1_600);
+        assert_eq!((seen[0].drifts, seen.last().unwrap().drifts), (None, Some(Part::Left)));
+        assert!(seen.iter().all(|s| !s.changed), "la page propose, elle n'impose rien");
+        let (_, start) = run(&mut page, &mut zones, raw(0.14, -0.075), 1);
+        page.measure(Part::Left, start);
+        let (seen, _) = run(&mut page, &mut zones, raw(0.14, -0.075), 2_100);
+        assert!(matches!(seen[0].measure, Some(Measured::Going { .. })) && seen[0].drifts.is_none());
+        let end = seen.iter().find(|s| s.changed).unwrap();
+        assert_eq!((end.measure, end.zones.left, zones.left), (Some(Measured::Zone(19)), 19, 19));
+        assert_eq!(seen.iter().filter(|s| s.changed).count(), 1, "gardée une fois");
+        assert!(seen.last().unwrap().measure.is_none() && seen.last().unwrap().drifts.is_none());
+        // Poussé, lâché, posé plus loin.
+        run(&mut page, &mut zones, raw(0.9, 0.0), 100);
+        let (seen, _) = run(&mut page, &mut zones, raw(-0.21, 0.0), 1_300);
+        assert_eq!((seen.iter().filter(|s| s.grew == Some(Part::Left)).count(), zones.left), (1, 24));
+        // « Remettre comme avant » : proposé de nouveau ; mesure annulée : rien.
+        zones = PadZones::default();
+        let (seen, at) = run(&mut page, &mut zones, raw(-0.21, 0.0), 600);
+        assert_eq!(seen.last().unwrap().drifts, Some(Part::Left));
+        page.measure(Part::Left, at);
+        run(&mut page, &mut zones, raw(-0.21, 0.0), 1_000);
+        page.cancel();
+        let (seen, _) = run(&mut page, &mut zones, raw(-0.21, 0.0), 2_000);
+        assert!(seen.iter().all(|s| s.measure.is_none() && !s.changed));
+    }
+
+    #[test]
+    fn ce_que_montre_la_page_en_un_nombre() {
+        assert_eq!(Shown::default().packed(), 0);
+        let going = Shown { measure: Some(Measured::Going { done: 0.5, held: true }), zones: PadZones::default().with(Part::Left, 18).with(Part::Right, 40), ..Shown::default() };
+        assert_eq!(going.packed(), 1 << 2 | 1 << 4 | 100 << 8 | 18 << 16 | 40 << 24);
+        let grown = Shown { drifts: Some(Part::Right), grew: Some(Part::Left), changed: true, ..Shown::default() };
+        assert_eq!(grown.packed(), 2 | 1 << 5 | 1 << 7);
+        assert_eq!(Shown { measure: Some(Measured::Worn), ..Shown::default() }.packed(), 3 << 2 | 200 << 8);
     }
 
     #[test]

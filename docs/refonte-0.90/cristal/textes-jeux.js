@@ -313,7 +313,6 @@ m.vus|{x} touches essayées sur {y}|{x} of {y} buttons tried
 m.toutes|Tout marche.|Everything works.
 m.sortir|Gardez {b} appuyé pour finir|Hold {b} to finish
 m.enessai|En essai, les touches ne pilotent plus l'app.|While trying, the buttons no longer drive the app.
-m.repos|Lâché, le stick gauche n'est pas au centre ({x} %). S'il bouge tout seul en jeu, éteignez et rallumez la manette.|Released, the left stick isn't centred ({x}%). If it moves on its own in games, turn the controller off and on.
 m.vide|Aucune manette|No controller
 m.videT|Allumez-en une, ou branchez-la. Elle apparaît ici toute seule.|Turn one on, or plug it in. It appears here by itself.
 m.p.ps|DualSense : gardez Create et PS appuyés|DualSense: hold Create and PS
@@ -325,6 +324,45 @@ m.gyro|Penchez la manette : le dessin la suit.|Tilt the controller: the drawing 
 m.aide.0|Choisir|Choose
 m.aide.1|Retour|Back
 m.hdr|Réglage du HDR|HDR calibration
+z.regler|Régler les sticks|Adjust the sticks
+z.bouge.g|Le stick gauche bouge tout seul.|The left stick moves on its own.
+z.bouge.d|Le stick droit bouge tout seul.|The right stick moves on its own.
+z.bougeT.g|Personne n'y touche, et il n'est pas au centre. Dans un jeu, votre personnage peut avancer sans vous.|Nobody is touching it, and it isn't centred. In a game, your character may walk without you.
+z.bougeT.d|Personne n'y touche, et il n'est pas au centre. Dans un jeu, la vue peut tourner sans vous.|Nobody is touching it, and it isn't centred. In a game, the view may turn without you.
+z.corriger|Corriger ce stick|Fix this stick
+z.lache|Lâchez les sticks|Let go of the sticks
+z.lacheT|Posez la manette. Encore une seconde.|Put the controller down. One more second.
+z.tenu|Le stick a bougé pendant la mesure|The stick moved while measuring
+z.tenuT|Posez la manette, sans toucher aux sticks. La mesure reprend toute seule.|Put the controller down without touching the sticks. Measuring starts again by itself.
+z.fait.g|Le stick gauche est corrigé|The left stick is fixed
+z.fait.d|Le stick droit est corrigé|The right stick is fixed
+z.faitT|Ce qui bouge dans le cercle ne compte plus. Au-delà, le stick garde toute sa course.|Whatever moves inside the circle no longer counts. Beyond it, the stick keeps its full range.
+z.taille|Taille du cercle|Circle size
+z.mort|ou « zone morte »|or “dead zone”
+z.fini|Terminé|Done
+z.refaire|Refaire la mesure|Measure again
+z.quand|Mesurer quand même|Measure anyway
+z.avant|Remettre comme avant|Put it back as it was
+z.essayez|Essayez : bougez le stick, lâchez-le. Le point doit revenir au centre.|Try it: move the stick, then let go. The dot should come back to the centre.
+z.grandi|Il s'est posé un peu plus loin : le cercle a grandi.|It settled a little further out: the circle has grown.
+z.sain|Il revient bien au centre. Rien à corriger.|It comes back to the centre. Nothing to fix.
+z.use|Ce stick est usé|This stick is worn out
+z.useT|Au repos, il s'arrête trop loin du centre pour qu'un réglage suffise. Il faut réparer la manette, ou en changer.|At rest, it stops too far from the centre for a setting to be enough. The controller needs repairing, or replacing.
+z.garde|Gardé pour cette manette, sur {a}.|Kept for this controller, on {a}.
+z.modele|Vaut pour toutes vos {n} sur {a}.|Applies to all your {n} controllers on {a}.
+z.a.tele|cette télé|this TV
+z.a.phone|ce téléphone|this phone
+z.a.tablette|cette tablette|this tablet
+z.a.mac|ce Mac|this Mac
+z.a.iphone|cet iPhone|this iPhone
+z.a.ipad|cet iPad|this iPad
+z.a.pc|cet ordinateur|this computer
+z.lu|{s}, {x} % du centre, {d}|{s}, {x}% from the centre, {d}
+z.luC|{s}, au centre|{s}, centred
+z.dir.0|à droite|to the right
+z.dir.1|en bas|down
+z.dir.2|à gauche|to the left
+z.dir.3|en haut|up
 
 h.sur|{x} sur 4|{x} of 4
 h.1|Les lumières les plus vives|The brightest highlights
@@ -435,6 +473,12 @@ g-session|Session, son bloqué|Session, sound blocked
 g-quatre|Quatre joueurs, un en attente|Four players, one waiting
 g-xbox|Manette Xbox|Xbox controller
 g-essai|Essai complet|Full test
+g-derive|Stick qui bouge tout seul|Stick moving on its own
+g-mesure|Stick : la mesure|Stick: measuring
+g-tenu|Stick tenu pendant la mesure|Stick held while measuring
+g-corrige|Stick corrigé|Stick fixed
+g-grandi|Stick : le cercle a grandi|Stick: circle grown
+g-sain|Stick sain|Healthy stick
 g-usee|Stick usé|Worn stick
 g-aucune|Aucune manette|No controller
 g-h1|HDR 1 : lumières vives|HDR 1: highlights
