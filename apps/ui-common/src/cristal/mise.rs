@@ -177,11 +177,13 @@ pub fn lay(s: &Styler, d: &Dom, live: &Live, screen: Screen, picture: &dyn Fn(&s
     }
     let mut pass = 0;
     loop {
+        super::step!(Cascade);
         let mut b = Build { s, d, live, screen, sizes: &sizes, styles: vec![None; d.nodes.len()], boxes: Vec::new(), above: &above, print: 0, picture };
         let root = Rc::new(Computed::root(screen.k));
         b.styles[0] = Some(root.clone());
         b.boxes.push(Bx::new(0, Pseudo::None, Rc::new(Computed { disp: Disp::Block, lay: Style { display: Display::Block, position: Position::Relative, size: taffy::Size { width: Dimension::length(screen.w), height: Dimension::length(screen.h) }, ..Style::DEFAULT }, ..(*root).clone() }), Kind::Block, 0));
         b.kids(0, 0);
+        super::step!(Layout);
         let print = b.print;
         let mut tree = Tree { boxes: b.boxes };
         let styles = b.styles;

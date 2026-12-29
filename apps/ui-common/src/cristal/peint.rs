@@ -1571,7 +1571,11 @@ impl Surface {
         let f = self.frame();
         for o in ops {
             if !o.frame.cut(&f).is_empty() {
+                #[cfg(any(test, feature = "vitrine"))]
+                let was = super::cout::op(match &o.what { What::Fill { .. } => 0, What::Stroke { .. } => 1, What::Hole { .. } => 2, What::Picture { .. } => 3, What::Text { .. } => 4, What::Haze { .. } => 5, What::Shadow { .. } => 6, What::Glass { .. } => 7, What::Group(_) => 8 });
                 self.op(o);
+                #[cfg(any(test, feature = "vitrine"))]
+                super::cout::op(was);
             }
         }
     }

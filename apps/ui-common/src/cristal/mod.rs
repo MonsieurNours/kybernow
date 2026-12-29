@@ -7,6 +7,8 @@
 
 pub mod aire;
 pub mod anime;
+#[cfg(any(test, feature = "vitrine"))]
+pub mod cout;
 pub mod css;
 pub mod dom;
 pub mod fenetre;
@@ -22,6 +24,15 @@ pub use fenetre::{Exact, Window};
 pub use dom::{Dom, Html, Id, NONE};
 pub use mise::{Screen, Styler};
 pub use peint::{Frame, Scene, Surface, load_picture, set_loader, set_picture, set_picture_once, version_of};
+
+/// Une étape commence, pour la mesure ([`cout`]). Rien dans une app livrée.
+macro_rules! step {
+    ($s:ident) => {
+        #[cfg(any(test, feature = "vitrine"))]
+        $crate::cristal::cout::step($crate::cristal::cout::Step::$s);
+    };
+}
+pub(crate) use step;
 
 /// Une image d'écran, gardée d'un dessin à l'autre.
 pub struct View {

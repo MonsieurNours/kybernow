@@ -58,6 +58,8 @@ pub struct Window {
     /// Images d'un mouvement trop longues à dessiner, de suite ; au bout de quelques-unes, les gestes se passent de
     /// mouvement (Raspberry Pi 3) : l'écran d'arrivée vient tout de suite.
     slow: u32,
+    /// Le mouvement ne se coupe jamais (mesures, essais).
+    pub keep_moving: bool,
     /// Pose la classe `vu` sur l'élément qui a le foyer.
     pub mark_focus: bool,
 }
@@ -96,6 +98,7 @@ impl Window {
             rough: Vec::new(),
             exact: Exact::Settled,
             slow: 0,
+            keep_moving: false,
             mark_focus: false,
         }
     }
@@ -132,7 +135,7 @@ impl Window {
 
     /// L'appareil ne suit pas : les gestes se font sans mouvement.
     pub fn calm(&self) -> bool {
-        self.slow >= SLOW_RUN
+        !self.keep_moving && self.slow >= SLOW_RUN
     }
 
     fn id_of(&self, key: u64) -> Id {
@@ -147,6 +150,7 @@ impl Window {
 
     /// Met l'écran en page. Rien n'est refait si rien n'a changé.
     pub fn lay(&mut self, html: &Html, now: f64) {
+        super::step!(Parse);
         super::lettres::set_scale(self.screen.k);
         if self.html != html.0 {
             self.html.clone_from(&html.0);
@@ -173,6 +177,7 @@ impl Window {
                 if !self.mark(now, true) { break }
             }
         }
+        super::step!(Html);
     }
 
     /// Un repère se pose sous l'élément choisi de son groupe, et y glisse. `look` : relire où est cet élément ; vrai s'il a bougé.
@@ -213,6 +218,7 @@ impl Window {
 
     /// Dessine ce qui a changé.
     pub fn paint(&mut self, now: f64) -> Vec<Frame> {
+        super::step!(Scene);
         let begun = std::time::Instant::now();
         let rolling = self.scrolls.values().any(|s| now - s.start < SCROLL_MS && s.from != s.to);
         let (dom, k) = (&self.dom, self.screen.k);
@@ -233,6 +239,7 @@ impl Window {
             cuts.append(&mut self.rough);
             if cuts.len() > 6 { let j = cuts.iter().fold(Frame::EMPTY, |a, b| if a.is_empty() { *b } else { a.join(b) }); cuts = vec![j] }
         }
+        super::step!(Draw);
         peint::set_quick(quick);
         for f in &cuts {
             if let Some(mut s) = Surface::new(*f) {
@@ -240,6 +247,7 @@ impl Window {
                 self.surface.copy(&s, *f);
             }
         }
+        super::step!(Html);
         self.scene = scene;
         self.drawn = true;
         if self.exact == Exact::Settled && self.anim.moving && !self.calm() {
@@ -260,6 +268,15 @@ impl Window {
             a.push(("data-haut".into(), y.to_string()));
             a.push(("data-gauche".into(), x.to_string()));
         }
+    }
+
+    /// Combien de pixels séparent l'écran, obtenu image après image, du même écran dessiné d'un coup (essais).
+    #[cfg(any(test, feature = "vitrine"))]
+    pub fn apart(&self) -> usize {
+        peint::set_quick(false);
+        let mut s = blank(self.screen);
+        s.draw(&self.scene.ops);
+        s.pix.data().chunks_exact(4).zip(self.surface.pix.data().chunks_exact(4)).filter(|(a, b)| a != b).count()
     }
 
     // MARK: Pointeur
