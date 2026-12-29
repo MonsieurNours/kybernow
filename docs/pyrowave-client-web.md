@@ -64,17 +64,19 @@ Safari et Firefox, et tout navigateur par le relais, reçoivent l'image par le W
 
 Débits demandés par la règle ([pyrowave.md](pyrowave.md), « Définition ramenée ») à 60 images par seconde : 186 Mbit/s en 1080p, 331 en 1440p, 746 en 4K, 1 119 en 4K 4:4:4.
 
-Premier relevé, le 29/12/2026, MacBook Pro M4 Max chargé par d'autres travaux, Admin compilé sans optimisation :
+Relevé du 29/12/2026, MacBook Pro M4 Max chargé par d'autres travaux, Admin compilé avec optimisation, Chrome sans fenêtre, quatre passages de six secondes par débit. Du meilleur au pire passage :
 
-| Débit | Images | Retard médian | 95 % |
-|---|---|---|---|
-| 80 Mbit/s | 60 i/s | 0,8 ms | 1,2 ms |
-| 300 Mbit/s | 60 i/s | 2,0 ms | 9,1 ms |
-| 600 Mbit/s | 60 i/s | 3,9 ms | 18,6 ms |
-| 1 000 Mbit/s | 60 i/s | 10,0 ms | 44,2 ms |
-| 1 500 Mbit/s | 60 i/s | 72,6 ms | 494 ms |
+| Débit, à 60 i/s | Retard médian | 95 % des images avant |
+|---|---|---|
+| 186 Mbit/s (1080p) | 0,8 à 2,0 ms | 1,0 à 15,9 ms ; 1 180 ms au pire passage |
+| 331 Mbit/s (1440p) | 1,2 à 2,7 ms | 1,7 à 24,6 ms |
+| 600 Mbit/s | 2,3 à 3,9 ms | 3,1 à 69,7 ms |
+| 746 Mbit/s (4K) | 2,4 à 3,2 ms | 4,1 à 18,5 ms |
+| 1 119 Mbit/s (4K 4:4:4) | 3,2 à 5,4 ms | 5,2 à 64,7 ms |
 
-Rien ne se perd. Une image dure 16,7 ms : jusqu'au débit du 1440p, le retard reste le plus souvent bien en dessous. Dès 600 Mbit/s, une image sur vingt arrive plus d'une image en retard ; la 4K demande davantage. **La 4K en WebSocket, donc dans Safari et Firefox, n'est pas démontrée.** Aucune mesure ne dit non plus que PyroWave y reste plus rapide que HEVC.
+Rien ne se perd, et chaque débit demandé arrive. Le retard médian monte peu avec le débit. Les à-coups, eux, changent d'un passage à l'autre sans suivre le débit, et dépassent parfois une image (16,7 ms) : cette mesure ne dit pas s'ils viennent du chemin ou de la charge du Mac. Un premier relevé, Admin compilé sans optimisation, donnait 10 ms de médiane à 1 000 Mbit/s et 73 à 1 500.
+
+Le passage par Admin porte donc le débit de la 4K sur ce Mac. **La 4K en WebSocket n'est pas démontrée pour autant** : ni Safari ni Firefox n'ont été mesurés, ni un réseau, ni l'image décodée au bout. Aucune mesure ne dit non plus que PyroWave y reste plus rapide que HEVC.
 
 ## Conclusion
 
