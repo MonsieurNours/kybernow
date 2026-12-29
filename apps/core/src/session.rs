@@ -3277,7 +3277,8 @@ impl Worker {
 
     /// Lit ce que la Station annonce du HDR et de PyroWave, au début d'une
     /// session d'hôte dont un écran de l'appareil est HDR, ou qui pourrait
-    /// prendre PyroWave (choisi, ou « Auto » par câble) ; sinon rien à demander.
+    /// prendre PyroWave (choisi, ou « Auto » par câble). Sinon la session
+    /// n'attend rien, et les manettes l'apprennent à côté ([`ask_pads`]).
     fn read_station_hdr(&mut self, console: &Arc<Console>) -> Result<(), Failure> {
         let any_hdr = match &self.screens {
             Some(s) => s.list.iter().any(|d| d.hdr),
@@ -3289,6 +3290,7 @@ impl Worker {
             && self.capabilities().is_some_and(|c| c.pyrowave)
             && (s.codec == Codec::PyroWave || (s.profile.is_some_and(|p| p.takes_pyrowave()) && s.wired));
         if !any_hdr && !pyrowave {
+            ask_pads(console.clone(), self.pads.clone());
             return Ok(());
         }
         let c = console.clone();
@@ -6547,6 +6549,20 @@ fn encoder_cap_of(per_screen: u32, streams: usize) -> u32 {
     per_screen.saturating_mul(streams.max(1) as u32).saturating_mul(1_000_000)
 }
 
+/// Ce que l'ordinateur sait faire d'une DualSense (« Manette vue par les
+/// jeux : Auto »), quand rien d'autre ne le demande : à part, la connexion
+/// n'attend pas. Sans réponse, la manette reste une Xbox jusqu'à l'annonce de
+/// la session.
+fn ask_pads(console: Arc<Console>, pads: Arc<crate::input::pad_view::PadSwitch>) {
+    let ask = move || match console.info() {
+        Ok(i) => pads.set_station(i.creates_dualsense()),
+        Err(e) => info!("manettes : annonce de la Station illisible ({e})"),
+    };
+    if let Err(e) = std::thread::Builder::new().name("kybernow-annonce".into()).spawn(ask) {
+        warn!("manettes : annonce de la Station pas demandée ({e})");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -7203,6 +7219,25 @@ mod tests {
         confirmed_again(&|| session.set_active(false));
         confirmed_again(&|| session.set_active(true));
         session.stop();
+    }
+
+    /// Sans HDR ni PyroWave, l'annonce de la Station est lue quand même, pour
+    /// les manettes, et la connexion ne l'attend pas.
+    #[test]
+    fn la_station_dit_ses_manettes_sans_hdr() {
+        let body = r#"{"os": "Ubuntu 24.04.5 LTS", "gamepads": {"available": true, "dualsense": true}}"#;
+        let (port, seen, fp) = crate::console::tests::fake_admin_pinned(vec![(200, "", body)]);
+        let (mut w, _) = worker(crate::profile::Profile::Bureau, two_screens(0));
+        assert!(!w.params.screen_hdr && w.screens.as_ref().is_none_or(|s| s.list.iter().all(|d| !d.hdr)));
+        assert_eq!(w.pads.choice().dualsense, None);
+        assert!(w.read_station_hdr(&Arc::new(Console::guest("127.0.0.1", port, Some(fp)))).is_ok());
+        assert!(w.station_hdr.is_none(), "le HDR n'est pas demandé");
+        let started = Instant::now();
+        while w.pads.choice().dualsense.is_none() && started.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(w.pads.choice().dualsense, Some(true));
+        assert_eq!(seen.lock().unwrap().len(), 1);
     }
 
     #[test]

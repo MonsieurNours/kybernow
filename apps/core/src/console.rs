@@ -277,7 +277,7 @@ impl Info {
     /// jeux : Auto », docs/dualsense.md).
     pub fn creates_dualsense(&self) -> bool {
         let said = self.gamepads.as_ref().and_then(|g| g.dualsense);
-        crate::input::pad_view::station_has_dualsense(said, &self.os)
+        crate::input::pad_view::station_has_dualsense(said)
     }
 }
 
@@ -2066,7 +2066,8 @@ pub(crate) mod tests {
         assert_eq!(mac.gamepads.unwrap().reason.as_deref(), Some("entitlement"));
         assert!(!info(r#"{"os": "Windows 11 Pro"}"#).creates_dualsense(), "Station Windows d'avant");
         assert!(info(r#"{"os": "Windows 11 Pro", "gamepads": {"available": true, "dualsense": true}}"#).creates_dualsense());
-        assert!(info(r#"{"os": "macOS 26.1", "gamepads": {"available": true}}"#).creates_dualsense());
+        assert!(!info(r#"{"os": "macOS 26.1", "gamepads": {"available": true}}"#).creates_dualsense(), "Station Mac d'avant");
+        assert!(!info(r#"{"os": "Ubuntu 24.04.5 LTS", "gamepads": {"available": true}}"#).creates_dualsense(), "croix y arriverait comme carré");
     }
 
     #[test]

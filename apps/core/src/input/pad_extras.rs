@@ -167,8 +167,9 @@ impl PadExtras {
     fn introduce(&mut self, id: PadId) -> Option<GamepadExtra> {
         let host = self.host?;
         let pad = self.pads.get_mut(&id)?;
-        // Une autre manette chez l'ordinateur : tout est à redire.
-        let known = Pad { has: pad.has, battery: pad.battery, touch: pad.touch, contacts: pad.contacts, last_contact: pad.last_contact, ..Pad::default() };
+        // Une autre manette chez l'ordinateur : tout est à redire. Celle de
+        // l'appareil est la même : tenue par un jeu, elle est toujours à rendre.
+        let known = Pad { has: pad.has, battery: pad.battery, touch: pad.touch, contacts: pad.contacts, last_contact: pad.last_contact, effect: pad.effect, ..Pad::default() };
         *pad = known;
         let features = pad.has & host.1;
         (pad.has != 0).then_some(GamepadExtra::Caps { id, features })
@@ -333,12 +334,22 @@ impl PadExtras {
     }
 
     /// Un jeu demande des gâchettes ou des lumières : `true` si cette manette
-    /// en a.
+    /// en a. L'ordinateur répond d'une manette avant d'en envoyer les effets :
+    /// un effet plus tôt est celui de la manette d'avant, encore en route.
     pub fn effect(&mut self, id: PadId) -> bool {
-        let Some(pad) = self.pads.get_mut(&id) else { return false };
+        let Some(pad) = self.pads.get_mut(&id).filter(|p| p.seen.is_some()) else { return false };
         let takes = pad.has & (feature::TRIGGERS | feature::LIGHTBAR | feature::PLAYER_LEDS | feature::MUTE) != 0;
         pad.effect |= takes;
         takes
+    }
+
+    /// L'ordinateur va perdre cette manette (elle y change de forme, ou la
+    /// liaison repart) : ses effets ne comptent plus. `true` : un jeu la
+    /// tenait, elle est à rendre à elle-même ([`reset_effect`]).
+    pub fn leaves(&mut self, id: PadId) -> bool {
+        let Some(pad) = self.pads.get_mut(&id) else { return false };
+        pad.seen = None;
+        std::mem::take(&mut pad.effect)
     }
 
     /// Les manettes qu'un jeu tenait, à rendre à elles-mêmes ([`reset_effect`]).
@@ -368,6 +379,33 @@ pub fn reset_effect(id: PadId) -> [u8; EFFECT_SIZE] {
     r[43] = LEDS[player] | 0x20;
     r[44..47].copy_from_slice(&COLORS[player]);
     r
+}
+
+/// Les manettes qu'un jeu tient encore, pour une app qui joue elle-même les
+/// effets : à rendre avant de fermer SDL, quand l'app se quitte sans attendre
+/// que la session le fasse.
+#[derive(Default)]
+pub struct HeldEffects(std::collections::BTreeSet<PadId>);
+
+impl HeldEffects {
+    /// Un effet joué sur cette manette, ou la manette rendue.
+    pub fn played(&mut self, id: PadId, report: &[u8]) {
+        if report == reset_effect(id) {
+            self.0.remove(&id);
+        } else {
+            self.0.insert(id);
+        }
+    }
+
+    /// La manette est débranchée de l'appareil.
+    pub fn forget(&mut self, id: PadId) {
+        self.0.remove(&id);
+    }
+
+    /// Ce qu'il faut jouer pour tout rendre, une fois.
+    pub fn give_back(&mut self) -> Vec<(PadId, [u8; EFFECT_SIZE])> {
+        std::mem::take(&mut self.0).into_iter().map(|id| (id, reset_effect(id))).collect()
+    }
 }
 
 /// Ne laisse d'un rapport d'effets que les gâchettes et les lumières : ni
@@ -569,6 +607,38 @@ mod tests {
         assert_eq!((r[0], r[10], r[21]), (0x0c, 0x05, 0x05));
         assert_eq!(effect_color(&r), Some([0x40, 0, 0]));
         assert_eq!(effect_color(&[0; EFFECT_SIZE]), None);
+    }
+
+    /// Une manette tenue par un jeu qui change de forme chez l'ordinateur, ou
+    /// dont la liaison repart, reste à rendre jusqu'à ce que ce soit fait.
+    #[test]
+    fn un_effet_survit_au_rebranchement() {
+        let mut x = ready();
+        assert!(x.effect(0));
+        x.plugged(0);
+        assert_eq!(x.take_effects(), [0], "rebranchée sans être rendue : pas oubliée");
+        x.seen(0, PadModel::DualSense, ALL);
+        assert!(x.effect(0));
+        assert!(x.leaves(0));
+        assert!(!x.leaves(0), "rendue une fois");
+        assert!(!x.effect(0), "encore en route : celui de la manette d'avant");
+        x.plugged(0);
+        assert!(!x.effect(0), "l'ordinateur n'a pas encore répondu");
+        x.seen(0, PadModel::DualSense, ALL);
+        assert!(x.effect(0));
+        assert!(!x.leaves(7));
+    }
+
+    #[test]
+    fn effets_rendus_en_quittant_l_app() {
+        let mut held = HeldEffects::default();
+        for id in [0, 1, 2, 3] {
+            held.played(id, &[1; EFFECT_SIZE]);
+        }
+        held.played(1, &reset_effect(1));
+        held.forget(2);
+        assert_eq!(held.give_back(), [(0, reset_effect(0)), (3, reset_effect(3))]);
+        assert!(held.give_back().is_empty());
     }
 
     #[test]
