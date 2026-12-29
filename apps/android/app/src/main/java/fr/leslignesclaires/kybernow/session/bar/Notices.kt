@@ -60,6 +60,7 @@ import fr.leslignesclaires.kybernow.session.otherNetwork
 import fr.leslignesclaires.kybernow.session.pyroActive
 import fr.leslignesclaires.kybernow.session.pyroNotice
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
+import fr.leslignesclaires.kybernow.ui.cristal.Available
 import fr.leslignesclaires.kybernow.ui.cristal.CutShape
 import fr.leslignesclaires.kybernow.ui.cristal.JourneyField
 import fr.leslignesclaires.kybernow.ui.cristal.KText
@@ -92,9 +93,9 @@ internal fun NoticeCard(text: String, modifier: Modifier = Modifier, icon: Strin
                 if (detail.isNotEmpty()) KText(detail, KnStyle.body(e * 0.95f, leading = 1.3f), color = Glass.soft, shaded = false)
             }
         }
-        val acts = @Composable { offers.forEach { Act(it.title, it.go, primary = it.primary, small = true) } }
+        val acts = @Composable { offers.forEach { Act(it.title, it.go, primary = it.primary, small = !tv) } }
         Row(
-            Modifier.widthIn(max = 46f.em).ground(Color(0xEB090D12), CutShape(if (tv) 12.dp else 8.dp, 12.dp)).heightIn(min = if (tv) 84.dp else 48.dp)
+            Modifier.widthIn(max = if (tv) 960.dp else 46f.em).ground(Glass.pane, CutShape(if (tv) 12.dp else 8.dp, 12.dp)).heightIn(min = if (tv) 84.dp else 48.dp)
                 .padding(start = 1.05f.em, end = 1.4f.em, top = 0.5f.em, bottom = 0.5f.em).semantics { liveRegion = LiveRegionMode.Polite },
             Arrangement.spacedBy(0.6f.em), Alignment.CenterVertically,
         ) {
@@ -144,7 +145,7 @@ fun Notices(ui: SessionUi, modifier: Modifier = Modifier) = CompositionLocalProv
             capsule is Capsule.LendRequest -> NoticeCard(capsuleText(capsule), icon = Icons.lend, offers = listOf(Offer(t.session("common.show"), true) { ui.actions.lend() }))
             capsule is Capsule.Weak -> NoticeCard(
                 capsuleText(capsule), icon = Signs.pulse, detail = t.session("weakNetwork.theBitrateWentFromTo", "n" to "${capsule.from}", "m" to "${capsule.to}"), warn = true,
-                offers = listOf(Offer(t.session("weakNetwork.seeWhy"), true) { ui.state.capsule.value = null; ui.statsOpen = true }),
+                offers = listOfNotNull(Offer(t.session("weakNetwork.seeWhy"), !Available.lighten) { ui.state.capsule.value = null; ui.statsOpen = true }, if (Available.lighten) Offer(t.session("weakNetwork.lightenThePicture"), true) {} else null),
             )
             capsule != null -> NoticeCard(capsuleText(capsule), icon = icon(capsule))
             pyro != null -> Pyro(ui, pyro)
@@ -166,7 +167,8 @@ fun Witnesses(ui: SessionUi) = CompositionLocalProvider(LocalEm provides if (ui.
     val t = texts()
     val rec by ui.state.recording.collectAsState()
     val camera by ui.state.cameraState.collectAsState()
-    val recording = rec?.active == true
+    // Menu ouvert à la télé : la barre le dit elle-même, en rouge.
+    val recording = rec?.active == true && !(ui.tv && ui.menuOpen)
     val mic = ui.mic.sent && !ui.barOpen
     val cam = camera == 2 && !ui.barOpen
     if (!ui.passageDone || ui.leaving || !recording && !mic && !cam) return@CompositionLocalProvider

@@ -1078,7 +1078,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         val show = { stage.fail(last) { sessionProblem(ui, e, problems, a) } }
         // Jamais eu d'image : l'ordinateur dit pourquoi avant que la page ne s'affiche (deux secondes et demie au plus, les
         // étapes restent) ; sa réponse, plus lente, change la page en place.
-        if (!hostSession || state.firstImageAt.get() != 0L || problems.restarted) return show()
+        if (!hostSession || state.firstImageAt.get() != 0L || problems.restarted || state.awaitingImage && !e.error.isNullOrBlank()) return show()
         val later = Runnable { show() }
         main.postDelayed(later, 2500)
         lifecycleScope.launch {

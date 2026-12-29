@@ -9,7 +9,7 @@
   "accueil.autres": {"dit": "Accueil, focus sur les autres ordinateurs", "depuis": "accueil.titres", "etapes": ["touche:ArrowDown"]},
   "accueil.haut": {"dit": "Accueil, focus en haut", "etapes": ["touche:ArrowUp"]},
   "accueil.profil": {"dit": "Accueil, profil Bureau", "etapes": ["choisit:[data-id=\"p1\"]"]},
-  "accueil.mac": {"dit": "Accueil, le Mac de l’atelier", "etapes": ["choisit:[data-id=\"pc1\"]"]},
+  "accueil.mac": {"dit": "Accueil, le Mac de l’atelier", "etapes": ["choisit:[data-id=\"pc1\"]", "js:document.querySelectorAll('.scene.on *').forEach(e=>{if(e.scrollTop)e.scrollTop=0})"]},
   "vide": {"dit": "Aucun titre trouvé", "etapes": ["situ:vide"]},
   "lecture": {"dit": "Titres en cours de lecture", "etapes": ["situ:lecture"]},
   "travail": {"dit": "Ordinateur du travail", "etapes": ["situ:travail"]},

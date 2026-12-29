@@ -1,5 +1,8 @@
 package fr.leslignesclaires.kybernow.ui.cristal
 
+import android.graphics.Shader
+import android.graphics.BitmapShader
+import android.graphics.Bitmap
 import android.content.Context
 import android.graphics.Typeface
 import android.icu.text.BreakIterator
@@ -69,6 +72,18 @@ private object Paints {
     private val faces = HashMap<Triple<Boolean, Int, Float>, Typeface>()
     private var archivo: Typeface? = null
     private var martian: Typeface? = null
+
+    private val inks = HashMap<Int, Shader>()
+
+    /**
+     * La couleur donnée par une texture d'un pixel. Android épaissit les lettres claires et affine les foncées d'après la couleur
+     * du pinceau (10 % d'encre d'écart sur nos boutons) ; d'une texture, il ne sait pas la clarté, et les laisse telles que dessinées.
+     */
+    fun even(color: Int): Shader = inks[color or OPAQUE] ?: run {
+        if (inks.size > 64) inks.clear()
+        BitmapShader(Bitmap.createBitmap(intArrayOf(color or OPAQUE), 1, 1, Bitmap.Config.ARGB_8888), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).also { inks[color or OPAQUE] = it }
+    }
+    private const val OPAQUE = 0xFF shl 24
 
     fun of(context: Context, s: KnStyle, px: Float, weight: Int): TextPaint = made.getOrPut(Key(s.mono, weight, s.width, px, s.tracking, s.slant)) {
         TextPaint(TextPaint.ANTI_ALIAS_FLAG or TextPaint.SUBPIXEL_TEXT_FLAG or TextPaint.LINEAR_TEXT_FLAG).apply {
@@ -153,7 +168,9 @@ private class Laid(val said: String, private val bold: BooleanArray?, val style:
         it.setText(said)
         val l = ArrayList<Int>()
         var p = it.next()
-        while (p != BreakIterator.DONE) { l += p; p = it.next() }
+        // « 24 Mbit/s », « 60 i/s » : jamais coupés à la barre ; une adresse, elle, peut l'être.
+        fun unit(p: Int) = p > 0 && p < said.length && said[p - 1] == '/' && said[p] == 's' && said.getOrNull(p + 1)?.isLetter() != true
+        while (p != BreakIterator.DONE) { if (!unit(p)) l += p; p = it.next() }
         l.toIntArray()
     }
 
@@ -224,10 +241,10 @@ private class Laid(val said: String, private val bold: BooleanArray?, val style:
         return Line(listOf(Run(0, short.length, if (bold?.getOrNull(from) == true) strong else plain, 0f)), measure(from, n) + dots, short)
     }
 
-    /** `text-wrap: pretty` : seulement si la dernière ligne tient dans moins d'un tiers de la largeur. */
+    /** `text-wrap: pretty` : seulement si la dernière ligne est trop courte ([SHORT]). */
     private fun pretty(greedy: List<Int>, width: Float): List<Int> {
         val lastFrom = greedy[greedy.size - 2]
-        if (trimmed(lastFrom, text.length) >= width / 3) return greedy
+        if (trimmed(lastFrom, text.length) >= width * SHORT) return greedy
         val head = greedy.dropLast(4)
         val start = head.lastOrNull() ?: 0
         val count = min(4, greedy.size)
@@ -238,7 +255,7 @@ private class Laid(val said: String, private val bold: BooleanArray?, val style:
             val b = breaks(w, start)
             if (b.size != count) break
             best = b
-            if (trimmed(b[b.size - 2], text.length) >= width / 3) break
+            if (trimmed(b[b.size - 2], text.length) >= width * SHORT) break
             w -= 2 * dp
         }
         return head + best
@@ -338,10 +355,17 @@ fun KText(
                     // La ligne de base tombe sur un pixel entier.
                     val y = (i * l.line + l.baseline).roundToInt().toFloat()
                     for (r in line.runs) {
+                        if (shade) {
+                            // L'ombre seule, sous des lettres presque transparentes : avec la texture, elle prendrait leur couleur.
+                            r.paint.shader = null
+                            r.paint.color = 0x01000000
+                            r.paint.setShadowLayer(14 * density.density * SHADOW, 0f, density.density, SHADE)
+                            n.drawText(line.text, r.from, r.to, x0 + r.x, y, r.paint)
+                            r.paint.clearShadowLayer()
+                        }
                         r.paint.color = ink.toArgb()
-                        if (shade) r.paint.setShadowLayer(14 * density.density * SHADOW, 0f, density.density, SHADE)
+                        r.paint.shader = Paints.even(r.paint.color)
                         n.drawText(line.text, r.from, r.to, x0 + r.x, y, r.paint)
-                        if (shade) r.paint.clearShadowLayer()
                     }
                 }
             }
@@ -352,6 +376,8 @@ fun KText(
 
 private const val THIN = '\u2009'
 /** En cadratins. */
+/** La part de la largeur sous laquelle Chrome juge une dernière ligne trop courte. */
+private const val SHORT = 0.23f
 private const val THIN_WIDTH = 0.105f
 /** Ce qu'un texte peut perdre de sa taille avant de se couper. */
 private const val LEAST = 0.62f

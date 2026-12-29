@@ -559,7 +559,7 @@ fun SessionOverlay(ui: SessionUi, handle: () -> androidx.compose.ui.geometry.Rec
                 Witnesses(ui)
                 if (ui.pinned) Pinned(ui, Modifier.align(Alignment.BottomEnd))
                 // Sous une question, la barre se voit encore, mais la télécommande n'y va plus.
-                if (ui.tv) Box(Modifier.fillMaxSize().focusProperties { if (covered) onEnter = { cancelFocusChange() } }.focusGroup()) { TvBoard(ui) } else {
+                if (ui.tv) Box(Modifier.fillMaxSize().focusProperties { if (covered) onEnter = { cancelFocusChange() } }.focusGroup()) { TvBoard(ui, covered) } else {
                     if (ui.keyboardOpen) KeyRow(ui, Modifier.align(Alignment.BottomCenter).imePadding())
                     Drawer(ui, handle, hidden = covered)
                 }

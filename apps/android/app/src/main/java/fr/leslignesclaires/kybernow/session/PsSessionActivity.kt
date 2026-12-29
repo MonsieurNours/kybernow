@@ -457,7 +457,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
             val again = { leave(Handovers.Then.AGAIN) }
             val reason = e.error.orEmpty()
             if (state.firstImageAt.get() != 0L) Problems(t, console.name, home).stopped(reason, again)
-            else Problems(t, console.name, home).failed(getString(R.string.session_failed), reason, again)
+            else Problems(t, console.name, home).failed(if (reason == getString(R.string.ps_end_decoder)) t.link("errors.noPicture.title") else getString(R.string.session_failed), reason, again)
         }
     }
 

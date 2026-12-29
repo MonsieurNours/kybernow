@@ -107,7 +107,7 @@ fun BannerView(b: Banner, form: Form, modifier: Modifier = Modifier) {
 private fun BannerMark(look: Banner.Look, text: Float, tv: Boolean) {
     val p = LocalCristal.current
     when (look) {
-        Banner.Look.Update -> Box(Modifier.size(if (tv) 38.dp else 22.dp).ground(p.fill, if (tv) CutShape(8.dp, 10.dp) else CutShape(5.dp, 6.dp)).drawBehind {
+        Banner.Look.Update -> Box(Modifier.size(if (tv) 38.dp else 22.dp).ground(p.fill, if (tv) CutShape(8.dp, 6.dp) else CutShape(5.dp, 6.dp)).drawBehind {
             // Une flèche vers le haut, en deux traits.
             val u = size.width / 22
             val c = Offset(11 * u, 8.55f * u)

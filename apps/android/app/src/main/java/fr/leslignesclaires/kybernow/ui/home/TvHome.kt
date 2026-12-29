@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.ui.home
 
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -137,7 +138,8 @@ fun TvHome(items: List<StageItem>, at: Int, a: StageActions, block: HomeBlock?, 
                 if (item.wake == null && item.profile != null) Row(Modifier.padding(top = 20.dp).offset(x = (-4).dp).focusGroup().semantics { contentDescription = t.link("home.profileLabel") }, Arrangement.spacedBy(4.dp)) {
                     profiles(item.profile).forEach { (i, name) -> TvButton(name, { a.profile(i) }, mark(TvFocus.Profile, i), TvLook.Choice, active = i == item.profile) }
                 }
-                if (banner != null) Box(Modifier.padding(top = 14.dp)) { banner() }
+                // Une phrase longue tient sur sa ligne : le bandeau va jusqu'au bord de la page, plus loin que le reste de la colonne.
+                if (banner != null) Box(Modifier.padding(top = 14.dp).wrapContentWidth(Alignment.Start, unbounded = true).widthIn(max = 1140.dp)) { banner() }
             }
             TvShelf(item, a.shelf, onTitle, { onTitle = it }, Modifier.offset(y = if (banner != null) 614.dp else 586.dp), if (focus == TvFocus.Titles) focusAt to target else null, solo)
             if (items.size > 1) Column(Modifier.offset(110.dp, 984.dp).semantics { contentDescription = t.link("tv.home.others") }) {
@@ -308,7 +310,7 @@ private fun TvResume(x: Title, picture: android.graphics.Bitmap?, go: () -> Unit
         Box(Modifier.size(512.dp, 288.dp).tvHalo(f, p.text, 14.dp).clip(RoundedCornerShape(14.dp)).ground(Color(0xFF10151C), CutShape(0.dp))) {
             if (wide != null) Picture(wide, filter = if (off && !f) dimTitle else null)
             Box(Modifier.fillMaxSize().drawBehind { drawRect(Brush.verticalGradient(0.34f to Color(0x0005070A), 1f to Color(0xDB05070A))) }) {
-                Cover(x, Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 24.dp).width(82.dp).ring(8.dp), 8.dp, shaded = false)
+                Cover(x, Modifier.align(Alignment.BottomStart).padding(start = 24.dp, bottom = 24.dp).width(82.dp).ring(8.dp), 8.dp, off = off && !f, shaded = false)
                 Column(Modifier.align(Alignment.BottomStart).padding(start = 128.dp, end = 20.dp, bottom = 22.dp)) {
                     val s = KnStyle.body(24f, 450, 1.35f)
                     KText(t.link("titles.reprendre"), s, color = Color(0xFFDCE5E9))

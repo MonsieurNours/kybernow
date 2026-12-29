@@ -253,6 +253,8 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
     val firstImageAt = AtomicLong(0)
     /** Une image a vraiment été montrée (mesures de la seconde) : `STREAMING` dit seulement que l'ordinateur en envoie. */
     @Volatile private var imageSeen = false
+    /** L'ordinateur est joint et son image attendue : une fin ici vient de l'image (un décodeur qui ne montre rien, surtout). */
+    @Volatile var awaitingImage = false
 
     // KyberNow Share (docs/kybernow-share.md).
     /** Hôte : le partage ouvert et ses invités (le signe de vie de la session le tient à jour) ; nul sans partage. */
@@ -362,6 +364,7 @@ class SessionState(private val context: Context, private val gamepads: Gamepads)
         val p = Phase.entries[kind.coerceIn(0, 6)]
         // L'avis du redémarrage suit un état « connexion » : seul l'état suivant le clôt.
         stationRestarting.value = false
+        if (p < Phase.ENDING) awaitingImage = p == Phase.FIRST_IMAGES
         phase.value = p
         when (p) {
             Phase.RECONNECTING -> { if (cutAt == 0L) cutAt = clockMs(); show(Capsule.Reconnecting(attempt, max), 0) }

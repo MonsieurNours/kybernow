@@ -14,6 +14,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
@@ -129,6 +130,8 @@ class VitrineActivity : ComponentActivity() {
 @Composable
 fun VitrineFrame(s: Shot, content: @Composable () -> Unit) {
     val context = LocalContext.current
+    // Les phrases du cœur dans la langue photographiée, pas dans celle de l'appareil.
+    remember(s.lang) { runCatching { fr.leslignesclaires.kybernow.core.Native.init(s.lang, fr.leslignesclaires.kybernow.model.Journal.dir(context).path) } }
     val config = Configuration(LocalConfiguration.current).apply {
         setLocale(Locale.forLanguageTag(s.lang))
         fontScale = 1f
