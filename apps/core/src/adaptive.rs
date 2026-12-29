@@ -218,11 +218,21 @@ const UP: f64 = 1.15;
 const UP_NEAR: f64 = 1.05;
 /// Secondes propres avant une hausse.
 const CLEAN_BEFORE_UP: u32 = 4;
-/// Part du débit demandé sous laquelle une seconde est trop légère pour
-/// compter comme propre : un écran immobile ou presque ne dit pas que le
-/// réseau tiendrait un débit plus haut. L'affinage d'une image immobile
-/// (Station Mac 0097) reste en dessous : au plus une image sur six à 60 Hz.
+/// Une seconde est trop légère pour compter comme propre sous cette part du
+/// débit demandé, et avec moins de [`STILL_IMAGES`] images : un écran immobile
+/// ou presque ne dit pas que le réseau tiendrait un débit plus haut.
 const LIGHT: f64 = 0.25;
+/// L'affinage d'une image immobile (Station Mac 0097) en montre sept au plus
+/// dans une seconde. Un film en montre 24 : la Station plafonne chacune à sa
+/// part du débit (0030), il reste donc sous [`LIGHT`] même quand toutes en
+/// manquent. Images de l'écran principal, les seules que l'app compte.
+const STILL_IMAGES: u32 = 10;
+/// Secondes sans charge avant une hausse sans autre preuve : une lecture, une
+/// page de temps en temps, retrouve son débit petit à petit.
+const QUIET_BEFORE_UP: u32 = 60;
+/// Une seconde chargée compte encore après tant de secondes légères ou vides :
+/// une page sur trois secondes suffit à charger une ligne trop petite.
+const LOADED_MEMORY: u32 = 4;
 /// Secondes sans décision après un changement (le réseau et l'encodeur
 /// s'y font).
 const HOLD: u32 = 2;
@@ -254,6 +264,9 @@ pub struct AdaptiveBitrate {
     /// Secondes chargées d'affilée, secondes propres d'affilée.
     loaded: u32,
     clean: u32,
+    /// Secondes depuis la dernière chargée, et sans charge ni changement.
+    since_loaded: u32,
+    quiet: u32,
     /// Secondes restantes sans décision.
     hold: u32,
     /// Part qui a chargé le réseau la dernière fois, et depuis combien de
@@ -270,7 +283,7 @@ impl Default for AdaptiveBitrate {
 impl AdaptiveBitrate {
     /// Départ au débit du profil : sur le réseau local, il passe d'emblée.
     pub fn new() -> Self {
-        Self { share: 1.0, rtts: VecDeque::new(), loaded: 0, clean: 0, hold: 0, loaded_at: None }
+        Self { share: 1.0, rtts: VecDeque::new(), loaded: 0, clean: 0, since_loaded: 0, quiet: 0, hold: 0, loaded_at: None }
     }
 
     /// Part du débit du profil à demander.
@@ -290,6 +303,7 @@ impl AdaptiveBitrate {
         self.rtts.clear();
         self.loaded = 0;
         self.clean = 0;
+        self.quiet = 0;
         self.hold = HOLD;
     }
 
@@ -323,9 +337,9 @@ impl AdaptiveBitrate {
     }
 
     /// Une seconde sans signe de charge : propre si l'image a pris une part
-    /// nette du débit demandé, légère sinon.
+    /// nette du débit demandé ou a vraiment bougé, légère sinon.
     fn unloaded(s: &Second) -> Load {
-        let light = s.target.is_some_and(|t| ((s.bytes * 8) as f64) < f64::from(t.bitrate) * LIGHT);
+        let light = s.displayed < STILL_IMAGES && s.target.is_some_and(|t| ((s.bytes * 8) as f64) < f64::from(t.bitrate) * LIGHT);
         match s.bytes {
             0 => Load::Unknown,
             _ if light => Load::Light,
@@ -362,6 +376,11 @@ impl AdaptiveBitrate {
                 self.loaded_at = None;
             }
         }
+        self.since_loaded = self.since_loaded.saturating_add(1);
+        self.quiet = self.quiet.saturating_add(1);
+        if self.since_loaded > LOADED_MEMORY {
+            self.loaded = 0;
+        }
         match load {
             Load::Unknown => return None,
             Load::Clean => {
@@ -370,9 +389,11 @@ impl AdaptiveBitrate {
             }
             // Le compte des secondes propres attend, sans repartir de zéro :
             // un bureau où l'on lit et défile remonte au fil de ses gestes.
-            Load::Light => self.loaded = 0,
+            Load::Light => {}
             Load::Loaded | Load::Heavy => {
                 self.clean = 0;
+                self.quiet = 0;
+                self.since_loaded = 0;
                 self.loaded += 1;
             }
         }
@@ -389,7 +410,7 @@ impl AdaptiveBitrate {
             self.loaded_at = Some((self.share, 0));
             self.share = (self.share * DOWN).max(floor);
             self.loaded = 0;
-        } else if self.clean >= CLEAN_BEFORE_UP && self.share < 1.0 {
+        } else if (self.clean >= CLEAN_BEFORE_UP || self.quiet >= QUIET_BEFORE_UP) && self.share < 1.0 {
             let near = self.loaded_at.is_some_and(|(at, _)| self.share * UP >= at * 0.9);
             self.share = (self.share * if near { UP_NEAR } else { UP }).min(1.0);
             self.clean = 0;
@@ -398,6 +419,7 @@ impl AdaptiveBitrate {
             return None;
         }
         self.hold = HOLD;
+        self.quiet = 0;
         Some(self.share)
     }
 }
@@ -494,27 +516,103 @@ mod tests {
         Second { rtt_ms: Some(rtt), bytes: (mbps * 125_000.0) as u64, target: Some(target), ..Default::default() }
     }
 
-    /// L'affinage d'une image immobile (quelques répétitions par seconde)
-    /// ne dit pas que le réseau tiendrait plus : le débit reste baissé.
-    #[test]
-    fn un_ecran_immobile_ne_fait_pas_remonter() {
+    /// Un profil à 60 Mbit/s tombé à 21, comme après trois baisses.
+    fn lowered() -> AdaptiveBitrate {
         let mut a = AdaptiveBitrate::new();
         run(&mut a, &sec(2.0, 0, 60), 10);
-        run(&mut a, &sec(40.0, 0, 60), 4);
+        run(&mut a, &sec(40.0, 0, 60), 8);
+        run(&mut a, &sec(2.0, 0, 60), 1);
+        assert!((20..=22).contains(&(a.bitrate(NEED) / 1_000_000)), "{}", a.bitrate(NEED));
+        a
+    }
+
+    /// L'affinage d'une image immobile (sept images au plus dans une seconde)
+    /// ne dit pas que le réseau tiendrait plus : une hausse par minute, pas plus.
+    #[test]
+    fn un_ecran_immobile_remonte_a_peine() {
+        let mut a = lowered();
         let low = a.share();
-        assert!(low < 1.0);
-        for i in 0..120 {
-            let s = asked(&a, 2.0, if i % 3 == 0 { 4.0 } else { 0.1 });
+        for i in 0..110 {
+            let s = Second { displayed: 7, ..asked(&a, 2.0, if i % 3 == 0 { 4.0 } else { 0.1 }) };
             assert_eq!(a.judge(&s), Load::Light);
             a.second(&s, NEED);
         }
-        assert_eq!(a.share(), low);
-        // Au plus fort, l'affinage prend une image sur six : encore léger.
-        let s = asked(&a, 2.0, f64::from(a.bitrate(NEED)) / 1e6 / 6.0);
-        assert_eq!(a.judge(&s), Load::Light);
+        assert!(a.share() <= low * UP * 1.001, "{} {low}", a.share());
+        // Plus rien ne bouge du tout : rien ne remonte.
+        let share = a.share();
+        run(&mut a, &Second { rtt_ms: Some(2.0), ..Default::default() }, 600);
+        assert_eq!(a.share(), share);
         // L'image qui bouge vraiment, elle, fait remonter.
-        for _ in 0..60 {
+        for _ in 0..90 {
             let s = asked(&a, 2.0, f64::from(a.bitrate(NEED)) / 1e6);
+            a.second(&s, NEED);
+        }
+        assert_eq!(a.share(), 1.0);
+    }
+
+    /// Deux minutes de film, et la part atteinte. `hz` : l'écran de la session ;
+    /// `screens` : ses écrans, un seul bouge. Chaque image est à son plafond,
+    /// une part du débit de son écran (0030).
+    fn film(hz: f64, screens: f64) -> f64 {
+        let mut a = lowered();
+        for _ in 0..120 {
+            let mbps = f64::from(a.bitrate(NEED)) / 1e6 / screens * 24.0 / hz;
+            let s = Second { displayed: 24, ..asked(&a, 2.0, mbps) };
+            assert!(((s.bytes * 8) as f64) < f64::from(a.bitrate(NEED)) * LIGHT, "l'essai porte sur moins du quart du débit");
+            assert_eq!(a.judge(&s), Load::Clean);
+            a.second(&s, NEED);
+        }
+        a.share()
+    }
+
+    #[test]
+    fn un_film_a_24_images_en_120_hz_remonte() {
+        assert_eq!(film(120.0, 1.0), 1.0);
+    }
+
+    #[test]
+    fn un_film_a_cote_d_un_ecran_immobile_remonte() {
+        assert_eq!(film(60.0, 2.0), 1.0);
+    }
+
+    /// Une page toutes les cinq secondes : le débit revient, un cran par minute.
+    #[test]
+    fn une_lecture_remonte_lentement() {
+        let mut a = lowered();
+        let mut last = a.share();
+        let mut minutes = 0;
+        while a.share() < 1.0 {
+            minutes += 1;
+            assert!(minutes <= 12, "{}", a.share());
+            for i in 0..60 {
+                let s = match i % 5 {
+                    0 => Second { displayed: 7, ..asked(&a, 2.0, 3.0) },
+                    1 => Second { displayed: 5, ..asked(&a, 2.0, 0.1) },
+                    _ => Second { rtt_ms: Some(2.0), ..Default::default() },
+                };
+                a.second(&s, NEED);
+            }
+            assert!(a.share() <= last * UP * 1.001);
+            last = a.share();
+        }
+        assert!(minutes >= 6, "{minutes} minutes");
+    }
+
+    /// Une seconde pleine sur trois, sur une ligne trop petite : le débit
+    /// baisse. Une seule, sans suite, s'oublie.
+    #[test]
+    fn des_secondes_chargees_espacees_font_baisser() {
+        let mut a = AdaptiveBitrate::new();
+        run(&mut a, &sec(2.0, 0, 60), 10);
+        for i in 0..6 {
+            let s = asked(&a, if i % 3 == 0 { 60.0 } else { 2.0 }, if i % 3 == 0 { 50.0 } else { 0.5 });
+            a.second(&s, NEED);
+        }
+        assert!(a.share() < 1.0);
+        let mut a = AdaptiveBitrate::new();
+        run(&mut a, &sec(2.0, 0, 60), 10);
+        for i in 0..60 {
+            let s = asked(&a, if i % 6 == 0 { 60.0 } else { 2.0 }, 0.5);
             a.second(&s, NEED);
         }
         assert_eq!(a.share(), 1.0);
