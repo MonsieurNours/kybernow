@@ -22,6 +22,7 @@ mod foreground;
 mod gamepads;
 mod gpu;
 mod i18n;
+mod idle;
 mod input_service;
 mod invites;
 mod invites_api;
@@ -71,6 +72,7 @@ mod share_api;
 mod start_report;
 mod station;
 mod system;
+mod titles;
 mod tls;
 mod update;
 mod wake;
@@ -407,6 +409,23 @@ enum AgentAction {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Ouvre un jeu choisi à l'accueil de Link, relu dans sa bibliothèque.
+    Title {
+        #[arg(long)]
+        id: String,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Le programme d'un dossier de jeu qui a une fenêtre.
+    Window {
+        #[arg(long)]
+        dir: PathBuf,
+        /// La mettre devant.
+        #[arg(long)]
+        front: bool,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Prêt : secondes depuis la dernière entrée sur l'ordinateur (`GetLastInputInfo`).
     Idle {
         #[arg(long)]
@@ -581,6 +600,8 @@ fn display_agent(action: AgentAction) -> Result<()> {
             (out, launch_kind(&kind).and_then(|k| launch::agent_launch(k, &target, exe.as_deref())))
         }
         AgentAction::Close { uri, pid, exe, out } => (out, launch::agent_close(uri.as_deref(), pid, exe.as_deref())),
+        AgentAction::Title { id, out } => (out, launch::agent_title(&id)),
+        AgentAction::Window { dir, front, out } => (out, launch::agent_window(&dir, front)),
         AgentAction::Idle { out } => (out, lend_agent::idle()),
         AgentAction::Lock { out } => (out, lend_agent::lock()),
         AgentAction::Whoami { out } => (out, lend_agent::whoami()),
@@ -611,6 +632,8 @@ fn display_agent(action: AgentAction) -> Result<()> {
             (out, launch_kind(&kind).and_then(|k| launch::agent_launch(k, &target, exe.as_deref())))
         }
         AgentAction::Close { uri, pid, exe, out } => (out, launch::agent_close(uri.as_deref(), pid, exe.as_deref())),
+        AgentAction::Title { id, out } => (out, launch::agent_title(&id)),
+        AgentAction::Window { dir, front, out } => (out, launch::agent_window(&dir, front)),
         AgentAction::Foreground { .. } | AgentAction::Watch { .. } | AgentAction::WgcCapture { .. } => unreachable!(),
     };
     let value = match result {
@@ -659,6 +682,7 @@ pub struct Inner {
     pub lend_history: lend::History,
     /// L'enregistrement de la session en cours (docs/enregistrement.md).
     pub recording: recording::Recorder,
+    pub idle: idle::Idle,
     /// Jeton des routes locales (icône de la zone de notification).
     pub local_token: Arc<local_token::LocalToken>,
     /// Mises à jour depuis les versions publiées sur GitHub.
@@ -728,6 +752,7 @@ impl AppState {
             last_played: lend_last::LastPlayed::load(&data_dir),
             lend_history: lend::History::load(&data_dir),
             recording: recording::Recorder::new(),
+            idle: idle::Idle::default(),
             local_token: local_token::LocalToken::new(&data_dir),
             updater: Arc::new(update::Updater::new(&data_dir).checked_for_tests()),
             // L'assistant n'est jamais lancé : un redémarrage accepté est seulement noté.
@@ -1133,6 +1158,7 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
         last_played: lend_last::LastPlayed::load(&data_dir),
         lend_history: lend::History::load(&data_dir),
         recording: recording::Recorder::new(),
+        idle: idle::Idle::default(),
         local_token,
         updater: updater.clone(),
         station: station::Restarter::new(&data_dir),

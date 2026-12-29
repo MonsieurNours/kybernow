@@ -82,6 +82,8 @@ object Native {
     @JvmStatic external fun consoleFree(handle: Long)
     @JvmStatic external fun consoleFingerprintSeen(handle: Long): String?
     @JvmStatic external fun consoleInfo(handle: Long): String?
+    /** Jeux et apps à l'accueil (docs/titres.md) : un appel en JSON ; [handle] 0 s'il ne joint pas l'ordinateur. Voir [Titles]. */
+    @JvmStatic external fun titles(handle: Long, callJson: String): String?
     @JvmStatic external fun consoleProbe(handle: Long): String?
     @JvmStatic external fun consolePreview(handle: Long, width: Int): ByteArray?
     @JvmStatic external fun consolePairRequest(handle: Long, code: String, deviceJson: String): String?
@@ -420,6 +422,8 @@ object Native {
     /** L'avis d'un problème de l'appareil (0 refusé, 1 prise, 2 débranchée, 3 pas d'encodeur). */
     @JvmStatic external fun cameraDeviceNotice(which: Int, camera: String): String
     @JvmStatic external fun sessionPickDisplay(handle: Long, id: Int)
+    /** Un titre de l'accueil, la session déjà ouverte ; la suite : [SessionListener.onTitle]. */
+    @JvmStatic external fun sessionOpenTitle(handle: Long, id: String)
     @JvmStatic external fun sessionRestoreMode(handle: Long)
     /** [médiane, p95] en ms, ou nul sans mesure. */
     @JvmStatic external fun sessionLatency(handle: Long): DoubleArray?
@@ -448,6 +452,12 @@ object Native {
     @JvmStatic external fun sessionKeyboardTapGoesThrough(handle: Long): Boolean
     /** « ABC » sur le pavé du code PIN : vrai, passer aux touches [KeyboardKeys.PASSWORD]. */
     @JvmStatic external fun sessionKeyboardLetters(handle: Long): Boolean
+
+    // Sessions inactives (docs/sessions-inactives.md).
+    /** « Rester », et toute action que l'ordinateur ne reçoit pas : barre et menus ; touches et touchers de qui regarde sans jouer. */
+    @JvmStatic external fun sessionStay(handle: Long)
+    /** La personne est prévenue de l'avis [IdleNotice.id] : affiché, ou notification si la session n'est pas à l'écran. À chaque `onIdle`. */
+    @JvmStatic external fun sessionIdleWarned(handle: Long, id: Long)
 
     // Stylet (docs/link-ui.md, « Stylet » ; docs/stylet.md).
     /**
@@ -653,6 +663,14 @@ interface SessionListener {
     /** Clavier de l'appareil à ouvrir avec ces touches ([KeyboardKeys]), ou à refermer ([keys] vide) ; docs/clavier-automatique.md. */
     fun onKeyboard(keys: String) {}
     /**
+     * « Vous êtes toujours là ? » à montrer sur l'image ([IdleNotice]), redit à chaque signe de vie, ou `null` : l'enlever.
+     * Répondre à chaque fois par [Native.sessionIdleWarned] une fois la personne prévenue : sans cela, le décompte n'avance pas.
+     * Seulement avec `warns_idle` dans les paramètres ; sans lui, l'ordinateur ne ferme jamais la session (docs/sessions-inactives.md).
+     */
+    fun onIdle(json: String?) {}
+    /** La session se ferme faute d'activité, juste avant [onShareEnd] ou [onLendEnd] et la fin ([IdleEnd]). */
+    fun onIdleEnd(json: String) {}
+    /**
      * Par le relais, la session finit faute de joindre l'ordinateur, juste avant la fin : `code` 32 accès coupé dans
      * Admin, 31 éteint ou en veille, 30 relais muet ; `text` : la raison de la fin (link-ui). Choisir l'état de
      * l'accueil par `code`, jamais par le texte.
@@ -674,6 +692,9 @@ interface SessionListener {
      * `null`. Une Station qui n'enregistre pas ne l'appelle jamais.
      */
     fun onRecording(json: String, notice: String?) {}
+
+    /** Le titre choisi à l'accueil (docs/titres.md), à chaque changement : `{state, launcher}` ; son texte : [Titles.text]. */
+    fun onTitle(json: String) {}
 
     /**
      * Micro de l'appareil (docs/micro.md) : ce que l'interface en montre (`MicUi::ui_json` du cœur : `on`, `state`

@@ -1,4 +1,70 @@
 {
+  "cristal": {
+    "seen": "Seen {when}",
+    "seenF": "Seen {when}",
+    "inSession": "In session",
+    "on": "on {day}",
+    "justNow": "Just now",
+    "browser": "Browser",
+    "seconds": "{n} s",
+    "path": "Your computer, the relay and your devices",
+    "blocked": "blocked",
+    "slot": "on {days}, {start} to {end}",
+    "friend": "Can borrow the computer",
+    "friendSlot": "Can borrow the computer {slot}",
+    "personAccount": "KyberNow account",
+    "personBlocked": "KyberNow account · blocked",
+    "right": {
+      "admin": "Administer",
+      "session": "Open the desktop",
+      "lend": "Borrow the computer",
+      "share": "Join your shares"
+    },
+    "home": {
+      "starting": "The Station is starting. Your devices will be able to connect in a few seconds.",
+      "stopped": "The Station is stopped: your devices can’t connect.",
+      "goodUpdate": "Your devices can connect. An update of the Station is ready.",
+      "checkedNow": "Checked just now",
+      "locked": "Access away from home blocked for a few minutes"
+    },
+    "access": {
+      "startOf": "When a session from {name} starts",
+      "more": "Accounts and lending"
+    },
+    "add": {
+      "waiting": "Waiting for your device",
+      "waitingText": "Its code will appear here as soon as it asks for access."
+    },
+    "invite": {
+      "name": "Give it a name."
+    },
+    "users": {
+      "name": "Choose a user name.",
+      "usedBy": "Used by {devices}",
+      "unused": "No device uses it yet"
+    },
+    "entry": {
+      "wrong": "That isn’t the right password. You have {n} tries left.",
+      "wrongOne": "That isn’t the right password. You have one try left.",
+      "blocked": "Too many tries. Try again in {n} min.",
+      "changed": "Password changed. The other Admin sessions are closed.",
+      "blockedWhy": "This address waits for a while after five wrong tries, longer each time. Your devices can still connect.",
+      "blockedSoon": "Too many tries. Try again in {n} s."
+    },
+    "band": {
+      "silent": "The Station isn’t answering. Trying again.",
+      "pending": "The Station will restart at the end of the current session to {reason}.",
+      "restartNow": "Restart now"
+    },
+    "requests": {
+      "one": "{n} device is asking for access",
+      "other": "{n} devices are asking for access"
+    },
+    "before": {
+      "pages": "Station settings and pages",
+      "share": "Screen and sharing"
+    }
+  },
   "common": {
     "list": "{rest} and {last}",
     "error": "Error {status}",
@@ -28,6 +94,22 @@
     "mode": "{width} × {height} at {refresh} Hz"
   },
   "session": {
+    "idle": {
+      "title": "Are you still there?",
+      "away": "{computer}: are you still there?",
+      "host": "Nothing has moved for {minutes} minutes. With no answer, the session closes; your windows stay open.",
+      "guest": "Nothing has moved for {minutes} minutes. With no answer, you leave the share.",
+      "borrower": "Nothing has moved for {minutes} minutes. With no answer, the computer goes back to {host}.",
+      "recording": "Nothing has moved for {minutes} minutes. The session stays open while the computer is recording, and closes afterwards.",
+      "stay": "Stay",
+      "left": "{time} left",
+      "comeBack": "Come back",
+      "ended": {
+        "host": "Session closed after {minutes} minutes without activity.",
+        "guest": "You left the share after {minutes} minutes without activity.",
+        "borrower": "The computer went back to {host} after {minutes} minutes without activity."
+      }
+    },
     "aria": "Session on {host}",
     "error": {
       "expired": "Your KyberNow Admin sign-in has expired (it lasts 12 hours). Go back to the home page and enter the password again.",
@@ -821,6 +903,41 @@
         "unread": "The rights register can't be read right now. No device is trusted in the meantime. Restart the computer if this lasts.",
         "ok": "Got it"
       }
+    },
+    "titles": {
+      "title": "Games and apps on the home screen",
+      "help": "Your games and apps, under this computer, on the KyberNow Link home screen.",
+      "show": "Show titles on the home screen",
+      "showHelp": "One click opens the session and starts the title, ahead of the app set for the start of the session.",
+      "guests": "Titles that guests see",
+      "guestsHelp": "They see them, but only you can start them. For a loan, these are the apps allowed under Lending.",
+      "guest": {
+        "none": "None",
+        "favourites": "Your favourites",
+        "home": "Those on the home screen"
+      },
+      "found": "Titles found",
+      "reading": "Reading the games and apps…",
+      "count": "{x} on the home screen, {y} found",
+      "search": "Search for a game or an app",
+      "hidden": "Hidden from the home screen",
+      "favourite": "Favourite: {name}",
+      "showOne": "Show on the home screen: {name}",
+      "noMatch": "No title matches “{q}”.",
+      "empty": "No games or apps found. Open the computer's session, then come back here.",
+      "all": "See all {x} titles",
+      "less": "See less",
+      "cut": "{n} more titles aren't in this list: favorites and recently played ones come first.",
+      "cutOne": "One more title isn't in this list: favorites and recently played ones come first.",
+      "outside": "Some games are on an external drive. Reload the list to add them: the Mac will ask for access to that drive.",
+      "refresh": "Reload the list",
+      "sources": {
+        "steam": "Steam",
+        "epic": "Epic Games",
+        "gog": "GOG",
+        "ubisoft": "Ubisoft Connect",
+        "app": "App"
+      }
     }
   },
   "users": {
@@ -965,6 +1082,14 @@
       "restartingLead": "The server and Admin stop and start again, in about a minute. This page comes back by itself, then Admin asks you to sign in again.",
       "restarted": "The Station has restarted.",
       "timeout": "The Station did not restart within 3 minutes: see C:\\ProgramData\\KyberNow\\station\\redemarrage.log."
+    },
+    "idle": {
+      "title": "Inactive sessions",
+      "never": "A session lasts until someone ends it.",
+      "after": "After {warn} min of doing nothing, a notice asks “Are you still there?”. With no answer, the session closes at {end} min.",
+      "help": "An inactive guest leaves on their own, an inactive loan gives the computer back, and a recording in progress holds the end back. A film playing doesn't count as activity. An older KyberNow Link app, which can't warn, is never cut off.",
+      "off": "Never",
+      "minutes": "{minutes} min"
     },
     "awake": {
       "title": "Stay awake during a session",
@@ -1555,6 +1680,7 @@
           "taken_back": "Taken back by you",
           "time_up": "Time was up",
           "slot_end": "End of the time slot",
+          "idle": "Given back for lack of activity",
           "stopped": "Stopped"
         }
       },

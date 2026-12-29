@@ -20,7 +20,7 @@ use crate::display::{HdrSetting, HdrWish, Mode, Origin, PolicyChoice, Screen, Tr
 use crate::access::PendingAccess;
 use crate::activity::{self, DeviceInfo, ModeInfo};
 use crate::i18n::{self, Msg};
-use crate::launch::Launch;
+use crate::launch::{Launch, TitleState, Wanted};
 use crate::pairing::{self, RequestError};
 use crate::rights::{self, PairedFrom, Role};
 use kybernow_tunnel::access::{Right, Use};
@@ -45,6 +45,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/status", get(status))
         .route("/api/local/state", get(local_state))
         .route("/api/local/end", post(local_end))
+        .route("/api/local/recording/stop", post(local_recording_stop))
+        .route("/api/local/startup", post(local_startup))
         .route("/api/local/pair/{id}/{action}", post(local_pair_answer))
         .route("/api/local/update", get(local_update))
         .route("/api/local/update/check", post(local_update_check))
@@ -195,6 +197,11 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/share/watch", post(share_api::watch))
         .route("/api/share/watch/display", post(share_api::watch_display))
         // Prêt de l'ordinateur (docs/pret.md) : l'ami, l'hôte, les réglages.
+        .route("/api/titles", get(crate::titles::api::titles))
+        .route("/api/titles/image/{name}", get(crate::titles::api::image))
+        .route("/api/titles/{id}/open", post(open_title))
+        .route("/api/share/titles", post(crate::titles::api::guest))
+        .route("/api/lend/titles", post(lend_api::titles))
         .route("/api/lend/status", post(lend_api::status))
         .route("/api/lend/borrow", post(lend_api::borrow))
         .route("/api/lend/wait", post(lend_api::wait))
@@ -301,15 +308,11 @@ struct SetupBody {
     password: String,
 }
 
-/// Trop d'essais manqués depuis cette adresse : 429 avec le délai d'attente.
-fn check_lockout(s: &AppState, peer: SocketAddr) -> ApiResult<()> {
-    match s.auth.locked_for(peer.ip()) {
-        Some(wait) => Err(ApiError::msg(
-            StatusCode::TOO_MANY_REQUESTS,
-            Msg::new("api.tooManyTries").with("seconds", wait.as_secs().max(1)),
-        )),
-        None => Ok(()),
-    }
+/// Trop d'essais manqués depuis cette adresse : 429, avec le temps d'attente (`seconds`), que la page compte.
+fn entry_lockout(s: &AppState, peer: SocketAddr) -> Option<Response> {
+    let seconds = s.auth.locked_for(peer.ip())?.as_secs().max(1);
+    let error = Msg::new("api.tooManyTries").with("seconds", seconds).text();
+    Some((StatusCode::TOO_MANY_REQUESTS, Json(json!({ "error": error, "seconds": seconds }))).into_response())
 }
 
 async fn setup(
@@ -317,7 +320,9 @@ async fn setup(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     Json(body): Json<SetupBody>,
 ) -> ApiResult<Response> {
-    check_lockout(&s, peer)?;
+    if let Some(wait) = entry_lockout(&s, peer) {
+        return Ok(wait);
+    }
     let auth = s.auth.clone();
     let hash = auth.clone().hash_limited(move || auth.setup(&body.code, &body.password)).await;
     let hash = match hash {
@@ -343,16 +348,21 @@ async fn login(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     Json(body): Json<LoginBody>,
 ) -> ApiResult<Response> {
-    check_lockout(&s, peer)?;
+    if let Some(wait) = entry_lockout(&s, peer) {
+        return Ok(wait);
+    }
     // argon2 est volontairement coûteux : hors du fil d'exécution asynchrone,
     // et quelques vérifications à la fois seulement (voir `Auth::hash_limited`).
     let auth = s.auth.clone();
     let ok = auth.clone().hash_limited(move || Ok(auth.verify(&body.password))).await.unwrap_or(false);
     if !ok {
-        s.auth.note_failure(peer.ip());
+        let left = s.auth.note_failure(peer.ip());
         // Ralentit les essais répétés.
         tokio::time::sleep(Duration::from_millis(800)).await;
-        return Err(ApiError::msg(StatusCode::UNAUTHORIZED, Msg::new("api.wrongPassword")));
+        // `left` : ce qu'il reste avant l'attente ; `seconds` : l'attente, quand c'était le dernier essai.
+        let seconds = s.auth.locked_for(peer.ip()).map(|wait| wait.as_secs().max(1));
+        let body = json!({ "error": Msg::new("api.wrongPassword").text(), "left": left, "seconds": seconds });
+        return Ok((StatusCode::UNAUTHORIZED, Json(body)).into_response());
     }
     s.auth.note_success(peer.ip());
     Ok(with_new_session(&s))
@@ -383,7 +393,9 @@ struct PasswordBody {
 
 async fn change_password(State(s): State<AppState>, ConnectInfo(peer): ConnectInfo<SocketAddr>, Json(body): Json<PasswordBody>) -> ApiResult<Response> {
     // Le mot de passe actuel se devine ici aussi : mêmes limites que la connexion.
-    check_lockout(&s, peer)?;
+    if let Some(wait) = entry_lockout(&s, peer) {
+        return Ok(wait);
+    }
     let auth = s.auth.clone();
     let hash = match auth.clone().hash_limited(move || auth.change_password(&body.current, &body.new)).await {
         Ok(hash) => hash,
@@ -462,8 +474,9 @@ pub(crate) fn local_only(s: &AppState, peer: SocketAddr, headers: &HeaderMap) ->
 
 /// État résumé pour l'icône de la zone de notification, réservé à l'ordinateur
 /// lui-même : serveur en marche ou non, session d'un appareil en cours ou non.
-/// Les demandes d'appairage y sont sans leur code : l'icône renvoie à la
-/// console pour le comparer à celui de l'appareil.
+/// Les demandes d'appairage y sont avec leur code, à comparer à celui que
+/// montre l'appareil ; on ne l'accepte que dans la console. Sans leur code
+/// pendant un prêt : c'est l'ami qui a l'ordinateur.
 async fn local_state(
     State(s): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -481,11 +494,18 @@ async fn local_state(
     })
     .await?;
     let user = display["user"].as_str().map(str::to_owned);
+    let lent = s.lend.loan().is_some();
     let requests: Vec<Value> = s
         .pairing
         .pending()
         .into_iter()
-        .map(|r| json!({ "id": r.id, "name": r.name, "kind": r.kind, "expires_at": r.expires_at }))
+        .map(|r| {
+            let mut request = json!({ "id": r.id, "name": r.name, "kind": r.kind, "expires_at": r.expires_at });
+            if !lent {
+                request["code"] = json!(r.code);
+            }
+            request
+        })
         .collect();
     Ok(Json(json!({
         "service": service_state,
@@ -507,6 +527,7 @@ async fn local_state(
         "share_enabled": share_api::enabled(&s),
         // Prêt de l'ordinateur : la vue du prêt (icône).
         "lend": lend_api::view(&s),
+        "recording": crate::recording::for_icon(&s),
         // Hors de chez vous : adresse du relais, accès, état (icône).
         "relay": s.relay.brief(&s, &s.settings.lock().unwrap().relay.clone()),
     })))
@@ -521,6 +542,39 @@ async fn local_end(
 ) -> ApiResult<Json<Value>> {
     local_only(&s, peer, &headers)?;
     end_session(State(s)).await
+}
+
+#[derive(Deserialize)]
+struct StartupBody {
+    on: bool,
+}
+
+/// « Démarrer avec l'ordinateur », depuis l'icône (Station Linux : Admin tient
+/// ce réglage ; sous Windows et sur Mac, l'icône le change elle-même).
+async fn local_startup(
+    State(s): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Json(body): Json<StartupBody>,
+) -> ApiResult<Json<Value>> {
+    local_at_the_desk(&s, peer, &headers, rights::Doubt::Allow).await?;
+    blocking(move || {
+        s.autostart.set(body.on)?;
+        Ok(Json(json!({ "with_computer": s.autostart.state() })))
+    })
+    .await
+}
+
+/// « Arrêter l'enregistrement », depuis l'icône : la personne devant l'écran
+/// peut toujours faire cesser l'enregistrement de son ordinateur.
+async fn local_recording_stop(
+    State(s): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+) -> ApiResult<Json<Value>> {
+    local_only(&s, peer, &headers)?;
+    crate::recording::stop(&s, crate::recording::EndReason::Stopped).await;
+    Ok(Json(crate::recording::for_icon(&s)))
 }
 
 /// État de la mise à jour pour la fenêtre de l'icône (Station Mac), avec
@@ -1054,6 +1108,13 @@ struct PrepareBody {
     /// absentes : celles par défaut.
     #[serde(default)]
     luminance: Option<ScreenLuminance>,
+    /// Titre choisi à l'accueil (docs/titres.md) : son identifiant, au début
+    /// d'une session seulement. Il s'ouvre à la place de l'app du début.
+    #[serde(default)]
+    title: Option<String>,
+    /// Reprise d'une session commencée par un titre : rien ne s'ouvre.
+    #[serde(default)]
+    title_opened: bool,
 }
 
 /// Un écran de `screens` de `prepare`, avec son HDR et ses valeurs.
@@ -1157,6 +1218,9 @@ async fn stream_info(State(s): State<AppState>, headers: HeaderMap, via: Option<
         "pyrowave": pyrowave,
         // L'encodeur se laisse essayer (`/api/stream/encoder`, docs/profil-auto.md).
         "encoder_check": crate::encoder::available(&s.kyber_dir),
+        // Jeux et apps à l'accueil (docs/titres.md) : `null` pour qui n'en voit
+        // pas, absent d'une Station d'avant. La liste : `/api/titles`.
+        "titles": crate::titles::api::info(&s, &headers, via.as_ref().map(|v| &v.0)),
     })))
 }
 
@@ -1653,10 +1717,16 @@ async fn stream_prepare(
     // et attend qu'il ait rendu la main avant de préparer l'écran du nouveau.
     // L'app ouverte au début de ses sessions (réglée dans Admin), s'il en a une.
     let launch = s.activity.launch_of(&device_id).or_else(|| s.activity.launch_of(claimed.as_deref()?)).map(|(l, _)| l);
+    // Un titre choisi à l'accueil passe avant elle.
+    let title = body.title.as_deref().filter(|_| !body.title_opened).map(|id| {
+        crate::titles::api::wanted(&s, &headers, relay_session.as_ref().map(|r| &r.0), id).map(|(title, who)| Wanted::new(title, launch.as_ref(), who))
+    });
+    let launch = if title.is_some() || body.title_opened { None } else { launch };
     if let activity::Claim::Waiting { previous } = s.activity.claim(&device_id, &user, &device_name) {
         tracing::info!("{device_name} prend la main : on attend que {previous} se déconnecte");
         // Si l'arrivant veut la même app que le partant, elle reste ouverte.
-        s.launcher.expect_takeover(&device_name, launch.as_ref());
+        let next = title.as_ref().and_then(|t| t.as_ref().ok()).map(|w| &w.launch).or(launch.as_ref());
+        s.launcher.expect_takeover(&device_name, next);
         let deadline = tokio::time::Instant::now() + TAKEOVER_WAIT;
         loop {
             match s.activity.live_device_id() {
@@ -1700,14 +1770,13 @@ async fn stream_prepare(
             _ => vec![false],
         };
         s.activity.begin(body.device.clone(), &user, Some(mode_info), body.profile.clone());
-        if let Some(l) = launch {
-            s.launcher.session_started(device_id, device_name, l, body.profile.clone());
-        }
+        let title = start(&s, device_id, device_name, title, launch, body.profile.clone());
         relay_ready(&s);
         let mut answer = json!({
             "virtual_display": false, "audio": audio, "kyber_port": port, "kyber_host": kyber_host, "heartbeat_seconds": 5,
             "kyber_fingerprint": crate::kyber_proxy::kyber_fingerprint(&s),
             "launch": launch_name,
+            "title": title,
             "hdr": hdr,
         });
         account_kyber_token(&s, &headers, &user, &mut answer);
@@ -1773,14 +1842,14 @@ async fn stream_prepare(
     share_api::refresh_host_display(&s, &device_id).await;
     // L'app de l'appareil s'ouvre sur l'écran virtuel, en fond (elle attend
     // le déverrouillage de Windows s'il le faut).
-    if let Some(l) = launch {
-        s.launcher.session_started(device_id, device_name, l, body.profile.clone());
-    }
+    let title = start(&s, device_id, device_name, title, launch, body.profile.clone());
     relay_ready(&s);
     let mut answer = json!({
         "virtual_display": true, "applied": applied, "audio": audio, "kyber_port": port, "kyber_host": kyber_host, "heartbeat_seconds": 5,
         "kyber_fingerprint": crate::kyber_proxy::kyber_fingerprint(&s),
         "launch": launch_name,
+        // Où en est le titre choisi ; la suite vient avec le signe de vie.
+        "title": title,
         // HDR obtenu pour chaque écran, dans l'ordre de `screens`.
         "hdr": hdr,
     });
@@ -1789,6 +1858,21 @@ async fn stream_prepare(
     }
     account_kyber_token(&s, &headers, &user, &mut answer);
     Ok(Json(answer))
+}
+
+/// Au début d'une session : le titre choisi à l'accueil, sinon l'app de
+/// l'appareil. Rend `title` de la réponse.
+fn start(s: &AppState, device_id: String, device_name: String, title: Option<Result<Wanted, ()>>, launch: Option<Launch>, profile: Option<String>) -> Value {
+    match (title, launch) {
+        (Some(Ok(wanted)), _) => s.launcher.title_started(device_id, device_name, wanted),
+        // Caché, refusé ou inconnu : la même réponse ; la session s'ouvre.
+        (Some(Err(())), _) => json!({ "id": null, "state": TitleState::Unknown, "launcher": null }),
+        (None, Some(l)) => {
+            s.launcher.session_started(device_id, device_name, l, profile);
+            Value::Null
+        }
+        (None, None) => Value::Null,
+    }
 }
 
 /// Un compte KyberNow n'a pas de compte dans la configuration de Kyber : la
@@ -1858,6 +1942,38 @@ struct HeartbeatBody {
     /// Politique du profil choisi en ce moment (voir `PrepareBody`).
     #[serde(default)]
     mode_policy: Option<PolicyChoice>,
+    /// Sessions inactives (docs/sessions-inactives.md) ; absent : l'app ne
+    /// sait pas prévenir, sa session n'est jamais fermée.
+    #[serde(default, deserialize_with = "crate::idle::lenient")]
+    idle: Option<crate::idle::Report>,
+}
+
+#[derive(Deserialize)]
+pub struct OpenTitleBody {
+    /// Identifiant de l'appareil (voir `HeartbeatBody`).
+    #[serde(default)]
+    device_id: Option<String>,
+}
+
+/// `POST /api/titles/{id}/open` : un titre choisi à l'accueil alors que la
+/// session de cet appareil est déjà ouverte (docs/titres.md). La suite vient
+/// avec le signe de vie ; un titre refusé ou inconnu : `unknown`, comme dans
+/// `prepare`.
+pub async fn open_title(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    via: Option<axum::Extension<crate::relay::Via>>,
+    Json(body): Json<OpenTitleBody>,
+) -> ApiResult<Json<Value>> {
+    let user = stream_user(&s, &headers)?;
+    let device = body.device_id.map_or_else(|| activity::identity(None, &user).0, |id| rights::device_key(&s, &user, &id));
+    let Some(live) = s.activity.live().filter(|l| l.device_id == device && l.user == user && !l.end_requested) else {
+        return Err(ApiError::msg(StatusCode::CONFLICT, Msg::new("titles.noSession")));
+    };
+    let begin = s.activity.launch_of(&device).map(|(l, _)| l);
+    let title = crate::titles::api::wanted(&s, &headers, via.as_ref().map(|v| &v.0), &id).map(|(title, who)| Wanted::new(title, begin.as_ref(), who));
+    Ok(Json(json!({ "title": start(&s, device, live.name, Some(title), None, None) })))
 }
 
 /// Signal de vie d'une app, avec sa latence. `end` : la console demande la
@@ -1887,6 +2003,20 @@ async fn stream_heartbeat(
     s.audio.heartbeat();
     s.foreground.touch();
     let end = s.activity.heartbeat(&user, device, body.latency_ms, body.profile);
+    // Sessions inactives : seulement pour la session en cours, et jamais par-dessus
+    // une fin déjà demandée (Admin, un autre appareil prend la main).
+    let who = s.activity.live().filter(|l| activity::Activity::is_live(l, &user, device)).map(|l| format!("host:{}:{}", l.started_at, l.device_id));
+    let idle = match &who {
+        Some(who) if end => s.idle.ended(who),
+        Some(who) => crate::idle::beat(&s, who, body.idle, crate::idle::host_hold(&s)),
+        None => crate::idle::Say::Nothing,
+    };
+    if let crate::idle::Say::Ended { minutes } = idle
+        && !end
+    {
+        s.activity.end_idle(&user, device, minutes);
+    }
+    let end = end || idle.ended();
     let active = s.display.heartbeat(device, body.mode_policy);
     let observed = if active { s.display.observed() } else { None };
     let mut answer = json!({
@@ -1904,6 +2034,13 @@ async fn stream_heartbeat(
     // dire, ou pour un appareil qui ne fait pas l'hôte du prêt.
     if let Some(lend) = lend_api::for_host(&s).filter(|_| rights::caller(&s, &headers).is_ok_and(|c| c.may.lend)) {
         answer["lend"] = lend;
+    }
+    if let Some(idle) = idle.to_json() {
+        answer["idle"] = idle;
+    }
+    // Le titre choisi à l'accueil : ce qu'il devient, absent sans titre.
+    if let Some(title) = device.and_then(|d| s.launcher.title_for(d)) {
+        answer["title"] = title;
     }
     // L'enregistrement (docs/enregistrement.md) : toujours là, pour le bouton.
     answer["recording"] = crate::recording::for_session(&s);

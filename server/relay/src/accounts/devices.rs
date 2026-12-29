@@ -29,6 +29,7 @@
 //! d'une personne ajoutée ; lot 5 : vers les Propriétaires et Administrateurs
 //! d'une organisation, avec une ligne à son journal.
 
+use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -40,6 +41,7 @@ use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
 
 use super::mail::{self, Message};
+use super::pages::AskedFrom;
 use super::store::{Account, Store};
 use super::{Accounts, ip_key, new_token, random, token_hash};
 use crate::limits::Buckets;
@@ -69,11 +71,14 @@ const WINDOW: Duration = Duration::from_secs(15 * 60);
 pub struct Devices {
     tv_tries: Mutex<Buckets<IpAddr>>,
     tv_codes: Mutex<Buckets<IpAddr>>,
+    /// D'où chaque code en attente a été demandé, et quand (heure Unix) : montré à la personne qui
+    /// approuve. En mémoire seulement : l'adresse n'est jamais écrite dans la base.
+    tv_from: Mutex<HashMap<Vec<u8>, (IpAddr, i64)>>,
 }
 
 impl Default for Devices {
     fn default() -> Self {
-        Devices { tv_tries: Mutex::new(Buckets::new(TV_TRIES, WINDOW)), tv_codes: Mutex::new(Buckets::new(TV_CODES, WINDOW)) }
+        Devices { tv_tries: Mutex::new(Buckets::new(TV_TRIES, WINDOW)), tv_codes: Mutex::new(Buckets::new(TV_CODES, WINDOW)), tv_from: Mutex::default() }
     }
 }
 
@@ -88,7 +93,13 @@ impl Devices {
         self.tv_tries.lock().unwrap_or_else(|e| e.into_inner()).refund(&ip_key(ip), Instant::now());
     }
 
-    pub fn sweep(&self) {
+    /// D'où vient ce code, s'il a été demandé depuis le lancement du relais.
+    fn tv_from(&self, hash: &[u8]) -> Option<(IpAddr, i64)> {
+        self.tv_from.lock().unwrap_or_else(|e| e.into_inner()).get(hash).copied()
+    }
+
+    pub fn sweep(&self, unix_now: i64) {
+        self.tv_from.lock().unwrap_or_else(|e| e.into_inner()).retain(|_, (_, at)| unix_now - *at < TV_SECS);
         let now = Instant::now();
         self.tv_tries.lock().unwrap_or_else(|e| e.into_inner()).sweep(now);
         self.tv_codes.lock().unwrap_or_else(|e| e.into_inner()).sweep(now);
@@ -466,6 +477,18 @@ impl Accounts {
         Some((code, found))
     }
 
+    /// D'où vient la demande de ce code, vue par la personne qui l'approuve depuis `ip` : le même
+    /// réseau ou un autre, et depuis quand. Rien si le relais ne peut pas le dire : il a redémarré
+    /// depuis, ou l'un est en IPv4 et l'autre en IPv6.
+    pub fn tv_asked_from(&self, code: &str, ip: IpAddr) -> Option<AskedFrom> {
+        let (from, at) = self.devices.tv_from(&tv_hash(code))?;
+        let (from, ip) = (from.to_canonical(), ip.to_canonical());
+        if from.is_ipv4() != ip.is_ipv4() {
+            return None;
+        }
+        Some(AskedFrom { other_network: (ip_key(from) != ip_key(ip)).then(|| from.to_string()), ago: self.now() - at })
+    }
+
     /// Approuve (`true`) ou refuse un code de téléviseur.
     pub fn answer_tv_code(&self, code: &str, account: i64, approve: bool, origin: Origin) -> bool {
         let now = self.now();
@@ -559,6 +582,7 @@ impl Accounts {
             let (poll, poll_hash) = new_token();
             let inserted = self.db().insert_device_code(&tv_hash(&normalized), "tv", Some(&poll_hash), None, &name, "pending", now, now + TV_SECS);
             if inserted.is_ok() {
+                self.devices.tv_from.lock().unwrap_or_else(|e| e.into_inner()).insert(tv_hash(&normalized), (req.ip, now));
                 return reply(
                     200,
                     json!({
@@ -776,15 +800,20 @@ impl Accounts {
                 continue;
             }
             let lang = if owner.lang == "en" { Lang::En } else { Lang::Fr };
-            let link = format!("{}/compte/ordinateur?id={}&lang={}", self.public_url, station.id, lang.code());
             let person = if who.id == owner.id { None } else { Some(if who.name.is_empty() { who.email.as_str() } else { who.name.as_str() }) };
-            mailer.send(mail::compose(&self.public_url, &owner.email, lang, Message::NewDevice { device: &device.name, computer: &station.name, person, account: &link }));
+            // Son appareil : la page de ses appareils, où le déconnecter ; celui d'un autre : l'ordinateur, où retirer l'accès.
+            let link = match person {
+                None => format!("{}/compte?lang={}", self.public_url, lang.code()),
+                Some(_) => format!("{}/compte/ordinateur?id={}&lang={}", self.public_url, station.id, lang.code()),
+            };
+            let when = mail::moment(lang, now);
+            mailer.send(mail::compose(&self.public_url, &owner.email, &owner.name, lang, Message::NewDevice { device: &device.name, computer: &station.name, person, when: &when, link: &link }));
         }
     }
 
     /// Le ménage des codes d'appareil.
     pub fn sweep_devices(&self) {
-        self.devices.sweep();
+        self.devices.sweep(self.now());
         self.stations.sweep(self.now());
         if let Err(e) = self.db().sweep_device_codes(self.now()) {
             tracing::warn!("ménage des codes d'appareil : {e:#}");

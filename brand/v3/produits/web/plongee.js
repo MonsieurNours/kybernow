@@ -429,7 +429,8 @@ export class BlockView {
   }
   /** Le bloc suit le pointeur sur `el`. */
   follow(el = this.el) {
-    const on = { signal: this.off.signal, passive: true };
+    this.followed?.abort(); this.followed = new AbortController(); this.block.pointer(null);
+    const on = { signal: this.followed.signal, passive: true };
     el.addEventListener("pointermove", (e) => { if (e.pointerType === "touch") return; const r = this.el.getBoundingClientRect(), z = r.width / this.el.clientWidth || 1; this.block.pointer((e.clientX - r.left) / z, (e.clientY - r.top) / z); }, on);
     el.addEventListener("pointerleave", () => this.block.pointer(null), on); return this;
   }
@@ -443,7 +444,9 @@ export class BlockView {
     const b = this.raw, S = this.screen; if (this.dead) return;
     const fixed = !!this.fixed, need = fixed ? [] : [...new Set([b.program, ...b.wanted])], all = !fixed && need.every((p) => S.engine.has(textureNames(p, b)));
     // Les textures arrivent : la première image les attend un peu, une connexion jamais longtemps.
-    if (!fixed && !all) { this.#assets().then(() => this.draw()); const left = PATIENCE - (performance.now() - this.born); if (!S.before && (left > 0 || b.phase === "rest")) { b.last = null; this.late ??= setTimeout(() => this.draw(), Math.max(left, 0)); return; } }
+    // La minuterie peut sonner un rien trop tôt : elle se repose alors, sinon plus rien ne redemanderait d'image.
+    if (!fixed && !all) { this.#assets().then(() => this.#again()); const left = PATIENCE - (performance.now() - this.born); if (!S.before && (left > 0 || b.phase === "rest")) { b.last = null; if (left > 0) this.late ??= setTimeout(() => { this.late = undefined; this.draw(); }, Math.ceil(left)); return; } }
+    clearTimeout(this.late); this.late = undefined;   // plus rien à attendre : pas d'image de trop à son terme
     const f = b.tick(t);
     if (fixed) this.fixed.paint(f);
     else if (f.phase === "gone") { if (S.before) { S.rest(); this.pending = this.source; } this.canvas.style.display = "none"; }
@@ -451,15 +454,16 @@ export class BlockView {
       if (f.capture) S.capture();
       if (this.pending !== undefined) { S.setImage(this.pending); this.pending = undefined; }
       this.canvas.style.opacity = f.cover; this.canvas.style.display = "";
-      S.draw(f, textureNames(f.program, b), this.to, f.moving && f.program === "live" ? (ms) => { if (b.rendered(ms)) this.draw(); } : null);
+      S.draw(f, textureNames(f.program, b), this.to, f.moving && f.program === "live" ? (ms) => { if (b.rendered(ms)) this.#again(); } : null);
     }
     if (f.phase !== this.phase) { this.phase = f.phase; this.onphase?.(f.phase); }
     this.onframe?.(f);
-    // Hors de vue et sans geste en cours (une lueur qui passe) : rien à calculer ; le retour à la vue redemande une image.
-    if (f.moving && (f.phase !== "rest" || (this.visible && !document.hidden))) this.draw();
+    if (f.moving) this.#again();
   }
+  /** Une image de plus. Hors de vue et sans geste en cours (une lueur qui passe) : rien à calculer ; le retour à la vue en redemande une. */
+  #again() { if (this.raw.phase !== "rest" || (this.visible && !document.hidden)) this.draw(); }
   destroy() {
-    this.dead = true; this.off.abort(); this.resize.disconnect(); this.seen.disconnect(); cancelAnimationFrame(this.frame); clearTimeout(this.timer); clearTimeout(this.late); this.fixed?.el.remove(); this.canvas.remove();
+    this.dead = true; this.off.abort(); this.followed?.abort(); this.resize.disconnect(); this.seen.disconnect(); cancelAnimationFrame(this.frame); clearTimeout(this.timer); clearTimeout(this.late); this.fixed?.el.remove(); this.canvas.remove();
     if (this.screen) { this.screen.rest(); shared?.views.delete(this); if (shared && !shared.views.size) { shared.destroy(); shared = null; } }
   }
 }

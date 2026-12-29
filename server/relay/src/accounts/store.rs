@@ -535,6 +535,17 @@ impl Store {
         Ok(())
     }
 
+    /// La dernière fois que le mot de passe a changé, si le journal du compte s'en souvient.
+    pub fn password_changed(&self, account: i64) -> Result<Option<i64>> {
+        Ok(self.conn.query_row("SELECT MAX(at) FROM audit WHERE account = ?1 AND kind = 'mot_de_passe_change'", [account], |r| r.get(0))?)
+    }
+
+    /// Le nom que les autres voient.
+    pub fn set_name(&self, id: i64, name: &str) -> Result<()> {
+        self.conn.execute("UPDATE accounts SET name = ?2 WHERE id = ?1", params![id, name])?;
+        Ok(())
+    }
+
     /// Un compte de démonstration (`kybernow-relay accounts demo`) : ni double authentification, ni passkey,
     /// ni mot de passe oublié, pour qu'un testeur ne ferme pas la porte au suivant.
     pub fn is_demo(&self, id: i64) -> Result<bool> {
@@ -727,6 +738,11 @@ impl Store {
         self.conn.execute("DELETE FROM recovery_codes WHERE account = ?1", [account])?;
         self.conn.execute("DELETE FROM trusted_browsers WHERE account = ?1", [account])?;
         Ok(())
+    }
+
+    /// Une application de codes allumée (pas seulement commencée).
+    pub fn has_codes(&self, account: i64) -> Result<bool> {
+        Ok(self.totp(account)?.is_some_and(|t| t.activated_at.is_some()))
     }
 
     // --- Codes de secours ----------------------------------------------------
@@ -971,9 +987,14 @@ impl Store {
     /// Efface un compte et tout ce qui lui appartient (sessions, passkeys,
     /// journal, Stations rattachées, appareils connectés…). Les premières
     /// venues d'appareils (d'autres comptes) sur ses Stations partent avec elles,
-    /// comme au détachement.
-    pub fn delete_account(&self, account: i64) -> Result<bool> {
+    /// comme au détachement. Rend les Stations effacées avec lui, à prévenir : les siennes, et celles
+    /// d'une organisation dont il était le seul membre ; `None` : ce compte n'existait plus.
+    pub fn delete_account(&self, account: i64) -> Result<Option<Vec<String>>> {
         let tx = self.conn.unchecked_transaction()?;
+        let mut stations: Vec<String> = {
+            let mut stmt = tx.prepare("SELECT id FROM stations WHERE account = ?1")?;
+            stmt.query_map([account], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
+        };
         tx.execute("DELETE FROM device_stations WHERE station IN (SELECT id FROM stations WHERE account = ?1)", [account])?;
         tx.execute("DELETE FROM device_firsts WHERE station IN (SELECT id FROM stations WHERE account = ?1)", [account])?;
         // Lots 4 et 5 : les droits donnés sur ses Stations ; ses organisations gardent un Propriétaire.
@@ -982,10 +1003,10 @@ impl Store {
         tx.execute("DELETE FROM access_links WHERE station IN (SELECT id FROM stations WHERE account = ?1)", [account])?;
         // Migration 9 : les réglages des autres comptes sur ses Stations (les siens partent avec le compte).
         tx.execute("DELETE FROM computer_settings WHERE station IN (SELECT id FROM stations WHERE account = ?1)", [account])?;
-        super::orgs::before_account_deleted(&tx, account)?;
+        stations.extend(super::orgs::before_account_deleted(&tx, account)?);
         let n = tx.execute("DELETE FROM accounts WHERE id = ?1", [account])?;
         tx.commit()?;
-        Ok(n == 1)
+        Ok((n == 1).then_some(stations))
     }
 
     // --- Journal -------------------------------------------------------------
@@ -1331,7 +1352,7 @@ mod tests {
             assert!(!text.contains(secret), "{secret} dans l'export");
         }
         // La suppression efface tout ce qui appartient au compte.
-        assert!(s.delete_account(id).unwrap());
+        assert!(s.delete_account(id).unwrap().is_some());
         assert!(s.account(id).unwrap().is_none() && s.export(id, 40).unwrap().is_none());
         assert!(s.passkey_by_credential(b"cred").unwrap().is_none());
         for table in ["sessions", "passkeys", "totp", "recovery_codes", "audit"] {

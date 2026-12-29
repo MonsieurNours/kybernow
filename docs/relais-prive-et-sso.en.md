@@ -119,11 +119,12 @@ Feedback from a manager who hosts his relay with an Authentik SSO: an administra
 
 ### The relay's accounts, for its manager
 
-- **`/gestion`, “Accounts” tab**, with the “Devices” tab when the relay has approved devices (otherwise `/gestion` leads straight to accounts; the page exists as soon as the relay has accounts). Same entry as devices: the manager's password (`config/gestion`) or an account from `managers`.
+- **`/gestion`** exists as soon as the relay has accounts or approved devices: the home page (the computers connected, those a session goes through, the pending requests), “Devices”, “Accounts”, “Teams”, “SSO” (“Test sign-in” follows the real path at the provider, without opening a session or creating an account) and “Version”. A personal computer has no name there, only the device code; a family doesn't appear. Same entry everywhere: the manager's password (`config/gestion`) or an account from `managers`.
 - The list: name, address, “SSO” or “Password or passkey”, “Signed in {duration} ago” / “Signed in on {date}” / “Never signed in”, “Suspended”.
 - **Suspend** (reversible): web and device sessions closed, sign-in refused (password, passkey, SSO) with “This account is suspended by this relay's manager. Ask them to turn it back on.”; computers, rights and data kept. **Turn back on** reopens it.
 - **Delete…**: a confirmation page (“Delete this account?”, what goes, “Delete for good”, “Cancel”), then the same effects as the person's own “Delete account”: everything is erased, its computers are detached and told, the “Account deleted” email goes out (if the relay sends emails).
-- An account from `managers` can't suspend or delete itself here: “You can't suspend or delete your own account here.”
+- **Remove the code app** (29/12/2026), on accounts that have one: a confirmation (“First check, other than by email, that this person really asked for it.”), then the app, its recovery codes and the trusted browsers go; an email to the account, a line in the log. Password, passkeys, sessions, computers and rights don't change. It is the only way to remove it without its code or the account open: email is never enough.
+- An account from `managers` changes nothing about itself here: “You can't change your own account here.”
 - **On the command line**, like `appareils`: `kybernow-relay comptes liste`, `suspendre <address>`, `reprendre <address>`, `supprimer <address> --oui`. From the command line, a deleted account's computers learn it at their next connection, and no email goes out.
 - Last sign-in: recorded at each successful sign-in; for accounts from before migration 13, taken from the log.
 

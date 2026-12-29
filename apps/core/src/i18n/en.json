@@ -7,6 +7,13 @@
     "invalid": "unreadable response from Admin: {error}",
     "no_request_id": "request ID missing"
   },
+  "station_offer": {
+    "update": "KyberNow Station {version} is available for this computer. About a minute.",
+    "update_away": "KyberNow Station {version} is available for this computer. It will be unreachable for a few minutes while it installs.",
+    "installing": "Updating the Station…",
+    "setup": "KyberNow Station {version} is available. It installs on the computer, with the installer.",
+    "away": "KyberNow Station {version} is available. Install it at home from a trusted device, or at the computer."
+  },
   "station": {
     "unsupported": "this version of KyberNow Station can’t do this: update it from Admin"
   },
@@ -21,6 +28,7 @@
     "unknown": "None of the computers you have switched on is on its network, or knows it yet.",
     "no_pass": "For another computer to wake this one, update KyberNow Station on it, then open the app once on its network.",
     "chosen_off": "The computer chosen in “Woken by” is not on.",
+    "unknown_to_it": "This computer cannot wake that one: turn both on once at the same time, on the same network.",
     "not_offered": "{par} is on, but does not take wake requests from this device.",
     "too_old": "Update KyberNow Station on {par} so that it can wake your other computers.",
     "no_target": "the computer’s network card is unknown: the app learns it from KyberNow Station (0.5.0 or later) while the computer is on",
@@ -413,6 +421,8 @@
       "bar": "Session bar",
       "menu": "Menu",
       "game_bar": "Game bar",
+      "bar_toggle": "Open or close the bar",
+      "displays": "Displays and other computers",
       "next_computer": "Next computer",
       "pen": "Pen: pressure or mouse",
       "record": "Record or stop",
@@ -466,11 +476,77 @@
       "retest": "When the Auto test banner offers it"
     }
   },
+  "idle": {
+    "title": "Are you still there?",
+    "away": "{computer}: are you still there?",
+    "host": "Nothing has moved for {time}. With no answer, the session closes; your windows stay open.",
+    "guest": "Nothing has moved for {time}. With no answer, you leave the share.",
+    "watcher": "Nothing has moved for {time}. With no answer, you stop watching.",
+    "borrower": "Nothing has moved for {time}. With no answer, the computer goes back to {host}.",
+    "recording": "Nothing has moved for {time}. The session stays open while the computer is recording, and closes afterwards.",
+    "stay": "Stay",
+    "left": "{time} left",
+    "minute": "{n} minute",
+    "minutes": "{n} minutes",
+    "ended_host": "Session closed after {time} without activity.",
+    "ended_guest": "You left the share after {time} without activity.",
+    "ended_borrower": "The computer went back to {host} after {time} without activity.",
+    "ended_host_soon": "Session closed for lack of activity.",
+    "ended_guest_soon": "You left the share for lack of activity.",
+    "ended_borrower_soon": "The computer went back to {host} for lack of activity.",
+    "come_back": "Come back"
+  },
   "computer": {
+    "video_changed": "This video changed during the download: try again.",
+    "file_gone": "This file is no longer on the computer.",
     "startup_off": "Once shut down and turned back on, the computer can no longer be reached remotely: the Station will have to be opened on it.",
     "lent": "The computer is lent: its settings are on hold until the loan ends.",
     "not_trusted": "To change these settings, make this device a trusted device in Admin.",
     "invited": "This device was added with an invitation: it can connect, but not change the computer's settings.",
     "station_too_old": "Update KyberNow Station to change these settings from here."
+  },
+  "titles": {
+    "note": {
+      "cutOne": "One more title isn’t in this list: favorites and recently played ones come first.",
+      "cut": "{n} more titles aren’t in this list: favorites and recently played ones come first.",
+      "outside": "Some games are on an external drive. Reload the list in Admin to add them: the Mac will ask for access to that drive."
+    },
+    "when": {
+      "morning": "This morning",
+      "afternoon": "This afternoon",
+      "evening": "This evening",
+      "yesterday": "Yesterday",
+      "day0": "Sunday",
+      "day1": "Monday",
+      "day2": "Tuesday",
+      "day3": "Wednesday",
+      "day4": "Thursday",
+      "day5": "Friday",
+      "day6": "Saturday",
+      "lastWeek": "Last week",
+      "weeks": "{n} weeks ago",
+      "months": "{n} months ago",
+      "years": "{n} years ago"
+    },
+    "length": {
+      "short": "less than a minute",
+      "minutes": "{m} min",
+      "hours": "{h} h",
+      "both": "{h} h {m} min"
+    },
+    "state": {
+      "locked": "{computer} is locked: {title} will open once it is unlocked.",
+      "starting": "Opening {title}…",
+      "launcher": "{launcher} is opening, then {title}.",
+      "updating": "{launcher} is updating {title} before opening it.",
+      "updatingAlone": "{title} is updating before it opens.",
+      "front": "{title} was already open.",
+      "late": "{title} was not opened: {computer} stayed locked.",
+      "silent": "{title} isn’t opening: check what {launcher} says.",
+      "silentAlone": "{title} isn’t opening.",
+      "gone": "{title} is no longer installed on {computer}.",
+      "failed": "{title} could not be opened.",
+      "unknown": "{title} can’t be opened from this device."
+    }
   }
 }

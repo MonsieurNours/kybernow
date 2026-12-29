@@ -36,7 +36,7 @@ use crate::relay::Via;
 use crate::share::{self, AcceptError, Beat, Guest, JoinError, Origin, Role, ShareDisplay, Snapshot};
 
 /// En-tête du secret d'un invité.
-const GUEST_HEADER: &str = "x-kybernow-guest";
+pub(crate) const GUEST_HEADER: &str = "x-kybernow-guest";
 /// Un invité coupé de Kyber ne peut pas y revenir avec un vieux jeton
 /// pendant ce temps (sa durée de vie, plus une marge).
 const KYBER_BAN_SECONDS: u64 = share::TOKEN_LIFETIME as u64 + 10;
@@ -1125,9 +1125,12 @@ pub struct GuestBody {
     /// Son image est partie après un échec.
     #[serde(default)]
     started: Option<crate::start_report::Started>,
+    /// Sessions inactives (docs/sessions-inactives.md).
+    #[serde(default, deserialize_with = "crate::idle::lenient")]
+    idle: Option<crate::idle::Report>,
 }
 
-fn guest_secret(headers: &HeaderMap) -> String {
+pub(crate) fn guest_secret(headers: &HeaderMap) -> String {
     headers.get(GUEST_HEADER).and_then(|v| v.to_str().ok()).unwrap_or_default().trim().to_string()
 }
 
@@ -1164,11 +1167,39 @@ async fn wait_for(s: &AppState, headers: &HeaderMap, via: Option<Via>, guest: &s
     }
 }
 
+/// Sa clé dans [`crate::idle::Idle`].
+fn idle_key(guest: &str) -> String {
+    format!("guest:{guest}")
+}
+
+/// Un invité inactif part seul ; le partage et la session de l'hôte continuent.
+/// Kyber est coupé après la réponse, qui dit pourquoi.
+fn idle_guest_leaves(s: &AppState, id: &str, minutes: u32) {
+    let Some(guest) = s.share.remove_idle(id) else { return };
+    tracing::info!("partage : {} part après {minutes} min sans activité", guest.name);
+    s.activity.event("info", Msg::new("events.idleGuest").with("name", guest.name.as_str()).with("minutes", minutes));
+    let s = s.clone();
+    tokio::spawn(async move {
+        s.relay.revoke_guest(&guest.id);
+        kyber_close(&s, &guest).await;
+        close_if_unwatched(&s).await;
+    });
+}
+
 /// `POST /api/share/beat` : signe de vie de l'invité, toutes les 5 s ; il
 /// rend un jeton de Kyber renouvelé et, s'il est sorti, pourquoi.
 pub async fn beat(State(s): State<AppState>, headers: HeaderMap, via: Option<axum::Extension<Via>>, Json(body): Json<GuestBody>) -> Response {
     fresh_images(&s).await;
-    let answer = match s.share.beat(&body.guest, &guest_secret(&headers)) {
+    let mut beat = s.share.beat(&body.guest, &guest_secret(&headers));
+    let mut idle = crate::idle::Say::Nothing;
+    if let Some(Beat::Live { guest, .. }) = &beat {
+        idle = crate::idle::beat(&s, &idle_key(&guest.id), body.idle, crate::idle::Hold::Nothing);
+        if let crate::idle::Say::Ended { minutes } = idle {
+            beat = Some(Beat::Ended { end: share::End::Idle, role: guest.role });
+            idle_guest_leaves(&s, &body.guest, minutes);
+        }
+    }
+    let answer = match beat {
         None => return guest_error(StatusCode::NOT_FOUND, "unknown_guest"),
         Some(Beat::Pending) => return (StatusCode::ACCEPTED, Json(json!({ "pending": true }))).into_response(),
         // `display` en plus du contrat : l'écran du partage peut changer
@@ -1195,11 +1226,12 @@ pub async fn beat(State(s): State<AppState>, headers: HeaderMap, via: Option<axu
                 "image": image_json(&guest),
                 // L'enregistrement de l'hôte (docs/enregistrement.md) : vu de tous.
                 "recording": crate::recording::for_session(&s),
+                "idle": idle.to_json(),
             })
             }
             None => return guest_error(StatusCode::SERVICE_UNAVAILABLE, "unavailable"),
         },
-        Some(Beat::Ended { end, role }) => json!({ "role": role, "token": null, "expires": 0, "end": end }),
+        Some(Beat::Ended { end, role }) => json!({ "role": role, "token": null, "expires": 0, "end": end, "idle": s.idle.ended(&idle_key(&body.guest)).to_json() }),
     };
     ([(header::CACHE_CONTROL, "no-store")], Json(answer)).into_response()
 }
@@ -1710,7 +1742,7 @@ mod tests {
         assert_eq!(v["guests"][0]["role"], "player");
         assert_eq!(texts(s)[0], "Léa joue avec vous");
         let _ = host_guest_role(State(s.clone()), basic("mac", "mot-de-passe-mac"), Path(guest.clone()), role("player_kbm")).await.ok().unwrap();
-        let (_, beat_v) = body(beat(State(s.clone()), guest_headers(&secret), None, Json(GuestBody { guest: guest.clone(), error: None, started: None })).await).await;
+        let (_, beat_v) = body(beat(State(s.clone()), guest_headers(&secret), None, Json(GuestBody { guest: guest.clone(), error: None, started: None, idle: None })).await).await;
         assert_eq!(beat_v["role"], "player_kbm");
         assert_eq!(beat_v["display"]["id"], opened["display"]["id"]);
         assert!(beat_v["end"].is_null());
@@ -1720,18 +1752,18 @@ mod tests {
         let speak = Bytes::from(json!({ "on": true, "device_id": "mac-1" }).to_string());
         let Json(v) = host_speak(State(s.clone()), basic("mac", "mot-de-passe-mac"), speak).await.ok().unwrap();
         assert_eq!(v["guests_speak"], true);
-        let (_, beat_v) = body(beat(State(s.clone()), guest_headers(&secret), None, Json(GuestBody { guest: guest.clone(), error: None, started: None })).await).await;
+        let (_, beat_v) = body(beat(State(s.clone()), guest_headers(&secret), None, Json(GuestBody { guest: guest.clone(), error: None, started: None, idle: None })).await).await;
         let renewed = claims(beat_v["token"].as_str().unwrap());
         assert_eq!((renewed["kn_mic"].as_bool(), renewed["kn_rev"].as_u64()), (Some(true), Some(4)));
         // Un mauvais secret : inconnu.
-        let (status, _) = body(beat(State(s.clone()), guest_headers("faux"), None, Json(GuestBody { guest: guest.clone(), error: None, started: None })).await).await;
+        let (status, _) = body(beat(State(s.clone()), guest_headers("faux"), None, Json(GuestBody { guest: guest.clone(), error: None, started: None, idle: None })).await).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
 
         // L'hôte se déconnecte : le partage s'arrête, l'invité l'apprend.
         assert!(s.activity.end("mac", Some("mac-1"), None));
         assert!(s.activity.live().is_none());
         close_share(s).await;
-        let (_, ended) = body(beat(State(s.clone()), guest_headers(&secret), None, Json(GuestBody { guest, error: None, started: None })).await).await;
+        let (_, ended) = body(beat(State(s.clone()), guest_headers(&secret), None, Json(GuestBody { guest, error: None, started: None, idle: None })).await).await;
         assert_eq!(ended["end"], "stopped");
         assert!(ended["token"].is_null());
         assert_eq!(texts(s)[0], "Partage arrêté");
@@ -1747,7 +1779,7 @@ mod tests {
         let (guest, secret) = (joined["guest"].as_str().unwrap().to_string(), joined["secret"].as_str().unwrap().to_string());
         let set = |r: &'static str| local_guest_role(State(s.clone()), peer(5), admin(s), Path(guest.clone()), Json(serde_json::from_value(json!({ "role": r })).unwrap()));
         let token_role = || async {
-            let (_, b) = body(beat(State(s.clone()), guest_headers(&secret), None, Json(GuestBody { guest: guest.clone(), error: None, started: None })).await).await;
+            let (_, b) = body(beat(State(s.clone()), guest_headers(&secret), None, Json(GuestBody { guest: guest.clone(), error: None, started: None, idle: None })).await).await;
             (b["role"].as_str().unwrap().to_string(), claims(b["token"].as_str().unwrap())["kn_role"].as_str().unwrap().to_string())
         };
         // Le clavier et la souris d'abord, sans les manettes.
@@ -1812,7 +1844,7 @@ mod tests {
         // Révision de la qualité (KYB-37) : « Auto » résolu en 1080p60, une de plus.
         assert_eq!(claims(joined["kyber"]["token"].as_str().unwrap())["kn_qrev"], 1);
         let (guest, secret) = (joined["guest"].as_str().unwrap().to_string(), joined["secret"].as_str().unwrap().to_string());
-        let (_, beat_v) = body(beat(State(s.clone()), guest_headers(&secret), None, Json(GuestBody { guest: guest.clone(), error: None, started: None })).await).await;
+        let (_, beat_v) = body(beat(State(s.clone()), guest_headers(&secret), None, Json(GuestBody { guest: guest.clone(), error: None, started: None, idle: None })).await).await;
         // Kyber absent : la qualité demandée, le reste encore inconnu.
         assert_eq!(beat_v["image"]["quality"], "auto");
         assert!(beat_v["image"]["width"].is_null() && beat_v["image"]["reason"].is_null());
@@ -1825,7 +1857,7 @@ mod tests {
         let quality = |q: &str, secret: &str| quality(State(s.clone()), guest_headers(secret), Json(serde_json::from_value(json!({ "guest": guest, "quality": q })).unwrap()));
         let (status, refused) = body(quality("720p30", &secret).await).await;
         assert_eq!((status, refused["error"].as_str()), (StatusCode::SERVICE_UNAVAILABLE, Some("unavailable")));
-        let (_, beat_v) = body(beat(State(s.clone()), guest_headers(&secret), None, Json(GuestBody { guest: guest.clone(), error: None, started: None })).await).await;
+        let (_, beat_v) = body(beat(State(s.clone()), guest_headers(&secret), None, Json(GuestBody { guest: guest.clone(), error: None, started: None, idle: None })).await).await;
         assert_eq!(claims(beat_v["token"].as_str().unwrap())["kn_quality"], "1080p60");
         // 720p30 essayé puis 1080p60 remis : deux révisions, le jeton
         // l'emporte sur tout ce que Kyber aurait retenu entre-temps.
@@ -1841,7 +1873,7 @@ mod tests {
         // Le même préréglage (rien à relancer chez Kyber) : pris tel quel.
         let (status, image) = body(quality("1080p60", &secret).await).await;
         assert_eq!((status, image["quality"].as_str()), (StatusCode::OK, Some("1080p60")));
-        let (_, beat_v) = body(beat(State(s.clone()), guest_headers(&secret), None, Json(GuestBody { guest: guest.clone(), error: None, started: None })).await).await;
+        let (_, beat_v) = body(beat(State(s.clone()), guest_headers(&secret), None, Json(GuestBody { guest: guest.clone(), error: None, started: None, idle: None })).await).await;
         assert_eq!(claims(beat_v["token"].as_str().unwrap())["kn_quality"], "1080p60");
         assert_eq!(claims(beat_v["token"].as_str().unwrap())["kn_qrev"], 3, "même préréglage : même révision");
         let (status, _) = body(quality("host", "faux").await).await;
@@ -1984,7 +2016,7 @@ mod tests {
         assert!(!s.share.is_open(), "le partage du PC ne survit pas à une session d'appareil");
         assert!(!s.display.sharing() && !s.audio.sharing());
         let secret = joined["secret"].as_str().unwrap();
-        let (_, ended) = body(beat(State(s.clone()), guest_headers(secret), None, Json(GuestBody { guest: joined["guest"].as_str().unwrap().into(), error: None, started: None })).await).await;
+        let (_, ended) = body(beat(State(s.clone()), guest_headers(secret), None, Json(GuestBody { guest: joined["guest"].as_str().unwrap().into(), error: None, started: None, idle: None })).await).await;
         assert_eq!(ended["end"], "stopped");
     }
 
@@ -2021,7 +2053,7 @@ mod tests {
         assert!(s.share.cookie_valid(&value));
         let mut h = guest_headers(joined["secret"].as_str().unwrap());
         h.insert(header::COOKIE, format!("kybernow_guest={value}").parse().unwrap());
-        let res = leave(State(s.clone()), h, None, Json(GuestBody { guest: joined["guest"].as_str().unwrap().into(), error: None, started: None })).await;
+        let res = leave(State(s.clone()), h, None, Json(GuestBody { guest: joined["guest"].as_str().unwrap().into(), error: None, started: None, idle: None })).await;
         assert!(res.headers()[header::SET_COOKIE].to_str().unwrap().contains("Max-Age=0"));
         assert_eq!(res.status(), StatusCode::OK);
         assert!(!s.share.cookie_valid(&value));
@@ -2031,7 +2063,7 @@ mod tests {
         // `beat`) ; le cookie est quand même effacé.
         let mut h = guest_headers(joined["secret"].as_str().unwrap());
         h.insert(header::COOKIE, format!("kybernow_guest={value}").parse().unwrap());
-        let res = leave(State(s.clone()), h, None, Json(GuestBody { guest: joined["guest"].as_str().unwrap().into(), error: None, started: None })).await;
+        let res = leave(State(s.clone()), h, None, Json(GuestBody { guest: joined["guest"].as_str().unwrap().into(), error: None, started: None, idle: None })).await;
         assert!(res.headers()[header::SET_COOKIE].to_str().unwrap().contains("Max-Age=0"));
         let (status, v) = body(res).await;
         assert_eq!((status, v["error"].as_str()), (StatusCode::NOT_FOUND, Some("unknown_guest")));
@@ -2039,7 +2071,7 @@ mod tests {
         let (_, lea) = body(join(State(s.clone()), peer(21), None, HeaderMap::new(), join_body(code, "Léa", "ipad", "ios")).await).await;
         let id = lea["guest"].as_str().unwrap().to_string();
         let _ = local_guest_remove(State(s.clone()), peer(5), admin(s), Path(id.clone())).await.ok().unwrap();
-        let res = leave(State(s.clone()), guest_headers(lea["secret"].as_str().unwrap()), None, Json(GuestBody { guest: id, error: None, started: None })).await;
+        let res = leave(State(s.clone()), guest_headers(lea["secret"].as_str().unwrap()), None, Json(GuestBody { guest: id, error: None, started: None, idle: None })).await;
         assert_eq!(res.status(), StatusCode::OK);
     }
 
@@ -2135,7 +2167,7 @@ mod tests {
         assert_eq!(view["guests"][0]["role"], "spectator");
         assert!(texts(s).iter().any(|t| t == "Léa demande à rejoindre (hors de chez vous)"));
         // Pas encore de jeton, pas de Kyber.
-        let (status, b) = body(beat(State(s.clone()), guest_headers(&secret), relay_via("c1"), Json(GuestBody { guest: id.clone(), error: None, started: None })).await).await;
+        let (status, b) = body(beat(State(s.clone()), guest_headers(&secret), relay_via("c1"), Json(GuestBody { guest: id.clone(), error: None, started: None, idle: None })).await).await;
         assert_eq!((status, b["pending"].clone()), (StatusCode::ACCEPTED, json!(true)));
         assert!(!s.relay.authorized("c1"));
         // L'attente tenue rend 202, puis l'accord la réveille aussitôt.
@@ -2169,7 +2201,7 @@ mod tests {
         assert!(other.get("kyber").is_none());
         assert!(!s.relay.authorized("c9"));
         assert_eq!(s.share.guest_count(), 1);
-        let (status, _) = body(beat(State(s.clone()), guest_headers(&secret), relay_via("c1"), Json(GuestBody { guest: id.clone(), error: None, started: None })).await).await;
+        let (status, _) = body(beat(State(s.clone()), guest_headers(&secret), relay_via("c1"), Json(GuestBody { guest: id.clone(), error: None, started: None, idle: None })).await).await;
         assert_eq!(status, StatusCode::OK, "le secret de Léa vaut toujours");
         let _ = s.share.leave(other["guest"].as_str().unwrap(), other["secret"].as_str().unwrap());
         // Le même navigateur qui revient par le relais (son cookie `__Host-`,
@@ -2185,7 +2217,7 @@ mod tests {
         assert_eq!((status, back["guest"].as_str()), (StatusCode::OK, Some(id.as_str())));
         let again = back;
         // Il part : plus de Kyber par le relais.
-        let res = leave(State(s.clone()), guest_headers(again["secret"].as_str().unwrap()), relay_via("c2"), Json(GuestBody { guest: id.clone(), error: None, started: None })).await;
+        let res = leave(State(s.clone()), guest_headers(again["secret"].as_str().unwrap()), relay_via("c2"), Json(GuestBody { guest: id.clone(), error: None, started: None, idle: None })).await;
         assert_eq!(res.status(), StatusCode::OK);
         assert!(!s.relay.authorized("c1") && !s.relay.authorized("c2"));
     }
@@ -2324,7 +2356,7 @@ mod tests {
         assert_eq!(moved["display"]["id"], other);
         assert_eq!(claims(moved["token"].as_str().unwrap())["kn_display"], other);
         let (max_id, max_secret) = (max["guest"].as_str().unwrap().to_string(), max["secret"].as_str().unwrap().to_string());
-        let (_, b) = body(beat(State(s.clone()), guest_headers(&max_secret), None, Json(GuestBody { guest: max_id.clone(), error: None, started: None })).await).await;
+        let (_, b) = body(beat(State(s.clone()), guest_headers(&max_secret), None, Json(GuestBody { guest: max_id.clone(), error: None, started: None, idle: None })).await).await;
         assert_eq!(b["display"]["id"], other);
         // Un écran inconnu, puis trop vite : refusés.
         let (status, v) = body(watch_display(State(s.clone()), guest_headers(&max_secret), Json(WatchDisplayBody { guest: max_id.clone(), display: 42 })).await).await;
@@ -2332,9 +2364,9 @@ mod tests {
         let (status, _) = body(watch_display(State(s.clone()), guest_headers(&max_secret), Json(WatchDisplayBody { guest: max_id.clone(), display: other })).await).await;
         assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
         // Léa part : le partage reste pour Max ; Max part : il se ferme.
-        let _ = leave(State(s.clone()), guest_headers(&lea_secret), None, Json(GuestBody { guest: lea_id, error: None, started: None })).await;
+        let _ = leave(State(s.clone()), guest_headers(&lea_secret), None, Json(GuestBody { guest: lea_id, error: None, started: None, idle: None })).await;
         assert!(s.share.is_open());
-        let _ = leave(State(s.clone()), guest_headers(&max_secret), None, Json(GuestBody { guest: max_id, error: None, started: None })).await;
+        let _ = leave(State(s.clone()), guest_headers(&max_secret), None, Json(GuestBody { guest: max_id, error: None, started: None, idle: None })).await;
         assert!(!s.share.is_open());
         assert!(!s.share.local_open());
         assert!(!texts(s).iter().any(|t| t == "Partage arrêté"));
@@ -2366,7 +2398,7 @@ mod tests {
         assert!(opened["watch"].is_null());
         assert_eq!(opened["guests"][0]["name"], "Léa Martin");
         // Léa part : un partage ordinaire reste ouvert.
-        let _ = leave(State(s.clone()), guest_headers(&secret), None, Json(GuestBody { guest: id, error: None, started: None })).await;
+        let _ = leave(State(s.clone()), guest_headers(&secret), None, Json(GuestBody { guest: id, error: None, started: None, idle: None })).await;
         assert!(s.share.is_open());
     }
 

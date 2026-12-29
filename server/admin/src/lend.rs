@@ -602,6 +602,8 @@ pub enum Reason {
     SlotStart,
     /// L'ami a rendu l'ordinateur.
     Left,
+    /// Rendu faute d'activité (docs/sessions-inactives.md).
+    Idle,
     /// Arrêté autrement (prêt coupé, ami parti 15 min, agent perdu, redémarrage).
     Stopped,
 }
@@ -657,6 +659,8 @@ pub struct Who {
     /// HDR voulu pour l'écran de l'ami (docs/hdr.md) : les valeurs de son
     /// écran, ou `None` en SDR.
     pub hdr: crate::display::HdrWish,
+    /// L'app permise qu'il a choisie avant d'arriver (docs/titres.md).
+    pub title: Option<String>,
 }
 
 impl Who {
@@ -678,6 +682,7 @@ impl Who {
             code: None,
             screen,
             hdr: None,
+            title: None,
         }
     }
 
@@ -1117,6 +1122,13 @@ impl Lending {
     }
 
     /// Le mode console est en place : le prêt commence.
+    /// L'app choisie d'avance vient d'être ouverte : une seule fois par prêt.
+    pub fn chosen_opened(&self, app: &str) {
+        if let Some(l) = self.state.lock().unwrap().loan.as_mut().filter(|l| l.who.title.as_deref() == Some(app)) {
+            l.who.title = None;
+        }
+    }
+
     pub fn console_ready(&self, id: Option<&str>) -> Option<Loan> {
         let mut s = self.state.lock().unwrap();
         let loan = s.loan.as_mut().filter(|l| id.is_none_or(|i| l.id == i))?;
@@ -1310,6 +1322,9 @@ impl Lending {
                     "via": if r.who.via_relay { "relay" } else { "lan" },
                     "since": r.since,
                     "steam": r.steam,
+                    // La fin d'un créneau, ou la durée qui partira de l'accord (icône : « Jusqu'à 18 h »).
+                    "until": r.until,
+                    "duration": r.duration,
                     "slot": r.auto_at.is_some(),
                 })
             })

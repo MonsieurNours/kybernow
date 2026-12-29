@@ -16,7 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -43,12 +46,13 @@ import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
 @Composable
 fun TvPressable(onClick: () -> Unit, modifier: Modifier = Modifier, grow: Float = 1f, label: String? = null, enabled: Boolean = true, onLong: (() -> Unit)? = null, selected: Boolean? = null, onFocus: ((Boolean) -> Unit)? = null, content: @Composable (Boolean) -> Unit) {
     val i = remember { MutableInteractionSource() }
-    val focused by i.collectIsFocusedAsState()
+    // Pas la source d'interactions : un focus demandé dès la première image lui échappe.
+    var focused by remember { mutableStateOf(false) }
     val still = LocalReduced.current || LocalFrozen.current != null
     val s by animateFloatAsState(if (focused) grow else 1f, if (still) snap() else tween(320, easing = KnTokens.Curves.out), label = "foyer")
     if (onFocus != null) androidx.compose.runtime.LaunchedEffect(focused) { onFocus(focused) }
     Box(
-        modifier.graphicsLayer { scaleX = s; scaleY = s }
+        modifier.graphicsLayer { scaleX = s; scaleY = s }.onFocusChanged { focused = it.isFocused }
             .combinedClickable(i, null, enabled, role = Role.Button, onLongClick = onLong, onClick = onClick)
             .semantics { if (label != null) contentDescription = label; if (selected != null) this.selected = selected },
         propagateMinConstraints = true,

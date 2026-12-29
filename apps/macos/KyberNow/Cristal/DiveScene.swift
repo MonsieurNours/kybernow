@@ -1,0 +1,107 @@
+// Le bloc de cristal dans la fenêtre d'une session (docs/plongee.md) : à la
+// même place que sur l'accueil, son trait avance avec les étapes, puis il
+// s'ouvre et l'on entre dans l'image. Une fois dedans, la surface sort de la
+// composition : la vidéo va directement à l'écran.
+
+import AppKit
+import KyberKit
+
+final class DiveScene: NSView {
+    let block: CrystalBlock
+    private let surface: CrystalBlockView
+    /// Où se tient le bloc : comme sur l'accueil, ou en face d'un message.
+    private(set) var kind: HomeLayout.Kind = .alone
+    /// La zone où la session montre la vidéo, en points, origine en haut.
+    var stage: () -> CGRect? = { nil }
+    /// La vidéo a pris toute la place : plus rien à composer ici.
+    var onGone: (() -> Void)?
+    private var closed: (() -> Void)?
+    private var scene = BlockScene()
+
+    override init(frame: NSRect) {
+        block = CrystalBlock(place: HomeLayout(size: HomeLayout.reference, kind: .alone).block)
+        surface = CrystalBlockView(block)
+        super.init(frame: frame)
+        surface.frame = bounds
+        surface.autoresizingMask = [.width, .height]
+        addSubview(surface)
+        block.onPhase = { [weak self] phase in MainActor.assumeIsolated { self?.phaseChanged(phase) } }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+    /// Décor : ne capte jamais la souris.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func layout() {
+        super.layout()
+        place()
+    }
+
+    private var home: HomeLayout { HomeLayout(size: bounds.size, kind: kind) }
+
+    private func place() {
+        guard bounds.width > 0 else { return }
+        block.setPlace(home.block)
+    }
+
+    /// L'ordinateur tel que l'accueil le montrait.
+    func prepare(_ s: BlockScene, kind: HomeLayout.Kind) {
+        scene = s
+        self.kind = kind
+        block.setLook(s.stele ? .stele : .block, s.tint.block)
+        block.setDark(s.dark)
+        block.setAlive(true)
+        block.setPicture(s.picture)
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "demoCalm") { block.setReduced(true) }
+        #endif
+        place()
+    }
+
+    /// L'image est là, sous le bloc : on y entre. `first` : la première image,
+    /// pour un ordinateur dont on n'en gardait aucune.
+    func open(first: () -> CGImage?) {
+        if scene.picture == nil, let image = first() { block.setPicture(image) }
+        block.setStage(stage())
+        block.open()
+        block.videoReady()
+    }
+
+    /// Fin de session : l'image se referme dans le bloc, à sa place de l'accueil.
+    func close(last: CGImage?, completion: @escaping () -> Void) {
+        closed = completion
+        if let last { block.setPicture(last) }
+        block.setStage(stage())
+        kind = kind == .journey ? .alone : kind
+        block.close(to: home.block)
+    }
+
+    /// La connexion n'aboutit pas : le trait s'éteint, le bloc fait place au message.
+    func trouble() {
+        kind = .journey
+        block.setLife(BlockScene.fadedLife)
+        block.close(to: home.block)
+        block.move(to: home.block, ms: 520)
+    }
+
+    /// On réessaie, ou l'on repart : le bloc reprend sa place.
+    func resume(_ k: HomeLayout.Kind) {
+        kind = k
+        block.setAlive(true)
+        block.move(to: home.block, ms: 520)
+    }
+
+    private func phaseChanged(_ phase: CrystalBlock.Phase) {
+        switch phase {
+        case .gone: onGone?()
+        case .rest:
+            // Les moitiés sont jointes et le trait éteint : la même image que l'accueil, qui prend la suite.
+            closed?()
+            closed = nil
+        default: break
+        }
+    }
+}

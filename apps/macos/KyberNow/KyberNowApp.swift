@@ -8,6 +8,8 @@ import SwiftUI
 enum Route: Equatable {
     case home
     case settings(UUID)
+    /// Réglages de l'app.
+    case app
     /// Réglages d'une console PlayStation.
     case console(UUID)
 }
@@ -33,12 +35,32 @@ final class AppModel: ObservableObject {
     /// Ordinateur mis en avant sur l'accueil (le plus récent par défaut).
     @Published var selectedID: UUID?
     /// Rubrique ouverte dans les réglages d'un ordinateur.
-    @Published var section: ComputerSection = .picture
+    @Published var section: RgSection = .image
     /// Rubrique ouverte dans les réglages d'une console.
     @Published var consoleSection: ConsoleSection = .picture
     /// Les sessions, une fenêtre chacune (plusieurs ordinateurs à la fois, Sessions.swift).
     let sessions = SessionManager()
     @Published var toast: String?
+    /// Le dernier avis : il garde ses mots pendant qu'il se referme.
+    private(set) var lastToast = ""
+    /// Ce que montre la fenêtre de l'accueil (HomeView.swift).
+    @Published var homePage: HomePage = .home
+    /// Jeux et apps des ordinateurs (Titles.swift).
+    let titles = TitleStore()
+    /// Clair, sombre ou comme le système (Réglages de l'app › Général).
+    /// Le thème de l'app (Réglages, Apparence). Sombre d'office tant que les
+    /// réglages et l'ajout d'un ordinateur n'ont pas leur dessin clair.
+    @Published var appearance: KNAppearance = .dark {
+        didSet { if appearance != oldValue { defaults.set(appearance.rawValue, forKey: Self.appearanceKey) } }
+    }
+    private static let appearanceKey = "appearance"
+    #if DEBUG
+    /// Les listes de la vitrine : leurs comptes n'existent pas.
+    var demoLists: [UUID: String] = [:]
+    var demoHomeList: String?
+    /// Le menu ouvert d'emblée : `account` ou `add`.
+    var demoMenu: String?
+    #endif
     /// Feuille « Ajouter un ordinateur », avec le lien kybernow:// qui l'a ouverte.
     @Published var adding = false
     var pendingLink: Candidate?
@@ -68,7 +90,7 @@ final class AppModel: ObservableObject {
     /// Ordinateurs de démonstration (`-demo YES`, en Debug) : voir `HostStore.loadDemo`.
     static let demo: Bool = {
         #if DEBUG
-        UserDefaults.standard.bool(forKey: "demo")
+        UserDefaults.standard.bool(forKey: "demo") || Vitrine.on
         #else
         false
         #endif
@@ -78,14 +100,19 @@ final class AppModel: ObservableObject {
         // Le cœur Rust : son journal dans le journal unifié, la langue de l'app.
         Core.install()
         // La clé de cet appareil (relais privé), avant tout relais ou tunnel.
+        #if DEBUG
+        if !Vitrine.on { DeviceKey.install() }
+        #else
         DeviceKey.install()
+        #endif
         store = HostStore(demo: Self.demo)
         accounts = AccountStore(hosts: store)
         borrowed = BorrowedStore(demo: Self.demo)
         playstation = PlayStationStore(demo: Self.demo)
         autoTest = AutoTestModel(store: store)
-        defaults = Self.demo ? (UserDefaults(suiteName: "fr.leslignesclaires.kybernow.demo") ?? .standard) : .standard
+        defaults = Self.demo ? (UserDefaults(suiteName: AppSpace.demoSuite) ?? .standard) : .standard
         welcome = WelcomeStore(accounts: accounts, defaults: defaults, demo: Self.demo)
+        appearance = defaults.string(forKey: Self.appearanceKey).flatMap(KNAppearance.init(rawValue:)) ?? .dark
         // Les consoles passent hors de chez soi par une Station qui les voit (docs/relais.md).
         playstation.attach(hosts: store)
         // L'écran du test du profil Auto : celui de la fenêtre de l'accueil, comme « Comme cet écran ».
@@ -108,6 +135,8 @@ final class AppModel: ObservableObject {
             .store(in: &watchers)
         #if DEBUG
         if Self.demo {
+            // La vitrine pose ses propres données (Cristal/Vitrine.swift).
+            if Vitrine.on { return }
             // Rien vers iCloud : les ordinateurs de démonstration restent sur ce Mac.
             store.loadDemo()
             applyDemoArguments()
@@ -150,9 +179,15 @@ final class AppModel: ObservableObject {
     }
 
     /// Réglages d'un ordinateur, à la rubrique ouverte la dernière fois.
-    func openSettings(_ host: Host, section: ComputerSection? = nil) {
-        if let section { self.section = section }
+    func openSettings(_ host: Host, section: RgSection? = nil) {
+        self.section = section ?? .image
         route = .settings(host.id)
+    }
+
+    /// Réglages de l'app (⌘,) : dans la fenêtre de l'accueil.
+    func openAppSettings() {
+        route = .app
+        showWindow()
     }
 
     /// Réglages d'une console PlayStation.
@@ -292,6 +327,7 @@ final class AppModel: ObservableObject {
     /// prend la place de l'accueil (plein écran, ou tous les écrans), les
     /// suivantes s'ouvrent dans une fenêtre par-dessus (« Cet écran »).
     func connect(_ host: Host) {
+        homePage = .home
         // Le droit « Regarder » seul : « Se connecter » n'est pas proposé, on regarde.
         if store.watchOnly(host) {
             watch(host)
@@ -349,11 +385,28 @@ final class AppModel: ObservableObject {
         let session = SessionController(host: host, store: store, opening: opening) { [weak self] in self?.sessionFinished($0) }
         session.onWindowClosed = { [weak self] in self?.sessionWindowClosed($0) }
         session.onEnded = { [weak self] in self?.sessionEnded($0) }
+        // L'accueil attend derrière, sur « Session terminée » (Cristal/HomePages.swift).
+        session.onEnding = { [weak self] s in
+            guard let self, self.sessions.all.allSatisfy({ $0 === s }) else { return }
+            self.selectedID = host.id
+            // Des réglages ouverts dans l'accueil le restent : « Session terminée » attend derrière.
+            self.homePage = .ended(SessionEnd(host: host.id, name: s.host.name))
+        }
+        session.onStopped = { [weak self] host, reason in
+            guard case var .ended(end)? = self?.homePage, end.host == host.id else { return }
+            end.reason = reason
+            self?.homePage = .ended(end)
+        }
         // La console confirme la remise en état après la fin de la session.
         session.onReport = { [weak self] host, closing in
             let elide = French.elides(host.name)
             if closing.displayRestored == true, closing.audioRestored == true, closing.error == nil {
-                self?.show(String(localized: "\(host.name) a retrouvé ses écrans et son son"))
+                if case var .ended(end)? = self?.homePage, end.host == host.id {
+                    end.restored = true
+                    self?.homePage = .ended(end)
+                } else {
+                    self?.show(String(localized: "\(host.name) a retrouvé ses écrans et son son"))
+                }
             } else if closing.displayRestored == false {
                 self?.show(elide
                     ? String(localized: "Les écrans d'\(host.name) ne répondent pas encore : ils reviendront au prochain démarrage de KyberNow Station")
@@ -432,12 +485,17 @@ final class AppModel: ObservableObject {
     }
 
     @Published var toastWarning = false
+    private var toastCount = 0
 
     func show(_ text: String, warning: Bool = false) {
         toastWarning = warning
-        withAnimation { toast = text }
+        lastToast = text
+        toast = text
+        toastCount += 1
+        let count = toastCount
         DispatchQueue.main.asyncAfter(deadline: .now() + (warning ? 8 : 4)) { [weak self] in
-            withAnimation { self?.toast = nil }
+            // Un avis plus récent garde sa durée entière.
+            if let self, self.toastCount == count { self.toast = nil }
         }
     }
 
@@ -490,7 +548,9 @@ final class AppModel: ObservableObject {
         if let lent = args.string(forKey: "demoLent"), let tour = ordered.first {
             store.setDemoLend(LendDemo.lentView(notice: lent == "notice"), for: tour.id)
         }
-        if let raw = args.string(forKey: "section"), let s = ComputerSection(rawValue: raw) { section = s }
+        store.joinTrialStation()
+        if let id = store.trialHost { selectedID = id }
+        if let raw = args.string(forKey: "section"), let s = RgSection(rawValue: raw) { section = s }
         if args.string(forKey: "screen") == "settings", let id = selectedID ?? ordered.first?.id { route = .settings(id) }
         if let v = args.string(forKey: "demoUpdate") { UpdateChannels.shared.available = v }
         // Consoles PlayStation : `-demoPlayStation YES` (comptes et consoles de démonstration),
@@ -645,7 +705,8 @@ struct KyberNowApp: App {
     @ViewBuilder private var route: some View {
         switch app.route {
         case .home: HomeView()
-        case let .settings(id): SettingsView(hostID: id)
+        case let .settings(id): ComputerSettings(hostID: id)
+        case .app: AppSettings()
         case let .console(id): ConsoleSettingsView(consoleID: id)
         }
     }
@@ -659,6 +720,10 @@ struct KyberNowApp: App {
     private let updater = SPUStandardUpdaterController(startingUpdater: !AppModel.demo && !AppSpace.isTrial, updaterDelegate: UpdateChannels.shared, userDriverDelegate: nil)
 
     init() {
+        // Arrêtée en pleine session, l'accueil caché : macOS retenait « aucune
+        // fenêtre » et l'app se relançait sans rien montrer. La place de la
+        // fenêtre est gardée à part.
+        UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true])
         Theme.registerFonts()
         AppModel.shared.checkForUpdates = { [updater] in updater.checkForUpdates(nil) }
         // Décodeurs sondés (PyroWave compris : une image de test décodée par le GPU)
@@ -672,8 +737,8 @@ struct KyberNowApp: App {
         WindowGroup("KyberNow Link") {
             Group {
                 #if DEBUG
-                if ProcessInfo.processInfo.environment["KN_STATS_PREVIEW"] != nil {
-                    StatsPanelPreview()
+                if Vitrine.on {
+                    Color.clear
                 } else {
                     route
                 }
@@ -692,14 +757,20 @@ struct KyberNowApp: App {
             .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
             .onAppear {
                 #if DEBUG
+                TrialRemote.start(app)
                 app.demoWindow()
                 #endif
             }
         }
         .windowStyle(.hiddenTitleBar)
+        .defaultSize(HomeLayout.reference)
         .commands {
             CommandGroup(after: .appInfo) {
                 Button("Rechercher des mises à jour…") { updater.checkForUpdates(nil) }
+            }
+            // Réglages de l'app (⌘,) ; ceux de connexion vont par ordinateur.
+            CommandGroup(replacing: .appSettings) {
+                Button(rg("app.titre") + "…") { app.openAppSettings() }.keyboardShortcut(",")
             }
             // Une seule fenêtre d'accueil : « Ouvrir KyberNow Link » (barre des menus) la montre.
             CommandGroup(replacing: .newItem) {}
@@ -778,15 +849,16 @@ struct KyberNowApp: App {
                 }
                     .keyboardShortcut("c", modifiers: [.control, .option, .command])
                     .disabled(target?.cameraOffered != true)
-                // Plusieurs ordinateurs : la fenêtre de l'ordinateur suivant, dans l'ordre d'ouverture.
-                Button("Ordinateur suivant") { app.sessions.showNext() }
+                Button(Ecran.session("shortcuts.openOrCloseTheBar")) { app.sessions.commandTarget?.toggleBar() }
+                    .keyboardShortcut("b", modifiers: [.control, .option, .command])
+                    .disabled(target?.isLive != true || app.playstation.keySession != nil)
+                // Un seul ordinateur ouvert ou plusieurs : le panneau dit où aller.
+                Button(Ecran.session("shortcuts.displaysAndOtherComputers")) { app.sessions.commandTarget?.toggleComputerPanel() }
                     .keyboardShortcut("o", modifiers: [.control, .option, .command])
-                    .disabled(app.sessions.count < 2)
+                    .disabled(target?.isLive != true || target?.isVisitor == true || app.playstation.keySession != nil)
+                // Plusieurs ordinateurs : la fenêtre de l'ordinateur suivant, dans l'ordre d'ouverture.
+                Button("Ordinateur suivant") { app.sessions.showNext() }.disabled(app.sessions.count < 2)
             }
-        }
-        // Réglages de l'app (⌘,) ; ceux de connexion vont par ordinateur.
-        Settings {
-            AppSettingsView(cloud: app.cloud, accounts: app.accounts)
         }
     }
 }

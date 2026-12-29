@@ -47,6 +47,10 @@ jobs:
       - name: cargo test --workspace
         working-directory: server/relay
         run: cargo test --locked --workspace
+      # La vitrine et le relais d'atelier ne partent jamais dans l'image : ils doivent au moins se construire.
+      - name: Vitrine des pages
+        working-directory: server/relay
+        run: cargo test --locked --features vitrine ecrire_la_vitrine
 
   banc:
     name: Banc de mesure (compilation)

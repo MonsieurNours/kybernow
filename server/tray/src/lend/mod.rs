@@ -14,7 +14,6 @@
 //! d'Admin, l'enchaînement des phases, les textes, le cache et le tri des
 //! touches des crochets.
 
-pub mod host;
 pub mod store;
 
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
@@ -149,6 +148,8 @@ pub struct View {
     pub end: Option<String>,
     /// « Son compte Steam » : Steam passe sur le compte de l'ami.
     pub steam_friend: bool,
+    /// L'app que l'ami a choisie avant d'arriver (docs/titres.md).
+    pub open: Option<String>,
     /// `None` tant que l'écran virtuel n'est pas là.
     pub display: Option<Display>,
     pub apps: Vec<App>,
@@ -210,6 +211,7 @@ impl View {
             connected: v["connected"] == true,
             end: v["end"].as_str().filter(|s| !s.is_empty()).map(str::to_owned),
             steam_friend: v["steam"] == "friend",
+            open: v["open"].as_str().map(str::to_string),
             display,
             apps,
             last,
@@ -473,6 +475,7 @@ pub fn end_text(lang: Lang, reason: &str, host: &str) -> String {
         "taken_back" => "lend.end.takenBack",
         "time_up" => "lend.end.timeUp",
         "slot_end" => "lend.end.slotEnd",
+        "idle" => "lend.end.idle",
         _ => "lend.end.stopped",
     };
     tr(lang, key, &[("host", &host)])

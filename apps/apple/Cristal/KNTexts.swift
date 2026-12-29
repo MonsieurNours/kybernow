@@ -14,11 +14,28 @@ enum Ecran {
     static func link(_ key: String, _ values: [String: String] = [:]) -> String { text("link", key, values) }
     static func session(_ key: String, _ values: [String: String] = [:]) -> String { text("session", key, values) }
     static func settings(_ key: String, _ values: [String: String] = [:]) -> String { text("settings", key, values) }
+    /// Une clé donnée par le cœur : « domaine:chemin ».
+    static func named(_ key: String, _ values: [String: String] = [:]) -> String {
+        let parts = key.split(separator: ":", maxSplits: 1).map(String.init)
+        return parts.count == 2 ? text(parts[0], parts[1], values) : key
+    }
     static func games(_ key: String, _ values: [String: String] = [:]) -> String { text("games", key, values) }
     static func system(_ key: String, _ values: [String: String] = [:]) -> String { text("system", key, values) }
 
+    /// La virgule des nombres écrits à la main dans une session.
+    static var comma: String { LanguageChoice.effective == "fr" ? "," : "." }
+
     private static let lock = NSLock()
     nonisolated(unsafe) private static var catalogs: [String: [String: String]] = [:]
+
+    /// Un texte qui peut manquer (les mots de recherche, une liste de valeurs).
+    static func known(_ domain: String, _ key: String) -> String? {
+        let name = "\(domain).\(LanguageChoice.effective == "fr" ? "fr" : "en")"
+        return lock.withLock {
+            if catalogs[name] == nil { catalogs[name] = load(name) }
+            return catalogs[name]?[key]
+        }
+    }
 
     private static func text(_ domain: String, _ key: String, _ values: [String: String]) -> String {
         let lang = LanguageChoice.effective == "fr" ? "fr" : "en"

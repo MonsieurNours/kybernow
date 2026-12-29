@@ -9,7 +9,7 @@ The public relay, `share.kybernow.app`, is open to every Station. You can also i
 | File | Contents |
 |---|---|
 | `src/` | The relay server (`kybernow-relay`): QUIC and TCP connections, Stations and clients, codes, web pages (`pages.rs`, `assets.rs`), accounts (`accounts/`), browser proxy, metrics |
-| `assets/` | What the pages embed: stylesheet (`share.css`, written by hand, with the brand tokens `kybernow.css`), Archivo and Martian Mono fonts reduced to Latin, icons, the KyberNow Share logo and favicon |
+| `assets/` | What the pages embed: stylesheet (`relais.css`, written by hand), Archivo and Martian Mono fonts reduced to Latin, and the copies of the 0.90 brand (`brand/v3`): tokens, pictograms, block, logo and page texts (`textes/`) |
 | `tunnel/` | The tunnel crate (`kybernow-tunnel`), shared with Admin and the apps' core |
 | `Dockerfile` | The image: built with Rust 1.89, then the binary alone on distroless, without root |
 | `docker-compose.yml` | The relay, lego, which obtains and renews the certificate (or copies the one you already have), and updater, the nightly update |
@@ -198,9 +198,9 @@ The limits (`[limits]` in `relay.toml`) follow [docs/relais.en.md](../../docs/re
 
 KyberNow accounts ([docs/comptes.en.md](../../docs/comptes.en.md), batch 1): sign-up (with the “terms and privacy” box), address verification (link valid for 24 h or six-digit code), sign-in, two-factor authentication (authenticator app, recovery codes, “Don't ask again on this device for 30 days”), passkeys, forgotten password, and the account page (`/compte`: address, security, passkeys, open sessions, data export, account deletion). **Off by default**: without them, `/compte` says this relay has no accounts and still works, through Admin; an app's “Another relay…” comes back from it with “This relay has no KyberNow accounts.”.
 
-Once signed in, the **account space** ([docs/comptes.en.md](../../docs/comptes.en.md), “The account space”): a side menu (Computers, People, Families and teams, Account and security), a welcome tour (`/compte/bienvenue`) and script-free panels; `KN_PAGES_DIR=<folder> cargo test ecrire_les_pages -- --ignored` writes every page to look at without a relay.
+Once signed in, the **account space** ([docs/comptes.en.md](../../docs/comptes.en.md), “The account space”): your computers, a menu (Computers, People, Families and teams, Account), a welcome tour (`/compte/bienvenue`) and script-free panels; `KN_PAGES_DIR=<folder> cargo test ecrire_les_pages -- --ignored` writes every page to look at without a relay.
 
-The pages are the relay's (`https://<name>/compte/connexion`, `/compte/inscription`, `/compte/verifier`, `/compte/proteger`, `/compte/code`, `/compte/oubli`, `/compte/nouveau-mot-de-passe`, `/compte`, `/compte/supprimer`), and the space's console (`/compte/ordinateurs`, `/compte/ordinateur/…`, `/compte/personnes`, `/compte/familles`, `/compte/organisation/…`, `/compte/invitations`, `/compte/lien/…`, `/compte/ouvrir-admin`), in French and English; they are the only ones taking POST (forms of 16 KiB at most, read within 10 s), along with the devices API (`/v1/devices/…`, `/v1/access`, `/v1/settings`, in JSON). They have at most two scripts, served by the relay and allowed on these pages only (`script-src 'self'`): `/assets/passkey.js`, which calls WebAuthn and sends the answer through the page's form, and `/assets/tz.js`, which gives end dates the browser's time zone. Without them, the passkey buttons don't show, end dates follow UTC, and everything else works.
+The pages are the relay's (`https://<name>/compte/connexion`, `/compte/inscription`, `/compte/verifier`, `/compte/proteger`, `/compte/code`, `/compte/oubli`, `/compte/nouveau-mot-de-passe`, `/compte`, `/compte/supprimer`), and the space's console (`/compte/ordinateurs`, `/compte/ordinateur/…`, `/compte/personnes`, `/compte/familles`, `/compte/organisation/…`, `/compte/invitations`, `/compte/lien/…`, `/compte/ouvrir-admin`), in French and English; they are the only ones taking POST (forms of 16 KiB at most, read within 10 s), along with the devices API (`/v1/devices/…`, `/v1/access`, `/v1/settings`, in JSON). Their scripts come from the relay (`script-src 'self'`): `/assets/passkey.js`, which calls WebAuthn and sends the answer through the page's form, `/assets/tz.js`, which gives end dates the browser's time zone, and `/assets/compte.js`, which copies a link or a token shown only once. Without them, the passkey buttons don't show, end dates follow UTC, and everything else works.
 
 With accounts, the relay also serves `/conditions` and `/confidentialite`: the service's terms of use and privacy policy ([docs/juridique](../../docs/juridique/README.en.md)), **drafts** marked as such, copied into `assets/legal/` (a test checks the copies follow `docs/juridique`). These are the public relay's texts: a relay run by someone else must replace them with its own. Without accounts, `/confidentialite` stays the `/privacy` page.
 
@@ -243,13 +243,15 @@ On the first sign-in, the address the provider gives (verified, and from an acce
 
 ### Managing the relay's accounts
 
-The page `https://relais.exemple.org/gestion`, “Accounts” tab (with approved devices, next to the “Devices” tab): each account with its name, address, “SSO” or not and its last sign-in. **Suspend** closes its sessions (browsers and apps) and refuses its sign-ins, without erasing anything; **Turn back on** reopens it; **Delete…** asks for confirmation, then erases the account like the person's own “Delete account”. Entry with the password in `config/gestion` or with an account from `RELAY_MANAGERS` (which can't suspend itself). On the command line:
+The page `https://relais.exemple.org/gestion`, “Accounts”: each account with its name, address, way of signing in, teams and last sign-in. The other pages show the computers connected, the teams, SSO (“Test sign-in”) and the relay's version. **Suspend** closes its sessions (browsers and apps) and refuses its sign-ins, without erasing anything; **Turn back on** reopens it; **Delete the account** asks for confirmation, then erases the account like the person's own “Delete account”. **Remove the code app** (the “code” icon, on accounts that have one) asks for confirmation, then removes it along with its recovery codes; the person gets an email, and the account's log keeps a line. First check, other than by email, that the person really asked for it. Entry with the password in `config/gestion` or with an account from `RELAY_MANAGERS` (which can't change its own account here). On the command line:
 
 ```sh
-docker compose exec relay kybernow-relay comptes liste
+docker compose exec relay kybernow-relay comptes liste     # the leading number is the one in the log (compte=…)
 docker compose exec relay kybernow-relay comptes suspendre ana@exemple.org     # then: reprendre ana@exemple.org
 docker compose exec relay kybernow-relay comptes supprimer ana@exemple.org --oui
 ```
+
+These commands work on the database, next to the running relay: a connected computer only learns that its account was deleted at its next connection to the relay. Until then, the relay gives no more access with that account, but the computer still thinks it is linked. From the “Accounts” page, it is told right away. To avoid waiting: `docker compose restart relay`.
 
 ## Approved devices (private relay)
 
@@ -263,7 +265,7 @@ docker compose up -d relay
 ```
 
 - **The device code**: on its first connection, each app and each Station gives an eight-character code (“KQ7M-4XPA”) derived from its key; the app shows it (“{relay} is waiting for its manager's approval for this device. Device code: …”), and so does Admin (“Relay unreachable (waiting for the manager's approval, code …)”). Compare it before accepting.
-- **The `/gestion` page** (`https://relais.exemple.org/gestion`): pending requests, accepted and refused devices, with “Accept”, “Refuse”, “Remove” (a forgotten device will ask again). Entry with the password in `config/gestion` (10 attempts per quarter of an hour), or, with accounts, with an account from `RELAY_MANAGERS` signed in in that browser.
+- **The `/gestion` page** (`https://relais.exemple.org/gestion`): pending requests on the home page, then under “Devices” the computers, the apps and the refused devices, with “Accept”, “Refuse”, “Remove” (a forgotten device will ask again). Entry with the password in `config/gestion` (10 attempts per quarter of an hour), or, with accounts, with an account from `RELAY_MANAGERS` signed in in that browser.
 - **On the command line**: `docker compose exec relay kybernow-relay appareils liste`, then `… accepter KQ7M-4XPA`, `… refuser …`, `… retirer …`. The relay's log records each new request with the command to type.
 - An app older than 0.11.11, without a device key, is refused: update it. Decisions are in `data/appareils.db`: back it up with the rest of `data/`.
 
@@ -275,15 +277,31 @@ docker compose up -d relay
 - **Health**: `docker compose ps` shows the health check's state (`kybernow-relay --healthcheck`).
 - **Pages**: `https://<name>/` (code entry; `https://<name>:<port>/` other than 443), `/j/<code>`, `/privacy`, `/assets/…`, `/v1/health`, `/journal/<id>` and `/v1/journal…` (logs dropped by TVs and Link OS, encrypted on the device, kept in memory for one hour at most: [docs/relais.en.md](../../docs/relais.en.md#dropping-a-log)); with accounts, `/compte/…`, `/conditions` and `/confidentialite`.
 
-## The home page
+## The pages
 
-`https://<name>/` keeps only the essentials: the KyberNow Share logo, the “Join with a code” field (it sends `/j?code=…`, which redirects to the computer's page or says why not), a “Discover KyberNow” link to the site and the privacy page. The site presents KyberNow; the links lead to `https://www.kybernow.app/`, in French or English depending on the page. The texts follow [docs/ton-du-site.en.md](../../docs/ton-du-site.en.md), with no list of platforms.
+The relay's pages follow the 0.90 mockups (`docs/refonte-0.90/cristal`) to the pixel. The server writes them whole: they work without JavaScript, in light and dark following the system, from 320 points wide to a large screen, with a keyboard and with a screen reader.
 
-- **Language**: French if the browser is set to French, English otherwise (`Accept-Language`); `?lang=en` or `?lang=fr` forces the language (the “EN” or “FR” link of the other pages), with no cookie, and the form keeps it through to `/j`.
-- **Files**: everything comes from the relay, nothing from a third party. `/assets/share.css` (tokens and layout, a single stylesheet), `/assets/archivo.woff2`, `/assets/martian-mono.woff2`, `/assets/kybernow-share-dark.svg`, `/assets/kybernow-favicon.svg` and `/assets/kybernow-share-mail.png` (the account emails' logo, unversioned) are embedded in the binary (`include_bytes!`, about 95 KB more); the icons are written inline in the page. Every address carries the files' version (`?v=`, eight digits of a SHA-256 of their content): the response is kept for a year (`immutable`), and a changed file changes address. An unknown address gives the “not found” page.
-- **Content policy**: `default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`. No script, no cookie, no audience measurement, no request to another site. The pages stay `noindex`. The only exception outside accounts: a log's page (`/journal/<id>`), which adds `script-src 'self'; connect-src 'self'` for its script `/assets/journal.js` (decrypt and decompress in the browser; a single request, to this relay).
+`https://<name>/` keeps only the essentials: the “Join with a code” field (it sends `/j?code=…`, which redirects to the computer's page or says why not), the way into the account when the relay has them, what KyberNow is and the privacy page. The links to the site lead to `https://www.kybernow.app/`, in French or English depending on the page. The texts follow [docs/ton-du-site.en.md](../../docs/ton-du-site.en.md), with no list of platforms.
+
+- **Code**: `src/ui.rs` (the components: button, field, checkbox, list, summary, form page, reading page; it escapes everything it is given as text), `src/textes.rs` (the texts, by key), `src/pages.rs` (home, privacy, log, errors), `src/accounts/pages.rs` and `console_pages.rs` (accounts), `src/gestion_pages.rs` (management).
+- **Texts**: the shared catalogues `apps/core/src/i18n/ecrans/relay.*.json` and `admin.*.json`, drawn from the mockups and copied into `assets/textes/`. A text the mockups don't have is written next to the code, in French and English (`t(lang, "…", "…")`).
+- **Language**: French if the browser is set to French, English otherwise (`Accept-Language`); `?lang=en` or `?lang=fr` forces the language (the “English” or “Français” link of every page), with no cookie, and the forms keep it.
+- **Files**: everything comes from the relay, nothing from a third party. `/assets/relais.css` (tokens and layout; `/assets/espace.css`, the same with the account space and management: a page loads only one), `/assets/archivo.woff2`, `/assets/martian-mono.woff2`, the block (`.webp`, light and dark), the symbol and `/assets/share-mail.png` (the emails' one) and `/assets/kybernow-share-mail.png` (the logo of emails sent before 0.90), both unversioned, are embedded in the binary (`include_bytes!`); the pictograms and the logo are written inline in the page. Every address carries the files' version (`?v=`, eight digits of a SHA-256 of their content): the response is kept for a year (`immutable`), and a changed file changes address. An unknown address gives the “not found” page.
+- **Content policy**: `default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`. On the home page, `form-action` also allows this relay's Stations (`https://*.<domain>`, and the end-to-end certificate zone): the code form answers with a redirect to one of them, which the browser checks too. Everywhere else it stays `'self'`: a form that ends outside the relay (at the identity provider, or “Open Admin” after signing in) goes through a page that leads there, never through a redirect (`Cx::leave`, cookie `__Host-kn_envoi`, one minute). No inline style, no cookie outside accounts, no audience measurement, no request to another site. The pages stay `noindex`. Three exceptions, with the relay's own scripts only (`script-src 'self'`): the home page (`/assets/accueil.js`: the six boxes of the code and the wait; without it, an ordinary field), the accounts (`/assets/passkey.js`, `/assets/tz.js`, `/assets/compte.js`) and a log's page (`/journal/<id>`), which also adds `connect-src 'self'` for `/assets/journal.js` (decrypt and decompress in the browser; a single request, to this relay).
 - **Ports**: the page never writes the relay's address (relative paths); it is the same on the listening port and on the public port (`https://<name>` without a port at 443).
-- **Rebuilding the files**: `share.css` is written by hand. The others come from the brand files: the logo and favicon by `node brand/v2/tools/generate.mjs`, and the rest (`kybernow.css`, fonts reduced to Latin, icons from `site/assets/icons.svg`, licences) by `scripts/relay-assets.py`, which needs `fonttools` and `brotli` (`python3 -m venv /tmp/fonts && /tmp/fonts/bin/pip install fonttools brotli`). The Docker image only sees this folder: the copies are in the repository.
+- **Rebuilding the files**: `relais.css` is written by hand. The copies of `brand/v3` (tokens, pictograms, block, symbol, texts): `node brand/v3/tools/generer.mjs`; a test says when one is out of date. The fonts reduced to Latin and their licences: `scripts/relay-assets.py`, which needs `fonttools` and `brotli` (`python3 -m venv /tmp/fonts && /tmp/fonts/bin/pip install fonttools brotli`). The Docker image only sees this folder: the copies are in the repository.
+
+### Comparing with the mockups, playing the journeys
+
+The `vitrine` feature (`--features vitrine`) never enters the image: it is only for tests.
+
+```sh
+cd server/relay && KN_PAGES_DIR=/tmp/relais cargo test --lib --features vitrine ecrire_la_vitrine
+cd tests/maquettes && BANC_PAGES=/tmp/relais node banc.mjs essaie relais        # every screen against its mockup
+node server/relay/tests/parcours.mjs                                             # the journeys, in a real Chrome
+```
+
+`parcours.mjs` starts two local relays (`tests/atelier.rs`), one of them with single sign-on and a fake provider, fake Stations and emails written to a folder, then plays the journeys and looks at every page: overflow from 320 to 1440 points, named fields, a single heading, no console error. Nothing leaves the machine.
 
 ## Development
 

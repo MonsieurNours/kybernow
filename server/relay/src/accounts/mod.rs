@@ -37,6 +37,7 @@ pub mod moves;
 pub mod pages;
 pub mod people;
 pub mod password;
+pub mod reach;
 pub mod settings;
 pub mod sso;
 pub mod station_groups;
@@ -369,6 +370,10 @@ pub struct Accounts {
     /// « Appareils approuvés » du relais (`[access] approval`, `RELAY_APPROVAL`) : la page de
     /// consentement de l'appareil n'est alors qu'une confirmation, passée d'office sinon.
     pub approval_required: bool,
+    /// Les comptes qui gèrent le relais (`[access] managers`, `RELAY_MANAGERS`) : « Votre relais ».
+    pub managers: Vec<String>,
+    /// Le dernier essai du SSO depuis `/gestion` : quand, et s'il a abouti (en mémoire).
+    pub sso_tested: Mutex<Option<(i64, bool, usize)>>,
 }
 
 /// Pourquoi une identité d'un fournisseur n'ouvre pas de compte.
@@ -406,6 +411,8 @@ impl Accounts {
                 None
             }
         };
+        #[cfg(feature = "vitrine")]
+        let mailer = mail::Folder::from_env().map(|f| Arc::new(f) as Arc<dyn Mailer>).or(mailer);
         let mut accounts = Accounts::with(store, keys, mailer, public_url, Hasher::new(), clock);
         let dir = cfg.secret_key.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
         accounts.stations = stations::Stations::new(stations::SigningKeys::load_or_create(dir)?);
@@ -431,6 +438,8 @@ impl Accounts {
             devices: devices::Devices::default(),
             sso: sso::Sso::none(),
             approval_required: false,
+            managers: Vec::new(),
+            sso_tested: Mutex::new(None),
         }
     }
 
@@ -473,6 +482,11 @@ impl Accounts {
         (s.mfa_done && a.verified() && !a.suspended()).then_some(a.email)
     }
 
+    /// Cette adresse gère le relais.
+    pub fn manages_relay(&self, email: &str) -> bool {
+        self.managers.iter().any(|m| m.eq_ignore_ascii_case(email))
+    }
+
     /// Le compte d'une identité venue d'un fournisseur (SSO, docs/relais-prive-et-sso.md, 2) :
     /// déjà liée ; sinon l'adresse (vérifiée, et d'un domaine du fournisseur si `strict`) se lie
     /// au compte de même adresse, ou crée un compte vérifié sans mot de passe.
@@ -502,7 +516,8 @@ impl Accounts {
                 a.id
             }
             None => {
-                let name = if id.name.is_empty() { email.split('@').next().unwrap_or_default().to_string() } else { id.name.clone() };
+                let name = stations::without_address(&id.name);
+                let name = if name.is_empty() { email.split('@').next().unwrap_or_default().to_string() } else { name };
                 // Pas de mot de passe : une empreinte qui ne se lit pas ne laisse entrer personne.
                 let id = db.create_account(&email, &name, "!sso", lang, Some(now), now).map_err(SsoRefusal::Failed)?.ok_or(SsoRefusal::NoEmail)?;
                 db.claim_invitations(id, now).map_err(SsoRefusal::Failed)?;
@@ -566,19 +581,17 @@ impl Accounts {
     }
 
     /// Efface un compte et tout ce qui lui appartient (« Supprimer le compte », ou le gestionnaire du
-    /// relais) : ses Stations rattachées, détachées, sont prévenues ; l'e-mail « Compte supprimé » part.
-    /// Faux s'il n'existait plus.
+    /// relais) : ses Stations, et celles d'une famille ou d'une équipe effacée avec lui, sont prévenues ;
+    /// une Station éteinte l'apprend à sa prochaine connexion ([`Accounts::attach_status`]). L'e-mail
+    /// « Compte supprimé » part. Faux s'il n'existait plus.
     pub fn erase_account(&self, account: &store::Account) -> Result<bool> {
-        let stations = self.db().stations_of(account.id)?;
-        if !self.db().delete_account(account.id)? {
-            return Ok(false);
-        }
+        let Some(stations) = self.db().delete_account(account.id)? else { return Ok(false) };
         for station in &stations {
-            self.stations.send(&station.id, kybernow_tunnel::msg::Msg::Detached { req: None });
+            self.stations.send(station, kybernow_tunnel::msg::Msg::Detached { req: None });
         }
         if let Some(mailer) = &self.mailer {
             let lang = if account.lang == "en" { crate::pages::Lang::En } else { crate::pages::Lang::Fr };
-            mailer.send(mail::compose(&self.public_url, &account.email, lang, mail::Message::AccountDeleted));
+            mailer.send(mail::compose(&self.public_url, &account.email, &account.name, lang, mail::Message::AccountDeleted));
         }
         Ok(true)
     }
@@ -595,6 +608,31 @@ impl Accounts {
             db.audit(Some(account.id), if suspended { "compte_suspendu" } else { "compte_repris" }, None, now)?;
         }
         Ok(changed)
+    }
+
+    /// Le gestionnaire retire l'application de codes d'un compte, avec ses codes de secours et ses
+    /// navigateurs de confiance (`/gestion`) : la personne ne la reconnaît pas, ou l'a perdue. Elle
+    /// reçoit un e-mail. Faux si le compte n'en a pas.
+    pub fn remove_codes(&self, email: &str) -> Result<bool> {
+        let email = normalize_email(email).context("adresse e-mail invalide")?;
+        let now = self.now();
+        let account = {
+            let db = self.db();
+            let account = db.account_by_email(&email)?.context("aucun compte à cette adresse")?;
+            if !db.has_codes(account.id)? {
+                return Ok(false);
+            }
+            db.delete_totp(account.id)?;
+            db.audit(Some(account.id), "double_authentification_retiree_par_le_gestionnaire", None, now)?;
+            account
+        };
+        if let Some(mailer) = &self.mailer {
+            let lang = if account.lang == "en" { crate::pages::Lang::En } else { crate::pages::Lang::Fr };
+            let link = |path: &str| format!("{}{path}?lang={}", self.public_url, lang.code());
+            let (when, account_link, forgot) = (mail::moment(lang, now), link("/compte"), link("/compte/oubli"));
+            mailer.send(mail::compose(&self.public_url, &account.email, &account.name, lang, mail::Message::CodesRemoved { when: &when, account: &account_link, forgot: &forgot }));
+        }
+        Ok(true)
     }
 
     /// Supprime un compte par son adresse (`/gestion`, `kybernow-relay comptes supprimer`).

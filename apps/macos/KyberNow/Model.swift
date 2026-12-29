@@ -306,6 +306,9 @@ struct ConnectionSettings: Codable, Hashable {
     /// fréquence, 4:4:4) tant qu'on n'a pas bougé le curseur du débit
     /// (`PyroWaveRules.mbps`, le cœur) ; le curseur le fige.
     var pyrowaveRateFollows = false
+    /// Le profil dont on est parti en réglant à la main (« Personnalisé, à
+    /// partir de Jeu ») ; nil : profil suivi, ou réglé avant la 0.90.
+    var profileBase: Profile?
 
     /// Le résultat gardé du test du profil Auto, lu.
     var auto: AutoTestResult? { autoResult.flatMap(AutoTestResult.init(json:)) }
@@ -334,6 +337,7 @@ struct ConnectionSettings: Codable, Hashable {
             return
         }
         self.profile = profile
+        profileBase = nil
         let values = CoreValues.current
         let p: CoreValues.ProfileValues
         switch profile {
@@ -358,6 +362,7 @@ struct ConnectionSettings: Codable, Hashable {
         if r.json != autoResult { encoderMax = r.nextEncoderMax(previous: encoderMax) }
         autoResult = r.json
         profile = .auto
+        profileBase = nil
         let s = r.settings(wired: NetworkLink.shared.wired)
         codec = s?.codec ?? r.codec
         yuv444 = s?.yuv444 ?? r.yuv444
@@ -457,13 +462,14 @@ extension ConnectionSettings {
         case profile, display, customWidth, customHeight, customRefresh, codec, yuv444, bitrateMbps, transport
         case autoReconnect, commandAsControl, immersive, menu, audio, vsync, limit4K, screens, mouse, clipboard, keepLastImage, gamepad
         case screenPad, screenPadLayout, screenPadSize, screenPadOpacity, screenPadHaptics, hdr
-        case adaptive, autoResult, encoderMax, pyrowaveRateFollows, microphone, camera1080, pen
+        case adaptive, autoResult, encoderMax, pyrowaveRateFollows, microphone, camera1080, pen, profileBase
     }
 
     init(from decoder: Decoder) throws {
         self.init()
         let c = try decoder.container(keyedBy: Keys.self)
         profile = try? c.decodeIfPresent(Profile.self, forKey: .profile)
+        profileBase = try? c.decodeIfPresent(Profile.self, forKey: .profileBase)
         display = (try? c.decodeIfPresent(DisplayChoice.self, forKey: .display)) ?? display
         customWidth = (try? c.decodeIfPresent(Int.self, forKey: .customWidth)) ?? customWidth
         customHeight = (try? c.decodeIfPresent(Int.self, forKey: .customHeight)) ?? customHeight
@@ -558,6 +564,9 @@ struct Host: Codable, Identifiable, Hashable {
     /// Ni mot de passe ni iCloud : le compte ouvre la console et la session
     /// (Accounts.swift) ; il quitte l'accueil avec le compte.
     var account: AccountLink?
+    /// La teinte du cristal de cet ordinateur sur cet appareil (0.90) :
+    /// `spectre` ou `glacier` ; nil : Spectre. Un nom inconnu n'est pas perdu.
+    var tint: String?
 
     /// Une Station Mac (règle du cœur, `keymap::station_is_mac`).
     var isMac: Bool { Keymap.stationIsMac(os) }
@@ -611,7 +620,7 @@ struct Host: Codable, Identifiable, Hashable {
     private enum CodingKeys: String, CodingKey {
         case id, name, address, consolePort, username, streamPort, consoleFingerprint, settings, lastSession, lastLatencyMs, lastLatencyP95Ms, lastDuration, profile
         case lastWidth, lastHeight, lastRefresh, lastCodec, lastMbps, lastScreens, lastRoute, lastHDR, pairedByCode, wake, relay, cameraOffered
-        case os, gamepadsUnavailable, account
+        case os, gamepadsUnavailable, account, tint
     }
 
     init(from decoder: Decoder) throws {
@@ -642,6 +651,7 @@ struct Host: Codable, Identifiable, Hashable {
         os = try? c.decodeIfPresent(String.self, forKey: .os)
         gamepadsUnavailable = try? c.decodeIfPresent(Bool.self, forKey: .gamepadsUnavailable)
         account = try? c.decodeIfPresent(AccountLink.self, forKey: .account)
+        tint = try? c.decodeIfPresent(String.self, forKey: .tint)
         if let s = try c.decodeIfPresent(ConnectionSettings.self, forKey: .settings) {
             settings = s
         } else if let p = try c.decodeIfPresent(Profile.self, forKey: .profile) {
@@ -678,6 +688,7 @@ struct Host: Codable, Identifiable, Hashable {
         try c.encodeIfPresent(os, forKey: .os)
         try c.encodeIfPresent(gamepadsUnavailable, forKey: .gamepadsUnavailable)
         try c.encodeIfPresent(account, forKey: .account)
+        try c.encodeIfPresent(tint, forKey: .tint)
     }
 }
 
@@ -731,6 +742,10 @@ final class HostStore: ObservableObject {
     /// tard » et la dernière vérification, par ordinateur, gardés dans les
     /// préférences de l'app (`stationOffers`).
     @Published var stationMemory: [UUID: StationOffer.Memory] = [:]
+    /// Leur annonce lue « Hors de chez vous », gardée de même.
+    @Published var stationAway: [UUID: StationAway] = [:]
+    /// Ce que cet appareil peut y faire, lu par le relais.
+    @Published var awayRights: [UUID: ComputerRights] = [:]
     /// Mises à jour lancées depuis le bandeau de l'accueil : le bandeau en
     /// montre la suite (pendant, en place, échec).
     @Published var stationBannerFollow: Set<UUID> = []
@@ -747,6 +762,14 @@ final class HostStore: ObservableObject {
     var pendingStationNotice: StationNotice?
     /// Réveil par le réseau en cours (« Réveil de l'ordinateur… »), par ordinateur.
     @Published private(set) var waking: Set<UUID> = []
+    /// Réveil demandé, sans réponse au bout de deux minutes : l'accueil le dit,
+    /// et ce qu'il faut vérifier. Oublié dès que l'ordinateur répond.
+    @Published private(set) var unanswered: Set<UUID> = []
+    /// L'autre ordinateur qui a envoyé la demande (docs/reveil.md) ; absent :
+    /// cet appareil, ou rien n'est parti. Change avec `wakeNotes`.
+    private(set) var wakeHelpers: [UUID: String] = [:]
+    /// Aucune demande n'est partie : `wakeNotes` dit pourquoi.
+    private(set) var wakeUnsent: Set<UUID> = []
     /// Qui a envoyé la demande de réveil, puis ce qu'il faut vérifier si
     /// l'ordinateur ne revient pas (textes du cœur, docs/reveil.md).
     @Published private(set) var wakeNotes: [UUID: String] = [:]
@@ -769,6 +792,8 @@ final class HostStore: ObservableObject {
     let demo: Bool
     let defaults: UserDefaults
     private var demoPasswords: [UUID: String] = [:]
+    /// En démonstration, le seul ordinateur vraiment joint (`KN_ESSAI_STATION`, Debug).
+    private(set) var trialHost: UUID?
     /// Appelé après chaque ajout, modification ou retrait : l'app Mac publie
     /// ses ordinateurs dans iCloud pour l'Apple TV (CloudPublisher).
     var didSave: (([Host]) -> Void)?
@@ -792,18 +817,35 @@ final class HostStore: ObservableObject {
 
     init(demo: Bool = false) {
         self.demo = demo
-        defaults = demo ? (UserDefaults(suiteName: "fr.leslignesclaires.kybernow.demo") ?? .standard) : .standard
+        defaults = demo ? (UserDefaults(suiteName: AppSpace.demoSuite) ?? .standard) : .standard
         if let data = defaults.data(forKey: key),
            let saved = try? JSONDecoder().decode([Host].self, from: data) {
             hosts = saved
         }
         stationMemory = Self.loadStationMemory(defaults)
+        stationAway = Self.loadStationAway(defaults)
         if !demo {
             // « Réveillé par » choisi pendant qu'un ordinateur dormait (docs/reveil.md).
             for wake in hosts.compactMap(\.wake) { Wake.remember(wake) }
             startPolling()
         }
     }
+
+    #if DEBUG
+    /// Une vraie Station d'essai dans la démonstration : l'adresse, le compte et
+    /// le mot de passe viennent de l'environnement et restent en mémoire, sans
+    /// trousseau. `KN_ESSAI_STATION=hôte:port`, `KN_ESSAI_COMPTE`, `KN_ESSAI_MDP`.
+    func joinTrialStation() {
+        let e = ProcessInfo.processInfo.environment
+        guard let (address, port) = e["KN_ESSAI_STATION"].flatMap({ CoreAddress.parse($0, defaultPort: Int(Host.adminPort)) }), let user = e["KN_ESSAI_COMPTE"], let password = e["KN_ESSAI_MDP"] else { return }
+        var host = Host(name: "Station d'essai", address: address, consolePort: UInt16(port), username: user)
+        host.lastSession = Date()
+        trialHost = host.id
+        demoPasswords[host.id] = password
+        hosts.insert(host, at: 0)
+        Task { while !Task.isCancelled { await refresh(host); try? await Task.sleep(for: .seconds(5)) } }
+    }
+    #endif
 
     /// Le plus récemment utilisé d'abord.
     var ordered: [Host] {
@@ -986,9 +1028,10 @@ final class HostStore: ObservableObject {
 
     /// L'état sondé, seulement pour un ordinateur encore là : retiré pendant
     /// l'attente, rien n'est recréé pour lui (MAC-19).
-    private func setStatus(_ s: HostStatus, for id: UUID) {
+    func setStatus(_ s: HostStatus, for id: UUID) {
         guard host(id) != nil else { return }
         status[id] = s
+        if s.online { unanswered.remove(id) }
     }
 
     /// L'adresse d'Admin d'un ordinateur (« Ouvrir Admin », son QR code) :
@@ -1009,7 +1052,7 @@ final class HostStore: ObservableObject {
             let viaRelay = route == .relay || (route == .auto && status[host.id]?.away == true)
             return accounts?.console(for: current, viaRelay: viaRelay)
         }
-        guard !demo, let password = password(for: host) else { return nil }
+        guard !demo || host.id == trialHost, let password = password(for: host) else { return nil }
         let viaRelay = route == .relay || (route == .auto && status[host.id]?.away == true)
         return ConsoleClient(host: current.address, port: current.consolePort, username: current.username, password: password,
                              fingerprint: current.consoleFingerprint, relay: viaRelay ? current.relayRoute : nil)
@@ -1031,6 +1074,7 @@ final class HostStore: ObservableObject {
             let away = await accounts.awayStatus(host, previous: status[host.id])
             guard await near else {
                 setStatus(away, for: host.id)
+                stationAwayIfDue(host)
                 return
             }
         }
@@ -1094,6 +1138,7 @@ final class HostStore: ObservableObject {
             // Un ordinateur du compte joint à une adresse connue qui ne répond plus.
             if host.account != nil { accounts?.lostOnNetwork(host) }
             setStatus(await unreachableOnNetwork(host, explicit: explicit), for: host.id)
+            stationAwayIfDue(host)
         }
     }
 
@@ -1145,30 +1190,31 @@ final class HostStore: ObservableObject {
         !(self.host(host.id)?.wake ?? host.wake ?? []).isEmpty
     }
 
-    /// À la place de la phrase du profil, tant que l'ordinateur est hors ligne.
-    func wakeNote(_ host: Host) -> String? {
-        status[host.id]?.online == false ? wakeNotes[host.id] : nil
-    }
-
     /// « Réveiller l'ordinateur » : la demande part d'un autre ordinateur
     /// allumé de son réseau, sinon de cet appareil, puis l'ordinateur est
     /// sondé toutes les 2 s, 2 min au plus, jusqu'à ce qu'il soit en ligne.
-    func wake(_ host: Host) {
+    /// `by` : « Essayer le réveil », la demande part de cet ordinateur-là seulement.
+    func wake(_ host: Host, by helper: Host? = nil) {
         guard !waking.contains(host.id), let targets = self.host(host.id)?.wake, !targets.isEmpty else { return }
         waking.insert(host.id)
+        unanswered.remove(host.id)
+        wakeHelpers[host.id] = nil
         wakeNotes[host.id] = nil
         Task {
             var silent: String?
             if !demo {
                 // Rien de parti : l'ordinateur est attendu quand même (il a pu s'allumer seul).
                 // Hors de chez soi, ses autres ordinateurs ne se joignent que par le relais.
-                let away = hosts.filter { $0.id != host.id && status[$0.id]?.away == true }.compactMap { console(for: $0, route: .relay) }
-                let outcome = await Wake.run(targets, name: host.name, away: away)
+                let from = helper.flatMap { console(for: $0) }
+                let away = helper != nil ? [] : hosts.filter { $0.id != host.id && status[$0.id]?.away == true }.compactMap { console(for: $0, route: .relay) }
+                let outcome = if let from { await Wake.from(from, targets, name: host.name) } else { await Wake.run(targets, name: host.name, away: away) }
+                wakeHelpers[host.id] = outcome.by ?? (outcome.sent ? helper?.name : nil)
                 if !outcome.text.isEmpty { wakeNotes[host.id] = outcome.text }
+                if !outcome.sent { wakeUnsent.insert(host.id) } else { wakeUnsent.remove(host.id) }
                 silent = outcome.sent ? outcome.silent : outcome.text
             }
             let start = Date()
-            while Date().timeIntervalSince(start) < 120, self.host(host.id) != nil {
+            while Date().timeIntervalSince(start) < 120, self.host(host.id) != nil, waking.contains(host.id) {
                 try? await Task.sleep(for: .seconds(2))
                 #if DEBUG
                 if demo, Date().timeIntervalSince(start) > 8, let info = status[host.id]?.info {
@@ -1178,10 +1224,28 @@ final class HostStore: ObservableObject {
                 await refresh(host)
                 if status[host.id]?.online == true { break }
             }
+            // Retiré entre-temps : « Ne plus attendre ».
+            guard waking.contains(host.id) else { return }
             wakeNotes[host.id] = status[host.id]?.online == true ? nil : silent
             waking.remove(host.id)
+            if status[host.id]?.online != true { unanswered.insert(host.id) }
         }
     }
+
+    /// « Ne plus attendre » : le réveil est parti, on ne le guette plus.
+    func stopWaking(_ host: Host) {
+        waking.remove(host.id)
+        unanswered.remove(host.id)
+        wakeNotes[host.id] = nil
+    }
+
+    #if DEBUG
+    func setDemoWake(_ id: UUID, waking on: Bool, unanswered none: Bool, by helper: String? = nil) {
+        wakeHelpers[id] = helper
+        if on { waking.insert(id) } else { waking.remove(id) }
+        if none { unanswered.insert(id) } else { unanswered.remove(id) }
+    }
+    #endif
 
     /// La vue du prêt de cet ordinateur (sondage, réponse d'Admin, signe de vie de sa session).
     /// Ce que la Station annonce après `stationCheck` : remplace `station` de
@@ -1198,6 +1262,13 @@ final class HostStore: ObservableObject {
     }
 
     #if DEBUG
+    /// Vitrine : ces ordinateurs, en mémoire seulement.
+    func setDemo(_ list: [Host]) {
+        hosts = list
+        status = [:]
+        lends = [:]
+    }
+
     /// Démonstration : l'état d'un ordinateur, posé par l'app.
     func setDemoStatus(_ s: HostStatus?, for id: UUID) {
         status[id] = s

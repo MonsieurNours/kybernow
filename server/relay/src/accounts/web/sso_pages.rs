@@ -3,12 +3,13 @@
 //! L'état de l'échange (`state`, `nonce`, vérificateur PKCE, et ce qu'on vient
 //! faire) voyage dans un cookie signé, 10 minutes au plus.
 //!
-//! Trois raisons d'aller chez le fournisseur :
+//! Quatre raisons d'aller chez le fournisseur :
 //! - **se connecter** (`GET /compte/sso/<n>`) : la session s'ouvre, marquée SSO (elle vaut double
 //!   authentification) ;
 //! - **confirmer** l'ouverture d'Admin à distance (`POST /compte/ouvrir-admin`, `action=sso`) : une
 //!   connexion refaite chez le fournisseur (`prompt=login`, `max_age`), notée sur la session ;
-//! - **lier** son identité au compte connecté (`POST /compte/sso/lier`), même d'une autre adresse.
+//! - **lier** son identité au compte connecté (`POST /compte/sso/lier`), même d'une autre adresse ;
+//! - **essayer** le réglage depuis la gestion du relais (`GET /gestion/sso/essai`), sans rien ouvrir.
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -17,7 +18,7 @@ use serde_json::{Value, json};
 
 use super::super::pages::{Notice, PASSWORD_PAGE};
 use super::super::sso::{Ask, FLOW_SECS, Provider};
-use super::super::{SsoRefusal, b64, random};
+use super::super::{Accounts, SsoRefusal, b64, random};
 use super::{Cx, Reply, account_page, clear_cookie, device_pages, pages, set_cookie, to_sign_in};
 
 /// L'échange en cours, signé.
@@ -36,6 +37,8 @@ pub(super) enum Purpose {
     /// Confirmer l'ouverture d'Admin à distance, puis revenir à cette page (`/compte/ouvrir-admin?…`).
     Confirm(String),
     Link,
+    /// Essayer la connexion depuis `/gestion` : ni session, ni compte.
+    Trial,
 }
 
 /// L'adresse de retour à déclarer chez le fournisseur.
@@ -73,47 +76,55 @@ pub(super) fn start(cx: Cx<'_>, index: &str) -> Reply {
     begin(cx, n, Purpose::SignIn, None, ask)
 }
 
-/// Le départ : l'échange dans son cookie, puis le navigateur chez le fournisseur. Depuis un
-/// formulaire (confirmer, lier), une page qui y mène (`form-action 'self'` ne laisse pas une
-/// redirection mener ailleurs).
+/// Le départ : l'échange dans son cookie, puis le navigateur chez le fournisseur. Après un
+/// formulaire (confirmer, lier, ou se connecter en chemin), une page qui y mène ([`Cx::leave`]).
 pub(super) fn begin(mut cx: Cx<'_>, n: usize, purpose: Purpose, account: Option<i64>, ask: Ask) -> Reply {
     let acc = cx.acc;
     let provider = &acc.sso.providers[n];
-    let discovery = match provider.discovery(&*acc.sso.http) {
+    let (url, cookie) = match depart(acc, n, &purpose, account, ask, cx.now) {
         Ok(d) => d,
         Err(e) => {
             tracing::warn!(fournisseur = %provider.cfg.name, "SSO : {e:#}");
             return unavailable(cx, &provider.cfg.name);
         }
     };
-    let state = URL_SAFE_NO_PAD.encode(random::<16>());
-    let nonce = URL_SAFE_NO_PAD.encode(random::<16>());
-    let verifier = URL_SAFE_NO_PAD.encode(random::<32>());
-    let challenge = URL_SAFE_NO_PAD.encode(digest::digest(&digest::SHA256, verifier.as_bytes()));
-    let (why, next) = match &purpose {
-        Purpose::SignIn => ("connexion", ""),
-        Purpose::Confirm(next) => ("confirmer", next.as_str()),
-        Purpose::Link => ("lier", ""),
-    };
-    let flow = json!({
-        "p": n, "state": state, "nonce": nonce, "verifier": verifier, "exp": cx.now + FLOW_SECS,
-        "at": cx.now, "pour": why, "compte": account, "suite": next,
-    })
-    .to_string();
-    let value = format!("{}.{}", b64(flow.as_bytes()), acc.keys.sign(format!("sso:{flow}").as_bytes()));
-    cx.cookies.push(set_cookie(SSO_COOKIE, &value, Some(FLOW_SECS)));
-    let url = provider.authorize_url(&discovery, &redirect_uri(&acc.public_url), &state, &nonce, &challenge, ask);
+    cx.cookies.push(cookie);
     cx.audit(account, "sso_depart");
-    if purpose == Purpose::SignIn {
-        return cx.redirect(url);
-    }
     let title = match cx.lang {
         crate::pages::Lang::Fr => crate::pages::t(cx.lang, &format!("Vers {}", provider.cfg.name), ""),
         crate::pages::Lang::En => format!("To {}", provider.cfg.name),
     };
-    let help = cx.tr("Connectez-vous chez votre fournisseur d'identité ; vous revenez ici ensuite.", "Sign in at your identity provider; you come back here afterwards.");
-    let page = pages::go_to(&cx.view(), "/compte/sso", &title, &help, &url, &cx.tr("Continuer", "Continue"));
-    cx.page(200, page)
+    let help = cx.tr("Connectez-vous chez votre fournisseur d’identité ; vous revenez ici ensuite.", "Sign in at your identity provider; you come back here afterwards.");
+    cx.leave(&url, "/compte/connexion", &title, &help)
+}
+
+/// L'adresse chez le fournisseur `n`, et le cookie de l'échange.
+fn depart(acc: &Accounts, n: usize, purpose: &Purpose, account: Option<i64>, ask: Ask, now: i64) -> anyhow::Result<(String, String)> {
+    let provider = &acc.sso.providers[n];
+    let discovery = provider.discovery(&*acc.sso.http)?;
+    let state = URL_SAFE_NO_PAD.encode(random::<16>());
+    let nonce = URL_SAFE_NO_PAD.encode(random::<16>());
+    let verifier = URL_SAFE_NO_PAD.encode(random::<32>());
+    let challenge = URL_SAFE_NO_PAD.encode(digest::digest(&digest::SHA256, verifier.as_bytes()));
+    let (why, next) = match purpose {
+        Purpose::SignIn => ("connexion", ""),
+        Purpose::Confirm(next) => ("confirmer", next.as_str()),
+        Purpose::Link => ("lier", ""),
+        Purpose::Trial => ("essai", ""),
+    };
+    let flow = json!({
+        "p": n, "state": state, "nonce": nonce, "verifier": verifier, "exp": now + FLOW_SECS,
+        "at": now, "pour": why, "compte": account, "suite": next,
+    })
+    .to_string();
+    let value = format!("{}.{}", b64(flow.as_bytes()), acc.keys.sign(format!("sso:{flow}").as_bytes()));
+    let url = provider.authorize_url(&discovery, &redirect_uri(&acc.public_url), &state, &nonce, &challenge, ask);
+    Ok((url, set_cookie(SSO_COOKIE, &value, Some(FLOW_SECS))))
+}
+
+/// « Essayer la connexion » de `/gestion`, chez le fournisseur `n` : le vrai chemin, sans ouvrir de session au retour.
+pub fn trial(acc: &Accounts, n: usize, now: i64) -> anyhow::Result<(String, String)> {
+    depart(acc, n, &Purpose::Trial, None, Ask { login: false, select_account: true, max_age: None }, now)
 }
 
 /// L'échange lu dans son cookie, s'il est signé et pas échu.
@@ -139,13 +150,20 @@ pub(super) fn back(mut cx: Cx<'_>) -> Reply {
     };
     let s = |k: &str| flow.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
     let Some(provider) = flow.get("p").and_then(Value::as_u64).and_then(|n| acc.sso.providers.get(n as usize)) else {
-        let text = cx.tr("Ce fournisseur n'est plus réglé sur ce relais.", "This provider is no longer set up on this relay.");
+        let text = cx.tr("Ce fournisseur n’est plus réglé sur ce relais.", "This provider is no longer set up on this relay.");
         return refused(cx, None, &text);
     };
     let name = provider.cfg.name.clone();
+    // Un essai qui n'arrive pas au bout reste un échec.
+    let n = flow.get("p").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let tested = |ok: bool| *acc.sso_tested.lock().unwrap_or_else(|e| e.into_inner()) = Some((cx.now, ok, n));
+    let trial = s("pour") == "essai";
+    if trial {
+        tested(false);
+    }
     if cx.req.query("state") != Some(s("state").as_str()) {
         tracing::warn!(fournisseur = %name, "SSO : retour avec un autre état, écarté");
-        let text = cx.tr("La connexion n'a pas abouti : recommencez.", "Sign-in didn't go through: start again.");
+        let text = cx.tr("La connexion n’a pas abouti : recommencez.", "Sign-in didn’t go through: start again.");
         return refused(cx, Some(&name), &text);
     }
     if let Some(e) = cx.req.query("error") {
@@ -158,16 +176,26 @@ pub(super) fn back(mut cx: Cx<'_>) -> Reply {
         Ok(id) => id,
         Err(e) => {
             tracing::warn!(fournisseur = %name, "SSO : {e:#}");
-            let text = cx.tr("La connexion n'a pas abouti : recommencez.", "Sign-in didn't go through: start again.");
+            let text = cx.tr("La connexion n’a pas abouti : recommencez.", "Sign-in didn’t go through: start again.");
             return refused(cx, Some(&name), &text);
         }
     };
+    if trial {
+        tested(true);
+        let text = cx.tr(
+            "Le fournisseur a répondu et l’identité est vérifiée. Aucune session n’a été ouverte.",
+            "The provider answered and the identity is verified. No session was opened.",
+        );
+        let href = format!("/gestion/sso?lang={}", cx.lang.code());
+        let page = pages::go_to(&cx.view(), "/compte/connexion", crate::textes::text(cx.lang, "relay.admin.sso.reussi"), &text, &href, &cx.tr("Revenir à la gestion", "Back to management"));
+        return cx.page(200, page);
+    }
     // Confirmer, lier : pour le compte connecté dans ce navigateur, celui qui est parti d'ici.
     let purpose = s("pour");
     if purpose == "confirmer" || purpose == "lier" {
         let expected = flow.get("compte").and_then(Value::as_i64);
         let Some((session, account)) = cx.full_session().filter(|(_, a)| Some(a.id) == expected) else {
-            let text = cx.tr("La connexion n'a pas abouti : recommencez.", "Sign-in didn't go through: start again.");
+            let text = cx.tr("La connexion n’a pas abouti : recommencez.", "Sign-in didn’t go through: start again.");
             return refused(cx, Some(&name), &text);
         };
         let owner = acc.db().external_account(&identity.issuer, &identity.subject).ok().flatten().map(|a| a.id);
@@ -189,8 +217,8 @@ pub(super) fn back(mut cx: Cx<'_>) -> Reply {
         if owner != Some(account.id) {
             cx.audit(Some(account.id), "sso_confirmation_refusee");
             let text = match cx.lang {
-                crate::pages::Lang::Fr => crate::pages::t(cx.lang, &format!("Ce n'est pas l'identité {name} liée à votre compte."), ""),
-                crate::pages::Lang::En => format!("This isn't the {name} identity linked to your account."),
+                crate::pages::Lang::Fr => crate::pages::t(cx.lang, &format!("Ce n’est pas l’identité {name} liée à votre compte."), ""),
+                crate::pages::Lang::En => format!("This isn’t the {name} identity linked to your account."),
             };
             return refused(cx, Some(&name), &text);
         }
@@ -198,8 +226,8 @@ pub(super) fn back(mut cx: Cx<'_>) -> Reply {
         if identity.auth_time.is_none_or(|t| t < started - SKEW) {
             tracing::info!(fournisseur = %name, "SSO : confirmation sans nouvelle connexion chez le fournisseur (auth_time)");
             let text = cx.tr(
-                "Le fournisseur n'a pas redemandé la connexion : recommencez, ou confirmez avec une passkey.",
-                "The provider didn't ask you to sign in again: start again, or confirm with a passkey.",
+                "Le fournisseur n’a pas redemandé la connexion : recommencez, ou confirmez avec une passkey.",
+                "The provider didn’t ask you to sign in again: start again, or confirm with a passkey.",
             );
             return refused(cx, Some(&name), &text);
         }
@@ -220,9 +248,9 @@ pub(super) fn back(mut cx: Cx<'_>) -> Reply {
         Err(why) => {
             tracing::info!(fournisseur = %name, "SSO : identité refusée ({why:?})");
             let text = match why {
-                SsoRefusal::Domain => cx.tr("Cette adresse n'est pas acceptée par ce relais.", "This address isn't accepted by this relay."),
-                SsoRefusal::Unverified => cx.tr("Le fournisseur ne dit pas cette adresse vérifiée.", "The provider doesn't report this address as verified."),
-                _ => cx.tr("Le fournisseur ne donne pas d'adresse e-mail.", "The provider doesn't give an email address."),
+                SsoRefusal::Domain => cx.tr("Cette adresse n’est pas acceptée par ce relais.", "This address isn’t accepted by this relay."),
+                SsoRefusal::Unverified => cx.tr("Le fournisseur ne dit pas cette adresse vérifiée.", "The provider doesn’t report this address as verified."),
+                _ => cx.tr("Le fournisseur ne donne pas d’adresse e-mail.", "The provider doesn’t give an email address."),
             };
             return refused(cx, Some(&name), &text);
         }
@@ -288,8 +316,8 @@ fn refused(cx: Cx<'_>, provider: Option<&str>, text: &str) -> Reply {
 
 fn unavailable(cx: Cx<'_>, provider: &str) -> Reply {
     let text = cx.tr(
-        "Le fournisseur d'identité ne répond pas pour le moment : réessayez dans un instant, ou connectez-vous avec votre mot de passe.",
-        "The identity provider isn't answering right now: try again in a moment, or sign in with your password.",
+        "Le fournisseur d’identité ne répond pas pour le moment : réessayez dans un instant, ou connectez-vous avec votre mot de passe.",
+        "The identity provider isn’t answering right now: try again in a moment, or sign in with your password.",
     );
     let mut r = refused(cx, Some(provider), &text);
     r.status = 502;

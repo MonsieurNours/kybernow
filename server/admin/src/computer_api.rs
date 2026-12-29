@@ -32,6 +32,7 @@ use crate::i18n::Msg;
 use crate::launch::{Launch, LaunchKind};
 use crate::relay::Via;
 use crate::rights::{self, Caller, Who};
+use crate::titles::api as titles;
 use crate::{lend, lend_api, recording, share, share_api, wake_others};
 
 /// « Essayer 15 s ».
@@ -58,6 +59,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/computer/screen/restore", post(restore_screens))
         .route("/api/computer/sound", put(put_sound))
         .route("/api/computer/awake", put(put_awake))
+        .route("/api/computer/idle", put(put_idle))
         .route("/api/computer/startup", put(put_startup))
         .route("/api/computer/wake/others", put(put_wake_others))
         .route("/api/computer/wake/by", put(put_wake_by))
@@ -65,6 +67,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/computer/apps", get(apps))
         .route("/api/computer/apps/refresh", post(refresh_apps))
         .route("/api/computer/apps/icon/{name}", get(app_icon))
+        .route("/api/computer/titles", get(titles::get_settings).put(titles::put_settings))
+        .route("/api/computer/titles/{id}", put(titles::put_title))
         .route("/api/computer/apps/devices", get(launches))
         .route("/api/computer/apps/devices/{id}", put(put_launch))
         .route("/api/computer/share", get(get_share).put(put_share).delete(close_share))
@@ -203,7 +207,9 @@ async fn overview(State(s): State<AppState>, Extension(me): Extension<Caller>, v
         "wake": crate::wake::cards(),
         "waking": wake_others::view(&s),
         "awake": awake_view(&s),
+        "idle": idle_view(&s),
         "startup": startup_view(&s).await,
+        "titles": titles::settings(&s),
         "share": { "enabled": share_api::enabled(&s), "open": s.share.is_open() },
         "lend": lend_view(&s).await,
         "recordings": recordings_settings(&s).await,
@@ -355,6 +361,29 @@ async fn put_awake(State(s): State<AppState>, Extension(me): Extension<Caller>, 
     s.update_settings(|st| st.power.stay_awake = b.session).map_err(invalid)?;
     changed(&s, &me, "awake");
     Ok(Json(json!({ "awake": awake_view(&s) })))
+}
+
+fn idle_view(s: &AppState) -> Value {
+    json!({ "minutes": crate::idle::minutes(s), "choices": crate::idle::CHOICES })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct IdleBody {
+    /// « Sessions inactives » : 0 (jamais), 15, 30 ou 60 minutes.
+    minutes: u32,
+}
+
+/// `PUT /api/computer/idle` : vaut au signe de vie suivant, session en cours
+/// comprise ; une durée raccourcie laisse toujours les deux minutes de l'avis.
+async fn put_idle(State(s): State<AppState>, Extension(me): Extension<Caller>, bytes: axum::body::Bytes) -> Answer {
+    let b: IdleBody = body(&bytes)?;
+    if !crate::idle::CHOICES.contains(&b.minutes) {
+        return Err(Refusal::new(StatusCode::BAD_REQUEST, "bad_request", Msg::new("rights.badBody")));
+    }
+    s.update_settings(|st| st.idle.minutes = b.minutes).map_err(invalid)?;
+    changed(&s, &me, "idle");
+    Ok(Json(json!({ "idle": idle_view(&s) })))
 }
 
 /// Le vrai réglage du système ; `null` s'il ne se lit pas : rien à montrer.

@@ -1,5 +1,9 @@
 package fr.leslignesclaires.kybernow.session
 
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.input.key.Key
 import android.app.Application
 import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsFocused
@@ -53,7 +57,14 @@ class ReviewedSessionTest {
         assertEquals(Diagnosis.SILENT, diagnose(failed(1), wakes = false))
         assertEquals(Diagnosis.ASLEEP, diagnose(failed(1), wakes = true))
         assertEquals(Diagnosis.OFFLINE, diagnose(failed(1), wakes = true, online = false))
-        assertEquals(Diagnosis.AWAY, diagnose(failed(1), wakes = false, local = true))
+        assertEquals(Diagnosis.AWAY, diagnose(failed(1), wakes = false, elsewhere = true))
+        // Un autre réseau : seulement quand l'adresse le prouve.
+        val home = listOf("192.168.1.40" to 24)
+        assertEquals("même réseau : éteint, pas ailleurs", false, otherNetwork("192.168.1.24", home, vpn = false))
+        assertEquals(true, otherNetwork("192.168.1.24", listOf("10.0.4.7" to 16), vpn = false))
+        assertEquals("un VPN peut y mener", false, otherNetwork("192.168.1.24", listOf("10.0.4.7" to 16), vpn = true))
+        assertEquals("un grand réseau contient les deux", false, otherNetwork("10.0.9.2", listOf("10.0.4.7" to 16), vpn = false))
+        for (a in listOf("pc.local", "fe80::1", "82.64.10.3", "")) assertEquals(a, false, otherNetwork(a, home, vpn = false))
         assertEquals(Diagnosis.REMOTE_OFF, diagnose(failed(32), wakes = true))
         assertEquals(Diagnosis.SILENT, diagnose(failed(31), wakes = false))
         assertEquals("le relais ne répond pas : ce n'est pas l'ordinateur", Diagnosis.UNKNOWN, diagnose(failed(30), wakes = true))
@@ -61,6 +72,28 @@ class ReviewedSessionTest {
         assertEquals(Diagnosis.REINSTALLED, diagnose(failed(3), wakes = true))
         assertEquals(Diagnosis.UNKNOWN, diagnose(failed(-500), wakes = false))
         assertEquals(Diagnosis.UNKNOWN, diagnose(Reply.Ok(HostInfo("", "", "", false, "", true, true, null)), wakes = true))
+    }
+
+    /** Une coupure, le menu de la télé ouvert : le focus tient à la question, quoi que fasse la télécommande et quoi qu'il se ferme dessous. */
+    @Test
+    fun `à la télé, une coupure garde le focus, menu ouvert compris`() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val ui = fr.leslignesclaires.kybernow.FullSession(context, true, true).plainHost()
+        rule.setContent { fr.leslignesclaires.kybernow.ui.KnTheme(FormFactor.TV, motion = false) { SessionOverlay(ui) } }
+        rule.waitForIdle()
+        ui.state.capsule.value = Capsule.Reconnecting(2, 5)
+        rule.waitForIdle()
+        fun leave() = rule.onAllNodesWithText("Se déconnecter").let { it[it.fetchSemanticsNodes().size - 1] }
+        leave().assertIsFocused()
+        for (k in listOf(Key.DirectionDown, Key.DirectionLeft, Key.DirectionUp, Key.DirectionRight)) {
+            rule.onRoot().performKeyInput { pressKey(k) }
+            rule.waitForIdle()
+            leave().assertIsFocused()
+        }
+        ui.menuOpen = false
+        rule.mainClock.advanceTimeBy(200)
+        rule.waitForIdle()
+        leave().assertIsFocused()
     }
 
     private fun borrower(tv: Boolean, more: SessionUi.() -> Unit = {}): SessionUi {

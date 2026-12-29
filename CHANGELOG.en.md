@@ -6,6 +6,7 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 
 ## Next version
 
+- **A forgotten session closes by itself, if you want it to.** In Admin, “Inactive sessions”: never (the default), 15, 30 or 60 minutes. Two minutes before, a notice asks whether you're still there, and any gesture is enough to stay. An inactive guest leaves on their own, an inactive loan gives the computer back, a recording in progress holds back the end. The notice comes first in the web client; an app that can't warn yet is never cut off.
 - **The keyboard opens by itself on phones and tablets.** Tap a text field on the computer: the keyboard opens, with digits for a number and no suggestions for a password. It closes when you leave the field, unless you opened it yourself. On the lock screen too, with a digit pad for the Windows PIN. In a browser, a “Keyboard” button appears next to the field. The computer only sends the kind of field, never what is in it. You can turn it off in Settings › Controls. Both the app and the Station need the update.
 - **Android and Android TV: a Bluetooth controller that responds better when the game makes it vibrate.** Each vibration could hold the buttons back while it was sent to the controller. They now leave on their own, without useless repeats. Measured on an emulator: tell us whether the difference with USB is gone.
 - **Shield and other boxes on Android 11 or earlier: a picture much closer to your commands.** At 60 frames a second, the device kept frames ahead from the start to the end of the game. On a Shield TV, display goes from 115 to 45 ms. The delay left by a hiccup is also caught up.
@@ -14,6 +15,8 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 - **Statistics: the computer's times and the latency show again** when they stayed empty (“0% of frames”).
 - **Android: a “Controller” line in Statistics** shows the time the device adds to your commands.
 - **Linux Station: the mouse wheel and two-finger scrolling respond.** On recent systems, Fedora 45 first among them, nothing scrolled, from any device. The touchpad now scrolls smoothly instead of jumping notch by notch. Updating the Station is enough.
+- **Linux Station: clicks land where you aim, with their key.** A quick click or tap could go to the pointer's previous place, and Ctrl + click arrive as a plain click. Updating the Station is enough.
+- **A click no longer goes to the old place when the network struggles.** In every app, the pointer's last position now goes along with the click. Updating the app is enough.
 - **Web client: one wheel notch makes a real notch.** In Chrome and Edge on Windows, it took six to make five on the computer.
 - **Horizontal scrolling goes the right way everywhere.** It went backwards from the Windows and Linux apps to a Linux or Mac Station, and from the browser, Android, LG TVs and the Apple TV to a Windows PC. For the browser, updating the Station is enough. For the apps, update both the app and the Station: as long as one of them is old, nothing changes.
 - **Linux: “Send the log” without an e-mail app.** The app now offers “Download the log”: you choose where to save it, and the place stays on screen. A log already saved is no longer replaced. A contribution from e4glenight.

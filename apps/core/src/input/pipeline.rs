@@ -214,6 +214,8 @@ pub struct InputPipeline {
     sdl_held: AtomicBool,
     /// Les clics visent un champ de texte (docs/clavier-automatique.md).
     keyboard: OnceLock<Arc<crate::keyboard::KeyboardLink>>,
+    /// Sessions inactives (docs/sessions-inactives.md) : la personne est là.
+    presence: OnceLock<Arc<super::presence::Presence>>,
     /// « Ctrl agit comme ⌘ » (face à une Station Mac) : Ctrl et ⊞ échangés
     /// dans [`Self::outgoing_scancode`].
     control_as_command: AtomicBool,
@@ -346,6 +348,7 @@ impl InputPipeline {
                 switch: Mutex::new(()),
                 sdl_held: AtomicBool::new(core_pads),
                 keyboard: OnceLock::new(),
+                presence: OnceLock::new(),
                 rumbling: Mutex::new(HashSet::new()),
                 control_as_command: AtomicBool::new(false),
                 kbm_allowed: AtomicBool::new(true),
@@ -672,6 +675,10 @@ impl InputPipeline {
     fn apply_relative(&self) {
         let on = self.relative_wanted.load(Ordering::Relaxed) && self.kbm_ok();
         self.relative.store(on, Ordering::Relaxed);
+        if on {
+            // Une position refusée d'avant ne suit pas un clic en souris relative.
+            self.packets.forget_position();
+        }
         let _ = self.kynput.set_type_processing_state(InputType::MouseMove, RouterProcessingState::from_boolean(on));
     }
 
@@ -967,10 +974,25 @@ impl InputPipeline {
         }
     }
 
+    /// Un bouton, après la dernière position si la file de kynput l'avait
+    /// refusée ([`PacketQueue::send_click`]).
+    fn click(&self, button: MouseButtonType, pressed: bool) {
+        if let Some(p) = OwnedPacket::from_packet(MouseButton { button, pressed }.to_packet(InputTarget::Host)) {
+            self.packets.send_click(p);
+            if self.packets.has_backlog() {
+                self.wake();
+            }
+        }
+    }
+
     pub fn mouse_move(&self, dx: i16, dy: i16) {
+        if let Some(p) = self.presence() {
+            p.moved_by(dx.into(), dy.into());
+        }
         if !self.kbm_ok() {
             return;
         }
+        self.packets.forget_position();
         self.once(OwnedPacket::from_packet(MouseMove { dx, dy }.to_packet(InputTarget::Host)), "déplacement relatif");
     }
 
@@ -1008,6 +1030,9 @@ impl InputPipeline {
     /// Touche par son scancode (Windows : tel quel ; Apple : `keymap::scancode`).
     /// Notée dans [`Self::held`] pour « tout relâcher ».
     pub fn key(&self, scancode: u16, pressed: bool) {
+        if let Some(p) = self.presence() {
+            p.key(scancode, pressed);
+        }
         let _switch = self.switch.lock().unwrap();
         if pressed && !self.kbm_ok() {
             return;
@@ -1073,11 +1098,16 @@ impl InputPipeline {
     }
 
     fn mouse_at(&self, display_id: u32, x: i16, y: i16) {
+        if let Some(p) = self.presence() {
+            p.moved_to(display_id, x.into(), y.into());
+        }
         if !self.kbm_ok() {
             return;
         }
         self.pen_leaves(display_id, x, y);
-        self.once(OwnedPacket::from_packet(MousePosition { display_id, x, y }.to_packet(InputTarget::Host)), "position");
+        if let Some(p) = OwnedPacket::from_packet(MousePosition { display_id, x, y }.to_packet(InputTarget::Host)) {
+            self.packets.send_position(p);
+        }
     }
 
     /// Stylet (docs/link-ui.md, « Stylet ») à (`x`, `y`) de l'écran
@@ -1095,6 +1125,13 @@ impl InputPipeline {
         }
         let _switch = self.switch.lock().unwrap();
         let was = self.pen_contact.load(Ordering::SeqCst);
+        if let Some(p) = self.presence() {
+            if (pen.in_range && pen.contact) != was {
+                p.act();
+            } else {
+                p.moved_to(self.display_id, x.into(), y.into());
+            }
+        }
         // Session derrière une autre, droit repris : rien ne part, sauf le
         // stylet levé s'il touchait.
         let gone = super::PenInput::default();
@@ -1103,6 +1140,7 @@ impl InputPipeline {
         let display_id = screen.and_then(|s| self.screen_display_id(s)).unwrap_or(self.display_id);
         let packet = OwnedPacket::from_packet(pen.to_kynput(display_id, x, y).to_packet(InputTarget::Host));
         *self.pen_last.lock().unwrap() = (display_id, x, y);
+        self.packets.forget_position();
         if contact && !was {
             self.aims();
         }
@@ -1131,6 +1169,17 @@ impl InputPipeline {
         let _ = self.keyboard.set(keyboard);
     }
 
+    /// La session donne à la chaîne ce qui mesure l'absence.
+    pub(crate) fn attach_presence(&self, presence: Arc<super::presence::Presence>) {
+        let _ = self.presence.set(presence);
+    }
+
+    /// Ce que fait la personne compte pour la session qu'elle a devant elle,
+    /// droit de jouer ou pas.
+    pub(crate) fn presence(&self) -> Option<&super::presence::Presence> {
+        self.presence.get().filter(|_| self.is_active()).map(|p| &**p)
+    }
+
     fn aims(&self) {
         if let Some(keyboard) = self.keyboard.get() {
             keyboard.aimed();
@@ -1138,6 +1187,9 @@ impl InputPipeline {
     }
 
     pub fn mouse_button(&self, button: MouseButtonType, pressed: bool) {
+        if let Some(p) = self.presence() {
+            p.act();
+        }
         let _switch = self.switch.lock().unwrap();
         if pressed && !self.kbm_ok() {
             return;
@@ -1146,12 +1198,15 @@ impl InputPipeline {
             self.aims();
         }
         self.held.lock().unwrap().mouse_button(button, pressed);
-        self.reliably(OwnedPacket::from_packet(MouseButton { button, pressed }.to_packet(InputTarget::Host)), "clic");
+        self.click(button, pressed);
     }
 
     /// Molette, en crans : `dx` positif vers la droite, `dy` positif vers le
     /// bas, quel que soit l'ordinateur (docs/link-ui.md, « Molette »).
     pub fn wheel(&self, dx: f32, dy: f32) {
+        if let Some(p) = self.presence() {
+            p.wheel(dx.into(), dy.into());
+        }
         if !self.kbm_ok() {
             return;
         }
@@ -1173,7 +1228,7 @@ impl InputPipeline {
         self.held.lock().unwrap().release(|r| releases.push(r));
         for r in releases {
             match r {
-                Release::MouseButton(button) => self.reliably(OwnedPacket::from_packet(MouseButton { button, pressed: false }.to_packet(InputTarget::Host)), "clic"),
+                Release::MouseButton(button) => self.click(button, false),
                 Release::Key { scancode } => self.reliably(OwnedPacket::from_packet(KeyboardKey { pressed: false, scancode }.to_packet(InputTarget::Host)), "touche"),
             }
         }
@@ -1181,6 +1236,9 @@ impl InputPipeline {
 
     /// Texte tapé (clavier de l'écran, de l'iPhone) : un caractère à la fois.
     pub fn type_text(&self, text: &str) {
+        if let Some(p) = self.presence() {
+            p.act();
+        }
         if !self.kbm_ok() {
             return;
         }
@@ -1226,6 +1284,9 @@ impl InputPipeline {
 
     /// Touche de manette : envoyée tout de suite, et passée à la combinaison.
     pub fn gamepad_button(&self, id: PadId, button: PadButton, pressed: bool) {
+        if let Some(p) = self.presence() {
+            p.pad_button(id, button.to_u32(), pressed);
+        }
         let _switch = self.switch.lock().unwrap();
         if pressed && !self.pads_ok() {
             return;
@@ -1276,6 +1337,9 @@ impl InputPipeline {
 
     /// Valeur d'un axe produit par l'app : filtrée, regroupée, envoyée (voir ci-dessus).
     pub fn gamepad_axis(&self, id: PadId, axis: PadAxis, value: i16) {
+        if let Some(p) = self.presence() {
+            p.pad_axis(id, axis.to_u32(), value);
+        }
         let _switch = self.switch.lock().unwrap();
         if value != 0 && !self.pads_ok() {
             return;
@@ -1700,6 +1764,56 @@ mod tests {
     /// Face à un Mac, « Ctrl agit comme ⌘ » : Ctrl et ⊞ échangés à l'appui, et
     /// chaque touche relâchée telle qu'elle est partie, même si le réglage
     /// change pendant qu'elle est tenue.
+    /// Sessions inactives : toutes les entrées de la personne comptent, droit
+    /// de jouer ou pas ; une session derrière une autre, non.
+    #[test]
+    fn toute_entree_dit_que_la_personne_est_la() {
+        use super::super::Presence;
+        let b = Bench::new();
+        let presence = Presence::new(b.clock.clone());
+        b.pipeline.attach_presence(presence.clone());
+        b.pipeline.on_pen_available();
+        presence.image_shown();
+        let pen = |contact| super::super::PenInput { in_range: true, contact, ..Default::default() };
+        let acts: [(&str, &dyn Fn(&InputPipeline)); 9] = [
+            ("touche", &|p| p.key(0x1E, true)),
+            ("clic", &|p| p.mouse_button(MouseButtonType::Left, true)),
+            ("souris du jeu", &|p| p.mouse_move(12, 0)),
+            ("pointeur", &|p| {
+                p.mouse(10, 10);
+                p.mouse(40, 10);
+            }),
+            ("molette", &|p| p.wheel(0.0, 1.0)),
+            ("texte", &|p| p.type_text("é")),
+            ("stylet", &|p| {
+                p.pen_on(None, 5, 5, &pen(true));
+            }),
+            ("bouton de manette", &|p| p.gamepad_button(0, PadButton::A, true)),
+            ("stick", &|p| p.gamepad_axis(0, PadAxis::LeftX, 30_000)),
+        ];
+        for rights in [InputRights::default(), InputRights { gamepads: false, keyboard_mouse: false, clipboard: false }] {
+            b.pipeline.set_rights(rights);
+            for (name, act) in acts {
+                b.clock.advance(Duration::from_secs(600));
+                b.pipeline.key(0x1E, false);
+                b.pipeline.gamepad_button(0, PadButton::A, false);
+                b.pipeline.gamepad_axis(0, PadAxis::LeftX, 0);
+                b.pipeline.pen_on(None, 5, 5, &pen(false));
+                b.clock.advance(Duration::from_secs(600));
+                assert!(presence.idle() >= Duration::from_secs(600), "{name}");
+                act(&b.pipeline);
+                assert_eq!(presence.idle(), Duration::ZERO, "{name}");
+            }
+        }
+        b.pipeline.set_rights(InputRights::default());
+        b.pipeline.set_active(false);
+        b.clock.advance(Duration::from_secs(600));
+        for (_, act) in acts {
+            act(&b.pipeline);
+        }
+        assert_eq!(presence.idle(), Duration::from_secs(600), "session en arrière-plan");
+    }
+
     #[test]
     fn controle_comme_commande() {
         use crate::input::keymap::{SC_LEFT_CONTROL as CTRL, SC_LEFT_WIN as WIN};
@@ -1970,6 +2084,26 @@ mod tests {
         b.pipeline.stop();
         b.pipeline.key(0x1E, true);
         assert_eq!(b.host.received().len(), 3, "arrêté : plus rien ne part");
+    }
+
+    /// File pleine, puis souris relative et clic sans bouger : le pointeur ne
+    /// saute pas à la position restée en route.
+    #[test]
+    fn position_refusee_oubliee_en_souris_relative() {
+        let b = Bench::new();
+        b.host.refuse(1);
+        b.pipeline.mouse(500, 0);
+        b.pipeline.set_relative(true);
+        b.pipeline.mouse_button(MouseButtonType::Left, true);
+        assert_eq!(b.host.received(), ["clic Left appuyé"]);
+        // Au bureau, elle part avec le clic.
+        b.pipeline.mouse_button(MouseButtonType::Left, false);
+        b.pipeline.set_relative(false);
+        b.host.clear();
+        b.host.refuse(1);
+        b.pipeline.mouse(600, 0);
+        b.pipeline.mouse_button(MouseButtonType::Left, true);
+        assert_eq!(b.host.received(), ["position 600", "clic Left appuyé"]);
     }
 
     /// Chaque app face à chaque Station, d'avant (0.13.5) ou d'après l'annonce

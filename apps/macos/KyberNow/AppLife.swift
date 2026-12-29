@@ -24,6 +24,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let app = AppModel.shared
+        #if DEBUG
+        if Vitrine.on { return Vitrine.run(app) }
+        #endif
         // Lancée à l'ouverture de session : sans fenêtre, dans l'icône seule.
         var hidden = LoginItem.launchedAtLogin()
         #if DEBUG
@@ -440,7 +443,7 @@ extension AppModel {
 
     /// « Réglages… » d'un ordinateur, ou sa rubrique Station (notification) :
     /// l'accueil passe par-dessus les sessions.
-    func openSettingsFromOutside(_ host: Host, section: ComputerSection? = nil) {
+    func openSettingsFromOutside(_ host: Host, section: RgSection? = nil) {
         openSettings(host, section: section)
         showWindow()
     }
@@ -509,14 +512,6 @@ extension AppModel {
         if let url = store.adminURL(for: host) { NSWorkspace.shared.open(url) }
     }
 
-    /// « Réglages de l'app… » : la scène Settings de SwiftUI, par la commande
-    /// de son menu (KyberNow Link › Réglages…).
-    func openAppSettings() {
-        Dock.comeForward()
-        guard let menu = NSApp.mainMenu?.items.first?.submenu,
-              let index = menu.items.firstIndex(where: { $0.keyEquivalent == "," && $0.keyEquivalentModifierMask == .command }) else { return }
-        menu.performActionForItem(at: index)
-    }
 
     /// Redémarrer ou mettre à jour la Station hors de la fenêtre (menu, bouton
     /// d'une notification) : même suivi que la rubrique Station, et une
@@ -1031,8 +1026,8 @@ enum DemoRemote {
             guard parts.count > 2 else { return }
             Task { await SharePanelDemo.renderGuestMoment(parts[1], app: app, to: parts[2]) }
         case "lend-render":
-            // lend-render:<panel|panel-code|panel-off|bar|waiting|notice|end|lost|home|lent|lent-notice>:<fichier> : le prêt de
-            // l'ordinateur dessiné sans fenêtre (panneau de l'hôte, barre et moments de l'ami, accueil).
+            // lend-render:<bar|waiting|notice|end|lost|home|lent|lent-notice>:<fichier> : le prêt de
+            // l'ordinateur dessiné sans fenêtre (barre et moments de l'ami, accueil).
             guard parts.count > 2 else { return }
             Task { await LendDemo.render(parts[1], app: app, to: parts[2]) }
         case "bar-render":

@@ -276,6 +276,10 @@ public final class SessionEngine: @unchecked Sendable {
         /// « Ouvrir le clavier tout seul » (docs/clavier-automatique.md) :
         /// iPhone et iPad ; le Mac et l'Apple TV n'ouvrent rien d'eux-mêmes.
         public var autoKeyboard = false
+        /// Le titre choisi à l'accueil (docs/titres.md, `HomeTitle.id`) : il
+        /// s'ouvre à la place de l'app du début de session. Ordinateurs de
+        /// l'app seulement ; pour un prêt, il part avec la demande.
+        public var title: String?
 
         /// Session d'invité : la Station trouvée par `Share.join`, ce que
         /// l'appareil décode (le format de l'image est celui de l'hôte) et les
@@ -416,6 +420,9 @@ public final class SessionEngine: @unchecked Sendable {
     public var onScreens: (([StreamScreen], [Int]) -> Void)?
     /// Multi-écrans : la première image d'un écran est décodée.
     public var onScreenImage: ((Int) -> Void)?
+    /// La première image décodée de l'écran principal, à chaque flux (l'accueil
+    /// entre dans l'image à ce moment-là, docs/plongee.md).
+    public var onPicture: (() -> Void)?
     /// KyberNow Share, session d'hôte : le partage ouvert et ses invités
     /// quand cela change (signe de vie) ; nil : plus de partage.
     public var onGuests: ((ShareState?) -> Void)?
@@ -453,6 +460,8 @@ public final class SessionEngine: @unchecked Sendable {
     /// invité, quand il change ; l'avis bref de link-ui à montrer (nil :
     /// rien à dire). Une Station qui n'enregistre pas ne l'appelle jamais.
     public var onRecording: ((RecordingState, String?) -> Void)?
+    /// Ce que devient le titre choisi (docs/titres.md), à chaque changement.
+    public var onTitle: ((TitleProgress) -> Void)?
     /// Le micro de l'appareil (docs/micro.md) : à chaque changement d'état,
     /// sur le fil principal ; la capture suit déjà (captée tant que `capturing`).
     public var onMicrophone: ((MicState) -> Void)?
@@ -463,6 +472,18 @@ public final class SessionEngine: @unchecked Sendable {
     /// Le clavier à ouvrir avec ces touches (ou les touches à changer), à
     /// refermer (nil). Une app qui ne l'ouvre pas le dit par `keyboardByHand(false)`.
     public var onKeyboard: ((KeyboardKeys?) -> Void)?
+
+    // MARK: Sessions inactives (docs/sessions-inactives.md)
+
+    /// « Vous êtes toujours là ? » à montrer sur l'image, barre et menus
+    /// fermés, ou à enlever (nil). À chaque appel, une fois la personne
+    /// prévenue : `idleWarned(id)`, sans quoi le décompte n'avance pas.
+    /// « Rester » appelle `stay()`. Les deux
+    /// rappels posés avant `start` disent que l'app sait prévenir ; sans eux,
+    /// l'ordinateur ne ferme jamais la session.
+    public var onIdle: ((IdleNotice?) -> Void)?
+    /// La session se ferme faute d'activité, juste avant sa fin.
+    public var onIdleEnd: ((IdleEnd) -> Void)?
 
     // MARK: Caméra de l'appareil (docs/webcam.md)
 
@@ -510,6 +531,8 @@ public final class SessionEngine: @unchecked Sendable {
     private var pyrowaveFailed = false
     private var vsync = true
     private var topMarker = false
+    private var signals: CGImage?
+    private var signalsTop: CGFloat = 14
     private var volume: Float = 1
     private var ended = false
     /// Par le relais : pourquoi la session a fini faute de joindre l'ordinateur (`on_relay_error`).
@@ -581,6 +604,7 @@ public final class SessionEngine: @unchecked Sendable {
                 json.removeValue(forKey: "relay")
             }
         }
+        if let title = p.title, p.guest == nil, p.borrower == nil { json["title"] = title }
         if let screens = p.screens { json["screens"] = screens.json }
         if let luminance = p.screenLuminance { json["screen_luminance"] = luminance.json }
         // HDR au départ : ce que l'app dit au cœur (le cœur décide avec la Station).
@@ -710,6 +734,12 @@ public final class SessionEngine: @unchecked Sendable {
             let me = SessionEngine.from(ud)
             DispatchQueue.main.async { me.onRecording?(state, text) }
         }
+        platform.on_title = { ud, json in
+            guard let json else { return }
+            let progress = TitleProgress(json: String(cString: json))
+            let me = SessionEngine.from(ud)
+            DispatchQueue.main.async { me.onTitle?(progress) }
+        }
         platform.on_hdr = { ud, list, count in
             let screens = (0..<Int(count)).map { list![$0] }
             SessionEngine.from(ud).hdrStarted(screens)
@@ -743,6 +773,18 @@ public final class SessionEngine: @unchecked Sendable {
             let order = keys.map { KeyboardKeys(rawValue: String(cString: $0)) ?? .text }
             let me = SessionEngine.from(ud)
             DispatchQueue.main.async { me.onKeyboard?(order) }
+        }
+        if onIdle != nil, onIdleEnd != nil {
+            platform.on_idle = { ud, json in
+                let notice = json.flatMap { IdleNotice(json: String(cString: $0)) }
+                let me = SessionEngine.from(ud)
+                DispatchQueue.main.async { me.onIdle?(notice) }
+            }
+            platform.on_idle_end = { ud, json in
+                guard let end = json.flatMap({ IdleEnd(json: String(cString: $0)) }) else { return }
+                let me = SessionEngine.from(ud)
+                DispatchQueue.main.async { me.onIdleEnd?(end) }
+            }
         }
         platform.on_relay_error = { ud, code, text in
             SessionEngine.from(ud).relayError(code, text: text.map { String(cString: $0) })
@@ -804,6 +846,18 @@ public final class SessionEngine: @unchecked Sendable {
     /// La fenêtre de cette session passe au premier plan : elle devient active.
     public func focusActivate() {
         if let id = focusID { kn_focus_activate(id) }
+    }
+
+    /// « Couper le son ici » : cet appareil se tait, l'ordinateur continue.
+    public var muted: Bool {
+        get { lock.lock(); defer { lock.unlock() }; return volume == 0 }
+        set {
+            lock.lock()
+            volume = newValue ? 0 : 1
+            let players = Array(audios.values), v = volume
+            lock.unlock()
+            players.forEach { $0.volume = v }
+        }
     }
 
     /// « Garder le son » : la session reste audible sans être active.
@@ -1104,6 +1158,18 @@ public final class SessionEngine: @unchecked Sendable {
         if let s = live { kn_session_set_auto_keyboard(s, on) }
     }
 
+    /// « Rester », et toute action que l'ordinateur ne reçoit pas : barre et
+    /// menus ; touches, clics et touchers de qui regarde sans jouer.
+    public func stay() {
+        if let s = live { kn_session_stay(s) }
+    }
+
+    /// L'avis est affiché, ou, la session pas à l'écran (`visible` faux), dit
+    /// autrement : notification du système, avis au-dessus de l'autre session.
+    public func idleWarned(_ id: UInt64) {
+        if let s = live { kn_session_idle_warned(s, id) }
+    }
+
     /// La personne a ouvert ou replié le clavier elle-même.
     public func keyboardByHand(_ open: Bool) {
         if let s = live { kn_session_keyboard_by_hand(s, open) }
@@ -1268,6 +1334,11 @@ public final class SessionEngine: @unchecked Sendable {
         if let s = live { kn_session_pick_display(s, id) }
     }
 
+    /// Un titre de l'accueil, la session déjà ouverte ; la suite : `onTitle`.
+    public func openTitle(_ id: String) {
+        if let s = live { kn_session_open_title(s, id) }
+    }
+
     /// L'écran de ce Mac a changé de mode : la console refait l'écran virtuel.
     public func setMode(_ mode: Mode) {
         if let s = live { kn_session_set_mode(s, KnMode(width: UInt32(mode.width), height: UInt32(mode.height), refresh: UInt32(mode.refresh))) }
@@ -1304,6 +1375,18 @@ public final class SessionEngine: @unchecked Sendable {
         let renderers = videos.values.map(\.renderer)
         lock.unlock()
         renderers.forEach { $0.topMarker = on }
+    }
+
+    /// Les témoins de la session (enregistrement, caméra, micro), tracés dans
+    /// l'image en haut à gauche : ils durent, et une couche par-dessus la vidéo
+    /// l'empêcherait d'aller droit à l'écran.
+    public func setSignals(_ image: CGImage?, top: CGFloat = 14) {
+        lock.lock()
+        signals = image
+        signalsTop = top
+        let renderers = videos.values.map(\.renderer)
+        lock.unlock()
+        renderers.forEach { $0.setSignals(image, top: top) }
     }
 
     /// PyroWave ne s'ouvre pas sur cet appareil : le cœur relance l'image,
@@ -1673,12 +1756,19 @@ public final class SessionEngine: @unchecked Sendable {
         pipeline.renderer.paused = occluded || (primaryScreen != nil && occludedScreens.contains(screen))
         if primaryScreen != nil { pipeline.renderer.label = "écran \(screen)" }
         pipeline.renderer.topMarker = topMarker
+        if signals != nil { pipeline.renderer.setSignals(signals, top: signalsTop) }
         if primary {
             pipeline.renderer.latency = self
             pipeline.renderer.onStats = { [weak self] stats in self?.videoStats(stats) }
         }
-        if primaryScreen != nil {
-            pipeline.onFirstFrame = { [weak self] in DispatchQueue.main.async { self?.onScreenImage?(screen) } }
+        let several = primaryScreen != nil
+        if several || primary {
+            pipeline.onFirstFrame = { [weak self] in
+                DispatchQueue.main.async {
+                    if several { self?.onScreenImage?(screen) }
+                    if primary { self?.onPicture?() }
+                }
+            }
         }
         #if !os(macOS)
         pipeline.renderer.onStuck = { [weak self] in
@@ -1898,4 +1988,49 @@ public struct PenView: Equatable, Sendable {
     }
 
     private static let deviceHasPenKey = "penDeviceSeen"
+}
+
+/// « Vous êtes toujours là ? » (docs/sessions-inactives.md), textes du cœur dans
+/// la langue de l'app.
+public struct IdleNotice: Sendable, Equatable {
+    /// Le même tant que c'est le même avis.
+    public let id: UInt64
+    /// Secondes avant la fin ; nil : elle attend l'enregistrement en cours.
+    public let endsIn: Int?
+    /// La session est à l'écran ; sinon, prévenir autrement, avec `away`.
+    public let visible: Bool
+    public let title: String
+    /// « {ordinateur} : vous êtes toujours là ? »
+    public let away: String
+    public let text: String
+    /// « Rester »
+    public let stay: String
+    /// « Il reste {time} » : l'app y met le temps qu'elle compte.
+    public let left: String
+
+    public init?(json: String) {
+        guard let j = LendJSON.object(json), let id = (j["id"] as? NSNumber)?.uint64Value else { return nil }
+        self.id = id
+        endsIn = (j["ends_in"] as? NSNumber)?.intValue
+        visible = j["visible"] as? Bool ?? true
+        title = j["title"] as? String ?? ""
+        away = j["away"] as? String ?? title
+        text = j["text"] as? String ?? ""
+        stay = j["stay"] as? String ?? ""
+        left = j["left"] as? String ?? ""
+    }
+}
+
+/// La session s'est fermée faute d'activité : ni une panne, ni l'hôte.
+public struct IdleEnd: Sendable, Equatable {
+    /// « Session fermée après 30 minutes sans activité. »
+    public let text: String
+    /// « Revenir », ou nil : l'ordinateur prêté a été rendu.
+    public let comeBack: String?
+
+    public init?(json: String) {
+        guard let j = LendJSON.object(json), let text = j["text"] as? String else { return nil }
+        self.text = text
+        comeBack = j["come_back"] as? String
+    }
 }

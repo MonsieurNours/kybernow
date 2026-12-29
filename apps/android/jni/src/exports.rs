@@ -686,6 +686,16 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionPick
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionOpenTitle(mut env: Env, _: JClass, h: jlong, id: JString) {
+    kybernow_core::ffi_guard!({
+        let id = string(&mut env, &id);
+        if let Some(h) = handle(h) {
+            h.session.open_title(&id);
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionRestoreMode(_: Env, _: JClass, h: jlong) {
     kybernow_core::ffi_guard!({
         if let Some(h) = handle(h) {
@@ -715,6 +725,28 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionSetM
         if let Some(h) = handle(h) {
             h.shared.set_microphone(on != 0);
             h.session.set_microphone(on != 0);
+        }
+    })
+}
+
+// MARK: - Sessions inactives (docs/sessions-inactives.md)
+
+/// « Rester », et toute action que l'ordinateur ne reçoit pas.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionStay(_: Env, _: JClass, h: jlong) {
+    kybernow_core::ffi_guard!({
+        if let Some(h) = handle(h) {
+            h.session.stay();
+        }
+    })
+}
+
+/// La personne est prévenue de l'avis `id` d'`onIdle`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionIdleWarned(_: Env, _: JClass, h: jlong, id: jlong) {
+    kybernow_core::ffi_guard!({
+        if let Some(h) = handle(h) {
+            h.session.idle_warned(id as u64);
         }
     })
 }

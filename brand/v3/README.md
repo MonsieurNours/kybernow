@@ -41,7 +41,7 @@ Pour tous : `svg/symboles` (produit, teinte, thème), `svg/logos`, `svg/pictos` 
 ### À savoir
 
 - **Logo** : `svg/logos/*.svg` pour un nom de 35 points et plus ; `*-petit.svg` pour 20 points, où l'étiquette reste à 9. Entre les deux, l'app compose le logo avec le symbole, le texte et les mesures de `source/jetons.json` (`logo`).
-- **Logo en PNG** pour Linux, Raspberry Pi et LG, qui ne lisent pas le SVG : `logos-png/link-<teinte>-<dark\|light>-<hauteur>.png`, à 48, 72, 96 et 144 pixels de haut.
+- **Logo en PNG** pour Linux, Raspberry Pi et LG, qui ne lisent pas le SVG : `logos-png/link-<teinte>-<dark\|light>-<hauteur>.png`, à 48, 72, 96 et 144 pixels de haut. `share-symbole-69.png` : le symbole de Share pour les e-mails du relais, affiché à 21 points.
 - **Facettes** : poser d'abord la moitié entière, rentrée de 4 %, de la couleur de la première facette. Sans elle, le fond paraît entre deux facettes lissées. Les SVG et les vecteurs Android l'ont déjà.
 - **Icônes système** : chaque taille a son tracé, au pixel. 40, 48 et 64 sont des doubles exacts de 20, 24 et 32. À 28 et 36 pixels (Windows à 175 et 225 %), centrer la taille en dessous plutôt que l'étirer (`drawn_size`).
 - **Windows** : `barre-sombre` (blanc) et `barre-claire` (noir) selon la barre des tâches.

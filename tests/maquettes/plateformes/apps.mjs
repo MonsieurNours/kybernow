@@ -1,17 +1,26 @@
 /* Une entrée par app : comment la photographier. etat : ce qui marche aujourd'hui ; manque : ce que la session qui code l'app doit ajouter.
    capture(L,o) reçoit les prises (références déjà faites), écrit <écran>.<langue>.<thème>.png dans o.sortie et rend les écrans impossibles. */
 import {join} from 'node:path';
-import {DEPOT,Souci} from '../moteur/outils.mjs';
+import {DEPOT,Souci,ecris} from '../moteur/outils.mjs';
 import {sers} from '../moteur/serveur.mjs';
 import {captureWeb,vite} from './web.mjs';
 import {simulateur} from './simulateur.mjs';
+import {serveur as panneauStation} from '../../../server/tray/view/vitrine/serveur.mjs';
 import {parListe,surMac,surVm,cargo,emulateur} from './natif.mjs';
 
 const adresse=q=>`?vitrine=${encodeURIComponent(q.montre.id)}&langue=${q.langue}&theme=${q.theme}&lang=${q.langue}${q.montre.instant!=null?'&instant='+q.montre.instant:''}`;
 const viteApp=d=>(L,o)=>captureWeb(L,{...o,serveur:()=>vite(d),adresse});
 const site=(L,o)=>captureWeb(L,{...o,signal:false,pleine:true,serveur:()=>sers(join(DEPOT,'site')),adresse:q=>{const p={'site.jouer':'jeu/','site.travailler':'pro/'}[q.ecran.id];return p?(q.langue==='en'?'en/':'')+p:null},
  prepare:q=>`try{localStorage.setItem('kn-lang','${q.langue}');localStorage.setItem('kn-theme','${q.theme==='sombre'?'dark':'light'}')}catch{}`});
-const relais=(L,o)=>{const d=process.env.BANC_PAGES;if(!d)throw new Souci('donnez le dossier des pages : BANC_PAGES=<dossier> node banc.mjs capture relais. Il se remplit par « KN_PAGES_DIR=<dossier> cargo test ecrire_les_pages -- --ignored », dans server/relay');return captureWeb(L,{...o,signal:false,serveur:()=>sers(d),adresse:q=>`${q.ecran.id}.${q.langue}.html?theme=${q.theme}`})};
+const relais=(L,o)=>{const d=process.env.BANC_PAGES;if(!d)throw new Souci('donnez le dossier des pages : BANC_PAGES=<dossier> node banc.mjs capture relais. Il se remplit par « KN_PAGES_DIR=<dossier> cargo test --lib --features vitrine ecrire_la_vitrine », dans server/relay');return captureWeb(L,{...o,signal:false,serveur:()=>sers(d),adresse:q=>`${q.ecran.id}.${q.langue}.html?theme=${q.theme}`})};
+
+// L'icône de la Station : le panneau est la même page sur les trois systèmes, avec les vues que calcule server/tray/view.
+// Les menus et les notifications, eux, sont dessinés par le système : seules leurs entrées se comparent.
+const station=cadre=>async(L,o)=>{const systeme=L.filter(q=>q.ecran.comparaison==='textes'),{vues}=await import('../../../server/tray/view/vitrine/serveur.mjs');
+ const s=[],V=systeme.length?vues():{};for(const q of systeme){const v=V[q.ecran.id.replace(/^barre\./,'')]?.[q.langue];if(!v){s.push({cle:q.cle,erreur:'pas encore dans la vitrine'});continue}
+  const avis=v.view.notices.at(-1),dit=/\.avis\./.test(q.ecran.id)?['KyberNow Station',q.langue==='fr'?'maintenant':'now',avis?.title,avis?.text,...(avis?.buttons||[]).map(b=>b.text)]:v.view.menu.filter(i=>i.text).flatMap(i=>[i.text,i.key]);
+  ecris(join(o.sortie,`${q.ecran.id}.${q.langue}.${q.theme}.json`),{taille:[0,0],elements:dit.filter(Boolean).map(texte=>({texte,r:[0,0,0,0]}))})}
+ const reste=L.filter(q=>q.ecran.comparaison!=='textes');return reste.length?[...s,...await captureWeb(reste,{...o,cadre,serveur:panneauStation,adresse:q=>`?vitrine=${q.montre.id}&langue=${q.langue}&theme=${q.theme}`})]:s};
 
 export const APPS={
  'installateur-link':{etat:'marche : vitrine d’exemple, 6 écrans',capture:viteApp('apps/windows/setup/ui'),manque:'les autres écrans dans src/lib/vitrine.ts, et la vraie fenêtre dans la VM Windows avant la livraison'},
@@ -20,10 +29,10 @@ export const APPS={
  'windows-vm':{app:'windows',etat:'commande prête, VM vérifiée',capture:surVm('Windows 11',{exe:'C:\\vitrine\\KyberNow Link.exe'}),manque:'une compilation avec « --features vitrine », copiée dans C:\\vitrine, qui écrit elle-même son image'},
  admin:{etat:'commande prête',capture:viteApp('server/web'),manque:'src/lib/vitrine.ts : réponses d’API tirées de donnees.json, connexion automatique, thème clair'},
  'client-web':{etat:'commande prête',capture:viteApp('server/web'),manque:'la page de session dans la même vitrine qu’Admin (identifiants session.*)'},
- relais:{etat:'commande prête',capture:relais,manque:'un test « ecrire_la_vitrine » qui écrit <écran>.<langue>.html pour chaque identifiant relay.*, pages publiques comprises, et le thème clair'},
+ relais:{etat:'toutes les pages, gestion comprise, et les e-mails : FR et EN, clair et sombre',capture:relais,manque:'rien : « public.relie » est un état que le relais ne montre pas'},
  site:{etat:'marche : pages Jouer et Travailler',capture:site,manque:'les états ouverts (questions, menu) par une ancre ou un paramètre'},
  'site-mobile':{etat:'marche : pages Jouer et Travailler',capture:site,manque:'comme le site'},
- mac:{etat:'commande prête',capture:surMac('KyberNow Link'),manque:'une app Debug qui lit KYBERNOW_VITRINE et écrit son image par ScreenCaptureKit (cacheDisplay ne rend ni Metal ni les flous) ; Vendor/ compilé'},
+ mac:{etat:'marche : l’app Debug se photographie, un lancement par langue',capture:surMac(),manque:'les écrans des étapes suivantes, dans apps/macos/KyberNow/Cristal/Vitrine.swift'},
  iphone:{etat:'commande prête',capture:simulateur({os:'iOS',points:[390,844],conseil:'iPhone-16e',app:'fr.leslignesclaires.kybernow'}),manque:'lire KYBERNOW_VITRINE dans la version Debug, thème clair'},
  ipad:{etat:'commande prête',capture:simulateur({os:'iOS',points:[1180,820],conseil:'iPad-A16',app:'fr.leslignesclaires.kybernow'}),manque:'comme l’iPhone. L’accueil et les réglages de l’iPad ne sont pas dessinés'},
  appletv:{etat:'commande prête',capture:simulateur({os:'tvOS',points:[1920,1080],conseil:'Apple-TV-1080p',app:'fr.leslignesclaires.kybernow'}),manque:'lire KYBERNOW_VITRINE dans la version Debug, focus choisi par l’écran'},
@@ -36,8 +45,9 @@ export const APPS={
  android:{etat:'marche : la vitrine de l’app Debug, dans un émulateur',capture:emulateur('fr.leslignesclaires.kybernow'),manque:'les écrans des étapes suivantes, dans apps/android/app/src/debug'},
  'android-tablette':{etat:'commande prête',capture:emulateur('fr.leslignesclaires.kybernow'),manque:'comme Android'},
  androidtv:{etat:'commande prête',capture:emulateur('fr.leslignesclaires.kybernow'),manque:'comme Android'},
- 'station-windows':{etat:'à faire',manque:'panneau de server/tray : écrire son image depuis une compilation « vitrine »'},
- 'station-mac':{etat:'commande prête',capture:surMac('KyberNow Station'),manque:'server/macos/menubar : comme Link pour Mac'},
- 'station-linux':{etat:'à faire',manque:'fenêtre GTK de la Station : pas encore écrite'},
+ 'station-windows':{etat:'marche : panneau, menu et notifications',capture:station('.surface'),manque:'rien'},
+ 'station-pret':{etat:'à faire',manque:'server/tray/src/lend (launcher.html, cover.html) : avec le lot KyberNow Share'},
+ 'station-mac':{etat:'marche : panneau et menu',capture:station('.surface'),manque:'rien'},
+ 'station-linux':{etat:'marche : fenêtre et menu',capture:station('.bureau'),manque:'rien'},
  identite:{etat:'sans app',manque:'planche de référence du socle : à comparer à la main ou par la session du socle'}
 };

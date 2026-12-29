@@ -118,7 +118,7 @@ fn rattacher_une_station_puis_la_detacher() {
     assert!(b.jar.contains_key("__Host-kn_suite"));
     let r = b.sign_in("ana@exemple.org", PASSWORD);
     assert_eq!(location(&r), format!("/compte/rattacher?code={code}&lang=fr"));
-    assert!(!b.jar.contains_key("__Host-kn_suite"), "la suite ne sert qu'une fois");
+    assert!(!b.jar.contains_key("__Host-kn_suite"), "la suite ne sert qu’une fois");
     let page = b.get(&format!("/compte/rattacher?code={code}&lang=fr"));
     let text = html(&page);
     assert!(text.contains("Rattacher PC du salon") && text.contains("ana@exemple.org") && text.contains(r#"name="proprietaire" value="moi" checked"#));
@@ -128,7 +128,7 @@ fn rattacher_une_station_puis_la_detacher() {
     assert!(w.acc.db().station(&st).unwrap().is_none());
     // Confirmer : la Station reçoit `attached` (relais, compte, clés publiées).
     let r = b.post("/compte/rattacher?lang=fr", &[("code", &code), ("action", "rattacher")]);
-    assert!(html(&r).contains("Ordinateur rattaché") && html(&r).contains("Admin l'affiche déjà"));
+    assert!(html(&r).contains("Ordinateur rattaché") && html(&r).contains("Admin l’affiche déjà"));
     let (to, msg) = link.last().expect("attached envoyé");
     assert_eq!(to, st);
     let Msg::Attached(a) = msg else { panic!("attached attendu : {msg:?}") };
@@ -146,7 +146,7 @@ fn rattacher_une_station_puis_la_detacher() {
     // À la reconnexion, la Station demande où elle en est : `attached`, avec la demande.
     assert!(matches!(w.acc.attach_status(&st, 9), Msg::Attached(ref a) if a.req == Some(9)));
     // « Ordinateurs » la montre (après le tour d'accueil) ; « Détacher » le dit à la Station.
-    assert_eq!(location(&b.get("/compte/ordinateurs?lang=fr")), "/compte/bienvenue?lang=fr", "la première fois : le tour d'accueil");
+    assert_eq!(location(&b.get("/compte/ordinateurs?lang=fr")), "/compte/bienvenue?lang=fr", "la première fois : le tour d’accueil");
     assert_eq!(location(&b.post("/compte/bienvenue?lang=fr", &[("suite", "")])), "/compte/ordinateurs?lang=fr");
     let page = b.get("/compte/ordinateurs?lang=fr");
     assert!(html(&page).contains("PC du salon") && html(&page).contains("En ligne"));
@@ -192,12 +192,12 @@ fn connecter_une_app_par_la_fenetre_du_systeme() {
     // Un autre retour que le schéma des apps : refusé.
     assert_eq!(b.get("/compte/connexion?lang=fr&appareil=iPad&retour=https://ailleurs.example").status, 400);
     let page = b.get("/compte/connexion?lang=fr&appareil=iPad%20de%20L%C3%A9a&retour=kybernow://compte&etat=abc123");
-    assert!(!html(&page).contains("Créer un compte"));
+    assert!(!html(&page).contains("En créer un"));
     let r = b.post("/compte/connexion?lang=fr&appareil=iPad%20de%20L%C3%A9a", &[("email", "ana@exemple.org"), ("password", PASSWORD)]);
     let next = location(&r).to_string();
     assert_eq!(next, "/compte/connecter-appareil?lang=fr&appareil=iPad%20de%20L%C3%A9a&etat=abc123");
     let consent = b.get(&next);
-    assert!(html(&consent).contains("Connecter KyberNow Link sur iPad de Léa\u{202F}?"));
+    assert!(html(&consent).contains("Connecter KyberNow Link à votre compte\u{202F}?"));
     assert!(html(&consent).contains(r#"name="etat" value="abc123""#));
     // Annuler : retour vers l'app, sans code.
     let r = b.post("/compte/connecter-appareil?lang=fr&appareil=iPad%20de%20L%C3%A9a", &[("etat", "abc123"), ("action", "annuler")]);
@@ -230,7 +230,7 @@ fn connecter_une_app_par_la_fenetre_du_systeme() {
     let r = b.get("/compte/connexion?lang=fr&appareil=Mac&retour=kybernow://compte&etat=troisieme&changer=1");
     assert_eq!(location(&r), "/compte/connecter-appareil?lang=fr&appareil=Mac&etat=troisieme&changer=1");
     let page = html(&b.get(location(&r))).to_string();
-    assert!(page.contains("Vous êtes connecté en tant que <b>ana@exemple.org</b>."), "{page}");
+    assert!(page.contains("Vous êtes connecté avec le compte de Ana"), "{page}");
     assert!(page.find("value=\"autre\"").unwrap() < page.find("value=\"connecter\"").unwrap(), "{page}");
     let defi = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
     let r = b.post("/compte/connecter-appareil?lang=fr&appareil=Mac", &[("etat", "troisieme"), ("code_challenge", defi), ("action", "autre")]);
@@ -270,8 +270,8 @@ fn connecter_une_app_par_la_fenetre_du_systeme() {
     // Garde-fou 4 : un e-mail au propriétaire la première fois, pas ensuite.
     assert_eq!(w.outbox.count_to("ana@exemple.org"), mails + 1);
     let notice = w.mail("ana@exemple.org");
-    assert_eq!(notice.subject, "Nouvel appareil sur PC du salon");
-    assert!(notice.text.contains("iPad de Léa vient d'ouvrir PC du salon pour la première fois"));
+    assert_eq!(notice.subject, "Un nouvel appareil ouvre PC du salon");
+    assert!(notice.text.contains("Un nouvel appareil a ouvert PC du salon") && notice.text.contains("iPad de Léa") && notice.text.contains("https://share.test/compte?lang=fr"));
     api(&w, true, "/v1/access", Some(&token), json!({ "station": st }));
     assert_eq!(w.outbox.count_to("ana@exemple.org"), mails + 1);
     let account = w.acc.db().account_by_email("ana@exemple.org").unwrap().unwrap();
@@ -309,7 +309,7 @@ fn connecter_une_app_sans_consentement_quand_approval_coupé() {
     assert_eq!(next, format!("/compte/connecter-appareil?lang=fr&appareil=Mac&etat=abc123&code_challenge={defi}"));
     let got = b.get(&next);
     let page = html(&got);
-    assert!(!page.contains("Connecter KyberNow Link sur"), "{page}");
+    assert!(!page.contains("Connecter KyberNow Link à votre compte"), "{page}");
     assert!(page.contains("<meta http-equiv=\"refresh\" content=\"0;url=kybernow://compte?code="), "{page}");
     let code = between(page, "kybernow://compte?code=", "&amp;etat=abc123").to_string();
     assert_eq!(api(&w, true, "/v1/devices/token", None, json!({ "code": code })).status, 400, "sans vérificateur");
@@ -324,14 +324,14 @@ fn connecter_une_app_sans_consentement_quand_approval_coupé() {
 
     // « Changer de compte » : la page reste, pour choisir un autre compte.
     let r = b.get(&demande("changer", "&changer=1"));
-    assert!(html(&b.get(location(&r))).contains("Connecter KyberNow Link sur"), "changer=1");
+    assert!(html(&b.get(location(&r))).contains("Connecter KyberNow Link à votre compte"), "changer=1");
     // Sans défi PKCE : la page reste.
     let r = b.get("/compte/connexion?lang=fr&appareil=Mac&retour=kybernow://compte&etat=sansdefi");
-    assert!(html(&b.get(location(&r))).contains("Connecter KyberNow Link sur"), "sans PKCE");
+    assert!(html(&b.get(location(&r))).contains("Connecter KyberNow Link à votre compte"), "sans PKCE");
     // Une session ouverte depuis plus de 2 minutes (une autre page peut y mener sans un clic) : la page reste.
     w.advance(3 * 60);
     let r = b.get(&demande("ancienne", ""));
-    assert!(html(&b.get(location(&r))).contains("Connecter KyberNow Link sur"), "session ancienne");
+    assert!(html(&b.get(location(&r))).contains("Connecter KyberNow Link à votre compte"), "session ancienne");
 }
 
 #[test]
@@ -351,9 +351,9 @@ fn connecter_un_televiseur_par_un_code() {
     // Tapé en minuscules, sans tiret : la question de la maquette.
     let typed = code.replace('-', " ").to_lowercase();
     let page = b.get(&format!("/compte/appareil?code={typed}&lang=fr"));
-    assert!(html(&page).contains("Connecter Apple TV du salon\u{202F}?") && html(&page).contains("Ce n'est pas moi") && html(&page).contains(&code));
+    assert!(html(&page).contains("Connecter Apple TV du salon à votre compte\u{202F}?") && html(&page).contains("Ce n’est pas moi") && html(&page).contains(&code));
     let r = b.post("/compte/appareil?lang=fr", &[("code", &code), ("action", "connecter")]);
-    assert!(html(&r).contains("Appareil connecté"));
+    assert!(html(&r).contains("Apple TV du salon affiche maintenant vos ordinateurs"));
     let done = api(&w, true, "/v1/devices/poll", None, json!({ "poll": poll }));
     assert_eq!(done.status, 200);
     assert_eq!(done.body["device"]["name"], "Apple TV du salon");
@@ -364,13 +364,13 @@ fn connecter_un_televiseur_par_un_code() {
     // « Ce n'est pas moi » : refusé, l'appareil le sait.
     let c = api(&w, true, "/v1/devices/code", None, json!({ "name": "TV" }));
     let r = b.post("/compte/appareil?lang=fr", &[("code", c.body["code"].as_str().unwrap()), ("action", "refuser")]);
-    assert!(html(&r).contains("Appareil refusé"));
+    assert!(html(&r).contains("L’appareil n’est pas connecté"));
     assert_eq!(api(&w, true, "/v1/devices/poll", None, json!({ "poll": c.body["poll"] })).status, 403);
     // Un code faux : redemandé ; un code échu : l'appareil le sait (410).
-    assert!(html(&b.get("/compte/appareil?code=BCDF-GHJK&lang=fr")).contains("Code incorrect"));
+    assert!(html(&b.get("/compte/appareil?code=BCDF-GHJK&lang=fr")).contains("Aucun appareil n’attend avec ce code"));
     let c = api(&w, true, "/v1/devices/code", None, json!({ "name": "TV" }));
     w.advance(10 * 60);
-    assert!(html(&b.get(&format!("/compte/appareil?code={}&lang=fr", c.body["code"].as_str().unwrap()))).contains("Code incorrect"));
+    assert!(html(&b.get(&format!("/compte/appareil?code={}&lang=fr", c.body["code"].as_str().unwrap()))).contains("Aucun appareil n’attend avec ce code"));
     assert_eq!(api(&w, true, "/v1/devices/poll", None, json!({ "poll": c.body["poll"] })).status, 410);
     // Pas connectée : la page est retenue pour après la connexion.
     let mut other = w.browser_at("198.51.100.9");
@@ -442,7 +442,7 @@ fn passkey_depuis_une_app_export_et_suppression_avec_stations_et_appareils() {
     let q = "?lang=fr&appareil=Mac";
     let r = b.passkey(&format!("/compte/connexion{q}&retour=kybernow://compte"), &format!("/compte/connexion/passkey{q}"), &mut auth, &[]);
     assert_eq!(location(&r), format!("/compte/connecter-appareil{q}"));
-    assert!(html(&b.get(&format!("/compte/connecter-appareil{q}"))).contains("Connecter KyberNow Link sur Mac"));
+    assert!(html(&b.get(&format!("/compte/connecter-appareil{q}"))).contains("<span>Mac</span>"));
     // L'export donne les ordinateurs rattachés et les appareils connectés, sans jeton.
     let r = b.post("/compte/export?lang=fr", &[]);
     let file = r.download.expect("un fichier");
@@ -487,7 +487,7 @@ fn reconnecter_le_meme_appareil_n_envoie_qu_un_avis() {
     assert!(w.acc.db().revoke_device(id, account.id).unwrap());
     let again = super::lot45::device(&w, "ana@exemple.org", "iPad de Léa");
     open(&again, json!({ "station": st }));
-    assert_eq!(w.outbox.count_to("ana@exemple.org"), mails + 1, "même appareil, nouvelle session : pas d'avis");
+    assert_eq!(w.outbox.count_to("ana@exemple.org"), mails + 1, "même appareil, nouvelle session : pas d’avis");
     // Un autre appareil : un avis.
     let other = super::lot45::device(&w, "ana@exemple.org", "Mac de Léa");
     open(&other, json!({ "station": st }));
@@ -505,7 +505,7 @@ fn reconnecter_le_meme_appareil_n_envoie_qu_un_avis() {
     assert_eq!(notices(), 3);
     let renamed = super::lot45::device(&w, "ana@exemple.org", "Apple TV du salon");
     open(&renamed, json!({ "station": st, "at": now, "proof": proof("Apple TV du salon") }));
-    assert_eq!(notices(), 3, "même clé, autre nom : pas d'avis");
+    assert_eq!(notices(), 3, "même clé, autre nom : pas d’avis");
     let forged = super::lot45::device(&w, "ana@exemple.org", "Téléphone");
     open(&forged, json!({ "station": st, "at": now - 3600, "proof": proof("Téléphone") }));
     assert_eq!(notices(), 4, "preuve trop ancienne : un appareil nouveau");

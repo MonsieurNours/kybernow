@@ -285,6 +285,8 @@ pub enum End {
     Refused,
     /// Sa demande est restée sans réponse (120 s).
     Expired,
+    /// Parti faute d'activité (docs/sessions-inactives.md).
+    Idle,
 }
 
 struct Ended {
@@ -693,12 +695,21 @@ impl Share {
 
     /// Retire un invité (son signe de vie suivant apprend « retiré »).
     pub fn remove(&self, id: &str) -> Option<Guest> {
+        self.remove_as(id, End::Removed)
+    }
+
+    /// L'invité part faute d'activité : lui seul, le partage continue.
+    pub fn remove_idle(&self, id: &str) -> Option<Guest> {
+        self.remove_as(id, End::Idle)
+    }
+
+    fn remove_as(&self, id: &str, why: End) -> Option<Guest> {
         let mut s = self.state.lock().unwrap();
         let open = s.open.as_mut()?;
         let index = open.guests.iter().position(|g| g.id == id)?;
         let guest = open.guests.remove(index);
         // Une demande retirée est une demande refusée (sans blocage de l'appareil).
-        let end = if guest.pending { End::Refused } else { End::Removed };
+        let end = if guest.pending { End::Refused } else { why };
         s.ended.insert(guest.id.clone(), Ended { secret: guest.secret.clone(), end, role: guest.role, at: Instant::now() });
         drop(s);
         self.changed.notify_waiters();
@@ -765,7 +776,7 @@ impl Share {
             Some(End::Expired) => Wait::Expired,
             Some(End::Stopped) => Wait::NoShare,
             None if s.open.is_none() => Wait::NoShare,
-            None => Wait::Unknown,
+            Some(End::Idle) | None => Wait::Unknown,
         }
     }
 
@@ -974,6 +985,12 @@ impl Share {
 
     /// Signe de vie d'un invité. `None` : inconnu (jamais venu, parti, ou
     /// sorti depuis longtemps).
+    /// Un invité accepté, avec son secret.
+    pub fn knows(&self, id: &str, secret: &str) -> bool {
+        let s = self.state.lock().unwrap();
+        s.open.as_ref().is_some_and(|o| o.guests.iter().any(|g| g.id == id && !g.pending && same(secret, &g.secret)))
+    }
+
     pub fn beat(&self, id: &str, secret: &str) -> Option<Beat> {
         let mut s = self.state.lock().unwrap();
         let now = Instant::now();

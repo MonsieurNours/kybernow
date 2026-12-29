@@ -209,6 +209,10 @@ pub struct BorrowRequest {
     /// Les formats que l'appareil décode (`hevc`, `h264`, `av1`).
     #[serde(default)]
     pub codecs: Vec<String>,
+    /// Une app de [`crate::console::Console::lend_titles`], ouverte à l'arrivée
+    /// de l'ami. Une Station d'avant l'ignore : le lanceur s'ouvre.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
 }
 
 /// Le compte Steam du prêt : celui de l'ami, ou celui de l'hôte.
@@ -535,6 +539,8 @@ pub enum LendEnd {
     /// L'ami a rendu l'ordinateur (« Rendre l'ordinateur », ici ou dans le
     /// lanceur) : une fin voulue, « Vous avez rendu l'ordinateur. ».
     Left,
+    /// Rendu faute d'activité (docs/sessions-inactives.md).
+    Idle,
     /// Le prêt s'est arrêté autrement (agent de console perdu, Station qui
     /// ne le connaît plus) : « Le prêt s'est arrêté. » ; aussi toute fin
     /// inconnue.
@@ -550,11 +556,13 @@ impl LendEnd {
             Self::TimeUp => tr(lang, "lend.end_over", &[]),
             Self::SlotEnd => tr(lang, "lend.end_slot_end", &[]),
             Self::Left => tr(lang, "lend.end_left", &[]),
+            Self::Idle => tr(lang, "idle.ended_borrower_soon", &[("host", host)]),
             Self::Stopped => tr(lang, "lend.end_stopped", &[]),
         }
     }
 
-    /// Pour les ponts : 0 repris, 1 durée passée, 2 fin du créneau, 3 rendu, 4 arrêté.
+    /// Pour les ponts : 0 repris, 1 durée passée, 2 fin du créneau, 3 rendu,
+    /// 4 arrêté, 5 faute d'activité.
     pub fn code(self) -> i32 {
         match self {
             Self::TakenBack => 0,
@@ -562,6 +570,7 @@ impl LendEnd {
             Self::SlotEnd => 2,
             Self::Left => 3,
             Self::Stopped => 4,
+            Self::Idle => 5,
         }
     }
 
@@ -585,6 +594,8 @@ pub struct LendBeat {
     pub notice: Option<LendNotice>,
     #[serde(default, deserialize_with = "lenient_end")]
     pub end: Option<LendEnd>,
+    #[serde(default, skip_serializing, deserialize_with = "crate::idle::lenient")]
+    pub(crate) idle: Option<crate::idle::IdleReply>,
 }
 
 impl std::fmt::Debug for LendBeat {
@@ -941,15 +952,16 @@ impl Console {
 
     /// `POST /api/lend/beat` : jeton de Kyber renouvelé, préavis, fin.
     pub fn lend_beat(&self, lend: &str, secret: &str) -> crate::console::Result<LendBeat> {
-        self.lend_beat_within(lend, secret, Duration::from_secs(10))
+        self.lend_beat_within(lend, secret, None, Duration::from_secs(10))
     }
 
-    /// [`Self::lend_beat`] avec un autre délai.
-    pub fn lend_beat_within(&self, lend: &str, secret: &str, timeout: Duration) -> crate::console::Result<LendBeat> {
+    /// [`Self::lend_beat`] avec un autre délai, et depuis quand l'ami n'a
+    /// rien fait (`idle`).
+    pub fn lend_beat_within(&self, lend: &str, secret: &str, idle: Option<crate::idle::IdleReport>, timeout: Duration) -> crate::console::Result<LendBeat> {
         let r = self
             .request("POST", "api/lend/beat", timeout)
             .set("x-kybernow-lend", secret)
-            .send_json(serde_json::json!({ "lend": lend }));
+            .send_json(crate::console::beat_body("lend", lend, idle));
         self.read(r)
     }
 
@@ -1120,7 +1132,7 @@ mod tests {
     #[test]
     fn demande_d_emprunt() {
         let screen = Mode { width: 2560, height: 1440, refresh: 120 }.into();
-        let code = BorrowRequest { credentials: LendCredentials::Code { code: "123456".into() }, name: "Léa".into(), device: "d1".into(), app: "mac".into(), screen, codecs: vec!["hevc".into()] };
+        let code = BorrowRequest { credentials: LendCredentials::Code { code: "123456".into() }, name: "Léa".into(), device: "d1".into(), app: "mac".into(), screen, codecs: vec!["hevc".into()], title: None };
         assert_eq!(
             serde_json::to_value(&code).unwrap(),
             serde_json::json!({ "code": "123456", "name": "Léa", "device": "d1", "app": "mac", "screen": { "width": 2560, "height": 1440, "refresh": 120 }, "codecs": ["hevc"] })
@@ -1336,6 +1348,7 @@ mod essais_par_le_relais {
             app: "mac".into(),
             screen: Mode { width: 2560, height: 1440, refresh: 120 }.into(),
             codecs: vec!["hevc".into()],
+            title: None,
         };
         let Borrowing::Pending(pending) = borrow(&code.target, code.route.as_ref(), &breq).unwrap() else { panic!("en attente de l'hôte") };
         assert_eq!((pending.request.as_str(), pending.host.as_str(), pending.route.as_ref()), ("r1", "Matthieu", Some(&route)));

@@ -4,7 +4,8 @@
 //! - [`hub`] : Stations, clients, messages, flux TCP et UDP, codes ;
 //! - `quic` et `tcp` : les connexions entrantes et leurs limites ;
 //! - [`web`], [`pages`] et [`assets`] : les pages du relais (accueil, saisie du code), leurs
-//!   fichiers embarqués et le mandataire du navigateur ;
+//!   fichiers embarqués et le mandataire du navigateur ; [`ui`] et [`textes`] : leurs composants
+//!   et leurs textes ;
 //! - [`journal`] : les journaux déposés par les téléviseurs et Link OS, chiffrés sur l'appareil ;
 //! - [`accounts`] : les comptes KyberNow (`/compte/…`, docs/comptes.md), coupés par défaut ;
 //! - [`certs`] : le certificat relu à chaud ; [`metrics`] : Prometheus.
@@ -15,6 +16,7 @@ pub mod codes;
 pub mod accounts;
 pub mod approval;
 pub mod gestion;
+pub mod gestion_pages;
 pub mod config;
 mod counted;
 pub mod hub;
@@ -23,6 +25,10 @@ pub mod legal;
 pub mod limits;
 pub mod metrics;
 pub mod pages;
+pub mod textes;
+pub mod ui;
+#[cfg(all(test, feature = "vitrine"))]
+mod vitrine;
 mod quic;
 mod tcp;
 pub mod web;
@@ -100,6 +106,7 @@ pub async fn start(cfg: Config) -> Result<Relay> {
             }
         })?;
         accounts.approval_required = cfg.access.approval;
+        accounts.managers = cfg.access.managers.clone();
         tracing::info!(base = %cfg.accounts.database.display(), smtp = cfg.accounts.smtp.is_some(), "comptes KyberNow ouverts");
         Some(Arc::new(accounts))
     } else {

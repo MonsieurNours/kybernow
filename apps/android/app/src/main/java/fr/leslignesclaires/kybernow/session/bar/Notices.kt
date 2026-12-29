@@ -1,5 +1,7 @@
 package fr.leslignesclaires.kybernow.session.bar
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -202,8 +204,10 @@ internal fun Question(title: String, text: String, offers: List<Offer>, split: B
     val e = LocalEm.current
     val tv = LocalTv.current
     val first = remember { FocusRequester() }
-    LaunchedEffect(title) { if (body == null) runCatching { first.requestFocus() } }
-    Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.drawBehind {
+    // Tant qu'elle est là, le focus lui revient : le menu qui se ferme dessous ne l'emporte pas avec lui.
+    var lost by remember { mutableIntStateOf(0) }
+    LaunchedEffect(title, lost) { if (body == null) { if (lost > 0) delay(32); runCatching { first.requestFocus() } } }
+    Box(Modifier.fillMaxSize().onFocusChanged { if (tv && !it.hasFocus) lost++ }.focusGroup().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.drawBehind {
         drawRect(Color(0x99050709))
         if (split) rotate(-45f) {
             val h = (if (tv) 56 else 34).dp.toPx()

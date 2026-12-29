@@ -22,7 +22,7 @@ pub(super) fn with_totp(w: &World, b: &mut Browser, email: &str) {
     b.get("/compte/double-authentification?lang=fr");
     let code = w.totp_code(email, 0);
     let r = b.post("/compte/double-authentification?lang=fr", &[("code", &code)]);
-    assert!(html(&r).contains("Codes de secours"));
+    assert!(html(&r).contains("codes de secours"));
 }
 
 /// Une session d'appareil (app) pour ce compte : son jeton porteur.
@@ -52,7 +52,7 @@ fn ajouter_des_personnes_droits_echeance_et_retrait() {
     // « Personnes » : Ana, propriétaire ; le formulaire « Ajouter une personne ».
     let page = ana.get(&format!("/compte/ordinateur?id={st}&lang=fr"));
     let text = html(&page);
-    assert!(text.contains("Personnes") && text.contains("Ana (vous)") && text.contains("Ajouter une personne") && text.contains("Envoyer l'invitation"));
+    assert!(text.contains("Qui y a accès") && text.contains("Propriétaire\u{202F}: tout") && text.contains("Ajouter une personne") && text.contains("Envoyer l’invitation"));
     // Sans droit coché, ou une date passée : refusé, le formulaire reste.
     let r = ana.post("/compte/ordinateur/ajouter?lang=fr", &[("id", &st), ("email", "lea@exemple.org")]);
     assert!(html(&r).contains("Cochez au moins un droit") && html(&r).contains(r#"value="lea@exemple.org""#));
@@ -65,10 +65,10 @@ fn ajouter_des_personnes_droits_echeance_et_retrait() {
     );
     let text = html(&r);
     // REL-11 : une invitation, et la même réponse qu'il y ait un compte ou non.
-    assert!(text.contains("Invitation envoyée") && text.contains("lea@exemple.org") && text.contains("jusqu&#39;au 30/11/2026"), "{text}");
+    assert!(text.contains("Invitation envoyée aujourd’hui") && text.contains("lea@exemple.org"), "{text}");
     let mail = w.mail("lea@exemple.org");
     assert_eq!(mail.subject, "Ana vous ouvre PC du salon");
-    assert!(mail.text.contains("Ouvrir le bureau, Rejoindre vos partages, Administrer, jusqu'au 30/11/2026") && mail.text.contains("https://share.test/compte/invitations?lang=fr"));
+    assert!(mail.text.contains("Jusqu’au 30\u{A0}novembre 2026") && mail.text.contains("parce que ana@exemple.org a entré") && mail.text.contains("https://share.test/compte/invitations?lang=fr"), "{}", mail.text);
     // Rien n'est ouvert avant qu'elle accepte, dans son espace.
     assert_eq!(computers(&w, &lea), json!([]));
     let mut lea_b = w.browser_at("192.0.2.11");
@@ -92,8 +92,8 @@ fn ajouter_des_personnes_droits_echeance_et_retrait() {
     assert_eq!(access.body["rights"], json!(["session", "share"]));
     assert_eq!(w.outbox.count_to("ana@exemple.org"), before + 1);
     let notice = w.mail("ana@exemple.org");
-    assert_eq!(notice.subject, "Nouvel appareil sur PC du salon");
-    assert!(notice.text.contains("avec le compte KyberNow de Léa Martin") && notice.text.contains("/compte/ordinateur?id="));
+    assert_eq!(notice.subject, "Un nouvel appareil ouvre PC du salon");
+    assert!(notice.text.contains("la première fois que Léa Martin l’ouvre") && notice.text.contains("/compte/ordinateur?id="));
     api(&w, true, "/v1/access", Some(&lea), json!({ "station": st }));
     assert_eq!(w.outbox.count_to("ana@exemple.org"), before + 1, "une seule fois par appareil");
     // Léa voit « Ordinateurs » : celui d'Ana, ouvert pour elle ; ses droits, et l'avis pour Administrer.
@@ -101,9 +101,9 @@ fn ajouter_des_personnes_droits_echeance_et_retrait() {
     lea_b.sign_in("lea@exemple.org", PASSWORD);
     lea_b.post("/compte/bienvenue?lang=fr", &[]);
     let page = lea_b.get("/compte/ordinateurs?lang=fr");
-    assert!(html(&page).contains("Ouverts pour vous") && html(&page).contains("de Ana"));
+    assert!(html(&page).contains("De Ana · "));
     let page = lea_b.get(&format!("/compte/ordinateur?id={st}&lang=fr"));
-    assert!(html(&page).contains("Ce que vous pouvez y faire") && html(&page).contains("ne compte qu'avec la double authentification"));
+    assert!(html(&page).contains("Ce que vous pouvez y faire") && html(&page).contains("ne compte qu’avec un compte protégé"));
     assert!(!html(&page).contains("Ajouter une personne"), "sans Administrer effectif, elle ne gère pas");
     assert_eq!(lea_b.post("/compte/ordinateur/ajouter?lang=fr", &[("id", &st), ("email", "x@exemple.org"), ("session", "1")]).status, 404);
     // Avec la double authentification, Administrer compte, et elle gère les accès.
@@ -120,7 +120,7 @@ fn ajouter_des_personnes_droits_echeance_et_retrait() {
     let code: String = between(&w.mail("sam@exemple.org").text, "    ", "\n").chars().filter(char::is_ascii_digit).collect();
     sam.post("/compte/verifier?lang=fr", &[("action", "code"), ("code", &code)]);
     let sam_token = device(&w, "sam@exemple.org", "Pixel");
-    assert_eq!(computers(&w, &sam_token)[0]["rights"], json!(["lend"]), "l'ordinateur l'attendait");
+    assert_eq!(computers(&w, &sam_token)[0]["rights"], json!(["lend"]), "l’ordinateur l’attendait");
     // L'échéance passée, Léa ne l'a plus.
     w.advance(8 * 86_400);
     assert_eq!(computers(&w, &lea), json!([]));
@@ -141,7 +141,7 @@ fn organisation_membres_groupes_ordinateurs_et_journal() {
     let mut ana = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
     // Sans double authentification : pas d'organisation.
     let r = ana.post("/compte/organisations/creer?lang=fr", &[("nom", "Les Lignes Claires")]);
-    assert!(html(&r).contains("Activez d'abord la double authentification"));
+    assert!(html(&r).contains("Protégez d’abord votre compte"));
     with_totp(&w, &mut ana, "ana@exemple.org");
     let r = ana.post("/compte/organisations/creer?lang=fr", &[("nom", "Les Lignes Claires")]);
     assert!(html(&r).contains("vous en êtes propriétaire") && html(&r).contains("Vous êtes propriétaire"));
@@ -180,7 +180,7 @@ fn organisation_membres_groupes_ordinateurs_et_journal() {
     assert!(sheet.contains("Station de rendu est à Les Lignes Claires") && sheet.contains(r#"value="gestion" checked"#), "{sheet}");
     // « Personnes » : l'ordinateur de l'équipe, qu'Ana gère, a son bouton « Ajouter une personne ».
     let page = ana.get("/compte/personnes?lang=fr");
-    assert!(html(&page).contains("#ajouter") && html(&page).contains("Ajouter une personne") && !html(&page).contains("rattachez-le d'abord"));
+    assert!(html(&page).contains("#ajouter") && html(&page).contains("Ajouter une personne") && !html(&page).contains("rattachez-le d’abord"));
     // Groupes : le panneau de chaque groupe, et ses formulaires qui y reviennent.
     let page = ana.get(&format!("/compte/organisation?id={id}&vue=groupes&lang=fr"));
     assert!(html(&page).contains("id=\"groupe-") && html(&page).contains("/compte/organisation/groupes/membre?lang=fr#groupe-"));
@@ -200,7 +200,7 @@ fn organisation_membres_groupes_ordinateurs_et_journal() {
     let before = w.outbox.count_to("ana@exemple.org");
     assert_eq!(api(&w, true, "/v1/access", Some(&hugo), json!({ "station": st })).status, 200);
     assert_eq!(w.outbox.count_to("ana@exemple.org"), before + 1);
-    assert!(w.mail("ana@exemple.org").text.contains("avec le compte KyberNow de Hugo"));
+    assert!(w.mail("ana@exemple.org").text.contains("la première fois que Hugo l’ouvre"));
     let log = w.acc.db().org_log_of(org.id, 50).unwrap();
     let kinds: Vec<&str> = log.iter().map(|l| l.kind.as_str()).collect();
     for k in ["organisation_creee", "membre_ajoute", "membre_invite", "groupe_cree", "groupe_membre_ajoute", "station_rattachee", "droits_donnes", "acces", "nouvel_appareil"] {
@@ -218,7 +218,7 @@ fn organisation_membres_groupes_ordinateurs_et_journal() {
     let r = ana.post("/compte/organisation/role?lang=fr", &[("id", &id), ("compte", &hugo_id.to_string()), ("role", "admin")]);
     assert!(html(&r).contains("Rôle changé"));
     let r = hugo_b.post("/compte/organisation/groupes/creer?lang=fr", &[("id", &id), ("nom", "Son")]);
-    assert!(html(&r).contains("Activez d'abord la double authentification"));
+    assert!(html(&r).contains("Protégez d’abord votre compte"));
     assert_eq!(computers(&w, &hugo)[0]["rights"], json!(["session"]), "sans double authentification : les droits donnés seulement");
     with_totp(&w, &mut hugo_b, "hugo@exemple.org");
     assert_eq!(computers(&w, &hugo)[0]["rights"], json!(["view", "session", "lend", "share", "admin"]));
@@ -268,7 +268,7 @@ fn ouvrir_un_ordinateur_personnel_a_une_organisation() {
     assert_eq!(computers(&w, &ines), json!([]));
     // Le PC d'Ana, ouvert à toute l'organisation : Prêt.
     let page = ana.get(&format!("/compte/ordinateur?id={st}&lang=fr"));
-    assert!(html(&page).contains("Ouvrir à une famille ou une équipe") && html(&page).contains("Atelier (toute l&#39;équipe)"));
+    assert!(html(&page).contains("Ouvrir à toute une famille ou une équipe") && html(&page).contains("Atelier (toute l’équipe)"));
     let r = ana.post("/compte/ordinateur/ouvrir?lang=fr", &[("id", &st), ("a", &org.public_id), ("lend", "1")]);
     assert!(html(&r).contains("Accès enregistré"));
     let list = computers(&w, &ines);
@@ -296,14 +296,14 @@ fn jetons_d_enrolement_par_la_connexion_de_controle() {
     let grp = w.acc.db().groups(org.id).unwrap()[0].id;
     // « Déployer des Stations » : un jeton pour 2 Stations, 30 jours, Session au groupe Graphistes.
     let page = ana.get(&format!("/compte/organisation/deployer?id={id}&lang=fr"));
-    assert!(html(&page).contains("Déployer des Stations") && html(&page).contains("Nouveau jeton"));
+    assert!(html(&page).contains("Déployer") && html(&page).contains("Créer un jeton"));
     let r = ana.post(
         "/compte/organisation/jetons/creer?lang=fr",
         &[("id", &id), ("nom", "Postes graphistes"), ("jours", "30"), ("nombre", "2"), ("groupe", &grp.to_string()), ("session", "1")],
     );
     let text = html(&r).to_string();
-    assert!(text.contains("Montré une seule fois") && text.contains("/quiet /enroll=kne_") && text.contains("/relay=share.test"));
-    let token = between(&text, "<p class=\"token\">", "<").to_string();
+    assert!(text.contains("il ne sera plus montré") && text.contains("/quiet /enroll=kne_") && text.contains("/relay=share.test"));
+    let token = between(&text, "<pre class=\"w-code\" tabindex=\"0\">", "<").to_string();
     assert!(token.starts_with("kne_"));
     // Montré une seule fois : la page suivante ne l'a plus.
     assert!(!html(&ana.get(&format!("/compte/organisation/deployer?id={id}&lang=fr"))).contains(&token));
@@ -326,16 +326,16 @@ fn jetons_d_enrolement_par_la_connexion_de_controle() {
     assert_eq!(refused(w.acc.enroll(&station(43), "kne_inconnu", "X", 11)).1, "unknown");
     assert_eq!(refused(w.acc.enroll(&station(43), "pas-un-jeton", "X", 12)).1, "unknown");
     let page = ana.get(&format!("/compte/organisation/deployer?id={id}&lang=fr"));
-    assert!(html(&page).contains("2 / 2 Stations") && html(&page).contains("GRAPH-01") && html(&page).contains("Épuisé"));
+    assert!(html(&page).contains("2 sur 2 utilisés") && html(&page).contains("GRAPH-01"));
     // Révoquer ; les Stations enrôlées restent à l'organisation.
     let tid = w.acc.db().enroll_tokens(org.id).unwrap()[0].id;
     let r = ana.post("/compte/organisation/jetons/revoquer?lang=fr", &[("id", &id), ("jeton", &tid.to_string())]);
-    assert!(html(&r).contains("Jeton révoqué"));
+    assert!(html(&r).contains("Jeton annulé"));
     assert!(w.acc.db().station(&st1).unwrap().is_some());
     // Un jeton échu.
     ana.post("/compte/organisation/jetons/creer?lang=fr", &[("id", &id), ("nom", "Court"), ("jours", "1"), ("nombre", "5"), ("groupe", "")]);
     let page = html(&ana.get(&format!("/compte/organisation/deployer?id={id}&lang=fr"))).to_string();
-    assert!(!page.contains("kne_") || page.contains("kne_") && !page.contains("<p class=\"token\">"));
+    assert!(!page.contains("kne_") || page.contains("kne_") && !page.contains("<pre class=\"w-code\""));
     let short = w.acc.db().enroll_tokens(org.id).unwrap().into_iter().find(|t| t.name == "Court").unwrap();
     assert!(short.rights.is_empty() && short.grp.is_none());
     w.advance(2 * 86_400);
@@ -360,7 +360,7 @@ fn ouvrir_admin_sur_le_reseau_avec_le_droit_administrer() {
     // Sans double authentification : le droit Administrer ne compte pas.
     let r = ana.get(&url);
     assert_eq!(r.status, 403);
-    assert!(html(&r).contains("double authentification"));
+    assert!(html(&r).contains("Protégez d’abord votre compte"));
     with_totp(&w, &mut ana, "ana@exemple.org");
     let page = ana.get(&url);
     assert!(html(&page).contains("Ouvrir Admin de PC du salon") && html(&page).contains("192.168.1.20:8443"));
@@ -399,7 +399,7 @@ fn ouvrir_admin_sur_le_reseau_avec_le_droit_administrer() {
     assert_eq!(location(&ana.get(&format!("/compte/admin?id={st}&lang=fr"))), format!("{remote}/api/login/kybernow/start?lang=fr"));
     // À distance : sans passkey, pas de confirmation ; la demande d'ouvrir est refusée.
     let page = ana.get(&remote_url);
-    assert!(html(&page).contains("De n'importe où") && html(&page).contains("Ajoutez d&#39;abord une passkey") || html(&page).contains("Ajoutez d'abord une passkey"));
+    assert!(html(&page).contains("De n’importe où") && html(&page).contains("Ajoutez d&#39;abord une passkey") || html(&page).contains("Ajoutez d’abord une passkey"));
     let r = ana.post("/compte/ouvrir-admin?lang=fr", &[("station", &st), ("nonce", nonce), ("retour", &remote), ("action", "ouvrir")]);
     assert_eq!(r.status, 403);
     assert!(!html(&r).contains("api/login/kybernow?token="));
@@ -426,8 +426,8 @@ fn ouvrir_admin_sur_le_reseau_avec_le_droit_administrer() {
     let nonce = "bcdefghijklmnopqrstuvwxyza";
     let e2e_url = format!("/compte/ouvrir-admin?station={st}&nonce={nonce}&retour={}&lang=fr", e2e.replace(':', "%3A").replace('/', "%2F"));
     // La page dit que l'ordinateur demandera ensuite sa propre clé (STWIN-17) ; pas sur l'ancien chemin.
-    assert!(html(&ana.get(&e2e_url)).contains("clé d&#39;Admin à distance") || html(&ana.get(&e2e_url)).contains("clé d'Admin à distance"));
-    assert!(!html(&ana.get(&remote_url)).contains("clé d'Admin à distance") && !html(&ana.get(&remote_url)).contains("clé d&#39;Admin à distance"));
+    assert!(html(&ana.get(&e2e_url)).contains("l’ordinateur vous demandera sa propre clé"));
+    assert!(!html(&ana.get(&remote_url)).contains("sa propre clé"));
     let extra = [("station", st.as_str()), ("nonce", nonce), ("retour", e2e.as_str()), ("action", "ouvrir")];
     let r = ana.passkey(&e2e_url, "/compte/ouvrir-admin?lang=fr", &mut auth, &extra);
     let target = between(html(&r), "content=\"0;url=", "\"").replace("&amp;", "&");

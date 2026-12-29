@@ -24,7 +24,7 @@ fn session_ancienne_le_mot_de_passe_d_abord() {
     assert!(html(&r).contains("Mot de passe incorrect"));
     // Avec le mot de passe : activée.
     let r = ana.post("/compte/double-authentification?lang=fr", &[("code", &w.totp_code("ana@exemple.org", 0)), ("password", PASSWORD)]);
-    assert!(html(&r).contains("Codes de secours"));
+    assert!(html(&r).contains("codes de secours"));
 }
 
 #[test]
@@ -67,7 +67,7 @@ fn secret_totp_illisible_refuse() {
     ana.post("/compte/deconnexion?lang=fr", &[]);
     assert_eq!(location(&ana.sign_in("ana@exemple.org", PASSWORD)), "/compte/code?lang=fr");
     let r = ana.post("/compte/code?lang=fr", &[("code", "123456")]);
-    assert!(html(&r).contains("Code incorrect"), "plus jamais ouverte");
+    assert!(html(&r).contains("Ce code n’est pas le bon"), "plus jamais ouverte");
     assert_eq!(location(&ana.get("/compte?lang=fr")), "/compte/code?lang=fr");
 }
 
@@ -79,7 +79,7 @@ fn inscription_sur_une_adresse_prise_ne_change_pas_le_compte_d_un_autre() {
     victim.post("/compte/inscription?lang=fr", &[("name", "Léa"), ("email", "lea@exemple.org"), ("password", PASSWORD), ("conditions", "1")]);
     let mut thief = w.browser_at("198.51.100.66");
     let r = thief.post("/compte/inscription?lang=fr", &[("name", "X"), ("email", "lea@exemple.org"), ("password", "un autre mot long"), ("conditions", "1")]);
-    assert_eq!(location(&r), "/compte/verifier?lang=fr", "même réponse qu'une inscription");
+    assert_eq!(location(&r), "/compte/verifier?lang=fr", "même réponse qu’une inscription");
     let r = thief.post("/compte/verifier?lang=fr", &[("action", "changer"), ("email", "voleur@exemple.org")]);
     assert_eq!(r.status, 200);
     assert!(w.acc.db().account_by_email("lea@exemple.org").unwrap().is_some(), "le compte de Léa garde son adresse");

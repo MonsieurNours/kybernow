@@ -211,6 +211,8 @@ struct GlassMenu<Label: View>: View {
     let items: [Item]
     /// À l'ouverture (le menu « Ordinateurs » sonde les ordinateurs).
     var onOpen: (() -> Void)?
+    /// Sans fond à lui : la commande dessine son état (`sessionBarOpen`).
+    var bare = false
     @ViewBuilder var label: Label
     @State private var open = false
     @State private var hovering = false
@@ -223,7 +225,8 @@ struct GlassMenu<Label: View>: View {
             if open { onOpen?() }
         } label: {
             label
-                .background(Color.white.opacity(hovering || open ? 0.07 : 0), in: RoundedRectangle(cornerRadius: 8))
+                .environment(\.sessionBarOpen, open)
+                .background(Color.white.opacity(!bare && (hovering || open) ? 0.07 : 0), in: RoundedRectangle(cornerRadius: 8))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -30,7 +30,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
 use super::people::{INVITE_SECS, RESEND_GAP_SECS, Resend, invite_live, parse_rights, rights_text};
-use super::stations::{Owner, clean_name};
+use super::stations::{Owner, clean_name, without_address};
 use super::store::{Account, Store};
 use super::{Accounts, random, token_hash};
 
@@ -179,7 +179,7 @@ impl Org {
     pub fn everyone(&self, lang: crate::pages::Lang) -> String {
         match self.kind {
             Kind::Family => crate::pages::t(lang, &format!("{} (toute la famille)", self.name), &format!("{} (the whole family)", self.name)),
-            Kind::Team => crate::pages::t(lang, &format!("{} (toute l'équipe)", self.name), &format!("{} (the whole team)", self.name)),
+            Kind::Team => crate::pages::t(lang, &format!("{} (toute l’équipe)", self.name), &format!("{} (the whole team)", self.name)),
         }
     }
 }
@@ -324,10 +324,23 @@ pub(super) fn claim_org_invites(conn: &Connection, account: i64, email: &str, no
     Ok(n)
 }
 
+/// Qui devient propriétaire quand le seul s'en va : le plus ancien Administrateur, sinon le plus ancien Membre.
+fn heir(conn: &Connection, org: i64, leaving: i64) -> Result<Option<i64>> {
+    Ok(conn
+        .query_row(
+            "SELECT account FROM org_members WHERE org = ?1 AND account <> ?2 ORDER BY role = 'member', joined_at, account LIMIT 1",
+            params![org, leaving],
+            |r| r.get(0),
+        )
+        .optional()?)
+}
+
 /// Avant d'effacer un compte : une organisation dont il est le seul
 /// Propriétaire en reçoit un autre (le plus ancien Administrateur, sinon le
-/// plus ancien Membre) ; sans autre membre, elle part avec ses ordinateurs.
-pub(super) fn before_account_deleted(conn: &Connection, account: i64) -> Result<()> {
+/// plus ancien Membre) ; sans autre membre, elle part avec ses ordinateurs, dont
+/// les identifiants sont rendus.
+pub(super) fn before_account_deleted(conn: &Connection, account: i64) -> Result<Vec<String>> {
+    let mut gone = Vec::new();
     let orgs: Vec<i64> = {
         let mut stmt = conn.prepare(
             "SELECT m.org FROM org_members m WHERE m.account = ?1 AND m.role = 'owner'
@@ -336,18 +349,13 @@ pub(super) fn before_account_deleted(conn: &Connection, account: i64) -> Result<
         stmt.query_map([account], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
     };
     for org in orgs {
-        let heir: Option<i64> = conn
-            .query_row(
-                "SELECT account FROM org_members WHERE org = ?1 AND account <> ?2 ORDER BY role = 'member', joined_at, account LIMIT 1",
-                params![org, account],
-                |r| r.get(0),
-            )
-            .optional()?;
-        match heir {
+        match heir(conn, org, account)? {
             Some(heir) => {
                 conn.execute("UPDATE org_members SET role = 'owner' WHERE org = ?1 AND account = ?2", params![org, heir])?;
             }
             None => {
+                let mut stmt = conn.prepare("SELECT id FROM stations WHERE org = ?1")?;
+                gone.extend(stmt.query_map([org], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?);
                 conn.execute("DELETE FROM device_stations WHERE station IN (SELECT id FROM stations WHERE org = ?1)", [org])?;
                 conn.execute("DELETE FROM device_firsts WHERE station IN (SELECT id FROM stations WHERE org = ?1)", [org])?;
                 conn.execute("DELETE FROM grants WHERE station IN (SELECT id FROM stations WHERE org = ?1)", [org])?;
@@ -357,13 +365,18 @@ pub(super) fn before_account_deleted(conn: &Connection, account: i64) -> Result<
             }
         }
     }
-    Ok(())
+    Ok(gone)
 }
 
 const ORG_COLS: &str = "id, public_id, name, created_at, kind";
 
 impl Store {
     // --- Organisations et membres ---------------------------------------------
+
+    /// Qui deviendrait propriétaire de cette organisation si ce compte, seul propriétaire, s'effaçait.
+    pub fn org_heir(&self, org: i64, leaving: i64) -> Result<Option<i64>> {
+        heir(&self.conn, org, leaving)
+    }
 
     /// Crée une organisation ; son créateur en est le Propriétaire.
     pub fn create_org(&self, name: &str, kind: Kind, owner: i64, now: i64) -> Result<Org> {
@@ -382,6 +395,13 @@ impl Store {
 
     pub fn org_by_public(&self, public_id: &str) -> Result<Option<Org>> {
         Ok(self.conn.query_row(&format!("SELECT {ORG_COLS} FROM organizations WHERE public_id = ?1"), [public_id], org_row).optional()?)
+    }
+
+    /// Toutes les équipes du relais, par nom, pour `/gestion` ; les familles restent entre elles.
+    pub fn all_teams(&self) -> Result<Vec<Org>> {
+        let mut stmt = self.conn.prepare(&format!("SELECT {ORG_COLS} FROM organizations WHERE kind = 'team' ORDER BY name COLLATE NOCASE, id"))?;
+        let rows = stmt.query_map([], org_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Les organisations d'un compte et son rôle, par nom.
@@ -781,7 +801,7 @@ impl Accounts {
         if !token.starts_with(ENROLL_PREFIX) || token.len() > 128 {
             return refused("unknown");
         }
-        let name = clean_name(name);
+        let name = clean_name(&without_address(name));
         let db = self.db();
         let Ok(Some((org, t))) = db.enroll_by_hash(&token_hash(token)) else {
             drop(db);
@@ -880,11 +900,12 @@ mod tests {
         assert!(s.org_invites(org.id).unwrap().is_empty());
         // Le seul Propriétaire s'en va : l'Administrateur le devient.
         s.attach_station_to_org("st1", "PC", org.id, Some(a), None, 40).unwrap();
-        assert!(s.delete_account(a).unwrap());
+        assert_eq!(s.delete_account(a).unwrap(), Some(Vec::new()), "rien à prévenir : l’organisation garde son ordinateur");
         assert_eq!(s.org_role(org.id, c).unwrap(), Some(Role::Owner));
-        assert!(s.station("st1").unwrap().is_some(), "l'ordinateur reste à l'organisation");
+        assert!(s.station("st1").unwrap().is_some(), "l’ordinateur reste à l’organisation");
         // Le dernier membre s'en va : l'organisation part avec ses ordinateurs.
-        assert!(s.delete_account(c).unwrap());
+        assert_eq!(s.delete_account(c).unwrap(), Some(vec!["st1".to_string()]));
+        assert_eq!(s.delete_account(c).unwrap(), None);
         assert!(s.org(org.id).unwrap().is_none());
         assert!(s.station("st1").unwrap().is_none());
     }

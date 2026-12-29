@@ -15,9 +15,9 @@ export function mark(product = "link", tint = "spectre", { size = "1em", label =
   const admin = product === "admin", line = 'fill="none" stroke-linecap="round" d="M3.5 44.5L44.5 3.5"';
   const halves = Object.keys(HALVES).map((h) => CRYSTAL[product].includes(h)
     ? `<path d="${UNDER[h]}" fill="${FACETS[h][tint][0][1]}"/>` + FACETS[h][tint].map(([d, c]) => `<path d="${d}" fill="${c}" stroke="${c}" stroke-width="0.15"/>`).join("")
-    : `<path d="${HALVES[h]}" style="fill:var(--kn-${admin ? "admin-plaster" : "plaster"})"/>`).join("");
-  const seam = admin ? `<path ${line} stroke-width="2" style="stroke:var(--kn-accent)"/>`
-    : `<path ${line} stroke-width="1.1" style="stroke:var(--kn-sheath)"/><path ${line} stroke-width="0.45" stroke="#F4F1FF"/>`;
+    : `<path d="${HALVES[h]}" fill="var(--kn-${admin ? "admin-plaster" : "plaster"})"/>`).join("");
+  const seam = admin ? `<path ${line} stroke-width="2" stroke="var(--kn-accent)"/>`
+    : `<path ${line} stroke-width="1.1" stroke="var(--kn-sheath)"/><path ${line} stroke-width="0.45" stroke="#F4F1FF"/>`;
   return `<svg viewBox="-1 -1 50 50" width="${size}" height="${size}" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}>${halves}${seam}</svg>`;
 }
 /** Le nom lu d'un produit. */

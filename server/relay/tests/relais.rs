@@ -190,7 +190,7 @@ async fn station_absente_puis_connectee() {
         assert_eq!(tunnel.presence(&[identity.id().to_string()]).await.unwrap(), vec![false]);
         let station = fake_station_with(identity.clone(), relay_addr(&relay), pki.roots.clone(), false, Policy::default());
         station.joined().await;
-        assert!(tunnel.wait_station(T).await, "le relais prévient l'app");
+        assert!(tunnel.wait_station(T).await, "le relais prévient l’app");
         assert_eq!(tunnel.presence(&[identity.id().to_string()]).await.unwrap(), vec![true]);
         let alone = kybernow_tunnel::client::presence(&relay_addr(&relay), Some(pki.roots.clone()), &[identity.id().to_string()]).await.unwrap();
         assert_eq!(alone, vec![true]);
@@ -225,7 +225,7 @@ async fn reconnexion_de_la_station() {
         drop(station);
         let deadline = tokio::time::Instant::now() + T;
         while tunnel.station_online() {
-            assert!(tokio::time::Instant::now() < deadline, "le relais n'a pas vu partir la Station");
+            assert!(tokio::time::Instant::now() < deadline, "le relais n’a pas vu partir la Station");
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         // Pendant la coupure, le code reste à la Station partie (120 s).
@@ -327,24 +327,26 @@ async fn pages_du_relais() {
         let home = https(&relay, &pki.roots, DOMAIN, "GET", "/", &[("accept-language", "fr-FR,fr;q=0.9")]).await.unwrap();
         assert_eq!(home.status, 200);
         assert!(home.body.contains("Découvrir KyberNow"));
-        assert!(home.body.contains("Rejoindre avec un code"));
+        assert!(home.body.contains("Rejoindre un ordinateur"));
         assert!(home.body.contains(r#"<form method="get" action="/j">"#));
         let home_en = https(&relay, &pki.roots, DOMAIN, "GET", "/", &[("accept-language", "en-GB")]).await.unwrap();
         assert!(home_en.body.contains("Discover KyberNow"));
-        assert!(home_en.body.contains("Join with a code"));
+        assert!(home_en.body.contains("Join a computer"));
         // Le choix du visiteur (?lang=) passe avant le navigateur ; les réponses disent qu'elles varient.
         let chosen = https(&relay, &pki.roots, DOMAIN, "GET", "/?lang=en", &[("accept-language", "fr-FR")]).await.unwrap();
-        assert!(chosen.body.contains("Join with a code") && chosen.body.contains(r#"<html lang="en">"#));
+        assert!(chosen.body.contains("Join a computer") && chosen.body.contains(r#"<html lang="en""#));
         assert_eq!(home.headers.get("vary").unwrap(), "accept-language");
         assert_eq!(home.headers.get("cache-control").unwrap(), "no-store");
-        // Pas de cookie, pas de script : la politique de contenu ne laisse venir que le relais.
+        // Pas de cookie ; la politique de contenu ne laisse venir que le relais, et rien d'écrit en ligne.
         assert!(home.headers.get("set-cookie").is_none());
         let policy = home.headers.get("content-security-policy").unwrap().to_str().unwrap();
-        for part in ["default-src 'none'", "style-src 'self' 'unsafe-inline'", "font-src 'self'", "img-src 'self' data:", "form-action 'self'", "frame-ancestors 'none'"] {
+        for part in ["default-src 'none'", "script-src 'self'", "style-src 'self'", "font-src 'self'", "img-src 'self'", "form-action 'self'", "frame-ancestors 'none'"] {
             assert!(policy.contains(part), "politique : {part}");
         }
-        assert!(!policy.contains("script-src"), "aucun script : default-src 'none' les refuse");
-        assert!(!home.body.contains("<script"));
+        assert!(!policy.contains("unsafe"));
+        // Un seul script : les six cases du code.
+        assert_eq!(home.body.matches("<script").count(), 1);
+        assert!(home.body.contains("<script src=\"/assets/accueil.js?v="));
         let j = https(&relay, &pki.roots, DOMAIN, "GET", &format!("/j/{code}"), &[]).await.unwrap();
         assert_eq!(j.status, 302);
         let port = relay.addr.port();
@@ -391,7 +393,7 @@ async fn fichiers_de_la_page_d_accueil() {
             .collect();
         urls.sort();
         urls.dedup();
-        assert_eq!(urls.len(), 4, "feuille de styles, police, logo et favicon : {urls:?}");
+        assert_eq!(urls.len(), 5, "feuille de styles, police, symbole, cristal et script : {urls:?}");
         for url in &urls {
             let name = url.trim_start_matches("/assets/").split('?').next().unwrap();
             let r = https(&relay, &pki.roots, DOMAIN, "GET", url, &[]).await.unwrap();
@@ -404,9 +406,9 @@ async fn fichiers_de_la_page_d_accueil() {
             assert!(r.headers.get("set-cookie").is_none());
         }
         // La feuille de styles : les jetons de la charte, la mise en page, les polices du relais avec la version.
-        let css_url = urls.iter().find(|u| u.starts_with("/assets/share.css")).unwrap();
+        let css_url = urls.iter().find(|u| u.starts_with("/assets/relais.css")).unwrap();
         let css = https(&relay, &pki.roots, DOMAIN, "GET", css_url, &[]).await.unwrap();
-        assert!(css.body.contains("--kn-signal") && css.body.contains(".hero"));
+        assert!(css.body.contains("--kn-accent") && css.body.contains(".r-saisie"));
         assert!(css.body.contains(&format!("/assets/archivo.woff2?v={}", kybernow_relay::assets::version())));
         assert!(css.headers.get("content-type").unwrap().to_str().unwrap().starts_with("text/css"));
         // Les polices sont du woff2.
@@ -417,18 +419,21 @@ async fn fichiers_de_la_page_d_accueil() {
         for path in ["/assets/inconnu.css", "/assets/", "/assets/../src/web.rs", "/assets/share.css/x"] {
             let r = https(&relay, &pki.roots, DOMAIN, "GET", path, &[("accept-language", "fr")]).await.unwrap();
             assert_eq!(r.status, 404, "{path}");
-            assert!(r.body.contains("Page introuvable"), "{path}");
+            assert!(r.body.contains("Cette page n’existe pas"), "{path}");
         }
         // Les fichiers se lisent aussi par HEAD, jamais par POST.
         let head = https(&relay, &pki.roots, DOMAIN, "HEAD", css_url, &[]).await.unwrap();
         assert_eq!(head.status, 200);
         let post = https(&relay, &pki.roots, DOMAIN, "POST", css_url, &[]).await.unwrap();
         assert_eq!(post.status, 405);
-        // Les autres pages ont la même politique et le même style.
+        // Les autres pages ont la même politique et le même style ; l'accueil peut en plus envoyer son
+        // formulaire vers une Station de ce relais (la redirection de `/j`), et nulle part ailleurs.
+        let home_policy = kybernow_relay::web::home_policy(DOMAIN, relay.addr.port(), None);
+        assert!(home_policy.contains(&format!("form-action 'self' https://*.{DOMAIN}:{};", relay.addr.port())));
         for path in ["/privacy", "/j/000000", "/j?code=12", "/rien"] {
             let r = https(&relay, &pki.roots, DOMAIN, "GET", path, &[]).await.unwrap();
-            assert!(r.body.contains("/assets/share.css?v="), "{path}");
-            assert_eq!(r.headers.get("content-security-policy").unwrap().to_str().unwrap(), kybernow_relay::web::PAGE_POLICY, "{path}");
+            assert!(r.body.contains("/assets/relais.css?v=") && !r.body.contains("style="), "{path}");
+            assert_eq!(r.headers.get("content-security-policy").unwrap().to_str().unwrap(), if path.starts_with("/j") { home_policy.as_str() } else { kybernow_relay::web::PAGE_POLICY }, "{path}");
         }
         // Ni les métriques ni la santé n'ont de politique de page : ce sont des réponses JSON.
         let health = https(&relay, &pki.roots, DOMAIN, "GET", "/v1/health", &[]).await.unwrap();
@@ -590,9 +595,11 @@ async fn mandataire_du_navigateur() {
         assert_eq!(&back, b"trame");
         // Une Station absente : la page « ordinateur injoignable ».
         let absent = format!("{}.{DOMAIN}", kybernow_tunnel::id::station_id(b"absente"));
-        let r = https(&relay, &pki.roots, &absent, "GET", "/link/", &[("accept-language", "fr")]).await.unwrap();
+        let r = https(&relay, &pki.roots, &absent, "GET", "/link/?join=123456", &[("accept-language", "fr")]).await.unwrap();
         assert_eq!(r.status, 503);
-        assert!(r.body.contains("éteint ou en veille"));
+        assert!(r.body.contains("éteint ou en veille") && r.body.contains(r#"href="/link/?join=123456""#), "« Réessayer » garde le code");
+        let r = https(&relay, &pki.roots, &absent, "GET", "/link/?join=123456&lang=en", &[("accept-language", "fr")]).await.unwrap();
+        assert!(r.body.contains(r#"<html lang="en""#) && r.body.contains(r#"href="/link/?lang=fr&amp;join=123456""#));
     })
     .await
     .expect("délai");
@@ -699,7 +706,7 @@ async fn recherches_de_code_limitees() {
         assert!(r.headers.get("retry-after").is_some());
         let page = https(&relay, &pki.roots, DOMAIN, "GET", "/j/111111", &[("accept-language", "fr")]).await.unwrap();
         assert_eq!(page.status, 429);
-        assert!(page.body.contains("Trop d'essais de code"));
+        assert!(page.body.contains("Trop d’essais. Réessayez dans une minute."));
     })
     .await
     .expect("délai");
@@ -997,11 +1004,11 @@ async fn comptes_sur_le_relais() {
         let ask = "/compte/connexion?appareil=Mac&retour=kybernow%3A%2F%2Fcompte&etat=abc-123&code_challenge=x&code_challenge_method=S256&lang=fr";
         let r = https(&off, &pki.roots, DOMAIN, "GET", ask, &[]).await.unwrap();
         assert_eq!(r.status, 404);
-        assert!(r.body.contains("Pas de comptes sur ce relais"), "{}", r.body);
+        assert!(r.body.contains("Ce relais n’a pas de comptes"), "{}", r.body);
         assert!(r.body.contains(r#"href="kybernow://compte?erreur=sans_comptes&amp;etat=abc-123""#), "{}", r.body);
         let odd = "/compte/connexion?retour=kybernow%3A%2F%2Fcompte&etat=%3Cb%3E&lang=en";
         let r = https(&off, &pki.roots, DOMAIN, "GET", odd, &[]).await.unwrap();
-        assert!(r.body.contains("No accounts on this relay") && r.body.contains(r#"href="kybernow://compte?erreur=sans_comptes""#), "{}", r.body);
+        assert!(r.body.contains("This relay has no accounts") && r.body.contains(r#"href="kybernow://compte?erreur=sans_comptes""#), "{}", r.body);
         for path in ["/compte", "/compte/connexion?retour=https%3A%2F%2Fexemple.org", "/tv"] {
             let r = https(&off, &pki.roots, DOMAIN, "GET", path, &[]).await.unwrap();
             assert!(r.status == 404 && r.body.contains("RELAY_ACCOUNTS=on") && !r.body.contains("kybernow://"), "{path}");
@@ -1024,7 +1031,7 @@ async fn comptes_sur_le_relais() {
         accounts.add_verified("ana@exemple.org", "Ana", "cheval agrafe pile").unwrap();
         let page = https(&relay, &pki.roots, DOMAIN, "GET", "/compte/connexion", &[("accept-language", "fr-FR")]).await.unwrap();
         assert_eq!(page.status, 200);
-        assert!(page.body.contains("Se connecter") && !page.body.contains("Créer un compte"), "sans SMTP, pas d'inscription");
+        assert!(page.body.contains("Se connecter") && !page.body.contains("/compte/inscription"), "sans SMTP, pas d’inscription");
         assert!(page.headers.get("content-security-policy").unwrap().to_str().unwrap().contains("form-action 'self'"));
         let set: Vec<String> = page.headers.get_all("set-cookie").iter().map(|v| v.to_str().unwrap().to_string()).collect();
         let csrf_cookie = set.iter().find(|c| c.starts_with("__Host-kn_csrf=")).expect("cookie CSRF");
@@ -1051,7 +1058,7 @@ async fn comptes_sur_le_relais() {
         let cookies = format!("{csrf_value}; {}", session.split(';').next().unwrap());
         let page = https(&relay, &pki.roots, DOMAIN, "GET", "/compte?lang=fr", &[("cookie", cookies.as_str())]).await.unwrap();
         assert_eq!(page.status, 200);
-        assert!(page.body.contains("ana@exemple.org") && page.body.contains("Sessions ouvertes"));
+        assert!(page.body.contains("ana@exemple.org") && page.body.contains("Cette session"));
         // Lot 1b : le script des passkeys, permis sur ces pages seulement, servi par le relais.
         assert!(page.headers.get("content-security-policy").unwrap().to_str().unwrap().contains("script-src 'self'"));
         let script = page.body.split("<script src=\"").nth(1).unwrap().split('"').next().unwrap().to_string();
@@ -1246,7 +1253,7 @@ async fn rattacher_une_station_par_sa_connexion_de_controle() {
         .unwrap();
         assert_eq!(r.status, 200);
         assert!(
-            r.body.contains("Admin l'affiche déjà"),
+            r.body.contains("Admin l’affiche déjà"),
             "la Station est connectée"
         );
 
@@ -1416,14 +1423,14 @@ async fn appareils_approuves() {
             other => panic!("{other:?}"),
         }
         // L'app avec sa clé : en attente, avec son code ; acceptée, elle passe.
-        assert!(kybernow_tunnel::device::set_local(&kybernow_tunnel::device::DeviceKey::new_seed(), "PC de l'accueil"));
+        assert!(kybernow_tunnel::device::set_local(&kybernow_tunnel::device::DeviceKey::new_seed(), "PC de l’accueil"));
         let mine = kybernow_tunnel::device::local_code().unwrap();
         match Tunnel::open(client_cfg(&relay, &pki, station.id(), true)).await {
             Err(TunnelError::Refused(ErrorCode::ApprovalPending, m)) => assert_eq!(m.as_deref(), Some(mine.as_str())),
             other => panic!("{other:?}"),
         }
         let d = approvals.list().unwrap().into_iter().find(|d| d.code == mine).unwrap();
-        assert_eq!((d.kind.as_str(), d.name.as_str()), ("app", "PC de l'accueil"));
+        assert_eq!((d.kind.as_str(), d.name.as_str()), ("app", "PC de l’accueil"));
         approvals.decide(&mine, Status::Accepted, 0).unwrap();
         let tunnel = Tunnel::open(client_cfg(&relay, &pki, station.id(), false)).await.unwrap();
         assert!(tunnel.wait_station(T).await);
@@ -1447,7 +1454,7 @@ async fn appareils_approuves() {
         // « Demander l'accès » sans tunnel : une autre clé, signée pour ce relais et cette heure.
         let other = kybernow_tunnel::device::DeviceKey::from_seed(&kybernow_tunnel::device::DeviceKey::new_seed()).unwrap();
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
-        let ask = serde_json::json!({ "at": now, "proof": other.request_proof(DOMAIN, now, "iPad de l'accueil") }).to_string();
+        let ask = serde_json::json!({ "at": now, "proof": other.request_proof(DOMAIN, now, "iPad de l’accueil") }).to_string();
         let r = https_body(&relay, &pki.roots, DOMAIN, "POST", "/v1/appareils", &[], &ask).await.unwrap();
         assert_eq!(r.status, 200, "{}", r.body);
         assert!(r.body.contains(&format!("\"code\":\"{}\"", other.code())) && r.body.contains("\"status\":\"pending\""), "{}", r.body);
@@ -1465,4 +1472,61 @@ async fn appareils_approuves() {
     })
     .await
     .unwrap();
+}
+
+/// Un compte supprimé efface la famille dont il était le seul membre : ses ordinateurs l'apprennent,
+/// tout de suite s'ils sont connectés, à leur retour s'ils étaient éteints.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn famille_effacee_ordinateurs_prevenus() {
+    use kybernow_relay::accounts::orgs::{Kind, Role};
+    use std::sync::atomic::Ordering::Relaxed;
+    timeout(T * 3, async {
+        let pki = pki();
+        let dir = pki.dir.join("comptes-effaces");
+        let relay = relay(&pki, |cfg| {
+            cfg.accounts.enabled = true;
+            cfg.accounts.database = dir.join("accounts.db");
+            cfg.accounts.secret_key = dir.join("secret.key");
+        })
+        .await;
+        let accounts = relay.hub.accounts.clone().unwrap();
+        accounts.add_verified("ana@exemple.org", "Ana", "cheval agrafe pile").unwrap();
+        accounts.add_verified("lea@exemple.org", "Léa", "cheval agrafe pile").unwrap();
+        let start = || fake_station(relay_addr(&relay), pki.roots.clone(), false, Policy::default());
+        let (own, family, team) = (start(), start(), start());
+        for s in [&own, &family, &team] {
+            s.joined().await;
+        }
+        let asleep = std::sync::Arc::new(kybernow_tunnel::identity::StationIdentity::generate().unwrap());
+        let ana = {
+            let db = accounts.db();
+            let ana = db.account_by_email("ana@exemple.org").unwrap().unwrap();
+            let lea = db.account_by_email("lea@exemple.org").unwrap().unwrap();
+            let alone = db.create_org("Famille Martin", Kind::Family, ana.id, 0).unwrap();
+            let shared = db.create_org("Atelier", Kind::Team, ana.id, 0).unwrap();
+            db.set_member(shared.id, lea.id, Role::Member, 0).unwrap();
+            db.attach_station(own.id(), "Portable", ana.id, ana.id, 0).unwrap();
+            db.attach_station_to_org(family.id(), "PC du salon", alone.id, Some(ana.id), None, 0).unwrap();
+            db.attach_station_to_org(asleep.id(), "PC éteint", alone.id, Some(ana.id), None, 0).unwrap();
+            db.attach_station_to_org(team.id(), "Rendu", shared.id, Some(ana.id), None, 0).unwrap();
+            ana
+        };
+        assert!(accounts.erase_account(&ana).unwrap());
+        while own.detached.load(Relaxed) == 0 || family.detached.load(Relaxed) == 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        // L'ordinateur éteint revient : la Station demande où elle en est, comme à chaque connexion.
+        let back = fake_station_with(asleep, relay_addr(&relay), pki.roots.clone(), false, Policy::default());
+        back.joined().await;
+        assert_eq!(back.detached.load(Relaxed), 0);
+        assert!(back.agent.attach_status());
+        while back.detached.load(Relaxed) == 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        // L'équipe a un nouveau propriétaire : son ordinateur reste rattaché.
+        assert_eq!(team.detached.load(Relaxed), 0);
+        assert!(accounts.db().station(team.id()).unwrap().is_some());
+    })
+    .await
+    .expect("délai");
 }

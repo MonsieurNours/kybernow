@@ -2,23 +2,19 @@
 """Fichiers du site que le relais embarque (server/relay/assets).
 
 L'image Docker du relais ne voit que server/relay : ce script y écrit
-  - kybernow.css  : les jetons de la charte, copie de brand/v2/tokens/kybernow.css ;
   - archivo.woff2 et martian-mono.woff2 : les polices de la charte, réduites au
     latin (français et anglais) et aux graisses que la page emploie.
-  - icons-symbols.html : les icônes Phosphor (MIT) de la page, extraites de
-    site/assets/icons.svg, que la page d'accueil écrit en ligne ;
-  - les licences des polices (OFL) et des icônes (MIT), à côté des fichiers.
-Le logo et le favicon sont écrits par brand/v2/tools/generate.mjs.
+  - les licences des polices (OFL), à côté des fichiers.
+Les jetons de la 0.90, les pictos, le logo, le bloc et les textes des pages viennent
+de brand/v3 (source/copies.json) : node brand/v3/tools/generer.mjs.
 
 À relancer quand la charte ou les polices changent :
   python3 -m venv /tmp/fonts && /tmp/fonts/bin/pip install fonttools brotli
   /tmp/fonts/bin/python scripts/relay-assets.py
 
-La mise en page de la page d'accueil (share.css) s'écrit à la main dans le
-même dossier.
+La mise en page des pages (relais.css) s'écrit à la main dans le même dossier.
 """
 
-import re
 import shutil
 import sys
 from pathlib import Path
@@ -40,25 +36,6 @@ UNICODES = (
 )
 
 
-# Icônes de la page d'accueil (identifiants de site/assets/icons.svg).
-ICONS = [
-    "game-controller", "cursor-click", "frame-corners", "globe", "shield-check", "browser",
-    "desktop-tower", "plugs", "arrow-right", "download-simple", "book-open-text", "qr-code",
-]
-
-
-def write_icons() -> None:
-    sprite = (ROOT / "site" / "assets" / "icons.svg").read_text(encoding="utf-8")
-    symbols = dict(re.findall(r'<symbol id="([^"]+)"(.*?)</symbol>', sprite, flags=re.S))
-    missing = [name for name in ICONS if name not in symbols]
-    if missing:
-        sys.exit(f"icônes absentes de site/assets/icons.svg : {missing}")
-    lines = [f'<symbol id="{name}"{symbols[name]}</symbol>' for name in ICONS]
-    dest = OUT / "icons-symbols.html"
-    dest.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"{dest.relative_to(ROOT)}: {dest.stat().st_size} octets")
-
-
 def reduce_font(src: Path, dest: Path, limits: dict) -> None:
     font = TTFont(src)
     options = subset.Options()
@@ -77,11 +54,8 @@ def reduce_font(src: Path, dest: Path, limits: dict) -> None:
 
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(ROOT / "brand" / "v2" / "tokens" / "kybernow.css", OUT / "kybernow.css")
-    write_icons()
     for licence in ("OFL-Archivo.txt", "OFL-MartianMono.txt"):
         shutil.copyfile(ROOT / "brand" / "v2" / "fonts" / licence, OUT / licence)
-    shutil.copyfile(ROOT / "site" / "assets" / "PHOSPHOR-LICENSE", OUT / "PHOSPHOR-LICENSE")
     # Archivo : titres en largeur 125 (graisses 380 à 760), texte en largeur 100.
     reduce_font(
         ROOT / "brand" / "v2" / "fonts" / "Archivo-wdth-wght.ttf",

@@ -1,7 +1,7 @@
 // Les apps natives : sur ce Mac, dans une VM Parallels, par une liste d'écrans (Rust, Roborazzi), ou dans l'émulateur Android.
 import {execFile,spawn} from 'node:child_process';
 import {promisify} from 'node:util';
-import {existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync} from 'node:fs';
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,rmSync} from 'node:fs';
 import {homedir,tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {BANC,DEPOT,Souci,ecris} from '../moteur/outils.mjs';
@@ -11,10 +11,11 @@ const lance=promisify(execFile),attends=ms=>new Promise(r=>setTimeout(r,ms)),tai
 const nom=q=>`${q.ecran.id}.${q.langue}.${q.theme}.png`;
 export const variables=(q,plus={})=>({KYBERNOW_VITRINE:q.montre.id,KYBERNOW_VITRINE_LANGUE:q.langue,KYBERNOW_VITRINE_THEME:q.theme,...(q.montre.instant!=null?{KYBERNOW_VITRINE_INSTANT:String(q.montre.instant)}:{}),KYBERNOW_VITRINE_TAILLE:taille(q).join('x'),KYBERNOW_VITRINE_DONNEES:join(BANC,'vitrine/donnees.json'),KYBERNOW_VITRINE_IMAGES:IMAGES,...plus});
 
-// Mac : l'app Debug, lancée à part, écrit elle-même son image.
-export const surMac=produit=>async(L,o)=>{if(!o.app)throw new Souci(`donnez l’app compilée en Debug : --app="…/${produit}.app"`);const x=join(o.app,'Contents/MacOS',produit);if(!existsSync(x))throw new Souci('introuvable : '+x);const soucis=[];let n=0;
- for(const q of L){const f=join(o.sortie,nom(q));mkdirSync(o.sortie,{recursive:true});rmSync(f,{force:true});const p=spawn(x,['-AppleLanguages',`(${q.langue})`],{env:{...process.env,...variables(q,{KYBERNOW_VITRINE_SORTIE:f})},stdio:'ignore'});for(let i=0;i<200&&!existsSync(f)&&p.exitCode===null;i++)await attends(50);await attends(150);p.kill();
-  if(!existsSync(f)){soucis.push({cle:q.cle,erreur:p.exitCode===3?'pas encore dans la vitrine':'aucune image écrite'});if(!n&&p.exitCode!==3)throw new Souci('l’app ne connaît pas la vitrine : rien n’a été écrit pour '+q.cle)}o.dit(++n,L.length,q.cle)}return soucis};
+// Mac : l'app Debug écrit elle-même ses images. Un lancement par langue, avec la liste des écrans : KYBERNOW_VITRINE_LISTE, comme plus bas.
+export const surMac=()=>async(L,o)=>{if(!o.app)throw new Souci('donnez l’app compilée en Debug : --app="…/KyberNow essai.app"');const d=join(o.app,'Contents/MacOS');if(!existsSync(d))throw new Souci('introuvable : '+d);const x=join(d,readdirSync(d).find(f=>!f.endsWith('.dylib'))),t=mkdtempSync(join(tmpdir(),'vitrine-'));mkdirSync(o.sortie,{recursive:true});for(const q of L)rmSync(join(o.sortie,nom(q)),{force:true});
+ try{let n=0;await Promise.all([...new Set(L.map(q=>q.langue))].map(l=>new Promise((r,j)=>{const M=L.filter(q=>q.langue===l),liste=join(t,l+'.json');ecris(liste,JSON.stringify(M.map(q=>({ecran:q.montre.id,langue:l,theme:q.theme,instant:q.montre.instant??undefined,taille:taille(q),sortie:join(o.sortie,nom(q))}))));let e='';
+   const p=spawn(x,['-AppleLanguages',`(${l})`],{env:{...process.env,KYBERNOW_VITRINE_LISTE:liste,KYBERNOW_VITRINE_LANGUE:l,KYBERNOW_VITRINE_DONNEES:join(BANC,'vitrine/donnees.json'),KYBERNOW_VITRINE_IMAGES:IMAGES},stdio:['ignore','ignore','pipe']});p.stderr.on('data',b=>e=(e+b).slice(-1500));p.on('error',z=>j(new Souci(z.message)));p.on('exit',c=>{n+=M.length;o.dit(n,L.length,l);c?j(new Souci(`l’app s’est arrêtée (${c}) :\n${e}`)):r()})})))}finally{rmSync(t,{recursive:true,force:true})}
+ return L.filter(q=>!existsSync(join(o.sortie,nom(q)))).map(q=>({cle:q.cle,erreur:'pas encore dans la vitrine'}))};
 
 /* Rust et Roborazzi : un seul lancement pour tous les écrans. KYBERNOW_VITRINE_LISTE donne un JSON
    [{ecran, langue, theme, instant, taille:[l,h], densite, sortie}] ; l'app écrit chaque image à « sortie ». */

@@ -47,6 +47,7 @@ use crate::console::{
     ScreenMode, StationError,
 };
 use crate::i18n::{self, Lang};
+use crate::idle::{IdleEnd, IdleNotice, IdleReply, IdleReport, IdleWho, JUST_ACTED};
 use crate::adaptive::{AdaptiveBitrate, Load, TargetBitrate, TargetInputs};
 use crate::latency::{LatencyTracker, Second};
 use crate::media::{Packet, PacketHandler, StreamLoss, packet_sink, packet_sink_tracked};
@@ -172,6 +173,11 @@ pub struct SessionParams {
     /// minutes), Kyber joint avec le jeton de Kyber que donne `prepare` ;
     /// `user` et `password` ne servent pas.
     pub account: Option<crate::account::AccessParams>,
+    /// Le titre choisi à l'accueil (docs/titres.md) : son identifiant
+    /// ([`crate::titles::Title::id`]). Il s'ouvre au début de la session, à la
+    /// place de l'app « Au début de la session » ; une reprise ne le rouvre
+    /// pas. Ce qu'il devient : [`Platform::on_title`].
+    pub title: Option<String>,
 }
 
 /// Par où une session joint l'ordinateur (docs/relais.md). Par le relais,
@@ -233,6 +239,7 @@ impl SessionParams {
             screen_luminance: None,
             capabilities: None,
             account: None,
+            title: None,
         }
     }
 
@@ -267,6 +274,7 @@ impl SessionParams {
             screen_luminance: None,
             capabilities: None,
             account: None,
+            title: None,
         }
     }
 
@@ -340,6 +348,7 @@ impl SessionParams {
             screen_luminance: wire.screen_luminance,
             capabilities: wire.capabilities,
             account: wire.account,
+            title: wire.title.filter(|t| !t.is_empty()),
         };
         Ok((params, wire.screens))
     }
@@ -410,6 +419,9 @@ struct ParamsJson {
     capabilities: Option<Capabilities>,
     #[serde(default)]
     account: Option<crate::account::AccessParams>,
+    /// Le titre choisi à l'accueil (docs/titres.md).
+    #[serde(default)]
+    title: Option<String>,
 }
 
 fn yes() -> bool {
@@ -558,6 +570,9 @@ pub trait Platform: Send + Sync {
     /// démarrer sur cet appareil. »). Une méthode à part plutôt qu'une
     /// variante de [`Notice`], que les ponts lisent de façon exhaustive.
     fn on_pyrowave_fallback(&self, _codec: Codec, _text: &str) {}
+    /// Où en est le titre choisi à l'accueil (docs/titres.md), à chaque
+    /// changement ; le texte : [`crate::titles::Progress::text`].
+    fn on_title(&self, _progress: &crate::titles::Progress) {}
     /// L'image est revenue dans un autre format ou une autre définition, que
     /// le décodeur de l'appareil suit ([`Session::decoder_fallback`]) : `text`,
     /// l'avis bref de link-ui, une fois, avec la première image.
@@ -677,6 +692,31 @@ pub trait Platform: Send + Sync {
     /// `None` pour l'hôte. Une Station qui n'enregistre pas n'appelle
     /// jamais : ni bouton ni pastille.
     fn on_recording(&self, _state: &crate::recording::RecordingState, _notice: Option<&str>, _computer: Option<&str>) {}
+
+    /// L'app sait montrer « Vous êtes toujours là ? » et « Rester »
+    /// ([`Self::on_idle`]), et dire la fin ([`Self::on_idle_end`]). `false` :
+    /// la Station n'est pas prévenue et ne ferme jamais cette session.
+    fn warns_idle(&self) -> bool {
+        false
+    }
+    /// Sessions inactives (docs/sessions-inactives.md) : l'avis à montrer
+    /// (redit à chaque signe de vie, pour recaler le décompte), ou `None`,
+    /// l'enlever. N'importe quelle action le lève ; « Rester » appelle
+    /// [`Session::stay`].
+    ///
+    /// Le décompte n'avance qu'une fois la personne prévenue, et c'est l'app
+    /// qui le dit, à chaque appel, par [`Session::idle_warned`] :
+    /// - session à l'écran (`visible`) : l'avis affiché dessus, barre et menus
+    ///   fermés ;
+    /// - session derrière une autre : le même avis, avec `away` pour titre,
+    ///   au-dessus de la session que la personne regarde ;
+    /// - app cachée ou en arrière-plan : une notification du système, ou une
+    ///   marque sur l'app. L'avis est là au retour.
+    fn on_idle(&self, _notice: Option<&crate::idle::IdleNotice>) {}
+    /// La session se ferme faute d'activité, juste avant [`Self::on_share_end`]
+    /// ou [`Self::on_lend_end`], et [`Self::on_ending`] : montrer ce texte et
+    /// « Revenir », jamais une panne.
+    fn on_idle_end(&self, _end: &crate::idle::IdleEnd) {}
 }
 
 /// Ce qu'une session d'invité ne fait jamais : chaque appel à Admin ou à
@@ -749,6 +789,11 @@ enum Msg {
     NoImage,
     /// Réponse du signal de vie.
     Beat(HeartbeatReply),
+    /// Une action a levé « Vous êtes toujours là ? ».
+    Here,
+    /// Un titre choisi alors que la session est ouverte, puis la réponse.
+    OpenTitle(String),
+    TitleAsked(Option<crate::titles::Progress>),
     /// Réponse du signe de vie d'un invité.
     ShareBeat(ShareBeat),
     /// La Station ne connaît plus l'invité (partage fermé, invité retiré).
@@ -1064,6 +1109,15 @@ fn share_gone(status: u16) -> Option<ShareEnd> {
 /// (jeton refusé, prêt fini depuis plus de 15 min). Le reste est passager.
 fn lend_gone(status: u16) -> bool {
     matches!(status, 401 | 403 | 404 | 410)
+}
+
+/// Un signe de vie d'invité ou d'emprunteur, au plus.
+const BEAT_WITHIN: Duration = Duration::from_secs(10);
+
+fn idle_report(p: &crate::input::Presence) -> IdleReport {
+    // L'avis d'abord : une action entre les deux ne passerait pas inaperçue.
+    let shown = p.confirmed();
+    IdleReport { ms: p.idle().as_millis() as u64, shown }
 }
 
 /// Sans signe de vie réussi pendant ce délai, la Station a fait sortir
@@ -1430,6 +1484,8 @@ pub struct Session {
     pen: Arc<crate::input::pen::PenSwitch>,
     /// Le clavier de l'appareil (docs/clavier-automatique.md), partagé avec la session.
     keyboard: Arc<crate::keyboard::KeyboardLink>,
+    /// La personne est là (docs/sessions-inactives.md), partagé avec la session.
+    presence: Arc<crate::input::Presence>,
 }
 
 impl Session {
@@ -1468,6 +1524,11 @@ impl Session {
         let pen = worker.pen.clone();
         let keyboard = worker.keyboard.clone();
         keyboard.set_enabled(worker.platform.opens_keyboard());
+        let presence = worker.presence.clone();
+        let here = tx.clone();
+        presence.on_here(move || {
+            let _ = here.send(Msg::Here);
+        });
         let guard_platform = worker.platform.clone();
         let label = focus.label().clone();
         let thread = std::thread::Builder::new()
@@ -1475,6 +1536,8 @@ impl Session {
             .spawn(move || {
                 // Les lignes du journal de la session portent le nom de son ordinateur.
                 journal::enter(label);
+                // Les images de l'accueil attendent la fin.
+                let _playing = crate::titles::in_session();
                 // Une panique ne doit pas laisser l'app attendre une fin qui
                 // ne viendrait jamais.
                 if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| worker.run())).is_err() {
@@ -1499,7 +1562,23 @@ impl Session {
             camera,
             pen,
             keyboard,
+            presence,
         })
+    }
+
+    /// « Rester », et toute action de la personne que la chaîne d'entrées ne
+    /// voit pas : la barre et les menus de la session, ou une touche, un clic
+    /// et un toucher de qui regarde sans jouer (docs/sessions-inactives.md).
+    pub fn stay(&self) {
+        self.presence.act();
+    }
+
+    /// La personne est prévenue de l'avis `id` : affiché, ou, la session pas
+    /// à l'écran, dit autrement ([`Platform::on_idle`]). Jamais avant : la
+    /// Station ne ferme la session qu'après deux minutes ainsi confirmées.
+    /// Session montrée, cachée, ou image qui repart : à redire à l'appel suivant.
+    pub fn idle_warned(&self, id: u64) {
+        self.presence.warned(id);
     }
 
     // Le clavier de l'appareil (docs/clavier-automatique.md) : une app qui
@@ -1589,6 +1668,9 @@ impl Session {
     /// Valable pour toute la session : la chaîne d'entrées de chaque
     /// démarrage de l'image prend cet état. Active par défaut.
     pub fn set_active(&self, active: bool) {
+        if self.focus.is_active() != active {
+            self.presence.warned(0);
+        }
         self.focus.set_active(active);
     }
 
@@ -1627,6 +1709,16 @@ impl Session {
 
     fn send(&self, msg: Msg) {
         let _ = self.tx.lock().unwrap_or_else(|e| e.into_inner()).send(msg);
+    }
+
+    /// Ouvre un titre de l'accueil dans cette session, déjà ouverte
+    /// (docs/titres.md) ; la suite vient par [`Platform::on_title`], comme pour
+    /// [`SessionParams::title`]. La Station dit si cet appareil en a le droit ;
+    /// un invité, un emprunt : [`crate::titles::State::Unknown`].
+    pub fn open_title(&self, id: &str) {
+        // La personne est là : elle vient de choisir.
+        self.stay();
+        self.send(Msg::OpenTitle(id.to_string()));
     }
 
     /// Demande la fin de la session (sans attendre).
@@ -1808,7 +1900,10 @@ impl Session {
     /// n'est montrée, et ce n'est pas une panne. La veille « aucune image en
     /// 4 s » attend le retour au lieu de relancer le flux puis de couper.
     pub fn set_hidden(&self, hidden: bool) {
-        self.hidden.store(hidden, Ordering::Relaxed);
+        if self.hidden.swap(hidden, Ordering::Relaxed) != hidden {
+            // Vu autrement, l'avis se confirme de nouveau.
+            self.presence.warned(0);
+        }
     }
 
     /// L'image n'est plus regardée (fenêtre cachée ou réduite, app en
@@ -1858,6 +1953,7 @@ impl Session {
     /// Multi-écrans : seulement pour l'écran principal.
     pub fn frame_displayed(&self, pts: u64, received: i64, decoded: i64, at: i64) {
         self.has_image.store(true, Ordering::Relaxed);
+        self.presence.image_shown();
         self.latency.frame_displayed(pts, received, decoded, at);
     }
 
@@ -1959,6 +2055,9 @@ struct Worker {
     relaunched: bool,
     /// Admin a répondu à `prepare` pendant cette tentative.
     prepared_ok: bool,
+    /// Le titre est parti avec un premier `prepare` accepté.
+    title_asked: bool,
+    last_title: Option<crate::titles::Progress>,
     /// Admin a demandé la fin de la session (signal de vie).
     end_requested: bool,
     /// La Station a été redémarrée pour cette connexion (une fois au plus).
@@ -2069,6 +2168,11 @@ struct Worker {
     watch_display: Arc<AtomicU32>,
     /// Le clavier de l'appareil (docs/clavier-automatique.md), partagé avec [`Session`].
     keyboard: Arc<crate::keyboard::KeyboardLink>,
+    presence: Arc<crate::input::Presence>,
+    /// « Vous êtes toujours là ? » est à l'écran.
+    idle_notice: bool,
+    /// La Station ferme la session faute d'activité.
+    idle_end: Option<IdleEnd>,
     /// Le micro de l'appareil, partagé avec [`Session`].
     microphone: Arc<crate::micro::Microphone>,
     /// PyroWave : la définition ramenée en place (docs/pyrowave.md).
@@ -2263,6 +2367,8 @@ impl Worker {
             pending_notice: None,
             relaunched: false,
             prepared_ok: false,
+            title_asked: false,
+            last_title: None,
             end_requested: false,
             station_restarted: false,
             end_report: None,
@@ -2313,6 +2419,9 @@ impl Worker {
             watch_display: Arc::new(AtomicU32::new(0)),
             microphone: crate::micro::Microphone::new(),
             keyboard: crate::keyboard::KeyboardLink::new(),
+            presence: crate::input::Presence::new(Arc::new(crate::input::MonotonicClock::new())),
+            idle_notice: false,
+            idle_end: None,
             lowered: None,
             refitting: false,
             hdr_obtained: Vec::new(),
@@ -2377,8 +2486,11 @@ impl Worker {
             return f;
         }
         let (Some(g), Some(console)) = (self.guest.clone(), self.console.clone()) else { return f };
-        let end = match console.share_beat_within(&g.joined.guest, &g.joined.secret, Duration::from_secs(3)) {
-            Ok(b) => b.end,
+        let end = match console.share_beat_within(&g.joined.guest, &g.joined.secret, None, Duration::from_secs(3)) {
+            Ok(b) => {
+                self.on_idle_reply(b.idle);
+                b.end
+            }
             Err(ConsoleError::Http { status, .. }) => share_gone(status),
             Err(_) => None,
         };
@@ -2510,7 +2622,11 @@ impl Worker {
     /// Le partage finit la session d'un invité : la raison (texte de link-ui).
     fn share_ended(&mut self, end: ShareEnd) -> Failure {
         // Qui regarde : « {hôte} vous a retiré. » (docs/link-ui.md, « Regarder, fin et refus »).
-        let text = if self.watching() { end.text_watching(i18n::current(), &self.share_host()) } else { end.text(i18n::current(), &self.share_host()) };
+        let text = match end {
+            ShareEnd::Idle => self.idle_ended().text(i18n::current()),
+            _ if self.watching() => end.text_watching(i18n::current(), &self.share_host()),
+            _ => end.text(i18n::current(), &self.share_host()),
+        };
         info!("partage : {}", end.text(Lang::Fr, &self.share_host()));
         self.share_end = Some((end, text.clone()));
         text.into()
@@ -2595,6 +2711,8 @@ impl Worker {
                     return true;
                 }
                 Ok(Msg::Settings(s)) => self.params.settings = s,
+                Ok(Msg::OpenTitle(id)) => self.ask_title(id),
+                Ok(Msg::TitleAsked(progress)) => self.title_changed(progress),
                 Ok(Msg::BitrateCap(cap)) => self.bitrate_cap = cap,
                 // L'état que reprend la tentative suivante (`renew` clone
                 // `params` et `screens`) : HDR, écrans, mode (COEUR-14). Un
@@ -2648,6 +2766,8 @@ impl Worker {
         next.adaptive.new_path();
         next.pyrowave_strain_told = self.pyrowave_strain_told;
         next.station_restarted = true;
+        next.title_asked = self.title_asked;
+        next.last_title = self.last_title.clone();
         next.hdr_used = self.hdr_used.clone();
         next.hdr_noticed = self.hdr_noticed;
         next.link_mbps = self.link_mbps.clone();
@@ -2657,6 +2777,8 @@ impl Worker {
         next.camera = self.camera.clone();
         next.pen = self.pen.clone();
         next.keyboard = self.keyboard.clone();
+        next.presence = self.presence.clone();
+        next.idle_notice = self.idle_notice;
         *self = next;
     }
 
@@ -2706,6 +2828,8 @@ impl Worker {
             }),
             hdr: self.wants_hdr(plan.first().map_or_else(|| self.primary_screen(), |p| p.device)),
             luminance: self.luminance_for(plan.first().map_or_else(|| self.primary_screen(), |p| p.device)),
+            title: p.title.clone().filter(|_| !self.title_asked),
+            title_opened: self.title_asked,
         }
     }
 
@@ -2730,6 +2854,8 @@ impl Worker {
             prepared.applied, prepared.audio_channels, prepared.kyber_port
         );
         self.prepared_ok = true;
+        self.title_asked |= self.params.title.is_some();
+        self.title_changed(prepared.title.clone());
         self.apply_prepared(prepared);
         Ok(())
     }
@@ -3249,6 +3375,7 @@ impl Worker {
             screens: None,
             hdr: Vec::new(),
             kyber_token: None,
+            title: None,
         });
         if j.watch.is_some() {
             self.watch_display.store(d.id, Ordering::Relaxed);
@@ -3308,6 +3435,7 @@ impl Worker {
             screens: None,
             hdr: vec![d.hdr],
             kyber_token: None,
+            title: None,
         });
         self.apply_borrowed_hdr(d.hdr);
 
@@ -3359,7 +3487,7 @@ impl Worker {
         self.spawn_guest_beat(
             "kybernow-pret",
             seconds,
-            move || console.lend_beat(&b.lend, &b.secret),
+            move |idle| console.lend_beat_within(&b.lend, &b.secret, idle, BEAT_WITHIN),
             move |reply, since_ok| match reply {
                 Ok(beat) => {
                     let end = beat.end.is_some();
@@ -3392,10 +3520,11 @@ impl Worker {
         &self,
         thread: &str,
         seconds: u64,
-        mut call: impl FnMut() -> Result<T, ConsoleError> + Send + 'static,
+        mut call: impl FnMut(Option<IdleReport>) -> Result<T, ConsoleError> + Send + 'static,
         mut handle: impl FnMut(Result<T, ConsoleError>, Duration) -> bool + Send + 'static,
     ) {
         let alive = self.alive.clone();
+        let (presence, warns) = (self.presence.clone(), self.platform.warns_idle());
         let label = journal::current();
         std::thread::Builder::new()
             .name(thread.into())
@@ -3403,11 +3532,11 @@ impl Worker {
                 journal::resume(label);
                 let mut last_ok = Instant::now();
                 loop {
-                    std::thread::sleep(Duration::from_secs(seconds));
+                    presence.nap(Duration::from_secs(seconds));
                     if !alive.load(Ordering::Relaxed) {
                         return;
                     }
-                    let reply = call();
+                    let reply = call(warns.then(|| idle_report(&presence)));
                     if !alive.load(Ordering::Relaxed) {
                         return;
                     }
@@ -3427,6 +3556,7 @@ impl Worker {
     /// préavis, la fin. `Some(None)` : fin voulue (rendu) ; `Some(Some(_))` :
     /// la session finit par le prêt ; `None` : elle continue.
     fn on_lend_beat(&mut self, b: crate::lend::LendBeat) -> Option<Option<Failure>> {
+        self.on_idle_reply(b.idle);
         if let Some(end) = b.end {
             return Some(self.lend_ended(end));
         }
@@ -3456,7 +3586,10 @@ impl Worker {
     /// l'ordinateur rendu (fin voulue).
     fn lend_ended(&mut self, end: crate::lend::LendEnd) -> Option<Failure> {
         let host = self.borrow.as_ref().map(|b| b.host_name().to_string()).unwrap_or_default();
-        let text = end.text(i18n::current(), &host);
+        let text = match end {
+            crate::lend::LendEnd::Idle => self.idle_ended().text(i18n::current()),
+            _ => end.text(i18n::current(), &host),
+        };
         info!("prêt : fin {end:?}");
         self.lend_end = Some((end, text.clone()));
         end.is_failure().then(|| text.into())
@@ -3470,8 +3603,11 @@ impl Worker {
             return f;
         }
         let (Some(b), Some(console)) = (self.borrow.clone(), self.console.clone()) else { return f };
-        let end = match console.lend_beat_within(&b.lend, &b.secret, Duration::from_secs(3)) {
-            Ok(beat) => beat.end,
+        let end = match console.lend_beat_within(&b.lend, &b.secret, None, Duration::from_secs(3)) {
+            Ok(beat) => {
+                self.on_idle_reply(beat.idle);
+                beat.end
+            }
             Err(ConsoleError::Http { status, .. }) if lend_gone(status) => Some(crate::lend::LendEnd::Stopped),
             Err(_) => None,
         };
@@ -3557,7 +3693,7 @@ impl Worker {
         self.spawn_guest_beat(
             "kybernow-partage",
             seconds,
-            move || console.share_beat(&g.joined.guest, &g.joined.secret),
+            move |idle| console.share_beat_within(&g.joined.guest, &g.joined.secret, idle, BEAT_WITHIN),
             move |reply, since_ok| {
                 let failed = reply.as_ref().err().map(|e| e.text(Lang::Fr));
                 match beat_outcome(reply, since_ok) {
@@ -3588,6 +3724,7 @@ impl Worker {
     /// Réponse du signe de vie de l'invité : la fin, le jeton de Kyber
     /// renouvelé (pour ses reconnexions), le rôle changé par l'hôte.
     fn on_share_beat(&mut self, b: ShareBeat) -> Option<Failure> {
+        self.on_idle_reply(b.idle);
         // Une fin : rien d'autre (le jeton est nul).
         if let Some(end) = b.end {
             return Some(self.share_ended(end));
@@ -3784,7 +3921,9 @@ impl Worker {
             latency_ms: None,
             profile: Some(self.params.settings.label().to_string()),
             mode_policy: Some(self.params.settings.mode_policy().to_string()),
+            idle: None,
         };
+        let (presence, warns) = (self.presence.clone(), self.platform.warns_idle());
         let latency = self.last_latency.clone();
         let profile = self.profile_label.clone();
         let alive = self.alive.clone();
@@ -3794,7 +3933,7 @@ impl Worker {
             .spawn(move || {
                 journal::resume(label);
                 loop {
-                    std::thread::sleep(Duration::from_secs(seconds));
+                    presence.nap(Duration::from_secs(seconds));
                     if !alive.load(Ordering::Relaxed) {
                         return;
                     }
@@ -3803,6 +3942,7 @@ impl Worker {
                     let (label, policy) = profile.lock().unwrap().clone();
                     hb.profile = Some(label);
                     hb.mode_policy = Some(policy);
+                    hb.idle = warns.then(|| idle_report(&presence));
                     let reply = console.heartbeat(&hb);
                     // Tentative close pendant l'appel (redémarrage de la Station) : réponse périmée.
                     if !alive.load(Ordering::Relaxed) {
@@ -4369,11 +4509,14 @@ impl Worker {
                         return Some(e);
                     }
                 }
+                Ok(Msg::OpenTitle(id)) => self.ask_title(id),
+                Ok(Msg::TitleAsked(progress)) => self.title_changed(progress),
                 Ok(Msg::ShareBeat(beat)) => {
                     if let Some(e) = self.on_share_beat(beat) {
                         return Some(e);
                     }
                 }
+                Ok(Msg::Here) => self.idle_gone(),
                 Ok(Msg::ShareGone(end)) => return Some(self.share_ended(end)),
                 Ok(Msg::LendBeat(beat)) => {
                     if let Some(end) = self.on_lend_beat(beat) {
@@ -4645,6 +4788,40 @@ impl Worker {
         }
     }
 
+    /// Le titre choisi à l'accueil : dit à l'app quand il change.
+    fn title_changed(&mut self, now: Option<crate::titles::Progress>) {
+        if let Some(p) = now
+            && self.title_asked
+            && self.last_title.as_ref() != Some(&p)
+        {
+            info!("titre : {}", p.state.key());
+            self.platform.on_title(&p);
+            self.last_title = Some(p);
+        }
+    }
+
+    /// Un titre choisi pendant la session : demandé à la Station hors de ce fil.
+    fn ask_title(&mut self, id: String) {
+        self.last_title = None;
+        // Le titre du début ne revient pas à la reprise, celui-ci non plus.
+        self.title_asked = true;
+        let Some(console) = self.console.clone().filter(|_| self.host_only(HostOnly::Prepare)) else {
+            self.title_changed(Some(crate::titles::Progress { state: crate::titles::State::Unknown, launcher: None }));
+            return;
+        };
+        let (tx, device) = (self.tx.clone(), self.device_id.clone());
+        let ask = move || {
+            let progress = console.open_title(&id, &device).unwrap_or_else(|e| {
+                warn!("titre pas demandé : {}", e.text(Lang::Fr));
+                Some(crate::titles::Progress { state: crate::titles::State::Failed, launcher: None })
+            });
+            let _ = tx.send(Msg::TitleAsked(progress));
+        };
+        if std::thread::Builder::new().name("kybernow-titre".into()).spawn(ask).is_err() {
+            self.title_changed(Some(crate::titles::Progress { state: crate::titles::State::Failed, launcher: None }));
+        }
+    }
+
     fn on_beat(&mut self, r: HeartbeatReply) -> Option<Failure> {
         // Un compte KyberNow : un jeton de Kyber neuf, qui prolonge la session.
         if let Some(k) = r.kyber_token.as_ref().filter(|k| !k.token.is_empty())
@@ -4668,10 +4845,12 @@ impl Worker {
             }
             self.platform.on_lend(self.last_lend.as_ref());
         }
+        self.title_changed(r.title.clone());
         // L'enregistrement : l'hôte le lance et l'arrête.
         if let Some(rec) = r.recording {
             self.recording_changed(rec, crate::recording::Viewer::Host);
         }
+        self.on_idle_reply(r.idle);
         if r.end {
             info!("la console met fin à la session");
             self.end_requested = true;
@@ -4711,6 +4890,80 @@ impl Worker {
             }
         }
         None
+    }
+
+    /// Sessions inactives : ce que la Station répond à chaque signe de vie.
+    fn on_idle_reply(&mut self, reply: Option<IdleReply>) {
+        if !self.platform.warns_idle() {
+            return;
+        }
+        match reply {
+            Some(r) if r.ended => {
+                self.idle_end = Some(self.idle_ends(Some(r.minutes).filter(|m| *m > 0)));
+            }
+            // Une réponse partie avant l'action qui vient de lever l'avis : la
+            // suivante dira qu'il n'a plus lieu d'être.
+            //
+            // Session à l'écran mais sans image (reconnexion), l'avis ne se
+            // verrait pas : la Station attend.
+            Some(r) if r.id != 0 && self.presence.idle() >= JUST_ACTED && (self.has_image.load(Ordering::Relaxed) || !self.on_screen()) => {
+                let notice = IdleNotice {
+                    id: r.id,
+                    who: self.idle_who(),
+                    host: self.idle_host(),
+                    idle_minutes: self.presence.idle().as_secs() / 60,
+                    ends_in: r.ends_in.filter(|_| !r.held),
+                    visible: self.on_screen(),
+                    computer: self.focus.label().name(),
+                };
+                if self.presence.notice() != Some(r.id) {
+                    info!("session inactive : avis donné à l'app{}", if r.held { ", la fin attend l'enregistrement" } else { "" });
+                }
+                // Avant de le montrer : une action pendant ce temps le lève.
+                self.presence.notify(r.id);
+                self.idle_notice = true;
+                self.platform.on_idle(Some(&notice));
+            }
+            _ => self.idle_gone(),
+        }
+    }
+
+    fn idle_gone(&mut self) {
+        self.presence.notify(0);
+        if std::mem::take(&mut self.idle_notice) {
+            self.platform.on_idle(None);
+        }
+    }
+
+    /// La personne a cette session sous les yeux : ni derrière une autre, ni
+    /// dans une app cachée.
+    fn on_screen(&self) -> bool {
+        self.focus.is_active() && !self.hidden.load(Ordering::Relaxed)
+    }
+
+    fn idle_who(&self) -> IdleWho {
+        match () {
+            _ if self.borrow.is_some() => IdleWho::Borrower,
+            _ if self.watching() => IdleWho::Watcher,
+            _ if self.guest.is_some() => IdleWho::Guest,
+            _ => IdleWho::Host,
+        }
+    }
+
+    /// {hôte} des textes : qui prête ou partage.
+    fn idle_host(&self) -> String {
+        self.borrow.as_ref().map_or_else(|| self.share_host(), |b| b.host_name().to_string())
+    }
+
+    fn idle_ends(&self, minutes: Option<u32>) -> IdleEnd {
+        IdleEnd { who: self.idle_who(), host: self.idle_host(), minutes }
+    }
+
+    /// La fin du partage ou du prêt dit « faute d'activité » : avec sa durée si
+    /// la Station l'a donnée.
+    fn idle_ended(&mut self) -> IdleEnd {
+        let end = self.idle_ends(None);
+        self.idle_end.get_or_insert(end).clone()
     }
 
     fn on_event(&mut self, event: Event) -> Option<Failure> {
@@ -5481,6 +5734,7 @@ impl Worker {
                 self.focus.attach_input(input);
                 self.pen.attach(input);
                 input.attach_keyboard(self.keyboard.clone());
+                input.attach_presence(self.presence.clone());
             }
             self.pipeline = Some(pipeline.clone());
             Some(InputSessionConfig {
@@ -5584,6 +5838,7 @@ impl Worker {
     /// le décodeur de l'appareil a dit du précédent ne vaut pour lui.
     fn image_expected(&mut self) {
         self.has_image.store(false, Ordering::Relaxed);
+        self.presence.warned(0);
         self.decoder_trouble = None;
         self.image_deadline = self.params.recovery.watch_image.then(|| Instant::now() + Duration::from_secs(4));
     }
@@ -5630,6 +5885,12 @@ impl Worker {
     fn finish(&mut self, error: Option<String>) {
         self.ending = true;
         self.alive.store(false, Ordering::Relaxed);
+        self.idle_gone();
+        // Fermée faute d'activité : dit d'abord, ce n'est ni une panne ni l'hôte.
+        if let Some(end) = &self.idle_end {
+            info!("{}", end.text(Lang::Fr));
+            self.platform.on_idle_end(end);
+        }
         // Session d'invité finie par le partage : dit avant la raison.
         if let Some((end, text)) = &self.share_end {
             self.platform.on_share_end(end, text);
@@ -5997,6 +6258,7 @@ mod tests {
             screens,
             hdr: Vec::new(),
             kyber_token: None,
+            title: None,
         }
     }
 
@@ -6131,12 +6393,27 @@ mod tests {
         fallbacks: Mutex<Vec<(Codec, String)>>,
         /// Clavier de l'appareil : demandé ou non, et les ordres reçus.
         opens_keyboard: AtomicBool,
+        warns_idle: AtomicBool,
+        idle: Mutex<Vec<Option<IdleNotice>>>,
         keyboard: Mutex<Vec<crate::rules::keyboard::Order>>,
+        titles: Mutex<Vec<crate::titles::State>>,
     }
 
     impl Platform for Recorder {
+        fn on_title(&self, progress: &crate::titles::Progress) {
+            self.titles.lock().unwrap().push(progress.state);
+        }
         fn opens_keyboard(&self) -> bool {
             self.opens_keyboard.load(Ordering::Relaxed)
+        }
+        fn warns_idle(&self) -> bool {
+            self.warns_idle.load(Ordering::Relaxed)
+        }
+        fn on_idle(&self, notice: Option<&IdleNotice>) {
+            self.idle.lock().unwrap().push(notice.cloned());
+        }
+        fn on_idle_end(&self, end: &IdleEnd) {
+            self.events.lock().unwrap().push(format!("inactive {:?} {:?} {}", end.who, end.minutes, end.text(Lang::Fr)));
         }
         fn on_keyboard(&self, order: crate::rules::keyboard::Order) {
             self.keyboard.lock().unwrap().push(order);
@@ -6331,6 +6608,7 @@ mod tests {
             screen_luminance: None,
             capabilities: None,
             account: None,
+            title: None,
         };
         let recorder = Arc::new(Recorder::default());
         let (tx, rx) = mpsc::channel();
@@ -6386,10 +6664,21 @@ mod tests {
         params.console_host = "127.0.0.1".into();
         params.console_port = silent.local_addr().unwrap().port();
         let session = Session::start(params, rec);
-        session.set_background(true, Device::AppleMobile);
+        // « Vous êtes toujours là ? » se confirme de nouveau dès que la session
+        // se cache, revient, ou passe derrière une autre.
+        let confirmed_again = |change: &dyn Fn()| {
+            session.presence.notify(5);
+            session.idle_warned(5);
+            assert_eq!(session.presence.confirmed(), Some(5));
+            change();
+            assert_eq!(session.presence.confirmed(), None);
+        };
+        confirmed_again(&|| session.set_background(true, Device::AppleMobile));
         assert!(session.hidden.load(Ordering::Relaxed));
-        session.set_background(false, Device::AppleMobile);
+        confirmed_again(&|| session.set_background(false, Device::AppleMobile));
         assert!(!session.hidden.load(Ordering::Relaxed));
+        confirmed_again(&|| session.set_active(false));
+        confirmed_again(&|| session.set_active(true));
         session.stop();
     }
 
@@ -6941,7 +7230,7 @@ mod tests {
     fn signe_de_vie_d_un_emprunt() {
         use crate::lend::{LendBeat, LendEnd, LendNotice, LendNoticeReason};
         let (mut w, recorder) = borrower();
-        let beat = |notice: Option<LendNotice>, end: Option<LendEnd>| LendBeat { token: Some("jwt-2".into()), expires: 120, until: Some(5000), notice, end };
+        let beat = |notice: Option<LendNotice>, end: Option<LendEnd>| LendBeat { token: Some("jwt-2".into()), expires: 120, until: Some(5000), notice, end, idle: None };
         // Le jeton renouvelé, la fin prévue.
         assert_eq!(w.on_lend_beat(beat(None, None)), None);
         assert_eq!((w.borrow.as_ref().unwrap().kyber.token.as_str(), w.borrow.as_ref().unwrap().until), ("jwt-2", Some(5000)));
@@ -7031,6 +7320,48 @@ mod tests {
         assert!(r.lend.is_none() && r.active == Some(true));
     }
 
+    /// Un titre choisi à l'accueil : demandé une fois, jamais à une reprise.
+    #[test]
+    fn un_titre_ne_part_qu_au_debut() {
+        use crate::titles::{Progress, State};
+        let (mut w, recorder) = worker(crate::profile::Profile::Jeu, two_screens(0));
+        let mode = Mode { width: 1920, height: 1080, refresh: 60 };
+        let asked = |w: &Worker| {
+            let r = w.prepare_request(mode, None);
+            (r.title, r.title_opened)
+        };
+        assert_eq!(asked(&w), (None, false), "sans titre, rien ne change");
+        w.params.title = Some("steam-570".into());
+        assert_eq!(asked(&w), (Some("steam-570".into()), false));
+        let at = |state| Some(Progress { state, launcher: Some("Steam".into()) });
+        w.title_asked = true;
+        w.title_changed(at(State::Starting));
+        assert_eq!(asked(&w), (None, true));
+        // La Station relancée : la suite de la même session.
+        for state in [State::Launcher, State::Launcher, State::Open] {
+            assert!(w.on_beat(HeartbeatReply { title: at(state), ..HeartbeatReply::default() }).is_none());
+        }
+        assert!(w.on_beat(HeartbeatReply::default()).is_none());
+        assert_eq!(*recorder.titles.lock().unwrap(), [State::Starting, State::Launcher, State::Open]);
+        // Le JSON des ponts, et ce qui part à une Station.
+        let v = serde_json::to_value(w.prepare_request(mode, None)).unwrap();
+        assert!(v.get("title").is_none() && v["title_opened"] == true);
+    }
+
+    /// Un titre choisi alors que la session est ouverte : sans Station à qui le
+    /// demander, l'app le sait tout de suite ; une reprise ne le rouvre pas.
+    #[test]
+    fn un_titre_choisi_pendant_la_session() {
+        use crate::titles::{Progress, State};
+        let (mut w, recorder) = worker(crate::profile::Profile::Jeu, two_screens(0));
+        w.console = None;
+        w.ask_title("steam-570".into());
+        assert_eq!(*recorder.titles.lock().unwrap(), [State::Unknown]);
+        assert!(w.prepare_request(Mode { width: 1920, height: 1080, refresh: 60 }, None).title_opened);
+        w.title_changed(Some(Progress { state: State::Launcher, launcher: None }));
+        assert_eq!(recorder.titles.lock().unwrap().len(), 2);
+    }
+
     #[test]
     fn enregistrement_dit_a_l_hote_et_a_l_invite() {
         crate::i18n::set_current(crate::i18n::Lang::Fr);
@@ -7067,8 +7398,156 @@ mod tests {
         guest_with(joined(role, Some("hevc"), Some("sha256:kk")), crate::profile::Capabilities { hevc: true, hevc444: true, av1: false, hdr: false, pyrowave: false })
     }
 
+    // MARK: - Sessions inactives (docs/sessions-inactives.md)
+
+    use crate::input::{ManualClock, Presence};
+    const MIN: Duration = Duration::from_secs(60);
+
+    /// L'app sait prévenir, l'image est là, et la personne ne fait plus rien
+    /// depuis 28 minutes.
+    fn away((mut w, r): (Worker, Arc<Recorder>)) -> (Worker, Arc<Recorder>, Arc<ManualClock>) {
+        r.warns_idle.store(true, Ordering::Relaxed);
+        let clock = Arc::new(ManualClock::new());
+        w.presence = Presence::new(clock.clone());
+        let tx = w.tx.clone();
+        w.presence.on_here(move || {
+            let _ = tx.send(Msg::Here);
+        });
+        w.presence.image_shown();
+        w.has_image.store(true, Ordering::Relaxed);
+        clock.advance(28 * MIN);
+        (w, r, clock)
+    }
+
+    fn warned(id: u64, ends_in: u64) -> Option<IdleReply> {
+        Some(IdleReply { id, minutes: 30, ends_in: Some(ends_in), ..Default::default() })
+    }
+
+    #[test]
+    fn l_avis_s_affiche_se_recale_et_s_enleve() {
+        let (mut w, r, clock) = away(worker(crate::profile::Profile::Jeu, two_screens(0)));
+        let report = |w: &Worker| idle_report(&w.presence);
+        assert_eq!(report(&w), IdleReport { ms: 28 * 60_000, shown: None });
+        let beat = |idle| HeartbeatReply { active: Some(true), idle, ..HeartbeatReply::default() };
+        assert!(w.on_beat(beat(None)).is_none());
+        assert!(r.idle.lock().unwrap().is_empty(), "rien à enlever");
+        w.on_beat(beat(warned(3, 120)));
+        assert_eq!(report(&w).shown, None, "donné à l'app, pas encore affiché");
+        w.presence.warned(3);
+        assert_eq!(report(&w).shown, Some(3), "la Station apprend que la personne est prévenue");
+        clock.advance(Duration::from_secs(5));
+        w.on_beat(beat(warned(3, 115)));
+        {
+            let shown = r.idle.lock().unwrap();
+            let first = shown[0].as_ref().unwrap();
+            assert_eq!((first.id, first.who, first.idle_minutes, first.ends_in), (3, IdleWho::Host, 28, Some(120)));
+            assert_eq!(shown[1].as_ref().unwrap().ends_in, Some(115));
+        }
+        // N'importe quelle action le lève, sans attendre la Station.
+        w.presence.act();
+        assert_eq!(report(&w), IdleReport { ms: 0, shown: None });
+        assert!(matches!(w.rx.try_recv(), Ok(Msg::Here)));
+        w.idle_gone();
+        assert_eq!(r.idle.lock().unwrap().last(), Some(&None));
+        // La réponse partie juste avant ne le fait pas revenir.
+        w.on_beat(beat(warned(3, 110)));
+        w.presence.warned(3);
+        assert_eq!((r.idle.lock().unwrap().len(), report(&w).shown), (3, None));
+        // Réglage changé : la Station n'en parle plus.
+        clock.advance(28 * MIN);
+        w.on_beat(beat(warned(4, 120)));
+        w.on_beat(beat(None));
+        assert_eq!((r.idle.lock().unwrap().last(), report(&w).shown), (Some(&None), None));
+        // Reconnexion : l'avis s'en va, et la fin attend qu'il se voie de nouveau.
+        w.on_beat(beat(warned(4, 60)));
+        w.has_image.store(false, Ordering::Relaxed);
+        w.on_beat(beat(warned(4, 55)));
+        assert_eq!((r.idle.lock().unwrap().last(), report(&w).shown), (Some(&None), None));
+        w.has_image.store(true, Ordering::Relaxed);
+        // Une vidéo s'enregistre : pas de décompte.
+        w.on_beat(beat(Some(IdleReply { id: 5, minutes: 30, held: true, ..Default::default() })));
+        assert_eq!(r.idle.lock().unwrap().last().unwrap().as_ref().unwrap().ends_in, None);
+    }
+
+    /// Une session derrière une autre, ou dans une app cachée : l'avis est
+    /// donné quand même, et dit qu'il faut prévenir autrement. Rien n'est
+    /// confirmé à la place de l'app, et une session qui revient à l'écran
+    /// redemande l'avis affiché.
+    #[test]
+    fn session_pas_a_l_ecran_prevenue_autrement() {
+        let (mut w, r, _) = away(worker(crate::profile::Profile::Jeu, two_screens(0)));
+        let beat = |idle| HeartbeatReply { active: Some(true), idle, ..HeartbeatReply::default() };
+        w.focus.label().set("PC du salon");
+        let last = |r: &Recorder| r.idle.lock().unwrap().last().unwrap().clone().unwrap();
+        for behind in [true, false] {
+            w.focus.set_active(!behind);
+            w.hidden.store(!behind, Ordering::Relaxed);
+            // Même une image arrêtée en arrière-plan : la session oubliée se ferme.
+            w.has_image.store(false, Ordering::Relaxed);
+            w.presence.warned(0);
+            w.on_beat(beat(warned(3, 120)));
+            assert!(!last(&r).visible, "derrière : {behind}");
+            assert_eq!(last(&r).away(Lang::Fr), "PC du salon : vous êtes toujours là ?".replace(" ?", "\u{202f}?").replace(" :", "\u{202f}:"));
+            assert_eq!(idle_report(&w.presence).shown, None);
+            w.presence.warned(3);
+            assert_eq!(idle_report(&w.presence).shown, Some(3));
+        }
+        // De retour à l'écran, l'image repart : rien n'est confirmé tant que l'avis ne s'y voit pas.
+        w.hidden.store(false, Ordering::Relaxed);
+        w.image_expected();
+        assert_eq!(idle_report(&w.presence).shown, None);
+        w.on_beat(beat(warned(3, 60)));
+        assert_eq!(r.idle.lock().unwrap().last(), Some(&None));
+        w.has_image.store(true, Ordering::Relaxed);
+        w.on_beat(beat(warned(3, 60)));
+        assert!(last(&r).visible && idle_report(&w.presence).shown.is_none());
+    }
+
+    #[test]
+    fn une_app_qui_ne_sait_pas_prevenir_ne_dit_rien() {
+        let (mut w, r, _) = away(worker(crate::profile::Profile::Jeu, two_screens(0)));
+        r.warns_idle.store(false, Ordering::Relaxed);
+        w.on_beat(HeartbeatReply { idle: warned(3, 120), ..HeartbeatReply::default() });
+        assert!(r.idle.lock().unwrap().is_empty() && w.presence.notice().is_none());
+        // Aucun champ `idle` dans son signe de vie : la Station ne la ferme pas.
+        let hb = Heartbeat { device_id: "a".into(), latency_ms: None, profile: None, mode_policy: None, idle: None };
+        assert_eq!(serde_json::to_value(&hb).unwrap(), serde_json::json!({ "device_id": "a" }));
+        assert_eq!(crate::console::beat_body("guest", "g", None), serde_json::json!({ "guest": "g" }));
+        let body = crate::console::beat_body("lend", "l", Some(IdleReport { ms: 5, shown: Some(2) }));
+        assert_eq!(body, serde_json::json!({ "lend": "l", "idle": { "ms": 5, "shown": 2 } }));
+    }
+
+    #[test]
+    fn la_fin_faute_d_activite_n_est_ni_une_panne_ni_l_hote() {
+        let ended = Some(IdleReply { minutes: 30, ended: true, ..Default::default() });
+        // L'hôte : une fin voulue, avec sa raison.
+        let (mut w, r, _) = away(worker(crate::profile::Profile::Jeu, two_screens(0)));
+        w.on_beat(HeartbeatReply { idle: warned(3, 5), ..HeartbeatReply::default() });
+        assert!(w.on_beat(HeartbeatReply { end: true, idle: ended, ..HeartbeatReply::default() }).is_none());
+        w.finish(None);
+        let events = r.events.lock().unwrap().clone();
+        assert_eq!(events.iter().find(|e| e.starts_with("inactive")).unwrap(), "inactive Host Some(30) Session fermée après 30 minutes sans activité.");
+        assert_eq!(r.idle.lock().unwrap().last(), Some(&None), "l'avis ne reste pas sur la carte de fin");
+        // L'invité : dit avant la fin du partage.
+        let (mut w, r, _) = away(guest(ShareRole::Player));
+        let f = w.on_share_beat(ShareBeat { end: Some(ShareEnd::Idle), idle: ended, ..beat(ShareRole::Player) }).expect("fin");
+        w.finish(Some(f.text.clone()));
+        assert!(f.text.contains("30 minutes") || i18n::current() == Lang::En && f.text.contains("30 minutes"), "{}", f.text);
+        let events = r.events.lock().unwrap().clone();
+        assert!(events.iter().any(|e| e.starts_with("inactive Guest Some(30)")), "{events:?}");
+        // L'emprunteur : l'ordinateur est rendu.
+        let (mut w, r, _) = away(borrower());
+        let f = w.on_lend_beat(crate::lend::LendBeat { end: Some(crate::lend::LendEnd::Idle), idle: ended, ..Default::default() }).expect("fin").expect("raison");
+        w.finish(Some(f.text.clone()));
+        let events = r.events.lock().unwrap().clone();
+        assert!(events.iter().any(|e| e.starts_with("inactive Borrower Some(30) L'ordinateur a été rendu à ")), "{events:?}");
+        // Sans la durée (réponse perdue, Kyber coupé d'abord), la raison reste la bonne.
+        let (mut w, _, _) = away(guest(ShareRole::Spectator));
+        assert_eq!(w.share_ended(ShareEnd::Idle).text, t("idle.ended_guest_soon", &[]));
+    }
+
     fn beat(role: ShareRole) -> ShareBeat {
-        ShareBeat { role, token: Some("jwt-2".into()), expires: Some(120), display: Some(ShareDisplay { id: 7, width: 1920, height: 1080, refresh: 60, hdr: false }), image: None, end: None, recording: None }
+        ShareBeat { role, token: Some("jwt-2".into()), expires: Some(120), display: Some(ShareDisplay { id: 7, width: 1920, height: 1080, refresh: 60, hdr: false }), image: None, end: None, recording: None, idle: None }
     }
 
     const ALL_HOST_ONLY: [HostOnly; 12] = [
@@ -7339,7 +7818,7 @@ mod tests {
         assert_eq!(*recorder.reports.lock().unwrap(), [false], "pas de rapport d'écrans rendus");
         // Retiré : 200 avec la fin, sans jeton (60 s durant) ; fin propre, rien de renouvelé.
         let (mut w, _) = guest(ShareRole::Spectator);
-        w.tx.send(Msg::ShareBeat(ShareBeat { role: ShareRole::Spectator, token: None, expires: Some(0), display: None, image: None, end: Some(ShareEnd::Removed), recording: None })).unwrap();
+        w.tx.send(Msg::ShareBeat(ShareBeat { role: ShareRole::Spectator, token: None, expires: Some(0), display: None, image: None, end: Some(ShareEnd::Removed), recording: None, idle: None })).unwrap();
         let f = w.event_loop().expect("fin");
         assert_eq!(f.text, ShareEnd::Removed.text(i18n::current(), "Léa"));
         assert_eq!(w.share_end.as_ref().map(|(e, _)| e.clone()), Some(ShareEnd::Removed));

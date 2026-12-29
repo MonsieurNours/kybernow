@@ -36,6 +36,7 @@ pub mod account;
 pub mod audio;
 pub mod autotest;
 pub mod camera;
+pub mod computer;
 pub mod input;
 pub mod invite;
 pub mod journal;
@@ -44,11 +45,15 @@ pub mod micro;
 pub mod motion;
 pub mod playstation;
 pub mod recording;
+pub mod titles;
 pub mod relay;
 pub mod rules;
 pub mod share;
 pub mod shortcuts;
 pub mod welcome;
+
+// Le bloc et la plongée : en-tête à part, apps/block/include/kybernow_block.h.
+pub use kybernow_block::capi::*;
 
 // MARK: - Chaînes
 
@@ -1086,6 +1091,9 @@ pub struct KnPlatform {
     /// l'avis bref de link-ui à montrer, nul s'il n'y a rien à dire. Une
     /// Station qui n'enregistre pas n'appelle jamais.
     pub on_recording: Option<unsafe extern "C" fn(userdata: *mut c_void, recording_json: *const c_char, notice: *const c_char)>,
+    /// Le titre choisi à l'accueil (docs/titres.md), à chaque changement :
+    /// `{"state", "launcher"}` ; son texte par `kn_titles` (`text`).
+    pub on_title: Option<unsafe extern "C" fn(userdata: *mut c_void, title_json: *const c_char)>,
     /// Micro de l'appareil (docs/micro.md) : à chaque changement d'état, en
     /// JSON (`MicState::to_json` du cœur) : `{"state":"off"}`,
     /// `{"state":"waiting"}` (allumé, réponse pas encore venue), `{"state":"on"}`,
@@ -1123,6 +1131,21 @@ pub struct KnPlatform {
     /// `kn_session_keyboard_by_hand(s, false)`. Jamais appelé sans
     /// `opens_keyboard`. Ajouté après `on_pyrowave_fallback`.
     pub on_keyboard: Option<unsafe extern "C" fn(userdata: *mut c_void, keys: *const c_char)>,
+    /// Sessions inactives (docs/sessions-inactives.md) : « Vous êtes toujours
+    /// là ? » à montrer (`{id, who, ends_in, visible, title, away, text, stay,
+    /// left}`, textes dans la langue de l'app ; `ends_in` nul : pas de
+    /// décompte), redit à chaque signe de vie, ou à enlever (nul). À chaque
+    /// appel, une fois l'avis affiché, ou la personne prévenue autrement si
+    /// la session n'est pas à l'écran (`visible` faux, titre `away`) :
+    /// `kn_session_idle_warned`, sans quoi le décompte n'avance pas.
+    /// « Rester » appelle `kn_session_stay`. Avec `on_idle_end`, dit que l'app sait prévenir ;
+    /// sans l'un des deux, l'ordinateur ne ferme jamais la session. Ajouté
+    /// après `on_keyboard`.
+    pub on_idle: Option<unsafe extern "C" fn(userdata: *mut c_void, notice_json: *const c_char)>,
+    /// La session se ferme faute d'activité, juste avant `on_share_end`,
+    /// `on_lend_end` et `KN_STATUS_ENDING` : `{who, minutes, text, come_back}`,
+    /// `come_back` le bouton « Revenir », ou nul (ordinateur rendu).
+    pub on_idle_end: Option<unsafe extern "C" fn(userdata: *mut c_void, end_json: *const c_char)>,
 }
 
 struct ApplePlatform {
@@ -1213,6 +1236,12 @@ impl Platform for ApplePlatform {
         let json = CString::new(state.ui_json(kybernow_core::i18n::current(), computer).to_string().replace('\0', " ")).unwrap_or_default();
         let notice_c = notice.map(|n| CString::new(n.replace('\0', " ")).unwrap_or_default());
         unsafe { f(self.cb.userdata, json.as_ptr(), notice_c.as_ref().map_or(std::ptr::null(), |c| c.as_ptr())) };
+    }
+
+    fn on_title(&self, progress: &kybernow_core::titles::Progress) {
+        let Some(f) = self.cb.on_title else { return };
+        let json = CString::new(progress.to_json().to_string()).unwrap_or_default();
+        unsafe { f(self.cb.userdata, json.as_ptr()) };
     }
 
     fn on_lend(&self, lend: Option<&kybernow_core::lend::LendView>) {
@@ -1360,6 +1389,22 @@ impl Platform for ApplePlatform {
             kybernow_core::rules::keyboard::Order::Close => None,
         };
         unsafe { f(self.cb.userdata, keys.as_ref().map_or(std::ptr::null(), |k| k.as_ptr())) };
+    }
+
+    fn warns_idle(&self) -> bool {
+        self.cb.on_idle.is_some() && self.cb.on_idle_end.is_some()
+    }
+
+    fn on_idle(&self, notice: Option<&kybernow_core::idle::IdleNotice>) {
+        let Some(f) = self.cb.on_idle else { return };
+        let json = notice.map(|n| CString::new(n.ui_json(kybernow_core::i18n::current()).to_string()).unwrap_or_default());
+        unsafe { f(self.cb.userdata, json.as_ref().map_or(std::ptr::null(), |j| j.as_ptr())) };
+    }
+
+    fn on_idle_end(&self, end: &kybernow_core::idle::IdleEnd) {
+        let Some(f) = self.cb.on_idle_end else { return };
+        let json = CString::new(end.ui_json(kybernow_core::i18n::current()).to_string()).unwrap_or_default();
+        unsafe { f(self.cb.userdata, json.as_ptr()) };
     }
 
     fn on_camera_offer(&self, offered: bool) {
@@ -1663,6 +1708,16 @@ pub unsafe extern "C" fn kn_session_decoded_size(s: *const KnSession, width: u32
 pub unsafe extern "C" fn kn_session_pick_display(s: *const KnSession, id: u32) {
     kybernow_core::ffi_guard!({
         with(s, |s| s.pick_display(id));
+    })
+}
+
+/// Un titre de l'accueil (docs/titres.md) choisi alors que la session est
+/// ouverte ; la suite vient par `on_title`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_session_open_title(s: *const KnSession, id: *const c_char) {
+    kybernow_core::ffi_guard!({
+        let id = text(id);
+        with(s, |s| s.open_title(&id));
     })
 }
 
@@ -2039,6 +2094,24 @@ pub unsafe extern "C" fn kn_session_set_pen_mode(s: *const KnSession, mode: *con
     kybernow_core::ffi_guard!({
         let mode = pen_mode(mode);
         with(s, |s| s.set_pen_mode(mode));
+    })
+}
+
+/// « Rester », et toute action de la personne qui ne passe pas par la chaîne
+/// d'entrées : barre et menus de la session ; touches, clics et touchers de
+/// qui regarde sans jouer (docs/sessions-inactives.md). Ne bloque pas.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_session_stay(s: *const KnSession) {
+    kybernow_core::ffi_guard!({
+        with(s, |s| s.stay());
+    })
+}
+
+/// La personne est prévenue de l'avis `id` de `on_idle`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_session_idle_warned(s: *const KnSession, id: u64) {
+    kybernow_core::ffi_guard!({
+        with(s, |s| s.idle_warned(id));
     })
 }
 

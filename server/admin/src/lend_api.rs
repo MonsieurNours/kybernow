@@ -574,6 +574,7 @@ pub async fn finish(s: &AppState, id: &str, reason: Reason) {
     match reason {
         Reason::Left => s.activity.event("info", Msg::new("events.lendGivenBack").with("name", loan.who.name.as_str())),
         Reason::TakenBack => s.activity.event("info", Msg::new("events.lendTakenBack")),
+        Reason::Idle => s.activity.event("info", Msg::new("events.idleLend").with("name", loan.who.name.as_str())),
         _ => tracing::info!("prêt de {} terminé", loan.who.name),
     }
     s.relay.wake();
@@ -715,6 +716,45 @@ pub async fn status(
     ([(header::CACHE_CONTROL, "no-store")], Json(answer)).into_response()
 }
 
+/// `POST /api/lend/titles` : les apps permises, pour l'accueil de l'ami
+/// (docs/titres.md). La même preuve que `status` ; jamais par une page servie
+/// par le relais.
+pub async fn titles(
+    State(s): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    via: Option<axum::Extension<Via>>,
+    Json(body): Json<StatusBody>,
+) -> Response {
+    if via.as_ref().is_some_and(|v| v.0.kind != kybernow_tunnel::StreamKind::AdminTls) {
+        return friend_error(StatusCode::FORBIDDEN, "relay_forbidden");
+    }
+    if let Err(wait) = s.lend.limits.count_try(peer.ip(), Instant::now()) {
+        return too_many(wait);
+    }
+    if let Err(res) = borrower(&s, &headers, via.is_some(), &body.login, &body.password).await {
+        return res;
+    }
+    if !enabled(&s) {
+        return friend_error(StatusCode::SERVICE_UNAVAILABLE, "off");
+    }
+    let settings = settings(&s);
+    let icons = s.launcher.clone();
+    let answer = tokio::task::spawn_blocking(move || {
+        let steam = settings.steam.then(|| ("steam".to_string(), "Steam".to_string(), icons.icon_path(&crate::launch::icon_name("steam-bigpicture"))));
+        let apps = settings.apps.iter().map(|a| (tile_id(a), a.name.clone(), a.icon.as_deref().and_then(|i| icons.icon_path(i))));
+        crate::titles::api::lent(steam.into_iter().chain(apps).collect())
+    })
+    .await
+    .unwrap_or(Value::Null);
+    ([(header::CACHE_CONTROL, "no-store")], Json(answer)).into_response()
+}
+
+/// L'identifiant d'une app permise : sa tuile dans le lanceur du prêt.
+fn tile_id(a: &crate::launch::Launch) -> String {
+    a.icon.clone().unwrap_or_else(|| crate::launch::icon_name(&a.target)).trim_end_matches(".png").to_string()
+}
+
 #[derive(Deserialize)]
 pub struct BorrowBody {
     #[serde(default)]
@@ -731,6 +771,9 @@ pub struct BorrowBody {
     app: String,
     #[serde(default)]
     screen: Option<BorrowScreen>,
+    /// Une app de `/api/lend/titles`, à ouvrir à son arrivée.
+    #[serde(default)]
+    title: Option<String>,
 }
 
 /// HDR voulu par l'ami : les valeurs de son écran (par défaut si absentes), ou `None`.
@@ -766,6 +809,7 @@ pub async fn borrow(
     }
     let mut who = Who::new(&body.name, &body.device, &body.app, via.is_some(), Kind::Code, body.screen.map(|b| b.screen));
     who.hdr = borrow_hdr(body.screen);
+    who.title = body.title.clone().filter(|t| crate::titles::plain(t));
     let (until, steam, from_session);
     let mut slot = false;
     if let Some(code) = body.code.as_deref().map(|c| c.chars().filter(|c| !c.is_whitespace()).collect::<String>()) {
@@ -927,13 +971,36 @@ pub struct LendBody {
     /// Son image est partie après un échec.
     #[serde(default)]
     started: Option<start_report::Started>,
+    /// Sessions inactives (docs/sessions-inactives.md).
+    #[serde(default, deserialize_with = "crate::idle::lenient")]
+    idle: Option<crate::idle::Report>,
+}
+
+/// Sa clé dans [`crate::idle::Idle`].
+fn idle_key(lend: &str) -> String {
+    format!("lend:{lend}")
 }
 
 /// `POST /api/lend/beat` : signe de vie de l'ami, jeton renouvelé, préavis, fin.
 pub async fn beat(State(s): State<AppState>, headers: HeaderMap, via: Option<axum::Extension<Via>>, Json(body): Json<LendBody>) -> Response {
-    let answer = match s.lend.beat(body.lend.as_deref().unwrap_or(""), &lend_secret(&headers)) {
+    let mut beat = s.lend.beat(body.lend.as_deref().unwrap_or(""), &lend_secret(&headers));
+    let mut idle = crate::idle::Say::Nothing;
+    if let Beat::Live(loan) = &beat {
+        // Une fin déjà en route garde sa raison.
+        idle = match loan.end_reason {
+            None => crate::idle::beat(&s, &idle_key(&loan.id), body.idle, crate::idle::Hold::Nothing),
+            Some(_) => s.idle.ended(&idle_key(&loan.id)),
+        };
+        if idle.ended() {
+            if loan.end_reason.is_none() {
+                spawn_finish(&s, loan.id.clone(), Reason::Idle);
+            }
+            beat = Beat::Ended(Reason::Idle);
+        }
+    }
+    let answer = match beat {
         Beat::Unknown => return friend_error(StatusCode::NOT_FOUND, "unknown"),
-        Beat::Ended(reason) => json!({ "token": null, "expires": 0, "until": null, "notice": null, "end": end_name(reason) }),
+        Beat::Ended(reason) => json!({ "token": null, "expires": 0, "until": null, "notice": null, "end": end_name(reason), "idle": s.idle.ended(&idle_key(body.lend.as_deref().unwrap_or(""))).to_json() }),
         Beat::Live(loan) => {
             if let Some(axum::Extension(via)) = &via {
                 s.relay.grant_guest(via, &loan.id);
@@ -953,6 +1020,7 @@ pub async fn beat(State(s): State<AppState>, headers: HeaderMap, via: Option<axu
                 "until": loan.until,
                 "notice": loan.notice,
                 "end": null,
+                "idle": idle.to_json(),
             })
         }
     };
@@ -966,6 +1034,7 @@ fn end_name(reason: Reason) -> &'static str {
         Reason::TimeUp => "time_up",
         Reason::SlotEnd => "slot_end",
         Reason::Left => "left",
+        Reason::Idle => "idle",
         Reason::SlotStart | Reason::Stopped => "stopped",
     }
 }
@@ -1383,7 +1452,7 @@ fn console_apps(s: &AppState) -> Vec<Value> {
         apps.push(json!({ "id": "steam", "name": "Steam", "icon": null, "kind": "uri", "target": "steam://open/bigpicture", "exe": null }));
     }
     for a in &settings.apps {
-        let id = a.icon.as_deref().map(|i| i.trim_end_matches(".png").to_string()).unwrap_or_else(|| crate::launch::icon_name(&a.target).trim_end_matches(".png").to_string());
+        let id = tile_id(a);
         apps.push(json!({
             "id": id,
             "name": a.name,
@@ -1419,6 +1488,8 @@ pub async fn console_get(State(s): State<AppState>, ConnectInfo(peer): ConnectIn
         "display": if loan.display.is_some() { display.unwrap_or(Value::Null) } else { Value::Null },
         "apps": console_apps(&s),
         "last": last_tile(&s, &loan).await,
+        // L'app choisie avant d'arriver, si elle est encore permise.
+        "open": loan.who.title.as_ref().filter(|t| console_apps(&s).iter().any(|a| a["id"] == t.as_str())),
         "steam_exe": null,
         "lang": lang,
     })))
@@ -1524,6 +1595,7 @@ pub async fn console_launch(State(s): State<AppState>, ConnectInfo(peer): Connec
             .find(|a| a.icon.as_deref().map(|i| i.trim_end_matches(".png")) == Some(body.id.as_str()) || crate::launch::icon_name(&a.target).trim_end_matches(".png") == body.id)
             .ok_or_else(|| LendError::new(StatusCode::NOT_FOUND, "unknown_app", Msg::new("lend.unknownApp")))?
     };
+    s.lend.chosen_opened(&body.id);
     blocking(move || crate::launch::launch_now(&launch)).await?;
     // La dernière partie : l'app ou le jeu lancé (pas Steam lui-même).
     if let Some(appid) = lend_last::steam_appid(&body.id) {
@@ -1989,7 +2061,7 @@ mod tests {
         assert!(matches!(status, StatusCode::NOT_FOUND | StatusCode::CONFLICT), "{v}");
         // Signe de vie, puis « Rendre l'ordinateur ».
         let (id, secret) = (lent["lend"].as_str().unwrap().to_string(), lent["secret"].as_str().unwrap().to_string());
-        let (status, b) = body(beat(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: Some(id.clone()), request: None, error: None, started: None })).await).await;
+        let (status, b) = body(beat(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: Some(id.clone()), request: None, error: None, started: None, idle: None })).await).await;
         assert_eq!(status, StatusCode::OK);
         assert!(b["token"].is_string() && b["end"].is_null());
         // Son image ne démarre pas : la raison au fil et sur la carte du prêt, jusqu'à ce qu'elle parte.
@@ -1998,16 +2070,16 @@ mod tests {
             "browser": "Mozilla/5.0 (Windows NT 10.0) Chrome/156", "next": "h264"
         }))
         .unwrap();
-        let (status, _) = body(beat(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: Some(id.clone()), request: None, error: Some(error), started: None })).await).await;
+        let (status, _) = body(beat(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: Some(id.clone()), request: None, error: Some(error), started: None, idle: None })).await).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(s.lend.view(true)["borrower"]["image_error"], "Streaming start failed: NotAllowedError");
         let events = s.activity.events(5, crate::i18n::Lang::Fr);
         assert!(events.iter().any(|e| e.text == "Léa n'a pas pu démarrer l'image : Streaming start failed: NotAllowedError ; nouvel essai en H.264"), "{:?}", events.iter().map(|e| &e.text).collect::<Vec<_>>());
         let started = start_report::Started { codec: "h264".into(), audio: true };
-        body(beat(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: Some(id.clone()), request: None, error: None, started: Some(started) })).await).await;
+        body(beat(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: Some(id.clone()), request: None, error: None, started: Some(started), idle: None })).await).await;
         assert!(s.lend.view(true)["borrower"]["image_error"].is_null());
         assert!(s.activity.events(5, crate::i18n::Lang::Fr).iter().any(|e| e.text == "Image de Léa démarrée en H.264"));
-        let res = leave(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: Some(id.clone()), request: None, error: None, started: None })).await;
+        let res = leave(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: Some(id.clone()), request: None, error: None, started: None, idle: None })).await;
         assert_eq!(res.status(), StatusCode::OK);
         let ended = async {
             while s.lend.loan().is_some() {
@@ -2015,7 +2087,7 @@ mod tests {
             }
         };
         tokio::time::timeout(Duration::from_secs(10), ended).await.expect("le prêt n'a pas fini en 10 s");
-        let (_, b) = body(beat(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: Some(id), request: None, error: None, started: None })).await).await;
+        let (_, b) = body(beat(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: Some(id), request: None, error: None, started: None, idle: None })).await).await;
         assert_eq!(b["end"], "left");
         assert!(s.activity.events(5, crate::i18n::Lang::Fr).iter().any(|e| e.text.contains("Léa")));
         let _ = std::fs::remove_dir_all(dir);
@@ -2047,9 +2119,9 @@ mod tests {
         let (status, asked) = body(borrow(State(s.clone()), peer(30), HeaderMap::new(), None, login("secret-lea")).await).await;
         assert_eq!(status, StatusCode::ACCEPTED, "{asked}");
         let (request, secret) = (asked["request"].as_str().unwrap().to_string(), asked["secret"].as_str().unwrap().to_string());
-        let (status, _) = body(leave(State(s.clone()), secret_headers("faux"), None, Json(LendBody { lend: None, request: Some(request.clone()), error: None, started: None })).await).await;
+        let (status, _) = body(leave(State(s.clone()), secret_headers("faux"), None, Json(LendBody { lend: None, request: Some(request.clone()), error: None, started: None, idle: None })).await).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
-        let (status, _) = body(leave(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: None, request: Some(request.clone()), error: None, started: None })).await).await;
+        let (status, _) = body(leave(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: None, request: Some(request.clone()), error: None, started: None, idle: None })).await).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(view(&s)["requests"].as_array().map(Vec::len), Some(0));
         let (status, _) = body(wait(State(s.clone()), secret_headers(&secret), None, Json(WaitBody { request: Some(request), lend: None })).await).await;

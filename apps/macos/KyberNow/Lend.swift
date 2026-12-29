@@ -102,7 +102,7 @@ final class BorrowedStore: ObservableObject {
 
     init(demo: Bool = false) {
         self.demo = demo
-        defaults = demo ? (UserDefaults(suiteName: "fr.leslignesclaires.kybernow.demo") ?? .standard) : .standard
+        defaults = demo ? (UserDefaults(suiteName: AppSpace.demoSuite) ?? .standard) : .standard
         if let data = defaults.data(forKey: key), let saved = try? JSONDecoder().decode([BorrowedComputer].self, from: data) {
             computers = saved
         }
@@ -363,7 +363,8 @@ final class BorrowFlow: ObservableObject {
             state = .waiting(host: waiting)
             return
         }
-        guard let loan else { return }
+        // Sans prêt : l'hôte a dit oui, l'ordinateur se prépare.
+        guard let loan else { state = .preparing; return }
         self.loan = loan
         state = .ready
     }

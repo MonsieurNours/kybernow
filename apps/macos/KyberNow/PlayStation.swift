@@ -557,7 +557,7 @@ final class PlayStationStore: ObservableObject {
 
     init(demo: Bool) {
         self.demo = demo
-        defaults = demo ? (UserDefaults(suiteName: "fr.leslignesclaires.kybernow.demo") ?? .standard) : .standard
+        defaults = demo ? (UserDefaults(suiteName: AppSpace.demoSuite) ?? .standard) : .standard
         if let data = defaults.data(forKey: key), let saved = try? JSONDecoder().decode([PlayStationConsole].self, from: data) {
             consoles = saved
         }
