@@ -78,7 +78,7 @@ enum HomeScreen {
         case .window:
             // Session fenêtrée : l'écran prendra la taille de la fenêtre, en pixels.
             let window = NSApp.keyWindow ?? NSApp.mainWindow
-            let content = window?.contentLayoutRect.size ?? screen.frame.size
+            let content = window?.frame.size ?? screen.frame.size
             let scale = CGFloat(DisplayInfo.nativePixels(screen).width) / screen.frame.width
             let w = Int(content.width * scale) / 2 * 2, h = Int(content.height * scale) / 2 * 2
             guard virtual else { return LinkText.screen(width: w, height: h, refresh: 0, virtual: false, sizedForThisScreen: false) }

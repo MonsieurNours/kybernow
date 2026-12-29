@@ -27,7 +27,7 @@ enum Available {
     /// Fin des sessions inactives (fonction 12).
     static var idleEnd: Bool { everything }
     /// L'écran suit la fenêtre (fonction 8).
-    static var followsWindow: Bool { everything }
+    static let followsWindow = true
     /// Agrandissement net pour ordinateur (fonction 10).
     static var sharpUpscale: Bool { everything }
     /// Essai d'une manette, touche par touche.
