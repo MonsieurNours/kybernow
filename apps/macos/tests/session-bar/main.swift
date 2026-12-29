@@ -137,13 +137,15 @@ import SwiftUI
         func row() -> PictureFacts.Toggle? { s.pictureFacts.upscale }
         // Ce que ferait vraiment l'image suivante.
         func drawn() -> Bool { s.demoUpscale?.demo() != nil }
-        for (profile, on) in [(Profile.jeu, false), (.bureau, true), (.max, true), (.jeu, false)] {
+        // Sur Mac, pour l'instant (docs/agrandissement.md) : le réglage se voit, éteint d'office.
+        for profile in [Profile.jeu, .bureau, .max, .jeu] {
             s.select(profile)
-            expect(row()?.on == on && drawn() == on && s.host.settings.upscale == nil, "profil \(profile.rawValue) : \(on ? "allumé" : "éteint") d'office")
+            expect(row()?.on == false && !drawn() && s.host.settings.upscale == nil, "profil \(profile.rawValue) : éteint d'office")
         }
         s.change(.bitrate(0.5, done: true))
         expect(s.host.settings.profile == nil && s.host.settings.profileBase == .jeu && row()?.on == false, "« Personnalisé, à partir de Jeu » reste éteint")
         s.select(.bureau)
+        s.change(.upscale(true))
         s.change(.sharpness(0.63, done: true))
         expect(row()?.on == true && s.host.settings.sharpness == 65 && s.host.settings.profile == .bureau, "netteté à 65 %, le profil reste : \(row()?.help ?? "—")")
         // Allumé par la personne en Jeu : gardé d'un profil à l'autre.
@@ -169,7 +171,7 @@ import SwiftUI
         s.edit { $0.upscale = nil; $0.apply(.jeu) }
         expect(!drawn(), "Réglages, pendant la session : profil Jeu, éteint d'office")
         s.edit { $0.apply(.bureau) }
-        expect(drawn(), "Réglages, pendant la session : profil Bureau, allumé d'office")
+        expect(!drawn(), "Réglages, pendant la session : profil Bureau, éteint d'office")
         s.edit { $0.profile = nil; $0.profileBase = nil }
         expect(!drawn(), "« Personnalisé » sans profil de départ connu : éteint")
         s.select(.bureau)
@@ -185,7 +187,7 @@ import SwiftUI
             json["sharpness"] = nil
             return (try? JSONSerialization.data(withJSONObject: json)).flatMap { try? JSONDecoder().decode(ConnectionSettings.self, from: $0) }
         }
-        expect(read(.jeu, nil)?.upscales == false && read(.bureau, nil)?.upscales == true && read(.max, nil)?.sharpness == 40, "réglages d'une ancienne version : la valeur du profil, netteté à 40 %")
+        expect(read(.jeu, nil)?.upscales == false && read(.bureau, nil)?.upscales == false && read(.max, nil)?.sharpness == 40, "réglages d'une ancienne version : éteint, netteté à 40 %")
         expect(read(.jeu, true)?.upscale == true && read(.bureau, false)?.upscales == false, "le choix se relit")
     }
 

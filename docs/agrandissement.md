@@ -28,6 +28,12 @@ Deux réglages, propres à l'appareil et gardés par ordinateur : « Agrandir l'
 - Un invité, un ami ou un spectateur n'a pas ce réglage : il suit le profil Jeu, donc éteint.
 - Une console n'a pas de profil. Elle garde son propre réglage, allumé d'office.
 
+### Sur Mac, pour l'instant
+
+**Éteint d'office dans tous les profils**, le temps que l'auteur l'essaie sur ses écrans. Pendant une session sur trois écrans, l'écran central d'un Mac s'est bloqué ; la cause n'est pas encore prouvée, et rien ne dit si l'agrandissement y joue un rôle. Il ajoute du travail à la puce graphique : dans le doute, il attend.
+
+Le réglage reste visible et la personne peut l'allumer. Les consoles PlayStation ne changent pas. La règle du cœur non plus : elle vaut pour les autres apps. Pour y revenir sur Mac : `upscales`, dans `Model.swift`.
+
 ## La règle
 
 - **À partir de 1,2 fois**, ou de 1,5 fois pour une image déjà en 4K, dont les lettres ont deux pixels par point. En dessous, l'agrandissement durcit les contours sans rien rendre : l'image est simplement étirée. Une image 4K reste donc étirée sur un écran 5K.

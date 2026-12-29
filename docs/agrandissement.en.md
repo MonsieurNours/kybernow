@@ -28,6 +28,12 @@ Two settings, specific to the device and kept per computer: “Upscale the pictu
 - A guest, a friend or a viewer doesn't have this setting: they follow the Game profile, so it is off.
 - A console has no profile. It keeps its own setting, on from the start.
 
+### On Mac, for now
+
+**Off from the start in every profile**, until the author has tried it on their displays. During a session on three displays, a Mac's middle display froze; the cause is not proven yet, and nothing says whether upscaling plays a part. It adds work for the graphics chip: when in doubt, it waits.
+
+The setting stays visible and the person can turn it on. PlayStation consoles don't change. Nor does the core's rule: it applies to the other apps. To go back on Mac: `upscales`, in `Model.swift`.
+
 ## The rule
 
 - **From 1.2 times up**, or 1.5 times for a picture already in 4K, whose letters have two pixels per point. Below that, upscaling hardens the edges and brings nothing back: the picture is simply stretched. A 4K picture therefore stays stretched on a 5K screen.
