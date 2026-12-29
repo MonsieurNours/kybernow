@@ -347,10 +347,11 @@ enum VitrineSessions {
     enum Net { case usual, weak, relay, pyrowave }
 
     /// `again` : les maquettes retirent leurs mesures quand l'état change.
-    static func figures(_ net: Net = .usual, again: Bool = false, target: String? = nil) -> FigureFacts {
-        let usual = [0.9, 2.4, 0.5, 1.2, 1.5, 2.3]
+    /// `rate`, `network` : les débits et le réseau des maquettes au doigt.
+    static func figures(_ net: Net = .usual, again: Bool = false, target: String? = nil, rate top: Double = 55, network: Double = 1.2, size: String = "2560 × 1440") -> FigureFacts {
+        let usual = [0.9, 2.4, 0.5, network, 1.5, 2.3]
         let base = net == .weak ? [0.9, 2.4, 0.5, 21, 1.5, 2.3] : net == .relay ? [0.9, 2.4, 0.5, 9.5, 1.5, 2.3] : net == .pyrowave ? [0.9, 0.8, 0.5, 1.2, 0.9, 2.3] : usual
-        let goal: Double = net == .weak ? 24 : net == .pyrowave ? 732 : 55
+        let goal: Double = net == .weak ? 24 : net == .pyrowave ? 732 : top
         var dice = Dice()
         _ = dice.chain(usual)
         func run(_ b: [Double], _ rates: (Int, Double) -> Double) -> ([Double], [Double], [Double]) {
@@ -359,7 +360,7 @@ enum VitrineSessions {
             let now = dice.chain(b)
             return (l.dropLast() + [now.reduce(0, +)], r, now)
         }
-        let plain: (Int, Double) -> Double = { 55 * (0.82 + $1 * 0.15) }
+        let plain: (Int, Double) -> Double = { top * (0.82 + $1 * 0.15) }
         if again { _ = run(usual, plain) }
         let (latency, rate, now) = run(again ? base : usual, net == .weak ? { ($0 < 14 ? 55 : $0 < 17 ? 42 : $0 < 20 ? 31 : 24) * (0.86 + $1 * 0.12) } : { goal * (0.82 + $1 * 0.15) })
         let n = { (v: Double) in FiguresPanel.number(v) }
@@ -369,9 +370,9 @@ enum VitrineSessions {
                            steps: ["capture", "encoding", "sending", "network", "decoding", "display"].enumerated().map { .init(place: places[$0], name: t("step.\($1)"), ms: now[$0]) },
                            curves: [.init(name: t("statistics.latency"), values: latency, guide: 1000 / 120, guideName: t("statistics.n1Frame")) { t("common.ms", ["n": n($0)]) },
                                     .init(name: t("statistics.bitrate"), values: rate, guide: goal, guideName: t("statistics.targetBitrate")) { t("common.mbitS", ["n": "\(Int($0.rounded()))"]) }],
-                           rows: [(t("statistics.targetBitrate"), target ?? t("statistics.mbitSAuto", ["n": "55"])), (t("statistics.connection"), t(net == .relay ? "common.viaTheRelay" : "common.direct")),
+                           rows: [(t("statistics.targetBitrate"), target ?? t("statistics.mbitSAuto", ["n": "\(Int(top))"])), (t("statistics.connection"), t(net == .relay ? "common.viaTheRelay" : "common.direct")),
                                   (t("statistics.network"), t("statistics.roundTripMs", ["n": trip])),
-                                  (t("group.picture"), ["2560 × 1440", t("common.fps", ["n": "120"]), net == .pyrowave ? "PyroWave" : "HEVC", "HDR"].joined(separator: " · ")),
+                                  (t("group.picture"), [size, t("common.fps", ["n": "120"]), net == .pyrowave ? "PyroWave" : "HEVC", "HDR"].joined(separator: " · ")),
                                   (t("group.sound"), french ? "tampon 20 ms · sortie 12 ms" : "buffer 20 ms · output 12 ms"),
                                   (t("statistics.lostFrames"), weak ? "14" : "0"), (t("statistics.lostPackets"), weak ? "312" : "0"), (t("statistics.keyframes"), weak ? "3" : "0")], pinned: false)
     }

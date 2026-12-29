@@ -156,7 +156,7 @@ struct RootStage: View {
                 KN.Colors.background.color
                 if let s = app.session { SessionView(session: s, size: full, insets: layout.insets).zIndex(0) }
                 #if DEBUG
-                if let s = app.vitrineSession { TouchVitrineBoard(s: s, size: full, insets: layout.insets).zIndex(4) }
+                if let s = app.vitrineSession { TouchVitrineBoard(s: s, size: full, insets: layout.insets).statusBarHidden().zIndex(4) }
                 #endif
                 if let s = app.consoleSession { PlayStationSessionView(session: s).zIndex(3) }
                 CrystalBlockSurface(stage.driver.block).allowsHitTesting(false).zIndex(1)

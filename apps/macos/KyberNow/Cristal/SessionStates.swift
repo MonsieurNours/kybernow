@@ -31,7 +31,7 @@ struct SessionNotice: View {
     var close: (() -> Void)?
     /// La largeur de l'image : l'avis en prend la moitié au plus.
     var room: CGFloat = 1280
-    /// Une fenêtre étroite : toute la largeur, les boutons sous le texte.
+    /// Une fenêtre étroite : toute la largeur, le premier bouton à droite du texte, l'autre dessous.
     var wraps = false
     @Environment(\.knUnit) private var u
     @Environment(\.sessionTouch) private var touch
@@ -43,17 +43,17 @@ struct SessionNotice: View {
     var body: some View {
         Group {
             if wraps {
-                card { VStack(alignment: .leading, spacing: 9 * u) { line { EmptyView() }; if !actions.isEmpty { Flow(spacing: 9 * u, line: 9 * u) { buttons } } } }.frame(width: room - 28)
+                card { VStack(alignment: .leading, spacing: 9 * u) { line { buttons(actions.prefix(1)) }; if actions.count > 1 { Flow(spacing: 9 * u, line: 9 * u) { buttons(actions.dropFirst()) } } } }.frame(width: room - 28)
             } else {
-                NoticeWidth(most: min(690 * u, room - 28, max(room / 2, 480))) { card { line { buttons } } }
+                NoticeWidth(most: min(690 * u, room - 28, max(room / 2, touch == nil ? 480 : actions.count > 1 ? 690 : 480))) { card { line { buttons(actions[...]) } } }
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: spoken))
     }
 
-    @ViewBuilder private var buttons: some View {
-        ForEach(actions) { a in PanelButton(title: a.title, kind: a.primary ? .primary : .outline, action: a.run) }
+    private func buttons(_ some: ArraySlice<NoticeAction>) -> some View {
+        ForEach(Array(some)) { a in PanelButton(title: a.title, kind: a.primary ? .primary : .outline, action: a.run) }
     }
 
     private func line(@ViewBuilder _ end: () -> some View) -> some View {
@@ -155,6 +155,8 @@ struct SessionSignals: View {
     let facts: SignalFacts
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
+    @Environment(\.sessionTouch) private var touch
+    private var point: CGFloat { touch == nil ? u : 1 }
 
     var body: some View {
         HStack(spacing: 6 * u) {
@@ -176,8 +178,8 @@ struct SessionSignals: View {
     private func chip(@ViewBuilder _ content: () -> some View) -> some View {
         HStack(spacing: 6.075 * u, content: content)
             .padding(.horizontal, 9.45 * u)
-            .frame(minHeight: 32 * u)
-            .background { RoundedRectangle(cornerRadius: 6 * u).fill(KN.color(KN.Fixed.sessionGlass, 0.88)) }
+            .frame(minHeight: 32 * point)
+            .background { RoundedRectangle(cornerRadius: 6 * point).fill(KN.color(KN.Fixed.sessionGlass, 0.88)) }
             .accessibilityElement(children: .combine)
     }
 }

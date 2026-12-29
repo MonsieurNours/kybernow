@@ -263,7 +263,7 @@ struct PanelRow<Control: View>: View {
             control
         }
         .padding(.vertical, tight ? 0 : 4.5 * u)
-        .frame(minHeight: (tight ? 44 : 52) + (ruled ? 1 : 0))
+        .frame(minHeight: (tight ? 44 : 52) + (ruled && !tight ? 1 : 0))
         .padding(.top, ruled ? 1 : 0)
         .overlay(alignment: .top) { if ruled { PanelHair(ink: SessionInk.hair) } }
         .knPiece()
@@ -363,7 +363,7 @@ struct PanelChoice<ID: Hashable>: View {
 
     var body: some View {
         Group {
-            if wide { KNShareRow(wraps: true) { buttons } } else { HStack(spacing: 0) { buttons } }
+            if wide { KNShareRow(wraps: true, least: touch == nil ? 0 : 44) { buttons } } else { HStack(spacing: 0) { buttons } }
         }
         .background(SessionInk.well, in: RoundedRectangle(cornerRadius: 7))
         .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(SessionInk.line, lineWidth: 1).allowsHitTesting(false) }
@@ -380,7 +380,7 @@ struct PanelChoice<ID: Hashable>: View {
                     .overlay { if o.refused != nil { SessionInk.refused.frame(height: 1).offset(y: 1) } }
                     .fixedSize()
                     .padding(.horizontal, (touch == nil ? 11.562 : 5.64) * u)
-                    .frame(minWidth: wide && touch == nil ? nil : 44, minHeight: 44)
+                    .frame(minWidth: wide ? nil : 44, minHeight: 44)
                     .frame(maxWidth: wide ? .infinity : nil)
                     .background {
                         if on {

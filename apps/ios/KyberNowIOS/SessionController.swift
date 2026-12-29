@@ -53,8 +53,6 @@ final class SessionController: SessionModel {
     @Published private(set) var keyboardShown = false
     /// Ouvert par l'ordinateur, sur un champ de texte (docs/clavier-automatique.md).
     private var keyboardAuto = false
-    /// Le pavé du code PIN est sorti : « ABC » dans la rangée de touches.
-    @Published private(set) var keyboardPin = false
     /// Un clavier demandé pendant l'arrivée de l'image.
     private var keyboardWaiting: Task<Void, Never>?
     /// Manette à l'écran affichée (retenu pour cet ordinateur).
@@ -1058,7 +1056,6 @@ final class SessionController: SessionModel {
 
     private func useKeys(_ keys: KeyboardKeys, auto: Bool) {
         keyboardAuto = auto
-        if keyboardPin != (keys == .pin) { keyboardPin = keys == .pin }
         streamView.keys = keys
     }
 
@@ -1418,6 +1415,7 @@ final class SessionController: SessionModel {
         leaveExternal()
         streamView.detach()
         streamView.keyboardAccessory = nil
+        streamView.pinPad = nil
         keyboardShown = false
         Orientation.lockLandscape(false)
         engine?.stop()

@@ -38,7 +38,8 @@ struct TouchBoard: View {
         ZStack(alignment: .topLeading) {
             if session.external { ExternalSurface().allowsHitTesting(false).transition(.opacity) }
             if streaming, session.screenPad { pad }
-            if streaming, !session.barOpen, session.shortcuts == nil { handle }
+            // Coupée, elle reste sous le voile, à sa place.
+            if streaming || lost, !session.barOpen, session.shortcuts == nil { handle }
             notices(kn)
             if session.figuresPinned, streaming, !(session.barOpen && session.panel == .state) {
                 PinnedFigures(items: session.pinnedItems).environment(\.sessionFlat, true)

@@ -214,6 +214,8 @@ struct KNShareRow: Layout {
     var spacing: CGFloat = 0
     /// Trop large, elle passe à la ligne ; chaque ligne partage sa place.
     var wraps = false
+    /// Au doigt, aucune part sous cette largeur.
+    var least: CGFloat = 0
 
     private func rows(_ s: [CGSize], _ width: CGFloat) -> [Range<Int>] {
         guard wraps, width.isFinite else { return [0..<s.count] }
@@ -237,9 +239,12 @@ struct KNShareRow: Layout {
         var y = b.minY
         for row in rows(s, b.width) where !row.isEmpty {
             let more = (b.width - natural(s[row])) / CGFloat(row.count), h = row.count == s.count ? b.height : s[row].map(\.height).max() ?? 0
+            // Ce qu'une part trop étroite prend pour arriver à `least`, les autres le rendent.
+            let short = row.filter { s[$0].width + more < least }, owed = short.reduce(CGFloat(0)) { $0 + least - s[$1].width - more }
+            let back = short.count == row.count ? 0 : owed / CGFloat(row.count - short.count)
             var x = b.minX
             for i in row {
-                let w = s[i].width + more
+                let w = short.contains(i) ? least : s[i].width + more - back
                 subviews[i].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: w, height: h))
                 x += w + spacing
             }

@@ -221,7 +221,7 @@ private struct CodeCard: View {
                     .accessibilityLabel(Text(verbatim: "\(t("share.code")) \(code)"))
                 KNText(help, .custom(13.2, leading: 1.32), color: SessionInk.quiet)
                 if let note { KNText(note, .custom(13.2, leading: 1.32), color: SessionInk.quiet).padding(.top, 5) }
-                Flow(spacing: 7.5 * u, line: 0) {
+                Flow(spacing: 7.5 * u, line: 7.5 * u) {
                     PanelButton(title: t("share.copyLink"), inset: 0.85, enabled: enabled && !waiting, action: copy)
                     PanelButton(title: other.title, kind: .bare, inset: 0.85, enabled: enabled, action: other.act)
                 }
