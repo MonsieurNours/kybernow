@@ -16,6 +16,10 @@ final class JourneyModel: ObservableObject {
     enum Page: Equatable {
         // Ajouter
         case list, compare, declined, expired, link, address, check, wrong, credentials, added
+        #if os(iOS)
+        /// Le QR code, à la caméra.
+        case scan
+        #endif
         // Rejoindre
         case join, joinWaiting, joinDeclined, joinSilent
         // Compte
@@ -86,6 +90,9 @@ final class JourneyModel: ObservableObject {
     func back() {
         switch page {
         case .compare, .declined, .expired, .link, .address, .check, .wrong, .credentials: go(.list, back: true)
+        #if os(iOS)
+        case .scan: go(beforeScan ?? .list, back: true)
+        #endif
         case .joinWaiting, .joinDeclined, .joinSilent:
             share?.cancel()
             go(share == nil ? nil : .join, back: true)
@@ -127,6 +134,29 @@ final class JourneyModel: ObservableObject {
     func pasteLink() { link = ""; go(.link) }
     func enterAddress() { address = ""; go(.address) }
     func list() { go(.list, back: true) }
+    #if os(iOS)
+    /// D'où l'on a ouvert la caméra : la liste, « Rejoindre », ou l'accueil.
+    private var beforeScan: Page?
+    func scan() {
+        if page == nil { clear() }
+        beforeScan = page == .join ? .join : .list
+        go(.scan)
+    }
+    /// Un QR code lu : un lien d'Admin, d'un partage ou d'un prêt ; ou les six chiffres d'un partage.
+    func scanned(_ text: String) {
+        guard page == .scan, !busy, error == nil else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        let digits = text.filter(\.isNumber)
+        if digits.count == 6, text.count <= 7 {
+            join()
+            share?.code = digits
+            return sendJoin()
+        }
+        open(link: text, seen: true)
+        // Un autre code peut être présenté dans un instant.
+        if error != nil { Task { try? await Task.sleep(for: .seconds(2.5)); if page == .scan { error = nil } } }
+    }
+    #endif
 
     /// Un ordinateur de la liste, ou de la rangée de l'accueil.
     func choose(_ c: Candidate) {
@@ -176,6 +206,15 @@ final class JourneyModel: ObservableObject {
         }
     }
 
+    /// L'écran que l'invité montrera.
+    private static var screen: ShareScreen {
+        #if os(macOS)
+        DisplayInfo.shareScreen(NSApp.keyWindow?.screen)
+        #else
+        DeviceDisplay.shareScreen()
+        #endif
+    }
+
     /// Entre deux questions à l'ordinateur.
     static var pace = Duration.seconds(1.5)
 
@@ -196,7 +235,7 @@ final class JourneyModel: ObservableObject {
     /// Une démonstration ne demande rien à un vrai ordinateur : ce Mac, ou la Station d'essai.
     private func mayAsk(_ c: Candidate) -> Bool {
         #if DEBUG
-        if AppModel.demo { return c.address.hasPrefix("127.") || ProcessInfo.processInfo.environment["KN_ESSAI_STATION"]?.hasPrefix(c.address + ":") == true }
+        if app?.store.demo == true { return c.address.hasPrefix("127.") || ProcessInfo.processInfo.environment["KN_ESSAI_STATION"]?.hasPrefix(c.address + ":") == true }
         #endif
         return true
     }
@@ -227,11 +266,11 @@ final class JourneyModel: ObservableObject {
     func same() { go(.credentials) }
     func different() { go(.wrong) }
 
-    /// Un lien collé : d'Admin, d'un partage ou d'un prêt.
-    func open(link text: String) {
+    /// Un lien collé, ou un QR code lu ici (`seen`) : d'Admin, d'un partage ou d'un prêt.
+    func open(link text: String, seen: Bool = false) {
         guard !busy else { return }
         switch LinkKind.parse(text.trimmingCharacters(in: .whitespacesAndNewlines)) {
-        case let .computer(c)?: look(at: c)
+        case let .computer(c)?: seen ? look(at: c) : open(c)
         case let .join(l)?: join(l)
         case let .borrow(i)?: borrow(i)
         case .badInvite?: error = LendText.badInvite
@@ -239,15 +278,16 @@ final class JourneyModel: ObservableObject {
         }
     }
 
-    /// Un lien ouvert d'ailleurs : une page neuve, à son adresse, quoi qu'on ait été en train de faire.
+    /// Un lien, ouvert d'ailleurs ou collé : une page neuve, son adresse remplie, quoi qu'on
+    /// ait été en train de faire. Rien ne part avant « Continuer », et l'empreinte qu'il porte
+    /// ne vaut pas confiance : n'importe qui écrit un lien. On compare celle vue d'ici.
     func open(_ c: Candidate) {
         clear()
         address = c.port == Host.adminPort ? c.address : "\(c.address):\(c.port)"
         go(.address)
-        look(at: c)
     }
 
-    /// Un ordinateur donné par un lien : son empreinte est dedans.
+    /// Un QR code lu dans l'app, devant l'ordinateur : son empreinte est dedans.
     private func look(at c: Candidate) {
         (candidate, name, seen) = (c, c.name, nil)
         (username, password) = ("", "")
@@ -316,7 +356,8 @@ final class JourneyModel: ObservableObject {
     private func finish(_ c: Candidate, username: String, password: String, fingerprint: String?, byCode: Bool) async {
         let mine = turn
         let info = try? await ConsoleClient(host: c.address, port: c.port, username: username, password: password, fingerprint: fingerprint).info()
-        guard let app else { return }
+        // Annulé pendant cette dernière question : rien n'est ajouté.
+        guard let app, mine == turn else { return }
         let host: Host
         if let known = app.store.same(fingerprint) {
             // Le même ordinateur, avec un nouvel accès : jamais deux fois.
@@ -349,7 +390,7 @@ final class JourneyModel: ObservableObject {
 
     func join(_ link: ShareJoinLink? = nil) {
         clear()
-        let m = ShareJoinModel(link: link) { DisplayInfo.shareScreen(NSApp.keyWindow?.screen) }
+        let m = ShareJoinModel(link: link) { Self.screen }
         // Quatre ordinateurs au plus, invités compris : refusé après coup, avec la limite.
         m.onJoined = { [weak self, weak m] found in
             guard let self, let app else { return Share.leave(found) }

@@ -22,6 +22,8 @@ struct TouchLayout: Equatable {
         case journey
         /// Le même quand le texte est long : le bloc plus petit.
         case small
+        /// Un ordinateur prêté.
+        case lend
     }
 
     let size: CGSize
@@ -78,21 +80,48 @@ struct TouchLayout: Equatable {
         case (.phone, .home(false)): (195, 232, 248)
         case (.phone, .journey): (195, 214, 206)
         case (.phone, .small): (195, 134, 104)
+        case (.phone, .lend): (195, 236, 228)
         case (.lying, .home(true)): (146, 132, 168)
-        case (.lying, .home(false)), (.lying, .journey): (166, 196, 214)
+        case (.lying, .home(false)), (.lying, .journey), (.lying, .lend): (166, 196, 214)
         case (.lying, .small): (120, 196, 140)
         case (.tablet, .home(true)): (220, 236, 300)
-        case (.tablet, .home(false)): (273, 308, 396)
+        case (.tablet, .home(false)), (.tablet, .lend): (273, 308, 396)
         case (.tablet, .journey): (276, 404, 360)
         case (.tablet, .small): (214, 404, 280)
         case (.tabletUp, .home(true)): (410, 262, 330)
-        case (.tabletUp, .home(false)): (410, 330, 400)
+        case (.tabletUp, .home(false)), (.tabletUp, .lend): (410, 330, 400)
         case (.tabletUp, .journey): (410, 330, 380)
         case (.tabletUp, .small): (410, 210, 220)
         }
         // Sur téléphone, le milieu est celui de l'écran.
         let p = point(b.x, b.y)
         return .init(x: form == .phone ? size.width / 2 : p.x, y: p.y, side: b.side * unit)
+    }
+
+    /// Le cadre d'un moment du prêt (maquettes : `.h-col`).
+    var lend: CGRect {
+        switch form {
+        case .phone:
+            let side = (size.width - width) / 2 + 24 * unit, y = origin.y + 392 * unit
+            return CGRect(x: side, y: y, width: size.width - 2 * side, height: max(0, size.height - y - max(insets.bottom, 16 * unit)))
+        case .tabletUp:
+            let p = point(60, 600)
+            return CGRect(x: p.x, y: p.y, width: 700 * unit, height: max(0, size.height - p.y - 40 * unit))
+        default: return journey(small: false)
+        }
+    }
+
+    /// Une page sans le bloc : il attend juste au-dessus de l'écran.
+    var away: CrystalBlock.Place { .init(x: size.width / 2, y: -140 * unit, side: 104 * unit) }
+
+    /// Le cadre d'une page sans bloc.
+    func alone(_ centered: Bool) -> CGRect {
+        var r = journey(small: true)
+        let top = form == .phone ? origin.y + 108 * unit : form == .tabletUp ? point(0, 120).y : r.minY, left = form == .phone || form == .tabletUp ? r.minX : point(centered ? 120 : 52, 0).x
+        r.size.height += r.minY - top
+        r.size.width = centered && form != .phone ? size.width - 2 * left : r.maxX - left
+        r.origin = CGPoint(x: left, y: top)
+        return r
     }
 
     /// Le cadre du texte d'un parcours (maquettes : `.q-col`).
@@ -112,6 +141,11 @@ struct TouchLayout: Equatable {
         let right = form == .lying ? size.width - max(insets.trailing, 0) - 9 * unit : origin.x + (ref.width - r.right) * unit
         return CGRect(x: p.x, y: p.y, width: max(0, right - p.x), height: max(0, (ref.height - r.bottom - r.y) * unit))
     }
+}
+
+extension EnvironmentValues {
+    /// La forme de l'écran, pour ce qui change de place entre téléphone et tablette.
+    @Entry var touchLayout: TouchLayout?
 }
 
 extension DynamicTypeSize {

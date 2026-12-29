@@ -2,7 +2,9 @@
 // la console elle-même. Chaque changement est gardé tout de suite ; l'image
 // vaut pour la partie suivante, le reste aussi pendant une partie.
 
+#if os(macOS)
 import AppKit
+#endif
 import KyberKit
 import SwiftUI
 
@@ -21,6 +23,7 @@ extension PSLayout {
     static let standard: PSLayout = (try? JSONDecoder().decode(PSLayout.self, from: Data(PlayStation.defaultLayout.utf8))) ?? PSLayout()
 }
 
+#if os(macOS)
 struct ConsoleSettingsView: View {
     @EnvironmentObject var app: AppModel
     @ObservedObject private var store = AppModel.shared.playstation
@@ -34,6 +37,7 @@ struct ConsoleSettingsView: View {
         }
     }
 }
+#endif
 
 struct ConsoleSettingsPage: View {
     @ObservedObject var app: AppModel
@@ -47,6 +51,14 @@ struct ConsoleSettingsPage: View {
     @State private var held: (id: String, value: Double)?
     /// Vitrine : la liste des touches déjà défilée.
     var scrolled = 0
+    #if os(iOS)
+    let size: CGSize
+    let insets: EdgeInsets
+    /// Une colonne : le téléphone, l'iPad debout.
+    private var narrow: Bool { size.width < 1000 }
+    #else
+    private let narrow = false
+    #endif
     @Environment(\.colorScheme) private var scheme
 
     private var s: PSSettings { store.settings(console) }
@@ -54,6 +66,7 @@ struct ConsoleSettingsPage: View {
     private var ps4: Bool { !console.hasHDR }
     private var page: ConsoleSection { app.consoleSection }
 
+    #if os(macOS)
     var body: some View {
         GeometryReader { geo in
             let u = min(1.6, max(0.8, min(geo.size.width / 1280, geo.size.height / 800)))
@@ -83,6 +96,70 @@ struct ConsoleSettingsPage: View {
         .onDisappear { catcher.stop() }
         .onAppear { last = rank(page) }
     }
+    private func leave() { app.route = .home }
+    private static let sections = ConsoleSection.allCases
+    #else
+    /// Par-dessus l'accueil ou la partie : le menu à gauche quand il y a la place, sinon en haut.
+    var body: some View {
+        let u = narrow ? min(1.2, max(0.82, min(size.width, 640) / 390)) : min(1.4, max(0.8, min(size.width / 1180, size.height / 820)))
+        Group {
+            if narrow {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        head(u)
+                        KNPage(id: page, back: rank(page) < last) { content($0, u) }.padding(.top, 26 * u)
+                    }
+                    .frame(maxWidth: 640, alignment: .leading)
+                    .padding(EdgeInsets(top: insets.top + 6 * u, leading: 22 * u, bottom: insets.bottom + 30 * u, trailing: 22 * u))
+                    .frame(maxWidth: .infinity)
+                }
+                .environment(\.rgPhone, true)
+            } else {
+                HStack(spacing: 0) {
+                    rail(u).frame(width: 268 * u, alignment: .topLeading).frame(maxHeight: .infinity, alignment: .top)
+                        .overlay(alignment: .trailing) { palette.line.frame(width: 1) }
+                    ScrollView {
+                        KNPage(id: page, back: rank(page) < last) { content($0, u) }
+                            .frame(maxWidth: 900 * u, alignment: .leading)
+                            .padding(EdgeInsets(top: 26 * u, leading: 44 * u, bottom: 50 * u, trailing: 44 * u))
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                    }
+                }
+                .padding(.top, insets.top).padding(.leading, insets.leading)
+            }
+        }
+        .overlay(alignment: .bottom) { if let t = note { KNNotice(text: t, icon: .clavier2, warning: false).padding(.bottom, insets.bottom + 16 * u).transition(.opacity) } }
+        .environment(\.knUnit, u)
+        .frame(width: size.width, height: size.height)
+        .background(KN.Colors.background.color)
+        .knTheme(.rubis, overPicture: true)
+        .onDisappear { catcher.stop() }
+        .onAppear { last = rank(page) }
+        .accessibilityAction(.escape) { leave() }
+    }
+
+    private func leave() { app.settingsPage = nil }
+    /// Le clavier et la souris d'une partie : sur iPad seulement.
+    private static let sections = ConsoleSection.allCases.filter { $0 != .controls || DeviceDisplay.isPad }
+
+    private func head(_ u: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            KNButton(gm("common.back"), icon: .retour, kind: .bare, size: .small) { leave() }.fixedSize().keyboardShortcut(.cancelAction).padding(.leading, -12 * u)
+            HStack(spacing: 16 * u) {
+                CrystalBlockImage(shape: .stele, tint: .rubis, alive: store.status(console) != .offline, side: 72 * u)
+                VStack(alignment: .leading, spacing: 3 * u) {
+                    KNText(console.name, .title(25, leading: 1.06, tracking: -0.018), maxLines: 2).accessibilityAddTraits(.isHeader)
+                    KNText("\(console.model) · \(store.status(console).text)", .body(), color: palette.muted, maxLines: 1)
+                }
+            }
+            .padding(.top, 10 * u).padding(.bottom, 20 * u)
+            ScrollView(.horizontal) {
+                KNChoice(label: gm("common.consoleSettings"), options: Self.sections.map { .init(id: $0, title: $0.title) }, selection: page, padding: 13) { go($0) }.fixedSize()
+            }
+            .scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        }
+    }
+    #endif
 
     private var palette: KNPalette { KNPalette(dark: scheme == .dark, tint: .rubis, overPicture: true) }
     private func rank(_ p: ConsoleSection) -> Int { ConsoleSection.allCases.firstIndex(of: p) ?? 0 }
@@ -95,14 +172,14 @@ struct ConsoleSettingsPage: View {
 
     private func rail(_ u: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            KNButton(gm("common.back"), icon: .retour, kind: .bare, size: .small) { app.route = .home }.fixedSize().keyboardShortcut(.cancelAction).padding(.leading, -8 * u)
+            KNButton(gm("common.back"), icon: .retour, kind: .bare, size: .small) { leave() }.fixedSize().keyboardShortcut(.cancelAction).padding(.leading, -8 * u)
             VStack(alignment: .leading, spacing: 0) {
                 CrystalBlockImage(shape: .stele, tint: .rubis, alive: store.status(console) != .offline, side: 104 * u).padding(.bottom, 22 * u)
                 KNText(console.name, .title(25, leading: 1.06, tracking: -0.018), maxLines: 2).accessibilityAddTraits(.isHeader)
                 KNText("\(console.model) · \(store.status(console).text)", .body(), color: palette.muted, maxLines: 1).padding(.top, 4 * u)
             }
             .padding(EdgeInsets(top: 14 * u, leading: 8 * u, bottom: 24 * u, trailing: 0))
-            ForEach(ConsoleSection.allCases) { p in
+            ForEach(Self.sections) { p in
                 KNPressable(action: { go(p) }, radius: 9 * u, focusGap: -2) { st in
                     HStack(spacing: 12 * u) {
                         KNIcon(p.icon, side: KNIcon.side(for: 16) * u, color: palette.muted)
@@ -129,8 +206,8 @@ struct ConsoleSettingsPage: View {
             case .picture: help(gm("settings.theConsoleSends1080pAt"), u); picture(u)
             case .controls: help(gm("settings.theKeyboardAndMouseStand"), u); controls(u)
             case .pad:
-                help(gm("settings.forTheDualsenseHdHaptics"), u)
-                ConsolePad().frame(width: 430 * u).frame(maxWidth: .infinity).frame(height: 300 * u)
+                padHelp(u)
+                ConsolePad().frame(maxWidth: 430 * u).frame(maxWidth: .infinity).frame(height: 300 * u)
                 percent("vib", gm("settings.rumble"), s.rumble, step: 10) { v in update { $0.rumble = v } }
                 percent("gach", gm("settings.adaptiveTriggers"), s.triggers, step: 10) { v in update { $0.triggers = v } }
                 // L'essai de la manette vient avec sa fonction : dessiné, pas encore dans l'app.
@@ -138,6 +215,15 @@ struct ConsoleSettingsPage: View {
             case .console: mine(u)
             }
         }
+    }
+
+    private func padHelp(_ u: CGFloat) -> some View {
+        #if os(iOS)
+        // iOS ne donne pas la carte son de la DualSense : pas de vibrations HD.
+        help(String(localized: "Pour la DualSense."), u)
+        #else
+        help(gm("settings.forTheDualsenseHdHaptics"), u)
+        #endif
     }
 
     private func help(_ t: String, _ u: CGFloat) -> some View { KNText(t, .body(), color: palette.muted).padding(.top, 8 * u).padding(.bottom, 18 * u).knItem() }
@@ -172,18 +258,34 @@ struct ConsoleSettingsPage: View {
                 choice(gm("settings.videoFormat"), PSSettings.codecs.map { ($0, $0 == "h264" ? "H.264" : $0 == "h265" ? "H.265" : gm("settings.auto")) }, s.codec) { c in update { $0.codec = c } }
             }
         }
+        #if os(macOS)
         toggle(gm("settings.openTheGameInFull"), s.fullscreen) { v in update { $0.fullscreen = v } }
+        #else
+        if console.hasHDR, PlayStationSession.screenIsHDR { toggle(gm("common.hdr"), console.hdr) { v in store.setHDR(v, for: console) } }
+        #endif
         head(gm("settings.appliesRightAway"), u)
-        toggle(gm("settings.upscaleThePictureToThe"), help: gm("settings.from19201080ToThis", ["x": app.demoScreen ?? Self.screen]), s.upscale) { v in update { $0.upscale = v } }
+        toggle(gm("settings.upscaleThePictureToThe"), help: gm("settings.from19201080ToThis", ["x": shownScreen]), s.upscale) { v in update { $0.upscale = v } }
         if s.upscale { percent("nette", gm("settings.sharpness"), s.sharpness, step: 5, inset: true) { v in update { $0.sharpness = v } } }
         // Le même réglage que pour un ordinateur ; coupé, l'image gardée s'efface.
         toggle(rg("setting.garder.label"), help: String(localized: "Elle sert de fond à cette console sur l’accueil, et reste sur cet appareil."), store.keepsPicture(console.id)) { v in store.setKeepsPicture(v, for: console) }
     }
 
+    /// L'écran dit par le réglage ; la vitrine a le sien, en Debug seulement.
+    private var shownScreen: String {
+        #if DEBUG
+        if let d = app.demoScreen { return d }
+        #endif
+        return Self.screen
+    }
+
     /// « 2560 × 1440 » : l'écran de cette fenêtre.
     private static var screen: String {
+        #if os(iOS)
+        let size = DeviceDisplay.native()
+        #else
         guard let screen = NSApp.keyWindow?.screen ?? NSScreen.main else { return "" }
         let size = screen.convertRectToBacking(screen.frame).size
+        #endif
         return LinkFormat.dims(Int(size.width), Int(size.height)).replacingOccurrences(of: " ", with: "\u{A0}")
     }
 
@@ -192,7 +294,7 @@ struct ConsoleSettingsPage: View {
     }
 
     private func toggle(_ title: String, help: String = "", inset: Bool = false, _ on: Bool, _ set: @escaping (Bool) -> Void) -> some View {
-        ConsoleRow(title: title, help: help, inset: inset) { KNToggle(label: title, isOn: on, change: set) }
+        ConsoleRow(title: title, help: help, inset: inset, short: true) { KNToggle(label: title, isOn: on, change: set) }
     }
 
     // MARK: Clavier et souris
@@ -212,34 +314,45 @@ struct ConsoleSettingsPage: View {
         return names[i].map { gm("keyName." + $0) } ?? PSText.input(i)
     }
 
-    private func controls(_ u: CGFloat) -> some View {
-        HStack(alignment: .center, spacing: 34 * u) {
-            VStack(spacing: 0) {
-                ConsolePad(aimed: catcher.waiting?.action ?? aimed) { aimed = $0 }
-                Group {
-                    if catcher.waiting != nil {
-                        VStack(spacing: 0) { KNText(gm("settings.pressAKeyOrClick"), .custom(15, weight: 650, leading: 1.5), color: palette.accent, align: .center); KNText(gm("settings.escCancelsBackspaceRemovesThe"), .custom(15, leading: 1.5), color: palette.muted, align: .center) }
-                    } else { KNText(gm("settings.clickAKeyToChange"), .custom(15, leading: 1.5), color: palette.muted, align: .center) }
-                }
-                .frame(minHeight: 46 * u, alignment: .top).padding(.top, 6 * u).padding(.bottom, 4 * u)
-                KNButton(gm("settings.defaultLayout"), icon: .update, kind: .bare, size: .small) { catcher.stop(); store.resetLayout(for: console); say(gm("settings.defaultLayout")) }.fixedSize()
+    @ViewBuilder private func controls(_ u: CGFloat) -> some View {
+        if narrow {
+            VStack(alignment: .leading, spacing: 0) {
+                drawnPad(u).frame(maxWidth: 480 * u).frame(maxWidth: .infinity)
+                keyList(u)
             }
-            .frame(maxWidth: .infinity)
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
-                        ForEach(0..<Self.groups.count, id: \.self) { i in Section { ForEach(Self.groups[i], id: \.self) { action($0, u) } } header: { sticky(gm("keyGroup.\(i)"), u) } }
-                        Section { mouse(u); ForEach(Self.looks, id: \.self) { action($0, u) } } header: { sticky(gm("keyGroup.5"), u) }
-                    }
-                    .padding(.trailing, 14 * u)
+        } else {
+            HStack(alignment: .center, spacing: 34 * u) {
+                drawnPad(u).frame(maxWidth: .infinity)
+                ScrollViewReader { proxy in
+                    ScrollView { keyList(u).padding(.trailing, 14 * u) }
+                        .scrollIndicators(Available.everything ? .hidden : .automatic)
+                        .onChange(of: aimed) { _, a in if let a { withAnimation { proxy.scrollTo(a, anchor: .center) } } }
+                        .onAppear { if scrolled > 0 { proxy.scrollTo(scrolled == 1 ? "r1" : "souris", anchor: scrolled == 1 ? UnitPoint(x: 0, y: 26 / 508) : .bottom) } }
                 }
-                .scrollIndicators(Available.everything ? .hidden : .automatic)
-                .onChange(of: aimed) { _, a in if let a { withAnimation { proxy.scrollTo(a, anchor: .center) } } }
-                .onAppear { if scrolled > 0 { proxy.scrollTo(scrolled == 1 ? "r1" : "souris", anchor: scrolled == 1 ? UnitPoint(x: 0, y: 26 / 508) : .bottom) } }
+                .frame(width: 392 * u)
             }
-            .frame(width: 392 * u)
+            .frame(height: 560 * u)
         }
-        .frame(height: 560 * u)
+    }
+
+    private func drawnPad(_ u: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            ConsolePad(aimed: catcher.waiting?.action ?? aimed) { aimed = $0 }
+            Group {
+                if catcher.waiting != nil {
+                    VStack(spacing: 0) { KNText(gm("settings.pressAKeyOrClick"), .custom(15, weight: 650, leading: 1.5), color: palette.accent, align: .center); KNText(gm("settings.escCancelsBackspaceRemovesThe"), .custom(15, leading: 1.5), color: palette.muted, align: .center) }
+                } else { KNText(gm("settings.clickAKeyToChange"), .custom(15, leading: 1.5), color: palette.muted, align: .center) }
+            }
+            .frame(minHeight: 46 * u, alignment: .top).padding(.top, 6 * u).padding(.bottom, 4 * u)
+            KNButton(gm("settings.defaultLayout"), icon: .update, kind: .bare, size: .small) { catcher.stop(); store.resetLayout(for: console); say(gm("settings.defaultLayout")) }.fixedSize()
+        }
+    }
+
+    private func keyList(_ u: CGFloat) -> some View {
+        LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
+            ForEach(0..<Self.groups.count, id: \.self) { i in Section { ForEach(Self.groups[i], id: \.self) { action($0, u) } } header: { sticky(gm("keyGroup.\(i)"), u) } }
+            Section { mouse(u); ForEach(Self.looks, id: \.self) { action($0, u) } } header: { sticky(gm("keyGroup.5"), u) }
+        }
     }
 
     private func sticky(_ t: String, _ u: CGFloat) -> some View {
@@ -315,14 +428,14 @@ struct ConsoleSettingsPage: View {
             }
             .frame(minHeight: 52 * u).overlay(alignment: .top) { palette.line.frame(height: 1) }
         }
-        KNButton(gm("settings.pairWithAnotherAccount"), icon: .plus, size: .small) { app.route = .home; app.selectedID = console.id; app.consoles.start(PairTarget(console: console, live: store.live(console))) }.fixedSize().padding(.top, 8 * u)
+        KNButton(gm("settings.pairWithAnotherAccount"), icon: .plus, size: .small) { leave(); app.selectedID = console.id; app.consoles.start(PairTarget(console: console, live: store.live(console))) }.fixedSize().padding(.top, 8 * u)
         Group {
             if asks {
                 VStack(alignment: .leading, spacing: 0) {
                     KNText(gm("settings.removeFromThisDevice", ["n": console.name]), .body(16, weight: 650))
                     KNText(gm("settings.youCanPairItAgain"), .body())
                     HStack(spacing: 10 * u) {
-                        KNButton(gm("accounts.remove"), tint: palette.bad) { store.remove(console); app.route = .home }
+                        KNButton(gm("accounts.remove"), tint: palette.bad) { store.remove(console); leave() }
                         KNButton(gm("common.cancel")) { asks = false }.keyboardShortcut(.cancelAction)
                     }
                     .fixedSize().padding(.top, 14 * u)
@@ -344,7 +457,10 @@ private struct ConsoleRow<Control: View>: View {
     var help = ""
     var inset = false
     var stack = false
+    /// Une commande qui tient toujours à droite de son nom.
+    var short = false
     @ViewBuilder let control: () -> Control
+    @Environment(\.rgPhone) private var phone
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
@@ -353,7 +469,7 @@ private struct ConsoleRow<Control: View>: View {
             if !help.isEmpty { KNText(help, .custom(15, leading: 1.35), color: kn.muted).frame(maxWidth: 520 * u, alignment: .leading) }
         }
         Group {
-            if stack { VStack(alignment: .leading, spacing: 8 * u) { words; control().frame(maxWidth: .infinity, alignment: .leading) } } else {
+            if stack || phone && !short { VStack(alignment: .leading, spacing: 8 * u) { words; control().frame(maxWidth: .infinity, alignment: .leading) } } else {
                 HStack(spacing: 30 * u) { words.frame(maxWidth: .infinity, alignment: .leading); control().fixedSize() }
             }
         }
@@ -390,6 +506,7 @@ private struct ConsoleSlider: View {
     @FocusState private var focused: Bool
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
+    @Environment(\.rgPhone) private var phone
 
     private func snap(_ v: Double) -> Double { min(range.upperBound, max(range.lowerBound, range.lowerBound + ((v - range.lowerBound) / step).rounded() * step)) }
 
@@ -406,11 +523,15 @@ private struct ConsoleSlider: View {
                     .onChanged { d in change(snap(range.lowerBound + min(1, max(0, (d.location.x - thumb / 2) / (w - thumb))) * (range.upperBound - range.lowerBound)), false) }
                     .onEnded { d in change(snap(range.lowerBound + min(1, max(0, (d.location.x - thumb / 2) / (w - thumb))) * (range.upperBound - range.lowerBound)), true) })
             }
-            .frame(width: wide ? nil : 230 * u, height: 44 * u)
+            .frame(width: wide || phone ? nil : 230 * u, height: 44 * u)
             KNText(spoken, .custom(13.76, mono: true), maxLines: 1, align: .trailing).frame(minWidth: 92 * u, alignment: .trailing).accessibilityHidden(true)
         }
         .focusable().focused($focused).focusEffectDisabled()
+        #if os(macOS)
         .onMoveCommand { d in change(snap(value + (d == .right || d == .up ? step : -step)), true) }
+        #else
+        .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { k in change(snap(value + (k.key == .rightArrow || k.key == .upArrow ? step : -step)), true); return .handled }
+        #endif
         .accessibilityElement().accessibilityLabel(Text(verbatim: label)).accessibilityValue(Text(verbatim: spoken))
         .accessibilityAdjustableAction { d in change(snap(value + (d == .increment ? step : -step)), true) }
     }
