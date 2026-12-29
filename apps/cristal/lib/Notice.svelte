@@ -79,6 +79,7 @@
   }
   p {
     position: absolute;
+    margin: 0;
     left: 50%;
     bottom: 104px;
     translate: -50% 0;
@@ -98,6 +99,7 @@
   }
   .asks {
     padding-right: 8px;
+    pointer-events: auto;
   }
   p :global(.kn-pic) {
     color: var(--kn-accent);
