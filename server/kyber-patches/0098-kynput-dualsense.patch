@@ -1839,7 +1839,7 @@ index 98f3ee9..1ff7b73 100644
      }
  }
 diff --git a/kynputservice/src/pipeline_state.rs b/kynputservice/src/pipeline_state.rs
-index 56b49c5..e6c6487 100644
+index 56b49c5..84dd663 100644
 --- a/kynputservice/src/pipeline_state.rs
 +++ b/kynputservice/src/pipeline_state.rs
 @@ -68,6 +68,23 @@ pub struct State {
@@ -2024,7 +2024,7 @@ index 56b49c5..e6c6487 100644
 +
 +    fn touching(on: bool) -> Packet {
 +        let finger = on.then_some((5, 6));
-+        extra(kynput_rs::GamepadExtra::Touch { id: 4, fingers: [finger, None], contacts: [1, 0], click: false, mute: false })
++        extra(kynput_rs::GamepadExtra::Touch { id: 4, fingers: [finger, None], contacts: [on.into(), 0], click: false, mute: false })
 +    }
 +
 +    #[test]
