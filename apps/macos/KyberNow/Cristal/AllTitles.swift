@@ -55,12 +55,12 @@ struct AllTitles: View {
     private func header(_ n: Int) -> some View {
         HStack(spacing: 18 * u) {
             VStack(alignment: .leading, spacing: 3 * u) {
-                KNText(list.heading, .custom(28, weight: 640, width: 112, leading: 1.06, tracking: -0.02), maxLines: 1).accessibilityAddTraits(.isHeader)
+                KNText(list.heading, .custom(28, weight: 640, width: 125, leading: 1.06, tracking: -0.02), maxLines: 1).accessibilityAddTraits(.isHeader)
                 KNText("\(name) · \(n == 1 ? Ecran.link("titles.countOne") : Ecran.link("titles.count", ["x": n.formatted()]))", .body(), color: kn.muted, maxLines: 1)
             }
             .knItem()
             Spacer(minLength: 0)
-            KNField(prompt: Ecran.link("titles.chercher"), text: $search.words, icon: .loupe, height: 46).frame(width: 330 * u).knItem()
+            KNField(prompt: Ecran.link("titles.chercher"), text: $search.words, icon: .loupe, height: 46, starts: true).frame(width: 330 * u).knItem()
             KNPressable(action: close, radius: 9 * u) { s in
                 KNIcon(.non, side: KNIcon.side(for: 16) * u, color: kn.textSecond)
                     .frame(width: 44 * u, height: 44 * u)

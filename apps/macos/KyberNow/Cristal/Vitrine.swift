@@ -190,7 +190,7 @@ enum VitrineScenes {
             app.demoMenu = "titles"
         case "link.favori", "link.favori.enleve":
             guard let t = app.titles.shelves[d.id("main")]?.list?.titles.first(where: { $0.id == "col" }) else { return nil }
-            if id == "link.favori" { app.titles.toggleFavorite(t, of: d.id("main")) }
+            if id == "link.favori" { app.titles.set(.titles(TitleList(demo: d.gameTitles("main"), favorites: Set(d.favourites("main") + ["col"]))), for: d.id("main")) }
             app.show(Ecran.link(id == "link.favori" ? "titles.mis" : "titles.enleve", ["t": t.name]), icon: .etoile)
         case "link.connexion.titre":
             guard let t = d.gameTitles("main").first(where: { $0.id == "col" }) else { return nil }

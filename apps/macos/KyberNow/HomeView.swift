@@ -434,7 +434,7 @@ private struct HomeStage: View {
     @ViewBuilder private func menus(_ u: CGFloat) -> some View {
         // Un clic à côté referme.
         if menu != nil {
-            Color.clear.contentShape(Rectangle()).onTapGesture { menu = nil }.accessibilityHidden(true)
+            (menu == .titles ? KN.color(0x05070A, scheme == .dark ? 0.64 : 0.58) : .clear).contentShape(Rectangle()).onTapGesture { menu = nil }.accessibilityHidden(true)
         }
         KNSurface(shown: menu == .account, from: commands.frames["account"]) {
             AccountMenu(app: app, accounts: app.accounts) { menu = nil }
