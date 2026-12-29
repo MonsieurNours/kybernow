@@ -13,8 +13,6 @@ enum Available {
 
     /// Jeux et apps à l'accueil (fonction 3).
     static var titles: Bool { everything }
-    /// Réveil demandé à une autre Station (fonction 2).
-    static var wakeThroughStation: Bool { everything }
     /// Recherche ⌘K (fonction 11).
     static var palette: Bool { everything }
     /// Cet appareil comme écran en plus (fonction 6).

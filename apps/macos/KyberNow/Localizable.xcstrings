@@ -12673,54 +12673,6 @@
         }
       }
     },
-    "KyberNow Station %@ est disponible pour cet ordinateur. Environ une minute." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Station %@ is available for this computer. About a minute."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Station %@ est disponible pour cet ordinateur. Environ une minute."
-          }
-        }
-      }
-    },
-    "KyberNow Station %@ est disponible. Elle s'installe sur l'ordinateur, avec l'installateur." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Station %@ is available. It installs on the computer, with the installer."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Station %@ est disponible. Elle s'installe sur l'ordinateur, avec l'installateur."
-          }
-        }
-      }
-    },
-    "KyberNow Station %@ est disponible. Hors de chez vous, l'app ne peut pas mettre à jour la Station : faites-le une fois rentré." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Station %@ is available. Away from home, the app can't update the Station: do it once you're back."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Station %@ est disponible. Hors de chez vous, l'app ne peut pas mettre à jour la Station : faites-le une fois rentré."
-          }
-        }
-      }
-    },
     "Mise à jour" : {
       "localizations" : {
         "en" : {
@@ -13677,6 +13629,278 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choisir un iPhone ou un iPad…"
+          }
+        }
+      }
+    },
+    "Autorisé" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allowed"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autorisé"
+          }
+        }
+      }
+    },
+    "Ce Mac ne décode pas l'HEVC en matériel." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This Mac can't decode HEVC in hardware."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac ne décode pas l'HEVC en matériel."
+          }
+        }
+      }
+    },
+    "Chez vous" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At home"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chez vous"
+          }
+        }
+      }
+    },
+    "Hors de chez vous, vous acceptez chaque invité avant qu'il entre." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Away from home, you accept each guest before they come in."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hors de chez vous, vous acceptez chaque invité avant qu'il entre."
+          }
+        }
+      }
+    },
+    "KyberNow Station est trop ancienne" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Station is too old"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Station est trop ancienne"
+          }
+        }
+      }
+    },
+    "L'enregistrement demande une KyberNow Station plus récente." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording needs a newer KyberNow Station."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'enregistrement demande une KyberNow Station plus récente."
+          }
+        }
+      }
+    },
+    "Pas sur ce Mac" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not on this Mac"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas sur ce Mac"
+          }
+        }
+      }
+    },
+    "Se partage depuis une session : ouvrez-la, puis « Partager » dans la barre." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shared from a session: open it, then “Share” in the bar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se partage depuis une session : ouvrez-la, puis « Partager » dans la barre."
+          }
+        }
+      }
+    },
+    "Se prête depuis une session : ouvrez-la, puis « Partager » dans la barre." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lent from a session: open it, then “Share” in the bar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se prête depuis une session : ouvrez-la, puis « Partager » dans la barre."
+          }
+        }
+      }
+    },
+    "Vidéos › KyberNow" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Videos › KyberNow"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vidéos › KyberNow"
+          }
+        }
+      }
+    },
+    "%@ ne répond pas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ isn't responding"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ne répond pas"
+          }
+        }
+      }
+    },
+    "Téléchargement : %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloading: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Téléchargement : %@"
+          }
+        }
+      }
+    },
+    "En attente du réseau…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for the network…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente du réseau…"
+          }
+        }
+      }
+    },
+    "Vos appareils s'affichent ici après leur première session." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your devices appear here after their first session."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos appareils s'affichent ici après leur première session."
+          }
+        }
+      }
+    },
+    "Elle ne s'installe pas d'ici. Ouvrez Admin pour en savoir plus." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It can't be installed from here. Open Admin to learn more."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elle ne s'installe pas d'ici. Ouvrez Admin pour en savoir plus."
+          }
+        }
+      }
+    },
+    "Verrouillée" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Locked"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verrouillée"
+          }
+        }
+      }
+    },
+    "Ce fichier n'est pas une vidéo MP4 : KyberNow Link ne l'ouvre pas." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file isn't an MP4 video: KyberNow Link won't open it."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce fichier n'est pas une vidéo MP4 : KyberNow Link ne l'ouvre pas."
           }
         }
       }
