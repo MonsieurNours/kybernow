@@ -22,6 +22,9 @@ cbuffer Params : register(b0) {
     // l'écran, de dst_lo_pq (son noir) à dst_pq (sa crête).
     uint out_mode; uint tone; float src_pq; float dst_pq;
     float sdr_white; float hint_level; float dst_lo_pq; float pad2;
+    // Verre (`ps_glass`) : sa place dans la fenêtre (x, y) et la taille de la fenêtre ; ses quatre rayons
+    // (haut gauche, haut droit, bas droit, bas gauche). `pad` : son coin coupé.
+    float4 area; float4 corners;
 };
 static const float PQ_M1 = 0.1593017578125;
 static const float PQ_M2 = 78.84375;
@@ -92,11 +95,53 @@ float4 ps(VSOut i) : SV_Target {
     }
     return float4(rgb, 1);
 }
-// Trait du bord haut : une capsule blanche de `hint_px` pixels (le tracé
-// couvre exactement sa zone), bord adouci sur un pixel, opacité de 35 %.
-// Sur un écran HDR, son blanc est celui du bureau (`hint_level`, en PQ).
+// Trait du bord haut (maquettes 0.90) : 220 × 3 points de lumière, cernés d'un filet sombre pour se
+// lire sur une image claire. Sur un écran HDR, son blanc est celui du bureau (`hint_level`, en PQ).
 float4 ps_hint(VSOut i) : SV_Target {
-    float2 p = (i.uv - 0.5) * hint_px;
-    float d = length(float2(max(abs(p.x) - (hint_px.x - hint_px.y) * 0.5, 0.0), p.y)) - hint_px.y * 0.5;
-    return float4(hint_level.xxx, saturate(0.5 - d) * 0.35);
+    float2 p = i.uv * hint_px;
+    // Le filet : un point à gauche, à droite et dessous (`pad` : un point en pixels).
+    bool ring = p.x < pad || p.x > hint_px.x - pad || p.y > hint_px.y - pad;
+    float3 light = float3(0.957, 0.945, 1.0) * hint_level;
+    return ring ? float4(0.02, 0.027, 0.039, 0.5) : float4(light, 1);
+}
+static const float3x3 BT709_TO_2020 = {
+    0.627404, 0.329283, 0.043313,
+    0.069097, 0.919540, 0.011362,
+    0.016391, 0.088013, 0.895595
+};
+// Une image de l'app posée sur celle de l'ordinateur : couleurs sRGB déjà multipliées par leur opacité,
+// au blanc du bureau sur un écran HDR.
+float4 ps_layer(VSOut i) : SV_Target {
+    float4 c = t0.Sample(smp, i.uv);
+    if (out_mode != 1 || c.a <= 0.0) return c;
+    float3 lin = mul(BT709_TO_2020, pow(saturate(c.rgb / c.a), 2.2)) * (sdr_white / 10000.0);
+    return float4(pq_oetf(lin) * c.a, c.a);
+}
+// Le flou du verre, une direction à la fois (`hint_px` : le pas), sur l'image réduite : écart type de 6,5
+// points de l'image réduite, 25 lectures entre les points.
+float4 ps_blur(VSOut i) : SV_Target {
+    float3 sum = 0;
+    float total = 0;
+    [unroll] for (int k = -12; k <= 12; k++) {
+        float x = k * 1.3333;
+        float w = exp(-x * x / 84.5);
+        sum += t0.SampleLevel(smp, i.uv + hint_px * x, 0).rgb * w;
+        total += w;
+    }
+    return float4(sum / total, 1);
+}
+// Une surface de verre : l'image floutée, un peu plus vive (saturate(1.25)), à la forme de la surface.
+float4 ps_glass(VSOut i) : SV_Target {
+    float2 p = i.uv * hint_px;
+    float2 half_px = hint_px * 0.5;
+    float2 q = p - half_px;
+    float r = q.y < 0 ? (q.x < 0 ? corners.x : corners.y) : (q.x < 0 ? corners.w : corners.z);
+    float2 d = abs(q) - half_px + r;
+    float edge = length(max(d, 0)) + min(max(d.x, d.y), 0) - r;
+    float cut = (p.x + p.y - (hint_px.x + hint_px.y - pad)) * 0.70710678;
+    float a = saturate(0.5 - max(edge, pad > 0 ? cut : edge));
+    float3 c = t0.SampleLevel(smp, (area.xy + p) / area.zw, 0).rgb;
+    float grey = dot(c, float3(0.213, 0.715, 0.072));
+    c = saturate(lerp(grey.xxx, c, 1.25));
+    return float4(c * a, a);
 }

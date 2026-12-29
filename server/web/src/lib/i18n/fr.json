@@ -91,7 +91,8 @@
     "station": {
       "power": "Veille et démarrage",
       "turnOff": "Couper",
-      "facts": "Cet ordinateur"
+      "facts": "Cet ordinateur",
+      "downloading": "La Station télécharge la mise à jour. La durée dépend de votre connexion, et vos appareils restent connectés jusqu’à l’installation."
     },
     "log": {
       "pause": "Arrêter la mise à jour"
@@ -129,6 +130,11 @@
     "requests": {
       "one": "{n} appareil demande l’accès",
       "other": "{n} appareils demandent l’accès"
+    },
+    "advanced": {
+      "newer": "Le fichier a changé depuis que vous l’avez ouvert. Enregistrer le vôtre effacera ces changements.",
+      "over": "Enregistrer le mien",
+      "take": "Reprendre le fichier actuel"
     }
   },
   "common": {

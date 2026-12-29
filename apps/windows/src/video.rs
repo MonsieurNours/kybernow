@@ -166,10 +166,15 @@ pub struct Shared {
     pub watch: Mutex<Option<(Instant, u64)>>,
     /// Dernière image de la session (JPEG), écrite à la fin du fil de l'image.
     pub last_image: Mutex<Option<Vec<u8>>>,
+    /// La chaîne d'échange de l'écran principal, gardée après l'arrêt : sans elle, Windows vide la fenêtre, qui
+    /// doit garder sa dernière image jusqu'à ce que l'accueil la montre (`App::let_go`).
+    pub chain: Mutex<Option<windows::Win32::Graphics::Dxgi::IDXGISwapChain1>>,
     /// Trait du bord haut (qui signale la barre de session) : l'échelle de
     /// l'écran en centièmes (100 : 100 %), 0 quand il n'a pas lieu d'être.
     /// Posé par la fenêtre, lu à chaque image.
     pub edge_hint: AtomicU32,
+    /// Ce que l'app trace dans cette image : verre des commandes, témoins (`overlay.rs`).
+    pub overlay: Arc<crate::overlay::Slot>,
     /// HDR (docs/hdr.md) : l'écran de ce PC où est la fenêtre, posé par le
     /// fil des fenêtres (création, fenêtre glissée, écrans changés), lu à
     /// chaque image par le rendu.
@@ -190,7 +195,9 @@ impl Shared {
             decoder: Mutex::new(String::new()),
             watch: Mutex::new(None),
             last_image: Mutex::new(None),
+            chain: Mutex::new(None),
             edge_hint: AtomicU32::new(0),
+            overlay: Arc::default(),
             screen_hdr: Mutex::new(ScreenHdr::default()),
             stream_hdr: AtomicBool::new(false),
         })
@@ -344,6 +351,7 @@ impl VideoHandler {
     /// La fenêtre a changé de taille (sa nouvelle taille est déjà dans
     /// `Shared`) : le fil de l'image redessine sans attendre une image neuve.
     /// Perdu sans dommage si la file est pleine (des images arrivent).
+    /// Aussi quand l'app change ce qu'elle trace dans l'image (`overlay`).
     pub fn resized(&self) {
         let _ = self.tx.try_send(VideoMsg::Resized);
     }
@@ -468,6 +476,7 @@ fn run(
     handler: Arc<VideoHandler>,
     rx: Receiver<VideoMsg>,
 ) {
+    renderer.follow(shared.overlay.clone());
     // Rien n'est présenté avant la première image (la fenêtre reste cachée
     // jusque-là) : une présentation sans attendre l'objet d'attente de la
     // chaîne fausserait son compte (première image retardée, ou une image de
@@ -539,6 +548,7 @@ fn run(
             let Some((g, r)) = fresh else { return };
             gpu = g;
             renderer = r;
+            renderer.follow(shared.overlay.clone());
             log::info!("image : rendu recréé sur la nouvelle carte");
             d.hw_allowed = opts.hardware;
             unsupported_logged = false;
@@ -569,7 +579,7 @@ fn run(
         match msg {
             VideoMsg::Stop => break,
             // Le redessin se fait en haut de la boucle, au tour suivant.
-            VideoMsg::Resized => {}
+            VideoMsg::Resized => renderer.repaint(shared.edge_hint.load(Ordering::Relaxed)),
             VideoMsg::Lost => {
                 let steps = d.flow.lost();
                 if !steps.is_empty() {
@@ -767,6 +777,9 @@ fn run(
             Ok(j) => *shared.last_image.locked() = Some(j),
             Err(e) => log::warn!("dernière image : {e}"),
         }
+    }
+    if shared.is_primary() {
+        *shared.chain.locked() = Some(renderer.chain());
     }
     log::info!("fil de l'image arrêté");
 }

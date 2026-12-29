@@ -729,6 +729,27 @@ impl Deref for AppState {
     }
 }
 
+/// Station Linux : ce que `kybernow-station-setup` laisse à la première
+/// initialisation. Un mot de passe choisi, où que ce soit, rend caducs celui
+/// tiré au hasard et la fenêtre du premier lancement (server/installer/src/linux.rs).
+fn end_first_launch(data_dir: &std::path::Path) {
+    let _ = std::fs::remove_file(data_dir.join("mot-de-passe"));
+    if let Some(station) = data_dir.parent() {
+        let _ = std::fs::remove_file(station.join("premier-lancement"));
+    }
+}
+
+impl AppState {
+    /// Le mot de passe d'Admin, choisi par la personne.
+    pub fn save_password(&self, hash: String) -> anyhow::Result<()> {
+        self.update_settings(|st| st.admin_password_hash = Some(hash))?;
+        if cfg!(any(target_os = "linux", test)) {
+            end_first_launch(&self.data_dir);
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 impl AppState {
     /// Console de test : dossier de données donné, réglages par défaut, service Kyber fourni.
@@ -1262,4 +1283,21 @@ pub async fn run(args: RunArgs, shutdown: impl Future<Output = ()> + Send + 'sta
         axum_server::bind_rustls(listen, tls).handle(handle).serve(app.into_make_service_with_connect_info::<SocketAddr>()).await?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod first_launch_tests {
+    /// Un mot de passe choisi dans Admin : la fenêtre du premier lancement ne se rouvre plus.
+    #[test]
+    fn le_premier_lancement_finit_avec_le_mot_de_passe() {
+        let station = std::env::temp_dir().join(format!("kybernow-fin-premier-{}", std::process::id()));
+        let data = station.join("admin");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(station.join("premier-lancement"), "").unwrap();
+        std::fs::write(station.join("kybernow.json"), "{}").unwrap();
+        std::fs::write(data.join("mot-de-passe"), "x").unwrap();
+        super::end_first_launch(&data);
+        assert!(!station.join("premier-lancement").exists() && !data.join("mot-de-passe").exists() && station.join("kybernow.json").exists());
+        let _ = std::fs::remove_dir_all(station);
+    }
 }

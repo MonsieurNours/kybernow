@@ -23,7 +23,7 @@
 //!    arrière ;
 //! 3. il arrête l'icône, Kyber et Admin de ce compte, installe le paquet
 //!    (`apt-get` ou `dpkg` pour un .deb, `dnf` ou `rpm` pour un .rpm), relance
-//!    les services et attend qu'Admin réponde dans la nouvelle version (60 s) ;
+//!    les services et attend qu'Admin réponde dans la nouvelle version (150 s) ;
 //!    sinon, il réinstalle la version d'avant.
 //!
 //! Résultat dans `/var/lib/kybernow-station/update/resultat.json` (lisible par

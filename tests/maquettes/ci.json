@@ -5,6 +5,7 @@
   {"app": "client-web", "ecrans": "web.mdp,web.faux,web.accueil,web.iso,web.decode,web.moteur,web.reglages,web.reglages.bas,web.nav,web.connexion"},
   {"app": "station-windows", "ecrans": "barre.win.*"},
   {"app": "station-mac", "ecrans": "barre.mac.station.*"},
-  {"app": "station-linux", "ecrans": "barre.gnome.station.*,barre.kde.station.*"}
+  {"app": "station-linux", "ecrans": "barre.gnome.station.*,barre.kde.station.*"},
+  {"app": "installateur-station", "ecrans": "installer.*,admin2.inst.*"}
  ]
 }

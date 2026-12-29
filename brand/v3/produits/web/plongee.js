@@ -363,7 +363,7 @@ export class BlockScreen {
 }
 
 /** Charge une image sans la dessiner. */
-async function load(src) { if (typeof src !== "string") return src; const i = new Image(); i.decoding = "async"; i.src = src; await i.decode(); return i; }
+async function load(src) { if (typeof src !== "string") return src; const i = new Image(); i.decoding = "async"; i.crossOrigin = "anonymous"; i.src = src; await i.decode(); return i; }
 /** L'image de l'ordinateur ne dépasse pas 1920 pixels de large. */
 async function limited(i) { const w = i.naturalWidth || i.videoWidth || i.width, h = i.naturalHeight || i.videoHeight || i.height; return w <= WIDTH_MAX ? [i, w, h] : [await createImageBitmap(i, { resizeWidth: WIDTH_MAX, resizeHeight: Math.round((h * WIDTH_MAX) / w), resizeQuality: "high" }), WIDTH_MAX, Math.round((h * WIDTH_MAX) / w)]; }
 

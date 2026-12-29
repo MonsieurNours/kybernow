@@ -9,10 +9,11 @@
   import { drafts } from './drafts.svelte'
   import Pick from './Pick.svelte'
   import Row from './Row.svelte'
-  import { start, station } from './station.svelte'
+  import { busy as stationBusy, follow, start, station } from './station.svelte'
   import { a } from './text'
   import Title from './Title.svelte'
 
+  follow()
   let micro = $state<MicroStatus | null>(null)
   let busy = $state(false)
   onMount(() => {
@@ -58,14 +59,18 @@
   async function save(e: SubmitEvent) {
     e.preventDefault()
     if (!ok) return
-    await setValues(drafts.editing === 'rate' ? { 'video.minimum_bitrate': Math.round(Number(drafts.number) * 1_000_000) } : { 'network.port': Number(drafts.number) })
-    drafts.editing = ''
+    // Refusé : le champ reste ouvert, avec ce qu'on a tapé.
+    const saved = await setValues(drafts.editing === 'rate' ? { 'video.minimum_bitrate': Math.round(Number(drafts.number) * 1_000_000) } : { 'network.port': Number(drafts.number) })
+    if (saved) drafts.editing = ''
   }
 
   // Ouvert et laissé tel quel : relu à la prochaine ouverture.
   if (drafts.raw === drafts.original) drafts.raw = null
   let rawError = $state('')
+  /** Le fichier d'aujourd'hui, s'il a changé depuis qu'on l'a ouvert : un réglage enregistré, une autre page. */
+  let newer = $state<string | null>(null)
   async function toggleFile() {
+    newer = null
     if (drafts.raw !== null) return void (drafts.raw = null)
     try {
       drafts.original = drafts.raw = (await api.rawConfig()).text
@@ -74,10 +79,13 @@
       notify('error', errorText(e))
     }
   }
-  async function saveFile() {
+  async function saveFile(over = false) {
     if (drafts.raw === null) return
     busy = true
     try {
+      const now = (await api.rawConfig()).text
+      if (now !== drafts.original && !(over && now === newer)) return void (newer = now)
+      newer = null
       await api.updateRawConfig(drafts.raw)
       drafts.original = drafts.raw
       rawError = ''
@@ -110,7 +118,7 @@
     {#if app.status?.restart_pending}
       <div class="w-band redem" role="status">
         <Dot state="waiting" /><p>{a('advanced.oneSettingHasChangedIt')}</p>
-        <Button size="small" disabled={!!station.running} onclick={() => start('restart')}>{a('advanced.restartTheStation')}</Button>
+        <Button size="small" disabled={stationBusy()} onclick={() => start('restart')}>{a('advanced.restartTheStation')}</Button>
       </div>
       <Confirm open={station.asking?.task === 'restart'} text={station.asking?.text ?? ''} yes={a('advanced.restartTheStation')} onyes={() => start('restart', true)} oncancel={() => (station.asking = null)} />
     {/if}
@@ -165,7 +173,10 @@
       {#if drafts.raw !== null}
         <textarea class="w-code" rows="18" spellcheck="false" aria-label={a('advanced.configurationFile')} bind:value={drafts.raw}></textarea>
         {#if rawError}<p class="kn-error" role="alert">{rawError}</p>{/if}
-        <div class="act"><Button disabled={busy || drafts.raw === drafts.original} onclick={saveFile}>{a('common.save')}</Button><Button kind="bare" disabled={drafts.raw === drafts.original} onclick={() => (drafts.raw = drafts.original)}>{t('system.advanced.revert')}</Button></div>
+        <div class="act"><Button disabled={busy || drafts.raw === drafts.original} onclick={() => saveFile()}>{a('common.save')}</Button><Button kind="bare" disabled={drafts.raw === drafts.original} onclick={() => (drafts.raw = drafts.original)}>{t('system.advanced.revert')}</Button></div>
+        <Confirm open={newer !== null} {busy} text={t('cristal.advanced.newer')} yes={t('cristal.advanced.over')} onyes={() => saveFile(true)} oncancel={() => (newer = null)}>
+          {#snippet also()}<Button size="small" onclick={() => ((drafts.original = drafts.raw = newer!), (newer = null))}>{t('cristal.advanced.take')}</Button>{/snippet}
+        </Confirm>
       {/if}
     {/if}
   </div>

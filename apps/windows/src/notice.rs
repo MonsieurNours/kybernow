@@ -32,9 +32,53 @@ pub fn end_notification(e: &End) -> bool {
     !e.app_in_front || e.others_continue
 }
 
+/// « Le réseau ralentit » (docs/link-ui.md, « La session ») : le débit reste sous les deux tiers de celui voulu trois
+/// secondes de suite. Dit une fois toutes les dix minutes au plus.
+#[derive(Debug, Default)]
+pub struct Slow {
+    seconds: u32,
+    told: Option<std::time::Instant>,
+}
+
+impl Slow {
+    /// Une mesure par seconde. `Some` : à dire maintenant, avec le débit voulu et celui d'à présent.
+    pub fn second(&mut self, wanted: u32, target: u32, now: std::time::Instant) -> Option<(u32, u32)> {
+        self.seconds = if wanted > 0 && target * 3 < wanted * 2 { self.seconds + 1 } else { 0 };
+        let long_ago = self.told.is_none_or(|t| now.duration_since(t).as_secs() >= 600);
+        (self.seconds >= 3 && long_ago).then(|| {
+            self.told = Some(now);
+            (wanted, target)
+        })
+    }
+
+    pub fn is_slow(&self) -> bool {
+        self.seconds >= 3
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn le_reseau_ralentit() {
+        let t = std::time::Instant::now();
+        let at = |s| t + std::time::Duration::from_secs(s);
+        let mut s = Slow::default();
+        assert_eq!(s.second(60, 40, at(0)), None, "deux tiers juste : pas dessous");
+        assert_eq!(s.second(60, 30, at(1)), None);
+        assert_eq!(s.second(60, 30, at(2)), None);
+        assert_eq!(s.second(60, 28, at(3)), Some((60, 28)));
+        assert!(s.is_slow());
+        assert_eq!(s.second(60, 28, at(4)), None, "dit une fois");
+        s.second(60, 60, at(5));
+        assert!(!s.is_slow());
+        for n in 6..9 {
+            assert_eq!(s.second(60, 10, at(n)), None, "moins de dix minutes après");
+        }
+        assert_eq!(s.second(60, 10, at(603)), Some((60, 10)));
+        assert_eq!(s.second(0, 0, at(900)), None, "sans débit voulu");
+    }
 
     fn end() -> End {
         End { started: true, ..Default::default() }
