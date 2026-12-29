@@ -226,9 +226,7 @@ fn sound_rows(app: &App, h: &Host) -> Vec<Option<Row>> {
 fn controls_rows(h: &Host) -> Vec<Option<Row>> {
     let st = &h.settings;
     vec![
-        Some(Row::choice("xbox", !st.xbox360 as usize).values(vec!["Xbox 360".into(), tr("Fidèle", "As is").into()]).named(tr("Manette vue par l'ordinateur", "Controller seen by the computer"), tr("Xbox 360 : reconnue par tous les jeux. Fidèle : chaque manette telle qu'elle est.", "Xbox 360: recognised by every game. As is: each controller as it is."))),
-        // Le choix des jeux n'a pas encore son moteur (`dispo`) : la ligne se tait, le dessin dit la manette qu'ils voient.
-        Some(Row::choice("manette", if st.xbox360 { 2 } else { 0 })),
+        Some(Row::choice("manette", kybernow_ui::pad_view::at(st.pads_seen()))),
         Some(Row::switch("menucombo", st.combo)),
         Some(Row::switch("menuretour", st.back_opens_menu)),
         // Face à une Station Mac seulement, allumé tant qu'on ne l'a pas éteint (docs/link-ui.md).
@@ -411,6 +409,8 @@ pub fn computer(app: &App, h: &Host) -> ComputerSettings {
         closed: station_page::closed(rights, d, &h.name, lent.clone()),
         open_anyway: vec!["maj"],
         preview: preview(&eye, heights(app)),
+        pad_driver: live.and_then(|l| l.dualsense),
+        pad_driver_installs: h.os.as_deref().is_some_and(|o| o.starts_with("Windows")),
         picture: p,
         path: if app.station_via_relay(&h.id) { Path::Relay } else { Path::Local },
         relay: h.relay.as_ref().map_or(String::new(), |r| crate::model::relay_label(&r.server)),
@@ -684,7 +684,12 @@ pub fn set(app: &mut App, id: &str, key: &str, v: &Value) -> Vec<Action> {
         "hz" => st.fps = RATES[i.min(3)],
         "modejeu" => st.game_mode_hint = on,
         "voies" => st.audio = AUDIO[i.min(4)].into(),
-        "xbox" => st.xbox360 = i == 0,
+        // Vaut tout de suite, en session aussi.
+        "manette" => {
+            let k = kybernow_ui::pad_view::of(i);
+            st.see_pads(k);
+            if let Some(s) = app.session.as_mut().filter(|s| s.host == id && !s.visitor()) { s.pads_seen = k }
+        }
         "menucombo" => st.combo = on,
         "menuretour" => st.back_opens_menu = on,
         "cmd" if mac => st.ctrl_command = Some(on),

@@ -157,6 +157,8 @@ pub struct HostLive {
     /// L'ordinateur ne crée pas les manettes de l'appareil (`gamepads` de `GET /api/stream/info`, Station Mac tant
     /// qu'Apple n'a pas accordé son droit) : « Manettes indisponibles sur cet ordinateur » (docs/link-ui.md).
     pub pads_unavailable: bool,
+    /// Elle sait créer une DualSense ; `None` : elle ne le dit pas.
+    pub dualsense: Option<bool>,
     /// Mise à jour des Stations : le bandeau, la puce et l'avis, calculés par la couche appareil avec le cœur
     /// (`station_offer`) à chaque tour de boucle.
     pub offer: crate::station_offer::StationOffer,
@@ -299,6 +301,8 @@ pub struct Polled {
     pub hdr: Option<StationHdr>,
     /// L'ordinateur ne crée pas les manettes (`Info::gamepads_available` faux).
     pub pads_unavailable: bool,
+    /// Elle sait créer une DualSense ; `None` : elle ne le dit pas.
+    pub dualsense: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1171,6 +1175,9 @@ pub struct SessionUi {
     /// Le son coupé ici, les vibrations coupées, l'image allégée : le temps de la session.
     pub muted: bool,
     pub no_rumble: bool,
+    /// « Manette vue par les jeux » (`kybernow_ui::pad_view`), donné au cœur à chaque changement ; et ce qu'il répond.
+    pub pads_seen: &'static str,
+    pub pads_report: serde_json::Value,
     pub light: bool,
     /// Finie d'ici : « Se déconnecter », « Annuler », « Rendre l'ordinateur ». Sinon, et depuis quand, d'ailleurs.
     pub quit: bool,
@@ -1231,6 +1238,8 @@ impl SessionUi {
             menu_asked: false,
             muted: false,
             no_rumble: false,
+            pads_seen: kybernow_ui::pad_view::AUTO,
+            pads_report: serde_json::Value::Null,
             light: false,
             quit: false,
             elsewhere: None,
@@ -4408,7 +4417,13 @@ impl App {
                 }
                 st.hdr = !st.hdr;
             }
-            Setting::Gamepad => st.xbox360 = !st.xbox360,
+            Setting::Gamepad => {
+                let i = cycle(kybernow_ui::pad_view::at(st.pads_seen()), 3, dir);
+                let k = kybernow_ui::pad_view::of(i);
+                st.see_pads(k);
+                // Vaut tout de suite, en session aussi.
+                if let Some(s) = self.session.as_mut().filter(|s| s.host == id && !s.visitor()) { s.pads_seen = k }
+            }
             Setting::Combo => st.combo = !st.combo,
             Setting::BackMenu => st.back_opens_menu = !st.back_opens_menu,
             // Face à une Station Mac seulement ; vaut tout de suite pour la session de cet ordinateur.
@@ -4560,6 +4575,7 @@ impl App {
             entry.lend = p.lend;
             entry.hdr = p.hdr;
             entry.pads_unavailable = p.pads_unavailable;
+            entry.dualsense = p.dualsense;
             // Réveillé : le bouton redevient « Se connecter ».
             if self.waking.as_ref().is_some_and(|(w, _)| w == id) {
                 self.waking = None;

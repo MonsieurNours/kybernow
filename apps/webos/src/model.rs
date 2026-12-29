@@ -122,6 +122,10 @@ pub struct HostSettings {
     pub audio: String,
     /// Toutes les manettes vues comme des Xbox 360 par l'ordinateur.
     pub xbox360: bool,
+    /// « Manette vue par les jeux » : `auto`, `dualsense`, `xbox`, ou `asis`, l'ancien « Fidèle ». Vide : jamais choisi,
+    /// `xbox360` décide ; il reste écrit pour les apps d'avant.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub pad_view: String,
     /// L1 + R1 + Start + Select ouvrent le menu.
     pub combo: bool,
     /// Bouton Retour de la Magic Remote : ouvre le menu (sinon Échap).
@@ -166,6 +170,7 @@ impl Default for HostSettings {
             mbps: 0,
             audio: "auto".into(),
             xbox360: true,
+            pad_view: String::new(),
             combo: true,
             back_opens_menu: true,
             ctrl_command: None,
@@ -183,6 +188,14 @@ impl Default for HostSettings {
 }
 
 impl HostSettings {
+    /// La manette que voient les jeux (`kybernow_ui::pad_view`).
+    pub fn pads_seen(&self) -> &'static str {
+        kybernow_ui::pad_view::key(&self.pad_view, self.xbox360)
+    }
+    pub fn see_pads(&mut self, key: &str) {
+        (self.pad_view, self.xbox360) = (key.into(), kybernow_ui::pad_view::former(key));
+    }
+
     /// Les réglages s'écartent du profil : « Personnalisé ».
     pub fn is_custom(&self) -> bool {
         self.codec != "auto" || self.mbps != 0 || !self.transport.is_empty()

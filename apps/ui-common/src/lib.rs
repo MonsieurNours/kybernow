@@ -33,6 +33,7 @@ pub mod from_core;
 pub mod i18n;
 pub mod images;
 pub mod lend;
+pub mod pad_view;
 pub mod pairing;
 pub mod share;
 pub mod shortcuts;

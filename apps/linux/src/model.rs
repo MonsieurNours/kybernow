@@ -108,6 +108,10 @@ pub struct HostSettings {
     pub mouse: String,
     /// Toutes les manettes vues comme des Xbox 360 par l'ordinateur.
     pub xbox360: bool,
+    /// « Manette vue par les jeux » : `auto`, `dualsense`, `xbox`, ou `asis`, l'ancien « Fidèle ». Vide : jamais choisi,
+    /// `xbox360` décide ; il reste écrit pour les apps d'avant.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub pad_view: String,
     /// L1 + R1 + Start + Select ouvrent le menu.
     pub combo: bool,
     /// « Ctrl agit comme ⌘ », face à une Station Mac seulement ; `None` : jamais changé, allumé
@@ -183,6 +187,7 @@ impl Default for HostSettings {
             audio: "auto".into(),
             mouse: "auto".into(),
             xbox360: true,
+            pad_view: String::new(),
             combo: true,
             ctrl_command: None,
             immersive: "fullscreen".into(),
@@ -208,6 +213,14 @@ impl Default for HostSettings {
 }
 
 impl HostSettings {
+    /// La manette que voient les jeux (`kybernow_ui::pad_view`).
+    pub fn pads_seen(&self) -> &'static str {
+        kybernow_ui::pad_view::key(&self.pad_view, self.xbox360)
+    }
+    pub fn see_pads(&mut self, key: &str) {
+        (self.pad_view, self.xbox360) = (key.into(), kybernow_ui::pad_view::former(key));
+    }
+
     /// Les réglages s'écartent du profil (« Personnalisé ») : format ou débit
     /// choisis, 4:4:4 en Jeu (Bureau et Max le prennent quand il est permis),
     /// transport fiable hors Bureau (Bureau l'est déjà). Auto : le 4:4:4 et le

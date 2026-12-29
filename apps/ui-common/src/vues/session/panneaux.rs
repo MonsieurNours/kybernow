@@ -178,12 +178,14 @@ fn pads(s: &Session, v: &View) -> Html {
     let names = [tx("session.gamepadView.auto"), tx("session.gamepadView.dualsense"), tx("session.gamepadView.xbox")];
     let detail = |p: &Pad| {
         if p.xbox { return html!("<p class=\"ks-dit\">{}</p>", tx("session.gamepadView.gamesSeeItAsAn")) }
-        let whole = p.seen != 2;
-        let l: Vec<Html> = [("session.gamepadFeatures.gyroscope", whole, false), ("session.gamepadFeatures.touchpad", whole, false), ("session.gamepadFeatures.adaptiveTriggers", whole, false), ("session.gamepadFeatures.hdRumble", whole, true), ("session.gamepadFeatures.rumble", true, false)]
-            .into_iter()
-            .map(|(k, ok, usb)| html!("<li class=\"{}\">{}<span>{}{}</span></li>", if ok { "" } else { "non" }, ic(if ok { "ok" } else { "non" }), tx(k), (!ok || usb).then(|| html!(" <small>{}</small>", tx(if ok { "session.gamepadFeatures.overUsb" } else { "session.gamepadFeatures.notAsXbox" })))))
-            .collect();
-        html!("{}<ul class=\"ks-marche\">{}</ul>", li(tx("settings.setting.manette.label"), &format!("{} {}", tx(["session.gamepadViewHelp.theDualsenseForGamesThat", "session.gamepadViewHelp.gamesShowTheDualsenseButtons", "session.gamepadViewHelp.forGamesThatOnlyKnow"][p.seen.min(2)]), tx("session.gamepadView.theControllerReconnectsForA")), Some(seg("manVue", tx("session.common.controllerSeenByGames"), &["auto", "ds", "xbox"].iter().zip(names).map(|(k, t)| (k.to_string(), t.to_string())).collect::<Vec<_>>(), ["auto", "ds", "xbox"][p.seen.min(2)], &[], tv)), "haut2"), l)
+        let known = if crate::vues::dispo::shows_all() {
+            let whole = p.seen != 2;
+            let say = |k: &str| tx(&format!("session.gamepadFeatures.{k}")).to_string();
+            [("gyroscope", whole, false), ("touchpad", whole, false), ("adaptiveTriggers", whole, false), ("hdRumble", whole, true), ("rumble", true, false)].map(|(k, ok, usb)| (say(k), ok, if !ok { say("notAsXbox") } else if usb { say("overUsb") } else { String::new() })).to_vec()
+        } else { p.features.clone() };
+        let l: Vec<Html> = known.into_iter().map(|(name, ok, why)| html!("<li class=\"{}\">{}<span>{}{}</span></li>", if ok { "" } else { "non" }, ic(if ok { "ok" } else { "non" }), name, (!why.is_empty()).then(|| html!(" <small>{}</small>", why)))).collect();
+        let l = (!l.is_empty()).then(|| html!("<ul class=\"ks-marche\">{}</ul>", l));
+        html!("{}{}", li(tx("settings.setting.manette.label"), &format!("{} {}", tx(["session.gamepadViewHelp.theDualsenseForGamesThat", "session.gamepadViewHelp.gamesShowTheDualsenseButtons", "session.gamepadViewHelp.forGamesThatOnlyKnow"][p.seen.min(2)]), tx("session.gamepadView.theControllerReconnectsForA")), Some(seg("manVue", tx("session.common.controllerSeenByGames"), &["auto", "ds", "xbox"].iter().zip(names).map(|(k, t)| (k.to_string(), t.to_string())).collect::<Vec<_>>(), ["auto", "ds", "xbox"][p.seen.min(2)], &[], tv)), "haut2"), l)
     };
     let all: Vec<Html> = c
         .pads

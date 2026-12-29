@@ -398,6 +398,9 @@ pub fn run(args: &[String]) {
         {
             present = true;
         }
+        if let Some(l) = live.as_ref() {
+            dirty |= sync_pads(&mut app, &l.handle.session);
+        }
         // Menu ouvert, ou manette en souris : la manette est posée pour le jeu, doigts levés.
         let playing_pads = app.pads_play();
         if pads_played && !playing_pads
@@ -751,6 +754,23 @@ fn in_game(app: &App) -> bool {
 /// Une touche de navigation : à l'écran de la 0.90 s'il a la fenêtre, sinon à l'ancienne interface.
 fn nav(app: &mut App, front: &mut crystal::Front, n: Nav) -> Vec<Action> {
     if front.on { front.nav(app, n) } else { app.nav(n) }
+}
+
+/// « Manette vue par les jeux » : le choix de la session, donné au cœur quand il change, et ce qu'il dit de chaque manette.
+/// Rend vrai si l'interface a changé.
+fn sync_pads(app: &mut App, session: &kybernow_core::session::Session) -> bool {
+    let Some(s) = app.session.as_mut().filter(|s| s.ps.is_none()) else { return false };
+    let mut now = session.pad_choice();
+    let view = kybernow_core::input::PadView::parse(s.pads_seen).unwrap_or_default();
+    if now.view != view {
+        session.set_pad_view(view);
+        log::info!("manettes vues par les jeux : {}", view.key());
+        now = session.pad_choice();
+    }
+    let report = now.ui_json();
+    let changed = s.pads_report != report;
+    if changed { s.pads_report = report }
+    changed
 }
 
 /// Une manette annoncée à l'ordinateur, avec ce qu'elle a au-delà de ses touches (docs/dualsense.md).
@@ -1542,6 +1562,10 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
             let handle = session::start(title, &h, profile, codec, mode, app.tv.refresh, app.net.cap_mbps(), device, None, None, hdr, tx.clone());
             let mut ui = SessionUi::new(&h.id, &h.name, profile, h.settings.game_mode_hint);
             ui.hdr = app.hdr_ui(&h);
+            // « Manette vue par les jeux » : le choix retenu ; `sync_pads` le redonne à chaque changement.
+            ui.pads_seen = h.settings.pads_seen();
+            handle.session.set_pad_view(kybernow_core::input::PadView::parse(ui.pads_seen).unwrap_or_default());
+            if let Some(d) = app.live.get(&h.id).and_then(|l| l.dualsense) { handle.session.set_pad_station(d) }
             app.session = Some(ui);
             app.screen = Screen::Session;
             app.focus = crate::app::Target::CancelConnect;

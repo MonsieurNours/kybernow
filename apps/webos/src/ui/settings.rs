@@ -164,8 +164,8 @@ fn host_section(app: &App, cv: &mut Canvas, f: &mut Frame, h: &Host) {
             widgets::row(cv, f, None, x, y, w, "7.1", tr("Le son Dolby de l'app s'arrête au 5.1", "The app's Dolby sound stops at 5.1"), Value::Unavailable(tr("indisponible", "unavailable")));
         }
         Section::Controls => {
-            let pads: Vec<String> = vec!["Xbox 360".into(), tr("Fidèle", "As is").into()];
-            y += widgets::row(cv, f, s(Setting::Gamepad), x, y, w, tr("Manette vue par l'ordinateur", "Controller seen by the computer"), tr("Xbox 360 : reconnue par tous les jeux. Fidèle : chaque manette telle qu'elle est.", "Xbox 360: recognised by every game. As is: each controller as it is."), Value::Choices(&pads, usize::from(!st.xbox360))) + GAP;
+            let pads: Vec<String> = (0..3).map(|i| kybernow_ui::textes::tx(&format!("settings.value.manette.{i}")).to_string()).collect();
+            y += widgets::row(cv, f, s(Setting::Gamepad), x, y, w, kybernow_ui::textes::tx("settings.setting.manette.label"), &kybernow_ui::textes::txv("settings.setting.manette.help", &[("n", &h.name)]), Value::Choices(&pads, kybernow_ui::pad_view::at(st.pads_seen()))) + GAP;
             y += widgets::row(cv, f, s(Setting::Combo), x, y, w, tr("L1 + R1 + Start + Select : menu", "L1 + R1 + Start + Select: menu"), tr("La combinaison ouvre le menu de session", "The combination opens the session menu"), Value::Toggle(st.combo)) + GAP;
             y += widgets::row(cv, f, s(Setting::BackMenu), x, y, w, tr("Retour de la Magic Remote : menu", "Magic Remote Back: menu"), tr("Sinon, Retour part à l'ordinateur comme Échap", "Otherwise Back goes to the computer as Esc"), Value::Toggle(st.back_opens_menu)) + GAP;
             // Face à une Station Mac seulement, allumé tant qu'on ne l'a pas éteint (docs/link-ui.md).

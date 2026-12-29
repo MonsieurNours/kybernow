@@ -194,7 +194,7 @@ fn controls(app: &App, s: &SessionUi) -> Controls {
         no_pen: true,
         no_text: true,
         no_keys: !s.keyboard_mouse(),
-        pads: app.pads.iter().map(|p| Pad { name: p.name.clone(), seen: 0, xbox: Kind::of(&p.name, 0) == Kind::Xbox }).collect(),
+        pads: app.pads.iter().map(|p| Pad { name: p.name.clone(), seen: kybernow_ui::pad_view::at(s.pads_seen), xbox: Kind::of(&p.name, 0) == Kind::Xbox && kybernow_ui::pad_view::as_xbox(&s.pads_report, p.slot as u32).unwrap_or(s.pads_seen != "dualsense"), features: kybernow_ui::pad_view::features(&s.pads_report, p.slot as u32) }).collect(),
         pads_refused: app.live.get(&s.host).is_some_and(|l| l.pads_unavailable),
         rumble: !s.no_rumble,
         remote: true,
@@ -616,6 +616,13 @@ fn command(ui: &mut Ui, app: &mut App, c: Command, flow: &mut Flow) -> Vec<Actio
         C::PadMouse(on) if kbm => {
             session!(|s| s.pad_mouse = on);
             vec![Action::PadMouse(on)]
+        }
+        // Le choix vaut pour l'ordinateur : toutes ses manettes, gardé sauf pour un invité ou un ami.
+        C::PadSeen { seen, .. } => {
+            let k = kybernow_ui::pad_view::of(seen);
+            set!(|h| h.see_pads(k));
+            session!(|s| s.pads_seen = k);
+            vec![Action::Save]
         }
         C::Rumble(on) => {
             session!(|s| s.no_rumble = !on);

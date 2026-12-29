@@ -80,6 +80,7 @@ pub fn poll(mut host: Host, want_preview: bool, tx: Sender<Event>) {
                     lend_view,
                     hdr: Some(super::session::station_hdr(&info)),
                     pads_unavailable: !info.gamepads_available(),
+                    dualsense: info.gamepads.as_ref().and_then(|g| g.dualsense),
                 };
                 let _ = tx.send(Event::Polled { id: host.id.clone(), polled });
                 if super::titles::sync(&c, &host.id, &info) {

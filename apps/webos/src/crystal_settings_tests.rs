@@ -132,8 +132,12 @@ fn chaque_reglage_de_l_ordinateur_est_garde() {
         assert_eq!(st(&t).audio, v);
     }
     let mut t = on("commandes");
-    saved(ok(&mut t, &["xbox", "o1"]));
-    assert!(!st(&t).xbox360);
+    t.app.store.hosts[0].settings.xbox360 = false;
+    assert_eq!(st(&t).pads_seen(), "asis", "l'ancien « Fidèle » reste");
+    for (o, k, former) in [("o2", "xbox", true), ("o1", "dualsense", false), ("o0", "auto", true)] {
+        saved(ok(&mut t, &["manette", o]));
+        assert_eq!((st(&t).pads_seen(), st(&t).xbox360), (k, former));
+    }
     saved(ok(&mut t, &["menucombo"]));
     assert!(!st(&t).combo);
     saved(ok(&mut t, &["menuretour"]));
@@ -335,7 +339,7 @@ fn aucun_reglage_ne_disparait() {
         Setting::Adaptive => "adaptatif",
         Setting::GameHint => "modejeu",
         Setting::Audio => "voies",
-        Setting::Gamepad => "xbox",
+        Setting::Gamepad => "manette",
         Setting::Combo => "menucombo",
         Setting::BackMenu => "menuretour",
         Setting::CtrlCommand => "cmd",

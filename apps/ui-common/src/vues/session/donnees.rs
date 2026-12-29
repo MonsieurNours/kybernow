@@ -219,6 +219,8 @@ pub struct Pad {
     pub seen: usize,
     /// C'est une manette Xbox : les jeux la voient telle quelle.
     pub xbox: bool,
+    /// Ce qui marche avec elle, et la raison d'un « non » (`pad_view::features`). Vide : l'ordinateur ne le dit pas.
+    pub features: Vec<(String, bool, String)>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

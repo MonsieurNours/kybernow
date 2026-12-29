@@ -57,7 +57,7 @@ pub const KEYS: [(Setting, &str); 25] = [
     (Setting::CtrlCommand, "cmd"),
     (Setting::Clipboard, "presse"),
     (Setting::Reconnect, "reconnexion"),
-    (Setting::Xbox360, "xbox"),
+    (Setting::Xbox360, "manette"),
 ];
 
 /// La page est à l'écran : les réglages d'un ordinateur, ou ceux de l'app. Une console PlayStation a les siens.
@@ -441,7 +441,7 @@ pub fn computer(app: &App, h: &Host) -> ComputerSettings {
             l.line(Setting::Pen, "stylet"),
             l.line(Setting::Immersive, "immersif"),
             l.own(Setting::CtrlCommand, "cmd"),
-            l.own(Setting::Xbox360, "xbox"),
+            l.line(Setting::Xbox360, "manette"),
             l.own(Setting::Combo, "combo"),
             l.plain(Setting::Clipboard, "presse"),
         ]),
@@ -484,7 +484,8 @@ pub fn computer(app: &App, h: &Host) -> ComputerSettings {
         relay: h.relay.as_ref().map_or(String::new(), |r| crate::model::relay_label(&r.server)),
         direct_allowed: false,
         last: h.last.as_ref().filter(|x| x.median > 0.0).map(|x| Last { when: format!("{}, {}", kybernow_ui::time::relative_day(x.at), lasted(x.seconds)), median: x.median as f32, p95: x.p95.max(x.median) as f32, steps: [0.0; 6] }),
-        pad_driver: false,
+        pad_driver: live.and_then(|l| l.station.as_ref()).and_then(|s| s.dualsense),
+        pad_driver_installs: h.os.as_deref().is_some_and(|o| o.starts_with("Windows")),
         neighbour: (!away && d.has("waking")).then(|| sleeper(app, h)).flatten().map(|x| rising(app, x, Some((h.id.clone(), h.name.clone())))),
         asleep: away.then(|| rising(app, h, Some(by))),
         launches: launches(d, &app.device_name),

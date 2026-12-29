@@ -147,8 +147,18 @@ fn chaque_reglage_de_cet_appareil_est_garde() {
     let shared = st(&t).clipboard;
     flip_it(&mut t, "presse");
     assert_eq!(st(&t).clipboard, !shared);
-    pick(&mut t, "xbox", 1);
-    assert_ne!(st(&t).xbox360, HostSettings::default().xbox360);
+    // « Manette vue par les jeux » : l'ancien choix se lit, le nouveau vaut aussi pour la session en cours.
+    t.app.store.hosts[0].settings.xbox360 = false;
+    assert_eq!(st(&t).pads_seen(), "asis");
+    let id = t.app.new_session_id();
+    t.app.open_session(crate::app::SessionUi::new(id, "a", "PC", crate::model::Profile::Jeu, false, false, 1));
+    t.app.go(Screen::Settings);
+    t.run(600.0);
+    for (i, k, former) in [(2, "xbox", true), (1, "dualsense", false), (0, "auto", true)] {
+        pick(&mut t, "manette", i);
+        assert_eq!((st(&t).pads_seen(), st(&t).xbox360, t.app.session_by(id).unwrap().pads_seen), (k, former, k));
+    }
+    t.app.close_session(id);
 
     let mut t = on(Layout::Desktop, "connexion");
     let again = st(&t).reconnect;
