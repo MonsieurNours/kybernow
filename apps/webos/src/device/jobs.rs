@@ -74,6 +74,7 @@ pub fn poll(mut host: Host, want_preview: bool, tx: Sender<Event>) {
                     problem: None,
                     wake: wake_targets(&info),
                     own_device: Some(info.account.own_device),
+                    rights: Some(super::computer::rights(&info)),
                     share: Some(share_avail(&info)),
                     lend: Some(lend_avail),
                     lend_view,

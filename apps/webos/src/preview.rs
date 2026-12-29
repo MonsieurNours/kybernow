@@ -175,7 +175,7 @@ fn session(app: &App) -> SessionUi {
         phase: Phase::Streaming,
         streamed: true,
         menu: true,
-        stats: Some(Stats { latency_ms: Some(18.9), fps: 120.0, mbps: 80.0, lost: 0, mode: "2560 × 1440".into(), codec: "HEVC".into(), hdr: true, path: [Some(0.9), Some(3.2), Some(0.3), Some(1.6), Some(0.6), Some(12.3)] }),
+        stats: Some(Stats { latency_ms: Some(18.9), fps: 120.0, mbps: 80.0, lost: 0, mode: "2560 × 1440".into(), codec: "HEVC".into(), hdr: true, path: [Some(0.9), Some(3.2), Some(0.3), Some(1.6), Some(0.6), Some(12.3)], ..Default::default() }),
         started: Instant::now() - Duration::from_millis(400),
         hdr: app.selected().and_then(|h| app.hdr_ui(h)),
         ..SessionUi::new("a", "Atelier", Profile::Jeu, app.selected().is_some_and(|h| h.settings.game_mode_hint))
@@ -1554,7 +1554,7 @@ fn full_share() -> ShareView {
 
 /// Les mesures les plus longues.
 fn long_stats() -> Stats {
-    Stats { latency_ms: Some(118.9), fps: 120.0, mbps: 1000.0, lost: 12_345, mode: "3840 × 2160".into(), codec: "H.264".into(), hdr: true, path: [Some(10.9), Some(13.2), Some(10.3), Some(101.6), Some(10.6), Some(12.3)] }
+    Stats { latency_ms: Some(118.9), fps: 120.0, mbps: 1000.0, lost: 12_345, mode: "3840 × 2160".into(), codec: "H.264".into(), hdr: true, path: [Some(10.9), Some(13.2), Some(10.3), Some(101.6), Some(10.6), Some(12.3)], ..Default::default() }
 }
 
 /// Tout à la fois : les menus et les panneaux les plus chargés, pour chaque rôle (hôte, invité, spectateur, ami qui

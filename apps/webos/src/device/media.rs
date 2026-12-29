@@ -457,6 +457,10 @@ impl AudioSink {
         if frames == 0 {
             return;
         }
+        // Coupé ici : du silence, au même rythme, pour que l'image et la chaîne Dolby gardent le leur.
+        if MUTED.load(std::sync::atomic::Ordering::Relaxed) {
+            pcm[..frames * 6].fill(0.0);
+        }
         if self.dolby {
             // Même ordre de voies que le PCM de NDL, en flottant pour l'encodeur.
             let mut ordered = self.ordered.lock().unwrap();
@@ -584,7 +588,7 @@ impl AudioSink {
     }
 }
 
-/// « Couper le son » d'une partie sur une console : la sortie SDL rend du silence (le son continue d'être décodé,
+/// « Couper le son ici », d'une session comme d'une partie sur une console : chaque sortie rend du silence (le son continue d'être décodé,
 /// pour revenir aussitôt).
 static MUTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
