@@ -297,7 +297,8 @@ impl Ui {
         let (key, v) = (p.on.row.clone(), p.on.slider);
         let max = self.tele_view(|v| match v.row(&key).map(|r| &r.control) { Some(Control::Slider { max, .. }) => *max, _ => 100 }).unwrap_or(100);
         let to = if key == "debit" {
-            if up { STOPS.iter().find(|s| **s > v && **s <= max).copied() } else { STOPS.iter().rev().find(|s| **s < v).copied() }.unwrap_or(v)
+            // Le plus haut de l'appareil, même entre deux arrêts.
+            if up { STOPS.iter().find(|s| **s > v && **s <= max).copied().or((v < max).then_some(max)) } else { STOPS.iter().rev().find(|s| **s < v).copied() }.unwrap_or(v)
         } else if up { (v + 5).min(100) } else { v.saturating_sub(5) };
         self.tele.as_mut().unwrap().on.slider = to;
         self.sound("notch");

@@ -143,6 +143,8 @@ pub struct HostLive {
     /// Compte créé pour cet appareil par le code, d'après Admin (`None` :
     /// Admin ne le dit pas ; sur ce téléviseur, tout compte vient du code).
     pub own_device: Option<bool>,
+    /// Ce que ce téléviseur peut régler de l'ordinateur, sur ce réseau.
+    pub rights: Option<crate::computer::Rights>,
     /// KyberNow Share : ce que « Partager » peut faire avec cet ordinateur (`Info::share`) ; `None` : pas
     /// encore su.
     pub share: Option<ShareAvail>,
@@ -289,6 +291,7 @@ pub struct Polled {
     /// Les cartes réseau pour le réveil (vide avec une Station 0.4.9).
     pub wake: Vec<WakeTarget>,
     pub own_device: Option<bool>,
+    pub rights: Option<crate::computer::Rights>,
     pub share: Option<ShareAvail>,
     pub lend: Option<LendAvail>,
     pub lend_view: Option<LendHostView>,
@@ -353,6 +356,8 @@ pub enum Dialog {
     /// Accueil et compte KyberNow : « Hors de chez vous ? », sur « Se connecter » d'un ordinateur appairé absent du
     /// réseau, sans compte (`crate::welcome`).
     Away { host: String, name: String },
+    /// Un réglage de l'ordinateur que sa Station demande de confirmer : ce qu'elle en dit, et la même demande.
+    Computer { host: String, text: String, path: String, body: serde_json::Value },
 }
 
 /// Attente au plus du retour de la Station : redémarrage, mise à jour.
@@ -360,6 +365,8 @@ const RESTART_WAIT: u64 = 180;
 const UPDATE_WAIT: u64 = 300;
 /// Après un réveil, l'ordinateur est sondé toutes les 2 s, 2 min au plus.
 pub const WAKE_WAIT: u64 = 120;
+/// Une session finie d'ailleurs : le temps de savoir si l'ordinateur vient d'être prêté.
+const ELSEWHERE_WAIT: u64 = 12;
 
 /// Une Station trouvée sur le réseau (mDNS `_kybernow._tcp`), pas encore ajoutée.
 #[derive(Clone, Debug, PartialEq)]
@@ -478,6 +485,68 @@ pub struct Stats {
     pub hdr: bool,
     /// Le trajet d'une image (ms) : capture, encodage, envoi, réseau, décodage, affichage ; `None` : « — ».
     pub path: [Option<f64>; 6],
+    /// Les trente dernières secondes : latence, débit.
+    pub history: Vec<f64>,
+    pub bitrate_history: Vec<f64>,
+    /// Le débit demandé, celui du profil ; vrai : le réseau l'a fait baisser.
+    pub aim: Option<(u32, u32, bool)>,
+    pub rtt_ms: Option<f64>,
+    /// La part des images mesurées, en pour cent.
+    pub measured: Option<f64>,
+    /// Depuis le début de la session : images perdues, paquets perdus, images clés.
+    pub session_lost: (u64, u64),
+    pub session_keys: u64,
+}
+
+impl Stats {
+    /// Cette seconde, à la suite de celles d'avant.
+    pub fn after(mut self, before: Option<&Stats>, lost: (u32, u32, u32)) -> Stats {
+        let keep = |l: &[f64], v: Option<f64>| {
+            let mut l = l.to_vec();
+            l.extend(v);
+            let extra = l.len().saturating_sub(30);
+            l.drain(..extra);
+            l
+        };
+        let none = Stats::default();
+        let b = before.unwrap_or(&none);
+        self.history = keep(&b.history, self.latency_ms);
+        self.bitrate_history = keep(&b.bitrate_history, Some(self.mbps));
+        self.session_lost = (b.session_lost.0 + u64::from(lost.0), b.session_lost.1 + u64::from(lost.1));
+        self.session_keys = b.session_keys + u64::from(lost.2);
+        self
+    }
+}
+
+/// « Vous êtes toujours là ? » (`IdleNotice` du cœur), déjà écrit pour cette personne.
+#[derive(Clone, Debug, PartialEq)]
+pub struct IdleUi {
+    pub id: u64,
+    pub title: String,
+    pub text: String,
+    pub stay: String,
+    /// « Il reste {time} ».
+    pub left: String,
+    /// Secondes avant la fin, comptées depuis `at` ; `None` : elle attend l'enregistrement. `of` : au départ de l'avis.
+    pub ends_in: Option<u64>,
+    pub of: u64,
+    pub at: Instant,
+    /// La personne est prévenue de cet envoi-ci : le cœur le sait.
+    pub warned: bool,
+}
+
+impl IdleUi {
+    /// Les secondes qui restent, maintenant.
+    pub fn secs(&self) -> Option<u64> {
+        self.ends_in.map(|s| s.saturating_sub(self.at.elapsed().as_secs()))
+    }
+}
+
+/// La fin d'une session inactive : ce qui se dit, et « Revenir » (`None` : l'ordinateur prêté est rendu).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IdleEndUi {
+    pub text: String,
+    pub come_back: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1103,6 +1172,20 @@ pub struct SessionUi {
     pub reminder: Option<(kybernow_ui::shortcuts::Reminder, Instant)>,
     /// La Station a redémarré pendant cette connexion : si l'image n'arrive toujours pas, l'échec le dit.
     pub restarted: bool,
+    /// Les commandes de la 0.90 (`crystal_session`) ont pris les touches : rien ne va à l'ordinateur ; et le menu demandé,
+    /// qu'elles ouvrent au prochain tour.
+    pub held: bool,
+    pub menu_asked: bool,
+    /// Le son coupé ici, les vibrations coupées, l'image allégée : le temps de la session.
+    pub muted: bool,
+    pub no_rumble: bool,
+    pub light: bool,
+    /// Finie d'ici : « Se déconnecter », « Annuler », « Rendre l'ordinateur ». Sinon, et depuis quand, d'ailleurs.
+    pub quit: bool,
+    pub elsewhere: Option<Instant>,
+    /// Une session que personne n'utilise : l'avis, puis la fin.
+    pub idle: Option<IdleUi>,
+    pub idle_end: Option<IdleEndUi>,
 }
 
 impl SessionUi {
@@ -1152,6 +1235,15 @@ impl SessionUi {
             shortcuts_reminded: false,
             reminder: None,
             restarted: false,
+            held: false,
+            menu_asked: false,
+            muted: false,
+            no_rumble: false,
+            light: false,
+            quit: false,
+            elsewhere: None,
+            idle: None,
+            idle_end: None,
         }
     }
 
@@ -1166,6 +1258,13 @@ impl SessionUi {
     /// « Partager », ni « Prêter l'ordinateur… ».
     pub fn visitor(&self) -> bool {
         self.guest.is_some() || self.borrow.is_some()
+    }
+
+    /// L'ancien panneau refermé avant la réponse d'Admin : le partage qui l'attendait n'ouvre rien.
+    fn share_forget(&mut self) {
+        if std::mem::take(&mut self.share_wait) {
+            self.share_busy = false;
+        }
     }
 
     /// Par où passe la session : « Direct » tant que le cœur n'a pas dit autre chose.
@@ -1656,6 +1755,15 @@ pub enum Action {
     /// sous ce numéro ; « Annuler » l'arrête (`AutoCancel`).
     AutoTest { host: String, attempt: u32 },
     AutoCancel,
+    /// Les réglages de l'ordinateur, lus et changés par sa Station (`device::computer`).
+    Computer { host: String, ask: crate::computer::Ask },
+    /// « Couper le son ici ».
+    Mute(bool),
+    /// L'image de la session d'après ses réglages, définition et fréquence comprises ; vrai : 1080p à 60 Hz au plus.
+    Light(bool),
+    /// La personne est là ; elle a l'avis d'inactivité de ce numéro sous les yeux.
+    Stay,
+    IdleWarned(u64),
     Quit,
 }
 
@@ -1692,6 +1800,11 @@ pub struct App {
     pub section: usize,
     /// Écran des réglages : ceux de l'app (vrai) ou de l'ordinateur choisi.
     pub settings_global: bool,
+    /// La rubrique où s'ouvrent les réglages de la 0.90 ; vide : leur liste.
+    pub settings_page: &'static str,
+    /// Les réglages de chaque ordinateur, tels que sa Station les donne ; celui dont le QR code d'Admin est montré.
+    pub desks: HashMap<String, crate::computer::Desk>,
+    pub admin_code: Option<String>,
     /// Confirmation ouverte par-dessus les réglages.
     pub dialog: Option<Dialog>,
     /// Redémarrage ou mise à jour de la Station, pour un ordinateur à la fois.
@@ -1807,6 +1920,9 @@ impl App {
             add: AddState { step: AddStep::Code, code: String::new(), asked: Vec::new(), only: None, name: String::new(), declined: false, expired: false, differs: false, address: String::new(), message: None, busy: false },
             section: 0,
             settings_global: false,
+            settings_page: "",
+            desks: HashMap::new(),
+            admin_code: None,
             dialog: None,
             station: None,
             station_origin: Default::default(),
@@ -1965,6 +2081,7 @@ impl App {
     pub fn open_settings(&mut self, global: bool, from: Screen) {
         self.settings_global = global;
         self.section = 0;
+        self.settings_page = "";
         self.dialog = None;
         self.back_to = from;
         self.go(Screen::Settings);
@@ -2444,6 +2561,7 @@ impl App {
                     // Le panneau de la qualité de l'image d'un invité revient au menu d'où il s'ouvre.
                     let quality = s.guest.is_some();
                     s.share_panel = false;
+                    s.share_forget();
                     if quality {
                         s.menu = true;
                         self.focus = Target::Menu(MenuItem::Quality);
@@ -2459,6 +2577,26 @@ impl App {
                 }
             }
         }
+    }
+
+    /// Le menu de session demandé (bouton Retour, combinaison de la manette) : les commandes de la 0.90 l'ouvrent, ou
+    /// donnent d'abord le choix à l'avis qui attend. Une partie sur une console garde sa barre.
+    pub fn ask_menu(&mut self) -> Vec<Action> {
+        match self.session.as_mut() {
+            Some(s) if s.ps.is_none() => {
+                s.menu_asked |= s.streamed && matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. });
+                Vec::new()
+            }
+            _ => self.open_menu(),
+        }
+    }
+
+    /// La session finit sans erreur, sans qu'on l'ait quittée ici : finie d'ailleurs. Rien à dire à qui n'a pas vu l'image,
+    /// ni à un invité ou à un ami, dont la fin a sa propre phrase, ni après une partie sur une console.
+    pub fn ended_elsewhere(&mut self) -> Option<String> {
+        let s = self.session.as_mut().filter(|s| !s.quit && s.streamed && !s.visitor() && s.ps.is_none() && s.idle_end.is_none())?;
+        s.elsewhere = Some(Instant::now());
+        Some(kybernow_ui::textes::tx("session.openElsewhere.anotherDeviceTookOverOr").into())
     }
 
     /// Ouvre le menu de session (bouton Retour, combinaison de la manette).
@@ -2771,6 +2909,7 @@ impl App {
             Target::ShareClose => {
                 if let Some(s) = self.session.as_mut() {
                     s.share_panel = false;
+                    s.share_forget();
                 }
                 Vec::new()
             }
@@ -2923,6 +3062,10 @@ impl App {
                 }
                 Some(Dialog::SignOut { account, .. }) => self.account_sign_out(&account),
                 Some(Dialog::Away { .. }) => self.account_sign_in(Screen::Home),
+                Some(Dialog::Computer { host, path, mut body, .. }) => {
+                    body["confirm"] = true.into();
+                    vec![Action::Computer { host, ask: crate::computer::Ask::Call { method: "PUT", path, body: Some(body) } }]
+                }
                 None => Vec::new(),
             },
             Target::DialogCancel => {
@@ -3021,7 +3164,7 @@ impl App {
     /// Un écran choisi dans le panneau « Écran » : demandé à la Station, qui relance l'image ; la coche suit tout de
     /// suite (`Session::watch_display` la corrige si la Station refuse). Le panneau se ferme ; l'écran déjà regardé ne
     /// demande rien.
-    fn screen_pick(&mut self, display: u32) -> Vec<Action> {
+    pub fn screen_pick(&mut self, display: u32) -> Vec<Action> {
         let Some(s) = self.session.as_mut() else { return Vec::new() };
         s.watch_panel = false;
         let Some(w) = s.guest.as_mut().and_then(|g| g.watch.as_mut()) else { return Vec::new() };
@@ -3192,6 +3335,7 @@ impl App {
         let Some(s) = self.session.as_mut() else { return Vec::new() };
         if shown {
             s.share_panel = false;
+            s.share_forget();
             return Vec::new();
         }
         s.share_error = None;
@@ -3223,13 +3367,12 @@ impl App {
 
     /// Admin a répondu à un sondage de l'ordinateur `host` : la session dont le panneau de « Partager » attendait
     /// cette réponse ouvre le partage, ou dit pourquoi elle ne le peut pas (le panneau se réduit à la raison).
-    /// Sans réponse (ordinateur injoignable), la demande part quand même : le refus qui revient dit pourquoi. Un
-    /// panneau refermé entre-temps n'ouvre rien.
+    /// Sans réponse (ordinateur injoignable), la demande part quand même : le refus qui revient dit pourquoi.
     pub fn share_known(&mut self, host: &str) -> Vec<Action> {
         let avail = self.live.get(host).and_then(|l| l.share);
         let Some(s) = self.session.as_mut().filter(|s| s.host == host && s.share_wait) else { return Vec::new() };
         s.share_wait = false;
-        if !s.share_panel || avail.is_some_and(|a| a != ShareAvail::Available) {
+        if avail.is_some_and(|a| a != ShareAvail::Available) {
             s.share_busy = false;
             return Vec::new();
         }
@@ -3237,7 +3380,7 @@ impl App {
     }
 
     /// Une demande de l'hôte à Admin : « Nouveau code », « Retirer », « Arrêter le partage », un rôle.
-    fn share_op(&mut self, op: ShareOp) -> Vec<Action> {
+    pub fn share_op(&mut self, op: ShareOp) -> Vec<Action> {
         let Some(s) = self.session.as_mut() else { return Vec::new() };
         if s.share_busy {
             return Vec::new();
@@ -3257,7 +3400,7 @@ impl App {
 
     /// « Accepter » ou « Refuser » la demande `i` (indice dans `ShareView::guests`) : une demande à Admin, la
     /// réponse revient avec le partage tel qu'il est (`share_reply`).
-    fn share_answer(&mut self, i: usize, accept: bool) -> Vec<Action> {
+    pub fn share_answer(&mut self, i: usize, accept: bool) -> Vec<Action> {
         let Some(guest) = self.session.as_ref().and_then(|s| s.share.as_ref()).and_then(|v| v.guests.get(i)).filter(|g| g.pending).map(|g| g.id.clone()) else { return Vec::new() };
         // Les quatre places sont prises : « Accepter » est inactif, seul « Refuser » répond à la demande.
         if accept && self.session.as_ref().and_then(|s| s.share.as_ref()).is_some_and(ShareView::full) {
@@ -3336,7 +3479,7 @@ impl App {
     /// Un choix de « Qualité de l'image » en session (panneau ouvert depuis le menu) : retenu pour la fois suivante,
     /// et demandé à la Station (l'image de l'invité seulement est relancée, jamais celle de l'hôte). Le panneau se
     /// ferme ; choisir la qualité déjà en place ne demande rien.
-    fn quality_pick(&mut self, q: ShareQuality) -> Vec<Action> {
+    pub fn quality_pick(&mut self, q: ShareQuality) -> Vec<Action> {
         let Some(s) = self.session.as_mut() else { return Vec::new() };
         let Some(g) = s.guest.as_mut() else { return Vec::new() };
         let changed = g.quality != q;
@@ -4294,6 +4437,7 @@ impl App {
             Some(Dialog::SignOut { .. }) if self.screen == Screen::Home => self.account_top_target(),
             Some(Dialog::SignOut { account, .. }) => Target::Setting(Setting::AccountSignOut(self.store.accounts.iter().position(|a| a.key() == account).unwrap_or(0) as u8)),
             Some(Dialog::Away { .. }) => Target::Connect,
+            Some(Dialog::Computer { .. }) => Target::Section(self.section),
             _ => Target::Setting(Setting::Remove),
         };
     }
@@ -4369,7 +4513,9 @@ impl App {
 
     /// Les ordinateurs à sonder toutes les 2 s : Station qui revient, ordinateur qui se réveille.
     pub fn fast_poll(&self) -> Vec<String> {
-        let mut ids: Vec<String> = self.station_waiting().into_iter().chain(self.waking()).map(str::to_string).collect();
+        // Finie d'ailleurs : prêté, peut-être, et la Station le dira.
+        let ended = self.session.as_ref().filter(|s| s.elsewhere.is_some_and(|t| t.elapsed().as_secs() < ELSEWHERE_WAIT)).map(|s| s.host.as_str());
+        let mut ids: Vec<String> = self.station_waiting().into_iter().chain(self.waking()).chain(ended).map(str::to_string).collect();
         ids.dedup();
         ids
     }
@@ -4394,6 +4540,7 @@ impl App {
             entry.virtual_display = p.virtual_display;
             entry.station = p.station.clone();
             entry.own_device = p.own_device;
+            entry.rights = p.rights;
             entry.share = p.share;
             entry.lend = p.lend;
             entry.hdr = p.hdr;
@@ -4403,6 +4550,11 @@ impl App {
                 self.waking = None;
             }
             self.lend_polled(id, p.lend, p.lend_view.clone());
+        }
+        // Ni un autre appareil, ni Admin : l'ordinateur est prêté, et l'accueil le dit.
+        if p.lend_view.as_ref().is_some_and(|v| v.state != LendHostState::Free) && self.session.as_ref().is_some_and(|s| s.elsewhere.is_some() && s.host == id) {
+            self.session = None;
+            self.go(Screen::Home);
         }
         let mut save = false;
         if p.online

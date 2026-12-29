@@ -57,6 +57,10 @@ impl Ui {
     pub fn trying_pad(&self) -> bool {
         self.pads.as_ref().is_some_and(|p| p.board.sheet == Sheet::Try)
     }
+    /// La mire du HDR est montrée par l'appareil, sous l'interface.
+    pub fn sees_through(&self) -> bool {
+        self.mode == Mode::Settings && self.pads.as_ref().is_some_and(|p| p.board.sees_through())
+    }
     /// L'app referme la page : le test est fini, ou une session s'ouvre.
     pub fn close_pads(&mut self) {
         if self.pads.is_some() { self.pads_back(); self.orders.retain(|o| !matches!(o, Order::Pads(_) | Order::Settings(_))) }
@@ -135,7 +139,7 @@ impl Ui {
                 self.pads_sheet(Sheet::Light(n + 1));
             }
             "recule" => { let Sheet::Light(n) = p.board.sheet else { return }; self.pads_sheet(if n == 1 { Sheet::List } else { Sheet::Light(n - 1) }) }
-            "refait" => { p.board.lights = LIGHTS; self.pads_sheet(Sheet::Light(1)) }
+            "refait" => { p.board.lights = p.board.real.as_ref().map_or(LIGHTS, |r| r.start); self.pads_sheet(Sheet::Light(1)) }
             "autohdr" => { self.ask_pads(Pads::Calibrated(None)); self.pads_sheet(Sheet::List) }
             "fini" => self.pads_sheet(Sheet::List),
             "encoreauto" => self.ask_pads(Pads::Test),
@@ -175,7 +179,7 @@ impl Ui {
                 if self.pads.as_ref().is_some_and(|p| p.board.sheet == Sheet::Try) { return true }
                 let (dx, dy) = match k { Key::Left => (-1, 0), Key::Right => (1, 0), Key::Up => (0, -1), _ => (0, 1) };
                 let now = id(win, here);
-                if now == "lumiere" && dx != 0 { self.pads_light(|v| v.saturating_add_signed(dx * 2)); return true }
+                if now == "lumiere" && dx != 0 { self.pads_nudge(dx); return true }
                 let l = win.all(".g-mu .t-it,.g-hc", 0);
                 let to = |q: &str| win.find(q);
                 let n = if here == NONE || !l.contains(&here) { l.first().copied().unwrap_or(NONE) }
@@ -199,6 +203,11 @@ impl Ui {
             _ => {}
         }
         true
+    }
+    /// Un cran du curseur : deux pour cent, ou le palier d'à côté.
+    fn pads_nudge(&mut self, dx: i32) {
+        let Some((Sheet::Light(n @ 1..=4), Some(r))) = self.pads.as_ref().map(|p| (p.board.sheet.clone(), p.board.real.clone())) else { return self.pads_light(|v| v.saturating_add_signed(dx * 2)) };
+        self.pads_light(|v| r.place(n, r.level(n, v).saturating_add_signed(dx as isize)))
     }
     fn pads_light(&mut self, f: impl FnOnce(u32) -> u32) {
         let Some(p) = &mut self.pads else { return };

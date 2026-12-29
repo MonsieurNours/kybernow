@@ -578,6 +578,7 @@ pub fn dialog_texts(app: &App, d: &Dialog) -> (String, String, String) {
         ),
         // Accueil et compte KyberNow : « Hors de chez vous ? » (pas de navigateur : pas de « Créer un compte » ici,
         // l'écran du code le dit).
+        Dialog::Computer { text, .. } => (text.clone(), String::new(), tr("Continuer", "Continue")),
         Dialog::Away { name, .. } => (crate::welcome::away_title().into(), crate::welcome::away_text(name), &*connect),
     };
     (title, text, ok.to_string())

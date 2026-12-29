@@ -130,6 +130,11 @@ pub struct Image {
     pub light: Option<bool>,
     /// L'image d'un invité : Auto, Comme l'hôte, 4K, 1080p, 720p.
     pub quality: usize,
+    /// Les formats et les couleurs que cet appareil n'aura jamais : ils ne se montrent pas.
+    pub absent: Vec<Codec>,
+    pub colours_absent: Vec<usize>,
+    /// Un conseil propre à cet appareil : son nom, sa phrase, son bouton, et la réponse que l'app reçoit alors.
+    pub tip: Option<[String; 4]>,
 }
 
 impl Default for Image {
@@ -166,6 +171,9 @@ impl Default for Image {
             restarting: Restart::No,
             light: None,
             quality: 0,
+            absent: Vec::new(),
+            colours_absent: Vec::new(),
+            tip: None,
         }
     }
 }
@@ -192,6 +200,9 @@ pub struct Sound {
     /// Les caméras à choisir.
     pub cameras: Vec<String>,
     pub camera_at: usize,
+    /// Les voies de cet appareil, quand ce ne sont pas celles du catalogue ; et le titre du panneau, sans caméra.
+    pub names: Vec<String>,
+    pub title: Option<String>,
 }
 
 /// Une manette branchée.
@@ -224,6 +235,9 @@ pub struct Controls {
     pub pad_mouse: bool,
     /// Au bureau aussi, la manette peut servir de souris.
     pub pad_mouse_here: bool,
+    /// Cet appareil n'a pas de quoi taper du texte ; le clavier et la souris de l'ordinateur ne sont pas à cette personne.
+    pub no_text: bool,
+    pub no_keys: bool,
     /// Face à un Mac : ses touches, et Ctrl agit comme ⌘.
     pub mac: bool,
     pub ctrl_command: bool,
@@ -231,7 +245,7 @@ pub struct Controls {
 
 impl Default for Controls {
     fn default() -> Controls {
-        Controls { mouse: 0, pen: 0, no_pen: false, immersive: 0, clipboard: true, pads: Vec::new(), pads_refused: false, rumble: true, remote: true, remote_mouse: false, pad_mouse: false, pad_mouse_here: false, mac: false, ctrl_command: true }
+        Controls { mouse: 0, pen: 0, no_pen: false, immersive: 0, clipboard: true, pads: Vec::new(), pads_refused: false, rumble: true, remote: true, remote_mouse: false, pad_mouse: false, pad_mouse_here: false, no_text: false, no_keys: false, mac: false, ctrl_command: true }
     }
 }
 

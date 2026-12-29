@@ -5,6 +5,7 @@ use crate::app::{AddStep, NetInfo, StationLive};
 use crate::computer::Reply;
 use crate::crystal::tests::Test;
 use kybernow_ui::appli::{Event, Key, Mode};
+use serde_json::{Value as Json, json};
 
 /// Tout ce qu'une Station de la 0.90 sait dire.
 fn everything() -> Json {

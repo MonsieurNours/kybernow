@@ -8,6 +8,7 @@
 
 mod accounts;
 mod autotest;
+mod computer;
 mod crystal;
 mod dl;
 mod jobs;
@@ -84,7 +85,13 @@ pub enum Event {
     /// Mode de l'écran de la session (pour la dernière session).
     Mode(Mode),
     /// `hdr` : le décodeur a mis la dalle en HDR pour cette image.
-    Second { latency_ms: Option<f64>, fps: f64, mbps: f64, lost: u32, codec: String, hdr: bool, path: [Option<f64>; 6] },
+    /// `counts` : images perdues, paquets perdus, images clés demandées ; `aim` : le débit demandé, celui du profil, et s'il a baissé.
+    Second { latency_ms: Option<f64>, fps: f64, mbps: f64, lost: u32, codec: String, hdr: bool, path: [Option<f64>; 6], counts: (u32, u32, u32), aim: Option<(u32, u32, bool)>, rtt_ms: Option<f64>, measured: Option<f64> },
+    /// Les réglages d'un ordinateur : une réponse de sa Station.
+    Computer { host: String, reply: crate::computer::Reply },
+    /// Une session que personne n'utilise : l'avis (`None` : il n'a plus lieu d'être), puis la fin.
+    Idle(Option<crate::app::IdleUi>),
+    IdleEnd(crate::app::IdleEndUi),
     Notice(String),
     /// La session a trouvé le plafond de l'encodeur de son ordinateur (Mbit/s par écran) : à garder.
     EncoderCeiling(u32),
@@ -337,7 +344,9 @@ pub fn run(args: &[String]) {
     let mut last_offers = Instant::now() - Duration::from_secs(60);
 
     while !quit {
-        // Animations : l'arrivée en session, les capsules, les vibrations d'essai.
+        // Animations : l'arrivée en session, les capsules, les vibrations d'essai. La session d'un ordinateur a ses commandes de
+        // la 0.90 : elles disent elles-mêmes quand il leur faut une autre image, et rien ne se relit tant que rien ne change.
+        let commands = app.screen == Screen::Session && app.session.as_ref().is_some_and(|s| s.ps.is_none());
         let animating = app.session.as_ref().is_some_and(|s| matches!(s.phase, Phase::Preparing | Phase::Connecting | Phase::StationRestarting | Phase::FirstImages))
             || app.toast.as_ref().is_some_and(|(_, t)| t.elapsed().as_secs_f32() < 4.2)
             || app.session.as_ref().and_then(|s| s.notice.as_ref()).is_some_and(|(_, t)| t.elapsed().as_secs_f32() < 4.2)
@@ -360,8 +369,8 @@ pub fn run(args: &[String]) {
             dirty = true;
         }
         // L'écran de la 0.90 dit lui-même quand il lui faut une autre image ; la synchro verticale donne la cadence.
-        let timeout = if front.on { front.wait().min(50) } else if animating { 16 } else { 50 };
-        let animating = animating && !front.on;
+        let timeout = if front.on || commands { front.wait().min(if pads.mouse_active() { 16 } else { 50 }) } else if animating { 16 } else { 50 };
+        let animating = animating && !front.on && !commands;
         let mut ev = sdl::SDL_Event::default();
         let mut actions: Vec<Action> = std::mem::take(&mut asked);
         if unsafe { sdl::SDL_WaitEventTimeout(&mut ev, timeout) } != 0 {
@@ -379,7 +388,7 @@ pub fn run(args: &[String]) {
         }
         // Manette en souris : déplacement continu.
         if let Some(l) = live.as_ref()
-            && app.session.as_ref().is_some_and(|s| s.pad_mouse && !s.menu)
+            && app.session.as_ref().is_some_and(|s| s.pad_mouse && !s.menu && !s.held)
             && pads.mouse_step(&l.handle.shared)
         {
             present = true;
@@ -535,8 +544,7 @@ pub fn run(args: &[String]) {
         // toutes les 2 s pendant que la rubrique Son est ouverte (aussi
         // depuis le menu de session).
         if app.screen == Screen::Settings
-            && !app.settings_global
-            && app.current_section() == crate::app::Section::Sound
+            && (front.on && (app.settings_global || front.settings_section() == Some("son")) || !front.on && !app.settings_global && app.current_section() == crate::app::Section::Sound)
             && last_multichannel.elapsed() > Duration::from_secs(2)
         {
             last_multichannel = Instant::now();
@@ -605,19 +613,21 @@ pub fn run(args: &[String]) {
             app.first_image();
             dirty = true;
         }
+        let commands = app.screen == Screen::Session && app.session.as_ref().is_some_and(|s| s.ps.is_none());
         let mut shown = front.shows(&app);
-        if shown {
-            front.on = true;
-            for a in front.follow(&mut app) {
-                asked.push(a);
-            }
+        if if commands && front.in_session() { front.due(dirty) } else { shown } {
+            front.on |= shown;
+            asked.extend(front.follow(&mut app, dirty));
             shown = front.shows(&app);
+            front.on |= shown;
         }
         if !shown && front.on {
             front.rest();
             (dirty, present) = (true, true);
         }
-        let show_ui = shown || app.screen != Screen::Session || ui::session_overlay_visible(&app);
+        // L'ancien dessin par-dessus l'image : une partie sur une console, une confirmation.
+        let overlay = if commands { app.dialog.is_some() } else { ui::session_overlay_visible(&app) };
+        let show_ui = shown || app.screen != Screen::Session || overlay;
         if shown {
             if front.paint() {
                 present = true;
@@ -639,7 +649,8 @@ pub fn run(args: &[String]) {
                 app.hits_for = None;
             }
             dirty = false;
-            present = true;
+            // Rien n'était montré, rien ne l'est : la vidéo passe seule, dans son plan.
+            present |= show_ui || ui_shown;
         }
         if show_ui != ui_shown {
             ui_shown = show_ui;
@@ -647,7 +658,7 @@ pub fn run(args: &[String]) {
         }
         // Le pointeur de la Magic Remote : caché pendant le jeu (sauf en souris,
         // où l'app dessine celui de l'ordinateur), montré ailleurs.
-        let in_game = app.screen == Screen::Session && app.session.as_ref().is_some_and(|s| !s.menu && !s.keys && matches!(s.phase, Phase::Streaming));
+        let in_game = app.screen == Screen::Session && app.session.as_ref().is_some_and(|s| !s.menu && !s.keys && !s.held && matches!(s.phase, Phase::Streaming) && (s.remote_mouse || !front.answerable()));
         if cursor_shown == in_game {
             cursor_shown = !in_game;
             sdl::system_cursor(cursor_shown);
@@ -697,7 +708,7 @@ fn draw_frame(video: &Video, show_ui: bool, front: Option<&mut crystal::Front>, 
             && !video.cursor.is_null()
             && (!l.pointer_hidden || forced)
             && app.screen == Screen::Session
-            && app.session.as_ref().is_some_and(|s| !s.menu && matches!(s.phase, Phase::Streaming))
+            && app.session.as_ref().is_some_and(|s| !s.menu && !s.held && matches!(s.phase, Phase::Streaming))
             && let Some((x, y)) = l.pointer
         {
             let (hw, hh) = l.handle.shared.host_size();
@@ -717,10 +728,10 @@ fn draw_frame(video: &Video, show_ui: bool, front: Option<&mut crystal::Front>, 
     }
 }
 
-/// Les entrées vont à l'ordinateur (session à l'image, sans menu ni panneau ni confirmation par-dessus). Une partie
+/// Les entrées vont à l'ordinateur (session à l'image, sans menu ni question ni confirmation par-dessus). Une partie
 /// sur une console n'est jamais « en jeu » ici : ses entrées passent par `playstation::handle_sdl`.
 fn in_game(app: &App) -> bool {
-    app.screen == Screen::Session && app.dialog.is_none() && app.session.as_ref().is_some_and(|s| s.ps.is_none() && !s.menu && !s.keys && !s.share_panel && matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. }))
+    app.screen == Screen::Session && app.dialog.is_none() && app.session.as_ref().is_some_and(|s| s.ps.is_none() && !s.held && s.streamed && matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. }))
 }
 
 /// Une touche de navigation : à l'écran de la 0.90 s'il a la fenêtre, sinon à l'ancienne interface.
@@ -738,9 +749,23 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
     // Une confirmation arrivée en jeu est dessinée par-dessus l'image : OK et flèches sont à elle (WEBOS-12).
     let in_game = in_game(app);
     let input = live.as_ref().and_then(|l| l.handle.shared.current_input());
+    // Une touche prise par le menu se relâche ici, même s'il s'est refermé entre-temps : l'ordinateur ne l'a jamais vue.
+    let ours = ev.kind() == sdl::SDL_KEYUP && front.key_up(ev.key().0);
     if front.on && !in_game && front.event(ev, app, actions) {
+        if ev.kind() == sdl::SDL_KEYDOWN {
+            front.key_down(ev.key().0);
+        }
         *dirty |= !actions.is_empty();
         return;
+    }
+    // Un avis attend une réponse, tout fermé : le pointeur de la Magic Remote la choisit, sauf quand il est à l'ordinateur.
+    if in_game && matches!(ev.kind(), sdl::SDL_MOUSEBUTTONDOWN | sdl::SDL_MOUSEBUTTONUP) && app.session.as_ref().is_some_and(|s| !s.remote_mouse) {
+        let (_, x, y) = ev.button();
+        if front.grabbed() || ev.kind() == sdl::SDL_MOUSEBUTTONDOWN && front.takes(x, y) {
+            front.event(ev, app, actions);
+            *dirty = true;
+            return;
+        }
     }
     match ev.kind() {
         sdl::SDL_QUIT => *quit = true,
@@ -766,13 +791,17 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
             let (sc, repeat) = ev.key();
             // Touches propres à la télécommande.
             let remote_back = sc == sdl::SC_WEBOS_BACK || sc == sdl::SC_AC_BACK;
+            if ours {
+                return;
+            }
             if in_game {
                 let s = app.session.as_ref().unwrap();
                 // Un invité n'a que le menu à ouvrir : Retour l'ouvre toujours.
                 let back_menu = s.guest.is_some() || app.selected().map(|h| h.settings.back_opens_menu).unwrap_or(true);
                 if (remote_back && back_menu) || sc == sdl::SC_WEBOS_EXIT || sc == sdl::SC_WEBOS_RED {
                     if down && !repeat {
-                        actions.extend(app.open_menu());
+                        front.key_down(sc);
+                        actions.extend(app.ask_menu());
                     }
                     *dirty = true;
                     return;
@@ -826,6 +855,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
                 _ => None,
             };
             if let Some(n) = key {
+                front.key_down(sc);
                 actions.extend(nav(app, front, n));
                 *dirty = true;
             }
@@ -867,12 +897,6 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
         sdl::SDL_MOUSEBUTTONDOWN | sdl::SDL_MOUSEBUTTONUP => {
             let down = ev.kind() == sdl::SDL_MOUSEBUTTONDOWN;
             let (b, x, y) = ev.button();
-            // Le bandeau du profil Auto se choisit au pointeur de la Magic Remote (hors Magic Remote en souris).
-            if in_game && down && b == 1 && app.auto_banner_visible() && app.session.as_ref().is_some_and(|s| !s.remote_mouse) {
-                actions.extend(app.pointer_click(x as f32, y as f32));
-                *dirty = true;
-                return;
-            }
             if in_game {
                 if app.session.as_ref().is_some_and(|s| s.remote_mouse)
                     && let Some(p) = input
@@ -949,9 +973,13 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
                 && let Some((true, mouse)) = s.and_then(|s| s.role().map(|r| (!r.pads(), s.pad_mouse)))
                 && (matches!(which, 4 | 6) || (which == 1 && !mouse))
             {
-                actions.extend(app.open_menu());
+                actions.extend(app.ask_menu());
                 *dirty = true;
                 return;
+            }
+            // Les quatre touches : l'avis qui les montre se remplit, et menu ouvert, elles le referment.
+            if is_button && app.screen == Screen::Session {
+                front.combo(which, down);
             }
             if in_game && s.is_some_and(|s| s.pad_mouse) {
                 if let Some(p) = &input {
@@ -988,6 +1016,15 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
                 p.combo().button(slot as u32, b, false);
             }
             // Hors jeu : la manette pilote l'app.
+            // Et chez l'ordinateur : rien de ce qui était tenu à l'ouverture n'y reste enfoncé.
+            if is_button
+                && !down
+                && app.session.as_ref().is_some_and(|s| s.held)
+                && let Some(p) = &input
+                && let Some(b) = pads::core_button(which)
+            {
+                p.gamepad_button(slot as u32, b, false);
+            }
             if front.on && is_button && !down && which == 0 {
                 actions.extend(front.released(app));
             }
@@ -1102,9 +1139,19 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
                     // texte vient de l'erreur typée du cœur (`Event::RelayError`), pas de celui d'Admin.
                     let relay = live.as_mut().and_then(|l| l.relay_error.take());
                     let error = session::relay_failure_text(relay.as_ref(), error, &s.name);
+                    // Fermée faute d'activité : la page attend la personne et le dit, sans parler de panne.
+                    let error = s.idle_end.as_ref().map(|e| e.text.clone()).or(error);
                     Phase::Ended { error }
                 }
             };
+            // Un autre appareil a pris la main, ou Admin y a mis fin : la page le dit. Prêté, l'accueil le dira à la place.
+            if matches!(s.phase, Phase::Ended { error: None })
+                && let Some(why) = app.ended_elsewhere()
+                && let Some(s) = app.session.as_mut()
+            {
+                s.phase = Phase::Ended { error: Some(why) };
+            }
+            let Some(s) = app.session.as_mut() else { return };
             if let Phase::Ended { error: None } = s.phase {
                 // Un emprunt rendu : « Vous avez rendu l'ordinateur. », en avis sur l'accueil qui revient.
                 let said = s.borrow.as_ref().and_then(|b| b.end_text.clone());
@@ -1145,7 +1192,20 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
                 app.watch_display(l.handle.session.watch_display());
             }
         }
-        Event::Second { latency_ms, fps, mbps, lost, codec, hdr, path } => {
+        Event::Computer { host, reply } => crate::crystal_settings::replied(app, &host, reply),
+        Event::Idle(notice) => {
+            if let Some(s) = app.session.as_mut() {
+                // Le même avis redit garde son décompte du départ.
+                let of = s.idle.as_ref().map_or(0, |i| i.of);
+                s.idle = notice.map(|n| crate::app::IdleUi { of: of.max(n.of), ..n });
+            }
+        }
+        Event::IdleEnd(end) => {
+            if let Some(s) = app.session.as_mut() {
+                s.idle_end = Some(end);
+            }
+        }
+        Event::Second { latency_ms, fps, mbps, lost, codec, hdr, path, counts, aim, rtt_ms, measured } => {
             if let Some(l) = live.as_mut() {
                 l.hdr |= hdr;
                 if let Some(v) = latency_ms {
@@ -1157,7 +1217,8 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
                 // Regarder : l'écran regardé suit aussi le choix d'un autre spectateur du même partage.
                 app.watch_display(l.handle.session.watch_display());
                 if let Some(s) = app.session.as_mut() {
-                    s.stats = Some(Stats { latency_ms, fps, mbps, lost, mode: format!("{} × {}", l.mode.0, l.mode.1), codec, hdr, path });
+                    let now = Stats { latency_ms, fps, mbps, lost, mode: format!("{} × {}", l.mode.0, l.mode.1), codec, hdr, path, aim, rtt_ms, measured, ..Stats::default() };
+                    s.stats = Some(now.after(s.stats.as_ref(), counts));
                 }
             }
         }
@@ -1192,8 +1253,10 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
                 video.cursor_size = (w, h, hx, hy);
             }
         }
+        // « Vibrations » coupées dans le menu : le jeu en demande, la manette ne bouge pas.
+        Event::Rumble(_) if app.session.as_ref().is_some_and(|s| s.no_rumble) => {}
         Event::Rumble(r) => pads.rumble(r.id as usize, r.large_motor, r.small_motor, r.duration_ms),
-        Event::Combo => actions.extend(app.open_menu()),
+        Event::Combo => actions.extend(app.ask_menu()),
         Event::InputReady => {
             if let Some(l) = live.as_ref()
                 && let Some(p) = l.handle.shared.current_input()
@@ -1460,12 +1523,47 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
             }
             if let Some(s) = app.session.as_mut() {
                 s.menu = false;
+                s.quit = true;
                 s.phase = Phase::Ending;
+            }
+        }
+        // Définition, fréquence, image allégée : les réglages et l'écran de l'ordinateur, ensemble.
+        Action::Light(on) => {
+            if let (Some(l), Some((profile, h))) = (live.as_ref(), app.session.as_ref().and_then(|s| Some((s.profile, app.store.host(&s.host)?)))) {
+                let (w, hh, fps) = app.session_mode(h);
+                // « Alléger l'image » : 1080p à 60 Hz au plus, à la forme de la dalle.
+                let mode = if on && hh > 1080 { (((w as u64 * 1080 / hh as u64) as u32) & !1, 1080, fps.min(60)) } else if on { (w, hh, fps.min(60)) } else { (w, hh, fps) };
+                let settings = session::settings(h, profile, app.codec_for(h), mode, app.net.cap_mbps(), session::HdrAsk::of(app, Some(h)));
+                l.handle.shared.set_wanted(&settings);
+                l.handle.session.set_settings(settings);
+                l.handle.session.set_mode(Mode { width: mode.0, height: mode.1, refresh: mode.2 });
+            }
+        }
+        Action::Mute(on) => media::set_muted(on),
+        Action::Stay => {
+            if let Some(l) = live.as_ref() {
+                l.handle.session.stay();
+            }
+            // L'avis s'en va tout de suite, sans attendre que la Station le dise.
+            if let Some(s) = app.session.as_mut() {
+                s.idle = None;
+            }
+        }
+        Action::IdleWarned(n) => {
+            if let Some(l) = live.as_ref() {
+                l.handle.session.idle_warned(n);
+            }
+        }
+        Action::Computer { host, ask } => {
+            if let Some(h) = app.store.host(&host).cloned() {
+                let away = app.live.get(&host).is_some_and(|l| l.online == Online::Away);
+                computer::ask(h, away, ask, tx.clone());
             }
         }
         Action::SetProfile(p) => {
             if let (Some(l), Some(h)) = (live.as_ref(), app.session.as_ref().and_then(|s| app.store.host(&s.host))) {
                 let mode = app.session_mode(h);
+                let mode = if app.session.as_ref().is_some_and(|s| s.light) { (mode.0.min(1920), mode.1.min(1080), mode.2.min(60)) } else { mode };
                 let codec = app.codec_for(h);
                 let hdr = session::HdrAsk::of(app, Some(h));
                 let settings = session::settings(h, p, codec, mode, app.net.cap_mbps(), hdr);
@@ -1634,6 +1732,9 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, live: &mut Option<Li
         }
         Action::ComeBack(source) => jobs::come_back(source, tx.clone()),
         Action::GiveBack => {
+            if let Some(s) = app.session.as_mut() {
+                s.quit = true;
+            }
             if let Some(l) = live.as_ref() {
                 if let Some(p) = l.handle.shared.current_input() {
                     p.release_all();
@@ -1814,6 +1915,7 @@ fn connect_borrower(app: &mut App, live: &mut Option<Live>, tx: &Sender<Event>, 
 
 /// Fin de session : la dernière session (au moins 3 s), pour Statistiques.
 fn finish(app: &mut App, l: Live) {
+    media::set_muted(false);
     // Un invité ne laisse rien : ni dernière session, ni aperçu, ni ordinateur ajouté.
     if l.guest {
         log::info!("session d'invité : {} s", l.started.elapsed().as_secs());

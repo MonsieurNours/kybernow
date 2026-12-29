@@ -6,13 +6,14 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use kybernow_ui::appli::{Ui, Value};
+use kybernow_ui::computer_page::part;
 use kybernow_ui::textes::{tx, txv};
 use kybernow_ui::vues::reglages::{Account, AppSettings, Console, Control, Row, Scope, Section};
 use kybernow_ui::vues::reglages_salon::Handheld;
 use kybernow_ui::vues::reglages_tele::Log;
 
 use crate::app::{self, Action, App, Confirm, Layout, RowKind, Screen, Section as S, Setting, UpdateState};
-use crate::crystal_settings::{flip, line, open, part};
+use crate::crystal_settings::{flip, line, open};
 use crate::i18n::tr;
 use crate::journal::JournalStep;
 use crate::ps::PsStep;

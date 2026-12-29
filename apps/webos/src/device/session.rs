@@ -290,6 +290,13 @@ impl Platform for WebOsPlatform {
             codec: self.0.codec(),
             hdr,
             path,
+            counts: (s.lost_frames, s.lost_packets, s.keyframe_requests),
+            aim: s.target.map(|t| {
+                use kybernow_core::adaptive::{TargetBitrate, TargetReason};
+                (TargetBitrate::mbps(t.bitrate), TargetBitrate::mbps(t.profile), matches!(t.reason, TargetReason::Lowered | TargetReason::Fallback))
+            }),
+            rtt_ms: s.rtt_ms,
+            measured: (s.displayed > 0).then(|| f64::from(s.measured) * 100.0 / f64::from(s.displayed)),
         });
     }
 
@@ -390,6 +397,20 @@ impl Platform for WebOsPlatform {
         if !text.is_empty() {
             self.0.send(Event::Title(text));
         }
+    }
+
+    /// « Vous êtes toujours là ? », dans la langue de l'app ; puis la fin d'une session inactive.
+    fn on_idle(&self, notice: Option<&kybernow_core::idle::IdleNotice>) {
+        self.0.send(Event::Idle(notice.map(|n| {
+            let v = n.ui_json(kybernow_core::i18n::current());
+            let t = |key: &str| v[key].as_str().unwrap_or_default().to_string();
+            crate::app::IdleUi { id: n.id, title: t("title"), text: t("text"), stay: t("stay"), left: t("left"), ends_in: n.ends_in, of: n.ends_in.unwrap_or(0), at: std::time::Instant::now(), warned: false }
+        })));
+    }
+
+    fn on_idle_end(&self, end: &kybernow_core::idle::IdleEnd) {
+        let v = end.ui_json(kybernow_core::i18n::current());
+        self.0.send(Event::IdleEnd(crate::app::IdleEndUi { text: v["text"].as_str().unwrap_or_default().into(), come_back: v["come_back"].as_str().map(str::to_string) }));
     }
 
     /// L'enregistrement de la session, hôte comme invité (`computer` : le nom de l'ordinateur, pour un invité), quand

@@ -178,6 +178,7 @@ fn sound(app: &App, s: &SessionUi) -> Sound {
         camera_refused: None,
         cameras: s.cameras.iter().map(|c| c.1.clone()).collect(),
         camera_at: s.camera_current.as_ref().and_then(|c| s.cameras.iter().position(|x| x.0 == *c)).unwrap_or(0),
+        ..Sound::default()
     }
 }
 
@@ -199,6 +200,7 @@ fn controls(app: &App, s: &SessionUi) -> Controls {
         pad_mouse_here: true,
         mac: app.session_mac(s),
         ctrl_command: h.is_none_or(|h| h.settings.ctrl_command.unwrap_or(true)),
+        ..Controls::default()
     }
 }
 

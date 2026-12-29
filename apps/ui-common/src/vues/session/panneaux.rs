@@ -46,7 +46,7 @@ pub(super) fn image(s: &Session, v: &View) -> Html {
             let q: Vec<&str> = (0..5).map(quality).collect();
             return html!("{}<div class=\"ks-corps\">{}{}{}</div>", head(v, title, None, None), when(s.computer.guest_chooses && s.computer.displays.len() > 1, || super::ordi::screens(s, v)), li(tx("session.common.pictureQuality"), tx("session.qualite.theHostAlwaysComesFirst"), Some(segn("qualite", tx("session.common.pictureQuality"), &q, i.quality, tv)), "haut2 q5"), received_card(i));
         }
-        Role::Friend => return html!("{}<div class=\"ks-corps\">{}{}</div>", head(v, title, None, None), lsw("hdr", i.colours == 2, tx("session.common.hdr"), tx("session.hdr.richerColoursAndBrighterHighlights"), None), received_card(i)),
+        Role::Friend => return html!("{}<div class=\"ks-corps\">{}{}</div>", head(v, title, None, None), when(!i.colours_absent.contains(&2), || lsw("hdr", i.colours == 2, tx("session.common.hdr"), tx("session.hdr.richerColoursAndBrighterHighlights"), None)), received_card(i)),
         Role::Host => {}
     }
     let p = profile(i.profile);
@@ -91,7 +91,7 @@ pub(super) fn image(s: &Session, v: &View) -> Html {
         let help = if i.upscale_failed { tx("session.upscaling.turnedItselfOffThisDevice").to_string() } else if !i.smaller { tx("session.upscaling.thePictureAlreadyMatchesThis").into() } else if i.upscale { txv("session.upscaling.fromToThisScreens", &[("n", &size_text(i.size.0, i.size.1)), ("m", &size_text(i.screen.0, i.screen.1))]) } else { tx("session.upscaling.sharpensThePictureWhenIt").into() };
         html!("{}{}", lsw_c("agr", i.upscale, tx("settings.setting.agrandir.label"), &help, None, if i.upscale_failed { " averti" } else { "" }), when(i.upscale, || fold("nette", sharpness(i, tv))))
     });
-    let formats: Vec<(String, String)> = std::iter::once(("auto".to_string(), tx("session.format.auto").to_string())).chain(Codec::ALL.map(|c| (c.id().to_string(), c.name().to_string()))).collect();
+    let formats: Vec<(String, String)> = std::iter::once(("auto".to_string(), tx("session.format.auto").to_string())).chain(Codec::ALL.into_iter().filter(|c| !i.absent.contains(c)).map(|c| (c.id().to_string(), c.name().to_string()))).collect();
     let off: Vec<(String, String)> = i.refused.iter().map(|(c, w)| (c.id().to_string(), w.clone())).collect();
     let about = match i.chosen { Some(_) => tx(match i.codec { Codec::Hevc => "settings.formats.hevc", Codec::H264 => "settings.formats.h264", Codec::Av1 => "settings.formats.av1", Codec::PyroWave => "settings.formats.pyrowave" }), None => tx(["settings.formats.autoT.0", "settings.formats.autoT.1", "settings.formats.autoT.2"][i.auto_note.min(2)]) };
     let risk = i.risky.map(|r| if r == "relais" { tx("settings.formats.relais") } else { tx("settings.formats.wifi") });
@@ -99,13 +99,13 @@ pub(super) fn image(s: &Session, v: &View) -> Html {
     let why = match i.codec { Codec::H264 => tx("settings.couleursNon.h264"), Codec::Av1 => tx("settings.couleursNon.av1"), _ => "" };
     let coff: Vec<(String, String)> = i.codec.refuses().iter().enumerate().filter(|(_, r)| **r).map(|(k, _)| (k.to_string(), why.to_string())).collect();
     let coff: Vec<(String, String)> = coff.into_iter().chain(i.colours_refused.iter().map(|(k, w)| (k.to_string(), w.clone()))).collect();
-    let cv: Vec<(String, String)> = [tx("settings.value.couleurs.0"), tx("settings.value.couleurs.1"), tx("settings.value.couleurs.2")].iter().enumerate().map(|(k, t)| (k.to_string(), t.to_string())).collect();
-    let colours = li(
+    let cv: Vec<(String, String)> = [tx("settings.value.couleurs.0"), tx("settings.value.couleurs.1"), tx("settings.value.couleurs.2")].iter().enumerate().filter(|(k, _)| !i.colours_absent.contains(k)).map(|(k, t)| (k.to_string(), t.to_string())).collect();
+    let colours = when(cv.len() > 1, || li(
         tx("settings.setting.couleurs.label"),
         &format!("{}{}{}", tx(["settings.couleursT.0", "settings.couleursT.1", "settings.couleursT.2"][i.colours.min(2)]), if why.is_empty() { "" } else { " " }, why),
         Some(seg("coul", tx("settings.setting.couleurs.label"), &cv, &i.colours.to_string(), &coff, tv)),
         "haut2",
-    );
+    ));
     let defs: Vec<(String, String)> = [(0, tx("settings.value.def.0")), (3, tx("settings.value.def.3")), (1, tx("settings.value.def.1")), (2, tx("settings.value.def.2"))].into_iter().filter(|(k, _)| if tv { k % 2 == 0 } else { *k != 3 || has(Fonction::CommeLaFenetre) }).map(|(k, t)| (k.to_string(), t.to_string())).collect();
     let sizes: Vec<String> = SIZES.iter().map(|z| size_text(z.0, z.1)).collect();
     let sizes: Vec<&str> = sizes.iter().map(String::as_str).collect();
@@ -113,7 +113,7 @@ pub(super) fn image(s: &Session, v: &View) -> Html {
     let hz = li(tx("settings.setting.hz.label"), "", Some(segn("hz", tx("session.common.framesPerSecond"), &[tx("settings.value.hz.0"), tx("settings.value.hz.1"), tx("settings.value.hz.2")], i.rate, tv)), "");
     let seen = when(!tv, || li(tx("settings.setting.vus.label"), "", Some(segn("vus", tx("session.common.displays"), &[tx("settings.value.vus.0"), tx("settings.value.vus.1"), tx("settings.value.vus.2")], i.displays, tv)), ""));
     let rest = html!(
-        "{}{}{}{}{}{}{}{}{}{}{}{}",
+        "{}{}{}{}{}{}{}{}{}{}{}{}{}",
         effect("session.effet.appliesRightAway", "vite"),
         rate,
         lsw("adapt", i.adaptive, tx("settings.setting.adaptatif.label"), if i.codec == Codec::PyroWave { tx("settings.debit.pause") } else { tx("settings.setting.adaptatif.help") }, None),
@@ -125,6 +125,7 @@ pub(super) fn image(s: &Session, v: &View) -> Html {
         def,
         hz,
         seen,
+        i.tip.as_ref().map(|[name, told, stop, v]| li(name, told, Some(btn(stop, "app", "", "", v)), "haut2")),
         btn(tx("session.common.allSettings"), "reglages", "nu", "reglages", "")
     );
     if narrow { html!("{}<div class=\"ks-corps img cp\">{}{}</div>", head(v, title, None, Some(received_line(i))), profiles, rest) } else { html!("{}<div class=\"ks-corps deux img\"><div class=\"ks-a\">{}{}</div><div class=\"ks-z\">{}</div></div>", head(v, title, None, None), profiles, received_card(i), rest) }
@@ -133,7 +134,9 @@ pub(super) fn image(s: &Session, v: &View) -> Html {
 pub(super) fn sound(s: &Session, v: &View) -> Html {
     let (so, tv) = (&s.sound, v.tv());
     let all = [tx("session.channels.auto"), tx("session.channels.stereo"), tx("session.channels.51"), tx("session.channels.71"), tx("session.channels.onTheComputer")];
-    let list = &all[..if s.guest() { 2 } else { 5 }];
+    let own: Vec<&str> = so.names.iter().map(String::as_str).collect();
+    let all = if own.is_empty() { &all[..] } else { &own[..] };
+    let list = &all[..if s.guest() { 2 } else { 5 }.min(all.len())];
     let keep = when(s.computer.others.iter().any(|o| o.open), || lsw("garder", so.keep, tx("session.common.keepSound"), tx("session.garder.thisSessionStaysAudibleWhen"), None));
     let mic = when(s.mic_here() && !tv, || {
         let bars: Vec<Html> = (0..24).map(|_| Html("<i></i>".into())).collect();
@@ -144,7 +147,7 @@ pub(super) fn sound(s: &Session, v: &View) -> Html {
         let names: Vec<&str> = so.cameras.iter().map(String::as_str).collect();
         html!("{}{}", lsw("cam", so.camera, tx("session.common.camera"), tx("session.camera.offAtTheStartOf"), so.camera_refused.as_deref()), when(so.camera && names.len() > 1, || fold("camsrc", li(tx("session.camera.cameraToSend"), "", Some(segn("camSrc", tx("session.camera.cameraToSend"), &names, so.camera_at, tv)), "haut2"))))
     });
-    html!("{}<div class=\"ks-corps\">{}{}{}{}{}</div>", head(v, tx(if tv { "session.panel.soundAndCamera" } else { "session.panel.soundMicrophoneAndCamera" }), None, None), li(tx("session.common.sound"), "", Some(segn("voies", tx("session.common.sound"), list, so.channels, tv)), "haut2"), lsw("muet", so.muted, tx("session.common.muteHere"), tx("session.muted.soundKeepsPlayingOnThe"), None), keep, mic, camera)
+    html!("{}<div class=\"ks-corps\">{}{}{}{}{}</div>", head(v, so.title.as_deref().unwrap_or(tx(if tv { "session.panel.soundAndCamera" } else { "session.panel.soundMicrophoneAndCamera" })), None, None), li(tx("session.common.sound"), "", Some(segn("voies", tx("session.common.sound"), list, so.channels, tv)), "haut2"), lsw("muet", so.muted, tx("session.common.muteHere"), tx("session.muted.soundKeepsPlayingOnThe"), None), keep, mic, camera)
 }
 
 /// Les touches que cet appareil garde pour lui, face à un PC ou à un Mac : leur nom ici, leur texte, ce qu'elles font.
@@ -217,10 +220,10 @@ pub(super) fn controls(s: &Session, v: &View) -> Html {
         html!(
             "{}{}{}{}<div class=\"ks-pied\">{}{}</div>",
             pads(s, v),
-            when(c.remote, || lsw("teleSouris", c.remote_mouse, tx("session.tvMouse.remoteAsMouse"), "", None)),
-            lsw("manSouris", c.pad_mouse, tx("session.tvMouse.controllerAsMouse"), tx("session.tvMouse.leftStickPointerAClick"), None),
+            when(c.remote && !c.no_keys, || lsw("teleSouris", c.remote_mouse, tx("session.tvMouse.remoteAsMouse"), "", None)),
+            when(!c.no_keys, || lsw("manSouris", c.pad_mouse, tx("session.tvMouse.controllerAsMouse"), tx("session.tvMouse.leftStickPointerAClick"), None)),
             lsw("vib", c.rumble, tx("session.common.rumble"), "", None),
-            btn(tx("session.tvMouse.typeText"), "texte", "", "texte", ""),
+            when(!c.no_text, || btn(tx("session.tvMouse.typeText"), "texte", "", "texte", "")),
             btn(tx("session.common.shortcuts"), "raccourcis", "", "aide", "")
         )
     } else {
@@ -240,6 +243,7 @@ pub(super) fn controls(s: &Session, v: &View) -> Html {
             when(c.pad_mouse_here && !c.pads.is_empty(), || lsw("manSouris", c.pad_mouse, tx("session.tvMouse.controllerAsMouse"), tx("session.tvMouse.leftStickPointerAClick"), None))
         )
     };
+    if tv && c.no_keys { return html!("{}<div class=\"ks-corps\">{}</div>", head(v, tx("session.group.controls"), None, None), rest) }
     html!("{}<div class=\"ks-corps deux com\"><div class=\"ks-a\">{}</div><div class=\"ks-z\">{}</div></div>", head(v, tx("session.group.controls"), (!tv).then(|| btn(tx("session.common.shortcuts"), "raccourcis", "nu", "aide", "")), None), keys, rest)
 }
 
