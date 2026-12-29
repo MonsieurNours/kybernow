@@ -207,11 +207,11 @@ fn kernel(sigma: f32) -> Vec<f32> {
 
 /// Flou gaussien d'un plan de `ch` canaux, en deux passes. Au-delà de quatre pixels, trois moyennes glissantes le
 /// remplacent : même forme, coût constant.
-fn blur_plane(d: &mut [u8], w: usize, h: usize, ch: usize, sigma: f32) {
+fn blur_plane(d: &mut [u8], w: usize, h: usize, ch: usize, sigma: f32, fast: bool) {
     if sigma < 0.05 || w == 0 || h == 0 {
         return;
     }
-    if sigma >= 4.0 {
+    if sigma >= 4.0 || fast && sigma >= 0.8 {
         let ideal = (sigma * 3.0 * (std::f32::consts::TAU).sqrt() / 4.0 + 0.5).floor() as usize;
         let boxes = if ideal % 2 == 1 { [(ideal / 2, ideal / 2); 3] } else { [(ideal / 2, ideal / 2 - 1), (ideal / 2 - 1, ideal / 2), (ideal / 2, ideal / 2)] };
         if ch == 4 { across::<4>(d, w, &boxes) } else { across::<1>(d, w, &boxes) }
@@ -221,14 +221,15 @@ fn blur_plane(d: &mut [u8], w: usize, h: usize, ch: usize, sigma: f32) {
         let mut sum = vec![0u32; n];
         for (before, after) in boxes {
             src.copy_from_slice(d);
-            let size = (before + after + 1) as u32;
-            let inv = (1u64 << 32).div_ceil(size as u64);
+            let mean = Mean::of(before + after + 1);
             sum.fill(0);
             for y in 0..h.min(after) { sum.iter_mut().zip(&src[y * n..][..n]).for_each(|(s, v)| *s += *v as u32) }
+            let none = vec![0u8; n];
             for y in 0..h {
-                if y + after < h { sum.iter_mut().zip(&src[(y + after) * n..][..n]).for_each(|(s, v)| *s += *v as u32) }
-                if y > before { sum.iter_mut().zip(&src[(y - before - 1) * n..][..n]).for_each(|(s, v)| *s -= *v as u32) }
-                d[y * n..][..n].iter_mut().zip(&sum).for_each(|(d, s)| *d = (((s + size / 2) as u64 * inv) >> 32) as u8);
+                let more = if y + after < h { &src[(y + after) * n..][..n] } else { &none[..] };
+                let less = if y > before { &src[(y - before - 1) * n..][..n] } else { &none[..] };
+                sum.iter_mut().zip(more.iter().zip(less)).for_each(|(s, (a, b))| *s = s.wrapping_add(*a as u32).wrapping_sub(*b as u32));
+                mean.row(&mut d[y * n..][..n], &sum);
             }
         }
         return;
@@ -264,6 +265,7 @@ fn blur_plane(d: &mut [u8], w: usize, h: usize, ch: usize, sigma: f32) {
 /// différence donne chaque moyenne, plusieurs à la fois.
 fn across<const C: usize>(d: &mut [u8], w: usize, boxes: &[(usize, usize); 3]) {
     let mut sums = vec![0u32; (w + 1) * C];
+    let mut diff: Vec<u32> = Vec::with_capacity(w * C);
     for row in d.chunks_exact_mut(w * C) {
         // Une rangée vide le reste.
         if row.iter().all(|v| *v == 0) { continue }
@@ -272,27 +274,62 @@ fn across<const C: usize>(d: &mut [u8], w: usize, boxes: &[(usize, usize); 3]) {
             for (s, v) in sums[C..].chunks_exact_mut(C).zip(row.chunks_exact(C)) {
                 for c in 0..C { sum[c] += v[c] as u32; s[c] = sum[c] }
             }
-            let size = (before + after + 1) as u32;
-            let inv = (1u64 << 32).div_ceil(size as u64);
-            let mean = |hi: u32, lo: u32| (((hi - lo + size / 2) as u64 * inv) >> 32) as u8;
+            let mean = Mean::of(before + after + 1);
             // Les bords s'arrêtent à la rangée ; entre eux, tout se lit d'un trait.
             let (a, b) = (before.min(w), w.saturating_sub(after).max(before.min(w)));
             for i in (0..a).chain(b..w) {
-                for c in 0..C { row[i * C + c] = mean(sums[(i + after + 1).min(w) * C + c], sums[i.saturating_sub(before) * C + c]) }
+                for c in 0..C { row[i * C + c] = mean.one(sums[(i + after + 1).min(w) * C + c] - sums[i.saturating_sub(before) * C + c]) }
             }
             let n = (b - a) * C;
-            for ((d, hi), lo) in row[a * C..][..n].iter_mut().zip(&sums[((a + after + 1).min(w)) * C..]).zip(&sums[(a - before.min(a)) * C..]) { *d = mean(*hi, *lo) }
+            let (hi, lo) = (&sums[((a + after + 1).min(w)) * C..], &sums[(a - before.min(a)) * C..]);
+            diff.clear();
+            diff.extend(hi.iter().zip(lo).take(n).map(|(h, l)| h.wrapping_sub(*l)));
+            mean.row(&mut row[a * C..][..n], &diff);
         }
+    }
+}
+
+/// Diviser une somme de `size` octets par leur nombre, en arrondissant, sans division.
+struct Mean {
+    size: u32,
+    by: u32,
+    shift: u32,
+}
+
+impl Mean {
+    fn of(size: usize) -> Mean {
+        let size = size as u32;
+        // Exact jusqu'à 128 valeurs : le produit tient alors dans 32 bits.
+        let shift = 8 + 2 * (32 - (size - 1).leading_zeros());
+        Mean { size, by: if size <= 128 { (1u64 << shift).div_ceil(size as u64) as u32 } else { 0 }, shift }
+    }
+    fn one(&self, sum: u32) -> u8 {
+        ((sum + self.size / 2) / self.size) as u8
+    }
+    fn row(&self, d: &mut [u8], sums: &[u32]) {
+        let (half, by, shift) = (self.size / 2, self.by, self.shift);
+        if by == 0 { return d.iter_mut().zip(sums).for_each(|(d, s)| *d = self.one(*s)) }
+        let n = d.len() / 16 * 16;
+        for (d, s) in d.chunks_exact_mut(16).zip(sums.chunks_exact(16)) {
+            let (d, s): (&mut [u8; 16], &[u32; 16]) = (d.try_into().unwrap(), s.try_into().unwrap());
+            for i in 0..16 { d[i] = (s[i].wrapping_add(half).wrapping_mul(by) >> shift) as u8 }
+        }
+        d[n..].iter_mut().zip(&sums[n..]).for_each(|(d, s)| *d = self.one(*s));
     }
 }
 
 pub fn blur_mask(m: &mut Mask, sigma: f32) {
     let (w, h) = (m.width() as usize, m.height() as usize);
-    blur_plane(m.data_mut(), w, h, 1, sigma);
+    blur_plane(m.data_mut(), w, h, 1, sigma, false);
 }
 pub fn blur_pix(p: &mut Pixmap, sigma: f32) {
     let (w, h) = (p.width() as usize, p.height() as usize);
-    blur_plane(p.data_mut(), w, h, 4, sigma);
+    blur_plane(p.data_mut(), w, h, 4, sigma, false);
+}
+/// Un flou à peu près : les moyennes glissantes dès le premier pixel (une image d'un mouvement).
+pub fn blur_fast(p: &mut Pixmap, sigma: f32) {
+    let (w, h) = (p.width() as usize, p.height() as usize);
+    blur_plane(p.data_mut(), w, h, 4, sigma, true);
 }
 
 /// Flou d'un fond : les bords se prolongent, au lieu de s'éteindre.
@@ -389,6 +426,13 @@ mod tests {
                     assert_eq!(d[i] as u32, (sum + size / 2) / size, "moyenne, {w} pixels, {before} {after}");
                 }
             }
+        }
+        for size in 1..=300usize {
+            let m = Mean::of(size);
+            let l: Vec<u32> = (0..64).map(|i| i * 255 * size as u32 / 63).chain((0..64).map(|i| i * size as u32 + size as u32 / 2)).collect();
+            let mut o = vec![0u8; l.len()];
+            m.row(&mut o, &l);
+            for (o, s) in o.iter().zip(&l) { assert_eq!(*o as u32, (s + size as u32 / 2) / size as u32, "moyenne de {size}") }
         }
         // Une image paire : la moyenne de quatre pixels, comme la règle générale.
         let p = super::super::cout::cover(4, 34, 22);
