@@ -4347,7 +4347,7 @@ impl App {
                 _ => {
                     if let AddStep::FriendVerify { .. } = self.add.step { self.friend = FriendForm::default() }
                     self.add.step = AddStep::List;
-                    (self.add.message, self.add.busy, self.add.differs) = (None, false, false);
+                    (self.add.message, self.add.busy, self.add.differs, self.friend.busy) = (None, false, false, false);
                     self.go(Screen::Add);
                     Vec::new()
                 }
@@ -6559,8 +6559,7 @@ impl App {
 
     /// L'empreinte que présente la Station (`None` : elle ne répond pas) : à comparer à l'œil. Rien n'est encore parti.
     pub fn friend_probed(&mut self, address: String, port: u16, fingerprint: Option<String>) {
-        let asked = self.screen == Screen::Add && self.add.step == AddStep::Friend && self.friend.busy;
-        if !asked || !self.friend.to.as_ref().is_some_and(|t| t.address == address && t.port == port) { return }
+        if !self.friend_waited() || !self.friend.to.as_ref().is_some_and(|t| t.address == address && t.port == port) { return }
         let Some(fingerprint) = fingerprint else { return self.friend_failed(nothing_answers()) };
         self.friend.busy = false;
         self.add.step = AddStep::FriendVerify { address, port, fingerprint };
@@ -6568,9 +6567,22 @@ impl App {
         self.go(Screen::Add);
     }
 
+    /// La réponse sur un compte d'ami est encore attendue : sa page n'a pas été quittée.
+    fn friend_waited(&self) -> bool {
+        self.screen == Screen::Add && self.add.step == AddStep::Friend && self.friend.busy
+    }
+
+    /// La réponse d'une adresse est encore attendue : la page n'a pas été quittée, ni l'adresse changée.
+    pub fn probe_waited(&self, address: &str, port: u16) -> bool {
+        let typed = self.add.address.trim();
+        self.screen == Screen::Add && self.add.step == AddStep::Address && self.add.busy && parse_address(typed, None).map_or(typed == address, |(a, p)| a == address && p == port)
+    }
+
     /// La Station a reconnu le compte d'ami : l'ordinateur est gardé (son mot de passe s'il est retenu, sinon le temps
     /// du lancement) et choisi sur l'accueil ; un mot de passe redemandé lance « Emprunter » aussitôt.
     pub fn friend_added(&mut self, b: crate::model::Borrowed, live: LendLive, password: String) -> Vec<Action> {
+        // Quitté entre-temps : rien ne s'ajoute, rien ne s'emprunte.
+        if !self.friend_waited() { return Vec::new() }
         self.friend.busy = false;
         let editing = self.friend.editing.is_some();
         let name = b.title();
@@ -6593,6 +6605,7 @@ impl App {
 
     /// La Station a refusé le compte d'ami (ou ne répond pas) : le texte, sous les champs.
     pub fn friend_failed(&mut self, message: String) {
+        if !self.friend_waited() { return }
         self.friend.busy = false;
         self.friend.message = Some(message);
     }

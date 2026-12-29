@@ -237,6 +237,8 @@ pub struct LendHostView {
     /// Le prénom de l'ami qui a l'ordinateur, et la fin prévue.
     pub borrower: Option<(String, Option<u64>)>,
     pub notice: Option<(LendNoticeKind, u64)>,
+    /// L'heure du préavis telle que l'ordinateur la dit ; `notice` a celle d'ici (`keep_relay_since`).
+    pub told_at: Option<u64>,
     pub requests: Vec<LendRequestUi>,
     pub code: Option<LendCodeUi>,
     /// « Durée proposée » d'un nouveau code, réglée sur l'ordinateur (`Some(None)` : jusqu'à ce que je reprenne) ;
@@ -417,14 +419,31 @@ impl LendCodeUi {
     }
 }
 
+/// Un préavis dure deux minutes.
+const NOTICE: u64 = 120;
+fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
 impl LendHostView {
     /// Le rang, dans [`LEND_DURATIONS`], de la durée que l'ordinateur propose.
     pub fn duration(&self) -> usize {
         self.proposed.and_then(|d| LEND_DURATIONS.iter().position(|x| *x == d)).unwrap_or(LEND_DURATION_DEFAULT)
     }
 
+    /// Un préavis (deux minutes) se compte depuis qu'il arrive ici : l'heure de l'ordinateur peut être fausse. `before` :
+    /// la vue d'avant ; sans elle, on arrive peut-être au milieu, l'heure de l'ordinateur sert encore, bornée.
+    fn count_from_here(&mut self, before: Option<&LendHostView>, now: u64) {
+        let Some((kind, at)) = self.notice else { return };
+        if self.told_at.is_some() { return }
+        self.told_at = Some(at);
+        let same = before.filter(|b| b.told_at == Some(at)).and_then(|b| b.notice).filter(|n| n.0 == kind);
+        self.notice = Some(same.unwrap_or((kind, if before.is_some() { now + NOTICE } else { at.clamp(now, now + NOTICE) })));
+    }
+
     /// Garde le moment où l'app a vu le code en préparation chez le relais (`before` : la vue d'avant, même code).
     pub fn keep_relay_since(&mut self, before: Option<&LendHostView>) {
+        self.count_from_here(before, crate::lend::now());
         let Some(c) = self.code.as_mut() else { return };
         let kept = before.and_then(|b| b.code.as_ref()).filter(|b| b.code == c.code).and_then(|b| b.relay_since);
         c.relay_since = relay_wait::keep_since(c.relay, c.relay_since, kept);
@@ -467,5 +486,23 @@ impl LendHostView {
             let name = slot.map(|r| r.name.as_str()).or(self.borrower.as_ref().map(|(n, _)| n.as_str())).unwrap_or_default();
             if crate::i18n::english() { format!("{name}'s time slot: the computer is lent to them in 2 min.") } else { format!("Créneau {} : l'ordinateur lui est prêté dans 2 min.", crate::i18n::de(name)) }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// L'heure de l'ordinateur est fausse d'une heure : le préavis dure quand même deux minutes, depuis qu'il arrive.
+    #[test]
+    fn un_preavis_se_compte_d_ici() {
+        let v = |at: Option<u64>| super::LendHostView { notice: at.map(|a| (super::LendNoticeKind::TakenBack, a)), ..Default::default() };
+        let (free, mut a) = (v(None), v(Some(9000)));
+        a.count_from_here(Some(&free), 5000);
+        assert_eq!(a.notice.unwrap().1, 5120);
+        let mut b = v(Some(9000));
+        b.count_from_here(Some(&a), 5030);
+        assert_eq!(b.notice.unwrap().1, 5120, "la vue suivante ne repart pas de zéro");
+        let mut first = v(Some(5040));
+        first.count_from_here(None, 5000);
+        assert_eq!(first.notice.unwrap().1, 5040);
     }
 }
