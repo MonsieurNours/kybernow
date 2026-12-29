@@ -6,7 +6,7 @@ Une session oubliée ne garde pas l'ordinateur occupé : après 15, 30 ou 60 min
 
 ## Ce que l'on voit
 
-- **Le réglage** « Sessions inactives » (Jamais, 15, 30, 60 min), dans Admin (Système) et pour un appareil de confiance ([droits.md](droits.md), `PUT /api/computer/idle`). Il vaut tout de suite, session en cours comprise.
+- **Le réglage** « Sessions inactives » (Jamais, 15, 30, 60 min), dans Admin (Sécurité) et pour un appareil de confiance ([droits.md](droits.md), `PUT /api/computer/idle`). Il vaut tout de suite, session en cours comprise.
 - **L'avis**, au centre de l'image, deux minutes avant la fin : « Vous êtes toujours là ? », le temps qui reste, « Rester ». **N'importe quelle vraie action le lève**, sur la session comme dans sa barre : « Rester » est là pour qui cherche quoi faire.
 - **La fin** dit pourquoi : « Session fermée après 30 minutes sans activité. », avec « Revenir ». Jamais le texte d'une panne, ni celui d'un hôte qui coupe.
 

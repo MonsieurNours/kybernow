@@ -25,7 +25,7 @@ Ce document est le contrat commun d'Admin, du cœur Rust et des apps Link (refon
 
 - Sur une Station neuve, **le premier appareil accepté** par l'installateur (jeton de l'installateur) ou dans Admin. Accepté par l'icône près de l'horloge, il est seulement ajouté, et le suivant n'en profite pas : donner ce droit demande Admin ou l'installateur.
 - Le compte de l'installation est un appareil ajouté au départ.
-- Les suivants : dans Admin (« Appareils Link » › « Appareils de confiance »), ou depuis un appareil de confiance, **sur le réseau de l'ordinateur**. Celui-ci peut aussi renoncer à son propre droit. Retirer le droit d'un autre, ou ouvrir un compte partagé, se fait dans Admin.
+- Les suivants : dans Admin (« Accès »), ou depuis un appareil de confiance, **sur le réseau de l'ordinateur**. Celui-ci peut aussi renoncer à son propre droit. Retirer le droit d'un autre, ou ouvrir un compte partagé, se fait dans Admin.
 - Un appareil ajouté par une invitation ne peut pas le devenir : on l'ajoute avec un code, et il ne dépend plus de l'invitation.
 - Un appareil ajouté de nouveau (réinstallé) repart simple appareil ajouté.
 
@@ -52,7 +52,7 @@ Au premier démarrage de cette version, chaque compte existant reçoit un rôle,
 - les autres : `legacy`. Ils gardent ce qu'ils pouvaient faire, rien de plus ;
 - dans le doute (une invitation dont on ne retrouve pas le compte, et un compte sans appareil) : `added`.
 
-Admin demande alors lesquels garder de confiance : un avis sur chaque page, et la liste dans « Appareils Link », rien de coché. Ceux qu'on ne coche pas deviennent de simples appareils ajoutés.
+Admin demande alors lesquels garder de confiance : un avis sur chaque page, et la liste dans « Accès », rien de coché. Ceux qu'on ne coche pas deviennent de simples appareils ajoutés.
 
 ## Ce que l'app lit
 
@@ -161,7 +161,6 @@ Côté appareil, aucun droit en jeu : ces réglages manquent au cœur ou aux app
 | Réglage de l'appareil | Où |
 |---|---|
 | Images par seconde (comme cet écran, 60, 30) | à créer dans le cœur : aujourd'hui, la fréquence suit la définition |
-| Définition « Comme la fenêtre » | fonction 8 |
 | Agrandir l'image à la taille de l'écran | fonction 10 |
 | Netteté | fonction 10, avec l'agrandissement |
 | Sons de l'interface | lot des sons, écoutés par l'auteur avant tout branchement |

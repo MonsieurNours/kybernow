@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use crate::audio::AudioSettings;
 use crate::display::hdr::ScreenLuminance;
-use crate::display::{HdrSetting, HdrWish, Mode, Origin, PolicyChoice, Screen, Trigger, VdSettings};
+use crate::display::{Ability, HdrSetting, HdrWish, Mode, Origin, PolicyChoice, Resize, Screen, Trigger, VdSettings};
 use crate::access::PendingAccess;
 use crate::activity::{self, DeviceInfo, ModeInfo};
 use crate::i18n::{self, Msg};
@@ -40,6 +40,16 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/login/key/options", post(crate::remote_keys::login_options))
         .route("/api/login/key/add", get(crate::remote_keys::add_page).post(crate::remote_keys::add))
         .route("/api/login/key/add/options", post(crate::remote_keys::add_options))
+        // L'écran dans un navigateur, depuis le relais (docs/ouvrir-dans-le-navigateur.md).
+        .route("/api/login/ecran", get(crate::screen::return_page).post(crate::screen::begin))
+        .route("/api/login/ecran/start", get(crate::screen::start))
+        .route("/api/login/ecran/cle", post(crate::screen::finish))
+        .route("/api/ecran/session", get(crate::screen::session).delete(crate::screen::quit))
+        .route("/api/ecran/prepare", post(crate::screen::prepare))
+        .route("/api/ecran/beat", post(crate::screen::beat))
+        .route("/api/ecran/end", post(crate::screen::stop))
+        .route("/api/ecran/watch", post(crate::screen::watch_screen))
+        .route("/api/ecran/join", post(crate::screen::join))
         .route("/api/logout", post(logout))
         .route("/api/password", post(change_password))
         .route("/api/status", get(status))
@@ -139,13 +149,18 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/micro/install", post(crate::micro::install))
         // Client web (/link) : jeton Kyber pour la session de la console.
         .route("/api/web/ticket", get(web_ticket))
-        // Lien d'appairage (QR code de la page Appareils Link, session de la console).
+        // Lien d'appairage (QR code de la page Accès, session de la console).
         .route("/api/pairing", get(pairing))
         // Hors de chez vous (docs/relais.md) : adresse du relais, accès des
         // appareils, état (session d'Admin, jamais par le relais).
         .route("/api/relay", get(crate::relay::get_relay).put(crate::relay::put_relay))
         .route("/api/relay/keys", post(crate::remote_keys::create))
         .route("/api/relay/keys/{id}", axum::routing::delete(crate::remote_keys::delete))
+        .route("/api/relay/keys/{id}/confirm", post(crate::remote_keys::confirm))
+        .route("/api/relay/keys/{id}/account", put(crate::remote_keys::link))
+        .route("/api/relay/people", get(crate::accounts::people_view))
+        .route("/api/relay/screen/resume", post(crate::screen::resume))
+        .route("/api/relay/screen/block", post(crate::screen::block))
         // Compte KyberNow (docs/comptes.md) : compte rattaché, interrupteur,
         // accès entrés par un jeton et leur blocage (session d'Admin, jamais par le relais).
         .route("/api/account", get(crate::accounts::get).put(crate::accounts::put))
@@ -163,6 +178,7 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/stream/prepare", post(stream_prepare))
         .route("/api/stream/heartbeat", post(stream_heartbeat))
         .route("/api/stream/hdr", post(stream_hdr))
+        .route("/api/stream/resize", post(stream_resize))
         .route("/api/stream/foreground", get(stream_foreground))
         .route("/api/stream/preview", get(stream_preview))
         .route("/api/stream/end", post(stream_end))
@@ -445,7 +461,7 @@ async fn status(State(s): State<AppState>) -> ApiResult<Json<Value>> {
         // KyberNow Share : le partage ouvert (ou null), et s'il est possible.
         "share": share_api::status(&s),
         "share_enabled": share_api::enabled(&s),
-        // Appareils ajoutés avant les rôles, à décider (page Appareils Link).
+        // Appareils ajoutés avant les rôles, à décider (page Accès).
         "rights_review": s.rights.review(),
         // Le registre des droits, abîmé (`damaged`) ou illisible pour l'instant (`unread`).
         "rights_notice": s.rights.notice(),
@@ -608,7 +624,7 @@ async fn local_update_install(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     body: Bytes,
-) -> ApiResult<Json<Value>> {
+) -> Result<Json<Value>, Refusal> {
     local_at_the_desk(&s, peer, &headers, rights::Doubt::Allow).await?;
     update_install(State(s), body).await
 }
@@ -668,39 +684,31 @@ struct UpdateRunBody {
 
 /// 409 si un appareil est en session, sauf `{"force": true}` : la mise à
 /// jour arrête le serveur et coupe sa session.
-fn session_guard(s: &AppState, body: &Bytes) -> ApiResult<()> {
+fn session_guard(s: &AppState, body: &Bytes) -> Result<(), Refusal> {
     let body: UpdateRunBody = if body.iter().all(u8::is_ascii_whitespace) {
         UpdateRunBody::default()
     } else {
         serde_json::from_slice(body)
             .map_err(|e| ApiError::msg(StatusCode::BAD_REQUEST, Msg::new("api.unreadableBody").with("error", e.to_string())))?
     };
-    // L'appareil en session, ou les invités d'un partage.
-    match share_api::occupant(s).filter(|_| !body.force) {
-        Some(share_api::Occupant::Guests(names)) => Err(ApiError::msg(StatusCode::CONFLICT, Msg::new("update.sessionConflictShare").with("name", names))),
-        Some(share_api::Occupant::Borrower(name)) => Err(ApiError::msg(StatusCode::CONFLICT, Msg::new("update.sessionConflictLend").with("name", name))),
-        Some(share_api::Occupant::Host(name)) => {
-            let message = crate::update::session_conflict(&json!({ "name": name }), false).unwrap_or_else(|| Msg::new("update.sessionConflict"));
-            Err(ApiError::msg(StatusCode::CONFLICT, message))
+    // L'appareil en session, ou les invités d'un partage. `session` : le seul refus que `force` lève.
+    let Some(who) = share_api::occupant(s).filter(|_| !body.force) else { return Ok(()) };
+    let message = match &who {
+        share_api::Occupant::Guests(names) => Msg::new("update.sessionConflictShare").with("name", names.as_str()),
+        share_api::Occupant::Borrower(name) => Msg::new("update.sessionConflictLend").with("name", name.as_str()),
+        share_api::Occupant::Host(name) => {
+            crate::update::session_conflict(&json!({ "name": name }), false).unwrap_or_else(|| Msg::new("update.sessionConflict"))
         }
-        None => Ok(()),
-    }
-}
-
-/// 409 pendant un redémarrage de la Station : Admin va s'arrêter, et
-/// l'assistant tourne depuis le dossier qu'une mise à jour renomme.
-fn not_restarting(s: &AppState) -> ApiResult<()> {
-    if s.station.restarting() {
-        return Err(ApiError::msg(StatusCode::CONFLICT, Msg::new("station.alreadyRestarting")));
-    }
-    Ok(())
+    };
+    Err(Refusal::new(StatusCode::CONFLICT, "session", message).device(who.name()))
 }
 
 /// Télécharge, vérifie et lance l'installation de la dernière version : le
 /// même chemin pour Admin (`/api/update/install`) et pour les apps
 /// (`/api/stream/station/update`). Rend la version installée.
-async fn launch_install(s: &AppState) -> ApiResult<String> {
-    not_restarting(s)?;
+async fn launch_install(s: &AppState) -> Result<String, Refusal> {
+    // Pendant un redémarrage aussi : l'assistant tourne depuis le dossier qu'une mise à jour renomme.
+    station_busy(s, s.updater.installing())?;
     let u = s.updater.clone();
     let version = blocking(move || u.install()).await?;
     tracing::info!("mise à jour {version} lancée");
@@ -710,7 +718,7 @@ async fn launch_install(s: &AppState) -> ApiResult<String> {
 /// Télécharge et lance l'installation : la console s'arrête dans la minute
 /// et revient dans la nouvelle version. 409 pendant une session, sauf
 /// `{"force": true}`.
-async fn update_install(State(s): State<AppState>, body: Bytes) -> ApiResult<Json<Value>> {
+async fn update_install(State(s): State<AppState>, body: Bytes) -> Result<Json<Value>, Refusal> {
     session_guard(&s, &body)?;
     let version = launch_install(&s).await?;
     share_api::close_share(&s).await;
@@ -721,9 +729,9 @@ async fn update_install(State(s): State<AppState>, body: Bytes) -> ApiResult<Jso
 /// Remet la version précédente (dossiers `.prev`) : la console s'arrête dans
 /// la minute et revient dans cette version. 409 pendant une session, comme
 /// l'installation.
-async fn update_rollback(State(s): State<AppState>, body: Bytes) -> ApiResult<Json<Value>> {
+async fn update_rollback(State(s): State<AppState>, body: Bytes) -> Result<Json<Value>, Refusal> {
     session_guard(&s, &body)?;
-    not_restarting(&s)?;
+    station_busy(&s, s.updater.installing())?;
     let u = s.updater.clone();
     let version = blocking(move || u.rollback()).await?;
     share_api::close_share(&s).await;
@@ -1116,6 +1124,10 @@ struct PrepareBody {
     /// Reprise d'une session commencée par un titre : rien ne s'ouvre.
     #[serde(default)]
     title_opened: bool,
+    /// « Comme la fenêtre » (docs/ecran-fenetre.md) : cet écran changera de
+    /// taille pendant la session. La réponse dit ce qu'il sait faire (`resize`).
+    #[serde(default)]
+    follow: Option<crate::display::Follow>,
 }
 
 /// Un écran de `screens` de `prepare`, avec son HDR et ses valeurs.
@@ -1319,9 +1331,9 @@ fn station_info(s: &AppState) -> Value {
 /// Réponse à un compte refusé sur les routes de la Station, comme à un mot de
 /// passe faux à la connexion d'Admin : ralentit les essais répétés.
 #[cfg(not(test))]
-const FAILED_TRY_DELAY: Duration = Duration::from_millis(800);
+pub(crate) const FAILED_TRY_DELAY: Duration = Duration::from_millis(800);
 #[cfg(test)]
-const FAILED_TRY_DELAY: Duration = Duration::ZERO;
+pub(crate) const FAILED_TRY_DELAY: Duration = Duration::ZERO;
 
 #[derive(Deserialize, Default)]
 struct StationBody {
@@ -1662,12 +1674,51 @@ async fn stream_prepare(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     via: Option<axum::Extension<crate::relay::Via>>,
-    Json(mut body): Json<PrepareBody>,
+    Json(body): Json<PrepareBody>,
 ) -> ApiResult<Json<Value>> {
     let user = stream_user(&s, &headers)?;
+    prepare_for(s, peer, headers, via, user, None, body).await
+}
+
+/// `prepare` d'une session d'écran ([`crate::screen`]) : l'appareil est celui de la session, pas celui que
+/// la page annonce ; rien ne s'ouvre au début. `agreed` : l'occupant que la personne accepte de couper.
+pub(crate) async fn prepare_screen(
+    s: &AppState,
+    peer: SocketAddr,
+    headers: HeaderMap,
+    via: Option<axum::Extension<crate::relay::Via>>,
+    me: &crate::screen::Me,
+    agreed: Option<&str>,
+    body: Value,
+) -> Result<Value, Response> {
+    let mut body: PrepareBody = serde_json::from_value(body)
+        .map_err(|e| ApiError::msg(StatusCode::BAD_REQUEST, Msg::new("api.unreadableBody").with("error", e.to_string())).into_response())?;
+    body.device = Some(me.device());
+    (body.title, body.title_opened) = (None, true);
+    let refused = std::sync::Mutex::new(None);
+    // Vérifié au dernier moment, juste avant de prendre la main.
+    let gate = || crate::screen::may_take(s, me, agreed).map_err(|r| *refused.lock().unwrap() = Some(r)).is_ok();
+    let answer = prepare_for(s.clone(), peer, headers, via, me.kyber_user.clone(), Some(&gate), body).await;
+    match (refused.into_inner().unwrap(), answer) {
+        (Some(r), _) => Err(r),
+        (None, Ok(Json(v))) => Ok(v),
+        (None, Err(e)) => Err(e.into_response()),
+    }
+}
+
+/// `gate` : une session d'écran, et la dernière vérification avant de prendre la main.
+async fn prepare_for(
+    s: AppState,
+    peer: SocketAddr,
+    headers: HeaderMap,
+    via: Option<axum::Extension<crate::relay::Via>>,
+    user: String,
+    gate: Option<&(dyn Fn() -> bool + Send + Sync)>,
+    mut body: PrepareBody,
+) -> ApiResult<Json<Value>> {
     // L'appareil tel qu'Admin le range, pas tel qu'il s'annonce.
     let claimed = body.device.as_ref().map(|d| d.id.clone());
-    if let Some(d) = body.device.as_mut().filter(|d| !d.id.trim().is_empty()) {
+    if let Some(d) = body.device.as_mut().filter(|d| gate.is_none() && !d.id.trim().is_empty()) {
         d.id = rights::device_key(&s, &user, &d.id);
     }
     // Pendant un prêt, pas de session d'un autre appareil (docs/pret.md).
@@ -1723,6 +1774,9 @@ async fn stream_prepare(
         crate::titles::api::wanted(&s, &headers, relay_session.as_ref().map(|r| &r.0), id).map(|(title, who)| Wanted::new(title, launch.as_ref(), who))
     });
     let launch = if title.is_some() || body.title_opened { None } else { launch };
+    if gate.is_some_and(|may| !may()) {
+        return Err(ApiError::msg(StatusCode::CONFLICT, Msg::new("screen.end")));
+    }
     if let activity::Claim::Waiting { previous } = s.activity.claim(&device_id, &user, &device_name) {
         tracing::info!("{device_name} prend la main : on attend que {previous} se déconnecte");
         // Si l'arrivant veut la même app que le partant, elle reste ouverte.
@@ -1784,6 +1838,8 @@ async fn stream_prepare(
         return Ok(Json(answer));
     }
     let d = s.display.clone();
+    let follow = body.follow.filter(|_| screens.is_none());
+    d.set_follow(follow);
     let (u, id, policy) = (user.clone(), device_id.clone(), body.mode_policy);
     // Le HDR des écrans est en place avant la réponse (et avant les captures WGC).
     let (applied, screens, hdr) = match screens {
@@ -1843,9 +1899,17 @@ async fn stream_prepare(
     share_api::refresh_host_display(&s, &device_id).await;
     // L'app de l'appareil s'ouvre sur l'écran virtuel, en fond (elle attend
     // le déverrouillage de Windows s'il le faut).
+    // Ce que l'écran sait faire de la fenêtre de l'app (docs/ecran-fenetre.md).
+    let (resize, sizes) = match s.display.ability(&device_id) {
+        Ability::Live => ("live", Vec::new()),
+        Ability::OnRequest(sizes) => ("on_request", sizes),
+        Ability::None => ("none", Vec::new()),
+    };
     let title = start(&s, device_id, device_name, title, launch, body.profile.clone());
     relay_ready(&s);
     let mut answer = json!({
+        "resize": resize,
+        "sizes": sizes,
         "virtual_display": true, "applied": applied, "audio": audio, "kyber_port": port, "kyber_host": kyber_host, "heartbeat_seconds": 5,
         "kyber_fingerprint": crate::kyber_proxy::kyber_fingerprint(&s),
         "launch": launch_name,
@@ -1925,6 +1989,47 @@ async fn stream_hdr(State(s): State<AppState>, headers: HeaderMap, Json(mut body
     Ok(Json(json!({ "hdr": hdr })))
 }
 
+#[derive(Deserialize)]
+struct ResizeBody {
+    device_id: String,
+    #[serde(flatten)]
+    mode: Mode,
+    /// La personne accepte que l'écran change sous un jeu.
+    #[serde(default)]
+    game: bool,
+}
+
+/// « Comme la fenêtre » (docs/ecran-fenetre.md) : l'écran virtuel de
+/// l'appareil en session prend la taille de sa fenêtre, sans être refait.
+/// Pour cet appareil seulement (`409` sinon : invité, ami, autre appareil).
+/// `state` : `changed`, `game` (un jeu est ouvert, rien n'a changé),
+/// `rebuild` (cet écran ne change pas en direct), `failed` (revenu au mode
+/// d'avant) ; `applied` : le mode de l'écran ensuite. `429` : moins d'une
+/// demi-seconde après le changement précédent, rien n'a changé.
+async fn stream_resize(State(s): State<AppState>, headers: HeaderMap, Json(mut body): Json<ResizeBody>) -> ApiResult<Json<Value>> {
+    let user = stream_user(&s, &headers)?;
+    body.device_id = rights::device_key(&s, &user, &body.device_id);
+    let refused = || ApiError::msg(StatusCode::CONFLICT, Msg::new("api.resizeNotInSession"));
+    if !s.activity.live().is_some_and(|l| l.device_id == body.device_id && l.user == user && !l.end_requested) {
+        return Err(refused());
+    }
+    if !body.game && s.foreground.state()["game"] == json!(true) {
+        return Ok(Json(json!({ "state": "game" })));
+    }
+    let (d, id, mode) = (s.display.clone(), body.device_id.clone(), body.mode);
+    let done = blocking(move || d.resize(&id, mode)).await?.ok_or_else(refused)?;
+    Ok(Json(match done {
+        Resize::Changed(mode) => {
+            // Les invités regardent cet écran : son partage suit.
+            share_api::refresh_host_display(&s, &body.device_id).await;
+            json!({ "state": "changed", "applied": mode })
+        }
+        Resize::Rebuild => json!({ "state": "rebuild" }),
+        Resize::TooSoon => return Err(ApiError::msg(StatusCode::TOO_MANY_REQUESTS, Msg::new("api.resizeTooSoon"))),
+        Resize::Failed(mode, error) => json!({ "state": "failed", "applied": mode, "error": error }),
+    }))
+}
+
 /// Temps laissé à l'appareil en session pour rendre la main (signal de vie
 /// toutes les 5 s, puis sa déconnexion), avant de reprendre l'écran de force.
 const TAKEOVER_WAIT: Duration = Duration::from_secs(7);
@@ -1991,31 +2096,50 @@ async fn stream_heartbeat(
 ) -> ApiResult<Json<Value>> {
     let user = stream_user(&s, &headers)?;
     // Corps facultatif : les apps d'avant 0.2.1 n'en envoient pas.
-    let mut body: HeartbeatBody = serde_json::from_slice(&body).unwrap_or_default();
-    body.device_id = body.device_id.map(|id| rights::device_key(&s, &user, &id));
+    let mut said: HeartbeatBody = serde_json::from_slice(&body).unwrap_or_default();
+    said.device_id = said.device_id.map(|id| rights::device_key(&s, &user, &id));
+    let mut answer = heartbeat_for(&s, &user, said, via.map(|v| v.0));
+    // Le prêt (code, demandes, prêt en cours), absent quand il n'y a rien à
+    // dire, ou pour un appareil qui ne fait pas l'hôte du prêt.
+    if let Some(lend) = lend_api::for_host(&s).filter(|_| rights::caller(&s, &headers).is_ok_and(|c| c.may.lend)) {
+        answer["lend"] = lend;
+    }
+    // Un compte KyberNow : un jeton de Kyber neuf à chaque signe de vie (Kyber
+    // le relit quand il se reconnecte, après l'échéance de celui de `prepare`).
+    account_kyber_token(&s, &headers, &user, &mut answer);
+    Ok(Json(answer))
+}
+
+/// Le signe de vie d'une session d'écran ([`crate::screen`]), pour son appareil à elle.
+pub(crate) fn beat_stream(s: &AppState, user: &str, device: Option<String>, via: Option<crate::relay::Via>, body: &[u8]) -> Value {
+    let said: HeartbeatBody = serde_json::from_slice(body).unwrap_or_default();
+    heartbeat_for(s, user, HeartbeatBody { device_id: device, ..said }, via)
+}
+
+fn heartbeat_for(s: &AppState, user: &str, body: HeartbeatBody, via: Option<crate::relay::Via>) -> Value {
     let device = body.device_id.as_deref();
     // Par le relais : l'appareil en session reste autorisé à joindre Kyber.
-    if let Some(axum::Extension(via)) = &via {
-        let id = device.map(str::to_owned).unwrap_or_else(|| activity::identity(None, &user).0);
+    if let Some(via) = &via {
+        let id = device.map(str::to_owned).unwrap_or_else(|| activity::identity(None, user).0);
         if s.activity.live().is_some_and(|l| l.device_id == id && l.user == user) {
             s.relay.grant_device(via, &id);
         }
     }
     s.audio.heartbeat();
     s.foreground.touch();
-    let end = s.activity.heartbeat(&user, device, body.latency_ms, body.profile);
+    let end = s.activity.heartbeat(user, device, body.latency_ms, body.profile);
     // Sessions inactives : seulement pour la session en cours, et jamais par-dessus
     // une fin déjà demandée (Admin, un autre appareil prend la main).
-    let who = s.activity.live().filter(|l| activity::Activity::is_live(l, &user, device)).map(|l| format!("host:{}:{}", l.started_at, l.device_id));
+    let who = s.activity.live().filter(|l| activity::Activity::is_live(l, user, device)).map(|l| format!("host:{}:{}", l.started_at, l.device_id));
     let idle = match &who {
         Some(who) if end => s.idle.ended(who),
-        Some(who) => crate::idle::beat(&s, who, body.idle, crate::idle::host_hold(&s)),
+        Some(who) => crate::idle::beat(s, who, body.idle, crate::idle::host_hold(s)),
         None => crate::idle::Say::Nothing,
     };
     if let crate::idle::Say::Ended { minutes } = idle
         && !end
     {
-        s.activity.end_idle(&user, device, minutes);
+        s.activity.end_idle(user, device, minutes);
     }
     let end = end || idle.ended();
     let active = s.display.heartbeat(device, body.mode_policy);
@@ -2028,13 +2152,8 @@ async fn stream_heartbeat(
         "mode_policy": if active { s.display.policy() } else { None },
     });
     // Le partage de cet appareil (KyberNow Share), absent sans partage.
-    if let Some(share) = share_api::for_host(&s, device) {
+    if let Some(share) = share_api::for_host(s, device) {
         answer["share"] = share;
-    }
-    // Le prêt (code, demandes, prêt en cours), absent quand il n'y a rien à
-    // dire, ou pour un appareil qui ne fait pas l'hôte du prêt.
-    if let Some(lend) = lend_api::for_host(&s).filter(|_| rights::caller(&s, &headers).is_ok_and(|c| c.may.lend)) {
-        answer["lend"] = lend;
     }
     if let Some(idle) = idle.to_json() {
         answer["idle"] = idle;
@@ -2044,11 +2163,8 @@ async fn stream_heartbeat(
         answer["title"] = title;
     }
     // L'enregistrement (docs/enregistrement.md) : toujours là, pour le bouton.
-    answer["recording"] = crate::recording::for_session(&s);
-    // Un compte KyberNow : un jeton de Kyber neuf à chaque signe de vie (Kyber
-    // le relit quand il se reconnecte, après l'échéance de celui de `prepare`).
-    account_kyber_token(&s, &headers, &user, &mut answer);
-    Ok(Json(answer))
+    answer["recording"] = crate::recording::for_session(s);
+    answer
 }
 
 /// App au premier plan sur l'ordinateur : plein écran, jeu (l'app du Mac
@@ -2108,29 +2224,34 @@ struct EndBody {
 
 async fn stream_end(State(s): State<AppState>, headers: HeaderMap, body: Bytes) -> ApiResult<Json<Value>> {
     let user = stream_user(&s, &headers)?;
-    let mut body: EndBody = serde_json::from_slice(&body).unwrap_or_default();
-    body.device_id = body.device_id.map(|id| rights::device_key(&s, &user, &id));
-    let owned = s.activity.end(&user, body.device_id.as_deref(), body.latency_ms);
+    let body: EndBody = serde_json::from_slice(&body).unwrap_or_default();
+    let device = body.device_id.map(|id| rights::device_key(&s, &user, &id));
+    end_stream(&s, &user, device, body.latency_ms).await.map(Json)
+}
+
+/// Finit la session de cet appareil : son partage, son écran, son son.
+pub(crate) async fn end_stream(s: &AppState, user: &str, device_id: Option<String>, latency_ms: Option<f64>) -> ApiResult<Value> {
+    let owned = s.activity.end(user, device_id.as_deref(), latency_ms);
     // Un appareil qui a été remplacé par un autre se déconnecte à son tour :
     // il ne doit pas emporter l'écran et le son de celui qui a pris la main.
     if !owned {
         if let Some(live) = s.activity.live() {
-            let display_is_mine = body.device_id.as_deref().is_some_and(|d| s.display.owned_by(d));
+            let display_is_mine = device_id.as_deref().is_some_and(|d| s.display.owned_by(d));
             if !display_is_mine {
                 tracing::info!("fin de session d'un appareil remplacé : l'écran reste à {}", live.name);
-                return Ok(Json(json!({ "ok": true, "display_restored": true, "audio_restored": true, "kept_for": live.name })));
+                return Ok(json!({ "ok": true, "display_restored": true, "audio_restored": true, "kept_for": live.name }));
             }
         }
     }
     s.foreground.stop();
-    let (ended_id, _) = activity::identity(None, &user);
-    let ended_id = body.device_id.clone().unwrap_or(ended_id);
+    let (ended_id, _) = activity::identity(None, user);
+    let ended_id = device_id.unwrap_or(ended_id);
     // Par le relais, il ne joint plus Kyber.
     s.relay.revoke_device(&ended_id);
     // Fermer la session de l'hôte arrête son partage : ses invités sont
     // coupés avant que son écran virtuel ne disparaisse.
     if s.share.hosted_by(&ended_id) {
-        share_api::close_share(&s).await;
+        share_api::close_share(s).await;
     }
     let (d, a, l) = (s.display.clone(), s.audio.clone(), s.launcher.clone());
     let report = blocking(move || {
@@ -2151,7 +2272,7 @@ async fn stream_end(State(s): State<AppState>, headers: HeaderMap, body: Bytes) 
         }))
     })
     .await?;
-    Ok(Json(report))
+    Ok(report)
 }
 
 async fn devices(State(s): State<AppState>) -> Json<Value> {
@@ -3239,8 +3360,16 @@ mod tests {
         assert_eq!((again.status, again.code), (StatusCode::CONFLICT, "restarting"));
         let update = stream_station_update(State(c.s.clone()), peer(), basic("mac", "mot-de-passe-mac"), Bytes::new()).await.err().unwrap();
         assert_eq!((update.status, update.code), (StatusCode::CONFLICT, "restarting"));
-        let install = update_install(State(c.s.clone()), Bytes::new()).await.err().unwrap();
-        assert_eq!(install.0, StatusCode::CONFLICT);
+        // Admin aussi, avec la raison : seul `session` se lève avec `force`.
+        for body in ["", r#"{"force": true}"#] {
+            for refused in [
+                update_install(State(c.s.clone()), Bytes::from(body)).await.err().unwrap(),
+                update_rollback(State(c.s.clone()), Bytes::from(body)).await.err().unwrap(),
+            ] {
+                let expected = if body.is_empty() { "session" } else { "restarting" };
+                assert_eq!((refused.status, refused.code), (StatusCode::CONFLICT, expected), "{body}");
+            }
+        }
     }
 
     #[tokio::test]
@@ -3341,8 +3470,8 @@ mod tests {
         assert_eq!((refused.status, refused.code, refused.device.as_deref()), (StatusCode::CONFLICT, "session", Some("Léa et Max")));
         assert_eq!(refused.error, "Un partage est en cours avec Léa et Max : le redémarrage l'arrêtera");
         let install = update_install(State(c.s.clone()), Bytes::new()).await.err().unwrap();
-        assert_eq!(install.0, StatusCode::CONFLICT);
-        assert!(install.1.contains("Léa et Max"), "{}", install.1);
+        assert_eq!((install.status, install.code), (StatusCode::CONFLICT, "session"));
+        assert!(install.error.contains("Léa et Max"), "{}", install.error);
         // Les comptes en attente attendent aussi.
         assert!(!apply_accounts(&c.s, "apple-tv", "Apple TV", true).await);
         assert_eq!(c.restarts.load(Ordering::SeqCst), 0);

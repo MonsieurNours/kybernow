@@ -18,8 +18,10 @@ fn main() {
     println!("cargo:rerun-if-changed=src/glibc_compat.c");
     println!("cargo:rerun-if-env-changed=PKG_CONFIG_LIBDIR");
     println!("cargo:rerun-if-env-changed=WEBOS_SYSROOT");
+    println!("cargo:rerun-if-env-changed=KYBERNOW_CHECK_ONLY");
     let store = env::var("CARGO_FEATURE_STORE").is_ok();
-    if env::var("CARGO_FEATURE_DEVICE").is_err() {
+    // `KYBERNOW_CHECK_ONLY=1 cargo check` : le Rust de l'app entière vérifié sans la chaîne de webOS ; rien ne se lie.
+    if env::var("CARGO_FEATURE_DEVICE").is_err() || env::var("KYBERNOW_CHECK_ONLY").is_ok_and(|v| v == "1") {
         return;
     }
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());

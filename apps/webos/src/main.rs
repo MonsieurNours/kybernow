@@ -27,6 +27,12 @@ mod welcome;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    // Les écrans de la 0.90 demandés par le banc (tests/maquettes/vitrine/CONTRAT.md).
+    #[cfg(feature = "vitrine")]
+    if let Ok(list) = std::env::var("KYBERNOW_VITRINE_LISTE") {
+        println!("{} écrans", kybernow_ui::vitrine::run(std::path::Path::new(&list)));
+        return;
+    }
     #[cfg(not(feature = "device"))]
     if let Some(i) = args.iter().position(|a| a == "--preview") {
         let dir = args.get(i + 1).cloned().unwrap_or_else(|| "preview".into());

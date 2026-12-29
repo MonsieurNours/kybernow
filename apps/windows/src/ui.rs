@@ -1540,7 +1540,9 @@ fn follow_loop(app: AppHandle) {
         }
         for id in following {
             let Some(c) = state.with_store(|s| s.get(&id).cloned()) else { continue };
-            let (online, info) = state.live.locked().get(&id).map(|l| (l.online, l.info.clone())).unwrap_or_default();
+            let (online, away, info) = state.live.locked().get(&id).map(|l| (l.online, l.away, l.info.clone())).unwrap_or_default();
+            // Hors de chez soi, le relevé ne donne que la présence : la version et l'état se lisent par le relais.
+            let info = if away { read_info(&app, &id) } else { info };
             let seen = info.as_ref().and_then(|i| i.station.as_ref()).map(|s| follow::Seen {
                 version: &s.version,
                 restarting: s.restarting,

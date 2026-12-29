@@ -11,7 +11,7 @@
   {hôte} »), toujours sans le mot de passe d'Admin.
 -->
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { backend, type Session as ConsoleSession } from './backend'
   import { loadPrefs, savePrefs, type Prefs } from './prefs'
   import { setRelay } from './plan'
@@ -22,8 +22,12 @@
   import Gate from './Gate.svelte'
   import Home from './Home.svelte'
   import Join from './Join.svelte'
-  import Session from './Session.svelte'
-  import { setPlatform, t } from '../lib/i18n/index.svelte'
+  import Room from './Room.svelte'
+  import SessionOverlay from './SessionOverlay.svelte'
+  import { forget, live, room } from './dive.svelte'
+  import { loadTexts } from './text'
+  import { Button } from '$cristal'
+  import { i18n, setPlatform, t } from '../lib/i18n/index.svelte'
 
   let session = $state<ConsoleSession | null>(null)
   let prefs = $state<Prefs>(loadPrefs())
@@ -53,6 +57,10 @@
   let joinError = $state('')
 
   $effect(() => savePrefs($state.snapshot(prefs)))
+  $effect(() => {
+    const lang = i18n.lang
+    untrack(() => void loadTexts(lang))
+  })
 
   async function load() {
     try {
@@ -71,6 +79,22 @@
   }
 
   onMount(load)
+
+  /** La session et sa barre : lues à part dès que l'entrée est à l'écran, pour que la page s'ouvre plus vite et que
+   * « Se connecter » n'attende rien. */
+  let page: Promise<typeof import('./Session.svelte')> | null = null
+  const readSession = () =>
+    (page ??= import('./Session.svelte').catch((e) => {
+      page = null
+      throw e
+    }))
+  onMount(() => void setTimeout(() => readSession().catch(() => {}), 400))
+  /** Ses fichiers ne sont plus là : la Station a été mise à jour sous cette page. Elle se recharge, une fois. */
+  function stale() {
+    if (sessionStorage.getItem('kybernow.link.stale')) return void (loadError = true)
+    sessionStorage.setItem('kybernow.link.stale', '1')
+    location.reload()
+  }
 
   /**
    * Fin d'une session d'emprunt : retour à « Rejoindre » ou à la carte, avec le refus s'il y en a un.
@@ -99,6 +123,18 @@
     borrowing = start
   }
 
+  const s = $derived(live())
+  // La dernière image du bureau n'est que pour qui a le mot de passe : déconnecté, ou un invité et un ami partis, elle
+  // s'efface. Le temps, pour eux, que l'image rentre dans le bloc.
+  const mine = $derived(!!session?.authenticated && !session.relay)
+  let wasGuest = false
+  $effect(() => {
+    if (s) return void (wasGuest = !!(guest || borrowing))
+    if (mine && !wasGuest) return
+    const timer = setTimeout(forget, wasGuest ? 1100 : 0)
+    return () => clearTimeout(timer)
+  })
+
   function endGuest() {
     guest = null
     joining = true
@@ -108,70 +144,65 @@
   }
 </script>
 
-{#if loadError}
-  <div class="center"><p class="muted">{t('web.app.noConsole')}</p></div>
-{:else if guest}
-  <Session hostname={guest.join.computer} bind:prefs {guest} onEnd={endGuest} />
-{:else if borrowing}
-  <Session hostname={session && !session.relay ? (session.hostname ?? '') : ''} bind:prefs borrow={borrowing} onEnd={() => endBorrow(null, false)} onLendEnd={endBorrow} />
-{:else if borrowLogin !== null}
-  <Borrow login={lastAccount?.login ?? borrowLogin} password={lastAccount?.password ?? ''} hostname={session && !session.relay ? (session.hostname ?? null) : null} error={borrowError} onBorrow={(start) => startBorrow(start, 'card')} />
-{:else if joining || session?.relay}
-  <!-- Le nom de l'ordinateur une fois la Station répondue ; jamais par le relais (connu après l'accord). -->
-  <Join
-    hostname={session && !session.relay ? (session.hostname ?? t('web.app.thisComputer')) : null}
-    {code}
-    error={joinError}
-    onLend={(start) => startBorrow(start, 'join')}
-    onJoined={(start) => {
-      guest = start
-      document.title = `${t('share.guest.on', { name: start.join.computer })} · KyberNow Link`
-    }}
-    onCancel={linkCode === null && !session?.relay
-      ? () => {
-          joining = false
-          code = ''
-        }
-      : undefined}
-  />
-{:else if !session}
-  <div class="center" aria-busy="true"></div>
-{:else if !session.configured}
-  <div class="center">
-    <p>{t('web.app.noPassword')}</p>
-    <a class="primary" href="/">{t('web.app.openConsole')}</a>
-  </div>
-{:else if !session.authenticated}
-  <Gate hostname={session.hostname ?? null} {notice} onDone={load} onJoin={() => (joining = true)} />
-{:else if inSession}
-  <Session
-    hostname={session.hostname ?? t('web.app.thisComputer')}
-    bind:prefs
-    onEnd={() => {
-      inSession = false
-      // La connexion à la console a pu expirer pendant la session : on
-      // redemande alors le mot de passe (une console injoignable n'y change rien).
-      backend
-        .session()
-        .then((s) => {
-          if (!s.authenticated) session = s
-        })
-        .catch(() => {})
-    }}
-  />
-{:else}
-  <Home hostname={session.hostname ?? t('web.app.thisComputer')} bind:prefs {notice} onConnect={() => (inSession = true)} onSignedOut={load} onJoin={() => (joining = true)} />
+{#if guest || borrowing || (inSession && session?.authenticated)}
+  {#await readSession() then { default: Session }}
+    {#if guest}
+      <Session hostname={guest.join.computer} bind:prefs {guest} onEnd={endGuest} />
+    {:else if borrowing}
+      <Session hostname={session && !session.relay ? (session.hostname ?? '') : ''} bind:prefs borrow={borrowing} onEnd={() => endBorrow(null, false)} onLendEnd={endBorrow} />
+    {:else if inSession && session?.authenticated}
+      <Session
+        hostname={session.hostname ?? t('web.app.thisComputer')}
+        bind:prefs
+        onEnd={() => {
+          inSession = false
+          // La connexion à la console a pu expirer pendant la session : on
+          // redemande alors le mot de passe (une console injoignable n'y change rien).
+          backend
+            .session()
+            .then((s) => {
+              if (!s.authenticated) session = s
+            })
+            .catch(() => {})
+        }}
+      />
+    {/if}
+  {:catch}
+    {stale()}
+  {/await}
 {/if}
 
-<style>
-  .center {
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 18px;
-    padding: 24px;
-    text-align: center;
-  }
-</style>
+<!-- La pièce reste d'une page à l'autre ; elle couvre la session jusqu'à sa première image. -->
+<Room>
+  {#if s}
+    {#if room.scene !== 'session'}<SessionOverlay {s} />{/if}
+  {:else if loadError}
+    <main class="col"><p role="alert">{t('web.app.noConsole')}</p><div class="acts"><Button size="large" onclick={() => location.reload()}>{t('web.home.retry')}</Button></div></main>
+  {:else if borrowLogin !== null}
+    <Borrow login={lastAccount?.login ?? borrowLogin} password={lastAccount?.password ?? ''} hostname={session && !session.relay ? (session.hostname ?? null) : null} error={borrowError} onBorrow={(start) => startBorrow(start, 'card')} />
+  {:else if joining || session?.relay}
+    <!-- Le nom de l'ordinateur une fois la Station répondue ; jamais par le relais (connu après l'accord). -->
+    <Join
+      hostname={session && !session.relay ? (session.hostname ?? t('web.app.thisComputer')) : null}
+      {code}
+      error={joinError}
+      onLend={(start) => startBorrow(start, 'join')}
+      onJoined={(start) => {
+        guest = start
+        document.title = `${t('share.guest.on', { name: start.join.computer })} · KyberNow Link`
+      }}
+      onCancel={linkCode === null && !session?.relay
+        ? () => {
+            joining = false
+            code = ''
+          }
+        : undefined}
+    />
+  {:else if session && !session.configured}
+    <main class="col"><h1 class="ask">{t('web.app.noPassword')}</h1><div class="acts"><Button kind="primary" size="large" href="/">{t('web.app.openConsole')}</Button></div></main>
+  {:else if session && !session.authenticated}
+    <Gate hostname={session.hostname ?? null} {notice} onDone={load} onJoin={() => (joining = true)} />
+  {:else if session}
+    <Home hostname={session.hostname ?? t('web.app.thisComputer')} bind:prefs {notice} onConnect={() => (inSession = true)} onSignedOut={load} onJoin={() => (joining = true)} />
+  {/if}
+</Room>

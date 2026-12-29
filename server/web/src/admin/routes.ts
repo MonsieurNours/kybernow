@@ -16,7 +16,7 @@ export const LEGACY: Record<string, string | [path: string, section: string]> = 
   'image-son': 'depannage/image',
   'image-son/ecran': ['depannage/image', 'ecran'],
   'image-son/son': ['depannage/image', 'son'],
-  'image-son/micro': ['depannage/image', 'micro'],
+  'image-son/micro': ['depannage/avance', 'micro'],
   'image-son/commandes': ['depannage/image', 'commandes'],
   display: ['depannage/image', 'ecran'],
   audio: ['depannage/image', 'son'],
@@ -27,8 +27,10 @@ export const LEGACY: Record<string, string | [path: string, section: string]> = 
   'appareils/appareils': 'acces',
   'appareils/invitations': 'acces',
   'appareils/partage': 'partage',
-  'appareils/hors-de-chez-vous': 'reseau',
-  'hors-de-chez-vous': 'reseau',
+  'appareils/hors-de-chez-vous': ['reseau', 'relais'],
+  'hors-de-chez-vous': ['reseau', 'relais'],
+  // Pas une ancienne adresse : « Régler le réseau », depuis l'accueil.
+  'reseau/relais': ['reseau', 'relais'],
   compte: 'acces/compte',
   pret: 'acces/pret',
   utilisateurs: 'acces/utilisateurs',
@@ -53,7 +55,7 @@ export function resolve(hash: string): { path: string; section: string } {
   return typeof to === 'string' ? { path: to, section: '' } : { path: to[0], section: to[1] }
 }
 
-export type Page = 'home' | 'events' | 'share' | 'access' | 'add' | 'account' | 'users' | 'lend' | 'network' | 'security' | 'password' | 'help' | 'image' | 'videos' | 'station' | 'log' | 'advanced'
+export type Page = 'home' | 'events' | 'share' | 'access' | 'add' | 'account' | 'users' | 'lend' | 'lendNow' | 'network' | 'security' | 'keys' | 'password' | 'help' | 'image' | 'videos' | 'station' | 'log' | 'advanced'
 /** Les adresses des pages ; celles qui ont une suite (`acces/ajouter/code`) commencent par la leur. */
 const PAGES: [path: string, page: Page, more?: true][] = [
   ['', 'home'],
@@ -63,9 +65,11 @@ const PAGES: [path: string, page: Page, more?: true][] = [
   ['acces/ajouter', 'add', true],
   ['acces/compte', 'account'],
   ['acces/utilisateurs', 'users', true],
+  ['acces/pret/maintenant', 'lendNow'],
   ['acces/pret', 'lend', true],
   ['reseau', 'network'],
   ['securite', 'security'],
+  ['securite/cles', 'keys'],
   ['securite/mot-de-passe', 'password'],
   ['depannage', 'help'],
   ['depannage/image', 'image'],

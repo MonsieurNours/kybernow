@@ -5,8 +5,8 @@ import { setAppearance } from '$cristal'
 import { setLangChoice } from '../lib/i18n/index.svelte'
 
 type Json = Record<string, any>
-type Scene = { path?: string; api?: (d: Json) => Json; then?: (tools: Tools) => void | Promise<void>; focus?: boolean }
-type Tools = { click: (text: string | RegExp, scope?: string) => Promise<void>; type: (label: string, value: string) => Promise<void>; settle: () => Promise<void> }
+type Scene = { path?: string; api?: (d: Json) => Json; then?: (tools: Tools) => unknown; focus?: boolean }
+type Tools = { click: (text: string | RegExp, scope?: string) => Promise<void>; type: (label: string, value: string) => Promise<void>; settle: () => Promise<void>; tel: boolean; low: boolean }
 
 export async function prepare(q: URLSearchParams): Promise<() => Promise<void>> {
   const lang = q.get('langue') === 'en' ? 'en' : 'fr'
@@ -21,7 +21,7 @@ export async function prepare(q: URLSearchParams): Promise<() => Promise<void>> 
     static now = () => NOW + Real.now() - from
   } as DateConstructor
   Object.defineProperty(navigator, 'languages', { value: [lang === 'fr' ? 'fr-FR' : 'en-GB'] })
-  setLangChoice(lang)
+  await setLangChoice(lang)
   setAppearance(q.get('theme') === 'clair' ? 'light' : 'dark')
   const all = await (await fetch('/_vitrine/donnees.json')).json()
   const id = q.get('vitrine') ?? ''
@@ -45,6 +45,8 @@ export async function prepare(q: URLSearchParams): Promise<() => Promise<void>> 
   location.hash = `/${scene?.path ?? ''}`
   const settle = () => new Promise<void>((r) => setTimeout(r, 40))
   const tools: Tools = {
+    tel: id.startsWith('admin2.tel.'),
+    low: id.endsWith('.bas'),
     settle,
     async click(text, scope = 'body') {
       const el = [...document.querySelectorAll<HTMLElement>(`${scope} :is(button, a, summary, [role=switch], label)`)].find((b) => (typeof text === 'string' ? b.textContent!.trim() === text || b.getAttribute('aria-label') === text : text.test(b.textContent! + (b.getAttribute('aria-label') ?? ''))))
@@ -68,7 +70,7 @@ export async function prepare(q: URLSearchParams): Promise<() => Promise<void>> 
     await settle()
     await Promise.all([...document.images].map((i) => i.decode().catch(() => {})))
     if (!scene?.focus) (document.activeElement as HTMLElement | null)?.blur()
-    if (id.endsWith('.bas')) scrollTo(0, document.documentElement.scrollHeight)
+    if (id.endsWith('.bas') && document.documentElement.scrollHeight > innerHeight + 7) scrollTo(0, document.documentElement.scrollHeight)
     if (scene) document.documentElement.dataset.vitrine = 'prete'
   }
 }

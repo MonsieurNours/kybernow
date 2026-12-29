@@ -40,7 +40,8 @@ Tout est dans `brand/v3` ; `python3 brand/v3/tools/plongee.py` refait les textur
 | Mac, iPhone, iPad, Apple TV 4K | 960 | WebP (ImageIO) | 26 Mo |
 | Windows, Admin, client web, site | 960 | WebP | 26 Mo |
 | Android, téléphone et tablette | 960 | WebP | 26 Mo |
-| Android TV, téléviseurs LG | 480 | WebP ; PNG sur LG (l'app ne lit que le PNG) | 6,5 Mo |
+| Android TV | 960 ; 480 quand l'appareil a peu de mémoire (`liveBlock`) | WebP | 26 Mo, ou 6,5 |
+| Téléviseurs LG | 480 | PNG (l'app ne lit que lui) | 6,5 Mo |
 | Linux, Steam Deck | 960 | PNG | 26 Mo |
 | Raspberry Pi | 480 | PNG | 6,5 Mo |
 
@@ -288,7 +289,7 @@ const vue = new BlockView(element, { place: { x: 232, y: 250, side: 318 }, dark:
 vue.picture(image); vue.block.setStage(zone); vue.block.open();
 ```
 
-`url` reçoit « textures/g-cle », « images/g-nuit », « stele/d-rubis-nuit » : à relier aux fichiers par l'outil de construction. `element` doit être positionné ; le canvas en est le premier enfant, la vidéo va donc **avant** `element`. Sans WebGL 2, le repli fixe se met en place seul. `vue.onphase` suit les phases. Windows : la session est une autre fenêtre ; la montrer à la phase « dedans », avec sa première image, au même endroit.
+`url` reçoit « textures/g-cle », « images/g-nuit », « stele/d-rubis-nuit » : à relier aux fichiers par l'outil de construction. `element` doit être positionné ; le canvas en est le premier enfant, la vidéo va donc **avant** `element`. Sans WebGL 2, le repli fixe se met en place seul. `vue.onphase` suit les phases. `pictures: true` dès la création : le bloc en images, dont les textures du bloc vivant ne se lisent jamais. Client web : pendant l'ouverture, la page est percée de la bande que découvrent les moitiés (`server/web/src/link/hole.ts`), et la vidéo s'y voit déjà. Windows : la session est une autre fenêtre ; la montrer à la phase « dedans », avec sa première image, au même endroit.
 
 ### Linux, Raspberry Pi, LG
 
