@@ -65,12 +65,13 @@ struct TVHome: View {
             .modifier(TVHomeExit(state: state) { focus = main(hero) })
             .defaultFocus($focus, main(hero))
             .modifier(TVHomeQuestions(app: app, store: app.store, accounts: accounts, welcome: welcome))
-            .modifier(TVFocusWatch(focus: tv, key: place) { id, on in focused(id, on, hero: hero, place: place) })
+            .modifier(TVFocusWatch(focus: tv) { id, on in focused(id, on, hero: hero, place: place) })
             .onChange(of: board.current?.id) { _, _ in
                 state.kept = nil
                 state.shift = 0
                 focus = main(hero)
             }
+            .onChange(of: withTitles) { _, _ in settle(place, facing: false, moving: true) }
             // Une action qui disparaît (« Ne plus attendre ») rend le focus au bouton principal.
             .onChange(of: hero.actions.map(\.id)) { _, _ in if focus == nil { focus = main(hero) } }
             .onAppear {
@@ -84,7 +85,7 @@ struct TVHome: View {
                 (state.level, state.title, state.shift, state.deep) = (0, nil, 0, false)
                 focused(tv.shown!, true, hero: hero, place: place)
             }
-            .onChange(of: place) { _, _ in if TVVitrine.on { focused(tv.shown ?? "", true, hero: hero, place: place) } }
+            .onChange(of: withTitles) { _, _ in if TVVitrine.on { focused(tv.shown ?? "", true, hero: hero, place: place) } }
             #endif
             .fullScreenCover(isPresented: Binding(get: { app.allTitles != nil }, set: { if !$0 { app.allTitles = nil } })) {
                 if let id = app.allTitles, let h = app.store.host(id) {
@@ -160,18 +161,13 @@ struct TVHome: View {
 }
 
 /// Prévient la page à chaque passage du focus.
-private struct TVFocusWatch<Key: Equatable>: ViewModifier {
+private struct TVFocusWatch: ViewModifier {
     let focus: TVFocus
-    let key: Key
     let changed: (String, Bool) -> Void
     func body(content: Content) -> some View {
         focus.changed = changed
         return content
     }
-}
-
-extension CrystalBlock.Place: @retroactive Equatable {
-    public static func == (a: Self, b: Self) -> Bool { a.x == b.x && a.y == b.y && a.side == b.side }
 }
 
 /// La page remonte pour montrer ce qui est en bas.
