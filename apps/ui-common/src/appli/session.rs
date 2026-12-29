@@ -218,6 +218,10 @@ struct Drag {
 
 const CLOSING: f64 = 170.0;
 const TOAST: f64 = 4200.0;
+/// « Adapter l'écran » reste ce temps sur l'image, puis dans le panneau Image.
+const OFFER: f64 = 12000.0;
+/// Un avis arrive quand la souris vient de lâcher la fenêtre : ce qui le touche avant ne compte pas.
+const GATE: f64 = 500.0;
 /// Le bouton flottant : son côté, sa marge.
 pub const PT: f32 = 48.0;
 pub const PM: f32 = 12.0;
@@ -253,6 +257,8 @@ pub struct Board {
     thrown: Option<((f32, f32), f64)>,
     lost: Option<f64>,
     asked: f64,
+    /// Les réponses de l'avis sur la taille comptent à partir d'ici.
+    gate: f64,
     reveal: Option<(&'static str, &'static str)>,
     formed: bool,
 }
@@ -280,6 +286,7 @@ impl Board {
             thrown: None,
             lost: None,
             asked: f64::NEG_INFINITY,
+            gate: f64::NEG_INFINITY,
             reveal: None,
             formed: false,
         };
@@ -848,6 +855,7 @@ impl Board {
             "alleger" => { self.hush(); self.send(Command::Lighten); self.later(1300.0, Later::Say("ok", tx("session.weakNetwork.pictureAt19201080And").into())) }
             "pourquoi" => { self.hush(); self.panel(Pan::Stats, true, None) }
             "voir" => { self.hush(); self.panel(Pan::Image, true, None) }
+            "garderTaille" | "adapter" if value.is_empty() && self.now < self.gate => {}
             "garderTaille" | "adapter" => { self.hush(); self.send(Command::MatchWindow(name == "adapter")) }
             "reessayer" => self.send(Command::Retry),
             "main" => { self.unask(); self.send(Command::TakeOver); self.toast(plain("relance", tx("session.connectionLost.reconnecting").into()), 900.0) }
@@ -879,6 +887,20 @@ impl Board {
     /// La fenêtre a changé de taille en jeu : l'écran de l'ordinateur la suit-il ?
     pub fn ask_size(&mut self) {
         self.toast(Toast { title: tx("session.taille.matchTheDisplayToThis").into(), replies: vec![reply(tx("session.taille.keep"), "garderTaille", false), reply(tx("session.taille.match"), "adapter", true)], ..plain("image", tx("session.taille.theGameChangesResolutionIt").into()) }, 20000.0);
+    }
+
+    /// L'écran de l'ordinateur et la fenêtre n'ont plus la même taille, avec les mots de l'app. Un seul bouton : une
+    /// proposition, qui s'efface. Deux : une question, qui attend sa réponse. Le dernier accepte.
+    pub fn fit(&mut self, title: &str, text: &str, buttons: &[String]) {
+        let last = buttons.len().saturating_sub(1);
+        let replies = buttons.iter().enumerate().map(|(i, t)| reply(t, if i == last { "adapter" } else { "garderTaille" }, i == last)).collect();
+        self.toast(Toast { title: title.into(), replies, ..plain("image", text.into()) }, OFFER);
+        if last > 0 { self.stay() }
+        self.gate = self.now + GATE;
+    }
+    /// Cet avis est à l'écran.
+    pub fn fitting(&self) -> bool {
+        self.view.toast.as_ref().is_some_and(|t| !t.motion.closing && t.replies.iter().any(|r| r.act == "adapter"))
     }
 
     // MARK: Entrées

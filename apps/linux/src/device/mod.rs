@@ -65,6 +65,7 @@ use crate::displays::{self, Display};
 use crate::i18n::{self, tr};
 use crate::model::{now_secs, LastSession, Store};
 use crate::ui::{self, canvas::Canvas};
+use crate::window_follow::{Follower, Room, Tell};
 
 /// Ce qui revient à la boucle principale (fils de fond, rappels du cœur).
 pub enum Event {
@@ -187,6 +188,8 @@ pub enum SessionEvent {
     Idle(Option<crate::app::IdleUi>),
     IdleTold(u64),
     IdleEnd(crate::app::IdleEndUi),
+    /// « Comme la fenêtre » : l'avis à montrer, ou plus lieu d'être.
+    Follow(Option<crate::window_follow::Shown>),
     Status(Status),
     Mode(Mode),
     /// `chain` : le trajet d'une image mesuré avec l'ordinateur (`Second::chain`, ses six étapes) ; `hdr` : un
@@ -403,6 +406,24 @@ impl Win {
     /// Pixels réels par coordonnée de la fenêtre (écrans HiDPI).
     fn density(&self) -> f32 {
         self.out_size.0 as f32 / self.win_size.0 as f32
+    }
+
+    /// La zone de l'image, en pixels, telle que le rendu la donne maintenant.
+    fn image(&self) -> (u32, u32) {
+        let (mut w, mut h) = (0, 0);
+        unsafe { sdl::SDL_GetRendererOutputSize(self.renderer, &mut w, &mut h) };
+        (w.max(0) as u32, h.max(0) as u32)
+    }
+
+    /// Cette fenêtre est en plein écran, demandé ici ou par le bureau.
+    fn full(&self) -> bool {
+        unsafe { sdl::SDL_GetWindowFlags(self.window) & sdl::SDL_WINDOW_FULLSCREEN_DESKTOP != 0 }
+    }
+
+    /// « Comme la fenêtre » : la place à prévoir sur l'ordinateur, celle de l'écran de cette fenêtre.
+    fn room(&self, devices: &screens::Detected) -> Room {
+        let screen = devices.grouped.get(devices.current(self.window)).map_or((0, 0), |d| (d.pixel_w, d.pixel_h));
+        Room::of(screen, self.density(), self.image())
     }
 
     /// L'échelle de l'interface dans cette fenêtre : pixels par point.
@@ -682,6 +703,10 @@ struct Live {
     /// elle prend le mode (l'écran de l'ordinateur a la taille de la fenêtre) ; `None` : le mode de
     /// l'écran de l'appareil.
     surface: Option<((u32, u32), u32)>,
+    /// « Comme la fenêtre » : ce que le cœur sait de la fenêtre de cette session (`tell_window`).
+    follower: Follower,
+    /// « Alléger l'image » choisi pendant la session (la batterie, elle, ne change pas la taille).
+    lightened: bool,
     /// Une session de plus : l'écran de l'appareil que le cœur connaît comme « Cet écran » ; il suit la
     /// fenêtre quand on la déplace sur un autre écran (`follow_window`).
     followed: usize,
@@ -1923,7 +1948,8 @@ fn draw_frame(win: &mut Win, show_ui: bool, strip: Option<c_int>, live: Option<&
         sdl::SDL_RenderClear(win.renderer);
         // Une session qui n'est pas active garde son image quel que soit l'écran que l'app montre à l'active.
         let background = s.is_some_and(|s| Some(s.id) != app.active);
-        let in_session = s.is_some_and(|s| (app.screen == Screen::Session || background) && matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. } | Phase::Ending));
+        let in_session = s.is_some_and(|s| (app.screen == Screen::Session || background) && (matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. } | Phase::Ending) || s.opened_at.is_some() && s.phase == Phase::FirstImages));
+        // Déjà ouverte, une image qui repart (profil, taille de l'écran) laisse la dernière jusqu'à la suivante.
         // L'image HDR est sur la sous-surface, sous la fenêtre : un trou transparent à sa place.
         win.video_rect = match (in_session, win.hdr_rect) {
             (true, Some(r)) => {
@@ -2102,6 +2128,29 @@ fn session_tick(app: &mut App, l: &mut Live, wins: &mut Wins, dirty: &mut bool, 
         *dirty = true;
     }
     follow_window(app, l, wins);
+    tell_window(app, l, wins);
+}
+
+/// « Comme la fenêtre » (docs/ecran-fenetre.md) : le cœur apprend le choix, le plein écran et la zone de l'image quand
+/// ils changent ; il décide du reste. L'image prend toute la fenêtre : sa zone est la sortie du rendu, en pixels.
+fn tell_window(app: &App, l: &mut Live, wins: &Wins) {
+    let (Some(s), Some(wi)) = (app.session_by(l.id), wins.main_of(l.id)) else { return };
+    if !s.follows && !l.follower.on() {
+        return;
+    }
+    let win = &wins.list[wi];
+    let room = s.follows.then(|| win.room(&l.devices));
+    tell(&l.handle.session, &mut l.follower, room, l.lightened, win);
+}
+
+fn tell(session: &kybernow_core::session::Session, f: &mut Follower, room: Option<Room>, light: bool, win: &Win) {
+    for t in f.tell(room, light, win.image(), win.full()) {
+        match t {
+            Tell::Follow(room) => session.follow(room.map(|r| kybernow_core::console::FollowAsk { max_width: r.max.0, max_height: r.max.1, scale: r.scale })),
+            Tell::FullScreen(on) => session.window_full_screen(on),
+            Tell::Image(w, h) => session.window_size(w, h),
+        }
+    }
 }
 
 /// Une session de plus a un seul écran, « Cet écran » : celui de sa fenêtre. Quand on la déplace sur un autre
@@ -2334,7 +2383,7 @@ fn selected_plan(app: &App, devices: &screens::Detected, window: *mut sdl::SDL_W
     // Les mêmes réglages du flux que la session enverra (`Action::Connect`), le même calcul du cœur.
     let light = h.settings.battery_light && app.machine.on_battery();
     let settings = stream_settings(app, h, h.settings.profile, light);
-    let cs = screens::core_screens(devices, current, h, station_screens(app, h), session::capabilities(h, app.codec_for(h), &app.machine), app.machine.on_battery());
+    let cs = kybernow_core::screens::Screens { custom_resolution: app.one_size(h), ..screens::core_screens(devices, current, h, station_screens(app, h), session::capabilities(h, app.codec_for(h), &app.machine), app.machine.on_battery()) };
     screens::summary(&cs, &settings, h.settings.virtual_display)
 }
 
@@ -3590,6 +3639,8 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
                 app.screen = Screen::Session;
             }
         }
+        // Un avis parti avant que l'on quitte le réglage ne revient pas.
+        SessionEvent::Follow(shown) => if let Some(s) = app.session_by_mut(id) { s.follow = shown.filter(|_| s.follows) },
         SessionEvent::IdleTold(n) => if let Some(l) = lives.get(id) { l.handle.session.idle_warned(n) },
         SessionEvent::IdleEnd(end) => {
             log::info!("session fermée faute d'activité ({})", end.text);
@@ -3712,6 +3763,11 @@ fn session_mode_of(app: &mut App, wins: &Wins, l: &Live, h: &crate::model::Host)
     }
     if let Some(wi) = wins.main_of(l.id) {
         set_machine_screen(app, &l.devices, wins.list[wi].screen);
+    }
+    if l.follower.on() {
+        // En plein écran, l'ordinateur garde sa taille : celle de la fenêtre d'avant, sinon celle qu'il a.
+        let mode = l.handle.shared.mode();
+        return app.window_mode(h, l.follower.windowed().unwrap_or((mode.width, mode.height)));
     }
     app.session_mode(h)
 }
@@ -3955,6 +4011,9 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
             let Some((host, profile)) = app.session_by(id).map(|s| (s.host.clone(), s.profile)) else { return };
             let Some(h) = app.store.host(&host).cloned() else { return };
             if let Some(l) = lives.get_mut(id) {
+                // « Comme la fenêtre » choisi ou quitté : le cœur le sait avant de recevoir le mode.
+                l.lightened = on;
+                tell_window(app, l, wins);
                 let (w, hh, fps) = session_mode_of(app, wins, l, &h);
                 let fps = if on { fps.min(60) } else { fps };
                 // « Alléger l'image » : 1080p au plus, à la forme de l'écran.
@@ -3963,7 +4022,12 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
                 let mut settings = session::settings(&h, profile, codec, (w, hh, fps), &app.machine, on);
                 settings.wired = l.settings.wired;
                 push_settings(l, settings, session::capabilities(&h, codec, &app.machine));
-                l.handle.session.set_mode(Mode { width: w, height: hh, refresh: fps });
+                let mode = Mode { width: w, height: hh, refresh: fps };
+                // Choisi en plein écran, rien ne change avant le retour à la fenêtre.
+                let waits = l.follower.on() && l.follower.full() && l.handle.shared.mode() == mode;
+                if !waits {
+                    l.handle.session.set_mode(mode);
+                }
             }
         }
         // « Couper le son » du menu : le choix de l'utilisateur, distinct du son que le cœur coupe aux
@@ -4050,6 +4114,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
             // L'avis s'en va tout de suite, sans attendre que la Station le dise.
             if let Some(s) = app.session_by_mut(id) { s.idle = None }
         },
+        Action::FitWindow(id, yes) => if let Some(l) = lives.get(id) { l.handle.session.follow_answer(yes) },
         Action::IdleWarned(id, notice) => if let Some(l) = lives.get(id) { l.handle.session.idle_warned(notice) },
         // Le cœur ne compte qu'une fois l'avis du système accepté.
         Action::Notify { session, idle, title, text } => {
@@ -4063,7 +4128,7 @@ fn perform(a: Action, app: &mut App, pads: &mut pads::Pads, lives: &mut Lives, w
             // Une session de plus garde un seul écran, à la taille de sa fenêtre.
             if let Some(l) = lives.get_mut(id).filter(|l| l.multi && l.surface.is_none()) && let Some(base) = l.screens_base.clone() {
                 let current = l.devices.current(main_window_of(wins, id));
-                let new = kybernow_core::screens::Screens { setting: kybernow_core::screens::DisplaysSetting::parse(&h.settings.displays).unwrap_or_default(), custom_resolution: h.settings.resolution != 0, ..session_screens(app, &h, &l.devices, current, &base) };
+                let new = kybernow_core::screens::Screens { setting: kybernow_core::screens::DisplaysSetting::parse(&h.settings.displays).unwrap_or_default(), custom_resolution: h.settings.resolution != 0 || app.session_by(id).is_some_and(|s| s.follows), ..session_screens(app, &h, &l.devices, current, &base) };
                 let old = l.devices.clone();
                 replan(l, wins, &old, new);
             }
@@ -4487,7 +4552,7 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
     // fenêtre.
     let all = (first && app.multi_screens() && !visitor || !first).then(|| {
         let capabilities = session::capabilities(&h, codec, &app.machine);
-        screens::core_screens(&devices, window_screen, &h, station_screens(app, &h), capabilities, app.machine.on_battery())
+        kybernow_core::screens::Screens { custom_resolution: app.one_size(&h), ..screens::core_screens(&devices, window_screen, &h, station_screens(app, &h), capabilities, app.machine.on_battery()) }
     });
     let mut base = if first { all } else { all.map(|a| kybernow_core::screens::screens_for_extra_session(&a)) };
     // Une session de plus a toujours sa propre fenêtre, jamais celle de l'app : sur l'écran de la fenêtre active, à
@@ -4501,6 +4566,10 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         };
         Some(w)
     };
+    // « Comme la fenêtre » : la première session d'un ordinateur à soi, au bureau. Une session de plus garde la taille
+    // de sa fenêtre à l'ouverture.
+    let can_follow = first && !visitor && app.multi_screens();
+    let follows = can_follow && app.follows_window(&h);
     // Le mode : celui de l'écran de la fenêtre, ou, pour une session de plus, la surface de sa fenêtre.
     let surface = extra_window.map(|w| ((w.mode.width, w.mode.height), w.mode.refresh));
     let first_mode = match (&guest, surface) {
@@ -4509,6 +4578,8 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         // Un invité : l'écran du partage (celui de l'hôte), dans la fenêtre qu'il a.
         (Some(f), _) => (f.joined.display.width, f.joined.display.height, f.joined.display.refresh),
         (None, Some((display, refresh))) => app.mode_for(&h, display, refresh),
+        // « Comme la fenêtre » : la zone de l'image, dans la fenêtre de l'app.
+        (None, None) if follows => app.window_mode(&h, wins.list[0].image()),
         (None, None) => app.session_mode(&h),
     };
     // Les réglages du flux : ceux que reçoivent la Station et le calcul du nombre d'écrans.
@@ -4561,6 +4632,13 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         None => wins.list[0].screen_hdr(),
     };
     let handle = session::start(chosen, id, &h, settings.clone(), mode, &app.machine, relative, device, if visitor { None } else { base.clone() }, current, guest.as_ref(), loan.as_ref().map(|(l, _)| l), screen_hdr, tx.clone());
+    // Lu à la première préparation : la Station réserve la plus grande taille.
+    let mut follower = Follower::default();
+    if follows {
+        let win = &wins.list[0];
+        follower = Follower::opened(win.image());
+        tell(&handle.session, &mut follower, Some(win.room(&devices)), false, win);
+    }
     // Le registre du cœur : quatre au plus, et la session devient active. Refusée (il n'en reste pas de
     // place : l'interface l'aurait déjà grisé), elle s'arrête et sa fenêtre se ferme.
     let focus_id = match focus::register(&handle.session, &h.name) {
@@ -4612,6 +4690,7 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
     };
     ui.fullscreen = first && app.fullscreen;
     ui.pw_wired = wired;
+    (ui.can_follow, ui.follows) = (can_follow, follows);
     // « HDR » dans la barre et le menu : la puce de l'ordinateur (hôte, emprunt) sur un écran HDR ; un invité n'en a pas.
     // « Micro » : le choix retenu pour cet ordinateur (un invité part coupé) ; donné au cœur juste après le départ.
     let mic_ui = app.mic_choice(borrow_key.as_deref().unwrap_or(&h.id), guest.is_some()).map(kybernow_core::micro::MicUi::new);
@@ -4636,6 +4715,8 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         host: h.id.clone(),
         guest: visitor,
         surface,
+        follower,
+        lightened: false,
         followed: current,
         pointers: HashMap::new(),
         started: Instant::now(),

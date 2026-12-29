@@ -1589,6 +1589,11 @@ pub struct SessionUi {
     pub asks: Vec<Ask>,
     /// Session inactive (docs/sessions-inactives.md) : l'avis en cours, et pourquoi la session s'est fermée.
     pub idle: Option<IdleUi>,
+    /// « Comme la fenêtre » (docs/ecran-fenetre.md) : cette session peut suivre sa fenêtre (la première, au bureau, sur un
+    /// ordinateur à soi) ; elle la suit ; ce que le cœur propose, demande ou annonce.
+    pub can_follow: bool,
+    pub follows: bool,
+    pub follow: Option<crate::window_follow::Shown>,
     pub idle_end: Option<IdleEndUi>,
     /// On l'a quittée ici : sa fin est voulue.
     pub quit: bool,
@@ -1789,6 +1794,9 @@ impl SessionUi {
             held: false,
             asks: Vec::new(),
             idle: None,
+            can_follow: false,
+            follows: false,
+            follow: None,
             idle_end: None,
             quit: false,
             elsewhere: false,
@@ -2790,6 +2798,8 @@ pub enum Action {
     /// Session inactive : « Rester », ou un geste que l'ordinateur ne voit pas (`Session::stay`) ; l'avis `1` est affiché
     /// (`Session::idle_warned`) ; une notification du système.
     Stay(SessionId),
+    /// « Adapter l'écran », « Adapter » (vrai) ou « Garder » (`Session::follow_answer`).
+    FitWindow(SessionId, bool),
     IdleWarned(SessionId, u64),
     Notify { session: SessionId, idle: u64, title: String, text: String },
     /// « Écrans affichés » changé en session : le cœur refait le plan des écrans.
@@ -3044,6 +3054,17 @@ impl App {
     /// KyberNow Link OS (le Steam Deck, le salon et l'OS restent sur un écran).
     pub fn multi_screens(&self) -> bool {
         self.layout == Layout::Desktop && !self.is_os()
+    }
+
+    /// « Comme la fenêtre » est choisi pour cet ordinateur, et cette interface a une fenêtre à suivre : au bureau, comme
+    /// les plusieurs écrans. Ailleurs, l'image garde la taille de l'écran.
+    pub fn follows_window(&self, h: &Host) -> bool {
+        h.settings.follow_window && self.multi_screens()
+    }
+
+    /// La définition choisie est celle d'un seul écran : une taille donnée, ou celle de la fenêtre.
+    pub fn one_size(&self, h: &Host) -> bool {
+        h.settings.resolution != 0 || self.follows_window(h)
     }
 
     /// L'app tient plusieurs ordinateurs à la fois, une fenêtre chacun : interface de bureau,
@@ -3757,8 +3778,7 @@ impl App {
         let Some(h) = self.store.host_mut(id) else { return };
         let Some(a) = h.settings.auto_view() else { return };
         if a.height > 0 {
-            h.settings.resolution_width = 0;
-            h.settings.resolution = if a.height >= display.1 { 0 } else { [2160u32, 1440, 1080, 800, 720].into_iter().find(|r| *r <= a.height).unwrap_or(720) };
+            h.settings.set_size(0, if a.height >= display.1 { 0 } else { [2160u32, 1440, 1080, 800, 720].into_iter().find(|r| *r <= a.height).unwrap_or(720) });
         }
         if a.refresh > 0 {
             h.settings.fps = if a.refresh >= refresh { 0 } else { [144u32, 120, 90, 60, 30].into_iter().find(|f| *f <= a.refresh).unwrap_or(30) };
@@ -7283,7 +7303,7 @@ impl App {
     /// Mac : elle se suffit, l'écran virtuel a sa propre ligne).
     fn displays_row(&self, h: &Host) -> Row {
         let plan = &self.screens_plan;
-        let hint = if h.settings.resolution != 0 {
+        let hint = if self.one_size(h) {
             tr("Avec une définition sur mesure, la session prend un seul écran.", "With a custom resolution, the session takes a single display.")
         } else if plan.enabled {
             tr(
@@ -7608,7 +7628,7 @@ impl App {
         let st = &mut h.settings;
         let pick = |opts: &[&str], i: usize| opts[i.min(opts.len() - 1)].to_string();
         match s {
-            Setting::Resolution => (st.resolution, st.resolution_width) = ([0u32, 2160, 1440, 1080, 800, 720][i.min(5)], 0),
+            Setting::Resolution => st.set_size(0, [0u32, 2160, 1440, 1080, 800, 720][i.min(5)]),
             // Inactif (définition sur mesure, sans écran virtuel) : rien à changer.
             // Ne rend pas le profil « Personnalisé » : `custom()` ne le regarde pas.
             Setting::Displays if enabled => st.displays = pick(&["auto", "this", "all"], i),
@@ -7676,6 +7696,12 @@ impl App {
     /// cet écran », ou la hauteur choisie, à la largeur de cet écran).
     pub fn session_mode(&self, h: &Host) -> (u32, u32, u32) {
         self.mode_for(h, self.machine.display, self.machine.refresh)
+    }
+
+    /// « Comme la fenêtre » : le mode pour une image de cette taille, en pixels, à la fréquence de l'écran.
+    pub fn window_mode(&self, h: &Host, image: (u32, u32)) -> (u32, u32, u32) {
+        let even = (image.0.max(640) / 2 * 2, image.1.max(480) / 2 * 2);
+        (even.0, even.1, self.mode_for(h, even, self.machine.refresh).2)
     }
 
     /// Le mode pour une surface de `display` pixels rafraîchie à `refresh` Hz : l'écran de
