@@ -11,6 +11,7 @@
   .code {
     display: inline-flex;
     gap: 5px;
+    color: var(--kn-text);
     font: 500 26px/1 var(--kn-font-mono);
   }
   i {
@@ -27,5 +28,10 @@
     width: 0.3em;
     background: none;
     box-shadow: none;
+  }
+  @media (forced-colors: active) {
+    i:not(.gap) {
+      border: 1px solid CanvasText;
+    }
   }
 </style>

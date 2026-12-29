@@ -18,6 +18,8 @@ struct KNStyle {
     var tracking: CGFloat
     /// Penché (jaquettes) : degrés.
     var slant: CGFloat = 0
+    /// Chiffres à leur largeur propre : un grand nombre seul, qui ne s'aligne sur rien.
+    var loose = false
 
     init(_ text: KN.TextStyle, size: CGFloat? = nil, leading: CGFloat? = nil, tracking: CGFloat? = nil, slant: CGFloat = 0) {
         self.text = text
@@ -36,6 +38,8 @@ struct KNStyle {
     static func title(_ size: CGFloat, leading: CGFloat? = nil, tracking: CGFloat? = nil) -> KNStyle { KNStyle(KN.Text.title, size: size, leading: leading, tracking: tracking) }
     static func strong(_ size: CGFloat = 16) -> KNStyle { .custom(size, weight: 620) }
 
+    func looseDigits() -> KNStyle { var s = self; s.loose = true; return s }
+
     func scaled(_ k: CGFloat) -> KNStyle {
         guard k != 1 else { return self }
         var s = self
@@ -46,7 +50,7 @@ struct KNStyle {
     }
 
     func font(weight: CGFloat? = nil) -> CTFont {
-        KNFonts.shared.font(mono: text.mono, weight: weight ?? text.weight, width: text.width, size: size, slant: slant)
+        KNFonts.shared.font(mono: text.mono, weight: weight ?? text.weight, width: text.width, size: size, slant: slant, loose: loose)
     }
 }
 
@@ -57,15 +61,19 @@ final class KNFonts: @unchecked Sendable {
     /// Vitrine : une espace ordinaire à la place de la fine, comme l'écrivent certaines maquettes.
     nonisolated(unsafe) static var plainSpaces = false
     #endif
-    private struct Key: Hashable { let mono: Bool, weight, width, size, slant: CGFloat }
+    private struct Key: Hashable { let mono: Bool, weight, width, size, slant: CGFloat, loose: Bool }
     private var made: [Key: CTFont] = [:]
     private let lock = NSLock()
 
-    func font(mono: Bool, weight: CGFloat, width: CGFloat, size: CGFloat, slant: CGFloat) -> CTFont {
-        let key = Key(mono: mono, weight: weight, width: width, size: size, slant: slant)
+    func font(mono: Bool, weight: CGFloat, width: CGFloat, size: CGFloat, slant: CGFloat, loose: Bool = false) -> CTFont {
+        let key = Key(mono: mono, weight: weight, width: width, size: size, slant: slant, loose: loose)
         return lock.withLock {
             if let f = made[key] { return f }
             var f = KN.TextStyle(mono: mono, weight: weight, width: width, size: size, relativeSize: nil, tracking: 0, leading: nil).font(size)
+            if loose {
+                let own = [kCTFontFeatureSettingsAttribute: [[kCTFontFeatureTypeIdentifierKey: kNumberSpacingType, kCTFontFeatureSelectorIdentifierKey: kProportionalNumbersSelector]]] as CFDictionary
+                f = CTFontCreateCopyWithAttributes(f, size, nil, CTFontDescriptorCreateWithAttributes(own))
+            }
             if slant != 0 {
                 var m = CGAffineTransform(a: 1, b: 0, c: tan(slant * .pi / 180), d: 1, tx: 0, ty: 0)
                 f = CTFontCreateCopyWithAttributes(f, size, &m, nil)

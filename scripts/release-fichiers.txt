@@ -16,6 +16,7 @@ update.ps1                              construit
 KyberNow-Station-Mac.dmg                construit
 KyberNow-Station-Mac-update.zip         construit
 KyberNow-Link-macOS.zip                 construit
+KyberNow-Link-macOS.dmg                 construit
 KyberSDK-tvOS.zip                       construit
 KyberSDK-iOS.zip                        construit
 KyberNow-Link-Setup.exe                 construit

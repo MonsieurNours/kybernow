@@ -41,6 +41,8 @@ pub fn draw(app: &App, cv: &mut Canvas, f: &mut Frame) {
         AccountStep::Browser => browser(app, cv, f, x0, y, u),
         AccountStep::Relay => relay_first(cv, f, x0, y, u),
         AccountStep::OtherRelay => other_relay(app, cv, f, x0, y, u),
+        // Dessiné par les écrans de la 0.90 (`crystal_steps`).
+        AccountStep::Done(_) => {}
         AccountStep::Manage(_) => manage(app, cv, f, x0, y, u),
     }
     if console {

@@ -29,6 +29,9 @@ final class Notifier: NSObject {
         case stillThere = "still-there"
         /// Session d'invité finie par le partage (KyberNow Share), sans bouton.
         case shareEnded = "share-ended"
+        /// Quelqu'un demande à rejoindre, ou à emprunter l'ordinateur.
+        case joinRequest = "join-request"
+        case lendRequest = "lend-request"
     }
 
     /// Boutons des notifications.
@@ -36,6 +39,8 @@ final class Notifier: NSObject {
         case connect, update
         case takeBack = "take-back"
         case resume
+        case open
+        case quit
     }
 
     private weak var app: AppModel?
@@ -61,6 +66,8 @@ final class Notifier: NSObject {
             category(.online, .connect, String(localized: "Se connecter")),
             category(.sessionEnded, .takeBack, String(localized: "Reprendre la main")),
             category(.sessionStopped, .resume, String(localized: "Reprendre")),
+            UNNotificationCategory(identifier: Kind.stillHere.rawValue, actions: [UNNotificationAction(identifier: Button.open.rawValue, title: Self.stillHereWords[2], options: .foreground),
+                                                                                UNNotificationAction(identifier: Button.quit.rawValue, title: Self.stillHereWords[3])], intentIdentifiers: []),
         ])
         let store = app.store
         store.$status.receive(on: DispatchQueue.main)
@@ -118,10 +125,10 @@ final class Notifier: NSObject {
             guard let host = app.store.host(id) else { continue }
             if app.store.status[id]?.online == true {
                 post(.online, host: id, title: String(localized: "\(host.name) est en ligne"),
-                     body: String(localized: "Vous pouvez vous connecter."))
+                     body: String(localized: "Vous pouvez vous connecter."), sound: UISounds.shared.confide(.lamp))
             } else {
                 post(.wakeTimeout, host: id, title: String(localized: "\(host.name) ne répond toujours pas"),
-                     body: app.store.wakeNotes[id] ?? String(localized: "Vérifiez qu'il est branché au réseau et que le réveil est autorisé sur l'ordinateur (Admin › Système)."))
+                     body: app.store.wakeNotes[id] ?? String(localized: "Vérifiez qu'il est branché au réseau et que le réveil est autorisé sur l'ordinateur (Admin › Système)."), sound: UISounds.shared.confide(.snag))
             }
         }
     }
@@ -181,8 +188,12 @@ final class Notifier: NSObject {
     func stillHere() {
         guard let app, !app.defaults.bool(forKey: Self.stillHereKey) else { return }
         app.defaults.set(true, forKey: Self.stillHereKey)
-        post(.stillHere, host: nil, title: String(localized: "KyberNow Link est toujours là"),
-             body: String(localized: "Vos ordinateurs vous attendent dans la barre des menus."), always: true)
+        post(.stillHere, host: nil, title: Self.stillHereWords[0], body: Self.stillHereWords[1], always: true)
+    }
+
+    /// Le titre, le texte, puis « Ouvrir » et « Quitter plutôt ».
+    static var stillHereWords: [String] {
+        [Ecran.system("notification.kybernowLinkIsStillHere"), Ecran.system("notification.ferme.yourComputersAreWaitingIn"), Ecran.session("displays.open"), Ecran.system("notification.quitInstead")]
     }
 
     /// Les raisons du cœur commencent par une minuscule, sans point.
@@ -192,18 +203,26 @@ final class Notifier: NSObject {
         return s
     }
 
+    /// Une demande arrivée app au second plan : devant, sa carte ou son avis la montre déjà.
+    func request(_ id: String, person: String, borrows: Bool, host: Host, sound: UISound?) {
+        post(borrows ? .lendRequest : .joinRequest, host: host.id, title: Ecran.system(borrows ? "notification.wantsToBorrowTheComputer" : "notification.asksToJoin", ["personne": person]),
+             body: host.name, sound: sound)
+    }
+
     // MARK: - Envoi
 
     /// Seulement quand l'app n'est pas au premier plan (`always` : la
     /// première fermeture de la fenêtre, la fin d'une session qui n'était pas
     /// active). Une notification remplace la précédente du même genre pour le
     /// même ordinateur.
-    private func post(_ kind: Kind, host: UUID?, title: String, body: String, always: Bool = false) {
+    private func post(_ kind: Kind, host: UUID?, title: String, body: String, always: Bool = false, sound: @autoclosure () -> UISound? = nil) {
         guard always || !NSApp.isActive else { return }
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.categoryIdentifier = kind.rawValue
+        // Par macOS, qui le fait taire avec « Ne pas déranger ».
+        if let s = sound() { content.sound = UNNotificationSound(named: UNNotificationSoundName(s.rawValue + ".wav")) }
         // Montrée aussi app au premier plan (`willPresent`).
         content.userInfo = ["kind": kind.rawValue, "host": host?.uuidString ?? "", "foreground": always]
         let id = host.map { "\(kind.rawValue)-\($0.uuidString)" } ?? kind.rawValue
@@ -252,6 +271,8 @@ final class Notifier: NSObject {
         switch action {
         case Button.connect.rawValue, Button.takeBack.rawValue, Button.resume.rawValue:
             if let h { app.connectFromOutside(h) }
+        case Button.open.rawValue: app.showWindow()
+        case Button.quit.rawValue: NSApp.terminate(nil)
         case Button.update.rawValue:
             if let h { app.stationFromOutside(.update, h) }
         case UNNotificationDefaultActionIdentifier:
@@ -260,6 +281,9 @@ final class Notifier: NSObject {
                 if let h { app.openSettingsFromOutside(h, section: .maj) } else { app.showWindow() }
             case .online?, .wakeTimeout?, .sessionEnded?, .sessionStopped?:
                 app.openHome(selecting: h)
+            case .joinRequest?, .lendRequest?:
+                // Dans la session si elle est ouverte ; sinon l'accueil pose la question.
+                if let h, app.sessions.session(for: h.id)?.isLive == true { app.perform(.request(h.id, borrows: kind == Kind.lendRequest.rawValue)) } else { app.openHome(selecting: h) }
             default:
                 app.showWindow()
             }
@@ -277,7 +301,7 @@ extension Notifier: UNUserNotificationCenterDelegate {
             // Au premier plan, l'app le montre déjà, sauf « toujours là » (dit en
             // fermant la fenêtre) et la fin d'une session qui n'était pas devant.
             let show = foreground || !NSApp.isActive
-            completionHandler(show ? [.banner, .list] : [])
+            completionHandler(show ? [.banner, .list, .sound] : [])
         }
     }
 

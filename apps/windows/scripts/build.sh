@@ -187,6 +187,9 @@ echo "==> Interface (ui/)"
 cargo_flags=(--target "$TARGET" -p kybernow-windows)
 [ "$PROFILE" = release ] && cargo_flags+=(--release)
 [ "$KYBER_PYROWAVE" = 1 ] && cargo_flags+=(--features kyber-pyrowave)
+# kyproto (Kyber) se compile aussi en DLL, sans rien exporter : le ld de MinGW exporte alors tous ses symboles. Sans
+# optimisation, 72 283, et une DLL en a 65 535 au plus (« export ordinal too large »).
+[ "$ARCH-$PROFILE" = x64-debug ] && export "CARGO_TARGET_${TARGET_ENV}_RUSTFLAGS=-C link-arg=-Wl,--exclude-all-symbols"
 echo "==> cargo build ($ARCH, $PROFILE)"
 (cd "$APPS" && cargo build "${cargo_flags[@]}" 2>&1 | { grep -Ev '^ +(Compiling|Checking|Fresh|Downloaded|Downloading|Locking|Adding|Updating) ' || true; })
 
