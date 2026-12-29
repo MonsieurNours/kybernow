@@ -46,6 +46,7 @@ import fr.leslignesclaires.kybernow.core.Lend
 import fr.leslignesclaires.kybernow.core.LendAvailable
 import fr.leslignesclaires.kybernow.core.LendEnd
 import fr.leslignesclaires.kybernow.core.LendRequest
+import fr.leslignesclaires.kybernow.core.LendDuration
 import fr.leslignesclaires.kybernow.core.LendView
 import fr.leslignesclaires.kybernow.core.Loan
 import fr.leslignesclaires.kybernow.core.FormFactor
@@ -1829,7 +1830,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (!hostSession || ui.lendBusy) return
         app.lendWarned = true
         ui.lendWarning = false
-        lendCall { it.lendCode(ui.lendDuration, ui.lendSteam) }
+        lendCall { it.lendCode(ui.lendDuration ?: state.lend.value?.proposed ?: LendDuration.DEFAULT, ui.lendSteam) }
     }
 
     override fun lendCancelCode() = lendCall { it.lendCancelCode() }

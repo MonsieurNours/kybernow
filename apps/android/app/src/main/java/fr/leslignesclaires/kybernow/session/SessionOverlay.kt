@@ -323,8 +323,8 @@ class SessionUi(
     var lendError by mutableStateOf<String?>(null)
     /** Le résultat de « Copier le lien » du code de prêt. */
     var lendCopy by mutableStateOf<ShareCopy?>(null)
-    /** La durée et le compte Steam choisis pour le prochain code (proposés : 2 heures, son compte Steam). */
-    var lendDuration by mutableStateOf(LendDuration.DEFAULT)
+    /** La durée choisie pour le prochain code ; nulle : celle que l'ordinateur propose ([LendView.proposed]). Et le compte Steam (proposé : le sien). */
+    var lendDuration by mutableStateOf<LendDuration?>(null)
     var lendSteam by mutableStateOf(LendSteam.FRIEND)
     /** L'avertissement (« Votre ami joue dans votre session Windows… ») : montré tant qu'aucun code n'a été créé sur cet appareil. */
     var lendWarning by mutableStateOf(true)
