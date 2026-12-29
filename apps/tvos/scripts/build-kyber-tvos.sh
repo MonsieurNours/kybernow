@@ -100,6 +100,8 @@ build_platform() {
     (cd "$KYSDK/kyctl" && cargo_quiet cargo "+$NIGHTLY" cinstall -p kyclient --target="$target" -Zbuild-std=std,panic_abort \
         --release --library-type=staticlib --prefix="$prefix" --features=kymux,rtp)
     [ -f "$prefix/lib/libkyclient.a" ] && [ -f "$prefix/lib/libkynput.a" ] || { echo "Échec de la compilation Rust ($target)" >&2; exit 1; }
+    # Son empreinte : le cœur compilé ensuite sait que cette libkynput est à jour.
+    kyber_kynput_mark "$prefix" "$(kyber_kynput_stamp "$KYSDK")"
 
     echo "==> libopus ($target)"
     local opus="$WORK/opus-$sdk"

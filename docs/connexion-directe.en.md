@@ -104,7 +104,7 @@ When the direct connection is allowed, the tunnel limits Kyber's packets to 1350
 Its connection stays open for the whole session.
 
 - **Intended**: setting turned off, PyroWave, relay better by 10 ms for 2 seconds. The picture waits for the difference between the two paths: 47 to 71 ms measured for a relay at 45 ms. It is short, it is not “without a stall”.
-- **It loses**: three packets lost in ten seconds, unless the relay was losing as many just before.
+- **It loses**: three packets lost in ten seconds, unless the relay was losing as many just before. A packet is lost once 60 ms have been spent receiving others: if the device freezes, what it has not read yet is not lost.
 - **It goes silent**: an expected beat stays unanswered for a round trip and 100 ms, **while the relay answers**. Silence alone says nothing: on a still screen, beats are one second apart. Nor is a single lost beat a silence: on a still screen, it is sent again right away, and the second one decides. Everything then moves to the relay at once, and the channel closes: the app will look for another. What was lost is not sent again: the last pictures build on others, lost too, and Kyber repairs.
 - **Both go silent** (a phone's Wi-Fi pausing): this is not a failure. Nothing changes and nothing is counted.
 
@@ -112,12 +112,12 @@ After a return, the automatic bitrate is told that the path has changed (`new_pa
 
 To go back to direct, everything must be proven again. Left during its first seconds, it is not tried again for 2 minutes, then 10: a path that is too narrow would still be. After three failures in ten minutes, the session stays on the relay.
 
-**What a failure costs**, measured, three tries per case, from the last picture received:
+**What a failure costs**, from the last picture received. Simulated network, relay at 24 ms one way, picture at 12 Mbit/s, three tries: a 150 to 151 ms stall, 7 pictures lost, then Kyber repairs. The last three pictures used to be sent again; in the VM, with Kyber's real transport, it changed nothing visible:
 
-| Relay (one way) | Stall | Pictures lost at 20 Mbit/s | at 60 Mbit/s |
-|---|---|---|---|
-| 24 ms | 140 to 155 ms | 4 | 6 to 8 |
-| 45 ms | 160 to 190 ms | 4 | 7 |
+| Direct path cut, 24 seconds | Pictures shown |
+|---|---|
+| Three pictures sent again | 98.3%, 98.3%, 98.8% |
+| Nothing sent again | 98.7%, 98.8%, and 95.0% while the VM froze eight times |
 
 Doing better would mean sending the picture twice all the time, which is ruled out.
 

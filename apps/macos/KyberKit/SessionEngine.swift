@@ -277,6 +277,8 @@ public final class SessionEngine: @unchecked Sendable {
         /// « Stylet ») : le choix retenu par l'app, Pression par défaut, donné
         /// au cœur juste après le départ.
         public var penMode: PenMode = .pressure
+        /// « Manette vue par les jeux » : `auto`, `dualsense`, `xbox` ou `asis`.
+        public var padView = "auto"
         /// « Ouvrir le clavier tout seul » (docs/clavier-automatique.md) :
         /// iPhone et iPad ; le Mac et l'Apple TV n'ouvrent rien d'eux-mêmes.
         public var autoKeyboard = false
@@ -553,6 +555,9 @@ public final class SessionEngine: @unchecked Sendable {
     private var stuckScreens: Set<Int> = []
     /// Vue encore derrière le bloc de cristal : son rendu attend (`setCovered`).
     private weak var coveredView: StreamView?
+    #if os(macOS)
+    private var overlays: [(surface: StreamView, pieces: [OverlayPiece])] = []
+    #endif
     private var input: InputPipeline?
     private var lastDisplay: KyberDisplay?
     private var lastSecond: LatencySecond?
@@ -564,6 +569,10 @@ public final class SessionEngine: @unchecked Sendable {
     private var pyrowaveFailed = false
     private var vsync = true
     private var topMarker = false
+    /// Agrandissement net de l'image : une règle pour la session, tous écrans
+    /// compris ; nil tant que l'app ne l'a pas demandé.
+    private var upscale: UpscaleRule?
+    private var upscaleAsked: UpscaleSettings?
     private var signals: CGImage?
     private var signalsTop: CGFloat = 14
     private var volume: Float = 1
@@ -850,6 +859,8 @@ public final class SessionEngine: @unchecked Sendable {
         kn_session_set_microphone(s, p.microphone)
         // « Stylet : Pression / Souris » retenu pour cet ordinateur.
         kn_session_set_pen_mode(s, p.penMode.rawValue)
+        // « Manette vue par les jeux » retenu pour cet ordinateur.
+        kn_session_set_pad_view(s, p.padView)
         hasSession = true
         // Plusieurs ordinateurs : inscrite, elle devient la session active ;
         // refusée (registre plein), elle s'arrête aussitôt, jamais hors registre.
@@ -1240,6 +1251,22 @@ public final class SessionEngine: @unchecked Sendable {
         return kn_session_keyboard_letters(s)
     }
 
+    // MARK: - Manette vue par les jeux (docs/dualsense.md)
+
+    /// Le choix change tout de suite ; la manette se reconnecte un instant.
+    public func setPadView(_ view: String) {
+        lock.lock()
+        params?.padView = view
+        lock.unlock()
+        if let s = live { kn_session_set_pad_view(s, view) }
+    }
+
+    /// Ce que les jeux voient de chaque manette et ce qui marche, en JSON.
+    public func padChoice() -> String? {
+        guard let s = live else { return nil }
+        return Core.take(kn_session_pad_choice_json(s))
+    }
+
     // MARK: - Stylet : Pression / Souris (docs/link-ui.md, « Stylet »)
 
     /// La ligne « Stylet » du menu « Souris », la tuile, ⌃⌥⌘P ou le réglage
@@ -1439,6 +1466,50 @@ public final class SessionEngine: @unchecked Sendable {
         input?.gamepad.setCaptured(captured)
     }
 
+    /// « Agrandir l'image à la taille de l'écran » et sa netteté
+    /// (docs/agrandissement.md), tout de suite ; nil : coupé par la personne.
+    /// Réglage de cet appareil. `again` : la personne vient de le rallumer, une
+    /// coupure s'efface ; jamais pour un changement de profil.
+    public func setUpscale(_ settings: UpscaleSettings?, again: Bool = false) {
+        lock.lock()
+        // Rien de changé : ne rien redessiner.
+        guard upscale == nil || settings != upscaleAsked || again else { return lock.unlock() }
+        upscaleAsked = settings
+        let rule = upscale ?? UpscaleRule()
+        if upscale == nil {
+            rule.onCut = { [weak self] in DispatchQueue.main.async { self?.onUpscaleCut?() } }
+            upscale = rule
+        }
+        let renderers = videos.map { ($0.value.renderer, streamScreens[$0.key] ?? 0) }
+        lock.unlock()
+        rule.set(settings)
+        if again { rule.retry() }
+        for (renderer, screen) in renderers {
+            renderer.setUpscale(rule, screen: screen)
+            renderer.redraw()
+        }
+    }
+
+    /// Où en est l'agrandissement de l'écran montré, et l'aide du réglage ;
+    /// nil : ne pas le proposer. `window` : l'image est dans une fenêtre.
+    public func upscaleHelp(window: Bool) -> String? {
+        lock.lock()
+        let (rule, screen) = (upscale, shownStream.flatMap { streamScreens[$0] } ?? 0)
+        lock.unlock()
+        return rule?.help(screen: screen, window: window)
+    }
+
+    public var upscaleReport: UpscaleReport? {
+        lock.lock()
+        let (rule, screen) = (upscale, shownStream.flatMap { streamScreens[$0] } ?? 0)
+        lock.unlock()
+        return rule?.report(screen: screen)
+    }
+
+    /// L'agrandissement s'est coupé tout seul (fil principal), une fois :
+    /// montrer `UpscaleRule.cutNotice`.
+    public var onUpscaleCut: (() -> Void)?
+
     /// Trait de repère de la barre, tracé dans l'image (Mac) : allumé quand le
     /// geste qui ouvre la barre est possible. Repris par chaque flux d'image.
     public func setTopMarker(_ on: Bool) {
@@ -1525,9 +1596,29 @@ public final class SessionEngine: @unchecked Sendable {
         if occluded { return true }
         if let screen, occludedScreens.contains(screen) || stuckScreens.contains(screen) { return true }
         guard let coveredView else { return false }
-        let target = primaryScreen == nil ? view : screen.flatMap { screenViews[$0] ?? ($0 == primaryScreen ? view : nil) }
-        return target === coveredView
+        return shows(screen, coveredView)
     }
+
+    /// L'écran dont l'image va dans cette vue (sous `lock`).
+    private func shows(_ screen: Int?, _ wanted: StreamView) -> Bool {
+        let target = primaryScreen == nil ? view : screen.flatMap { screenViews[$0] ?? ($0 == primaryScreen ? view : nil) }
+        return target === wanted
+    }
+
+    #if os(macOS)
+    /// La barre, les panneaux et les avis de la session, tracés dans l'image de leur
+    /// vue (docs/surimpressions-mac.md) ; les autres écrans n'en ont pas.
+    public func setOverlays(_ all: [(surface: StreamView, pieces: [OverlayPiece])]) {
+        lock.lock()
+        overlays = all
+        let renderers = videos.map { ($0.value.renderer, overlays(for: streamScreens[$0.key])) }
+        lock.unlock()
+        for (renderer, pieces) in renderers { renderer.setOverlays(pieces) }
+    }
+    /// Sous `lock`.
+    private func overlays(for screen: Int?) -> [OverlayPiece] { overlays.filter { shows(screen, $0.surface) }.flatMap(\.pieces) }
+    public static var overlaysWork: Bool { VideoRenderer.overlaysWork }
+    #endif
 
     private func updatePauses() {
         lock.lock()
@@ -1874,7 +1965,12 @@ public final class SessionEngine: @unchecked Sendable {
         pipeline.renderer.paused = waits(screen)
         if primaryScreen != nil { pipeline.renderer.label = "écran \(screen)" }
         pipeline.renderer.topMarker = topMarker
+        if let upscale { pipeline.renderer.setUpscale(upscale, screen: screen) }
         if signals != nil { pipeline.renderer.setSignals(signals, top: signalsTop) }
+        #if os(macOS)
+        let mine = overlays(for: screen)
+        if !mine.isEmpty { pipeline.renderer.setOverlays(mine) }
+        #endif
         if primary {
             pipeline.renderer.latency = self
             pipeline.renderer.onStats = { [weak self] stats in self?.videoStats(stats) }
@@ -1933,7 +2029,7 @@ public final class SessionEngine: @unchecked Sendable {
             // Plus aucun paquet ne viendra : le pipeline peut être arrêté.
             lock.lock()
             let pipeline = videos.removeValue(forKey: p.stream)
-            streamScreens.removeValue(forKey: p.stream)
+            if let screen = streamScreens.removeValue(forKey: p.stream), !streamScreens.values.contains(screen) { upscale?.forget(screen: screen) }
             lock.unlock()
             pipeline?.stop()
         case KN_PACKET_CODEC:

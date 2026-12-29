@@ -41,7 +41,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use crate::input::pipeline::{GamepadRumble, InputPipeline};
-use crate::input::{PadAxis, PadButton, PadId};
+use crate::input::{PadAxis, PadButton, PadId, pad_zone};
 
 pub mod motion;
 #[cfg(feature = "sdl")]
@@ -68,7 +68,10 @@ pub struct PadInfo {
 struct Pad {
     info: PadInfo,
     pressed: HashSet<PadButton>,
-    axes: [i16; 6],
+    /// Corrigés de la zone des sticks ([`pad_zone`]).
+    axes: pad_zone::Axes,
+    /// Tels que la manette les donne.
+    raw: pad_zone::Axes,
     /// Pavé tactile et mouvements (DualSense, DualShock 4), pour la partie
     /// sur une console PlayStation, qui lit l'état ; vers un ordinateur, ils
     /// partent à mesure (docs/dualsense.md).
@@ -92,6 +95,8 @@ pub struct Gamepads {
     state: Mutex<State>,
     /// Menu ouvert par-dessus le jeu ([`Self::hold_extras`]).
     extras_held: AtomicBool,
+    /// Sticks qui bougent tout seuls : la zone de chaque manette.
+    zones: Arc<pad_zone::Table>,
 }
 
 /// Ce qu'une manette a au-delà de ses touches, d'après ce que SDL en dit : un
@@ -157,7 +162,7 @@ impl Gamepads {
     /// Une manette branchée, avec ce qu'elle a au-delà de ses touches.
     pub fn plug_with(&self, id: PadId, vendor: Option<u16>, product: Option<u16>, name: String, features: u32) {
         let info = PadInfo { id, vendor, product, name, features };
-        let pad = Pad { info, pressed: HashSet::new(), axes: [0; 6], touch: PadTouch::default(), motion: MotionTracker::default(), battery: None };
+        let pad = Pad { info, pressed: HashSet::new(), axes: [0; 6], raw: [0; 6], touch: PadTouch::default(), motion: MotionTracker::default(), battery: None };
         self.state.lock().unwrap().pads.insert(id, pad);
         for t in self.targets() {
             t.gamepad_plug(id, vendor, product);
@@ -199,18 +204,59 @@ impl Gamepads {
         self.state.lock().unwrap().pads.clear();
     }
 
-    /// Un axe : à la session active (filtré et regroupé par sa chaîne).
+    /// Un axe, tel que la manette le donne : corrigé de la zone de son stick,
+    /// puis à la session active (filtré et regroupé par sa chaîne).
     pub fn axis(&self, id: PadId, axis: PadAxis, value: i16) {
-        {
+        let zones = self.zones.zones(id);
+        let raw = {
             let mut state = self.state.lock().unwrap();
             let Some(pad) = state.pads.get_mut(&id) else { return };
-            if let Some(i) = PadAxis::ALL.iter().position(|a| *a == axis) {
-                pad.axes[i] = value;
+            pad.raw[pad_zone::index(axis)] = value;
+            match zones {
+                None => pad.axes[pad_zone::index(axis)] = value,
+                Some(z) => z.changed(&pad.raw, axis).for_each(|(a, v)| pad.axes[pad_zone::index(a)] = v),
+            }
+            pad.raw
+        };
+        for t in self.targets().into_iter().filter(|t| t.is_active()) {
+            match zones {
+                None => t.axes_in(id, [(axis, value)]),
+                Some(z) => t.axes_in(id, z.changed(&raw, axis)),
             }
         }
-        for t in self.targets().into_iter().filter(|t| t.is_active()) {
-            t.gamepad_axis(id, axis, value);
+    }
+
+    /// Les zones de cette manette (page « Manettes », docs/manettes.md) :
+    /// elles valent tout de suite, même pour un stick qui ne bouge plus. À
+    /// l'app de garder ensuite [`pad_zone::Table::json`].
+    pub fn set_zones(&self, key: &pad_zone::PadIdentity, zones: pad_zone::PadZones) {
+        for id in self.zones.set(key, zones) {
+            let read_here = {
+                let mut state = self.state.lock().unwrap();
+                state.pads.get_mut(&id).map(|pad| {
+                    let now = self.zones.zones(id).unwrap_or_default().all(&pad.raw);
+                    (std::mem::replace(&mut pad.axes, now), now)
+                })
+            };
+            for t in self.targets().into_iter().filter(|t| t.is_active()) {
+                match read_here {
+                    Some((before, now)) => t.axes_in(id, (0..6).filter(|i| before[*i] != now[*i]).map(|i| (PadAxis::ALL[i], now[i]))),
+                    // L'app lit cette manette elle-même : sa chaîne la connaît.
+                    None => t.zones_changed(id),
+                }
+            }
         }
+    }
+
+    /// Les zones des manettes de l'app.
+    pub fn zones(&self) -> &Arc<pad_zone::Table> {
+        &self.zones
+    }
+
+    /// Les six axes tels que la manette les donne : le cadran de la page
+    /// « Manettes », la mesure.
+    pub fn raw_axes(&self, id: PadId) -> pad_zone::Axes {
+        self.state.lock().unwrap().pads.get(&id).map(|p| p.raw).unwrap_or_default()
     }
 
     /// Les manettes présentes.
@@ -314,7 +360,8 @@ impl Gamepads {
         self.state.lock().unwrap().pads.get(&id).map(|p| p.pressed.clone()).unwrap_or_default()
     }
 
-    /// Les six axes d'une manette, dans l'ordre de [`PadAxis::ALL`].
+    /// Les six axes d'une manette, corrigés de ses zones, dans l'ordre de
+    /// [`PadAxis::ALL`].
     pub fn axes(&self, id: PadId) -> [i16; 6] {
         self.state.lock().unwrap().pads.get(&id).map(|p| p.axes).unwrap_or_default()
     }
@@ -337,7 +384,7 @@ pub fn battery_of(level: i32) -> Option<(u8, bool)> {
 /// Le lecteur du processus.
 pub fn global() -> &'static Gamepads {
     static GLOBAL: OnceLock<Gamepads> = OnceLock::new();
-    GLOBAL.get_or_init(Gamepads::new)
+    GLOBAL.get_or_init(|| Gamepads { zones: pad_zone::global().clone(), ..Gamepads::default() })
 }
 
 /// Le fil SDL du lecteur (Mac, Windows), gardé pour toute la vie de l'app :
@@ -549,6 +596,94 @@ mod tests {
         // Une touche inconnue (manette jamais branchée) : rien.
         pads.button(7, PadButton::B, true);
         assert_eq!(host_a.received().len(), 3);
+    }
+
+    /// Lue par le cœur (Mac, Windows, Linux) : la zone est appliquée une fois,
+    /// pour l'ordinateur comme pour une partie sur une console.
+    #[test]
+    fn stick_qui_bouge_tout_seul() {
+        use pad_zone::{PadIdentity, PadZones, Part};
+        let clock = Arc::new(ManualClock::new());
+        let pads = Gamepads::new();
+        let (a, host) = chain(&clock);
+        pads.attach(&a);
+        let key = PadIdentity::new(Some(0x054C), Some(0x0CE6), Some("a0:ab"));
+        pads.zones().identify(0, &key);
+        pads.plug(0, Some(0x054C), Some(0x0CE6));
+        // Le dernier envoi de l'axe (ceux d'une tranche partent sans ordre).
+        let axis = format!("axe 0 {}", PadAxis::LeftX.to_u32());
+        let sent = || host.received().iter().filter_map(|r| r.strip_prefix(&axis).map(str::to_string)).last().unwrap();
+        pads.axis(0, PadAxis::LeftX, 4_500);
+        elapse(&clock, &[&a], 4);
+        assert_eq!((pads.axes(0)[0], sent().as_str()), (4_500, " 4500"));
+        pads.set_zones(&key, PadZones::default().with(Part::Left, 18));
+        elapse(&clock, &[&a], 4);
+        assert_eq!(sent(), " 0", "sans attendre que le stick bouge");
+        assert_eq!((pads.axes(0)[0], pads.raw_axes(0)[0]), (0, 4_500), "console : corrigé ; cadran : la vraie position");
+        pads.axis(0, PadAxis::LeftX, 20_000);
+        elapse(&clock, &[&a], 4);
+        let (x, _) = pad_zone::stick((20_000, 0), 18);
+        assert_eq!(pads.axes(0)[0], x);
+        assert_eq!(sent(), format!(" {x}"), "corrigé une fois, pas deux");
+        pads.set_zones(&key, PadZones::default());
+        elapse(&clock, &[&a], 4);
+        assert_eq!(sent(), " 20000");
+    }
+
+    /// Ce que coûtent un bouton et un axe dans le cœur, de la manette à la file
+    /// d'envoi (docs/manettes.md, « Délai ») :
+    /// `cargo test --release -p kybernow-core delai_des_manettes -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "mesure, à lancer à la main"]
+    fn delai_des_manettes() {
+        struct Void;
+        impl crate::input::PacketSink for Void {
+            fn consume(&self, _: crate::input::OwnedPacket) -> bool {
+                true
+            }
+        }
+        let clock = Arc::new(ManualClock::new());
+        let pointer = Arc::new(PointerLayer::new(clock.clone(), true));
+        let options = Options { display_id: 1, host_size: (1920, 1080), clipboard: None, gamepads_from_app: true };
+        let input = InputPipeline::new_with_sink(options, pointer, Arc::new(Quiet), clock.clone(), Arc::new(Void));
+        let pads = Gamepads::new();
+        pads.attach(&input);
+        pads.plug(0, Some(0x054C), Some(0x0CE6));
+        // Par paquets de cent appels : l'horloge n'en voit pas un seul.
+        let cost = |f: &dyn Fn(i32)| {
+            let mut ns: Vec<f64> = (0..5_000)
+                .map(|n| {
+                    let start = std::time::Instant::now();
+                    for i in 0..100 {
+                        f(n * 100 + i);
+                    }
+                    let took = start.elapsed().as_nanos() as f64 / 100.0;
+                    clock.advance(Duration::from_millis(4));
+                    input.poll();
+                    took
+                })
+                .collect();
+            ns.sort_by(f64::total_cmp);
+            (ns[ns.len() / 2], ns[ns.len() * 99 / 100])
+        };
+        let button = |i: i32| pads.button(0, PadButton::A, i % 2 == 0);
+        let axis = |i: i32| pads.axis(0, PadAxis::ALL[(i % 2) as usize], ((i * 509) % 30_000) as i16);
+        cost(&button);
+        let show = |what: &str| {
+            let (b, a) = (cost(&button), cost(&axis));
+            println!("{what} : bouton {:.0} ns (99 % : {:.0}), axe {:.0} ns (99 % : {:.0})", b.0, b.1, a.0, a.1);
+        };
+        for _ in 0..3 {
+            show("sans zone");
+        }
+        // AVEC-ZONE
+        let key = pad_zone::PadIdentity::new(Some(0x054C), Some(0x0CE6), None);
+        pads.zones().identify(0, &key);
+        pads.set_zones(&key, pad_zone::PadZones::default().with(pad_zone::Part::Left, 18));
+        for _ in 0..3 {
+            show("zone de 18 %");
+        }
+        // FIN
     }
 
     #[test]

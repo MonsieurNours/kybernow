@@ -248,18 +248,21 @@ public final class PlayStationPlay: @unchecked Sendable {
     private var silenced = false
     /// Trait de repère de la barre (repris par chaque flux d'image).
     private var marker = false
-    /// Agrandissement MetalFX (repris par chaque flux d'image).
-    private var upscale: UpscaleSettings?
-    /// Dernier état de l'agrandissement (statistiques).
-    public private(set) var upscaleReport: UpscaleReport? {
-        get { lock.lock(); defer { lock.unlock() }; return report }
-        set { lock.lock(); report = newValue; lock.unlock() }
-    }
-    private var report: UpscaleReport?
+    /// Agrandissement net de l'image (une règle pour la partie).
+    private let upscale = UpscaleRule(console: true)
+    private var upscaleAsked: UpscaleSettings?
+    /// L'agrandissement s'est coupé tout seul (fil principal), une fois par
+    /// partie : montrer `UpscaleRule.cutNotice`.
+    public var onUpscaleCut: (() -> Void)?
+    /// Où en est l'agrandissement (statistiques).
+    public var upscaleReport: UpscaleReport? { upscale.report() }
 
     public init(view: StreamView) {
         Core.install()
         self.view = view
+        // La règle naît allumée : éteinte tant que rien n'est demandé, comme `upscaleAsked`.
+        upscale.set(nil)
+        upscale.onCut = { [weak self] in DispatchQueue.main.async { self?.onUpscaleCut?() } }
     }
 
     /// Lance la partie (la console doit être allumée) avec les réglages de la
@@ -431,6 +434,16 @@ public final class PlayStationPlay: @unchecked Sendable {
     private var stuckCall: (() -> Void)?
     private var stuck = false
 
+    /// La barre, les panneaux et les avis, tracés dans l'image (docs/surimpressions-mac.md).
+    public func setOverlays(_ pieces: [OverlayPiece]) {
+        lock.lock()
+        overlays = pieces
+        let renderers = videos.values.map(\.renderer)
+        lock.unlock()
+        renderers.forEach { $0.setOverlays(pieces) }
+    }
+    private var overlays: [OverlayPiece] = []
+
     public func setStuck(_ on: Bool, rearm: Bool = false) {
         lock.lock()
         stuck = on
@@ -453,15 +466,18 @@ public final class PlayStationPlay: @unchecked Sendable {
         renderers.forEach { $0.topMarker = on }
     }
 
-    /// Agrandissement de l'image (nil : filtre bilinéaire), tout de suite ;
-    /// jamais sur un appareil qui ne le fait pas (`Upscaling.available`).
+    /// Agrandissement de l'image (nil : filtre bilinéaire), tout de suite. Une
+    /// console n'a pas de profil : seule la personne le rallume.
     public func setUpscale(_ u: UpscaleSettings?) {
-        let u = Upscaling.available ? u : nil
         lock.lock()
-        upscale = u
+        // Un autre réglage de la console a changé : ne rien redessiner.
+        guard u != upscaleAsked else { return lock.unlock() }
+        upscale.set(u)
+        if upscaleAsked == nil { upscale.retry() }
+        upscaleAsked = u
         let renderers = videos.values.map(\.renderer)
         lock.unlock()
-        renderers.forEach { $0.upscale = u }
+        renderers.forEach { $0.redraw() }
     }
 
     /// Met la console en mode repos (la partie se termine ensuite).
@@ -544,18 +560,15 @@ public final class PlayStationPlay: @unchecked Sendable {
         }
         pipeline.renderer.streamHDR = hdr
         pipeline.renderer.topMarker = marker
-        pipeline.renderer.upscale = upscale
+        pipeline.renderer.setUpscale(upscale)
         #if os(macOS)
         pipeline.renderer.paused = stuck
+        if !overlays.isEmpty { pipeline.renderer.setOverlays(overlays) }
         pipeline.renderer.onStuck = { [weak self] in
             self?.setStuck(true)
             DispatchQueue.main.async { self?.onStuck?() }
         }
         #endif
-        pipeline.renderer.onUpscale = { [weak self] r in
-            self?.upscaleReport = r
-            KyberLog.video.notice("PlayStation : agrandissement \(String(describing: r.state), privacy: .public)")
-        }
         // Référence perdue : le cœur redemande une image clé à la console
         // jusqu'à ce qu'elle arrive (verrou tenu : `stop` libère la partie
         // après avoir remis `play` à nil sous le même verrou).

@@ -127,6 +127,7 @@ final class FloatingMenuButton: NSView {
     private let placeKey: String, formerKey: String
     private let face: NSHostingView<AnyView>
     private let badge: NSHostingView<AnyView>
+    private let cover = NSView()
     private var tracking: NSTrackingArea?
     /// L'appui en cours : où il a commencé (fenêtre) et l'origine de la pastille.
     private var press: (start: NSPoint, origin: NSPoint)?
@@ -139,6 +140,27 @@ final class FloatingMenuButton: NSView {
     private var windowObservers: [NSObjectProtocol] = []
     private let tint: KN.Tint
 
+    /// Dessiné dans l'image : la vue ne montre rien, et garde la souris et VoiceOver.
+    var isPainted = false {
+        didSet {
+            guard isPainted != oldValue else { return }
+            cover.alphaValue = isPainted ? 0 : 1
+            refresh()
+        }
+    }
+    /// Le dessin a changé, ou la pastille a bougé.
+    var onRedraw: (() -> Void)?
+    /// La pastille et ses signes, pour la passe de la vidéo.
+    var painted: [SurfacePainter.Wanted] {
+        let r = rectFromTop, on = !isHidden && superview != nil
+        let b = CGRect(x: r.minX + badge.frame.minX, y: r.minY + (r.height - badge.frame.maxY), width: badge.frame.width, height: badge.frame.height)
+        return [.init(id: "pastille", frame: r, shown: on, view: face, home: true), .init(id: "signes", frame: b, shown: on && !badge.isHidden, view: badge, home: true)]
+    }
+    override func setFrameOrigin(_ p: NSPoint) {
+        super.setFrameOrigin(p)
+        onRedraw?()
+    }
+
     init(hostID: UUID, tint: KN.Tint) {
         placeKey = "menuButtonPlace." + hostID.uuidString
         formerKey = "menuButtonSpot." + hostID.uuidString
@@ -149,8 +171,13 @@ final class FloatingMenuButton: NSView {
         wantsLayer = true
         clipsToBounds = false
         face.frame = bounds
-        addSubview(face)
-        addSubview(badge)
+        // Une enveloppe, pas les vues : transparentes elles-mêmes, elles ne se peindraient pas.
+        cover.wantsLayer = true
+        cover.clipsToBounds = false
+        cover.frame = bounds
+        cover.addSubview(face)
+        cover.addSubview(badge)
+        addSubview(cover)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         setAccessibilityCustomActions([(0, 0, "topLeft"), (1, 0, "topRight"), (0, 1, "bottomLeft"), (1, 1, "bottomRight")].map { x, y, name in
@@ -169,7 +196,8 @@ final class FloatingMenuButton: NSView {
         if !signs.isEmpty { badge.rootView = AnyView(SessionSigns(signs: signs).environment(\.kn, kn)) }
         placeBadge()
         let label = active ? t("common.closeTheSessionBar") : String(localized: "Menu de la session (glisser pour déplacer)")
-        toolTip = label
+        toolTip = isPainted ? nil : label
+        onRedraw?()
         setAccessibilityLabel(([label] + signs.map(\.label)).joined(separator: ". "))
     }
 

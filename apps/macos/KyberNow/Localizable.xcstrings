@@ -12272,6 +12272,70 @@
           }
         }
       }
+    },
+    "Sans écran virtuel, l'ordinateur garde la fréquence de ses écrans." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without a virtual display, the computer keeps its displays' refresh rate."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans écran virtuel, l'ordinateur garde la fréquence de ses écrans."
+          }
+        }
+      }
+    },
+    "Sans écran virtuel, l'ordinateur garde ses écrans tels quels." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without a virtual display, the computer keeps its own displays as they are."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans écran virtuel, l'ordinateur garde ses écrans tels quels."
+          }
+        }
+      }
+    },
+    "Lumière" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Light"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lumière"
+          }
+        }
+      }
+    },
+    "pas sur cet ordinateur" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "not on this computer"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "pas sur cet ordinateur"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

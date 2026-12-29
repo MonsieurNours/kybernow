@@ -3,6 +3,7 @@
 // raison : l'image seule n'a que la poignée au-dessus d'elle, et rien ne se
 // redessine tant qu'on ne touche à rien.
 
+import Combine
 import GameController
 import KyberKit
 import SwiftUI
@@ -47,6 +48,7 @@ struct TouchBoard: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .allowsHitTesting(false)
             }
+            lending
             drawer
             if let sheet = session.shortcuts { shortcuts(sheet) }
             if let idle = session.idle, streaming { idleDialog(idle) }
@@ -58,6 +60,8 @@ struct TouchBoard: View {
         .environment(\.knUnit, u)
         .environment(\.sessionTouch, SessionTouch())
         .environment(\.knDeck, session.padMode || session.padDialog ? session.deck : nil)
+        // « Commandes » ouvert, une manette arrive ou part : ce que les jeux en voient est relu.
+        .onReceive(GamepadBridge.shared.$pads.dropFirst().debounce(for: .seconds(1), scheduler: DispatchQueue.main)) { _ in if session.panel == .controls { session.readPads() } }
         .onChange(of: session.panel) { old, p in back = (p?.touchRank ?? 0) < (old?.touchRank ?? 0) }
     }
 
@@ -89,7 +93,7 @@ struct TouchBoard: View {
         return KNSurface(shown: open, from: handlePlace, space: Self.space, radius: 0, gone: { session.drawerGone() }) {
             KNPage(id: session.panel, back: back) { part in
                 Group {
-                    if let part { panel(part, high - below) } else { root }
+                    if let part { panel(part, high - below) } else { root(high - below) }
                 }
                 .environment(\.sessionTouch, SessionTouch(short: form == .side && size.height < 480, back: { session.panel = nil }))
                 .environment(\.panelBare, true)
@@ -109,9 +113,9 @@ struct TouchBoard: View {
         .accessibilityAction(.escape) { session.panel == nil ? session.setBar(false) : (session.panel = nil) }
     }
 
-    private var root: some View {
+    private func root(_ high: CGFloat) -> some View {
         TimelineView(.animation(minimumInterval: 1, paused: !session.recordingActive && !session.isBorrower)) { time in
-            SessionDrawer(facts: session.drawerFacts(at: time.date), form: form, fills: form == .side) { session.act($0) }
+            SessionDrawer(facts: session.drawerFacts(at: time.date), form: form, fills: form == .side, room: high) { session.act($0) }
         }
         .frame(maxHeight: form == .side ? .infinity : nil, alignment: .top)
     }
@@ -133,6 +137,25 @@ struct TouchBoard: View {
         case .end:
             if let f = session.leaveFacts { LeavePanel(facts: f, close: close) { session.answerLeave($0) } }
         default: EmptyView()
+        }
+    }
+
+    // MARK: Le prêt
+
+    /// La demande d'un ami, chez l'hôte ; le préavis, chez l'ami.
+    @ViewBuilder private var lending: some View {
+        if streaming, session.shortcuts == nil {
+            if let q = session.lendAsked, !session.barOpen {
+                LendAskCard(request: q) { yes in gate.run { session.answerLend(q, yes) } }
+                    .frame(maxWidth: size.width - 24)
+                    .padding(.top, max(12, insets.top + 7)).padding(.horizontal, 12 + edge)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: form == .sheet ? .top : .topTrailing)
+                    .onAppear { gate.show([q.id]) }
+                    .transition(.opacity)
+            }
+            if session.isBorrower, let notice = session.lendNotice {
+                LendLeaving(notice: notice, host: session.lendHost).allowsHitTesting(false).transition(.opacity)
+            }
         }
     }
 
@@ -265,12 +288,8 @@ extension SessionController {
                 NoticeAction("yes", t("common.accept"), primary: true) { [weak self] in self?.answer(g, true) },
             ])
         }
-        if let q = borrowers.first, !lendPanelOpen {
-            return NoticeFacts(id: "lend." + q.id, icon: .lend, title: LendText.wantsToBorrow(q.name), text: [LendText.requestDetail(q), LendText.acceptCloses].compactMap { $0 }.joined(separator: " · "), actions: [
-                NoticeAction("no", t("common.decline")) { [weak self] in self?.answer(q, false) },
-                NoticeAction("yes", t("common.accept"), primary: true) { [weak self] in self?.answer(q, true) },
-            ])
-        }
+        // La carte du prêt passe devant : les autres avis attendent.
+        if lendAsked != nil { return nil }
         if pyrowaveBanner {
             return NoticeFacts(id: "pyrowave", icon: .alerte, warns: true, title: pyrowaveBannerTitle, text: [PyroWaveText.bannerBody, loweredText].compactMap { $0 }.joined(separator: " "),
                                actions: isVisitor ? [] : [NoticeAction("hevc", PyroWaveText.switchToHEVC, primary: true) { [weak self] in self?.switchToHEVC() }],
@@ -302,10 +321,14 @@ extension SessionController {
     private var streamingOrBack: Bool { phase == .streaming }
     /// Les demandes qui attendent ; un créneau qui commence n'en est pas une.
     private var asks: [ShareGuest] { isVisitor ? [] : share.requests }
-    private var borrowers: [LendRequest] { isVisitor ? [] : lend.requests.filter { !$0.slot } }
+    var lendAsked: LendRequest? { isVisitor || lendPanelOpen ? nil : lend.requests.first { !lendSeen.contains($0.id) } }
 
     private func answer(_ g: ShareGuest, _ yes: Bool) { Task { await share.answer(g, accept: yes) } }
-    private func answer(_ q: LendRequest, _ yes: Bool) { Task { await lend.answer(q, accept: yes) } }
+    /// `yes` nil : on a compris, le créneau suit son cours.
+    func answerLend(_ q: LendRequest, _ yes: Bool?) {
+        lendSeen.insert(q.id)
+        if let yes { Task { await lend.answer(q, accept: yes) } }
+    }
 
     /// À l'arrivée : où est le menu, les trois premières fois ; avec un clavier
     /// ou une manette, comment ouvrir la liste des raccourcis.

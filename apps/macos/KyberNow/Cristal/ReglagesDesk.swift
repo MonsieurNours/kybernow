@@ -32,7 +32,7 @@ enum RgSection: String, CaseIterable {
         switch self {
         case .image: ["codec", "debit", "adaptatif", "couleurs", "transport", "def", "agrandir", "nettete", "hz", "sync", "vus", "garder"]
         case .son: ["voies", "micro", "camera"]
-        case .commandes: ["menu", "souris", "stylet", "immersif", "cmd", "manette", "presse"]
+        case .commandes: ["menu", "clavauto", "souris", "stylet", "immersif", "cmd", "manette", "presse"]
         case .connexion: ["chemin", "directe", "invrelais", "reconnexion"]
         case .ecrans: ["virtuel", "jeudef", "hdrpc", "gamma", "sonpc", "qualite", "essai"]
         case .veille: ["reveil", "reveilpar", "reveille", "essaireveil", "eveille", "demarrer"]
@@ -47,6 +47,8 @@ enum RgSection: String, CaseIterable {
 }
 
 struct ComputerDesk {
+    /// L'appareil qui montre ces réglages.
+    enum Device { case mac, phone, tablet }
     enum Link: Int { case cable, wifi, relay }
     /// Pourquoi les réglages de l'ordinateur ne se changent pas d'ici.
     /// `lent` : ils se lisent, et l'ordinateur se reprend.
@@ -70,6 +72,13 @@ struct ComputerDesk {
     /// La version écrite dans le schéma ; nil : celle de l'app.
     var linkVersion: String?
     // Cet appareil
+    var device = Device.mac
+    /// Les réglages que seul cet appareil a, à la suite des autres.
+    var more: (RgSection) -> [RgRow] = { _ in [] }
+    /// Et avant ceux des commandes : le doigt et le clavier de l'écran.
+    var first: [RgRow] = []
+    /// « Ouvrir le clavier tout seul » est allumé.
+    var autoKeyboard = true
     var here = rg("thisDevice")
     var hereInline = rg("thisDeviceInline")
     var settings = ConnectionSettings()
@@ -87,6 +96,10 @@ struct ComputerDesk {
     var padsRefused: String?
     var last: LastSession?
     var micHelp: String?
+    /// La sortie du son de cet appareil ne tient pas ce choix.
+    var soundNote: String?
+    /// Ce que ce débit coûte ici (données mobiles).
+    var rateNote: String?
     var immersiveDenied = false
     // L'ordinateur, par sa Station
     var json = RgJSON()
@@ -141,6 +154,8 @@ struct ComputerDesk {
     var directAllowed = true
     var relayName = "share.kybernow.app"
     var padDriver = true
+    /// Pendant une session : ce que les jeux peuvent utiliser de la manette, dit par le cœur.
+    var padParts: [(name: String, works: Bool)] = []
     var launchDefaults = false
     var canShare = true
     var shareNote = String(localized: "Se partage depuis une session : ouvrez-la, puis « Partager » dans la barre.")
@@ -261,8 +276,10 @@ struct ComputerDesk {
 
     /// Un réglage que cette Station, ce système ou cette version n'a pas.
     func shows(_ id: String) -> Bool {
+        if device != .mac, ["menu", "immersif", "cmd", "vus"].contains(id) || device == .phone && id == "stylet" { return false }
         switch id {
-        case "agrandir", "nettete": return Available.sharpUpscale
+        case "clavauto": return device != .mac
+        case "agrandir", "nettete": return Available.sharpUpscale && (device == .mac || Available.everything)
         case "directe": return Available.directPath && directKnown
         case "titres", "catalogue", "titresinv", "titrespret": return titles != nil
         case "cmd": return !isMac

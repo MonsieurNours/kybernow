@@ -16,6 +16,15 @@ enum SessionStep: Equatable {
 }
 
 enum SessionRules {
+    /// Ce que la session change de son ordinateur, posé sur celui de la liste tel
+    /// qu'il est maintenant : un nom, une couleur ou un profil changés entre-temps
+    /// dans les réglages ne sont pas écrasés. nil : il a été retiré.
+    static func committed<Computer>(_ change: (inout Computer) -> Void, on kept: Computer?) -> Computer? {
+        guard var next = kept else { return nil }
+        change(&next)
+        return next
+    }
+
     /// L'appareil ne se met pas en veille de la préparation à la fin, reconnexion
     /// comprise : l'image ne passe ni par `AVPlayer` ni par une vidéo du système,
     /// rien d'autre ne retient la veille (spectateur, manette, vidéo sur le PC).

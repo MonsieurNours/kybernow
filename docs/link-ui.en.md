@@ -799,6 +799,8 @@ What applies to the whole app (language, iCloud, the app's updates, controller t
 | Français | English | Values (FR / EN) |
 |---|---|---|
 | Définition | Resolution | Comme cet écran / Match this display; Comme la fenêtre / Match the window (Mac, Windows, Linux; if the display has to be rebuilt, the Picture panel offers « Adapter l’écran » / “Match the display”: [ecran-fenetre.en.md](ecran-fenetre.en.md)); Au plus 4K / 4K at most; Sur mesure / Custom. Apple TV: no “4K at most” (the TV doesn't go beyond 4K), and “Custom” offers ready-made resolutions there (no text field with the remote). Linux: heights 2160p to 720p instead of “4K at most” and “Custom” (kept by the app) |
+| Agrandir l'image à la taille de l'écran | Upscale the picture to the screen size | switch, specific to the device; from the start, off in the Game profile (and “Custom”, based on Game or with no known starting profile), on in the others, until the person touches it; on Mac, off from the start in every profile for now; their choice then comes before the profile; only if the device can do it; help before the session: `setting.agrandir.help`; in a session, the help comes from the core (`State::text`), which also says when it turned itself off; the notice « L'agrandissement s'est coupé : cet appareil n'allait pas assez vite. » / “Upscaling turned itself off: this device was too slow.” shows only once ([agrandissement.en.md](agrandissement.en.md)) |
+| Netteté | Sharpness | 0 to 100 % in steps of 5, 40 % from the start; greyed out when upscaling is off |
 | Écrans | Displays | Auto ; Cet écran / This display ; Tous les écrans / All displays ; help: « Auto : tous les écrans de cet appareil en Bureau et Max, un seul en Jeu et en Personnalisé. Chaque écran reçoit un écran de l'ordinateur, placé de la même façon. » / “Auto: all of this device's displays in Desktop and Max, one in Game and Custom. Each display gets a display on the computer, laid out the same way.” Inactive, on « Cet écran », with a custom resolution (help: « Avec une définition sur mesure, la session prend un seul écran. » / “With a custom resolution, the session takes a single display.”), with a session in a window (same help as the custom resolution, the window setting the display's size) and without a virtual display (setting off, or a Station without a usable virtual display: then with no help, the greyed row on « Cet écran » stands on its own and the virtual display has its own row; with a custom resolution, the custom resolution's help stays). Mac, Windows and Linux apps ([multi-ecrans.en.md](multi-ecrans.en.md)) |
 | Fréquence | Refresh rate | “120 Hz” |
 | Écran virtuel | Virtual display | help: « L'ordinateur crée un écran à la taille de cet appareil pendant la session ; les siens s'éteignent, puis reviennent à la fin. » / “The computer creates a display sized for this device during the session; its own displays switch off, then come back at the end.” |
@@ -810,7 +812,7 @@ What applies to the whole app (language, iCloud, the app's updates, controller t
 | Garder la dernière image | Keep the last image | |
 | Son | Sound | Auto; Stéréo / Stereo; 5.1; 7.1; Sur l'ordinateur / On the computer |
 | Micro | Microphone | switch, the same as the session's « Micro », kept for this computer; help: « Envoie le micro de cet appareil à l'ordinateur pendant la session, pour parler dans un jeu, un appel ou une visio. » / “Sends this device's microphone to the computer during the session, to talk in a game, a call or a video meeting.”; absent without a microphone on the device (Apple TV, TVs) |
-| Manette vue par l'ordinateur | Controller seen by the computer | Xbox 360; Fidèle / As is |
+| Manette vue par les jeux | Controller seen by games | Auto; DualSense; Xbox (before 0.90: Xbox 360; Fidèle / As is) |
 | Souris | Mouse | Auto; Souris du bureau / Desktop mouse; Souris des jeux / Game mouse |
 | Mode immersif | Immersive mode | En plein écran / In full screen; Toujours / Always; Jamais / Never (see “Immersive mode”) |
 | Menu de session | Session menu | Barre en haut / Top bar ; Bouton flottant / Floating button (see “Floating button”) |
@@ -1126,7 +1128,8 @@ The Mac and Windows apps have an icon next to the clock: in the menu bar on the 
 
 - **Drawing**: the KyberNow Link symbol alone (the `now` state of [brand/v2](../brand/v2/README.en.md)), in a single colour: a template image on the Mac (the system tints it), white or black depending on the taskbar theme on Windows. It does not look like the KyberNow Station icon (the coloured tile and its badge): a PC that has both shows two icons. In a session, the symbol lights up (a distinct variant, legible at small size). Tooltip: « KyberNow Link » / “KyberNow Link”, in a session « KyberNow Link · en session sur {nom} » / “KyberNow Link · in session on {name}”, on several computers « KyberNow Link · en session sur {n} ordinateurs » / “KyberNow Link · in session on {n} computers”.
 - **Drawing on the Mac since 0.90**: seven states, in a single colour, legible without it (`brand/v3/produits/icones-systeme/mac`). Several at once, the first in this list: a request is waiting, recording, lent, in session, update, no computer online, idle. The tooltip and VoiceOver say the state.
-- **Click**: on the Mac, a click opens the **panel**, a right click (or Ctrl + click) the menu. On Windows, a right or left click opens the same menu (on a left click, after Windows' double-click delay); a double click opens the window.
+- **Click**: on the Mac, a click opens the **panel**, a right click (or Ctrl + click) the menu.
+- **Windows, since 0.90**: the signs and states of “States of the icon next to the clock”, below. Left click, the panel, at once; right click, the menu; double click, the window. The panel shows the session and its measurements, the computers with their command, the latest games and apps, then “Open KyberNow Link”, “Add or join” and “Account, settings, quit”. One filled command at a time; none when it has something else to say first (update, request, lent computer). A computer's name opens its page: profile, settings, Admin, Station. The session's commands are grouped under “Session controls”; a guest and a friend have them in the session bar and in the menu. “Keep sound” only with another session.
 
 ### Panel (Mac)
 
@@ -1438,7 +1441,7 @@ Contract: [titres.en.md](titres.en.md). Wording: `titles` in the `ecrans/link` a
 - **One row under the chosen computer**: "Continue" (the last one opened, with its date and length), the favourites, the recent ones. "See all": search, and a filter by source when there are two or more.
 - **One click opens the session and starts the title**, ahead of the "At session start" app. Computer off: wake it, keep the title, open it once it answers.
 - **No row**: older Station, titles turned off, nothing allowed. The block takes the space.
-- **Say where the title is**, without ever holding up the session: a short notice per step, kept while the title is on its way, shown as an error if it won't open. Open: nothing, you can see it.
+- **Say where the title is**, without ever holding up the session: a short notice per step (five seconds, never kept over the picture), shown as an error if it won't open. Open: nothing, you can see it.
 - **A guest sees the titles but can't open them**: "{name} shows you their games and apps."; no button, no favourite, and with the computer off, no "Choose a title…".
 - A title's name never goes into a log or a system notification.
 - **No picture**: the initials in white on a diagonal gradient, one tint out of eight (`tint`), in this order: `#4A3FA8`→`#231C5E`, `#1F6F8B`→`#0D3242`, `#1E7A5A`→`#0C3527`, `#8A5A1B`→`#3D260A`, `#9A3B4F`→`#451824`, `#7A3C94`→`#351842`, `#3E5C8F`→`#1A2842`, `#5F6B2A`→`#292F10`.
@@ -1572,12 +1575,13 @@ Done on Mac on 29/12/2026; the other apps follow with their own lot. Texts: `lin
 | Account | “Signing in…” while the relay's page is open; connected; “Another relay”; access to a relay that chooses its devices |
 
 - **A code only goes to the chosen computer.** Nothing is asked of the other computers found.
-- **The fingerprint** is compared by eye only if neither the link nor the announcement gives it: four groups, the same as in Admin. “They're different” stops everything. The “In Admin” thumbnail shows where to look, with neutral “••••” groups: never the fingerprint received, both sides would always match.
+- **The fingerprint** is compared by eye: four groups, the same as in Admin. “They're different” stops everything. The “In Admin” thumbnail shows where to look, with neutral “••••” groups: never the fingerprint received, both sides would always match. Two cases do without it: the network announcement gives it, or Admin's QR code is read in the app, in front of the computer.
+- **A `kybernow://` link is not trusted**, even with a fingerprint: anyone can write one. Opened or pasted, it leads to the address page, filled in; nothing is sent before “Continue”, then the fingerprint seen from here is compared. It never opens the password page. The rule only covers links: a computer found on the network keeps its path, and the fingerprint in its announcement is always checked against the one it presents.
 - **You aim at what you see.** A list that has just changed, or a page that has just arrived, takes neither click nor Enter for half a second, and a new computer goes after those already found. The list grows upwards for the first two: the choices below do not move. The request goes to the computer named on the button.
 - **An expired request never starts again by itself**: “The request has expired”, then “Ask for a new code”.
 - **Every refusal has its reason**: too many requests, declined over there, nothing answers, certificate changed, or what the Station says.
 - **The same computer** (same fingerprint) is never added twice: it takes the new access and keeps its name, settings and statistics.
-- **A flow opened from elsewhere** (link, share, loan, menu bar, settings) ends the welcome and keeps nothing of the one in progress: no code, name or username. A computer's link shows its address while it is looked for.
+- **A flow opened from elsewhere** (link, share, loan, menu bar, settings) ends the welcome and keeps nothing of the one in progress: no code, name or username. A computer's link fills in the address page and waits for “Continue”.
 - **“Cancel” while signing in to an account** acts at once, even during the final exchange; an access opened in the meantime is closed again.
 - **A computer already added** stays visible in the list, with nothing to do.
 - **An account's password** is typed on the relay's page, never in the app.
@@ -1619,7 +1623,7 @@ Done on Mac on 29/12/2026; the other apps follow with their own lot. Texts: `set
 - **“Accept” waits**: the card and the window of a request take neither click nor Enter for half a second, then the card stays until the Station answers. An answer that didn't go through gives its reason.
 - **“Another device took over”** is only said after asking the Station whether the computer is lent.
 - **A friend's password** is checked in the “Borrow from {host}” window, before opening a session. If it has changed, “Borrow” leads there; the old one is no longer sent.
-- **The Station's fingerprint** is kept before any password: given by the link or by the network announcement, otherwise compared by eye. A link never changes a known fingerprint.
+- **The Station's fingerprint** is kept before any password: given by the network announcement or by the QR code read in the app, otherwise compared by eye, links included. A link never changes a known fingerprint.
 - **“With a friend account”** first shows the computers found on this network, then the address.
 - **A lending link** adds the computer without asking for the password: it comes with “Borrow”.
 - **Lending takes this right** (`access.lend`, [droits.en.md](droits.en.md)); without it, the reason is written.

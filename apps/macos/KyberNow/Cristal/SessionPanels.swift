@@ -50,7 +50,14 @@ struct Flow: Layout {
 struct PictureFacts {
     struct Dial { var auto: Bool; var help: String; var value: Double; var spoken: String }
     struct Toggle { var on: Bool; var help: String; var enabled = true; var warns = false }
-    struct Pick<ID: Hashable> { var options: [PanelChoice<ID>.Option]; var selection: ID?; var help = ""; var warns = false }
+    struct Pick<ID: Hashable> {
+        var options: [PanelChoice<ID>.Option]; var selection: ID?; var help = ""; var warns = false
+        /// Plus rien à choisir, et pourquoi.
+        mutating func refuse(_ why: String) {
+            (selection, help) = (nil, why)
+            for i in options.indices { options[i].refused = why }
+        }
+    }
 
     /// Le profil choisi, ou celui dont on est parti quand `changed` n'est pas nul.
     var profile: Int?
@@ -218,12 +225,13 @@ struct PicturePanel: View {
 
     /// Une rangée à choix ; dans une fenêtre étroite, le choix passe dessous.
     @ViewBuilder private func wide(_ name: String, _ pick: PictureFacts.Pick<Int>, _ go: @escaping (Int) -> Void) -> some View {
+        let why = pick.help.isEmpty ? nil : pick.help
         if touch != nil {
-            PanelStack(name: name, low: true) { PanelChoice(label: name, options: pick.options, selection: pick.selection, wide: true, pick: go) }
+            PanelStack(name: name, help: why, low: true) { PanelChoice(label: name, options: pick.options, selection: pick.selection, wide: true, pick: go) }
         } else if narrow, pick.options.count > 3 {
-            PanelStack(name: name) { PanelChoice(label: name, options: pick.options, selection: pick.selection, wide: true, pick: go) }
+            PanelStack(name: name, help: why) { PanelChoice(label: name, options: pick.options, selection: pick.selection, wide: true, pick: go) }
         } else {
-            PanelRow(name: name) { PanelChoice(label: name, options: pick.options, selection: pick.selection, pick: go).fixedSize() }
+            PanelRow(name: name, help: why) { PanelChoice(label: name, options: pick.options, selection: pick.selection, pick: go).fixedSize() }
         }
     }
 }
@@ -357,8 +365,10 @@ struct ControlsFacts {
         let id: String
         let name: String
         var detail: String
-        /// « Manette vue par les jeux » ; nil : elle est déjà ce qu'elle semble (une Xbox).
+        /// « Manette vue par les jeux » ; nil : ce n'est pas à cette personne de le choisir.
         var seen: PictureFacts.Pick<String>?
+        /// L'ordinateur dit la voir comme une Xbox.
+        var xbox = true
         var features: [(name: String, note: String?, works: Bool)] = []
     }
     var keys: [Key]
@@ -538,8 +548,8 @@ struct ControlsPanel: View {
                             PanelChoice(label: t("common.controllerSeenByGames"), options: seen.options, selection: seen.selection, wide: true) { act(.padSeen(pad.id, $0)) }
                         }
                         .padding(.top, 1.5 * u).padding(.bottom, 7.5 * u)
-                        FeatureList(features: pad.features)
-                    } else {
+                        if !pad.features.isEmpty { FeatureList(features: pad.features) }
+                    } else if pad.xbox {
                         KNText(t("gamepadView.gamesSeeItAsAn"), .custom(13.8, leading: 1.35), color: SessionInk.quiet).padding(.top, 6.9 * u).padding(.bottom, 4.14 * u)
                     }
                 }
@@ -550,10 +560,39 @@ struct ControlsPanel: View {
     }
 }
 
+extension ControlsFacts.Pad {
+    /// La manette d'après le cœur (`padChoice`) : ce que les jeux en voient, et ce qui
+    /// marche. Une Station d'avant ne dit rien : sa place seule, le choix n'est pas ce que les jeux voient.
+    init(id: String, player: String, name: String, told: PadReading.Pad?, view: PadView, chooses: Bool) {
+        let what = told?.seen.map { ["dualsense": t("gamepadView.dualsense"), "dualshock4": "DualShock 4"][$0] ?? t("gamepadView.xbox") }
+        let colon = LanguageChoice.effective == "fr" ? "\u{202F}: " : ": "
+        self.init(id: id, name: name, detail: [player, what.map { t("gamepadView.seenByGames") + colon + $0 }].compactMap { $0 }.joined(separator: " · "))
+        xbox = told?.seen == "xbox"
+        guard chooses else { return }
+        let help = [PadView.auto: "theDualsenseForGamesThat", .dualsense: "gamesShowTheDualsenseButtons", .xbox: "forGamesThatOnlyKnow"][view.shown] ?? ""
+        seen = .init(options: PadView.choices.map { .init(id: $0.rawValue, title: t("gamepadView.\($0.rawValue)")) }, selection: view.shown.rawValue, help: t("gamepadViewHelp.\(help)"))
+        features = (told?.told ?? []).compactMap { f in
+            f.name.map { ($0, f.works ? nil : f.why == "xbox" ? t("gamepadFeatures.notAsXbox") : String(localized: "pas sur cet ordinateur"), f.works) }
+        }
+    }
+}
+
+extension PadReading.Feature {
+    /// nil : une clé que cette version ne connaît pas.
+    var name: String? {
+        switch key {
+        case "gyroscope", "touchpad", "adaptiveTriggers", "hdRumble": t("gamepadFeatures.\(key)")
+        case "lightbar": String(localized: "Lumière")
+        default: nil
+        }
+    }
+}
+
 private struct FeatureList: View {
     let features: [(name: String, note: String?, works: Bool)]
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
+    @Environment(\.sessionTouch) private var finger
     var body: some View {
         Grid(alignment: .leading, horizontalSpacing: 15 * u, verticalSpacing: 0) {
             ForEach(Array(stride(from: 0, to: features.count, by: 2)), id: \.self) { i in
@@ -568,8 +607,13 @@ private struct FeatureList: View {
     private func item(_ f: (name: String, note: String?, works: Bool)) -> some View {
         HStack(spacing: 7.755 * u) {
             KNIcon(f.works ? .ok : .non, side: 16.25 * u, color: f.works ? kn.ok : SessionInk.quiet)
-            KNText(f.name, .custom(14.1, leading: 1.35), color: f.works ? kn.text : SessionInk.quiet, maxLines: 1).fixedSize()
-            if let note = f.note { KNText(note, .custom(12.97, leading: 1.35), color: SessionInk.quiet, maxLines: 1).padding(.leading, -3.8 * u) }
+            if finger != nil {
+                // Une demi-largeur de téléphone : le nom et sa raison passent à la ligne, le tiroir garde sa largeur.
+                KNText("*\(f.name)*" + (f.note.map { " " + $0 } ?? ""), .custom(14.1, leading: 1.35), color: SessionInk.quiet, wrap: .plain, bold: 400, strong: f.works ? kn.text : SessionInk.quiet)
+            } else {
+                KNText(f.name, .custom(14.1, leading: 1.35), color: f.works ? kn.text : SessionInk.quiet, maxLines: 1).fixedSize()
+            }
+            if finger == nil, let note = f.note { KNText(note, .custom(12.97, leading: 1.35), color: SessionInk.quiet, maxLines: 1).padding(.leading, -3.8 * u) }
         }
         .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
         .accessibilityElement(children: .combine)

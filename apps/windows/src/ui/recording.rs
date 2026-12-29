@@ -88,6 +88,13 @@ pub(super) fn bar_view(app: &AppHandle, id: &str) -> Option<serde_json::Value> {
 /// La ligne du menu de l'icône (« Enregistrer la session », « Arrêter
 /// l'enregistrement (02:14) ») et si elle se choisit (coupé dans Admin :
 /// inactive, sauf pour arrêter un enregistrement en cours).
+pub(super) fn seconds(events: &UiEvents) -> Option<u64> {
+    let seen = events.recording.locked();
+    let s = &seen.as_ref()?.state;
+    s.active.then(|| s.elapsed_secs())
+}
+
+/// La ligne de l'enregistrement dans le menu de l'icône.
 pub(super) fn menu_item(events: &UiEvents) -> Option<(String, bool)> {
     let seen = events.recording.locked();
     let s = &seen.as_ref()?.state;

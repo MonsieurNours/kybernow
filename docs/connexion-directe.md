@@ -104,7 +104,7 @@ Quand la connexion directe est permise, le tunnel limite les paquets de Kyber à
 Sa connexion reste ouverte pendant toute la session.
 
 - **Voulu** : réglage coupé, PyroWave, relais meilleur de 10 ms pendant 2 secondes. L'image attend le temps d'écart entre les deux chemins : 47 à 71 ms mesurés pour un relais à 45 ms. C'est court, ce n'est pas « sans arrêt ».
-- **Il perd** : trois paquets perdus en dix secondes, sauf si le relais en perdait autant juste avant.
+- **Il perd** : trois paquets perdus en dix secondes, sauf si le relais en perdait autant juste avant. Un paquet est perdu après 60 ms passées à en recevoir d'autres : si l'appareil se fige, ce qu'il n'a pas encore lu ne l'est pas.
 - **Il se tait** : un battement attendu reste sans réponse un aller-retour et 100 ms, **alors que le relais répond**. Le silence seul ne dit rien : sur un écran immobile, les battements sont espacés d'une seconde. De même, un seul battement perdu n'est pas un silence : écran immobile, il est refait tout de suite, et c'est le second qui conclut. Tout passe alors aussitôt au relais, et le canal se ferme : l'app en cherchera un autre. Ce qui s'est perdu n'est pas renvoyé : les dernières images s'appuient sur d'autres, perdues aussi, et Kyber répare.
 - **Les deux se taisent** (pause du Wi-Fi d'un téléphone) : ce n'est pas une chute. Rien ne change et rien n'est compté.
 
@@ -112,12 +112,12 @@ Après un retour, le débit automatique est prévenu que le chemin a changé (`n
 
 Pour revenir au direct, tout est à prouver de nouveau. Quitté pendant ses premières secondes, il n'est pas retenté avant 2 minutes, puis 10 : un chemin trop étroit le serait encore. Après trois chutes en dix minutes, la session reste sur le relais.
 
-**Ce que coûte une chute**, mesuré, trois essais par cas, à partir de la dernière image reçue :
+**Ce que coûte une chute**, à partir de la dernière image reçue. Réseau simulé, relais à 24 ms à l'aller, image à 12 Mbit/s, trois essais : 150 à 151 ms d'arrêt, 7 images perdues, puis Kyber répare. Avant, les trois dernières images étaient renvoyées ; dans la VM, avec le vrai transport de Kyber, cela ne changeait rien à ce qui se voit :
 
-| Relais (aller) | Arrêt | Images perdues à 20 Mbit/s | à 60 Mbit/s |
-|---|---|---|---|
-| 24 ms | 140 à 155 ms | 4 | 6 à 8 |
-| 45 ms | 160 à 190 ms | 4 | 7 |
+| Coupure du direct, 24 secondes | Images montrées |
+|---|---|
+| Trois images renvoyées | 98,3 %, 98,3 %, 98,8 % |
+| Rien de renvoyé | 98,7 %, 98,8 %, et 95,0 % pendant que la VM se figeait huit fois |
 
 Faire mieux demanderait d'envoyer l'image en double en permanence, ce qui est exclu.
 

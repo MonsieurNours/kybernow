@@ -462,6 +462,8 @@ export type Action =
   | { kind: 'connect'; id: string }
   /** « Regarder » (menu de l'icône) : un ordinateur d'un compte avec le droit « Regarder ». */
   | { kind: 'watch'; id: string }
+  /** Un jeu ou une app (menu ou panneau de l'icône). */
+  | { kind: 'title'; id: string; title: string }
   | { kind: 'add' }
   /** « Rejoindre avec un code » (menu de l'icône) ; `link` : `kybernow://join?…` (lien ou QR code d'un partage). */
   | { kind: 'join'; link: string | null }

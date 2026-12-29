@@ -86,7 +86,7 @@ Orders of magnitude, clean network (`p` = 0.5 %): 1 repair symbol for a one-symb
 
 Safe fallback: before the first second of reports, or after a second without one, the Station goes back to the former 30 % and at least 2.
 
-**Within the video bitrate's budget.** A profile's bitrate is already computed to leave 30 % for repair ([profil-auto.en.md](profil-auto.en.md): "less error correction (30 %)"). While repair stays under those 30 %, the encoder keeps the target bitrate and the network carries less than before. When it goes over 30 % (a network losing a lot), the app lowers the bitrate it asks for to `target × 1.3 / (1 + r)`: picture and repair together don't exceed what the session sent before. Reason shown in Statistics: "lowered" (automatic bitrate).
+**Within the video bitrate's budget.** A profile's bitrate is already computed to leave 30 % for repair ([profil-auto.en.md](profil-auto.en.md): "less error correction (30 %)"). While repair stays under those 30 %, the encoder keeps the target bitrate and the network carries less than before. When it goes over 30 % (a network losing a lot), the app lowers the bitrate it asks for to `target × 1.3 / (1 + r)`: picture and repair together stay close to what the session sent before. Not exactly at a low bitrate, where pictures are small and their repair weighs more than the share aimed at: up to 20 % too much at 5 Mbit/s with 5 % loss, 10 % at 10 Mbit/s with 10 % loss, nothing from 30 Mbit/s up (worked out). Reason shown in Statistics: "lowered" (automatic bitrate).
 
 `r` is the smaller of the two shares the Station reports (`adaptive::RepairShare`):
 

@@ -184,8 +184,7 @@ final class SessionController: SessionModel {
     /// pour un ami qui emprunte), le cœur relance l'image, le téléviseur suit.
     func setHDR(_ on: Bool) {
         guard !isGuest, hdrState.available, on != host.settings.hdr else { return }
-        host.settings.hdr = on
-        if !isBorrower { store.update(host) }
+        commit { $0.settings.hdr = on }
         engine?.setHDR(on)
         matchDisplay(streamMode.refresh)
     }

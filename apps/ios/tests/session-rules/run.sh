@@ -21,6 +21,17 @@ fi
 if ! grep -qF "n'a pas été touchée" "$APP/scripts/sideload.sh" || grep -qE "devicectl device uninstall" "$APP/scripts/sideload.sh"; then
     echo "ÉCHEC : une installation refusée doit s'arrêter là, sans rien retirer"; exit 1
 fi
+# La session n'écrit jamais sa copie entière : elle écraserait ce que les réglages ont changé.
+if grep -nE "store\.update\((self\.)?host\)" "$APP/KyberNowIOS/SessionController.swift" "$APP/KyberNowIOS/Cristal/SessionTouchDesk.swift" "$APP/../tvos/KyberNowTV/SessionModel.swift" "$APP/../tvos/KyberNowTV/SessionController.swift"; then
+    echo "ÉCHEC : la session réécrit tout l'ordinateur (passer par commit)"; exit 1
+fi
+tient KyberNowIOS/Cristal/SettingsDesk.swift "live.settingsReturned(); live.edit(change)" "un réglage changé en session part d'une copie ancienne"
+tient KyberNowIOS/Cristal/SettingsDesk.swift "live.settingsReturned(); live.select(p)" "un profil choisi en session ne passe plus par elle"
+tient KyberNowIOS/Cristal/Sounds.swift "microphone: app?.session?.micSending ?? false" "un son se joue dans le micro ouvert"
+grep -qF 'if physical { (def.off, def.help)' "$APP/../macos/KyberNow/Cristal/ReglagesImage.swift" && grep -qF 'if physical { (hz.off, hz.help)' "$APP/../macos/KyberNow/Cristal/ReglagesImage.swift" || { echo "ÉCHEC : écran virtuel coupé, la définition ou la fréquence le rallument"; exit 1; }
+tient KyberNowIOS/Cristal/SessionTouchDesk.swift "facts.definition.refuse(SettingsText.ownDefinition)" "écran virtuel coupé, le panneau de la session le rallume"
+tient KyberNowIOS/Cristal/SettingsDesk.swift "d.inSession = app.session?.host.id == host.id" "un réglage qui attend la prochaine session ne le dit plus"
+tient KyberNowIOS/SessionController.swift "saved != host else { return }" "un nom ou une couleur changés ne reviennent plus dans la session"
 # La raison donnée par le cœur ne se perd pas entre le moteur et la page.
 grep -q "over(reason: engine?.endingError)" "$APP/../tvos/KyberNowTV/SessionModel.swift" || { echo "ÉCHEC : la raison d'une fin n'est plus lue"; exit 1; }
 trap 'rm -rf "$WORK"' EXIT
