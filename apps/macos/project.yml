@@ -78,6 +78,8 @@ targets:
     platform: macOS
     sources:
       - path: KyberNow
+        # L'icône d'avant, encore celle de l'iPhone, de l'iPad et du site LG.
+        excludes: ["AppIcon.icon"]
       # La 0.90 (docs/link-ui.md, « Version 0.90 ») : composants communs aux apps
       # Apple, jetons et images produits par brand/v3, textes des catalogues communs.
       - path: ../apple/Cristal
@@ -98,6 +100,8 @@ targets:
       - path: ../../brand/v3/produits/icones-systeme/mac/modeles
         includes: ["link-*"]
         buildPhase: resources
+      # L'icône de l'app, celle de la marque (Dock, Finder, Launchpad).
+      - path: ../../brand/v3/produits/icones-app/apple/AppIcon.icon
       # Les sons de l'interface (docs/sons.md).
       - path: ../../brand/v3/produits/sons
         includes: ["*.wav"]
