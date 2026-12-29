@@ -98,6 +98,10 @@ targets:
       - path: ../../brand/v3/produits/icones-systeme/mac/modeles
         includes: ["link-*"]
         buildPhase: resources
+      # Les sons de l'interface (docs/sons.md).
+      - path: ../../brand/v3/produits/sons
+        includes: ["*.wav"]
+        buildPhase: resources
       - path: ../core/src/i18n/ecrans
         includes: ["link.*", "session.*", "settings.*", "games.*", "system.*"]
         buildPhase: resources

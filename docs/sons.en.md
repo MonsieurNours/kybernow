@@ -2,7 +2,7 @@
 
 English · [Français](sons.md)
 
-> **On 29/12/2026 the author chose the “Atelier” (Workshop) family, with sounds on by default.** No app plays them yet.
+> **On 29/12/2026 the author chose the “Atelier” (Workshop) family, with sounds on by default.** Link for Mac plays them; the other apps follow with their own lot.
 
 Eight short sounds from a single family: a block of crystal set in plaster. They start from gestures on real materials (thick glass, plaster, wood, brass, a breath of air), cut, tuned and balanced by [`brand/v3/sons/sons.py`](../brand/v3/sons/sons.py). Where they come from, the model that produced them and its licence: [`RECETTE.md`](../brand/v3/sons/prises/RECETTE.md) (in French). The contact is plaster or wood, the light is crystal, with a touch of brass.
 
@@ -58,7 +58,7 @@ Vibration follows its own setting: it stays when sounds are off.
 
 | App | Simplest way | Worth knowing |
 |---|---|---|
-| Mac | `AVAudioPlayer`, one per sound, `prepareToPlay()` at launch | |
+| Mac | `AVAudioPlayer`, one per sound, `prepareToPlay()` at launch | Done: `apps/macos/KyberNow/Cristal/Sons.swift`; rules and test apart (`SonsRegles.swift`, `apps/macos/tests/sounds`) |
 | iPhone, iPad | `AudioServicesPlaySystemSound` | Follows the silent switch and leaves the audio session alone, which a session sets to `.playback`. No volume control: second, quieter Knock knock and Clapperboard files |
 | Apple TV | `AVAudioPlayer` | The system already makes a sound when focus moves: no Notch |
 | Windows | Web Audio in the home page; in-memory `PlaySoundW` for Knock knock and Clapperboard during a session | The home screen is a page, the session another window |

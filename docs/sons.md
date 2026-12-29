@@ -2,7 +2,7 @@
 
 [English](sons.en.md) · Français
 
-> **L'auteur a choisi la famille « Atelier » le 29/12/2026, et des sons actifs d'office.** Aucune app ne les joue encore.
+> **L'auteur a choisi la famille « Atelier » le 29/12/2026, et des sons actifs d'office.** Link pour Mac les joue ; les autres apps suivent avec leur lot.
 
 Huit sons courts, d'une seule famille : un bloc de cristal posé dans du plâtre. Ils partent de gestes sur de vraies matières (verre épais, plâtre, bois, laiton, un souffle d'air), coupés, accordés et dosés par [`brand/v3/sons/sons.py`](../brand/v3/sons/sons.py). Leur provenance, le modèle qui les a produits et sa licence : [`RECETTE.md`](../brand/v3/sons/prises/RECETTE.md). Le contact est en plâtre ou en bois, la lumière en cristal, avec une pointe de laiton.
 
@@ -56,7 +56,7 @@ La vibration suit son propre réglage : elle reste quand les sons sont coupés.
 
 | App | Moyen le plus simple | À savoir |
 |---|---|---|
-| Mac | `AVAudioPlayer`, un par son, `prepareToPlay()` au lancement | |
+| Mac | `AVAudioPlayer`, un par son, `prepareToPlay()` au lancement | Fait : `apps/macos/KyberNow/Cristal/Sons.swift` ; règles et essai à part (`SonsRegles.swift`, `apps/macos/tests/sounds`) |
 | iPhone, iPad | `AudioServicesPlaySystemSound` | Suit l'interrupteur silencieux et ne touche pas à la session audio, que la session met en `.playback`. Pas de volume : un second fichier de Toc toc et de Clap, plus bas |
 | Apple TV | `AVAudioPlayer` | Le système fait déjà entendre un déplacement : pas de Cran |
 | Windows | Web Audio dans la page d'accueil ; `PlaySoundW` en mémoire pour Toc toc et Clap en session | L'accueil est une page, la session une autre fenêtre |
