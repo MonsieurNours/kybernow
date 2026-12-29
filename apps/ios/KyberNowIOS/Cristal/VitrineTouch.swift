@@ -68,6 +68,7 @@ enum TouchVitrine {
         app.vitrine = nil
         app.vitrineSession = nil
         app.vitrineSettings = nil
+        VitrineParcours.rest(app)
         KNFonts.plainSpaces = s.ecran.hasPrefix("session.")
         app.vitrineBanner = nil
         TouchVitrineState.reset()
@@ -233,7 +234,14 @@ enum TouchVitrine {
         case "ajouter.f4": return session(.problem(.stopped(name, reason: Ecran.link("start.sessionStopped.hasntAnsweredFor20Seconds", ["n": name]), again: {}, home: home)))
         case "ajouter.p1": app.homePage = .password(d.id("main"))
         case "ajouter.p2": app.homePage = .reinstalled(d.id("main"))
-        default: return nil
+        case "ajouter.a4": app.journey.pose(.scan)
+        default:
+            // Les parcours : les mêmes valeurs que sur le Mac.
+            var key = full
+            for form in ["tel", "couche", "tabp", "tab"] { key = key.replacingOccurrences(of: ".\(form).", with: ".ordi.") }
+            guard VitrineParcours.pose(key, app, d) else { return nil }
+            app.launched = true
+            return 700
         }
         return 500
     }
