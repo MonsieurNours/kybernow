@@ -50,7 +50,7 @@
       "wrongOne": "Ce n’est pas le bon mot de passe. Il vous reste un essai.",
       "blocked": "Trop d’essais. Réessayez dans {n} min.",
       "changed": "Mot de passe changé. Les autres sessions d’Admin sont fermées.",
-      "blockedWhy": "Cette adresse attend un moment après cinq essais ratés, plus longtemps à chaque fois. Vos appareils, eux, peuvent toujours se connecter.",
+      "blockedWhy": "Après cinq essais, cette adresse attend, plus longtemps à chaque fois. Vos appareils, eux, peuvent toujours se connecter.",
       "blockedSoon": "Trop d’essais. Réessayez dans {n} s."
     },
     "band": {
