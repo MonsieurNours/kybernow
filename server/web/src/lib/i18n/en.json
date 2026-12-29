@@ -76,7 +76,20 @@
     "keys": {
       "added": "Added on {date}",
       "used": "used {when}",
-      "never": "never used"
+      "never": "never used",
+      "confirmTitle": "To confirm",
+      "waiting": "For {person} · added at {time}",
+      "anyone": "any account that manages this computer",
+      "code": "Code {code}",
+      "confirm": "Confirm",
+      "confirmHelp": "Only confirm if the device that has just added the key shows the same code: it does nothing until then.",
+      "password": "To add a key, first enter the Admin password.",
+      "detached": "opens nothing since the computer was detached from your account: remove it, then add it again",
+      "suspended": "Opening the screen in a browser is suspended.",
+      "suspendedForeign": "Certificates this computer didn’t ask for exist for its name. Here are their numbers: only resume if you know where they come from.",
+      "suspendedLost": "The relay no longer passed the encrypted connection through to this computer. Only resume if you trust this relay.",
+      "resume": "Resume",
+      "onSite": "This is done on site, in Admin opened on the same network."
     },
     "help": {
       "image": "Displays, sound, controllers, games and apps on this computer.",
