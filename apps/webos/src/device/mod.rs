@@ -36,7 +36,9 @@ use std::time::{Duration, Instant};
 
 use kybernow_core::console::{DeviceInfo, Mode};
 use kybernow_rules::limits::Device;
-use kybernow_core::input::GamepadRumble;
+use kybernow_core::gamepads;
+use kybernow_core::input::pad_extras::EFFECT_SIZE;
+use kybernow_core::input::{GamepadRumble, InputPipeline, PadId};
 use kybernow_core::kynput_rs::MouseButtonType;
 use kybernow_core::lend;
 use kybernow_core::session::Status;
@@ -84,6 +86,8 @@ pub enum Event {
     EncoderCeiling(u32),
     Pointer { position: Option<(f64, f64)>, hidden: bool, shape: Option<(u32, u32, u32, u32, Vec<u32>)> },
     Rumble(GamepadRumble),
+    /// Gâchettes, lumière et voyants d'une manette (`InputPlatform::pad_effect`).
+    PadEffect(PadId, [u8; EFFECT_SIZE]),
     Combo,
     InputReady,
     GameFullscreen(bool),
@@ -307,6 +311,7 @@ pub fn run(args: &[String]) {
     let mut present = true;
     let mut ui_shown = true;
     let mut cursor_shown = true;
+    let mut pads_played = false;
     let mut quit = false;
     let mut rec_tick: Option<u64> = None;
     // Redessin lent (curseur qui clignote, minute du code) et calcul des mises à jour des Stations : à leur rythme,
@@ -360,6 +365,14 @@ pub fn run(args: &[String]) {
         {
             present = true;
         }
+        // Menu ouvert par-dessus le jeu : la manette y est posée, doigts levés.
+        let playing_pads = in_game(&app);
+        if pads_played && !playing_pads
+            && let Some(p) = live.as_ref().and_then(|l| l.handle.shared.current_input())
+        {
+            p.gamepad_extras_rest();
+        }
+        pads_played = playing_pads;
         // Flèches répétées au stick (menus) ; en jeu, les axes vont à l'ordinateur : une direction tenue au moment de
         // « Reprendre » est oubliée, sans quoi elle serait rejouée dans les menus toutes les 130 ms (WEBOS-09).
         if in_game(&app) {
@@ -665,6 +678,17 @@ fn in_game(app: &App) -> bool {
     app.screen == Screen::Session && app.dialog.is_none() && app.session.as_ref().is_some_and(|s| s.ps.is_none() && !s.menu && !s.keys && !s.share_panel && matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. }))
 }
 
+/// Une manette annoncée à l'ordinateur, avec ce qu'elle a au-delà de ses touches (docs/dualsense.md).
+fn announce_pad(p: &InputPipeline, pads: &pads::Pads, slot: usize) {
+    let (v, pr) = pads.ids(slot);
+    p.gamepad_plug(slot as u32, Some(v), Some(pr));
+    let (features, battery) = pads.extras(slot);
+    p.gamepad_features(slot as u32, features);
+    if let Some((percent, charging)) = battery {
+        p.gamepad_battery(slot as u32, percent, charging);
+    }
+}
+
 /// Retour au premier plan, vu par `handle_sdl`, traité par la boucle.
 static FOREGROUND: AtomicBool = AtomicBool::new(false);
 
@@ -843,8 +867,7 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
             let (index, _, _) = ev.pad();
             if let Some(slot) = pads.add(index) {
                 if let Some(p) = &input {
-                    let (v, pr) = pads.ids(slot);
-                    p.gamepad_plug(slot as u32, Some(v), Some(pr));
+                    announce_pad(p, pads, slot);
                 }
                 if let Some(s) = app.session.as_mut() {
                     s.notice = Some((format!("{} {}{} : {}", tr("Manette", "Controller"), tr("J", "P"), slot + 1, pads.name(slot)), Instant::now()));
@@ -863,11 +886,39 @@ fn handle_sdl(ev: &sdl::SDL_Event, app: &mut App, pads: &mut pads::Pads, live: O
                 *dirty = true;
             }
         }
+        // Pavé tactile, capteurs et batterie : à l'ordinateur, quand les touches y vont aussi.
+        sdl::SDL_CONTROLLERTOUCHPADDOWN | sdl::SDL_CONTROLLERTOUCHPADMOTION | sdl::SDL_CONTROLLERTOUCHPADUP => {
+            let (instance, finger, x, y) = ev.touchpad();
+            let at = (ev.kind() != sdl::SDL_CONTROLLERTOUCHPADUP).then_some((x, y));
+            if let (Some(slot), Some(p)) = (pads.slot_of(instance), &input)
+                && (in_game || at.is_none())
+            {
+                p.gamepad_finger(slot as u32, finger.max(0) as usize, at);
+            }
+        }
+        sdl::SDL_CONTROLLERSENSORUPDATE => {
+            let (instance, sensor, data, us) = ev.sensor();
+            if let (true, Some(slot), Some(p)) = (in_game, pads.slot_of(instance), &input) {
+                p.gamepad_sensor(slot as u32, sensor == sdl::SDL_SENSOR_GYRO, data, us);
+            }
+        }
+        sdl::SDL_JOYBATTERYUPDATED => {
+            if let (Some(slot), Some(p), Some((percent, charging))) = (pads.slot_of(ev.i32(8)), &input, gamepads::battery_of(ev.i32(12))) {
+                p.gamepad_battery(slot as u32, percent, charging);
+            }
+        }
         sdl::SDL_CONTROLLERBUTTONDOWN | sdl::SDL_CONTROLLERBUTTONUP | sdl::SDL_CONTROLLERAXISMOTION => {
             let (instance, which, value) = ev.pad();
             let Some(slot) = pads.slot_of(instance) else { return };
             let is_button = ev.kind() != sdl::SDL_CONTROLLERAXISMOTION;
             let down = ev.kind() == sdl::SDL_CONTROLLERBUTTONDOWN;
+            // Clic du pavé tactile (SDL : 20) et touche du micro (15) : pas des touches de l'interface.
+            if is_button && matches!(which, 15 | 20) {
+                if let Some(p) = input.as_ref().filter(|_| in_game || !down) {
+                    if which == 20 { p.gamepad_touch_click(slot as u32, down) } else { p.gamepad_mute(slot as u32, down) }
+                }
+                return;
+            }
             pads.update(slot, is_button, which, down, value);
             if app.screen == Screen::Gamepads {
                 *dirty = true;
@@ -1119,6 +1170,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
             }
         }
         Event::Rumble(r) => pads.rumble(r.id as usize, r.large_motor, r.small_motor, r.duration_ms),
+        Event::PadEffect(pad, report) => pads.game_effect(pad as usize, &report),
         Event::Combo => actions.extend(app.open_menu()),
         Event::InputReady => {
             if let Some(l) = live.as_ref()
@@ -1128,8 +1180,7 @@ fn handle_event(e: Event, app: &mut App, pads: &mut pads::Pads, live: &mut Optio
                     log::info!("manettes : {} annoncée(s) à l'ordinateur", pads.slots().len());
                 }
                 for slot in pads.slots() {
-                    let (v, pr) = pads.ids(slot);
-                    p.gamepad_plug(slot as u32, Some(v), Some(pr));
+                    announce_pad(&p, pads, slot);
                 }
             }
         }

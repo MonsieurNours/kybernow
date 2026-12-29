@@ -8,6 +8,7 @@ import fr.leslignesclaires.kybernow.core.Native
 import fr.leslignesclaires.kybernow.core.Pad
 import fr.leslignesclaires.kybernow.model.Gamepads
 import fr.leslignesclaires.kybernow.model.PadAxes
+import fr.leslignesclaires.kybernow.model.PadExtras
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -96,11 +97,11 @@ fun stickyKeys(mac: Boolean): List<Pair<Int, String>> =
  */
 class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) {
     /** Le menu est ouvert : les manettes pilotent l'app. */
-    var captured = false
+    @Volatile var captured = false
     /** Bouton Guide : `game`, `long` (Start tenu 600 ms), `system`. */
     var guide = "game"
     /** La manette pilote le pointeur (« Manette en souris »). */
-    var asMouse = false
+    @Volatile var asMouse = false
     private val last = HashMap<Int, PadAxes>()
     private val main = Handler(Looper.getMainLooper())
     private var guideFromStart = false
@@ -191,6 +192,7 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
         captured = true
         val h = handle()
         gamepads.pads.value.filter { it.slot >= 0 }.forEach { Native.padAxesRest(h, it.slot) }
+        Native.padExtrasRest(h)
         Native.inputReleaseAll(h)
         mouse.stop()
     }
@@ -198,6 +200,13 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
     fun release() {
         captured = false
         last.clear()
+    }
+
+    /** Une mesure des capteurs d'une manette, sur le fil des capteurs : au jeu quand les touches y vont aussi. */
+    fun sensor(deviceId: Int, gyro: Boolean, x: Float, y: Float, z: Float, us: Long) {
+        if (captured || asMouse) return
+        val s = gamepads.byDevice(deviceId)?.slot ?: return
+        if (s >= 0) Native.padSensor(handle(), s, gyro, x, y, z, us)
     }
 
     /** Places annoncées à l'ordinateur : place → manette (descripteur). */
@@ -228,6 +237,11 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
         added.forEach {
             Native.padPlug(h, it.slot, it.vendorId, it.productId)
             plugged[it.slot] = it.descriptor
+            val features = if (it.onScreen) 0 else PadExtras.features(it.deviceId)
+            if (features != 0) {
+                Native.padFeatures(h, it.slot, features)
+                it.battery?.let { b -> Native.padBattery(h, it.slot, b, false) }
+            }
         }
         return added
     }

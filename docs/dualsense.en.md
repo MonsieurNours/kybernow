@@ -20,7 +20,17 @@ No setting is needed. In a session, “Controller seen by games: Auto, DualSense
 | Battery | yes | yes | yes | yes |
 | HD haptics, speaker | no | no | no | depends on the driver |
 
-Mac and Windows get it through the core's controller reader; the other apps, in the next step.
+| Device | Gyroscope | Touchpad | Adaptive triggers | Light | Battery |
+|---|---|---|---|---|---|
+| Mac, Windows (the core's reader, SDL) | yes | yes | yes | yes | yes |
+| Linux, Steam Deck, Raspberry Pi (SDL) | yes | yes | yes, if SDL reads the controller through `hidraw` | yes | yes |
+| iPhone, iPad, Apple TV (GameController) | yes | yes | yes; bow, gallop and machine leave the trigger free | yes | yes |
+| Android 12 and later | yes | no: Android makes it a separate mouse | no: no interface for apps | yes | yes |
+| Android 10 and 11 | no | no | no | no | no |
+| LG TV | depends on what webOS lets SDL read, never checked | same | same | same | same |
+| Browser | no, see below | no | no | no | no |
+
+A DualShock 4 gives its gyroscope, touchpad and light the same way. An Xbox controller shown as a DualSense keeps what it has: its buttons and its rumble.
 
 **Sound.** A DualSense plugged in by cable is also a sound card: speaker (channels 1 and 2), HD haptics (channels 3 and 4), microphone, headphone jack. Neither uhid nor CoreHID creates a sound card.
 

@@ -19,7 +19,7 @@ use ndk::native_window::NativeWindow;
 
 use kybernow_core::console::{Console, ConsoleError, DeviceInfo, PairStatus, StationError};
 use kybernow_core::i18n::{self, Lang};
-use kybernow_core::input::{keymap, MouseMode, MouseModeRules, PadAxis, PadButton, PenChoice, PenMode};
+use kybernow_core::input::{keymap, MouseMode, MouseModeRules, PadAxis, PadButton, PadView, PenChoice, PenMode};
 use kybernow_core::kynput_rs::MouseButtonType;
 use kybernow_core::station_offer;
 use kybernow_core::wake;
@@ -1308,6 +1308,65 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_padAxis(_: 
 pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_padAxesRest(_: Env, _: JClass, h: jlong, pad: jint) {
     kybernow_core::ffi_guard!({
         input(h, |p| p.gamepad_axes_rest(pad as u32));
+    })
+}
+
+// Une manette au-delà de ses touches (docs/dualsense.md).
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_padFeatures(_: Env, _: JClass, h: jlong, pad: jint, features: jint) {
+    kybernow_core::ffi_guard!({
+        input(h, |p| p.gamepad_features(pad as u32, features as u32));
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_padSensor(
+    _: Env,
+    _: JClass,
+    h: jlong,
+    pad: jint,
+    gyro: jboolean,
+    x: jfloat,
+    y: jfloat,
+    z: jfloat,
+    us: jlong,
+) {
+    kybernow_core::ffi_guard!({
+        input(h, |p| p.gamepad_sensor(pad as u32, gyro != 0, [x, y, z], us as u64));
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_padBattery(_: Env, _: JClass, h: jlong, pad: jint, percent: jint, charging: jboolean) {
+    kybernow_core::ffi_guard!({
+        input(h, |p| p.gamepad_battery(pad as u32, percent.clamp(0, 100) as u8, charging != 0));
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_padExtrasRest(_: Env, _: JClass, h: jlong) {
+    kybernow_core::ffi_guard!({
+        input(h, |p| p.gamepad_extras_rest());
+    })
+}
+
+/// « Manette vue par les jeux » ; clé inconnue : `auto`. Sans cet appel, `gamepad_xbox360` décide, comme avant.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_setPadView(mut env: Env, _: JClass, h: jlong, view: JString) {
+    kybernow_core::ffi_guard!({
+        let view = PadView::parse(&string(&mut env, &view)).unwrap_or_default();
+        if let Some(h) = handle(h) {
+            h.session.set_pad_view(view);
+        }
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_padChoice(mut env: Env, _: JClass, h: jlong) -> jstring {
+    kybernow_core::ffi_guard!(null => {
+        let ui = handle(h).map(|h| h.session.pad_choice().ui_json().to_string()).unwrap_or_else(|| "{}".into());
+        give(&mut env, &ui)
     })
 }
 

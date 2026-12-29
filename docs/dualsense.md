@@ -20,7 +20,17 @@ Aucun réglage n'est nécessaire. En session, « Manette vue par les jeux : Auto
 | Batterie | oui | oui | oui | oui |
 | Vibrations HD, haut-parleur | non | non | non | selon le pilote |
 
-Mac et Windows y viennent par le lecteur de manettes du cœur ; les autres apps, à l'étape suivante.
+| Appareil | Gyroscope | Pavé tactile | Gâchettes adaptatives | Lumière | Batterie |
+|---|---|---|---|---|---|
+| Mac, Windows (lecteur du cœur, SDL) | oui | oui | oui | oui | oui |
+| Linux, Steam Deck, Raspberry Pi (SDL) | oui | oui | oui, si SDL lit la manette par `hidraw` | oui | oui |
+| iPhone, iPad, Apple TV (GameController) | oui | oui | oui ; arc, galop et machine rendent la gâchette libre | oui | oui |
+| Android 12 et après | oui | non : Android en fait une souris à part | non : aucune interface pour les apps | oui | oui |
+| Android 10 et 11 | non | non | non | non | non |
+| Téléviseur LG | selon ce que webOS laisse lire à SDL, jamais vérifié | pareil | pareil | pareil | pareil |
+| Navigateur | non, voir plus bas | non | non | non | non |
+
+Une DualShock 4 donne son gyroscope, son pavé et sa lumière de la même façon. Une manette Xbox présentée en DualSense garde ce qu'elle a : ses touches et ses vibrations.
 
 **Son.** Une DualSense branchée par câble est aussi une carte son : haut-parleur (voies 1 et 2), vibrations HD (voies 3 et 4), micro, prise casque. Ni uhid ni CoreHID ne créent de carte son.
 
