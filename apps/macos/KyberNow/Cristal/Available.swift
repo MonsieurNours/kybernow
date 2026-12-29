@@ -15,7 +15,7 @@ enum Available {
     #endif
 
     /// Jeux et apps à l'accueil (fonction 3). Le Mac attend « Tout voir ».
-    #if os(iOS)
+    #if os(iOS) || os(tvOS)
     static var titles: Bool { true }
     #else
     static var titles: Bool { everything }

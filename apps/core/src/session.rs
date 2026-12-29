@@ -2332,6 +2332,8 @@ struct Worker {
     direct: Option<Arc<crate::direct::Pilot>>,
     direct_said: Option<crate::direct::DirectState>,
     direct_notices: crate::direct::Notices,
+    /// Le point d'écoute de Kyber de cette session dans ce tunnel, tenu tant qu'elle dure.
+    relay_kyber: Option<Arc<kybernow_tunnel::LocalListener>>,
     last_route: Option<crate::relay::RouteInfo>,
     /// L'image passe en direct, au dernier regard.
     in_direct: bool,
@@ -2633,6 +2635,7 @@ impl Worker {
             direct: None,
             direct_said: None,
             direct_notices: Default::default(),
+            relay_kyber: None,
             last_route: None,
             in_direct: false,
             path_moved: false,
@@ -3318,7 +3321,8 @@ impl Worker {
 
     /// Lit ce que la Station annonce du HDR et de PyroWave, au début d'une
     /// session d'hôte dont un écran de l'appareil est HDR, ou qui pourrait
-    /// prendre PyroWave (choisi, ou « Auto » par câble) ; sinon rien à demander.
+    /// prendre PyroWave (choisi, ou « Auto » par câble). Sinon la session
+    /// n'attend rien, et les manettes l'apprennent à côté ([`ask_pads`]).
     fn read_station_hdr(&mut self, console: &Arc<Console>) -> Result<(), Failure> {
         let any_hdr = match &self.screens {
             Some(s) => s.list.iter().any(|d| d.hdr),
@@ -3330,6 +3334,7 @@ impl Worker {
             && self.capabilities().is_some_and(|c| c.pyrowave)
             && (s.codec == Codec::PyroWave || (s.profile.is_some_and(|p| p.takes_pyrowave()) && s.wired));
         if !any_hdr && !pyrowave {
+            ask_pads(console.clone(), self.pads.clone());
             return Ok(());
         }
         let c = console.clone();
@@ -3538,7 +3543,7 @@ impl Worker {
 
         self.status(Status::Connecting);
         self.start_direct(&console, prepared.direct.as_ref());
-        let (kyber_host, kyber_port) = self.kyber_endpoint(&console, prepared.kyber_host.as_deref(), prepared.kyber_port.unwrap_or(8080))?;
+        let (kyber_host, kyber_port) = self.kyber_endpoint(&console, prepared.kyber_host.as_deref(), prepared.kyber_port.unwrap_or(8080), prepared.holder.clone())?;
         let mut config = ConnectConfig {
             host: kyber_host,
             port: kyber_port,
@@ -3631,6 +3636,7 @@ impl Worker {
             screens: None,
             hdr: Vec::new(),
             kyber_token: None,
+            holder: None,
             title: None,
             resize: ResizeAbility::None,
             sizes: Vec::new(),
@@ -3646,7 +3652,7 @@ impl Worker {
         }
 
         self.status(Status::Connecting);
-        let (kyber_host, kyber_port) = self.kyber_endpoint(&console, None, j.kyber.port)?;
+        let (kyber_host, kyber_port) = self.kyber_endpoint(&console, None, j.kyber.port, j.kyber.holder.clone())?;
         let mut config = ConnectConfig {
             host: kyber_host,
             port: kyber_port,
@@ -3695,6 +3701,7 @@ impl Worker {
             screens: None,
             hdr: vec![d.hdr],
             kyber_token: None,
+            holder: None,
             title: None,
             resize: ResizeAbility::None,
             sizes: Vec::new(),
@@ -3704,7 +3711,7 @@ impl Worker {
         self.apply_borrowed_hdr(d.hdr);
 
         self.status(Status::Connecting);
-        let (kyber_host, kyber_port) = self.kyber_endpoint(&console, None, b.kyber.port)?;
+        let (kyber_host, kyber_port) = self.kyber_endpoint(&console, None, b.kyber.port, b.kyber.holder.clone())?;
         let mut config = ConnectConfig {
             host: kyber_host,
             port: kyber_port,
@@ -3910,7 +3917,7 @@ impl Worker {
         if !info.allowed {
             info!("connexion directe : pas permise ({})", info.reason.as_deref().unwrap_or("?"));
         }
-        self.direct = Some(tunnel.direct(console.clone(), self.direct_wanted()));
+        self.direct = Some(tunnel.direct(console.clone(), self.direct_wanted(), info.allowed));
         self.follow_direct();
     }
 
@@ -3945,8 +3952,8 @@ impl Worker {
     /// Où kyclient joint Kyber : par le relais, le point d'écoute du tunnel
     /// sur la boucle locale (TCP et UDP, même numéro) ; sinon l'adresse
     /// préférée de la Station (`kyber_host` de `prepare`), ou celle d'Admin,
-    /// avec le port donné par Admin.
-    fn kyber_endpoint(&self, console: &Console, preferred: Option<&str>, port: u16) -> Result<(String, u16), Failure> {
+    /// avec le port donné par Admin. `holder` : par le relais, à qui sont ces flux.
+    fn kyber_endpoint(&mut self, console: &Console, preferred: Option<&str>, port: u16, holder: Option<String>) -> Result<(String, u16), Failure> {
         match &self.relay_tunnel {
             None => match preferred {
                 Some(host) if host != console.host() => {
@@ -3956,8 +3963,10 @@ impl Worker {
                 _ => Ok((console.host().to_string(), port)),
             },
             Some(t) => {
-                let a = t.kyber_addr(port).map_err(|e| self.relay_failure(e))?;
-                Ok(("127.0.0.1".to_string(), a.port()))
+                let l = t.kyber(port, holder).map_err(|e| self.relay_failure(e))?;
+                let port = l.port();
+                self.relay_kyber = Some(l);
+                Ok(("127.0.0.1".to_string(), port))
             }
         }
     }
@@ -5194,6 +5203,9 @@ impl Worker {
     }
 
     fn on_beat(&mut self, r: HeartbeatReply) -> Option<Failure> {
+        if let (Some(pilot), Some(info)) = (&self.direct, &r.direct) {
+            pilot.allow(info.allowed);
+        }
         // Un compte KyberNow : un jeton de Kyber neuf, qui prolonge la session.
         if let Some(k) = r.kyber_token.as_ref().filter(|k| !k.token.is_empty())
             && self.params.account.is_some()
@@ -6681,6 +6693,20 @@ fn encoder_cap_of(per_screen: u32, streams: usize) -> u32 {
     per_screen.saturating_mul(streams.max(1) as u32).saturating_mul(1_000_000)
 }
 
+/// Ce que l'ordinateur sait faire d'une DualSense (« Manette vue par les
+/// jeux : Auto »), quand rien d'autre ne le demande : à part, la connexion
+/// n'attend pas. Sans réponse, la manette reste une Xbox jusqu'à l'annonce de
+/// la session.
+fn ask_pads(console: Arc<Console>, pads: Arc<crate::input::pad_view::PadSwitch>) {
+    let ask = move || match console.info() {
+        Ok(i) => pads.set_station(i.creates_dualsense()),
+        Err(e) => info!("manettes : annonce de la Station illisible ({e})"),
+    };
+    if let Err(e) = std::thread::Builder::new().name("kybernow-annonce".into()).spawn(ask) {
+        warn!("manettes : annonce de la Station pas demandée ({e})");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -6909,6 +6935,7 @@ mod tests {
             screens,
             hdr: Vec::new(),
             kyber_token: None,
+            holder: None,
             title: None,
             resize: ResizeAbility::OnRequest,
             sizes: Vec::new(),
@@ -7340,6 +7367,25 @@ mod tests {
         confirmed_again(&|| session.set_active(false));
         confirmed_again(&|| session.set_active(true));
         session.stop();
+    }
+
+    /// Sans HDR ni PyroWave, l'annonce de la Station est lue quand même, pour
+    /// les manettes, et la connexion ne l'attend pas.
+    #[test]
+    fn la_station_dit_ses_manettes_sans_hdr() {
+        let body = r#"{"os": "Ubuntu 24.04.5 LTS", "gamepads": {"available": true, "dualsense": true}}"#;
+        let (port, seen, fp) = crate::console::tests::fake_admin_pinned(vec![(200, "", body)]);
+        let (mut w, _) = worker(crate::profile::Profile::Bureau, two_screens(0));
+        assert!(!w.params.screen_hdr && w.screens.as_ref().is_none_or(|s| s.list.iter().all(|d| !d.hdr)));
+        assert_eq!(w.pads.choice().dualsense, None);
+        assert!(w.read_station_hdr(&Arc::new(Console::guest("127.0.0.1", port, Some(fp)))).is_ok());
+        assert!(w.station_hdr.is_none(), "le HDR n'est pas demandé");
+        let started = Instant::now();
+        while w.pads.choice().dualsense.is_none() && started.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(w.pads.choice().dualsense, Some(true));
+        assert_eq!(seen.lock().unwrap().len(), 1);
     }
 
     #[test]
@@ -8992,10 +9038,10 @@ mod tests {
         assert_eq!(*recorder.routes.lock().unwrap(), [crate::relay::RouteInfo::direct()]);
         assert!(w.route_check_at.is_none() && w.relay_tunnel.is_none());
         // Kyber sur l'ordinateur, à son port.
-        assert_eq!(w.kyber_endpoint(&direct, None, 24812).map_err(|f| f.text), Ok(("192.0.2.1".to_string(), 24812)));
+        assert_eq!(w.kyber_endpoint(&direct, None, 24812, None).map_err(|f| f.text), Ok(("192.0.2.1".to_string(), 24812)));
         // L'adresse préférée de la Station (Ethernet d'un Mac aussi en Wi-Fi) pour l'image.
-        assert_eq!(w.kyber_endpoint(&direct, Some("192.0.2.7"), 24812).map_err(|f| f.text), Ok(("192.0.2.7".to_string(), 24812)));
-        assert_eq!(w.kyber_endpoint(&direct, Some("192.0.2.1"), 24812).map_err(|f| f.text), Ok(("192.0.2.1".to_string(), 24812)));
+        assert_eq!(w.kyber_endpoint(&direct, Some("192.0.2.7"), 24812, None).map_err(|f| f.text), Ok(("192.0.2.7".to_string(), 24812)));
+        assert_eq!(w.kyber_endpoint(&direct, Some("192.0.2.1"), 24812, None).map_err(|f| f.text), Ok(("192.0.2.1".to_string(), 24812)));
     }
 
     #[test]

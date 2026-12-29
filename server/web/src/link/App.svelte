@@ -30,6 +30,7 @@
   import { supportedCodecs } from './engine'
   import SessionOverlay from './SessionOverlay.svelte'
   import { forget, live, room } from './dive.svelte'
+  import { useSounds } from '../lib/sounds.svelte'
   import { loadTexts } from './text'
   import { Button } from '$cristal'
   import { i18n, setPlatform, t } from '../lib/i18n/index.svelte'
@@ -209,6 +210,7 @@
       page = null
       throw e
     }))
+  onMount(() => useSounds(['pass', 'back', 'knock', 'key', 'clap', 'snag']))
   onMount(() => void setTimeout(() => readSession().catch(() => {}), 400))
   /** Ses fichiers ne sont plus là : la Station a été mise à jour sous cette page. Elle se recharge, une fois. */
   function stale() {

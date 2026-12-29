@@ -167,6 +167,8 @@ struct FlowSock {
     target: SocketAddr,
     /// Vers une console (sinon Kyber) : fermé à part ([`Agent::close_client_flows`]).
     console: bool,
+    /// Peut prendre la connexion directe ([`FlowRequest::accept`]).
+    direct: Arc<AtomicBool>,
     socket: Arc<UdpSocket>,
     /// Numéro de flux du relais en cours (0 : aucun).
     relay_flow: Arc<AtomicU64>,
@@ -253,7 +255,7 @@ impl Ends for ClientEnds {
 
     fn deliver(&self, key: u32, payload: bytes::Bytes) {
         let Some(shared) = self.shared.upgrade() else { return };
-        let socket = shared.flows.lock().unwrap().by_key.get(&(self.client.clone(), key)).map(|s| s.socket.clone());
+        let socket = shared.flows.lock().unwrap().by_key.get(&(self.client.clone(), key)).filter(|s| s.direct.load(Ordering::Relaxed)).map(|s| s.socket.clone());
         if let Some(s) = socket {
             let _ = s.try_send(&payload);
         }
@@ -369,6 +371,8 @@ pub struct FlowRequest {
     pub ip: IpAddr,
     /// Vers une console (`to: "console"`) ; `None` : Kyber.
     pub console: Option<ConsoleTarget>,
+    /// Vers Kyber : le porteur que l'app désigne ; `None` : à la Station de choisir.
+    pub holder: Option<String>,
     shared: Arc<AgentShared>,
     live: Weak<Live>,
     answered: bool,
@@ -378,7 +382,9 @@ impl FlowRequest {
     /// Accepte : les paquets vont de `bind` (adresse du réseau local de la
     /// Station, port 0) vers `target` (Kyber, à la même adresse). Un socket
     /// gardé pour ce client et cette clé vers la même cible est repris.
-    pub fn accept(mut self, bind: SocketAddr, target: SocketAddr) -> io::Result<()> {
+    /// `direct` : ce flux peut prendre la connexion directe ; les autres
+    /// restent par le relais, même à côté d'elle.
+    pub fn accept(mut self, bind: SocketAddr, target: SocketAddr, direct: bool) -> io::Result<()> {
         self.answered = true;
         let Some(live) = self.live.upgrade() else { return Err(io::Error::new(io::ErrorKind::NotConnected, "connexion au relais refaite")) };
         let key: FlowKey = (self.client.clone(), self.key);
@@ -387,6 +393,7 @@ impl FlowRequest {
         let reuse = flows.by_key.get(&key).is_some_and(|s| s.target == target && s.console == console);
         if reuse {
             let s = flows.by_key.get_mut(&key).expect("socket présent");
+            s.direct.store(direct, Ordering::Relaxed);
             let old = s.relay_flow.swap(self.flow, Ordering::Relaxed);
             s.orphan_since = None;
             if old != 0 {
@@ -406,13 +413,14 @@ impl FlowRequest {
                     return Err(e);
                 }
             };
-            let relay_flow = Arc::new(AtomicU64::new(self.flow));
-            let reader = tokio::spawn(flow_reader(socket.clone(), relay_flow.clone(), self.shared.live.subscribe(), self.shared.slot(&self.client), self.key));
+            let (relay_flow, may) = (Arc::new(AtomicU64::new(self.flow)), Arc::new(AtomicBool::new(direct)));
+            let reader = tokio::spawn(flow_reader(socket.clone(), relay_flow.clone(), self.shared.live.subscribe(), self.shared.slot(&self.client), self.key, may.clone()));
             if let Some(old) = flows.by_key.insert(
                 key.clone(),
                 FlowSock {
                     target,
                     console,
+                    direct: may,
                     socket,
                     relay_flow,
                     orphan_since: None,
@@ -427,7 +435,7 @@ impl FlowRequest {
             }
         }
         flows.by_relay.insert(self.flow, key);
-        let _ = live.ctl.send(Msg::FlowAccept { flow: self.flow });
+        let _ = live.ctl.send(Msg::FlowAccept { flow: self.flow, direct });
         Ok(())
     }
 
@@ -450,7 +458,7 @@ impl Drop for FlowRequest {
     }
 }
 
-async fn flow_reader(socket: Arc<UdpSocket>, relay_flow: Arc<AtomicU64>, live: watch::Receiver<Option<Arc<Live>>>, slot: Arc<Slot>, key: u32) {
+async fn flow_reader(socket: Arc<UdpSocket>, relay_flow: Arc<AtomicU64>, live: watch::Receiver<Option<Arc<Live>>>, slot: Arc<Slot>, key: u32, direct: Arc<AtomicBool>) {
     let mut buf = vec![0u8; 65_536];
     loop {
         let Ok(n) = socket.recv(&mut buf).await else {
@@ -458,7 +466,8 @@ async fn flow_reader(socket: Arc<UdpSocket>, relay_flow: Arc<AtomicU64>, live: w
             tokio::time::sleep(Duration::from_millis(50)).await;
             continue;
         };
-        if let Some(link) = slot.link()
+        if direct.load(Ordering::Relaxed)
+            && let Some(link) = slot.link()
             && !link.send(key, &buf[..n])
         {
             continue;
@@ -764,9 +773,9 @@ impl Agent {
 
     /// L'offre pour ce client, qu'Admin vient d'autoriser : nos adresses et un
     /// secret, à lui rendre par `admin_tls`. Les sondes partent aussitôt.
-    /// `device` : la clé de l'appareil, qui a sa part de recherches ; `seen` :
-    /// l'adresse que le relais voit à cette app.
-    pub fn direct_offer(&self, client: &str, device: &str, seen: IpAddr, ask: &Ask) -> Result<Offer, DirectError> {
+    /// `device`, `account` : la clé de l'appareil et son compte, qui ont chacun
+    /// leur part de recherches ; `seen` : l'adresse que le relais voit à cette app.
+    pub fn direct_offer(&self, client: &str, device: &str, account: &str, seen: IpAddr, ask: &Ask) -> Result<Offer, DirectError> {
         let shared = &self.shared;
         if ask.v != VERSION || ask.addresses.len() > MAX_ADDRESSES {
             return Err(DirectError::Refused);
@@ -775,7 +784,7 @@ impl Agent {
         let main = live.port.clone().ok_or(DirectError::NoAddress)?;
         let mine = (*live.observed.borrow()).ok_or(DirectError::NoAddress)?;
         // Une recherche à la fois : la précédente est finie depuis longtemps.
-        if !shared.searched.take(device, shared.cfg.net.search_every()) {
+        if !shared.searched.take(device, account, shared.cfg.net.search_every()) {
             return Err(DirectError::Refused);
         }
         let slot = shared.slot(client);
@@ -1033,12 +1042,12 @@ async fn serve(shared: &Arc<AgentShared>, session: Session) -> End {
                         flows.by_relay.remove(&old);
                     }
                     flows.by_relay.insert(flow, (client, SERVICE));
-                    Msg::FlowAccept { flow }
+                    Msg::FlowAccept { flow, direct: false }
                 } else {
                     Msg::FlowRefuse { flow, reason: "not_authorized".into() }
                 });
             }
-            Msg::FlowOpen { flow, client, key, ip, to, host_id, port } => {
+            Msg::FlowOpen { flow, client, key, ip, to, host_id, port, holder } => {
                 let Ok(console) = ConsoleTarget::from_fields(to, &host_id, port) else {
                     let _ = ctl_tx.send(Msg::FlowRefuse { flow, reason: "bad_request".into() });
                     continue;
@@ -1048,6 +1057,7 @@ async fn serve(shared: &Arc<AgentShared>, session: Session) -> End {
                     client,
                     key,
                     ip,
+                    holder: holder.filter(|_| console.is_none()),
                     console,
                     shared: shared.clone(),
                     live: Arc::downgrade(&live),

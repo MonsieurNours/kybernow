@@ -244,6 +244,13 @@ pub struct ErrorMsg {
     pub message: Option<String>,
 }
 
+/// Un nom de porteur bien formé : 64 lettres, chiffres, `-` ou `_` au plus. La
+/// Station le donne à l'app avec l'accès à Kyber (`holder`) ; le relais le fait
+/// suivre sans rien y lire.
+pub fn holder_ok(holder: &str) -> bool {
+    (1..=64).contains(&holder.len()) && holder.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
 /// L'en-tête d'un flux vers la Station : écrit par le relais seul.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StreamHeader {
@@ -263,12 +270,15 @@ pub struct StreamHeader {
     pub host_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub port: Option<u16>,
+    /// `kyber_tcp` : à quel porteur est ce flux, tel que l'app le désigne.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub holder: Option<String>,
 }
 
 impl StreamHeader {
     /// L'en-tête d'un flux vers Admin ou Kyber (sans console).
     pub fn new(kind: StreamKind, client: impl Into<String>, ip: IpAddr, host: Option<String>) -> Self {
-        StreamHeader { v: 1, kind, client: client.into(), ip, host, to: None, host_id: None, port: None }
+        StreamHeader { v: 1, kind, client: client.into(), ip, host, to: None, host_id: None, port: None, holder: None }
     }
 
     /// L'en-tête d'un flux vers une console (`console_tcp`).
@@ -433,6 +443,10 @@ pub struct ScreenAnswer {
 /// se reconnecter suffit pour rouvrir.
 pub const SIGNED_OUT: &str = "signed_out";
 
+fn is_false(b: &bool) -> bool {
+    !b
+}
+
 /// Tous les messages, sur le flux des messages et en tête des autres flux.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
@@ -462,6 +476,9 @@ pub enum Msg {
         host_id: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         port: Option<u16>,
+        /// Vers Kyber : à quel porteur est ce flux ([`holder_ok`]) ; absent : la Station choisit.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        holder: Option<String>,
     },
     FlowOpen {
         flow: u64,
@@ -474,9 +491,15 @@ pub enum Msg {
         host_id: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         port: Option<u16>,
+        /// Vers Kyber : à quel porteur est ce flux ([`holder_ok`]) ; absent : la Station choisit.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        holder: Option<String>,
     },
     FlowAccept {
         flow: u64,
+        /// Ce flux peut prendre la connexion directe : la Station seule le dit (docs/connexion-directe.md).
+        #[serde(default, skip_serializing_if = "is_false")]
+        direct: bool,
     },
     FlowRefuse {
         flow: u64,
@@ -486,6 +509,9 @@ pub enum Msg {
     FlowReady {
         req: u32,
         flow: u64,
+        /// [`Msg::FlowAccept`], tel que la Station l'a dit.
+        #[serde(default, skip_serializing_if = "is_false")]
+        direct: bool,
     },
     FlowRefused {
         req: u32,
@@ -529,6 +555,9 @@ pub enum Msg {
         host_id: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         port: Option<u16>,
+        /// Vers Kyber : à quel porteur est ce flux ([`holder_ok`]) ; absent : la Station choisit.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        holder: Option<String>,
     },
     /// En tête d'un flux ouvert par le relais vers la Station.
     Stream(StreamHeader),
@@ -688,24 +717,29 @@ impl Msg {
 
     /// `open` vers Admin ou Kyber.
     pub fn open(service: Service) -> Msg {
-        Msg::Open { service, to: None, host_id: None, port: None }
+        Msg::Open { service, to: None, host_id: None, port: None, holder: None }
+    }
+
+    /// `open` vers Kyber (`kyber_tcp`), pour ce porteur.
+    pub fn open_kyber(holder: Option<String>) -> Msg {
+        Msg::Open { service: Service::KyberTcp, to: None, host_id: None, port: None, holder }
     }
 
     /// `open` vers une console (`console_tcp`).
     pub fn open_console(target: &ConsoleTarget) -> Msg {
         let (to, host_id, port) = ConsoleTarget::fields(Some(target));
-        Msg::Open { service: Service::ConsoleTcp, to, host_id, port }
+        Msg::Open { service: Service::ConsoleTcp, to, host_id, port, holder: None }
     }
 
-    /// `open_flow` vers Kyber (`None`) ou une console.
-    pub fn open_flow(req: u32, key: u32, target: Option<&ConsoleTarget>) -> Msg {
+    /// `open_flow` vers Kyber (`None`, pour ce porteur) ou une console.
+    pub fn open_flow(req: u32, key: u32, target: Option<&ConsoleTarget>, holder: Option<String>) -> Msg {
         let (to, host_id, port) = ConsoleTarget::fields(target);
-        Msg::OpenFlow { req, key, to, host_id, port }
+        Msg::OpenFlow { req, key, holder: holder.filter(|_| target.is_none()), to, host_id, port }
     }
 
     /// `open_flow` vers le tunnel de la Station lui-même (connexion directe).
     pub fn open_tunnel_flow(req: u32, key: u32) -> Msg {
-        Msg::OpenFlow { req, key, to: Some(To::Tunnel), host_id: None, port: None }
+        Msg::OpenFlow { req, key, holder: None, to: Some(To::Tunnel), host_id: None, port: None }
     }
 
     /// Le type, pour les journaux.
@@ -785,7 +819,7 @@ mod tests {
 
     #[test]
     fn noms_du_contrat() {
-        let m = Msg::open_flow(3, 1, None);
+        let m = Msg::open_flow(3, 1, None, None);
         assert_eq!(serde_json::to_string(&m).unwrap(), r#"{"t":"open_flow","req":3,"key":1}"#);
         let h = Msg::Stream(StreamHeader::new(StreamKind::AdminTls, "abcdefghijklmnop", "203.0.113.5".parse().unwrap(), None));
         assert_eq!(
@@ -801,7 +835,7 @@ mod tests {
     #[test]
     fn flux_vers_une_console() {
         let c = ConsoleTarget::new("C0151B2DAE08", 9296);
-        let m = Msg::open_flow(4, 2, Some(&c));
+        let m = Msg::open_flow(4, 2, Some(&c), Some("p1".into()));
         assert_eq!(
             serde_json::to_string(&m).unwrap(),
             r#"{"t":"open_flow","req":4,"key":2,"to":"console","host_id":"C0151B2DAE08","port":9296}"#
@@ -826,7 +860,20 @@ mod tests {
         assert_eq!(StreamHeader::console_tcp("c", "203.0.113.5".parse().unwrap(), &ConsoleTarget::new("A", 9295)), h);
         // Une app d'avant les consoles ouvre Kyber, sans champ de plus.
         let old: Msg = serde_json::from_str(r#"{"t":"open_flow","req":1,"key":1}"#).unwrap();
-        assert!(matches!(old, Msg::OpenFlow { to: None, host_id: None, port: None, .. }));
+        assert!(matches!(old, Msg::OpenFlow { to: None, host_id: None, port: None, holder: None, .. }));
+    }
+
+    #[test]
+    fn flux_d_un_porteur() {
+        let m = Msg::open_flow(3, 1, None, Some("p1".into()));
+        assert_eq!(serde_json::to_string(&m).unwrap(), r#"{"t":"open_flow","req":3,"key":1,"holder":"p1"}"#);
+        let o = Msg::open_kyber(Some("p1".into()));
+        assert_eq!(serde_json::to_string(&o).unwrap(), r#"{"t":"open","service":"kyber_tcp","holder":"p1"}"#);
+        assert_eq!(Msg::open_kyber(None), Msg::open(Service::KyberTcp), "sans porteur, comme avant");
+        assert!(holder_ok("0a-B_9") && holder_ok(&"a".repeat(64)));
+        for bad in ["", "a b", "é", "a\n", &"a".repeat(65)] {
+            assert!(!holder_ok(bad), "{bad:?}");
+        }
     }
 
     #[test]

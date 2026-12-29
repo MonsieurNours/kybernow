@@ -263,6 +263,10 @@ pub struct Info {
     /// `None` : une Station d'avant, le réglage dit de la mettre à jour.
     #[serde(default)]
     pub direct: Option<crate::direct::DirectInfo>,
+    /// Écran en plus, envoi d'une session (docs/ecran-en-plus.md) ; `None` :
+    /// cette Station ne sait pas, l'app ne montre rien.
+    #[serde(default)]
+    pub near: Option<crate::near::NearInfo>,
 }
 
 impl Info {
@@ -281,7 +285,7 @@ impl Info {
     /// jeux : Auto », docs/dualsense.md).
     pub fn creates_dualsense(&self) -> bool {
         let said = self.gamepads.as_ref().and_then(|g| g.dualsense);
-        crate::input::pad_view::station_has_dualsense(said, &self.os)
+        crate::input::pad_view::station_has_dualsense(said)
     }
 }
 
@@ -402,6 +406,9 @@ pub struct StationConsole {
 struct ConsoleList {
     #[serde(default)]
     consoles: Vec<StationConsole>,
+    /// Connexion directe : ce qu'Admin en permet (par le relais).
+    #[serde(default)]
+    direct: Option<crate::direct::DirectInfo>,
 }
 
 /// Adresse d'Admin à ouvrir dans le navigateur ou à mettre dans un QR code
@@ -726,6 +733,8 @@ pub struct Prepared {
     /// Un compte KyberNow (docs/comptes.md) : le jeton de Kyber (2 minutes, renouvelé par le signe de vie)
     /// sous le compte `kn-account-…`, à la place du compte Basic.
     pub kyber_token: Option<KyberToken>,
+    /// Par le relais : le nom à mettre sur chaque flux vers Kyber (docs/relais.md).
+    pub holder: Option<String>,
     /// Où en est le titre choisi ; la suite vient avec le signe de vie.
     pub title: Option<crate::titles::Progress>,
     /// Ce que cette Station sait faire de la taille de l'écran.
@@ -785,6 +794,11 @@ struct PreparedWire {
     screens: Option<Vec<Option<ScreenMode>>>,
     #[serde(default)]
     hdr: Option<Vec<bool>>,
+    /// Ce qui dit que cette session est la nôtre (docs/ecran-en-plus.md).
+    #[serde(default)]
+    near_session: Option<String>,
+    #[serde(default)]
+    holder: Option<String>,
     #[serde(default)]
     kyber_token: Option<KyberToken>,
     #[serde(default, deserialize_with = "crate::titles::progress")]
@@ -835,6 +849,7 @@ impl PreparedWire {
             screens: self.screens.map(|list| list.into_iter().map(|m| m.filter(usable)).collect()),
             hdr: self.hdr.unwrap_or_default(),
             kyber_token: self.kyber_token.filter(|t| !t.token.is_empty()),
+            holder: self.holder.filter(|h| kybernow_tunnel::msg::holder_ok(h)),
             title: self.title,
             resize: if self.virtual_display { self.resize } else { ResizeAbility::None },
             sizes: self.sizes,
@@ -869,6 +884,9 @@ pub struct HeartbeatReply {
     /// La console demande la fin de la session.
     #[serde(default)]
     pub end: bool,
+    /// Connexion directe : ce qu'Admin en permet en ce moment (par le relais).
+    #[serde(default)]
+    pub direct: Option<crate::direct::DirectInfo>,
     pub mode: Option<Mode>,
     pub displays: Option<u32>,
     pub mode_policy: Option<String>,
@@ -1193,7 +1211,7 @@ impl Console {
     }
 
     /// Le tunnel de cette console (ouvert s'il ne l'est pas) : la session y
-    /// prend aussi Kyber ([`crate::relay::RelayTunnel::kyber_addr`]).
+    /// prend aussi Kyber ([`crate::relay::RelayTunnel::kyber`]).
     pub fn relay_tunnel(&self) -> Option<std::result::Result<crate::relay::RelayTunnel, crate::relay::RelayError>> {
         self.relay.as_ref().map(RelayLink::tunnel)
     }
@@ -1464,6 +1482,9 @@ impl Console {
             let r = self.request("POST", "api/stream/prepare", Duration::from_secs(40)).send_json(req);
             self.read(r)
         })?;
+        if let (Some(secret), Some(fingerprint)) = (&w.near_session, self.fingerprint_seen()) {
+            crate::near::session_opened(&fingerprint, secret);
+        }
         Ok(w.prepared())
     }
 
@@ -1527,10 +1548,10 @@ impl Console {
 
     /// `POST /api/consoles/beat` : par le relais, ce client joint les consoles
     /// de la Station 30 s de plus (état, réveil, partie) ; rend la liste de
-    /// [`Self::consoles`].
-    pub fn consoles_beat(&self) -> Result<Vec<StationConsole>> {
+    /// [`Self::consoles`], et si la connexion directe est permise.
+    pub fn consoles_beat(&self) -> Result<(Vec<StationConsole>, bool)> {
         let r = self.request("POST", "api/consoles/beat", Duration::from_secs(6)).send_json(serde_json::json!({}));
-        self.read::<ConsoleList>(r).map(|l| l.consoles)
+        self.read::<ConsoleList>(r).map(|l| (l.consoles, l.direct.is_some_and(|d| d.allowed)))
     }
 
     pub fn foreground(&self) -> Result<Foreground> {
@@ -2083,7 +2104,8 @@ pub(crate) mod tests {
         assert_eq!(mac.gamepads.unwrap().reason.as_deref(), Some("entitlement"));
         assert!(!info(r#"{"os": "Windows 11 Pro"}"#).creates_dualsense(), "Station Windows d'avant");
         assert!(info(r#"{"os": "Windows 11 Pro", "gamepads": {"available": true, "dualsense": true}}"#).creates_dualsense());
-        assert!(info(r#"{"os": "macOS 26.1", "gamepads": {"available": true}}"#).creates_dualsense());
+        assert!(!info(r#"{"os": "macOS 26.1", "gamepads": {"available": true}}"#).creates_dualsense(), "Station Mac d'avant");
+        assert!(!info(r#"{"os": "Ubuntu 24.04.5 LTS", "gamepads": {"available": true}}"#).creates_dualsense(), "croix y arriverait comme carré");
     }
 
     #[test]

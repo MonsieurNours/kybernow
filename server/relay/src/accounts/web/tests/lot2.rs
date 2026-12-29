@@ -298,6 +298,16 @@ fn connecter_une_app_par_la_fenetre_du_systeme() {
     let warned = |link: &FakeLink| link.sent.lock().unwrap().iter().filter(|(to, m)| *to == st && matches!(m, Msg::AccessCheck { account: Some(a), .. } if *a == claims.account)).count();
     w.acc.check_accesses();
     assert_eq!(warned(&link), 0);
+    // Un appareil approuvé depuis une session ouverte par le SSO garde ses droits, sans autre double authentification.
+    w.acc.db().conn.execute("UPDATE devices SET sso = 1", []).unwrap();
+    assert_eq!(api(&w, true, "/v1/access", Some(&token), json!({ "station": st })).status, 200);
+    w.acc.check_accesses();
+    assert_eq!(warned(&link), 0, "aucun droit n'a changé");
+    // Une lecture ratée ne dit rien des droits.
+    w.acc.db().conn.execute("ALTER TABLE devices RENAME TO devices_absent", []).unwrap();
+    w.acc.check_accesses();
+    w.acc.db().conn.execute("ALTER TABLE devices_absent RENAME TO devices", []).unwrap();
+    assert_eq!(warned(&link), 0, "la base ne répondait pas");
     let r = b.post("/compte/appareils/deconnecter?lang=fr", &[("id", &id)]);
     assert!(html(&r).contains("Appareil déconnecté"));
     w.acc.check_accesses();

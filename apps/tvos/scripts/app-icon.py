@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Icône et images du Top Shelf de l'app Apple TV, depuis la géométrie du
-symbole et du nom (brand/v2/tools/geometry.json).
+"""Ancien dessin de l'icône et du Top Shelf de l'app Apple TV (brand/v2), que
+les scripts d'Android et de LG reprennent encore ; il n'écrit plus rien. Depuis
+la géométrie du symbole et du nom (brand/v2/tools/geometry.json).
 
 tvOS veut une icône en couches (effet de parallaxe au focus) :
   - Back  : l'encre, une lueur Spectre et la couture en filigrane ;
@@ -8,8 +9,6 @@ tvOS veut une icône en couches (effet de parallaxe au focus) :
 Plus les images du Top Shelf (rangée du haut de l'accueil), utilisées tant
 que l'app n'a pas encore d'ordinateur à proposer : symbole et nom, signé
 « LINK » (logo signé de KyberNow Link, geometry.json `signed.link`).
-
-    python3 scripts/app-icon.py     (Pillow requis : pip install pillow)
 """
 import json, math, pathlib, re
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
@@ -161,58 +160,6 @@ def back(w, h):
     return Image.alpha_composite(img, seam)
 
 # --- Catalogue --------------------------------------------------------------
-
-def write_json(path, data):
-    path.mkdir(parents=True, exist_ok=True)
-    (path / "Contents.json").write_text(json.dumps(data, indent=2) + "\n")
-
-INFO = {"author": "xcode", "version": 1}
-
-def stack(name, size, scales):
-    root = out / f"{name}.imagestack"
-    write_json(root, {"info": INFO, "layers": [{"filename": "Front.imagestacklayer"}, {"filename": "Back.imagestacklayer"}]})
-    for layer in ("Front", "Back"):
-        layer_dir = root / f"{layer}.imagestacklayer"
-        write_json(layer_dir, {"info": INFO})
-        images = []
-        for scale in scales:
-            w, h = size[0] * scale, size[1] * scale
-            img = back(w, h) if layer == "Back" else mark(w, h, h * 0.56, w / 2, h / 2)
-            file = f"{layer.lower()}{'' if scale == 1 else f'@{scale}x'}.png"
-            set_dir = layer_dir / "Content.imageset"
-            set_dir.mkdir(parents=True, exist_ok=True)
-            img.save(set_dir / file)
-            images.append({"filename": file, "idiom": "tv", "scale": f"{scale}x"})
-        write_json(layer_dir / "Content.imageset", {"images": images, "info": INFO})
-
-def shelf(name, size):
-    root = out / f"{name}.imageset"
-    images = []
-    for scale in (1, 2):
-        w, h = size[0] * scale, size[1] * scale
-        img = back(w, h)
-        side = h * 0.34
-        cap = h * 0.13
-        total = side + h * 0.06 + geo["wordmark"]["width"] * cap / geo["wordmark"]["cap"]
-        x0 = (w - total) / 2
-        img = Image.alpha_composite(img, mark(w, h, side, x0 + side / 2, h / 2))
-        img = Image.alpha_composite(img, wordmark(w, h, cap, x0 + side + h * 0.06, h / 2 + cap / 2))
-        # Signature sous le nom : elle reste dans la hauteur du symbole.
-        img = Image.alpha_composite(img, signature(w, h, cap, x0 + side + h * 0.06, h / 2 + cap / 2))
-        file = f"{name.replace(' ', '-').lower()}{'' if scale == 1 else '@2x'}.png"
-        root.mkdir(parents=True, exist_ok=True)
-        img.convert("RGB").save(root / file)
-        images.append({"filename": file, "idiom": "tv", "scale": f"{scale}x"})
-    write_json(root, {"images": images, "info": INFO})
-
-stack("App Icon", (400, 240), (1, 2))
-stack("App Icon - App Store", (1280, 768), (1,))
-shelf("Top Shelf Image", (1920, 720))
-shelf("Top Shelf Image Wide", (2320, 720))
-write_json(out, {"info": INFO, "assets": [
-    {"filename": "App Icon - App Store.imagestack", "idiom": "tv", "role": "primary-app-icon", "size": "1280x768"},
-    {"filename": "App Icon.imagestack", "idiom": "tv", "role": "primary-app-icon", "size": "400x240"},
-    {"filename": "Top Shelf Image Wide.imageset", "idiom": "tv", "role": "top-shelf-image-wide", "size": "2320x720"},
-    {"filename": "Top Shelf Image.imageset", "idiom": "tv", "role": "top-shelf-image", "size": "1920x720"},
-]})
-print("icône et Top Shelf écrits dans", out)
+# Les scripts d'Android et de LG ne lisent que ce qui précède. L'icône et le
+# Top Shelf de l'app viennent de brand/v3 (node brand/v3/tools/generer.mjs).
+raise SystemExit("rien à écrire : l'icône et le Top Shelf viennent de brand/v3 (node brand/v3/tools/generer.mjs)")

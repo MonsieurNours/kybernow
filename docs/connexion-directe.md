@@ -57,7 +57,7 @@ QUIC sait changer d'adresse en cours de route, et Kyber 0.30 le permet (quinn 0.
 | Sondes vers une adresse qui ne répond pas | 5, de plus en plus espacées, puis abandonnée |
 | Recherches en même temps | une par Station |
 | Entre deux recherches | 30 secondes |
-| Recherches par heure | 20, dont 6 par appareil |
+| Recherches par heure | 20, dont 10 par compte et 6 par appareil |
 | Durée d'une recherche | 3 secondes |
 
 Une adresse IPv4 demandée doit être celle que le relais voit pour cette app. L'app, elle, réessaie après 30 secondes, 2 minutes, puis toutes les 10 minutes, et dès que son réseau change, dans ces bornes.
@@ -93,7 +93,7 @@ Mesuré en simulation le 29 décembre 2026, avec les versions de quinn de Kyber,
 ### Vers le direct : le prouver
 
 1. **Les échos**, une seconde et demie, par les deux chemins, à la **taille réelle** des paquets de l'image. Il faut un aller-retour plus court d'au moins 2 ms et **aucune perte** sur le direct.
-2. **Une courte charge**, en quatre paliers de 200 ms, jusqu'à **la moitié** du débit de l'image du moment. Elle s'ajoute à l'image, qui continue par le relais : aller jusqu'au débit entier demanderait une ligne montante deux fois trop grande. Elle s'arrête au premier palier qui perd un paquet, ou qui allonge de 10 ms l'aller-retour de l'un ou l'autre chemin : on reste alors sur le relais. Quand rien n'est perdu, un palier qui n'a fait qu'allonger l'aller-retour se refait une fois (deux en tout) : un à-coup de l'appareil passe, une ligne pleine non. Un réseau qui bride l'UDP se voit ici, ou pendant l'essai qui suit.
+2. **Une courte charge**, en quatre paliers de 200 ms, jusqu'à **la moitié** du débit de l'image du moment. Elle s'ajoute à l'image, qui continue par le relais : aller jusqu'au débit entier demanderait une ligne montante deux fois trop grande. Elle s'arrête au premier palier qui perd un paquet, ou qui allonge de 10 ms l'aller-retour de l'un ou l'autre chemin : on reste alors sur le relais. Quand rien n'est perdu, un palier qui n'a fait qu'allonger l'aller-retour se refait une fois (deux en tout) : un à-coup de l'appareil passe, une ligne pleine non. Les derniers paquets ont 250 ms pour arriver avant de compter comme perdus ; après 60 ms, le palier s'est allongé. Un réseau qui bride l'UDP se voit ici, ou pendant l'essai qui suit.
 3. **Le passage.** Chaque bout envoie désormais sur le direct et marque la fin sur le relais. L'autre garde les premiers paquets directs jusqu'à cette marque, puis les rend dans l'ordre, étalés sur 20 à 52 ms : cette file a toujours une fin, sinon une grosse image y resterait en retard pour toute la session. L'attente suit l'écart mesuré entre les deux chemins, avec moitié en plus et 60 ms, bornée en temps (300 ms) et en mémoire (2 Mio).
 4. **À l'essai**, les cinq premières secondes d'image qui bouge : la moindre perte, ou un aller-retour qui s'allonge de 10 ms (ou du quart de ce que le direct fait gagner, si c'est plus) sans que celui du relais en fasse autant, et le relais reprend. Si les deux s'allongent, c'est l'appareil ou la ligne qu'ils partagent : revenir n'arrangerait rien.
 
@@ -105,7 +105,7 @@ Sa connexion reste ouverte pendant toute la session.
 
 - **Voulu** : réglage coupé, PyroWave, relais meilleur de 10 ms pendant 2 secondes. L'image attend le temps d'écart entre les deux chemins : 47 à 71 ms mesurés pour un relais à 45 ms. C'est court, ce n'est pas « sans arrêt ».
 - **Il perd** : trois paquets perdus en dix secondes, sauf si le relais en perdait autant juste avant.
-- **Il se tait** : un battement attendu reste sans réponse un aller-retour et 100 ms, **alors que le relais répond**. Le silence seul ne dit rien : sur un écran immobile, les battements sont espacés d'une seconde. Tout passe aussitôt au relais, trois images au plus sont renvoyées, étalées, et le canal se ferme : l'app en cherchera un autre.
+- **Il se tait** : un battement attendu reste sans réponse un aller-retour et 100 ms, **alors que le relais répond**. Le silence seul ne dit rien : sur un écran immobile, les battements sont espacés d'une seconde. De même, un seul battement perdu n'est pas un silence : écran immobile, il est refait tout de suite, et c'est le second qui conclut. Tout passe alors aussitôt au relais, trois images au plus sont renvoyées, étalées, et le canal se ferme : l'app en cherchera un autre.
 - **Les deux se taisent** (pause du Wi-Fi d'un téléphone) : ce n'est pas une chute. Rien ne change et rien n'est compté.
 
 Après un retour, le débit automatique est prévenu que le chemin a changé (`new_path()`), pour ne pas prendre l'aller-retour plus long pour un réseau chargé.
@@ -127,7 +127,7 @@ Faire mieux demanderait d'envoyer l'image en double en permanence, ce qui est ex
 
 - **Il redémarre** : l'image continue par le direct, alors qu'elle s'arrête aujourd'hui. Seul le signe de vie de l'app passe par `kn-direct/1` jusqu'à son retour.
 - **Un appareil de la Station** (compte Kyber) : elle seule en décide, la session continue.
-- **Un compte KyberNow** : seul le relais renouvelle son jeton. La session s'arrête à l'échéance exacte du dernier, sans tolérance : 2 minutes au plus.
+- **Un compte KyberNow** : seul le relais renouvelle son jeton. La session s'arrête à l'échéance exacte du dernier, sans tolérance : 2 minutes au plus. L'autorisation est raccourcie dès que le relais manque.
 - **Une partie sur une console** : elle finit si le relais manque plus de 30 secondes, comme aujourd'hui.
 - Un flux retiré ne survit pas pour autant : il tombe avec son autorisation.
 
@@ -141,14 +141,15 @@ Faire mieux demanderait d'envoyer l'image en double en permanence, ce qui est ex
 | `observed` | relais → app, Station | `ip`, `port` ; après `welcome`, puis à chaque changement ; jamais en repli TCP |
 | `open_flow`, `to: "tunnel"` | app → relais → Station | flux de service : échos et marque de fin, **signés** (secret, sens, compteur) ; accepté seulement pour un client autorisé qui a une recherche ou un canal en cours |
 | `access_check` | relais → Station | `account` (ou tous), `at` (l'heure du relais) : un droit, un appareil ou un compte a changé |
-| `GET /api/stream/info` et `prepare`, `direct` | Station → app | `{"allowed": bool, "reason": null\|"off"\|"guest"\|"relay"}` |
+| `GET /api/stream/info`, `prepare` et signe de vie par le relais, `direct` | Station → app | `{"allowed": bool, "reason": null\|"off"\|"guest"\|"lent"\|"relay"}` |
 | `POST /api/stream/direct` | app → Station, par `admin_tls`, **signé par la clé de l'appareil** ([droits.md](droits.md), « La clé à chaque appel », usage `kn-direct/1`) | `v`, `addresses` ; réponse : `id`, `secret`, `addresses`, `expires` |
+| `flow_accept`, `flow_ready`, `direct` | Station → relais → app | ce flux peut prendre la connexion directe ; absent : il reste par le relais |
 | `DELETE /api/stream/direct` | app → Station | la session revient sur le relais |
 | `direct_hello`, `direct_ready` | premier flux de `kn-direct/1` | la recherche et la preuve de l'app ; prête |
 | `direct_load`, `direct_loaded` | le même | `step` (1 à 4, dans l'ordre), `kbps` (débit de l'image) ; réponse : `step`, `sent` (paquets partis) |
 | `direct_use` | le même, après les quatre paliers | `hold_ms` : l'image prend le direct ; ce que ses premiers paquets attendent au plus |
 
-Refus de `POST /api/stream/direct` : `403 direct_off` (pas autorisée dans Admin), `403 not_authorized` (invité, pas de session en cours, jeton d'avant un changement de droits), `403 relay_forbidden` (pas par le tunnel d'une app), `401 challenge` et `403 bad_proof` (clé), `409 relay` (pas d'adresse à échanger), `429 too_many` (une recherche toutes les 30 secondes).
+Refus de `POST /api/stream/direct` : `403 direct_off` (pas autorisée dans Admin), `403 not_authorized` (invité, pas de session en cours, jeton d'avant un changement de droits), `403 relay_forbidden` (pas par le tunnel d'une app), `401 challenge` et `403 bad_proof` (clé), `409 relay` (pas d'adresse à échanger), `429 too_many` (une recherche toutes les 30 secondes). L'app lit `direct.allowed` avant de donner ses adresses, et ne les donne pas si ce n'est pas permis ; la Station ne les lit qu'une fois l'accès vérifié.
 
 Réglages : `[relay] direct` dans `kyber-admin.toml`, `PUT /api/relay {"direct"}`, et `PUT /api/computer/away {"direct"}` pour un appareil de confiance ([droits.md](droits.md)).
 
@@ -168,10 +169,11 @@ Un relais hébergé chez quelqu'un sait le faire dès sa mise à jour, sur le m�
 
 - **Chiffrement** : l'image reste chiffrée par Kyber de bout en bout, comme aujourd'hui. `kn-direct/1` ajoute TLS 1.3, ses rôles et son ALPN fixés, sans reprise de session.
 - **Qui y a droit** : une demande venue par `admin_tls`, du client dont la session (ou la partie sur console) est en cours, avec son compte, et jamais un invité, l'ami d'un prêt ni un navigateur. Le critère est vérifié à la demande et à chaque signe de vie.
-- **Un canal appartient à une autorisation**, et tombe avec elle. Une seule fonction coupe tout ce qu'un accès tenait ouvert : appareil retiré ou bloqué, droit perdu, compte supprimé, invitation échue, session finie, début d'un prêt, « Accès hors de chez vous » coupé, relais changé, Station détachée. En moins d'une seconde.
+- **Seuls y passent** les flux de la session d'un appareil et ceux des consoles. Un invité, qui joue ou qui regarde, l'emprunteur d'un prêt, un navigateur, un écran en plus et un envoi entre appareils gardent leur chemin habituel, même à côté d'une session en direct. La Station le dit flux par flux, et jette ce qui arriverait autrement.
+- **Un canal appartient à une autorisation**, et tombe avec elle : il se ferme dès qu'il ne reste ni session d'appareil, ni console. Une seule fonction coupe tout ce qu'un accès tenait ouvert : appareil retiré ou bloqué, droit perdu, compte supprimé, invitation échue, session finie, début d'un prêt, « Accès hors de chez vous » coupé, relais changé, Station détachée. En moins d'une seconde.
 - **Un prêt qui commence** ferme tous les canaux directs, et aucun ne s'ouvre pendant le prêt. Une partie sur une console n'est pas à l'ordinateur prêté : elle continue par le relais, sans s'arrêter.
 - **Une invitation** : son échéance ferme le canal à l'heure juste. Un appareil qu'elle a ajouté ne joint aucune console, par aucun chemin.
-- **Un droit qui change au relais** : la Station ferme le direct de ce compte et refuse, pour le direct, tout jeton délivré avant l'heure donnée par `access_check`. Par le relais, la règle d'aujourd'hui ne change pas : la session peut durer encore environ 3 minutes 30 (jeton, tolérance d'horloge, autorisation).
+- **Un droit qui change au relais** : la Station ferme le direct de ce compte et refuse, pour le direct, tout jeton délivré avant l'heure donnée par `access_check` (une minute d'avance au plus ; oubliée si le relais change). Par le relais, la règle d'aujourd'hui ne change pas : la session peut durer encore environ 3 minutes 30 (jeton, tolérance d'horloge, autorisation).
 - **Ce que porte le canal** : les flux de cette session vers Kyber, et ceux vers les consoles et les ports que la Station permet déjà à cet appareil, revérifiés à l'ouverture et à chaque retrait. Les numéros sont ceux des flux qu'elle a acceptés pour ce client : tout autre numéro est jeté. Vers Admin, le signe de vie de la session et la fin du direct, rien de plus.
 - **Station muette** : hors d'une recherche, son socket n'écoute que le relais ; pendant, que les adresses prouvées. Le reste est jeté avant QUIC, sans réponse.
 - **Adresses permises** : une seule fonction, la même des deux côtés, pour une adresse donnée comme pour une adresse apprise. Elle déplie les formes déguisées, n'accepte que les plages publiques ordinaires, et refuse le réseau de ses propres interfaces, sa propre adresse extérieure et les ports sous 1024.
@@ -248,7 +250,7 @@ Puis avec **le vrai transport de Kyber** (`tools/retard-reseau/reel`, sa file bo
 | En direct : retard médian | 36 à 37 ms | 10 à 12 ms, sans arrêt, en trois passages |
 | Le même Kyber sans tunnel, sur le trajet du direct | | 10 à 11 ms |
 
-- L'app et la Station laissaient à leurs sockets la place que donne le système : une grosse image y débordait. Le tunnel en demande 4 Mio, et le journal dit ce qu'il a obtenu. Le plafond de Linux (`net.core.rmem_max`, 208 Kio) suffit ici.
+- L'app et la Station laissaient à leurs sockets la place que donne le système : une grosse image y débordait. Le tunnel en demande 4 Mio en réception, et le journal dit ce qu'il a obtenu. L'envoi garde la place du système : plus grande, l'image y prendrait du retard sur une ligne trop étroite. Le plafond de Linux (`net.core.rmem_max`, 208 Kio) suffit ici.
 - La file du passage au direct ne se vidait jamais sous une grosse image.
 
 **Ce que cela ne dit pas** : un des quatre passages corrigés par le relais s'est encore arrêté, sans paquet jeté ; la cause n'est pas connue, et la machine qui portait la VM était très chargée. Restent à essayer une vraie Station, de vraies box, un réseau mobile, une télé, et la batterie d'un téléphone.

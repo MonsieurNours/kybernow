@@ -57,7 +57,7 @@ QUIC can change address along the way, and Kyber 0.30 allows it (quinn 0.11.9, d
 | Probes to an address that does not answer | 5, further and further apart, then dropped |
 | Searches at the same time | one per Station |
 | Between two searches | 30 seconds |
-| Searches per hour | 20, of which 6 per device |
+| Searches per hour | 20, of which 10 per account and 6 per device |
 | Length of a search | 3 seconds |
 
 A requested IPv4 address must be the one the relay sees for this app. The app itself tries again after 30 seconds, 2 minutes, then every 10 minutes, and as soon as its network changes, within these limits.
@@ -93,7 +93,7 @@ Measured in simulation on 29 December 2026, with Kyber's versions of quinn, pict
 ### To direct: prove it
 
 1. **Echoes**, for a second and a half, through both paths, at the **real size** of the picture's packets. The round trip must be at least 2 ms shorter, with **no loss** on the direct path.
-2. **A short load**, in four 200 ms steps, up to **half** the picture's current bitrate. It comes on top of the picture, which goes on through the relay: going up to the full bitrate would need an uplink twice as large. It stops at the first step that loses a packet, or that makes either path's round trip 10 ms longer: we then stay on the relay. When nothing is lost, a step that only made the round trip longer is done once more (two in all): a hiccup of the device goes away, a full line does not. A network that throttles UDP shows here, or during the trial that follows.
+2. **A short load**, in four 200 ms steps, up to **half** the picture's current bitrate. It comes on top of the picture, which goes on through the relay: going up to the full bitrate would need an uplink twice as large. It stops at the first step that loses a packet, or that makes either path's round trip 10 ms longer: we then stay on the relay. When nothing is lost, a step that only made the round trip longer is done once more (two in all): a hiccup of the device goes away, a full line does not. The last packets have 250 ms to arrive before they count as lost; past 60 ms, the step was longer. A network that throttles UDP shows here, or during the trial that follows.
 3. **The move.** Each end now sends on the direct path and marks the end on the relay. The other keeps the first direct packets until that mark, then hands them over in order, spread over 20 to 52 ms: this queue always has an end, otherwise a large picture would stay late in it for the whole session. The wait follows the measured gap between the two paths, plus half and 60 ms, limited in time (300 ms) and in memory (2 MiB).
 4. **On trial**, the first five seconds of moving picture: any loss, or a round trip that grows by 10 ms (or by a quarter of what the direct path gains, if that is more) without the relay's doing the same, and the relay takes over. If both grow, it is the device or the line they share: going back would not help.
 
@@ -105,7 +105,7 @@ Its connection stays open for the whole session.
 
 - **Intended**: setting turned off, PyroWave, relay better by 10 ms for 2 seconds. The picture waits for the difference between the two paths: 47 to 71 ms measured for a relay at 45 ms. It is short, it is not “without a stall”.
 - **It loses**: three packets lost in ten seconds, unless the relay was losing as many just before.
-- **It goes silent**: an expected beat stays unanswered for a round trip and 100 ms, **while the relay answers**. Silence alone says nothing: on a still screen, beats are one second apart. Everything moves to the relay at once, three pictures at most are sent again, spread out, and the channel closes: the app will look for another.
+- **It goes silent**: an expected beat stays unanswered for a round trip and 100 ms, **while the relay answers**. Silence alone says nothing: on a still screen, beats are one second apart. Nor is a single lost beat a silence: on a still screen, it is sent again right away, and the second one decides. Everything then moves to the relay at once, three pictures at most are sent again, spread out, and the channel closes: the app will look for another.
 - **Both go silent** (a phone's Wi-Fi pausing): this is not a failure. Nothing changes and nothing is counted.
 
 After a return, the automatic bitrate is told that the path has changed (`new_path()`), so that it does not mistake the longer round trip for a busy network.
@@ -127,7 +127,7 @@ Doing better would mean sending the picture twice all the time, which is ruled o
 
 - **It restarts**: the picture goes on over the direct path, whereas it stops today. Only the app's sign of life goes through `kn-direct/1` until it is back.
 - **A device of the Station** (Kyber account): the Station alone decides, the session goes on.
-- **A KyberNow account**: only the relay renews its token. The session ends exactly when the last one expires, with no tolerance: 2 minutes at most.
+- **A KyberNow account**: only the relay renews its token. The session ends exactly when the last one expires, with no tolerance: 2 minutes at most. The authorisation is shortened as soon as the relay is missing.
 - **A game on a console**: it ends if the relay is missing for more than 30 seconds, as today.
 - A removed flow does not survive for all that: it falls with its authorisation.
 
@@ -141,14 +141,15 @@ Doing better would mean sending the picture twice all the time, which is ruled o
 | `observed` | relay → app, Station | `ip`, `port`; after `welcome`, then at each change; never on the TCP fallback |
 | `open_flow`, `to: "tunnel"` | app → relay → Station | service flow: echoes and end mark, **signed** (secret, direction, counter); accepted only for an authorised client with a search or a channel in progress |
 | `access_check` | relay → Station | `account` (or all), `at` (the relay's time): a right, a device or an account has changed |
-| `GET /api/stream/info` and `prepare`, `direct` | Station → app | `{"allowed": bool, "reason": null\|"off"\|"guest"\|"relay"}` |
+| `GET /api/stream/info`, `prepare` and sign of life through the relay, `direct` | Station → app | `{"allowed": bool, "reason": null\|"off"\|"guest"\|"lent"\|"relay"}` |
 | `POST /api/stream/direct` | app → Station, over `admin_tls`, **signed by the device's key** ([droits.en.md](droits.en.md), “The key on every call”, use `kn-direct/1`) | `v`, `addresses`; answer: `id`, `secret`, `addresses`, `expires` |
+| `flow_accept`, `flow_ready`, `direct` | Station → relay → app | this flow may take the direct connection; absent: it stays on the relay |
 | `DELETE /api/stream/direct` | app → Station | the session goes back to the relay |
 | `direct_hello`, `direct_ready` | first stream of `kn-direct/1` | the app's search and proof; ready |
 | `direct_load`, `direct_loaded` | the same | `step` (1 to 4, in order), `kbps` (the picture's bitrate); answer: `step`, `sent` (packets sent) |
 | `direct_use` | the same, after the four steps | `hold_ms`: the picture takes the direct path; how long its first packets wait at most |
 
-Refusals of `POST /api/stream/direct`: `403 direct_off` (not allowed in Admin), `403 not_authorized` (guest, no session in progress, token from before a change of rights), `403 relay_forbidden` (not through an app's tunnel), `401 challenge` and `403 bad_proof` (key), `409 relay` (no address to exchange), `429 too_many` (one search every 30 seconds).
+Refusals of `POST /api/stream/direct`: `403 direct_off` (not allowed in Admin), `403 not_authorized` (guest, no session in progress, token from before a change of rights), `403 relay_forbidden` (not through an app's tunnel), `401 challenge` and `403 bad_proof` (key), `409 relay` (no address to exchange), `429 too_many` (one search every 30 seconds). The app reads `direct.allowed` before giving its addresses, and does not give them when it is not allowed; the Station only reads them once access has been checked.
 
 Settings: `[relay] direct` in `kyber-admin.toml`, `PUT /api/relay {"direct"}`, and `PUT /api/computer/away {"direct"}` for a trusted device ([droits.en.md](droits.en.md)).
 
@@ -168,10 +169,11 @@ A relay hosted by someone can do it as soon as it is updated, on the same UDP po
 
 - **Encryption**: the picture stays encrypted by Kyber end to end, as today. `kn-direct/1` adds TLS 1.3, with fixed roles and ALPN, and no session resumption.
 - **Who may use it**: a request that came over `admin_tls`, from the client whose session (or console game) is in progress, with its account, and never a guest, a friend borrowing the computer or a browser. This is checked on request and at each sign of life.
-- **A channel belongs to an authorisation**, and falls with it. A single function cuts everything an access kept open: device removed or blocked, right lost, account deleted, invitation expired, session ended, start of a loan, “Access away from home” turned off, relay changed, Station detached. In under a second.
+- **Only these take it**: the flows of a device's session, and those of consoles. A guest, playing or watching, someone borrowing the computer, a browser, an extra display and a transfer between devices keep their usual path, even next to a direct session. The Station says so flow by flow, and drops whatever would arrive otherwise.
+- **A channel belongs to an authorisation**, and falls with it: it closes as soon as neither a device's session nor a console is left. A single function cuts everything an access kept open: device removed or blocked, right lost, account deleted, invitation expired, session ended, start of a loan, “Access away from home” turned off, relay changed, Station detached. In under a second.
 - **A loan that starts** closes every direct channel, and none opens during the loan. A game on a console does not belong to the computer being lent: it goes on through the relay, without stopping.
 - **An invitation**: its expiry closes the channel right on time. A device it added reaches no console, by any path.
-- **A right that changes on the relay**: the Station closes this account's direct path and refuses, for direct, any token issued before the time given by `access_check`. Through the relay, today's rule does not change: the session may last about another 3 minutes 30 (token, clock tolerance, authorisation).
+- **A right that changes on the relay**: the Station closes this account's direct path and refuses, for direct, any token issued before the time given by `access_check` (at most one minute ahead; forgotten if the relay changes). Through the relay, today's rule does not change: the session may last about another 3 minutes 30 (token, clock tolerance, authorisation).
 - **What the channel carries**: this session's flows to Kyber, and those to the consoles and ports the Station already allows this device, checked again on opening and at each removal. The numbers are those of the flows it accepted for this client: any other number is dropped. To Admin, the session's sign of life and the end of the direct path, nothing more.
 - **Silent Station**: outside a search, its socket listens only to the relay; during one, only to proven addresses. The rest is dropped before QUIC, without an answer.
 - **Allowed addresses**: a single function, the same on both sides, for a given address as for a learned one. It unfolds disguised forms, accepts only ordinary public ranges, and refuses the networks of its own interfaces, its own outside address and ports below 1024.
@@ -248,7 +250,7 @@ At **60 Mbit/s**, the bench showed two faults in the tunnel, fixed since:
 | Direct: median delay | 36 to 37 ms | 10 to 12 ms, no stall, in three runs |
 | The same Kyber without the tunnel, on the direct path | | 10 to 11 ms |
 
-- The app and the Station left their sockets the room the system gives: a large picture overflowed it. The tunnel asks for 4 MiB, and the log says what it got. Linux's cap (`net.core.rmem_max`, 208 KiB) is enough here.
+- The app and the Station left their sockets the room the system gives: a large picture overflowed it. The tunnel asks for 4 MiB for what it receives, and the log says what it got. Sending keeps the system's room: with more, the picture would fall behind in it on a line that is too narrow. Linux's cap (`net.core.rmem_max`, 208 KiB) is enough here.
 - The queue of the move to the direct path never emptied under a large picture.
 
 **What this does not tell**: one of the four fixed runs through the relay still stalled, with no packet dropped; the cause is not known, and the machine carrying the VM was very busy. Still to be tried: a real Station, real routers, a mobile network, a TV, and a phone's battery.

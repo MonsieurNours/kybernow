@@ -63,10 +63,10 @@ The connecting end opens the first bidirectional stream of `kn-ctl/1` (or the fi
 | `reserve` | Station → relay | `req`, `preferred` (wanted code, optional) |
 | `reserved` | relay → Station | `req`, `code` (the wanted code if free, otherwise another) |
 | `release` | Station → relay | `code` |
-| `open_flow` | app → relay | `req`, `key` (the app's flow number, stable while its listening point lives); 0.90: `to: "tunnel"`, to the Station's tunnel itself (echoes and marks of the direct connection), outside the count of four flows |
-| `flow_open` | relay → Station | `flow`, `client`, `key`, `ip` (the client's public address) |
-| `flow_accept` / `flow_refuse` | Station → relay | `flow`; `reason` for a refusal |
-| `flow_ready` / `flow_refused` | relay → app | `req`, `flow`; `reason` for a refusal |
+| `open_flow` | app → relay | `req`, `key` (the app's flow number, stable while its listening point lives), and `holder`: whose flow this is (“A flow says whose it is”); 0.90: `to: "tunnel"`, to the Station's tunnel itself (echoes and marks of the direct connection), outside the count of four flows |
+| `flow_open` | relay → Station | `flow`, `client`, `key`, `ip` (the client's public address), and `holder` as the app wrote it |
+| `flow_accept` / `flow_refuse` | Station → relay | `flow`, and `direct` if this flow may take the direct connection; `reason` for a refusal |
+| `flow_ready` / `flow_refused` | relay → app | `req`, `flow`, `direct` as the Station said it; `reason` for a refusal |
 | `flow_close` | both ways | `flow` (the receiver's flow number) |
 | `client_gone` | relay → Station | `client` (no connection left from that client) |
 | `station` | relay → app | `online` (the Station leaves or comes back) |
@@ -100,6 +100,10 @@ The connecting end opens the first bidirectional stream of `kn-ctl/1` (or the fi
 ### Relayed UDP packets
 
 - Opening: the app sends `open_flow {req, key}`; the relay passes `flow_open` to the Station; Admin accepts (authorised client, see “Admin's guard”) or refuses; the app receives `flow_ready {req, flow}` or `flow_refused`. Each end has its own flow numbers; the relay translates them.
+- **A flow says whose it is** (0.90). One app can hold two accesses at once: its session, and an extra display of that computer. Admin gives it a name with each access (`holder` in the answer to `prepare`, and in `kyber` for an extra display, a share or a loan); the app writes it in `open_flow` and when opening `kyber_tcp`, and the relay passes it on in `flow_open` and in the `stream` header.
+  - It is only valid for that relay client, and does not change when Admin restarts. The relay learns nothing from it: neither account nor device. At most 64 letters, digits, `-` or `_`, otherwise `bad_request`.
+  - A named holder that has lost its access: the flow is refused, never given to another. When an access is removed, only its flows close.
+  - Without a name (an older app, Station or relay): the flow stays with its previous holder, otherwise it goes to the latest.
 - Datagram on `kn-media/1`: `[flow number, QUIC variable-length integer][UDP packet]`.
 - **Size rule**: a packet that does not fit in a datagram (`max_datagram_size`) goes, if it is 1200 bytes or less, into a backup unidirectional stream of `kn-media/1` (one packet per stream, same form); larger, it is dropped (Kyber's MTU discovery comes back down on its own). At most 64 backup packets wait to leave on a connection (2 s each); beyond that, the packet is lost, as with UDP.
 - The `kn-media/1` connection starts with a unidirectional stream opened by the connecting end, a frame `{"t":"media"}` (Station, recognised by its certificate) or `{"t":"media","token":"…"}` (app).

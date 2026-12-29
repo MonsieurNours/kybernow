@@ -123,6 +123,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/devices/{id}/launch", put(set_launch))
         // Ce que chaque appareil peut faire (docs/droits.md) : rôles et avis d'après la mise à jour.
         .route("/api/rights", get(get_rights))
+        .route("/api/near/consents", get(crate::near_api::all_consents))
+        .route("/api/near/consents/{id}", axum::routing::delete(crate::near_api::admin_revoke))
         .route("/api/rights/review", post(review_rights))
         .route("/api/rights/{id}", put(put_right))
         // App ouverte au début des sessions : catalogue du menu Démarrer,
@@ -198,6 +200,15 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/wake", post(crate::wake_others::ask))
         .route("/api/wake/station", post(crate::wake_others::hear))
         .route("/api/wake/computers/{id}", post(crate::wake_others::ask_from_admin))
+        // Les appareils proches (docs/ecran-en-plus.md) : se présenter, demander, répondre.
+        .route("/api/stream/near", post(crate::near_api::near))
+        .route("/api/stream/near/asks", post(crate::near_api::ask))
+        .route("/api/stream/near/asks/{id}/{action}", post(crate::near_api::act))
+        .route("/api/stream/near/consents", get(crate::near_api::consents))
+        .route("/api/stream/near/consents/{id}", axum::routing::delete(crate::near_api::revoke))
+        .route("/api/local/near", post(crate::near_api::local_near))
+        .route("/api/local/near/asks", post(crate::near_api::local_ask))
+        .route("/api/local/near/asks/{id}", axum::routing::delete(crate::near_api::local_stop))
         .route("/api/consoles", get(crate::consoles::get))
         .route("/api/consoles/beat", post(crate::consoles::beat))
         // KyberNow Share (docs/kybernow-share.md) : l'hôte (compte de
@@ -1243,6 +1254,8 @@ async fn stream_info(State(s): State<AppState>, headers: HeaderMap, via: Option<
         // Jeux et apps à l'accueil (docs/titres.md) : `null` pour qui n'en voit
         // pas, absent d'une Station d'avant. La liste : `/api/titles`.
         "titles": crate::titles::api::info(&s, &headers, via.as_ref().map(|v| &v.0)),
+        // Écran en plus, envoi (docs/ecran-en-plus.md) : `null` si la Station ne sait pas.
+        "near": crate::near_api::info(&s),
     })))
 }
 
@@ -1769,6 +1782,16 @@ async fn prepare_for(
         }
     };
 
+    // Par le relais : le nom que l'app met sur les flux de cette session.
+    let name_flows = |s: &AppState, answer: &mut Value| {
+        if let Some((via, id, _)) = &relay_session {
+            s.relay.dated(&via.client, crate::accounts::token_left(s, &headers));
+            answer["holder"] = json!(s.relay.device_holder(via, id));
+            // Lu avant de donner ses adresses (docs/connexion-directe.md).
+            answer["direct"] = crate::direct::info(s, false);
+        }
+    };
+
     // Compte accepté pendant la session d'un autre : Kyber ne le connaît pas encore.
     if s.pending_access.waits_for(&user) {
         tracing::info!("{device_name} se connecte avec un compte que Kyber n'a pas encore lu");
@@ -1855,6 +1878,10 @@ async fn prepare_for(
             "hdr": hdr,
         });
         account_kyber_token(&s, &headers, &user, &mut answer);
+        name_flows(&s, &mut answer);
+        if gate.is_none() {
+            near_session(&s, &user, &mut answer);
+        }
         return Ok(Json(answer));
     }
     let d = s.display.clone();
@@ -1955,7 +1982,22 @@ async fn prepare_for(
         answer["screens"] = json!(screens);
     }
     account_kyber_token(&s, &headers, &user, &mut answer);
+    name_flows(&s, &mut answer);
+    if gate.is_none() {
+        near_session(&s, &user, &mut answer);
+    }
     Ok(Json(answer))
+}
+
+/// Ce que l'app montre avec sa clé pour dire que cette session est la sienne
+/// (docs/ecran-en-plus.md) ; rien si la Station n'a rien à y proposer, ou si
+/// une clé l'a déjà prouvé.
+fn near_session(s: &AppState, user: &str, answer: &mut Value) {
+    if !s.near.offered().is_empty()
+        && let Some(live) = s.activity.live().filter(|l| l.user == user && l.key.is_none())
+    {
+        answer["near_session"] = live.secret.into();
+    }
 }
 
 /// Au début d'une session : le titre choisi à l'accueil, sinon l'app de
@@ -2135,7 +2177,13 @@ async fn stream_heartbeat(
     // Corps facultatif : les apps d'avant 0.2.1 n'en envoient pas.
     let mut said: HeartbeatBody = serde_json::from_slice(&body).unwrap_or_default();
     said.device_id = said.device_id.map(|id| rights::device_key(&s, &user, &id));
+    let client = via.as_ref().map(|v| v.client.clone());
     let mut answer = heartbeat_for(&s, &user, said, via.map(|v| v.0));
+    if let Some(client) = client {
+        s.relay.dated(&client, crate::accounts::token_left(&s, &headers));
+        // Admin l'autorise ou la coupe en cours de session : l'app le sait avant de demander.
+        answer["direct"] = crate::direct::info(&s, false);
+    }
     // Le prêt (code, demandes, prêt en cours), absent quand il n'y a rien à
     // dire, ou pour un appareil qui ne fait pas l'hôte du prêt.
     if let Some(lend) = lend_api::for_host(&s).filter(|_| rights::caller(&s, &headers).is_ok_and(|c| c.may.lend)) {

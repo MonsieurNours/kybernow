@@ -24,7 +24,7 @@ pub struct DirectInfo {
     /// Admin l'autorise, et cet appareil y a droit.
     #[serde(default)]
     pub allowed: bool,
-    /// `off` (pas autorisée dans Admin), `guest`, `relay` (le relais ne sait
+    /// `off` (pas autorisée dans Admin), `guest`, `lent` (pendant un prêt), `relay` (le relais ne sait
     /// pas mettre en contact, ou n'est joint qu'en TCP).
     #[serde(default)]
     pub reason: Option<String>,
@@ -129,9 +129,16 @@ const START_KBPS: u32 = 20_000;
 const MAX_DROPS: usize = 3;
 const MAX_LATER: u32 = 5;
 
+/// L'interrupteur de l'app, et l'accord d'Admin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Want {
+    on: bool,
+    allowed: bool,
+}
+
 /// La connexion directe d'un tunnel, tant qu'on le tient.
 pub struct Pilot {
-    wanted: watch::Sender<bool>,
+    wanted: watch::Sender<Want>,
     state: watch::Receiver<DirectState>,
     road: Arc<dyn Road>,
     kbps: Arc<AtomicU32>,
@@ -146,16 +153,16 @@ impl std::fmt::Debug for Pilot {
 
 impl Pilot {
     /// Dans un runtime tokio.
-    pub(crate) fn start(road: Arc<dyn Road>, on: bool, pace: Pace) -> Pilot {
-        let (wanted, want) = watch::channel(on);
+    pub(crate) fn start(road: Arc<dyn Road>, on: bool, allowed: bool, pace: Pace) -> Pilot {
+        let (wanted, want) = watch::channel(Want { on, allowed });
         let (say, state) = watch::channel(DirectState::Off);
         let kbps = Arc::new(AtomicU32::new(START_KBPS));
         let task = tokio::spawn(fly(road.clone(), want, say, pace, kbps.clone()));
         Pilot { wanted, state, road, kbps, task }
     }
 
-    pub(crate) fn standard(road: Arc<dyn Road>, on: bool) -> Pilot {
-        Self::start(road, on, PACE)
+    pub(crate) fn standard(road: Arc<dyn Road>, on: bool, allowed: bool) -> Pilot {
+        Self::start(road, on, allowed, PACE)
     }
 
     pub fn state(&self) -> DirectState {
@@ -169,7 +176,14 @@ impl Pilot {
 
     /// L'interrupteur : vaut tout de suite, sans arrêter l'image.
     pub fn set(&self, on: bool) {
-        self.wanted.send_if_modified(|w| std::mem::replace(w, on) != on);
+        self.wanted.send_if_modified(|w| std::mem::replace(&mut w.on, on) != on);
+    }
+
+    /// Ce que la Station en dit ([`DirectInfo::allowed`]), à l'ouverture puis à
+    /// chaque signe de vie. Pas permis : l'app ne cherche pas, et ne donne ses
+    /// adresses à personne.
+    pub fn allow(&self, allowed: bool) {
+        self.wanted.send_if_modified(|w| std::mem::replace(&mut w.allowed, allowed) != allowed);
     }
 }
 
@@ -180,13 +194,14 @@ impl Drop for Pilot {
     }
 }
 
-async fn fly(road: Arc<dyn Road>, mut want: watch::Receiver<bool>, say: watch::Sender<DirectState>, pace: Pace, kbps: Arc<AtomicU32>) {
+async fn fly(road: Arc<dyn Road>, mut want: watch::Receiver<Want>, say: watch::Sender<DirectState>, pace: Pace, kbps: Arc<AtomicU32>) {
     let tell = |s: DirectState| {
         say.send_if_modified(|old| std::mem::replace(old, s) != s);
     };
     loop {
-        if !*want.borrow_and_update() {
-            tell(DirectState::Off);
+        let now = *want.borrow_and_update();
+        if !now.on || !now.allowed {
+            tell(if now.on { DirectState::NotAllowed } else { DirectState::Off });
             if want.changed().await.is_err() {
                 return;
             }
@@ -419,7 +434,7 @@ mod tests {
     #[tokio::test]
     async fn eteinte_rien_ne_cherche_puis_l_interrupteur_vaut_tout_de_suite() {
         let road = Fake::new(&[Ok(())]);
-        let p = Pilot::start(road.clone(), false, FAST);
+        let p = Pilot::start(road.clone(), false, true, FAST);
         pause(80).await;
         assert_eq!((p.state(), road.tries()), (DirectState::Off, 0));
         p.bitrate(60_000_000);
@@ -438,7 +453,7 @@ mod tests {
     #[tokio::test]
     async fn les_essais_s_espacent_et_un_autre_reseau_repart_de_zero() {
         let road = Fake::new(&[Err(Miss::Impossible)]);
-        let p = Pilot::start(road.clone(), true, FAST);
+        let p = Pilot::start(road.clone(), true, true, FAST);
         reaches(&p, DirectState::Impossible).await;
         pause(500).await;
         assert_eq!(road.tries(), 3, "puis la longue attente");
@@ -451,7 +466,7 @@ mod tests {
     #[tokio::test]
     async fn trois_chutes_et_la_session_reste_au_relais() {
         let road = Fake::new(&[Ok(())]);
-        let p = Pilot::start(road.clone(), true, FAST);
+        let p = Pilot::start(road.clone(), true, true, FAST);
         for _ in 0..3 {
             reaches(&p, DirectState::On).await;
             pause(60).await;
@@ -462,11 +477,31 @@ mod tests {
         assert_eq!((road.tries(), p.state()), (3, DirectState::Dropped));
     }
 
+    /// Pas permis dans Admin : aucune recherche, donc aucune adresse donnée ;
+    /// l'accord et son retrait valent en cours de session.
+    #[tokio::test]
+    async fn rien_ne_part_sans_l_accord_d_admin() {
+        let road = Fake::new(&[Ok(())]);
+        let p = Pilot::start(road.clone(), true, false, FAST);
+        reaches(&p, DirectState::NotAllowed).await;
+        pause(60).await;
+        assert_eq!(road.tries(), 0);
+        p.allow(true);
+        reaches(&p, DirectState::On).await;
+        assert_eq!(road.tries(), 1);
+        p.allow(false);
+        reaches(&p, DirectState::NotAllowed).await;
+        pause(60).await;
+        assert_eq!(road.tries(), 1);
+        p.set(false);
+        reaches(&p, DirectState::Off).await;
+    }
+
     /// Bon à la mesure, quitté dès les premières secondes : on n'insiste pas.
     #[tokio::test]
     async fn un_essai_rate_s_espace() {
         let road = Fake::new(&[Ok(())]);
-        let p = Pilot::start(road.clone(), true, FAST);
+        let p = Pilot::start(road.clone(), true, true, FAST);
         reaches(&p, DirectState::On).await;
         road.up.store(false, Ordering::SeqCst);
         reaches(&p, DirectState::NotWorth).await;
@@ -482,11 +517,11 @@ mod tests {
     #[tokio::test]
     async fn pas_encore_puis_oui() {
         let road = Fake::new(&[Err(Miss::Later), Err(Miss::Busy), Ok(())]);
-        let p = Pilot::start(road.clone(), true, FAST);
+        let p = Pilot::start(road.clone(), true, true, FAST);
         reaches(&p, DirectState::On).await;
         assert_eq!(road.tries(), 3);
         let road = Fake::new(&[Err(Miss::NotAllowed)]);
-        let p = Pilot::start(road, true, FAST);
+        let p = Pilot::start(road, true, true, FAST);
         reaches(&p, DirectState::NotAllowed).await;
     }
 

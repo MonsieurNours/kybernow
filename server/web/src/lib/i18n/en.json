@@ -210,6 +210,10 @@
     "error": "Error {status}",
     "unreachable": "The Station is not responding. Trying again shortly…",
     "language": "Language",
+    "sounds": "Interface sounds",
+    "soundsHelp": "You can turn them off at any time.",
+    "general": "General",
+    "soundsAdmin": "Two knocks when someone asks for access, if nobody is in a session. For this browser.",
     "langAuto": "Auto",
     "langFr": "Français",
     "langEn": "English"
@@ -449,7 +453,7 @@
       "pyrowaveNo": {
         "station": "{name} doesn't offer PyroWave.",
         "off": "PyroWave is turned off on {name}: Admin, Troubleshooting, “Advanced settings”.",
-        "card": "{name}'s graphics card isn't suitable for PyroWave.",
+        "card": "{name}'s graphics card, or its Vulkan driver, isn't suitable for PyroWave.",
         "tool": "{name} couldn't check its graphics card for PyroWave. Reinstall or update its Station.",
         "probing": "Checking PyroWave in this browser…",
         "file": "The PyroWave decoder didn't load. Reload the page.",

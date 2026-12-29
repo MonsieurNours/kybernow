@@ -619,6 +619,7 @@ pub fn run(args: &[String]) {
     if let Some(l) = live.take() {
         l.handle.session.stop();
     }
+    pads.give_back();
     if let Some(p) = playing.take() {
         p.finish(&mut pads, &search);
     }

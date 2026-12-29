@@ -205,7 +205,7 @@ impl Scene {
     /// Ce que fait Admin : l'adresse que le relais voit à l'app.
     fn offer(&self, ask: &Ask) -> Result<Offer, DirectError> {
         let seen = self.tunnel.observed().unwrap().borrow().unwrap().ip();
-        self.station.agent.direct_offer(self.tunnel.client_id(), "cle", seen, ask)
+        self.station.agent.direct_offer(self.tunnel.client_id(), "cle", "compte", seen, ask)
     }
 
     fn mark(&self) -> u32 {
@@ -414,6 +414,27 @@ essai!(
         sleep(ms(200)).await;
         s.net.cut(HOME.into(), AWAY.into(), true);
         assert!(s.until(|w| w == Some(Way::Relay), ms(500)).await);
+    }
+);
+
+essai!(
+    /// À côté d'une session en direct, le flux d'un autre porteur (un invité, un
+    /// écran en plus) reste par le relais, dans les deux sens.
+    un_autre_porteur_reste_par_le_relais, s, {
+        let mut other = s.tunnel.flow_to(s.tunnel.new_key(), None, Some("proche".into()));
+        other.receiver.ready().await.unwrap();
+        let before = s.seen_by_relay();
+        for _ in 0..200 {
+            other.send(&[7; 1000]);
+            sleep(ms(2)).await;
+        }
+        let mut back = 0;
+        while timeout(ms(300), other.recv()).await.is_ok_and(|p| p.is_some_and(|p| p.len() == 1000)) {
+            back += 1;
+        }
+        assert!(back >= 195, "{back} échos");
+        assert!(s.seen_by_relay() - before >= 390_000, "tout est passé par le relais");
+        assert_eq!(s.tunnel.direct_way(), Some(Way::Direct));
     }
 );
 
