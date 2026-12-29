@@ -384,7 +384,8 @@ private struct TVHero: View {
         case .none: EmptyView()
         // L'écran demandé est dans « Votre ordinateur » ; ici, seulement ce qui n'est nulle part ailleurs.
         case let .line(text): if board.host == nil { KNText(text, .body(28), color: kn.muted, maxLines: 1).padding(.top, 20 * u) }
-        case let .problem(text): problem(text).padding(.top, 20 * u)
+        // Son bouton, plus à droite que ceux d'en dessous, s'atteint aussi par le haut.
+        case let .problem(text): problem(text).padding(.top, 20 * u).frame(maxWidth: .infinity, alignment: .leading).focusSection()
         case let .asked(who, wait):
             VStack(alignment: .leading, spacing: 0) {
                 KNText(who, .custom(28, weight: 620), maxLines: 1)

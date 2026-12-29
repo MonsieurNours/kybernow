@@ -225,16 +225,13 @@ final class RemoteNavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Votre ordinateur"].waitForExistence(timeout: 5))
     }
 
-    /// Le bouton du problème, à côté de sa phrase.
+    /// Le bouton du problème, à côté de sa phrase : juste au-dessus de « Se connecter ».
     private func reachFix(_ app: XCUIApplication) -> Bool {
         guard app.buttons["Votre ordinateur"].waitForExistence(timeout: 8) else { return false }
         sleep(1)
-        for b: XCUIRemote.Button in [.up, .right, .right, .left] {
-            if ["Comparer avant et maintenant", "Entrer le mot de passe"].contains(focused(app).label) { return true }
-            remote.press(b)
-            usleep(450_000)
-        }
-        return !["Se connecter", "Votre ordinateur", "Ajouter un ordinateur", "Rejoindre avec un code", "Réglages de l’app"].contains(focused(app).label)
+        remote.press(.up)
+        usleep(500_000)
+        return ["Comparer avant et maintenant", "Entrer le mot de passe"].contains(focused(app).label)
     }
 
     /// Retour pendant la vérification du mot de passe : l'accueil, et aucune session ensuite.
