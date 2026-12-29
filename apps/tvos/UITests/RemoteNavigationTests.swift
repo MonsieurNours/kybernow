@@ -166,6 +166,109 @@ final class RemoteNavigationTests: XCTestCase {
         app.terminate()
     }
 
+    /// « Annuler » dans la question du bandeau : OK y répond, et l'accueil n'a rien reçu.
+    func testUpdateQuestionAnswers() {
+        let app = launch(["-demoStation", "update", "-stationInSession", "YES"])
+        XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 8))
+        sleep(1)
+        XCTAssertTrue(reach("Mettre à jour", by: .down, limit: 4, in: app), focused(app).label)
+        remote.press(.select)
+        XCTAssertTrue(app.buttons["Mettre à jour quand même"].waitForExistence(timeout: 5))
+        sleep(1)
+        XCTAssertTrue(reach("Annuler", by: .down, limit: 3, in: app) || reach("Annuler", by: .up, limit: 3, in: app), focused(app).label)
+        remote.press(.select)
+        sleep(2)
+        XCTAssertFalse(app.buttons["Mettre à jour quand même"].exists, "OK répond dans la question")
+        XCTAssertTrue(app.buttons["Votre ordinateur"].exists, "rien ne s'est ouvert dessous")
+        XCTAssertEqual(focused(app).label, "Mettre à jour")
+    }
+
+    /// « Tout voir », d'un bout à l'autre : chaque titre entier, le clavier et les sources à portée, OK répond sur une source.
+    func testAllTitlesWalk() {
+        let app = launch(["-demoTitles", "YES"])
+        XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 8))
+        sleep(1)
+        XCTAssertTrue(reach("Reprendre, Valrouge", by: .down, limit: 3, in: app))
+        XCTAssertTrue(reach("Tout voir", by: .right, limit: 12, in: app))
+        remote.press(.select)
+        sleep(2)
+        let screen = app.windows.firstMatch.frame.insetBy(dx: 60, dy: 40)
+        var seen: Set<String> = []
+        func step(_ b: XCUIRemote.Button) {
+            remote.press(b)
+            usleep(450_000)
+            let f = focused(app)
+            XCTAssertTrue(f.exists, "focus perdu après \(seen)")
+            guard f.exists else { return }
+            seen.insert(f.label)
+            XCTAssertTrue(screen.contains(f.frame), "\(f.label) coupé, \(f.frame)")
+        }
+        seen.insert(focused(app).label)
+        for _ in 0..<8 { step(.right) }
+        step(.down)
+        for _ in 0..<8 { step(.left) }
+        for title in ["Valrouge", "Cap Mistral", "Quinconce", "Col de Minuit", "La Veilleuse", "Navigateur"] {
+            XCTAssertTrue(seen.contains { $0.hasPrefix(title) }, "\(title) n'est pas atteint : \(seen)")
+        }
+        XCTAssertTrue(reach("Tout", by: .up, limit: 4, in: app), focused(app).label)
+        step(.right)
+        let source = focused(app).label
+        remote.press(.select)
+        sleep(1)
+        XCTAssertEqual(focused(app).label, source, "la source choisie garde le focus")
+        XCTAssertTrue(app.buttons[source].isSelected)
+        remote.press(.menu)
+        sleep(1)
+        XCTAssertEqual(focused(app).label, "Tout voir")
+    }
+
+    /// Texte agrandi au plus : le même parcours, rien de coupé ni de perdu.
+    func testHomeWalkLargeText() {
+        walk(["-demoTitles", "YES", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"], rows: 3)
+    }
+
+    // MARK: Une fin de session ne ramène jamais à l'accueil sans rien dire (`-demoEnd`)
+
+    /// La page d'une fin : son titre, son bouton principal sous le focus, toutes les touches chez elle, et Retour à l'accueil.
+    private func endPage(_ args: [String], title: String, main: String, file: StaticString = #filePath, line: UInt = #line) {
+        let app = launch(args)
+        let said = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+        XCTAssertTrue(said.waitForExistence(timeout: 15), "\(title) n'est pas dit", file: file, line: line)
+        sleep(2)
+        XCTAssertEqual(focused(app).label, main, "le bouton principal a le focus", file: file, line: line)
+        let screen = app.windows.firstMatch.frame
+        for b: XCUIRemote.Button in [.right, .right, .up, .down, .left, .left] {
+            remote.press(b)
+            usleep(350_000)
+            let f = focused(app)
+            XCTAssertTrue(f.exists, "focus perdu", file: file, line: line)
+            if f.exists { XCTAssertTrue(screen.contains(f.frame), "\(f.label) coupé", file: file, line: line) }
+        }
+        XCTAssertTrue(said.exists, file: file, line: line)
+        remote.press(.menu)
+        XCTAssertTrue(app.buttons["Votre ordinateur"].waitForExistence(timeout: 6), "Retour rend l'accueil", file: file, line: line)
+        sleep(2)
+        XCTAssertEqual(focused(app).label, "Se connecter", file: file, line: line)
+        app.terminate()
+    }
+
+    func testEndSaysItsReason() { endPage(["-screen", "passage", "-demoEnd", "reason"], title: "Panne pour essai", main: "Reprendre") }
+    func testEndRefusedByRelay() { endPage(["-screen", "passage", "-demoEnd", "relay"], title: "L’accès hors de chez vous est coupé", main: "Revenir à l’accueil") }
+    func testEndElsewhere() { endPage(["-screen", "passage", "-demoEnd", "none"], title: "Un autre appareil a pris la main", main: "Reprendre") }
+
+    /// Rendu par la personne elle-même : l'accueil, sans page. Un invité coupé sans raison : l'accueil, et un avis.
+    func testEndGoesHome() {
+        var app = launch(["-screen", "passage", "-demoEnd", "returned"])
+        XCTAssertTrue(app.buttons["Votre ordinateur"].waitForExistence(timeout: 15))
+        sleep(1)
+        XCTAssertFalse(app.staticTexts["La session s’est arrêtée"].exists)
+        XCTAssertEqual(focused(app).label, "Se connecter")
+        app.terminate()
+        app = launch(["-screen", "guest", "-demoRole", "player", "-demoEnd", "none"])
+        XCTAssertTrue(app.staticTexts["La session s’est arrêtée"].waitForExistence(timeout: 15), "l'invité sait pourquoi il est revenu")
+        XCTAssertTrue(app.buttons["Votre ordinateur"].waitForExistence(timeout: 5))
+    }
+
     func testAllTitlesHoldsEverything() {
         let app = launch(["-demoTitles", "YES"])
         XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 8))

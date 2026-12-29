@@ -685,6 +685,15 @@ final class SessionController: SessionModel {
             if kind == .menu {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.openMenu() }
             }
+            // `-demoEnd reason|relay|returned|none` : la session se termine 3 s plus tard, comme le cœur l'annonce :
+            // avec une raison, refusée par le relais, l'ordinateur rendu, ou sans rien (fermé ailleurs ; un invité, coupé).
+            if let end = UserDefaults.standard.string(forKey: "demoEnd") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                    self.givingBack = end == "returned"
+                    let name = self.host.name
+                    self.phaseChanged(.ended(error: end == "reason" ? "panne pour essai" : end == "relay" ? RelayFailure.accessOff.text(name: name) : nil, report: nil))
+                }
+            }
             // `-demoQuality YES` (invité, avec `-screen guest-menu`) : le choix de la qualité de l'image ouvert.
             if UserDefaults.standard.bool(forKey: "demoQuality") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.qualityPanel = true }
