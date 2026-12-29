@@ -4,12 +4,14 @@
   import { Button, Dot, Surface, TimeLeft } from '$cristal'
   import { tx } from '$cristal/texts'
   import { invoke, type HomeAsk } from '../lib/api'
+  import { answerBy } from '../lib/arrivals'
   import { t } from '../lib/i18n/index.svelte'
 
   let { computer, ask, name, onclose }: { computer: string; ask: HomeAsk; name: string; onclose: () => void } = $props()
   const L = (k: string, v = {}) => tx('settings', `lend.${k}`, v)
   const a = untrack(() => ask)
   let now = $state(Date.now() / 1000)
+  const ends = answerBy(`${untrack(() => computer)} ${a.id ?? a.ends}`)
   let open = $state(true)
   let working = $state(false)
   let error = $state('')
@@ -20,7 +22,7 @@
     const timer = setInterval(() => (now = Date.now() / 1000), 500)
     return () => clearInterval(timer)
   })
-  const left = $derived(Math.max(0, Math.ceil(a.ends - now)))
+  const left = $derived(Math.max(0, Math.ceil(ends - now)))
   const clock = $derived(`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`)
   function leave() {
     if (!open) return

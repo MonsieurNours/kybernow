@@ -27,6 +27,14 @@
   const DURATIONS = [3600, 7200, 14400, null]
   let hours = $state(untrack(() => Math.max(0, DURATIONS.indexOf(duration))))
   let whose = $state(untrack(() => (steam === 'host' ? 1 : 0)))
+  // À chaque ouverture, les choix du moment : ils ont pu changer dans la page derrière.
+  $effect.pre(() => {
+    if (!open) return
+    untrack(() => {
+      hours = Math.max(0, DURATIONS.indexOf(duration))
+      whose = steam === 'host' ? 1 : 0
+    })
+  })
   let copied = $state(false)
   $effect(() => {
     if (!code) copied = false

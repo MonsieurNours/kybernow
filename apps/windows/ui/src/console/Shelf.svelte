@@ -179,7 +179,7 @@
                 <div><b>{c.name}</b><small>{c.model} · {c.state}</small><small>{c.detail}</small></div>
                 {#if c.pair}{@const found = c.pair}<Button kind="primary" size="small" onclick={() => leave(() => onpair(found))}>{g('common.pair')}</Button>{/if}
               </li>
-            {:else}<li class="none"><small>{g(ps.searched ? 'web.noConsole' : 'common.searching')}</small></li>{/each}
+            {:else}<li class="none"><small>{ps.searched ? t('ps.consoles_none') : g('common.searching')}</small></li>{/each}
           </ul>
         </section>
         {#if error}<p class="error" role="alert">{error}</p>{/if}

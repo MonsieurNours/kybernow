@@ -633,4 +633,25 @@
       animation: none;
     }
   }
+  @media (forced-colors: active) {
+    .rubric[aria-current] {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+    .cap {
+      border: 1px solid ButtonText;
+    }
+    input::-webkit-slider-runnable-track {
+      forced-color-adjust: none;
+      height: 8px;
+      border: 1px solid CanvasText;
+      background: linear-gradient(90deg, Highlight var(--p), Canvas var(--p));
+    }
+    input::-webkit-slider-thumb {
+      forced-color-adjust: none;
+      margin-top: -8px;
+      border: 2px solid Canvas;
+      background: ButtonText;
+    }
+  }
 </style>

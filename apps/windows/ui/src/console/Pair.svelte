@@ -64,11 +64,21 @@
     go('code')
   }
   let asked = 0
+  /** La page de Sony est ouverte : sa réponse, une seule, quel que soit le nombre de clics. */
+  let login: Promise<PsKept | null> | null = null
   async function sony() {
     const n = ++asked
     if (step !== 'waiting') go('waiting')
+    // Déjà ouverte : elle repasse devant, et c'est toujours sa première attente qui répond.
+    if (login) void invoke('ps_login').catch(() => {})
+    else {
+      const mine = invoke<PsKept | null>('ps_login')
+      login = mine
+      const over = () => void (login === mine && (login = null))
+      mine.then(over, over)
+    }
     try {
-      const k = await invoke<PsKept | null>('ps_login')
+      const k = await login
       if (n !== asked || step !== 'waiting') return
       if (k) kept(k)
       else go('sony')
@@ -78,16 +88,23 @@
       error = String(e)
     }
   }
+  /** La page de Sony ne sert plus : elle se ferme. */
+  function closeSony() {
+    asked++
+    if (login) void invoke('ps_login_close').catch(() => {})
+  }
   async function byHand() {
     if (!psValidId(id) || !name.trim() || busy) return
     busy = true
+    let k: PsKept | null = null
     try {
-      kept(await invoke<PsKept>('ps_account_manual', { psnId: id.trim(), name: name.trim() }))
+      k = await invoke<PsKept>('ps_account_manual', { psnId: id.trim(), name: name.trim() })
     } catch (e) {
       error = String(e)
-    } finally {
-      busy = false
     }
+    // Avant la suite : elle ferme la fenêtre, qui reste ouverte tant qu'un travail est en cours.
+    busy = false
+    if (k) kept(k)
   }
   async function pair() {
     if (code.length !== 8 || busy || !target || !account) return
@@ -110,7 +127,7 @@
   let open = $state(true)
   function leave(then?: () => void) {
     if (!open || busy) return
-    asked++
+    closeSony()
     open = false
     then?.()
     setTimeout(onclose, 380)
@@ -128,7 +145,7 @@
     <div class="screen"><p>{p('onTheConsole')}</p><ol>{#each [0, 1, 2, 3] as i (i)}<li style:--i={i}>{p(`consoleSteps.${i}`)}</li>{/each}</ol><div class="shown"><b>4096</b><b>1873</b></div></div>
   </div>
 {/snippet}
-{#snippet byHandLink()}<button type="button" class="link" onclick={() => (asked++, go('hand'))}>{p('enterTheIdByHand')}</button>{/snippet}
+{#snippet byHandLink()}<button type="button" class="link" onclick={() => (closeSony(), go('hand'))}>{p('enterTheIdByHand')}</button>{/snippet}
 
 <Surface {open} onclose={() => leave()} place="dialog" class="ps-pair" label={target ? p('pair', { n: target.name }) : p('addAnAccount')}>
   <div class="page" bind:this={sheet}>

@@ -179,7 +179,8 @@
   })
   $effect(() => {
     const now = $state.snapshot(computers) as Computer[]
-    untrack(() => loans.watch(now))
+    const open = [...sessions]
+    untrack(() => loans.watch(now, open))
   })
   /** Quelqu'un attend une réponse de l'hôte : la question se pose à l'accueil, une fois ; en session, la barre la pose. */
   let answered = $state<string[]>([])

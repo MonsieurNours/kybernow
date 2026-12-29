@@ -4934,6 +4934,7 @@ pub fn run(args: Vec<String>) {
             playstation::ps_state,
             playstation::ps_search_now,
             playstation::ps_login,
+            playstation::ps_login_close,
             playstation::ps_account_manual,
             playstation::ps_account_rename,
             playstation::ps_account_remove,
