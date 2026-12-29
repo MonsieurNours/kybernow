@@ -1403,15 +1403,6 @@ public final class SessionEngine: @unchecked Sendable {
         input?.gamepad.setCaptured(captured)
     }
 
-    /// Synchro verticale à chaud.
-    public func setVSync(_ on: Bool) {
-        lock.lock()
-        vsync = on
-        let renderers = videos.values.map(\.renderer)
-        lock.unlock()
-        renderers.forEach { $0.vsync = on }
-    }
-
     /// Trait de repère de la barre, tracé dans l'image (Mac) : allumé quand le
     /// geste qui ouvre la barre est possible. Repris par chaque flux d'image.
     public func setTopMarker(_ on: Bool) {

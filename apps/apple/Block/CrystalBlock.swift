@@ -317,12 +317,6 @@ final class CrystalBlock: @unchecked Sendable {
         latest = f
         guard !asking else { return }
         if surface.drawableSize != s { surface.drawableSize = s }
-        #if os(macOS)
-        // Pendant le fondu devant la vidéo, une surface synchronisée à l'écran retarde celle du dessous (mesuré : 18 à 25 ms au
-        // lieu de 9 à 10). L'horloge de l'écran donne déjà la cadence, et le compositeur réunit les deux : rien ne se déchire.
-        let alone = f.cover >= 1 && now != .handing
-        if surface.displaySyncEnabled != alone { surface.displaySyncEnabled = alone }
-        #endif
         asking = true
         surfaces.async { [weak self] in
             let d = surface.nextDrawable()
