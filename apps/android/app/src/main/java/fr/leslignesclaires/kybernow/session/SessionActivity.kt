@@ -741,7 +741,9 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 if (!tv) launch { grip.follow(ui) }
                 if (ui.micShown) launch { state.mic.collect { onMic(it) } }
                 launch { state.mic.collect { app.sounds.microphone(state, it.lit) } }
-                launch { state.recording.collect { if (it?.active == true && clapping) { clapping = false; app.sounds.play(UiSound.CLAP) } } }
+                // Avant que la sortie ne s'ouvre, ce qui est demandé.
+                if (tv) launch { state.audioOutput.collect { app.sounds.wide(state, (it?.first ?: audioChannels()) > 2) } }
+                launch { state.recording.collect { if (it?.active == true && clapping > android.os.SystemClock.uptimeMillis()) { clapping = 0; app.sounds.play(UiSound.CLAP) } } }
                 launch {
                     state.ended.collect { e ->
                         if (e == null) return@collect
@@ -996,7 +998,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     override fun onDestroy() {
         super.onDestroy()
-        if (::state.isInitialized) app.sounds.microphone(state, false)
+        if (::state.isInitialized) { app.sounds.microphone(state, false); app.sounds.wide(state, false) }
         KyberNowApp.instance.sessions.update { it - 1 }
         wifi.release()
         // `onCreate` s'arrête avant de construire quoi que ce soit quand la remise d'un invité est perdue (processus ou
@@ -1867,8 +1869,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     /** Un appel à Admin pour l'enregistrement est en cours (un second toucher n'en lance pas un autre). */
     private var recordingBusy = false
-    /** L'enregistrement demandé d'ici va commencer : Clap à ce moment-là, une fois. */
-    private var clapping = false
+    /** Jusqu'à quand l'enregistrement demandé d'ici peut encore commencer (Clap, une fois) : passé ce délai, un autre l'a lancé. */
+    private var clapping = 0L
 
     /**
      * « Enregistrer » ou « Arrêter l'enregistrement » (docs/link-ui.md, « Enregistrement de la session ») : Admin lance ou
@@ -1883,11 +1885,11 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             return
         }
         recordingBusy = true
-        clapping = !r.active
+        clapping = if (r.active) 0 else android.os.SystemClock.uptimeMillis() + 10_000
         lifecycleScope.launch {
             when (val reply = console().use { it.recording(app.device.id, !r.active) }) {
                 is Reply.Ok -> reply.value?.let { state.recording.value = it }
-                is Reply.Failed -> { clapping = false; state.show(Capsule.RecordingNotice(reply.message.ifBlank { getString(R.string.add_unreachable) }), 6000) }
+                is Reply.Failed -> { clapping = 0; state.show(Capsule.RecordingNotice(reply.message.ifBlank { getString(R.string.add_unreachable) }), 6000) }
             }
             recordingBusy = false
         }

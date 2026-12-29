@@ -23,6 +23,14 @@ class SoundRulesTest {
         assertEquals(null, hear(UiSound.CLAP, 0, session = true, mic = true).volume)
     }
 
+    @Test fun a_la_tele_un_son_a_plusieurs_voies_garde_la_sortie() {
+        for (s in listOf(UiSound.KNOCK, UiSound.CLAP)) {
+            assertEquals(null, SoundRules().hear(s, true, true, false, 0, wide = true).volume)
+            assertEquals(SoundRules.QUIET, SoundRules().hear(s, true, true, false, 0, wide = false).volume)
+        }
+        assertEquals("hors de l'image", 1f, SoundRules().hear(UiSound.PASS, true, false, false, 0, wide = true).volume)
+    }
+
     @Test fun coupes_la_vibration_reste() = assertEquals(SoundRules.Heard(null, true), hear(UiSound.KEY, 0, on = false))
 
     @Test fun une_demande_frappe_une_fois_et_pas_deux_en_trois_secondes() {

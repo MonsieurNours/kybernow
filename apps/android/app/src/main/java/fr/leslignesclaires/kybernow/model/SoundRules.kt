@@ -21,8 +21,8 @@ class SoundRules {
     /** Le micro s'allume : ce qui sonnait s'arrête. */
     fun hush() { playing = null }
 
-    /** [session] : une image est à l'écran ; [id] : la demande qui frappe, une seule fois chacune. */
-    fun hear(s: UiSound, on: Boolean, session: Boolean, microphone: Boolean, now: Long, id: String? = null): Heard {
+    /** [session] : une image est à l'écran ; [wide] : à la télé, elle joue sur plus de deux voies ; [id] : la demande qui frappe, une seule fois chacune. */
+    fun hear(s: UiSound, on: Boolean, session: Boolean, microphone: Boolean, now: Long, id: String? = null, wide: Boolean = false): Heard {
         // Retenue même en silence : elle ne frappera pas plus tard.
         if (id != null && !knocked.add(id)) return NOTHING
         if (session && s != UiSound.KNOCK && s != UiSound.CLAP) return NOTHING
@@ -33,7 +33,7 @@ class SoundRules {
         if (s == UiSound.NOTCH && playing.let { it != null && it != UiSound.NOTCH } && now < until) return NOTHING
         last[s] = now
         val buzz = s != UiSound.NOTCH
-        if (!on || microphone) return Heard(null, buzz)
+        if (!on || microphone || session && wide) return Heard(null, buzz)
         playing = s
         until = now + s.ms
         return Heard(if (session) QUIET else 1f, buzz)

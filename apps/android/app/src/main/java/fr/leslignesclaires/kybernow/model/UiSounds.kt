@@ -23,7 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
  * Les sons de l'interface (docs/sons.md) : sur une sortie à eux, jamais dans le moteur audio d'une session. Tout se passe sur
  * leur fil : rien ne les attend, et un échec se tait. L'usage « interface » suit la sonnerie coupée d'Android.
  */
-class UiSounds(private val app: Application) {
+class UiSounds(private val app: Application, private val open: () -> SoundPool = ::output) {
     private val prefs = app.getSharedPreferences("sons", Context.MODE_PRIVATE)
     private val _on = MutableStateFlow(prefs.getBoolean("on", true))
     /** « Sons de l'interface » : pour cet appareil seulement, allumés d'office. */
@@ -39,6 +39,7 @@ class UiSounds(private val app: Application) {
     // Lus et écrits sur leur fil seulement.
     private val pictures = HashSet<Any>()
     private val microphones = HashSet<Any>()
+    private val wides = HashSet<Any>()
     @Volatile private var shown = 0
     @Volatile private var moved = 0L
 
@@ -67,11 +68,17 @@ class UiSounds(private val app: Application) {
     /** Le micro d'une session s'allume : un son déjà parti s'arrête aussi. */
     fun microphone(owner: Any, open: Boolean) { worker.post { if (open) { microphones += owner; rules.hush(); stop() } else microphones -= owner } }
 
+    /**
+     * À la télé, le son de la session part en 5.1, 7.1 ou Dolby : pas de second son par-dessus. Certains amplis et téléviseurs
+     * coupent ou renégocient alors la sortie.
+     */
+    fun wide(owner: Any, on: Boolean) { worker.post { if (on) wides += owner else wides -= owner } }
+
     /** [id] : la demande qui frappe, une seule fois chacune. L'app cachée se tait. */
     fun play(s: UiSound, id: String? = null) {
         val visible = shown > 0
         worker.post {
-            val h = rules.hear(s, _on.value && visible, pictures.isNotEmpty(), microphones.isNotEmpty(), SystemClock.uptimeMillis(), id)
+            val h = rules.hear(s, _on.value && visible, pictures.isNotEmpty(), microphones.isNotEmpty(), SystemClock.uptimeMillis(), id, wides.isNotEmpty())
             if (h.volume != null) start(s, h.volume)
             if (h.buzz && visible) buzz(s)
         }
@@ -89,8 +96,7 @@ class UiSounds(private val app: Application) {
 
     private fun load() {
         runCatching {
-            val p = SoundPool.Builder().setMaxStreams(2)
-                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build()
+            val p = open()
             for (s in UiSound.entries) runCatching { app.assets.openFd("sons/${s.file}.flac").use { loaded[s] = p.load(it, 1) } }
             pool = p
         }
@@ -99,7 +105,7 @@ class UiSounds(private val app: Application) {
     private fun start(s: UiSound, volume: Float) {
         val id = loaded[s] ?: return
         stop()
-        stream = pool?.play(id, volume, volume, 1, 0, 1f) ?: 0
+        stream = runCatching { pool?.play(id, volume, volume, 1, 0, 1f) }.getOrNull() ?: 0
         level = volume
     }
 
@@ -109,8 +115,8 @@ class UiSounds(private val app: Application) {
         val was = stream
         if (was == 0) return
         stream = 0
-        pool?.setVolume(was, level / 3, level / 3)
-        fade = Runnable { fade = null; pool?.stop(was) }.also { worker.postDelayed(it, 8) }
+        runCatching { pool?.setVolume(was, level / 3, level / 3) }
+        fade = Runnable { fade = null; runCatching { pool?.stop(was) } }.also { worker.postDelayed(it, 8) }
     }
 
     // MARK: - Vibration
@@ -140,3 +146,7 @@ class UiSounds(private val app: Application) {
         return VibrationEffect.startComposition().apply { repeat(times) { addPrimitive(which, 1f, if (it == 0) 0 else 150) } }.compose()
     }
 }
+
+/** La sortie de l'interface, à part de celle des sessions. */
+private fun output(): SoundPool = SoundPool.Builder().setMaxStreams(2)
+    .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build()

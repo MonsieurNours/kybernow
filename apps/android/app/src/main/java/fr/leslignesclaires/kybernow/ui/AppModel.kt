@@ -914,7 +914,8 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 back = check(current).online == true
             }
             if (back) _woken.tryEmit(h.name)
-            kn.sounds.play(if (back) UiSound.LAMP else UiSound.SNAG)
+            // Retiré pendant son réveil : rien n'a échoué.
+            if (back) kn.sounds.play(UiSound.LAMP) else if (hosts.value.any { it.id == id }) kn.sounds.play(UiSound.SNAG)
             _wakeNotes.value = if (back) _wakeNotes.value - id else _wakeNotes.value + (id to WakeNote.Silent(by, outcome.optString("silent")))
             _waking.value = _waking.value - id
             // Le temps d'un réveil, on regarde ailleurs : un avis bref dit que l'ordinateur est là.
