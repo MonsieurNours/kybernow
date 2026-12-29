@@ -1072,10 +1072,12 @@ final class SessionController: NSObject, ObservableObject {
         stageHasPicture = picture != nil
         scene.owner = self
         scene.stage = { [weak self] in self?.videoArea }
-        scene.onHand = { [weak self] in self?.engine?.setCovered(nil) }
+        scene.onHand = { [weak self] in self?.uncover() }
+        scene.fadesInVideo = SurfacePainter.on
         scene.onGone = { [weak self] in
             guard let self, self.phase == .streaming else { return }
             self.inside = true
+            self.engine?.setFade(nil, on: self.streamView)
             self.updateCompositing()
         }
         scene.prepare(BlockScene(id: host.id, tint: host.crystal, dark: stageDark, picture: picture), kind: stageKind)
@@ -1304,6 +1306,7 @@ final class SessionController: NSObject, ObservableObject {
                 guard let self, !Task.isCancelled, self.phase == .streaming else { return }
                 self.inside = true
                 self.scene.isHidden = true
+                self.engine?.setFade(nil, on: self.streamView)
                 self.engine?.setCovered(nil)
             }
         } else {
@@ -1315,6 +1318,12 @@ final class SessionController: NSObject, ObservableObject {
                 if scene.isHidden { scene.isHidden = false }
             }
         }
+    }
+
+    /// La vidéo paraît, avec la dernière image du bloc qui s'y efface.
+    private func uncover() {
+        if let fade = scene.fade { engine?.setFade(fade, on: streamView) }
+        engine?.setCovered(nil)
     }
 
     /// La vue de l'interface, ou l'enveloppe qui la rend transparente quand la vidéo la dessine.
@@ -1351,18 +1360,27 @@ final class SessionController: NSObject, ObservableObject {
         #else
         let picture = engine != nil
         #endif
-        let stuck = chromeSurface.map { stuckSurfaces[ObjectIdentifier($0)] != nil } ?? false
-        let paints = streaming && picture && !stuck
-        chromeVeil?.isClear = paints
+        func stuck(_ s: ScreenSurface?) -> Bool { s.map { stuckSurfaces[ObjectIdentifier($0)] != nil } ?? false }
+        #if DEBUG
+        let here = streaming && picture && !stuck(chromeSurface) && !trialStuck
+        #else
+        let here = streaming && picture && !stuck(chromeSurface)
+        #endif
+        chromeVeil?.isClear = here
         // Le bouton reste sur l'écran principal, où que soit la barre.
-        floatingButton?.isPainted = streaming && picture && mainSurface.map { stuckSurfaces[ObjectIdentifier($0)] == nil } ?? true
+        let home = streaming && picture && !stuck(mainSurface)
+        floatingButton?.isPainted = home
+        for s in surfaces { s.streamView.paintsPointer = streaming && picture && !stuck(s) }
+        painter.here = here
         // Rien d'ouvert : rien à peindre, aucun coût.
-        if !paints { painter.clear() } else if chrome.isHidden == false || floatingButton?.isHidden == false || painter.showing { painter.poke() }
+        if !here, !home { painter.clear() } else if chrome.isHidden == false || floatingButton?.isHidden == false || painter.showing { painter.poke() }
     }
 
     #if DEBUG
     /// Essai hors écran (tests/peinture) : l'interface posée comme dans l'app, une image supposée là.
     private var trialPicture = false
+    /// L'écran de la barre est bloqué, pas celui du bouton.
+    var trialStuck = false { didSet { updateCompositing() } }
     func trialMount(in container: NSView, button on: Bool, push: @escaping ([OverlayPiece], [OverlayPiece]) -> Void) -> ChromeHostingView {
         trialPicture = true
         let chrome = ChromeHostingView(rootView: SessionChrome(session: self))
@@ -3818,6 +3836,7 @@ final class SessionController: NSObject, ObservableObject {
         steps.picture()
         stageLeaving = true
         phase = .streaming
+        KyberLog.app.notice("départ : \(SurfacePainter.says(self.painter != nil), privacy: .public) (\(self.surfaces.map { OverlayLog.place($0.window) }.joined(separator: " ; "), privacy: .public))")
         scene.open { [weak self] in self?.engine?.snapshot(maxWidth: 1600) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.stageLeaving = false }
     }
