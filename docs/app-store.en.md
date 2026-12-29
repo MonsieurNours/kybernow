@@ -71,7 +71,7 @@ The reviewer has no Station: with no way to connect, the submission is rejected 
   ```
 
   The account has only the Session right on the Station, with no end date. It cannot turn on two-factor authentication, add a passkey or receive a “forgot password” link: a reviewer cannot lock the next one out. It can be deleted (Apple tries deletion): running the same command again recreates it, before each submission and after each rejection.
-- **An invitation** ([invitations.en.md](invitations.en.md)) as a fallback, mostly for Apple TV: Admin › Link devices › “Invite a device…”, name “App Review”, 30 days.
+- **An invitation** ([invitations.en.md](invitations.en.md)) as a fallback, mostly for Apple TV: Admin › Access › “Invite a device…”, name “App Review”, 30 days.
 - **A video** on a real iPhone and a real Apple TV: account sign-in, session, PlayStation console (a console cannot be lent to the reviewer).
 
 ### Notes for App Review

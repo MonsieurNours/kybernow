@@ -15,6 +15,7 @@
   import { href } from './nav.svelte'
   import OpenWeb from './OpenWeb.svelte'
   import Path from './Path.svelte'
+  import Screen from './Screen.svelte'
   import { a } from './text'
   import { accept, refuse, requestLine, steady, waiting } from './pairing.svelte'
   import { trusted } from './rights'
@@ -37,9 +38,9 @@
   type Health = { title: string; text: string; ok?: string; action?: string; path?: string }
   const health = $derived.by<Health>(() => {
     if (service && service !== 'running')
-      return { title: a('home.status.problem.label'), text: t(service === 'starting' ? 'cristal.home.starting' : 'cristal.home.stopped'), action: a('nav.help'), path: 'depannage' }
+      return { title: a('home.status.problem.label'), text: service === 'not_installed' ? `${t('overview.server.reinstall')}.` : t(service === 'starting' ? 'cristal.home.starting' : 'cristal.home.stopped'), action: a('nav.help'), path: 'depannage' }
     if (behind) return { title: a('home.status.problem.label'), text: a('home.status.problem.text', { duree: tn('format.minutes', Number(behind)) }), action: a('home.status.problem.action'), path: 'evenements' }
-    if (away && relay?.state === 'unreachable') return { title: a('home.status.watch.label'), text: a('home.status.watch.text'), action: a('home.status.watch.action'), path: 'reseau' }
+    if (away && relay?.state === 'unreachable') return { title: a('home.status.watch.label'), text: a('home.status.watch.text'), action: a('home.status.watch.action'), path: 'reseau/relais' }
     const checked = data.update?.checked_seconds_ago
     return { title: a('home.status.good.label'), text: status?.update_available ? t('cristal.home.goodUpdate') : a('home.status.good.text'), ok: checked == null ? undefined : checked < 60 ? t('cristal.home.checkedNow') : a('home.status.good.checked', { duree: sinceText(checked) }) }
   })
@@ -77,7 +78,7 @@
     <div>
       <h1>{health.title}</h1>
       <p>{health.text}</p>
-      {#if health.ok}<p class="kn-second"><Dot />{health.ok}</p>{:else if health.action}<Button size="small" icon={health.path === 'reseau' ? 'network' : undefined} href={href(health.path!)}>{health.action}</Button>{/if}
+      {#if health.ok}<p class="kn-second"><Dot />{health.ok}</p>{:else if health.action}<Button size="small" icon={health.path === 'reseau/relais' ? 'network' : undefined} href={href(health.path!)}>{health.action}</Button>{/if}
       <div class="a-web">
         <OpenWeb {computer} primary={!requests.length && !live && !lent && !!health.ok} />
         <small>{web ? a('features.web.ouvert') : live ? a('features.web.pris', { n: live.name }) : a('features.web.libre')}</small>
@@ -133,7 +134,7 @@
     </section>
 
     <section>
-      <header><h2>{a('home.away.title')}</h2><Button kind="bare" size="small" href={href('reseau')}>{a('home.away.action')}</Button></header>
+      <header><h2>{a('home.away.title')}</h2><Button kind="bare" size="small" href={href('reseau/relais')}>{a('home.away.action')}</Button></header>
       <Path size="mini" {computer} relay={relay?.server || a('network.relay.label')} device={devices.find((d) => d.kind === 'phone')?.name ?? ''} {away} {joined} />
       <p class="a-ln"><Dot state={joined ? 'on' : 'off'} /><b>{a(away ? 'home.away.on' : 'home.away.off')}</b></p>
       <header class="suite"><h2>{a('home.security.title')}</h2><Button kind="bare" size="small" href={href('securite')}>{a('home.security.action')}</Button></header>
@@ -154,3 +155,4 @@
   </div>
   <p class="a-jour">{a('home.daily.text')} <Button kind="bare" size="small" href="kybernow://open">{a('features.web.link')}</Button></p>
 </div>
+<div class="a-int a-sous"><Screen /></div>
