@@ -17,13 +17,15 @@ struct HomeDialogs: View {
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
-    init(app: AppModel) { (self.app, store, welcome) = (app, app.store, app.welcome) }
+    let found: FoundComputers
+
+    init(app: AppModel, found: FoundComputers) { (self.app, store, welcome, self.found) = (app, app.store, app.welcome, found) }
 
     var body: some View {
         away
         stations
         ready
-        LendDialogs(app: app)
+        LendDialogs(app: app, found: found)
     }
 
     private func title(_ s: String) -> some View { KNText(s, .title(26), wrap: .balance).accessibilityAddTraits(.isHeader).knItem() }

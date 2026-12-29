@@ -463,6 +463,7 @@ apps/macos/tests/modifiers/run.sh  # modificateurs et clics de la vue de session
 apps/macos/tests/demo-network/run.sh  # une démonstration (`-demo YES`) et la vitrine n'ouvrent aucune connexion : chaque appel vers le réseau passe par `RealNetwork` (KyberKit, commun aux apps Apple), et chaque verrou ôté doit être vu ; avec une app Debug en argument, une vraie console en démonstration ne frappe pas à un port de ce Mac, puis l'app est lancée et ses sockets comptés. Seule exception : la Station d'essai de `KN_ESSAI_STATION`
 apps/macos/tests/settings/run.sh  # règles des réglages de l'ordinateur : droits, prêt, mise à jour de loin, changements rapprochés, vidéos reçues
 apps/macos/tests/journey/run.sh  # premiers pas : le vrai parcours face à des ordinateurs simulés (codes, refus, liens, ordinateur déjà là, compte annulé, clics juste après un changement de liste)
+apps/macos/tests/lend/run.sh  # prêt : empreinte et mot de passe de l'ami, réponse de l'hôte, fin du prêt, avis d'inactivité (Stations simulées)
 ```
 
 Le son, le presse-papiers et les entrées sont testés dans le cœur (`cargo test -p kybernow-core`, [apps/core/README.md](../core/README.md)).

@@ -205,6 +205,8 @@ struct KNDialog<Content: View>: View {
     var width: CGFloat = 560
     var from: CGRect?
     var insets = EdgeInsets(top: 34, leading: 36, bottom: 28, trailing: 36)
+    /// Le prêt : l'accueil s'efface dans son propre fond, clair en clair.
+    var fades = false
     let cancel: () -> Void
     @ViewBuilder let content: () -> Content
     @Environment(\.kn) private var kn
@@ -214,7 +216,7 @@ struct KNDialog<Content: View>: View {
     var body: some View {
         ZStack {
             if shown {
-                KN.color(0x05070A, kn.dark ? 0.64 : 0.58)
+                (fades ? kn.background.opacity(0.62) : KN.color(0x05070A, kn.dark ? 0.64 : 0.58))
                     .onTapGesture(perform: cancel)
                     .transition(.opacity.animation(.linear(duration: reduce ? 0.09 : 0.18)))
                     .accessibilityHidden(true)

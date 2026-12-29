@@ -12192,6 +12192,22 @@
           }
         }
       }
+    },
+    "Ce lien ne vient pas de l'ordinateur que vous connaissez chez %@. Si %@ a réinstallé KyberNow Station, retirez cet ordinateur, puis ajoutez-le de nouveau." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This link isn't from the computer you know at %1$@'s. If %2$@ reinstalled KyberNow Station, remove this computer, then add it again."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce lien ne vient pas de l'ordinateur que vous connaissez chez %@. Si %@ a réinstallé KyberNow Station, retirez cet ordinateur, puis ajoutez-le de nouveau."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

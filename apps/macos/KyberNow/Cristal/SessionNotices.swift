@@ -115,6 +115,7 @@ struct SessionDialogs: View {
     @ObservedObject var session: SessionController
 
     private enum Moment: Equatable { case none, dropped, elsewhere }
+    @State private var gate = ListGate()
     private var moment: Moment {
         if session.takenOver != nil { return .elsewhere }
         if case .reconnecting = session.phase { return .dropped }
@@ -129,6 +130,15 @@ struct SessionDialogs: View {
                 }
                 SessionCut()
                 KNSurface(shown: true, space: SessionBoardSpace.name, radius: 10, chamfer: SessionDialog.chamfer) { dialog }.environment(\.knDeckLayer, 2).id(moment)
+            } else if let (from, idle) = session.idleHere {
+                KNSurface(shown: true, space: SessionBoardSpace.name, radius: 10, chamfer: SessionDialog.chamfer) { IdleDialog(from: from, idle: idle, away: from !== session) { a in gate.run(a) } }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { session.idleRect = $0 }
+                    .id(idle.notice.id)
+                    .onAppear {
+                        // L'avis arrive pendant qu'on joue : ses boutons attendent une demi-seconde.
+                        gate.show(["\(idle.notice.id)"])
+                        from.idleDisplayed(idle.notice.id)
+                    }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

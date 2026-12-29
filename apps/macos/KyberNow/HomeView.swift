@@ -112,7 +112,7 @@ private struct HomeStage: View {
         if let c = featuredBorrowed { return .friend(c, app: app) }
         guard let h = featured else { return nil }
         if let v = app.store.lends[h.id], let f = LendFacts.host(v, h, app: app) { return f }
-        return app.lendBack.flatMap { $0.host == h.id ? .back(h, gaveBack: $0.gaveBack, app: app) : nil }
+        return app.lendBack == h.id ? .back(h, app: app) : nil
     }
 
     private var shelf: TitleStore.Shelf? { Available.titles ? featured.flatMap { titles.shelves[$0.id] } : nil }
@@ -405,7 +405,7 @@ private struct HomeStage: View {
         .padding(.bottom, 86 * u).padding(.trailing, 28 * u)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
         ConfirmUpdate(app: app)
-        HomeDialogs(app: app)
+        HomeDialogs(app: app, found: found)
     }
 
     private func notice(_ u: CGFloat) -> some View {

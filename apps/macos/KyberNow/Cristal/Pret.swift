@@ -130,6 +130,7 @@ extension LendFacts {
         switch s {
         case .checking: (f.dot, f.state, f.actions) = (.waiting, LinkText.status(nil), [ask(lend("borrow"))])
         case .offline: (f.dot, f.state, f.text, f.dark) = (.off, lend("offline"), lend("theComputerIsSwitchedOff"), true)
+            f.actions = [HomeAction(id: "retry", title: Ecran.link("home.retry"), icon: .update) { Task { await app.borrowed.refresh(c) } }]
         case let .refused(why): (f.dot, f.state, f.text, f.actions) = (.warning, lend("available"), why, [ask(lend("borrow"))])
         case let .status(st):
             switch st.state {
@@ -191,11 +192,11 @@ extension LendFacts {
                          clock: b.until.map { LendClock(end: $0, total: $0.timeIntervalSince(b.since ?? .now)) }, actions: [take(false, lend("takeBackTheComputer"))])
     }
 
-    /// Repris, ou rendu : l'ordinateur est de nouveau à l'hôte.
-    @MainActor static func back(_ host: Host, gaveBack: String?, app: AppModel) -> LendFacts {
+    /// L'ordinateur est de nouveau à l'hôte. Repris, rendu ou fini tout seul : la Station
+    /// ne le dit pas, on n'affirme donc rien.
+    @MainActor static func back(_ host: Host, app: AppModel) -> LendFacts {
         let windows = (app.store.status[host.id]?.info?.os ?? host.os ?? "").contains("Windows")
-        let words = [gaveBack.map { lend("gaveTheComputerBack", ["a": $0]) }, windows ? lend("yourWindowsSessionStayedOpen") : nil].compactMap { $0 }
-        return LendFacts(state: host.name, title: lend("theComputerIsYoursAgain"), text: words.isEmpty ? nil : words.joined(separator: " "),
+        return LendFacts(state: host.name, title: lend("theComputerIsYoursAgain"), text: windows ? lend("yourWindowsSessionStayedOpen") : nil,
                          actions: [HomeAction(id: "connect", title: lend("connect"), kind: .primary) { app.lendBack = nil; app.connect(host) }])
     }
 }
@@ -227,8 +228,9 @@ struct LendFarewellView: View {
             .clipped().accessibilityHidden(true)
             if let c = facts.clock { TimelineView(.periodic(from: .now, by: 1)) { words(c, $0.date) } } else { words(nil, .now) }
         }
+        // La scène est sombre dans les deux thèmes.
+        .knTheme(.spectre, overPicture: true, alwaysDark: true)
         .environment(\.colorScheme, .dark)
-        .knTheme(.spectre, overPicture: true)
     }
 
     private func words(_ c: LendClock?, _ now: Date) -> some View { Words(facts: facts, clock: c, now: now) }

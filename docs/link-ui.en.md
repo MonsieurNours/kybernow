@@ -1570,9 +1570,13 @@ Done on Mac on 29/12/2026; the other apps follow with their own lot. Texts: `set
 | End | “The computer is yours again” | full frame, over the blurred last picture: taken back, given back, or “The connection dropped.” with “Come back” for 15 minutes |
 
 - **In a session**, the host reads the request or the time slot on a card, top right, with the same two buttons, for two minutes at most; other notices wait. When they accept, or when the friend arrives with a code, the session closes and the home screen says “Lent to {name}”. For the friend, the notice is large for nine seconds, then the countdown stays in the corner. Neither takes the controller or the keyboard.
-- **A connection lost during a loan** never leads back home without a word: “The connection dropped.”, and the app asks the Station whether the loan still holds. If it is over, it says so and removes “Come back”.
-- **“The computer is yours again”** stays for a minute, or until another computer is chosen.
-- **A friend's password** is checked in the “Borrow from {host}” window, before opening a session.
+- **A connection lost during a loan** never leads back home without a word: “The connection dropped.”, and the app asks the Station whether the loan still holds. If it is over, it says so and removes “Come back”. A missed answer ends nothing: it asks again for the quarter of an hour.
+- **“The computer is yours again”** stays for a minute, or until another computer is chosen. The Station doesn't say why the loan ended: home doesn't claim the friend gave it back.
+- **“Accept” waits**: the card and the window of a request take neither click nor Enter for half a second, then the card stays until the Station answers. An answer that didn't go through gives its reason.
+- **“Another device took over”** is only said after asking the Station whether the computer is lent.
+- **A friend's password** is checked in the “Borrow from {host}” window, before opening a session. If it has changed, “Borrow” leads there; the old one is no longer sent.
+- **The Station's fingerprint** is kept before any password: given by the link or by the network announcement, otherwise compared by eye. A link never changes a known fingerprint.
+- **“With a friend account”** first shows the computers found on this network, then the address.
 - **A lending link** adds the computer without asking for the password: it comes with “Borrow”.
 - **Lending takes this right** (`access.lend`, [droits.en.md](droits.en.md)); without it, the reason is written.
 
