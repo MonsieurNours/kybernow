@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -287,7 +288,8 @@ internal fun AdjustingTv(flow: StickFlow) {
                 }
                 CircleSize(flow, zone)
             }
-            Row(Modifier.padding(top = 34.dp), Arrangement.spacedBy(18.dp)) {
+            // Trois boutons sur une ligne : ils mordent un peu sur la marge, comme dans les maquettes.
+            Row(Modifier.padding(top = 34.dp).wrapContentWidth(Alignment.Start, unbounded = true), Arrangement.spacedBy(18.dp)) {
                 val again = @Composable { m: Modifier, look: TvLook -> TvButton(z(if (zone > 0 || flow.worn) "measureAgain" else "measureAnyway"), { flow.measure() }, m, look) }
                 if (flow.worn) { again(Modifier.focusRequester(main), TvLook.Primary); TvButton(z("done"), flow::leave) }
                 else {

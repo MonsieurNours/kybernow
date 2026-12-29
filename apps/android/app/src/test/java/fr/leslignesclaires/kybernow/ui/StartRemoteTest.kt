@@ -210,7 +210,7 @@ class StartRemoteTest {
         val flow = fr.leslignesclaires.kybernow.ui.gamepads.StickFlow(desk)
         var left = 0
         page { GamepadsContent(lea, { null }, { _, _ -> }, { left++ }, sticks = flow) }
-        press(Key.DirectionRight); press(Key.DirectionRight)
+        press(Key.DirectionDown)
         assertEquals("Régler les sticks", at())
         press(Key.DirectionCenter)
         assertEquals("Terminé", at())

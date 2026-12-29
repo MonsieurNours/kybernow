@@ -199,6 +199,8 @@ private fun Pads(pads: List<Gamepad>, pad: Gamepad, form: Form, live: () -> PadL
             KText(g("controllers"), KnStyle.title(64f, tracking = -0.03f), title = true)
             KText(g("eachControllerIsAPlayer"), KnStyle.body(28f), Modifier.padding(top = 16.dp, bottom = 34.dp), p.muted)
             list()
+            // La manette choisie, même si rien ne dérive : mesurer quand même, ou revenir sur un réglage.
+            if (drift == null && pad.slot >= 0) TvButton(t.games("stickFix.adjustTheSticks"), sticks::adjust, Modifier.padding(top = 18.dp).offset(x = (-24).dp), TvLook.Action)
         }
         Column(Modifier.offset(800.dp, 84.dp).size(1030.dp, 920.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (drift != null) DriftTv(sticks, drift, pad.signs)
@@ -207,11 +209,9 @@ private fun Pads(pads: List<Gamepad>, pad: Gamepad, form: Form, live: () -> PadL
                 Box(Modifier.heightIn(min = 82.dp).padding(horizontal = 40.dp)) { status(Modifier) }
             }
             // Les mêmes boutons quand le stick se met à dériver : celui qui a le focus le garde.
-            Row(Modifier.fillMaxWidth().padding(top = if (drift != null) 0.dp else 14.dp), Arrangement.spacedBy(18.dp, if (drift != null) Alignment.Start else Alignment.CenterHorizontally), Alignment.CenterVertically) {
-                val stick = @Composable { key("stick") { if (pad.slot >= 0) TvButton(t.games(if (drift != null) "stickFix.fixThisStick" else "stickFix.adjustTheSticks"), { if (drift != null) sticks.fix(drift) else sticks.adjust() }, look = if (drift != null) TvLook.Primary else TvLook.Outline) } }
-                if (drift != null) stick()
+            Row(Modifier.align(if (drift != null) Alignment.Start else Alignment.CenterHorizontally).padding(top = if (drift != null) 0.dp else 14.dp), Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+                if (drift != null) TvButton(t.games("stickFix.fixThisStick"), { sticks.fix(drift) }, look = TvLook.Primary)
                 key("essai") { TvButton(g("tryEveryButton"), tryIt, look = if (drift != null) TvLook.Outline else TvLook.Primary) }
-                if (drift == null) stick()
                 if (pad.motors > 0) TvButton(g("testRumble"), shake, icon = Icons.vibre, enabled = motor < 0) else KText(stringResource(if (pad.rumbles) R.string.gamepads_no_access else R.string.gamepads_no_rumble), KnStyle.body(26f), color = p.muted)
             }
         }
