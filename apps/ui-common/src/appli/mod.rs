@@ -1248,6 +1248,7 @@ impl Ui {
                 self.type_in(value, win);
                 return;
             }
+            if self.too_soon(name, value) { return }
             if !self.step_act(name, value) {
                 self.orders.push(Order::Step { act: name.into(), value: value.into() });
             }
@@ -1829,6 +1830,13 @@ impl Ui {
         self.block.move_to(bloc::near(bloc::home(self.place, self.size, self.wide()), near, self.low), 340.0);
     }
 
+    /// Le bloc droit, à sa place, même si le bouton principal a le foyer (vitrine).
+    #[cfg(feature = "vitrine")]
+    pub fn straighten(&mut self) {
+        self.block.lean_to(0.0, 0.0, false);
+        self.block.set_place(bloc::home(self.place, self.size, self.wide()));
+    }
+
     // MARK: L'heure
 
     /// Avance jusqu'à `now`. Vrai : quelque chose attend encore son heure.
@@ -2124,6 +2132,7 @@ impl Ui {
     /// Met l'écran à jour, sans dessiner.
     pub fn update(&mut self, win: &mut Window, now: f64) {
         self.tick(now);
+        self.watch_list();
         win.mark_focus = self.pads.is_some() || !self.desk() && (self.mode == Mode::Journey || self.case.is_some() || self.typing.is_some() || self.pads.is_some() || self.salon.is_some() || self.top() == Some(Kind::Keys)) || self.loan_view() == Some(crate::vues::pret::View::Launcher);
         if self.in_session() && self.board.is_some() {
             // Un avis arrivé sans qu'on l'ait demandé ne prend pas le foyer.

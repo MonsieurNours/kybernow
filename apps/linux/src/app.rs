@@ -412,6 +412,28 @@ pub struct Found {
     pub fingerprint: Option<String>,
 }
 
+impl Found {
+    /// Ce qui désigne cet ordinateur dans une liste qui change : son empreinte, sinon son adresse.
+    pub fn key(&self) -> String {
+        self.fingerprint.clone().unwrap_or_else(|| format!("{}:{}", self.address, self.port))
+    }
+}
+
+/// Pourquoi une demande d'ajout s'arrête.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PairEnd {
+    Refused,
+    /// Personne n'a répondu à temps.
+    Expired,
+    TooMany,
+    /// L'ordinateur ne répond pas.
+    Silent,
+    /// Une Station trop ancienne.
+    Old,
+    /// Ce que dit la Station, ou le certificat qui a changé.
+    Said(String),
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum NetKind {
     #[default]
@@ -1921,6 +1943,8 @@ pub struct AddState {
     pub name: String,
     /// La demande n'a pas abouti : refusée, expirée, sans réponse. `message` dit pourquoi.
     pub declined: bool,
+    /// Pas refusée : personne n'a répondu à temps.
+    pub expired: bool,
     /// L'empreinte n'est pas la même que dans Admin.
     pub differs: bool,
     /// Le lien collé.
@@ -3177,6 +3201,7 @@ impl App {
                 only: None,
                 name: String::new(),
                 declined: false,
+                expired: false,
                 differs: false,
                 link: String::new(),
                 address: String::new(),
@@ -3363,6 +3388,31 @@ impl App {
         // Un ordinateur d'un compte annoncé sur le réseau est déjà là : même empreinte d'Admin.
         let of_account = |f: &Found| self.store.account_hosts.iter().filter_map(|a| self.store.host(&a.id)).any(|h| fingerprint::same_opt(h.fingerprint.as_deref(), f.fingerprint.as_deref()));
         self.found.iter().filter(|f| !self.store.hosts.iter().any(|h| h.address == f.address && h.port == f.port) && !of_account(f)).collect()
+    }
+
+    /// La place, maintenant, de l'ordinateur désigné par `key` ([`Found::key`]) ; `None` : il n'est plus là.
+    pub fn found_at(&self, key: &str) -> Option<usize> {
+        self.new_found().iter().position(|f| f.key() == key)
+    }
+
+    /// La demande d'ajout s'arrête : refusée ou expirée, sa page le dit ; sinon la liste revient, avec la raison.
+    pub fn pair_failed(&mut self, end: PairEnd) {
+        if self.add.step != AddStep::Code { return }
+        let text = match end {
+            PairEnd::Refused => tr("Code refusé dans Admin", "Code refused in Admin").to_string(),
+            PairEnd::Expired => tr("La demande a expiré", "The request has expired").into(),
+            PairEnd::TooMany => tr("Trop de demandes en peu de temps. Réessayez dans une minute.", "Too many requests in a short time. Try again in a minute.").into(),
+            PairEnd::Silent => kybernow_ui::textes::tx("link.start.address.nothingAnswersAtThisAddress").into(),
+            PairEnd::Old => tr("Aucune Station n'a reçu le code : est-elle à jour, sur ce réseau ?", "No Station got the code: is it up to date, on this network?").into(),
+            PairEnd::Said(ref s) => s.clone(),
+        };
+        if matches!(end, PairEnd::Refused | PairEnd::Expired) {
+            (self.add.declined, self.add.expired, self.add.message) = (true, end == PairEnd::Expired, Some(text));
+        } else {
+            self.toast(text);
+            self.add.step = AddStep::List;
+            self.add.message = None;
+        }
     }
 
     /// Les rubriques de l'écran des réglages ouvert.
@@ -4885,7 +4935,7 @@ impl App {
                 self.add.step = AddStep::Code;
                 self.add.code = crate::model::pair_code();
                 self.add.started = Instant::now();
-                (self.add.name, self.add.declined, self.add.message) = (address.clone(), false, None);
+                (self.add.name, self.add.declined, self.add.expired, self.add.message) = (address.clone(), false, false, None);
                 self.go(Screen::Add);
                 vec![Action::PairAddress { address, port, fingerprint }]
             }
@@ -5956,6 +6006,7 @@ impl App {
             only: None,
             name: String::new(),
             declined: false,
+            expired: false,
             differs: false,
             link: String::new(),
             address: self.add.address.clone(),
@@ -6299,7 +6350,7 @@ impl App {
     /// d'écran.
     pub fn invitation_added(&mut self, attempt: u32, host: Host) -> Vec<Action> {
         let name = host.name.clone();
-        let id = self.store.put_invited(host);
+        let id = self.store.put_known(host);
         self.toast(invitation_added_notice(&name));
         if self.invitation_current(attempt) {
             self.invitation = InvitationForm { attempt: self.invitation.attempt, ..InvitationForm::default() };
@@ -10134,11 +10185,11 @@ pub(crate) mod tests {
         old.settings.hdr = false;
         store.hosts.push(old);
         let again = Host { id: "n".into(), address: "192.168.1.20".into(), port: 47990, fingerprint: Some("sha256:aa".into()), user: "Deck-ab12".into(), ..host() };
-        assert_eq!(store.put_invited(again), "a");
+        assert_eq!(store.put_known(again), "a");
         assert_eq!(store.hosts.len(), 1);
         assert_eq!((store.hosts[0].address.as_str(), store.hosts[0].user.as_str(), store.hosts[0].settings.hdr), ("192.168.1.20", "Deck-ab12", false));
         let other = Host { id: "o".into(), address: "10.0.0.9".into(), fingerprint: Some("sha256:bb".into()), ..host() };
-        assert_eq!(store.put_invited(other), "o");
+        assert_eq!(store.put_known(other), "o");
         assert_eq!(store.hosts.len(), 2);
     }
 

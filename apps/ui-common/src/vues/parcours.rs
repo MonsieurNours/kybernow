@@ -102,6 +102,8 @@ pub struct Form {
     /// Les ordinateurs du réseau, puis ceux déjà ajoutés.
     pub found: Vec<Computer>,
     pub known: Vec<Computer>,
+    /// La demande n'a pas été refusée : personne n'a répondu à temps.
+    pub expired: bool,
     /// Le code d'appairage, celui du compte, celui de l'accès au relais.
     pub pair_code: String,
     pub account_code: String,
@@ -280,8 +282,10 @@ fn nearby(f: &Form, known: bool) -> Html {
         return waiting(tx("link.start.add.searchingThisNetwork"), "");
     }
     let mut l: Vec<Html> = f.found.iter().enumerate().map(|(i, c)| {
+        // Le bouton vise l'ordinateur lu, pas son rang : la liste change pendant qu'on vise.
+        let rank = i.to_string();
         let os = if c.os.is_empty() { String::new() } else { format!("{} · ", c.os) };
-        row(petit(c.tint, false), &c.name, html!("{}{}{}", voyant("veille"), os, tx("link.start.add.onThisNetwork")), "choisir", &i.to_string(), "fort", false, html!("<em>{}</em>", tx("link.start.add.add")))
+        row(petit(c.tint, false), &c.name, html!("{}{}{}", voyant("veille"), os, tx("link.start.add.onThisNetwork")), "choisir", if c.id.is_empty() { &rank } else { &c.id }, "fort", false, html!("<em>{}</em>", tx("link.start.add.add")))
     }).collect();
     if known {
         l.extend(f.known.iter().map(|c| {
@@ -359,7 +363,8 @@ pub fn page(v: View, f: &Form, place: Place) -> Page {
         }
         View::A3 => {
             p.back = Some("a1");
-            (p.title, p.lead) = (txv("link.start.compareCode.theRequestWasDeclinedOn", &[("n", n)]), tx("link.start.compareCode.ifThatWasAMistake").into());
+            let said = if f.expired { (tr("La demande a expiré", "The request has expired").into(), tr("Personne ne l’a acceptée à temps sur {n}.", "Nobody accepted it in time on {n}.").replace("{n}", n)) } else { (txv("link.start.compareCode.theRequestWasDeclinedOn", &[("n", n)]), tx("link.start.compareCode.ifThatWasAMistake").into()) };
+            (p.title, p.lead) = said;
             p.acts = vec![k.b(tx("link.start.compareCode.askForANewCode"), "va", main_to("a2")), k.b(tx("link.start.wrongComputer.backToTheList"), "va", to("a1"))];
         }
         View::A4 => {
@@ -376,9 +381,11 @@ pub fn page(v: View, f: &Form, place: Place) -> Page {
             p.acts = vec![k.b(tx("link.start.address.continue"), "adrok", Opt { off: f.address.is_empty() || f.searching, ..MAIN })];
         }
         View::A6 => {
+            // Jamais l'empreinte reçue dans la vignette : les deux côtés seraient toujours identiques.
+            let hidden = vec!["••••".to_string(); f.now.len()];
             (p.back, p.scene.beam) = (Some("a1"), 0.35);
             (p.title, p.lead) = (txv("link.start.checkComputer.isThisReally", &[("n", n)]), tx("link.start.checkComputer.lookAtAdminOnThe").into());
-            p.body = Some(html!("<div class=\"q-comp\"><div><small>{}</small>{}</div><div class=\"la\"><small>{}</small><div class=\"q-mini\"><span></span><p><i></i><i></i><i></i></p>{}</div></div></div>", tx("link.start.checkComputer.onThisDevice"), groups(&f.now, ""), tx("link.start.checkComputer.inAdmin"), groups(&f.now, "mi")));
+            p.body = Some(html!("<div class=\"q-comp\"><div><small>{}</small>{}{}</div><div class=\"la\"><small>{}</small><div class=\"q-mini\"><span></span><p><i></i><i></i><i></i></p>{}</div></div></div>", tx("link.start.checkComputer.onThisDevice"), groups(&f.now, ""), when(!tv, || html!("<small class=\"q-vois\">{}</small>", tr("Comparez avec ce qu’affiche Admin", "Compare with what Admin shows"))), tx("link.start.checkComputer.inAdmin"), groups(&hidden, "mi")));
             p.acts = vec![k.b(tx("link.start.checkComputer.theyMatch"), "va", main_to("a8")), k.b(tx("link.start.checkComputer.theyreDifferent"), "va", to("a7"))];
             p.foot = Some((tx("link.start.checkComputer.adminCallsThemTheFingerprint").into(), None));
         }

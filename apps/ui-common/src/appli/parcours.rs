@@ -11,6 +11,16 @@ use kybernow_rules::block::Place;
 pub struct Journey {
     pub view: View,
     pub form: Form,
+    /// Les ordinateurs montrés, et depuis quand.
+    shown: Vec<String>,
+    since: f64,
+}
+
+/// Le temps de voir qu'une page, ou sa liste, vient de changer : un clic parti avant n'y choisit rien.
+const GUARD: f64 = 500.0;
+
+fn ids(f: &Form) -> Vec<String> {
+    f.found.iter().map(|c| c.id.clone()).collect()
 }
 
 impl Ui {
@@ -18,7 +28,8 @@ impl Ui {
     pub fn show_step(&mut self, view: View, form: Form, back: bool) {
         let from = self.journey.is_some().then(|| self.body.clone());
         self.close_all();
-        self.journey = Some(Journey { view, form });
+        let shown = ids(&form);
+        self.journey = Some(Journey { view, form, shown, since: self.now });
         self.mode = Mode::Journey;
         self.ghost = from.filter(|_| !self.reduced).map(|b| (b, self.now));
         self.passing = Some((self.now, back));
@@ -62,6 +73,27 @@ impl Ui {
             self.block.set_behind(1.0, 480.0);
             self.want = Some(self.main().into());
         }
+    }
+
+    /// La liste a changé : ce qui se choisit attend un peu.
+    pub(super) fn watch_list(&mut self) {
+        let now = self.now;
+        if let Some(j) = &mut self.journey {
+            let l = ids(&j.form);
+            if l != j.shown { (j.shown, j.since) = (l, now) }
+        }
+    }
+
+    /// Vrai : ce choix arrive trop tôt pour avoir été voulu. Un retour passe toujours.
+    pub(super) fn too_soon(&self, name: &str, value: &str) -> bool {
+        self.journey.as_ref().is_some_and(|j| {
+            let picks = match j.view {
+                View::A1 | View::V1 | View::B3 => !matches!(name, "retour" | "accueil" | "va"),
+                View::A6 => (name, value) == ("va", "a8"),
+                _ => false,
+            };
+            picks && self.now - j.since < GUARD
+        })
     }
 
     pub(super) fn step_page(&self) -> Option<Page> {
