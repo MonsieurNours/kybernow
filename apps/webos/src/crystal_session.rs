@@ -390,11 +390,6 @@ fn told(ui: &mut Ui, s: &SessionUi, flow: &mut Flow) {
     }
 }
 
-/// Le prêt d'un ordinateur à soi, tel que ses avis le montrent.
-fn hosted(app: &App, h: &Host) -> Loan {
-    Loan { computer: h.name.clone(), os: h.os.clone().unwrap_or_default(), friend: tr("Votre ami", "Your friend").into(), duration: crate::app::LEND_DURATION_DEFAULT, picture: app.images.contains_key(&h.id).then(|| crate::crystal::picture_name(&h.id)), ..Loan::default() }
-}
-
 /// Un prêt se dit par-dessus la session : une demande ou un créneau à l'hôte, la reprise à l'ami.
 fn lending(ui: &mut Ui, app: &App, s: &SessionUi, flow: &mut Flow) {
     let now = now_secs();
@@ -428,7 +423,7 @@ fn lending(ui: &mut Ui, app: &App, s: &SessionUi, flow: &mut Flow) {
     let slot = v.notice.filter(|n| n.0 == LendNoticeKind::SlotStart).map(|n| n.1.saturating_sub(now));
     let ends = ends(ui, slot.unwrap_or(REQUEST));
     let steam = || txv(&format!("settings.lend.steamT.{}", (r.steam == LendSteam::Host) as usize), &[("a", &r.name)]);
-    let l = Loan { request: r.id.clone(), friend: r.name.clone(), from: r.meta(), told: (!r.slot).then(steam), ends, ..hosted(app, h) };
+    let l = Loan { request: r.id.clone(), friend: r.name.clone(), from: r.meta(), told: (!r.slot).then(steam), ends, ..crate::crystal_lend::of_host(app, h) };
     flow.asked = Some(r.clone());
     ui.show_loan(if r.slot { View::NoticeSlot } else { View::NoticeRequest }, l);
 }

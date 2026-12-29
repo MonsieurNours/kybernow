@@ -307,6 +307,11 @@ impl Shared {
         }
     }
 
+    /// Le mode que l'écran de l'ordinateur a pour cette session.
+    pub fn mode(&self) -> Mode {
+        *self.mode.lock().unwrap()
+    }
+
     pub fn current_input(&self) -> Option<Arc<InputPipeline>> {
         self.input.lock().unwrap().clone()
     }
@@ -634,6 +639,11 @@ impl Platform for LinuxPlatform {
         self.0.send(SessionEvent::Idle(notice.map(idle_ui)));
     }
 
+    /// « Comme la fenêtre » (docs/ecran-fenetre.md) : ce que l'app propose, demande ou annonce.
+    fn on_follow(&self, notice: &kybernow_core::session::FollowNotice) {
+        self.0.send(SessionEvent::Follow(follow_shown(notice)));
+    }
+
     fn on_idle_end(&self, end: &kybernow_core::idle::IdleEnd) {
         let v = end.ui_json(kybernow_core::i18n::current());
         self.0.send(SessionEvent::IdleEnd(crate::app::IdleEndUi { text: v["text"].as_str().unwrap_or_default().into(), come_back: v["come_back"].as_str().map(str::to_string) }));
@@ -642,6 +652,20 @@ impl Platform for LinuxPlatform {
     fn on_recording(&self, state: &kybernow_core::recording::RecordingState, notice: Option<&str>, computer: Option<&str>) {
         self.0.send(SessionEvent::Recording { state: recording_ui(state, computer), notice: notice.map(str::to_string) });
     }
+}
+
+/// L'avis de « Comme la fenêtre » du cœur, avec ses textes dans la langue de l'app ; `None` : le retirer.
+fn follow_shown(n: &kybernow_core::session::FollowNotice) -> Option<crate::window_follow::Shown> {
+    use crate::window_follow::{Kind, Shown};
+    use kybernow_core::session::FollowNotice as N;
+    let lang = kybernow_core::i18n::current();
+    let kind = match n {
+        N::Offer { .. } => Kind::Offer,
+        N::Question { .. } => Kind::Question,
+        N::Failed { .. } => Kind::Failed,
+        N::Cleared => return None,
+    };
+    Some(Shown { kind, title: n.title(lang).unwrap_or_default(), text: n.text(lang)?, buttons: n.buttons(lang), at: std::time::Instant::now() })
 }
 
 /// L'avis d'inactivité du cœur, avec ses textes dans la langue de l'app.

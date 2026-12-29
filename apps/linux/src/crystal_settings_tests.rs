@@ -564,6 +564,56 @@ fn hors_de_chez_soi() {
     assert_eq!(v.help.as_deref(), Some(app::station_via_relay_text()));
 }
 
+/// « Comme la fenêtre » se garde par ordinateur ; une autre définition le quitte.
+#[test]
+fn comme_la_fenetre_se_garde_par_ordinateur() {
+    let mut t = on(Layout::Desktop, "image");
+    set(&mut t.app, "a", "taille", &Value::Size(1600, 1000));
+    t.run(100.0);
+    assert!(pick(&mut t, "def", 3).contains(&Action::Save));
+    assert!(st(&t).follow_window && (st(&t).resolution_width, st(&t).resolution) == (0, 0));
+    assert!(t.has("[data-pli=fen]") && t.has("[data-v=\"def|3\"][aria-checked=true]"), "{}", t.text());
+    let h = t.app.store.hosts[0].clone();
+    assert!(t.app.one_size(&h), "un seul écran, comme une définition sur mesure");
+    assert_eq!(t.app.window_mode(&h, (1501, 901)), (1500, 900, t.app.machine.refresh.max(30)));
+    pick(&mut t, "def", 0);
+    assert!(!st(&t).follow_window);
+    pick(&mut t, "def", 3);
+    set(&mut t.app, "a", "taille", &Value::Size(1600, 1000));
+    assert!(!st(&t).follow_window && st(&t).resolution == 1000);
+}
+
+/// Une télé, une console portable et KyberNow Link OS n'ont pas de fenêtre à suivre.
+#[test]
+fn comme_la_fenetre_ne_se_propose_qu_au_bureau() {
+    for (l, os) in [(Layout::Desktop, false), (Layout::Handheld, false), (Layout::Tv, false), (Layout::Tv, true)] {
+        let mut t = page(l);
+        if os { t.app.os = Some(Default::default()) }
+        t.app.store.hosts[0].settings.follow();
+        let h = t.app.store.hosts[0].clone();
+        let desk = l == Layout::Desktop;
+        assert_eq!((t.app.follows_window(&h), t.app.one_size(&h)), (desk, desk), "{l:?} {os}");
+        t.app.open_settings(false, Screen::Home);
+        t.app.settings_page = "image";
+        t.run(900.0);
+        assert_eq!(t.has("[data-v=\"def|3\"]"), desk, "{l:?} {os}");
+    }
+}
+
+/// Une version qui ne connaît pas « Comme la fenêtre » lit « Comme cet écran » et garde le reste.
+#[test]
+fn comme_la_fenetre_ne_derange_pas_une_version_d_avant() {
+    let mut s = HostSettings { fps: 90, codec: "h264".into(), ..HostSettings::default() };
+    s.follow();
+    let mut kept = serde_json::to_value(&s).unwrap();
+    assert_eq!((&kept["resolution"], &kept["resolution_width"]), (&json!(0), &json!(0)));
+    assert_eq!(serde_json::from_value::<HostSettings>(kept.clone()).unwrap(), s);
+    // Elle réécrit le fichier sans le champ : seul ce choix se perd.
+    kept.as_object_mut().unwrap().remove("follow_window");
+    s.follow_window = false;
+    assert_eq!(serde_json::from_value::<HostSettings>(kept).unwrap(), s);
+}
+
 /// Sur un Raspberry Pi, les traits pointillés des dessins ne bougent pas : rien ne se redessine sans cesse.
 #[test]
 fn les_dessins_se_figent_sur_un_appareil_modeste() {

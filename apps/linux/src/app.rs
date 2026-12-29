@@ -24,7 +24,7 @@ use kybernow_rules::limits::{clamp_manual_mbps, manual_mbps, Device, MAX_GUESTS}
 use crate::i18n::{english, tr};
 use crate::journal::{JournalDone, JournalStep};
 use crate::model::{Host, Profile, Store};
-pub use kybernow_ui::lend::{LendAvail, LendState, LendSlotUi, LendLive, BorrowSource, BorrowUi, waiting_for, ask_host, time_left_label, LendSteam, lend_duration_label, LendHostState, LendNoticeKind, LendRequestUi, LendHostView, LendOp, InviteUi, invitation_added_notice, BorrowSessionUi, LendCodeUi};
+pub use kybernow_ui::lend::{LendAvail, LendState, LendSlotUi, LendLive, BorrowSource, BorrowUi, waiting_for, ask_host, time_left_label, LendSteam, lend_duration_label, LendHostState, LendNoticeKind, LendRequestUi, LendHostView, LendOp, InviteUi, invitation_added_notice, BorrowSessionUi, LendCodeUi, LEND_DURATIONS, LEND_DURATION_DEFAULT};
 pub use kybernow_ui::share::{relay_wait, RELAY_LINK_WAIT, ShareRelay, ShareRole, ShareAvail, ShareGuest, app_label, duration_label, guests_label, guest_title, ShareMove, watch_stop_word, watch_title, ShareQuality, requests_label, watch_word, watch_screen_word};
 
 /// Un rectangle, en points de l'interface (ceux des maquettes).
@@ -333,9 +333,16 @@ pub struct StationLive {
     pub requires_setup: bool,
     pub installing: bool,
     pub restarting: bool,
+    /// Le compte de cet appareil ne la redémarre pas (`Info::can_restart`).
+    pub no_restart: bool,
 }
 
 impl StationLive {
+    /// « Redémarrer la Station » a un sens d'ici : elle connaît la commande, et cet appareil en a le droit.
+    pub fn can_restart(&self) -> bool {
+        self.supported && !self.no_restart
+    }
+
     /// Une mise à jour à lancer depuis cet appareil : sa version.
     pub fn installable_version(&self) -> Option<&str> {
         (self.supported && self.available && self.installable && !self.requires_setup).then(|| self.update_version.as_deref().unwrap_or(""))
@@ -1060,7 +1067,6 @@ pub enum ShareOp {
 
 // MARK: - Prêt de l'ordinateur (docs/pret.md ; textes : docs/link-ui.md, « Prêt de l'ordinateur »)
 
-
 fn nothing_answers() -> String {
     kybernow_ui::textes::tx("link.start.address.nothingAnswersAtThisAddress").into()
 }
@@ -1071,10 +1077,6 @@ pub fn remove_borrowed_question(host: &str) -> String {
     if crate::i18n::english() { format!("Remove {host}'s computer from this device?") } else { format!("Retirer l'ordinateur {} de cet appareil ?", crate::i18n::de(host)) }
 }
 
-/// Les durées d'un code de prêt, dans l'ordre du choix : 1 h, 2 h (proposée), 4 h, « Jusqu'à ce que je reprenne ».
-pub const LEND_DURATIONS: [Option<u64>; 4] = [Some(3600), Some(7200), Some(14400), None];
-/// La durée proposée : 2 heures.
-pub const LEND_DURATION_DEFAULT: usize = 1;
 
 
 
@@ -1589,6 +1591,11 @@ pub struct SessionUi {
     pub asks: Vec<Ask>,
     /// Session inactive (docs/sessions-inactives.md) : l'avis en cours, et pourquoi la session s'est fermée.
     pub idle: Option<IdleUi>,
+    /// « Comme la fenêtre » (docs/ecran-fenetre.md) : cette session peut suivre sa fenêtre (la première, au bureau, sur un
+    /// ordinateur à soi) ; elle la suit ; ce que le cœur propose, demande ou annonce.
+    pub can_follow: bool,
+    pub follows: bool,
+    pub follow: Option<crate::window_follow::Shown>,
     pub idle_end: Option<IdleEndUi>,
     /// On l'a quittée ici : sa fin est voulue.
     pub quit: bool,
@@ -1789,6 +1796,9 @@ impl SessionUi {
             held: false,
             asks: Vec::new(),
             idle: None,
+            can_follow: false,
+            follows: false,
+            follow: None,
             idle_end: None,
             quit: false,
             elsewhere: false,
@@ -1962,6 +1972,8 @@ pub struct AddState {
     pub asked: Vec<(String, String)>,
     /// L'adresse du seul ordinateur à qui montrer le code : celui que l'on a choisi. `None` : à personne.
     pub only: Option<String>,
+    /// Ajouté par son adresse : l'adresse, le port et l'empreinte vérifiés, pour lui demander un nouveau code.
+    pub verified: Option<(String, u16, String)>,
     /// Le nom de l'ordinateur choisi.
     pub name: String,
     /// La demande n'a pas abouti : refusée, expirée, sans réponse. `message` dit pourquoi.
@@ -2790,6 +2802,8 @@ pub enum Action {
     /// Session inactive : « Rester », ou un geste que l'ordinateur ne voit pas (`Session::stay`) ; l'avis `1` est affiché
     /// (`Session::idle_warned`) ; une notification du système.
     Stay(SessionId),
+    /// « Adapter l'écran », « Adapter » (vrai) ou « Garder » (`Session::follow_answer`).
+    FitWindow(SessionId, bool),
     IdleWarned(SessionId, u64),
     Notify { session: SessionId, idle: u64, title: String, text: String },
     /// « Écrans affichés » changé en session : le cœur refait le plan des écrans.
@@ -3046,6 +3060,17 @@ impl App {
         self.layout == Layout::Desktop && !self.is_os()
     }
 
+    /// « Comme la fenêtre » est choisi pour cet ordinateur, et cette interface a une fenêtre à suivre : au bureau, comme
+    /// les plusieurs écrans. Ailleurs, l'image garde la taille de l'écran.
+    pub fn follows_window(&self, h: &Host) -> bool {
+        h.settings.follow_window && self.multi_screens()
+    }
+
+    /// La définition choisie est celle d'un seul écran : une taille donnée, ou celle de la fenêtre.
+    pub fn one_size(&self, h: &Host) -> bool {
+        h.settings.resolution != 0 || self.follows_window(h)
+    }
+
     /// L'app tient plusieurs ordinateurs à la fois, une fenêtre chacun : interface de bureau,
     /// hors KyberNow Link OS (le Steam Deck, le salon et l'OS gardent une session), la même
     /// garde que `multi_screens` (docs/plusieurs-ordinateurs.md).
@@ -3229,6 +3254,7 @@ impl App {
                 code: String::new(),
                 asked: Vec::new(),
                 only: None,
+                verified: None,
                 name: String::new(),
                 declined: false,
                 expired: false,
@@ -3757,8 +3783,7 @@ impl App {
         let Some(h) = self.store.host_mut(id) else { return };
         let Some(a) = h.settings.auto_view() else { return };
         if a.height > 0 {
-            h.settings.resolution_width = 0;
-            h.settings.resolution = if a.height >= display.1 { 0 } else { [2160u32, 1440, 1080, 800, 720].into_iter().find(|r| *r <= a.height).unwrap_or(720) };
+            h.settings.set_size(0, if a.height >= display.1 { 0 } else { [2160u32, 1440, 1080, 800, 720].into_iter().find(|r| *r <= a.height).unwrap_or(720) });
         }
         if a.refresh > 0 {
             h.settings.fps = if a.refresh >= refresh { 0 } else { [144u32, 120, 90, 60, 30].into_iter().find(|f| *f <= a.refresh).unwrap_or(30) };
@@ -4977,6 +5002,7 @@ impl App {
                 self.add.code = crate::model::pair_code();
                 self.add.started = Instant::now();
                 (self.add.name, self.add.declined, self.add.expired, self.add.message) = (address.clone(), false, false, None);
+                (self.add.only, self.add.verified) = (None, Some((address.clone(), port, fingerprint.clone())));
                 self.go(Screen::Add);
                 vec![Action::PairAddress { address, port, fingerprint }]
             }
@@ -6048,6 +6074,7 @@ impl App {
             code: crate::model::pair_code(),
             asked: Vec::new(),
             only: None,
+            verified: None,
             name: String::new(),
             declined: false,
             expired: false,
@@ -6759,6 +6786,8 @@ impl App {
             Ok(mut v) => {
                 v.keep_relay_since(s.lend.as_ref());
                 let before = s.lend.replace(v);
+                // La première réponse porte la durée réglée sur l'ordinateur ; ensuite, celle que l'on a choisie reste.
+                if before.is_none() { s.lend_duration = s.lend.as_ref().map_or(LEND_DURATION_DEFAULT, LendHostView::duration) }
                 s.lend_error = None;
                 // Un code créé : le focus va à « Annuler le code » (à la manette, dans le panneau ouvert).
                 let created = before.as_ref().is_none_or(|b| b.code.is_none()) && s.lend.as_ref().is_some_and(|v| v.code.is_some());
@@ -6782,6 +6811,7 @@ impl App {
             v.keep_relay_since(s.lend.as_ref());
         }
         let before = std::mem::replace(&mut s.lend, view);
+        if before.is_none() && let Some(v) = &s.lend { s.lend_duration = v.duration() }
         self.notice_lend(id, before.as_ref());
     }
 
@@ -7278,7 +7308,7 @@ impl App {
     /// Mac : elle se suffit, l'écran virtuel a sa propre ligne).
     fn displays_row(&self, h: &Host) -> Row {
         let plan = &self.screens_plan;
-        let hint = if h.settings.resolution != 0 {
+        let hint = if self.one_size(h) {
             tr("Avec une définition sur mesure, la session prend un seul écran.", "With a custom resolution, the session takes a single display.")
         } else if plan.enabled {
             tr(
@@ -7572,7 +7602,7 @@ impl App {
             Setting::Title(i) => return self.open_title(i as usize),
             Setting::StationRestart => {
                 self.station_origin = crate::station_offer::Origin::Settings;
-                return if self.station_ready(&id) { self.start_station(id, StationKind::Restart, false) } else { Vec::new() };
+                return if self.station_ready(&id) && self.station(&id).is_some_and(StationLive::can_restart) { self.start_station(id, StationKind::Restart, false) } else { Vec::new() };
             }
             Setting::StationUpdate => {
                 let installable = self.station(&id).and_then(|s| s.installable_version()).is_some();
@@ -7603,7 +7633,7 @@ impl App {
         let st = &mut h.settings;
         let pick = |opts: &[&str], i: usize| opts[i.min(opts.len() - 1)].to_string();
         match s {
-            Setting::Resolution => (st.resolution, st.resolution_width) = ([0u32, 2160, 1440, 1080, 800, 720][i.min(5)], 0),
+            Setting::Resolution => st.set_size(0, [0u32, 2160, 1440, 1080, 800, 720][i.min(5)]),
             // Inactif (définition sur mesure, sans écran virtuel) : rien à changer.
             // Ne rend pas le profil « Personnalisé » : `custom()` ne le regarde pas.
             Setting::Displays if enabled => st.displays = pick(&["auto", "this", "all"], i),
@@ -7671,6 +7701,12 @@ impl App {
     /// cet écran », ou la hauteur choisie, à la largeur de cet écran).
     pub fn session_mode(&self, h: &Host) -> (u32, u32, u32) {
         self.mode_for(h, self.machine.display, self.machine.refresh)
+    }
+
+    /// « Comme la fenêtre » : le mode pour une image de cette taille, en pixels, à la fréquence de l'écran.
+    pub fn window_mode(&self, h: &Host, image: (u32, u32)) -> (u32, u32, u32) {
+        let even = (image.0.max(640) / 2 * 2, image.1.max(480) / 2 * 2);
+        (even.0, even.1, self.mode_for(h, even, self.machine.refresh).2)
     }
 
     /// Le mode pour une surface de `display` pixels rafraîchie à `refresh` Hz : l'écran de

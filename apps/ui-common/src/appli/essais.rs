@@ -693,3 +693,71 @@ fn des_titres_a_regarder_seulement() {
         }
     }
 }
+
+/// « Ajouter » avec plus d'ordinateurs que l'écran n'en montre : la liste défile, à la molette, au doigt et au foyer ;
+/// le titre et le pied restent.
+#[test]
+fn la_liste_d_ajout_defile() {
+    use crate::vues::parcours::{Form, View};
+    for place in [Place::Desk, Place::Deck, Place::Tv] {
+        let mut t = Try::new(place);
+        // Une console portable a l'image d'une télé, moins haute.
+        if place == Place::Deck {
+            t.win = Window::new(SHEET, crate::cristal::Screen { w: 1280.0, h: 800.0, k: 1280.0 / 1728.0, reduced: false });
+            t.ui.resize((1728.0, 1080.0), 1280.0 / 1728.0);
+        }
+        let near = |i: usize| crate::vues::accueil::Computer { id: format!("v{i}"), name: format!("Voisin {i}"), ..Default::default() };
+        let form = |n: usize| Form { found: (0..n).map(near).collect(), consoles: true, friends: true, ..Form::default() };
+        t.ui.show_step(View::A1, form(9), false);
+        t.wait(1200.0);
+        t.ui.frame(&mut t.win, t.now);
+        let screen = t.win.screen();
+        let zone = t.win.find(".q-corps");
+        let r = t.win.rect(zone).unwrap();
+        let inside = |t: &Try, q: &str| { let b = t.win.rect(t.win.find(q)).unwrap(); b[1] >= r[1] - 1.0 && b[1] + b[3] <= r[1] + r[3] + 1.0 };
+        assert!(r[1] > 0.0 && r[1] + r[3] <= screen.h / screen.k, "{place:?} : la liste tient dans l'écran, {r:?}");
+        assert!(t.win.rect(t.win.find("h1")).unwrap()[1] > 0.0, "{place:?} : le titre reste");
+        assert!(inside(&t, "[data-v=v0]") && !inside(&t, "[data-v=v8]"), "{place:?}");
+        let (x, y) = ((r[0] + r[2] / 2.0) * screen.k, (r[1] + r[3] / 2.0) * screen.k);
+        // La molette, jusqu'en bas, et retour.
+        t.send(Event::Wheel { x, y, dx: 0.0, dy: 5000.0 });
+        t.wait(600.0);
+        t.ui.frame(&mut t.win, t.now);
+        assert!(!inside(&t, "[data-v=v0]") && inside(&t, "[data-a=adresse]"), "{place:?} : tout se voit en bas");
+        t.send(Event::Wheel { x, y, dx: 0.0, dy: -5000.0 });
+        t.wait(600.0);
+        // Le doigt : la liste suit, et rien n'est choisi.
+        t.orders();
+        for (k, dy) in [(Touch::Down, 0.0), (Touch::Move, -40.0), (Touch::Move, -160.0), (Touch::Up, -160.0)] { t.send(Event::Finger(k, x, y + dy)) }
+        t.wait(900.0);
+        t.ui.frame(&mut t.win, t.now);
+        assert!(!inside(&t, "[data-v=v0]") && t.orders().is_empty(), "{place:?} : au doigt");
+        t.send(Event::Wheel { x, y, dx: 0.0, dy: -5000.0 });
+        t.wait(600.0);
+        // Le foyer, à la manette : chaque ordinateur qu'il prend est entier à l'écran.
+        t.win.set_focus(t.win.find("[data-v=v0]"), true);
+        if place != Place::Desk {
+            for i in 1..9 {
+                t.key(Key::Down);
+                t.wait(500.0);
+                t.ui.frame(&mut t.win, t.now);
+                let q = format!("[data-v=v{i}]");
+                assert!(t.win.focused() == t.win.find(&q) && inside(&t, &q), "{place:?} : le foyer sur {q}");
+            }
+        } else {
+            for _ in 0..8 { t.key(Key::Tab) }
+            t.wait(500.0);
+            t.ui.frame(&mut t.win, t.now);
+            assert!(t.win.focused() == t.win.find("[data-v=v8]") && inside(&t, "[data-v=v8]"), "le clavier");
+        }
+        // Peu d'ordinateurs : rien ne défile.
+        t.ui.show_step(View::A2, form(0), false);
+        t.wait(900.0);
+        t.ui.show_step(View::A1, form(1), true);
+        t.wait(1200.0);
+        t.ui.frame(&mut t.win, t.now);
+        t.send(Event::Wheel { x, y, dx: 0.0, dy: 5000.0 });
+        t.wait(400.0);
+        assert_eq!(t.win.scrolled(t.win.find(".q-corps")), (0.0, 0.0), "{place:?}");
+    }
+}

@@ -93,11 +93,13 @@ struct Eye {
     machine: Machine,
     hdr: Option<HdrUi>,
     mode: (u32, u32, u32),
+    /// Ici, une fenêtre se suit.
+    window: bool,
 }
 
 impl Eye {
     fn of(app: &App, h: &Host) -> Eye {
-        Eye { host: h.clone(), machine: app.machine.clone(), hdr: app.hdr_ui(h), mode: app.session_mode(h) }
+        Eye { host: h.clone(), machine: app.machine.clone(), hdr: app.hdr_ui(h), mode: app.session_mode(h), window: app.multi_screens() }
     }
     /// Le format que la session prendrait (`App::codec_for`).
     fn codec(&self, st: &HostSettings) -> Codec {
@@ -118,7 +120,7 @@ impl Eye {
         let auto = self.auto_mbps(st, codec, sharp);
         let mbps = if st.mbps > 0 { st.mbps } else { auto };
         let (width, height, fps) = self.mode;
-        Image { codec, mbps, auto_mbps: auto, colours: if lit { 2 } else { sharp as usize }, transport: (st.reliable || st.profile == Profile::Bureau) as usize, width, height, fps, window: false }
+        Image { codec, mbps, auto_mbps: auto, colours: if lit { 2 } else { sharp as usize }, transport: (st.reliable || st.profile == Profile::Bureau) as usize, width, height, fps, window: self.window && st.follow_window }
     }
     fn auto_mbps(&self, st: &HostSettings, codec: Codec, sharp: bool) -> u32 {
         let tested = (st.profile == Profile::Auto).then(|| st.auto.as_ref()?.get("mbps")?.as_u64()).flatten();
@@ -259,7 +261,7 @@ fn image_rows(app: &App, h: &Host, l: &Lines, p: &Picture, console: bool) -> Vec
     // Sur une console, une hauteur dans la liste ; au bureau, une définition se tape.
     let size = if console { l.plain(Setting::Resolution, "def").map(|r| Row { help: l.get(Setting::Resolution).map(|r| r.hint.clone()), ..r }) } else {
         let (_, dh) = m.display;
-        let on = match st.resolution { 0 => 0, 2160 if dh > 2160 && st.resolution_width == 0 => 1, _ => 2 };
+        let on = match st.resolution { _ if app.follows_window(h) => 3, 0 => 0, 2160 if dh > 2160 && st.resolution_width == 0 => 1, _ => 2 };
         let r = Row::choice("def", on);
         Some(if dh <= 2160 { r.refuse(1, tr("Cet écran ne dépasse pas la 4K.", "This screen doesn't go beyond 4K.")) } else { r })
     };
@@ -611,6 +613,11 @@ pub fn set(app: &mut App, id: &str, key: &str, v: &Value) -> Vec<Action> {
         "def" if console => app.choose(Setting::Resolution, i),
         "def" => match i {
             0 | 1 => app.choose(Setting::Resolution, i),
+            3 => {
+                let Some(h) = app.store.host_mut(id) else { return Vec::new() };
+                h.settings.follow();
+                save()
+            }
             _ => { let Some((w, h)) = app.store.host(id).map(|h| app.session_mode(h)).map(|m| (m.0, m.1)) else { return Vec::new() }; size(app, id, w, h) }
         },
         "taille" => if let Value::Size(w, h) = v { size(app, id, *w, *h) } else { Vec::new() },
@@ -642,7 +649,7 @@ fn size(app: &mut App, id: &str, w: u32, h: u32) -> Vec<Action> {
     let Some(x) = app.store.host_mut(id) else { return Vec::new() };
     // Au-delà de ce que la sortie affiche, la même forme en plus petit.
     let (w, h) = if h > most { ((w as u64 * most as u64 / h as u64) as u32 & !1, most) } else { (w, h) };
-    (x.settings.resolution_width, x.settings.resolution) = (w, h);
+    x.settings.set_size(w, h);
     vec![Action::Save]
 }
 

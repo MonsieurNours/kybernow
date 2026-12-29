@@ -41,6 +41,7 @@ mod tray;
 mod ui;
 mod video_rules;
 mod welcome;
+mod window_follow;
 
 use kybernow_ui::computer;
 

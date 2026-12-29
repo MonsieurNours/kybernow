@@ -910,6 +910,7 @@ pub fn lend_view(v: &lend::LendView) -> LendHostView {
     let steam = |s: lend::LendSteam| if s == lend::LendSteam::Host { LendSteam::Host } else { LendSteam::Friend };
     LendHostView {
         enabled: v.enabled,
+        proposed: Some(v.proposed_duration.0),
         state: match v.state {
             lend::LendHostState::Free => LendHostState::Free,
             lend::LendHostState::Preparing => LendHostState::Preparing,

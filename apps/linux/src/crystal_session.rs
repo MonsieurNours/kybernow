@@ -5,17 +5,18 @@
 use std::time::{Duration, Instant};
 
 use kybernow_rules::limits::{Device, manual_mbps};
-use kybernow_ui::appli::session::{Command, PM, PT};
+use kybernow_ui::appli::session::{Board, Command, PM, PT};
 use kybernow_ui::appli::{LoanAsk, Order, Ui};
 use kybernow_ui::lend::LendRequestUi;
 use kybernow_ui::textes::tx;
 use kybernow_ui::vues::manette::Pad as Kind;
 use kybernow_ui::vues::pret::{Loan, View};
-use kybernow_ui::vues::session::{Codec, Computer, Console, Controls, Guest, Image, Link, Modal, Other, Pad, Qr, Reply, Restart, Right, Role, SIZES, Said, Session, Share, Sound, Stats, Still, Toast, Tone};
+use kybernow_ui::vues::session::{Codec, Computer, Console, Controls, Guest, Image, Link, Modal, Other, Pad, Pan, Qr, Reply, Restart, Right, Role, SIZES, Said, Session, Share, Sound, Stats, Still, Toast, Tone};
 
 use crate::app::{Action, App, Ask, CameraState, HdrUi, IMMERSIVE, IdleUi, LEND_DURATIONS, LendAvail, LendNoticeKind, LendOp, LendSteam, MENU, Online, Phase, Screen, Section, SessionId, SessionUi, ShareAvail, ShareOp, ShareQuality, ShareRole, Target};
 use crate::i18n::{decimal, tr};
 use crate::model::{Host, Profile, now_secs};
+use crate::window_follow::Kind as Fit;
 
 const MOUSE: [&str; 3] = ["auto", "desktop", "game"];
 const AUDIO: [&str; 5] = ["auto", "stereo", "5.1", "7.1", "computer"];
@@ -60,6 +61,8 @@ pub struct Flow {
     /// La réponse en route, et ce qu'Admin a dit de celle qui n'est pas partie.
     sent: Option<String>,
     unsent: Option<(String, String)>,
+    /// L'avis de « Comme la fenêtre » déjà montré ici.
+    fit: Option<Instant>,
     /// L'ordinateur à rejoindre de nouveau, dès que la session d'avant a fini.
     again: Option<String>,
 }
@@ -123,7 +126,9 @@ fn image(app: &App, s: &SessionUi, flow: &Flow) -> Image {
         fps: st.fps.round() as u32,
         screen,
         smaller: size.0 < screen.0 && size.1 < screen.1,
-        restarting: if matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. }) { Restart::No } else { Restart::Now },
+        // L'écran qui suit la fenêtre change sans rien annoncer : la dernière image reste telle quelle.
+        restarting: if s.follows || matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. }) { Restart::No } else { Restart::Now },
+        follows: s.can_follow,
         quality: s.guest.as_ref().and_then(|g| QUALITIES.iter().position(|q| *q == g.quality)).unwrap_or(0),
         ..Image::default()
     };
@@ -154,7 +159,8 @@ fn image(app: &App, s: &SessionUi, flow: &Flow) -> Image {
         by_hand: flow.bitrate.map_or(set.mbps, |b| b.0) > 0,
         max_bitrate: manual_mbps(Device::Computer, pyrowave).1,
         adaptive: set.adaptive,
-        definition: match set.resolution { 0 => 0, 2160 if !flow.custom => 1, _ => 2 },
+        definition: match set.resolution { _ if s.follows => 3, 0 => 0, 2160 if !flow.custom => 1, _ => 2 },
+        fit: s.follow.as_ref().filter(|f| f.kind == Fit::Offer).map(|f| (f.buttons.last().cloned().unwrap_or_default(), f.text.clone())),
         custom: SIZES.iter().position(|z| z.1 == set.resolution).unwrap_or(SIZES.len()),
         // Une autre fréquence, choisie dans les réglages : aucune des trois n'est cochée.
         rate: match set.fps { 0 => 0, 60 => 1, 30 => 2, _ => 3 },
@@ -451,6 +457,7 @@ fn told(ui: &mut Ui, app: &App, s: &SessionUi, flow: &mut Flow) {
         b.toast(toast("auto", crate::autotest::other_network(), crate::autotest::other_network_text(), Tone::Plain, vec![reply(crate::autotest::again(), "test")]), BANNER);
     }
     (flow.pyrowave, flow.network) = (s.pw_banner, s.auto_banner);
+    fit(b, s, flow);
     let Some(c) = &s.console else { return };
     // Le clavier de la console est ouvert : ce que l'on tape se lit en bas, jusqu'à ce qu'il se ferme.
     if c.keyboard != flow.typing {
@@ -468,6 +475,30 @@ fn told(ui: &mut Ui, app: &App, s: &SessionUi, flow: &mut Flow) {
         if c.captured_at.is_some() { say(ui, "souris", tx("session.playstation.ctrlAltShiftMTo")) }
     }
     let _ = app;
+}
+
+/// L'écran et la fenêtre : la proposition et l'échec se disent une fois, la question reste jusqu'à la réponse.
+fn fit(b: &mut Board, s: &SessionUi, flow: &mut Flow) {
+    let Some(f) = &s.follow else {
+        if flow.fit.take().is_some() && b.fitting() { b.quiet() }
+        return;
+    };
+    let toast = b.view.toast.as_ref().filter(|t| !t.motion.closing);
+    let ready = if flow.fit == Some(f.at) {
+        // Un autre avis a pris la place de la question : elle revient après lui.
+        f.kind == Fit::Question && b.view.toast.is_none()
+    } else {
+        // Un avis qui attend déjà une réponse la garde ; l'ancienne proposition, elle, laisse la place.
+        b.fitting() || toast.is_none_or(|t| t.replies.is_empty())
+    };
+    if !ready { return }
+    flow.fit = Some(f.at);
+    match f.kind {
+        Fit::Failed => b.toast(Toast { icon: "image", title: String::new(), text: f.text.clone(), combo: None, replies: Vec::new(), tone: Tone::Warning, place: "", motion: Default::default(), swap: None }, 6000.0),
+        // Le panneau Image, ouvert, a déjà la commande.
+        Fit::Offer if b.view.pan == Some(Pan::Image) => {}
+        _ => b.fit(&f.title, &f.text, &f.buttons),
+    }
 }
 
 /// Un prêt se dit par-dessus la session : une demande ou un créneau à l'hôte, la reprise à l'ami.
@@ -680,23 +711,34 @@ fn command(ui: &mut Ui, app: &mut App, id: SessionId, c: Command, flow: &mut Flo
         C::Adaptive(v) => if set!(|h| h.adaptive = v) { relaunch(app, id) } else { Vec::new() },
         C::Definition(_) | C::CustomSize(_) | C::Rate(_) => {
             let screen = app.machine.display.1;
+            let window = app.session_by(id).is_some_and(|s| s.can_follow);
             let done = set!(|h| match c {
-                C::Definition(0 | 3) => (h.resolution, flow.custom) = (0, false),
+                C::Definition(3) if window => { h.follow(); flow.custom = false }
+                C::Definition(0 | 3) => { h.set_size(0, 0); flow.custom = false }
                 // « Au plus 4K » : un écran plus petit garde sa définition.
-                C::Definition(1) => (h.resolution, flow.custom) = (if screen > 2160 { 2160 } else { 0 }, false),
+                C::Definition(1) => { h.set_size(0, if screen > 2160 { 2160 } else { 0 }); flow.custom = false }
                 C::Definition(_) => {
                     flow.custom = true;
-                    if !SIZES.iter().any(|z| z.1 == h.resolution) { h.resolution = 1080 }
+                    if !SIZES.iter().any(|z| z.1 == h.resolution) { h.set_size(0, 1080) }
                 }
-                C::CustomSize(n) => (h.resolution, flow.custom) = (SIZES[n.min(SIZES.len() - 1)].1, true),
+                C::CustomSize(n) => { h.set_size(0, SIZES[n.min(SIZES.len() - 1)].1); flow.custom = true }
                 C::Rate(n) => h.fps = [0, 60, 30][n.min(2)],
                 _ => {}
             });
             if !done { return Vec::new() }
             session!(|s| s.light = false);
+            if !matches!(c, C::Rate(_)) { session!(|s| (s.follows, s.follow) = (window && matches!(c, C::Definition(3)), None)) }
             // Une définition choisie ne prend qu'un écran : le plan se refait avec l'image.
             vec![Action::Displays(id), Action::Light(id, false), Action::Save]
         }
+        // « Garder » vaut pour cette taille ; un avis qui s'efface seul n'est pas une réponse, et ne passe pas par ici.
+        C::MatchWindow(yes) => match app.session_by_mut(id).filter(|s| s.follows) {
+            Some(s) => {
+                s.follow = None;
+                vec![Action::FitWindow(id, yes)]
+            }
+            None => Vec::new(),
+        },
         C::Displays(n) => if set!(|h| h.displays = DISPLAYS[n.min(2)].into()) { vec![Action::Displays(id), Action::Save] } else { Vec::new() },
         C::Quality(n) => app.quality_pick(QUALITIES[n.min(4)]),
         C::Lighten if visitor => app.quality_pick(ShareQuality::P1080_60),
@@ -842,7 +884,7 @@ fn command(ui: &mut Ui, app: &mut App, id: SessionId, c: Command, flow: &mut Flo
             vec![Action::Save, Action::Ps(crate::ps::PsAction::Changed { host_id })]
         }
         // Leur moteur n'est pas encore là : rien ne les propose (`vues::dispo`).
-        C::Upscale(_) | C::Sharpness(_) | C::MatchWindow(_) | C::PadSeen { .. } | C::RemoteMouse(_) | C::AddDisplay(_) | C::CancelDisplay | C::RemoveDisplay | C::DisplayLeft(_) | C::Continue { .. } | C::CancelContinue | C::BringBack | C::Direct(_) => Vec::new(),
+        C::Upscale(_) | C::Sharpness(_) | C::PadSeen { .. } | C::RemoteMouse(_) | C::AddDisplay(_) | C::CancelDisplay | C::RemoveDisplay | C::DisplayLeft(_) | C::Continue { .. } | C::CancelContinue | C::BringBack | C::Direct(_) => Vec::new(),
     }
 }
 
@@ -879,7 +921,7 @@ mod tests {
     use crate::crystal::tests::Test;
     use kybernow_ui::appli::{Event, Key};
     use kybernow_ui::lend::{BorrowSessionUi, BorrowSource, LendCodeUi};
-    use kybernow_ui::vues::session::{Pan, Tab};
+    use kybernow_ui::vues::session::Tab;
 
     /// Une session dont l'image est là, le bloc parti.
     fn playing(layout: Layout) -> (Test, SessionId) {
@@ -1010,6 +1052,146 @@ mod tests {
         let acts = send(&mut t, Command::Lighten);
         assert!(matches!(&acts[..], [Action::Light(_, true)]) && s(&mut t, id).light, "{acts:?}");
         assert!(matches!(&send(&mut t, Command::Whole)[..], [Action::Light(_, false)]) && board(&t).session.image.light == Some(false));
+    }
+
+    /// Une session au bureau, qui suit sa fenêtre.
+    fn following() -> (Test, SessionId) {
+        let (mut t, id) = playing(Layout::Desktop);
+        s(&mut t, id).can_follow = true;
+        t.app.store.hosts[0].settings.follow();
+        s(&mut t, id).follows = true;
+        t.run(32.0);
+        (t, id)
+    }
+    fn told_by_core(t: &mut Test, id: SessionId, kind: Fit) {
+        let buttons: &[&str] = match kind { Fit::Offer => &["Adapter l’écran"], Fit::Question => &["Garder", "Adapter"], Fit::Failed => &[] };
+        let title = if kind == Fit::Question { "Adapter l’écran à cette fenêtre ?" } else { "" };
+        let text = match kind { Fit::Offer => "Quelques secondes.", Fit::Question => "Un jeu est ouvert.", Fit::Failed => "Taille refusée." };
+        s(t, id).follow = Some(crate::window_follow::Shown { kind, title: title.into(), text: text.into(), buttons: buttons.iter().map(|b| b.to_string()).collect(), at: Instant::now() });
+        t.run(64.0);
+    }
+    fn picture_panel(t: &mut Test) {
+        t.c.ui.board.as_mut().unwrap().panel(Pan::Image, true, None);
+        t.run(600.0);
+    }
+    fn click(t: &mut Test, q: &str) -> Vec<Action> {
+        assert!(t.has(q), "{q} : {}", t.text());
+        let mut acts = t.choose(q);
+        acts.retain(|a| !matches!(a, Action::Stay(_)));
+        acts
+    }
+
+    #[test]
+    fn comme_la_fenetre_se_choisit_et_se_quitte_en_session() {
+        let (mut t, id) = playing(Layout::Desktop);
+        s(&mut t, id).can_follow = true;
+        picture_panel(&mut t);
+        let acts = click(&mut t, "[data-v=\"def:3\"]");
+        assert!(acts.iter().any(|a| matches!(a, Action::Displays(_))) && acts.iter().any(|a| matches!(a, Action::Light(_, false))) && acts.contains(&Action::Save), "{acts:?}");
+        assert!(settings(&t).follow_window && settings(&t).resolution == 0 && s(&mut t, id).follows);
+        t.run(64.0);
+        assert_eq!(board(&t).session.image.definition, 3);
+        // Une fréquence choisie ne quitte pas la fenêtre ; une définition, si, et retire ce qui était proposé.
+        send(&mut t, Command::Rate(1));
+        assert!(s(&mut t, id).follows && settings(&t).follow_window);
+        told_by_core(&mut t, id, Fit::Offer);
+        send(&mut t, Command::Definition(2));
+        assert!(!s(&mut t, id).follows && s(&mut t, id).follow.is_none() && !settings(&t).follow_window);
+        assert_eq!((settings(&t).resolution, board(&t).session.image.definition), (1080, 2));
+        send(&mut t, Command::Definition(3));
+        send(&mut t, Command::Definition(0));
+        assert!(!s(&mut t, id).follows && !settings(&t).follow_window && board(&t).session.image.definition == 0);
+    }
+
+    /// Une session de plus, un invité, un ami, une télé, une console portable : le choix ne se montre pas et ne se prend pas.
+    #[test]
+    fn comme_la_fenetre_n_est_que_pour_la_premiere_session_au_bureau() {
+        for layout in [Layout::Desktop, Layout::Handheld, Layout::Tv] {
+            let (mut t, id) = playing(layout);
+            picture_panel(&mut t);
+            assert!(t.has("[data-v=\"def:0\"]") && !t.has("[data-v=\"def:3\"]"), "{layout:?}");
+            send(&mut t, Command::Definition(3));
+            assert!(!s(&mut t, id).follows && !settings(&t).follow_window, "{layout:?}");
+            // Choisi au bureau, le réglage ne fait rien ailleurs.
+            t.app.store.hosts[0].settings.follow();
+            assert_eq!(t.app.follows_window(&t.app.store.hosts[0]), layout == Layout::Desktop);
+        }
+        for friend in [false, true] {
+            let (mut t, id) = playing(Layout::Desktop);
+            if friend { s(&mut t, id).borrow = Some(BorrowSessionUi::new("Sam", "Atelier", None, BorrowSource::Code { attempt: 1 })) } else { s(&mut t, id).guest = Some(guest(ShareRole::Player)) }
+            t.run(64.0);
+            assert!(send(&mut t, Command::Definition(3)).is_empty() && !settings(&t).follow_window);
+        }
+    }
+
+    #[test]
+    fn la_proposition_s_efface_et_reste_dans_le_panneau_image() {
+        let (mut t, id) = following();
+        told_by_core(&mut t, id, Fit::Offer);
+        assert!(board(&t).fitting() && t.text().contains("Quelques secondes."), "{}", t.text());
+        // L'avis s'efface : ce n'est pas une réponse, rien ne part.
+        assert!(t.run(13_000.0).is_empty());
+        assert!(!t.has(".ks-avis") && s(&mut t, id).follow.is_some());
+        picture_panel(&mut t);
+        assert!(t.text().contains("Adapter l’écran"), "{}", t.text());
+        let acts = click(&mut t, "[data-a=adapter][data-v=panneau]");
+        assert!(matches!(&acts[..], [Action::FitWindow(i, true)] if *i == id), "{acts:?}");
+        t.run(64.0);
+        assert!(s(&mut t, id).follow.is_none() && !t.has("[data-a=adapter]"));
+        // La fenêtre reprend sa taille : le cœur retire tout.
+        t.c.ui.board.as_mut().unwrap().close();
+        t.run(600.0);
+        told_by_core(&mut t, id, Fit::Offer);
+        assert!(board(&t).fitting());
+        s(&mut t, id).follow = None;
+        t.run(600.0);
+        assert!(!t.has(".ks-avis"));
+    }
+
+    #[test]
+    fn la_question_attend_une_reponse_et_ignore_ce_qui_la_touche_trop_tot() {
+        for (button, yes) in [("garderTaille", false), ("adapter", true)] {
+            let (mut t, id) = following();
+            told_by_core(&mut t, id, Fit::Question);
+            assert!(t.text().contains("Adapter l’écran à cette fenêtre ?") && t.text().contains("Un jeu est ouvert."), "{}", t.text());
+            let q = format!("[data-a={button}]");
+            assert!(click(&mut t, &q).is_empty() && s(&mut t, id).follow.is_some(), "la souris vient de lâcher la fenêtre");
+            t.run(60_000.0);
+            assert!(board(&t).fitting(), "elle ne s'efface pas seule");
+            // Un autre avis passe : elle revient après lui.
+            s(&mut t, id).notice = Some(("Manette branchée".into(), Instant::now()));
+            t.run(500.0);
+            assert!(!board(&t).fitting() && t.text().contains("Manette branchée"));
+            t.run(6000.0);
+            assert!(board(&t).fitting(), "{}", t.text());
+            let acts = click(&mut t, &q);
+            assert!(matches!(&acts[..], [Action::FitWindow(i, y)] if *i == id && *y == yes), "{acts:?}");
+            t.run(600.0);
+            assert!(!t.has(".ks-avis") && s(&mut t, id).follow.is_none());
+        }
+    }
+
+    #[test]
+    fn l_echec_est_un_avis_simple() {
+        let (mut t, id) = following();
+        told_by_core(&mut t, id, Fit::Failed);
+        assert!(t.has(".ks-avis.averti") && !t.has(".ks-avis button") && t.text().contains("Taille refusée."), "{}", t.text());
+        t.run(7000.0);
+        assert!(!t.has(".ks-avis"), "dit une fois");
+        picture_panel(&mut t);
+        assert!(!t.has("[data-a=adapter]"));
+    }
+
+    /// Pendant le changement, l'image reste : ni écran de connexion, ni voile, ni avis.
+    #[test]
+    fn l_ecran_change_sans_rien_poser_sur_l_image() {
+        let (mut t, id) = following();
+        t.run(9000.0);
+        for phase in [Phase::FirstImages, Phase::Streaming] {
+            s(&mut t, id).phase = phase;
+            t.run(300.0);
+            assert!(t.c.gone() && !t.c.ui.shown() && t.text().trim().is_empty(), "{}", t.text());
+        }
     }
 
     #[test]

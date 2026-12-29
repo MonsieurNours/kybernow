@@ -122,7 +122,7 @@ Au bureau, une page et ses rubriques ; à la télé, une liste et son image ; su
 | Avant | Maintenant |
 |---|---|
 | Profil, « Personnalisé », refaire le test | En tête d'« Image » ; « Revenir au profil » |
-| Format, débit, débit adaptatif, 4:4:4, HDR, transport, définition, fréquence, écrans, affichage, garder la dernière image | « Image ». La définition sur mesure se tape au bureau, largeur comprise ; ailleurs, une hauteur dans la liste. *Écran virtuel* aussi |
+| Format, débit, débit adaptatif, 4:4:4, HDR, transport, définition, fréquence, écrans, affichage, garder la dernière image | « Image ». La définition sur mesure se tape au bureau, largeur comprise ; ailleurs, une hauteur dans la liste. « Comme la fenêtre », nouveau, au bureau seulement. *Écran virtuel* aussi |
 | Son, micro, définition de la caméra | « Son, micro et caméra » |
 | Menu de session, souris, stylet, mode immersif, presse-papiers | « Commandes » ; *manettes en Xbox 360*, *L1 + R1 + Start + Select* et *Ctrl agit comme ⌘* aussi |
 | Se reconnecter, dernière session et sa règle, transport | « Connexion » ; *l'adresse MAC à la main* aussi |

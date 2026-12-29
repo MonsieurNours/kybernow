@@ -132,7 +132,7 @@ impl Ui {
                 address: std::mem::take(&mut o.address),
                 reveal: o.reveal,
                 remember: o.remember,
-                duration: o.duration,
+                duration: if o.duration == o.proposed { l.proposed } else { o.duration },
                 steam: o.steam,
                 wrong: o.wrong,
                 told: if l.told.is_some() { l.told.take() } else { o.told.take() },

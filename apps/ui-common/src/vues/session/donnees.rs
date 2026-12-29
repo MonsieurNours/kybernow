@@ -112,6 +112,10 @@ pub struct Image {
     /// Comme cet écran, Au plus 4K, Sur mesure, Comme la fenêtre ; la taille sur mesure.
     pub definition: usize,
     pub custom: usize,
+    /// L'écran de l'ordinateur peut suivre la fenêtre de cette session. « Adapter l'écran », quand il est à refaire : le nom
+    /// de la commande, et ce que cela demande.
+    pub follows: bool,
+    pub fit: Option<(String, String)>,
     pub rate: usize,
     pub displays: usize,
     /// Agrandir l'image à la taille de l'écran, et sa netteté.
@@ -159,6 +163,8 @@ impl Default for Image {
             adaptive: true,
             definition: 0,
             custom: 2,
+            follows: true,
+            fit: None,
             rate: 0,
             displays: 0,
             upscale: true,

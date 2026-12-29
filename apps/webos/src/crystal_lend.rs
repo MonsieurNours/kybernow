@@ -71,11 +71,13 @@ fn of_friend(app: &App, b: &Borrowed) -> Loan {
     Loan { host: b.host.clone(), computer: b.computer.clone(), login: b.login.clone(), remember: b.remember, ..mine(app) }
 }
 pub fn of_host(app: &App, h: &Host) -> Loan {
+    let proposed = app.live.get(&h.id).and_then(|l| l.lend_view.as_ref()).map_or(crate::app::LEND_DURATION_DEFAULT, LendHostView::duration);
     Loan {
         computer: h.name.clone(),
         os: h.os.clone().unwrap_or_default(),
         friend: tr("Votre ami", "Your friend").into(),
-        duration: crate::app::LEND_DURATION_DEFAULT,
+        duration: proposed,
+        proposed,
         picture: app.images.contains_key(&h.id).then(|| picture_name(&h.id)),
         ..Loan::default()
     }

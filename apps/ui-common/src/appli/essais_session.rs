@@ -395,6 +395,42 @@ fn les_fonctions_a_venir_restent_cachees() {
     crate::vues::dispo::show_all(false);
 }
 
+/// « Comme la fenêtre » : un bouton, une proposition qui s'efface ; deux, une question qui attend, et qui n'écoute rien la
+/// première demi-seconde.
+#[test]
+fn l_avis_de_la_fenetre() {
+    let mut t = Try::new(Place::Desk, session());
+    let words = |l: &[&str]| l.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+    t.board().fit("", "Quelques secondes.", &words(&["Adapter l’écran"]));
+    t.wait(20_000.0);
+    assert!(!t.board().fitting() && t.asked().is_empty());
+    t.board().fit("Adapter ?", "Un jeu est ouvert.", &words(&["Garder", "Adapter"]));
+    t.wait(100.0);
+    t.send(Event::Choose("[data-a=adapter]".into()));
+    assert!(t.asked().is_empty() && t.board().fitting());
+    t.wait(20_000.0);
+    assert!(t.board().fitting());
+    t.click("[data-a=garderTaille]");
+    assert!(t.asked() == [Command::MatchWindow(false)] && !t.board().fitting());
+}
+
+/// « Comme la fenêtre » ne se montre qu'à l'app qui sait suivre la sienne, et à la session qui le peut.
+#[test]
+fn comme_la_fenetre_se_montre_si_l_app_et_la_session_le_peuvent() {
+    crate::vues::dispo::show_all(false);
+    for (app, one) in [(false, true), (true, false), (true, true)] {
+        crate::vues::dispo::window_follows(app);
+        let mut s = session();
+        s.image.follows = one;
+        let mut t = Try::new(Place::Desk, s);
+        t.board().panel(Pan::Image, true, None);
+        t.wait(600.0);
+        assert_eq!(t.win.find("[data-v=\"def:3\"]") != NONE, app && one, "{app} {one}");
+        assert_eq!(t.win.find("[data-a=adapter]"), NONE);
+    }
+    crate::vues::dispo::window_follows(false);
+}
+
 #[test]
 fn toujours_la_attend_une_reponse() {
     let mut t = Try::new(Place::Tv, session());

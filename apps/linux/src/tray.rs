@@ -159,7 +159,7 @@ pub fn menu(app: &App) -> Vec<Item> {
         c.push(item(m("computerSettings"), Act::Computer(h.id.clone())));
         if !off {
             c.push(line());
-            c.push(item(m("restartTheStation"), Act::Restart(h.id.clone())));
+            if app.station(&h.id).is_some_and(crate::app::StationLive::can_restart) { c.push(item(m("restartTheStation"), Act::Restart(h.id.clone()))) }
             if let Some(crate::station_offer::HomeBanner::Update(v)) = app.home_banner(&h.id) {
                 c.push(item(txv("system.linkMenu.updateTheStation", &[("version", &v)]), Act::UpdateStation(h.id.clone())));
             }
@@ -296,5 +296,18 @@ mod tests {
         let l = menu(&a);
         assert!(find(&l, "Se connecter").is_none_or(|i| i.off), "un ordinateur éteint ne se connecte pas");
         assert!(find(&l, "Redémarrer la Station").is_none());
+    }
+
+    #[test]
+    fn redemarrer_la_station_si_on_en_a_le_droit() {
+        let shown = |s: Option<crate::app::StationLive>| {
+            let mut a = app(Online::Online);
+            a.live.values_mut().for_each(|l| l.station = s.clone());
+            find(&menu(&a), "Redémarrer la Station").is_some()
+        };
+        let st = crate::app::StationLive { version: "0.13.5".into(), supported: true, ..Default::default() };
+        assert!(shown(Some(st.clone())));
+        assert!(!shown(Some(crate::app::StationLive { no_restart: true, ..st.clone() })), "ce compte n'en a pas le droit");
+        assert!(!shown(Some(crate::app::StationLive { supported: false, ..st })) && !shown(None), "elle ne connaît pas la commande");
     }
 }
