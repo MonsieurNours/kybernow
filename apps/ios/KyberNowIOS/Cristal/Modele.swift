@@ -85,7 +85,7 @@ extension AppModel {
     func join(link: ShareJoinLink? = nil) { panel = nil; journey.join(link) }
     func scan() { panel = nil; journey.scan() }
     /// Une console, par son compte puis son code.
-    func addConsole() { playstation.pairing = .newAccount }
+    func addConsole() { panel = nil; menu = nil; consoles.openAccounts() }
 
     func openSettings(_ host: Host) { settingsPage = .computer(host.id, nil) }
     func openSettings() { settingsPage = .app(nil) }

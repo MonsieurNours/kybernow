@@ -115,14 +115,6 @@ struct RootView: View {
         .hdrCalibrationCover(isPresented: $app.calibrating)
         // Le test du profil Auto, par-dessus l'accueil ou les réglages.
         .modifier(AutoTestPresenter(model: app.autoTest))
-        .sheet(item: $app.sheet) { sheet in
-            Group { switch sheet {
-            case let .consoleSettings(id):
-                if let console = app.playstation.console(id) { ConsoleSettingsView(console: console, store: app.playstation) }
-            } }
-            // Ces écrans attendent leur refonte : ils sont dessinés pour le fond sombre.
-            .preferredColorScheme(.dark)
-        }
         .confirmationDialog(app.removing?.question ?? "", isPresented: Binding(get: { app.removing != nil }, set: { if !$0 { app.removing = nil } }), titleVisibility: .visible) {
             Button(StationText.removeConfirm, role: .destructive) { if let r = app.removing { app.remove(r) } }
             Button(StationText.cancel, role: .cancel) {}
@@ -145,9 +137,11 @@ struct RootView: View {
         } message: { _ in
             Text("Une session peut consommer plusieurs gigaoctets par heure sur votre forfait.")
         }
-        // Consoles PlayStation : l'association (compte PSN, puis le code de la console).
-        .sheet(item: Binding(get: { app.playstation.pairing }, set: { app.playstation.pairing = $0 })) { target in
-            PairConsoleSheet(target: target, store: app.playstation)
+        // Consoles PlayStation : l'association (compte PSN, puis le code de la console), demandée de partout.
+        .onChange(of: app.playstation.pairing?.id, initial: true) { _, id in
+            guard id != nil, let t = app.playstation.pairing else { return }
+            app.playstation.pairing = nil
+            app.consoles.start(t)
         }
         .onChange(of: app.inSession, initial: true) { _, inSession in
             // Une partie sur console se joue couchée ; un ordinateur, comme on tient l'appareil.

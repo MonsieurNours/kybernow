@@ -7,11 +7,12 @@ import AVFoundation
 import AVKit
 import GameController
 import KyberKit
+import Network
 import SwiftUI
 import UIKit
 
 /// La page de réglages ouverte par-dessus l'accueil ou la session.
-enum SettingsPage: Equatable { case computer(UUID, RgSection?), app(RgAppSection?) }
+enum SettingsPage: Equatable { case computer(UUID, RgSection?), app(RgAppSection?), console(UUID) }
 
 struct SettingsLayer: View {
     @ObservedObject var app: AppModel
@@ -24,6 +25,9 @@ struct SettingsLayer: View {
             switch app.settingsPage {
             case let .computer(id, section)?: ComputerSettings(app: app, store: app.store, hostID: id, start: section, size: size, insets: insets).id(id).transition(move)
             case let .app(section)?: AppSettings(app: app, accounts: app.accounts, cloud: app.cloud, playstation: app.playstation, start: section, size: size, insets: insets).transition(move)
+            case let .console(id)?:
+                if let c = app.playstation.console(id) { ConsoleSettingsPage(app: app, console: c, store: app.playstation, size: size, insets: insets).id(id).transition(move) }
+                else { Color.clear.onAppear { app.settingsPage = nil } }
             case nil: EmptyView()
             }
         }
@@ -358,4 +362,45 @@ private struct VideoSheet: UIViewControllerRepresentable {
     }
     func updateUIViewController(_ c: AVPlayerViewController, context: Context) {}
     static func dismantleUIViewController(_ c: AVPlayerViewController, coordinator: ()) { c.player?.pause() }
+}
+
+// MARK: - Le réseau de l'appareil
+
+/// Le lien de l'appareil en ce moment : Ethernet, Wi-Fi ou données mobiles.
+@MainActor
+final class SettingsLink: ObservableObject {
+    enum Kind { case unknown, ethernet, wifi, cellular, offline }
+
+    @Published private(set) var kind: Kind = .unknown
+    private let monitor = NWPathMonitor()
+
+    init() {
+        #if DEBUG
+        // `-demoLink wifi|ethernet` : le lien affiché (captures, aides de PyroWave).
+        if let demo = UserDefaults.standard.string(forKey: "demoLink") {
+            kind = demo == "ethernet" ? .ethernet : .wifi
+            return
+        }
+        #endif
+        monitor.pathUpdateHandler = { [weak self] path in
+            let kind: Kind = path.status != .satisfied ? .offline
+                : path.usesInterfaceType(.wiredEthernet) ? .ethernet
+                : path.usesInterfaceType(.wifi) ? .wifi
+                : path.usesInterfaceType(.cellular) ? .cellular : .unknown
+            Task { @MainActor in self?.kind = kind }
+        }
+        monitor.start(queue: DispatchQueue(label: "fr.leslignesclaires.kybernow.settings-link"))
+    }
+
+    deinit { monitor.cancel() }
+
+    var label: String {
+        switch kind {
+        case .unknown: return String(localized: "Réseau")
+        case .ethernet: return "Ethernet"
+        case .wifi: return "Wi-Fi"
+        case .cellular: return String(localized: "Données mobiles")
+        case .offline: return String(localized: "Hors réseau")
+        }
+    }
 }

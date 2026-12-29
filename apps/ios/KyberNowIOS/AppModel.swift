@@ -9,31 +9,23 @@ import SwiftUI
 
 @MainActor
 final class AppModel: ObservableObject {
-    enum Sheet: Identifiable, Equatable {
-        /// « Réglages de {nom} » d'une console PlayStation.
-        case consoleSettings(UUID)
-
-        var id: String {
-            switch self {
-            case let .consoleSettings(id): return "console-\(id)"
-            }
-        }
-    }
-
-    /// Fiche par-dessus l'accueil.
-    @Published var sheet: Sheet?
     /// Les premiers pas : ajouter, rejoindre, un compte (Cristal/TouchJourney.swift).
     let journey = JourneyModel()
     /// Le mot de passe d'un ordinateur prêté, demandé à « Emprunter ».
     @Published var borrowPassword: BorrowedComputer?
     /// « Prêter {ordinateur} », depuis l'accueil ou les réglages.
     @Published var lending: Host? { didSet { if let h = lending, h.id != oldValue?.id { prepareLend(h) } } }
+    /// Associer une console, les comptes, envoyer et recevoir (`ConsoleDialogs`).
+    lazy var consoles = ConsoleSheets(app: self)
+    @Published var consoleSection = ConsoleSection.picture
     @Published var lendModel: LendHostModel?
     /// Un prêt vient de finir : « L'ordinateur est de nouveau à vous », lu une fois.
     @Published var lendBack: UUID?
     @Published var lendApps: [LendAllowed.App] = []
     #if DEBUG
     var demoLendError: String?
+    /// Vitrine : la définition de l'écran des maquettes.
+    var demoScreen: String?
     #endif
     /// Les réglages, une page par-dessus l'accueil ou la session (Cristal/SettingsDesk.swift).
     @Published var settingsPage: SettingsPage? {
@@ -143,10 +135,10 @@ final class AppModel: ObservableObject {
         }.store(in: &bag)
         borrowed.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         playstation.attach(hosts: store)
+        playstation.forgetPicture = { [store] in store.imagery.forget(.console($0)) }
         playstation.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &bag)
         // La partie s'ouvre en plein écran ; finie, l'accueil revient.
         PlayStationSession.onOpen = { [weak self] s in
-            self?.sheet = nil
             withAnimation(Theme.join) { self?.consoleSession = s }
         }
         playstation.$sessions
@@ -420,7 +412,6 @@ final class AppModel: ObservableObject {
             return
         }
         selected = id
-        sheet = nil
         let controller = SessionController(host: host, store: store) { [weak self] _ in
             self?.session = nil
         }
@@ -441,7 +432,6 @@ final class AppModel: ObservableObject {
             return
         }
         selected = id
-        sheet = nil
         let controller = SessionController(watch: host, store: store) { [weak self] _ in
             self?.session = nil
         }
@@ -480,7 +470,6 @@ final class AppModel: ObservableObject {
             Share.leave(found)
             return
         }
-        sheet = nil
         let controller = SessionController(guest: found, store: store) { [weak self] _ in
             self?.session = nil
         }
@@ -515,7 +504,6 @@ final class AppModel: ObservableObject {
     /// session à la fois, comme « Se connecter ».
     func openBorrowSession(_ source: BorrowSource) {
         guard session == nil else { return }
-        sheet = nil
         let controller = SessionController(borrow: source, store: store) { [weak self] _ in
             self?.session = nil
             // La carte de l'accueil dit de nouveau l'état de l'ordinateur.
@@ -573,7 +561,7 @@ final class AppModel: ObservableObject {
 
     /// « Réglages de {nom} » d'une console, depuis l'accueil ou la barre de la partie.
     func openConsoleSettings(_ c: PlayStationConsole) {
-        sheet = .consoleSettings(c.id)
+        settingsPage = .console(c.id)
     }
 
     /// Une session (ordinateur ou console) est à l'écran.

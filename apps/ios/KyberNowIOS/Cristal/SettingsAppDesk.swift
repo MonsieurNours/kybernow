@@ -170,9 +170,10 @@ struct AppSettings: View {
             app.sendJournal()
             Task { try? await Task.sleep(for: .seconds(2)); journal = false }
         case .licences: if let u = URL(string: "https://github.com/MonsieurNours/kybernow/blob/main/LICENSE") { openURL(u) }
-        case .addPSN, .send: app.settingsPage = nil; app.add()
-        case let .pair(id): if let c = playstation.consoles.first(where: { $0.id.uuidString == id }) { playstation.pairing = PairTarget(console: c, live: playstation.live(c)) }
-        case let .console(id): if let c = playstation.consoles.first(where: { $0.id.uuidString == id }) { app.sheet = .consoleSettings(c.id) }
+        case .addPSN: app.settingsPage = nil; app.consoles.start(.newAccount)
+        case .send: app.settingsPage = nil; app.consoles.openAccounts(.send)
+        case let .pair(id): if let c = playstation.consoles.first(where: { $0.id.uuidString == id }) { app.settingsPage = nil; playstation.pairing = PairTarget(console: c, live: playstation.live(c)) }
+        case let .console(id): if let c = playstation.consoles.first(where: { $0.id.uuidString == id }) { app.openConsoleSettings(c) }
         case .update, .loginSettings: break
         }
     }

@@ -488,8 +488,15 @@ final class PlayStationSession: ObservableObject {
         }
     }
 
+    /// La dernière image d'une partie : elle sera derrière la stèle, à l'accueil.
+    private func keepPicture() {
+        guard let app = AppModel.shared, app.playstation.keepsPicture(console.id), let last = play?.snapshot() else { return }
+        app.store.imagery.saveLast(last, for: .console(console.id))
+    }
+
     /// Arrêt hors du fil principal (`kn_ps_stop` attend sa fin).
     private func stopPlay() {
+        keepPicture()
         GamepadBridge.shared.setScreenPad(false, name: ScreenPadText.name)
         GamepadBridge.shared.detachConsole()
         bag.removeAll()

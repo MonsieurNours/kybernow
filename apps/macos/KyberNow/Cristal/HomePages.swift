@@ -229,6 +229,14 @@ struct KNDialog<Content: View>: View {
         #endif
     }
 
+    private var wide: CGFloat {
+        #if os(iOS)
+        min(width * u, (layout?.size.width ?? .infinity) - 48)
+        #else
+        width * u
+        #endif
+    }
+
     private var window: some View {
         ZStack {
             if shown {
@@ -240,7 +248,7 @@ struct KNDialog<Content: View>: View {
             KNSurface(shown: shown, from: from) {
                 VStack(alignment: .leading, spacing: 0, content: content)
                     .padding(EdgeInsets(top: insets.top * u, leading: insets.leading * u, bottom: insets.bottom * u, trailing: insets.trailing * u))
-                    .frame(width: width * u, alignment: .leading)
+                    .frame(width: wide, alignment: .leading)
                     .knPanel(strong: fades)
                     .accessibilityElement(children: .contain)
                     .accessibilityAddTraits(.isModal)

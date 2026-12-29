@@ -143,7 +143,7 @@ struct HomeBoard {
         case let .console(c):
             let s = app.playstation.status(c)
             return HomeTile(id: c.id.uuidString, kind: .console, name: c.name, state: s.text, dot: s.online == true ? .on : s.online == nil ? .waiting : .off,
-                            tint: .rubis, alive: s.online != false, menu: menu(item), choose: choose)
+                            tint: .rubis, alive: s.online != false, picture: app.store.imagery.thumbnail(c.id), menu: menu(item), choose: choose)
         case let .nearby(n):
             return HomeTile(id: "near-\(n.id)", kind: .nearby, name: n.name, state: Ecran.link("home.nearby"), dot: .waiting) { app.add(link: n.candidate) }
         case let .nearbyConsole(f):
@@ -175,6 +175,7 @@ struct HomeBoard {
                     HomeAction(id: "remove", title: LendText.removeComputer) { app.removing = .borrowed(c) }]
         case let .console(c):
             return [HomeAction(id: "settings", title: LinkText.settingsTitle(c.name)) { app.openConsoleSettings(c) },
+                    HomeAction(id: "accounts", title: gm("common.accountsAndConsoles")) { app.consoles.openAccounts() },
                     HomeAction(id: "remove", title: String(localized: "Retirer")) { app.removing = .console(c) }]
         case .nearby, .nearbyConsole: return []
         }
@@ -184,31 +185,14 @@ struct HomeBoard {
 extension HomeHero {
     /// Une console PlayStation : son état, son jeu en cours, un seul geste pour jouer.
     @MainActor init(console c: PlayStationConsole, app: AppModel, dark: Bool) {
-        let store = app.playstation, status = store.status(c), paired = store.paired.contains(c.id)
-        self.init(id: c.id, name: c.name, system: c.model, state: status.text,
-                  dot: status.online == true ? .on : status.online == nil ? .waiting : .off,
-                  detail: store.live(c)?.runningApp.map(Detail.line) ?? .none,
-                  scene: BlockScene(id: c.id, stele: true, tint: .rubis, alive: status.online != false, dark: dark))
-        func main(_ title: String, icon: KN.Icon? = nil, enabled: Bool = true, _ run: @escaping () -> Void) -> HomeAction {
-            HomeAction(id: "main", title: title, icon: icon, kind: .primary, enabled: enabled, run: run)
-        }
-        let first: HomeAction = if !paired { main(PSText.pair) { store.pairing = PairTarget(console: c, live: store.live(c)) } }
-        else if store.waking.contains(c.id) { main(PSText.waking, enabled: false) {} }
-        else if store.reaching.contains(c.id) { main(PSText.connecting, enabled: false) {} }
-        else {
-            switch status {
-            case .on: main(PSText.play) { store.play(c, app: app) }
-            case .away: main(PSText.play) { store.playAway(c, app: app) }
-            case .standby: main(PSText.wakeAndPlay, icon: .power) { store.wakeAndPlay(c, app: app) }
-            case .offline: main(Ecran.link("home.retry"), icon: .update) { Task { await store.searchOnce() } }
-            case .searching: main(PSText.play, enabled: false) {}
-            }
-        }
-        actions = [first, HomeAction(id: "settings", title: String(localized: "Réglages")) { app.openConsoleSettings(c) }]
+        let store = app.playstation, f = ConsoleFacts(c, store: store, app: app, hdrScreen: PlayStationSession.screenIsHDR), alive = store.status(c).online != false
+        self.init(id: c.id, name: f.name, system: f.model, state: f.state, dot: f.dot, detail: f.text.map(Detail.line) ?? .none,
+                  scene: BlockScene(id: c.id, stele: true, tint: .rubis, alive: alive, dark: dark, picture: app.store.imagery.cgImage(c.id)))
+        actions = [f.main]
+        if let settings = f.settings { actions.append(HomeAction(id: "settings", title: gm("common.consoleSettings"), run: settings)) }
         // Associée avec plusieurs comptes : celui de la partie.
-        let accounts = paired ? store.pairedAccounts(c) : []
-        if accounts.count > 1 {
-            players = accounts.map { a in Player(id: a.id, name: store.name(a), chosen: a.id == store.chosenAccount(c)?.id) { store.choose(a, for: c) } }
+        if f.accounts.count > 1 {
+            players = f.accounts.map { a in Player(id: a.id, name: a.title, chosen: a.id == f.account) { f.choose(a.id) } }
         }
     }
 }

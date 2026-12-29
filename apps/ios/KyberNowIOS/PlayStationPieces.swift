@@ -319,3 +319,19 @@ enum Format {
         return (french ? s.replacingOccurrences(of: ".", with: ",") : s) + " ms"
     }
 }
+
+/// Petit cercle qui tourne pendant qu'on cherche l'ordinateur (« Réessayer »).
+struct HomeSpinner: View {
+    var size: CGFloat = 20
+    @State private var turn = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Icon("arrows-clockwise", size: size, bold: true)
+            .rotationEffect(.degrees(turn ? 360 : 0))
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.linear(duration: 1).repeatForever(autoreverses: false)) { turn = true }
+            }
+    }
+}

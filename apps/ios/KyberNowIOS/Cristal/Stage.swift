@@ -213,7 +213,7 @@ struct TouchPages: View {
     @Environment(\.knCommands) private var commands
 
     var body: some View {
-        let board = HomeBoard(app: app, found: found, dark: dark || console)
+        let board = HomeBoard(app: app, found: found, dark: dark)
         let scene = scene(board), picture = scene.picture != nil
         ZStack(alignment: .topLeading) {
             steps.knTheme(app.journeying ? .spectre : board.tint, overPicture: picture)
@@ -236,8 +236,7 @@ struct TouchPages: View {
         .task(id: "\(app.welcome.pairedPending?.uuidString ?? "")|\(board.host?.id.uuidString ?? "")|\(board.hero?.banner != nil)") {
             if let h = board.host { app.welcome.revealPaired(h, stationBanner: app.store.stationBanner(h) != nil) }
         }
-        // L'écran d'une console est fait pour le fond sombre.
-        .environment(\.colorScheme, dark || console ? .dark : .light)
+        .environment(\.colorScheme, dark ? .dark : .light)
     }
 
     /// Le premier lancement, puis un parcours : à la place de l'accueil.
@@ -247,8 +246,6 @@ struct TouchPages: View {
             else if app.welcome.showing, app.launched { TouchWelcome(welcome: app.welcome, app: app, accounts: app.accounts, found: found, layout: layout, stage: stage).transition(.opacity) }
         }
     }
-
-    private var console: Bool { app.session == nil && !app.journeying && app.playstation.console(app.selected ?? UUID()) != nil }
 
     private static let nowhere = UUID()
 
@@ -320,6 +317,6 @@ private struct HomeKeys: View {
 
     private func move(_ step: Int) {
         let i = board.index + step
-        if app.sheet == nil, board.items.indices.contains(i) { app.choose(board.items[i].id) }
+        if board.items.indices.contains(i) { app.choose(board.items[i].id) }
     }
 }
