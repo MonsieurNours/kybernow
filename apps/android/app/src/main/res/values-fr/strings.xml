@@ -42,11 +42,6 @@
     <string name="profile_custom_help">Vos propres réglages.</string>
     <string name="profile_auto">Auto</string>
     <string name="profile_auto_help">Les meilleurs réglages pour ce réseau et cet appareil.</string>
-    <string name="autotest_title">Profil Auto</string>
-    <string name="autotest_subtitle">KyberNow mesure votre réseau et cet appareil, puis propose les meilleurs réglages.</string>
-    <string name="autotest_summary">Réglages proposés</string>
-    <string name="autotest_apply">Appliquer</string>
-    <string name="autotest_cancel">Annuler</string>
     <string name="autotest_again">Refaire le test</string>
     <string name="autotest_retry">Réessayer</string>
     <string name="autotest_unreachable" formatted="true">Le test n\'a pas pu joindre %1$s.</string>

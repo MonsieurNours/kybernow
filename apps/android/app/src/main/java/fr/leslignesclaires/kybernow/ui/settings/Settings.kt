@@ -77,7 +77,6 @@ import fr.leslignesclaires.kybernow.core.ShortcutTexts
 import fr.leslignesclaires.kybernow.session.ShortcutsSheet
 import fr.leslignesclaires.kybernow.model.AudioOutput
 import fr.leslignesclaires.kybernow.model.AutoProfile
-import fr.leslignesclaires.kybernow.ui.LinkButton
 import fr.leslignesclaires.kybernow.ui.autoChosenBy
 import fr.leslignesclaires.kybernow.ui.home.profileIcon
 import fr.leslignesclaires.kybernow.model.Decoders
@@ -273,6 +272,8 @@ data class HostSettingsState(
     val microphone: Boolean = false,
     /** La dernière image de l'ordinateur, dans la vitre d'« Image ». */
     val picture: androidx.compose.ui.graphics.ImageBitmap? = null,
+    /** Le test du profil Auto en cours : à la télé, il se suit dans la page, à droite. */
+    val test: fr.leslignesclaires.kybernow.ui.AutoTestState? = null,
 )
 
 /** Ce que les réglages d'un ordinateur demandent à l'app. */
@@ -293,6 +294,9 @@ class HostSettingsActions(
     val pickProfile: ((Profile) -> Unit)? = null,
     /** « Refaire le test » du profil Auto (carte « Débit »). */
     val retest: () -> Unit = {},
+    /** À la télé : garder ce que le test propose, ou l'arrêter. */
+    val applyTest: () -> Unit = {},
+    val cancelTest: () -> Unit = {},
     /** L'ordinateur est hors ligne et peut être réveillé d'ici. */
     val wake: (() -> Unit)? = null,
     /** Les autres ordinateurs hors ligne, dont cet appareil connaît l'adresse : « Essayer le réveil ». */
@@ -344,6 +348,8 @@ fun HostSettingsScreen(model: AppModel, hostId: String, onBack: () -> Unit, onRe
         back = onBack,
         pickProfile = { p -> model.pickProfile(hostId, p) },
         retest = { model.openAutoTest(hostId) },
+        applyTest = model::applyAutoTest,
+        cancelTest = model::closeAutoTest,
         wake = if (st.online == false && host.wakeTargets.isNotEmpty()) ({ model.wake(hostId) }) else null,
         asleep = hosts.filter { it.id != hostId && it.wakeTargets.isNotEmpty() && status[it.id]?.online == false },
         rename = { n -> app.hosts.update(hostId) { it.copy(name = n) } },
@@ -354,12 +360,13 @@ fun HostSettingsScreen(model: AppModel, hostId: String, onBack: () -> Unit, onRe
     val mac = remember(host.os) { Native.stationIsMac(host.os ?: "") }
     val pyrowave = PyroWaveChoice.of(host, PyroWave.decodes, PyroWave.wired(context), st.away)
     val images by model.images.collectAsState()
+    val test by model.autoTest.collectAsState()
     // Les réglages de l'ordinateur lui-même, relus à chaque retour en ligne.
     val rights = remember(st.info) { st.info?.let { ComputerRights.of(it) } }
     val computer = remember(hostId) { ComputerModel(model.viewModelScope) { model.console(hostId) } }
     LaunchedEffect(hostId, st.online == true, rights?.readable) { if (st.online == true && rights?.readable == true) computer.load() }
     HostSettingsContent(
-        HostSettingsState(host, st, screen, app.decoders, adminUrl, tasks[hostId], check, vibrator = vibrator, mac = mac, hdr = hdr, pyrowave = pyrowave, microphone = app.hasMicrophone, picture = images[hostId]),
+        HostSettingsState(host, st, screen, app.decoders, adminUrl, tasks[hostId], check, vibrator = vibrator, mac = mac, hdr = hdr, pyrowave = pyrowave, microphone = app.hasMicrophone, picture = images[hostId], test = test?.takeIf { it.hostId == hostId }),
         actions, start, computer, rights,
     )
 }
@@ -378,7 +385,7 @@ fun HostSettingsContent(state: HostSettingsState, actions: HostSettingsActions, 
     val subject = Subject(h.name, state.status.info?.os?.takeIf { it.isNotBlank() } ?: h.os.orEmpty(), if (on) Dot.On else if (state.status.online == null) Dot.Waiting else Dot.Off, if (h.tint == "glacier") KnTokens.Tint.Glacier else KnTokens.Tint.Spectre, on, cardSection(state, actions, rights))
     Tinted(LocalCristal.current.with(subject.tint)) {
         Box(Modifier.fillMaxSize()) {
-            if (LocalTv.current) { val now = planned(state); TvSettings(subject, sections, actions.back, state.picture, effects(state, now), now.mbps, start?.let { it to "" } ?: aim, choosing, aim != null && aim.second.isEmpty()) }
+            if (LocalTv.current) { val now = planned(state); TvSettings(subject, sections, actions.back, state.picture, effects(state, now), now.mbps, start?.let { it to "" } ?: aim, choosing, aim != null && aim.second.isEmpty(), state.test, actions.applyTest, actions.cancelTest) }
             else SettingsView(subject, sections, actions.back, start, Triple(t.settings("admin"), t.settings("adminT"), actions.openAdmin))
             val size = androidx.compose.ui.platform.LocalConfiguration.current
             val form = Form.of(size.screenWidthDp.dp, size.screenHeightDp.dp, LocalTv.current)

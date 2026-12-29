@@ -15,6 +15,8 @@ import fr.leslignesclaires.kybernow.model.SessionMode
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
 import fr.leslignesclaires.kybernow.ui.autoChosenBy
 import fr.leslignesclaires.kybernow.ui.cristal.Available
+import fr.leslignesclaires.kybernow.core.FormFactor
+import fr.leslignesclaires.kybernow.ui.LocalForm
 import fr.leslignesclaires.kybernow.ui.cristal.LocalTv
 import fr.leslignesclaires.kybernow.ui.cristal.Texts
 import fr.leslignesclaires.kybernow.ui.cristal.texts
@@ -24,7 +26,7 @@ import fr.leslignesclaires.kybernow.ui.cristal.texts
 internal fun thisDevice(inline: Boolean = false): String {
     val t = texts()
     if (LocalTv.current) return t.settings(if (inline) "tv.thisTv2" else "tv.thisTv")
-    val s = stringResource(if (LocalTablet.current) R.string.this_tablet else R.string.this_phone)
+    val s = stringResource(if (LocalForm.current == FormFactor.TABLET) R.string.this_tablet else R.string.this_phone)
     return if (inline) s.replaceFirstChar { it.lowercase() } else s
 }
 

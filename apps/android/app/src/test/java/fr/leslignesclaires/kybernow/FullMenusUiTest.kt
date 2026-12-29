@@ -1,5 +1,10 @@
 package fr.leslignesclaires.kybernow
 
+import fr.leslignesclaires.kybernow.ui.AutoTestState
+import fr.leslignesclaires.kybernow.ui.AutoTestPanel
+import fr.leslignesclaires.kybernow.ui.AutoTestActions
+import fr.leslignesclaires.kybernow.model.AutoStep
+import fr.leslignesclaires.kybernow.model.AutoChoice
 import fr.leslignesclaires.kybernow.ui.cristal.Appearance
 import fr.leslignesclaires.kybernow.ui.AppFrame
 import fr.leslignesclaires.kybernow.session.bar.Panel
@@ -261,6 +266,11 @@ class FullMenusUiTest(private val size: String, private val qualifiers: String, 
                 mapOf("a" to StationTask.Confirm(StationAction.UPDATE, "Pixel de Jean-Christophe")), StationNoticeActions({ _, _ -> }, {}, {}),
             )
         }
+        val steps = listOf("Liaison" to "Par le relais", "Latence au repos" to "24 ms · gigue 12 ms", "Débit vers cet appareil" to "2 350 Mbit/s", "Décodage de cet appareil" to "PyroWave 4K : 180 images/s", "Encodeur de l'ordinateur" to null)
+            .mapIndexed { i, (n, m) -> AutoStep("$i", n, if (m != null) AutoStep.State.DONE else AutoStep.State.RUNNING, m) }
+        val proposed = listOf(AutoChoice("codec", "Format vidéo", "PyroWave", "relié par câble, et le réseau le porte"), AutoChoice("reliable", "Quand une image se perd", "Fiable", "réseau irrégulier"))
+        for ((n, st) in listOf("etapes" to AutoTestState("a", "PC-DE-MATTHIEU", steps), "propose" to AutoTestState("a", "PC-DE-MATTHIEU", steps, "{}", proposed), "echec" to AutoTestState("a", "PC-DE-MATTHIEU", steps, error = "Le test n'a pas pu joindre PC-DE-MATTHIEU.")))
+            check("test-auto-$n") { AppFrame(form, Appearance.DARK) { AutoTestPanel(st, AutoTestActions({}, {}, {}), live = false) } }
         val h = home()
         for (r in listOf(null, "image", "son", "commandes", "connexion", "ecrans", "maj", "fiche")) check("reglages-$r") {
             AppFrame(form, Appearance.DARK) { HostSettingsContent(

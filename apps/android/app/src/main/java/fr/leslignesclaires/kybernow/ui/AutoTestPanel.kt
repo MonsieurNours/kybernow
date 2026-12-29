@@ -6,40 +6,86 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import fr.leslignesclaires.kybernow.R
+import fr.leslignesclaires.kybernow.block.BlockPlace
+import fr.leslignesclaires.kybernow.block.CrystalBlockView
 import fr.leslignesclaires.kybernow.model.AutoProfile
 import fr.leslignesclaires.kybernow.model.AutoStep
 import fr.leslignesclaires.kybernow.model.AutoSummary
 import fr.leslignesclaires.kybernow.model.HostSettings
-import fr.leslignesclaires.kybernow.ui.settings.Spinner
+import fr.leslignesclaires.kybernow.ui.cristal.CutShape
+import fr.leslignesclaires.kybernow.ui.cristal.KButton
+import fr.leslignesclaires.kybernow.ui.cristal.KText
+import fr.leslignesclaires.kybernow.ui.cristal.Kind
+import fr.leslignesclaires.kybernow.ui.cristal.KnStyle
+import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
+import fr.leslignesclaires.kybernow.ui.cristal.LocalReduced
+import fr.leslignesclaires.kybernow.ui.cristal.LocalTv
+import fr.leslignesclaires.kybernow.ui.cristal.Page
+import fr.leslignesclaires.kybernow.ui.cristal.Picto
+import fr.leslignesclaires.kybernow.ui.cristal.Scale
+import fr.leslignesclaires.kybernow.ui.cristal.Wrap
+import fr.leslignesclaires.kybernow.ui.cristal.ground
+import fr.leslignesclaires.kybernow.ui.cristal.liveBlock
+import fr.leslignesclaires.kybernow.ui.cristal.pageItem
+import fr.leslignesclaires.kybernow.ui.cristal.texts
+import fr.leslignesclaires.kybernow.ui.settings.thisDevice
 
 /*
  * Profil Auto (docs/link-ui.md, « Profil Auto et débit adaptatif ») : le panneau du test, par-dessus l'écran du moment
@@ -49,75 +95,57 @@ import fr.leslignesclaires.kybernow.ui.settings.Spinner
 /** Ce que le panneau demande à l'app. */
 class AutoTestActions(val apply: () -> Unit, val cancel: () -> Unit, val again: () -> Unit)
 
+private enum class TestPage { STEPS, RESULT, ERROR }
+
+/** Où se tient le panneau : tout l'écran d'un téléphone, le même couché, une fenêtre au milieu des grands écrans. */
+private enum class TestForm { PHONE, LAND, WINDOW }
+
 /**
- * Le panneau : « Profil Auto », la phrase du test, puis les quatre étapes (en attente, une roue, cochée avec sa mesure,
- * passée avec sa raison) et « Annuler » ; à la fin, « Réglages proposés » (une ligne par réglage, valeur puis raison),
- * « Appliquer », « Annuler » et « Refaire le test » ; un échec dit pourquoi, avec « Réessayer ». Retour : « Annuler ».
+ * Le panneau : le bloc de l'ordinateur, dont la coupe s'allume d'une part par étape faite, puis s'ouvre sur sa dernière
+ * image ; à côté, les étapes et leurs mesures, puis « Réglages proposés », avec la raison de chacun. Rien ne change avant
+ * « Appliquer ». Un échec dit pourquoi. Retour : « Annuler ». [live] : le bloc vivant (faux dans les essais sans le
+ * moteur natif). [onBlock] : la vitrine des captures.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AutoTestPanel(state: AutoTestState, actions: AutoTestActions) {
-    val s = LocalScale.current
+fun AutoTestPanel(state: AutoTestState, actions: AutoTestActions, tint: KnTokens.Tint = KnTokens.Tint.Spectre, picture: ImageBitmap? = null, live: Boolean = true, onBlock: ((CrystalBlockView) -> Unit)? = null) {
     BackHandler { actions.cancel() }
-    val first = remember { FocusRequester() }
-    val phase = when {
-        state.error != null -> 2
-        state.result != null -> 1
-        else -> 0
-    }
-    LaunchedEffect(phase) { runCatching { first.requestFocus() } }
+    val p = LocalCristal.current
+    val tv = LocalTv.current
+    val d = LocalDensity.current
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f))
-            // Rien ne passe à l'écran de dessous.
-            .clickable(remember { MutableInteractionSource() }, indication = null) {}
-            .statusBarsPadding().navigationBarsPadding().padding(s.dp(16f)),
-        contentAlignment = Alignment.Center,
+        // Rien ne passe à l'écran de dessous.
+        Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, indication = null) {}.semantics { paneTitle = state.name },
+        Alignment.Center,
     ) {
-        Column(
-            Modifier.widthIn(max = s.dp(560f)).fillMaxWidth().panel(22.dp).verticalScroll(rememberScrollState()).padding(s.dp(if (s.tv) 28f else 22f)),
-            verticalArrangement = Arrangement.spacedBy(s.dp(14f)),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                KnIcon(KnIcons.sparkles, tint = Kn.spectre, size = 22f)
-                Spacer(Modifier.width(s.dp(10f)))
-                Title(stringResource(R.string.autotest_title), size = 24f)
-            }
-            Body(stringResource(R.string.autotest_subtitle), size = 14f, color = Kn.frost2)
-            when (phase) {
-                0 -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(s.dp(12f))) { state.steps.forEach { StepRow(it) } }
-                    if (state.steps.isEmpty()) Spinner(22f)
-                    GlassButton(stringResource(R.string.autotest_cancel), actions.cancel, Modifier.focusRequester(first))
-                }
-                1 -> {
-                    Eyebrow(stringResource(R.string.autotest_summary), color = Kn.spectre)
-                    Column(verticalArrangement = Arrangement.spacedBy(s.dp(10f))) {
-                        state.choices.forEach { c ->
-                            Column {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Body(c.title, size = 14f, color = Kn.frost2, modifier = Modifier.weight(1f))
-                                    Spacer(Modifier.width(s.dp(10f)))
-                                    Body(c.value, size = 15f, weight = 600)
-                                }
-                                Body(c.reason, size = 13f, color = Kn.muted)
-                            }
+        // À la télé : la même fenêtre, lisible à trois mètres.
+        CompositionLocalProvider(LocalDensity provides if (tv) Density(d.density * 1.75f, d.fontScale) else d) {
+            BoxWithConstraints(Modifier.fillMaxSize(), Alignment.Center) {
+                val w = maxWidth
+                val h = maxHeight
+                val form = if (maxWidth >= 980.dp && maxHeight >= 590.dp) TestForm.WINDOW else if (maxHeight < 560.dp && maxWidth > maxHeight) TestForm.LAND else TestForm.PHONE
+                val safe = WindowInsets.safeDrawing.asPaddingValues()
+                val top = safe.calculateTopPadding()
+                val bottom = safe.calculateBottomPadding()
+                val start = safe.calculateStartPadding(LayoutDirection.Ltr)
+                val end = safe.calculateEndPadding(LayoutDirection.Ltr)
+                when (form) {
+                    TestForm.WINDOW -> {
+                        Spacer(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (p.dark) 0.66f else 0.42f)))
+                        Box(Modifier.size(940.dp, 560.dp).ground(p.background, CutShape(18.dp, 28.dp), p.lineStrong).clip(CutShape(18.dp, 28.dp))) {
+                            if (live) TestBlock(state, BlockPlace(190.0, 250.0, 236.0), tint, picture, Modifier.width(390.dp).fillMaxHeight(), onBlock)
+                            Box(Modifier.fillMaxSize().padding(start = 390.dp, end = 36.dp, top = 34.dp, bottom = 28.dp)) { TestPages(state, actions, form) }
                         }
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(s.dp(10f)), verticalArrangement = Arrangement.spacedBy(s.dp(10f)), itemVerticalAlignment = Alignment.CenterVertically) {
-                        PrimaryButton(stringResource(R.string.autotest_apply), actions.apply, Modifier.focusRequester(first))
-                        GlassButton(stringResource(R.string.autotest_cancel), actions.cancel)
-                        LinkButton(stringResource(R.string.autotest_again), actions.again)
+                    TestForm.LAND -> Box(Modifier.fillMaxSize().background(p.background)) {
+                        val side = maxOf(w * 0.34f, 236.dp) + start
+                        if (live) TestBlock(state, BlockPlace((start + (side - start) / 2).value.toDouble(), h.value / 2.0, 150.0), tint, picture, Modifier.width(side).fillMaxHeight(), onBlock)
+                        Box(Modifier.fillMaxSize().padding(start = side + 8.dp, end = maxOf(24.dp, end + 12.dp), top = maxOf(18.dp, top + 6.dp), bottom = maxOf(16.dp, bottom + 4.dp))) { TestPages(state, actions, form) }
                     }
-                }
-                else -> {
-                    Row(verticalAlignment = Alignment.Top) {
-                        KnIcon(KnIcons.warning, tint = Kn.warn, size = 18f)
-                        Spacer(Modifier.width(s.dp(10f)))
-                        Body(state.error ?: "", size = 15f)
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(s.dp(10f)), verticalArrangement = Arrangement.spacedBy(s.dp(10f))) {
-                        PrimaryButton(stringResource(R.string.autotest_retry), actions.again, Modifier.focusRequester(first))
-                        GlassButton(stringResource(R.string.autotest_cancel), actions.cancel)
+                    TestForm.PHONE -> Box(Modifier.fillMaxSize().background(p.background), Alignment.TopCenter) {
+                        // Un écran plus bas que la maquette rapproche le texte du bloc.
+                        val less = (844.dp - h).coerceIn(0.dp, 70.dp)
+                        if (live) TestBlock(state, BlockPlace(w.value / 2.0, 122.0 - less.value * 0.35 + (top - 47.dp).coerceAtLeast(0.dp).value, 118.0), tint, picture, Modifier.fillMaxWidth().height(244.dp - less + (top - 47.dp).coerceAtLeast(0.dp)), onBlock)
+                        Box(Modifier.widthIn(max = 560.dp).fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 250.dp - less + (top - 47.dp).coerceAtLeast(0.dp), bottom = maxOf(34.dp, bottom + 10.dp))) { TestPages(state, actions, form) }
                     }
                 }
             }
@@ -125,34 +153,121 @@ fun AutoTestPanel(state: AutoTestState, actions: AutoTestActions) {
     }
 }
 
-/** Une étape : sa pastille d'état, son titre, puis sa mesure (cochée) ou sa raison (passée). */
+/** Le bloc du test : une part de la coupe par étape faite, puis l'ouverture sur la dernière image. */
 @Composable
-private fun StepRow(step: AutoStep) {
-    val s = LocalScale.current
-    Row(verticalAlignment = Alignment.Top) {
-        Box(Modifier.size(s.dp(22f)), contentAlignment = Alignment.Center) {
-            when (step.state) {
-                AutoStep.State.RUNNING -> Spinner(18f)
-                AutoStep.State.DONE -> KnIcon(KnIcons.check, tint = Kn.spectre, size = 18f)
-                AutoStep.State.SKIPPED -> KnIcon(KnIcons.skip, tint = Kn.muted, size = 18f)
-                AutoStep.State.WAITING -> Box(Modifier.size(s.dp(8f)).clip(CircleShape).background(Kn.line))
-            }
+private fun TestBlock(state: AutoTestState, place: BlockPlace, tint: KnTokens.Tint, picture: ImageBitmap?, modifier: Modifier, onBlock: ((CrystalBlockView) -> Unit)?) {
+    val context = LocalContext.current
+    val dark = LocalCristal.current.dark
+    val reduced = LocalReduced.current
+    val view = remember { liveBlock(context, place, dark, tint).also { it.setFixed(true); it.setBackdrop(false); onBlock?.invoke(it) } }
+    DisposableEffect(view) { onDispose { view.release() } }
+    LaunchedEffect(place) { view.setPlace(place) }
+    LaunchedEffect(dark, reduced) { view.setDark(dark); view.setReduced(reduced) }
+    LaunchedEffect(picture) { view.setPicture(picture?.asAndroidBitmap()) }
+    // L'étape en cours compte : le trait avance avec elle, jamais avant.
+    val done = state.steps.count { it.state != AutoStep.State.WAITING } / state.steps.size.coerceAtLeast(1).toFloat()
+    LaunchedEffect(done, state.result != null, state.error != null) {
+        when {
+            state.error != null -> { view.setLife(0.42); view.beam(0.0, 320.0) }
+            state.result != null -> { view.setLife(1.0); view.beam(1.0, 320.0); view.split(if (picture != null) 0.4 else 0.0, 620.0) }
+            else -> { view.setLife(1.0); view.split(0.0, 320.0); view.beam(done.toDouble(), 620.0) }
         }
-        Spacer(Modifier.width(s.dp(12f)))
-        Column {
-            Body(step.title, size = 15f, color = if (step.state == AutoStep.State.WAITING) Kn.muted else Kn.frost, weight = 500)
-            step.text?.let { Body(it, size = 13f, color = Kn.frost2) }
+    }
+    AndroidView({ view }, modifier)
+}
+
+@Composable
+private fun TestPages(state: AutoTestState, actions: AutoTestActions, form: TestForm) {
+    val page = if (state.error != null) TestPage.ERROR else if (state.result != null) TestPage.RESULT else TestPage.STEPS
+    val first = remember { FocusRequester() }
+    LaunchedEffect(page) { runCatching { first.requestFocus() } }
+    val t = texts()
+    val phone = form == TestForm.PHONE
+    val h2 = KnStyle(false, 640, 125f, if (phone) 27f else if (form == TestForm.LAND) 24f else 30f, 1.08f)
+    Page(page, modifier = Modifier.fillMaxSize()) { at ->
+        when (at) {
+            TestPage.STEPS -> Framed(form, {
+                KText(t.settings("test.titre"), h2, Modifier.pageItem(0), title = true)
+                KText(t.settings("test.intro", "lemoi" to thisDevice(true)), KnStyle.body(16f), Modifier.pageItem(1).padding(top = 8.dp).widthIn(max = 460.dp), LocalCristal.current.muted, wrap = Wrap.Plain)
+                val line = LocalCristal.current.line
+                Column(Modifier.padding(top = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }.drawBehind { drawLine(line, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }) {
+                    state.steps.forEachIndexed { i, x -> StepRow(x, phone, Modifier.pageItem(2 + i)) }
+                }
+            }) { KButton(t.settings("test.annuler"), actions.cancel, Modifier.focusRequester(first)) }
+            TestPage.RESULT -> Framed(form, {
+                KText(t.settings("test.propose"), h2, Modifier.pageItem(0), title = true)
+                Column(Modifier.padding(top = 12.dp)) { state.choices.forEachIndexed { i, c -> ChoiceLine(c.title, c.value, c.reason, phone, Modifier.pageItem(1 + i)) } }
+            }) {
+                KButton(t.settings("test.appliquer"), actions.apply, Modifier.focusRequester(first), Kind.Primary, Scale.Large)
+                KButton(t.settings("test.annuler"), actions.cancel, scale = Scale.Large)
+                KButton(t.settings("test.refaire"), actions.again, kind = Kind.Bare)
+            }
+            TestPage.ERROR -> Framed(form, {
+                KText(t.settings("test.titre"), h2, Modifier.pageItem(0), title = true)
+                KText(state.error ?: "", KnStyle.body(17f), Modifier.pageItem(1).padding(top = 12.dp).semantics { liveRegion = LiveRegionMode.Polite })
+            }) {
+                KButton(stringResource(R.string.autotest_retry), actions.again, Modifier.focusRequester(first), Kind.Primary, Scale.Large)
+                KButton(t.settings("test.annuler"), actions.cancel, scale = Scale.Large)
+            }
         }
     }
 }
 
-/** « Refaire le test » : un lien, discret. */
+/** Ce qui se lit, qui défile s'il le faut ; les boutons, toujours là, en bas. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun LinkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val s = LocalScale.current
-    FocusCard(onClick, modifier, shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp)) {
-        Body(text, size = 14f, color = Kn.spectre, weight = 600, modifier = Modifier.padding(horizontal = s.dp(12f), vertical = s.dp(9f)))
+private fun Framed(form: TestForm, content: @Composable ColumnScope.() -> Unit, buttons: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), content = content)
+        FlowRow(Modifier.pageItem(8).padding(top = if (form == TestForm.LAND) 10.dp else 14.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) { buttons() }
     }
+}
+
+/** Une étape : faite et sa mesure, en cours, passée et sa raison, ou à venir. */
+@Composable
+private fun StepRow(step: AutoStep, phone: Boolean, modifier: Modifier) {
+    val t = texts()
+    val p = LocalCristal.current
+    val waits = step.state == AutoStep.State.WAITING
+    val done = step.state == AutoStep.State.DONE
+    val text = step.text?.takeIf { !waits } ?: t.settings(if (step.state == AutoStep.State.RUNNING) "test.encours" else "test.attente")
+    Row(
+        modifier.fillMaxWidth().drawBehind { drawLine(p.line, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx()) }.heightIn(min = 50.dp).padding(vertical = 3.dp).semantics(mergeDescendants = true) {},
+        Arrangement.spacedBy(13.dp), Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(16.dp), Alignment.Center) { if (done) Picto(KnTokens.Icons.ok, 17.dp, color = p.ok) else HalfBox(step.state == AutoStep.State.RUNNING) }
+        KText(step.title, KnStyle.body(if (phone) 15f else 15.5f, 560), Modifier.weight(1f), if (waits) p.muted else p.text)
+        KText(text, if (done) KnStyle.mono(if (phone) 12f else 13f, tracking = -0.075f) else KnStyle.body(14.5f), Modifier.widthIn(max = if (phone) 232.dp else 300.dp), if (waits || step.state == AutoStep.State.SKIPPED) p.muted else p.text)
+    }
+}
+
+/** Un réglage proposé : sa valeur, puis sa raison. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChoiceLine(title: String, value: String, reason: String, phone: Boolean, modifier: Modifier) {
+    val p = LocalCristal.current
+    Row(
+        modifier.fillMaxWidth().drawBehind { drawLine(p.line, Offset.Zero, Offset(size.width, 0f), 1.dp.toPx()) }.heightIn(min = if (phone) 58.dp else 54.dp).padding(vertical = 1.dp).semantics(mergeDescendants = true) {},
+        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+    ) {
+        KText(title, KnStyle.body(15f), Modifier.width(if (phone) 112.dp else 172.dp), p.muted)
+        val v = @Composable { KText(value, KnStyle.body(16f, 700, 1.25f)) }
+        val r = @Composable { m: Modifier -> KText(reason, KnStyle.body(14.5f, leading = 1.25f), m, p.muted, wrap = Wrap.Plain) }
+        if (phone) Column(Modifier.weight(1f)) { v(); r(Modifier) }
+        else FlowRow(Modifier.weight(1f), Arrangement.spacedBy(12.dp)) { v(); r(Modifier.align(Alignment.CenterVertically)) }
+    }
+}
+
+/** La case d'une étape : l'ordinateur d'un côté de la coupe quand elle est en cours, vide avant. */
+@Composable
+private fun HalfBox(running: Boolean) {
+    val p = LocalCristal.current
+    Spacer(Modifier.size(16.dp).drawBehind {
+        val w = 1.5.dp.toPx()
+        val r = 4.dp.toPx()
+        if (running) drawPath(Path().apply { moveTo(r, 0f); lineTo(size.width, 0f); lineTo(0f, size.height); lineTo(0f, r); quadraticTo(0f, 0f, r, 0f); close() }, p.accent)
+        drawRoundRect(if (running) p.accent else p.lineStrong, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(r - w / 2), Stroke(w))
+    })
 }
 
 /**

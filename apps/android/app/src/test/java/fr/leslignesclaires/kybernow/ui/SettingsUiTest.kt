@@ -4,7 +4,7 @@ import android.app.Application
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -18,10 +18,13 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.isFocused
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.test.core.app.ApplicationProvider
 import fr.leslignesclaires.kybernow.FakeCore
 import fr.leslignesclaires.kybernow.core.ComputerRights
 import fr.leslignesclaires.kybernow.core.FormFactor
+import fr.leslignesclaires.kybernow.model.AutoStep
 import fr.leslignesclaires.kybernow.model.DecoderInfo
 import fr.leslignesclaires.kybernow.model.Decoders
 import fr.leslignesclaires.kybernow.model.Host
@@ -52,7 +55,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = Application::class, qualifiers = "fr-w411dp-h891dp-port-xxhdpi")
 class SettingsUiTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
 
     @Before fun fakeCore() = FakeCore.install()
 
@@ -60,6 +63,10 @@ class SettingsUiTest {
 
     private var set = HostSettings()
     private var back = 0
+
+    private var test by androidx.compose.runtime.mutableStateOf<AutoTestState?>(null)
+    private var applied = 0
+    private var stopped = 0
 
     private fun show(form: FormFactor, online: Boolean = true, rights: ComputerRights? = ComputerRights("open"), json: String? = "{\"screen\":{\"trigger\":\"apps\",\"on_mode_change\":\"follow\",\"hdr\":\"auto\"},\"awake\":{\"session\":true}}") {
         ApplicationProvider.getApplicationContext<Application>()
@@ -71,8 +78,8 @@ class SettingsUiTest {
             if (form == FormFactor.TV) LocalInputModeManager.current.requestInputMode(InputMode.Keyboard)
             AppFrame(form, Appearance.DARK) {
                 HostSettingsContent(
-                    HostSettingsState(Host("a", "Atelier", "192.168.1.20", 41234, "sha256:ab", "m", settings = set), HostStatus(online), Screen(mode, listOf(mode), false, false), Decoders(hevc, hevc, null, true), "https://192.168.1.20:41234/"),
-                    HostSettingsActions({ f -> set = f(set) }, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {}, { back++ }), computer = computer, rights = rights,
+                    HostSettingsState(Host("a", "Atelier", "192.168.1.20", 41234, "sha256:ab", "m", settings = set), HostStatus(online), Screen(mode, listOf(mode), false, false), Decoders(hevc, hevc, null, true), "https://192.168.1.20:41234/", test = test),
+                    HostSettingsActions({ f -> set = f(set) }, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {}, { back++ }, applyTest = { applied++; test = null }, cancelTest = { stopped++; test = null }), computer = computer, rights = rights,
                 )
             }
         }
@@ -132,5 +139,24 @@ class SettingsUiTest {
         key(Key.DirectionCenter)
         assertTrue("${set.mbps}", set.mbps > 0)
         rule.onNode(isFocused() and hasContentDescription("Débit", substring = true)).assertExists()
+    }
+
+    @Test @Config(qualifiers = "fr-w960dp-h540dp-land-television-hdpi")
+    fun a_la_tele_le_test_se_suit_dans_la_page_puis_ses_reglages_sont_pris() {
+        show(FormFactor.TV)
+        val steps = listOf(AutoStep("link", "Liaison", AutoStep.State.DONE, "Câble"), AutoStep("rtt", "Latence au repos", AutoStep.State.RUNNING, null), AutoStep("rate", "Débit", AutoStep.State.WAITING, null))
+        test = AutoTestState("a", "Atelier", steps)
+        rule.waitForIdle()
+        rule.onNodeWithText("Test en cours…").assertExists()
+        rule.onNodeWithText("2 / 3").assertExists()
+        rule.onNodeWithText("Latence au repos").assertExists()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        assertEquals("Retour arrête le test", 1, stopped)
+        rule.onNodeWithText("Test en cours…").assertDoesNotExist()
+        test = AutoTestState("a", "Atelier", steps, result = "{}")
+        rule.waitForIdle()
+        assertEquals(1, applied)
+        rule.onNodeWithText("Choisi par le test, à l’instant.").assertExists()
     }
 }

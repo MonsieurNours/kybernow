@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,6 +54,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
@@ -72,6 +75,9 @@ import fr.leslignesclaires.kybernow.ui.cristal.TvLook
 import fr.leslignesclaires.kybernow.ui.cristal.TvPressable
 import fr.leslignesclaires.kybernow.ui.cristal.ground
 import fr.leslignesclaires.kybernow.ui.cristal.texts
+import fr.leslignesclaires.kybernow.model.AutoStep
+import fr.leslignesclaires.kybernow.ui.AutoTestState
+import kotlinx.coroutines.delay
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.roundToInt
@@ -83,7 +89,7 @@ import kotlin.math.roundToInt
  * l'on arrive ; [list] : seulement visée dans la liste des rubriques.
  */
 @Composable
-fun TvSettings(subject: Subject, sections: List<Section>, onBack: () -> Unit, picture: ImageBitmap? = null, effects: Effects? = null, rate: Int = 0, start: Pair<String, String>? = null, choosing: Boolean = false, list: Boolean = false) {
+fun TvSettings(subject: Subject, sections: List<Section>, onBack: () -> Unit, picture: ImageBitmap? = null, effects: Effects? = null, rate: Int = 0, start: Pair<String, String>? = null, choosing: Boolean = false, list: Boolean = false, test: AutoTestState? = null, onTested: () -> Unit = {}, onStopTest: () -> Unit = {}) {
     val t = texts()
     val p = LocalCristal.current
     var section by rememberSaveable { mutableStateOf(if (list) null else start?.first) }
@@ -93,7 +99,13 @@ fun TvSettings(subject: Subject, sections: List<Section>, onBack: () -> Unit, pi
     val s = all.firstOrNull { it.id == section }
     val x = s?.settings?.firstOrNull { it.id == setting }
     val inside = remember { FocusRequester() }
-    fun up() { if (setting != null) setting = null else if (section != null) section = null else onBack() }
+    // Le test du profil Auto se suit ici, sur « Profil » ; fini, ses réglages sont pris et la ligne le montre.
+    var said by remember { mutableStateOf(false) }
+    val tested by rememberUpdatedState(onTested)
+    LaunchedEffect(test != null) { if (test != null) { said = false; section = "image"; setting = "profil"; memory["image"] = "profil" } }
+    LaunchedEffect(test?.result != null) { if (test?.result != null) { tested(); setting = null; said = true } }
+    LaunchedEffect(said) { if (said) { delay(3600); said = false } }
+    fun up() { if (test != null) onStopTest() else if (setting != null) setting = null else if (section != null) section = null else onBack() }
     BackHandler { up() }
     // Ce que la ligne visée montre à droite.
     var seen by remember(section, setting) { mutableIntStateOf(-1) }
@@ -165,10 +177,12 @@ fun TvSettings(subject: Subject, sections: List<Section>, onBack: () -> Unit, pi
             }
         }
         Column(Modifier.offset(800.dp, 668.dp).width(1010.dp)) {
-            val option = (c as? Control.Choice)?.options?.getOrNull(seen)
+            val option = (c as? Control.Choice)?.options?.getOrNull(seen).takeIf { test == null }
+            val step = test?.steps?.indexOfLast { it.state != AutoStep.State.WAITING }?.coerceAtLeast(0) ?: 0
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(24.dp), Alignment.CenterVertically) {
-                KText(option?.name ?: x?.label ?: aimed?.label ?: room?.title ?: "", KnStyle(false, 640, 125f, 36f, 1.06f), Modifier.weight(1f), maxLines = 1, title = true, fit = true)
+                KText(if (test != null) t.settings(if (test.error != null) "test.titre" else "tv.testRunning") else option?.name ?: x?.label ?: aimed?.label ?: room?.title ?: "", KnStyle(false, 640, 125f, 36f, 1.06f), Modifier.weight(1f), maxLines = 1, title = true, fit = true)
                 val side = when {
+                    test != null -> if (test.error == null && test.steps.isNotEmpty()) "${step + 1} / ${test.steps.size}" else ""
                     option?.off != null -> t.settings("tv.notPossibleHere")
                     option != null -> if ((c as Control.Choice).at == seen) t.settings("tv.rightNow") else ""
                     x == null && aimed == null && room != null -> t.settings(when (room.side) { Side.DEVICE -> "tv.forThisTvOnly"; Side.APP -> "tv.forAllYourComputersOn"; else -> "tv.forAllYourDevices" })
@@ -177,17 +191,24 @@ fun TvSettings(subject: Subject, sections: List<Section>, onBack: () -> Unit, pi
                 }
                 if (side.isNotEmpty()) KText(side, KnStyle.body(26f, leading = 1.35f), color = p.muted)
             }
-            val words = if (option != null) option.off ?: option.help.ifEmpty { x?.help.orEmpty() } else (x ?: aimed)?.let { y -> listOf(y.help, y.said).filter { it.isNotEmpty() }.joinToString(" ") } ?: room?.help.orEmpty()
-            KText(words, KnStyle.body(28f, leading = 1.38f), Modifier.padding(top = 8.dp), if ((x ?: aimed)?.warn == true) p.warn else p.textSecond, maxLines = 4)
+            val words = if (test != null) test.error ?: test.steps.getOrNull(step)?.title.orEmpty() else if (option != null) option.off ?: option.help.ifEmpty { x?.help.orEmpty() } else (x ?: aimed)?.let { y -> listOf(y.help, y.said).filter { it.isNotEmpty() }.joinToString(" ") } ?: room?.help.orEmpty()
+            KText(words, KnStyle.body(28f, leading = 1.38f), Modifier.padding(top = 8.dp).semantics { if (test != null) liveRegion = LiveRegionMode.Polite }, if (test?.error != null || test == null && (x ?: aimed)?.warn == true) p.warn else p.textSecond, maxLines = 4)
         }
-        if (room?.id == "image" && effects != null) TvEffects(effects, rate, Modifier.offset(800.dp, 822.dp).width(1010.dp))
+        if (room?.id == "image" && effects != null && test == null) TvEffects(effects, rate, Modifier.offset(800.dp, 822.dp).width(1010.dp))
         Row(Modifier.offset(800.dp, 1002.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             val say = @Composable { icon: String?, word: String -> TvKey(icon); KText(word, KnStyle.body(24f), Modifier.padding(end = 20.dp), p.muted, spoken = "") }
             say(Icons.retour, t.settings("tv.back"))
             if (c is Control.Level) { say(null, t.settings("tv.confirm")) } else { say(UPDOWN, t.settings("tv.move")); say(null, t.settings("tv.choose")) }
         }
+        if (said) Row(
+            Modifier.offset(96.dp, 968.dp).ground(p.text, CutShape(14.dp)).heightIn(min = 76.dp).padding(horizontal = 30.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            Arrangement.spacedBy(22.dp), Alignment.CenterVertically,
+        ) { Picto(Icons.ok, 34.dp, color = DARK); KText(t.settings("tv.chosenByTheTestJust"), KnStyle.body(28f, 560), color = DARK) }
     }
 }
+
+/** L'encre d'une ligne claire : le focus, un mot bref. */
+private val DARK = Color(0xFF05070A)
 
 private const val UPDOWN = "M8.5 9.5L12 6L15.5 9.5M8.5 14.5L12 18L15.5 14.5"
 
@@ -206,7 +227,7 @@ private fun Setting.value(t: fr.leslignesclaires.kybernow.ui.cristal.Texts) = wh
 private fun TvRow(name: String, value: String, icon: String? = null, end: String? = null, modifier: Modifier = Modifier, mark: Boolean? = null, off: Boolean = false, strong: Boolean = false, enabled: Boolean = true, onFocus: () -> Unit, go: () -> Unit) {
     val p = LocalCristal.current
     TvPressable(go, modifier.fillMaxWidth(), selected = mark, label = if (value.isEmpty()) name else "$name, $value", onFocus = { if (it) onFocus() }) { f ->
-        val dark = Color(0xFF05070A)
+        val dark = DARK
         Row(Modifier.fillMaxWidth().ground(if (f) p.text else Color.Transparent, CutShape(14.dp)).heightIn(min = 72.dp).padding(horizontal = 24.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
             if (mark != null) CheckMark(mark, false, Modifier.size(28.dp), f)
             if (icon != null) Picto(icon, 37.dp, color = if (f) dark else p.muted)

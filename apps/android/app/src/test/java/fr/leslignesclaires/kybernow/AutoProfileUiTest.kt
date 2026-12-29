@@ -98,9 +98,9 @@ class AutoProfileUiTest {
     @Test
     fun panneau_pendant_le_test() {
         var cancelled = false
-        show(FormFactor.TABLET) { AutoTestPanel(AutoTestState("a", "Atelier", steps), AutoTestActions({}, { cancelled = true }, {})) }
+        show(FormFactor.TABLET) { AutoTestPanel(AutoTestState("a", "Atelier", steps), AutoTestActions({}, { cancelled = true }, {}), live = false) }
         rule.onNodeWithText("Profil Auto").assertExists()
-        rule.onNodeWithText("KyberNow mesure votre réseau et cet appareil, puis propose les meilleurs réglages.").assertExists()
+        rule.onNodeWithText("KyberNow mesure votre réseau et cette tablette, puis propose des réglages. Rien ne change avant votre accord.").assertExists()
         rule.onNodeWithText("Latence au repos").assertExists()
         rule.onNodeWithText("2,1 ms · gigue 0,4 ms").assertExists()
         rule.onNodeWithText("Décodage de cet appareil").assertExists()
@@ -119,13 +119,13 @@ class AutoProfileUiTest {
             AutoChoice("adaptive", "Débit adaptatif", "Oui", "suit le réseau pendant la session"),
         )
         show(FormFactor.TABLET) {
-            AutoTestPanel(AutoTestState("a", "Atelier", steps, result = result, choices = choices), AutoTestActions({ applied = true }, {}, { again = true }))
+            AutoTestPanel(AutoTestState("a", "Atelier", steps, result = result, choices = choices), AutoTestActions({ applied = true }, {}, { again = true }), live = false)
         }
-        rule.onNodeWithText("Réglages proposés".uppercase()).assertExists()
+        rule.onNodeWithText("Réglages proposés").assertExists()
         rule.onNodeWithText("relié par câble, et le réseau le porte").assertExists()
-        rule.onNodeWithText("Refaire le test").performScrollTo().performClick()
+        rule.onNodeWithText("Refaire le test").performClick()
         assertTrue(again)
-        rule.onNodeWithText("Appliquer").performScrollTo().performClick()
+        rule.onNodeWithText("Appliquer").performClick()
         assertTrue(applied)
     }
 
@@ -133,7 +133,7 @@ class AutoProfileUiTest {
     fun panneau_echec() {
         var again = false
         show(FormFactor.TABLET) {
-            AutoTestPanel(AutoTestState("a", "Atelier", steps, error = "Le test n'a pas pu joindre Atelier."), AutoTestActions({}, {}, { again = true }))
+            AutoTestPanel(AutoTestState("a", "Atelier", steps, error = "Le test n'a pas pu joindre Atelier."), AutoTestActions({}, {}, { again = true }), live = false)
         }
         rule.onNodeWithText("Le test n'a pas pu joindre Atelier.").assertExists()
         rule.onNodeWithText("Réessayer").performClick()
