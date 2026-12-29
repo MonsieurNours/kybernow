@@ -22,11 +22,11 @@ Exit codes: 0 everything matches, 1 differences, 2 a capture is missing or a nam
 
 - Position and size: 1 logical point at most. Flat colours: the same, within 1 level out of 255 (4 through translucent glass). Cut or missing text, wrong weight, radii, cut corners, shadows and extra elements are refused.
 - Font smoothing differs between systems. It is measured across the whole screen, removed, and shown. It is the only tolerance.
-- An area the app cannot reproduce goes into [exclusions.json](exclusions.json) with its reason. No reason, no exclusion.
+- An area the app cannot reproduce goes into [exclusions.json](exclusions.json) with its reason. No reason, no exclusion. `langue` and `theme` limit it to one shot.
 - Menus drawn by the system (`"comparaison": "textes"`) are compared by their entries only, from the app's own `.json` list.
 
 ## Files
 
-`catalogue/*.json` holds the screens and the gestures that lead to them; `catalogue/hors-ecran.jsonc` the texts the mockups never show, and why ("jamais dessiné" means never drawn: ask for a design first); `appareils.json` the devices and the screens of each app; `mouvements.json` the animations; `empreintes.json` the fingerprint of the approved mockups. Images and reports go to `.sortie/`, outside git.
+`catalogue/*.json` holds the screens and the gestures that lead to them; `catalogue/hors-ecran.jsonc` the texts the mockups never show, and why ("jamais dessiné" means never drawn: ask for a design first); `appareils.json` the devices and the screens of each app (`style`: one more rule for an effect the system cannot do, with its reason; Android compares the session panels with the mockup without its blur, so everything else is strict again and nothing is excluded); `mouvements.json` the animations; `empreintes.json` the fingerprint of the approved mockups. Images and reports go to `.sortie/`, outside git.
 
 `node banc.mjs couverture` finds what the mockups show and the catalogue misses. `node banc.mjs cadence <film>` measures the frame rate. `node banc.mjs livraison <packages>` refuses any file that contains the showcase. Self tests: `node --test tests/maquettes/essais/*.test.mjs`.

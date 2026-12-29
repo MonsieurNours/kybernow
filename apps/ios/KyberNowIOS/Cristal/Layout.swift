@@ -1,0 +1,133 @@
+// Où se tient chaque chose, selon la forme de l'écran (maquettes : `phone`,
+// `bienvenue.couche`, `bienvenue.tab`, `bienvenue.tabp`). Quatre formes, chacune
+// sur sa taille de référence, que `unit` agrandit ou réduit tout ensemble :
+//
+//     téléphone 390 × 844 · téléphone couché 844 × 390
+//     tablette couchée 1180 × 820 · tablette debout 820 × 1180
+//
+// Une fenêtre étroite d'iPad prend la forme du téléphone. Un texte agrandi par
+// la personne grandit l'unité : la place se compte alors en moins de points, et
+// un grand texte sur iPad passe de lui-même à la forme du téléphone.
+
+import SwiftUI
+
+struct TouchLayout: Equatable {
+    enum Form { case phone, lying, tablet, tabletUp }
+    /// Où en est l'écran : ce qui place le bloc.
+    enum Page: Equatable {
+        /// L'accueil, avec ou sans la rangée des titres. Sur téléphone, la
+        /// place du bloc vient de sa zone (`HomePhone`).
+        case home(titles: Bool)
+        /// La connexion, un échec, un parcours : le bloc face au texte.
+        case journey
+        /// Le même quand le texte est long : le bloc plus petit.
+        case small
+    }
+
+    let size: CGSize
+    let insets: EdgeInsets
+    let form: Form
+    let unit: CGFloat
+
+    init(size: CGSize, insets: EdgeInsets, textScale: CGFloat = 1) {
+        self.size = size
+        self.insets = insets
+        // La place, en points de texte ordinaire.
+        let w = size.width / textScale, h = size.height / textScale
+        func fit(_ rw: CGFloat, _ rh: CGFloat) -> CGFloat { min(w / rw, h / rh) }
+        let least: CGFloat = 0.78
+        if w > h, fit(1180, 820) >= least {
+            form = .tablet
+            unit = min(1.5, fit(1180, 820)) * textScale
+        } else if fit(820, 1180) >= least, w >= 640 {
+            form = .tabletUp
+            unit = min(1.5, fit(820, 1180)) * textScale
+        } else if w > h, h < 560 {
+            form = .lying
+            unit = min(1.3, max(0.9, fit(844, 390))) * textScale
+        } else {
+            form = .phone
+            unit = min(1.2, max(0.82, w / 390)) * textScale
+        }
+    }
+
+    var isPhone: Bool { form == .phone }
+    /// Le texte à gauche du bloc, ou dessous, centré.
+    var centered: Bool { form == .phone || form == .tabletUp }
+
+    /// Le coin haut gauche des maquettes dans la fenêtre. La place qui reste se
+    /// partage de part et d'autre ; la barre d'état et l'encoche décalent le tout.
+    var origin: CGPoint {
+        switch form {
+        case .phone: CGPoint(x: ((size.width - width) / 2).rounded(), y: insets.top - 47 * unit)
+        case .lying: CGPoint(x: max(0, max(insets.leading, insets.trailing) - 47 * unit), y: ((size.height - 390 * unit) / 2).rounded())
+        case .tablet: CGPoint(x: ((size.width - 1180 * unit) / 2).rounded(), y: ((size.height - 820 * unit) / 2).rounded())
+        case .tabletUp: CGPoint(x: ((size.width - 820 * unit) / 2).rounded(), y: ((size.height - 1180 * unit) / 2).rounded())
+        }
+    }
+
+    /// Largeur d'une colonne de téléphone : tout l'écran, ou la même au milieu d'une fenêtre large.
+    var width: CGFloat { min(size.width, 470 * max(1, unit)) }
+
+    func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: origin.x + x * unit, y: origin.y + y * unit) }
+
+    /// Centre et côté du bloc, des maquettes à l'écran.
+    func block(_ page: Page) -> CrystalBlock.Place {
+        let b: (x: CGFloat, y: CGFloat, side: CGFloat) = switch (form, page) {
+        case (.phone, .home(true)): (195, 200, 196)
+        case (.phone, .home(false)): (195, 232, 248)
+        case (.phone, .journey): (195, 214, 206)
+        case (.phone, .small): (195, 134, 104)
+        case (.lying, .home(true)): (146, 132, 168)
+        case (.lying, .home(false)), (.lying, .journey): (166, 196, 214)
+        case (.lying, .small): (120, 196, 140)
+        case (.tablet, .home(true)): (220, 236, 300)
+        case (.tablet, .home(false)): (273, 308, 396)
+        case (.tablet, .journey): (276, 404, 360)
+        case (.tablet, .small): (214, 404, 280)
+        case (.tabletUp, .home(true)): (410, 262, 330)
+        case (.tabletUp, .home(false)): (410, 330, 400)
+        case (.tabletUp, .journey): (410, 330, 380)
+        case (.tabletUp, .small): (410, 210, 220)
+        }
+        // Sur téléphone, le milieu est celui de l'écran.
+        let p = point(b.x, b.y)
+        return .init(x: form == .phone ? size.width / 2 : p.x, y: p.y, side: b.side * unit)
+    }
+
+    /// Le cadre du texte d'un parcours (maquettes : `.q-col`).
+    func journey(small: Bool) -> CGRect {
+        let r: (x: CGFloat, y: CGFloat, right: CGFloat, bottom: CGFloat) = switch form {
+        case .phone: (22, small ? 212 : 338, 22, 34)
+        case .lying: (small ? 236 : 326, 40, 56, 16)
+        case .tablet: (small ? 400 : 520, 50, 52, 24)
+        case .tabletUp: (80, small ? 360 : 560, 80, 70)
+        }
+        if form == .phone {
+            let x = (size.width - width) / 2 + r.x * unit, y = origin.y + r.y * unit
+            return CGRect(x: x, y: y, width: size.width - 2 * x, height: max(0, size.height - y - max(insets.bottom, 16 * unit)))
+        }
+        let ref: CGSize = switch form { case .lying: CGSize(width: 844, height: 390); case .tablet: CGSize(width: 1180, height: 820); default: CGSize(width: 820, height: 1180) }
+        let p = point(r.x, r.y)
+        let right = form == .lying ? size.width - max(insets.trailing, 0) - 9 * unit : origin.x + (ref.width - r.right) * unit
+        return CGRect(x: p.x, y: p.y, width: max(0, right - p.x), height: max(0, (ref.height - r.bottom - r.y) * unit))
+    }
+}
+
+extension DynamicTypeSize {
+    /// Combien les lettres de l'app grandissent : la courbe du corps de texte du système.
+    var knScale: CGFloat {
+        switch self {
+        case .xSmall, .small, .medium, .large: 1
+        case .xLarge: 1.08
+        case .xxLarge: 1.16
+        case .xxxLarge: 1.26
+        case .accessibility1: 1.45
+        case .accessibility2: 1.65
+        case .accessibility3: 1.9
+        case .accessibility4: 2.15
+        case .accessibility5: 2.4
+        @unknown default: 1
+        }
+    }
+}

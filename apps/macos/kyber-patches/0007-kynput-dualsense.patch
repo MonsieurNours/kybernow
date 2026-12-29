@@ -1,0 +1,650 @@
+diff --git a/kynput-rs/src/lib.rs b/kynput-rs/src/lib.rs
+index 2af0444..2e7a165 100644
+--- a/kynput-rs/src/lib.rs
++++ b/kynput-rs/src/lib.rs
+@@ -64,6 +64,8 @@ pub enum InputType {
+     Unicode,
+     /// KyberNow: a pen.
+     Pen,
++    /// KyberNow: a DualSense beyond its buttons ([`GamepadExtra`]).
++    GamepadExtra,
+ }
+ 
+ impl InputType {
+@@ -81,6 +83,7 @@ impl InputType {
+             sys::kynput_InputType_KYNPUT_INPUT_TYPE_CLIPBOARD => Some(Self::Clipboard),
+             sys::kynput_InputType_KYNPUT_INPUT_TYPE_UNICODE => Some(Self::Unicode),
+             sys::kynput_InputType_KYNPUT_INPUT_TYPE_PEN => Some(Self::Pen),
++            sys::kynput_InputType_KYNPUT_INPUT_TYPE_GAMEPAD_EXTRA => Some(Self::GamepadExtra),
+ 
+             _ => None,
+         }
+@@ -100,6 +103,7 @@ impl InputType {
+             Self::Clipboard => sys::kynput_InputType_KYNPUT_INPUT_TYPE_CLIPBOARD,
+             Self::Unicode => sys::kynput_InputType_KYNPUT_INPUT_TYPE_UNICODE,
+             Self::Pen => sys::kynput_InputType_KYNPUT_INPUT_TYPE_PEN,
++            Self::GamepadExtra => sys::kynput_InputType_KYNPUT_INPUT_TYPE_GAMEPAD_EXTRA,
+         }
+     }
+ }
+@@ -1466,6 +1470,33 @@ impl Cursor {
+ 
+ pub type GamepadId = sys::kynput_GamepadId;
+ 
++/// KyberNow: kynput's own encoding, shared as a file: the C API only carries
++/// its bytes.
++#[path = "../../kynput-types/src/types/gamepad_extra.rs"]
++pub mod gamepad_extra;
++
++pub use gamepad_extra::GamepadExtra;
++
++/// What this host offers to each client that connects ([`GamepadExtra::Host`]).
++pub fn host_gamepad_extra() -> Option<Packet> {
++    let pkt = unsafe { sys::kynput_host_gamepad_extra() };
++    (!pkt.is_null()).then(|| Packet::from_ptr_mut(pkt))
++}
++
++impl GamepadExtra {
++    pub fn from_packet(pkt: &Packet) -> Option<Self> {
++        let mut buf = [0u8; 560];
++        let len = unsafe { sys::kynput_gamepad_extra_from_packet(pkt.to_ptr(), buf.as_mut_ptr(), buf.len()) };
++        Self::from_bytes(&buf[..len])
++    }
++
++    pub fn to_packet(&self, target: InputTarget) -> Option<Packet> {
++        let bytes = self.to_bytes();
++        let pkt = unsafe { sys::kynput_gamepad_extra_to_packet(target.to_u32(), bytes.as_ptr(), bytes.len()) };
++        (!pkt.is_null()).then(|| Packet::from_ptr_mut(pkt))
++    }
++}
++
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ pub enum GamepadControl {
+     Plug {
+diff --git a/kynput-types/src/types/gamepad_extra.rs b/kynput-types/src/types/gamepad_extra.rs
+new file mode 100644
+index 0000000..dc18f7b
+--- /dev/null
++++ b/kynput-types/src/types/gamepad_extra.rs
+@@ -0,0 +1,401 @@
++// KyberNow: what a gamepad has beyond buttons, axes and rumble (DualSense and
++// DualShock 4: motion sensors, touchpad, battery, adaptive triggers, lights,
++// HD haptics). docs/dualsense.md in KyberNow describes the exchange.
++//
++// Buttons, axes and rumble stay in `GamepadEvent`, untouched: nothing here is
++// on their path, and a peer without this type keeps playing as before.
++//
++// - The host announces what it can do (`Host`) to each client that connects.
++//   Older clients drop the packet (unknown type). A client that never gets it
++//   sends nothing of this type.
++// - The client then says what each of its gamepads has (`Caps`), after its
++//   `Plug`; the host answers with the gamepad it created (`Model`). The
++//   client only sends what both sides have.
++// - Each `Motion`, `Touch`, `Battery` and `Effect` carries a whole state, no
++//   delta: the next one repairs a lost one.
++//
++// Unknown kinds are refused with an error, never a panic, and bytes after a
++// known packet are ignored: both can grow.
++//
++// This file only uses `std` and nothing of its crate: kynput-rs includes it as
++// is (`#[path]`), so that both sides of the C API share one encoding.
++
++/// What a gamepad, or a host, has.
++pub mod feature {
++    /// Gyroscope and accelerometer.
++    pub const MOTION: u32 = 1 << 0;
++    /// Two fingers on the touchpad, and its click.
++    pub const TOUCHPAD: u32 = 1 << 1;
++    /// Adaptive triggers.
++    pub const TRIGGERS: u32 = 1 << 2;
++    /// Light bar.
++    pub const LIGHTBAR: u32 = 1 << 3;
++    /// Player lights.
++    pub const PLAYER_LEDS: u32 = 1 << 4;
++    /// Microphone mute button and its light.
++    pub const MUTE: u32 = 1 << 5;
++    /// Battery level.
++    pub const BATTERY: u32 = 1 << 6;
++    /// HD haptics (voice coils): `Haptics` packets.
++    pub const HD_HAPTICS: u32 = 1 << 7;
++}
++
++/// Which gamepad games see on the host.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++#[repr(u8)]
++pub enum PadModel {
++    Xbox = 0,
++    DualShock4 = 1,
++    DualSense = 2,
++}
++
++impl PadModel {
++    fn from_u8(v: u8) -> Option<Self> {
++        match v {
++            0 => Some(Self::Xbox),
++            1 => Some(Self::DualShock4),
++            2 => Some(Self::DualSense),
++            _ => None,
++        }
++    }
++}
++
++/// A finger on the touchpad: 0 to 65535 from the left and from the top.
++pub type Finger = Option<(u16, u16)>;
++
++/// Bytes of a DualSense output report after its number (`DS5EffectsState_t`
++/// in SDL).
++pub const EFFECT_SIZE: usize = 47;
++
++/// Trigger effects let through: off, feedback, weapon and vibration, old and
++/// new, and their simple forms. The others are not effects: 0xFC to 0xFE set
++/// or calibrate the trigger's motor, which could leave a real gamepad out of
++/// order.
++const TRIGGER_MODES: [u8; 12] =
++    [0x05, 0x01, 0x02, 0x06, 0x11, 0x12, 0x21, 0x22, 0x23, 0x25, 0x26, 0x27];
++const TRIGGER_OFF: u8 = 0x05;
++
++/// A trigger's part of an output report, its mode first: off if it is not one
++/// of [`TRIGGER_MODES`]. Both sides apply it.
++pub fn safe_trigger(trigger: &mut [u8]) {
++    if trigger.first().is_some_and(|mode| !TRIGGER_MODES.contains(mode)) {
++        trigger.fill(0);
++        trigger[0] = TRIGGER_OFF;
++    }
++}
++
++/// Most bytes of a `Haptics` packet (40 ms).
++pub const MAX_HAPTICS: usize = 480;
++
++/// Battery level unknown.
++pub const BATTERY_UNKNOWN: u8 = 255;
++
++#[derive(Clone, Debug, PartialEq, Eq)]
++pub enum GamepadExtra {
++    /// Host to client, on connection: the best gamepad it creates for a
++    /// DualSense, and what comes and goes with it.
++    Host { model: PadModel, features: u32 },
++    /// Client to host, after `Plug`: what this gamepad has.
++    Caps { id: u32, features: u32 },
++    /// Host to client, after `Caps`: the gamepad games see, and what it takes.
++    Model { id: u32, model: PadModel, features: u32 },
++    /// Client to host. DualSense axes and signs (those of SDL).
++    Motion {
++        id: u32,
++        /// The gamepad's clock, or the device's: only differences count.
++        timestamp_us: u32,
++        /// 1/16 degree per second.
++        gyro: [i16; 3],
++        /// 1/8192 g.
++        accel: [i16; 3],
++    },
++    /// Client to host. `contacts`: a number for each finger, new each time it
++    /// is put down (it only counts for a finger that is down).
++    Touch { id: u32, fingers: [Finger; 2], contacts: [u8; 2], click: bool, mute: bool },
++    /// Client to host: where the fingers already down have slid. It travels
++    /// apart from the buttons, like `Motion`, so it may come late or early: it
++    /// neither puts a finger down nor lifts one, and only counts for the same
++    /// contact.
++    Slide { id: u32, fingers: [Finger; 2], contacts: [u8; 2] },
++    /// Client to host: 0 to 100, or `BATTERY_UNKNOWN`.
++    Battery { id: u32, percent: u8, charging: bool },
++    /// Host to client: a DualSense output report without its number. Its flags
++    /// say which parts count; the host only leaves triggers and lights.
++    Effect { id: u32, report: [u8; EFFECT_SIZE] },
++    /// Host to client: HD haptics, 16-bit little-endian stereo at 3 kHz (what
++    /// a PlayStation streams to a DualSense). `seq` counts packets.
++    Haptics { id: u32, seq: u16, pcm: Vec<u8> },
++}
++
++const HOST: u8 = 0;
++const CAPS: u8 = 1;
++const MODEL: u8 = 2;
++const MOTION: u8 = 3;
++const TOUCH: u8 = 4;
++const BATTERY: u8 = 5;
++const EFFECT: u8 = 6;
++const HAPTICS: u8 = 7;
++const SLIDE: u8 = 8;
++
++const TOUCH_CLICK: u8 = 1 << 0;
++const TOUCH_MUTE: u8 = 1 << 1;
++const TOUCH_FINGER: [u8; 2] = [1 << 2, 1 << 3];
++
++/// Reads big-endian fields; `None` past the end.
++struct Reader<'a>(&'a [u8]);
++
++impl Reader<'_> {
++    fn take<const N: usize>(&mut self) -> Option<[u8; N]> {
++        let (head, rest) = self.0.split_first_chunk::<N>()?;
++        self.0 = rest;
++        Some(*head)
++    }
++    fn u8(&mut self) -> Option<u8> {
++        self.take::<1>().map(|b| b[0])
++    }
++    fn u16(&mut self) -> Option<u16> {
++        self.take().map(u16::from_be_bytes)
++    }
++    fn u32(&mut self) -> Option<u32> {
++        self.take().map(u32::from_be_bytes)
++    }
++    fn fingers(&mut self) -> Option<(u8, [Finger; 2], [u8; 2])> {
++        let flags = self.u8()?;
++        let mut fingers = [None; 2];
++        for (finger, bit) in fingers.iter_mut().zip(TOUCH_FINGER) {
++            let at = (self.u16()?, self.u16()?);
++            *finger = (flags & bit != 0).then_some(at);
++        }
++        Some((flags, fingers, self.take()?))
++    }
++    fn xyz(&mut self) -> Option<[i16; 3]> {
++        Some([self.u16()? as i16, self.u16()? as i16, self.u16()? as i16])
++    }
++}
++
++fn put_fingers(out: &mut Vec<u8>, mut flags: u8, fingers: &[Finger; 2], contacts: &[u8; 2]) {
++    for (finger, bit) in fingers.iter().zip(TOUCH_FINGER) {
++        if finger.is_some() {
++            flags |= bit;
++        }
++    }
++    out.push(flags);
++    for finger in fingers {
++        let (x, y) = finger.unwrap_or_default();
++        out.extend(x.to_be_bytes());
++        out.extend(y.to_be_bytes());
++    }
++    out.extend(contacts);
++}
++
++impl GamepadExtra {
++    /// The gamepad concerned (`None`: the host itself).
++    pub fn id(&self) -> Option<u32> {
++        match *self {
++            Self::Host { .. } => None,
++            Self::Caps { id, .. }
++            | Self::Model { id, .. }
++            | Self::Motion { id, .. }
++            | Self::Touch { id, .. }
++            | Self::Slide { id, .. }
++            | Self::Battery { id, .. }
++            | Self::Effect { id, .. }
++            | Self::Haptics { id, .. } => Some(id),
++        }
++    }
++
++    /// Whether a client may send it to a host.
++    pub fn is_from_client(&self) -> bool {
++        matches!(
++            self,
++            Self::Caps { .. }
++                | Self::Motion { .. }
++                | Self::Touch { .. }
++                | Self::Slide { .. }
++                | Self::Battery { .. }
++        )
++    }
++
++    pub fn to_bytes(&self) -> Vec<u8> {
++        let mut out = Vec::with_capacity(56);
++        match self {
++            Self::Host { model, features } => {
++                out.extend([HOST, *model as u8]);
++                out.extend(features.to_be_bytes());
++            }
++            Self::Caps { id, features } => {
++                out.push(CAPS);
++                out.extend(id.to_be_bytes());
++                out.extend(features.to_be_bytes());
++            }
++            Self::Model { id, model, features } => {
++                out.push(MODEL);
++                out.extend(id.to_be_bytes());
++                out.push(*model as u8);
++                out.extend(features.to_be_bytes());
++            }
++            Self::Motion { id, timestamp_us, gyro, accel } => {
++                out.push(MOTION);
++                out.extend(id.to_be_bytes());
++                out.extend(timestamp_us.to_be_bytes());
++                for v in gyro.iter().chain(accel) {
++                    out.extend(v.to_be_bytes());
++                }
++            }
++            Self::Touch { id, fingers, contacts, click, mute } => {
++                out.push(TOUCH);
++                out.extend(id.to_be_bytes());
++                let mut flags = 0;
++                if *click {
++                    flags |= TOUCH_CLICK;
++                }
++                if *mute {
++                    flags |= TOUCH_MUTE;
++                }
++                put_fingers(&mut out, flags, fingers, contacts);
++            }
++            Self::Slide { id, fingers, contacts } => {
++                out.push(SLIDE);
++                out.extend(id.to_be_bytes());
++                put_fingers(&mut out, 0, fingers, contacts);
++            }
++            Self::Battery { id, percent, charging } => {
++                out.push(BATTERY);
++                out.extend(id.to_be_bytes());
++                out.extend([*percent, u8::from(*charging)]);
++            }
++            Self::Effect { id, report } => {
++                out.push(EFFECT);
++                out.extend(id.to_be_bytes());
++                out.extend(report);
++            }
++            Self::Haptics { id, seq, pcm } => {
++                out.push(HAPTICS);
++                out.extend(id.to_be_bytes());
++                out.extend(seq.to_be_bytes());
++                out.extend(pcm);
++            }
++        }
++        out
++    }
++
++    /// `None`: too short, or a kind this build does not know.
++    pub fn from_bytes(data: &[u8]) -> Option<Self> {
++        let mut r = Reader(data);
++        let kind = r.u8()?;
++        if kind == HOST {
++            return Some(Self::Host { model: PadModel::from_u8(r.u8()?)?, features: r.u32()? });
++        }
++        let id = r.u32()?;
++        Some(match kind {
++            CAPS => Self::Caps { id, features: r.u32()? },
++            MODEL => Self::Model { id, model: PadModel::from_u8(r.u8()?)?, features: r.u32()? },
++            MOTION => Self::Motion { id, timestamp_us: r.u32()?, gyro: r.xyz()?, accel: r.xyz()? },
++            TOUCH => {
++                let (flags, fingers, contacts) = r.fingers()?;
++                Self::Touch { id, fingers, contacts, click: flags & TOUCH_CLICK != 0, mute: flags & TOUCH_MUTE != 0 }
++            }
++            SLIDE => {
++                let (_, fingers, contacts) = r.fingers()?;
++                Self::Slide { id, fingers, contacts }
++            }
++            BATTERY => {
++                let percent = r.u8()?;
++                Self::Battery {
++                    id,
++                    percent: if percent == BATTERY_UNKNOWN { percent } else { percent.min(100) },
++                    charging: r.u8()? != 0,
++                }
++            }
++            EFFECT => Self::Effect { id, report: r.take()? },
++            HAPTICS => {
++                let seq = r.u16()?;
++                // Whole stereo samples only.
++                let pcm = r.0;
++                if pcm.is_empty() || pcm.len() > MAX_HAPTICS || pcm.len() % 4 != 0 {
++                    return None;
++                }
++                Self::Haptics { id, seq, pcm: pcm.to_vec() }
++            }
++            _ => return None,
++        })
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn samples() -> Vec<GamepadExtra> {
++        let mut report = [0u8; EFFECT_SIZE];
++        for (i, b) in report.iter_mut().enumerate() {
++            *b = i as u8;
++        }
++        vec![
++            GamepadExtra::Host { model: PadModel::DualSense, features: feature::MOTION | feature::TRIGGERS },
++            GamepadExtra::Caps { id: 3, features: u32::MAX },
++            GamepadExtra::Model { id: 3, model: PadModel::DualShock4, features: feature::LIGHTBAR },
++            GamepadExtra::Motion { id: 1, timestamp_us: 0xfffe_0001, gyro: [-1, 2, i16::MIN], accel: [0, 8192, i16::MAX] },
++            GamepadExtra::Touch { id: 0, fingers: [Some((0, 65535)), None], contacts: [9, 0], click: true, mute: false },
++            GamepadExtra::Touch { id: 0, fingers: [None, Some((12, 13))], contacts: [0, 255], click: false, mute: true },
++            GamepadExtra::Slide { id: 5, fingers: [None, Some((65535, 1))], contacts: [1, 2] },
++            GamepadExtra::Battery { id: 2, percent: 55, charging: true },
++            GamepadExtra::Battery { id: 2, percent: BATTERY_UNKNOWN, charging: false },
++            GamepadExtra::Effect { id: 7, report },
++            GamepadExtra::Haptics { id: 0, seq: 65535, pcm: vec![1; 120] },
++        ]
++    }
++
++    #[test]
++    fn round_trip() {
++        for extra in samples() {
++            assert_eq!(GamepadExtra::from_bytes(&extra.to_bytes()), Some(extra));
++        }
++    }
++
++    #[test]
++    fn short_or_unknown_is_refused() {
++        for extra in samples() {
++            let data = extra.to_bytes();
++            let fixed = if matches!(extra, GamepadExtra::Haptics { .. }) { 7 } else { data.len() - 1 };
++            for len in 0..=fixed {
++                assert_eq!(GamepadExtra::from_bytes(&data[..len]), None, "{extra:?}, {len} bytes");
++            }
++        }
++        assert_eq!(GamepadExtra::from_bytes(&[200, 0, 0, 0, 0, 1, 2, 3]), None, "unknown kind");
++        assert_eq!(GamepadExtra::from_bytes(&[HOST, 9, 0, 0, 0, 0]), None, "unknown model");
++        // Half a stereo sample, or too much at once.
++        assert_eq!(GamepadExtra::from_bytes(&[HAPTICS, 0, 0, 0, 0, 0, 0, 1, 2]), None);
++        let long = GamepadExtra::Haptics { id: 0, seq: 0, pcm: vec![0; MAX_HAPTICS + 4] };
++        assert_eq!(GamepadExtra::from_bytes(&long.to_bytes()), None);
++    }
++
++    #[test]
++    fn later_fields_are_ignored() {
++        let motion = GamepadExtra::Motion { id: 1, timestamp_us: 5, gyro: [1, 2, 3], accel: [4, 5, 6] };
++        let mut data = motion.to_bytes();
++        data.extend([9; 12]);
++        assert_eq!(GamepadExtra::from_bytes(&data), Some(motion));
++    }
++
++    #[test]
++    fn only_a_clients_own_packets() {
++        let from_client = samples().iter().filter(|e| e.is_from_client()).count();
++        assert_eq!(from_client, 7);
++    }
++
++    #[test]
++    fn triggers_never_get_a_service_mode() {
++        for mode in 0..=255u8 {
++            let mut t = [mode, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
++            safe_trigger(&mut t);
++            if TRIGGER_MODES.contains(&mode) {
++                assert_eq!(t, [mode, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
++            } else {
++                assert_eq!(t, [0x05, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "{mode:#04x}");
++            }
++        }
++        assert!((0xfb..=0xffu8).all(|m| !TRIGGER_MODES.contains(&m)));
++        safe_trigger(&mut []);
++    }
++}
+diff --git a/kynput-types/src/types/mod.rs b/kynput-types/src/types/mod.rs
+index 0937915..94a0713 100644
+--- a/kynput-types/src/types/mod.rs
++++ b/kynput-types/src/types/mod.rs
+@@ -35,6 +35,7 @@ mod clipboard;
+ mod control_event;
+ mod cursor;
+ mod gamepad;
++pub mod gamepad_extra;
+ mod keyboard;
+ mod mouse_button;
+ mod mouse_move;
+@@ -47,6 +48,7 @@ pub use clipboard::{ClipboardData, ClipboardEvent, ClipboardFormat, MAX_CLIPBOAR
+ pub use control_event::ControlEvent;
+ pub use cursor::{Cursor, CursorData, CursorFormat};
+ pub use gamepad::{GamepadAxis, GamepadButton, GamepadControl, GamepadEvent, GamepadId};
++pub use gamepad_extra::GamepadExtra;
+ pub use keyboard::KeyboardKey;
+ pub use mouse_button::{MouseButton, MouseButtonType};
+ pub use mouse_move::MouseMove;
+@@ -86,6 +88,8 @@ pub enum InputType {
+     Unicode,
+     /// KyberNow: a pen ([`Pen`]).
+     Pen,
++    /// KyberNow: a DualSense beyond its buttons ([`GamepadExtra`]).
++    GamepadExtra,
+ }
+ 
+ impl InputType {
+@@ -106,6 +110,7 @@ impl InputType {
+             9 => Some(InputType::Clipboard),
+             10 => Some(InputType::Unicode),
+             11 => Some(InputType::Pen),
++            12 => Some(InputType::GamepadExtra),
+             _ => None,
+         }
+     }
+@@ -124,10 +129,26 @@ impl InputType {
+             InputType::Clipboard => ClipboardEvent::FILTERABLE,
+             InputType::Unicode => UnicodeInput::FILTERABLE,
+             InputType::Pen => Pen::FILTERABLE,
++            InputType::GamepadExtra => GamepadExtra::FILTERABLE,
+         }
+     }
+ }
+ 
++impl GamepadExtra {
++    /// Like [`GamepadControl`]: it also carries what each gamepad has.
++    pub const FILTERABLE: bool = false;
++
++    pub fn deserialize(data: &[u8]) -> crate::Result<Self> {
++        Self::from_bytes(data).ok_or(crate::Error::InvalidType)
++    }
++}
++
++impl InputEvent for GamepadExtra {
++    fn serialize(&self) -> Vec<u8> {
++        self.to_bytes()
++    }
++}
++
+ #[derive(Clone, Debug)]
+ pub enum InputTypeMetadata {
+     Cursor { format: CursorFormat },
+@@ -147,6 +168,7 @@ fn converters() {
+         InputType::ControlEvent,
+         InputType::Unicode,
+         InputType::Pen,
++        InputType::GamepadExtra,
+     ];
+ 
+     for v in &values {
+diff --git a/kynput/src/capi/mod.rs b/kynput/src/capi/mod.rs
+index 74bc91b..e0a70b3 100644
+--- a/kynput/src/capi/mod.rs
++++ b/kynput/src/capi/mod.rs
+@@ -1642,6 +1642,57 @@ pub extern "C" fn kynput_control_event_to_packet(
+     ))
+ }
+ 
++// KyberNow: a DualSense beyond its buttons (`types/gamepad_extra.rs`), as the
++// bytes of that encoding: kynput-rs reads and writes them with the same file.
++
++/// What this host offers to each client that connects, as a packet for it;
++/// NULL: buttons, axes and rumble only.
++#[unsafe(no_mangle)]
++pub extern "C" fn kynput_host_gamepad_extra() -> Option<Box<InputPacket>> {
++    let extra = crate::dualsense::host_announcement()?;
++    Some(Box::new(crate::InputPacket::new(crate::InputTarget::Client, crate::Payload::GamepadExtra(extra))))
++}
++
++/// NULL if `data` is not a valid packet of this type.
++///
++/// # Safety
++/// `data` must point to `len` readable bytes.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn kynput_gamepad_extra_to_packet(
++    target: InputTarget,
++    data: *const u8,
++    len: usize,
++) -> Option<Box<InputPacket>> {
++    if data.is_null() {
++        return None;
++    }
++    let bytes = unsafe { std::slice::from_raw_parts(data, len) };
++    let extra = crate::types::GamepadExtra::from_bytes(bytes)?;
++    Some(Box::new(crate::InputPacket::new(target, crate::Payload::GamepadExtra(extra))))
++}
++
++/// Copies the encoded packet into `out` and returns its size; 0 for another
++/// packet or if `capacity` is too small (560 bytes hold any of them).
++///
++/// # Safety
++/// `out` must point to `capacity` writable bytes.
++#[unsafe(no_mangle)]
++pub unsafe extern "C" fn kynput_gamepad_extra_from_packet(
++    packet: &InputPacket,
++    out: *mut u8,
++    capacity: usize,
++) -> usize {
++    let crate::Payload::GamepadExtra(extra) = &packet.payload else {
++        return 0;
++    };
++    let bytes = extra.to_bytes();
++    if out.is_null() || bytes.len() > capacity {
++        return 0;
++    }
++    unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), out, bytes.len()) };
++    bytes.len()
++}
++
+ // KyberNow: pens (graphics tablet, Apple Pencil, stylus). A client sends them
+ // only once the host sent `PenAvailable`; see `types/pen.rs`.
+ 
+diff --git a/kynput/src/packet.rs b/kynput/src/packet.rs
+index 7ced689..b432dde 100644
+--- a/kynput/src/packet.rs
++++ b/kynput/src/packet.rs
+@@ -19,7 +19,7 @@
+ // along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ 
+ use crate::types::{
+-    ClipboardEvent, ControlEvent, Cursor, GamepadControl, GamepadEvent, InputEvent, InputType,
++    ClipboardEvent, ControlEvent, Cursor, GamepadControl, GamepadEvent, GamepadExtra, InputEvent, InputType,
+     KeyboardKey, MouseButton, MouseMove, MousePosition, MouseWheel, Pen, UnicodeInput,
+ };
+ use crate::{Error, Result};
+@@ -56,6 +56,8 @@ pub enum Payload {
+     Unicode(UnicodeInput),
+     /// KyberNow: a pen.
+     Pen(Pen),
++    /// KyberNow: a DualSense beyond its buttons.
++    GamepadExtra(GamepadExtra),
+ }
+ 
+ impl Payload {
+@@ -73,6 +75,7 @@ impl Payload {
+             Payload::Clipboard(_) => InputType::Clipboard,
+             Payload::Unicode(_) => InputType::Unicode,
+             Payload::Pen(_) => InputType::Pen,
++            Payload::GamepadExtra(_) => InputType::GamepadExtra,
+         }
+     }
+ 
+@@ -90,6 +93,7 @@ impl Payload {
+             Payload::Clipboard(v) => v,
+             Payload::Unicode(v) => v,
+             Payload::Pen(v) => v,
++            Payload::GamepadExtra(v) => v,
+         }
+     }
+ 
+@@ -116,6 +120,7 @@ impl Payload {
+             InputType::Clipboard => Payload::Clipboard(ClipboardEvent::deserialize(buf)?),
+             InputType::Unicode => Payload::Unicode(UnicodeInput::deserialize(buf)?),
+             InputType::Pen => Payload::Pen(Pen::deserialize(buf)?),
++            InputType::GamepadExtra => Payload::GamepadExtra(GamepadExtra::deserialize(buf)?),
+         };
+ 
+         Ok(payload)

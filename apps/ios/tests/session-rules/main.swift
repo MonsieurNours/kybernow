@@ -31,6 +31,35 @@ for s: SessionStep in [.preparing, .connecting, .starting, .ending, .ended, .fai
 check(SessionRules.gameOwnsRemote(.streaming), "télécommande au jeu pendant l'image")
 check(!SessionRules.gameOwnsRemote(.reconnecting), "Retour à l'app pendant la reconnexion")
 
+// Une fenêtre devant l'image garde le clavier, la souris et la manette.
+check(!SessionRules.keepsInputs(drawer: false, shortcuts: false, settings: false, external: false), "l'image seule : tout va au jeu")
+check(SessionRules.keepsInputs(drawer: true, shortcuts: false, settings: false, external: false), "le tiroir garde tout")
+check(!SessionRules.keepsInputs(drawer: true, shortcuts: false, settings: false, external: true), "sur un écran externe, le tiroir ne couvre rien")
+for external in [false, true] {
+    check(SessionRules.keepsInputs(drawer: false, shortcuts: true, settings: false, external: external), "la liste des raccourcis garde tout")
+    check(SessionRules.keepsInputs(drawer: false, shortcuts: false, settings: true, external: external), "les réglages gardent tout")
+}
+
+// Partir : la question d'abord, si cela arrête autre chose.
+check(SessionRules.asksBeforeLeaving(borrower: true, guest: false, recording: false, guests: 0), "un ami : rendre, ou seulement se déconnecter")
+check(SessionRules.asksBeforeLeaving(borrower: false, guest: false, recording: true, guests: 0), "un enregistrement en cours")
+check(SessionRules.asksBeforeLeaving(borrower: false, guest: false, recording: false, guests: 1), "un invité est là")
+check(!SessionRules.asksBeforeLeaving(borrower: false, guest: false, recording: false, guests: 0), "rien à arrêter : on part")
+check(!SessionRules.asksBeforeLeaving(borrower: false, guest: true, recording: true, guests: 2), "un invité n'arrête rien")
+
+// « Vous êtes toujours là ? » : lu seulement s'il se voit.
+check(SessionRules.confirmsIdle(background: false, settings: false), "sur l'image")
+check(!SessionRules.confirmsIdle(background: true, settings: false), "app cachée")
+check(!SessionRules.confirmsIdle(background: false, settings: true), "derrière les réglages")
+
+// HDR : jamais montré allumé s'il n'est pas dans l'image.
+let asked = Date(timeIntervalSince1970: 1_000)
+check(SessionRules.showsHDR(wanted: true, active: true, asked: nil), "voulu et là")
+check(!SessionRules.showsHDR(wanted: true, active: false, asked: nil), "voulu, pas là")
+check(!SessionRules.showsHDR(wanted: false, active: true, asked: nil), "coupé, pas encore parti")
+check(SessionRules.showsHDR(wanted: true, active: false, asked: asked, now: asked.addingTimeInterval(3)), "demandé à l'instant : l'image repart")
+check(!SessionRules.showsHDR(wanted: true, active: false, asked: asked, now: asked.addingTimeInterval(9)), "demandé, jamais venu")
+
 // Plusieurs sessions retiennent la veille : elle revient quand la dernière la rend.
 final class Owner {}
 let a = Owner(), b = Owner()
@@ -42,6 +71,33 @@ check(holds.set(ObjectIdentifier(a), false), "b retient encore quand a rend")
 check(holds.set(ObjectIdentifier(a), false), "rendre deux fois ne change rien")
 check(!holds.set(ObjectIdentifier(b), false), "plus rien quand b rend")
 check(!holds.held, "veille rendue")
+
+// La fin : le cœur dit « fin en cours » avec sa raison, puis « terminée ». Chaque cas
+// rejoue les deux ; seule la première compte.
+func ends(from: SessionStep = .streaming, idle: String? = nil, share: String? = nil, lend: String? = nil, reason: String? = nil,
+          givingBack: Bool = false, visitor: Bool = false, comesBack: Bool = false) -> [SessionFate] {
+    var stage = from, seen: [SessionFate] = []
+    for step in 0 ..< 2 {
+        guard let e = SessionFate.decide(stage, idle: idle, share: share, lend: lend, reason: reason, givingBack: givingBack, visitor: visitor, comesBack: comesBack) else { continue }
+        check(step == 0, "la fin est décidée dès « fin en cours »")
+        seen.append(e)
+        stage = e == .leave || e == .stopped ? .ending : .failed
+    }
+    return seen
+}
+for s in alive { check(ends(from: s, reason: "réseau perdu") == [.fail("réseau perdu")], "la vraie raison en \(s), une seule fois") }
+check(ends(reason: "L'accès hors de chez vous est coupé.") == [.fail("L'accès hors de chez vous est coupé.")], "refus du relais")
+check(ends() == [.elsewhere], "sans raison ni demande d'ici : Admin ou un autre appareil")
+check(ends(reason: "") == [.elsewhere], "une raison vide n'en est pas une")
+check(ends(givingBack: true, visitor: true) == [.leave], "ordinateur rendu : l'accueil, sans page d'échec")
+check(ends(lend: "Vous avez rendu l'ordinateur.", givingBack: true, visitor: true) == [.fail("Vous avez rendu l'ordinateur.")], "rendu depuis le lanceur : dit")
+check(ends(lend: "Le prêt est terminé.", reason: "autre", visitor: true) == [.fail("Le prêt est terminé.")], "la fin du prêt passe avant la raison du cœur")
+check(ends(visitor: true, comesBack: true) == [.lost], "prêt coupé sans raison : on peut revenir")
+check(ends(share: "Sam a arrêté le partage.", reason: "autre", visitor: true) == [.fail("Sam a arrêté le partage.")], "fin du partage")
+check(ends(reason: "réseau perdu", visitor: true) == [.fail("réseau perdu")], "un invité coupé sait pourquoi")
+check(ends(visitor: true) == [.stopped], "un invité : jamais « un autre appareil a pris la main »")
+check(ends(idle: "Fermée faute d'activité.", reason: "autre") == [.fail("Fermée faute d'activité.")], "session oubliée")
+for s in over { check(ends(from: s, reason: "trop tard").isEmpty, "quittée ici, plus rien à dire en \(s)") }
 
 if failures == 0 {
     print("session-rules : tout est bon")
