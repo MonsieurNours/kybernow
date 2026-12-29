@@ -123,6 +123,10 @@ impl Machine {
     fn card(&self) -> Computer {
         Computer { id: self.id.clone(), name: self.name.clone(), os: self.os.clone(), display: self.display.clone(), tint: self.tint, state: self.state.clone(), picture: self.thumb.clone() }
     }
+    /// « Se connecter » lui convient : ni un voisin à ajouter, ni une console, ni un ordinateur à emprunter ou en session.
+    fn connects(&self) -> bool {
+        !self.door && (self.commands.is_empty() || self.commands.iter().any(|c| c.act == "connecter"))
+    }
     pub fn entries(&self) -> &[Entry] {
         if let Titles::Ready(l) = &self.titles { l } else { &[] }
     }
@@ -142,6 +146,8 @@ pub struct World {
     pub playstation: crate::vues::consoles::Consoles,
     /// Le compte : nom, adresse.
     pub account: Option<(String, String)>,
+    /// Les autres comptes de cet appareil, après le premier : nom et adresse, ou relais.
+    pub more_accounts: Vec<(String, String)>,
     /// Les derniers choix de la recherche.
     pub recent: Vec<String>,
     /// Une version de l'app est prête.
@@ -210,6 +216,8 @@ pub enum Event {
     /// Clic droit, ou appui long du doigt.
     Second(f32, f32),
     Wheel { x: f32, y: f32, dx: f32, dy: f32 },
+    /// Un doigt : posé, il glisse et fait défiler, ou il touche et choisit ; tenu sur un titre, il le met en favori.
+    Finger(Touch, f32, f32),
     /// `ctrl`, `shift` ; `repeat` : la touche est tenue.
     Key { key: Key, ctrl: bool, shift: bool, repeat: bool },
     KeyUp(Key),
@@ -217,6 +225,18 @@ pub enum Event {
     /// L'élément que vise ce sélecteur est validé, sans pointeur (lecteur d'écran, essais).
     Choose(String),
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Touch {
+    Down,
+    Move,
+    Up,
+    /// Le système reprend le geste.
+    Lost,
+}
+
+/// De combien un doigt bouge avant de faire défiler, en points.
+const SLIP: f32 = 12.0;
 
 /// Ce que l'écran demande à l'app.
 #[derive(Clone, Debug, PartialEq)]
@@ -248,7 +268,8 @@ pub enum Order {
     Answer { accept: bool, always: bool },
     /// Une page d'une autre partie de l'app : `reglages`, `ordinateur`, `ajouter`, `rejoindre`, `compte`, `console`…
     Page { name: &'static str, value: String },
-    SignOut,
+    /// Se déconnecter du compte à ce rang.
+    SignOut(usize),
     /// Dans un parcours : la commande choisie et sa valeur.
     Step { act: String, value: String },
     /// Dans un parcours : ce champ vient de changer ([`Journey::form`]).
@@ -450,6 +471,8 @@ pub struct Ui {
     held: Option<(String, f64)>,
     /// L'action sous le doigt ou la souris quand l'appui a commencé.
     pressed: Option<(String, String)>,
+    /// Où est le doigt, et s'il a déjà glissé.
+    finger: Option<((f32, f32), bool)>,
     /// L'ordinateur que la page montre, et la liste dont elle a tiré les autres.
     drawn: Option<(String, Vec<String>)>,
     now: f64,
@@ -538,6 +561,7 @@ impl Ui {
             low: false,
             held: None,
             pressed: None,
+            finger: None,
             drawn: None,
             now: 0.0,
         };
@@ -1275,7 +1299,7 @@ impl Ui {
             _ if name == "probleme" || self.machine().commands.iter().chain(self.machine().banner.iter().flat_map(|b| &b.acts)).any(|c| c.act == name) => {
                 self.orders.push(Order::Command { machine: self.machine().id.clone(), act: name.into() });
             }
-            "deconnecter" => { self.close(Kind::Account); self.orders.push(Order::SignOut) }
+            "deconnecter" => { self.close(Kind::Account); self.orders.push(Order::SignOut(value.parse().unwrap_or(0))) }
             _ => {
                 // Les réglages que l'app a décrits s'ouvrent ici.
                 let here = match name {
@@ -1301,7 +1325,7 @@ impl Ui {
                     _ => return,
                 };
                 if let Some(k) = self.top() { self.close(k) }
-                let v = if page.starts_with("ordinateur") { self.machine().id.clone() } else { String::new() };
+                let v = if page.starts_with("ordinateur") { self.machine().id.clone() } else if matches!(page, "compte" | "reglages.comptes") { value.to_string() } else { String::new() };
                 self.orders.push(Order::Page { name: page, value: v });
             }
         }
@@ -1384,6 +1408,7 @@ impl Ui {
 
     pub fn event(&mut self, e: Event, win: &mut Window, now: f64) {
         self.now = now;
+        let e = match e { Event::Finger(t, x, y) => match self.finger(t, x, y, win) { Some(e) => e, None => return }, e => e };
         if self.case.is_some() && self.top() != Some(Kind::Notice) {
             self.case_event(e, win);
             return;
@@ -1412,6 +1437,7 @@ impl Ui {
             self.update(win, now);
         }
         match e {
+            Event::Finger(..) => {}
             Event::Move(x, y) => {
                 self.drag(x, false, win);
                 let moved = win.point(Some((x, y)));
@@ -1435,7 +1461,7 @@ impl Ui {
                 self.drag(x, true, win);
                 self.pressed = win.act(win.hovered());
                 // Au doigt ou à la télécommande qui pointe, un titre tenu devient un favori, comme avec OK.
-                if !self.desk() && let Some(id) = self.pressed.as_ref().and_then(|a| a.1.strip_prefix("ti-")) { self.held = Some((format!("ti-{id}"), now)) }
+                if (!self.desk() || self.finger.is_some()) && let Some(id) = self.pressed.as_ref().and_then(|a| if a.0 == "titre" { Some(a.1.as_str()) } else { a.1.strip_prefix("ti-") }) { self.held = Some((format!("ti-{id}"), now)) }
             }
             Event::Up(x, y) => {
                 // Un curseur que l'on lâche garde la main, où que soit le pointeur.
@@ -1446,7 +1472,9 @@ impl Ui {
                 // Un clic se relâche là où il a commencé, et un appui long a déjà fait son effet.
                 let kept = self.held.take().is_some();
                 let same = self.pressed.take() == win.act(n);
-                if same && (kept || self.desk() || !win.act(n).is_some_and(|a| a.1.starts_with("ti-"))) { self.click(n, win) }
+                let title = win.act(n).is_some_and(|a| a.0 == "titre" || a.1.starts_with("ti-"));
+                let touched = self.finger.take().is_some();
+                if same && (kept || !title || self.desk() && !touched) { self.click(n, win) }
             }
             Event::Second(x, y) => {
                 (self.pressed, self.held) = (None, None);
@@ -1456,7 +1484,7 @@ impl Ui {
                 let id = a.and_then(|(a, v)| if a == "titre" { Some(v) } else { v.strip_prefix("ti-").map(String::from) });
                 if let Some(t) = id { self.favourite(&t) }
             }
-            Event::Wheel { x, y, dx, dy } => { win.wheel(x, y, (dx, dy), now); }
+            Event::Wheel { x, y, dx, dy } => { (self.pressed, self.held) = (None, None); win.wheel(x, y, (dx, dy), now); }
             Event::Choose(q) => match win.find(&q) {
                 NONE => {}
                 n => {
@@ -1512,6 +1540,33 @@ impl Ui {
         }
         if !self.posed() { self.loan_held = false }
         true
+    }
+
+    /// Le geste d'un doigt, en geste de souris ou de molette. Rien : il ne compte pas encore, ou plus.
+    fn finger(&mut self, t: Touch, x: f32, y: f32, win: &Window) -> Option<Event> {
+        match (t, self.finger) {
+            (Touch::Down, _) => {
+                self.finger = Some(((x, y), false));
+                Some(Event::Down(x, y))
+            }
+            (Touch::Move, Some((q, slid))) => {
+                // Un curseur, une image, le bouton flottant : ce que le doigt tient le suit.
+                let kept = self.ps.drag.is_some() || self.pages.as_ref().is_some_and(|p| p.holds()) || self.board.as_ref().is_some_and(Board::grabs);
+                if kept { return Some(Event::Move(x, y)) }
+                let k = win.screen().k;
+                let (dx, dy) = ((q.0 - x) / k, (q.1 - y) / k);
+                if !slid && dx.hypot(dy) < SLIP { return None }
+                self.finger = Some(((x, y), true));
+                Some(Event::Wheel { x, y, dx, dy })
+            }
+            (Touch::Up, Some((_, false))) => Some(Event::Up(x, y)),
+            // Après un glissement, rien n'est choisi, et rien ne reste survolé.
+            (Touch::Up | Touch::Lost, Some(_)) => {
+                self.finger = None;
+                Some(Event::Leave)
+            }
+            _ => None,
+        }
     }
 
     fn click(&mut self, n: Id, win: &mut Window) {
@@ -1942,7 +1997,7 @@ impl Ui {
     fn layer(&self, k: Kind) -> Layer {
         let (p, f) = (self.place, self.layer_focus.as_str());
         match k {
-            Kind::Account => { let (n, m) = self.world.account.clone().unwrap_or_default(); vue::account_menu(&n, &m) }
+            Kind::Account => vue::account_menu(&self.world.account.iter().chain(&self.world.more_accounts).cloned().collect::<Vec<_>>()),
             Kind::Add => vue::add_menu(),
             Kind::All => if self.desk() { vue::all_desk(&self.all()) } else { vue::all_tv(&self.all()) },
             Kind::Search => self.search_layer(),

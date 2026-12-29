@@ -343,13 +343,17 @@ fn le_choix_reste_quand_la_page_se_complete() {
     assert_eq!(b.focus(), "va");
 }
 
-/// La lumière passe dans l'étape en cours tant qu'elle dure, à la même heure partout.
+/// La lumière passe dans l'étape en cours tant qu'elle dure, à la même heure partout ; même sur une machine trop lente pour le reste.
 #[test]
 fn la_lumiere_de_l_etape_en_cours_bouge() {
-    for place in [Place::Desk, Place::Tv] {
+    for (place, lag) in [(Place::Desk, 0.0), (Place::Tv, 0.0), (Place::Tv, 90.0)] {
         let mut t = Try::new(place);
+        t.win.lagging(lag);
+        // De quoi se lasser du mouvement, avant la connexion.
+        if lag > 0.0 { for k in [Key::Down, Key::Down, Key::Right, Key::Up, Key::Up] { t.key(k); for _ in 0..6 { t.now += 16.0; t.ui.frame(&mut t.win, t.now); } } }
         t.send(Event::Choose(if place == Place::Desk { "[data-a=connecter]" } else { "[data-id=connect]" }.into()));
-        t.wait(1500.0);
+        for _ in 0..90 { t.now += 16.0; t.ui.frame(&mut t.win, t.now); t.ui.block.tick(t.now); }
+        assert_eq!(t.win.calm(), lag > 0.0, "{place:?} à {lag} ms");
         let r = t.win.all(".cx .la .cx-m", 0).first().and_then(|n| t.win.rect(*n)).expect("la marque de l'étape");
         let shot = |t: &mut Try| {
             let cuts = t.ui.frame(&mut t.win, t.now);
@@ -451,4 +455,82 @@ fn la_recherche_avec_des_identifiants_a_deux_points() {
     t.send(Event::Text("phare".into()));
     t.key(Key::Enter);
     assert!(t.orders().iter().any(|o| matches!(o, Order::Connect { machine, title: Some(x) } if machine == "aa:bb:%3A" && x == "steam:42")));
+}
+
+/// Au doigt : glisser fait défiler sans rien choisir, toucher choisit, tenir un titre le met en favori.
+#[test]
+fn le_doigt_defile_touche_et_tient() {
+    let mut t = Try::new(Place::Desk);
+    let mut w = world();
+    if let Titles::Ready(l) = &mut w.machines[0].titles { *l = (0..60).map(|i| entry(&format!("t{i}"), i, false)).collect() }
+    t.ui.set_world(w);
+    t.wait(100.0);
+    t.click("[data-a=tout]");
+    t.wait(600.0);
+    t.ui.frame(&mut t.win, t.now);
+    let at = |t: &Try| t.win.rect(t.win.find(".tout [data-v=t9]")).unwrap();
+    let r = at(&t);
+    let (x, y) = (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+    t.send(Event::Finger(Touch::Down, x, y));
+    t.send(Event::Finger(Touch::Move, x, y - 5.0));
+    for i in 1..12 { t.send(Event::Finger(Touch::Move, x, y - 10.0 * i as f32)); t.wait(16.0); }
+    t.wait(700.0);
+    t.send(Event::Finger(Touch::Up, x, y - 110.0));
+    t.wait(400.0);
+    t.ui.frame(&mut t.win, t.now);
+    assert!(at(&t)[1] < r[1] - 60.0, "la grille a suivi le doigt : {} puis {}", r[1], at(&t)[1]);
+    assert!(t.orders().is_empty(), "ni titre ouvert, ni favori");
+    let r = at(&t);
+    let (x, y) = (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+    t.send(Event::Finger(Touch::Down, x, y));
+    t.wait(700.0);
+    t.send(Event::Finger(Touch::Up, x, y));
+    assert!(matches!(&t.orders()[..], [Order::Favourite { title, on: true, .. }] if title == "t9"));
+    // Le favori est passé devant ; un autre, encore à l'écran.
+    t.wait(300.0);
+    t.ui.frame(&mut t.win, t.now);
+    let r = t.win.rect(t.win.find(".tout [data-v=t12]")).unwrap();
+    let (x, y) = (r[0] + r[2] / 2.0, r[1] + r[3] / 2.0);
+    t.send(Event::Finger(Touch::Down, x, y));
+    t.send(Event::Finger(Touch::Up, x + 3.0, y));
+    assert!(matches!(&t.orders()[..], [Order::Connect { title: Some(x), .. }] if x == "t12"));
+}
+
+/// La recherche ne connecte que ce qui se connecte : un voisin ouvre la page d'ajout, le reste se montre.
+#[test]
+fn la_recherche_n_ouvre_pas_de_session_vers_un_voisin() {
+    use crate::vues::accueil::Command;
+    let mut w = world();
+    let main = |act: &str| Command { act: act.to_string().leak(), label: "Agir".into(), main: true, ..Command::default() };
+    w.machines.push(Machine { id: "trouve:x@192.0.2.1:9443".into(), name: "Voisin".into(), door: true, ..Machine::default() });
+    w.machines.push(Machine { id: "emprunt".into(), name: "Chez Zoe".into(), commands: vec![main("emprunter")], ..Machine::default() });
+    w.machines.push(Machine { id: "ps:1".into(), name: "Stele".into(), console: true, commands: vec![main("jouer")], ..Machine::default() });
+    for (q, shown) in [("voisin", None), ("zoe", Some("emprunt")), ("stele", Some("ps:1")), ("salon", Some("un"))] {
+        let mut t = Try::new(Place::Desk);
+        t.ui.set_world(w.clone());
+        t.wait(100.0);
+        t.send(Event::Key { key: Key::Char('k'), ctrl: true, shift: false, repeat: false });
+        t.send(Event::Text(q.into()));
+        t.key(Key::Enter);
+        let o = t.orders();
+        assert_eq!(o.iter().any(|o| matches!(o, Order::Connect { .. })), q == "salon", "{q} : {o:?}");
+        assert!(!o.iter().any(|o| matches!(o, Order::Command { .. })), "rien n'est demandé à un ordinateur : {o:?}");
+        match shown { None => assert!(o.iter().any(|o| matches!(o, Order::Page { name: "ajouter", .. })) && t.ui.machine().id == "un"), Some(id) => assert_eq!(t.ui.machine().id, id) }
+    }
+}
+
+/// Plusieurs comptes sur l'appareil : le menu les montre tous, et chaque commande dit lequel.
+#[test]
+fn le_menu_montre_tous_les_comptes() {
+    let mut t = Try::new(Place::Desk);
+    t.ui.set_world(World { more_accounts: vec![("Atelier".into(), "relais.exemple.org".into())], ..world() });
+    t.wait(100.0);
+    for (q, o) in [("[data-a=deconnecter][data-v=\"1\"]", Order::SignOut(1)), ("[data-a=autrecompte][data-v=\"1\"]", Order::Page { name: "compte", value: "1".into() }), ("[data-a=gerercompte][data-v=\"0\"]", Order::Page { name: "reglages.comptes", value: "0".into() })] {
+        t.click("[data-a=menu]");
+        t.wait(400.0);
+        assert!(t.win.text().contains("Atelier") && t.win.text().contains("Camille"));
+        t.click(q);
+        assert_eq!(t.orders(), [o]);
+        t.wait(400.0);
+    }
 }

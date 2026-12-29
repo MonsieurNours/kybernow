@@ -97,3 +97,5 @@ input[type=checkbox]{margin:3px 3px 3px 4px}
 [data-app=tele]>.ks-barre .ks-d{position:relative}
 [data-app=tele] .ks-racc .ks-corps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 2.4em}
 .rg-pad button{display:inline-grid;place-items:center}
+/* « Envoyer le journal » après un échec, à la télé : sous les boutons, plus discret */
+.t-ui .q-jnl{margin:26px 0 0 -18px;font-size:26px;color:var(--br)}

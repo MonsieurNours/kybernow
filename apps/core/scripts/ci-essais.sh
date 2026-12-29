@@ -148,6 +148,8 @@ if [ "${CI_APPS:-0}" = 1 ]; then
     export KYBERNOW_CHECK_ONLY=1 RUSTFLAGS="--cfg kybernow_webos"
     echo "==> cargo check de l'app Linux, puis de l'app LG"
     cargo check --locked -p kybernow-linux --features pyrowave --tests
+    # La LG se construit sans PyroWave (apps/webos/scripts/build.sh).
+    KYBER_PYROWAVE=0 kyber_apply_app_patches "$KYSDK" "${EXTRA[@]}"
     cargo check --locked -p kybernow-webos --tests
     echo "==> essais des écrans"
     cargo test --locked -p kybernow-ui --features vitrine --lib

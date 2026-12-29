@@ -34,7 +34,7 @@ impl Ui {
             let off = m.state.dark();
             let place = self.world.lists.get(m.list).cloned().unwrap_or_default();
             let detail = if place.is_empty() { m.state.text() } else { format!("{} · {place}", m.state.text()) };
-            l.push(Found { id: format!("pc:{}", part(&m.id)), group: "ordis", hit: Hit { icon: HitIcon::Block(m.tint, !off), name: m.name.clone(), detail, verb: tx(if off { "link.titles.reveiller" } else { "link.titles.search.connecter" }).into() }, words: m.os.clone() });
+            l.push(Found { id: format!("pc:{}", part(&m.id)), group: "ordis", hit: Hit { icon: HitIcon::Block(m.tint, !off), name: m.name.clone(), detail, verb: tx(if !m.connects() { "link.titles.search.aller" } else if off { "link.titles.reveiller" } else { "link.titles.search.connecter" }).into() }, words: m.os.clone() });
         }
         if let Some((name, state, _)) = &self.world.console {
             l.push(Found { id: "ps".into(), group: "ordis", hit: Hit { icon: HitIcon::Picto("pad"), name: name.clone(), detail: state.clone(), verb: tx("link.titles.search.jouer").into() }, words: "playstation console".into() });
@@ -127,8 +127,13 @@ impl Ui {
         let p: Vec<&str> = p.iter().map(String::as_str).collect();
         let index = |u: &Ui, id: &str| u.world.machines.iter().position(|m| m.id == id);
         match p[..] {
-            ["pc", m] => if let Some(i) = index(self, m) { self.pick(i); self.connect(None) },
-            ["ti", m, t] => if let Some(i) = index(self, m) { self.pick(i); self.connect(Some(t.into())) },
+            ["pc", m] => if let Some(i) = index(self, m) {
+                let m = &self.world.machines[i];
+                // Un voisin n'est pas encore à soi : la page d'ajout, qui ne présente de code qu'à celui qu'on y choisit. Un
+                // ordinateur emprunté, une console : on le montre, et ses propres boutons disent quoi faire.
+                if m.door { self.orders.push(Order::Page { name: "ajouter", value: String::new() }) } else if m.connects() { self.pick(i); self.connect(None) } else { self.pick(i) }
+            },
+            ["ti", m, t] => if let Some(i) = index(self, m).filter(|i| self.world.machines[*i].connects()) { self.pick(i); self.connect(Some(t.into())) },
             ["rg", page, section, id] => {
                 let (page, value) = if page == "computer" { ("ordinateur.reglage", format!("{}|{section}|{id}", self.machine().id)) } else { ("reglages.reglage", format!("{section}|{id}")) };
                 self.orders.push(Order::Page { name: page, value });

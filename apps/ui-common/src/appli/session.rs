@@ -921,6 +921,8 @@ impl Board {
                 if self.tv() { if win.hovered() != was { let n = win.hovered(); if n != NONE && self.reachable(n, win) { self.keyboard = true; self.focus(n, false, win) } } } else { self.near(p, win) }
                 self.probe(p, win);
             }
+            // Le doigt arrive déjà en gestes de souris (`Ui::event`).
+            Event::Finger(..) => {}
             Event::Leave => { win.point(None); self.never(Later::Opens); self.view.probe = None }
             Event::Down(x, y) => {
                 win.point(Some((x, y)));
@@ -1186,6 +1188,11 @@ impl Board {
         self.wake_button();
     }
     /// Lâché avec de l'élan, il va plus loin ; il se range contre le bord le plus proche, ou dans le coin s'il est tout près.
+    /// Le bouton flottant ou un curseur est tenu : le doigt le déplace au lieu de faire défiler.
+    pub fn grabs(&self) -> bool {
+        self.drag.is_some() || self.slide.is_some()
+    }
+
     fn dropped(&mut self, d: Drag) -> bool {
         self.view.button = ButtonLook::Awake;
         if !d.moved { return false }

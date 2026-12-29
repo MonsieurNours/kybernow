@@ -256,6 +256,8 @@ if let Some((h, t)) = &c.ghost {
                 let n = win.hovered();
                 if n != NONE && win.dom.nodes[n].has_class("t-it") { self.case_land(n, win) }
             }
+            // Le doigt arrive déjà en gestes de souris (`Ui::event`).
+            Event::Finger(..) => {}
             Event::Leave => { win.point(None); }
             Event::Down(x, y) => { win.point(Some((x, y))); win.press(true) }
             Event::Up(x, y) => { win.point(Some((x, y))); win.press(false); let n = win.hovered(); self.case_pick(n, win) }

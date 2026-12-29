@@ -98,7 +98,13 @@ impl Flow {
                 Raw::Text(style, t, node) => {
                     let mut o = String::with_capacity(t.len());
                     if matches!(style.space, Space::Pre | Space::PreWrap) {
-                        o = t;
+                        // Entre deux espaces, un caractère qui disparaît emporte la seconde.
+                        let mut gone = false;
+                        for c in t.chars() {
+                            if !lettres::shows(&style.font, c) { gone = true; continue }
+                            if !(gone && c == ' ' && (o.is_empty() || o.ends_with(' '))) { o.push(c) }
+                            gone = false;
+                        }
                         space = false;
                     } else {
                         for c in t.chars() {
@@ -107,7 +113,7 @@ impl Flow {
                                     o.push(' ');
                                 }
                                 space = true;
-                            } else if c != '\u{AD}' {
+                            } else if c != '\u{AD}' && lettres::shows(&style.font, c) {
                                 o.push(c);
                                 space = false;
                             }

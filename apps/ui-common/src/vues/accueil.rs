@@ -543,12 +543,13 @@ fn row(act: &str, icon: &str, text: &str) -> Html {
     html!("<button class=\"sf-li\" data-a=\"{}\">{}<span>{}</span></button>", act, picto(icon), text)
 }
 
-pub fn account_menu(name: &str, mail: &str) -> Layer {
-    Layer {
-        class: "menu hd".into(),
-        veil: false,
-        body: html!("<p class=\"sf-qui\"><b>{}</b><small>{}</small></p>{}{}{}", name, mail, row("autrecompte", "accounts", tx("link.home.accountMenu.switch")), row("gerercompte", "reglages", tx("link.home.accountMenu.manage")), row("deconnecter", "retour", tx("link.home.accountMenu.signOut"))),
-    }
+pub fn account_menu(accounts: &[(String, String)]) -> Layer {
+    // Chaque compte a son nom et ses trois commandes ; la valeur dit lequel.
+    let one = |i: usize, (name, mail): &(String, String)| {
+        let row = |act: &str, icon: &str, text: &str| html!("<button class=\"sf-li\" data-a=\"{}\" data-v=\"{}\">{}<span>{}</span></button>", act, i, picto(icon), text);
+        html!("<p class=\"sf-qui\"><b>{}</b><small>{}</small></p>{}{}{}", name, mail, row("autrecompte", "accounts", tx("link.home.accountMenu.switch")), row("gerercompte", "reglages", tx("link.home.accountMenu.manage")), row("deconnecter", "retour", tx("link.home.accountMenu.signOut")))
+    };
+    Layer { class: "menu hd".into(), veil: false, body: html!("{}", accounts.iter().enumerate().map(|(i, a)| one(i, a)).collect::<Vec<_>>()) }
 }
 
 pub fn add_menu() -> Layer {

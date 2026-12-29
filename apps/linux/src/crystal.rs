@@ -339,6 +339,11 @@ fn known(app: &App, key: &str) -> &'static str {
     search(app).into_iter().map(|s| s.1).find(|s| *s == key).unwrap_or("")
 }
 
+/// Ce qui désigne un ordinateur du réseau : son empreinte et son adresse, jamais son rang.
+fn neighbour(f: &crate::app::Found) -> String {
+    format!("{}@{}:{}", f.fingerprint.as_deref().unwrap_or_default(), f.address, f.port)
+}
+
 /// Ce que l'app sait, pour les nouveaux écrans.
 pub fn world(app: &App) -> World {
     let mut machines: Vec<Machine> = app.store.hosts.iter().map(|h| host(app, h)).collect();
@@ -347,8 +352,8 @@ pub fn world(app: &App) -> World {
     // Ce qui répond sur le réseau et n'est pas encore à soi : sa tuile ouvre l'ajout.
     let near = |id: String, name: &str, console: bool| Machine { id, name: name.into(), state: State::Known(tr("Sur le réseau", "On your network").into()), door: true, console, ..Machine::default() };
     if !machines.is_empty() {
-        machines.extend(app.new_found().iter().enumerate().map(|(i, f)| near(format!("trouve:{i}"), &f.name, false)));
-        machines.extend(app.new_ps_found().iter().enumerate().map(|(i, f)| near(format!("console:{i}"), &f.name, true)));
+        machines.extend(app.new_found().iter().map(|f| near(format!("trouve:{}", neighbour(f)), &f.name, false)));
+        machines.extend(app.new_ps_found().iter().map(|f| near(format!("console:{}", f.host_id), &f.name, true)));
     }
     // Les réglages ne se calculent que page ouverte ; la recherche en connaît les noms.
     let open = crate::crystal_settings::open(app);
@@ -359,7 +364,7 @@ pub fn world(app: &App) -> World {
         crate::app::UpdateState::Available { version, .. } => Some(version.clone()),
         _ => None,
     };
-    World { machines, lists: Vec::new(), console: None, account: app.store.accounts.first().map(|a| (a.account.name.clone(), a.account.email.clone())), recent: app.store.app.recent.clone(), settings: search(app), update, card: app.account_card_visible(), notice: notice(app), playstation: crate::crystal_ps::world(app), sheets, app: own, handheld, pads: crate::crystal_pads::pads(app), ..World::default() }
+    World { machines, lists: Vec::new(), console: None, account: app.store.accounts.first().map(|a| (a.account.name.clone(), a.account.email.clone())), more_accounts: app.store.accounts.iter().skip(1).map(|a| (a.label(), a.relay_label())).collect(), recent: app.store.app.recent.clone(), settings: search(app), update, card: app.account_card_visible(), notice: notice(app), playstation: crate::crystal_ps::world(app), sheets, app: own, handheld, pads: crate::crystal_pads::pads(app), ..World::default() }
 }
 
 /// Ce qui change l'accueil, en une ligne : sans changement, rien n'est refait.
@@ -725,6 +730,8 @@ fn settings(ui: &mut Ui, app: &mut App, o: &Order) -> Option<Vec<Action>> {
 
 fn obey(app: &mut App, session: Option<SessionId>, o: Order) -> Vec<Action> {
     match o {
+        // Une session ne s'ouvre que vers un ordinateur à soi, jamais vers celui qui était choisi avant.
+        Order::Connect { machine, .. } | Order::Wake { machine } if app.store.host(&machine).is_none() => Vec::new(),
         Order::Connect { machine, title } => {
             select(app, &machine);
             app.title_wanted = title.and_then(|t| app.titles.get(&machine)?.iter().find(|r| r.id == t).cloned()).map(|t| (machine, t));
@@ -752,7 +759,7 @@ fn obey(app: &mut App, session: Option<SessionId>, o: Order) -> Vec<Action> {
         Order::Notice { act, value } => answer(app, &act, &value),
         Order::Case { act, value } => crate::crystal_os::obey(app, &act, &value),
         Order::Page { name, value } => page(app, name, &value),
-        Order::SignOut => app.activate(Target::AccountMenuSignOut(0)),
+        Order::SignOut(i) => app.activate(Target::AccountMenuSignOut(i as u8)),
         Order::Step { act, value } => step(app, session, &act, &value),
         Order::Window(act) => app.activate(match act.as_str() {
             "reduire" => Target::WinMinimize,
@@ -774,9 +781,11 @@ fn obey(app: &mut App, session: Option<SessionId>, o: Order) -> Vec<Action> {
 
 /// Une commande propre à un état de l'ordinateur.
 fn ask(app: &mut App, machine: &str, act: &str) -> Vec<Action> {
-    let index = |p: &str| machine.strip_prefix(p).and_then(|i| i.parse().ok());
     if act == "ouvrir" {
-        return if let Some(i) = index("trouve:") { app.activate(Target::Found(i)) } else if let Some(i) = index("console:") { app.activate(Target::PsFound(i)) } else { Vec::new() };
+        // Celui qui était montré, où qu'il soit maintenant ; parti, rien.
+        let found = machine.strip_prefix("trouve:").and_then(|k| app.new_found().iter().position(|f| neighbour(f) == k)).map(Target::Found);
+        let target = found.or_else(|| machine.strip_prefix("console:").and_then(|k| app.new_ps_found().iter().position(|f| f.host_id == k)).map(Target::PsFound));
+        return target.map(|t| app.activate(t)).unwrap_or_default();
     }
     select(app, machine);
     match act {
@@ -824,7 +833,7 @@ fn page(app: &mut App, name: &str, value: &str) -> Vec<Action> {
             app.settings_page = known(app, value.split('|').nth(1).unwrap_or(""));
             Vec::new()
         }
-        "reglages.comptes" => {
+        "reglages.comptes" if value.is_empty() => {
             app.open_app_section(Section::Accounts);
             Vec::new()
         }
@@ -838,6 +847,9 @@ fn page(app: &mut App, name: &str, value: &str) -> Vec<Action> {
         "veille" => app.activate(Target::Setting(crate::app::Setting::OsStandby)),
         "ajouter" => app.activate(Target::AddCard),
         "rejoindre" => app.activate(Target::JoinCard),
+        // Le menu du compte : changer celui-ci, gérer celui-là.
+        "compte" if value.parse::<u8>().is_ok_and(|i| (i as usize) < app.store.accounts.len()) => app.activate(Target::AccountMenuSwitch(value.parse().unwrap())),
+        "reglages.comptes" if value.parse::<u8>().is_ok_and(|i| (i as usize) < app.store.accounts.len()) => app.activate(Target::AccountMenuManage(value.parse().unwrap())),
         "compte" => if app.has_accounts() { app.account_add() } else { app.activate(Target::AccountSignIn) },
         _ => Vec::new(),
     }
@@ -954,6 +966,37 @@ pub(crate) mod tests {
             self.app.open_session(SessionUi::new(id, "a", "PC du salon", Profile::Jeu, false, false, 1));
             self.app.go(Screen::Session);
             id
+        }
+    }
+
+    /// Un voisin parti ou déplacé dans la liste : l'ordre qui le visait ne va à personne d'autre, et ne connecte rien.
+    #[test]
+    fn un_voisin_se_designe_par_son_adresse() {
+        let mut t = Test::new(Layout::Desktop);
+        let near = |n: u8| crate::app::Found { name: format!("Voisin {n}"), address: format!("192.0.2.{n}"), port: 9443, fingerprint: Some(format!("{n:02}")) };
+        t.app.found = vec![near(1), near(2)];
+        let ids: Vec<String> = world(&t.app).machines.iter().filter(|m| m.door).map(|m| m.id.clone()).collect();
+        assert_eq!(ids, ["trouve:01@192.0.2.1:9443", "trouve:02@192.0.2.2:9443"]);
+        assert!(obey(&mut t.app, None, Order::Connect { machine: ids[0].clone(), title: None }).is_empty(), "pas de session vers l'ordinateur choisi avant");
+        t.app.found.remove(0);
+        assert!(obey(&mut t.app, None, Order::Command { machine: ids[0].clone(), act: "ouvrir".into() }).is_empty(), "il est parti : son voisin ne reçoit rien");
+        assert!(matches!(t.app.screen, Screen::Home));
+    }
+
+    /// Un échec propose d'envoyer le journal, sur tous les écrans ; sa fenêtre se dessine et prend les gestes.
+    #[test]
+    fn le_journal_apres_un_echec() {
+        for layout in [Layout::Desktop, Layout::Handheld, Layout::Tv] {
+            let mut t = Test::new(layout);
+            let id = t.open();
+            t.run(200.0);
+            t.app.session_by_mut(id).unwrap().phase = Phase::Ended { error: Some("le décodeur ne répond pas.".into()) };
+            t.run(900.0);
+            assert!(t.has("[data-a=journal]"), "{layout:?} : {}", t.text());
+            let acts = t.choose("[data-a=journal]");
+            assert!(matches!(&acts[..], [Action::SendLog]) && t.app.journal.is_some(), "{layout:?}");
+            t.run(400.0);
+            assert!(t.has(".q-dia") || t.has(".sf"), "{layout:?} : la fenêtre du journal se voit : {}", t.text());
         }
     }
 

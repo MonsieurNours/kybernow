@@ -66,6 +66,13 @@ pub(super) struct Pages {
     saved_at: f64,
 }
 
+impl Pages {
+    /// L'image des réglages est tenue.
+    pub(super) fn holds(&self) -> bool {
+        self.held.is_some()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Held {
     Slider(&'static str),

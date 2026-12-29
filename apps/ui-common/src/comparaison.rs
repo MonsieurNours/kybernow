@@ -140,7 +140,7 @@ fn page(w: u32, h: u32) -> Option<Pixmap> {
     let mut win = Window::new("*{box-sizing:border-box}html,body{display:block;position:absolute;inset:0}", Screen { w: w as f32, h: h as f32, k: 1.0, reduced: true });
     win.exact = crate::cristal::Exact::Always;
     win.draw(&Html(format!("<html><body>{t}</body></html>")), 0.0);
-    Some(win.surface.pix)
+    Some(win.surface.pix.clone())
 }
 
 /// Ce que la vidéo rend d'une image : `quality` de 0 à 1, `full` : couleurs entières (4:4:4), `shrink` : la part des points envoyés.
