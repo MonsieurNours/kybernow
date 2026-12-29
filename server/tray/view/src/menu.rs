@@ -63,9 +63,21 @@ pub(crate) fn status(f: &Facts) -> String {
         return f.s("share.sharingDisplay", &[("n", &share["display"]["index"].to_string())]);
     }
     if !f.answered() {
-        return f.s(if f.raw["silent"] == true { "station.adminSilent" } else { "status.aFewSeconds" }, &[]);
+        return unanswered(f);
     }
     crate::pages::last_session(f)
+}
+
+/// Admin n'a rien dit : il démarre, il est muet, ou il ne parle qu'à une autre session.
+pub(crate) fn unanswered(f: &Facts) -> String {
+    let key = if f.raw["locked"] == true {
+        "station.otherAccount"
+    } else if f.raw["silent"] == true {
+        "station.adminSilent"
+    } else {
+        "status.aFewSeconds"
+    };
+    f.s(key, &[])
 }
 
 fn alert_text(f: &Facts, alert: Alert) -> (String, Value) {
@@ -133,7 +145,12 @@ pub(crate) fn menu(f: &Facts) -> Vec<Value> {
     out.push(separator());
     if !stopped && !f.lent() {
         let share = f.share().is_none() && (occupied || f.state["share_enabled"] == false || !f.answered());
-        out.push(disabled(item(more(f.s("stationMenu.shareAScreen", &[])), open("share")), share));
+        // Sans panneau (Windows sans WebView2), un partage ouvert s'arrête d'ici.
+        out.push(if f.raw["no_panel"] == true && f.share().is_some() {
+            item(f.s("share.stopSharing", &[]), command("shareStop"))
+        } else {
+            disabled(item(more(f.s("stationMenu.shareAScreen", &[])), open("share")), share)
+        });
         out.push(disabled(item(more(f.s("stationMenu.lendTheComputer", &[])), open("lend")), f.lend().is_none_or(|l| l["enabled"] == false)));
         out.push(separator());
     }

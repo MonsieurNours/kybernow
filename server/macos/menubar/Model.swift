@@ -33,6 +33,9 @@ final class Model {
     private var checked = false
     private var displays: Any = NSNull()
     private var waiting = false
+    /// Les demandes en cours, et celles qui attendent leur tour.
+    private var running: Set<String> = []
+    private var pending: [Job] = []
     private var error: String?
     private var known = false
     private var mark = ""
@@ -137,8 +140,30 @@ final class Model {
 
     /// Une action à la fois, hors du fil principal. `busy` occupe toute l'icône
     /// (démarrer, arrêter…) ; sinon, seuls les boutons attendent.
-    func run(_ busy: String?, _ job: @escaping () -> Refusal?) {
-        if self.busy != nil || waiting { return }
+    /// Une demande faite pendant une autre attend son tour ; pendant une mise à
+    /// jour, qui dure, Admin répond encore : elle part tout de suite. `key` la
+    /// reconnaît : un second clic ne la refait pas.
+    func run(_ busy: String?, key: String? = nil, _ job: @escaping () -> Refusal?) {
+        let next = Job(key: key ?? busy ?? UUID().uuidString, busy: busy, work: job)
+        if running.contains(next.key) || queue(contains: next.key) { return }
+        if free(for: next) { begin(next) } else { pending.append(next) }
+    }
+
+    private struct Job {
+        let key: String
+        let busy: String?
+        let work: () -> Refusal?
+    }
+
+    private func queue(contains key: String) -> Bool { pending.contains { $0.key == key } }
+
+    private func free(for job: Job) -> Bool {
+        !waiting && (busy == nil || (busy == "updating" && job.busy == nil))
+    }
+
+    private func begin(_ next: Job) {
+        let (busy, job) = (next.busy, next.work)
+        running.insert(next.key)
         error = nil
         if let busy { self.busy = busy } else { waiting = true }
         changed()
@@ -146,15 +171,18 @@ final class Model {
             let refusal = job()
             DispatchQueue.main.async {
                 guard let self else { return }
-                self.waiting = false
+                self.running.remove(next.key)
                 if busy != nil {
                     self.busy = nil
                     self.answeredAt = .distantPast
                     self.silentSince = Date()
+                } else {
+                    self.waiting = false
                 }
                 if self.watched { self.error = refusal?.text }
                 self.changed()
                 self.refresh()
+                if let first = self.pending.first, self.free(for: first) { self.begin(self.pending.removeFirst()) }
                 if !self.watched, let refusal { alert(refusal.text) }
             }
         }
@@ -167,7 +195,7 @@ final class Model {
         let updates = order["updates"] as? String ?? ""
         let body = call["body"].flatMap { $0 is NSNull ? nil : $0 }
         if updates == "displays" { displays = NSNull() }
-        run(nil) { [admin] in
+        run(nil, key: "\(method) \(path) \(body.map { "\($0)" } ?? "")") { [admin] in
             switch admin.ask(method, path, body: body) {
             case .failure(let refusal): return refusal
             case .success(var value):

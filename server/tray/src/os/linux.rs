@@ -39,6 +39,11 @@ pub fn station_dir() -> Option<PathBuf> {
     Some(data.join("kybernow/station"))
 }
 
+/// La couleur d'une icône symbolique est l'affaire du bureau.
+pub fn light_bar() -> bool {
+    false
+}
+
 // ---------------------------------------------------------------------------
 // Services (systemctl --user)
 

@@ -31,6 +31,10 @@ let state = null
 let page = 'home'
 let shown = false
 let received = 0
+/** Depuis quand une demande est en cours. */
+let since = 0
+/** Les écrans ont été demandés pour cette visite de « Partager ». */
+let asked = false
 let copied = false
 let anchor = null
 /** Le choix d'un prêt, tant que le code n'est pas créé. */
@@ -42,21 +46,26 @@ const pic = (name, cls = '') => icon(name).replace('<svg ', `<svg class="icon ${
 const act = (cmd) => `data-cmd="${esc(JSON.stringify(cmd))}"`
 // En attente d'Admin : le bouton garde sa place et le clavier, sans rien refaire.
 const off = (yes) => (yes ? 'aria-disabled="true"' : '')
+/** Ce qui ne demande rien à Admin ni aux services se fait à tout moment : changer de page, copier, ouvrir. */
+const FREE = ['copy', 'openAdmin', 'openWeb', 'openVideos', 'openVideo', 'whatsNew', 'quit']
+const free = (cmd) => !cmd.cmd || FREE.includes(cmd.cmd)
+/** Une action longue grise tout de suite ce qui attend ; une courte, seulement si elle dure. */
+const held = (cmd) => !free(cmd) && state.waiting && (state.busy || performance.now() - since > 600)
 const button = (b) => {
   const cls = { primary: 'primary', bare: 'simple' }[b.kind] ?? ''
   const text = b.kind === 'copy' && copied ? T.copied : b.text
-  return `<button type="button" class="button ${cls}" ${act(b.cmd)}><span>${esc(text)}</span></button>`
+  return `<button type="button" class="button ${cls}" ${act(b.cmd)} ${off(held(b.cmd))}><span>${esc(text)}</span></button>`
 }
 const buttons = (list, cls = '') => (list?.length ? `<div class="buttons ${cls}">${list.map(button).join('')}</div>` : '')
-const head = (h) => `<header class="head">${mark('station')}<div aria-live="polite"><h2 ${h.countdown ? `data-countdown="${h.countdown.left}" data-text="${esc(h.countdown.text)}"` : ''}>${esc(h.title)}</h2>${h.text === undefined ? '' : `<p>${h.dot ? `<i class="dot ${h.dot}" aria-hidden="true"></i>` : ''}<span>${esc(h.text)}</span></p>`}</div></header>`
+const head = (h) => `<header class="head">${mark('station')}<div aria-live="polite"><h2 ${h.countdown ? `role="timer" aria-live="off" data-countdown="${h.countdown.left}" data-text="${esc(h.countdown.text)}"` : ''}>${esc(h.title)}</h2>${h.text === undefined ? '' : `<p>${h.dot ? `<i class="dot ${h.dot}" aria-hidden="true"></i>` : ''}<span>${esc(h.text)}</span></p>`}</div></header>`
 const back = (title, parent = 'home') => `<header class="head sub"><button type="button" class="back" data-page="${parent}" data-back aria-label="${esc(T.back)}">${pic('retour')}</button><h2>${esc(title)}</h2></header>`
 const problem = () => (state.error ? `<section class="block" role="alert"><p class="problem">${esc(state.error)}</p></section>` : '')
 const tiles = (code) => `<span class="tiles" role="img" aria-label="${esc(code)}">${[...code].map((c) => (c === ' ' ? '<i class="gap"></i>' : `<i aria-hidden="true">${esc(c)}</i>`)).join('')}</span>`
 
 function row(r) {
-  if (typeof r.on === 'boolean') return `<div class="row">${pic(r.icon)}<span>${esc(r.text)}</span><button type="button" class="toggle" role="switch" aria-checked="${r.on}" aria-label="${esc(r.text)}" ${act(r.cmd)} ${off(r.disabled)}><i></i></button></div>`
+  if (typeof r.on === 'boolean') return `<div class="row">${pic(r.icon)}<span>${esc(r.text)}</span><button type="button" class="toggle" role="switch" aria-checked="${r.on}" aria-label="${esc(r.text)}" ${act(r.cmd)} ${off(r.disabled || held(r.cmd))}><i></i></button></div>`
   const end = r.outside ? 'biais' : r.cmd.page && !r.cmd.page.startsWith('q.') ? 'suite' : ''
-  return `<button type="button" class="row" ${act(r.cmd)} ${off(r.disabled)} ${r.hint ? `title="${esc(r.hint)}"` : ''}>${pic(r.icon)}<span>${esc(r.text)}${r.note ? `<small>${esc(r.note)}</small>` : ''}</span>${r.value ? `<em>${esc(r.value)}</em>` : ''}${end ? pic(end, 'end') : ''}</button>`
+  return `<button type="button" class="row" ${act(r.cmd)} ${off(r.disabled || held(r.cmd))} ${r.hint ? `title="${esc(r.hint)}"` : ''}>${pic(r.icon)}<span>${esc(r.text)}${r.note ? `<small>${esc(r.note)}</small>` : ''}</span>${r.value ? `<em>${esc(r.value)}</em>` : ''}${end ? pic(end, 'end') : ''}</button>`
 }
 const rows = (groups) => groups.map((g) => `<div class="rows">${g.map(row).join('')}</div>`).join('')
 
@@ -93,14 +102,15 @@ const PAGES = {
   share({ share: v }) {
     if (!v.open && v.why) return `${back(v.title)}<p class="text">${esc(v.why)}</p>${problem()}`
     if (!v.open) {
-      const screens = v.screens?.map((s) => `<button type="button" ${act(s.cmd)}>${s.image ? `<img src="${esc(s.image)}" alt="">` : `<span class="blank"><i style="aspect-ratio:${Number(s.ratio[0]) || 16}/${Number(s.ratio[1]) || 9}"></i></span>`}<b>${esc(s.title)}</b><small>${esc(s.text)}</small></button>`)
+      const screens = v.screens?.map((s) => `<button type="button" ${act(s.cmd)} ${off(held(s.cmd))}>${s.image ? `<img src="${esc(s.image)}" alt="">` : `<span class="blank"><i style="aspect-ratio:${Number(s.ratio[0]) || 16}/${Number(s.ratio[1]) || 9}"></i></span>`}<b>${esc(s.title)}</b><small>${esc(s.text)}</small></button>`)
       return `${back(v.title)}<p class="text">${esc(screens ? T.share.chooseTheScreenToShare : T.loadingScreens)}</p>${problem()}${screens ? `<div class="screens">${screens.join('')}</div>` : ''}`
     }
-    const person = (p) => `<li><div><b>${esc(p.name)}</b><small>${esc(p.text)}</small></div>${(p.buttons ?? []).map(button).join('')}${(p.actions ?? []).map((a) => `<button type="button" class="round" ${act(a.cmd)} ${typeof a.on === 'boolean' ? `aria-pressed="${a.on}"` : ''} aria-label="${esc(a.text)}, ${esc(p.name)}" title="${esc(a.text)}">${pic(a.icon)}</button>`).join('')}</li>`
+    const person = (p) => `<li><div><b>${esc(p.name)}</b><small>${esc(p.text)}</small></div>${(p.buttons ?? []).map(button).join('')}${(p.actions ?? []).map((a) => `<button type="button" class="round" ${act(a.cmd)} ${off(held(a.cmd))} ${typeof a.on === 'boolean' ? `aria-pressed="${a.on}"` : ''} aria-label="${esc(a.text)}, ${esc(p.name)}" title="${esc(a.text)}">${pic(a.icon)}</button>`).join('')}</li>`
     return `${back(v.title)}${v.code ? shared(v.code, T.share.shareQrCode) : ''}<p class="text">${esc(v.text)}</p>${linkNote(v)}${problem()}<ul class="people">${v.people.map(person).join('')}</ul><section class="block bare">${buttons(v.buttons)}</section>`
   },
   lend({ lend: v }) {
     if (v.code) return `${back(v.title)}${shared(v.code, T.share.shareQrCode)}<p class="text">${esc(v.text)}</p>${linkNote(v)}${problem()}<section class="block bare">${buttons(v.buttons)}</section>`
+    if (v.why !== undefined) return `${back(v.title)}<p class="text">${esc(v.why)}</p>${problem()}`
     if (!v.durations) return back(v.title) + problem()
     const { duration = v.proposed, steam = 'friend' } = loan
     return `${back(v.title)}${choice('duration', T.lend.duration, v.durations.map((d, i) => [d, T.lend.durations[i]]), duration)}${choice('steam', T.lend.steamAccount, [['friend', T.lend.steamChoices[0]], ['host', T.lend.steamChoices[1]]], steam)}
@@ -121,8 +131,6 @@ const PAGES = {
 /** Une page qui n'a plus lieu d'être rend l'accueil. */
 function settle() {
   const ask = state.asks[page]
-  if (page === 'q.end' && !state.home.blocks.some((b) => b.buttons?.some((x) => x.cmd.page === 'q.end')) && state.home.head.dot === 'off') page = 'home'
-  if (page === 'q.takeBack' && state.home.head.countdown) page = 'home'
   if (page === 'web' && !state.web) page = 'home'
   if (!ask && !PAGES[page]) page = 'home'
 }
@@ -199,7 +207,8 @@ function go(next, direction = 1) {
   if (next === page || !state) return
   const from = page
   copied = false
-  if (next === 'share' && !state.share.open) send({ cmd: 'displays' })
+  asked = false
+  if (next === 'share') screens()
   if (next !== 'lend') loan = {}
   swap(surface, () => {
     page = next
@@ -216,6 +225,14 @@ function go(next, direction = 1) {
     const line = direction < 0 && [...surface.querySelectorAll('[data-cmd]')].find((b) => JSON.parse(b.dataset.cmd).page === from)
     ;(line || surface.querySelector('.page .back, .page .button, .page .row:not([aria-disabled])'))?.focus({ preventScroll: true })
   } else surface.focus({ preventScroll: true })
+}
+/** Les écrans à partager, demandés une fois : à l'arrivée sur la page, ou quand un partage vient de se fermer. */
+function screens() {
+  const v = state.share
+  if (v.open || v.why) return void (asked = false)
+  if (asked) return
+  asked = true
+  send({ cmd: 'displays' })
 }
 const parent = () => state.asks[page]?.parent ?? 'home'
 
@@ -243,16 +260,17 @@ surface.addEventListener('click', (e) => {
     loan[name] = JSON.parse(value)
     return render()
   }
-  if (!cmd || state.waiting) return
+  if (!cmd) return
   const message = JSON.parse(cmd)
   if (message.page && !message.cmd) return go(message.page)
+  if (held(message)) return
   if (message.cmd === 'copy') {
     copied = true
     render()
   }
   send(message)
   // Une confirmation donnée ramène d'où l'on vient ; ce qui se passe s'y lit.
-  if (state.asks[page]) go(['q.end', 'q.takeBack', 'q.password', 'q.stop', 'q.restart'].includes(page) ? 'home' : parent(), -1)
+  if (state.asks[page]) go(['q.end', 'q.takeBack', 'q.password', 'q.stop', 'q.restart', 'q.stopQuit'].includes(page) ? 'home' : parent(), -1)
 })
 
 addEventListener('keydown', (e) => {
@@ -290,9 +308,14 @@ window.kn = {
     theme ? (root.dataset.theme = theme) : delete root.dataset.theme
   },
   state(panel) {
+    if (panel.waiting && !state?.waiting) {
+      since = performance.now()
+      if (!panel.busy) setTimeout(render, 650)
+    }
     state = panel
     received = performance.now()
     render()
+    if (shown && page === 'share') screens()
   },
   open({ page: to = 'home', from } = {}) {
     if (!state) return
@@ -302,7 +325,8 @@ window.kn = {
     page = to
     copied = false
     loan = {}
-    if (to === 'share' && !state.share.open) send({ cmd: 'displays' })
+    asked = false
+    if (to === 'share') screens()
     surface.hidden = false
     surface.scrollTop = 0
     render()

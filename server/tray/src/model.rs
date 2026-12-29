@@ -5,6 +5,7 @@
 //! Un fil relève la Station toutes les deux secondes et réveille la fenêtre
 //! seulement si quelque chose a changé. Une action tourne dans son propre fil.
 
+use std::collections::VecDeque;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -39,6 +40,21 @@ pub struct Model {
     displays: Value,
     waiting: bool,
     error: Option<String>,
+    /// Admin refuse le jeton de ce compte : la session est à quelqu'un d'autre.
+    locked: bool,
+    /// La barre des tâches est claire : l'icône change de couleur avec elle.
+    light: bool,
+    /// Ce qui est en cours, et ce qui attend son tour.
+    running: Vec<String>,
+    queue: VecDeque<Job>,
+}
+
+/// Une demande de la personne. `key` la reconnaît : un second clic ne la refait pas.
+struct Job {
+    key: String,
+    busy: Option<&'static str>,
+    visible: bool,
+    work: Box<dyn FnOnce(&Shared) -> Result<()> + Send>,
 }
 
 pub type Shared = Arc<Mutex<Model>>;
@@ -72,8 +88,13 @@ impl Model {
             "kyber": kyber.name(), "admin": admin.name(), "busy": self.busy, "startup": self.startup,
             "setup_code": self.setup_code, "checked": self.checked, "displays": self.displays,
             "waiting": self.waiting, "error": self.error, "state": self.state,
+            "locked": self.locked && self.state.is_null(),
             "silent": self.state.is_null() && self.since.is_some_and(|at| at.elapsed() > SILENCE),
         })
+    }
+
+    fn free_for(&self, job: &Job) -> bool {
+        !self.waiting && (self.busy.is_none() || (self.busy == Some("updating") && job.busy.is_none()))
     }
 
     /// Ce qui, en changeant, mérite de redessiner. Ce qui ne fait qu'avancer
@@ -81,6 +102,7 @@ impl Model {
     fn mark(&self) -> String {
         let mut input = self.input();
         input["now"] = (now() / 60).into();
+        input["light"] = self.light.into();
         if let Some(recording) = input["state"]["recording"].as_object_mut() {
             recording.remove("elapsed");
         }
@@ -100,7 +122,9 @@ pub fn watch(shared: Shared, wake: Receiver<()>, changed: impl Fn()) {
         }
         let (kyber, admin, startup) = os::services();
         let port = console::port().filter(|_| admin == State::Running);
-        let state = port.and_then(|p| client.state(p));
+        let answer = port.map_or(Ok(None), |p| client.state(p));
+        let (locked, state) = (answer.is_err(), answer.ok().flatten());
+        let light = os::light_bar();
         // Le mot de passe a été choisi : le code ne sert plus.
         let waiting_code = lock(&shared).setup_code.is_some();
         let configured = waiting_code && port.and_then(|p| client.configured(p)) == Some(true);
@@ -108,6 +132,8 @@ pub fn watch(shared: Shared, wake: Receiver<()>, changed: impl Fn()) {
             let mut m = lock(&shared);
             m.services = Some((kyber, admin));
             m.startup = startup;
+            m.locked = locked;
+            m.light = light;
             match state {
                 Some(state) => {
                     m.state = state;
@@ -140,16 +166,32 @@ pub fn watch(shared: Shared, wake: Receiver<()>, changed: impl Fn()) {
     }
 }
 
-/// Lance `job` dans son fil. `busy` occupe toute l'icône (démarrer, arrêter…) ;
-/// sinon, seuls les boutons attendent. Un échec se lit dans le panneau s'il est
-/// ouvert, sinon dans un message du système.
-fn run(shared: &Shared, wake: &Sender<()>, busy: Option<&'static str>, visible: bool, job: impl FnOnce(&Shared) -> Result<()> + Send + 'static) {
+/// Lance `work` dans son fil. `busy` occupe toute l'icône (démarrer, arrêter…) ;
+/// sinon, seuls les boutons attendent. Une demande faite pendant une autre
+/// attend son tour ; pendant une mise à jour, qui dure, Admin répond encore :
+/// elle part tout de suite. Un échec se lit dans le panneau s'il est ouvert,
+/// sinon dans un message du système.
+fn run(shared: &Shared, wake: &Sender<()>, busy: Option<&'static str>, visible: bool, key: impl Into<String>, work: impl FnOnce(&Shared) -> Result<()> + Send + 'static) {
+    let job = Job { key: key.into(), busy, visible, work: Box::new(work) };
     {
         let mut m = lock(shared);
-        if m.busy.is_some() || m.waiting {
+        if m.running.contains(&job.key) || m.queue.iter().any(|j| j.key == job.key) {
             return;
         }
+        if !m.free_for(&job) {
+            m.queue.push_back(job);
+            return;
+        }
+    }
+    begin(shared, wake, job);
+}
+
+fn begin(shared: &Shared, wake: &Sender<()>, job: Job) {
+    let Job { key, busy, visible, work } = job;
+    {
+        let mut m = lock(shared);
         m.error = None;
+        m.running.push(key.clone());
         match busy {
             Some(_) => m.busy = busy,
             None => m.waiting = true,
@@ -158,20 +200,28 @@ fn run(shared: &Shared, wake: &Sender<()>, busy: Option<&'static str>, visible: 
     let _ = wake.send(());
     let (shared, wake) = (shared.clone(), wake.clone());
     std::thread::spawn(move || {
-        let result = job(&shared);
-        let failure = {
+        let result = work(&shared);
+        let (failure, next) = {
             let mut m = lock(&shared);
-            m.waiting = false;
+            m.running.retain(|k| *k != key);
             if busy.is_some() {
                 m.busy = None;
                 // L'état d'avant ne vaut plus rien.
                 m.answered = None;
                 m.since = None;
+            } else {
+                m.waiting = false;
             }
             let failure = result.err().map(|e| format!("{e:#}"));
-            if visible { m.error = failure; None } else { failure }
+            let failure = if visible { m.error = failure; None } else { failure };
+            let ready = m.queue.front().is_some_and(|j| m.free_for(j));
+            let next = if ready { m.queue.pop_front() } else { None };
+            (failure, next)
         };
         let _ = wake.send(());
+        if let Some(next) = next {
+            begin(&shared, &wake, next);
+        }
         if let Some(text) = failure {
             os::alert(&text);
         }
@@ -189,7 +239,7 @@ pub fn ask_admin(shared: &Shared, wake: &Sender<()>, visible: bool, order: &Valu
     if updates == "displays" {
         lock(shared).displays = Value::Null;
     }
-    run(shared, wake, None, visible, move |shared| {
+    run(shared, wake, None, visible, call.to_string(), move |shared| {
         let body = Some(&call["body"]).filter(|b| !b.is_null());
         let answer = Client::new().ask(call["method"].as_str().unwrap_or("GET"), port()?, call["path"].as_str().unwrap_or_default(), body)?;
         // Les images des écrans, prises ici : Admin n'a pas d'écran.
@@ -212,25 +262,25 @@ pub fn ask_admin(shared: &Shared, wake: &Sender<()>, visible: bool, order: &Valu
 }
 
 pub fn start(shared: &Shared, wake: &Sender<()>, visible: bool) {
-    run(shared, wake, Some("starting"), visible, |_| os::start_server());
+    run(shared, wake, Some("starting"), visible, "starting", |_| os::start_server());
 }
 
 pub fn stop(shared: &Shared, wake: &Sender<()>, visible: bool) {
-    run(shared, wake, Some("stopping"), visible, |_| os::stop_server());
+    run(shared, wake, Some("stopping"), visible, "stopping", |_| os::stop_server());
 }
 
 pub fn restart(shared: &Shared, wake: &Sender<()>, visible: bool) {
-    run(shared, wake, Some("restarting"), visible, |_| os::restart_server());
+    run(shared, wake, Some("restarting"), visible, "restarting", |_| os::restart_server());
 }
 
 pub fn set_startup(shared: &Shared, wake: &Sender<()>, visible: bool, on: bool) {
-    run(shared, wake, None, visible, move |_| os::set_startup(on));
+    run(shared, wake, None, visible, format!("startup {on}"), move |_| os::set_startup(on));
 }
 
 /// Admin arrêté : il démarre, puis sa page s'ouvre.
 pub fn open_admin(shared: &Shared, wake: &Sender<()>, visible: bool, page: String) {
     if lock(shared).services.is_some_and(|s| s.1 == State::Stopped) {
-        run(shared, wake, Some("startingAdmin"), visible, move |_| {
+        run(shared, wake, Some("startingAdmin"), visible, "startingAdmin", move |_| {
             os::start_admin()?;
             open_page(&page)
         });
@@ -249,7 +299,7 @@ pub fn open_page(page: &str) -> Result<()> {
 
 /// Efface le mot de passe d'Admin et montre le code pour en choisir un autre.
 pub fn reset_password(shared: &Shared, wake: &Sender<()>, visible: bool) {
-    run(shared, wake, Some("resetting"), visible, |shared| {
+    run(shared, wake, Some("resetting"), visible, "resetting", |shared| {
         if let Some(code) = os::reset_password()? {
             lock(shared).setup_code = Some(code);
             open_page("")?;
@@ -262,7 +312,7 @@ pub fn reset_password(shared: &Shared, wake: &Sender<()>, visible: bool) {
 /// revienne dans la nouvelle version (elle est souvent remplacée avant), ou
 /// dise pourquoi il ne l'a pas installée.
 pub fn update(shared: &Shared, wake: &Sender<()>, visible: bool) {
-    run(shared, wake, Some("updating"), visible, |_| {
+    run(shared, wake, Some("updating"), visible, "updating", |_| {
         let client = Client::new();
         let before = client.ask("GET", port()?, "/api/local/update", None)?["current"].clone();
         client.ask("POST", port()?, "/api/local/update/install", Some(&json!({})))?;
@@ -297,12 +347,64 @@ mod tests {
         assert_ne!(m.mark(), before);
     }
 
+    fn until(done: impl Fn() -> bool) {
+        let limit = Instant::now() + Duration::from_secs(5);
+        while !done() {
+            assert!(Instant::now() < limit, "trop long");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// « Accepter » d'une notification pendant une autre demande : fait après, jamais jeté ;
+    /// un second clic sur la même chose ne la refait pas.
     #[test]
-    fn une_action_a_la_fois() {
+    fn une_demande_attend_son_tour() {
         let shared = Shared::default();
         let (wake, _keep) = std::sync::mpsc::channel();
-        lock(&shared).busy = Some("stopping");
-        run(&shared, &wake, None, true, |_| panic!("ne doit pas partir"));
+        let seen: Arc<Mutex<Vec<&str>>> = Arc::default();
+        let (go, gate) = std::sync::mpsc::channel::<()>();
+        let push = |name: &'static str| {
+            let seen = seen.clone();
+            move |_: &Shared| {
+                seen.lock().unwrap().push(name);
+                Ok(())
+            }
+        };
+        let first = push("premier");
+        run(&shared, &wake, Some("stopping"), true, "a", move |s| {
+            gate.recv().unwrap();
+            first(s)
+        });
+        run(&shared, &wake, None, true, "accepter", push("accepter"));
+        run(&shared, &wake, None, true, "accepter", push("accepter"));
+        run(&shared, &wake, None, true, "refuser", push("refuser"));
         assert_eq!(lock(&shared).input()["busy"], "stopping");
+        assert!(seen.lock().unwrap().is_empty());
+        go.send(()).unwrap();
+        until(|| seen.lock().unwrap().len() == 3);
+        assert_eq!(*seen.lock().unwrap(), ["premier", "accepter", "refuser"]);
+        until(|| lock(&shared).running.is_empty());
+        assert_eq!(lock(&shared).input()["waiting"], false);
+    }
+
+    /// Une mise à jour dure des minutes : une demande à Admin n'attend pas sa fin.
+    #[test]
+    fn une_mise_a_jour_ne_retient_pas_les_demandes() {
+        let shared = Shared::default();
+        let (wake, _keep) = std::sync::mpsc::channel();
+        lock(&shared).busy = Some("updating");
+        let (done, seen) = std::sync::mpsc::channel();
+        run(&shared, &wake, None, true, "accepter", move |_| Ok(done.send(())?));
+        seen.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(lock(&shared).input()["busy"], "updating");
+    }
+
+    /// Le thème de Windows change : de quoi redessiner tout de suite.
+    #[test]
+    fn la_couleur_de_la_barre_compte() {
+        let mut m = Model::default();
+        let before = m.mark();
+        m.light = true;
+        assert_ne!(m.mark(), before);
     }
 }
