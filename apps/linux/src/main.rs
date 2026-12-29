@@ -8,6 +8,8 @@ mod app;
 mod autotest;
 mod country;
 mod crystal;
+mod crystal_os;
+mod crystal_steps;
 #[cfg(feature = "device")]
 mod device;
 mod displays;

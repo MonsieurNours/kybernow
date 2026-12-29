@@ -4,6 +4,7 @@
 
 pub mod accueil;
 pub mod avis;
+pub mod boitier;
 pub mod dispo;
 pub mod manette;
 pub mod parcours;

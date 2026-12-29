@@ -3,6 +3,7 @@
 //! compte ([`Ui::stage`], [`Ui::first_image`], [`Ui::answered`]…). La vitrine et les essais jouent les mêmes gestes.
 
 pub mod bloc;
+pub mod boitier;
 #[cfg(test)]
 mod essais;
 mod parcours;
@@ -184,6 +185,9 @@ pub enum Event {
 /// Ce que l'écran demande à l'app.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Order {
+    /// KyberNow Link OS : ce qui se choisit au premier réglage et dans les réglages du boîtier. `value` : `+` ou `-` pour une
+    /// valeur, le texte tapé pour un clavier.
+    Case { act: String, value: String },
     Connect { machine: String, title: Option<String> },
     Cancel,
     Wake { machine: String },
@@ -295,6 +299,10 @@ pub struct Ui {
     pub pad: Option<Pad>,
     /// KyberNow Link OS : l'appareil entier est à l'app, il se règle et se met en veille d'ici.
     pub os: bool,
+    /// KyberNow Link OS a l'écran : démarrage, premier réglage, réglages du boîtier.
+    pub case: Option<boitier::Case>,
+    /// Pixels par point.
+    scale: f32,
     /// La taille de l'écran, en points.
     pub size: (f32, f32),
     pub world: World,
@@ -377,6 +385,8 @@ impl Ui {
             reduced: false,
             pad: (place == Place::Deck).then_some(Pad::Deck),
             os: false,
+            case: None,
+            scale: 1.0,
             size,
             world,
             mode: Mode::Home,
@@ -448,6 +458,7 @@ impl Ui {
     /// La fenêtre a changé de taille (en points).
     pub fn resize(&mut self, size: (f32, f32), k: f32) {
         self.block.set_surface(size.0 as f64, size.1 as f64, k as f64);
+        self.scale = k;
         if self.size == size { return }
         self.size = size;
         if self.mode == Mode::Journey { self.light(false) } else {
@@ -1074,6 +1085,10 @@ impl Ui {
 
     pub fn event(&mut self, e: Event, win: &mut Window, now: f64) {
         self.now = now;
+        if self.case.is_some() {
+            self.case_event(e, win);
+            return;
+        }
         if self.mode == Mode::Session {
             return;
         }
@@ -1171,7 +1186,7 @@ impl Ui {
             return;
         }
         if k == Key::Escape {
-            match self.top() { Some(Kind::Request) => self.answer(false, false), Some(Kind::Notice) => self.orders.push(Order::Notice { act: "ferme".into(), value: String::new() }), Some(k) => self.close(k), None if self.mode == Mode::Connecting => self.cancel(), None if self.mode == Mode::Journey => { let n = win.find(".q-ret"); if n != NONE { self.fire(n, win) } } None if self.mode == Mode::Display => self.orders.push(Order::StopDisplay), None => {} }
+            match self.top() { Some(Kind::Request) => self.answer(false, false), Some(Kind::Notice) => self.orders.push(Order::Notice { act: "ferme".into(), value: String::new() }), Some(k) => self.close(k), None if self.mode == Mode::Connecting => self.cancel(), None if self.mode == Mode::Journey => self.step_back(win), None if self.mode == Mode::Display => self.orders.push(Order::StopDisplay), None => {} }
             return;
         }
         let here = win.focused();
@@ -1273,10 +1288,16 @@ impl Ui {
         }
     }
 
+    /// Retour dans un parcours : son bouton, sinon l'app décide.
+    fn step_back(&mut self, win: &mut Window) {
+        let n = win.find(".q-ret");
+        if n != NONE { self.fire(n, win) } else { self.orders.push(Order::Step { act: "retour".into(), value: String::new() }) }
+    }
+
     fn back(&mut self, win: &mut Window) {
         match self.mode {
             Mode::Connecting => self.cancel(),
-            Mode::Journey => { let n = win.find(".q-ret"); if n != NONE { self.fire(n, win) } }
+            Mode::Journey => self.step_back(win),
             Mode::Display => self.orders.push(Order::StopDisplay),
             _ => match self.top() {
                 Some(Kind::Request) => self.answer(false, false),
@@ -1412,6 +1433,7 @@ impl Ui {
         if let Some((_, h)) = &self.held { t = t.min(h + HOLD) }
         if self.mode == Mode::Connecting { t = t.min(self.now + 60.0) }
         for l in &self.layers { if let Some(c) = l.closing { t = t.min(c + CLOSING + 30.0) } }
+        if self.case_moving() { t = self.now }
         (t - self.now).max(0.0)
     }
 
@@ -1545,6 +1567,7 @@ impl Ui {
 
     /// Le gabarit de l'écran, à cette heure.
     pub fn html(&mut self) -> Html {
+        if self.case.is_some() { return self.case_html() }
         let body = self.screen();
         let open = self.block.beam_and_opening().1 > 0.0;
         let margin = bloc::margin(self.place, self.size);
@@ -1563,7 +1586,7 @@ impl Ui {
     /// Met l'écran à jour, sans dessiner.
     pub fn update(&mut self, win: &mut Window, now: f64) {
         self.tick(now);
-        win.mark_focus = !self.desk() && self.mode == Mode::Journey;
+        win.mark_focus = !self.desk() && (self.mode == Mode::Journey || self.case.is_some());
         for _ in 0..3 {
             let h = self.html();
             win.lay(&h, now);
@@ -1571,9 +1594,9 @@ impl Ui {
             // Plusieurs souhaits, un par ligne : le premier qui existe.
             if let Some(q) = self.want.take() {
                 if let Some(first) = q.lines().find_map(|q| win.all(q, 0).into_iter().next()) {
-                    if self.desk() { win.set_focus(first, self.keyboard || self.top() == Some(Kind::Notice) || win.dom.nodes[first].tag == "input") } else { self.land(first, win) }
+                    if self.desk() { win.set_focus(first, self.keyboard || self.top() == Some(Kind::Notice) || win.dom.nodes[first].tag == "input") } else if self.case.is_some() { win.set_focus(first, true) } else { self.land(first, win) }
                 }
-            } else if !self.desk() && win.focused() == NONE && self.mode == Mode::Home && self.top().is_none() {
+            } else if !self.desk() && win.focused() == NONE && self.mode == Mode::Home && self.top().is_none() && self.case.is_none() {
                 let id = self.focus.clone();
                 self.go(&id, win);
             }

@@ -22,6 +22,8 @@ pub enum Fonction {
     Agrandissement,
     /// 12 : la fin des sessions inactives.
     Inactivite,
+    /// Ajouter un ordinateur sans être devant : son identifiant et son mot de passe Admin.
+    SansEtreDevant,
     /// Changer d'ordinateur par une liste de travail (« Studio Méridien ») : les équipes du compte.
     Listes,
 }
@@ -48,6 +50,7 @@ pub fn has(f: Fonction) -> bool {
         Fonction::CommeLaFenetre => false,
         Fonction::Agrandissement => false,
         Fonction::Inactivite => false,
+        Fonction::SansEtreDevant => false,
         Fonction::Listes => true,
     }
 }

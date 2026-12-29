@@ -4,6 +4,7 @@
 //! puis les gestes du catalogue (cliquer, choisir, écrire, attendre) sont joués sur le vrai écran, à une horloge simulée.
 //! Une Station et un cœur de démonstration répondent aux demandes de l'app, aux délais des maquettes.
 
+mod boitier;
 mod hors_ecran;
 mod parcours;
 
@@ -213,6 +214,9 @@ struct Show<'a> {
     lost: Option<&'static str>,
     data: &'a Value,
     place: Place,
+    /// Un boîtier KyberNow Link OS, et l'image de fin d'une situation qui se déroule.
+    boxed: bool,
+    last: bool,
 }
 
 fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Vec<(Screen, Window)>) -> Result<(), String> {
@@ -226,7 +230,7 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
         None => (t.id.clone(), None),
     };
     let (scene, s) = script(bench, &id)?;
-    let place = match scene.as_str() { "link" => Place::Desk, "tv" => Place::Tv, "deck" => Place::Deck, "ajouter" | "bienvenue" | "compte" => match id.split('.').nth(1) { Some("ordi") => Place::Desk, Some("tele") => Place::Tv, _ => return Err("autre appareil".into()) }, _ => return Err("pas encore dans la vitrine".into()) };
+    let place = match scene.as_str() { "link" => Place::Desk, "tv" => Place::Tv, "deck" => Place::Deck, "linkos" => Place::Tv, "ajouter" | "bienvenue" | "compte" => match id.split('.').nth(1) { Some("ordi") => Place::Desk, Some("tele") => Place::Tv, _ => return Err("autre appareil".into()) }, _ => return Err("pas encore dans la vitrine".into()) };
     crate::i18n::force_english(t.english);
     // La console portable se dessine en 1728 × 1080, réduits à son écran.
     let (size, k) = if place == Place::Deck { ((1728.0, 1080.0), t.k * t.size.0 / 1728.0) } else { (t.size, t.k) };
@@ -243,7 +247,7 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
     ui.block.set_dark(ui.dark);
     ui.block.set_surface(size.0 as f64, size.1 as f64, k as f64);
     let slab = gl.slab();
-    let mut p = Show { ui, win, gl, slab, now: 0.0, replies: Vec::new(), deaf: false, untitled: Vec::new(), titled: false, lost: None, data, place };
+    let mut p = Show { ui, win, gl, slab, now: 0.0, replies: Vec::new(), deaf: false, untitled: Vec::new(), titled: false, lost: None, data, place, boxed: scene == "linkos", last: id.starts_with("linkos.") && id.ends_with(".fin") };
     p.frame(false);
     p.advance(s.arrival);
     let mut before = "attend".to_string();
@@ -403,6 +407,7 @@ impl Show<'_> {
                 self.send(Event::KeyUp(key));
             }
             "attend" => self.advance(v.parse().map_err(|_| "attente")?),
+            "situ" if self.boxed => { let k = if self.last { v.to_string() + ".fin" } else { v.to_string() }; boitier::pose(self, &k)? }
             "situ" => self.situation(v)?,
             "js" if v.starts_with("qPar.") => parcours::pose(self, v)?,
             "js" if v.contains(".q-app input") => { parcours::fill(self, v); self.frame(false); }

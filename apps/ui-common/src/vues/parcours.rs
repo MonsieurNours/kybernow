@@ -3,14 +3,14 @@
 //! l'avancement : éteint et sans image tant que l'ordinateur est inconnu, il prend sa dernière image dès qu'il est connu.
 
 use super::accueil::{Computer, Steps, computer_steps, steps};
-use super::window_bar;
+use super::{dispo, window_bar};
 use super::{Place, bt, picto, picto_c, petit, voyant, when};
 use crate::cristal::Html;
 use crate::html;
 use crate::textes::{list, tx, txv};
 
 /// Chaque vue, sous le nom que lui donnent les maquettes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub enum View {
     /// Bienvenue, en trois écrans.
     B1,
@@ -345,7 +345,8 @@ pub fn page(v: View, f: &Form, place: Place) -> Page {
             (p.back, p.scene.beam) = (Some("a1"), 0.35);
             (p.title, p.lead) = (tx("link.start.compareCode.compareThisCode").into(), txv("link.start.compareCode.aRequestIsShowingOn", &[("n", n)]));
             p.body = Some(html!("<div class=\"q-code\"><small>{}</small>{}</div>{}", tx("link.start.compareCode.thisDevicesCode"), tiles(&f.pair_code), waiting(&txv("link.start.compareCode.waitingForYouToAccept", &[("n", n)]), tx("link.start.compareCode.youOnlyDoThisOnce"))));
-            p.acts = vec![k.b(tx("link.start.common.cancel"), "va", to("a1")), k.b(tx("link.start.compareCode.imNotAtTheComputer"), "va", Opt { value: "a6", ..BARE })];
+            p.acts = vec![k.b(tx("link.start.common.cancel"), "va", to("a1"))];
+            if dispo::has(dispo::Fonction::SansEtreDevant) { p.acts.push(k.b(tx("link.start.compareCode.imNotAtTheComputer"), "va", Opt { value: "a6", ..BARE })) }
         }
         View::A3 => {
             p.back = Some("a1");
