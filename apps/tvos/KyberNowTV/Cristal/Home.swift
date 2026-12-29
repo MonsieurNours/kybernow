@@ -14,8 +14,6 @@ import SwiftUI
     var title: String?
     /// La rangée des titres, de combien elle a avancé.
     var shift: CGFloat = 0
-    /// Retour ramène à « Se connecter » avant de quitter l'app.
-    var deep = false
     /// L'élément laissé dans la rangée des titres : on y revient.
     var kept: String?
     /// Le dernier qui a eu le focus : une fenêtre fermée le lui rend.
@@ -61,6 +59,7 @@ struct TVHome: View {
                         .padding(.trailing, 86 * u).padding(.top, 46 * u)
                         .frame(width: 1920, alignment: .trailing)
                         .focusSection()
+                        .modifier(TVGoesUp())
                     TVHero(hero: hero, board: board, welcome: welcome, app: app, wide: !withTitles, focus: $focus)
                         .padding(.leading, (withTitles ? 706 : 830) * u)
                         .frame(width: 1920 - 84 * u, alignment: .leading)
@@ -70,8 +69,9 @@ struct TVHome: View {
                     if let shelf, let host = board.host {
                         TVTitleRow(host: host, shelf: shelf, titles: titles, off: board.off, layout: layout, app: app, state: state, up: main(hero), focus: $focus)
                             .padding(.top, (banner(hero) == nil ? 586 : 614) * u)
+                            .modifier(TVGoesUp())
                     }
-                    others.padding(.top, 984 * u)
+                    others.padding(.top, 984 * u).modifier(TVGoesUp())
                 }
                 .modifier(TVLevel(state: state, layout: layout))
                 TVHomeLegend(state: state, solo: board.host.map { !titles.opens($0.id) } ?? true, hold: withTitles, computer: board.host)
@@ -80,7 +80,7 @@ struct TVHome: View {
             }
             .frame(width: 1920, height: 1080, alignment: .topLeading)
             .environment(\.tvFocus, tv)
-            .modifier(TVHomeExit(state: state) { focus = main(hero) })
+            .environment(\.tvUp) { focus = main(hero) }
             .defaultFocus($focus, main(hero))
             .tvKeepsFocus($focus, covered ? nil : main(hero), takes: false) { state.last }
             .task(id: covered) { await giveBack(covered) }
@@ -117,7 +117,7 @@ struct TVHome: View {
             .onChange(of: "\(app.vitrineFocus ?? "")|\(main(hero))|\(board.index)|\(app.vitrineInstant ?? 0)", initial: true) { _, _ in
                 guard TVVitrine.on else { return }
                 tv.shown = app.vitrineFocus ?? main(hero)
-                (state.level, state.title, state.shift, state.deep, state.kept, state.back) = (0, nil, 0, false, nil, nil)
+                (state.level, state.title, state.shift, state.kept, state.back) = (0, nil, 0, nil, nil)
                 focused(tv.shown!, true, hero: hero, place: place)
             }
             .onChange(of: withTitles) { _, _ in if TVVitrine.on { state.kept = nil; focused(tv.shown ?? "", true, hero: hero, place: place) } }
@@ -167,7 +167,6 @@ struct TVHome: View {
         state.last = id
         state.level = low ? 2 : row ? 1 : 0
         state.title = title ? id : nil
-        state.deep = id != first?.id
         if row { state.kept = id }
         settle(place, facing: id == first?.id && first?.kind == .primary, moving: true)
     }
@@ -257,10 +256,20 @@ struct TVLevel: ViewModifier {
     }
 }
 
-private struct TVHomeExit: ViewModifier {
-    let state: TVHomeState
-    let up: () -> Void
-    func body(content: Content) -> some View { content.onExitCommand(perform: state.deep ? up : nil) }
+/// Retour, à l'accueil : chaque élément sauf le bouton principal ramène à lui ;
+/// de là, rien ne le prend et tvOS quitte l'app. Posé sur les éléments et non
+/// allumé ou éteint sur la page : une fois installé, tvOS ne le retire pas.
+private struct TVUpKey: EnvironmentKey { static let defaultValue: () -> Void = {} }
+extension EnvironmentValues {
+    var tvUp: () -> Void {
+        get { self[TVUpKey.self] }
+        set { self[TVUpKey.self] = newValue }
+    }
+}
+
+private struct TVGoesUp: ViewModifier {
+    @Environment(\.tvUp) private var up
+    func body(content: Content) -> some View { content.onExitCommand(perform: up) }
 }
 
 /// Les manettes branchées, puis ce que fait chaque touche.
@@ -354,7 +363,9 @@ private struct TVHero: View {
                 .padding(.top, 14 * u)
             detail
             HStack(spacing: 18 * u) {
-                ForEach(actions) { TVActionItem(item: $0, focus: focus) }
+                ForEach(Array(actions.enumerated()), id: \.element.id) { i, a in
+                    if i == 0 { TVActionItem(item: a, focus: focus) } else { TVActionItem(item: a, focus: focus).modifier(TVGoesUp()) }
+                }
             }
             .padding(.top, (silent ? 20 : 34) * u)
             // Chaque ligne va jusqu'au bord : haut et bas passent de l'une à l'autre sans en sauter.
@@ -362,7 +373,7 @@ private struct TVHero: View {
             .focusSection()
             choices
             if let b = hero.banner ?? Self.accountCard(welcome, app: app, board: board) {
-                TVBanner(banner: b, focus: focus).padding(.top, 14 * u).frame(maxWidth: .infinity, alignment: .leading).focusSection()
+                TVBanner(banner: b, focus: focus).padding(.top, 14 * u).frame(maxWidth: .infinity, alignment: .leading).focusSection().modifier(TVGoesUp())
             }
         }
     }
@@ -385,7 +396,7 @@ private struct TVHero: View {
         // L'écran demandé est dans « Votre ordinateur » ; ici, seulement ce qui n'est nulle part ailleurs.
         case let .line(text): if board.host == nil { KNText(text, .body(28), color: kn.muted, maxLines: 1).padding(.top, 20 * u) }
         // Son bouton, plus à droite que ceux d'en dessous, s'atteint aussi par le haut.
-        case let .problem(text): problem(text).padding(.top, 20 * u).frame(maxWidth: .infinity, alignment: .leading).focusSection()
+        case let .problem(text): problem(text).padding(.top, 20 * u).frame(maxWidth: .infinity, alignment: .leading).focusSection().modifier(TVGoesUp())
         case let .asked(who, wait):
             VStack(alignment: .leading, spacing: 0) {
                 KNText(who, .custom(28, weight: 620), maxLines: 1)
@@ -460,7 +471,7 @@ private struct TVChoices: ViewModifier {
     let label: String
     @Environment(\.knUnit) private var u
     func body(content: Content) -> some View {
-        content.padding(.top, 20 * u).padding(.leading, -4 * u).frame(maxWidth: .infinity, alignment: .leading).focusSection()
+        content.padding(.top, 20 * u).padding(.leading, -4 * u).frame(maxWidth: .infinity, alignment: .leading).focusSection().modifier(TVGoesUp())
             .accessibilityElement(children: .contain).accessibilityLabel(Text(verbatim: label))
     }
 }

@@ -282,8 +282,7 @@ final class RemoteNavigationTests: XCTestCase {
         sleep(1)
         XCTAssertEqual(focused(app).label, "Réessayer", "Retour y revient")
         remote.press(.menu)
-        sleep(2)
-        XCTAssertNotEqual(app.state, .runningForeground, "Retour, de là, quitte l'app")
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 6) || app.state != .runningForeground, "Retour, de là, quitte l'app")
     }
 
     /// Le lien du Top Shelf : « Tout voir » se referme, rien ne reste devant la connexion.
@@ -317,6 +316,29 @@ final class RemoteNavigationTests: XCTestCase {
         XCTAssertTrue(first != second, "un seul ordinateur est demandé")
         remote.press(.select)
         XCTAssertTrue(app.staticTexts["Choisissez l'ordinateur"].waitForExistence(timeout: 4))
+    }
+
+    /// Retour quitte l'app depuis le bouton principal, à l'arrivée comme après s'être promené.
+    func testBackQuitsFromTheMainButton() {
+        for wander in [false, true] {
+            let app = launch(["-demoTitles", "YES"])
+            XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 8))
+            sleep(1)
+            if wander {
+                for b: XCUIRemote.Button in [.down, .down, .right, .down] { remote.press(b); usleep(450_000) }
+                remote.press(.menu)
+                sleep(1)
+                XCTAssertEqual(focused(app).label, "Se connecter", "Retour remonte d'abord")
+                remote.press(.right)
+                usleep(450_000)
+                remote.press(.menu)
+                sleep(1)
+                XCTAssertEqual(focused(app).label, "Se connecter")
+            }
+            remote.press(.menu)
+            XCTAssertTrue(app.wait(for: .runningBackground, timeout: 6) || app.state != .runningForeground, wander ? "après une promenade" : "à l'arrivée")
+            app.terminate()
+        }
     }
 
     /// Retirer un ordinateur : OK maintenu sur sa tuile, puis la question ; « Annuler » le garde et rend le focus à la tuile.
