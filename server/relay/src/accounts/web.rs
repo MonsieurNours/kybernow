@@ -1216,7 +1216,7 @@ fn new_password(mut cx: Cx<'_>, post: bool) -> Reply {
         return cx.page(200, page);
     }
     let hash = acc.hasher.hash(password);
-    {
+    let codes = {
         let db = acc.db();
         let _ = db.set_password(account.id, &hash);
         let _ = db.delete_email_tokens(account.id, "reset");
@@ -1229,16 +1229,19 @@ fn new_password(mut cx: Cx<'_>, post: bool) -> Reply {
         let _ = db.forget_trusted_browsers(account.id);
         // Les passkeys ajoutées ces derniers jours partent aussi : un cookie volé a pu en ajouter une (REL-06).
         let _ = db.delete_passkeys_since(account.id, cx.now - RESET_PASSKEY_SECS);
-    }
+        // L'application de codes et ses codes de secours restent toujours, quel que soit leur âge : un
+        // e-mail ne suffit jamais à les ôter. Seul le gestionnaire le peut ([`Accounts::remove_codes`]).
+        db.has_codes(account.id).unwrap_or(false)
+    };
     cx.audit(Some(account.id), "mot_de_passe_change");
     let lang = lang_of(&account);
     let link = cx.url(&format!("/compte?lang={}", lang.code()));
     let forgot = cx.forgot_url(lang);
     let (when, from) = cx.now_from(lang);
-    cx.mail(&account.email, &account.name, lang, Message::PasswordChanged { when: &when, from: &from, account: &link, forgot: &forgot });
+    cx.mail(&account.email, &account.name, lang, Message::PasswordChanged { when: &when, from: &from, account: &link, forgot: &forgot, codes });
     cx.cookies.push(clear_cookie(SESSION_COOKIE));
     cx.cookies.push(clear_cookie(TRUST_COOKIE));
-    let page = cx.sign_in_page(&account.email, Some(Notice::PasswordChanged), true, true);
+    let page = cx.sign_in_page(&account.email, Some(if codes { Notice::PasswordChangedCodes } else { Notice::PasswordChanged }), true, true);
     cx.page(200, page)
 }
 

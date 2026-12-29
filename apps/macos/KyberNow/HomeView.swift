@@ -83,7 +83,6 @@ private struct HomeStage: View {
     @State private var menu: Menu?
     @State private var list: String?
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.openSettings) private var openSettings
 
     private enum Menu { case account, add }
 
@@ -167,7 +166,7 @@ private struct HomeStage: View {
             #if DEBUG
             app.demoAppeared()
             if AppModel.demo, UserDefaults.standard.string(forKey: "screen") == "app" {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { openSettings() }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { app.openAppSettings() }
             }
             #endif
         }
@@ -200,7 +199,7 @@ private struct HomeStage: View {
 
     @ViewBuilder private func page(_ hero: HomeHero?, _ l: HomeLayout) -> some View {
         if nothing {
-            Header(app: app, accounts: app.accounts, version: updates.available, open: false, openSettings: { openSettings() }, account: false) {}
+            Header(app: app, accounts: app.accounts, version: updates.available, open: false, openSettings: { app.openAppSettings() }, account: false) {}
             EmptyHome(app: app, found: found.newcomers(app.store).first, layout: l)
         } else {
             switch app.homePage {
@@ -234,7 +233,7 @@ private struct HomeStage: View {
     // MARK: En-tête
 
     private var header: some View {
-        Header(app: app, accounts: app.accounts, version: updates.available, open: menu == .account, openSettings: { openSettings() }) { menu = menu == .account ? nil : .account }
+        Header(app: app, accounts: app.accounts, version: updates.available, open: menu == .account, openSettings: { app.openAppSettings() }) { menu = menu == .account ? nil : .account }
     }
 
     // MARK: Rangée du bas
