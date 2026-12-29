@@ -1322,6 +1322,9 @@ impl Lending {
                     "via": if r.who.via_relay { "relay" } else { "lan" },
                     "since": r.since,
                     "steam": r.steam,
+                    // La fin d'un créneau, ou la durée qui partira de l'accord (icône : « Jusqu'à 18 h »).
+                    "until": r.until,
+                    "duration": r.duration,
                     "slot": r.auto_at.is_some(),
                 })
             })

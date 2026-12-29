@@ -23,8 +23,14 @@ let catalogs = $state.raw<Partial<Record<Lang, Catalog>>>({})
 export function provide(given: Partial<Record<Lang, Catalog>>) {
   catalogs = { ...catalogs, ...given }
 }
+/** L'apostrophe droite des fichiers (docs/i18n.md) devient courbe à l'écran, comme dans les textes des maquettes. */
+export function typeset<T>(tree: T): T {
+  if (typeof tree === 'string') return tree.replace(/(?<=[\p{L}\d])'(?=[\p{L}\d«{])/gu, '’') as T
+  if (tree && typeof tree === 'object') return Object.fromEntries(Object.entries(tree).map(([k, v]) => [k, typeset(v)])) as T
+  return tree
+}
 async function read(lang: Lang) {
-  if (!catalogs[lang]) provide({ [lang]: await files[`./${lang}.json`]() })
+  if (!catalogs[lang]) provide({ [lang]: typeset(await files[`./${lang}.json`]()) })
 }
 let asked: Lang | null = null
 /** Passe à `lang` une fois ses textes là : la page ne montre jamais une clé. Le dernier choix gagne. */

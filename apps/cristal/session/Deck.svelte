@@ -286,7 +286,11 @@
     if (column && Math.abs(t1 - t) > 1) moved.top = [`${t}px`, `${t1}px`]
     if (Object.keys(moved).length) pan.animate(moved, { duration: 260, easing: 'cubic-bezier(.2,.9,.1,1)' })
   }
-  const first = (x: HTMLElement) => x.querySelector<HTMLElement>('.ks-corps [aria-checked=true],.ks-corps button:not([disabled]),.ks-corps input')?.focus({ preventScroll: true })
+  /** La première commande d'un panneau ; dans un choix, celle qui est cochée. */
+  function first(x: HTMLElement) {
+    const el = x.querySelector<HTMLElement>('.ks-corps [aria-checked=true],.ks-corps button:not([disabled]),.ks-corps input')
+    ;(el?.closest('[role=radiogroup]')?.querySelector<HTMLElement>('[aria-checked=true]') ?? el)?.focus({ preventScroll: true })
+  }
 
   function leavePanel() {
     const p = panel
