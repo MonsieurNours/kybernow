@@ -26,4 +26,4 @@ The program before is built with `--features avant`, on a kymux without patch 01
 
 ## Reading a line
 
-Frames shown (share of those the encoder made); delay, from the encoder to the app (median, 95th percentile, worst); stops of more than 100 ms between two frames; bitrate asked for by the app, and received; delay of the sound and share lost; delay of the control; frames skipped and keyframes. The first five seconds do not count.
+Frames shown (share of those the encoder made); delay, from the encoder to the app (median, 95th percentile, worst); stops of more than 100 ms between two frames; bitrate asked for by the app, and received; delay of the sound, share lost and gaps of more than 100 ms; delay of the control; frames skipped and keyframes. The first five seconds do not count.

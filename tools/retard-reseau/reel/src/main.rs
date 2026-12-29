@@ -49,7 +49,7 @@ use kyproto::{AudioProtocol, FeedbackEvent, VideoProtocol};
 use adaptive::AdaptiveBitrate;
 use encoder::{Encoder, Frame};
 use latency::{Feedback, Second};
-use outcome::{Outcome, percentile};
+use outcome::{Outcome, percentile, stops};
 
 const AIDE: &str = "\
 reel station <adresse:port> [clé=valeur…]
@@ -286,6 +286,7 @@ struct Seen {
     keys: u32,
     skipped: u64,
     sound: Vec<f64>,
+    sound_at: Vec<f64>,
     control: Vec<f64>,
     bytes: u64,
     second_bytes: u64,
@@ -381,7 +382,9 @@ async fn app(addr: SocketAddr, args: &[String]) {
                 && !packet.header.is_config
                 && now_us() > from
             {
-                s.lock().unwrap().sound.push(late(&packet.payload));
+                let mut s = s.lock().unwrap();
+                s.sound.push(late(&packet.payload));
+                s.sound_at.push((now_us() - from) as f64 / 1e6);
             }
         }
     });
@@ -436,6 +439,7 @@ async fn app(addr: SocketAddr, args: &[String]) {
         received: seen.bytes as f64 * 8e-6 / seconds,
         sound_lost: (100.0 - seen.sound.len() as f64 / seconds).max(0.0),
         sound_p95: percentile(&mut seen.sound, 0.95),
+        sound_cuts: stops(seen.sound_at.iter().copied(), seconds).0 * per_minute,
         control_p95: percentile(&mut seen.control, 0.95),
         skipped: seen.skipped as f64 * per_minute,
         keys: f64::from(seen.keys) * per_minute,

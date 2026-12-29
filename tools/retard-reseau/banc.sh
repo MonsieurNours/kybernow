@@ -79,8 +79,7 @@ cas() { # nom, aller-retour, pertes, ligne, voisin, réglages de l'app…
     local v prog
     for v in avant après; do
         [ $v = avant ] && prog=$AVANT || prog=$APRES
-        local taches=()
-        net station "$prog" station 10.71.1.1:7000 & taches+=($!)
+        net station "$prog" station 10.71.1.1:7000 2>/dev/null &
         [ "$fichiers" = 0 ] || voisin 2>/dev/null
         sleep 1
         net app timeout $((DUREE + 30)) "$prog" app 10.71.1.1:7000 nom=$v duree="$DUREE" "$@" || echo "$v    échec"

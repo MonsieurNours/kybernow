@@ -26,4 +26,4 @@ Le programme d'avant se compile avec `--features avant`, sur un kymux sans le co
 
 ## Lire une ligne
 
-Images montrées (part de celles que l'encodeur a faites) ; retard, de l'encodeur à l'app (médian, 95ᵉ centile, le pire) ; arrêts de plus de 100 ms entre deux images ; débit demandé par l'app et reçu ; retard du son et part perdue ; retard du contrôle ; images sautées et images clés. Les cinq premières secondes ne comptent pas.
+Images montrées (part de celles que l'encodeur a faites) ; retard, de l'encodeur à l'app (médian, 95ᵉ centile, le pire) ; arrêts de plus de 100 ms entre deux images ; débit demandé par l'app et reçu ; retard du son, part perdue et coupures de plus de 100 ms ; retard du contrôle ; images sautées et images clés. Les cinq premières secondes ne comptent pas.

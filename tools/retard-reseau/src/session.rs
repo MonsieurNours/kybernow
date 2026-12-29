@@ -12,7 +12,7 @@ use quinn_proto::*;
 
 use crate::adaptive::AdaptiveBitrate;
 use crate::encoder::{Encoder, Frame};
-use crate::outcome::{Outcome, percentile};
+use crate::outcome::{Outcome, percentile, stops};
 use crate::congestion::FlooredConfig;
 use crate::flow::Flow;
 use crate::latency::{Feedback, Second};
@@ -167,6 +167,7 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
     let end = start + Duration::from_secs_f64(plan.seconds);
     let (mut received, mut bulk) = (0u64, 0u64);
     let (mut asked, mut sound, mut control) = (vec![], vec![], vec![]);
+    let mut sound_at = vec![];
     let (mut skipped_before, mut keys_before) = (0, 0);
 
     let mut now = start;
@@ -304,6 +305,7 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
                                     let sent = sound_sent[id as usize];
                                     if sent > from {
                                         sound.push(ms(now - sent));
+                                        sound_at.push((now - from).as_secs_f64());
                                     }
                                     continue;
                                 }
@@ -513,6 +515,7 @@ pub fn run(mode: Mode, plan: Plan, seed: u64) -> Outcome {
         received: received as f64 * 8e-6 / seconds,
         sound_lost: 100.0 - sound.len() as f64 * 100.0 / sounds,
         sound_p95: percentile(&mut sound, 0.95),
+        sound_cuts: stops(sound_at.into_iter(), seconds).0 * per_minute,
         control_p95: percentile(&mut control, 0.95),
         skipped: (queue.skipped() - skipped_before) as f64 * per_minute,
         keys: f64::from(encoder.keys.saturating_sub(keys_before)) * per_minute,
