@@ -62,5 +62,9 @@ class PadExtrasTest {
         assertEquals(setOf(7), PadRouter.gone(setOf(4, 7), listOf(pad(4), pad(9))))
         assertTrue(PadRouter.gone(setOf(4), listOf(pad(4))).isEmpty())
         assertEquals(setOf(4), PadRouter.gone(setOf(4), emptyList()))
+        // Revenue sous un autre numéro à la même place : à suivre de nouveau. La même, ou une nouvelle place : non.
+        assertEquals(listOf(9), PadRouter.renumbered(mapOf(pad(9).slot to 4), listOf(pad(9))).map { it.deviceId })
+        assertTrue(PadRouter.renumbered(mapOf(pad(4).slot to 4), listOf(pad(4))).isEmpty())
+        assertTrue(PadRouter.renumbered(emptyMap(), listOf(pad(4))).isEmpty())
     }
 }

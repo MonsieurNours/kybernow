@@ -2,6 +2,7 @@
 
 package fr.leslignesclaires.kybernow.ui.settings
 
+import android.view.InputDevice
 import android.view.KeyEvent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -202,7 +203,7 @@ fun ConsoleSettingsContent(
             val low = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
             val sections = listOf(picture, commands, pad, console)
             if (tv) TvSettings(subject, sections, onBack, start = start?.let { it to "" }) else SettingsView(subject, sections, onBack, start)
-            Dialog(removing, g("removeFromThisDevice", "n" to c.name), { removing = false }, form, lead = g("youCanPairItAgain"), bottom = low, acts = listOf(JourneyAct(t.games("accounts.remove"), Kind.Outline) { removing = false; remove() }, JourneyAct(t.games("common.cancel"), safe = true) { removing = false }))
+            Dialog(removing, g("removeFromThisDevice", "n" to c.name), { removing = false }, form, lead = g("youCanPairItAgain"), bottom = low, acts = listOf(JourneyAct(t.games("accounts.remove"), Kind.Outline) { removing = false; remove() }, JourneyAct(t.games("common.cancel"), first = true) { removing = false }))
             // Une touche à donner : la prochaine frappe, ou un bouton de la souris.
             val (action, old) = editing ?: ("" to null)
             val give = { input: PsInput ->
@@ -230,10 +231,15 @@ private fun pressed(e: ComposeKeyEvent, give: (PsInput) -> Unit, drop: () -> Uni
         KeyEvent.KEYCODE_DEL -> drop()
         // La télécommande et la manette vont aux boutons de la fenêtre.
         KeyEvent.KEYCODE_DPAD_CENTER -> return false
+        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> if (!typed(e.nativeKeyEvent)) return false else PsKeys.usage(e.nativeKeyEvent).takeIf { it >= 0 }?.let { give(PsInput(it, null)) }
         else -> PsKeys.usage(e.nativeKeyEvent).takeIf { it >= 0 }?.let { give(PsInput(it, null)) }
     }
     return true
 }
+
+/** Une flèche tapée sur un vrai clavier : elle se donne. Celle d'une télécommande ou d'une manette déplace le focus. */
+private fun typed(e: KeyEvent): Boolean =
+    !e.isFromSource(InputDevice.SOURCE_GAMEPAD) && !e.isFromSource(InputDevice.SOURCE_JOYSTICK) && e.device?.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC
 
 /** Les touches d'une action, chacune se change ; « + » en ajoute une. */
 @Composable

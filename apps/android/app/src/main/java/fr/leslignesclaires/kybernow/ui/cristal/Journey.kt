@@ -82,8 +82,8 @@ fun barShift(top: Dp) = (top - 47.dp).coerceAtLeast((-20).dp)
 
 /** Un bouton d'une page. */
 @Immutable data class JourneyAct(val title: String, val kind: Kind = Kind.Outline, val icon: String? = null, val enabled: Boolean = true,
-    /** « Annuler » d'une question qui retire quelque chose : il a le focus d'office, un OK de trop ne retire rien. */
-    val safe: Boolean = false, val go: () -> Unit,
+    /** Il a le focus d'office : « Annuler » d'une question qui retire quelque chose (un OK de trop ne retire rien), ou l'action d'une fenêtre qui a aussi d'autres commandes. */
+    val first: Boolean = false, val go: () -> Unit,
 )
 
 /** De qui parle la page : « PC du bureau », et son voyant. */

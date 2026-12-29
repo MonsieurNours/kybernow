@@ -95,7 +95,7 @@ fun StationNoticePanel(notice: StationNotice?, tasks: Map<String, StationTask>, 
     val later = JourneyAct(stringResource(if (done) R.string.session_close else R.string.station_offer_later), if (done) Kind.Primary else Kind.Outline, go = actions.close)
     val go = when {
         done || task is StationTask.Working -> null
-        one == null -> JourneyAct(stringResource(R.string.station_notice_update_all), Kind.Primary, go = actions.updateAll)
+        one == null -> JourneyAct(stringResource(R.string.station_notice_update_all), Kind.Primary, first = true, go = actions.updateAll)
         task is StationTask.Confirm -> JourneyAct(stringResource(R.string.station_update_anyway), Kind.Primary) { actions.update(one.id, true) }
         else -> JourneyAct(stringResource(R.string.station_update), Kind.Primary) { actions.update(one.id, false) }
     }
