@@ -1,5 +1,5 @@
 diff --git a/kynput/src/dualsense.rs b/kynput/src/dualsense.rs
-index 137c465..65b7ad0 100644
+index ad7ab42..8e62d61 100644
 --- a/kynput/src/dualsense.rs
 +++ b/kynput/src/dualsense.rs
 @@ -48,9 +48,12 @@ const DUALSHOCK4_TOUCHPAD: (u32, u32) = (1920, 942);
@@ -17,7 +17,7 @@ index 137c465..65b7ad0 100644
  }
  
 diff --git a/kynput/src/macos/host_gamepad.rs b/kynput/src/macos/host_gamepad.rs
-index 79de297..4edd465 100644
+index 79de297..f0c1306 100644
 --- a/kynput/src/macos/host_gamepad.rs
 +++ b/kynput/src/macos/host_gamepad.rs
 @@ -32,10 +32,12 @@
@@ -396,8 +396,8 @@ index 79de297..4edd465 100644
 +                Model::Xbox => (PadModel::Xbox, 0),
 +            };
 +            send_extra(&self.consumer, GamepadExtra::Model { id, model, features });
-+            // Un appareil qui revient : la manette que des jeux tiennent déjà.
-+            let effect = self.pads.lock().ok().and_then(|p| p.effects.get(&id).and_then(Effects::current));
++            // Ce que des jeux ont déjà demandé ; la suite part dès maintenant.
++            let effect = self.pads.lock().ok().and_then(|mut p| p.effects.entry(id).or_default().wanted());
 +            if let Some(report) = effect {
 +                send_extra(&self.consumer, GamepadExtra::Effect { id, report });
 +            }
@@ -557,7 +557,7 @@ index 79de297..4edd465 100644
          assert_eq!(b.model_for(Some(0x054c), Some(0x0ce6)), Model::DualSense);
          assert_eq!(b.model_for(Some(0x054c), Some(0x05c4)), Model::DualSense);
          assert_eq!(b.model_for(Some(0x045e), Some(0x0b13)), Model::Xbox);
-@@ -778,10 +680,49 @@ mod tests {
+@@ -778,10 +680,50 @@ mod tests {
  
      #[test]
      fn descriptors() {
@@ -585,6 +585,7 @@ index 79de297..4edd465 100644
 +        let client = Arc::new(Client(Mutex::new(vec![])));
 +        let mut pads = Pads::new();
 +        pads.models.insert(2, Model::DualSense);
++        assert_eq!(pads.effects.entry(2).or_default().wanted(), None);
 +        let mut report = [0u8; EFFECT_SIZE + 1];
 +        report[0] = 0x02;
 +        report[1] = 0x04;

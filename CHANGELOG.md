@@ -19,6 +19,7 @@ console de l'ordinateur et l'app Mac les affichent avant d'installer.
 - **Statistiques : les temps de l'ordinateur et la latence s'affichent de nouveau** quand ils restaient vides (« 0 % des images »).
 - **Android : une ligne « Manette » dans les Statistiques** montre le temps que l'appareil ajoute à vos commandes.
 - **Station Linux : la molette et le défilement à deux doigts répondent.** Sur les systèmes récents, Fedora 45 en tête, rien ne défilait, depuis aucun appareil. Le pavé tactile défile maintenant en douceur, au lieu de sauter de cran en cran. Il suffit de mettre à jour la Station.
+- **Station Linux : les boutons d'une manette PlayStation tombent juste dans plus de jeux.** Dans certains, croix arrivait comme carré. Il suffit de mettre à jour la Station.
 - **Station Linux : le clic tombe où vous visez, avec sa touche.** Un clic ou un toucher rapide pouvait partir à la place précédente du pointeur, et Ctrl + clic arriver en clic simple. Il suffit de mettre à jour la Station.
 - **Un clic ne part plus à l'ancienne place quand le réseau peine.** Dans toutes les apps, la dernière position du pointeur accompagne maintenant le clic. Il suffit de mettre à jour l'app.
 - **Client web : un cran de molette fait un vrai cran.** Dans Chrome et Edge sous Windows, il en fallait six pour en faire cinq sur l'ordinateur.

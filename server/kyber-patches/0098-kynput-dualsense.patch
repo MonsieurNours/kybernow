@@ -1,9 +1,9 @@
 diff --git a/kynput/src/dualsense.rs b/kynput/src/dualsense.rs
 new file mode 100644
-index 0000000..137c465
+index 0000000..ad7ab42
 --- /dev/null
 +++ b/kynput/src/dualsense.rs
-@@ -0,0 +1,634 @@
+@@ -0,0 +1,651 @@
 +// Project Kyber: dualsense.rs
 +// Copyright © 2022-2026 Kyber SAS
 +// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
@@ -305,13 +305,18 @@ index 0000000..137c465
 +
 +/// What games asked of the triggers and lights so far. A game's report only
 +/// says what it changes: the client always gets the whole.
++///
++/// Nothing leaves before the client said what its gamepad has ([`Self::wanted`]):
++/// Linux sets a colour as soon as it sees a DualSense, and an older client
++/// does not know these packets.
 +pub(crate) struct Effects {
 +    known: [u8; EFFECT_SIZE],
++    wanted: bool,
 +}
 +
 +impl Default for Effects {
 +    fn default() -> Self {
-+        Self { known: [0; EFFECT_SIZE] }
++        Self { known: [0; EFFECT_SIZE], wanted: false }
 +    }
 +}
 +
@@ -329,7 +334,7 @@ index 0000000..137c465
 +    ];
 +
 +    /// Takes an output report 0x02 (without its number); the whole state if
-+    /// it changed.
++    /// it changed and the client wants it.
 +    pub(crate) fn merge(&mut self, report: &[u8]) -> Option<[u8; EFFECT_SIZE]> {
 +        // A driver may leave out the end of the report.
 +        let mut full = [0u8; EFFECT_SIZE];
@@ -342,7 +347,7 @@ index 0000000..137c465
 +                self.known[range.clone()].copy_from_slice(&full[range]);
 +            }
 +        }
-+        (self.known != before).then_some(self.known)
++        (self.wanted && self.known != before).then_some(self.known)
 +    }
 +
 +    /// The light bar alone, for a DualShock 4.
@@ -354,9 +359,11 @@ index 0000000..137c465
 +        self.merge(&report)
 +    }
 +
-+    /// The whole state, for a client that comes back to a gamepad games
-+    /// already hold; `None`: nothing was asked.
-+    pub(crate) fn current(&self) -> Option<[u8; EFFECT_SIZE]> {
++    /// The client said what its gamepad has (`Caps`): from now on it is told.
++    /// Gives what games asked before, also for a client that comes back;
++    /// `None`: nothing was asked.
++    pub(crate) fn wanted(&mut self) -> Option<[u8; EFFECT_SIZE]> {
++        self.wanted = true;
 +        (self.known != [0; EFFECT_SIZE]).then_some(self.known)
 +    }
 +}
@@ -611,6 +618,7 @@ index 0000000..137c465
 +    #[test]
 +    fn effects_add_up() {
 +        let mut fx = Effects::default();
++        assert_eq!(fx.wanted(), None, "nothing was asked");
 +        let mut trigger = [0u8; EFFECT_SIZE];
 +        trigger[0] = 0x04 | 0x03;
 +        trigger[3] = 200; // rumble has its own packet
@@ -632,18 +640,27 @@ index 0000000..137c465
 +        // Cut before the light bar: refused, not read as black.
 +        assert_eq!(fx.merge(&light[..20]), None);
 +        assert_eq!(fx.merge(&[]), None);
-+        assert_eq!(fx.current(), Some(both), "for a client that comes back");
-+        assert_eq!(Effects::default().current(), None);
++        assert_eq!(fx.wanted(), Some(both), "for a client that comes back");
 +        assert_eq!(fx.light([1, 2, 3]), None, "same colour");
 +        assert_eq!(fx.light([9, 0, 0]).map(|r| r[44]), Some(9));
++    }
++
++    /// An older client never says `Caps`: it must get none of these packets.
++    #[test]
++    fn effects_wait_for_the_client() {
++        let mut fx = Effects::default();
++        assert_eq!(fx.light([0, 0, 64]), None, "the system's colour, before anybody");
++        assert_eq!(fx.light([0, 0, 128]), None);
++        assert_eq!(fx.wanted().map(|r| r[46]), Some(128), "told once it can be");
++        assert_eq!(fx.light([0, 0, 255]).map(|r| r[46]), Some(255));
 +    }
 +}
 diff --git a/kynput/src/dualsense_driver.rs b/kynput/src/dualsense_driver.rs
 new file mode 100644
-index 0000000..ea56017
+index 0000000..db08e4c
 --- /dev/null
 +++ b/kynput/src/dualsense_driver.rs
-@@ -0,0 +1,255 @@
+@@ -0,0 +1,266 @@
 +// Project Kyber: dualsense_driver.rs
 +// Copyright © 2022-2026 Kyber SAS
 +// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
@@ -797,8 +814,8 @@ index 0000000..ea56017
 +
 +    pub(crate) fn extra(&mut self, extra: &GamepadExtra) -> Result<()> {
 +        if matches!(extra, GamepadExtra::Caps { .. }) {
-+            // A client that comes back to a gamepad games already hold.
-+            let effect = self.effects.lock().ok().and_then(|e| e.current());
++            // What games asked before the client could be told.
++            let effect = self.effects.lock().ok().and_then(|mut e| e.wanted());
 +            if let Some(report) = effect {
 +                send_extra(&self.consumer, GamepadExtra::Effect { id: self.id, report });
 +            }
@@ -872,6 +889,17 @@ index 0000000..ea56017
 +        pad.extra(&GamepadExtra::Touch { id: 3, fingers: [Some((0, 0)), None], click: true, mute: false }).unwrap();
 +        assert_eq!((last(10), last(33)), (0x02, 1));
 +
++        // A game asks for a colour before the client says what its gamepad has.
++        let mut early = [0u8; 48];
++        early[0] = 0x02;
++        early[2] = 0x04;
++        early[47] = 64;
++        fake.game.lock().unwrap().as_mut().unwrap()(&early);
++        assert!(client.0.lock().unwrap().is_empty(), "an older client would not know it");
++        pad.extra(&GamepadExtra::Caps { id: 3, features: 0 }).unwrap();
++        let told = std::mem::take(&mut *client.0.lock().unwrap());
++        assert!(matches!(told[..], [InputPacket { payload: Payload::GamepadExtra(GamepadExtra::Effect { id: 3, report }), .. }] if report[46] == 64));
++
 +        // A game asks for a trigger, a colour and a rumble.
 +        let mut report = [0u8; 48];
 +        report[..5].copy_from_slice(&[0x02, 0x04 | 0x03, 0x04, 0x00, 0xff]);
@@ -914,16 +942,17 @@ index 3894fd7..558a88e 100644
  mod events;
  mod filters;
 diff --git a/kynput/src/windows/host_gamepad/ds4.rs b/kynput/src/windows/host_gamepad/ds4.rs
-index 7425dfe..1a8ff62 100644
+index 7425dfe..691fcc8 100644
 --- a/kynput/src/windows/host_gamepad/ds4.rs
 +++ b/kynput/src/windows/host_gamepad/ds4.rs
-@@ -18,25 +18,108 @@
+@@ -18,25 +18,111 @@
  // You should have received a copy of the GNU Affero General Public License
  // along with this program.  If not, see <http://www.gnu.org/licenses/>.
  
 +use std::os::windows::io::AsRawHandle;
  use std::rc::Rc;
- use std::sync::Weak;
+-use std::sync::Weak;
++use std::sync::{Arc, Mutex, Weak};
 +use std::time::{Duration, Instant};
  
  use log::warn;
@@ -1018,6 +1047,9 @@ index 7425dfe..1a8ff62 100644
 +    born: Instant,
 +    /// The client said what its gamepad has: complete reports.
 +    complete: bool,
++    id: u32,
++    consumer: Weak<dyn InputConsumer>,
++    effects: Arc<Mutex<Effects>>,
  }
  
 +/// A button is not lost for lack of a pending read: see [`Device::submit`].
@@ -1026,11 +1058,17 @@ index 7425dfe..1a8ff62 100644
  impl Device {
      pub(super) fn new(
          id: u32,
-@@ -54,24 +137,99 @@ impl Device {
+@@ -50,28 +136,112 @@ impl Device {
+         target.wait_ready()?;
+ 
+         // Register rumble handler
++        let effects = Arc::new(Mutex::new(Effects::default()));
+         let mut rumble_handler = Box::new(DeviceRumbleHandler {
              id,
-             consumer,
+-            consumer,
++            consumer: consumer.clone(),
              rumble_initialized: false,
-+            effects: Effects::default(),
++            effects: effects.clone(),
          });
  
          target.request_notification()?.spawn_thread(move |_, data| {
@@ -1055,6 +1093,9 @@ index 7425dfe..1a8ff62 100644
 +            state: PadState::default(),
 +            born: Instant::now(),
 +            complete: false,
++            id,
++            consumer,
++            effects,
          })
      }
 +
@@ -1109,6 +1150,11 @@ index 7425dfe..1a8ff62 100644
 +    fn extra(&mut self, extra: &GamepadExtra) -> Result<()> {
 +        if matches!(extra, GamepadExtra::Caps { .. }) {
 +            self.complete = true;
++            // The colour games asked for before the client could be told.
++            let effect = self.effects.lock().ok().and_then(|mut e| e.wanted());
++            if let Some(report) = effect {
++                crate::dualsense_driver::send_extra(&self.consumer, GamepadExtra::Effect { id: self.id, report });
++            }
 +            return Ok(());
 +        }
 +        let ticks = (self.born.elapsed().as_micros() as u64 * 3) as u32;
@@ -1126,7 +1172,7 @@ index 7425dfe..1a8ff62 100644
      fn unplug(&mut self) -> Result<()> {
          self.target.unplug()?;
  
-@@ -159,9 +317,7 @@ impl DeviceInterface for Device {
+@@ -159,9 +329,7 @@ impl DeviceInterface for Device {
              }
          }
  
@@ -1137,7 +1183,7 @@ index 7425dfe..1a8ff62 100644
      }
  
      fn inject_axis(&mut self, type_: &GamepadAxis, value: &i16) -> Result<()> {
-@@ -205,9 +361,7 @@ impl DeviceInterface for Device {
+@@ -205,9 +373,7 @@ impl DeviceInterface for Device {
              }
          }
  
@@ -1148,24 +1194,25 @@ index 7425dfe..1a8ff62 100644
      }
  }
  
-@@ -215,9 +369,16 @@ struct DeviceRumbleHandler {
+@@ -215,9 +381,17 @@ struct DeviceRumbleHandler {
      id: u32,
      rumble_initialized: bool,
      consumer: Weak<dyn InputConsumer>,
-+    effects: Effects,
++    effects: Arc<Mutex<Effects>>,
  }
  
  impl DeviceRumbleHandler {
 +    /// KyberNow: the light bar a game asks for, as a DualSense's.
 +    fn on_light(&mut self, color: [u8; 3]) {
-+        let Some(report) = self.effects.light(color) else { return };
++        let effect = self.effects.lock().ok().and_then(|mut e| e.light(color));
++        let Some(report) = effect else { return };
 +        crate::dualsense_driver::send_extra(&self.consumer, GamepadExtra::Effect { id: self.id, report });
 +    }
 +
      fn on_notification(&mut self, large_motor: u8, small_motor: u8) -> Result<()> {
          if !self.rumble_initialized {
              if large_motor != 0 || small_motor != 0 {
-@@ -247,3 +408,17 @@ impl DeviceRumbleHandler {
+@@ -247,3 +421,17 @@ impl DeviceRumbleHandler {
          }
      }
  }

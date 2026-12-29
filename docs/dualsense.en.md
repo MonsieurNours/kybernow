@@ -2,7 +2,7 @@
 
 English · [Français](dualsense.md)
 
-Feature 5 of 0.90: the device's controller behaves in the computer's games as if it were plugged into it. **Written and tried without a controller; not yet tried with a real DualSense, nor in a game** (“Still to try”).
+Feature 5 of 0.90: the device's controller behaves in the computer's games as if it were plugged into it. **Written and tried without a controller, on Linux as far as the kernel's driver and SDL; not yet tried with a real DualSense, nor in a game** (“Still to try”).
 
 No setting is needed. In a session, “Controller seen by games: Auto, DualSense, Xbox” changes what games see; the controller reconnects for a moment.
 
@@ -58,7 +58,7 @@ Each message carries a whole state: the next one makes up for a lost one.
 | **0.13.5 app** | as before | the app ignores the announcement (one line in the log); as before |
 | **0.90 app** | no announcement: nothing new is sent | everything |
 
-Nothing is sent without an announcement because a 0.13.5 Station stops on an unknown controller button.
+Nothing is sent without an announcement because a 0.13.5 Station stops on an unknown controller button. The same holds the other way: effects only come after `Caps`, which a 0.13.5 app does not send. Linux gives the controller a colour as soon as it is created, before any game; it is kept and leaves with the answer to `Caps`.
 
 **Rights.** A guest without the controllers neither sends nor receives any of this. Session behind another one, menu open, device gone: fingers lifted, rotation stopped, triggers and light given back to the controller. A motion does not count as presence ([sessions-inactives.en.md](sessions-inactives.en.md)): a controller lying on a table always measures something. A finger or a click does.
 
@@ -86,7 +86,11 @@ With its own stream, a button never waits longer than before, and less when the 
 ## Stations
 
 - **Common** (`kynput/src/dualsense.rs`, patch `0098`): a DualSense's USB input report, its feature reports, the reading of its output reports. The calibration announced is neutral: the measure is exact for whoever applies it (Linux, SDL, Steam) and for whoever ignores it. The sensors' clock follows the device's, not the arrival of packets.
-- **Linux** (`0016`): uhid and the kernel's `hid-playstation` driver.
+- **Linux** (`0016`): uhid and the kernel's `hid-playstation` driver. Tried on 29/12/2026 (Ubuntu 24.04, kernel 6.8, no network):
+  - kernel (`evdev`): 90 °/s and 1 g read back exactly, touchpad with two fingers, click, battery. From a button reaching the Station to a program reading it: median 0.15 ms, 95% 0.27 ms without motions; 0.08 and 0.13 ms with 250 motions per second;
+  - SDL 3, through `hidraw`: sensors, touchpad, click, buttons, and the way back to the app for the light, a trigger effect and a rumble;
+  - SDL 2 (2.30.0 and 2.32.8) does not see the `hidraw` of a virtual USB controller and goes through `evdev`: buttons and rumble, sensors with 2.32, but no touchpad, light or triggers. A game that ships an old SDL stays there;
+  - the controller now announces a real one's HID version (1.11). With the former one, SDL 2 got the button order wrong: cross came as square, already in 0.13.5.
 - **Mac** (`0021`): the “KyberNow Manettes” helper does not change; it already gave back the output reports. GameController, SDL and Steam read a real DualSense's reports. **To check**: that GameController gives sensors and triggers for a virtual controller (it does not announce rumble there, [station-macos.en.md](station-macos.en.md)).
 - **Windows** (`0098`): ViGEmBus's DualShock 4 gets the complete report (ViGEmBus 1.17 and later; older, the short report as before), and its light comes back. The driver forgets a report that arrives with no pending read: a button or a finger is now tried again, for 3 ms at most.
 
@@ -105,7 +109,7 @@ ViGEmBus stays in every case, and the “Xbox” choice goes back. No driver sho
 
 ## Still to try
 
-With a real DualSense, over USB then Bluetooth:
+With a real DualSense, over USB then Bluetooth. Steam was tried nowhere.
 
 1. Linux, Mac, then Windows Station: the controller is recognised in Steam (“Test controller”); gyroscope, touchpad, touchpad click and battery respond there.
 2. A game with trigger effects: they stiffen, the light changes, and everything is released when leaving the session.
