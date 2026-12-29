@@ -8,6 +8,8 @@ import SwiftUI
 enum Route: Equatable {
     case home
     case settings(UUID)
+    /// Réglages de l'app.
+    case app
     /// Réglages d'une console PlayStation.
     case console(UUID)
 }
@@ -33,7 +35,7 @@ final class AppModel: ObservableObject {
     /// Ordinateur mis en avant sur l'accueil (le plus récent par défaut).
     @Published var selectedID: UUID?
     /// Rubrique ouverte dans les réglages d'un ordinateur.
-    @Published var section: ComputerSection = .picture
+    @Published var section: RgSection = .image
     /// Rubrique ouverte dans les réglages d'une console.
     @Published var consoleSection: ConsoleSection = .picture
     /// Les sessions, une fenêtre chacune (plusieurs ordinateurs à la fois, Sessions.swift).
@@ -177,9 +179,15 @@ final class AppModel: ObservableObject {
     }
 
     /// Réglages d'un ordinateur, à la rubrique ouverte la dernière fois.
-    func openSettings(_ host: Host, section: ComputerSection? = nil) {
-        if let section { self.section = section }
+    func openSettings(_ host: Host, section: RgSection? = nil) {
+        self.section = section ?? .image
         route = .settings(host.id)
+    }
+
+    /// Réglages de l'app (⌘,) : dans la fenêtre de l'accueil.
+    func openAppSettings() {
+        route = .app
+        showWindow()
     }
 
     /// Réglages d'une console PlayStation.
@@ -540,7 +548,9 @@ final class AppModel: ObservableObject {
         if let lent = args.string(forKey: "demoLent"), let tour = ordered.first {
             store.setDemoLend(LendDemo.lentView(notice: lent == "notice"), for: tour.id)
         }
-        if let raw = args.string(forKey: "section"), let s = ComputerSection(rawValue: raw) { section = s }
+        store.joinTrialStation()
+        if let id = store.trialHost { selectedID = id }
+        if let raw = args.string(forKey: "section"), let s = RgSection(rawValue: raw) { section = s }
         if args.string(forKey: "screen") == "settings", let id = selectedID ?? ordered.first?.id { route = .settings(id) }
         if let v = args.string(forKey: "demoUpdate") { UpdateChannels.shared.available = v }
         // Consoles PlayStation : `-demoPlayStation YES` (comptes et consoles de démonstration),
@@ -695,7 +705,8 @@ struct KyberNowApp: App {
     @ViewBuilder private var route: some View {
         switch app.route {
         case .home: HomeView()
-        case let .settings(id): SettingsView(hostID: id)
+        case let .settings(id): ComputerSettings(hostID: id)
+        case .app: AppSettings()
         case let .console(id): ConsoleSettingsView(consoleID: id)
         }
     }
@@ -756,6 +767,10 @@ struct KyberNowApp: App {
         .commands {
             CommandGroup(after: .appInfo) {
                 Button("Rechercher des mises à jour…") { updater.checkForUpdates(nil) }
+            }
+            // Réglages de l'app (⌘,) ; ceux de connexion vont par ordinateur.
+            CommandGroup(replacing: .appSettings) {
+                Button(rg("app.titre") + "…") { app.openAppSettings() }.keyboardShortcut(",")
             }
             // Une seule fenêtre d'accueil : « Ouvrir KyberNow Link » (barre des menus) la montre.
             CommandGroup(replacing: .newItem) {}
@@ -844,10 +859,6 @@ struct KyberNowApp: App {
                 // Plusieurs ordinateurs : la fenêtre de l'ordinateur suivant, dans l'ordre d'ouverture.
                 Button("Ordinateur suivant") { app.sessions.showNext() }.disabled(app.sessions.count < 2)
             }
-        }
-        // Réglages de l'app (⌘,) ; ceux de connexion vont par ordinateur.
-        Settings {
-            AppSettingsView(cloud: app.cloud, accounts: app.accounts)
         }
     }
 }

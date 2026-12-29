@@ -1,6 +1,12 @@
 import { mount } from 'svelte'
+import '../../../../brand/v3/produits/web/kybernow.css'
 import './app.css'
+import '$cristal/cristal.css'
 import './lib/nomenu'
-import Connexion from './Connexion.svelte'
+import { setAppearance } from '$cristal'
+import { applyLang } from './lib/lang'
 
-export default mount(Connexion, { target: document.getElementById('app')! })
+setAppearance('system')
+await applyLang()
+const { default: Connexion } = await import('./Connexion.svelte')
+mount(Connexion, { target: document.getElementById('app')! })

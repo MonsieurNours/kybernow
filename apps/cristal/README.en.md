@@ -11,6 +11,7 @@ The Svelte components of version 0.90, shared by every KyberNow page: Windows ap
 | Colours, fonts, icons, motion, block | `brand/v3/produits/web`, never copied |
 | Screen texts | `lib/texts.svelte.ts` reads `apps/core/src/i18n/ecrans`; only the displayed language is in memory |
 | Theme | `lib/theme.svelte.ts`: Windows, light or dark, set on `data-theme` |
+| In-session controls | `session/`, given by `session/index.ts`: the bar, the column, the panels, the notices, the centre card |
 | The sheet | `Planche.svelte`, every component; `npm run dev` in `apps/windows/ui`, then `/planche.html`. Hard cases: `/epreuve.html`. Not in releases |
 
 ## Using it in a page
@@ -18,6 +19,17 @@ The Svelte components of version 0.90, shared by every KyberNow page: Windows ap
 1. Vite: `alias: { $cristal: <repo>/apps/cristal }`, `dedupe: ['svelte']`, `server.fs.allow: [<repo>]`. TypeScript: the `paths` of `apps/windows/ui/tsconfig.app.json`.
 2. Before mounting: `brand/v3/produits/web/kybernow.css`, `$cristal/cristal.css`, `setAppearance('system')`, `await load(['link'], 'en')`.
 3. The root carries `class="kn"` and `data-tint`.
+
+## In-session controls
+
+`session/Deck.svelte` draws everything placed over the picture. It knows neither the app nor the network: the app gives it facts (`facts`, types in `session/facts.ts`) and receives requests (`ask`). A panel whose facts are missing doesn't open; a row without a fact doesn't show.
+
+- The page is transparent and covers the picture. `onshape` tells the app what it takes up: the rest lets the mouse through. `onidle`: nothing left on screen, the page can sleep.
+- `glass="native"`: the app blurs the picture under the glass itself. Without it, the page does (`backdrop-filter`).
+- `handle`: the place of the floating button; the bar then opens as a column.
+- The `session/session.css` sheet starts with `cristal.css`: don't import it separately.
+
+The full example: `apps/windows/ui/src/session`, `desk.svelte.ts` for a real app, `demo.svelte.ts` for the showcase.
 
 ## Rules
 
