@@ -82,7 +82,7 @@ If you write to us: your address, your message and our reply.
 |---|---|
 | Creating and keeping your account, signing you in, your devices, computers and rights, service emails | **Performance of the contract** (6.1.b): the terms of use |
 | Managing organizations, their members, groups and log | On behalf of the organization, which is the controller ([data processing agreement](dpa.en.md)); for us, **performance of the contract** with it |
-| Account and relay security: security log, new-device notices, attempt limits, technical logs with IP addresses, fighting abuse | **Legitimate interest** (6.1.f): protecting your accounts, your computers and the service |
+| Account and relay security: security log, new-device notices, attempt limits, technical logs, fighting abuse | **Legitimate interest** (6.1.f): protecting your accounts, your computers and the service |
 | Answering your requests and the exercise of your rights | **Legal obligation** (6.1.c) for rights; **legitimate interest** for the rest |
 | Keeping what the law requires, answering an authority that asks | **Legal obligation** (6.1.c) |
 | `[Later: billing for the paid offer]` | Performance of the contract and legal obligation (accounting) |
@@ -104,7 +104,7 @@ We do not use your data for advertising, profiling or automated decisions about 
 | People added without an account | 30 days after the invitation was last sent: the address is then erased, from the log too |
 | Log (security, access, rights) | **12 months**; the IP address is erased from it after **7 days** |
 | Screens opened in a browser | 15 minutes if the screen doesn't open, 9 hours otherwise |
-| Relay technical logs (IP addresses, connection times) | **30 days** at most, often less (logs also rotated by size) |
+| Relay technical logs: computers' identifiers, their KyberNow version, connection times, account numbers in a few cases, failures; **no IP address, email address or name** | No fixed period: limited in size (30 MB), the oldest erased first, and started afresh at each update of the relay |
 | Share codes | For the duration of the share; never in the logs |
 | Accounts never verified | 7 days |
 | Inactive accounts | `[TO DECIDE: 3 years without sign-in, after two warning emails]` |

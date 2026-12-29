@@ -79,7 +79,7 @@ docker compose ps                             # relay : healthy
 docker compose logs --since 5m relay
 ```
 
-`sh update.sh compose` reprend d'abord les fichiers du compose de la 0.90, puis relance tout : c'est avec eux que les journaux du relais ne restent que 30 jours. Un fichier retouché à la main est laissé, et la commande le dit : reporter ses changements dans le nouveau ([README du relais](../server/relay/README.md), « Mettre à jour »).
+`sh update.sh compose` reprend d'abord les fichiers du compose de la 0.90, puis relance tout : ils limitent le journal du relais à 30 Mo. Un fichier retouché à la main est laissé, et la commande le dit : reporter ses changements dans le nouveau ([README du relais](../server/relay/README.md), « Mettre à jour »).
 
 Le journal ne doit montrer ni erreur, ni « plus ancien que le relais ».
 

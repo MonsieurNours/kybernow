@@ -297,6 +297,10 @@ def verifie(version: str, n: Navigateur, station: Station, encore_dedans: bool =
     journal = lance("docker", "compose", "logs", "--no-color", "--since", "2m", "relay")
     mauvais = [l for l in journal.splitlines() if " ERROR " in l or "plus ancien" in l or "panicked" in l]
     assert not mauvais, "\n".join(mauvais)
+    if version == APRES:
+        # Des Stations se sont connectées, des comptes aussi : ni leur adresse IP, ni leur e-mail.
+        tout = lance("docker", "compose", "logs", "--no-color", "relay")
+        assert "Station connectée" in tout and "127.0.0.1" not in tout and "@" not in tout, "une adresse dans le journal"
     dit(f"en {version} : santé, pages, " + ("session d'avant gardée" if encore_dedans else "session d'avant fermée") + ", connexion, ordinateur revenu, journal sans erreur")
 
 
@@ -357,7 +361,6 @@ def repete():
     olga = compte("olga@exemple.org", "Olga")
     assert olga > 1_000_000, f"après une base d'avant, les numéros repartent bien plus loin : {olga}"
     avec_la_sauvegarde(camille, station, olga)
-    journaux(station)
     station.arrete()
 
     oublies = {(t, i) for t, l in BLOCS.items() for i in range(len(l))} - faits
@@ -379,24 +382,6 @@ def avec_la_sauvegarde(camille: Navigateur, station: Station, olga: int):
     neuf = compte("paul@exemple.org", "Paul")
     assert neuf > olga, f"un numéro déjà donné ressert : {neuf}, après {olga}"
     dit("comptes d'avant la sauvegarde retrouvés, sessions fermées ; le compte suivant ne reprend le numéro de personne, pas même du compte perdu avec la base")
-
-
-def journaux(station: Station):
-    """Les journaux du relais à leur échéance : son conteneur est refait, avec la même image, et eux avec."""
-    ident = lambda: lance("docker", "compose", "ps", "-q", "relay").strip()  # noqa: E731
-    lignes = lambda: lance("docker", "compose", "logs", "--no-color", "--timestamps", "relay").splitlines()  # noqa: E731
-    avant, premiere = ident(), lignes()[0]
-    lance("sh", "update.sh", "journaux")
-    assert ident() == avant and lignes()[0] == premiere, "des journaux du jour ont été effacés"
-    env = (R / ".env").read_text()
-    (R / ".env").write_text(env + "RELAY_LOG_DAYS=1\n")
-    t = time.monotonic()
-    lance("sh", "update.sh", "journaux")
-    fini = coupure(t)
-    (R / ".env").write_text(env)
-    assert ident() != avant and premiere not in lignes(), "les journaux sont restés"
-    verifie(APRES, Navigateur().connecte("camille@exemple.org"), station)
-    dit(f"journaux du relais effacés à l'échéance, pas avant ; coupure {fini}")
 
 
 def certificat():

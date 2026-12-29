@@ -472,7 +472,7 @@ Maquette : rangée « Installateurs ». Code : `server/installer/src/account.rs`
 | Jetons d'enrôlement (empreinte, début, nombre) | Déployer une flotte | Vie de l'organisation |
 | Réglages synchronisés (par compte et par ordinateur, 4 Ko au plus) | Les réglages qui suivent la personne | Tant que le compte a des droits sur l'ordinateur |
 | Journal (accès, changements ; journal de l'organisation) | Sécurité, flotte | 12 mois (adresses IP : 7 jours) |
-| Adresses IP | Sécurité, limites | 7 jours dans le journal des comptes, 30 jours au plus dans les journaux techniques (`RELAY_LOG_DAYS`) |
+| Adresses IP | Sécurité, limites | 7 jours dans le journal des comptes ; aucune dans les journaux techniques |
 
 Compte supprimé : effacé sous 30 jours (sauvegardes comprises). Export des données depuis la console.
 

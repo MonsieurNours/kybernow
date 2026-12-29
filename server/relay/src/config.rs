@@ -239,7 +239,7 @@ impl Default for Config {
 /// Révision du `docker-compose.yml` du dépôt, qu'il passe au relais par `KN_RELAY_COMPOSE` : augmentée
 /// à chaque changement publié du compose. 2 : SSO_*, RELAY_APPROVAL et RELAY_MANAGERS (0.12.0).
 /// 3 : la mise à jour de la nuit reprend aussi le compose (dossier en écriture pour `updater`).
-/// 4 : SSO_STRICT (0.12.4). 5 : RELAY_LOG_DAYS, les journaux gardés 30 jours au plus (0.90).
+/// 4 : SSO_STRICT (0.12.4). 5 : le journal du relais limité à 30 Mo (0.90).
 ///
 /// Depuis la révision 3, l'image porte le compose, `update.sh` et `lego.sh` (`/usr/share/kybernow-relay`,
 /// avec `compose.sha256`) : la mise à jour de la nuit remplace ceux qui n'ont jamais été retouchés.

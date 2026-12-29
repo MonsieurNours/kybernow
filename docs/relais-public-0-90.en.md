@@ -79,7 +79,7 @@ docker compose ps                             # relay: healthy
 docker compose logs --since 5m relay
 ```
 
-`sh update.sh compose` first takes 0.90's compose files, then restarts everything: they are what keeps the relay's logs for 30 days only. A file edited by hand is left alone, and the command says so: carry its changes over to the new one ([relay README](../server/relay/README.en.md), “Updating”).
+`sh update.sh compose` first takes 0.90's compose files, then restarts everything: they limit the relay's log to 30 MB. A file edited by hand is left alone, and the command says so: carry its changes over to the new one ([relay README](../server/relay/README.en.md), “Updating”).
 
 The log must show neither an error nor “plus ancien que le relais”.
 

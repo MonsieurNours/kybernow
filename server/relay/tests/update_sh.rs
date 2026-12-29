@@ -132,39 +132,6 @@ fn image_sans_empreintes_rien() {
     assert_eq!(read(&dir, "docker-compose.yml"), Some(compose(2, "")));
 }
 
-/// `sh update.sh journaux` : le conteneur du relais est refait la veille de l'échéance, avec l'image en place ; pas
-/// avant, ni avec 0. Un faux `docker` note ce qu'on lui demande.
-#[test]
-#[cfg(unix)]
-fn journaux_du_relais_30_jours_au_plus() {
-    use std::os::unix::fs::PermissionsExt;
-    let dir = fresh("journaux");
-    let bin = dir.join("bin");
-    write(&dir, "bin/docker", "#!/bin/sh\ncase \"$*\" in\n  'compose ps -q relay') echo c1 ;;\n  *'{{.Created}}'*) cat \"$FAUX/cree\" ;;\n  *'{{.Config.Image}}'*) echo relais:0.90.0 ;;\n  *) echo \"$RELAY_IMAGE $*\" >> \"$FAUX/demande\" ;;\nesac\n");
-    std::fs::set_permissions(bin.join("docker"), std::fs::Permissions::from_mode(0o755)).unwrap();
-    let day = |ago: u64| {
-        let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() - ago * 86_400;
-        kybernow_relay::accounts::store::iso(at as i64).replace('Z', ".123456789Z")
-    };
-    let asked = |env: &str, created: &str| {
-        write(&dir, ".env", &format!("RELAY_IMAGE=relais:latest\n{env}"));
-        write(&dir, "cree", created);
-        let _ = std::fs::remove_file(dir.join("demande"));
-        let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap());
-        let out = Command::new("sh").arg(Path::new(RELAY_DIR).join("update.sh")).arg("journaux").current_dir(&dir).env("PATH", path).env("FAUX", &dir).env_remove("RELAY_LOG_DAYS").output().unwrap();
-        eprintln!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-        (out.status.code().unwrap(), read(&dir, "demande"))
-    };
-    let again = Some("relais:0.90.0 compose up -d --no-build --force-recreate relay\n".to_string());
-    assert_eq!(asked("", &day(28)), (0, None));
-    assert_eq!(asked("", &day(29)), (0, again.clone()));
-    assert_eq!(asked("RELAY_LOG_DAYS=7\n", &day(5)), (0, None));
-    assert_eq!(asked("RELAY_LOG_DAYS=7\n", &day(6)), (0, again.clone()));
-    assert_eq!(asked("RELAY_LOG_DAYS=0\n", &day(400)), (0, None));
-    assert_eq!(asked("RELAY_LOG_DAYS=jamais\n", &day(40)), (0, again), "illisible : 30 jours");
-    assert_eq!(asked("", "?"), (1, None), "âge illisible : rien n'est touché");
-}
-
 /// Les fichiers de ce dossier sont dans compose.sha256 (sinon : `sh compose-empreintes.sh`), et le
 /// Dockerfile les met dans l'image.
 #[test]

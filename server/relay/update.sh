@@ -26,17 +26,10 @@
 # d'avant un changement d'image. Le 30/11, updater avait ainsi gardé « latest »
 # et remis un relais trop ancien pour sa base.
 #
-# Les journaux du relais (adresses IP des Stations, heures de connexion) ne restent
-# que RELAY_LOG_DAYS jours, 30 par défaut. Docker les tourne par taille, sans regarder
-# leur âge, et ne les efface qu'avec leur conteneur : la nuit d'avant l'échéance, le
-# conteneur du relais est refait, avec la même image (quelques secondes de coupure).
-# Même avec RELAY_AUTO_UPDATE=no ou une image épinglée ; 0 : jamais.
-#
-# Trois usages à la main, depuis ce dossier :
+# Deux usages à la main, depuis ce dossier :
 #   sh update.sh compose            reprend tout de suite les fichiers du compose depuis
 #                                   l'image du relais, puis docker compose up -d (le passage
 #                                   d'un compose d'avant la révision 3, voir README.md)
-#   sh update.sh journaux           refait le conteneur du relais si ses journaux ont l'âge
 #   sh update.sh fichiers <dossier> reprend les fichiers depuis ce dossier, sans Docker (essais)
 set -u
 hour="$(printf '%02d' "${RELAY_UPDATE_HOUR:-4}")"
@@ -44,7 +37,6 @@ cosign_image="${RELAY_COSIGN_IMAGE:-ghcr.io/sigstore/cosign/cosign:v2.4.1}"
 start_image="${RELAY_IMAGE:-ghcr.io/monsieurnours/kybernow-relay:latest}"
 start_auto="${RELAY_AUTO_UPDATE:-yes}"
 start_key="${RELAY_COSIGN_KEY:-}"
-start_days="${RELAY_LOG_DAYS:-30}"
 # Où l'image range les fichiers du compose, et lesquels.
 files_dir=/usr/share/kybernow-relay
 files="docker-compose.yml update.sh lego.sh"
@@ -67,31 +59,6 @@ refresh() {
   auto="$(setting RELAY_AUTO_UPDATE "$start_auto")"
   RELAY_COSIGN_KEY="$(setting RELAY_COSIGN_KEY "$start_key")"
   export RELAY_IMAGE="$image" RELAY_COSIGN_KEY
-}
-
-# Refait le conteneur du relais quand ses journaux vont dépasser RELAY_LOG_DAYS jours.
-drop_old_logs() {
-  days="$(setting RELAY_LOG_DAYS "$start_days")"
-  case "$days" in ''|*[!0-9]*) days=30 ;; esac
-  [ "$days" -gt 0 ] || return 0
-  cid="$(docker compose ps -q relay 2>/dev/null | head -n 1)"
-  [ -n "$cid" ] || return 0
-  # 2026-12-29T15:21:52.28Z, en secondes (date de busybox et de coreutils, puis de macOS).
-  made="$(docker inspect --format '{{.Created}}' "$cid" 2>/dev/null | sed -e 's/T/ /' -e 's/[.Z].*$//')"
-  since="$(date -u -d "$made" +%s 2>/dev/null || date -u -j -f '%Y-%m-%d %H:%M:%S' "$made" +%s 2>/dev/null)"
-  if [ -z "$since" ]; then
-    say "âge des journaux du relais illisible : ils ne sont pas effacés" >&2
-    return 1
-  fi
-  # Un passage par nuit : la veille de l'échéance.
-  [ $(($(date -u +%s) - since)) -ge $(((days - 1) * 86400)) ] || return 0
-  # L'image en place, pas celle de .env : ce passage n'est pas une mise à jour.
-  if RELAY_IMAGE="$(docker inspect --format '{{.Config.Image}}' "$cid")" docker compose up -d --no-build --force-recreate relay; then
-    say "journaux du relais effacés : $days jours au plus (RELAY_LOG_DAYS)"
-  else
-    say "journaux du relais pas effacés, nouvel essai demain" >&2
-    return 1
-  fi
 }
 
 # L'image en place vient-elle d'un registre ? (construite ici : aucune empreinte de registre)
@@ -224,10 +191,6 @@ case "${1:-}" in
     esac
     exit 0
     ;;
-  journaux)
-    drop_old_logs
-    exit $?
-    ;;
 esac
 
 echo "mise à jour du relais chaque nuit à ${hour} h (UTC)"
@@ -261,7 +224,6 @@ while true; do
         say "image du relais introuvable, nouvel essai demain" >&2
       fi
     fi
-    drop_old_logs || true
   fi
   sleep 600
 done

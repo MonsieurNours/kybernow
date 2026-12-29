@@ -458,7 +458,7 @@ Gaps of this step:
 | Enrollment tokens (hash, start, number) | Deploying a fleet | Lifetime of the organization |
 | Synced settings (per account and per computer, 4 KB at most) | Settings that follow the person | As long as the account has rights on the computer |
 | Log (accesses, changes; organization log) | Security, fleet | 12 months (IP addresses: 7 days) |
-| IP addresses | Security, limits | 7 days in the accounts' log, 30 days at most in the technical logs (`RELAY_LOG_DAYS`) |
+| IP addresses | Security, limits | 7 days in the accounts' log; none in the technical logs |
 
 Deleted account: erased within 30 days (backups included). Data export from the console.
 

@@ -952,14 +952,20 @@ mod tests {
         let s = Store::memory(0).unwrap();
         let a = s.create_account("a@exemple.org", "A", "h", "fr", Some(0), 0).unwrap().unwrap();
         s.create_account("c@exemple.org", "C", "h", "fr", Some(0), 0).unwrap().unwrap();
+        s.create_account("n@exemple.org", "dj@nuit.fm", "h", "fr", Some(0), 0).unwrap().unwrap();
         let org = s.create_org("Org", Kind::Team, a, 10).unwrap();
+        s.create_org("salle@etage.2", Kind::Team, a, 10).unwrap();
         s.invite_member(org.id, "z@exemple.org", Role::Member, a, 100).unwrap();
         for (kind, detail) in [
             ("membre_invite", json!({ "email": "z@exemple.org", "role": "member" })),
             ("membre_invite", json!({ "email": "c@exemple.org", "role": "member" })),
             ("droits_donnes", json!({ "to": "z@exemple.org", "station": "PC", "rights": "session" })),
             ("droits_donnes", json!({ "to": "Zoé Martin", "station": "PC", "rights": "session" })),
-            ("ordinateur_deplace", json!({ "to": "studio@home", "station": "PC" })),
+            // Des noms avec « @ », sans espace : jamais pris pour une adresse.
+            ("droits_donnes", json!({ "to": "Studio@Home", "station": "PC", "rights": "session" })),
+            ("droits_retires", json!({ "to": "studio@home", "station": "PC" })),
+            ("droits_donnes", json!({ "to": "dj@nuit.fm", "station": "PC", "rights": "session" })),
+            ("droits_donnes", json!({ "to": "salle@etage.2", "station": "PC", "rights": "session" })),
         ] {
             s.org_log(org.id, None, kind, detail, None, 100).unwrap();
         }
@@ -973,7 +979,7 @@ mod tests {
         assert_eq!((s.org_invites(org.id).unwrap().len(), who(&s)), (1, before));
         s.sweep(100 + INVITE_SECS).unwrap();
         assert!(s.org_invites(org.id).unwrap().is_empty());
-        assert_eq!(who(&s), ["", "", "Zoé Martin", "c@exemple.org", "studio@home"]);
+        assert_eq!(who(&s), ["", "", "Studio@Home", "Zoé Martin", "c@exemple.org", "dj@nuit.fm", "salle@etage.2", "studio@home"]);
         // Invitée de nouveau depuis : l'adresse sert encore, elle reste.
         s.org_log(org.id, None, "membre_invite", json!({ "email": "y@exemple.org" }), None, 100).unwrap();
         s.invite_member(org.id, "y@exemple.org", Role::Member, a, 100 + INVITE_SECS).unwrap();

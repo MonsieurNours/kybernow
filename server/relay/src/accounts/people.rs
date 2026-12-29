@@ -262,6 +262,8 @@ impl Store {
 
     /// Le ménage des invitations : 30 jours après leur dernier envoi, elles s'effacent, et l'adresse avec. Le journal
     /// des organisations garde ses lignes, sans l'adresse de qui n'a pas de compte (docs/juridique/confidentialite.md).
+    /// Une ligne de droits (`to`) porte une adresse ou un nom : une adresse y est toujours en minuscules, avec un
+    /// domaine à point ; un nom de compte ou d'équipe n'en est jamais une.
     pub fn sweep_invites(&self, now: i64) -> Result<()> {
         let live = invite_live("grants", "?1");
         self.conn.execute(&format!("DELETE FROM grants WHERE email IS NOT NULL AND NOT ({live})"), [now])?;
@@ -272,8 +274,10 @@ impl Store {
                 &format!(
                     "UPDATE org_log SET detail = json_set(detail, '{field}', '')
                      WHERE at <= ?1 AND kind IN ({kinds}) AND json_valid(detail)
-                       AND json_extract(detail, '{field}') LIKE '%_@_%' AND json_extract(detail, '{field}') NOT LIKE '% %'
-                       AND NOT EXISTS (SELECT 1 FROM accounts WHERE email = json_extract(org_log.detail, '{field}'))
+                       AND json_extract(detail, '{field}') LIKE '%_@_%._%' AND json_extract(detail, '{field}') NOT LIKE '% %'
+                       AND json_extract(detail, '{field}') = lower(json_extract(detail, '{field}'))
+                       AND NOT EXISTS (SELECT 1 FROM accounts WHERE json_extract(org_log.detail, '{field}') IN (email, name))
+                       AND NOT EXISTS (SELECT 1 FROM organizations WHERE name = json_extract(org_log.detail, '{field}'))
                        AND NOT EXISTS (SELECT 1 FROM grants WHERE email = json_extract(org_log.detail, '{field}'))
                        AND NOT EXISTS (SELECT 1 FROM org_invites WHERE email = json_extract(org_log.detail, '{field}'))"
                 ),

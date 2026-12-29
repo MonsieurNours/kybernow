@@ -82,7 +82,7 @@ Si vous nous écrivez : votre adresse, votre message et notre réponse.
 |---|---|
 | Créer et tenir votre compte, vous connecter, vos appareils, vos ordinateurs et vos droits, les e-mails de service | **Exécution du contrat** (6.1.b) : les conditions d'utilisation |
 | Gérer les organisations, leurs membres, leurs groupes et leur journal | Pour le compte de l'organisation, qui en est responsable ([contrat de sous-traitance](dpa.md)) ; pour nous, **exécution du contrat** avec elle |
-| Sécurité du compte et du relais : journal de sécurité, avis de nouvel appareil, limites d'essais, journaux techniques avec les adresses IP, lutte contre les abus | **Intérêt légitime** (6.1.f) : protéger vos comptes, vos ordinateurs et le service |
+| Sécurité du compte et du relais : journal de sécurité, avis de nouvel appareil, limites d'essais, journaux techniques, lutte contre les abus | **Intérêt légitime** (6.1.f) : protéger vos comptes, vos ordinateurs et le service |
 | Répondre à vos demandes et à l'exercice de vos droits | **Obligation légale** (6.1.c) pour les droits ; **intérêt légitime** pour le reste |
 | Garder ce que la loi impose, répondre à une autorité qui le demande | **Obligation légale** (6.1.c) |
 | `[Plus tard : facturation de l'offre payante]` | Exécution du contrat et obligation légale (comptabilité) |
@@ -104,7 +104,7 @@ Nous n'utilisons pas vos données pour de la publicité, du profilage ou des dé
 | Personnes ajoutées sans compte | 30 jours après le dernier envoi de l'invitation : l'adresse est alors effacée, dans le journal aussi |
 | Journal (sécurité, accès, droits) | **12 mois** ; l'adresse IP en est effacée après **7 jours** |
 | Écrans ouverts dans un navigateur | 15 minutes si l'écran ne s'ouvre pas, 9 heures sinon |
-| Journaux techniques du relais (adresses IP, heures de connexion) | **30 jours** au plus, souvent moins (journaux tournés aussi par taille) |
+| Journaux techniques du relais : identifiants des ordinateurs, version de leur KyberNow, heures de connexion, numéros de compte dans quelques cas, pannes ; **ni adresse IP, ni adresse e-mail, ni nom** | Pas de durée fixe : limités en taille (30 Mo), les plus anciens effacés d'abord, et remis à neuf à chaque mise à jour du relais |
 | Codes de partage | Le temps du partage ; jamais dans les journaux |
 | Comptes jamais vérifiés | 7 jours |
 | Comptes inactifs | `[À DÉCIDER : 3 ans sans connexion, après deux e-mails d'avertissement]` |
