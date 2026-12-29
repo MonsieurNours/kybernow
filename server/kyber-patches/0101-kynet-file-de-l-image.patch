@@ -2519,7 +2519,48 @@ diff --git a/kyproto/src/feedback/loopback.rs b/kyproto/src/feedback/loopback.rs
  /// One side of the in-memory connection. Datagrams this side sends are
  /// dropped when `drop(n)` says so (n: their rank, from 0).
  #[derive(Debug)]
-@@ -292,4 +295,116 @@
+@@ -196,11 +199,17 @@
+     let (mut audio_out, audio_in) = (audio_out.unwrap(), audio_in.unwrap());
+     let (mut video_out, video_in) = (video_out.unwrap(), video_in.unwrap());
+ 
+-    let count = |mut r: kymux_types::ProtocolRecv<AVPacket>| {
++    // KyberNow (0101): until the last one, not until 300 ms of silence, which
++    // a busy computer takes between two frames.
++    let count = |mut r: kymux_types::ProtocolRecv<AVPacket>, last: u64| {
+         tokio::spawn(async move {
+             let mut got = Received { media: 0, holes: 0 };
+-            while let Ok(Ok(Some(p))) = tokio::time::timeout(Duration::from_millis(300), r.recv()).await {
++            while let Ok(Ok(Some(p))) = tokio::time::timeout(Duration::from_secs(5), r.recv()).await {
+                 match p {
++                    AVPacket::Media(p) if p.header.pts == last => {
++                        got.media += 1;
++                        break;
++                    }
+                     AVPacket::Media(_) => got.media += 1,
+                     AVPacket::Hole(_) => got.holes += 1,
+                     AVPacket::Codec(_) => {}
+@@ -209,8 +218,8 @@
+             got
+         })
+     };
+-    let audio_count = count(audio_in);
+-    let video_count = count(video_in);
++    let audio_count = count(audio_in, 599 * 10_000);
++    let video_count = count(video_in, 596 * 10_000);
+ 
+     // Codec and config packets go over streams: let them arrive before the
+     // datagrams that need them, as on a real network.
+@@ -235,7 +244,8 @@
+ #[tokio::test]
+ async fn the_channel_measures_the_losses_and_the_sound_survives_them() {
+     let (audio, video, host, client) = run(20, true, true).await;
+-    assert_eq!((audio.media, audio.holes), (601, 0), "each lost datagram comes back with the next");
++    // The very last one has no next to bring it back.
++    assert!(matches!((audio.media, audio.holes), (600..=601, 0)), "each lost datagram comes back with the next");
+     assert_eq!((video.media, video.holes), (151, 0), "150 frames and the config packet");
+     let host = host.unwrap();
+     let report = host.last_report.unwrap();
+@@ -292,4 +302,116 @@
      }
      let media_n = counter.await.unwrap();
      assert!(media_n < 201 && media_n >= 186, "{media_n}");

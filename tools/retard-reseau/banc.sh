@@ -16,7 +16,7 @@ NS=kn-retard
 
 net() { ip netns exec "$NS-$1" "${@:2}"; }
 efface() {
-    kill $(jobs -p) 2>/dev/null || true
+    jobs -p | xargs -r kill 2>/dev/null || true
     for n in station r1 r2 app; do
         ip netns pids "$NS-$n" 2>/dev/null | xargs -r kill 2>/dev/null || true
         ip netns del "$NS-$n" 2>/dev/null || true
