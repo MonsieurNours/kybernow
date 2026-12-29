@@ -138,7 +138,7 @@ private struct SettingsList<Head: View, Page: View>: View {
             .background(alignment: .leading) { if query.isEmpty { KNText(rg("cherche"), .custom(17), color: kn.muted, maxLines: 1).accessibilityHidden(true) } }
             .padding(.leading, 37 * u).padding(.trailing, 44 * u).frame(height: 48 * u)
             .background { let r = RoundedRectangle(cornerRadius: 9, style: .circular); r.fill(kn.band).overlay { r.strokeBorder(kn.line, lineWidth: 1) } }
-            .overlay(alignment: .leading) { KNIcon(.loupe, side: KNIcon.side(for: 14) * u, color: kn.muted).padding(.leading, 12 * u) }
+            .overlay(alignment: .leading) { KNIcon(.loupe, side: KNIcon.side(for: 14) * u, color: kn.muted).padding(.leading, 12 * u).offset(y: -1.7 * u) }
             .overlay(alignment: .trailing) {
                 if !query.isEmpty { KNPressable(action: { query = "" }) { _ in KNIcon(.non, side: KNIcon.side(for: 13) * u, color: kn.textSecond).frame(width: 44 * u, height: 48 * u) }.accessibilityLabel(Text(verbatim: rg("effacer"))) }
             }
@@ -153,7 +153,7 @@ private struct SettingsList<Head: View, Page: View>: View {
         if let title = g.title {
             HStack(spacing: 9 * u) {
                 RgScope(computer: g.computer, side: 20 * u)
-                KNText(title, .custom(19, weight: 620, width: 112), maxLines: 1)
+                KNText(title, .custom(19, weight: 620, width: 112, leading: 20 / 19), maxLines: 1)
             }
             .padding(.top, 20 * u).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
             if let n = notes[g.id] { KNText(n, .custom(15), color: kn.muted).padding(.top, 3 * u).padding(.bottom, 6 * u) }

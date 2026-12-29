@@ -151,6 +151,7 @@ struct ComputerSettings: View {
         if let l = LastSessionSummary(host), let median = l.median { d.last = .init(when: l.when, median: median, p95: l.p95, chain: nil) }
         station.fill(&d, host, info, status, store: store, names: [UIDevice.current.name], live: app.session?.host.id == host.id)
         d.first = touch()
+        d.autoKeyboard = prefs.autoKeyboard
         d.more = { more($0, host) }
         d.edit = { change in edit(host, change) }
         d.put = { path, body, place, value in station.put(console(host), host.id, path, body, place, value) }

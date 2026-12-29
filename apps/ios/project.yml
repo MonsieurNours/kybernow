@@ -125,6 +125,11 @@ targets:
       - path: ../tvos/KyberNowTV/Backdrops.swift
       - path: ../macos/KyberNow/Fonts
         buildPhase: resources
+      # Les réglages : l'image d'exemple, et le bureau derrière le clavier dessiné.
+      - path: ../macos/KyberNow/Images/exemple-jeu.webp
+        buildPhase: resources
+      - path: ../macos/KyberNow/Images/exemple-pro.webp
+        buildPhase: resources
       # La 0.90 (docs/link-ui.md, « Version 0.90 ») : composants communs aux apps
       # Apple, bloc de cristal, jetons et images de brand/v3, textes communs.
       - path: ../apple/Cristal

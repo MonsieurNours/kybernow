@@ -77,6 +77,8 @@ struct ComputerDesk {
     var more: (RgSection) -> [RgRow] = { _ in [] }
     /// Et avant ceux des commandes : le doigt et le clavier de l'écran.
     var first: [RgRow] = []
+    /// « Ouvrir le clavier tout seul » est allumé.
+    var autoKeyboard = true
     var here = rg("thisDevice")
     var hereInline = rg("thisDeviceInline")
     var settings = ConnectionSettings()

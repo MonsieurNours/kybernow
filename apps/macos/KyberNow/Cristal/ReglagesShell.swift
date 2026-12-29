@@ -272,7 +272,7 @@ struct RgHeader<Trailing: View>: View {
             }
             KNText(help, .custom(16), color: kn.muted)
         }
-        .padding(.bottom, (phone ? 14 : 18) * u)
+        .padding(.bottom, 18 * u)
         .knPiece(settles: true)
     }
 }

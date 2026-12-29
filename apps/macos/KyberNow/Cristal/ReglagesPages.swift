@@ -83,7 +83,7 @@ struct RgComputerPage: View {
         menu.stack = true
         (menu.gap, menu.top, menu.bottom) = (12, 15, 20)
         var rows = [menu,
-                    choice("souris", MouseChoice.allCases.firstIndex(of: s.mouse)) { i in desk.edit { $0.mouse = MouseChoice.allCases[i] } },
+                    mouse,
                     choice("stylet", s.pen == .pressure ? 0 : 1) { i in desk.edit { $0.pen = i == 0 ? .pressure : .mouse } }]
         var full = choice("immersif", ImmersiveChoice.allCases.firstIndex(of: s.immersive)) { i in desk.edit { $0.immersive = ImmersiveChoice.allCases[i] } }
         if desk.immersiveDenied, s.immersive != .never {
@@ -98,7 +98,21 @@ struct RgComputerPage: View {
         rows.append(toggle("presse", s.clipboard) { on in desk.edit { $0.clipboard = on } })
         rows.removeAll { !desk.shows($0.id) }
         // Ce que l'appareil touché règle d'abord : le doigt, le clavier de l'écran.
-        return desk.first + rows
+        // Le clavier vient après la souris, avec ce qu'il montre.
+        guard var keys = desk.first.first(where: { $0.id == "clavauto" }) else { return desk.first + rows }
+        keys.below = AnyView(VStack(alignment: .leading, spacing: 8 * u) {
+            RgKeyboards(open: desk.autoKeyboard).padding(.top, 4 * u)
+            RgEffect(rg("autoKeyboard.pinT") + " " + rg("autoKeyboard.main"))
+        })
+        rows.insert(keys, at: (rows.firstIndex { $0.id == "souris" } ?? -1) + 1)
+        return desk.first.filter { $0.id != "clavauto" } + rows
+    }
+
+    private var mouse: RgRow {
+        var r = choice("souris", MouseChoice.allCases.firstIndex(of: desk.settings.mouse)) { i in desk.edit { $0.mouse = MouseChoice.allCases[i] } }
+        // Un téléphone n'a pas ce raccourci.
+        if desk.device == .phone, let cut = r.help.range(of: " ⌃") { r.help.removeSubrange(cut.lowerBound...) }
+        return r
     }
 
     private var pad: RgRow {
@@ -422,6 +436,7 @@ private struct RgConnection: View {
 /// Le chemin que prend l'image : par le relais en haut, tout droit en bas.
 private struct RgPath: View {
     let desk: ComputerDesk
+    @Environment(\.rgPhone) private var phone
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -446,11 +461,89 @@ private struct RgPath: View {
             }
             .frame(height: 104 * u).accessibilityHidden(true)
             HStack(alignment: .firstTextBaseline, spacing: 0) {
-                KNDot(state: .on, text: 15 * u).padding(.trailing, 10 * u).alignmentGuide(.firstTextBaseline) { $0[.bottom] }
-                KNText("*" + rg("path.\(k)") + "* " + rg("path.\(k)T", ["relais": desk.relayName]) + (k == "local" && !desk.direct ? " " + rg("path.relaisA") : ""), .custom(15, leading: 1.4), color: kn.muted, strong: kn.text)
+                // Au téléphone, la phrase reprend sous le point : quatre espaces lui gardent sa place.
+                KNDot(state: .on, text: 15 * u).padding(.trailing, 10 * u).alignmentGuide(.firstTextBaseline) { $0[.bottom] }.frame(width: phone ? 0 : nil, alignment: .leading)
+                KNText((phone ? "\u{A0}\u{A0}\u{A0}\u{A0}" : "") + "*" + rg("path.\(k)") + "* " + rg("path.\(k)T", ["relais": desk.relayName]) + (k == "local" && !desk.direct ? " " + rg("path.relaisA") : ""), .custom(15, leading: 1.4), color: kn.muted, strong: kn.text)
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Deux vues côte à côte ; la première vaut `first` fois la seconde.
+private struct KNPair: Layout {
+    let first: CGFloat
+    let gap: CGFloat
+    private func widths(_ w: CGFloat) -> [CGFloat] { let b = max(0, w - gap) / (first + 1); return [b * first, b] }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let w = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 350
+        return CGSize(width: w, height: zip(subviews, widths(w)).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }.max() ?? 0)
+    }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = b.minX
+        for (v, w) in zip(subviews, widths(b.width)) { v.place(at: CGPoint(x: x, y: b.minY), proposal: ProposedViewSize(width: w, height: b.height)); x += w + gap }
+    }
+}
+
+/// Le clavier de l'écran qui s'ouvre sur un champ, et le pavé d'un code PIN.
+struct RgKeyboards: View {
+    let open: Bool
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    var body: some View {
+        let letters = LanguageChoice.effective == "fr" ? ["azertyuiop", "qsdfghjklm", "wxcvbn"] : ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
+        KNPair(first: 1.35, gap: 10 * u) {
+            screen(typed: "") {
+                ForEach(letters, id: \.self) { l in row(l.map { (String($0), 1) }, side: Double(10 - l.count) * 0.04) }
+                row([("", 2), ("", 5), ("", 2)])
+            }
+            screen(typed: "••", dark: true) {
+                ForEach([["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["", "0", "⌫"]], id: \.self) { l in row(l.map { ($0, 1) }) }
+            }
+        }
+        .frame(maxWidth: 520 * u)
+        .environment(\.colorScheme, .dark)
+        .accessibilityHidden(true)
+    }
+
+    private func screen(typed: String, dark: Bool = false, @ViewBuilder _ keys: () -> some View) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 14 * u, style: .circular), field = RoundedRectangle(cornerRadius: 7 * u, style: .circular)
+        return ZStack(alignment: .top) {
+            KN.color(0x0B1016)
+            if !dark, let i = KNImages.shared.image("exemple-pro") { Image(decorative: i, scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill).frame(height: 172 * u) }
+            KN.color(0x05070A, 0.66)
+            HStack(spacing: 3 * u) {
+                if !typed.isEmpty { KNText(typed, .custom(15, weight: 620, leading: 1, mono: true), color: KN.color(0xE3EDF0), maxLines: 1).fixedSize() }
+                KN.color(0xE3EDF0).frame(width: 1.6 * u, height: 16 * u).opacity(open ? 1 : 0)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 10 * u).frame(height: 32 * u)
+            .background { field.fill(KN.color(0x0C1118)).overlay { field.strokeBorder(open ? kn.accent : KN.color(0x2B3742), lineWidth: (open ? 2 : 1) * u) } }
+            .padding(16 * u)
+            VStack(spacing: 4 * u, content: keys)
+                .padding(EdgeInsets(top: 7 * u, leading: 6 * u, bottom: 8 * u, trailing: 6 * u)).background(KN.color(0x1A212B))
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .offset(y: open ? 0 : 116 * u)
+                .animation(reduce ? nil : .timingCurve(0.2, 0.9, 0.1, 1, duration: 0.26), value: open)
+        }
+        .frame(height: 172 * u).clipShape(shape).overlay { shape.strokeBorder(kn.line, lineWidth: 1) }
+    }
+
+    /// `side` : la marge de chaque côté, en part de la largeur.
+    private func row(_ keys: [(String, Double)], side: Double = 0) -> some View {
+        GeometryReader { g in
+            let w = g.size.width * (1 - 2 * side), gap = 3 * u, all = keys.reduce(0) { $0 + $1.1 }, one = max(0, (w - gap * CGFloat(keys.count - 1)) / all)
+            HStack(spacing: gap) {
+                ForEach(Array(keys.enumerated()), id: \.offset) { _, k in
+                    KNText(k.0, .custom(11.5, weight: 500, leading: 1), color: KN.color(0xE3EDF0), maxLines: 1).fixedSize()
+                        .frame(width: one * k.1, height: 21 * u).background(KN.color(0x33404D), in: RoundedRectangle(cornerRadius: 4 * u, style: .circular))
+                }
+            }
+            .frame(width: g.size.width)
+        }
+        .frame(height: 21 * u)
     }
 }
 
@@ -794,7 +887,7 @@ private struct RgLendPage: View {
             RgControls(spacing: 6) {
                 ForEach(Array(mine.enumerated()), id: \.offset) { i, a in
                     KNPressable(action: { var l = mine; l.remove(at: i); send(l) }) { s in
-                        HStack(spacing: 8 * u) { KNText(a.text("name") ?? "", .custom(14.5, weight: 600), maxLines: 1); KNIcon(.non, side: KNIcon.side(for: 12) * u, color: kn.muted) }
+                        HStack(spacing: 8 * u) { KNText(a.text("name") ?? "", .custom(14.5, weight: 600), maxLines: 1).fixedSize(); KNIcon(.non, side: KNIcon.side(for: 12) * u, color: kn.muted) }
                             .padding(.horizontal, 12 * u).frame(minHeight: 44 * u)
                             .background { let r = RoundedRectangle(cornerRadius: 6 * u, style: .circular); r.fill(s.hover ? kn.surface : .clear).overlay { r.strokeBorder(kn.lineStrong, lineWidth: 1) } }
                     }
@@ -944,7 +1037,7 @@ private struct RgCardPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             RgColumns(alignment: .center, spacing: 36) {
-                KNMiniBlock(side: (phone ? 150 : 240) * u, alive: desk.alive).frame(width: (phone ? 156 : 250) * u, height: (phone ? 154 : 246) * u, alignment: .topLeading)
+                KNMiniBlock(side: (phone ? 150 : 240) * u, alive: desk.alive).frame(width: (phone ? 156 : 250) * u, height: (phone ? 156.5 : 246) * u, alignment: .topLeading)
                 VStack(alignment: .leading, spacing: 0) {
                     KNField(title: rg("computerCard.nom"), text: $name) { rename() }.frame(maxWidth: 420 * u).padding(.bottom, 22 * u)
                     RgTitle(rg("computerCard.teinte"))
@@ -982,7 +1075,7 @@ private struct RgCardPage: View {
     private func tint(_ t: KN.Tint) -> some View {
         let on = desk.tint == t
         return KNPressable(action: { desk.act(.tint(t)) }, radius: 10 * u) { s in
-            RgControls {
+            HStack(spacing: 10 * u) {
                 KNMiniBlock(side: 42 * u).environment(\.kn, kn.with(tint: t))
                 KNText(Ecran.link("teintes.\(t == .glacier ? "glacier" : "spectre")"), .custom(16, weight: 560), maxLines: 1)
             }

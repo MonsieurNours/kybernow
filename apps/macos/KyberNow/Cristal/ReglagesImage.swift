@@ -161,7 +161,7 @@ struct RgImagePage: View {
         let e = live.effects, c = live.picture, most = max(Double(c.mbps), Double(live.limit ?? 0), 100) * 1.12
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12 * u) {
-                RgChoice(label: rg("comparison.aria"), titles: [rg("comparison.vues.0"), rg("comparison.vues.1")], selection: text ? 1 : 0, padding: 12) { text = $0 == 1 }
+                RgChoice(label: rg("comparison.aria"), titles: [rg("comparison.vues.0"), rg("comparison.vues.1")], selection: text ? 1 : 0, padding: 12) { text = $0 == 1 }.frame(width: phone ? 130 * u : nil)
                 KNText(rg("comparison.note"), .custom(13.5, leading: 1.3), color: kn.muted)
             }
             .padding(.top, 8 * u)
