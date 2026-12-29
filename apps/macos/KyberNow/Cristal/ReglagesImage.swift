@@ -93,6 +93,9 @@ struct RgImagePage: View {
         let pace: Int? = s.display == .physical ? nil : s.display != .custom || s.customRefresh == own.hz ? 0 : s.customRefresh == 60 ? 1 : s.customRefresh == 30 ? 2 : nil
         var rows = [row("adaptatif", help: rg("setting.adaptatif.help") + (c.codec == .pyrowave ? " " + rg("debit.pause") : ""), toggle("adaptatif", s.adaptive) { on in desk.edit { $0.adaptive = on } })]
         var def = row("def", stack: true, RgChoice(label: rg("setting.def.label"), titles: (0..<4).map { rg("value.def.\($0)") }, selection: size, order: desk.device == .phone ? [0, 1, 2] : [0, 3, 1, 2], wide: true, choose: definition))
+        // Écran virtuel coupé : l'ordinateur garde ses écrans. Choisir ici le rallumerait sans le dire.
+        let physical = s.display == .physical
+        if physical { (def.off, def.help) = (true, SettingsText.ownDefinition) }
         if size == 2 { def.below = AnyView(RgSize(desk: desk)) } else if size == 3 { def.below = AnyView(RgWindowSizes(desk: desk)) }
         rows.append(def)
         if desk.shows("agrandir") {
@@ -106,8 +109,10 @@ struct RgImagePage: View {
             n.off = !desk.upscale.on
             rows.append(n)
         }
+        var hz = row("hz", stack: true, RgChoice(label: rg("setting.hz.label"), titles: (0..<3).map { rg("value.hz.\($0)") }, selection: pace, wide: true, choose: refresh))
+        if physical { (hz.off, hz.help) = (true, SettingsText.ownRefresh) }
         rows += [
-            row("hz", stack: true, RgChoice(label: rg("setting.hz.label"), titles: (0..<3).map { rg("value.hz.\($0)") }, selection: pace, wide: true, choose: refresh)),
+            hz,
             row("sync", stack: true, RgChoice(label: rg("setting.sync.label"), titles: (0..<2).map { rg("value.sync.\($0)") }, selection: s.vsync ? 0 : 1, wide: true) { i in desk.edit { $0.vsync = i == 0 } }),
             row("vus", stack: true, RgChoice(label: rg("setting.vus.label"), titles: (0..<3).map { rg("value.vus.\($0)") }, selection: ScreensChoice.allCases.firstIndex(of: s.screens), wide: true) { i in desk.edit { $0.screens = ScreensChoice.allCases[i] } }),
             row("garder", toggle("garder", s.keepLastImage) { on in desk.edit { $0.keepLastImage = on } }),

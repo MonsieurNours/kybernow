@@ -152,7 +152,7 @@ final class JourneyModel: ObservableObject {
             share?.code = digits
             return sendJoin()
         }
-        open(link: text)
+        open(link: text, seen: true)
         // Un autre code peut être présenté dans un instant.
         if error != nil { Task { try? await Task.sleep(for: .seconds(2.5)); if page == .scan { error = nil } } }
     }
@@ -266,11 +266,11 @@ final class JourneyModel: ObservableObject {
     func same() { go(.credentials) }
     func different() { go(.wrong) }
 
-    /// Un lien collé : d'Admin, d'un partage ou d'un prêt.
-    func open(link text: String) {
+    /// Un lien collé, ou un QR code lu ici (`seen`) : d'Admin, d'un partage ou d'un prêt.
+    func open(link text: String, seen: Bool = false) {
         guard !busy else { return }
         switch LinkKind.parse(text.trimmingCharacters(in: .whitespacesAndNewlines)) {
-        case let .computer(c)?: look(at: c)
+        case let .computer(c)?: seen ? look(at: c) : open(c)
         case let .join(l)?: join(l)
         case let .borrow(i)?: borrow(i)
         case .badInvite?: error = LendText.badInvite
@@ -278,15 +278,16 @@ final class JourneyModel: ObservableObject {
         }
     }
 
-    /// Un lien ouvert d'ailleurs : une page neuve, à son adresse, quoi qu'on ait été en train de faire.
+    /// Un lien, ouvert d'ailleurs ou collé : une page neuve, son adresse remplie, quoi qu'on
+    /// ait été en train de faire. Rien ne part avant « Continuer », et l'empreinte qu'il porte
+    /// ne vaut pas confiance : n'importe qui écrit un lien. On compare celle vue d'ici.
     func open(_ c: Candidate) {
         clear()
         address = c.port == Host.adminPort ? c.address : "\(c.address):\(c.port)"
         go(.address)
-        look(at: c)
     }
 
-    /// Un ordinateur donné par un lien : son empreinte est dedans.
+    /// Un QR code lu dans l'app, devant l'ordinateur : son empreinte est dedans.
     private func look(at c: Candidate) {
         (candidate, name, seen) = (c, c.name, nil)
         (username, password) = ("", "")

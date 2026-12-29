@@ -26,6 +26,7 @@ final class UISounds: ObservableObject {
     /// Au lancement : les fichiers sont lus hors du fil de l'interface.
     func prepare() { output.load() }
 
+    /// Micro ouvert : aucun son, pas même celui de la session qui s'ouvre ou se referme.
     /// `id` : la demande qui frappe, une fois chacune. `but` : la session qui
     /// s'ouvre ou se referme, qui ne compte pas pour elle-même.
     func play(_ s: UISound, id: String? = nil, but me: AnyObject? = nil) {
@@ -36,7 +37,7 @@ final class UISounds: ObservableObject {
         let live = app?.session.map { $0 !== me && $0.isLive && $0.revealedAt != nil } ?? false
         let session = live || app?.consoleSession.map { $0 !== me && $0.revealed } ?? false
         if taps.volume(s, on: true, session: session, microphone: false, id: id, now: now) != nil { tap(s) }
-        if let v = rules.volume(s, on: on, session: session, microphone: app?.session.map { $0 !== me && $0.micSending } ?? false, id: id, now: now) { output.play(s, low: v < 1) }
+        if let v = rules.volume(s, on: on, session: session, microphone: app?.session?.micSending ?? false, id: id, now: now) { output.play(s, low: v < 1) }
     }
 
     /// Une session qui s'ouvre ou se referme : elle ne compte pas pour elle-même.
