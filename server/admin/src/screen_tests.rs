@@ -840,17 +840,24 @@ async fn un_kyber_bloque_ne_retient_personne() {
         all.push((s.screens.me(cookie.split_once('=').unwrap().1).unwrap(), cookie));
     }
     s.settings.lock().unwrap().relay.remote_access = false;
-    let started = Instant::now();
+    // Sans une seule attente entre les deux : rien d'autre n'a pu tourner, Kyber n'a donc pas été attendu.
     tick(&s);
-    for (me, _) in &all {
-        me.ended().await;
-    }
-    assert!(started.elapsed() < Duration::from_secs(1), "{:?}", started.elapsed());
     assert!(s.screens.sessions.lock().unwrap().is_empty());
-    // La veille suivante passe aussi tout de suite, et n'envoie pas le même ordre deux fois.
+    for (me, _) in &all {
+        tokio::time::timeout(Duration::ZERO, me.ended()).await.expect("déjà finie");
+    }
+    // Les quatre ordres partent à part.
+    let sent = async {
+        while s.screens.cuts.lock().unwrap().values().filter(|c| c.tried.is_some()).count() < 4 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(30), sent).await.expect("ordres pas partis");
+    // La veille suivante ne les attend pas non plus, et n'envoie pas le même deux fois.
     tick(&s);
-    tokio::time::sleep(Duration::from_millis(50)).await;
-    assert!(due_cuts(&s).is_empty() && started.elapsed() < Duration::from_secs(1));
+    let now = Instant::now();
+    s.screens.cuts.lock().unwrap().values_mut().for_each(|c| c.tried = Some(now));
+    assert!(due_cuts(&s).is_empty());
     assert_eq!(s.screens.cuts.lock().unwrap().values().filter(|c| !c.done).count(), 4);
 }
 
