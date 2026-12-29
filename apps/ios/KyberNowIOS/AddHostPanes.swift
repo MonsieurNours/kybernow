@@ -406,25 +406,72 @@ struct AddHostNetworkPane: View {
 
 // MARK: - Code à l'écran
 
-/// L'appareil tire un code et le présente à toutes les Stations trouvées sur
-/// le réseau (Bonjour) ; la première qui l'accepte (Appareils Link) lui donne
-/// son propre accès. Valable cinq minutes, puis un autre code est tiré.
+/// L'appareil tire un code et le présente à l'ordinateur choisi, et à lui seul ;
+/// accepté là-bas (Appareils Link), il reçoit son propre accès. Valable cinq minutes, puis un autre code est tiré.
+/// Un code montré à un seul ordinateur : `AppModel` le garde tant que l'ajout est ouvert.
+struct CodeAsk {
+    let to: Candidate
+    var code = draw()
+    var expires = Date().addingTimeInterval(300)
+
+    private static func draw() -> String { String(format: "%06d", Int.random(in: 0 ... 999_999)) }
+}
+
 struct AddHostCodePane: View {
     @EnvironmentObject private var app: AppModel
     @EnvironmentObject private var discovery: Discovery
     @Environment(\.addHostWide) private var wide
-    @State private var code = AddHostCodePane.draw()
-    @State private var expires = Date().addingTimeInterval(300)
     @State private var unsupported = false
     @State private var refused: String?
+    @State private var resolving: String?
 
-    init() {}
-
-    private static func draw() -> String { String(format: "%06d", Int.random(in: 0 ... 999_999)) }
+    /// L'ordinateur choisi : lui seul reçoit la demande.
+    private var target: Candidate? { app.codeAsk?.to }
+    private var code: String { app.codeAsk?.code ?? "" }
+    private var expires: Date { app.codeAsk?.expires ?? .distantFuture }
 
     var body: some View {
+        if target == nil { choice } else { ask }
+    }
+
+    /// D'abord l'ordinateur : le code ne part qu'à lui.
+    private var choice: some View {
         VStack(alignment: .leading, spacing: wide ? 20 : 16) {
-            AddHostHeader(eyebrow: String(localized: "Appairage par code"), title: String(localized: "Acceptez ce code sur l'ordinateur"))
+            AddHostHeader(eyebrow: String(localized: "Appairage par code"), title: String(localized: "Choisissez l'ordinateur"))
+            if discovery.found.isEmpty {
+                HStack(spacing: 10) {
+                    AddHostWaitingDots(size: 7)
+                    Text("Aucune Station sur ce réseau pour l'instant…").font(Theme.sans(wide ? 15 : 13.5)).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            ForEach(discovery.found) { found in
+                Button { choose(found) } label: {
+                    HStack(spacing: 12) {
+                        Text(found.name).font(Theme.sans(16, .semibold)).foregroundStyle(Theme.text)
+                        Spacer(minLength: 8)
+                        if resolving == found.id { AddHostWaitingDots(size: 6) } else { Icon("arrow-right", size: 16).foregroundStyle(Theme.muted) }
+                    }
+                    .padding(.horizontal, 16).frame(minHeight: 56).glass(12)
+                }
+                .buttonStyle(AddHostPressStyle())
+                .disabled(resolving != nil)
+            }
+            if let refused { AddHostNotice(kind: .warn, text: refused) }
+        }
+    }
+
+    private func choose(_ found: Discovery.Found) {
+        (resolving, refused) = (found.id, nil)
+        Task {
+            let c = await Discovery.resolve(found)
+            resolving = nil
+            if let c { app.codeAsk = CodeAsk(to: c) } else { refused = String(localized: "\(found.name) ne répond pas. Il est peut-être en veille.") }
+        }
+    }
+
+    private var ask: some View {
+        VStack(alignment: .leading, spacing: wide ? 20 : 16) {
+            AddHostHeader(eyebrow: target?.name ?? "", title: String(localized: "Acceptez ce code sur l'ordinateur"))
             // Le moment actif de ce volet : le code allumé en néon.
             Text(verbatim: "\(code.prefix(3)) \(code.suffix(3))")
                 .font(Theme.mono(wide ? 92 : 64, .medium))
@@ -502,8 +549,7 @@ struct AddHostCodePane: View {
     }
 
     private func renew() {
-        code = Self.draw()
-        expires = Date().addingTimeInterval(300)
+        if let c = target { app.codeAsk = CodeAsk(to: c) }
         refused = nil
     }
 
@@ -513,28 +559,22 @@ struct AddHostCodePane: View {
         let id: String
     }
 
-    /// Demande envoyée à chaque Station trouvée (et à celles qui arrivent
-    /// pendant l'attente), puis attente de la réponse.
+    /// Demande envoyée à l'ordinateur choisi, et à lui seul, puis attente de la réponse.
     private func pairLoop() async {
-        var asked: Set<String> = []
+        guard let c = target else { return }
         var requests: [Request] = []
         var outdated = 0
         while !Task.isCancelled {
-            for found in discovery.found where !asked.contains(found.id) {
-                asked.insert(found.id)
-                guard let c = await Discovery.resolve(found) else { continue }
+            if requests.isEmpty, refused == nil, outdated == 0 {
                 let console = ConsoleClient(host: c.address, port: c.port, username: "", password: "", fingerprint: nil)
                 do {
-                    let id = try await console.pairRequest(code: code)
-                    requests.append(Request(candidate: c, console: console, id: id))
+                    requests.append(Request(candidate: c, console: console, id: try await console.pairRequest(code: code)))
                 } catch ConsoleError.http(404, _) {
                     outdated += 1
-                } catch {
-                    continue
-                }
+                } catch {}
             }
             if Task.isCancelled { return }
-            unsupported = requests.isEmpty && outdated > 0 && outdated == asked.count
+            unsupported = outdated > 0
             for r in requests {
                 guard let state = try? await r.console.pairStatus(r.id) else { continue }
                 switch state {
@@ -543,11 +583,18 @@ struct AddHostCodePane: View {
                     if let expected = r.candidate.expected, let seen = r.console.fingerprint, !Fingerprint.same(expected, seen) { continue }
                     let check = ConsoleClient(host: r.candidate.address, port: r.candidate.port, username: username, password: password, fingerprint: r.console.fingerprint)
                     let info = try? await check.info()
-                    var host = Host(name: info?.hostname ?? r.candidate.name, address: r.candidate.address, consolePort: r.candidate.port, username: username)
-                    host.consoleFingerprint = r.console.fingerprint
-                    // Compte créé par Admin pour cet appareil, à l'accord.
-                    host.pairedByCode = true
-                    app.store.add(host, password: password)
+                    let host: Host
+                    if let known = app.store.same(r.console.fingerprint) {
+                        // Le même ordinateur, avec un nouvel accès : jamais deux fois.
+                        host = app.store.renew(known, address: r.candidate.address, port: r.candidate.port, username: username, password: password, byCode: true)
+                    } else {
+                        var new = Host(name: info?.hostname ?? r.candidate.name, address: r.candidate.address, consolePort: r.candidate.port, username: username)
+                        new.consoleFingerprint = r.console.fingerprint
+                        // Compte créé par Admin pour cet appareil, à l'accord.
+                        new.pairedByCode = true
+                        app.store.add(new, password: password)
+                        host = new
+                    }
                     UINotificationFeedbackGenerator().notificationOccurred(.success)
                     app.selected = host.id
                     app.welcome.paired(host)

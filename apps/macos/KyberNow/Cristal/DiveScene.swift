@@ -15,6 +15,10 @@ final class DiveScene: NSView {
     var stage: () -> CGRect? = { nil }
     /// La vidéo a pris toute la place : plus rien à composer ici.
     var onGone: (() -> Void)?
+    /// La session de cette scène : ses propres Passage et Retour ne se taisent pas pour elle.
+    weak var owner: AnyObject?
+    private var entering = false
+    private var leaving: UISound?
     private var closed: (() -> Void)?
     private var scene = BlockScene()
 
@@ -66,13 +70,16 @@ final class DiveScene: NSView {
     func open(first: () -> CGImage?) {
         if scene.picture == nil, let image = first() { block.setPicture(image) }
         block.setStage(stage())
+        entering = true
         block.open()
         block.videoReady()
     }
 
     /// Fin de session : l'image se referme dans le bloc, à sa place de l'accueil.
-    func close(last: CGImage?, completion: @escaping () -> Void) {
+    /// `broken` : une panne, pas une fin voulue.
+    func close(last: CGImage?, broken: Bool = false, completion: @escaping () -> Void) {
         closed = completion
+        leaving = broken ? .snag : .back
         if let last { block.setPicture(last) }
         block.setStage(stage())
         kind = kind == .journey ? .alone : kind
@@ -80,7 +87,10 @@ final class DiveScene: NSView {
     }
 
     /// La connexion n'aboutit pas : le trait s'éteint, le bloc fait place au message.
-    func trouble() {
+    /// `sound` : Retour si la fin n'est pas une panne.
+    func trouble(_ sound: UISound = .snag) {
+        leaving = nil
+        UISounds.shared.play(sound, but: owner)
         kind = .journey
         block.setLife(BlockScene.fadedLife)
         block.close(to: home.block)
@@ -95,6 +105,9 @@ final class DiveScene: NSView {
     }
 
     private func phaseChanged(_ phase: CrystalBlock.Phase) {
+        // Avec le mouvement, pas au clic ; en mouvement réduit, avec le fondu.
+        if entering, phase == .opening || phase == .inside || phase == .handing || phase == .gone { entering = false; UISounds.shared.play(.pass, but: owner) }
+        if let s = leaving, phase == .closing || phase == .dimming || phase == .rest { leaving = nil; UISounds.shared.play(s, but: owner) }
         switch phase {
         case .gone: onGone?()
         case .rest:

@@ -12,14 +12,17 @@ Chaque seconde, la session lit ce que Kyber et le cœur mesurent déjà (`latenc
 - **les paquets perdus**, rapportés aux paquets reçus (estimés d'après les octets, 1 200 par paquet) : 2 % ou plus, avec au moins 3 paquets perdus ;
 - **les trous de l'image**, des pertes que la correction d'erreurs n'a pas pu réparer.
 
-Une seconde chargée seule ne change rien : un pic de latence isolé, fréquent en Wi-Fi, passe sans effet. Il en faut deux d'affilée. Des pertes lourdes (10 % ou plus) font baisser tout de suite.
+Une seconde chargée seule ne change rien : un pic de latence isolé, fréquent en Wi-Fi, passe sans effet. Il en faut deux, sans seconde propre entre elles. Des pertes lourdes (10 % ou plus) font baisser tout de suite.
 
 ## Ce qu'elle fait
 
 L'app garde une **part du débit du profil**, entre 1 (le débit du profil) et le plancher de 5 Mbit/s (celui de l'encodeur de la Station, Admin › Débit minimum) :
 
 - réseau chargé : la part est multipliée par 0,7 ;
-- 4 secondes propres d'affilée : elle remonte de 15 %, et de 5 % seulement près du débit qui avait chargé le réseau (pendant une minute) ;
+- 4 secondes propres sans seconde chargée entre elles : elle remonte de 15 %, et de 5 % seulement près du débit qui avait chargé le réseau (pendant une minute) ;
+- une seconde **légère** ne compte pas : moins du quart du débit demandé **et** moins de dix images. Un écran immobile, même affiné par la Station Mac, ne dit pas que le réseau tiendrait plus. Un film compte, lui : ses 24 images par seconde sont chacune plafonnées, il prend peu de débit même quand il en manque ;
+- une seconde légère ne remet aucun compte à zéro : un bureau où l'on défile de temps en temps remonte au fil des gestes, et deux secondes chargées séparées par quelques secondes légères font baisser (oubliées après 4 s) ;
+- sans autre preuve, une hausse par **minute** sans seconde chargée, tant qu'il arrive des images : une lecture retrouve son débit petit à petit ;
 - après chaque changement, 2 secondes sans décision (le réseau et l'encodeur s'y font), sauf pour des pertes lourdes.
 
 C'est une part et non un débit : un changement de définition ou d'écrans garde la même marge. La session part du débit du profil (sur le réseau local, il passe d'emblée), la garde quand l'image est relancée (même réseau), et réapprend l'aller-retour au repos à chaque relance (le chemin a pu changer : réseau local, relais). Un nouveau profil la remet à 1.
@@ -105,4 +108,4 @@ Chaque seconde, le cœur donne aux apps le débit qu'il demande à l'ordinateur 
 
 ## Tests
 
-`cargo test -p kybernow-core adaptive` (le calcul : réseau local propre, file qui monte, pic de Wi-Fi isolé, pertes lourdes, bureau immobile, plancher, remontée, remontée prudente, aucune image, nouveau chemin, trous) et `… debit_automatique` (la session : profil seulement, pause sous un plafond de l'app, débit réglé à la main intact, débit visé et sa raison), `… debit_vise` (raisons, priorités, textes). Le correctif FFmpeg est compilé pour le Mac (VideoToolbox) et pour Windows (NVENC, compilation croisée), pas encore essayé sur une Station. Correctifs 0030 : `cargo test -p kyavservice rate_control` (options de chaque encodeur), et banc d'essai VideoToolbox (FFmpeg corrigé compilé pour le Mac, encodage d'images synthétiques, mesures ci-dessus).
+`cargo test -p kybernow-core adaptive` (le calcul : réseau local propre, file qui monte, pic de Wi-Fi isolé, pertes lourdes, bureau immobile, plancher, remontée, remontée prudente, écran immobile, bureau qui remonte au fil des gestes, film à 24 images par seconde en 120 Hz et à côté d'un écran immobile, lecture, secondes chargées espacées, aucune image, nouveau chemin, trous) et `… debit_automatique` (la session : profil seulement, pause sous un plafond de l'app, débit réglé à la main intact, débit visé et sa raison), `… debit_vise` (raisons, priorités, textes). Le correctif FFmpeg est compilé pour le Mac (VideoToolbox) et pour Windows (NVENC, compilation croisée), pas encore essayé sur une Station. Correctifs 0030 : `cargo test -p kyavservice rate_control` (options de chaque encodeur), et banc d'essai VideoToolbox (FFmpeg corrigé compilé pour le Mac, encodage d'images synthétiques, mesures ci-dessus).

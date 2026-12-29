@@ -92,11 +92,11 @@ fun codecLabel(codec: String) = when (codec) {
 
 /** « 42 min », « 1 h 12 », « 25 s ». */
 @Composable
-private fun lasted(seconds: Long) = if (seconds < 60) stringResource(R.string.last_seconds, seconds.toInt()) else duration(seconds)
+internal fun lasted(seconds: Long) = if (seconds < 60) stringResource(R.string.last_seconds, seconds.toInt()) else duration(seconds)
 
 /** « aujourd'hui », « hier », « 12 octobre », « 12 octobre 2025 ». */
 @Composable
-private fun moment(at: Long, now: Long): String {
+internal fun moment(at: Long, now: Long): String {
     val locale = LocalConfiguration.current.locales[0]
     val zone = ZoneId.systemDefault()
     val day = Instant.ofEpochMilli(at).atZone(zone).toLocalDate()

@@ -4,6 +4,7 @@
 // combinaison de la manette ouvrent le menu. Vérifiées sans simulateur par
 // `apps/ios/tests/session-rules/run.sh`.
 
+import Foundation
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -39,10 +40,70 @@ enum SessionRules {
         stage == .streaming || stage == .reconnecting
     }
 
+    /// iPhone et iPad : une fenêtre de l'app devant l'image (le tiroir, la liste
+    /// des raccourcis, les réglages) garde pour elle le clavier, la souris et
+    /// la manette ; rien n'agit derrière. Sur un écran externe, le tiroir reste
+    /// sur l'iPhone et ne couvre pas l'image.
+    static func keepsInputs(drawer: Bool, shortcuts: Bool, settings: Bool, external: Bool) -> Bool {
+        shortcuts || settings || drawer && !external
+    }
+
+    /// Partir pose une question quand cela arrête autre chose : un prêt à rendre,
+    /// un enregistrement, des invités. Un invité part sans rien arrêter.
+    static func asksBeforeLeaving(borrower: Bool, guest: Bool, recording: Bool, guests: Int) -> Bool {
+        borrower || !guest && (recording || guests > 0)
+    }
+
+    /// « Vous êtes toujours là ? » ne compte comme lu que s'il se voit : ni app
+    /// cachée, ni réglages ouverts par-dessus.
+    static func confirmsIdle(background: Bool, settings: Bool) -> Bool { !background && !settings }
+
+    /// HDR montré allumé : voulu, et vraiment dans l'image. Le temps que l'image
+    /// reparte après l'avoir demandé, le choix se voit déjà.
+    static let hdrPatience: TimeInterval = 8
+    static func showsHDR(wanted: Bool, active: Bool, asked: Date?, now: Date = Date()) -> Bool {
+        wanted && (active || asked.map { now.timeIntervalSince($0) < hdrPatience } == true)
+    }
+
     /// La manette et la télécommande vont au jeu (Retour compris) seulement
     /// pendant l'image ; pendant la reconnexion, Retour revient à l'app.
     static func gameOwnsRemote(_ stage: SessionStep) -> Bool {
         stage == .streaming
+    }
+}
+
+/// Ce que l'app fait d'une session qui se termine. Le cœur annonce la fin deux
+/// fois : « fin en cours », avec sa raison, puis « terminée ». La première décide.
+enum SessionFate: Equatable {
+    /// Voulue ici : retour à l'accueil.
+    case leave
+    /// Un invité ou un ami, sans aucune raison : l'accueil, et un avis bref.
+    case stopped
+    /// Subie : sa raison reste à l'écran.
+    case fail(String)
+    /// Un ordinateur prêté qui ne répond plus : « Revenir » est possible.
+    case lost
+    /// Admin, ou un autre appareil.
+    case elsewhere
+
+    /// nil : déjà dit, rien à faire.
+    /// - Parameters:
+    ///   - idle: fermée faute d'activité ; ni une panne, ni l'hôte.
+    ///   - share: l'hôte a arrêté le partage ou retiré l'invité.
+    ///   - lend: la fin du prêt, dite par l'hôte ou par l'ordinateur.
+    ///   - reason: ce que le cœur ou le relais donne.
+    ///   - visitor: invité ou ami ; personne ne lui « prend la main ».
+    ///   - comesBack: l'ordinateur prêté l'est toujours.
+    static func decide(_ stage: SessionStep, idle: String? = nil, share: String? = nil, lend: String? = nil, reason: String? = nil,
+                       givingBack: Bool = false, visitor: Bool = false, comesBack: Bool = false) -> SessionFate? {
+        switch stage {
+        case .ending, .ended, .failed: return nil
+        case .preparing, .connecting, .starting, .streaming, .reconnecting: break
+        }
+        if let said = [idle, share, lend, reason].lazy.compactMap({ $0 }).first(where: { !$0.isEmpty }) { return .fail(said) }
+        if givingBack { return .leave }
+        if comesBack { return .lost }
+        return visitor ? .stopped : .elsewhere
     }
 }
 

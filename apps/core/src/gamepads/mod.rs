@@ -37,6 +37,7 @@
 //! alors aucune manette.
 
 use std::collections::{BTreeMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use crate::input::pipeline::{GamepadRumble, InputPipeline};
@@ -60,16 +61,21 @@ pub struct PadInfo {
     pub product: Option<u16>,
     /// Le nom donné par SDL (vide quand l'app nourrit le lecteur).
     pub name: String,
+    /// Ce qu'elle a au-delà de ses touches ([`crate::input::pad_extras::feature`]).
+    pub features: u32,
 }
 
 struct Pad {
     info: PadInfo,
     pressed: HashSet<PadButton>,
     axes: [i16; 6],
-    /// Pavé tactile et mouvements (DualSense, DualShock 4 ; fil SDL) : seule
-    /// la partie sur une console PlayStation s'en sert.
+    /// Pavé tactile et mouvements (DualSense, DualShock 4), pour la partie
+    /// sur une console PlayStation, qui lit l'état ; vers un ordinateur, ils
+    /// partent à mesure (docs/dualsense.md).
     touch: PadTouch,
     motion: MotionTracker,
+    /// Batterie : pour cent et charge.
+    battery: Option<(u8, bool)>,
 }
 
 #[derive(Default)]
@@ -84,6 +90,26 @@ struct State {
 #[derive(Default)]
 pub struct Gamepads {
     state: Mutex<State>,
+    /// Menu ouvert par-dessus le jeu ([`Self::hold_extras`]).
+    extras_held: AtomicBool,
+}
+
+/// Ce qu'une manette a au-delà de ses touches, d'après ce que SDL en dit : un
+/// gyroscope, un pavé tactile, une lumière. Gâchettes adaptatives, voyants et
+/// touche du micro : ceux d'une DualSense. Une manette qui n'a rien de tout
+/// cela rend 0 : l'ordinateur n'en apprend rien.
+pub fn features_of(vendor: Option<u16>, product: Option<u16>, motion: bool, touchpad: bool, light: bool) -> u32 {
+    use crate::input::pad_extras::feature;
+    let mut f = 0;
+    for (has, bit) in [(motion, feature::MOTION), (touchpad, feature::TOUCHPAD), (light, feature::LIGHTBAR)] {
+        if has {
+            f |= bit;
+        }
+    }
+    if crate::input::pad_view::is_dualsense((vendor, product)) {
+        f |= feature::TRIGGERS | feature::PLAYER_LEDS | feature::MUTE;
+    }
+    if f != 0 { f | feature::BATTERY } else { 0 }
 }
 
 impl Gamepads {
@@ -113,22 +139,29 @@ impl Gamepads {
     /// Une chaîne rejoint son ordinateur (début de l'image, reconnexion) :
     /// les manettes présentes y sont branchées.
     pub fn connected(&self, input: &InputPipeline) {
-        let pads: Vec<PadInfo> = self.state.lock().unwrap().pads.values().map(|p| p.info.clone()).collect();
-        for p in pads {
+        let pads: Vec<(PadInfo, Option<(u8, bool)>)> = self.state.lock().unwrap().pads.values().map(|p| (p.info.clone(), p.battery)).collect();
+        for (p, battery) in pads {
             input.gamepad_plug(p.id, p.vendor, p.product);
+            input.gamepad_features(p.id, p.features);
+            if let Some((percent, charging)) = battery {
+                input.gamepad_battery(p.id, percent, charging);
+            }
         }
     }
 
     /// Une manette branchée : sur toutes les sessions.
     pub fn plug(&self, id: PadId, vendor: Option<u16>, product: Option<u16>) {
-        self.plug_named(id, vendor, product, String::new());
+        self.plug_with(id, vendor, product, String::new(), 0);
     }
 
-    fn plug_named(&self, id: PadId, vendor: Option<u16>, product: Option<u16>, name: String) {
-        let info = PadInfo { id, vendor, product, name };
-        self.state.lock().unwrap().pads.insert(id, Pad { info, pressed: HashSet::new(), axes: [0; 6], touch: PadTouch::default(), motion: MotionTracker::default() });
+    /// Une manette branchée, avec ce qu'elle a au-delà de ses touches.
+    pub fn plug_with(&self, id: PadId, vendor: Option<u16>, product: Option<u16>, name: String, features: u32) {
+        let info = PadInfo { id, vendor, product, name, features };
+        let pad = Pad { info, pressed: HashSet::new(), axes: [0; 6], touch: PadTouch::default(), motion: MotionTracker::default(), battery: None };
+        self.state.lock().unwrap().pads.insert(id, pad);
         for t in self.targets() {
             t.gamepad_plug(id, vendor, product);
+            t.gamepad_features(id, features);
         }
     }
 
@@ -185,19 +218,61 @@ impl Gamepads {
         self.state.lock().unwrap().pads.values().map(|p| p.info.clone()).collect()
     }
 
-    /// Clic du pavé tactile (pas routé vers les sessions d'ordinateur).
+    /// L'app pilote son menu à la manette (`true`) : mouvements, doigts et
+    /// clics du pavé ne vont plus à l'ordinateur, qui voit la manette posée.
+    /// L'état lu par une partie sur une console suit toujours. Sans effet si
+    /// rien ne change : à appeler à chaque tour de boucle.
+    pub fn hold_extras(&self, held: bool) {
+        if self.extras_held.swap(held, Ordering::SeqCst) == held || !held {
+            return;
+        }
+        for t in self.targets() {
+            t.gamepad_extras_rest();
+        }
+    }
+
+    fn extras_go(&self) -> bool {
+        !self.extras_held.load(Ordering::SeqCst)
+    }
+
+    /// Clic du pavé tactile : comme une touche, un appui à la session active,
+    /// un relâchement à toutes.
     pub fn touch_click(&self, id: PadId, pressed: bool) {
-        if let Some(pad) = self.state.lock().unwrap().pads.get_mut(&id) {
-            pad.touch.clicked = pressed;
+        match self.state.lock().unwrap().pads.get_mut(&id) {
+            Some(pad) => pad.touch.clicked = pressed,
+            None => return,
+        }
+        for t in self.targets().into_iter().filter(|t| !pressed || (t.is_active() && self.extras_go())) {
+            t.gamepad_touch_click(id, pressed);
         }
     }
 
     /// Un doigt (0 ou 1) posé à `(x, y)` (de 0 à 1), ou levé.
     pub fn touch_finger(&self, id: PadId, finger: usize, at: Option<(f32, f32)>) {
-        if let Some(pad) = self.state.lock().unwrap().pads.get_mut(&id) {
-            if let Some(f) = pad.touch.fingers.get_mut(finger) {
-                *f = at;
-            }
+        match self.state.lock().unwrap().pads.get_mut(&id).and_then(|p| p.touch.fingers.get_mut(finger)) {
+            Some(f) => *f = at,
+            None => return,
+        }
+        for t in self.targets().into_iter().filter(|t| at.is_none() || (t.is_active() && self.extras_go())) {
+            t.gamepad_finger(id, finger, at);
+        }
+    }
+
+    /// La touche du micro de la manette (DualSense).
+    pub fn mute(&self, id: PadId, pressed: bool) {
+        for t in self.targets().into_iter().filter(|t| !pressed || (t.is_active() && self.extras_go())) {
+            t.gamepad_mute(id, pressed);
+        }
+    }
+
+    /// Batterie de la manette : 0 à 100 et charge.
+    pub fn battery(&self, id: PadId, percent: u8, charging: bool) {
+        match self.state.lock().unwrap().pads.get_mut(&id) {
+            Some(pad) if pad.battery != Some((percent, charging)) => pad.battery = Some((percent, charging)),
+            _ => return,
+        }
+        for t in self.targets() {
+            t.gamepad_battery(id, percent, charging);
         }
     }
 
@@ -210,6 +285,18 @@ impl Gamepads {
                 pad.motion.accel(data, timestamp_us);
             }
         }
+        if !self.extras_go() {
+            return;
+        }
+        for t in self.targets().into_iter().filter(|t| t.is_active()) {
+            t.gamepad_sensor(id, gyro, data, timestamp_us);
+        }
+    }
+
+    /// Un ordinateur se sert des mouvements d'une manette.
+    #[cfg_attr(not(feature = "sdl"), allow(dead_code))]
+    pub(crate) fn motion_wanted(&self) -> bool {
+        self.targets().iter().any(|t| t.is_active() && t.pad_reports().iter().any(|p| p.works & crate::input::pad_extras::feature::MOTION != 0))
     }
 
     /// Le pavé tactile d'une manette.
@@ -230,6 +317,20 @@ impl Gamepads {
     /// Les six axes d'une manette, dans l'ordre de [`PadAxis::ALL`].
     pub fn axes(&self, id: PadId) -> [i16; 6] {
         self.state.lock().unwrap().pads.get(&id).map(|p| p.axes).unwrap_or_default()
+    }
+}
+
+/// Niveau de batterie de SDL (`SDL_JoystickPowerLevel`) en pour cent et
+/// charge ; `None` : inconnu.
+pub fn battery_of(level: i32) -> Option<(u8, bool)> {
+    match level {
+        0 => Some((5, false)),
+        1 => Some((20, false)),
+        2 => Some((70, false)),
+        3 => Some((100, false)),
+        // Branchée.
+        4 => Some((100, true)),
+        _ => None,
     }
 }
 
@@ -307,6 +408,12 @@ pub fn plug(id: PadId, vendor: Option<u16>, product: Option<u16>) {
 /// Manette débranchée (Linux).
 pub fn unplug(id: PadId) {
     global().unplug(id);
+}
+
+/// Manette branchée, avec ce qu'elle a au-delà de ses touches (Linux) :
+/// [`crate::input::pad_extras::feature`].
+pub fn plug_with_features(id: PadId, vendor: Option<u16>, product: Option<u16>, features: u32) {
+    global().plug_with(id, vendor, product, String::new(), features);
 }
 
 /// Touche de manette (Linux), à la session active.
@@ -543,6 +650,54 @@ mod tests {
         p.set_active(true);
         p.set_active(false);
         assert_eq!(rumbles.0.lock().unwrap().len(), 3, "rien ne vibrait : rien à arrêter");
+    }
+
+    /// Une DualSense entière à la session active, rien au menu de l'app.
+    #[test]
+    fn capteurs_a_la_session_active_et_pas_au_menu() {
+        use kynput_rs::{GamepadExtra, gamepad_extra::PadModel};
+        let clock = Arc::new(ManualClock::new());
+        let pads = Gamepads::new();
+        let (a, host_a) = chain(&clock);
+        let (b, host_b) = chain(&clock);
+        pads.attach(&a);
+        pads.attach(&b);
+        b.set_active(false);
+        let (v, p) = (Some(0x054C), Some(0x0CE6));
+        let features = features_of(v, p, true, true, true);
+        assert_eq!(features, 0x7f);
+        assert_eq!(features_of(Some(0x045E), Some(0x0B13), false, false, false), 0, "une Xbox n'a que des touches");
+        pads.plug_with(0, v, p, String::new(), features);
+        pads.battery(0, 70, false);
+        for t in [&a, &b] {
+            t.extra_received(GamepadExtra::Host { model: PadModel::DualSense, features });
+            t.poll();
+            t.extra_received(GamepadExtra::Model { id: 0, model: PadModel::DualSense, features });
+            t.poll();
+        }
+        assert!(host_a.received().contains(&"Battery { id: 0, percent: 70, charging: false }".to_string()));
+        assert!(pads.motion_wanted());
+        host_a.clear();
+        host_b.clear();
+        pads.touch_finger(0, 0, Some((0.0, 0.0)));
+        pads.sensor(0, true, [1.0, 0.0, 0.0], 0);
+        elapse(&clock, &[&a, &b], 5);
+        assert_eq!(host_a.received().len(), 2, "{:?}", host_a.received());
+        assert!(host_b.received().is_empty());
+        host_a.clear();
+        pads.hold_extras(true);
+        pads.hold_extras(true);
+        assert_eq!(host_a.received().len(), 2, "doigt levé, rotation arrêtée, une fois");
+        host_a.clear();
+        pads.touch_click(0, true);
+        pads.sensor(0, true, [1.0, 0.0, 0.0], 8_000);
+        elapse(&clock, &[&a, &b], 5);
+        assert!(host_a.received().is_empty());
+        assert!(pads.touch(0).clicked, "la partie sur une console lit toujours l'état");
+        pads.touch_click(0, false);
+        pads.hold_extras(false);
+        pads.touch_click(0, true);
+        assert_eq!(host_a.received().len(), 1);
     }
 
     #[test]

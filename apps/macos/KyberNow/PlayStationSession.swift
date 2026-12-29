@@ -32,7 +32,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     /// Réveille la console et attend qu'elle réponde ; rend l'adresse à joindre, nil : pas de réponse.
     private let asleep: (() async -> String?)?
     /// L'attente du réveil : finie avec la fenêtre.
-    private var waking: Task<Void, Never>?
+    private let waking = ConsoleWake()
     /// Le thème de l'accueil, repris par la connexion ; une dernière image derrière la stèle.
     private(set) var stageDark = true
     private(set) var stageHasPicture = false
@@ -189,6 +189,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         let picture = AppModel.shared.store.imagery.cgImage(console.id)
         stageDark = AppModel.shared.appearance == .dark || (AppModel.shared.appearance == .system && NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
         stageHasPicture = picture != nil
+        scene.owner = self
         scene.stage = { [weak self] in self?.videoArea }
         scene.onGone = { [weak self] in if self?.phase == .streaming { self?.scene.isHidden = true } }
         scene.prepare(BlockScene(id: console.id, stele: true, tint: .rubis, dark: stageDark, picture: picture), kind: .console)
@@ -214,9 +215,8 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         observe()
         guard let asleep else { return begin() }
         steps.at(.preparing)
-        waking = Task {
-            let found = await asleep()
-            guard !finished else { return }
+        waking.start(asleep) { [weak self] found in
+            guard let self, !finished else { return }
             guard let found else { return stateChanged(.ended(.unreachable)) }
             address = found
             begin()
@@ -703,7 +703,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     func close() {
         guard !finished else { return }
         finished = true
-        waking?.cancel()
+        waking.stop()
         keepPicture()
         steps.stop()
         openBar?.cancel()

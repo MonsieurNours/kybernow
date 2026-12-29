@@ -413,7 +413,7 @@ class SessionUi(
 
     /** Suit ce qu'il y a à montrer ; [extra] : ce qu'une partie PlayStation ajoute. Au départ d'un menu, le temps de son mouvement. */
     suspend fun followOverlay(extra: () -> Boolean = { false }, show: (Boolean) -> Unit) {
-        combine(snapshotFlow { anything || extra() }, state.capsule, state.witness) { a, c, w -> a || c != null || w && passageDone && !leaving }.distinctUntilChanged().collectLatest { on ->
+        combine(snapshotFlow { anything || extra() }, state.capsule, state.witness, state.idle) { a, c, w, i -> a || c != null || (w || i?.visible == true) && passageDone && !leaving }.distinctUntilChanged().collectLatest { on ->
             if (!on) delay(380)
             overlaid = on
             show(on)
@@ -435,6 +435,8 @@ data class WatchUi(val stop: String, val screen: String, val screens: List<Pair<
 
 interface SessionActions {
     fun resume()
+    /** « Rester » : la session ne se ferme pas faute d'activité. */
+    fun stay() {}
     fun quit()
     fun setProfile(p: Profile)
     /** « HDR » coché ou non en session : gardé pour cet ordinateur, l'image est relancée. */
@@ -557,7 +559,7 @@ fun SessionOverlay(ui: SessionUi, handle: () -> androidx.compose.ui.geometry.Rec
                 Witnesses(ui)
                 if (ui.pinned) Pinned(ui, Modifier.align(Alignment.BottomEnd))
                 // Sous une question, la barre se voit encore, mais la télécommande n'y va plus.
-                if (ui.tv) Box(Modifier.fillMaxSize().focusProperties { if (covered) onEnter = { cancelFocusChange() } }.focusGroup()) { TvBoard(ui) } else {
+                if (ui.tv) Box(Modifier.fillMaxSize().focusProperties { if (covered) onEnter = { cancelFocusChange() } }.focusGroup()) { TvBoard(ui, covered) } else {
                     if (ui.keyboardOpen) KeyRow(ui, Modifier.align(Alignment.BottomCenter).imePadding())
                     Drawer(ui, handle, hidden = covered)
                 }

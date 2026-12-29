@@ -10,10 +10,10 @@ name: Maquettes
 on:
   push:
     branches: [main, refonte-0.90]
-    paths: ['tests/maquettes/**', 'docs/refonte-0.90/cristal/**', 'site/**', 'apps/windows/ui/**', 'apps/cristal/**', 'apps/ui-common/styles/**', 'apps/ui-common/outils/**', 'brand/v3/**', 'apps/windows/setup/ui/**', 'server/web/**', 'server/installer/ui/**', 'server/tray/panel/**', 'server/tray/view/**', '.github/workflows/maquettes.yml']
+    paths: ['tests/maquettes/**', 'docs/refonte-0.90/cristal/**', 'site/**', 'site-src/**', 'apps/windows/ui/**', 'apps/cristal/**', 'apps/ui-common/styles/**', 'apps/ui-common/outils/**', 'brand/v3/**', 'apps/windows/setup/ui/**', 'server/web/**', 'server/installer/ui/**', 'server/tray/panel/**', 'server/tray/view/**', '.github/workflows/maquettes.yml']
   pull_request:
     branches: [main, refonte-0.90]
-    paths: ['tests/maquettes/**', 'docs/refonte-0.90/cristal/**', 'site/**', 'apps/windows/ui/**', 'apps/cristal/**', 'apps/ui-common/styles/**', 'apps/ui-common/outils/**', 'brand/v3/**', 'apps/windows/setup/ui/**', 'server/web/**', 'server/installer/ui/**', 'server/tray/panel/**', 'server/tray/view/**', '.github/workflows/maquettes.yml']
+    paths: ['tests/maquettes/**', 'docs/refonte-0.90/cristal/**', 'site/**', 'site-src/**', 'apps/windows/ui/**', 'apps/cristal/**', 'apps/ui-common/styles/**', 'apps/ui-common/outils/**', 'brand/v3/**', 'apps/windows/setup/ui/**', 'server/web/**', 'server/installer/ui/**', 'server/tray/panel/**', 'server/tray/view/**', '.github/workflows/maquettes.yml']
   workflow_dispatch:
 
 permissions:
@@ -42,6 +42,8 @@ jobs:
         run: node --test tests/maquettes/essais/*.test.mjs
       - name: Feuille de style de Linux et LG tirée des maquettes
         run: node apps/ui-common/outils/feuille.mjs --verifie
+      - name: Site, sorti de ses sources, sans lien mort ni texte oublié
+        run: node --test site-src/essais/site.test.mjs
       - name: Références de contrôle
         run: node tests/maquettes/banc.mjs empreintes link.accueil,tv.accueil,phone.accueil,session.bureau.pan.image,computer.image,admin.accueil,relay.accueil,installer.bienvenue --verifie --seul
 
@@ -66,6 +68,8 @@ jobs:
         run: |
           node apps/cristal/tests/fidelite.mjs
           node apps/cristal/tests/comportement.mjs
+      - name: Parcours de Link pour Windows, ce qu'ils garantissent
+        run: node apps/windows/tests/parcours.mjs
       - name: Pages d'Admin, ce qu'elles garantissent
         run: node server/web/tests/comportement.mjs
       - name: Client web, ce qu'il garantit
@@ -74,6 +78,8 @@ jobs:
         run: node server/tray/panel/tests/comportement.mjs
       - name: Fenêtre de l'installateur, ce qu'elle garantit
         run: node server/installer/ui/tests/comportement.mjs
+      - name: Site, ce qu'il garantit
+        run: node site-src/essais/comportement.mjs
 
   apps:
     name: Écrans, ${{ matrix.nom }}
@@ -91,7 +97,9 @@ jobs:
           - { nom: 'client web au toucher, français', choix: 'client-web-toucher --langue=fr' }
           - { nom: 'client web au toucher, anglais', choix: 'client-web-toucher --langue=en' }
           - { nom: 'relais', choix: 'relais' }
-          - { nom: 'les autres', choix: '--sauf=admin,client-web,client-web-toucher,relais' }
+          - { nom: 'site', choix: 'site' }
+          - { nom: 'site au téléphone', choix: 'site-mobile' }
+          - { nom: 'les autres', choix: '--sauf=admin,client-web,client-web-toucher,relais,site,site-mobile' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -12,14 +12,17 @@ Every second, the session reads what Kyber and the core already measure (`latenc
 - **lost packets**, relative to packets received (estimated from bytes, 1,200 per packet): 2 % or more, with at least 3 packets lost;
 - **holes in the picture**, losses the error correction couldn't repair.
 
-A single loaded second changes nothing: an isolated latency spike, common on Wi-Fi, has no effect. It takes two in a row. Heavy losses (10 % or more) lower the bitrate at once.
+A single loaded second changes nothing: an isolated latency spike, common on Wi-Fi, has no effect. It takes two, with no clean second between them. Heavy losses (10 % or more) lower the bitrate at once.
 
 ## What it does
 
 The app keeps a **share of the profile's bitrate**, between 1 (the profile's bitrate) and the 5 Mbit/s floor (the Station encoder's, Admin › Minimum bitrate):
 
 - loaded network: the share is multiplied by 0.7;
-- 4 clean seconds in a row: it rises by 15 %, and only by 5 % near the bitrate that loaded the network (for one minute);
+- 4 clean seconds with no loaded second between them: it rises by 15 %, and only by 5 % near the bitrate that loaded the network (for one minute);
+- a **light** second does not count: less than a quarter of the requested bitrate **and** fewer than ten pictures. A still screen, even one the Mac Station is sharpening, does not say the network would hold more. A film does count: each of its 24 pictures per second is capped, so it takes little bitrate even when it lacks some;
+- a light second resets no count: a desktop scrolled now and then climbs back as it is used, and two loaded seconds a few light seconds apart lower the bitrate (forgotten after 4 s);
+- with no other evidence, one rise per **minute** without a loaded second, as long as pictures come in: reading gets its bitrate back little by little;
 - after each change, 2 seconds without a decision (the network and the encoder settle), except for heavy losses.
 
 It is a share, not a bitrate: a change of resolution or of displays keeps the same margin. The session starts at the profile's bitrate (on the home network it gets through right away), keeps the share when the picture is restarted (same network), and relearns the idle round trip at each restart (the path may have changed: home network, relay). A new profile resets it to 1.
@@ -105,4 +108,4 @@ Every second, the core gives the apps the bitrate it asks of the computer and wh
 
 ## Tests
 
-`cargo test -p kybernow-core adaptive` (the logic: clean home network, growing queue, isolated Wi-Fi spike, heavy losses, still desktop, floor, climbing back, careful climb, no picture, new path, holes) and `… debit_automatique` (the session: profile only, paused under an app cap, bitrate set by hand untouched, target bitrate and its reason), `… debit_vise` (reasons, precedence, texts). The FFmpeg patch is built for the Mac (VideoToolbox) and for Windows (NVENC, cross-compiled), not yet tried on a Station. Patches 0030: `cargo test -p kyavservice rate_control` (each encoder's options), and a VideoToolbox bench (the patched FFmpeg built for the Mac, encoding synthetic frames, measurements above).
+`cargo test -p kybernow-core adaptive` (the logic: clean home network, growing queue, isolated Wi-Fi spike, heavy losses, still desktop, floor, climbing back, careful climb, still screen, desktop that climbs back as it is used, film at 24 pictures per second at 120 Hz and next to a still screen, reading, loaded seconds spread out, no picture, new path, holes) and `… debit_automatique` (the session: profile only, paused under an app cap, bitrate set by hand untouched, target bitrate and its reason), `… debit_vise` (reasons, precedence, texts). The FFmpeg patch is built for the Mac (VideoToolbox) and for Windows (NVENC, cross-compiled), not yet tried on a Station. Patches 0030: `cargo test -p kyavservice rate_control` (each encoder's options), and a VideoToolbox bench (the patched FFmpeg built for the Mac, encoding synthetic frames, measurements above).

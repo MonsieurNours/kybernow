@@ -22,6 +22,11 @@ export function lendTarget(secret: string): HeartbeatTarget {
   return { path: '/api/lend/beat', headers: { 'x-kybernow-lend': secret } }
 }
 
+/** Signal de vie d'une session d'écran, ouverte depuis le relais (docs/ouvrir-dans-le-navigateur.md) : son cookie suffit. */
+export function screenTarget(): HeartbeatTarget {
+  return { path: '/api/ecran/beat', headers: {} }
+}
+
 export interface HeartbeatResult {
   /** Code HTTP, 0 si la console n'a pas répondu. */
   status: number

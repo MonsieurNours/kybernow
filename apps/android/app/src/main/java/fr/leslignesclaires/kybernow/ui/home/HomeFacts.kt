@@ -183,7 +183,7 @@ private fun banner(h: Host, state: HomeState, a: HomeActions, t: Texts): Banner?
         task is StationTask.Failed && mine -> Banner(Banner.Look.Failed, u("theUpdateDidntGoThrough"), stationFailureText(task, version), StageAct(t.link("home.retry")) { a.stationUpdate(h, false) }, later, other = StageAct(u("openAdmin")) { a.admin(h) })
         // La confirmation est une feuille, par-dessus l'accueil ; le bandeau reste celui de la proposition.
         task is StationTask.Confirm && mine -> Banner(Banner.Look.Update, u("kybernowStationIsAvailable", "v" to version.orEmpty()), u("aboutAMinute"), StageAct(u("update2")) { a.stationUpdate(h, false) }, later)
-        b is StationBanner.Update -> Banner(Banner.Look.Update, u("kybernowStationIsAvailable", "v" to b.version), u("aboutAMinute"), StageAct(u("update2")) { a.stationUpdate(h, false) }, later)
+        b is StationBanner.Update -> Banner(Banner.Look.Update, u("kybernowStationIsAvailable", "v" to b.version), if (state.status[h.id]?.away == true) stringResource(R.string.station_away_note) else u("aboutAMinute"), StageAct(u("update2")) { a.stationUpdate(h, false) }, later)
         b is StationBanner.Setup -> Banner(Banner.Look.Update, u("kybernowStationIsAvailable", "v" to b.version), u("itInstallsOnTheComputer"), close = later)
         b is StationBanner.Away -> Banner(Banner.Look.Update, u("kybernowStationIsAvailable", "v" to b.version), u("itCantBeInstalledWhile"), close = later)
         else -> Banner(Banner.Look.Working, u("updatingTheStation"), u("willBeBackInAbout", "n" to h.name))

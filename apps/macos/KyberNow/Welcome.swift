@@ -150,6 +150,9 @@ final class WelcomeStore: ObservableObject {
 
     // MARK: L'accueil
 
+    /// Aucune trace d'un lancement d'avant.
+    var neverSeen: Bool { state.isEmpty && !hasAccount }
+
     /// Au lancement : l'accueil s'il n'a pas été vu dans cette version, sans compte.
     func showIfNeeded() {
         guard !showing, WelcomeCore.shouldShow(state, hasAccount: hasAccount) else { return }

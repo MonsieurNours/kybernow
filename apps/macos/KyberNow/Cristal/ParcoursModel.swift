@@ -37,7 +37,7 @@ final class JourneyModel: ObservableObject {
     @Published var address = "" { didSet { if address != oldValue { error = nil } } }
     @Published var username = ""
     @Published var password = "" { didSet { if password != oldValue { error = nil } } }
-    @Published private(set) var error: String?
+    @Published private(set) var error: String? { didSet { if let error, error != oldValue { UISounds.shared.play(.snag) } } }
     @Published private(set) var busy = false
     @Published private(set) var added: UUID?
     private(set) var candidate: Candidate?
@@ -75,6 +75,11 @@ final class JourneyModel: ObservableObject {
         (busy, error) = (false, nil)
         forward = !back
         page = p
+        switch p {
+        case .accessGranted?: UISounds.shared.play(.key)
+        case .declined?, .expired?, .wrong?, .joinDeclined?, .joinSilent?, .accessRefused?: UISounds.shared.play(.snag)
+        default: break
+        }
     }
 
     /// « Retour ».
@@ -329,6 +334,8 @@ final class JourneyModel: ObservableObject {
         (added, name) = (host.id, host.name)
         (self.username, self.password) = ("", "")
         go(.added)
+        // L'ordinateur a dit oui à cet appareil, qui attendait.
+        if byCode { UISounds.shared.play(.key) }
     }
 
     /// « Se connecter », juste après l'ajout.
@@ -347,8 +354,10 @@ final class JourneyModel: ObservableObject {
         m.onJoined = { [weak self, weak m] found in
             guard let self, let app else { return Share.leave(found) }
             guard !app.sessions.isFull else { Share.leave(found); m?.refuse(LinkText.computersLimit); return follow() }
+            let waited = page == .joinWaiting
             close()
             app.openGuestSession(found)
+            if waited { UISounds.shared.play(.key) }
         }
         m.onLend = { [weak self, weak m] source in
             guard let self, let app else { return }

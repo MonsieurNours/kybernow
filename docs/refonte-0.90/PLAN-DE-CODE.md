@@ -21,7 +21,7 @@ Trois sessions de code en même temps au plus, jamais deux sur les mêmes fichie
 | 0 | Banc de comparaison avec les maquettes (section 2) | fort | élevé | validation |
 | 0 | Droits : appareil de confiance, Station et relais | fort | très élevé | validation |
 | 1 | Bloc et plongée : Metal, Direct3D ou WebGL, OpenGL ES, et repli | fort | élevé | socle |
-| 1 | Sons de l'interface : peu nombreux, courts, coupés d'office ; l'auteur les écoute avant tout branchement | fort | moyen | socle |
+| 1 | Sons de l'interface : peu nombreux, courts, **allumés d'office** ; famille « Atelier », choisie par l'auteur le 29/12 ([sons.md](../sons.md)) | fort | moyen | socle |
 | 1 | Fonctions 1, 2, 3 (Station et cœur), une par une | fort | élevé | aucune maquette, droits pour les réglages |
 | 1 | Réglages dessinés sans rien derrière : rester éveillé pendant une session (le prêt sait déjà le faire), démarrer la Station avec l'ordinateur, durée proposée du prêt | fort | moyen | droits |
 | 1 | Reprises de la version actuelle : consoles PlayStation refusées aux apps par Admin ; vérification des mises à jour de la Station par le relais | fort | moyen | droits |

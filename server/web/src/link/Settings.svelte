@@ -12,7 +12,7 @@
   import type { CodecSupport } from './engine'
   import type { Plan } from './plan'
   import { MAX_MBPS, MAX_MBPS_PYROWAVE, MIN_MBPS, viaRelay, websocketReason } from './plan'
-  import { whyUnavailable } from './pyrowave/state.svelte'
+  import { whyText } from './pyrowave/state.svelte'
   import { type Codec, type MouseMode, type Prefs, type TouchMode, type Transport } from './prefs'
   import { sessionMenu, setSessionMenu, type SessionMenu } from './floatmenu.svelte'
   import { listMicrophones, micAvailable, micOn, probeMicrophone, setMicOn, type MicDevice } from './micro.svelte'
@@ -33,6 +33,7 @@
     protocol,
     blocked,
     info,
+    screen = false,
     onClose,
     onKnow,
     onSignedOut,
@@ -47,6 +48,8 @@
     protocol: 'kymux' | 'websocket' | null
     blocked: boolean
     info: Info | null
+    /** Ouvert depuis le relais, au nom d'un compte : rien n'est gardé, et rien de la Station ne se règle d'ici. */
+    screen?: boolean
     onClose: () => void
     onKnow: () => void
     onSignedOut: () => void
@@ -56,10 +59,7 @@
    * l'ordinateur le connaît, inactif avec sa raison s'il ne le propose pas ou que ce navigateur ne le
    * décode pas ; jamais pris par Auto (un navigateur ne sait pas s'il est relié par câble). */
   const pyroKnown = $derived(!!info?.pyrowave)
-  const pyroWhy = $derived(pyroKnown ? whyUnavailable(info) : null)
-  const pyroReason = $derived(
-    pyroWhy === 'station' ? t('web.settings.pyrowaveStation', { name: hostname }) : pyroWhy === 'browser' ? t('web.settings.pyrowaveBrowser') : '',
-  )
+  const pyroReason = $derived((pyroKnown && whyText(info, hostname)) || '')
   // Choisi mais plus offert : le choix est gardé (il revient avec l'ordinateur qui le propose), Auto s'applique.
   const pyroChosen = $derived(prefs.codec === 'pyrowave' && !!plan?.pyrowave)
   const formatHelp = $derived.by(() => {
@@ -119,14 +119,14 @@
 
 <Surface {open} onclose={onClose} {from} labelledby="t-reg" class="sheet-side" focus=".shut" items="header > *, .set, .two">
   <header><h2 id="t-reg">{w('settings')}</h2><button type="button" class="shut" aria-label={t('web.settings.close')} onclick={onClose}><Icon name="non" /></button></header>
-  <p class="kn-second kept">{w('keptInThisBrowser')}</p>
+  <p class="kn-second kept">{screen ? t('cristal.fromRelay.nothingKept') : w('keptInThisBrowser')}</p>
   <div class="rows">
     <div class="set">
       <div><b>{w('steamChoices.videoFormat')}</b><p>{formatHelp}</p></div>
       <Choice
         label={w('steamChoices.videoFormat')}
-        options={[{ value: 'auto', label: 'Auto' }, { value: 'hevc', label: 'HEVC' }, { value: 'h264', label: 'H.264' }, ...(pyroKnown ? [{ value: 'pyrowave', label: 'PyroWave', why: pyroWhy ? pyroReason : undefined }] : [])]}
-        value={prefs.codec === 'pyrowave' && (!pyroKnown || pyroWhy) ? 'auto' : prefs.codec}
+        options={[{ value: 'auto', label: 'Auto' }, { value: 'hevc', label: 'HEVC' }, { value: 'h264', label: 'H.264' }, ...(pyroKnown ? [{ value: 'pyrowave', label: 'PyroWave', why: pyroReason || undefined }] : [])]}
+        value={prefs.codec === 'pyrowave' && (!pyroKnown || pyroReason) ? 'auto' : prefs.codec}
         onpick={(v) => {
           prefs.codec = v as Codec
           // Le débit réglé à la main pour HEVC serait un plafond bien trop bas pour PyroWave.
@@ -145,7 +145,7 @@
     {:else}
       <div class="set">
         <div><b>{w('steamChoices.mouse')}</b><p>{w('steamChoices.ctrlAltShiftShowsThe')}</p></div>
-        <Choice label={w('steamChoices.mouse')} options={(['auto', 'bureau', 'jeu'] as MouseMode[]).map((v, i) => ({ value: v, label: w(`steamChoices.souris.${i}`) }))} value={prefs.mouse} onpick={(v) => (prefs.mouse = v)} />
+        <Choice label={w('steamChoices.mouse')} options={(['auto', 'bureau', 'jeu'] as MouseMode[]).map((v, i) => ({ value: v, label: w(`steamChoices.souris.${i}`) })).slice(screen ? 1 : 0)} value={prefs.mouse} onpick={(v) => (prefs.mouse = v)} />
       </div>
     {/if}
     {@render toggle(w('steamChoices.fullScreen'), w('steamChoices.thePictureFillsTheScreen'), prefs.fullscreen, (v) => (prefs.fullscreen = v))}
@@ -159,7 +159,7 @@
       <Button icon="oeil2" onclick={onKnow}>{w('whatThisBrowserCanDo')}</Button>
       <Button kind="bare" icon="telecharger" title={t('web.settings.journalHelp')} onclick={() => downloadJournal(info?.station?.version ?? '', i18n.lang === 'en')}>{w('steamChoices.downloadTheLog')}</Button>
     </div>
-    <div class="set last"><div><b>{w('steamChoices.signOutOfAdmin')}</b><p>{w('steamChoices.thisBrowserWillAskFor')}</p></div><Button size="small" onclick={signOut}>{w('steamChoices.signOutOfAdmin')}</Button></div>
+    {#if !screen}<div class="set last"><div><b>{w('steamChoices.signOutOfAdmin')}</b><p>{w('steamChoices.thisBrowserWillAskFor')}</p></div><Button size="small" onclick={signOut}>{w('steamChoices.signOutOfAdmin')}</Button></div>{/if}
 
     <!-- Les maquettes montrent le quotidien ; ce qu'on règle rarement vient dessous. -->
     <div class="rest">
@@ -204,11 +204,13 @@
         </div>
         <div class="set"><div><b>{t('web.settings.path')}</b><p>{pathText}</p></div></div>
 
-        <h3>{t('web.settings.stats')}</h3>
-        <Stats {info} />
+        {#if !screen}
+          <h3>{t('web.settings.stats')}</h3>
+          <Stats {info} />
 
-        <h3>{t('web.settings.station')}</h3>
-        <StationPanel {info} />
+          <h3>{t('web.settings.station')}</h3>
+          <StationPanel {info} />
+        {/if}
 
         {#if isTouch && (deviceKind() === 'phone' || !isStandalone)}
           <h3>{t('web.settings.thisApp')}</h3>
