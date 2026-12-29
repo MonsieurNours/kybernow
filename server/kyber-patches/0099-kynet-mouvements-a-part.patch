@@ -1,0 +1,249 @@
+diff --git a/kyproto/Cargo.toml b/kyproto/Cargo.toml
+index 393c779..eab6f92 100644
+--- a/kyproto/Cargo.toml
++++ b/kyproto/Cargo.toml
+@@ -24,7 +24,7 @@ raptorq = "1.7.0"
+ rmp-serde = "1.1.2"
+ serde = { version = "1.0.188", features = ["derive"] }
+ thiserror = "2.0"
+-tokio = { version = "1.32.0", features = ["macros", "sync"] }
++tokio = { version = "1.32.0", features = ["io-util", "macros", "sync"] }
+ 
+ [target.'cfg(unix)'.dependencies]
+ libc = "0.2.153"
+diff --git a/kyproto/src/protocol/driver/input/reliable.rs b/kyproto/src/protocol/driver/input/reliable.rs
+index d35430b..c91f611 100644
+--- a/kyproto/src/protocol/driver/input/reliable.rs
++++ b/kyproto/src/protocol/driver/input/reliable.rs
+@@ -23,21 +23,41 @@ use crate::protocol::{ProtocolError, ProtocolRecvDriver, ProtocolSendDriver};
+ use crate::router::{KyChannelRecv, KyChannelSend};
+ 
+ use async_trait::async_trait;
++use bytes::{Buf, BytesMut};
+ use kymux_types::input::*;
+ use kynet::{RecvStream, SendStream};
++use kymux_util::KyAsyncRead;
++use tokio::io::AsyncReadExt;
++
++// KyberNow (0099): a gamepad's motions travel on a stream of their own. A
++// stream delivers in order: when a packet of the main one is lost, everything
++// after it waits for its retransmission. 250 motions per second there would
++// make a button wait for a motion. Only a host that announced the
++// `GamepadExtra` input type gets motions, so an older peer never sees this
++// second stream; without any motion it is never opened.
++
++/// kynput's `InputType::GamepadExtra` and, in it, a `Motion`.
++const GAMEPAD_EXTRA: u8 = 12;
++const MOTION: u8 = 3;
++
++fn travels_apart(packet: &InputPacket) -> bool {
++    packet.type_ == GAMEPAD_EXTRA && packet.payload.first() == Some(&MOTION)
++}
+ 
+ pub(crate) struct ReliableProtocolSendDriver {
+     // Keeps the channel open; see KyChannelDropper.
+-    _ky_channel: KyChannelSend,
++    ky_channel: KyChannelSend,
+     send: SendStream,
++    motions: Option<SendStream>,
+ }
+ 
+ impl ReliableProtocolSendDriver {
+     pub(crate) async fn start(ky_channel: KyChannelSend) -> Result<Self, ProtocolError> {
+         let send = ky_channel.open_uni().await.map_err(ProtocolError::new)?;
+         Ok(Self {
+-            _ky_channel: ky_channel,
++            ky_channel,
+             send,
++            motions: None,
+         })
+     }
+ }
+@@ -48,32 +68,182 @@ impl ProtocolSendDriver for ReliableProtocolSendDriver {
+     type Packet = InputPacket;
+ 
+     async fn send(&mut self, packet: InputPacket) -> Result<(), ProtocolError> {
++        if travels_apart(&packet) {
++            if self.motions.is_none() {
++                self.motions = Some(self.ky_channel.open_uni().await.map_err(ProtocolError::new)?);
++            }
++            if let Some(motions) = &mut self.motions {
++                return driver::write_packet(motions, packet).await;
++            }
++        }
+         driver::write_packet(&mut self.send, packet).await
+     }
+ }
+ 
++/// A stream and what was read of it: two can be awaited together, a packet
++/// half read stays for the next time.
++struct Lane<R> {
++    stream: R,
++    buf: BytesMut,
++}
++
++impl<R: KyAsyncRead + Unpin> Lane<R> {
++    /// Type, then size: see `InputPacket`'s `Serializable`.
++    const HEADER: usize = 3;
++
++    fn new(stream: R) -> Self {
++        Self { stream, buf: BytesMut::with_capacity(1024) }
++    }
++
++    fn pop(&mut self) -> Option<InputPacket> {
++        let header = self.buf.get(..Self::HEADER)?;
++        let (type_, size) = (header[0], usize::from(u16::from_be_bytes([header[1], header[2]])));
++        if self.buf.len() < Self::HEADER + size {
++            return None;
++        }
++        self.buf.advance(Self::HEADER);
++        Some(InputPacket { type_, payload: self.buf.split_to(size).freeze() })
++    }
++
++    /// Reads what is there; an error at the end of the stream. Cancel safe.
++    async fn fill(&mut self) -> std::io::Result<()> {
++        match self.stream.read_buf(&mut self.buf).await? {
++            0 => Err(std::io::ErrorKind::UnexpectedEof.into()),
++            _ => Ok(()),
++        }
++    }
++}
++
+ pub(crate) struct ReliableProtocolRecvDriver {
+     // Keeps the channel open; see KyChannelDropper.
+-    _ky_channel: KyChannelRecv,
+-    recv: RecvStream,
++    ky_channel: KyChannelRecv,
++    main: Lane<RecvStream>,
++    motions: Option<Lane<RecvStream>>,
++    /// The second stream may still come.
++    expecting: bool,
+ }
+ 
+ impl ReliableProtocolRecvDriver {
+     pub(crate) async fn start(mut ky_channel: KyChannelRecv) -> Result<Self, ProtocolError> {
+         let recv = ky_channel.accept_uni().await.map_err(ProtocolError::new)?;
+         Ok(Self {
+-            _ky_channel: ky_channel,
+-            recv,
++            ky_channel,
++            main: Lane::new(recv),
++            motions: None,
++            expecting: true,
+         })
+     }
+ }
+ 
++/// The next packet of either stream; those already read of the main one first.
++async fn next<R: KyAsyncRead + Unpin>(
++    main: &mut Lane<R>,
++    motions: &mut Option<Lane<R>>,
++) -> std::io::Result<InputPacket> {
++    loop {
++        if let Some(packet) = main.pop() {
++            return Ok(packet);
++        }
++        let Some(lane) = motions else {
++            main.fill().await?;
++            continue;
++        };
++        if let Some(packet) = lane.pop() {
++            return Ok(packet);
++        }
++        // The end of the motions is not the end of the inputs.
++        let over = tokio::select! {
++            read = main.fill() => { read?; false }
++            read = lane.fill() => read.is_err(),
++        };
++        if over {
++            *motions = None;
++        }
++    }
++}
++
+ #[cfg_attr(target_family = "wasm", async_trait(?Send))]
+ #[cfg_attr(not(target_family = "wasm"), async_trait)]
+ impl ProtocolRecvDriver for ReliableProtocolRecvDriver {
+     type Packet = InputPacket;
+ 
+     async fn recv(&mut self) -> Result<Option<InputPacket>, ProtocolError> {
+-        driver::read_packet(&mut self.recv).await
++        loop {
++            tokio::select! {
++                packet = next(&mut self.main, &mut self.motions) => {
++                    return packet.map(Some).map_err(ProtocolError::new);
++                }
++                stream = self.ky_channel.accept_uni(), if self.expecting => {
++                    self.expecting = false;
++                    self.motions = stream.ok().map(Lane::new);
++                }
++            }
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use bytes::Bytes;
++    use kymux_types::Serializable;
++    use tokio::io::{AsyncWriteExt, DuplexStream, duplex};
++
++    fn packet(type_: u8, payload: &'static [u8]) -> InputPacket {
++        InputPacket { type_, payload: Bytes::from_static(payload) }
++    }
++
++    async fn write(to: &mut DuplexStream, p: &InputPacket) {
++        p.write(to).await.unwrap();
++    }
++
++    #[test]
++    fn only_motions_travel_apart() {
++        assert!(travels_apart(&packet(12, &[3, 0, 0, 0, 1])));
++        // What a gamepad has, a finger, a button, a key.
++        for p in [packet(12, &[1, 0]), packet(12, &[4, 0]), packet(12, &[]), packet(7, &[3, 0]), packet(0, &[3])] {
++            assert!(!travels_apart(&p));
++        }
++    }
++
++    #[tokio::test]
++    async fn a_button_passes_a_motion_cut_in_half() {
++        let (mut a, main) = duplex(256);
++        let (mut b, side) = duplex(256);
++        let (mut main, mut side) = (Lane::new(main), Some(Lane::new(side)));
++        // The network holds the end of the motion.
++        b.write_all(&[12, 0, 4, 3, 9]).await.unwrap();
++        write(&mut a, &packet(7, &[1, 2])).await;
++        let got = next(&mut main, &mut side).await.unwrap();
++        assert_eq!((got.type_, &got.payload[..]), (7, &[1u8, 2][..]));
++        b.write_all(&[8, 7]).await.unwrap();
++        let got = next(&mut main, &mut side).await.unwrap();
++        assert_eq!((got.type_, &got.payload[..]), (12, &[3u8, 9, 8, 7][..]));
++    }
++
++    #[tokio::test]
++    async fn packets_in_order_and_the_ends() {
++        let (mut a, main) = duplex(4096);
++        let (b, side) = duplex(64);
++        let (mut main, mut side) = (Lane::new(main), Some(Lane::new(side)));
++        drop(b);
++        for i in 0..50u8 {
++            a.write_all(&[i, 0, 1, i]).await.unwrap();
++        }
++        for i in 0..50u8 {
++            assert_eq!(next(&mut main, &mut side).await.unwrap().type_, i);
++        }
++        // The motions are over: a later button still comes.
++        let later = async {
++            for _ in 0..10 {
++                tokio::task::yield_now().await;
++            }
++            a.write_all(&[60, 0, 0]).await.unwrap();
++        };
++        let (got, ()) = tokio::join!(next(&mut main, &mut side), later);
++        assert_eq!(got.unwrap().type_, 60);
++        assert!(side.is_none());
++        drop(a);
++        assert!(next(&mut main, &mut side).await.is_err(), "the inputs end with their stream");
+     }
+ }

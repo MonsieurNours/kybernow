@@ -1,0 +1,1559 @@
+diff --git a/kynput/src/dualsense.rs b/kynput/src/dualsense.rs
+new file mode 100644
+index 0000000..137c465
+--- /dev/null
++++ b/kynput/src/dualsense.rs
+@@ -0,0 +1,634 @@
++// Project Kyber: dualsense.rs
++// Copyright © 2022-2026 Kyber SAS
++// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
++//
++// This file is both under dual license: AGPLv3 and a Commercial one.
++//
++// ----
++// This program is free software: you can redistribute it and/or modify
++// it under the terms of the GNU Affero General Public License as published by
++// the Free Software Foundation, either version 3 of the License, or
++// (at your option) any later version.
++//
++// This program is distributed in the hope that it will be useful,
++// but WITHOUT ANY WARRANTY; without even the implied warranty of
++// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++// GNU Affero General Public License for more details.
++//
++// You should have received a copy of the GNU Affero General Public License
++// along with this program.  If not, see <http://www.gnu.org/licenses/>.
++
++//! KyberNow (0098): the DualSense that games see on the host, whatever
++//! creates it (uhid on Linux, CoreHID on macOS, a driver on Windows): its USB
++//! input report, built from what the client sends, its feature reports, and
++//! what its output reports ask of the client's gamepad.
++//!
++//! Only `std` here: the tests run on every system.
++
++use crate::types::gamepad_extra::{BATTERY_UNKNOWN, EFFECT_SIZE, Finger, GamepadExtra, feature};
++use crate::{GamepadAxis, GamepadButton};
++
++/// What goes through a virtual DualSense (HID only: no USB sound card, so no
++/// HD haptics).
++pub(crate) const DUALSENSE_FEATURES: u32 = feature::MOTION
++    | feature::TOUCHPAD
++    | feature::TRIGGERS
++    | feature::LIGHTBAR
++    | feature::PLAYER_LEDS
++    | feature::MUTE
++    | feature::BATTERY;
++
++/// Input report 0x01 of a DualSense on USB.
++pub(crate) const INPUT_SIZE: usize = 64;
++/// The touchpad's own resolution.
++const TOUCHPAD: (u32, u32) = (1920, 1080);
++const DUALSHOCK4_TOUCHPAD: (u32, u32) = (1920, 942);
++
++/// What this host says to each client that connects; `None`: no more than
++/// buttons, axes and rumble. Linux and macOS create their DualSense in their
++/// own patches, which also change this.
++pub(crate) fn host_announcement() -> Option<GamepadExtra> {
++    #[cfg(target_os = "windows")]
++    return crate::windows::host_gamepad::announcement();
++    #[cfg(not(target_os = "windows"))]
++    return None;
++}
++
++/// The sensors' clock, in the report's thirds of a microsecond. It follows the
++/// client's clock, so that the network's jitter does not change the speed a
++/// game computes. Until the first motion, it is the host's.
++#[derive(Default)]
++struct SensorClock {
++    client_us: Option<u32>,
++    ticks: u32,
++}
++
++impl SensorClock {
++    /// Longest step taken as is; beyond (a pause, another gamepad), one report.
++    const LONGEST_US: i32 = 500_000;
++    const REPORT_US: u32 = 4_000;
++
++    /// `false`: older than the last one, to be ignored.
++    fn motion(&mut self, client_us: u32, host_ticks: u32) -> bool {
++        let Some(last) = self.client_us.replace(client_us) else {
++            self.ticks = host_ticks;
++            return true;
++        };
++        let step = client_us.wrapping_sub(last) as i32;
++        if (-Self::LONGEST_US..0).contains(&step) {
++            self.client_us = Some(last);
++            return false;
++        }
++        let us = if (0..=Self::LONGEST_US).contains(&step) { step as u32 } else { Self::REPORT_US };
++        self.ticks = self.ticks.wrapping_add(us.wrapping_mul(3));
++        true
++    }
++
++    fn now(&self, host_ticks: u32) -> u32 {
++        if self.client_us.is_some() { self.ticks } else { host_ticks }
++    }
++}
++
++/// A gamepad as the client sends it (SDL's conventions: axes from -32768 to
++/// 32767, Y down, triggers from 0 to 32767).
++#[derive(Default)]
++pub(crate) struct PadState {
++    buttons: u16,
++    axes: [i16; 6],
++    seq: u8,
++    gyro: [i16; 3],
++    accel: [i16; 3],
++    clock: SensorClock,
++    fingers: [Finger; 2],
++    /// Contact numbers: a finger put down again is another contact.
++    contacts: [u8; 2],
++    next_contact: u8,
++    click: bool,
++    mute: bool,
++    /// Percent and charging; `None`: unknown.
++    battery: Option<(u8, bool)>,
++}
++
++impl PadState {
++    pub(crate) fn pressed(&self, b: GamepadButton) -> bool {
++        self.buttons & (1 << b as u16) != 0
++    }
++
++    pub(crate) fn set(&mut self, b: GamepadButton, pressed: bool) {
++        if pressed {
++            self.buttons |= 1 << b as u16;
++        } else {
++            self.buttons &= !(1 << b as u16);
++        }
++    }
++
++    pub(crate) fn set_axis(&mut self, a: GamepadAxis, value: i16) {
++        self.axes[a as usize] = value;
++    }
++
++    pub(crate) fn axis(&self, a: GamepadAxis) -> i16 {
++        self.axes[a as usize]
++    }
++
++    /// Takes a packet of the client; `true`: a report must leave.
++    /// `host_ticks`: see [`Self::dualsense_report`].
++    pub(crate) fn set_extra(&mut self, extra: &GamepadExtra, host_ticks: u32) -> bool {
++        match *extra {
++            GamepadExtra::Motion { timestamp_us, gyro, accel, .. } => {
++                if !self.clock.motion(timestamp_us, host_ticks) {
++                    return false;
++                }
++                self.gyro = gyro;
++                self.accel = accel;
++                true
++            }
++            GamepadExtra::Touch { fingers, click, mute, .. } => {
++                for (i, finger) in fingers.iter().enumerate() {
++                    if finger.is_some() && self.fingers[i].is_none() {
++                        self.next_contact = (self.next_contact + 1) & 0x7f;
++                        self.contacts[i] = self.next_contact;
++                    }
++                }
++                // A lifted finger stays where it left, as on the real one.
++                for (known, finger) in self.fingers.iter_mut().zip(fingers) {
++                    *known = finger;
++                }
++                self.click = click;
++                self.mute = mute;
++                true
++            }
++            GamepadExtra::Battery { percent, charging, .. } => {
++                self.battery = (percent != BATTERY_UNKNOWN).then_some((percent, charging));
++                true
++            }
++            _ => false,
++        }
++    }
++
++    /// The directional pad: 0 is up, then clockwise (7: up and left); `None`
++    /// at rest. Up and down (or left and right) together cancel out.
++    pub(crate) fn hat(&self) -> Option<u8> {
++        let dy = self.pressed(GamepadButton::DPadDown) as i8 - self.pressed(GamepadButton::DPadUp) as i8;
++        let dx = self.pressed(GamepadButton::DPadRight) as i8 - self.pressed(GamepadButton::DPadLeft) as i8;
++        match (dx, dy) {
++            (0, -1) => Some(0),
++            (1, -1) => Some(1),
++            (1, 0) => Some(2),
++            (1, 1) => Some(3),
++            (0, 1) => Some(4),
++            (-1, 1) => Some(5),
++            (-1, 0) => Some(6),
++            (-1, -1) => Some(7),
++            _ => None,
++        }
++    }
++
++    pub(crate) fn stick8(v: i16) -> u8 {
++        ((v as i32 + 32768) >> 8) as u8
++    }
++
++    pub(crate) fn trigger(v: i16, max: u32) -> u32 {
++        v.max(0) as u32 * max / i16::MAX as u32
++    }
++
++    fn finger(&self, i: usize, size: (u32, u32)) -> [u8; 4] {
++        let Some((x, y)) = self.fingers[i] else {
++            return [0x80 | self.contacts[i], 0, 0, 0];
++        };
++        let at = |v: u16, size: u32| (v as u32 * (size - 1) + 32_767) / 65_535;
++        let (x, y) = (at(x, size.0), at(y, size.1));
++        [self.contacts[i], x as u8, (x >> 8) as u8 | (y as u8) << 4, (y >> 4) as u8]
++    }
++
++    /// Input report 0x01 of a DualSense on USB. `host_ticks`: the host's clock
++    /// in thirds of a microsecond, for a client without motion sensors.
++    pub(crate) fn dualsense_report(&mut self, host_ticks: u32) -> [u8; INPUT_SIZE] {
++        use GamepadButton as B;
++        let mut r = [0u8; INPUT_SIZE];
++        r[0] = 0x01;
++        r[1] = Self::stick8(self.axis(GamepadAxis::LeftX));
++        r[2] = Self::stick8(self.axis(GamepadAxis::LeftY));
++        r[3] = Self::stick8(self.axis(GamepadAxis::RightX));
++        r[4] = Self::stick8(self.axis(GamepadAxis::RightY));
++        let l2 = Self::trigger(self.axis(GamepadAxis::TriggerLeft), 255) as u8;
++        let r2 = Self::trigger(self.axis(GamepadAxis::TriggerRight), 255) as u8;
++        r[5] = l2;
++        r[6] = r2;
++        self.seq = self.seq.wrapping_add(1);
++        r[7] = self.seq;
++        let bit = |b: GamepadButton, v: u8| if self.pressed(b) { v } else { 0 };
++        // Buttons are named after an Xbox gamepad: A is at the bottom (cross),
++        // B on the right (circle), X on the left (square), Y at the top.
++        r[8] = self.hat().unwrap_or(8) | bit(B::X, 0x10) | bit(B::A, 0x20) | bit(B::B, 0x40) | bit(B::Y, 0x80);
++        r[9] = bit(B::LeftShoulder, 0x01)
++            | bit(B::RightShoulder, 0x02)
++            | if l2 > 0 { 0x04 } else { 0 }
++            | if r2 > 0 { 0x08 } else { 0 }
++            | bit(B::Back, 0x10)
++            | bit(B::Start, 0x20)
++            | bit(B::LeftStick, 0x40)
++            | bit(B::RightStick, 0x80);
++        r[10] = bit(B::Guide, 0x01) | if self.click { 0x02 } else { 0 } | if self.mute { 0x04 } else { 0 };
++        for (i, v) in self.gyro.iter().chain(&self.accel).enumerate() {
++            r[16 + 2 * i..18 + 2 * i].copy_from_slice(&v.to_le_bytes());
++        }
++        r[28..32].copy_from_slice(&self.clock.now(host_ticks).to_le_bytes());
++        r[33..37].copy_from_slice(&self.finger(0, TOUCHPAD));
++        r[37..41].copy_from_slice(&self.finger(1, TOUCHPAD));
++        // Battery: tenths, then discharging (0), charging (1) or full (2);
++        // unknown reads full.
++        r[53] = match self.battery {
++            Some((100, _)) | None => 0x2a,
++            Some((percent, charging)) => percent / 10 | u8::from(charging) << 4,
++        };
++        r[54] = 0x0c;
++        r
++    }
++}
++
++/// What goes through a virtual DualShock 4 (ViGEmBus).
++#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
++pub(crate) const DUALSHOCK4_FEATURES: u32 =
++    feature::MOTION | feature::TOUCHPAD | feature::LIGHTBAR | feature::BATTERY;
++
++/// Input report of a DualShock 4 on USB, without its number.
++#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
++pub(crate) const DUALSHOCK4_INPUT_SIZE: usize = 63;
++
++impl PadState {
++    /// The part of a DualShock 4's report that ViGEmBus's short report does
++    /// not have: sensors, touchpad, battery, touchpad click. `report` holds
++    /// the sticks, buttons and triggers (its first 9 bytes) already.
++    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
++    pub(crate) fn complete_dualshock4(&mut self, report: &mut [u8; DUALSHOCK4_INPUT_SIZE], host_ticks: u32) {
++        self.seq = self.seq.wrapping_add(1);
++        // PS and touchpad buttons, then a 6-bit counter.
++        report[6] = report[6] & 0x01 | if self.click { 0x02 } else { 0 } | self.seq << 2;
++        // Sixteen thirds of a microsecond.
++        report[9..11].copy_from_slice(&((self.clock.now(host_ticks) / 16) as u16).to_le_bytes());
++        for (i, v) in self.gyro.iter().chain(&self.accel).enumerate() {
++            report[12 + 2 * i..14 + 2 * i].copy_from_slice(&v.to_le_bytes());
++        }
++        // Battery: tenths, and the cable (11: full).
++        report[29] = match self.battery {
++            Some((100, _)) | None => 0x1b,
++            Some((percent, charging)) => percent / 10 | u8::from(charging) << 4,
++        };
++        report[32] = 1;
++        report[33] = self.seq;
++        report[34..38].copy_from_slice(&self.finger(0, DUALSHOCK4_TOUCHPAD));
++        report[38..42].copy_from_slice(&self.finger(1, DUALSHOCK4_TOUCHPAD));
++        // No older contacts.
++        for at in [43, 47, 52, 56] {
++            report[at] = 0x80;
++        }
++    }
++}
++
++/// Rumble in an output report 0x02 of a DualSense, without its number: (large
++/// motor, small motor), 0 to 65535; `None` if it does not say.
++pub(crate) fn rumble_from_output(report: &[u8]) -> Option<(u16, u16)> {
++    // valid_flag0: compatible vibration (0x01) or motors selected (0x02).
++    if report.len() < 4 || report[0] & 0x03 == 0 {
++        return None;
++    }
++    let scale = |v: u8| v as u16 * 257;
++    // motor_right (small, high), then motor_left (large, low).
++    Some((scale(report[3]), scale(report[2])))
++}
++
++/// What games asked of the triggers and lights so far. A game's report only
++/// says what it changes: the client always gets the whole.
++pub(crate) struct Effects {
++    known: [u8; EFFECT_SIZE],
++}
++
++impl Default for Effects {
++    fn default() -> Self {
++        Self { known: [0; EFFECT_SIZE] }
++    }
++}
++
++impl Effects {
++    /// Parts let through: flag byte, flag, bytes. Not the volumes, the
++    /// microphone's route nor the power switches: they are the person's.
++    const PARTS: [(usize, u8, std::ops::Range<usize>); 7] = [
++        (0, 0x04, 10..21), // right trigger
++        (0, 0x08, 21..32), // left trigger
++        (1, 0x01, 8..9),   // microphone light
++        (1, 0x04, 44..47), // light bar
++        (1, 0x10, 43..44), // player lights
++        (38, 0x01, 42..43), // brightness
++        (38, 0x02, 41..42), // light bar set-up
++    ];
++
++    /// Takes an output report 0x02 (without its number); the whole state if
++    /// it changed.
++    pub(crate) fn merge(&mut self, report: &[u8]) -> Option<[u8; EFFECT_SIZE]> {
++        // A driver may leave out the end of the report.
++        let mut full = [0u8; EFFECT_SIZE];
++        let len = report.len().min(EFFECT_SIZE);
++        full[..len].copy_from_slice(&report[..len]);
++        let before = self.known;
++        for (byte, flag, range) in Self::PARTS {
++            if full[byte] & flag != 0 && range.end <= len {
++                self.known[byte] |= flag;
++                self.known[range.clone()].copy_from_slice(&full[range]);
++            }
++        }
++        (self.known != before).then_some(self.known)
++    }
++
++    /// The light bar alone, for a DualShock 4.
++    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
++    pub(crate) fn light(&mut self, color: [u8; 3]) -> Option<[u8; EFFECT_SIZE]> {
++        let mut report = [0u8; EFFECT_SIZE];
++        report[1] = 0x04;
++        report[44..47].copy_from_slice(&color);
++        self.merge(&report)
++    }
++
++    /// The whole state, for a client that comes back to a gamepad games
++    /// already hold; `None`: nothing was asked.
++    pub(crate) fn current(&self) -> Option<[u8; EFFECT_SIZE]> {
++        (self.known != [0; EFFECT_SIZE]).then_some(self.known)
++    }
++}
++
++// Report descriptor of a DualSense on USB (CFI-ZCT1W, 273 bytes), from
++// github.com/nondebug/dualsense.
++pub(crate) const DESCRIPTOR: [u8; 273] = [
++    0x05, 0x01, 0x09, 0x05, 0xa1, 0x01, 0x85, 0x01, 0x09, 0x30, 0x09, 0x31, 0x09, 0x32, 0x09, 0x35,
++    0x09, 0x33, 0x09, 0x34, 0x15, 0x00, 0x26, 0xff, 0x00, 0x75, 0x08, 0x95, 0x06, 0x81, 0x02, 0x06,
++    0x00, 0xff, 0x09, 0x20, 0x95, 0x01, 0x81, 0x02, 0x05, 0x01, 0x09, 0x39, 0x15, 0x00, 0x25, 0x07,
++    0x35, 0x00, 0x46, 0x3b, 0x01, 0x65, 0x14, 0x75, 0x04, 0x95, 0x01, 0x81, 0x42, 0x65, 0x00, 0x05,
++    0x09, 0x19, 0x01, 0x29, 0x0f, 0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x0f, 0x81, 0x02, 0x06,
++    0x00, 0xff, 0x09, 0x21, 0x95, 0x0d, 0x81, 0x02, 0x06, 0x00, 0xff, 0x09, 0x22, 0x15, 0x00, 0x26,
++    0xff, 0x00, 0x75, 0x08, 0x95, 0x34, 0x81, 0x02, 0x85, 0x02, 0x09, 0x23, 0x95, 0x2f, 0x91, 0x02,
++    0x85, 0x05, 0x09, 0x33, 0x95, 0x28, 0xb1, 0x02, 0x85, 0x08, 0x09, 0x34, 0x95, 0x2f, 0xb1, 0x02,
++    0x85, 0x09, 0x09, 0x24, 0x95, 0x13, 0xb1, 0x02, 0x85, 0x0a, 0x09, 0x25, 0x95, 0x1a, 0xb1, 0x02,
++    0x85, 0x20, 0x09, 0x26, 0x95, 0x3f, 0xb1, 0x02, 0x85, 0x21, 0x09, 0x27, 0x95, 0x04, 0xb1, 0x02,
++    0x85, 0x22, 0x09, 0x40, 0x95, 0x3f, 0xb1, 0x02, 0x85, 0x80, 0x09, 0x28, 0x95, 0x3f, 0xb1, 0x02,
++    0x85, 0x81, 0x09, 0x29, 0x95, 0x3f, 0xb1, 0x02, 0x85, 0x82, 0x09, 0x2a, 0x95, 0x09, 0xb1, 0x02,
++    0x85, 0x83, 0x09, 0x2b, 0x95, 0x3f, 0xb1, 0x02, 0x85, 0x84, 0x09, 0x2c, 0x95, 0x3f, 0xb1, 0x02,
++    0x85, 0x85, 0x09, 0x2d, 0x95, 0x02, 0xb1, 0x02, 0x85, 0xa0, 0x09, 0x2e, 0x95, 0x01, 0xb1, 0x02,
++    0x85, 0xe0, 0x09, 0x2f, 0x95, 0x3f, 0xb1, 0x02, 0x85, 0xf0, 0x09, 0x30, 0x95, 0x3f, 0xb1, 0x02,
++    0x85, 0xf1, 0x09, 0x31, 0x95, 0x3f, 0xb1, 0x02, 0x85, 0xf2, 0x09, 0x32, 0x95, 0x0f, 0xb1, 0x02,
++    0x85, 0xf4, 0x09, 0x35, 0x95, 0x3f, 0xb1, 0x02, 0x85, 0xf5, 0x09, 0x36, 0x95, 0x03, 0xb1, 0x02,
++    0xc0,
++];
++
++// Pairing (0x09, 20 bytes) and firmware (0x20, 64 bytes): values of inputtino
++// (github.com/games-on-whales/inputtino, MIT), which serves them to the same
++// Linux driver.
++const PAIRING: [u8; 20] = [
++    0x09, 0x74, 0xe7, 0xd6, 0x3a, 0x53, 0x35, 0x08, 0x25, 0x00, 0x1e, 0x00, 0xee, 0x74, 0xd0, 0xbc,
++    0x00, 0x00, 0x00, 0x00,
++];
++const FIRMWARE: [u8; 64] = [
++    0x20, 0x4a, 0x75, 0x6e, 0x20, 0x31, 0x39, 0x20, 0x32, 0x30, 0x32, 0x33, 0x31, 0x34, 0x3a, 0x34,
++    0x37, 0x3a, 0x33, 0x34, 0x03, 0x00, 0x44, 0x00, 0x08, 0x02, 0x00, 0x01, 0x36, 0x00, 0x00, 0x01,
++    0xc1, 0xc8, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x54, 0x01, 0x00, 0x00,
++    0x14, 0x00, 0x00, 0x00, 0x0b, 0x00, 0x01, 0x00, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
++];
++
++/// Feature reports read when the gamepad is opened (Linux's `hid-playstation`,
++/// SDL, Steam, games); `None`: unknown. `pad` gives each its own address.
++pub(crate) fn feature_report(number: u8, pad: u32) -> Option<Vec<u8>> {
++    match number {
++        0x05 => Some(calibration()),
++        0x09 => {
++            let mut r = PAIRING.to_vec();
++            // Bluetooth address (bytes 1 to 6, low byte first): one per
++            // gamepad, or Linux refuses the second ("Duplicate device").
++            // 02 first: an address given locally.
++            let id = pad.to_le_bytes();
++            r[1..7].copy_from_slice(&[id[0], id[1], id[2], id[3], 0x4b, 0x02]);
++            Some(r)
++        }
++        0x20 => Some(FIRMWARE.to_vec()),
++        _ => None,
++    }
++}
++
++/// Sensor calibration (0x05, 41 bytes) of a perfect gamepad: what `Motion`
++/// carries is then exact for who applies it (Linux, SDL, Steam) and right for
++/// who does not. Gyroscope: 1/16 degree per second; accelerometer: 1/8192 g.
++fn calibration() -> Vec<u8> {
++    const SPEED: i16 = 540;
++    const GYRO: i16 = SPEED * 16;
++    const G: i16 = 8192;
++    let mut r = vec![0x05];
++    for v in [0, 0, 0, GYRO, -GYRO, GYRO, -GYRO, GYRO, -GYRO, SPEED, SPEED, G, -G, G, -G, G, -G] {
++        r.extend(v.to_le_bytes());
++    }
++    r.resize(41, 0);
++    r
++}
++
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn i16_at(r: &[u8], at: usize) -> i16 {
++        i16::from_le_bytes([r[at], r[at + 1]])
++    }
++
++    fn clock_of(r: &[u8]) -> u32 {
++        u32::from_le_bytes(r[28..32].try_into().unwrap())
++    }
++
++    fn motion(timestamp_us: u32, gyro: [i16; 3]) -> GamepadExtra {
++        GamepadExtra::Motion { id: 0, timestamp_us, gyro, accel: [0, 8192, 0] }
++    }
++
++    fn touch(fingers: [Finger; 2], click: bool) -> GamepadExtra {
++        GamepadExtra::Touch { id: 0, fingers, click, mute: false }
++    }
++
++    /// Kernel's and SDL's reading of a contact: active, number, x, y.
++    fn contact(r: &[u8], i: usize) -> (bool, u8, u16, u16) {
++        let p = &r[33 + 4 * i..37 + 4 * i];
++        let x = p[1] as u16 | (p[2] as u16 & 0x0f) << 8;
++        let y = (p[2] >> 4) as u16 | (p[3] as u16) << 4;
++        (p[0] & 0x80 == 0, p[0] & 0x7f, x, y)
++    }
++
++    #[test]
++    fn at_rest() {
++        let r = PadState::default().dualsense_report(0);
++        assert_eq!(&r[..7], &[0x01, 0x80, 0x80, 0x80, 0x80, 0, 0]);
++        assert_eq!(r[8], 0x08, "directional pad");
++        assert_eq!((r[9], r[10]), (0, 0));
++        assert_eq!((r[33], r[37]), (0x80, 0x80), "nobody on the touchpad");
++        assert_eq!(r[53], 0x2a, "battery unknown: full");
++    }
++
++    #[test]
++    fn buttons_and_axes() {
++        use GamepadButton as B;
++        let mut s = PadState::default();
++        for b in [B::A, B::Y, B::DPadUp, B::DPadRight, B::Start, B::Guide, B::RightStick] {
++            s.set(b, true);
++        }
++        s.set_axis(GamepadAxis::LeftX, i16::MIN);
++        s.set_axis(GamepadAxis::LeftY, i16::MAX);
++        s.set_axis(GamepadAxis::TriggerRight, i16::MAX);
++        let r = s.dualsense_report(0);
++        assert_eq!((r[1], r[2]), (0x00, 0xff));
++        assert_eq!(r[6], 0xff);
++        assert_eq!(r[8], 0x01 | 0x20 | 0x80, "up and right, cross, triangle");
++        assert_eq!(r[9], 0x08 | 0x20 | 0x80, "R2, Options, R3");
++        assert_eq!(r[10], 0x01, "PS");
++        assert_eq!(s.dualsense_report(0)[7], r[7].wrapping_add(1), "report number");
++        s.set(B::DPadDown, true);
++        assert_eq!(s.hat(), Some(2), "up and down cancel out");
++    }
++
++    #[test]
++    fn motion_follows_the_clients_clock() {
++        let mut s = PadState::default();
++        assert_eq!(clock_of(&s.dualsense_report(900)), 900, "host's clock without motion");
++        assert!(s.set_extra(&motion(u32::MAX - 999, [16, -32, 48]), 1_000));
++        let r = s.dualsense_report(5_000);
++        assert_eq!([i16_at(&r, 16), i16_at(&r, 18), i16_at(&r, 20)], [16, -32, 48]);
++        assert_eq!([i16_at(&r, 22), i16_at(&r, 24), i16_at(&r, 26)], [0, 8192, 0]);
++        assert_eq!(clock_of(&r), 1_000);
++        // 4 ms later on the client, over the wrap, whatever the network did.
++        assert!(s.set_extra(&motion(3_000, [0; 3]), 90_000));
++        assert_eq!(clock_of(&s.dualsense_report(99_000)), 1_000 + 12_000);
++        // A button in between does not move the clock.
++        s.set(GamepadButton::A, true);
++        assert_eq!(clock_of(&s.dualsense_report(120_000)), 13_000);
++        // An older one is ignored, a pause counts for one report.
++        assert!(!s.set_extra(&motion(1_000, [9; 3]), 0));
++        assert_eq!(i16_at(&s.dualsense_report(0), 16), 0);
++        assert!(s.set_extra(&motion(60_000_000, [1; 3]), 0));
++        assert_eq!(clock_of(&s.dualsense_report(0)), 13_000 + 12_000);
++    }
++
++    #[test]
++    fn touchpad_contacts() {
++        let mut s = PadState::default();
++        assert!(s.set_extra(&touch([Some((0, 65535)), Some((65535, 0))], true), 0));
++        let r = s.dualsense_report(0);
++        assert_eq!(contact(&r, 0), (true, 1, 0, 1079));
++        assert_eq!(contact(&r, 1), (true, 2, 1919, 0));
++        assert_eq!(r[10], 0x02, "click");
++        // The first finger moves, the second leaves then comes back: another contact.
++        s.set_extra(&touch([Some((32768, 32768)), None], false), 0);
++        let r = s.dualsense_report(0);
++        assert_eq!(contact(&r, 0), (true, 1, 960, 540));
++        assert!(!contact(&r, 1).0);
++        assert_eq!(r[10], 0);
++        s.set_extra(&touch([Some((32768, 32768)), Some((1, 1))], false), 0);
++        assert_eq!(contact(&s.dualsense_report(0), 1).1, 3);
++    }
++
++    #[test]
++    fn battery() {
++        let mut s = PadState::default();
++        let mut level = |percent, charging| {
++            s.set_extra(&GamepadExtra::Battery { id: 0, percent, charging }, 0);
++            s.dualsense_report(0)[53]
++        };
++        assert_eq!(level(55, false), 0x05);
++        assert_eq!(level(55, true), 0x15);
++        assert_eq!(level(100, true), 0x2a);
++        assert_eq!(level(BATTERY_UNKNOWN, false), 0x2a);
++    }
++
++    /// SDL's reading of a DualShock 4 on USB (`PS4StatePacket_t`).
++    #[test]
++    fn dualshock4_report() {
++        let mut s = PadState::default();
++        s.set_extra(&motion(1_000, [160, -1, 0]), 0);
++        s.set_extra(&motion(17_000, [160, -1, 0]), 0);
++        s.set_extra(&touch([Some((65535, 65535)), None], true), 0);
++        s.set_extra(&GamepadExtra::Battery { id: 0, percent: 40, charging: true }, 0);
++        let mut r = [0u8; DUALSHOCK4_INPUT_SIZE];
++        r[6] = 0x01;
++        s.complete_dualshock4(&mut r, 0);
++        assert_eq!(r[6], 0x01 | 0x02 | 1 << 2, "PS, click, counter");
++        assert_eq!(u16::from_le_bytes([r[9], r[10]]), 3_000, "16 ms in 16/3 microseconds");
++        assert_eq!([i16_at(&r, 12), i16_at(&r, 14), i16_at(&r, 20)], [160, -1, 8192]);
++        assert_eq!(r[29], 0x14);
++        let (x, y) = (r[35] as u16 | (r[36] as u16 & 0x0f) << 8, (r[36] >> 4) as u16 | (r[37] as u16) << 4);
++        assert_eq!((r[34], x, y), (1, 1919, 941));
++        assert_eq!(r[38] & 0x80, 0x80, "second finger up");
++        // 160 is 10 degrees per second on both gamepads.
++        s.complete_dualshock4(&mut r, 0);
++        assert_eq!(r[6] >> 2, 2);
++    }
++
++    /// What Linux (`hid-playstation`) and SDL compute from the calibration:
++    /// `value * (plus + minus speeds) / (plus - minus)`, less the bias.
++    #[test]
++    fn calibration_is_neutral() {
++        let r = feature_report(0x05, 0).unwrap();
++        assert_eq!(r.len(), 41);
++        assert_eq!([i16_at(&r, 1), i16_at(&r, 3), i16_at(&r, 5)], [0; 3], "bias");
++        let speeds = i16_at(&r, 19) as f32 + i16_at(&r, 21) as f32;
++        for at in [7, 11, 15] {
++            let range = i16_at(&r, at) as f32 - i16_at(&r, at + 2) as f32;
++            assert_eq!(1600.0 * speeds / range, 100.0, "1600 is 100 degrees per second");
++        }
++        for at in [23, 27, 31] {
++            let range = i16_at(&r, at) as f32 - i16_at(&r, at + 2) as f32;
++            assert_eq!(8192.0 * 2.0 / range, 1.0, "8192 is 1 g");
++        }
++    }
++
++    #[test]
++    fn each_pad_has_its_own_address() {
++        let (a, b) = (feature_report(0x09, 1).unwrap(), feature_report(0x09, 2).unwrap());
++        assert_eq!((a.len(), a[0]), (20, 0x09));
++        assert_ne!(&a[1..7], &b[1..7]);
++        assert_eq!(feature_report(0x20, 0).unwrap().len(), 64);
++        assert_eq!(feature_report(0x42, 0), None);
++        assert_eq!(DESCRIPTOR.len(), 273);
++    }
++
++    #[test]
++    fn rumble() {
++        let mut out = [0u8; EFFECT_SIZE];
++        out[0] = 0x02;
++        out[2] = 0x40;
++        out[3] = 0xff;
++        assert_eq!(rumble_from_output(&out), Some((65535, 0x40 * 257)));
++        out[0] = 0x04;
++        assert_eq!(rumble_from_output(&out), None, "triggers only");
++        assert_eq!(rumble_from_output(&[3, 0]), None);
++    }
++
++    #[test]
++    fn effects_add_up() {
++        let mut fx = Effects::default();
++        let mut trigger = [0u8; EFFECT_SIZE];
++        trigger[0] = 0x04 | 0x03;
++        trigger[3] = 200; // rumble has its own packet
++        trigger[4] = 90; // volume
++        trigger[10..13].copy_from_slice(&[0x21, 0xff, 0x03]);
++        let first = fx.merge(&trigger).expect("trigger");
++        assert_eq!((first[0], first[3], first[4]), (0x04, 0, 0));
++        assert_eq!(&first[10..13], &[0x21, 0xff, 0x03]);
++        assert_eq!(fx.merge(&trigger), None, "nothing new");
++
++        let mut light = [0u8; EFFECT_SIZE];
++        light[1] = 0x04 | 0x08 | 0x02;
++        light[9] = 0x10;
++        light[44..47].copy_from_slice(&[1, 2, 3]);
++        let both = fx.merge(&light).expect("light");
++        assert_eq!((both[0], both[1], both[9]), (0x04, 0x04, 0), "neither reset nor power");
++        assert_eq!(&both[44..47], &[1, 2, 3]);
++        assert_eq!(&both[10..13], &[0x21, 0xff, 0x03], "the trigger stays");
++        // Cut before the light bar: refused, not read as black.
++        assert_eq!(fx.merge(&light[..20]), None);
++        assert_eq!(fx.merge(&[]), None);
++        assert_eq!(fx.current(), Some(both), "for a client that comes back");
++        assert_eq!(Effects::default().current(), None);
++        assert_eq!(fx.light([1, 2, 3]), None, "same colour");
++        assert_eq!(fx.light([9, 0, 0]).map(|r| r[44]), Some(9));
++    }
++}
+diff --git a/kynput/src/dualsense_driver.rs b/kynput/src/dualsense_driver.rs
+new file mode 100644
+index 0000000..ea56017
+--- /dev/null
++++ b/kynput/src/dualsense_driver.rs
+@@ -0,0 +1,255 @@
++// Project Kyber: dualsense_driver.rs
++// Copyright © 2022-2026 Kyber SAS
++// SPDX-License-Identifier: LicenseRef-Kyber-Commercial OR AGPL-3.0-or-later
++//
++// This file is both under dual license: AGPLv3 and a Commercial one.
++//
++// ----
++// This program is free software: you can redistribute it and/or modify
++// it under the terms of the GNU Affero General Public License as published by
++// the Free Software Foundation, either version 3 of the License, or
++// (at your option) any later version.
++//
++// This program is distributed in the hope that it will be useful,
++// but WITHOUT ANY WARRANTY; without even the implied warranty of
++// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++// GNU Affero General Public License for more details.
++//
++// You should have received a copy of the GNU Affero General Public License
++// along with this program.  If not, see <http://www.gnu.org/licenses/>.
++
++//! KyberNow (0098): a real DualSense on Windows, through a driver that remains
++//! to be chosen (docs/dualsense.md in KyberNow): Windows has none of its own
++//! that lets a program create a USB or HID gamepad. Everything but the driver
++//! is here, and tried against a fake one: [`driver`] returns `None`, and the
++//! client's PlayStation gamepads stay the DualShock 4 of ViGEmBus.
++//!
++//! Outside `windows/` so that its tests run on every system.
++
++use std::sync::{Arc, Mutex, Weak};
++use std::time::Instant;
++
++use log::warn;
++
++use crate::dualsense::{Effects, PadState, rumble_from_output};
++use crate::types::gamepad_extra::GamepadExtra;
++use crate::{
++    GamepadAxis, GamepadButton, GamepadEvent, InputConsumer, InputPacket, InputTarget, Payload, Result,
++};
++
++/// An output report of a game: number first, as on USB.
++pub(crate) type OnOutput = Box<dyn FnMut(&[u8]) + Send>;
++
++/// What a driver must do. It presents a DualSense on USB
++/// (`crate::dualsense::DESCRIPTOR`), answers its feature reports
++/// (`crate::dualsense::feature_report`), and unplugs it when dropped.
++pub(crate) trait Driver: Sync {
++    fn plug(&self, pad: u32, on_output: OnOutput) -> Result<Box<dyn Plugged>>;
++}
++
++pub(crate) trait Plugged {
++    /// An input report, number first (64 bytes).
++    fn send(&mut self, report: &[u8]) -> Result<()>;
++}
++
++/// The driver installed on this computer.
++pub(crate) fn driver() -> Option<&'static dyn Driver> {
++    None
++}
++
++/// `None`: no driver, or it failed.
++pub(crate) fn plug(id: u32, consumer: &Weak<dyn InputConsumer>) -> Option<Device> {
++    match Device::plug(driver()?, id, consumer.clone()) {
++        Ok(device) => Some(device),
++        Err(err) => {
++            warn!("DualSense {id} not plugged ({err:?}); DualShock 4 instead");
++            None
++        }
++    }
++}
++
++pub(crate) struct Device {
++    id: u32,
++    /// `None` once unplugged.
++    plugged: Option<Box<dyn Plugged>>,
++    state: PadState,
++    effects: Arc<Mutex<Effects>>,
++    consumer: Weak<dyn InputConsumer>,
++    born: Instant,
++}
++
++impl Device {
++    fn plug(driver: &dyn Driver, id: u32, consumer: Weak<dyn InputConsumer>) -> Result<Self> {
++        let effects = Arc::new(Mutex::new(Effects::default()));
++        let (client, asked) = (consumer.clone(), effects.clone());
++        let mut last_rumble = (0, 0);
++        let plugged = driver.plug(
++            id,
++            Box::new(move |data| {
++                let Some((0x02, report)) = data.split_first() else { return };
++                if let Some(rumble) = rumble_from_output(report)
++                    && rumble != last_rumble
++                {
++                    last_rumble = rumble;
++                    send_rumble(&client, id, rumble);
++                }
++                let effect = asked.lock().ok().and_then(|mut e| e.merge(report));
++                if let Some(report) = effect {
++                    send_extra(&client, GamepadExtra::Effect { id, report });
++                }
++            }),
++        )?;
++        let mut device =
++            Self { id, plugged: Some(plugged), state: PadState::default(), effects, consumer, born: Instant::now() };
++        device.send()?;
++        Ok(device)
++    }
++
++    fn ticks(&self) -> u32 {
++        (self.born.elapsed().as_micros() as u64 * 3) as u32
++    }
++
++    fn send(&mut self) -> Result<()> {
++        let report = self.state.dualsense_report(self.ticks());
++        match &mut self.plugged {
++            Some(plugged) => plugged.send(&report),
++            None => Ok(()),
++        }
++    }
++}
++
++pub(crate) fn send_extra(consumer: &Weak<dyn InputConsumer>, extra: GamepadExtra) {
++    let Some(consumer) = consumer.upgrade() else { return };
++    let pkt = InputPacket::new(InputTarget::Client, Payload::GamepadExtra(extra));
++    if let Err(err) = consumer.consume(pkt) {
++        warn!("Gamepad effect not sent: {err:?}");
++    }
++}
++
++fn send_rumble(consumer: &Weak<dyn InputConsumer>, id: u32, (large_motor, small_motor): (u16, u16)) {
++    let Some(consumer) = consumer.upgrade() else { return };
++    let rumble = GamepadEvent::Rumble { id, large_motor, small_motor, duration: -1 };
++    if let Err(err) = consumer.consume(InputPacket::new(InputTarget::Client, Payload::GamepadEvent(rumble))) {
++        warn!("Rumble of gamepad {id} not sent: {err:?}");
++    }
++}
++
++impl Device {
++    pub(crate) fn unplug(&mut self) {
++        self.plugged = None;
++    }
++
++    pub(crate) fn set_button(&mut self, type_: GamepadButton, pressed: bool) -> Result<()> {
++        self.state.set(type_, pressed);
++        self.send()
++    }
++
++    pub(crate) fn set_axis(&mut self, type_: GamepadAxis, value: i16) -> Result<()> {
++        self.state.set_axis(type_, value);
++        self.send()
++    }
++
++    pub(crate) fn extra(&mut self, extra: &GamepadExtra) -> Result<()> {
++        if matches!(extra, GamepadExtra::Caps { .. }) {
++            // A client that comes back to a gamepad games already hold.
++            let effect = self.effects.lock().ok().and_then(|e| e.current());
++            if let Some(report) = effect {
++                send_extra(&self.consumer, GamepadExtra::Effect { id: self.id, report });
++            }
++            return Ok(());
++        }
++        let ticks = self.ticks();
++        if self.state.set_extra(extra, ticks) { self.send() } else { Ok(()) }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    /// Keeps the reports it is given and plays the game's.
++    #[derive(Default)]
++    struct FakeDriver {
++        reports: Arc<Mutex<Vec<Vec<u8>>>>,
++        game: Mutex<Option<OnOutput>>,
++        refuses: bool,
++    }
++
++    struct FakePad(Arc<Mutex<Vec<Vec<u8>>>>);
++
++    impl Driver for FakeDriver {
++        fn plug(&self, _pad: u32, on_output: OnOutput) -> Result<Box<dyn Plugged>> {
++            if self.refuses {
++                return Err(crate::Error::Rejected);
++            }
++            *self.game.lock().unwrap() = Some(on_output);
++            Ok(Box::new(FakePad(self.reports.clone())))
++        }
++    }
++
++    impl Plugged for FakePad {
++        fn send(&mut self, report: &[u8]) -> Result<()> {
++            self.0.lock().unwrap().push(report.to_vec());
++            Ok(())
++        }
++    }
++
++    impl Drop for FakePad {
++        fn drop(&mut self) {
++            self.0.lock().unwrap().push(vec![]);
++        }
++    }
++
++    #[derive(Default)]
++    struct Client(Mutex<Vec<InputPacket>>);
++
++    impl InputConsumer for Client {
++        fn consume(&self, pkt: InputPacket) -> Result<()> {
++            self.0.lock().unwrap().push(pkt);
++            Ok(())
++        }
++    }
++
++    #[test]
++    fn a_whole_dualsense() {
++        let client = Arc::new(Client::default());
++        let consumer: Arc<dyn InputConsumer> = client.clone();
++        let fake = FakeDriver::default();
++        let mut pad = Device::plug(&fake, 3, Arc::downgrade(&consumer)).unwrap();
++        let last = |at: usize| fake.reports.lock().unwrap().last().unwrap()[at];
++        assert_eq!(fake.reports.lock().unwrap().len(), 1, "at rest, right away");
++
++        pad.set_button(GamepadButton::A, true).unwrap();
++        assert_eq!(last(8), 0x28);
++        pad.set_axis(GamepadAxis::TriggerRight, i16::MAX).unwrap();
++        assert_eq!(last(6), 0xff);
++        pad.extra(&GamepadExtra::Touch { id: 3, fingers: [Some((0, 0)), None], click: true, mute: false }).unwrap();
++        assert_eq!((last(10), last(33)), (0x02, 1));
++
++        // A game asks for a trigger, a colour and a rumble.
++        let mut report = [0u8; 48];
++        report[..5].copy_from_slice(&[0x02, 0x04 | 0x03, 0x04, 0x00, 0xff]);
++        report[11] = 0x21;
++        report[45] = 200;
++        fake.game.lock().unwrap().as_mut().unwrap()(&report);
++        let got = std::mem::take(&mut *client.0.lock().unwrap());
++        assert_eq!(got.len(), 2);
++        assert!(matches!(got[0].payload, Payload::GamepadEvent(GamepadEvent::Rumble { id: 3, large_motor: 65535, .. })));
++        assert!(matches!(got[1].payload, Payload::GamepadExtra(GamepadExtra::Effect { id: 3, report }) if report[10] == 0x21 && report[44] == 200));
++        // The client comes back: told again.
++        pad.extra(&GamepadExtra::Caps { id: 3, features: 0 }).unwrap();
++        assert_eq!(client.0.lock().unwrap().len(), 1);
++
++        pad.unplug();
++        assert!(fake.reports.lock().unwrap().last().unwrap().is_empty(), "gone with its handle");
++        pad.set_button(GamepadButton::A, false).unwrap();
++    }
++
++    #[test]
++    fn a_driver_that_refuses() {
++        let fake = FakeDriver { refuses: true, ..Default::default() };
++        let nobody: Weak<Client> = Weak::new();
++        assert!(Device::plug(&fake, 0, nobody.clone()).is_err());
++        assert!(driver().is_none() && plug(0, &(nobody as Weak<dyn InputConsumer>)).is_none(), "none chosen yet");
++    }
++}
+diff --git a/kynput/src/lib.rs b/kynput/src/lib.rs
+index 3894fd7..558a88e 100644
+--- a/kynput/src/lib.rs
++++ b/kynput/src/lib.rs
+@@ -84,6 +84,9 @@ mod consumer;
+ #[cfg(not(target_arch = "wasm32"))]
+ mod dummy;
+ 
++mod dualsense;
++#[cfg(any(target_os = "windows", test))]
++mod dualsense_driver;
+ mod error;
+ mod events;
+ mod filters;
+diff --git a/kynput/src/windows/host_gamepad/ds4.rs b/kynput/src/windows/host_gamepad/ds4.rs
+index 7425dfe..1a8ff62 100644
+--- a/kynput/src/windows/host_gamepad/ds4.rs
++++ b/kynput/src/windows/host_gamepad/ds4.rs
+@@ -18,25 +18,108 @@
+ // You should have received a copy of the GNU Affero General Public License
+ // along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ 
++use std::os::windows::io::AsRawHandle;
+ use std::rc::Rc;
+ use std::sync::Weak;
++use std::time::{Duration, Instant};
+ 
+ use log::warn;
+ use vigem_client::{DS4Buttons, DS4SpecialButtons};
++use windows_sys::Win32::Foundation::HANDLE;
++use windows_sys::Win32::System::IO::{DeviceIoControl, GetOverlappedResult, OVERLAPPED};
++use windows_sys::Win32::System::Threading::CreateEventW;
+ 
+ use crate::Result;
++use crate::dualsense::{DUALSHOCK4_FEATURES, DUALSHOCK4_INPUT_SIZE, Effects, PadState};
++use crate::types::gamepad_extra::{GamepadExtra, PadModel};
+ use crate::{
+     GamepadAxis, GamepadButton, GamepadEvent, InputConsumer, InputPacket, InputTarget, Payload,
+ };
+ 
+ use super::DeviceInterface;
+ 
++/// KyberNow (0098): ViGEmBus's complete report (sensors, touchpad, battery),
++/// which vigem-client does not offer (`update_ex` is a comment there). The
++/// driver takes it since 1.17; an older one refuses it and the short report is
++/// used as before.
++#[repr(C, packed)]
++struct SubmitReportEx {
++    size: u32,
++    serial: u32,
++    report: [u8; DUALSHOCK4_INPUT_SIZE],
++}
++
++struct Extended {
++    bus: HANDLE,
++    event: HANDLE,
++    serial: u32,
++}
++
++impl Extended {
++    const IOCTL_DS4_SUBMIT_REPORT: u32 = 0x2AA80C;
++
++    /// `None`: only the short report.
++    fn new(target: &vigem_client::DualShock4Wired<Rc<vigem_client::Client>>) -> Option<Self> {
++        let serial = serial_of(&format!("{target:?}"))?;
++        let event = unsafe { CreateEventW(std::ptr::null(), 0, 0, std::ptr::null()) };
++        (event != 0).then(|| Self { bus: target.client().as_raw_handle() as HANDLE, event, serial })
++    }
++
++    fn submit(&self, report: &[u8; DUALSHOCK4_INPUT_SIZE]) -> std::io::Result<()> {
++        let request = SubmitReportEx {
++            size: std::mem::size_of::<SubmitReportEx>() as u32,
++            serial: self.serial,
++            report: *report,
++        };
++        let mut overlapped: OVERLAPPED = unsafe { std::mem::zeroed() };
++        overlapped.hEvent = self.event;
++        let mut transferred = 0;
++        let done = unsafe {
++            DeviceIoControl(
++                self.bus,
++                Self::IOCTL_DS4_SUBMIT_REPORT,
++                &request as *const _ as *const _,
++                request.size,
++                std::ptr::null_mut(),
++                0,
++                &mut transferred,
++                &mut overlapped,
++            );
++            GetOverlappedResult(self.bus, &overlapped, &mut transferred, 1)
++        };
++        if done == 0 { Err(std::io::Error::last_os_error()) } else { Ok(()) }
++    }
++}
++
++impl Drop for Extended {
++    fn drop(&mut self) {
++        unsafe { windows_sys::Win32::Foundation::CloseHandle(self.event) };
++    }
++}
++
++/// The bus's number for a target. vigem-client (pinned in external/) keeps it
++/// private and only prints it: `DualShock4Wired { serial_no: 3, … }`.
++fn serial_of(printed: &str) -> Option<u32> {
++    let rest = printed.split_once("serial_no: ")?.1;
++    let digits = rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len());
++    rest[..digits].parse().ok().filter(|n| *n != 0)
++}
++
+ pub(super) struct Device {
++    /// Before `target`: it uses the target's bus.
++    extended: Option<Extended>,
+     target: vigem_client::DualShock4Wired<Rc<vigem_client::Client>>,
+     dpad: u16,
+     report: vigem_client::DS4Report,
++    state: PadState,
++    born: Instant,
++    /// The client said what its gamepad has: complete reports.
++    complete: bool,
+ }
+ 
++/// A button is not lost for lack of a pending read: see [`Device::submit`].
++const SUBMIT_TRIES: u32 = 4;
++
+ impl Device {
+     pub(super) fn new(
+         id: u32,
+@@ -54,24 +137,99 @@ impl Device {
+             id,
+             consumer,
+             rumble_initialized: false,
++            effects: Effects::default(),
+         });
+ 
+         target.request_notification()?.spawn_thread(move |_, data| {
++            let c = data.lightbar_color;
++            rumble_handler.on_light([c.red, c.green, c.blue]);
+             let ret = rumble_handler.on_notification(data.large_motor, data.small_motor);
+             if let Err(err) = ret {
+                 warn!("Gamepad {}: Fail to process notification: {:?}", id, err);
+             }
+         });
+ 
++        let extended = Extended::new(&target);
++        if extended.is_none() {
++            warn!("Gamepad {id}: no complete reports (sensors, touchpad)");
++        }
++
+         Ok(Self {
++            extended,
+             target,
+             report: Default::default(),
+             dpad: 0,
++            state: PadState::default(),
++            born: Instant::now(),
++            complete: false,
+         })
+     }
++
++    /// KyberNow: the bus refuses a report when no read of the virtual gamepad
++    /// is pending, and forgets it. The next one carries the whole state, but a
++    /// release has no next one: it is tried again, for 3 ms at most. Sensors
++    /// are not: their next one comes.
++    fn submit(&mut self, tries: u32) -> Result<()> {
++        let mut tried = 1;
++        loop {
++            let err = match self.submit_once() {
++                Ok(()) => return Ok(()),
++                Err(err) => err,
++            };
++            if tried >= tries {
++                return Err(err);
++            }
++            tried += 1;
++            std::thread::sleep(Duration::from_millis(1));
++        }
++    }
++
++    fn submit_once(&mut self) -> Result<()> {
++        if self.complete
++            && let Some(extended) = &self.extended
++        {
++            let r = &self.report;
++            let mut full = [0u8; DUALSHOCK4_INPUT_SIZE];
++            full[..4].copy_from_slice(&[r.thumb_lx, r.thumb_ly, r.thumb_rx, r.thumb_ry]);
++            full[4..6].copy_from_slice(&r.buttons.to_le_bytes());
++            full[6..9].copy_from_slice(&[r.special, r.trigger_l, r.trigger_r]);
++            let ticks = (self.born.elapsed().as_micros() as u64 * 3) as u32;
++            self.state.complete_dualshock4(&mut full, ticks);
++            const ERROR_INVALID_PARAMETER: i32 = 87;
++            match extended.submit(&full) {
++                Err(err) if err.raw_os_error() == Some(ERROR_INVALID_PARAMETER) => {
++                    warn!("ViGEmBus too old for complete reports");
++                    self.extended = None;
++                }
++                done => return Ok(done?),
++            }
++        }
++        Ok(self.target.update(&self.report)?)
++    }
+ }
+ 
+ impl DeviceInterface for Device {
++    fn seen(&self) -> (PadModel, u32) {
++        (PadModel::DualShock4, if self.extended.is_some() { DUALSHOCK4_FEATURES } else { 0 })
++    }
++
++    fn extra(&mut self, extra: &GamepadExtra) -> Result<()> {
++        if matches!(extra, GamepadExtra::Caps { .. }) {
++            self.complete = true;
++            return Ok(());
++        }
++        let ticks = (self.born.elapsed().as_micros() as u64 * 3) as u32;
++        if !self.state.set_extra(extra, ticks) {
++            return Ok(());
++        }
++        // Fingers and clicks are like buttons; a refused motion has a next one.
++        if matches!(extra, GamepadExtra::Touch { .. }) {
++            return self.submit(SUBMIT_TRIES);
++        }
++        let _ = self.submit(1);
++        Ok(())
++    }
++
+     fn unplug(&mut self) -> Result<()> {
+         self.target.unplug()?;
+ 
+@@ -159,9 +317,7 @@ impl DeviceInterface for Device {
+             }
+         }
+ 
+-        self.target.update(&self.report)?;
+-
+-        Ok(())
++        self.submit(SUBMIT_TRIES)
+     }
+ 
+     fn inject_axis(&mut self, type_: &GamepadAxis, value: &i16) -> Result<()> {
+@@ -205,9 +361,7 @@ impl DeviceInterface for Device {
+             }
+         }
+ 
+-        self.target.update(&self.report)?;
+-
+-        Ok(())
++        self.submit(SUBMIT_TRIES)
+     }
+ }
+ 
+@@ -215,9 +369,16 @@ struct DeviceRumbleHandler {
+     id: u32,
+     rumble_initialized: bool,
+     consumer: Weak<dyn InputConsumer>,
++    effects: Effects,
+ }
+ 
+ impl DeviceRumbleHandler {
++    /// KyberNow: the light bar a game asks for, as a DualSense's.
++    fn on_light(&mut self, color: [u8; 3]) {
++        let Some(report) = self.effects.light(color) else { return };
++        crate::dualsense_driver::send_extra(&self.consumer, GamepadExtra::Effect { id: self.id, report });
++    }
++
+     fn on_notification(&mut self, large_motor: u8, small_motor: u8) -> Result<()> {
+         if !self.rumble_initialized {
+             if large_motor != 0 || small_motor != 0 {
+@@ -247,3 +408,17 @@ impl DeviceRumbleHandler {
+         }
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn complete_report_request() {
++        // sizeof(DS4_SUBMIT_REPORT_EX), packed.
++        assert_eq!(std::mem::size_of::<SubmitReportEx>(), 71);
++        assert_eq!(serial_of("DualShock4Wired { serial_no: 12, vendor_id: 1356, product_id: 1476 }"), Some(12));
++        assert_eq!(serial_of("DualShock4Wired { serial_no: 0, vendor_id: 1356 }"), None, "not plugged");
++        assert_eq!(serial_of("DualShock4Wired"), None);
++    }
++}
+diff --git a/kynput/src/windows/host_gamepad/mod.rs b/kynput/src/windows/host_gamepad/mod.rs
+index 98f3ee9..2e3663e 100644
+--- a/kynput/src/windows/host_gamepad/mod.rs
++++ b/kynput/src/windows/host_gamepad/mod.rs
+@@ -27,7 +27,10 @@ use std::sync::{Arc, Weak};
+ 
+ use log::{error, info, warn};
+ 
++use crate::dualsense::{DUALSENSE_FEATURES, DUALSHOCK4_FEATURES};
++use crate::dualsense_driver::{self, send_extra};
+ use crate::pipeline::{InputConsumerHandle, InputHandler};
++use crate::types::gamepad_extra::{GamepadExtra, PadModel};
+ use crate::utils::threaded_consumer::{ThreadedConsumer, ThreadedConsumerBackend};
+ use crate::{Error, Result};
+ use crate::{
+@@ -35,12 +38,57 @@ use crate::{
+     InputType, Payload,
+ };
+ 
++/// KyberNow (0098): what this Station offers: a DualSense with a driver for it
++/// (`dualsense_driver.rs`), a DualShock 4 with ViGEmBus.
++pub(crate) fn announcement() -> Option<GamepadExtra> {
++    let (model, features) = if dualsense_driver::driver().is_some() {
++        (PadModel::DualSense, DUALSENSE_FEATURES)
++    } else {
++        vigem_client::Client::connect().ok()?;
++        (PadModel::DualShock4, DUALSHOCK4_FEATURES)
++    };
++    Some(GamepadExtra::Host { model, features })
++}
++
+ trait DeviceInterface {
+     fn unplug(&mut self) -> Result<()>;
+ 
+     fn inject_button(&mut self, type_: &GamepadButton, pressed: &bool) -> Result<()>;
+ 
+     fn inject_axis(&mut self, type_: &GamepadAxis, value: &i16) -> Result<()>;
++
++    /// KyberNow: what games see, and what of it comes from the client.
++    fn seen(&self) -> (PadModel, u32) {
++        (PadModel::Xbox, 0)
++    }
++
++    /// KyberNow: the client's gamepad beyond its buttons.
++    fn extra(&mut self, _extra: &GamepadExtra) -> Result<()> {
++        Ok(())
++    }
++}
++
++impl DeviceInterface for dualsense_driver::Device {
++    fn unplug(&mut self) -> Result<()> {
++        dualsense_driver::Device::unplug(self);
++        Ok(())
++    }
++
++    fn inject_button(&mut self, type_: &GamepadButton, pressed: &bool) -> Result<()> {
++        self.set_button(*type_, *pressed)
++    }
++
++    fn inject_axis(&mut self, type_: &GamepadAxis, value: &i16) -> Result<()> {
++        self.set_axis(*type_, *value)
++    }
++
++    fn seen(&self) -> (PadModel, u32) {
++        (PadModel::DualSense, DUALSENSE_FEATURES)
++    }
++
++    fn extra(&mut self, extra: &GamepadExtra) -> Result<()> {
++        dualsense_driver::Device::extra(self, extra)
++    }
+ }
+ 
+ struct Backend {
+@@ -107,7 +155,14 @@ impl Backend {
+             return Err(Error::Rejected);
+         }
+ 
+-        let device: Box<dyn DeviceInterface> = if self.is_ps4_controller(vendor_id, product_id) {
++        let sony = self.is_ps4_controller(vendor_id, product_id);
++        // KyberNow: a real DualSense when a driver creates one; if it fails,
++        // the DualShock 4 as before.
++        let dualsense = sony.then(|| dualsense_driver::plug(id, &self.consumer)).flatten();
++        let device: Box<dyn DeviceInterface> = if let Some(device) = dualsense {
++            info!("Plug DualSense gamepad {id}");
++            Box::new(device)
++        } else if sony {
+             info!("Plug DS4 gamepad {}", id);
+ 
+             Box::new(ds4::Device::new(
+@@ -188,6 +243,18 @@ impl Backend {
+     }
+ }
+ 
++impl Backend {
++    fn handle_extra(&mut self, extra: &GamepadExtra) -> Result<()> {
++        let Some(id) = extra.id() else { return Ok(()) };
++        let Some(device) = self.devices.get_mut(&id) else { return Ok(()) };
++        if matches!(extra, GamepadExtra::Caps { .. }) {
++            let (model, features) = device.seen();
++            send_extra(&self.consumer, GamepadExtra::Model { id, model, features });
++        }
++        device.extra(extra)
++    }
++}
++
+ impl ThreadedConsumerBackend for Backend {
+     fn on_packet(&mut self, pkt: InputPacket) -> Result<()> {
+         match pkt.payload {
+@@ -209,6 +276,13 @@ impl ThreadedConsumerBackend for Backend {
+ 
+                 Ok(())
+             }
++            Payload::GamepadExtra(ref extra) => {
++                if let Err(err) = self.handle_extra(extra) {
++                    error!("Processing of Gamepad packet failed: {:?}", err);
++                }
++
++                Ok(())
++            }
+             _ => {
+                 error!("Unexpected packet type {:?}", pkt.get_type());
+                 Err(Error::InvalidType)
+@@ -251,7 +325,7 @@ impl InputHandler for HostGamepadHandler {
+     fn to_consumer(self: Arc<Self>) -> Option<InputConsumerHandle> {
+         Some(InputConsumerHandle {
+             consumer: self,
+-            handled_types: vec![InputType::GamepadControl, InputType::GamepadEvent],
++            handled_types: vec![InputType::GamepadControl, InputType::GamepadEvent, InputType::GamepadExtra],
+         })
+     }
+ }
+diff --git a/kynputservice/src/pipeline_state.rs b/kynputservice/src/pipeline_state.rs
+index 56b49c5..850dfcd 100644
+--- a/kynputservice/src/pipeline_state.rs
++++ b/kynputservice/src/pipeline_state.rs
+@@ -68,6 +68,23 @@ pub struct State {
+     /// KyberNow: this computer injects pens: clients are told so when they
+     /// connect (`PenAvailable`); otherwise they send a pen as a mouse.
+     pen_available: bool,
++    /// KyberNow: what this computer does of a DualSense beyond its buttons,
++    /// told to each client that connects (`GamepadExtra::Host`).
++    gamepad_extra: Option<kynput_rs::Packet>,
++    /// KyberNow: the client's gamepads beyond their buttons.
++    extras: HashMap<kynput_rs::GamepadId, Extra>,
++}
++
++/// KyberNow: a client's gamepad that has more than buttons.
++#[derive(Default)]
++struct Extra {
++    /// Its `Caps` packet, given again after its Plug (`set_rights`).
++    caps: Option<kynput_rs::Packet>,
++    /// Its last motion, `None` when it does not turn: a gamepad whose client
++    /// is gone must not go on turning in the game.
++    turning: Option<(u32, [i16; 3])>,
++    /// A finger, the click or the mute button is down.
++    touching: bool,
+ }
+ 
+ /// KyberNow: which way a positive `MouseWheel::dx` scrolls on this computer.
+@@ -92,6 +109,9 @@ impl State {
+             displays: None,
+             pen: None,
+             pen_available: kynput_rs::host_pen_available(),
++            // The tests' machine may or may not have a virtual DualSense.
++            gamepad_extra: if cfg!(test) { None } else { kynput_rs::host_gamepad_extra() },
++            extras: HashMap::new(),
+         }
+     }
+ 
+@@ -139,7 +159,9 @@ impl State {
+             | InputType::MouseButton
+             | InputType::MouseWheel
+             | InputType::Pen => self.rights.keyboard_mouse,
+-            InputType::GamepadControl | InputType::GamepadEvent => self.rights.gamepads,
++            InputType::GamepadControl | InputType::GamepadEvent | InputType::GamepadExtra => {
++                self.rights.gamepads
++            }
+             InputType::Clipboard => self.rights.clipboard,
+             InputType::Cursor | InputType::ControlEvent => true,
+         }
+@@ -166,11 +188,62 @@ impl State {
+             }
+             Some(kynput_rs::GamepadControl::Unplug { id }) => {
+                 self.plugs.remove(&id);
++                self.extras.remove(&id);
+             }
+             None => {}
+         }
+     }
+ 
++    /// KyberNow: follows a client's gamepad beyond its buttons; `false`: the
++    /// packet goes no further. What each gamepad has is remembered whatever
++    /// the rights, like its Plug, and only for a gamepad the client plugged.
++    fn on_gamepad_extra(&mut self, pkt: &kynput_rs::Packet) -> bool {
++        use kynput_rs::GamepadExtra;
++
++        let Some(extra) = GamepadExtra::from_packet(pkt) else {
++            return false;
++        };
++        let Some(id) = extra.id() else {
++            return true;
++        };
++        if !extra.is_from_client() {
++            // Triggers and lights, on their way to the client.
++            return true;
++        }
++        if !self.plugs.contains_key(&id) {
++            return false;
++        }
++        let known = self.extras.entry(id).or_default();
++        match extra {
++            GamepadExtra::Caps { .. } => known.caps = Some(pkt.clone()),
++            GamepadExtra::Motion { timestamp_us, gyro, accel, .. } => {
++                known.turning = (gyro != [0; 3]).then_some((timestamp_us, accel));
++            }
++            GamepadExtra::Touch { fingers, click, mute, .. } => {
++                known.touching = fingers.iter().any(Option::is_some) || click || mute;
++            }
++            _ => {}
++        }
++        true
++    }
++
++    /// KyberNow: fingers lifted and rotation stopped, for these gamepads.
++    fn rest_extras(&mut self, ids: &[kynput_rs::GamepadId]) -> Vec<kynput_rs::Packet> {
++        use kynput_rs::GamepadExtra;
++
++        let mut rest = vec![];
++        for id in ids {
++            let Some(known) = self.extras.get_mut(id) else { continue };
++            if mem::take(&mut known.touching) {
++                rest.push(GamepadExtra::Touch { id: *id, fingers: [None; 2], click: false, mute: false });
++            }
++            if let Some((timestamp_us, accel)) = known.turning.take() {
++                rest.push(GamepadExtra::Motion { id: *id, timestamp_us, gyro: [0; 3], accel });
++            }
++        }
++        rest.iter().filter_map(|e| e.to_packet(kynput_rs::InputTarget::Host)).collect()
++    }
++
+     /// KyberNow: `true` once for a packet injected by `set_rights`.
+     fn take_injected(&mut self, pkt: &kynput_rs::Packet) -> bool {
+         self.injected.retain(|(_, at)| at.elapsed() < INJECTED_FOR);
+@@ -198,6 +271,7 @@ impl State {
+         if old.gamepads && !rights.gamepads {
+             let ids: Vec<_> = self.gamepads.drain().collect();
+             packets.append(&mut Self::release_gamepads(&ids));
++            packets.append(&mut self.rest_extras(&ids));
+             for id in ids {
+                 let unplug = kynput_rs::GamepadControl::Unplug { id };
+                 packets.extend(unplug.to_packet(kynput_rs::InputTarget::Host));
+@@ -205,11 +279,16 @@ impl State {
+         }
+ 
+         if !old.gamepads && rights.gamepads {
++            // Each Plug, then what the gamepad has.
+             packets.extend(
+                 self.plugs
+                     .iter()
+                     .filter(|(id, _)| !self.gamepads.contains(*id))
+-                    .map(|(_, plug)| plug.clone()),
++                    .flat_map(|(id, plug)| {
++                        let caps = self.extras.get(id).and_then(|e| e.caps.clone());
++                        [Some(plug.clone()), caps]
++                    })
++                    .flatten(),
+             );
+         }
+ 
+@@ -298,6 +377,11 @@ impl State {
+             if pkt.get_type() == kynput_rs::InputType::GamepadControl {
+                 self.remember_plug(pkt);
+             }
++            if pkt.get_type() == kynput_rs::InputType::GamepadExtra && !self.on_gamepad_extra(pkt) {
++                return kynput_rs::RouterHookPacketResult {
++                    process_event: false,
++                };
++            }
+             if !self.allows(pkt.get_type()) || !self.on_its_display(pkt) {
+                 return kynput_rs::RouterHookPacketResult {
+                     process_event: false,
+@@ -390,9 +474,10 @@ impl State {
+             kynput_rs::ControlEvent::PenAvailable.to_packet(kynput_rs::InputTarget::Client)
+         });
+         let wheel = HORIZONTAL_WHEEL.to_packet(kynput_rs::InputTarget::Client);
++        let extra = self.gamepad_extra.clone();
+ 
+         info!("Send {} cursors", self.cursors.len());
+-        Some(self.cursors.values().cloned().chain(pen).chain([wheel]).collect())
++        Some(self.cursors.values().cloned().chain(pen).chain([wheel]).chain(extra).collect())
+     }
+ 
+     fn on_flush_keys(&mut self) -> Option<Vec<kynput_rs::Packet>> {
+@@ -401,6 +486,7 @@ impl State {
+         let ids: Vec<_> = self.gamepads.iter().copied().collect();
+         let mut generated_events = self.release_keys_and_buttons();
+         generated_events.append(&mut Self::release_gamepads(&ids));
++        generated_events.append(&mut self.rest_extras(&ids));
+ 
+         if generated_events.is_empty() {
+             None
+@@ -777,6 +863,72 @@ mod tests {
+         direction.to_packet(InputTarget::Client)
+     }
+ 
++    // KyberNow: a DualSense beyond its buttons.
++
++    fn extra(extra: kynput_rs::GamepadExtra) -> Packet {
++        extra.to_packet(InputTarget::Host).unwrap()
++    }
++
++    fn motion(gyro: [i16; 3]) -> Packet {
++        extra(kynput_rs::GamepadExtra::Motion { id: 4, timestamp_us: 77, gyro, accel: [1, 2, 3] })
++    }
++
++    fn touching(on: bool) -> Packet {
++        let finger = on.then_some((5, 6));
++        extra(kynput_rs::GamepadExtra::Touch { id: 4, fingers: [finger, None], click: false, mute: false })
++    }
++
++    #[test]
++    fn a_host_with_a_dualsense_tells_each_client() {
++        let host = kynput_rs::GamepadExtra::Host {
++            model: kynput_rs::gamepad_extra::PadModel::DualSense,
++            features: 0x7f,
++        }
++        .to_packet(InputTarget::Client);
++        let state = ServerPipelineState::with_pen(InputRights::ALL, false);
++        state.state.lock().unwrap().gamepad_extra = host.clone();
++        let ret = state.on_control_event(&ControlEvent::ClientConnected);
++        assert_eq!(ret.generated_events, Some(vec![wheel_direction(), host.unwrap()]));
++    }
++
++    #[test]
++    fn a_lost_client_stops_turning_and_touching() {
++        let state = ServerPipelineState::with_pen(InputRights::ALL, false);
++        assert!(!state.on_packet(&motion([1, 0, 0])).process_event, "never plugged");
++        state.on_packet(&plug(4));
++        assert!(state.on_packet(&motion([1, 0, 0])).process_event);
++        assert!(state.on_packet(&touching(true)).process_event);
++        let ret = state.on_control_event(&ControlEvent::ClientDisconnected);
++        let events = ret.generated_events.unwrap();
++        assert_eq!(events[events.len() - 2..], [touching(false), motion([0; 3])]);
++        // At rest: only the buttons and axes.
++        let ret = state.on_control_event(&ControlEvent::FlushKeys);
++        assert_eq!(ret.generated_events, Some(gamepad_rest(4)));
++    }
++
++    #[test]
++    fn what_a_gamepad_has_follows_its_plug() {
++        let caps = extra(kynput_rs::GamepadExtra::Caps { id: 4, features: 3 });
++        let state = ServerPipelineState::with_pen(KEYBOARD, false);
++        state.on_packet(&plug(4));
++        assert!(!state.on_packet(&caps).process_event, "no right to the gamepads");
++        assert_eq!(state.set_rights(InputRights::ALL), vec![plug(4), caps.clone()]);
++        assert!(state.on_packet(&plug(4)).process_event);
++        assert!(state.on_packet(&caps).process_event);
++        // Its triggers and lights reach the client with the right only.
++        let effect = kynput_rs::GamepadExtra::Effect { id: 4, report: [0; 47] }
++            .to_packet(InputTarget::Client)
++            .unwrap();
++        assert!(state.on_packet(&effect).process_event);
++        for injected in state.set_rights(KEYBOARD) {
++            state.on_packet(&injected);
++        }
++        assert!(!state.on_packet(&effect).process_event);
++        // Unplugged: forgotten.
++        state.on_packet(&unplug(4));
++        assert_eq!(state.set_rights(InputRights::ALL), vec![]);
++    }
++
+     // KyberNow: pens.
+ 
+     fn pen(flags: u8) -> Packet {
