@@ -220,13 +220,16 @@ struct TouchBoard: View {
             SessionCut()
             KNSurface(shown: true, space: Self.space, radius: 10, chamfer: SessionDialog.chamfer) {
                 SessionDialog(title: t("connectionLost.theConnectionDropped"), text: t("connectionLost.yourComputerKeepsRunningThe"), status: t("connectionLost.reconnecting"), actions: [
-                    NoticeAction("leave", session.isWatching ? Share.watchWord(.stop) : session.isGuest ? t("leave.leave") : t("common.disconnect")) { session.end() },
-                    NoticeAction("again", t("connectionLost.tryAgain"), primary: true) { session.connectAgain() },
+                    NoticeAction("leave", session.isWatching ? Share.watchWord(.stop) : session.isGuest ? t("leave.leave") : t("common.disconnect")) { gate.run { session.end() } },
+                    NoticeAction("again", t("connectionLost.tryAgain"), primary: true) { gate.run { session.connectAgain() } },
                 ].filter { $0.id != "again" || !session.isVisitor })
             }
             .environment(\.knDeckLayer, 2)
             .padding(12)
         }
+        // Elle tombe pendant qu'on joue : ses boutons attendent une demi-seconde, à chaque coupure.
+        .onAppear { gate.show(["dropped"]) }
+        .onDisappear { gate.show([]) }
         .frame(width: size.width, height: size.height)
     }
 
