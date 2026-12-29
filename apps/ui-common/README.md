@@ -52,20 +52,31 @@ Tout se dessine au processeur : la moindre image de trop se voit sur un Raspberr
 - **Ce qui bouge d'un bloc a sa couche** (`couches`) : une page qui descend, une tuile qui grandit, une surface qui s'ouvre, une zone qui défile se dessinent une fois, puis se posent à leur place du moment. Pendant un mouvement, une pose est arrondie au pixel et un grand flou se calcule en petit. **Une fois arrêté, tout se redessine à la lettre**, par morceaux d'un huitième d'écran, un par image : un geste qui arrive entre-temps n'attend pas. Un essai compare au pixel l'écran obtenu par petits pas et le même dessiné d'un coup, pour chaque chose gardée.
 - **Rien ne se calcule deux fois** : les règles d'un élément, son style, les places tant qu'aucune ne change, la scène tant que rien ne bouge, les halos, les ombres, les dégradés et les images à leur taille, où qu'ils se posent.
 - **Un appareil qui ne suit pas** (plus de 45 ms par image, mise en page comprise, quatre fois de suite) finit ce geste sans mouvement : l'écran d'arrivée vient tout de suite. Le geste suivant réessaie, avec deux images lentes au plus si celui d'avant n'a pas suivi.
-- **La mémoire des images est bornée** (`galerie`) : une part de celle de la machine (38 Mo sur un Raspberry Pi 3, 128 au plus), à régler par `cristal::set_memory`. Une image se garde à la taille où elle se montre. Au-delà, les moins récentes se réduisent encore ; si l'une d'elles revient à l'écran, elle est dans `cristal::wanted_pictures()` : l'app la relit sur un autre fil et la redonne par `set_picture`. Ce que le dessin en tire prend la moitié en plus. 300 jaquettes parcourues : 46 Mo avec 38 de limite (341 avant).
+- **La mémoire des images est bornée** (`galerie`) : une part de celle de la machine (38 Mo sur un Raspberry Pi 3, 128 au plus), à régler par `cristal::set_memory`. Une image se garde à la taille où elle se montre. **Une app donne `images::install_reader`** : la taille se lit dans l'en-tête du fichier et les pixels se décodent sur deux autres fils, seulement pour ce qui se montre ; l'interface n'attend jamais, chaque image paraît quand elle est prête. Au-delà, les moins récentes se réduisent encore ; si l'une d'elles revient à l'écran, elle est dans `cristal::wanted_pictures()` : l'app la relit sur un autre fil et la redonne par `set_picture`. Ce que le dessin en tire prend la moitié en plus. 300 jaquettes parcourues : 46 Mo avec 38 de limite (341 avant).
 
-Le **budget** se compte en millions d'instructions (Mi) : contrairement au temps, la charge de la machine n'y change rien. L'essai `cristal::cout::tests::budget` le vérifie (`BUDGETS`, dans `cout.rs`), et `--example cout budget` à la lettre, en version finale.
+Le **budget** se compte en millions d'instructions (Mi) : contrairement au temps, la charge de la machine n'y change rien. L'essai `cristal::cout::tests::budget` le vérifie (`BUDGETS`, dans `cout.rs`), sur Mac et sous Linux : là où le processeur ne donne pas son compte (une machine virtuelle, celles de la CI), c'est son temps, rapporté à un calcul dont on connaît les instructions, avec une marge de plus, et `--example cout budget` à la lettre, en version finale.
 
 | Geste, à la télé (1920 × 1080) | Image du milieu | La pire | Mac M4 Max | Raspberry Pi 3 | LG |
 |---|---|---|---|---|---|
 | Un pas de foyer | 35 Mi | 100 Mi | 2 ms, 6 au pire | 40 ms, 110 au pire | 18 ms, 50 au pire |
 | La page descend ou remonte | 27 | 90 | 2, 6 | 30, 100 | 14, 45 |
-| « Tout voir » s'ouvre ou se ferme | 70 | 125 | 5, 8 | 80, 140 | 35, 63 |
-| Un pas dans sa grille | 32 | 70 | 2, 4 | 35, 80 | 16, 35 |
-| Un autre ordinateur | 110 | 170 | 6, 9 | 120, 190 | 55, 85 |
-| La connexion | 10 | 115 | 1, 8 | 11, 130 | 5, 58 |
-| Un pas dans une grille de 300 titres | 45 | 165 | 3, 9 | 50, 180 | 23, 83 |
-| « Tout voir », 300 titres | 105 | 300 | 6, 17 | 115, 330 | 53, 150 |
+| « Tout voir » s'ouvre ou se ferme | 75 | 130 | 5, 8 | 83, 145 | 38, 65 |
+| Un pas dans sa grille | 35 | 75 | 2, 4 | 39, 83 | 18, 38 |
+| Un autre ordinateur | 110 | 185 | 6, 10 | 120, 205 | 55, 93 |
+| La connexion | 10 | 120 | 1, 8 | 11, 130 | 5, 60 |
+| Un pas dans une grille de 300 titres | 50 | 180 | 3, 10 | 55, 200 | 25, 90 |
+| « Tout voir », 300 titres | 100 | 215 | 6, 12 | 110, 235 | 50, 110 |
+
+| Geste | Ordinateur (1280 × 800) | Console portable (1280 × 800) |
+|---|---|---|
+| Un pas de foyer ; un bouton survolé | 3 Mi, 8 au pire | 26, 75 |
+| « Tout voir » s'ouvre ou se ferme | 45, 85 | 55, 115 |
+| « Tout voir », 300 titres | 80, 235 | 75, 220 |
+| La recherche s'ouvre ou se ferme | 55, 85 | |
+| Un autre ordinateur | 80, 110 | 70, 135 |
+| La connexion | 8, 100 | 8, 98 |
+
+Aucune image ne dépasse 16 ms sur ce Mac. « Tout voir » arrive par morceaux de soixante titres, un par image.
 
 Ce Mac exécute 18 Mi par milliseconde. Les deux autres colonnes sont **estimées, pas mesurées** : le Raspberry Pi 3 (Cortex-A53, 1,2 GHz, même jeu d'instructions que le Mac) finit un peu moins d'une instruction par cycle et sa mémoire est lente, soit 1,1 ms par Mi, vingt fois ce Mac ; un téléviseur LG (classe Cortex-A73, en 32 bits), 0,5 ms par Mi, neuf fois ce Mac. L'envoi des cadres à la carte graphique n'y est pas.
 

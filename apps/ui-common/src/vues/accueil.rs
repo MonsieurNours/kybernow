@@ -152,6 +152,9 @@ pub struct Home {
     /// Télé : l'élément choisi, et le texte à côté du titre de la rangée.
     pub focus: String,
     pub shift: f32,
+    /// De combien la rangée des autres ordinateurs a avancé ; et ces rangées suivent-elles un doigt : sans délai, alors.
+    pub aside: f32,
+    pub dragged: bool,
     pub legend: String,
     /// Télé : la rangée des autres ordinateurs est remontée.
     pub low: bool,
@@ -406,11 +409,12 @@ fn tv_titles(h: &Home) -> Option<Html> {
             });
             let rest: Vec<Html> = titles.iter().take(8).map(|t| tile(t, "tt", None, f)).collect();
             html!(
-                "<section class=\"t-ti {}\"><h2>{}<span class=\"t-leg\" role=\"status\">{}</span></h2><div class=\"t-tr\"><div class=\"t-gl\" style=\"translate:-{}px 0px\">{}{}{}</div></div></section>",
+                "<section class=\"t-ti {}\"><h2>{}<span class=\"t-leg\" role=\"status\">{}</span></h2><div class=\"t-tr\"><div class=\"t-gl\" style=\"translate:-{}px 0px{}\">{}{}{}</div></div></section>",
                 if off { "off" } else { "" },
                 heading(h),
                 say,
                 h.shift,
+                if h.dragged { ";transition:none" } else { "" },
                 first,
                 rest,
                 when(h.role == Role::Host && !h.plain, || item("tout", html!("<span>{}{}</span>", picto("apps"), tx("link.titles.tout")), "tt fin", f))
@@ -467,6 +471,7 @@ pub fn tv(h: &Home, hints: Html) -> Html {
     };
     let profiles: Vec<Html> = (0..4).map(|i| item_text(&format!("p{i}"), profile_name(Some(i)), if h.profile == Some(i) { "pf actif" } else { "pf" }, f)).collect();
     let others: Vec<Html> = h.others.iter().map(|(i, x)| item(&format!("pc{i}"), html!("{}<b>{}</b><span>{}{}</span>", thumb(x), x.name, voyant(x.state.dot()), state_line(&x.state)), "pc", f)).collect();
+    let slid = when(h.aside > 0.0 || h.dragged, || Html(format!(" style=\"translate:-{}px 0px{}\"", h.aside, if h.dragged { "" } else { ";transition:translate .32s var(--sortie)" })));
     let console = h.console.as_ref().map(|(name, state, pic)| item("ps5", html!("<span class=\"vg\">{}</span><b>{}</b><span>{}{}</span>", pic.as_ref().map(|p| html!("<img src=\"{}\"></img>", p)), name, voyant("veille"), state), "pc", f));
     html!(
         "<div class=\"t-ui {}\"><div class=\"t-page {} {}\">{}<div class=\"t-col\">{}<h1>{}</h1>{}<div class=\"t-act\">{}{}</div>{}{}</div>{}{}</div>{}</div>",
@@ -482,7 +487,7 @@ pub fn tv(h: &Home, hints: Html) -> Html {
         when(said.is_none() && !nobody && (h.commands.is_empty() || h.keeps_profiles), || html!("<div class=\"t-prof\" role=\"group\">{}</div>", profiles)),
         h.banner.as_ref().map(|b| banner(b, true, f)),
         tv_titles(h),
-        when(!h.plain, || html!("<section class=\"t-autres\"><h2>{}</h2><div class=\"t-rang\">{}{}</div></section>", tx("link.tv.home.others"), others, console)),
+        when(!h.plain, || html!("<section class=\"t-autres\"><h2>{}</h2><div class=\"t-rang\"{}>{}{}</div></section>", tx("link.tv.home.others"), slid, others, console)),
         when(!h.plain, || hints)
     )
 }

@@ -35,6 +35,12 @@ pub fn install(other: impl Fn(&str) -> Option<Pixmap> + 'static) {
     crate::cristal::set_loader(move |n| brand(n).or_else(|| other(n)));
 }
 
+/// Dans une app : la charte d'abord ; le reste se lit et se décode sur d'autres fils, sans jamais arrêter l'interface.
+pub fn install_reader(r: crate::cristal::Reader) {
+    crate::cristal::set_loader(brand);
+    crate::cristal::set_reader(r);
+}
+
 /// Les octets d'un PNG tels quels, alpha non prémultiplié : ce que veulent les textures du bloc.
 pub fn straight(png: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     let mut d = png::Decoder::new(std::io::Cursor::new(png));

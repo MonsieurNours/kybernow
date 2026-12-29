@@ -4,7 +4,7 @@
 use std::ffi::{CStr, c_int, c_void};
 
 use kybernow_ui::appli::bloc::fit;
-use kybernow_ui::appli::{Event, Key};
+use kybernow_ui::appli::{Event, Key, Touch};
 use kybernow_rules::block::Rect;
 use kybernow_ui::cristal::{Screen as Surface, Window};
 use kybernow_ui::ecran::{self, Sheet};
@@ -77,10 +77,7 @@ pub fn prepare(small: bool) {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         // Les dernières images des ordinateurs sont données par `Crystal` ; ici, les jaquettes, lues dans leur fichier.
-        images::install(|n| {
-            let b = std::fs::read(n).ok()?;
-            if n.ends_with(".png") { crate::ui::canvas::decode_png(&b) } else { crate::ui::canvas::decode_jpeg(&b) }
-        });
+        images::install_reader(kybernow_ui::cristal::Reader { read: |n| std::fs::read(n).ok(), decode: crate::ui::canvas::decode_picture });
         ecran::prepare(small);
     });
 }
@@ -91,8 +88,6 @@ pub struct Front {
     /// L'écran montre quelque chose : l'app lui donne ses gestes et son dessin.
     pub on: bool,
     k: f32,
-    /// Le doigt posé : où, et s'il a glissé.
-    touch: Option<((f32, f32), bool)>,
 }
 
 /// La taille en points et l'échelle de cette fenêtre.
@@ -112,7 +107,7 @@ impl Front {
             crystal.ui.block.set_pictures(true);
         }
         let win = Window::new(SHEET, Surface { w: out.0 as f32, h: out.1 as f32, k, reduced: app.reduce_motion });
-        Front { crystal, sheet: Sheet::new(win, small), on: false, k, touch: None }
+        Front { crystal, sheet: Sheet::new(win, small), on: false, k }
     }
 
     /// La fenêtre et l'écran ont changé, ou l'app : l'interface suit. Rend ce que l'écran demande.
@@ -145,18 +140,7 @@ impl Front {
             sdl::SDL_MOUSEMOTION => {
                 let (x, y, _, _, which) = ev.motion();
                 let p = at(x, y);
-                match self.touch.filter(|_| which == TOUCH) {
-                    // Un doigt qui glisse fait défiler ce qui est dessous.
-                    Some((q, slid)) => {
-                        let (dx, dy) = (q.0 - p.0, q.1 - p.1);
-                        if !slid && dx.hypot(dy) < 12.0 * self.k {
-                            return true;
-                        }
-                        self.touch = Some((p, true));
-                        Event::Wheel { x: p.0, y: p.1, dx, dy }
-                    }
-                    None => Event::Move(p.0, p.1),
-                }
+                if which == TOUCH { Event::Finger(Touch::Move, p.0, p.1) } else { Event::Move(p.0, p.1) }
             }
             sdl::SDL_WINDOWEVENT => {
                 if ev.window().0 == sdl::SDL_WINDOWEVENT_LEAVE {
@@ -167,19 +151,14 @@ impl Front {
             k @ (sdl::SDL_MOUSEBUTTONDOWN | sdl::SDL_MOUSEBUTTONUP) => {
                 let (b, x, y, which) = ev.button();
                 let p = at(x, y);
-                let slid = self.touch.take().is_some_and(|t| t.1);
-                if which == TOUCH && k == sdl::SDL_MOUSEBUTTONDOWN {
-                    self.touch = Some((p, false));
-                }
                 // Un double clic sur la barre du haut agrandit la fenêtre.
                 if b == 1 && k == sdl::SDL_MOUSEBUTTONDOWN && ev.u8(18) == 2 && app.layout == Layout::Desktop && p.1 < 40.0 * self.k && self.sheet.win.under(p.0, p.1) == kybernow_ui::cristal::NONE {
                     actions.push(Action::Maximize);
                     return true;
                 }
                 match (b, k == sdl::SDL_MOUSEBUTTONDOWN) {
+                    (1, down) if which == TOUCH => Event::Finger(if down { Touch::Down } else { Touch::Up }, p.0, p.1),
                     (1, true) => Event::Down(p.0, p.1),
-                    // Un doigt qui a glissé, ou qui se lève, ne survole plus rien.
-                    (1, false) if slid => Event::Leave,
                     (1, false) => Event::Up(p.0, p.1),
                     (3, true) => Event::Second(p.0, p.1),
                     _ => return true,
@@ -188,8 +167,8 @@ impl Front {
             sdl::SDL_MOUSEWHEEL => {
                 let (wx, wy) = ev.wheel();
                 let Some((x, y)) = self.sheet.win.pointer() else { return true };
-                let step = 60.0 * self.k;
-                Event::Wheel { x, y, dx: wx * step, dy: -wy * step }
+                // En points : un cran avance autant sur tous les écrans.
+                Event::Wheel { x, y, dx: wx * 60.0, dy: -wy * 60.0 }
             }
             sdl::SDL_KEYDOWN | sdl::SDL_KEYUP => {
                 let (sc, repeat, mods) = ev.key();
