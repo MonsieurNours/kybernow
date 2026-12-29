@@ -91,6 +91,8 @@ kyber_linux_webclient_sources "$ROOT" || exit 1
 # Mac, comme pour la Station Mac (build-station-app.sh) ; les machines la
 # lisent dans le dépôt partagé (package.sh, server/web/dist).
 (cd "$ROOT/server/web" && npm ci --silent && npm run build --silent)
+# La fenêtre du premier lancement, lue de même (server/installer/ui/dist).
+(cd "$ROOT/server/installer/ui" && npm ci --silent && npm run build --silent)
 
 rm -rf "$OUT"
 mkdir -p "$OUT"

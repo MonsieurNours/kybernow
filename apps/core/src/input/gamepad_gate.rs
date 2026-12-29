@@ -1,7 +1,6 @@
-//! Manettes lues par kynput lui-même via SDL, sur Mac : la combinaison
-//! L1 + R1 + Start + Select, et la manette prise par l'app quand sa barre
-//! s'ouvre. (Windows lit aussi ses manettes par SDL dans kynput, sans ce
-//! hook : pas de combinaison.)
+//! Manettes lues par SDL (kynput lui-même, ou le lecteur du cœur), sur Mac et
+//! Windows : la combinaison L1 + R1 + Start + Select, et la manette prise par
+//! l'app quand sa barre s'ouvre.
 //!
 //! Branché comme « hook » du routeur kynput : chaque paquet de manette y
 //! passe avant de partir vers l'ordinateur. Le routeur appelle le hook sous
