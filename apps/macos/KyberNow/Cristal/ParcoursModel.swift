@@ -350,7 +350,8 @@ final class JourneyModel: ObservableObject {
     private func finish(_ c: Candidate, username: String, password: String, fingerprint: String?, byCode: Bool) async {
         let mine = turn
         let info = try? await ConsoleClient(host: c.address, port: c.port, username: username, password: password, fingerprint: fingerprint).info()
-        guard let app else { return }
+        // Annulé pendant cette dernière question : rien n'est ajouté.
+        guard let app, mine == turn else { return }
         let host: Host
         if let known = app.store.same(fingerprint) {
             // Le même ordinateur, avec un nouvel accès : jamais deux fois.
