@@ -148,6 +148,19 @@
       "newer": "Le fichier a changé depuis que vous l’avez ouvert. Enregistrer le vôtre effacera ces changements.",
       "over": "Enregistrer le mien",
       "take": "Reprendre le fichier actuel"
+    },
+    "near": {
+      "title": "Entre vos appareils",
+      "here": "la personne devant l’ordinateur",
+      "display": "Devient un écran de l’ordinateur dès que {name} le demande.",
+      "adds": "Laisse {name} ajouter un écran pendant sa session.",
+      "receive": "Reçoit la session que {name} lui envoie.",
+      "give": "Laisse {name} reprendre sa session.",
+      "live": "Laisse {name} voir sa session depuis l’accueil.",
+      "window": "Reçoit les fenêtres que {name} lui envoie.",
+      "never": "Ne reçoit plus aucune demande de {name}.",
+      "remove": "Retirer",
+      "removed": "Retiré. La prochaine demande se posera de nouveau."
     }
   },
   "common": {

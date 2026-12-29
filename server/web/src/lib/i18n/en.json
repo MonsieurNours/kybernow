@@ -148,6 +148,19 @@
       "newer": "The file has changed since you opened it. Saving yours will erase those changes.",
       "over": "Save mine",
       "take": "Use the current file"
+    },
+    "near": {
+      "title": "Between your devices",
+      "here": "the person at the computer",
+      "display": "Becomes a display of the computer whenever {name} asks.",
+      "adds": "Lets {name} add a display during its session.",
+      "receive": "Receives the session {name} sends it.",
+      "give": "Lets {name} take over its session.",
+      "live": "Lets {name} see its session from the home screen.",
+      "window": "Receives the windows {name} sends it.",
+      "never": "No longer gets any request from {name}.",
+      "remove": "Remove",
+      "removed": "Removed. The next request will be asked again."
     }
   },
   "common": {

@@ -3,7 +3,7 @@
   import { flushSync, tick } from 'svelte'
   import { Button, Icon, Toggle } from '$cristal'
   import { swap } from '../../../../brand/v3/produits/web/mouvement.js'
-  import { api, canCloseLaunch, joinedGuests, type Device, type Invite, type InviteShown, type Launch } from '../lib/api'
+  import { api, canCloseLaunch, joinedGuests, type Device, type Invite, type InviteShown, type Launch, type NearConsent, type NearWho } from '../lib/api'
   import { ago, dateAt, mode, ms, when } from '../lib/format'
   import { list, t, tn } from '../lib/i18n/index.svelte'
   import { app, errorText, loadKyber, field, markRestartPending, notify, setValues, value } from '../lib/store.svelte'
@@ -16,7 +16,7 @@
   import { subjectOf, trusted, what } from './rights'
   import { a } from './text'
 
-  watch(['devices', 'rights', 'account', 'access', 'friends', 'invites'])
+  watch(['devices', 'rights', 'account', 'access', 'friends', 'invites', 'near'])
   loadKyber()
 
   const live = $derived(app.status?.activity?.live ?? null)
@@ -109,6 +109,16 @@
     const text = isLive ? t('devices.card.live', { details }) : !d.sessions ? t('devices.card.never') : details ? t('devices.card.last', { ago: ago(d.last_seen), details }) : t('devices.card.lastPlain', { ago: ago(d.last_seen) })
     return d.sessions ? `${text} ${tn('devices.card.history', d.sessions, { since: when(d.first_seen) })}.` : text
   }
+
+  const whoIs = (w: NearWho | null) => (!w ? t('cristal.near.here') : w.code ? `${w.name} (${w.code})` : w.name)
+  /** Une phrase qui commence par lui. */
+  const starts = (w: NearWho | null) => ((s) => s.charAt(0).toUpperCase() + s.slice(1))(whoIs(w))
+  const dropNear = (c: NearConsent) =>
+    run(async () => {
+      await api.revokeNear(c.id)
+      put('near', (data.near ?? []).filter((x) => x.id !== c.id))
+      notify('ok', t('cristal.near.removed'))
+    })
 
   let deleting = $state<string | null>(null)
   const removeInvite = (i: Invite) =>
@@ -225,6 +235,21 @@
             </li>
           {/if}
           <li><div><b>{t('devices.card.sessionsTitle')}</b><small>{sessions(device)}</small></div></li>
+        </ul>
+      </section>
+    {/if}
+
+    {#if data.near?.length}
+      <section>
+        <h2>{t('cristal.near.title')}</h2>
+        <ul class="w-liste reg">
+          {#each data.near as c (c.id)}
+            {@const line = t(`cristal.near.${c.never ? 'never' : c.use}`, { name: whoIs(c.other) })}
+            <li>
+              <div><b>{starts(c.giver)}</b><small>{line}</small></div>
+              <Button size="small" disabled={busy} aria-label="{t('cristal.near.remove')} : {starts(c.giver)}. {line}" onclick={() => dropNear(c)}>{t('cristal.near.remove')}</Button>
+            </li>
+          {/each}
         </ul>
       </section>
     {/if}
