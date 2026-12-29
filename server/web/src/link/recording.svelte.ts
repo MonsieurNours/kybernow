@@ -2,7 +2,7 @@
 // l'état que donne le dernier signe de vie (hôte ou invité ; `null` : la Station n'enregistre pas,
 // rien n'est montré), le temps qui passe, l'avis bref quand il change, et « Enregistrer » de l'hôte.
 
-import { elapsedNow, readRecording, recordingClock, recordingNotice, recordingTooltip, type RecordingState } from '../lib/recording'
+import { elapsedNow, readRecording, recordingClock, recordingNotice, type RecordingState } from '../lib/recording'
 import { t } from '../lib/i18n/index.svelte'
 import { backend } from './backend'
 import { deviceId } from './prefs'
@@ -20,10 +20,6 @@ export class SessionRecording {
 
   /** « 02:14 ». */
   readonly time = $derived(recordingClock(elapsedNow(this.state, this.at, this.now)))
-  /** « Enregistrement · 02:14 » (hôte), « Enregistrement » (invité). */
-  readonly pill = $derived.by(() => this.s.g ? t('recording.guest_pill') : t('recording.pill', { time: this.time }))
-  /** Infobulle : ce que fait le bouton de l'hôte, ou « {nom} enregistre la session. » pour un invité. */
-  readonly hint = $derived.by(() => !this.state ? '' : this.s.g ? t('recording.guest_notice', { name: this.s.hostname }) : recordingTooltip(this.state, this.s.shortcut('R')))
 
   constructor(s: LiveSession) {
     this.s = s

@@ -114,11 +114,13 @@ export async function showSession(id: string, q: URLSearchParams, data: { fr: Da
   setAppearance('dark')
   await load(['session', 'settings'], fr ? 'fr' : 'en')
   const narrow = p.get('appareil') === 'etroit'
+  // Au toucher : le tiroir du client web.
+  const touch = { tablette: [2360, 1640, 120], telephone: [2622, 1206, 120], debout: [2622, 1206, 120] }[p.get('appareil') ?? ''] as [number, number, number] | undefined
   const use = p.get('usage')
   const game = state.startsWith('partie')
   const still = p.has('fige')
   document.getElementById('app')!.className = 'kn'
-  const d = new Demo(fr, fr ? data.fr : data.en, { work: use === 'travail' || use === 'clair', narrow, game, still })
+  const d = new Demo(fr, fr ? data.fr : data.en, { touch, work: use === 'travail' || use === 'clair', narrow, game, still })
   if (e.choix?.menu === 'bouton') d.menu = 'button'
   await new Promise<void>((ready) => mount(Vitrine, { target: document.getElementById('app')!, props: { demo: d, picture: image(game ? 'jeu2' : use === 'jeu' ? 'jeu' : 'pro2'), bright: use === 'clair', ready } }))
   // Comme l'app (bar.ts) : ses polices avant la première ouverture.
