@@ -74,6 +74,8 @@ enum Vitrine {
         data.fill(app)
         app.homePage = .home
         app.toast = nil
+        app.firstRun.pose(nil)
+        HomeStartup.frozen = nil
         guard let scene = VitrineScenes.pose(s.ecran, app: app, data: data) else { return false }
         let size = s.taille.flatMap { $0.count == 2 ? CGSize(width: $0[0], height: $0[1]) : nil } ?? CGSize(width: 1280, height: 800)
         let dark = s.theme != "clair"
@@ -180,6 +182,12 @@ enum VitrineScenes {
             app.store.setDemoWake(d.id("attic"), waking: true, unanswered: false, by: d.name("studio"))
         case "link.connexion": return stage(steps(d.name("main"), .connecting), alone ? .alone : .withTitles, beam: 1 / 3, d)
         case _ where id.hasPrefix("computer.") || id.hasPrefix("settings."): return VitrineReglages.scene(id, d)
+        case _ where id.hasPrefix("linkinstall."): return VitrineHorloge.firstRun(id, app, d)
+        // La fenêtre se montre avec sa première image : rien à photographier avant.
+        case _ where id.hasPrefix("demarrage.ordi.normal."):
+            guard let at = id.split(separator: ".").last.flatMap({ Double($0) }) else { return nil }
+            HomeStartup.frozen = at
+            return VitrineScene(view: home.view, wait: 1500)
         case _ where id.hasPrefix("barre."): return VitrineHorloge.scene(id, app, d)
         case "link.compte": app.demoMenu = "account"
         case "link.plus": app.demoMenu = "add"

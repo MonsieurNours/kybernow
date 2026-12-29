@@ -192,6 +192,12 @@ final class CrystalBlock: @unchecked Sendable {
             try? $0.engine?.library.prepare($0.look, live: false)
         }
     }
+    #if DEBUG
+    /// Vitrine : l'horloge avance jusqu'à cet instant, puis s'arrête. Avant la première image.
+    func hold(at ms: Double) { change { $0.held = ms } }
+    private var held: Double?
+    private var played = -16.0
+    #endif
     /// Opacité de l'accueil et sa descente restante, à `ms` de la première image.
     static func home(first: Bool = false, at ms: Double) -> (opacity: Double, shift: Double) {
         var o = 0.0, s = 0.0
@@ -264,7 +270,11 @@ final class CrystalBlock: @unchecked Sendable {
 
     private func step(_ time: CFTimeInterval, draws: Bool) {
         var f = KnBlockFrame()
-        kn_block_tick(state, time * 1000, &f)
+        var ms = time * 1000
+        #if DEBUG
+        if let end = held { (played, ms) = (min(played + 16, end), min(played + 16, end)) }
+        #endif
+        kn_block_tick(state, ms, &f)
         dirty = false
         let now = Phase(rawValue: f.phase) ?? .rest
         if let still {

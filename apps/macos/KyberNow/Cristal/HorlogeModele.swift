@@ -53,12 +53,22 @@ enum ClockDesk {
         }
     }
 
-    /// « Deux en ligne, un hors ligne » ; rien tant qu'on cherche.
-    static func count(on: Int, off: Int) -> String? {
+    private static func word(_ n: Int) -> String {
         let f = NumberFormatter()
         f.locale = Locale(identifier: LanguageChoice.effective)
         f.numberStyle = .spellOut
-        func word(_ n: Int) -> String { n < 10 ? f.string(from: NSNumber(value: n)) ?? "\(n)" : "\(n)" }
+        return n < 10 ? f.string(from: NSNumber(value: n)) ?? "\(n)" : "\(n)"
+    }
+
+    /// « Deux ordinateurs autour de vous ».
+    static func around(_ n: Int) -> String {
+        if n == 2 { return Ecran.system("found.twoComputersNearYou") }
+        let s = n == 1 ? String(localized: "Un ordinateur autour de vous") : String(localized: "\(word(n)) ordinateurs autour de vous")
+        return s.prefix(1).uppercased() + s.dropFirst()
+    }
+
+    /// « Deux en ligne, un hors ligne » ; rien tant qu'on cherche.
+    static func count(on: Int, off: Int) -> String? {
         let parts = [on > 0 ? String(localized: "\(word(on)) en ligne") : nil, off > 0 ? String(localized: "\(word(off)) hors ligne") : nil].compactMap { $0 }
         guard !parts.isEmpty else { return nil }
         let s = parts.joined(separator: ", ")

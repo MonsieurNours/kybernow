@@ -64,6 +64,26 @@ enum VitrineHorloge {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)))
     }
 
+    /// Le premier lancement (`linkinstall.mac.*`).
+    static func firstRun(_ id: String, _ app: AppModel, _ d: VitrineData) -> VitrineScene? {
+        let page: FirstRun.Page
+        var posed = FirstRunView.Posed()
+        switch String(id.dropFirst("linkinstall.mac.".count)) {
+        case "copier": page = .copy
+        case "reseau": page = .network
+        case "reseau.detail": (page, posed.detail) = (.network, true)
+        case "refus": page = .refused
+        case "compte": page = .account
+        case "ordis": (page, posed.rows) = (.computers, [("main", "Windows 11 Pro"), ("studio", "macOS 26")].map { k, os in .init(id: k, name: d.name(k), system: os) {} })
+        case "rien": (page, posed.none) = (.computers, true)
+        default: return nil
+        }
+        app.firstRun.pose(page)
+        var v = FirstRunView(app: app, run: app.firstRun, found: app.found, accounts: app.accounts, discovery: app.discovery)
+        v.posed = posed
+        return VitrineScene(view: AnyView(v))
+    }
+
     /// Les entrées du menu, ou les mots de la notification.
     static func words(_ id: String, _ app: AppModel, to path: String) {
         let said: [String]

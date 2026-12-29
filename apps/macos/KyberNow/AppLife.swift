@@ -200,13 +200,14 @@ extension AppModel {
             homeDelegate.onClose = { [weak self] in self?.closeWindow() }
             window.delegate = homeDelegate
         }
-        if startHidden { hideAtLaunch(window) }
+        if startHidden { hideAtLaunch(window) } else { HomeStartup.shared.hold(window) }
     }
 
     /// Lancée à l'ouverture de session : pas d'icône du Dock, la fenêtre de
     /// l'accueil cachée dès qu'elle existe.
     func startInBackground() {
         startHidden = true
+        HomeStartup.shared.skip()
         NSApp.setActivationPolicy(.accessory)
         if let homeWindow { hideAtLaunch(homeWindow) }
         if NSApp.isActive { NSApp.deactivate() }
