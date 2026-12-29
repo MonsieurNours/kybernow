@@ -39,7 +39,7 @@ The old addresses (`#/appareils`, `#/compte`, `#/utilisateurs`, `#/systeme/maj`â
 - **A question is asked in place**, under its command, never in a browser window (`Confirm.svelte`).
 - **An older or newer Station**: a part missing from Admin's answer is not shown. No route has changed; `POST /api/login` adds `left` (tries left) and `seconds` (wait) to its refusal.
 - **No right changes**: the Station decides and checks, the page shows its answer.
-- **What a Station can't do yet is not shown**: the direct connection (`relay.direct`), ending inactive sessions (`computer.idle`), choosing the controller driver (`computer.pads`) and whether another computer is online (`waking.computers[].online`) appear when Admin's answer carries them.
+- **What a Station can't do yet is not shown**: the direct connection (`relay.direct`), choosing the controller driver (`computer.pads`) and whether another computer is online (`waking.computers[].online`) appear when Admin's answer carries them.
 - **The page only loads its own files**: a strict security policy (`assets.rs`) forbids any other site and any code written in the page.
 - French and English, light and dark following the system, keyboard, screen reader, 320 points wide, reduced motion.
 

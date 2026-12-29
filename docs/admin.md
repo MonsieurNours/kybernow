@@ -39,7 +39,7 @@ Les anciennes adresses (`#/appareils`, `#/compte`, `#/utilisateurs`, `#/systeme/
 - **Une question se pose sur place**, sous la commande, jamais dans une fenêtre du navigateur (`Confirm.svelte`).
 - **Une Station plus ancienne ou plus récente** : une partie absente de la réponse d'Admin ne se montre pas. Aucune route n'a changé ; `POST /api/login` ajoute `left` (essais restants) et `seconds` (attente) à son refus.
 - **Aucun droit ne change** : la Station décide et vérifie, la page montre sa réponse.
-- **Ce qu'une Station ne sait pas encore faire ne se montre pas** : la connexion directe (`relay.direct`), la fin des sessions inactives (`computer.idle`), le choix du pilote des manettes (`computer.pads`) et l'état en ligne d'un autre ordinateur (`waking.computers[].online`) apparaissent quand la réponse d'Admin les porte.
+- **Ce qu'une Station ne sait pas encore faire ne se montre pas** : la connexion directe (`relay.direct`), le choix du pilote des manettes (`computer.pads`) et l'état en ligne d'un autre ordinateur (`waking.computers[].online`) apparaissent quand la réponse d'Admin les porte.
 - **La page ne charge que ses fichiers** : une politique de sécurité stricte (`assets.rs`) interdit tout autre site et tout code écrit dans la page.
 - Français et anglais, clair et sombre selon le système, clavier, lecteur d'écran, 320 points de large, mouvement réduit.
 

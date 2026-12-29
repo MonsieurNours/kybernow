@@ -65,8 +65,10 @@ private struct KNPaletteKey: EnvironmentKey {
     static let defaultValue = KNPalette(dark: true, tint: .spectre)
 }
 
-/// Agrandissement des textes choisi par la personne (Dynamic Type) : 1 d'office.
-private struct KNTextScaleKey: EnvironmentKey {
+/// L'unité de l'écran : combien de points réels vaut un point des maquettes.
+/// Une fenêtre plus grande ou un texte agrandi par la personne grandissent
+/// tout ensemble, comme un zoom, et les lettres restent nettes. 1 d'office.
+private struct KNUnitKey: EnvironmentKey {
     static let defaultValue: CGFloat = 1
 }
 
@@ -80,9 +82,9 @@ extension EnvironmentValues {
         get { self[KNPaletteKey.self] }
         set { self[KNPaletteKey.self] = newValue }
     }
-    var knTextScale: CGFloat {
-        get { self[KNTextScaleKey.self] }
-        set { self[KNTextScaleKey.self] = newValue }
+    var knUnit: CGFloat {
+        get { self[KNUnitKey.self] }
+        set { self[KNUnitKey.self] = newValue }
     }
     var knFrozen: Double? {
         get { self[KNFrozenKey.self] }

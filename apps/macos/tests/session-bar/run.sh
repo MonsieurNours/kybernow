@@ -15,19 +15,24 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 APP="$WORK/Essai.app/Contents"
 mkdir -p "$APP/MacOS" "$APP/Resources" "$WORK/src"
-cp "$MAC"/KyberNow/*.swift "$WORK/src/"
+ROOT="$(cd "$MAC/../.." && pwd)"
+V3="$ROOT/brand/v3/produits"
+# Les mêmes sources que l'app (project.yml) : la 0.90 en a dans quatre dossiers.
+cp "$MAC"/KyberNow/*.swift "$MAC"/KyberNow/Cristal/*.swift "$MAC"/../apple/Cristal/*.swift "$MAC"/../apple/Block/*.swift \
+    "$V3/swift/KyberNowTokens.swift" "$V3/swift/BlockProgram.swift" "$WORK/src/"
 # Le point d'entrée de l'app laisse sa place à celui de l'essai.
 sed -i '' 's/^@main$//' "$WORK/src/KyberNowApp.swift"
 cp "$HERE/main.swift" "$WORK/src/main.swift"
 xcrun xcstringstool compile "$MAC/KyberNow/Localizable.xcstrings" --output-directory "$APP/Resources"
 cp -R "$MAC/KyberNow/Fonts/." "$APP/Resources/"
+cp "$ROOT"/apps/core/src/i18n/ecrans/{link,session,settings,games,system}.*.json "$APP/Resources/"
 # Les icônes (Phosphor) du catalogue de l'app, pour les images de KYBERNOW_BAR_SNAPSHOTS.
 xcrun actool "$MAC/KyberNow/Assets.xcassets" --compile "$APP/Resources" --platform macosx \
     --minimum-deployment-target 14.0 --output-partial-info-plist "$WORK/assets.plist" > /dev/null
 # Identifiant à part : ni les préférences ni le Trousseau de l'app.
 cat > "$APP/Info.plist" <<P
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>fr.leslignesclaires.kybernow.essai-barre</string>
+<key>CFBundleIdentifier</key><string>fr.leslignesclaires.kybernow.barre.essai</string>
 <key>CFBundleExecutable</key><string>Essai</string><key>CFBundlePackageType</key><string>APPL</string>
 <key>LSBackgroundOnly</key><true/><key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleLocalizations</key><array><string>fr</string><string>en</string></array>
@@ -35,7 +40,7 @@ cat > "$APP/Info.plist" <<P
 P
 VENDOR="$MAC/Vendor"
 if ! xcrun swiftc -Onone -D DEBUG -swift-version 5 -target arm64-apple-macos15 -module-name KyberNow -suppress-warnings \
-    -F "$PRODUCTS" -framework KyberKit -framework Sparkle -I "$VENDOR/include" -I "$VENDOR/KyberNow/include" -I "$MAC/PyroWave/module" \
+    -F "$PRODUCTS" -framework KyberKit -framework Sparkle -I "$VENDOR/include" -I "$VENDOR/KyberNow/include" -I "$MAC/PyroWave/module" -I "$MAC/../block/include" \
     -L "$VENDOR/Frameworks" -lkybernow -Xlinker -rpath -Xlinker "$PRODUCTS" -Xlinker -rpath -Xlinker "$VENDOR/Frameworks" \
     -o "$APP/MacOS/Essai" "$WORK"/src/*.swift > "$WORK/log" 2>&1; then
     grep error "$WORK/log" >&2 || cat "$WORK/log" >&2

@@ -20,7 +20,7 @@
   import { connecting, dive, leave, room, setLive } from './dive.svelte'
   import { diag, diagEnabled, installDiag, watchDiag } from './diag'
   import { isFixedEngine } from './engine'
-  import { gamepadsChanged, installGamepadGate, removeGamepadGate } from './gamepads'
+  import { gamepadsChanged, installGamepadGate, realGamepads, removeGamepadGate } from './gamepads'
   import { installInputGuard, releaseAll, removeInputGuard } from './guard'
   import { allowPackets, engineInputs, forgetInputSocket, injected, watchInputSocket } from './inputs'
   import { MAC_FORCE_QUIT, sendCombo } from './keysmenu'
@@ -34,6 +34,8 @@
   import LendAsk from './LendAsk.svelte'
   import LendBox from './LendBox.svelte'
   import SessionBar from './SessionBar.svelte'
+  import IdleNotice from './IdleNotice.svelte'
+  import { watchPresence } from './presence'
   import SessionStats from './SessionStats.svelte'
   import ShareBox from './ShareBox.svelte'
   import TouchBar from './TouchBar.svelte'
@@ -428,6 +430,8 @@
     installDiag()
     // Avant le moteur : seuls les clics sur l'image partent à l'ordinateur, et tout ce qui y est tenu
     // enfoncé est relâché quand la page perd la main.
+    // Avant la garde : elle arrête les événements.
+    const stopPresence = watchPresence(s.idle.presence, realGamepads)
     installInputGuard({
       isVideo: (target) => target === canvas() || (!!stage.touchLayer && target === stage.touchLayer),
       canvas,
@@ -456,6 +460,7 @@
       setInterval(() => s.borrowing?.tick(), 10_000),
       // Le temps de l'enregistrement, chaque seconde (barre fermée comprise).
       setInterval(() => s.recording.tick(), 1000),
+      setInterval(() => s.idle.tick(), 1000),
       // Souris « Auto » de l'hôte.
       setInterval(() => void s.controls.pollForeground(), 1000),
       setInterval(() => s.metrics.halfSecond(), 500),
@@ -508,6 +513,7 @@
     // Onglet qui passe en arrière-plan : un signal tout de suite, et le débit plafonné jusqu'au retour.
     const visibility = () => {
       if (document.visibilityState === 'hidden' && s.heartbeat.running) s.heartbeat.now()
+      s.idle.look()
       s.controls.applyBitrate()
     }
     const listen: [EventTarget | undefined | null, string, EventListener, boolean?][] = [
@@ -552,6 +558,7 @@
     return () => {
       setLive(null)
       leave()
+      stopPresence()
       offGpuLost()
       for (const timer of timers) clearInterval(timer)
       stopDiag()
@@ -582,6 +589,8 @@
       <div class="tcursor" style="left: {cursor.x}px; top: {cursor.y}px" aria-hidden="true"></div>
     {/if}
   </div>
+
+  {#if s.phase === 'live'}<IdleNotice idle={s.idle} />{/if}
 
   {#if s.phase === 'live' && (s.reconnecting || s.notice)}
     <div class="toast frost" role="status">{s.reconnecting || s.notice}</div>

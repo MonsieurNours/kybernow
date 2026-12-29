@@ -414,12 +414,12 @@ export interface Waking {
 export interface ComputerSettings {
   /** « Rester éveillé pendant une session ». */
   awake: { session: boolean }
+  /** « Sessions inactives » : 0 (jamais), 15, 30 ou 60 minutes. */
+  idle: { minutes: number; choices: number[] }
   /** « Démarrer la Station avec l'ordinateur », tel que le système le dit ; `null` s'il ne le dit pas. */
   startup: { with_computer: boolean } | null
   /** Le réveil entre ordinateurs ; `null` : pas possible ici (Admin sans certificat). */
   waking: Waking | null
-  /** « Sessions inactives », en minutes (0 : jamais) ; absent d'une Station qui ne sait pas les finir. */
-  idle?: { minutes: number }
   /** Le pilote des manettes (vraie DualSense) ; absent d'une Station qui n'en a qu'un. */
   pads?: { driver: 'dualsense' | 'installing' | 'legacy'; set?: (driver: 'dualsense' | 'legacy') => void }
 }
@@ -433,7 +433,7 @@ export interface LendPast {
   app: string
   since: number
   end: number
-  reason: 'left' | 'taken_back' | 'time_up' | 'slot_end' | 'stopped'
+  reason: 'left' | 'taken_back' | 'time_up' | 'slot_end' | 'idle' | 'stopped'
 }
 
 /** Un créneau : jours (1 = lundi … 7 = dimanche), heures locales du PC, `end` après `start`. */
@@ -1077,10 +1077,9 @@ export const api = {
     request<TitlesSettings>('PUT', `/api/computer/titles/${encodeURIComponent(id)}`, changes),
   titleImageUrl: (name: string) => `/api/titles/image/${encodeURIComponent(name)}`,
   setAwake: (session: boolean) => request<Pick<ComputerSettings, 'awake'>>('PUT', '/api/computer/awake', { session }),
+  setIdle: (minutes: number) => request<Pick<ComputerSettings, 'idle'>>('PUT', '/api/computer/idle', { minutes }),
   /** Couper demande `confirm` : l'ordinateur ne sera plus joignable à distance une fois éteint puis rallumé. */
   setStartup: (with_computer: boolean, confirm: boolean) => request<Pick<ComputerSettings, 'startup'>>('PUT', '/api/computer/startup', { with_computer, confirm }),
-
-  setIdle: (minutes: number) => request<Pick<ComputerSettings, 'idle'>>('PUT', '/api/computer/idle', { minutes }),
 
   /** « Réveiller » : la demande part de cet ordinateur ; son retour se lit dans `waking.last`. */
   wakeComputer: (id: string) => request<{ sent: boolean }>('POST', `/api/wake/computers/${id}`),
