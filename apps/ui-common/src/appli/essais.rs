@@ -691,6 +691,8 @@ fn des_titres_a_regarder_seulement() {
             t.wait(200.0);
             assert!(!t.win.all(".pal [role=option]", 0).iter().any(|n| t.win.dom.text_of(*n).contains("PC du salon")), "la recherche ne les propose pas");
         }
+    }
+}
 
 /// « Ajouter » avec plus d'ordinateurs que l'écran n'en montre : la liste défile, à la molette, au doigt et au foyer ;
 /// le titre et le pied restent.
