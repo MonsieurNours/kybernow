@@ -240,6 +240,13 @@ private final class NearWatch {
     }
 }
 
+/// L'écran en plus d'un ordinateur, vu d'une session ouverte sur lui.
+public struct NearExtra: Equatable, Sendable {
+    /// Son numéro chez Kyber.
+    public let display: UInt32
+    public let place: NearPlace
+}
+
 /// Ce qu'une app montre des appareils proches. Un seul par app.
 @MainActor
 public final class NearCenter: ObservableObject {
@@ -251,6 +258,9 @@ public final class NearCenter: ObservableObject {
     @Published public private(set) var devices: [String: [NearDevice]] = [:]
     /// Les demandes de cet appareil, par ordinateur, la dernière à la fin.
     @Published public private(set) var asked: [String: [NearAsk]] = [:]
+    /// L'écran en plus de chaque ordinateur, de qui qu'il vienne : une session y
+    /// fait passer le pointeur (`SessionEngine.extraDisplay`).
+    @Published public private(set) var extras: [String: NearExtra] = [:]
     /// L'écran de cet ordinateur se prépare.
     @Published public private(set) var opening: String?
     /// Pourquoi rien ne s'est ouvert, dans la langue de l'app.
@@ -311,6 +321,9 @@ public final class NearCenter: ObservableObject {
         // Un ordinateur qui se tait un instant ne fait pas disparaître ce qui est en cours.
         if let news {
             asked[id] = (news["asked"] as? [[String: Any]] ?? []).compactMap(NearAsk.init)
+            let extra = news["extra"] as? [String: Any]
+            let seen = (extra?["display"] as? NSNumber).map { NearExtra(display: $0.uint32Value, place: (extra?["place"] as? String).flatMap(NearPlace.init) ?? .right) }
+            if extras[id] != seen { extras[id] = seen }
             let now = Set(news["receiving"] as? [String] ?? [])
             if let gone = receiving[id], !gone.isEmpty, gone.isDisjoint(with: now) { onEnd?(id) }
             receiving[id] = now

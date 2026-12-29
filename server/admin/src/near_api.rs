@@ -259,6 +259,9 @@ pub async fn open(State(s): State<AppState>, headers: HeaderMap, via: Option<axu
         }
     };
     SERVING.lock().unwrap().push(Serving { ask: ask.clone(), display });
+    if ask.what == What::Screen {
+        s.near.placed(&ask.id, display, ask.place);
+    }
     // Arrêtée pendant que l'écran se créait : `supervise` le retire.
     if !s.near.is_open(&ask.id) {
         return Err(refusal(No::Unknown));
@@ -437,10 +440,13 @@ mod tests {
         assert!(b["token"].is_string() && b["end"].is_null(), "{b}");
         settle(s).await;
         assert!(s.display.extra().is_some());
+        let news = s.near.news(Some("autre"), &[], false, Instant::now());
+        assert_eq!(news["extra"], json!({ "display": v["display"]["id"], "place": "left" }), "un appareil en session sait où pousser le pointeur");
         let stop = format!("/api/stream/near/asks/{}/stop", v["near"].as_str().unwrap());
         call(s, Way::Lan, &Method::POST, &stop, &added, r#"{"device_id":"id-added"}"#).await;
         settle(s).await;
         assert!(s.display.extra().is_none(), "l'écran s'en va avec lui");
+        assert!(s.near.news(Some("autre"), &[], false, Instant::now())["extra"].is_null());
         let (_, b) = call(s, Way::Lan, &Method::POST, "/api/stream/near/beat", &added, &beat).await;
         assert_eq!(b["end"], "cancelled");
     }

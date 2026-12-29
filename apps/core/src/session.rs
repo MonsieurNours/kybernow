@@ -1633,6 +1633,8 @@ pub struct Session {
     pen: Arc<crate::input::pen::PenSwitch>,
     /// Le clavier de l'appareil (docs/clavier-automatique.md), partagé avec la session.
     keyboard: Arc<crate::keyboard::KeyboardLink>,
+    /// L'écran en plus de l'ordinateur ([`Session::set_extra_display`]).
+    extra_display: Arc<AtomicU32>,
     /// La personne est là (docs/sessions-inactives.md), partagé avec la session.
     presence: Arc<crate::input::Presence>,
 }
@@ -1674,6 +1676,7 @@ impl Session {
         let camera = worker.camera.clone();
         let pen = worker.pen.clone();
         let keyboard = worker.keyboard.clone();
+        let extra_display = worker.extra_display.clone();
         keyboard.set_enabled(worker.platform.opens_keyboard());
         let presence = worker.presence.clone();
         let here = tx.clone();
@@ -1715,6 +1718,7 @@ impl Session {
             camera,
             pen,
             keyboard,
+            extra_display,
             presence,
         })
     }
@@ -1742,6 +1746,14 @@ impl Session {
     /// ouvert le reste.
     pub fn set_auto_keyboard(&self, on: bool) {
         self.keyboard.set_enabled(on);
+    }
+
+    /// Un autre appareil est devenu un écran de l'ordinateur
+    /// (docs/ecran-en-plus.md) : son numéro chez Kyber
+    /// ([`crate::near::News::extra`]), ou 0. Le pointeur qui y passe est alors
+    /// caché ici, puis revient.
+    pub fn set_extra_display(&self, display: u32) {
+        self.extra_display.store(display, Ordering::Relaxed);
     }
 
     /// La personne a ouvert ou replié le clavier elle-même ; aussi un
@@ -2383,6 +2395,8 @@ struct Worker {
     watch_display: Arc<AtomicU32>,
     /// Le clavier de l'appareil (docs/clavier-automatique.md), partagé avec [`Session`].
     keyboard: Arc<crate::keyboard::KeyboardLink>,
+    /// L'écran en plus de l'ordinateur ([`Session::set_extra_display`]).
+    extra_display: Arc<AtomicU32>,
     presence: Arc<crate::input::Presence>,
     /// « Vous êtes toujours là ? » est à l'écran.
     idle_notice: bool,
@@ -2651,6 +2665,7 @@ impl Worker {
             watch_display: Arc::new(AtomicU32::new(0)),
             microphone: crate::micro::Microphone::new(),
             keyboard: crate::keyboard::KeyboardLink::new(),
+            extra_display: Arc::default(),
             presence: crate::input::Presence::new(Arc::new(crate::input::MonotonicClock::new())),
             idle_notice: false,
             idle_end: None,
@@ -3011,6 +3026,7 @@ impl Worker {
         next.camera = self.camera.clone();
         next.pen = self.pen.clone();
         next.keyboard = self.keyboard.clone();
+        next.extra_display = self.extra_display.clone();
         next.presence = self.presence.clone();
         next.idle_notice = self.idle_notice;
         *self = next;
@@ -3812,8 +3828,9 @@ impl Worker {
     /// Kyber s'est fermé avant que la Station ait dit pourquoi : elle est
     /// interrogée une fois. Finie par l'ordinateur, la session n'échoue pas.
     fn near_reason(&mut self, f: Failure) -> Option<Failure> {
-        let (Some(o), Some(console)) = (self.near.clone(), self.console.clone()) else { return Some(f) };
-        if self.near_end.is_none() {
+        if self.near_end.is_none()
+            && let (Some(o), Some(console)) = (self.near.clone(), self.console.clone())
+        {
             self.near_end = match console.near_beat(&self.device_id, &o, Duration::from_secs(3)) {
                 Ok(b) => b.end,
                 Err(crate::near::NearError::Refused { code, .. }) if code == "unknown" => Some(crate::near::End::Stopped),
@@ -6374,6 +6391,7 @@ impl Worker {
                 self.focus.attach_input(input);
                 self.pen.attach(input);
                 input.attach_keyboard(self.keyboard.clone());
+                input.attach_extra_display(self.extra_display.clone());
                 input.attach_presence(self.presence.clone());
             }
             self.pipeline = Some(pipeline.clone());
@@ -8116,7 +8134,7 @@ mod tests {
         assert!(w.prepare().is_ok(), "jamais de `prepare`");
         assert!(!w.restart_wanted(&Failure::no_image("pas d'image".into())), "la Station ne redémarre pas pour lui");
         // Son écran seulement, attendu s'il n'est pas encore annoncé.
-        w.displays = vec![display(3, 0, 0, 1920, 1080)];
+        w.displays = vec![display(3, 0, 0, 1920, 1080), display(4, 0, 1080, 1920, 1080)];
         w.choose_display(false);
         assert!(w.wait_until.is_some());
         w.displays.push(display(9, 1920, 0, 2752, 2064));

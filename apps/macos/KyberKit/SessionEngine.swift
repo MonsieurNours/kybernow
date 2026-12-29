@@ -1177,6 +1177,12 @@ public final class SessionEngine: @unchecked Sendable {
         if let s = live { kn_session_set_auto_keyboard(s, on) }
     }
 
+    /// L'écran en plus de l'ordinateur (docs/ecran-en-plus.md) : son numéro
+    /// chez Kyber (`NearExtra.display`), nul quand il n'y en a pas.
+    public func setExtraDisplay(_ display: UInt32?) {
+        if let s = live { kn_session_set_extra_display(s, display ?? 0) }
+    }
+
     /// « Rester », et toute action que l'ordinateur ne reçoit pas : barre et
     /// menus ; touches, clics et touchers de qui regarde sans jouer.
     public func stay() {

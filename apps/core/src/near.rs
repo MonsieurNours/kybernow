@@ -227,6 +227,17 @@ pub struct Device {
     pub busy: bool,
 }
 
+/// L'écran en plus de l'ordinateur : un appareil en session sur cet
+/// ordinateur y fait passer le pointeur en poussant contre le bord de ce côté
+/// ([`crate::session::Session::set_extra_display`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Extra {
+    /// Son numéro chez Kyber.
+    pub display: u32,
+    #[serde(default)]
+    pub place: Place,
+}
+
 /// Ce qu'un ordinateur a à dire à cet appareil.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct News {
@@ -239,6 +250,9 @@ pub struct News {
     /// Les demandes dont cet appareil reçoit l'image en ce moment.
     #[serde(default)]
     pub receiving: Vec<String>,
+    /// L'écran en plus de l'ordinateur en ce moment, de qui qu'il vienne.
+    #[serde(default)]
+    pub extra: Option<Extra>,
     /// Seulement quand la liste est regardée ([`Watch::look`]).
     #[serde(default)]
     pub devices: Option<Vec<Device>>,

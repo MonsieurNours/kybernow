@@ -737,6 +737,13 @@ final class SessionController: NSObject, ObservableObject {
         window?.makeFirstResponder(streamView)
     }
 
+    /// L'ordinateur a un écran de plus, ou n'en a plus (Near.swift) : le pointeur
+    /// y passe par le bord de ce côté, en plein écran.
+    func extraDisplayChanged(_ extra: NearExtra?) {
+        engine?.setExtraDisplay(extra?.display)
+        streamView.extraSide = extra?.place
+    }
+
     /// Un réglage changé depuis un panneau : gardé, et donné au cœur.
     func edit(live: Bool = true, _ change: @escaping (inout ConnectionSettings) -> Void) {
         guard !isVisitor else { return }
@@ -2302,6 +2309,7 @@ final class SessionController: NSObject, ObservableObject {
         KyberLog.app.notice("session : \(mode.width)×\(mode.height) à \(mode.refresh) Hz, son \(settings.audio.channels) canaux, \(settings.consoleProfile, privacy: .public)")
         do {
             try engine.start(params)
+            if !isVisitor { extraDisplayChanged(AppModel.shared.near.center.extras[host.id.uuidString]) }
             // PyroWave : le débit du lien, juste après le démarrage (définition ramenée).
             followLink()
         } catch SessionEngine.StartError.tooManyComputers {

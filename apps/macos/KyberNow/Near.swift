@@ -26,6 +26,9 @@ final class NearDesk: ObservableObject {
         center.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &watchers)
         center.onOpen = { [weak app] in app?.openAsDisplay($0) }
         center.onEnd = { [weak app] id in app?.sessions.all.first { $0.near?.computerID == id }?.end() }
+        center.$extras.sink { [weak app] extras in
+            for s in app?.sessions.all ?? [] where !s.isVisitor { s.extraDisplayChanged(extras[s.host.id.uuidString]) }
+        }.store(in: &watchers)
         center.$request.compactMap { $0 }.removeDuplicates().sink { [weak app] _ in if let app { NearDialogs.surface(app) } }.store(in: &watchers)
         center.$problem.compactMap { $0 }.sink { [weak app] in app?.show($0, warning: true) }.store(in: &watchers)
         // L'état des ordinateurs se relit toutes les quelques secondes : seuls les vrais changements comptent.

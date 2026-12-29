@@ -44,7 +44,7 @@
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, Weak};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -214,6 +214,8 @@ pub struct InputPipeline {
     sdl_held: AtomicBool,
     /// Les clics visent un champ de texte (docs/clavier-automatique.md).
     keyboard: OnceLock<Arc<crate::keyboard::KeyboardLink>>,
+    /// L'écran en plus de l'ordinateur, que cette session ne montre pas (0 : aucun).
+    extra_display: OnceLock<Arc<AtomicU32>>,
     /// Sessions inactives (docs/sessions-inactives.md) : la personne est là.
     presence: OnceLock<Arc<super::presence::Presence>>,
     /// « Ctrl agit comme ⌘ » (face à une Station Mac) : Ctrl et ⊞ échangés
@@ -348,6 +350,7 @@ impl InputPipeline {
                 switch: Mutex::new(()),
                 sdl_held: AtomicBool::new(core_pads),
                 keyboard: OnceLock::new(),
+                extra_display: OnceLock::new(),
                 presence: OnceLock::new(),
                 rumbling: Mutex::new(HashSet::new()),
                 control_as_command: AtomicBool::new(false),
@@ -503,6 +506,16 @@ impl InputPipeline {
     /// Identifiant d'écran de Kyber de l'écran `screen` de l'appareil.
     pub fn screen_display_id(&self, screen: usize) -> Option<u32> {
         self.screens.lock().unwrap().iter().find(|s| s.screen == screen).map(|s| s.display_id)
+    }
+
+    /// L'écran en plus de l'ordinateur ([`crate::session::Session::set_extra_display`]).
+    pub(crate) fn attach_extra_display(&self, extra: Arc<AtomicU32>) {
+        let _ = self.extra_display.set(extra);
+    }
+
+    /// Le pointeur annoncé là n'est plus sur l'écran de la session.
+    fn is_extra(&self, display_id: u32) -> bool {
+        display_id != self.display_id && self.extra_display.get().is_some_and(|e| e.load(Ordering::Relaxed) == display_id)
     }
 
     /// La couche de pointeur qui reçoit le pointeur annoncé sur cet écran de
@@ -1538,6 +1551,9 @@ impl ConsumerInterface for CursorHandler {
         let Some(pipeline) = self.pipeline.upgrade() else { return };
         let display_id = cursor.display_id;
         let Some(layer) = pipeline.pointer_for(display_id) else { return };
+        if pipeline.is_extra(display_id) {
+            return layer.left_screen();
+        }
         let remote = {
             let mut shapes = self.last_shapes.lock().unwrap();
             decode_cursor(cursor, shapes.entry(Arc::as_ptr(&layer) as usize).or_default())
@@ -2240,6 +2256,25 @@ mod tests {
         // l'ordinateur (sans écran virtuel) va à la couche principale, comme avant.
         b.pipeline.set_screens(vec![ScreenTarget { screen: 0, display_id: 1, host_size: (1920, 1080), pointer: None }]);
         assert!(Arc::ptr_eq(&b.pipeline.pointer_for(5).unwrap(), b.pipeline.pointer()));
+    }
+
+    /// Une session à un écran, et un écran en plus à côté : le pointeur qui y
+    /// passe disparaît d'ici, sans que ses positions de là-bas s'y mélangent.
+    #[test]
+    fn le_pointeur_passe_sur_l_ecran_en_plus() {
+        let b = Bench::new();
+        let extra = Arc::new(AtomicU32::new(0));
+        b.pipeline.attach_extra_display(extra.clone());
+        assert!(!b.pipeline.is_extra(9), "aucun écran en plus");
+        extra.store(9, Ordering::Relaxed);
+        assert!(b.pipeline.is_extra(9) && !b.pipeline.is_extra(b.pipeline.display_id));
+        let layer = b.pipeline.pointer().clone();
+        layer.remote_cursor_changed(RemoteCursor { visible: true, image: None, position: (1919, 500) });
+        layer.left_screen();
+        assert!(layer.state().remote_hidden);
+        assert_eq!(layer.state().remote_position, Some((1919.0, 500.0)));
+        layer.remote_cursor_changed(RemoteCursor { visible: true, image: None, position: (1900, 510) });
+        assert!(!layer.state().remote_hidden, "il est revenu");
     }
 
     #[test]

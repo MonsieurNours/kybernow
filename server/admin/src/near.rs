@@ -211,6 +211,8 @@ pub struct Wish {
 
 #[derive(Default)]
 struct Inner {
+    /// L'écran en plus en place : sa demande, son numéro chez Kyber, son côté.
+    extra: Option<(String, u32, Place)>,
     devices: HashMap<String, Present>,
     asks: Vec<Ask>,
     turns: u64,
@@ -344,6 +346,11 @@ impl Near {
                 "asked": mine,
                 "receiving": receiving,
             });
+            if let Some((id, display, place)) = &i.extra
+                && i.asks.iter().any(|a| a.id == *id && a.state == State::Open)
+            {
+                v["extra"] = json!({ "display": display, "place": place });
+            }
             if list {
                 v["devices"] = Self::list(i, key, offered);
             }
@@ -453,6 +460,12 @@ impl Near {
                 _ => Err(None),
             }
         })
+    }
+
+    /// L'écran de cette demande est en place : les appareils l'apprennent.
+    pub fn placed(&self, id: &str, display: u32, place: Place) {
+        self.inner.lock().unwrap().extra = Some((id.to_string(), display, place));
+        self.changed.notify_waiters();
     }
 
     pub fn is_open(&self, id: &str) -> bool {

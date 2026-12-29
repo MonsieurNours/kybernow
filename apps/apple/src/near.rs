@@ -102,6 +102,15 @@ pub unsafe extern "C" fn kn_near_watch_computers(w: *const KnNearWatch, ids: *co
     })
 }
 
+/// L'écran en plus de l'ordinateur de cette session (`extra.display` des
+/// nouvelles), ou 0 : le pointeur qui y passe est caché ici, puis revient.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_session_set_extra_display(s: *const crate::KnSession, display: u32) {
+    kybernow_core::ffi_guard!({
+        crate::with(s, |s| s.set_extra_display(display));
+    })
+}
+
 /// L'app n'est plus au premier plan : chaque ordinateur l'apprend tout de suite.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kn_near_watch_free(w: *mut KnNearWatch) {
