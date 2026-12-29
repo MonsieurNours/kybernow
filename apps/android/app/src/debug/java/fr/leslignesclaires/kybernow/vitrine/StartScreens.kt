@@ -142,12 +142,14 @@ internal fun startScreens() = with(VitrineScreens) {
     // Les manettes, à la télé
     fun pads(id: String, list: List<Gamepad>, chosen: Int = 1, trying: Boolean = false, sticks: (StickFlow.() -> Unit)? = null) = add("manettes.$id") { s, _ ->
         val flow = remember { StickFlow(null).apply { sticks?.invoke(this) } }
-        TvUnits(s.width) { CristalTheme(appearance = s.appearance, alwaysDark = true) { Box(Modifier.fillMaxSize().background(LocalCristal.current.background)) { GamepadsContent(list, { null }, { _, _ -> }, {}, trying, first = chosen, sticks = flow) } } }
+        // Les noms des maquettes, dans leur langue.
+        val named = list.map { it.copy(name = it.name.split('|')[if (s.lang == "fr") 0 else 1]) }
+        TvUnits(s.width) { CristalTheme(appearance = s.appearance, alwaysDark = true) { Box(Modifier.fillMaxSize().background(LocalCristal.current.background)) { GamepadsContent(named, { null }, { _, _ -> }, {}, trying, first = chosen, sticks = flow) } } }
     }
     fun pad(i: Int, name: String, sony: Boolean, link: PadLink, battery: Int, slot: Int) = Gamepad(i, "$i", name, if (sony) 0x054C else 0x045E, 0, 2, battery, slot, false, link = link)
-    val two = listOf(pad(1, "DualSense", true, PadLink.USB, 82, 0), pad(2, "Xbox Wireless Controller", false, PadLink.WIRELESS, 47, 1))
+    val two = listOf(pad(1, "DualSense de Camille|Camille’s DualSense", true, PadLink.USB, 82, 0), pad(2, "Manette Xbox|Xbox controller", false, PadLink.WIRELESS, 47, 1))
     pads("liste", two)
-    pads("quatre", two + listOf(pad(3, "DualSense", true, PadLink.WIRELESS, 100, 2), pad(4, "8BitDo Ultimate", false, PadLink.WIRELESS, 64, 3), pad(5, "Switch Pro", false, PadLink.WIRELESS, 80, -1)))
+    pads("quatre", two + listOf(pad(3, "DualSense de Léo|Léo’s DualSense", true, PadLink.WIRELESS, 100, 2), pad(4, "Manette 8BitDo|8BitDo controller", false, PadLink.WIRELESS, 64, 3), pad(5, "Manette Switch Pro|Switch Pro controller", false, PadLink.WIRELESS, 80, -1)))
     pads("xbox", two, chosen = 2)
     pads("essai", two, trying = true)
     pads("aucune", emptyList())

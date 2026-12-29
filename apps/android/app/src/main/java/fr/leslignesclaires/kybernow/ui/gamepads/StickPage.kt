@@ -122,9 +122,10 @@ class StickFlow(private val desk: StickDesk?) {
 
     fun open(at: Int) {
         slot = at
+        if (desk == null) return
         bits = 0
         leave()
-        desk?.open(at)
+        desk.open(at)
     }
 
     fun close() { slot = -1; desk?.close() }

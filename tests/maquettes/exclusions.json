@@ -308,6 +308,8 @@
   {"apps": ["android", "android-tablette"], "ecrans": "ajouter.*,bienvenue.*,compte.*,pret.*,session.*,phoneset.*,tvset.*,demarrage.*", "sel": ".p-stat", "raison": "barre d'état du système"},
   {"apps": ["android", "android-tablette"], "ecrans": "ajouter.*,bienvenue.*,compte.*,pret.*,session.*,phoneset.*,tvset.*,demarrage.*", "sel": ".p-indic", "raison": "trait d'accueil du système"},
   {"apps": ["android"], "ecrans": "phone.*,bienvenue.tel.*", "rect": [0, 616, 390, 24], "raison": "l'ombre des jaquettes est coupée net dans la maquette par le bord de sa rangée, ce qui se voit en clair ; l'app la laisse finir"},
+  {"apps": ["androidtv"], "ecrans": "manettes.liste,manettes.quatre", "sel": ".g-mt", "raison": "« Penchez la manette : le dessin la suit » : le dessin d'Android ne suit pas les mouvements, la page dit d'appuyer"},
+  {"apps": ["androidtv"], "ecrans": "manettes.liste,manettes.quatre,manettes.xbox,manettes.essai", "sel": ".g-stick", "raison": "la maquette fait tourner un stick en démonstration ; l'app montre une manette au repos"},
   {"apps": ["androidtv"], "ecrans": "bienvenue.tele.*", "sel": ".t-haut", "raison": "ancienne rangée du haut ; tv.accueil fait foi"},
   {"apps": ["androidtv"], "ecrans": "bienvenue.tele.*", "rect": [0, 975, 1920, 105], "raison": "la rangée des autres ordinateurs et la légende manquent dans cette suite ; tv.accueil fait foi"},
   {"apps": ["android", "android-tablette", "androidtv"], "ecrans": "phone.*,tv.*,bienvenue.*,session.*", "sel": ".jq b", "raison": "lettrage des jaquettes : une vraie jaquette porte déjà son nom, l'app n'écrit rien dessus"},
