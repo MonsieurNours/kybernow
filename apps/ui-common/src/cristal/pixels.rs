@@ -260,23 +260,28 @@ fn blur_plane(d: &mut [u8], w: usize, h: usize, ch: usize, sigma: f32) {
     }
 }
 
-/// Les moyennes glissantes d'une rangée à l'autre, ses canaux ensemble.
+/// Les moyennes glissantes de chaque rangée, ses canaux ensemble : des sommes depuis le début de la rangée, dont la
+/// différence donne chaque moyenne, plusieurs à la fois.
 fn across<const C: usize>(d: &mut [u8], w: usize, boxes: &[(usize, usize); 3]) {
-    let mut line = vec![[0u8; C]; w];
+    let mut sums = vec![0u32; (w + 1) * C];
     for row in d.chunks_exact_mut(w * C) {
         // Une rangée vide le reste.
         if row.iter().all(|v| *v == 0) { continue }
         for &(before, after) in boxes {
-            line.iter_mut().zip(row.chunks_exact(C)).for_each(|(l, r)| l.copy_from_slice(r));
+            let mut sum = [0u32; C];
+            for (s, v) in sums[C..].chunks_exact_mut(C).zip(row.chunks_exact(C)) {
+                for c in 0..C { sum[c] += v[c] as u32; s[c] = sum[c] }
+            }
             let size = (before + after + 1) as u32;
             let inv = (1u64 << 32).div_ceil(size as u64);
-            let mut sum = [0u32; C];
-            for l in &line[..w.min(after)] { for c in 0..C { sum[c] += l[c] as u32 } }
-            for (i, o) in row.chunks_exact_mut(C).enumerate() {
-                if i + after < w { let l = &line[i + after]; for c in 0..C { sum[c] += l[c] as u32 } }
-                if i > before { let l = &line[i - before - 1]; for c in 0..C { sum[c] -= l[c] as u32 } }
-                for c in 0..C { o[c] = (((sum[c] + size / 2) as u64 * inv) >> 32) as u8 }
+            let mean = |hi: u32, lo: u32| (((hi - lo + size / 2) as u64 * inv) >> 32) as u8;
+            // Les bords s'arrêtent à la rangée ; entre eux, tout se lit d'un trait.
+            let (a, b) = (before.min(w), w.saturating_sub(after).max(before.min(w)));
+            for i in (0..a).chain(b..w) {
+                for c in 0..C { row[i * C + c] = mean(sums[(i + after + 1).min(w) * C + c], sums[i.saturating_sub(before) * C + c]) }
             }
+            let n = (b - a) * C;
+            for ((d, hi), lo) in row[a * C..][..n].iter_mut().zip(&sums[((a + after + 1).min(w)) * C..]).zip(&sums[(a - before.min(a)) * C..]) { *d = mean(*hi, *lo) }
         }
     }
 }
@@ -346,6 +351,53 @@ pub fn filter(p: &mut Pixmap, f: &Filter) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Les boucles qui en traitent plusieurs à la fois, contre leur définition, un pixel à la fois.
+    #[test]
+    fn les_boucles_rapides_ne_changent_rien() {
+        let mut seed = 7u32;
+        let mut any = move || { seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223); (seed >> 24) as u8 };
+        for w in [1usize, 3, 5, 16, 17, 37, 64, 90, 131] {
+            // Prémultiplié, avec des suites vides et pleines.
+            let src: Vec<u8> = (0..w).flat_map(|i| { let a = match i / 20 % 3 { 0 => 0, 1 => 255, _ => any() }; let m = |v: u8| (v as u32 * a as u32 / 255) as u8; [m(any()), m(any()), m(any()), a] }).collect();
+            let dst: Vec<u8> = (0..w * 4).map(|_| any()).collect();
+            let part = |v: u32| (v + 128 + ((v + 128) >> 8)) >> 8;
+            for k in [0u32, 1, 90, 254, 255] {
+                let mut d = dst.clone();
+                blend_row(&mut d, &src, k);
+                for i in 0..w * 4 {
+                    let q = |v: u8| if k == 255 { v as u32 } else { part(v as u32 * k) };
+                    let want = if k == 0 { dst[i] as u32 } else { (q(src[i]) + part(dst[i] as u32 * (255 - q(src[i | 3])))).min(255) };
+                    assert_eq!(d[i] as u32, want, "pose, {w} pixels, {k}");
+                }
+            }
+            let cover: Vec<u8> = (0..w).map(|_| any()).collect();
+            for alpha in [0u32, 77, 256] {
+                let mut d = dst.clone();
+                tint_row(&mut d, &cover, [200, 100, 3], alpha);
+                for i in 0..w * 4 {
+                    let a = cover[i / 4] as u32 * alpha;
+                    assert_eq!(d[i] as u32, ([200, 100, 3, 255][i & 3] * a + dst[i] as u32 * (FULL - a) + FULL / 2) / FULL, "teinte");
+                }
+            }
+            for &(before, after) in &[(0usize, 0usize), (3, 3), (9, 8), (40, 40), (70, 69)] {
+                let mut d = dst.clone();
+                across::<4>(&mut d, w, &[(before, after), (0, 0), (0, 0)]);
+                let size = (before + after + 1) as u32;
+                for i in 0..w * 4 {
+                    let sum: u32 = (0..w).filter(|x| x + before >= i / 4 && *x <= i / 4 + after).map(|x| dst[x * 4 + i % 4] as u32).sum();
+                    assert_eq!(d[i] as u32, (sum + size / 2) / size, "moyenne, {w} pixels, {before} {after}");
+                }
+            }
+        }
+        // Une image paire : la moyenne de quatre pixels, comme la règle générale.
+        let p = super::super::cout::cover(4, 34, 22);
+        let h = half(&p).unwrap();
+        for (x, y) in [(0u32, 0u32), (16, 10), (7, 3)] {
+            let at = |x: u32, y: u32, c: usize| p.data()[((y * 34 + x) * 4) as usize + c] as u32;
+            for c in 0..4 { assert_eq!(h.data()[((y * 17 + x) * 4) as usize + c] as u32, (at(2 * x, 2 * y, c) + at(2 * x + 1, 2 * y, c) + at(2 * x, 2 * y + 1, c) + at(2 * x + 1, 2 * y + 1, c) + 2) / 4) }
+        }
+    }
 
     /// Le temps de chaque travail, par million de pixels : `cargo test --release … -- --ignored --nocapture vitesse`.
     #[test]
