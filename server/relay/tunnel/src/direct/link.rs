@@ -69,6 +69,8 @@ const GAIN: Duration = ms(2);
 const GROWTH: Duration = ms(10);
 /// La charge d'essai : autant de paliers, de cette durée.
 pub const LOAD_STEPS: u8 = 4;
+/// Paliers refaits, au plus.
+pub const LOAD_AGAIN: u8 = 2;
 const LOAD_STEP: Duration = ms(200);
 /// Débit d'image pris en compte, au plus et au moins (kbit/s).
 const LOAD_KBPS: (u32, u32) = (2_000, 120_000);
@@ -148,6 +150,15 @@ impl Measure {
         let gap = self.relay.unwrap_or_default().saturating_sub(self.direct.unwrap_or_default()) / 2;
         (gap * 3 / 2 + ms(20)).min(HOLD_MAX)
     }
+}
+
+/// Ce que dit un palier de la charge d'essai.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Load {
+    Passed,
+    /// Tout est arrivé, mais un chemin s'est allongé.
+    Slower,
+    Lost,
 }
 
 /// Signe ce que le tunnel dit par le relais : sens, numéro, message.
@@ -803,8 +814,13 @@ impl Link {
         self.echo(DIRECT);
     }
 
+    /// Paquets de charge reçus dans ce palier.
+    pub fn loaded(&self) -> u32 {
+        self.st.lock().unwrap().loaded.1
+    }
+
     /// Le palier fini : rien de perdu, et aucun chemin ne s'est allongé.
-    pub async fn load_passed(&self, sent: u32, m: &Measure) -> bool {
+    pub async fn load_passed(&self, sent: u32, m: &Measure) -> Load {
         // Les derniers paquets sont peut-être encore en route.
         for _ in 0..12 {
             if self.st.lock().unwrap().loaded.1 >= sent {
@@ -814,7 +830,13 @@ impl Link {
         }
         let st = self.st.lock().unwrap();
         let grew = |path: usize, base: Option<Duration>| median(st.rtts[path].iter().copied()).is_some_and(|d| d > base.unwrap_or_default() + GROWTH);
-        st.loaded.1 >= sent && !grew(RELAY, m.relay) && !grew(DIRECT, m.direct)
+        if st.loaded.1 < sent {
+            Load::Lost
+        } else if grew(RELAY, m.relay) || grew(DIRECT, m.direct) {
+            Load::Slower
+        } else {
+            Load::Passed
+        }
     }
 
     /// L'aller-retour récent de chaque chemin : le relais, puis le direct.

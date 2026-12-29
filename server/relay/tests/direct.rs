@@ -428,14 +428,14 @@ async fn des_adresses_muettes_ne_recoivent_presque_rien() {
     assert_eq!(s.offer(&ask(victim)).err(), Some(DirectError::NoAddress));
     sleep(ms(300)).await;
     s.moving.store(false, Ordering::Relaxed);
-    let before = s.net.sent_to(AWAY.into());
+    let before = s.net.sent_to(HOME.into(), AWAY.into());
     s.offer(&ask(AWAY)).unwrap();
     assert!((0..1000).all(|_| s.offer(&ask(AWAY)).is_err()), "une recherche à la fois");
     sleep(ms(4000)).await;
-    let sent = s.net.sent_to(AWAY.into()) - before;
+    let sent = s.net.sent_to(HOME.into(), AWAY.into()) - before;
     println!("huit adresses muettes : {sent} paquets");
-    assert!(sent <= 8 * 5 + 10, "{sent}");
-    assert_eq!(s.net.sent_to(victim.into()), 0);
+    assert!(sent <= 8 * 5, "{sent}");
+    assert_eq!(s.net.sent_to(HOME.into(), victim.into()), 0);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

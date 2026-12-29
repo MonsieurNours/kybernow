@@ -93,7 +93,7 @@ Measured in simulation on 29 December 2026, with Kyber's versions of quinn, pict
 ### To direct: prove it
 
 1. **Echoes**, for a second and a half, through both paths, at the **real size** of the picture's packets. The round trip must be at least 2 ms shorter, with **no loss** on the direct path.
-2. **A short load**, in four 200 ms steps, up to **half** the picture's current bitrate. It comes on top of the picture, which goes on through the relay: going up to the full bitrate would need an uplink twice as large. It stops at the first step that loses a packet, or that makes either path's round trip 10 ms longer: we then stay on the relay. A network that throttles UDP shows here, or during the trial that follows.
+2. **A short load**, in four 200 ms steps, up to **half** the picture's current bitrate. It comes on top of the picture, which goes on through the relay: going up to the full bitrate would need an uplink twice as large. It stops at the first step that loses a packet, or that makes either path's round trip 10 ms longer: we then stay on the relay. When nothing is lost, a step that only made the round trip longer is done once more (two in all): a hiccup of the device goes away, a full line does not. A network that throttles UDP shows here, or during the trial that follows.
 3. **The move.** Each end now sends on the direct path and marks the end on the relay. The other keeps the first direct packets until that mark, then hands them over in order, spread out. The wait follows the measured gap between the two paths, plus half and 20 ms, limited in time (300 ms) and in memory (2 MiB).
 4. **On trial**, the first five seconds of moving picture: any loss, or a round trip that grows by 10 ms, and the relay takes over.
 

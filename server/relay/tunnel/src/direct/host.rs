@@ -16,7 +16,7 @@ use base64::engine::general_purpose::STANDARD;
 use rustls::pki_types::PrivateKeyDer;
 use tokio::time::timeout;
 
-use super::link::{Ended, Ends, LOAD_STEPS, Link};
+use super::link::{Ended, Ends, LOAD_AGAIN, LOAD_STEPS, Link};
 use super::probe::{Search, Searches, check_proof, unhex};
 use super::{ALPN_DIRECT, Port};
 use crate::frame::{read_msg, write_msg};
@@ -194,11 +194,14 @@ async fn serve(incoming: quinn::Incoming, searches: Arc<Searches>, host: Arc<dyn
                 }
             })
         };
-        let mut loaded = 0;
+        let (mut loaded, mut again) = (0, LOAD_AGAIN);
         while let Ok(Some(msg)) = read_msg(&mut ctl).await {
             match msg {
-                // Chaque palier une fois, dans l'ordre, avant que l'image ne passe.
-                Msg::DirectLoad { step, kbps } if step == loaded + 1 && step <= LOAD_STEPS && !link.in_use() => {
+                // Les paliers dans l'ordre, deux refaits au plus, avant que l'image ne passe.
+                Msg::DirectLoad { step, kbps } if (step == loaded + 1 || step == loaded && again > 0) && (1..=LOAD_STEPS).contains(&step) && !link.in_use() => {
+                    if step == loaded {
+                        again -= 1;
+                    }
                     loaded = step;
                     let sent = link.load(step, kbps).await;
                     if write_msg(&mut ctl, &Msg::DirectLoaded { step, sent }).await.is_err() {

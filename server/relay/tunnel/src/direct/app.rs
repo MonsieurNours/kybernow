@@ -14,7 +14,7 @@ use rustls::{DigitallySignedStruct, SignatureScheme};
 use tokio::sync::watch;
 use tokio::time::timeout;
 
-use super::link::{Ended, Ends, LOAD_STEPS, Link, Measure, Way};
+use super::link::{Ended, Ends, LOAD_AGAIN, LOAD_STEPS, Link, Load, Measure, Way};
 use super::nets::Guard;
 use super::probe::{Search, Searches, proof, unhex};
 use super::{ALPN_DIRECT, DirectError, Offer, Port, SEARCH, VERSION};
@@ -26,6 +26,13 @@ use crate::transport::{AbortOnDrop, RelayStream};
 /// Après une première réponse, le temps d'en voir une meilleure.
 const SETTLE: Duration = Duration::from_millis(150);
 const HANDSHAKE: Duration = Duration::from_secs(3);
+
+/// Au journal, sans adresse.
+fn say(what: &str) {
+    log::info!("connexion directe : {what}");
+    #[cfg(feature = "test-net")]
+    println!("{what}");
+}
 
 /// La Station, reconnue à l'identifiant que l'app a gardé.
 #[derive(Debug)]
@@ -149,21 +156,32 @@ impl AppSide {
     pub async fn prove(&self, kbps: u32) -> Result<Measure, DirectError> {
         let doubt = || if matches!(self.link.way(), Way::Ended(_)) { DirectError::NoPath } else { DirectError::NotBetter };
         if !self.link.ready().await {
+            say("les paquets de l'image ne tiennent pas");
             return Err(doubt());
         }
         let m = self.link.measure().await;
         if !m.better() {
+            say(&format!("pas mieux que le relais ({m:?})"));
             return Err(doubt());
         }
+        let mut again = LOAD_AGAIN;
         for step in 1..=LOAD_STEPS {
-            if !self.load(step, kbps, &m).await.unwrap_or(false) {
+            // Rien de perdu, mais un aller-retour plus long : un à-coup de l'appareil
+            // ou du Wi-Fi passe, une ligne pleine non. Le palier se refait une fois.
+            let mut passed = self.load(step, kbps, &m).await.unwrap_or(Load::Lost);
+            if passed == Load::Slower && again > 0 {
+                again -= 1;
+                passed = self.load(step, kbps, &m).await.unwrap_or(Load::Lost);
+            }
+            if passed != Load::Passed {
+                say(&format!("la charge ne passe pas (palier {step}, {:?})", self.link.round_trips()));
                 return Err(doubt());
             }
         }
         Ok(m)
     }
 
-    async fn load(&self, step: u8, kbps: u32, m: &Measure) -> std::io::Result<bool> {
+    async fn load(&self, step: u8, kbps: u32, m: &Measure) -> std::io::Result<Load> {
         self.link.load_begins(step);
         let mut ctl = self.ctl.lock().await;
         write_msg(&mut *ctl, &Msg::DirectLoad { step, kbps }).await?;
@@ -176,11 +194,15 @@ impl AppSide {
         let sent = tokio::select! {
             r = timeout(HANDSHAKE, read_msg(&mut *ctl)) => match r {
                 Ok(Ok(Some(Msg::DirectLoaded { step: s, sent }))) if s == step => sent,
-                _ => return Ok(false),
+                _ => return Ok(Load::Lost),
             },
-            () = echoes => return Ok(false),
+            () = echoes => return Ok(Load::Lost),
         };
-        Ok(self.link.load_passed(sent, m).await)
+        let passed = self.link.load_passed(sent, m).await;
+        if passed != Load::Passed {
+            say(&format!("palier {step} : {passed:?}, {} paquets sur {sent}", self.link.loaded()));
+        }
+        Ok(passed)
     }
 
     /// L'image passe sur le direct, d'abord à l'essai.
