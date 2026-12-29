@@ -488,7 +488,7 @@ struct PanelSwitch: View {
             .opacity(enabled ? 1 : 0.45)
             .animation(reduce ? nil : .easeOut(duration: 0.2), value: on)
         }
-        .disabled(!enabled)
+        .knDisabled(!enabled)
         .accessibilityRepresentation { Toggle(isOn: Binding(get: { on }, set: set)) { Text(verbatim: label) }.disabled(!enabled) }
     }
 }
@@ -536,7 +536,7 @@ struct PanelButton: View {
             .clipShape(KNCutShape(radius: 6, chamfer: kind == .primary ? 9 : 0))
             .opacity(enabled ? 1 : 0.45)
         }
-        .disabled(!enabled)
+        .knDisabled(!enabled)
         .accessibilityLabel(Text(verbatim: title))
     }
 }
@@ -564,7 +564,7 @@ struct PanelPill: View {
             .background(s.lit ? SessionInk.lit : on ? SessionInk.chosen : .clear, in: RoundedRectangle(cornerRadius: 7))
             .overlay { if !bare, !s.lit { RoundedRectangle(cornerRadius: 7).strokeBorder(SessionInk.line, lineWidth: 1) } }
         }
-        .disabled(!enabled)
+        .knDisabled(!enabled)
         .accessibilityLabel(Text(verbatim: title))
         .accessibilityAddTraits(on ? .isSelected : [])
     }

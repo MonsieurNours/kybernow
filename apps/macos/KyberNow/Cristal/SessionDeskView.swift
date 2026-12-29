@@ -91,7 +91,7 @@ struct LeavePanel: View {
             VStack(alignment: .leading, spacing: 15 * u) {
                 VStack(alignment: .leading, spacing: 9 * u) { ForEach(facts.lines, id: \.self) { KNText($0, .panelText, color: SessionInk.quiet) } }
                 HStack(spacing: 7.5 * u) {
-                    PanelButton(title: facts.first.title, icon: facts.first.icon) { act(false) }
+                    PanelButton(title: facts.first.title, icon: facts.first.icon) { act(false) }.environment(\.knFocusHere, true)
                     PanelButton(title: facts.leave, kind: .primary) { act(true) }
                 }
             }

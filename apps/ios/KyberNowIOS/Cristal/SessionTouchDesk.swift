@@ -1,5 +1,5 @@
-// Ce que le tiroir et ses panneaux disent de la session, et ce qu'ils y
-// changent, sur iPhone et iPad. Même partage que sur Mac (SessionDesk.swift) :
+// Ce que le tiroir (la barre, sur l'Apple TV) et ses panneaux disent de la
+// session, et ce qu'ils y changent, sur iPhone, iPad et Apple TV. Même partage que sur Mac (SessionDesk.swift) :
 // ce que le cœur sait changer s'applique tout de suite ; le reste est gardé et
 // le panneau le dit (« À partir de la prochaine connexion »).
 
@@ -69,7 +69,11 @@ extension SessionController {
         var s = host.settings
         s.display = .match
         s.limit4K = false
+        #if os(tvOS)
+        return TVDisplay.mode(for: s)
+        #else
         return ExternalDisplay.shared.mode(for: s) ?? DeviceDisplay.mode(for: s, screen: deviceScreen)
+        #endif
     }
 
     var pictureFacts: PictureFacts {
@@ -115,7 +119,13 @@ extension SessionController {
             help: shaky ? formatHelp + " " + r(pyrowaveLink == .relay ? "formats.relais" : "formats.wifi") : formatHelp, warns: shaky)
         let tones = Pick<Int>(options: (0..<3).filter { $0 != 2 || hdr.shown }.map { .init(id: $0, title: r("value.couleurs.\($0)"), refused: noColours[$0]) },
                               selection: colours, help: r("couleursT.\(colours)"))
-        let shapes = Pick<Int>(options: [0, 1, 2].map { .init(id: $0, title: r("value.def.\($0)")) }, selection: definition)
+        #if os(tvOS)
+        // L'Apple TV va à 4K : il n'y a rien à limiter, sauf un choix fait ailleurs.
+        let kinds = definition == 1 ? [0, 1, 2] : [0, 2]
+        #else
+        let kinds = [0, 1, 2]
+        #endif
+        let shapes = Pick<Int>(options: kinds.map { .init(id: $0, title: r("value.def.\($0)")) }, selection: definition)
         let pace = s.display != .custom || s.customRefresh == own.refresh ? 0 : s.customRefresh == 60 ? 1 : s.customRefresh == 30 ? 2 : nil
         let paces = Pick<Int>(options: (0..<3).map { .init(id: $0, title: r("value.hz.\($0)")) }, selection: pace)
         let index: [Profile: Int] = [.jeu: 0, .bureau: 1, .max: 2, .auto: 3]
@@ -197,14 +207,23 @@ extension SessionController {
             }
         // « Comme la fenêtre » : l'app Mac seule.
         case .displays, .fit: break
+        case let .bitrateStep(n): bitrateStep(n)
+        case let .offer(id): if id == "hevc" { switchToHEVC() } else { runAutoTest() }
         case .settings: allSettings()
         }
     }
 
+    /// Un cran de débit, à la télé : 1 sous 20 Mbit/s, 5 sous 100, 10, puis 50.
+    private func bitrateStep(_ n: Int) {
+        let s = host.settings, range = ConnectionSettings.bitrateRange(s.codec)
+        let now = s.bitrate(width: max(1, streamMode.width), height: max(1, streamMode.height), refresh: max(1, streamMode.refresh))
+        byHand { $0.bitrateMbps = CoreValues.clampManual(BitrateSteps.next(from: now, by: n, in: range), codec: $0.codec) }
+    }
 }
 
 // MARK: - Son
 
+#if os(iOS)
 extension SessionController {
     var soundFacts: SoundFacts {
         let s = host.settings.audio, mic = self.mic, later = s != startedAudio
@@ -222,7 +241,7 @@ extension SessionController {
         switch a {
         case let .channels(i): edit { $0.audio = AudioChoice.allCases[i] }
         case let .mute(on): soundMuted = on
-        case .keep: break
+        case .keep, .pickCamera, .output: break
         case let .microphone(on): if on != mic.lit { toggleMicrophone() }
         case let .camera(on): if on != (cameraState != .off) { toggleCamera() }
         case let .source(id): pickCamera(id)
@@ -293,13 +312,15 @@ extension SessionController {
         case let .haptics(on): host.settings.screenPadHaptics = on ? .medium : .off; store.update(host)
         case let .mouse(i): setMouse(MouseChoice.allCases[i])
         case let .pen(i): if pen.choices.indices.contains(i) { setPenMode(pen.choices[i].mode) }
-        case .controlIsCommand, .immersive, .menu: break
+        case .controlIsCommand, .immersive, .menu, .flip, .type, .pads: break
         case let .clipboard(on): edit(live: false) { $0.clipboard = on }
         case let .padSeen(_, v): if let c = GamepadChoice(rawValue: v) { edit(live: false) { $0.gamepad = c } }
         case .shortcuts: toggleShortcuts()
         }
     }
 }
+
+#endif
 
 // MARK: - Ordinateur
 
@@ -353,9 +374,9 @@ extension SessionController {
         rows.append((t("group.picture"), receivedParts.dropLast().joined(separator: " · ")))
         if let loweredText { rows.append((t("common.resolution"), loweredText)) }
         if let a = audioStats, a.channels > 0 {
-            rows.append((t("group.sound"), String(localized: "tampon \(Format.ms(a.bufferMs)) · sortie \(Format.ms(a.outputMs))")))
+            rows.append((t("group.sound"), String(localized: "tampon \(Moment.ms(a.bufferMs)) · sortie \(Moment.ms(a.outputMs))")))
             let lag = a.bufferMs + a.outputMs - (s?.displayMs ?? 0)
-            rows.append((String(localized: "Synchro"), String(localized: "son \(lag >= 0 ? "+" : "−")\(Format.ms(abs(lag))) après l'image") + (a.gaps > 0 ? " · " + String(localized: "\(a.gaps) trous") : "")))
+            rows.append((String(localized: "Synchro"), String(localized: "son \(lag >= 0 ? "+" : "−")\(Moment.ms(abs(lag))) après l'image") + (a.gaps > 0 ? " · " + String(localized: "\(a.gaps) trous") : "")))
         }
         if let cam = cameraStatsLine { rows.append((t("common.camera"), cam)) }
         func sum(_ f: (VideoStats) -> Int) -> String { "\(statsHistory.reduce(0) { $0 + f($1) })" }
@@ -447,10 +468,13 @@ extension SessionController {
     }
 
     private func copy(_ text: String?) {
+        // L'Apple TV n'a pas de presse-papiers : elle montre le QR code.
+        #if !os(tvOS)
         guard let text else { return }
         UIPasteboard.general.string = text
         copied = t("share.linkCopied")
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in if self?.copied == t("share.linkCopied") { self?.copied = nil } }
+        #endif
     }
 }
 
@@ -477,16 +501,24 @@ extension SessionController {
             picture = "\(host.settings.profileLabel) · \(codec)"
         }
         let channels = switch audioStats?.channels { case 6?: t("channels.51"); case 8?: t("channels.71"); case 2?: t("channels.stereo"); default: t("channels.\(["auto", "stereo", "51", "71", "onTheComputer"][AudioChoice.allCases.firstIndex(of: host.settings.audio) ?? 0])") }
+        #if os(tvOS)
+        let pads = GamepadBridge.shared.pads
+        let controls: String? = isGuest && !hasKeyboardAndMouse && !shareRole.pads ? nil : pads.isEmpty ? String(localized: "Aucune manette") : pads.count == 1 ? pads[0].name : t("manettes.controllers", ["n": "\(pads.count)"])
+        let microphone: SessionBarFacts.Switch? = nil
+        #else
+        let controls: String? = isGuest && !hasKeyboardAndMouse && !shareRole.pads ? nil : screenPad ? t("common.onScreenController") : t(directTouch ? "touch.directTouch" : "touch.touchpad")
+        let microphone: SessionBarFacts.Switch? = micShown ? .init(on: mic.lit, enabled: mic.reason == nil, help: t(mic.lit ? "micro.microphoneSentToTheComputer" : "micro.microphoneOff")) : nil
+        #endif
         let muted = soundMuted || host.settings.audio == .off && !isVisitor
         let recorded = recordingActive ? recording?.clock(at: now) : nil
         return SessionBarFacts(
             name: isGuest ? t("guest.guestOn", ["n": host.name]) : isBorrower ? t("borrower.lentBy", ["n": lendHost]) : title, place: place,
             link: lost ? .lost : weak ? .weak : .ok, state: t(lost ? "state.reconnecting" : weak ? "state.weakNetwork" : "state.smooth"), latency: latency,
             picture: warn ?? picture, pictureWarns: warn != nil, sound: soundMuted ? t("common.soundOff") : channels, muted: muted,
-            controls: isGuest && !hasKeyboardAndMouse && !shareRole.pads ? nil : screenPad ? t("common.onScreenController") : t(directTouch ? "touch.directTouch" : "touch.touchpad"),
+            controls: controls,
             share: isVisitor ? nil : asks > 0 ? (asks == 1 ? t("count.n1Request") : ShareText.requestCount(asks)) : guests == 1 ? t("count.n1Guest") : guests > 1 ? t("count.guests", ["n": "\(guests)"]) : share.state.map { Share.formatCode($0.code) } ?? t("sharePages.withACode"),
             shareCalls: asks > 0, recording: recorded,
-            microphone: micShown ? .init(on: mic.lit, enabled: mic.reason == nil, help: t(mic.lit ? "micro.microphoneSentToTheComputer" : "micro.microphoneOff")) : nil,
+            microphone: microphone,
             camera: cameraOffered && !isGuest ? .init(on: cameraState != .off, help: t(cameraState == .off ? "camera.turnOnCamera" : "camera.turnOffCamera")) : nil,
             end: isWatching ? Share.watchWord(.stop) : t(isGuest ? "leave.leave" : "common.disconnect"))
     }
@@ -550,6 +582,7 @@ extension SessionController {
         } else if isBorrower { giveBack() } else { panel = nil }
     }
 
+    #if os(iOS)
     /// Ce que montre le tiroir.
     func drawerFacts(at now: Date) -> DrawerFacts {
         DrawerFacts(bar: barFacts(at: now), keyboard: hasKeyboardAndMouse ? keyboardShown : nil, pad: !isGuest || shareRole.pads ? screenPad : nil,
@@ -574,4 +607,5 @@ extension SessionController {
             leaveFacts == nil ? end() : openPanel(.end)
         }
     }
+    #endif
 }

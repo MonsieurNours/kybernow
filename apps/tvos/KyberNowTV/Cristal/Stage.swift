@@ -225,6 +225,7 @@ struct TVStageView: View {
         .onChange(of: scene, initial: true) { _, s in stage.show(s) }
         .task(id: discovery.found.map(\.id)) { await found.resolve(discovery.found) }
         #if DEBUG
+        .overlay { if let v = app.vitrineSession { TVVitrineBoard(s: v.scene).id(v.id) } }
         .transformEnvironment(\.knFrozen) { if let i = app.vitrineInstant { $0 = i } }
         #endif
     }

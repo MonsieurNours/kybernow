@@ -71,11 +71,13 @@ struct PictureFacts {
     var fit: String?
     var refresh: Pick<Int>
     var displays: Pick<Int>?
+    /// À la télé, ce qu'un avis proposait : « Passer en HEVC », « Refaire le test ».
+    var offers: [(id: String, title: String)] = []
 }
 
 enum PictureAction {
     case profile(Int), back, bitrateAuto, bitrate(Double, done: Bool), bitrateStep(Int), adaptive(Bool), upscale(Bool), sharpness(Double, done: Bool)
-    case format(String), colours(Int), definition(Int), size(Int), refresh(Int), displays(Int), settings, fit
+    case format(String), colours(Int), definition(Int), size(Int), refresh(Int), displays(Int), settings, fit, offer(String)
 }
 
 struct PicturePanel: View {
@@ -188,6 +190,9 @@ struct PicturePanel: View {
 
     private var settings: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if !facts.offers.isEmpty {
+                Flow(spacing: 7.5 * u, line: 7.5 * u) { ForEach(facts.offers, id: \.id) { o in PanelButton(title: o.title, kind: .primary) { act(.offer(o.id)) } } }.padding(.top, 7.5 * u)
+            }
             PanelEffect(icon: .vite, text: t("effet.appliesRightAway"), above: slim ? 5.4 : 0)
             PanelDial(name: t("common.bitrate"), help: slim ? nil : facts.bitrate.help, ruled: false, auto: (facts.bitrate.auto, t("debit.auto"), { act(.bitrateAuto) }),
                       spoken: facts.bitrate.spoken, value: facts.bitrate.value, step: 0.02, nudge: { act(.bitrateStep($0)) }) { act(.bitrate($0, done: $1)) }
@@ -289,9 +294,12 @@ struct SoundFacts {
     var sources: PictureFacts.Pick<String>?
     /// À la télé : « Choisir un iPhone ou un iPad… », dont la caméra sert.
     var cameraPicker: String?
+    /// À la télé : par où sort le son, son retard s'il gêne, et de quoi en changer.
+    var output: Output?
+    struct Output { var name: String; var help: String; var warns: Bool; var change: String }
 }
 
-enum SoundAction { case channels(Int), mute(Bool), keep(Bool), microphone(Bool), camera(Bool), source(String), pickCamera }
+enum SoundAction { case channels(Int), mute(Bool), keep(Bool), microphone(Bool), camera(Bool), source(String), pickCamera, output }
 
 struct SoundPanel: View {
     let facts: SoundFacts
@@ -310,6 +318,11 @@ struct SoundPanel: View {
                 }
                 PanelRow(name: t("common.muteHere"), help: t("muted.soundKeepsPlayingOnThe"), ruled: facts.channels != nil) {
                     PanelSwitch(label: t("common.muteHere"), on: facts.muted) { act(.mute($0)) }
+                }
+                if let out = facts.output {
+                    PanelStack(name: out.name, help: out.help, warns: out.warns) {
+                        PanelButton(title: out.change, icon: .sound, wide: true) { act(.output) }
+                    }
                 }
                 if let keeps = facts.keeps {
                     PanelRow(name: t("common.keepSound"), help: t("garder.thisSessionStaysAudibleWhen")) {
@@ -400,10 +413,12 @@ struct ControlsFacts {
     /// À la télé : « Taper du texte ».
     var typing = false
     struct Switch: Identifiable { let id: String; let name: String; var help: String?; let on: Bool }
+    /// À la télé : la page des manettes, où on les essaie.
+    var padPage: String?
 }
 
 enum ControlsAction {
-    case key(String), touch(Int), autoKeyboard(Bool), screenPad(Int), haptics(Bool), mouse(Int), pen(Int), controlIsCommand(Bool), immersive(Int), menu(Int), clipboard(Bool), padSeen(String, String), shortcuts, flip(String, Bool), type
+    case key(String), touch(Int), autoKeyboard(Bool), screenPad(Int), haptics(Bool), mouse(Int), pen(Int), controlIsCommand(Bool), immersive(Int), menu(Int), clipboard(Bool), padSeen(String, String), shortcuts, flip(String, Bool), type, pads
 }
 
 struct ControlsPanel: View {
@@ -519,6 +534,7 @@ struct ControlsPanel: View {
                     KNText(t("common.controllers"), .part).accessibilityAddTraits(.isHeader)
                     if let no = facts.padsRefused { KNText(no, .custom(13.2, leading: 1.35), color: kn.warn).padding(.top, 9.24 * u) }
                     ForEach(facts.pads) { pad in padRow(pad) }
+                    if let page = facts.padPage { PanelButton(title: page, icon: .pad, kind: .bare) { act(.pads) }.padding(.leading, -11.64 * u) }
                 }
                 .padding(.top, 12 * u + 1)
                 .frame(maxWidth: .infinity, alignment: .leading)

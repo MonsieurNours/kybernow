@@ -111,6 +111,7 @@ final class AppModel: ObservableObject {
     var demoMenu: String?
     @Published var vitrine: VitrinePage?
     @Published var vitrineInstant: Double?
+    @Published var vitrineSession: (id: String, scene: TVVitrineSession)?
     @Published var vitrineBanner: HomeBanner?
     @Published var vitrineState: String?
     @Published var vitrineFocus: String?

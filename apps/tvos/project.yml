@@ -145,10 +145,23 @@ targets:
       - path: ../macos/KyberNow/Cristal/HomeParts.swift
       - path: ../macos/KyberNow/Cristal/ParcoursRegles.swift
       - path: ../macos/KyberNow/Cristal/Pret.swift
+      - path: ../macos/KyberNow/Cristal/Inactif.swift
+      - path: ../macos/KyberNow/Cristal/InactifRegles.swift
+      - path: ../macos/KyberNow/Cristal/SessionBar.swift
+      - path: ../macos/KyberNow/Cristal/SessionBoard.swift
+      - path: ../macos/KyberNow/Cristal/SessionDeskView.swift
+      - path: ../macos/KyberNow/Cristal/SessionFigures.swift
+      - path: ../macos/KyberNow/Cristal/SessionNotices.swift
+      - path: ../macos/KyberNow/Cristal/SessionPanels.swift
+      - path: ../macos/KyberNow/Cristal/SessionPieces.swift
+      - path: ../macos/KyberNow/Cristal/SessionSharing.swift
+      - path: ../macos/KyberNow/Cristal/SessionStates.swift
+      - path: ../macos/KyberNow/Cristal/VitrineSession.swift
       - path: ../macos/KyberNow/Cristal/TitleRow.swift
       - path: ../macos/KyberNow/Cristal/Vitrine.swift
       - path: ../ios/KyberNowIOS/Cristal/HomeBoard.swift
       - path: ../ios/KyberNowIOS/Cristal/HomeRules.swift
+      - path: ../ios/KyberNowIOS/Cristal/SessionTouchDesk.swift
     dependencies:
       - target: KyberKit
         embed: true

@@ -23,6 +23,8 @@ struct SessionNotice: View {
     var icon: KN.Icon?
     var tint: Color?
     var title: String?
+    /// Avant la combinaison : « Retour ou ».
+    var lead: String?
     /// « L1 + R1 + Start + Select », dessinée devant le texte.
     var combo: String?
     let text: String
@@ -38,7 +40,7 @@ struct SessionNotice: View {
     /// Au doigt, seul le texte est plus grand : les coins et les hauteurs gardent leurs points.
     private var point: CGFloat { touch == nil ? u : 1 }
 
-    private var spoken: String { [title, combo, text].compactMap { $0 }.joined(separator: " ") }
+    private var spoken: String { [title, lead, combo, text].compactMap { $0 }.joined(separator: " ") }
 
     var body: some View {
         Group {
@@ -87,7 +89,9 @@ struct SessionNotice: View {
                 ForEach(Array(text.split(separator: " ", omittingEmptySubsequences: true).enumerated()), id: \.offset) { _, w in KNText(String(w), .custom(15, leading: 1.3), maxLines: 1).fixedSize() }
             }
         } else if let combo {
-            HStack(spacing: 2.3 * u) { PadCombo(keys: combo, size: 12, plus: 400).padding(.leading, 2.25 * u); KNText(text, .custom(15, leading: 1.3), maxLines: 1).fixedSize() }
+            HStack(spacing: 2.3 * u) {
+                if let lead { KNText(lead, .custom(15, leading: 1.3), maxLines: 1).fixedSize().padding(.trailing, 2.25 * u) }
+                PadCombo(keys: combo, size: 12, plus: 400).padding(.leading, 2.25 * u); KNText(text, .custom(15, leading: 1.3), maxLines: 1).fixedSize() }
         } else {
             KNText(text, .custom(15, leading: 1.3), wrap: wraps ? .plain : .pretty)
         }
@@ -254,6 +258,7 @@ struct SessionDialog: View {
                         .keyboardShortcut(!keys ? nil : a.primary ? .defaultAction : .cancelAction)
                         // À la manette, on part du choix principal, jamais de celui qui quitte.
                         .environment(\.knDeckAside, !a.primary && actions.contains(where: \.primary))
+                        .environment(\.knFocusHere, a.primary)
                 }
             }
             .padding(.top, 19.5 * u)

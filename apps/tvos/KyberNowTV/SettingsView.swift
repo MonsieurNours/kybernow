@@ -12,6 +12,8 @@ import SwiftUI
 
 struct SettingsView: View {
     let hostID: UUID
+    /// Ouverts par-dessus une session : la refermer y revient.
+    var onClose: (() -> Void)?
     @EnvironmentObject private var app: AppModel
     @EnvironmentObject private var store: HostStore
     @ObservedObject private var prefs = Preferences.shared
@@ -25,6 +27,7 @@ struct SettingsView: View {
     enum Target: Hashable { case back, section(ComputerSection), profile(Int), row(String) }
 
     private var host: Host? { store.host(hostID) }
+    private func close() { if let onClose { onClose() } else { app.screen = .home } }
     private var hostName: String { host?.name ?? "" }
     private var status: HostStatus? { store.status[hostID] }
     private var info: HostInfo? { status?.info }
@@ -64,7 +67,7 @@ struct SettingsView: View {
             // Retour depuis le panneau : la rubrique choisie ; depuis la liste : l'accueil.
             switch focus {
             case .row?, .profile?: focus = .section(section)
-            default: app.screen = .home
+            default: close()
             }
         }
         .onAppear {
@@ -76,7 +79,7 @@ struct SettingsView: View {
 
     private func content(_ host: Host) -> some View {
         ZStack(alignment: .topLeading) {
-            Button { app.screen = .home } label: {
+            Button { close() } label: {
                 HStack(spacing: 10) {
                     Icon("arrow-left", size: 26, bold: true)
                     Text("Retour").font(Theme.sans(22, .medium))

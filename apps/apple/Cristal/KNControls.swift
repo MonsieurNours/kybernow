@@ -29,7 +29,40 @@ extension View {
     }
 }
 
+/// À la télé : le nombre de commandes d'une surface qui ont le focus (0 ou 1).
+/// Une commande perd le focus avant que la suivante le prenne : on ne conclut qu'après.
+@MainActor final class KNFocusSpy {
+    private var held = 0
+    private(set) var inside = false
+    /// La dernière commande choisie a disparu sous le focus : personne n'a voulu partir.
+    private(set) var lost = false
+    private var last: UUID?
+    /// Le focus entre ou sort ; `lost` dit s'il est sorti tout seul.
+    var changed: (Bool) -> Void = { _ in }
+    func gone(_ id: UUID, _ on: Bool) {
+        if id == last { lost = true }
+        if on { moved(id, false) } else { settle() }
+    }
+    func moved(_ id: UUID, _ on: Bool) {
+        if on { (last, lost) = (id, false) }
+        held += on ? 1 : -1
+        settle()
+    }
+    private func settle() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, inside != (held > 0) || lost else { return }
+            inside = held > 0
+            changed(inside)
+        }
+    }
+}
+
 extension EnvironmentValues {
+    @Entry var knFocusSpy: KNFocusSpy? = nil
+    /// À la télé : cette commande prend le focus en arrivant (le choix sûr d'une question).
+    @Entry var knFocusHere = false
+    /// À la télé : hors d'usage, mais encore atteignable ; éteindre celle qui a le focus l'enverrait ailleurs.
+    @Entry var knOff = false
     /// Tout un ensemble hors d'usage, éteint d'un bloc : ses commandes gardent leurs couleurs.
     @Entry var knInert = false
 }
@@ -52,7 +85,11 @@ struct KNPressable<Label: View>: View {
     @FocusState private var focused: Bool
     @Environment(\.isEnabled) private var able
     @Environment(\.knInert) private var inert
-    private var enabled: Bool { able || inert }
+    @Environment(\.knFocusSpy) private var spy
+    @Environment(\.knFocusHere) private var here
+    @Environment(\.knOff) private var off
+    @State private var token = UUID()
+    private var enabled: Bool { (able || inert) && !off }
     /// À la télé, celui qui a le focus se remplit de clair ; ailleurs, un anneau l'entoure.
     private var lit: Bool {
         #if os(tvOS)
@@ -63,13 +100,23 @@ struct KNPressable<Label: View>: View {
     }
 
     var body: some View {
-        Button(action: action) { EmptyView() }
+        Button { if !off { action() } } label: { EmptyView() }
             .buttonStyle(Style(hover: hover, enabled: enabled, lit: lit, label: label))
             .focused($focused)
             .focusEffectDisabled()
             .knFocusRing(focused && !lit, radius: radius, gap: focusGap)
             .knDeckTarget(radius: radius, gap: focusGap, press: action)
-            #if !os(tvOS)
+            #if os(tvOS)
+            .onChange(of: focused) { _, on in spy?.moved(token, on) }
+            .onDisappear { spy?.gone(token, focused) }
+            .task(id: here) {
+                guard here else { return }
+                for _ in 0 ..< 12 where !focused {
+                    focused = true
+                    do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
+                }
+            }
+            #else
             .onHover { hover = $0 }
             #endif
     }
@@ -621,5 +668,16 @@ private struct LogoWedge: Shape {
     let cut: CGFloat
     func path(in r: CGRect) -> Path {
         Path { $0.addLines([CGPoint(x: r.minX + cut, y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)]); $0.closeSubpath() }
+    }
+}
+
+extension View {
+    /// Hors d'usage. À la télé, la commande garde le focus et ne fait rien.
+    @ViewBuilder func knDisabled(_ off: Bool) -> some View {
+        #if os(tvOS)
+        environment(\.knOff, off).accessibilityRespondsToUserInteraction(!off)
+        #else
+        disabled(off)
+        #endif
     }
 }

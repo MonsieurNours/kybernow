@@ -13,6 +13,8 @@ struct NoticeFacts {
     var icon: KN.Icon?
     var warns = false
     var title: String?
+    /// Avant la combinaison dessinée : « Retour ou ».
+    var lead: String?
     var combo: String?
     let text: String
     var actions: [NoticeAction] = []
