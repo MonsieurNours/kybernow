@@ -121,7 +121,6 @@ struct LendWorking: View {
 
 // MARK: - Les moments
 
-#if os(macOS)
 extension LendFacts {
     // L'ami, à l'accueil.
     @MainActor static func friend(_ c: BorrowedComputer, app: AppModel) -> LendFacts {
@@ -135,7 +134,15 @@ extension LendFacts {
         case let .refused(why):
             (f.dot, f.state, f.text, f.actions) = (.warning, lend("available"), why, [ask(lend("borrow"))])
             // Sa Station a changé : le retirer, puis l'ajouter de nouveau.
-            if app.borrowed.changed.contains(c.id) { f.actions = [HomeAction(id: "remove", title: LendText.removeComputer) { app.removeBorrowed(c) }] }
+            if app.borrowed.changed.contains(c.id) {
+                f.actions = [HomeAction(id: "remove", title: LendText.removeComputer) {
+                    #if os(iOS)
+                    app.removing = .borrowed(c)
+                    #else
+                    app.removeBorrowed(c)
+                    #endif
+                }]
+            }
         case let .status(st):
             switch st.state {
             case .free: (f.state, f.text, f.actions) = (lend("available"), slot(st.slot), [ask(lend("borrow"))])
@@ -204,7 +211,6 @@ extension LendFacts {
                          actions: [HomeAction(id: "connect", title: lend("connect"), kind: .primary) { app.lendBack = nil; app.connect(host) }])
     }
 }
-#endif
 
 // MARK: - Les fins, plein cadre
 

@@ -31,6 +31,7 @@ pub mod latency;
 pub mod lend;
 pub mod media;
 pub mod micro;
+pub mod near;
 pub mod plan;
 pub mod playstation;
 pub mod profile;

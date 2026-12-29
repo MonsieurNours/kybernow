@@ -87,8 +87,11 @@ extension SessionController {
             facts.upscale = .init(on: s.upscales && !state.cut, help: state.help, warns: state.cut)
             facts.sharpness = (Double(s.sharpness) / 100, t("common.pct", ["n": "\(s.sharpness)"]))
         }
-        // Sans écran virtuel, l'ordinateur garde sa définition.
-        if s.display == .physical { facts.definition.selection = nil; facts.refresh.selection = nil }
+        // Sans écran virtuel, l'ordinateur garde ses écrans : rien ne se choisit, et on dit pourquoi.
+        if s.display == .physical {
+            facts.definition.refuse(SettingsText.ownDefinition)
+            facts.refresh.refuse(SettingsText.ownRefresh)
+        }
         return facts
     }
 

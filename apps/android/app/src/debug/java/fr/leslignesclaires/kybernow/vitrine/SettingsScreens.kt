@@ -99,7 +99,7 @@ private fun App(s: Shot, tv: Boolean, start: String?, aim: String = "", choosing
         listOf(AccountSummary("a", "Camille", "camille@exemple.org", "share.kybernow.app", ""), AccountSummary("b", "Studio Méridien", "camille@meridien.exemple", "relais.exemple.org", "")),
         mics = if (tv) null else emptyList(), shortcuts = ShortcutTexts("Raccourcis", "", "Ctrl+Alt+Maj+/", "Voir les raccourcis", "Rappel à chaque session", "Un avis bref en bas de l’image dit comment ouvrir cette liste.", "Raccourcis", "Fermer"),
         shortcutKeys = ShortcutSection("keyboard", "Clavier", null, listOf("/" to "Tous les raccourcis", "D" to "Se déconnecter", "F" to "Plein écran", "O" to "Ordinateur suivant", "M" to "Souris des jeux ou du bureau", "P" to "Stylet : pression ou souris", "V" to "Micro", "C" to "Caméra", "R" to "Enregistrer ou arrêter", "S" to "Statistiques").map { ShortcutRow("Ctrl+Alt+Maj+" + it.first, it.second, null) }),
-        appearance = if (tv) fr.leslignesclaires.kybernow.ui.cristal.Appearance.DARK else s.appearance, pyrowave = true,
+        appearance = if (tv) fr.leslignesclaires.kybernow.ui.cristal.Appearance.DARK else s.appearance, pyrowave = true, sounds = false,
     )
     val actions = AppSettingsActions({}, {}, {}, {}, {})
     CristalTheme(appearance = s.appearance, alwaysDark = tv) { if (tv) TvUnits(s.width) { AppSettingsContent(state, actions, aim = (start ?: "") to aim, choosing = choosing, list = list) }

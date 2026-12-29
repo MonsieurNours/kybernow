@@ -577,6 +577,10 @@ enum SettingsText {
         String(localized: "L'ordinateur crée un écran à la taille de cet appareil pendant la session ; les siens s'éteignent, puis reviennent à la fin.")
     }
 
+    /// « Écran virtuel » coupé : pourquoi la définition et la fréquence ne se règlent pas.
+    static var ownDefinition: String { String(localized: "Sans écran virtuel, l'ordinateur garde ses écrans tels quels.") }
+    static var ownRefresh: String { String(localized: "Sans écran virtuel, l'ordinateur garde la fréquence de ses écrans.") }
+
     /// Rubrique Image, sous Définition : « Écrans » (Mac, Windows, Linux).
     static var screensTitle: String { String(localized: "Écrans") }
     static var screensHelp: String {

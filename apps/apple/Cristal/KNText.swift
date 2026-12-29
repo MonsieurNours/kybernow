@@ -18,8 +18,6 @@ struct KNStyle {
     var tracking: CGFloat
     /// Penché (jaquettes) : degrés.
     var slant: CGFloat = 0
-    /// Chiffres à leur largeur propre : un grand nombre seul, qui ne s'aligne sur rien.
-    var loose = false
 
     init(_ text: KN.TextStyle, size: CGFloat? = nil, leading: CGFloat? = nil, tracking: CGFloat? = nil, slant: CGFloat = 0) {
         self.text = text
@@ -38,8 +36,6 @@ struct KNStyle {
     static func title(_ size: CGFloat, leading: CGFloat? = nil, tracking: CGFloat? = nil) -> KNStyle { KNStyle(KN.Text.title, size: size, leading: leading, tracking: tracking) }
     static func strong(_ size: CGFloat = 16) -> KNStyle { .custom(size, weight: 620) }
 
-    func looseDigits() -> KNStyle { var s = self; s.loose = true; return s }
-
     func scaled(_ k: CGFloat) -> KNStyle {
         guard k != 1 else { return self }
         var s = self
@@ -50,7 +46,7 @@ struct KNStyle {
     }
 
     func font(weight: CGFloat? = nil) -> CTFont {
-        KNFonts.shared.font(mono: text.mono, weight: weight ?? text.weight, width: text.width, size: size, slant: slant, loose: loose)
+        KNFonts.shared.font(mono: text.mono, weight: weight ?? text.weight, width: text.width, size: size, slant: slant)
     }
 }
 
@@ -61,19 +57,15 @@ final class KNFonts: @unchecked Sendable {
     /// Vitrine : une espace ordinaire à la place de la fine, comme l'écrivent certaines maquettes.
     nonisolated(unsafe) static var plainSpaces = false
     #endif
-    private struct Key: Hashable { let mono: Bool, weight, width, size, slant: CGFloat, loose: Bool }
+    private struct Key: Hashable { let mono: Bool, weight, width, size, slant: CGFloat }
     private var made: [Key: CTFont] = [:]
     private let lock = NSLock()
 
-    func font(mono: Bool, weight: CGFloat, width: CGFloat, size: CGFloat, slant: CGFloat, loose: Bool = false) -> CTFont {
-        let key = Key(mono: mono, weight: weight, width: width, size: size, slant: slant, loose: loose)
+    func font(mono: Bool, weight: CGFloat, width: CGFloat, size: CGFloat, slant: CGFloat) -> CTFont {
+        let key = Key(mono: mono, weight: weight, width: width, size: size, slant: slant)
         return lock.withLock {
             if let f = made[key] { return f }
             var f = KN.TextStyle(mono: mono, weight: weight, width: width, size: size, relativeSize: nil, tracking: 0, leading: nil).font(size)
-            if loose {
-                let own = [kCTFontFeatureSettingsAttribute: [[kCTFontFeatureTypeIdentifierKey: kNumberSpacingType, kCTFontFeatureSelectorIdentifierKey: kProportionalNumbersSelector]]] as CFDictionary
-                f = CTFontCreateCopyWithAttributes(f, size, nil, CTFontDescriptorCreateWithAttributes(own))
-            }
             if slant != 0 {
                 var m = CGAffineTransform(a: 1, b: 0, c: tan(slant * .pi / 180), d: 1, tx: 0, ty: 0)
                 f = CTFontCreateCopyWithAttributes(f, size, &m, nil)
@@ -83,6 +75,16 @@ final class KNFonts: @unchecked Sendable {
         }
     }
 }
+
+#if DEBUG
+final class KNCuts: @unchecked Sendable {
+    private let lock = NSLock()
+    private var all: Set<String> = []
+    func add(_ s: String) { lock.withLock { _ = all.insert(s) } }
+    /// Ceux vus depuis la dernière fois.
+    func take() -> [String] { lock.withLock { defer { all = [] }; return all.sorted() } }
+}
+#endif
 
 /// Un texte mis en lignes.
 struct KNTextLayout {
@@ -98,6 +100,12 @@ struct KNTextLayout {
     let lineHeight: CGFloat
     /// De la tête de la ligne à sa ligne de base.
     let baseline: CGFloat
+    #if DEBUG
+    /// Un mot manque à la fin : « … ».
+    private(set) var isCut = false
+    /// Vitrine : les textes dessinés coupés, pour l'essai « jamais un mot coupé ».
+    static let cuts = KNCuts()
+    #endif
 
     init(_ string: NSAttributedString, style: KNStyle, width available: CGFloat?, wrap: Wrap, maxLines: Int?) {
         lineHeight = style.line
@@ -113,6 +121,9 @@ struct KNTextLayout {
         if wrap == .none || available == nil || (!hasBreak && full <= available! + 0.5) {
             if wrap == .none, let w = available, full > w + 0.5, let cut = Self.truncated(whole, string, w) {
                 out = [Line(ct: cut, width: CTLineGetTypographicBounds(cut, nil, nil, nil))]
+                #if DEBUG
+                isCut = true
+                #endif
             } else if hasBreak {
                 out = Self.breaks(string, width: 1e6).map { Self.line(string, $0) }
             } else {
@@ -135,6 +146,9 @@ struct KNTextLayout {
                 let l = CTLineCreateWithAttributedString(rest)
                 let cut = Self.truncated(l, rest, w) ?? l
                 out = kept + [Line(ct: cut, width: CTLineGetTypographicBounds(cut, nil, nil, nil))]
+                #if DEBUG
+                isCut = true
+                #endif
             } else {
                 out = ranges.map { Self.line(string, $0) }
             }
@@ -289,10 +303,13 @@ struct KNText: View {
 
     var body: some View {
         let s = style.scaled(unit)
-        let text = Self.attributed(string, s, bold: bold, strong: strong?.resolve(in: environment).cgColor)
+        let text = Self.attributed(string, s, bold: bold, strong: strong?.resolve(in: environment).cgColor, base: strong == nil ? nil : (color ?? kn.text).resolve(in: environment).cgColor)
         KNTextSizing(string: text, style: s, wrap: wrap, maxLines: maxLines) {
             Canvas(opaque: false, rendersAsynchronously: false) { ctx, size in
                 let l = KNTextLayout(text, style: s, width: size.width - 2 * KNTextSizing.bleed + 0.5, wrap: wrap, maxLines: maxLines)
+                #if DEBUG
+                if l.isCut { KNTextLayout.cuts.add(text.string) }
+                #endif
                 let c = (color ?? kn.text).resolve(in: ctx.environment).cgColor
                 ctx.withCGContext { cg in
                     // La toile déborde d'une marge : une lettre penchée ou un jambage n'est pas coupé.
@@ -315,17 +332,18 @@ struct KNText: View {
         s.reduce(0) { $0 + ($1 == mark ? 1 : 0) } % 2 == 1 ? [s] : s.split(separator: mark, omittingEmptySubsequences: false)
     }
 
-    /// `*mot*` : en gras ; la couleur vient du contexte de dessin.
-    static func attributed(_ s: String, _ style: KNStyle, bold: CGFloat, strong: CGColor? = nil) -> NSAttributedString {
+    /// `*mot*` : en gras ; la couleur vient du contexte de dessin. Avec `strong`, chaque
+    /// morceau porte la sienne : sur iOS, celle du gras restait au reste de la phrase.
+    static func attributed(_ s: String, _ style: KNStyle, bold: CGFloat, strong: CGColor? = nil, base: CGColor? = nil) -> NSAttributedString {
         let out = NSMutableAttributedString()
         for (i, part) in pieces(s[...], "*").enumerated() where !part.isEmpty {
             var a: [NSAttributedString.Key: Any] = [
                 NSAttributedString.Key(kCTFontAttributeName as String): style.font(weight: i % 2 == 1 ? bold : nil),
                 NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
             ]
-            if i % 2 == 1, let strong {
+            if let own = i % 2 == 1 ? strong : base {
                 a[NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String)] = nil
-                a[NSAttributedString.Key(kCTForegroundColorAttributeName as String)] = strong
+                a[NSAttributedString.Key(kCTForegroundColorAttributeName as String)] = own
             }
             if style.tracking != 0 { a[NSAttributedString.Key(kCTKernAttributeName as String)] = style.tracking }
             // `02:14` : un chiffre dans la phrase, en Martian Mono.

@@ -87,9 +87,10 @@ pub enum Why {
 /// Coupe cet accès maintenant.
 pub async fn access(s: &AppState, who: &Who, why: Why) {
     tracing::debug!("accès coupé : {who:?} ({why:?})");
+    // Ses demandes et ce qu'il a ouvert d'un autre appareil (docs/ecran-en-plus.md).
+    crate::near_api::cut(s, who, why);
     if why == Why::RightLost {
-        // Rien d'ouvert ne le demande encore : les réglages relisent le rôle à
-        // chaque requête. Ce qui en dépend s'ajoute ici.
+        // Sa session continue : les réglages relisent le rôle à chaque requête.
         return;
     }
     by_relay(s, who);
@@ -178,8 +179,13 @@ pub async fn overdue(s: &AppState) {
     let Some(live) = s.activity.live().filter(late) else { return };
     tracing::info!("{} n'a pas fini sa session quand on le lui a demandé : elle est coupée", live.name);
     s.relay.revoke_device(&live.device_id);
-    order(s, &live.kyber_name, SHORT, false);
-    say(s, &live.kyber_name).await;
+    let names = names_of(&live);
+    for name in &names {
+        order(s, name, SHORT, false);
+    }
+    for name in &names {
+        say(s, name).await;
+    }
     // Kyber a pu mettre 4 s à répondre : un autre a peut-être pris la main.
     if s.activity.live().is_some_and(|l| l.device_id == live.device_id && l.started_at == live.started_at) {
         s.activity.drop_live(Msg::new("events.noSignal"));
@@ -190,13 +196,26 @@ pub async fn overdue(s: &AppState) {
 /// dans Kyber, sans refus, le nouveau pouvant venir avec le même compte.
 pub async fn replaced(s: &AppState, live: &crate::activity::Live, by: &str) {
     s.relay.revoke_device(&live.device_id);
-    let turn = s.cuts.turn.lock().await;
-    let done = rights::cut_in_kyber(s, &live.kyber_name, ban_for(s, &live.kyber_name, Duration::ZERO)).await;
-    drop(turn);
-    // Redit seulement si cela ne peut pas fermer celle du nouveau.
-    if !done && live.kyber_name != by {
-        order(s, &live.kyber_name, SHORT, false);
+    for name in names_of(live) {
+        let turn = s.cuts.turn.lock().await;
+        let done = rights::cut_in_kyber(s, &name, ban_for(s, &name, Duration::ZERO)).await;
+        drop(turn);
+        // Redit seulement si cela ne peut pas fermer celle du nouveau.
+        if !done && name != by {
+            order(s, &name, SHORT, false);
+        }
     }
+}
+
+/// Les noms sous lesquels Kyber peut connaître cette session : le sien, et celui
+/// de son compte. Passée d'un appareil à l'autre, elle porte un nom à elle, et
+/// un jeton au nom du compte peut encore valoir.
+fn names_of(live: &crate::activity::Live) -> Vec<String> {
+    let mut names = vec![live.kyber_name.clone()];
+    if live.user != live.kyber_name {
+        names.push(live.user.clone());
+    }
+    names
 }
 
 /// Ce que le relais laissait passer.
