@@ -26,12 +26,12 @@ mod ui {
     use knsetup::account::{self, Navigation, RelayAddr};
     use knsetup::events::{Command, Emit, Event};
     use knsetup::i18n::{lang, tr};
-    use knsetup::{checks, install, sys};
-    use tao::dpi::LogicalSize;
+    use knsetup::{checks, install, sys, uninstall};
+    use tao::dpi::{LogicalSize, PhysicalSize};
     use tao::event::{Event as WinEvent, WindowEvent};
     use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
-    use tao::platform::windows::{WindowBuilderExtWindows, WindowExtWindows};
-    use tao::window::WindowBuilder;
+    use tao::platform::windows::{IconExtWindows, WindowBuilderExtWindows, WindowExtWindows};
+    use tao::window::{Icon, WindowBuilder};
     use wry::http::{Request, Response, header::CONTENT_TYPE};
     use wry::{NewWindowResponse, WebContext, WebView, WebViewBuilder};
 
@@ -124,15 +124,24 @@ mod ui {
         let proxy = event_loop.create_proxy();
         // L'ombre de tao réserve autour de la fenêtre une bande de cadre que
         // Windows peint en clair : on la fait nous-mêmes, sans bande (frame).
+        // L'icône de l'exécutable (resources/ui.rc.in), à la taille de l'écran : sans elle, Windows montre la sienne dans la
+        // barre des tâches.
+        let scale = event_loop.primary_monitor().map_or(1.0, |m| m.scale_factor());
+        let icon = |side: f64| Icon::from_resource(1, Some(PhysicalSize::new((side * scale) as u32, (side * scale) as u32))).ok();
         let window = WindowBuilder::new()
+            .with_window_icon(icon(16.0))
+            .with_taskbar_icon(icon(32.0))
             .with_title(tr(lang(), "setup.windowTitle", &[]))
-            .with_inner_size(LogicalSize::new(1000.0, 640.0))
+            .with_inner_size(LogicalSize::new(960.0, 660.0))
             .with_resizable(false)
             .with_decorations(false)
             .with_undecorated_shadow(false)
             .build(&event_loop)
             .expect("création de la fenêtre");
-        frame(window.hwnd() as _);
+        // Clair ou sombre, comme les apps de Windows.
+        let light = sys::reg_get_dword(windows_sys::Win32::System::Registry::HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme") == Some(1);
+        let background = if light { (242, 245, 246, 255) } else { (5, 7, 10, 255) };
+        frame(window.hwnd() as _, light);
 
         let (tx, rx) = mpsc::channel::<String>();
         // Vrai pendant l'installation : la fenêtre refuse alors de se fermer.
@@ -155,7 +164,7 @@ mod ui {
             .with_ipc_handler(move |req: Request<String>| {
                 let _ = tx.send(req.body().clone());
             })
-            .with_background_color((5, 7, 10, 255))
+            .with_background_color(background)
             .with_devtools(cfg!(debug_assertions))
             // La langue de Windows, passée à l'interface (l'installateur n'a pas de réglage).
             .with_url(format!("http://kn.localhost/?lang={}", lang().code()))
@@ -184,7 +193,7 @@ mod ui {
                     let built = WebViewBuilder::new_with_web_context(&mut context)
                         .with_url(&url)
                         .with_bounds(bounds(rect))
-                        .with_background_color((5, 7, 10, 255))
+                        .with_background_color(background)
                         .with_devtools(cfg!(debug_assertions))
                         .with_navigation_handler(move |to| match account::navigation(&to, &origin) {
                             Navigation::Allow => true,
@@ -250,10 +259,10 @@ mod ui {
                 };
                 match command {
                     Command::RunChecks => {
-                        let emit = emit.clone();
-                        std::thread::spawn(move || checks::run(&emit));
+                        let (emit, payload) = (emit.clone(), payload.clone().unwrap_or_default());
+                        std::thread::spawn(move || checks::run(&emit, &payload));
                     }
-                    Command::Install { desktop } => {
+                    Command::Install { desktop, login } => {
                         let mut busy = installing.lock().unwrap();
                         if *busy {
                             continue;
@@ -261,8 +270,23 @@ mod ui {
                         *busy = true;
                         let (emit, installing, payload) = (emit.clone(), installing.clone(), payload.clone().unwrap_or_default());
                         std::thread::spawn(move || {
-                            let _ = install::run_install(&payload, desktop, Duration::from_secs(3), &emit);
+                            let _ = install::run_install(&payload, desktop, login, Duration::from_secs(3), &emit);
                             *installing.lock().unwrap() = false;
+                        });
+                    }
+                    Command::Uninstall { erase } => {
+                        let mut busy = installing.lock().unwrap();
+                        if *busy {
+                            continue;
+                        }
+                        *busy = true;
+                        let (emit, installing) = (emit.clone(), installing.clone());
+                        std::thread::spawn(move || {
+                            uninstall::run_uninstall(erase);
+                            // L'app est fermée, et cet installateur est ailleurs : son dossier part après lui.
+                            sys::schedule_removal(&sys::install_dir());
+                            *installing.lock().unwrap() = false;
+                            emit(Event::Removed);
                         });
                     }
                     Command::Launch => {
@@ -300,12 +324,13 @@ mod ui {
 
     /// Habillage de Windows 11 sans cadre : coins arrondis, liseré sombre, et
     /// l'ombre de la fenêtre (une marge d'un pixel étendue dans la zone cliente).
-    fn frame(hwnd: windows_sys::Win32::Foundation::HWND) {
+    fn frame(hwnd: windows_sys::Win32::Foundation::HWND, light: bool) {
         use windows_sys::Win32::Graphics::Dwm::{DwmExtendFrameIntoClientArea, DwmSetWindowAttribute};
         use windows_sys::Win32::UI::Controls::MARGINS;
         let corner: u32 = 2; // DWMWCP_ROUND
-        let border: u32 = 0x0042_372B; // #2B3742 (COLORREF : 0x00BBGGRR)
-        let dark: u32 = 1;
+        // #C6D0D6 ou #2B3742 (COLORREF : 0x00BBGGRR).
+        let border: u32 = if light { 0x00D6_D0C6 } else { 0x0042_372B };
+        let dark: u32 = u32::from(!light);
         let margins = MARGINS { cxLeftWidth: 0, cxRightWidth: 0, cyTopHeight: 0, cyBottomHeight: 1 };
         unsafe {
             DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, (&dark as *const u32).cast(), 4);

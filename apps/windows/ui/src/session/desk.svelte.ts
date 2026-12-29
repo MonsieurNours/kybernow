@@ -621,7 +621,11 @@ export class Desk {
   private borrows(q: LendRequest) {
     const answer = (yes: boolean) => void this.lendAct('lend_answer', { request: q.id, accept: yes, steam: this.steam ? 'host' : 'friend' })
     const slot = q.kind === 'slot'
-    this.deck.notify(asked({ name: q.name, app: this.from({ app: q.app, away: false }), away: q.away, slot, ends: answerBy(`${this.id} ${q.id}`) * 1000 }, answer, (n) => this.deck.notify(n)))
+    const which = `${this.id} ${q.id}`
+    // Un créneau commence à son heure, même vu en retard ; une demande attend deux minutes ici.
+    const start = slot && this.lend?.notice?.reason === 'slot_start' ? this.lend.notice.at : null
+    const ends = start ? noticeBy(which, start) : answerBy(which)
+    this.deck.notify(asked({ name: q.name, app: this.from({ app: q.app, away: false }), away: q.away, slot, ends: ends * 1000 }, answer, (n) => this.deck.notify(n)))
   }
   private fail = (e: unknown) => this.deck.notify({ text: String(e), icon: 'aide', tone: 'averti' })
 

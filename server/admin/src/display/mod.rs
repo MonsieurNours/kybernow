@@ -281,7 +281,7 @@ pub enum SwitchOff {
 }
 
 /// Sans image sur l'appareil après ce temps, les écrans du Mac reviennent.
-const PICTURE_WITHIN: Duration = Duration::from_secs(10);
+const PICTURE_WITHIN: Duration = Duration::from_secs(20);
 
 /// Ce qu'est devenu l'écran ([`Manager::resize`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -620,6 +620,11 @@ const RESIZE_GRACE: Duration = Duration::from_secs(4);
 /// Entre deux changements de taille. Les apps attendent 800 ms : une demande
 /// plus rapprochée vient d'une app en défaut, et l'écran ne clignote pas.
 const RESIZE_GAP: Duration = Duration::from_millis(500);
+
+/// L'agent du Mac dit que macOS ne répond pas (`agent_pipe.rs`).
+fn is_frozen(e: &anyhow::Error) -> bool {
+    e.chain().any(|cause| cause.downcast_ref::<Msg>().is_some_and(|m| m.key == "api.displaysStuck"))
+}
 /// Politique `restore` : au plus une remise du mode dans cet intervalle.
 const MODE_FIX_INTERVAL: Duration = Duration::from_secs(5);
 /// Un jeu qui remet sa définition après chaque remise : au bout de trois
@@ -823,8 +828,8 @@ struct Session {
     /// L'appareil dit s'il a montré une image ; `None` : il ne le dit pas
     /// (apps d'avant 0.90), rien à en conclure.
     picture: Option<bool>,
-    /// Quand le vérifier, une fois.
-    picture_due: Option<Instant>,
+    /// Depuis quand elle est attendue ; `None` : plus rien à vérifier.
+    picture_from: Option<Instant>,
     last_reisolate: Option<Instant>,
     /// Politique donnée par l'app (sinon, celle des réglages).
     policy: Option<ModePolicy>,
@@ -1969,7 +1974,7 @@ impl Manager {
                     // Un autre appareil : l'image du précédent ne prouve rien.
                     if device.is_some() && device != s.device {
                         s.picture = None;
-                        s.picture_due = s.picture_due.map(|_| Instant::now() + PICTURE_WITHIN);
+                        s.picture_from = s.picture_from.map(|_| Instant::now());
                     }
                     s.device = device.clone().or(s.device.take());
                     if let Some(choice) = policy {
@@ -2177,7 +2182,7 @@ impl Manager {
             resized_at: None,
             to_switch_off,
             picture: None,
-            picture_due: (origin == Origin::App && !keep_others).then(|| Instant::now() + PICTURE_WITHIN),
+            picture_from: (origin == Origin::App && !keep_others).then(Instant::now),
             last_reisolate: None,
             policy: policy.and_then(PolicyChoice::policy),
             last_mode_fix: None,
@@ -2323,6 +2328,11 @@ impl Manager {
                 return Ok(Some(Resize::Changed(got)));
             }
             Ok(got) => format!("{} obtenu au lieu de {}", label(got), label(mode)),
+            // macOS ne répond pas : l'écran a gardé sa taille, rien d'autre ne lui est demandé.
+            Err(e) if is_frozen(&e) => {
+                tracing::warn!("écran virtuel : {} refusé, macOS ne répond pas ; {} gardé", label(mode), label(before));
+                return Ok(Some(Resize::Failed(before, format!("{e:#}"))));
+            }
             Err(e) => format!("{e:#}"),
         };
         tracing::warn!("écran virtuel : {} refusé ({refused}), retour à {}", label(mode), label(before));
@@ -2462,10 +2472,18 @@ impl Manager {
         self.session.lock().unwrap().as_ref().is_some_and(|s| s.to_switch_off || !s.applied["kept_on"].is_null())
     }
 
-    /// L'appareil de la session dit s'il a montré une image.
-    pub fn picture(&self, device: &str, seen: bool) {
+    /// L'appareil de la session dit s'il a montré une image ; `None` : il n'en
+    /// dit rien (app cachée, ou d'avant 0.90), le décompte repart de zéro.
+    pub fn picture(&self, device: &str, seen: Option<bool>, now: Instant) {
         if let Some(s) = self.session.lock().unwrap().as_mut().filter(|s| s.device.as_deref() == Some(device)) {
-            s.picture = Some(seen || s.picture == Some(true));
+            match seen {
+                Some(true) => (s.picture, s.picture_from) = (Some(true), None),
+                Some(false) => s.picture = s.picture.or(Some(false)),
+                None => {
+                    s.picture = s.picture.filter(|seen| *seen);
+                    s.picture_from = s.picture_from.map(|_| now);
+                }
+            }
         }
     }
 
@@ -2475,8 +2493,11 @@ impl Manager {
         let (dark, pending) = {
             let mut guard = self.session.lock().unwrap();
             let Some(s) = guard.as_mut() else { return };
-            let late = s.picture_due.is_some_and(|due| now >= due) && s.picture_due.take().is_some();
-            (late && s.picture == Some(false), s.to_switch_off)
+            let dark = s.picture == Some(false) && s.picture_from.is_some_and(|t| now.saturating_duration_since(t) >= PICTURE_WITHIN);
+            if dark {
+                s.picture_from = None;
+            }
+            (dark, s.to_switch_off)
         };
         if dark {
             match self.backend.light() {
@@ -2864,6 +2885,8 @@ struct SimScreen {
     inactive: Vec<u32>,
     /// Écrans (rang, place) donnés au dernier isolement.
     last_isolate: Vec<(u32, i32, i32)>,
+    /// macOS ne répond pas : l'agent refuse les changements de taille.
+    frozen: bool,
     /// Windows refuse les remises de mode (il garde le mode en place).
     refuse_modes: bool,
     /// Exécutables en marche.
@@ -3108,6 +3131,9 @@ impl Backend for Simulated {
         let mut screen = self.screen.lock().unwrap();
         let slot = (0..MAX_SCREENS as u32).find(|i| sim_gdi_name(*i) == gdi_name).unwrap_or(0);
         screen.mode_fixes += 1;
+        if screen.frozen {
+            bail!(Msg::new("api.displaysStuck"));
+        }
         if screen.refuse_modes {
             return Ok(screen.slot_mut(slot as usize).unwrap_or(Mode { width: 0, height: 0, refresh: 0 }));
         }
@@ -3751,6 +3777,22 @@ mod tests {
         assert_eq!(m.resize("mac", larger).unwrap(), Some(Resize::Changed(larger)));
     }
 
+    /// macOS ne répond pas : la session reste ouverte à sa taille, et aucun
+    /// retour à l'ancienne n'est envoyé.
+    #[test]
+    fn une_taille_refusee_par_un_mac_fige_n_insiste_pas() {
+        let (m, sim, _) = suivi();
+        let before = sim.screen.lock().unwrap().mode.unwrap();
+        let asked = sim.screen.lock().unwrap().mode_fixes;
+        sim.screen.lock().unwrap().frozen = true;
+        let refused = m.resize("mac", FENETRE).unwrap();
+        assert!(matches!(&refused, Some(Resize::Failed(kept, _)) if *kept == before), "{refused:?}");
+        assert_eq!(sim.screen.lock().unwrap().mode_fixes, asked + 1, "une seule demande");
+        assert!(m.owned_by("mac"));
+        sim.screen.lock().unwrap().frozen = false;
+        assert_eq!(rested(&m).resize("mac", FENETRE).unwrap(), Some(Resize::Changed(FENETRE)), "la session continue");
+    }
+
     #[test]
     fn l_ecran_suit_la_fenetre_sans_etre_refait() {
         let (m, sim, events) = suivi();
@@ -4027,37 +4069,61 @@ mod tests {
         assert!(said[0].contains("pas sûr"), "{said:?}");
     }
 
-    /// Dix secondes sans image sur l'appareil : les écrans du Mac reviennent, et c'est dit.
+    /// Vingt secondes sans image sur l'appareil : les écrans du Mac reviennent, et c'est dit.
     #[test]
     fn sans_image_les_ecrans_du_mac_reviennent() {
         let lights = |sim: &Simulated| sim.screen.lock().unwrap().lights;
+        let t = Instant::now;
         let (m, sim, events, ticks) = mac_session(Origin::App, |_| {});
-        m.picture("tv", false);
-        ticks(0..10);
+        m.picture("tv", Some(false), t());
+        ticks(0..20);
         assert_eq!(lights(&sim), 0);
-        ticks(11..60);
+        ticks(21..60);
         assert_eq!(lights(&sim), 1, "une fois, et rien ne les éteint de nouveau");
         assert_eq!(sim.screen.lock().unwrap().others, 2);
         let said = events.lock().unwrap().clone();
         assert!(said.len() == 1 && said[0].contains("aucune image"), "{said:?}");
-        // Une image vue, ou une app qui ne le dit pas : rien.
+        // Une image vue, ou une app qui n'en dit rien : jamais.
         for say in [Some(true), None] {
             let (m, sim, _, ticks) = mac_session(Origin::App, |_| {});
-            if let Some(seen) = say {
-                m.picture("tv", seen);
-                m.picture("tv", false);
-                m.picture("autre", false);
+            m.picture("tv", say, t());
+            if say.is_some() {
+                m.picture("tv", Some(false), t());
             }
+            m.picture("autre", Some(false), t());
             ticks(0..60);
             assert_eq!(lights(&sim), 0, "{say:?}");
         }
         // Un autre appareil reprend l'écran : l'image du premier ne compte plus.
         let (m, sim, _, ticks) = mac_session(Origin::App, |_| {});
-        m.picture("tv", true);
+        m.picture("tv", Some(false), t());
         m.start(Origin::App, TV, None, Some("mac".into()), None, None).unwrap();
-        m.picture("mac", false);
+        ticks(0..60);
+        assert_eq!(lights(&sim), 0, "le nouveau n'a encore rien dit");
+        m.picture("mac", Some(false), t());
         ticks(0..60);
         assert_eq!(lights(&sim), 1);
+    }
+
+    /// App cachée pendant l'ouverture : le décompte attend son retour.
+    #[test]
+    fn app_cachee_pas_de_decompte() {
+        let (m, sim, _, ticks) = mac_session(Origin::App, |_| {});
+        let begun = Instant::now();
+        let at = |s| begun + Duration::from_secs(s);
+        m.picture("tv", Some(false), at(5));
+        ticks(0..10);
+        for s in (10..60).step_by(5) {
+            m.picture("tv", None, at(s));
+            ticks(s..s + 5);
+        }
+        assert_eq!(sim.screen.lock().unwrap().lights, 0, "cachée");
+        // Revenue à 60 s : vingt secondes depuis son dernier silence (55 s).
+        m.picture("tv", Some(false), at(60));
+        ticks(60..74);
+        assert_eq!(sim.screen.lock().unwrap().lights, 0);
+        ticks(74..80);
+        assert_eq!(sim.screen.lock().unwrap().lights, 1);
     }
 
     /// Un écran rallumé par macOS, que la Station n'arrive pas à éteindre : elle

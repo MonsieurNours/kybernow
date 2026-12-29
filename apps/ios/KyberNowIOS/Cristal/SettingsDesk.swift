@@ -75,7 +75,7 @@ struct ComputerSettings: View {
         .environment(\.rgAim, aim)
         .knTheme(host.crystal)
         .modifier(StationAsking(station: station))
-        .onReceive(app.session.flatMap { $0.host.id == hostID ? $0.$padReading.eraseToAnyPublisher() : nil } ?? Just(nil).eraseToAnyPublisher()) { reading = $0 }
+        .onReceive(app.session.flatMap { $0.host.id == hostID ? $0.$padReading.eraseToAnyPublisher() : nil } ?? Just(nil).eraseToAnyPublisher()) { if reading != $0 { reading = $0 } }
         .onAppear { if let s = app.session, s.host.id == hostID { s.readPads() } }
         .modifier(StationQuestion(host: host, store: store))
         .onAppear { if section == nil, let start { section = start.rawValue } }
