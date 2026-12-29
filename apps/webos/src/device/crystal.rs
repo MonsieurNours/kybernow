@@ -195,6 +195,6 @@ impl Front {
 
     /// L'écran a-t-il la fenêtre ? Une session qu'il montre encore : il s'efface, l'image est dessous.
     pub fn shows(&self, app: &App) -> bool {
-        !crate::crystal::covered(app) && (crate::crystal::owns(app) || app.session.as_ref().is_some_and(|s| s.ps.is_none() && !crate::ui::session_overlay_visible(app) && self.on && !self.crystal.gone()))
+        !crate::crystal::covered(app) && (crate::crystal::owns(app) || app.session.as_ref().is_some_and(|_| !crate::ui::session_overlay_visible(app) && self.on && !self.crystal.gone()))
     }
 }

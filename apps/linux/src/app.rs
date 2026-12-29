@@ -6246,12 +6246,7 @@ impl App {
         let Some(b) = self.store.borrowed_like(address, port, login, fp.as_deref()) else { return Ok(fp) };
         let Some(known) = &b.fingerprint else { return Ok(fp) };
         if fp.is_none() || fingerprint::same_opt(Some(known), fp.as_deref()) { return Ok(Some(known.clone())) }
-        let h = &b.host;
-        Err(if crate::i18n::english() {
-            format!("This link isn't from the computer you know at {h}'s. If {h} reinstalled KyberNow Station, remove this computer, then add it again.")
-        } else {
-            format!("Ce lien ne vient pas de l'ordinateur que vous connaissez chez {h}. Si {h} a réinstallé KyberNow Station, retirez cet ordinateur, puis ajoutez-le de nouveau.")
-        })
+        Err(kybernow_ui::lend::other_station(&b.host))
     }
 
     /// « Emprunter » (ou « Demander à {hôte} ») sur la carte de l'ordinateur emprunté choisi. Sans mot de passe retenu

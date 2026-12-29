@@ -8,6 +8,8 @@ mod av_clock;
 mod app;
 mod autotest;
 mod crystal;
+mod crystal_lend;
+mod crystal_ps;
 mod crystal_steps;
 mod hdr;
 #[cfg(feature = "device")]

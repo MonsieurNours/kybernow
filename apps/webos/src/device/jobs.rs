@@ -813,6 +813,36 @@ pub fn borrowed_route(relay: Option<&str>, sid: Option<&str>, fingerprint: Optio
     route.relay_addr().ok().map(|_| route)
 }
 
+/// La console de l'ordinateur d'un ami refuse ce mot de passe.
+fn refused(e: &lend::LendError) -> bool {
+    matches!(e, lend::LendError::BadCredentials)
+}
+
+/// Un emprunt coupé : le prêt tient-il encore ? Une réponse manquée ne dit rien.
+pub fn loan_check(b: Borrowed, password: String, tx: Sender<Event>) {
+    std::thread::Builder::new()
+        .name("lend-still".into())
+        .spawn(move || {
+            let target = ShareTarget { host: b.address.clone(), port: b.port, fingerprint: b.fingerprint.clone() };
+            let route = borrowed_route(b.relay.as_deref(), b.sid.as_deref(), b.fingerprint.as_deref());
+            let _ = match lend::status(&target, route.as_ref(), &b.login, &password) {
+                Ok(s) if !s.mine => tx.send(Event::LoanOver(b.id.clone())),
+                Err(e) if refused(&e) => tx.send(Event::LendStatus { id: b.id.clone(), live: LendLive::default(), refused: Some(password) }),
+                _ => Ok(()),
+            };
+        })
+        .ok();
+}
+
+/// L'empreinte de la Station d'un ami, sans rien lui envoyer.
+pub fn friend_probe(address: String, port: u16, tx: Sender<Event>) {
+    std::thread::spawn(move || {
+        let c = Console::new(&address, port, "", "", None);
+        let _ = c.probe();
+        let _ = tx.send(Event::FriendProbed { fingerprint: c.fingerprint_seen(), address, port });
+    });
+}
+
 /// Sonde l'ordinateur d'un ami (la carte « Ordinateur de {hôte} ») : son état et son créneau ; « Hors ligne » quand sa
 /// Station ne répond pas. Un compte refusé (mot de passe changé) : l'état reste inconnu, « Emprunter » dira pourquoi.
 pub fn lend_poll(b: Borrowed, password: String, tx: Sender<Event>) {
@@ -821,15 +851,17 @@ pub fn lend_poll(b: Borrowed, password: String, tx: Sender<Event>) {
         .spawn(move || {
             let target = ShareTarget { host: b.address.clone(), port: b.port, fingerprint: b.fingerprint.clone() };
             let route = borrowed_route(b.relay.as_deref(), b.sid.as_deref(), b.fingerprint.as_deref());
+            let mut no = false;
             let live = match lend::status(&target, route.as_ref(), &b.login, &password) {
                 Ok(s) => lend_live(&s),
                 Err(lend::LendError::Other(ConsoleError::Network(_))) => LendLive { state: Some(LendState::Offline), slot: None },
                 Err(e) => {
                     log::info!("prêt : état de {} inconnu ({})", b.computer, e.kind());
+                    no = refused(&e);
                     LendLive::default()
                 }
             };
-            let _ = tx.send(Event::LendStatus { id: b.id.clone(), live });
+            let _ = tx.send(Event::LendStatus { id: b.id.clone(), live, refused: no.then_some(password) });
         })
         .ok();
 }
@@ -838,11 +870,12 @@ pub fn lend_poll(b: Borrowed, password: String, tx: Sender<Event>) {
 /// de l'hôte, le nom de l'ordinateur et son état ; l'ordinateur emprunté est alors prêt à garder. Un lien d'invitation
 /// donne aussi le relais de la Station (`relay`, `sid`), gardé avec l'ordinateur.
 #[allow(clippy::too_many_arguments)]
-pub fn friend_add(address: String, port: u16, fingerprint: Option<String>, relay: Option<String>, sid: Option<String>, login: String, password: String, remember: bool, editing: Option<String>, tx: Sender<Event>) {
+pub fn friend_add(address: String, port: u16, fingerprint: String, relay: Option<String>, sid: Option<String>, login: String, password: String, remember: bool, editing: Option<String>, tx: Sender<Event>) {
     std::thread::Builder::new()
         .name("lend-friend".into())
         .spawn(move || {
             let lang = kybernow_core::i18n::current();
+            let fingerprint = Some(fingerprint);
             let target = ShareTarget { host: address.clone(), port, fingerprint: fingerprint.clone() };
             let route = borrowed_route(relay.as_deref(), sid.as_deref(), fingerprint.as_deref());
             let result = lend::status(&target, route.as_ref(), &login, &password).map_err(|e| e.text(lang, "")).map(|s| {
@@ -948,6 +981,21 @@ pub fn lend_home(host: Host, op: LendOp, tx: Sender<Event>) {
         .spawn(move || {
             let result = lend_run(&host, &op);
             let _ = tx.send(Event::LendHome { host: host.id.clone(), result });
+        })
+        .ok();
+}
+
+/// La vue du prêt, relue hors session. `asked` : `App::lend_asked` à cet instant ; `expected` : la session de l'hôte vient de
+/// finir, un prêt s'annonçait (`kybernow_ui::lend::lent_after`).
+pub fn lend_look(host: Host, asked: u32, expected: bool, tx: Sender<Event>) {
+    std::thread::Builder::new()
+        .name("lend-look".into())
+        .spawn(move || {
+            let c = super::accounts::console_of(&host);
+            let view = kybernow_ui::lend::lent_after(expected, std::time::Duration::from_millis(400), || c.lend_state().ok().map(|v| lend_view(&v)));
+            if let Some(view) = view {
+                let _ = tx.send(Event::LendSeen { host: host.id.clone(), asked, view });
+            }
         })
         .ok();
 }

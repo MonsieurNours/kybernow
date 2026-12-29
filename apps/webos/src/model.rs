@@ -807,9 +807,16 @@ impl Store {
         self.borrowed.iter().find(|b| b.id == id)
     }
 
+    /// Celui du même compte sur la même Station : à cette adresse, ou ailleurs avec la même empreinte.
+    pub fn borrowed_like(&self, address: &str, port: u16, login: &str, fingerprint: Option<&str>) -> Option<&Borrowed> {
+        let mine = || self.borrowed.iter().filter(|b| b.login == login);
+        mine().find(|b| b.address == address && b.port == port).or_else(|| mine().find(|b| kybernow_rules::fingerprint::same_opt(b.fingerprint.as_deref(), fingerprint)))
+    }
+
     /// Ajoute un ordinateur emprunté, ou met à jour celui du même compte sur la même Station.
     pub fn put_borrowed(&mut self, b: Borrowed) -> String {
-        if let Some(old) = self.borrowed.iter_mut().find(|o| o.address == b.address && o.port == b.port && o.login == b.login) {
+        let known = self.borrowed(&b.id).or_else(|| self.borrowed_like(&b.address, b.port, &b.login, b.fingerprint.as_deref())).map(|k| k.id.clone());
+        if let Some(old) = known.and_then(|id| self.borrowed.iter_mut().find(|o| o.id == id)) {
             let id = old.id.clone();
             // Le choix « HDR » de cet ordinateur reste.
             *old = Borrowed { id: id.clone(), hdr: old.hdr, ..b };
