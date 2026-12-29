@@ -165,6 +165,7 @@ The console only sets cookies needed for the service, which do not require your 
 | `__Host-kn_session` | Keeping you signed in | Session lifetime `[TO SPECIFY]` |
 | Trusted browser | Not asking for two-factor authentication again | 30 days |
 | Form protection | Preventing forged requests | Lifetime of the page |
+| `__Host-kn_envoi` | Completing a form that first asks you to sign in | 1 minute |
 | `__Host-kybernow_guest` (sharing in a browser) | Recognising you as a guest of a share | Duration of the share `[TO CHECK]` |
 
 No audience measurement, advertising or social network cookies. The relay's pages load nothing from any other site.

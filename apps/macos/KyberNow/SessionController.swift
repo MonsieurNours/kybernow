@@ -51,7 +51,14 @@ final class SessionController: NSObject, ObservableObject {
     @Published private(set) var barVisible = false
     /// La manette pilote la barre (L1 + R1 + START + SELECT).
     @Published private(set) var padMode = false
-    /// Les commandes à l'écran, quand la manette conduit.
+    /// Le clavier parcourt la barre ouverte par ⌃⌥⌘B ou ⌃⌥⌘O : Tab, les
+    /// flèches, Retour ; Échap le rend à l'ordinateur.
+    @Published private(set) var keyMode = false
+    /// Tab est sur la pastille : les flèches la déplacent.
+    private var buttonChosen = false { didSet { floatingButton?.chosen = buttonChosen } }
+    /// Une fenêtre centrale attend une réponse, et la manette la conduit.
+    private var dialogPad: DialogPad?
+    /// Les commandes à l'écran, quand la manette ou le clavier conduit.
     let deck = KNDeck()
     @Published private(set) var closing = Closing()
     @Published private(set) var host: Host
@@ -198,6 +205,8 @@ final class SessionController: NSObject, ObservableObject {
     /// La raison de la fin de la session d'invité par le partage (« {hôte} a
     /// arrêté le partage. ») : elle reste à l'écran, jamais « Reprendre la main ».
     @Published private(set) var shareEndText: String?
+    /// Arrêté par l'hôte, ou cet invité retiré ; nil : l'entrée elle-même a échoué.
+    private var shareEndKind: ShareEnd?
     /// Le partage de cette session d'hôte (« Partager » dans la barre) :
     /// propre à chaque session, comme la barre qui le montre.
     let share: ShareHostModel
@@ -317,14 +326,31 @@ final class SessionController: NSObject, ObservableObject {
     @Published private(set) var problem: SessionProblem?
     /// Les trois étapes de la connexion (docs/plongee.md, « Les étapes ») : un
     /// objet par connexion ; le trait du bloc les suit tout seul.
-    private lazy var steps: CrystalSteps = {
+    private lazy var steps: CrystalSteps = makeSteps()
+
+    private func makeSteps() -> CrystalSteps {
         let s = CrystalSteps(.computer, block: scene.block, reduced: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
         s.onStep = { [weak self] m in
             guard let self, case .steps = self.stagePage else { return }
             Self.announce(ConnectionSteps.spoken(m, first: self.firstStep))
         }
         return s
-    }()
+    }
+
+    /// On attendait l'accord de l'hôte.
+    private var awaited = false
+    /// L'accord donné, le temps passé à l'attendre ne compte pas : les étapes repartent de zéro.
+    private func followHost() {
+        let waits = waitsForHost, granted = awaited && !waits
+        awaited = waits
+        guard granted, revealedAt == nil, phase == .preparing else { return }
+        // Appelé après coup (`updateCompositing`) : la vue tient encore l'ancien objet.
+        objectWillChange.send()
+        steps.stop()
+        steps = makeSteps()
+        steps.at(.preparing)
+    }
+    private var waitsForHost: Bool { if case .waiting? = borrowFlow?.state { true } else { false } }
     /// Le texte de la connexion s'efface pendant que le bloc s'ouvre.
     @Published private(set) var stageLeaving = false
     /// L'image est rentrée dans le bloc : « Session terminée » peut paraître.
@@ -642,6 +668,53 @@ final class SessionController: NSObject, ObservableObject {
     func toggleBar() {
         guard phase == .streaming else { return }
         setBar(!barVisible)
+        if barVisible { enterKeyMode() }
+    }
+
+    /// ⌃⌥⌘O : le panneau « Ordinateur », au clavier aussi.
+    func toggleComputerPanel() {
+        guard phase == .streaming else { return }
+        togglePanel(.computer)
+        if panel != nil { enterKeyMode() }
+    }
+
+    private func enterKeyMode() {
+        guard !padMode, !keyMode else { return }
+        deck.clear()
+        keyMode = true
+        barView.window?.makeFirstResponder(barView)
+    }
+
+    private func leaveKeyMode() {
+        guard keyMode else { return }
+        keyMode = false
+        buttonChosen = false
+    }
+
+    /// La barre a le clavier : rien ne part à l'ordinateur.
+    private func keyTaken(_ event: NSEvent) -> Bool {
+        guard keyMode, phase == .streaming, barVisible else { return false }
+        let arrows: [UInt16: (Double, Double)] = [123: (-1, 0), 124: (1, 0), 125: (0, 1), 126: (0, -1)]
+        switch event.keyCode {
+        case 53: if !event.isARepeat { _ = escapeWithBar() }
+        case 48:
+            let back = event.modifierFlags.contains(.shift)
+            // Avec la pastille, elle vient après la dernière commande.
+            if buttonChosen { buttonChosen = false; deck.enter(last: back) } else if !deck.step(back ? -1 : 1, wraps: barAnchor == nil || panel != nil) {
+                deck.leave()
+                buttonChosen = true
+            }
+        case 36, 49, 76:
+            guard !event.isARepeat else { break }
+            if buttonChosen { setBar(false) } else { deck.press() }
+        case let code:
+            guard let (dx, dy) = arrows[code] else { break }
+            if buttonChosen, let floatingButton {
+                Self.announce(floatingButton.step(Int(dx), Int(dy)))
+                barAnchor = floatingButton.targetFromTop
+            } else { deck.move(dx, dy) }
+        }
+        return true
     }
 
     func togglePanel(_ part: SessionBarPart) { panel == part ? closePanel() : openPanel(part) }
@@ -1028,6 +1101,8 @@ final class SessionController: NSObject, ObservableObject {
     /// ouvert (son animation dure 1,1 s). Hors flux, tout revient.
     private func updateCompositing() {
         let streaming = phase == .streaming
+        followDialog()
+        followHost()
         // Les témoins (enregistrement, caméra, micro) restent toute la session :
         // ils sont tracés dans l'image (`setSignals`), pas dans cette couche.
         refreshSignals()
@@ -1160,7 +1235,7 @@ final class SessionController: NSObject, ObservableObject {
         guard phase == .streaming, hasKeyboardAndMouse, NSApp.isActive, let key = NSApp.keyWindow else { return nil }
         // Bouton flottant, barre ouverte : le mode est suspendu (⌘ ⇥ revient
         // au Mac) ; il reprend à la touche qui suit sa fermeture.
-        if menuButton, barVisible { return nil }
+        if menuButton || keyMode, barVisible { return nil }
         let choice = immersiveChoice
         guard choice != .never, let surface = surfaces.first(where: { $0.window === key }),
               key.firstResponder === surface.streamView else { return nil }
@@ -1252,6 +1327,7 @@ final class SessionController: NSObject, ObservableObject {
         view.onPenNear = { [weak self] in self?.penNear() }
         view.onClickTaken = { [weak self] in self?.imageClickedWithBar() ?? false }
         view.onEscapeTaken = { [weak self] in self?.escapeWithBar() ?? false }
+        view.onKeyTaken = { [weak self] in self?.keyTaken($0) ?? false }
         view.onShortcutsList = { [weak self] in self?.toggleShortcuts() }
         view.onRelativeChanged = { [weak self] on in
             guard let self else { return }
@@ -1452,7 +1528,7 @@ final class SessionController: NSObject, ObservableObject {
             openBar = nil
             openBarSurface = nil
             // La manette ou un menu tient la barre ouverte.
-            guard !padMode, !barMenuOpen else {
+            guard !padMode, !keyMode, !barMenuOpen else {
                 hideBar?.cancel()
                 hideBar = nil
                 return
@@ -1555,14 +1631,14 @@ final class SessionController: NSObject, ObservableObject {
     /// (aucun mouvement n'arrive tant qu'il est sur ses boutons : on regarde où il est).
     private func closeBarIfAway() {
         hideBar = nil
-        guard phase == .streaming, barVisible, !padMode, !barMenuOpen else { return }
+        guard phase == .streaming, barVisible, !padMode, !keyMode, !barMenuOpen else { return }
         if let spot = barView.pointerSpot, keepsBarOpen(spot) { return }
         setBar(false)
     }
 
     func setBar(_ visible: Bool) {
         cancelBarTimers()
-        if !visible { closePanel() }
+        if !visible { closePanel(); leaveKeyMode() }
         if !visible, padMode {
             padMode = false
             engine?.setGamepadCaptured(false)
@@ -1689,10 +1765,54 @@ final class SessionController: NSObject, ObservableObject {
         if padMode {
             setBar(false)
         } else {
+            leaveKeyMode()
             deck.clear()
             withAnimation(.easeOut(duration: 0.2)) { padMode = true }
             engine?.setGamepadCaptured(true)
             setBar(true)
+        }
+    }
+
+    private var dialogUp: Bool {
+        if takenOver != nil { return true }
+        if case .reconnecting = phase { return true }
+        return false
+    }
+
+    /// « La connexion est coupée », « Reprendre la main » : la manette conduit la
+    /// fenêtre, et rien d'elle ne part à l'ordinateur.
+    private func followDialog() {
+        let up = dialogUp
+        guard up != (dialogPad != nil), phase != .ended else { return }
+        if up {
+            deck.clear()
+            engine?.setGamepadCaptured(true)
+            if DialogPad.connected { padMode = true }
+            dialogPad = DialogPad { [weak self] in self?.dialogKey($0) }
+        } else {
+            dialogPad?.stop()
+            dialogPad = nil
+            padMode = false
+            engine?.setGamepadCaptured(false)
+        }
+    }
+
+    private func dialogKey(_ key: PadKey) {
+        // Plusieurs ordinateurs : la fenêtre qui est devant.
+        guard NSApp.isActive, NSApp.keyWindow.map(owns) ?? false else { return }
+        answerDialog(key)
+    }
+
+    private func answerDialog(_ key: PadKey) {
+        // Le premier geste montre où l'on est ; le suivant agit.
+        guard padMode else { padMode = true; return }
+        switch key {
+        case .left: deck.move(-1, 0)
+        case .right: deck.move(1, 0)
+        case .up: deck.move(0, -1)
+        case .down: deck.move(0, 1)
+        case .accept: deck.press()
+        case .back: break
         }
     }
 
@@ -1702,7 +1822,8 @@ final class SessionController: NSObject, ObservableObject {
             if key == .back { closeShortcuts() }
             return
         }
-        guard padMode else { return }
+        // Une fenêtre centrale : l'app lit la manette elle-même (`DialogPad`).
+        guard padMode, dialogPad == nil else { return }
         switch key {
         case .left: deck.move(-1, 0)
         case .right: deck.move(1, 0)
@@ -2060,7 +2181,10 @@ final class SessionController: NSObject, ObservableObject {
         engine.onGuests = { [weak self] in self?.share.heartbeat($0) }
         share.onRequest = { [weak self] in self?.requestArrived($0) }
         engine.onShareRole = { [weak self] role, previous in self?.shareRoleChanged(role, previous: previous) }
-        engine.onShareEnd = { [weak self] _, text in self?.shareEnded(text) }
+        engine.onShareEnd = { [weak self] kind, text in
+            self?.shareEndKind = kind
+            self?.shareEnded(text)
+        }
         engine.onShareImage = { [weak self] image, _, notice in self?.shareImageChanged(image, notice: notice) }
         // Prêt de l'ordinateur : la vue du prêt (hôte), le préavis et la fin (ami).
         engine.onLend = { [weak self] view in
@@ -2736,9 +2860,16 @@ final class SessionController: NSObject, ObservableObject {
 
     /// Recommencer tout de suite : « Réessayer » d'une coupure, « Reprendre la main ».
     func connectAgain() {
-        if phase != .failed("") { recordSession() }
+        if phase != .failed("") { keepLastPicture(); recordSession() }
         engine?.stop()
         retry()
+    }
+
+    /// La dernière image, gardée pour le bloc. Un invité ne laisse rien ici.
+    private func keepLastPicture() {
+        guard revealedAt != nil, !isVisitor else { return }
+        // Coupée, la session n'a plus que l'image prise à la coupure.
+        if let last = droppedAt == nil ? engine?.snapshot(maxWidth: 1600) ?? lastSeen : lastSeen ?? engine?.snapshot(maxWidth: 1600) { store.imagery.saveLast(last, for: host) }
     }
 
     /// « Manettes indisponibles sur cet ordinateur. » (docs/link-ui.md) : une
@@ -2917,6 +3048,8 @@ final class SessionController: NSObject, ObservableObject {
         if !isVisitor { store.setSessionViaRelay(host, false) }
         // L'emprunt pas encore abouti : la demande est retirée chez l'hôte.
         borrowFlow?.cancel()
+        dialogPad?.stop()
+        dialogPad = nil
         teardown()
         onFinish(self)
         closeWindow()
@@ -3124,7 +3257,7 @@ final class SessionController: NSObject, ObservableObject {
     private func fail(_ message: String) {
         KyberLog.app.error("session : \(message, privacy: .public)")
         // Une session coupée après l'image compte aussi.
-        if revealedAt != nil { recordSession() }
+        if revealedAt != nil { keepLastPicture(); recordSession() }
         clearScreenOffer()
         engine?.stop()
         stats = nil
@@ -3210,7 +3343,7 @@ final class SessionController: NSObject, ObservableObject {
     }
 
     private var connection: ConnectionSteps {
-        ConnectionSteps(title: isVisitor ? title : host.name, source: .live(steps), first: firstStep) { [weak self] in self?.end() }
+        ConnectionSteps(title: isVisitor ? title : host.name, source: .live(steps), first: firstStep, patient: waitsForHost) { [weak self] in self?.end() }
     }
 
     /// La première étape, dite autrement : l'ordinateur d'un ami, plusieurs écrans.
@@ -3236,11 +3369,15 @@ final class SessionController: NSObject, ObservableObject {
         scene.trouble()
         defer { updateCompositing() }
         if let text = shareEndText {
-            let join = HomeAction(id: "join", title: Ecran.link("home.join"), kind: .primary) { [weak self] in
+            let join: () -> Void = { [weak self] in
                 self?.dismissFailure()
                 AppModel.shared.join()
             }
-            problem = .ended(name, sentence: text, lead: nil, actions: [join, home])
+            switch shareEndKind {
+            case .removed: problem = .shareRemoved(name, sentence: text, home: home)
+            case .stopped: problem = .shareStopped(name, sentence: text, join: join, home: home)
+            default: problem = .ended(name, sentence: text, lead: nil, actions: [HomeAction(id: "join", title: Ecran.link("home.join"), kind: .primary, run: join), home])
+            }
             return
         }
         if isBorrower {
@@ -3261,6 +3398,10 @@ final class SessionController: NSObject, ObservableObject {
             problem = .remoteOff(name, home: home)
             return
         }
+        if !NetworkLink.shared.online {
+            problem = .offline(name, again: again, home: home)
+            return
+        }
         problem = revealedAt != nil ? .stopped(name, reason: String(reason), again: again, home: home)
             : restartedStation ? .noPicture(name, again: again, home: home)
             : .failed(name, reason: String(reason), again: again, home: home)
@@ -3276,6 +3417,12 @@ final class SessionController: NSObject, ObservableObject {
                     guard let self else { return }
                     self.store.wake(self.host)
                     self.dismissFailure()
+                }, home: home)
+            // Même règle que « Hors de chez vous ? » à l'accueil.
+            case (false, _) where AppModel.shared.welcome.offerAway(self.host, status: s, ask: false):
+                self.problem = .away(name, signIn: { [weak self] in
+                    self?.dismissFailure()
+                    AppModel.shared.signIn()
                 }, home: home)
             case (false, _): self.problem = .silent(name, again: again, home: home)
             case (true, .passwordRefused?), (true, .certificateChanged?):
@@ -3400,20 +3547,22 @@ final class SessionController: NSObject, ObservableObject {
 
     /// Démonstration : la manette (combo, gauche, droite, haut, bas, a, b).
     func trialPad(_ key: String) {
+        let go: (PadKey) -> Void = { [weak self] in if self?.dialogPad != nil { self?.answerDialog($0) } else { self?.gamepadNavigate($0) } }
         switch key {
         case "combo": gamepadCombo()
-        case "gauche": gamepadNavigate(.left)
-        case "droite": gamepadNavigate(.right)
-        case "haut": gamepadNavigate(.up)
-        case "bas": gamepadNavigate(.down)
-        case "a": gamepadNavigate(.accept)
-        default: gamepadNavigate(.back)
+        case "gauche": go(.left)
+        case "droite": go(.right)
+        case "haut": go(.up)
+        case "bas": go(.down)
+        case "a": go(.accept)
+        default: go(.back)
         }
     }
 
     /// Démonstration : un état de la session, demandé de l'extérieur (Trial.swift).
     func trial(_ state: String) {
         switch state {
+        case "accord": borrowFlow?.demo(nil, waiting: nil)
         case "coupe": phaseChanged(.reconnecting(attempt: 1, of: 5))
         case "reprise": phaseChanged(.streaming)
         case "ailleurs":
@@ -3535,6 +3684,8 @@ final class SessionController: NSObject, ObservableObject {
         let host = borrowSource?.hostHint.nonEmpty ?? "Matthieu"
         if waiting {
             phase = .preparing
+            // Comme au vrai démarrage : la vue suit l'emprunt.
+            borrowWatch = borrowFlow?.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
             borrowFlow?.demo(nil, waiting: host)
             return
         }

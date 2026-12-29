@@ -88,6 +88,8 @@ export class Block {
   setPictures(on) { if (on !== this.pictures) { this.#dissolve(V.block.crossfade, EASE_OUT); this.pictures = on; } }
   /** Rien ne peut être dessiné : les gestes deviennent des fondus, les phases avancent quand même. */
   setStill(on) { this.still = on; }
+  /** De 0, fermé, à 1, entièrement ouvert. */
+  get opening() { return this.v.opening.now; }
   get #calm() { return this.reduced || this.still || this.thumbnail; }
   /** Créé en vignette, ou à zéro avant la mise en page : vivant dès qu'on lui donne une vraie taille, et pour de bon. */
   #grow(side) { if (side > THUMBNAIL) this.thumbnail = false; }
@@ -363,7 +365,7 @@ export class BlockScreen {
 }
 
 /** Charge une image sans la dessiner. */
-async function load(src) { if (typeof src !== "string") return src; const i = new Image(); i.decoding = "async"; i.src = src; await i.decode(); return i; }
+async function load(src) { if (typeof src !== "string") return src; const i = new Image(); i.decoding = "async"; i.crossOrigin = "anonymous"; i.src = src; await i.decode(); return i; }
 /** L'image de l'ordinateur ne dépasse pas 1920 pixels de large. */
 async function limited(i) { const w = i.naturalWidth || i.videoWidth || i.width, h = i.naturalHeight || i.videoHeight || i.height; return w <= WIDTH_MAX ? [i, w, h] : [await createImageBitmap(i, { resizeWidth: WIDTH_MAX, resizeHeight: Math.round((h * WIDTH_MAX) / w), resizeQuality: "high" }), WIDTH_MAX, Math.round((h * WIDTH_MAX) / w)]; }
 
@@ -375,9 +377,9 @@ const PATIENCE = 1500, PICTURE_WAIT = 500;
 /** Le bloc dans une page : il remplit `el`, dont il est le premier enfant, et se dessine seul. Décoratif : l'état est écrit à côté.
  *  Quoi qu'il arrive au dessin, les phases avancent et `onphase` est appelé : une connexion ne l'attend jamais. */
 export class BlockView {
-  /** @param o ceux de Block, plus `url(nom)` : l'adresse d'un fichier de produits (« textures/g-cle », « images/g-nuit », « stele/d-rubis-nuit »), `veil`, `fixed`, `still` (jamais de WebGL). */
+  /** @param o ceux de Block, plus `url(nom)` : l'adresse d'un fichier de produits (« textures/g-cle », « images/g-nuit », « stele/d-rubis-nuit »), `veil`, `fixed`, `pictures` (le bloc en images : lui seul se lit), `still` (jamais de WebGL). */
   constructor(el, o) {
-    this.el = el; this.url = o.url; this.raw = new Block(o); this.raw.setVeil(o.veil ?? 1); this.raw.setFixed(!!o.fixed);
+    this.el = el; this.url = o.url; this.raw = new Block(o); this.raw.setVeil(o.veil ?? 1); this.raw.setFixed(!!o.fixed); this.raw.setPictures(!!o.pictures);
     this.off = new AbortController(); this.source = null; this.pending = undefined; this.visible = true; this.queue = null; this.born = performance.now(); this.phase = "rest"; this.failed = !!o.still;
     const c = this.canvas = document.createElement("canvas"), b = this.raw; c.setAttribute("aria-hidden", "true"); c.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none"; this.to = c.getContext("2d", { alpha: false }); el.prepend(c);
     this.#engine();
@@ -444,7 +446,9 @@ export class BlockView {
     const b = this.raw, S = this.screen; if (this.dead) return;
     const fixed = !!this.fixed, need = fixed ? [] : [...new Set([b.program, ...b.wanted])], all = !fixed && need.every((p) => S.engine.has(textureNames(p, b)));
     // Les textures arrivent : la première image les attend un peu, une connexion jamais longtemps.
-    if (!fixed && !all) { this.#assets().then(() => this.draw()); const left = PATIENCE - (performance.now() - this.born); if (!S.before && (left > 0 || b.phase === "rest")) { b.last = null; this.late ??= setTimeout(() => this.draw(), Math.max(left, 0)); return; } }
+    // La minuterie peut sonner un rien trop tôt : elle se repose alors, sinon plus rien ne redemanderait d'image.
+    if (!fixed && !all) { this.#assets().then(() => this.#again()); const left = PATIENCE - (performance.now() - this.born); if (!S.before && (left > 0 || b.phase === "rest")) { b.last = null; if (left > 0) this.late ??= setTimeout(() => { this.late = undefined; this.draw(); }, Math.ceil(left)); return; } }
+    clearTimeout(this.late); this.late = undefined;   // plus rien à attendre : pas d'image de trop à son terme
     const f = b.tick(t);
     if (fixed) this.fixed.paint(f);
     else if (f.phase === "gone") { if (S.before) { S.rest(); this.pending = this.source; } this.canvas.style.display = "none"; }
@@ -452,13 +456,14 @@ export class BlockView {
       if (f.capture) S.capture();
       if (this.pending !== undefined) { S.setImage(this.pending); this.pending = undefined; }
       this.canvas.style.opacity = f.cover; this.canvas.style.display = "";
-      S.draw(f, textureNames(f.program, b), this.to, f.moving && f.program === "live" ? (ms) => { if (b.rendered(ms)) this.draw(); } : null);
+      S.draw(f, textureNames(f.program, b), this.to, f.moving && f.program === "live" ? (ms) => { if (b.rendered(ms)) this.#again(); } : null);
     }
     if (f.phase !== this.phase) { this.phase = f.phase; this.onphase?.(f.phase); }
     this.onframe?.(f);
-    // Hors de vue et sans geste en cours (une lueur qui passe) : rien à calculer ; le retour à la vue redemande une image.
-    if (f.moving && (f.phase !== "rest" || (this.visible && !document.hidden))) this.draw();
+    if (f.moving) this.#again();
   }
+  /** Une image de plus. Hors de vue et sans geste en cours (une lueur qui passe) : rien à calculer ; le retour à la vue en redemande une. */
+  #again() { if (this.raw.phase !== "rest" || (this.visible && !document.hidden)) this.draw(); }
   destroy() {
     this.dead = true; this.off.abort(); this.followed?.abort(); this.resize.disconnect(); this.seen.disconnect(); cancelAnimationFrame(this.frame); clearTimeout(this.timer); clearTimeout(this.late); this.fixed?.el.remove(); this.canvas.remove();
     if (this.screen) { this.screen.rest(); shared?.views.delete(this); if (shared && !shared.views.size) { shared.destroy(); shared = null; } }

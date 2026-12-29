@@ -27,7 +27,6 @@ use kybernow_tunnel::access::{Claims, Names, Right};
 use kybernow_tunnel::id::is_station_id;
 
 use super::super::pages::console;
-use super::super::pages::Notice;
 use super::console::signed_in;
 use super::device_pages::sign_in_first;
 use super::{Cx, Reply};
@@ -154,7 +153,7 @@ pub(super) fn open_admin(cx: Cx<'_>, post: bool) -> Reply {
                 &cx.view(),
                 "/compte/ouvrir-admin",
                 &cx.tr("Admin ne s’ouvre pas", "Admin doesn’t open"),
-                &Notice::NeedTwoFactor.text(cx.lang),
+                &cx.need_two_factor(&account).text(cx.lang),
                 ("/compte/proteger", &h(cx.lang, "relay.forms.proteger.protectYourAccount")),
             );
             return cx.page(403, page);
@@ -240,7 +239,8 @@ pub(super) fn start(cx: Cx<'_>) -> Reply {
     let q = format!("?lang={}", cx.lang.code());
     if remote_on {
         let target = format!("{}/api/login/kybernow/start{q}", acc.station_origin(&station.id));
-        return cx.redirect(target);
+        let (title, help) = (cx.tr("Admin s’ouvre", "Opening Admin"), cx.tr("Rien ne se passe ? Continuez avec ce bouton.", "Nothing happening? Continue with this button."));
+        return cx.leave(&target, "/compte/admin", &title, &help);
     }
     let lan = lan.first().map(|o| format!("{o}/api/login/kybernow/start{q}"));
     let page = console::admin_lan_only(&cx.view(), &station.name, lan.as_deref());

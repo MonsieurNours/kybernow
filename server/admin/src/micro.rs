@@ -1,5 +1,5 @@
 //! Le micro virtuel de la Station (docs/micro.md) : la carte « Micro
-//! virtuel » d'Admin › Image et son.
+//! virtuel » d'Admin › Réglages avancés.
 //!
 //! L'aide `kybernow-micro` (server/micro), que kycontroller lance pour chaque
 //! session qui envoie son micro, dit si le micro virtuel est là

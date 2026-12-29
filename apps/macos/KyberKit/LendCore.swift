@@ -459,6 +459,8 @@ public enum LendEnd: Sendable, Equatable {
     case left
     /// « Le prêt s'est arrêté. » (la Station ne le connaît plus).
     case stopped
+    /// Rendu faute d'activité (docs/sessions-inactives.md).
+    case idle
 
     init(code: Int32) {
         switch code {
@@ -466,6 +468,7 @@ public enum LendEnd: Sendable, Equatable {
         case KN_LEND_END_TIME_UP: self = .timeUp
         case KN_LEND_END_SLOT_END: self = .slotEnd
         case KN_LEND_END_LEFT: self = .left
+        case KN_LEND_END_IDLE: self = .idle
         default: self = .stopped
         }
     }
@@ -707,6 +710,7 @@ public enum Lend {
 
     /// « Annuler » la demande en attente : l'hôte ne la voit plus.
     public static func cancel(_ pending: LendPending) {
+        guard RealNetwork.allowed else { return }
         let text = pending.json
         guard text != "{}" else { return }
         DispatchQueue.global(qos: .utility).async { _ = kn_lend_cancel(text) }
@@ -715,6 +719,7 @@ public enum Lend {
     /// Rendre l'ordinateur hors d'une session (prêt obtenu, session jamais
     /// ouverte) ; en session : `SessionEngine.giveBack()`.
     public static func leave(_ loan: LendLoan) {
+        guard RealNetwork.allowed else { return }
         let text = loan.json
         guard text != "{}" else { return }
         DispatchQueue.global(qos: .utility).async {
@@ -732,7 +737,8 @@ public enum Lend {
     /// réponse et le message.
     private static func blocking(_ call: @escaping @Sendable (inout UnsafeMutablePointer<CChar>?, inout UnsafeMutablePointer<CChar>?) -> Int32)
         async -> (status: Int32, out: String?, message: String) {
-        await withCheckedContinuation { continuation in
+        guard RealNetwork.allowed else { return (KN_ERROR, nil, RealNetwork.refusal) }
+        return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 var out: UnsafeMutablePointer<CChar>?
                 var error: UnsafeMutablePointer<CChar>?

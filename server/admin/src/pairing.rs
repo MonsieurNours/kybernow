@@ -2,7 +2,7 @@
 //!
 //! L'appareil tire un code à 6 chiffres, l'affiche, et l'envoie à la console
 //! (`POST /api/pair/request`) avec sa présentation. La console montre la
-//! demande et son code (Appareils Link, panneau de l'icône) ; l'administrateur
+//! demande et son code (Accès, panneau de l'icône) ; l'administrateur
 //! vérifie que c'est le code affiché sur l'écran de la télévision, puis accepte
 //! ou refuse. L'appareil interroge l'état de sa demande
 //! (`GET /api/pair/request/{id}`) et reçoit, une seule fois, l'accès qui lui a
@@ -338,6 +338,20 @@ mod tests {
         let mut nameless = tv("a");
         nameless.name = "  ".into();
         assert!(matches!(p.request("123456", nameless, PEER), Err(RequestError::Invalid(_))));
+    }
+
+    /// Accepter vaut pour le code que la page a montré : l'appareil qui en change a une autre demande, et
+    /// l'identifiant de la précédente n'ouvre plus rien.
+    #[test]
+    fn un_autre_code_demande_un_autre_accord() {
+        let p = Pairing::new();
+        let shown = p.request("111111", tv("a"), PEER).unwrap();
+        let changed = p.request("222222", tv("a"), PEER).unwrap();
+        assert_ne!(shown, changed);
+        assert!(p.device(&shown).is_none());
+        assert!(!p.accept(&shown, "tv-a".into(), "secret".into()));
+        assert_eq!(p.status(&shown), Status::Expired);
+        assert_eq!(p.status(&changed), Status::Pending);
     }
 
     #[test]

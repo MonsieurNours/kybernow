@@ -40,7 +40,8 @@ Everything is in `brand/v3`; `python3 brand/v3/tools/plongee.py` rebuilds the te
 | Mac, iPhone, iPad, Apple TV 4K | 960 | WebP (ImageIO) | 26 MB |
 | Windows, Admin, web client, site | 960 | WebP | 26 MB |
 | Android phones and tablets | 960 | WebP | 26 MB |
-| Android TV, LG TVs | 480 | WebP; PNG on LG (the app only reads PNG) | 6.5 MB |
+| Android TV | 960; 480 when the device is short of memory (`liveBlock`) | WebP | 26 MB, or 6.5 |
+| LG TVs | 480 | PNG (the only format the app reads) | 6.5 MB |
 | Linux, Steam Deck | 960 | PNG | 26 MB |
 | Raspberry Pi | 480 | PNG | 6.5 MB |
 
@@ -287,7 +288,7 @@ const view = new BlockView(element, { place: { x: 232, y: 250, side: 318 }, dark
 view.picture(image); view.block.setStage(area); view.block.open();
 ```
 
-`url` receives "textures/g-cle", "images/g-nuit", "stele/d-rubis-nuit": map them to the files with the build tool. `element` must be positioned; the canvas is its first child, so the video goes **before** `element`. Without WebGL 2, the still fallback sets itself up. `view.onphase` follows the phases. Windows: the session is another window; show it in the "inside" phase, with its first frame, in the same place.
+`url` receives "textures/g-cle", "images/g-nuit", "stele/d-rubis-nuit": map them to the files with the build tool. `element` must be positioned; the canvas is its first child, so the video goes **before** `element`. Without WebGL 2, the still fallback sets itself up. `view.onphase` follows the phases. `pictures: true` from the start: the block in pictures, so the live block's textures are never read. Web client: during the opening, the page is cut out along the band the halves uncover (`server/web/src/link/hole.ts`), and the video already shows there. Windows: the session is another window; show it in the "inside" phase, with its first frame, in the same place.
 
 ### Linux, Raspberry Pi, LG
 
@@ -344,5 +345,15 @@ Outside the shipped apps, without Kyber or `Vendor`; `--mesure` writes the frame
 | Afterwards | 6.8 to 7.0 | 6.6 to 7.5 | 20 | 21 |
 
 During a session, the block adds nothing. One caveat: the very first draw of a new block makes the system miss a deadline, and the video then takes 40 ms instead of 8 for one to two seconds. **Never create a block just before or during a session**: create it with the app. Not measured: the real session end to end, the iPhone and the Apple TV.
+
+**A block created on the click, next to the home screen's** (the Mac app). The programs and pictures are then already loaded. Same tool, `--avant=<seconds>` before the picture, in a window, on a very busy Mac (load 47): only the comparison with the control counts. Average over the first second after leaving:
+
+| Created | Block | Control |
+|---|---|---|
+| 3 s before the picture | 21 ms | 26 ms |
+| 1 s before | 26 ms | 26 ms |
+| 0.4 s before | 27 ms | 23 ms |
+
+One second is enough, and connecting takes longer: the Mac app therefore keeps no second block ready. To be redone full screen on an idle Mac.
 
 Cannot be measured here: Apple TV, iPhone, Raspberry Pi, LG TVs, PC graphics cards. The automatic switch to pictures protects them, but its threshold is still to be confirmed on the slowest ones.

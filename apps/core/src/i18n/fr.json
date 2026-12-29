@@ -7,6 +7,10 @@
     "invalid": "réponse d'Admin illisible : {error}",
     "no_request_id": "identifiant de demande absent"
   },
+  "computer_lists": {
+    "label": "Liste d’ordinateurs",
+    "mine": "Chez vous"
+  },
   "station_offer": {
     "update": "KyberNow Station {version} est disponible pour cet ordinateur. Environ une minute.",
     "update_away": "KyberNow Station {version} est disponible pour cet ordinateur. Il sera injoignable quelques minutes, le temps de l'installer.",
@@ -155,6 +159,17 @@
     "fallback_notice": "Image en {format} : cet appareil n'a pas pu démarrer le {wanted}.",
     "failed_try_format": "cet appareil n'arrive pas à afficher l'image en {formats}. Essayez {format} dans les réglages de l'ordinateur (Image, Format vidéo)",
     "failed_try_resolution": "cet appareil n'arrive pas à afficher l'image en {formats}. Essayez une définition plus basse dans les réglages de l'ordinateur (Image, Définition)"
+  },
+  "follow": {
+    "offer": "Sur cet ordinateur, changer de taille prend quelques secondes.",
+    "adapt": "Adapter l’écran",
+    "question": "Adapter l’écran à cette fenêtre ?",
+    "keep": "Garder",
+    "match": "Adapter",
+    "game": "Le jeu change de définition : il peut clignoter un instant.",
+    "recording": "L’enregistrement en cours peut s’arrêter.",
+    "guests": "Vos invités perdront l’image quelques secondes.",
+    "failed": "L’ordinateur n’a pas pu prendre cette taille. L’image reste en {width} × {height}."
   },
   "pyrowave": {
     "lowered": "Définition ramenée à {width} × {height} pour tenir dans {mbps} Mbit/s.",
@@ -475,6 +490,26 @@
       "remote_mouse": "Quand Télécommande en souris est allumée",
       "retest": "Quand le bandeau du test Auto le propose"
     }
+  },
+  "idle": {
+    "title": "Vous êtes toujours là ?",
+    "away": "{computer} : vous êtes toujours là ?",
+    "host": "Rien n'a bougé depuis {time}. Sans réponse, la session se ferme ; vos fenêtres restent ouvertes.",
+    "guest": "Rien n'a bougé depuis {time}. Sans réponse, vous quittez le partage.",
+    "watcher": "Rien n'a bougé depuis {time}. Sans réponse, vous arrêtez de regarder.",
+    "borrower": "Rien n'a bougé depuis {time}. Sans réponse, l'ordinateur est rendu à {host}.",
+    "recording": "Rien n'a bougé depuis {time}. La session reste ouverte tant que l'ordinateur enregistre, et se fermera ensuite.",
+    "stay": "Rester",
+    "left": "Il reste {time}",
+    "minute": "{n} minute",
+    "minutes": "{n} minutes",
+    "ended_host": "Session fermée après {time} sans activité.",
+    "ended_guest": "Vous avez quitté le partage après {time} sans activité.",
+    "ended_borrower": "L'ordinateur a été rendu à {host} après {time} sans activité.",
+    "ended_host_soon": "Session fermée faute d'activité.",
+    "ended_guest_soon": "Vous avez quitté le partage faute d'activité.",
+    "ended_borrower_soon": "L'ordinateur a été rendu à {host} faute d'activité.",
+    "come_back": "Revenir"
   },
   "computer": {
     "video_changed": "Cette vidéo a changé pendant le téléchargement : réessayez.",

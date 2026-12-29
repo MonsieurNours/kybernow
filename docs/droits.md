@@ -25,7 +25,7 @@ Ce document est le contrat commun d'Admin, du cœur Rust et des apps Link (refon
 
 - Sur une Station neuve, **le premier appareil accepté** par l'installateur (jeton de l'installateur) ou dans Admin. Accepté par l'icône près de l'horloge, il est seulement ajouté, et le suivant n'en profite pas : donner ce droit demande Admin ou l'installateur.
 - Le compte de l'installation est un appareil ajouté au départ.
-- Les suivants : dans Admin (« Appareils Link » › « Appareils de confiance »), ou depuis un appareil de confiance, **sur le réseau de l'ordinateur**. Celui-ci peut aussi renoncer à son propre droit. Retirer le droit d'un autre, ou ouvrir un compte partagé, se fait dans Admin.
+- Les suivants : dans Admin (« Accès »), ou depuis un appareil de confiance, **sur le réseau de l'ordinateur**. Celui-ci peut aussi renoncer à son propre droit. Retirer le droit d'un autre, ou ouvrir un compte partagé, se fait dans Admin.
 - Un appareil ajouté par une invitation ne peut pas le devenir : on l'ajoute avec un code, et il ne dépend plus de l'invitation.
 - Un appareil ajouté de nouveau (réinstallé) repart simple appareil ajouté.
 
@@ -52,7 +52,7 @@ Au premier démarrage de cette version, chaque compte existant reçoit un rôle,
 - les autres : `legacy`. Ils gardent ce qu'ils pouvaient faire, rien de plus ;
 - dans le doute (une invitation dont on ne retrouve pas le compte, et un compte sans appareil) : `added`.
 
-Admin demande alors lesquels garder de confiance : un avis sur chaque page, et la liste dans « Appareils Link », rien de coché. Ceux qu'on ne coche pas deviennent de simples appareils ajoutés.
+Admin demande alors lesquels garder de confiance : un avis sur chaque page, et la liste dans « Accès », rien de coché. Ceux qu'on ne coche pas deviennent de simples appareils ajoutés.
 
 ## Ce que l'app lit
 
@@ -92,12 +92,13 @@ Toutes sous `/api/computer`, compte de l'appareil (`Basic`, ou `KyberNow <jeton>
 
 | Route | Quoi |
 |---|---|
-| `GET /api/computer` | tout d'un coup : `access`, `restart_pending`, `screen`, `sound`, `wake`, `waking`, `awake`, `startup`, `titles`, `share`, `lend`, `recordings`, `update`. Une rubrique absente n'existe pas sur cette Station |
+| `GET /api/computer` | tout d'un coup : `access`, `restart_pending`, `screen`, `sound`, `wake`, `waking`, `awake`, `idle`, `startup`, `titles`, `share`, `lend`, `recordings`, `update`. Une rubrique absente n'existe pas sur cette Station |
 | `PUT /api/computer/screen` | `trigger` (`apps`, `all`, `off`), `on_mode_change` (`follow`, `restore`), `hdr` (`auto`, `never`), `hdr_desktop_gamma` (`2.2`, `srgb` ; Windows), `width`, `height`, `refresh` |
 | `POST /api/computer/screen/try` | « Essayer 15 s », au mode par défaut ; `409 session` si quelqu'un s'en sert |
 | `POST /api/computer/screen/restore` | « Rallumer mes écrans » ; `409 session`, sauf `{"force": true}` |
 | `PUT /api/computer/sound` | `trigger`, `channels` (`auto`, `stereo`, `5.1`, `7.1`), `quality` (`standard`, `hd`, `studio`) |
 | `PUT /api/computer/awake` | `{"session": bool}` : « Rester éveillé pendant une session », tout de suite : pas de veille automatique ; mettre en veille et fermer le rabat restent possibles. Coupé, l'écran reste quand même allumé pendant la session sous Windows. Le prêt activé garde l'ordinateur éveillé quoi qu'il en soit |
+| `PUT /api/computer/idle` | `{"minutes": 0, 15, 30 ou 60}` : « Sessions inactives » ([sessions-inactives.md](sessions-inactives.md)), tout de suite, session en cours comprise ; 0, jamais (au départ). `GET /api/computer` donne aussi `choices` |
 | `PUT /api/computer/startup` | `{"with_computer": bool}` : « Démarrer la Station avec l'ordinateur », le vrai réglage du système (celui de l'icône et de l'installateur) ; `null` dans `GET /api/computer` s'il ne se lit pas. Couper demande `"confirm": true`, sinon `409 confirm` : une fois éteint puis rallumé, l'ordinateur ne sera plus joignable à distance |
 | `PUT /api/computer/wake/others` | `{"enabled": bool}` : « Peut réveiller vos autres ordinateurs » ([reveil.md](reveil.md)) |
 | `PUT /api/computer/wake/by` | `{"computer": id}`, ou `null` (Auto) : « Réveillé par » ; `404 unknown_computer` s'il n'est pas dans `waking.computers` |
@@ -160,7 +161,6 @@ Côté appareil, aucun droit en jeu : ces réglages manquent au cœur ou aux app
 | Réglage de l'appareil | Où |
 |---|---|
 | Images par seconde (comme cet écran, 60, 30) | à créer dans le cœur : aujourd'hui, la fréquence suit la définition |
-| Définition « Comme la fenêtre » | fonction 8 |
 | Agrandir l'image à la taille de l'écran | fonction 10 |
 | Netteté | fonction 10, avec l'agrandissement |
 | Sons de l'interface | lot des sons, écoutés par l'auteur avant tout branchement |

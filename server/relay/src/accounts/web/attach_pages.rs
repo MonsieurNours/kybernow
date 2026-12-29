@@ -5,9 +5,8 @@
 //! pour les Propriétaires et Administrateurs d'une organisation.
 
 use super::super::orgs::Kind;
-use super::super::pages::{self, ComputerView, Notice, OwnerChoice, console, esc};
-use super::super::stations::{Owner, Stations};
-use super::super::store::Store;
+use super::super::pages::{self, Notice, OwnerChoice, console, esc};
+use super::super::stations::{Owner};
 use super::device_pages::sign_in_first;
 use super::{Cx, Reply, account_page};
 use crate::pages::{Lang, t};
@@ -37,6 +36,20 @@ pub(super) fn attach(cx: Cx<'_>, post: bool) -> Reply {
     let Some((_, account)) = cx.full_session() else {
         return sign_in_first(cx);
     };
+    // Un nom qui porte une adresse web s'écrirait dans les e-mails : il se change sur l'ordinateur.
+    if acc.stations.pending(&code, cx.now).is_some_and(|p| super::super::stations::has_address(&p.name)) {
+        let page = pages::message(
+            &cx.view(),
+            "/compte/rattacher",
+            &cx.tr("Cet ordinateur doit changer de nom", "This computer needs another name"),
+            &cx.tr(
+                "Son nom contient une adresse web (« :// » ou « www. »). Renommez-le dans les réglages de son système, puis recommencez depuis Admin.",
+                "Its name contains a web address (“://” or “www.”). Rename it in its system settings, then start again from Admin.",
+            ),
+            ("/compte", &cx.tr("Votre compte", "Your account")),
+        );
+        return cx.page(400, page);
+    }
     if !post {
         let Some(pending) = acc.stations.pending(&code, cx.now) else {
             return expired(cx);
@@ -108,15 +121,6 @@ pub(super) fn attach(cx: Cx<'_>, post: bool) -> Reply {
     };
     let page = pages::done(&cx.view(), "/compte/rattacher", &cx.tr("Ordinateur rattaché", "Computer attached"), &text, true);
     cx.page(200, page)
-}
-
-/// Les ordinateurs rattachés, pour la page du compte.
-pub(super) fn computers(db: &Store, stations: &Stations, account: i64) -> Vec<ComputerView> {
-    db.stations_of(account)
-        .unwrap_or_default()
-        .into_iter()
-        .map(|s| ComputerView { online: stations.online(&s.id), id: s.id, name: s.name, attached_at: s.attached_at })
-        .collect()
 }
 
 /// « Détacher » un ordinateur depuis la console : la Station le sait si elle est connectée.

@@ -800,9 +800,14 @@ impl Accounts {
                 continue;
             }
             let lang = if owner.lang == "en" { Lang::En } else { Lang::Fr };
-            let link = format!("{}/compte/ordinateur?id={}&lang={}", self.public_url, station.id, lang.code());
             let person = if who.id == owner.id { None } else { Some(if who.name.is_empty() { who.email.as_str() } else { who.name.as_str() }) };
-            mailer.send(mail::compose(&self.public_url, &owner.email, lang, Message::NewDevice { device: &device.name, computer: &station.name, person, account: &link }));
+            // Son appareil : la page de ses appareils, où le déconnecter ; celui d'un autre : l'ordinateur, où retirer l'accès.
+            let link = match person {
+                None => format!("{}/compte?lang={}", self.public_url, lang.code()),
+                Some(_) => format!("{}/compte/ordinateur?id={}&lang={}", self.public_url, station.id, lang.code()),
+            };
+            let when = mail::moment(lang, now);
+            mailer.send(mail::compose(&self.public_url, &owner.email, &owner.name, lang, Message::NewDevice { device: &device.name, computer: &station.name, person, when: &when, link: &link }));
         }
     }
 

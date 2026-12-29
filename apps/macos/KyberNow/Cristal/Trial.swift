@@ -30,6 +30,8 @@ enum TrialRemote {
         case "clic" where numbers.count == 2: mouse(numbers[0], numbers[1], click: true)
         case "souris" where numbers.count == 2: mouse(numbers[0], numbers[1], click: false)
         case "touche" where !numbers.isEmpty: key(UInt16(numbers[0]), words.last ?? "")
+        case "clavier": app.sessions.commandTarget?.toggleBar() // ⌃⌥⌘B
+        case "ordi": app.sessions.commandTarget?.toggleComputerPanel() // ⌃⌥⌘O
         case "barre": app.sessions.commandTarget?.setBar(words.last != "non")
         case "fin": app.sessions.commandTarget?.end()
         case "panneau": // image, sound, controls, share, computer, state, end ; « non » referme
@@ -37,7 +39,7 @@ enum TrialRemote {
             if let s = app.sessions.commandTarget { if let part { s.openPanel(part) } else { s.closePanel() } }
         case "pastille": app.sessions.commandTarget?.edit { $0.menu = words.count > 1 && words[1] == "non" ? .bar : .button }
         case "manette": if words.count > 1 { app.sessions.commandTarget?.trialPad(words[1]) }
-        case "etat": if words.count > 1 { app.sessions.commandTarget?.trial(words[1]) }
+        case "etat": if words.count > 1 { (app.sessions.commandTarget ?? app.sessions.all.first)?.trial(words[1]) }
         case "raccourcis": app.sessions.commandTarget?.toggleShortcuts()
         case "onglet": if words.count > 1, let tab = SharingFacts.Tab(rawValue: words[1]) { app.sessions.commandTarget?.change(.tab(tab)) }
         case "cache": NSApp.hide(nil)

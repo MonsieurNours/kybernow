@@ -114,6 +114,7 @@ fn keep(app: &AppHandle, invited: &Invited) -> Result<InviteAdded, InviteRefusal
         camera_offered: false,
         station_offer: Default::default(),
         button_at: None,
+        arrivals: 0,
         relay: invited.relay.clone(),
         account: None,
         auto: None,

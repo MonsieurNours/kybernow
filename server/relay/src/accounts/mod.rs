@@ -37,6 +37,7 @@ pub mod moves;
 pub mod pages;
 pub mod people;
 pub mod password;
+pub mod reach;
 pub mod settings;
 pub mod sso;
 pub mod station_groups;
@@ -46,6 +47,7 @@ pub mod totp;
 pub mod web;
 
 use std::net::IpAddr;
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -369,6 +371,23 @@ pub struct Accounts {
     /// « Appareils approuvés » du relais (`[access] approval`, `RELAY_APPROVAL`) : la page de
     /// consentement de l'appareil n'est alors qu'une confirmation, passée d'office sinon.
     pub approval_required: bool,
+    /// Les comptes qui gèrent le relais (`[access] managers`, `RELAY_MANAGERS`) : « Votre relais ».
+    pub managers: Vec<String>,
+    /// Le dernier essai du SSO depuis `/gestion` : quand, et s'il a abouti (en mémoire).
+    pub sso_tested: Mutex<Option<(i64, bool, usize)>>,
+    /// Les identités qui attendent le code du compte pour s'y lier, par demi-session ; en mémoire.
+    pub sso_waiting: Mutex<HashMap<i64, SsoWaiting>>,
+}
+
+/// Une identité vérifiée par son fournisseur, à lier à un compte une fois son code donné.
+#[derive(Debug, Clone)]
+pub struct SsoWaiting {
+    pub account: i64,
+    pub issuer: String,
+    pub subject: String,
+    /// Le jeton d'identité, pour la déconnexion chez le fournisseur.
+    pub token: String,
+    pub at: i64,
 }
 
 /// Pourquoi une identité d'un fournisseur n'ouvre pas de compte.
@@ -380,6 +399,13 @@ pub enum SsoRefusal {
     Domain,
     /// Le fournisseur ne dit pas l'adresse vérifiée.
     Unverified,
+    /// Un compte de cette adresse existe, protégé, et le fournisseur ne fait pas foi pour elle (sans
+    /// `strict`) : il se lie après le code de son application (ce compte-là)…
+    Code(i64),
+    /// …ou depuis le compte ouvert avec sa passkey.
+    Passkey,
+    /// Son mot de passe a été refait par e-mail : sa passkey d'avant doit d'abord servir une fois.
+    Awaited,
     Failed(anyhow::Error),
 }
 
@@ -433,6 +459,9 @@ impl Accounts {
             devices: devices::Devices::default(),
             sso: sso::Sso::none(),
             approval_required: false,
+            managers: Vec::new(),
+            sso_tested: Mutex::new(None),
+            sso_waiting: Mutex::new(HashMap::new()),
         }
     }
 
@@ -467,12 +496,20 @@ impl Accounts {
     }
 
     /// L'adresse du compte d'une session entière de navigateur (cookie `__Host-kn_session`) :
-    /// pour la page `/gestion` d'un relais à appareils approuvés (`[access] managers`).
-    pub fn session_email(&self, token: &str) -> Option<String> {
+    /// pour la page `/gestion` d'un relais à appareils approuvés (`[access] managers`). Vrai avec elle :
+    /// son mot de passe a été refait par e-mail et sa passkey d'avant est attendue, elle ne gère rien. Une
+    /// session ouverte par le SSO vaut double authentification, ici comme pour les équipes : rien d'attendu.
+    pub fn session_email(&self, token: &str) -> Option<(String, bool)> {
         let db = self.db();
         let s = db.session(&token_hash(token), self.now()).ok()??;
         let a = db.account(s.account).ok()??;
-        (s.mfa_done && a.verified() && !a.suspended()).then_some(a.email)
+        let awaited = s.sso.is_none() && db.passkey_awaited(a.id).unwrap_or(true);
+        (s.mfa_done && a.verified() && !a.suspended()).then_some((a.email, awaited))
+    }
+
+    /// Cette adresse gère le relais.
+    pub fn manages_relay(&self, email: &str) -> bool {
+        self.managers.iter().any(|m| m.eq_ignore_ascii_case(email))
     }
 
     /// Le compte d'une identité venue d'un fournisseur (SSO, docs/relais-prive-et-sso.md, 2) :
@@ -497,6 +534,22 @@ impl Accounts {
         }
         let account = match db.account_by_email(&email).map_err(SsoRefusal::Failed)? {
             Some(a) => {
+                // Sans `strict`, n'importe quel fournisseur d'adresses vérifiées passe : l'adresse seule
+                // n'ôte pas la protection du compte. Dans les domaines d'un fournisseur obligatoire (`only`),
+                // il fait foi comme avec `strict` : c'est la seule entrée de ces comptes.
+                if !provider.cfg.strict && !provider.forbids_password(&email) {
+                    // D'abord : ce qu'il reste au compte, ou ce qui s'y est ajouté depuis, ne remplace pas la
+                    // passkey attendue.
+                    if db.passkey_awaited(a.id).map_err(SsoRefusal::Failed)? {
+                        return Err(SsoRefusal::Awaited);
+                    }
+                    if db.has_codes(a.id).map_err(SsoRefusal::Failed)? {
+                        return Err(SsoRefusal::Code(a.id));
+                    }
+                    if !db.passkeys(a.id).map_err(SsoRefusal::Failed)?.is_empty() {
+                        return Err(SsoRefusal::Passkey);
+                    }
+                }
                 if !a.verified() {
                     db.set_verified(a.id, now).map_err(SsoRefusal::Failed)?;
                 }
@@ -504,7 +557,8 @@ impl Accounts {
                 a.id
             }
             None => {
-                let name = if id.name.is_empty() { email.split('@').next().unwrap_or_default().to_string() } else { id.name.clone() };
+                let name = stations::without_address(&id.name);
+                let name = if name.is_empty() { email.split('@').next().unwrap_or_default().to_string() } else { name };
                 // Pas de mot de passe : une empreinte qui ne se lit pas ne laisse entrer personne.
                 let id = db.create_account(&email, &name, "!sso", lang, Some(now), now).map_err(SsoRefusal::Failed)?.ok_or(SsoRefusal::NoEmail)?;
                 db.claim_invitations(id, now).map_err(SsoRefusal::Failed)?;
@@ -568,19 +622,17 @@ impl Accounts {
     }
 
     /// Efface un compte et tout ce qui lui appartient (« Supprimer le compte », ou le gestionnaire du
-    /// relais) : ses Stations rattachées, détachées, sont prévenues ; l'e-mail « Compte supprimé » part.
-    /// Faux s'il n'existait plus.
+    /// relais) : ses Stations, et celles d'une famille ou d'une équipe effacée avec lui, sont prévenues ;
+    /// une Station éteinte l'apprend à sa prochaine connexion ([`Accounts::attach_status`]). L'e-mail
+    /// « Compte supprimé » part. Faux s'il n'existait plus.
     pub fn erase_account(&self, account: &store::Account) -> Result<bool> {
-        let stations = self.db().stations_of(account.id)?;
-        if !self.db().delete_account(account.id)? {
-            return Ok(false);
-        }
+        let Some(stations) = self.db().delete_account(account.id)? else { return Ok(false) };
         for station in &stations {
-            self.stations.send(&station.id, kybernow_tunnel::msg::Msg::Detached { req: None });
+            self.stations.send(station, kybernow_tunnel::msg::Msg::Detached { req: None });
         }
         if let Some(mailer) = &self.mailer {
             let lang = if account.lang == "en" { crate::pages::Lang::En } else { crate::pages::Lang::Fr };
-            mailer.send(mail::compose(&self.public_url, &account.email, lang, mail::Message::AccountDeleted));
+            mailer.send(mail::compose(&self.public_url, &account.email, &account.name, lang, mail::Message::AccountDeleted));
         }
         Ok(true)
     }
@@ -599,6 +651,55 @@ impl Accounts {
         Ok(changed)
     }
 
+    /// Le gestionnaire retire l'application de codes d'un compte, avec ses codes de secours et ses
+    /// navigateurs de confiance (`/gestion`) : la personne ne la reconnaît pas, ou l'a perdue. Elle
+    /// reçoit un e-mail. Faux si le compte n'en a pas.
+    pub fn remove_codes(&self, email: &str) -> Result<bool> {
+        let email = normalize_email(email).context("adresse e-mail invalide")?;
+        let now = self.now();
+        let account = {
+            let db = self.db();
+            let account = db.account_by_email(&email)?.context("aucun compte à cette adresse")?;
+            if !db.has_codes(account.id)? {
+                return Ok(false);
+            }
+            db.delete_totp(account.id)?;
+            db.audit(Some(account.id), "double_authentification_retiree_par_le_gestionnaire", None, now)?;
+            account
+        };
+        if let Some(mailer) = &self.mailer {
+            let lang = if account.lang == "en" { crate::pages::Lang::En } else { crate::pages::Lang::Fr };
+            let link = |path: &str| format!("{}{path}?lang={}", self.public_url, lang.code());
+            let (when, account_link, forgot) = (mail::moment(lang, now), link("/compte"), link("/compte/oubli"));
+            mailer.send(mail::compose(&self.public_url, &account.email, &account.name, lang, mail::Message::CodesRemoved { when: &when, account: &account_link, forgot: &forgot }));
+        }
+        Ok(true)
+    }
+
+    /// Le gestionnaire a vérifié qui est la personne : elle gère de nouveau ses équipes sans sa passkey
+    /// d'avant, perdue (`/gestion`, `kybernow-relay comptes verifier`). Elle reçoit un e-mail si le relais
+    /// en envoie. Faux si rien n'était attendu.
+    pub fn accept_person(&self, email: &str) -> Result<bool> {
+        let email = normalize_email(email).context("adresse e-mail invalide")?;
+        let now = self.now();
+        let account = {
+            let db = self.db();
+            let account = db.account_by_email(&email)?.context("aucun compte à cette adresse")?;
+            if !db.stop_awaiting_passkey(account.id)? {
+                return Ok(false);
+            }
+            db.audit(Some(account.id), "personne_verifiee_par_le_gestionnaire", None, now)?;
+            account
+        };
+        if let Some(mailer) = &self.mailer {
+            let lang = if account.lang == "en" { crate::pages::Lang::En } else { crate::pages::Lang::Fr };
+            let link = |path: &str| format!("{}{path}?lang={}", self.public_url, lang.code());
+            let (when, account_link, forgot) = (mail::moment(lang, now), link("/compte"), link("/compte/oubli"));
+            mailer.send(mail::compose(&self.public_url, &account.email, &account.name, lang, mail::Message::PersonAccepted { when: &when, account: &account_link, forgot: &forgot }));
+        }
+        Ok(true)
+    }
+
     /// Supprime un compte par son adresse (`/gestion`, `kybernow-relay comptes supprimer`).
     pub fn erase_by_email(&self, email: &str) -> Result<()> {
         let email = normalize_email(email).context("adresse e-mail invalide")?;
@@ -612,6 +713,8 @@ impl Accounts {
     /// comptes jamais vérifiés depuis sept jours.
     pub fn sweep(&self) {
         self.limits.lock().unwrap_or_else(|e| e.into_inner()).sweep();
+        let now = self.now();
+        self.sso_waiting.lock().unwrap_or_else(|e| e.into_inner()).retain(|_, w| now - w.at < web::HALF_SESSION_SECS);
         if let Err(e) = self.db().sweep(self.now()) {
             tracing::warn!("ménage de la base des comptes : {e:#}");
         }

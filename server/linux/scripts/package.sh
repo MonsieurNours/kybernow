@@ -6,11 +6,11 @@
 #
 # À lancer sur un Linux, après server/linux/scripts/build-kyber.sh (Kyber
 # dans $KYBER_DIR/rootfs-<arch>-linux) et avec l'interface d'Admin compilée
-# (server/web/dist). Compile Admin, l'agent des écrans et l'icône (outils de
+# (server/web/dist) et la fenêtre du premier lancement (server/installer/ui/dist). Compile Admin, l'agent des écrans et l'icône (outils de
 # compilation de GTK 3 : libgtk-3-dev, ou gtk3-devel sous Fedora).
 #
 # Contenu :
-#   /usr/lib/kybernow-station/bin/       kyber-admin, kybernow-display, kybernow-tray, kybernow-station-setup
+#   /usr/lib/kybernow-station/bin/       kyber-admin, kybernow-display, kybernow-tray, kybernow-ui, kybernow-station-setup
 #   /usr/lib/kybernow-station/runtime/   Kyber (bin, lib, share/kyber_config.toml, webclient : client web, webclient.sh)
 #   /usr/lib/systemd/user/               kybernow-admin.service, kybernow-kyber.service, kybernow-tray.service
 #   /usr/lib/systemd/system/             kybernow-station-update.socket et kybernow-station-update@.service,
@@ -19,7 +19,9 @@
 #   /usr/lib/udev/rules.d/               60-kybernow-uinput.rules (uinput, uhid, hidraw des DualSense)
 #   /usr/lib/modules-load.d/             kybernow-station.conf (uinput, uhid au démarrage)
 #   /usr/lib/sysusers.d/                 kybernow-station.conf (groupe qui a le droit de demander une mise à jour)
-#   /usr/share/applications/             fr.leslignesclaires.kybernow.station.display.desktop (KDE)
+#   /usr/share/applications/             fr.leslignesclaires.kybernow.station.desktop (la Station parmi les apps)
+#                                        et fr.leslignesclaires.kybernow.station.display.desktop (KDE)
+#   /usr/share/icons/hicolor/            icônes de la Station
 #
 # Sortie : server/linux/dist/kybernow-station_<version>_<arch>.deb,
 # kybernow-station-<version>.<arch>.rpm si rpmbuild est là, et l'archive des
@@ -49,18 +51,21 @@ kyber_linux_check_stamp "$ROOT" "$RT_SRC" || exit 1
 kyber_linux_webclient_sources "$ROOT" || exit 1
 [ -f "$ROOT/LICENSE" ] || { echo "LICENSE absent à la racine du dépôt : les paquets doivent porter la licence" >&2; exit 1; }
 [ -f "$ROOT/server/web/dist/index.html" ] || { echo "Interface d'Admin absente : server/web, npm ci && npm run build" >&2; exit 1; }
+[ -f "$ROOT/server/installer/ui/dist/index.html" ] || { echo "Fenêtre du premier lancement absente : server/installer/ui, npm ci && npm run build" >&2; exit 1; }
 
 echo "==> kyber-admin, kybernow-display et kybernow-tray ($ARCH)"
 (cd "$ROOT/server/admin" && touch src/assets.rs && CARGO_TARGET_DIR="$TARGET" cargo build --release --quiet)
 (cd "$ROOT/server/linux/display-agent" && CARGO_TARGET_DIR="$TARGET" cargo build --release --quiet)
 (cd "$ROOT/server/tray" && CARGO_TARGET_DIR="$TARGET" cargo build --release --quiet)
+# La fenêtre du premier lancement : la même que l'installateur de Windows et du Mac.
+(cd "$ROOT/server/installer" && CARGO_TARGET_DIR="$TARGET" cargo build --release --quiet --features ui --bin kybernow-ui)
 
 echo "==> Assemblage"
 TREE="$WORK/tree"
 LIB="$TREE/usr/lib/kybernow-station"
 install -d "$LIB/bin" "$LIB/runtime/share" "$TREE/usr/lib/systemd/user" "$TREE/usr/lib/systemd/system" "$TREE/usr/lib/udev/rules.d" "$TREE/usr/lib/modules-load.d" "$TREE/usr/lib/sysusers.d" \
     "$TREE/usr/share/doc/kybernow-station" "$TREE/usr/share/applications"
-install -m 755 "$TARGET/release/kyber-admin" "$TARGET/release/kybernow-display" "$TARGET/release/kybernow-tray" \
+install -m 755 "$TARGET/release/kyber-admin" "$TARGET/release/kybernow-display" "$TARGET/release/kybernow-tray" "$TARGET/release/kybernow-ui" \
     "$ROOT/server/linux/packaging/kybernow-station-setup" "$LIB/bin/"
 # L'outil par lequel Admin essaie l'encodeur (docs/profil-auto.md), contre le
 # FFmpeg du runtime de Kyber (en-têtes encore là : retirés plus bas).
@@ -104,6 +109,10 @@ install -m 644 "$ROOT/server/linux/packaging/kybernow-station.firewalld.xml" "$T
 install -m 644 "$ROOT/server/linux/packaging/kybernow-station.ufw" "$TREE/etc/ufw/applications.d/kybernow-station"
 # KDE Plasma : le droit de l'agent au protocole d'écrans de KWin.
 install -m 644 "$ROOT/server/linux/packaging/fr.leslignesclaires.kybernow.station.display.desktop" "$TREE/usr/share/applications/"
+# KyberNow Station parmi les apps (sa fenêtre, et ses actions au clic droit),
+# avec ses icônes, celles de l'état près de l'horloge comprises.
+install -m 644 "$ROOT/server/linux/packaging/fr.leslignesclaires.kybernow.station.desktop" "$TREE/usr/share/applications/"
+(cd "$ROOT/brand/v3/produits/linux/icons" && find hicolor -name 'fr.leslignesclaires.kybernow.station*' -type f -exec install -D -m 644 {} "$TREE/usr/share/icons/{}" \;)
 # Licence (AGPL-3.0, à la racine du dépôt) : toujours dans les paquets.
 install -m 644 "$ROOT/LICENSE" "$TREE/usr/share/doc/kybernow-station/copyright"
 SIZE_KB=$(du -sk "$TREE" | cut -f1)
@@ -149,6 +158,15 @@ systemctl enable kybernow-station-update.socket kybernow-station-input.socket 2>
 # aussi).
 systemctl restart kybernow-station-update.socket kybernow-station-input.socket 2>/dev/null || true
 systemctl --global enable kybernow-admin.service kybernow-kyber.service kybernow-tray.service 2>/dev/null || true
+# Les sessions ouvertes relisent les services, et l icône déjà lancée repart
+# dans la nouvelle version (paquet posé à la main) : ancienne, elle ne répondait
+# plus à l app du bureau jusqu à la session suivante. Admin et Kyber, qui
+# servent peut-être un appareil, changent à la prochaine ouverture de session.
+for dir in /run/user/*; do
+    u="$(id -nu "${dir##*/}" 2>/dev/null)" || continue
+    systemctl --user -M "$u@" daemon-reload 2>/dev/null || true
+    systemctl --user -M "$u@" try-restart kybernow-tray.service 2>/dev/null || true
+done
 # Pare-feu actif : les ports de la Station ouverts (zone par défaut de
 # firewalld, ufw), comme sous Windows ; un pare-feu arrêté reste tel quel.
 if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
@@ -216,7 +234,7 @@ RPM_REQUIRES="pipewire, pipewire-utils, wireplumber, pipewire-pulseaudio, pulsea
 # (essai du 26/11 : tout GNOME et GDM arrivaient sur une Fedora KDE). Le .rpm
 # les pose sous condition ; Debian n'a pas de condition, le .deb les suggère
 # (Plasma a déjà kscreen-doctor, Ubuntu déjà l'extension).
-DEB_RECOMMENDS="zenity | kdialog, libnotify-bin, iw, x11-utils, librsvg2-bin"
+DEB_RECOMMENDS="zenity | kdialog, libnotify-bin, libglib2.0-bin, iw, x11-utils, librsvg2-bin"
 DEB_SUGGESTS="libkf6screen-bin | libkf5screen-bin, gnome-shell-extension-appindicator, v4l2loopback-dkms"
 RPM_RECOMMENDS="(libkscreen if plasma-workspace), (gnome-shell-extension-appindicator if gnome-shell), (zenity or kdialog), libnotify, iw, xprop, librsvg2-tools"
 
@@ -310,6 +328,8 @@ $(printf '%s' "$POSTRM" | sed 1d)
 /usr/lib/modprobe.d/kybernow-camera.conf
 /usr/lib/udev/rules.d/70-kybernow-camera.rules
 /usr/share/applications/fr.leslignesclaires.kybernow.station.display.desktop
+/usr/share/applications/fr.leslignesclaires.kybernow.station.desktop
+/usr/share/icons/hicolor/*/*/fr.leslignesclaires.kybernow.station*
 /usr/lib/firewalld/services/kybernow-station.xml
 %config(noreplace) /etc/ufw/applications.d/kybernow-station
 /usr/share/doc/kybernow-station

@@ -1,6 +1,7 @@
 {
   "setup": {
     "startFailed": "Setup could not start:\n\n{error}",
+    "alreadyRunning": "KyberNow Station is already being set up on this computer. Wait for it to finish, then try again.",
     "notAPayload": "this file does not contain KyberNow Station. Download the full installer again.",
     "webview2Missing": "To display its window, setup needs Microsoft Edge WebView2, a Microsoft component. It comes with Windows 11 and most Windows 10 installations, but it is missing on this computer.\n\nMicrosoft's download page will open: install it, then run KyberNow-Station-Setup again."
   },
@@ -19,38 +20,34 @@
   "checks": {
     "gpu": {
       "title": "Graphics card",
-      "detail": "{name} · compresses the picture ({encoder})",
-      "noneTitle": "No compatible graphics card",
-      "noneDetail": "The processor will compress the picture itself (x264). This is slower and keeps it busier."
+      "noneTitle": "Graphics card",
+      "noneDetail": "No compatible card"
     },
     "driver": {
       "title": "Graphics driver",
       "version": "Version {version}",
-      "unknown": "Unknown version: consider updating the graphics card driver.",
-      "none": "No graphics card driver. Install the one from the manufacturer (NVIDIA, AMD or Intel) so the card can compress the picture."
+      "unknown": "Unknown version",
+      "none": "No driver"
     },
     "network": {
-      "title": "Local network",
+      "title": "Network",
       "unknownAddress": "unknown address",
-      "ethernet": "Ethernet · {ip}",
-      "wifi": "Wi-Fi · {ip} · an Ethernet cable avoids short dropouts",
-      "public": " · network set to “Public”: setup will switch it to “Private” so your devices can connect"
+      "ethernet": "Connected by cable",
+      "wifi": "On Wi-Fi",
+      "other": "{ip}",
+      "public": ", public network"
     },
     "ports": {
       "title": "Network ports",
-      "defaultBusy": "The usual port 8080 is already in use{by}. ",
-      "picked": "{reason}Free ports, picked at random: stream {stream} · Admin {console}"
+      "free": "Available"
     },
     "display": {
-      "title": "Main display",
-      "mode": "{width} × {height} · {hz} Hz",
-      "none": "No display detected: plug in a display or turn on the virtual display."
+      "title": "Display",
+      "mode": "{width} × {height} at {hz} Hz",
+      "none": "No display"
     },
     "power": {
-      "title": "Power mode",
-      "titleWithPlan": "Power mode: {plan}",
-      "tuned": "The graphics card keeps its full power during sessions.",
-      "notTuned": "The graphics card slows down to save energy, and compressing each picture can take up to three times longer. The Options step offers to change this mode.",
+      "title": "Power",
       "high": "High performance",
       "ultimate": "Ultimate Performance",
       "saver": "Power saver",
@@ -58,9 +55,9 @@
       "unknown": "unknown"
     },
     "audio": {
-      "title": "Sound on your devices",
-      "ok": "Steam's virtual speakers found: during a session, sound plays on your device (stereo, 5.1 or 7.1) and the computer stays quiet.",
-      "missing": "Steam is not installed: sound will also play on the computer, in the format set in Windows. To send it to your device only, install Steam, then run setup again."
+      "title": "Sound",
+      "ok": "Virtual speakers found",
+      "missing": "No Steam"
     },
     "existing": {
       "title": "Existing installation",
@@ -94,7 +91,8 @@
     "serviceName": "KyberNow Station - streaming server",
     "serviceDescription": "Kyber streaming server, installed and managed by KyberNow Station.",
     "trayShortcut": "KyberNow Station in the notification area",
-    "consoleShortcut": "KyberNow Admin"
+    "consoleShortcut": "KyberNow Admin",
+    "diskFull": "{needed} of free space is needed on the Windows drive. {free} left."
   },
   "mac": {
     "window": {
@@ -112,20 +110,20 @@
       "displays": "Displays",
       "audio": "Sound on your devices",
       "existing": "Current installation",
-      "chipOk": "{chip} · hardware HEVC and H.264 encoding",
+      "chipOk": "{chip}",
       "chipIntel": "{chip}: the Station needs a Mac with Apple silicon (M1 or later)",
-      "macosOk": "macOS {version} · virtual displays and HDR supported",
+      "macosOk": "{version}",
       "macosOld": "macOS {version}: the Station needs macOS 15 Sequoia or later",
-      "networkNone": "No network: connect this Mac to your router so your devices find it",
-      "networkWifi": "Wi-Fi {ip}: Ethernet is recommended for gaming",
-      "networkPreferred": "{name} {ip}, preferred over Wi-Fi",
-      "networkOne": "{name} {ip}",
-      "portsDetail": "stream {stream} · Admin {console}",
-      "displaysNone": "No display connected: the virtual display is enough",
-      "displaysOne": "1 display: off during a session, back at the end",
-      "displaysMany": "{count} displays: off during a session, back at the end",
-      "audioThere": "The KyberNow sound output is already there",
-      "audioNew": "A KyberNow sound output will be added to the Mac",
+      "networkNone": "No network",
+      "networkWifi": "On Wi-Fi",
+      "networkPreferred": "{name}",
+      "networkOne": "{name}",
+      "portsDetail": "Available",
+      "displaysNone": "No display",
+      "displaysOne": "1 display",
+      "displaysMany": "{count} displays",
+      "audioThere": "KyberNow output already there",
+      "audioNew": "KyberNow output to add",
       "existingDetail": "KyberNow Station {version} is already installed"
     },
     "install": {
@@ -144,6 +142,16 @@
     "uninstall": {
       "passwordPrompt": "KyberNow Station will remove its app and its sound output.",
       "cancelled": "Uninstall canceled: macOS needs your Mac's password to remove the sound output."
+    },
+    "update": {
+      "back": "The Station went back to version {version}. Nothing was lost.",
+      "kept": "The Station stays on version {version}. Nothing was lost.",
+      "stuck": "The Station could not go back to its previous version. Install it again, your settings will be kept.",
+      "reason": "Reason: {reason}",
+      "silent": "The Station has not answered for 5 minutes. Restart the Mac, then install it again if it does not come back: your settings will be kept."
     }
+  },
+  "linux": {
+    "servicesSilent": "The KyberNow Station services did not start: log in again, then open the app once more."
   }
 }

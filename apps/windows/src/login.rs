@@ -16,7 +16,7 @@ use windows::core::HSTRING;
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 const APPROVED_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
 /// Nom de la valeur, montré par le Gestionnaire des tâches à défaut de celui de l'exécutable.
-const VALUE: &str = "KyberNow Link";
+const VALUE: &str = crate::shell::DISPLAY_NAME;
 /// Argument du lancement à l'ouverture de session.
 pub const BACKGROUND: &str = "--background";
 

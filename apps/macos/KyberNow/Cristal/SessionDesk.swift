@@ -184,12 +184,12 @@ extension SessionController {
     var soundFacts: SoundFacts {
         let s = host.settings.audio, mic = self.mic, later = s != startedAudio
         return SoundFacts(
-            channels: .init(options: ["auto", "stereo", "51", "71", "onTheComputer"].enumerated().map { .init(id: $0, title: t("channels.\($1)")) },
+            channels: isVisitor ? nil : .init(options: ["auto", "stereo", "51", "71", "onTheComputer"].enumerated().map { .init(id: $0, title: t("channels.\($1)")) },
                             selection: AudioChoice.allCases.firstIndex(of: s), help: later ? r("prochaine") : ""),
             muted: soundMuted,
             keeps: s != .off && AppModel.shared.sessions.count >= 2 ? keepSound : nil,
             microphone: micShown ? .init(on: mic.lit, help: mic.reason ?? t("micro.sendsThisDevicesMicrophoneTo"), enabled: mic.reason == nil) : nil,
-            camera: cameraOffered ? .init(on: cameraState != .off, help: t("camera.offAtTheStartOf")) : nil,
+            camera: cameraOffered && !isGuest ? .init(on: cameraState != .off, help: t("camera.offAtTheStartOf")) : nil,
             sources: cameras.count > 1 ? .init(options: cameras.map { .init(id: $0.id, title: $0.name) }, selection: currentCamera) : nil)
     }
 
@@ -235,7 +235,7 @@ extension SessionController {
             keys: (host.isMac ? Self.macKeys : Self.pcKeys).map { .init(id: $0.id, name: t("keys.\($0.id)"), does: t("keys.\($0.does)")) },
             mouse: .init(options: ["auto", "desktop", "game"].enumerated().map { .init(id: $0, title: t("mouseChoice.\($1)")) }, selection: MouseChoice.allCases.firstIndex(of: s.mouse)),
             pen: penShown ? .init(options: pen.choices.enumerated().map { .init(id: $0, title: $1.label) }, selection: pen.choices.firstIndex { $0.mode == pen.mode }) : nil,
-            immersive: .init(options: ["inFullScreen", "always", "never"].enumerated().map { .init(id: $0, title: t("immersive.\($1)")) },
+            immersive: visitor ? nil : .init(options: ["inFullScreen", "always", "never"].enumerated().map { .init(id: $0, title: t("immersive.\($1)")) },
                              selection: ImmersiveChoice.allCases.firstIndex(of: s.immersive), help: t("immersif.altTabTheKeyAnd")),
             menu: visitor ? nil : s.menu == .button ? 1 : 0,
             clipboard: visitor ? nil : s.clipboard,

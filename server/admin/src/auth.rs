@@ -113,7 +113,8 @@ impl Auth {
     }
 
     /// Un essai manqué : au bout de cinq, l'adresse attend 30 s, puis le double à chaque fois.
-    pub fn note_failure(&self, ip: IpAddr) {
+    /// Rend le nombre d'essais qui restent avant l'attente.
+    pub fn note_failure(&self, ip: IpAddr) -> u32 {
         let mut failures = self.failures.lock().unwrap();
         let f = failures.entry(crate::relay::ip_key(ip)).or_default();
         f.count += 1;
@@ -124,6 +125,7 @@ impl Auth {
             f.locked_until = Some(Instant::now() + wait);
             tracing::warn!("{ip} : {} essais manqués, connexion bloquée {} s", f.count, wait.as_secs());
         }
+        LOCKOUT_AFTER.saturating_sub(f.count)
     }
 
     pub fn note_success(&self, ip: IpAddr) {
@@ -170,11 +172,22 @@ impl Auth {
         if !self.verify(current) {
             bail!(Msg::new("auth.wrongCurrentPassword"));
         }
+        self.replace_password(new)
+    }
+
+    /// Le mot de passe choisi dans l'installateur, à la place de celui tiré au
+    /// hasard : la route est réservée au jeton de l'installateur.
+    pub fn replace_password(&self, new: &str) -> Result<String> {
         let hash = hash_password(new)?;
         *self.password_hash.lock().unwrap() = Some(hash.clone());
         // Toutes les autres sessions sont fermées.
         self.sessions.lock().unwrap().clear();
         Ok(hash)
+    }
+
+    #[cfg(test)]
+    pub fn set_password_for_tests(&self, password: &str) {
+        *self.password_hash.lock().unwrap() = Some(hash_password(password).unwrap());
     }
 
     pub fn verify(&self, password: &str) -> bool {
@@ -391,6 +404,8 @@ fn is_public(path: &str) -> bool {
     matches!(path, "/api/session" | "/api/login" | "/api/login/kybernow" | "/api/login/kybernow/start" | "/api/login/kybernow/return" | "/api/setup" | "/api/share")
         // La clé d'Admin à distance : le code d'ajout, ou l'ouverture qui attend la clé (son cookie).
         || matches!(path, "/api/login/key" | "/api/login/key/options" | "/api/login/key/add" | "/api/login/key/add/options")
+        // L'écran dans un navigateur : le jeton du relais et la clé, puis sa propre session (`screen`).
+        || crate::screen::is_screen_path(path)
         || path.starts_with("/api/local/")
         || path.starts_with("/api/stream/")
         || path.starts_with("/api/share/")

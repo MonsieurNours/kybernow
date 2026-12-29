@@ -27,7 +27,7 @@ use kybernow_core::latency::{self, Second};
 use kybernow_core::media::{Packet, PacketHandler};
 use kybernow_core::profile::{self, Capabilities, Codec, HdrLuminance, Profile, StreamSettings};
 use kybernow_core::screens::{self, DisplaysChoice, DisplaysSetting, Screens};
-use kybernow_core::session::{EndReport, Notice, Platform, Session, SessionParams, Status, StreamScreen};
+use kybernow_core::session::{FollowNotice, EndReport, Notice, Platform, Session, SessionParams, Status, StreamScreen};
 use kybernow_core::share::{ShareEnd, ShareImage, ShareQuality, ShareRole, ShareState};
 use kybernow_core::wake;
 use kybernow_core::{Display, WindowHandle};
@@ -966,6 +966,19 @@ pub const KN_NOTICE_PYROWAVE_STRAINED: u32 = 10;
 /// comme plafond de cet ordinateur (`encoder_max` des réglages de session,
 /// docs/profil-auto.md, « L'encodeur de l'ordinateur ») ; rien à l'écran.
 pub const KN_NOTICE_ENCODER_CEILING: u32 = 11;
+/// « Comme la fenêtre » (docs/ecran-fenetre.md) : l'écran de l'ordinateur est à
+/// refaire pour prendre `width` × `height`. Proposer « Adapter l'écran » dans un
+/// avis discret et dans le panneau Image, puis `kn_session_follow_answer`.
+/// `error` : le texte de l'avis.
+pub const KN_NOTICE_FOLLOW_OFFER: u32 = 12;
+/// Demander avant de passer à `width` × `height` : `error` dit ce que cela gêne
+/// (jeu, enregistrement, invités), puis `kn_session_follow_answer`.
+pub const KN_NOTICE_FOLLOW_QUESTION: u32 = 13;
+/// Plus rien à proposer ni à demander.
+pub const KN_NOTICE_FOLLOW_CLEARED: u32 = 14;
+/// L'ordinateur a gardé `width` × `height` (`error` : le texte) ; `back` : deux
+/// échecs de suite, l'écran ne suit plus la fenêtre pendant cette session.
+pub const KN_NOTICE_FOLLOW_FAILED: u32 = 15;
 
 #[repr(C)]
 pub struct KnNotice {
@@ -1131,6 +1144,21 @@ pub struct KnPlatform {
     /// `kn_session_keyboard_by_hand(s, false)`. Jamais appelé sans
     /// `opens_keyboard`. Ajouté après `on_pyrowave_fallback`.
     pub on_keyboard: Option<unsafe extern "C" fn(userdata: *mut c_void, keys: *const c_char)>,
+    /// Sessions inactives (docs/sessions-inactives.md) : « Vous êtes toujours
+    /// là ? » à montrer (`{id, who, ends_in, visible, title, away, text, stay,
+    /// left}`, textes dans la langue de l'app ; `ends_in` nul : pas de
+    /// décompte), redit à chaque signe de vie, ou à enlever (nul). À chaque
+    /// appel, une fois l'avis affiché, ou la personne prévenue autrement si
+    /// la session n'est pas à l'écran (`visible` faux, titre `away`) :
+    /// `kn_session_idle_warned`, sans quoi le décompte n'avance pas.
+    /// « Rester » appelle `kn_session_stay`. Avec `on_idle_end`, dit que l'app sait prévenir ;
+    /// sans l'un des deux, l'ordinateur ne ferme jamais la session. Ajouté
+    /// après `on_keyboard`.
+    pub on_idle: Option<unsafe extern "C" fn(userdata: *mut c_void, notice_json: *const c_char)>,
+    /// La session se ferme faute d'activité, juste avant `on_share_end`,
+    /// `on_lend_end` et `KN_STATUS_ENDING` : `{who, minutes, text, come_back}`,
+    /// `come_back` le bouton « Revenir », ou nul (ordinateur rendu).
+    pub on_idle_end: Option<unsafe extern "C" fn(userdata: *mut c_void, end_json: *const c_char)>,
 }
 
 struct ApplePlatform {
@@ -1376,6 +1404,22 @@ impl Platform for ApplePlatform {
         unsafe { f(self.cb.userdata, keys.as_ref().map_or(std::ptr::null(), |k| k.as_ptr())) };
     }
 
+    fn warns_idle(&self) -> bool {
+        self.cb.on_idle.is_some() && self.cb.on_idle_end.is_some()
+    }
+
+    fn on_idle(&self, notice: Option<&kybernow_core::idle::IdleNotice>) {
+        let Some(f) = self.cb.on_idle else { return };
+        let json = notice.map(|n| CString::new(n.ui_json(kybernow_core::i18n::current()).to_string()).unwrap_or_default());
+        unsafe { f(self.cb.userdata, json.as_ref().map_or(std::ptr::null(), |j| j.as_ptr())) };
+    }
+
+    fn on_idle_end(&self, end: &kybernow_core::idle::IdleEnd) {
+        let Some(f) = self.cb.on_idle_end else { return };
+        let json = CString::new(end.ui_json(kybernow_core::i18n::current()).to_string()).unwrap_or_default();
+        unsafe { f(self.cb.userdata, json.as_ptr()) };
+    }
+
     fn on_camera_offer(&self, offered: bool) {
         if let Some(f) = self.cb.on_camera_offer {
             unsafe { f(self.cb.userdata, offered) };
@@ -1496,6 +1540,28 @@ impl Platform for ApplePlatform {
                 n.bitrate_mbps = *mbps;
             }
         }
+        unsafe { f(self.cb.userdata, &n) };
+    }
+
+    fn on_follow(&self, notice: &FollowNotice) {
+        let Some(f) = self.cb.on_notice else { return };
+        let (kind, size, back) = match notice {
+            FollowNotice::Offer { size } => (KN_NOTICE_FOLLOW_OFFER, Some(size), false),
+            FollowNotice::Question { size, .. } => (KN_NOTICE_FOLLOW_QUESTION, Some(size), false),
+            FollowNotice::Cleared => (KN_NOTICE_FOLLOW_CLEARED, None, false),
+            FollowNotice::Failed { kept, stopped } => (KN_NOTICE_FOLLOW_FAILED, Some(kept), *stopped),
+        };
+        let text = notice.text(i18n::current()).and_then(|t| CString::new(t).ok());
+        let n = KnNotice {
+            kind,
+            width: size.map_or(0, |s| s.width),
+            height: size.map_or(0, |s| s.height),
+            back,
+            level: 0,
+            bitrate_mbps: 0,
+            has_mode: size.is_some(),
+            error: text.as_ref().map_or(std::ptr::null(), |t| t.as_ptr()),
+        };
         unsafe { f(self.cb.userdata, &n) };
     }
 }
@@ -1687,6 +1753,53 @@ pub unsafe extern "C" fn kn_session_open_title(s: *const KnSession, id: *const c
     kybernow_core::ffi_guard!({
         let id = text(id);
         with(s, |s| s.open_title(&id));
+    })
+}
+
+/// « Comme la fenêtre » (docs/ecran-fenetre.md) : l'écran de l'ordinateur
+/// suit la fenêtre. `max_width` × `max_height` : la plus grande taille qu'elle
+/// pourra prendre, en pixels (l'écran de l'appareil) ; `scale` : pixels par
+/// point (1 ou 2). `max_width` à 0 : l'écran garde sa taille. À appeler juste
+/// après le démarrage, session ouverte avec `custom_resolution` et la taille
+/// de la fenêtre pour `mode`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_session_follow_window(s: *const KnSession, max_width: u32, max_height: u32, scale: u32) {
+    kybernow_core::ffi_guard!({
+        let ask = (max_width > 0).then_some(kybernow_core::console::FollowAsk { max_width, max_height, scale });
+        with(s, |s| s.follow(ask));
+    })
+}
+
+/// La zone de l'image dans la fenêtre, en pixels, à chaque changement.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_session_window_size(s: *const KnSession, width: u32, height: u32) {
+    kybernow_core::ffi_guard!({
+        with(s, |s| s.window_size(width, height));
+    })
+}
+
+/// La souris prend, puis lâche le bord de la fenêtre.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_session_window_dragging(s: *const KnSession, on: bool) {
+    kybernow_core::ffi_guard!({
+        with(s, |s| s.window_dragging(on));
+    })
+}
+
+/// La fenêtre entre en plein écran, ou en sort.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_session_window_full_screen(s: *const KnSession, on: bool) {
+    kybernow_core::ffi_guard!({
+        with(s, |s| s.window_full_screen(on));
+    })
+}
+
+/// « Adapter l'écran » (`KN_NOTICE_FOLLOW_OFFER`), ou la réponse à
+/// `KN_NOTICE_FOLLOW_QUESTION`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_session_follow_answer(s: *const KnSession, yes: bool) {
+    kybernow_core::ffi_guard!({
+        with(s, |s| s.follow_answer(yes));
     })
 }
 
@@ -2063,6 +2176,24 @@ pub unsafe extern "C" fn kn_session_set_pen_mode(s: *const KnSession, mode: *con
     kybernow_core::ffi_guard!({
         let mode = pen_mode(mode);
         with(s, |s| s.set_pen_mode(mode));
+    })
+}
+
+/// « Rester », et toute action de la personne qui ne passe pas par la chaîne
+/// d'entrées : barre et menus de la session ; touches, clics et touchers de
+/// qui regarde sans jouer (docs/sessions-inactives.md). Ne bloque pas.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_session_stay(s: *const KnSession) {
+    kybernow_core::ffi_guard!({
+        with(s, |s| s.stay());
+    })
+}
+
+/// La personne est prévenue de l'avis `id` de `on_idle`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kn_session_idle_warned(s: *const KnSession, id: u64) {
+    kybernow_core::ffi_guard!({
+        with(s, |s| s.idle_warned(id));
     })
 }
 

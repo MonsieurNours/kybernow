@@ -13,7 +13,7 @@
 //! 3. met l'app en place par renommage, l'ancienne gardée dans
 //!    `update/previous` (« Revenir à la version précédente ») ;
 //! 4. relance tout, et attend qu'Admin réponde dans la nouvelle version
-//!    (60 s), sinon remet l'ancienne.
+//!    (150 s), sinon remet l'ancienne.
 //!
 //! Même signature d'une version à l'autre : macOS garde les autorisations,
 //! et rien ne demande le mot de passe du Mac. La sortie son n'est pas

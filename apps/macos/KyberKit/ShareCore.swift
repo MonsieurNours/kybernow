@@ -301,11 +301,14 @@ public enum ShareEnd: Sendable, Equatable {
     case removed
     /// L'appareil ne lit aucun format possible (rare : voir `ShareJoinError.unreadable`).
     case unreadable
+    /// Parti faute d'activité (docs/sessions-inactives.md) ; le partage continue.
+    case idle
 
     init(code: Int32) {
         switch code {
         case KN_SHARE_END_STOPPED: self = .stopped
         case KN_SHARE_END_REMOVED: self = .removed
+        case KN_SHARE_END_IDLE: self = .idle
         default: self = .unreadable
         }
     }
@@ -618,6 +621,7 @@ public enum Share {
     public static func join(targets: [ShareTarget], code: String, name: String,
                             quality: ShareQuality = .auto, screen: ShareScreen? = nil,
                             capabilities: DecoderCapabilities = .current) async throws -> ShareFound {
+        guard RealNetwork.allowed else { throw ShareJoinError.other(RealNetwork.refusal) }
         let targetsJSON = json(targets.map(\.json))
         var fields: [String: Any] = ["code": code, "name": name, "device": ConsoleClient.thisDeviceID, "app": app, "quality": quality.wire]
         // `auto` part quel que soit le choix : la Station l'ignore hors « Auto », et le cœur le garde pour un passage
@@ -773,6 +777,7 @@ public enum Share {
 
     /// « Annuler » la demande en attente : l'hôte ne la voit plus.
     public static func cancel(_ pending: SharePending) {
+        guard RealNetwork.allowed else { return }
         let text = pending.json
         DispatchQueue.global(qos: .utility).async { _ = kn_share_cancel(text) }
     }
@@ -792,7 +797,8 @@ public enum Share {
     /// réponse et le message.
     private static func blocking(_ call: @escaping @Sendable (inout UnsafeMutablePointer<CChar>?, inout UnsafeMutablePointer<CChar>?) -> Int32)
         async -> (status: Int32, out: String?, message: String) {
-        await withCheckedContinuation { continuation in
+        guard RealNetwork.allowed else { return (KN_ERROR, nil, RealNetwork.refusal) }
+        return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 var out: UnsafeMutablePointer<CChar>?
                 var error: UnsafeMutablePointer<CChar>?
@@ -850,6 +856,7 @@ public enum Share {
 
     /// L'invité renonce avant d'avoir ouvert sa session (une session d'invité, elle, part seule).
     public static func leave(_ found: ShareFound) {
+        guard RealNetwork.allowed else { return }
         let text = found.json
         DispatchQueue.global(qos: .utility).async { _ = kn_share_leave(text) }
     }
@@ -1126,6 +1133,7 @@ public enum Invite {
     /// (majuscules, espaces et tirets ne comptent pas). Rend l'ordinateur à
     /// garder. Bloquant 15 s au plus : hors du fil principal.
     public static func redeem(_ found: InviteCodeFound, password: String) async throws -> Invited {
+        guard RealNetwork.allowed else { throw ShareJoinError.other(RealNetwork.refusal) }
         let code = found.json, device = ConsoleClient.thisDeviceJSON
         // Hors de chez soi sur iPhone ou iPad : la radio cellulaire d'abord.
         if found.viaRelay { await Relay.wakeRadio() }

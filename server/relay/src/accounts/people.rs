@@ -364,34 +364,40 @@ impl Store {
         Ok(best)
     }
 
+    /// Cette personne, et de proche en proche celles à qui elle a donné un accès sur cette Station.
+    fn delegates(&self, station: &str, account: i64) -> Result<Vec<i64>> {
+        let owner: Option<i64> = self.conn.query_row("SELECT account FROM stations WHERE id = ?1", [station], |r| r.get(0)).optional()?.flatten();
+        let mut stmt = self.conn.prepare("SELECT account FROM grants WHERE station = ?1 AND invited_by = ?2 AND account IS NOT NULL")?;
+        let mut chain = vec![account];
+        let mut i = 0;
+        while let Some(by) = chain.get(i).copied() {
+            i += 1;
+            if Some(by) == owner {
+                continue;
+            }
+            for next in stmt.query_map(params![station, by], |r| r.get::<_, i64>(0))?.collect::<rusqlite::Result<Vec<_>>>()? {
+                if !chain.contains(&next) {
+                    chain.push(next);
+                }
+            }
+        }
+        chain.retain(|a| Some(*a) != owner);
+        Ok(chain)
+    }
+
     /// Ce qu'une personne a donné sur cette Station part avec son droit (REL-02) : les droits
     /// donnés par elle (puis, de proche en proche, par ceux qui les ont reçus), et ses liens
     /// d'accès en attente. Le nombre de droits retirés.
     pub fn drop_delegated(&self, station: &str, account: i64, now: i64) -> Result<usize> {
-        let owner: Option<i64> = self.conn.query_row("SELECT account FROM stations WHERE id = ?1", [station], |r| r.get(0)).optional()?.flatten();
+        let chain = self.delegates(station, account)?;
         let tx = self.conn.unchecked_transaction()?;
-        let mut todo = vec![account];
-        let mut seen = vec![account];
         let mut n = 0;
-        while let Some(by) = todo.pop() {
-            if Some(by) == owner {
-                continue;
-            }
-            let next: Vec<Option<i64>> = {
-                let mut stmt = tx.prepare("SELECT account FROM grants WHERE station = ?1 AND invited_by = ?2")?;
-                stmt.query_map(params![station, by], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
-            };
+        for by in chain {
             n += tx.execute("DELETE FROM grants WHERE station = ?1 AND invited_by = ?2", params![station, by])?;
             tx.execute(
                 "UPDATE access_links SET revoked_at = ?3 WHERE station = ?1 AND created_by = ?2 AND used_at IS NULL AND revoked_at IS NULL",
                 params![station, by, now],
             )?;
-            for a in next.into_iter().flatten() {
-                if !seen.contains(&a) {
-                    seen.push(a);
-                    todo.push(a);
-                }
-            }
         }
         tx.commit()?;
         Ok(n)
@@ -500,13 +506,15 @@ impl Store {
         Ok((false, now - seen > VISIT_GAP_SECS))
     }
 
-    /// La double authentification du compte : TOTP active, ou une passkey (qui la vaut).
+    /// La double authentification du compte : TOTP active, ou une passkey (qui la vaut) ; pas tant
+    /// qu'une passkey d'avant un mot de passe refait par e-mail est attendue ([`Store::await_passkey`]).
     pub fn two_factor(&self, account: i64) -> Result<bool> {
         let n: i64 = self.conn.query_row(
-            "SELECT (SELECT COUNT(*) FROM totp WHERE account = ?1 AND activated_at IS NOT NULL) + (SELECT COUNT(*) FROM passkeys WHERE account = ?1)",
+            "SELECT (SELECT COUNT(*) FROM totp WHERE account = ?1 AND activated_at IS NOT NULL) + (SELECT COUNT(*) FROM passkeys WHERE account = ?1)
+             WHERE NOT EXISTS (SELECT 1 FROM passkey_awaited WHERE account = ?1)",
             [account],
             |r| r.get(0),
-        )?;
+        ).optional()?.unwrap_or(0);
         Ok(n > 0)
     }
 }

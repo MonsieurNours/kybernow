@@ -44,9 +44,11 @@ use crate::journal::{self, Label, jinfo as info, jwarn as warn};
 
 use crate::console::{
     Console, ConsoleError, DeviceInfo, Heartbeat, HeartbeatReply, Mode, PrepareRequest, Prepared,
-    ScreenMode, StationError,
+    ScreenMode, StationError, FollowAsk, ResizeAbility, ResizeState, Resized,
 };
 use crate::i18n::{self, Lang};
+use crate::follow::{Follow, How, Limits, Pending, Reason, Size, Step};
+use crate::idle::{IdleEnd, IdleNotice, IdleReply, IdleReport, IdleWho, JUST_ACTED};
 use crate::adaptive::{AdaptiveBitrate, Load, TargetBitrate, TargetInputs};
 use crate::latency::{LatencyTracker, Second};
 use crate::media::{Packet, PacketHandler, StreamLoss, packet_sink, packet_sink_tracked};
@@ -691,6 +693,93 @@ pub trait Platform: Send + Sync {
     /// `None` pour l'hôte. Une Station qui n'enregistre pas n'appelle
     /// jamais : ni bouton ni pastille.
     fn on_recording(&self, _state: &crate::recording::RecordingState, _notice: Option<&str>, _computer: Option<&str>) {}
+
+    /// L'app sait montrer « Vous êtes toujours là ? » et « Rester »
+    /// ([`Self::on_idle`]), et dire la fin ([`Self::on_idle_end`]). `false` :
+    /// la Station n'est pas prévenue et ne ferme jamais cette session.
+    fn warns_idle(&self) -> bool {
+        false
+    }
+    /// Sessions inactives (docs/sessions-inactives.md) : l'avis à montrer
+    /// (redit à chaque signe de vie, pour recaler le décompte), ou `None`,
+    /// l'enlever. N'importe quelle action le lève ; « Rester » appelle
+    /// [`Session::stay`].
+    ///
+    /// Le décompte n'avance qu'une fois la personne prévenue, et c'est l'app
+    /// qui le dit, à chaque appel, par [`Session::idle_warned`] :
+    /// - session à l'écran (`visible`) : l'avis affiché dessus, barre et menus
+    ///   fermés ;
+    /// - session derrière une autre : le même avis, avec `away` pour titre,
+    ///   au-dessus de la session que la personne regarde ;
+    /// - app cachée ou en arrière-plan : une notification du système, ou une
+    ///   marque sur l'app. L'avis est là au retour.
+    fn on_idle(&self, _notice: Option<&crate::idle::IdleNotice>) {}
+    /// La session se ferme faute d'activité, juste avant [`Self::on_share_end`]
+    /// ou [`Self::on_lend_end`], et [`Self::on_ending`] : montrer ce texte et
+    /// « Revenir », jamais une panne.
+    fn on_idle_end(&self, _end: &crate::idle::IdleEnd) {}
+    /// « Comme la fenêtre » (docs/ecran-fenetre.md) : ce que l'app propose,
+    /// demande ou annonce. L'image se fige pendant le changement ; l'app garde
+    /// la dernière jusqu'à la suivante, sans écran de connexion.
+    fn on_follow(&self, _notice: &FollowNotice) {}
+}
+
+/// La fenêtre telle que l'app l'a dite en dernier.
+#[derive(Debug, Clone, Copy, Default)]
+struct WindowSeen {
+    size: Option<Size>,
+    full_screen: bool,
+}
+
+/// Ce que l'app montre quand l'écran suit la fenêtre.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FollowNotice {
+    /// L'écran est à refaire : « Adapter l'écran », dans un avis discret et
+    /// dans le panneau Image ([`Session::follow_answer`]). Refermer l'avis
+    /// n'est pas une réponse : le panneau garde la commande.
+    Offer { size: Size },
+    /// Ce changement gêne quelque chose : « Adapter l'écran à cette fenêtre ? ».
+    Question { size: Size, reasons: Vec<Reason> },
+    /// Plus rien à proposer ni à demander.
+    Cleared,
+    /// L'ordinateur a gardé `kept`. `stopped` : deux échecs de suite, l'écran
+    /// ne suit plus la fenêtre pendant cette session.
+    Failed { kept: Size, stopped: bool },
+}
+
+impl FollowNotice {
+    /// Le titre d'une question ; une proposition n'en a pas.
+    pub fn title(&self, lang: Lang) -> Option<String> {
+        matches!(self, FollowNotice::Question { .. }).then(|| i18n::tr(lang, "follow.question", &[]))
+    }
+
+    /// Les boutons, celui qui accepte en dernier.
+    pub fn buttons(&self, lang: Lang) -> Vec<String> {
+        let keys: &[&str] = match self {
+            FollowNotice::Offer { .. } => &["follow.adapt"],
+            FollowNotice::Question { .. } => &["follow.keep", "follow.match"],
+            _ => &[],
+        };
+        keys.iter().map(|k| i18n::tr(lang, k, &[])).collect()
+    }
+
+    /// Le texte de l'avis (`None` : à retirer).
+    pub fn text(&self, lang: Lang) -> Option<String> {
+        let tr = |key: &str| i18n::tr(lang, key, &[]);
+        Some(match self {
+            FollowNotice::Offer { .. } => tr("follow.offer"),
+            FollowNotice::Question { reasons, .. } => {
+                let why = |r: &Reason| match r {
+                    Reason::Game => tr("follow.game"),
+                    Reason::Recording => tr("follow.recording"),
+                    Reason::Guests => tr("follow.guests"),
+                };
+                reasons.iter().map(why).collect::<Vec<_>>().join(" ")
+            }
+            FollowNotice::Failed { kept, .. } => i18n::tr(lang, "follow.failed", &[("width", &kept.width.to_string()), ("height", &kept.height.to_string())]),
+            FollowNotice::Cleared => return None,
+        })
+    }
 }
 
 /// Ce qu'une session d'invité ne fait jamais : chaque appel à Admin ou à
@@ -763,6 +852,8 @@ enum Msg {
     NoImage,
     /// Réponse du signal de vie.
     Beat(HeartbeatReply),
+    /// Une action a levé « Vous êtes toujours là ? ».
+    Here,
     /// Un titre choisi alors que la session est ouverte, puis la réponse.
     OpenTitle(String),
     TitleAsked(Option<crate::titles::Progress>),
@@ -806,6 +897,17 @@ enum Msg {
     SetScreens(Screens),
     /// « Remettre » : le mode du départ redemandé à la console.
     RestoreMode,
+    /// « Comme la fenêtre » choisi ou quitté ([`Session::follow`]).
+    Follow,
+    Window(Size),
+    WindowDragging(bool),
+    WindowFullScreen(bool),
+    FollowAnswer(bool),
+    /// Un jeu est-il ouvert ? Demandé avant d'arrêter l'image (`true` : l'écran
+    /// est à refaire).
+    FollowChecked(Size, bool, bool),
+    /// Réponse de `POST /api/stream/resize`.
+    Resized(Mode, Result<Resized, String>),
     /// Réponses de la console, depuis un fil d'appel (avec les nouveaux
     /// écrans de l'appareil et leur plan quand ce sont eux qui ont changé).
     Adapted(Mode, Option<(Screens, Vec<PlannedScreen>)>, Result<Prepared, String>),
@@ -945,6 +1047,11 @@ fn restart_wanted(cause: Option<Cause>, a: Attempt) -> bool {
 /// cette marge (la résolution du nom n'a pas de délai), et « Annuler » coupe
 /// l'attente tout de suite.
 const STEP_MARGIN: Duration = Duration::from_secs(5);
+/// L'annonce par Kyber d'un écran à sa nouvelle taille. Passé ce temps,
+/// l'image revient sur l'écran qu'il annonce.
+const SIZE_WAIT: Duration = Duration::from_secs(2);
+/// La même, pour un écran refait.
+const REBUILT_WAIT: Duration = Duration::from_secs(3);
 /// `prepare` : le délai d'Admin ([`Console::prepare`]).
 const PREPARE_WITHIN: Duration = Duration::from_secs(40);
 /// `info` : le délai d'Admin ([`Console::info`]).
@@ -1081,6 +1188,15 @@ fn share_gone(status: u16) -> Option<ShareEnd> {
 /// (jeton refusé, prêt fini depuis plus de 15 min). Le reste est passager.
 fn lend_gone(status: u16) -> bool {
     matches!(status, 401 | 403 | 404 | 410)
+}
+
+/// Un signe de vie d'invité ou d'emprunteur, au plus.
+const BEAT_WITHIN: Duration = Duration::from_secs(10);
+
+fn idle_report(p: &crate::input::Presence) -> IdleReport {
+    // L'avis d'abord : une action entre les deux ne passerait pas inaperçue.
+    let shown = p.confirmed();
+    IdleReport { ms: p.idle().as_millis() as u64, shown }
 }
 
 /// Sans signe de vie réussi pendant ce délai, la Station a fait sortir
@@ -1330,6 +1446,8 @@ fn wanted_plan(screens: &Screens, params: &SessionParams, excluded: &[usize]) ->
 pub(crate) struct FocusState {
     active: AtomicBool,
     muted: AtomicBool,
+    /// « Couper le son ici » : demandé par la personne, à part de la session en arrière-plan.
+    silent: AtomicBool,
     /// KyberNow Share : ce que les chaînes d'entrées laissent partir (tout
     /// pour un hôte).
     rights: Mutex<InputRights>,
@@ -1343,6 +1461,7 @@ impl FocusState {
         Arc::new(Self {
             active: AtomicBool::new(true),
             muted: AtomicBool::new(false),
+            silent: AtomicBool::new(false),
             rights: Mutex::new(InputRights::ALL),
             label: Label::new(),
             input: Mutex::new(Weak::new()),
@@ -1367,14 +1486,31 @@ impl FocusState {
     }
 
     pub(crate) fn set_muted(&self, muted: bool) {
+        self.sound(&self.muted, muted, "son");
+    }
+
+    pub(crate) fn set_silent(&self, silent: bool) {
+        self.sound(&self.silent, silent, "son demandé");
+    }
+
+    /// Une raison de couper le son change : il se tait tant qu'il en reste une.
+    fn sound(&self, why: &AtomicBool, off: bool, what: &str) {
         let mut audio = self.audio.lock().unwrap();
-        if self.muted.swap(muted, Ordering::SeqCst) != muted {
-            log::info!("{}son {}", self.label.prefix(), if muted { "coupé" } else { "rendu" });
+        if why.swap(off, Ordering::SeqCst) != off {
+            log::info!("{}{what} {}", self.label.prefix(), if off { "coupé" } else { "rendu" });
         }
         audio.retain(|w| w.strong_count() > 0);
         for engine in audio.iter().filter_map(Weak::upgrade) {
-            engine.set_muted(muted);
+            engine.set_muted(self.quiet());
         }
+    }
+
+    fn quiet(&self) -> bool {
+        self.is_muted() || self.is_silent()
+    }
+
+    pub(crate) fn is_silent(&self) -> bool {
+        self.silent.load(Ordering::SeqCst)
     }
 
     pub(crate) fn is_muted(&self) -> bool {
@@ -1418,7 +1554,7 @@ impl FocusState {
     /// Un moteur de son de la session : il prend l'état « son coupé ».
     pub(crate) fn attach_audio(&self, engine: &Arc<AudioEngine>) {
         let mut audio = self.audio.lock().unwrap();
-        engine.set_muted(self.is_muted());
+        engine.set_muted(self.quiet());
         audio.retain(|w| w.strong_count() > 0);
         if !audio.iter().any(|w| w.as_ptr() == Arc::as_ptr(engine)) {
             audio.push(Arc::downgrade(engine));
@@ -1435,6 +1571,8 @@ pub struct Session {
     focus: Arc<FocusState>,
     hdr_used: Arc<AtomicBool>,
     /// PyroWave : débit du lien donné par l'app, en Mbit/s (0 : inconnu).
+    follow: Arc<Mutex<Option<FollowAsk>>>,
+    window: Arc<Mutex<WindowSeen>>,
     link_mbps: Arc<AtomicU32>,
     /// Regarder : l'écran regardé (identifiant de Kyber ; 0 : pas une
     /// session de qui regarde, ou pas encore connu).
@@ -1447,6 +1585,8 @@ pub struct Session {
     pen: Arc<crate::input::pen::PenSwitch>,
     /// Le clavier de l'appareil (docs/clavier-automatique.md), partagé avec la session.
     keyboard: Arc<crate::keyboard::KeyboardLink>,
+    /// La personne est là (docs/sessions-inactives.md), partagé avec la session.
+    presence: Arc<crate::input::Presence>,
 }
 
 impl Session {
@@ -1479,12 +1619,19 @@ impl Session {
         let worker = Worker::new(params, screens, platform, tx.clone(), rx, latency.clone(), has_image.clone(), hidden.clone(), focus.clone());
         let hdr_used = worker.hdr_used.clone();
         let link_mbps = worker.link_mbps.clone();
+        let follow = worker.follow_ask.clone();
+        let window = worker.window.clone();
         let watch_display = worker.watch_display.clone();
         let microphone = worker.microphone.clone();
         let camera = worker.camera.clone();
         let pen = worker.pen.clone();
         let keyboard = worker.keyboard.clone();
         keyboard.set_enabled(worker.platform.opens_keyboard());
+        let presence = worker.presence.clone();
+        let here = tx.clone();
+        presence.on_here(move || {
+            let _ = here.send(Msg::Here);
+        });
         let guard_platform = worker.platform.clone();
         let label = focus.label().clone();
         let thread = std::thread::Builder::new()
@@ -1513,12 +1660,30 @@ impl Session {
             focus,
             hdr_used,
             link_mbps,
+            follow,
+            window,
             watch_display,
             microphone,
             camera,
             pen,
             keyboard,
+            presence,
         })
+    }
+
+    /// « Rester », et toute action de la personne que la chaîne d'entrées ne
+    /// voit pas : la barre et les menus de la session, ou une touche, un clic
+    /// et un toucher de qui regarde sans jouer (docs/sessions-inactives.md).
+    pub fn stay(&self) {
+        self.presence.act();
+    }
+
+    /// La personne est prévenue de l'avis `id` : affiché, ou, la session pas
+    /// à l'écran, dit autrement ([`Platform::on_idle`]). Jamais avant : la
+    /// Station ne ferme la session qu'après deux minutes ainsi confirmées.
+    /// Session montrée, cachée, ou image qui repart : à redire à l'appel suivant.
+    pub fn idle_warned(&self, id: u64) {
+        self.presence.warned(id);
     }
 
     // Le clavier de l'appareil (docs/clavier-automatique.md) : une app qui
@@ -1608,6 +1773,9 @@ impl Session {
     /// Valable pour toute la session : la chaîne d'entrées de chaque
     /// démarrage de l'image prend cet état. Active par défaut.
     pub fn set_active(&self, active: bool) {
+        if self.focus.is_active() != active {
+            self.presence.warned(0);
+        }
         self.focus.set_active(active);
     }
 
@@ -1627,6 +1795,16 @@ impl Session {
 
     pub fn is_muted(&self) -> bool {
         self.focus.is_muted()
+    }
+
+    /// « Couper le son ici » : cet appareil se tait pour cette session, l'ordinateur continue de jouer. À part
+    /// de [`Self::set_muted`], que le registre des sessions change quand une autre passe devant.
+    pub fn set_silent(&self, silent: bool) {
+        self.focus.set_silent(silent);
+    }
+
+    pub fn is_silent(&self) -> bool {
+        self.focus.is_silent()
     }
 
     /// Un moteur de son de la session que le cœur ne voit pas passer (le pont
@@ -1653,6 +1831,8 @@ impl Session {
     /// [`SessionParams::title`]. La Station dit si cet appareil en a le droit ;
     /// un invité, un emprunt : [`crate::titles::State::Unknown`].
     pub fn open_title(&self, id: &str) {
+        // La personne est là : elle vient de choisir.
+        self.stay();
         self.send(Msg::OpenTitle(id.to_string()));
     }
 
@@ -1835,7 +2015,10 @@ impl Session {
     /// n'est montrée, et ce n'est pas une panne. La veille « aucune image en
     /// 4 s » attend le retour au lieu de relancer le flux puis de couper.
     pub fn set_hidden(&self, hidden: bool) {
-        self.hidden.store(hidden, Ordering::Relaxed);
+        if self.hidden.swap(hidden, Ordering::Relaxed) != hidden {
+            // Vu autrement, l'avis se confirme de nouveau.
+            self.presence.warned(0);
+        }
     }
 
     /// L'image n'est plus regardée (fenêtre cachée ou réduite, app en
@@ -1867,6 +2050,42 @@ impl Session {
         self.send(Msg::SetMode(mode));
     }
 
+    /// « Comme la fenêtre » : l'écran de l'ordinateur suit la fenêtre
+    /// (docs/ecran-fenetre.md) ; `None` : il garde sa taille. Donné de
+    /// préférence juste après [`Self::start`] (lu au premier `prepare`, qui
+    /// réserve la plus grande taille), avec un seul écran (`custom_resolution`
+    /// de [`Screens`]) et la taille de la fenêtre pour mode.
+    pub fn follow(&self, ask: Option<FollowAsk>) {
+        if std::mem::replace(&mut *self.follow.lock().unwrap(), ask) != ask {
+            self.send(Msg::Follow);
+        }
+    }
+
+    /// La zone de l'image dans la fenêtre, en pixels, à chaque changement.
+    pub fn window_size(&self, width: u32, height: u32) {
+        let size = Size { width, height };
+        self.window.lock().unwrap().size = Some(size);
+        self.send(Msg::Window(size));
+    }
+
+    /// La souris prend, puis lâche le bord de la fenêtre. Sans cet appel, la
+    /// fin du geste se déduit d'une fenêtre qui ne bouge plus.
+    pub fn window_dragging(&self, on: bool) {
+        self.send(Msg::WindowDragging(on));
+    }
+
+    /// En plein écran, l'écran de l'ordinateur garde sa taille.
+    pub fn window_full_screen(&self, on: bool) {
+        self.window.lock().unwrap().full_screen = on;
+        self.send(Msg::WindowFullScreen(on));
+    }
+
+    /// « Adapter l'écran » ([`FollowNotice::Offer`]), ou la réponse à
+    /// [`FollowNotice::Question`].
+    pub fn follow_answer(&self, yes: bool) {
+        self.send(Msg::FollowAnswer(yes));
+    }
+
     /// « Remettre » : la console remet le mode demandé au début de la session.
     pub fn restore_mode(&self) {
         self.send(Msg::RestoreMode);
@@ -1885,6 +2104,7 @@ impl Session {
     /// Multi-écrans : seulement pour l'écran principal.
     pub fn frame_displayed(&self, pts: u64, received: i64, decoded: i64, at: i64) {
         self.has_image.store(true, Ordering::Relaxed);
+        self.presence.image_shown();
         self.latency.frame_displayed(pts, received, decoded, at);
     }
 
@@ -2094,11 +2314,29 @@ struct Worker {
     station_pyrowave_max: Option<u32>,
     /// PyroWave : débit du lien donné par l'app (0 : inconnu), partagé avec
     /// [`Session`].
+    /// « Comme la fenêtre » : ce que l'app demande ([`Session::follow`]).
+    follow_ask: Arc<Mutex<Option<FollowAsk>>>,
+    window: Arc<Mutex<WindowSeen>>,
+    follow: Option<Follow>,
+    /// Le changement en cours est celui de la fenêtre.
+    following: bool,
+    follow_checking: bool,
+    /// Ce changement refait l'écran.
+    rebuilding: bool,
+    /// L'écran reprend sa taille d'avant, après un échec.
+    follow_back: bool,
+    /// Taille que Kyber doit annoncer avant que l'image reparte.
+    size_awaited: Option<((u32, u32), Instant)>,
     link_mbps: Arc<AtomicU32>,
     /// Regarder : l'écran regardé ([`Session::watch_display`]).
     watch_display: Arc<AtomicU32>,
     /// Le clavier de l'appareil (docs/clavier-automatique.md), partagé avec [`Session`].
     keyboard: Arc<crate::keyboard::KeyboardLink>,
+    presence: Arc<crate::input::Presence>,
+    /// « Vous êtes toujours là ? » est à l'écran.
+    idle_notice: bool,
+    /// La Station ferme la session faute d'activité.
+    idle_end: Option<IdleEnd>,
     /// Le micro de l'appareil, partagé avec [`Session`].
     microphone: Arc<crate::micro::Microphone>,
     /// PyroWave : la définition ramenée en place (docs/pyrowave.md).
@@ -2342,9 +2580,20 @@ impl Worker {
             decoder_notice: None,
             station_pyrowave_max: None,
             link_mbps: Arc::new(AtomicU32::new(0)),
+            follow_ask: Arc::default(),
+            window: Arc::default(),
+            follow: None,
+            following: false,
+            follow_checking: false,
+            rebuilding: false,
+            follow_back: false,
+            size_awaited: None,
             watch_display: Arc::new(AtomicU32::new(0)),
             microphone: crate::micro::Microphone::new(),
             keyboard: crate::keyboard::KeyboardLink::new(),
+            presence: crate::input::Presence::new(Arc::new(crate::input::MonotonicClock::new())),
+            idle_notice: false,
+            idle_end: None,
             lowered: None,
             refitting: false,
             hdr_obtained: Vec::new(),
@@ -2409,8 +2658,11 @@ impl Worker {
             return f;
         }
         let (Some(g), Some(console)) = (self.guest.clone(), self.console.clone()) else { return f };
-        let end = match console.share_beat_within(&g.joined.guest, &g.joined.secret, Duration::from_secs(3)) {
-            Ok(b) => b.end,
+        let end = match console.share_beat_within(&g.joined.guest, &g.joined.secret, None, Duration::from_secs(3)) {
+            Ok(b) => {
+                self.on_idle_reply(b.idle);
+                b.end
+            }
             Err(ConsoleError::Http { status, .. }) => share_gone(status),
             Err(_) => None,
         };
@@ -2542,7 +2794,11 @@ impl Worker {
     /// Le partage finit la session d'un invité : la raison (texte de link-ui).
     fn share_ended(&mut self, end: ShareEnd) -> Failure {
         // Qui regarde : « {hôte} vous a retiré. » (docs/link-ui.md, « Regarder, fin et refus »).
-        let text = if self.watching() { end.text_watching(i18n::current(), &self.share_host()) } else { end.text(i18n::current(), &self.share_host()) };
+        let text = match end {
+            ShareEnd::Idle => self.idle_ended().text(i18n::current()),
+            _ if self.watching() => end.text_watching(i18n::current(), &self.share_host()),
+            _ => end.text(i18n::current(), &self.share_host()),
+        };
         info!("partage : {}", end.text(Lang::Fr, &self.share_host()));
         self.share_end = Some((end, text.clone()));
         text.into()
@@ -2687,12 +2943,16 @@ impl Worker {
         next.hdr_used = self.hdr_used.clone();
         next.hdr_noticed = self.hdr_noticed;
         next.link_mbps = self.link_mbps.clone();
+        next.follow_ask = self.follow_ask.clone();
+        next.window = self.window.clone();
         next.watch_display = self.watch_display.clone();
         next.lowered = self.lowered;
         next.microphone = self.microphone.clone();
         next.camera = self.camera.clone();
         next.pen = self.pen.clone();
         next.keyboard = self.keyboard.clone();
+        next.presence = self.presence.clone();
+        next.idle_notice = self.idle_notice;
         *self = next;
     }
 
@@ -2744,6 +3004,7 @@ impl Worker {
             luminance: self.luminance_for(plan.first().map_or_else(|| self.primary_screen(), |p| p.device)),
             title: p.title.clone().filter(|_| !self.title_asked),
             title_opened: self.title_asked,
+            follow: self.follow_ask.lock().unwrap().filter(|_| plan.is_empty()),
         }
     }
 
@@ -3290,6 +3551,8 @@ impl Worker {
             hdr: Vec::new(),
             kyber_token: None,
             title: None,
+            resize: ResizeAbility::None,
+            sizes: Vec::new(),
         });
         if j.watch.is_some() {
             self.watch_display.store(d.id, Ordering::Relaxed);
@@ -3350,6 +3613,8 @@ impl Worker {
             hdr: vec![d.hdr],
             kyber_token: None,
             title: None,
+            resize: ResizeAbility::None,
+            sizes: Vec::new(),
         });
         self.apply_borrowed_hdr(d.hdr);
 
@@ -3401,7 +3666,7 @@ impl Worker {
         self.spawn_guest_beat(
             "kybernow-pret",
             seconds,
-            move || console.lend_beat(&b.lend, &b.secret),
+            move |idle| console.lend_beat_within(&b.lend, &b.secret, idle, BEAT_WITHIN),
             move |reply, since_ok| match reply {
                 Ok(beat) => {
                     let end = beat.end.is_some();
@@ -3434,10 +3699,11 @@ impl Worker {
         &self,
         thread: &str,
         seconds: u64,
-        mut call: impl FnMut() -> Result<T, ConsoleError> + Send + 'static,
+        mut call: impl FnMut(Option<IdleReport>) -> Result<T, ConsoleError> + Send + 'static,
         mut handle: impl FnMut(Result<T, ConsoleError>, Duration) -> bool + Send + 'static,
     ) {
         let alive = self.alive.clone();
+        let (presence, warns) = (self.presence.clone(), self.platform.warns_idle());
         let label = journal::current();
         std::thread::Builder::new()
             .name(thread.into())
@@ -3445,11 +3711,11 @@ impl Worker {
                 journal::resume(label);
                 let mut last_ok = Instant::now();
                 loop {
-                    std::thread::sleep(Duration::from_secs(seconds));
+                    presence.nap(Duration::from_secs(seconds));
                     if !alive.load(Ordering::Relaxed) {
                         return;
                     }
-                    let reply = call();
+                    let reply = call(warns.then(|| idle_report(&presence)));
                     if !alive.load(Ordering::Relaxed) {
                         return;
                     }
@@ -3469,6 +3735,7 @@ impl Worker {
     /// préavis, la fin. `Some(None)` : fin voulue (rendu) ; `Some(Some(_))` :
     /// la session finit par le prêt ; `None` : elle continue.
     fn on_lend_beat(&mut self, b: crate::lend::LendBeat) -> Option<Option<Failure>> {
+        self.on_idle_reply(b.idle);
         if let Some(end) = b.end {
             return Some(self.lend_ended(end));
         }
@@ -3498,7 +3765,10 @@ impl Worker {
     /// l'ordinateur rendu (fin voulue).
     fn lend_ended(&mut self, end: crate::lend::LendEnd) -> Option<Failure> {
         let host = self.borrow.as_ref().map(|b| b.host_name().to_string()).unwrap_or_default();
-        let text = end.text(i18n::current(), &host);
+        let text = match end {
+            crate::lend::LendEnd::Idle => self.idle_ended().text(i18n::current()),
+            _ => end.text(i18n::current(), &host),
+        };
         info!("prêt : fin {end:?}");
         self.lend_end = Some((end, text.clone()));
         end.is_failure().then(|| text.into())
@@ -3512,8 +3782,11 @@ impl Worker {
             return f;
         }
         let (Some(b), Some(console)) = (self.borrow.clone(), self.console.clone()) else { return f };
-        let end = match console.lend_beat_within(&b.lend, &b.secret, Duration::from_secs(3)) {
-            Ok(beat) => beat.end,
+        let end = match console.lend_beat_within(&b.lend, &b.secret, None, Duration::from_secs(3)) {
+            Ok(beat) => {
+                self.on_idle_reply(beat.idle);
+                beat.end
+            }
             Err(ConsoleError::Http { status, .. }) if lend_gone(status) => Some(crate::lend::LendEnd::Stopped),
             Err(_) => None,
         };
@@ -3599,7 +3872,7 @@ impl Worker {
         self.spawn_guest_beat(
             "kybernow-partage",
             seconds,
-            move || console.share_beat(&g.joined.guest, &g.joined.secret),
+            move |idle| console.share_beat_within(&g.joined.guest, &g.joined.secret, idle, BEAT_WITHIN),
             move |reply, since_ok| {
                 let failed = reply.as_ref().err().map(|e| e.text(Lang::Fr));
                 match beat_outcome(reply, since_ok) {
@@ -3630,6 +3903,7 @@ impl Worker {
     /// Réponse du signe de vie de l'invité : la fin, le jeton de Kyber
     /// renouvelé (pour ses reconnexions), le rôle changé par l'hôte.
     fn on_share_beat(&mut self, b: ShareBeat) -> Option<Failure> {
+        self.on_idle_reply(b.idle);
         // Une fin : rien d'autre (le jeton est nul).
         if let Some(end) = b.end {
             return Some(self.share_ended(end));
@@ -3826,7 +4100,9 @@ impl Worker {
             latency_ms: None,
             profile: Some(self.params.settings.label().to_string()),
             mode_policy: Some(self.params.settings.mode_policy().to_string()),
+            idle: None,
         };
+        let (presence, warns) = (self.presence.clone(), self.platform.warns_idle());
         let latency = self.last_latency.clone();
         let profile = self.profile_label.clone();
         let alive = self.alive.clone();
@@ -3836,7 +4112,7 @@ impl Worker {
             .spawn(move || {
                 journal::resume(label);
                 loop {
-                    std::thread::sleep(Duration::from_secs(seconds));
+                    presence.nap(Duration::from_secs(seconds));
                     if !alive.load(Ordering::Relaxed) {
                         return;
                     }
@@ -3845,6 +4121,7 @@ impl Worker {
                     let (label, policy) = profile.lock().unwrap().clone();
                     hb.profile = Some(label);
                     hb.mode_policy = Some(policy);
+                    hb.idle = warns.then(|| idle_report(&presence));
                     let reply = console.heartbeat(&hb);
                     // Tentative close pendant l'appel (redémarrage de la Station) : réponse périmée.
                     if !alive.load(Ordering::Relaxed) {
@@ -4369,6 +4646,29 @@ impl Worker {
                     }
                 }
                 Ok(Msg::SetMode(mode)) => self.adapt(mode),
+                Ok(Msg::Follow) => self.follow_chosen(),
+                Ok(Msg::Window(size)) => {
+                    if self.follow.as_mut().is_some_and(|f| f.window(size, Instant::now())) {
+                        self.platform.on_follow(&FollowNotice::Cleared);
+                    }
+                }
+                Ok(Msg::WindowDragging(on)) => {
+                    if let Some(f) = self.follow.as_mut() {
+                        f.dragging(on, Instant::now());
+                    }
+                }
+                Ok(Msg::WindowFullScreen(on)) => {
+                    if self.follow.as_mut().is_some_and(|f| f.full_screen(on)) {
+                        self.platform.on_follow(&FollowNotice::Cleared);
+                    }
+                }
+                Ok(Msg::FollowAnswer(yes)) => {
+                    if let Some(f) = self.follow.as_mut() {
+                        f.answer(yes, Instant::now());
+                    }
+                }
+                Ok(Msg::FollowChecked(size, rebuild, game)) => self.follow_checked(size, rebuild, game),
+                Ok(Msg::Resized(mode, result)) => self.resized(mode, result),
                 Ok(Msg::SetHdr(hdr)) => {
                     if self.guest.is_none() && self.params.settings.hdr != hdr {
                         info!("HDR {}", if hdr { "allumé" } else { "éteint" });
@@ -4418,6 +4718,7 @@ impl Worker {
                         return Some(e);
                     }
                 }
+                Ok(Msg::Here) => self.idle_gone(),
                 Ok(Msg::ShareGone(end)) => return Some(self.share_ended(end)),
                 Ok(Msg::LendBeat(beat)) => {
                     if let Some(end) = self.on_lend_beat(beat) {
@@ -4450,6 +4751,7 @@ impl Worker {
                 Err(RecvTimeoutError::Disconnected) => return None,
             }
             let now = Instant::now();
+            self.follow_window(now);
             if self.streaming.is_none() {
                 if let Some(at) = self.start_at {
                     if now >= at {
@@ -4751,6 +5053,7 @@ impl Worker {
         if let Some(rec) = r.recording {
             self.recording_changed(rec, crate::recording::Viewer::Host);
         }
+        self.on_idle_reply(r.idle);
         if r.end {
             info!("la console met fin à la session");
             self.end_requested = true;
@@ -4790,6 +5093,80 @@ impl Worker {
             }
         }
         None
+    }
+
+    /// Sessions inactives : ce que la Station répond à chaque signe de vie.
+    fn on_idle_reply(&mut self, reply: Option<IdleReply>) {
+        if !self.platform.warns_idle() {
+            return;
+        }
+        match reply {
+            Some(r) if r.ended => {
+                self.idle_end = Some(self.idle_ends(Some(r.minutes).filter(|m| *m > 0)));
+            }
+            // Une réponse partie avant l'action qui vient de lever l'avis : la
+            // suivante dira qu'il n'a plus lieu d'être.
+            //
+            // Session à l'écran mais sans image (reconnexion), l'avis ne se
+            // verrait pas : la Station attend.
+            Some(r) if r.id != 0 && self.presence.idle() >= JUST_ACTED && (self.has_image.load(Ordering::Relaxed) || !self.on_screen()) => {
+                let notice = IdleNotice {
+                    id: r.id,
+                    who: self.idle_who(),
+                    host: self.idle_host(),
+                    idle_minutes: self.presence.idle().as_secs() / 60,
+                    ends_in: r.ends_in.filter(|_| !r.held),
+                    visible: self.on_screen(),
+                    computer: self.focus.label().name(),
+                };
+                if self.presence.notice() != Some(r.id) {
+                    info!("session inactive : avis donné à l'app{}", if r.held { ", la fin attend l'enregistrement" } else { "" });
+                }
+                // Avant de le montrer : une action pendant ce temps le lève.
+                self.presence.notify(r.id);
+                self.idle_notice = true;
+                self.platform.on_idle(Some(&notice));
+            }
+            _ => self.idle_gone(),
+        }
+    }
+
+    fn idle_gone(&mut self) {
+        self.presence.notify(0);
+        if std::mem::take(&mut self.idle_notice) {
+            self.platform.on_idle(None);
+        }
+    }
+
+    /// La personne a cette session sous les yeux : ni derrière une autre, ni
+    /// dans une app cachée.
+    fn on_screen(&self) -> bool {
+        self.focus.is_active() && !self.hidden.load(Ordering::Relaxed)
+    }
+
+    fn idle_who(&self) -> IdleWho {
+        match () {
+            _ if self.borrow.is_some() => IdleWho::Borrower,
+            _ if self.watching() => IdleWho::Watcher,
+            _ if self.guest.is_some() => IdleWho::Guest,
+            _ => IdleWho::Host,
+        }
+    }
+
+    /// {hôte} des textes : qui prête ou partage.
+    fn idle_host(&self) -> String {
+        self.borrow.as_ref().map_or_else(|| self.share_host(), |b| b.host_name().to_string())
+    }
+
+    fn idle_ends(&self, minutes: Option<u32>) -> IdleEnd {
+        IdleEnd { who: self.idle_who(), host: self.idle_host(), minutes }
+    }
+
+    /// La fin du partage ou du prêt dit « faute d'activité » : avec sa durée si
+    /// la Station l'a donnée.
+    fn idle_ended(&mut self) -> IdleEnd {
+        let end = self.idle_ends(None);
+        self.idle_end.get_or_insert(end).clone()
     }
 
     fn on_event(&mut self, event: Event) -> Option<Failure> {
@@ -4996,6 +5373,11 @@ impl Worker {
             self.notice(Notice::Adapting { width: mode.width, height: mode.height });
         }
         self.stop_streaming();
+        self.ask_screen(console, mode);
+    }
+
+    /// L'écran virtuel refait à `mode`, l'image déjà arrêtée.
+    fn ask_screen(&mut self, console: Arc<Console>, mode: Mode) {
         self.adapting = true;
         self.last_restore = Some(Instant::now());
         let req = self.prepare_request(mode, None);
@@ -5004,6 +5386,216 @@ impl Worker {
             let r = console.prepare(&req).map_err(|e| e.to_string());
             let _ = tx.send(Msg::Adapted(mode, None, r));
         });
+    }
+
+    // MARK: « Comme la fenêtre » (docs/ecran-fenetre.md)
+
+    /// Choisi au début de la session, en cours de route, ou quitté.
+    fn follow_chosen(&mut self) {
+        let ask = *self.follow_ask.lock().unwrap();
+        if self.follow.take().is_some_and(|f| f.pending().is_some()) {
+            self.platform.on_follow(&FollowNotice::Cleared);
+        }
+        let Some(ask) = ask.filter(|_| self.host_only(HostOnly::Adapt)) else { return };
+        info!("l'écran de l'ordinateur suit la fenêtre ({} × {} au plus, échelle {})", ask.max_width, ask.max_height, ask.scale);
+        let mut follow = Follow::new(self.follow_limits(ask), self.screen_now());
+        follow.screen_is(self.screen_asked(), self.screen_now());
+        // Ce que l'app a dit pendant la connexion.
+        let seen = *self.window.lock().unwrap();
+        follow.full_screen(seen.full_screen);
+        if let Some(size) = seen.size {
+            follow.window(size, Instant::now());
+        }
+        self.follow = Some(follow);
+    }
+
+    fn follow_limits(&self, ask: FollowAsk) -> Limits {
+        let mut max = Size { width: ask.max_width, height: ask.max_height };
+        if self.params.settings.codec == Codec::H264 {
+            max = Size { width: max.width.min(4096), height: max.height.min(4096) };
+        }
+        Limits { max, scale: ask.scale.clamp(1, 2), how: if self.resizes_live() { How::Live } else { How::OnRequest } }
+    }
+
+    fn resizes_live(&self) -> bool {
+        self.prepared.as_ref().is_some_and(|p| p.resize == ResizeAbility::Live)
+    }
+
+    /// Le mode demandé à l'ordinateur pour l'écran en place.
+    fn screen_asked(&self) -> Size {
+        Size { width: self.single_mode.width, height: self.single_mode.height }
+    }
+
+    fn screen_now(&self) -> Size {
+        let (width, height) = self.prepared_size().unwrap_or((self.single_mode.width, self.single_mode.height));
+        Size { width, height }
+    }
+
+    /// Un tour de la règle, l'image à l'écran et rien d'autre en cours.
+    fn follow_window(&mut self, now: Instant) {
+        if self.follow.is_none() && self.follow_ask.lock().unwrap().is_some() && self.streaming.is_some() && !self.visitor() {
+            self.follow_chosen();
+        }
+        let ready = self.follow.is_some()
+            && !self.follow_checking
+            && !self.adapting
+            && !self.mode_restoring
+            && self.streaming.is_some()
+            && self.has_image.load(Ordering::Relaxed)
+            && self.plan.is_empty()
+            && self.prepared.as_ref().is_some_and(|p| p.virtual_display && p.resize != ResizeAbility::None);
+        if !ready {
+            return;
+        }
+        let limits = (*self.follow_ask.lock().unwrap()).map(|a| self.follow_limits(a));
+        let known: Vec<Size> = self.prepared.as_ref().map(|p| p.sizes.iter().map(|&(width, height)| Size { width, height }).collect()).unwrap_or_default();
+        let Some(f) = self.follow.as_mut() else { return };
+        if let Some(limits) = limits {
+            f.set_limits(limits, &known);
+        }
+        let (size, rebuild, agreed) = match f.due(now) {
+            Step::Go { size, rebuild, agreed } => (size, rebuild, agreed),
+            Step::Offer => {
+                let size = f.pending().and_then(|p| if let Pending::Offer(s) = p { Some(*s) } else { None });
+                if let Some(size) = size {
+                    info!("« Adapter l'écran » proposé : {} × {}", size.width, size.height);
+                    self.platform.on_follow(&FollowNotice::Offer { size });
+                }
+                return;
+            }
+            Step::Idle | Step::In(_) => return,
+        };
+        if agreed {
+            return self.follow_to(size, rebuild, true);
+        }
+        // Un jeu se demande avant d'arrêter l'image : elle continue si la
+        // réponse est non. Sans réponse claire (bureau qui ne dit pas ses
+        // fenêtres), le profil Jeu ou un titre lancé d'ici comptent pour un jeu.
+        let Some(console) = self.console.clone() else { return };
+        let unsure = self.title_asked || self.params.settings.profile == Some(crate::profile::Profile::Jeu);
+        let tx = self.tx.clone();
+        self.follow_checking = true;
+        self.spawn_prepare(move || {
+            let game = match console.foreground() {
+                Ok(f) if f.known => f.game,
+                _ => unsure,
+            };
+            let _ = tx.send(Msg::FollowChecked(size, rebuild, game));
+        });
+    }
+
+    fn follow_checked(&mut self, size: Size, rebuild: bool, game: bool) {
+        self.follow_checking = false;
+        let mut reasons = Vec::new();
+        if game {
+            reasons.push(Reason::Game);
+        }
+        // Refaire l'écran prend quelques secondes : un enregistrement finit
+        // après 3 s sans image (docs/enregistrement.md), un invité la perd.
+        if rebuild && self.last_recording.as_ref().is_some_and(|r| r.active) {
+            reasons.push(Reason::Recording);
+        }
+        if rebuild && self.last_share.as_ref().is_some_and(|s| s.open && s.guests.iter().any(|g| !g.pending)) {
+            reasons.push(Reason::Guests);
+        }
+        if reasons.is_empty() {
+            return self.follow_to(size, rebuild, false);
+        }
+        self.follow_question(size, reasons);
+    }
+
+    fn follow_question(&mut self, size: Size, reasons: Vec<Reason>) {
+        let Some(f) = self.follow.as_mut() else { return };
+        if f.ask(reasons.clone(), Instant::now()) {
+            info!("changement de taille à confirmer : {reasons:?}");
+            self.platform.on_follow(&FollowNotice::Question { size, reasons });
+        }
+    }
+
+    /// L'écran de l'ordinateur passe à `size` : en direct, ou refait.
+    fn follow_to(&mut self, size: Size, rebuild: bool, agreed: bool) {
+        let mode = Mode { width: size.width, height: size.height, refresh: self.single_mode.refresh };
+        let console = self.console.clone().filter(|_| self.streaming.is_some() && !self.adapting);
+        let Some(console) = console else {
+            if let Some(f) = self.follow.as_mut() {
+                f.postponed(Instant::now());
+            }
+            return;
+        };
+        info!("l'écran suit la fenêtre : {} × {} demandé{}", size.width, size.height, if rebuild { ", écran refait" } else { "" });
+        self.following = true;
+        self.stop_streaming();
+        self.rebuilding = rebuild;
+        if rebuild {
+            return self.ask_screen(console, mode);
+        }
+        self.adapting = true;
+        // La même règle que `prepare` : PyroWave peut ramener la définition.
+        let req = self.prepare_request(mode, None);
+        let asked = Mode { width: req.width, height: req.height, refresh: req.refresh };
+        let tx = self.tx.clone();
+        self.spawn_prepare(move || {
+            let r = console.stream_resize(&req.device.id, asked, agreed).map_err(|e| e.to_string());
+            let _ = tx.send(Msg::Resized(mode, r));
+        });
+    }
+
+    fn resized(&mut self, mode: Mode, result: Result<Resized, String>) {
+        let answer = result.unwrap_or_else(|e| Resized { error: Some(e), ..Resized::default() });
+        match (answer.state, self.prepared.clone()) {
+            (ResizeState::Changed, Some(mut p)) => {
+                p.applied = answer.applied.or(Some(mode));
+                self.adapted(mode, None, Ok(p));
+            }
+            (ResizeState::Rebuild, Some(mut p)) => {
+                // La Station ne l'avait pas dit : jamais refait sans demander.
+                info!("cet écran ne change pas en direct : proposé à la personne");
+                p.resize = ResizeAbility::OnRequest;
+                p.sizes.clear();
+                self.prepared = Some(p);
+                self.following = false;
+                if let Some(f) = self.follow.as_mut() {
+                    f.postponed(Instant::now());
+                }
+                self.adapted_same();
+            }
+            (ResizeState::Game, _) => {
+                // Un jeu ouvert entre la question et la demande : l'image reprend.
+                self.following = false;
+                self.follow_question(Size { width: mode.width, height: mode.height }, vec![Reason::Game]);
+                self.adapted_same();
+            }
+            _ => self.adapted(mode, None, Err(answer.error.unwrap_or_default())),
+        }
+    }
+
+    /// Rien n'a changé sur l'ordinateur : l'image reprend.
+    fn adapted_same(&mut self) {
+        self.adapting = false;
+        self.wait_until = Some(Instant::now() + Duration::from_secs(6));
+        self.choose_display(false);
+    }
+
+    /// Le changement a échoué ou réussi : la règle le sait, l'app aussi s'il
+    /// a échoué. Vrai si c'est l'écran suivi qui changeait.
+    fn follow_settled(&mut self, ok: bool) -> bool {
+        if !std::mem::take(&mut self.following) {
+            let (asked, screen) = (self.screen_asked(), self.screen_now());
+            if let Some(f) = self.follow.as_mut() {
+                f.screen_is(asked, screen);
+            }
+            return false;
+        }
+        let kept = self.screen_now();
+        let now = Instant::now();
+        let Some(f) = self.follow.as_mut() else { return true };
+        if ok {
+            f.changed(kept, now);
+        } else {
+            let stopped = f.failed(now);
+            self.platform.on_follow(&FollowNotice::Failed { kept, stopped });
+        }
+        true
     }
 
     /// Une préparation en cours de session, sur un fil à part (le journal au
@@ -5127,6 +5719,11 @@ impl Worker {
                 self.requested = mode;
                 if !screens_changed {
                     self.single_mode = mode;
+                    // Kyber annonce l'écran un instant après. Refait, il est
+                    // d'abord absent de sa liste : l'image repartirait sur
+                    // l'écran de l'ordinateur, refusé, et la session finirait.
+                    let until = Instant::now() + if self.following && !self.rebuilding { SIZE_WAIT } else { REBUILT_WAIT };
+                    self.size_awaited = p.applied.filter(|_| p.virtual_display).map(|m| ((m.width, m.height), until));
                 }
                 self.apply_prepared(p);
                 if screens_changed {
@@ -5142,7 +5739,7 @@ impl Worker {
                             return;
                         }
                     }
-                } else if !refitting {
+                } else if !self.follow_settled(true) && !refitting && !std::mem::take(&mut self.follow_back) {
                     let m = self.stream_mode;
                     self.pending_notice = Some(Notice::Adapted { width: m.width, height: m.height });
                 }
@@ -5157,7 +5754,17 @@ impl Worker {
             Err(e) => {
                 // L'ancien mode reste celui à redemander (reconnexion, écran virtuel perdu).
                 warn!("adaptation refusée : {e}");
-                self.notice(Notice::AdaptFailed { error: e });
+                if !self.follow_settled(false) {
+                    self.follow_back = false;
+                    self.notice(Notice::AdaptFailed { error: e });
+                } else if std::mem::take(&mut self.rebuilding)
+                    && let Some(console) = self.console.clone()
+                {
+                    // Refait, et manqué : l'écran d'avant n'est plus là.
+                    info!("l'écran reprend sa taille d'avant");
+                    self.follow_back = true;
+                    return self.ask_screen(console, self.single_mode);
+                }
             }
         }
         self.refresh_restore_offer();
@@ -5206,7 +5813,8 @@ impl Worker {
     fn refresh_restore_offer(&mut self) {
         let offer = match (self.params.settings.profile, self.prepared.as_ref().and_then(|p| p.applied)) {
             (Some(crate::profile::Profile::Bureau), Some(m))
-                if self.virtual_display() && (m.width, m.height) != self.host_size && self.host_size != (0, 0) =>
+                // La fenêtre vient de changer l'écran : Kyber va l'annoncer.
+                if self.size_awaited.is_none() && self.virtual_display() && (m.width, m.height) != self.host_size && self.host_size != (0, 0) =>
             {
                 Some(m)
             }
@@ -5403,6 +6011,18 @@ impl Worker {
             }
             return;
         }
+        // Écran changé ou refait : Kyber doit l'annoncer à sa nouvelle taille.
+        if let Some(((w, h), until)) = self.size_awaited {
+            let seen = self.displays.iter().any(|d| (d.width.unsigned_abs(), d.height.unsigned_abs()) == (w, h));
+            if !seen && !deadline_passed && Instant::now() < until {
+                self.wait_until = Some(self.wait_until.map_or(until, |w| w.min(until)));
+                return;
+            }
+            if !seen {
+                warn!("Kyber n'annonce pas l'écran en {w} × {h}");
+            }
+            self.size_awaited = None;
+        }
         if self.virtual_display() && usable_count != 1 && !deadline_passed {
             if self.wait_until.is_none() {
                 self.wait_until = Some(Instant::now() + Duration::from_secs(6));
@@ -5560,6 +6180,7 @@ impl Worker {
                 self.focus.attach_input(input);
                 self.pen.attach(input);
                 input.attach_keyboard(self.keyboard.clone());
+                input.attach_presence(self.presence.clone());
             }
             self.pipeline = Some(pipeline.clone());
             Some(InputSessionConfig {
@@ -5663,6 +6284,7 @@ impl Worker {
     /// le décodeur de l'appareil a dit du précédent ne vaut pour lui.
     fn image_expected(&mut self) {
         self.has_image.store(false, Ordering::Relaxed);
+        self.presence.warned(0);
         self.decoder_trouble = None;
         self.image_deadline = self.params.recovery.watch_image.then(|| Instant::now() + Duration::from_secs(4));
     }
@@ -5709,6 +6331,12 @@ impl Worker {
     fn finish(&mut self, error: Option<String>) {
         self.ending = true;
         self.alive.store(false, Ordering::Relaxed);
+        self.idle_gone();
+        // Fermée faute d'activité : dit d'abord, ce n'est ni une panne ni l'hôte.
+        if let Some(end) = &self.idle_end {
+            info!("{}", end.text(Lang::Fr));
+            self.platform.on_idle_end(end);
+        }
         // Session d'invité finie par le partage : dit avant la raison.
         if let Some((end, text)) = &self.share_end {
             self.platform.on_share_end(end, text);
@@ -6077,6 +6705,8 @@ mod tests {
             hdr: Vec::new(),
             kyber_token: None,
             title: None,
+            resize: ResizeAbility::OnRequest,
+            sizes: Vec::new(),
         }
     }
 
@@ -6211,6 +6841,9 @@ mod tests {
         fallbacks: Mutex<Vec<(Codec, String)>>,
         /// Clavier de l'appareil : demandé ou non, et les ordres reçus.
         opens_keyboard: AtomicBool,
+        warns_idle: AtomicBool,
+        idle: Mutex<Vec<Option<IdleNotice>>>,
+        follow: Mutex<Vec<FollowNotice>>,
         keyboard: Mutex<Vec<crate::rules::keyboard::Order>>,
         titles: Mutex<Vec<crate::titles::State>>,
     }
@@ -6221,6 +6854,18 @@ mod tests {
         }
         fn opens_keyboard(&self) -> bool {
             self.opens_keyboard.load(Ordering::Relaxed)
+        }
+        fn warns_idle(&self) -> bool {
+            self.warns_idle.load(Ordering::Relaxed)
+        }
+        fn on_idle(&self, notice: Option<&IdleNotice>) {
+            self.idle.lock().unwrap().push(notice.cloned());
+        }
+        fn on_follow(&self, notice: &FollowNotice) {
+            self.follow.lock().unwrap().push(notice.clone());
+        }
+        fn on_idle_end(&self, end: &IdleEnd) {
+            self.events.lock().unwrap().push(format!("inactive {:?} {:?} {}", end.who, end.minutes, end.text(Lang::Fr)));
         }
         fn on_keyboard(&self, order: crate::rules::keyboard::Order) {
             self.keyboard.lock().unwrap().push(order);
@@ -6471,10 +7116,21 @@ mod tests {
         params.console_host = "127.0.0.1".into();
         params.console_port = silent.local_addr().unwrap().port();
         let session = Session::start(params, rec);
-        session.set_background(true, Device::AppleMobile);
+        // « Vous êtes toujours là ? » se confirme de nouveau dès que la session
+        // se cache, revient, ou passe derrière une autre.
+        let confirmed_again = |change: &dyn Fn()| {
+            session.presence.notify(5);
+            session.idle_warned(5);
+            assert_eq!(session.presence.confirmed(), Some(5));
+            change();
+            assert_eq!(session.presence.confirmed(), None);
+        };
+        confirmed_again(&|| session.set_background(true, Device::AppleMobile));
         assert!(session.hidden.load(Ordering::Relaxed));
-        session.set_background(false, Device::AppleMobile);
+        confirmed_again(&|| session.set_background(false, Device::AppleMobile));
         assert!(!session.hidden.load(Ordering::Relaxed));
+        confirmed_again(&|| session.set_active(false));
+        confirmed_again(&|| session.set_active(true));
         session.stop();
     }
 
@@ -6948,6 +7604,210 @@ mod tests {
         (w, recorder)
     }
 
+    // « Comme la fenêtre » : ce que la session décide, sans Admin ni image.
+
+    const FOLLOW: FollowAsk = FollowAsk { max_width: 3024, max_height: 1964, scale: 1 };
+
+    /// Une session à un écran, l'image à l'écran, sur une Station qui change
+    /// en direct (`live`) ou non ; Admin ne répond pas.
+    fn follower(live: bool) -> (Worker, Arc<Recorder>) {
+        let mut screens = two_screens(0);
+        screens.custom_resolution = true;
+        let (mut w, rec) = worker(crate::profile::Profile::Bureau, screens);
+        assert!(w.plan.is_empty(), "un seul écran suit la fenêtre");
+        *w.follow_ask.lock().unwrap() = Some(FOLLOW);
+        w.console = Some(Arc::new(Console::guest("127.0.0.1", closed_port(), None)));
+        w.apply_prepared(Prepared { applied: Some(w.single_mode), resize: if live { ResizeAbility::Live } else { ResizeAbility::OnRequest }, ..prepared(None) });
+        w.streaming = Some(display(1, 0, 0, 1920, 1080));
+        w.has_image.store(true, Ordering::Relaxed);
+        (w, rec)
+    }
+
+    fn window(w: &mut Worker, width: u32, height: u32) {
+        w.follow_window(Instant::now());
+        let size = Size { width, height };
+        w.follow.as_mut().expect("l'écran suit").window(size, Instant::now() - Duration::from_secs(10));
+    }
+
+    const WINDOW: Size = Size { width: 1400, height: 900 };
+
+    #[test]
+    fn l_ecran_suit_la_fenetre_en_direct() {
+        let (mut w, rec) = follower(true);
+        assert_eq!(w.prepare_request(w.requested, None).follow, Some(FOLLOW), "la place est réservée au début");
+        window(&mut w, 1400, 900);
+        w.follow_window(Instant::now());
+        assert!(w.follow_checking && w.streaming.is_some(), "l'image continue pendant la question du jeu");
+        w.follow_checked(WINDOW, false, false);
+        assert!(w.adapting && w.following && w.streaming.is_none());
+        w.resized(Mode { width: 1400, height: 900, refresh: 60 }, Ok(Resized { state: ResizeState::Changed, applied: Some(Mode { width: 1400, height: 896, refresh: 60 }), error: None }));
+        assert!(!w.adapting && !w.following);
+        assert_eq!(w.prepared_size(), Some((1400, 896)), "la taille obtenue");
+        assert_eq!((w.single_mode.width, w.single_mode.height), (1400, 900), "une reprise redemande celle de la fenêtre");
+        assert_eq!(w.size_awaited.map(|a| a.0), Some((1400, 896)));
+        assert!(w.wait_until.is_some());
+        assert!(rec.follow.lock().unwrap().is_empty() && rec.notices.lock().unwrap().is_empty(), "rien à dire quand tout va bien");
+        // Kyber annonce encore l'ancienne taille : l'image attend la nouvelle.
+        w.displays = vec![display(1, 0, 0, 1920, 1080)];
+        w.choose_display(false);
+        assert!(w.size_awaited.is_some() && w.streaming.is_none());
+        assert!(w.wait_until.is_some_and(|u| u <= Instant::now() + SIZE_WAIT), "attente bornée");
+        // Elle ne vient pas : l'image revient quand même.
+        w.size_awaited = Some(((1400, 896), Instant::now()));
+        w.choose_display(false);
+        assert!(w.size_awaited.is_none() && w.wait_until.is_none(), "sur l'écran que Kyber annonce");
+    }
+
+    #[test]
+    fn un_echec_garde_la_taille_d_avant_et_le_dit() {
+        let (mut w, rec) = follower(true);
+        window(&mut w, 1400, 900);
+        w.follow_window(Instant::now());
+        w.follow_checked(WINDOW, false, false);
+        w.resized(Mode { width: 1400, height: 900, refresh: 60 }, Err("refusé".into()));
+        assert_eq!(w.prepared_size(), Some((1920, 1080)));
+        assert_eq!((w.single_mode.width, w.requested.width), (1920, 1920), "une reprise garde la taille d'avant");
+        assert!(!w.adapting && w.wait_until.is_some(), "l'image reprend");
+        assert_eq!(*rec.follow.lock().unwrap(), [FollowNotice::Failed { kept: Size { width: 1920, height: 1080 }, stopped: false }]);
+        assert!(rec.notices.lock().unwrap().is_empty(), "un seul avis");
+    }
+
+    /// La fenêtre lâchée, puis « Adapter l'écran ».
+    fn adapt_on_request(w: &mut Worker) {
+        window(w, 1400, 900);
+        w.follow_window(Instant::now());
+        assert!(!w.follow_checking && !w.adapting, "jamais refait seul");
+        w.follow.as_mut().unwrap().answer(true, Instant::now());
+        w.follow_window(Instant::now());
+        assert!(w.follow_checking);
+    }
+
+    #[test]
+    fn un_ecran_refait_et_manque_revient_a_sa_taille() {
+        let (mut w, rec) = follower(false);
+        adapt_on_request(&mut w);
+        assert_eq!(*rec.follow.lock().unwrap(), [FollowNotice::Offer { size: WINDOW }]);
+        w.follow_checked(WINDOW, true, false);
+        assert!(w.adapting && w.streaming.is_none(), "écran refait par `prepare`");
+        w.adapted(Mode { width: 1400, height: 900, refresh: 60 }, None, Err("refusé".into()));
+        assert!(w.adapting && w.follow_back, "l'écran d'avant est redemandé");
+        w.adapted(w.single_mode, None, Ok(prepared(None)));
+        assert!(!w.adapting && !w.follow_back);
+        // Kyber n'annonce encore que l'écran de l'ordinateur : l'image attend le bon.
+        w.displays = vec![display(1, 0, 0, 1024, 768)];
+        w.choose_display(false);
+        assert!(w.size_awaited.is_some() && w.streaming.is_none());
+        assert_eq!(rec.follow.lock().unwrap().len(), 2, "proposé, puis manqué");
+        assert!(rec.notices.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn une_taille_connue_ne_refait_pas_l_ecran() {
+        let (mut w, rec) = follower(false);
+        w.prepared.as_mut().unwrap().sizes = vec![(960, 540), (1440, 810)];
+        w.follow_window(Instant::now());
+        w.follow.as_mut().unwrap().window(Size { width: 1446, height: 812 }, Instant::now() - Duration::from_secs(10));
+        w.follow_window(Instant::now());
+        assert!(w.follow_checking && rec.follow.lock().unwrap().is_empty(), "rien à demander");
+        w.follow_checked(Size { width: 1440, height: 810 }, false, false);
+        assert!(w.adapting && !w.rebuilding);
+    }
+
+    #[test]
+    fn pendant_un_jeu_l_image_continue_jusqu_a_la_reponse() {
+        let (mut w, rec) = follower(true);
+        window(&mut w, 1400, 900);
+        w.follow_window(Instant::now());
+        w.follow_checked(WINDOW, false, true);
+        assert!(!w.adapting && w.streaming.is_some());
+        assert_eq!(*rec.follow.lock().unwrap(), [FollowNotice::Question { size: WINDOW, reasons: vec![Reason::Game] }]);
+        w.follow_window(Instant::now());
+        assert!(!w.follow_checking, "pas de nouvelle demande sans réponse");
+        w.follow.as_mut().unwrap().answer(true, Instant::now());
+        w.follow_window(Instant::now());
+        assert!(w.adapting && w.following, "accepté : sans autre question");
+        // Un jeu ouvert entre-temps : la Station refuse, la question revient.
+        w.resized(Mode { width: 1400, height: 900, refresh: 60 }, Ok(Resized { state: ResizeState::Game, ..Resized::default() }));
+        assert!(!w.adapting && !w.following && w.wait_until.is_some());
+        assert_eq!(rec.follow.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn une_station_qui_ne_change_pas_en_direct_le_fait_sur_demande() {
+        let (mut w, rec) = follower(true);
+        window(&mut w, 1400, 900);
+        w.follow_window(Instant::now());
+        w.follow_checked(WINDOW, false, false);
+        w.resized(Mode { width: 1400, height: 900, refresh: 60 }, Ok(Resized { state: ResizeState::Rebuild, ..Resized::default() }));
+        assert!(!w.adapting && !w.following && w.wait_until.is_some(), "l'image reprend");
+        assert!(!w.resizes_live());
+        w.streaming = Some(display(1, 0, 0, 1920, 1080));
+        w.follow_window(Instant::now() + Duration::from_secs(5));
+        assert_eq!(*rec.follow.lock().unwrap(), [FollowNotice::Offer { size: WINDOW }]);
+        // Ce que dit la Station : rien (0.13.5), ou un mot d'une version future.
+        for (answer, ability) in [
+            (r#"{"virtual_display": true}"#, ResizeAbility::OnRequest),
+            (r#"{"virtual_display": true, "resize": "live"}"#, ResizeAbility::Live),
+            (r#"{"virtual_display": true, "resize": "on_request", "sizes": [[1920, 1080]]}"#, ResizeAbility::OnRequest),
+            (r#"{"virtual_display": true, "resize": "plus_tard"}"#, ResizeAbility::OnRequest),
+            (r#"{"virtual_display": false, "resize": "live"}"#, ResizeAbility::None),
+        ] {
+            assert_eq!(crate::console::prepared_from(answer).resize, ability, "{answer}");
+        }
+        // Une Station plus récente : un état inconnu vaut un refus.
+        let r: Resized = serde_json::from_str(r#"{"state": "plus_tard"}"#).unwrap();
+        assert_eq!(r.state, ResizeState::Failed);
+    }
+
+    #[test]
+    fn refaire_l_ecran_demande_avant_de_gener() {
+        let recording = crate::recording::from_value(serde_json::json!({ "available": true, "allowed": true, "active": true })).unwrap();
+        let share: ShareState = serde_json::from_value(serde_json::json!({ "open": true, "guests": [{ "id": "g1", "name": "Léa" }] })).unwrap();
+        let (mut w, rec) = follower(false);
+        w.last_recording = Some(recording.clone());
+        w.last_share = Some(share.clone());
+        adapt_on_request(&mut w);
+        w.follow_checked(WINDOW, true, true);
+        assert!(!w.adapting && w.streaming.is_some(), "l'image continue jusqu'à la réponse");
+        let question = FollowNotice::Question { size: WINDOW, reasons: vec![Reason::Game, Reason::Recording, Reason::Guests] };
+        assert_eq!(rec.follow.lock().unwrap().last(), Some(&question));
+        assert_eq!(question.text(Lang::Fr).unwrap().matches('.').count(), 3, "chaque raison a sa phrase");
+        assert_eq!(FollowNotice::Cleared.text(Lang::Fr), None);
+        assert_eq!((question.title(Lang::Fr).unwrap(), question.buttons(Lang::En)), ("Adapter l’écran à cette fenêtre\u{202f}?".into(), vec!["Keep".to_string(), "Match".into()]));
+        assert_eq!(FollowNotice::Offer { size: WINDOW }.buttons(Lang::Fr), ["Adapter l’écran"]);
+        // En direct, l'enregistrement et les invités suivent : rien à demander.
+        let (mut w, _) = follower(true);
+        w.last_recording = Some(recording);
+        w.last_share = Some(share);
+        window(&mut w, 1400, 900);
+        w.follow_window(Instant::now());
+        w.follow_checked(WINDOW, false, false);
+        assert!(w.adapting);
+    }
+
+    #[test]
+    fn l_ecran_ne_suit_que_l_hote_et_un_seul_ecran() {
+        let (mut w, _) = borrower();
+        *w.follow_ask.lock().unwrap() = Some(FOLLOW);
+        w.streaming = Some(display(1, 0, 0, 1920, 1080));
+        w.has_image.store(true, Ordering::Relaxed);
+        w.follow_window(Instant::now());
+        assert!(w.follow.is_none(), "ni un invité, ni un ami à qui on prête");
+        w.follow_chosen();
+        assert!(w.follow.is_none());
+        let (mut w, _) = worker(crate::profile::Profile::Bureau, two_screens(0));
+        *w.follow_ask.lock().unwrap() = Some(FOLLOW);
+        assert_eq!(w.plan.len(), 2);
+        assert_eq!(w.prepare_request(w.requested, None).follow, None);
+        w.apply_prepared(prepared_hdr(vec![false, false]));
+        w.streaming = Some(display(1, 0, 0, 1920, 1080));
+        w.has_image.store(true, Ordering::Relaxed);
+        w.follow_window(Instant::now());
+        w.follow.as_mut().unwrap().window(WINDOW, Instant::now() - Duration::from_secs(10));
+        w.follow_window(Instant::now());
+        assert!(!w.follow_checking && !w.adapting);
+    }
+
     fn borrowed() -> crate::lend::Borrowed {
         serde_json::from_value(serde_json::json!({
             "lend": "l1", "secret": "S", "host": "Matthieu", "computer": "PC-SALON",
@@ -7026,7 +7886,7 @@ mod tests {
     fn signe_de_vie_d_un_emprunt() {
         use crate::lend::{LendBeat, LendEnd, LendNotice, LendNoticeReason};
         let (mut w, recorder) = borrower();
-        let beat = |notice: Option<LendNotice>, end: Option<LendEnd>| LendBeat { token: Some("jwt-2".into()), expires: 120, until: Some(5000), notice, end };
+        let beat = |notice: Option<LendNotice>, end: Option<LendEnd>| LendBeat { token: Some("jwt-2".into()), expires: 120, until: Some(5000), notice, end, idle: None };
         // Le jeton renouvelé, la fin prévue.
         assert_eq!(w.on_lend_beat(beat(None, None)), None);
         assert_eq!((w.borrow.as_ref().unwrap().kyber.token.as_str(), w.borrow.as_ref().unwrap().until), ("jwt-2", Some(5000)));
@@ -7194,8 +8054,156 @@ mod tests {
         guest_with(joined(role, Some("hevc"), Some("sha256:kk")), crate::profile::Capabilities { hevc: true, hevc444: true, av1: false, hdr: false, pyrowave: false })
     }
 
+    // MARK: - Sessions inactives (docs/sessions-inactives.md)
+
+    use crate::input::{ManualClock, Presence};
+    const MIN: Duration = Duration::from_secs(60);
+
+    /// L'app sait prévenir, l'image est là, et la personne ne fait plus rien
+    /// depuis 28 minutes.
+    fn away((mut w, r): (Worker, Arc<Recorder>)) -> (Worker, Arc<Recorder>, Arc<ManualClock>) {
+        r.warns_idle.store(true, Ordering::Relaxed);
+        let clock = Arc::new(ManualClock::new());
+        w.presence = Presence::new(clock.clone());
+        let tx = w.tx.clone();
+        w.presence.on_here(move || {
+            let _ = tx.send(Msg::Here);
+        });
+        w.presence.image_shown();
+        w.has_image.store(true, Ordering::Relaxed);
+        clock.advance(28 * MIN);
+        (w, r, clock)
+    }
+
+    fn warned(id: u64, ends_in: u64) -> Option<IdleReply> {
+        Some(IdleReply { id, minutes: 30, ends_in: Some(ends_in), ..Default::default() })
+    }
+
+    #[test]
+    fn l_avis_s_affiche_se_recale_et_s_enleve() {
+        let (mut w, r, clock) = away(worker(crate::profile::Profile::Jeu, two_screens(0)));
+        let report = |w: &Worker| idle_report(&w.presence);
+        assert_eq!(report(&w), IdleReport { ms: 28 * 60_000, shown: None });
+        let beat = |idle| HeartbeatReply { active: Some(true), idle, ..HeartbeatReply::default() };
+        assert!(w.on_beat(beat(None)).is_none());
+        assert!(r.idle.lock().unwrap().is_empty(), "rien à enlever");
+        w.on_beat(beat(warned(3, 120)));
+        assert_eq!(report(&w).shown, None, "donné à l'app, pas encore affiché");
+        w.presence.warned(3);
+        assert_eq!(report(&w).shown, Some(3), "la Station apprend que la personne est prévenue");
+        clock.advance(Duration::from_secs(5));
+        w.on_beat(beat(warned(3, 115)));
+        {
+            let shown = r.idle.lock().unwrap();
+            let first = shown[0].as_ref().unwrap();
+            assert_eq!((first.id, first.who, first.idle_minutes, first.ends_in), (3, IdleWho::Host, 28, Some(120)));
+            assert_eq!(shown[1].as_ref().unwrap().ends_in, Some(115));
+        }
+        // N'importe quelle action le lève, sans attendre la Station.
+        w.presence.act();
+        assert_eq!(report(&w), IdleReport { ms: 0, shown: None });
+        assert!(matches!(w.rx.try_recv(), Ok(Msg::Here)));
+        w.idle_gone();
+        assert_eq!(r.idle.lock().unwrap().last(), Some(&None));
+        // La réponse partie juste avant ne le fait pas revenir.
+        w.on_beat(beat(warned(3, 110)));
+        w.presence.warned(3);
+        assert_eq!((r.idle.lock().unwrap().len(), report(&w).shown), (3, None));
+        // Réglage changé : la Station n'en parle plus.
+        clock.advance(28 * MIN);
+        w.on_beat(beat(warned(4, 120)));
+        w.on_beat(beat(None));
+        assert_eq!((r.idle.lock().unwrap().last(), report(&w).shown), (Some(&None), None));
+        // Reconnexion : l'avis s'en va, et la fin attend qu'il se voie de nouveau.
+        w.on_beat(beat(warned(4, 60)));
+        w.has_image.store(false, Ordering::Relaxed);
+        w.on_beat(beat(warned(4, 55)));
+        assert_eq!((r.idle.lock().unwrap().last(), report(&w).shown), (Some(&None), None));
+        w.has_image.store(true, Ordering::Relaxed);
+        // Une vidéo s'enregistre : pas de décompte.
+        w.on_beat(beat(Some(IdleReply { id: 5, minutes: 30, held: true, ..Default::default() })));
+        assert_eq!(r.idle.lock().unwrap().last().unwrap().as_ref().unwrap().ends_in, None);
+    }
+
+    /// Une session derrière une autre, ou dans une app cachée : l'avis est
+    /// donné quand même, et dit qu'il faut prévenir autrement. Rien n'est
+    /// confirmé à la place de l'app, et une session qui revient à l'écran
+    /// redemande l'avis affiché.
+    #[test]
+    fn session_pas_a_l_ecran_prevenue_autrement() {
+        let (mut w, r, _) = away(worker(crate::profile::Profile::Jeu, two_screens(0)));
+        let beat = |idle| HeartbeatReply { active: Some(true), idle, ..HeartbeatReply::default() };
+        w.focus.label().set("PC du salon");
+        let last = |r: &Recorder| r.idle.lock().unwrap().last().unwrap().clone().unwrap();
+        for behind in [true, false] {
+            w.focus.set_active(!behind);
+            w.hidden.store(!behind, Ordering::Relaxed);
+            // Même une image arrêtée en arrière-plan : la session oubliée se ferme.
+            w.has_image.store(false, Ordering::Relaxed);
+            w.presence.warned(0);
+            w.on_beat(beat(warned(3, 120)));
+            assert!(!last(&r).visible, "derrière : {behind}");
+            assert_eq!(last(&r).away(Lang::Fr), "PC du salon : vous êtes toujours là ?".replace(" ?", "\u{202f}?").replace(" :", "\u{202f}:"));
+            assert_eq!(idle_report(&w.presence).shown, None);
+            w.presence.warned(3);
+            assert_eq!(idle_report(&w.presence).shown, Some(3));
+        }
+        // De retour à l'écran, l'image repart : rien n'est confirmé tant que l'avis ne s'y voit pas.
+        w.hidden.store(false, Ordering::Relaxed);
+        w.image_expected();
+        assert_eq!(idle_report(&w.presence).shown, None);
+        w.on_beat(beat(warned(3, 60)));
+        assert_eq!(r.idle.lock().unwrap().last(), Some(&None));
+        w.has_image.store(true, Ordering::Relaxed);
+        w.on_beat(beat(warned(3, 60)));
+        assert!(last(&r).visible && idle_report(&w.presence).shown.is_none());
+    }
+
+    #[test]
+    fn une_app_qui_ne_sait_pas_prevenir_ne_dit_rien() {
+        let (mut w, r, _) = away(worker(crate::profile::Profile::Jeu, two_screens(0)));
+        r.warns_idle.store(false, Ordering::Relaxed);
+        w.on_beat(HeartbeatReply { idle: warned(3, 120), ..HeartbeatReply::default() });
+        assert!(r.idle.lock().unwrap().is_empty() && w.presence.notice().is_none());
+        // Aucun champ `idle` dans son signe de vie : la Station ne la ferme pas.
+        let hb = Heartbeat { device_id: "a".into(), latency_ms: None, profile: None, mode_policy: None, idle: None };
+        assert_eq!(serde_json::to_value(&hb).unwrap(), serde_json::json!({ "device_id": "a" }));
+        assert_eq!(crate::console::beat_body("guest", "g", None), serde_json::json!({ "guest": "g" }));
+        let body = crate::console::beat_body("lend", "l", Some(IdleReport { ms: 5, shown: Some(2) }));
+        assert_eq!(body, serde_json::json!({ "lend": "l", "idle": { "ms": 5, "shown": 2 } }));
+    }
+
+    #[test]
+    fn la_fin_faute_d_activite_n_est_ni_une_panne_ni_l_hote() {
+        let ended = Some(IdleReply { minutes: 30, ended: true, ..Default::default() });
+        // L'hôte : une fin voulue, avec sa raison.
+        let (mut w, r, _) = away(worker(crate::profile::Profile::Jeu, two_screens(0)));
+        w.on_beat(HeartbeatReply { idle: warned(3, 5), ..HeartbeatReply::default() });
+        assert!(w.on_beat(HeartbeatReply { end: true, idle: ended, ..HeartbeatReply::default() }).is_none());
+        w.finish(None);
+        let events = r.events.lock().unwrap().clone();
+        assert_eq!(events.iter().find(|e| e.starts_with("inactive")).unwrap(), "inactive Host Some(30) Session fermée après 30 minutes sans activité.");
+        assert_eq!(r.idle.lock().unwrap().last(), Some(&None), "l'avis ne reste pas sur la carte de fin");
+        // L'invité : dit avant la fin du partage.
+        let (mut w, r, _) = away(guest(ShareRole::Player));
+        let f = w.on_share_beat(ShareBeat { end: Some(ShareEnd::Idle), idle: ended, ..beat(ShareRole::Player) }).expect("fin");
+        w.finish(Some(f.text.clone()));
+        assert!(f.text.contains("30 minutes") || i18n::current() == Lang::En && f.text.contains("30 minutes"), "{}", f.text);
+        let events = r.events.lock().unwrap().clone();
+        assert!(events.iter().any(|e| e.starts_with("inactive Guest Some(30)")), "{events:?}");
+        // L'emprunteur : l'ordinateur est rendu.
+        let (mut w, r, _) = away(borrower());
+        let f = w.on_lend_beat(crate::lend::LendBeat { end: Some(crate::lend::LendEnd::Idle), idle: ended, ..Default::default() }).expect("fin").expect("raison");
+        w.finish(Some(f.text.clone()));
+        let events = r.events.lock().unwrap().clone();
+        assert!(events.iter().any(|e| e.starts_with("inactive Borrower Some(30) L'ordinateur a été rendu à ")), "{events:?}");
+        // Sans la durée (réponse perdue, Kyber coupé d'abord), la raison reste la bonne.
+        let (mut w, _, _) = away(guest(ShareRole::Spectator));
+        assert_eq!(w.share_ended(ShareEnd::Idle).text, t("idle.ended_guest_soon", &[]));
+    }
+
     fn beat(role: ShareRole) -> ShareBeat {
-        ShareBeat { role, token: Some("jwt-2".into()), expires: Some(120), display: Some(ShareDisplay { id: 7, width: 1920, height: 1080, refresh: 60, hdr: false }), image: None, end: None, recording: None }
+        ShareBeat { role, token: Some("jwt-2".into()), expires: Some(120), display: Some(ShareDisplay { id: 7, width: 1920, height: 1080, refresh: 60, hdr: false }), image: None, end: None, recording: None, idle: None }
     }
 
     const ALL_HOST_ONLY: [HostOnly; 12] = [
@@ -7466,7 +8474,7 @@ mod tests {
         assert_eq!(*recorder.reports.lock().unwrap(), [false], "pas de rapport d'écrans rendus");
         // Retiré : 200 avec la fin, sans jeton (60 s durant) ; fin propre, rien de renouvelé.
         let (mut w, _) = guest(ShareRole::Spectator);
-        w.tx.send(Msg::ShareBeat(ShareBeat { role: ShareRole::Spectator, token: None, expires: Some(0), display: None, image: None, end: Some(ShareEnd::Removed), recording: None })).unwrap();
+        w.tx.send(Msg::ShareBeat(ShareBeat { role: ShareRole::Spectator, token: None, expires: Some(0), display: None, image: None, end: Some(ShareEnd::Removed), recording: None, idle: None })).unwrap();
         let f = w.event_loop().expect("fin");
         assert_eq!(f.text, ShareEnd::Removed.text(i18n::current(), "Léa"));
         assert_eq!(w.share_end.as_ref().map(|(e, _)| e.clone()), Some(ShareEnd::Removed));

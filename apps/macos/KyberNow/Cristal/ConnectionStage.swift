@@ -63,20 +63,38 @@ extension SessionProblem {
         return SessionProblem(name: name, title: Ecran.link("errors.remoteOff.title"), lead: Ecran.link("errors.remoteOff.text"), actions: [only])
     }
 
-    /// L'accès de cet appareil a été retiré dans Admin.
+    /// L'hôte a arrêté le partage : sa phrase, et comment revenir.
+    static func shareStopped(_ name: String, sentence: String, join: @escaping () -> Void, home: HomeAction) -> SessionProblem {
+        ended(name, sentence: sentence, lead: t("shareStopped.askThemForANew"), actions: [HomeAction(id: "join", title: t("join.joinWithACode"), kind: .primary, run: join), home])
+    }
+
+    /// L'hôte a retiré cet invité.
+    static func shareRemoved(_ name: String, sentence: String, home: HomeAction) -> SessionProblem {
+        var only = home
+        only.kind = .primary
+        return ended(name, sentence: sentence, lead: t("removedFromShare.theShareGoesOnWithout"), actions: [only])
+    }
+
+    /// Un autre appareil a repris la session (fonction 7, « Continuer sur un autre appareil »).
+    static func elsewhere(_ name: String, device: String, back: @escaping () -> Void, home: HomeAction) -> SessionProblem {
+        ended(name, sentence: t("takenOver.theSessionHasMoved"), lead: t("takenOver.tookOverNothingIsLost", ["appareil": device, "n": name]),
+              actions: [HomeAction(id: "back", title: t("takenOver.takeBackControl"), kind: .primary, run: back), home])
+    }
+
+    /// Son accès a été retiré dans Admin.
     static func revoked(_ name: String, ask: @escaping () -> Void, home: HomeAction) -> SessionProblem {
         SessionProblem(name: name, title: Ecran.link("errors.revoked.title"), lead: Ecran.link("errors.revoked.text"),
                        actions: [HomeAction(id: "ask", title: t("passwordChanged.askForAccessWithA"), kind: .primary, run: ask), home])
     }
 
-    /// Il est sur son réseau, cet appareil sur un autre, et rien ne les relie.
-    static func elsewhere(_ name: String, account: @escaping () -> Void, home: HomeAction) -> SessionProblem {
+    /// Hors de chez soi, sans compte : rien ne mène à l'ordinateur.
+    static func away(_ name: String, signIn: @escaping () -> Void, home: HomeAction) -> SessionProblem {
         SessionProblem(name: name, title: Ecran.link("errors.away.title"), lead: Ecran.link("errors.away.text"),
-                       actions: [HomeAction(id: "account", title: Ecran.link("errors.away.action"), kind: .primary, run: account), home])
+                       actions: [HomeAction(id: "account", title: Ecran.link("errors.away.action"), kind: .primary, run: signIn), home])
     }
 
-    /// Cet appareil n'a aucun réseau.
-    static func noNetwork(_ name: String, again: @escaping () -> Void, home: HomeAction) -> SessionProblem {
+    /// Cet appareil n'a pas de réseau.
+    static func offline(_ name: String, again: @escaping () -> Void, home: HomeAction) -> SessionProblem {
         SessionProblem(name: name, title: Ecran.link("errors.network.title"), lead: Ecran.link("errors.network.text"),
                        actions: [HomeAction(id: "again", title: Ecran.link("errors.network.action"), kind: .primary, run: again), home])
     }
@@ -157,6 +175,8 @@ struct ConnectionSteps {
     let source: Source
     /// Les mots de la première étape, avec plusieurs écrans ou un ordinateur prêté.
     var first: String?
+    /// On attend une personne : jamais « Plus long que d'habitude ».
+    var patient = false
     let cancel: () -> Void
 
     func label(_ row: CrystalSteps.Row, restarting: Bool) -> String {
@@ -233,7 +253,7 @@ struct StepList: View {
                     VStack(alignment: .leading, spacing: 0) {
                         KNText(steps.label(row, restarting: moment.restarting && row.id == moment.current),
                                .custom(t, weight: row.state == .now ? 660 : 480, leading: 1.35), color: KNStepMark.ink(row, kn), maxLines: 1)
-                        if row.noteAlpha > 0 {
+                        if row.noteAlpha > 0, !steps.patient {
                             KNText(Ecran.named(row.noteKey), .custom(0.87 * t, leading: 1.3), color: KN.color(kn.dark ? KN.StepMark.doneDark : KN.StepMark.doneLight), maxLines: self.row > 3 ? 2 : 1)
                                 .opacity(row.noteAlpha)
                         }

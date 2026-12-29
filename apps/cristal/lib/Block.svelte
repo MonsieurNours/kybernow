@@ -17,6 +17,7 @@
     life,
     picture,
     follow,
+    pictures = false,
     onready,
     onphase,
   }: {
@@ -31,6 +32,8 @@
     picture: string | null
     /** Le bloc suit doucement le pointeur sur cet élément ; il peut arriver après le bloc (`bind:this` d'un parent). */
     follow?: HTMLElement | null
+    /** Le bloc en images (docs/plongee.md, « Repli », niveau 2) : la carte graphique reste à la page. À dire dès la création. */
+    pictures?: boolean
     onready?: (view: BlockView) => void
     onphase?: (phase: Phase) => void
   } = $props()
@@ -41,7 +44,7 @@
   let drawn = $state(false)
 
   onMount(() => {
-    const v = new BlockView(el, { place, shape, tint, dark, url: blockUrl })
+    const v = new BlockView(el, { place, shape, tint, dark, pictures: untrack(() => pictures), url: blockUrl })
     v.onphase = (p) => onphase?.(p)
     v.onframe = () => {
       drawn = true

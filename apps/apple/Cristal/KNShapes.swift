@@ -43,9 +43,12 @@ struct KNIcon: View {
     let side: CGFloat
     var color: Color?
     var filled = false
+    /// Trait, sur une grille de 24 : plus fin quand le picto est grand.
+    var weight = KN.Size.iconStroke
     @Environment(\.kn) private var kn
 
-    init(_ icon: KN.Icon, side: CGFloat, color: Color? = nil, filled: Bool = false) {
+    init(_ icon: KN.Icon, side: CGFloat, color: Color? = nil, filled: Bool = false, weight: CGFloat = KN.Size.iconStroke) {
+        self.weight = weight
         self.icon = icon
         self.side = side
         self.color = color
@@ -60,7 +63,7 @@ struct KNIcon: View {
             .fill(filled ? AnyShapeStyle(color ?? kn.text) : AnyShapeStyle(.clear))
             .overlay {
                 if !filled {
-                    KNIconShape(icon: icon).stroke(color ?? kn.text, style: StrokeStyle(lineWidth: KN.Size.iconStroke * side / 24, lineCap: .butt, lineJoin: .miter, miterLimit: 4))
+                    KNIconShape(icon: icon).stroke(color ?? kn.text, style: StrokeStyle(lineWidth: weight * side / 24, lineCap: .butt, lineJoin: .miter, miterLimit: 4))
                 }
             }
             .frame(width: side, height: side)

@@ -27,7 +27,7 @@ const C={
  async mouvement(o){if(o.capture)await C.capture(o,true);return C.compare(o,true)},
  // photographie l'app, écran par écran, dans l'état que les maquettes demandent
  async capture(o,mouvement=false){const{APPS}=await import('../plateformes/apps.mjs'),{IMAGES}=await import('./vitrine.mjs'),nom=o._[0],a=APPS[nom];if(!a)throw new Souci('quelle app ? '+Object.keys(APPS).join(', '));if(!a.capture)throw new Souci(`${nom} : ${a.etat}. Il manque : ${a.manque}`);
-  const app=a.app||nom,L=prises({app,ecrans:o._[1],mouvement,...choix(o)}).filter(p=>p.ecran.comparaison!=='textes'||/^(installateur|admin|site|relais|client)/.test(app));if(!L.length)throw new Souci('aucun écran ne correspond à « '+o._[1]+' »');if(!existsSync(IMAGES)){const{vitrine}=await import('./vitrine.mjs');await vitrine()}
+  const app=a.app||nom,L=prises({app,ecrans:o._[1],mouvement,...choix(o)}).filter(p=>p.ecran.comparaison!=='textes'||/^(installateur|admin|site|relais|client|station)/.test(app));if(!L.length)throw new Souci('aucun écran ne correspond à « '+o._[1]+' »');if(!existsSync(IMAGES)){const{vitrine}=await import('./vitrine.mjs');await vitrine()}
   const r=await references(L,{dit:avance}),sortie=o.dossier?resolve(o.dossier):dossierApp(app),bonnes=r.prises.filter(p=>existsSync(p.png)),t=Date.now();for(const p of bonnes)for(const x of['png','json'])rmSync(fichierApp(sortie,p).replace(/png$/,x),{force:true});const s=await a.capture(bonnes,{sortie,app:typeof o.app==='string'?resolve(o.app):undefined,dit:avance}),q=s.filter(x=>x.erreur==='pas encore dans la vitrine');
   const faites=bonnes.filter(p=>existsSync(fichierApp(sortie,p))).length;console.log(`${nom} : ${faites} captures en ${((Date.now()-t)/1000).toFixed(1)} s, dans ${sortie}`);if(q.length)console.log(`  ${q.length} écrans pas encore dans la vitrine${o.tout?' :\n   '+q.map(x=>x.cle).join('\n   '):' (--tout pour la liste)'}`);for(const x of s.filter(x=>!q.includes(x)))console.log(`  ✗ ${x.cle} : ${x.erreur}`);return s.length?2:0},
  // capture puis compare : la commande de tous les jours
@@ -44,7 +44,7 @@ const C={
  async cadence(o){if(!o._[0])throw new Souci('quel film, ou quelle liste d’instants (JSON) ?');const{cadence}=await import('./cadence.mjs'),r=await cadence(resolve(o._[0]),+o.cible||60);console.log(`${r.fluide?'✓ fluide':'✗ saccadé'} : ${String(r.moyenne).replace('.',',')} images/s pour ${r.cible} visées, sur ${r.duree} ms\n  écart médian ${r.median} ms, 95 % sous ${r.p95} ms, pire ${r.pire} ms, ${r.perdues} images perdues`);return r.fluide?0:1},
  async empreintes(o){const L=prises({langues:['fr'],themes:['sombre'],ecrans:o._[0]}),vus=new Set,K=L.filter(p=>!vus.has(p.ecran.id)&&vus.add(p.ecran.id)),r=await references(K,{dit:avance}),E=prends(r.prises);if(r.soucis.length){for(const s of r.soucis)console.log(`  ✗ ${s.cle} : ${s.erreur}`);return 2}
   if(!o.verifie&&!o._[0]){console.log(`${garde(E)} empreintes gardées`);return 0}const av=lues(),mal=Object.keys(E).filter(k=>!av.ecrans[k]||!proches(av.ecrans[k],E[k])),d=derive();if(d)console.log('✗ '+d);for(const k of mal)console.log(`  ✗ ${k} : ${av.ecrans[k]?'ne ressemble plus à la référence gardée':'pas d’empreinte gardée'}`);console.log(`${Object.keys(E).length} écrans refaits, ${mal.length} différents`);return mal.length||d?1:0},
- async ci(){const{apps}=lisJson(join(BANC,'ci.json'));if(!apps.length){console.log('Aucune app déclarée finie dans ci.json : rien à comparer.');return 0}let pire=0;for(const a of apps)pire=Math.max(pire,await C.essaie({_:[a.app,a.ecrans]}));return pire},
+ async ci(o={_:[]}){const L=x=>String(x||'').split(',').filter(Boolean),seules=o._.flatMap(L),sauf=L(o.sauf),apps=lisJson(join(BANC,'ci.json')).apps.filter(a=>(!seules.length||seules.includes(a.app))&&!sauf.includes(a.app));if(!apps.length){console.log('Aucune de ces apps n’est déclarée finie dans ci.json : rien à comparer.');return 0}let pire=0;for(const a of apps)pire=Math.max(pire,await C.essaie({_:[a.app,a.ecrans],langue:o.langue}));return pire},
  menage(){rmSync(SORTIE,{recursive:true,force:true});console.log('.sortie/ effacé : images, captures et rapports se referont à la demande');return 0}
 };
 // Mac : son « tar » ouvre tout. Linux : tar pour les tar, unzip pour les zip, bsdtar (libarchive-tools) pour le reste.
@@ -64,7 +64,7 @@ const AIDE=`Comparer une app aux maquettes de KyberNow 0.90. Mode d’emploi : t
   node banc.mjs empreintes                 garde l’empreinte des références (--verifie pour contrôler)
   node banc.mjs couverture                 ce que les maquettes montrent et que le catalogue oublie
   node banc.mjs vitrine                    retire des maquettes les données d’essai communes
-  node banc.mjs ci                         compare les apps déclarées finies (ci.json)
+  node banc.mjs ci [apps] [--sauf=a,b]     compare les apps déclarées finies (ci.json)
   node banc.mjs menage                     efface les images (tout le catalogue pèse environ 7 Go)
   node banc.mjs livraison <fichiers>       refuse un paquet qui contient la vitrine
 

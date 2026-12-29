@@ -443,7 +443,7 @@ extension AppModel {
 
     /// « Réglages… » d'un ordinateur, ou sa rubrique Station (notification) :
     /// l'accueil passe par-dessus les sessions.
-    func openSettingsFromOutside(_ host: Host, section: ComputerSection? = nil) {
+    func openSettingsFromOutside(_ host: Host, section: RgSection? = nil) {
         openSettings(host, section: section)
         showWindow()
     }
@@ -512,14 +512,6 @@ extension AppModel {
         if let url = store.adminURL(for: host) { NSWorkspace.shared.open(url) }
     }
 
-    /// « Réglages de l'app… » : la scène Settings de SwiftUI, par la commande
-    /// de son menu (KyberNow Link › Réglages…).
-    func openAppSettings() {
-        Dock.comeForward()
-        guard let menu = NSApp.mainMenu?.items.first?.submenu,
-              let index = menu.items.firstIndex(where: { $0.keyEquivalent == "," && $0.keyEquivalentModifierMask == .command }) else { return }
-        menu.performActionForItem(at: index)
-    }
 
     /// Redémarrer ou mettre à jour la Station hors de la fenêtre (menu, bouton
     /// d'une notification) : même suivi que la rubrique Station, et une
@@ -1046,14 +1038,6 @@ enum DemoRemote {
             // share-texts:<fichier> : les textes des droits en clair (libellé, icône, boutons de l'hôte, avis de chaque changement).
             guard parts.count > 1 else { return }
             try? (SharePanelDemo.texts() + "\n").write(toFile: parts[1], atomically: true, encoding: .utf8)
-        case "join-render":
-            // join-render:<fichier> : l'écran « Rejoindre » dessiné dans un PNG.
-            guard parts.count > 1 else { return }
-            SharePanelDemo.renderJoin(to: parts[1], app: app)
-        case "join-waiting-render":
-            // join-waiting-render:<fichier> : l'écran « Rejoindre » pendant « En attente de l'accord de l'hôte… ».
-            guard parts.count > 1 else { return }
-            SharePanelDemo.renderJoin(to: parts[1], app: app, waiting: true)
         case "delivered":
             UNUserNotificationCenter.current().getDeliveredNotifications { list in
                 let text = list.map { "\($0.request.identifier) | \($0.request.content.title) | \($0.request.content.body)" }

@@ -67,6 +67,9 @@ pub fn page_scripts(body: &str) -> String {
     if body.contains("data-passkey=\"") || body.contains(" data-passkey-link") {
         out.push_str(&format!("\n<script src=\"{}\" defer></script>", assets::url("passkey.js")));
     }
+    if body.contains(" data-copy=\"") || body.contains("class=\"w-pan") {
+        out.push_str(&format!("\n<script src=\"{}\" defer></script>", assets::url("compte.js")));
+    }
     if body.contains(" data-tz") {
         out.push_str(&format!("\n<script src=\"{}\" defer></script>", assets::url("tz.js")));
     }
@@ -127,12 +130,6 @@ impl View<'_> {
     fn csrf_field(&self) -> String {
         format!(r#"<input type="hidden" name="csrf" value="{}">"#, esc(self.csrf))
     }
-
-    /// Un formulaire en POST vers `path`, avec la langue et le jeton CSRF.
-    fn form(&self, path: &str, class: &str, inner: &str) -> String {
-        let class = if class.is_empty() { String::new() } else { format!(r#" class="{class}""#) };
-        format!("<form method=\"post\" action=\"{path}{q}\"{class}>\n{csrf}\n{inner}\n</form>", q = self.q(), csrf = self.csrf_field())
-    }
 }
 
 /// Un avis au-dessus d'un formulaire.
@@ -147,9 +144,19 @@ pub enum Notice {
     CodeGone,
     Resent,
     BadEmail,
+    /// Le nom du compte a changé.
+    Renamed,
     NameMissing,
+    /// Un nom ne porte pas d'adresse web : il s'écrit dans les e-mails.
+    NameAddress,
     Weak(Weak),
     PasswordChanged,
+    /// De même, et la connexion demandera un code : quoi faire si l'on ne reconnaît pas l'application.
+    PasswordChangedCodes,
+    /// De même, et une passkey d'avant est la seule protection du compte.
+    PasswordChangedPasskey,
+    /// De même, et toutes ses passkeys, récentes, sont retirées.
+    PasswordChangedPerson,
     Verified,
     BadPassword,
     /// Compte pas encore vérifié, et le relais n'envoie pas d'e-mails.
@@ -174,10 +181,14 @@ pub enum Notice {
     InviteSent,
     AccessChanged,
     AccessRemoved,
+    /// Ses accès directs sont retirés, mais d'autres chemins restent : qui, et lesquels.
+    AccessRemains(String, Vec<console::Still>),
     NoRights,
     BadDate,
     /// Le droit Administrer, ou gérer une organisation, demande la double authentification.
     NeedTwoFactor,
+    /// Son mot de passe a été refait par e-mail : la passkey d'avant doit servir une fois.
+    NeedPasskey,
     NotAllowed,
     /// Lot 5 : les organisations.
     OrgCreated,
@@ -235,7 +246,11 @@ impl Notice {
         matches!(
             self,
             Notice::Resent
+                | Notice::Renamed
                 | Notice::PasswordChanged
+                | Notice::PasswordChangedCodes
+                | Notice::PasswordChangedPasskey
+                | Notice::PasswordChangedPerson
                 | Notice::Verified
                 | Notice::TotpOn
                 | Notice::TotpOff
@@ -249,6 +264,7 @@ impl Notice {
                 | Notice::InviteSent
                 | Notice::AccessChanged
                 | Notice::AccessRemoved
+                | Notice::AccessRemains(..)
                 | Notice::OrgCreated
                 | Notice::OrgRenamed
                 | Notice::MemberAdded
@@ -291,10 +307,28 @@ impl Notice {
                 "Un nouvel e-mail vient de partir. Pensez à regarder dans les indésirables.",
                 "A new email is on its way. Check your spam folder too.",
             ),
+            Notice::Renamed => tr("Votre nom est changé.", "Your name has been changed."),
             Notice::BadEmail => tr("Cette adresse e-mail ne semble pas valide.", "This email address doesn’t look valid."),
             Notice::NameMissing => tr("Entrez votre nom.", "Enter your name."),
+            Notice::NameAddress => tr("Un nom ne peut pas contenir d’adresse web (« :// » ou « www. »).", "A name can’t contain a web address (“://” or “www.”)."),
             Notice::Weak(w) => weak_text(lang, *w),
             Notice::PasswordChanged => tr("Mot de passe changé : connectez-vous avec le nouveau.", "Password changed: sign in with the new one."),
+            Notice::PasswordChangedCodes => tr(
+                "Mot de passe changé : connectez-vous avec le nouveau, puis avec un code de votre application. Vous ne reconnaissez pas cette application ? Écrivez au gestionnaire de ce relais : il peut la retirer, après avoir vérifié que c’est bien vous.",
+                "Password changed: sign in with the new one, then with a code from your app. You don’t recognize this app? Write to the manager of this relay: they can remove it, once they have checked it’s really you.",
+            ),
+            Notice::PasswordChangedPasskey => tr(
+                "Mot de passe changé : connectez-vous avec le nouveau. Pour gérer vos équipes et vos familles, connectez-vous une fois avec la passkey que vous aviez déjà. Vous ne l’avez plus ? Écrivez au gestionnaire de ce relais, qui vérifiera que c’est bien vous.",
+                "Password changed: sign in with the new one. To manage your teams and families, sign in once with the passkey you already had. You no longer have it? Write to the manager of this relay, who will check it’s really you.",
+            ),
+            Notice::PasswordChangedPerson => tr(
+                "Mot de passe changé : connectez-vous avec le nouveau. Votre passkey, ajoutée ces 7 derniers jours, a été retirée. Pour gérer vos équipes et vos familles, écrivez au gestionnaire de ce relais, qui vérifiera que c’est bien vous.",
+                "Password changed: sign in with the new one. Your passkey, added in the last 7 days, was removed. To manage your teams and families, write to the manager of this relay, who will check it’s really you.",
+            ),
+            Notice::NeedPasskey => tr(
+                "Votre mot de passe a été refait par e-mail : connectez-vous d’abord avec la passkey que vous aviez déjà. Vous ne l’avez plus ? Écrivez au gestionnaire de ce relais, qui vérifiera que c’est bien vous.",
+                "Your password was reset by email: first sign in with the passkey you already had. You no longer have it? Write to the manager of this relay, who will check it’s really you.",
+            ),
             Notice::Verified => tr("Adresse vérifiée : connectez-vous.", "Address verified: sign in."),
             Notice::BadPassword => tr("Mot de passe incorrect.", "Incorrect password."),
             Notice::UseSso => tr(
@@ -305,8 +339,8 @@ impl Notice {
                 "Cette adresse n’est pas vérifiée et ce relais n’envoie pas d’e-mails : demandez à son administrateur.",
                 "This address isn’t verified and this relay doesn’t send email: ask its administrator.",
             ),
-            Notice::TotpOn => tr("Double authentification activée.", "Two-factor authentication is on."),
-            Notice::TotpOff => tr("Double authentification coupée.", "Two-factor authentication is off."),
+            Notice::TotpOn => tr("Application de codes allumée.", "Code app turned on."),
+            Notice::TotpOff => tr("Application de codes coupée.", "Code app turned off."),
             Notice::SessionClosed => tr("Session fermée.", "Session closed."),
             Notice::StationDetached => tr("Ordinateur détaché.", "Computer detached."),
             Notice::DeviceClosed => tr("Appareil déconnecté.", "Device disconnected."),
@@ -331,6 +365,7 @@ impl Notice {
             ),
             Notice::AccessChanged => tr("Accès enregistré.", "Access saved."),
             Notice::AccessRemoved => tr("Accès retiré.", "Access removed."),
+            Notice::AccessRemains(who, still) => format!("{}<br>{}", tr("Accès direct retiré.", "Direct access removed."), console::still_html(lang, who, still)),
             Notice::NoRights => tr("Cochez au moins un droit.", "Tick at least one right."),
             Notice::BadDate => tr("Cette date ne va pas : une date à venir, au format jj/mm/aaaa.", "This date doesn’t work: a date to come, as dd/mm/yyyy."),
             Notice::Suspended => tr(
@@ -362,8 +397,8 @@ impl Notice {
                 "This demo account can’t change its security (two-factor authentication, passkeys, password).",
             ),
             Notice::NeedTwoFactor => tr(
-                "Activez d’abord la double authentification (ou ajoutez une passkey) sur votre compte.",
-                "First turn on two-factor authentication (or add a passkey) on your account.",
+                "Protégez d’abord votre compte, avec une passkey ou une application de codes.",
+                "Protect your account first, with a passkey or a code app.",
             ),
             Notice::NotAllowed => tr("Vous ne pouvez pas faire cela ici.", "You can’t do that here."),
             Notice::OrgCreated => tr("C’est créé : vous en êtes propriétaire. Invitez maintenant ses membres.", "Created: you are its owner. Now invite its members."),
@@ -385,12 +420,12 @@ impl Notice {
             Notice::GroupDeleted => tr("Groupe supprimé.", "Group deleted."),
             Notice::GroupChanged => tr("Groupe changé.", "Group changed."),
             Notice::TokenRevoked => tr(
-                "Jeton révoqué : plus aucune Station ne s’enrôle avec lui ; celles déjà rattachées restent.",
-                "Token revoked: no more Stations enroll with it; those already attached stay.",
+                "Jeton annulé : il n’installe plus rien. Les ordinateurs déjà rattachés restent.",
+                "Token cancelled: it installs nothing more. The computers already attached stay.",
             ),
             Notice::BadNumber => tr("Ce nombre ne va pas.", "This number doesn’t work."),
-            Notice::LinkRevoked => tr("Lien révoqué : il ne servira plus.", "Link revoked: it won’t work anymore."),
-            Notice::TooManyLinks => tr("Révoquez un lien avant d’en créer un autre.", "Revoke a link before creating another one."),
+            Notice::LinkRevoked => tr("Lien annulé : il ne servira plus.", "Link cancelled: it won’t work anymore."),
+            Notice::TooManyLinks => tr("Annulez un lien avant d’en créer un autre.", "Cancel a link before creating another one."),
             Notice::LinkAccepted => tr("C’est fait : l’ordinateur est dans vos ordinateurs.", "Done: the computer is now in your computers."),
             Notice::AccessUpdated(name) => match lang {
                 Lang::Fr => t(lang, &format!("{} avait déjà accès : ses droits sont mis à jour.", esc(name)), ""),
@@ -427,64 +462,9 @@ pub fn weak_text(lang: Lang, weak: Weak) -> String {
     }
 }
 
-fn notice_html(lang: Lang, notice: Option<Notice>) -> String {
-    match notice {
-        None => String::new(),
-        Some(n) if n.is_ok() => format!("<p class=\"notice ok\" role=\"status\">{}</p>\n", n.text(lang)),
-        Some(n) => format!("<p class=\"notice\" role=\"alert\">{}</p>\n", n.text(lang)),
-    }
-}
-
-/// Un champ : l'étiquette, puis le champ.
-fn field(label: &str, input: &str) -> String {
-    format!("<div class=\"field\">\n<label class=\"mono-label\"{for_}>{label}</label>\n{input}\n</div>", for_ = input_id(input))
-}
-
-fn input_id(input: &str) -> String {
-    input.split("id=\"").nth(1).and_then(|r| r.split('"').next()).map(|id| format!(" for=\"{id}\"")).unwrap_or_default()
-}
-
-/// Le document d'une page des comptes (REL-37 : un seul gabarit, pour les pages seules, la
-/// console et le tour d'accueil). `title` est échappé ici, quoi qu'on lui passe (REL-01) ;
-/// `head_extra` : des balises de plus dans `<head>` (un rafraîchissement) ; les scripts suivent
-/// le contenu ([`page_scripts`]).
-pub fn document(lang: Lang, title: &str, head_extra: &str, body_class: &str, inner: &str) -> String {
-    format!(
-        r##"<!doctype html>
-<html lang="{lang}">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#05070A">
-<meta name="robots" content="noindex">{head_extra}
-<link rel="icon" type="image/svg+xml" href="{favicon}">
-<link rel="preload" href="{font}" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="{css}">
-<title>{title} · KyberNow</title>{script}
-</head>
-<body class="{body_class}">
-{inner}
-</body>
-</html>
-"##,
-        lang = lang.code(),
-        title = title_text(title),
-        favicon = assets::url("kybernow-favicon.svg"),
-        font = assets::url("archivo.woff2"),
-        css = assets::url("share.css"),
-        script = page_scripts(inner),
-    )
-}
-
 /// Un rafraîchissement sans script vers `target` (le retour vers l'app, l'ouverture d'Admin).
 pub fn refresh_to(target: &str) -> String {
     format!("\n<meta http-equiv=\"refresh\" content=\"0;url={}\">", esc(target))
-}
-
-fn password_input(id: &str, autocomplete: &str) -> String {
-    let min = if autocomplete == "new-password" { r#" minlength="10""# } else { "" };
-    format!(r#"<input id="{id}" name="password" type="password" autocomplete="{autocomplete}" maxlength="256"{min} required>"#)
 }
 
 /// Une session ouverte, sur la page du compte.
@@ -505,21 +485,22 @@ pub struct AccountView {
     pub totp_on: bool,
     pub recovery_left: usize,
     pub sessions: Vec<SessionView>,
-    /// Lot 2 : les ordinateurs rattachés au compte.
-    pub computers: Vec<ComputerView>,
     /// Lot 3 : les appareils connectés (apps, téléviseurs).
     pub devices: Vec<DeviceView>,
     /// Lot 1b : les passkeys du compte, et de quoi en ajouter une (`None` : le maximum est atteint).
     pub passkeys: Vec<PasskeyView>,
     pub register: Option<Registration>,
-    /// Lot 5 : ses organisations `(identifiant public, nom)`, pour la barre de la console.
-    pub orgs: Vec<(String, String)>,
     /// L'heure de la page (« Utilisé il y a {durée} »).
     pub now: i64,
     /// Les fournisseurs d'identité du relais, liés ou non à ce compte (docs/relais-prive-et-sso.md, 6).
     pub sso: Vec<SsoView>,
     /// Cette session a été ouverte par le SSO : elle vaut double authentification.
     pub sso_session: bool,
+    /// Un mot de passe, et sa dernière modification, si le relais s'en souvient.
+    pub has_password: bool,
+    pub password_changed: Option<i64>,
+    /// Le relais envoie des e-mails : le lien pour changer de mot de passe peut partir.
+    pub mail: bool,
 }
 
 /// Un fournisseur d'identité du relais, sur la page du compte.
@@ -529,15 +510,6 @@ pub struct SsoView {
     pub index: usize,
     pub name: String,
     pub linked: bool,
-}
-
-/// Un ordinateur rattaché, sur la page du compte.
-#[derive(Debug, Clone)]
-pub struct ComputerView {
-    pub id: String,
-    pub name: String,
-    pub attached_at: i64,
-    pub online: bool,
 }
 
 /// Un appareil connecté, sur la page du compte.
@@ -628,127 +600,226 @@ pub fn date(lang: Lang, unix: i64) -> String {
     }
 }
 
-/// « Votre compte » (en attendant la console du lot 4).
-pub fn account(v: &View<'_>, a: &AccountView, shell: &console::Shell, notice: Option<Notice>) -> String {
-    let title = v.tr("Compte et sécurité", "Account and security");
-    let tr = |f: &str, e: &str| v.tr(f, e);
-    let protected = a.totp_on || !a.passkeys.is_empty() || a.sso_session;
-    let totp = if a.totp_on {
-        let left = match v.lang {
-            Lang::Fr => format!("Activée · {} code{s} de secours restant{s}", a.recovery_left, s = if a.recovery_left > 1 { "s" } else { "" }),
-            Lang::En => format!("On · {} recovery code{s} left", a.recovery_left, s = if a.recovery_left == 1 { "" } else { "s" }),
-        };
-        // Un seul mot de passe pour les deux actions : chaque bouton envoie le formulaire à sa route.
-        let inner = format!(
-            "{field}\n<div class=\"acct-actions\">\n<button class=\"btn btn-ghost btn-sm\" type=\"submit\" formaction=\"/compte/codes-de-secours{q}\">{codes}</button>\n<button class=\"btn btn-ghost btn-sm\" type=\"submit\">{off}</button>\n</div>",
-            field = field(&tr("Mot de passe, pour confirmer", "Password, to confirm"), &password_input("password", "current-password")),
-            q = v.q(),
-            codes = tr("Nouveaux codes de secours", "New recovery codes"),
-            off = tr("Couper", "Turn off"),
-        );
-        format!(
-            "<div class=\"row\">{icon}<div class=\"ka-row-main\"><b>{name}</b><small>{left}</small></div><div class=\"acts\"><details class=\"acct-rename ka-more\"><summary class=\"btn btn-ghost btn-sm\">{manage}</summary>\n{form}\n</details></div></div>\n",
-            icon = console::ic("shield"),
-            name = tr("Double authentification", "Two-factor authentication"),
-            manage = tr("Gérer", "Manage"),
-            form = v.form("/compte/double-authentification/couper", "acct-sub", &inner),
-        )
+/// Le picto d'un appareil connecté : un téléviseur, sinon ce que dit son nom.
+fn device_icon(d: &DeviceView) -> &'static str {
+    let name = d.name.to_lowercase();
+    if d.tv {
+        "tv"
+    } else if name.contains("ipad") || name.split_whitespace().any(|w| w.starts_with("tab")) {
+        "tablet"
+    } else if ["iphone", "phone", "pixel", "galaxy"].iter().any(|n| name.contains(n)) {
+        "phone"
     } else {
-        format!(
-            "<div class=\"row\">{icon}<div class=\"ka-row-main\"><b>{name}</b><small>{text}</small></div><div class=\"acts\"><a class=\"btn btn-ghost btn-sm\" href=\"/compte/double-authentification{q}\">{on}</a></div></div>\n",
-            icon = console::ic("shield"),
-            name = tr("Double authentification", "Two-factor authentication"),
-            text = tr("Un code de votre application d’authentification, en plus du mot de passe.", "A code from your authenticator app, on top of your password."),
-            q = v.q(),
-            on = tr("Activer", "Turn on"),
+        "laptop"
+    }
+}
+
+/// « il y a 25 min », « hier », « le 3 décembre » : le dernier usage.
+fn used_words(lang: Lang, at: i64, now: i64) -> String {
+    let ago = now - at;
+    if ago >= 3600 && now.div_euclid(86_400) == at.div_euclid(86_400) {
+        let hours = duration_words(lang, ago);
+        if lang == Lang::Fr { format!("il y a {hours}") } else { format!("{hours} ago") }
+    } else if ago < 86_400 && now.div_euclid(86_400) == at.div_euclid(86_400) {
+        match lang {
+            Lang::Fr => format!("il y a {}", short_ago(ago)),
+            Lang::En => format!("{} ago", short_ago(ago)),
+        }
+    } else if ago < 7 * 86_400 && now.div_euclid(86_400) - at.div_euclid(86_400) > 1 {
+        let days = duration_words(lang, ago.max(2 * 86_400));
+        if lang == Lang::Fr { format!("il y a {days}") } else { format!("{days} ago") }
+    } else {
+        console::past_day(lang, at, now)
+    }
+}
+
+/// « Compte et sécurité ».
+pub fn account(v: &View<'_>, a: &AccountView, shell: &console::Shell, notice: Option<Notice>) -> String {
+    let k = |key: &str| h(v.lang, key);
+    let q = v.q();
+    let back = format!("/compte{q}");
+    let row = |icon: &str, name: &str, detail: &str, act: &str| ui::row(&ui::pic(icon), name, detail, act);
+    let opens = |id: &str, html: &str| ui::link(&format!("#{id}"), "pt", "", html);
+    let mut panels = String::new();
+    let mut rows = String::new();
+    let shown = if a.name.trim().is_empty() { &a.email } else { &a.name };
+
+    // Vous : le nom, l'adresse.
+    rows.push_str(&ui::row(&ui::initial(shown), &esc(shown), &esc(&a.email), &opens("nom", &k("admin.common.edit"))));
+    let name = ui::field(&Field { id: "nom-compte", name: "nom", label: &k("relay.space.famN.name"), autocomplete: "name", attrs: "maxlength=\"64\"", value: &a.name, ..Field::default() });
+    panels.push_str(&console::panel(
+        v,
+        "nom",
+        &v.tr("Votre nom", "Your name"),
+        &console::panel_form(
+            v,
+            "/compte/nom",
+            &format!("{name}<p class=\"w-aide\">{}</p>", v.tr("Il se montre à ceux à qui vous ouvrez un ordinateur, et dans vos familles et équipes.", "It is shown to the people you open a computer to, and in your families and teams.")),
+            &ui::submit("pr", "", &k("admin.common.save"), ""),
+        ),
+        false,
+        &back,
+    ));
+
+    // Le fournisseur d'identité de l'entreprise (docs/relais-prive-et-sso.md, 6).
+    for p in &a.sso {
+        let name = esc(&p.name);
+        let (text, path, label) = match (p.linked, v.lang) {
+            (true, _) => (v.tr("Relié à votre compte", "Linked to your account"), "/compte/sso/delier", v.tr("Délier", "Unlink")),
+            (false, _) => (v.tr("Pas relié. Même si son adresse est une autre.", "Not linked. Even if its address is a different one."), "/compte/sso/lier", v.tr("Relier", "Link")),
+        };
+        let act = button_form(v, path, &hidden_input("p", &p.index.to_string()), &ui::submit("pt", "", &format!("{label}<span class=\"sr\">\u{202F}: {name}</span>"), ""));
+        rows.push_str(&row("teams", &name, &text, &act));
+    }
+
+    // Le mot de passe : un nouveau par e-mail, comme « Mot de passe oublié ».
+    let detail = match (a.has_password, a.password_changed) {
+        (false, _) => v.tr("Aucun : vous vous connectez autrement", "None: you sign in another way"),
+        (true, _) if !a.mail => v.tr("Ce relais n’envoie pas d’e-mails : son administrateur peut le changer", "This relay doesn’t send email: its administrator can change it"),
+        (true, Some(at)) => h_with(v.lang, "relay.space.security.changedOn", &[("date", &console::day_words(v.lang, at, a.now))]),
+        (true, None) => v.tr("Un lien pour le changer arrive par e-mail", "A link to change it comes by email"),
+    };
+    let act = if a.has_password && a.mail { ui::link(&format!("/compte/oubli{q}"), "pt", "", &k("relay.space.security.change")) } else { String::new() };
+    rows.push_str(&row("cadenas", &k("relay.space.security.password"), &detail, &act));
+
+    // Les passkeys.
+    let names = a.passkeys.iter().map(|p| esc(&p.name)).collect::<Vec<_>>().join(" · ");
+    let detail = if names.is_empty() { v.tr("Aucune. Une passkey protège votre compte.", "None. A passkey protects your account.") } else { names };
+    rows.push_str(&row("passkey", &k("relay.space.security.passkeys"), &detail, &opens("passkeys", &k("admin.common.add"))));
+    panels.push_str(&passkeys_panel(v, a, &back));
+
+    // L'application de codes.
+    let (detail, act) = if a.totp_on {
+        let left = match (v.lang, a.recovery_left) {
+            (Lang::Fr, n) => format!("Allumée · {n} code{s} de secours restant{s}", s = if n > 1 { "s" } else { "" }),
+            (Lang::En, n) => format!("On · {n} recovery code{} left", if n == 1 { "" } else { "s" }),
+        };
+        let fields = |label: String| format!("{}<p class=\"w-aide\">{label}</p>", password_field("password", &confirm_label(v), None));
+        let codes = format!(
+            "<button class=\"bt\" type=\"submit\" formaction=\"/compte/codes-de-secours{q}\"><span>{}</span></button>{}",
+            v.tr("De nouveaux codes de secours", "New recovery codes"),
+            ui::submit("", "", &k("relay.space.security.turnOff"), ""),
+        );
+        let text = v.tr(
+            "De nouveaux codes remplacent les anciens. Couper l’application efface aussi ses codes de secours.",
+            "New codes replace the old ones. Turning the app off also erases its recovery codes.",
+        );
+        panels.push_str(&console::panel(v, "codes", &k("relay.space.security.codeApp"), &console::panel_form(v, "/compte/double-authentification/couper", &fields(text), &codes), false, &back));
+        (left, opens("codes", &k("relay.space.security.turnOff")))
+    } else {
+        (
+            v.tr("Un code de votre téléphone, en plus du mot de passe", "A code from your phone, on top of the password"),
+            ui::link(&format!("/compte/double-authentification{q}"), "pt", "", &v.tr("Allumer", "Turn on")),
         )
     };
-    // Lot 1b : les passkeys (liste, « Ajouter une passkey »), au-dessus de la double authentification ;
-    // les fournisseurs d'identité du relais (SSO) d'abord.
-    let passkeys = format!("{}{}", sso_html(v, a), passkeys_html(v, a));
+    rows.push_str(&row("code", &k("relay.space.security.codeApp"), &detail, &act));
+
+    // Les appareils (apps, téléviseurs), puis les navigateurs.
+    let revoke = |path: &str, id: i64, name: &str| {
+        button_form(v, path, &hidden_input("id", &id.to_string()), &ui::submit("pt", "", &format!("{}<span class=\"sr\">\u{202F}: {}</span>", k("relay.space.security.disconnect"), esc(name)), ""))
+    };
+    let devices: String = a
+        .devices
+        .iter()
+        .map(|d| {
+            let name = if d.name.is_empty() { v.tr("Appareil", "Device") } else { d.name.clone() };
+            let ago = used_words(v.lang, d.seen_at, a.now);
+            let when = match (v.lang, d.tv) {
+                (Lang::Fr, true) => t(v.lang, &format!("Utilisée {ago} · connectée par un code"), ""),
+                (Lang::Fr, false) => t(v.lang, &format!("Utilisé {ago} · connecté par l’app"), ""),
+                (Lang::En, true) => format!("Used {ago} · connected with a code"),
+                (Lang::En, false) => format!("Used {ago} · connected from the app"),
+            };
+            row(device_icon(d), &esc(&name), &when, &revoke("/compte/appareils/deconnecter", d.id, &name))
+        })
+        .collect();
+    let devices = if devices.is_empty() {
+        String::new()
+    } else {
+        format!("<h2 id=\"appareils\">{}</h2><p class=\"w-aide\">{}</p><ul class=\"w-liste\">{devices}</ul>", k("relay.space.security.connectedDevices"), k("relay.space.security.theyShowYourComputersA"))
+    };
     let sessions: String = a
         .sessions
         .iter()
         .map(|s| {
-            let when = match v.lang {
-                Lang::Fr => format!("Ouverte le {}, vue le {}", date(v.lang, s.created_at), date(v.lang, s.seen_at)),
-                Lang::En => format!("Opened {}, last seen {}", date(v.lang, s.created_at), date(v.lang, s.seen_at)),
-            };
-            let act = if s.current {
-                format!("<span class=\"ka-pill ka-pill-on\">{}</span>", tr("Cette session", "This session"))
-            } else {
-                v.form(
-                    "/compte/sessions/fermer",
-                    "acct-inline",
-                    &format!("<input type=\"hidden\" name=\"id\" value=\"{}\">\n<button class=\"btn btn-ghost btn-sm\" type=\"submit\">{}</button>", s.id, tr("Fermer", "Close")),
-                )
-            };
-            format!("<div class=\"row\">{}<div class=\"ka-row-main\"><b>{}</b><small>{when}</small></div><div class=\"acts\">{act}</div></div>\n", console::ic("monitor"), esc(&s.device))
+            let detail = if s.current { v.tr("Cette session", "This session") } else { console::upper_first(&used_words(v.lang, s.seen_at, a.now)) };
+            // « Firefox, Windows » : « Firefox sur Windows ».
+            let device = s.device.replacen(", ", &v.tr(" sur ", " on "), 1);
+            row("navigateur", &esc(&device), &esc(&detail), &if s.current { String::new() } else { revoke("/compte/sessions/fermer", s.id, &s.device) })
         })
         .collect();
-    let devices = devices_html(v, &a.devices, a.now);
-    let sign_out = v.form(
-        "/compte/deconnexion",
-        "acct-inline",
-        &format!("<button class=\"btn btn-ghost btn-sm\" type=\"submit\">{}</button>", tr("Se déconnecter", "Sign out")),
-    );
-    // Lot 1b : « Exporter mes données » et « Supprimer le compte ».
-    let data = data_html(v);
-    let state = if protected {
-        format!("<span class=\"ka-pill ka-pill-on\">{}</span>", tr("Compte protégé", "Account protected"))
+    let warn = if a.totp_on || !a.passkeys.is_empty() || a.sso_session {
+        String::new()
     } else {
-        format!("<span class=\"ka-pill ka-pill-warn\">{}</span>", tr("À faire", "To do"))
+        console::nudge(
+            &v.tr("Votre compte ouvre vos ordinateurs : protégez-le avec une passkey ou une application de codes.", "Your account opens your computers: protect it with a passkey or a code app."),
+            &format!("/compte/proteger{q}"),
+            &k("relay.space.tour.protectYourAccount"),
+        )
     };
-    let body = format!(
-        "<header class=\"ka-head\"><div><h1><strong>{title}</strong></h1>\n<p class=\"ka-lede\">{lede}</p></div></header>\n{notice}<section class=\"ka-section\">\n<div class=\"ka-section-head\"><h2>{you}</h2></div>\n<div class=\"ka-list\">\n<div class=\"row\">{avatar}<div class=\"ka-row-main\"><b>{name}</b><small>{email}</small></div><div class=\"acts\">{sign_out}</div></div>\n</div>\n</section>\n<section class=\"ka-section\" id=\"securite\">\n<div class=\"ka-section-head\"><h2>{security}</h2>{state}</div>\n<div class=\"ka-list\">\n{passkeys}{totp}</div>\n</section>\n{devices}<section class=\"ka-section\">\n<div class=\"ka-section-head\"><h2>{sessions_h}</h2><small>{sessions_sub}</small></div>\n<div class=\"ka-list\">\n{sessions}</div>\n</section>\n{data}",
-        lede = tr("Votre adresse, la façon dont vous vous connectez et les appareils où vous l’êtes.", "Your address, how you sign in and the devices where you are signed in."),
-        notice = notice_html(v.lang, notice),
-        you = tr("Vous", "You"),
-        avatar = console::avatar(&a.name),
-        name = esc(&a.name),
-        email = esc(&a.email),
-        security = tr("Sécurité", "Security"),
-        sessions_h = tr("Sessions ouvertes", "Open sessions"),
-        sessions_sub = tr("Dans les navigateurs", "In browsers"),
+    let heading = k("relay.space.security.accountAndSecurity");
+    let page = format!(
+        "{}{}<div class=\"w-col\">{warn}<h2 id=\"securite\">{}</h2><ul class=\"w-liste\">{rows}</ul>{devices}<h2>{}</h2><ul class=\"w-liste\">{sessions}</ul><h2>{}</h2><div class=\"act\">{}{}</div></div>",
+        console::title(&heading, "", ""),
+        console::notice_top(v.lang, &notice),
+        k("relay.space.security.you"),
+        k("relay.space.security.browsers"),
+        k("relay.space.security.yourData"),
+        button_form(v, "/compte/export", "", &ui::submit("", "telecharger", &k("relay.space.security.downloadMyData"), "")),
+        ui::link(&format!("/compte/supprimer{q}"), "nu", "", &k("relay.space.security.deleteTheAccount")),
     );
-    console::frame(v, shell, console::Here::Account, &title, "/compte", &body)
+    console::frame(v, shell, console::Here::Account, &heading, "/compte", &page, &panels)
 }
 
-// --- Lot 2 : ordinateurs rattachés ; lot 3 : appareils connectés -------------------------
-
-/// « Appareils connectés » sur la page du compte (rien tant qu'aucun ne l'est).
-fn devices_html(v: &View<'_>, devices: &[DeviceView], now: i64) -> String {
-    if devices.is_empty() {
-        return String::new();
-    }
-    let rows: String = devices
+/// Les passkeys du compte : les renommer, les retirer, en ajouter une.
+fn passkeys_panel(v: &View<'_>, a: &AccountView, back: &str) -> String {
+    let k = |key: &str| h(v.lang, key);
+    let rows: String = a
+        .passkeys
         .iter()
-        .map(|d| {
-            let name = if d.name.is_empty() { v.tr("Appareil", "Device") } else { d.name.clone() };
-            let how = if d.tv { v.tr("par un code", "with a code") } else { v.tr("par l’app", "from the app") };
-            let ago = duration_words(v.lang, now - d.seen_at);
-            let when = match v.lang {
-                Lang::Fr => format!("Utilisé il y a {ago} · connecté {how} le {}", date(v.lang, d.created_at)),
-                Lang::En => format!("Used {ago} ago · connected {how} {}", date(v.lang, d.created_at)),
+        .map(|p| {
+            let added = console::past_day(v.lang, p.created_at, a.now);
+            let when = match (v.lang, p.seen_at) {
+                (Lang::Fr, Some(seen)) => format!("Ajoutée {added}, utilisée {}", console::past_day(v.lang, seen, a.now)),
+                (Lang::Fr, None) => format!("Ajoutée {added}, jamais utilisée"),
+                (Lang::En, Some(seen)) => format!("Added {added}, last used {}", console::past_day(v.lang, seen, a.now)),
+                (Lang::En, None) => format!("Added {added}, never used"),
             };
-            let close = v.form(
-                "/compte/appareils/deconnecter",
-                "acct-inline",
-                &format!(
-                    "<input type=\"hidden\" name=\"id\" value=\"{}\">\n<button class=\"btn btn-ghost btn-sm\" type=\"submit\">{}</button>",
-                    d.id,
-                    v.tr("Déconnecter", "Disconnect")
-                ),
+            let id = hidden_input("id", &p.id.to_string());
+            let field_id = format!("cle-{}", p.id);
+            let field = ui::field(&Field { id: &field_id, name: "name", label: &k("relay.space.famN.name"), attrs: "maxlength=\"60\"", value: &p.name, ..Field::default() });
+            let rename = console::panel_form(
+                v,
+                "/compte/passkeys/renommer",
+                &format!("{id}{field}"),
+                &ui::submit("pt", "", &k("admin.common.save"), ""),
             );
-            format!("<div class=\"row\">{}<div class=\"ka-row-main\"><b>{}</b><small>{when}</small></div><div class=\"acts\">{close}</div></div>\n", console::ic(if d.tv { "pad" } else { "monitor" }), esc(&name))
+            // La dernière protection qui part emporte ce qui en demande une.
+            let last = a.passkeys.len() == 1 && !a.totp_on && !a.sso_session;
+            let text = if last {
+                v.tr(
+                    "Elle n’ouvrira plus votre compte. C’est sa seule protection : sans elle, vous ne pourrez plus administrer d’ordinateur ni gérer de famille ou d’équipe.",
+                    "It won’t open your account anymore. It is its only protection: without it, you won’t be able to administer a computer or manage a family or a team.",
+                )
+            } else {
+                v.tr("Elle n’ouvrira plus votre compte. Effacez-la aussi de l’appareil qui la garde.", "It won’t open your account anymore. Delete it from the device that keeps it too.")
+            };
+            let remove = format!("<p class=\"w-aide\">{text}</p>{}", button_form(v, "/compte/passkeys/retirer", &id, &ui::submit("nu pt", "corbeille", &k("admin.common.remove"), "")));
+            format!("<li class=\"w-cle1\"><details class=\"w-det\"><summary><span><b>{}</b><small>{when}</small></span>{}</summary><div>{rename}{remove}</div></details></li>", esc(&p.name), ui::pic("bas"))
         })
         .collect();
-    format!(
-        "<section class=\"ka-section\">\n<div class=\"ka-section-head\"><h2>{}</h2><small>{}</small></div>\n<div class=\"ka-list\">\n{rows}</div>\n<p class=\"ka-muted ka-after\">{}</p>\n</section>\n",
-        v.tr("Appareils connectés", "Connected devices"),
-        v.tr("Ils vous montrent vos ordinateurs", "They show you your computers"),
-        v.tr("Un appareil qui ne sert pas pendant 90 jours est déconnecté.", "A device unused for 90 days is signed out."),
-    )
+    let list = if rows.is_empty() { String::new() } else { format!("<ul class=\"w-liste\">{rows}</ul>") };
+    let add = match &a.register {
+        Some(r) => format!(
+            "{}{}{}",
+            passkey_add(v, r, "", &ui::submit("pr", "passkey", &k("relay.space.tour.addAPasskey"), "")),
+            passkey_failed(&k("relay.forms.passkey.thePasskeyDidntGoThrough")),
+            passkey_missing(v),
+        ),
+        None => format!("<p class=\"w-aide\">{}</p>", v.tr("Vous en avez vingt, le maximum.", "You have twenty, the maximum.")),
+    };
+    let body = format!("<p class=\"w-aide\">{}</p>{list}<div class=\"w-fin\">{add}</div>", k("relay.space.tour.aPasskeyReplacesThePassword"));
+    console::panel(v, "passkeys", &k("relay.space.security.passkeys"), &body, false, back)
 }
 
 // --- Les pages d'entrée (version 0.90) --------------------------------------------------------
@@ -1021,7 +1092,7 @@ pub fn sign_up(v: &View<'_>, state: SignUp, name: &str, email: &str, errors: &Si
     if state != SignUp::Open {
         return page90(v, here, &title, &lead, false, &sign_in);
     }
-    let name_error = errors.name.then(|| Notice::NameMissing.text(v.lang));
+    let name_error = errors.name.then(|| if name.is_empty() { Notice::NameMissing } else { Notice::NameAddress }.text(v.lang));
     let email_error = errors.email.then(|| bad_email_html(v.lang, email));
     let password_error = errors.password.map(|w| weak_html(v.lang, w, errors.missing));
     let terms_error = errors.terms.then(|| k("relay.forms.inscription.tickThisBoxToCreate"));
@@ -1209,8 +1280,11 @@ pub fn forgot(v: &View<'_>, email: &str, state: Forgot) -> String {
 }
 
 /// « Votre nouveau mot de passe », depuis le lien de l'e-mail ; `missing` : les caractères qui manquent.
-pub fn new_password(v: &View<'_>, token: &str, notice: Option<Notice>, missing: usize) -> String {
+///
+/// `before` : une passkey récente partira avec l'ancien mot de passe ; dit avant de valider.
+pub fn new_password(v: &View<'_>, token: &str, notice: Option<Notice>, missing: usize, before: Option<BeforeReset>) -> String {
     let k = |key: &str| h(v.lang, key);
+    let before = before.map(|b| b.html(v)).unwrap_or_default();
     let (top, wrong) = match notice {
         Some(Notice::Weak(w)) => (String::new(), Some(weak_html(v.lang, w, missing))),
         other => split_notice(v.lang, other, |_| false),
@@ -1224,7 +1298,40 @@ pub fn new_password(v: &View<'_>, token: &str, notice: Option<Notice>, missing: 
         &ui::submit("pr gr", "", &k("relay.forms.nouveau.changeThePassword"), ""),
     );
     // Le lien de l'autre langue ne porte pas le jeton : il mènerait à une page sans lui.
-    page90(v, "/compte/oubli", &k("relay.forms.nouveau.yourNewPassword"), &k("relay.forms.nouveau.theOtherSessionsOfYour"), true, &format!("{top}{form}"))
+    page90(v, "/compte/oubli", &k("relay.forms.nouveau.yourNewPassword"), &k("relay.forms.nouveau.theOtherSessionsOfYour"), true, &format!("{before}{top}{form}"))
+}
+
+/// Un nouveau mot de passe retirera une passkey de ces 7 derniers jours : ce qui attendra ensuite.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BeforeReset {
+    /// Rien : une application de codes protège aussi le compte.
+    Nothing,
+    /// Une passkey plus ancienne devra servir une fois avant de gérer ses équipes.
+    OlderPasskey,
+    /// C'était la seule : le gestionnaire du relais devra rendre la gestion.
+    Manager,
+}
+
+impl BeforeReset {
+    fn html(self, v: &View<'_>) -> String {
+        let first = v.tr(
+            "Vous avez ajouté une passkey ces 7 derniers jours : connectez-vous plutôt avec elle. Un nouveau mot de passe la retirera, ce qu’il faut faire si ce n’était pas vous.",
+            "You added a passkey in the last 7 days: sign in with it instead. A new password will remove it, which is what you want if it wasn’t you.",
+        );
+        let then = match self {
+            BeforeReset::Nothing => String::new(),
+            BeforeReset::OlderPasskey => v.tr(
+                " Pour gérer vos équipes et vos familles, il faudra ensuite vous connecter une fois avec votre passkey plus ancienne.",
+                " To manage your teams and families, you will then have to sign in once with your older passkey.",
+            ),
+            BeforeReset::Manager => v.tr(
+                " Pour gérer vos équipes et vos familles, il faudra ensuite écrire au gestionnaire de ce relais, qui vérifiera que c’est bien vous.",
+                " To manage your teams and families, you will then have to write to the manager of this relay, who will check it’s really you.",
+            ),
+        };
+        let link = ui::link(&format!("/compte/connexion{}", v.q()), "gr", "", &v.tr("Se connecter avec ma passkey", "Sign in with my passkey"));
+        format!("{}{link}", crate::pages::notice_line(&format!("{first}{then}"), false))
+    }
 }
 
 /// Une page de message : un titre, un texte, un bouton. Le bloc est éteint : quelque chose n'a pas abouti.
@@ -1567,165 +1674,6 @@ fn data_attr(name: &str, value: &str) -> String {
     format!(" data-{name}=\"{}\"", esc(value))
 }
 
-/// Le message montré par `passkey.js` quand le navigateur refuse ou que l'on annule.
-fn passkey_error(v: &View<'_>) -> String {
-    format!(
-        "<p class=\"notice passkey-error\" role=\"alert\" hidden>{}</p>",
-        v.tr("La passkey n’a pas abouti : réessayez, ou utilisez votre mot de passe.", "The passkey didn’t go through: try again, or use your password.")
-    )
-}
-
-/// Dit, sans script ou sans WebAuthn, que le navigateur ne sait pas faire de passkey ; `passkey.js` le cache.
-fn passkey_unsupported(v: &View<'_>) -> String {
-    format!(
-        "<p class=\"hint\" data-passkey-none>{}</p>",
-        v.tr(
-            "Ce navigateur ne permet pas d’ajouter une passkey ici (scripts coupés ou WebAuthn absent).",
-            "This browser can’t add a passkey here (scripts off or no WebAuthn).",
-        )
-    )
-}
-
-/// Le formulaire « Ajouter une passkey » (`navigator.credentials.create()`), caché sans script.
-fn passkey_create_form(v: &View<'_>, r: &Registration, class: &str) -> String {
-    passkey_create_form_with(v, r, class, "")
-}
-
-/// Le même, avec des champs de plus (`suite` : où revenir après l'ajout).
-fn passkey_create_form_with(v: &View<'_>, r: &Registration, class: &str, extra: &str) -> String {
-    format!(
-        "<form method=\"post\" action=\"/compte/passkeys/ajouter{q}\" class=\"acct-inline\" data-passkey=\"create\"{attrs} hidden>\n{csrf}\n{extra}<button class=\"{class}\" type=\"submit\">{label}</button>\n{error}\n</form>",
-        q = v.q(),
-        attrs = [
-            data_attr("challenge", &r.challenge),
-            data_attr("user-id", &r.user_id),
-            data_attr("user-name", &r.user_name),
-            data_attr("user-display", &r.display_name),
-            data_attr("rp-name", "KyberNow"),
-            data_attr("exclude", &r.exclude.join(",")),
-        ]
-        .concat(),
-        csrf = v.csrf_field(),
-        extra = if r.password { format!("{extra}{}\n", field(&v.tr("Mot de passe, pour confirmer", "Password, to confirm"), &password_input("password-passkey", "current-password"))) } else { extra.to_string() },
-        label = v.tr("Ajouter une passkey", "Add a passkey"),
-        error = passkey_error(v),
-    )
-}
-
-/// La partie « Passkeys » de la page du compte.
-/// « Lier à {fournisseur} » / « Délier », dans « Sécurité » (docs/relais-prive-et-sso.md, 6).
-fn sso_html(v: &View<'_>, a: &AccountView) -> String {
-    a.sso
-        .iter()
-        .map(|p| {
-            let name = esc(&p.name);
-            let (text, action, label) = if p.linked {
-                (
-                    match v.lang {
-                        Lang::Fr => t(v.lang, &format!("Lié : vous pouvez vous connecter avec {name}."), ""),
-                        Lang::En => format!("Linked: you can sign in with {name}."),
-                    },
-                    "/compte/sso/delier",
-                    v.tr("Délier", "Unlink"),
-                )
-            } else {
-                (
-                    match v.lang {
-                        Lang::Fr => t(v.lang, &format!("Pas lié. Liez votre identité {name} pour vous connecter avec, même si son adresse est une autre."), ""),
-                        Lang::En => format!("Not linked. Link your {name} identity to sign in with it, even if its address is a different one."),
-                    },
-                    "/compte/sso/lier",
-                    match v.lang {
-                        Lang::Fr => t(v.lang, &format!("Lier à {name}"), ""),
-                        Lang::En => format!("Link to {name}"),
-                    },
-                )
-            };
-            let class = if p.linked { "btn btn-ghost btn-sm" } else { "btn kn-primary btn-sm" };
-            let form = v.form(action, "acct-inline", &format!("<input type=\"hidden\" name=\"p\" value=\"{}\">\n<button class=\"{class}\" type=\"submit\">{label}</button>", p.index));
-            format!(
-                "<div class=\"row\">{icon}<div class=\"ka-row-main\"><b>{name}</b><small>{text}</small></div><div class=\"acts\">{form}</div></div>\n",
-                icon = console::ic("key"),
-            )
-        })
-        .collect()
-}
-
-fn passkeys_html(v: &View<'_>, a: &AccountView) -> String {
-    let tr = |f: &str, e: &str| v.tr(f, e);
-    let add = match &a.register {
-        Some(r) => passkey_create_form(v, r, "btn kn-primary btn-sm"),
-        None => format!("<span class=\"ka-pill ka-pill-off\">{}</span>", tr("20 au plus", "20 at most")),
-    };
-    let summary = if a.passkeys.is_empty() {
-        tr("Aucune. Une passkey remplace le mot de passe et vaut double authentification.", "None. A passkey replaces the password and counts as two-factor authentication.")
-    } else {
-        tr("Elles remplacent le mot de passe et valent double authentification.", "They replace the password and count as two-factor authentication.")
-    };
-    let list: String = a
-        .passkeys
-        .iter()
-        .map(|p| {
-            let added = date(v.lang, p.created_at);
-            let when = match (v.lang, p.seen_at) {
-                (Lang::Fr, Some(seen)) => format!("Ajoutée le {added}, utilisée le {}", date(v.lang, seen)),
-                (Lang::Fr, None) => format!("Ajoutée le {added}, jamais utilisée"),
-                (Lang::En, Some(seen)) => format!("Added {added}, last used {}", date(v.lang, seen)),
-                (Lang::En, None) => format!("Added {added}, never used"),
-            };
-            let id = format!("<input type=\"hidden\" name=\"id\" value=\"{}\">", p.id);
-            let rename = format!(
-                "<details class=\"acct-rename\"><summary class=\"btn btn-ghost btn-sm\">{label}</summary>\n{form}\n</details>",
-                label = tr("Renommer", "Rename"),
-                form = v.form(
-                    "/compte/passkeys/renommer",
-                    "acct-inline",
-                    &format!(
-                        "{id}\n<input name=\"name\" maxlength=\"60\" value=\"{name}\" aria-label=\"{aria}\" required>\n<button class=\"btn btn-ghost btn-sm\" type=\"submit\">{ok}</button>",
-                        name = esc(&p.name),
-                        aria = tr("Nom de la passkey", "Passkey name"),
-                        ok = tr("Enregistrer", "Save"),
-                    ),
-                ),
-            );
-            let remove = v.form(
-                "/compte/passkeys/retirer",
-                "acct-inline",
-                &format!("{id}\n<button class=\"btn btn-ghost btn-sm\" type=\"submit\">{}</button>", tr("Retirer", "Remove")),
-            );
-            format!("<div class=\"row ka-row-sub\"><span class=\"ka-lead-space\"></span><div class=\"ka-row-main\"><b>{}</b><small>{when}</small></div><div class=\"acts\">{rename}{remove}</div></div>\n", esc(&p.name))
-        })
-        .collect();
-    format!(
-        "<div class=\"row\">{icon}<div class=\"ka-row-main\"><b>{name}</b><small>{summary}</small>{none}</div><div class=\"acts\">{add}</div></div>\n{list}",
-        icon = console::ic("key"),
-        name = tr("Passkeys", "Passkeys"),
-        none = if a.register.is_some() { passkey_unsupported(v) } else { String::new() },
-    )
-}
-
-/// La partie « Vos données » de la page du compte : l'export, la suppression.
-fn data_html(v: &View<'_>) -> String {
-    let tr = |f: &str, e: &str| v.tr(f, e);
-    format!(
-        "<section class=\"ka-section\">\n<div class=\"ka-section-head\"><h2>{h}</h2></div>\n<div class=\"ka-list\">\n<div class=\"row\">{i_log}<div class=\"ka-row-main\"><b>{export}</b><small>{export_text}</small></div><div class=\"acts\">{export_form}</div></div>\n<div class=\"row\">{i_close}<div class=\"ka-row-main\"><b>{delete}</b><small>{delete_text}</small></div><div class=\"acts\"><a class=\"btn btn-danger btn-sm\" href=\"/compte/supprimer{q}\">{delete_btn}</a></div></div>\n</div>\n</section>\n",
-        i_log = console::ic("log"),
-        i_close = console::ic("close"),
-        h = tr("Vos données", "Your data"),
-        export = tr("Exporter mes données", "Export my data"),
-        export_text = tr("Un fichier JSON : le compte, la sécurité, les sessions, le journal.", "A JSON file: the account, security, sessions, log."),
-        export_form = v.form(
-            "/compte/export",
-            "acct-inline",
-            &format!("<button class=\"btn btn-ghost btn-sm\" type=\"submit\">{}</button>", tr("Exporter", "Export")),
-        ),
-        delete = tr("Supprimer le compte", "Delete the account"),
-        delete_text = tr("Le compte et ses données sont effacés.", "The account and its data are erased."),
-        q = v.q(),
-        delete_btn = tr("Supprimer…", "Delete…"),
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1761,6 +1709,7 @@ mod tests {
     fn all(lang: Lang, appareil: Option<&str>) -> Vec<(&'static str, String)> {
         let v = View { lang, csrf: "jeton-csrf", appareil, challenge: "defi" };
         let account_view = AccountView {
+            mail: true,
             email: "ana@exemple.org".into(),
             name: "Ana <b>".into(),
             totp_on: true,
@@ -1769,7 +1718,6 @@ mod tests {
                 SessionView { id: 1, device: "Firefox, Windows".into(), created_at: 1_700_000_000, seen_at: 1_700_000_000, current: true },
                 SessionView { id: 2, device: "Safari, iPhone".into(), created_at: 1_700_000_000, seen_at: 1_700_100_000, current: false },
             ],
-            computers: vec![ComputerView { id: "st1".into(), name: "PC du <salon>".into(), attached_at: 1_700_000_000, online: true }],
             devices: vec![
                 DeviceView { id: 3, name: "Apple TV".into(), tv: true, created_at: 1_700_000_000, seen_at: 1_700_000_000 },
                 DeviceView { id: 4, name: "iPad de Léa".into(), tv: false, created_at: 1_700_000_000, seen_at: 1_700_600_000 },
@@ -1779,7 +1727,8 @@ mod tests {
                 PasskeyView { id: 8, name: "Clé USB".into(), created_at: 1_700_000_000, seen_at: Some(1_700_100_000) },
             ],
             register: Some(registration()),
-            orgs: vec![("org_abc".into(), "Les Lignes <Claires>".into())],
+            has_password: true,
+            password_changed: Some(1_700_000_000),
             now: 1_700_604_000,
             sso: vec![SsoView { index: 0, name: "Hôtel <Les Lignes>".into(), linked: true }, SsoView { index: 1, name: "Authentik".into(), linked: false }],
             sso_session: false,
@@ -1813,7 +1762,9 @@ mod tests {
             ("oubli", forgot(&v, "ana@", Forgot::Form(None))),
             ("oubli/envoye", forgot(&v, "ana@", Forgot::Sent)),
             ("oubli/indisponible", forgot(&v, "ana@", Forgot::Unavailable)),
-            ("nouveau", new_password(&v, "jeton", Some(Notice::Weak(Weak::TooShort)), 1)),
+            ("nouveau", new_password(&v, "jeton", Some(Notice::Weak(Weak::TooShort)), 1, None)),
+            ("nouveau/passkey", new_password(&v, "jeton", None, 0, Some(BeforeReset::Manager))),
+            ("nouveau/passkey-ancienne", new_password(&v, "jeton", None, 0, Some(BeforeReset::OlderPasskey))),
             ("compte", account(&v, &account_view, &console::tests::shell(), Some(Notice::TotpOn))),
             ("compte/sans-2fa", account(&v, &AccountView { totp_on: false, passkeys: vec![], register: None, ..account_view.clone() }, &console::tests::shell(), None)),
             ("2fa", totp_setup(&v, "<svg></svg>", "GEZD GNBV", "otpauth://totp/x", true, "", Some(Notice::WrongCode))),
@@ -1837,7 +1788,12 @@ mod tests {
             Notice::CodeGone,
             Notice::BadEmail,
             Notice::NameMissing,
+            Notice::NameAddress,
             Notice::PasswordChanged,
+            Notice::PasswordChangedCodes,
+            Notice::PasswordChangedPasskey,
+            Notice::PasswordChangedPerson,
+            Notice::NeedPasskey,
             Notice::Verified,
             Notice::BadPassword,
             Notice::UnverifiedNoMail,
@@ -1879,6 +1835,7 @@ mod tests {
             Notice::TooManyLinks,
             Notice::LinkAccepted,
             Notice::AccessUpdated("Léa <b>".into()),
+            Notice::AccessRemains("Léa <b>".into(), vec![console::Still { id: "st1".into(), computer: "PC <b>".into(), how: "par <b>".into(), href: "/compte/organisation?id=<b>".into() }]),
             Notice::AlreadyMember("Paul".into()),
             Notice::InviteResent("lea@exemple.fr".into()),
             Notice::ResentTooSoon,
@@ -1945,14 +1902,17 @@ mod tests {
     }
 
     #[test]
-    fn rien_qui_charge_du_dehors_et_deux_scripts_au_plus() {
+    fn rien_qui_charge_du_dehors_et_que_les_scripts_du_relais() {
         let script = format!("<script src=\"{}\" defer></script>", assets::url("passkey.js"));
         for lang in [Lang::Fr, Lang::En] {
             for (name, page) in all(lang, None) {
                 // Le seul script : celui des passkeys, servi par le relais, là où il y a une passkey.
                 // Et celui du fuseau (REL-29), là où une date de fin l'attend.
                 let tz = format!("<script src=\"{}\" defer></script>", assets::url("tz.js"));
-                let page_without = page.replace(&script, "").replace(&tz, "");
+                // « Copier », à côté d'un secret montré une seule fois, et les panneaux au clavier.
+                let copy = format!("<script src=\"{}\" defer></script>", assets::url("compte.js"));
+                assert_eq!(page.contains(&copy), page.contains(" data-copy=\"") || page.contains("class=\"w-pan"), "{name} : script de l’espace");
+                let page_without = page.replace(&script, "").replace(&tz, "").replace(&copy, "");
                 assert_eq!(page.contains(&script), page.contains("data-passkey=\"") || page.contains(" data-passkey-link"), "{name} : script des passkeys");
                 assert_eq!(page.contains(&tz), page.contains(" data-tz"), "{name} : script du fuseau");
                 for bad in ["<script", "<iframe", "style=", "onclick=", "onload=", "analytics", "javascript:"] {
@@ -1964,8 +1924,8 @@ mod tests {
                 // Seule exception : « Ouvrir sur le réseau », vers l'adresse d'Admin sur le réseau de l'ordinateur.
                 // Et le lien d'accès tout juste créé, montré une seule fois pour être copié.
                 assert!(!page.contains("https://") || name == "admin-reseau" || name == "personnes/lien-cree", "{name} : adresse absolue");
-                // Chaque formulaire est en POST, avec son jeton CSRF et la langue (sauf `/tv`, en GET, qui ne change rien).
-                for form in page.split("<form ").skip(1).filter(|f| !f.starts_with("method=\"get\" action=\"/compte/appareil\"")) {
+                // Chaque formulaire est en POST, avec son jeton CSRF et la langue (sauf `/tv` et la recherche, en GET, qui ne changent rien).
+                for form in page.split("<form ").skip(1).filter(|f| !f.starts_with("method=\"get\" action=\"/compte/appareil\"") && !f.contains("role=\"search\"")) {
                     assert!(form[..form.find('>').unwrap()].contains("method=\"post\""), "{name} : formulaire en GET");
                     assert!(form.contains(&format!("?lang={}", lang.code())), "{name} : langue du formulaire");
                     assert!(form.contains(r#"name="csrf" value="jeton-csrf""#), "{name} : jeton CSRF");
@@ -1981,7 +1941,7 @@ mod tests {
         assert!(page.contains("Ana &lt;b&gt;") && !page.contains("Ana <b>"));
         assert!(page.contains("1 code de secours restant<"));
         assert!(page.contains("Cette session") && page.contains(r#"name="id" value="2""#));
-        assert!(!page.contains(r#"name="id" value="1""#), "pas de « Fermer » pour la session en cours");
+        assert!(!page.contains(r#"name="id" value="1""#), "pas de « Déconnecter » pour la session en cours");
         assert_eq!(esc(r#"<a href="x">'&"#), "&lt;a href=&quot;x&quot;&gt;&#39;&amp;");
     }
 
@@ -2019,8 +1979,8 @@ mod tests {
         assert!(account_page.contains(r#"data-passkey="create" data-challenge="defi-ajout" data-user-id="dXNlcg" data-user-name="ana@exemple.org" data-user-display="Ana &quot;&lt;b&gt;" data-rp-name="KyberNow" data-exclude="Y3JlZA" hidden"#));
         assert!(account_page.contains("Chrome, Mac &lt;i&gt;") && account_page.contains("jamais utilisée"));
         assert!(account_page.contains(r#"name="id" value="7""#) && account_page.contains("/compte/passkeys/retirer?lang=fr"));
-        assert!(account_page.contains("Exporter mes données") && account_page.contains("/compte/supprimer?lang=fr"));
-        assert!(!get("compte/sans-2fa").contains("data-passkey"), "maximum atteint : pas d’ajout");
+        assert!(account_page.contains("Télécharger mes données") && account_page.contains("/compte/supprimer?lang=fr"));
+        assert!(!get("compte/sans-2fa").contains("data-passkey="), "maximum atteint : pas d’ajout");
         // Protéger : la passkey conseillée, avant la double authentification ; « Ajoutée » s'il y en a une.
         let protect_page = get("proteger");
         assert!(protect_page.find("Ajouter une passkey").unwrap() < protect_page.find("Utiliser une application").unwrap());
@@ -2054,10 +2014,10 @@ mod tests {
         let computer = get("personnes");
         assert!(computer.contains("action=\"/compte/ordinateurs/detacher?lang=fr\"") && computer.contains(r#"name="id" value="st1""#));
         let page = get("compte");
-        assert!(page.contains("Appareils connectés") && page.contains("connecté par un code le"));
+        assert!(page.contains("Appareils connectés") && page.contains("connectée par un code"));
         // « Utilisé il y a {durée} » et l'aide des 90 jours (docs/comptes.md, « Sessions »).
-        assert!(page.contains("Utilisé il y a 1 heure") && page.contains("Utilisé il y a 6 jours"), "{page}");
-        assert!(page.contains("Un appareil qui ne sert pas pendant 90 jours est déconnecté."));
+        assert!(page.contains("Utilisé il y a 1 heure") && page.contains("Utilisée il y a 6 jours"), "{page}");
+        assert!(page.contains("Ils montrent vos ordinateurs."));
         assert_eq!(duration_words(Lang::Fr, 30), "moins d’une minute");
         assert_eq!(duration_words(Lang::En, 2 * 86_400 + 5), "2 days");
         assert_eq!(duration_words(Lang::Fr, 3 * 60), "3 minutes");

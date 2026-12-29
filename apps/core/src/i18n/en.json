@@ -7,6 +7,10 @@
     "invalid": "unreadable response from Admin: {error}",
     "no_request_id": "request ID missing"
   },
+  "computer_lists": {
+    "label": "List of computers",
+    "mine": "At home"
+  },
   "station_offer": {
     "update": "KyberNow Station {version} is available for this computer. About a minute.",
     "update_away": "KyberNow Station {version} is available for this computer. It will be unreachable for a few minutes while it installs.",
@@ -155,6 +159,17 @@
     "fallback_notice": "Picture in {format}: this device couldn't start {wanted}.",
     "failed_try_format": "this device can't show the picture in {formats}. Try {format} in the computer's settings (Picture, Video format)",
     "failed_try_resolution": "this device can't show the picture in {formats}. Try a lower resolution in the computer's settings (Picture, Resolution)"
+  },
+  "follow": {
+    "offer": "On this computer, changing the size takes a few seconds.",
+    "adapt": "Match the display",
+    "question": "Match the display to this window?",
+    "keep": "Keep",
+    "match": "Match",
+    "game": "The game changes resolution: it may flicker for a moment.",
+    "recording": "The current recording may stop.",
+    "guests": "Your guests will lose the picture for a few seconds.",
+    "failed": "The computer couldn’t use this size. The picture stays at {width} × {height}."
   },
   "pyrowave": {
     "lowered": "Resolution lowered to {width} × {height} to fit in {mbps} Mbit/s.",
@@ -475,6 +490,26 @@
       "remote_mouse": "When Remote as mouse is on",
       "retest": "When the Auto test banner offers it"
     }
+  },
+  "idle": {
+    "title": "Are you still there?",
+    "away": "{computer}: are you still there?",
+    "host": "Nothing has moved for {time}. With no answer, the session closes; your windows stay open.",
+    "guest": "Nothing has moved for {time}. With no answer, you leave the share.",
+    "watcher": "Nothing has moved for {time}. With no answer, you stop watching.",
+    "borrower": "Nothing has moved for {time}. With no answer, the computer goes back to {host}.",
+    "recording": "Nothing has moved for {time}. The session stays open while the computer is recording, and closes afterwards.",
+    "stay": "Stay",
+    "left": "{time} left",
+    "minute": "{n} minute",
+    "minutes": "{n} minutes",
+    "ended_host": "Session closed after {time} without activity.",
+    "ended_guest": "You left the share after {time} without activity.",
+    "ended_borrower": "The computer went back to {host} after {time} without activity.",
+    "ended_host_soon": "Session closed for lack of activity.",
+    "ended_guest_soon": "You left the share for lack of activity.",
+    "ended_borrower_soon": "The computer went back to {host} for lack of activity.",
+    "come_back": "Come back"
   },
   "computer": {
     "video_changed": "This video changed during the download: try again.",

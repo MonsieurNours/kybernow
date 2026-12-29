@@ -28,6 +28,15 @@ enum Ecran {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var catalogs: [String: [String: String]] = [:]
 
+    /// Un texte qui peut manquer (les mots de recherche, une liste de valeurs).
+    static func known(_ domain: String, _ key: String) -> String? {
+        let name = "\(domain).\(LanguageChoice.effective == "fr" ? "fr" : "en")"
+        return lock.withLock {
+            if catalogs[name] == nil { catalogs[name] = load(name) }
+            return catalogs[name]?[key]
+        }
+    }
+
     private static func text(_ domain: String, _ key: String, _ values: [String: String]) -> String {
         let lang = LanguageChoice.effective == "fr" ? "fr" : "en"
         let name = "\(domain).\(lang)"

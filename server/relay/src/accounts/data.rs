@@ -11,7 +11,7 @@
 //!
 //! Ce module est un enfant de [`super`] (`web.rs`) : il se sert de son contexte.
 
-use super::super::orgs::Role;
+use super::super::orgs::{Org, Role};
 use super::super::pages::{self, Notice, OrgFate};
 use super::{Cx, Download, Reply, SESSION_COOKIE, TRUST_COOKIE, account_page, clear_cookie, to_sign_in};
 
@@ -23,29 +23,33 @@ fn credentials(cx: &Cx<'_>, account: i64) -> Vec<String> {
     cx.acc.db().passkeys(account).unwrap_or_default().iter().map(|p| super::super::b64(&p.credential)).collect()
 }
 
-/// Ce que la suppression entraîne : ses ordinateurs détachés, ceux qui les ouvraient, ses familles et équipes.
-fn leaving(cx: &Cx<'_>, account: &super::super::store::Account) -> pages::Leaving {
-    let mine = cx.acc.db().stations_of(account.id).unwrap_or_default();
-    let people = super::console::people_rows(cx, &mine).into_iter().map(|g| g.name).collect();
-    let db = cx.acc.db();
-    let orgs = db
-        .orgs_of(account.id)
+/// Ce que deviennent les familles et équipes dont ce compte est propriétaire, s'il est effacé
+/// (la règle de [`super::super::orgs`], dite avant de l'appliquer).
+pub(crate) fn org_fates(db: &super::super::store::Store, account: i64) -> Vec<(Org, OrgFate)> {
+    db.orgs_of(account)
         .unwrap_or_default()
         .into_iter()
         .filter(|(_, role)| *role == Role::Owner)
         .map(|(org, _)| {
             let members = db.members(org.id).unwrap_or_default();
             let shown = |id: i64| members.iter().find(|m| m.account == id).map(|m| super::super::store::shown_name(&m.name, &m.email)).unwrap_or_default();
-            let fate = match members.iter().find(|m| m.role == Role::Owner && m.account != account.id) {
+            let fate = match members.iter().find(|m| m.role == Role::Owner && m.account != account) {
                 Some(other) => OrgFate::Kept(shown(other.account)),
-                None => match db.org_heir(org.id, account.id).unwrap_or_default() {
+                None => match db.org_heir(org.id, account).unwrap_or_default() {
                     Some(heir) => OrgFate::Passed(shown(heir)),
                     None => OrgFate::Erased(db.stations_of_org(org.id).unwrap_or_default().into_iter().map(|s| s.name).collect()),
                 },
             };
-            (org.name, fate)
+            (org, fate)
         })
-        .collect();
+        .collect()
+}
+
+/// Ce que la suppression entraîne : ses ordinateurs détachés, ceux qui les ouvraient, ses familles et équipes.
+fn leaving(cx: &Cx<'_>, account: &super::super::store::Account) -> pages::Leaving {
+    let mine = cx.acc.db().stations_of(account.id).unwrap_or_default();
+    let people = super::console::people_rows(cx, &mine).into_iter().map(|g| g.name).collect();
+    let orgs = org_fates(&cx.acc.db(), account.id).into_iter().map(|(org, fate)| (org.name, fate)).collect();
     pages::Leaving { computers: mine.into_iter().map(|s| s.name).collect(), people, orgs }
 }
 

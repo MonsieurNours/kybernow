@@ -40,7 +40,8 @@ Tout est dans `brand/v3` ; `python3 brand/v3/tools/plongee.py` refait les textur
 | Mac, iPhone, iPad, Apple TV 4K | 960 | WebP (ImageIO) | 26 Mo |
 | Windows, Admin, client web, site | 960 | WebP | 26 Mo |
 | Android, téléphone et tablette | 960 | WebP | 26 Mo |
-| Android TV, téléviseurs LG | 480 | WebP ; PNG sur LG (l'app ne lit que le PNG) | 6,5 Mo |
+| Android TV | 960 ; 480 quand l'appareil a peu de mémoire (`liveBlock`) | WebP | 26 Mo, ou 6,5 |
+| Téléviseurs LG | 480 | PNG (l'app ne lit que lui) | 6,5 Mo |
 | Linux, Steam Deck | 960 | PNG | 26 Mo |
 | Raspberry Pi | 480 | PNG | 6,5 Mo |
 
@@ -287,7 +288,7 @@ const vue = new BlockView(element, { place: { x: 232, y: 250, side: 318 }, dark:
 vue.picture(image); vue.block.setStage(zone); vue.block.open();
 ```
 
-`url` reçoit « textures/g-cle », « images/g-nuit », « stele/d-rubis-nuit » : à relier aux fichiers par l'outil de construction. `element` doit être positionné ; le canvas en est le premier enfant, la vidéo va donc **avant** `element`. Sans WebGL 2, le repli fixe se met en place seul. `vue.onphase` suit les phases. Windows : la session est une autre fenêtre ; la montrer à la phase « dedans », avec sa première image, au même endroit.
+`url` reçoit « textures/g-cle », « images/g-nuit », « stele/d-rubis-nuit » : à relier aux fichiers par l'outil de construction. `element` doit être positionné ; le canvas en est le premier enfant, la vidéo va donc **avant** `element`. Sans WebGL 2, le repli fixe se met en place seul. `vue.onphase` suit les phases. `pictures: true` dès la création : le bloc en images, dont les textures du bloc vivant ne se lisent jamais. Client web : pendant l'ouverture, la page est percée de la bande que découvrent les moitiés (`server/web/src/link/hole.ts`), et la vidéo s'y voit déjà. Windows : la session est une autre fenêtre ; la montrer à la phase « dedans », avec sa première image, au même endroit.
 
 ### Linux, Raspberry Pi, LG
 
@@ -344,5 +345,15 @@ Hors des apps livrées, sans Kyber ni `Vendor` ; `--mesure` écrit la cadence et
 | Ensuite | 6,8 à 7,0 | 6,6 à 7,5 | 20 | 21 |
 
 En session, le bloc n'ajoute rien. Une réserve : le tout premier dessin d'un bloc neuf fait manquer une échéance au système, et la vidéo prend alors 40 ms au lieu de 8 pendant une à deux secondes. **Ne jamais créer un bloc juste avant ou pendant une session** : le créer avec l'app. Pas mesuré : la vraie session de bout en bout, l'iPhone et l'Apple TV.
+
+**Un bloc créé au clic, à côté de celui de l'accueil** (l'app Mac). Les programmes et les images sont alors déjà chargés. Même outil, `--avant=<secondes>` avant l'image, en fenêtre, sur un Mac très chargé (charge 47) : seule la comparaison avec le témoin vaut. Moyenne de la première seconde après le départ :
+
+| Créé | Bloc | Témoin |
+|---|---|---|
+| 3 s avant l'image | 21 ms | 26 ms |
+| 1 s avant | 26 ms | 26 ms |
+| 0,4 s avant | 27 ms | 23 ms |
+
+Une seconde suffit, et une connexion en prend davantage : l'app Mac ne garde donc pas de second bloc prêt. À refaire en plein écran sur un Mac au repos.
 
 Pas mesurable ici : Apple TV, iPhone, Raspberry Pi, téléviseurs LG, cartes graphiques de PC. Le passage automatique aux images les protège, mais son seuil reste à confirmer sur les plus lents.

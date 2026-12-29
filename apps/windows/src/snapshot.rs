@@ -49,7 +49,7 @@ pub fn jpeg(bgra: &[u8], w: u32, h: u32) -> windows::core::Result<Vec<u8>> {
 }
 
 fn dir() -> PathBuf {
-    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("KyberNow").join("images")
+    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join(crate::space::FOLDER).join("images")
 }
 
 pub fn path(id: &str) -> PathBuf {

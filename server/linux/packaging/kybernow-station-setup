@@ -94,6 +94,9 @@ if [ -z "$password" ]; then
     password=$(openssl rand -base64 12 | tr -d '/+=' | cut -c1-12)
     (umask 077 && printf '%s\n' "$password" > "$DATA/mot-de-passe")
     echo "Mot de passe tiré au hasard : $DATA/mot-de-passe"
+    # L'app « KyberNow Station » s'ouvre sur le choix de l'accès, jusqu'à ce
+    # qu'il soit fait (server/installer/src/linux.rs).
+    : > "$BASE/premier-lancement"
 fi
 record
 KYBERNOW_PASSWORD="$password" "$ADMIN" init --data-dir "$DATA" --kyber-dir "$KYBER" \

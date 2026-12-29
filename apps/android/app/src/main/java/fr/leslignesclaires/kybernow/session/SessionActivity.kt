@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.session
 
+import fr.leslignesclaires.kybernow.session.bar.Panel
 import android.Manifest
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -31,6 +32,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import fr.leslignesclaires.kybernow.KyberNowApp
+import fr.leslignesclaires.kybernow.block.CrystalSteps
+import fr.leslignesclaires.kybernow.session.bar.HandleView
+import fr.leslignesclaires.kybernow.ui.home.tint
+import fr.leslignesclaires.kybernow.ui.cristal.Texts
 import fr.leslignesclaires.kybernow.R
 import fr.leslignesclaires.kybernow.core.BorrowAsk
 import fr.leslignesclaires.kybernow.core.BorrowReply
@@ -64,6 +69,7 @@ import fr.leslignesclaires.kybernow.model.Hdr
 import fr.leslignesclaires.kybernow.model.HdrScreen
 import fr.leslignesclaires.kybernow.model.HdrState
 import fr.leslignesclaires.kybernow.model.Host
+import fr.leslignesclaires.kybernow.model.Journal
 import fr.leslignesclaires.kybernow.model.KeyboardKeys
 import fr.leslignesclaires.kybernow.model.LastSession
 import fr.leslignesclaires.kybernow.model.PenChoice
@@ -96,6 +102,10 @@ import kotlin.math.roundToInt
  */
 class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActions {
     companion object {
+        /** Les quatre boutons du menu de session, tenus ensemble. */
+        internal val MENU_COMBO = setOf(KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT)
+        /** Volume, alimentation : au système, toujours. */
+        val SYSTEM_KEYS = setOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE, KeyEvent.KEYCODE_POWER)
         const val EXTRA_HOST = "host"
         /** Session d'invité (KyberNow Share) : la Station et ses jetons sont remis en mémoire par `KyberNowApp.handOverGuest`. */
         const val EXTRA_GUEST = "guest"
@@ -138,6 +148,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     private lateinit var remote: RemoteRouter
     private lateinit var touch: TouchInput
     private lateinit var stylus: StylusInput
+    private lateinit var stage: SessionStage
+    private lateinit var grip: HandleView
     private lateinit var haptics: Haptics
     private val main = Handler(Looper.getMainLooper())
 
@@ -250,11 +262,10 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             host = intent.getStringExtra(EXTRA_HOST)?.let { app.hosts.get(it) } ?: run { finish(); return }
         }
         tv = app.form == FormFactor.TV
-        if (app.form == FormFactor.PHONE) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
-            hide(WindowInsetsCompat.Type.systemBars())
+            // Les barres du système restent jusqu'à l'image (SessionStage) : l'accueil et la session ont le même contour.
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
 
@@ -293,10 +304,11 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // le système de l'ordinateur : celles d'un PC.
         val mac = hostSession && Native.stationIsMac(host.os ?: "")
         padsNotice = PadsNotice(hostSession && !host.gamepads)
+        state.saysWeak = hostSession
         // Manette en souris face à un Mac : ⌘ pour L1 / R1, ⌘ Espace pour Start.
         pads.mouse.mac = mac
         ui = SessionUi(
-            title, tv, state, this, OnScreenPad(onScreenOut), guest = guest != null, computerName = host.name,
+            title, tv, state, this, OnScreenPad(onScreenOut), guest = guest != null, computerName = host.name, tint = host.tint(),
             borrower = loan != null, lender = loan?.host ?: "", lendUntil = loan?.until, mac = mac, lendWarningText = Core.lendWarning(host.os), watch = watchUi,
         ).apply {
             lendWarning = !app.lendWarned
@@ -323,6 +335,11 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             // Un toucher hors des commandes replie le clavier, comme sur l'image sans manette.
             pad.onTapOutside = { if (keyboardOpen) openKeyboard(false) }
             autoKeyboard = !tv && host.settings.autoKeyboard
+            settings = host.settings.takeIf { hostSession }
+            pyroOffered = hostSession && fr.leslignesclaires.kybernow.model.PyroWaveChoice.of(host, PyroWave.decodes, PyroWave.wired(this@SessionActivity), false).usable
+            av1Offered = host.av1
+            hevc = app.decoders.hevc != null
+            av1 = app.decoders.av1 != null
         }
         touch = TouchInput(PointerOut.native { handle }, ::viewToHost, ::hostPerViewPixel).apply {
             direct = host.settings.directTouch
@@ -351,14 +368,31 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         root.addView(surfaceView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))
         pointerView = PointerView(this, if (tv) 2f else 1f)
         root.addView(pointerView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        overlay = ComposeView(this).apply { setContent { KnTheme(app.form) { SessionOverlay(ui) } } }
+        overlay = ComposeView(this).apply { visibility = View.GONE; setContent { KnTheme(app.form) { SessionOverlay(ui) { grip.takeIf { it.isShown || ui.barOpen }?.frame() } } } }
         root.addView(overlay, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        // La poignée (téléphone, tablette) : sa petite vue à elle, au-dessus de l'interface pour rester sous le doigt avec la
+        // manette à l'écran. Rien d'autre ne reste sur l'image quand tout est fermé.
+        val t = Texts.of(this)
+        grip = HandleView(this, t.session("common.openTheSessionBar"), t.session("common.keyboard"), t.session("common.onScreenController")).apply {
+            visibility = View.GONE
+            onMenu = { ui.barOpen = true }
+            onLower = { if (ui.padShown) setOnScreenPad(false) else openKeyboard(!ui.keyboardOpen) }
+        }
+        root.addView(grip, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL))
         setContentView(root)
         // Rotation d'une tablette, fenêtre redimensionnée (ni l'un ni l'autre ne recrée l'activité) : l'image reprend sa place
         // dans le nouveau cadre ; `fitSurface` ne tournait qu'à l'arrivée d'une nouvelle taille d'image.
         root.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
-            if (r - l != or - ol || b - t != ob - ot) root.post { state.videoSize.value?.let { (w, h) -> fitSurface(w, h) } }
+            if (r - l != or - ol || b - t != ob - ot) root.post { state.videoSize.value?.let { (w, h) -> fitSurface(w, h) }; grip.place(ui.padShown || ui.keyboardOpen) }
         }
+        // L'avant et l'après de l'image : les étapes, l'entrée, un échec, le retour (SessionStage).
+        stage = SessionStage(
+            this, root, host.name, if (title == host.name) "" else title, if (loan != null) getString(R.string.lend_preparing) else "", CrystalSteps.Route.Computer,
+            cancel = ::quit, journal = { if (tv) leave(then = Handovers.Then.JOURNAL) else lifecycleScope.launch { Journal.share(this@SessionActivity, getString(R.string.journal_send)) } },
+        )
+        // Un trou dans une fenêtre transparente se voit : la surface de l'image n'arrive qu'avec le bloc.
+        surfaceView.visibility = View.INVISIBLE
+        stage.onShown { surfaceView.visibility = View.VISIBLE }
         haptics = Haptics(overlay).apply { level = host.settings.padHaptics }
         // Affichée : elle prend sa place de joueur avant la première annonce des manettes.
         if (ui.padShown) app.gamepads.setOnScreen(true)
@@ -673,6 +707,25 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.CREATED) {
                 launch { state.videoSize.collect { it?.let { (w, h) -> fitSurface(w, h) } } }
+                launch {
+                    state.phase.combine(state.stationRestarting) { p, r -> p to r }.collect { (p, restarting) ->
+                        if (restarting) problems.restarted = true
+                        when {
+                            p == Phase.STREAMING -> stage.enter {
+                                ui.passageDone = true
+                                WindowInsetsControllerCompat(window, window.decorView).hide(WindowInsetsCompat.Type.systemBars())
+                                // Le téléphone tourne avec la main, verrou de rotation ou pas : une image d'ordinateur se regarde couchée.
+                                if (app.form == FormFactor.PHONE) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                                surfaceView.requestFocus()
+                            }
+                            restarting -> stage.at(CrystalSteps.Stage.Restarting)
+                            p == Phase.PREPARING -> stage.at(CrystalSteps.Stage.Preparing)
+                            p == Phase.CONNECTING -> stage.at(CrystalSteps.Stage.Connecting)
+                            p == Phase.FIRST_IMAGES -> stage.at(CrystalSteps.Stage.FirstImages)
+                        }
+                    }
+                }
+                if (!tv) launch { grip.follow(ui) }
                 if (ui.micShown) launch { state.mic.collect { onMic(it) } }
                 launch {
                     state.ended.collect { e ->
@@ -682,9 +735,10 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                         // l'ordinateur. » et « Fermer » sur la carte de fin, plutôt qu'une fermeture sans un mot.
                         if (gaveBack()) {
                             ui.leaving = false
+                            failed(e)
                             return@collect
                         }
-                        if (e.error == null || quitting) finishSession()
+                        if (e.error == null || quitting) leave() else failed(e)
                     }
                 }
                 launch {
@@ -732,10 +786,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                     }
                 }
                 launch {
-                    snapshotFlow { ui.anything }.combine(state.capsule) { a, c -> a || c != null || state.ended.value?.error != null }
-                        .collect { visible -> overlay.visibility = if (visible) View.VISIBLE else View.GONE }
+                    ui.followOverlay { visible -> overlay.visibility = if (visible && !left) View.VISIBLE else View.GONE }
                 }
-                launch { state.ended.collect { if (it?.error != null) overlay.visibility = View.VISIBLE } }
                 if (ui.watch?.screens?.isNotEmpty() == true) launch {
                     // Qui regarde : l'écran regardé, relu chaque seconde (il suit aussi le choix d'un autre spectateur).
                     state.second.collect { val h = handle; if (h != 0L) Native.sessionWatchDisplay(h).toInt().takeIf { it != 0 }?.let { state.watchDisplay.value = it } }
@@ -748,7 +800,11 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 launch {
                     // Hôte : ce que « Partager » et « Prêter l'ordinateur… » peuvent faire avec cet ordinateur, relu à chaque
                     // ouverture de la barre ou du menu.
-                    snapshotFlow { ui.barOpen || ui.menuOpen }.collect { open -> if (open && hostSession) refreshShareAvailability() }
+                    snapshotFlow { ui.barOpen || ui.menuOpen }.collect { open -> if (open && hostSession) refreshShareAvailability(); if (open) ui.mousePlugged = !tv && InputDevice.getDeviceIds().any { InputDevice.getDevice(it)?.let { d -> !d.isVirtual && d.supportsSource(InputDevice.SOURCE_MOUSE) } == true } }
+                }
+                launch {
+                    // « Partager » ouvert : ce qui est en cours sur l'ordinateur, relu (un partage ou un code créé ailleurs).
+                    snapshotFlow { ui.panel == Panel.SHARE }.collect { open -> if (open && hostSession) { if (ui.shareUsable) refreshShare(); if (ui.lendUsable) refreshLend() } }
                 }
                 launch {
                     // La tuile « Stylet » : relue à chaque ouverture de la barre ou du menu (un stylet a pu servir depuis).
@@ -756,7 +812,20 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 }
                 launch {
                     // L'image est là (fin de l'écran de connexion) : l'avis des raccourcis, une fois par session.
-                    snapshotFlow { ui.passageDone }.collect { done -> if (done && state.ended.value == null) shortcuts.remind() }
+                    snapshotFlow { ui.passageDone }.collect { done -> if (done && state.ended.value == null) { shortcuts.remind(); arrival() } }
+                }
+                launch {
+                    // Un panneau, une question ou une coupure prend les touches : ce qui était tenu est relâché chez
+                    // l'ordinateur (son relâchement ne partirait plus), et la manette revient une fois tout refermé.
+                    snapshotFlow { ui.anythingModal() }.combine(state.capsule) { open, c -> open || c is Capsule.Reconnecting && ui.passageDone }.distinctUntilChanged().collect { open ->
+                        if (open) {
+                            if (handle != 0L) Native.inputReleaseAll(handle)
+                            if (!pads.captured) { padDowns.clear(); pads.capture(); panelCaptured = true }
+                        } else if (panelCaptured) {
+                            panelCaptured = false
+                            if (!quitting && !ui.padBar) { padDowns.clear(); pads.release(); focusPicture() }
+                        }
+                    }
                 }
                 launch {
                     // La liste des raccourcis se ferme, quelle que soit la façon : la manette qu'elle avait prise revient
@@ -764,7 +833,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                     snapshotFlow { ui.shortcutsOpen }.collect { open ->
                         if (!open && shortcutsCaptured) {
                             shortcutsCaptured = false
-                            if (!quitting && !ui.menuOpen && !ui.padBar) {
+                            if (!quitting && !ui.anythingModal() && !ui.padBar) {
                                 padDowns.clear()
                                 pads.release()
                                 if (!ui.keyboardOpen) surfaceView.requestFocus()
@@ -792,8 +861,22 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         app.gamepads.start()
     }
 
+    /** À l'arrivée de l'image : elle passe par le relais ; sinon, au toucher, où se trouve le menu (les trois premières fois). */
+    private fun arrival() {
+        if (state.capsule.value != null) return
+        if (state.route.value?.viaRelay == true) { state.show(Capsule.ByRelay, 6000); return }
+        if (tv || ui.reminder != null) return
+        val p = getSharedPreferences("session", MODE_PRIVATE)
+        val n = p.getInt("menuShown", 0)
+        if (n >= 3) return
+        p.edit().putInt("menuShown", n + 1).apply()
+        state.show(Capsule.WhereMenu, 5000)
+    }
+
     /** L'image garde son format, centrée (bandes d'encre). */
-    private fun fitSurface(vw: Int, vh: Int) = SessionSurface.fit(surfaceView, vw, vh)
+    private fun fitSurface(vw: Int, vh: Int) {
+        SessionSurface.fit(surfaceView, vw, vh)?.let { r -> stage.video(r.left, r.top, r.width(), r.height()) }
+    }
 
     // MARK: - Surface
 
@@ -802,10 +885,15 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         SessionSurface.frameRate(s, refresh)
         Native.sessionSetSurface(handle, s, refresh)
         PadTimes.readAtOnce(surfaceView, mouse = relative)
-        surfaceView.requestFocus()
+        focusPicture()
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
+
+    /** Le focus va à l'image quand elle est seule à l'écran ; les étapes, une page ou un menu gardent le leur. */
+    private fun focusPicture() {
+        if (stage.done && !ui.covering) surfaceView.requestFocus()
+    }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         Native.sessionSetSurface(handle, null, 0)
@@ -854,7 +942,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             pointerCaptureLost()
         } else {
             state.rumbleGate.open()
-            surfaceView.requestFocus()
+            focusPicture()
             updateMouseMode()
         }
     }
@@ -911,6 +999,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         cameraPoll.removeCallbacksAndMessages(null)
         camera.release()
         state.close()
+        if (::stage.isInitialized) stage.release()
         val h = handle
         handle = 0L
         if (h != 0L) Thread({ Native.sessionFree(h) }, "kybernow-fin").start()
@@ -921,13 +1010,12 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     override fun quit() {
         // « Fermer » sur la carte de l'ordinateur rendu (la session a déjà fini).
         if (quitting) {
-            if (state.ended.value != null) finishSession()
+            if (state.ended.value != null) leave()
             return
         }
         quitting = true
         ui.menuOpen = false
         ui.barOpen = false
-        ui.keysOpen = false
         ui.shortcuts = null
         ui.shareOpen = false
         ui.lendOpen = false
@@ -939,38 +1027,94 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         pads.capture()
         val h = handle
         if (h == 0L || state.ended.value != null) {
-            finishSession()
+            leave()
             return
         }
         ui.leaving = true
-        // L'ordinateur remet son écran et son son avant de répondre ; au-delà de 6 s, on part
-        // quand même (la session finit en arrière-plan, voir onDestroy).
-        main.postDelayed({ finishSession() }, 6000)
+        // Jamais entré dans l'image : rien à garder ni à attendre.
+        if (state.firstImageAt.get() == 0L) {
+            Native.sessionStop(h)
+            leave()
+            return
+        }
+        saveLast()
         // Un invité (ou un emprunt) ne garde pas d'image : elle n'appartient à aucun ordinateur de l'appareil. Fermer un
         // emprunt ne rend pas l'ordinateur : l'ami peut y revenir pendant 15 min.
-        if (!hostSession) Native.sessionStop(h) else captureLastImage { Native.sessionStop(h) }
+        // L'image se referme aussitôt dans le bloc ; l'ordinateur remet son écran et son son pendant ce temps, et la session
+        // finit en arrière-plan (onDestroy).
+        captureLastImage { b -> Native.sessionStop(h); leave(b) }
     }
 
+    /** Le retour à l'accueil : la dernière image se referme dans le bloc. [then] : ce que l'accueil fera ensuite. */
+    private fun leave(picture: Bitmap? = null, then: Handovers.Then = Handovers.Then.NOTHING) {
+        if (isFinishing || left) return
+        left = true
+        overlay.visibility = View.GONE
+        Handovers.back(Handovers.Return(host.id, picture.takeIf { hostSession }, then))
+        stage.leave(picture) { finishSession() }
+    }
+    private var left = false
+
+    private val problems = ProblemState()
+
+    /** La session n'a pas abouti, ou s'est arrêtée : la page qui dit quoi faire, affinée par ce que répond l'ordinateur. */
+    private fun failed(e: Ended) {
+        val a = ProblemActions(
+            home = { leave() }, again = { leave(then = Handovers.Then.AGAIN) }, join = { leave(then = Handovers.Then.JOIN) }, password = { leave(then = Handovers.Then.PASSWORD) },
+            compare = { leave(then = Handovers.Then.REINSTALLED) }, wake = { leave(then = Handovers.Then.WAKE) },
+            account = { leave(then = Handovers.Then.ACCOUNT) },
+        )
+        ui.closeAll()
+        pads.capture()
+        if (left) return
+        val last = if (hostSession && state.firstImageAt.get() != 0L) runCatching { android.graphics.BitmapFactory.decodeFile(app.hosts.imageFile(host.id).path) }.getOrNull() else null
+        val show = { stage.fail(last) { sessionProblem(ui, e, problems, a) } }
+        // Jamais eu d'image : l'ordinateur dit pourquoi avant que la page ne s'affiche (deux secondes et demie au plus, les
+        // étapes restent) ; sa réponse, plus lente, change la page en place.
+        if (!hostSession || state.firstImageAt.get() != 0L || problems.restarted) return show()
+        val later = Runnable { show() }
+        main.postDelayed(later, 2500)
+        lifecycleScope.launch {
+            problems.diagnosis = diagnose(console().use { it.info() }, host.wakeTargets.isNotEmpty(), online(), !host.fromAccount && host.relayRoute == null && app.accounts.accounts.value.isEmpty() && elsewhere())
+            main.removeCallbacks(later)
+            if (!left) show()
+        }
+    }
+
+    /** Cet appareil est sûrement sur un autre réseau que l'ordinateur. */
+    private fun elsewhere(): Boolean {
+        val c = getSystemService(android.net.ConnectivityManager::class.java) ?: return false
+        val n = c.activeNetwork ?: return false
+        val vpn = c.getNetworkCapabilities(n)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) != false
+        return otherNetwork(host.address, c.getLinkProperties(n)?.linkAddresses.orEmpty().mapNotNull { l -> l.address.hostAddress?.let { it to l.prefixLength } }, vpn)
+    }
+
+    /** L'appareil est relié à un réseau, même sans Internet. */
+    private fun online() = getSystemService(android.net.ConnectivityManager::class.java)?.activeNetwork != null
+
     /** La dernière image de la session, pour l'accueil et la rangée d'Android TV. */
-    private fun captureLastImage(next: () -> Unit) {
+    private fun captureLastImage(next: (Bitmap?) -> Unit) {
         // Une seule fois : à la copie ou, si elle traîne, au bout de 800 ms.
         val done = java.util.concurrent.atomic.AtomicBoolean(false)
-        val then = { if (!done.getAndSet(true)) next() }
-        main.postDelayed({ then() }, 800)
+        val then = { b: Bitmap? -> if (!done.getAndSet(true)) next(b) }
+        main.postDelayed({ then(null) }, 800)
         val w = surfaceView.width
         val h = surfaceView.height
-        if (w <= 0 || h <= 0 || state.firstImageAt.get() == 0L) { then(); return }
+        if (w <= 0 || h <= 0 || state.firstImageAt.get() == 0L) { then(null); return }
         val bmp = Bitmap.createBitmap(w / 2, h / 2, Bitmap.Config.ARGB_8888)
         val thread = HandlerThread("kybernow-image").apply { start() }
         runCatching {
             PixelCopy.request(surfaceView, bmp, { result ->
-                if (result == PixelCopy.SUCCESS) {
+                val copied = result == PixelCopy.SUCCESS
+                // Le retour n'attend pas l'écriture du fichier.
+                main.post { then(bmp.takeIf { copied }) }
+                // Celle d'un invité ou d'un emprunt ne se garde pas : elle n'appartient à aucun ordinateur de l'appareil.
+                if (copied && hostSession) {
                     runCatching { FileOutputStream(app.hosts.imageFile(host.id)).use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) } }
                 }
                 thread.quitSafely()
-                main.post(then)
             }, Handler(thread.looper))
-        }.onFailure { thread.quitSafely(); then() }
+        }.onFailure { thread.quitSafely(); then(null) }
     }
 
     /**
@@ -1000,6 +1144,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
     private fun finishSession() {
         if (isFinishing) return
         finish()
+        noTransition()
     }
 
     // MARK: - Menu et barre
@@ -1010,6 +1155,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
      * le menu du téléviseur, jusqu'à ce que la barre se ferme (voir `observe`).
      */
     private fun toggleMenu(fromPad: Boolean = false) {
+        if (reconnecting()) return
         if (tv) {
             if (ui.menuOpen) resume() else {
                 padDowns.clear()
@@ -1032,6 +1178,10 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     /** La manette a été prise pour la liste des raccourcis (rien d'autre ne la tenait) : elle revient à sa fermeture. */
     private var shortcutsCaptured = false
+    /** De même pour un panneau, une question ou une coupure. */
+    private var panelCaptured = false
+    /** Une coupure : sa question est par-dessus l'image. */
+    private fun reconnecting() = ui.passageDone && state.capsule.value is Capsule.Reconnecting
 
     /**
      * Ce qu'est la session pour la liste des raccourcis : l'appareil, un clavier ou une manette branchés, face à une Station
@@ -1061,14 +1211,16 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     /** Ferme ce qui est ouvert, du dessus vers le dessous ; `false` s'il n'y avait rien. */
     private fun closeTop(): Boolean = when {
+        // Rien à fermer pendant une coupure : sa question reste, sans menu dessous.
+        reconnecting() -> true
         ui.shortcutsOpen -> { ui.shortcuts = null; true }
         ui.typing -> { ui.typing = false; true }
-        ui.keysOpen -> { ui.keysOpen = false; true }
-        ui.qualityOpen -> { ui.qualityOpen = false; true }
-        ui.shareOpen -> { ui.shareOpen = false; true }
-        ui.lendOpen -> { ui.lendOpen = false; true }
+        ui.leaveAsk -> { ui.leaveAsk = false; true }
         ui.giveBackConfirm -> { ui.giveBackConfirm = false; true }
-        ui.statsOpen && !ui.menuOpen -> { ui.statsOpen = false; true }
+        // Un niveau à la fois : du panneau à la barre, puis de la barre à l'image.
+        // À la télé, le panneau suit le focus de la barre : le quitter, c'est revenir à son groupe.
+        tv && ui.inPanel -> { ui.recenter++; true }
+        !tv && ui.panel != null -> { ui.panel = null; true }
         ui.keyboardOpen -> { openKeyboard(false); true }
         ui.menuOpen -> { resume(); true }
         ui.barOpen -> { ui.barOpen = false; true }
@@ -1077,7 +1229,6 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     override fun resume() {
         ui.menuOpen = false
-        ui.keysOpen = false
         ui.shortcuts = null
         ui.shareOpen = false
         ui.lendOpen = false
@@ -1134,6 +1285,20 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     /** « Passer en HEVC » du bandeau PyroWave : l'image repart en HEVC, pour cette session seulement. */
     private var hevcInstead = false
+
+    override fun change(f: (fr.leslignesclaires.kybernow.model.HostSettings) -> fr.leslignesclaires.kybernow.model.HostSettings) {
+        if (!hostSession) return
+        val was = host.settings
+        saveSettings(f)
+        val now = host.settings
+        ui.settings = now
+        // Un format pris à la main : ce que l'appareil avait retenu de ses décodeurs ne s'impose plus.
+        if (now.codec != was.codec) { runCatching { Native.decoderForget() }; hevcInstead = false; ui.pyroChosen = now.codec == "pyrowave" }
+        haptics.level = now.padHaptics
+        if (now.autoKeyboard != was.autoKeyboard) Native.sessionSetAutoKeyboard(handle, now.autoKeyboard)
+        // Le son, lui, se prépare avec la session : il change à la prochaine connexion.
+        if (now.codec != was.codec || now.mbps != was.mbps || now.adaptive != was.adaptive || now.transport != was.transport) Native.sessionSetSettings(handle, settingsJson(ui.profile).toString())
+    }
 
     override fun switchToHevc() {
         if (hevcInstead) return
@@ -1399,7 +1564,6 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (!role.keyboardMouse) {
             // Le clavier de l'écran se replie aussi côté Android (sinon le clavier logiciel reste affiché sans champ).
             if (ui.keyboardOpen) openKeyboard(false)
-            ui.keysOpen = false
             ui.typing = false
             ui.sticky = emptySet()
             if (ui.padMouse) { ui.padMouse = false; pads.asMouse = false }
@@ -1686,12 +1850,12 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         val h = handle
         if (h == 0L || state.ended.value != null) {
             Lend.leave(l)
-            finishSession()
+            leave()
             return
         }
         ui.leaving = true
-        // Au-delà de 6 s sans la carte « Vous avez rendu l'ordinateur. », on part quand même.
-        main.postDelayed({ if (!gaveBack()) finishSession() }, 6000)
+        // Au-delà de 6 s sans la page « Vous avez rendu l'ordinateur. », on part quand même.
+        main.postDelayed({ if (!gaveBack()) leave() }, 6000)
         Native.sessionGiveBack(h)
     }
 
@@ -1862,8 +2026,13 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         val code = event.keyCode
         // Une touche n'est pas un clic de souris (voir `share`).
         if (down) mouseClick = false
+        // Avant l'image, après elle, sur une page d'échec : rien ne part à l'ordinateur, tout va à la page (les étapes, « Annuler »).
+        if (!stage.done && code !in SYSTEM_KEYS) {
+            if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE || code == KeyEvent.KEYCODE_BUTTON_B) { if (!down) quit(); return true }
+            return super.dispatchKeyEvent(if (code == KeyEvent.KEYCODE_BUTTON_A) KeyEvent(event.action, KeyEvent.KEYCODE_DPAD_CENTER) else event)
+        }
         // Volume, alimentation : au système.
-        if (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN || code == KeyEvent.KEYCODE_VOLUME_MUTE || code == KeyEvent.KEYCODE_POWER) {
+        if (code in SYSTEM_KEYS) {
             return super.dispatchKeyEvent(event)
         }
         // Bouton Retour (ou Suivant) de la souris : Android en fait aussi la touche Retour, qui ouvrait la barre en plus du
@@ -1874,11 +2043,18 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // Manettes (Retour et Menu d'une manette, comme sa touche Select ou Start, partent au jeu).
         val fromPad = event.device?.let(Gamepads::isGamepad) == true
         if (Gamepads.isGamepadEvent(event) || (fromPad && (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_MENU))) {
-            if (pads.captured || ui.anythingModal()) {
+            if (pads.captured || ui.anythingModal() || reconnecting()) {
                 // Menu ouvert : la manette pilote l'app ; A valide, B ou Retour ferme.
                 // Le relâché d'un bouton enfoncé avant (L1 + R1 + Start + Select) ne compte pas,
                 // et les autres boutons sont avalés : Android en ferait OK ou Menu.
                 if (down) padDowns += code else if (!padDowns.remove(code)) return true
+                // L1 + R1 + Start + Select ferme comme elle a ouvert : le cœur ne voit plus les boutons.
+                if (down && host.settings.combo && MENU_COMBO.all { it in padDowns } && !reconnecting()) {
+                    padDowns.clear()
+                    ui.leaveAsk = false
+                    if (tv) resume() else { ui.typing = false; ui.giveBackConfirm = false; ui.shortcuts = null; ui.barOpen = false }
+                    return true
+                }
                 if (code == KeyEvent.KEYCODE_BUTTON_B || code == KeyEvent.KEYCODE_BACK) { if (!down) closeTop(); return true }
                 return when (code) {
                     KeyEvent.KEYCODE_BUTTON_A -> super.dispatchKeyEvent(KeyEvent(event.action, KeyEvent.KEYCODE_DPAD_CENTER))
@@ -1920,21 +2096,25 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 return true
             }
         }
-        if (ui.anythingModal()) return super.dispatchKeyEvent(event)
+        // Ce qu'un raccourci a ouvert, le même le ferme.
+        if (down && event.repeatCount == 0 && isKeyboard(event) && event.isCtrlPressed && event.isAltPressed && event.isShiftPressed && !reconnecting()) {
+            if (code == KeyEvent.KEYCODE_S && ui.statsOpen || code == KeyEvent.KEYCODE_M && (ui.menuOpen || ui.barOpen)) { if (tv) resume() else ui.barOpen = false; return true }
+        }
+        if (ui.anythingModal() || reconnecting()) return super.dispatchKeyEvent(event)
         // Clavier physique : scancode Linux → scancode Windows.
         if (isKeyboard(event)) {
             if (down && event.isCtrlPressed && event.isAltPressed && event.isShiftPressed) {
                 when (code) {
                     KeyEvent.KEYCODE_M -> { Native.inputReleaseAll(handle); toggleMenu(); return true }
-                    KeyEvent.KEYCODE_Q -> { quit(); return true }
+                    KeyEvent.KEYCODE_Q -> { Native.inputReleaseAll(handle); ui.leave(); return true }
                     KeyEvent.KEYCODE_V -> { setMicrophone(!ui.micChoice); return true }
                     // P : « Stylet : Pression / Souris », avec l'avis bref « Stylet : souris » / « Stylet : pression ».
                     KeyEvent.KEYCODE_P -> { setPen(PenMode.toggled(host.settings.pen), notice = true); return true }
                     // Les autres raccourcis de docs/link-ui.md : C caméra, D se déconnecter, R enregistrer, S statistiques.
                     KeyEvent.KEYCODE_C -> { toggleCamera(); return true }
-                    KeyEvent.KEYCODE_D -> { quit(); return true }
+                    KeyEvent.KEYCODE_D -> { Native.inputReleaseAll(handle); ui.leave(); return true }
                     KeyEvent.KEYCODE_R -> { record(); return true }
-                    KeyEvent.KEYCODE_S -> { ui.statsOpen = !ui.statsOpen; return true }
+                    KeyEvent.KEYCODE_S -> { Native.inputReleaseAll(handle); ui.statsOpen = true; return true }
                 }
             }
             // Un invité sans le clavier : ses touches ne partent pas.
@@ -1968,7 +2148,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
      * Ce qui prend les touches (clavier, manette). La barre pilotée à la manette passe par `pads.captured`. La souris, elle,
      * s'arrête dès que quelque chose recouvre l'image (`SessionUi.covering`).
      */
-    private fun SessionUi.anythingModal() = menuOpen || keysOpen || typing || shareOpen || qualityOpen || lendOpen || giveBackConfirm || shortcutsOpen
+    private fun SessionUi.anythingModal() = menuOpen || panel != null || typing || leaveAsk || giveBackConfirm || shortcutsOpen
 
     /**
      * Une touche d'un vrai clavier : un clavier alphabétique qui donne le code matériel de la touche. Un appareil virtuel

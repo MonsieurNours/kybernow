@@ -131,11 +131,7 @@ step "Fenêtres (installation, mise à jour, désinstallation, autorisations)"
 UI="$ROOT/server/installer/target/release/kybernow-ui"
 
 step "Icône de l'app"
-ICNS="$WORK/AppIcon.icns"
-SVG="$ROOT/brand/v2/app-icon/kybernow-station-1024.svg"
-if [ ! -f "$ICNS" ] || [ "$SVG" -nt "$ICNS" ]; then
-    swift "$HERE/svg-to-icns.swift" "$SVG" "$ICNS"
-fi
+ICNS="$ROOT/brand/v3/produits/icones-app/mac/station.icns"
 
 # Info.plist d'un paquet : exécutable, identifiant, nom, puis lignes en plus.
 info_plist() {
@@ -181,6 +177,8 @@ APP="$OUT/KyberNow Station.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources/kyber" "$APP/Contents/Resources/licenses"
 cp "$MENUBAR" "$APP/Contents/MacOS/KyberNow Station"
+# Le panneau de l'icône et ses images (server/tray/panel, brand/v3).
+"$ROOT/server/macos/menubar/build.sh" --resources "$APP/Contents/Resources"
 cp "$KYAPP"/Contents/MacOS/{kycontroller,kyavserver,kynputserver,kybernow-pyrowave-check} "$APP/Contents/MacOS/"
 # L'outil par lequel Admin essaie l'encodeur (docs/profil-auto.md), contre le
 # FFmpeg de Kyber (rootfs) ; avec KYBER_FROM_APP, celui de l'app donnée s'il y est.

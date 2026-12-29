@@ -14,8 +14,8 @@
 
 use std::net::IpAddr;
 
-use super::mail::{self, Message};
-use super::pages::{self, AccountView, Forgot, Notice, PASSWORD_PAGE, SessionView, SignUp, SignUpErrors, View};
+use super::mail::{self, After, Message};
+use super::pages::{self, AccountView, BeforeReset, Forgot, Notice, PASSWORD_PAGE, SessionView, SignUp, SignUpErrors, View};
 use super::store::{Account, CodeCheck, Session};
 use super::{Accounts, Limited, b64, new_code, new_token, normalize_email, password, token_hash, totp, unb64};
 use crate::pages::{Lang, t};
@@ -29,6 +29,10 @@ pub const TRUST_COOKIE: &str = "__Host-kn_confiance";
 /// Ce navigateur s'est déconnecté (lui, ou l'app qu'il avait connectée) : la prochaine connexion
 /// n'est pas une reprise silencieuse, le fournisseur d'identité redemande (`prompt=login`).
 pub const RELOGIN_COOKIE: &str = "__Host-kn_reconnexion";
+/// Une suite de redirections commencée par un formulaire (« 1 », une minute) : voir [`Cx::leave`].
+pub const FORM_COOKIE: &str = "__Host-kn_envoi";
+/// Les formulaires en `GET` : ils peuvent mener à la connexion, donc ailleurs.
+const GET_FORMS: [&str; 2] = ["/compte/appareil", "/compte/ordinateurs"];
 /// Ce rappel vaut un an au plus (il tombe à la connexion suivante).
 const RELOGIN_SECS: i64 = 365 * 86_400;
 
@@ -293,6 +297,17 @@ impl<'a> Cx<'a> {
         Reply { status: 303, html: None, location: Some(location), cookies: self.cookies, retry_after: None, download: None }
     }
 
+    /// Quitter le relais (le fournisseur d'identité, l'ordinateur) : une redirection, sauf si un
+    /// formulaire a commencé la suite. Le navigateur applique `form-action 'self'` à toute la suite
+    /// de redirections d'un envoi : une page y mène alors, et la politique reste stricte.
+    fn leave(self, url: &str, here: &str, title: &str, help: &str) -> Reply {
+        if self.req.method == Method::Get && self.req.cookie(FORM_COOKIE).is_none() {
+            return self.redirect(url.to_string());
+        }
+        let page = pages::go_to(&self.view(), here, title, help, url, &self.tr("Continuer", "Continue"));
+        self.page(200, page)
+    }
+
     fn limited(self, wait: Limited, html: impl FnOnce(&Cx<'_>, Notice) -> String) -> Reply {
         let minutes = wait.0.as_secs().div_ceil(60);
         let page = html(&self, Notice::TooMany(minutes));
@@ -303,6 +318,11 @@ impl<'a> Cx<'a> {
 
     fn ip(&self) -> String {
         self.req.ip.to_canonical().to_string()
+    }
+
+    /// Pourquoi ce compte ne gère pas encore : sans protection, ou sa passkey attendue.
+    fn need_two_factor(&self, account: &Account) -> Notice {
+        if self.acc.db().passkey_awaited(account.id).unwrap_or(false) { Notice::NeedPasskey } else { Notice::NeedTwoFactor }
     }
 
     fn audit(&self, account: Option<i64>, kind: &str) {
@@ -437,10 +457,21 @@ impl<'a> Cx<'a> {
         matches!(self.pending_with_owner(), Some((email, owner)) if email == account.email && owner.is_none_or(|o| o == account.id))
     }
 
-    fn mail(&self, to: &str, lang: Lang, message: Message<'_>) {
+    /// `name` : la personne à saluer (vide : « Bonjour, »).
+    fn mail(&self, to: &str, name: &str, lang: Lang, message: Message<'_>) {
         if let Some(mailer) = &self.acc.mailer {
-            mailer.send(mail::compose(&self.acc.public_url, to, lang, message));
+            mailer.send(mail::compose(&self.acc.public_url, to, name, lang, message));
         }
+    }
+
+    /// « Mot de passe oublié » : le seul chemin de qui n'a plus le bon mot de passe.
+    fn forgot_url(&self, lang: Lang) -> String {
+        self.url(&format!("/compte/oubli?lang={}", lang.code()))
+    }
+
+    /// Le moment et le navigateur, pour les e-mails de sécurité.
+    fn now_from(&self, lang: Lang) -> (String, String) {
+        (mail::moment(lang, self.now), device_name(&self.req.user_agent))
     }
 
     /// Une invitation de plus par ce compte (REL-13) ; sinon l'avis « Trop d'essais ».
@@ -474,7 +505,8 @@ impl<'a> Cx<'a> {
             return;
         }
         let link = self.url(&format!("/compte/verifier?jeton={token}&lang={}", lang_of(account).code()));
-        self.mail(&account.email, lang_of(account), Message::Verify { name: &account.name, code: &code, link: &link });
+        // Pas de nom : il n'est pas encore celui d'une personne vérifiée.
+        self.mail(&account.email, "", lang_of(account), Message::Verify { code: &code, link: &link });
     }
 
     /// Le titulaire d'une adresse déjà prise est prévenu.
@@ -482,10 +514,12 @@ impl<'a> Cx<'a> {
         if !self.may_mail(email) {
             return;
         }
-        let lang = self.acc.db().account_by_email(email).ok().flatten().map(|a| lang_of(&a)).unwrap_or(self.lang);
+        let owner = self.acc.db().account_by_email(email).ok().flatten();
+        let lang = owner.as_ref().map(lang_of).unwrap_or(self.lang);
+        let name = owner.filter(|a| a.verified()).map(|a| a.name).unwrap_or_default();
         let q = format!("?lang={}", lang.code());
         let (sign_in, forgot) = (self.url(&format!("/compte/connexion{q}")), self.url(&format!("/compte/oubli{q}")));
-        self.mail(email, lang, Message::SignupTaken { sign_in: &sign_in, forgot: &forgot });
+        self.mail(email, &name, lang, Message::SignupTaken { sign_in: &sign_in, forgot: &forgot });
     }
 }
 
@@ -520,6 +554,20 @@ pub fn no_accounts_return(path: &str, query: &[(String, String)]) -> Option<Stri
 impl Accounts {
     /// Sert une page des comptes.
     pub fn handle(&self, req: &Request) -> Reply {
+        let mut reply = self.serve(req);
+        let path = req.path.trim_end_matches('/');
+        // Un envoi, ou le retour du fournisseur (dont la page est aussi un formulaire).
+        let form = req.method == Method::Post || (!req.query.is_empty() && GET_FORMS.contains(&path)) || path == "/compte/sso/retour";
+        if reply.location.is_some() && form {
+            reply.cookies.push(set_cookie(FORM_COOKIE, "1", Some(60)));
+        } else if reply.location.is_none() && req.cookie(FORM_COOKIE).is_some() {
+            // Une page s'affiche : la suite est finie.
+            reply.cookies.push(clear_cookie(FORM_COOKIE));
+        }
+        reply
+    }
+
+    fn serve(&self, req: &Request) -> Reply {
         let mut cx = Cx::new(self, req);
         cx.forget_ended_session();
         let path = req.path.trim_end_matches('/');
@@ -623,7 +671,9 @@ impl Accounts {
             // Lot 4 : la console, les personnes et leurs droits.
             ("/compte/ordinateurs", false) => console::computers(cx, None),
             ("/compte/invitations", _) => console::invitations(cx, post),
-            ("/compte/personnes", false) => console::all_people(cx),
+            ("/compte/personnes", false) => console::all_people(cx, None),
+            ("/compte/personnes/retirer", true) => console::remove_everywhere(cx),
+            ("/compte/nom", true) => rename(cx),
             ("/compte/familles", false) => console::families(cx),
             ("/compte/bienvenue", false) => console::welcome(cx),
             ("/compte/bienvenue", true) => console::welcome_done(cx),
@@ -722,11 +772,9 @@ fn account_page(cx: Cx<'_>, notice: Option<Notice>) -> Reply {
             totp_on,
             recovery_left: db.recovery_codes_left(account.id).unwrap_or(0),
             sessions,
-            computers: attach_pages::computers(&db, &cx.acc.stations, account.id),
             devices: device_pages::devices(&db, account.id, cx.now),
             passkeys: Vec::new(),
             register: None,
-            orgs: db.orgs_of(account.id).unwrap_or_default().into_iter().map(|(o, _)| (o.public_id, o.name)).collect(),
             now: cx.now,
             sso: {
                 let linked = db.external_identities(account.id).unwrap_or_default();
@@ -743,12 +791,37 @@ fn account_page(cx: Cx<'_>, notice: Option<Notice>) -> Reply {
                     .collect()
             },
             sso_session: account.sso_session,
+            has_password: !account.password.starts_with('!') && cx.acc.sso.password_forbidden(&account.email).is_none(),
+            password_changed: db.password_changed(account.id).ok().flatten(),
+            mail: cx.acc.mailer.is_some(),
         }
     };
     let view = AccountView { passkeys: passkeys::views(&cx, account.id), register: cx.registration(&account), ..view };
     let shell = console::shell(&cx, &account);
     let page = pages::account(&cx.view(), &view, &shell, notice);
     cx.page(200, page)
+}
+
+/// « Essayer la connexion » de `/gestion`, et l'adresse de retour à déclarer chez le fournisseur.
+pub use sso_pages::{redirect_uri as sso_callback, trial as sso_trial};
+/// Ce que deviennent les familles et équipes d'un compte effacé, pour `/gestion`.
+pub(crate) use data::org_fates;
+
+/// `POST /compte/nom` : le nom que les autres voient.
+fn rename(cx: Cx<'_>) -> Reply {
+    let Some((_, account)) = cx.full_session() else { return to_sign_in(cx) };
+    let name = super::stations::clean_text(cx.req.form("nom"), 80);
+    if name.is_empty() {
+        return account_page(cx, Some(Notice::NameMissing));
+    }
+    if super::stations::has_address(&name) {
+        return account_page(cx, Some(Notice::NameAddress));
+    }
+    if let Err(e) = cx.acc.db().set_name(account.id, &name) {
+        tracing::warn!("nom du compte : {e:#}");
+        return cx.failed();
+    }
+    account_page(cx, Some(Notice::Renamed))
 }
 
 // --- Connexion ----------------------------------------------------------------
@@ -885,8 +958,18 @@ fn code_post(mut cx: Cx<'_>) -> Reply {
             cx.cookies.push(set_cookie(TRUST_COOKIE, &token, Some(TRUST_SECS)));
         }
     }
+    // Une identité d'un fournisseur attendait ce code pour se lier à ce compte.
+    let waiting = acc.sso_waiting.lock().unwrap_or_else(|e| e.into_inner()).remove(&session.id).filter(|w| w.account == account.id && cx.now - w.at < HALF_SESSION_SECS);
     // Un nouveau jeton pour la session entière ; la demi-session est fermée.
-    cx.open_session(account.id, true);
+    let opened = cx.open_session(account.id, true);
+    if let (Some(w), Some(id)) = (waiting, opened) {
+        let db = acc.db();
+        if db.external_account(&w.issuer, &w.subject).ok().flatten().is_none() && db.link_external(&w.issuer, &w.subject, account.id, cx.now).is_ok() {
+            let _ = db.set_session_sso(id, &w.issuer, &w.token);
+            drop(db);
+            cx.audit(Some(account.id), "sso_lie");
+        }
+    }
     device_pages::after_sign_in(cx)
 }
 
@@ -917,7 +1000,7 @@ fn sign_up(mut cx: Cx<'_>, post: bool) -> Reply {
     let email = normalize_email(&typed);
     let weak = password::check_new(&password, email.as_deref().unwrap_or("")).err();
     let errors = SignUpErrors {
-        name: name.is_empty(),
+        name: name.is_empty() || super::stations::has_address(&name),
         email: email.is_none(),
         password: weak,
         missing: password::MIN_CHARS.saturating_sub(password.chars().count()),
@@ -1111,12 +1194,27 @@ fn forgot(cx: Cx<'_>, post: bool) -> Reply {
         if acc.db().replace_email_token(account.id, "reset", &hash, None, cx.now + RESET_SECS).is_ok() {
             let lang = lang_of(&account);
             let link = cx.url(&format!("/compte/nouveau-mot-de-passe?jeton={token}&lang={}", lang.code()));
-            cx.mail(&account.email, lang, Message::Reset { link: &link });
+            cx.mail(&account.email, &account.name, lang, Message::Reset { link: &link });
             cx.audit(Some(account.id), "mot_de_passe_oublie");
         }
     }
     let page = pages::forgot(&cx.view(), "", Forgot::Sent);
     cx.page(200, page)
+}
+
+/// Ce qu'un nouveau mot de passe changera pour ce compte, à dire avant : seulement s'il retire une passkey.
+fn before_reset(acc: &Accounts, account: i64, now: i64) -> Option<BeforeReset> {
+    let db = acc.db();
+    let keys = db.passkeys(account).unwrap_or_default();
+    let recent = keys.iter().filter(|k| k.created_at >= now - RESET_PASSKEY_SECS).count();
+    if recent == 0 {
+        return None;
+    }
+    Some(match (db.has_codes(account).unwrap_or(false), keys.len() > recent) {
+        (true, _) => BeforeReset::Nothing,
+        (false, true) => BeforeReset::OlderPasskey,
+        (false, false) => BeforeReset::Manager,
+    })
 }
 
 fn new_password(mut cx: Cx<'_>, post: bool) -> Reply {
@@ -1133,23 +1231,33 @@ fn new_password(mut cx: Cx<'_>, post: bool) -> Reply {
         );
         return cx.page(400, page);
     };
+    let before = before_reset(acc, account.id, cx.now);
     if !post {
-        let page = pages::new_password(&cx.view(), &token, None, 0);
+        let page = pages::new_password(&cx.view(), &token, None, 0, before);
         return cx.page(200, page);
     }
     let limit = acc.limits.lock().unwrap_or_else(|e| e.into_inner()).forgot(cx.req.ip);
     if let Err(wait) = limit {
-        return cx.limited(wait, |cx, n| pages::new_password(&cx.view(), &token, Some(n), 0));
+        return cx.limited(wait, |cx, n| pages::new_password(&cx.view(), &token, Some(n), 0, before));
     }
     let password = cx.req.form("password");
     if let Err(weak) = password::check_new(password, &account.email) {
         let missing = password::MIN_CHARS.saturating_sub(password.chars().count());
-        let page = pages::new_password(&cx.view(), &token, Some(Notice::Weak(weak)), missing);
+        let page = pages::new_password(&cx.view(), &token, Some(Notice::Weak(weak)), missing, before);
         return cx.page(200, page);
     }
     let hash = acc.hasher.hash(password);
-    {
+    let after = {
         let db = acc.db();
+        // D'abord : la suite efface les passkeys récentes, qui protégeaient ce compte elles aussi.
+        let awaited = match db.await_passkey(account.id, cx.now) {
+            Ok(awaited) => awaited,
+            Err(e) => {
+                tracing::warn!("nouveau mot de passe : {e:#}");
+                drop(db);
+                return cx.failed();
+            }
+        };
         let _ = db.set_password(account.id, &hash);
         let _ = db.delete_email_tokens(account.id, "reset");
         // Le lien prouve l'adresse.
@@ -1161,13 +1269,34 @@ fn new_password(mut cx: Cx<'_>, post: bool) -> Reply {
         let _ = db.forget_trusted_browsers(account.id);
         // Les passkeys ajoutées ces derniers jours partent aussi : un cookie volé a pu en ajouter une (REL-06).
         let _ = db.delete_passkeys_since(account.id, cx.now - RESET_PASSKEY_SECS);
-    }
+        // L'application de codes et ses codes de secours restent toujours, quel que soit leur âge : un
+        // e-mail ne suffit jamais à les ôter. Seul le gestionnaire le peut ([`Accounts::remove_codes`]).
+        if db.has_codes(account.id).unwrap_or(false) {
+            After::Codes
+        } else if !awaited {
+            After::Nothing
+        } else if db.passkeys(account.id).is_ok_and(|l| l.is_empty()) {
+            After::Person
+        } else {
+            // Une passkey d'avant est la seule protection : elle devra servir une fois avant de gérer une équipe.
+            After::Passkey
+        }
+    };
     cx.audit(Some(account.id), "mot_de_passe_change");
-    let forgot_link = cx.url(&format!("/compte/oubli?lang={}", lang_of(&account).code()));
-    cx.mail(&account.email, lang_of(&account), Message::PasswordChanged { forgot: &forgot_link });
+    let lang = lang_of(&account);
+    let link = cx.url(&format!("/compte?lang={}", lang.code()));
+    let forgot = cx.forgot_url(lang);
+    let (when, from) = cx.now_from(lang);
+    cx.mail(&account.email, &account.name, lang, Message::PasswordChanged { when: &when, from: &from, account: &link, forgot: &forgot, after });
     cx.cookies.push(clear_cookie(SESSION_COOKIE));
     cx.cookies.push(clear_cookie(TRUST_COOKIE));
-    let page = cx.sign_in_page(&account.email, Some(Notice::PasswordChanged), true, true);
+    let notice = match after {
+        After::Codes => Notice::PasswordChangedCodes,
+        After::Passkey => Notice::PasswordChangedPasskey,
+        After::Person => Notice::PasswordChangedPerson,
+        After::Nothing => Notice::PasswordChanged,
+    };
+    let page = cx.sign_in_page(&account.email, Some(notice), true, true);
     cx.page(200, page)
 }
 
@@ -1228,7 +1357,8 @@ fn totp_setup(cx: Cx<'_>, post: bool) -> Reply {
     }
     cx.audit(Some(account.id), "double_authentification_activee");
     let link = cx.url(&format!("/compte?lang={}", lang_of(&account).code()));
-    cx.mail(&account.email, lang_of(&account), Message::TotpChanged { on: true, account: &link });
+    let (when, from) = cx.now_from(lang_of(&account));
+    cx.mail(&account.email, &account.name, lang_of(&account), Message::TotpChanged { on: true, when: &when, from: &from, account: &link, forgot: &cx.forgot_url(lang_of(&account)) });
     let page = pages::recovery_codes(&cx.view(), &codes, Some(Notice::TotpOn));
     cx.page(200, page)
 }
@@ -1296,7 +1426,8 @@ fn totp_off(cx: Cx<'_>, codes: bool) -> Reply {
     let _ = acc.db().delete_totp(account.id);
     cx.audit(Some(account.id), "double_authentification_coupee");
     let link = cx.url(&format!("/compte?lang={}", lang_of(&account).code()));
-    cx.mail(&account.email, lang_of(&account), Message::TotpChanged { on: false, account: &link });
+    let (when, from) = cx.now_from(lang_of(&account));
+    cx.mail(&account.email, &account.name, lang_of(&account), Message::TotpChanged { on: false, when: &when, from: &from, account: &link, forgot: &cx.forgot_url(lang_of(&account)) });
     account_page(cx, Some(Notice::TotpOff))
 }
 

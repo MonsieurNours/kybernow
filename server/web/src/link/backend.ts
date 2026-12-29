@@ -46,7 +46,8 @@ export class StationRefusal extends Error {
 }
 
 async function station<T>(path: string, body: { device_id: string; force: boolean }): Promise<T> {
-  const { res, data } = await request('POST', path, body)
+  // La mise à jour répond une fois son paquet téléchargé : pas de délai.
+  const { res, data } = await request('POST', path, body, { timeout: 0 })
   if (!res.ok) {
     const message = data?.error ?? t('common.error', { status: res.status })
     throw new StationRefusal(res.status, message, String(data?.code ?? 'failed'), data?.device ?? null, typeof data?.retry_after === 'number' ? data.retry_after : null)
@@ -148,7 +149,7 @@ export interface GuestBeat {
   role: ShareRole
   token: string | null
   expires: number
-  end: null | 'stopped' | 'removed'
+  end: null | 'stopped' | 'removed' | 'idle'
   display?: GuestDisplay
   /** Son image : absente d'une Station qui ne connaît pas la qualité (avant le correctif Kyber 0020). */
   image?: GuestImage
@@ -389,7 +390,7 @@ export interface LendBeat {
   expires: number
   until: number | null
   notice: null | { reason: 'taken_back' | 'time_up' | 'slot_end' | 'slot_start'; at: number }
-  end: null | 'taken_back' | 'time_up' | 'slot_end' | 'left' | 'stopped'
+  end: null | 'taken_back' | 'time_up' | 'slot_end' | 'left' | 'idle' | 'stopped'
 }
 
 /** Refus d'une route de l'ami (`error` du contrat), `network` (Admin injoignable) ou `relay` (le relais ne répond pas). */

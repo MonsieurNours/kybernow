@@ -31,6 +31,13 @@ pub struct BusyPort {
     pub process: Option<String>,
 }
 
+/// Pilote NVIDIA plus ancien que l'interface NVENC du moteur.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OldDriver {
+    pub required: String,
+    pub current: String,
+}
+
 /// KyberNow déjà installé sur cet ordinateur (`kybernow.json`).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,6 +53,26 @@ pub struct Existing {
     /// garde les réglages.
     #[serde(default)]
     pub attached: bool,
+    /// Désinstallée en gardant les réglages : la Station elle-même n'est plus là.
+    #[serde(default)]
+    pub removed: bool,
+    /// Les choix de l'installation en place : une réinstallation les reprend.
+    #[serde(default)]
+    pub options: Options,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Options {
+    pub virtual_display: bool,
+    pub gamepads: bool,
+    pub start_with_windows: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options { virtual_display: true, gamepads: true, start_with_windows: true }
+    }
 }
 
 /// Ce que l'installateur envoie à l'interface.
@@ -63,13 +90,22 @@ pub enum Event {
         power_needs_tuning: bool,
         /// KyberNow déjà installé : l'interface propose de conserver les réglages.
         existing: Option<Existing>,
+        /// Le pilote ne sait pas encoder pour le moteur : à mettre à jour avant d'installer.
+        blocked: Option<OldDriver>,
+        /// Aucun pilote de carte graphique : le processeur compressera l'image.
+        no_driver: bool,
+        /// Réseau « Public » : l'installation le passera en « Privé ».
+        public_network: bool,
     },
     PortsValidated { stream_error: Option<String>, console_error: Option<String> },
     Task { id: String, status: TaskStatus },
     Progress { percent: f32 },
     Log { line: String },
+    /// La Station est retirée de cet ordinateur.
+    Uninstalled,
     Done { lan_ip: Option<String>, stream_port: u16, console_port: u16, need_reboot: bool },
-    Failed { task: String, message: String },
+    /// `reboot` : Windows attend un redémarrage, l'installation reprend après.
+    Failed { task: String, message: String, reboot: bool },
 }
 
 /// Ce que l'interface demande à l'installateur.
@@ -80,7 +116,10 @@ pub enum Command {
     ValidatePorts { stream: u16, console: u16 },
     Install(InstallRequest),
     OpenUrl { url: String },
-    Reboot,
+    /// `resume` : l'installateur se rouvre après le redémarrage.
+    Reboot { #[serde(default)] resume: bool },
+    /// Désinstallation (`uninstall.exe`) ; `keep` : garder réglages et appareils.
+    Uninstall { keep: bool },
     Minimize,
     Drag,
     Close,

@@ -13088,6 +13088,22 @@
           }
         }
       }
+    },
+    "Elle ne s'installe pas d'ici. Ouvrez Admin pour en savoir plus." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It can't be installed from here. Open Admin to learn more."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elle ne s'installe pas d'ici. Ouvrez Admin pour en savoir plus."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

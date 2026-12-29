@@ -1,6 +1,5 @@
-//! Icône de KyberNow Station dans la zone de notification de Windows, et près
-//! de l'horloge sous Linux (`linux`, AppIndicator) ; sur une Station Mac,
-//! seulement l'agent de console d'un prêt (`kybernow-console --console`,
+//! Icône de KyberNow Station près de l'horloge, sous Windows et sous Linux
+//! (docs/icone-station.md) ; sur une Station Mac, seulement l'agent de console d'un prêt (`kybernow-console --console`,
 //! l'icône du Mac étant `server/macos/menubar`).
 //!
 //! Tourne dans la session de l'utilisateur, sans droits administrateur : accès à
@@ -9,11 +8,11 @@
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod app;
 // Sur Mac, l'agent de console ne prend que ce qui sert au prêt.
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
-#[cfg_attr(any(target_os = "macos", target_os = "linux"), allow(dead_code))]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 mod console;
 mod fonts;
 #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
@@ -25,24 +24,32 @@ mod i18n;
 mod icons;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod lend;
-#[cfg(target_os = "linux")]
-mod linux;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
+mod model;
+#[cfg(any(windows, target_os = "linux"))]
+mod os;
+#[cfg(any(windows, target_os = "linux"))]
 mod panel;
+#[cfg(any(windows, test))]
+mod place;
 #[cfg(windows)]
 mod password;
-#[cfg_attr(not(windows), allow(dead_code))]
-mod qr;
 #[cfg(windows)]
 mod services;
-#[cfg_attr(not(windows), allow(dead_code))]
-mod share;
 #[cfg(windows)]
 mod startup;
 #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 mod status;
 
-/// `send` et `esc`, communs au panneau et au lanceur du prêt (`/common.js`).
+/// Nom affiché : infobulle, fenêtre, messages, notifications.
+#[cfg(any(windows, target_os = "linux"))]
+pub const TITLE: &str = "KyberNow Station";
+
+/// Lancée avec la session (`kybernow-tray.service`) : l'icône seule, sans fenêtre.
+#[cfg(target_os = "linux")]
+pub const BACKGROUND_ARG: &str = "--background";
+
+/// `send` et `esc` des pages du prêt (`/common.js`).
 pub const COMMON_JS: &str = include_str!("common.js");
 
 /// Une chaîne pour Win32 : UTF-16 terminé par un zéro.
@@ -70,7 +77,7 @@ fn main() {
         std::process::exit(lend::agent::run());
     }
     if let Err(e) = app::run() {
-        app::alert(&i18n::t("tray.startFailed", &[("error", &format!("{e:#}"))]));
+        os::alert(&i18n::t("tray.startFailed", &[("error", &format!("{e:#}"))]));
         std::process::exit(1);
     }
 }
@@ -93,8 +100,12 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some(lend::agent::ARG) {
         std::process::exit(lend::agent::run());
     }
-    if let Err(e) = linux::run_app() {
-        linux::alert(&i18n::t("tray.startFailed", &[("error", &format!("{e:#}"))]));
+    // Ouverte parmi les apps alors que l'accès n'est pas choisi : le premier lancement.
+    if std::env::args().len() == 1 && os::first_launch() {
+        return;
+    }
+    if let Err(e) = app::run() {
+        os::alert(&i18n::t("tray.startFailed", &[("error", &format!("{e:#}"))]));
         std::process::exit(1);
     }
 }

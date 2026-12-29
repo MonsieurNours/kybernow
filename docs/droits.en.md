@@ -25,7 +25,7 @@ This document is the shared contract of Admin, the Rust core and the Link apps (
 
 - On a new Station, **the first device accepted** by the installer (installer token) or in Admin. Accepted from the tray icon, it is only added, and the next one doesn't benefit: granting this right takes Admin or the installer.
 - The setup account starts as an added device.
-- Later devices: in Admin (“Link devices” › “Trusted devices”), or from a trusted device, **on the computer's network**. That device can also give up its own right. Removing someone else's right, or opening a shared account, is done in Admin.
+- Later devices: in Admin (“Access”), or from a trusted device, **on the computer's network**. That device can also give up its own right. Removing someone else's right, or opening a shared account, is done in Admin.
 - A device added with an invitation can't become trusted: add it with a code, and it no longer depends on the invitation.
 - A device added again (reinstalled) starts over as an added device.
 
@@ -52,7 +52,7 @@ The first time this version starts, each existing account gets a role, written t
 - the others: `legacy`. They keep what they could do, nothing more;
 - when in doubt (an invitation whose account can't be found, and an account without a device): `added`.
 
-Admin then asks which ones to keep as trusted: a notice on every page, and the list under “Link devices”, with nothing checked. Those left unchecked become added devices.
+Admin then asks which ones to keep as trusted: a notice on every page, and the list under “Access”, with nothing checked. Those left unchecked become added devices.
 
 ## What the app reads
 
@@ -92,12 +92,13 @@ All under `/api/computer`, with the device's account (`Basic`, or `KyberNow <tok
 
 | Route | What |
 |---|---|
-| `GET /api/computer` | everything at once: `access`, `restart_pending`, `screen`, `sound`, `wake`, `waking`, `awake`, `startup`, `titles`, `share`, `lend`, `recordings`, `update`. A missing section doesn't exist on this Station |
+| `GET /api/computer` | everything at once: `access`, `restart_pending`, `screen`, `sound`, `wake`, `waking`, `awake`, `idle`, `startup`, `titles`, `share`, `lend`, `recordings`, `update`. A missing section doesn't exist on this Station |
 | `PUT /api/computer/screen` | `trigger` (`apps`, `all`, `off`), `on_mode_change` (`follow`, `restore`), `hdr` (`auto`, `never`), `hdr_desktop_gamma` (`2.2`, `srgb`; Windows), `width`, `height`, `refresh` |
 | `POST /api/computer/screen/try` | “Try for 15 s”, in the default mode; `409 session` if someone is using the computer |
 | `POST /api/computer/screen/restore` | “Turn my displays back on”; `409 session`, unless `{"force": true}` |
 | `PUT /api/computer/sound` | `trigger`, `channels` (`auto`, `stereo`, `5.1`, `7.1`), `quality` (`standard`, `hd`, `studio`) |
 | `PUT /api/computer/awake` | `{"session": bool}`: “Stay awake during a session”, right away: no automatic sleep; putting the computer to sleep and closing the lid remain possible. When off, the screen still stays on during the session on Windows. When lending is on, the computer stays awake regardless |
+| `PUT /api/computer/idle` | `{"minutes": 0, 15, 30 or 60}`: “Inactive sessions” ([sessions-inactives.en.md](sessions-inactives.en.md)), right away, session in progress included; 0, never (the default). `GET /api/computer` also gives `choices` |
 | `PUT /api/computer/startup` | `{"with_computer": bool}`: “Start the Station with the computer”, the system's real setting (the icon's and the installer's); `null` in `GET /api/computer` when it can't be read. Turning it off requires `"confirm": true`, otherwise `409 confirm`: once shut down and turned back on, the computer can no longer be reached remotely |
 | `PUT /api/computer/wake/others` | `{"enabled": bool}`: “Can wake your other computers” ([reveil.en.md](reveil.en.md)) |
 | `PUT /api/computer/wake/by` | `{"computer": id}`, or `null` (Auto): “Woken by”; `404 unknown_computer` if it is not in `waking.computers` |
@@ -160,7 +161,6 @@ On the device's side, no right is involved: these settings are missing from the 
 | Setting of the device | Where |
 |---|---|
 | Frames per second (like this screen, 60, 30) | to be created in the core: today, the rate follows the resolution |
-| “Like the window” resolution | feature 8 |
 | Enlarging the picture to the screen's size | feature 10 |
 | Sharpness | feature 10, with the enlarging |
 | Interface sounds | sounds lot, listened to by the author before anything is wired |
