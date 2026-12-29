@@ -9,7 +9,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 IDENTITY="$KYBER_SIGN_IDENTITY"
 mkdir -p "$HERE/build"
 swiftc -O -target arm64-apple-macos15.0 -import-objc-header "$HERE/CGVirtualDisplayPrivate.h" \
-    "$HERE/main.swift" "$HERE/audio.swift" "$HERE/apps.swift" -o "$HERE/build/kybernow-display"
+    "$HERE/main.swift" "$HERE/audio.swift" "$HERE/apps.swift" "$HERE/extra.swift" -o "$HERE/build/kybernow-display"
 "$HERE/build/kybernow-display" self-test >/dev/null || { echo "kybernow-display self-test a échoué" >&2; "$HERE/build/kybernow-display" self-test >&2; exit 1; }
 if security find-identity -v -p codesigning | grep -qF "$IDENTITY"; then
     codesign -f -s "$IDENTITY" -i fr.leslignesclaires.kybernow.station.display "$HERE/build/kybernow-display" 2>/dev/null

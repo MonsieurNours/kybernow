@@ -565,6 +565,7 @@
     }
   },
   "near": {
+    "lost": "The computer stopped answering: this device is no longer one of its displays.",
     "too_old": "Update KyberNow Station on this computer.",
     "refused": "The request was declined on {device}.",
     "expired": "Nobody answered in time on {device}.",

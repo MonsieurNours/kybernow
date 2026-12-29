@@ -565,6 +565,7 @@
     }
   },
   "near": {
+    "lost": "L’ordinateur ne répond plus : cet appareil n’est plus un de ses écrans.",
     "too_old": "Mettez à jour KyberNow Station sur cet ordinateur.",
     "refused": "La demande a été refusée sur {device}.",
     "expired": "Personne n’a répondu à temps sur {device}.",

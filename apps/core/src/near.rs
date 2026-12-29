@@ -19,10 +19,13 @@ use serde_json::{Value, json};
 
 use crate::console::{Answer, Console, ConsoleError, DeviceInfo};
 use crate::i18n::{self, Lang, tr};
+use crate::share::{ShareDisplay, ShareKyber};
 
 /// La Station tient sa réponse 20 s au plus.
 const HOLD_WITHIN: Duration = Duration::from_secs(35);
 const CALL_WITHIN: Duration = Duration::from_secs(10);
+/// Créer un écran prend une à huit secondes.
+const OPEN_WITHIN: Duration = Duration::from_secs(25);
 /// Entre deux essais d'un ordinateur qui ne répond pas.
 const RETRY: [u64; 4] = [2, 5, 15, 30];
 /// Une Station qui ne connaît pas la fonction : de loin en loin, elle a pu
@@ -55,7 +58,7 @@ pub enum Place {
 
 /// `near` de `info` : ce que cette Station sait faire. Absent ou vide, l'app
 /// ne montre rien.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NearInfo {
     #[serde(default, deserialize_with = "known")]
     pub can: Vec<What>,
@@ -225,6 +228,44 @@ pub struct News {
     pub devices: Option<Vec<Device>>,
 }
 
+/// Le jeton échangé : de quoi ouvrir la session de cet appareil
+/// ([`crate::session::SessionParams::near`]). Le secret et le jeton de Kyber ne
+/// vont jamais dans un journal.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Opened {
+    /// La demande ([`Mine::id`]).
+    pub near: String,
+    pub secret: String,
+    pub what: What,
+    #[serde(default)]
+    pub place: Place,
+    #[serde(default)]
+    pub computer: String,
+    pub kyber: ShareKyber,
+    pub display: ShareDisplay,
+    #[serde(default = "five")]
+    pub beat: u64,
+}
+
+fn five() -> u64 {
+    5
+}
+
+impl std::fmt::Debug for Opened {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Opened").field("near", &self.near).field("what", &self.what).field("place", &self.place).field("display", &self.display).finish_non_exhaustive()
+    }
+}
+
+/// Réponse du signe de vie de l'appareil qui reçoit.
+#[derive(Clone, Default, Deserialize)]
+pub struct NearBeat {
+    #[serde(default)]
+    pub token: Option<String>,
+    #[serde(default)]
+    pub end: Option<End>,
+}
+
 /// Une demande qui n'est pas partie.
 #[derive(Debug)]
 pub enum NearError {
@@ -343,7 +384,7 @@ impl Console {
             Err(ureq::Error::Status(401, r)) => Err(NearError::Other(self.failure(ureq::Error::Status(401, r)))),
             sent => match self.answer(sent).map_err(NearError::Other)? {
                 Answer::Ok(r) => r.into_json::<Value>().map_err(|_| NearError::StationTooOld),
-                Answer::Refused(r) => Err(NearError::from_reply(r.status, &r.body.unwrap_or(Value::Null))),
+                Answer::Refused(r) => Err(NearError::from_reply(r.status, &r.body)),
             },
         };
         self.retry_on_refused_token(call)
@@ -385,6 +426,19 @@ impl Console {
     pub fn near_answer(&self, device_id: &str, ask: &str, yes: bool) -> Result<Mine, NearError> {
         let path = format!("api/stream/near/asks/{}/{}", crate::console::path_segment(ask), if yes { "accept" } else { "refuse" });
         self.mine(&path, &json!({ "device_id": device_id }))
+    }
+
+    /// Échanger le jeton ([`Mine::ticket`]) contre l'image. L'écran se crée
+    /// pendant l'appel.
+    pub fn near_open(&self, device_id: &str, ticket: &str) -> Result<Opened, NearError> {
+        let v = self.near_call("api/stream/near/open", &json!({ "device_id": device_id, "ticket": ticket }), OPEN_WITHIN)?;
+        serde_json::from_value(v).map_err(|e| NearError::Other(ConsoleError::Invalid(e.to_string())))
+    }
+
+    /// Signe de vie de l'appareil qui reçoit : jeton de Kyber, ou la fin.
+    pub(crate) fn near_beat(&self, device_id: &str, opened: &Opened, within: Duration) -> Result<NearBeat, NearError> {
+        let v = self.near_call("api/stream/near/beat", &json!({ "device_id": device_id, "near": opened.near, "secret": opened.secret }), within)?;
+        serde_json::from_value(v).map_err(|e| NearError::Other(ConsoleError::Invalid(e.to_string())))
     }
 
     /// Annuler sa demande, retirer l'écran, ou arrêter de recevoir.
@@ -545,8 +599,74 @@ impl Drop for Watch {
     }
 }
 
+/// Un appel d'un pont, en JSON (Apple, Android) : `{"call": …}`.
+///
+/// | `call` | Champs | `value` |
+/// |---|---|---|
+/// | `ask` (console) | `device`, `what`, `place`, `to`, `window` | [`Mine`] |
+/// | `answer` (console) | `device_id`, `ask`, `yes` | [`Mine`] |
+/// | `stop` (console) | `device_id`, `ask` | nul |
+/// | `open` (console) | `device_id`, `ticket` | [`Opened`], à donner à la session (`near`) |
+/// | `covers` | `consents`, `computer`, `ask` | vrai : accepter sans montrer |
+/// | `give` | `consents`, `computer`, `computer_name`, `ask` | les accords à garder |
+/// | `revoke` | `consents`, `computer`, `from` | les accords à garder |
+/// | `forget` | `consents`, `computer` | les accords à garder |
+/// | `end` | `end`, `device` | la phrase, ou nul |
+///
+/// `consents` : le texte gardé par l'app, vide la première fois. Réponse :
+/// `{"code": 0, "value"}`, ou `{"code": 1, "error", "kind"}`
+/// ([`NearError::kind`]). Les appels à la console bloquent.
+pub fn call_json(console: Option<&Console>, call: &str) -> String {
+    let v: Value = serde_json::from_str(call).unwrap_or_default();
+    match answer_call(console, &v) {
+        Ok(value) => json!({ "code": 0, "value": value }).to_string(),
+        Err(e) => json!({ "code": 1, "error": e.text(i18n::current()), "kind": e.kind() }).to_string(),
+    }
+}
+
+fn answer_call(console: Option<&Console>, v: &Value) -> Result<Value, NearError> {
+    let bad = |what: &str| NearError::Refused { code: "invalid".into(), message: format!("appareils proches : {what}") };
+    let word = |k: &'static str| v.get(k).and_then(Value::as_str);
+    let field = |k: &'static str| word(k).ok_or_else(|| bad(k));
+    let console = || console.ok_or_else(|| bad("console"));
+    fn read<T: serde::de::DeserializeOwned>(v: &Value, k: &str) -> Option<T> {
+        v.get(k).and_then(|x| serde_json::from_value(x.clone()).ok())
+    }
+    let ask = || read::<Asked>(v, "ask").ok_or_else(|| bad("ask"));
+    let mut consents = Consents::from_json(word("consents").unwrap_or_default());
+    let value = |x: Mine| serde_json::to_value(x).unwrap_or_default();
+    Ok(match word("call").unwrap_or_default() {
+        "ask" => {
+            let device: DeviceInfo = read(v, "device").ok_or_else(|| bad("device"))?;
+            let what = read(v, "what").ok_or_else(|| bad("what"))?;
+            value(console()?.near_ask(&device, word("to"), what, read(v, "place").unwrap_or_default(), word("window"))?)
+        }
+        "answer" => value(console()?.near_answer(field("device_id")?, field("ask")?, v["yes"].as_bool().unwrap_or(false))?),
+        "stop" => {
+            console()?.near_stop(field("device_id")?, field("ask")?)?;
+            Value::Null
+        }
+        "open" => serde_json::to_value(console()?.near_open(field("device_id")?, field("ticket")?)?).unwrap_or_default(),
+        "covers" => json!(consents.covers(field("computer")?, &ask()?)),
+        "give" => {
+            consents.give(field("computer")?, word("computer_name").unwrap_or_default(), &ask()?);
+            json!(consents.to_json())
+        }
+        "revoke" => {
+            consents.revoke(field("computer")?, read::<Who>(v, "from").as_ref());
+            json!(consents.to_json())
+        }
+        "forget" => {
+            consents.forget(field("computer")?);
+            json!(consents.to_json())
+        }
+        "end" => json!(read::<End>(v, "end").and_then(|e| e.text(i18n::current(), word("device").unwrap_or_default()))),
+        other => return Err(bad(other)),
+    })
+}
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::sync::mpsc;
 
     use super::*;
@@ -656,5 +776,32 @@ mod tests {
         drop(watch);
         assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "plus un mot après la fin");
         assert!(seen.lock().unwrap().iter().all(|(line, _)| line.starts_with("POST /api/stream/near ")));
+    }
+
+    #[test]
+    fn les_ponts_en_json() {
+        let call = |c: Value| serde_json::from_str::<Value>(&call_json(None, &c.to_string())).unwrap();
+        let ask = serde_json::to_value(asked(Some("mac"))).unwrap();
+        let kept = call(json!({ "call": "give", "consents": "", "computer": "sha256:aa", "computer_name": "PC", "ask": ask }))["value"].clone();
+        let covers = |kept: &Value| call(json!({ "call": "covers", "consents": kept, "computer": "sha256:aa", "ask": ask }))["value"].clone();
+        assert_eq!(covers(&kept), true);
+        let kept = call(json!({ "call": "revoke", "consents": kept, "computer": "sha256:aa", "from": { "id": "mac", "name": "" } }))["value"].clone();
+        assert_eq!(covers(&kept), false);
+        assert!(call(json!({ "call": "end", "end": "refused", "device": "iPad" }))["value"].as_str().unwrap().contains("iPad"));
+        assert!(call(json!({ "call": "end", "end": "cancelled", "device": "iPad" }))["value"].is_null());
+        assert_eq!(call(json!({ "call": "open", "device_id": "a", "ticket": "b" }))["kind"], "invalid", "sans console");
+    }
+
+    #[test]
+    fn le_secret_ne_va_pas_au_journal() {
+        let o: Opened = serde_json::from_value(opened()).unwrap();
+        let shown = format!("{o:?}");
+        assert!(!shown.contains("SECRET") && !shown.contains("jwt") && o.place == Place::Left, "{shown}");
+    }
+
+    pub(crate) fn opened() -> Value {
+        json!({ "near": "n1", "secret": "SECRET", "what": "screen", "place": "left", "computer": "Mac",
+                "kyber": { "port": 24812, "fingerprint": "sha256:kk", "token": "jwt", "expires": 120 },
+                "display": { "id": 9, "width": 2752, "height": 2064, "refresh": 120 }, "beat": 5 })
     }
 }

@@ -130,6 +130,7 @@
     "apply": "appliquer les comptes"
   },
   "events": {
+    "extraScreen": "{name} est devenu un écran de l'ordinateur",
     "connected": "{name} s'est connecté",
     "connectedMode": "{name} s'est connecté, écran de {width} × {height} à {refresh} Hz",
     "connectedScreens": "{name} s'est connecté, {count} écrans : {modes}",
@@ -509,6 +510,7 @@
     "noSession": "Aucune session de cet appareil n'est ouverte."
   },
   "near": {
+    "failed": "L'écran n'a pas pu être ajouté.",
     "notThere": "KyberNow Link n'est plus ouvert sur cet appareil.",
     "unable": "Cet appareil ou cet ordinateur ne sait pas le faire.",
     "busy": "Cet appareil répond déjà à une autre demande.",

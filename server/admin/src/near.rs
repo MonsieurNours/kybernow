@@ -26,6 +26,8 @@ pub const ASK_LIFE: Duration = Duration::from_secs(60);
 pub const TICKET_LIFE: Duration = Duration::from_secs(30);
 /// Après un refus, le même appareil ne se redemande pas tout de suite.
 const REFUSED_REST: Duration = Duration::from_secs(15);
+/// Sans signe de vie de qui reçoit pendant ce temps, c'est fini.
+pub const BEAT_GRACE: Duration = Duration::from_secs(20);
 /// Une demande finie se lit encore ce temps-là : celui qui l'a faite l'apprend.
 const TOLD: Duration = Duration::from_secs(45);
 /// Appareils et demandes gardés au plus.
@@ -147,9 +149,15 @@ pub struct Ask {
     /// Début de l'état en cours.
     since: Instant,
     ticket: Option<String>,
+    /// Le secret de ses signes de vie, une fois ouverte.
+    secret: String,
 }
 
 impl Ask {
+    pub fn secret(&self) -> &str {
+        &self.secret
+    }
+
     fn live(&self) -> bool {
         !matches!(self.state, State::Ended(_))
     }
@@ -232,6 +240,7 @@ impl Inner {
                 State::Waiting if age >= ASK_LIFE => Some(End::Expired),
                 State::Waiting if !self.devices.contains_key(&a.to) => Some(End::Gone),
                 State::Accepted if age >= TICKET_LIFE => Some(End::Expired),
+                State::Open if age >= BEAT_GRACE => Some(End::Gone),
                 _ => None,
             };
             if let Some(end) = end {
@@ -256,7 +265,6 @@ impl Near {
         self.offered.lock().unwrap().clone()
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn offer(&self, can: Vec<What>) {
         *self.offered.lock().unwrap() = can;
     }
@@ -378,7 +386,7 @@ impl Near {
                 i.asks.remove(old);
             }
             let (state, ticket) = if own { (State::Accepted, Some(secret())) } else { (State::Waiting, None) };
-            let a = Ask { id: hex::encode(rand::random::<[u8; 8]>()), what: w.what, to: w.to, to_name, receiver, place: w.place, window: w.window, state, since: now, ticket, from: w.from };
+            let a = Ask { id: hex::encode(rand::random::<[u8; 8]>()), what: w.what, to: w.to, to_name, receiver, place: w.place, window: w.window, state, since: now, ticket, secret: String::new(), from: w.from };
             let v = a.view(a.from.key());
             i.asks.push(a);
             Ok(v)
@@ -409,7 +417,6 @@ impl Near {
     }
 
     /// Le jeton sert, une seule fois, à l'appareil qui reçoit.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn redeem(&self, ticket: &str, key: &str, now: Instant) -> Result<(Ask, Arrival), No> {
         let done = self.with(now, |i| {
             let a = i
@@ -418,13 +425,33 @@ impl Near {
                 .find(|a| a.state == State::Accepted && a.receiver == key && a.ticket.as_deref().is_some_and(|t| same(ticket, t)))
                 .ok_or(No::Unknown)?;
             let who = i.devices.get(key).map(|d| d.who.clone()).ok_or(No::NotThere)?;
-            (a.state, a.since, a.ticket) = (State::Open, now, None);
+            (a.state, a.since, a.ticket, a.secret) = (State::Open, now, None, secret());
             Ok((a.clone(), who))
         });
         if done.is_ok() {
             self.changed.notify_waiters();
         }
         done
+    }
+
+    /// Signe de vie de qui reçoit ; `Err` : pourquoi c'est fini, `None` si
+    /// l'ordinateur ne connaît plus cette demande.
+    pub fn beat(&self, id: &str, key: &str, secret: &str, now: Instant) -> Result<(), Option<End>> {
+        self.with(now, |i| {
+            let a = i.asks.iter_mut().find(|a| a.id == id && a.receiver == key && same(secret, &a.secret)).ok_or(None)?;
+            match a.state {
+                State::Open => {
+                    a.since = now;
+                    Ok(())
+                }
+                State::Ended(why) => Err(Some(why)),
+                _ => Err(None),
+            }
+        })
+    }
+
+    pub fn is_open(&self, id: &str) -> bool {
+        self.inner.lock().unwrap().asks.iter().any(|a| a.id == id && a.state == State::Open)
     }
 
     /// Celui qui a demandé annule ou arrête ; celui qui reçoit s'arrête.
@@ -673,6 +700,24 @@ mod tests {
         assert!(n.forget("mac", t).is_empty());
         assert_eq!(n.forget("ipad", t).len(), 0, "un jeton pas encore servi n'a rien ouvert");
         assert!(n.redeem(&ticket(&again), "ipad", t).is_err());
+    }
+
+    #[test]
+    fn sans_signe_de_vie_c_est_fini() {
+        let t = Instant::now();
+        let n = two(t);
+        let own = n.ask(wish(What::Screen, from("ipad"), "ipad"), t).unwrap();
+        let (a, _) = n.redeem(&ticket(&own), "ipad", t).unwrap();
+        let s = |x: u64| t + Duration::from_secs(x);
+        assert_eq!(n.beat(&a.id, "ipad", a.secret(), s(15)), Ok(()));
+        assert_eq!(n.beat(&a.id, "ipad", "faux", s(16)), Err(None));
+        assert_eq!(n.beat(&a.id, "mac", a.secret(), s(16)), Err(None), "le secret ne suffit pas");
+        n.tick(s(34));
+        assert!(n.is_open(&a.id));
+        n.tick(s(35));
+        assert!(!n.is_open(&a.id));
+        assert_eq!(n.beat(&a.id, "ipad", a.secret(), s(36)), Err(Some(End::Gone)));
+        assert_eq!(n.beat(&a.id, "ipad", a.secret(), s(35) + TOLD), Err(None), "puis oubliée");
     }
 
     #[test]

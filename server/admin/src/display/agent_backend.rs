@@ -12,12 +12,14 @@
 
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 
 use super::agent_pipe::{AgentPipe, CALL_TIMEOUT, OBSERVE_TIMEOUT};
+use super::extra::{self, Extends, Extra};
 use super::{Backend, Created, Follow, MAX_SCREENS, Mode, Observed, PhysicalDisplay, PointerRecord, Screen, hdr, slot_guid};
 
 /// Variable d'environnement : chemin de l'agent, s'il n'est pas à côté d'Admin.
@@ -88,6 +90,8 @@ pub struct AgentBackend {
     pipe: AgentPipe,
     /// Écrans virtuels en place, par rang.
     created: Mutex<[Option<u32>; MAX_SCREENS]>,
+    /// L'écran en plus : l'agent reste tant qu'il est là.
+    extra: AtomicBool,
     /// Écrans suivis par la veille, le principal en premier.
     watched: Mutex<Vec<u32>>,
     /// Ce que l'agent a dit de lui au démarrage (`driver`), sinon le système.
@@ -105,6 +109,7 @@ impl AgentBackend {
             system,
             pipe: AgentPipe::new(path),
             created: Mutex::new([None; MAX_SCREENS]),
+            extra: AtomicBool::new(false),
             watched: Mutex::new(Vec::new()),
             description: Mutex::new(description.to_string()),
             desktop: Mutex::new(String::new()),
@@ -130,9 +135,14 @@ impl AgentBackend {
         self.system.name(id)
     }
 
+    /// Sur Mac, plus aucun écran virtuel : l'agent peut s'arrêter.
+    fn idle(&self) -> bool {
+        !self.system.always_on() && !self.extra.load(Ordering::SeqCst) && self.created.lock().unwrap().iter().all(Option::is_none)
+    }
+
     /// Sur Mac, sans écran virtuel restant, l'agent s'arrête après `restore`.
     fn finish_if_idle(&self) {
-        if !self.system.always_on() && self.created.lock().unwrap().iter().all(Option::is_none) {
+        if self.idle() {
             let _ = self.call(json!({ "cmd": "restore" }), false);
             self.pipe.finish(FINISH_WITHIN);
         }
@@ -253,7 +263,7 @@ impl Backend for AgentBackend {
     }
     fn restore(&self) -> Result<()> {
         self.call(json!({ "cmd": "restore" }), false)?;
-        if !self.system.always_on() && self.created.lock().unwrap().iter().all(Option::is_none) {
+        if self.idle() {
             self.pipe.finish(FINISH_WITHIN);
         }
         Ok(())
@@ -290,6 +300,35 @@ impl Backend for AgentBackend {
     fn resizes(&self) -> bool {
         // KWin fixe la taille d'un écran virtuel à sa création.
         self.follow.lock().unwrap().is_some() && *self.desktop.lock().unwrap() != "KDE"
+    }
+    fn extends(&self) -> Extends {
+        // Linux : pas encore (docs/ecran-en-plus.md).
+        if self.system == System::Mac { Extends::Always } else { Extends::No }
+    }
+    fn extend(&self, ask: &extra::Ask) -> Result<Extra> {
+        let m = ask.mode;
+        let req = json!({ "cmd": "extend", "width": m.width, "height": m.height, "refresh": m.refresh, "hidpi": hidpi(m.width),
+                          "left": ask.left, "name": ask.name, "serial": ask.serial });
+        self.extra.store(true, Ordering::SeqCst);
+        let made = self.call(req, true).and_then(|v| {
+            let v = v.context("agent arrêté")?;
+            let id = v["id"].as_u64().context("identifiant d'écran absent")? as u32;
+            Ok(Extra { gdi_name: self.name(id), mode: mode_of(&v) })
+        });
+        if made.is_err() {
+            self.extra.store(false, Ordering::SeqCst);
+            self.finish_if_idle();
+        }
+        made
+    }
+    fn retract(&self) -> Result<()> {
+        let done = self.call(json!({ "cmd": "retract" }), false);
+        self.extra.store(false, Ordering::SeqCst);
+        if let Ok(Some(v)) = &done {
+            tracing::info!("écran en plus : {} fenêtre(s) remise(s) à leur place", v["windows"].as_u64().unwrap_or(0));
+        }
+        self.finish_if_idle();
+        done.map(|_| ())
     }
     fn displays(&self) -> Result<Vec<PhysicalDisplay>> {
         let v = self.call(json!({ "cmd": "displays" }), true)?.context("agent arrêté")?;

@@ -212,6 +212,8 @@ pub const ROUTES: &[Route] = &[
     r(Method::POST, "/api/stream/near", Near, Class::Settings),
     r(Method::POST, "/api/stream/near/asks", Near, Class::Settings),
     r(Method::POST, "/api/stream/near/asks/{id}/{action}", Near, Class::Settings),
+    r(Method::POST, "/api/stream/near/open", Near, Class::Settings),
+    r(Method::POST, "/api/stream/near/beat", Near, Class::Settings),
     r(Method::POST, "/api/local/near", Local, Class::Never),
     r(Method::POST, "/api/local/near/asks", Local, Class::Never),
     r(Method::DELETE, "/api/local/near/asks/{id}", Local, Class::Never),

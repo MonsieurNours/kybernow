@@ -201,6 +201,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/stream/near", post(crate::near_api::near))
         .route("/api/stream/near/asks", post(crate::near_api::ask))
         .route("/api/stream/near/asks/{id}/{action}", post(crate::near_api::act))
+        .route("/api/stream/near/open", post(crate::near_api::open))
+        .route("/api/stream/near/beat", post(crate::near_api::beat))
         .route("/api/local/near", post(crate::near_api::local_near))
         .route("/api/local/near/asks", post(crate::near_api::local_ask))
         .route("/api/local/near/asks/{id}", axum::routing::delete(crate::near_api::local_stop))

@@ -130,6 +130,7 @@
     "apply": "apply account changes"
   },
   "events": {
+    "extraScreen": "{name} became a display of the computer",
     "connected": "{name} connected",
     "connectedMode": "{name} connected, {width} × {height} display at {refresh} Hz",
     "connectedScreens": "{name} connected, {count} displays: {modes}",
@@ -509,6 +510,7 @@
     "noSession": "This device has no open session."
   },
   "near": {
+    "failed": "The display could not be added.",
     "notThere": "KyberNow Link is no longer open on that device.",
     "unable": "That device or this computer can't do it.",
     "busy": "That device is already answering another request.",
