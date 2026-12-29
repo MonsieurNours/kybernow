@@ -1,11 +1,10 @@
 //! Icône de KyberNow Link dans la zone de notification (docs/link-ui.md,
 //! « Icône près de l'horloge ») : une fenêtre cachée sur son propre fil (elle
-//! ne dépend ni de l'accueil ni de la session), l'icône dessinée par
-//! `glyph.rs` en blanc ou en noir selon le thème de la barre des tâches, et un
-//! menu de Windows construit à chaque ouverture depuis `menu.rs`.
+//! ne dépend ni de l'accueil ni de la session), l'icône de la marque (`glyph.rs`)
+//! en blanc ou en noir selon le thème de la barre des tâches, et un menu de
+//! Windows construit à chaque ouverture depuis `menu.rs`.
 //!
-//! Clic droit : le menu ; clic gauche : le même menu, après le délai du
-//! double clic de Windows (un menu déjà ouvert mangerait le second clic) ;
+//! Clic : le panneau (`ui/tray_panel.rs`), tout de suite ; clic droit : le menu ;
 //! double clic : la fenêtre. Menu ouvert, ses lignes suivent l'app chaque
 //! seconde (mesures de la session, état des ordinateurs) et le sous-menu d'un
 //! ordinateur est refait à son ouverture. Le menu est sombre ou clair comme la
@@ -21,7 +20,7 @@ use std::sync::atomic::{AtomicIsize, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use tauri::AppHandle;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateDIBSection, DIB_RGB_COLORS, HBITMAP, RDW_ERASE, RDW_INVALIDATE, RDW_UPDATENOW,
     RedrawWindow,
@@ -35,13 +34,16 @@ use windows::Win32::UI::Controls::{
 use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
 use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
 use windows::Win32::UI::Shell::{
+    NOTIFYICONIDENTIFIER, Shell_NotifyIconGetRect,
     NIF_ICON, NIF_MESSAGE, NIF_SHOWTIP, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NIM_SETVERSION, NIN_SELECT, NINF_KEY,
     NOTIFYICON_VERSION_4, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, HSTRING, PCSTR, PCWSTR, PWSTR, w};
 
-use crate::glyph::{self, Look};
+use crate::glyph;
+use crate::menu::Look;
+use crate::ui::tray_panel;
 use crate::i18n::t;
 use crate::menu::{self, Cmd, Item, Mark};
 
@@ -49,7 +51,7 @@ use crate::menu::{self, Cmd, Item, Mark};
 const WM_APP_TRAY: u32 = WM_APP + 1;
 const WM_APP_REFRESH: u32 = WM_APP + 2;
 /// Clic gauche en attente d'un éventuel double clic.
-const TIMER_CLICK: usize = 1;
+const TIMER_PANEL: usize = 14;
 /// Menu ouvert : ses lignes suivent l'app.
 const TIMER_LIVE: usize = 2;
 /// L'icône n'a pas pu être posée (barre des tâches pas encore prête).
@@ -84,8 +86,6 @@ struct Tray {
     /// Ce qui est dessiné : état, barre claire, taille.
     drawn: Option<(Look, bool, i32)>,
     tip: String,
-    /// Clic gauche en attente : où ouvrir le menu.
-    click: Option<(i32, i32)>,
     last_double: Option<Instant>,
     open: Option<Open>,
 }
@@ -101,7 +101,13 @@ fn hwnd() -> HWND {
 }
 
 fn tr(key: &str, params: &[(&str, &str)]) -> String {
-    t(key, params)
+    tray_panel::text(key, params)
+}
+
+/// Où est l'icône, en pixels de l'écran ; cachée derrière le ^ : là où est le pointeur.
+fn icon_rect(hwnd: HWND, x: i32, y: i32) -> RECT {
+    let id = NOTIFYICONIDENTIFIER { cbSize: std::mem::size_of::<NOTIFYICONIDENTIFIER>() as u32, hWnd: hwnd, uID: ICON_ID, ..Default::default() };
+    unsafe { Shell_NotifyIconGetRect(&id) }.unwrap_or(RECT { left: x - 8, top: y - 8, right: x + 8, bottom: y + 8 })
 }
 
 /// Lance l'icône sur son fil.
@@ -186,18 +192,18 @@ fn light_taskbar() -> bool {
     r.is_ok() && value == 1
 }
 
-/// Taille d'une petite icône à l'échelle de l'écran (16 px à 100 %, 24 à 150 %…).
+/// Taille d'une petite icône à l'échelle de la barre des tâches (16 px à 100 %, 24 à 150 %…) : celle de l'écran où elle
+/// est, pas celle de notre fenêtre cachée.
 fn icon_size(hwnd: HWND) -> i32 {
-    let dpi = unsafe { GetDpiForWindow(hwnd) }.max(96);
+    let bar = unsafe { FindWindowW(w!("Shell_TrayWnd"), None) }.unwrap_or(hwnd);
+    let dpi = unsafe { GetDpiForWindow(bar) }.max(96);
     unsafe { GetSystemMetricsForDpi(SM_CXSMICON, dpi) }.clamp(16, 64)
 }
 
 fn make_icon(size: i32, look: Look, light: bool) -> Option<HICON> {
-    let color = if light { [0, 0, 0] } else { [255, 255, 255] };
-    let mut px = glyph::rgba(size as u32, look, color);
-    for p in px.chunks_mut(4) {
-        p.swap(0, 2);
-    }
+    let color = if light { 0 } else { 255 };
+    // Une seule couleur : l'ordre des composantes ne change rien.
+    let px = glyph::rgba(size as u32, look, color)?;
     // Masque d'une couleur tout à zéro : l'alpha de l'image décide.
     let row = (size as usize).div_ceil(16) * 2;
     let mask = vec![0u8; row * size as usize];
@@ -211,8 +217,8 @@ fn data(hwnd: HWND) -> NOTIFYICONDATAW {
 /// Icône et infobulle selon l'app ; posée si elle ne l'est pas encore.
 fn update(hwnd: HWND) {
     let Some(app) = APP.get() else { return };
-    let state = crate::ui::tray_state(app);
-    let look = if state.sessions.is_empty() { Look::Idle } else { Look::Lit };
+    let state = crate::ui::tray_state(app, TRAY.with_borrow(|t| t.open.is_some()));
+    let look = menu::look(&state);
     let tip = menu::tooltip(&state, &tr);
     let key = (look, light_taskbar(), icon_size(hwnd));
     TRAY.with_borrow_mut(|tray| {
@@ -255,6 +261,18 @@ fn update(hwnd: HWND) {
     });
     if TRAY.with_borrow(|t| t.open.is_some()) {
         live(&state);
+    }
+    let panel = tray_panel::is_open();
+    if panel {
+        tray_panel::refresh(app);
+    }
+    // Panneau ouvert : mesures et durées suivent chaque seconde, comme dans le menu.
+    unsafe {
+        if panel {
+            SetTimer(Some(hwnd), TIMER_PANEL, 1000, None);
+        } else {
+            let _ = KillTimer(Some(hwnd), TIMER_PANEL);
+        }
     }
 }
 
@@ -505,7 +523,7 @@ fn refill(sub: HMENU) {
     let Some(key) = TRAY.with_borrow(|t| t.open.as_ref().and_then(|o| o.subs.iter().find(|(h, _)| *h == sub).map(|(_, k)| k.clone()))) else {
         return;
     };
-    let state = crate::ui::tray_state(app);
+    let state = crate::ui::tray_state(app, true);
     let Some(c) = state.computers.iter().find(|c| c.id == key) else { return };
     let items = menu::computer(&state, c, &tr);
     TRAY.with_borrow_mut(|tray| {
@@ -547,9 +565,10 @@ fn show_menu(hwnd: HWND, x: i32, y: i32) {
     if TRAY.with_borrow(|t| t.open.is_some()) {
         return;
     }
+    tray_panel::close(app);
     // Les ordinateurs, tout de suite : le menu suit leurs réponses.
     crate::ui::poll_soon(app);
-    let state = crate::ui::tray_state(app);
+    let state = crate::ui::tray_state(app, true);
     let top = menu::build(&state, &tr);
     let Ok(root) = (unsafe { CreatePopupMenu() }) else { return };
     let (before, dark) = menu_theme(hwnd);
@@ -603,24 +622,28 @@ unsafe fn wndproc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> 
                         }
                     }
                     WM_CONTEXTMENU => show_menu(hwnd, x, y),
-                    e if e == NIN_SELECT | NINF_KEY => show_menu(hwnd, x, y),
+                    e if e == NIN_SELECT | NINF_KEY => {
+                        if let Some(app) = APP.get() {
+                            let _ = SetForegroundWindow(hwnd);
+                            tray_panel::toggle(app, icon_rect(hwnd, x, y));
+                            SetTimer(Some(hwnd), TIMER_PANEL, 1000, None);
+                        }
+                    }
                     NIN_SELECT => {
-                        let double = GetDoubleClickTime();
-                        let after_double = TRAY.with_borrow(|t| t.last_double.is_some_and(|d| d.elapsed() < Duration::from_millis(u64::from(double))));
-                        if !after_double {
+                        let double = Duration::from_millis(u64::from(GetDoubleClickTime()));
+                        let after_double = TRAY.with_borrow(|t| t.last_double.is_some_and(|d| d.elapsed() < double));
+                        if !after_double && let Some(app) = APP.get() {
                             // Le premier plan tout de suite, tant que Windows le permet.
                             let _ = SetForegroundWindow(hwnd);
-                            TRAY.with_borrow_mut(|t| t.click = Some((x, y)));
-                            SetTimer(Some(hwnd), TIMER_CLICK, double, None);
+                            tray_panel::toggle(app, icon_rect(hwnd, x, y));
+                            // Le panneau ouvert se tient à jour.
+                            SetTimer(Some(hwnd), TIMER_PANEL, 1000, None);
                         }
                     }
                     WM_LBUTTONDBLCLK => {
-                        let _ = KillTimer(Some(hwnd), TIMER_CLICK);
-                        TRAY.with_borrow_mut(|t| {
-                            t.click = None;
-                            t.last_double = Some(Instant::now());
-                        });
+                        TRAY.with_borrow_mut(|t| t.last_double = Some(Instant::now()));
                         if let Some(app) = APP.get() {
+                            tray_panel::close(app);
                             crate::ui::tray_command(app, Cmd::Open);
                         }
                     }
@@ -630,13 +653,7 @@ unsafe fn wndproc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> 
             }
             WM_TIMER => {
                 match wparam.0 {
-                    TIMER_CLICK => {
-                        let _ = KillTimer(Some(hwnd), TIMER_CLICK);
-                        if let Some((x, y)) = TRAY.with_borrow_mut(|t| t.click.take()) {
-                            show_menu(hwnd, x, y);
-                        }
-                    }
-                    TIMER_LIVE | TIMER_RETRY => update(hwnd),
+                    TIMER_LIVE | TIMER_RETRY | TIMER_PANEL => update(hwnd),
                     _ => {}
                 }
                 LRESULT(0)

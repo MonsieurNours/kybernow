@@ -1122,7 +1122,8 @@ Les apps Mac et Windows ont une icône près de l'horloge : dans la barre des me
 
 - **Dessin** : le symbole de KyberNow Link seul (état `now` de [brand/v2](../brand/v2/README.md)), d'une seule couleur : image modèle sur Mac (le système la teinte), blanche ou noire selon le thème de la barre des tâches sur Windows. Il ne ressemble pas à l'icône de KyberNow Station (la tuile en couleur et sa pastille) : sur un PC qui a les deux, deux icônes. En session, le symbole s'allume (variante distincte, lisible en petit). Infobulle : « KyberNow Link », en session « KyberNow Link · en session sur {nom} » / “KyberNow Link · in session on {name}”, sur plusieurs ordinateurs « KyberNow Link · en session sur {n} ordinateurs » / “KyberNow Link · in session on {n} computers”.
 - **Dessin sur Mac depuis la 0.90** : sept états, d'une seule couleur, lisibles sans elle (`brand/v3/produits/icones-systeme/mac`). Plusieurs à la fois, le premier de cette liste : une demande attend, enregistrement, prêté, en session, mise à jour, aucun ordinateur en ligne, au repos. L'infobulle et VoiceOver disent l'état.
-- **Clic** : sur Mac, un clic ouvre le **panneau**, un clic droit (ou Ctrl + clic) le menu. Sur Windows, clic droit ou gauche ouvre le même menu (au clic gauche, après le délai du double clic de Windows) ; un double clic ouvre la fenêtre.
+- **Clic** : sur Mac, un clic ouvre le **panneau**, un clic droit (ou Ctrl + clic) le menu.
+- **Windows, depuis la 0.90** : les signes et les états de « États de l'icône près de l'horloge », plus bas. Clic gauche, le panneau, tout de suite ; clic droit, le menu ; double clic, la fenêtre. Le panneau montre la session et ses mesures, les ordinateurs avec leur commande, les derniers jeux et apps, puis « Ouvrir KyberNow Link », « Ajouter ou rejoindre » et « Compte, réglages, quitter ». Une seule commande pleine à la fois ; aucune quand il dit autre chose d'abord (mise à jour, demande, ordinateur prêté). Le nom d'un ordinateur ouvre sa page : profil, réglages, Admin, Station. Les commandes de la session sont groupées dans « Commandes de la session » ; un invité et un ami les ont dans la barre de session et dans le menu. « Garder le son » seulement avec une autre session.
 
 ### Panneau (Mac)
 
@@ -1434,7 +1435,7 @@ Contrat : [titres.md](titres.md). Textes : `titles` des catalogues `ecrans/link`
 - **Une rangée sous l'ordinateur choisi** : « Reprendre » (le dernier ouvert, avec sa date et sa durée), les favoris, les récents. « Tout voir » : recherche, filtre par origine quand il y en a deux ou plus.
 - **Un clic ouvre la session et lance le titre**, avant l'app « Au début de la session ». Ordinateur éteint : le réveiller, garder le titre, l'ouvrir quand il répond.
 - **Pas de rangée** : Station d'avant, titres coupés, rien de permis. Le bloc prend la place.
-- **Dire où en est le titre**, sans jamais bloquer la session : un avis bref par étape, gardé tant que le titre est en route, en erreur s'il ne s'ouvrira pas. Ouvert : rien, on le voit.
+- **Dire où en est le titre**, sans jamais bloquer la session : un avis bref par étape (cinq secondes, jamais gardé sur l'image), en erreur s'il ne s'ouvrira pas. Ouvert : rien, on le voit.
 - **Un invité voit les titres sans pouvoir les ouvrir** : « {nom} vous montre ses jeux et ses apps. » ; pas de bouton, pas de favori, et ordinateur éteint, pas de « Choisissez un titre… ».
 - Un nom de titre ne va ni dans un journal, ni dans une notification du système.
 - **Sans image** : les initiales en blanc sur un dégradé en diagonale, une teinte parmi huit (`tint`), dans cet ordre : `#4A3FA8`→`#231C5E`, `#1F6F8B`→`#0D3242`, `#1E7A5A`→`#0C3527`, `#8A5A1B`→`#3D260A`, `#9A3B4F`→`#451824`, `#7A3C94`→`#351842`, `#3E5C8F`→`#1A2842`, `#5F6B2A`→`#292F10`.

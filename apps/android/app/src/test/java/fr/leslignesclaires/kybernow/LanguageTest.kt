@@ -29,4 +29,9 @@ class LanguageTest {
         assertEquals(here.screenWidthDp, there.screenWidthDp)
         assertEquals(here.uiMode, there.uiMode)
     }
+
+    @Test
+    fun la_premiere_langue_que_l_app_connait() {
+        for ((device, spoken) in listOf("es,fr" to "fr", "es,en-GB,fr" to "en", "fr-CA" to "fr", "de" to "en", "en,fr" to "en")) assertEquals(device, spoken, spokenHere(android.os.LocaleList.forLanguageTags(device)))
+    }
 }

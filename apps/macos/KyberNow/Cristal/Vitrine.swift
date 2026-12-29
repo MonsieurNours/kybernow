@@ -183,6 +183,21 @@ enum VitrineScenes {
         case "link.eteint.demande":
             offline()
             app.store.setDemoWake(d.id("attic"), waking: true, unanswered: false, by: d.name("studio"))
+        case "link.eteint.titre":
+            offline()
+            app.store.setDemoWake(d.id("attic"), waking: true, unanswered: false, by: d.name("studio"))
+            if let t = app.titles.ordered(d.id("attic")).first { app.titles.planned = .init(host: d.id("attic"), title: t) }
+        case _ where id.hasPrefix("link.tout"):
+            if id == "link.tout.travail" { pick("montage") } else if id == "link.tout.studio" { pick("studio") }
+            app.demoSearch = TitleSearch(words: id == "link.tout.recherche" ? "col" : id == "link.tout.rien" ? "zzz" : "", source: id == "link.tout.source" ? "steam" : "")
+            app.demoMenu = "titles"
+        case "link.favori", "link.favori.enleve":
+            guard let t = app.titles.ordered(d.id("main")).first(where: { $0.id == "col" }) else { return nil }
+            if id == "link.favori" { app.titles.set(.titles(d.gameTitles("main")), favorites: Set(d.favourites("main") + ["col"]), for: d.id("main")) }
+            app.show(Ecran.link(id == "link.favori" ? "titles.mis" : "titles.enleve", ["t": t.name]), icon: .etoile)
+        case "link.connexion.titre":
+            guard let t = d.gameTitles("main").first(where: { $0.id == "col" }) else { return nil }
+            return stage(steps(t.name, .connecting, detail: Ecran.link("titles.sur", ["n": d.name("main")])), .withTitles, beam: 1 / 3, d)
         case "link.connexion": return stage(steps(d.name("main"), .connecting), alone ? .alone : .withTitles, beam: 1 / 3, d)
         case _ where id.hasPrefix("computer.") || id.hasPrefix("settings."): return VitrineReglages.scene(id, d)
         case _ where id.hasPrefix("linkinstall."): return VitrineHorloge.firstRun(id, app, d)
@@ -232,7 +247,7 @@ enum VitrineScenes {
 
 extension VitrineScenes {
     /// Un instant de la connexion : l'étape installée, la lumière au repos dans sa boucle.
-    private static func steps(_ name: String, _ stage: CrystalSteps.Stage, long: Bool = false, route: CrystalSteps.Route = .computer) -> ConnectionSteps {
+    private static func steps(_ name: String, _ stage: CrystalSteps.Stage, long: Bool = false, route: CrystalSteps.Route = .computer, detail: String? = nil) -> ConnectionSteps {
         let s = CrystalSteps(route), start = 1_600_000.0
         s.at(stage == .restarting ? .firstImages : stage)
         for i in 0 ..< 20 { _ = s.moment(at: start + Double(i) * 100) }
@@ -242,7 +257,7 @@ extension VitrineScenes {
         }
         let last = start + (long ? 8.0 : 3) * 1600 + 1450
         for t in stride(from: start + 4000, to: last, by: 100) { _ = s.moment(at: t) }
-        return ConnectionSteps(title: name, source: .still(s.moment(at: last)), cancel: {})
+        return ConnectionSteps(title: name, detail: detail, source: .still(s.moment(at: last)), cancel: {})
     }
 
     private static func stage(_ s: ConnectionSteps, _ kind: HomeLayout.Kind, beam: Double, _ d: VitrineData) -> VitrineScene {
@@ -338,6 +353,9 @@ final class VitrineData {
 
     func fill(_ app: AppModel) {
         app.demoMenu = nil
+        #if os(macOS)
+        app.demoSearch = TitleSearch()
+        #endif
         let lists = tree["listes"] as? [String: String] ?? [:]
         app.demoLists = [:]
         app.demoHomeList = lists["maison"]

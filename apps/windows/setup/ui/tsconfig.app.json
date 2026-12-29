@@ -17,7 +17,8 @@
     "allowJs": true,
     "checkJs": true,
     "moduleDetection": "force",
-    "paths": { "$appui/*": ["../../ui/src/*"] }
+    /* apps/cristal n'a pas de dépendances à elle : elle se vérifie avec celles de cette page. */
+    "paths": { "$cristal": ["../../../cristal/index.ts"], "$cristal/*": ["../../../cristal/*"], "svelte": ["./node_modules/svelte"], "svelte/*": ["./node_modules/svelte/*"], "vite/*": ["./node_modules/vite/*"] }
   },
   "include": ["src/**/*.ts", "src/**/*.js", "src/**/*.svelte"]
 }

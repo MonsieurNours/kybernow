@@ -258,7 +258,6 @@ fn une_coupure_ferme_tout_et_le_retour_se_dit() {
     assert_eq!(t.board().view.modal.as_ref().unwrap().1.since, since, "le décompte ne rejoue pas l'entrée");
     // Une manette avait déjà appuyé quand la page est arrivée : rien ne repart.
     t.click("[data-a=reessayer]");
-    t.click("[data-a=accueil]");
     assert!(t.asked().is_empty() && t.board().view.modal.is_some());
     t.wait(600.0);
     t.click("[data-a=reessayer]");

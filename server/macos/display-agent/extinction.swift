@@ -14,6 +14,7 @@
 // attend sa fin (`guard`), et par Admin (`recover`). Un verrou les fait passer
 // l'un après l'autre.
 
+import AppKit
 import CoreGraphics
 import Foundation
 
@@ -48,6 +49,9 @@ final class Extinction {
     /// Après un de nos changements, macOS finit de poser les écrans : ce n'est
     /// pas une agitation.
     static let settling = 0.5
+    /// Un outil d'écrans (BetterDisplay…) réagit à l'écran virtuel qu'on vient de
+    /// poser : le laisser finir avant d'éteindre.
+    static let afterTool = 0.5
     static let confirm = 4.0
 
     /// Au-delà, l'appel lui-même a traîné : macOS s'est figé. On ne lui demande
@@ -65,11 +69,17 @@ final class Extinction {
     private var layout: [String]
     private var calmSince: Double
     private var oursUntil: Double
+    /// Dernier changement, les nôtres compris.
+    private var stillSince: Double
+    /// Calme demandé après la pose de l'écran virtuel : 0 sans outil d'écrans.
+    private let still: Double
 
-    /// `calm` : secondes sans changement d'écrans avant la session.
-    init(_ ids: [CGDirectDisplayID], calm: Double, _ s: ScreenControl) {
+    /// `calm` : secondes sans changement d'écrans avant la session ; `tool` : un
+    /// outil d'écrans tourne.
+    init(_ ids: [CGDirectDisplayID], calm: Double, tool: Bool = false, _ s: ScreenControl) {
         (left, begun, layout, calmSince) = (ids, s.now(), s.layout(), s.now() - calm)
         oursUntil = s.now() + Self.settling
+        (stillSince, still) = (s.now(), tool ? Self.afterTool : 0)
     }
 
     /// Pendant l'ouverture : tout, d'une traite si macOS est calme.
@@ -89,7 +99,7 @@ final class Extinction {
     func look(_ s: ScreenControl) {
         let seen = s.layout()
         guard seen != layout else { return }
-        layout = seen
+        (layout, stillSince) = (seen, s.now())
         if s.now() > oursUntil { calmSince = s.now() }
     }
 
@@ -115,7 +125,7 @@ final class Extinction {
     func step(_ s: ScreenControl, claim: () -> Bool) -> Step {
         guard let id = left.first else { return .done }
         look(s)
-        guard s.now() - calmSince >= Self.quiet else {
+        guard s.now() - calmSince >= Self.quiet, !off.isEmpty || s.now() - stillSince >= still else {
             return s.now() - begun < Self.patience ? .wait : giveUp(.busy, s)
         }
         guard s.virtualReady() else { return giveUp(.noPicture, s) }
@@ -161,6 +171,18 @@ final class Extinction {
     static func stillOwed(_ ids: [CGDirectDisplayID], on: Set<CGDirectDisplayID>, doubtful: Set<CGDirectDisplayID>) -> [CGDirectDisplayID] {
         ids.filter { !on.contains($0) || doubtful.contains($0) }
     }
+}
+
+/// Des outils qui créent, éteignent ou règlent des écrans eux aussi. Par un mot
+/// entier de leur identifiant : ils en changent parfois d'une version à l'autre.
+func isDisplayTool(_ bundle: String) -> Bool {
+    let tools: Set<String> = ["betterdisplay", "betterdummy", "switchresx", "lunar", "monitorcontrol", "displaylinkuseragent", "deskpad", "displaymaid"]
+    return bundle.lowercased().split(separator: ".").contains { tools.contains(String($0)) }
+}
+
+/// Celui qui tourne en ce moment, s'il y en a un.
+func runningDisplayTool() -> String? {
+    NSWorkspace.shared.runningApplications.lazy.compactMap(\.bundleIdentifier).first(where: isDisplayTool)
 }
 
 /// Les vrais écrans.
@@ -411,6 +433,19 @@ func extinctionSelfTest() throws -> [String: Double] {
     try check(Extinction.stillOwed([1, 2, 3], on: [1, 3], doubtful: []) == [2], "un écran éteint reste à rendre")
     try check(Extinction.stillOwed([1, 2, 3], on: [1, 2, 3], doubtful: []).isEmpty, "session très courte : rien à rallumer, macOS n'est pas rappelé")
 
+    // Un outil d'écrans : une demi-seconde de calme après la pose, une seule fois.
+    func withTool(_ s: FakeScreens) -> (end: Extinction.Step, seconds: Double) {
+        let e = Extinction([1, 2], calm: 60, tool: true, s), begun = s.time
+        return (e.run(s) { true }, s.time - begun)
+    }
+    var t = withTool(FakeScreens([1, 2]))
+    try check(t.end == .done && t.seconds > 0.45 && t.seconds < 0.65, "outil d'écrans : une demi-seconde, pas plus (\(t.seconds) s)")
+    s = FakeScreens([1, 2]); s.movingUntil = 0.4
+    t = withTool(s)
+    try check(t.end == .done && t.seconds > 0.85 && t.seconds < 1.15, "l'outil réagit : une demi-seconde après lui (\(t.seconds) s)")
+    let known = ["pro.betterdisplay.BetterDisplay", "fyi.lunar.Lunar", "com.displaylink.DisplayLinkUserAgent"]
+    try check(known.allSatisfy(isDisplayTool) && !["com.apple.Safari", "com.example.lunarcalendar", ""].contains(where: isDisplayTool), "outils d'écrans reconnus par leur identifiant")
+
     // macOS se fige sur le deuxième écran, puis revient : ni suite, ni retour en rafale.
     s = FakeScreens([1, 2, 3]); s.freezes = [2: 90]
     r = play([1, 2, 3], s)
@@ -475,6 +510,17 @@ private func returnSelfTest() throws -> [String: Double] {
     try check(!here, "l'agent parti, le gardien rend les écrans")
     note(mark)
     try check(mine.claim() && OffState.load()?.agent == .me, "l'ancien parti, la liste est écrite à notre nom avant d'éteindre")
+
+    // Une lecture qui ne revient jamais, une fin refusée : l'agent s'en va de
+    // lui-même, en erreur, et son vrai gardien rend les écrans.
+    try? FileManager.default.removeItem(at: file)
+    let stuck = try launch(ours, ["stuck-reading"])
+    waitUntil(seconds: 5) { here }
+    try check(here, "l'agent à la lecture bloquée a noté sa liste")
+    stuck.waitUntilExit()
+    try check(stuck.terminationReason == .exit && stuck.terminationStatus == 1, "lecture sans retour : l'agent s'en va (\(stuck.terminationStatus))")
+    waitUntil(seconds: 10) { !here }
+    try check(!here, "lecture sans retour : le gardien rend les écrans")
 
     // Deux à la fois : le second attend le verrou du premier.
     note(mark)
