@@ -28,12 +28,12 @@ struct PadInsets: Equatable {
 }
 
 /// Disposition fixe, pour les deux pouces en paysage (comme une manette
-/// Xbox) : à gauche, les gâchette et bouton de tranche en haut, le stick
-/// puis la croix plus bas et vers l'intérieur ; à droite, A B X Y puis le
-/// stick droit ; en haut au centre, de part et d'autre de la poignée de la
-/// barre, Affichage, Guide, Menu et le bouton de disposition. Les commandes
-/// communes aux deux dispositions gardent leur place : passer de l'une à
-/// l'autre ne déplace rien sous les doigts.
+/// Xbox), à la place des maquettes (`session.telephone.manette`) : à gauche,
+/// LT et LB côte à côte en haut, le stick, puis la croix plus bas et vers
+/// l'intérieur ; à droite, RB et RT, A B X Y, puis le stick droit ; en bas au
+/// centre, Affichage, Guide, Menu et le bouton de disposition. Le haut du bord
+/// droit reste à la poignée du tiroir. Les commandes sous les pouces gardent
+/// leur place d'une disposition à l'autre.
 struct PadGeometry: Equatable {
     struct Item: Equatable {
         let control: PadControl
@@ -49,21 +49,21 @@ struct PadGeometry: Equatable {
     /// Course du doigt sur un stick, jusqu'à la pleine déviation.
     let stickTravel: CGFloat
 
-    // Mesures à l'échelle 1 (points), celles d'un iPhone en taille Moyenne.
-    static let margin: CGFloat = 14
-    static let triggerSize = CGSize(width: 88, height: 50)
-    static let bumperSize = CGSize(width: 88, height: 34)
-    static let shoulderGap: CGFloat = 6
+    // Mesures à l'échelle 1 (points), celles des maquettes : iPhone couché de 844 × 390, taille Moyenne.
+    static let side: CGFloat = 56
+    static let low: CGFloat = 26
+    /// Le bas de la manette sur un iPad, à portée des pouces.
+    static let lowPad: CGFloat = 90
+    static let clusterHeight: CGFloat = 330
+    static let shoulder = CGSize(width: 78, height: 44)
+    static let shoulderStep: CGFloat = 86
     static let stickRadius: CGFloat = 56
-    static let dpadSize: CGFloat = 108
+    static let dpadSize: CGFloat = 126
     static let faceDiameter: CGFloat = 50
-    static let faceSpread: CGFloat = 44
-    static let sideGap: CGFloat = 10
-    static let smallSize = CGSize(width: 44, height: 30)
-    static let guideDiameter: CGFloat = 36
-    static let toggleDiameter: CGFloat = 30
-    /// Poignée de la barre de session (languette en haut au centre).
-    static let handle = CGSize(width: 88, height: 26)
+    static let faceSpread: CGFloat = 46
+    static let small: CGFloat = 44
+    static let smallGap: CGFloat = 14
+    static let smallLow: CGFloat = 16
 
     /// Facteurs des tailles Petite, Moyenne, Grande.
     static func factor(_ size: String) -> CGFloat {
@@ -74,101 +74,63 @@ struct PadGeometry: Equatable {
         }
     }
 
-    /// Le stick gauche (et A B X Y) au-dessus de la croix, en part de leur écart.
-    static let stack: CGFloat = 0.8
-
-    /// Hauteur qu'il faut à la manette (bas compris), à l'échelle 1.
-    private static var neededHeight: CGFloat {
-        let shoulders = 6 + triggerSize.height + shoulderGap + bumperSize.height
-        let upper = max(stickRadius, faceSpread + faceDiameter / 2)
-        let sticks = dpadSize / 2 + (stickRadius + dpadSize / 2) * stack + upper
-        return shoulders + 10 + sticks + margin
-    }
-
-    /// Largeur qu'il faut aux deux côtés du bas, à l'échelle 1.
-    private static var neededWidth: CGFloat {
-        let left = 2 * stickRadius + sideGap + dpadSize
-        let right = 2 * (faceSpread + faceDiameter / 2) + sideGap + 2 * stickRadius
-        return 2 * margin + left + right + 40
-    }
-
     /// `factor` : la taille choisie (et ×1,1 sur iPad) ; ramenée à ce que
     /// l'écran contient, jamais sous 0,6 (sinon nil : pas de manette).
-    /// `topReserved` : la barre de session est toujours ouverte (pupitre).
-    static func make(size: CGSize, insets: PadInsets, factor: CGFloat, compactHeight: Bool, topReserved: CGFloat = 0) -> PadGeometry? {
-        let w = size.width - insets.left - insets.right
-        let top = max(insets.top, topReserved)
-        let h = size.height - top - insets.bottom
+    /// `toggle` : la largeur du bouton de disposition, qui suit son mot ;
+    /// `simple` : sans gâchettes, stick droit, Affichage ni Guide.
+    static func make(size: CGSize, insets: PadInsets, factor: CGFloat, simple: Bool = false, toggle: CGFloat = 70) -> PadGeometry? {
+        let w = size.width - max(0, insets.left - 48) - max(0, insets.right - 48), h = size.height - insets.top - insets.bottom * 0.5
         guard w > 0, h > 0 else { return nil }
-        let s = min(factor, w / neededWidth, h / neededHeight)
+        let wide = size.width >= 1000
+        // Sur un petit écran, « Petite » reste plus petite que ce qui tient.
+        let s = min(factor, min(w / 836, h / (clusterHeight + low + 6)) * min(1, factor + 0.04))
         guard s >= 0.6 else { return nil }
-        // iPhone (ou fenêtre basse) : la manette prend toute la hauteur ;
-        // iPad : elle se pose en bas, à portée des pouces.
-        let boxHeight = compactHeight ? h : min(h, neededHeight * s * 1.08)
-        let boxTop = top + h - boxHeight
-        let bottom = size.height - insets.bottom - margin * s
-        let left = insets.left + margin * s
-        let right = size.width - insets.right - margin * s
-        let cx = insets.left + w / 2
+        // Jamais sous l'encoche ni sous la barre de gestes.
+        let left = max(side * s, insets.left + 8), right = size.width - max(side * s, insets.right + 8)
+        let bottom = size.height - max((wide ? lowPad : low) * s, insets.bottom + 4)
 
         var items: [PadControl: Item] = [:]
         func put(_ c: PadControl, _ frame: CGRect, round: Bool, slack: CGFloat) {
             items[c] = Item(control: c, frame: frame, round: round, hit: frame.insetBy(dx: -slack * s, dy: -slack * s))
         }
-        func rect(center: CGPoint, _ size: CGSize) -> CGRect {
-            CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height)
+        func disc(_ c: PadControl, _ x: CGFloat, _ y: CGFloat, _ d: CGFloat, slack: CGFloat) {
+            put(c, CGRect(x: x - d * s / 2, y: y - d * s / 2, width: d * s, height: d * s), round: true, slack: slack)
         }
 
-        // Tranches : gâchette au plus haut, bouton de tranche dessous.
-        let trigger = CGSize(width: triggerSize.width * s, height: triggerSize.height * s)
-        let bumper = CGSize(width: bumperSize.width * s, height: bumperSize.height * s)
-        let shoulderTop = boxTop + 6 * s
-        put(.lt, CGRect(x: left, y: shoulderTop, width: trigger.width, height: trigger.height), round: false, slack: 12)
-        put(.rt, CGRect(x: right - trigger.width, y: shoulderTop, width: trigger.width, height: trigger.height), round: false, slack: 12)
-        let bumperTop = shoulderTop + trigger.height + shoulderGap * s
-        put(.lb, CGRect(x: left, y: bumperTop, width: bumper.width, height: bumper.height), round: false, slack: 12)
-        put(.rb, CGRect(x: right - bumper.width, y: bumperTop, width: bumper.width, height: bumper.height), round: false, slack: 12)
+        // Tranches, en haut de chaque côté : la gâchette à l'extérieur.
+        let top = bottom - clusterHeight * s, sw = shoulder.width * s, sh = shoulder.height * s
+        put(.lt, CGRect(x: left, y: top, width: sw, height: sh), round: false, slack: 4)
+        put(.lb, CGRect(x: left + shoulderStep * s, y: top, width: sw, height: sh), round: false, slack: 4)
+        put(.rt, CGRect(x: right - sw, y: top, width: sw, height: sh), round: false, slack: 4)
+        put(.rb, CGRect(x: right - shoulderStep * s - sw, y: top, width: sw, height: sh), round: false, slack: 4)
 
-        // Gauche : la croix en bas, le stick au-dessus, vers l'extérieur.
-        let r = stickRadius * s, d = dpadSize * s
-        let dpadCenter = CGPoint(x: left + 2 * r + sideGap * s + d / 2, y: bottom - d / 2)
-        put(.dpad, rect(center: dpadCenter, CGSize(width: d, height: d)), round: false, slack: 16)
-        let stickY = dpadCenter.y - (r + d / 2) * stack
-        put(.leftStick, rect(center: CGPoint(x: left + r, y: stickY), CGSize(width: 2 * r, height: 2 * r)), round: true, slack: 24)
+        // Gauche : le stick, puis la croix en bas, vers l'intérieur.
+        let r = stickRadius
+        disc(.leftStick, left + r * s, bottom - (106 + r) * s, 2 * r, slack: 20)
+        let d = dpadSize * s
+        put(.dpad, CGRect(x: left + 112 * s, y: bottom - d, width: d, height: d), round: false, slack: 10)
 
         // Droite : A B X Y à l'extérieur, le stick droit en bas, vers l'intérieur.
-        let spread = faceSpread * s, fd = faceDiameter * s
-        let face = CGPoint(x: right - spread - fd / 2, y: stickY)
-        let faceSize = CGSize(width: fd, height: fd)
-        put(.a, rect(center: CGPoint(x: face.x, y: face.y + spread), faceSize), round: true, slack: 12)
-        put(.b, rect(center: CGPoint(x: face.x + spread, y: face.y), faceSize), round: true, slack: 12)
-        put(.x, rect(center: CGPoint(x: face.x - spread, y: face.y), faceSize), round: true, slack: 12)
-        put(.y, rect(center: CGPoint(x: face.x, y: face.y - spread), faceSize), round: true, slack: 12)
-        let rightStick = CGPoint(x: right - 2 * (spread + fd / 2) - sideGap * s - r, y: bottom - r)
-        put(.rightStick, rect(center: rightStick, CGSize(width: 2 * r, height: 2 * r)), round: true, slack: 24)
+        let face = CGPoint(x: right - 71 * s, y: bottom - (104 + 71) * s), spread = faceSpread * s
+        disc(.a, face.x, face.y + spread, faceDiameter, slack: 12)
+        disc(.b, face.x + spread, face.y, faceDiameter, slack: 12)
+        disc(.x, face.x - spread, face.y, faceDiameter, slack: 12)
+        disc(.y, face.x, face.y - spread, faceDiameter, slack: 12)
+        disc(.rightStick, right - (136 + r) * s, bottom - r * s, 2 * r, slack: 20)
 
-        // En haut au centre : Affichage, Guide, Menu, bouton de disposition.
-        // Quand la manette monte jusqu'en haut de l'écran, la poignée de la
-        // barre garde sa place au milieu.
-        let small = CGSize(width: smallSize.width * s, height: smallSize.height * s)
-        let rowY = boxTop + 6 * s + small.height / 2 + (top < 1 ? 2 : 0)
-        let handleGap = boxTop < handle.height + 20 ? handle.width / 2 + 18 : 0
-        let step = 56 * s
-        let guide = CGSize(width: guideDiameter * s, height: guideDiameter * s)
-        let toggle = CGSize(width: toggleDiameter * s, height: toggleDiameter * s)
-        if handleGap > 0 {
-            // Poignée au milieu : Affichage et Guide à gauche, Menu et le bouton à droite.
-            put(.guide, rect(center: CGPoint(x: cx - handleGap - guide.width / 2, y: rowY), guide), round: true, slack: 10)
-            put(.view, rect(center: CGPoint(x: cx - handleGap - guide.width / 2 - step, y: rowY), small), round: false, slack: 10)
-            put(.menu, rect(center: CGPoint(x: cx + handleGap + small.width / 2, y: rowY), small), round: false, slack: 10)
-            put(.toggle, rect(center: CGPoint(x: cx + handleGap + small.width / 2 + step, y: rowY), toggle), round: true, slack: 8)
-        } else {
-            put(.view, rect(center: CGPoint(x: cx - step, y: rowY), small), round: false, slack: 10)
-            put(.guide, rect(center: CGPoint(x: cx, y: rowY), guide), round: true, slack: 10)
-            put(.menu, rect(center: CGPoint(x: cx + step, y: rowY), small), round: false, slack: 10)
-            put(.toggle, rect(center: CGPoint(x: cx + 2 * step, y: rowY), toggle), round: true, slack: 8)
+        // En bas au centre : Affichage, Guide, Menu, et le bouton de disposition.
+        let row: [PadControl] = simple ? [.menu, .toggle] : [.view, .guide, .menu, .toggle]
+        let natural = row.reduce(0) { $0 + ($1 == .toggle ? toggle : small) } + CGFloat(row.count - 1) * smallGap
+        // Entre la croix et le stick droit, sans les toucher.
+        let from = left + (112 + dpadSize) * s + 2, to = right - (136 + 2 * r) * s + 3 * s, k = min(s, (to - from) / natural), high = small * k
+        let y = size.height - max(smallLow * s, insets.bottom + 0.5) - high
+        var x = max(from, min(size.width / 2 - natural * k / 2, to - natural * k))
+        for c in row {
+            let width = (c == .toggle ? toggle : small) * k
+            put(c, CGRect(x: x, y: y, width: width, height: high), round: c != .toggle, slack: 4)
+            x += width + smallGap * k
         }
-        return PadGeometry(items: items, scale: s, stickTravel: r * 0.78)
+        return PadGeometry(items: items, scale: s, stickTravel: r * s * 0.78)
     }
 
     /// La commande sous le doigt : parmi celles dont la zone de toucher

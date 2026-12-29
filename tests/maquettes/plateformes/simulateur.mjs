@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {BANC,Souci,ecris} from '../moteur/outils.mjs';
 import {IMAGES} from '../moteur/vitrine.mjs';
-import {coupe,ecrisPng,lisPng} from '../moteur/png.mjs';
+import {coupe,ecrisPng,lisPng,redresse} from '../moteur/png.mjs';
 const lance=promisify(execFile),simctl=(...a)=>lance('xcrun',['simctl',...a],{maxBuffer:1<<26});
 // tailles d'écran, en points logiques (portrait), des simulateurs utiles
 const POINTS={'iPhone-14':[390,844],'iPhone-15':[393,852],'iPhone-16':[393,852],'iPhone-16e':[390,844],'iPhone-17e':[390,844],'iPhone-16-Pro':[402,874],'iPhone-17':[402,874],'iPhone-17-Pro':[402,874],'iPhone-18-Pro':[402,874],'iPhone-18-Pro-Max':[440,956],'iPad-10th-generation':[820,1180],'iPad-A16':[820,1180],'iPad-Air-11-inch-M2':[820,1180],'iPad-Air-11-inch-M3':[820,1180],'iPad-Air-11-inch-M4':[820,1180],'Apple-TV-1080p':[1920,1080],'Apple-TV-4K-3rd-generation-1080p':[1920,1080]};
@@ -29,7 +29,7 @@ export const simulateur=({os,points,conseil,app})=>async(L,o)=>{const l=await si
    if(etat!=='pret'){soucis.push({cle:q.cle,erreur:'pas encore dans la vitrine'});o.dit(++n,L.length,q.cle);if(n===1&&!etat){soucis.push({cle:'arrêt',erreur:'l’app ne connaît pas la vitrine : les autres écrans ne sont pas essayés'});break}continue}
    const x=join(t,'e.png'),rel=JSON.parse(readFileSync(q.json)),l2=Math.round(rel.taille[0]*rel.densite),h2=Math.round(rel.taille[1]*rel.densite);let im;
    // L'écran peut finir de tourner après la page : on le reprend, puis on refuse une image dans le mauvais sens.
-   for(let k=0;k<6;k++){await simctl('io',d.udid,'screenshot','--type=png',x);im=lisPng(x);if((im.l>im.h)===(l2>h2))break;await new Promise(r=>setTimeout(r,500))}
+   for(let k=0;k<6;k++){await simctl('io',d.udid,'screenshot','--type=png',x);im=lisPng(x);if(readFileSync(pret,'utf8')==='tournee')im=redresse(im);if((im.l>im.h)===(l2>h2))break;await new Promise(r=>setTimeout(r,500))}
    if((im.l>im.h)!==(l2>h2)){rmSync(f,{force:true});soucis.push({cle:q.cle,erreur:`écran dans le mauvais sens : ${im.l} × ${im.h} au lieu de ${l2} × ${h2}`});o.dit(++n,L.length,q.cle);continue}
    ecris(f,ecrisPng(im.l===l2&&im.h===h2?im:coupe(im,0,0,l2,h2)));o.dit(++n,L.length,q.cle)}
  }finally{if(os==='iOS')await simctl('status_bar',d.udid,'clear').catch(()=>{});await simctl('terminate',d.udid,app).catch(()=>{});if(eteint)await simctl('shutdown',d.udid).catch(()=>{});rmSync(t,{recursive:true,force:true})}return soucis};
