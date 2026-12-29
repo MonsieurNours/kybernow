@@ -144,6 +144,8 @@ final class StageDirector: ObservableObject {
     func cancel() {
         gate.out()
         failed = false
+        // L'image d'une session finie ne reste pas dans le cristal : celle de l'accueil y revient.
+        driver.block.setPicture(scene.picture)
         driver.block.close(to: page ?? home)
         page = nil
         holder = nil

@@ -52,7 +52,7 @@ func ends(from: SessionStep = .streaming, idle: String? = nil, share: String? = 
         guard let e = SessionFate.decide(stage, idle: idle, share: share, lend: lend, reason: reason, givingBack: givingBack, visitor: visitor, comesBack: comesBack) else { continue }
         check(step == 0, "la fin est décidée dès « fin en cours »")
         seen.append(e)
-        stage = e == .leave ? .ending : .failed
+        stage = e == .leave || e == .stopped ? .ending : .failed
     }
     return seen
 }
@@ -66,7 +66,7 @@ check(ends(lend: "Le prêt est terminé.", reason: "autre", visitor: true) == [.
 check(ends(visitor: true, comesBack: true) == [.lost], "prêt coupé sans raison : on peut revenir")
 check(ends(share: "Sam a arrêté le partage.", reason: "autre", visitor: true) == [.fail("Sam a arrêté le partage.")], "fin du partage")
 check(ends(reason: "réseau perdu", visitor: true) == [.fail("réseau perdu")], "un invité coupé sait pourquoi")
-check(ends(visitor: true) == [.leave], "un invité : jamais « un autre appareil a pris la main »")
+check(ends(visitor: true) == [.stopped], "un invité : jamais « un autre appareil a pris la main »")
 check(ends(idle: "Fermée faute d'activité.", reason: "autre") == [.fail("Fermée faute d'activité.")], "session oubliée")
 for s in over { check(ends(from: s, reason: "trop tard").isEmpty, "quittée ici, plus rien à dire en \(s)") }
 

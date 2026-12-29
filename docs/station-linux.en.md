@@ -179,7 +179,7 @@ Console mode in the host's session, as on Mac ([pret.en.md](pret.en.md), “Linu
 A separate encoder, in Vulkan (the PyroWave library is Vulkan), on the PipeWire capture's DMA-BUF frames imported without a copy; details in [pyrowave.en.md](pyrowave.en.md), “The Linux Station”.
 
 - `server/linux/scripts/pyrowave-linux.sh` (run by `build-kyber.sh` before FFmpeg) builds `libpyrowave-shared.so` and `pyrowave-device-validation` into Kyber's rootfs; Kyber Linux patches 0010 (FFmpeg encoder `libpyrowave_vulkan`), 0011 (kyavserver, libavconv engine) and 0012 (kycontroller offers it).
-- Admin (`pyrowave.rs`) checks once per launch, in the background, the render node's card (`/dev/dri/renderD128`, `KYBERNOW_RENDER_NODE` for another): `pyrowave-device-validation --external --roundtrip --vid … --pid …` (suitable Vulkan 1.3, import of DMA-BUFs and sync files, round trip). `pyrowave.available` is true when it succeeds, otherwise `reason: "vulkan"`.
+- Admin (`pyrowave.rs`) checks once per launch, in the background, the render node's card (`/dev/dri/renderD128`, `KYBERNOW_RENDER_NODE` for another): `pyrowave-device-validation --external --roundtrip --vid … --pid …` (suitable Vulkan 1.3, import of DMA-BUFs and sync files, round trip). `pyrowave.available` is true when it succeeds, otherwise `reason: "vulkan"`. The tool gets the Station's library folder (`LD_LIBRARY_PATH`), like Kyber: it opens the same Vulkan loader, without relying on the system's. Only its codes 2, 4 and 5 blame the card; a missing library (127), a crash or a timeout give `reason: "tool"`.
 - A capture without DMA-BUF (virtual machine) goes through the CPU for the YCbCr conversion: PyroWave works, more slowly.
 
 ### Live bitrate

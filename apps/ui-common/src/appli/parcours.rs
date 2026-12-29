@@ -11,6 +11,16 @@ use kybernow_rules::block::Place;
 pub struct Journey {
     pub view: View,
     pub form: Form,
+    /// Les ordinateurs montrés, et depuis quand.
+    shown: Vec<String>,
+    since: f64,
+}
+
+/// Le temps de voir qu'une page, ou sa liste, vient de changer : un clic parti avant n'y choisit rien.
+pub(super) const GUARD: f64 = 500.0;
+
+fn ids(f: &Form) -> Vec<String> {
+    f.found.iter().map(|c| c.id.clone()).collect()
 }
 
 impl Ui {
@@ -18,7 +28,8 @@ impl Ui {
     pub fn show_step(&mut self, view: View, form: Form, back: bool) {
         let from = self.journey.is_some().then(|| self.body.clone());
         self.close_all();
-        self.journey = Some(Journey { view, form });
+        let shown = ids(&form);
+        self.journey = Some(Journey { view, form, shown, since: self.now });
         self.mode = Mode::Journey;
         self.ghost = from.filter(|_| !self.reduced).map(|b| (b, self.now));
         self.passing = Some((self.now, back));
@@ -56,11 +67,33 @@ impl Ui {
         if self.journey.take().is_some() {
             self.mode = Mode::Home;
             self.settle();
+            self.block.join(320.0);
             self.block.move_to(bloc::home(self.place, self.size, self.wide()), 480.0);
             self.block.beam(0.0, 320.0);
             self.block.set_behind(1.0, 480.0);
             self.want = Some(self.main().into());
         }
+    }
+
+    /// La liste a changé : ce qui se choisit attend un peu.
+    pub(super) fn watch_list(&mut self) {
+        let now = self.now;
+        if let Some(j) = &mut self.journey {
+            let l = ids(&j.form);
+            if l != j.shown { (j.shown, j.since) = (l, now) }
+        }
+    }
+
+    /// Vrai : ce choix arrive trop tôt pour avoir été voulu. Un retour passe toujours.
+    pub(super) fn too_soon(&self, name: &str, value: &str) -> bool {
+        self.journey.as_ref().is_some_and(|j| {
+            let picks = match j.view {
+                View::A1 | View::V1 | View::B3 => !matches!(name, "retour" | "accueil" | "va"),
+                View::A6 => (name, value) == ("va", "a8"),
+                _ => false,
+            };
+            picks && self.now - j.since < GUARD
+        })
     }
 
     pub(super) fn step_page(&self) -> Option<Page> {
@@ -86,7 +119,10 @@ impl Ui {
             self.block.step(j.form.steps.at as u32 + 1, 3);
             return;
         }
-        if s.open > 0.0 { self.block.pose(s.beam, s.open) } else { self.block.beam(s.beam, if glide { 480.0 } else { 0.0 }) }
+        // Le bloc entrouvert de la bienvenue se rejoint en la quittant.
+        if s.open > 0.0 { self.block.pose(s.beam, s.open) } else {
+            self.block.join(if glide { 480.0 } else { 0.0 });
+            self.block.beam(s.beam, if glide { 480.0 } else { 0.0 }) }
     }
 
     /// Vrai : l'app n'a rien à faire.
@@ -112,7 +148,7 @@ impl Ui {
     /// Le champ où l'on tape.
     pub(super) fn step_field(&self, win: &Window) -> Option<String> {
         let n = win.focused();
-        (n != NONE && self.mode == Mode::Journey).then(|| win.dom.nodes[n].attr("data-ch").map(String::from)).flatten()
+        (n != NONE && (matches!(self.mode, Mode::Journey | Mode::Lend) || self.on_sheet())).then(|| win.dom.nodes[n].attr("data-ch").map(String::from)).flatten()
     }
 
     /// Remplit un champ d'un coup : un texte collé, un code lu.
@@ -120,7 +156,22 @@ impl Ui {
         self.step_text(field, |t| *t = text.to_string());
     }
 
+    /// Ce qu'un champ contient déjà.
+    pub(super) fn step_value(&self, field: &str) -> String {
+        if self.on_sheet() {
+            let e = &self.ps.entry;
+            return match field { "id" => &e.id, "nom" => &e.name, "adr" => &e.address, _ => &e.code }.clone();
+        }
+        if let Some(l) = self.loan.as_ref().filter(|_| self.mode == Mode::Lend).map(|p| &p.loan) {
+            return match field { "id" => &l.login, "mdp" => &l.password, "adr" => &l.address, _ => &l.typed }.clone();
+        }
+        let Some(f) = self.journey.as_ref().map(|j| &j.form) else { return String::new() };
+        match field { "u" => &f.user, "p" => &f.password, "adr" => &f.address, "lien" => &f.link, "rel" => &f.relay, "prenom" => &f.first_name, "code" => &f.code, _ => return String::new() }.clone()
+    }
+
     pub(super) fn step_text(&mut self, field: &str, change: impl FnOnce(&mut String)) {
+        if self.on_sheet() { return self.console_text(field, change) }
+        if self.mode == Mode::Lend { return self.loan_text(field, change) }
         let Some(j) = &mut self.journey else { return };
         self.keyboard = true;
         let f = &mut j.form;
