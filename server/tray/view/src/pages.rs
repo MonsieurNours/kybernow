@@ -117,6 +117,7 @@ pub(crate) fn alert_title(f: &Facts, alert: Alert) -> String {
         Alert::RestartPending => f.s("stationNotice.restartPending", &[]),
         Alert::Permissions => f.s("stationNotice.aPermissionIsMissing", &[]),
         Alert::Relay => f.s("stationNotice.theRelayIsntAnswering", &[]),
+        Alert::Silent if f.raw["locked"] == true => f.s("station.otherAccount", &[]),
         Alert::Silent => f.s("station.adminSilent", &[]),
     }
 }
@@ -271,6 +272,7 @@ fn alert_block(f: &Facts, alert: Alert) -> Value {
         Alert::RestartPending => (pending_text(f), button("plain", f.s("stationPage.restartTheStation", &[]), open("q.restart"))),
         Alert::Permissions => (f.s(missing_permission(f), &[]), button("primary", f.s("stationNotice.openSystemSettings", &[]), command("permissions"))),
         Alert::Relay => (f.s("stationNotice.atHomeNothingChangesAway", &[]), admin("reseau")),
+        Alert::Silent if f.raw["locked"] == true => (f.s("station.otherAccountText", &[]), admin("")),
         Alert::Silent => (f.s("station.adminSilentText", &[]), button("plain", f.s("stationPage.restartTheStation", &[]), open("q.restart"))),
     };
     json!({ "text": text, "buttons": [button] })
@@ -324,7 +326,9 @@ fn blocks(f: &Facts) -> Vec<Value> {
                 button("bare", f.s("stationMenu.openTheFolder", &[]), command("openVideos")),
             ],
         }));
-    } else if f.in_session() && alert != Some(Alert::RestartPending) {
+    }
+    // Toujours là en session, enregistrement et redémarrage en attente compris (SYSTEME.md, § 4).
+    if f.in_session() {
         out.push(json!({ "bare": true, "buttons": [button("plain", f.s("stationMenu.endTheSession", &[]), open("q.end"))] }));
     }
     if let Some(version) = f.update().filter(|_| f.look() == Look::Update) {
@@ -553,6 +557,19 @@ fn share(f: &Facts) -> Value {
 
 fn lend(f: &Facts) -> Value {
     let title = f.s("lend.lend", &[("n", &f.computer())]);
+    // Ouverte depuis le bureau ou le menu alors que rien ne peut se prêter : la raison, jamais une page vide.
+    let why = if !f.running() {
+        Some(crate::menu::service(f))
+    } else if !f.answered() {
+        Some(crate::menu::unanswered(f))
+    } else if f.lend().is_none_or(|l| l["enabled"] == false) {
+        Some(f.s("station.lendOff", &[]))
+    } else {
+        None
+    };
+    if let Some(why) = why {
+        return json!({ "title": title, "why": why });
+    }
     let Some(view) = f.lend() else { return json!({ "title": title }) };
     let warning = view["input_warning"].as_str();
     if view["code"].is_object() {
@@ -595,17 +612,27 @@ fn asks(f: &Facts) -> Value {
     };
     let ask = |key: &str, text: String, parent: &str, cmd: Value| json!({ "title": f.s(&format!("confirm.{key}.title"), &[]), "text": text, "parent": parent, "ok": f.s(&format!("confirm.{key}.confirm"), &[]), "cmd": cmd });
     let mut close = ask("closeIcon", f.s("confirm.closeIcon.text", &[]), "station", command("quit"));
-    close["other"] = json!({ "text": f.s("confirm.closeIcon.alternative", &[]), "cmd": command("stopAndQuit") });
+    // Arrêter aussi la Station coupe quelqu'un : la même question que pour l'arrêter.
+    let cut = f.in_session() || f.lent() || !sharing.is_empty();
+    close["other"] = json!({ "text": f.s("confirm.closeIcon.alternative", &[]), "cmd": if cut { open("q.stopQuit") } else { command("stopAndQuit") } });
+    let mut asks = json!({});
+    if f.in_session() {
+        asks["q.end"] = ask("endSession", f.s("confirm.endSession.text", &[]), "home", command("endSession"));
+    }
+    if cut {
+        asks["q.stopQuit"] = ask("stopStation", text("stopStation", "station.stopSharing"), "q.close", command("stopAndQuit"));
+    }
     let mut back = ask("takeBack", f.s("confirm.takeBack.text", &[("personne", f.borrower())]), "home", json!({ "cmd": "lendTakeBack", "now": false }));
     back["to"] = "home".into();
-    json!({
-        "q.end": ask("endSession", f.s("confirm.endSession.text", &[]), "home", command("endSession")),
-        "q.stop": ask("stopStation", text("stopStation", "station.stopSharing"), "station", command("stop")),
-        "q.restart": ask("restartStation", text("restartStation", "station.restartSharing"), "station", command("restart")),
-        "q.takeBack": back,
-        "q.password": ask("resetPassword", f.s("confirm.resetPassword.text", &[]), "station", command("resetPassword")),
-        "q.close": close,
-    })
+    // Une question n'existe que tant qu'elle a lieu d'être : la session finie, le panneau revient à l'accueil.
+    if f.lent() && f.taking_back().is_none() {
+        asks["q.takeBack"] = back;
+    }
+    asks["q.stop"] = ask("stopStation", text("stopStation", "station.stopSharing"), "station", command("stop"));
+    asks["q.restart"] = ask("restartStation", text("restartStation", "station.restartSharing"), "station", command("restart"));
+    asks["q.password"] = ask("resetPassword", f.s("confirm.resetPassword.text", &[]), "station", command("resetPassword"));
+    asks["q.close"] = close;
+    asks
 }
 
 pub(crate) fn panel(f: &Facts, head: Value) -> Value {
@@ -616,6 +643,8 @@ pub(crate) fn panel(f: &Facts, head: Value) -> Value {
         "share": share(f), "lend": lend(f), "web": web(f),
         "asks": asks(f),
         "waiting": f.raw["waiting"] == true || f.busy().is_some(),
+        // Une action longue (démarrer, mettre à jour) : ce qui attend se voit tout de suite.
+        "busy": f.busy().is_some(),
         "error": f.raw["error"],
     })
 }

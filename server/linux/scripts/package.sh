@@ -155,6 +155,15 @@ systemctl enable kybernow-station-update.socket kybernow-station-input.socket 2>
 # aussi).
 systemctl restart kybernow-station-update.socket kybernow-station-input.socket 2>/dev/null || true
 systemctl --global enable kybernow-admin.service kybernow-kyber.service kybernow-tray.service 2>/dev/null || true
+# Les sessions ouvertes relisent les services, et l icône déjà lancée repart
+# dans la nouvelle version (paquet posé à la main) : ancienne, elle ne répondait
+# plus à l app du bureau jusqu à la session suivante. Admin et Kyber, qui
+# servent peut-être un appareil, changent à la prochaine ouverture de session.
+for dir in /run/user/*; do
+    u="$(id -nu "${dir##*/}" 2>/dev/null)" || continue
+    systemctl --user -M "$u@" daemon-reload 2>/dev/null || true
+    systemctl --user -M "$u@" try-restart kybernow-tray.service 2>/dev/null || true
+done
 # Pare-feu actif : les ports de la Station ouverts (zone par défaut de
 # firewalld, ufw), comme sous Windows ; un pare-feu arrêté reste tel quel.
 if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
