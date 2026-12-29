@@ -112,7 +112,7 @@ fn un_titre_attend_le_reveil() {
     let mut t = Try::new(Place::Desk);
     t.click(".l-autres [data-a=pc]");
     t.click(".l-tr [data-v=b]");
-    assert_eq!(t.orders(), [Order::Wake { machine: "deux".into() }]);
+    assert_eq!(t.orders(), [Order::Shown { machine: "deux".into() }, Order::Wake { machine: "deux".into() }]);
     t.ui.answered(true);
     t.wait(500.0);
     assert!(t.orders().is_empty());
@@ -233,6 +233,23 @@ fn les_textes_existent_dans_les_deux_langues() {
         assert_eq!(crate::textes::missing(), Vec::<String>::new());
     }
     crate::i18n::force_english(false);
+}
+
+/// Au repos, rien ne se redessine : ni l'interface, ni le bloc.
+#[test]
+fn l_accueil_au_repos_ne_bouge_pas() {
+    for place in [Place::Desk, Place::Tv] {
+        let mut b = Try::new(place);
+        b.wait(4000.0);
+        let mut moved = Vec::new();
+        for _ in 0..40 {
+            b.now += 50.0;
+            let cuts = b.ui.frame(&mut b.win, b.now);
+            let f = b.ui.block.tick(b.now);
+            if !cuts.is_empty() || f.moving || b.win.moving() { moved.push((cuts.len(), f.moving, b.win.moving(), b.ui.next())) }
+        }
+        assert!(moved.is_empty(), "{place:?} {moved:?}");
+    }
 }
 
 /// La lumière passe dans l'étape en cours tant qu'elle dure, à la même heure partout ; même sur une machine trop lente pour le reste.
@@ -386,4 +403,139 @@ fn le_doigt_defile_touche_et_tient() {
     t.send(Event::Finger(Touch::Down, x, y));
     t.send(Event::Finger(Touch::Up, x + 3.0, y));
     assert!(matches!(&t.orders()[..], [Order::Connect { title: Some(x), .. }] if x == "t12"));
+}
+
+/// La recherche ne connecte que ce qui se connecte : un voisin ouvre la page d'ajout, le reste se montre.
+#[test]
+fn la_recherche_n_ouvre_pas_de_session_vers_un_voisin() {
+    use crate::vues::accueil::Command;
+    let mut w = world();
+    let main = |act: &str| Command { act: act.to_string().leak(), label: "Agir".into(), main: true, ..Command::default() };
+    w.machines.push(Machine { id: "trouve:x@192.0.2.1:9443".into(), name: "Voisin".into(), door: true, ..Machine::default() });
+    w.machines.push(Machine { id: "emprunt".into(), name: "Chez Zoe".into(), commands: vec![main("emprunter")], ..Machine::default() });
+    w.machines.push(Machine { id: "ps:1".into(), name: "Stele".into(), console: true, commands: vec![main("jouer")], ..Machine::default() });
+    for (q, shown) in [("voisin", None), ("zoe", Some("emprunt")), ("stele", Some("ps:1")), ("salon", Some("un"))] {
+        let mut t = Try::new(Place::Desk);
+        t.ui.set_world(w.clone());
+        t.wait(100.0);
+        t.send(Event::Key { key: Key::Char('k'), ctrl: true, shift: false, repeat: false });
+        t.send(Event::Text(q.into()));
+        t.key(Key::Enter);
+        let o = t.orders();
+        assert_eq!(o.iter().any(|o| matches!(o, Order::Connect { .. })), q == "salon", "{q} : {o:?}");
+        assert!(!o.iter().any(|o| matches!(o, Order::Command { .. })), "rien n'est demandé à un ordinateur : {o:?}");
+        match shown { None => assert!(o.iter().any(|o| matches!(o, Order::Page { name: "ajouter", .. })) && t.ui.machine().id == "un"), Some(id) => assert_eq!(t.ui.machine().id, id) }
+    }
+}
+
+/// Plusieurs comptes sur l'appareil : le menu les montre tous, et chaque commande dit lequel.
+#[test]
+fn le_menu_montre_tous_les_comptes() {
+    let mut t = Try::new(Place::Desk);
+    t.ui.set_world(World { more_accounts: vec![("Atelier".into(), "relais.exemple.org".into())], ..world() });
+    t.wait(100.0);
+    for (q, o) in [("[data-a=deconnecter][data-v=\"1\"]", Order::SignOut(1)), ("[data-a=autrecompte][data-v=\"1\"]", Order::Page { name: "compte", value: "1".into() }), ("[data-a=gerercompte][data-v=\"0\"]", Order::Page { name: "reglages.comptes", value: "0".into() })] {
+        t.click("[data-a=menu]");
+        t.wait(400.0);
+        assert!(t.win.text().contains("Atelier") && t.win.text().contains("Camille"));
+        t.click(q);
+        assert_eq!(t.orders(), [o]);
+        t.wait(400.0);
+    }
+}
+
+/// À la télé, le bloc refermé se tourne de nouveau vers le bouton choisi.
+#[test]
+fn le_bloc_referme_retrouve_son_bouton() {
+    let mut t = Try::new(Place::Tv);
+    let pose = |t: &mut Try| {
+        let mut l = [0.0; 2];
+        for _ in 0..400 { t.now += 16.0; t.ui.frame(&mut t.win, t.now); let f = t.ui.block.tick(t.now); l = [f.n[12], f.n[13]] }
+        let p = t.ui.block.place();
+        [p.x as f32, p.y as f32, p.side as f32, l[0], l[1]].map(|v| (v * 20.0).round() / 20.0)
+    };
+    let before = pose(&mut t);
+    t.send(Event::Choose("[data-id=connect]".into()));
+    t.wait(1500.0);
+    t.ui.block.set_picture(Some((16.0, 9.0)));
+    t.ui.first_image();
+    pose(&mut t);
+    assert_eq!(t.ui.mode, Mode::Session);
+    t.ui.session_over();
+    let after = pose(&mut t);
+    assert_eq!(t.ui.mode, Mode::Home);
+    assert_eq!(before[3..], after[3..]);
+    assert_eq!((before[2], after[2]), (457.6, 440.0), "revenu à sa place, il n'avance qu'au prochain choix");
+}
+
+/// Un nom que l'appareil ne sait pas écrire du tout ne laisse pas un vide.
+#[test]
+fn un_nom_impossible_a_lire_en_prend_un_autre() {
+    let mut t = Try::new(Place::Desk);
+    let mut w = world();
+    // Rien que des signes sans dessin.
+    w.machines[0].name = "\u{FE0F}\u{200D}".into();
+    if let Titles::Ready(l) = &mut w.machines[0].titles { l[1].title.name = "\u{200B}".into() }
+    t.ui.set_world(w);
+    t.wait(200.0);
+    let s = t.win.text();
+    assert!(s.contains("Ordinateur 1"), "{s}");
+    assert_eq!(t.ui.machine().entries()[1].title.name, "Jeu 2");
+}
+
+/// Sur console portable et à la télé, la rangée suit le doigt jusqu'à « Tout voir », et la page montre les autres
+/// ordinateurs ; rien n'est choisi en chemin.
+#[test]
+fn la_rangee_de_l_accueil_suit_le_doigt() {
+    let run = |t: &mut Try, ms: f64| for _ in 0..(ms / 16.0) as usize { t.now += 16.0; t.ui.frame(&mut t.win, t.now); };
+    for place in [Place::Deck, Place::Tv] {
+        let mut t = Try::new(place);
+        let mut w = world();
+        if let Titles::Ready(l) = &mut w.machines[0].titles { *l = (0..30).map(|i| entry(&format!("t{i}"), i, false)).collect() }
+        t.ui.set_world(w);
+        run(&mut t, 600.0);
+        let end = |t: &mut Try| { t.ui.frame(&mut t.win, t.now); t.win.rect(t.win.find("[data-id=tout]")).unwrap() };
+        let from = end(&mut t);
+        assert!(from[0] > t.ui.size.0 - 100.0, "{place:?} : hors de l'écran au départ");
+        let y = from[1] + from[3] / 2.0;
+        let swipe = |t: &mut Try, a: (f32, f32), b: (f32, f32)| {
+            t.send(Event::Finger(Touch::Down, a.0, a.1));
+            for i in 1..=12 { let v = i as f32 / 12.0; t.send(Event::Finger(Touch::Move, a.0 + (b.0 - a.0) * v, a.1 + (b.1 - a.1) * v)); run(t, 16.0) }
+            t.send(Event::Finger(Touch::Up, b.0, b.1));
+            run(t, 900.0);
+        };
+        swipe(&mut t, (900.0, y), (700.0, y));
+        let r = end(&mut t);
+        assert!(r[0] < from[0] - 180.0, "{place:?} : {} puis {}", from[0], r[0]);
+        for _ in 0..5 { swipe(&mut t, (1200.0, y), (300.0, y)) }
+        let r = end(&mut t);
+        assert!(r[0] + r[2] <= t.ui.size.0 && r[0] + r[2] > t.ui.size.0 - 200.0, "{place:?} : « Tout voir » au bout, {r:?}");
+        assert!(t.orders().is_empty(), "rien n'est choisi");
+        swipe(&mut t, (900.0, 900.0), (900.0, 700.0));
+        t.ui.frame(&mut t.win, t.now);
+        assert!(t.win.rect(t.win.find("[data-id=pc1]")).unwrap()[1] < 800.0, "{place:?} : les autres ordinateurs");
+        let r = end(&mut t);
+        t.send(Event::Finger(Touch::Down, r[0] + 20.0, r[1] + 20.0));
+        t.send(Event::Finger(Touch::Up, r[0] + 20.0, r[1] + 20.0));
+        run(&mut t, 400.0);
+        assert!(t.there(".tout"), "{place:?} : « Tout voir » se touche");
+    }
+}
+
+/// Trois cents titres arrivent par morceaux, tous, en quelques images ; une recherche repart du début.
+#[test]
+fn tout_voir_arrive_par_morceaux() {
+    for place in [Place::Desk, Place::Tv] {
+        let mut t = Try::new(place);
+        let mut w = world();
+        if let Titles::Ready(l) = &mut w.machines[0].titles { *l = (0..300).map(|i| entry(&format!("t{i}"), i, false)).collect() }
+        t.ui.set_world(w);
+        t.wait(100.0);
+        t.send(Event::Choose(if place == Place::Desk { "[data-a=tout]" } else { "[data-id=tout]" }.into()));
+        let count = |t: &Try| t.win.all(".tout .tu,.tout .tt", 0).len();
+        assert!((40..100).contains(&count(&t)), "{place:?} : {}", count(&t));
+        assert_eq!(t.ui.next(), 0.0, "la suite n'attend pas un geste");
+        for _ in 0..6 { t.now += 16.0; t.ui.update(&mut t.win, t.now) }
+        assert_eq!(count(&t), 300, "{place:?}");
+    }
 }

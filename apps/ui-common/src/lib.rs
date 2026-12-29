@@ -13,12 +13,15 @@
 //! - [`shortcuts`] : la liste des raccourcis, l'avis bref et leurs textes (règles et catalogue du cœur).
 //! - [`cristal`] : le socle visuel de la 0.90 (styles, mise en page, lettres, dessin).
 //! - [`textes`] : les textes des écrans de la 0.90 ; [`vues`] : ces écrans.
+//! - `ecran` (fonctionnalité `bloc`) : ces écrans et le bloc dans une fenêtre dessinée par la carte graphique.
 //! - `from_core` (fonctionnalité `core`, pour la couche appareil) : ce que le
 //!   cœur dit, dans ces types.
 
 pub mod appli;
 pub mod autotest;
 pub mod cristal;
+#[cfg(feature = "bloc")]
+pub mod ecran;
 #[cfg(feature = "core")]
 pub mod from_core;
 pub mod i18n;
@@ -28,6 +31,7 @@ pub mod share;
 pub mod shortcuts;
 pub mod station_offer;
 pub mod textes;
+pub mod titles;
 pub mod time;
 #[cfg(feature = "vitrine")]
 pub mod vitrine;

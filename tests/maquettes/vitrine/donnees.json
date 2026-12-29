@@ -1,6 +1,6 @@
 {
  "": "Données d’essai communes à toutes les apps, tirées des maquettes par « node banc.mjs vitrine ». Ne pas modifier à la main.",
- "maquettes": "c6d8029d6c508c66",
+ "maquettes": "8a84e16703b5c2e2",
  "heure": {
   "telephone": "18:24",
   "bureau": "14:32",
@@ -227,7 +227,7 @@
    "systeme": "Windows 11 Pro",
    "enLigne": true,
    "etat": "En ligne",
-   "affichage": "Sam vous laisse ouvrir ces deux jeux.",
+   "affichage": "Sam vous montre ses jeux et ses apps.",
    "teinte": "spectre",
    "liste": "sam",
    "image": "jeu2.webp",
@@ -801,7 +801,7 @@
    "systeme": "Windows 11 Pro",
    "enLigne": true,
    "etat": "Online",
-   "affichage": "Sam lets you open these two games.",
+   "affichage": "Sam shows you their games and apps.",
    "teinte": "spectre",
    "liste": "sam",
    "image": "jeu2.webp",
