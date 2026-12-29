@@ -85,7 +85,8 @@ enum TVVitrine {
             return 600
         }
         pick("main")
-        app.vitrineTile = HomeTile(id: "ps5", kind: .console, name: d.text("console", "name"), state: d.text("console", "state"), dot: .waiting, tint: .rubis, picture: d.image("v-jeu2.webp")) {}
+        let french = LanguageChoice.effective == "fr"
+        app.vitrineTile = HomeTile(id: "ps5", kind: .console, name: french ? "PS5 du salon" : "Living-room PS5", state: french ? "En veille" : "In rest mode", dot: .waiting, tint: .rubis, picture: d.image("v-jeu2.webp")) {}
         let name = d.name("main"), home = SessionProblem.backHome(true) {}
         if id.hasPrefix("bienvenue.") { app.vitrineHeader = ["compte"] }
         switch id {
