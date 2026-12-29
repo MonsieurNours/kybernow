@@ -142,3 +142,45 @@ fn regler_le_hdr_a_l_oeil() {
     assert_eq!(mire(&back(&mut t)), Some(None));
     assert!(t.app.store.app.hdr_luminance.is_none());
 }
+
+/// Le test Auto est devant : toutes les touches restent chez lui, l'accueil ne bouge pas et rien ne s'y lance. À chaque
+/// page, le bouton principal a le foyer ; fermé, il revient d'où l'on venait.
+#[test]
+fn le_test_auto_garde_toutes_les_touches() {
+    let focus = |t: &Test| t.win.dom.nodes.get(t.win.focused()).and_then(|n| n.attr("data-id")).unwrap_or("").to_string();
+    let press = |t: &mut Test, key: Key| {
+        t.c.ui.event(Event::Key { key, ctrl: false, shift: false, repeat: false }, &mut t.win, t.now);
+        t.c.ui.event(Event::KeyUp(key), &mut t.win, t.now);
+        t.run(500.0)
+    };
+    let around = |t: &mut Test, main: &str| for key in [Key::Down, Key::Down, Key::Right, Key::Right, Key::Up, Key::Up, Key::Left, Key::Left, Key::Down, Key::Left, Key::Up] {
+        let acts = press(t, key);
+        assert!(acts.is_empty() && t.c.ui.on_pads(), "{key:?} : {acts:?}");
+        assert_eq!(t.win.cut_short(), None, "{key:?}, {main}");
+    };
+    for apply in [true, false] {
+        let mut t = Test::new();
+        press(&mut t, Key::Down);
+        while focus(&t) != "p3" { let from = focus(&t); press(&mut t, Key::Right); assert_ne!(focus(&t), from) }
+        let n = attempt(&press(&mut t, Key::Enter));
+        t.run(600.0);
+        t.app.auto_progress(n, steps(2));
+        t.run(500.0);
+        around(&mut t, "en cours");
+        t.app.auto_finished(n, Err("Injoignable.".into()));
+        t.run(600.0);
+        assert_eq!(focus(&t), "encoreauto");
+        around(&mut t, "encoreauto");
+        while focus(&t) != "encoreauto" { let from = focus(&t); press(&mut t, Key::Left); assert_ne!(focus(&t), from) }
+        let n = attempt(&press(&mut t, Key::Enter));
+        t.app.auto_finished(n, Ok(found()));
+        t.run(900.0);
+        assert_eq!(focus(&t), "applique");
+        around(&mut t, "applique");
+        while focus(&t) != "applique" { let from = focus(&t); press(&mut t, Key::Left); assert_ne!(focus(&t), from) }
+        let acts = press(&mut t, if apply { Key::Enter } else { Key::Escape });
+        assert!(!acts.iter().any(|a| matches!(a, Action::Connect { .. })), "{acts:?}");
+        t.run(900.0);
+        assert_eq!((profile(&t) == Profile::Auto, t.c.ui.mode, focus(&t).as_str()), (apply, Mode::Home, "p3"));
+    }
+}

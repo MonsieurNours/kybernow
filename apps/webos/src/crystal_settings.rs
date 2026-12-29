@@ -312,6 +312,14 @@ fn station(app: &App, h: &Host, d: &Desk) -> Section {
     let busy = going == Some(StationOp::Restart) || st.is_some_and(|s| s.restarting);
     let ready = live.is_some_and(|l| l.online == Online::Online) && !relay && going.is_none() && rights.is_none_or(|r| r.restart);
     let mut restart = Row::action("relance").off(!busy && !ready);
+    // Grisé, le bouton dit pourquoi.
+    if !busy && !ready {
+        let why = if relay { app::station_via_relay_text().to_string() }
+            else if let Some(r) = rights.filter(|r| !r.restart) { if r.text.is_empty() { tr("Cet appareil n’a pas le droit de la redémarrer.", "This device isn’t allowed to restart it.").into() } else { r.text.clone() } }
+            else if going.is_some() { tx("settings.stationUpdate.cours").into() }
+            else { format!("{}.", tx("link.errors.asleep.title")) };
+        restart = restart.named(tx("settings.setting.relance.label"), why);
+    }
     if busy { restart.control = Control::Action { names: Vec::new(), busy: Some(0) } }
     let c = |k: &str| tx(&format!("settings.computerCard.{k}"));
     let [os, gpu, address, print] = facts(h);
