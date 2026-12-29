@@ -100,6 +100,7 @@
 		AAA56A471D38C873853CFD6E /* StatsCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7531C686A3D883AC1D448499 /* StatsCard.swift */; };
 		AAC484EFDD2EEB99880D90D8 /* HDRPatternView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7B4A9A85088DD118E664359 /* HDRPatternView.swift */; };
 		B155FDF44F97218547919B63 /* AutoProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CD1BD29DC0FE276610E4B1 /* AutoProfile.swift */; };
+		B606DD6572DA515DD9B3A300 /* SignInTurn.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FFB7D1D66B184FAE7062B40 /* SignInTurn.swift */; };
 		B919089FA82FE2DAD0A3D3FC /* AppSpace.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD716E0D8309DCB1AA4E9C8B /* AppSpace.swift */; };
 		B96BE33574AF78B3735C1016 /* libiconv.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 35E2162DA9EA9189EFA5F4A1 /* libiconv.tbd */; };
 		BA2E2F4A7D80F8CB7FA3E17A /* pyrowave_decoder.mm in Sources */ = {isa = PBXBuildFile; fileRef = 8620FA11AE8DFDA78C261DBA /* pyrowave_decoder.mm */; };
@@ -213,6 +214,7 @@
 		3C9C1F505713433A4013ECFF /* AudioRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioRoute.swift; sourceTree = "<group>"; };
 		3CD75B8D315D975C024B106F /* Shortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shortcuts.swift; sourceTree = "<group>"; };
 		3FEF93D2C6B0878C79E24A54 /* KyberNowTV.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = KyberNowTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		3FFB7D1D66B184FAE7062B40 /* SignInTurn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInTurn.swift; sourceTree = "<group>"; };
 		41FC50A907BD6DAF12DD33D8 /* GamepadBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GamepadBridge.swift; sourceTree = "<group>"; };
 		42567BEAC24E7ACEFBB3CAEB /* HDRCalibrationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HDRCalibrationView.swift; sourceTree = "<group>"; };
 		441458A2A168094CBFEEEC75 /* PlayStationSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayStationSession.swift; sourceTree = "<group>"; };
@@ -419,6 +421,7 @@
 				860792B01A39FEEE11C4F7D1 /* PlayStationSync.swift */,
 				D19CC41E754DD4C2F46DE418 /* Share.swift */,
 				99E0EECB23161913D6E07AE1 /* ShortcutsList.swift */,
+				3FFB7D1D66B184FAE7062B40 /* SignInTurn.swift */,
 				C715C5753AFEFF174AECC4E7 /* Welcome.swift */,
 			);
 			name = KyberNow;
@@ -791,6 +794,7 @@
 				4B99531C369F2FD1A6D6C197 /* ShareViews.swift in Sources */,
 				2D2905D18607348EA6150A7F /* ShortcutsList.swift in Sources */,
 				104E1B5E76DB860C90182D09 /* ShortcutsTV.swift in Sources */,
+				B606DD6572DA515DD9B3A300 /* SignInTurn.swift in Sources */,
 				AAA56A471D38C873853CFD6E /* StatsCard.swift in Sources */,
 				72E9242B4F7DCC758E7412EA /* Theme.swift in Sources */,
 				86FFBF945BDF3C177A3CCD7F /* ThemeTokens.swift in Sources */,
