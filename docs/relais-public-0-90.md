@@ -167,6 +167,6 @@ Ne jamais mélanger une base et des clés de dates différentes : la double auth
 
 ## Après
 
-- **Pas encore répétée en entier** : les commandes Docker de cette page sont à essayer une fois sur un relais d'essai avant le jour dit.
+- **Répétée le 29/12/2026** sur un relais d'essai, commande par commande, retours en arrière compris : `.github/workflows/relais-repetition.yml` lit cette page et la rejoue à chaque changement. Coupures de 10 à 12 secondes, avec une base presque vide : celle du relais public sera plus longue. Restent à la main les points de l'étape 5 qui demandent une app, un e-mail ou le vrai nom.
 - Effacer `data.abimee-…` s'il existe, au plus tard 30 jours après.
 - Noter ici la date, la durée de la coupure et ce qui a surpris.

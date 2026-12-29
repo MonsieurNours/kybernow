@@ -21,6 +21,7 @@ on:
       - server/relay/docker-compose.yml
       - server/relay/update.sh
       - server/relay/lego.sh
+      - server/relay/src/accounts/store.rs
       - server/admin/src/acme.rs
       - server/admin/src/relay_tls.rs
       - server/admin/src/station_essai.rs

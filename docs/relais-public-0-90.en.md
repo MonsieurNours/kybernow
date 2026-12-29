@@ -167,6 +167,6 @@ Never mix a database and keys from different dates: every account's two-step ver
 
 ## Afterwards
 
-- **Not rehearsed in full yet**: this page's Docker commands are to be tried once on a test relay before the day.
+- **Rehearsed on 29/12/2026** on a test relay, command by command, going back included: `.github/workflows/relais-repetition.yml` reads this page and replays it on every change. Interruptions of 10 to 12 seconds, with an almost empty database: the public relay's will be longer. The points of step 5 that need an app, an email or the real name remain manual.
 - Erase `data.abimee-…` if it exists, within 30 days at most.
 - Note here the date, the length of the interruption and anything surprising.

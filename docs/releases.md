@@ -314,6 +314,8 @@ git add site/updates/appcast.xml && git commit -m "Flux des mises à jour : reco
 
 `.github/workflows/maquettes.yml`, à chaque push et pull request vers `main` ou `refonte-0.90` qui touche les maquettes, une interface web ou le banc : les essais du banc de comparaison (`tests/maquettes/README.md`), les données d'essai et les empreintes des maquettes, l'absence de la vitrine d'essai dans les interfaces livrées, et les apps web déclarées finies (`tests/maquettes/ci.json`).
 
+`.github/workflows/relais-repetition.yml` rejoue la marche à suivre de [relais-public-0-90.md](relais-public-0-90.md) sur un relais d'essai, avec Docker, puis « Ouvrir dans le navigateur » avec un certificat d'une autorité de test. Il part dans une pull request qui touche à cette page, au compose ou au certificat de la Station, ou à la main.
+
 `.github/workflows/relay-image.yml` repasse les essais du relais avant de construire l'image Docker : une régression ne part pas vers les relais, qui se mettent à jour d'eux-mêmes chaque nuit. Sa version (lancement à la main) passe par l'environnement du script, jamais dans son texte.
 
 Ce qu'elle ne couvre pas :
