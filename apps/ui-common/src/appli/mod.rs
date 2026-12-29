@@ -2,7 +2,7 @@
 //! couche appareil ([`Order`]). Elle ne connaît ni le réseau, ni SDL : l'app remplit [`World`], joue les ordres, et rend
 //! compte ([`Ui::stage`], [`Ui::first_image`], [`Ui::answered`]…). La vitrine et les essais jouent les mêmes gestes.
 
-mod bloc;
+pub mod bloc;
 #[cfg(test)]
 mod essais;
 mod recherche;
@@ -90,7 +90,7 @@ impl Machine {
         if let Titles::Ready(l) = &self.titles { l } else { &[] }
     }
     fn only_apps(&self) -> bool {
-        !self.entries().is_empty() && self.entries().iter().all(|e| e.title.app)
+        kybernow_rules::titles::only_apps(self.entries().iter().map(|e| !e.title.app))
     }
 }
 
@@ -147,6 +147,8 @@ pub enum Event {
     /// Clic droit, ou appui long du doigt.
     Second(f32, f32),
     Wheel { x: f32, y: f32, dx: f32, dy: f32 },
+    /// Un doigt : posé, il glisse et fait défiler, ou il touche et choisit ; tenu sur un titre, il le met en favori.
+    Finger(Touch, f32, f32),
     /// `ctrl`, `shift` ; `repeat` : la touche est tenue.
     Key { key: Key, ctrl: bool, shift: bool, repeat: bool },
     KeyUp(Key),
@@ -154,6 +156,18 @@ pub enum Event {
     /// L'élément que vise ce sélecteur est validé, sans pointeur (lecteur d'écran, essais).
     Choose(String),
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Touch {
+    Down,
+    Move,
+    Up,
+    /// Le système reprend le geste.
+    Lost,
+}
+
+/// De combien un doigt bouge avant de faire défiler, en points.
+const SLIP: f32 = 12.0;
 
 /// Ce que l'écran demande à l'app.
 #[derive(Clone, Debug, PartialEq)]
@@ -306,6 +320,12 @@ pub struct Ui {
     shift: f32,
     low: bool,
     held: Option<(String, f64)>,
+    /// L'action sous le doigt ou la souris quand l'appui a commencé.
+    pressed: Option<(String, String)>,
+    /// Où est le doigt, et s'il a déjà glissé.
+    finger: Option<((f32, f32), bool)>,
+    /// L'ordinateur que la page montre, et la liste dont elle a tiré les autres.
+    drawn: Option<(String, Vec<String>)>,
     now: f64,
 }
 
@@ -365,6 +385,9 @@ impl Ui {
             shift: 0.0,
             low: false,
             held: None,
+            pressed: None,
+            finger: None,
+            drawn: None,
             now: 0.0,
         };
         for i in (0..u.world.machines.len()).rev() {
@@ -394,6 +417,28 @@ impl Ui {
     pub fn machine(&self) -> &Machine {
         static NONE: std::sync::OnceLock<Machine> = std::sync::OnceLock::new();
         self.world.machines.get(self.at).unwrap_or_else(|| NONE.get_or_init(Machine::default))
+    }
+    /// Où est maintenant l'ordinateur que la page montrait à cette place ; parti : nulle part.
+    fn drawn_at(&self, i: usize) -> Option<usize> {
+        let Some((_, l)) = &self.drawn else { return Some(i) };
+        let id = l.get(i)?;
+        self.world.machines.iter().position(|m| m.id == *id)
+    }
+    /// Ce que l'app sait a changé. L'ordinateur montré reste le même, où qu'il soit dans la nouvelle liste.
+    pub fn set_world(&mut self, world: World) {
+        let before = self.machine().clone();
+        self.world = world;
+        self.at = self.world.machines.iter().position(|m| m.id == before.id).unwrap_or(0);
+        let lists = self.world.lists.len().max(1);
+        if self.last.len() != lists { self.last = vec![self.at; lists] }
+        for l in 0..lists {
+            // Le dernier ordinateur choisi d'une liste a pu partir, ou changer de place.
+            if self.world.machines.get(self.last[l]).is_none_or(|m| m.list != l) { self.last[l] = self.world.machines.iter().position(|m| m.list == l).unwrap_or(0) }
+        }
+        let other = self.machine().id != before.id;
+        if other { (self.wake, self.planned, self.entered) = (Wake::None, None, Some(self.now)) }
+        let m = self.machine();
+        if self.mode == Mode::Home && (other || m.tint != before.tint || m.state.dark() != before.state.dark() || m.picture != before.picture) { self.settle() }
     }
     fn off(&self) -> bool {
         self.machine().off(self.wake)
@@ -555,6 +600,11 @@ impl Ui {
 
     fn connect(&mut self, title: Option<String>) {
         let m = self.machine();
+        // Aucun ordinateur : le premier pas est d'en ajouter un.
+        if m.id.is_empty() {
+            self.orders.push(Order::Page { name: "ajouter", value: String::new() });
+            return;
+        }
         if m.off(self.wake) {
             self.close_all();
             self.wake_up(title);
@@ -736,8 +786,7 @@ impl Ui {
 
     /// Les titres de « Tout voir » : l'origine choisie, puis ce qui est cherché.
     fn wanted(&self) -> Vec<&Entry> {
-        let q = vue::plain(self.query.trim());
-        self.machine().entries().iter().filter(|e| (self.source == "tout" || e.source == self.source) && (q.is_empty() || vue::plain(&format!("{} {}", e.title.name, e.title.source)).contains(&q))).collect()
+        self.machine().entries().iter().filter(|e| (self.source == "tout" || e.source == self.source) && kybernow_rules::titles::matches(&self.query, &e.title.name, &e.title.source)).collect()
     }
 
     // MARK: Ce qui est demandé
@@ -757,6 +806,7 @@ impl Ui {
             "tout" => self.open_all(),
             "palette" => self.search(),
             "palva" => { self.pal.on = value.parse().unwrap_or(0); self.taken = cover_of(win, on); self.found() }
+            "menu" if self.world.account.is_none() => self.orders.push(Order::Page { name: "compte", value: String::new() }),
             "menu" => self.toggle(Kind::Account, "a=menu"),
             "plus" => self.toggle(Kind::Add, "a=plus"),
             "sfFerme" => if let Some(k) = self.top() { self.close(k) },
@@ -777,7 +827,7 @@ impl Ui {
                 self.sound("notch");
             }
             "pc" => {
-                let i = value.parse().unwrap_or(0);
+                let Some(i) = value.parse().ok().and_then(|i| self.drawn_at(i)) else { return };
                 let r = win.all(".vg", on).first().and_then(|v| win.rect(*v));
                 self.sound("notch");
                 self.show(i, r);
@@ -829,6 +879,7 @@ impl Ui {
         if let Some(c) = id.strip_prefix("eo-") { self.display.0 = c.into(); self.sound("notch"); self.focus_layer(id); return }
         if let Some(c) = id.strip_prefix("ep-") { self.display.1 = c == "1"; self.sound("notch"); self.focus_layer(id); return }
         if let Some(i) = id.strip_prefix("pc").and_then(|i| i.parse().ok()) {
+            let Some(i) = self.drawn_at(i) else { return };
             let r = win.all(".vg", on).first().and_then(|v| win.rect(*v));
             self.sound("notch");
             self.show(i, r);
@@ -860,7 +911,9 @@ impl Ui {
         if self.mode == Mode::Session {
             return;
         }
+        let e = match e { Event::Finger(t, x, y) => match self.finger(t, x, y, win) { Some(e) => e, None => return }, e => e };
         match e {
+            Event::Finger(..) => {}
             Event::Move(x, y) => {
                 if win.point(Some((x, y))) && !self.desk() {
                     // Le pointeur d'une télé choisit ce qu'il survole.
@@ -873,22 +926,35 @@ impl Ui {
                 }
                 if self.mode == Mode::Display { self.screen_since = now }
             }
-            Event::Leave => { win.point(None); self.block.pointer(None); }
-            Event::Down(x, y) => { self.keyboard = false; win.point(Some((x, y))); win.press(true) }
+            Event::Leave => { (self.pressed, self.held) = (None, None); win.point(None); self.block.pointer(None); }
+            Event::Down(x, y) => {
+                self.keyboard = false;
+                win.point(Some((x, y)));
+                win.press(true);
+                self.pressed = win.act(win.hovered());
+                // Au doigt ou à la télécommande qui pointe, un titre tenu devient un favori, comme avec OK.
+                if (!self.desk() || self.finger.is_some()) && let Some(id) = self.pressed.as_ref().and_then(|a| if a.0 == "titre" { Some(a.1.as_str()) } else { a.1.strip_prefix("ti-") }) { self.held = Some((format!("ti-{id}"), now)) }
+            }
             Event::Up(x, y) => {
                 win.point(Some((x, y)));
                 let n = win.hovered();
                 win.press(false);
-                self.click(n, win);
+                // Un clic se relâche là où il a commencé, et un appui long a déjà fait son effet.
+                let kept = self.held.take().is_some();
+                let same = self.pressed.take() == win.act(n);
+                let title = win.act(n).is_some_and(|a| a.0 == "titre" || a.1.starts_with("ti-"));
+                let touched = self.finger.take().is_some();
+                if same && (kept || !title || self.desk() && !touched) { self.click(n, win) }
             }
             Event::Second(x, y) => {
+                (self.pressed, self.held) = (None, None);
                 win.point(Some((x, y)));
                 let n = win.hovered();
                 let a = win.act(n);
                 let id = a.and_then(|(a, v)| if a == "titre" { Some(v) } else { v.strip_prefix("ti-").map(String::from) });
                 if let Some(t) = id { self.favourite(&t) }
             }
-            Event::Wheel { x, y, dx, dy } => { win.wheel(x, y, (dx, dy), now); }
+            Event::Wheel { x, y, dx, dy } => { (self.pressed, self.held) = (None, None); win.wheel(x, y, (dx, dy), now); }
             Event::Choose(q) => match win.find(&q) {
                 NONE => {}
                 n => {
@@ -905,6 +971,30 @@ impl Ui {
         }
     }
 
+    /// Le geste d'un doigt, en geste de souris ou de molette. Rien : il ne compte pas encore, ou plus.
+    fn finger(&mut self, t: Touch, x: f32, y: f32, win: &Window) -> Option<Event> {
+        match (t, self.finger) {
+            (Touch::Down, _) => {
+                self.finger = Some(((x, y), false));
+                Some(Event::Down(x, y))
+            }
+            (Touch::Move, Some((q, slid))) => {
+                let k = win.screen().k;
+                let (dx, dy) = ((q.0 - x) / k, (q.1 - y) / k);
+                if !slid && dx.hypot(dy) < SLIP { return None }
+                self.finger = Some(((x, y), true));
+                Some(Event::Wheel { x, y, dx, dy })
+            }
+            (Touch::Up, Some((_, false))) => Some(Event::Up(x, y)),
+            // Après un glissement, rien n'est choisi, et rien ne reste survolé.
+            (Touch::Up | Touch::Lost, Some(_)) => {
+                self.finger = None;
+                Some(Event::Leave)
+            }
+            _ => None,
+        }
+    }
+
     fn click(&mut self, n: Id, win: &mut Window) {
         // Un clic à côté referme un menu.
         if n == NONE {
@@ -917,6 +1007,8 @@ impl Ui {
     }
 
     fn fire(&mut self, n: Id, win: &Window) {
+        // Le geste visait l'ordinateur que la page montrait : s'il vient de laisser sa place, il ne va pas à un autre.
+        if self.mode == Mode::Home && self.drawn.as_ref().is_some_and(|d| d.0 != self.machine().id) { return }
         if let Some((a, v)) = win.act(n) {
             let on = { let mut m = n; while m != NONE && win.dom.nodes[m].attr("data-a").is_none() { m = win.dom.nodes[m].parent } m };
             self.act(&a, &v, win, on);
@@ -1221,8 +1313,8 @@ impl Ui {
     fn all(&self) -> All {
         let m = self.machine();
         let mut sources = vec![("tout".to_string(), tx("link.titles.sources.tout").to_string())];
-        for k in ["steam", "epic", "gog", "ubisoft", "app"] {
-            if m.entries().iter().any(|e| e.source == k) { sources.push((k.into(), tx(&format!("link.titles.sources.{k}")).into())) }
+        for k in kybernow_rules::titles::present(m.entries().iter().map(|e| e.source.as_str())) {
+            sources.push((k.into(), tx(&format!("link.titles.sources.{k}")).into()));
         }
         All { computer: m.name.clone(), only_apps: m.only_apps(), query: self.query.clone(), sources, source: self.source.clone(), titles: self.wanted().into_iter().map(|e| e.title.clone()).collect(), focus: self.layer_focus.clone() }
     }
@@ -1301,6 +1393,7 @@ impl Ui {
         for _ in 0..3 {
             let h = self.html();
             win.lay(&h, now);
+            self.drawn = Some((self.machine().id.clone(), self.world.machines.iter().map(|m| m.id.clone()).collect()));
             // Un élément vient d'apparaître : il prend le foyer.
             if let Some(q) = self.want.take() {
                 let n = win.all(&q, 0).into_iter().last().unwrap_or(NONE);
