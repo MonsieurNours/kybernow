@@ -67,13 +67,15 @@ struct PictureFacts {
     var definition: Pick<Int>
     /// « Sur mesure » : laquelle.
     var sizes: Pick<Int>?
+    /// « Comme la fenêtre », l'écran à refaire : pourquoi on ne le fait pas seul.
+    var fit: String?
     var refresh: Pick<Int>
     var displays: Pick<Int>?
 }
 
 enum PictureAction {
     case profile(Int), back, bitrateAuto, bitrate(Double, done: Bool), adaptive(Bool), upscale(Bool), sharpness(Double, done: Bool)
-    case format(String), colours(Int), definition(Int), size(Int), refresh(Int), displays(Int), settings
+    case format(String), colours(Int), definition(Int), size(Int), refresh(Int), displays(Int), settings, fit
 }
 
 struct PicturePanel: View {
@@ -201,6 +203,7 @@ struct PicturePanel: View {
             }
             wide(r("setting.def.label"), facts.definition) { act(.definition($0)) }
             if let s = facts.sizes { PanelStack(name: r("value.def.2")) { PanelChoice(label: r("value.def.2"), options: s.options, selection: s.selection, wide: true) { act(.size($0)) } } }
+            if let why = facts.fit { PanelRow(name: FollowShown.adapt, help: why) { PanelButton(title: t("taille.match")) { act(.fit) } } }
             wide(r("setting.hz.label"), facts.refresh) { act(.refresh($0)) }
             if let d = facts.displays { wide(r("setting.vus.label"), d) { act(.displays($0)) } }
             PanelButton(title: t("common.allSettings"), icon: .reglages, kind: .bare) { act(.settings) }.padding(.top, 5.82).padding(.leading, -11.64)
