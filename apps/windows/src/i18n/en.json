@@ -31,6 +31,8 @@
     "lend_password": "Enter your password to borrow."
   },
   "notify": {
+    "cut_title": "The connection to {name} dropped",
+    "cut_body": "Your computer keeps running. The app is reconnecting.",
     "update_title": "KyberNow Link {version} is ready",
     "update_body": "Install it in one click from the app.",
     "stopped_title": "The session on {name} stopped",

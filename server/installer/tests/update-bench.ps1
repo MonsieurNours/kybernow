@@ -18,7 +18,7 @@ function Check([bool]$cond, [string]$what) {
 $text = Get-Content -Raw $Script
 $text = $text.Replace('[Security.Principal.WindowsIdentity]::GetCurrent().IsSystem', '$true')
 $text = $text.Replace('(New-Object -ComObject WScript.Shell)', '(Get-FakeShell)')
-$text = $text.Replace('Test-Console $port 60', 'Test-Console $port 4')
+$text = $text.Replace('Test-Console $port 150', 'Test-Console $port 4')
 $text = $text.Replace('New-Object System.Net.Sockets.TcpClient', 'Get-TestClient')
 $copy = Join-Path ([IO.Path]::GetTempPath()) 'update-under-test.ps1'
 Set-Content $copy $text
@@ -27,6 +27,7 @@ $global:svc = @{}
 $global:listener = $null
 $global:port = 0
 $global:renameFail = $null
+$global:renameBack = $null
 $global:selfConnect = $false
 $global:selfConnected = 0
 
@@ -62,6 +63,8 @@ function global:Get-Process { [CmdletBinding()] param([Parameter(Position = 0)][
 function global:Stop-Process { param([Parameter(ValueFromPipeline)]$p, [switch]$Force) process { } }
 function global:Start-Sleep { [CmdletBinding()] param([Parameter(Position = 0)]$Seconds, $Milliseconds) }
 function global:sc.exe { $global:LASTEXITCODE = 0 }
+$global:recovery = @()
+function global:cmd.exe { $global:recovery += [string]$args[-1] }
 function global:netsh { }
 function global:pnputil { }
 function global:Get-PnpDevice { [CmdletBinding()] param($FriendlyName) [pscustomobject]@{} }
@@ -70,9 +73,17 @@ function global:Start-Process { }
 $global:reg = @{}
 function global:Set-ItemProperty { [CmdletBinding()] param([Parameter(Position = 0)][string]$Path, [string]$Name, $Value) $global:reg["$Path|$Name"] = $Value }
 function global:Remove-ItemProperty { [CmdletBinding()] param([Parameter(Position = 0)][string]$Path, [string]$Name) $global:reg.Remove("$Path|$Name") }
-function global:Write-VolumeCache { [CmdletBinding()] param($DriveLetter) }
+# Comme sous Windows : le premier appel charge le module Storage, qui apporte
+# l'alias `Flush-Volume` ; il passe avant toute fonction du meme nom.
+$global:flushed = @()
+function global:Write-VolumeCache {
+    [CmdletBinding()] param([Parameter(Position = 0)]$DriveLetter)
+    $global:flushed += [string]$DriveLetter
+    Set-Alias -Name Flush-Volume -Value Write-VolumeCache -Scope Global
+}
 function global:Rename-Item {
     param([string]$LiteralPath, [string]$NewName)
+    if ($global:renameBack -and $NewName -eq $global:renameBack -and $LiteralPath.EndsWith('.prev')) { throw "dossier pris (simulation)" }
     if ($global:renameFail -and $LiteralPath.EndsWith($global:renameFail)) { throw "fichier ouvert (simulation)" }
     Microsoft.PowerShell.Management\Rename-Item -LiteralPath $LiteralPath -NewName $NewName
 }
@@ -127,6 +138,8 @@ Write-Host '1. Mise a jour reussie'
 $sb = New-Sandbox 'nouvelle console'
 $err = Invoke-Update $sb
 Check ($null -eq $err) "pas d'erreur ($err)"
+$drive = (Get-Item -LiteralPath $sb.Dir).PSDrive.Name
+Check ($global:flushed.Count -eq 2 -and @($global:flushed | Where-Object { $_ -ne $drive }).Count -eq 0) "volume force sur le disque avant et apres la bascule ($($global:flushed -join ' ; '))"
 Check ((Read-File "$($sb.Dir)/kyber/kyavserver.exe") -match 'nouveau') 'kyavserver remplace'
 Check ((Read-File "$($sb.Dir)/kyber/kyber_config.toml") -match 'reglages') 'kyber_config.toml garde'
 Check ((Read-File "$($sb.Dir)/kyber/cert.pem") -match 'certificat') 'certificat garde'
@@ -203,6 +216,27 @@ Check ((Read-File "$($sb.Dir)/admin/kyber-admin.exe") -match 'ancienne') 'admin 
 Check (-not (Test-Path "$($sb.Dir)/admin.prev") -and -not (Test-Path "$($sb.Dir)/kyber.prev")) 'aucun .prev qui traine'
 Check ($global:svc['kyber'] -eq 'Running' -and $global:svc['kyber-admin'] -eq 'Running') 'services redemarres'
 if ($global:listener) { $global:listener.Stop(); $global:listener = $null }
+
+Write-Host '4 bis. Retour arriere bloque : tout reste de la nouvelle version'
+foreach ($blocked in 'tray', 'admin', 'kyber') {
+    $sb = New-Sandbox 'broken'
+    $global:renameBack = $blocked
+    $err = Invoke-Update $sb
+    $global:renameBack = $null
+    Check ($err -match 'reste en place') "$blocked : erreur annoncee ($err)"
+    Check ((Read-File "$($sb.Dir)/kyber/kyavserver.exe") -match 'nouveau') "$blocked : kyber nouveau"
+    Check ((Read-File "$($sb.Dir)/admin/kyber-admin.exe") -match 'broken') "$blocked : console nouvelle"
+    Check ((Read-File "$($sb.Dir)/tray/kybernow-tray.exe") -match 'nouvelle') "$blocked : icone nouvelle"
+    Check ((Read-File "$($sb.Dir)/kyber/kyber_config.toml") -match 'reglages') "$blocked : reglages gardes"
+    Check (Test-Path "$($sb.Dir)/kyber/log/kyber.log") "$blocked : journaux gardes"
+    Check (-not (Get-ChildItem $sb.Dir -Filter '*.bad')) "$blocked : aucun .bad"
+    Check ((Get-Content -Raw "$($sb.Dir)/kybernow.json" | ConvertFrom-Json).version -eq '0.2.6') "$blocked : version notee"
+    $r = Get-Content -Raw "$($sb.Data)/update/resultat.json" | ConvertFrom-Json
+    Check ($r.rolled_back -eq $false -and $r.undo_failed -eq $true -and $r.kept_new -eq $true) "$blocked : resultat.json"
+    if ($global:listener) { $global:listener.Stop(); $global:listener = $null }
+}
+Check ($global:recovery[-1] -match 'restart/5000') "relance automatique remise ($($global:recovery[-1]))"
+Check ([bool]($global:recovery -match 'actions= ""')) 'relance automatique coupee pendant la bascule'
 
 Write-Host '5. Version qui exige l''installateur : rien n''est arrete'
 $sb = New-Sandbox 'nouvelle console' -RequiresSetup 'true'

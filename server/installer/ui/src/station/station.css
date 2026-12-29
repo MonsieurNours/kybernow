@@ -1,0 +1,87 @@
+/* Ce que partagent les écrans de l'installateur (docs/refonte-0.90/cristal/scenes.css, `i-*`, et portail.css, `w-*`). */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--kn-background);
+  user-select: none;
+}
+.i-lead {
+  margin-top: 14px !important;
+  font-size: 17px;
+  color: var(--kn-text-second);
+}
+.i-act {
+  display: flex;
+  gap: 10px;
+  margin-top: 30px;
+  align-items: center;
+}
+.i-note {
+  margin-top: 18px !important;
+  font-size: 15px;
+}
+.i-wait {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 18px 0 12px !important;
+}
+.i-wait small {
+  display: block;
+  font-size: 15px;
+}
+/* Une consigne à voir : l'orange, un signe et une phrase. */
+.i-alert {
+  display: flex;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--kn-warn) 11%, var(--kn-background));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kn-warn) 45%, transparent);
+}
+.i-alert > .kn-pic {
+  margin-top: 1px;
+  font-size: 20px;
+  color: var(--kn-warn);
+}
+.i-alert p {
+  font-size: 15.5px;
+  line-height: 1.45;
+}
+.i-alert b + p {
+  margin-top: 4px;
+}
+.i-alert .i-act {
+  margin-top: 12px;
+}
+.i-code {
+  max-height: 180px;
+  overflow: auto;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--kn-band);
+  box-shadow: inset 0 0 0 1px var(--kn-line);
+  font: 400 13.5px/1.65 var(--kn-font-mono);
+  letter-spacing: -0.02em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.i-dialog {
+  padding: 26px 28px;
+}
+.i-dialog h2 {
+  font-size: 24px;
+}
+.i-dialog > * + * {
+  margin-top: 16px;
+}
+@media (forced-colors: active) {
+  .i-alert,
+  .i-code {
+    border: 1px solid CanvasText;
+  }
+}

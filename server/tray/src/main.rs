@@ -100,6 +100,10 @@ fn main() {
     if std::env::args().nth(1).as_deref() == Some(lend::agent::ARG) {
         std::process::exit(lend::agent::run());
     }
+    // Ouverte parmi les apps alors que l'accès n'est pas choisi : le premier lancement.
+    if std::env::args().len() == 1 && os::first_launch() {
+        return;
+    }
     if let Err(e) = app::run() {
         os::alert(&i18n::t("tray.startFailed", &[("error", &format!("{e:#}"))]));
         std::process::exit(1);

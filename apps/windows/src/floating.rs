@@ -1,47 +1,30 @@
-//! « Bouton flottant » (docs/link-ui.md, « Bouton flottant ») : réglage
-//! « Menu de session » de l'ordinateur sur « Bouton flottant ». Une pastille
-//! ronde de 36 points sur l'image de la session (écran principal), le symbole
-//! de KyberNow Link sur le fond sombre de la barre, à 60 % au repos et pleine
-//! au survol ; tant que la barre qu'elle a ouverte est là, elle s'inverse
-//! (fond clair, symbole sombre) au lieu de disparaître. Un clic ouvre la
-//! barre de session en colonne à côté d'elle ; un appui suivi d'un
-//! déplacement de plus de 4 points la glisse, sans rien envoyer à
-//! l'ordinateur ; sa place est gardée pour l'ordinateur sur ce PC, en
-//! fractions de l'image (`Computer::button_at`). Le bord haut n'ouvre plus
-//! la barre (`window.rs`, `App::edge_ready`).
+//! « Bouton flottant » (docs/link-ui.md, « La session ») : une plaque de verre de 48 points sur l'image de la
+//! session (écran principal), un seul coin coupé, tourné vers l'image, le symbole de KyberNow Link au milieu.
+//! Elle se glisse et se lance : lâchée, elle rejoint le bord le plus proche, ou un coin à moins de 84 points.
+//! Au repos depuis 2,8 s, elle s'efface à moitié ; ses signes (enregistrement, réseau faible, micro, caméra),
+//! accolés du côté de l'image, jamais. Un clic ouvre la barre en colonne à côté d'elle. Sa place est gardée
+//! pour l'ordinateur sur ce PC (`Computer::button_at`). Le bord haut n'ouvre plus la barre
+//! (`window.rs`, `App::edge_ready`).
 //!
-//! Les règles (place, glisser, place de la barre, dessin) sans rien de
-//! Windows, testées sur le Mac ; la fenêtre de Windows dans [`win`].
+//! Les règles (place, élan, ressort, dessin) sans rien de Windows, testées sur le Mac ; la fenêtre de Windows
+//! dans [`win`]. Ses pièces viennent de la page de la barre ([`Face`]) : même tracé que les maquettes.
 
-use crate::glyph;
-
-/// Diamètre de la pastille, en points.
-pub const SIZE_POINTS: f32 = 36.0;
-/// Sa place au départ : en haut à gauche, à 16 points des bords.
-pub const MARGIN_POINTS: f32 = 16.0;
-/// Un appui suivi d'un déplacement de plus de 4 points est un glisser.
-pub const DRAG_POINTS: f32 = 4.0;
-/// Opacité au repos (60 %) et au survol (pleine).
-pub const IDLE_ALPHA: u8 = 153;
-pub const HOVER_ALPHA: u8 = 255;
-/// Le symbole, centré dans la pastille, en points.
-const SYMBOL_POINTS: f32 = 18.0;
-/// Le fond de la barre de session (`Bar.svelte`, `.bar` : rgb(9 13 18 / 0.9))
-/// et son liseré (rgb(43 55 66 / 0.9)).
-const BACKGROUND: [u8; 3] = [9, 13, 18];
-const BORDER: [u8; 3] = [43, 55, 66];
-const BACKGROUND_ALPHA: f64 = 0.9;
-/// Inversée tant que la barre est ouverte : fond clair, symbole du fond de la barre.
-const ACTIVE_BACKGROUND: [u8; 3] = [245, 247, 250];
-const ACTIVE_MARK: [u8; 3] = [9, 13, 18];
-/// La fenêtre de la barre de session : sa marge au-dessus de la capsule
-/// (`Bar.svelte`, `#app` : 6 px) et la hauteur de la capsule (52 px), en points.
-pub const BAR_PAD_POINTS: f64 = 6.0;
-pub const BAR_CAPSULE_POINTS: f64 = 52.0;
-/// Écart entre le bouton et la capsule de la barre, en points.
-const BAR_GAP_POINTS: f64 = 8.0;
-/// Points par axe et par pixel pour l'anticrénelage du disque.
-const SAMPLES: u32 = 8;
+/// Côté de la pastille et marge aux bords, en points.
+pub const SIZE_POINTS: f32 = 48.0;
+pub const MARGIN_POINTS: f32 = 12.0;
+/// Un appui suivi d'un déplacement de plus de 5 points est un glisser.
+pub const DRAG_POINTS: f32 = 5.0;
+/// Lâchée à moins de cette distance d'un coin, en points, elle y va.
+const CORNER_POINTS: f32 = 84.0;
+/// L'élan : elle continue pendant ce temps à sa vitesse, en millisecondes.
+const THROW_MS: f32 = 140.0;
+/// Écart entre la pastille et ses signes, en points.
+const SIGNS_GAP_POINTS: f32 = 5.0;
+/// Au repos, ce qui reste de la plaque et du symbole.
+const REST_PLATE: f32 = 0.42;
+const REST_MARK: f32 = 0.6;
+/// Elle se range en ce temps.
+pub const SETTLE_MS: f32 = 560.0;
 
 /// Un rectangle en pixels (de l'écran, ou de la zone cliente).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -60,162 +43,138 @@ impl Rect {
     pub fn height(&self) -> i32 {
         (self.bottom - self.top).max(0)
     }
-
-    fn center(&self) -> (i32, i32) {
-        ((self.left + self.right) / 2, (self.top + self.bottom) / 2)
-    }
 }
 
-/// Diamètre de la pastille en pixels, à cette échelle d'écran (1,5 : 150 %).
+/// Son côté en pixels, à cette échelle d'écran (1,5 : 150 %).
 pub fn size_px(scale: f32) -> i32 {
     (SIZE_POINTS * scale).round().max(1.0) as i32
 }
 
-/// Le coin haut gauche ramené dans l'image : la pastille entière y tient
-/// (collée au coin haut gauche si l'image est plus petite qu'elle).
-pub fn clamp(image: Rect, size: i32, (x, y): (i32, i32)) -> (i32, i32) {
-    (x.clamp(image.left, (image.right - size).max(image.left)), y.clamp(image.top, (image.bottom - size).max(image.top)))
+/// La place libre, marges comprises : son premier point et son étendue.
+fn free(image: Rect, size: i32, scale: f32) -> ((i32, i32), (f32, f32)) {
+    let m = (MARGIN_POINTS * scale).round() as i32;
+    ((image.left + m, image.top + m), ((image.width() - 2 * m - size).max(0) as f32, (image.height() - 2 * m - size).max(0) as f32))
 }
 
-/// Le coin haut gauche de la pastille (mêmes pixels que `image`) : à sa place
-/// gardée (`at`, fractions de la place libre de l'image, voir [`fraction`]),
-/// sinon en haut à gauche à 16 points des bords ; toujours dans l'image (une
-/// fenêtre qui rétrécit la ramène).
+/// Son coin haut gauche (mêmes pixels que `image`) à sa place gardée (`at`, fractions de la place libre), en haut
+/// à gauche sinon.
 pub fn position(image: Rect, size: i32, scale: f32, at: Option<[f32; 2]>) -> (i32, i32) {
-    match at.filter(|[x, y]| x.is_finite() && y.is_finite()) {
-        Some([fx, fy]) => {
-            let free = ((image.width() - size).max(0) as f32, (image.height() - size).max(0) as f32);
-            (image.left + (fx.clamp(0.0, 1.0) * free.0).round() as i32, image.top + (fy.clamp(0.0, 1.0) * free.1).round() as i32)
-        }
-        None => {
-            let margin = (MARGIN_POINTS * scale).round() as i32;
-            clamp(image, size, (image.left + margin, image.top + margin))
-        }
-    }
+    let [fx, fy] = at.filter(|[x, y]| x.is_finite() && y.is_finite()).unwrap_or_default();
+    let ((x, y), (w, h)) = free(image, size, scale);
+    (x + (fx.clamp(0.0, 1.0) * w).round() as i32, y + (fy.clamp(0.0, 1.0) * h).round() as i32)
 }
 
-/// La place à garder pour ce coin haut gauche : sa part de la place libre de
-/// l'image (0 à gauche ou en haut, 1 contre le bord droit ou bas), qui ne
-/// dépend ni de la définition ni de l'échelle de l'écran.
-pub fn fraction(image: Rect, size: i32, (x, y): (i32, i32)) -> [f32; 2] {
-    let part = |v: i32, start: i32, free: i32| if free <= 0 { 0.0 } else { ((v - start) as f32 / free as f32).clamp(0.0, 1.0) };
-    [part(x, image.left, image.width() - size), part(y, image.top, image.height() - size)]
+/// Pendant un glisser : à 4 points des bords au plus.
+pub fn clamp(image: Rect, size: i32, scale: f32, (x, y): (i32, i32)) -> (i32, i32) {
+    let m = (4.0 * scale).round() as i32;
+    (x.clamp(image.left + m, (image.right - size - m).max(image.left + m)), y.clamp(image.top + m, (image.bottom - size - m).max(image.top + m)))
 }
 
-/// Un appui suivi de ce déplacement (pixels) est un glisser : plus de 4 points.
+/// Un appui suivi de ce déplacement (pixels) est un glisser.
 pub fn is_drag(dx: i32, dy: i32, scale: f32) -> bool {
     let limit = DRAG_POINTS * scale;
     ((dx * dx + dy * dy) as f32) > limit * limit
 }
 
-/// Où se pose la fenêtre de la barre de session ouverte par le bouton (mêmes
-/// pixels que `button` et `image`) : son milieu (celui du bouton, ramené dans
-/// l'image) et son haut, pour que la capsule soit juste sous le bouton, ou
-/// juste au-dessus quand le bouton est dans la moitié basse de l'image, sans
-/// sortir de l'image.
-pub fn bar_spot(button: Rect, image: Rect, scale: f64) -> (i32, i32) {
-    let px = |points: f64| (points * scale).round() as i32;
-    let (cx, cy) = button.center();
-    let center = cx.clamp(image.left, image.right.max(image.left));
-    let lower = cy > image.center().1;
-    let top = if lower {
-        // La capsule finit juste au-dessus du bouton.
-        button.top - px(BAR_GAP_POINTS) - px(BAR_PAD_POINTS + BAR_CAPSULE_POINTS)
+/// Lâchée ici avec cette vitesse (pixels par milliseconde) : la place où elle va se ranger, contre le bord le plus
+/// proche, dans le coin s'il est tout près.
+pub fn land(image: Rect, size: i32, scale: f32, (x, y): (i32, i32), (vx, vy): (f32, f32)) -> [f32; 2] {
+    let ((x0, y0), (w, h)) = free(image, size, scale);
+    let (w, h) = (w.max(1.0), h.max(1.0));
+    let x = ((x - x0) as f32 + vx * THROW_MS).clamp(0.0, w);
+    let y = ((y - y0) as f32 + vy * THROW_MS).clamp(0.0, h);
+    let corner = CORNER_POINTS * scale;
+    // Le long du bord choisi : le coin, s'il est à portée.
+    let along = |v: f32, len: f32| if v < corner { 0.0 } else if len - v < corner { 1.0 } else { v / len };
+    let near = x.min(w - x).min(y).min(h - y);
+    if near == x || near == w - x {
+        [if near == x { 0.0 } else { 1.0 }, along(y, h)]
     } else {
-        // La capsule commence juste sous le bouton.
-        button.bottom + px(BAR_GAP_POINTS) - px(BAR_PAD_POINTS)
-    };
-    // La capsule entière dans l'image.
-    let highest = image.top;
-    let lowest = (image.bottom - px(BAR_PAD_POINTS + BAR_CAPSULE_POINTS)).max(highest);
-    (center, top.clamp(highest, lowest))
+        [along(x, w), if near == y { 0.0 } else { 1.0 }]
+    }
 }
 
-/// La colonne ouverte par le bouton (docs/link-ui.md, « Bouton flottant »,
-/// « Clic » ; retour du 03/12/2026 : une barre en ligne loin du bord haut
-/// gênait) : à 8 points du bouton, de son côté.
-pub const COLUMN_GAP_POINTS: f64 = 8.0;
-/// Sa largeur : celle de sa plus longue ligne, de 220 à 320 points.
-pub const COLUMN_MIN_POINTS: f64 = 220.0;
-pub const COLUMN_MAX_POINTS: f64 = 320.0;
-/// La marge de la fenêtre de la barre autour de la colonne (son ombre), en points.
-pub const COLUMN_PAD_POINTS: f64 = 6.0;
-
-/// Où se pose la colonne (mêmes pixels que `button` et `image`) pour une
-/// colonne de `width` × `height` points, et de quel côté du bouton : à
-/// droite quand il est dans la moitié gauche de l'image, à gauche sinon ; en
-/// haut alignée sur le haut du bouton, remontée autant qu'il faut pour rester
-/// dans l'image ; plus haute que l'image, elle en prend la hauteur (elle
-/// défile). Jamais hors de l'image.
-pub fn column_rect(button: Rect, image: Rect, scale: f64, width: f64, height: f64) -> (Rect, bool) {
-    let px = |points: f64| (points * scale).round() as i32;
-    let right = button.center().0 < image.center().0;
-    let w = px(width.clamp(COLUMN_MIN_POINTS, COLUMN_MAX_POINTS)).min(image.width()).max(1);
-    let h = px(height.max(1.0)).min(image.height()).max(1);
-    let gap = px(COLUMN_GAP_POINTS);
-    let left = if right { button.right + gap } else { button.left - gap - w };
-    let left = left.clamp(image.left, (image.right - w).max(image.left));
-    let top = button.top.min(image.bottom - h).max(image.top);
-    (Rect { left, top, right: left + w, bottom: top + h }, right)
+/// Un ressort amorti : la part du chemin faite à la part `t` du temps (0 à 1). Il se range sans rebondir.
+pub fn spring(t: f32) -> f32 {
+    if t >= 1.0 {
+        return 1.0;
+    }
+    let (x, z) = (t.max(0.0) * 7.2, 0.8f32);
+    let w = (1.0 - z * z).sqrt();
+    1.0 - (-z * x).exp() * ((w * x).cos() + z / w * (w * x).sin())
 }
 
-/// La pastille à cette échelle : son diamètre en pixels et ses pixels en
-/// BGRA prémultiplié, de haut en bas (pour `UpdateLayeredWindow`). Un disque
-/// du fond de la barre, son liseré d'un pixel, le symbole de KyberNow Link
-/// en blanc au milieu ; rien hors du disque (le clic y traverse). `active` :
-/// la barre est ouverte, la pastille s'inverse (fond clair, symbole sombre).
-pub fn pixels(scale: f32, active: bool) -> (i32, Vec<u8>) {
-    let size = size_px(scale) as u32;
-    let symbol = ((SYMBOL_POINTS * scale).round() as u32).clamp(1, size);
-    let (bg, mark_rgb) = if active { (ACTIVE_BACKGROUND, ACTIVE_MARK) } else { (BACKGROUND, [255, 255, 255]) };
-    let mark = glyph::rgba(symbol, glyph::Look::Lit, mark_rgb);
-    let offset = (size - symbol) / 2;
-    let r = f64::from(size) / 2.0;
-    let ring = r - scale.max(1.0) as f64;
-    let n = SAMPLES;
-    let mut out = vec![0u8; (size * size * 4) as usize];
-    for py in 0..size {
-        for px in 0..size {
-            // Part du pixel dans le disque, et dans son liseré.
-            let (mut disc, mut edge) = (0u32, 0u32);
-            for sy in 0..n {
-                for sx in 0..n {
-                    let x = f64::from(px) + (f64::from(sx) + 0.5) / f64::from(n) - r;
-                    let y = f64::from(py) + (f64::from(sy) + 0.5) / f64::from(n) - r;
-                    let d = x * x + y * y;
-                    if d <= r * r {
-                        disc += 1;
-                        edge += u32::from(d > ring * ring);
-                    }
+/// Une image : pixels RVBA déjà multipliés par leur opacité.
+#[derive(Clone, Default, PartialEq)]
+pub struct Bitmap {
+    pub width: u32,
+    pub height: u32,
+    pub pixels: Vec<u8>,
+}
+
+impl Bitmap {
+    pub fn new(width: u32, height: u32, pixels: Vec<u8>) -> Option<Self> {
+        (width <= 2048 && height <= 512 && pixels.len() == (width * height * 4) as usize).then_some(Self { width, height, pixels })
+    }
+
+    /// Pose `other` par-dessus, son coin haut gauche en `(x, y)`, à cette opacité.
+    fn over(&mut self, other: &Bitmap, (x, y): (i32, i32), opacity: f32) {
+        for sy in 0..other.height as i32 {
+            for sx in 0..other.width as i32 {
+                let (dx, dy) = (x + sx, y + sy);
+                if dx < 0 || dy < 0 || dx >= self.width as i32 || dy >= self.height as i32 {
+                    continue;
+                }
+                let s = ((sy as u32 * other.width + sx as u32) * 4) as usize;
+                let d = ((dy as u32 * self.width + dx as u32) * 4) as usize;
+                let left = 1.0 - f32::from(other.pixels[s + 3]) / 255.0 * opacity;
+                for i in 0..4 {
+                    let v = f32::from(other.pixels[s + i]) * opacity + f32::from(self.pixels[d + i]) * left;
+                    self.pixels[d + i] = v.round().min(255.0) as u8;
                 }
             }
-            let total = f64::from(n * n);
-            let a = f64::from(disc) / total * BACKGROUND_ALPHA;
-            let border = if disc == 0 { 0.0 } else { f64::from(edge) / f64::from(disc) };
-            // Fond et liseré, prémultipliés.
-            let mut c = [0f64; 3];
-            for (i, v) in c.iter_mut().enumerate() {
-                *v = (f64::from(bg[i]) * (1.0 - border) + f64::from(BORDER[i]) * border) / 255.0 * a;
-            }
-            let mut alpha = a;
-            // Le symbole par-dessus, de sa couleur.
-            if (offset..offset + symbol).contains(&px) && (offset..offset + symbol).contains(&py) {
-                let o = (((py - offset) * symbol + (px - offset)) * 4 + 3) as usize;
-                let s = f64::from(mark[o]) / 255.0;
-                for (i, v) in c.iter_mut().enumerate() {
-                    *v = s * f64::from(mark_rgb[i]) / 255.0 + *v * (1.0 - s);
-                }
-                alpha = s + alpha * (1.0 - s);
-            }
-            let o = ((py * size + px) * 4) as usize;
-            // BGRA.
-            out[o] = (c[2] * 255.0).round() as u8;
-            out[o + 1] = (c[1] * 255.0).round() as u8;
-            out[o + 2] = (c[0] * 255.0).round() as u8;
-            out[o + 3] = (alpha * 255.0).round() as u8;
         }
     }
-    (size as i32, out)
+}
+
+/// La plaque : au repos ou vue, survolée, tenue ou barre ouverte.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Plate {
+    #[default]
+    Calm,
+    Hover,
+    Lit,
+}
+
+/// Les pièces de la pastille, dessinées par la page à l'échelle de l'écran.
+#[derive(Clone, Default, PartialEq)]
+pub struct Face {
+    pub scale: f32,
+    /// `Plate` × coin coupé en bas à droite, puis en haut à gauche.
+    pub plates: Vec<Bitmap>,
+    pub mark: Bitmap,
+    /// Ses signes, côte à côte ; vide : aucun.
+    pub signs: Bitmap,
+}
+
+/// La pastille entière, et où est sa plaque dedans : les signes sont du côté de l'image. `rest` : 0 vue, 1 au repos.
+pub fn compose(face: &Face, plate: Plate, [fx, fy]: [f32; 2], rest: f32) -> (Bitmap, i32) {
+    let size = size_px(face.scale);
+    let gap = (SIGNS_GAP_POINTS * face.scale).round() as i32;
+    let signs = if plate == Plate::Lit || face.signs.width == 0 { 0 } else { face.signs.width as i32 + gap };
+    let left = if fx > 0.5 { signs } else { 0 };
+    let (w, h) = ((size + signs) as u32, size as u32);
+    let mut out = Bitmap { width: w, height: h, pixels: vec![0; (w * h * 4) as usize] };
+    let faded = |to: f32| 1.0 + (to - 1.0) * rest.clamp(0.0, 1.0);
+    let turned = usize::from(fx + fy > 1.0);
+    if let Some(p) = face.plates.get(plate as usize * 2 + turned) {
+        out.over(p, (left, 0), faded(REST_PLATE));
+    }
+    out.over(&face.mark, (left, 0), faded(REST_MARK));
+    if signs > 0 {
+        out.over(&face.signs, (if left > 0 { 0 } else { size + gap }, (size - face.signs.height as i32) / 2), 1.0);
+    }
+    (out, left)
 }
 
 /// La fenêtre de la pastille, sur le fil de la fenêtre de session qui la
@@ -225,9 +184,10 @@ pub fn pixels(scale: f32, active: bool) -> (i32, Vec<u8>) {
 /// porte par [`win::WM_APP_FLOATING`].
 #[cfg(windows)]
 pub mod win {
-    use super::{HOVER_ALPHA, IDLE_ALPHA, Rect, clamp, fraction, is_drag, pixels, position, size_px};
+    use super::{Face, Plate, Rect, SETTLE_MS, clamp, compose, is_drag, land, position, size_px, spring};
     use std::cell::RefCell;
-    use std::sync::OnceLock;
+    use std::sync::{Arc, OnceLock};
+    use std::time::Instant;
 
     use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
     use windows::Win32::Graphics::Gdi::*;
@@ -243,11 +203,18 @@ pub mod win {
     pub const WM_APP_FLOATING: u32 = WM_APP + 20;
     /// Appui et relâchement sans déplacement : la barre s'ouvre.
     pub const CLICKED: usize = 0;
-    /// Glissée puis relâchée : sa place est à garder ([`FloatingButton::fraction`]).
+    /// Glissée puis relâchée : sa place est à garder ([`FloatingButton::at`]).
     pub const MOVED: usize = 1;
     /// L'infobulle vient après ce temps de survol.
     const TIMER_TIP: usize = 1;
     const TIP_DELAY_MS: u32 = 600;
+    /// Personne ne l'approche : elle s'efface à moitié.
+    const TIMER_REST: usize = 2;
+    const REST_MS: u32 = 2800;
+    /// Un geste court (elle se range, elle s'efface) : une image toutes les 16 ms, rien le reste du temps.
+    const TIMER_MOVE: usize = 3;
+    const FRAME_MS: u32 = 16;
+    const FADE_MS: f32 = 500.0;
 
     /// Ce que la pastille sait d'elle (lu par ses messages).
     struct State {
@@ -255,18 +222,101 @@ pub mod win {
         owner: isize,
         /// L'image de la session, en pixels de l'écran (le glisser y reste).
         image: Rect,
-        /// L'échelle de son dessin en place.
-        scale: f32,
-        size: i32,
-        alpha: u8,
-        /// La barre est ouverte : la pastille est inversée (et pleine).
+        face: Arc<Face>,
+        /// Sa place (fractions de la place libre) et le coin haut gauche de sa plaque, en ce moment.
+        at: [f32; 2],
+        spot: (i32, i32),
+        /// La barre est ouverte.
         active: bool,
-        /// Appui en cours : le pointeur (écran) et le coin de la pastille à cet instant.
+        /// Appui en cours : le pointeur (écran) et le coin de la plaque à cet instant.
         press: Option<(POINT, (i32, i32))>,
         dragging: bool,
+        /// Les derniers points du glisser : son élan.
+        trail: Vec<(Instant, POINT)>,
         hover: bool,
+        /// Elle se range : d'où elle part, et quand.
+        settling: Option<((i32, i32), Instant)>,
+        /// Son effacement : la part faite (0 vue, 1 au repos), et vers où il va depuis quand.
+        rest: f32,
+        fading: Option<(f32, f32, Instant)>,
         tip_text: String,
         tip: Option<Hint>,
+    }
+
+    impl State {
+        fn plate(&self) -> Plate {
+            if self.active || self.dragging {
+                Plate::Lit
+            } else if self.hover {
+                Plate::Hover
+            } else {
+                Plate::Calm
+            }
+        }
+
+        fn size(&self) -> i32 {
+            size_px(self.face.scale)
+        }
+
+        fn paint(&self) {
+            let (image, left) = compose(&self.face, self.plate(), self.at, self.rest);
+            put(HWND(self.hwnd as *mut _), (self.spot.0 - left, self.spot.1), &image);
+        }
+
+        /// On l'approche, on la touche : elle se montre, puis le compte repart.
+        fn wake(&mut self) {
+            unsafe {
+                SetTimer(Some(HWND(self.hwnd as *mut _)), TIMER_REST, REST_MS, None);
+            }
+            self.fade(0.0);
+        }
+
+        fn fade(&mut self, to: f32) {
+            if self.fading.map_or(self.rest, |f| f.1) == to {
+                return;
+            }
+            self.fading = Some((self.rest, to, Instant::now()));
+            self.animate();
+        }
+
+        fn animate(&self) {
+            unsafe {
+                SetTimer(Some(HWND(self.hwnd as *mut _)), TIMER_MOVE, FRAME_MS, None);
+            }
+        }
+
+        /// Va se ranger à sa place, en ressort, sauf « Animations réduites ».
+        fn settle(&mut self, from: (i32, i32)) {
+            if crate::system::calm() {
+                self.spot = position(self.image, self.size(), self.face.scale, Some(self.at));
+                self.paint();
+            } else {
+                self.settling = Some((from, Instant::now()));
+                self.animate();
+            }
+        }
+
+        /// Une image d'un geste ; faux quand il n'y en a plus.
+        fn step(&mut self) -> bool {
+            if let Some((from, since)) = self.settling {
+                let to = position(self.image, self.size(), self.face.scale, Some(self.at));
+                let t = since.elapsed().as_secs_f32() * 1000.0 / SETTLE_MS;
+                let k = spring(t);
+                self.spot = (from.0 + ((to.0 - from.0) as f32 * k).round() as i32, from.1 + ((to.1 - from.1) as f32 * k).round() as i32);
+                if t >= 1.0 {
+                    self.settling = None;
+                }
+            }
+            if let Some((from, to, since)) = self.fading {
+                let t = (since.elapsed().as_secs_f32() * 1000.0 / FADE_MS).min(1.0);
+                self.rest = from + (to - from) * (1.0 - (1.0 - t) * (1.0 - t));
+                if t >= 1.0 {
+                    self.fading = None;
+                }
+            }
+            self.paint();
+            self.settling.is_some() || self.fading.is_some()
+        }
     }
 
     thread_local! {
@@ -293,19 +343,21 @@ pub mod win {
         })
     }
 
-    /// Le dessin de la pastille à sa place `(x, y)` (pixels de l'écran), à
-    /// cette échelle et cette opacité ; `active` : inversée (barre ouverte).
-    fn paint(hwnd: HWND, (x, y): (i32, i32), scale: f32, alpha: u8, active: bool) {
-        let (size, px) = pixels(scale, active);
+    /// L'image de la pastille à sa place (pixels de l'écran).
+    fn put(hwnd: HWND, (x, y): (i32, i32), image: &super::Bitmap) {
+        let (width, height) = (image.width as i32, image.height as i32);
+        if width == 0 || height == 0 {
+            return;
+        }
         unsafe {
             let screen = GetDC(None);
             let mem = CreateCompatibleDC(Some(screen));
             let bmi = BITMAPINFO {
                 bmiHeader: BITMAPINFOHEADER {
                     biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-                    biWidth: size,
+                    biWidth: width,
                     // De haut en bas.
-                    biHeight: -size,
+                    biHeight: -height,
                     biPlanes: 1,
                     biBitCount: 32,
                     biCompression: BI_RGB.0,
@@ -316,13 +368,17 @@ pub mod win {
             let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
             if let Ok(bmp) = CreateDIBSection(Some(mem), &bmi, DIB_RGB_COLORS, &mut bits, None, 0) {
                 if !bits.is_null() {
-                    std::ptr::copy_nonoverlapping(px.as_ptr(), bits as *mut u8, px.len());
+                    // RVBA vers BVRA.
+                    let out = std::slice::from_raw_parts_mut(bits as *mut u8, image.pixels.len());
+                    for (o, i) in out.chunks_exact_mut(4).zip(image.pixels.chunks_exact(4)) {
+                        o.copy_from_slice(&[i[2], i[1], i[0], i[3]]);
+                    }
                 }
                 let old = SelectObject(mem, bmp.into());
                 // AC_SRC_OVER, pixels à alpha prémultiplié (AC_SRC_ALPHA).
-                let blend = BLENDFUNCTION { BlendOp: 0, BlendFlags: 0, SourceConstantAlpha: alpha, AlphaFormat: 1 };
+                let blend = BLENDFUNCTION { BlendOp: 0, BlendFlags: 0, SourceConstantAlpha: 255, AlphaFormat: 1 };
                 let dst = POINT { x, y };
-                let sz = SIZE { cx: size, cy: size };
+                let sz = SIZE { cx: width, cy: height };
                 let src = POINT { x: 0, y: 0 };
                 let _ = UpdateLayeredWindow(hwnd, Some(screen), Some(&dst), Some(&sz), Some(mem), Some(&src), COLORREF(0), Some(&blend), ULW_ALPHA);
                 SelectObject(mem, old);
@@ -330,14 +386,6 @@ pub mod win {
             }
             let _ = DeleteDC(mem);
             ReleaseDC(None, screen);
-        }
-    }
-
-    /// Seulement l'opacité (survol), le dessin et la place gardés.
-    fn set_alpha(hwnd: HWND, alpha: u8) {
-        let blend = BLENDFUNCTION { BlendOp: 0, BlendFlags: 0, SourceConstantAlpha: alpha, AlphaFormat: 1 };
-        unsafe {
-            let _ = UpdateLayeredWindow(hwnd, None, None, None, None, None, COLORREF(0), Some(&blend), ULW_ALPHA);
         }
     }
 
@@ -378,13 +426,17 @@ pub mod win {
                         hwnd: hwnd.0 as isize,
                         owner: owner.0 as isize,
                         image: Rect::default(),
-                        scale: 0.0,
-                        size: 0,
-                        alpha: IDLE_ALPHA,
+                        face: Arc::default(),
+                        at: [0.0; 2],
+                        spot: (0, 0),
                         active: false,
                         press: None,
                         dragging: false,
+                        trail: Vec::new(),
                         hover: false,
+                        settling: None,
+                        rest: 0.0,
+                        fading: None,
                         tip_text: tip.to_string(),
                         tip: None,
                     })
@@ -407,65 +459,69 @@ pub mod win {
             self.hwnd != 0 && unsafe { IsWindow(Some(self.hwnd())).as_bool() }
         }
 
-        /// Montrée sur l'image `image` (pixels de l'écran) à sa place gardée
-        /// `at` (sinon en haut à gauche), à l'échelle `scale` de son écran ;
-        /// `None` : cachée. `active` : la barre est ouverte, la pastille
-        /// s'inverse (fond clair, symbole sombre) et reste pleine. Rappelée
-        /// quand la fenêtre qui la porte bouge ou change de taille : la
-        /// pastille reste dans l'image. Pendant un glisser, seule l'image
-        /// change (le glisser décide de la place).
-        pub fn show(&mut self, image: Option<Rect>, at: Option<[f32; 2]>, scale: f32, active: bool) {
+        /// Montrée sur l'image `image` (pixels de l'écran) à sa place gardée `at`, avec ses pièces ; `None` : cachée.
+        /// `active` : la barre est ouverte. Rappelée quand la fenêtre qui la porte bouge ou change de taille, quand
+        /// un signe vient ou part. Pendant un glisser ou un geste, seule l'image change.
+        pub fn show(&mut self, image: Option<Rect>, at: Option<[f32; 2]>, face: &Arc<Face>, active: bool) {
             if !self.alive() {
                 return;
             }
             let hwnd = self.hwnd();
-            let Some(image) = image else {
+            let Some(image) = image.filter(|_| !face.plates.is_empty()) else {
                 unsafe {
                     if GetCapture() == hwnd {
                         let _ = ReleaseCapture();
                     }
+                    let _ = KillTimer(Some(hwnd), TIMER_MOVE);
+                    let _ = KillTimer(Some(hwnd), TIMER_REST);
                     let _ = ShowWindow(hwnd, SW_HIDE);
                 }
                 with_state(hwnd, |s| {
                     s.press = None;
                     s.dragging = false;
                     s.active = false;
+                    s.settling = None;
                     leave(s);
                 });
                 return;
             };
-            let Some((dragging, rendered, alpha, was_active)) = with_state(hwnd, |s| {
-                s.image = image;
-                (s.dragging, s.scale, s.alpha, s.active)
-            }) else {
-                return;
-            };
-            if dragging {
-                return;
-            }
-            let size = size_px(scale);
-            let at = position(image, size, scale, at);
             let visible = unsafe { IsWindowVisible(hwnd).as_bool() };
-            // Barre ouverte : pleine, même sans survol.
-            let alpha = if active { HOVER_ALPHA } else { alpha };
-            if rendered != scale || was_active != active || !visible {
-                paint(hwnd, at, scale, alpha, active);
-                with_state(hwnd, |s| {
-                    s.scale = scale;
-                    s.size = size;
-                    s.active = active;
-                });
-            } else {
-                unsafe {
-                    let _ = SetWindowPos(hwnd, None, at.0, at.1, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            with_state(hwnd, |s| {
+                let changed = s.image != image || s.active != active || !Arc::ptr_eq(&s.face, face) || !visible;
+                let lit = s.active != active;
+                s.image = image;
+                s.face = face.clone();
+                s.active = active;
+                if s.dragging || s.settling.is_some() {
+                    return;
                 }
-            }
+                s.at = at.unwrap_or_default();
+                let spot = position(image, s.size(), face.scale, at);
+                if changed || spot != s.spot {
+                    s.spot = spot;
+                    s.paint();
+                }
+                if lit || !visible {
+                    s.wake();
+                }
+            });
             if !visible {
                 unsafe {
                     let _ = ShowWindow(hwnd, SW_SHOWNA);
                 }
             }
             self.keep_above_owner();
+        }
+
+        /// Le pointeur passe à cet endroit de l'écran : à moins de 150 points, elle se montre.
+        pub fn approach(&self, p: POINT) {
+            with_state(self.hwnd(), |s| {
+                let half = s.size() / 2;
+                let (dx, dy) = ((p.x - s.spot.0 - half) as f32, (p.y - s.spot.1 - half) as f32);
+                if s.rest > 0.0 && dx.hypot(dy) < 150.0 * s.face.scale {
+                    s.wake();
+                }
+            });
         }
 
         /// Toujours juste au-dessus de la fenêtre qui la porte, à chaque
@@ -499,20 +555,17 @@ pub mod win {
             }
         }
 
-        /// Sa place sur l'écran (pixels), si elle est montrée.
+        /// Sa plaque sur l'écran (pixels), si elle est montrée.
         pub fn rect(&self) -> Option<Rect> {
             if !self.alive() || !unsafe { IsWindowVisible(self.hwnd()).as_bool() } {
                 return None;
             }
-            let mut r = RECT::default();
-            unsafe { GetWindowRect(self.hwnd(), &mut r) }.ok()?;
-            Some(Rect { left: r.left, top: r.top, right: r.right, bottom: r.bottom })
+            with_state(self.hwnd(), |s| Rect { left: s.spot.0, top: s.spot.1, right: s.spot.0 + s.size(), bottom: s.spot.1 + s.size() })
         }
 
-        /// Sa place à garder ([`fraction`] de l'image où elle est).
-        pub fn fraction(&self) -> Option<[f32; 2]> {
-            let r = self.rect()?;
-            with_state(self.hwnd(), |s| fraction(s.image, r.width(), (r.left, r.top)))
+        /// Sa place à garder (fractions de la place libre).
+        pub fn at(&self) -> Option<[f32; 2]> {
+            with_state(self.hwnd(), |s| s.at)
         }
 
         pub fn destroy(&self) {
@@ -525,19 +578,35 @@ pub mod win {
         }
     }
 
-    /// Plus de survol : opacité du repos (pleine si la barre est ouverte), infobulle partie.
+    /// Plus de survol : l'infobulle part, le compte du repos reprend.
     fn leave(s: &mut State) {
-        s.hover = false;
-        let hwnd = HWND(s.hwnd as *mut _);
+        let was = std::mem::take(&mut s.hover);
         unsafe {
-            let _ = KillTimer(Some(hwnd), TIMER_TIP);
-        }
-        let alpha = if s.active { HOVER_ALPHA } else { IDLE_ALPHA };
-        if s.alpha != alpha {
-            s.alpha = alpha;
-            set_alpha(hwnd, alpha);
+            let _ = KillTimer(Some(HWND(s.hwnd as *mut _)), TIMER_TIP);
         }
         hide_tip(s);
+        if was && !s.face.plates.is_empty() {
+            s.paint();
+            s.wake();
+        }
+    }
+
+    /// Lâchée : elle rejoint son bord avec l'élan des derniers points.
+    fn release(s: &mut State) {
+        let now = Instant::now();
+        let speed = match (s.trail.first(), s.trail.last()) {
+            // Tenue immobile avant d'être lâchée : pas d'élan.
+            (Some(a), Some(b)) if now.duration_since(b.0).as_millis() < 80 => {
+                let dt = b.0.duration_since(a.0).as_secs_f32().max(0.016) * 1000.0;
+                ((b.1.x - a.1.x) as f32 / dt, (b.1.y - a.1.y) as f32 / dt)
+            }
+            _ => (0.0, 0.0),
+        };
+        s.at = land(s.image, s.size(), s.face.scale, s.spot, speed);
+        s.trail.clear();
+        s.dragging = false;
+        s.settle(s.spot);
+        s.wake();
     }
 
     fn hide_tip(s: &mut State) {
@@ -548,12 +617,9 @@ pub mod win {
 
     /// L'infobulle, sous la pastille (au-dessus dans la moitié basse de l'image).
     fn show_tip(s: &mut State) {
-        let hwnd = HWND(s.hwnd as *mut _);
         let owner = HWND(s.owner as *mut _);
-        let mut r = RECT::default();
-        if unsafe { GetWindowRect(hwnd, &mut r) }.is_err() {
-            return;
-        }
+        let (left, top, size) = (s.spot.0, s.spot.1, s.size());
+        let r = RECT { left, top, right: left + size, bottom: top + size };
         let gap = (6.0 * crate::hint::scale_of(owner)).round() as i32;
         let above = (r.top + r.bottom) / 2 > (s.image.top + s.image.bottom) / 2;
         let place = Place::At { x: (r.left + r.right) / 2, y: if above { r.top - gap } else { r.bottom + gap }, above };
@@ -592,11 +658,13 @@ pub mod win {
             match msg {
                 WM_LBUTTONDOWN => {
                     let mut p = POINT::default();
-                    let mut r = RECT::default();
-                    if GetCursorPos(&mut p).is_ok() && GetWindowRect(hwnd, &mut r).is_ok() {
+                    if GetCursorPos(&mut p).is_ok() {
                         with_state(hwnd, |s| {
-                            s.press = Some((p, (r.left, r.top)));
+                            // Reprise au vol pendant qu'elle se range.
+                            s.settling = None;
+                            s.press = Some((p, s.spot));
                             s.dragging = false;
+                            s.trail = vec![(Instant::now(), p)];
                             let _ = KillTimer(Some(hwnd), TIMER_TIP);
                             hide_tip(s);
                         });
@@ -610,12 +678,17 @@ pub mod win {
                     with_state(hwnd, |s| {
                         if let Some((start, (x0, y0))) = s.press {
                             let (dx, dy) = (p.x - start.x, p.y - start.y);
-                            if !s.dragging && is_drag(dx, dy, s.scale.max(1.0)) {
+                            if !s.dragging && is_drag(dx, dy, s.face.scale) {
                                 s.dragging = true;
+                                s.wake();
                             }
                             if s.dragging {
-                                let (x, y) = clamp(s.image, s.size, (x0 + dx, y0 + dy));
-                                let _ = SetWindowPos(hwnd, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                                s.trail.push((Instant::now(), p));
+                                if s.trail.len() > 6 {
+                                    s.trail.remove(0);
+                                }
+                                s.spot = clamp(s.image, s.size(), s.face.scale, (x0 + dx, y0 + dy));
+                                s.paint();
                             }
                             return;
                         }
@@ -628,8 +701,8 @@ pub mod win {
                                 dwHoverTime: 0,
                             };
                             let _ = TrackMouseEvent(&mut track);
-                            s.alpha = HOVER_ALPHA;
-                            set_alpha(hwnd, HOVER_ALPHA);
+                            s.paint();
+                            s.wake();
                             SetTimer(Some(hwnd), TIMER_TIP, TIP_DELAY_MS, None);
                         }
                     });
@@ -638,7 +711,9 @@ pub mod win {
                 WM_LBUTTONUP => {
                     let ended = with_state(hwnd, |s| {
                         let what = s.press.take().map(|_| if s.dragging { MOVED } else { CLICKED });
-                        s.dragging = false;
+                        if s.dragging {
+                            release(s);
+                        }
                         what.map(|w| (w, s.owner))
                     })
                     .flatten();
@@ -655,9 +730,9 @@ pub mod win {
                 WM_CAPTURECHANGED => {
                     with_state(hwnd, |s| {
                         if s.press.take().is_some() && s.dragging {
+                            release(s);
                             post_owner(s, MOVED);
                         }
-                        s.dragging = false;
                     });
                     LRESULT(0)
                 }
@@ -672,6 +747,21 @@ pub mod win {
                             show_tip(s);
                         }
                     });
+                    LRESULT(0)
+                }
+                WM_TIMER if wparam.0 == TIMER_REST => {
+                    let _ = KillTimer(Some(hwnd), TIMER_REST);
+                    with_state(hwnd, |s| {
+                        if !s.active && !s.hover && s.press.is_none() {
+                            s.fade(1.0);
+                        }
+                    });
+                    LRESULT(0)
+                }
+                WM_TIMER if wparam.0 == TIMER_MOVE => {
+                    if with_state(hwnd, |s| s.step()) != Some(true) {
+                        let _ = KillTimer(Some(hwnd), TIMER_MOVE);
+                    }
                     LRESULT(0)
                 }
                 // Les autres boutons ne vont pas à l'ordinateur non plus.
@@ -697,160 +787,53 @@ mod tests {
     }
 
     #[test]
-    fn place_au_depart() {
-        // En haut à gauche, à 16 points des bords (150 % : 24 pixels).
-        assert_eq!(position(image(), size_px(1.0), 1.0, None), (116, 66));
-        assert_eq!(size_px(1.5), 54);
-        assert_eq!(position(image(), size_px(1.5), 1.5, None), (124, 74));
-        // Une image plus petite que la pastille : collée au coin.
-        let tiny = Rect { left: 0, top: 0, right: 20, bottom: 20 };
-        assert_eq!(position(tiny, 36, 1.0, None), (0, 0));
+    fn place_gardee_et_place_au_depart() {
+        assert_eq!(position(image(), 48, 1.0, None), (112, 62), "en haut à gauche, à 12 points des bords");
+        assert_eq!(position(image(), 48, 1.0, Some([1.0, 1.0])), (2020 - 60, 1130 - 60));
+        assert_eq!(position(image(), 72, 1.5, Some([1.0, 0.0])), (2020 - 18 - 72, 50 + 18), "à 150 %");
+        assert_eq!(position(Rect { left: 0, top: 0, right: 40, bottom: 40 }, 48, 1.0, Some([1.0, 1.0])), (12, 12), "image minuscule");
+        assert_eq!(position(image(), 48, 1.0, Some([f32::NAN, 0.0])), (112, 62));
     }
 
     #[test]
-    fn place_gardee() {
-        let size = size_px(1.0);
-        // Contre le bord bas droit.
-        let corner = (image().right - size, image().bottom - size);
-        assert_eq!(fraction(image(), size, corner), [1.0, 1.0]);
-        assert_eq!(position(image(), size, 1.0, Some([1.0, 1.0])), corner);
-        // Aller-retour au milieu.
-        let mid = (1000, 500);
-        let f = fraction(image(), size, mid);
-        assert_eq!(position(image(), size, 1.0, Some(f)), mid);
-        // La fenêtre rétrécit : la pastille reste dans l'image, à la même part.
-        let small = Rect { left: 0, top: 0, right: 800, bottom: 450 };
-        let (x, y) = position(small, size, 1.0, Some([1.0, 1.0]));
-        assert_eq!((x + size, y + size), (800, 450));
-        // Hors bornes ou illisible : ramenée dans l'image, ou à sa place de départ.
-        assert_eq!(position(image(), size, 1.0, Some([-3.0, 7.0])), (image().left, image().bottom - size));
-        assert_eq!(position(image(), size, 1.0, Some([f32::NAN, 0.5])), position(image(), size, 1.0, None));
+    fn lachee_elle_rejoint_un_bord() {
+        let at = |x, y, v| land(image(), 48, 1.0, (x, y), v);
+        assert_eq!(at(400, 500, (0.0, 0.0))[0], 0.0, "le bord gauche est le plus proche");
+        assert_eq!(at(1000, 70, (0.0, 0.0))[1], 0.0, "le bord haut");
+        assert_eq!(at(150, 100, (0.0, 0.0)), [0.0, 0.0], "à moins de 84 points d'un coin : le coin");
+        assert_eq!(at(1000, 560, (9.0, 0.0))[0], 1.0, "lancée vers la droite, elle y va");
+        let middle = at(400, 590, (0.0, 0.0))[1];
+        assert!((0.45..0.6).contains(&middle), "elle garde sa hauteur : {middle}");
     }
 
     #[test]
-    fn ramenee_dans_l_image() {
-        let size = 36;
-        assert_eq!(clamp(image(), size, (0, 0)), (100, 50));
-        assert_eq!(clamp(image(), size, (5000, 5000)), (2020 - 36, 1130 - 36));
-        assert_eq!(clamp(image(), size, (500, 600)), (500, 600));
+    fn le_ressort_se_pose_sans_rebondir_loin() {
+        assert_eq!(spring(1.0), 1.0);
+        assert!(spring(0.0).abs() < 1e-6);
+        assert!((0..=100).all(|i| spring(i as f32 / 100.0) < 1.02), "dépassement de 2 % au plus");
+    }
+
+    #[test]
+    fn les_signes_sont_du_cote_de_l_image() {
+        let solid = |w: u32, h: u32, v: u8| Bitmap::new(w, h, vec![v; (w * h * 4) as usize]).unwrap();
+        let face = Face { scale: 1.0, plates: vec![solid(48, 48, 255); 6], mark: solid(48, 48, 0), signs: solid(28, 30, 200) };
+        let (image, left) = compose(&face, Plate::Calm, [0.0, 0.0], 0.0);
+        assert_eq!((image.width, left), (48 + 5 + 28, 0), "à droite de la plaque");
+        let (_, left) = compose(&face, Plate::Calm, [1.0, 0.0], 0.0);
+        assert_eq!(left, 33, "à gauche contre le bord droit");
+        let (image, _) = compose(&face, Plate::Lit, [0.0, 0.0], 0.0);
+        assert_eq!(image.width, 48, "barre ouverte : ses signes sont dans la barre");
+        let (image, _) = compose(&face, Plate::Calm, [0.0, 0.0], 1.0);
+        assert_eq!(image.pixels[3], 107, "au repos, la plaque garde 42 %");
+        let sign = ((24 * image.width + 60) * 4 + 3) as usize;
+        assert_eq!(image.pixels[sign], 200, "ses signes ne s'effacent jamais");
     }
 
     #[test]
     fn glisser() {
-        // Plus de 4 points : un glisser ; 4 ou moins : un clic.
-        assert!(!is_drag(4, 0, 1.0));
-        assert!(!is_drag(3, 2, 1.0));
-        assert!(is_drag(5, 0, 1.0));
-        assert!(is_drag(0, -5, 1.0));
-        // À 200 %, 4 points font 8 pixels.
-        assert!(!is_drag(8, 0, 2.0));
-        assert!(is_drag(9, 0, 2.0));
-    }
-
-    #[test]
-    fn barre_sous_le_bouton() {
-        let b = Rect { left: 116, top: 66, right: 152, bottom: 102 };
-        let (center, top) = bar_spot(b, image(), 1.0);
-        assert_eq!(center, 134);
-        // Capsule 8 points sous le bouton, la fenêtre a 6 points de marge.
-        assert_eq!(top, 102 + 8 - 6);
-    }
-
-    #[test]
-    fn barre_au_dessus_dans_la_moitie_basse() {
-        let b = Rect { left: 1000, top: 1000, right: 1036, bottom: 1036 };
-        let (center, top) = bar_spot(b, image(), 1.0);
-        assert_eq!(center, 1018);
-        // La capsule (52 points sous 6 de marge) finit 8 points au-dessus du bouton.
-        assert_eq!(top + 6 + 52, 1000 - 8);
-    }
-
-    #[test]
-    fn barre_dans_l_image() {
-        // Bouton tout en bas d'une image basse : la capsule ne dépasse pas en haut.
-        let low = Rect { left: 0, top: 0, right: 600, bottom: 70 };
-        let b = Rect { left: 0, top: 40, right: 36, bottom: 70 };
-        assert_eq!(bar_spot(b, low, 1.0).1, 0);
-        // Bouton en haut d'une image juste assez haute : pas plus bas que l'image.
-        let short = Rect { left: 0, top: 0, right: 600, bottom: 100 };
-        let b = Rect { left: 0, top: 0, right: 36, bottom: 36 };
-        let (_, top) = bar_spot(b, short, 1.0);
-        assert!(top + 6 + 52 <= 100);
-        // Le milieu reste dans l'image.
-        let b = Rect { left: -50, top: 0, right: -14, bottom: 36 };
-        assert_eq!(bar_spot(b, image(), 1.0).0, image().left);
-    }
-
-    #[test]
-    fn colonne_a_droite_dans_la_moitie_gauche() {
-        let b = Rect { left: 116, top: 66, right: 152, bottom: 102 };
-        let (c, right) = column_rect(b, image(), 1.0, 260.0, 400.0);
-        assert!(right);
-        // 8 points à droite du bouton, alignée sur son haut.
-        assert_eq!((c.left, c.top, c.width(), c.height()), (152 + 8, 66, 260, 400));
-        // À 150 % : tout en pixels.
-        let (c, _) = column_rect(b, image(), 1.5, 260.0, 400.0);
-        assert_eq!((c.left, c.width(), c.height()), (152 + 12, 390, 600));
-    }
-
-    #[test]
-    fn colonne_a_gauche_dans_la_moitie_droite() {
-        let b = Rect { left: 1900, top: 200, right: 1936, bottom: 236 };
-        let (c, right) = column_rect(b, image(), 1.0, 300.0, 500.0);
-        assert!(!right);
-        assert_eq!((c.right, c.top), (1900 - 8, 200));
-    }
-
-    #[test]
-    fn colonne_bornee_et_dans_l_image() {
-        let b = Rect { left: 116, top: 66, right: 152, bottom: 102 };
-        // Largeur de 220 à 320 points.
-        assert_eq!(column_rect(b, image(), 1.0, 120.0, 300.0).0.width(), 220);
-        assert_eq!(column_rect(b, image(), 1.0, 900.0, 300.0).0.width(), 320);
-        // Bouton en bas : remontée pour tenir dans l'image.
-        let low = Rect { left: 116, top: 1080, right: 152, bottom: 1116 };
-        let (c, _) = column_rect(low, image(), 1.0, 260.0, 600.0);
-        assert_eq!(c.bottom, image().bottom);
-        assert_eq!(c.top, image().bottom - 600);
-        // Plus haute que l'image : elle en prend la hauteur (elle défile).
-        let short = Rect { left: 0, top: 0, right: 1280, bottom: 300 };
-        let b = Rect { left: 16, top: 100, right: 52, bottom: 136 };
-        let (c, _) = column_rect(b, short, 1.0, 260.0, 700.0);
-        assert_eq!((c.top, c.height()), (0, 300));
-        // Image étroite : la colonne n'en sort pas à droite.
-        let narrow = Rect { left: 0, top: 0, right: 300, bottom: 800 };
-        let b = Rect { left: 16, top: 16, right: 52, bottom: 52 };
-        let (c, _) = column_rect(b, narrow, 1.0, 260.0, 400.0);
-        assert_eq!(c.right, 300);
-    }
-
-    #[test]
-    fn dessin() {
-        for scale in [1.0f32, 1.25, 1.5, 2.0] {
-            for active in [false, true] {
-                let (size, px) = pixels(scale, active);
-                assert_eq!(size, size_px(scale));
-                assert_eq!(px.len(), (size * size * 4) as usize);
-                let at = |x: i32, y: i32| &px[((y * size + x) * 4) as usize..((y * size + x) * 4 + 4) as usize];
-                // Rien aux coins (hors du disque : le clic y traverse).
-                for (x, y) in [(0, 0), (size - 1, 0), (0, size - 1), (size - 1, size - 1)] {
-                    assert_eq!(at(x, y), [0, 0, 0, 0], "{scale} active={active}");
-                }
-                // Le fond près du bord, à 90 % : celui de la barre, ou clair inversé.
-                let bg = at(size / 2, (3.0 * scale) as i32 + 1);
-                assert_eq!(bg[3], (0.9f64 * 255.0).round() as u8, "{scale} active={active}");
-                if active {
-                    assert!(bg[0] > 200 && bg[1] > 200 && bg[2] > 200, "{scale}");
-                } else {
-                    assert!(bg[0] < 30 && bg[1] < 30 && bg[2] < 30, "{scale}");
-                }
-                // Le symbole, plein, dans la moitié basse droite (vous) : BGRA.
-                let s = at(size / 2 + size / 8, size / 2 + size / 8);
-                let want = if active { [18, 13, 9, 255] } else { [255, 255, 255, 255] };
-                assert_eq!(s, want, "{scale} active={active}");
-                // Prémultiplié : aucune couleur au-dessus de son alpha.
-                assert!(px.chunks(4).all(|p| p[0] <= p[3] && p[1] <= p[3] && p[2] <= p[3]));
-            }
-        }
+        assert!(!is_drag(3, 3, 1.0));
+        assert!(is_drag(4, 4, 1.0));
+        assert!(!is_drag(4, 4, 1.5));
+        assert_eq!(clamp(image(), 48, 1.0, (0, 5000)), (104, 1130 - 52), "elle ne sort pas de l'image");
     }
 }

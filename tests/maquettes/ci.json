@@ -4,6 +4,7 @@
   {"app": "admin", "ecrans": "admin.accueil.*,admin.acces.*,admin2.entree.*,admin2.ajouter.*,admin2.compte.*,admin2.users.*,admin2.tel.entree.*,admin2.tel.ajouter.*,admin2.tel.compte.*,admin2.tel.users.*"},
   {"app": "station-windows", "ecrans": "barre.win.*"},
   {"app": "station-mac", "ecrans": "barre.mac.station.*"},
-  {"app": "station-linux", "ecrans": "barre.gnome.station.*,barre.kde.station.*"}
+  {"app": "station-linux", "ecrans": "barre.gnome.station.*,barre.kde.station.*"},
+  {"app": "installateur-station", "ecrans": "installer.*,admin2.inst.*"}
  ]
 }
