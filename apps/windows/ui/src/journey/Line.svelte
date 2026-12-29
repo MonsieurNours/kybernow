@@ -109,5 +109,14 @@
     button {
       border: 1px solid ButtonText;
     }
+    .strong {
+      border-width: 2px;
+    }
+    .act,
+    .strong:hover .act {
+      forced-color-adjust: none;
+      color: HighlightText;
+      background: Highlight;
+    }
   }
 </style>

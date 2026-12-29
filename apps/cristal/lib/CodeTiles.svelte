@@ -29,4 +29,9 @@
     background: none;
     box-shadow: none;
   }
+  @media (forced-colors: active) {
+    i:not(.gap) {
+      border: 1px solid CanvasText;
+    }
+  }
 </style>

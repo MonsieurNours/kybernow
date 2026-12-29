@@ -7,6 +7,7 @@
 import { lang, load, tx } from '$cristal/texts'
 import type { Asks, BarFacts, CardFacts, ConsoleControls, ControlsFacts, NoticeFacts, Panel, PictureFacts, SessionFacts, ShareFacts, ShareTab, ShortcutFacts, SoundFacts, StatsFacts } from '$cristal/session'
 import { available } from '../cristal/available.svelte'
+import { answerBy, noticeBy } from '../lib/arrivals'
 import { tintOf } from '../cristal/tints.svelte'
 import type {
   BarComputer,
@@ -600,7 +601,7 @@ export class Desk {
       const pads = kind === 'reminder_pad' ? ['L1', 'R1', 'Start', 'Select'] : undefined
       return this.deck.notify({ text: pads ? s(this.handle ? 'arrival.menuAndShortcuts' : 'arrival.barAndShortcuts') : text, icon: pads ? 'pad' : 'clavier', pads, ms: 5000, low: !pads })
     }
-    if (kind === 'loan_end' && this.borrow?.notice) return this.deck.notify(takenBack(this.borrow.host, this.borrow.notice.at * 1000))
+    if (kind === 'loan_end' && this.borrow?.notice) return this.deck.notify(takenBack(this.borrow.host, noticeBy(`${this.id} loan ${this.borrow.notice.at}`, this.borrow.notice.at) * 1000))
     if (kind === 'share' || kind === 'lend') return this.asked(kind, text, live)
     const icons: Record<string, string> = { gamepad: 'pad', mic: 'micro', camera: 'cam', record: 'rond', eye: 'oeil', keyboard: 'clavier', help: 'aide' }
     this.deck.notify({ text, icon: icon ? (icons[icon] ?? icon) : undefined }, live)
@@ -643,7 +644,7 @@ export class Desk {
   private borrows(q: LendRequest) {
     const answer = (yes: boolean) => void this.lendAct('lend_answer', { request: q.id, accept: yes, steam: this.steam ? 'host' : 'friend' })
     const slot = q.kind === 'slot'
-    this.deck.notify(asked({ name: q.name, app: this.from({ app: q.app, away: false }), away: q.away, slot, ends: (slot && this.lend?.notice ? this.lend.notice.at : q.since + 120) * 1000 }, answer, (n) => this.deck.notify(n)))
+    this.deck.notify(asked({ name: q.name, app: this.from({ app: q.app, away: false }), away: q.away, slot, ends: answerBy(`${this.id} ${q.id}`) * 1000 }, answer, (n) => this.deck.notify(n)))
   }
   private fail = (e: unknown) => this.deck.notify({ text: String(e), icon: 'aide', tone: 'averti' })
 

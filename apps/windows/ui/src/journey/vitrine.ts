@@ -2,6 +2,7 @@
 // l'app, face à des réponses toutes prêtes. Développement seulement.
 import { tx } from '$cristal/texts'
 import { t } from '../lib/i18n/index.svelte'
+import { answerBy } from '../lib/arrivals'
 import { look } from './look.svelte'
 import { echoue, image, relie, type Decor, type Ecran, type Gestes } from '../lib/vitrine'
 import type { PsConsole, PsFound, PsInput } from '../lib/api'
@@ -428,7 +429,8 @@ const pose = (ask: object): Ecran => ({
 })
 const pret: Record<string, Ecran> = {
   'hote.app.demande': pose({}),
-  'hote.app.creneau': pose({ slot: true, ends: maintenant() + 118 }),
+  // Vue il y a deux secondes : il en reste 118.
+  'hote.app.creneau': { ...pose({ slot: true }), prepare: (x) => (pose({ slot: true }).prepare!(x), void answerBy('main r', maintenant() - 2)) },
   'hote.app.arrivee': prete({ state: 'preparing' }),
   'hote.app.lanceur': prete({}),
   'hote.app.jeu': prete({}),

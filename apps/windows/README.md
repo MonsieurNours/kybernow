@@ -462,6 +462,8 @@ cd apps && PKG_CONFIG_PATH=$PWD/../third_party/kyber-desktop/rootfs-arm64-macos/
 
 L'interface se travaille dans un navigateur sur le Mac, avec une imitation de l'app : `npm --prefix apps/windows/ui run dev` (ou la configuration `windows-ui` de `.claude/launch.json`).
 
+Les parcours ont leurs essais, joués dans Chrome avec les vrais composants : `node apps/windows/tests/parcours.mjs` (connexion à Sony, code de prêt, horloges, réponses tardives, contrastes élevés). La CI les rejoue.
+
 Copier `dist/x64` sur le PC (ou `dist/arm64` sur un PC Snapdragon, ou dans Windows 11 ARM en machine virtuelle sur le Mac : elle dit si l'app démarre et se connecte, pas la latence ni le décodage par la carte graphique), puis lancer `kybernow.exe` (l'app), ou dans un terminal :
 
 ```
