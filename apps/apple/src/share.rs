@@ -70,6 +70,7 @@ pub const KN_SHARE_ROLE_KBM: i32 = 3;
 pub const KN_SHARE_END_STOPPED: i32 = 0;
 pub const KN_SHARE_END_REMOVED: i32 = 1;
 pub const KN_SHARE_END_UNREADABLE: i32 = 2;
+pub const KN_SHARE_END_IDLE: i32 = 3;
 
 /// « Partager » avec cet ordinateur (`kn_share_availability`) : Station
 /// trop ancienne, partage coupé sur l'ordinateur, disponible.

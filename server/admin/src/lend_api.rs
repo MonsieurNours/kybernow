@@ -574,6 +574,7 @@ pub async fn finish(s: &AppState, id: &str, reason: Reason) {
     match reason {
         Reason::Left => s.activity.event("info", Msg::new("events.lendGivenBack").with("name", loan.who.name.as_str())),
         Reason::TakenBack => s.activity.event("info", Msg::new("events.lendTakenBack")),
+        Reason::Idle => s.activity.event("info", Msg::new("events.idleLend").with("name", loan.who.name.as_str())),
         _ => tracing::info!("prêt de {} terminé", loan.who.name),
     }
     s.relay.wake();
@@ -970,13 +971,36 @@ pub struct LendBody {
     /// Son image est partie après un échec.
     #[serde(default)]
     started: Option<start_report::Started>,
+    /// Sessions inactives (docs/sessions-inactives.md).
+    #[serde(default, deserialize_with = "crate::idle::lenient")]
+    idle: Option<crate::idle::Report>,
+}
+
+/// Sa clé dans [`crate::idle::Idle`].
+fn idle_key(lend: &str) -> String {
+    format!("lend:{lend}")
 }
 
 /// `POST /api/lend/beat` : signe de vie de l'ami, jeton renouvelé, préavis, fin.
 pub async fn beat(State(s): State<AppState>, headers: HeaderMap, via: Option<axum::Extension<Via>>, Json(body): Json<LendBody>) -> Response {
-    let answer = match s.lend.beat(body.lend.as_deref().unwrap_or(""), &lend_secret(&headers)) {
+    let mut beat = s.lend.beat(body.lend.as_deref().unwrap_or(""), &lend_secret(&headers));
+    let mut idle = crate::idle::Say::Nothing;
+    if let Beat::Live(loan) = &beat {
+        // Une fin déjà en route garde sa raison.
+        idle = match loan.end_reason {
+            None => crate::idle::beat(&s, &idle_key(&loan.id), body.idle, crate::idle::Hold::Nothing),
+            Some(_) => s.idle.ended(&idle_key(&loan.id)),
+        };
+        if idle.ended() {
+            if loan.end_reason.is_none() {
+                spawn_finish(&s, loan.id.clone(), Reason::Idle);
+            }
+            beat = Beat::Ended(Reason::Idle);
+        }
+    }
+    let answer = match beat {
         Beat::Unknown => return friend_error(StatusCode::NOT_FOUND, "unknown"),
-        Beat::Ended(reason) => json!({ "token": null, "expires": 0, "until": null, "notice": null, "end": end_name(reason) }),
+        Beat::Ended(reason) => json!({ "token": null, "expires": 0, "until": null, "notice": null, "end": end_name(reason), "idle": s.idle.ended(&idle_key(body.lend.as_deref().unwrap_or(""))).to_json() }),
         Beat::Live(loan) => {
             if let Some(axum::Extension(via)) = &via {
                 s.relay.grant_guest(via, &loan.id);
@@ -996,6 +1020,7 @@ pub async fn beat(State(s): State<AppState>, headers: HeaderMap, via: Option<axu
                 "until": loan.until,
                 "notice": loan.notice,
                 "end": null,
+                "idle": idle.to_json(),
             })
         }
     };
@@ -1009,6 +1034,7 @@ fn end_name(reason: Reason) -> &'static str {
         Reason::TimeUp => "time_up",
         Reason::SlotEnd => "slot_end",
         Reason::Left => "left",
+        Reason::Idle => "idle",
         Reason::SlotStart | Reason::Stopped => "stopped",
     }
 }
@@ -2035,7 +2061,7 @@ mod tests {
         assert!(matches!(status, StatusCode::NOT_FOUND | StatusCode::CONFLICT), "{v}");
         // Signe de vie, puis « Rendre l'ordinateur ».
         let (id, secret) = (lent["lend"].as_str().unwrap().to_string(), lent["secret"].as_str().unwrap().to_string());
-        let (status, b) = body(beat(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: Some(id.clone()), request: None, error: None, started: None })).await).await;
+        let (status, b) = body(beat(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: Some(id.clone()), request: None, error: None, started: None, idle: None })).await).await;
         assert_eq!(status, StatusCode::OK);
         assert!(b["token"].is_string() && b["end"].is_null());
         // Son image ne démarre pas : la raison au fil et sur la carte du prêt, jusqu'à ce qu'elle parte.
@@ -2044,16 +2070,16 @@ mod tests {
             "browser": "Mozilla/5.0 (Windows NT 10.0) Chrome/156", "next": "h264"
         }))
         .unwrap();
-        let (status, _) = body(beat(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: Some(id.clone()), request: None, error: Some(error), started: None })).await).await;
+        let (status, _) = body(beat(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: Some(id.clone()), request: None, error: Some(error), started: None, idle: None })).await).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(s.lend.view(true)["borrower"]["image_error"], "Streaming start failed: NotAllowedError");
         let events = s.activity.events(5, crate::i18n::Lang::Fr);
         assert!(events.iter().any(|e| e.text == "Léa n'a pas pu démarrer l'image : Streaming start failed: NotAllowedError ; nouvel essai en H.264"), "{:?}", events.iter().map(|e| &e.text).collect::<Vec<_>>());
         let started = start_report::Started { codec: "h264".into(), audio: true };
-        body(beat(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: Some(id.clone()), request: None, error: None, started: Some(started) })).await).await;
+        body(beat(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: Some(id.clone()), request: None, error: None, started: Some(started), idle: None })).await).await;
         assert!(s.lend.view(true)["borrower"]["image_error"].is_null());
         assert!(s.activity.events(5, crate::i18n::Lang::Fr).iter().any(|e| e.text == "Image de Léa démarrée en H.264"));
-        let res = leave(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: Some(id.clone()), request: None, error: None, started: None })).await;
+        let res = leave(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: Some(id.clone()), request: None, error: None, started: None, idle: None })).await;
         assert_eq!(res.status(), StatusCode::OK);
         let ended = async {
             while s.lend.loan().is_some() {
@@ -2061,7 +2087,7 @@ mod tests {
             }
         };
         tokio::time::timeout(Duration::from_secs(10), ended).await.expect("le prêt n'a pas fini en 10 s");
-        let (_, b) = body(beat(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: Some(id), request: None, error: None, started: None })).await).await;
+        let (_, b) = body(beat(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: Some(id), request: None, error: None, started: None, idle: None })).await).await;
         assert_eq!(b["end"], "left");
         assert!(s.activity.events(5, crate::i18n::Lang::Fr).iter().any(|e| e.text.contains("Léa")));
         let _ = std::fs::remove_dir_all(dir);
@@ -2093,9 +2119,9 @@ mod tests {
         let (status, asked) = body(borrow(State(s.clone()), peer(30), HeaderMap::new(), None, login("secret-lea")).await).await;
         assert_eq!(status, StatusCode::ACCEPTED, "{asked}");
         let (request, secret) = (asked["request"].as_str().unwrap().to_string(), asked["secret"].as_str().unwrap().to_string());
-        let (status, _) = body(leave(State(s.clone()), secret_headers("faux"), None, Json(LendBody { lend: None, request: Some(request.clone()), error: None, started: None })).await).await;
+        let (status, _) = body(leave(State(s.clone()), secret_headers("faux"), None, Json(LendBody { lend: None, request: Some(request.clone()), error: None, started: None, idle: None })).await).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
-        let (status, _) = body(leave(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: None, request: Some(request.clone()), error: None, started: None })).await).await;
+        let (status, _) = body(leave(State(s.clone()), secret_headers(&secret), None, Json(LendBody { lend: None, request: Some(request.clone()), error: None, started: None, idle: None })).await).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(view(&s)["requests"].as_array().map(Vec::len), Some(0));
         let (status, _) = body(wait(State(s.clone()), secret_headers(&secret), None, Json(WaitBody { request: Some(request), lend: None })).await).await;

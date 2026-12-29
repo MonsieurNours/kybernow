@@ -138,12 +138,19 @@ pub struct Power {
     pub stay_awake: Option<bool>,
     /// « Démarrer la Station avec l'ordinateur ».
     pub start_with_computer: Option<bool>,
+    /// « Sessions inactives » (docs/sessions-inactives.md) : 0 (jamais), 15,
+    /// 30 ou 60 minutes.
+    pub idle_minutes: Option<u32>,
 }
 
 impl Power {
     /// D'après la réponse de [`Console::computer`], ou d'un changement.
     pub fn read(computer: &Value) -> Power {
-        Power { stay_awake: computer["awake"]["session"].as_bool(), start_with_computer: computer["startup"]["with_computer"].as_bool() }
+        Power {
+            stay_awake: computer["awake"]["session"].as_bool(),
+            start_with_computer: computer["startup"]["with_computer"].as_bool(),
+            idle_minutes: computer["idle"]["minutes"].as_u64().and_then(|m| m.try_into().ok()),
+        }
     }
 }
 
@@ -338,6 +345,12 @@ impl Console {
         self.computer_call("PUT", "awake", Some(&json!({ "session": on }))).map(|v| Power::read(&v))
     }
 
+    /// « Sessions inactives » : 0 (jamais), 15, 30 ou 60 minutes ; vaut tout de
+    /// suite, session en cours comprise. Une autre durée est refusée.
+    pub fn set_idle_minutes(&self, minutes: u32) -> Result<Power, SettingsError> {
+        self.computer_call("PUT", "idle", Some(&json!({ "minutes": minutes }))).map(|v| Power::read(&v))
+    }
+
     /// « Démarrer la Station avec l'ordinateur ». Couper : seulement une fois
     /// [`startup_off_warning`] montré et accepté (`confirmed`), sinon la Station
     /// refuse ([`SettingsError::Confirm`]).
@@ -470,8 +483,8 @@ mod tests {
 
     #[test]
     fn veille_demarrage_et_duree_proposee() {
-        let v = json!({ "awake": { "session": true }, "startup": { "with_computer": false }, "lend": { "duration": null } });
-        assert_eq!(Power::read(&v), Power { stay_awake: Some(true), start_with_computer: Some(false) });
+        let v = json!({ "awake": { "session": true }, "startup": { "with_computer": false }, "idle": { "minutes": 30 }, "lend": { "duration": null } });
+        assert_eq!(Power::read(&v), Power { stay_awake: Some(true), start_with_computer: Some(false), idle_minutes: Some(30) });
         assert_eq!(proposed_duration(&v), Some(ProposedDuration(None)));
         // Une Station qui ne les a pas, ou ne sait pas lire le démarrage : rien à montrer.
         let old = json!({ "startup": null, "lend": { "enabled": true } });

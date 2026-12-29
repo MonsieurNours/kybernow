@@ -473,6 +473,18 @@ public final class SessionEngine: @unchecked Sendable {
     /// refermer (nil). Une app qui ne l'ouvre pas le dit par `keyboardByHand(false)`.
     public var onKeyboard: ((KeyboardKeys?) -> Void)?
 
+    // MARK: Sessions inactives (docs/sessions-inactives.md)
+
+    /// « Vous êtes toujours là ? » à montrer sur l'image, barre et menus
+    /// fermés, ou à enlever (nil). À chaque appel, une fois la personne
+    /// prévenue : `idleWarned(id)`, sans quoi le décompte n'avance pas.
+    /// « Rester » appelle `stay()`. Les deux
+    /// rappels posés avant `start` disent que l'app sait prévenir ; sans eux,
+    /// l'ordinateur ne ferme jamais la session.
+    public var onIdle: ((IdleNotice?) -> Void)?
+    /// La session se ferme faute d'activité, juste avant sa fin.
+    public var onIdleEnd: ((IdleEnd) -> Void)?
+
     // MARK: Caméra de l'appareil (docs/webcam.md)
 
     /// L'ordinateur propose la caméra pour cette image (entrée « Caméra »).
@@ -761,6 +773,18 @@ public final class SessionEngine: @unchecked Sendable {
             let order = keys.map { KeyboardKeys(rawValue: String(cString: $0)) ?? .text }
             let me = SessionEngine.from(ud)
             DispatchQueue.main.async { me.onKeyboard?(order) }
+        }
+        if onIdle != nil, onIdleEnd != nil {
+            platform.on_idle = { ud, json in
+                let notice = json.flatMap { IdleNotice(json: String(cString: $0)) }
+                let me = SessionEngine.from(ud)
+                DispatchQueue.main.async { me.onIdle?(notice) }
+            }
+            platform.on_idle_end = { ud, json in
+                guard let end = json.flatMap({ IdleEnd(json: String(cString: $0)) }) else { return }
+                let me = SessionEngine.from(ud)
+                DispatchQueue.main.async { me.onIdleEnd?(end) }
+            }
         }
         platform.on_relay_error = { ud, code, text in
             SessionEngine.from(ud).relayError(code, text: text.map { String(cString: $0) })
@@ -1132,6 +1156,18 @@ public final class SessionEngine: @unchecked Sendable {
     /// clavier physique est branché.
     public func setAutoKeyboard(_ on: Bool) {
         if let s = live { kn_session_set_auto_keyboard(s, on) }
+    }
+
+    /// « Rester », et toute action que l'ordinateur ne reçoit pas : barre et
+    /// menus ; touches, clics et touchers de qui regarde sans jouer.
+    public func stay() {
+        if let s = live { kn_session_stay(s) }
+    }
+
+    /// L'avis est affiché, ou, la session pas à l'écran (`visible` faux), dit
+    /// autrement : notification du système, avis au-dessus de l'autre session.
+    public func idleWarned(_ id: UInt64) {
+        if let s = live { kn_session_idle_warned(s, id) }
     }
 
     /// La personne a ouvert ou replié le clavier elle-même.
@@ -1952,4 +1988,49 @@ public struct PenView: Equatable, Sendable {
     }
 
     private static let deviceHasPenKey = "penDeviceSeen"
+}
+
+/// « Vous êtes toujours là ? » (docs/sessions-inactives.md), textes du cœur dans
+/// la langue de l'app.
+public struct IdleNotice: Sendable, Equatable {
+    /// Le même tant que c'est le même avis.
+    public let id: UInt64
+    /// Secondes avant la fin ; nil : elle attend l'enregistrement en cours.
+    public let endsIn: Int?
+    /// La session est à l'écran ; sinon, prévenir autrement, avec `away`.
+    public let visible: Bool
+    public let title: String
+    /// « {ordinateur} : vous êtes toujours là ? »
+    public let away: String
+    public let text: String
+    /// « Rester »
+    public let stay: String
+    /// « Il reste {time} » : l'app y met le temps qu'elle compte.
+    public let left: String
+
+    public init?(json: String) {
+        guard let j = LendJSON.object(json), let id = (j["id"] as? NSNumber)?.uint64Value else { return nil }
+        self.id = id
+        endsIn = (j["ends_in"] as? NSNumber)?.intValue
+        visible = j["visible"] as? Bool ?? true
+        title = j["title"] as? String ?? ""
+        away = j["away"] as? String ?? title
+        text = j["text"] as? String ?? ""
+        stay = j["stay"] as? String ?? ""
+        left = j["left"] as? String ?? ""
+    }
+}
+
+/// La session s'est fermée faute d'activité : ni une panne, ni l'hôte.
+public struct IdleEnd: Sendable, Equatable {
+    /// « Session fermée après 30 minutes sans activité. »
+    public let text: String
+    /// « Revenir », ou nil : l'ordinateur prêté a été rendu.
+    public let comeBack: String?
+
+    public init?(json: String) {
+        guard let j = LendJSON.object(json), let text = j["text"] as? String else { return nil }
+        self.text = text
+        comeBack = j["come_back"] as? String
+    }
 }

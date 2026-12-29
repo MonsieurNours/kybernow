@@ -1009,6 +1009,8 @@ pub struct ShareBeat {
     /// L'enregistrement de l'hôte (docs/enregistrement.md), vu de l'invité.
     #[serde(default, deserialize_with = "crate::recording::lenient")]
     pub recording: Option<crate::recording::RecordingState>,
+    #[serde(default, deserialize_with = "crate::idle::lenient")]
+    pub(crate) idle: Option<crate::idle::IdleReply>,
 }
 
 impl std::fmt::Debug for ShareBeat {
@@ -1036,15 +1038,18 @@ pub enum ShareEnd {
     /// « Cet appareil ne lit pas l'image de cet ordinateur ({format}). »,
     /// avant toute image.
     Unreadable { format: String },
+    /// Parti faute d'activité (docs/sessions-inactives.md) ; le partage continue.
+    Idle,
 }
 
 impl ShareEnd {
-    /// Pour les ponts : 0 arrêté, 1 retiré, 2 format illisible.
+    /// Pour les ponts : 0 arrêté, 1 retiré, 2 format illisible, 3 faute d'activité.
     pub fn code(&self) -> i32 {
         match self {
             Self::Stopped => 0,
             Self::Removed => 1,
             Self::Unreadable { .. } => 2,
+            Self::Idle => 3,
         }
     }
 
@@ -1053,6 +1058,7 @@ impl ShareEnd {
             Self::Stopped => "stopped",
             Self::Removed => "removed",
             Self::Unreadable { .. } => "unreadable",
+            Self::Idle => "idle",
         }
     }
 
@@ -1062,6 +1068,7 @@ impl ShareEnd {
             Self::Stopped => tr(lang, "share.stopped", &[("host", host)]),
             Self::Removed => tr(lang, "share.removed", &[("host", host)]),
             Self::Unreadable { format } => tr(lang, "share.unreadable", &[("format", format)]),
+            Self::Idle => tr(lang, "idle.ended_guest_soon", &[]),
         }
     }
 
@@ -1075,13 +1082,14 @@ impl ShareEnd {
     }
 }
 
-/// `end` du signe de vie : `stopped`, `removed` ; une autre valeur (Station
+/// `end` du signe de vie : `stopped`, `removed`, `idle` ; une autre valeur (Station
 /// plus récente) finit aussi le partage, comme un arrêt.
 fn lenient_end<'de, D: Deserializer<'de>>(d: D) -> Result<Option<ShareEnd>, D::Error> {
     let v = Option::<serde_json::Value>::deserialize(d)?;
     Ok(match v {
         None | Some(serde_json::Value::Null) | Some(serde_json::Value::Bool(false)) => None,
         Some(serde_json::Value::String(s)) if s == "removed" => Some(ShareEnd::Removed),
+        Some(serde_json::Value::String(s)) if s == "idle" => Some(ShareEnd::Idle),
         Some(serde_json::Value::String(s)) if s.is_empty() => None,
         Some(_) => Some(ShareEnd::Stopped),
     })
