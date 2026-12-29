@@ -207,7 +207,7 @@ private struct Page: View {
                 .fixedSize().padding(.top, 18 * u).padding(.bottom, 14 * u)
             }
             KNText(t("account.youTypeYourPasswordOn", ["relais": Available.everything ? Accounts.defaultRelay : app.welcome.relayLabel]), .custom(14.5, leading: 1.45), color: kn.muted)
-            JourneyLink(t("account.useAnotherRelay"), size: 15) { run.finish(); app.anotherRelay() }.padding(.top, -2 * u).frame(height: 44 * u).padding(.bottom, 6.6 * u)
+            JourneyLink(t("account.useAnotherRelay"), size: 14.5) { run.finish(); app.anotherRelay() }.padding(.top, -2 * u).frame(height: 44 * u).padding(.bottom, 6.6 * u)
             kn.line.frame(height: 1)
             other(t("account.continueWithoutAnAccount"), t("account.youllFindTheComputersOn"), height: 78) { run.go(.computers) }
         }
@@ -266,7 +266,7 @@ private struct Page: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             KNToggle(label: t("installOptions.openAtLogin"), isOn: Available.everything || login.enabled) { login.set($0) }
         }
-        .padding(.vertical, 8 * u)
+        .padding(.top, 8 * u).padding(.bottom, 11 * u)
         .overlay(alignment: .top) { kn.line.frame(height: 1) }.overlay(alignment: .bottom) { kn.line.frame(height: 1) }
         .padding(.top, 14 * u)
         .onAppear { login.refresh() }
@@ -286,7 +286,7 @@ private struct Page: View {
             kn.line.frame(height: 1)
             other(t("notFound.installTheStationOnThe"), t("notFound.wwwKybernowAppEnDownload"), icon: .biais) { app.welcome.openStationDownload() }
         }
-        .padding(.top, 18.5 * u)
+        .padding(.top, 20 * u)
         .task(id: searched) { if !searched { try? await Task.sleep(for: .seconds(5)); searched = true } }
     }
 

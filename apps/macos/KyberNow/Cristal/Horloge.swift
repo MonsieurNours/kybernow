@@ -177,8 +177,8 @@ struct ClockPanel: View {
 
     private func card(_ c: ClockCard) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            KNText(c.title, .custom(15, weight: 620, leading: 1.35))
-            KNText(c.text, .custom(14, leading: 1.35), color: kn.textSecond).padding(.top, 3.6)
+            KNText(c.title, .custom(15, weight: 700, leading: 1.35))
+            KNText(c.text, .custom(14, leading: 1.35), color: kn.textSecond).padding(.top, 3.3)
             if c.three {
                 VStack(spacing: 8) {
                     HStack(spacing: 8) { ForEach(0 ..< 2, id: \.self) { i in answer(c.buttons[i], wide: true) } }

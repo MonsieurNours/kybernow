@@ -57,7 +57,7 @@ final class ClockWindow: NSObject, ObservableObject, NSWindowDelegate {
         fit(host.fittingSize)
         w.makeKeyAndOrderFront(nil)
         // Les ordinateurs, relus tout de suite.
-        if RealNetwork.allowed { Task { await app.store.refreshAll() } }
+        Task { await app.store.refreshAll() }
         outside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in MainActor.assumeIsolated { self?.close() } }
         onVisible?(true)
     }

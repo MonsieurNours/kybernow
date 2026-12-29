@@ -90,7 +90,7 @@ enum VitrineHorloge {
         if id.hasPrefix("barre.mac.link.menu.") {
             said = MenuContent.entries(app).filter { !$0.separator }.flatMap { [$0.title] + ($0.key.isEmpty ? [] : ["⌘\($0.key.uppercased())"]) }
         } else if id == "barre.mac.avis.ferme" {
-            said = ["KyberNow Link", fr ? "maintenant" : "now"] + Notifier.stillHereWords
+            said = [fr ? "maintenant" : "now"] + Notifier.stillHereWords
         } else { return }
         let json: [String: Any] = ["taille": [0, 0], "elements": said.map { ["texte": $0, "r": [0, 0, 0, 0]] as [String: Any] }]
         try? JSONSerialization.data(withJSONObject: json).write(to: URL(fileURLWithPath: path).deletingPathExtension().appendingPathExtension("json"))
