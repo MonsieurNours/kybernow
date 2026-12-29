@@ -382,10 +382,6 @@ private struct TVHero: View {
 
     /// « Regarder » à côté de « Se connecter », quand le compte a les deux droits.
     private var actions: [HomeAction] {
-        if case let .borrowed(c)? = board.current {
-            // Retirer se confirme.
-            return hero.actions.map { a in a.id == "remove" ? HomeAction(id: a.id, title: a.title) { app.removing = .borrowed(c) } : a }
-        }
         guard let h = board.host, !board.off, hero.actions.first?.id == "connect", app.store.canWatch(h), !app.store.watchOnly(h) else { return hero.actions }
         return hero.actions + [HomeAction(id: "watch", title: Share.watchWord(.action), icon: .oeil) { app.watch(h) }]
     }
