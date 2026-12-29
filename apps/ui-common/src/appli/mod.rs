@@ -420,6 +420,8 @@ pub struct Ui {
     in_row: Option<String>,
     shift: f32,
     low: bool,
+    /// Le bloc est fermé, à sa place.
+    closed: bool,
     held: Option<(String, f64)>,
     /// L'action sous le doigt ou la souris quand l'appui a commencé.
     pressed: Option<(String, String)>,
@@ -501,6 +503,7 @@ impl Ui {
             in_row: None,
             shift: 0.0,
             low: false,
+            closed: true,
             held: None,
             pressed: None,
             finger: None,
@@ -1631,6 +1634,11 @@ impl Ui {
             }
         }
         self.focus = id;
+        self.face_button();
+    }
+
+    /// Le bloc se tourne vers le bouton principal quand il a le foyer.
+    fn face_button(&mut self) {
         let near = self.focus == "connect" && !self.world.plain;
         self.block.lean_to(if near { -13.0 / 9.0 } else { 0.0 }, if near { -2.0 / 9.0 } else { 0.0 }, false);
         self.block.move_to(bloc::near(bloc::home(self.place, self.size, self.wide()), near, self.low), 340.0);
@@ -1639,7 +1647,8 @@ impl Ui {
     /// Le bloc droit, même si le bouton principal a le foyer et l'avance (vitrine).
     #[cfg(feature = "vitrine")]
     pub fn straighten(&mut self) {
-        self.block.lean_to(0.0, 0.0, false);
+        // Elles le photographient à la fin du mouvement : il reste un peu de l’angle.
+        self.block.lean_to(-13.0 / 9.0 * 0.04, -2.0 / 9.0 * 0.04, false);
         let near = self.focus == "connect" && !self.world.plain;
         self.block.set_place(bloc::near(bloc::home(self.place, self.size, self.wide()), near, self.low));
     }
@@ -1695,7 +1704,11 @@ impl Ui {
         }
         // Le bloc est ouvert : la session a l'écran.
         use kybernow_rules::block::Phase;
-        if self.block.phase() == Phase::Rest && let Some(t) = self.landing.take() {
+        // Refermé, il retrouve le bouton choisi pendant qu'il se fermait.
+        let closed = self.block.phase() == Phase::Rest;
+        if closed && !std::mem::replace(&mut self.closed, closed) && !self.desk() && self.mode == Mode::Home { self.face_button() }
+        self.closed = closed;
+        if closed && let Some(t) = self.landing.take() {
             self.settle();
             self.say("ok", t);
         }
