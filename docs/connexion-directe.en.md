@@ -239,7 +239,19 @@ Then with **Kyber's real transport** (`tools/retard-reseau/reel`, its limited qu
 | Direct path at three quarters of the picture's bitrate (16 seconds) | 28.6 ms | 27.0 ms | 2, 1; left after 124 ms and 8 lost packets |
 | Wi-Fi silent for 200 ms, ten times | 30.2 ms | 8.4 ms | 8, 8 |
 
-**What this does not tell**: through the relay alone too, the picture sometimes stalled, with no loss added. At 60 Mbit/s, these stalls are frequent (22 per minute through the relay), while the same VM holds that bitrate without the tunnel: the cause is still to be found, in the tunnel or in the load at that moment. Still to be tried: a real Station, real routers, a mobile network, a TV, and a phone's battery.
+At **60 Mbit/s**, the bench showed two faults in the tunnel, fixed since:
+
+| At 60 Mbit/s, healthy network | Before | After |
+|---|---|---|
+| Through the relay: stalls per minute | 9 to 15 in four runs | 0, 0, 0 and 12 |
+| Through the relay: packets dropped by the device | 43 to 97 | none |
+| Direct: median delay | 36 to 37 ms | 10 to 12 ms, no stall, in three runs |
+| The same Kyber without the tunnel, on the direct path | | 10 to 11 ms |
+
+- The app and the Station left their sockets the room the system gives: a large picture overflowed it. The tunnel asks for 4 MiB, and the log says what it got. Linux's cap (`net.core.rmem_max`, 208 KiB) is enough here.
+- The queue of the move to the direct path never emptied under a large picture.
+
+**What this does not tell**: one of the four fixed runs through the relay still stalled, with no packet dropped; the cause is not known, and the machine carrying the VM was very busy. Still to be tried: a real Station, real routers, a mobile network, a TV, and a phone's battery.
 
 ### Networks and versions
 
