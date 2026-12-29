@@ -91,6 +91,8 @@ struct SessionChrome: View {
         .animation(Theme.easeOut, value: session.shortcutsReminder)
         .coordinateSpace(.named("kn.session"))
         .environment(\.kn, KNPalette(dark: true, tint: session.host.crystal))
+        // Sur la vidéo, aucun geste ne se redessine à la cadence de l'écran.
+        .environment(\.knCalm, streaming && !session.engineless)
         .environment(\.knDeck, session.padMode || session.keyMode ? session.deck : nil)
         .preferredColorScheme(.dark)
     }

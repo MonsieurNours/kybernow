@@ -1175,7 +1175,21 @@ final class SessionController: NSObject, ObservableObject {
         refreshSignals()
         let needed = !streaming || stageLeaving || barVisible || barLeaving || figuresPinned || padMode || hint != nil || screenOfferShown
             || pyrowaveBanner || (engine == nil && signals.any) || shortcuts != nil || shortcutsReminder != nil || lendShown != nil || isBorrower && lendNotice != nil || idleHere != nil || followShown?.notice == true || followSize != nil
-        if chrome?.isHidden == needed { chrome?.isHidden = !needed }
+        if needed {
+            chromeHide?.cancel()
+            chromeHide = nil
+            if chrome?.isHidden == true { chrome?.isHidden = false }
+        } else if chrome?.isHidden == false, chromeHide == nil {
+            // Une seule sortie de la composition, après la fin des gestes : un avis qui part
+            // s'anime encore, et un autre peut le suivre aussitôt.
+            chromeHide = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(1))
+                guard let self, !Task.isCancelled else { return }
+                self.chromeHide = nil
+                self.chrome?.isHidden = true
+                self.noteOverlays()
+            }
+        }
         noteOverlays()
         // Trait de repère de la barre, tracé dans l'image : là où le geste qui
         // ouvre la barre est possible (app au premier plan, session active,
@@ -1223,6 +1237,9 @@ final class SessionController: NSObject, ObservableObject {
     }
 
     private var overlayLog = OverlayLog()
+    private var chromeHide: Task<Void, Never>?
+    /// L'écran où se tient le pointeur, pour le journal.
+    private weak var pointedSurface: ScreenSurface?
 
     /// Au journal : ce qui est posé sur l'image en ce moment (barre, panneau, avis, mesures, bloc).
     private func noteOverlays() {
@@ -1241,6 +1258,7 @@ final class SessionController: NSObject, ObservableObject {
             if shortcutsReminder != nil { now.insert("rappel des raccourcis") }
             if lendShown != nil { now.insert("carte du prêt") }
             if idleHere != nil { now.insert("inactivité") }
+            if followSize != nil { now.insert("taille de la fenêtre") }
             if floatingButton?.isHidden == false { now.insert("bouton flottant") }
             if !scene.isHidden { now.insert("bloc") }
             if chrome?.isHidden == false { now.insert("couche de l'interface") }
@@ -1659,6 +1677,14 @@ final class SessionController: NSObject, ObservableObject {
     /// deux cas par un minuteur : un pointeur immobile n'envoie plus rien, et
     /// il a fini de passer ou de partir quand le minuteur sonne.
     private func pointerMoved(_ spot: CGPoint?, on surface: ScreenSurface) {
+        // Son entrée peut faire passer un écran de cadence variable à fixe.
+        if spot != nil, pointedSurface !== surface {
+            pointedSurface = surface
+            KyberLog.app.notice("pointeur : entre sur l'image (\(OverlayLog.place(surface.window), privacy: .public))")
+        } else if spot == nil, pointedSurface === surface {
+            pointedSurface = nil
+            KyberLog.app.notice("pointeur : quitte l'image (\(OverlayLog.place(surface.window), privacy: .public))")
+        }
         // La liste des raccourcis ouverte : la barre ne vient pas.
         guard phase == .streaming, shortcuts == nil else { return }
         if barVisible {
