@@ -148,6 +148,10 @@ pub enum PsStep {
 /// L'onglet PlayStation et ses étapes.
 #[derive(Clone, Debug)]
 pub struct PsAdd {
+    /// Ce qui a échoué, pour les écrans qui ont leur propre phrase.
+    pub why: Option<PsWhy>,
+    /// Ce qui vient d'être reçu : comptes, consoles.
+    pub got: Option<(usize, usize)>,
     pub step: PsStep,
     /// Les champs de l'étape (code, adresse collée, identifiant et nom, nouveau nom, code d'envoi) ; `field` : celui
     /// où l'on tape.
@@ -171,6 +175,8 @@ pub struct PsAdd {
 impl Default for PsAdd {
     fn default() -> Self {
         Self {
+            why: None,
+            got: None,
             step: PsStep::Tab,
             fields: [String::new(), String::new()],
             field: 0,
@@ -218,6 +224,17 @@ pub struct PsSessionUi {
     pub waking: bool,
 }
 
+/// Ce qui n'a pas marché dans une étape de l'ajout.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PsWhy {
+    /// L'identifiant du compte n'a pas pu être lu.
+    Unread,
+    Code,
+    /// La console refuse ce compte.
+    Account,
+    Silent,
+}
+
 /// Ce que l'app tient des consoles.
 #[derive(Clone, Debug, Default)]
 pub struct PsUi {
@@ -226,6 +243,14 @@ pub struct PsUi {
     pub add: PsAdd,
     /// Réglages › Commandes : l'action dont on attend la touche (« Appuyez sur une touche ou cliquez… »).
     pub capture: Option<usize>,
+    /// La touche de cette action que la nouvelle remplace (sa place) ; `None` : elle s'ajoute.
+    pub slot: Option<usize>,
+    /// La touche prise servait à autre chose : son nom, et l'action qui la perd.
+    pub moved: Option<(String, &'static str)>,
+    /// Le clic qui vient d'être pris pour une commande : son relâchement n'est à personne.
+    pub released: bool,
+    /// La partie finit par une mise en veille de la console.
+    pub resting: bool,
     /// Le nom de chaque touche du clavier de l'appareil (usage HID → lettre de sa disposition), donné par SDL.
     pub key_names: HashMap<u16, String>,
     /// Le choix du compte de la console choisie est ouvert (la puce de l'accueil).
@@ -368,10 +393,32 @@ impl PsLayout {
         self.bindings.push((input, action.to_string()));
     }
 
+    /// Met cette touche à la place de la `slot`-ième de l'action ; `None` ou au-delà : elle s'ajoute. Rend l'action qui la
+    /// perd.
+    pub fn bind_at(&mut self, input: PsInput, action: &str, slot: Option<usize>) -> Option<String> {
+        let lost = self.bindings.iter().find(|(i, a)| *i == input && a != action).map(|(_, a)| a.clone());
+        match slot.and_then(|n| self.inputs(action).get(n).copied()) {
+            Some(old) if old == input => {}
+            Some(old) => {
+                self.bindings.retain(|(i, _)| *i != input);
+                if let Some(b) = self.bindings.iter_mut().find(|(i, a)| *i == old && a == action) {
+                    b.0 = input;
+                }
+            }
+            None => self.bind(input, action),
+        }
+        lost
+    }
+
     /// L'action n'a plus de touche.
     pub fn clear(&mut self, action: &str) {
         self.bindings.retain(|(_, a)| a != action);
     }
+}
+
+/// Le cran le plus proche : la page à curseurs choisit aussi entre deux.
+fn nearest(l: impl Iterator<Item = f32>, v: f32) -> usize {
+    l.enumerate().min_by(|a, b| (a.1 - v).abs().total_cmp(&(b.1 - v).abs())).map_or(0, |x| x.0)
 }
 
 /// Sensibilités proposées pour la souris (de 0,2 à 5, 1 par défaut).
@@ -653,6 +700,7 @@ impl App {
         self.ps.add.busy = false;
         match r {
             Err(_) => {
+                self.ps.add.why = Some(PsWhy::Unread);
                 self.ps.add.message = Some(tr("Identifiant du compte non lu : réessayez, ou saisissez-le à la main.", "Couldn't read the account ID: try again, or enter it by hand.").into());
                 Vec::new()
             }
@@ -661,7 +709,7 @@ impl App {
     }
 
     /// Un compte prêt (lu, saisi) : gardé, puis le code de la console qui l'attend, sinon l'onglet.
-    fn ps_account_ready(&mut self, psn_id: &str, name: Option<String>, console: Option<String>) -> Vec<Action> {
+    pub fn ps_account_ready(&mut self, psn_id: &str, name: Option<String>, console: Option<String>) -> Vec<Action> {
         let (id, existed) = self.store.put_ps_account(psn_id, name, None);
         if existed {
             self.toast(tr("Ce compte est déjà là.", "This account is already here."));
@@ -688,6 +736,7 @@ impl App {
                 vec![Action::Save]
             }
             Err(code) => {
+                self.ps.add.why = Some(match code.as_str() { "wrong_code" => PsWhy::Code, "account" => PsWhy::Account, _ => PsWhy::Silent });
                 self.ps.add.message = Some(regist_error_text(&code).into());
                 Vec::new()
             }
@@ -719,6 +768,7 @@ impl App {
     /// Reçu d'un autre appareil : « {n} compte(s) et {n} console(s) reçus. ».
     pub fn ps_received(&mut self, accounts: usize, consoles: usize) -> Vec<Action> {
         self.ps.add.done = Some(received_label(accounts, consoles));
+        self.ps.add.got = Some((accounts, consoles));
         self.ps.add.receive_code = None;
         vec![Action::Save, Action::Ps(PsAction::Receive(false))]
     }
@@ -726,6 +776,7 @@ impl App {
     /// Un envoi fini : fait, code faux, appareil qui ne répond plus.
     pub fn ps_sent(&mut self, name: &str, r: Result<(), bool>) {
         self.ps.add.busy = false;
+        self.ps.add.why = r.err().map(|code| if code { PsWhy::Code } else { PsWhy::Silent });
         match r {
             Ok(()) => {
                 self.ps.add.done = Some(if english() { format!("Accounts and consoles sent to {name}.") } else { format!("Comptes et consoles envoyés à {name}.") });
@@ -834,6 +885,7 @@ impl App {
                 let address = self.ps_live(&console).address.or_else(|| found.as_ref().map(|f| f.address.clone())).or_else(|| stored.as_ref().and_then(|c| c.addresses.first().cloned()));
                 let Some(address) = address else {
                     self.ps.add.message = Some(tr("Console injoignable.", "Console unreachable.").into());
+                    self.ps.add.why = Some(PsWhy::Silent);
                     return Vec::new();
                 };
                 let mut c = found.map(|f| f.console()).or(stored).unwrap_or_default();
@@ -891,7 +943,11 @@ impl App {
                 Nav::Back => self.ps.capture = None,
                 Nav::Erase => {
                     if let Some(i) = self.ps.capture.take() {
-                        self.ps_edit_layout(|l| l.clear(ACTIONS[i].0));
+                        let slot = self.ps.slot.take();
+                        self.ps_edit_layout(|l| match slot {
+                            Some(n) => if let Some(old) = l.inputs(ACTIONS[i].0).get(n).copied() { l.bindings.retain(|(k, _)| *k != old) },
+                            None => l.clear(ACTIONS[i].0),
+                        });
                         return Some(self.ps_changed());
                     }
                 }
@@ -1132,7 +1188,9 @@ impl App {
                 let s = self.session_mut()?;
                 s.bar = false;
                 s.menu = false;
-                vec![Action::Ps(PsAction::Rest(s.id))]
+                let id = s.id;
+                self.ps.resting = true;
+                vec![Action::Ps(PsAction::Rest(id))]
             }
             _ => return None,
         };
@@ -1165,7 +1223,7 @@ impl App {
         match section {
             Section::PsPicture => {
                 let res = ["auto", "p1080", "p720", "p540", "p360"].iter().position(|r| *r == st.resolution).unwrap_or(0);
-                let bitrate = PS_BITRATES.iter().position(|b| Some(*b) == st.bitrate_kbps).unwrap_or(0);
+                let bitrate = st.bitrate_kbps.map_or(0, |v| nearest(PS_BITRATES.iter().skip(1).map(|b| *b as f32), v as f32) + 1);
                 let codec = ["auto", "h264", "h265"].iter().position(|v| *v == st.codec).unwrap_or(0);
                 let hevc = self.machine.decodes("hevc");
                 let mut rows = vec![
@@ -1219,7 +1277,7 @@ impl App {
                         rows.push(Row { setting: Setting::PsBind(i as u8), label: tr(fr, en).into(), hint, kind: RowKind::Action(value), enabled: true, tag: None });
                     }
                     rows.push(toggle(Setting::PsMouseStick, tr("La souris tient le stick droit", "The mouse holds the right stick"), String::new(), layout.mouse_stick));
-                    let sens = SENSITIVITIES.iter().position(|s| (*s - layout.sensitivity).abs() < 0.01).unwrap_or(4);
+                    let sens = nearest(SENSITIVITIES.iter().copied(), layout.sensitivity);
                     rows.push(choice(Setting::PsSensitivity, tr("Sensibilité", "Sensitivity"), String::new(), SENSITIVITIES.iter().map(|s| crate::i18n::decimal(*s as f64, if s.fract() == 0.0 { 0 } else if (s * 10.0).fract() == 0.0 { 1 } else { 2 })).collect(), sens, layout.mouse_stick));
                     let curve = CURVES.iter().position(|v| (*v - layout.curve).abs() < 0.01).unwrap_or(2);
                     rows.push(choice(Setting::PsCurve, tr("Réactivité au départ", "Starting response"), String::new(), vec![tr("Douce", "Soft").into(), tr("Normale", "Normal").into(), tr("Vive", "Brisk").into()], curve, layout.mouse_stick));
@@ -1245,7 +1303,7 @@ impl App {
         }
     }
 
-    fn ps_edit_layout(&mut self, f: impl FnOnce(&mut PsLayout)) {
+    pub fn ps_edit_layout(&mut self, f: impl FnOnce(&mut PsLayout)) {
         let Some(id) = self.selected_console().map(|c| c.host_id.clone()) else { return };
         let Some(c) = self.store.console_mut(&id) else { return };
         let mut l = PsLayout::of(c);
@@ -1253,7 +1311,7 @@ impl App {
         c.layout = Some(l.to_value());
     }
 
-    fn ps_edit(&mut self, f: impl FnOnce(&mut PsSettings)) {
+    pub fn ps_edit(&mut self, f: impl FnOnce(&mut PsSettings)) {
         let Some(id) = self.selected_console().map(|c| c.host_id.clone()) else { return };
         if let Some(c) = self.store.console_mut(&id) {
             f(&mut c.settings);
@@ -1261,7 +1319,7 @@ impl App {
     }
 
     /// Ce qui a changé vaut tout de suite pour la partie en cours (disposition, intensités).
-    fn ps_changed(&mut self) -> Vec<Action> {
+    pub fn ps_changed(&mut self) -> Vec<Action> {
         let host_id = self.selected_console().map(|c| c.host_id.clone()).unwrap_or_default();
         vec![Action::Save, Action::Ps(PsAction::Changed { host_id })]
     }
@@ -1283,6 +1341,7 @@ impl App {
             Setting::PsRumble => self.ps_edit(|st| st.rumble = (pick(11) * 10) as u8),
             Setting::PsTriggers => self.ps_edit(|st| st.triggers = (pick(11) * 10) as u8),
             Setting::PsBind(a) => {
+                self.ps.slot = None;
                 self.ps.capture = if self.ps.capture == Some(a as usize) { None } else { Some(a as usize) };
                 return Some(Vec::new());
             }
@@ -1305,7 +1364,10 @@ impl App {
     /// Réglages › Commandes : la touche ou le bouton de la souris attendu (`capture`).
     pub fn ps_capture_input(&mut self, input: PsInput) -> Vec<Action> {
         let Some(i) = self.ps.capture.take() else { return Vec::new() };
-        self.ps_edit_layout(|l| l.bind(input, ACTIONS[i].0));
+        let (slot, mut lost) = (self.ps.slot.take(), None);
+        self.ps_edit_layout(|l| lost = l.bind_at(input, ACTIONS[i].0, slot));
+        self.ps.moved = lost.and_then(|a| ACTIONS.iter().find(|x| x.0 == a)).map(|a| (self.ps_input_name(input), a.0));
+        self.ps.released = matches!(input, PsInput::Mouse(_));
         self.ps_changed()
     }
 
@@ -1322,6 +1384,7 @@ impl App {
             l.waking = None;
         }
         self.open_session(ui);
+        self.ps.resting = false;
         self.screen = Screen::Session;
         self.focus = Target::CancelConnect;
         Some(id)
