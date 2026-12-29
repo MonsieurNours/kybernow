@@ -20,7 +20,7 @@ Dans les textes, `[À COMPLÉTER]` attend une information, `[À DÉCIDER]` une d
 1. **Partage des rôles RGPD** : Les Lignes Claires responsables des comptes, sous-traitant des organisations pour leurs membres, droits et journal ; recoupement du journal de sécurité du compte et du journal de l'organisation.
 2. **Responsabilité** : clauses limitatives face à un consommateur pour un service gratuit ; régime des contenus et services numériques (Code de la consommation, articles L. 224-25-1 et suivants) ; rédaction séparée pour les professionnels.
 3. **Accès à distance** : la répartition des responsabilités (celui qui ouvre son ordinateur, celui qui y entre, l'organisation employeur) et le rappel des articles 323-1 et suivants du Code pénal.
-4. **Durées** : adresse IP gardée 12 mois dans le journal contre quelques jours dans les journaux techniques ; application éventuelle du décret n° 2021-1362 (conservation des données d'identification), qui pourrait contredire l'effacement sous 30 jours.
+4. **Durées** : journal gardé 12 mois, adresse IP effacée après 7 jours ; application éventuelle du décret n° 2021-1362 (conservation des données d'identification), qui pourrait contredire l'effacement sous 30 jours.
 5. **Analyse d'impact** (AIPD) avant le lancement des organisations, et désignation ou non d'un délégué à la protection des données.
 6. **Délai de notification** au Responsable dans le contrat de sous-traitance (48 heures proposées).
 7. **Âge minimum** et compte d'un mineur.
@@ -44,7 +44,7 @@ Dans les textes, `[À COMPLÉTER]` attend une information, `[À DÉCIDER]` une d
 
 - journaux techniques du relais : durée maximale en jours (aujourd'hui « quelques jours », tournés par taille) ;
 - sessions d'appareil inactives ; cookie de session de la console ;
-- comptes jamais vérifiés (7 jours proposés), comptes inactifs (3 ans proposés, après avertissement) ;
+- comptes inactifs (3 ans proposés, après avertissement) ;
 - personnes ajoutées par e-mail sans créer de compte (30 jours proposés) ;
 - lignes du journal d'une organisation après la suppression du compte d'un membre ;
 - échanges avec le support, demandes de droits, registre des violations.

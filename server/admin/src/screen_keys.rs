@@ -276,7 +276,6 @@ impl ScreenKeys {
         )
     }
 
-    /// Une clé d'écran, ou une clé d'Admin liée à un compte ? `admin` : les clés d'Admin qui existent.
     /// Les comptes qui ont une clé d'écran pour ce nom, ou une de ces clés d'Admin ; chacun une fois.
     pub fn accounts(&self, rp: &str, admin: &[String]) -> Vec<String> {
         let s = self.stored.lock().unwrap();
@@ -286,6 +285,7 @@ impl ScreenKeys {
         all.into_iter().map(str::to_owned).collect()
     }
 
+    /// Une clé d'écran, ou une clé d'Admin liée à un compte ? `admin` : les clés d'Admin qui existent.
     pub fn any(&self, admin: &[String]) -> bool {
         let s = self.stored.lock().unwrap();
         s.keys.iter().any(|k| k.usage == Usage::Screen && k.stands()) || s.links.iter().any(|(id, p)| !p.is_nobody() && admin.contains(id))

@@ -12,9 +12,10 @@ On 29/12/2026, a 160 Hz 4K display froze during a session. The cause is not prov
 2. `SurfacePainter` (`apps/macos/KyberNow/Cristal/SurfacesPeintes.swift`) paints the view into a texture when it changes: one request, then two identical paintings in a row, and it stops.
 3. Notices, cards, the figures kept on screen and shortcuts are found by what shows in the view: any new surface goes into the picture by itself. The floating button and consoles take the same path.
 4. `VideoRenderer` places the texture pixel for pixel, with the video frame. The 45° front, its line of light and the mockups' blur (26 points) are computed in that pass.
-5. The video leads. The picture on screen is redrawn only if the video has not provided one for a sixtieth of a second.
+5. The computer's pointer, in game mode, is placed at its last known position with each picture. At the start of a session, the block's picture fades inside the video: its layer waits above until two pictures carry it, then leaves.
+6. The video leads. The picture on screen is redrawn only if the video has not provided one for a sixtieth of a second.
 
-Off by default until the on-screen test has run. A fallback with no line in the settings, read when a session starts: `defaults write <app> surfacesPeintes -bool YES` turns it on, `NO` brings back the former display. If the picture stops (frozen display), the view shows again.
+Off by default until the on-screen test has run. A fallback with no line in the settings, read when a session starts: `defaults write <app> surfacesPeintes -bool YES` turns it on, `NO` brings back the former display. At launch, `-surfacesPeintes YES` counts for that run only. When each session starts, the log says which one is in use, on which display and at what rate. If the picture stops (frozen display), that display's view shows again; the floating button stays in the picture of its own.
 
 ## Measurements (M4 Max, off screen, 3840 × 2160)
 
@@ -32,10 +33,10 @@ CPU time, optimised code, Mac not quite at rest. Between two slices, mouse and k
 
 ## Not done yet
 
-- The block's 420 ms fade, once at the start of a session: an ordinary layer above the video.
+- Still above the video: the block's layer during the first pictures of the fade, the macOS question at the end of a loan, and what macOS itself puts there.
 - The connection, the cut picture and the end: no video is moving, the SwiftUI view shows as before.
 - The staggered arrival of a panel's items while it opens.
 - Tooltips are macOS windows, which would make it compose the picture: removed when this is on, their text stays with the screen reader. To be drawn in the picture.
 - On screen: whether a view at opacity 0 keeps the picture direct. Clicks, screen reader and mouse-free control are verified, in a window placed off the displays.
 
-Tests: `apps/macos/tests/peintre` (the painter alone, on every PR), `apps/macos/tests/peinture` (the real interface, off screen, app built first), `apps/macos/tests/surimpression` (on screen, with its user's agreement).
+Tests: `apps/macos/tests/peintre` (the painter alone, on every PR), `apps/macos/tests/peinture` (the real interface, off screen, app built first), `apps/macos/tests/surimpression` (on screen, with its user's agreement; `suite.sh` plays `temoin` at 60 then 160 frames per second, `integree` and `transparente`, the last two for 20 s, with the app's envelope).

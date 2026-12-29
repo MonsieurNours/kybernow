@@ -17,6 +17,21 @@ final class DiveScene: NSView {
     var onGone: (() -> Void)?
     /// Le bloc ne dessine plus : la vidéo peut se présenter, dessous (une seule couche Metal à la fois).
     var onHand: (() -> Void)?
+    /// La dernière image du bloc s'efface dans la vidéo elle-même (docs/surimpressions-mac.md).
+    var fadesInVideo = false
+    private(set) var fade: OverlayFade?
+    private func fadeInVideo() {
+        let f = OverlayFade()
+        fade = f
+        block.setCarrier { image, at, cover in f.step(image, at: at, cover: cover) }
+    }
+    private func fadeEnded() {
+        guard let fade else { return }
+        fade.end()
+        self.fade = nil
+        block.setCarrier(nil)
+    }
+
     /// La session de cette scène : ses propres Passage et Retour ne se taisent pas pour elle.
     weak var owner: AnyObject?
     private var entering = false
@@ -73,6 +88,7 @@ final class DiveScene: NSView {
         if scene.picture == nil, let image = first() { block.setPicture(image) }
         block.setStage(stage())
         entering = true
+        if fadesInVideo { fadeInVideo() }
         block.open()
         block.videoReady()
     }
@@ -114,8 +130,13 @@ final class DiveScene: NSView {
         case .handing: onHand?()
         case .gone:
             onHand?()
+            fadeEnded()
             onGone?()
+        case .closing, .dimming:
+            // Coupée pendant le fondu : la vidéo ne le porte plus.
+            fadeEnded()
         case .rest:
+            fadeEnded()
             // Les moitiés sont jointes et le trait éteint : la même image que l'accueil, qui prend la suite.
             closed?()
             closed = nil
