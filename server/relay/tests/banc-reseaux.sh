@@ -12,6 +12,9 @@
 # demandé à la dixième seconde. Ce qui arrive au direct n'arrive qu'à lui.
 #   DUREE=40 MBIT=20 DIRECT=10 ESSAIS=6   secondes mesurées, débit de l'image, seconde où
 #   le direct est demandé (la mesure commence vers la sixième)
+#   COMPTEURS=1   ce que chaque machine a jeté faute de place, et le processeur pris
+#   TAMPONS=8388608   tampons UDP du système pendant le banc (remis comme avant à la fin)
+#   « k-temoin » : le même transport sans tunnel, de l'appareil au relais, à jouer avant et après
 #
 # Trajets : 12 ms par bout vers le relais (48 ms d'aller-retour par lui), 7 ms
 # d'une box à l'autre (14 ms).
@@ -22,6 +25,20 @@ for t in ip tc nft; do command -v $t >/dev/null || { echo "il manque $t" >&2; ex
 work="$(mktemp -d /tmp/kn-banc.XXXXXX)"
 kyber="k-sain k-lointain k-perte-0,05 k-perte-0,5 k-bride k-coupure k-pause"
 all="ordinaires double telephone telephones ipv6 udp_bloque pertes gigue coupure relais_coupe reseau"
+
+# Ce que le noyau a jeté dans chaque machine, et ce que chaque programme a pris de processeur.
+compteurs() {
+    [ -n "${COMPTEURS:-}" ] || return 0
+    local ns pid
+    echo "             charge $(cut -d' ' -f1-3 /proc/loadavg)"
+    for ns in h relais a; do
+        echo "             $ns : $(ip netns exec "$1$ns" awk '/^Udp:/ { if (n++) for (i = 2; i <= NF; i++) { if (k[i] ~ /Errors|OutDatagrams/) printf "%s=%s ", k[i], $i } else for (i = 2; i <= NF; i++) k[i] = $i }' /proc/net/snmp)"
+        # Par socket : port local, paquets jetés, octets en attente.
+        ip netns exec "$1$ns" awk 'NR > 1 && $NF > 0 { split($2, a, ":"); print "               socket " a[2] " (hexa) : " $NF " jetés" }' /proc/net/udp /proc/net/udp6
+        for pid in $(ip netns pids "$1$ns"); do echo "               $(ps -o pcpu=,nlwp=,args= -p "$pid" | cut -c1-90)"; done
+        ip netns exec "$1$ns" tc -s qdisc show | awk '/^qdisc/ { q = $2 " " $5 } /dropped/ { split($0, d, "dropped "); if (d[2] + 0 > 0) print "               " q " : " d[2] + 0 " jetés" }'
+    done
+}
 
 # Le vrai transport de Kyber dans le tunnel : $1 le cas, $4 « relais » ou « direct ».
 image() {
@@ -53,7 +70,9 @@ image() {
             done ;;
     esac
     wait $app
+    compteurs "$p" >"$d/compteurs"
     echo "$cas  $(cat "$d/image.txt" 2>/dev/null | grep . || echo "$mode échec : $(tail -2 "$d/image.log" "$d/pont.log" | tr '\n' ' ')")"
+    cat "$d/compteurs"
     wait $pont
     [ "$mode" = direct ] && { [ -n "${BAVARD:-}" ] && sed "s/^/             /" "$d/pont.json" || echo "             $(tail -1 "$d/pont.json")"; }
 }
@@ -138,6 +157,11 @@ N
 
     ip netns exec "${p}relais" "$bin" relais "$d" 9.9.9.9:443 >"$d/relais.log" 2>&1 &
     for _ in $(seq 50); do [ -s "$d/relais.pem" ] && break; sleep 0.1; done; sleep 0.3
+    if [ "$cas" = k-temoin ]; then
+        ip netns exec "${p}relais" "$REEL" station 9.9.9.9:7000 >"$d/kyber.log" 2>&1 &
+        sleep 1; ip netns exec "${p}a" "$REEL" app 9.9.9.9:7000 nom=temoin duree="${DUREE:-40}" mbit="${MBIT:-20}" 2>"$d/image.log" | sed "s/^/$cas  /"
+        compteurs "$p"; return
+    fi
     local source=20
     if [[ $cas = k-* ]]; then
         source="20 kyber=127.0.0.1:7000"
@@ -163,6 +187,13 @@ N
     printf '%-13s %s\n' "$cas" "$(tail -1 "$d/app.json" 2>/dev/null | grep . || echo "échec : $(tail -2 "$d/app.log" | tr '\n' ' ')")"
 }
 
+if [ -n "${TAMPONS:-}" ]; then
+    avant="$(sysctl net.core.rmem_default net.core.wmem_default | tr -d ' ')"
+    # shellcheck disable=SC2086,SC2154
+    trap 'sysctl -qw $avant' EXIT
+    sysctl -qw net.core.rmem_default="$TAMPONS" net.core.wmem_default="$TAMPONS"
+fi
+
 # Quatre cas à la fois, chacun dans son sous-shell et ses espaces.
 i=0
 [ -n "${REEL:-}" ] && all="$all $kyber"
@@ -170,7 +201,8 @@ for cas in ${*:-$all}; do
     i=$((i + 1))
     if [[ $cas = k-* ]]; then
         # Seul : on mesure des millisecondes.
-        wait; for mode in relais direct; do ( run "$cas" "kn$i" "$mode" ); rm -rf "${work:?}/$cas"; done
+        wait; modes="${MODES:-relais direct}"; [ "$cas" = k-temoin ] && modes=temoin
+        for mode in $modes; do ( run "$cas" "kn$i" "$mode" ); rm -rf "${work:?}/$cas"; done
         continue
     fi
     ( run "$cas" "kn$i" ) &
