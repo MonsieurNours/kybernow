@@ -13,6 +13,8 @@ import type { BlockView, Phase } from '../../../../../brand/v3/produits/web/plon
 
 export type Scene = 'home' | 'connecting' | 'session' | 'end'
 
+/** Le fondu vers l'image en mouvement réduit (docs/mouvement.md), en millisecondes. */
+const FADE = 220
 const calm = matchMedia('(prefers-reduced-motion: reduce)')
 
 export class Dive {
@@ -52,7 +54,11 @@ export class Dive {
   phase(p: Phase) {
     if (p === 'opening' && this.scene === 'connecting') this.covered = true
     // Sans dernière image (toute première connexion), rien où entrer : le bloc allumé attend la vidéo, elle vient aussitôt.
-    if ((p === 'inside' || p === 'waiting') && this.scene === 'connecting') this.onenter()
+    // Mouvement réduit : le bloc ne s'ouvre pas, l'image vient en fondu, et la vidéo la remplace une fois le fondu fini.
+    if ((p === 'inside' || p === 'waiting') && this.scene === 'connecting') {
+      if (p === 'inside' && calm.matches) setTimeout(() => this.scene === 'connecting' && this.onenter(), FADE)
+      else this.onenter()
+    }
   }
 
   entered() {

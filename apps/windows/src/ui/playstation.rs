@@ -845,9 +845,21 @@ pub struct BarView {
 }
 
 #[derive(Clone, Serialize)]
-struct NavEvent<'a> {
-    id: &'a str,
-    key: &'static str,
+pub(super) struct NavEvent<'a> {
+    pub id: &'a str,
+    pub key: &'static str,
+}
+
+/// Le nom d'une touche de la manette pour la page de la barre.
+pub(super) fn pad_key_name(key: PadKey) -> &'static str {
+    match key {
+        PadKey::Left => "left",
+        PadKey::Right => "right",
+        PadKey::Up => "up",
+        PadKey::Down => "down",
+        PadKey::Accept => "accept",
+        PadKey::Back => "back",
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -938,15 +950,7 @@ impl ps_session::Events for Events {
     }
 
     fn navigate(&self, key: PadKey) {
-        let key = match key {
-            PadKey::Left => "left",
-            PadKey::Right => "right",
-            PadKey::Up => "up",
-            PadKey::Down => "down",
-            PadKey::Accept => "accept",
-            PadKey::Back => "back",
-        };
-        let _ = self.app.emit_to("bar", "ps-bar-nav", NavEvent { id: &self.id, key });
+        let _ = self.app.emit_to("bar", "ps-bar-nav", NavEvent { id: &self.id, key: pad_key_name(key) });
     }
 
     fn fullscreen(&self, on: bool) {

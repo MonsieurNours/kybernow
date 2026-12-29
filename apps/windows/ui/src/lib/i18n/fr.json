@@ -1,5 +1,6 @@
 {
   "common": {
+    "ok": "OK",
     "close": "Fermer",
     "cancel": "Annuler",
     "continue": "Continuer",
@@ -29,6 +30,7 @@
   },
   "app": {
     "title_settings": "KyberNow Link · Réglages",
+    "connection_failed": "La connexion a échoué",
     "connect_failed": "La connexion a échoué : {error}",
     "installed": "KyberNow Link {version} est installée.",
     "update_ready": "Version {version} disponible",

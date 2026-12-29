@@ -122,6 +122,7 @@
   let appCheck = $state(false)
   let update = $state<Update | null>(null)
   let progress = $state<number | null>(null)
+  /** Un avis de l'app : il reste jusqu'à « OK », réglages ouverts compris. */
   let notice = $state<string | null>(null)
   /** « Sur batterie » des réglages de l'app : l'écran que l'accueil annonce en dépend. */
   let battery = $state<Battery>('alleger')
@@ -161,12 +162,15 @@
 
   // MARK: - La page : le bloc, l'accueil, la connexion, la fin
 
+  /** Une connexion qui n'a pas abouti, ou une session qui s'est arrêtée : la page dit pourquoi (`problem`). */
+  type Failed = { id: string; name: string; reason: string; shown: boolean; phase: Phase['phase']; cause?: string | null; /** Sa raison se lit telle quelle (invité, ami, console). */ said?: boolean }
+
   const dive = new Dive()
   let width = $state(window.innerWidth)
   let height = $state(window.innerHeight)
   const layout = $derived(layoutOf(width, height))
   /** Un échec ou une session coupée : la page à côté du bloc à demi éteint. */
-  let problem = $state<{ id: string; page: Page } | null>(null)
+  let failed = $state<Failed | null>(null)
   /** La connexion en cours est partie d'une telle page : elle en garde la mise en page. */
   let journey = $state(false)
   /** La session finie : de quoi se reconnecter, et ce qu'on en dit. */
@@ -175,7 +179,7 @@
   let brief = $state<NoticeText | null>(null)
   $effect(() => {
     if (!notice || dive.scene === 'session') return
-    brief = { text: notice }
+    brief = { text: notice, ok: t('common.ok') }
     notice = null
   })
   /** Le texte de l'accueil joue son arrivée quand l'ordinateur change, pas à chaque nouvelle. */
@@ -189,7 +193,7 @@
     const on = !!p && !p.opening && !p.closing
     untrack(() => {
       if (on && dive.scene !== 'connecting') {
-        problem = null
+        failed = null
         ended = null
         fresh = false
         dive.connect(p.console ? (p.console.wakes ? 'asleep' : 'console') : 'computer')
@@ -208,7 +212,7 @@
 
   // Une page en remplace une autre : le focus va à sa commande principale, s'il n'est pas déjà ailleurs.
   $effect(() => {
-    void [dive.scene, problem, ended]
+    void [dive.scene, failed, ended]
     tick().then(() => {
       if (document.activeElement === document.body && !settingsId && !consoleSettingsId) page?.querySelector<HTMLElement>(':is(.acts, .connecting) button:not([disabled])')?.focus({ preventScroll: true })
     })
@@ -220,35 +224,49 @@
 
   const goHome = () => {
     journey = false
-    problem = null
+    failed = null
     ended = null
     dive.scene = 'home'
     fresh = true
   }
   const back = (): PageAction => ({ label: tx('link', 'end.home'), run: goHome })
 
-  /** Pourquoi la connexion n'a pas abouti, et quoi faire (docs/link-ui.md ; maquettes « ajouter », x1 à x7). */
-  function failure(id: string, reason: string, shown: boolean): Page {
+  /**
+   * Pourquoi la connexion n'a pas abouti, et quoi faire (docs/link-ui.md ; maquettes « ajouter », x1 à x7). L'ordinateur
+   * est interrogé juste après : ce qu'il répond, ou son silence, dit souvent la vraie raison, et la page le suit.
+   */
+  const problem = $derived.by((): Page | null => {
+    if (!failed) return null
+    const { id, reason: said, shown, phase, cause } = failed
     const f = (k: string, v = {}) => tx('link', `start.${k}`, v)
+    const e = (k: string) => tx('link', `errors.${k}`)
     // Le nom technique que le cœur met entre parenthèses reste au journal.
-    reason = reason.replace(/\s*\([A-Za-z]+\)\.?$/, '').replace(/^./, (x) => x.toUpperCase())
+    const reason = said.replace(/\s*\([A-Za-z]+\)\.?$/, '').replace(/^./, (x) => x.toUpperCase())
     const c = computers.find((x) => x.id === id)
-    const name = c?.name ?? passageFor?.name ?? ''
-    const again = (main = true): PageAction => ({ label: f(shown ? 'sessionStopped.resume' : 'common.tryAgain'), main, run: () => reconnect(id) })
+    const name = c?.name ?? failed.name
+    const again: PageAction = { label: f(shown ? 'sessionStopped.resume' : 'common.tryAgain'), main: true, run: () => reconnect(id) }
     const journal = () => void invoke('share_log').catch(() => {})
-    if (shown) return { name, dot: 'alert', title: f('sessionStopped.theSessionStopped'), lead: reason, actions: [again(), back()], journal }
-    if (c?.problem === 'password_refused') return { name, dot: 'alert', title: f('passwordChanged.thePasswordHasChanged'), lead: f('passwordChanged.noLongerAcceptsTheOne', { n: name }), actions: [{ label: tx('link', 'errors.password.action'), main: true, run: () => (goHome(), (settingsRubric = 'station'), (settingsId = id)) }, back()] }
-    if (c?.problem === 'reinstalled') return { name, dot: 'alert', title: f('reinstalled.thisDeviceNoLongerRecognises', { n: name }), lead: f('reinstalled.thatsNormalIfYouReinstalled'), actions: [{ label: f('reinstalled.compareBeforeAndNow'), main: true, run: () => (goHome(), (settingsRubric = 'station'), (settingsId = id)) }, back()] }
-    if (c && c.online === false && (c.wake?.length ?? 0) > 0) return { name, dot: 'alert', title: tx('link', 'errors.asleep.title'), lead: tx('link', 'errors.asleep.text'), actions: [{ label: f('asleep.wake'), icon: 'power', main: true, run: () => (goHome(), wake(id)) }, back()] }
-    if (c && c.online === false) return { name, dot: 'alert', title: tx('link', 'errors.silent.title'), lead: f('noAnswer.hasntSentAnythingBackFor', { n: name }), checks: [f('noAnswer.itsOnAndSignedIn'), f('noAnswer.theStationIconIsNext'), f('noAnswer.thisDeviceAndTheComputer')], actions: [again(), back()], journal }
-    if (passage?.phase === 'first_images' || passage?.phase === 'streaming') return { name, dot: 'alert', title: f('noPicture.thePictureIsntComingThrough'), lead: reason, checks: [f('noPicture.restartTheComputerIfYoure'), f('noPicture.checkThatItsGraphicsDriver')], actions: [again(), back()], journal }
-    // Une raison que les maquettes ne nomment pas : le texte du cœur, tel quel.
-    return { name, dot: 'alert', title: tx('link', 'errors.silent.title'), lead: reason, actions: [again(), back()], journal }
-  }
+    const station = (label: string): PageAction => ({ label, main: true, run: () => (goHome(), (settingsRubric = 'station'), (settingsId = id)) })
+    const page = (title: string, lead: string, actions: PageAction[], more: Partial<Page> = {}): Page => ({ name, dot: 'alert', title, lead, actions, ...more })
+    // Un invité, un ami, une console : la raison telle quelle.
+    if (failed.said) return page(shown ? f('sessionStopped.theSessionStopped') : t('app.connection_failed'), reason, isConsoleId(id) ? [again, back()] : [{ ...back(), main: true }])
+    if (cause === 'remote_off') return page(e('remoteOff.title'), e('remoteOff.text'), [{ ...back(), main: true }])
+    if (shown) return page(f('sessionStopped.theSessionStopped'), reason, [again, back()], { journal })
+    if (!navigator.onLine) return page(e('network.title'), e('network.text'), [{ ...again, label: e('network.action') }, back()])
+    // Ajouté par un code, l'ordinateur a créé un accès pour cet appareil : refusé, c'est qu'on le lui a retiré.
+    if (c?.problem === 'password_refused' && c.by_code) return page(e('revoked.title'), e('revoked.text'), [station(e('revoked.action')), back()])
+    if (c?.problem === 'password_refused') return page(f('passwordChanged.thePasswordHasChanged'), f('passwordChanged.noLongerAcceptsTheOne', { n: name }), [station(e('password.action')), back()])
+    if (c?.problem === 'reinstalled') return page(f('reinstalled.thisDeviceNoLongerRecognises', { n: name }), f('reinstalled.thatsNormalIfYouReinstalled'), [station(f('reinstalled.compareBeforeAndNow')), back()])
+    if (c?.online === false && (c.wake?.length ?? 0) > 0) return page(e('asleep.title'), e('asleep.text'), [{ label: f('asleep.wake'), icon: 'power', main: true, run: () => (goHome(), wake(id)) }, back()])
+    if (c?.online === false) return page(e('silent.title'), f('noAnswer.hasntSentAnythingBackFor', { n: name }), [again, back()], { checks: [f('noAnswer.itsOnAndSignedIn'), f('noAnswer.theStationIconIsNext'), f('noAnswer.thisDeviceAndTheComputer')], journal })
+    if (phase === 'first_images' || phase === 'streaming') return page(f('noPicture.thePictureIsntComingThrough'), reason, [again, back()], { checks: [f('noPicture.restartTheComputerIfYoure'), f('noPicture.checkThatItsGraphicsDriver')], journal })
+    // Une raison que les maquettes ne nomment pas : le texte du cœur, sous un titre qui n'accuse personne.
+    return page(t('app.connection_failed'), reason, [again, back()], { journal })
+  })
 
   function reconnect(id: string) {
-    journey = !!problem
-    problem = null
+    journey = !!failed
+    failed = null
     ended = null
     if (isConsoleId(id)) play(id)
     else if (computers.some((c) => c.id === id)) connect(id)
@@ -259,12 +277,16 @@
    * La fin de la session du passage. L'app a déjà mis l'accueil derrière la fenêtre de la session et donné la nouvelle
    * dernière image ; `session_dismiss` ferme cette fenêtre une fois l'image peinte ici.
    */
-  async function finish(id: string, shown: boolean, next: { page?: Page; text?: string; again?: boolean; quiet?: boolean }) {
+  async function finish(id: string, shown: boolean, next: { failed?: Failed; text?: string; again?: boolean; quiet?: boolean }) {
+    const mine = passage
     const image = computers.find((c) => c.id === id)?.preview ?? null
-    const land = await dive.leave(next.quiet || next.page ? 'home' : shown ? 'end' : 'home', image, shown)
+    const land = await dive.leave(next.quiet || next.failed ? 'home' : shown ? 'end' : 'home', image, shown)
     await invoke('session_dismiss', { id }).catch(() => {})
-    problem = next.page ? { id, page: next.page } : null
-    ended = !next.page && !next.quiet && shown ? { id, again: next.again !== false, text: next.text } : null
+    // Une connexion est repartie pendant que l'image rentrait dans le bloc : la page est à elle.
+    if (passage !== mine) return
+    failed = next.failed ?? null
+    if (failed && !failed.said) void invoke('poll_now', { id }).catch(() => {})
+    ended = !next.failed && !next.quiet && shown ? { id, again: next.again !== false, text: next.text } : null
     passage = null
     fresh = !shown
     land()
@@ -323,7 +345,7 @@
     journey = false
     selectedId = id
     error = null
-    problem = null
+    failed = null
     ended = null
     try {
       localStorage.setItem('kybernow.selected', id)
@@ -414,15 +436,16 @@
         else if (lend) lendSheet = { kind: 'end', end: lend }
         // Seulement la session du passage : une session suivante montre son échec dans
         // sa propre fenêtre de connexion, ou par une notification.
-        if (!passage || passage.id !== id) return
+        if (!passage || passage.id !== id) return void (resume && connect(id))
         const shown = passage.opening
+        const name = passageFor?.name ?? ''
+        const phase = passage.phase
         const guest = !!(passage.guest || passage.borrow)
         // Un invité ou un ami : la raison du partage ou du prêt, telle quelle (« Léa a arrêté le partage. »).
         if (resume) finish(id, shown, { quiet: true }).then(() => connect(id))
         else if (lend) finish(id, shown, { quiet: true })
         else if (!summary.error) finish(id, shown, { again: !guest })
-        else if (guest) finish(id, shown, { page: { name: passageFor?.name, title: shown ? tx('link', 'end.title') : tx('link', 'errors.silent.title'), lead: summary.error, actions: [{ ...back(), main: true }] } })
-        else finish(id, shown, { page: failure(id, summary.error, shown) })
+        else finish(id, shown, { failed: { id, name, reason: summary.error, shown, phase, cause: summary.cause, said: guest || isConsoleId(id) } })
       }),
     ]
     // L'état complet une fois les écoutes en place (rien ne passe entre deux).
@@ -885,10 +908,10 @@
         passage = { ...fresh(), many: started.screens > 1 }
       }
     } catch (e) {
-      const page = failure(id, String(e), false)
       if (passage?.id === id && !passage.opening) {
+        failed = { id, name: passageFor?.name ?? '', reason: String(e), shown: false, phase: passage.phase }
         passage = null
-        problem = { id, page }
+        void invoke('poll_now', { id }).catch(() => {})
       } else error = t('app.connect_failed', { error: String(e) })
       awayOnce(id)
     }
@@ -1083,7 +1106,7 @@
     {:else if dive.scene === 'session'}
       <!-- La session est à l'écran, dans sa fenêtre : rien à dessiner ici. -->
     {:else if problem}
-      <Journey page={problem.page} />
+      <Journey page={problem} />
     {:else if dive.scene === 'end' && ended}
       <End text={ended.text} again={ended.again ? () => reconnect(ended!.id) : undefined} home={goHome} />
     {:else}
@@ -1146,9 +1169,11 @@
         onnews={() => ((appCheck = false), (appSheet = true))}
       />
     {/if}
-    <Notice notice={brief} onend={() => (brief = null)} />
   </div>
 </div>
+
+<!-- Au-dessus de tout : l'accueil, les réglages, une feuille. -->
+<div data-tint={selectedConsole ? 'rubis' : tintOf(selected?.id)}><Notice notice={brief} onend={() => (brief = null)} /></div>
 
 {#if joining}
   <JoinSheet

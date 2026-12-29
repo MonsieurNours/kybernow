@@ -116,11 +116,17 @@
     desk.touch(id)
   }
 
+  /** La page a le clavier sans que rien n'y ait le focus (un clic à côté d'une commande) : Échap ferme quand même. */
+  function keydown(e: KeyboardEvent) {
+    if (e.target === document.body && !e.defaultPrevented) deck.key(e)
+    if (!e.defaultPrevented) void desk.key(e)
+  }
+
   let wasOpen = false
   function changed(s: { full: boolean; parts: DOMRect[] }) {
     const open = deck.isOpen()
     // Refermée : le clavier revient à la session sans attendre la fin du geste.
-    if (wasOpen && !open && !desk.card) void invoke('bar_closed', { id: desk.id })
+    if (wasOpen && !open && !desk.card) void invoke('bar_closed', { id: desk.id, focus: document.hasFocus() })
     wasOpen = open
     shape(s)
   }
@@ -134,6 +140,7 @@
       current: () => deck.current(),
       notify: (n, after) => deck.notify(n, after),
       endNotice: () => deck.endNotice(),
+      pad: (k) => deck.pad(k),
     }
     const stop = desk.start()
     const close = listen<string>('bar-close', (id) => id === desk.id && deck.closeBar())
@@ -151,7 +158,7 @@
   })
 </script>
 
-<svelte:window onkeydown={desk.key} />
+<svelte:window onkeydown={keydown} />
 <svelte:document onmouseenter={enter} onmouseleave={leave} onmousemove={enter} />
 
 <SessionDeck

@@ -416,7 +416,8 @@ pub fn delete_all_passwords() -> usize {
     use windows::Win32::Security::Credentials::{CRED_ENUMERATE_FLAGS, CredEnumerateW};
     let mut count = 0u32;
     let mut list: *mut *mut CREDENTIALW = std::ptr::null_mut();
-    let filter: Vec<u16> = "KyberNow:*".encode_utf16().chain(Some(0)).collect();
+    // Ceux de cette app seulement : une version d'essai ne touche pas à ceux de l'app installée.
+    let filter = wide(&format!("{}:*", crate::space::PREFIX));
     unsafe {
         if CredEnumerateW(PCWSTR(filter.as_ptr()), Some(CRED_ENUMERATE_FLAGS(0)), &mut count, &mut list).is_err() {
             return 0;

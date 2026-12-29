@@ -42,6 +42,8 @@
   let opening = $state(false)
   /** La connexion a échoué avant la première image : la raison. */
   let error = $state<string | null>(null)
+  /** Ce que l'app sait nommer ; sinon la raison se lit sous un titre neutre. */
+  let title = $state<string | null>(null)
 
   /** Connectée mais sans image encore : le passage attend la première (comme l'accueil). */
   const step = (p: Phase['phase']) => (p === 'streaming' && !opening ? 'first_images' : p)
@@ -68,7 +70,11 @@
         phase = 'preparing'
       }),
       listen<{ id: string; summary: Summary }>('session-ended', ({ id: ended, summary }) => {
-        if (ended === id && !opening && summary.error) error = summary.error
+        if (ended !== id || opening || !summary.error) return
+        const e = (k: string) => tx('link', `errors.${k}`)
+        const why = summary.cause === 'remote_off' ? 'remoteOff' : navigator.onLine ? null : 'network'
+        title = why ? e(`${why}.title`) : null
+        error = why ? e(`${why}.text`) : summary.error
       }),
       listen<string>('lang', (l) => applyLang(l)),
     ]
@@ -137,7 +143,7 @@
     <div class="ui" style:zoom={layout.unit} style:--left={layout.left} style:--top={layout.top}>
       {#if !ps}<span class="block"><BlockThumb tint={tintOf(id)} off={error !== null} /></span>{/if}
       {#if error}
-        <Journey page={{ name: computer.name, dot: 'alert', title: tx('link', 'errors.silent.title'), lead: error, actions: [{ label: tx('link', 'start.common.close'), main: true, disabled: leaving, run: close }] }} />
+        <Journey page={{ name: computer.name, dot: 'alert', title: title ?? t('app.connection_failed'), lead: error, actions: [{ label: tx('link', 'start.common.close'), main: true, disabled: leaving, run: close }] }} />
       {:else if steps && !opening}
         <Connecting name={computer.name} journey {steps} first={borrow ? t('lend.preparing') : undefined} oncancel={close} onwake={(f) => (awake = f)} />
       {/if}
