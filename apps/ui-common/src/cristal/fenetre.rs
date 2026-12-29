@@ -58,6 +58,8 @@ pub struct Window {
     /// Images d'un mouvement trop longues à dessiner, de suite ; au bout de quelques-unes, les gestes se passent de
     /// mouvement (Raspberry Pi 3) : l'écran d'arrivée vient tout de suite.
     slow: u32,
+    /// Pose la classe `vu` sur l'élément qui a le foyer.
+    pub mark_focus: bool,
 }
 
 /// Quand un écran se dessine à la lettre : une fois arrêté (l'app), ou à chaque image (le banc).
@@ -94,6 +96,7 @@ impl Window {
             rough: Vec::new(),
             exact: Exact::Settled,
             slow: 0,
+            mark_focus: false,
         }
     }
 
@@ -119,7 +122,7 @@ impl Window {
     /// Un écran neuf : ni foyer, ni défilement, ni mouvement en cours. Les styles déjà calculés restent.
     pub fn reset(&mut self) {
         let old = std::mem::replace(self, Window::new("", self.screen));
-        (self.styler, self.exact, self.slow) = (old.styler, old.exact, old.slow);
+        (self.styler, self.exact, self.slow, self.mark_focus) = (old.styler, old.exact, old.slow, old.mark_focus);
     }
 
     /// Une autre image est attendue, sans qu'il se passe rien.
@@ -144,6 +147,7 @@ impl Window {
 
     /// Met l'écran en page. Rien n'est refait si rien n'a changé.
     pub fn lay(&mut self, html: &Html, now: f64) {
+        super::lettres::set_scale(self.screen.k);
         if self.html != html.0 {
             self.html.clone_from(&html.0);
             self.dom = Dom::parse(&html.0);
@@ -153,6 +157,14 @@ impl Window {
         let live = Live { hover: self.id_of(self.hover), active: self.id_of(self.press), focus: self.id_of(self.focus), ring: self.ring };
         self.fresh |= live.hover != self.live.hover || live.active != self.live.active || live.focus != self.live.focus || live.ring != self.live.ring;
         self.live = live;
+        if self.mark_focus {
+            // Une télécommande ne survole rien : l'élément choisi porte la classe des maquettes.
+            let vu = super::dom::name("vu");
+            for (i, n) in self.dom.nodes.iter_mut().enumerate().filter(|(_, n)| n.attr("data-tenu").is_none()) {
+                n.classes.retain(|c| *c != vu);
+                if i == live.focus && n.attr("disabled").is_none() { n.classes.push(vu) }
+            }
+        }
         self.roll(now);
         if self.fresh || self.page.is_none() || !self.drawn || self.sliding {
             for _ in 0..2 {
@@ -203,6 +215,8 @@ impl Window {
     pub fn paint(&mut self, now: f64) -> Vec<Frame> {
         let begun = std::time::Instant::now();
         let rolling = self.scrolls.values().any(|s| now - s.start < SCROLL_MS && s.from != s.to);
+        let (dom, k) = (&self.dom, self.screen.k);
+        self.page.as_mut().expect("rien à dessiner").tree.stick(|b| dom.nodes.get(b.node).and_then(|n| n.attr("data-haut")).and_then(|v| v.parse::<f32>().ok()).map_or(0.0, |v| (v * k).clamp(0.0, b.overflow().1.max(0.0).round()).round()));
         let page = self.page.as_ref().expect("rien à dessiner");
         let screen = Screen { reduced: self.screen.reduced || self.calm(), ..self.screen };
         self.anim.prepare(&self.dom, page, &self.styler.sheet, &self.keys, screen, now, std::mem::take(&mut self.fresh));
@@ -250,10 +264,14 @@ impl Window {
 
     // MARK: Pointeur
 
+    pub fn pointer(&self) -> Option<(f32, f32)> {
+        self.pointer
+    }
+
     /// L'élément qui répond sous ce point, en pixels réels.
     pub fn under(&self, x: f32, y: f32) -> Id {
         let within = |r: &[f32; 4]| x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3];
-        self.scene.spots.iter().rev().find(|s| within(&s.seen) && within(&s.rect) && s.seen[2] > 0.0).map_or(NONE, |s| s.node)
+        self.scene.spots.iter().rev().find(|s| within(&s.seen) && within(&s.rect) && s.seen[2] > 0.0 && !self.inert(s.node)).map_or(NONE, |s| s.node)
     }
 
     /// Le pointeur bouge ; vrai si l'écran change.
@@ -277,7 +295,7 @@ impl Window {
         let k = self.screen.k;
         let Some((n, _, over)) = self.scene.scrolls.iter().rev().find(|(_, r, o)| x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3] && (o.0 > 0.0 && by.0 != 0.0 || o.1 > 0.0 && by.1 != 0.0)).cloned() else { return false };
         let to = self.scrolls.get(&self.keys[n]).map_or((0.0, 0.0), |s| s.to);
-        self.scroll_to(n, ((to.0 + by.0).clamp(0.0, (over.0 / k).ceil()), (to.1 + by.1).clamp(0.0, (over.1 / k).ceil())), Some(now))
+        self.scroll_to(n, ((to.0 + by.0).clamp(0.0, over.0 / k), (to.1 + by.1).clamp(0.0, over.1 / k)), Some(now))
     }
 
     /// Place le défilement d'une zone, en points ; `now` : en douceur.
@@ -291,6 +309,35 @@ impl Window {
         true
     }
 
+    /// Où en est le défilement d'une zone, en points.
+    pub fn scrolled(&self, n: Id) -> (f32, f32) {
+        let (mx, my) = self.page.as_ref().and_then(|p| p.tree.boxes.iter().find(|b| b.node == n && b.pseudo == Pseudo::None)).map_or((0.0, 0.0), |b| b.overflow());
+        let k = self.screen.k;
+        self.scrolls.get(&self.keys[n]).map_or((0.0, 0.0), |s| (s.to.0.clamp(0.0, mx.max(0.0).round() / k), s.to.1.clamp(0.0, my.max(0.0).round() / k)))
+    }
+
+    /// À quelle hauteur est un élément dans ce qui défile, en points, où que l'on en soit.
+    pub fn depth(&self, n: Id, zone: Id) -> Option<f32> {
+        let page = self.page.as_ref()?;
+        let at = |n: Id| page.tree.boxes.iter().find(|b| b.node == n && b.pseudo == Pseudo::None);
+        Some((at(n)?.y - at(zone)?.y) / self.screen.k)
+    }
+
+    /// La taille d'un élément, en points.
+    pub fn size(&self, n: Id) -> Option<(f32, f32)> {
+        let k = self.screen.k;
+        self.page.as_ref()?.tree.boxes.iter().find(|b| b.node == n && b.pseudo == Pseudo::None).map(|b| (b.w() / k, b.h() / k))
+    }
+
+    /// Dans une partie sans effet (`inert`) : ni pointeur, ni clavier.
+    pub fn inert(&self, mut n: Id) -> bool {
+        while n != NONE {
+            if self.dom.nodes[n].attr("inert").is_some() { return true }
+            n = self.dom.nodes[n].parent;
+        }
+        false
+    }
+
     // MARK: Foyer
 
     pub fn focused(&self) -> Id {
@@ -302,6 +349,11 @@ impl Window {
     pub fn set_focus(&mut self, n: Id, ring: bool) {
         self.focus = if n == NONE { 0 } else { self.keys[n] };
         self.ring = ring;
+    }
+
+    /// Tout le texte de l'écran, une espace entre deux morceaux : pour les essais.
+    pub fn text(&self) -> String {
+        self.dom.nodes.iter().filter(|n| n.is_text()).map(|n| n.text.trim()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ")
     }
 
     /// Le premier élément qui répond à ce sélecteur.
@@ -334,7 +386,7 @@ impl Window {
                 let on = matches!(n.tag.as_str(), "button" | "input" | "a" | "textarea") && n.attr("disabled").is_none() && n.attr("tabindex") != Some("-1")
                     // Un seul arrêt par groupe de choix : les flèches vont de l'un à l'autre.
                     && !(n.attr("role") == Some("radio") && n.attr("aria-checked") == Some("false"));
-                on && self.within(*i, root) && page.is_some_and(|p| p.tree.boxes.iter().any(|b| b.node == *i))
+                on && self.within(*i, root) && !self.inert(*i) && page.is_some_and(|p| p.tree.boxes.iter().any(|b| b.node == *i))
             })
             .collect()
     }
@@ -343,6 +395,32 @@ impl Window {
     pub fn rect(&self, n: Id) -> Option<[f32; 4]> {
         let k = self.screen.k;
         self.scene.spots.iter().rev().find(|s| s.node == n).map(|s| s.rect).or_else(|| self.page.as_ref()?.tree.boxes.iter().find(|b| b.node == n && b.pseudo == Pseudo::None).map(|b| [b.x, b.y, b.w(), b.h()])).map(|r| r.map(|v| v / k))
+    }
+
+    /// La place d'un élément dans la mise en page du moment, en points, sans ses transformations ni aucun défilement :
+    /// connue avant d'être dessinée.
+    pub fn laid(&self, n: Id) -> Option<[f32; 4]> {
+        let k = self.screen.k;
+        self.page.as_ref()?.tree.boxes.iter().find(|b| b.node == n && b.pseudo == Pseudo::None).map(|b| [b.x, b.y, b.w(), b.h()].map(|v| v / k))
+    }
+
+    /// Le texte d'un élément est-il coupé ? À un point près, comme le mesurent les maquettes.
+    pub fn overflows(&self, n: Id) -> bool {
+        let Some(page) = &self.page else { return false };
+        let l = &page.tree.boxes;
+        let Some(b) = l.iter().find(|b| b.node == n && b.pseudo == Pseudo::None) else { return false };
+        let need = std::iter::once(b).chain(b.kids.iter().map(|k| &l[*k])).filter_map(|b| if let mise::Kind::Flow(f) = &b.kind { Some(f.widths().0) } else { None }).fold(0.0, f32::max);
+        (need / self.screen.k).round() > (b.content().0 / self.screen.k).round() + 1.0
+    }
+
+    /// De combien une zone peut descendre, en points.
+    pub fn room(&self, n: Id) -> f32 {
+        self.page.as_ref().and_then(|p| p.tree.boxes.iter().find(|b| b.node == n && b.pseudo == Pseudo::None)).map_or(0.0, |b| b.reach().1 / self.screen.k)
+    }
+
+    /// De combien une zone est descendue, en points.
+    pub fn scrolled_down(&self, n: Id) -> f32 {
+        self.keys.get(n).and_then(|k| self.scrolls.get(k)).map_or(0.0, |s| s.to.1)
     }
 
     /// Le voisin d'un élément dans une direction : le plus proche, en restant dans la rangée si elle continue.
@@ -394,11 +472,12 @@ impl Window {
         let (top, h, hold) = (((b.y - o.y) / k).round(), (b.h() / k).round(), (o.h() / k).round());
         let cur = self.scrolls.get(&self.keys[z]).map_or(0.0, |s| s.to.1);
         let to = if top - above < cur { top - above } else if top + h + below > cur + hold { top + h + below - hold } else { return false };
-        self.scroll_to(z, (0.0, to.clamp(0.0, (over.1 / k).ceil())), now)
+        self.scroll_to(z, (0.0, to.clamp(0.0, over.1 / k)), now)
     }
 
     /// Ce qu'un élément demande : le sien, ou celui du parent qui le porte.
     pub fn act(&self, mut n: Id) -> Option<(String, String)> {
+        if self.inert(n) { return None }
         while n != NONE {
             let x = &self.dom.nodes[n];
             if x.attr("disabled").is_some() {
@@ -422,4 +501,65 @@ fn slide(m: ([f32; 4], [f32; 4], f64), now: f64) -> [f32; 4] {
 
 fn blank(s: Screen) -> Surface {
     Surface::new(Frame { x0: 0, y0: 0, x1: s.w.max(1.0) as i32, y1: s.h.max(1.0) as i32 }).expect("écran vide")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Une page de 200 × 200, sans marge.
+    fn page(css: &str, body: &str) -> Window {
+        let mut w = Window::new(&format!("html,body{{margin:0;padding:0;display:block}}{css}"), Screen { w: 200.0, h: 200.0, k: 1.0, reduced: true });
+        w.exact = Exact::Always;
+        w.draw(&Html(format!("<html><body>{body}</body></html>")), 0.0);
+        w
+    }
+    fn dot(w: &Window, x: usize, y: usize) -> [u8; 4] {
+        let i = (y * 200 + x) * 4;
+        w.surface.pix.data()[i..i + 4].try_into().unwrap()
+    }
+
+    #[test]
+    fn une_partie_inerte_ne_repond_pas() {
+        let w = page("", "<div inert=\"\"><button data-a=\"un\">Un</button></div><button data-a=\"deux\">Deux</button>");
+        let (a, b) = (w.find("[data-a=un]"), w.find("[data-a=deux]"));
+        assert!(w.inert(a) && !w.inert(b));
+        assert_eq!((w.act(a), w.act(b).map(|a| a.0)), (None, Some("deux".to_string())));
+    }
+
+    #[test]
+    fn un_titre_colle_en_haut_de_sa_page() {
+        let html = "<div class=\"p\"><div class=\"t\"></div><div class=\"c\"></div></div>";
+        let mut w = page(".p{height:100px;overflow-y:auto;display:block}.t{position:sticky;top:0;height:20px;background:#f00;display:block}.c{height:300.4px;display:block}", html);
+        let p = w.find(".p");
+        w.scroll_to(p, (0.0, 150.0), None);
+        w.draw(&Html(format!("<html><body>{html}</body></html>")), 1.0);
+        assert_eq!(w.scrolled(p).1, 150.0);
+        assert_eq!((dot(&w, 5, 0), dot(&w, 5, 19), dot(&w, 5, 21)[0]), ([255, 0, 0, 255], [255, 0, 0, 255], 0));
+        // Le bout de la page tombe sur un pixel : 320,4 points, moins les 100 de la fenêtre.
+        w.scroll_to(p, (0.0, 9999.0), None);
+        w.draw(&Html(format!("<html><body>{html}</body></html>")), 2.0);
+        assert_eq!(w.scrolled(p).1, 220.0);
+    }
+
+    #[test]
+    fn un_trou_laisse_voir_dessous() {
+        let w = page(".f{position:absolute;inset:0;background:#123456}.t{position:absolute;left:50px;top:50px;width:40px;height:40px}", "<div class=\"f\"></div><div class=\"t\" data-trou=\"\"></div>");
+        assert_eq!((dot(&w, 10, 10)[3], dot(&w, 70, 70)[3], dot(&w, 95, 70)[3]), (255, 0, 255));
+    }
+
+    #[test]
+    fn un_fond_deplace_s_arrete_au_bord_de_sa_boite() {
+        let w = page(".b{position:absolute;left:50px;top:50px;width:40px;height:40px;background:linear-gradient(#0f0,#0f0) 20px 0/40px 40px no-repeat}", "<div class=\"b\"></div>");
+        assert_eq!((dot(&w, 60, 60)[3], dot(&w, 80, 60)[3], dot(&w, 100, 60)[3]), (0, 255, 0));
+    }
+
+    #[test]
+    fn un_bouton_vise_se_marque() {
+        let mut w = page(".t-it{width:10px;height:10px}", "<button class=\"t-it\"></button>");
+        w.mark_focus = true;
+        w.set_focus(w.find(".t-it"), true);
+        w.draw(&Html("<html><body><button class=\"t-it\"></button></body></html>".into()), 1.0);
+        assert_ne!(w.find(".t-it.vu"), NONE);
+    }
 }

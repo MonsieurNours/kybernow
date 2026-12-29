@@ -7,7 +7,7 @@ use super::dom::{Dom, Id, NONE};
 use super::lettres;
 use super::lignes::Item;
 use super::mise::{Kind, Page, Screen};
-use super::style::{BgSize, Blend, Clip, Computed, Filter, Fit, FontSpec, Image, Ink, Layer, Line, RadialSize, Rgba, Shadow, Stop, TextAlign, Transform as Move};
+use super::style::{BgSize, Blend, Clip, Computed, Filter, Fit, FontSpec, Image, Ink, Layer, Len, Line, RadialSize, Rgba, Shadow, Stop, TextAlign, Transform as Move};
 use super::trait_svg;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -108,11 +108,13 @@ pub enum What {
     /// Une forme pleine : couleur ou dégradé.
     Fill { path: Rc<Path>, ink: Fill, even_odd: bool, sharp: bool },
     Stroke { path: Rc<Path>, color: Rgba, stroke: Stroke },
+    /// Un trou dans l'interface (`data-trou`) : ce qui est dessous, le bloc de la carte graphique, se voit là.
+    Hole { shape: Rc<Path>, clip: Option<Rc<Path>>, opacity: f32 },
     /// Une image déjà à sa taille, dans une forme.
     Picture { name: Rc<str>, dst: [f32; 4], shape: Rc<Path> },
-    Text { font: FontSpec, glyphs: Rc<[(u16, f32, f32)]>, color: Rgba },
+    Text { font: FontSpec, glyphs: Rc<[(u32, f32, f32)]>, color: Rgba },
     /// L'ombre d'un texte.
-    Haze { font: FontSpec, glyphs: Rc<[(u16, f32, f32)]>, color: Rgba, blur: f32 },
+    Haze { font: FontSpec, glyphs: Rc<[(u32, f32, f32)]>, color: Rgba, blur: f32 },
     /// L'ombre d'une boîte ; `hole` : ce qu'elle ne recouvre pas.
     Shadow { shape: Round, blur: f32, color: Rgba, hole: Option<Round>, inset: Option<Round> },
     /// Un verre : ce qui est déjà peint dessous, filtré. Sans fond sous l'interface (une session, le bloc), c'est la carte
@@ -196,14 +198,21 @@ struct Walk<'a> {
     clip: [f32; 4],
     /// La zone qui défile : son bord haut, son défilement.
     scroller: (f32, f32),
+    /// Les trous de l'écran : percés en dernier, à travers tout.
+    holes: Vec<(Rc<Path>, Option<Rc<Path>>, f32)>,
     clipping: bool,
 }
 
 /// L'écran entier en gestes.
 pub fn scene(d: &Dom, p: &Page, screen: Screen, tweak: &dyn Tweak) -> Scene {
-    let mut w = Walk { d, p, screen, tweak, scene: Scene::default(), clip: [0.0, 0.0, screen.w, screen.h], scroller: (0.0, 0.0), clipping: false };
+    let mut w = Walk { d, p, screen, tweak, scene: Scene::default(), clip: [0.0, 0.0, screen.w, screen.h], scroller: (0.0, 0.0), clipping: false, holes: Vec::new() };
     let mut ops = Vec::new();
     w.boxed(0, Transform::identity(), &mut ops);
+    for (shape, clip, opacity) in std::mem::take(&mut w.holes) {
+        let frame = frame_of(&shape, Transform::identity(), 0.0);
+        let sig = clip.iter().fold(Sig::new(11).path(&shape).f(&[opacity]), |s, c| s.path(c));
+        ops.push(Op { frame, sig: sig.0, t: Transform::identity(), what: What::Hole { shape, clip, opacity } });
+    }
     w.scene.ops = ops;
     w.scene
 }
@@ -426,14 +435,20 @@ impl Walk<'_> {
         if s.sticky && self.scroller.1 > 0.0 {
             // Collé au haut de la zone tant que son parent est là.
             let p = &self.p.tree.boxes[b.holder];
-            let room = (p.y + p.h() - p.layout.padding.bottom - y - h).max(0.0);
-            t = t.pre_translate(0.0, (self.scroller.0 + self.scroller.1 + s.stick_top - y).clamp(0.0, room));
+            let room = (p.floor() - y - h).max(0.0);
+            t = t.pre_translate(0.0, (self.scroller.0 + self.scroller.1 + s.stick_top - y).clamp(0.0, room).round());
         }
         let t = self.matrix(&s, x, y, w, h, t);
         let clips = s.lay.overflow.x != Overflow::Visible || s.lay.overflow.y != Overflow::Visible;
-        let grouped = s.opacity < 1.0 || !s.filter.is_empty() || s.clip.is_some() || s.mask.is_some() || s.blend != Blend::Normal || s.isolate && self.blends(i);
+        let grouped = s.opacity < 1.0 || !s.filter.is_empty() || s.clip.is_some() || s.mask.is_some() || self.fading(i, &s) > 0.0 || s.blend != Blend::Normal || s.isolate && self.blends(i);
         if s.visible && s.opacity > 0.0 {
             self.pane(i, &s, t, out);
+        }
+        let before = self.holes.len();
+        if s.visible && b.node != NONE && b.pseudo == Pseudo::None && self.d.nodes[b.node].attr("data-trou").is_some() {
+            let (x, y, w, h) = snap(x, y, w, h);
+            let r = Round { x, y, w, h, r: self.radii(&s, w, h) };
+            if let Some(p) = opt(r.path().and_then(|p| p.transform(t))) { self.holes.push((p, None, 1.0)) }
         }
         let mut inner = Vec::new();
         let into: &mut Vec<Op> = if grouped { &mut inner } else { out };
@@ -453,9 +468,9 @@ impl Walk<'_> {
             let seen = mapped(t, [cx, cy, cw, ch]);
             self.clip = meet(self.clip, seen);
             if b.node != NONE && (s.lay.overflow.x == Overflow::Scroll || s.lay.overflow.y == Overflow::Scroll) {
-                self.scene.scrolls.push((b.node, seen, b.overflow()));
+                self.scene.scrolls.push((b.node, seen, b.reach()));
             }
-            let outer = std::mem::replace(&mut self.scroller, (cy, sy));
+            let outer = std::mem::replace(&mut self.scroller, (cy + b.layout.padding.top, sy));
             self.content(i, &s, t.pre_translate(-sx, -sy), &mut held);
             self.scroller = outer;
             // Rien ne dépasse des coins : le découpage ne servirait à rien.
@@ -488,7 +503,12 @@ impl Walk<'_> {
         if matches!(s.clip.as_deref(), Some(Clip::Inset(..))) && clip.is_none() {
             return;
         }
-        let mask = s.mask.as_deref().and_then(|l| Some((gradient(&l.image, x, y, w, h)?, path(Round { x, y, w, h, r: [(0.0, 0.0); 4] })?)));
+        for h in &mut self.holes[before..] {
+            (h.1, h.2) = (h.1.take().or_else(|| clip.clone()), h.2 * s.opacity);
+        }
+        let fade = self.fading(i, &s);
+        let faded = (fade > 0.0).then(|| Image::Linear { angle: 180.0, corner: None, repeat: false, stops: vec![Stop { color: Rgba::hex(0), at: Some(Len::Px(h - fade)) }, Stop { color: Rgba::CLEAR, at: Some(Len::Px(h)) }] });
+        let mask = s.mask.as_deref().map(|l| &l.image).or(faded.as_ref()).and_then(|l| Some((gradient(l, x, y, w, h)?, path(Round { x, y, w, h, r: [(0.0, 0.0); 4] })?)));
         group_op(out, Group { ops: inner, opacity: s.opacity, clip, square: false, filters: s.filter.clone(), blend: s.blend != Blend::Normal, multiply: s.blend == Blend::Multiply, mask, isolated: true }, t);
     }
 
@@ -501,7 +521,7 @@ impl Walk<'_> {
         if !s.backdrop.is_empty() {
             let blur = s.backdrop.iter().map(|f| if let Filter::Blur(b) = f { *b } else { 0.0 }).fold(0.0, f32::max);
             // Le découpage de l'élément vaut aussi pour son verre.
-            let cut = s.clip.as_deref().and_then(|c| self.clipped(c, fx, fy, fw, fh, t)).or_else(|| opt(shape.path().and_then(|p| p.transform(t))));
+            let cut = s.clip.as_deref().and_then(|c| if let (Clip::Polygon(q), false) = (c, shape.plain()) { opt(rounded_cut(&shape, &q.iter().map(|(a, b)| (fx + a.get(fw), fy + b.get(fh))).collect::<Vec<_>>()).and_then(|p| p.transform(t))) } else { self.clipped(c, fx, fy, fw, fh, t) }).or_else(|| opt(shape.path().and_then(|p| p.transform(t))));
             self.scene.glass.push(Glass { node: b.node, rect: mapped(t, [x, y, w, h]), blur, path: cut.clone() });
             if let Some(p) = cut {
                 let frame = frame_of(&p, Transform::identity(), 0.0);
@@ -537,8 +557,16 @@ impl Walk<'_> {
             return (0.0, 0.0);
         }
         let g = |a: &str| self.d.nodes[b.node].attr(a).and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0) * self.screen.k;
-        let (mx, my) = b.overflow();
-        (g("data-gauche").clamp(0.0, mx.max(0.0).ceil()).round(), g("data-haut").clamp(0.0, my.max(0.0).ceil()).round())
+        let (mx, my) = b.reach();
+        (g("data-gauche").clamp(0.0, mx.max(0.0)).round(), g("data-haut").clamp(0.0, my.max(0.0)).round())
+    }
+
+    /// La hauteur estompée en bas d'une zone : entière jusqu'à 85 % du chemin, puis nulle à la fin. Rien à lire : rien.
+    fn fading(&self, i: usize, s: &Computed) -> f32 {
+        if s.fade <= 0.0 { return 0.0 }
+        let over = self.p.tree.boxes[i].reach().1;
+        if over < 1.0 { return 0.0 }
+        s.fade * ((1.0 - self.scroll(i).1 / over) / 0.15).clamp(0.0, 1.0)
     }
 
     fn radii(&self, s: &Computed, w: f32, h: f32) -> [(f32, f32); 4] {
@@ -664,6 +692,25 @@ impl Walk<'_> {
             return;
         }
         let (x, y, w, h) = (o.x, o.y, o.w, o.h);
+        // Des bords épais et de couleurs différentes se rejoignent en biais : sans rien dedans, ce sont des triangles.
+        if o.plain() && bw.iter().all(|b| *b > 1.0) && s.border.iter().all(|b| b.0 == Line::Solid) {
+            let (a, b) = ([(x, y), (x + w, y), (x + w, y + h), (x, y + h)], [(x + bw[3], y + bw[0]), (x + w - bw[1], y + bw[0]), (x + w - bw[1], y + h - bw[2]), (x + bw[3], y + h - bw[2])]);
+            let mut done = [false; 4];
+            for i in 0..4 {
+                if done[i] { continue }
+                let mut pb = PathBuilder::new();
+                // Deux côtés de même couleur se dessinent ensemble : pas de couture entre eux.
+                for j in (i..4).filter(|j| s.border[*j].1 == s.border[i].1) {
+                    done[j] = true;
+                    let n = (j + 1) % 4;
+                    pb.move_to(a[j].0, a[j].1);
+                    for p in [a[n], b[n], b[j]] { pb.line_to(p.0, p.1) }
+                    pb.close();
+                }
+                fill_op(out, opt(pb.finish()), Fill::Color(s.border[i].1), t, false, false);
+            }
+            return;
+        }
         for (i, r) in [[x, y, w, bw[0]], [x + w - bw[1], y, bw[1], h], [x, y + h - bw[2], w, bw[2]], [x, y, bw[3], h]].into_iter().enumerate() {
             let (line, c) = s.border[i];
             if line == Line::None || r[2] <= 0.0 || r[3] <= 0.0 {
@@ -674,11 +721,19 @@ impl Walk<'_> {
                 let mut pb = PathBuilder::new();
                 if across { pb.move_to(r[0], r[1] + r[3] / 2.0); pb.line_to(r[0] + r[2], r[1] + r[3] / 2.0) } else { pb.move_to(r[0] + r[2] / 2.0, r[1]); pb.line_to(r[0] + r[2] / 2.0, r[1] + r[3]) }
                 if let Some(p) = opt(pb.finish()) {
+                    // Le vide s'ajuste pour que le trait commence et finisse par un tiret, comme dans un navigateur.
                     let b = bw[i];
-                    stroke_op(out, p, c, Stroke { width: b, dash: StrokeDash::new(vec![b * 3.0, b * 2.0], 0.0), ..Stroke::default() }, t);
+                    let (on, gap) = if b >= 3.0 { (b * 2.0, b) } else { (b * 3.0, b * 2.0) };
+                    let l = if across { r[2] } else { r[3] };
+                    let n = ((l + gap) / (on + gap)).floor();
+                    let (few, many) = ((l - n * on) / (n - 1.0), (l - (n + 1.0) * on) / n);
+                    let gap = if n < 2.0 { gap } else if many <= 0.0 || (few - gap).abs() < (many - gap).abs() { few } else { many };
+                    stroke_op(out, p, c, Stroke { width: b, dash: StrokeDash::new(vec![on, gap], 0.0), ..Stroke::default() }, t);
                 }
                 continue;
             }
+            // Un trait plus fin qu'un pixel (écran réduit) garde sa légèreté : un pixel, plus clair.
+            let c = if bw[i] <= 1.0 && self.screen.k < 1.0 { Rgba { a: c.a * self.screen.k.sqrt(), ..c } } else { c };
             // Un seul bord, ou des bords droits : un rectangle posé sur les pixels, découpé par les coins ronds.
             let q = opt(tiny_skia::Rect::from_xywh(r[0], r[1], r[2], r[3]).map(PathBuilder::from_rect));
             if o.plain() {
@@ -704,20 +759,31 @@ impl Walk<'_> {
                 }
             }
             (BgSize::Cover, Some((w, h))) => { let k = (o.w / w).max(o.h / h); (w * k, h * k) }
-            (BgSize::Contain, Some((w, h))) => { let k = (o.w / w).min(o.h / h); (w * k, h * k) }
+            (BgSize::Contain, Some((w, h))) => { // Le côté qui ne remplit pas tombe sur un pixel entier.
+                let k = (o.w / w).min(o.h / h); ((w * k).round().max(1.0), (h * k).round().max(1.0)) }
             (_, Some(n)) => n,
             _ => (o.w, o.h),
         };
         let (dx, dy) = (l.pos.0.get(o.w - w), l.pos.1.get(o.h - h));
+        // Plus grande que son cadre et sans répétition, une image se décale au pixel.
+        let set = |d: f32| if d < 0.0 && !l.repeat { d.round() } else { d };
+        let (dx, dy) = if l.size == BgSize::Contain { (dx.round(), dy.round()) } else { (set(dx), set(dy)) };
         let one = |x: f32, y: f32, out: &mut Vec<Op>| {
             if let Image::Url(u) = &l.image {
                 if let Some(p) = path {
                     picture_op(out, u.clone(), [o.x + x, o.y + y, w, h], p.clone(), t);
                 }
             } else if let Some(g) = gradient(&l.image, o.x + x, o.y + y, w, h) {
-                let whole = (w - o.w).abs() < 0.5 && (h - o.h).abs() < 0.5;
-                let p = if whole || path.is_none() { path.clone() } else { opt(Round { x: o.x + x, y: o.y + y, w, h, r: [(0.0, 0.0); 4] }.path()) };
-                fill_op(out, p, g, t, false, o.plain());
+                let whole = (w - o.w).abs() < 0.5 && (h - o.h).abs() < 0.5 && x.abs() < 0.5 && y.abs() < 0.5;
+                let covers = x <= 0.0 && y <= 0.0 && x + w >= o.w && y + h >= o.h;
+                let inside = x >= 0.0 && y >= 0.0 && x + w <= o.w && y + h <= o.h;
+                let tile = || opt(Round { x: o.x + x, y: o.y + y, w, h, r: [(0.0, 0.0); 4] }.path());
+                if whole || covers || path.is_none() { fill_op(out, path.clone(), g, t, false, o.plain()) } else if inside { fill_op(out, tile(), g, t, false, o.plain()) } else {
+                    // Une image qui dépasse sa boîte s'arrête à son bord.
+                    let mut held = Vec::new();
+                    fill_op(&mut held, tile(), g, t, false, false);
+                    group_op(out, Group { ops: held, opacity: 1.0, clip: path.as_ref().and_then(|p| (**p).clone().transform(t)).map(Rc::new), ..Group::default() }, t);
+                }
             }
         };
         if l.repeat && w > 0.5 && h > 0.5 && (w < o.w - 0.5 || h < o.h - 0.5) {
@@ -757,7 +823,13 @@ impl Walk<'_> {
                 // La place de l'image entière tombe elle aussi sur les pixels.
                 let (dx, dy, dw, dh) = snap(x + s.fit_at.0.get(w - dw), y + s.fit_at.1.get(h - dh), dw, dh);
                 let dst = [dx, dy, dw, dh];
-                let shape = Round { x: sx, y: sy, w: sw, h: sh, r: self.radii(s, sw, sh) };
+                let mut shape = Round { x: sx, y: sy, w: sw, h: sh, r: self.radii(s, sw, sh) };
+                if s.fit == Fit::Contain {
+                    // Entière, elle laisse des bandes : rien ne s'y étire.
+                    let (x1, y1) = ((sx + sw).min(dx + dw), (sy + sh).min(dy + dh));
+                    (shape.x, shape.y) = (sx.max(dx), sy.max(dy));
+                    (shape.w, shape.h) = ((x1 - shape.x).max(0.0), (y1 - shape.y).max(0.0));
+                }
                 if let Some(p) = opt(shape.path()) {
                     picture_op(out, src, dst, p, t);
                 }
@@ -768,26 +840,37 @@ impl Walk<'_> {
 
     /// Un dessin SVG.
     #[allow(clippy::too_many_arguments)]
-    fn drawing(&mut self, n: Id, _s: &Rc<Computed>, x: f32, y: f32, w: f32, h: f32, t: Transform, out: &mut Vec<Op>) {
+    fn drawing(&mut self, n: Id, s: &Rc<Computed>, x: f32, y: f32, w: f32, h: f32, t: Transform, out: &mut Vec<Op>) {
         let v: Vec<f32> = self.d.nodes[n].attr("viewBox").map(|v| v.split([' ', ',']).filter_map(|n| n.parse().ok()).collect()).unwrap_or_default();
         // Le coin du dessin se pose sur un pixel, comme dans un navigateur ; sa taille ne change pas.
         if w <= 0.0 || h <= 0.0 {
             return;
         }
-        let (x, y) = (x.round(), y.round());
+        // Au 64e près, comme lui : une poussière de calcul ne change pas de pixel.
+        let on = |v: f32| ((v * 64.0).round() / 64.0 + 0.001).round();
+        let (x, y) = (on(x), on(y));
         let m = if let [vx, vy, vw, vh] = v[..] {
             if self.d.nodes[n].attr("preserveAspectRatio") == Some("none") {
                 Transform::from_row(w / vw, 0.0, 0.0, h / vh, x - vx * w / vw, y - vy * h / vh)
             } else {
-                let k = (w / vw).min(h / vh);
-                Transform::from_row(k, 0.0, 0.0, k, x + (w - vw * k) / 2.0 - vx * k, y + (h - vh * k) / 2.0 - vy * k)
+                // `xMidYMin slice` : le dessin remplit la place, son haut reste en vue.
+                let fit = self.d.nodes[n].attr("preserveAspectRatio").unwrap_or("");
+                let k = if fit.ends_with("slice") { (w / vw).max(h / vh) } else { (w / vw).min(h / vh) };
+                let part = |min: &str, max: &str| if fit.contains(min) { 0.0 } else if fit.contains(max) { 1.0 } else { 0.5 };
+                Transform::from_row(k, 0.0, 0.0, k, x + (w - vw * k) * part("xMin", "xMax") - vx * k, y + (h - vh * k) * part("YMin", "YMax") - vy * k)
             }
         } else {
             Transform::from_row(self.screen.k, 0.0, 0.0, self.screen.k, x, y)
         };
         let kids: Vec<Id> = self.d.elements(n).collect();
+        // Des coins ronds coupent aussi le dessin.
+        let r = self.radii(s, w, h);
+        let mut held = Vec::new();
         for k in kids {
-            self.shape(k, t.pre_concat(m), out);
+            self.shape(k, t.pre_concat(m), &mut held);
+        }
+        if r.iter().all(|r| r.0 <= 0.0) { out.append(&mut held) } else {
+            group_op(out, Group { ops: held, opacity: 1.0, clip: opt(Round { x, y, w, h, r }.path().and_then(|p| p.transform(t))), ..Group::default() }, t);
         }
     }
 
@@ -857,6 +940,9 @@ impl Walk<'_> {
             }
             if let Ink::Color(c) = s.stroke && s.stroke_width > 0.0 {
                 let width = s.stroke_width;
+                // Un cercle au trait fin se trace à sa taille réelle : ses lignes brisées en dépendent.
+                let round = (x.tag == "circle" && t.kx == 0.0 && t.ky == 0.0 && t.sx == t.sy && width * t.sx < 1.0 && s.dashes.is_empty()).then(|| PathBuilder::from_circle(a("cx") * t.sx + t.tx, a("cy") * t.sy + t.ty, a("r") * t.sx)).flatten();
+                let (p, t, width) = match round { Some(q) => (Rc::new(q), Transform::identity(), width * t.sx), None => (p, t, width) };
                 let dash = if s.dashes.is_empty() { None } else { let mut d = s.dashes.to_vec(); if d.len() % 2 == 1 { d.extend_from_within(..) } StrokeDash::new(dashes(d, x, &p), s.dash_offset * path_scale(x, &p)) };
                 let stroke = Stroke { width, line_cap: if s.round_cap { tiny_skia::LineCap::Round } else { tiny_skia::LineCap::Butt }, line_join: if s.round_join { tiny_skia::LineJoin::Round } else { tiny_skia::LineJoin::Miter }, miter_limit: 4.0, dash };
                 let fixed = s.fixed_stroke || x.attr("vector-effect") == Some("non-scaling-stroke");
@@ -875,7 +961,7 @@ impl Walk<'_> {
             let w: f32 = g.iter().map(|g| g.advance * f.size + s.spacing * k).sum();
             let mut pen = a("x") - match s.anchor { TextAlign::Left => 0.0, TextAlign::Center => w / 2.0, TextAlign::Right => w };
             let mut o = Vec::new();
-            for q in g.iter() { o.push((q.id, pen + q.x * f.size, a("y") - q.y * f.size)); pen += q.advance * f.size + s.spacing * k }
+            for q in g.iter() { o.push((q.code(), pen + q.x * f.size, a("y") - q.y * f.size)); pen += q.advance * f.size + s.spacing * k }
             if let Ink::Color(c) = s.fill { text_op(&mut own, f, o.into(), c, t) }
         }
         let kids: Vec<Id> = self.d.elements(n).collect();
@@ -903,6 +989,9 @@ impl Walk<'_> {
                 early.push((z.unwrap(), k));
             } else if c.positioned || c.stacks() || z.is_some() {
                 late.push((z.unwrap_or(0), k));
+            } else if let Some(z) = self.p.tree.boxes[k].kids.iter().filter_map(|n| { let c = self.style(*n); c.z.filter(|z| *z > 0 && c.positioned) }).max() {
+                // Il ne fait que porter un élément qui passe devant : c'est parmi ses voisins que celui-ci se range.
+                late.push((z, k));
             }
         }
         early.sort_by_key(|k| k.0);
@@ -967,17 +1056,17 @@ impl Walk<'_> {
                         let dots;
                         let list: &[lettres::Glyph] = if p.dots { dots = lettres::shape(&style.font, false, "…"); &dots } else { &glyphs[p.glyphs.0 as usize..p.glyphs.1 as usize] };
                         for (j, g) in list.iter().enumerate() {
-                            o.push((g.id, pen + g.x * size, y - g.y * size));
+                            o.push((g.code(), pen + g.x * size, y - g.y * size));
                             pen += g.advance * size + if list.get(j + 1).is_none_or(|n| n.at != g.at) { style.spacing } else { 0.0 };
                         }
-                        let o: Rc<[(u16, f32, f32)]> = o.into();
+                        let o: Rc<[(u32, f32, f32)]> = o.into();
                         for sh in style.text_shadow.iter().rev() {
                             haze_op(out, style.font, &o, sh, t);
                         }
                         text_op(out, style.font, o, style.color, t);
                         let (line, struck) = *under.last().unwrap();
                         // Souligné : 0,22 cadratin sous la ligne ; barré : à mi-hauteur des minuscules.
-                        for (on, dy, w) in [(line, size * 0.22, self.screen.k), (struck, -lettres::x_height(&style.font) * 0.5 - size * 0.05, (size * 0.1).max(self.screen.k))] {
+                        for (on, dy, w) in [(line, size * 0.22, self.screen.k), (struck, -lettres::x_height(&style.font) * 0.5 - size * 0.05, if style.line_width > 0.0 { style.line_width } else { (size * 0.1).max(self.screen.k) })] {
                             if on {
                                 let (ux, uy, uw, _) = snap(x0 + p.x, y + dy, p.w, 1.0);
                                 fill_op(out, opt(tiny_skia::Rect::from_xywh(ux, uy, uw, w.round().max(1.0)).map(PathBuilder::from_rect)), Fill::Color(style.color), t, false, true);
@@ -1097,6 +1186,37 @@ fn ring(a: &Round, b: &Round) -> Option<Rc<Path>> {
     opt(pb.finish())
 }
 
+/// Une boîte aux coins ronds, coupée par un contour sans creux : le verre s'arrête aux deux.
+fn rounded_cut(o: &Round, by: &[(f32, f32)]) -> Option<Path> {
+    let mut l: Vec<(f32, f32)> = Vec::new();
+    let (x1, y1) = (o.x + o.w, o.y + o.h);
+    let corners = [(o.x, o.y, 180.0f32), (x1, o.y, 270.0), (x1, y1, 0.0), (o.x, y1, 90.0)];
+    for ((x, y, from), (rx, ry)) in corners.into_iter().zip(o.r) {
+        let c = (if x == o.x { x + rx } else { x - rx }, if y == o.y { y + ry } else { y - ry });
+        for i in 0..=12 {
+            let a = (from + 7.5 * i as f32).to_radians();
+            l.push((c.0 + rx * a.cos(), c.1 + ry * a.sin()));
+        }
+    }
+    let turn: f32 = (0..by.len()).map(|i| { let (a, b) = (by[i], by[(i + 1) % by.len()]); a.0 * b.1 - b.0 * a.1 }).sum();
+    for i in 0..by.len() {
+        let (a, b) = (by[i], by[(i + 1) % by.len()]);
+        let side = |p: (f32, f32)| ((b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0)) * turn.signum();
+        let mut k = Vec::with_capacity(l.len() + 1);
+        for j in 0..l.len() {
+            let (p, q) = (l[j], l[(j + 1) % l.len()]);
+            let (u, v) = (side(p), side(q));
+            if u >= 0.0 { k.push(p) }
+            if (u < 0.0) != (v < 0.0) { let t = u / (u - v); k.push((p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t)) }
+        }
+        l = k;
+    }
+    let mut pb = PathBuilder::new();
+    for (i, p) in l.iter().enumerate() { if i == 0 { pb.move_to(p.0, p.1) } else { pb.line_to(p.0, p.1) } }
+    pb.close();
+    pb.finish()
+}
+
 fn stroke_op(out: &mut Vec<Op>, path: Rc<Path>, color: Rgba, stroke: Stroke, t: Transform) {
     if color.a <= 0.0 {
         return;
@@ -1115,16 +1235,16 @@ fn picture_op(out: &mut Vec<Op>, name: Rc<str>, dst: [f32; 4], shape: Rc<Path>, 
     out.push(Op { frame, sig, t, what: What::Picture { name, dst, shape } });
 }
 
-fn text_frame(f: &FontSpec, g: &[(u16, f32, f32)], t: Transform, pad: f32) -> Frame {
+fn text_frame(f: &FontSpec, g: &[(u32, f32, f32)], t: Transform, pad: f32) -> Frame {
     let (Some(a), Some(b)) = (g.first(), g.last()) else { return Frame::EMPTY };
     let m = mapped(t, [a.1 - f.size * 0.4, a.2 - f.size * 1.15, b.1 - a.1 + f.size * 2.2, f.size * 1.6]);
     Frame { x0: (m[0] - pad).floor() as i32, y0: (m[1] - pad).floor() as i32, x1: (m[0] + m[2] + pad).ceil() as i32, y1: (m[1] + m[3] + pad).ceil() as i32 }
 }
-fn text_sig(k: u8, f: &FontSpec, g: &[(u16, f32, f32)], c: Rgba) -> Sig {
+fn text_sig(k: u8, f: &FontSpec, g: &[(u32, f32, f32)], c: Rgba) -> Sig {
     g.iter().fold(Sig::new(k).f(&[f.size, f.weight, f.width, f.slant]).n(f.mono as u64).c(c), |s, g| s.n(g.0 as u64).f(&[g.1, g.2]))
 }
 
-fn text_op(out: &mut Vec<Op>, font: FontSpec, glyphs: Rc<[(u16, f32, f32)]>, color: Rgba, t: Transform) {
+fn text_op(out: &mut Vec<Op>, font: FontSpec, glyphs: Rc<[(u32, f32, f32)]>, color: Rgba, t: Transform) {
     if color.a <= 0.0 || glyphs.is_empty() {
         return;
     }
@@ -1132,11 +1252,11 @@ fn text_op(out: &mut Vec<Op>, font: FontSpec, glyphs: Rc<[(u16, f32, f32)]>, col
     out.push(Op { frame, sig, t, what: What::Text { font, glyphs, color } });
 }
 
-fn haze_op(out: &mut Vec<Op>, font: FontSpec, g: &Rc<[(u16, f32, f32)]>, s: &Shadow, t: Transform) {
+fn haze_op(out: &mut Vec<Op>, font: FontSpec, g: &Rc<[(u32, f32, f32)]>, s: &Shadow, t: Transform) {
     if s.color.a <= 0.0 || g.is_empty() {
         return;
     }
-    let glyphs: Rc<[(u16, f32, f32)]> = g.iter().map(|g| (g.0, g.1 + s.x, g.2 + s.y)).collect();
+    let glyphs: Rc<[(u32, f32, f32)]> = g.iter().map(|g| (g.0, g.1 + s.x, g.2 + s.y)).collect();
     let (frame, sig) = (text_frame(&font, &glyphs, t, s.blur * 1.5 + 1.0), text_sig(6, &font, &glyphs, s.color).f(&[s.blur]).t(t));
     out.push(Op { frame, sig, t, what: What::Haze { font, glyphs, color: s.color, blur: s.blur } });
 }
@@ -1165,6 +1285,10 @@ fn shadow(out: &mut Vec<Op>, o: &Round, s: &Shadow, t: Transform, inset: bool) {
         if s.x == 0.0 && s.y == 0.0 && s.spread > 0.0 {
             return fill_op(out, ring(&m, o), Fill::Color(s.color), t, true, false);
         }
+        // Décalée : ce qui dépasse de la boîte.
+        let far = Round { x: o.x - 4000.0, y: o.y - 4000.0, w: o.w + 8000.0, h: o.h + 8000.0, r: [(0.0, 0.0); 4] };
+        fill_op(&mut inner, ring(&far, o), Fill::Color(s.color), t, true, false);
+        return group_op(out, Group { ops: inner, opacity: 1.0, clip: m.path().and_then(|p| p.transform(t)).map(Rc::new), ..Group::default() }, t);
     }
     let pad = s.blur * 1.5 + 2.0;
     let around = if inset { *o } else { m };
@@ -1194,6 +1318,8 @@ struct Pictures {
     layers: Vec<(u64, Frame, Rc<Pixmap>)>,
     shadows: HashMap<[u32; 9], Rc<Mask>>,
     loader: Option<Rc<dyn Fn(&str) -> Option<Pixmap>>>,
+    /// Celles que `loader` a lues, de la plus ancienne à la plus récente : au-delà d'une vingtaine, elles se relisent.
+    read: std::collections::VecDeque<Rc<str>>,
 }
 
 /// D'où viennent les images : un nom, une image prémultipliée.
@@ -1214,14 +1340,29 @@ pub fn set_picture(name: &str, p: Option<Pixmap>) {
     });
 }
 
+/// Une image que l'app dessine elle-même, refaite seulement quand `key` change.
+pub fn set_picture_once(name: &str, key: u32, draw: impl FnOnce() -> Option<Pixmap>) {
+    thread_local!(static KEYS: RefCell<HashMap<String, u32>> = RefCell::default());
+    if KEYS.with_borrow_mut(|k| k.insert(name.into(), key)) != Some(key) { set_picture(name, draw()) }
+}
+
 fn whole(name: &str) -> Option<Rc<Pixmap>> {
     if let Some(p) = PICTURES.with_borrow(|s| s.whole.get(name).cloned()) {
         return Some(p);
     }
     let l = PICTURES.with_borrow(|s| s.loader.clone())?;
     let p = Rc::new(l(name)?);
-    PICTURES.with_borrow_mut(|s| s.whole.insert(name.into(), p.clone()));
+    PICTURES.with_borrow_mut(|s| {
+        s.whole.insert(name.into(), p.clone());
+        s.read.push_back(name.into());
+        if s.read.len() > 24 && let Some(old) = s.read.pop_front() { s.whole.remove(&old); }
+    });
     Some(p)
+}
+
+/// Change chaque fois que l'image de ce nom est remplacée.
+pub fn version_of(name: &str) -> u64 {
+    PICTURES.with_borrow(|s| s.versions.get(name).copied().unwrap_or(0))
 }
 
 /// Une image entière, par son nom.
@@ -1442,12 +1583,37 @@ impl Surface {
             }
             What::Stroke { path, color, stroke } => {
                 // Le trait devient une forme, dans le repère du dessin, assez finement pour l'échelle de l'écran.
-                let k = o.t.sx.hypot(o.t.ky).max(1.0);
+                let at = o.t.sx.hypot(o.t.ky);
+                let k = at.max(1.0);
+                // Plus fin qu'un pixel, un navigateur ne remplit pas une forme : il trace un fil d'un pixel, plus clair.
+                if stroke.width * at <= 1.0 && stroke.width * o.t.sy.hypot(o.t.kx) <= 1.0 {
+                    // Sur sa propre feuille : coupé par le bord d'une zone redessinée, un fil se décalerait.
+                    let Some(mut own) = Surface::new(o.frame) else { return };
+                    let t = own.at(o.t);
+                    own.pix.stroke_path(path, &paint(&Fill::Color(*color), true), stroke, t, None);
+                    let f = o.frame;
+                    let Some(r) = tiny_skia::Rect::from_ltrb(f.x0 as f32, f.y0 as f32, f.x1 as f32, f.y1 as f32) else { return };
+                    self.lay(&own.pix, f, f.cut(&self.frame()), &aire::flatten(&PathBuilder::from_rect(r), Transform::identity()), false);
+                    return;
+                }
                 // Des tirets tous hors du trait : rien à peindre.
                 let p = match &stroke.dash { Some(d) => path.dash(d, k), None => Some((**path).clone()) };
+                // Plus fin qu'un pixel, un navigateur trace une ligne d'un pixel, plus claire d'autant.
+                if stroke.width * (o.t.sx.hypot(o.t.ky) + o.t.sy.hypot(o.t.kx)) / 2.0 < 1.0 {
+                    let thin = Stroke { dash: None, ..stroke.clone() };
+                    if let Some(p) = p { self.pix.stroke_path(&p, &paint(&Fill::Color(*color), true), &thin, o.t.post_translate(-self.ox as f32, -self.oy as f32), None) }
+                    return;
+                }
                 if let Some(s) = p.and_then(|p| p.stroke(stroke, k)) {
                     self.fill(&edges(&s, o.t), false, &Fill::Color(*color), o.t);
                 }
+            }
+            What::Hole { shape, clip, opacity } => {
+                let t = self.at(Transform::identity());
+                let mask = clip.as_ref().and_then(|c| { let mut m = Mask::new(self.pix.width(), self.pix.height())?; m.fill_path(c, FillRule::Winding, true, t); Some(m) });
+                let mut p = paint(&Fill::Color(Rgba { a: *opacity, ..Rgba::hex(0) }), true);
+                p.blend_mode = BlendMode::DestinationOut;
+                self.pix.fill_path(shape, &p, FillRule::Winding, t, mask.as_ref());
             }
             What::Picture { name, dst, shape } => {
                 let straight = o.t.kx == 0.0 && o.t.ky == 0.0 && (o.t.tx.fract() != 0.0 || o.t.ty.fract() != 0.0);
@@ -1640,7 +1806,7 @@ impl Surface {
         }
     }
 
-    fn glyphs(&mut self, font: &FontSpec, glyphs: &[(u16, f32, f32)], color: Rgba, t: Transform) {
+    fn glyphs(&mut self, font: &FontSpec, glyphs: &[(u32, f32, f32)], color: Rgba, t: Transform) {
         if t.kx != 0.0 || t.ky != 0.0 || (t.sx - t.sy).abs() > 1e-4 || t.sx <= 0.0 {
             // Tournées ou étirées : par leur contour.
             let mut pb = PathBuilder::new();
@@ -1762,7 +1928,8 @@ impl Surface {
     }
 
     fn shadow(&mut self, o: &Round, blur: f32, color: Rgba, hole: Option<&Round>, inset: Option<&Round>, t: Transform) {
-        let k = t.sx.hypot(t.ky);
+        // Étirée d'un seul côté, l'ombre garde le flou du plus grand.
+        let k = t.sx.hypot(t.ky).max(t.sy.hypot(t.kx));
         let sigma = blur / 2.0 * k;
         if t.kx != 0.0 || t.ky != 0.0 {
             return self.turned_shadow(o, sigma, color, hole, inset, t);
@@ -1833,16 +2000,95 @@ impl Surface {
 }
 
 /// Les bords d'une forme, comme les pose Skia (donc Chrome) : la hauteur de chaque sommet se cale au quart de pixel, sauf
-/// pour un rectangle droit. Sans cela, les traits des pictogrammes diffèrent d'un seizième de teinte.
+/// pour un rectangle droit ; une courbe se coupe en peu de morceaux, que l'œil ne voit pas, mais qui se retrouvent ici.
 fn edges(p: &Path, t: Transform) -> Vec<[f32; 4]> {
+    use tiny_skia::{PathSegment as S, Point};
     let b = p.bounds();
-    let mut l = aire::flatten(p, t);
     let straight = p.points().len() <= 5 && t.kx == 0.0 && t.ky == 0.0 && p.points().iter().all(|q| (q.x == b.left() || q.x == b.right()) && (q.y == b.top() || q.y == b.bottom()));
-    if !straight {
-        let q = |y: f32| (y * 4.0).round() / 4.0;
-        l.iter_mut().for_each(|l| (l[1], l[3]) = (q(l[1]), q(l[3])));
+    if straight { return aire::flatten(p, t) }
+    let q = |y: f32| (y * 4.0).round() / 4.0;
+    let m = |mut p: Point| { t.map_point(&mut p); (p.x, p.y) };
+    let mut o: Vec<[f32; 4]> = Vec::with_capacity(p.points().len() * 3);
+    let (mut at, mut start) = ((0f32, 0f32), (0f32, 0f32));
+    let line = |o: &mut Vec<[f32; 4]>, a: (f32, f32), b: (f32, f32)| if q(a.1) != q(b.1) { o.push([a.0, q(a.1), b.0, q(b.1)]) };
+    for s in p.segments() {
+        match s {
+            S::MoveTo(p) => { line(&mut o, at, start); at = m(p); start = at }
+            S::LineTo(p) => { let b = m(p); line(&mut o, at, b); at = b }
+            S::QuadTo(b, c) => { let (b, c) = (m(b), m(c)); curve(&mut o, &[at, b, c]); at = c }
+            S::CubicTo(b, c, d) => { let (b, c, d) = (m(b), m(c), m(d)); curve(&mut o, &[at, b, c, d]); at = d }
+            S::Close => { line(&mut o, at, start); at = start }
+        }
     }
-    l
+    line(&mut o, at, start);
+    o
+}
+
+/// Une courbe, coupée là où elle change de sens en hauteur, puis en deux, quatre, huit morceaux selon sa flèche.
+fn curve(o: &mut Vec<[f32; 4]>, p: &[(f32, f32)]) {
+    let y = |i: usize| p[i].1;
+    let mut cuts = vec![0.0f32];
+    if p.len() == 3 {
+        let d = y(0) - 2.0 * y(1) + y(2);
+        if d != 0.0 { cuts.push((y(0) - y(1)) / d) }
+    } else {
+        let (a, b, c) = (y(3) - y(0) + 3.0 * (y(1) - y(2)), 2.0 * (y(0) - 2.0 * y(1) + y(2)), y(1) - y(0));
+        if a.abs() < 1e-6 { if b != 0.0 { cuts.push(-c / b) } } else {
+            let d = b * b - 4.0 * a * c;
+            if d > 0.0 { let r = d.sqrt(); let (u, v) = ((-b - r) / (2.0 * a), (-b + r) / (2.0 * a)); cuts.push(u.min(v)); cuts.push(u.max(v)) }
+        }
+    }
+    cuts.retain(|t| *t >= 0.0 && *t < 1.0);
+    cuts.push(1.0);
+    for w in cuts.windows(2) {
+        if w[1] - w[0] < 1e-5 { continue }
+        let mut c = piece(p, w[0], w[1]);
+        let down = c[0].1 <= c[c.len() - 1].1;
+        if !down { c.reverse() }
+        let k = |v: f32| (v * 256.0) as i64;
+        let bend = |f: &dyn Fn(usize) -> f32| if c.len() == 3 { (2 * k(f(1)) - k(f(0)) - k(f(2))) >> 2 } else {
+            let (a, b, d, e) = (k(f(0)), k(f(1)), k(f(2)), k(f(3)));
+            (((a * 8 - b * 15 + 6 * d + e) * 19) >> 9).abs().max((((a + 6 * b - d * 15 + e * 8) * 19) >> 9).abs())
+        };
+        let (dx, dy) = (bend(&|i| c[i].0).abs(), bend(&|i| c[i].1).abs());
+        let far = ((dx.max(dy) + dx.min(dy) / 2 + 16) >> 5) as u32;
+        let shift = ((32 - far.leading_zeros()) / 2 + (c.len() == 4) as u32).clamp(1, 6);
+        let n = 1u32 << shift;
+        let q = |y: f32| (y * 4.0).round() / 4.0;
+        let end = q(c[c.len() - 1].1);
+        // Le premier sommet se cale, et entraîne les suivants.
+        let shift_y = q(c[0].1) - c[0].1;
+        let (mut from, mut old) = ((c[0].0, q(c[0].1)), c[0]);
+        for i in 1..=n {
+            let new = if i == n { c[c.len() - 1] } else { let p = point(&c, i as f32 / n as f32); (p.0, p.1 + shift_y) };
+            let mut to = (new.0, q(new.1).min(end));
+            // Un long morceau s'arrête sur une ligne entière.
+            if c.len() == 3 && i < n && new.1 - old.1 >= 2.0 {
+                let y = new.1.round().min(end);
+                if new.1 != from.1 { to = (new.0 - (new.0 - from.0) / (new.1 - from.1) * (new.1 - y), y) }
+            }
+            old = new;
+            if to.1 <= from.1 && i < n { continue }
+            if to.1 > from.1 { o.push(if down { [from.0, from.1, to.0, to.1] } else { [to.0, to.1, from.0, from.1] }) }
+            from = to;
+        }
+    }
+}
+fn point(p: &[(f32, f32)], t: f32) -> (f32, f32) {
+    let s = 1.0 - t;
+    let k: &[f32] = &if p.len() == 3 { [s * s, 2.0 * s * t, t * t, 0.0] } else { [s * s * s, 3.0 * s * s * t, 3.0 * s * t * t, t * t * t] };
+    p.iter().zip(k).fold((0.0, 0.0), |a, (p, k)| (a.0 + p.0 * k, a.1 + p.1 * k))
+}
+/// Le morceau d'une courbe entre deux instants.
+fn piece(p: &[(f32, f32)], a: f32, b: f32) -> Vec<(f32, f32)> {
+    if a == 0.0 && b == 1.0 { return p.to_vec() }
+    let mix = |p: (f32, f32), q: (f32, f32), t: f32| (p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t);
+    // Un point de contrôle est la forme polaire de la courbe : `b` pris autant de fois que son rang, `a` le reste.
+    (0..p.len()).map(|i| {
+        let mut l = p.to_vec();
+        for r in 0..p.len() - 1 { let t = if r < i { b } else { a }; l = l.windows(2).map(|w| mix(w[0], w[1], t)).collect() }
+        l[0]
+    }).collect()
 }
 
 /// La couverture d'une forme, pixel par pixel.
@@ -1893,7 +2139,8 @@ fn paint(i: &Fill, aa: bool) -> Paint<'static> {
             tiny_skia::RadialGradient::new(c, c, b, list(stops, 0.0, b), SpreadMode::Pad, Transform::from_row(r.0, 0.0, 0.0, r.1, at.0, at.1))
         }
     };
-    Paint { shader: shader.unwrap_or(Shader::SolidColor(tiny_skia::Color::TRANSPARENT)), anti_alias: aa, ..Paint::default() }
+    // Un dégradé se calcule en nombres à virgule : en entiers, chaque voile superposé éclaircit d'un niveau.
+    Paint { force_hq_pipeline: !matches!(i, Fill::Color(_)), shader: shader.unwrap_or(Shader::SolidColor(tiny_skia::Color::TRANSPARENT)), anti_alias: aa, ..Paint::default() }
 }
 
 fn kernel(sigma: f32) -> Vec<f32> {
