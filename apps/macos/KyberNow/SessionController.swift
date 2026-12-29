@@ -387,7 +387,7 @@ final class SessionController: NSObject, ObservableObject {
     /// synchronisation du son se calent, les premières images irrégulières
     /// restent sous l'écran d'attente.
     private static let revealDelay: TimeInterval = 0.9
-    private var window: NSWindow?
+    var window: NSWindow?
     var engine: SessionEngine?
     var hasEngine: Bool { engine != nil }
     /// La seule session ouverte, dans sa première fenêtre.
