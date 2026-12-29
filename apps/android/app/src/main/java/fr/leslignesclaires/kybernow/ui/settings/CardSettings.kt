@@ -43,7 +43,7 @@ import fr.leslignesclaires.kybernow.ui.cristal.texts
 internal fun cardSection(state: HostSettingsState, actions: HostSettingsActions, rights: ComputerRights?): Section {
     val t = texts()
     val h = state.host
-    val info = state.status.info
+    val info = state.status.known
     val tv = LocalTv.current
     val facts = listOf(
         Triple(t.settings("computerCard.lignes.0"), info?.os?.takeIf { it.isNotBlank() } ?: h.os ?: "—", false),

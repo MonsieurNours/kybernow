@@ -52,6 +52,8 @@ class Section(
     val id: String, val icon: String, val title: String, val help: String, val side: Side, val groups: List<SettingGroup>, val lock: Lock? = null, val lead: (@Composable () -> Unit)? = null,
     /** À la télé, ce que la rubrique montre à droite ; nul : l'aperçu de l'ordinateur et de la télé. */
     val card: (@Composable () -> Unit)? = null,
+    /** Lisible, mais figée (ordinateur prêté) : pourquoi. */
+    val frozen: String = "",
 ) {
     val settings get() = groups.flatMap { it.settings }
 }
@@ -65,7 +67,7 @@ fun find(query: String, sections: List<Section>, t: Texts, most: Int = 9): List<
     return sections.filter { it.lock == null }.flatMap { s ->
         s.settings.mapNotNull { x ->
             val name = plain(x.label)
-            val words = " " + plain((t.maybe("settings", "searchWords.${x.id}") ?: "") + " " + ((x.control as? Control.Choice)?.options?.joinToString(" ") { it.name } ?: ""))
+            val words = " " + plain((t.maybe("settings", "searchWords.${x.id.substringBefore(':')}") ?: "") + " " + ((x.control as? Control.Choice)?.options?.joinToString(" ") { it.name } ?: ""))
             val rank = when { name.startsWith(q) -> 0; q in name -> 1; " " + q.replace('+', ' ') in words -> 2; q in plain(x.help) -> 3; else -> return@mapNotNull null }
             Triple(rank, s, x)
         }

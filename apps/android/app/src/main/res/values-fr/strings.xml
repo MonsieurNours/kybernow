@@ -156,6 +156,7 @@
     <string name="station_up_to_date">À jour</string>
     <string name="station_admin_qr">Scannez ce code avec votre téléphone pour ouvrir Admin.</string>
     <string name="station_via_relay">Hors de chez vous, l\'app ne peut ni redémarrer ni mettre à jour la Station.</string>
+    <string name="station_away_note">Il sera injoignable quelques minutes.</string>
     <string name="station_update">Mettre à jour la Station</string>
     <string name="station_requires_setup" formatted="true">La version %1$s s\'installe sur l\'ordinateur, avec KyberNow-Station-Setup.exe.</string>
     <string name="station_in_session" formatted="true">%1$s est connecté</string>
@@ -579,6 +580,7 @@
     <string name="this_phone">Ce téléphone</string>
     <string name="this_tablet">Cette tablette</string>
     <string name="settings_sharp_by_profile">Vient avec les profils Bureau et Max.</string>
+    <string name="settings_standard_by_profile" formatted="true">Le profil %1$s envoie toujours le texte net.</string>
     <plurals name="share_guests">
         <item quantity="one">%d invité</item>
         <item quantity="many">%d invités</item>

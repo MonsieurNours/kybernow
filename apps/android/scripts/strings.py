@@ -210,6 +210,7 @@ S = [
 ("station_up_to_date", "À jour", "Up to date"),
 ("station_admin_qr", "Scannez ce code avec votre téléphone pour ouvrir Admin.", "Scan this code with your phone to open Admin."),
 ("station_via_relay", "Hors de chez vous, l'app ne peut ni redémarrer ni mettre à jour la Station.", "Away from home, the app can neither restart nor update the Station."),
+("station_away_note", "Il sera injoignable quelques minutes.", "It will be unreachable for a few minutes."),
 ("station_update", "Mettre à jour la Station", "Update the Station"),
 ("station_requires_setup", "La version %1$s s'installe sur l'ordinateur, avec KyberNow-Station-Setup.exe.", "Version %1$s installs on the computer, with KyberNow-Station-Setup.exe."),
 ("station_in_session", "%1$s est connecté", "%1$s is connected"),
@@ -679,6 +680,7 @@ S = [
 ("this_phone", "Ce téléphone", "This phone"),
 ("this_tablet", "Cette tablette", "This tablet"),
 ("settings_sharp_by_profile", "Vient avec les profils Bureau et Max.", "Comes with the Desktop and Max profiles."),
+("settings_standard_by_profile", "Le profil %1$s envoie toujours le texte net.", "The %1$s profile always sends sharp text."),
 ]
 
 # Pluriels : (clé, {quantité: (français, anglais)}). Android choisit la quantité selon la langue :

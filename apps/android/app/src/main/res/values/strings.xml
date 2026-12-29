@@ -156,6 +156,7 @@
     <string name="station_up_to_date">Up to date</string>
     <string name="station_admin_qr">Scan this code with your phone to open Admin.</string>
     <string name="station_via_relay">Away from home, the app can neither restart nor update the Station.</string>
+    <string name="station_away_note">It will be unreachable for a few minutes.</string>
     <string name="station_update">Update the Station</string>
     <string name="station_requires_setup" formatted="true">Version %1$s installs on the computer, with KyberNow-Station-Setup.exe.</string>
     <string name="station_in_session" formatted="true">%1$s is connected</string>
@@ -579,6 +580,7 @@
     <string name="this_phone">This phone</string>
     <string name="this_tablet">This tablet</string>
     <string name="settings_sharp_by_profile">Comes with the Desktop and Max profiles.</string>
+    <string name="settings_standard_by_profile" formatted="true">The %1$s profile always sends sharp text.</string>
     <plurals name="share_guests">
         <item quantity="one">%d guest</item>
         <item quantity="other">%d guests</item>

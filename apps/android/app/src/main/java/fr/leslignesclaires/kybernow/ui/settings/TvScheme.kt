@@ -61,8 +61,10 @@ internal fun TvScheme(room: Section, all: List<Section>, name: String, facts: Sc
     val still = LocalReduced.current || LocalFrozen.current != null
     val run = if (still) null else rememberInfiniteTransition(label = "chemin").animateFloat(20f, 0f, infiniteRepeatable(tween(1400, easing = LinearEasing)), "chemin")
     val upper = remember { Path() }
-    fun setting(id: String) = all.firstNotNullOfOrNull { s -> s.settings.firstOrNull { it.id == id } }
-    fun at(id: String): Int = if (aimed?.id == id && seen >= 0 && aimed.control is Control.Choice) seen else (setting(id)?.control as? Control.Choice)?.at ?: 0
+    // « Applications » a une ligne par appareil (« ouvrir:… ») : celle qu'on vise, sinon la première.
+    fun Setting.of(id: String) = this.id.substringBefore(':') == id
+    fun setting(id: String) = aimed?.takeIf { it.of(id) } ?: all.firstNotNullOfOrNull { s -> s.settings.firstOrNull { it.of(id) } }
+    fun at(id: String): Int = if (aimed?.of(id) == true && seen >= 0 && aimed.control is Control.Choice) seen else (setting(id)?.control as? Control.Choice)?.at ?: 0
     fun word(id: String): String = (setting(id)?.control as? Control.Choice)?.options?.getOrNull(at(id))?.name.orEmpty()
     fun on(id: String) = (setting(id)?.control as? Control.Switch)?.on == true
     val d = scheme(room.id, t, facts, ::at, ::word, ::on, setting("manette") != null, remember { val n = System.currentTimeMillis(); DateUtils.getRelativeTimeSpanString(n, n, DateUtils.DAY_IN_MILLIS).toString() })

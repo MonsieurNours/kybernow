@@ -51,6 +51,7 @@ import fr.leslignesclaires.kybernow.playstation.PsKeys
 import fr.leslignesclaires.kybernow.playstation.PsRemote
 import fr.leslignesclaires.kybernow.ui.KnTheme
 import fr.leslignesclaires.kybernow.ui.playstation.PsHdr
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -126,6 +127,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        KyberNowApp.instance.sessions.update { it + 1 }
         console = intent.getStringExtra(EXTRA_CONSOLE)?.let { app.ps.store.console(it) } ?: run { finish(); return }
         address = intent.getStringExtra(EXTRA_ADDRESS) ?: console.address
         if (intent.getBooleanExtra(EXTRA_REMOTE, false)) remote = app.takeRemote() ?: run { finish(); return }
@@ -395,6 +397,7 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
 
     override fun onDestroy() {
         super.onDestroy()
+        KyberNowApp.instance.sessions.update { it - 1 }
         wifi.release()
         if (!::state.isInitialized) return
         if (::haptics.isInitialized) haptics.stop()
