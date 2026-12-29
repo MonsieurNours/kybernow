@@ -152,6 +152,9 @@ APP="$DERIVED/Build/Products/Release-iphoneos/KyberNow.app"
 [ -d "$APP" ] || { echo "La compilation a échoué (relancez avec Xcode ouvert sur KyberNowIOSSideload.xcodeproj pour voir l'erreur)" >&2; exit 1; }
 
 echo "==> Installation sur l'appareil"
-xcrun devicectl device install app --device "$ID" "$APP"
+xcrun devicectl device install app --device "$ID" "$APP" || {
+    echo "Installation refusée. L'app déjà sur l'appareil n'a pas été touchée : ne la supprimez pas, ses ordinateurs et ses comptes partiraient avec elle." >&2
+    exit 1
+}
 echo "KyberNow est installée. Ouvrez-la depuis l'écran d'accueil."
 [ "$FULL" = 1 ] || echo "Compte gratuit : au premier lancement, autorisez le développeur dans Réglages › Général › VPN et gestion de l'appareil ; l'app cesse de s'ouvrir au bout de 7 jours, relancez ce script pour la renouveler."

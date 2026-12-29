@@ -52,11 +52,20 @@ enum UpgradeCheck {
         let account = KyberAccount(json: accountJSON)!
         AccountKeychain.set(accountJSON, for: account.key)
         UserDefaults.standard.set([account.key], forKey: accountKey)
+
+        // Une console associée à un compte PlayStation, comme `PlayStationStore` les garde.
+        let who = PSNAccount(name: "camille-psn")
+        var ps = PlayStationConsole(name: "PS5 du salon", hostID: "00D9D1AABBCC", model: "PS5", address: "192.0.2.30", target: "ps5_v1")
+        (ps.account, ps.hdr) = (who.id, false)
+        UserDefaults.standard.set(try! JSONEncoder().encode([ps]), forKey: "playstationConsoles")
+        UserDefaults.standard.set(try! JSONEncoder().encode([who]), forKey: "playstationAccounts")
+        Keychain.set("identifiant-psn", account: "playstation.account.\(who.id.uuidString)")
+        Keychain.set(#"{"target":"ps5_v1","essai":true}"#, account: "playstation.\(ps.id.uuidString).\(who.id.uuidString)")
         UserDefaults.standard.synchronize()
     }
 
     private static func read() -> [String: Any] {
-        let store = HostStore(), images = HostImagery(), p = Preferences.shared, accounts = AccountStore(hosts: store)
+        let store = HostStore(), images = HostImagery(), p = Preferences.shared, accounts = AccountStore(hosts: store), play = PlayStationStore(demo: false)
         return [
             "ordinateurs": store.hosts.sorted { $0.name < $1.name }.map { h -> [String: Any] in
                 ["id": h.id.uuidString, "nom": h.name, "adresse": h.address, "port": Int(h.consolePort), "compte": h.username, "empreinte": h.consoleFingerprint ?? "",
@@ -65,6 +74,10 @@ enum UpgradeCheck {
                  "manette": h.settings.screenPad, "cmd": h.settings.commandAsControl, "444": h.settings.yuv444, "garderImage": h.settings.keepLastImage]
             },
             "comptes": accounts.accounts.map { ["cle": $0.key, "nom": $0.name, "email": $0.email, "relais": $0.relay] },
+            "consoles": play.consoles.map { c -> [String: Any] in
+                ["id": c.hostID, "nom": c.name, "modele": c.model, "adresse": c.address, "hdr": c.hdr, "compte": play.accounts.first { $0.id == c.account }?.name ?? "PERDU",
+                 "associee": c.account.flatMap { Keychain.get(account: "playstation.\(c.id.uuidString).\($0.uuidString)") } ?? "PERDU"]
+            },
             "app": ["toucherDirect": p.directTouch, "vitesse": p.pointerSpeed, "vibrations": p.rumble, "combinaison": p.menuCombo],
         ]
     }

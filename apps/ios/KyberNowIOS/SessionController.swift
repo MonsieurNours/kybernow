@@ -808,7 +808,8 @@ final class SessionController: SessionModel {
     private func keepInputs() {
         let keep = SessionRules.keepsInputs(drawer: barOpen, shortcuts: shortcuts != nil, settings: covered, external: external)
         // Le clavier de l'écran couvrirait la fenêtre, et taperait derrière elle.
-        if keep, keyboardShown { toggleKeyboard() }
+        // Sur un écran externe aussi : le tiroir est alors sur l'iPhone.
+        if keep || barOpen, keyboardShown { toggleKeyboard() }
         streamView.keyboardKeptByApp = keep
         streamView.touchesSuspended = keep
         // À la manette, le tiroir reste à elle même sur un écran externe.
