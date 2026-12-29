@@ -329,7 +329,7 @@ final class AppModel: ObservableObject {
 
     /// « Emprunter » (« Demander à {hôte} », « Revenir ») : la session
     /// d'emprunt, avec le compte d'ami ; sans mot de passe retenu, il est demandé.
-    func borrow(_ computer: BorrowedComputer) {
+    func borrow(_ computer: BorrowedComputer, title: GameTitle? = nil) {
         if let session = sessions.all.first(where: { $0.borrowSource?.computer == computer.id }) {
             session.bringToFront()
             return
@@ -340,7 +340,7 @@ final class AppModel: ObservableObject {
             return
         }
         openBorrowSession(BorrowSource(target: target, credentials: .account(login: computer.login, password: password),
-                                       name: GuestName.proposed, hostHint: computer.hostName, computer: computer.id))
+                                       name: GuestName.proposed, hostHint: computer.hostName, computer: computer.id, title: title?.id))
     }
 
     /// « Retirer cet ordinateur » : l'ordinateur d'un ami, retiré de cet appareil

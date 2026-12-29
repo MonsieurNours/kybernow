@@ -30,6 +30,9 @@ struct TitleList: Equatable {
     var heading: String
     /// Choisir un titre l'ouvre ; faux pour un invité, qui les voit seulement.
     var canLaunch = true
+    /// Les titres d'un ami : il les ouvre, sans favoris à lui.
+    var lent = false
+    var canStar: Bool { canLaunch && !lent }
     /// Celui que l'on reprend ; nul : rien n'a encore été ouvert.
     var resume: GameTitle?
     /// Tous, dans l'ordre de l'accueil.

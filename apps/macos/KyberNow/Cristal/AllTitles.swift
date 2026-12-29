@@ -104,7 +104,7 @@ struct AllTitles: View {
         .modifier(Seen(only: !list.canLaunch))
         .accessibilityLabel(Text(verbatim: "\(t.name), \(t.source)"))
         .overlay(alignment: .bottomTrailing) {
-            if list.canLaunch {
+            if list.canStar {
                 KNPressable(action: { star(t) }, radius: 9 * u, focusGap: -8) { s in
                     KNIcon(.etoile, side: KNIcon.side(for: 15) * u, color: favorite ? kn.accent : s.hover ? kn.text : kn.muted, filled: favorite)
                         .frame(width: 44 * u, height: 44 * u)

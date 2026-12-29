@@ -53,12 +53,12 @@ struct TitleRow: View {
         // Rien à reprendre encore : huit jaquettes d'un bord à l'autre.
         let wide = l.resume == nil ? 0 : 1, places = 8 - 2 * wide
         return VStack(alignment: .leading, spacing: 6 * u) {
-            head(l.heading, note: !off || !l.canLaunch ? nil : planned.map { Ecran.link("titles.prevu", ["t": $0.name, "n": name]) } ?? Ecran.link("titles.eteint"), all: true)
+            head(l.heading, note: !off || !l.canLaunch ? nil : planned.map { Ecran.link("titles.prevu", ["t": $0.name, "n": name]) } ?? Ecran.link("titles.eteint"), all: !l.lent || l.others.count > places)
             // Une grande tuile et six jaquettes, l'espace partagé entre elles.
             ZStack(alignment: .topLeading) {
                 if let r = l.resume { Resume(title: r, picture: picture, off: off) { act.open(r) } }
                 ForEach(Array(l.others.prefix(places).enumerated()), id: \.element.id) { i, t in
-                    CoverTile(title: t, favorite: l.favorites.contains(t.id), off: off, canLaunch: l.canLaunch) { act.open(t) } star: { act.star(t) }
+                    CoverTile(title: t, favorite: l.favorites.contains(t.id), off: off, canStar: l.canStar) { act.open(t) } star: { act.star(t) }
                         .offset(x: wide == 1 ? Self.x(i, u) : (CGFloat(i) * (120 + (1200 - 8 * 120) / 7) * u * 2).rounded() / 2)
                 }
             }
@@ -174,7 +174,7 @@ private struct CoverTile: View {
     let title: GameTitle
     let favorite: Bool
     let off: Bool
-    var canLaunch = true
+    var canStar = true
     let open: () -> Void
     let star: () -> Void
     @Environment(\.kn) private var kn
@@ -198,7 +198,7 @@ private struct CoverTile: View {
                     .padding(6 * u)
             }
         }
-        .contextMenu { if canLaunch { Button(Ecran.link(favorite ? "titles.retirer" : "titles.mettre", ["t": title.name]), action: star) } }
+        .contextMenu { if canStar { Button(Ecran.link(favorite ? "titles.retirer" : "titles.mettre", ["t": title.name]), action: star) } }
         .accessibilityLabel(Text(verbatim: favorite ? "\(title.name), \(Ecran.link("titles.favori"))" : title.name))
     }
 }

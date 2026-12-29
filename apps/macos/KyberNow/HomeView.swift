@@ -133,7 +133,12 @@ private struct HomeStage: View {
         return app.lendBack == h.id ? .back(h, app: app) : nil
     }
 
-    private var shelf: TitleStore.Shelf? { featured.flatMap { titles.shelves[$0.id] } }
+    private var shelf: TitleStore.Shelf? {
+        if let c = featuredBorrowed { return borrowed.states[c.id]?.canBorrow == true ? titles.shelves[c.id] : nil }
+        return featured.flatMap { titles.shelves[$0.id] }
+    }
+    /// Les apps d'un ami se demandent une fois, à l'ouverture de sa carte.
+    private var lentCard: String { featuredBorrowed.map { "\($0.id) \(borrowed.states[$0.id]?.canBorrow == true)" } ?? "" }
 
     private var kind: HomeLayout.Kind {
         if welcome.showing { return welcome.page == .intro ? .first : welcome.page == .account ? .small : .journey }
@@ -142,7 +147,7 @@ private struct HomeStage: View {
         switch app.homePage {
         case .password, .reinstalled: return .journey
         case .consoleEnded: return .console
-        case .home where lent != nil: return .lend
+        case .home where lent != nil: return featuredBorrowed != nil && shelf != nil ? .withTitles : .lend
         case .home, .ended: return shelf == nil ? .alone : .withTitles
         }
     }
@@ -180,6 +185,7 @@ private struct HomeStage: View {
         .environment(\.knCommands, commands)
         .background(KN.Colors.background.color)
         .onExitCommand { if menu != nil { menu = nil } else if let p = journey.page { if p == .signingIn { journey.cancelSignIn() } else { journey.back() } } else if app.homePage != .home { app.homePage = .home } }
+        .task(id: lentCard) { if let id = featuredBorrowed?.id { titles.showLent(await borrowed.titles(id), for: id) } }
         .task(id: discovery.found.map(\.id)) { await found.resolve(discovery.found) }
         // Le bandeau après un appairage sans compte, dès que la place est libre (Welcome.swift).
         .task(id: pairedReveal) {
@@ -288,6 +294,9 @@ private struct HomeStage: View {
                              act: .init(open: { app.open($0, on: host) }, star: { star($0, host) }, all: { search = TitleSearch(); menu = .titles },
                                         choose: { app.openSettings(host, section: .apps) }))
                 }
+                if let c = featuredBorrowed, let shelf {
+                    TitleRow(name: c.title, shelf: shelf, off: false, layout: l, act: .init(open: { app.borrow(c, title: $0) }, all: { search = TitleSearch(); menu = .titles }))
+                }
                 bottom(l)
                 header
             case let .ended(end):
@@ -382,7 +391,7 @@ private struct HomeStage: View {
         app.homePage = .home
     }
 
-    private var allTitles: TitleList? { lent == nil && app.homePage == .home ? shelf?.list : nil }
+    private var allTitles: TitleList? { (lent == nil || featuredBorrowed != nil) && app.homePage == .home ? shelf?.list : nil }
 
     private func star(_ t: GameTitle, _ host: Host) {
         titles.toggleFavorite(t, of: host.id)
@@ -440,7 +449,9 @@ private struct HomeStage: View {
         .offset(x: commands.frames["compte"]?.minX ?? 0, y: (commands.frames["compte"]?.maxY ?? 0) + 8 * u)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         KNSurface(shown: menu == .titles && allTitles != nil, from: commands.frames["titles"]) {
-            if let host = featured, let list = allTitles {
+            if let c = featuredBorrowed, let list = allTitles {
+                AllTitles(name: c.title, list: list, search: $search, open: { menu = nil; app.borrow(c, title: $0) }, star: { _ in }) { menu = nil }
+            } else if let host = featured, let list = allTitles {
                 AllTitles(name: host.name, list: list, search: $search, open: { menu = nil; app.open($0, on: host) }, star: { titles.toggleFavorite($0, of: host.id) }) { menu = nil }
             }
         }

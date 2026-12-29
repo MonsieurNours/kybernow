@@ -132,6 +132,13 @@ final class TitleStore: ObservableObject {
         set(Shelf(v), for: id)
     }
 
+    /// Les apps d'un ordinateur emprunté : jamais gardées sur ce Mac.
+    func showLent(_ v: HomeTitles?, for id: UUID) {
+        guard let v, case var .titles(l)? = Shelf(v) else { return set(nil, for: id) }
+        l.lent = true
+        set(.titles(l), for: id)
+    }
+
     private func forget(_ id: UUID) {
         shelves[id] = nil
         asked[id] = nil
@@ -175,7 +182,7 @@ final class TitleStore: ObservableObject {
 
     /// Se voit tout de suite ; la réponse remet la liste dans son ordre.
     func toggleFavorite(_ title: GameTitle, of id: UUID) {
-        guard case var .titles(l)? = shelves[id], l.canLaunch else { return }
+        guard case var .titles(l)? = shelves[id], l.canStar else { return }
         let on = !l.favorites.contains(title.id)
         if on { l.favorites.insert(title.id) } else { l.favorites.remove(title.id) }
         shelves[id] = .titles(l)
