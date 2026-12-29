@@ -102,8 +102,8 @@ fun BoxScope.Sheet(
     Tinted(LocalCristal.current.solid) {
         val p = LocalCristal.current
         // La feuille naît du bas de l'écran, à l'aplomb du bouton touché.
-        Surface45(
-            shown, modifier.align(Alignment.BottomCenter).padding(top = top).widthIn(max = 560.dp).fillMaxWidth().offset { IntOffset(0, drag.value.roundToInt()) }.onSizeChanged { height = it.height.toFloat() },
+        Window(shown, modifier.align(Alignment.BottomCenter)) { Surface45(
+            shown, Modifier.padding(top = top).widthIn(max = 560.dp).fillMaxWidth().offset { IntOffset(0, drag.value.roundToInt()) }.onSizeChanged { height = it.height.toFloat() },
             from = { from()?.let { r -> Rect(r.left, 1e5f, r.right, 1e5f) } }, shape = CutShape(24.dp),
         ) {
             Box(Modifier.semantics { paneTitle = name }.sheetGround(p.surface, p.line)) {
@@ -119,7 +119,7 @@ fun BoxScope.Sheet(
                     }),
                 ) { Spacer(Modifier.align(Alignment.TopCenter).padding(top = 10.dp).size(38.dp, 5.dp).ground(p.lineStrong, CutShape(3.dp))) }
             }
-        }
+        } }
     }
 }
 

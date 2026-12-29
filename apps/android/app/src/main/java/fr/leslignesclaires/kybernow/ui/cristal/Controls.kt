@@ -98,8 +98,10 @@ fun Pressable(
     val pressed by i.collectIsPressedAsState()
     val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val press = Press(hover && enabled, pressed && enabled, focused && keys, enabled)
+    val under = covered()
+    val onClick = { if (!under()) onClick() }
     Box(
-        modifier
+        modifier.remembered()
             .focusRing(press.focused, LocalCristal.current.accent, focus.radius, focus.gap, focus.width)
             .then(when {
                 selected != null -> Modifier.selectable(selected, i, null, enabled, role, onClick)
@@ -314,15 +316,13 @@ fun JourneyField(
     val t = texts()
     var focused by remember { mutableStateOf(false) }
     var clear by remember { mutableStateOf(false) }
-    val first = remember { FocusRequester() }
-    if (focusFirst) LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val text = if (tv) (if (mono) 28f else 31f) else if (mono) 15.5f else 17f
     val shape = CutShape(if (tv) 14.dp else Radius.field)
     Column(modifier) {
         KText(title, KnStyle.body(if (tv) 26f else 14.5f, 600), Modifier.padding(bottom = if (tv) 12.dp else 7.dp), spoken = "")
         BasicTextField(
-            value, onValue, Modifier.fillMaxWidth().focusRequester(first).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = title; if (error) error(note) },
+            value, onValue, Modifier.fillMaxWidth().then(if (focusFirst) Modifier.mainButton(field = true) else Modifier).remembered().onFocusChanged { focused = it.isFocused }.semantics { contentDescription = title; if (error) error(note) },
             singleLine = true, keyboardOptions = keyboard, keyboardActions = actions, cursorBrush = SolidColor(p.accent),
             visualTransformation = if (secret && !clear) PasswordVisualTransformation() else VisualTransformation.None,
             textStyle = TextStyle(color = p.text, fontSize = text.sp, fontFamily = if (mono) FieldFonts.mono else FieldFonts.text, letterSpacing = if (mono) (-0.03).em else TextUnit.Unspecified, fontFeatureSettings = "'lnum','tnum'"),

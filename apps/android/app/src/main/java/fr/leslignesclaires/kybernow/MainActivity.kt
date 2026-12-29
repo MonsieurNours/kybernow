@@ -364,6 +364,7 @@ class MainActivity : AppCompatActivity() {
                             StationNoticePanel(n, stationTasks, StationNoticeActions(update = model::noticeUpdate, updateAll = model::noticeUpdateAll, close = model::noticeClose))
                         // Profil Auto : le panneau du test, par-dessus l'écran du moment (docs/link-ui.md). À la télé, les réglages le suivent dans leur page.
                         val autoTest by model.autoTest.collectAsState()
+                        fr.leslignesclaires.kybernow.ui.cristal.ReturnsFocus(autoTest != null)
                         autoTest?.takeIf { !(app.form == FormFactor.TV && route is Route.HostSettings) }?.let { st ->
                             val images by model.images.collectAsState()
                             AutoTestPanel(
