@@ -1,11 +1,13 @@
 #!/bin/bash
 # Version d'essai de KyberNow Link pour Windows : elle s'ouvre à côté de l'app installée (nom, dossiers, mots de
-# passe et instance à elle, src/space.rs), sans installateur. Décompresser le zip, ouvrir « KyberNow Link essai.exe ».
+# passe et instance à elle, src/space.rs). Un zip par processeur : ouvrir « KyberNow Link essai.exe ».
 #
-#   apps/windows/scripts/essai.sh [x64|arm64]…     les deux sans argument
+#   apps/windows/scripts/essai.sh [x64|arm64]…     les deux sans argument, puis leur installateur
+#                                                  commun, KyberNow-Link-essai-Setup.exe
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
-[ $# -gt 0 ] || set -- x64 arm64
+SETUP=
+[ $# -gt 0 ] || { SETUP=1; set -- x64 arm64; }
 for arch in "$@"; do
     KYBERNOW_ESSAI=1 "$HERE/scripts/build.sh" --arch "$arch"
     name="KyberNow-Link-essai-$arch"
@@ -17,3 +19,4 @@ for arch in "$@"; do
     (cd "$HERE/dist" && zip -qr "$name.zip" "$name")
     echo "==> $HERE/dist/$name.zip"
 done
+[ -z "$SETUP" ] || KYBERNOW_ESSAI=1 "$HERE/scripts/build-installer.sh"
