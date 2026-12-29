@@ -478,3 +478,18 @@ fn une_fenetre_du_pret_garde_toutes_les_touches() {
         }
     }
 }
+
+/// L'ordinateur d'un ami prêté à quelqu'un d'autre, verrouillé, coupé ou éteint : à la télécommande, OK ramène à l'accueil.
+#[test]
+fn sans_rien_a_choisir_un_bouton_ramene_a_l_accueil() {
+    for v in [Moment::Elsewhere, Moment::Locked, Moment::Off, Moment::Offline] {
+        for place in [Place::Tv, Place::Deck] {
+            let mut t = Try::lend(place, v, |_| {});
+            assert!(t.win.dom.nodes.get(t.win.focused()).is_some_and(|n| n.attr("data-a") == Some("fermer")), "{v:?}");
+            t.key(Key::Enter);
+            t.wait(600.0);
+            assert_eq!(t.ui.mode, Mode::Home, "{v:?}");
+        }
+        assert_eq!(Try::lend(Place::Desk, v, |_| {}).win.find(".h-ui [data-a=fermer]"), NONE, "à l'ordinateur, la maquette");
+    }
+}
