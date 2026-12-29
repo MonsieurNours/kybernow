@@ -3358,9 +3358,9 @@ mod tests {
                 info["pyrowave"].clone()
             }
         };
-        // Linux sans pyrowave-device-validation à côté des tests : « vulkan ».
+        // Linux sans pyrowave-device-validation à côté des tests : « tool ».
         if cfg!(target_os = "linux") {
-            assert_eq!(pyrowave(&c).await, json!({ "available": false, "reason": "vulkan" }));
+            assert_eq!(pyrowave(&c).await, json!({ "available": false, "reason": "tool" }));
             return;
         }
         // Ni Windows, ni Mac, ni Linux : jamais proposé (et pas de réglage).
@@ -3368,9 +3368,9 @@ mod tests {
             assert_eq!(pyrowave(&c).await, json!({ "available": false, "reason": "windows" }));
             return;
         }
-        // Mac sans kybernow-pyrowave-check à côté des tests : « metal ».
+        // Mac sans kybernow-pyrowave-check à côté des tests : « tool ».
         if cfg!(target_os = "macos") && std::env::var_os("KYBERNOW_PYROWAVE_CHECK").is_none() {
-            assert_eq!(pyrowave(&c).await, json!({ "available": false, "reason": "metal" }));
+            assert_eq!(pyrowave(&c).await, json!({ "available": false, "reason": "tool" }));
         }
         // Réglé sur non : la première raison.
         c.s.kyber.apply(&BTreeMap::from([("video.pyrowave".to_string(), Some(json!(false)))])).unwrap();

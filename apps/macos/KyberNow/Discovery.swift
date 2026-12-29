@@ -43,6 +43,8 @@ final class Discovery: ObservableObject {
 
     @Published private(set) var found: [Found] = []
     private var browser: NWBrowser?
+    /// L'accès au réseau local est refusé dans Réglages Système.
+    @Published private(set) var denied = false
 
     func start() {
         guard browser == nil else { return }
@@ -68,6 +70,8 @@ final class Discovery: ObservableObject {
         // relancé 3 s plus tard au lieu de rester muet jusqu'au prochain
         // lancement (MAC-21).
         browser.stateUpdateHandler = { [weak self, weak browser] state in
+            // macOS garde la recherche en attente tant que le réseau local est refusé.
+            if case let .waiting(.dns(code)) = state, code == -65570 { Task { @MainActor in self?.denied = true } } else if case .ready = state { Task { @MainActor in self?.denied = false } }
             guard case let .failed(error) = state else { return }
             Task { @MainActor in
                 guard let self, let browser, self.browser === browser else { return }

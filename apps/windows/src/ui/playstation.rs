@@ -325,6 +325,14 @@ pub fn ps_login(app: AppHandle) -> Result<Option<KeptAccount>, String> {
     }
 }
 
+/// La page de Sony ne sert plus (« Annuler », ou l'identifiant saisi à la main) : `ps_login` rend alors `None`.
+#[tauri::command]
+pub fn ps_login_close(app: AppHandle) {
+    if let Some(w) = app.get_webview_window("psn-login") {
+        let _ = w.destroy();
+    }
+}
+
 /// « Saisir l'identifiant à la main ».
 #[tauri::command(async)]
 pub fn ps_account_manual(app: AppHandle, psn_id: String, name: String) -> Result<KeptAccount, String> {

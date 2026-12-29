@@ -1,0 +1,27 @@
+# D'où viennent les prises
+
+Des gestes sur de vraies matières, décrits à un générateur de bruitages puis découpés. Rien ne vient d'une banque de sons.
+
+- **Modèle** : Stable Audio 3 Medium (Stability AI, poids ouverts), sur l'ordinateur de l'auteur, le 29/12/2026. Coût : 0 $.
+- **Droits** : la [licence communautaire de Stability AI](https://stability.ai/community-license-agreement), lue le 29/12/2026, laisse les sons produits à la personne qui les produit. L'usage commercial du modèle est gratuit sous 1 million de dollars de revenus par an ; il demande de s'inscrire auprès de Stability AI.
+- **Écarté** : ElevenLabs. Ses [conditions](https://elevenlabs.io/sound-effects-terms) interdisent de distribuer ses sons comme fichiers isolés, ce que ferait ce dépôt.
+- **Fichiers** : 48 kHz, stéréo, FLAC. Le début et la durée de chaque extrait, en secondes dans la prise d'origine, sont dans `extraits.json` ; le nombre à la fin du nom de la prise est sa graine.
+
+Chaque description finit par « extreme close microphone, small quiet room, dry foley recording », ou presque. Les gestes répétés tiennent dans une seule prise : la phrase « then a pause, several separate … » en donne une dizaine.
+
+| Prise | Durée | Description |
+|---|---|---|
+| platre-pose-202 | 8 s | A small heavy plaster block set down gently on a plaster slab, several separate single contacts, matte dull warm thud |
+| verre-bord-302 | 8 s | A wet finger slowly rubbing the rim of a crystal wine glass, a single soft pure singing glass tone slowly swelling and fading |
+| platre-glisse-307 | 10 s | Two smooth plaster blocks sliding apart in one slow short movement, repeated several times, soft powdery matte friction |
+| platre-paume-309 | 8 s | The heel of a hand pressing once on a thick plaster slab, a soft muffled thump, several separate single thumps, dull and warm |
+| interrupteur-312 | 8 s | An old bakelite light switch flipped once, several separate single clicks, small solid mechanical snap |
+| cle-laiton-313 | 8 s | A small key turning in an old brass lock, two small precise brass clicks, repeated several times |
+| bois-toc-314 | 8 s | A bent knuckle knocking once on a solid oak board, several separate single knocks, warm round wooden sound |
+| bois-clap-315 | 8 s | A small wooden film clapperboard snapped shut once, several separate single snaps, dry wooden clap |
+| cristal-coupe-403 | 5 s | A thick heavy crystal bowl tapped gently once with a knuckle, one warm clear glass tone fading slowly to silence |
+| laiton-coupe-405 | 5 s | A small thick brass bowl tapped softly once with a wooden stick, one warm short brass tone fading to silence |
+| souffle-409 | 10 s | A gentle soft breath of air, one slow swelling whoosh that fades, repeated several times, smooth and quiet |
+| bois-cran-411 | 8 s | A small wooden peg clicking into a notch once, several separate single tiny wooden ticks |
+
+Trente et une prises en tout. Le tri s'est fait par la mesure : attaque, bruit de fond avant le choc, extinction, hauteur. Les sons choisis en gardent 12. Les autres ont servi aux familles écartées, ou étaient brouillées.
