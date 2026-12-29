@@ -4034,6 +4034,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
         capabilities: None,
         account: access,
         title: title.clone(),
+        direct: false,
     };
     let mouse = match s.mouse.as_str() {
         "jeu" => Some(true),

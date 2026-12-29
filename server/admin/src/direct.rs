@@ -318,13 +318,22 @@ mod tests {
         // Un compte de la Station n'a pas de jeton.
         r.dated("c1", None);
         assert_eq!(both(), (true, true));
-        r.keep_to_tokens();
+        r.keep_to_tokens(Duration::from_secs(60), &[]);
         assert!(r.may_go_direct("c1", live, None));
+        // Une courte coupure, sans direct : un jeton déjà fini ne coupe rien.
+        r.dated("c1", Some(0));
+        r.keep_to_tokens(Duration::from_secs(5), &["c2".into()]);
+        assert_eq!(both(), (true, true));
         r.dated("c1", Some(1));
-        r.keep_to_tokens();
+        r.keep_to_tokens(Duration::ZERO, &["c1".into()]);
         assert!(r.may_go_direct("c1", live, None), "il vaut encore une seconde");
         tokio::time::sleep(Duration::from_millis(1100)).await;
         assert!(!r.may_go_direct("c1", live, None) && !r.console_authorized("c1"));
+        // Sans direct, une longue absence finit de même.
+        both();
+        r.dated("c1", Some(0));
+        r.keep_to_tokens(Duration::from_secs(25), &[]);
+        assert!(!r.authorized("c1"));
     }
 
     /// Une partie sur une console et une session par le même client du relais :

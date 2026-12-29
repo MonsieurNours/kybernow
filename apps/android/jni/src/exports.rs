@@ -916,6 +916,15 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionSetH
     })
 }
 
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_sessionSetDirect(_: Env, _: JClass, h: jlong, on: jboolean) {
+    kybernow_core::ffi_guard!({
+        if let Some(h) = handle(h) {
+            h.session.set_direct(on != 0);
+        }
+    })
+}
+
 /// L'écran de l'appareil gagne ou perd le HDR (téléviseur qui coupe le HDR,
 /// sortie HDMI changée), ou ses valeurs changent. `luminance_json` :
 /// `{max, full_frame, min, sdr_white}` en nits (nul : par défaut). L'image

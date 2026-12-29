@@ -270,6 +270,8 @@ pub enum PathKind {
     Direct,
     Relay,
     RelayTcp,
+    /// Hors de chez soi, d'un appareil à l'autre (docs/connexion-directe.md).
+    DirectAway,
 }
 
 impl PathKind {
@@ -279,6 +281,7 @@ impl PathKind {
             PathKind::Direct => tr("Direct", "Direct"),
             PathKind::Relay => tr("Par le relais", "Via the relay"),
             PathKind::RelayTcp => tr("Par le relais (TCP)", "Via the relay (TCP)"),
+            PathKind::DirectAway => tr("Connexion directe", "Direct connection"),
         }
     }
 
@@ -293,6 +296,7 @@ impl PathKind {
             PathKind::Direct => "direct",
             PathKind::Relay => "relay",
             PathKind::RelayTcp => "relay_tcp",
+            PathKind::DirectAway => "direct_away",
         }
     }
 }

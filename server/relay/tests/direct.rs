@@ -441,6 +441,34 @@ essai!(
     }
 );
 
+/// Un relais qui ne passe pas le droit au direct : l'app ne donne pas ses
+/// adresses, et la session reste sur le relais.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sans_droit_annonce_rien_ne_se_cherche() {
+    let s = Scene::new(Setup::default()).await;
+    sleep(ms(300)).await;
+    s.tunnel.forget_direct_rights();
+    let from = s.mark();
+    assert_eq!(s.connect().await, Err(DirectError::Refused));
+    sleep(ms(500)).await;
+    assert_eq!((s.tunnel.direct_way(), s.since(from).0), (None, 0));
+}
+
+essai!(
+    /// Les deux bouts ne sont plus d'accord sur un flux : le relais reprend, l'image ne se fige pas.
+    un_flux_pas_permis_ramene_au_relais, s, {
+        let from = s.mark();
+        s.tunnel.forget_direct_rights();
+        assert!(s.until(|w| w != Some(Way::Direct), ms(300)).await);
+        sleep(ms(1000)).await;
+        let (lost, stall, _) = s.since(from);
+        println!("flux pas permis : arrêt {stall:?}, perdues {lost}");
+        assert!(lost <= 6 && stall < ms(300), "{lost} perdues, {stall:?}");
+        assert!(s.mark() > from + 50, "l'image continue");
+        assert!(s.station.agent.direct_clients().is_empty());
+    }
+);
+
 essai!(
     /// Écran immobile : un battement perdu se redemande, il ne condamne pas le direct.
     un_battement_perdu_n_est_pas_un_silence, s, {

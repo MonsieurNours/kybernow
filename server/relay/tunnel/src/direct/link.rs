@@ -98,8 +98,9 @@ const RELAY_WINS_FOR: Duration = Duration::from_secs(2);
 pub(crate) trait Ends: Send + Sync {
     /// Envoie par le relais, sur le flux de cette clé.
     fn relay(&self, key: u32, payload: &[u8]);
-    /// Un paquet arrivé par le direct, à rendre à Kyber (ou à kyclient).
-    fn deliver(&self, key: u32, payload: Bytes);
+    /// Un paquet arrivé par le direct, à rendre à Kyber (ou à kyclient). Faux :
+    /// ce flux n'y a pas droit, les deux bouts ne sont pas d'accord.
+    fn deliver(&self, key: u32, payload: Bytes) -> bool;
 }
 
 /// Pourquoi le canal s'est fermé.
@@ -611,8 +612,12 @@ impl Link {
                 {
                     let mut st = me.st.lock().unwrap();
                     let q = if out { &mut st.out } else { &mut st.inn };
+                    let mut agreed = true;
                     for (key, p) in q.some(Instant::now()) {
-                        if out { me.ends.relay(key, &p) } else { me.ends.deliver(key, p) }
+                        if out { me.ends.relay(key, &p) } else { agreed &= me.ends.deliver(key, p) }
+                    }
+                    if !agreed {
+                        me.back_to_relay(&mut st, Ended::Worse, true);
                     }
                     if !(if out { st.out.draining } else { st.inn.draining }) {
                         return;
@@ -669,11 +674,10 @@ impl Link {
                 });
             }
         }
-        if st.waiting.is_none() && !st.inn.draining {
-            return self.ends.deliver(key, payload);
-        }
-        if !st.inn.push(key, payload) {
-            // Plus que ce qu'un passage demande : quelque chose ne va pas.
+        let fits = if st.waiting.is_none() && !st.inn.draining { self.ends.deliver(key, payload) } else { st.inn.push(key, payload) };
+        if !fits {
+            // Plus que ce qu'un passage demande, ou un flux qui n'y a pas droit : jeter
+            // en gardant le direct figerait l'image. Le relais, lui, porte tout.
             self.back_to_relay(&mut st, Ended::Worse, true);
         }
     }

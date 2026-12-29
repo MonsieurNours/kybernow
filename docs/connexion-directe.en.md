@@ -2,7 +2,7 @@
 
 English · [Français](connexion-directe.md)
 
-**Plan of 29 December 2026, revised after two reviews (security, network).** A first draft of the code exists; it will be reworked from this plan. Nothing shows and no app uses it.
+**Written** (29 December 2026): the relay, the Station and the tunnel (`server/relay/tunnel/src/direct`), the core (`apps/core/src/direct.rs`), Admin, and Link for Mac. The other apps have their bridges, and their switch comes with their own batches. **Not yet tested with the real Kyber nor on real networks**: until it is, the setting stays off by default.
 
 Away from the computer's network, the picture goes through the relay ([relais.en.md](relais.en.md)). The direct connection sends it from one device to the other when their networks allow it. The relay stays there, ready to take over.
 
@@ -110,7 +110,7 @@ Its connection stays open for the whole session.
 
 After a return, the automatic bitrate is told that the path has changed (`new_path()`), so that it does not mistake the longer round trip for a busy network.
 
-To go back to direct, everything must be proven again. After three failures in ten minutes, the session stays on the relay.
+To go back to direct, everything must be proven again. Left during its first seconds, it is not tried again for 2 minutes, then 10: a path that is too narrow would still be. After three failures in ten minutes, the session stays on the relay.
 
 **What a failure costs**, from the last picture received. Simulated network, relay at 24 ms one way, picture at 12 Mbit/s, three tries: a 150 to 151 ms stall, 7 pictures lost, then Kyber repairs. The last three pictures used to be sent again; in the VM, with Kyber's real transport, it changed nothing visible:
 

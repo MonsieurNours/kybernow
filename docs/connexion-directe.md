@@ -2,7 +2,7 @@
 
 [English](connexion-directe.en.md) · Français
 
-**Plan du 29/12/2026, révisé après deux relectures (sécurité, réseau).** Un premier jet du code existe en brouillon ; il sera repris d'après ce plan. Rien ne se voit et aucune app ne s'en sert.
+**Écrit** (29/12/2026) : le relais, la Station et le tunnel (`server/relay/tunnel/src/direct`), le cœur (`apps/core/src/direct.rs`), Admin, et Link pour Mac. Les autres apps ont leurs ponts, et leur interrupteur vient avec leurs lots. **Pas encore essayé avec le vrai Kyber ni sur de vrais réseaux** : tant que ce n'est pas fait, le réglage reste éteint d'office.
 
 Hors du réseau de l'ordinateur, l'image passe par le relais ([relais.md](relais.md)). La connexion directe la fait passer d'un appareil à l'autre quand leurs réseaux le permettent. Le relais reste là, prêt à reprendre.
 
@@ -110,7 +110,7 @@ Sa connexion reste ouverte pendant toute la session.
 
 Après un retour, le débit automatique est prévenu que le chemin a changé (`new_path()`), pour ne pas prendre l'aller-retour plus long pour un réseau chargé.
 
-Pour revenir au direct, tout est à prouver de nouveau. Après trois chutes en dix minutes, la session reste sur le relais.
+Pour revenir au direct, tout est à prouver de nouveau. Quitté pendant ses premières secondes, il n'est pas retenté avant 2 minutes, puis 10 : un chemin trop étroit le serait encore. Après trois chutes en dix minutes, la session reste sur le relais.
 
 **Ce que coûte une chute**, à partir de la dernière image reçue. Réseau simulé, relais à 24 ms à l'aller, image à 12 Mbit/s, trois essais : 150 à 151 ms d'arrêt, 7 images perdues, puis Kyber répare. Avant, les trois dernières images étaient renvoyées ; dans la VM, avec le vrai transport de Kyber, cela ne changeait rien à ce qui se voit :
 

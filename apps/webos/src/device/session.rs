@@ -406,6 +406,7 @@ pub fn route_of(r: &RouteInfo) -> RouteUi {
         RouteTransport::Direct => PathKind::Direct,
         RouteTransport::Relay => PathKind::Relay,
         RouteTransport::RelayTcp => PathKind::RelayTcp,
+        RouteTransport::DirectAway => PathKind::DirectAway,
     };
     RouteUi { kind, rtt_client: r.rtt_client, rtt_station: r.rtt_station }
 }
@@ -711,6 +712,7 @@ pub fn start(host: &Host, profile: Profile, codec: &str, mode: (u32, u32, u32), 
             capabilities: None,
             account: Some(access),
             title: None,
+            direct: false,
         },
         (None, None, None) => SessionParams {
             console_host: host.address.clone(),
@@ -735,6 +737,7 @@ pub fn start(host: &Host, profile: Profile, codec: &str, mode: (u32, u32, u32), 
             capabilities: None,
             account: None,
             title: None,
+            direct: false,
         },
     };
     let params = hdr_params(params, hdr);
