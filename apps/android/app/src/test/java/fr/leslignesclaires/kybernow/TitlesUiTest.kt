@@ -6,16 +6,13 @@ import android.graphics.Color
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -55,7 +52,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], application = Application::class, qualifiers = "fr-w390dp-h844dp-port-xhdpi")
 class TitlesUiTest {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
     private val asked = mutableListOf<String>()
     private val screen = Screen(ScreenMode(1, 3840, 2160, 60), listOf(ScreenMode(1, 3840, 2160, 60)), true, false)
     private val decoders = Decoders(DecoderInfo("avc", 4096, 2160, true), DecoderInfo("hevc", 4096, 2160, true), null, true)
@@ -176,7 +173,13 @@ class TitlesUiTest {
         fun order(vararg first: Int) = all.copy(titles = first.map { all.titles[it] } + all.titles.filterIndexed { i, _ -> i !in first })
         var state by mutableStateOf(state().copy(titles = mapOf("a" to order(1, 2))))
         show(form) { state }
-        fun seen(n: String) = rule.onAllNodes(hasContentDescription(n, substring = true)).onFirst().captureToImage().toPixelMap().let { m -> m[m.width / 2, m.height / 3].toArgb() }
+        fun seen(n: String): Int {
+            val at = rule.onAllNodes(hasContentDescription(n, substring = true)).onFirst().fetchSemanticsNode().boundsInWindow
+            val view = rule.activity.window.decorView
+            val page = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            rule.runOnUiThread { view.draw(android.graphics.Canvas(page)) }
+            return page.getPixel(at.center.x.toInt(), (at.top + at.height / 3).toInt())
+        }
         fun own(i: Int) = Color.HSVToColor(floatArrayOf(i * 47f % 360, 0.6f, 0.7f))
         fun near(a: Int, b: Int) = listOf(16, 8, 0).all { kotlin.math.abs((a shr it and 255) - (b shr it and 255)) < 12 }
         for (o in listOf(order(1, 2), order(2, 1), order(1, 2), order(2, 1, 4))) {

@@ -204,6 +204,31 @@ const essais = {
       l.watch([c]); l.watch([rendu], ['c']); return [juste, apres, l.shows(rendu)] })()`)
     assert.deepEqual([juste, apres, session], [true, false, false])
   },
+  'Jeux et apps : double clic, ordre, prêté, invité': async () => {
+    const vue = (o = {}) => JSON.stringify({ shelf: 'ready', heading: 'Jeux', can_launch: true, resume: null, note: null, sources: [], ...o, titles: (o.ids ?? [1, 2, 3]).map((n) => ({ id: `t${n}`, name: `Titre ${n}`, game: true, source: 'steam', source_text: 'Steam', image: null, favourite: false, when: '', drawn: { initials: `T${n}`, tint: 0, from: '#4A3FA8', to: '#231C5E' } })) })
+    const pose = (o, plus = '') => p.js(`window.ouverts = []; window.rangee = essai.pose('TitleRow', { computer: 'c', name: 'Atelier', view: ${vue(o)}, picture: null, off: false, planned: null, onopen: (t) => ouverts.push(t.id), onall() {}, onfavourite() {}, ${plus} }); 0`)
+    const clic = () => p.js(`document.querySelector('.row button').click(); ouverts.join()`)
+    await pose({})
+    assert.ok(await attends(`document.querySelector('.row button')`))
+    assert.equal(await clic(), '', 'la rangée vient d’arriver')
+    await pause(600)
+    assert.equal(await clic(), 't1')
+    // La liste change d'ordre sous la souris : le clic parti avant de le voir n'ouvre rien.
+    assert.equal(await p.js(`(async () => { rangee.view = ${vue({ ids: [3, 1, 2] })}; await new Promise((r) => setTimeout(r, 60)); const b = document.querySelector('.row button'); b.click(); return [b.title, ouverts.join()].join() })()`), 'Titre 3,t1')
+    await pause(600)
+    assert.equal(await clic(), 't1,t3')
+    assert.match(await css('.art i', 'backgroundImage'), /rgb\(74, 63, 168\)/, 'la teinte du cœur')
+    await pose({}, 'lent: true')
+    await pause(700)
+    assert.equal(await clic(), '', 'prêté : rien ne s’ouvre')
+    assert.match(await texte(), /Reprenez l’ordinateur pour ouvrir un titre\./)
+    assert.doesNotMatch(await texte(), /Tout voir/)
+    await pose({ can_launch: false })
+    await pause(700)
+    assert.equal(await clic(), '', 'invité')
+    assert.match(await texte(), /Atelier vous montre ses jeux et ses apps\./)
+    assert.match(await texte(), /Tout voir/)
+  },
 }
 
 let rates = 0

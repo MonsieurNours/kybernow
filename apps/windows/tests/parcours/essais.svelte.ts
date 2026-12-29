@@ -16,8 +16,9 @@ import Pair from '../../ui/src/console/Pair.svelte'
 import Settings from '../../ui/src/console/Settings.svelte'
 import Shelf from '../../ui/src/console/Shelf.svelte'
 import LendCode from '../../ui/src/settings/LendCode.svelte'
+import TitleRow from '../../ui/src/cristal/TitleRow.svelte'
 
-const all = { Add, Join, LendAsk, Pair, Settings, Shelf, LendCode } as unknown as Record<string, Component>
+const all = { Add, Join, LendAsk, Pair, Settings, Shelf, LendCode, TitleRow } as unknown as Record<string, Component>
 setAppearance('dark')
 await load(['link', 'settings', 'games', 'session'], 'fr')
 const target = document.getElementById('app')!

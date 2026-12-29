@@ -28,7 +28,24 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,7 +114,7 @@ fun BoxScope.AllTitles(shown: Boolean, item: StageItem, a: ShelfActions, form: F
             if (choices.isNotEmpty()) Box(Modifier.arrives().padding(top = 12.dp).bleed(20.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                 ChoiceRow(t.link("titles.source"), choices, search.source, { search = search.copy(source = it) }, stretch = false)
             }
-            Grid(found, 3, 14.dp, 18.dp, PaddingValues(20.dp, 4.dp, 20.dp, bars.bottom + 40.dp), Modifier.padding(top = 14.dp).bleed(20.dp).weight(1f), search, { search = TitleSearch() }, note) { x -> Tile(x, 9.dp, x.app && games, shelf?.opens == true, go, star) }
+            Grid(found, 3, 14.dp, 18.dp, PaddingValues(20.dp, 4.dp, 20.dp, bars.bottom + 40.dp), Modifier.padding(top = 14.dp).bleed(20.dp).weight(1f), search, { search = TitleSearch() }, note) { x, _ -> Tile(x, 9.dp, x.app && games, shelf?.opens == true, go, star) }
         }
 
         Veil(open, onDismiss)
@@ -132,7 +149,7 @@ fun BoxScope.AllTitles(shown: Boolean, item: StageItem, a: ShelfActions, form: F
                     Box((if (tv) firstFocus().focusGroup() else Modifier).weight(1f)) { Grid(
                         found, columns, if (tv) 28.dp else 18.dp, if (tv) 26.dp else 18.dp, if (tv) PaddingValues(56.dp, 24.dp, 56.dp, 24.dp) else PaddingValues(28.dp, 6.dp, 28.dp, 28.dp),
                         Modifier.padding(top = if (tv) 10.dp else 18.dp).fillMaxHeight(), search, { search = TitleSearch() }, note, tv,
-                    ) { x -> if (tv) TvTile(x, shelf?.opens == true, go, star) else Tile(x, 9.dp, x.app && games, shelf?.opens == true, go, star) } }
+                    ) { x, spot -> if (tv) TvTile(x, shelf?.opens == true, go, star, spot) else Tile(x, 9.dp, x.app && games, shelf?.opens == true, go, star) } }
                     if (tv) Box(Modifier.align(Alignment.End).padding(end = 56.dp, bottom = 26.dp, top = 10.dp)) { TvLegend(hold = if (star != null) t.link("titles.maintenir") else null) }
                 }
             } }
@@ -143,17 +160,69 @@ fun BoxScope.AllTitles(shown: Boolean, item: StageItem, a: ShelfActions, form: F
 /** Les jaquettes, ou la phrase qui dit qu'il n'y en a pas. */
 @Composable
 private fun Grid(
-    found: List<Title>, columns: Int, across: Dp, down: Dp, inside: PaddingValues, modifier: Modifier, search: TitleSearch, clear: () -> Unit, note: String, tv: Boolean = false, tile: @Composable (Title) -> Unit,
+    found: List<Title>, columns: Int, across: Dp, down: Dp, inside: PaddingValues, modifier: Modifier, search: TitleSearch, clear: () -> Unit, note: String, tv: Boolean = false, tile: @Composable (Title, Modifier) -> Unit,
 ) {
     val t = texts()
     if (found.isEmpty()) return Column(modifier.fillMaxWidth().padding(vertical = if (tv) 120.dp else 70.dp), Arrangement.spacedBy(if (tv) 28.dp else 16.dp), Alignment.CenterHorizontally) {
         KText(t.link("titles.aucun", "q" to search.words.trim()), KnStyle.body(if (tv) 30f else 16f, 620), wrap = Wrap.Balance, align = 0)
         if (tv) TvButton(t.link("titles.effacer"), clear) else KButton(t.link("titles.effacer"), clear)
     }
-    LazyVerticalGrid(GridCells.Fixed(columns), modifier.fillMaxWidth(), contentPadding = inside, horizontalArrangement = Arrangement.spacedBy(across), verticalArrangement = Arrangement.spacedBy(down)) {
-        itemsIndexed(found, key = { _, x -> x.id }) { _, x -> Box(Modifier.animateItem(), Alignment.BottomStart) { tile(x) } }
+    val grid = rememberLazyGridState()
+    val steps = if (tv) rememberGridSteps(found, columns, grid) else null
+    LazyVerticalGrid(GridCells.Fixed(columns), modifier.fillMaxWidth().then(steps?.keys ?: Modifier), grid, contentPadding = inside, horizontalArrangement = Arrangement.spacedBy(across), verticalArrangement = Arrangement.spacedBy(down)) {
+        itemsIndexed(found, key = { _, x -> x.id }) { _, x -> Box(Modifier.animateItem(), Alignment.BottomStart) { tile(x, steps?.spot(x.id) ?: Modifier) } }
         if (note.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { KText(note, KnStyle.body(if (tv) 26f else 15f), color = LocalCristal.current.muted) }
     }
+}
+
+/**
+ * Haut et bas gardent la colonne. Laissé à lui-même, le focus tombe au début d'une rangée qui n'est pas encore à l'écran :
+ * elle ne se compose qu'en y arrivant, un titre à la fois.
+ */
+private class GridSteps(private val scope: CoroutineScope, private val state: LazyGridState, private val columns: Int) {
+    var ids: List<String> = emptyList()
+    private val spots = mutableMapOf<String, FocusRequester>()
+    private var at = ""
+    private var want = -1
+    private var move: Job? = null
+
+    fun spot(id: String): Modifier = Modifier.focusRequester(spots.getOrPut(id) { FocusRequester() }).onFocusChanged { if (it.isFocused) at = id else if (at == id) at = "" }
+
+    val keys = Modifier.onPreviewKeyEvent { e ->
+        val down = e.key == Key.DirectionDown
+        if (e.type != KeyEventType.KeyDown || !down && e.key != Key.DirectionUp) return@onPreviewKeyEvent false
+        // Touche tenue : on part de là où l'on va, pas de là où l'on est encore.
+        val i = if (move?.isActive == true) want else ids.indexOf(at)
+        when {
+            i < 0 || !down && i < columns -> false
+            down && i / columns == (ids.size - 1) / columns -> true
+            else -> { go(if (down) minOf(i + columns, ids.size - 1) else i - columns, down); true }
+        }
+    }
+
+    private fun go(i: Int, down: Boolean) {
+        want = i
+        move?.cancel()
+        move = scope.launch {
+            val seen = state.layoutInfo.visibleItemsInfo
+            if (seen.none { it.index == i }) {
+                val rows = seen.map { it.offset.y }.distinct().sorted()
+                val step = if (rows.size > 1) rows[1] - rows[0] else seen.firstOrNull()?.size?.height ?: 0
+                state.animateScrollBy(if (down) step.toFloat() else -step.toFloat(), tween(160))
+                if (state.layoutInfo.visibleItemsInfo.none { it.index == i }) state.scrollToItem(i)
+            }
+            repeat(10) {
+                if (runCatching { spots[ids.getOrNull(i)]?.requestFocus() }.getOrNull() == true) return@launch
+                withFrameNanos { }
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberGridSteps(found: List<Title>, columns: Int, state: LazyGridState): GridSteps {
+    val scope = rememberCoroutineScope()
+    return remember(state, columns) { GridSteps(scope, state, columns) }.also { it.ids = found.map { x -> x.id } }
 }
 
 @Composable
@@ -179,10 +248,10 @@ private fun Tile(x: Title, radius: Dp, low: Boolean, opens: Boolean, go: (Title)
 }
 
 @Composable
-private fun TvTile(x: Title, opens: Boolean, go: (Title) -> Unit, star: ((Title) -> Unit)?) {
+private fun TvTile(x: Title, opens: Boolean, go: (Title) -> Unit, star: ((Title) -> Unit)?, spot: Modifier) {
     val t = texts()
     val p = LocalCristal.current
-    TvPressable({ go(x) }, Modifier, 1.075f, x.name + if (x.favorite) ", " + t.link("titles.favori") else "", onLong = star?.let { { it(x) } }, inert = !opens) { f ->
+    TvPressable({ go(x) }, spot, 1.075f, x.name + if (x.favorite) ", " + t.link("titles.favori") else "", onLong = star?.let { { it(x) } }, inert = !opens) { f ->
         Column {
             Box(Modifier.fillMaxWidth().tvHalo(f, p.text, if (x.app) 42.dp else 14.dp)) {
                 Cover(x, Modifier.fillMaxWidth(), 14.dp, shaded = !f)

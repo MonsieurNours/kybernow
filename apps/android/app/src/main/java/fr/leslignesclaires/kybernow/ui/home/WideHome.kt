@@ -264,7 +264,7 @@ private fun Resume(x: Title, picture: android.graphics.Bitmap?, height: Dp, cove
             val w = 1.dp.toPx()
             drawRoundRect(Color.White.copy(alpha = 0.16f), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(11.dp.toPx() - w / 2), Stroke(w))
         }) {
-            if (cover) Cover(x, Modifier.align(Alignment.BottomStart).padding(start = 14.dp, bottom = 14.dp).width(52.dp).ring(5.dp), 5.dp, shaded = false)
+            if (cover) Cover(x, Modifier.align(Alignment.BottomStart).padding(start = 14.dp, bottom = 14.dp).width(52.dp).ring(5.dp), 5.dp, off = off, shaded = false)
             Column(Modifier.align(Alignment.BottomStart).padding(start = if (cover) 80.dp else 14.dp, end = 14.dp, bottom = 13.dp)) {
                 val s = KnStyle.body(14f, leading = 1.35f)
                 if (opens) KText(t.link("titles.reprendre"), s, color = Color(0xFFDCE5E9), spoken = "")

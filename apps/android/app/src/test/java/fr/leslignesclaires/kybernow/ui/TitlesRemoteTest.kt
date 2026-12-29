@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
+import fr.leslignesclaires.kybernow.FakeCore
 import fr.leslignesclaires.kybernow.core.FormFactor
 import fr.leslignesclaires.kybernow.core.HomeTitles
 import fr.leslignesclaires.kybernow.model.DecoderInfo
@@ -146,7 +147,7 @@ class TitlesRemoteTest {
     @Test fun un_titre_qui_change_de_place_garde_le_focus() {
         home()
         repeat(6) { if (!at().startsWith("Titre")) press(Key.DirectionDown) }
-        press(Key.DirectionRight, 4)
+        repeat(9) { if (at() != "Titre 4") press(if ((at().substringAfter(' ').toIntOrNull() ?: 99) > 4) Key.DirectionLeft else Key.DirectionRight) }
         assertEquals("Titre 4", at())
         state = state.copy(titles = mapOf("a" to titles(order = listOf(4) + (0..39).minus(4), star = 4)))
         rule.waitForIdle()
