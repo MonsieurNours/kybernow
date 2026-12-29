@@ -358,7 +358,7 @@ fn situation(p: &mut Show, k: &str, still: bool) {
             series = false;
             if k == "absentInv" { (s.s.role, s.s.relay) = (Role::Guest(Right::Play), true) }
             if k == "absentRec" { s.s.recording = Some(2710) }
-            s.s.question = Some(Modal::Still(Still { minutes: 30, left: if still { 74 } else { 120 }, of: 120 }));
+            s.s.question = Some(Modal::Still(Still { minutes: 30, left: if still { 74 } else { 120 }, of: 120, said: None }));
         }
         "agrandir" | "agrandirNon" => {
             (s.s.image.definition, s.s.image.custom) = (2, 2);

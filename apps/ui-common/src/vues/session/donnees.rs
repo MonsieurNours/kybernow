@@ -91,6 +91,10 @@ pub struct Image {
     pub codec: Codec,
     /// Les formats impossibles, et pourquoi.
     pub refused: Vec<(Codec, String)>,
+    /// Les couleurs impossibles (leur rang), et pourquoi.
+    pub colours_refused: Vec<(usize, String)>,
+    /// Le profil Auto a déjà son test : le choisir ne le relance pas.
+    pub tested: bool,
     /// Ce que dit « Auto » : 0 avec ce profil, 1 PyroWave demande un câble, 2 PyroWave, car relié par câble.
     pub auto_note: usize,
     /// PyroWave sans câble : `wifi` ou `relais`.
@@ -101,8 +105,9 @@ pub struct Image {
     pub bitrate: u32,
     pub by_hand: bool,
     pub max_bitrate: u32,
-    /// Celui qui arrive vraiment.
+    /// Celui qui arrive vraiment ; celui que la session demande, quand l'app le sait (0 : le même).
     pub now: u32,
+    pub aim: u32,
     pub adaptive: bool,
     /// Comme cet écran, Au plus 4K, Sur mesure, Comme la fenêtre ; la taille sur mesure.
     pub definition: usize,
@@ -121,6 +126,8 @@ pub struct Image {
     /// Plus petite que l'écran d'ici.
     pub smaller: bool,
     pub restarting: Restart,
+    /// L'image est allégée pour cette session ; `None` : la barre n'en parle pas.
+    pub light: Option<bool>,
     /// L'image d'un invité : Auto, Comme l'hôte, 4K, 1080p, 720p.
     pub quality: usize,
 }
@@ -134,6 +141,8 @@ impl Default for Image {
             auto: Codec::Hevc,
             codec: Codec::Hevc,
             refused: Vec::new(),
+            colours_refused: Vec::new(),
+            tested: false,
             auto_note: 0,
             risky: None,
             colours: 0,
@@ -141,6 +150,7 @@ impl Default for Image {
             by_hand: false,
             max_bitrate: 500,
             now: 50,
+            aim: 0,
             adaptive: true,
             definition: 0,
             custom: 2,
@@ -154,6 +164,7 @@ impl Default for Image {
             screen: (1920, 1080),
             smaller: false,
             restarting: Restart::No,
+            light: None,
             quality: 0,
         }
     }
@@ -197,8 +208,9 @@ pub struct Pad {
 pub struct Controls {
     /// Auto, Du bureau, Des jeux.
     pub mouse: usize,
-    /// Stylet : pression, ou souris.
+    /// Stylet : pression, ou souris ; aucun stylet ici.
     pub pen: usize,
+    pub no_pen: bool,
     /// En plein écran, Toujours, Jamais.
     pub immersive: usize,
     pub clipboard: bool,
@@ -206,9 +218,12 @@ pub struct Controls {
     /// L'ordinateur ne prend pas de manette.
     pub pads_refused: bool,
     pub rumble: bool,
-    /// À la télé : la télécommande, la manette servent de souris.
+    /// À la télé : cet appareil a une télécommande ; elle, ou la manette, sert de souris.
+    pub remote: bool,
     pub remote_mouse: bool,
     pub pad_mouse: bool,
+    /// Au bureau aussi, la manette peut servir de souris.
+    pub pad_mouse_here: bool,
     /// Face à un Mac : ses touches, et Ctrl agit comme ⌘.
     pub mac: bool,
     pub ctrl_command: bool,
@@ -216,7 +231,7 @@ pub struct Controls {
 
 impl Default for Controls {
     fn default() -> Controls {
-        Controls { mouse: 0, pen: 0, immersive: 0, clipboard: true, pads: Vec::new(), pads_refused: false, rumble: true, remote_mouse: false, pad_mouse: false, mac: false, ctrl_command: true }
+        Controls { mouse: 0, pen: 0, no_pen: false, immersive: 0, clipboard: true, pads: Vec::new(), pads_refused: false, rumble: true, remote: true, remote_mouse: false, pad_mouse: false, pad_mouse_here: false, mac: false, ctrl_command: true }
     }
 }
 
@@ -240,9 +255,21 @@ pub struct Share {
     pub request: Option<(String, String)>,
     pub guests: Vec<Guest>,
     pub speak: bool,
-    /// Le prêt en attente.
+    /// La Station ne sait pas laisser parler les invités.
+    pub silent: bool,
+    /// Le partage est impossible ici : pourquoi. Ce qui se dit sous le code : un refus, le relais qui ne répond pas. Le lien
+    /// n'est pas encore prêt.
+    pub refused: Option<String>,
+    pub note: Option<String>,
+    pub waits: Option<String>,
+    /// Le prêt en attente ; les mêmes empêchements.
     pub lend_code: String,
     pub lend_qr: Option<Qr>,
+    pub lend_refused: Option<String>,
+    pub lend_note: Option<String>,
+    pub lend_waits: Option<String>,
+    /// L'enregistrement est coupé sur l'ordinateur : ce qu'il en dit.
+    pub record_refused: Option<String>,
 }
 
 /// Un autre ordinateur, à côté de celui-ci.
@@ -287,7 +314,7 @@ pub struct Computer {
 /// Les mesures, une par seconde.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Stats {
-    /// Le trajet d'une image, en millisecondes : capture, encodage, envoi, réseau, décodage, affichage.
+    /// Le trajet d'une image, en millisecondes : capture, encodage, envoi, réseau, décodage, affichage. Négatif : pas mesuré.
     pub steps: [f64; 6],
     /// Les trente dernières secondes, la plus récente à la fin.
     pub latency: Vec<f64>,
@@ -298,6 +325,8 @@ pub struct Stats {
     pub lost_frames: u32,
     pub lost_packets: u32,
     pub keyframes: u32,
+    /// Les autres lignes que l'app sait dire : leur nom, leur valeur.
+    pub more: Vec<(String, String)>,
 }
 
 impl Stats {
@@ -314,6 +343,8 @@ pub struct Console {
     /// Une PS4 : H.264 seul.
     pub ps4: bool,
     pub hdr: bool,
+    /// Ses réglages s'ouvrent aussi à la télé.
+    pub settings: bool,
     /// Une manette joue ; sinon le clavier et la souris.
     pub pad: bool,
     pub captured: bool,
@@ -338,6 +369,8 @@ pub struct Session {
     /// Qui prête l'ordinateur, et le temps qui reste (« 1 h 20 »).
     pub friend: String,
     pub left: String,
+    /// Le prêt n'a pas d'heure de fin : `left` est toute la phrase.
+    pub endless: bool,
     /// Qui partage, pour un invité.
     pub host: String,
     pub link: Link,
@@ -392,6 +425,10 @@ impl Session {
     }
     pub fn camera_here(&self) -> bool {
         self.sound.has_camera && self.console.is_none() && !self.guest()
+    }
+    /// Le débit que la session demande.
+    pub fn aim(&self) -> u32 {
+        if self.image.aim > 0 { self.image.aim } else { self.image.now }
     }
     /// L'enregistrement que la personne peut voir et arrêter : pas celui d'un prêt.
     pub fn recorded(&self) -> Option<u32> {

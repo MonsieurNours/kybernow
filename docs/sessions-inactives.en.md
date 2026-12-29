@@ -88,6 +88,6 @@ Admin's feed says so: “Session of {device} closed after 30 min without activit
 - **Bridges**: Apple `on_idle`, `on_idle_end`, `kn_session_idle_warned`, `kn_session_stay` (Swift `onIdle`, `onIdleEnd`, `idleWarned`, `stay()`); Android `warns_idle`, `onIdle`, `onIdleEnd`, `Native.sessionIdleWarned`, `Native.sessionStay`.
 - **Web client**: `presence.ts` (same rules), `idle.svelte.ts`, `IdleNotice.svelte`. The duration is kept by the heartbeat Worker, which a hidden tab doesn't slow down.
 
-**Where the apps stand**: the web client shows the notice. The others have everything they need and will show it with their new session screen; until then they say nothing and their session is never closed.
+**Where the apps stand**: the web client and the Linux app show the notice. The others have everything they need and will show it with their new session screen; until then they say nothing and their session is never closed.
 
 Tests: simulated clocks in `idle.rs` (Station), `idle_tests.rs` (through the real routes), `presence.rs` and `session.rs` (core), `presence.test.ts` and `idle.test.ts` (web client). To do on real devices: [ROADMAP.en.md](../ROADMAP.en.md).

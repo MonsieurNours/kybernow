@@ -90,6 +90,8 @@ pub struct Sheet {
     look: Option<Look>,
     /// L'interface apparaît encore, à l'ouverture de l'app.
     fading: bool,
+    /// Le bloc est parti pour la session : sa mémoire est rendue.
+    resting: bool,
     cost: Cost,
 }
 
@@ -109,7 +111,7 @@ struct Cost {
 impl Sheet {
     pub fn new(win: Window, small: bool) -> Sheet {
         prepare(small);
-        Sheet { win, begun: Instant::now(), tex: std::ptr::null_mut(), tex_size: (0, 0), slab: None, broken: false, small, frame: None, look: None, fading: false, cost: Cost { on: std::env::var_os("KYBERNOW_MESURE").is_some(), ..Cost::default() } }
+        Sheet { win, begun: Instant::now(), tex: std::ptr::null_mut(), tex_size: (0, 0), slab: None, broken: false, small, frame: None, look: None, fading: false, resting: false, cost: Cost { on: std::env::var_os("KYBERNOW_MESURE").is_some(), ..Cost::default() } }
     }
 
     /// L'heure de cet écran, en millisecondes.
@@ -182,6 +184,13 @@ impl Sheet {
 
     /// Le bloc : son image, ses textures, l'heure.
     fn advance(&mut self, ui: &mut Ui, card: &impl Card, now: f64) {
+        // En session, le bloc n'est plus là : rien de lui n'est relu ni redessiné quand un avis passe ou que la barre s'ouvre.
+        if self.frame.is_some() && ui.in_session() && ui.block.phase() == Phase::Gone {
+            if !std::mem::replace(&mut self.resting, true) { self.rest() }
+            self.frame = Some(ui.block.tick(now));
+            return;
+        }
+        self.resting = false;
         // La première image part sans attendre les programmes de la carte graphique : le bloc éteint, celui du démarrage
         // du système, reste à l'écran pendant qu'ils se préparent.
         if self.frame.is_none() {
@@ -263,17 +272,18 @@ impl Sheet {
     pub fn draw(&mut self, ui: &Ui, card: &impl Card, out: (i32, i32)) {
         let Some(f) = self.frame else { return };
         match (&mut self.slab, self.look) {
+            // Parti : ses textures sont rendues, il ne reste que les commandes de la session.
+            _ if f.phase == Phase::Gone => {}
             (Some(s), Some(look)) if f.program != Program::Still => {
                 card.flush();
                 unsafe { s.view.draw(&f, look, [0, 0, out.0, out.1]) };
             }
-            _ if f.phase != Phase::Gone => {
+            _ => {
                 let [r, g, b] = if ui.dark || ui.place != Place::Desk { [5, 7, 10] } else { [242, 245, 246] };
                 card.fill([r, g, b, (f.cover * 255.0) as u8]);
             }
-            _ => {}
         }
-        if !self.tex.is_null() && f.phase != Phase::Gone {
+        if !self.tex.is_null() && (f.phase != Phase::Gone || ui.in_session()) {
             let (opacity, down) = ui.veil();
             if opacity > 0.0 { card.copy(self.tex, opacity, down / ui.size.1.max(1.0)) }
         }

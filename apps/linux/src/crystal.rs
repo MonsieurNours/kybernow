@@ -49,6 +49,7 @@ pub struct Crystal {
     boxed: Option<kybernow_ui::appli::boitier::Now>,
     ps: crate::crystal_ps::Seen,
     lend: crate::crystal_lend::Flow,
+    pub live: crate::crystal_session::Flow,
 }
 
 /// Le nouvel écran a-t-il de quoi montrer ce que l'app montre ? Le reste garde son dessin en attendant sa refonte.
@@ -129,7 +130,7 @@ pub fn command(act: &'static str, label: impl Into<String>, main: bool) -> Comma
     Command { act, label: label.into(), icon: "", main, off: false }
 }
 
-fn profile_index(p: Profile) -> Option<usize> {
+pub fn profile_index(p: Profile) -> Option<usize> {
     [Profile::Jeu, Profile::Bureau, Profile::Max, Profile::Auto].iter().position(|x| *x == p)
 }
 
@@ -329,7 +330,7 @@ pub fn stage(s: &SessionUi) -> Option<Stage> {
 impl Crystal {
     /// `size` : l'écran, en points.
     pub fn new(app: &App, size: (f32, f32), now: f64) -> Crystal {
-        let mut c = Crystal { ui: Ui::new(place(app.layout), size, World::default()), session: None, told: None, asked: false, toast: None, woke: 0.0, given: HashMap::new(), world: String::new(), walking: false, boxed: None, ps: Default::default(), lend: Default::default() };
+        let mut c = Crystal { ui: Ui::new(place(app.layout), size, World::default()), session: None, told: None, asked: false, toast: None, woke: 0.0, given: HashMap::new(), world: String::new(), walking: false, boxed: None, ps: Default::default(), lend: Default::default(), live: Default::default() };
         c.give_pictures(app);
         let w = world(app);
         c.world = mark(&w);
@@ -370,18 +371,22 @@ impl Crystal {
             Layout::Handheld => Some(app.pads.first().map_or(Pad::Deck, |p| Pad::of(&p.name, 0))).map(|p| if p == Pad::Xbox { Pad::Deck } else { p }),
             Layout::Tv => app.pads.first().map(|p| Pad::of(&p.name, 0)),
         };
-        self.give_pictures(app);
-        let boxed = crate::crystal_os::sync(&mut self.ui, app, &mut self.boxed);
-        let w = world(app);
-        let m = mark(&w);
-        if m != self.world {
-            self.world = m;
-            self.ui.set_world(w);
+        // En session, l'accueil ne se voit pas : il se refait au retour.
+        let away = session.is_some() && self.ui.in_session();
+        if !away { self.give_pictures(app) }
+        let boxed = !away && crate::crystal_os::sync(&mut self.ui, app, &mut self.boxed);
+        if !away {
+            let w = world(app);
+            let m = mark(&w);
+            if m != self.world {
+                self.world = m;
+                self.ui.set_world(w);
+            }
         }
         if let Some((text, at)) = &app.toast && self.toast != Some(*at) {
             self.toast = Some(*at);
             if at.elapsed().as_secs() < 4 {
-                self.ui.say("", text.clone());
+                if away { crate::crystal_session::say(&mut self.ui, "", text) } else { self.ui.say("", text.clone()) }
             }
         }
         // Le réveil demandé d'ici : l'app dit quand il a répondu, ou qu'elle n'attend plus.
@@ -392,6 +397,8 @@ impl Crystal {
             }
         }
         match session {
+            // Fermée faute d'activité : la même page pour tous, avant celle du prêt ou du partage.
+            Some(s) if s.idle_end.is_some() && matches!(s.phase, Phase::Ended { .. }) => self.follow(app, s),
             Some(s) if s.console.is_some() => crate::crystal_ps::follow(&mut self.ui, app, s, &self.ps),
             Some(s) if s.borrow.is_some() => {
                 self.session = Some(s.id);
@@ -407,6 +414,7 @@ impl Crystal {
                 crate::crystal_ps::sync(&mut self.ui, app, &mut self.ps);
             }
         }
+        if let Some(s) = session { crate::crystal_session::sync(&mut self.ui, app, s, &mut self.live) }
         self.asked = false;
     }
 
@@ -469,7 +477,7 @@ impl Crystal {
 
     /// La fin voulue d'une session : le bloc se referme. Une annulation ou un échec : l'accueil, tout de suite.
     fn leave(&mut self) {
-        if matches!(self.ui.mode, Mode::Session) { self.ui.session_over() } else { self.ui.go_home() }
+        if self.ui.in_session() { self.ui.session_over() } else { self.ui.go_home() }
     }
 
     fn home(&mut self, app: &App) {
@@ -528,7 +536,7 @@ impl Crystal {
 
     /// L'écran n'a plus rien à dessiner : la session a la place.
     pub fn gone(&self) -> bool {
-        self.ui.mode == Mode::Session && matches!(self.ui.block.phase(), kybernow_rules::block::Phase::Gone)
+        self.ui.in_session() && matches!(self.ui.block.phase(), kybernow_rules::block::Phase::Gone)
     }
 
     /// Ce que l'écran a demandé, dans les mots de l'app.
@@ -543,6 +551,10 @@ impl Crystal {
             }
             self.asked |= matches!(o, Order::Connect { .. } | Order::Console(ConsoleAsk::Play { .. }));
             // L'app garde peut-être autre chose que ce que l'écran vient de changer : il le relit.
+            if let Some(a) = crate::crystal_session::obey(&mut self.ui, app, session, &o, &mut self.live) {
+                acts.extend(a);
+                continue;
+            }
             if let Some(a) = crate::crystal_ps::obey(&mut self.ui, app, session, &o, &mut self.ps).or_else(|| crate::crystal_lend::obey(&mut self.ui, app, session, &o, &mut self.lend)) {
                 self.world.clear();
                 acts.extend(a);
@@ -561,6 +573,7 @@ impl Crystal {
         }
         acts.extend(crate::crystal_lend::put(app, &mut self.lend));
         acts.extend(crate::crystal_ps::put(&mut self.ui, app, session, &mut self.ps));
+        acts.extend(crate::crystal_session::put(&mut self.ui, app, session, &mut self.live));
         acts
     }
 }
@@ -582,6 +595,12 @@ fn failure(app: &App, s: &SessionUi, error: &str) -> (View, Form) {
         (View::E1, f)
     };
     let home = || command("accueil", if app.sessions.len() > 1 { t("common.close") } else { t("common.backToHome") }, false);
+    // Fermée faute d'activité : ni une panne, ni un refus. « Revenir » refait la même connexion.
+    if let Some(e) = &s.idle_end {
+        let back = e.come_back.clone().map(|w| command("relier", w, true));
+        let close = if e.come_back.is_some() { home() } else { command("accueil", t("common.close"), true) };
+        return tell(f, e.text.clone(), String::new(), back.into_iter().chain([close]).collect(), false);
+    }
     // Un partage : la phrase de l'hôte, ou celle de la demande.
     if s.guest.is_some() {
         return tell(f, said, String::new(), vec![command("joindre", tx("link.start.join.joinWithACode"), true), home()], false);
@@ -748,7 +767,15 @@ fn step(app: &mut App, session: Option<SessionId>, act: &str, _value: &str) -> V
             Vec::new()
         }
         "relier" => {
+            // Un invité : la même demande, refaite (« Regarder », ou le code du partage).
+            let guest = session.and_then(|id| app.session_by(id)).and_then(|s| s.guest.clone());
             close(app);
+            if let Some(g) = guest {
+                if let Some(w) = g.watch { return vec![Action::Watch { host: w.host }] }
+                app.go(Screen::Join);
+                app.join.busy = false;
+                return app.activate(Target::JoinGo);
+            }
             let Some(h) = host.and_then(|id| app.store.host(&id)) else { return Vec::new() };
             vec![Action::Connect { host: h.id.clone(), profile: h.settings.profile }]
         }

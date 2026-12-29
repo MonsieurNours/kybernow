@@ -420,6 +420,8 @@ pub struct Ui {
     loan: Option<LoanPage>,
     /// Les commandes de la session, dès que l'app en donne l'état.
     pub board: Option<Board>,
+    /// La manette choisit la réponse d'un avis du prêt posé sur la session.
+    loan_held: bool,
     /// Ce qui est dessiné sous elles (vitrine : l'image de l'ordinateur).
     pub under: Html,
     pages: Option<reglages::Pages>,
@@ -512,6 +514,7 @@ impl Ui {
             ps: ConsolePage::default(),
             loan: None,
             board: None,
+            loan_held: false,
             under: Html::default(),
             pages: None,
             tele: None,
@@ -747,9 +750,47 @@ impl Ui {
             }
         }
     }
-    /// La session a l'écran, et ses commandes prennent les touches et le pointeur : rien ne va à l'ordinateur.
+    /// La session a l'écran ; un avis du prêt peut y être posé.
+    pub fn in_session(&self) -> bool {
+        self.mode == Mode::Session || self.posed()
+    }
+    /// Un avis du prêt est posé sur la session : elle garde ses commandes.
+    fn posed(&self) -> bool {
+        self.board.is_some() && self.loan_view().is_some_and(vues::pret::View::over_video)
+    }
+    /// Quelque chose se dessine : faux, la vidéo est seule à l'écran.
+    pub fn shown(&self) -> bool {
+        !self.in_session() || self.posed() || self.board.as_ref().is_some_and(Board::shown) || !matches!(self.block.phase(), kybernow_rules::block::Phase::Gone)
+    }
+    /// Les commandes de la session prennent les touches et le pointeur : rien ne va à l'ordinateur.
     pub fn holds_input(&self) -> bool {
-        self.mode != Mode::Session || self.board.as_ref().is_some_and(Board::is_open)
+        !self.in_session() || self.loan_held && self.posed() || self.board.as_ref().is_some_and(Board::is_open)
+    }
+    /// Ce point est-il à l'interface ? Sinon, le geste va à l'ordinateur.
+    pub fn owns(&self, win: &Window, x: f32, y: f32) -> bool {
+        self.holds_input() || self.on_loan(win, x, y) || self.board.as_ref().is_some_and(|b| b.owns(win, x, y))
+    }
+    /// Sous ce point, une commande de l'avis du prêt.
+    fn on_loan(&self, win: &Window, x: f32, y: f32) -> bool {
+        self.posed() && Self::loan_node(win, win.under(x, y))
+    }
+    fn loan_node(win: &Window, mut n: Id) -> bool {
+        while n != NONE && !win.dom.nodes[n].has_class("h-ui") { n = win.dom.nodes[n].parent }
+        n != NONE
+    }
+    /// Les quatre touches de la manette, ou ce qui en tient lieu : ouvre ou ferme le menu. Un avis qui attend une réponse
+    /// prend d'abord le choix.
+    pub fn toggle_menu(&mut self) {
+        let ask = self.loan_view().is_some_and(|v| matches!(v, vues::pret::View::NoticeRequest | vues::pret::View::NoticeSlot | vues::pret::View::NoticeCancelled));
+        if self.posed() && ask && !self.loan_held && self.board.as_ref().is_some_and(|b| !b.is_open()) {
+            self.loan_held = true;
+            self.keyboard = true;
+            self.want = Some(".h-avis .bt.pr\n.h-avis .bt".into());
+            return;
+        }
+        self.loan_held = false;
+        if let Some(b) = &mut self.board { b.toggle() }
+        self.gather();
     }
     pub fn now(&self) -> f64 {
         self.now
@@ -1337,7 +1378,8 @@ impl Ui {
             self.case_event(e, win);
             return;
         }
-        if self.mode == Mode::Session {
+        if self.in_session() {
+            if self.posed() && self.posed_event(&e, win) { return }
             if let Some(b) = &mut self.board { b.at(now); b.event(e, win) }
             self.gather();
             return;
@@ -1427,6 +1469,39 @@ impl Ui {
                 if now - t < HOLD { let n = win.find(&format!("[data-id=\"{id}\"]")); if n != NONE { self.fire(n, win) } }
             },
         }
+    }
+
+    /// L'avis du prêt posé sur la session prend ses clics, et les touches quand la manette lui a été donnée.
+    fn posed_event(&mut self, e: &Event, win: &mut Window) -> bool {
+        match *e {
+            Event::Down(x, y) | Event::Up(x, y) if self.on_loan(win, x, y) => {
+                win.point(Some((x, y)));
+                let n = win.hovered();
+                let down = matches!(e, Event::Down(..));
+                win.press(down);
+                if !down { self.fire(n, win) }
+            }
+            Event::Choose(ref q) => {
+                let n = win.find(q);
+                if !Self::loan_node(win, n) { return false }
+                self.fire(n, win);
+            }
+            Event::Key { key, repeat, .. } if self.loan_held => {
+                let l = win.all(".h-avis .bt", 0);
+                let i = l.iter().position(|n| *n == win.focused());
+                let by = match key { Key::Left | Key::Up => l.len().saturating_sub(1), Key::Right | Key::Down | Key::Tab => 1, _ => 0 };
+                match (key, i) {
+                    // Le jeu reprend la main, l'avis attend toujours.
+                    (Key::Escape | Key::Back, _) => { self.loan_held = false; win.set_focus(NONE, false) }
+                    (Key::Enter | Key::Space, Some(i)) if !repeat => self.fire(l[i], win),
+                    (_, _) if by > 0 && !l.is_empty() => win.set_focus(l[(i.unwrap_or(0) + by) % l.len()], true),
+                    _ => {}
+                }
+            }
+            _ => return false,
+        }
+        if !self.posed() { self.loan_held = false }
+        true
     }
 
     fn click(&mut self, n: Id, win: &mut Window) {
@@ -1941,7 +2016,11 @@ impl Ui {
         let open = self.block.beam_and_opening().1 > 0.0 && !self.block.joining();
         let margin = bloc::margin(self.place, self.size);
         if self.on_console() { return crate::vues::consoles::stage(self.place, self.dark, margin, self.console_mode(), open, body) }
-        if self.mode == Mode::Lend { return self.loan_stage(open, body) }
+        if self.posed() {
+            let h = html!("<div class=\"ecran nuit\">{}</div>", self.board.as_ref().map(Board::html));
+            return self.loan_stage(open, body, Some(if self.place == Place::Deck { html!("<div class=\"dk-w\">{}</div>", h) } else { h }));
+        }
+        if self.mode == Mode::Lend { return self.loan_stage(open, body, None) }
         if let (Mode::Journey, Some(p)) = (self.mode, self.step_page()) {
             return vues::stage(Stage { place: self.place, dark: self.dark, tint: self.machine().tint, block: Some(open), scene: "ajouter", body, journey: Some(p.shell_class()), legend: false, class: "", margin });
         }
@@ -1972,12 +2051,19 @@ impl Ui {
     pub fn update(&mut self, win: &mut Window, now: f64) {
         self.tick(now);
         win.mark_focus = !self.desk() && (self.mode == Mode::Journey || self.case.is_some() || self.typing.is_some() || self.pads.is_some() || self.salon.is_some() || self.top() == Some(Kind::Keys)) || self.loan_view() == Some(crate::vues::pret::View::Launcher);
-        if let (Mode::Session, true) = (self.mode, self.board.is_some()) {
+        if self.in_session() && self.board.is_some() {
+            // Un avis arrivé sans qu'on l'ait demandé ne prend pas le foyer.
+            let want = self.want.take().filter(|_| self.loan_held);
             // La barre se mesure, puis le panneau se place : quelques mises en page de suite, seulement quand quelque chose change.
             for _ in 0..8 {
                 let h = self.html();
                 win.lay(&h, now);
                 if !self.board.as_mut().is_some_and(|b| b.settle(win)) { break }
+            }
+            if let Some(n) = want.and_then(|q| q.lines().find_map(|q| win.all(q, 0).into_iter().next())) {
+                win.set_focus(n, true);
+                let h = self.html();
+                win.lay(&h, now);
             }
             self.gather();
             return;

@@ -691,6 +691,10 @@ pub struct Stats {
     /// La ligne « Débit visé » sous « Débit » : son libellé et son texte, déjà dits par le cœur
     /// (`TargetBitrate::label`, `text` : « 42 / 60 Mbit/s · baissé, réseau saturé »). `None` : pas de ligne.
     pub target: Option<(String, String)>,
+    /// Le même, en Mbit/s : demandé, celui du profil ou du réglage, et s'il a baissé parce que le réseau sature.
+    pub aim: Option<(u32, u32, bool)>,
+    /// Images clés demandées depuis le début de la session.
+    pub session_keys: u64,
 }
 
 impl Stats {
@@ -1538,6 +1542,70 @@ pub struct SessionUi {
     pub reminder: Option<(kybernow_ui::shortcuts::Reminder, Instant)>,
     /// La Station a redémarré pendant cette connexion : si l'image n'arrive toujours pas, l'échec le dit.
     pub restarted: bool,
+    /// Les commandes de la 0.90 (`crystal_session`) tiennent cette session ; quelque chose d'ouvert prend les touches et le
+    /// pointeur ; ce que l'app leur demande (un raccourci, la combinaison de la manette).
+    pub crystal: bool,
+    pub held: bool,
+    pub asks: Vec<Ask>,
+    /// Session inactive (docs/sessions-inactives.md) : l'avis en cours, et pourquoi la session s'est fermée.
+    pub idle: Option<IdleUi>,
+    pub idle_end: Option<IdleEndUi>,
+    /// Sur l'ordinateur de quelqu'un d'autre, ce qui se choisit vaut pour cette session seulement.
+    pub own: Own,
+    /// Les vibrations sont coupées pour cette session.
+    pub no_rumble: bool,
+}
+
+/// Ce que l'app demande aux commandes de la session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ask {
+    /// Ouvrir ou fermer le menu.
+    Menu,
+    /// Ctrl + Alt + Maj et cette touche.
+    Key(char),
+}
+
+/// « Vous êtes toujours là ? » (`IdleNotice` du cœur), déjà écrit pour cette personne.
+#[derive(Clone, Debug, PartialEq)]
+pub struct IdleUi {
+    pub id: u64,
+    pub title: String,
+    /// Le titre quand la session n'est pas celle que l'on regarde.
+    pub away: String,
+    pub text: String,
+    pub stay: String,
+    /// « Il reste {time} ».
+    pub left: String,
+    /// Secondes avant la fin, comptées depuis `at` ; `None` : elle attend l'enregistrement. `of` : au départ de l'avis.
+    pub ends_in: Option<u64>,
+    pub of: u64,
+    pub visible: bool,
+    pub at: Instant,
+    /// La personne est prévenue de cet envoi-ci : le cœur le sait.
+    pub warned: bool,
+}
+
+impl IdleUi {
+    /// Les secondes qui restent, maintenant.
+    pub fn secs(&self) -> Option<u64> {
+        self.ends_in.map(|s| s.saturating_sub(self.at.elapsed().as_secs()))
+    }
+}
+
+/// La fin d'une session inactive : ce qui se dit, et « Revenir » (`None` : l'ordinateur prêté est rendu).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IdleEndUi {
+    pub text: String,
+    pub come_back: Option<String>,
+}
+
+/// Les choix d'un invité ou d'un ami : l'app ne garde rien de cet ordinateur.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Own {
+    pub mouse: Option<String>,
+    pub immersive: Option<String>,
+    pub menu: Option<String>,
+    pub button: Option<[f32; 2]>,
 }
 
 impl SessionUi {
@@ -1672,6 +1740,13 @@ impl SessionUi {
             shortcuts_reminded: false,
             reminder: None,
             restarted: false,
+            crystal: false,
+            held: false,
+            asks: Vec::new(),
+            idle: None,
+            idle_end: None,
+            own: Own::default(),
+            no_rumble: false,
         }
     }
 
@@ -1760,7 +1835,7 @@ impl SessionUi {
     /// couverte. Un menu déroulant de la barre n'en est pas un : la souris garde le chemin de l'image, qui tient
     /// la barre ouverte et referme le menu au clic à côté (rien ne part alors à l'ordinateur).
     pub fn panel_open(&self) -> bool {
-        self.menu || self.keys || self.share_panel || self.lend_panel || self.watch_panel || self.shortcuts
+        self.held || self.menu || self.keys || self.share_panel || self.lend_panel || self.watch_panel || self.shortcuts
     }
 
     /// Un panneau du partage est montré par-dessus l'image.
@@ -2673,6 +2748,15 @@ pub enum Action {
     /// dont c'est le clavier, `None` pour l'ajout d'un ordinateur.
     OpenKeyboard(Option<SessionId>),
     ReleaseAll(SessionId),
+    /// Session inactive : « Rester », ou un geste que l'ordinateur ne voit pas (`Session::stay`) ; l'avis `1` est affiché
+    /// (`Session::idle_warned`) ; une notification du système.
+    Stay(SessionId),
+    IdleWarned(SessionId, u64),
+    Notify { session: SessionId, idle: u64, title: String, text: String },
+    /// « Écrans affichés » changé en session : le cœur refait le plan des écrans.
+    Displays(SessionId),
+    /// « Presse-papiers partagé » changé en session.
+    Clipboard(SessionId, bool),
     Disconnect(SessionId),
     CancelConnect(SessionId),
     Language,
@@ -2949,13 +3033,13 @@ impl App {
     /// « Mode immersif » de l'ordinateur d'une session (`fullscreen`, `always`, `never`) ; un invité, sans
     /// réglages de l'ordinateur : `fullscreen`.
     pub fn immersive_of(&self, id: SessionId) -> &str {
-        self.session_by(id).and_then(|s| self.store.host(&s.host)).map_or("fullscreen", |h| h.settings.immersive.as_str())
+        self.session_by(id).map_or("fullscreen", |s| self.store.host(&s.host).map_or(s.own.immersive.as_deref().unwrap_or("fullscreen"), |h| h.settings.immersive.as_str()))
     }
 
     /// « Menu de session » de l'ordinateur d'une session (`bar`, `button`) ; un invité, sans réglages de
     /// l'ordinateur : `bar`.
     pub fn menu_of(&self, id: SessionId) -> &str {
-        self.session_by(id).and_then(|s| self.store.host(&s.host)).map_or(MENU[0], |h| h.settings.menu.as_str())
+        self.session_by(id).map_or(MENU[0], |s| self.store.host(&s.host).map_or(s.own.menu.as_deref().unwrap_or(MENU[0]), |h| h.settings.menu.as_str()))
     }
 
     /// Le bouton flottant remplace le geste du bord haut pour cette session : au bureau, « Bouton flottant » choisi
@@ -4330,26 +4414,11 @@ impl App {
         }
     }
 
-    /// Ouvre le menu de session (combinaison de la manette, toucher en haut).
-    pub fn open_menu(&mut self) -> Vec<Action> {
-        if let Some(s) = Self::active_in(&mut self.sessions, self.active)
-            && !s.menu
-            && !s.share_panel
-            && !s.lend_panel
-            && !s.watch_panel
-            && matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. })
-        {
-            let id = s.id;
-            s.menu = true;
-            s.keys = false;
-            s.shortcuts = false;
-            s.bar = false;
-            s.bar_menu = None;
-            self.screen = Screen::Session;
-            self.focus = Target::Menu(MenuItem::Resume);
-            return vec![Action::ReleaseAll(id)];
+    /// Demande quelque chose aux commandes de cette session, dès que son image est là.
+    pub fn ask(&mut self, id: SessionId, a: Ask) {
+        if let Some(s) = self.session_by_mut(id).filter(|s| s.opened_at.is_some() && matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. })) {
+            s.asks.push(a);
         }
-        Vec::new()
     }
 
     pub fn activate(&mut self, t: Target) -> Vec<Action> {
@@ -4995,7 +5064,7 @@ impl App {
     /// Le profil choisi en session est gardé pour cet ordinateur.
     /// Auto choisi en session (barre, menu) sans test gardé pour cet ordinateur : le profil ne change pas, le panneau
     /// du test s'ouvrira après la session, l'avis « Le test se fera à la fin de la session. » le dit. Rend vrai dans ce cas.
-    fn session_auto_pending(&mut self) -> bool {
+    pub fn session_auto_pending(&mut self) -> bool {
         let Some(host) = self.session().map(|s| s.host.clone()) else { return false };
         if self.store.host(&host).is_none_or(|h| h.settings.auto_view().is_some()) {
             return false;
@@ -5137,7 +5206,7 @@ impl App {
 
     /// Le menu de la souris de la barre : le choix s'applique tout de suite et reste pour cet ordinateur, comme le
     /// réglage « Souris » de la rubrique Commandes (docs/link-ui.md, barre de session).
-    fn pick_mouse(&mut self, i: usize) -> Vec<Action> {
+    pub fn pick_mouse(&mut self, i: usize) -> Vec<Action> {
         let Some(mode) = MOUSE_MODES.get(i).map(|m| m.0) else { return Vec::new() };
         let Some(s) = self.session_mut() else { return Vec::new() };
         s.bar_menu = None;
@@ -5146,13 +5215,15 @@ impl App {
         if let Some(h) = self.store.host_mut(&host) {
             h.settings.mouse = mode.to_string();
             actions.push(Action::Save);
+        } else if let Some(s) = self.session_mut() {
+            s.own.mouse = Some(mode.to_string());
         }
         actions
     }
 
     /// La ligne « Stylet » du menu de la souris : le choix s'applique tout de suite et reste pour cet ordinateur, comme
     /// le réglage « Stylet » de la rubrique Commandes ; le menu se ferme.
-    fn pick_pen(&mut self, i: usize) -> Vec<Action> {
+    pub fn pick_pen(&mut self, i: usize) -> Vec<Action> {
         let Some(mode) = crate::pen::MODES.get(i).copied() else { return Vec::new() };
         let Some(s) = self.session_mut() else { return Vec::new() };
         s.bar_menu = None;
@@ -5162,8 +5233,8 @@ impl App {
 
     /// Le réglage de la souris de l'ordinateur d'une session (`auto`, `desktop`, `game`) ; « Auto » sans réglage
     /// (invité, emprunt).
-    pub fn mouse_setting(&self, s: &SessionUi) -> &str {
-        self.store.host(&s.host).map_or("auto", |h| h.settings.mouse.as_str())
+    pub fn mouse_setting<'a>(&'a self, s: &'a SessionUi) -> &'a str {
+        self.store.host(&s.host).map_or(s.own.mouse.as_deref().unwrap_or("auto"), |h| h.settings.mouse.as_str())
     }
 
     /// Le presse-papiers est partagé avec l'ordinateur de cette session (le réglage de l'ordinateur ; jamais pour un
@@ -5184,7 +5255,12 @@ impl App {
     /// devant. Hors ligne : il se réveille (ou se sonde à nouveau) comme sur l'accueil. Sinon
     /// une session de plus s'ouvre, dans une fenêtre, tant qu'il y a de la place.
     fn bar_computer(&mut self, i: usize) -> Vec<Action> {
-        let Some(h) = self.store.hosts.get(i) else { return Vec::new() };
+        let Some(id) = self.store.hosts.get(i).map(|h| h.id.clone()) else { return Vec::new() };
+        self.open_computer(&id)
+    }
+
+    pub fn open_computer(&mut self, id: &str) -> Vec<Action> {
+        let Some(h) = self.store.host(id) else { return Vec::new() };
         let (id, profile, can_wake) = (h.id.clone(), h.settings.profile, h.can_wake());
         // Une ligne inactive (réveil en cours, quatre sessions) laisse le menu ouvert.
         let offline = self.live.get(&id).is_some_and(|l| l.online == Online::Offline);
@@ -5274,7 +5350,7 @@ impl App {
     /// Un écran choisi (menu de la barre, ou panneau à la manette) : demandé à la Station, qui relance l'image ; la
     /// coche suit tout de suite (`Session::watch_display` la corrige si la Station refuse). Le menu ou le panneau se
     /// ferme ; l'écran déjà regardé ne demande rien.
-    fn screen_pick(&mut self, display: u32) -> Vec<Action> {
+    pub fn screen_pick(&mut self, display: u32) -> Vec<Action> {
         let Some(s) = self.session_mut() else { return Vec::new() };
         let id = s.id;
         s.bar_menu = None;
@@ -5482,7 +5558,7 @@ impl App {
         let mut acts = Vec::new();
         for s in self.sessions.iter_mut().filter(|s| s.host == host && s.share_wait) {
             s.share_wait = false;
-            if !s.share_overlay() || avail.is_some_and(|a| a != ShareAvail::Available) {
+            if !s.share_overlay() && !s.crystal || avail.is_some_and(|a| a != ShareAvail::Available) {
                 s.share_busy = false;
             } else {
                 acts.push(Action::Share(s.id, ShareOp::Open));
@@ -5492,7 +5568,7 @@ impl App {
     }
 
     /// Une demande de l'hôte à Admin : « Nouveau code », « Retirer », « Arrêter le partage », un rôle.
-    fn share_op(&mut self, id: SessionId, op: ShareOp) -> Vec<Action> {
+    pub fn share_op(&mut self, id: SessionId, op: ShareOp) -> Vec<Action> {
         let Some(s) = self.session_by_mut(id) else { return Vec::new() };
         if s.share_busy {
             return Vec::new();
@@ -5512,7 +5588,7 @@ impl App {
 
     /// « Accepter » ou « Refuser » la demande `i` (indice dans `ShareView::guests`) : une demande à Admin, la
     /// réponse revient avec le partage tel qu'il est (`share_reply`).
-    fn share_answer(&mut self, i: usize, accept: bool) -> Vec<Action> {
+    pub fn share_answer(&mut self, i: usize, accept: bool) -> Vec<Action> {
         let Some((id, guest)) = self.session().and_then(|s| s.share.as_ref().and_then(|v| v.guests.get(i)).filter(|g| g.pending).map(|g| (s.id, g.id.clone()))) else { return Vec::new() };
         // Les quatre places sont prises : « Accepter » est inactif, seul « Refuser » répond à la demande.
         if accept && self.session().and_then(|s| s.share.as_ref()).is_some_and(ShareView::full) {
@@ -5598,7 +5674,7 @@ impl App {
     /// Un choix de « Qualité de l'image » en session (menu de la barre, ou panneau à la manette) : retenu pour la
     /// fois suivante, et demandé à la Station (l'image de l'invité seulement est relancée, jamais celle de l'hôte).
     /// Le menu ou le panneau se ferme ; choisir la qualité déjà en place ne demande rien.
-    fn quality_pick(&mut self, q: ShareQuality) -> Vec<Action> {
+    pub fn quality_pick(&mut self, q: ShareQuality) -> Vec<Action> {
         let Some(s) = self.session_mut() else { return Vec::new() };
         let id = s.id;
         let Some(g) = s.guest.as_mut() else { return Vec::new() };
@@ -6433,7 +6509,7 @@ impl App {
     }
 
     /// Une demande de l'hôte à Admin pour le prêt (une à la fois, jusqu'à la réponse).
-    fn lend_op(&mut self, id: SessionId, op: LendOp) -> Vec<Action> {
+    pub fn lend_op(&mut self, id: SessionId, op: LendOp) -> Vec<Action> {
         let Some(s) = self.session_by_mut(id) else { return Vec::new() };
         if s.lend_busy {
             return Vec::new();

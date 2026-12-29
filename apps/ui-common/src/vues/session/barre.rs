@@ -61,6 +61,7 @@ pub(super) fn leave(s: &Session) -> &'static str {
 fn under(s: &Session) -> String {
     match s.role {
         Role::Guest(r) => tx(r.key()).into(),
+        Role::Friend if s.endless => s.left.clone(),
         Role::Friend => txv("session.borrower.left", &[("duree", &s.left)]),
         Role::Host => if s.relay { tx("session.common.viaTheRelay").into() } else if let Some(c) = &s.console { format!("{} · {}", c.model, c.account) } else { tx("session.common.directConnection").into() },
     }

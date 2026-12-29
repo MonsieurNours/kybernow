@@ -12,7 +12,7 @@ pub mod donnees;
 pub mod ordi;
 pub mod panneaux;
 
-pub use avis::{Modal, Reply, Still, Toast, Tone, allowed};
+pub use avis::{Modal, Reply, Said, Still, Toast, Tone, allowed};
 pub use donnees::*;
 pub use panneaux::{KEYS, MAC_KEYS, bitrate_at, bitrate_of};
 

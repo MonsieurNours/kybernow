@@ -131,6 +131,7 @@ impl Ui {
     pub fn leave_loan(&mut self) {
         let Some(p) = self.loan.take() else { return };
         if self.mode != Mode::Lend { return }
+        self.loan_held = false;
         if p.view.over_video() { self.mode = Mode::Session } else { self.go_home() }
     }
 
@@ -310,7 +311,8 @@ impl Ui {
     pub(super) fn loan_body(&self) -> Html {
         self.loan_shown().map_or(Html::default(), |(s, l)| vue::inner(s, l))
     }
-    pub(super) fn loan_stage(&self, open: bool, body: Html) -> Html {
-        self.loan_shown().map_or(Html::default(), |(s, _)| vue::stage(s, self.dark, self.size, if self.desk() { bloc::margin(self.place, self.size) } else { (0.0, 0.0) }, open, body, self.typing_html()))
+    /// `over` : les commandes de la session, quand la vue est posée sur elle.
+    pub(super) fn loan_stage(&self, open: bool, body: Html, over: Option<Html>) -> Html {
+        self.loan_shown().map_or(Html::default(), |(s, _)| vue::stage(s, self.dark, self.size, if self.desk() { bloc::margin(self.place, self.size) } else { (0.0, 0.0) }, open, body, over.or_else(|| self.typing_html())))
     }
 }

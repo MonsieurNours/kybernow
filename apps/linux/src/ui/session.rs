@@ -780,6 +780,7 @@ fn bar_rect(cv: &mut Canvas, app: &App, s: &SessionUi, w: f32) -> Rect {
 
 /// Le pointeur est contre le bord haut, dans la zone centrée de la largeur de
 /// la barre : l'endroit où elle s'ouvre (après un quart de seconde).
+#[cfg(any(test, not(feature = "device")))]
 pub fn at_bar_edge(cv: &mut Canvas, app: &App, s: &SessionUi, w: f32, ux: f32, uy: f32) -> bool {
     // Avec le bouton flottant, le bord haut n'ouvre plus rien.
     if app.floating_button(s) {
@@ -799,6 +800,7 @@ pub fn at_bar_edge(cv: &mut Canvas, app: &App, s: &SessionUi, w: f32, ux: f32, u
 /// ou sur un de ses éléments (`hits`, menus compris). Ouverte par le bouton flottant : aussi sur le bouton, d'où
 /// vient le pointeur et qui reste là, inversé (un clic dessus la referme : la barre ne se ferme pas d'elle-même
 /// pendant qu'on y va).
+#[cfg(any(test, not(feature = "device")))]
 pub fn over_bar(cv: &mut Canvas, app: &App, s: &SessionUi, w: f32, hits: &[(Target, Rect)], ux: f32, uy: f32) -> bool {
     let r = bar_rect(cv, app, s, w);
     let near = |r: Rect| ux >= r.x - BAR_MARGIN && ux < r.x + r.w + BAR_MARGIN && uy >= r.y - BAR_MARGIN && uy < r.y + r.h + BAR_MARGIN;
@@ -1435,6 +1437,7 @@ impl Column {
 }
 
 /// Le défilement le plus grand de la colonne du bouton flottant dans une image de `w` × `h` points (0 : elle tient).
+#[cfg(any(test, not(feature = "device")))]
 pub fn column_max_scroll(cv: &mut Canvas, app: &App, s: &SessionUi, w: f32, h: f32) -> usize {
     s.bar_anchor.filter(|_| s.console.is_none()).map_or(0, |a| Column::measure(cv, app, s, a, w, h).max_scroll)
 }
@@ -2066,6 +2069,7 @@ impl StatsBox {
 
 /// L'étape du trajet d'une image sous le pointeur (`ux`, `uy` en points), pour son aide : bureau et Deck, statistiques
 /// ouvertes ; au salon, pas d'aide.
+#[cfg(any(test, not(feature = "device")))]
 pub fn stats_stage_at(app: &App, s: &SessionUi, ux: f32, uy: f32) -> Option<usize> {
     if !s.show_stats || s.menu || s.keys || app.layout == Layout::Tv {
         return None;

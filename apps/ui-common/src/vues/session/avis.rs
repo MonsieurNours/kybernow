@@ -85,6 +85,20 @@ pub struct Still {
     pub left: u32,
     /// Combien de secondes au départ.
     pub of: u32,
+    /// Ce que dit le cœur, à la place des phrases des maquettes.
+    pub said: Option<Said>,
+}
+
+/// L'avis d'une session inactive, déjà écrit pour cette personne.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Said {
+    pub title: String,
+    pub text: String,
+    pub stay: String,
+    /// « Il reste {time} » ; vide : la fin attend, rien ne se décompte.
+    pub left: String,
+    /// La session est derrière celle que l'on regarde : ici, on ne peut que la garder.
+    pub away: bool,
 }
 
 /// Une question au centre : il faut y répondre.
@@ -131,6 +145,16 @@ pub(super) fn modal(s: &Session, v: &View, (m, mv): &(Modal, Move)) -> Html {
                 Some(t) => html!("<p class=\"ks-tps\">{}<span class=\"ks-m\">{}</span></p>", ic("rond"), clock(t)),
                 None => html!("<p class=\"ks-dec ks-m {}\">{}</p><i class=\"ks-jauge\"><u style=\"transform:scaleX({})\"></u></i>", if w.left <= 30 { "tard" } else { "" }, left, w.left as f32 / w.of.max(1) as f32),
             };
+            if let Some(d) = &w.said {
+                let more = match rec {
+                    Some(t) if !d.away => Some(html!("<p class=\"ks-tps\">{}<span class=\"ks-m\">{}</span></p>", ic("rond"), clock(t))),
+                    _ if d.left.is_empty() => None,
+                    _ => Some(html!("<p class=\"ks-dec ks-m {}\">{}</p><i class=\"ks-jauge\"><u style=\"transform:scaleX({})\"></u></i>", if w.left <= 30 { "tard" } else { "" }, d.left.replace("{time}", &left), w.left as f32 / w.of.max(1) as f32)),
+                };
+                let go = when(!d.away, || if rec.is_some() { btn(tx("session.stillThere.stopRecording"), "stopAbsent", "", "", "") } else { btn(leave, "part", "", "", "absent") });
+                let body = html!("<h2>{}</h2><p>{}</p>{}<div class=\"ks-pied\">{}{}</div>", d.title, d.text, more, go, btn(&d.stay, "reste", "pr", "", ""));
+                return wrap(v, m, mv, body, "");
+            }
             (tx("session.stillThere.areYouStillThere").into(), text, Some(more), if rec.is_some() { (tx("session.stillThere.stopRecording"), "stopAbsent", "") } else { (leave, "part", "absent") }, (tx("session.stillThere.stay"), "reste", ""))
         }
     };

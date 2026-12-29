@@ -6,7 +6,8 @@ use super::*;
 use crate::vues::dispo::{Fonction, has};
 use crate::vues::{petit, repere, when};
 
-pub(super) fn computer(s: &Session, v: &View) -> Html {
+/// Les écrans de l'ordinateur : celui que l'on voit, un autre d'un geste.
+pub(super) fn screens(s: &Session, v: &View) -> Html {
     let (c, tv) = (&s.computer, v.tv());
     let displays: Vec<Html> = c
         .displays
@@ -14,12 +15,14 @@ pub(super) fn computer(s: &Session, v: &View) -> Html {
         .enumerate()
         .map(|(i, z)| {
             let on = c.shown == i;
-            html!("<button role=\"radio\" class=\"e{}\" aria-checked=\"{}\" tabindex=\"{}\" data-a=\"regle\" data-v=\"ecran:{}\"><b>{}</b><small class=\"ks-m\">{}</small></button>", if i == 0 { 1 } else { 2 }, on, if on || tv { "0" } else { "-1" }, i + 1, n("session.displays.display", i + 1), size_text(z.0, z.1))
+            // La taille d'un écran que l'on ne sait pas ne s'écrit pas.
+            let size = if z.0 > 0 { size_text(z.0, z.1) } else { String::new() };
+            html!("<button role=\"radio\" class=\"e{}\" aria-checked=\"{}\" tabindex=\"{}\" data-a=\"regle\" data-v=\"ecran:{}\"><b>{}</b><small class=\"ks-m\">{}</small></button>", if i == 0 { 1 } else { 2 }, on, if on || tv { "0" } else { "-1" }, i + 1, n("session.displays.display", i + 1), size)
         })
         .collect();
     let added = c.added.as_ref().filter(|a| !a.1).map(|a| &a.0);
     let tile = || added.map(|a| html!("<span class=\"ks-aj\" data-k=\"aj\">{}<b>{}</b></span>", ic(a.kind), a.name));
-    let screens = html!(
+    html!(
         "<h3>{}</h3><div class=\"ks-ecr m-groupe\">{}{}<div role=\"radiogroup\" aria-label=\"{}\">{}</div>{}{}</div>",
         tx("session.displays.displayShown"),
         repere(),
@@ -27,8 +30,13 @@ pub(super) fn computer(s: &Session, v: &View) -> Html {
         tx("session.displays.displayShown"),
         displays,
         (!c.added_left).then(tile),
-        when(added.is_none() && has(Fonction::EcranEnPlus), || html!("<button class=\"ks-plus\" data-a=\"sous\" data-v=\"ecran\">{}<span>{}</span></button>", ic("plus"), tx("session.displays.addADisplay")))
-    );
+        when(added.is_none() && s.host() && has(Fonction::EcranEnPlus), || html!("<button class=\"ks-plus\" data-a=\"sous\" data-v=\"ecran\">{}<span>{}</span></button>", ic("plus"), tx("session.displays.addADisplay")))
+    )
+}
+
+pub(super) fn computer(s: &Session, v: &View) -> Html {
+    let (c, tv) = (&s.computer, v.tv());
+    let added = c.added.as_ref().filter(|a| !a.1).map(|a| &a.0);
     let side = added.map(|_| {
         let two = [("g".to_string(), tx("session.side.left").to_string()), ("d".to_string(), tx("session.side.right").to_string())];
         fold("aj", li(tx("session.common.itsPlace"), "", Some(html!("<div class=\"ks-cc\">{}{}</div>", seg("cote", tx("session.common.itsPlace"), &two, if c.added_left { "g" } else { "d" }, &[], tv), btn(tx("session.displays.remove"), "retireEcran", "", "", ""))), ""))
@@ -56,7 +64,7 @@ pub(super) fn computer(s: &Session, v: &View) -> Html {
     html!(
         "{}<div class=\"ks-corps\">{}{}{}{}{}{}<div class=\"ks-pied\">{}</div></div>",
         head(v, &s.name, None, None),
-        when(!c.displays.is_empty(), || screens),
+        when(!c.displays.is_empty(), || screens(s, v)),
         side,
         away,
         go,
@@ -147,7 +155,7 @@ pub(super) fn table(l: Vec<(&str, String)>) -> Html {
 
 pub(super) fn stats(s: &Session, v: &View) -> Html {
     let (t, i) = (&s.stats, &s.image);
-    let (sum, one) = (t.steps.iter().sum::<f64>(), 1000.0 / i.fps.max(1) as f64);
+    let (sum, one) = (t.steps.iter().map(|v| v.max(0.0)).sum::<f64>(), 1000.0 / i.fps.max(1) as f64);
     let most = (sum * 1.08).max(one * 1.12);
     let mut x = 0.0;
     let mut places = Vec::new();
@@ -156,11 +164,12 @@ pub(super) fn stats(s: &Session, v: &View) -> Html {
             .clone()
             .map(|k| {
                 let a = x;
-                x += t.steps[k];
-                html!("<div class=\"ks-et\"><span>{}</span><i><u style=\"left:{}%;width:{}%\"></u></i><span class=\"ks-m\">{}</span></div>", tx(STEPS[k]), a / most * 100.0, t.steps[k] / most * 100.0, number(t.steps[k], 1))
+                let step = t.steps[k].max(0.0);
+                x += step;
+                html!("<div class=\"ks-et\"><span>{}</span><i><u style=\"left:{}%;width:{}%\"></u></i><span class=\"ks-m\">{}</span></div>", tx(STEPS[k]), a / most * 100.0, step / most * 100.0, if t.steps[k] < 0.0 { "—".into() } else { number(step, 1) })
             })
             .collect();
-        places.push(html!("<div class=\"ks-lieu {}\">{}{}</div>", class, (!name.is_empty()).then(|| html!("<p><b>{}</b><span class=\"ks-m\">{}</span></p>", tx(name), number(t.steps[l].iter().sum(), 1))), rows));
+        places.push(html!("<div class=\"ks-lieu {}\">{}{}</div>", class, (!name.is_empty()).then(|| html!("<p><b>{}</b><span class=\"ks-m\">{}</span></p>", tx(name), number(t.steps[l].iter().map(|v| v.max(0.0)).sum(), 1))), rows));
     }
     let cascade = html!("<div class=\"ks-casc\" style=\"--im:{}%\"><span class=\"ks-une\"><em>{}</em></span>{}</div>", one / most * 100.0, tx("session.statistics.n1Frame"), places);
     let path = if s.guest() {
@@ -169,17 +178,18 @@ pub(super) fn stats(s: &Session, v: &View) -> Html {
         (s.away && has(Fonction::ConnexionDirecte)).then(|| lsw("directe", s.direct, tx("settings.setting.directe.label"), tx(if s.direct && !s.direct_works { "session.path.thisNetworkDoesntAllowIt" } else { "session.path.oftenFasterThanTheRelay" }), None))
     };
     let aim = if s.link == Link::Weak {
-        txv("session.statistics.mbitSLoweredNetworkSaturated", &[("n", &i.now.to_string()), ("m", &i.bitrate.to_string())])
+        txv("session.statistics.mbitSLoweredNetworkSaturated", &[("n", &s.aim().to_string()), ("m", &i.bitrate.to_string())])
     } else {
-        n(if i.codec == Codec::PyroWave { "session.statistics.mbitSPyrowaveAutoPaused" } else if !i.adaptive { "session.statistics.mbitSFixed" } else if i.by_hand { "session.statistics.mbitSSetByHand" } else { "session.statistics.mbitSAuto" }, i.now)
+        n(if i.codec == Codec::PyroWave { "session.statistics.mbitSPyrowaveAutoPaused" } else if !i.adaptive { "session.statistics.mbitSFixed" } else if i.by_hand { "session.statistics.mbitSSetByHand" } else { "session.statistics.mbitSAuto" }, s.aim())
     };
     let mut got = received(i);
     got.pop();
     let mut rows = vec![("session.statistics.targetBitrate", aim), ("session.statistics.connection", tx(if s.relay { "session.common.viaTheRelay" } else { "session.common.direct" }).into()), ("session.statistics.network", n("session.statistics.roundTripMs", number(t.round_trip, 1))), ("session.group.picture", got.join(" · "))];
     if !t.sound.is_empty() { rows.push(("session.group.sound", t.sound.clone())) }
     rows.extend([("session.statistics.lostFrames", t.lost_frames.to_string()), ("session.statistics.lostPackets", t.lost_packets.to_string()), ("session.statistics.keyframes", t.keyframes.to_string())]);
+    let more: Vec<Html> = t.more.iter().map(|(k, x)| html!("<div><dt>{}</dt><dd>{}</dd></div>", k, x)).collect();
     html!(
-        "{}<div class=\"ks-corps deux sta\"><div class=\"ks-a\"><p class=\"ks-gros\"><b>{}</b><span>ms</span><small>{}</small></p>{}{}{}</div><div class=\"ks-z\">{}{}{}</div></div>",
+        "{}<div class=\"ks-corps deux sta\"><div class=\"ks-a\"><p class=\"ks-gros\"><b>{}</b><span>ms</span><small>{}</small></p>{}{}{}</div><div class=\"ks-z\">{}{}{}{}</div></div>",
         head(v, tx("session.statistics.statistics"), None, None),
         number(t.last(), 1),
         tx("session.statistics.fromCaptureToYourScreen"),
@@ -188,7 +198,8 @@ pub(super) fn stats(s: &Session, v: &View) -> Html {
         lsw("epingle", s.pinned, tx("session.statistics.keepOnScreen"), "", None),
         curve(s, v, true),
         curve(s, v, false),
-        table(rows)
+        table(rows),
+        when(!more.is_empty(), || html!("<dl class=\"ks-dl\">{}</dl>", more))
     )
 }
 

@@ -84,7 +84,7 @@ fn mine(app: &App) -> Loan {
 fn of_friend(app: &App, b: &Borrowed) -> Loan {
     Loan { host: b.host.clone(), computer: b.computer.clone(), login: b.login.clone(), remember: b.remember, ..mine(app) }
 }
-fn of_host(app: &App, h: &Host) -> Loan {
+pub fn of_host(app: &App, h: &Host) -> Loan {
     Loan {
         computer: h.name.clone(),
         os: h.os.clone().unwrap_or_default(),
@@ -140,7 +140,7 @@ fn borrowing(ui: &Ui, app: &App) -> Option<(View, Loan)> {
     (is("lend.refused") || is("lend.expired")).then(|| (if is("lend.refused") { View::Declined } else { View::Silent }, of_friend(app, b)))
 }
 
-fn steam_line(name: &str, s: LendSteam) -> String {
+pub fn steam_line(name: &str, s: LendSteam) -> String {
     txv(&format!("settings.lend.steamT.{}", (s == LendSteam::Host) as usize), &[("a", name)])
 }
 
