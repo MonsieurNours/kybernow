@@ -4,6 +4,7 @@
   import { Button, Choice, Icon } from '$cristal'
   import TitleArt from '../cristal/TitleArt.svelte'
   import type { Title } from '../cristal/titles.svelte'
+  import { arrows } from './arrows'
   import Dropdown from './Dropdown.svelte'
   import Fold from './Fold.svelte'
   import type { Room } from './model.svelte'
@@ -53,16 +54,16 @@
 <Scene kind="apps" name={room.computer.name} x={{ app: !launch ? 0 : /big picture/i.test(launch.name) ? 1 : /playnite/i.test(launch.name) ? 2 : 3, kind: icon(device?.kind ?? null), dev: device?.name ?? '', t: { apps: { liste: [T('apps.liste.0'), launch?.name ?? '', launch?.name ?? '', launch?.name ?? ''] } } }} />
 {#if device}
   <div class="rg-apps">
-    <div class="rg-devs" role="radiogroup" aria-label={T('apps.pour')}>
+    <div class="rg-devs" role="radiogroup" tabindex="-1" aria-label={T('apps.pour')} onkeydown={arrows}>
       {#each station.devices as d (d.id)}
         <button type="button" role="radio" aria-checked={d === device} tabindex={d === device ? 0 : -1} onclick={() => (chosen = d.id)}><Icon name={icon(d.kind)} /><span><b>{d.name}</b><small>{d.launch?.name ?? T('apps.liste.0')}</small></span></button>
       {/each}
     </div>
     <ul class="rg-ls">
       <Row id="ouvrir" large>
-        <div class="rg-tuiles" role="radiogroup" aria-label={T('setting.ouvrir.label')}>
-          <button type="button" role="radio" aria-checked={!launch} onclick={() => set(null)}>{T('apps.liste.0')}</button>
-          {#each front as a (a.target)}<button type="button" role="radio" aria-checked={same(a)} onclick={() => set(a)}>{a.name}</button>{/each}
+        <div class="rg-tuiles" role="radiogroup" tabindex="-1" aria-label={T('setting.ouvrir.label')} onkeydown={arrows}>
+          <button type="button" role="radio" aria-checked={!launch} tabindex={!launch ? 0 : -1} onclick={() => set(null)}>{T('apps.liste.0')}</button>
+          {#each front as a (a.target)}<button type="button" role="radio" aria-checked={same(a)} tabindex={same(a) ? 0 : -1} onclick={() => set(a)}>{a.name}</button>{/each}
           <Dropdown label={T('apps.liste.3')} options={rest.map((a) => a.name)} value={rest.findIndex(same)} onpick={(i) => set(rest[i])} role="radio" on={!!other}>{other ?? T('apps.liste.3')}</Dropdown>
         </div>
       </Row>
@@ -78,9 +79,9 @@
     {#if station.titles.length}
       <Row id="catalogue" large off={!t.show}>
         <div class="rg-tis">
-          <div class="rg-chips" role="radiogroup" aria-label={T('titles.filtre')}>
-            <button type="button" role="radio" aria-checked={!filter} onclick={() => ((filter = ''), (everything = false))}>{T('titles.tous')}<small>{station.titles.length}</small></button>
-            {#each kinds as s (s)}<button type="button" role="radio" aria-checked={filter === s} onclick={() => ((filter = s), (everything = false))}>{name(s)}<small>{station.titles.filter((x) => x.source === s).length}</small></button>{/each}
+          <div class="rg-chips" role="radiogroup" tabindex="-1" aria-label={T('titles.filtre')} onkeydown={arrows}>
+            <button type="button" role="radio" aria-checked={!filter} tabindex={!filter ? 0 : -1} onclick={() => ((filter = ''), (everything = false))}>{T('titles.tous')}<small>{station.titles.length}</small></button>
+            {#each kinds as s (s)}<button type="button" role="radio" aria-checked={filter === s} tabindex={filter === s ? 0 : -1} onclick={() => ((filter = s), (everything = false))}>{name(s)}<small>{station.titles.filter((x) => x.source === s).length}</small></button>{/each}
           </div>
           {@render list(found.slice(0, 8), false)}
           {#if found.length > 8}

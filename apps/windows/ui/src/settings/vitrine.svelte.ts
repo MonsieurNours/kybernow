@@ -259,7 +259,7 @@ export async function showSettings(id: string, q: URLSearchParams, all: { fr: Da
   const props = $state({
     // Un ordinateur
     computer: model(), others: [] as Computer[], thisPc: pc, battery: 'alleger' as const, start: null as string | null, inSession: true, version: '0.90',
-    onback() {}, onremoved() {},
+    onback() {}, onremoved() {}, onfix() {},
     onwake: (id: string) => void ring(id),
   })
   const appProps = {

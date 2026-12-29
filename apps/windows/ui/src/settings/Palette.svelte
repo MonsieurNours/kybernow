@@ -56,7 +56,8 @@
     const wake = tx('link', 'titles.reveiller')
     const items: Item[] = computers.map((c) => ({ group: 'ordis', id: `pc:${c.id}`, name: c.name, detail: `${tx('link', `home.states.${c.online === false ? 'offline' : 'online'}`)} · ${listOf(c)}`, verb: c.online === false ? wake : S('connecter'), more: c.os, computer: c, choice: { do: 'computer', id: c.id } }))
     for (const c of consoles) items.push({ group: 'ordis', id: `ps:${c.id}`, name: c.name, detail: consoleState(c), verb: S('jouer'), more: 'playstation console', icon: 'pad', choice: { do: 'console', id: c.id } })
-    for (const c of computers)
+    // Un titre que cet appareil n'ouvre pas, ou d'un ordinateur prêté, ne se propose pas.
+    for (const c of computers.filter((c) => titles.of(c.id).can_launch && !c.lend))
       for (const x of titles.of(c.id).titles) items.push({ group: 'titres', id: `ti:${c.id}:${x.id}`, name: x.name, detail: x.game ? `${c.name} · ${x.source_text}` : c.name, verb: c.online === false ? wake : S('lancer'), more: x.source_text, computer: c, title: x, choice: { do: 'title', id: c.id, title: x, art: null } })
     if (selected) items.push(...settings([...MINE, ...THEIRS], false, selected.name))
     items.push(...settings(APP, true, S('app')))

@@ -548,3 +548,25 @@
 .rg[data-theme='dark'] .menus>.surface:not(.dalle){background:var(--rg-raised)}
 .rg .at-dialog:has(>.rg-test)>.veil{background:color-mix(in srgb,var(--kn-background) 78%,transparent)}
 .rg.settings{position:fixed;inset:0;background:var(--kn-background)}
+
+/* Contrastes élevés de Windows : une forme faite d'une ombre ou d'un aplat reprend un bord, un choix fait la couleur du
+   choix du système, une jauge garde sa mesure. */
+@media (forced-colors:active){
+.rg :is(.rg-prof button,.rg-fmt button,.rg-devs button,.rg-tuiles button,.rg-teintes button,.rg-chips button,.rg-modes button,.rg-sel){border:1px solid ButtonText}
+.rg :is(.rg-prof,.rg-fmt,.rg-devs,.rg-tuiles,.rg-teintes,.rg-chips,.rg-modes) [aria-checked=true]{outline:2px solid Highlight;outline-offset:-3px}
+.rg nav [aria-current],.rg .rg-id[aria-current]{outline:2px solid Highlight;outline-offset:-2px}
+.rg :is([aria-disabled=true],[disabled],.is-off),.rg :is([aria-disabled=true],[disabled],.is-off) :is(b,span,small,p){color:GrayText;border-color:GrayText}
+.rg .o-dit{background:Canvas;color:CanvasText;border:1px solid CanvasText}
+.rg :is(.rg-fmt i,.rg-modes b i){border:1px solid ButtonText}
+.rg :is(.rg-fmt,.rg-modes b) [aria-checked=true] i,.rg .rg-fmt [aria-checked=true] i,.rg .rg-modes [aria-checked=true] b i{background:Highlight;forced-color-adjust:none}
+.rg .rg-prof>.kn-marker{display:none}
+.rg .o-ic{border:1px solid transparent}
+.rg .o-ic[aria-pressed=true]{border-color:Highlight}
+.rg .rg-piste{background:linear-gradient(90deg,Highlight var(--p),transparent 0);border:1px solid CanvasText;forced-color-adjust:none}
+.rg .rg-cur input::-webkit-slider-thumb{background:ButtonText;border:2px solid Canvas;forced-color-adjust:none}
+.rg .rg-f5 i{clip-path:none;margin-right:0;width:26px;background:Canvas;border:1px solid CanvasText}
+.rg .rg-f5 i.on,.rg .rg-jauge>i{background:Highlight;forced-color-adjust:none}
+.rg .rg-jauge{clip-path:none;background:Canvas;border:1px solid CanvasText}
+.rg .rg-jauge b{background:CanvasText;width:2px;margin-left:-1px;forced-color-adjust:none}
+.rg .rg-av{border:1px solid CanvasText}
+}

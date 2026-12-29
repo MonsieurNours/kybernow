@@ -10,7 +10,7 @@ use kybernow_core::titles::{self, Progress, Store, Synced};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
 
-use super::{UiEvents, UiState, console_for, show_bar_notice};
+use super::{UiEvents, UiState, console_for, console_of, show_bar_notice};
 use crate::i18n;
 use crate::store::Computer;
 use crate::sync::Locked;
@@ -68,8 +68,7 @@ pub fn titles_view(id: String, utc_offset: i64) -> Value {
 
 #[tauri::command(async)]
 pub fn titles_favourite(app: AppHandle, id: String, title: String, on: bool, utc_offset: i64) -> Result<Value, String> {
-    let c = app.state::<UiState>().with_store(|s| s.get(&id).cloned()).ok_or_else(|| i18n::t("errors.unknown_computer", &[]))?;
-    store().set_favourite(&console_for(&c), &id, &title, on).map_err(|e| e.text(i18n::lang()))?;
+    store().set_favourite(&console_of(&app, &id)?, &id, &title, on).map_err(|e| e.text(i18n::lang()))?;
     Ok(view(&id, utc_offset))
 }
 

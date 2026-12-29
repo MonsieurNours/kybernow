@@ -277,7 +277,7 @@ export type Computer = {
 export type StationBanner = { kind: 'none' } | { kind: 'installing' } | { kind: 'update' | 'setup' | 'away'; version: string }
 
 /** `chip` : la puce « · Mise à jour » (« Plus tard » ne l'enlève pas). */
-export type StationOffer = { banner: StationBanner; chip: boolean }
+export type StationOffer = { banner: StationBanner; chip: boolean; /** Lancée de loin : ce que l'ordinateur fera pendant ce temps. */ away_text?: string | null }
 
 /**
  * L'avis au premier lancement après une mise à jour de l'app (`take_station_notice`, après l'événement

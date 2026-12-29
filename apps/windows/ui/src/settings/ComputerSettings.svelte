@@ -32,7 +32,7 @@
   import StationUpdate from './StationUpdate.svelte'
   import './settings.css'
 
-  let { computer, others = [], thisPc, battery, start, accountName = null, inSession = false, version, onback, onremoved, onwake }: {
+  let { computer, others = [], thisPc, battery, start, accountName = null, inSession = false, version, onback, onremoved, onwake, onfix }: {
     computer: Computer
     /** Les autres ordinateurs de l'app. */
     others?: Computer[]
@@ -46,6 +46,8 @@
     onback: () => void
     onremoved: () => void
     onwake: (id: string) => void
+    /** Mot de passe refusé, Station réinstallée : la page qui le règle. */
+    onfix: (c: Computer) => void
   } = $props()
 
   const room = untrack(() => new Room(computer, thisPc, battery))
@@ -67,12 +69,15 @@
   })
   $effect(() => room.read())
   onMount(() => room.start())
-  // Ce que la Station ouvre à cet appareil : relu quand elle répond de nouveau.
+  // Ce que la Station ouvre à cet appareil : relu à l'ouverture, à chaque rubrique, quand elle répond de nouveau, quand un
+  // prêt commence ou finit, et au retour dans l'app (le droit vient d'être donné dans Admin).
   const offline = $derived(computer.online === false)
   const ready = $derived(!!computer.info)
+  const lent = $derived(!!computer.lend)
+  const reread = () => void station.read()
   $effect(() => {
-    void [offline, ready]
-    untrack(() => void station.read())
+    void [offline, ready, lent, at]
+    untrack(reread)
   })
   // « Toujours pas de réponse » : la demande est partie, l'ordinateur n'est pas revenu.
   const was: Record<string, boolean> = {}
@@ -133,6 +138,8 @@
   const access = $derived(T(trusted ? 'computerCard.acces' : 'computerCard.accesNon'))
 </script>
 
+<svelte:window onfocus={reread} />
+
 {#snippet head(go: (to: string) => void)}
   <button type="button" class="rg-id" aria-current={at === 'fiche' ? 'page' : undefined} onclick={() => go('fiche')}>
     <BlockThumb tint={tintOf(computer.id)} off={offline} />
@@ -176,7 +183,7 @@
     {:else if at === 'pret'}<Lend {room} {station} onadmin={admin} />
     {:else if at === 'videos'}<Recordings {room} {station} />
     {:else if at === 'maj'}<StationUpdate {room} {station} {version} />
-    {:else}<Card {room} {access} {accountName} {onremoved} onsaved={() => more++} />{/if}
+    {:else}<Card {room} {access} {accountName} {onremoved} onfix={() => onfix(computer)} onsaved={() => more++} />{/if}
   </div>
 {/snippet}
 

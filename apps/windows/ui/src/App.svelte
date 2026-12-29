@@ -297,7 +297,7 @@
     const name = c?.name ?? failed.name
     const again: PageAction = { label: f(shown ? 'sessionStopped.resume' : 'common.tryAgain'), main: true, run: () => reconnect(id) }
     const journal = () => void invoke('share_log').catch(() => {})
-    const station = (label: string): PageAction => ({ label, main: true, run: () => (goHome(), (settingsRubric = 'fiche'), (settingsId = id)) })
+    const station = (label: string): PageAction => ({ label, main: true, run: () => (goHome(), c && repair(c)) })
     const page = (title: string, lead: string, actions: PageAction[], more: Partial<Page> = {}): Page => ({ name, dot: 'alert', title, lead, actions, ...more })
     // Personne n'a bougé : ni panne ni refus. La page attend qu'on revienne.
     if (failed.idle) {
@@ -320,6 +320,12 @@
     // Une raison que les maquettes ne nomment pas : le texte du cœur, sous un titre qui n'accuse personne.
     return page(t('app.connection_failed'), reason, [again, back()], { journal })
   })
+
+  /** Mot de passe refusé, accès retiré, Station réinstallée : on redonne un accès à cet appareil, sur le même ordinateur. */
+  function repair(c: Computer) {
+    settingsId = null
+    adding = { found: { id: c.id, name: c.name, host: c.host, port: c.port, fingerprint: c.problem === 'reinstalled' ? null : c.fingerprint } }
+  }
 
   function reconnect(id: string) {
     journey = !!failed
@@ -399,7 +405,7 @@
   let land = () => {}
   function openTitle(id: string, title: Title, art: Element | null) {
     const c = computers.find((x) => x.id === id)
-    if (!c || (c.lend && c.online !== false)) return
+    if (!c || (c.lend && c.online !== false) || !titles.of(id).can_launch) return
     if (c.online === false) {
       planned = { id, title }
       if ((c.wake?.length ?? 0) > 0 && !c.waking) void wake(id)
@@ -1180,6 +1186,7 @@
       onback={leaveSettings}
       onremoved={leaveSettings}
       onwake={wake}
+      onfix={repair}
     />
   {/key}
 {:else if pages && appSheet}
