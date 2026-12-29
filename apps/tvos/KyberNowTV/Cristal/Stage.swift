@@ -199,7 +199,7 @@ struct TVStageView: View {
         ZStack(alignment: .topLeading) {
             if let s = app.session { SessionView(session: s).zIndex(0) }
             // En session, la couche de la vidéo est seule : rien au-dessus d'elle, même transparent.
-            if !stage.inside {
+            if !stage.inside, !showcased {
                 CrystalBlockSurface(stage.driver.block).allowsHitTesting(false).zIndex(1)
                 Group {
                     if let s = app.session {
@@ -230,6 +230,14 @@ struct TVStageView: View {
         #endif
     }
 
+    /// Vitrine : un écran de session couvre tout, l'accueil ne lui dispute pas le focus.
+    private var showcased: Bool {
+        #if DEBUG
+        app.vitrineSession != nil
+        #else
+        false
+        #endif
+    }
     private var onHome: Bool { app.screen == .home }
 
     @ViewBuilder private func home(_ board: HomeBoard, _ layout: TVLayout) -> some View {

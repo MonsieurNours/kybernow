@@ -331,6 +331,7 @@ struct PanelRow<Control: View>: View {
         .frame(minHeight: (tight ? 44 : sizes.row) + (ruled && !tight ? 1 : 0))
         .padding(.top, ruled ? 1 : 0)
         .overlay(alignment: .top) { if ruled { PanelHair(ink: SessionInk.hair) } }
+        .knRow()
         .knPiece()
         .accessibilityElement(children: .contain)
     }
@@ -375,6 +376,7 @@ struct PanelStack<Control: View>: View {
         .padding(.top, ruled ? 1 : 0)
         .frame(maxWidth: .infinity, minHeight: tight ? 44 : sizes.row, alignment: .leading)
         .overlay(alignment: .top) { if ruled { PanelHair(ink: SessionInk.hair) } }
+        .knRow()
         .knPiece()
         .accessibilityElement(children: .contain)
     }
@@ -554,7 +556,7 @@ struct PanelButton: View {
                 case .bare: RoundedRectangle(cornerRadius: 6).fill(s.hover ? SessionInk.soft : .clear)
                 } }
             }
-            .overlay { if ringed, deck == nil { RoundedRectangle(cornerRadius: 5).strokeBorder(.white, lineWidth: 2).padding(1).allowsHitTesting(false) } }
+            .overlay { if ringed, deck == nil, !sizes.tele { RoundedRectangle(cornerRadius: 5).strokeBorder(.white, lineWidth: 2).padding(1).allowsHitTesting(false) } }
             .clipShape(KNCutShape(radius: 6, chamfer: kind == .primary ? 9 : 0))
             .opacity(enabled ? 1 : 0.45)
         }

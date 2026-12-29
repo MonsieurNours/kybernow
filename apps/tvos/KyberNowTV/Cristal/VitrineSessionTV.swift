@@ -68,7 +68,7 @@ struct TVVitrineSession {
         func controls() -> ControlsFacts {
             var f = V.controls()
             (f.mouse, f.pen, f.immersive, f.menu, f.clipboard) = (nil, nil, nil, nil, nil)
-            f.pads.append(.init(id: "2", name: t("gamepadView.xbox"), detail: "\(t("common.player", ["n": "2"])) · \(t("gamepadView.seenByGames")) : \(t("gamepadView.xbox"))"))
+            f.pads.append(.init(id: "2", name: LanguageChoice.effective == "fr" ? "Manette Xbox" : "Xbox controller", detail: "\(t("common.player", ["n": "2"])) · \(t("gamepadView.seenByGames")) : \(t("gamepadView.xbox"))"))
             f.switches = [.init(id: "remote", name: t("tvMouse.remoteAsMouse"), on: false), .init(id: "pad", name: t("tvMouse.controllerAsMouse"), help: t("tvMouse.leftStickPointerAClick"), on: false),
                           .init(id: "rumble", name: t("common.rumble"), on: true)]
             f.typing = true
@@ -212,7 +212,7 @@ struct TVVitrineBoard: View {
                 .disabled(s.panel != nil)
             }
             if let v = s.panel, let part = s.part, let from = frames[part] {
-                TVPanelPlace(from: from, right: part == .picture) { v.environment(\.knWanted, s.wanted).environment(\.panelBare, true).environment(\.sessionFlat, part == .state).modifier(TVPanelGlass()) }.frame(width: 1920, height: TVPanelPlace.floor(1))
+                TVPanelPlace(from: from, right: part == .picture) { v.environment(\.knWanted, s.wanted).environment(\.panelBare, true).modifier(TVPanelGlass()) }.frame(width: 1920, height: TVPanelPlace.floor(1))
             }
             if let n = s.notice {
                 SessionNotice(facts: n, warn: KNPalette(dark: true, tint: .spectre).warn, room: 1920).padding(.top, 44).frame(width: 1920, height: 1080, alignment: .top)

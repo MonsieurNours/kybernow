@@ -29,29 +29,25 @@ extension View {
     }
 }
 
-/// À la télé : le nombre de commandes d'une surface qui ont le focus (0 ou 1).
-/// Une commande perd le focus avant que la suivante le prenne : on ne conclut qu'après.
+/// À la télé : la commande d'une surface qui a le focus.
+/// Une commande perd le focus avant ou après que la suivante le prenne : on ne conclut qu'ensuite.
 @MainActor final class KNFocusSpy {
-    private var held = 0
+    private var holder: UUID?
     private(set) var inside = false
-    /// La dernière commande choisie a disparu sous le focus : personne n'a voulu partir.
+    /// Ce qui avait le focus a disparu sous lui : personne n'a voulu partir.
     private(set) var lost = false
     private var last: UUID?
     /// Le focus entre ou sort ; `lost` dit s'il est sorti tout seul.
     var changed: (Bool) -> Void = { _ in }
-    func gone(_ id: UUID, _ on: Bool) {
+    func gone(_ id: UUID) {
         if id == last { lost = true }
-        if on { moved(id, false) } else { settle() }
+        moved(id, false)
     }
     func moved(_ id: UUID, _ on: Bool) {
-        if on { (last, lost) = (id, false) }
-        held += on ? 1 : -1
-        settle()
-    }
-    private func settle() {
+        if on { (holder, last, lost) = (id, id, false) } else if holder == id { holder = nil }
         DispatchQueue.main.async { [weak self] in
-            guard let self, inside != (held > 0) || lost else { return }
-            inside = held > 0
+            guard let self, inside != (holder != nil) || lost && holder == nil else { return }
+            inside = holder != nil
             changed(inside)
         }
     }
@@ -112,7 +108,7 @@ struct KNPressable<Label: View>: View {
             .knDeckTarget(radius: radius, gap: focusGap, press: action)
             #if os(tvOS)
             .onChange(of: focused) { _, on in spy?.moved(token, on) }
-            .onDisappear { spy?.gone(token, focused) }
+            .onDisappear { spy?.gone(token) }
             .task(id: here) {
                 guard here else { return }
                 for _ in 0 ..< 12 where !focused {
@@ -704,6 +700,16 @@ private struct KNNamed: ViewModifier {
 }
 
 extension View {
+    /// Une rangée entière, à la télé : en haut comme en bas, le focus y passe même si
+    /// sa commande n'est pas juste au-dessus ou au-dessous.
+    @ViewBuilder func knRow() -> some View {
+        #if os(tvOS)
+        frame(maxWidth: .infinity, alignment: .leading).focusSection()
+        #else
+        self
+        #endif
+    }
+
     /// Un nom par lequel la télé envoie le focus à cette commande.
     @ViewBuilder func knNamed(_ name: String) -> some View {
         #if os(tvOS)

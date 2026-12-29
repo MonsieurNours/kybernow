@@ -199,7 +199,7 @@ struct PicturePanel: View {
     private var settings: some View {
         VStack(alignment: .leading, spacing: 0) {
             if !facts.offers.isEmpty {
-                Flow(spacing: 7.5 * u, line: 7.5 * u) { ForEach(facts.offers, id: \.id) { o in PanelButton(title: o.title, kind: .primary) { act(.offer(o.id)) } } }.padding(.top, 7.5 * u)
+                Flow(spacing: 7.5 * u, line: 7.5 * u) { ForEach(facts.offers, id: \.id) { o in PanelButton(title: o.title, kind: .primary) { act(.offer(o.id)) } } }.padding(.top, 7.5 * u).knRow()
             }
             PanelEffect(icon: .vite, text: t("effet.appliesRightAway"), above: slim ? 5.4 : 0)
             PanelDial(name: t("common.bitrate"), help: slim ? nil : facts.bitrate.help, ruled: false, auto: (facts.bitrate.auto, t("debit.auto"), { act(.bitrateAuto) }),
@@ -229,7 +229,7 @@ struct PicturePanel: View {
             #endif
             wide(r("setting.hz.label"), facts.refresh) { act(.refresh($0)) }
             if let d = facts.displays { wide(r("setting.vus.label"), d) { act(.displays($0)) } }
-            PanelButton(title: t("common.allSettings"), icon: .reglages, kind: .bare) { act(.settings) }.padding(.top, 5.82 * u).padding(.leading, -11.64 * u)
+            PanelButton(title: t("common.allSettings"), icon: .reglages, kind: .bare) { act(.settings) }.padding(.top, 5.82 * u).padding(.leading, -11.64 * u).knRow()
         }
     }
 
@@ -453,7 +453,7 @@ struct ControlsPanel: View {
                 VStack(alignment: .leading, spacing: 18 * u) { keys.knPiece(); rest }
             } else {
                 HStack(alignment: .top, spacing: 30 * u) {
-                    if !facts.keys.isEmpty { keys.frame(width: sizes.tele ? 404.6 * u : 364.88).knPiece() }
+                    if !facts.keys.isEmpty { keys.knRow().frame(width: sizes.tele ? 404.6 * u : 364.88).knPiece() }
                     rest
                 }
             }
@@ -546,7 +546,7 @@ struct ControlsPanel: View {
                     KNText(t("common.controllers"), .part).accessibilityAddTraits(.isHeader)
                     if let no = facts.padsRefused { KNText(no, .custom(13.2, leading: 1.35), color: kn.warn).padding(.top, 9.24 * u) }
                     ForEach(facts.pads) { pad in padRow(pad) }
-                    if let page = facts.padPage { PanelButton(title: page, icon: .pad, kind: .bare) { act(.pads) }.padding(.leading, -11.64 * u) }
+                    if let page = facts.padPage { PanelButton(title: page, icon: .pad, kind: .bare) { act(.pads) }.padding(.leading, -11.64 * u).knRow() }
                 }
                 .padding(.top, 12 * u + 1)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -557,12 +557,14 @@ struct ControlsPanel: View {
             }
             if sizes.tele {
                 HStack(spacing: 7.5 * u) {
-                    if facts.typing { PanelButton(title: t("tv.typeText"), icon: .texte) { act(.type) } }
+                    if facts.typing { PanelButton(title: t("tvMouse.typeText"), icon: .texte) { act(.type) } }
                     if facts.shortcuts { PanelButton(title: t("common.shortcuts"), icon: .aide) { act(.shortcuts) } }
                 }
                 .padding(.top, 15 * u)
+                .knRow()
             }
         }
+        .knRow()
     }
 
     private func padRow(_ pad: ControlsFacts.Pad) -> some View {
@@ -745,10 +747,10 @@ struct ComputerPanel: View {
                         ForEach(Array(facts.displays.enumerated()), id: \.element.id) { i, d in display(d, first: i == 0) }
                         if Available.extraDisplay { addDisplay }
                     }
-                    .padding(.top, 9 * u).padding(.bottom, 15 * u).knPiece()
+                    .padding(.top, 9 * u).padding(.bottom, 15 * u).knRow().knPiece()
                 }
                 if !facts.offers.isEmpty {
-                    Flow(spacing: 7.5 * u, line: 7.5 * u) { ForEach(facts.offers, id: \.id) { o in PanelButton(title: o.title) { act(.offer(o.id)) } } }.padding(.bottom, 9 * u)
+                    Flow(spacing: 7.5 * u, line: 7.5 * u) { ForEach(facts.offers, id: \.id) { o in PanelButton(title: o.title) { act(.offer(o.id)) } } }.padding(.bottom, 9 * u).knRow()
                 }
                 if Available.handoff {
                     if touch != nil {
@@ -763,7 +765,7 @@ struct ComputerPanel: View {
                     if facts.full { KNText(t("displays.fourComputersAtMostAt"), .custom(13.2, leading: 1.35), color: SessionInk.quiet).padding(.top, 9.24 * u) }
                 }
                 PanelButton(title: t("displays.yourComputer"), icon: .reglages, kind: .bare) { act(.settings) }
-                    .padding(.top, (facts.full ? 15 : facts.others.isEmpty ? 0 : 4.5) * u).padding(.leading, facts.full ? 0 : -12 * u).padding(.bottom, facts.full ? 0 : -6 * u)
+                    .padding(.top, (facts.full ? 15 : facts.others.isEmpty ? 0 : 4.5) * u).padding(.leading, facts.full ? 0 : -12 * u).padding(.bottom, facts.full ? 0 : -6 * u).knRow()
             }
         }
     }
@@ -818,6 +820,7 @@ struct ComputerPanel: View {
         }
         .frame(minHeight: sizes.computer)
         .overlay(alignment: .top) { if ruled { PanelHair(ink: SessionInk.hair) } }
+        .knRow()
         .accessibilityElement(children: .contain)
     }
 }

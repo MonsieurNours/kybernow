@@ -80,7 +80,8 @@ struct SessionGlass<S: Shape>: View {
     let density: Double
     @Environment(\.sessionFlat) private var flat
     @Environment(\.sessionStill) private var still
-    #if os(macOS)
+    // Sur Apple TV non plus : un flou refait à chaque image de la vidéo prendrait sur le retard.
+    #if os(macOS) || os(tvOS)
     private static var blurs: Bool { false }
     #else
     private static var blurs: Bool { true }

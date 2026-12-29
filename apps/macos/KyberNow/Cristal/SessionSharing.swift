@@ -67,7 +67,7 @@ struct SharingPanel: View {
                 PanelChoice(label: t("group.share"), options: [
                     .init(id: SharingFacts.Tab.share, title: t("sharePages.share")), .init(id: .lend, title: t("sharePages.lend")), .init(id: .record, title: t("sharePages.record")),
                 ], selection: facts.tab, wide: true) { act(.tab($0)) }
-                    .padding(.bottom, 16.5 * u).knPiece()
+                    .padding(.bottom, 16.5 * u).knRow().knPiece()
                 if let no = facts.refused {
                     intro(no)
                 } else {
@@ -103,10 +103,10 @@ struct SharingPanel: View {
             if let speak = facts.speak {
                 PanelRow(name: t("share.letGuestsSpeak")) { PanelSwitch(label: t("share.letGuestsSpeak"), on: speak, enabled: !facts.busy) { act(.speak($0)) } }
             }
-            PanelButton(title: t("share.stopSharing"), enabled: !facts.busy) { act(.stop) }
+            PanelButton(title: t("share.stopSharing"), enabled: !facts.busy) { act(.stop) }.knRow()
         } else {
             intro(t("share.someoneWatchesOrPlaysWith"))
-            PanelButton(title: t("share.createACode"), kind: .primary, enabled: !facts.busy) { act(.create) }
+            PanelButton(title: t("share.createACode"), kind: .primary, enabled: !facts.busy) { act(.create) }.knRow()
         }
     }
 
@@ -120,6 +120,7 @@ struct SharingPanel: View {
                 PanelPill(title: t("share.remove"), bare: true, enabled: !facts.busy) { act(.remove(g.id)) }
             }
             .padding(.top, 7.5 * u)
+            .knRow()
         }
         .padding(.top, 7.5 * u)
         .accessibilityElement(children: .contain)
@@ -142,7 +143,7 @@ struct SharingPanel: View {
                             selection: facts.steam, wide: true) { act(.steam($0)) }
             }
             KNText(t("lend.theySeeNeitherYourDesktop"), .custom(13.2, leading: 1.35), color: SessionInk.quiet).padding(.top, 9.24 * u)
-            PanelButton(title: t("share.createACode"), kind: .primary, enabled: !facts.busy) { act(.createLend) }
+            PanelButton(title: t("share.createACode"), kind: .primary, enabled: !facts.busy) { act(.createLend) }.knRow()
         }
     }
 
@@ -162,6 +163,7 @@ struct SharingPanel: View {
         PanelButton(title: t(facts.recording == nil ? "recording.record" : "recording.stopRecording"), icon: facts.recording == nil ? .rec : nil, kind: .primary, enabled: !facts.busy) {
             act(.record(facts.recording == nil))
         }
+        .knRow()
     }
 }
 
@@ -190,6 +192,7 @@ private struct AskRow: View {
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .padding(.horizontal, -3 * u)
         .padding(.bottom, 13.5 * u)
+        .knRow()
         .accessibilityElement(children: .contain)
     }
 }
@@ -233,6 +236,7 @@ private struct CodeCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.bottom, 13.5 * u)
+        .knRow()
     }
 }
 

@@ -152,7 +152,7 @@ private struct TVSessionMenu: View {
         // Une page refermée : le focus revient sur la commande qui l'a ouverte.
         .onChange(of: session.sheet) { old, now in
             guard now == nil, let old, session.menuOpen, session.panel != nil else { return }
-            enter(old == .shortcuts ? t("common.shortcuts") : old == .typing ? t("tv.typeText") : old == .pads ? session.controlsFacts.padPage : t("common.allSettings"))
+            enter(old == .shortcuts ? t("common.shortcuts") : old == .typing ? t("tvMouse.typeText") : old == .pads ? session.controlsFacts.padPage : t("common.allSettings"))
         }
         .onChange(of: session.panel) { old, p in
             guard let p else { return }
@@ -267,8 +267,6 @@ private struct TVSessionMenu: View {
                     KNPage(id: part, back: back) { content($0) }
                         .environment(\.panelBare, true)
                         .modifier(TVPanelGlass())
-                        // Il reste ouvert pendant qu'on regarde l'image : un flou serait refait à chaque image du flux.
-                        .environment(\.sessionFlat, part == .state)
                 }
             }
             .animation(reduce ? nil : .timingCurve(0.2, 0.9, 0.1, 1, duration: KN.Motion.swapDuration / 1000), value: part)
@@ -350,7 +348,7 @@ struct TVPanelShape: InsettableShape {
 }
 
 struct TVPanelGlass: ViewModifier {
-    var density = 0.9
+    var density = 0.88
     func body(content: Content) -> some View {
         let shape = TVPanelShape()
         content

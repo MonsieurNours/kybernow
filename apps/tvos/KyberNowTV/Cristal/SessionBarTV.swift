@@ -251,7 +251,7 @@ struct TVBarHelp: View {
     /// « Retour ou {combo} : fermer le menu » : la combinaison dessinée à sa place.
     private func parts(_ s: String) -> some View {
         let p = s.components(separatedBy: "{c}")
-        return HStack(spacing: 3 * u) {
+        return HStack(spacing: 7.4 * u) {
             ForEach(Array(p.enumerated()), id: \.offset) { i, t in
                 if i > 0, let combo { PadCombo(keys: combo, size: 18.3, plus: 400) }
                 KNText(t.trimmingCharacters(in: .whitespaces), .custom(22.88, leading: 1.35), maxLines: 1)

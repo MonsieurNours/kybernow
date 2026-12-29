@@ -37,6 +37,7 @@ struct SessionNotice: View {
     var wraps = false
     @Environment(\.knUnit) private var u
     @Environment(\.sessionTouch) private var touch
+    @Environment(\.sessionSizes) private var sizes
     /// Au doigt, seul le texte est plus grand : les coins et les hauteurs gardent leurs points.
     private var point: CGFloat { touch == nil ? u : 1 }
 
@@ -72,8 +73,8 @@ struct SessionNotice: View {
             .padding(.leading, 15.75 * u)
             .padding(.trailing, 21 * u)
             .padding(.vertical, 7.5 * u)
-            .frame(minHeight: 48 * point)
-            .background { SessionGlass(shape: KNCutShape(radius: 8 * point, chamfer: 12 * point), density: 0.94) }
+            .frame(minHeight: sizes.tele ? sizes.head : 48 * point)
+            .background { SessionGlass(shape: KNCutShape(radius: sizes.tele ? 12 : 8 * point, chamfer: sizes.tele ? 12 : 12 * point), density: sizes.tele ? 0.92 : 0.94) }
     }
 
     @ViewBuilder private var words: some View {
@@ -269,7 +270,7 @@ struct SessionDialog: View {
         .padding(25.5 * u)
         .padding(.bottom, -1.5 * u)
         .frame(maxWidth: 450 * u)
-        .background { SessionGlass(shape: shape, density: 0.97) }
+        .background { SessionGlass(shape: shape, density: sizes.tele ? 0.95 : 0.97) }
         .overlay { shape.strokeBorder(SessionInk.line, lineWidth: 1).allowsHitTesting(false) }
         .overlay { SessionCutEdge(chamfer: cut) }
         .clipShape(shape)
@@ -314,7 +315,7 @@ struct ShortcutBoard: View {
 
     var body: some View {
         let two = size.width > 900
-        SessionPanel(title: facts.title, width: min(855 * u, size.width - 24), maxHeight: size.height - 28, density: 0.97, ringed: true, chamfer: sizes.tele ? 40 : SessionDialog.chamfer, free: true, close: close) {
+        SessionPanel(title: facts.title, width: min(855 * u, size.width - 24), maxHeight: size.height - 28, density: sizes.tele ? 0.95 : 0.97, ringed: true, chamfer: sizes.tele ? 40 : SessionDialog.chamfer, free: true, close: close) {
             Group {
                 if two, facts.groups.count > 1 {
                     HStack(alignment: .top, spacing: 36 * u) { column([facts.groups[0]]); column(Array(facts.groups.dropFirst())) }
