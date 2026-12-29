@@ -112,6 +112,7 @@ class RemoteTest {
         val down = run(Key.DirectionDown, "accueil")
         if (others > 0) {
             assertTrue("$down", down.last().startsWith("Ordinateur"))
+            run(Key.DirectionLeft, "autres ordinateurs")
             val row = run(Key.DirectionRight, "autres ordinateurs")
             assertEquals(others, row.size)
             assertEquals(row.reversed(), run(Key.DirectionLeft, "autres ordinateurs"))
