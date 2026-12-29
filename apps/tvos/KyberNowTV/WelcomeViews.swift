@@ -58,7 +58,7 @@ struct WelcomeTVView: View {
         }
         .frame(width: 1920, height: 1080, alignment: .topLeading)
         .ignoresSafeArea()
-        .defaultFocus($focus, .next)
+        .tvArrives($focus, .next)
         .onExitCommand { welcome.finish() }
         .animation(Theme.join, value: welcome.page)
     }

@@ -46,13 +46,13 @@ Une DualShock 4 donne son gyroscope, son pavé et sa lumière de la même façon
 
 Le choix se fait dans l'app, en annonçant à l'ordinateur la manette à créer (`apps/core/src/input/pad_view.rs`). Il marche donc aussi avec les Stations 0.13.5, et change en pleine session.
 
-- **Auto** : une manette PlayStation reste une DualSense si l'ordinateur sait en créer une ; sinon elle devient une manette Xbox, comme toutes les autres. Sous Windows sans pilote, c'est donc Xbox, que tous les jeux connaissent.
+- **Auto** : une manette PlayStation reste une DualSense si l'ordinateur dit savoir en créer une ; sinon elle devient une manette Xbox, comme toutes les autres. Sous Windows sans pilote, c'est donc Xbox, que tous les jeux connaissent. Face à une Station 0.13.5 aussi, qui ne dit rien, même sur Mac et Linux : sa DualSense n'a ni capteurs ni gâchettes, et sous Linux des jeux y prennent croix pour carré.
 - **DualSense** : toute manette se présente en DualSense ; sous Windows sans pilote, en DualShock 4, avec gyroscope, pavé et lumière.
 - **Xbox** : toutes en Xbox.
 
 **Le réglage d'avant** (« Xbox 360 » ou « Fidèle ») est repris une fois (`PadView::from_former`). « Xbox 360 », qui était d'office, devient « Auto ». « Fidèle » était un choix : il reste (`asis`), se montre comme « DualSense », et une manette PlayStation le demeure même sous Windows sans pilote.
 
-Tant qu'une app n'a que l'ancien réglage (« Xbox 360 » ou « Fidèle »), rien ne change pour elle. La Station dit ce qu'elle sait faire dans `gamepads.dualsense` de `GET /api/stream/info`, puis au début de la session ; l'annonce de la session l'emporte. « Auto selon le jeu » n'existe pas : l'ordinateur ne sait pas d'avance ce que connaît un jeu.
+Tant qu'une app n'a que l'ancien réglage (« Xbox 360 » ou « Fidèle »), rien ne change pour elle. La Station dit ce qu'elle sait faire dans `gamepads.dualsense` de `GET /api/stream/info`, lu à chaque connexion sans la retarder, puis au début de la session ; l'annonce de la session l'emporte. « Auto selon le jeu » n'existe pas : l'ordinateur ne sait pas d'avance ce que connaît un jeu.
 
 `Session::pad_choice()` (`kn_session_pad_choice_json`, `Native.padChoice`) donne, par manette, ce que voient les jeux et ce qui marche, avec la raison sinon.
 
@@ -74,7 +74,7 @@ Chaque message porte un état entier : le suivant rattrape un perdu.
 
 Rien n'est envoyé sans annonce parce qu'une Station 0.13.5 s'arrête sur un bouton de manette inconnu. Dans l'autre sens aussi : les effets n'arrivent qu'après `Caps`, qu'une app 0.13.5 n'envoie pas. Linux donne une couleur à la manette dès sa création, avant tout jeu ; elle est gardée et part avec la réponse à `Caps`.
 
-**Droits.** Un invité sans les manettes n'envoie ni ne reçoit rien de tout cela. Session derrière une autre, menu ouvert, appareil parti : doigts levés, rotation arrêtée, gâchettes et lumière rendues à la manette. Un mouvement ne compte pas comme une présence ([sessions-inactives.md](sessions-inactives.md)) : une manette posée sur une table mesure toujours quelque chose. Un doigt ou un clic, si.
+**Droits.** Un invité sans les manettes n'envoie ni ne reçoit rien de tout cela. Menu ouvert : doigts levés, rotation arrêtée. Session derrière une autre, droit retiré, appareil parti : pareil, et gâchettes et lumière rendues à la manette. Rendues aussi avant de changer « Manette vue par les jeux » en pleine partie, quand la liaison repart, à la fin de la session et en quittant l'app : le jeu qui les tenait ne les desserrera plus. Un effet encore en route vers la manette d'avant est ignoré. Un mouvement ne compte pas comme une présence ([sessions-inactives.md](sessions-inactives.md)) : une manette posée sur une table mesure toujours quelque chose. Un doigt ou un clic, si.
 
 ## Latence
 
