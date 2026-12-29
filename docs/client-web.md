@@ -48,6 +48,7 @@ Les commandes sont celles de toutes les pages ([apps/cristal](../apps/cristal/RE
 - **Un échec dit quoi faire** : réessayer, passer en H.264, ouvrir Admin, revenir à l'accueil.
 - **Une Station 0.13.5 marche** : aucune route ne change.
 - **La page ne charge que ses fichiers**, et l'image de l'ordinateur qui la sert : la politique de sécurité (`server/admin/src/assets.rs`) n'ouvre que le WebAssembly du moteur, son `worker` et les ports de cette même adresse.
+- **Ouverte depuis le relais, elle ne garde rien** ([ouvrir-dans-le-navigateur.md](ouvrir-dans-le-navigateur.md)) : tout ce que la page lit ou écrit dans le navigateur passe par `lib/kept.ts`, en mémoire seulement dans ce mode. Un essai refuse tout autre accès.
 - **Elle s'ouvre vite** : une seule langue est lue, la session se lit à part dès que l'entrée est à l'écran.
 - Français et anglais, clair et sombre selon le système, clavier, 320 points de large, mouvement réduit.
 

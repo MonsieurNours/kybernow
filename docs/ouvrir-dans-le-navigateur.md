@@ -1,6 +1,6 @@
 # Ouvrir dans le navigateur, depuis le relais
 
-**Plan, relu deux fois, corrigé le 29/12/2026.** Rien n'est visible avant la dernière PR. Une fois le lot écrit, ce document deviendra sa description, avec sa version anglaise.
+[English](ouvrir-dans-le-navigateur.en.md) · Français
 
 Dans « Vos ordinateurs » et dans la gestion du relais, « Ouvrir dans le navigateur » mène au client web de l'ordinateur (`/link/`), servi par sa Station, dans un nouvel onglet.
 
@@ -21,7 +21,7 @@ Le compte seul n'ouvre rien, la clé seule non plus. Ce que cela ouvre est une *
 | Propriétaire ou Administrateur de l'équipe, double authentification faite dans cette session | Ouvrir dans le navigateur | le bureau |
 | « Ouvrir le bureau » | Ouvrir dans le navigateur | le bureau |
 | « Regarder » seul | Regarder dans le navigateur | l'écran, en spectateur, par le partage, comme dans les apps |
-| « Rejoindre vos partages » seul | Rejoindre, si un partage est ouvert | une place d'invité |
+| « Rejoindre vos partages » seul | Rejoindre dans le navigateur | une place d'invité ; sans partage ouvert, la page l'attend |
 | « Emprunter pour jouer » seul | ce qui existe aujourd'hui | reporté à plus tard |
 | « Administrer » seul | Ouvrir Admin, comme aujourd'hui | pas l'écran |
 | Aucun droit | « Vous n'y avez pas accès », et qui peut l'ouvrir | rien |
@@ -141,9 +141,16 @@ Le chiffrement de bout en bout et le certificat de la Station ne changent pas. L
 - Station : une ouverture accepte cinq essais de clé ; 10 échecs en 10 minutes bloquent **l'adresse**, 10 minutes, pour l'écran seulement. **Jamais le compte** : ses autres navigateurs, ses apps et son réseau restent ouverts. Trois ouvertures en attente par compte et 16 en tout ; la plus ancienne laisse sa place.
 - Un jeton refusé pour son heure ne compte pas comme un essai.
 
+## Dans la page
+
+- Avec « Ouvrir le bureau », l'ordinateur s'ouvre dès la clé donnée. Avec « Regarder » seul, l'écran se montre. Partir ramène à une petite page : l'état de l'ordinateur, « Ouvrir l'ordinateur », « Regarder » ou « Rejoindre », et « Quitter », qui finit la session.
+- Elle donne signe à la Station même hors de l'image, avec depuis quand la personne n'a rien touché. Deux minutes avant que la clé soit redemandée, elle prévient sur l'image.
+- Une session finie dit pourquoi, avec « Utiliser ma clé » quand une clé suffit, et « Vos ordinateurs ».
+- Les réglages valent jusqu'à la fermeture de l'onglet. Ceux de la Station n'y sont pas, ni l'enregistrement, le partage et le prêt, qui restent à l'hôte.
+
 ## Quand ça ne marche pas
 
-Un bouton n'est jamais mort : le relais dit pourquoi, à sa place.
+Un bouton n'est jamais mort : la page de l'ordinateur, chez le relais, dit pourquoi à sa place, à qui a un droit d'écran. La liste « Vos ordinateurs » mène à cette page.
 
 | Situation | Ce que dit la page |
 |---|---|
@@ -165,23 +172,22 @@ Un bouton n'est jamais mort : le relais dit pourquoi, à sa place.
 |---|---|---|
 | 0.13.5 | nouveau | aucun bouton : « Mettez la Station à jour ». Rien ne lui est envoyé |
 | nouvelle | 0.13.5 | rien ne se montre ; le départ répond que ce relais ne le permet pas |
-| nouvelle | nouveau | ce plan |
+| nouvelle | nouveau | ce document |
 
 La Station annonce la capacité dans sa connexion de contrôle ; les champs et messages neufs sont ignorés par les versions d'avant. Les invités, les prêts et les apps ne changent pas. Une app garde les droits de son compte à l'icône près de l'horloge : ouvrir un navigateur ne les réduit pas. Relais : des tables ajoutées, sans changer la version de la base, pour qu'un relais plus ancien la rouvre.
 
-**La liste des personnes, dans Admin.** Pour ajouter une clé, Admin, sur place seulement, demande au relais qui a un droit d'écran sur cet ordinateur : ni « Emprunter » seul, ni « Administrer » seul. La liste ne nomme que des personnes que son propriétaire connaît déjà : celles à qui l'accès est donné en propre, et les membres des équipes et familles dont il est. Un accès donné à une autre équipe ne dit pas qui en fait partie : Admin dit seulement que d'autres personnes y ont accès. Un compte sans nom y est « Sans nom », jamais son adresse. Un relais 0.13.5 ne connaît pas cette demande et n'y répond pas : après 5 secondes au plus, Admin propose le propriétaire et les personnes déjà venues sur cet ordinateur. Une personne jamais venue n'y est pas, et ne peut pas recevoir de clé avant la mise à jour du relais, ou sa première venue. De même si le relais est injoignable. Admin dira que la liste peut être incomplète (troisième PR). Rien n'est ouvert à personne : la liste sert à choisir, et la clé se confirme toujours sur place.
+**La liste des personnes, dans Admin.** Pour ajouter une clé, Admin, sur place seulement, demande au relais qui a un droit d'écran sur cet ordinateur : ni « Emprunter » seul, ni « Administrer » seul. La liste ne nomme que des personnes que son propriétaire connaît déjà : celles à qui l'accès est donné en propre, et les membres des équipes et familles dont il est. Un accès donné à une autre équipe ne dit pas qui en fait partie : Admin dit seulement que d'autres personnes y ont accès. Un compte sans nom y est « Sans nom », jamais son adresse. Un relais 0.13.5 ne connaît pas cette demande et n'y répond pas : après 5 secondes au plus, Admin propose le propriétaire et les personnes déjà venues sur cet ordinateur. Une personne jamais venue n'y est pas, et ne peut pas recevoir de clé avant la mise à jour du relais, ou sa première venue. De même si le relais est injoignable. Admin dit que la liste peut être incomplète. Rien n'est ouvert à personne : la liste sert à choisir, et la clé se confirme toujours sur place.
 
-## Découpage
+## Dans le code
 
-Trois PR, rien de visible pour ouvrir un écran avant la dernière :
-
-1. **Station et tunnel** : jeton d'écran, clés par compte, départ, retour, session d'écran, garde, coupures, certificat, suspension, messages de contrôle. Admin demande déjà son mot de passe et la confirmation pour ajouter une clé d'Admin à distance.
-2. **Relais** : états, pages, identifiant du navigateur, jeton d'écran, vérification pendant la session (`server/relay/src/accounts/screens.rs`, `web/screen_pages.rs`). Le bouton reste caché (`OPEN_IN_BROWSER`).
-3. **Client web, puis le bouton** : `/link/` au nom d'un compte, « Ouvrir quand même », politique de contenu, clés d'écran dans Admin, le bouton dans la gestion, les deux nouveaux cookies dans la page de confidentialité, documentation FR et EN.
+- **Station** (`server/admin/src/screen.rs`, `screen_keys.rs`, `remote_keys.rs`) : jeton d'écran, clés, départ, retour, session, garde, coupures, certificat, suspension.
+- **Relais** (`server/relay/src/accounts/screens.rs`, `accounts/web/screen_pages.rs`) : états, pages, identifiant du navigateur, jeton d'écran, vérification pendant la session. Le bouton est dans « Vos ordinateurs », sur la page de l'ordinateur, dans les équipes, et dans la gestion, où il passe par une page du compte (`GET /compte/ecran`).
+- **Client web** (`server/web/src/link/screen.svelte.ts`, `FromRelay.svelte`, `lib/kept.ts`) : l'adresse `/link/?ecran` dit à la page de ne rien garder, avant qu'elle lise quoi que ce soit. La Station y mène, et y renvoie un navigateur qui ouvrirait `/link/` avec une session d'écran. Pendant dix minutes après la fin, elle lui sert encore la page, pour dire pourquoi la session est finie ; rien d'autre.
+- **Admin** (`server/web/src/admin/Keys.svelte`) : pour qui est une clé et ce qu'elle ouvre, celles à confirmer, les navigateurs et leur blocage.
 
 ## Essais
 
-- **Toutes les routes** de la Station, une par une, avec un jeton d'écran, avec une session d'écran, puis avec les deux et une session d'Admin : seules celles de ce plan répondent.
+- **Toutes les routes** de la Station, une par une, avec un jeton d'écran, avec une session d'écran, puis avec les deux et une session d'Admin : seules celles décrites ici répondent.
 - **Table des droits** : chaque ligne de « Qui ouvre quoi », avec et sans clé, avec la clé d'un autre compte, une clé pas confirmée, une clé d'écran pour Admin, une clé d'Admin pas liée.
 - **Jeton** : autre Station, autre navigateur, autre but, rejoué, échu, horloge décalée ; jeton d'app ou d'Admin présenté à l'écran.
 - **Clés** : deux comptes et deux usages sur le même téléphone ; fichier relu par la version d'avant, puis par la nouvelle.
