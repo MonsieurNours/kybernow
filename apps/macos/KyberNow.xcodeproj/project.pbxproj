@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		00E037B1F5B01F7A40559D6A /* SessionBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DD1115C9BE228BDFB2A0C08 /* SessionBoard.swift */; };
 		01C72D414F47D44DBE853ADD /* PlayStationViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59175CEA836F6D1D12160DAB /* PlayStationViews.swift */; };
+		0585492976DA08B3CD5DE83E /* PretSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB1DFC2118AE0BB42B1B7371 /* PretSession.swift */; };
 		079302BF797CB2230F911C78 /* system.en.json in Resources */ = {isa = PBXBuildFile; fileRef = 66D755443F2FA999CA9D5D30 /* system.en.json */; };
 		0814A1462DCB51B0DE485086 /* DecoderCapabilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = D171932E28609169E868FDC5 /* DecoderCapabilities.swift */; };
 		08492ED020ED23978215AE43 /* KeymapMac.swift in Sources */ = {isa = PBXBuildFile; fileRef = 660EA29E7D18D98FB3C21A9F /* KeymapMac.swift */; };
@@ -449,6 +450,7 @@
 		F70D5C8E034699F51D25E7C8 /* AppJournal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppJournal.swift; sourceTree = "<group>"; };
 		F7D0FAABB1D481B0A0B691B9 /* LatencyReporting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LatencyReporting.swift; sourceTree = "<group>"; };
 		F821075AD2FD7A81F8119A94 /* Trial.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Trial.swift; sourceTree = "<group>"; };
+		FB1DFC2118AE0BB42B1B7371 /* PretSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PretSession.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -714,6 +716,7 @@
 				194A55EF62AB94F7E59F225B /* ParcoursModel.swift */,
 				739C1E1708819C32701F2AEC /* Pret.swift */,
 				1BF826A44AACB5EF592A800B /* PretDialogues.swift */,
+				FB1DFC2118AE0BB42B1B7371 /* PretSession.swift */,
 				4386BB8A59B8DCA059DEFEF0 /* ReglagesApp.swift */,
 				2FEB4B17AFDA6E8D52E727E9 /* ReglagesDesk.swift */,
 				417A6787508756A57BAE7EE2 /* ReglagesImage.swift */,
@@ -1040,6 +1043,7 @@
 				01C72D414F47D44DBE853ADD /* PlayStationViews.swift in Sources */,
 				26395CF51BD61A3046119EC8 /* Pret.swift in Sources */,
 				B489DC807F431B2FC7F2C06C /* PretDialogues.swift in Sources */,
+				0585492976DA08B3CD5DE83E /* PretSession.swift in Sources */,
 				59E02AC8412F00899953074A /* ReglagesApp.swift in Sources */,
 				8D5A5DA054209C1209D4E671 /* ReglagesDesk.swift in Sources */,
 				8C829D96C64CE069764219BB /* ReglagesImage.swift in Sources */,
