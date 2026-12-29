@@ -665,7 +665,7 @@ final class SessionController: SessionModel {
         GamepadBridge.shared.macKeys = false
         streamView.padMouse = false
         // Dernière image et statistiques (rien pour un visiteur).
-        recordEnd(snapshotWidth: 1920, hdr: streamHDR)
+        recordEnd(last: engine?.snapshot(maxWidth: 1920), hdr: streamHDR)
         withAnimation(.easeInOut(duration: 0.4)) {
             phase = .ending
             menuOpen = false

@@ -231,14 +231,16 @@ RPM_REQUIRES="pipewire, pipewire-utils, wireplumber, pipewire-pulseaudio, pulsea
 # Recommandés : écrans de KDE, l'extension AppIndicator de GNOME (Ubuntu l'a
 # d'office), boîtes de dialogue et notifications de l'icône, Wi-Fi (iw),
 # fenêtres X11 (xprop), icônes des apps en SVG (rsvg-convert).
+# mesa-vulkan-drivers : PyroWave sur une carte AMD ou Intel (le pilote de NVIDIA
+# apporte le sien) ; le chargeur Vulkan, lui, est dans la Station.
 # Les aides d'un bureau ne s'installent que sur ce bureau : l'extension de
 # GNOME dépend de gnome-shell, et dnf comme apt installent les recommandés
 # (essai du 26/11 : tout GNOME et GDM arrivaient sur une Fedora KDE). Le .rpm
 # les pose sous condition ; Debian n'a pas de condition, le .deb les suggère
 # (Plasma a déjà kscreen-doctor, Ubuntu déjà l'extension).
-DEB_RECOMMENDS="zenity | kdialog, libnotify-bin, libglib2.0-bin, iw, x11-utils, librsvg2-bin"
+DEB_RECOMMENDS="mesa-vulkan-drivers, zenity | kdialog, libnotify-bin, libglib2.0-bin, iw, x11-utils, librsvg2-bin"
 DEB_SUGGESTS="libkf6screen-bin | libkf5screen-bin, gnome-shell-extension-appindicator, v4l2loopback-dkms"
-RPM_RECOMMENDS="(libkscreen if plasma-workspace), (gnome-shell-extension-appindicator if gnome-shell), (zenity or kdialog), libnotify, iw, xprop, librsvg2-tools"
+RPM_RECOMMENDS="mesa-vulkan-drivers, (libkscreen if plasma-workspace), (gnome-shell-extension-appindicator if gnome-shell), (zenity or kdialog), libnotify, iw, xprop, librsvg2-tools"
 
 mkdir -p "$DIST"
 

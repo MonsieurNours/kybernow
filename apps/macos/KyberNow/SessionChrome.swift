@@ -22,7 +22,7 @@ final class ChromeHostingView: NSHostingView<SessionChrome> {
         let spot = CGPoint(x: local.x, y: fromTop)
         // Un avis à boutons, la proposition d'adapter l'image, le bandeau de PyroWave ou d'Auto
         // prennent leurs clics (MAC-11) ; le reste passe.
-        let notices = [(session.hint?.takesClick == true, session.hintRect), (session.lendShown != nil, session.lendAskedRect), (session.idleHere != nil, session.idleRect), (session.screenOfferShown, session.screenOfferRect), (session.pyrowaveBanner, session.pyrowaveBannerRect)]
+        let notices = [(session.hint?.takesClick == true, session.hintRect), (session.lendShown != nil, session.lendAskedRect), (session.idleHere != nil, session.idleRect), (session.followShown?.notice == true, session.followRect), (session.screenOfferShown, session.screenOfferRect), (session.pyrowaveBanner, session.pyrowaveBannerRect)]
         if notices.contains(where: { $0.0 && $0.1.contains(spot) }) { return super.hitTest(point) }
         if session.panel != nil, session.panelRect.contains(CGPoint(x: local.x, y: fromTop)) { return super.hitTest(point) }
         guard session.barVisible else { return nil }

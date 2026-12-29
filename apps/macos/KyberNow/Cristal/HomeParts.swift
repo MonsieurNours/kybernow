@@ -121,12 +121,12 @@ struct ComputerName: View {
     @Environment(\.knUnit) private var u
 
     init(_ name: String, size: CGFloat, width: CGFloat = 640, leading: CGFloat = 1, tracking: CGFloat = -0.03, lines: Int = 2) {
-        self.lines = lines
         self.name = name
         self.size = size
         self.width = width
         self.leading = leading
         self.tracking = tracking
+        self.lines = lines
     }
 
     var body: some View {
@@ -150,11 +150,17 @@ struct HeroButton: View {
     }
 }
 
+extension EnvironmentValues {
+    /// Faux : une feuille est ouverte devant, Entrée est à elle.
+    @Entry var knDefaultKeys = true
+}
+
 /// Entrée déclenche le bouton principal.
 struct DefaultKey: ViewModifier {
     let on: Bool
+    @Environment(\.knDefaultKeys) private var keys
     func body(content: Content) -> some View {
-        if on { content.keyboardShortcut(.defaultAction) } else { content }
+        if on, keys { content.keyboardShortcut(.defaultAction) } else { content }
     }
 }
 
@@ -163,13 +169,14 @@ struct CheckList: View {
     let items: [String]
     var spacing: CGFloat = 7
     var inset: CGFloat = 22
+    var wrap = KNTextLayout.Wrap.pretty
     var color: Color?
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     var body: some View {
         VStack(alignment: .leading, spacing: spacing * u) {
             ForEach(items, id: \.self) { item in
-                KNText(item, .body(), color: color ?? kn.textSecond)
+                KNText(item, .body(), color: color ?? kn.textSecond, wrap: wrap)
                     .padding(.leading, inset * u)
                     .overlay(alignment: .topLeading) {
                         RoundedRectangle(cornerRadius: 2 * u, style: .circular).strokeBorder(kn.muted, lineWidth: u)
@@ -185,10 +192,37 @@ struct CheckList: View {
 
 struct BannerView: View {
     let banner: HomeBanner
+    /// Sur téléphone : plus serré, et une croix à la place du second bouton.
+    var compact = false
+    /// Sa hauteur au moins, hors téléphone.
+    var least: CGFloat = 52
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
     var body: some View {
+        if compact { phone } else { wide }
+    }
+
+    private var phone: some View {
+        HStack(spacing: 10 * u) {
+            icon
+            VStack(alignment: .leading, spacing: 0) {
+                KNText(banner.title, .custom(15, weight: 620, leading: 1.3), wrap: .balance)
+                if let text = banner.text { KNText(text, .body(14, leading: banner.primary == nil && banner.secondary != nil ? 1.25 : 1.3), color: kn.muted) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let b = banner.primary { KNButton(b.title, kind: .outline, size: .small, padding: 13, action: b.run).fixedSize() }
+            if let b = banner.secondary {
+                KNIconButton(icon: .non, label: b.title, picto: KNIcon.side(for: 14), action: b.run)
+                    .padding(EdgeInsets(top: 0, leading: -6 * u, bottom: 0, trailing: -2 * u))
+            }
+        }
+        .padding(EdgeInsets(top: 7 * u, leading: 14 * u, bottom: 7 * u, trailing: 6 * u))
+        .frame(minHeight: 62 * u)
+        .modifier(BannerGround())
+    }
+
+    private var wide: some View {
         HStack(spacing: 14 * u) {
             icon
             VStack(alignment: .leading, spacing: 0) {
@@ -202,14 +236,8 @@ struct BannerView: View {
             }
         }
         .padding(EdgeInsets(top: 5 * u, leading: 16 * u, bottom: 5 * u, trailing: 6 * u))
-        .frame(minHeight: 52 * u)
-        .background {
-            let r = RoundedRectangle(cornerRadius: 12 * u, style: .circular)
-            r.fill(kn.surface.opacity(0.86)).overlay { r.strokeBorder(kn.lineStrong, lineWidth: 1) }
-        }
-        // Le bandeau a son fond : ses textes n'ont pas l'ombre de ceux posés sur l'image.
-        .environment(\.knTextShadowOff, true)
-        .accessibilityElement(children: .contain)
+        .frame(minHeight: least * u)
+        .modifier(BannerGround())
     }
 
     @ViewBuilder private var icon: some View {
@@ -221,6 +249,21 @@ struct BannerView: View {
         case .failed: KNIcon(.non, side: side, color: kn.bad)
         case .account: KNIcon(.accounts, side: side, color: kn.accent)
         }
+    }
+}
+
+/// Le fond d'un bandeau : ses textes n'ont pas l'ombre de ceux posés sur l'image.
+struct BannerGround: ViewModifier {
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+    func body(content: Content) -> some View {
+        content
+            .background {
+                let r = RoundedRectangle(cornerRadius: 12 * u, style: .circular)
+                r.fill(kn.surface.opacity(0.86)).overlay { r.strokeBorder(kn.lineStrong, lineWidth: 1) }
+            }
+            .environment(\.knTextShadowOff, true)
+            .accessibilityElement(children: .contain)
     }
 }
 
@@ -266,6 +309,10 @@ struct Spinner: View {
 /// Les autres ordinateurs : autant que la place en montre, les suivants en glissant.
 struct TileStrip: View {
     let tiles: [HomeTile]
+    var spacing: CGFloat = 6
+    /// Entre la vignette et le nom, puis au bout de la tuile.
+    var gap: CGFloat = 20
+    var trailing: CGFloat = 18
     /// « Vos ordinateurs », sous celui d'un ami : plus grands, l'état dit seulement s'il manque.
     var yours = false
     @Environment(\.knUnit) private var u
@@ -281,19 +328,21 @@ struct TileStrip: View {
     }
 
     private var row: some View {
-        HStack(spacing: 6 * u) { ForEach(tiles) { Tile(tile: $0, yours: yours) } }.fixedSize()
+        HStack(spacing: spacing * u) { ForEach(tiles) { Tile(tile: $0, gap: gap, trailing: trailing, yours: yours) } }.fixedSize()
     }
 }
 
 private struct Tile: View {
     let tile: HomeTile
+    let gap: CGFloat
+    let trailing: CGFloat
     var yours = false
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
     var body: some View {
         KNPressable(action: tile.choose, radius: KN.Radius.panel * u) { s in
-            HStack(spacing: 20 * u) {
+            HStack(spacing: gap * u) {
                 if let picture = tile.picture {
                     Thumbnail(picture: picture, tint: tile.tint, alive: tile.alive, hover: s.hover, width: yours ? 112 : 96, height: yours ? 63 : 54, stele: tile.kind == .console)
                 } else {
@@ -311,7 +360,7 @@ private struct Tile: View {
                     }
                 }
             }
-            .padding(EdgeInsets(top: 8 * u, leading: 8 * u, bottom: 8 * u, trailing: 18 * u))
+            .padding(EdgeInsets(top: 8 * u, leading: 8 * u, bottom: 8 * u, trailing: trailing * u))
             .background { RoundedRectangle(cornerRadius: KN.Radius.panel * u, style: .circular).fill(s.hover || s.pressed ? kn.surface.opacity(0.7) : .clear) }
         }
         .contextMenu { ForEach(tile.menu) { a in Button(a.title, action: a.run).disabled(!a.enabled) } }
@@ -337,7 +386,7 @@ struct Thumbnail: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius * u, style: .circular)
-        Image(decorative: alive ? picture : KNPicture.dimmed(picture, gray: 0.85, brightness: 0.5), scale: 1).resizable().interpolation(.high).aspectRatio(contentMode: .fill)
+        KNDimmedPicture(image: picture, dim: alive ? nil : (0.85, 0.5))
         .frame(width: width * u, height: height * u)
         .clipShape(shape)
         .overlay { shape.inset(by: -0.5).stroke(KN.color(0xE3EDF0, 0.1), lineWidth: 1) }
@@ -371,7 +420,10 @@ struct Header: View {
 
     var body: some View {
         HStack(spacing: 2 * u) {
+            // L'App Store s'occupe de l'app sur iPhone, iPad et Apple TV.
+            #if os(macOS)
             if let version { KNButton(Ecran.link("start.update.versionAvailable", ["v": version]), icon: .update, kind: .bare, tint: kn.accent) { app.updateReady = true } }
+            #endif
             if Available.palette { KNButton(Ecran.link("titles.search.ouvrir"), icon: .loupe, kind: .bare, key: "⌘K") {} }
             KNButton(Ecran.link("home.settings"), icon: .reglages, kind: .bare, action: openSettings)
             if let consoles { KNButton(gm("common.accountsAndConsoles"), icon: .pad, kind: .bare, action: consoles) } else if account {
@@ -401,6 +453,12 @@ struct AccountMenu: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            #if os(iOS)
+            if accounts.accounts.isEmpty {
+                KNMenuRow(accounts.signInTitle, icon: .accounts) { act { accounts.signInMain() } }
+                KNMenuRow(Ecran.link("start.account.createAnAccount"), icon: .plus) { act { app.welcome.createAccount() } }
+            }
+            #endif
             ForEach(Array(accounts.accounts.enumerated()), id: \.element.key) { i, account in
                 VStack(alignment: .leading, spacing: 0) {
                     KNText(account.displayName, .strong(), maxLines: 1)
@@ -437,10 +495,21 @@ struct AccountInvite: View {
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
+    private func signIn() {
+        #if os(macOS)
+        AppModel.shared.journey.signIn()
+        #elseif os(iOS)
+        // Se connecter, ou créer un compte : le menu du haut propose les deux.
+        AppModel.shared?.menu = .account
+        #else
+        AppModel.shared?.journey.signIn()
+        #endif
+    }
+
     var body: some View {
         let r = RoundedRectangle(cornerRadius: 12 * u, style: .circular)
         HStack(spacing: 0) {
-            KNPressable(action: { AppModel.shared.journey.signIn() }, radius: 12 * u) { _ in
+            KNPressable(action: signIn, radius: 12 * u) { _ in
                 HStack(spacing: 14 * u) {
                     KNIcon(.accounts, side: KNIcon.side(for: 19) * u, color: kn.accent)
                     VStack(alignment: .leading, spacing: 0) {
@@ -461,6 +530,7 @@ struct AccountInvite: View {
 
 // MARK: - Sans aucun ordinateur
 
+#if os(macOS)
 struct EmptyHome: View {
     let app: AppModel
     let found: FoundComputers.Item?
@@ -503,6 +573,7 @@ struct EmptyHome: View {
         }
     }
 }
+#endif
 
 /// La colonne des parcours : centrée en hauteur, à côté du bloc.
 struct JourneyColumn<Content: View>: View {
@@ -562,6 +633,10 @@ struct OptionRow: View {
     let title: String
     let text: String
     var waiting = false
+    /// Au téléphone : plus bas, plus serré.
+    var low = false
+    /// Au téléphone couché : le nom seul ; la phrase reste au lecteur d'écran.
+    var terse = false
     var trailing: KN.Icon = .suite
     let action: () -> Void
     @Environment(\.kn) private var kn
@@ -573,16 +648,16 @@ struct OptionRow: View {
                 KNIcon(icon, side: KNIcon.side(for: 19) * u, color: kn.accent)
                 VStack(alignment: .leading, spacing: 2 * u) {
                     KNText(title, .custom(16.5, weight: 620, leading: 1.25))
-                    HStack(spacing: 8 * u) {
+                    if !terse { HStack(spacing: 8 * u) {
                         if waiting { KNDot(state: .waiting, text: 14.5 * u) }
                         KNText(text, .body(14.5, leading: 1.3), color: kn.muted, wrap: .plain)
-                    }
+                    } }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 KNIcon(trailing, side: KNIcon.side(for: 13) * u, color: kn.muted)
             }
-            .padding(EdgeInsets(top: 8 * u, leading: 16 * u, bottom: 8 * u, trailing: 18 * u))
-            .frame(maxWidth: .infinity, minHeight: 68 * u, maxHeight: paired ? .infinity : nil)
+            .padding(EdgeInsets(top: (terse ? 4 : low ? 6 : 8) * u, leading: (low ? 14 : 16) * u, bottom: (terse ? 4 : low ? 6 : 8) * u, trailing: (low ? 14 : 18) * u))
+            .frame(maxWidth: .infinity, minHeight: (terse ? 52 : low ? 60 : 68) * u, maxHeight: paired ? .infinity : nil)
             .background {
                 let r = RoundedRectangle(cornerRadius: 12 * u, style: .circular)
                 r.fill(s.hover || s.pressed ? kn.relief : kn.surface.opacity(0.62)).overlay { r.strokeBorder(s.hover ? kn.lineStrong : kn.line, lineWidth: 1) }

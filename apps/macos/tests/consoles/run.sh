@@ -9,5 +9,5 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 # Le fichier de l'app importe KyberKit : ici, les doublures en tiennent lieu.
 xcrun swiftc -Onone -swift-version 5 -target "$(uname -m)-apple-macos14.0" -module-name KyberKit -suppress-warnings -o "$WORK/consoles" \
-    "$HERE/main.swift" "$HERE/stubs.swift" "$APP/PlayStation.swift" "$APP/PlayStationSync.swift"
+    "$HERE/main.swift" "$HERE/stubs.swift" "$APP/PlayStation.swift" "$APP/PlayStationSync.swift" "$APP/Cristal/ConsoleModele.swift"
 "$WORK/consoles"
