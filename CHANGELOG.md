@@ -7,6 +7,8 @@ console de l'ordinateur et l'app Mac les affichent avant d'installer.
 
 ## Prochaine version
 
+- **Apple TV : un nouvel accueil, avec vos jeux et vos apps.** Sous l'ordinateur choisi, le jeu que vous reprenez, vos favoris et les derniers ouverts : OK ouvre la session et le lance, OK maintenu le met en favori. Si l'ordinateur dort, l'app le réveille d'abord. La connexion montre ses étapes, et l'écran s'ouvre dès que l'image est là. Un échec dit quoi vérifier et quoi faire. L'app a aussi sa nouvelle icône et sa nouvelle image en haut de l'écran d'accueil.
+- **Apple TV : un code, pour l'ordinateur que vous choisissez.** Pour ajouter un ordinateur par code, vous le choisissez d'abord : lui seul reçoit la demande. Refusée ou expirée, elle dit pourquoi, et n'en renvoie une autre que si vous le demandez.
 - **Le son est là dès le début, à chaque session.** Il manquait parfois du début à la fin, jusqu'à ce que vous vous reconnectiez. Mettre à jour l'app ou la Station suffit.
 - **iPhone et iPad : un nouvel accueil, avec vos jeux et vos apps.** Glissez d'un ordinateur à l'autre ; sous celui que vous choisissez, le jeu que vous reprenez, vos favoris et les derniers ouverts. Un toucher ouvre la session et le lance ; si l'ordinateur dort, l'app le réveille d'abord. La connexion montre ses trois étapes, et un échec dit pourquoi et quoi faire. En clair ou en sombre, comme votre appareil. Pour les jeux, mettez aussi la Station à jour.
 <<<<<<< HEAD

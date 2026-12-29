@@ -185,14 +185,14 @@ struct Axes {
 struct Plugged {
     view: Option<PadView>,
     /// L'ordinateur sait créer une DualSense (dit avant la session, puis par
-    /// son annonce) ; inconnu : oui.
+    /// son annonce) ; inconnu : non, une Station d'avant ne le dit jamais.
     dualsense: Option<bool>,
     pads: BTreeMap<PadId, (PadIds, PadIds)>,
 }
 
 impl Plugged {
     fn ids(&self, real: PadIds) -> PadIds {
-        self.view.unwrap_or(PadView::AsIs).ids(real, self.dualsense.unwrap_or(true))
+        self.view.unwrap_or(PadView::AsIs).ids(real, self.dualsense.unwrap_or(false))
     }
 
     /// Les manettes dont l'annonce change : à débrancher et rebrancher.
@@ -275,6 +275,10 @@ pub struct InputPipeline {
     /// Une DualSense au-delà de ses touches ([`super::pad_extras`]). Jamais
     /// pris par les touches ni les axes.
     extras: Mutex<PadExtras>,
+    /// Effets joués et manettes rendues, l'un après l'autre : un effet qui
+    /// arrive pendant qu'on rend la manette ne passe pas après. Sous le verrou
+    /// du routeur de kynput : ne rien envoyer en le tenant.
+    playing: Mutex<()>,
     /// Ce que l'ordinateur dit des manettes, à traiter hors du routeur.
     extras_received: Mutex<VecDeque<GamepadExtra>>,
     /// Manettes branchées et ce qu'on en annonce ([`PadView`]).
@@ -402,6 +406,7 @@ impl InputPipeline {
                 presence: OnceLock::new(),
                 rumbling: Mutex::new(HashSet::new()),
                 extras: Mutex::new(PadExtras::default()),
+                playing: Mutex::new(()),
                 extras_received: Mutex::new(VecDeque::new()),
                 plugged: Mutex::new(Plugged::default()),
                 control_as_command: AtomicBool::new(false),
@@ -1340,6 +1345,8 @@ impl InputPipeline {
             plugged.pads.insert(id, (real, ids));
             ids
         };
+        // Déjà là, la liaison repart : l'ordinateur en crée une autre.
+        self.give_back_effect(id);
         self.send_plug(id, ids);
     }
 
@@ -1375,6 +1382,8 @@ impl InputPipeline {
         }
         for (id, ids) in changed {
             log::info!("{}manette {id} : annoncée {:04x}:{:04x}", self.label.prefix(), ids.0.unwrap_or(0), ids.1.unwrap_or(0));
+            // Le jeu perd cette manette : il ne desserrera plus ses gâchettes.
+            self.give_back_effect(id);
             self.gamepad_axes_rest(id);
             self.send_unplug(id);
             self.send_plug(id, ids);
@@ -1536,10 +1545,16 @@ impl InputPipeline {
     /// vibrations, le reste attend le fil des entrées.
     pub(crate) fn extra_received(&self, extra: GamepadExtra) {
         if let GamepadExtra::Effect { id, report } = extra {
-            if self.pads_ok() && self.extras.lock().unwrap().effect(id) {
+            let _playing = self.playing.lock().unwrap();
+            if self.pads_ok() && !self.is_stopped() && self.extras.lock().unwrap().effect(id) {
                 self.play_effect(id, &pad_extras::safe_effect(&report));
             }
             return;
+        }
+        // Les effets de cette manette suivent sa réponse de près : ils seront
+        // là avant que le fil des entrées ne la traite.
+        if let GamepadExtra::Model { id, .. } = extra {
+            self.extras.lock().unwrap().answered(id);
         }
         let mut received = self.extras_received.lock().unwrap();
         // Une annonce et une réponse par manette : au-delà, l'ordinateur s'emballe.
@@ -1559,8 +1574,17 @@ impl InputPipeline {
 
     /// Gâchettes et lumières qu'un jeu tenait : rendues à la manette.
     fn give_back_effects(&self) {
+        let _playing = self.playing.lock().unwrap();
         let pads = self.extras.lock().unwrap().take_effects();
         for id in pads {
+            self.play_effect(id, &pad_extras::reset_effect(id));
+        }
+    }
+
+    /// L'ordinateur va perdre cette manette : rendue si un jeu la tenait.
+    fn give_back_effect(&self, id: PadId) {
+        let _playing = self.playing.lock().unwrap();
+        if self.extras.lock().unwrap().leaves(id) {
             self.play_effect(id, &pad_extras::reset_effect(id));
         }
     }
@@ -2213,6 +2237,80 @@ mod tests {
         assert_eq!((played[1].1[10], played[1].1[21]), (5, 5));
         b.pipeline.stop();
         assert_eq!(platform.0.lock().unwrap().len(), 2, "une fois");
+    }
+
+    /// Gâchettes dures, puis « Xbox » en pleine partie : la manette est rendue
+    /// avant d'être débranchée, et ce qui était en route n'y revient pas.
+    #[test]
+    fn gachettes_rendues_en_changeant_de_vue() {
+        let (b, platform) = effects_bench();
+        b.pipeline.set_pad_view(PadView::Auto, Some(true));
+        complete_pad(&b);
+        station(&b, PadModel::DualSense, ALL_FEATURES);
+        let mut report = [0u8; EFFECT_SIZE];
+        (report[0], report[10]) = (0x0c, 0x21);
+        let effect = || b.pipeline.extra_received(GamepadExtra::Effect { id: 0, report });
+        let played = || std::mem::take(&mut *platform.0.lock().unwrap());
+        effect();
+        assert_eq!(played().len(), 1);
+        b.pipeline.set_pad_view(PadView::Xbox, None);
+        assert_eq!(played(), [(0, pad_extras::reset_effect(0))], "rendue");
+        effect();
+        assert!(played().is_empty(), "l'ordinateur n'a pas encore répondu de la nouvelle");
+        // De nouveau tenue ; la liaison repart ; puis la session finit.
+        station(&b, PadModel::DualSense, ALL_FEATURES);
+        effect();
+        played();
+        b.pipeline.gamepad_plug(0, DUALSENSE.0, DUALSENSE.1);
+        assert_eq!(played(), [(0, pad_extras::reset_effect(0))], "rendue avant l'autre liaison");
+        station(&b, PadModel::DualSense, ALL_FEATURES);
+        effect();
+        played();
+        b.pipeline.stop();
+        assert_eq!(played(), [(0, pad_extras::reset_effect(0))], "rendue à la fin");
+        effect();
+        assert!(played().is_empty(), "plus rien après la fin");
+    }
+
+    /// Les Stations envoient la réponse et les effets l'un derrière l'autre :
+    /// le fil des entrées n'a pas eu le temps de lire la première, et les
+    /// effets ne seront pas redits.
+    #[test]
+    fn un_effet_juste_derriere_la_reponse_est_joue() {
+        let (b, platform) = effects_bench();
+        complete_pad(&b);
+        station(&b, PadModel::DualSense, ALL_FEATURES);
+        let report = [1; EFFECT_SIZE];
+        let answer = || {
+            b.pipeline.extra_received(GamepadExtra::Model { id: 0, model: PadModel::DualSense, features: ALL_FEATURES });
+            b.pipeline.extra_received(GamepadExtra::Effect { id: 0, report });
+        };
+        let played = || std::mem::take(&mut *platform.0.lock().unwrap()).len();
+        // La session revient devant.
+        b.pipeline.set_active(false);
+        b.pipeline.set_active(true);
+        b.pipeline.extra_received(GamepadExtra::Effect { id: 0, report });
+        assert_eq!(played(), 0, "avant la réponse : pas pour elle");
+        answer();
+        assert_eq!(played(), 1);
+        // La manette change de forme en pleine partie.
+        b.pipeline.set_pad_view(PadView::Xbox, None);
+        assert_eq!(played(), 1, "rendue");
+        b.pipeline.set_pad_view(PadView::DualSense, None);
+        answer();
+        assert_eq!(played(), 1);
+    }
+
+    /// Une Station d'avant ne dit rien : « Auto » y montre une Xbox, sans attendre.
+    #[test]
+    fn auto_sans_annonce_reste_une_xbox() {
+        let b = Bench::new();
+        b.pipeline.set_pad_view(PadView::Auto, None);
+        complete_pad(&b);
+        assert_eq!(b.host.received(), ["Plug { id: 0, vendor_id: Some(1118), product_id: Some(654) }"]);
+        b.host.clear();
+        b.pipeline.set_pad_view(PadView::AsIs, None);
+        assert!(b.host.received().contains(&"Plug { id: 0, vendor_id: Some(1356), product_id: Some(3302) }".to_string()), "« Fidèle » ne change pas");
     }
 
     #[test]

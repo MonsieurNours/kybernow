@@ -46,6 +46,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -87,6 +88,9 @@ import fr.leslignesclaires.kybernow.ui.cristal.liveBlock
 import fr.leslignesclaires.kybernow.ui.cristal.pageItem
 import fr.leslignesclaires.kybernow.ui.cristal.texts
 import fr.leslignesclaires.kybernow.ui.settings.thisDevice
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.sqrt
 
 /*
  * Profil Auto (docs/link-ui.md, « Profil Auto et débit adaptatif ») : le panneau du test, par-dessus l'écran du moment
@@ -130,7 +134,7 @@ fun AutoTestPanel(state: AutoTestState, actions: AutoTestActions, tint: KnTokens
                     TestForm.WINDOW -> {
                         Spacer(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (p.dark) 0.66f else 0.42f)))
                         Box(Modifier.size(940.dp, 560.dp).ground(p.background, CutShape(18.dp, 28.dp), p.lineStrong).clip(CutShape(18.dp, 28.dp))) {
-                            if (live) TestBlock(state, BlockPlace(190.0, 250.0, 236.0), tint, picture, Modifier.fillMaxSize(), onBlock)
+                            if (live) TestBlock(state, BlockPlace(190.0, 250.0, 236.0), Rect(22f, 22f, 368f, 538f), tint, picture, Modifier.fillMaxSize(), onBlock)
                             Box(Modifier.fillMaxSize().padding(start = 390.dp, end = 36.dp, top = 34.dp, bottom = 28.dp)) { TestPages(state, actions, form) }
                             // Le bloc passe derrière le texte ; le contour de la fenêtre reste entier par-dessus.
                             Spacer(Modifier.fillMaxSize().ground(Color.Transparent, CutShape(18.dp, 28.dp), p.lineStrong))
@@ -138,13 +142,13 @@ fun AutoTestPanel(state: AutoTestState, actions: AutoTestActions, tint: KnTokens
                     }
                     TestForm.LAND -> Box(Modifier.fillMaxSize().background(p.background)) {
                         val side = maxOf(w * 0.34f, 236.dp) + start
-                        if (live) TestBlock(state, BlockPlace((start + (side - start) / 2).value.toDouble(), h.value / 2.0, 150.0), tint, picture, Modifier.width(side).fillMaxHeight(), onBlock)
+                        if (live) TestBlock(state, BlockPlace((start + (side - start) / 2).value.toDouble(), h.value / 2.0, 150.0), Rect(start.value + 12, 12f, side.value - 4, h.value - 12), tint, picture, Modifier.width(side).fillMaxHeight(), onBlock)
                         Box(Modifier.fillMaxSize().padding(start = side + 8.dp, end = maxOf(24.dp, end + 12.dp), top = maxOf(18.dp, top + 6.dp), bottom = maxOf(16.dp, bottom + 4.dp))) { TestPages(state, actions, form) }
                     }
                     TestForm.PHONE -> Box(Modifier.fillMaxSize().background(p.background), Alignment.TopCenter) {
                         // Un écran plus bas que la maquette rapproche le texte du bloc.
                         val less = (844.dp - h).coerceIn(0.dp, 70.dp)
-                        if (live) TestBlock(state, BlockPlace(w.value / 2.0, 122.0 - less.value * 0.35 + (top - 47.dp).coerceAtLeast(0.dp).value, 118.0), tint, picture, Modifier.fillMaxWidth().height(244.dp - less + (top - 47.dp).coerceAtLeast(0.dp)), onBlock)
+                        if (live) TestBlock(state, BlockPlace(w.value / 2.0, 122.0 - less.value * 0.35 + (top - 47.dp).coerceAtLeast(0.dp).value, 118.0), Rect(12f, maxOf(top.value, 10f), w.value - 12, (244.dp - less + (top - 47.dp).coerceAtLeast(0.dp)).value - 6), tint, picture, Modifier.fillMaxWidth().height(244.dp - less + (top - 47.dp).coerceAtLeast(0.dp)), onBlock)
                         Box(Modifier.widthIn(max = 560.dp).fillMaxSize().padding(start = 20.dp, end = 20.dp, top = 250.dp - less + (top - 47.dp).coerceAtLeast(0.dp), bottom = maxOf(34.dp, bottom + 10.dp))) { TestPages(state, actions, form) }
                     }
                 }
@@ -153,29 +157,50 @@ fun AutoTestPanel(state: AutoTestState, actions: AutoTestActions, tint: KnTokens
     }}
 }
 
-/** Le bloc du test : une part de la coupe par étape faite, puis l'ouverture sur la dernière image. */
+/**
+ * Le bloc du test : une part de la coupe par étape faite, puis l'ouverture sur la dernière image. [place] : fermé ; [room] : ce
+ * qu'il peut prendre, ouvert, sans toucher ni le bord ni le texte. Les deux dans les points du panneau, pas ceux de l'écran :
+ * à la télé, ils diffèrent.
+ */
 @Composable
-private fun TestBlock(state: AutoTestState, place: BlockPlace, tint: KnTokens.Tint, picture: ImageBitmap?, modifier: Modifier, onBlock: ((CrystalBlockView) -> Unit)?) {
+private fun TestBlock(state: AutoTestState, place: BlockPlace, room: Rect, tint: KnTokens.Tint, picture: ImageBitmap?, modifier: Modifier, onBlock: ((CrystalBlockView) -> Unit)?) = BoxWithConstraints(modifier) {
     val context = LocalContext.current
     val dark = LocalCristal.current.dark
     val reduced = LocalReduced.current
-    val view = remember { liveBlock(context, place, dark, tint).also { it.setFixed(true); it.setBackdrop(false); onBlock?.invoke(it) } }
+    val unit = (LocalDensity.current.density / context.resources.displayMetrics.density).toDouble()
+    val view = remember { liveBlock(context, place.scaled(unit), dark, tint).also { it.setFixed(true); it.setBackdrop(false); onBlock?.invoke(it) } }
     DisposableEffect(view) { onDispose { view.release() } }
-    // Ouvert, ses deux moitiés s'écartent : plus petit, il garde sa marge avec le texte.
     val open = state.result != null && state.error == null && picture != null
-    LaunchedEffect(place, open) { view.setPlace(if (open) BlockPlace(place.x - place.side * 0.04, place.y, place.side * 0.74) else place, if (open) 620.0 else 0.0) }
+    val to = openPlace(place, room)
+    val share = openShare(to, maxWidth.value.toDouble(), maxHeight.value.toDouble())
+    LaunchedEffect(place, room, open, unit) { view.setPlace((if (open) to else place).scaled(unit), if (open) 620.0 else 0.0) }
     LaunchedEffect(dark, reduced) { view.setDark(dark); view.setReduced(reduced) }
     LaunchedEffect(picture) { view.setPicture(picture?.asAndroidBitmap()) }
     // L'étape en cours compte : le trait avance avec elle, jamais avant.
     val done = state.steps.count { it.state != AutoStep.State.WAITING } / state.steps.size.coerceAtLeast(1).toFloat()
-    LaunchedEffect(done, state.result != null, state.error != null) {
+    LaunchedEffect(done, state.result != null, state.error != null, share) {
         when {
             state.error != null -> { view.setLife(0.42); view.beam(0.0, 320.0) }
-            state.result != null -> { view.setLife(1.0); view.beam(1.0, 320.0); view.split(if (picture != null) 0.4 else 0.0, 620.0) }
+            state.result != null -> { view.setLife(1.0); view.beam(1.0, 320.0); view.split(if (picture != null) share else 0.0, 620.0) }
             else -> { view.setLife(1.0); view.split(0.0, 320.0); view.beam(done.toDouble(), 620.0) }
         }
     }
-    AndroidView({ view }, modifier)
+    AndroidView({ view }, Modifier.fillMaxSize())
+}
+
+private fun BlockPlace.scaled(k: Double) = BlockPlace(x * k, y * k, side * k)
+
+/** De combien ses moitiés s'écartent, ouvert, en côtés du bloc : il tient alors sur 1 + [GAP] côtés. */
+internal const val GAP = 0.85
+
+/** Le bloc ouvert : au milieu de sa place, aussi grand qu'elle le permet, un peu moins que fermé. */
+internal fun openPlace(place: BlockPlace, room: Rect): BlockPlace =
+    BlockPlace(room.center.x.toDouble(), room.center.y.toDouble(), minOf(place.side * 0.74, room.width / (1 + GAP), room.height / (1 + GAP)))
+
+/** La part à demander au moteur (`split`) pour cet écart : la sienne se compte sur toute la vue, de [width] sur [height] (`images.es300.frag`, `wm`). */
+internal fun openShare(p: BlockPlace, width: Double, height: Double): Double {
+    val reach = maxOf(abs(p.x + p.y), abs(width - p.x + height - p.y), abs(width - p.x - p.y), abs(height - p.y - p.x)) / sqrt(2.0)
+    return (p.side * GAP / sqrt(2.0) / reach).coerceIn(0.0, 1.0).pow(1 / 1.7)
 }
 
 @Composable

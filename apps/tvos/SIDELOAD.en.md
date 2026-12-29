@@ -50,7 +50,7 @@ apps/tvos/scripts/sideload.sh --team ABCDE12345 --full
 
 The script:
 1. downloads the Kyber SDK and the KyberNow core already built for Apple TV (`KyberSDK-tvOS.zip`, attached to every published release: the latest one, or `--version X.Y.Z`, 0.3.1 or later, older archives lack the core), into `apps/tvos/Vendor`; when they are already there (built locally, or downloaded on a previous run), it reuses them without downloading anything;
-2. prepares the Xcode project in your name (app identifier `kybernow.<your team>`, change it with `--bundle` if needed);
+2. prepares the Xcode project in your name (app identifier `kybernow.<your team>`, change it with `--bundle` if needed; `--essai "0.90 trial 1"` shows that name in place of the version);
 3. builds the app (Release configuration); Xcode creates the signing profile itself;
 4. installs it on the paired Apple TV (`--device "Apple TV name"` if there are several).
 
