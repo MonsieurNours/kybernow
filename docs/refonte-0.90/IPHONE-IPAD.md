@@ -50,3 +50,15 @@ Les pièces de l'accueil et de la connexion du Mac (`apps/macos/KyberNow/Cristal
 | Étapes sur une carte | trois lignes, la lumière dans celle en cours et dans le bloc |
 | Écran d'échec, « Retour » | ce qui ne va pas, quoi vérifier, « Réessayer », « Réveiller », « Entrer le mot de passe », « Envoyer le journal » |
 | iPhone toujours couché en session | comme on le tient ; couché dès que la manette à l'écran est affichée |
+
+## En session
+
+| Aujourd'hui | Maintenant |
+|---|---|
+| Barre en haut, menu « Session » | la poignée au bord droit, puis le tiroir : couché à droite, debout en bas, en carte sur iPad |
+| Panneau des statistiques | « État » dans le tiroir ; « Garder à l'écran » pose trois mesures en bas à droite |
+| Partager, prêter, enregistrer | « Partager », trois onglets |
+| Clavier, touches de l'ordinateur, manette à l'écran | la poignée ouvre le clavier ou referme la manette ; le reste dans « Commandes » |
+| Avis en capsules | un seul à la fois, en haut de l'image |
+| *Nouveau* : « Vous êtes toujours là ? » | l'avis des sessions oubliées. L'app en arrière-plan, rien ne peut prévenir : la session n'est pas fermée |
+| Glisser du bord haut, trois doigts, L1 + R1 + Start + Select, ⌃⌥⌘ | inchangés : ils ouvrent le tiroir |
