@@ -1279,6 +1279,14 @@ pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_padPlug(_: 
     })
 }
 
+/// La manette dessinée à l'écran : une Xbox pour les jeux, quel que soit « Manette vue par les jeux ».
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_padPlugOnScreen(_: Env, _: JClass, h: jlong, pad: jint) {
+    kybernow_core::ffi_guard!({
+        input(h, |p| p.gamepad_plug_on_screen(pad as u32));
+    })
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_fr_leslignesclaires_kybernow_core_Native_padUnplug(_: Env, _: JClass, h: jlong, pad: jint) {
     kybernow_core::ffi_guard!({

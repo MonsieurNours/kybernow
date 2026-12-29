@@ -397,9 +397,9 @@ public final class GamepadBridge: ObservableObject {
 
     /// Une manette annoncée à l'ordinateur, avec ce qu'elle a au-delà de ses touches.
     private func announce(_ slot: Slot, to input: InputPipeline) {
+        guard let c = slot.controller else { return input.gamepadPlugOnScreen(id: slot.id) }
         let ids = Self.usbIDs(slot)
         input.gamepadPlug(id: slot.id, vendor: ids?.vendor, product: ids?.product)
-        guard let c = slot.controller else { return }
         var features: Int32 = 0
         if c.motion?.hasRotationRate == true { features |= KN_PAD_FEATURE_MOTION }
         if c.extendedGamepad is GCDualSenseGamepad { features |= KN_PAD_FEATURE_TRIGGERS }
@@ -1567,7 +1567,7 @@ public final class GamepadBridge: ObservableObject {
     }
 
     /// La manette à l'écran se présente comme une manette Xbox 360 filaire
-    /// (045E:028E) ; avec « Manette vue par les jeux : DualSense », le cœur la présente comme les autres.
+    /// (045E:028E), quel que soit le réglage « Manette vue par les jeux ».
     private static func usbIDs(_ slot: Slot) -> (vendor: UInt16, product: UInt16)? {
         guard let c = slot.controller else { return (0x045E, 0x028E) }
         return usbIDs(c)
