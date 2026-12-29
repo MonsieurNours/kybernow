@@ -539,6 +539,10 @@ impl Platform for LinuxPlatform {
         self.0.send(SessionEvent::Notice(text.to_string()));
     }
 
+    fn on_stream_lost(&self, text: &str) {
+        self.0.send(SessionEvent::Notice(text.to_string()));
+    }
+
     fn on_hdr(&self, hdr: &[bool]) {
         log::info!("session : image {:?} d'après la Station", hdr.iter().map(|h| if *h { "HDR" } else { "SDR" }).collect::<Vec<_>>());
     }
@@ -947,6 +951,7 @@ pub fn start(title: Option<crate::titles::TitleRow>, id: SessionId, host: &Host,
             settings,
             auto_reconnect: host.settings.reconnect,
             gamepad_xbox360: host.settings.xbox360,
+            pad_view: None,
             clipboard: host.settings.clipboard,
             recovery,
             role: SessionRole::Host,
@@ -975,6 +980,7 @@ pub fn start(title: Option<crate::titles::TitleRow>, id: SessionId, host: &Host,
             settings,
             auto_reconnect: host.settings.reconnect,
             gamepad_xbox360: host.settings.xbox360,
+            pad_view: None,
             clipboard: host.settings.clipboard,
             recovery,
             role: SessionRole::Host,

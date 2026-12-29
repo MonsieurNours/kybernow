@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow.session.bar
 
+import fr.leslignesclaires.kybernow.ui.cristal.take
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
@@ -211,7 +212,7 @@ internal fun Question(title: String, text: String, offers: List<Offer>, split: B
     // Tant qu'elle est là, le focus lui revient : le menu qui se ferme dessous ne l'emporte pas avec lui.
     var lost by remember { mutableIntStateOf(0) }
     val had = remember { booleanArrayOf(false) }
-    LaunchedEffect(title, lost) { if (body == null || focus) { if (lost > 0) delay(32); runCatching { first.requestFocus() } } }
+    LaunchedEffect(title, lost) { if (body == null || focus) { if (lost > 0) delay(32); take(first) { false } } }
     Box(Modifier.fillMaxSize().onFocusChanged { if (tv && had[0] && !it.hasFocus) lost++; had[0] = it.hasFocus }.focusGroup().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }.drawBehind {
         drawRect(Color(0x99050709))
         if (split) rotate(-45f) {

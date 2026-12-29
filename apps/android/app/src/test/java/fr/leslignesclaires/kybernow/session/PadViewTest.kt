@@ -98,6 +98,16 @@ class PadViewTest {
         rule.onAllNodesWithText("prochaine connexion", substring = true).assertCountEquals(0)
     }
 
+    /** Un « Fidèle » d'avant se coche « DualSense » : l'appuyer le choisit pour de bon. */
+    @Test
+    fun un_ancien_fidele_choisit_dualsense() {
+        val chosen = open({ said("\"dualshock4\"", "") }, start = PadView.ASIS)
+        rule.onNode(hasText("DualSense") and hasClickAction()).performScrollTo().performClick()
+        assertEquals(listOf(PadView.DUALSENSE), chosen)
+        rule.onNode(hasText("DualSense") and hasClickAction()).performClick()
+        assertEquals("déjà choisie : rien ne repart", 1, chosen.size)
+    }
+
     @Test
     fun la_liste_est_celle_du_coeur_avec_ses_refus() {
         open({ said("\"xbox\"", """{"key":"gyroscope","works":false,"why":"xbox"},{"key":"lightbar","works":false,"why":"computer"},{"key":"touchpad","works":true,"why":null}""") })
