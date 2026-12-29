@@ -682,6 +682,11 @@ pub fn decode_png(bytes: &[u8]) -> Option<Pixmap> {
     Pixmap::decode_png(bytes).ok()
 }
 
+/// L'un ou l'autre, d'après ses premiers octets.
+pub fn decode_picture(b: &[u8]) -> Option<Pixmap> {
+    if b.starts_with(b"\x89PNG") { decode_png(b) } else { decode_jpeg(b) }
+}
+
 /// Encode l'image en PNG : la dernière image de la session (`images/<id>.png`,
 /// à côté de l'aperçu d'Admin en JPEG), les captures, l'image de Plymouth.
 pub fn encode_png(pix: &Pixmap) -> Option<Vec<u8>> {

@@ -5,8 +5,10 @@
 use super::peint::Frame;
 use super::pixels::{half, stretch};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, Condvar, Mutex};
 use tiny_skia::{Mask, Pixmap, Transform};
 
 /// Des calculs gardés tant qu'ils servent, les moins récents rendus les premiers. Leur nom ne dit pas où ils se posent : le
@@ -72,17 +74,20 @@ struct Pictures {
     wanted: Vec<Rc<str>>,
     versions: HashMap<Rc<str>, u64>,
     changes: u64,
+    /// Combien de tailles ont été apprises : une page qui les attendait se remet en place.
+    learned: u64,
     /// Les moitiés et les images prêtes à l'emploi.
     halves: Kept<Pixmap>,
     layers: Kept<Pixmap>,
     covers: Kept<Mask>,
     loader: Option<Rc<dyn Fn(&str) -> Option<Pixmap>>>,
+    reader: Option<Reading>,
     most: usize,
 }
 
 impl Default for Pictures {
     fn default() -> Self {
-        Pictures { sizes: HashMap::new(), held: HashMap::new(), bytes: 0, clock: 0, usual: HashMap::new(), wanted: Vec::new(), versions: HashMap::new(), changes: 0, halves: Kept::default(), layers: Kept::default(), covers: Kept::default(), loader: None, most: usual_memory() }
+        Pictures { sizes: HashMap::new(), held: HashMap::new(), bytes: 0, clock: 0, usual: HashMap::new(), wanted: Vec::new(), versions: HashMap::new(), changes: 0, learned: 0, halves: Kept::default(), layers: Kept::default(), covers: Kept::default(), loader: None, reader: None, most: usual_memory() }
     }
 }
 
@@ -159,6 +164,138 @@ pub fn set_loader(f: impl Fn(&str) -> Option<Pixmap> + 'static) {
     PICTURES.with_borrow_mut(|p| *p = Pictures { loader: Some(Rc::new(f)), most: p.most, ..Pictures::default() });
 }
 
+/// Ce qui se lit sur un autre fil : un fichier, sa taille dans son en-tête, puis ses pixels quand il se montre.
+#[derive(Clone, Copy)]
+pub struct Reader {
+    pub read: fn(&str) -> Option<Vec<u8>>,
+    pub decode: fn(&[u8]) -> Option<Pixmap>,
+}
+
+/// Une réponse : la taille, ou l'image.
+enum Got {
+    Size(Option<(u32, u32)>),
+    Pixels(Option<Pixmap>),
+}
+
+/// Les demandes en attente ; la dernière passe d'abord, c'est elle qui se voit.
+#[derive(Default)]
+struct Asked {
+    list: Vec<(String, bool)>,
+    over: bool,
+}
+
+struct Reading {
+    asked: Arc<(Mutex<Asked>, Condvar)>,
+    got: Receiver<(String, bool, Got)>,
+    /// Demandées et pas encore reçues ; `true` : les pixels.
+    open: HashSet<(Rc<str>, bool)>,
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        self.asked.0.lock().unwrap().over = true;
+        self.asked.1.notify_all();
+    }
+}
+
+impl Reading {
+    fn new(r: Reader) -> Reading {
+        let asked: Arc<(Mutex<Asked>, Condvar)> = Arc::default();
+        let (tx, got) = channel();
+        for _ in 0..2 {
+            let (asked, tx) = (asked.clone(), tx.clone());
+            let _ = std::thread::Builder::new().name("images".into()).spawn(move || loop {
+                let (name, pixels) = {
+                    let mut l = asked.0.lock().unwrap();
+                    loop {
+                        if l.over { return }
+                        if let Some(n) = l.list.pop() { break n }
+                        l = asked.1.wait(l).unwrap();
+                    }
+                };
+                let bytes = (r.read)(&name);
+                let got = if pixels { Got::Pixels(bytes.and_then(|b| (r.decode)(&b))) } else {
+                    // Une forme que l'en-tête ne dit pas : l'image entière la donne.
+                    Got::Size(bytes.and_then(|b| header(&b).or_else(|| (r.decode)(&b).map(|p| (p.width(), p.height())))))
+                };
+                if tx.send((name, pixels, got)).is_err() { return }
+            });
+        }
+        Reading { asked, got, open: HashSet::new() }
+    }
+    fn ask(&mut self, name: &str, pixels: bool) {
+        if self.open.insert((name.into(), pixels)) {
+            self.asked.0.lock().unwrap().list.push((name.into(), pixels));
+            self.asked.1.notify_one();
+        }
+    }
+}
+
+/// La largeur et la hauteur d'un PNG ou d'un JPEG, sans le décoder.
+pub fn header(b: &[u8]) -> Option<(u32, u32)> {
+    let n = |i: usize, k: usize| b.get(i..i + k).map(|b| b.iter().fold(0u32, |a, v| a << 8 | *v as u32));
+    if b.starts_with(b"\x89PNG\r\n\x1a\n") { return Some((n(16, 4)?, n(20, 4)?)).filter(|s| s.0 > 0 && s.1 > 0) }
+    if !b.starts_with(&[0xFF, 0xD8]) { return None }
+    let mut i = 2;
+    loop {
+        if *b.get(i)? != 0xFF { return None }
+        let m = *b.get(i + 1)?;
+        match m {
+            0xFF => i += 1,
+            0x01 | 0xD0..=0xD8 => i += 2,
+            // Les débuts d'image, sauf les tables qui portent des numéros voisins.
+            0xC0..=0xCF if !matches!(m, 0xC4 | 0xC8 | 0xCC) => return Some((n(i + 7, 2)?, n(i + 5, 2)?)).filter(|s| s.0 > 0 && s.1 > 0),
+            0xD9 | 0xDA => return None,
+            _ => i += 2 + n(i + 2, 2)?.max(2) as usize,
+        }
+    }
+}
+
+/// Les images que [`set_loader`] ne connaît pas se lisent par là, sur d'autres fils : rien ne s'arrête pendant ce temps, et
+/// chacune paraît quand elle est prête. À appeler après [`set_loader`].
+pub fn set_reader(r: Reader) {
+    PICTURES.with_borrow_mut(|s| s.reader = Some(Reading::new(r)));
+}
+
+/// Prend ce qui vient d'être lu.
+pub fn arrived() {
+    PICTURES.with_borrow_mut(|s| {
+        let Some(r) = &mut s.reader else { return };
+        let l: Vec<_> = r.got.try_iter().collect();
+        for (name, pixels, _) in &l { r.open.remove(&(name.as_str().into(), *pixels)); }
+        for (name, _, got) in l {
+            // L'app a donné la sienne entre-temps.
+            if s.held.get(name.as_str()).is_some_and(|h| h.given) { continue }
+            match got {
+                Got::Size(z) => { s.sizes.insert(name.as_str().into(), z); s.learned += 1 }
+                Got::Pixels(p) => {
+                    s.clock += 1;
+                    s.sizes.insert(name.as_str().into(), p.as_ref().map(|p| (p.width(), p.height())));
+                    let shown = s.held.get(name.as_str()).and_then(|h| h.shown);
+                    match p { Some(p) => { let h = Held { pix: Rc::new(p), level: 0, given: false, shown, used: s.clock }; s.put(&name, h) } None => s.remove(&name) }
+                }
+            }
+            *s.versions.entry(name.as_str().into()).or_default() += 1;
+            s.changes += 1;
+        }
+    })
+}
+
+/// Change chaque fois qu'une taille est apprise.
+pub fn learned() -> u64 {
+    PICTURES.with_borrow(|s| s.learned)
+}
+
+/// Des images sont attendues : l'écran se redessine quand elles arrivent.
+pub fn waiting() -> bool {
+    PICTURES.with_borrow(|s| s.reader.as_ref().is_some_and(|r| !r.open.is_empty()))
+}
+
+/// Demande une lecture, si quelqu'un sait lire.
+fn ask(name: &str, pixels: bool) {
+    PICTURES.with_borrow_mut(|s| if let Some(r) = &mut s.reader { r.ask(name, pixels) });
+}
+
 /// Pose ou remplace une image (dernière image d'un ordinateur, jaquette reçue).
 pub fn set_picture(name: &str, p: Option<Pixmap>) {
     PICTURES.with_borrow_mut(|s| {
@@ -192,15 +329,28 @@ fn held(name: &str, want: Option<u32>) -> Option<(Rc<Pixmap>, u32)> {
         let h = &s.held[name];
         Some((h.pix.clone(), h.level, h.given))
     });
-    match found { Some((p, l, given)) if given || want.is_none_or(|w| l <= w) => return Some((p, l)), _ => {} }
-    let l = PICTURES.with_borrow(|s| s.loader.clone())?;
-    let p = Rc::new(l(name)?);
+    match &found { Some((p, l, given)) if *given || want.is_none_or(|w| *l <= w) => return Some((p.clone(), *l)), _ => {} }
+    let l = PICTURES.with_borrow(|s| s.loader.clone());
+    let Some(p) = l.and_then(|l| l(name)).map(Rc::new) else {
+        // Elle paraîtra une fois lue ; d'ici là, celle qu'on a, même un peu floue.
+        ask(name, true);
+        return found.map(|(p, l, _)| (p, l));
+    };
     PICTURES.with_borrow_mut(|s| {
         s.clock += 1;
         let h = Held { pix: p.clone(), level: 0, given: false, shown: want, used: s.clock };
         s.put(name, h);
     });
     Some((p, 0))
+}
+
+/// Range une image lue sur place.
+fn keep(name: &str, p: Pixmap) {
+    PICTURES.with_borrow_mut(|s| {
+        s.clock += 1;
+        let h = Held { pix: Rc::new(p), level: 0, given: false, shown: None, used: s.clock };
+        s.put(name, h);
+    });
 }
 
 /// Change chaque fois que l'image de ce nom est remplacée.
@@ -221,6 +371,11 @@ pub fn load_picture(name: &str) -> Option<Rc<Pixmap>> {
 pub fn size_of(name: &str) -> Option<(u32, u32)> {
     if let Some(s) = PICTURES.with_borrow(|s| s.sizes.get(name).copied()) {
         return s;
+    }
+    let (l, reads) = PICTURES.with_borrow(|s| (s.loader.clone(), s.reader.is_some()));
+    if reads && l.is_none_or(|l| l(name).is_none_or(|p| { keep(name, p); false })) {
+        ask(name, false);
+        return None;
     }
     let s = held(name, None).map(|(p, _)| (p.width(), p.height()));
     PICTURES.with_borrow_mut(|p| p.sizes.insert(name.into(), s));
@@ -352,5 +507,44 @@ mod tests {
         assert!(memory().0 <= 6 << 20);
         let n = READ.get();
         assert!(load_picture("l0").unwrap().width() == 480 && READ.get() == n + 1);
+    }
+
+    #[test]
+    fn la_taille_dans_l_en_tete() {
+        let p = painted(3, 321, 57);
+        assert_eq!(header(&p.encode_png().unwrap()), Some((321, 57)));
+        // Un JPEG et ses tables, dans l'ordre d'un appareil photo : une marque d'app, une table, puis l'image.
+        let j = [&[0xFF, 0xD8, 0xFF, 0xE0, 0, 4, 1, 2, 0xFF, 0xC4, 0, 5, 0, 0, 0, 0xFF, 0xC2, 0, 11, 8, 0x01, 0x2C, 0x02, 0x58, 1, 1, 0x11, 0][..]].concat();
+        assert_eq!(header(&j), Some((600, 300)));
+        assert_eq!((header(b""), header(&j[..12]), header(b"RIFF")), (None, None, None));
+    }
+
+    /// Lues sur un autre fil : rien n'attend, la taille vient d'abord, et une image absente n'est demandée qu'une fois.
+    #[test]
+    fn les_images_se_lisent_ailleurs() {
+        static READS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        set_loader(|n| (n == "marque").then(|| painted(1, 10, 10)));
+        set_reader(Reader {
+            read: |n| { READS.fetch_add(1, std::sync::atomic::Ordering::SeqCst); std::thread::sleep(std::time::Duration::from_millis(20)); n.starts_with('l').then(|| painted(3, 480, 720).encode_png().unwrap()) },
+            decode: |b| Pixmap::decode_png(b).ok(),
+        });
+        let until = |f: &dyn Fn() -> bool| { let t = std::time::Instant::now(); while !f() { assert!(t.elapsed().as_secs() < 20); arrived(); std::thread::sleep(std::time::Duration::from_millis(2)); } };
+        assert_eq!(size_of("marque"), Some((10, 10)), "la charte est là tout de suite");
+        assert!(size_of("l1").is_none() && size_of("rien").is_none() && waiting());
+        until(&|| !waiting());
+        assert_eq!((size_of("l1"), size_of("rien")), (Some((480, 720)), None));
+        assert!(!waiting(), "une image absente n'est pas redemandée");
+        let v = version_of("l1");
+        assert!(load_picture("l1").is_none() && waiting());
+        until(&|| !waiting());
+        assert!(load_picture("l1").unwrap().width() == 480 && version_of("l1") != v);
+        assert_eq!(READS.load(std::sync::atomic::Ordering::SeqCst), 3);
+        // Celle que l'app donne entre-temps l'emporte.
+        assert!(load_picture("l2").is_none());
+        set_picture("l2", Some(painted(1, 30, 30)));
+        until(&|| !waiting());
+        assert_eq!(load_picture("l2").unwrap().width(), 30);
+        set_loader(|_| None);
+        assert!(!waiting());
     }
 }

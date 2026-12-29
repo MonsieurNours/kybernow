@@ -2084,10 +2084,14 @@ fn covers(o: &Op, f: &Frame) -> bool {
 fn boxed_in(path: &Path, f: [f32; 4]) -> bool {
     let b = path.bounds();
     if f[0] < b.left() || f[1] < b.top() || f[2] > b.right() || f[3] > b.bottom() { return false }
+    let mut corners = 0u8;
     let r = path.points().iter().try_fold(0f32, |r, p| {
         let (x, y) = ((p.x - b.left()).min(b.right() - p.x), (p.y - b.top()).min(b.bottom() - p.y));
+        corners |= 1 << ((p.x * 2.0 > b.left() + b.right()) as u8 + 2 * (p.y * 2.0 > b.top() + b.bottom()) as u8);
         (x.min(y) == 0.0).then(|| r.max(if y == 0.0 { x } else { y }))
     });
+    // Une bande en travers touche les bords elle aussi, mais deux de ses coins sont vides.
+    if corners != 15 { return false }
     // Un seul contour : un anneau a un trou.
     let Some(r) = r.filter(|r| *r * 2.0 < b.width().min(b.height()) && path.segments().filter(|s| matches!(s, tiny_skia::PathSegment::MoveTo(_))).count() == 1) else { return false };
     f[0] >= b.left() + r && f[2] <= b.right() - r || f[1] >= b.top() + r && f[3] <= b.bottom() - r
@@ -2422,5 +2426,22 @@ fn parts(o: &Op, clip: &Frame, out: &mut Vec<Frame>) {
     match shape {
         Some(p) => slabs(&f, out, |a, b| [reach(&p, a, b).map(|r| (r.0, r.3)), None]),
         None => out.push(f),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Une bande en travers de l'écran n'est pas une boîte aux coins coupés : ce qui est hors d'elle reste découpé.
+    #[test]
+    fn une_bande_en_travers_se_decoupe() {
+        let line = |l: &[(f32, f32)]| { let mut b = tiny_skia::PathBuilder::new(); b.move_to(l[0].0, l[0].1); l[1..].iter().for_each(|p| b.line_to(p.0, p.1)); b.close(); b.finish().unwrap() };
+        let f = Frame { x0: 0, y0: 0, x1: 1280, y1: 800 };
+        let band = line(&[(-600.0, 1300.0), (-576.0, 1324.0), (1324.0, -576.0), (1300.0, -600.0)]);
+        assert!(!within(&band, &f));
+        let cut = line(&[(-50.0, -40.0), (1300.0, -40.0), (1320.0, -20.0), (1320.0, 900.0), (-40.0, 900.0), (-50.0, 890.0)]);
+        assert!(within(&cut, &f), "une vraie boîte, elle, se reconnaît");
+        assert!(within(&line(&[(0.0, 0.0), (1280.0, 0.0), (1280.0, 800.0), (0.0, 800.0)]), &f));
     }
 }
