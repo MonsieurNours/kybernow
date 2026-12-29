@@ -160,7 +160,7 @@ fn image(app: &App, s: &SessionUi, flow: &Flow) -> Image {
         max_bitrate: manual_mbps(Device::Computer, pyrowave).1,
         adaptive: set.adaptive,
         definition: match set.resolution { _ if s.follows => 3, 0 => 0, 2160 if !flow.custom => 1, _ => 2 },
-        fit: s.follow.as_ref().filter(|f| f.kind == Fit::Offer).map(|f| (f.buttons.last().cloned().unwrap_or_default(), f.text.clone())),
+        fit: s.follow.as_ref().filter(|f| f.kind != Fit::Failed).map(|f| (f.buttons.last().cloned().unwrap_or_default(), f.text.clone())),
         custom: SIZES.iter().position(|z| z.1 == set.resolution).unwrap_or(SIZES.len()),
         // Une autre fréquence, choisie dans les réglages : aucune des trois n'est cochée.
         rate: match set.fps { 0 => 0, 60 => 1, 30 => 2, _ => 3 },
@@ -475,21 +475,16 @@ fn told(ui: &mut Ui, app: &App, s: &SessionUi, flow: &mut Flow) {
     let _ = app;
 }
 
-/// L'écran et la fenêtre : la proposition et l'échec se disent une fois, la question reste jusqu'à la réponse.
+/// L'écran et la fenêtre : une proposition, une question ou un échec se dit une fois. Effacée sans réponse, sa commande
+/// reste dans le panneau Image.
 fn fit(b: &mut Board, s: &SessionUi, flow: &mut Flow) {
     let Some(f) = &s.follow else {
         if flow.fit.take().is_some() && b.fitting() { b.quiet() }
         return;
     };
     let toast = b.view.toast.as_ref().filter(|t| !t.motion.closing);
-    let ready = if flow.fit == Some(f.at) {
-        // Un autre avis a pris la place de la question : elle revient après lui.
-        f.kind == Fit::Question && b.view.toast.is_none()
-    } else {
-        // Un avis qui attend déjà une réponse la garde ; l'ancienne proposition, elle, laisse la place.
-        b.fitting() || toast.is_none_or(|t| t.replies.is_empty())
-    };
-    if !ready { return }
+    // Un avis qui attend déjà une réponse la garde ; l'ancienne proposition, elle, laisse la place.
+    if flow.fit == Some(f.at) || !b.fitting() && toast.is_some_and(|t| !t.replies.is_empty()) { return }
     flow.fit = Some(f.at);
     match f.kind {
         Fit::Failed => b.toast(Toast { icon: "image", title: String::new(), text: f.text.clone(), combo: None, replies: Vec::new(), tone: Tone::Warning, place: "", motion: Default::default(), swap: None }, 6000.0),
@@ -1147,26 +1142,31 @@ mod tests {
     }
 
     #[test]
-    fn la_question_attend_une_reponse_et_ignore_ce_qui_la_touche_trop_tot() {
+    fn la_question_ignore_ce_qui_la_touche_trop_tot() {
         for (button, yes) in [("garderTaille", false), ("adapter", true)] {
             let (mut t, id) = following();
             told_by_core(&mut t, id, Fit::Question);
             assert!(t.text().contains("Adapter l’écran à cette fenêtre ?") && t.text().contains("Un jeu est ouvert."), "{}", t.text());
             let q = format!("[data-a={button}]");
             assert!(click(&mut t, &q).is_empty() && s(&mut t, id).follow.is_some(), "la souris vient de lâcher la fenêtre");
-            t.run(60_000.0);
-            assert!(board(&t).fitting(), "elle ne s'efface pas seule");
-            // Un autre avis passe : elle revient après lui.
-            s(&mut t, id).notice = Some(("Manette branchée".into(), Instant::now()));
-            t.run(500.0);
-            assert!(!board(&t).fitting() && t.text().contains("Manette branchée"));
-            t.run(6000.0);
-            assert!(board(&t).fitting(), "{}", t.text());
+            t.run(8000.0);
+            assert!(board(&t).fitting(), "dix secondes pour répondre");
             let acts = click(&mut t, &q);
             assert!(matches!(&acts[..], [Action::FitWindow(i, y)] if *i == id && *y == yes), "{acts:?}");
             t.run(600.0);
             assert!(!t.has(".ks-avis") && s(&mut t, id).follow.is_none());
         }
+    }
+
+    #[test]
+    fn la_question_s_efface_et_reste_dans_le_panneau_image() {
+        let (mut t, id) = following();
+        told_by_core(&mut t, id, Fit::Question);
+        assert!(t.run(12_000.0).iter().all(|a| !matches!(a, Action::FitWindow(..))), "se taire n'est pas répondre");
+        assert!(!t.has(".ks-avis") && s(&mut t, id).follow.is_some());
+        picture_panel(&mut t);
+        let acts = click(&mut t, "[data-a=adapter][data-v=panneau]");
+        assert!(matches!(&acts[..], [Action::FitWindow(i, true)] if *i == id), "{acts:?}");
     }
 
     #[test]

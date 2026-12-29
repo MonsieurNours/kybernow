@@ -921,12 +921,12 @@ impl Board {
     }
 
     /// L'écran de l'ordinateur et la fenêtre n'ont plus la même taille, avec les mots de l'app. Un seul bouton : une
-    /// proposition, qui s'efface. Deux : une question, qui attend sa réponse. Le dernier accepte.
+    /// proposition. Deux : une question. Les deux s'effacent sans répondre, le panneau Image garde la commande. Le dernier
+    /// bouton accepte.
     pub fn fit(&mut self, title: &str, text: &str, buttons: &[String]) {
         let last = buttons.len().saturating_sub(1);
         let replies = buttons.iter().enumerate().map(|(i, t)| reply(t, if i == last { "adapter" } else { "garderTaille" }, i == last)).collect();
-        self.toast(Toast { title: title.into(), replies, ..plain("image", text.into()) }, OFFER);
-        if last > 0 { self.stay() }
+        self.toast(Toast { title: title.into(), replies, ..plain("image", text.into()) }, if last > 0 { 10_000.0 } else { OFFER });
         self.gate = self.now + GATE;
     }
     /// Cet avis est à l'écran.

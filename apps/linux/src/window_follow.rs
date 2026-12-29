@@ -11,7 +11,7 @@ pub struct Room {
 }
 
 impl Room {
-    /// L'écran de la fenêtre et ses pixels par point ; l'image n'est jamais plus grande que cette place.
+    /// Le plus grand écran branché, et les pixels par point de la fenêtre ; l'image n'est jamais plus grande que cette place.
     pub fn of(screen: (u32, u32), density: f32, image: (u32, u32)) -> Room {
         Room { max: (screen.0.max(image.0), screen.1.max(image.1)), scale: if density >= 1.5 { 2 } else { 1 } }
     }
@@ -62,11 +62,12 @@ impl Follower {
             return if std::mem::take(self).on() { vec![Tell::Follow(None)] } else { Vec::new() };
         };
         let old = *self;
-        // La place annoncée au début reste : l'échelle de l'ordinateur ne change pas quand la fenêtre change d'écran.
-        let room = old.room.unwrap_or(room);
+        // La place annoncée au début reste, avec son échelle ; un plus grand écran branché ensuite l'agrandit.
+        let bigger = old.room.is_some_and(|r| room.max.0 > r.max.0 || room.max.1 > r.max.1);
+        let room = old.room.map_or(room, |r| Room { max: (r.max.0.max(room.max.0), r.max.1.max(room.max.1)), ..r });
         *self = Follower { room: Some(room), light, full, image, windowed: if full { old.windowed } else { Some(image) } };
         let mut l = Vec::new();
-        if !old.on() || old.light != light { l.push(Tell::Follow(Some(room.light(light)))) }
+        if !old.on() || old.light != light || bigger { l.push(Tell::Follow(Some(room.light(light)))) }
         if !old.on() || old.full != full { l.push(Tell::FullScreen(full)) }
         // Au retour du plein écran, la taille se redit même si elle n'a pas changé.
         if !old.on() || old.image != image || old.full && !full { l.push(Tell::Image(image.0, image.1)) }
@@ -78,7 +79,7 @@ impl Follower {
 pub enum Kind {
     /// « Adapter l'écran » : un avis qui s'efface, et la commande du panneau Image.
     Offer,
-    /// Le changement gêne quelque chose : elle attend sa réponse.
+    /// Le changement gêne quelque chose : dix secondes pour répondre, puis la commande du panneau Image.
     Question,
     /// L'ordinateur a gardé sa taille : un avis simple.
     Failed,
@@ -117,6 +118,9 @@ mod tests {
         assert_eq!(f.tell(Some(ROOM), false, (1500, 900), false), [Tell::Image(1500, 900)]);
         // Une fenêtre passée sur un autre écran garde la place et l'échelle du début.
         assert!(f.tell(Some(Room { max: (1920, 1080), scale: 2 }), false, (1500, 900), false).is_empty());
+        // Un plus grand écran se branche : la place grandit, à la même échelle.
+        assert_eq!(f.tell(Some(Room { max: (5120, 2160), scale: 2 }), false, (1500, 900), false), [Tell::Follow(Some(Room { max: (5120, 2160), scale: 1 }))]);
+        assert!(f.tell(Some(ROOM), false, (1500, 900), false).is_empty());
     }
 
     #[test]

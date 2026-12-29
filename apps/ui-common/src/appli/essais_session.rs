@@ -395,8 +395,8 @@ fn les_fonctions_a_venir_restent_cachees() {
     crate::vues::dispo::show_all(false);
 }
 
-/// « Comme la fenêtre » : un bouton, une proposition qui s'efface ; deux, une question qui attend, et qui n'écoute rien la
-/// première demi-seconde.
+/// « Comme la fenêtre » : un bouton, une proposition qui s'efface ; deux, une question de dix secondes, qui n'écoute rien
+/// la première demi-seconde.
 #[test]
 fn l_avis_de_la_fenetre() {
     let mut t = Try::new(Place::Desk, session());
@@ -408,10 +408,13 @@ fn l_avis_de_la_fenetre() {
     t.wait(100.0);
     t.send(Event::Choose("[data-a=adapter]".into()));
     assert!(t.asked().is_empty() && t.board().fitting());
-    t.wait(20_000.0);
+    t.wait(8_000.0);
     assert!(t.board().fitting());
     t.click("[data-a=garderTaille]");
     assert!(t.asked() == [Command::MatchWindow(false)] && !t.board().fitting());
+    t.board().fit("Adapter ?", "Un jeu est ouvert.", &words(&["Garder", "Adapter"]));
+    t.wait(12_000.0);
+    assert!(t.asked().is_empty() && !t.board().fitting());
 }
 
 /// « Comme la fenêtre » ne se montre qu'à l'app qui sait suivre la sienne, et à la session qui le peut.

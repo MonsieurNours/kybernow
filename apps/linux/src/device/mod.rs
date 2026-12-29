@@ -420,9 +420,9 @@ impl Win {
         unsafe { sdl::SDL_GetWindowFlags(self.window) & sdl::SDL_WINDOW_FULLSCREEN_DESKTOP != 0 }
     }
 
-    /// « Comme la fenêtre » : la place à prévoir sur l'ordinateur, celle de l'écran de cette fenêtre.
+    /// « Comme la fenêtre » : la place à prévoir sur l'ordinateur, celle du plus grand écran branché.
     fn room(&self, devices: &screens::Detected) -> Room {
-        let screen = devices.grouped.get(devices.current(self.window)).map_or((0, 0), |d| (d.pixel_w, d.pixel_h));
+        let screen = devices.grouped.iter().map(|d| (d.pixel_w, d.pixel_h)).max_by_key(|d| d.0 as u64 * d.1 as u64).unwrap_or((0, 0));
         Room::of(screen, self.density(), self.image())
     }
 
@@ -773,6 +773,8 @@ struct Live {
     /// Les écrans de l'appareil relus (toutes les secondes), et un changement vu depuis
     /// un instant : appliqué quand il se stabilise (un branchement en fait plusieurs).
     rescan_at: Instant,
+    /// « Comme la fenêtre » : la place du plus grand écran branché, à la dernière lecture.
+    plugged: Option<Room>,
     changed: Option<(screens::Detected, Instant)>,
     /// Le micro capté pour l'ordinateur (docs/micro.md) : ouvert tant que le cœur dit de capter.
     mic: Option<mic::Capture>,
@@ -2139,7 +2141,12 @@ fn tell_window(app: &App, l: &mut Live, wins: &Wins) {
         return;
     }
     let win = &wins.list[wi];
-    let room = s.follows.then(|| win.room(&l.devices));
+    // Un écran branché pendant la session : une session à un seul écran ne garde de lui que sa taille.
+    if s.follows && !l.multi && l.rescan_at.elapsed() > Duration::from_secs(2) {
+        l.rescan_at = Instant::now();
+        l.plugged = Some(win.room(&screens::detect()));
+    }
+    let room = s.follows.then(|| l.plugged.unwrap_or_else(|| win.room(&l.devices)));
     tell(&l.handle.session, &mut l.follower, room, l.lightened, win);
 }
 
@@ -4749,6 +4756,7 @@ fn open_session(app: &mut App, lives: &mut Lives, wins: &mut Wins, tx: &Sender<E
         not_created: Vec::new(),
         placed: None,
         rescan_at: Instant::now(),
+        plugged: None,
         changed: None,
         mic: None,
         mic_ui,
