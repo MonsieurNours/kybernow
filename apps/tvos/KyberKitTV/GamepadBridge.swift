@@ -416,10 +416,13 @@ public final class GamepadBridge: ObservableObject {
         input.gamepadBattery(id: slot.id, percent: UInt8(max(0, min(1, b.batteryLevel)) * 100), charging: b.batteryState != .discharging)
     }
 
-    /// Un jeu demande des gâchettes ou une couleur à cette manette.
-    private func gameEffect(_ id: UInt32, _ report: [UInt8]) {
+    /// Un jeu demande des gâchettes ou une couleur à cette manette ; nil :
+    /// plus aucun jeu ne la tient (droit retiré, autre vue, fin de session).
+    private func gameEffect(_ id: UInt32, _ report: [UInt8]?) {
         onQueue()
-        guard let slot = slots.values.first(where: { $0.id == id }), let c = slot.controller,
+        guard let slot = slots.values.first(where: { $0.id == id }) else { return }
+        guard let report else { return giveBackEffect(slot, over: true) }
+        guard let c = slot.controller,
               let now = slot.effect.asked(report, away: inBackground) else { return }
         ConsolePads.applyGame(report: now, to: c)
     }
