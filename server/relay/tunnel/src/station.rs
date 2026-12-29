@@ -256,7 +256,7 @@ impl Ends for ClientEnds {
 struct DirectHost(Weak<AgentShared>);
 
 impl Host for DirectHost {
-    fn claim(&self, search: &Arc<Search>) -> Option<(String, Arc<Slot>)> {
+    fn claim(&self, search: &Arc<Search>) -> Option<(String, Arc<Slot>, u64)> {
         let shared = self.0.upgrade()?;
         // Une seule fois, et seulement la dernière recherche de ce client : un
         // accès retiré entre-temps l'a déjà ôtée.
@@ -265,10 +265,12 @@ impl Host for DirectHost {
             return None;
         }
         let slots = shared.slots.lock().unwrap();
-        slots
-            .iter()
-            .find(|(_, s)| s.search.lock().unwrap().as_ref().is_some_and(|mine| Arc::ptr_eq(mine, search)))
-            .map(|(c, s)| (c.clone(), s.clone()))
+        slots.iter().find_map(|(c, s)| {
+            // Le tour se lit avant : la recherche encore là, rien n'a fermé jusqu'ici.
+            let turn = s.turn();
+            let mine = s.search.lock().unwrap().as_ref().is_some_and(|mine| Arc::ptr_eq(mine, search));
+            mine.then(|| (c.clone(), s.clone(), turn))
+        })
     }
 
     fn ends(&self, client: &str) -> Arc<dyn Ends> {
