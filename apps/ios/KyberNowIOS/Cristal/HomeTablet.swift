@@ -24,6 +24,7 @@ struct HomeTablet: View {
                 column(hero)
                 if let host = board.host, let shelf = board.shelf {
                     TabletTitles(host: host, shelf: shelf, titles: titles, off: board.off, app: app, up: up)
+                        .onChange(of: host.id, initial: true) { _, id in titles.settles(id) }
                         .padding(.leading, layout.point(up ? 44 : 36, 0).x)
                         .padding(.trailing, up ? 0 : layout.size.width - layout.point(1144, 0).x)
                         .padding(.top, layout.point(0, up ? (hero.banner == nil ? 760 : 790) : 468).y)
@@ -262,6 +263,7 @@ struct HomeLying: View {
                 .frame(height: shelf == nil ? layout.size.height : layout.point(0, 236).y, alignment: .top)
                 if let host = board.host, let shelf {
                     LyingTitles(host: host, shelf: shelf, titles: titles, off: board.off, app: app)
+                        .onChange(of: host.id, initial: true) { _, id in titles.settles(id) }
                         .padding(.leading, layout.point(54, 0).x)
                         .padding(.top, layout.point(0, 236).y)
                 }

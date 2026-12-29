@@ -174,6 +174,8 @@ private struct HomeStage: View {
                         startup.begin(driver.block, wakes: s.beam > 0 || s.opening > 0 || s.glow != nil ? nil : s.life == 1, at: place(layout), reduced: calm)
                     }
                     .onChange(of: layout) { _, l in driver.show(scene(hero), at: place(l), animated: false) }
+                    // Plus rien à montrer (prêté, autre page) : « Tout voir » ne se rouvre pas tout seul.
+                    .onChange(of: allTitles == nil) { _, gone in if gone, menu == .titles { menu = nil } }
                 Group {
                     title
                     page(hero, layout)

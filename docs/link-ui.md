@@ -1438,9 +1438,14 @@ Contrat : [titres.md](titres.md). Textes : `titles` des catalogues `ecrans/link`
 - **Un clic ouvre la session et lance le titre**, avant l'app « Au début de la session ». Ordinateur éteint : le réveiller, garder le titre, l'ouvrir quand il répond.
 - **Pas de rangée** : Station d'avant, titres coupés, rien de permis. Le bloc prend la place.
 - **Dire où en est le titre**, sans jamais bloquer la session : un avis bref par étape (cinq secondes, jamais gardé sur l'image), en erreur s'il ne s'ouvrira pas. Ouvert : rien, on le voit.
-- **Un invité voit les titres sans pouvoir les ouvrir** : « {nom} vous montre ses jeux et ses apps. » ; pas de bouton, pas de favori, et ordinateur éteint, pas de « Choisissez un titre… ».
+- **Un invité voit les titres sans pouvoir les ouvrir** : « {nom} vous montre ses jeux et ses apps. » ; pas de favori, et ordinateur éteint, pas de « Choisissez un titre… ». « Tout voir » lui est ouvert, au téléphone aussi ; OK sur une jaquette ne fait rien, la fenêtre reste.
+- **Ordinateur prêté** : la rangée reste, ternie, sans rien ouvrir, avec sa raison : « Reprenez l'ordinateur pour ouvrir un titre. » / “Take the computer back to open a title.” Pas de « Tout voir » ; ouvert au moment du prêt, il se ferme et ne revient pas tout seul.
+- **Un emprunteur** dont l'app choisie ne s'ouvre pas le lit : « {titre} n'a pas pu être ouvert. »
+- **Une demi-seconde sans appui** à l'arrivée d'une liste (rangée, « Tout voir ») et après chaque changement d'ordre, de recherche ou de filtre : un double appui n'ouvre pas ce qui se pose dessous.
+- **À la télécommande**, « Tout voir » pose le focus sur la première jaquette à l'ouverture, une seule fois. Ensuite, il reste où on l'a mis, quoi que fasse la liste ; un titre qui change de place garde le sien.
+- **Un favori refusé** se dit devant « Tout voir », pas derrière.
 - Un nom de titre ne va ni dans un journal, ni dans une notification du système.
-- **Sans image** : les initiales en blanc sur un dégradé en diagonale, une teinte parmi huit (`tint`), dans cet ordre : `#4A3FA8`→`#231C5E`, `#1F6F8B`→`#0D3242`, `#1E7A5A`→`#0C3527`, `#8A5A1B`→`#3D260A`, `#9A3B4F`→`#451824`, `#7A3C94`→`#351842`, `#3E5C8F`→`#1A2842`, `#5F6B2A`→`#292F10`.
+- **Sans image** : les initiales en blanc sur un dégradé en diagonale, une teinte parmi huit (`tint`), dans cet ordre : `#4A3FA8`→`#231C5E`, `#1F6F8B`→`#0D3242`, `#1E7A5A`→`#0C3527`, `#8A5A1B`→`#3D260A`, `#9A3B4F`→`#451824`, `#7A3C94`→`#351842`, `#3E5C8F`→`#1A2842`, `#5F6B2A`→`#292F10`. La liste vaut pour toutes les apps ; elle vient du cœur (`titles::TINTS`), et un essai compare ce qui en est recopié.
 - L'app Linux a un premier usage sans la rangée : réglages de l'ordinateur, « Jeux et apps », un bouton par titre.
 
 ## Version 0.90 (Cristal)

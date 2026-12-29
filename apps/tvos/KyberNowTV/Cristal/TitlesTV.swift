@@ -48,7 +48,7 @@ struct TVTitleRow: View {
             .padding(.leading, 110 * u)
             HStack(spacing: 26 * u) {
                 ForEach(Array(shown.enumerated()), id: \.element.id) { i, t in
-                    TVTitle(title: t, large: i == 0, resumes: titles.resumes(host.id), favorite: titles.isFavorite(t, of: host.id), off: off, focus: focus,
+                    TVTitle(title: t, large: i == 0, resumes: opens && titles.resumes(host.id), favorite: titles.isFavorite(t, of: host.id), off: off, focus: focus,
                             star: opens ? { titles.toggleFavorite(t, of: host.id) } : nil) { if opens { titles.choose(t, host.id) } }
                 }
                 if opens {

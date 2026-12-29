@@ -27,7 +27,7 @@ struct HomePhone: View {
                         PhoneText(hero: hero, loin: loin(hero)).id(hero.id).layoutValue(key: PhonePart.self, value: .text)
                         if let banner = hero.banner ?? invite { BannerSlot(banner: banner, invite: hero.banner == nil).layoutValue(key: PhonePart.self, value: .banner) }
                         if let host = board.host, let shelf = board.shelf, !hero.isSilent {
-                            PhoneTitles(host: host, shelf: shelf, titles: titles, off: board.off, app: app).layoutValue(key: PhonePart.self, value: .titles)
+                            PhoneTitles(host: host, shelf: shelf, titles: titles, off: board.off, app: app).onChange(of: host.id, initial: true) { _, id in titles.settles(id) }.layoutValue(key: PhonePart.self, value: .titles)
                         }
                         PhoneActions(hero: hero).layoutValue(key: PhonePart.self, value: .actions)
                         PhoneBar(app: app).layoutValue(key: PhonePart.self, value: .bar)
