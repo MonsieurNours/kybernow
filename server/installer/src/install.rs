@@ -240,6 +240,8 @@ fn install(ctx: &Ctx, req: &InstallRequest, info: &SystemInfo, payload: &Path) -
         let skip = |p: &Path| keep && p.components().map(|c| c.as_os_str()).eq(Path::new(KYBER_CONFIG).components().map(|c| c.as_os_str()));
         crate::payload::extract(payload, &staged, skip, |p, _| ctx.progress(p * 34.0)).map_err(|e| {
             let _ = std::fs::remove_dir_all(&staged);
+            // Vide, `.staging` ne reste pas derrière.
+            let _ = std::fs::remove_dir(ctx.dir.join(".staging"));
             if crate::payload::is_intact(payload) { e } else { Known { task: "damaged", message: format!("{e:#}") }.into() }
         })?;
         prepare(ctx, info)?;
