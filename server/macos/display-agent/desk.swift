@@ -5,6 +5,8 @@
 // le travail se fait sur une file à part, avec un délai ; passé ce délai on
 // répond « figé », et plus rien n'est demandé à macOS tant que l'appel n'est
 // pas revenu. S'il revient, l'agent rend les écrans calmement et s'arrête.
+// Une simple lecture en retard ne finit pas la session, sauf si une fin a été
+// refusée entre-temps ; si elle ne revient jamais, le gardien prend le relais.
 
 import Foundation
 
@@ -14,29 +16,50 @@ final class Desk: @unchecked Sendable {
     private let queue = DispatchQueue(label: "fr.leslignesclaires.kybernow.desk")
     private let lock = NSLock()
     private var late = false
-    /// Un appel en retard qui changeait les écrans a fini par revenir (sur la file).
+    /// Les écrans sont à rendre dès que l'appel en retard revient.
+    private var owed = false
+    /// Le travail en cours change les écrans : jamais interrompu.
+    private var changing = false
+    /// L'agent s'en va : plus rien ne commence.
+    private var gone = false
+    /// L'appel en retard est revenu, et les écrans sont à rendre (sur la file).
     var thawed: () -> Void = {}
+    /// Une lecture ne revient pas alors que les écrans sont à rendre : l'agent
+    /// s'en va, ce qui est sans danger (rien n'est à moitié changé), et son
+    /// gardien les rend.
+    var abandoned: () -> Void = {}
+    /// Le temps laissé à cette lecture.
+    var handOver = 10.0
 
     /// Un appel n'est jamais revenu, ou pas encore.
     var stuck: Bool { lock.withLock { late } }
 
     /// Fait `work`, `seconds` au plus ; nil : macOS ne répond pas. Un travail
     /// en retard n'est ni arrêté ni refait. `changes` faux : une lecture ; en
-    /// retard, tout reprend simplement quand elle revient.
-    func run<T>(_ seconds: Double, changes: Bool = true, _ work: @escaping () -> T) -> T? {
-        if stuck { return nil }
+    /// retard, tout reprend simplement quand elle revient. `owes` : refusée
+    /// pendant un retard, cette demande fait rendre les écrans ensuite.
+    func run<T>(_ seconds: Double, changes: Bool = true, owes: Bool? = nil, _ work: @escaping () -> T) -> T? {
+        let refused = lock.withLock {
+            if late, owes ?? changes { owe() }
+            return late
+        }
+        if refused { return nil }
         let done = DispatchSemaphore(value: 0)
         let box = Box<T>()
         queue.async { [self] in
+            guard lock.withLock({ changing = changes; return !gone }) else { return }
             let value = work()
-            let wasLate = lock.withLock {
+            let giveBack = lock.withLock {
                 box.value = value
-                return late
+                // Une demande qui arrive maintenant est encore refusée, et rendue avec le reste.
+                if late, owed, !gone { changing = true; return true }
+                late = false
+                return false
             }
             done.signal()
-            if wasLate {
-                if changes { thawed() }
-                lock.withLock { late = false }
+            if giveBack {
+                thawed()
+                lock.withLock { (late, owed) = (false, false) }
             }
         }
         if done.wait(timeout: .now() + seconds) == .success { return lock.withLock { box.value } }
@@ -44,9 +67,49 @@ final class Desk: @unchecked Sendable {
             // Revenu juste à la limite.
             if let value = box.value { return value }
             late = true
+            if changes { owe() }
             return nil
         }
     }
+
+    /// Sous le verrou.
+    private func owe() {
+        if owed { return }
+        owed = true
+        DispatchQueue.global().asyncAfter(deadline: .now() + handOver) { [self] in
+            let leave = lock.withLock {
+                gone = late && owed && !changing
+                return gone
+            }
+            if leave { abandoned() }
+        }
+    }
+}
+
+/// Ces demandes ne font que lire : en retard, elles ne finissent pas la session.
+func isReading(_ command: String?) -> Bool { ["state", "ping", "hdr", "displays"].contains(command ?? "") }
+/// Refusées pendant une lecture en retard, celles-ci font rendre les écrans.
+/// Pas l'extinction : Admin laisse alors les écrans allumés, rien n'est dû.
+func owesScreens(_ command: String?) -> Bool { !isReading(command) && command != "switch_off" }
+
+/// L'agent s'arrête net, en erreur : son gardien rend les écrans, et Admin
+/// lance `recover`.
+func yieldToGuard() {
+    Journal.write("macOS ne répond pas à une lecture : l'agent s'en va, son gardien rend les écrans", sync: true)
+    _exit(1)
+}
+
+/// `kybernow-display stuck-reading` : un agent dont une lecture ne revient
+/// jamais, pour l'essai du gardien. Seulement sur une liste d'essai.
+func stuckReading() throws -> [String: Any] {
+    guard ProcessInfo.processInfo.environment["KYBERNOW_DISPLAY_OFF_FILE"] != nil else { throw Failure(message: "stuck-reading : réservé aux essais") }
+    guard OffState(ids: [], origins: [:]).claim(), startGuard(of: getpid()) else { throw Failure(message: "stuck-reading : pas de gardien") }
+    let desk = Desk()
+    (desk.handOver, desk.abandoned) = (0.5, yieldToGuard)
+    let _: Void? = desk.run(0.1, changes: false) { while true { sleep(60) } }
+    let _: Void? = desk.run(30) {}
+    sleep(20)
+    throw Failure(message: "stuck-reading : l'agent ne s'en va pas")
 }
 
 /// Ce que l'on fait d'une liste d'écrans éteints trouvée sur le disque.
@@ -87,6 +150,45 @@ func deskSelfTest() throws {
     slow.signal()
     waitUntil(seconds: 2) { !reading.stuck }
     try check(!ended && reading.run(1) { 5 } == 5, "lecture lente : la session continue")
+
+    // Une fin refusée pendant une lecture en retard (fin de session, puis arrêt
+    // d'Admin) : les écrans sont rendus dès son retour, une fois.
+    for ending in ["remove", "restore", "Admin s'arrête"] {
+        let desk = Desk(), slow = DispatchSemaphore(value: 0)
+        var (back, left, did) = (0, 0, 0)
+        (desk.thawed, desk.abandoned, desk.handOver) = ({ back += 1 }, { left += 1 }, 0.5)
+        let _: Void? = desk.run(0.1, changes: false) { slow.wait() }
+        for _ in 0..<2 { let _: Void? = desk.run(1, owes: owesScreens(ending)) { did += 1 } }
+        slow.signal()
+        waitUntil(seconds: 2) { !desk.stuck }
+        usleep(700_000)
+        try check(back == 1 && did == 0 && left == 0, "« \(ending) » refusé : rendu au retour, une fois (\(back), \(did), \(left))")
+    }
+
+    // L'extinction refusée, seule : la session continue.
+    let opening = Desk(), slowState = DispatchSemaphore(value: 0)
+    var closed = false
+    opening.thawed = { closed = true }
+    let _: Void? = opening.run(0.1, changes: false) { slowState.wait() }
+    let _: Void? = opening.run(1, owes: owesScreens("switch_off")) {}
+    slowState.signal()
+    waitUntil(seconds: 2) { !opening.stuck }
+    try check(!closed && opening.run(1) { 5 } == 5, "extinction refusée : la session continue")
+
+    // Une lecture qui ne revient jamais : l'agent s'en va si les écrans sont à
+    // rendre, et seulement alors ; jamais au milieu d'un changement.
+    for (changes, asked, leaves) in [(false, true, true), (false, false, false), (true, true, false)] {
+        let desk = Desk(), never = DispatchSemaphore(value: 0)
+        var (left, after) = (0, 0)
+        (desk.abandoned, desk.handOver) = ({ left += 1 }, 0.3)
+        let _: Void? = desk.run(0.1, changes: changes) { never.wait() }
+        if asked { let _: Void? = desk.run(1) { after += 1 } }
+        usleep(800_000)
+        try check(left == (leaves ? 1 : 0), "sans retour (changement : \(changes), fin demandée : \(asked)) : \(left) départ")
+        never.signal()
+        usleep(100_000)
+        try check(after == 0, "rien ne commence après")
+    }
 
     let (a, b) = (ProcessMark(pid: 10, started: 1), ProcessMark(pid: 11, started: 2))
     try check(Verdict.of(ownerAlive: true, desktopThen: a, desktopNow: a) == .leave, "un agent qui vit garde sa liste")

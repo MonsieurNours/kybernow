@@ -511,6 +511,17 @@ private func returnSelfTest() throws -> [String: Double] {
     note(mark)
     try check(mine.claim() && OffState.load()?.agent == .me, "l'ancien parti, la liste est écrite à notre nom avant d'éteindre")
 
+    // Une lecture qui ne revient jamais, une fin refusée : l'agent s'en va de
+    // lui-même, en erreur, et son vrai gardien rend les écrans.
+    try? FileManager.default.removeItem(at: file)
+    let stuck = try launch(ours, ["stuck-reading"])
+    waitUntil(seconds: 5) { here }
+    try check(here, "l'agent à la lecture bloquée a noté sa liste")
+    stuck.waitUntilExit()
+    try check(stuck.terminationReason == .exit && stuck.terminationStatus == 1, "lecture sans retour : l'agent s'en va (\(stuck.terminationStatus))")
+    waitUntil(seconds: 10) { !here }
+    try check(!here, "lecture sans retour : le gardien rend les écrans")
+
     // Deux à la fois : le second attend le verrou du premier.
     note(mark)
     let lock = open(file.path + ".lock", O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
