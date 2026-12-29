@@ -111,7 +111,7 @@ Over their control connection, the Station asks the relay for a “continue” t
 
 ## “Open anyway”
 
-Only for those who can open the desktop, as in the apps, where the last to arrive takes the place. After the key, the Station gives the name and asks for confirmation: “{name}'s session will stop right away.” The agreement holds for **that** session: if someone else took the place meanwhile, the page says so and asks again.
+Only for those who can open the desktop, as in the apps, where the last to arrive takes the place. After the key, the Station gives the name and asks for confirmation: “{name}'s session will stop right away.” The agreement holds for **that** session: if someone else took the place meanwhile, the page says so and asks again. Reopening after a cut asks nothing: the desktop you just lost isn't “someone”.
 
 A **loan in progress** can't be cut from here: “Lent until 18:00”. “Watch” and “Join” never cut anyone.
 

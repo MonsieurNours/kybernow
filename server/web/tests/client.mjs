@@ -285,6 +285,8 @@ const essais = {
     await jusqua(() => window.__stub?.log.some((x) => x.kind === 'start-streaming'), 'moteur')
     await js(() => __stub.cb('reconnecting', { attempt: 1, maxAttempts: 5 }))
     await texte('La connexion est coupée')
+    // La question se pose en glissant.
+    await pause(400)
     await clique('Réessayer')
     await tant(() => recus('/api/ecran/prepare').length === 2, 'écran préparé de nouveau')
     await image()

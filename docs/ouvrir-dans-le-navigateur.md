@@ -111,7 +111,7 @@ La Station redemande au relais, par leur connexion de contrôle, un jeton « con
 
 ## « Ouvrir quand même »
 
-Réservé à qui peut ouvrir le bureau, comme dans les apps, où le dernier arrivé prend la place. Après la clé, la Station donne le nom et demande de confirmer : « La session de {nom} s'arrêtera tout de suite. » L'accord vaut pour **cette** session : si quelqu'un d'autre a pris la place entre-temps, la page le dit et redemande.
+Réservé à qui peut ouvrir le bureau, comme dans les apps, où le dernier arrivé prend la place. Après la clé, la Station donne le nom et demande de confirmer : « La session de {nom} s'arrêtera tout de suite. » L'accord vaut pour **cette** session : si quelqu'un d'autre a pris la place entre-temps, la page le dit et redemande. Rouvrir après une coupure ne demande rien : le bureau qu'on vient de perdre n'est pas « quelqu'un ».
 
 Un **prêt en cours** ne se coupe pas d'ici : « Prêté jusqu'à 18 h ». « Regarder » et « Rejoindre » ne coupent jamais personne.
 
