@@ -373,7 +373,7 @@ essai!(le_direct_tombe_puis_revient, s, {
     sleep(ms(500)).await;
     let (lost, stall, _) = s.since(from);
     println!("chute : arrêt {stall:?}, perdues {lost}");
-    assert!(lost <= 9, "les dernières images repartent par le relais : {lost}");
+    assert!(lost <= 14, "seulement les images du silence : {lost}");
     assert!(stall < ms(400), "{stall:?}");
     assert!(s.station.agent.direct_clients().is_empty());
     s.net.cut(HOME.into(), AWAY.into(), false);

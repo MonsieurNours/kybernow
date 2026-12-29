@@ -105,7 +105,7 @@ Its connection stays open for the whole session.
 
 - **Intended**: setting turned off, PyroWave, relay better by 10 ms for 2 seconds. The picture waits for the difference between the two paths: 47 to 71 ms measured for a relay at 45 ms. It is short, it is not “without a stall”.
 - **It loses**: three packets lost in ten seconds, unless the relay was losing as many just before.
-- **It goes silent**: an expected beat stays unanswered for a round trip and 100 ms, **while the relay answers**. Silence alone says nothing: on a still screen, beats are one second apart. Nor is a single lost beat a silence: on a still screen, it is sent again right away, and the second one decides. Everything then moves to the relay at once, three pictures at most are sent again, spread out, and the channel closes: the app will look for another.
+- **It goes silent**: an expected beat stays unanswered for a round trip and 100 ms, **while the relay answers**. Silence alone says nothing: on a still screen, beats are one second apart. Nor is a single lost beat a silence: on a still screen, it is sent again right away, and the second one decides. Everything then moves to the relay at once, and the channel closes: the app will look for another. What was lost is not sent again: the last pictures build on others, lost too, and Kyber repairs.
 - **Both go silent** (a phone's Wi-Fi pausing): this is not a failure. Nothing changes and nothing is counted.
 
 After a return, the automatic bitrate is told that the path has changed (`new_path()`), so that it does not mistake the longer round trip for a busy network.

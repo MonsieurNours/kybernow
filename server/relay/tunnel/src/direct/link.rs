@@ -49,8 +49,6 @@ const STILL: Duration = ms(500);
 /// Un battement attendu et sans réponse, l'aller-retour plus ce délai : le
 /// direct s'est tu, si le relais, lui, répond.
 const SILENCE: Duration = ms(100);
-/// Ce qui repart par le relais après un silence : trois images à 60 par seconde.
-const KEEP_FOR: Duration = ms(50);
 /// Octets qui attendent, au plus, dans chaque sens.
 const QUEUE_BYTES: usize = 2 * 1024 * 1024;
 /// Les premiers paquets directs attendent la fin du relais au plus ce temps.
@@ -326,7 +324,6 @@ struct State {
     // Envoi.
     epoch: u8,
     seq: u32,
-    kept: VecDeque<(Instant, u32, Bytes)>,
     out: Paced,
     // Réception.
     /// Le direct est prouvé : l'image peut venir. Avant, elle est refusée.
@@ -397,7 +394,6 @@ impl Link {
                 active: Instant::now(),
                 epoch: 0,
                 seq: 0,
-                kept: VecDeque::new(),
                 out: Paced::default(),
                 expected: false,
                 open_epoch: 0,
@@ -485,8 +481,6 @@ impl Link {
         let why = match self.tx.send_datagram(d.clone(), payload.len()) {
             Sent::Datagram | Sent::Fallback => {
                 st.seq = seq;
-                st.kept.push_back((Instant::now(), key, d.slice(head..)));
-                trim(&mut st);
                 return false;
             }
             // Il ne tient plus : tout revient au relais, jamais une image à cheval.
@@ -566,16 +560,13 @@ impl Link {
             return;
         }
         st.quitting = true;
-        let kept = std::mem::take(&mut st.kept);
         if st.way == Way::Direct {
             self.set(st, Way::Relay);
             let recent = |v: &VecDeque<Duration>| median(v.iter().rev().take(8).copied()).unwrap_or_default();
             let mut wait = Duration::ZERO;
-            if why == Ended::Silent {
-                for (_, key, p) in kept {
-                    st.out.push(key, p);
-                }
-            } else {
+            // Ce qui s'est perdu dans un silence ne se renvoie pas : les dernières
+            // images s'appuient sur celles d'avant, perdues aussi. Kyber répare.
+            if why != Ended::Silent {
                 // Le relais plus court : ce qui part par lui ne double pas ce qui est en route.
                 wait = (recent(&st.rtts[DIRECT]).saturating_sub(recent(&st.rtts[RELAY])) / 2).min(HOLD_MAX);
             }
@@ -627,7 +618,6 @@ impl Link {
             if matches!(st.way, Way::Ended(_)) {
                 return;
             }
-            st.kept.clear();
             st.out.clear();
             st.inn.clear();
             self.set(&mut st, Way::Ended(why));
@@ -912,7 +902,6 @@ impl Link {
             if st.way != Way::Direct {
                 return;
             }
-            trim(&mut st);
             if let Some(why) = self.verdict(&mut st) {
                 log::info!("connexion directe : l'image revient au relais ({why:?})");
                 return self.back_to_relay(&mut st, why, true);
@@ -1011,12 +1000,6 @@ fn note(v: &mut VecDeque<Duration>, d: Duration) {
     v.push_back(d);
     if v.len() > MEASURES {
         v.pop_front();
-    }
-}
-
-fn trim(st: &mut State) {
-    while st.kept.front().is_some_and(|k| k.0.elapsed() > KEEP_FOR) {
-        st.kept.pop_front();
     }
 }
 

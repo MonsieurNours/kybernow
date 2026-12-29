@@ -34,7 +34,7 @@ kyclient ─ boucle locale ─ tunnel de l'app ─┬─ relais ─┬─ agent 
                                             └─ direct ─┘
 ```
 
-Un nouveau canal, `kn-direct/1`, relie les deux bouts du tunnel. C'est du QUIC. Ses datagrammes ressemblent à ceux de `kn-media/1`, avec deux champs de plus : `[flux][époque][numéro][paquet]`. L'époque sert à remettre les paquets dans l'ordre au passage, le numéro à compter les pertes et à renvoyer. Les deux chemins mènent au même socket vers Kyber.
+Un nouveau canal, `kn-direct/1`, relie les deux bouts du tunnel. C'est du QUIC. Ses datagrammes ressemblent à ceux de `kn-media/1`, avec deux champs de plus : `[flux][époque][numéro][paquet]`. L'époque sert à remettre les paquets dans l'ordre au passage, le numéro à compter les pertes. Les deux chemins mènent au même socket vers Kyber.
 
 ### Pourquoi pas la migration de QUIC dans Kyber
 
@@ -105,7 +105,7 @@ Sa connexion reste ouverte pendant toute la session.
 
 - **Voulu** : réglage coupé, PyroWave, relais meilleur de 10 ms pendant 2 secondes. L'image attend le temps d'écart entre les deux chemins : 47 à 71 ms mesurés pour un relais à 45 ms. C'est court, ce n'est pas « sans arrêt ».
 - **Il perd** : trois paquets perdus en dix secondes, sauf si le relais en perdait autant juste avant.
-- **Il se tait** : un battement attendu reste sans réponse un aller-retour et 100 ms, **alors que le relais répond**. Le silence seul ne dit rien : sur un écran immobile, les battements sont espacés d'une seconde. De même, un seul battement perdu n'est pas un silence : écran immobile, il est refait tout de suite, et c'est le second qui conclut. Tout passe alors aussitôt au relais, trois images au plus sont renvoyées, étalées, et le canal se ferme : l'app en cherchera un autre.
+- **Il se tait** : un battement attendu reste sans réponse un aller-retour et 100 ms, **alors que le relais répond**. Le silence seul ne dit rien : sur un écran immobile, les battements sont espacés d'une seconde. De même, un seul battement perdu n'est pas un silence : écran immobile, il est refait tout de suite, et c'est le second qui conclut. Tout passe alors aussitôt au relais, et le canal se ferme : l'app en cherchera un autre. Ce qui s'est perdu n'est pas renvoyé : les dernières images s'appuient sur d'autres, perdues aussi, et Kyber répare.
 - **Les deux se taisent** (pause du Wi-Fi d'un téléphone) : ce n'est pas une chute. Rien ne change et rien n'est compté.
 
 Après un retour, le débit automatique est prévenu que le chemin a changé (`new_path()`), pour ne pas prendre l'aller-retour plus long pour un réseau chargé.
