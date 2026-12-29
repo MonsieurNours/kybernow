@@ -29,9 +29,7 @@
     },
     "access": {
       "startOf": "Au début des sessions de {name}",
-      "more": "Comptes et prêt",
-      "noSubject": "cet accès n’est pas encore dans la liste",
-      "addedNotTrusted": "{name} peut se connecter, mais n’est pas un appareil de confiance : {why}"
+      "more": "Comptes et prêt"
     },
     "add": {
       "waiting": "En attente de votre appareil",
@@ -119,6 +117,10 @@
       "title": "L’écran de l’ordinateur",
       "alt": "Ce que l’ordinateur montre",
       "share": "Un ami peut le regarder, avec un code."
+    },
+    "requests": {
+      "one": "{n} appareil demande l’accès",
+      "other": "{n} appareils demandent l’accès"
     }
   },
   "common": {
@@ -592,7 +594,9 @@
     "endRequested": "Fin demandée…",
     "otherTitle": "Un appareil est connecté",
     "cutConnection": "Couper la connexion",
-    "lastSession": "Personne n'est connecté. Dernière session : {name}, {when}, pendant {duration}."
+    "lastSession": "Personne n'est connecté. Dernière session : {name}, {when}, pendant {duration}.",
+    "confirmEnd": "Mettre fin à la session de {who} ?",
+    "confirmCut": "Couper la connexion en cours ? Le serveur redémarre, quelques secondes."
   },
   "devices": {
     "accepted": "{name} a reçu son accès.",
@@ -785,7 +789,8 @@
         "ubisoft": "Ubisoft Connect",
         "app": "App"
       }
-    }
+    },
+    "remaining": "encore {time}"
   },
   "users": {
     "accounts": {

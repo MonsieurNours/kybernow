@@ -52,14 +52,15 @@ function jeu(p) {
       await presse('#b-dialog')
       await calme()
       const vus = [await actif()]
-      for (let i = 0; i < 7; i++) {
+      for (let i = 0; i < 9; i++) {
         await touche('Tab')
         vus.push(await actif())
       }
-      assert.deepEqual(vus, ['d-un', 'd-liste', 'd-texte', 'd-dernier', 'd-long', 'd-dedans', 'd-un', 'd-liste'])
+      assert.deepEqual(vus, ['d-un', 'd-liste', 'd-texte', 'd-dernier', 'd-long', 'd-dedans', 'd-ailleurs', 'd-fin', 'd-un', 'd-liste'])
+      // Le dernier est une liste : oubliée de la tabulation, elle ne se verrait pas au milieu.
       await touche('Tab', true)
       await touche('Tab', true)
-      assert.equal(await actif(), 'd-dedans')
+      assert.equal(await actif(), 'd-fin')
     },
     '2. dialogue, menu, feuille et avis restent dans la fenêtre d’une page longue, et défilent': async () => {
       for (const [ouvre, nom] of [['#b-dialog', 'dialogue'], ['#b-menu', 'menu'], ['#b-sheet', 'feuille']]) {
@@ -131,6 +132,34 @@ function jeu(p) {
       await calme()
       assert.equal(await p.js("document.querySelectorAll('main [inert]').length"), 0)
     },
+    '3d. une surface ouverte depuis une autre, ailleurs dans la page, répond ; puis tout revient': async () => {
+      const inerte = (s) => p.js(`document.querySelector(${JSON.stringify(s)}).closest('[inert]') !== null`)
+      const ouvre = async () => {
+        await presse('#b-dialog')
+        await calme()
+        await presse('#d-ailleurs')
+        await calme()
+        assert.equal(await inerte('#a-un'), false, 'elle naît inerte')
+        assert.equal(await actif(), 'a-un')
+        for (const s of ['#d-un', '#b-voisin', '#b-after']) assert.equal(await inerte(s), true, `${s} répond derrière elle`)
+      }
+      await ouvre()
+      await touche('Escape')
+      await calme()
+      assert.equal(await actif(), 'd-ailleurs')
+      assert.deepEqual([await inerte('#d-un'), await inerte('#b-voisin'), await inerte('#b-after')], [false, true, true])
+      await touche('Escape')
+      await calme()
+      assert.equal(await p.js("document.querySelectorAll('main [inert]').length"), 0)
+      // Le dialogue de dessous se ferme le premier.
+      await ouvre()
+      await p.js('epreuve.close()')
+      await calme()
+      assert.deepEqual([await inerte('#a-un'), await inerte('#b-voisin'), await inerte('#b-after')], [false, true, true])
+      await touche('Escape')
+      await calme()
+      assert.equal(await p.js("document.querySelectorAll('main [inert]').length"), 0)
+    },
     '4. les textes se cumulent par langue, appels simultanés compris': async () => {
       await p.js("(async () => { await Promise.all([epreuve.load(['link'], 'fr'), epreuve.load(['session'], 'fr'), epreuve.load(['admin'], 'fr')]); await epreuve.load(['relay'], 'fr') })()")
       const la = () => p.js("(async () => { const o = []; for (const [d, k] of [['link', 'home.connect'], ['relay', Object.keys((await import('/@fs" + depot + "/apps/core/src/i18n/ecrans/relay.fr.json')).default)[0]]]) o.push(epreuve.tx(d, k)); return o })()")
@@ -175,22 +204,34 @@ function jeu(p) {
     '10. un avis reçu pendant une fermeture se montre et reste': async () => {
       await p.js("epreuve.say('Premier')")
       await calme()
-      // Le constat se fait dans la page, à l'instant où l'avis est posé : il s'efface seul au bout de 3,4 s, et une
-      // machine chargée répond trop lentement pour le regarder de dehors.
+      // Tout se relève dans la page, image par image : l'avis s'efface seul au bout de 3,4 s, et une machine chargée
+      // répond trop lentement pour le regarder de dehors.
       const vu = await p.js(`(async () => {
+        const image = () => new Promise((r) => requestAnimationFrame(r))
+        const avis = () => document.querySelector('.say p')
+        const opacite = () => { const e = avis(); return e ? Number(getComputedStyle(e).opacity) : 0 }
         epreuve.say(null)
-        await new Promise((r) => setTimeout(r, 60))
+        // Au milieu de la fermeture, à une image où l'avis se voit encore.
+        for (let i = 0; i < 60 && !avis()?.getAnimations().length; i++) await image()
+        const anims = avis().getAnimations()
+        for (const a of anims) { a.pause(); a.currentTime = a.effect.getComputedTiming().endTime * 0.5 }
+        await image()
+        const avant = opacite()
+        for (const a of anims) a.play()
         epreuve.say('Second')
+        let creux = 1
         for (let i = 0, bon = 0; i < 300; i++) {
-          await new Promise((r) => requestAnimationFrame(r))
-          const e = document.querySelector('.say p')
-          const pose = e?.textContent.trim() === 'Second' && !e.getAnimations().length && !e.querySelector('.kn-front')
-          bon = pose ? bon + 1 : 0
-          if (bon === 2) return { opacite: getComputedStyle(e).opacity, coupe: e.style.clipPath, dit: document.querySelector('[role=status]').textContent }
+          await image()
+          const e = avis()
+          creux = Math.min(creux, opacite())
+          bon = e?.textContent.trim() === 'Second' && !e.getAnimations().length && !e.querySelector('.kn-front') ? bon + 1 : 0
+          if (bon === 2) return { avant, creux, opacite: opacite(), coupe: e.style.clipPath, dit: document.querySelector('[role=status]').textContent }
         }
-        return null
+        return { avant, creux }
       })()`)
-      assert.deepEqual(vu, { opacite: '1', coupe: '', dit: 'Second' })
+      const { avant, creux, ...fin } = vu
+      assert.deepEqual(fin, { opacite: 1, coupe: '', dit: 'Second' })
+      assert.ok(avant > 0.5 && creux > avant - 0.1, `l’avis s’efface avant de revenir : ${avant}, puis ${creux}`)
       await p.js('epreuve.say(null)')
       for (let i = 0; i < 60 && (await p.js("document.querySelectorAll('.say p').length")); i++) await pause(50)
       assert.equal(await p.js("document.querySelectorAll('.say p').length"), 0)

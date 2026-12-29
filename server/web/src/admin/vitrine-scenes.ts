@@ -296,7 +296,7 @@ export function scenes(d: Json, lang: 'fr' | 'en'): Record<string, Scene> {
     },
     'admin2.ajouter.choix': { path: 'acces/ajouter', api: quiet },
     'admin2.ajouter.code': { path: 'acces/ajouter/code' },
-    'admin2.ajouter.role': { path: 'acces/ajouter/role' },
+    'admin2.ajouter.role': { path: 'acces/ajouter/code', then: (t) => t.click(T('Les codes sont identiques', 'The codes match')) },
     'admin2.ajouter.lien': { path: 'acces/ajouter/lien', api: quiet },
     'admin2.ajouter.invite': { path: 'acces/ajouter/invite', api: quiet, then: (t) => t.type(T('Nom, pour vous y retrouver', 'Name, so you can tell them apart'), W[lang].name) },
     'admin2.ajouter.inviteOk': {

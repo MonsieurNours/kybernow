@@ -922,8 +922,8 @@ export function setUnauthorizedHandler(fn: () => void) {
   onUnauthorized = fn
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const { res, data } = await send(method, path, body)
+async function request<T>(method: string, path: string, body?: unknown, timeout?: number): Promise<T> {
+  const { res, data } = await send(method, path, body, { timeout })
   if (!res.ok) {
     if (res.status === 401 && path !== '/api/login') onUnauthorized()
     throw new ApiError(res.status, data?.error ?? t('common.error', { status: res.status }), typeof data?.code === 'string' ? data.code : undefined, undefined, data ?? undefined)
@@ -947,7 +947,8 @@ export const api = {
   logout: () => request('POST', '/api/logout'),
   changePassword: (current: string, next: string) => request('POST', '/api/password', { current, new: next }),
 
-  status: () => request<Status>('GET', '/api/status'),
+  /** Relu toutes les trois secondes : une réponse qui tarde compte comme un silence. */
+  status: () => request<Status>('GET', '/api/status', undefined, 5000),
   /** Ce que la Station propose aux apps ; ici, si PyroWave est possible et sinon pourquoi. */
   streamInfo: () => request<{ pyrowave?: { available: boolean; reason?: string } }>('GET', '/api/stream/info'),
   schema: () => request<{ groups: Group[]; fields: Field[] }>('GET', '/api/schema'),
@@ -994,7 +995,8 @@ export const api = {
   appIconUrl: (name: string) => `/api/apps/icon/${encodeURIComponent(name)}`,
   forgetDevice: (id: string) =>
     request<{ devices: Device[]; revoked: boolean; restart_pending: boolean; pending_access: PendingAccess[] }>('DELETE', `/api/devices/${encodeURIComponent(id)}`),
-  pairAccept: (id: string) =>
+  /** `trust` : appareil de confiance ou non ; sans lui, la Station décide (le premier d'une Station neuve l'est). */
+  pairAccept: (id: string, trust?: boolean) =>
     request<{
       username: string
       restarted: boolean
@@ -1005,6 +1007,7 @@ export const api = {
     }>(
       'POST',
       `/api/pair/accept/${encodeURIComponent(id)}`,
+      trust === undefined ? undefined : { trust },
     ),
   pairRefuse: (id: string) => request<{ pair_requests: PairRequest[] }>('POST', `/api/pair/refuse/${encodeURIComponent(id)}`),
   events: (limit = 50) => request<{ events: ActivityEvent[] }>('GET', `/api/events?limit=${limit}`),

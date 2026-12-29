@@ -3,11 +3,11 @@
   les avis qui valent partout, et la page de l'adresse. Les pages : nav.svelte.ts.
 -->
 <script lang="ts">
-  import { onMount, untrack } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import { Notice, theme } from '$cristal'
   import { BlockThumb } from '$cristal/thumb'
   import { api, setUnauthorizedHandler } from '../lib/api'
-  import { i18n, list, setPlatform, t } from '../lib/i18n/index.svelte'
+  import { i18n, list, setPlatform, t, tn } from '../lib/i18n/index.svelte'
   import { poll } from '../lib/poll'
   import { accessReason, app, errorText, kyber, loadKyber, notify, refreshStatus } from '../lib/store.svelte'
   import Access from './Access.svelte'
@@ -32,6 +32,8 @@
   import Home from './Home.svelte'
   import { session as now } from './live.svelte'
   import { follow, go, href, nav, spaceOf } from './nav.svelte'
+  import { pageOf, type Page } from './routes'
+  import { waiting } from './pairing.svelte'
   import { a, loadTexts } from './text'
   import Users from './Users.svelte'
 
@@ -41,9 +43,10 @@
 
   const status = $derived(app.status)
   const computer = $derived(status?.hostname ?? session?.hostname ?? t('app.host.thisComputer'))
-  const requests = $derived(status?.pair_requests ?? [])
+  const requests = $derived(waiting(status?.pair_requests))
   const lendRequests = $derived(status?.lend?.requests ?? [])
   const parts = $derived(nav.path.split('/'))
+  const page = $derived<Page>(pageOf(nav.path) ?? 'home')
 
   /** Admin injoignable à l'ouverture (Station qui redémarre, réseau coupé) : dit, puis nouvel essai de plus en plus espacé (WEB-06). */
   let unreachable = $state(false)
@@ -122,17 +125,22 @@
       restarting = false
     }
   }
+  // Entré : la page prend le focus. La session finie, c'est le champ de l'entrée (Entry.svelte).
+  let inside: boolean | undefined
+  $effect(() => {
+    const now = session?.authenticated
+    if (now && inside === false)
+      tick().then(() => {
+        const title = main?.querySelector<HTMLElement>('h1')
+        if (title) title.tabIndex = -1
+        title?.focus({ preventScroll: true })
+      })
+    if (session) inside = now
+  })
   async function leave() {
     await api.logout().catch(() => {})
     await loadSession()
   }
-
-  /** La page de l'adresse. */
-  const page = $derived.by(() => {
-    const [space, sub, ...rest] = parts
-    if (space === 'acces' && sub === 'pret') return rest[0] === 'maintenant' ? 'lendNow' : 'lend'
-    return ({ partage: 'share', reseau: 'network', securite: sub === 'cles' ? 'keys' : 'security', evenements: 'events' } as Record<string, string>)[space] ?? (space === 'depannage' ? ({ image: 'image', videos: 'videos', ordinateur: 'station', avance: 'advanced', journal: 'log' } as Record<string, string>)[sub] ?? 'help' : space)
-  })
 </script>
 
 <svelte:window ononline={heartbeat} />
@@ -142,7 +150,7 @@
     <div class="a-attente"><BlockThumb off={unreachable} />{#if unreachable}<p role="status">{t('common.unreachable')}</p>{/if}</div>
   {:else if !session.authenticated}
     <Entry view={session.configured ? 'connexion' : 'premiere'} {computer} codeFile={session.setup_code_file} account={session.kybernow_login ?? false} ondone={loadSession} />
-  {:else if nav.path === 'securite/mot-de-passe'}
+  {:else if page === 'password'}
     <Entry view="changer" {computer} ondone={() => go('securite')} />
   {:else}
     <Bar current={spaceOf(nav.path)} {computer} onleave={leave} />
@@ -152,13 +160,13 @@
         {#if session.remote_admin}<Band icon="route" text={a('banner.youAreUsingAdminRemotely')} action={a('banner.signOut')} onpick={leave} />{/if}
         {#if status?.pending_access?.length}
           <Band text={status.pending_access.every((p) => p.grant) ? a('banner.theStationWillRestartAt', { appareil: list(status.pending_access.map((p) => p.device)) }) : t('cristal.band.pending', { reason: accessReason(status.pending_access) })} action={t(restarting ? 'app.restarting' : 'cristal.band.restartNow')} busy={restarting} onpick={() => restart(t('app.accessRestartDone'))} />
-        {:else if status?.restart_pending && nav.path !== 'depannage/avance'}
+        {:else if status?.restart_pending && page !== 'advanced'}
           <Band text={a('advanced.oneSettingHasChangedIt')} action={restarting ? t('app.restarting') : a('advanced.restartTheStation')} busy={restarting} onpick={() => restart(t('app.restartDone'))} />
         {/if}
-        {#if requests.length && nav.path !== '' && !nav.path.startsWith('acces/ajouter')}
-          <Band text={a('banner.isAskingForAccessWith', { appareil: requests[0].name, code: `${requests[0].code.slice(0, 3)} ${requests[0].code.slice(3)}` })} action={a('banner.viewTheRequest')} href={href('acces/ajouter/code')} />
+        {#if requests.length && page !== 'home' && page !== 'add'}
+          <Band text={requests.length > 1 ? tn('cristal.requests', requests.length) : a('banner.isAskingForAccessWith', { appareil: requests[0].name, code: `${requests[0].code.slice(0, 3)} ${requests[0].code.slice(3)}` })} action={a('banner.viewTheRequest')} href={href('acces/ajouter/code')} />
         {/if}
-        {#if lendRequests.length && !nav.path.startsWith('acces/pret')}
+        {#if lendRequests.length && page !== 'lend' && page !== 'lendNow'}
           <Band text={t(lendRequests[0].slot ? 'lend.requests.slot' : 'lend.requests.asks', { name: lendRequests[0].name })} action={a('banner.viewTheRequest')} href={href('acces/pret/maintenant')} />
         {/if}
         {#if (status?.rights_review || status?.rights_notice) && nav.path !== 'acces'}
@@ -166,14 +174,18 @@
         {/if}
         {#if status?.update_available}<Band text={a('banner.kybernowStationIsAvailableInstalling', { version: status.update_available })} action={a('banner.update')} href={href('depannage/ordinateur')} />{/if}
       </div>
-      {#if nav.path.startsWith('acces/ajouter')}
+      {#if page === 'add'}
         <AddDevice step={parts[2] ?? ''} />
-      {:else if nav.path === 'acces/compte'}
+      {:else if page === 'account'}
         <Account />
-      {:else if nav.path.startsWith('acces/utilisateurs')}
+      {:else if page === 'users'}
         <Users step={parts[2] ?? ''} />
-      {:else if parts[0] === 'acces'}
-        {#if page === 'lendNow'}<LendNow />{:else if page === 'lend'}<Friends step={parts.slice(2).join('/')} />{:else}<Access />{/if}
+      {:else if page === 'access'}
+        <Access />
+      {:else if page === 'lendNow'}
+        <LendNow />
+      {:else if page === 'lend'}
+        <Friends step={parts.slice(2).join('/')} />
       {:else if page === 'share'}
         <SharePage />
       {:else if page === 'network'}
