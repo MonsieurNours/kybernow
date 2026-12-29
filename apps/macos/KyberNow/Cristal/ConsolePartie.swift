@@ -142,7 +142,7 @@ private struct ConsoleDesk: View {
 
     private var bar: some View {
         SessionBarView(facts: session.barFacts(custom: store.isCustom(session.console)), slot: { part, label in
-            Button { press(part) } label: { label }.buttonStyle(.plain).knDeckTarget(radius: 7, gap: -4) { press(part) }.disabled(part == .computer).help(help(part))
+            Button { press(part) } label: { label }.buttonStyle(.plain).knDeckTarget(radius: 7, gap: -4) { press(part) }.allowsHitTesting(part != .computer).help(help(part))
         }, open: session.panel)
         .background(GeometryReader { g in Color.clear.preference(key: SessionBarRectKey.self, value: g.frame(in: SessionChrome.space)) })
         .padding(.horizontal, 8)
