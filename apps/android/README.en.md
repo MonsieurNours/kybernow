@@ -102,7 +102,8 @@ New, depending on what the Station allows this device ([docs/droits.md](../../do
 | "Add", tabs for Network, Address, QR code, friend account, PlayStation | One list: the computers on this network, then "Scan a QR code", "Enter an address", "Connect an account", "Join with a code", "With a friend account", "Add a PlayStation console" |
 | The code sent to every Station on the network | The code sent **only to the computer you tapped**, which shows it for comparison |
 | Username and password right away | "I'm not at the computer": its fingerprint first, to compare with the one in Admin, then the username. Nothing is sent before "They match" |
-| An Admin link or QR code | The username right away (the fingerprint comes from Admin); no request leaves on its own |
+| An Admin link or QR code | The username right away (the fingerprint comes from Admin; a link without one asks to compare it first); no request leaves on its own. A new link keeps nothing from the previous one |
+| The network list | For half a second after each change it takes no press: a computer that appears never takes the place of the one being touched. The same computer (same fingerprint) is never added twice |
 | "Join", Code or QR code | The code, with "Scan a QR code instead" below; a refusal and no answer from the host have their own page, with "Ask again" |
 | TV code, relay, access request | One page each; "Another relay" leads to the access request when the relay chooses its devices |
 | "Manage account" on TV (dialog) | A page with the QR code; "Sign out" asks for confirmation |
@@ -110,6 +111,10 @@ New, depending on what the Station allows this device ([docs/droits.md](../../do
 | Settings of a console | The same page as a computer's settings: Picture, Keyboard and mouse, Controller, Console |
 | Controller test | Four player slots, the drawn controller that lights up, "Try every button" (the buttons then no longer drive the app; hold B for one second to finish), "Test rumble" (one motor, the other, both) |
 | Notice of Stations to update | A dialog; the same choices |
+
+**Startup** (`ui/home/Startup.kt`; [docs/mouvement.md](../../docs/mouvement.md), "Démarrage"): Android first shows the unlit block, in the system's theme, always dark on a TV; before Android 12, it is the window's background. The app shows the same picture in the same place until the block has drawn, then the block lights up and moves to its place while home appears: 640 ms, 560 on the first opening. Home responds as soon as it can be seen. Started from the Android TV row, the app opens the computer without showing home. Reduced motion: a 200 ms fade. "Reading your computers…", designed for a slow start, does not exist here: the list is read before the first frame.
+
+**Icon, banner and startup picture**: taken from `brand/v3/produits` at build time (`knResources`, `app/build.gradle.kts`). Nothing is copied into `res/`.
 
 **Showcase and bench**: `VitrineActivity` (Debug only) shows each screen with the mockups' data; [tests/maquettes](../../tests/maquettes/README.en.md) photographs and compares it (`node banc.mjs essaie android '…'`, `android-tablette`, `androidtv`). `PassageActivity` (Debug) plays the transition in front of a fake video and logs late frames and leftover views.
 
