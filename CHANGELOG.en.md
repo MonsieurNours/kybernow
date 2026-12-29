@@ -6,6 +6,7 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 
 ## Next version
 
+- **PlayStation account: a more discreet log.** When the network dropped while signing in to Sony, the app's log could keep a temporary sign-in token. It now only records the kind of failure.
 - **Windows: your games and apps on the home screen.** Under each computer, the one you just left, your favourites, then the last ones you opened. One click opens the session and launches the title. Is the computer off? The app wakes it, and the title opens once it answers. “See all” gives the whole list, with a search. Update the Station too.
 - **Windows: every setting, sorted by place.** This device on one side, the computer on the other: picture, sound, controls, games and apps, sharing, lending, videos, its Station's update. Diagrams show what each choice changes. Ctrl + K finds a computer, a game or a setting. Away from home too: if the computer allows it, its Station updates from afar. The app follows the Windows theme, or the one you choose.
 - **Windows: the controller opens the session bar.** Hold L1 + R1 + Start + Select: the d-pad moves from one control to the next, A picks, B goes up a level, and the game receives nothing while the bar is open. When the network slows down or the connection drops, the app says so without taking over what you are doing elsewhere.
