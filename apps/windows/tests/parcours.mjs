@@ -217,6 +217,21 @@ const essais = {
     assert.deepEqual(vu.reglages, [[{ row: 0, works: true }, { row: 1, works: true }, { row: 2, works: false }], null, null])
     assert.equal(vu.invite, null)
   },
+  'Agrandissement : sans choix, la valeur du profil ; un choix part avec les réglages ; coupé tout seul, il se voit éteint': async () => {
+    await p.js(`window.garde = []; rep.save_settings = (a) => void garde.push(a.settings); rep.displays_info = (a) => ({ plan: {}, upscale: a.settings.upscale ?? a.settings.profile !== 'jeu' }); window.salle = new essai.Room({ id: 'pc', settings: { profile: 'jeu' } }, null, 'alleger'); salle.read(); 0`)
+    await pause(100)
+    assert.deepEqual(await p.js('salle.upscale'), { on: false, sharpness: 40 })
+    await p.js(`salle.pick('bureau'); salle.read(); 0`)
+    await pause(100)
+    assert.equal(await p.js('salle.upscale.on'), true)
+    await p.js(`salle.save({ upscale: false }); salle.save({ sharpness: 65 }); 0`)
+    await pause(100)
+    assert.deepEqual(await p.js('[salle.upscale.on, salle.upscale.sharpness, garde.at(-1).upscale, garde.at(-1).sharpness]'), [false, 65, false, 65])
+    const vu = (choix, mesures) => p.js(`essai.upscaleShown(${JSON.stringify({ upscale: choix })}, { upscale: true }, ${JSON.stringify(mesures)}, 'aide') ?? null`)
+    assert.deepEqual(await vu(null, null), { on: true, sharpness: 40, help: 'aide', warn: false })
+    assert.deepEqual(await vu(true, { upscale: { help: 'coupé', cut: true } }), { on: false, sharpness: 40, help: 'coupé', warn: true })
+    assert.equal(await vu(true, {}), null, 'la carte ne sait pas : rien à montrer')
+  },
   'Sons : rien de lu ni d’ouvert s’ils sont coupés, un seul à la fois, deux demandes en une': async () => {
     const vu = await p.js(`(async () => {
       const faits = []; let etat = 'suspended'

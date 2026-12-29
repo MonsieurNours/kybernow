@@ -105,7 +105,7 @@ export async function showSettings(id: string, q: URLSearchParams, all: { fr: Da
     if (codec === 'pyrowave' && b.codec !== 'pyrowave') mbps = Math.round((sharp ? 1200 : 800) * b.e)
     if (codec !== 'pyrowave' && b.codec === 'pyrowave') mbps = Math.round(300 * b.e)
     const custom = [s.codec, s.yuv444, s.mbps, s.reliable].some((x) => x != null)
-    return { enabled: !s.custom, shown: s.displays, count: 1, virtual_display: true, hdr: { shown: true, available: codec !== 'h264', reason: null, kind: 'hdr' }, hdr_on: hdr, plan: { custom, base: b, width: b.size.width, height: b.size.height, refresh: b.size.refresh, mbps: s.mbps ?? mbps, label: '' }, line: '' }
+    return { enabled: !s.custom, shown: s.displays, count: 1, virtual_display: true, hdr: { shown: true, available: codec !== 'h264', reason: null, kind: 'hdr' }, hdr_on: hdr, plan: { custom, base: b, width: b.size.width, height: b.size.height, refresh: b.size.refresh, mbps: s.mbps ?? mbps, label: '' }, line: '', upscale: s.upscale ?? true, upscale_why: b.size.width * b.size.height < pc.width * pc.height * 0.97 ? null : '-' }
   }
   const model = (o = computer()): Computer => {
     const on = o.enLigne || awake.includes(o.id)

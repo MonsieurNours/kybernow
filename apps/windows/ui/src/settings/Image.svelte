@@ -84,6 +84,9 @@
   ] as const
   const typed = (e: Event) => Math.round(Number((e.currentTarget as HTMLInputElement).value))
 
+  /** La netteté, tant que le curseur est tenu. */
+  let held = $state<number | null>(null)
+
   // ── Ce que ça change ──────────────────────────────────────────────────────
   let view = $state<0 | 1>(0)
   $effect.pre(() => {
@@ -176,17 +179,17 @@
         {/snippet}
       </Row>
       {#if available.sharpUpscale}
-        {@const d = room.drawn}
-        <Row id="agrandir" on={d.upscale} onchange={(on) => (d.upscale = on)}>
+        {@const d = { on: room.upscale.on, sharpness: held ?? room.upscale.sharpness }}
+        <Row id="agrandir" on={d.on} onchange={(upscale) => room.save({ upscale })}>
           {#snippet more()}
             <div class="rg-agr">
-              <div class="rg-agv"><Glass width={540} height={158} upscale={{ on: d.upscale, sharpness: d.sharpness }} picture={room.computer.preview} text={words} name={T('upscaling.avant')} here={T(d.upscale ? 'upscaling.apres' : 'upscaling.avant')} label={T('upscaling.aria')} beam={2} /></div>
-              <p>{room.s.window ? T('upscaling.fen') : shown.width * shown.height < screen.width * screen.height * 0.97 ? T(d.upscale ? 'upscaling.etat' : 'upscaling.coupe', { a: `${shown.width} × ${shown.height}`, b: `${screen.width} × ${screen.height}` }) : T('upscaling.rien')}</p>
+              <div class="rg-agv"><Glass width={540} height={158} upscale={d} picture={room.computer.preview} text={words} name={T('upscaling.avant')} here={T(d.on ? 'upscaling.apres' : 'upscaling.avant')} label={T('upscaling.aria')} beam={2} /></div>
+              <p>{room.s.window ? T('upscaling.fen') : room.info?.upscale_why ? (shown.width < screen.width ? room.info.upscale_why : T('upscaling.rien')) : T(d.on ? 'upscaling.etat' : 'upscaling.coupe', { a: `${shown.width} × ${shown.height}`, b: `${screen.width} × ${screen.height}` })}</p>
             </div>
           {/snippet}
         </Row>
-        <Row id="nettete" large off={!d.upscale}>
-          <div class="rg-cur sec" style:--p="{d.sharpness}%" style:--l="100%"><i class="rg-piste"></i><input type="range" min="0" max="100" step="5" value={d.sharpness} aria-label={T('setting.nettete.label')} aria-valuetext="{d.sharpness} %" oninput={(e) => (d.sharpness = Number(e.currentTarget.value))} /></div>
+        <Row id="nettete" large off={!d.on}>
+          <div class="rg-cur sec" style:--p="{d.sharpness}%" style:--l="100%"><i class="rg-piste"></i><input type="range" min="0" max="100" step="5" value={d.sharpness} aria-label={T('setting.nettete.label')} aria-valuetext="{d.sharpness} %" oninput={(e) => (held = Number(e.currentTarget.value))} onchange={(e) => (room.save({ sharpness: Number(e.currentTarget.value) }), (held = null))} /></div>
           <output class="rg-pc">{d.sharpness}{lang() === 'en' ? '%' : '\u00a0%'}</output>
         </Row>
       {/if}

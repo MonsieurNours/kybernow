@@ -49,6 +49,7 @@ Options :
                             quand l'image ne vient pas
   --probe                   affiche ce que la carte graphique décode, puis quitte
   --pyrowave-test [--help]  essai hors ligne du décodeur PyroWave, puis quitte
+  --upscale-test [--help]   essai hors ligne de l'agrandissement, puis quitte
 
 Raccourcis : Ctrl+Alt+Maj+D se déconnecter, +F plein écran, +M souris des jeux ;
 dans l'app aussi +C caméra, +O ordinateur suivant, +P stylet, +R enregistrer,
@@ -237,6 +238,9 @@ pub fn main() -> i32 {
     if raw.first().is_some_and(|a| a == "--pyrowave-test") {
         return crate::pyrowave_test::run(&raw[1..]);
     }
+    if raw.first().is_some_and(|a| a == "--upscale-test") {
+        return crate::upscale_test::run(&raw[1..]);
+    }
     let args = match parse_args() {
         Ok(a) => a,
         Err(e) => {
@@ -404,6 +408,7 @@ pub fn main() -> i32 {
             pen: Default::default(),
             pad_view: Default::default(),
             follow_window: false,
+            upscale: None,
             // Pas de barre ni de liste en ligne de commande : pas d'avis.
             layout,
         },

@@ -54,6 +54,10 @@ export type Settings = {
   reliable: boolean | null
   /** « Débit adaptatif » (carte « Débit ») : hors du profil ; absent des fichiers d'avant : allumé. */
   adaptive?: boolean
+  /** « Agrandir l'image à la taille de l'écran » (docs/agrandissement.md) ; `null` ou absent : pas touché, suit le profil (`DisplaysInfo.upscale`). */
+  upscale?: boolean | null
+  /** Sa netteté, de 0 à 100. */
+  sharpness?: number
   max_4k: boolean
   /** « Comme la fenêtre » (docs/ecran-fenetre.md). */
   window?: boolean
@@ -568,6 +572,8 @@ export type Summary = { error: string | null; median_ms: number | null; p95_ms: 
 export type Stats = {
   /** PyroWave : « Définition ramenée à {l} × {h} pour tenir dans {n} Mbit/s. », le texte du cœur. */
   lowered?: string | null
+  /** L'agrandissement de l'image : son aide, et s'il s'est coupé tout seul ; absent : la carte ne sait pas le faire. */
+  upscale?: { help: string; cut: boolean }
   /**
    * « Débit visé » sous « Débit » (docs/link-ui.md « Statistiques ») : le débit demandé à l'ordinateur
    * (Mbit/s, niveau du trait sur la courbe), la ligne et son libellé, textes du cœur. Absent avant l'image
@@ -669,7 +675,11 @@ export type ConnexionView = {
 export type HdrState = { shown: boolean; available: boolean; reason: string | null; kind: string | null }
 
 /** `hdr_on` : le HDR sera demandé (allumé et possible, sur un écran HDR) : « …, en HDR », 4:4:4 inactif. */
-export type DisplaysInfo = { enabled: boolean; shown: Settings['displays']; count: number; virtual_display: boolean; hdr: HdrState; hdr_on: boolean; plan: SessionPlan; line?: string | null }
+export type DisplaysInfo = { enabled: boolean; shown: Settings['displays']; count: number; virtual_display: boolean; hdr: HdrState; hdr_on: boolean; plan: SessionPlan; line?: string | null
+  /** L'agrandissement est allumé (le choix, sinon la valeur du profil), et pourquoi il ne servirait pas ici. */
+  upscale?: boolean
+  upscale_why?: string | null
+}
 
 /**
  * Ce que la session demandera, calculé par le cœur (`plan::plan`, WINAPP-52) : `custom` (« Personnalisé »),

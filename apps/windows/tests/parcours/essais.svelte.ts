@@ -9,6 +9,8 @@ import { answerBy, noticeBy } from '../../ui/src/lib/arrivals'
 import * as pads from '../../ui/src/lib/pads'
 import { Sounds } from '../../ui/src/lib/sounds'
 import { Opening } from '../../ui/src/cristal/opening.svelte'
+import { Room } from '../../ui/src/settings/model.svelte'
+import { upscaleShown } from '../../ui/src/session/upscale'
 import { Settled } from '../../ui/src/journey/settled'
 import { loans } from '../../ui/src/cristal/loans.svelte'
 import Add from '../../ui/src/journey/Add.svelte'
@@ -43,5 +45,7 @@ Object.assign(window, {
     pads,
     Opening,
     Settled,
+    Room,
+    upscaleShown,
   },
 })

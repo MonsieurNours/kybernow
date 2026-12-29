@@ -35,6 +35,14 @@ mod decoder;
 mod displays;
 #[cfg(windows)]
 mod discovery;
+// Agrandir l'image à la taille de l'écran : ce qu'une session en sait (se teste
+// sur le Mac), puis l'agrandisseur Direct3D et son essai hors ligne.
+#[cfg_attr(not(windows), allow(dead_code))]
+mod enlarge;
+#[cfg(windows)]
+mod upscaler;
+#[cfg(windows)]
+mod upscale_test;
 // Plusieurs ordinateurs à la fois : la session active et « Garder le son »,
 // le point d'application unique (se teste sur le Mac).
 #[cfg_attr(not(windows), allow(dead_code))]
