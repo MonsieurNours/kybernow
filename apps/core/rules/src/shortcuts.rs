@@ -227,8 +227,9 @@ fn keyboard(c: &Context, t: &dyn Fn(&str) -> String) -> Vec<Row> {
     let full = matches!(d, Device::Mac | Device::Windows | Device::Linux);
     let android = matches!(d, Device::Android | Device::AndroidTv);
     let mut rows = vec![row(ch("/"), t("shortcuts.action.list"), None)];
-    // La barre de la 0.90 : le Mac d'abord, les autres apps avec leur refonte.
-    if d == Device::Mac && !c.console {
+    // La barre de la 0.90 : le Mac et Windows d'abord, les autres apps avec leur refonte.
+    let deck = matches!(d, Device::Mac | Device::Windows);
+    if deck && !c.console {
         rows.push(row(ch("B"), t("shortcuts.action.bar_toggle"), None));
     }
     rows.push(row(ch("C"), t("shortcuts.action.camera"), Some(t("shortcuts.when.camera"))));
@@ -245,7 +246,7 @@ fn keyboard(c: &Context, t: &dyn Fn(&str) -> String) -> Vec<Row> {
         rows.push(row(ch("M"), t(if d == Device::AndroidTv { "shortcuts.action.menu" } else { "shortcuts.action.bar" }), None));
     }
     if full {
-        if d == Device::Mac {
+        if deck {
             rows.push(row(ch("O"), t("shortcuts.action.displays"), None));
         } else {
             rows.push(row(ch("O"), t("shortcuts.action.next_computer"), Some(t("shortcuts.when.computers"))));
@@ -551,7 +552,7 @@ mod tests {
         c.pad = true;
         let s = sheet(&c, &key);
         assert_eq!(ids(&s), ["keyboard", "immersive"]);
-        assert_eq!(keys_of(&s, "keyboard")[2], "shortcuts.mod_pcD");
+        assert_eq!(keys_of(&s, "keyboard")[..4], ["shortcuts.mod_pc/", "shortcuts.mod_pcB", "shortcuts.mod_pcC", "shortcuts.mod_pcD"]);
         let s = sheet(&Context::session(Device::Linux), &key);
         assert!(keys_of(&s, "keyboard").contains(&"shortcuts.keys.esc_hold".to_string()));
     }

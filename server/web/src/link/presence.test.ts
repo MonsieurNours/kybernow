@@ -83,6 +83,24 @@ test('un tremblement au hasard et une dérive par à-coups ne comptent pas', () 
   }
 })
 
+test('avis affiché, six pixels suffisent', () => {
+  const { p, clock } = away()
+  const nudge = (pixels: number) => {
+    for (let i = 0; i < pixels; i++) {
+      clock.t += 1
+      p.move(1, 0)
+    }
+  }
+  nudge(8)
+  expect(p.idle()).toBeGreaterThan(10 * MIN - 1)
+  clock.t += 2000
+  p.asked = true
+  nudge(5)
+  expect(p.idle()).toBeGreaterThan(10 * MIN)
+  nudge(1)
+  expect(p.idle()).toBe(0)
+})
+
 test('un stick poussé doucement compte', () => {
   for (const seconds of [2, 5, 12]) {
     const { p, clock } = away()

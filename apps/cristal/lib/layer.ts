@@ -3,8 +3,9 @@
 
 /** Une zone qui parle (avis) : jamais rendue inerte, elle doit rester annoncée derrière un dialogue. */
 const LIVE = '[data-kn-live]'
-const sealed = new Map<HTMLElement, number>()
-const stack: Layer[] = []
+/** Ce que la surface du dessus a rendu inerte. */
+const sealed: HTMLElement[] = []
+const stack: { el: HTMLElement; layer: Layer }[] = []
 /** Les avis : ils repassent devant quand une surface s'ouvre. */
 const notices = new Set<HTMLElement>()
 
@@ -38,37 +39,28 @@ export function hideNotice(el: HTMLElement) {
   hide(el)
 }
 
-/** Rend inerte tout ce qui n'est pas la couche ; rend de quoi tout remettre. */
-function seal(layer: HTMLElement): () => void {
-  const mine: HTMLElement[] = []
+/**
+ * Rend inerte tout ce qui n'est pas la surface du dessus, et rien d'autre : ouverte depuis une surface posée ailleurs
+ * dans la page, elle a ses parents dans ce que l'autre avait rendu inerte. À refaire à chaque changement de la pile.
+ */
+function seal() {
+  for (const e of sealed.splice(0)) e.inert = false
   const take = (e: Element) => {
-    if (!(e instanceof HTMLElement) || e.matches(`${LIVE},script,style,link,template`)) return
+    // Déjà inerte sans nous : la page l'a voulu, on n'y touche pas.
+    if (!(e instanceof HTMLElement) || e.inert || e.matches(`${LIVE},script,style,link,template`)) return
     if (e.querySelector(LIVE)) {
       for (const c of e.children) take(c)
       return
     }
-    const n = sealed.get(e)
-    if (n === undefined && e.inert) return
-    sealed.set(e, (n ?? 0) + 1)
     e.inert = true
-    mine.push(e)
+    sealed.push(e)
   }
-  for (let n: Element | null = layer; n && n !== document.body; n = n.parentElement) for (const s of n.parentElement?.children ?? []) if (s !== n) take(s)
-  return () => {
-    for (const e of mine.splice(0)) {
-      const left = (sealed.get(e) ?? 1) - 1
-      if (left) sealed.set(e, left)
-      else {
-        sealed.delete(e)
-        e.inert = false
-      }
-    }
-  }
+  for (let n: Element | null = stack.at(-1)?.el ?? null; n && n !== document.body; n = n.parentElement) for (const s of n.parentElement?.children ?? []) if (s !== n) take(s)
 }
 
 /** Le focus peut s'être perdu (bouton devenu impossible, clic à côté) : la touche va à la surface du dessus. */
 function lost(e: KeyboardEvent) {
-  const top = stack.at(-1)
+  const top = stack.at(-1)?.layer
   if (top && !top.surface.contains(e.target as Node)) top.key(e)
 }
 
@@ -76,14 +68,15 @@ function lost(e: KeyboardEvent) {
 export function take(el: HTMLElement, layer: Layer): () => void {
   show(el)
   for (const n of notices) showNotice(n)
-  const unseal = seal(el)
   if (!stack.length) document.addEventListener('keydown', lost, true)
-  stack.push(layer)
+  const mine = { el, layer }
+  stack.push(mine)
+  seal()
   return () => {
-    unseal()
-    const i = stack.indexOf(layer)
+    const i = stack.indexOf(mine)
     if (i < 0) return
     stack.splice(i, 1)
+    seal()
     if (!stack.length) document.removeEventListener('keydown', lost, true)
   }
 }
