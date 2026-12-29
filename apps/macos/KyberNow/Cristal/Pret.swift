@@ -261,3 +261,14 @@ struct LendYours: View {
     @Environment(\.kn) private var kn
     var body: some View { KNText(lend("yourComputers"), .body(15, weight: 600), color: kn.muted, maxLines: 1).accessibilityAddTraits(.isHeader) }
 }
+
+#if DEBUG
+enum LendDemo {
+    static func lentView(notice: Bool) -> LendView {
+        LendView(enabled: true, state: notice ? .ending : .lent,
+                 borrower: LendBorrower(name: "Léa", kind: .friend, app: "ios", since: Date().addingTimeInterval(-1800),
+                                        until: Calendar.current.date(bySettingHour: 18, minute: 0, second: 0, of: Date())),
+                 notice: notice ? LendNotice(reason: .takenBack, at: Date().addingTimeInterval(102)) : nil)
+    }
+}
+#endif
