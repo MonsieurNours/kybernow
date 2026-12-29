@@ -109,7 +109,7 @@ private fun fake(context: Context, d: VitrineData.Lang, t: Texts, tv: Boolean, w
     val ui = SessionUi(if (who == Who.GUEST) t.session("guest.guestOn", "n" to name) else name, tv, st, Nothing, guest = who == Who.GUEST, computerName = name, tint = d.tint(of), lendWarningText = fr.leslignesclaires.kybernow.core.Core.lendWarning("windows"), borrower = who == Who.FRIEND, lender = "Sam", lendUntil = System.currentTimeMillis() / 1000 + 4790)
     return ui.apply {
         passageDone = true
-        if (who == Who.HOST) settings = HostSettings(xbox360 = false)
+        if (who == Who.HOST) settings = HostSettings(padView = "auto")
         others = listOf("studio", "montage", "attic").map { fr.leslignesclaires.kybernow.session.Other(d.name(it), it != "attic", d.tint(it)) }
         av1 = true
         t.session("common.shortcuts").let { w -> shortcutTexts = fr.leslignesclaires.kybernow.core.ShortcutTexts(w, w, w, w, w, w, w, w) }
@@ -154,7 +154,7 @@ internal fun sessionScreens() = with(VitrineScreens) {
         if (!tv) screen("manette") { padShown = true }
         if (!tv) screen("manette.complete") { padShown = true; pad.setLayout(true) }
         if (!tv) screen("clavier") { keyboardOpen = true }
-        screen("ouvert.travail", of = "montage", open = true) { settings = HostSettings(profile = Profile.DESKTOP, xbox360 = false); profile = Profile.DESKTOP }
+        screen("ouvert.travail", of = "montage", open = true) { settings = HostSettings(profile = Profile.DESKTOP, padView = "auto"); profile = Profile.DESKTOP }
         screen("etat.relais") { relayed(); state.capsule.value = Capsule.ByRelay }
         screen("etat.relais.ouvert", open = true) { relayed() }
         screen("etat.directe.ouvert", open = true)

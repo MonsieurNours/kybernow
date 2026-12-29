@@ -53,8 +53,8 @@ data class HostSettings(
     val mbps: Int = 0,
     /** `auto`, `stereo`, `5.1`, `7.1`, `computer` (le son reste sur l'ordinateur). */
     val audio: String = "auto",
-    /** Toutes les manettes vues comme des Xbox 360 par l'ordinateur ; sinon fidèles. */
-    val xbox360: Boolean = true,
+    /** « Manette vue par les jeux » ([PadView], docs/dualsense.md) : `auto`, `dualsense`, `xbox`, ou `asis` (« Fidèle » d'avant la 0.90). */
+    val padView: String = PadView.AUTO,
     /** L1 + R1 + Start + Select ouvrent le menu. */
     val combo: Boolean = true,
     /** Bouton Retour de la télécommande : ouvre le menu (sinon il part à l'ordinateur comme Échap). */
@@ -125,6 +125,9 @@ data class HostSettings(
 ) {
     val padSimple get() = padLayout == "simple"
 
+    /** L'ancien réglage, écrit pour les apps d'avant la 0.90 et le départ de la session : « Xbox 360 », sinon « Fidèle ». */
+    val xbox360 get() = padView == PadView.AUTO || padView == PadView.XBOX
+
     /** [ctrlCommand] pour le cœur ([fr.leslignesclaires.kybernow.core.Native.controlAsCommand]) : −1 jamais changé, 0, 1. */
     val ctrlCommandCode get() = when (ctrlCommand) { null -> -1; true -> 1; false -> 0 }
 
@@ -149,7 +152,7 @@ data class HostSettings(
 
     fun json(): JSONObject = JSONObject()
         .put("profile", profile.id).put("resolution", resolution).put("refresh", refresh).put("virtualDisplay", virtualDisplay)
-        .put("codec", codec).put("mbps", mbps).put("audio", audio).put("xbox360", xbox360).put("combo", combo)
+        .put("codec", codec).put("mbps", mbps).put("audio", audio).put("xbox360", xbox360).put("padView", padView).put("combo", combo)
         .put("backOpensMenu", backOpensMenu).put("guide", guide).put("matchDisplay", matchDisplay)
         .put("gameMode", gameMode).put("mouse", mouse).put("directTouch", directTouch).put("autoKeyboard", autoKeyboard)
         .put("clipboard", clipboard).put("camera1080", camera1080).put("cameraSeen", cameraSeen).put("ctrlCommand", ctrlCommand ?: JSONObject.NULL).put("reconnect", reconnect).put("transport", transport)
@@ -174,7 +177,7 @@ data class HostSettings(
                 codec = o.optString("codec", d.codec),
                 mbps = o.optInt("mbps", d.mbps),
                 audio = o.optString("audio", d.audio),
-                xbox360 = o.optBoolean("xbox360", d.xbox360),
+                padView = PadView.parse(o.optString("padView")) ?: PadView.fromFormer(o.optBoolean("xbox360", true)),
                 combo = o.optBoolean("combo", d.combo),
                 backOpensMenu = o.optBoolean("backOpensMenu", d.backOpensMenu),
                 guide = o.optString("guide", d.guide),

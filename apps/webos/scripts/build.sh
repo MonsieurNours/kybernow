@@ -109,7 +109,7 @@ export WEBOS_SYSROOT="$SYSROOT"
 # SDL2 de webosbrew (2.30.12-webos.6) : la SDL du
 # téléviseur est ancienne et sans les réglages de webOS (touches Retour et
 # Accueil, manettes en jeu). Compilée une fois, embarquée dans le paquet.
-SDL_TAG=release-2.30.12-webos.6
+SDL_TAG="release-2.30.12-webos.6"
 SDL_SRC="$THIRD_PARTY/sdl-webos"
 export SDL_PREFIX="$THIRD_PARTY/sdl-webos-dist"
 # Correctifs de KyberNow à SDL (apps/webos/sdl-patches) : la relecture de
