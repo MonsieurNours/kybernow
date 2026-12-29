@@ -7,6 +7,10 @@
     "invalid": "unreadable response from Admin: {error}",
     "no_request_id": "request ID missing"
   },
+  "computer_lists": {
+    "label": "List of computers",
+    "mine": "At home"
+  },
   "station_offer": {
     "update": "KyberNow Station {version} is available for this computer. About a minute.",
     "update_away": "KyberNow Station {version} is available for this computer. It will be unreachable for a few minutes while it installs.",

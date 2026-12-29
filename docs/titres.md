@@ -10,7 +10,7 @@ Ce document est le contrat commun d'Admin, du cœur Rust et des apps Link. Code 
 
 - Sous l'ordinateur choisi : le titre à reprendre, puis les favoris, puis les derniers ouverts. « Tout voir » donne la liste entière, avec une recherche et un filtre par origine.
 - Un clic ouvre la session et lance le titre. **Il passe avant l'app « Au début de la session »** ([link-ui.md](link-ui.md)), même en profil Bureau.
-- Ordinateur éteint : la liste gardée par l'appareil reste là. Un titre choisi s'ouvre quand l'ordinateur répond.
+- Ordinateur éteint : la liste gardée par l'appareil reste là. Un titre choisi s'ouvre quand l'ordinateur répond, dans les deux minutes ; « Ne plus attendre » l'oublie.
 - Station d'avant cette version, titres coupés, ou aucun titre permis : la rangée n'apparaît pas.
 
 ## D'où viennent les titres
