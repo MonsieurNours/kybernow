@@ -45,6 +45,9 @@ class KyberNowApp : Application() {
     /** « Apparence » de l'app. */
     lateinit var appearance: fr.leslignesclaires.kybernow.ui.AppearanceStore
         private set
+    /** « Sons de l'interface » (docs/sons.md). */
+    lateinit var sounds: fr.leslignesclaires.kybernow.model.UiSounds
+        private set
     /** Consoles PlayStation : comptes, associations, recherche (docs/playstation.md). */
     lateinit var ps: fr.leslignesclaires.kybernow.playstation.PlayStations
         private set
@@ -135,6 +138,7 @@ class KyberNowApp : Application() {
         // Le journal d'abord (AND-01) : une exception ou une panique dès le lancement y est notée.
         fr.leslignesclaires.kybernow.model.Journal.install(this)
         appearance = fr.leslignesclaires.kybernow.ui.AppearanceStore(this)
+        sounds = fr.leslignesclaires.kybernow.model.UiSounds(this)
         hosts = HostStore(this)
         gamepads = Gamepads(this)
         discovery = Discovery(this)
@@ -215,5 +219,7 @@ class KyberNowApp : Application() {
     companion object {
         lateinit var instance: KyberNowApp
             private set
+        /** Nul sans l'app (essais). */
+        val soundsOrNull get() = if (::instance.isInitialized) instance.sounds else null
     }
 }

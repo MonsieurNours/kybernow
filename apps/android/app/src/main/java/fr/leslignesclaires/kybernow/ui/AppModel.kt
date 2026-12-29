@@ -50,6 +50,7 @@ import fr.leslignesclaires.kybernow.model.Hdr
 import fr.leslignesclaires.kybernow.model.HdrScreen
 import fr.leslignesclaires.kybernow.model.PyroWave
 import fr.leslignesclaires.kybernow.model.Screen
+import fr.leslignesclaires.kybernow.model.UiSound
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import fr.leslignesclaires.kybernow.ui.home.WakeNote
@@ -913,6 +914,7 @@ class AppModel(app: Application) : AndroidViewModel(app) {
                 back = check(current).online == true
             }
             if (back) _woken.tryEmit(h.name)
+            kn.sounds.play(if (back) UiSound.LAMP else UiSound.SNAG)
             _wakeNotes.value = if (back) _wakeNotes.value - id else _wakeNotes.value + (id to WakeNote.Silent(by, outcome.optString("silent")))
             _waking.value = _waking.value - id
             // Le temps d'un réveil, on regarde ailleurs : un avis bref dit que l'ordinateur est là.

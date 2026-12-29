@@ -84,6 +84,7 @@ import fr.leslignesclaires.kybernow.model.Screen
 import fr.leslignesclaires.kybernow.model.ScreenMode
 import fr.leslignesclaires.kybernow.model.SessionMode
 import fr.leslignesclaires.kybernow.model.screenDisplay
+import fr.leslignesclaires.kybernow.model.UiSound
 import fr.leslignesclaires.kybernow.ui.KnTheme
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
@@ -276,6 +277,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         }
 
         state = SessionState(this, app.gamepads)
+        state.onRequest = { id -> app.sounds.play(UiSound.KNOCK, id) }
         app.gamepads.onRumbleWritten = state.padTimes::rumbleWritten
         app.gamepads.onScreenRumble = { o -> if (ui.padShown) haptics.rumble(o) }
         trial?.let(::applyTrial)
@@ -738,6 +740,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 }
                 if (!tv) launch { grip.follow(ui) }
                 if (ui.micShown) launch { state.mic.collect { onMic(it) } }
+                launch { state.mic.collect { app.sounds.microphone(state, it.lit) } }
+                launch { state.recording.collect { if (it?.active == true && clapping) { clapping = false; app.sounds.play(UiSound.CLAP) } } }
                 launch {
                     state.ended.collect { e ->
                         if (e == null) return@collect
@@ -992,6 +996,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     override fun onDestroy() {
         super.onDestroy()
+        if (::state.isInitialized) app.sounds.microphone(state, false)
         KyberNowApp.instance.sessions.update { it - 1 }
         wifi.release()
         // `onCreate` s'arrête avant de construire quoi que ce soit quand la remise d'un invité est perdue (processus ou
@@ -1862,6 +1867,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     /** Un appel à Admin pour l'enregistrement est en cours (un second toucher n'en lance pas un autre). */
     private var recordingBusy = false
+    /** L'enregistrement demandé d'ici va commencer : Clap à ce moment-là, une fois. */
+    private var clapping = false
 
     /**
      * « Enregistrer » ou « Arrêter l'enregistrement » (docs/link-ui.md, « Enregistrement de la session ») : Admin lance ou
@@ -1876,10 +1883,11 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             return
         }
         recordingBusy = true
+        clapping = !r.active
         lifecycleScope.launch {
             when (val reply = console().use { it.recording(app.device.id, !r.active) }) {
                 is Reply.Ok -> reply.value?.let { state.recording.value = it }
-                is Reply.Failed -> state.show(Capsule.RecordingNotice(reply.message.ifBlank { getString(R.string.add_unreachable) }), 6000)
+                is Reply.Failed -> { clapping = false; state.show(Capsule.RecordingNotice(reply.message.ifBlank { getString(R.string.add_unreachable) }), 6000) }
             }
             recordingBusy = false
         }

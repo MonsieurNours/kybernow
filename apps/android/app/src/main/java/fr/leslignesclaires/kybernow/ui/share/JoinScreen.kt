@@ -48,6 +48,7 @@ import fr.leslignesclaires.kybernow.ui.start.JoinOverPage
 import fr.leslignesclaires.kybernow.ui.start.JoinPage
 import fr.leslignesclaires.kybernow.ui.start.JoinWait
 import fr.leslignesclaires.kybernow.ui.start.ScanPage
+import fr.leslignesclaires.kybernow.model.UiSound
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -185,6 +186,7 @@ fun JoinScreen(
                         busy = false
                         app.guestName = who
                         app.guestQuality = quality
+                        if (reply is JoinReply.Pending) app.sounds.play(UiSound.KEY)
                         onJoined(answer.found)
                     }
                     is JoinReply.Refused -> {
@@ -227,6 +229,7 @@ fun JoinScreen(
             }
         }
     }
+    LaunchedEffect(over, error, inviteError) { if (over != null || error != null || inviteError != null) app.sounds.play(UiSound.SNAG) }
     over?.let { silent -> return JoinOverPage(block, silent, { asked?.let { (d, n, q) -> join(d, n, q) } }, onBack) }
     JoinPage(
         block, shown, app.guestName, app.guestQuality, wait, error, if (link == null && hasCamera) ({ scanning = true }) else null, onBack,
