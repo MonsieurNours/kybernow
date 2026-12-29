@@ -316,7 +316,7 @@ impl AudioEngine {
             log::warn!("son : paquet avant l'en-tête, stéréo supposée");
             self.open(&mut p, &OpusHead::stereo());
         }
-        let Producer { decoder, pcm, stream } = &mut *p;
+        let Producer { decoder, pcm, stream, .. } = &mut *p;
         let (Some(decoder), Some(stream)) = (decoder.as_mut(), stream.as_ref()) else { return };
         let frames = decoder.decode(Some(data), MAX_FRAMES, pcm);
         if frames > 0 {
@@ -328,7 +328,7 @@ impl AudioEngine {
     /// Données perdues : Opus invente un raccord plausible au lieu d'un silence sec.
     pub fn conceal(&self, samples: usize) {
         let mut p = self.producer.lock().unwrap();
-        let Producer { decoder, pcm, stream } = &mut *p;
+        let Producer { decoder, pcm, stream, .. } = &mut *p;
         let (Some(decoder), Some(stream)) = (decoder.as_mut(), stream.as_ref()) else { return };
         if samples == 0 {
             return;
@@ -883,7 +883,7 @@ mod tests {
     #[test]
     fn une_autre_repartition_a_nombre_de_voies_egal_refait_le_decodeur() {
         let engine = AudioEngine::new(Arc::new(ManualClock::new()));
-        let head = Encoder::new(6).head;
+        let head = Encoder::new(6).head.clone();
         // Les mêmes voies, l'arrière et l'avant échangés.
         let mut other = head.clone();
         other.swap(21, 24);
