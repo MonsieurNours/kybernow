@@ -143,6 +143,7 @@ docker run --rm --network none -v "$PWD:/r" alpine tar -C /r -xzf "/r/backups/da
 sudo python3 - <<'PY'
 import sqlite3
 c = sqlite3.connect('data/accounts.db')
+c.execute('PRAGMA foreign_keys = ON')
 for t in ('sessions', 'trusted_browsers', 'email_tokens', 'device_codes', 'devices'):
     c.execute(f'DELETE FROM {t}')
 if c.execute("SELECT 1 FROM sqlite_master WHERE name = 'account_top'").fetchone():
