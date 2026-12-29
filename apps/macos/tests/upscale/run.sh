@@ -20,7 +20,7 @@ for f in pyrowave_common.mm pyrowave_decoder.mm pyrowave_bitstream.cpp; do
 done
 if ! log="$(swiftc -O -D DEBUG -o "$WORK/upscale" "$HERE/main.swift" "$HERE/scenes.swift" \
     "$KIT/AV1.swift" "$KIT/VideoDecoder.swift" "$KIT/PyroWaveDecoder.swift" "$KIT/PyroWaveConfig.swift" "$KIT/DecoderCapabilities.swift" \
-    "$KIT/VideoRenderer.swift" "$KIT/MetalSurface.swift" "$KIT/HDRVideoLayer.swift" "$HERE/../common/hdr-stub.swift" "$KIT/HDRShader.swift" "$KIT/Upscaler.swift" "$KIT/LatencyReporting.swift" \
+    "$KIT/VideoRenderer.swift" "$KIT/Overlays.swift" "$KIT/MetalSurface.swift" "$KIT/HDRVideoLayer.swift" "$HERE/../common/hdr-stub.swift" "$KIT/HDRShader.swift" "$KIT/Upscaler.swift" "$KIT/LatencyReporting.swift" \
     -I "$KIT/../Vendor/include" -I "$KIT/../Vendor/KyberNow/include" -I "$PW/module" -L "$KIT/../Vendor/Frameworks" -lkyclient.0.1 -lkybernow \
     -Xlinker -rpath -Xlinker "$KIT/../Vendor/Frameworks" "$WORK"/pyrowave_*.o -lc++ -framework IOSurface 2>&1)"; then
     echo "$log" | grep -E "error" >&2 || echo "$log" >&2
