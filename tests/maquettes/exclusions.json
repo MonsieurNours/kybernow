@@ -67,6 +67,7 @@
   {"apps": ["mac"], "ecrans": "computer.test,computer.test.*,computer.grenier.test", "sel": ".rg-tc small", "raison": "« Mesures d'exemple » : note qui n'existe que dans la maquette"},
   {"apps": ["mac"], "ecrans": "session.*", "sel": ".ks-qr", "raison": "QR code d'exemple dessiné à la main dans la maquette ; l'app encode un vrai lien"},
   {"apps": ["mac"], "ecrans": "session.*", "sel": ".ki-rond", "raison": "point d'enregistrement qui clignote : la maquette et l'app sont photographiées à un autre instant"},
+  {"apps": ["mac"], "ecrans": "computer.image.fenetre*", "sel": ".rg-fen li:first-child span", "raison": "ordinateur sous Windows : le changement prend quelques secondes et l'app le propose ; la maquette décrit un changement en direct"},
   {"apps": ["mac"], "ecrans": "session.fenetre.*", "sel": ".sc-gr", "raison": "poignée pour redimensionner la fenêtre dans la maquette ; macOS n'en dessine pas"},
   {"apps": ["mac"], "ecrans": "session.fenetre.*", "rect": [0, 0, 16, 16], "raison": "coin arrondi de la fenêtre, découpé par macOS"},
   {"apps": ["mac"], "ecrans": "session.fenetre.*", "rect": [837, 0, 16, 16], "raison": "coin arrondi de la fenêtre, découpé par macOS"},

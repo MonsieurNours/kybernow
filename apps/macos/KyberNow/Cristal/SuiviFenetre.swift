@@ -45,9 +45,10 @@ struct FollowShown: Equatable {
     enum Kind { case offer, question }
     let kind: Kind
     let text: String
-    /// L'avis est sur l'image. Refermé, une proposition reste dans le panneau Image.
+    /// L'avis est sur l'image. Refermé, la commande reste dans le panneau Image.
     var notice = true
 
+    static let questionTime = 10.0, offerTime = 12.0
     static var adapt: String { String(localized: "Adapter l'écran") }
 }
 
@@ -56,13 +57,16 @@ extension SessionController {
     /// pour lui. Une session de plus garde la taille de sa fenêtre au départ.
     func followWindow() {
         guard let engine else { return }
-        guard host.settings.display == .window, extraWindow == nil, !isVisitor, let window, let screen = window.screen ?? NSScreen.main else {
+        guard host.settings.display == .window, extraWindow == nil, !isVisitor, let window else {
             if follower != nil { engine.followWindow(max: nil) }
             return stopFollowing()
         }
         engine.onFollow = { [weak self] in self?.follow($0) }
-        let native = DisplayInfo.nativePixels(screen)
-        engine.followWindow(max: (Int(native.width), Int(native.height)), scale: window.backingScaleFactor >= 1.5 ? 2 : 1)
+        let largest = Self.largestScreen(NSScreen.screens.map(DisplayInfo.nativePixels))
+        // L'échelle reste celle du début : le texte ne saute pas du simple au double.
+        let room = (width: largest.width, height: largest.height, scale: followRoom?.scale ?? (window.backingScaleFactor >= 1.5 ? 2 : 1))
+        followRoom = room
+        engine.followWindow(max: (room.width, room.height), scale: room.scale)
         follower = WindowFollower(window, engine: engine) { [weak self] in
             guard let self, let screen = self.window?.screen ?? NSScreen.main else { return (0, 0) }
             let m = wantedMode(host.settings, on: screen)
@@ -70,8 +74,22 @@ extension SessionController {
         }
     }
 
+    /// La fenêtre peut passer sur n'importe quel écran branché : la place est
+    /// celle du plus large et du plus haut.
+    static func largestScreen(_ screens: [(width: Int, height: Int)]) -> (width: Int, height: Int) {
+        (screens.map(\.width).max() ?? 0, screens.map(\.height).max() ?? 0)
+    }
+
+    /// Un écran branché ou débranché. Plus petit, la place d'avant suffit.
+    func followScreens() {
+        guard follower != nil, let room = followRoom else { return }
+        let largest = Self.largestScreen(NSScreen.screens.map(DisplayInfo.nativePixels))
+        if largest.width > room.width || largest.height > room.height { followWindow() }
+    }
+
     func stopFollowing() {
         follower = nil
+        followRoom = nil
         show(follow: nil)
     }
 
@@ -96,17 +114,25 @@ extension SessionController {
         updateCompositing()
         guard let shown, shown.notice else { return }
         Self.announce((shown.kind == .question ? Ecran.session("taille.matchTheDisplayToThis") + " " : "") + shown.text)
-        guard shown.kind == .offer else { return }
         followHide = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(12))
-            if !Task.isCancelled { self?.closeFollowOffer() }
+            // Seulement le temps où on le voit : une demande d'invité passe devant,
+            // et la manette ou un panneau ouvert laissent le temps de choisir.
+            var left = shown.kind == .question ? FollowShown.questionTime : FollowShown.offerTime
+            while left > 0 {
+                try? await Task.sleep(for: .milliseconds(500))
+                guard !Task.isCancelled, let self else { return }
+                if followSeen { left -= 0.5 }
+            }
+            self?.closeFollow()
         }
     }
 
-    /// La croix, ou le temps passé : ce n'est pas une réponse, la commande
-    /// reste dans le panneau Image.
-    func closeFollowOffer() {
-        guard var shown = followShown, shown.kind == .offer else { return }
+    private var followSeen: Bool { noticeShown?.id.hasPrefix("follow.") == true && !padMode && panel == nil }
+
+    /// La croix, ou le temps passé : ce n'est pas une réponse, rien ne change
+    /// et la commande reste dans le panneau Image.
+    func closeFollow() {
+        guard var shown = followShown, shown.notice else { return }
         shown.notice = false
         show(follow: shown)
     }
@@ -128,7 +154,7 @@ extension SessionController {
             return NoticeFacts(id: "follow.question", icon: .displays, title: Ecran.session("taille.matchTheDisplayToThis"), text: shown.text,
                                actions: [act("no", Ecran.session("taille.keep"), false), act("yes", Ecran.session("taille.match"), primary: true, true)])
         case .offer:
-            return NoticeFacts(id: "follow.offer", icon: .displays, text: shown.text, actions: [act("adapt", FollowShown.adapt, true)], close: { [weak self] in self?.closeFollowOffer() })
+            return NoticeFacts(id: "follow.offer", icon: .displays, text: shown.text, actions: [act("adapt", FollowShown.adapt, true)], close: { [weak self] in self?.closeFollow() })
         }
     }
 }

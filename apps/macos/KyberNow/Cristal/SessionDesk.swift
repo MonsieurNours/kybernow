@@ -79,7 +79,7 @@ extension SessionController {
             facts.sizes = .init(options: Self.sizes.enumerated().map { .init(id: $0, title: LinkFormat.dims($1.0, $1.1)) },
                                 selection: Self.sizes.firstIndex { $0.0 == s.customWidth && $0.1 == s.customHeight })
         }
-        if let shown = followShown, shown.kind == .offer { facts.fit = shown.text }
+        if let shown = followShown { facts.fit = shown.text }
         if NSScreen.screens.count > 1 || s.screens != .auto {
             facts.displays = .init(options: (0..<3).map { .init(id: $0, title: r("value.vus.\($0)")) }, selection: ScreensChoice.allCases.firstIndex(of: s.screens))
         }

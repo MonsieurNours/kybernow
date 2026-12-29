@@ -188,6 +188,9 @@ enum VitrineSessions {
         switch id {
         case "session.bureau.image": break
         case "session.fenetre.image": s.size = CGSize(width: 853, height: 533)
+        case "session.fenetre.taille":
+            s.size = CGSize(width: 853, height: 533)
+            notice(.displays, t("taille.theGameChangesResolutionIt"), title: t("taille.matchTheDisplayToThis"), [NoticeAction("no", t("taille.keep")) {}, NoticeAction("yes", t("taille.match"), primary: true) {}])
         case "session.bureau.souris": notice(.commandes, t("mouse.gameMouse"))
         case "session.bureau.etat.invite.peut": s.signals = SignalFacts(recording: "02:14"); notice(.pad, t("guest.youCanPlayWithA"))
         case "session.bureau.etat.invite.arrive": s.signals = SignalFacts(recording: "02:14"); notice(.oeil, t("recording.isRecordingTheSession", ["n": camille]))

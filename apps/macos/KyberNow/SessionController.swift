@@ -157,6 +157,8 @@ final class SessionController: NSObject, ObservableObject {
     var idleNotified: UInt64?
     // « Comme la fenêtre » (Cristal/SuiviFenetre.swift)
     var follower: WindowFollower?
+    /// Ce qui a été annoncé : le plus grand écran branché, et l'échelle du début.
+    var followRoom: (width: Int, height: Int, scale: Int)?
     @Published var followShown: FollowShown?
     var followRect: CGRect = .zero
     let followGate = ListGate()
@@ -790,11 +792,14 @@ final class SessionController: NSObject, ObservableObject {
         followWindow()
         // En plein écran, la fenêtre redonnera sa taille au retour.
         if follower != nil, window?.styleMask.contains(.fullScreen) == true { return clearScreenOffer() }
-        guard virtualDisplay, host.settings.display != .physical, let screen = window?.screen ?? NSScreen.main else { return }
+        // D'autres écrans, ou un seul : la description part au cœur.
+        screensChoiceChanged()
+        guard virtualDisplay, host.settings.display != .physical, expectedScreens <= 1, let screen = window?.screen ?? NSScreen.main else { return }
         let m = wantedMode(host.settings, on: screen), next = ScreenMode(width: m.width, height: m.height, refresh: m.refresh)
-        guard next != requested, requestedBeforeAdapt == nil else { return }
+        // Même pendant un autre changement : le cœur garde la dernière demande, et répond toujours.
+        guard next != requested else { return }
         clearScreenOffer()
-        requestedBeforeAdapt = requested
+        requestedBeforeAdapt = requestedBeforeAdapt ?? requested
         requested = next
         KyberLog.app.notice("définition changée en session : \(m.width)×\(m.height) à \(m.refresh) Hz")
         engine?.setMode(SessionEngine.Mode(width: m.width, height: m.height, refresh: m.refresh))
@@ -1080,9 +1085,9 @@ final class SessionController: NSObject, ObservableObject {
             let m = extraWindow?.mode ?? SessionEngine.Mode(width: 0, height: 0, refresh: 0)
             return (m.width, m.height, m.refresh)
         case .window:
-            // Session fenêtrée : l'écran virtuel prend la taille de la fenêtre, en pixels.
+            // Session fenêtrée : l'écran virtuel prend la taille de l'image, en pixels ; elle passe sous la barre de titre.
             // Pixels de la dalle par point (moins que l'échelle de macOS en mode « plus d'espace »).
-            let content = window?.contentLayoutRect.size ?? screen.frame.size
+            let content = window?.contentView?.bounds.size ?? screen.frame.size
             let scale = CGFloat(DisplayInfo.nativePixels(screen).width) / screen.frame.width
             return (Int(content.width * scale) / 2 * 2, Int(content.height * scale) / 2 * 2, max(30, screen.maximumFramesPerSecond))
         case .match, .physical:
@@ -2551,7 +2556,8 @@ final class SessionController: NSObject, ObservableObject {
             checkScreenMode()
         case let .adaptFailed(message):
             // L'ancien mode reste celui demandé (reconnexion, écran virtuel perdu).
-            if let previous = requestedBeforeAdapt { requested = previous }
+            // Un autre changement a pu réussir entre-temps : le mode en place fait foi.
+            requested = ScreenMode(width: streamMode.width, height: streamMode.height, refresh: streamMode.refresh)
             requestedBeforeAdapt = nil
             showHint(.fallback(String(localized: "L'écran de l'ordinateur n'a pas pu être adapté : \(message)")), after: 0, for: 6)
         case let .restoreOffer(mode):
@@ -2585,6 +2591,7 @@ final class SessionController: NSObject, ObservableObject {
                 self.engine?.setScreens(request)
             }
             self.refitWindowIfNeeded()
+            self.followScreens()
             if !self.multiScreen { self.checkScreenMode() }
         }
     }
