@@ -66,7 +66,7 @@ impl World {
     fn renew(&self, st: &str, ask: &ScreenAsk) -> Option<String> {
         match self.acc.screen_renew(st, 7, vec![ask.clone()]) {
             Msg::ScreenRenewed { req: 7, sessions } => {
-                let [ScreenAnswer { id, token }] = &sessions[..] else { panic!("{sessions:?}") };
+                let [ScreenAnswer { id, token, .. }] = &sessions[..] else { panic!("{sessions:?}") };
                 assert_eq!(*id, ask.id);
                 token.clone()
             }
@@ -289,8 +289,89 @@ fn chaque_changement_finit_la_session() {
             w.acc.screens_watch();
             assert_eq!(warned(), 1, "{what}");
         }
-        assert_eq!(w.renew(&st, &ask), None, "{what}");
+        // La session web finie se dit autrement qu'un droit retiré : se reconnecter suffit.
+        let signed_out = matches!(what, "déconnecté du relais" | "toutes les sessions fermées" | "session échue" | "compte suspendu");
+        let Msg::ScreenRenewed { sessions, .. } = w.acc.screen_renew(&st, 7, vec![ask.clone()]) else { panic!("{what}") };
+        assert_eq!((sessions[0].token.as_deref(), sessions[0].why.as_deref()), (None, signed_out.then_some("signed_out")), "{what}");
     }
+}
+
+/// Se reconnecter dans le même navigateur finit l'écran, et le dit ; rouvrir suffit.
+#[test]
+fn une_reconnexion_se_dit() {
+    let w = world(true);
+    let link = linked(&w);
+    let mut b = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+    let st = ready(&w, &link, 1, w.account_id("ana@exemple.org"));
+    let ask = w.open(&mut b, &st, NONCE);
+    w.renew(&st, &ask).unwrap();
+    b.sign_in("ana@exemple.org", PASSWORD);
+    let why = |ask: &ScreenAsk| match w.acc.screen_renew(&st, 1, vec![ask.clone()]) {
+        Msg::ScreenRenewed { sessions, .. } => sessions[0].why.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(why(&ask).as_deref(), Some("signed_out"));
+    // Seulement pour qui a vraiment ouvert cet écran.
+    assert_eq!(why(&ScreenAsk { browser: "nav_autre".into(), ..ask.clone() }), None);
+    assert_eq!(why(&ScreenAsk { id: nonce(9), ..ask }), None);
+    assert!(w.renew(&st, &w.open(&mut b, &st, &nonce(2))).is_some());
+}
+
+/// Dix ouvertures en un quart d'heure, par compte et par réseau ; la page dit quand réessayer.
+#[test]
+fn la_limite_des_ouvertures() {
+    let w = world(true);
+    let link = linked(&w);
+    let mut b = person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+    let mut lea = person(&w, "lea@exemple.org", "Léa", "192.0.2.10");
+    let (ana, id) = (w.account_id("ana@exemple.org"), w.account_id("lea@exemple.org"));
+    let st = ready(&w, &link, 1, ana);
+    w.acc.db().grant_person(&st, id, &Rights::new([Right::View]), None, ana, w.now()).unwrap();
+    // Partir sans revenir ne compte pas.
+    for _ in 0..12 {
+        assert_eq!(b.post(&format!("/compte/ecran?{LANG}"), &[("id", &st)]).status, 200);
+    }
+    for n in 0..10 {
+        w.open(&mut b, &st, &nonce(n));
+    }
+    let refused = |r: &Reply| r.status == 429 && r.retry_after.is_some_and(|s| s > 0 && s <= 15 * 60) && html(r).contains("réessayez dans") && !html(r).contains("/api/login/ecran");
+    let r = b.post(&format!("/compte/ecran?{LANG}"), &[("id", &st)]);
+    assert!(refused(&r), "{} {:?}", r.status, r.html);
+    // Le retour non plus, demandé ou non d'ici.
+    let form = [("station", st.as_str()), ("nonce", NONCE), ("retour", &origin(&st)), ("action", "ouvrir")];
+    assert!(refused(&b.post(&format!("/compte/ouvrir-ecran?{LANG}"), &form)));
+    // Un autre compte du même réseau, et le même compte d'ailleurs, ouvrent.
+    w.open(&mut lea, &st, &nonce(20));
+    let mut away = w.browser_at("198.51.100.7");
+    away.sign_in("ana@exemple.org", PASSWORD);
+    w.open(&mut away, &st, &nonce(21));
+}
+
+/// L'échéance d'un droit est dans le jeton, et une échéance changée prévient la Station.
+#[test]
+fn l_echeance_est_dans_le_jeton() {
+    let w = world(true);
+    let link = linked(&w);
+    person(&w, "ana@exemple.org", "Ana", "192.0.2.10");
+    let mut lea = person(&w, "lea@exemple.org", "Léa", "192.0.2.11");
+    let (ana, id) = (w.account_id("ana@exemple.org"), w.account_id("lea@exemple.org"));
+    let st = ready(&w, &link, 1, ana);
+    let give = |end: Option<i64>| w.acc.db().grant_person(&st, id, &Rights::new([Right::Session, Right::Lend]), end, ana, w.now()).unwrap();
+    let end = w.now() + 600;
+    give(Some(end));
+    lea.post(&format!("/compte/ecran?{LANG}"), &[("id", &st)]);
+    let claims = w.read(&st, &token_of(&lea.get(&back_url(&st, NONCE))), Aim::Open, NONCE);
+    assert_eq!(claims.ends, vec![(Right::Session, end as u64)], "les droits d'écran seulement");
+    let ask = ScreenAsk { id: claims.nonce, account: claims.account, browser: claims.browser };
+    let ends = || w.read(&st, &w.renew(&st, &ask).unwrap(), Aim::Continue, NONCE).ends;
+    assert_eq!(ends(), vec![(Right::Session, end as u64)]);
+    w.acc.screens_watch();
+    assert!(link.sent.lock().unwrap().is_empty());
+    give(Some(w.now() + 60));
+    w.acc.screens_watch();
+    assert!(matches!(link.last(), Some((_, Msg::ScreenCheck { .. }))), "raccourcie : à redemander");
+    give(None);
+    assert!(ends().is_empty());
 }
 
 /// Un droit qui baisse se dit dans le jeton suivant, et la Station l'apprend tout de suite.
@@ -471,9 +552,11 @@ fn les_ouvertures_finies_s_oublient() {
     w.advance(8 * 3600);
     w.acc.sweep();
     assert!(known(&used), "huit heures, et sa marge");
-    // Les ouvertures sans suite d'un compte se remplacent ; la session en cours reste.
+    // Les ouvertures sans suite d'un compte se remplacent ; la session en cours reste. Un quart d'heure
+    // passe entre deux séries : la limite des ouvertures n'est pas l'objet de cet essai.
     let first = w.open(&mut b, &st, &nonce(10));
     for n in 11..31 {
+        *w.acc.limits.lock().unwrap() = crate::accounts::Limiter::default();
         w.open(&mut b, &st, &nonce(n));
     }
     assert!(!known(&first) && known(&used) && w.acc.db().screen(&nonce(11)).unwrap().is_some());
@@ -505,7 +588,7 @@ fn les_personnes_qui_ont_un_droit() {
     w.acc.suspend("tom@exemple.org", true).unwrap();
     w.advance(20);
     let names = || match w.acc.screen_people(&st, 5) {
-        Msg::PeopleList { req: 5, people } => people.into_iter().map(|p| (p.name, p.account)).collect::<Vec<_>>(),
+        Msg::PeopleList { req: 5, people, partial: false } => people.into_iter().map(|p| (p.name, p.account)).collect::<Vec<_>>(),
         other => panic!("{other:?}"),
     };
     // Ana gère l'équipe, mais sans double authentification elle n'a aucun droit sur ses ordinateurs.
@@ -514,6 +597,46 @@ fn les_personnes_qui_ont_un_droit() {
     db().add_passkey(ana, &key, "Clé", "", w.now()).unwrap();
     assert_eq!(names()[0].0, "ana");
     assert!(matches!(w.acc.screen_people(&station(8), 5), Msg::PeopleList { people, .. } if people.is_empty()));
+    // Un droit qui n'ouvre pas l'écran ne compte pas.
+    for right in [Right::Lend, Right::Admin] {
+        db().grant_person(&st, lea, &Rights::new([right]), None, ana, w.now()).unwrap();
+        assert!(!names().iter().any(|(n, _)| n == "lea"), "{right:?}");
+    }
+    // Un compte sans nom reste sans nom : jamais son adresse.
+    db().set_name(max, "").unwrap();
+    assert_eq!(names()[0], (String::new(), w.acc.public_account_id(max)));
+}
+
+/// L'ordinateur d'une personne ouvert à une équipe : la liste ne nomme ses membres que si l'hôte en est.
+#[test]
+fn une_equipe_n_est_pas_nommee_a_qui_n_en_est_pas() {
+    let w = world(true);
+    linked(&w);
+    let add = |name: &str| w.acc.add_verified(&format!("{name}@exemple.org"), name, PASSWORD).unwrap();
+    let (host, chef, lea, max) = (add("hote"), add("chef"), add("lea"), add("max"));
+    let (st, now) = (station(1), w.now());
+    let db = || w.acc.db();
+    db().attach_station(&st, "PC", host, host, now).unwrap();
+    let team = db().create_org("Atelier Nord", Kind::Team, chef, now).unwrap();
+    for id in [lea, max] {
+        db().set_member(team.id, id, Role::Member, now).unwrap();
+    }
+    let grp = db().create_group(team.id, "Image", now).unwrap().unwrap();
+    db().set_group_member(team.id, grp, lea, true).unwrap();
+    db().grant_group(&st, grp, &Rights::new([Right::Session]), host, now).unwrap();
+    let list = || match w.acc.screen_people(&st, 5) {
+        Msg::PeopleList { people, partial, .. } => (people.into_iter().map(|p| p.name).collect::<Vec<_>>(), partial),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(list(), (vec!["hote".to_string()], true));
+    db().grant_org(&st, team.id, &Rights::new([Right::View]), host, now).unwrap();
+    assert_eq!(list(), (vec!["hote".to_string()], true));
+    // À qui l'hôte a donné l'accès en propre : nommé, même membre de cette équipe.
+    db().grant_person(&st, max, &Rights::new([Right::View]), None, host, now).unwrap();
+    assert_eq!(list(), (vec!["hote".to_string(), "max".into()], true));
+    // L'hôte entre dans l'équipe : il en voit les membres, comme sur le relais.
+    db().set_member(team.id, host, Role::Member, now).unwrap();
+    assert_eq!(list(), (["chef", "hote", "lea", "max"].map(String::from).to_vec(), false));
 }
 
 /// Libre, occupé ou prêté : à qui a un droit d'écran, sans nom ; et rien dans les pages pour l'instant.

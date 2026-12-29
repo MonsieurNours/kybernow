@@ -1586,9 +1586,9 @@ async fn l_ecran_dans_un_navigateur_par_la_connexion_de_controle() {
             db.create_session(b"session", ana, "Firefox", now, now + 3600, true).unwrap()
         };
         let me = accounts.public_account_id(ana);
-        assert_eq!(station.agent.people().await.unwrap().into_iter().map(|p| p.account).collect::<Vec<_>>(), vec![me.clone()]);
+        assert_eq!(station.agent.people().await.unwrap().0.into_iter().map(|p| p.account).collect::<Vec<_>>(), vec![me.clone()]);
         let account = accounts.db().account(ana).unwrap().unwrap();
-        let row = ScreenRow { id: "ouverture".into(), station: id.clone(), account: ana, session, browser: "nav_1".into(), device: "Firefox".into(), ip: None, opened_at: None };
+        let row = ScreenRow { id: "ouverture".into(), station: id.clone(), account: ana, session: Some(session), browser: "nav_1".into(), device: "Firefox".into(), ip: None, opened_at: None };
         accounts.screen_open(&row, &account, &kybernow_tunnel::access::Right::ALL.into_iter().collect::<Rights>()).unwrap().expect("un jeton");
         let verifier = ScreenVerifier::new(&accounts.relay_name(), &id, &accounts.stations.keys.key_set().keys);
         let got = station.agent.screen_renew(ask("ouverture", &me)).await.unwrap();

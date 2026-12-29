@@ -4,24 +4,26 @@
 //!
 //! - **Une ouverture est gardée** (table `screens`, sans numéro de version : un relais plus ancien
 //!   rouvre la base) avec le compte, le navigateur et la session web qui l'a demandée. La session
-//!   fermée, sa ligne part avec elle.
+//!   fermée, sa ligne le dit : l'écran finit, et la personne apprend qu'elle doit se reconnecter.
 //! - **Tout est relu à chaque demande** ([`Accounts::screen_renew`]) : la session web, le compte, ses
 //!   droits sur l'ordinateur, sa double authentification. Une base qui ne répond pas donne une erreur,
 //!   jamais « rien » : « rien » finit la session.
 //! - **La Station est prévenue** ([`Accounts::screens_watch`]) quand une réponse déjà donnée changerait,
-//!   quelle qu'en soit la cause, la ligne de commande comprise.
+//!   quelle qu'en soit la cause, la ligne de commande comprise. Une échéance n'écrit rien : elle est dans
+//!   le jeton, et la Station coupe à l'heure.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
 
 use anyhow::Result;
 use kybernow_tunnel::access::{Names, Right, Rights};
-use kybernow_tunnel::msg::{ErrorCode, Msg, PersonWithRight, ScreenAnswer, ScreenAsk, ScreenStatus};
+use kybernow_tunnel::msg::{ErrorCode, Msg, PersonWithRight, SIGNED_OUT, ScreenAnswer, ScreenAsk, ScreenStatus};
 use kybernow_tunnel::screen::{self, Aim, ScreenClaims, screen_rights};
 use rusqlite::{OptionalExtension, params};
 use serde_json::json;
 
 use super::Accounts;
+use super::people::live_rights;
 use super::stations::StationRow;
 use super::store::{Account, Store};
 
@@ -34,7 +36,7 @@ pub const TABLE: &str = r#"
         id TEXT PRIMARY KEY,
         station TEXT NOT NULL,
         account INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-        session INTEGER NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        session INTEGER REFERENCES sessions(id) ON DELETE SET NULL,
         browser TEXT NOT NULL,
         device TEXT NOT NULL,
         ip TEXT,
@@ -64,7 +66,8 @@ pub struct ScreenRow {
     pub id: String,
     pub station: String,
     pub account: i64,
-    pub session: i64,
+    /// La session web qui l'a demandée ; `None` : elle est finie.
+    pub session: Option<i64>,
     pub browser: String,
     pub device: String,
     pub ip: Option<String>,
@@ -100,6 +103,28 @@ pub enum Closed {
 
 /// L'état de la base : les écritures des autres programmes, et celles d'ici.
 type Stamp = (i64, i64);
+/// Quand finit chaque droit qui a une échéance.
+type Ends = Vec<(Right, i64)>;
+
+/// Ce que vaut une session d'écran.
+enum Checked {
+    /// Elle continue, avec ces droits.
+    Good(Box<(ScreenRow, Account, Rights, Ends)>),
+    /// La session web qui l'avait ouverte est finie.
+    SignedOut,
+    No,
+}
+
+impl Checked {
+    /// Ce qu'elle permet, et jusqu'à quand.
+    fn allows(&self) -> Option<(&Rights, &Ends)> {
+        match self {
+            Checked::Good(g) => Some((&g.2, &g.3)),
+            _ => None,
+        }
+    }
+}
+
 /// Une Station, et la session d'écran qu'elle redemande.
 type Asked = (String, ScreenAsk);
 
@@ -114,8 +139,9 @@ pub struct Screens {
 struct Live {
     ask: ScreenAsk,
     station: String,
-    /// La dernière réponse : ses droits.
+    /// La dernière réponse : ses droits, et leurs échéances.
     rights: Rights,
+    ends: Ends,
     at: i64,
 }
 
@@ -227,31 +253,51 @@ impl Accounts {
         Ok((row, rights, origin))
     }
 
-    fn screen_token(&self, s: &ScreenRow, account: &Account, rights: &Rights, aim: Aim) -> String {
+    fn screen_token(&self, s: &ScreenRow, account: &Account, rights: &Rights, ends: &Ends, aim: Aim) -> String {
         let names = Names { account: account.name.clone(), email: None, device: s.device.clone() };
-        let claims = ScreenClaims::issue(&self.relay_name(), &s.station, &self.public_account_id(account.id), &s.browser, aim, rights, names, &s.id, self.now().max(0) as u64);
+        let claims = ScreenClaims::issue(&self.relay_name(), &s.station, &self.public_account_id(account.id), &s.browser, aim, rights, names, &s.id, self.now().max(0) as u64)
+            .with_ends(ends.iter().map(|(r, end)| (*r, (*end).max(0) as u64)));
         screen::sign(self.stations.keys.signer(), &claims)
     }
 
     /// Garde cette ouverture et donne son jeton ; `None` : ce `nonce` a déjà servi ailleurs.
     pub fn screen_open(&self, s: &ScreenRow, account: &Account, rights: &Rights) -> Result<Option<String>> {
-        let kept = self.db().add_screen(s, self.now())?;
-        Ok(kept.then(|| self.screen_token(s, account, rights, Aim::Open)))
+        let now = self.now();
+        let ends = {
+            let db = self.db();
+            if !db.add_screen(s, now)? {
+                return Ok(None);
+            }
+            match db.station(&s.station)? {
+                Some(computer) => db.standing(account, &computer, now)?.map(|s| s.ends).unwrap_or_default(),
+                None => Ends::new(),
+            }
+        };
+        Ok(Some(self.screen_token(s, account, rights, &ends, Aim::Open)))
     }
 
-    /// Cette session d'écran vaut-elle encore ? Tout est relu. `None` : non.
-    fn screen_check(&self, db: &Store, station: &str, ask: &ScreenAsk) -> Result<Option<(ScreenRow, Account, Rights)>> {
+    /// Cette session d'écran vaut-elle encore ? Tout est relu.
+    fn screen_check(&self, db: &Store, station: &str, ask: &ScreenAsk) -> Result<Checked> {
         let now = self.now();
-        let Some(row) = db.screen(&ask.id)? else { return Ok(None) };
+        let Some(row) = db.screen(&ask.id)? else { return Ok(Checked::No) };
         if row.station != station || row.browser != ask.browser || self.public_account_id(row.account) != ask.account {
-            return Ok(None);
+            return Ok(Checked::No);
         }
-        let Some(session) = db.session_by_id(row.session, now)?.filter(|s| s.mfa_done && s.account == row.account) else { return Ok(None) };
-        let Some(mut account) = db.account(row.account)?.filter(|a| a.verified() && !a.suspended()) else { return Ok(None) };
+        let session = match row.session {
+            Some(id) => db.session_by_id(id, now)?.filter(|s| s.mfa_done && s.account == row.account),
+            None => None,
+        };
+        let Some(session) = session else { return Ok(Checked::SignedOut) };
+        let Some(mut account) = db.account(row.account)?.filter(|a| a.verified() && !a.suspended()) else { return Ok(Checked::No) };
         account.sso_session = session.sso.is_some();
-        let Some(computer) = db.station(station)? else { return Ok(None) };
-        let rights = db.standing(&account, &computer, now)?.map(|s| screen_rights(&s.rights)).unwrap_or_default();
-        Ok((!rights.is_empty()).then_some((row, account, rights)))
+        let Some(computer) = db.station(station)? else { return Ok(Checked::No) };
+        let Some(standing) = db.standing(&account, &computer, now)? else { return Ok(Checked::No) };
+        let rights = screen_rights(&standing.rights);
+        if rights.is_empty() {
+            return Ok(Checked::No);
+        }
+        let ends = standing.ends.into_iter().filter(|(r, _)| rights.has(*r)).collect();
+        Ok(Checked::Good(Box::new((row, account, rights, ends))))
     }
 
     /// `screen_renew` d'une Station : un jeton « continuer » pour chaque session qui vaut encore, rien pour
@@ -277,19 +323,20 @@ impl Accounts {
         let mut answers = Vec::new();
         for (ask, found) in checked {
             let mut live = self.screens.live.lock().unwrap_or_else(|e| e.into_inner());
-            let token = match found {
-                Some((row, account, rights)) => {
-                    live.insert(ask.id.clone(), Live { ask: ask.clone(), station: station.into(), rights: rights.clone(), at: now });
+            let (token, why) = match found {
+                Checked::Good(good) => {
+                    let (row, account, rights, ends) = *good;
+                    live.insert(ask.id.clone(), Live { ask: ask.clone(), station: station.into(), rights: rights.clone(), ends: ends.clone(), at: now });
                     drop(live);
                     self.note_opened(&row, &account);
-                    Some(self.screen_token(&row, &account, &rights, Aim::Continue))
+                    (Some(self.screen_token(&row, &account, &rights, &ends, Aim::Continue)), None)
                 }
-                None => {
+                over => {
                     live.remove(&ask.id);
-                    None
+                    (None, matches!(over, Checked::SignedOut).then(|| SIGNED_OUT.to_string()))
                 }
             };
-            answers.push(ScreenAnswer { id: ask.id, token });
+            answers.push(ScreenAnswer { id: ask.id, token, why });
         }
         Msg::ScreenRenewed { req, sessions: answers }
     }
@@ -298,12 +345,13 @@ impl Accounts {
     pub fn screen_opened(&self, station: &str, ask: ScreenAsk) {
         let found = self.screen_check(&self.db(), station, &ask);
         match found {
-            Ok(Some((row, account, rights))) => {
-                let live = Live { station: station.into(), rights, at: self.now(), ask };
+            Ok(Checked::Good(good)) => {
+                let (row, account, rights, ends) = *good;
+                let live = Live { station: station.into(), rights, ends, at: self.now(), ask };
                 self.screens.live.lock().unwrap_or_else(|e| e.into_inner()).insert(live.ask.id.clone(), live);
                 self.note_opened(&row, &account);
             }
-            Ok(None) => tracing::info!(station, "écran : ouverture inconnue, ou qui ne vaut plus"),
+            Ok(_) => tracing::info!(station, "écran : ouverture inconnue, ou qui ne vaut plus"),
             Err(e) => tracing::warn!("écran : ouverture pas notée : {e:#}"),
         }
     }
@@ -333,27 +381,40 @@ impl Accounts {
         }
     }
 
-    /// `people` d'une Station : ceux qui ont un droit sur elle, par nom.
+    /// `people` d'une Station : ceux dont le droit ouvre son écran, par nom. La liste se lit devant
+    /// l'ordinateur : elle ne nomme que ceux que son propriétaire connaît déjà, ceux à qui l'accès est donné
+    /// en propre, et les membres des équipes et familles dont il est. Un accès donné à une autre équipe ne
+    /// dit pas qui en fait partie (`partial`). Un compte sans nom reste sans nom : jamais son adresse.
     pub fn screen_people(&self, station: &str, req: u32) -> Msg {
-        let list = || -> Result<Vec<PersonWithRight>> {
+        let list = || -> Result<(Vec<PersonWithRight>, bool)> {
             let (db, now) = (self.db(), self.now());
-            let Some(computer) = db.station(station)? else { return Ok(Vec::new()) };
-            let mut people = Vec::new();
+            let Some(computer) = db.station(station)? else { return Ok((Vec::new(), false)) };
+            let known: Vec<i64> = match (computer.org, computer.account) {
+                (Some(org), _) => vec![org],
+                (None, Some(owner)) => db.orgs_of(owner)?.into_iter().map(|(o, _)| o.id).collect(),
+                (None, None) => Vec::new(),
+            };
+            let (mut people, mut partial) = (Vec::new(), false);
             for id in db.screen_candidates(station)? {
                 let Some(account) = db.account_at_rest(id)?.filter(|a| a.verified() && !a.suspended()) else { continue };
-                if db.standing(&account, &computer, now)?.is_some() {
-                    people.push(PersonWithRight { account: self.public_account_id(id), name: account.display_name() });
+                let Some(standing) = db.standing(&account, &computer, now)?.filter(|s| !screen_rights(&s.rights).is_empty()) else { continue };
+                let shown = standing.by_role || !screen_rights(&live_rights(&db.rights_ends_within(id, station, now, Some(&known))?, now)).is_empty();
+                if shown {
+                    people.push(PersonWithRight { account: self.public_account_id(id), name: account.name.trim().to_string() });
+                } else {
+                    partial = true;
                 }
             }
             people.sort_by_cached_key(|p| p.name.to_lowercase());
             if people.len() > MAX_PEOPLE {
                 tracing::info!(station, personnes = people.len(), "écran : liste des personnes écourtée");
                 people.truncate(MAX_PEOPLE);
+                partial = true;
             }
-            Ok(people)
+            Ok((people, partial))
         };
         match list() {
-            Ok(people) => Msg::PeopleList { req, people },
+            Ok((people, partial)) => Msg::PeopleList { req, people, partial },
             Err(e) => {
                 tracing::warn!("écran : personnes pas lues : {e:#}");
                 Msg::error(Some(req), ErrorCode::Other, None)
@@ -365,10 +426,10 @@ impl Accounts {
     /// à redemander tout de suite (`screen_check`). Rien à lire quand aucun écran n'est ouvert.
     pub fn screens_watch(&self) {
         let now = self.now();
-        let asks: Vec<(String, ScreenAsk, Rights)> = {
+        let asks: Vec<(String, ScreenAsk, Rights, Ends)> = {
             let mut live = self.screens.live.lock().unwrap_or_else(|e| e.into_inner());
             live.retain(|_, l| now - l.at < LIVE_SECS);
-            live.values().map(|l| (l.station.clone(), l.ask.clone(), l.rights.clone())).collect()
+            live.values().map(|l| (l.station.clone(), l.ask.clone(), l.rights.clone(), l.ends.clone())).collect()
         };
         let mut stamp = self.screens.stamp.lock().unwrap_or_else(|e| e.into_inner());
         if asks.is_empty() {
@@ -382,9 +443,8 @@ impl Accounts {
                 return Ok(None);
             }
             let mut changed = Vec::new();
-            for (station, ask, rights) in &asks {
-                let found = self.screen_check(&db, station, ask)?;
-                if found.is_none_or(|(_, _, r)| r != *rights) {
+            for (station, ask, rights, ends) in &asks {
+                if self.screen_check(&db, station, ask)?.allows() != Some((rights, ends)) {
                     changed.push((station.clone(), ask.clone()));
                 }
             }

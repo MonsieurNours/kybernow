@@ -9,6 +9,7 @@
 use kybernow_tunnel::access::{Right, Rights};
 use kybernow_tunnel::id::{base32_lower, is_station_id};
 
+use super::super::Limited;
 use super::super::pages::{self, Notice, console};
 use super::super::screens::{Closed, ScreenRow};
 use super::super::store::{Account, Session};
@@ -16,7 +17,7 @@ use super::super::stations::StationRow;
 use super::admin_login::nonce_ok;
 use super::device_pages::sign_in_first;
 use super::{Cx, Reply, SESSION_COOKIE, b64, clear_cookie, device_name, set_cookie, to_sign_in, token_hash};
-use crate::pages::t;
+use crate::pages::{Lang, t};
 
 /// Ce navigateur part vers cet ordinateur : `<échéance>.<signature>`.
 const START_COOKIE: &str = "__Host-kn_ecran";
@@ -112,6 +113,23 @@ fn refused(cx: Cx<'_>, status: u16, text: &str) -> Reply {
     cx.page(status, page)
 }
 
+/// Trop d'ouvertures depuis ce réseau : quand réessayer.
+fn too_many(cx: Cx<'_>, wait: Limited) -> Reply {
+    cx.limited(wait, |cx, notice| {
+        let minutes = if let Notice::TooMany(m) = notice { m.max(1) } else { 1 };
+        let text = match cx.lang {
+            Lang::Fr => t(cx.lang, &format!("Trop d’ouvertures en peu de temps : réessayez dans {minutes} min. KyberNow Link, lui, s’ouvre toujours."), ""),
+            Lang::En => format!("Too many openings in a short time: try again in {minutes} min. KyberNow Link still opens."),
+        };
+        pages::message(&cx.view(), HERE, &cx.tr("L’ordinateur ne s’ouvre pas ici", "The computer doesn’t open here"), &text, ("/compte/ordinateurs", &cx.tr("Vos ordinateurs", "Your computers")))
+    })
+}
+
+/// `count` : l'écran s'ouvre vraiment.
+fn limit(cx: &Cx<'_>, account: &Account, count: bool) -> Result<(), Limited> {
+    cx.acc.limits.lock().unwrap_or_else(|e| e.into_inner()).screen(cx.req.ip, account.id, count)
+}
+
 /// `POST /compte/ecran` (`id`) : le départ.
 pub(super) fn start(mut cx: Cx<'_>) -> Reply {
     let Some((_, account)) = cx.full_session() else { return to_sign_in(cx) };
@@ -123,6 +141,9 @@ pub(super) fn start(mut cx: Cx<'_>) -> Reply {
         Ok((_, _, origin)) => origin,
         Err(why) => return closed(cx, &account, why),
     };
+    if let Err(wait) = limit(&cx, &account, false) {
+        return too_many(cx, wait);
+    }
     let until = (cx.now + START_SECS).to_string();
     let sig = cx.acc.keys.sign(start_data(&cx, &id, &until).as_bytes());
     cx.cookies.push(set_cookie(START_COOKIE, &format!("{until}.{sig}"), Some(START_SECS)));
@@ -177,11 +198,14 @@ fn deliver(mut cx: Cx<'_>, session: &Session, account: &Account, station: &Stati
         name if name.is_empty() => t(cx.lang, "Navigateur", "Browser"),
         name => name,
     };
+    if let Err(wait) = limit(&cx, account, true) {
+        return too_many(cx, wait);
+    }
     let row = ScreenRow {
         id: nonce,
         station: station.id.clone(),
         account: account.id,
-        session: session.id,
+        session: Some(session.id),
         browser: browser_of(&mut cx, account),
         device,
         ip: Some(cx.ip()),

@@ -336,18 +336,26 @@ impl Store {
     /// sources confondues (à lui, à ses organisations, à ses groupes, aux groupes d'ordinateurs) ;
     /// les droits déjà échus n'y sont pas.
     pub fn rights_ends(&self, account: i64, station: &str, now: i64) -> Result<Vec<(Right, Option<i64>)>> {
+        self.rights_ends_within(account, station, now, None)
+    }
+
+    /// De même, sans ce qui vient d'une organisation hors de `orgs`.
+    pub fn rights_ends_within(&self, account: i64, station: &str, now: i64, orgs: Option<&[i64]>) -> Result<Vec<(Right, Option<i64>)>> {
+        let orgs = orgs.map(serde_json::to_string).transpose()?;
         let mut stmt = self.conn.prepare(&format!(
             "SELECT g.rights, g.expires_at, g.right_ends FROM grants g WHERE g.station = ?3 AND {LIVE} AND (
                  g.account = ?1
-                 OR (g.grp IS NULL AND g.org IN (SELECT org FROM org_members WHERE account = ?1))
-                 OR g.grp IN (SELECT grp FROM group_members WHERE account = ?1))
+                 OR (g.grp IS NULL AND g.org IN (SELECT org FROM org_members WHERE account = ?1)
+                     AND (?4 IS NULL OR g.org IN (SELECT value FROM json_each(?4))))
+                 OR g.grp IN (SELECT gm.grp FROM group_members gm JOIN org_groups og ON og.id = gm.grp WHERE gm.account = ?1
+                     AND (?4 IS NULL OR og.org IN (SELECT value FROM json_each(?4)))))
              UNION ALL
              SELECT gg.rights, NULL, NULL FROM group_grants gg JOIN station_groups sg ON sg.id = gg.sgroup
                  JOIN station_group_members m ON m.sgroup = gg.sgroup
                  JOIN stations s ON s.id = m.station AND s.org = sg.org
              WHERE m.station = ?3 AND {GROUP_GRANT_FOR}"
         ))?;
-        let rows = stmt.query_map(params![account, now, station], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<i64>>(1)?, r.get::<_, Option<String>>(2)?)))?;
+        let rows = stmt.query_map(params![account, now, station, orgs], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<i64>>(1)?, r.get::<_, Option<String>>(2)?)))?;
         let mut best: Vec<(Right, Option<i64>)> = Vec::new();
         for row in rows {
             let (text, end, ends) = row?;
@@ -642,6 +650,10 @@ pub struct Standing {
     pub manage: bool,
     /// Le droit Administrer lui est donné, mais il n'a pas la double authentification.
     pub admin_needs_2fa: bool,
+    /// Ceux de ses droits qui ont une échéance, et laquelle.
+    pub ends: Vec<(Right, i64)>,
+    /// Tout lui est ouvert par son rôle : propriétaire, ou il gère l'organisation propriétaire.
+    pub by_role: bool,
 }
 
 impl Store {
@@ -655,7 +667,8 @@ impl Store {
             None => None,
         };
         let org_admin = role.is_some_and(|r| r.manages()) && two_factor;
-        let mut rights = if mine || org_admin { Rights::new(Right::ALL) } else { self.granted_rights(account.id, &station.id, now)? };
+        let given = if mine || org_admin { Vec::new() } else { self.rights_ends(account.id, &station.id, now)? };
+        let mut rights = if mine || org_admin { Rights::new(Right::ALL) } else { live_rights(&given, now) };
         let admin_needs_2fa = rights.has(Right::Admin) && !two_factor;
         if admin_needs_2fa {
             rights = rights.iter().filter(|r| *r != Right::Admin).collect();
@@ -664,7 +677,8 @@ impl Store {
             return Ok(None);
         }
         let manage = mine || org_admin || rights.has(Right::Admin);
-        Ok(Some(Standing { rights, mine, manage, admin_needs_2fa }))
+        let ends = given.into_iter().filter_map(|(r, end)| Some((r, end?))).filter(|(r, _)| rights.has(*r)).collect();
+        Ok(Some(Standing { rights, mine, manage, admin_needs_2fa, ends, by_role: mine || org_admin }))
     }
 }
 

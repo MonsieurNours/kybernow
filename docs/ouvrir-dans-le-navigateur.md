@@ -87,16 +87,17 @@ Le droit le plus fort l'emporte. Dans la gestion, un ordinateur sur lequel ce co
 
 ## Ce qui coupe un accès
 
-La Station redemande au relais, par leur connexion de contrôle, un jeton « continuer » pour chaque session : toutes les 30 secondes, en une seule demande, avec sa propre limite, à part de celle du rattachement. Le relais prévient aussi, en une seconde, quand la réponse d'une session en cours ne serait plus la même, quelle qu'en soit la cause, une commande sur le serveur comprise.
+La Station redemande au relais, par leur connexion de contrôle, un jeton « continuer » pour chaque session : toutes les 30 secondes, en une seule demande, avec sa propre limite, à part de celle du rattachement. Le relais prévient aussi, en une seconde, quand la réponse d'une session en cours ne serait plus la même, quelle qu'en soit la cause, une commande sur le serveur comprise. Une échéance, elle, n'écrit rien : elle est dans le jeton, et la Station coupe à l'heure, d'elle-même. L'heure est comptée depuis l'émission du jeton : une horloge décalée n'y change rien.
 
 **Ce que le relais garde** : chaque ouverture (l'ordinateur, le compte, le navigateur, la session web qui l'a demandée), pour qu'un redémarrage ne finisse aucune session. Une ouverture sans suite s'efface après 15 minutes, une session après 9 heures. Si la base ne répond pas, le relais donne une erreur, jamais « rien » : « rien » finit la session.
 
 | Changement | Effet |
 |---|---|
-| Droit retiré ou échu, équipe ou groupe quitté | la session finit |
+| Droit retiré, équipe ou groupe quitté | la session finit, en une seconde environ |
+| Droit arrivé à échéance | la session finit à l'heure |
 | « Ouvrir le bureau » devient « Regarder » | la session finit ; la page propose de regarder |
 | Compte suspendu ou supprimé, mot de passe changé | la session finit |
-| Session du relais qui a ouvert l'écran fermée ou échue, SSO compris | la session finit |
+| Session du relais qui a ouvert l'écran fermée, échue ou remplacée par une reconnexion, SSO compris | la session finit ; la page dit de se reconnecter puis de rouvrir, jamais « vous n'avez plus accès » |
 | Clé retirée, navigateur ou compte bloqué dans Admin, comptes coupés, « Accès hors de chez vous » coupé, ordinateur détaché | la session finit aussitôt, sans le relais |
 | Certificat inconnu dans les journaux publics, ou relais qui ne fait plus passer le TLS | tous les écrans finissent et l'ouverture est **suspendue**, même si « Admin à distance » est coupé. Elle reprend sur place, dans Admin, à part d'« Admin à distance ». Admin montre les numéros des certificats inconnus, et la reprise n'accepte que ceux-là : un autre trouvé entre-temps, et rien ne reprend |
 
@@ -136,7 +137,7 @@ Le chiffrement de bout en bout et le certificat de la Station ne changent pas. L
 
 ## Trop d'essais
 
-- Relais : 10 ouvertures en 15 minutes par compte et par réseau.
+- Relais : 10 ouvertures en 15 minutes par compte et par réseau : le même compte, depuis un autre réseau, ouvre toujours. La page dit quand réessayer. Partir sans que l'écran s'ouvre ne compte pas.
 - Station : une ouverture accepte cinq essais de clé ; 10 échecs en 10 minutes bloquent **l'adresse**, 10 minutes, pour l'écran seulement. **Jamais le compte** : ses autres navigateurs, ses apps et son réseau restent ouverts. Trois ouvertures en attente par compte et 16 en tout ; la plus ancienne laisse sa place.
 - Un jeton refusé pour son heure ne compte pas comme un essai.
 
@@ -168,7 +169,7 @@ Un bouton n'est jamais mort : le relais dit pourquoi, à sa place.
 
 La Station annonce la capacité dans sa connexion de contrôle ; les champs et messages neufs sont ignorés par les versions d'avant. Les invités, les prêts et les apps ne changent pas. Une app garde les droits de son compte à l'icône près de l'horloge : ouvrir un navigateur ne les réduit pas. Relais : des tables ajoutées, sans changer la version de la base, pour qu'un relais plus ancien la rouvre.
 
-**La liste des personnes, dans Admin.** Pour ajouter une clé, Admin demande au relais qui a un droit sur cet ordinateur. Un relais 0.13.5 ne connaît pas cette demande et n'y répond pas : après 5 secondes au plus, Admin propose le propriétaire et les personnes déjà venues sur cet ordinateur. Une personne jamais venue n'y est pas, et ne peut pas recevoir de clé avant la mise à jour du relais, ou sa première venue. De même si le relais est injoignable. Admin dira que la liste peut être incomplète (troisième PR). Rien n'est ouvert à personne : la liste sert à choisir, et la clé se confirme toujours sur place.
+**La liste des personnes, dans Admin.** Pour ajouter une clé, Admin, sur place seulement, demande au relais qui a un droit d'écran sur cet ordinateur : ni « Emprunter » seul, ni « Administrer » seul. La liste ne nomme que des personnes que son propriétaire connaît déjà : celles à qui l'accès est donné en propre, et les membres des équipes et familles dont il est. Un accès donné à une autre équipe ne dit pas qui en fait partie : Admin dit seulement que d'autres personnes y ont accès. Un compte sans nom y est « Sans nom », jamais son adresse. Un relais 0.13.5 ne connaît pas cette demande et n'y répond pas : après 5 secondes au plus, Admin propose le propriétaire et les personnes déjà venues sur cet ordinateur. Une personne jamais venue n'y est pas, et ne peut pas recevoir de clé avant la mise à jour du relais, ou sa première venue. De même si le relais est injoignable. Admin dira que la liste peut être incomplète (troisième PR). Rien n'est ouvert à personne : la liste sert à choisir, et la clé se confirme toujours sur place.
 
 ## Découpage
 

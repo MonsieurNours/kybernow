@@ -345,7 +345,14 @@ pub struct ScreenAnswer {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,
+    /// Sans jeton, pourquoi, quand ce n'est pas un droit retiré : [`SIGNED_OUT`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
 }
+
+/// La session du relais qui avait ouvert l'écran est finie (déconnexion, reconnexion, échéance) :
+/// se reconnecter suffit pour rouvrir.
+pub const SIGNED_OUT: &str = "signed_out";
 
 /// Tous les messages, sur le flux des messages et en tête des autres flux.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -542,6 +549,9 @@ pub enum Msg {
     PeopleList {
         req: u32,
         people: Vec<PersonWithRight>,
+        /// D'autres y ont un droit, que cette liste ne nomme pas (un accès donné à une équipe).
+        #[serde(default)]
+        partial: bool,
     },
     /// Station → relais : une session d'écran s'ouvre, pour le journal.
     ScreenOpened {
