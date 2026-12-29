@@ -231,10 +231,17 @@ impl Bx {
         (l.size.width - l.padding.left - l.padding.right - l.border.left - l.border.right, l.size.height - l.padding.top - l.padding.bottom - l.border.top - l.border.bottom)
     }
     /// De combien l'intérieur dépasse : `(en largeur, en hauteur)`.
+    /// Le bas de ce qu'un élément contient : la fin de la page, s'il défile.
+    pub fn floor(&self) -> f32 {
+        if self.style.lay.overflow.y == taffy::Overflow::Scroll { self.y + self.layout.border.top + self.layout.scrollable_overflow_rect.bottom() } else { self.y + self.h() - self.layout.padding.bottom }
+    }
     pub fn overflow(&self) -> (f32, f32) {
         let r = &self.layout.scrollable_overflow_rect;
         let (w, h) = (self.w() - self.layout.border.left - self.layout.border.right, self.h() - self.layout.border.top - self.layout.border.bottom);
-        ((r.right() - w).max(0.0), (r.bottom() - h).max(0.0))
+        // Le bout de la page moins le bord de la fenêtre, chacun posé sur son pixel, comme dans un navigateur.
+        let (x, y) = (self.x + self.layout.border.left + w, self.y + self.layout.border.top + h);
+        let (dx, dy) = ((r.right() - w).max(0.0), (r.bottom() - h).max(0.0));
+        ((x + dx).round() - x.round(), (y + dy).round() - y.round())
     }
 }
 
@@ -590,7 +597,7 @@ impl Tree {
             while z != 0 && self.boxes[z].style.lay.overflow.y != taffy::Overflow::Scroll { z = self.boxes[z].parent }
             let (s, p) = (&self.boxes[z], &self.boxes[b.holder]);
             let y = b.y - b.nudge;
-            let room = (p.y + p.h() - p.layout.padding.bottom - y - b.h()).max(0.0);
+            let room = (p.floor() - y - b.h()).max(0.0);
             let scroll = scrolled(s);
             let off = if scroll > 0.0 { ((s.y + s.layout.border.top).round() + s.layout.padding.top + scroll + b.style.stick_top - y).clamp(0.0, room) } else { 0.0 };
             let d = off - off.round() - b.nudge;

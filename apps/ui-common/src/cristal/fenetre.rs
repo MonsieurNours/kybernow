@@ -476,3 +476,64 @@ fn slide(m: ([f32; 4], [f32; 4], f64), now: f64) -> [f32; 4] {
 fn blank(s: Screen) -> Surface {
     Surface::new(Frame { x0: 0, y0: 0, x1: s.w.max(1.0) as i32, y1: s.h.max(1.0) as i32 }).expect("écran vide")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Une page de 200 × 200, sans marge.
+    fn page(css: &str, body: &str) -> Window {
+        let mut w = Window::new(&format!("html,body{{margin:0;padding:0;display:block}}{css}"), Screen { w: 200.0, h: 200.0, k: 1.0, reduced: true });
+        w.exact = Exact::Always;
+        w.draw(&Html(format!("<html><body>{body}</body></html>")), 0.0);
+        w
+    }
+    fn dot(w: &Window, x: usize, y: usize) -> [u8; 4] {
+        let i = (y * 200 + x) * 4;
+        w.surface.pix.data()[i..i + 4].try_into().unwrap()
+    }
+
+    #[test]
+    fn une_partie_inerte_ne_repond_pas() {
+        let w = page("", "<div inert=\"\"><button data-a=\"un\">Un</button></div><button data-a=\"deux\">Deux</button>");
+        let (a, b) = (w.find("[data-a=un]"), w.find("[data-a=deux]"));
+        assert!(w.inert(a) && !w.inert(b));
+        assert_eq!((w.act(a), w.act(b).map(|a| a.0)), (None, Some("deux".to_string())));
+    }
+
+    #[test]
+    fn un_titre_colle_en_haut_de_sa_page() {
+        let html = "<div class=\"p\"><div class=\"t\"></div><div class=\"c\"></div></div>";
+        let mut w = page(".p{height:100px;overflow-y:auto;display:block}.t{position:sticky;top:0;height:20px;background:#f00;display:block}.c{height:300.4px;display:block}", html);
+        let p = w.find(".p");
+        w.scroll_to(p, (0.0, 150.0), None);
+        w.draw(&Html(format!("<html><body>{html}</body></html>")), 1.0);
+        assert_eq!(w.scrolled(p).1, 150.0);
+        assert_eq!((dot(&w, 5, 0), dot(&w, 5, 19), dot(&w, 5, 21)[0]), ([255, 0, 0, 255], [255, 0, 0, 255], 0));
+        // Le bout de la page tombe sur un pixel : 320,4 points, moins les 100 de la fenêtre.
+        w.scroll_to(p, (0.0, 9999.0), None);
+        w.draw(&Html(format!("<html><body>{html}</body></html>")), 2.0);
+        assert_eq!(w.scrolled(p).1, 220.0);
+    }
+
+    #[test]
+    fn un_trou_laisse_voir_dessous() {
+        let w = page(".f{position:absolute;inset:0;background:#123456}.t{position:absolute;left:50px;top:50px;width:40px;height:40px}", "<div class=\"f\"></div><div class=\"t\" data-trou=\"\"></div>");
+        assert_eq!((dot(&w, 10, 10)[3], dot(&w, 70, 70)[3], dot(&w, 95, 70)[3]), (255, 0, 255));
+    }
+
+    #[test]
+    fn un_fond_deplace_s_arrete_au_bord_de_sa_boite() {
+        let w = page(".b{position:absolute;left:50px;top:50px;width:40px;height:40px;background:linear-gradient(#0f0,#0f0) 20px 0/40px 40px no-repeat}", "<div class=\"b\"></div>");
+        assert_eq!((dot(&w, 60, 60)[3], dot(&w, 80, 60)[3], dot(&w, 100, 60)[3]), (0, 255, 0));
+    }
+
+    #[test]
+    fn un_bouton_vise_se_marque() {
+        let mut w = page(".t-it{width:10px;height:10px}", "<button class=\"t-it\"></button>");
+        w.mark_focus = true;
+        w.set_focus(w.find(".t-it"), true);
+        w.draw(&Html("<html><body><button class=\"t-it\"></button></body></html>".into()), 1.0);
+        assert_ne!(w.find(".t-it.vu"), NONE);
+    }
+}

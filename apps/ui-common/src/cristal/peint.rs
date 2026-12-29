@@ -437,7 +437,7 @@ impl Walk<'_> {
         if s.sticky && self.scroller.1 > 0.0 {
             // Collé au haut de la zone tant que son parent est là.
             let p = &self.p.tree.boxes[b.holder];
-            let room = (p.y + p.h() - p.layout.padding.bottom - y - h).max(0.0);
+            let room = (p.floor() - y - h).max(0.0);
             t = t.pre_translate(0.0, (self.scroller.0 + self.scroller.1 + s.stick_top - y).clamp(0.0, room).round());
         }
         let t = self.matrix(&s, x, y, w, h, t);
@@ -758,7 +758,7 @@ impl Walk<'_> {
                     picture_op(out, u.clone(), [o.x + x, o.y + y, w, h], p.clone(), t);
                 }
             } else if let Some(g) = gradient(&l.image, o.x + x, o.y + y, w, h) {
-                let whole = (w - o.w).abs() < 0.5 && (h - o.h).abs() < 0.5;
+                let whole = (w - o.w).abs() < 0.5 && (h - o.h).abs() < 0.5 && x.abs() < 0.5 && y.abs() < 0.5;
                 let covers = x <= 0.0 && y <= 0.0 && x + w >= o.w && y + h >= o.h;
                 let inside = x >= 0.0 && y >= 0.0 && x + w <= o.w && y + h <= o.h;
                 let tile = || opt(Round { x: o.x + x, y: o.y + y, w, h, r: [(0.0, 0.0); 4] }.path());

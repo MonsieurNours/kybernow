@@ -716,3 +716,315 @@ impl ComputerSettings {
         self.sections.iter().flat_map(|s| &s.rows).find(|r| r.key == key).map_or(0, Row::at)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cristal::Screen;
+    use crate::vues::SHEET;
+    use crate::vues::accueil::State;
+    use crate::vues::reglages::{Picture, Scope, Section, Wake};
+
+    fn part(key: &'static str, scope: Scope, rows: Vec<Row>) -> Section {
+        Section { key, icon: "image", scope, rows, ..Section::default() }
+    }
+    fn sheet() -> ComputerSettings {
+        ComputerSettings {
+            sections: vec![
+                part("image", Scope::Device, vec![Row::choice("codec", 0), Row::slider("debit", 60, 500), Row::switch("adaptatif", true), Row::choice("couleurs", 0).refuse(2, "Cet écran n'est pas HDR."), Row::choice("transport", 0), Row::choice("def", 0), Row::choice("hz", 0)]),
+                part("son", Scope::Device, vec![Row::choice("voies", 0), Row::switch("micro", false)]),
+                part("connexion", Scope::Device, vec![Row::switch("directe", false), Row::switch("reconnexion", true)]),
+                part("veille", Scope::Computer, vec![Row::action("reveil"), Row::choice("reveilpar", 0).values(vec!["Auto".into(), "PC du salon".into()]), Row::switch("eveille", true)]),
+                part("apps", Scope::Computer, vec![Row::choice("ouvrir", 0), Row::switch("fermer", true)]),
+            ],
+            trusted: true,
+            picture: Picture { screen: (1920, 1080, 60), custom: (1280, 720), ..Picture::default() },
+            ..ComputerSettings::default()
+        }
+    }
+    struct Try {
+        ui: Ui,
+        win: Window,
+        now: f64,
+    }
+    impl Try {
+        fn new(place: Device) -> Try {
+            crate::i18n::force_english(false);
+            let (w, h) = if place == Device::Desk { (1280.0, 800.0) } else { (1920.0, 1080.0) };
+            let m = |id: &str, name: &str, state| super::super::Machine { id: id.into(), name: name.into(), os: "Windows 11".into(), state, ..Default::default() };
+            let world = super::super::World {
+                machines: vec![m("un", "PC du salon", State::Online), m("deux", "PC du grenier", State::Offline)],
+                sheets: vec![("un".into(), sheet()), ("deux".into(), ComputerSettings { trusted: false, asleep: Some(Wake { who: "PC du grenier".into(), who_id: "deux".into(), ..Wake::default() }), ..sheet() })],
+                app: AppSettings { sections: vec![part("general", Scope::App, vec![Row::choice("langue", 0), Row::switch("sons", true)])], ..AppSettings::default() },
+                ..Default::default()
+            };
+            Try { ui: Ui::new(place, (w, h), world), win: Window::new(SHEET, Screen { w, h, k: 1.0, reduced: true }), now: 0.0 }
+        }
+        fn open(place: Device, section: &'static str) -> Try {
+            let mut t = Try::new(place);
+            assert!(t.ui.open_settings(Page::Computer("un".into(), section)));
+            t.wait(800.0);
+            t.asked();
+            t
+        }
+        fn wait(&mut self, ms: f64) {
+            let end = self.now + ms;
+            while self.now < end {
+                self.now = (self.now + 50.0).min(end);
+                self.ui.update(&mut self.win, self.now);
+            }
+        }
+        fn send(&mut self, e: Event) {
+            self.ui.event(e, &mut self.win, self.now);
+            self.wait(60.0);
+        }
+        fn key(&mut self, k: Key) {
+            self.send(Event::Key { key: k, ctrl: false, shift: false, repeat: false });
+        }
+        fn choose(&mut self, q: &str) {
+            assert_ne!(self.win.find(q), NONE, "absent : {q}");
+            self.send(Event::Choose(q.into()));
+        }
+        fn asked(&mut self) -> Vec<Change> {
+            std::mem::take(&mut self.ui.orders).into_iter().filter_map(|o| if let Order::Settings(c) = o { Some(c) } else { None }).collect()
+        }
+        fn at(&self) -> String {
+            if let Some(p) = &self.ui.tele { return p.on.focus.clone() }
+            self.win.dom.nodes.get(self.win.focused()).and_then(|n| n.attr("data-id").or(n.attr("data-v"))).unwrap_or("").into()
+        }
+        fn set(key: &str, v: usize) -> Change {
+            Change::Set { computer: Some("un".into()), key: key.into(), value: Value::Number(v) }
+        }
+    }
+
+    #[test]
+    fn une_page_s_ouvre_et_se_referme() {
+        let mut t = Try::new(Device::Desk);
+        assert!(!t.ui.open_settings(Page::Computer("personne".into(), "")), "l'app ne connaît pas cet ordinateur");
+        assert!(t.ui.open_settings(Page::Computer("un".into(), "son")));
+        t.wait(800.0);
+        assert_eq!(t.asked(), [Change::Opened { computer: Some("un".into()) }]);
+        assert_eq!(t.ui.settings_page(), Some((Some("un"), "son")));
+        assert!(t.win.text().contains("PC du salon"));
+        t.key(Key::Escape);
+        assert_eq!(t.asked(), [Change::Closed]);
+        assert_eq!((t.ui.mode, t.ui.settings_page()), (Mode::Home, None));
+    }
+
+    #[test]
+    fn une_rubrique_inconnue_ouvre_la_premiere() {
+        assert_eq!(Try::open(Device::Desk, "nulle-part").ui.settings_page(), Some((Some("un"), "image")));
+    }
+
+    #[test]
+    fn un_interrupteur_bascule_et_se_dit() {
+        let mut t = Try::open(Device::Desk, "son");
+        t.choose("[data-a=bascule][data-v=micro]");
+        assert_eq!(t.asked(), [Try::set("micro", 1)]);
+        assert_eq!(t.ui.sheet("un").unwrap().at("micro"), 1);
+        t.choose("[data-a=bascule][data-v=micro]");
+        assert_eq!(t.asked(), [Try::set("micro", 0)]);
+        assert_eq!(t.ui.sheet("deux").unwrap().at("micro"), 0, "un seul ordinateur change");
+    }
+
+    #[test]
+    fn un_choix_impossible_dit_pourquoi_et_ne_change_rien() {
+        let mut t = Try::open(Device::Desk, "image");
+        t.choose("[data-a=val][data-v=\"couleurs|2\"]");
+        assert!(t.asked().is_empty());
+        assert_eq!(t.ui.sheet("un").unwrap().at("couleurs"), 0);
+        t.choose("[data-a=val][data-v=\"couleurs|1\"]");
+        assert_eq!(t.asked(), [Try::set("couleurs", 1)]);
+    }
+
+    #[test]
+    fn un_curseur_suit_son_echelle() {
+        let mut t = Try::open(Device::Desk, "image");
+        t.ui.slide("debit", 1000, true);
+        assert_eq!(t.asked(), [Try::set("debit", 500)]);
+        t.ui.slide("debit", 1000, true);
+        assert!(t.asked().is_empty(), "la même valeur ne se redit pas");
+        t.ui.slide("debit", 0, true);
+        assert_eq!(t.asked(), [Try::set("debit", 5)]);
+        assert!(t.ui.sheet("un").unwrap().picture.mbps_by_hand);
+    }
+
+    #[test]
+    fn la_recherche_trouve_une_ligne_et_y_mene() {
+        let mut t = Try::open(Device::Desk, "image");
+        t.win.set_focus(t.win.find(".rg-q input"), true);
+        t.send(Event::Text("micro".into()));
+        assert_eq!(t.ui.pages_view(|v| v.hits()).unwrap(), [("son", "micro")]);
+        t.choose("[data-a=aller][data-v=\"son|micro\"]");
+        assert_eq!(t.ui.settings_page(), Some((Some("un"), "son")));
+        assert!(t.ui.pages_view(|v| v.hits()).unwrap().is_empty() || !t.win.text().contains("Aucun réglage"));
+    }
+
+    #[test]
+    fn echap_efface_la_recherche_avant_de_fermer() {
+        let mut t = Try::open(Device::Desk, "image");
+        t.win.set_focus(t.win.find(".rg-q input"), true);
+        t.send(Event::Text("zzz".into()));
+        assert!(t.win.text().contains("zzz"));
+        t.key(Key::Escape);
+        assert_eq!(t.ui.mode, Mode::Settings);
+        assert!(!t.win.text().contains("zzz"));
+        t.key(Key::Escape);
+        assert_eq!(t.ui.mode, Mode::Home);
+    }
+
+    #[test]
+    fn le_test_auto_ne_change_rien_avant_d_appliquer() {
+        let mut t = Try::open(Device::Desk, "image");
+        t.choose("[data-a=tester]");
+        assert!(t.ui.testing() && t.ui.block_area().is_some());
+        assert_eq!(t.asked(), [Change::Act { computer: Some("un".into()), name: "tester".into(), value: String::new() }]);
+        for i in 1..5 { t.ui.test_step(i, vec!["mesure".into(); i]); t.wait(100.0) }
+        t.ui.test_offer(vec![("Débit".into(), "150 Mbit/s".into(), "mesuré".into())]);
+        t.wait(700.0);
+        assert!(t.win.text().contains("150 Mbit/s"));
+        assert!(t.asked().is_empty());
+        t.key(Key::Escape);
+        assert!(!t.ui.testing());
+        assert!(!t.asked().iter().any(|c| matches!(c, Change::Set { .. })));
+        t.wait(700.0);
+        assert_eq!(t.ui.block_area(), None, "le bloc reprend l'écran");
+    }
+
+    #[test]
+    fn ce_qui_n_existe_pas_encore_ne_se_montre_pas() {
+        let t = Try::open(Device::Desk, "connexion");
+        assert_eq!(t.win.find("[data-l=directe]"), NONE);
+        assert_ne!(t.win.find("[data-l=reconnexion]"), NONE);
+    }
+
+    #[test]
+    fn les_reglages_de_l_app_n_ont_pas_d_ordinateur() {
+        let mut t = Try::new(Device::Desk);
+        assert!(t.ui.open_settings(Page::App("")));
+        t.wait(800.0);
+        t.asked();
+        t.choose("[data-a=bascule][data-v=sons]");
+        assert_eq!(t.asked(), [Change::Set { computer: None, key: "sons".into(), value: Value::Number(0) }]);
+    }
+
+    #[test]
+    fn la_telecommande_choisit_une_valeur() {
+        let mut t = Try::open(Device::Tv, "image");
+        // La liste, la rubrique, puis les valeurs d'une ligne.
+        assert!(t.ui.tele.is_some());
+        t.key(Key::Enter);
+        t.wait(700.0);
+        let lines: Vec<String> = (0..3).map(|_| { let id = t.at(); t.key(Key::Down); id }).collect();
+        assert_eq!(lines.iter().collect::<std::collections::HashSet<_>>().len(), 3, "chaque ligne prend le foyer : {lines:?}");
+        assert!(t.asked().is_empty(), "parcourir ne change rien");
+        for _ in 0..3 { t.key(Key::Escape); t.wait(700.0) }
+        assert_eq!(t.ui.mode, Mode::Home, "Retour finit par sortir");
+        assert_eq!(t.asked(), [Change::Closed]);
+    }
+
+    #[test]
+    fn a_la_tele_choisir_puis_revenir_pose_la_valeur() {
+        let mut t = Try::open(Device::Tv, "son");
+        t.ui.show_settings(Page::Computer("un".into(), ""), 1, "son", "voies");
+        t.wait(200.0);
+        t.asked();
+        t.key(Key::Enter);
+        assert_eq!(t.at(), "o0", "le choix en cours a le foyer");
+        t.key(Key::Down);
+        t.key(Key::Enter);
+        assert_eq!(t.asked().iter().filter(|c| matches!(c, Change::Set { key, .. } if key == "voies")).count(), 1);
+        assert_ne!(t.ui.sheet("un").unwrap().at("voies"), 0);
+        assert_eq!(t.at(), "voies", "on revient au réglage");
+    }
+
+    #[test]
+    fn sur_une_console_gauche_et_droite_changent_une_valeur() {
+        let mut t = Try::open(Device::Deck, "image");
+        assert_eq!(t.at(), "r-image");
+        t.key(Key::Right);
+        assert_eq!(t.at(), "couleurs");
+        t.key(Key::Right);
+        assert_eq!(t.asked(), [Try::set("couleurs", 1)]);
+        // Le choix impossible se saute.
+        t.key(Key::Right);
+        assert_ne!(t.ui.sheet("un").unwrap().at("couleurs"), 2);
+        t.key(Key::Escape);
+        assert_eq!(t.at(), "r-image");
+        t.key(Key::Escape);
+        assert_eq!(t.ui.mode, Mode::Home);
+    }
+
+    #[test]
+    fn une_console_a_aussi_toutes_les_rubriques() {
+        let mut t = Try::open(Device::Deck, "veille");
+        assert_eq!(t.win.find("[data-id=r-apps]"), NONE);
+        t.ui.salon_act("plus", 1, &t.win);
+        t.wait(200.0);
+        assert_eq!(t.at(), "r-apps");
+        t.key(Key::Right);
+        t.key(Key::Down);
+        t.key(Key::Enter);
+        assert!(matches!(&t.asked()[..], [Change::Set { key, .. }] if key == "fermer"));
+    }
+
+    #[test]
+    fn le_clavier_de_la_console_ecrit_la_recherche() {
+        let mut t = Try::new(Device::Deck);
+        t.wait(800.0);
+        t.ui.type_search();
+        t.wait(300.0);
+        assert_eq!(t.at(), "k-a");
+        t.key(Key::Enter);
+        t.key(Key::Right);
+        t.key(Key::Enter);
+        t.ui.pad_button(crate::vues::manette::Button::X, &mut t.win);
+        t.ui.pad_button(crate::vues::manette::Button::Start, &mut t.win);
+        t.wait(300.0);
+        assert_eq!(t.ui.query, "a");
+    }
+
+    #[test]
+    fn l_essai_des_touches_finit_en_tenant_retour() {
+        use crate::vues::manettes::{Pad, Sheet, Touch};
+        let mut t = Try::new(Device::Tv);
+        t.wait(800.0);
+        t.ui.open_pads(Sheet::List, vec![Some(Pad { name: "Manette".into(), rumble: true, ..Pad::default() })]);
+        t.wait(200.0);
+        t.choose("[data-id=essai]");
+        t.ui.touched(Touch { held: vec!["croix", "l1"], ..Touch::default() });
+        assert_eq!(t.ui.pads().unwrap().tried, ["croix", "l1"]);
+        // Une touche brève ne finit rien ; tenue une seconde, oui.
+        t.ui.touched(Touch { held: vec!["rond"], ..Touch::default() });
+        t.wait(400.0);
+        assert_eq!(t.ui.pads().unwrap().sheet, Sheet::Try);
+        t.wait(800.0);
+        assert_eq!(t.ui.pads().unwrap().sheet, Sheet::List);
+    }
+
+    #[test]
+    fn le_reglage_du_hdr_va_au_bout() {
+        use crate::vues::manettes::Sheet;
+        let mut t = Try::new(Device::Tv);
+        t.wait(800.0);
+        t.ui.open_pads(Sheet::Light(1), Vec::new());
+        t.wait(200.0);
+        t.ui.orders.clear();
+        t.key(Key::Right);
+        assert!(matches!(t.ui.orders[..], [Order::Pads(super::super::Pads::Light { step: 1, at: 20 })]), "{:?}", t.ui.orders);
+        for _ in 0..4 { t.choose("[data-id=suivant]") }
+        assert_eq!(t.ui.pads().unwrap().sheet, Sheet::Light(5));
+        assert!(t.ui.orders.iter().any(|o| matches!(o, Order::Pads(super::super::Pads::Calibrated(Some([20, 20, 84, 48]))))));
+    }
+
+    #[test]
+    fn aucune_accolade_ne_reste_dans_les_deux_langues() {
+        for place in [Device::Desk, Device::Tv, Device::Deck] {
+            for s in ["image", "son", "connexion", "veille", "apps"] {
+                let t = Try::open(place, s);
+                let x = t.win.text();
+                assert!(!x.contains('{') && !x.contains("settings."), "{place:?} {s} : {x}");
+            }
+        }
+    }
+}

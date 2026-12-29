@@ -175,14 +175,18 @@
   {"apps": ["linux"], "ecrans": "computer.test.cable.cours", "rect": [840, 418, 240, 28], "raison": "espace fine absente de la police à chasse fixe : celle d'une autre police, deux points plus étroite"},
   {"apps": ["linux"], "ecrans": "computer.image.exces", "rect": [316, 286, 296, 24], "raison": "chiffres sous un curseur : lissage de deux signes sur un fond de couleur"},
   {"apps": ["linux"], "ecrans": "computer.ecrans.jamais", "rect": [560, 194, 512, 50], "raison": "tirets qui avancent : même pas et même épaisseur, un autre instant de la boucle"},
-  {"apps": ["linux"], "ecrans": "computer.sansdroit", "rect": [560, 336, 512, 54], "raison": "tirets qui avancent : même pas et même épaisseur, un autre instant de la boucle"},
-  {"apps": ["linux"], "ecrans": "computer.test*,computer.grenier.test", "rect": [210, 206, 352, 390], "raison": "lueur et trait du bloc commun, dessiné par la carte graphique : un autre instant du même mouvement"},
+  {"apps": ["linux"], "ecrans": "computer.sansdroit", "rect": [560, 312, 512, 78], "raison": "tirets qui avancent : même pas et même épaisseur, un autre instant de la boucle"},
+  {"apps": ["linux"], "ecrans": "computer.test*,computer.grenier.test", "rect": [170, 176, 392, 420], "raison": "lueur et trait du bloc commun, dessiné par la carte graphique : un autre instant du même mouvement"},
   {"apps": ["linux"], "ecrans": "computer.test", "rect": [1026, 176, 210, 46], "raison": "texte derrière le voile, coupé par le bord de la boîte"},
   {"apps": ["linux"], "ecrans": "settings.appareil.manette", "rect": [314, 706, 230, 40], "raison": "signes de la manette dessinés, comme dans la légende des boutons, au lieu des caractères de la police"},
   {"apps": ["linux"], "ecrans": "computer.image.av1", "rect": [912, 384, 200, 176], "raison": "lettres de l'exemple de texte, tracées dans un canevas : Chrome sur Mac les épaissit, pas un écran Linux ; mêmes mots, même place"},
   {"apps": ["linux"], "ecrans": "computer.image.av1.2", "rect": [912, 88, 200, 176], "raison": "lettres de l'exemple de texte, tracées dans un canevas : Chrome sur Mac les épaissit, pas un écran Linux ; mêmes mots, même place"},
   {"apps": ["linux"], "ecrans": "computer.image.bureau,computer.image.texte,computer.studio.image", "rect": [912, 328, 200, 184], "raison": "lettres de l'exemple de texte, tracées dans un canevas : Chrome sur Mac les épaissit, pas un écran Linux ; mêmes mots, même place"},
   {"apps": ["linux"], "ecrans": "computer.image.fiable,computer.image.fiable.2", "rect": [912, 88, 200, 176], "raison": "lettres de l'exemple de texte, tracées dans un canevas : Chrome sur Mac les épaissit, pas un écran Linux ; mêmes mots, même place"},
-  {"apps": ["linux"], "ecrans": "computer.image.fiable.2", "rect": [326, 744, 320, 56], "raison": "lettres de l'exemple de texte, tracées dans un canevas : Chrome sur Mac les épaissit, pas un écran Linux ; mêmes mots, même place"}
+  {"apps": ["linux"], "ecrans": "computer.image.fiable.2", "rect": [326, 744, 320, 56], "raison": "lettres de l'exemple de texte, tracées dans un canevas : Chrome sur Mac les épaissit, pas un écran Linux ; mêmes mots, même place"},
+  {"apps": ["linux"], "ecrans": "computer.recherche.rien", "rect": [58, 38, 216, 50], "raison": "lissage de trois lettres : 7 % d'encre de différence"},
+  {"apps": ["salon", "lg"], "ecrans": "tv.ecran,tv.ecran.gauche", "rect": [486, 452, 424, 90], "raison": "symbole réduit exactement au quart : Chrome part d'une copie déjà réduite, un peu plus floue sur ses bords"},
+  {"apps": ["linux"], "ecrans": "link.demande.suite", "rect": [388, 208, 92, 88], "raison": "symbole réduit exactement au quart : Chrome part d'une copie déjà réduite, un peu plus floue sur ses bords"},
+  {"apps": ["linux"], "ecrans": "link.ecran,link.ecran.gauche", "rect": [860, 336, 284, 26], "raison": "lissage d'une ligne d'aide en anglais : 7 % d'encre de différence"}
  ]
 }

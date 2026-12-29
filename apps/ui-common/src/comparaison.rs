@@ -250,7 +250,7 @@ mod tests {
 
     fn stripes() -> Pixmap {
         let mut p = Pixmap::new(32, 16).unwrap();
-        for (i, c) in p.data_mut().chunks_exact_mut(4).enumerate() { c.copy_from_slice(if i % 32 % 4 < 2 { &[250, 20, 20, 255] } else { &[20, 20, 60, 255] }) }
+        for (i, c) in p.data_mut().chunks_exact_mut(4).enumerate() { c.copy_from_slice(if i % 32 % 3 < 1 { &[250, 20, 20, 255] } else { &[20, 20, 60, 255] }) }
         p
     }
 

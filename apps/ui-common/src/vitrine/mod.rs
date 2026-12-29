@@ -219,6 +219,8 @@ struct Show<'a> {
     place: Place,
     /// Les réglages choisis à la main, par ordinateur ; celui que les maquettes choisissent d'avance.
     rooms: Vec<reglages::Room>,
+    /// Une scène de réglages.
+    sheets: bool,
     chosen: Option<&'static str>,
     /// Un boîtier KyberNow Link OS, et l'image de fin d'une situation qui se déroule.
     boxed: bool,
@@ -254,8 +256,8 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
     ui.scale = k as f64;
     ui.block.set_surface(size.0 as f64, size.1 as f64, k as f64);
     let slab = gl.slab();
-    let mut p = Show { ui, win, gl, slab, now: 0.0, replies: Vec::new(), deaf: false, untitled: Vec::new(), titled: false, lost: None, data, place, rooms: Vec::new(), chosen: None, boxed: scene == "linkos", last: id.starts_with("linkos.") && id.ends_with(".fin") };
-    if matches!(scene.as_str(), "computer" | "settings" | "tvset" | "manettes") { reglages::open(&mut p, &scene) }
+    let mut p = Show { ui, win, gl, slab, now: 0.0, replies: Vec::new(), deaf: false, untitled: Vec::new(), titled: false, lost: None, data, place, rooms: Vec::new(), chosen: None, sheets: matches!(scene.as_str(), "computer" | "settings" | "tvset" | "manettes"), boxed: scene == "linkos", last: id.starts_with("linkos.") && id.ends_with(".fin") };
+    if p.sheets { reglages::open(&mut p, &scene) }
     p.frame(false);
     p.advance(s.arrival);
     let mut before = "attend".to_string();
@@ -438,7 +440,7 @@ impl Show<'_> {
             "situ" if v.starts_with("g-") => { self.ui.at(self.now); reglages::pads(self, v); self.frame(false); }
             "situ" if self.boxed => { let k = if self.last { v.to_string() + ".fin" } else { v.to_string() }; boitier::pose(self, &k)? }
             "situ" => self.situation(v)?,
-            "js" if reglages::script(self, v) => {}
+            "js" if self.sheets && reglages::script(self, v) => {}
             "js" if v.starts_with("qPar.") => parcours::pose(self, v)?,
             "js" if v.contains(".q-app input") => { parcours::fill(self, v); self.frame(false); }
             // Une commande des maquettes, sans équivalent à l'écran : seules celles qui ne changent rien passent.

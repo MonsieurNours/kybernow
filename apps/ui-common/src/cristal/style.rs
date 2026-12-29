@@ -878,7 +878,7 @@ fn background(c: &mut Computed, v: &str, u: &Units) -> bool {
     if v != "none" {
         for one in split(v, ',') {
             let mut l = Layer { image: Image::Url("".into()), size: BgSize::Auto, pos: (Len::ZERO, Len::ZERO), repeat: true };
-            let (mut img, mut pos) = (false, String::new());
+            let (mut img, mut pos, mut size) = (false, String::new(), String::new());
             let one = one.replace("/ ", "/").replace(" /", "/");
             for w in words(&one) {
                 if let Some(i) = image(w, u, c.color) {
@@ -890,11 +890,14 @@ fn background(c: &mut Computed, v: &str, u: &Units) -> bool {
                     l.repeat = false;
                 } else if let Some((p, s)) = w.split_once('/') {
                     pos = format!("{pos} {p}");
-                    l.size = bg_size(s, u);
+                    size = s.into();
+                } else if w != "none" && !size.is_empty() {
+                    size = format!("{size} {w}");
                 } else if w != "none" {
                     pos = format!("{pos} {w}");
                 }
             }
+            if !size.is_empty() { l.size = bg_size(&size, u) }
             if !pos.trim().is_empty() {
                 match position(&pos, u) { Some(p) => l.pos = p, None => return false }
             }

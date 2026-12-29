@@ -318,6 +318,8 @@ pub(super) fn open(s: &mut Show, scene: &str) {
     let id = s.ui.machine().id.clone();
     if scene == "manettes" { pads(s, ""); return }
     if scene == "tvset" { s.ui.show_settings(Page::Computer(id, ""), 0, "image", "image"); return }
+    let look = if s.ui.dark { 1 } else { 0 };
+    if let Some(r) = s.ui.world.app.sections.iter_mut().flat_map(|x| &mut x.rows).find(|r| r.key == "apparence") { r.set(look) }
     s.ui.open_settings(if scene == "settings" { Page::App("") } else { Page::Computer(id, "") });
 }
 
