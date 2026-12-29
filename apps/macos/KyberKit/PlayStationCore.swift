@@ -7,6 +7,7 @@
 //
 // Tout ce qui parle au réseau bloque : hors du fil de l'interface.
 
+import CoreGraphics
 import Foundation
 @_implementationOnly import CKyberNow
 
@@ -493,6 +494,14 @@ public final class PlayStationPlay: @unchecked Sendable {
         DispatchQueue.main.async { [weak self] in self?.onState?(state) }
     }
 
+    /// La dernière image montrée ; nil : aucune.
+    public func snapshot(maxWidth: Int = 1600) -> CGImage? {
+        lock.lock()
+        let shown = videos.values.first
+        lock.unlock()
+        return shown?.renderer.snapshot(maxWidth: maxWidth)
+    }
+
     private func pipeline(for stream: UInt64) -> VideoPipeline? {
         lock.lock()
         if let p = videos[stream] {
@@ -627,6 +636,13 @@ extension ConsoleClient {
 /// « Envoyer à un appareil » et « Recevoir d'un autre appareil » : le
 /// protocole est dans le cœur (`playstation::handoff`), le paquet est un JSON
 /// opaque pour lui (format : apps/macos/KyberNow/PlayStationSync.swift).
+#if DEBUG
+extension PSHandoff.Waiting {
+    /// Vitrine.
+    public init(demo name: String, platform: String, address: String) { self.init(name: name, platform: platform, address: address) }
+}
+#endif
+
 public enum PSHandoff {
     /// Un appareil du réseau qui attend un envoi.
     public struct Waiting: Equatable, Sendable, Identifiable, Hashable {

@@ -2,10 +2,75 @@
 *{box-sizing:border-box}
 html,body,.scene.on{display:block;position:absolute;inset:0;margin:0;padding:0;background:none!important}
 .ecran{position:absolute;inset:0;overflow:hidden;background:none}
-.dk-w{position:absolute;inset:0}
+.q-app{inset:0;background:none;box-shadow:none;border-radius:0}
+/* un QR code ou un pavé à la place du bloc : le fond le recouvre */
+.rideau{position:absolute;inset:0;background:#F2F5F6;opacity:0;transition:opacity .3s}.sombre .rideau,.nuit .rideau{background:#05070A}.sans-bloc>.rideau{opacity:1}
+.qr{background:#fff}
+.q-et li:nth-child(1)::before{content:"1"}.q-et li:nth-child(2)::before{content:"2"}.q-et li:nth-child(3)::before{content:"3"}
+.dk-w{position:absolute;inset:0}.dk-e{background:none}
 .bloc{display:none}
 /* la touche Entrée, absente de la police */
 .entree{width:.58em;height:.7em;fill:none;stroke:currentColor;stroke-width:1.2;display:inline-block;vertical-align:middle}
 /* une jaquette absente : ses initiales */
 .jq-i{position:absolute;inset:0;display:grid;place-items:center;font:640 30cqw/1 var(--f);font-stretch:112%;letter-spacing:-.02em;color:#fff}
 .jq-i.t0{background:#5B3FD6}.jq-i.t1{background:#1D7FA8}.jq-i.t2{background:#1F8A66}.jq-i.t3{background:#A8541F}.jq-i.t4{background:#A83A6B}.jq-i.t5{background:#5E6C7A}.jq-i.t6{background:#7A4FC2}.jq-i.t7{background:#2F6E9E}
+/* ce que les maquettes ne montrent pas : un problème à régler sous le nom, le bandeau sur l'accueil lui-même */
+.l-pb{display:block;padding:0;background:none;color:var(--al,#F5B95B);font-size:16px;font-weight:550;line-height:1.45;text-align:left}.l-pb:hover{color:var(--g)}
+.t-it.pb{display:block;margin:0 0 6px -18px;padding:6px 18px;font-size:29px;font-weight:550;color:var(--al,#F5B95B);background:none;box-shadow:none}
+.l-ui .q-ban{width:734px;min-height:52px;margin-top:12px}.l-ui .l-prof:has(+.q-ban){margin-top:12px}.l-ui .l-col:has(.q-ban) .l-act{margin-top:16px}
+.l-ui:not(.sans-ti) .l-col:has(.q-ban){top:92px}.l-ui.sans-ti .q-ban{width:640px;margin-top:22px}
+.t-ui .q-ban{width:max-content;max-width:none;min-height:84px;gap:22px;margin:14px 0 0;padding:8px 12px 8px 28px;border-radius:18px}.t-ui .q-ban>.pic{font-size:30px}.t-ui .q-ban b{font-size:27px}.t-ui .q-ban small{font-size:23px}.t-ui .q-ban>div{padding-right:20px}.t-ui .q-ban :is(b,small){white-space:nowrap}
+.t-ui .q-ban .t-it.ac:not(.nu):not(.vu){box-shadow:inset 0 0 0 2px var(--l2);color:var(--g)}
+/* Sans titres, la colonne part de plus loin : le bandeau s'arrête à la marge, son texte passe à la ligne. */
+.t-ui.sans-ti .q-ban{width:auto;max-width:994px}.t-ui.sans-ti .q-ban small{white-space:normal;line-height:1.25}.t-ui.sans-ti .q-ban>div{padding-right:0}.t-ui.sans-ti .q-ban .t-it{flex:none;padding:0 22px}.dk-w .t-ui.sans-ti .q-ban small{display:none}.dk-w .t-ui.sans-ti .q-ban{width:max-content}
+/* un écran plus grand que les maquettes : la place en trop se partage autour du bloc et de son texte */
+.ecran{--dx:0px;--dy:0px}
+.l-ui>.l-col,.l-ui>.etapes{margin-left:var(--dx);margin-top:var(--dy)}.l-ui>.l-ti{margin:var(--dy) var(--dx) 0}
+.q-col{margin:0 var(--dx)}.t-ui{margin:var(--dy) var(--dx)}
+/* la fenêtre de Linux n'a pas de décor : l'app pose ses commandes */
+.fen-b{position:absolute;right:6px;top:3px;display:flex;gap:2px}.fen-b button{width:38px;height:34px;display:grid;place-items:center;border-radius:7px;background:none;color:var(--br)}.fen-b svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round}
+.fen-b button:hover{background:color-mix(in srgb,var(--g) 9%,transparent);color:var(--g)}.fen-b .fermerfen:hover{background:var(--er);color:#fff}
+[data-scene=link] .q-dia:has([data-a=creer]){width:640px;margin-left:-320px}
+/* l'icône d'une app, comme dans systeme.css */
+.y-app{display:inline-grid;place-items:center;flex:none;width:var(--p);height:var(--p);border-radius:calc(var(--p)*.225);background:linear-gradient(135deg,#1a222b,#05070A);box-shadow:inset 0 0 0 1px rgb(255 255 255/.12)}.y-app>svg{width:62%;height:62%;font-size:calc(var(--p)*.62)}.y-app .s-pla{fill:#E3EDF0}.y-app .s-gaine{stroke:#6D5BFF}
+.t-ui .q-fl{width:38px;height:38px;border-radius:8px}.t-ui .q-fl::after{left:13px;top:15px;width:11px;height:11px;border-width:3px 0 0 3px}.t-ui:has(.q-ban) .t-ti{top:614px}
+
+/* KyberNow Link OS : le bloc éteint, une image que l'app dessine (eteint.rs). */
+.lo-bl{position:absolute;max-width:none}
+.aube{position:absolute;inset:0;background:var(--e0)}
+.lo-ab svg{grid-column:2;grid-row:1}
+.lo-ab div:nth-of-type(1),.lo-ab.ok div:nth-of-type(2){grid-column:1;grid-row:1}
+.lo-ab div:nth-of-type(2),.lo-ab.ok div:nth-of-type(1){grid-column:3;grid-row:1}
+/* une console et un prêt : le bloc est dessiné sous l'interface ; une page sans lui a son fond */
+.g-stele{display:none}.g-enreg>.rideau,.h-dev.sans:not(.vid)>.rideau{opacity:1;transition:none}.h-dev{background:none}
+.g-ui>.l-col,.h-col{margin-left:var(--dx);margin-top:var(--dy)}.g-tl{margin:var(--dy) 0 0 var(--dx)}
+input[type=checkbox]{margin:3px 3px 3px 4px}
+/* le chemin sur la console : un coude dessiné, que toutes les polices n'ont pas */
+.g-ftv li+li::before{content:"";display:inline-block;width:10px;height:11px;margin:0 2.23px 0 7px;vertical-align:5px;background:#65737E;clip-path:polygon(.41px .38px,1.59px .38px,1.59px 9.32px,9.15px 9.32px,9.15px 10.58px,.41px 10.58px)}
+.h-lan kbd .lg-s{width:1.2em;height:1.2em}
+/* associer une console à la télé : la même feuille, à la distance d'un canapé ; un pavé de chiffres à la place du dessin */
+.g-tele .sf.g-as{width:1560px;height:800px;margin-left:-780px;grid-template-columns:620px 1fr;font-size:28px;border-radius:26px}
+.g-tele .g-dr{padding:64px 70px 56px}.g-tele .g-dr h2{font-size:46px}.g-tele .g-dr>.g-et1{font-size:26px}.g-tele .g-dr>p{margin-top:20px}.g-tele .g-lit{margin-top:34px;gap:20px}.g-tele .g-dr .lien{font-size:26px}
+.g-tele .g-dr .champ{margin-top:30px}.g-tele .champ>span,.g-tele .champ small{font-size:24px!important}.g-tele .champ input{height:76px;font-size:28px}.g-tele .g-code input{height:104px;font-size:52px}
+.g-tele .g-qui .sf-li{min-height:84px;font-size:29px;padding:0 26px}.g-tele .g-as .bt,.g-tele .g-cp:not(.g-1) .bt{--h:78px;font-size:27px;padding:0 34px;border-radius:12px}
+.g-tele .g-fsony,.g-tele .g-ftv{transform:scale(1.55)}.g-tele .g-ps.gr{font-size:380px}
+.g-tele .q-pave{display:grid;grid-template-columns:repeat(3,128px);gap:16px}.g-tele .q-pave .t-it{min-height:104px;justify-content:center;font-size:42px}
+.g-tele .g-as :is(.bt,.sf-li,.t-it):focus,.g-tele .g-cp:not(.g-1) :is(.bt,.sf-li):focus{outline:0;background:var(--g);color:#05070A}.g-tele .g-as .bt.pr:focus,.g-tele .g-cp:not(.g-1) .bt.pr:focus{color:#05070A}
+.g-tele .g-cp:not(.g-1){padding:52px 60px 60px;gap:36px 56px}.g-tele .g-cp:not(.g-1) h2{font-size:46px}.g-tele .g-cp:not(.g-1) h3{font-size:27px}.g-tele .g-cp li{min-height:96px}.g-tele .g-cp li small,.g-tele .g-pass p,.g-tele .g-1 .g-aide{font-size:24px}.g-tele .g-cp li .bt{--h:64px;font-size:24px;padding:0 18px}
+.g-tele .g-pass{flex-wrap:wrap;row-gap:22px}.g-tele .g-pass>div{flex:1 0 100%;margin:0}
+.g-tele .g-tl h1+p.l-pb{font-size:30px}.g-ui.t-ui .etapes,.g-tele .t-ui .etapes{left:760px;top:300px}
+/* un ordinateur dont l'image n'est pas encore connue : sa place, sans image */
+.vg.nu::before{content:"";position:absolute;inset:0;border-radius:10px;background:color-mix(in srgb,var(--g) 7%,transparent);box-shadow:inset 0 0 0 1px var(--l1)}.t-ui .vg.nu::before{border-radius:14px}
+/* un nom plus long que sa place finit par trois points */
+.t-rang .t-it.pc b,.l-autres button b{overflow:hidden;text-overflow:ellipsis;max-width:100%}
+/* contraste fort demandé par l'appareil : ni texte ni trait en demi-teinte */
+.contraste :is(.l-ui,.t-ui,.p-ui,.q-ui,.g-ui,.h-ui,.sf){--br:var(--g)!important;--g2:var(--g)!important;--fa:var(--g)!important;--l1:color-mix(in srgb,var(--g) 60%,transparent)!important;--l2:color-mix(in srgb,var(--g) 80%,transparent)!important}
+/* « Envoyer le journal » après un échec, à la télé : sous les boutons, plus discret */
+/* Sous les boutons, sans décaler la page. */
+.t-ui .q-jnl{height:58px;margin:26px 0 -90px -24px;font-size:26px;color:var(--br)}
+
+/* Où regarder, sous l'empreinte de cet appareil : à côté de la vignette, plus haute, rien ne descend. */
+.q-comp .q-vois{margin:10px 0 -28px}
+/* « Ajouter » : plus d'ordinateurs que l'écran n'en montre, la liste défile entre le titre et le pied */
+.q-col.v-a1>.q-corps{flex:0 1 auto;min-height:0;overflow-y:auto;scrollbar-width:none;margin:18px -8px -6px;padding:6px 8px}
+.t-ui .q-col.v-a1>.q-corps{margin-top:28px}

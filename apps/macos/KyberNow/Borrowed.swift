@@ -279,6 +279,10 @@ final class BorrowedStore: ObservableObject {
     }
 
     private func save() {
+        #if DEBUG
+        // L'ordinateur de l'ami d'essai ne survit pas à l'essai.
+        if demo, Self.trial != nil { return }
+        #endif
         if let data = try? JSONEncoder().encode(computers) { defaults.set(data, forKey: key) }
     }
 

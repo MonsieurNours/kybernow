@@ -7,6 +7,11 @@ mod accounts;
 mod app;
 mod autotest;
 mod country;
+mod crystal;
+mod crystal_lend;
+mod crystal_os;
+mod crystal_ps;
+mod crystal_steps;
 #[cfg(feature = "device")]
 mod device;
 mod displays;
@@ -28,6 +33,7 @@ mod splash;
 mod station_offer;
 mod synced;
 mod titles;
+mod tray;
 mod ui;
 mod video_rules;
 mod welcome;
@@ -82,4 +88,8 @@ fn main() {
 }
 
 /// Identifiant de l'app (Flatpak, fichier .desktop, AppStream).
-pub const APP_ID: &str = "fr.leslignesclaires.kybernow";
+pub const APP_ID: &str = match option_env!("KYBERNOW_APP_ID") {
+    // Le Flatpak d'essai (`scripts/flatpak.sh --essai`), à côté du vrai.
+    Some(id) => id,
+    None => "fr.leslignesclaires.kybernow",
+};

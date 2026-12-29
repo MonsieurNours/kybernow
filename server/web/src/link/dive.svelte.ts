@@ -33,13 +33,15 @@ let view: BlockView | null = null
 let wall: HTMLElement | null = null
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 let entered: (() => void) | null = null
+let late: ReturnType<typeof setTimeout> | undefined
+let fading: Animation | null = null
 export function attach(v: BlockView | null, el: HTMLElement | null) {
   view = v
   wall = el
 }
 
 export function connecting() {
-  entered = null
+  shut()
   room.scene = 'connecting'
   if (room.covered) view?.block.close()
   room.covered = false
@@ -55,11 +57,8 @@ export function step(n: number, of: number) {
  */
 export function dive() {
   if (room.scene === 'session' || entered) return
-  let late: ReturnType<typeof setTimeout>
   entered = () => {
-    entered = null
-    clearTimeout(late)
-    unpierce()
+    shut()
     room.scene = 'session'
     room.covered = true
     view?.block.videoReady()
@@ -67,17 +66,18 @@ export function dive() {
   late = setTimeout(() => entered?.(), 1200)
   if (!view || document.hidden) return entered()
   if (calm()) return fade(V.block.reducedOpen)
+  const soft = room.behind
   if (room.picture) room.behind = room.picture
+  if (soft && soft !== room.behind) URL.revokeObjectURL(soft)
   view.block.open()
 }
 /** Rien où entrer (mouvement réduit, ou pas encore de dernière image) : la vidéo vient en fondu (docs/mouvement.md). */
 function fade(duration: number) {
   if (!entered || room.through) return
   room.covered = room.through = true
-  const a = wall?.animate({ opacity: [1, 0] }, { duration, easing: 'ease-out', fill: 'forwards' })
-  const end = () => (entered?.(), a?.cancel())
-  if (a) a.finished.then(end, () => {})
-  else end()
+  fading = wall?.animate({ opacity: [1, 0] }, { duration, easing: 'ease-out', fill: 'forwards' }) ?? null
+  if (fading) fading.finished.then(() => entered?.(), () => {})
+  else entered()
 }
 /**
  * L'ouverture laisse voir la session elle-même, et non sa dernière image : la pièce est percée là où les moitiés
@@ -92,13 +92,18 @@ function pierce() {
     first?.(f)
     first = undefined
     v.onframe = entered ? cut : undefined
-    if (!entered) return unpierce()
+    if (!entered) return
     w.style.clipPath = hole(v.block.opening, v.block.place, { width: innerWidth, height: innerHeight, top: scrollY, end: w.offsetHeight })
   }
   v.onframe = cut
 }
-function unpierce() {
+/** Le passage est fait, ou abandonné en route : la pièce est de nouveau entière. */
+function shut() {
+  entered = null
+  clearTimeout(late)
   room.through = false
+  fading?.cancel()
+  fading = null
   wall?.style.removeProperty('clip-path')
 }
 
@@ -114,7 +119,7 @@ export function phase(p: Phase) {
 /** La session finit : l'image rentre dans le bloc si elle a été vue, sinon le trait s'éteint. */
 export function leave() {
   const shown = room.scene === 'session'
-  entered = null
+  shut()
   if (shown) view?.block.pose(1, 1)
   const url = room.picture
   room.scene = 'page'

@@ -13,7 +13,7 @@ The rule lives in the core (`apps/core/src/follow.rs`), the same for every app.
 | The window is still moving | the picture stretches, nothing changes on the computer |
 | The gesture is over, live | the last frame stays, then the sharp picture arrives at the new size |
 | The gesture is over, on request | the picture fits the window; a discreet notice offers “Match the display”: “On this computer, changing the size takes a few seconds.” The command stays in the Picture panel |
-| A game is open | “Match the display to this window?”; “Keep” holds for that size, a yes for that change only |
+| A game is open | for 10 s, then without an answer nothing changes and the command stays in the Picture panel: “Match the display to this window?”; “Keep” holds for that size, a yes for that change only |
 | Display to rebuild during a recording or a share | the same question, with the reason |
 | Full screen | the computer keeps its size; on the way back, the window gives its own again |
 | The computer refuses | the previous size comes back, and the app says so |
@@ -31,6 +31,8 @@ A guest, a friend borrowing the computer or a session with several displays neve
 - **Bounds**: from 640 × 480 to the largest size announced at the start, never beyond 7680 × 4320, nor 4096 pixels a side in H.264.
 - **Scale**: the device's, at the start of the session. It does not change with the size, or text would jump to half or double.
 - **Game**: the app asks the Station before stopping the picture. If the Station cannot tell (some Linux desktops), the Game profile or a title launched from the home screen counts as a game.
+- **Another resolution picked during the session**: the last request wins. During a change it waits for its end; the app always gets `Adapted` or `AdaptFailed`.
+- **Larger screen plugged in during the session**: the app announces the largest screen plugged in. Beyond the room reserved at the start, a Mac has to rebuild its display: the app offers it.
 - **Resuming**: after a cut, the session asks for the last size it got.
 - **Recording**: live, it goes on in a new file. If the display has to be rebuilt, the app asks first: it stops after 3 s without a picture.
 - **Share guests**: live, they follow. If the display has to be rebuilt, the app asks first.

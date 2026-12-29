@@ -259,6 +259,7 @@ Direct3D n'a pas de moteur : l'accueil de Windows est une page.
 | `close(place)` | Fin de session ou annulation. Donner d'abord la nouvelle dernière image : elle remplace l'autre sans fondu |
 | `startup(sorte, de, à)` | Avant la première image de l'app, `de` étant la place du bloc sur l'image du système |
 | `part`, `fixed` | Installateurs |
+| `ajar(part, ms)` | Pages, bloc `fixed` : il s'entrouvre sur la dernière image sans quitter sa place (fin du test du profil Auto) |
 | `lean`, `pointer` | Télécommande ou doigt, souris |
 
 Phases : repos, trait, attente, ouverture, **dedans** (on tient la dernière image), passage à la vidéo, **parti** (la surface est rendue), fermeture, trait qui s'éteint. « Dedans » est toujours annoncée quand il y a une image, même si la vidéo est déjà là. L'accueil se cache à l'ouverture et revient à la fermeture. Rien ne se dessine tant que rien ne bouge.

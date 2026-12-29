@@ -33,11 +33,15 @@ getrandom = "0.2"
 # QR code d'Admin (Réglages de l'ordinateur › Station, à la manette et sur KyberNow Link OS) : pur Rust, sans dépendance.
 qrcodegen = "1.8"
 
+# L'icône près de l'horloge (StatusNotifierItem) et les notifications, par D-Bus.
+ksni = { version = "0.3.4", default-features = false, features = ["async-io", "blocking"], optional = true }
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"], optional = true }
+
 [features]
 # L'app : cœur, FFmpeg, SDL. Sans elle (--no-default-features), seule
 # l'interface se compile : captures des écrans (`--preview`), sur Mac aussi.
 default = ["device"]
-device = ["dep:kybernow-core", "kybernow-ui/core", "dep:ureq"]
+device = ["dep:kybernow-core", "kybernow-ui/core", "dep:ureq", "kybernow-ui/bloc", "dep:ksni", "dep:zbus"]
 # PyroWave demandé à Kyber : la fonctionnalité `pyrowave` du cœur, avec le
 # correctif kyclient 0025 (scripts/build.sh --kyber-pyrowave).
 pyrowave = ["device", "kybernow-core/pyrowave"]

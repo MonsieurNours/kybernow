@@ -4,7 +4,11 @@
 //! puis les gestes du catalogue (cliquer, choisir, écrire, attendre) sont joués sur le vrai écran, à une horloge simulée.
 //! Une Station et un cœur de démonstration répondent aux demandes de l'app, aux délais des maquettes.
 
+mod boitier;
+mod consoles;
 mod hors_ecran;
+mod parcours;
+mod pret;
 
 use crate::appli::{Ask, Entry, Event, Key, Machine, Mode, Order, Titles, Ui, World};
 use crate::cristal::{Screen, Window};
@@ -190,6 +194,11 @@ enum Reply {
     Image,
     Awake(bool),
     Ask(bool),
+    Found(Vec<crate::vues::accueil::Computer>),
+    /// Le relais tapé ne répond pas.
+    Relay,
+    /// La vue suivante, ou l'erreur de celle-ci.
+    Step(Option<crate::vues::parcours::View>, &'static str),
 }
 
 struct Show<'a> {
@@ -207,6 +216,11 @@ struct Show<'a> {
     lost: Option<&'static str>,
     data: &'a Value,
     place: Place,
+    /// Un boîtier KyberNow Link OS, et l'image de fin d'une situation qui se déroule.
+    boxed: bool,
+    last: bool,
+    /// Ce que la session montre, à la place de la vidéo.
+    video: Option<String>,
 }
 
 fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Vec<(Screen, Window)>) -> Result<(), String> {
@@ -220,9 +234,11 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
         None => (t.id.clone(), None),
     };
     let (scene, s) = script(bench, &id)?;
-    let place = match scene.as_str() { "link" => Place::Desk, "tv" => Place::Tv, "deck" => Place::Deck, _ => return Err("pas encore dans la vitrine".into()) };
+    let place = match scene.as_str() { "link" => Place::Desk, "tv" => Place::Tv, "deck" => Place::Deck, "linkos" => Place::Tv, "demarrage" => match id.split('.').nth(2) { Some("normal") if id.starts_with("demarrage.ordi") => Place::Desk, Some("normal") if id.starts_with("demarrage.lg") => Place::Tv, _ => return Err("pas encore dans la vitrine".into()) }, "console" => if id.starts_with("console.tele") { Place::Tv } else { Place::Desk }, "pret" => pret::place(&id).ok_or("autre appareil")?, "ajouter" | "bienvenue" | "compte" => match id.split('.').nth(1) { Some("ordi") => Place::Desk, Some("tele") => Place::Tv, _ => return Err("autre appareil".into()) }, _ => return Err("pas encore dans la vitrine".into()) };
     crate::i18n::force_english(t.english);
-    let screen = Screen { w: t.size.0 * t.k, h: t.size.1 * t.k, k: t.k, reduced: false };
+    // La console portable se dessine en 1728 × 1080, réduits à son écran.
+    let (size, k) = if place == Place::Deck { ((1728.0, 1080.0), t.k * t.size.0 / 1728.0) } else { (t.size, t.k) };
+    let screen = Screen { w: t.size.0 * t.k, h: t.size.1 * t.k, k, reduced: false };
     if !views.iter().any(|v| v.0 == screen) {
         views.push((screen, Window::new(SHEET, screen)));
     }
@@ -230,12 +246,24 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
     win.reset();
     // Le banc compare aussi les images d'un mouvement.
     win.exact = crate::cristal::Exact::Always;
-    let mut ui = Ui::new(place, t.size, world(data, t.english, place));
+    let mut ui = Ui::new(place, size, world(data, t.english, place));
     ui.dark = t.dark || place != Place::Desk;
     ui.block.set_dark(ui.dark);
-    ui.block.set_surface(t.size.0 as f64, t.size.1 as f64, t.k as f64);
+    ui.block.set_surface(size.0 as f64, size.1 as f64, k as f64);
     let slab = gl.slab();
-    let mut p = Show { ui, win, gl, slab, now: 0.0, replies: Vec::new(), deaf: false, untitled: Vec::new(), titled: false, lost: None, data, place };
+    let mut p = Show { ui, win, gl, slab, now: 0.0, replies: Vec::new(), deaf: false, untitled: Vec::new(), titled: false, lost: None, data, place, boxed: scene == "linkos", last: id.starts_with("linkos.") && id.ends_with(".fin"), video: None };
+    if scene == "console" { consoles::start(&mut p) }
+    // L'ouverture de l'app, à un instant précis ; l'image du système est celle que l'app fournit.
+    if scene == "demarrage" {
+        let at = id.rsplit('.').next().and_then(|n| n.parse::<f64>().ok());
+        if let Some(d) = t.out.parent() { let _ = std::fs::create_dir_all(d); }
+        let Some(at) = at else { return crate::eteint::boot(screen.w as u32, screen.h as u32, false).ok_or("image du bloc")?.save_png(&t.out).map_err(|e| e.to_string()) };
+        p.ui.dawn();
+        p.frame(false);
+        p.ui.ready();
+        p.advance(at);
+        return p.photo().save_png(&t.out).map_err(|e| e.to_string());
+    }
     p.frame(false);
     p.advance(s.arrival);
     let mut before = "attend".to_string();
@@ -285,6 +313,13 @@ impl Show<'_> {
                 self.replies.push(if s == Stage::Connecting { (t + 560.0, Reply::Stage(Stage::FirstImages)) } else { (t + if self.titled { 727.0 } else { 710.0 }, Reply::Image) });
                 self.ui.stage(s)
             }
+            Reply::Relay => if let Some(f) = self.ui.step_form() { f.relay_state = crate::vues::parcours::RelayState::Silent },
+            Reply::Found(l) => if let Some(f) = self.ui.step_form() { (f.searching, f.found) = (false, l) },
+            Reply::Step(v, error) => {
+                let Some(f) = self.ui.step_form() else { return };
+                f.searching = false;
+                match v { Some(v) => { let f = f.clone(); self.ui.show_step(v, f, false) } None => self.ui.step_failed(error.into()) }
+            }
             Reply::Image => self.ui.first_image(),
             Reply::Awake(on) => {
                 if on {
@@ -324,6 +359,9 @@ impl Show<'_> {
             Order::Cancel | Order::StopWaking => self.replies.clear(),
             Order::Wake { .. } => self.replies = vec![(t + if self.deaf { 3400.0 } else { 2800.0 }, Reply::Awake(!self.deaf))],
             Order::StopDisplay => self.ui.session_over(),
+            Order::Console(a) => consoles::obey(self, a),
+            Order::Lend(a) => pret::obey(self, a),
+            Order::Step { act, value } => parcours::obey(self, &act, &value),
             // Une page d'une autre partie de l'app : pas encore dans la vitrine.
             Order::Page { name, .. } => self.lost = Some(name),
             Order::GiveBack { .. } => self.ui.world.machines.retain(|m| m.role == Role::Host),
@@ -387,7 +425,19 @@ impl Show<'_> {
                 self.send(Event::KeyUp(key));
             }
             "attend" => self.advance(v.parse().map_err(|_| "attente")?),
+            "situ" if self.boxed => { let k = if self.last { v.to_string() + ".fin" } else { v.to_string() }; boitier::pose(self, &k)? }
+            "situ" if v.starts_with("g-") => consoles::situation(self, v)?,
             "situ" => self.situation(v)?,
+            "js" if v.contains("PRET.") => pret::pose(self, v)?,
+            // Tout ce qui défile, à cette hauteur.
+            "js" if v.contains("e.scrollTop=") => {
+                let to: f32 = v.rsplit("e.scrollTop=").next().and_then(|v| v.parse().ok()).ok_or("défilement")?;
+                for (n, over) in self.win.scene.scrolls.iter().filter(|x| x.2.1 / self.win.screen().k > 8.0).map(|(n, _, o)| (*n, o.1)).collect::<Vec<_>>() { let k = self.win.screen().k; self.win.scroll_to(n, (0.0, to.min((over / k).ceil())), None); }
+                self.win.forget();
+                self.frame(false);
+            }
+            "js" if v.starts_with("qPar.") => parcours::pose(self, v)?,
+            "js" if v.contains(".q-app input") => { parcours::fill(self, v); self.frame(false); }
             // Une commande des maquettes, sans équivalent à l'écran : seules celles qui ne changent rien passent.
             "js" if v.starts_with("Session.active?.etat") || v.starts_with("document.dispatchEvent") || v.contains("scrollLeft") => {}
             "js" if v.starts_with("PARC.teinte.main=") => { self.ui.world.machines[0].tint = if v.contains("glacier") { Tint::Glacier } else { Tint::Spectre } }
@@ -407,6 +457,8 @@ impl Show<'_> {
         let (dark, block_scale) = (self.ui.dark, self.win.screen().k);
         let mut w = world(self.data, crate::i18n::english(), self.place);
         let mut show = 0;
+        // « Tout voir », ouvert d'emblée (console portable).
+        if k == "tout" { self.ui.at(self.now); self.ui.open_all(); self.frame(false); return Ok(()) }
         match k {
             "normal" => { let t = self.ui.world.machines[0].tint; w.machines[0].tint = t; }
             "vide" => w.machines[0].titles = Titles::Empty,
@@ -436,6 +488,8 @@ impl Show<'_> {
         self.slab = self.gl.slab();
         self.win.reset();
         self.frame(false);
+        // Les maquettes changent de situation sans rejouer le mouvement du foyer : le bloc y reste droit.
+        if self.place != Place::Desk && !matches!(k, "normal") { self.ui.straighten() }
         Ok(())
     }
 
@@ -445,7 +499,12 @@ impl Show<'_> {
         let (w, h) = (s.w as u32, s.h as u32);
         let mut o = Pixmap::new(w, h).unwrap();
         o.fill(if self.ui.dark { tiny_skia::Color::from_rgba8(5, 7, 10, 255) } else { tiny_skia::Color::from_rgba8(242, 245, 246, 255) });
-        if let Some((b, cover)) = self.frame(true) {
+        let drawn = self.frame(true);
+        if let Some(p) = self.video.as_deref().and_then(crate::cristal::peint::load_picture) {
+            let z = (s.w / p.width() as f32).max(s.h / p.height() as f32);
+            let at = Transform::from_translate((s.w - p.width() as f32 * z) / 2.0, (s.h - p.height() as f32 * z) / 2.0).pre_scale(z, z);
+            o.draw_pixmap(0, 0, (*p).as_ref(), &PixmapPaint { quality: FilterQuality::Bicubic, ..PixmapPaint::default() }, at, None);
+        } else if let Some((b, cover)) = drawn {
             let q = PixmapPaint { opacity: 1.0, quality: if b.width() == w { FilterQuality::Nearest } else { FilterQuality::Bilinear }, ..PixmapPaint::default() };
             // La vidéo n'existe pas ici : la dernière image en tient lieu, sous le bloc qui s'efface.
             if cover < 1.0 && let Some(p) = self.ui.backdrop.as_deref().and_then(crate::cristal::peint::load_picture) {
@@ -456,7 +515,8 @@ impl Show<'_> {
             let q = PixmapPaint { opacity: cover, ..q };
             o.draw_pixmap(0, 0, b.as_ref(), &q, Transform::from_scale(w as f32 / b.width() as f32, h as f32 / b.height() as f32), None);
         }
-        o.draw_pixmap(0, 0, self.win.surface.pix.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
+        let (opacity, down) = self.ui.veil();
+        o.draw_pixmap(0, 0, self.win.surface.pix.as_ref(), &PixmapPaint { opacity, ..PixmapPaint::default() }, Transform::from_translate(0.0, (down * s.k).round()), None);
         o
     }
 }
@@ -498,8 +558,8 @@ fn machine(c: &Value, d: &Value, list: usize) -> Machine {
         profile: Some(list.min(1)),
         thumb: Some(img(&format!("v-{}", s("image")))),
         picture: Some(img(&s("image"))),
-        waker: None,
         titles: Titles::Ready(titles),
+        ..Machine::default()
     }
 }
 
@@ -524,6 +584,8 @@ fn world(d: &Value, _english: bool, place: Place) -> World {
         console: Some((c["name"].as_str().unwrap().into(), c["state"].as_str().unwrap().into(), Some("img/v-jeu2.webp".into()))),
         account: Some((d["personne"].as_str().unwrap().into(), d["courriel"].as_str().unwrap().into())),
         recent: ["ti:main:valrouge", "pc:studio", "rg:computer:image:codec"].map(String::from).to_vec(),
+        playstation: consoles::consoles(),
         settings: SETTINGS.iter().flat_map(|(p, s, l)| l.split(' ').map(move |i| (*p, *s, i))).collect(),
+        ..World::default()
     }
 }

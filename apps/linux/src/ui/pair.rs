@@ -36,8 +36,10 @@ pub fn draw(app: &App, cv: &mut Canvas, f: &mut Frame) {
     match app.add.step.clone() {
         AddStep::Code => code(app, cv, f, x0, y0, u, footer),
         AddStep::Address => address(app, cv, f, x0, y0, u),
+        // Dessinés par les écrans de la 0.90 (`crystal_steps`).
+        AddStep::List | AddStep::Link | AddStep::Added(_) => {}
         AddStep::Mac => mac(app, cv, f, x0, y0, u),
-        AddStep::Verify { address, port, fingerprint } => verify(app, cv, f, x0, y0, u, &address, port, &fingerprint),
+        AddStep::Verify { address, port, fingerprint } | AddStep::FriendVerify { address, port, fingerprint } => verify(app, cv, f, x0, y0, u, &address, port, &fingerprint),
         AddStep::Friend => friend(app, cv, f, x0, y0, u),
         AddStep::Invitation => invitation(app, cv, f, x0, y0, u),
         AddStep::Ps(step) => super::ps::add(app, cv, f, &step, x0, y0, u, footer),
@@ -61,10 +63,11 @@ pub fn draw(app: &App, cv: &mut Canvas, f: &mut Frame) {
                 let lw = widgets::legend_width(cv, g, &["Steam + X"], label);
                 legend(cv, w - x0 - lw, gy, g, &["Steam + X"], label);
             }
-            AddStep::Verify { .. } => {
+            AddStep::Verify { .. } | AddStep::FriendVerify { .. } => {
                 x += legend(cv, x, gy, g, &["A"], tr("Choisir", "Choose")) + 28.0 * u;
                 legend(cv, x, gy, g, &["B"], tr("Retour", "Back"));
             }
+            AddStep::List | AddStep::Link | AddStep::Added(_) => {}
             AddStep::Ps(_) => super::ps::add_legend(app, cv, x0, gy, g, u),
         }
     }
@@ -166,7 +169,13 @@ fn code(app: &App, cv: &mut Canvas, f: &mut Frame, x0: f32, y0: f32, u: f32, foo
     let mut yy = py + 28.0 * u + 12.0 * u;
     eyebrow(cv, ix, yy, 12.0 * u, FAINT, tr("Avec un code", "With a code"));
     yy += 30.0 * u;
-    let target = app.add.asked.last().map(|(n, _)| n.clone()).or_else(|| found.first().map(|f| f.name.clone()));
+    // Rien n'est choisi : le code ne se montre pas, et personne ne l'a reçu.
+    if app.add.asked.is_empty() && app.add.only.is_none() {
+        let lead = if found.is_empty() { tr("Votre ordinateur apparaîtra à gauche dès que sa Station répondra sur ce réseau.", "Your computer will show up on the left as soon as its Station answers on this network.") } else { tr("Choisissez un ordinateur, à gauche. Le code ne sera montré qu'à lui.", "Choose a computer, on the left. The code will be shown to that one only.") };
+        cv.paragraph(ix, yy, Text::new(Font::Regular, 18.0 * u, FROST), lead, pw - 60.0 * u, 26.0 * u);
+        return;
+    }
+    let target = app.add.asked.last().map(|(n, _)| n.clone()).or_else(|| found.iter().find(|f| Some(&f.address) == app.add.only.as_ref()).map(|f| f.name.clone()));
     let lead = match &target {
         Some(n) => format!("{} {n}. {}", tr("Cet appareil demande l'accès à", "This device asks for access to"), tr("Acceptez ce code dans Admin, Appareils Link.", "Accept this code in Admin, Link devices.")),
         None => tr("Le code sera présenté à la Station dès qu'elle apparaît sur le réseau. Acceptez-le dans Admin, Appareils Link.", "The code will be shown to the Station as soon as it appears on the network. Accept it in Admin, Link devices.").into(),

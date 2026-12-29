@@ -2325,6 +2325,8 @@ struct Worker {
     rebuilding: bool,
     /// L'écran reprend sa taille d'avant, après un échec.
     follow_back: bool,
+    /// La définition choisie par la personne, pas encore demandée ([`Self::adapt`]).
+    pending_mode: Option<Mode>,
     /// Taille que Kyber doit annoncer avant que l'image reparte.
     size_awaited: Option<((u32, u32), Instant)>,
     link_mbps: Arc<AtomicU32>,
@@ -2587,6 +2589,7 @@ impl Worker {
             follow_checking: false,
             rebuilding: false,
             follow_back: false,
+            pending_mode: None,
             size_awaited: None,
             watch_display: Arc::new(AtomicU32::new(0)),
             microphone: crate::micro::Microphone::new(),
@@ -4751,6 +4754,7 @@ impl Worker {
                 Err(RecvTimeoutError::Disconnected) => return None,
             }
             let now = Instant::now();
+            self.settle_mode();
             self.follow_window(now);
             if self.streaming.is_none() {
                 if let Some(at) = self.start_at {
@@ -5347,8 +5351,32 @@ impl Worker {
     /// Adaptation à un nouveau mode de l'écran de l'appareil : l'écran virtuel
     /// est refait à ce mode par la console (sur un fil d'appel), puis l'image
     /// repart dessus comme après une reconnexion.
+    ///
+    /// La dernière demande gagne : pendant un autre changement, elle attend sa
+    /// fin. L'app reçoit toujours une réponse (`Adapted` ou `AdaptFailed`).
     fn adapt(&mut self, mode: Mode) {
-        self.readapt(mode, true);
+        if !self.host_only(HostOnly::Adapt) {
+            return;
+        }
+        self.pending_mode = Some(mode);
+        self.settle_mode();
+    }
+
+    /// La définition choisie, dès que l'image est là et que rien ne change.
+    fn settle_mode(&mut self) {
+        if self.pending_mode.is_none() || self.adapting || self.streaming.is_none() || self.console.is_none() {
+            return;
+        }
+        let Some(mode) = self.pending_mode.take() else { return };
+        let refused = if !self.plan.is_empty() {
+            "session.mode_screens"
+        } else if !self.virtual_display() {
+            "session.mode_physical"
+        } else {
+            return self.readapt(mode, true);
+        };
+        info!("définition {}×{} refusée : {}", mode.width, mode.height, i18n::tr(Lang::Fr, refused, &[]));
+        self.notice(Notice::AdaptFailed { error: t(refused, &[]) });
     }
 
     /// [`Self::adapt`] ; `announce` : l'avis « adaptation demandée » (pas
@@ -5437,6 +5465,7 @@ impl Worker {
             self.follow_chosen();
         }
         let ready = self.follow.is_some()
+            && self.pending_mode.is_none()
             && !self.follow_checking
             && !self.adapting
             && !self.mode_restoring
@@ -7656,6 +7685,45 @@ mod tests {
         w.size_awaited = Some(((1400, 896), Instant::now()));
         w.choose_display(false);
         assert!(w.size_awaited.is_none() && w.wait_until.is_none(), "sur l'écran que Kyber annonce");
+    }
+
+    /// « 1080p » choisi pendant que l'écran change encore de taille.
+    #[test]
+    fn la_derniere_definition_demandee_gagne() {
+        let (mut w, rec) = follower(true);
+        window(&mut w, 1400, 900);
+        w.follow_window(Instant::now());
+        w.follow_checked(WINDOW, false, false);
+        assert!(w.adapting && w.following);
+        *w.follow_ask.lock().unwrap() = None;
+        w.follow_chosen();
+        let mode = |width, height| Mode { width, height, refresh: 60 };
+        w.adapt(mode(1280, 720));
+        w.adapt(mode(1920, 1080));
+        assert_eq!(w.pending_mode, Some(mode(1920, 1080)), "gardée, et la dernière seulement");
+        w.resized(mode(1400, 900), Ok(Resized { state: ResizeState::Changed, applied: Some(mode(1400, 900)), error: None }));
+        assert!(!w.adapting);
+        w.settle_mode();
+        assert!(!w.adapting, "l'image d'abord");
+        w.streaming = Some(display(1, 0, 0, 1400, 900));
+        w.settle_mode();
+        assert!(w.adapting && w.pending_mode.is_none(), "demandée à l'ordinateur");
+        assert!(rec.notices.lock().unwrap().iter().any(|n| matches!(n, Notice::Adapting { width: 1920, height: 1080 })));
+        w.adapted(mode(1920, 1080), None, Err("refusé".into()));
+        assert!(rec.notices.lock().unwrap().iter().any(|n| matches!(n, Notice::AdaptFailed { .. })), "un refus se dit");
+        // La suivante passe quand même.
+        w.streaming = Some(display(1, 0, 0, 1400, 900));
+        w.adapt(mode(1600, 900));
+        assert!(w.adapting);
+    }
+
+    #[test]
+    fn une_definition_impossible_a_une_reponse() {
+        let (mut w, rec) = follower(true);
+        w.prepared.as_mut().unwrap().virtual_display = false;
+        w.adapt(Mode { width: 1920, height: 1080, refresh: 60 });
+        assert!(!w.adapting && w.pending_mode.is_none());
+        assert!(matches!(rec.notices.lock().unwrap().last(), Some(Notice::AdaptFailed { .. })));
     }
 
     #[test]
