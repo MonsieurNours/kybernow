@@ -381,11 +381,7 @@
     "gamesNowKnowItsReal": "Les jeux connaissent maintenant ses vraies lumières. Le réglage vaudra à la prochaine session.",
     "backToAutomatic": "Revenir au réglage automatique",
     "startAgain": "Recommencer",
-    "thisMockUpShowsWithout": "Cette maquette s’affiche sans HDR : la mire est simulée.",
-    "page": {
-      "0": "Tournage du 14 janvier",
-      "1": "Rendez-vous à 8 h au studio. Le camion de lumière arrive une demi-heure plus tôt, prévoir quelqu’un pour ouvrir le portail."
-    }
+    "thisMockUpShowsWithout": "Cette maquette s’affiche sans HDR : la mire est simulée."
   },
   "autoTest": {
     "0": "Liaison",

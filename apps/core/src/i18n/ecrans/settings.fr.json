@@ -555,10 +555,6 @@
       "0": "Alléger",
       "1": "Garder"
     },
-    "reveil": {
-      "0": "Autorisé",
-      "1": "Non autorisé"
-    },
     "inactives": {
       "0": "Jamais",
       "1": "15 min",
@@ -894,8 +890,7 @@
     "rien": "Le bureau",
     "veille": "En veille",
     "reveil": "Réveiller",
-    "ensemble": "Station et Link ont la même version",
-    "jours": "Aujourd’hui"
+    "ensemble": "Station et Link ont la même version"
   },
   "lastSession": {
     "0": "Dernière session",
@@ -928,8 +923,7 @@
       "2": "Clavier et souris"
     },
     "role": "Ce que {p} peut faire",
-    "personne": "Personne pour l’instant.",
-    "away": "Hors de chez vous, vous acceptez chaque invité avant qu’il entre."
+    "personne": "Personne pour l’instant."
   },
   "pret": {
     "preter": "Prêter l’ordinateur",
@@ -969,8 +963,7 @@
     "cherche": "Recherche…",
     "cours": "Mise à jour…",
     "redemarre": "La Station redémarre…",
-    "dispo": "Version {version} disponible",
-    "away": "Vous pourrez redémarrer ou mettre à jour la Station une fois sur le même réseau."
+    "dispo": "Version {version} disponible"
   },
   "computerCard": {
     "nom": "Nom",

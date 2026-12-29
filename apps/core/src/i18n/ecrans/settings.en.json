@@ -555,10 +555,6 @@
       "0": "Lighten",
       "1": "Keep"
     },
-    "reveil": {
-      "0": "Allowed",
-      "1": "Not allowed"
-    },
     "inactives": {
       "0": "Never",
       "1": "15 min",
@@ -894,8 +890,7 @@
     "rien": "The desktop",
     "veille": "Asleep",
     "reveil": "Wake",
-    "ensemble": "Station and Link have the same version",
-    "jours": "Today"
+    "ensemble": "Station and Link have the same version"
   },
   "lastSession": {
     "0": "Last session",
@@ -928,8 +923,7 @@
       "2": "Keyboard and mouse"
     },
     "role": "What {p} can do",
-    "personne": "Nobody yet.",
-    "away": "Away from home, you accept each guest before they come in."
+    "personne": "Nobody yet."
   },
   "pret": {
     "preter": "Lend the computer",
@@ -969,8 +963,7 @@
     "cherche": "Checking…",
     "cours": "Updating…",
     "redemarre": "The Station is restarting…",
-    "dispo": "Version {version} available",
-    "away": "You can restart or update the Station once you’re on the same network."
+    "dispo": "Version {version} available"
   },
   "computerCard": {
     "nom": "Name",
