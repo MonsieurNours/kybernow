@@ -27,7 +27,7 @@ A guest, a friend borrowing the computer or a session with several displays neve
 - **Never rebuilt on its own**: a display that has to be rebuilt only changes when the person picks “Match the display”. The request holds for that size.
 - **Size the display already knows**: if one is within 1% of the window, it is taken live, without asking.
 - **No back and forth**: 0.8 s between two changes. A refused size is not asked again.
-- **Rounding**: down, to an even number of whole points. The picture never exceeds the window.
+- **Rounding**: down, to an even number of whole points. The picture never exceeds the window. A mere rounding gap changes nothing: a session opened at the size of the window doesn't restart the picture, even if the app rounds differently or the computer lowered the resolution.
 - **Bounds**: from 640 × 480 to the largest size announced at the start, never beyond 7680 × 4320, nor 4096 pixels a side in H.264.
 - **Scale**: the device's, at the start of the session. It does not change with the size, or text would jump to half or double.
 - **Game**: the app asks the Station before stopping the picture. If the Station cannot tell (some Linux desktops), the Game profile or a title launched from the home screen counts as a game.
@@ -72,7 +72,7 @@ To run it again: `apps/core/examples/fenetre.rs`, a session without a window aga
 | `on_request` | the display has to be rebuilt, except for `sizes`; assumed when the Station says nothing |
 | `none` | nothing: no virtual display, several displays, computer on loan |
 
-- `POST /api/stream/resize`: `{"device_id", "width", "height", "refresh", "game"}`, for the device in session only (`409` otherwise). `game`: the person agreed during a game.
+- `POST /api/stream/resize`: `{"device_id", "width", "height", "refresh", "game"}`, for the device in session only (`409` otherwise), at least half a second after the previous change (`429` otherwise). `game`: the person agreed during a game.
 - Answer: `state`, and `applied`, the display's mode afterwards.
 
 | `state` | Meaning |

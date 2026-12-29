@@ -1947,7 +1947,8 @@ struct ResizeBody {
 /// Pour cet appareil seulement (`409` sinon : invité, ami, autre appareil).
 /// `state` : `changed`, `game` (un jeu est ouvert, rien n'a changé),
 /// `rebuild` (cet écran ne change pas en direct), `failed` (revenu au mode
-/// d'avant) ; `applied` : le mode de l'écran ensuite.
+/// d'avant) ; `applied` : le mode de l'écran ensuite. `429` : moins d'une
+/// demi-seconde après le changement précédent, rien n'a changé.
 async fn stream_resize(State(s): State<AppState>, headers: HeaderMap, Json(mut body): Json<ResizeBody>) -> ApiResult<Json<Value>> {
     let user = stream_user(&s, &headers)?;
     body.device_id = rights::device_key(&s, &user, &body.device_id);
@@ -1967,6 +1968,7 @@ async fn stream_resize(State(s): State<AppState>, headers: HeaderMap, Json(mut b
             json!({ "state": "changed", "applied": mode })
         }
         Resize::Rebuild => json!({ "state": "rebuild" }),
+        Resize::TooSoon => return Err(ApiError::msg(StatusCode::TOO_MANY_REQUESTS, Msg::new("api.resizeTooSoon"))),
         Resize::Failed(mode, error) => json!({ "state": "failed", "applied": mode, "error": error }),
     }))
 }

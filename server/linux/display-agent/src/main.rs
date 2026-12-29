@@ -341,6 +341,22 @@ fn shift_to_origin(places: impl Iterator<Item = (i32, i32)>) -> (i32, i32) {
 /// La disposition d'une session est tenue ce temps après un changement de taille.
 const HOLD: Duration = Duration::from_secs(4);
 
+/// Temps laissé au bureau pour donner sa nouvelle taille à un écran. Ensuite,
+/// la disposition s'applique à l'écran tel qu'il est.
+const SIZE_WAIT: Duration = Duration::from_secs(8);
+
+/// L'attente d'un écran à sa nouvelle taille, une fois par disposition.
+#[derive(Default)]
+struct SizeWait(Option<(u64, Instant)>);
+
+impl SizeWait {
+    fn over(&mut self, generation: u64, now: Instant) -> bool {
+        let since = self.0.filter(|(g, _)| *g == generation).map_or(now, |(_, t)| t);
+        self.0 = Some((generation, since));
+        now.duration_since(since) >= SIZE_WAIT
+    }
+}
+
 /// Le bureau a-t-il défait `layout` : un écran de l'ordinateur rallumé, ou
 /// l'échelle d'un écran virtuel perdue ?
 fn undone(layout: &Layout, connectors: &[Option<String>], mons: &[Mon]) -> bool {
@@ -505,12 +521,18 @@ impl Agent {
             // Après un changement de taille : la disposition à tenir, et jusqu'à quand.
             let mut held: Option<(Layout, u64, Instant)> = None;
             let mut hurry = false;
+            let mut size_wait = SizeWait::default();
             loop {
                 std::thread::sleep(Duration::from_millis(if hurry || held.is_some() { 40 } else { 250 }));
-                let (pending, generation) = {
+                let (mut pending, generation) = {
                     let sh = shared.lock().unwrap();
                     (sh.pending.clone(), sh.generation)
                 };
+                if let Some(layout) = pending.as_mut().filter(|l| l.sized)
+                    && size_wait.over(generation, Instant::now())
+                {
+                    layout.sized = false;
+                }
                 hurry = pending.as_ref().is_some_and(|l| l.sized);
                 // GNOME remet sa disposition quand un écran virtuel change de
                 // taille, parfois après la nôtre : échelle perdue, écran de
@@ -1038,7 +1060,7 @@ fn main() {
 
 #[cfg(test)]
 mod layout_tries_tests {
-    use super::{LAYOUT_MAX_FAILURES, LayoutTries, Shared};
+    use super::{LAYOUT_MAX_FAILURES, LayoutTries, SIZE_WAIT, Shared, SizeWait};
     use std::time::{Duration, Instant};
 
     /// Essais espacés après un échec, abandon, et nouvelle disposition qui repart de zéro.
@@ -1059,6 +1081,17 @@ mod layout_tries_tests {
         assert!(logged < LAYOUT_MAX_FAILURES, "pas une ligne par essai");
         assert!(!tries.due(1, t0 + Duration::from_secs(3600)), "abandon");
         assert!(tries.due(2, t0), "nouvelle disposition");
+    }
+
+    /// Un bureau qui ne prend jamais la taille n'est pas interrogé sans fin.
+    #[test]
+    fn attente_de_la_taille_bornee() {
+        let t0 = Instant::now();
+        let mut wait = SizeWait::default();
+        assert!(!wait.over(1, t0));
+        assert!(!wait.over(1, t0 + SIZE_WAIT - Duration::from_millis(1)));
+        assert!(wait.over(1, t0 + SIZE_WAIT));
+        assert!(!wait.over(2, t0 + SIZE_WAIT), "une autre disposition repart de zéro");
     }
 
     /// Chaque disposition posée change de numéro.

@@ -1047,6 +1047,11 @@ fn restart_wanted(cause: Option<Cause>, a: Attempt) -> bool {
 /// cette marge (la résolution du nom n'a pas de délai), et « Annuler » coupe
 /// l'attente tout de suite.
 const STEP_MARGIN: Duration = Duration::from_secs(5);
+/// L'annonce par Kyber d'un écran à sa nouvelle taille. Passé ce temps,
+/// l'image revient sur l'écran qu'il annonce.
+const SIZE_WAIT: Duration = Duration::from_secs(2);
+/// La même, pour un écran refait.
+const REBUILT_WAIT: Duration = Duration::from_secs(3);
 /// `prepare` : le délai d'Admin ([`Console::prepare`]).
 const PREPARE_WITHIN: Duration = Duration::from_secs(40);
 /// `info` : le délai d'Admin ([`Console::info`]).
@@ -2321,7 +2326,7 @@ struct Worker {
     /// L'écran reprend sa taille d'avant, après un échec.
     follow_back: bool,
     /// Taille que Kyber doit annoncer avant que l'image reparte.
-    size_awaited: Option<(u32, u32)>,
+    size_awaited: Option<((u32, u32), Instant)>,
     link_mbps: Arc<AtomicU32>,
     /// Regarder : l'écran regardé ([`Session::watch_display`]).
     watch_display: Arc<AtomicU32>,
@@ -5394,6 +5399,7 @@ impl Worker {
         let Some(ask) = ask.filter(|_| self.host_only(HostOnly::Adapt)) else { return };
         info!("l'écran de l'ordinateur suit la fenêtre ({} × {} au plus, échelle {})", ask.max_width, ask.max_height, ask.scale);
         let mut follow = Follow::new(self.follow_limits(ask), self.screen_now());
+        follow.screen_is(self.screen_asked(), self.screen_now());
         // Ce que l'app a dit pendant la connexion.
         let seen = *self.window.lock().unwrap();
         follow.full_screen(seen.full_screen);
@@ -5413,6 +5419,11 @@ impl Worker {
 
     fn resizes_live(&self) -> bool {
         self.prepared.as_ref().is_some_and(|p| p.resize == ResizeAbility::Live)
+    }
+
+    /// Le mode demandé à l'ordinateur pour l'écran en place.
+    fn screen_asked(&self) -> Size {
+        Size { width: self.single_mode.width, height: self.single_mode.height }
     }
 
     fn screen_now(&self) -> Size {
@@ -5569,9 +5580,9 @@ impl Worker {
     /// a échoué. Vrai si c'est l'écran suivi qui changeait.
     fn follow_settled(&mut self, ok: bool) -> bool {
         if !std::mem::take(&mut self.following) {
-            let screen = self.screen_now();
+            let (asked, screen) = (self.screen_asked(), self.screen_now());
             if let Some(f) = self.follow.as_mut() {
-                f.screen_is(screen);
+                f.screen_is(asked, screen);
             }
             return false;
         }
@@ -5711,7 +5722,8 @@ impl Worker {
                     // Kyber annonce l'écran un instant après. Refait, il est
                     // d'abord absent de sa liste : l'image repartirait sur
                     // l'écran de l'ordinateur, refusé, et la session finirait.
-                    self.size_awaited = p.applied.filter(|_| p.virtual_display).map(|m| (m.width, m.height));
+                    let until = Instant::now() + if self.following && !self.rebuilding { SIZE_WAIT } else { REBUILT_WAIT };
+                    self.size_awaited = p.applied.filter(|_| p.virtual_display).map(|m| ((m.width, m.height), until));
                 }
                 self.apply_prepared(p);
                 if screens_changed {
@@ -6000,10 +6012,10 @@ impl Worker {
             return;
         }
         // Écran changé ou refait : Kyber doit l'annoncer à sa nouvelle taille.
-        if let Some((w, h)) = self.size_awaited {
+        if let Some(((w, h), until)) = self.size_awaited {
             let seen = self.displays.iter().any(|d| (d.width.unsigned_abs(), d.height.unsigned_abs()) == (w, h));
-            if !seen && !deadline_passed {
-                self.wait_until.get_or_insert(Instant::now() + Duration::from_secs(3));
+            if !seen && !deadline_passed && Instant::now() < until {
+                self.wait_until = Some(self.wait_until.map_or(until, |w| w.min(until)));
                 return;
             }
             if !seen {
@@ -7632,13 +7644,18 @@ mod tests {
         assert!(!w.adapting && !w.following);
         assert_eq!(w.prepared_size(), Some((1400, 896)), "la taille obtenue");
         assert_eq!((w.single_mode.width, w.single_mode.height), (1400, 900), "une reprise redemande celle de la fenêtre");
-        assert_eq!(w.size_awaited, Some((1400, 896)));
+        assert_eq!(w.size_awaited.map(|a| a.0), Some((1400, 896)));
         assert!(w.wait_until.is_some());
         assert!(rec.follow.lock().unwrap().is_empty() && rec.notices.lock().unwrap().is_empty(), "rien à dire quand tout va bien");
         // Kyber annonce encore l'ancienne taille : l'image attend la nouvelle.
         w.displays = vec![display(1, 0, 0, 1920, 1080)];
         w.choose_display(false);
         assert!(w.size_awaited.is_some() && w.streaming.is_none());
+        assert!(w.wait_until.is_some_and(|u| u <= Instant::now() + SIZE_WAIT), "attente bornée");
+        // Elle ne vient pas : l'image revient quand même.
+        w.size_awaited = Some(((1400, 896), Instant::now()));
+        w.choose_display(false);
+        assert!(w.size_awaited.is_none() && w.wait_until.is_none(), "sur l'écran que Kyber annonce");
     }
 
     #[test]

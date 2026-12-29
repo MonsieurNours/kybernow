@@ -120,6 +120,8 @@ pub struct Follow {
     known: Vec<Size>,
     /// La taille de l'écran de l'ordinateur.
     screen: Size,
+    /// La zone de l'image, telle que l'app la dit.
+    window: Size,
     /// Celle que la fenêtre demande.
     wanted: Size,
     /// Quand cette demande sera mûre ; `None` : rien ne change.
@@ -149,6 +151,7 @@ impl Follow {
             limits,
             known: Vec::new(),
             screen,
+            window: screen,
             wanted: screen,
             ready_at: None,
             dragging: false,
@@ -172,12 +175,24 @@ impl Follow {
         }
     }
 
-    /// L'écran de l'ordinateur a changé autrement (reprise de la session,
-    /// format qui ramène la définition).
-    pub fn screen_is(&mut self, screen: Size) {
+    /// L'écran préparé sans cette règle (ouverture, reprise de la session) :
+    /// `asked` demandé, `screen` obtenu. L'ordinateur ou le format vidéo a pu
+    /// ramener la définition : la même fenêtre ne le redemande pas.
+    pub fn screen_is(&mut self, asked: Size, screen: Size) {
         if self.changing.is_none() {
             self.screen = screen;
+            self.rounded = (asked != screen).then(|| (screen_size(asked, self.limits), screen));
         }
+    }
+
+    /// L'écran a déjà la taille de la fenêtre. Un écart d'arrondi ne compte
+    /// pas : l'app arrondit sa fenêtre à 2 pixels à l'ouverture, la règle à 4
+    /// sur Retina, et l'image repartirait pour rien.
+    fn in_place(&self) -> bool {
+        let step = 2 * self.limits.scale.max(1);
+        let side = |screen: u32, wanted: u32, window: u32| screen == wanted || (screen.abs_diff(wanted) < step && screen < window + 2);
+        self.rounded == Some((self.wanted, self.screen))
+            || (side(self.screen.width, self.wanted.width, self.window.width) && side(self.screen.height, self.wanted.height, self.window.height))
     }
 
     /// La zone de l'image, en pixels. Vrai si ce que l'app montre
@@ -187,6 +202,7 @@ impl Follow {
         if window.width < 64 || window.height < 64 || self.full_screen {
             return false;
         }
+        self.window = window;
         let wanted = screen_size(window, self.limits);
         // Redemander la même donnerait le même arrondi.
         let wanted = self.rounded.filter(|r| r.0 == wanted).map_or(wanted, |r| r.1);
@@ -243,7 +259,7 @@ impl Follow {
 
     pub fn due(&mut self, now: Instant) -> Step {
         let Some(ready) = self.ready_at else { return Step::Idle };
-        if self.wanted == self.screen || self.refused == Some(self.wanted) {
+        if self.in_place() || self.refused == Some(self.wanted) {
             self.ready_at = self.changing.and(self.ready_at);
             return Step::Idle;
         }
@@ -374,6 +390,45 @@ mod tests {
                 assert!(s.width >= 640 && s.height >= 480 && s.width <= 3840 && s.height <= 2160, "{w} : {s:?}");
             }
         }
+    }
+
+    /// La session s'ouvre à la taille de la fenêtre, arrondie par l'app à
+    /// 2 pixels : sans geste, rien ne repart.
+    #[test]
+    fn une_fenetre_ouverte_sans_geste_ne_relance_rien() {
+        let t = Instant::now();
+        for how in [How::Live, How::OnRequest] {
+            for scale in 1..=2 {
+                let limits = Limits { scale, how, ..LIVE };
+                for i in 0..2000 {
+                    let window = size(700 + i, 500 + i * 7 % 1500);
+                    let opened = size(window.width / 2 * 2, window.height / 2 * 2);
+                    // L'app redit sa fenêtre en pixels, ou déjà arrondie.
+                    for said in [window, opened] {
+                        let mut f = Follow::new(limits, opened);
+                        f.window(said, t);
+                        assert_eq!(f.due(t + SETTLE), Step::Idle, "{how:?}, échelle {scale}, fenêtre {window:?}");
+                    }
+                }
+            }
+        }
+        // Un vrai geste, même d'un point : l'image ne dépasse pas la fenêtre.
+        let mut f = Follow::new(Limits { scale: 2, ..LIVE }, size(2750, 1774));
+        f.window(size(2748, 1774), t);
+        assert_eq!(f.due(t + SETTLE), go(2748, 1772));
+    }
+
+    /// PyroWave a ramené la définition, ou l'ordinateur l'a arrondie, dès
+    /// l'ouverture : la même fenêtre ne la redemande pas.
+    #[test]
+    fn une_definition_ramenee_a_l_ouverture_reste() {
+        let t = Instant::now();
+        let mut f = Follow::new(LIVE, size(1920, 1200));
+        f.screen_is(size(2880, 1800), size(1920, 1200));
+        f.window(size(2880, 1800), t);
+        assert_eq!(f.due(t + SETTLE), Step::Idle);
+        f.window(size(2400, 1500), t);
+        assert_eq!(f.due(t + SETTLE), go(2400, 1500));
     }
 
     #[test]

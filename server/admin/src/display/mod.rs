@@ -268,6 +268,8 @@ pub enum Resize {
     Changed(Mode),
     /// Cet écran ne change pas de taille en direct : il faut le refaire.
     Rebuild,
+    /// Il vient de changer ([`RESIZE_GAP`]) : rien n'a été fait.
+    TooSoon,
     /// Refusé ; l'écran est à ce mode, celui d'avant.
     Failed(Mode, String),
 }
@@ -594,6 +596,9 @@ const REISOLATE_COOLDOWN: Duration = Duration::from_secs(10);
 /// L'écran vient de suivre la fenêtre : le bureau se remet en place (GNOME
 /// change la taille avec l'image, un instant après la demande), la veille attend.
 const RESIZE_GRACE: Duration = Duration::from_secs(4);
+/// Entre deux changements de taille. Les apps attendent 800 ms : une demande
+/// plus rapprochée vient d'une app en défaut, et l'écran ne clignote pas.
+const RESIZE_GAP: Duration = Duration::from_millis(500);
 /// Politique `restore` : au plus une remise du mode dans cet intervalle.
 const MODE_FIX_INTERVAL: Duration = Duration::from_secs(5);
 /// Un jeu qui remet sa définition après chaque remise : au bout de trois
@@ -1054,6 +1059,8 @@ pub struct Manager {
     session: Mutex<Option<Session>>,
     /// Sérialise les opérations longues (création, isolement, restauration).
     ops: Mutex<()>,
+    /// Début, puis fin du dernier changement de taille.
+    last_resize: Mutex<Option<Instant>>,
     last_error: Mutex<Option<String>>,
     /// Un écran virtuel existe : le fil des signaux de vie doit pinguer le pilote.
     alive: AtomicBool,
@@ -1127,6 +1134,7 @@ impl Manager {
             data_dir,
             session: Mutex::new(None),
             ops: Mutex::new(()),
+            last_resize: Mutex::new(None),
             last_error: Mutex::new(None),
             alive: AtomicBool::new(false),
             keep_others: AtomicBool::new(false),
@@ -2206,18 +2214,41 @@ impl Manager {
     /// `None` : l'écran en place n'est pas celui de cet appareil.
     pub fn resize(&self, device: &str, mode: Mode) -> Result<Option<Resize>> {
         mode.validate()?;
-        // La veille passe son tour : elle prendrait ce changement pour celui d'un jeu.
-        let _op = self.ops.lock().unwrap();
+        if let Some(answer) = self.resize_refused(device, mode) {
+            return Ok(answer);
+        }
+        // Avant le verrou : des demandes en rafale ne font pas la queue.
+        {
+            let mut last = self.last_resize.lock().unwrap();
+            if last.is_some_and(|t| t.elapsed() < RESIZE_GAP) {
+                return Ok(Some(Resize::TooSoon));
+            }
+            *last = Some(Instant::now());
+        }
+        let done = self.resize_now(device, mode);
+        *self.last_resize.lock().unwrap() = Some(Instant::now());
+        done
+    }
+
+    /// Ce que `resize` répond sans toucher à l'écran ; `None` : à lui de le changer.
+    fn resize_refused(&self, device: &str, mode: Mode) -> Option<Option<Resize>> {
         if !self.owned_by(device) {
-            return Ok(None);
+            return Some(None);
         }
         let possible = match self.ability(device) {
             Ability::Live => true,
             Ability::OnRequest(sizes) => sizes.contains(&(mode.width, mode.height)),
             Ability::None => false,
         };
-        if !possible {
-            return Ok(Some(Resize::Rebuild));
+        (!possible).then_some(Some(Resize::Rebuild))
+    }
+
+    fn resize_now(&self, device: &str, mode: Mode) -> Result<Option<Resize>> {
+        // La veille passe son tour : elle prendrait ce changement pour celui d'un jeu.
+        let _op = self.ops.lock().unwrap();
+        // La session a pu changer pendant l'attente.
+        if let Some(answer) = self.resize_refused(device, mode) {
+            return Ok(answer);
         }
         let (before, name) = {
             let session = self.session.lock().unwrap();
@@ -3544,12 +3575,31 @@ mod tests {
         (m, sim, events)
     }
 
+    /// Assez de temps depuis le dernier changement de taille.
+    fn rested(m: &Manager) -> &Manager {
+        *m.last_resize.lock().unwrap() = None;
+        m
+    }
+
+    #[test]
+    fn deux_changements_trop_rapproches() {
+        let (m, sim, _) = suivi();
+        let larger = Mode { width: 1600, ..FENETRE };
+        assert_eq!(m.resize("mac", FENETRE).unwrap(), Some(Resize::Changed(FENETRE)));
+        assert_eq!(m.resize("mac", larger).unwrap(), Some(Resize::TooSoon));
+        assert_eq!(sim.screen.lock().unwrap().mode, Some(FENETRE), "rien n'a bougé");
+        // Un refus garde sa raison, et ne compte pas pour un changement.
+        assert_eq!(m.resize("invite", larger).unwrap(), None);
+        *m.last_resize.lock().unwrap() = Some(Instant::now() - RESIZE_GAP);
+        assert_eq!(m.resize("mac", larger).unwrap(), Some(Resize::Changed(larger)));
+    }
+
     #[test]
     fn l_ecran_suit_la_fenetre_sans_etre_refait() {
         let (m, sim, events) = suivi();
         let built = sim.screen.lock().unwrap().isolations;
         assert_eq!((m.ability("mac"), m.ability("tv")), (Ability::Live, Ability::None));
-        assert_eq!(m.resize("mac", FENETRE).unwrap(), Some(Resize::Changed(FENETRE)));
+        assert_eq!(rested(&m).resize("mac", FENETRE).unwrap(), Some(Resize::Changed(FENETRE)));
         assert_eq!(sim.screen.lock().unwrap().isolations, built, "le même écran");
         // « Remettre » tient la nouvelle taille, pas celle du début.
         let fixes = sim.screen.lock().unwrap().mode_fixes;
@@ -3557,7 +3607,7 @@ mod tests {
         m.watch_tick(Instant::now() + Duration::from_secs(60));
         assert_eq!(sim.screen.lock().unwrap().mode_fixes, fixes);
         // GNOME rend encore l'ancienne taille et rallume un écran : la veille attend.
-        assert_eq!(m.resize("mac", Mode { width: 1600, ..FENETRE }).unwrap(), Some(Resize::Changed(Mode { width: 1600, ..FENETRE })));
+        assert_eq!(rested(&m).resize("mac", Mode { width: 1600, ..FENETRE }).unwrap(), Some(Resize::Changed(Mode { width: 1600, ..FENETRE })));
         // Remises du mode et isolements, sous un seul verrou.
         let done = || {
             let screen = sim.screen.lock().unwrap();
@@ -3572,7 +3622,7 @@ mod tests {
         m.watch_tick(Instant::now());
         m.watch_tick(Instant::now() + Duration::from_secs(3));
         assert_eq!(done(), before);
-        assert!(m.resize("mac", FENETRE).unwrap().is_some());
+        assert!(rested(&m).resize("mac", FENETRE).unwrap().is_some());
         sim.screen.lock().unwrap().others = 0;
         let built = sim.screen.lock().unwrap().isolations;
         assert!(events.lock().unwrap().is_empty(), "rien au fil : personne n'a changé de définition");
@@ -3594,40 +3644,40 @@ mod tests {
         let Ability::OnRequest(sizes) = m.ability("mac") else { panic!("sur demande") };
         assert!(sizes.contains(&(2880, 1620)));
         let mode = |width, height| Mode { width, height, refresh: 60 };
-        assert_eq!(m.resize("mac", mode(2880, 1620)).unwrap(), Some(Resize::Changed(mode(2880, 1620))));
+        assert_eq!(rested(&m).resize("mac", mode(2880, 1620)).unwrap(), Some(Resize::Changed(mode(2880, 1620))));
         // Ses tailles restent celles de sa création, pas de la taille en place.
         assert_eq!(m.ability("mac"), Ability::OnRequest(sizes));
-        assert_eq!(m.resize("mac", mode(2881, 1620)).unwrap(), Some(Resize::Rebuild));
+        assert_eq!(rested(&m).resize("mac", mode(2881, 1620)).unwrap(), Some(Resize::Rebuild));
     }
 
     #[test]
     fn un_mode_refuse_rend_celui_d_avant() {
         let (m, sim, _) = suivi();
         sim.screen.lock().unwrap().refuse_modes = true;
-        assert!(matches!(m.resize("mac", FENETRE).unwrap(), Some(Resize::Failed(TV, _))));
+        assert!(matches!(rested(&m).resize("mac", FENETRE).unwrap(), Some(Resize::Failed(TV, _))));
         assert_eq!(sim.screen.lock().unwrap().mode, Some(TV));
         sim.screen.lock().unwrap().refuse_modes = false;
-        assert_eq!(m.resize("mac", FENETRE).unwrap(), Some(Resize::Changed(FENETRE)));
-        assert!(m.resize("mac", Mode { width: 300, ..FENETRE }).is_err(), "hors des bornes");
+        assert_eq!(rested(&m).resize("mac", FENETRE).unwrap(), Some(Resize::Changed(FENETRE)));
+        assert!(rested(&m).resize("mac", Mode { width: 300, ..FENETRE }).is_err(), "hors des bornes");
         assert_eq!(sim.screen.lock().unwrap().mode, Some(FENETRE));
     }
 
     #[test]
     fn seul_l_appareil_en_session_change_la_taille() {
         let (m, sim, _) = suivi();
-        assert_eq!(m.resize("invite", FENETRE).unwrap(), None);
+        assert_eq!(rested(&m).resize("invite", FENETRE).unwrap(), None);
         m.stop("fin");
-        assert_eq!(m.resize("mac", FENETRE).unwrap(), None);
+        assert_eq!(rested(&m).resize("mac", FENETRE).unwrap(), None);
         // Un écran qui n'a pas été prévu pour ça, plusieurs écrans, un prêt : à refaire.
         m.start(Origin::App, TV, None, Some("mac".into()), None, None).unwrap();
-        assert_eq!(m.resize("mac", FENETRE).unwrap(), Some(Resize::Rebuild));
+        assert_eq!(rested(&m).resize("mac", FENETRE).unwrap(), Some(Resize::Rebuild));
         m.set_follow(Some(PLACE));
         m.start_screens(Origin::App, trois_ecrans(), None, Some("mac".into()), None).unwrap();
-        assert_eq!(m.resize("mac", FENETRE).unwrap(), Some(Resize::Rebuild));
+        assert_eq!(rested(&m).resize("mac", FENETRE).unwrap(), Some(Resize::Rebuild));
         m.stop("fin");
         m.set_follow(Some(PLACE));
         m.start_keeping_others(TV, Some("ami".into()), None).unwrap();
-        assert_eq!(m.resize("ami", FENETRE).unwrap(), Some(Resize::Rebuild));
+        assert_eq!(rested(&m).resize("ami", FENETRE).unwrap(), Some(Resize::Rebuild));
         assert_eq!(sim.screen.lock().unwrap().mode, Some(TV));
     }
 

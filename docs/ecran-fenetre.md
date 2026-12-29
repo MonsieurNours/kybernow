@@ -27,7 +27,7 @@ Un invité, un ami à qui l'ordinateur est prêté ou une session à plusieurs �
 - **Jamais refait seul** : un écran qu'il faut refaire ne change que si la personne choisit « Adapter l'écran ». La demande vaut pour cette taille.
 - **Taille déjà connue de l'écran** : si l'une tombe à moins de 1 % de la fenêtre, elle se prend en direct, sans rien demander.
 - **Pas d'aller-retour** : 0,8 s entre deux changements. Une taille refusée n'est pas redemandée.
-- **Arrondi** : vers le bas, à un nombre pair de points entiers. L'image ne dépasse jamais la fenêtre.
+- **Arrondi** : vers le bas, à un nombre pair de points entiers. L'image ne dépasse jamais la fenêtre. Un écart d'arrondi seul ne change rien : une session ouverte à la taille de la fenêtre ne relance pas l'image, même si l'app arrondit autrement ou si l'ordinateur a ramené la définition.
 - **Bornes** : de 640 × 480 à la plus grande taille annoncée au début, sans dépasser 7680 × 4320, ni 4096 pixels de côté en H.264.
 - **Échelle** : celle de l'appareil au début de la session. Elle ne change pas avec la taille, sinon le texte sauterait du simple au double.
 - **Jeu** : l'app demande à la Station avant d'arrêter l'image. Si la Station ne sait pas (certains bureaux Linux), le profil Jeu ou un titre lancé depuis l'accueil comptent pour un jeu.
@@ -72,7 +72,7 @@ Pour rejouer : `apps/core/examples/fenetre.rs`, une session sans fenêtre face �
 | `on_request` | l'écran est à refaire, sauf pour `sizes` ; valeur supposée si la Station ne dit rien |
 | `none` | rien : pas d'écran virtuel, plusieurs écrans, ordinateur prêté |
 
-- `POST /api/stream/resize` : `{"device_id", "width", "height", "refresh", "game"}`, pour l'appareil en session seulement (`409` sinon). `game` : la personne a accepté pendant un jeu.
+- `POST /api/stream/resize` : `{"device_id", "width", "height", "refresh", "game"}`, pour l'appareil en session seulement (`409` sinon), une demi-seconde au moins après le changement précédent (`429` sinon). `game` : la personne a accepté pendant un jeu.
 - Réponse : `state`, et `applied`, le mode de l'écran ensuite.
 
 | `state` | Sens |
