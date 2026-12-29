@@ -195,7 +195,8 @@ export class ScreenSession {
 
   private finish(end: ScreenEnd, text: string) {
     this.over = end
-    this.s.fail(text)
+    // Perdue en route : une panne. Le reste (inactivité, accès retiré, remplacée) est une fin voulue.
+    this.s.fail(text, '', ['relay_lost', 'silent'].includes(end.code))
   }
 
   /** Le bureau : l'écran se prépare, au nom du compte ; quelqu'un s'en sert, la page demande. */

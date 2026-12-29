@@ -8,6 +8,7 @@ import knockUrl from '../../../../brand/v3/produits/sons/knock.flac?url'
 import keyUrl from '../../../../brand/v3/produits/sons/key.flac?url'
 import clapUrl from '../../../../brand/v3/produits/sons/clap.flac?url'
 import snagUrl from '../../../../brand/v3/produits/sons/snag.flac?url'
+import { kept } from './kept'
 
 /** Passage, Retour, Toc toc, Clé, Clap, Accroc. Ni Cran ni Lampe : pas de manette hors session ici, ni de réveil. */
 export type Sound = 'pass' | 'back' | 'knock' | 'key' | 'clap' | 'snag'
@@ -28,20 +29,20 @@ const REST = 5000
 
 function stored(): boolean {
   try {
-    return localStorage.getItem(KEY) !== 'off'
+    return kept.getItem(KEY) !== 'off'
   } catch {
     return true
   }
 }
 
-/** « Sons de l'interface », pour ce navigateur. */
+/** « Sons de l'interface », pour ce navigateur (le temps de l'onglet, ouvert depuis le relais). */
 export const sounds = $state({ on: stored() })
 
 export function setSounds(on: boolean) {
   sounds.on = on
   try {
-    if (on) localStorage.removeItem(KEY)
-    else localStorage.setItem(KEY, 'off')
+    if (on) kept.removeItem(KEY)
+    else kept.setItem(KEY, 'off')
   } catch {
     // Sans stockage, le choix vaut pour cette visite.
   }

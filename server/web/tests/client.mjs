@@ -24,7 +24,7 @@ const neuf = () => ({ authenticated: true, moteur: true, apercu: true, lend: { e
 const ROUTES = {
   'GET /api/session': () => ({ configured: true, authenticated: etat.authenticated, hostname: 'PC du bureau', platform: 'windows', version: '0.90.0' }),
   'GET /api/status': () => ({ activity: { live: null, last: null } }),
-  'GET /api/stream/info': () => ({ os: 'Windows 11 Pro', virtual_display: { available: true }, share: { enabled: true }, lend: { enabled: true, available: true }, station: { version: '0.90.0' } }),
+  'GET /api/stream/info': () => ({ os: 'Windows 11 Pro', virtual_display: { available: true }, share: { enabled: true }, lend: { enabled: true, available: true }, station: { version: '0.90.0', update: { available: false, version: null, installable: false, requires_setup: false, installing: false } } }),
   'GET /api/web/ticket': () => ({ token: 'a.e30.b' }),
   'GET /api/lend': () => etat.lend,
   'POST /api/lend/take-back': () => etat.lend,
