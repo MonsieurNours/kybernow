@@ -154,4 +154,59 @@ KyberNow Link OS garde ses « Réglages du boîtier » ; la liste des raccourcis
 
 ## App LG
 
-Accueil, connexion, échecs, fin, ajout, rejoindre, compte, bienvenue et jeux et apps sont ceux de Linux au salon, à la télécommande et à la Magic Remote. L'image du lanceur vient de l'app. Session, réglages, consoles et prêt gardent leur dessin en attendant.
+Accueil, connexion, échecs, fin, ajout, rejoindre, compte, bienvenue et jeux et apps sont ceux de Linux au salon, à la télécommande et à la Magic Remote. L'image du lanceur vient de l'app. Consoles et prêt gardent leur dessin en attendant.
+
+### Session (`crystal_session.rs`)
+
+| Avant (`ui/session.rs`, `share.rs`, `lend.rs`, `quality.rs`) | Maintenant |
+|---|---|
+| Menu en tuiles : Retour, bouton rouge, L1 + R1 + Start + Select, ou Start, Select et B pour un invité sans manettes | La barre du bas. Les mêmes touches l'ouvrent et la ferment. Un avis qui attend une réponse a d'abord le choix ; la touche demandée de nouveau ouvre le menu |
+| Reprendre, Se déconnecter, Quitter le partage, Arrêter de regarder | « Reprendre » et la fin de la barre |
+| Profils, « prochaine session » pour Auto sans test | « Image ». Le profil choisi est aussi gardé pour l'ordinateur |
+| HDR, sa raison quand il ne se peut pas | « Image », « Couleurs ». Sans dalle HDR, la ligne n'existe pas |
+| Format, débit, débit adaptatif, définition, fréquence, seulement dans les réglages | Aussi dans « Image », tout de suite. Nouveau : « Alléger l'image », et l'avis du réseau qui ralentit |
+| Son : Auto, Stéréo, 5.1 Dolby, 5.1 PCM, Sur l'ordinateur, seulement dans les réglages | Aussi dans « Son », pour la session suivante. Nouveau : « Couper le son ici » |
+| Magic Remote en souris, manette en souris, touches d'un PC ou d'un Mac | « Commandes ». Sans le clavier et la souris, un invité ne les voit pas. Nouveau : couper les vibrations |
+| Raccourcis, rappel à l'arrivée | La liste, depuis « Commandes » ; le rappel en bas de l'image |
+| Manettes branchées, les essayer, indisponibles sur l'ordinateur | « Commandes » ; l'essai a l'ancien dessin pendant une session |
+| Statistiques, trajet d'une image, chemin, mode, pertes | « Statistiques », avec les trente dernières secondes ; « Garder à l'écran » |
+| Partager : code, QR code, demandes, droits, retirer, nouveau code, arrêter | « Partager » ; une demande a son avis, avec ses réponses |
+| Prêter : durée, compte Steam, code, demandes, créneau | « Partager », « Prêter » ; la demande et le créneau ont leur carte sur l'image |
+| Enregistrer, le temps, coupé dans Admin | « Partager », « Enregistrer » ; le temps dans la barre et sur l'image |
+| Qualité de l'image d'un invité, écran regardé | « Image » |
+| Emprunt : prêté par, temps qui reste, rendre, préavis | La barre, sa page de départ, la carte du préavis |
+| Mode jeu de la télé, « Ne plus le dire » | Un avis au premier menu ; le bouton est dans « Image » |
+| « Autre réseau que celui du test », touche verte | Un avis, avec « Refaire le test » ; la touche verte marche toujours |
+| Reconnexion (1/5) | « La connexion s'est interrompue », avec Réessayer et l'accueil |
+| Réglages | « Tous les réglages » ouvre l'ancien dessin : le décodeur a l'image |
+
+Nouveau : une session finie d'ailleurs le dit et propose « Reprendre la main » ; une session inactive prévient avant de se fermer.
+
+Tout fermé, rien n'est mis en page, ni dessiné, ni présenté : la vidéo est seule dans son plan. L'app n'est relue que si elle change.
+
+### Réglages, test Auto et manettes (`crystal_settings.rs`, `crystal_pads.rs`)
+
+| Avant (`ui/settings.rs`, `calibration.rs`, `autotest.rs`, `pads.rs`, `log_send.rs`) | Maintenant |
+|---|---|
+| Profil, « Personnalisé », refaire le test | « Image » ; « Revenir au profil » |
+| Définition, fréquence, format, HDR, débit, débit adaptatif, mode jeu, VRR indisponible | « Image » ; le transport aussi |
+| Son, sortie 5.1 du téléviseur, 7.1 indisponible | « Son » |
+| Manette vue par l'ordinateur, combinaison, Retour, Ctrl agit comme ⌘ | « Commandes » |
+| Reconnexion, réveil par le réseau et son adresse, dernière session | « Connexion ». La règle des images (120 Hz, 60 Hz) n'est plus dessinée : médiane et 95 % se lisent |
+| Version de la Station, mettre à jour, redémarrer, pourquoi pas d'ici, compte, fiche, retirer | « Mise à jour » ; « Rechercher » demande à la Station de regarder tout de suite |
+| QR code d'Admin | « Ouvrir Admin » |
+| Langue, revoir l'accueil | « Général » |
+| Ce téléviseur, réseau et son plafond, décodeur | La fiche de « Cette télé » |
+| Comptes (trois), gérer, se déconnecter, en ajouter, code de l'appareil | « Comptes » |
+| Voir les raccourcis, rappel | « Raccourcis » : la liste est dans la page |
+| Version, mise à jour, versions proposées | « À propos » ; la version du LG Content Store n'a que la sienne |
+| Envoyer le journal | « Cette télé », dans la page ; après un échec, par-dessus l'accueil |
+| Réglage du HDR, ses mires, HGIG, retour à l'automatique | « Cette télé », « Image » et la page des manettes. Les mires restent celles du décodeur, en HDR sous l'interface, un palier par cran |
+| Test Auto | Tout l'écran ; choisi dans les réglages, dans la page |
+| Tester les manettes, gros et petit moteur, gâchettes | La page des manettes. « Vibrer » fait tourner les deux moteurs, ou les gâchettes quand elle en a |
+
+Nouveau, comme sous Linux : les réglages de l'ordinateur que sa Station donne (écrans et son, veille, applications, invités, prêt, enregistrements, canal). Leur lecture et leurs demandes sont communes (`kybernow_ui::computer`, `computer_page`, `computer_core`).
+
+Ce qui ne se montre pas : micro, caméra, stylet, presse-papiers, plusieurs écrans, plusieurs ordinateurs à la fois, PyroWave, texte net, bouton flottant, taper du texte.
+
+L'ancien dessin sert encore pendant une session (réglages, manettes, réglage du HDR, journal) et pour une partie PlayStation.
