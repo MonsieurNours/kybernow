@@ -352,7 +352,7 @@ def repete():
     dit("la 0.90 remise ensuite, sans rien de plus")
 
     olga = compte("olga@exemple.org", "Olga")
-    assert olga == 3, olga
+    assert olga > 1_000_000, f"après une base d'avant, les numéros repartent bien plus loin : {olga}"
     avec_la_sauvegarde(camille, station, olga)
     station.arrete()
 
@@ -373,8 +373,8 @@ def avec_la_sauvegarde(camille: Navigateur, station: Station, olga: int):
     la = comptes()
     assert "olga@exemple.org" not in la and la["camille@exemple.org"] == 1, la
     neuf = compte("paul@exemple.org", "Paul")
-    assert neuf > 1_000_000 > olga, f"un numéro déjà donné resservirait : {neuf}"
-    dit("comptes d'avant la sauvegarde retrouvés, sessions fermées, le compte suivant saute un million de numéros")
+    assert neuf > olga, f"un numéro déjà donné ressert : {neuf}, après {olga}"
+    dit("comptes d'avant la sauvegarde retrouvés, sessions fermées ; le compte suivant ne reprend le numéro de personne, pas même du compte perdu avec la base")
 
 
 def certificat():

@@ -147,13 +147,13 @@ c.execute('PRAGMA foreign_keys = ON')
 for t in ('sessions', 'trusted_browsers', 'email_tokens', 'device_codes', 'devices'):
     c.execute(f'DELETE FROM {t}')
 if c.execute("SELECT 1 FROM sqlite_master WHERE name = 'account_top'").fetchone():
-    c.execute('UPDATE account_top SET top = top + 1000000')
+    c.execute("UPDATE account_top SET top = MAX(top, CAST(strftime('%s', 'now') AS INTEGER))")
 c.commit()
 PY
 sudo chown -R 65532:65532 data
 ```
 
-Une sauvegarde d'avant la 0.90 n'a pas `account_top` : la 0.90 le pose elle-même au démarrage, un million plus loin.
+Les numéros repartent de l'heure du moment : bien plus loin, et jamais deux fois du même endroit. Une sauvegarde d'avant la 0.90 n'a pas `account_top` : la 0.90 le pose elle-même au démarrage, de la même façon.
 
 ```sh
 ls -ln data                                   # tout à 65532
