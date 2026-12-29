@@ -46,8 +46,29 @@ fn lost(key: &str) -> &'static str {
     Box::leak(format!("‹{key}›").into_boxed_str())
 }
 
+/// Les maquettes de la session mettent une espace insécable entière avant « : » ; les apps gardent la règle de la maison,
+/// l'espace fine (docs/i18n.md). Le banc compare le reste : la vitrine écrit comme les maquettes.
+#[cfg(feature = "vitrine")]
+pub mod maquette {
+    use std::cell::{Cell, RefCell};
+    use std::collections::HashMap;
+    thread_local! {
+        static ON: Cell<bool> = const { Cell::new(false) };
+        static KEPT: RefCell<HashMap<&'static str, &'static str>> = RefCell::default();
+    }
+    pub fn wide_colons(on: bool) {
+        ON.set(on);
+    }
+    pub(super) fn colons(t: &'static str) -> &'static str {
+        if !ON.get() || !t.contains("\u{202f}:") { return t }
+        KEPT.with_borrow_mut(|m| *m.entry(t).or_insert_with(|| Box::leak(t.replace("\u{202f}:", "\u{a0}:").into_boxed_str())))
+    }
+}
+
 /// Un texte.
 pub fn tx(key: &str) -> &'static str {
+    #[cfg(feature = "vitrine")]
+    if key.starts_with("session.") && let Some(t) = find(key).and_then(Value::as_str) { return maquette::colons(t) }
     find(key).and_then(Value::as_str).unwrap_or_else(|| lost(key))
 }
 

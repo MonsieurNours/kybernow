@@ -15,7 +15,8 @@ use serde_json::Value;
 /// Ce qui arrive plus tard.
 #[derive(Clone, Debug)]
 pub enum Event {
-    Tick,
+    /// Chaque seconde, à cette heure.
+    Tick(f64),
     Arrival,
     Request,
     Display,
@@ -255,7 +256,7 @@ pub fn start(p: &mut Show, params: &str) -> Result<(), String> {
     // Personne n'a encore touché la souris.
     b.keyboard = true;
     p.sim = Some(s);
-    if !still { p.replies.push((1000.0, Reply::Live(Event::Tick))) }
+    if !still { p.replies.push((990.0, Reply::Live(Event::Tick(990.0)))) }
     if state.starts_with("taille") {
         p.replies.push((900.0, Reply::Live(Event::Sizing)));
         if state == "tailleNon" { p.sim.as_mut().unwrap().sizing = Some((0.0, 0.0)) }
@@ -405,7 +406,7 @@ pub fn happen(p: &mut Show, e: Event) {
     p.ui.at(now);
     let Some(s) = &mut p.sim else { return };
     match e {
-        Event::Tick => { s.tick(); later(p, 1000.0, Event::Tick) }
+        Event::Tick(at) => { s.tick(); p.replies.push((at + 1000.0, Reply::Live(Event::Tick(at + 1000.0)))) }
         Event::Arrival => { if let Some(b) = &mut p.ui.board { b.arrival() } return }
         Event::Request => if !s.s.share.code.is_empty() && s.s.share.guests.is_empty() { s.s.share.request = Some(("Nadia".into(), tx("session.share.iphoneOrIpadAwayFrom").into())) },
         Event::Display => if let Some(a) = &mut s.s.computer.added { a.1 = false },
@@ -425,7 +426,7 @@ pub fn happen(p: &mut Show, e: Event) {
         }
         Event::Play => s.s.role = Role::Guest(Right::Play),
         Event::Page(sub) => { if let Some(b) = &mut p.ui.board { b.panel(Pan::Computer, true, Some(sub)) } return }
-        Event::Sizing => { p.ui.under = picture("img/jeu.webp", "fige"); if let Some(b) = &mut p.ui.board { b.view.sizing = Some(p.ui.size) } later(p, 900.0, Event::Sized); return }
+        Event::Sizing => { let (w, h) = p.ui.size; p.ui.under = html!("<div class=\"sc-fen\" style=\"position:absolute;inset:0;width:auto;height:auto;border-radius:0;box-shadow:none\"><div class=\"sc-vue fige\"><img src=\"img/jeu.webp\" style=\"width:853px;height:533px;transform:scale({},{})\"></img></div></div>", w / 853.0, h / 533.0); if let Some(b) = &mut p.ui.board { b.view.sizing = Some(p.ui.size) } later(p, 900.0, Event::Sized); return }
         Event::Sized => {
             // Un jeu change de définition : la question est posée. Au bureau, l'écran suit tout de suite.
             if let Some(b) = &mut p.ui.board { b.ask_size() }
@@ -474,7 +475,8 @@ pub fn obey(p: &mut Show, c: Command) {
             let refused = p.refuses_size;
             let Some(s) = &mut p.sim else { return };
             if *yes && !refused { s.window = Some((size.0 as u32 * 2, size.1 as u32 * 2)) }
-            p.ui.under = picture("img/jeu.webp", if *yes && !refused { "" } else { "bandes" });
+            let class = if *yes && !refused { "" } else { "bandes" };
+            p.ui.under = html!("<div class=\"sc-fen\" style=\"position:absolute;inset:0;width:auto;height:auto;border-radius:0;box-shadow:none\">{}</div>", picture("img/jeu.webp", class));
             let text = txv("session.taille.theComputerCouldntUseThis", &[("n", "1706\u{a0}×\u{a0}1066")]);
             if let Some(b) = &mut p.ui.board { b.view.sizing = None }
             if *yes && refused { say(p, "image", text, Tone::Warning, 6000.0) }
@@ -501,7 +503,7 @@ pub fn script(p: &mut Show, v: &str) -> Result<(), String> {
         } else if one.contains("document.querySelector") {
             // Le code clique sans pointeur : le foyer ne bouge pas.
             let q = one.split("querySelector").nth(1).and_then(|q| q.split_once(['\'', '`'])).map(|q| q.1).and_then(|q| q.rsplit_once('\'')).map_or("", |q| q.0).replace(".scene.on ", "");
-            press(p, &q)?;
+            pushed(p, &q, false)?;
         } else if one == "b.click()" {
         } else if one == "S.dessine()" {
         } else if let Some((k, v)) = one.strip_prefix("S.etat.").and_then(|x| x.split_once('=')) {
@@ -529,9 +531,12 @@ pub fn script(p: &mut Show, v: &str) -> Result<(), String> {
 
 /// Un élément choisi par le code des maquettes : visible, cliqué, sans prendre le foyer.
 pub fn press(p: &mut Show, q: &str) -> Result<(), String> {
+    pushed(p, q, true)
+}
+fn pushed(p: &mut Show, q: &str, reveal: bool) -> Result<(), String> {
     let n = p.win.all(q, 0).into_iter().find(|n| p.win.laid(*n).is_some_and(|r| r[2] > 0.0)).unwrap_or(NONE);
     if n == NONE { return Err(format!("rien à choisir : {q}")) }
-    p.win.reveal(n, 0.0, 0.0, None);
+    if reveal { p.win.reveal(n, 0.0, 0.0, None); }
     p.ui.at(p.now);
     if let Some(b) = &mut p.ui.board { b.press(n, p.win) }
     p.frame(false);

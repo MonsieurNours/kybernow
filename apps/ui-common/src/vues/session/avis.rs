@@ -39,7 +39,7 @@ pub struct Toast {
 
 pub(super) fn toast_body(s: &Session, v: &View, t: &Toast) -> Html {
     let r: Vec<Html> = t.replies.iter().map(|r| btn(&r.text, r.act, if r.main { "pr" } else { "" }, "", &r.value)).collect();
-    let text = match t.combo { Some(k) => with_combo(k, s.console.is_some(), v.combo), None => html!("{}", t.text) };
+    let text = match t.combo { Some(k) => with_combo(k, s.console.is_some(), v.combo), None => keys(&t.text) };
     html!("{}<div>{}<span>{}</span></div>{}", when(!t.icon.is_empty(), || ic(t.icon)), when(!t.title.is_empty(), || html!("<b>{}</b>", t.title)), text, r)
 }
 /// Le contenu d'un avis, à garder pendant qu'un autre le remplace.
@@ -166,7 +166,7 @@ pub fn allowed(s: &Session, tv: bool, k: char) -> bool {
 
 fn shortcuts(s: &Session, v: &View) -> Html {
     let (tv, con) = (v.tv(), s.console.is_some());
-    let row = |a: &str, b: &str| html!("<li><kbd>{}</kbd><span>{}</span></li>", a, b);
+    let row = |a: &str, b: &str| html!("<li><kbd>{}</kbd><span>{}</span></li>", keys(a), keys(b));
     let block = |t: &str, help: &str, l: Vec<Html>| html!("<section><h3>{}</h3>{}<ul>{}</ul></section>", t, (!help.is_empty()).then(|| html!("<p>{}</p>", help)), l);
     let two = |l: &[(&str, &str)]| l.iter().map(|(a, b)| row(tx(a), tx(b))).collect::<Vec<_>>();
     let mut pad = vec![html!("<li><kbd class=\"k\">{}</kbd><span>{}</span></li>", combo(con, v.combo), tx(if tv || s.floating { "session.shortcuts.openOrCloseTheMenu" } else { "session.shortcuts.openOrCloseTheBar" }))];

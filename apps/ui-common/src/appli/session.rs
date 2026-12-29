@@ -191,6 +191,8 @@ enum Later {
     SwapOver,
     PageOver,
     ToastSwapped,
+    /// Ce qui a été remplacé a fini de s'effacer.
+    Faded,
     /// Le pointeur reste au bord ; il s'est éloigné ; il ne bouge plus.
     Opens,
     Closes,
@@ -409,6 +411,7 @@ impl Board {
             t.motion.since = o.motion.since;
             t.swap = (!self.reduced).then(|| Swap { since: self.now, back: false, old: vue::avis::toast_content(&self.session, &self.view, o) });
             self.later(700.0, Later::ToastSwapped);
+            self.later(100.0, Later::Faded);
         }
         self.view.toast = Some(t);
         self.never(Later::ToastGone);
@@ -489,6 +492,7 @@ impl Board {
                 if !self.reduced {
                     self.view.swap = Some(Swap { since: self.now, back, old });
                     self.later(700.0, Later::SwapOver);
+                    self.later(100.0, Later::Faded);
                 }
             } else {
                 self.view.panel = Some((pan, sub, Move { since: self.now, closing: false }));
@@ -636,6 +640,7 @@ impl Board {
         let old = h.find("class=\"ks-pg\"").and_then(|i| h[i..].find('>').map(|j| i + j + 1)).map(|i| h[i..].trim_end_matches("</div></div>").to_string());
         self.view.page = old.map(|o| Swap { since: self.now, back, old: Html(o) });
         self.later(700.0, Later::PageOver);
+        self.later(100.0, Later::Faded);
     }
 
     fn choose(&mut self, k: &str, v: &str) {
@@ -662,7 +667,7 @@ impl Board {
             "souris" => self.send(Command::Mouse(n)),
             "stylet" => self.send(Command::Pen(n)),
             "immersif" => self.send(Command::Immersive(n)),
-            "manVue" => { self.send(Command::PadSeen { pad: self.view.pad.saturating_sub(1), seen: n }); self.toast(plain("pad", tx("session.gamepadView.theControllerReconnectsForA").into()), 2400.0) }
+            "manVue" => { let seen = ["auto", "ds", "xbox"].iter().position(|k| *k == v).unwrap_or(0); self.send(Command::PadSeen { pad: self.view.pad.saturating_sub(1), seen }); self.toast(plain("pad", tx("session.gamepadView.theControllerReconnectsForA").into()), 2400.0) }
             "cdef" => self.send(Command::ConsoleDefinition(n)),
             "chz" => self.send(Command::ConsoleRate(n)),
             "cfmt" => self.send(Command::ConsoleFormat(n)),
@@ -845,10 +850,11 @@ impl Board {
             }
             Event::Leave => { win.point(None); self.never(Later::Opens); self.view.probe = None }
             Event::Down(x, y) => {
-                self.keyboard = self.tv();
                 win.point(Some((x, y)));
                 win.press(true);
                 let n = win.hovered();
+                // Cliquer ce qui était déjà choisi au clavier ne l'efface pas.
+                self.keyboard = self.tv() || n != NONE && n == win.focused() && win.ring();
                 let p = Self::pt(win, x, y);
                 if n == NONE { return }
                 if win.act(n).is_some_and(|a| a.0 == "bouton") {
@@ -870,7 +876,7 @@ impl Board {
                 win.press(false);
                 if slid || drag.is_some_and(|d| self.dropped(d)) { return }
                 let n = win.hovered();
-                if n != NONE { win.set_focus(n, false); self.fire(n, win) }
+                if n != NONE { win.set_focus(n, self.keyboard); self.fire(n, win) }
             }
             Event::Second(..) | Event::Text(_) | Event::KeyUp(_) => {}
             Event::Wheel { x, y, dx, dy } => { win.wheel(x, y, (dx, dy), self.now); }
@@ -1156,6 +1162,10 @@ impl Board {
                 Later::SwapOver => self.view.swap = None,
                 Later::PageOver => self.view.page = None,
                 Later::ToastSwapped => if let Some(t) = &mut self.view.toast { t.swap = None },
+                Later::Faded => {
+                    let v = &mut self.view;
+                    [v.swap.as_mut(), v.page.as_mut(), v.toast.as_mut().and_then(|t| t.swap.as_mut())].into_iter().flatten().for_each(|s| s.old = Html::default());
+                }
                 Later::Opens => self.open(None),
                 Later::Closes => if self.view.pan.is_none() { self.close() },
                 Later::Edge => self.view.edge = false,

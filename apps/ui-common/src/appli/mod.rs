@@ -5,6 +5,8 @@
 pub mod bloc;
 #[cfg(test)]
 mod essais;
+#[cfg(test)]
+mod essais_session;
 mod parcours;
 mod recherche;
 pub mod session;
@@ -1536,8 +1538,8 @@ impl Ui {
 
     /// Le gabarit de l'écran, à cette heure.
     pub fn html(&mut self) -> Html {
-        if let (Mode::Session, Some(b)) = (self.mode, &self.board) {
-            let h = html!("<div class=\"ecran nuit\">{}{}</div>", self.under, b.html());
+        if self.mode == Mode::Session && (self.board.is_some() || !self.under.is_empty()) {
+            let h = html!("<div class=\"ecran nuit\">{}{}</div>", self.under, self.board.as_ref().map(Board::html));
             let h = if self.place == Place::Deck { html!("<div class=\"dk-w\">{}</div>", h) } else { h };
             return html!("<html class=\"sombre\"><body><section class=\"scene on\" data-scene=\"session-app\">{}</section></body></html>", h);
         }

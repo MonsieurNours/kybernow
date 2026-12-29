@@ -176,7 +176,7 @@ fn pads(s: &Session, v: &View) -> Html {
             .into_iter()
             .map(|(k, ok, usb)| html!("<li class=\"{}\">{}<span>{}{}</span></li>", if ok { "" } else { "non" }, ic(if ok { "ok" } else { "non" }), tx(k), (!ok || usb).then(|| html!(" <small>{}</small>", tx(if ok { "session.gamepadFeatures.overUsb" } else { "session.gamepadFeatures.notAsXbox" })))))
             .collect();
-        html!("{}<ul class=\"ks-marche\">{}</ul>", li(tx("settings.setting.manette.label"), &format!("{} {}", tx(["session.gamepadViewHelp.theDualsenseForGamesThat", "session.gamepadViewHelp.gamesShowTheDualsenseButtons", "session.gamepadViewHelp.forGamesThatOnlyKnow"][p.seen.min(2)]), tx("session.gamepadView.theControllerReconnectsForA")), Some(segn("manVue", tx("session.common.controllerSeenByGames"), &names, p.seen, tv)), "haut2"), l)
+        html!("{}<ul class=\"ks-marche\">{}</ul>", li(tx("settings.setting.manette.label"), &format!("{} {}", tx(["session.gamepadViewHelp.theDualsenseForGamesThat", "session.gamepadViewHelp.gamesShowTheDualsenseButtons", "session.gamepadViewHelp.forGamesThatOnlyKnow"][p.seen.min(2)]), tx("session.gamepadView.theControllerReconnectsForA")), Some(seg("manVue", tx("session.common.controllerSeenByGames"), &["auto", "ds", "xbox"].iter().zip(names).map(|(k, t)| (k.to_string(), t.to_string())).collect::<Vec<_>>(), ["auto", "ds", "xbox"][p.seen.min(2)], &[], tv)), "haut2"), l)
     };
     let all: Vec<Html> = c
         .pads
@@ -207,7 +207,7 @@ fn pads(s: &Session, v: &View) -> Html {
 pub(super) fn controls(s: &Session, v: &View) -> Html {
     let (c, tv) = (&s.controls, v.tv());
     let keys: &[(&str, &str, &str)] = if c.mac { &MAC_KEYS } else { &KEYS };
-    let keys: Vec<Html> = keys.iter().map(|(k, a, b)| html!("<button data-a=\"touche\" data-v=\"{}\"><b>{}</b><small>{}</small></button>", k, tx(a), tx(b))).collect();
+    let keys: Vec<Html> = keys.iter().map(|(k, a, b)| html!("<button data-a=\"touche\" data-v=\"{}\"><b>{}</b><small>{}</small></button>", k, super::keys(tx(a)), super::keys(tx(b)))).collect();
     let keys = html!("<div class=\"ks-tch\"><h3>{}</h3><p>{}</p><div class=\"ks-gr\">{}</div></div>", tx("session.common.keys"), tx("session.touches.sentToTheComputerEven"), keys);
     let rest = if tv {
         html!(

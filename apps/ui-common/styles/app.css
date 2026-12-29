@@ -35,3 +35,7 @@ html,body,.scene.on{display:block;position:absolute;inset:0;margin:0;padding:0;b
 .ks-corps{-kn-estompe:44px}
 /* « 1 image » passe sous les barres du trajet */
 .ks-casc{isolation:isolate}.ks-une{z-index:-1}
+/* les signes des touches, dessinés */
+.ks-sg{display:inline-block;height:.8em;vertical-align:-.03em;fill:none;stroke:currentColor;stroke-width:8.5;stroke-linejoin:round}
+/* ce qui s'efface ne répond plus */
+.ks .m-fantome *{pointer-events:none!important}

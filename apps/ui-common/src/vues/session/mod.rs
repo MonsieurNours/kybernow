@@ -229,8 +229,8 @@ pub(super) fn li(title: &str, help: &str, control: Option<Html>, class: &str) ->
         "<div class=\"ks-l {}\" data-k=\"{}\"><div><b>{}</b>{}</div>{}</div>",
         class,
         title,
-        title,
-        (!help.is_empty()).then(|| html!("<p>{}</p>", help)),
+        keys(title),
+        (!help.is_empty()).then(|| html!("<p>{}</p>", keys(help))),
         control.map(|c| html!("<div class=\"ks-c\">{}</div>", c))
     )
 }
@@ -255,6 +255,27 @@ pub(super) fn head(v: &View, title: &str, more: Option<Html>, under: Option<Html
         more,
         (!tv).then(|| html!("<button class=\"ks-x\" data-a=\"fermerPan\" aria-label=\"{}\">{}</button>", tx("session.common.close"), ic("non")))
     )
+}
+/// Les signes des touches que la charte n'a pas, et que toutes les machines n'ont pas : dessinés, à la taille du texte. Leur
+/// largeur, le vide de chaque côté et leur tracé, en centièmes de la taille.
+const SIGNS: [(char, u32, &str); 6] = [
+    ('⊞', 70, "M10 10h58v58h-58zM39 10v58M10 39h58"),
+    ('⌘', 93, "M31 27V18a10 10 0 1 0-10 10H71a10 10 0 1 0-10-10V62a10 10 0 1 0 10-10H21a10 10 0 1 0 10 10z"),
+    ('⇧', 107, "M53 6L92 42H72V70H34V42H14z"),
+    ('⌥', 97, "M10 18H31L53 66H76M52 18H76"),
+    ('⌃', 89, "M20 40L43 16L66 40"),
+    ('⇥', 94, "M8 40H72M52 20L73 40L52 60M84 18V62"),
+];
+/// Un nom de touche : ses signes sont dessinés.
+pub(super) fn keys(t: &str) -> Html {
+    let mut o = String::new();
+    for c in t.chars() {
+        match SIGNS.iter().find(|s| s.0 == c) {
+            Some((_, w, d)) => o += &html!("<svg class=\"ks-sg\" viewBox=\"0 0 {} 80\" style=\"width:{}em\"><path d=\"{}\"></path></svg>", w, *w as f32 / 100.0, d).0,
+            None => o += &html!("{}", c).0,
+        }
+    }
+    Html(o)
 }
 /// Un détail qui se déplie.
 pub(super) fn fold(key: &str, h: Html) -> Html {
@@ -360,7 +381,7 @@ pub fn session(s: &Session, v: &View) -> Html {
     html!(
         "<div class=\"ks nuit {} {} {}\" data-app=\"{}\" data-teinte=\"{}\" data-lien=\"{}\">{}{}{}{}{}{}{}{}{}{}{}{}{}</div>",
         if s.glass { "" } else { "sans-verre" },
-        if v.edge { "bouge" } else { "" },
+        if v.edge && !v.open { "bouge" } else { "" },
         if s.image.restarting == Restart::Now { "relance" } else { "" },
         if tv { "tele" } else { "bureau" },
         s.tint.name(),

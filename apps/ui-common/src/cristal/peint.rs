@@ -503,7 +503,7 @@ impl Walk<'_> {
         if !s.backdrop.is_empty() {
             let blur = s.backdrop.iter().map(|f| if let Filter::Blur(b) = f { *b } else { 0.0 }).fold(0.0, f32::max);
             // Le découpage de l'élément vaut aussi pour son verre.
-            let cut = s.clip.as_deref().and_then(|c| self.clipped(c, fx, fy, fw, fh, t)).or_else(|| opt(shape.path().and_then(|p| p.transform(t))));
+            let cut = s.clip.as_deref().and_then(|c| if let (Clip::Polygon(q), false) = (c, shape.plain()) { opt(rounded_cut(&shape, &q.iter().map(|(a, b)| (fx + a.get(fw), fy + b.get(fh))).collect::<Vec<_>>()).and_then(|p| p.transform(t))) } else { self.clipped(c, fx, fy, fw, fh, t) }).or_else(|| opt(shape.path().and_then(|p| p.transform(t))));
             self.scene.glass.push(Glass { node: b.node, rect: mapped(t, [x, y, w, h]), blur, path: cut.clone() });
             if let Some(p) = cut {
                 let frame = frame_of(&p, Transform::identity(), 0.0);
@@ -540,13 +540,13 @@ impl Walk<'_> {
         }
         let g = |a: &str| self.d.nodes[b.node].attr(a).and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0) * self.screen.k;
         let (mx, my) = b.overflow();
-        (g("data-gauche").clamp(0.0, mx.max(0.0).ceil()).round(), g("data-haut").clamp(0.0, my.max(0.0).ceil()).round())
+        (g("data-gauche").clamp(0.0, mx.max(0.0).round()).round(), g("data-haut").clamp(0.0, my.max(0.0).round()).round())
     }
 
     /// La hauteur estompée en bas d'une zone : entière jusqu'à 85 % du chemin, puis nulle à la fin. Rien à lire : rien.
     fn fading(&self, i: usize, s: &Computed) -> f32 {
         if s.fade <= 0.0 { return 0.0 }
-        let over = self.p.tree.boxes[i].overflow().1.ceil();
+        let over = self.p.tree.boxes[i].overflow().1.round();
         if over < 1.0 { return 0.0 }
         s.fade * ((1.0 - self.scroll(i).1 / over) / 0.15).clamp(0.0, 1.0)
     }
@@ -1115,6 +1115,37 @@ fn ring(a: &Round, b: &Round) -> Option<Rc<Path>> {
     opt(pb.finish())
 }
 
+/// Une boîte aux coins ronds, coupée par un contour sans creux : le verre s'arrête aux deux.
+fn rounded_cut(o: &Round, by: &[(f32, f32)]) -> Option<Path> {
+    let mut l: Vec<(f32, f32)> = Vec::new();
+    let (x1, y1) = (o.x + o.w, o.y + o.h);
+    let corners = [(o.x, o.y, 180.0f32), (x1, o.y, 270.0), (x1, y1, 0.0), (o.x, y1, 90.0)];
+    for ((x, y, from), (rx, ry)) in corners.into_iter().zip(o.r) {
+        let c = (if x == o.x { x + rx } else { x - rx }, if y == o.y { y + ry } else { y - ry });
+        for i in 0..=12 {
+            let a = (from + 7.5 * i as f32).to_radians();
+            l.push((c.0 + rx * a.cos(), c.1 + ry * a.sin()));
+        }
+    }
+    let turn: f32 = (0..by.len()).map(|i| { let (a, b) = (by[i], by[(i + 1) % by.len()]); a.0 * b.1 - b.0 * a.1 }).sum();
+    for i in 0..by.len() {
+        let (a, b) = (by[i], by[(i + 1) % by.len()]);
+        let side = |p: (f32, f32)| ((b.0 - a.0) * (p.1 - a.1) - (b.1 - a.1) * (p.0 - a.0)) * turn.signum();
+        let mut k = Vec::with_capacity(l.len() + 1);
+        for j in 0..l.len() {
+            let (p, q) = (l[j], l[(j + 1) % l.len()]);
+            let (u, v) = (side(p), side(q));
+            if u >= 0.0 { k.push(p) }
+            if (u < 0.0) != (v < 0.0) { let t = u / (u - v); k.push((p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t)) }
+        }
+        l = k;
+    }
+    let mut pb = PathBuilder::new();
+    for (i, p) in l.iter().enumerate() { if i == 0 { pb.move_to(p.0, p.1) } else { pb.line_to(p.0, p.1) } }
+    pb.close();
+    pb.finish()
+}
+
 fn stroke_op(out: &mut Vec<Op>, path: Rc<Path>, color: Rgba, stroke: Stroke, t: Transform) {
     if color.a <= 0.0 {
         return;
@@ -1183,6 +1214,10 @@ fn shadow(out: &mut Vec<Op>, o: &Round, s: &Shadow, t: Transform, inset: bool) {
         if s.x == 0.0 && s.y == 0.0 && s.spread > 0.0 {
             return fill_op(out, ring(&m, o), Fill::Color(s.color), t, true, false);
         }
+        // Décalée : ce qui dépasse de la boîte.
+        let far = Round { x: o.x - 4000.0, y: o.y - 4000.0, w: o.w + 8000.0, h: o.h + 8000.0, r: [(0.0, 0.0); 4] };
+        fill_op(&mut inner, ring(&far, o), Fill::Color(s.color), t, true, false);
+        return group_op(out, Group { ops: inner, opacity: 1.0, clip: m.path().and_then(|p| p.transform(t)).map(Rc::new), ..Group::default() }, t);
     }
     let pad = s.blur * 1.5 + 2.0;
     let around = if inset { *o } else { m };
@@ -1800,7 +1835,8 @@ impl Surface {
     }
 
     fn shadow(&mut self, o: &Round, blur: f32, color: Rgba, hole: Option<&Round>, inset: Option<&Round>, t: Transform) {
-        let k = t.sx.hypot(t.ky);
+        // Étirée d'un seul côté, l'ombre garde le flou du plus grand.
+        let k = t.sx.hypot(t.ky).max(t.sy.hypot(t.kx));
         let sigma = blur / 2.0 * k;
         if t.kx != 0.0 || t.ky != 0.0 {
             return self.turned_shadow(o, sigma, color, hole, inset, t);

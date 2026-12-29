@@ -243,6 +243,7 @@ fn play(t: &Task, bench: &Path, data: &Value, gl: &mut Offscreen, views: &mut Ve
     let (scene, s) = script(bench, &id)?;
     let place = match scene.as_str() { "link" => Place::Desk, "tv" => Place::Tv, "deck" => Place::Deck, "session" => match id.split('.').nth(1) { Some("bureau" | "fenetre" | "pastille") => Place::Desk, Some("tele") => Place::Tv, _ => return Err("autre appareil".into()) }, "ajouter" | "bienvenue" | "compte" => match id.split('.').nth(1) { Some("ordi") => Place::Desk, Some("tele") => Place::Tv, _ => return Err("autre appareil".into()) }, _ => return Err("pas encore dans la vitrine".into()) };
     crate::i18n::force_english(t.english);
+    crate::textes::maquette::wide_colons(scene == "session");
     // La console portable se dessine en 1728 × 1080, réduits à son écran.
     let (size, k) = if place == Place::Deck { ((1728.0, 1080.0), t.k * t.size.0 / 1728.0) } else { (t.size, t.k) };
     let screen = Screen { w: t.size.0 * t.k, h: t.size.1 * t.k, k, reduced: false };
@@ -288,7 +289,7 @@ impl Show<'_> {
         const FRAME: f64 = 1000.0 / 60.0;
         let end = self.now + ms;
         while self.now < end - 1e-6 {
-            let busy = self.replies.iter().any(|r| !matches!(r.1, Reply::Live(session::Event::Tick))) || self.win.moving() || !matches!(self.ui.mode, Mode::Home | Mode::Session);
+            let busy = self.replies.iter().any(|r| !matches!(r.1, Reply::Live(session::Event::Tick(_)))) || self.win.moving() || !matches!(self.ui.mode, Mode::Home | Mode::Session);
             let soon = self.ui.next() < 3.0 * FRAME;
             self.now = (self.now + if busy || soon { FRAME } else { 3.0 * FRAME }).min(end);
             let (now, l) = (self.now + 1e-6, std::mem::take(&mut self.replies));
