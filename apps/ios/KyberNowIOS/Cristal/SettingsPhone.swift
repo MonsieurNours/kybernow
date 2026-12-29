@@ -166,7 +166,7 @@ private struct SettingsList<Head: View, Page: View>: View {
             HStack(spacing: 13 * u) {
                 KNIcon(i.icon, side: KNIcon.side(for: 21) * u, color: kn.muted)
                 KNText(i.title, .custom(17, weight: 550), maxLines: 2).frame(maxWidth: .infinity, alignment: .leading)
-                KNIcon(i.locked ? .cadenas : .suite, side: KNIcon.side(for: 14) * u, color: kn.faint)
+                KNIcon(i.locked ? .cadenas : .suite, side: KNIcon.side(for: i.locked ? 14 : 21) * u, color: kn.faint)
             }
             .padding(.horizontal, 2).frame(minHeight: 54 * u)
             .background(s.pressed ? kn.surface : .clear)
@@ -185,7 +185,7 @@ private struct SettingsList<Head: View, Page: View>: View {
                     KNText(h.title, .custom(17, weight: 620, leading: 1.25))
                     KNText(h.place, .custom(14, weight: 450, leading: 1.6), color: kn.muted, maxLines: 1)
                 }
-                .padding(.horizontal, 2).padding(.vertical, 7 * u).frame(maxWidth: .infinity, minHeight: 54 * u, alignment: .leading)
+                .padding(.horizontal, 12 * u).padding(.vertical, 7 * u).frame(maxWidth: .infinity, minHeight: 54 * u, alignment: .leading)
                 .background(s.pressed ? kn.surface : .clear)
             }
             .padding(.top, 1).overlay(alignment: .top) { kn.line.frame(height: 1) }

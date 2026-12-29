@@ -31,8 +31,9 @@ struct RgRow: Identifiable {
 
 struct RgTitle: View {
     let text: String
+    @Environment(\.rgPhone) private var phone
     init(_ text: String) { self.text = text }
-    var body: some View { KNText(text, .custom(16.5, weight: 620, width: 106, leading: 1.25, tracking: -0.006)).accessibilityAddTraits(.isHeader) }
+    var body: some View { KNText(text, .custom(16.5, weight: 620, width: 106, leading: 1.25, tracking: -0.006), wrap: phone ? .plain : .pretty).accessibilityAddTraits(.isHeader) }
 }
 
 struct RgHelp: View {

@@ -267,7 +267,7 @@ struct RgHeader<Trailing: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: (phone ? 4 : 3) * u) {
             HStack(spacing: 14 * u) {
-                KNText(title, .title(phone ? 32 : 36, leading: 44 / (phone ? 32 : 36), tracking: -0.028), maxLines: phone ? 2 : 1).padding(.leading, (phone ? -0.64 : -0.72) * u).frame(maxWidth: .infinity, minHeight: 44 * u, alignment: .leading).accessibilityAddTraits(.isHeader)
+                KNText(title, .title(phone ? 32 : 36, leading: 44 / (phone ? 32 : 36), tracking: -0.028), wrap: .balance, maxLines: phone ? 2 : 1).padding(.leading, (phone ? -0.64 : -0.72) * u).frame(maxWidth: .infinity, minHeight: 44 * u, alignment: .leading).accessibilityAddTraits(.isHeader)
                 if !phone { trailing() }
             }
             KNText(help, .custom(16), color: kn.muted)

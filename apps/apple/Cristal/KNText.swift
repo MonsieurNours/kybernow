@@ -303,7 +303,7 @@ struct KNText: View {
 
     var body: some View {
         let s = style.scaled(unit)
-        let text = Self.attributed(string, s, bold: bold, strong: strong?.resolve(in: environment).cgColor)
+        let text = Self.attributed(string, s, bold: bold, strong: strong?.resolve(in: environment).cgColor, base: strong == nil ? nil : (color ?? kn.text).resolve(in: environment).cgColor)
         KNTextSizing(string: text, style: s, wrap: wrap, maxLines: maxLines) {
             Canvas(opaque: false, rendersAsynchronously: false) { ctx, size in
                 let l = KNTextLayout(text, style: s, width: size.width - 2 * KNTextSizing.bleed + 0.5, wrap: wrap, maxLines: maxLines)
@@ -332,17 +332,18 @@ struct KNText: View {
         s.reduce(0) { $0 + ($1 == mark ? 1 : 0) } % 2 == 1 ? [s] : s.split(separator: mark, omittingEmptySubsequences: false)
     }
 
-    /// `*mot*` : en gras ; la couleur vient du contexte de dessin.
-    static func attributed(_ s: String, _ style: KNStyle, bold: CGFloat, strong: CGColor? = nil) -> NSAttributedString {
+    /// `*mot*` : en gras ; la couleur vient du contexte de dessin. Avec `strong`, chaque
+    /// morceau porte la sienne : sur iOS, celle du gras restait au reste de la phrase.
+    static func attributed(_ s: String, _ style: KNStyle, bold: CGFloat, strong: CGColor? = nil, base: CGColor? = nil) -> NSAttributedString {
         let out = NSMutableAttributedString()
         for (i, part) in pieces(s[...], "*").enumerated() where !part.isEmpty {
             var a: [NSAttributedString.Key: Any] = [
                 NSAttributedString.Key(kCTFontAttributeName as String): style.font(weight: i % 2 == 1 ? bold : nil),
                 NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String): true,
             ]
-            if i % 2 == 1, let strong {
+            if let own = i % 2 == 1 ? strong : base {
                 a[NSAttributedString.Key(kCTForegroundColorFromContextAttributeName as String)] = nil
-                a[NSAttributedString.Key(kCTForegroundColorAttributeName as String)] = strong
+                a[NSAttributedString.Key(kCTForegroundColorAttributeName as String)] = own
             }
             if style.tracking != 0 { a[NSAttributedString.Key(kCTKernAttributeName as String)] = style.tracking }
             // `02:14` : un chiffre dans la phrase, en Martian Mono.

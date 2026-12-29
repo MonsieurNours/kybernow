@@ -466,9 +466,9 @@ private struct RgPath: View {
             }
             .frame(height: 104 * u).accessibilityHidden(true)
             HStack(alignment: .firstTextBaseline, spacing: 0) {
-                // Au téléphone, la phrase reprend sous le point : quatre espaces lui gardent sa place.
+                // Au téléphone, la phrase reprend sous le point : des espaces lui gardent sa place.
                 KNDot(state: .on, text: 15 * u).padding(.trailing, 10 * u).alignmentGuide(.firstTextBaseline) { $0[.bottom] }.frame(width: phone ? 0 : nil, alignment: .leading)
-                KNText((phone ? "\u{A0}\u{A0}\u{A0}\u{A0}" : "") + "*" + rg("path.\(k)") + "* " + rg("path.\(k)T", ["relais": desk.relayName]) + (k == "local" && !desk.direct ? " " + rg("path.relaisA") : ""), .custom(15, leading: 1.4), color: kn.muted, strong: kn.text)
+                KNText((phone ? "\u{A0}\u{A0}\u{A0}\u{A0}\u{202F}\u{202F}" : "") + "*" + rg("path.\(k)") + "* " + rg("path.\(k)T", ["relais": desk.relayName]) + (k == "local" && !desk.direct ? " " + rg("path.relaisA") : ""), .custom(15, leading: 1.4), color: kn.muted, strong: kn.text)
             }
         }
         .accessibilityElement(children: .combine)
