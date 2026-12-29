@@ -15,8 +15,8 @@ use banc::trace::{self, Trace};
 
 // Le calcul du débit automatique des apps, repris tel quel : le rejeu juge
 // toujours le code de la branche en cours. Il ne lit de la seconde que
-// l'aller-retour, les pertes, les octets, les trous et le canal de retour
-// (absent ici) ; les petits modules
+// l'aller-retour, les pertes, les octets, les trous, le débit demandé et le
+// canal de retour (absent ici) ; les petits modules
 // ci-dessous tiennent la place de ceux du cœur.
 #[path = "../../../apps/core/src/adaptive.rs"]
 #[allow(dead_code)]
@@ -30,6 +30,7 @@ mod latency {
         pub lost_packets: u32,
         pub bytes: u64,
         pub holes: u32,
+        pub target: Option<crate::adaptive::TargetBitrate>,
         /// Canal de retour de la Station : le banc n'en simule pas (pertes
         /// estimées, comme face à une Station sans lui).
         pub feedback: Option<Feedback>,
@@ -61,7 +62,8 @@ struct DebitAutomatique(adaptive::AdaptiveBitrate);
 
 impl Controle for DebitAutomatique {
     fn seconde(&mut self, m: &Mesure, besoin: u32) -> u32 {
-        let s = latency::Second { rtt_ms: m.rtt_ms, lost_packets: m.lost_packets, bytes: m.bytes, holes: m.holes, feedback: None };
+        let target = adaptive::TargetBitrate { bitrate: self.0.bitrate(besoin), profile: besoin, reason: adaptive::TargetReason::Auto };
+        let s = latency::Second { rtt_ms: m.rtt_ms, lost_packets: m.lost_packets, bytes: m.bytes, holes: m.holes, target: Some(target), feedback: None };
         self.0.second(&s, besoin);
         self.0.bitrate(besoin)
     }
