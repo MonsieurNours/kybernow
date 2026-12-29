@@ -1,0 +1,205 @@
+diff --git a/kyproto/src/protocol/driver/av/audio_unreliable.rs b/kyproto/src/protocol/driver/av/audio_unreliable.rs
+--- a/kyproto/src/protocol/driver/av/audio_unreliable.rs
++++ b/kyproto/src/protocol/driver/av/audio_unreliable.rs
+@@ -436,9 +436,15 @@
+         // KyberNow: what the client already has, to skip an identical copy.
+         let mut last_codec = None;
+         let mut last_config: Option<Bytes> = None;
++        // KyberNow (0103): packets may still be ready after the one just sent.
++        // One left per message received: twenty sounds before the first config
++        // stayed nineteen late for the whole session.
++        let mut more = false;
+ 
+         loop {
+             tokio::select! {
++                biased;
++                () = std::future::ready(()), if more => {}
+                 msg = rx.recv() => {
+                     match msg {
+                         Some(RecvMsg::Stream(msg)) => {
+@@ -459,6 +465,14 @@
+ 
+                             if kypacket_seq >= next_kypacket_seq {
+                                 pending_group.insert_stream_packet(kypacket_seq, msg.packet);
++                            } else if let AVPacket::Media(media) = &msg.packet
++                                && last_config.as_ref() != Some(&media.payload)
++                            {
++                                // KyberNow (0103): the sound went past it, but
++                                // what follows needs this config: now.
++                                last_config = Some(media.payload.clone());
++                                tx_client.send(msg.packet).await.map_err(ProtocolError::new)?;
++                                continue;
+                             }
+                         }
+                         Some(RecvMsg::Datagram(msg)) => {
+@@ -487,7 +501,9 @@
+                 } => {}
+             }
+ 
+-            match pending_group.take_next_packet(next_kypacket_seq) {
++            let action = pending_group.take_next_packet(next_kypacket_seq);
++            more = matches!(action, Action::Packet { .. });
++            match action {
+                 Action::None => deadline = None,
+                 Action::Deadline(instant) => {
+                     deadline = Some(instant);
+@@ -997,6 +1013,63 @@
+         assert!(sounds(&got) >= 10);
+     }
+ 
++    /// The task, and what goes in and out of it.
++    fn process() -> (mpsc::Sender<RecvMsg>, mpsc::Receiver<AVPacket>) {
++        let (tx, rx) = mpsc::channel(64);
++        let (tx_client, rx_client) = mpsc::channel(256);
++        tokio::spawn(AudioUnreliableProtocolRecvDriver::process(rx, tx_client, KyArc::new(KyMutex::new(ProtocolStats::default()))));
++        (tx, rx_client)
++    }
++
++    fn stream(packet: AVPacket, raw_kypacket_seq: u32) -> RecvMsg {
++        RecvMsg::Stream(StreamMsg { packet, raw_kypacket_seq })
++    }
++
++    fn datagram(seq: u32) -> RecvMsg {
++        RecvMsg::Datagram(DatagramMsg { data: sound(seq as u8), raw_kypacket_seq: seq, datagram_number: 0, end: true })
++    }
++
++    /// What the client has once the task has nothing left to do.
++    async fn received(rx: &mut mpsc::Receiver<AVPacket>) -> Vec<AVPacket> {
++        tokio::time::sleep(Duration::from_millis(5)).await;
++        std::iter::from_fn(|| rx.try_recv().ok()).collect()
++    }
++
++    // KyberNow (0103): nineteen sounds stayed behind until the end.
++    #[tokio::test]
++    async fn sounds_before_the_first_config_leave_no_delay() {
++        let (tx, mut rx) = process();
++        tx.send(stream(codec(), 0)).await.unwrap();
++        for seq in 1..=20 {
++            tx.send(datagram(seq)).await.unwrap();
++        }
++        tx.send(stream(config(b"a"), 0)).await.unwrap();
++        let got = received(&mut rx).await;
++        assert_eq!((configs(&got), sounds(&got)), (1, 20));
++        tx.send(datagram(21)).await.unwrap();
++        let got = received(&mut rx).await;
++        assert!(matches!(&got[..], [AVPacket::Media(m)] if m.payload[..] == [21]));
++    }
++
++    // KyberNow (0103): the sound no longer waits for it, the decoder does.
++    #[tokio::test]
++    async fn a_new_config_too_late_is_given_at_once() {
++        let (tx, mut rx) = process();
++        for msg in [stream(codec(), 0), stream(config(b"a"), 0), datagram(1), datagram(3)] {
++            tx.send(msg).await.unwrap();
++        }
++        tokio::time::sleep(AudioUnreliableProtocolRecvDriver::MAX_BUFFERING + Duration::from_millis(10)).await;
++        assert_eq!(sounds(&received(&mut rx).await), 2);
++        tx.send(stream(config(b"b"), 2)).await.unwrap();
++        let got = received(&mut rx).await;
++        assert!(matches!(&got[..], [AVPacket::Media(m)] if m.payload[..] == *b"b"));
++        // The same one late says nothing new; the sound goes on.
++        tx.send(stream(config(b"b"), 3)).await.unwrap();
++        tx.send(datagram(4)).await.unwrap();
++        let got = received(&mut rx).await;
++        assert_eq!((configs(&got), sounds(&got)), (0, 1));
++    }
++
+     // The second one before the first was read, and a new one in mid-session.
+     #[test]
+     fn a_later_config_keeps_its_rank() {
+diff --git a/kyproto/src/protocol/driver/av/audio_unreliable_fec.rs b/kyproto/src/protocol/driver/av/audio_unreliable_fec.rs
+--- a/kyproto/src/protocol/driver/av/audio_unreliable_fec.rs
++++ b/kyproto/src/protocol/driver/av/audio_unreliable_fec.rs
+@@ -326,9 +326,15 @@
+         // KyberNow: what the client already has, to skip an identical copy.
+         let mut last_codec = None;
+         let mut last_config: Option<Bytes> = None;
++        // KyberNow (0103): packets may still be ready after the one just sent.
++        // One left per message received: twenty sounds before the first config
++        // stayed nineteen late for the whole session.
++        let mut more = false;
+ 
+         loop {
+             tokio::select! {
++                biased;
++                () = std::future::ready(()), if more => {}
+                 msg = rx.recv() => {
+                     match msg {
+                         Some(RecvMsg::Stream(msg)) => {
+@@ -349,6 +355,14 @@
+ 
+                             if kypacket_seq >= next_kypacket_seq {
+                                 pending_group.insert_stream_packet(kypacket_seq, msg.packet);
++                            } else if let AVPacket::Media(media) = &msg.packet
++                                && last_config.as_ref() != Some(&media.payload)
++                            {
++                                // KyberNow (0103): the sound went past it, but
++                                // what follows needs this config: now.
++                                last_config = Some(media.payload.clone());
++                                tx_client.send(msg.packet).await.map_err(ProtocolError::new)?;
++                                continue;
+                             }
+                         }
+                         Some(RecvMsg::Datagram(msg)) => {
+@@ -377,7 +391,9 @@
+                 } => {}
+             }
+ 
+-            match pending_group.take_next_packet(next_kypacket_seq) {
++            let action = pending_group.take_next_packet(next_kypacket_seq);
++            more = matches!(action, Action::Packet { .. });
++            match action {
+                 Action::None => deadline = None,
+                 Action::Deadline(instant) => {
+                     deadline = Some(instant);
+@@ -746,6 +762,50 @@
+             packet,
+             kypacket_seq: self.kypacket_seq,
+             instant: Instant::now(),
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn stream(tag: &'static [u8], raw_kypacket_seq: u32) -> RecvMsg {
++        let header = MediaPacketHeader { is_config: true, is_key: false, pts: 0, size: tag.len() as u32 };
++        let packet = AVPacket::Media(MediaPacket { header, payload: Bytes::from_static(tag) });
++        RecvMsg::Stream(StreamMsg { packet, raw_kypacket_seq })
++    }
++
++    fn datagram(seq: u32) -> RecvMsg {
++        let mut data = MediaPacketHeader { is_config: false, is_key: true, pts: 0, size: 1 }.serialize().to_vec();
++        data.push(seq as u8);
++        let encoder = raptorq::Encoder::with_defaults(&data, 1200);
++        let (payload_id, data) = encoder.get_encoded_packets(0).remove(0).split();
++        RecvMsg::Datagram(DatagramMsg { data: data.into(), raw_kypacket_seq: seq, oti: encoder.get_config(), payload_id })
++    }
++
++    // KyberNow (0103): as in audio_unreliable.rs, no sound left behind, and a
++    // new config too late given at once.
++    #[tokio::test]
++    async fn nothing_waits_and_no_config_is_lost() {
++        let (tx, rx) = mpsc::channel(64);
++        let (tx_client, mut rx_client) = mpsc::channel(256);
++        tokio::spawn(AudioUnreliableFecProtocolRecvDriver::process(rx, tx_client, KyArc::new(KyMutex::new(ProtocolStats::default()))));
++        let mut received = async || {
++            tokio::time::sleep(Duration::from_millis(5)).await;
++            std::iter::from_fn(|| rx_client.try_recv().ok()).collect::<Vec<_>>()
++        };
++        for seq in 1..=20 {
++            tx.send(datagram(seq)).await.unwrap();
+         }
++        tx.send(stream(b"a", 0)).await.unwrap();
++        assert_eq!(received().await.len(), 21);
++        tx.send(datagram(22)).await.unwrap();
++        tokio::time::sleep(AudioUnreliableFecProtocolRecvDriver::MAX_BUFFERING + Duration::from_millis(10)).await;
++        // The hole, then the sound.
++        assert_eq!(received().await.len(), 2);
++        tx.send(stream(b"b", 21)).await.unwrap();
++        let got = received().await;
++        assert!(matches!(&got[..], [AVPacket::Media(m)] if m.payload[..] == *b"b"));
+     }
+ }
