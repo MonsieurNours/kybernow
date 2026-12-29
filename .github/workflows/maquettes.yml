@@ -10,10 +10,10 @@ name: Maquettes
 on:
   push:
     branches: [main, refonte-0.90]
-    paths: ['tests/maquettes/**', 'docs/refonte-0.90/cristal/**', 'site/**', 'apps/windows/ui/**', 'apps/cristal/**', 'brand/v3/**', 'apps/windows/setup/ui/**', 'server/web/**', 'server/installer/ui/**', 'server/tray/panel/**', 'server/tray/view/**', '.github/workflows/maquettes.yml']
+    paths: ['tests/maquettes/**', 'docs/refonte-0.90/cristal/**', 'site/**', 'apps/windows/ui/**', 'apps/cristal/**', 'apps/ui-common/styles/**', 'apps/ui-common/outils/**', 'brand/v3/**', 'apps/windows/setup/ui/**', 'server/web/**', 'server/installer/ui/**', 'server/tray/panel/**', 'server/tray/view/**', '.github/workflows/maquettes.yml']
   pull_request:
     branches: [main, refonte-0.90]
-    paths: ['tests/maquettes/**', 'docs/refonte-0.90/cristal/**', 'site/**', 'apps/windows/ui/**', 'apps/cristal/**', 'brand/v3/**', 'apps/windows/setup/ui/**', 'server/web/**', 'server/installer/ui/**', 'server/tray/panel/**', 'server/tray/view/**', '.github/workflows/maquettes.yml']
+    paths: ['tests/maquettes/**', 'docs/refonte-0.90/cristal/**', 'site/**', 'apps/windows/ui/**', 'apps/cristal/**', 'apps/ui-common/styles/**', 'apps/ui-common/outils/**', 'brand/v3/**', 'apps/windows/setup/ui/**', 'server/web/**', 'server/installer/ui/**', 'server/tray/panel/**', 'server/tray/view/**', '.github/workflows/maquettes.yml']
   workflow_dispatch:
 
 permissions:
@@ -40,6 +40,8 @@ jobs:
           node-version: 24
       - name: Essais du banc
         run: node --test tests/maquettes/essais/*.test.mjs
+      - name: Feuille de style de Linux et LG tirée des maquettes
+        run: node apps/ui-common/outils/feuille.mjs --verifie
       - name: Références de contrôle
         run: node tests/maquettes/banc.mjs empreintes link.accueil,tv.accueil,phone.accueil,session.bureau.pan.image,computer.image,admin.accueil,relay.accueil,installer.bienvenue --verifie --seul
 
