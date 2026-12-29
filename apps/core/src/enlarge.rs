@@ -1,22 +1,21 @@
 //! Agrandir l'image à la taille de l'écran (docs/agrandissement.md) : ce
-//! qu'une session en sait, tous ses écrans compris. La règle est celle du cœur
-//! (`kybernow_core::upscale`) ; ici, son horloge, ce que la personne a choisi et
-//! qui prévenir quand elle se coupe. Sans rien de Windows (essayé sur le Mac) ;
-//! le dessin est dans `upscaler.rs`.
+//! qu'une session en sait, tous ses écrans compris. La règle est dans
+//! [`crate::upscale`] ; ici, son horloge, ce que la personne a choisi et qui
+//! prévenir quand elle se coupe. Pour les apps Windows et Linux, dont le dessin
+//! suit chacune à sa façon ; les apps Apple passent par leur pont.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::Instant;
 
-use kybernow_core::follow::Size;
-use kybernow_core::i18n::Lang;
-use kybernow_core::profile::Profile;
-use kybernow_core::upscale::{self, Draw, State, Upscale};
+use crate::follow::Size;
+use crate::i18n::Lang;
+use crate::profile::Profile;
+use crate::upscale::{self, Draw, State, Upscale};
 
-use crate::sync::Locked;
-
-/// Allumé pour cet ordinateur ? Sur ce PC, une retouche garde le nom du profil
-/// dont elle part (`store::Settings::profile`) : il n'y a pas d'autre base.
+/// Allumé pour cet ordinateur ? `profile` : le nom gardé avec ses réglages. Dans
+/// ces apps, une retouche garde le nom du profil dont elle part : il n'y a pas
+/// d'autre base.
 pub fn chosen(choice: Option<bool>, profile: &str) -> bool {
     upscale::on(choice, Profile::parse(profile), None)
 }
@@ -63,13 +62,18 @@ pub fn new_screen() -> u32 {
 }
 
 impl Enlarge {
+    /// Un fil tombé pendant qu'il le tenait ne doit pas arrêter l'image.
+    fn kept(&self) -> MutexGuard<'_, Kept> {
+        self.kept.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// Les réglages de l'ordinateur : au départ, puis à chaque changement, d'où
     /// qu'il vienne (panneau, réglages ouverts pendant la session, profil).
     /// Rallumé par la personne, il a de nouveau sa chance ; un changement de
     /// profil n'efface pas une coupure.
     pub fn set(&self, choice: Option<bool>, profile: &str, sharpness: u8) {
         let on = chosen(choice, profile);
-        let mut k = self.kept.locked();
+        let mut k = self.kept();
         if choice == Some(true) && k.choice != Some(true) {
             k.rule.retry();
         }
@@ -81,7 +85,7 @@ impl Enlarge {
 
     /// Coupé tout seul, puis rallumé : le réglage, lui, n'avait pas changé.
     pub fn again(&self) {
-        self.kept.locked().rule.retry();
+        self.kept().rule.retry();
         self.turn.fetch_add(1, Ordering::Relaxed);
     }
 
@@ -106,7 +110,7 @@ impl Enlarge {
             return Draw::Plain;
         }
         let size = |(width, height): (u32, u32)| Size { width, height };
-        let mut k = self.kept.locked();
+        let mut k = self.kept();
         if main {
             k.screen = screen;
         }
@@ -115,9 +119,9 @@ impl Enlarge {
 
     /// Une image vient d'être agrandie, en `ms` de carte graphique.
     pub fn drawn(&self, ms: f64) {
-        let told = self.kept.locked().rule.drawn(self.started.elapsed().as_secs_f64(), ms);
+        let told = self.kept().rule.drawn(self.started.elapsed().as_secs_f64(), ms);
         if told {
-            log::info!("agrandissement coupé : {ms:.1} ms par image, ce PC ne suit pas");
+            log::info!("agrandissement coupé : {ms:.1} ms par image, cet appareil ne suit pas");
             if let Some(f) = self.cut.get() {
                 f();
             }
@@ -125,19 +129,19 @@ impl Enlarge {
     }
 
     /// La carte ne sait pas agrandir, ou ne dit pas ce que cela lui coûte :
-    /// sans mesure, rien ne l'arrêterait sur un PC qui ne suit pas.
+    /// sans mesure, rien ne l'arrêterait sur un appareil qui ne suit pas.
     pub fn unavailable(&self, why: &str) {
         log::warn!("agrandissement : {why}, image étirée");
-        self.kept.locked().rule.unavailable();
+        self.kept().rule.unavailable();
     }
 
     pub fn forget(&self, screen: u32) {
-        self.kept.locked().rule.forget(screen);
+        self.kept().rule.forget(screen);
     }
 
     /// Pour le panneau Image ; rien : ne pas proposer le réglage.
     pub fn view(&self, lang: Lang, window: bool) -> Option<View> {
-        let k = self.kept.locked();
+        let k = self.kept();
         let state = k.rule.state(k.screen);
         Some(View { help: state.text(lang, window)?, cut: matches!(state, State::TooSlow { .. }) })
     }
@@ -152,7 +156,7 @@ mod tests {
 
     /// L'appareil ne suit pas : la règle avance d'elle-même, sans attendre.
     fn cut(e: &Enlarge) {
-        let mut k = e.kept.locked();
+        let mut k = e.kept();
         let from = e.started.elapsed().as_secs_f64();
         for i in 0..400 {
             k.rule.drawn(from + f64::from(i) / 60.0, 14.0);

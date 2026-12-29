@@ -35,10 +35,8 @@ mod decoder;
 mod displays;
 #[cfg(windows)]
 mod discovery;
-// Agrandir l'image à la taille de l'écran : ce qu'une session en sait (se teste
-// sur le Mac), puis l'agrandisseur Direct3D et son essai hors ligne.
-#[cfg_attr(not(windows), allow(dead_code))]
-mod enlarge;
+// Agrandir l'image à la taille de l'écran : l'agrandisseur Direct3D, puis son
+// essai hors ligne.
 #[cfg(windows)]
 mod upscaler;
 #[cfg(windows)]

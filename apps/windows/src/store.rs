@@ -42,7 +42,7 @@ pub struct Settings {
     pub adaptive: bool,
     /// « Agrandir l'image à la taille de l'écran » (docs/agrandissement.md) :
     /// ce que la personne a choisi ; `None` tant qu'elle n'y a pas touché, la
-    /// valeur suit alors le profil (`enlarge::chosen`, éteint en Jeu). Propre à
+    /// valeur suit alors le profil (`kybernow_core::enlarge::chosen`, éteint en Jeu). Propre à
     /// ce PC, hors du profil.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub upscale: Option<bool>,

@@ -1735,7 +1735,7 @@ fn displays_info(app: AppHandle, id: String, settings: Settings) -> Result<Displ
     let size = |width, height| kybernow_core::follow::Size { width, height };
     let state = kybernow_core::upscale::plan(size(mode.width, mode.height), size(own.width, own.height));
     let upscale_why = if matches!(state, kybernow_core::upscale::State::Active { .. }) { None } else { state.text(i18n::lang(), false) };
-    let upscale = crate::enlarge::chosen(c.settings.upscale, &c.settings.profile);
+    let upscale = kybernow_core::enlarge::chosen(c.settings.upscale, &c.settings.profile);
     Ok(DisplaysInfo { enabled: choice.setting_enabled(), shown: choice.shown_setting().as_str(), count, virtual_display: choice.virtual_display, hdr, hdr_on, plan: planned, upscale, upscale_why })
 }
 

@@ -109,7 +109,7 @@ pub struct Link {
     /// partie du cœur demande elle-même ses images clés.
     pub console: OnceLock<ConsoleLink>,
     /// Agrandissement (docs/agrandissement.md), pour tous les écrans de la session.
-    pub enlarge: crate::enlarge::Enlarge,
+    pub enlarge: kybernow_core::enlarge::Enlarge,
 }
 
 /// Ce que le fil de l'image dit à une partie sur console : le décodeur a

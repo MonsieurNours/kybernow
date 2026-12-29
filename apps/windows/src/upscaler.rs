@@ -4,7 +4,7 @@
 //! propre taille (SDR en 8 bits, HDR en PQ 10 bits, comme la chaîne d'échange),
 //! est agrandie à la taille affichée, puis rendue plus nette en la posant dans
 //! la fenêtre. Quand agrandir, avec quelle netteté : la règle du cœur
-//! (`enlarge.rs`).
+//! (`kybernow_core::enlarge`).
 //!
 //! Créé au premier agrandissement : une session qui n'agrandit pas ne compile
 //! rien et ne garde aucune texture.

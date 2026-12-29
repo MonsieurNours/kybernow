@@ -96,7 +96,7 @@ pub struct Stats {
     /// L'agrandissement de l'image : son aide, et s'il s'est coupé tout seul ;
     /// rien quand la carte ne sait pas le faire.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub upscale: Option<crate::enlarge::View>,
+    pub upscale: Option<kybernow_core::enlarge::View>,
 }
 
 /// Bilan d'une session terminée.

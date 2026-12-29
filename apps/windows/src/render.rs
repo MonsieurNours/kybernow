@@ -39,7 +39,7 @@ use crate::decoder::ff::*;
 use crate::decoder::{frame_hdr, is_hw_frame};
 use crate::gpu::{ContextLock, Gpu};
 use crate::hdr::{self, FrameHdr, Output, ScreenHdr};
-use crate::enlarge::Enlarge;
+use kybernow_core::enlarge::Enlarge;
 use crate::overlay::{Glass, Layer, Slot};
 use crate::upscaler::Upscaler;
 use crate::video::Link;
@@ -504,7 +504,7 @@ impl Renderer {
                 layers: Vec::new(),
                 blurred: None,
                 link: None,
-                screen_id: crate::enlarge::new_screen(),
+                screen_id: kybernow_core::enlarge::new_screen(),
                 enlarge_turn: 0,
                 upscaler: None,
                 settles: None,
