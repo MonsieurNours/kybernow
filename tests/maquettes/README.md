@@ -26,7 +26,7 @@ cd tests/maquettes && node banc.mjs etat
 
 - Position et taille : 1 point logique au plus. Aplats : la même couleur, à 1 niveau sur 255 près (4 à travers un verre translucide). Textes coupés, absents, d'une autre graisse, rayons, coins coupés, ombres, éléments en trop : refusés.
 - Le lissage des lettres, propre à chaque système, est mesuré sur l'ensemble de l'écran, retiré, et affiché. C'est la seule tolérance.
-- Une zone que l'app ne peut pas reproduire (barre d'état, sélecteur du système, vidéo) s'écrit dans [exclusions.json](exclusions.json) avec sa raison ; le rapport la hachure. Pas de raison, pas d'exclusion.
+- Une zone que l'app ne peut pas reproduire (barre d'état, sélecteur du système, vidéo) s'écrit dans [exclusions.json](exclusions.json) avec sa raison ; le rapport la hachure. Pas de raison, pas d'exclusion. `langue` et `theme` la limitent à une prise.
 - Les menus dessinés par le système (`"comparaison": "textes"`) ne se comparent que par leurs entrées ; il faut le relevé `.json` de l'app.
 
 ## Les fichiers

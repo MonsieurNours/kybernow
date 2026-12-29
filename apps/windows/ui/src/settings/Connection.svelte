@@ -16,6 +16,7 @@
   const W = 922
   const last = $derived(room.computer.last?.median_ms != null ? room.computer.last : null)
   const nb = (n: number) => n.toLocaleString(lang() === 'en' ? 'en' : 'fr', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  const upper = (s: string) => s.replace(/^./, (x) => x.toUpperCase())
   /** La règle va de 0 à 20 ms, ou plus loin si la session était plus lente. */
   const end = $derived(Math.max(20, Math.ceil((last?.p95_ms ?? 0) / 10) * 10))
   const at = $derived((ms: number) => (Math.min(ms, end) / end) * W)
@@ -25,7 +26,8 @@
       [8.33, '120 Hz'],
       [16.67, '60 Hz'],
     ]
-      .map(([v, n]) => `<path class="s-t" d="M${at(+v)} 26v16"/>${mot(at(+v) + (+v < 9 ? -6 : 6), 14, n, 'm', +v < 9 ? 'end' : 'start')}`)
+      // Une échelle longue serre les repères : celui dont le nom n'a plus sa place garde son trait seul.
+      .map(([v, n], i, all) => `<path class="s-t" d="M${at(+v)} 26v16"/>${+v > 9 || at(+v) - (i ? at(+all[i - 1][0]) : 0) > (i ? 66 : 60) || (i === 1 && at(+v) > 60 && at(+all[0][0]) < 60) ? mot(at(+v) + (+v < 9 ? -6 : 6), 14, n, 'm', +v < 9 ? 'end' : 'start') : ''}`)
       .join('') + mot(0, 60, '0', 'm') + mot(W, 60, `${end} ms`, 'm', 'end'),
   )
   const sent = $derived(
@@ -57,7 +59,7 @@
 {#if last?.stages}<Scene kind="connexion" name={room.computer.name} here={String(page.names.moi)} x={{ stages: last.stages }} />{/if}
 {#if last}
   <div class="rg-dern">
-    <div class="rg-dt"><h4>{T('lastSession.0')}</h4><p>{[moment(last.at), duration(last.seconds), ...sent].join(' · ')}</p></div>
+    <div class="rg-dt"><h4>{T('lastSession.0')}</h4><p>{[upper(moment(last.at)), duration(last.seconds), ...sent].join(' · ')}</p></div>
     <p class="rg-med"><b>{nb(last.median_ms!)}</b> ms <span>{T('scene.mediane')}</span></p>
     <svg viewBox="0 0 {W} 64" aria-hidden="true">
       <path class="s-t" d="M0 34H{W}" />

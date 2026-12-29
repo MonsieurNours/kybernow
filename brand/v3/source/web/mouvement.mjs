@@ -204,12 +204,10 @@ export function expand(el, on) {
  * mise en page fait foi.
  */
 function inside(group, el) {
-  const g = group.getBoundingClientRect(), e = el.getBoundingClientRect(), k = g.width / group.offsetWidth || 1, dots = globalThis.devicePixelRatio || 1;
+  const g = group.getBoundingClientRect(), e = el.getBoundingClientRect(), k = g.width / group.offsetWidth || 1;
   const flat = [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight];
   const seen = [(e.left - g.left) / k - group.clientLeft + group.scrollLeft, (e.top - g.top) / k - group.clientTop + group.scrollTop, e.width / k, e.height / k];
-  if (seen.some((v, i) => Math.abs(v - flat[i]) >= 1)) return flat;
-  const snap = (v) => Math.round(v * dots) / dots, x = snap(e.left), y = snap(e.top);
-  return [(x - snap(g.left)) / k - group.clientLeft + group.scrollLeft, (y - snap(g.top)) / k - group.clientTop + group.scrollTop, (snap(e.right) - x) / k, (snap(e.bottom) - y) / k];
+  return seen.some((v, i) => Math.abs(v - flat[i]) >= 1) ? flat : seen;
 }
 export function marker(group, el) {
   setup();
@@ -219,7 +217,9 @@ export function marker(group, el) {
   if (fresh) { m = document.createElement("i"); m.className = "kn-marker"; m.setAttribute("aria-hidden", "true"); group.prepend(m); }
   const from = spot.get(m), to = inside(group, el);
   spot.set(m, to);
-  Object.assign(m.style, { width: to[2] + "px", height: to[3] + "px", translate: `${to[0]}px ${to[1]}px` });
+  // Posé par la mise en page, pas par `translate` : le navigateur l'arrondit au même pixel que le choix, à toute échelle
+  // et où que la page défile.
+  Object.assign(m.style, { left: to[0] + "px", top: to[1] + "px", width: to[2] + "px", height: to[3] + "px" });
   if (!fresh && from && !calm.matches && from.some((v, i) => v !== to[i]))
-    m.animate({ translate: [`${from[0]}px ${from[1]}px`, `${to[0]}px ${to[1]}px`], width: [from[2] + "px", to[2] + "px"], height: [from[3] + "px", to[3] + "px"] }, { duration: V.marker.duration, easing: bezier(V.marker.curve) });
+    m.animate({ translate: [`${from[0] - to[0]}px ${from[1] - to[1]}px`, "0px 0px"], width: [from[2] + "px", to[2] + "px"], height: [from[3] + "px", to[3] + "px"] }, { duration: V.marker.duration, easing: bezier(V.marker.curve) });
 }

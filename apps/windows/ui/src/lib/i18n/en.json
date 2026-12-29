@@ -196,7 +196,7 @@
   },
   "appsheet": {
     "log_preparing": "Preparing the log…",
-    "open_at_login_help": "KyberNow Link starts with Windows, without a window: your computers wait for you in the notification area.",
+    "open_at_login_help": "KyberNow Link starts without a window: your computers wait in the notification area.",
     "unknown_gpu": "Unknown graphics card",
     "no": "no",
     "processor": "processor",

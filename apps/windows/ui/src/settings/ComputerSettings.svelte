@@ -125,6 +125,8 @@
   ])
   const system = $derived(computer.info?.os || computer.os)
   const admin = () => void invoke('open_admin', { id: computer.id }).catch((e) => (station.error = String(e)))
+  /** Fermée faute de confiance ; sinon la Station dit elle-même pourquoi (trop ancienne, par exemple). */
+  const trust = $derived(station.rights?.kind === 'not_trusted')
   const trusted = $derived(station.rights?.kind === 'open')
   let badge = $state(false)
   let badgeEl: HTMLButtonElement | undefined = $state()
@@ -152,8 +154,8 @@
   <div class="rg-verrou">
     <Icon name="cadenas" />
     <div>
-      <b>{lock === 'hors' ? T('trust.hors') : lock === 'pret' ? t('settings.lent_now') : T('trust.manque')}</b>
-      <p>{lock === 'hors' ? T('trust.horsT') : lock === 'manque' && station.rights?.kind === 'not_trusted' ? T('trust.manqueT') : station.rights?.text}</p>
+      <b>{lock === 'hors' ? T('trust.hors') : lock === 'pret' ? t('settings.lent_now') : trust ? T('trust.manque') : station.rights?.text.replace(/\.$/, '')}</b>
+      {#if lock !== 'manque' || trust}<p>{lock === 'hors' ? T('trust.horsT') : lock === 'pret' ? station.rights?.text : T('trust.manqueT')}</p>{/if}
     </div>
     {#if lock === 'manque' && !computer.away}<Button size="small" onclick={admin}>{T('admin')}</Button>{/if}
   </div>
