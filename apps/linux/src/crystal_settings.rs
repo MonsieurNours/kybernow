@@ -654,7 +654,9 @@ pub fn computer(app: &App, h: &Host) -> ComputerSettings {
             (!console).then(|| Row::new("chemin")),
             (!console && h.relay.is_some()).then(|| Row::new("invrelais")),
             l.plain(Setting::Reconnect, "reconnexion"),
-            h.last.as_ref().filter(|x| console && x.median > 0.0).and_then(|x| fact("derniere", tr("Dernière session", "Last session"), format!("{} ms · {} · {}", crate::i18n::decimal(x.median, 1), lasted(x.seconds), kybernow_ui::time::relative_day(x.at)))),
+// Au bureau, une session mesurée a sa règle ; ailleurs, ou sans mesure, elle se lit.
+            h.last.as_ref().filter(|x| console || x.median <= 0.0).and_then(|x| fact("derniere", tr("Dernière session", "Last session"), [(x.median > 0.0).then(|| format!("{} ms", crate::i18n::decimal(x.median, 1))), Some(lasted(x.seconds)), Some(kybernow_ui::time::relative_day(x.at))].into_iter().flatten().collect::<Vec<_>>().join(" · "))),
+            h.last.as_ref().and_then(|x| fact("recue", tr("Image reçue à la dernière session", "Picture received in the last session"), x.transmitted())),
             Some(Row::text("mac", h.mac.clone().unwrap_or_default())).map(|r| { let w = l.get(Setting::WakeMac); r.named(w.map_or(String::new(), |w| w.label.clone()), w.map_or(String::new(), |w| w.hint.clone())) }),
         ]),
     ];
