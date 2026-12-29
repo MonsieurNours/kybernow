@@ -125,7 +125,7 @@
     "path_direct_away": "Direct connection",
     "direct_on": "Direct connection: the picture arrives {n} ms sooner.",
     "direct_back": "The session goes through the relay.",
-    "direct_help": "The picture takes the shortest path, without going through the relay. In return, this device and the computer can see each other's IP address.",
+    "direct_help": "The picture takes the shortest path. In return, this device and the computer can see each other's IP address.",
     "direct_impossible": "This network doesn't allow it: the session stays on the relay.",
     "direct_not_worth": "Here the relay is just as fast: the session stays on it.",
     "direct_pyrowave": "PyroWave always goes through the relay.",

@@ -187,12 +187,12 @@ Ceux des maquettes ([REGLAGES.md](refonte-0.90/REGLAGES.md), [SESSION.md](refont
 | Où | Quoi |
 |---|---|
 | Link, réglages de l'ordinateur, Connexion | « Chemin utilisé aujourd'hui » : « Directe, sur votre réseau », « Directe, par Internet », « Par le relais » |
-| | « Connexion directe hors de chez vous », éteinte. « L'image prend le chemin le plus court, sans passer par le relais. En échange, cet appareil et l'ordinateur voient l'adresse IP l'un de l'autre. » Pas autorisée dans Admin : grisée, avec la raison, sauf pour un appareil de confiance |
+| | « Connexion directe hors de chez vous », éteinte. « L'image prend le chemin le plus court. En échange, cet appareil et l'ordinateur voient l'adresse IP l'un de l'autre. » Pas autorisée dans Admin : grisée, avec la raison, sauf pour un appareil de confiance |
 | | « Vos invités » : « Ils passent toujours par le relais. » |
 | Session, sous le nom et dans les statistiques | « Connexion directe » ou « Par le relais » |
 | Session, statistiques | l'interrupteur, avec effet tout de suite ; « Ce réseau ne la permet pas : la session reste sur le relais. » |
 | Avis, une fois par session chacun | « Connexion directe : l'image arrive {n} ms plus tôt. » ; « La session passe par le relais. » |
-| Admin, accès hors de chez vous | « Connexion directe », sous « Accès hors de chez vous », éteinte. « L'image prend le chemin le plus court, sans passer par le relais. En échange, les appareils que vous avez ajoutés, même par une invitation, peuvent voir l'adresse IP de cet ordinateur. » |
+| Admin, accès hors de chez vous | « Connexion directe », sous « Accès hors de chez vous », éteinte. « L'image prend le chemin le plus court. En échange, les appareils que vous avez ajoutés, même par une invitation, peuvent voir l'adresse IP de cet ordinateur. » |
 
 - **{n}** est mesuré : la latence médiane de l'image avant le passage, moins celle d'après. Sous 1 ms, pas d'avis : seule la ligne du chemin change.
 - « La session passe par le relais, **sans coupure** » (maquette) devient « La session passe par le relais. » : il y a un court arrêt.

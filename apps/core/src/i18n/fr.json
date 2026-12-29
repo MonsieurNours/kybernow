@@ -125,7 +125,7 @@
     "path_direct_away": "Connexion directe",
     "direct_on": "Connexion directe : l'image arrive {n} ms plus tôt.",
     "direct_back": "La session passe par le relais.",
-    "direct_help": "L'image prend le chemin le plus court, sans passer par le relais. En échange, cet appareil et l'ordinateur voient l'adresse IP l'un de l'autre.",
+    "direct_help": "L'image prend le chemin le plus court. En échange, cet appareil et l'ordinateur voient l'adresse IP l'un de l'autre.",
     "direct_impossible": "Ce réseau ne la permet pas : la session reste sur le relais.",
     "direct_not_worth": "Ici, le relais va aussi vite : la session y reste.",
     "direct_pyrowave": "PyroWave passe toujours par le relais.",

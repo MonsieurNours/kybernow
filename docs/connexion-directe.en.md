@@ -187,12 +187,12 @@ Those of the mockups ([REGLAGES.md](refonte-0.90/REGLAGES.md), [SESSION.md](refo
 | Where | What |
 |---|---|
 | Link, computer settings, Connection | path in use today: “Direct, on your network”, “Direct, over the internet”, “Via the relay” |
-| | “Direct connection away from home”, off. “The picture takes the shortest path, without going through the relay. In return, this device and the computer can see each other's IP address.” Not allowed in Admin: greyed out, with the reason, except for a trusted device |
+| | “Direct connection away from home”, off. “The picture takes the shortest path. In return, this device and the computer can see each other's IP address.” Not allowed in Admin: greyed out, with the reason, except for a trusted device |
 | | “Your guests”: “They always go through the relay.” |
 | Session, under the name and in the statistics | “Direct connection” or “Via the relay” |
 | Session, statistics | the switch, taking effect at once; “This network doesn't allow it: the session stays on the relay.” |
 | Notices, once per session each | “Direct connection: the picture arrives {n} ms sooner.”; “The session goes through the relay.” |
-| Admin, access away from home | “Direct connection”, under “Access away from home”, off. “The picture takes the shortest path, without going through the relay. In return, the devices you added, even with an invitation, can see this computer's IP address.” |
+| Admin, access away from home | “Direct connection”, under “Access away from home”, off. “The picture takes the shortest path. In return, the devices you added, even with an invitation, can see this computer's IP address.” |
 
 - **{n}** is measured: the median picture latency before the move, minus the one after. Below 1 ms, no notice: only the path line changes.
 - “The session goes through the relay, **without interruption**” (mockup) becomes “The session goes through the relay.”: there is a short stall.
