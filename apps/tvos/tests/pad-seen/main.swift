@@ -18,9 +18,17 @@ let some = PadSeen.read(#"{"view":"auto","dualsense":true,"pads":[{"id":3,"seen"
 check(some.map(\.id) == [3, 4] && some[0].seen == "dualsense", "deux manettes")
 check(some[0].told == [.init(key: "gyroscope", works: true, why: nil), .init(key: "adaptiveTriggers", works: false, why: .computer)], "ce qui marche, et ce que l'ordinateur ne sait pas")
 check(some[1].told == [.init(key: "touchpad", works: false, why: .xbox)], "vue en Xbox")
+// Ce que voient les jeux, pas le choix : « DualSense » choisi, un PC Windows montre une DualShock 4.
+let words = ["gamepadView.seenByGames": "Vue par les jeux", "gamepadView.xbox": "Xbox", "gamepadView.dualsense": "DualSense"]
+func detail(_ pad: PadSeen?) -> String { PadSeen.detail("Joueur 1", of: pad, french: true) { words[$0] ?? "absent" } }
+let windows = PadSeen.read(#"{"view":"dualsense","dualsense":false,"pads":[{"id":1,"seen":"dualshock4","features":[{"key":"adaptiveTriggers","works":false,"why":"computer"}]}]}"#)
+check(detail(windows[0]) == "Joueur 1 · Vue par les jeux\u{202F}: DualShock 4", "DualShock 4 : \(detail(windows[0]))")
+check(detail(some[0]).hasSuffix(": DualSense") && detail(some[1]).hasSuffix(": Xbox"), "« Auto » dit ce que voient les jeux")
+check(detail(nil) == "Joueur 1", "manette encore inconnue du cœur : sa place seule")
 // Une Station qui ne dit rien : on ne promet rien.
 let quiet = PadSeen.read(#"{"view":"dualsense","dualsense":null,"pads":[{"id":1,"seen":null,"features":[{"key":"gyroscope","works":false,"why":"computer"}]}]}"#)
 check(quiet.count == 1 && quiet[0].told.isEmpty, "Station muette : aucune liste")
+check(detail(quiet[0]) == "Joueur 1", "Station muette : sa place seule, sans promesse")
 check(PadSeen.read(nil).isEmpty && PadSeen.read("null").isEmpty && PadSeen.read("{").isEmpty, "sans session, ou illisible : rien")
 
 print(bad == 0 ? "pad-seen : tout passe" : "\(bad) échec(s)")

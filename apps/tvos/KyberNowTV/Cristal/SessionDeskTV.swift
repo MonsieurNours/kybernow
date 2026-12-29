@@ -74,11 +74,12 @@ extension SessionController {
         let pads = !hasPads ? [] : GamepadBridge.shared.pads.map { pad in
             let place = pad.waiting ? String(localized: "En attente d'une place") : t("common.player", ["n": "\(pad.player)"])
             guard !isVisitor else { return ControlsFacts.Pad(id: "\(pad.id)", name: pad.name, detail: place) }
+            let mine = told.first { $0.id == pad.id }
             return ControlsFacts.Pad(
-                id: "\(pad.id)", name: pad.name, detail: "\(place) · \(t("gamepadView.seenByGames"))\(french ? "\u{202F}: " : ": ")\(s.padView.title)",
+                id: "\(pad.id)", name: pad.name, detail: PadSeen.detail(place, of: mine, french: french) { t($0) },
                 seen: .init(options: PadView.choices.map { .init(id: $0.rawValue, title: $0.title) }, selection: s.padView.shown.rawValue,
                             help: s.padView.help + " " + t("gamepadView.theControllerReconnectsForA")),
-                features: told.first { $0.id == pad.id }?.rows ?? [])
+                features: mine?.rows ?? [])
         }
         var facts = ControlsFacts(
             keys: !typing ? [] : (macKeys ? Self.macKeyList : Self.pcKeyList).map { .init(id: $0.id, name: t("keys.\($0.id)"), does: t("keys.\($0.does)")) },

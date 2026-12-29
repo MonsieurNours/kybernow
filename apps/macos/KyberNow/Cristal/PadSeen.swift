@@ -30,6 +30,22 @@ struct PadSeen: Equatable {
         }
     }
 
+    /// Son nom à l'écran : ce que voient les jeux, jamais le choix demandé (« DualSense »
+    /// donne une DualShock 4 sur un PC Windows). `word` : les mots du catalogue.
+    func shown(_ word: (String) -> String) -> String? {
+        switch seen {
+        case "xbox"?, "dualsense"?: word("gamepadView.\(seen!)")
+        case "dualshock4"?: "DualShock 4"
+        default: nil
+        }
+    }
+
+    /// « Joueur 1 · Vue par les jeux : DualSense » ; une Station muette : sa place seule.
+    static func detail(_ place: String, of pad: PadSeen?, french: Bool, _ word: (String) -> String) -> String {
+        guard let name = pad?.shown(word) else { return place }
+        return "\(place) · \(word("gamepadView.seenByGames"))\(french ? "\u{202F}: " : ": ")\(name)"
+    }
+
     /// Ce qui se montre sous le choix : rien quand la Station ne dit rien.
     var told: [Feature] { seen == nil ? [] : features }
 }
