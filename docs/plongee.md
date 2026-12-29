@@ -288,7 +288,7 @@ const vue = new BlockView(element, { place: { x: 232, y: 250, side: 318 }, dark:
 vue.picture(image); vue.block.setStage(zone); vue.block.open();
 ```
 
-`url` reçoit « textures/g-cle », « images/g-nuit », « stele/d-rubis-nuit » : à relier aux fichiers par l'outil de construction. `element` doit être positionné ; le canvas en est le premier enfant, la vidéo va donc **avant** `element`. Sans WebGL 2, le repli fixe se met en place seul. `vue.onphase` suit les phases. Windows : la session est une autre fenêtre ; la montrer à la phase « dedans », avec sa première image, au même endroit.
+`url` reçoit « textures/g-cle », « images/g-nuit », « stele/d-rubis-nuit » : à relier aux fichiers par l'outil de construction. `element` doit être positionné ; le canvas en est le premier enfant, la vidéo va donc **avant** `element`. Sans WebGL 2, le repli fixe se met en place seul. `vue.onphase` suit les phases. `pictures: true` dès la création : le bloc en images, dont les textures du bloc vivant ne se lisent jamais. Client web : pendant l'ouverture, la page est percée de la bande que découvrent les moitiés (`server/web/src/link/hole.ts`), et la vidéo s'y voit déjà. Windows : la session est une autre fenêtre ; la montrer à la phase « dedans », avec sa première image, au même endroit.
 
 ### Linux, Raspberry Pi, LG
 

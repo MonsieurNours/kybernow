@@ -8,11 +8,11 @@
 -->
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
+  import { Button, Dot, Field } from '$cristal'
   import { lend, LendRefusal, type LendStatus } from './backend'
   import { isIsolated } from './device'
   import { hostFromUrl, isActive, lendRefusalText, loadAccount, saveAccount, type BorrowStart } from './lend'
   import { loadName } from './share'
-  import GateFrame from './GateFrame.svelte'
   import { tName } from './names'
   import { dayName, hourText } from '../lib/lend'
   import { t } from '../lib/i18n/index.svelte'
@@ -128,173 +128,33 @@
   }
 </script>
 
-<GateFrame>
-  <div class="head">
-    {#if computer}<span class="lbl host"><span class="dot {cardState ?? 'none'}"></span>{computer}</span>{/if}
-    <h1 class="disp">{host ? tName('lend.friend.card', 'host', host) : t('lend.friend.titleUnknown')}</h1>
-    {#if status}
-      <p class="state">
-        <span class="pill {cardState}">{stateText}</span>
-        {#if slotLine}<span class="slot">{slotLine}</span>{/if}
-      </p>
-    {:else if host}
-      <p>{t('lend.friend.invited', { host })}</p>
-    {/if}
-  </div>
-
+<main class="col">
+  <p class="state">
+    {#if computer || status}<Dot state={cardState === 'free' || mine ? 'on' : cardState === 'busy' ? 'waiting' : 'off'} />{/if}
+    {#if computer}<b>{computer}</b>{/if}
+    {#if status}<span class={computer ? 'kn-second' : ''} role="status">{stateText}</span>{/if}
+  </p>
+  <h1 class="ask">{host ? tName('lend.friend.card', 'host', host) : t('lend.friend.titleUnknown')}</h1>
   {#if status}
-    {#if mine}<p class="hint">{t('lend.friend.comeBackHint')}</p>{/if}
-    {#if error}<p class="error" role="alert">{error}</p>{/if}
-    <div class="actions">
-      {#if offline}
-        <button type="button" class="primary" disabled={busy || waiting} onclick={() => check()}>{t('web.home.retry')}</button>
-      {:else}
-        <button type="button" class="primary" disabled={!canBorrow || busy} onclick={borrow}>
-          {mine ? t('lend.friend.comeBack') : asks && host ? t('lend.friend.ask', { host }) : t('lend.friend.borrow')}
-        </button>
-      {/if}
-      <p class="account">
-        <span class="mono">{login}</span>
-        <button type="button" class="link" onclick={() => (status = null)}>{t('lend.friends.edit')}</button>
-      </p>
+    {#if slotLine}<p class="kn-second">{slotLine}</p>{/if}
+    {#if mine}<p class="kn-second">{t('lend.friend.comeBackHint')}</p>{/if}
+    {#if error}<p class="kn-error" role="alert">{error}</p>{/if}
+    <div class="acts">
+      {#if offline}<Button kind="primary" size="large" disabled={busy || waiting} onclick={() => check()}>{t('web.home.retry')}</Button>
+      {:else}<Button kind="primary" size="large" disabled={!canBorrow || busy} onclick={borrow}>{mine ? t('lend.friend.comeBack') : asks && host ? t('lend.friend.ask', { host }) : t('lend.friend.borrow')}</Button>{/if}
     </div>
+    <p class="more"><span class="kn-code-text">{login}</span> <button type="button" class="link" onclick={() => (status = null)}>{t('lend.friends.edit')}</button></p>
   {:else}
-    <form onsubmit={submit}>
-      <label class="sr-only" for="lend-login">{t('lend.friend.login')}</label>
-      <input
-        id="lend-login"
-        class="mono"
-        bind:value={login}
-        placeholder={t('lend.friend.login')}
-        autocomplete="username"
-        autocapitalize="off"
-        spellcheck="false"
-        required
-      />
-      <label class="sr-only" for="lend-pw">{t('lend.friend.password')}</label>
-      <input id="lend-pw" type="password" bind:value={password} placeholder={t('lend.friend.password')} autocomplete="current-password" required />
-      <label class="remember"><input type="checkbox" bind:checked={remember} onchange={rememberChanged} />{t('lend.friend.remember')}</label>
-      {#if remember}<p class="remember-help">{t('lend.friend.rememberHelp')}</p>{/if}
-      {#if error}<p class="error" role="alert">{error}</p>{/if}
-      <button type="submit" class="primary" disabled={busy || waiting || !login.trim() || !password}>{busy ? t('web.gate.wait') : t('web.gate.continue')}</button>
+    {#if host}<p class="kn-second">{t('lend.friend.invited', { host })}</p>{/if}
+    <form class="ask-form" onsubmit={submit} novalidate>
+      <Field label={t('lend.friend.login')} bind:value={login} autocomplete="username" autocapitalize="none" spellcheck="false" />
+      <Field label={t('lend.friend.password')} type="password" bind:value={password} autocomplete="current-password" />
+      <div>
+        <label class="check"><input type="checkbox" bind:checked={remember} onchange={rememberChanged} /><span>{t('lend.friend.remember')}</span></label>
+        {#if remember}<p class="kn-second">{t('lend.friend.rememberHelp')}</p>{/if}
+      </div>
+      {#if error}<p class="kn-error" role="alert">{error}</p>{/if}
+      <div class="acts"><Button type="submit" kind="primary" size="large" disabled={busy || waiting || !login.trim() || !password}>{t(busy ? 'web.gate.wait' : 'web.gate.continue')}</Button></div>
     </form>
   {/if}
-</GateFrame>
-
-<style>
-  .head .state {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px 14px;
-  }
-
-  .pill {
-    padding: 5px 12px;
-    font-size: 13px;
-    font-weight: 600;
-    background: var(--ink-3);
-    box-shadow: inset 0 0 0 1px var(--line-2);
-    color: var(--muted);
-  }
-
-  .pill.free {
-    background: var(--ok-bg);
-    box-shadow: inset 0 0 0 1px var(--ok-line);
-    color: var(--ok-text);
-  }
-
-  .pill.busy {
-    background: var(--warn-bg);
-    box-shadow: inset 0 0 0 1px var(--warn-line);
-    color: var(--warn-text);
-  }
-
-  .pill.lent,
-  .pill.locked,
-  .pill.off,
-  .pill.offline {
-    background: var(--bad-bg);
-    box-shadow: inset 0 0 0 1px var(--bad-line);
-    color: var(--bad-text);
-  }
-
-  .slot {
-    font-size: 14px;
-    color: var(--text-2);
-  }
-
-  /* Le point du nom de l'ordinateur suit son état. */
-  .head :global(.dot.none),
-  .head :global(.dot.offline) {
-    background: var(--ghost);
-  }
-
-  .head :global(.dot.busy) {
-    background: var(--warn);
-  }
-
-  .head :global(.dot.lent),
-  .head :global(.dot.locked),
-  .head :global(.dot.off) {
-    background: var(--bad);
-  }
-
-  .remember {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 14px;
-    color: var(--text-2);
-    cursor: pointer;
-  }
-
-  .remember-help {
-    margin: -6px 0 0;
-    font-size: 13px;
-    color: var(--text-2);
-  }
-
-  .remember input {
-    width: 18px;
-    height: 18px;
-    padding: 0;
-    margin: 0;
-    accent-color: var(--signal-strong);
-    box-shadow: none;
-  }
-
-  .actions {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-
-  .account {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    font-size: 13px;
-    color: var(--faint);
-  }
-
-  .link {
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--muted);
-    font-size: 13px;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-
-  .hint {
-    font-size: 14px;
-    color: var(--signal-light);
-  }
-
-  .error {
-    font-size: 13.5px;
-    color: var(--bad-text);
-  }
-</style>
+</main>

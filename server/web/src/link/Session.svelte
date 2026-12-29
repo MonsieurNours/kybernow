@@ -17,6 +17,7 @@
   import { buttonCorner, buttonPlace, clampCorner, DRAG_SLOP, placeOf, saveButtonPlace, sessionMenu } from './floatmenu.svelte'
   import type { BorrowStart } from './lend'
   import { hasKeyboardLock, hasTouchScreen, isAppleDevice, isTouch } from './device'
+  import { connecting, dive, leave, room, setLive } from './dive.svelte'
   import { diag, diagEnabled, installDiag, watchDiag } from './diag'
   import { isFixedEngine } from './engine'
   import { gamepadsChanged, installGamepadGate, realGamepads, removeGamepadGate } from './gamepads'
@@ -33,7 +34,6 @@
   import LendAsk from './LendAsk.svelte'
   import LendBox from './LendBox.svelte'
   import SessionBar from './SessionBar.svelte'
-  import SessionOverlay from './SessionOverlay.svelte'
   import IdleNotice from './IdleNotice.svelte'
   import { watchPresence } from './presence'
   import SessionStats from './SessionStats.svelte'
@@ -107,6 +107,13 @@
   })
   const stage = new Stage(() => s.canvasSize)
   const bar = new PointerBar(s)
+  // Les étapes, l'échec et la fin s'écrivent dans la pièce, à côté du bloc (Room.svelte) ; la session vient dessous
+  // et se dévoile à sa première image.
+  setLive(s)
+  $effect(() => {
+    const now = s.phase === 'live' && !s.guest?.switching ? 'live' : s.phase === 'ended' ? 'ended' : 'connecting'
+    untrack(() => (now === 'live' ? dive() : now === 'ended' ? leave() : connecting()))
+  })
   /** Le haut des panneaux et des avis : sous la barre, même sur deux lignes (téléphone, petite fenêtre). */
   const underBar = $derived((isTouch ? bar.touchOpen : bar.visible && !bar.place) ? Math.max(80, bar.height + 26) : 80)
   /** Colonne ouverte par le bouton flottant : les panneaux (partage, prêt, statistiques) à côté d'elle, du
@@ -502,7 +509,7 @@
     }
     // Tout clic ou toute touche est un geste : le son peut y reprendre.
     const gesture = () => void s.controls.soundGesture()
-    const leave = () => s.leavePage()
+    const closing = () => s.leavePage()
     // Onglet qui passe en arrière-plan : un signal tout de suite, et le débit plafonné jusqu'au retour.
     const visibility = () => {
       if (document.visibilityState === 'hidden' && s.heartbeat.running) s.heartbeat.now()
@@ -523,7 +530,7 @@
       [window, 'pointerdown', gesture],
       [window, 'keydown', gesture],
       [window, 'keydown', watchHardware as EventListener, true],
-      [window, 'pagehide', leave],
+      [window, 'pagehide', closing],
       [window, 'pointerdown', closeAnchored],
       [window, 'keydown', closeAnchored],
       [document, 'visibilitychange', visibility],
@@ -549,6 +556,8 @@
     const offGpuLost = onGpuLost(() => void s.onGpuLost())
 
     return () => {
+      setLive(null)
+      leave()
       stopPresence()
       offGpuLost()
       for (const timer of timers) clearInterval(timer)
@@ -571,7 +580,8 @@
   })
 </script>
 
-<div class="session" class:touch={isTouch} style:--under-bar="{underBar}px" style:--panel-top={panelTop != null ? `${panelTop}px` : null} style:--panel-left={columnPanel?.x != null ? `${columnPanel.x}px` : null} style:--panel-shift={columnPanel?.shift ?? null} style:--panel-room={columnPanel?.room != null ? `${columnPanel.room}px` : null} bind:clientWidth={bar.hostWidth} bind:clientHeight={bar.hostHeight} style:--keys-open={keyboardOpen ? 'calc(100% - var(--vv-h, 100%) - var(--vv-top, 0px) + var(--keys-h))' : null} bind:this={sessionEl} onpointermove={(e) => bar.onPointerMove(e)} onpointerdown={(e) => bar.onPointerDown(e)} onpointerleave={(e) => bar.onPointerLeave(e)} role="application" aria-label={t('session.aria', { host: s.hostname })}>
+<div class="legacy">
+<div class="session" class:touch={isTouch} class:under={room.scene !== 'session'} class:through={room.through} style:--under-bar="{underBar}px" style:--panel-top={panelTop != null ? `${panelTop}px` : null} style:--panel-left={columnPanel?.x != null ? `${columnPanel.x}px` : null} style:--panel-shift={columnPanel?.shift ?? null} style:--panel-room={columnPanel?.room != null ? `${columnPanel.room}px` : null} bind:clientWidth={bar.hostWidth} bind:clientHeight={bar.hostHeight} style:--keys-open={keyboardOpen ? 'calc(100% - var(--vv-h, 100%) - var(--vv-top, 0px) + var(--keys-h))' : null} bind:this={sessionEl} onpointermove={(e) => bar.onPointerMove(e)} onpointerdown={(e) => bar.onPointerDown(e)} onpointerleave={(e) => bar.onPointerLeave(e)} role="application" aria-label={t('session.aria', { host: s.hostname })}>
   <div class="stage" class:kb={keyboardOpen} bind:this={stage.el} oncontextmenu={(e) => e.preventDefault()} role="presentation">
     <div class="canvas-box" bind:this={stage.box}></div>
     <div class="touch-layer" class:active={hasTouchScreen && s.phase === 'live' && s.canKbm} bind:this={stage.touchLayer}></div>
@@ -579,10 +589,6 @@
       <div class="tcursor" style="left: {cursor.x}px; top: {cursor.y}px" aria-hidden="true"></div>
     {/if}
   </div>
-
-  {#if s.phase !== 'live' || s.guest?.switching}
-    <SessionOverlay {s} />
-  {/if}
 
   {#if s.phase === 'live'}<IdleNotice idle={s.idle} />{/if}
 
@@ -735,6 +741,7 @@
     aria-label={t('session.textInput')}
   ></textarea>
 </div>
+</div>
 
 <style>
   .session {
@@ -747,6 +754,15 @@
     color: var(--text);
     user-select: none;
     -webkit-user-select: none;
+  }
+
+  /* Sous la pièce, tant que la première image n'est pas là. */
+  .session.under {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .session.through {
+    opacity: 1;
   }
 
   .stage {

@@ -160,6 +160,17 @@
     "failed_try_format": "this device can't show the picture in {formats}. Try {format} in the computer's settings (Picture, Video format)",
     "failed_try_resolution": "this device can't show the picture in {formats}. Try a lower resolution in the computer's settings (Picture, Resolution)"
   },
+  "follow": {
+    "offer": "On this computer, changing the size takes a few seconds.",
+    "adapt": "Match the display",
+    "question": "Match the display to this window?",
+    "keep": "Keep",
+    "match": "Match",
+    "game": "The game changes resolution: it may flicker for a moment.",
+    "recording": "The current recording may stop.",
+    "guests": "Your guests will lose the picture for a few seconds.",
+    "failed": "The computer couldn’t use this size. The picture stays at {width} × {height}."
+  },
   "pyrowave": {
     "lowered": "Resolution lowered to {width} × {height} to fit in {mbps} Mbit/s.",
     "fallback_notice": "Picture in {format}: PyroWave couldn't start on this device."
