@@ -19,7 +19,7 @@ import { MAC_KEYS, PC_KEYS } from './keysmenu'
 import type { LiveSession } from './livesession.svelte'
 import { MAX_MBPS, MAX_MBPS_PYROWAVE, MIN_MBPS } from './plan'
 import { PROFILES, type Codec, type MouseMode, type Profile, type TouchMode } from './prefs'
-import { whyUnavailable } from './pyrowave/state.svelte'
+import { whyText } from './pyrowave/state.svelte'
 import { formatLabel, QUALITIES } from './share'
 import { w } from './text'
 
@@ -280,8 +280,7 @@ export class Desk {
     const pyro = this.codec === 'pyrowave'
     const station = this.s.stationInfo
     const known = !!station?.pyrowave
-    const no = known ? whyUnavailable(station) : null
-    const why = no === 'station' ? t('web.settings.pyrowaveStation', { name: this.s.hostname }) : no ? t('web.settings.pyrowaveBrowser') : undefined
+    const why = (known && whyText(station, this.s.hostname)) || undefined
     const reads = (c: string) => codecList.some((x) => x.codec === c)
     const chosen = prefs.codec === 'pyrowave' && !pyro ? 'auto' : prefs.codec
     const shaky = pyro && prefs.codec === 'pyrowave'
