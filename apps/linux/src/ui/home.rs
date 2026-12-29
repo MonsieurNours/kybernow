@@ -136,6 +136,11 @@ pub(super) fn hdr_chip(cv: &mut Canvas, f: &mut Frame, ui: Option<crate::app::Hd
     (w + gap, over.then(|| u.help()))
 }
 
+/// Le même texte, d'une traite.
+pub fn display_line(app: &App, h: &Host) -> String {
+    display_parts(app, h).into_iter().map(|p| p.0).collect()
+}
+
 fn display_chip(app: &App, cv: &mut Canvas, h: &Host, x: f32, y: f32, ch: f32, size: f32) -> f32 {
     let parts = display_parts(app, h);
     let refs: Vec<(&str, bool)> = parts.iter().map(|(s, m)| (s.as_str(), *m)).collect();
@@ -419,7 +424,7 @@ fn cards(app: &App, cv: &mut Canvas, f: &mut Frame, x0: f32, y: f32, cw: f32, ch
 }
 
 /// « Emprunter », ou « Demander à {hôte} » quand l'ordinateur est utilisé.
-fn borrow_label(app: &App, b: &crate::model::Borrowed) -> String {
+pub fn borrow_label(app: &App, b: &crate::model::Borrowed) -> String {
     match app.lend_live.get(&b.id).and_then(|l| l.state) {
         Some(LendState::Busy) => ask_host(&b.host),
         Some(LendState::Mine) => tr("Revenir", "Come back").into(),
