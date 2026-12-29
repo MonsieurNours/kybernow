@@ -209,7 +209,7 @@ impl Runtime {
             std::thread::Builder::new()
                 .name("ps-recherche".into())
                 .spawn(move || {
-                    let found = if std::env::var_os("KYBERNOW_NO_DISCOVERY").is_some_and(|v| v == "1") { Ok(Vec::new()) } else { discovery::search(Duration::from_millis(1500), &direct) }.unwrap_or_default();
+                    let found = if crate::app::hidden_network() { Ok(Vec::new()) } else { discovery::search(Duration::from_millis(1500), &direct) }.unwrap_or_default();
                     flag.store(false, Ordering::SeqCst);
                     let mut list: Vec<PsFound> = found.iter().map(found_of).collect();
                     list.dedup_by(|a, b| a.host_id == b.host_id);

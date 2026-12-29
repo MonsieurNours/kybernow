@@ -22,6 +22,8 @@ finish-args:
   - --device=all
   # Veille de l'écran suspendue pendant la session.
   - --talk-name=org.freedesktop.ScreenSaver
+  # L'icône près de l'horloge, quand le bureau en montre.
+  - --talk-name=org.kde.StatusNotifierWatcher
   # « Envoyer le journal » sans app d'e-mail : enregistré dans Téléchargements (l'e-mail passe par le portail).
   - --filesystem=xdg-download
 build-options:
@@ -65,8 +67,7 @@ modules:
       - apps/linux/scripts/build.sh --prefix /app/lib/kybernow-sdk --install /app
       - install -Dm644 apps/linux/flatpak/fr.leslignesclaires.kybernow.desktop /app/share/applications/fr.leslignesclaires.kybernow.desktop
       - install -Dm644 apps/linux/flatpak/fr.leslignesclaires.kybernow.metainfo.xml /app/share/metainfo/fr.leslignesclaires.kybernow.metainfo.xml
-      - install -Dm644 brand/v2/app-icon/kybernow-link-1024.svg /app/share/icons/hicolor/scalable/apps/fr.leslignesclaires.kybernow.svg
-      - install -Dm644 apps/linux/flatpak/icon-256.png /app/share/icons/hicolor/256x256/apps/fr.leslignesclaires.kybernow.png
+      - apps/linux/scripts/icones.sh /app/share/icons
       - install -Dm644 third_party/kyber-desktop/COPYING.AGPLv3 /app/share/licenses/fr.leslignesclaires.kybernow/COPYING.AGPLv3
       - install -Dm644 apps/linux/flatpak/LICENSES.md /app/share/licenses/fr.leslignesclaires.kybernow/LICENSES.md
       - install -Dm644 LICENSE /app/share/licenses/fr.leslignesclaires.kybernow/LICENSE
