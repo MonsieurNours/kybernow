@@ -1930,6 +1930,8 @@ async fn prepare_for(
     let mut answer = json!({
         "resize": resize,
         "sizes": sizes,
+        // Station Mac : des écrans du Mac sont restés allumés.
+        "displays_on": s.display.displays_on(),
         "virtual_display": true, "applied": applied, "audio": audio, "kyber_port": port, "kyber_host": kyber_host, "heartbeat_seconds": 5,
         "kyber_fingerprint": crate::kyber_proxy::kyber_fingerprint(&s),
         "launch": launch_name,
@@ -2056,6 +2058,10 @@ const TAKEOVER_WAIT: Duration = Duration::from_secs(7);
 
 #[derive(Deserialize, Default)]
 struct HeartbeatBody {
+    /// L'appareil a-t-il montré une image de cette session ? Absent : l'app
+    /// ne le dit pas (avant 0.90, client web).
+    #[serde(default)]
+    picture: Option<bool>,
     /// Latence médiane des dernières secondes, en millisecondes.
     #[serde(default)]
     latency_ms: Option<f64>,
@@ -2165,6 +2171,9 @@ fn heartbeat_for(s: &AppState, user: &str, body: HeartbeatBody, via: Option<crat
     }
     let end = end || idle.ended();
     let active = s.display.heartbeat(device, body.mode_policy);
+    if let (Some(device), Some(seen), true) = (device, body.picture, active) {
+        s.display.picture(device, seen);
+    }
     let observed = if active { s.display.observed() } else { None };
     let mut answer = json!({
         "active": active,
