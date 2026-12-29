@@ -1258,6 +1258,9 @@ final class HostStore: ObservableObject {
             wakeNotes[host.id] = status[host.id]?.online == true ? nil : silent
             waking.remove(host.id)
             if status[host.id]?.online != true { unanswered.insert(host.id) }
+            #if os(macOS)
+            UISounds.shared.woken(status[host.id]?.online == true)
+            #endif
         }
     }
 
@@ -1291,6 +1294,9 @@ final class HostStore: ObservableObject {
         let old = lends[id]
         guard old != view else { return }
         lends[id] = view
+        #if os(macOS)
+        if let view, let host = host(id) { for r in view.requests where !r.slot { UISounds.shared.knock(r.id, person: r.name, borrows: true, host: host) } }
+        #endif
         // L'ami n'est plus là : son prêt reste ouvert un quart d'heure.
         if view?.isLent == true, view?.borrower?.connected == false { if old?.borrower?.connected == true { lendGone[id] = Date() } } else { lendGone[id] = nil }
         if old?.isLent == true, view?.isLent != true { onLendBack?(id) }

@@ -189,6 +189,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         let picture = AppModel.shared.store.imagery.cgImage(console.id)
         stageDark = AppModel.shared.appearance == .dark || (AppModel.shared.appearance == .system && NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
         stageHasPicture = picture != nil
+        scene.owner = self
         scene.stage = { [weak self] in self?.videoArea }
         scene.onGone = { [weak self] in if self?.phase == .streaming { self?.scene.isHidden = true } }
         scene.prepare(BlockScene(id: console.id, stele: true, tint: .rubis, dark: stageDark, picture: picture), kind: .console)
