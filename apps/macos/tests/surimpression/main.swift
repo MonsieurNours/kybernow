@@ -73,7 +73,7 @@ func verify() -> Never {
 
 enum Mode: String, CaseIterable {
     case temoin, unie, encre, encreAnimee = "encre-animee", verre, verreAnime = "verre-anime", statistiques, statistiquesVives = "statistiques-vives"
-    case metal, metalSynchro = "metal-synchro", integree, composee
+    case metal, metalSynchro = "metal-synchro", integree, transparente, composee
 
     var says: String {
         switch self {
@@ -88,6 +88,7 @@ enum Mode: String, CaseIterable {
         case .metal: "une seconde couche Metal, en fondu"
         case .metalSynchro: "la même, synchronisation basculée"
         case .integree: "dessinée par le rendu de la vidéo, une seule couche"
+        case .transparente: "comme integree, avec la vue SwiftUI posée dessus, à l'opacité 0"
         case .composee: "encre figée, sur une image toujours composée (un point transparent reste posé)"
         }
     }
@@ -183,10 +184,15 @@ final class Film: @unchecked Sendable {
     private var stopped = false
     private var open = false
     private var sent = 0, dropped = 0
+    /// Le balayage le plus court de l'écran, en ms.
+    var scan = 1000.0 / 60
+    /// Écart entre deux images montrées, en ms : la cadence variable s'y lit.
+    private var gaps: [Double] = []
     /// Envoi → écran, en ms : surimpression ouverte, puis fermée.
     private var lags: [Bool: [Double]] = [true: [], false: []]
 
     init() throws {
+        let device = device
         queue = device.makeCommandQueue()!
         let lib = try device.makeLibrary(source: Self.source, options: nil)
         func pipe(_ name: String) throws -> MTLRenderPipelineState {
@@ -195,7 +201,8 @@ final class Film: @unchecked Sendable {
             d.colorAttachments[0].pixelFormat = .bgra8Unorm
             return try device.makeRenderPipelineState(descriptor: d)
         }
-        main = try pipe("f"); over = try pipe("g")
+        main = try pipe("f")
+        over = try pipe("g")
         judge = Judge(start: CACurrentMediaTime())
     }
 
@@ -224,6 +231,7 @@ final class Film: @unchecked Sendable {
             d.addPresentedHandler { [self] p in
                 lock.lock(); defer { lock.unlock() }
                 guard p.presentedTime > 0 else { dropped += 1; return }
+                if judge.lastShown > judge.start, p.presentedTime > judge.lastShown { gaps.append((p.presentedTime - judge.lastShown) * 1000) }
                 judge.shown(at: p.presentedTime)
                 lags[was]!.append((p.presentedTime - at) * 1000)
             }
@@ -235,7 +243,10 @@ final class Film: @unchecked Sendable {
     func report() -> String {
         lock.lock(); defer { lock.unlock() }
         func q(_ v: [Double], _ k: Double) -> String { v.isEmpty ? "–" : String(format: "%.1f", v.sorted()[min(v.count - 1, Int(Double(v.count) * k))]) }
-        return "\(sent) images envoyées, \(dropped) écartées ; envoi → écran, médiane et 95e centile : fermée \(q(lags[false]!, 0.5)) et \(q(lags[false]!, 0.95)) ms, ouverte \(q(lags[true]!, 0.5)) et \(q(lags[true]!, 0.95)) ms"
+        // Un écart qui n'est pas un multiple du balayage le plus court : l'écran a attendu l'image.
+        let free = gaps.filter { g in let n = g / scan; return abs(n - n.rounded()) > 0.08 }.count
+        let vrr = gaps.isEmpty ? "–" : "\(free * 100 / gaps.count) % d'écarts libres (cadence variable), écart médian \(q(gaps, 0.5)) ms, au plus \(q(gaps, 1)) ms"
+        return "cadence : \(vrr)\n\(sent) images envoyées, \(dropped) écartées ; envoi → écran, médiane et 95e centile : fermée \(q(lags[false]!, 0.5)) et \(q(lags[false]!, 0.95)) ms, ouverte \(q(lags[true]!, 0.5)) et \(q(lags[true]!, 0.95)) ms"
     }
 }
 
@@ -259,6 +270,7 @@ final class Trial: NSObject {
     init(_ mode: Mode, _ screen: NSScreen, seconds: Double, rate: Double, beat: Double) throws {
         (self.mode, self.screen, self.seconds, self.rate, self.beat) = (mode, screen, seconds, rate, beat)
         film = try Film()
+        film.scan = 1000 / Double(max(1, screen.maximumFramesPerSecond))
     }
 
     /// Le journal de WindowServer d'abord : sans lui, l'essai ne voit pas venir le blocage, et ne commence pas.
@@ -329,6 +341,10 @@ final class Trial: NSObject {
         let place = NSRect(x: (box.bounds.width - 855) / 2, y: (box.bounds.height - 560) / 2, width: 855, height: 560)
         switch mode {
         case .temoin, .integree: return
+        case .transparente:
+            host = NSHostingView(rootView: AnyView(EmptyView()))
+            host?.frame = box.bounds
+            host?.alphaValue = 0
         case .unie:
             let v = NSView(frame: place)
             v.wantsLayer = true
@@ -366,7 +382,7 @@ final class Trial: NSObject {
             guard !film.halted else { return }
             let on = opened.value
             share = on ? min(1, share + 1 / 50) : max(0, share - 1 / 50)
-            film.draw(layer, film.main, SIMD4(Float(CACurrentMediaTime() - start), mode == .integree ? share : 0, 0, 0), counts: true)
+            film.draw(layer, film.main, SIMD4(Float(CACurrentMediaTime() - start), mode == .integree || mode == .transparente ? share : 0, 0, 0), counts: true)
             if let over, on || share > 0 { film.draw(over, film.over, SIMD4(share * 0.94, 0, 0, 0), counts: false) }
         }
         t.resume()
@@ -449,12 +465,83 @@ let args = CommandLine.arguments
 func option(_ name: String) -> String? { args.firstIndex(of: name).flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil } }
 func id(_ s: NSScreen) -> UInt32 { s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 ?? 0 }
 
+/// Une vue SwiftUI à l'opacité 0 garde-t-elle clics, clavier et lecteur d'écran ? Une petite fenêtre, trois secondes.
+@MainActor final class Use: ObservableObject {
+    @Published var clicks = 0
+    @Published var slid = 0.0
+    @Published var hovered = false
+    struct Sheet: View {
+        @ObservedObject var use: Use
+        var body: some View {
+            VStack {
+                Button("Statistiques") { use.clicks += 1 }.frame(width: 200, height: 60).contentShape(Rectangle()).onHover { use.hovered = $0 }
+                Slider(value: $use.slid, in: 0...1).accessibilityLabel("Volume").frame(width: 200)
+            }.frame(width: 300, height: 200)
+        }
+    }
+    static func run() {
+        let use = Use(), host = NSHostingView(rootView: Sheet(use: use)), box = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 200))
+        host.frame = box.bounds
+        box.addSubview(host)
+        let w = NSWindow(contentRect: NSRect(x: 120, y: 120, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        w.title = "Essai KyberNow"
+        w.contentView = box
+        w.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+        func names() -> [String] {
+            var out: [String] = []
+            func walk(_ e: Any?, _ depth: Int) {
+                guard depth < 20, let a = e as? NSAccessibilityProtocol else { return }
+                if let l = a.accessibilityLabel(), !l.isEmpty { out.append(l) }
+                a.accessibilityChildren()?.forEach { walk($0, depth + 1) }
+            }
+            walk(host, 0)
+            return out
+        }
+        func click() {
+            for (i, kind) in [NSEvent.EventType.leftMouseDown, .leftMouseUp].enumerated() {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1 * Double(i)) {
+                    if let e = NSEvent.mouseEvent(with: kind, location: NSPoint(x: 150, y: 118), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: i == 0 ? 1 : 0) { NSApp.postEvent(e, atStart: false) }
+                }
+            }
+        }
+        var seen: [(Int, [String])] = []
+        for (i, alpha) in [1.0, 0].enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5 + 1.2 * Double(i)) { host.alphaValue = alpha; use.clicks = 0; _ = names(); click() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5 + 1.2 * Double(i)) { seen.append((use.clicks, names())) }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) {
+            print("opaque : \(seen[0].0) clic reçu, éléments lus : \(seen[0].1)")
+            print("transparente : \(seen[1].0) clic reçu, éléments lus : \(seen[1].1)")
+            guard seen[0].0 == 1 else { print("à voir : même opaque, le clic n'arrive pas ici"); exit(2) }
+            let ok = seen[1].0 == 1 && seen[1].1 == seen[0].1
+            print(ok ? "ok      transparente, la vue garde ses clics et ce que lit VoiceOver" : "ÉCHEC   transparente, la vue perd quelque chose")
+            exit(ok ? 0 : 1)
+        }
+    }
+}
+
+func cadence(_ s: NSScreen) -> String {
+    let slow = s.maximumRefreshInterval > 0 ? Int((1 / s.maximumRefreshInterval).rounded()) : 0
+    return slow > 0 && slow < s.maximumFramesPerSecond ? "\(slow) à \(s.maximumFramesPerSecond) Hz variable" : "\(s.maximumFramesPerSecond) Hz fixe"
+}
+
 if args.contains("--verifie") { verify() }
 
 MainActor.assumeIsolated {
     if args.contains("--liste") {
-        for s in NSScreen.screens { print("écran \(id(s)) : \(Int(s.frame.width)) × \(Int(s.frame.height)) points à \(Int(s.backingScaleFactor))x, \(s.maximumFramesPerSecond) Hz, \(s.localizedName)") }
+        for s in NSScreen.screens { print("écran \(id(s)) : \(Int(s.frame.width)) × \(Int(s.frame.height)) points à \(Int(s.backingScaleFactor))x, \(cadence(s)), \(s.localizedName)") }
         exit(0)
+    }
+    if args.contains("--usage") {
+        guard args.contains("--accord") || ProcessInfo.processInfo.environment["CI"] != nil else {
+            print("Une petite fenêtre va s'ouvrir trois secondes : ajoutez --accord une fois l'accord de l'utilisateur obtenu.")
+            exit(2)
+        }
+        NSApplication.shared.setActivationPolicy(.regular)
+        Use.run()
+        NSApplication.shared.run()
     }
     guard let mode = option("--mode").flatMap(Mode.init(rawValue:)), let wanted = option("--ecran").flatMap(UInt32.init),
           let screen = NSScreen.screens.first(where: { id($0) == wanted }) else {
@@ -467,7 +554,7 @@ MainActor.assumeIsolated {
         exit(2)
     }
     let seconds = min(30, max(2, option("--secondes").flatMap(Double.init) ?? 8))
-    print("écran \(wanted) : \(Int(screen.frame.width)) × \(Int(screen.frame.height)) points, \(screen.maximumFramesPerSecond) Hz ; \(mode.rawValue), \(Int(seconds)) s au plus")
+    print("écran \(wanted) : \(Int(screen.frame.width)) × \(Int(screen.frame.height)) points, \(cadence(screen)) ; \(mode.rawValue), \(Int(seconds)) s au plus")
     NSApplication.shared.setActivationPolicy(.accessory)
     do {
         let trial = try Trial(mode, screen, seconds: seconds, rate: min(240, max(10, option("--images").flatMap(Double.init) ?? 120)),
