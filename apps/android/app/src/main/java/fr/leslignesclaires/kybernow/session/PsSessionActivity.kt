@@ -553,6 +553,8 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
 
     private fun padKey(e: KeyEvent): Boolean {
         if (e.repeatCount > 0) return true
+        // Une flèche tirée d'un stick par Android : au menu, jamais à la console.
+        if (Gamepads.madeUp(e)) return true
         val down = e.action == KeyEvent.ACTION_DOWN
         val s = slot(e.deviceId)
         if (s < 0) return true
@@ -571,7 +573,8 @@ class PsSessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionAc
         if (captured) return false
         val s = slot(e.deviceId)
         if (s < 0) return app.gamepads.byDevice(e.deviceId) != null
-        val now = PadAxes.read(e)
+        // Les consoles reçoivent le stick corrigé, comme l'ordinateur : le lecteur du cœur s'en charge.
+        val now = PadAxes.read(e, app.gamepads.zones.own(s))
         val before = lastAxes[e.deviceId] ?: PadAxes.REST
         lastAxes[e.deviceId] = now
         for (axis in Pad.LEFT_X..Pad.R2) {

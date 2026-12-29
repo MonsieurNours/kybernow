@@ -411,6 +411,11 @@ impl Watch {
         self.still(now, PROPOSE_AFTER).is_some_and(|(r, _)| r > f32::from(PROPOSE) / 100.0 && r <= PUSHED)
     }
 
+    /// Au repos, assez près du centre.
+    fn centred(&self, now: Duration) -> bool {
+        self.still(now, PROPOSE_AFTER).is_some_and(|(r, _)| r <= f32::from(PROPOSE) / 100.0)
+    }
+
     /// La zone à prendre quand un stick lâché s'est reposé un peu hors du
     /// cercle ; `None` : le cercle suffit, ou on tient le stick.
     pub fn grown(&self, zone: u8, now: Duration) -> Option<u8> {
@@ -464,6 +469,9 @@ impl Shown {
 pub struct Page {
     watch: [Watch; 2],
     measure: Option<(Part, Measure)>,
+    /// Proposé : le stick sert aussi à aller jusqu'au bouton, la proposition
+    /// reste donc tant qu'il ne s'est pas reposé au centre.
+    offered: Option<Part>,
 }
 
 impl Page {
@@ -497,14 +505,18 @@ impl Page {
         } else {
             for (w, part) in self.watch.iter().zip(Self::STICKS) {
                 let zone = zones.get(part);
-                if zone == 0 && w.drifts(now) && shown.drifts.is_none() {
-                    shown.drifts = Some(part);
+                if self.offered == Some(part) && (zone > 0 || w.centred(now)) {
+                    self.offered = None;
+                }
+                if zone == 0 && self.offered.is_none() && w.drifts(now) {
+                    self.offered = Some(part);
                 }
                 if let Some(z) = w.grown(zone, now) {
                     shown.zones = shown.zones.with(part, z);
                     shown.grew = Some(part);
                 }
             }
+            shown.drifts = self.offered;
         }
         shown.changed = shown.zones != zones;
         shown
@@ -755,6 +767,12 @@ mod tests {
         let (seen, _) = run(&mut page, &mut zones, raw(0.14, -0.075), 1_600);
         assert_eq!((seen[0].drifts, seen.last().unwrap().drifts), (None, Some(Part::Left)));
         assert!(seen.iter().all(|s| !s.changed), "la page propose, elle n'impose rien");
+        // On va jusqu'au bouton avec ce stick : la proposition ne clignote pas.
+        let (seen, _) = run(&mut page, &mut zones, raw(0.8, 0.0), 400);
+        assert!(seen.iter().all(|s| s.drifts == Some(Part::Left)));
+        let (seen, _) = run(&mut page, &mut zones, raw(0.01, 0.0), 1_600);
+        assert_eq!(seen.last().unwrap().drifts, None, "revenu au centre : plus rien à proposer");
+        run(&mut page, &mut zones, raw(0.14, -0.075), 1_600);
         let (_, start) = run(&mut page, &mut zones, raw(0.14, -0.075), 1);
         page.measure(Part::Left, start);
         let (seen, _) = run(&mut page, &mut zones, raw(0.14, -0.075), 2_100);

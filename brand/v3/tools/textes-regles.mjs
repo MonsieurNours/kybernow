@@ -133,7 +133,7 @@ const RUBRIQUES = {
 /** Parties du milieu et noms de listes. */
 const PARTIES = { eq: "team", dep: "deploy", pers: "people", ordi: "computer", secu: "security", sup: "deleteAccount", ac: "tour", add: "addPerson", fam: "family", conf: "privacy", gest: "manager", tv: "tv", app: "app", ratt: "link", non: "refused", pris: "alreadyExists", mdp: "password", 404: "notFound",
   j: "endDates", st: "steamChoices", jours: "dayInitials", joursL: "days", ecL: "encoders", caL: "captureMethods", nivL: "levels", src: "sources", o: "tabs", qs: "qualities", d: "durations", s: "steamChoices", souris3: "mouseChoices", ch: "consoleSteps",
-  f: "filters", l: "rows", l2: "rows2", l3: "rows3", l4: "rows4", p: "profiles", pt: "profileHelp" };
+  f: "filters", l: "rows", l2: "rows2", l3: "rows3", l4: "rows4", p: "profiles", pt: "profileHelp", bouge: "drifting", bougeT: "driftingHelp", fait: "fixed" };
 const PARTIES_GUIDE = { a: "home", c: "contents", r: "remoteAccess", f: "faq", d: "download", t: "technology", s: "sharePage", g: "groups", e: "steps", ed: "stepHelp", ev: "stepValues" };
 const CONFIRME = { fin: "endSession", stop: "stopStation", redem: "restartStation", repr: "takeBack", mdp: "resetPassword", quit: "closeIcon", lredem: "restartRemoteStation" };
 const ROLE = { t: "title", x: "text", xs: "textDuringSession", o: "confirm", n: "alternative" };

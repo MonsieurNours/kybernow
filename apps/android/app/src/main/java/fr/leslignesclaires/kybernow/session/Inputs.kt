@@ -9,6 +9,7 @@ import fr.leslignesclaires.kybernow.core.Pad
 import fr.leslignesclaires.kybernow.model.Gamepads
 import fr.leslignesclaires.kybernow.model.PadAxes
 import fr.leslignesclaires.kybernow.model.PadExtras
+import fr.leslignesclaires.kybernow.model.StickZones
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -132,6 +133,8 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
         val h = handle()
         val down = e.action == KeyEvent.ACTION_DOWN
         if (captured) return false
+        // Une flèche tirée d'un stick, commencée quand le menu était ouvert : jamais au jeu.
+        if (Gamepads.madeUp(e)) return true
         if (e.keyCode == KeyEvent.KEYCODE_BUTTON_MODE && guide == "system") return false
         val s = slot(e.deviceId)
         if (s < 0) return true
@@ -170,11 +173,12 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
         val s = slot(e.deviceId)
         // Un appareil qui n'est pas une manette : son mouvement n'est plus avalé (AND-25).
         if (s < 0) return gamepads.byDevice(e.deviceId) != null
-        val now = PadAxes.read(e)
+        val own = gamepads.zones.own(s)
+        val now = PadAxes.read(e, own)
         val before = last[e.deviceId] ?: PadAxes.REST
         last[e.deviceId] = now
         if (asMouse) {
-            mouse.axes(now)
+            mouse.axes(gamepads.zones.corrected(s, now), own)
             return true
         }
         val h = handle()
@@ -316,6 +320,8 @@ class PadRouter(private val handle: () -> Long, private val gamepads: Gamepads) 
 class PadMouse(private val handle: () -> Long) {
     private val main = Handler(Looper.getMainLooper())
     private var axes = PadAxes.REST
+    /** Les sticks qui ont leur zone ([StickZones]) : celle du pointeur ne s'y ajoute pas. */
+    private var zoned = 0
     private var running = false
     var hostWidth = 1920.0
     /** L'ordinateur est une Station Mac (jamais pour un invité ni un ami qui emprunte). */
@@ -326,13 +332,14 @@ class PadMouse(private val handle: () -> Long) {
     private val tick = object : Runnable {
         override fun run() {
             val h = handle()
-            val (x, y) = curve(axes.lx) to curve(axes.ly)
+            val left = zoned and StickZones.LEFT != 0
+            val (x, y) = curve(axes.lx, left) to curve(axes.ly, left)
             if (x != 0.0 || y != 0.0) {
                 val boost = 1.0 + axes.r2 / 32767.0 * 1.5 - axes.l2 / 32767.0 * 0.7
                 val perTick = hostWidth / (1.5 * 120) * boost
                 Native.pointerMoveBy(h, x * perTick, y * perTick)
             }
-            val wy = curve(axes.ry)
+            val wy = curve(axes.ry, zoned and StickZones.RIGHT != 0)
             if (wy != 0.0) {
                 wheelAcc += wy * 0.25
                 if (abs(wheelAcc) >= 1) {
@@ -347,14 +354,10 @@ class PadMouse(private val handle: () -> Long) {
         }
     }
 
-    private fun curve(v: Int): Double {
-        val n = v / 32767.0
-        if (abs(n) < 0.12) return 0.0
-        return sign(n) * ((abs(n) - 0.12) / 0.88).pow(2.2)
-    }
-
-    fun axes(a: PadAxes) {
+    /** [a] : corrigés ([StickZones.corrected]) ; [own] : les sticks qui ont leur zone. */
+    fun axes(a: PadAxes, own: Int) {
         axes = a
+        zoned = own
         if (!running) {
             running = true
             main.post(tick)
@@ -422,6 +425,14 @@ class PadMouse(private val handle: () -> Long) {
     }
 
     companion object {
+        /** La vitesse du pointeur : 12 % de zone, sauf si le stick a déjà la sienne. */
+        internal fun curve(v: Int, zoned: Boolean): Double {
+            val n = v / 32767.0
+            val z = if (zoned) 0.0 else 0.12
+            if (abs(n) <= z) return 0.0
+            return sign(n) * ((abs(n) - z) / (1 - z)).pow(2.2)
+        }
+
         /** La touche que L1 / R1 tiennent : Alt (Alt + Tab), ⌘ face à un Mac (⌘ ⇥, la touche ⊞ pour Kyber). */
         fun switcherKey(mac: Boolean) = if (mac) Sc.WIN else Sc.ALT
 

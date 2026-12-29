@@ -97,6 +97,8 @@ pub struct Gamepads {
     extras_held: AtomicBool,
     /// Sticks qui bougent tout seuls : la zone de chaque manette.
     zones: Arc<pad_zone::Table>,
+    /// La page « Manettes » ouverte, et depuis quand.
+    page: Mutex<Option<(PadId, pad_zone::Page, std::time::Instant)>>,
 }
 
 /// Ce qu'une manette a au-delà de ses touches, d'après ce que SDL en dit : un
@@ -248,16 +250,41 @@ impl Gamepads {
         }
     }
 
-    /// Une image de la page « Manettes » sur la manette `id`, avec sa position
-    /// brute : ce qu'elle montre ; une zone mesurée ou agrandie est posée.
-    /// `None` : la manette n'est plus là.
-    pub fn page(&self, page: &mut pad_zone::Page, id: PadId, raw: &pad_zone::Axes, now: std::time::Duration) -> Option<pad_zone::Shown> {
-        let key = self.zones.identity(id)?;
-        let shown = page.tick(raw, self.zones.kept(&key), now);
+    /// La page « Manettes » s'ouvre sur cette manette, ou en change.
+    pub fn page_open(&self, id: PadId) {
+        *self.page.lock().unwrap() = Some((id, pad_zone::Page::default(), std::time::Instant::now()));
+    }
+
+    pub fn page_close(&self) {
+        *self.page.lock().unwrap() = None;
+    }
+
+    /// « Corriger ce stick », « Refaire la mesure ».
+    pub fn page_measure(&self, part: pad_zone::Part) {
+        if let Some((_, page, since)) = &mut *self.page.lock().unwrap() {
+            page.measure(part, since.elapsed());
+        }
+    }
+
+    /// « Annuler », Retour.
+    pub fn page_cancel(&self) {
+        if let Some((_, page, _)) = &mut *self.page.lock().unwrap() {
+            page.cancel();
+        }
+    }
+
+    /// Une image de la page, avec la position brute de la manette : ce qu'elle
+    /// montre. Une zone mesurée ou agrandie est posée ; à l'app de la garder.
+    pub fn page_tick(&self, raw: &pad_zone::Axes) -> pad_zone::Shown {
+        let mut open = self.page.lock().unwrap();
+        let Some((id, page, since)) = &mut *open else { return Default::default() };
+        let Some(key) = self.zones.identity(*id) else { return Default::default() };
+        let shown = page.tick(raw, self.zones.kept(&key), since.elapsed());
+        drop(open);
         if shown.changed {
             self.set_zones(&key, shown.zones);
         }
-        Some(shown)
+        shown
     }
 
     /// La barre, « Remettre comme avant » : la zone d'un stick.

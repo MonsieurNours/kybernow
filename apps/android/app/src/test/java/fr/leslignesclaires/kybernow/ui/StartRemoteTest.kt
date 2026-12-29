@@ -150,8 +150,96 @@ class StartRemoteTest {
     fun console_et_manettes() = walk(
         "console" to { ConsoleSettingsContent(PsConsole("h", "h", "PS5 du salon", "PS5", "", "", settings = "{}", layout = "{}"), PsStatus.ON, emptyList(), {}, {}, {}, {}, null) },
         // « Aucune manette » n'a rien à choisir : seulement Retour.
+        "stick corrigé" to { GamepadsContent(lea, { null }, { _, _ -> }, {}, sticks = androidx.compose.runtime.remember { fr.leslignesclaires.kybernow.ui.gamepads.StickFlow(null).apply { bits = 18 shl 16; step = fr.leslignesclaires.kybernow.ui.gamepads.StickStep.ADJUST; choice = true } }) },
         "manettes" to { GamepadsContent(listOf(Gamepad(1, "a", "Manette de Léa", 0x045E, 0, 2, 47, 0, false)), { null }, { _, _ -> }, {}) },
             )
+
+    /** Le cœur de la page « Manettes », sans sa bibliothèque : ce que [bits] dit, et ce qu'on lui demande. */
+    private class Desk(var bits: Int = 0) : fr.leslignesclaires.kybernow.ui.gamepads.StickDesk {
+        val asked = mutableListOf<String>()
+        override fun open(slot: Int) { asked += "ouvre $slot" }
+        override fun close() { asked += "ferme" }
+        override fun tick(a: fr.leslignesclaires.kybernow.model.PadAxes) = fr.leslignesclaires.kybernow.model.StickShown(bits)
+        override fun measure(right: Boolean) { asked += if (right) "mesure à droite" else "mesure à gauche" }
+        override fun cancel() { asked += "annule" }
+        override fun set(slot: Int, right: Boolean, zone: Int) { asked += "$zone %"; bits = bits and 0xFF00FFFF.toInt() or (zone shl 16) }
+        override fun corrected(slot: Int, a: fr.leslignesclaires.kybernow.model.PadAxes) = a
+    }
+    private val lea = listOf(Gamepad(1, "a", "Manette de Léa", 0x045E, 0, 2, 47, 0, false))
+
+    /** Un stick qui bouge tout seul : proposer, mesurer, régler, remettre, à la télécommande (docs/manettes.md). */
+    @Test
+    fun corriger_un_stick() {
+        val desk = Desk(bits = 1)
+        val flow = fr.leslignesclaires.kybernow.ui.gamepads.StickFlow(desk)
+        page { GamepadsContent(lea, { null }, { _, _ -> }, {}, sticks = flow) }
+        flow.tick(fr.leslignesclaires.kybernow.model.PadAxes.REST)
+        rule.waitForIdle()
+        rule.onNodeWithText("Le stick gauche bouge tout seul.").assertExists()
+        press(Key.DirectionRight)
+        assertEquals("Corriger ce stick", at())
+        press(Key.DirectionCenter)
+        rule.onNodeWithText("Lâchez les sticks").assertExists()
+        assertEquals(listOf("ouvre 0", "mesure à gauche"), desk.asked)
+        // On le tenait : la page le dit, la mesure recommence d'elle-même.
+        desk.bits = 1 shl 2 or (1 shl 4)
+        flow.tick(fr.leslignesclaires.kybernow.model.PadAxes.REST); rule.waitForIdle()
+        rule.onNodeWithText("Le stick a bougé pendant la mesure").assertExists()
+        desk.bits = 2 shl 2 or 0x80 or (18 shl 16)
+        flow.tick(fr.leslignesclaires.kybernow.model.PadAxes.REST)
+        desk.bits = 18 shl 16
+        flow.tick(fr.leslignesclaires.kybernow.model.PadAxes.REST); rule.waitForIdle()
+        rule.onNodeWithText("Le stick gauche est corrigé").assertExists()
+        assertEquals("Terminé", at())
+        press(Key.DirectionUp)
+        assertEquals("Taille du cercle", at())
+        press(Key.DirectionRight); press(Key.DirectionRight); press(Key.DirectionLeft)
+        assertEquals(listOf("19 %", "20 %", "19 %"), desk.asked.takeLast(3))
+        assertEquals("la barre garde le focus", "Taille du cercle", at())
+        press(Key.DirectionDown); press(Key.DirectionRight); press(Key.DirectionRight); press(Key.DirectionRight)
+        assertEquals("Remettre comme avant", at())
+        press(Key.DirectionCenter)
+        assertEquals("0 %", desk.asked.last())
+        rule.onNodeWithText("Essayer toutes les touches").assertExists()
+    }
+
+    /** « Régler les sticks », sans rien qui dérive : passer de l'un à l'autre, mesurer quand même ; Retour annule la mesure. */
+    @Test
+    fun regler_un_stick_sain() {
+        val desk = Desk()
+        val flow = fr.leslignesclaires.kybernow.ui.gamepads.StickFlow(desk)
+        var left = 0
+        page { GamepadsContent(lea, { null }, { _, _ -> }, { left++ }, sticks = flow) }
+        press(Key.DirectionRight); press(Key.DirectionRight)
+        assertEquals("Régler les sticks", at())
+        press(Key.DirectionCenter)
+        assertEquals("Terminé", at())
+        rule.onNodeWithText("Il revient bien au centre. Rien à corriger.").assertExists()
+        press(Key.DirectionRight)
+        assertEquals("Mesurer quand même", at())
+        press(Key.DirectionUp); press(Key.DirectionUp); press(Key.DirectionRight); press(Key.DirectionRight)
+        assertEquals("Stick droit", at())
+        press(Key.DirectionCenter)
+        flow.measure(); rule.waitForIdle()
+        assertEquals("mesure à droite", desk.asked.last())
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        assertEquals("annule", desk.asked.last())
+        assertEquals("Retour quitte la mesure, pas la page", 0, left)
+        rule.onNodeWithText("Régler les sticks").assertExists()
+    }
+
+    /** Un stick usé : pas de barre, et une nouvelle mesure d'abord. */
+    @Test
+    fun un_stick_use() {
+        val flow = fr.leslignesclaires.kybernow.ui.gamepads.StickFlow(Desk())
+        page { GamepadsContent(lea, { null }, { _, _ -> }, {}, sticks = flow) }
+        rule.runOnUiThread { flow.worn = true; flow.step = fr.leslignesclaires.kybernow.ui.gamepads.StickStep.ADJUST }
+        rule.waitForIdle()
+        rule.onNodeWithText("Ce stick est usé").assertExists()
+        rule.onNodeWithText("Taille du cercle").assertDoesNotExist()
+        assertEquals("Refaire la mesure", at())
+    }
 
     // Les fenêtres et OK
 

@@ -352,11 +352,11 @@
   },
   "stickFix": {
     "adjustTheSticks": "Adjust the sticks",
-    "bouge": {
+    "drifting": {
       "theLeftStickMovesOn": "The left stick moves on its own.",
       "theRightStickMovesOn": "The right stick moves on its own."
     },
-    "bougeT": {
+    "driftingHelp": {
       "nobodyIsTouchingItAnd": "Nobody is touching it, and it isn’t centred. In a game, your character may walk without you.",
       "nobodyIsTouchingItAndIt": "Nobody is touching it, and it isn’t centred. In a game, the view may turn without you."
     },
@@ -365,7 +365,7 @@
     "putTheControllerDownOne": "Put the controller down. One more second.",
     "theStickMovedWhileMeasuring": "The stick moved while measuring",
     "putTheControllerDownWithout": "Put the controller down without touching the sticks. Measuring starts again by itself.",
-    "fait": {
+    "fixed": {
       "theLeftStickIsFixed": "The left stick is fixed",
       "theRightStickIsFixed": "The right stick is fixed"
     },
