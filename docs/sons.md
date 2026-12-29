@@ -2,7 +2,7 @@
 
 [English](sons.en.md) · Français
 
-> **L'auteur a choisi la famille « Atelier » le 29/12/2026, et des sons actifs d'office.** Link pour Mac et Link pour Windows les jouent ; les autres apps suivent avec leur lot.
+> **L'auteur a choisi la famille « Atelier » le 29/12/2026, et des sons actifs d'office.** Joués par Link pour Mac, Windows, iPhone, iPad et Android et par le client web, et « Toc toc » seul par Admin et l'icône de la Station ; les autres apps suivent.
 
 Huit sons courts, d'une seule famille : un bloc de cristal posé dans du plâtre. Ils partent de gestes sur de vraies matières (verre épais, plâtre, bois, laiton, un souffle d'air), coupés, accordés et dosés par [`brand/v3/sons/sons.py`](../brand/v3/sons/sons.py). Leur provenance, le modèle qui les a produits et sa licence : [`RECETTE.md`](../brand/v3/sons/prises/RECETTE.md). Le contact est en plâtre ou en bois, la lumière en cristal, avec une pointe de laiton.
 
@@ -61,10 +61,11 @@ La vibration suit son propre réglage : elle reste quand les sons sont coupés.
 | Apple TV | `AVAudioPlayer` | Le système fait déjà entendre un déplacement : pas de Cran |
 | Windows | Web Audio dans la page d'accueil ; `PlaySoundW` en mémoire pour Toc toc et Clap en session | L'accueil est une page, la session une autre fenêtre |
 | Linux, Steam Deck, Raspberry Pi | Une sortie SDL à part, comme `device/chime.rs` | Tampon de 512 images, 11 ms. L'ouvrir au premier son, la fermer après 5 s de silence |
-| Android, Android TV | `SoundPool`, usage `ASSISTANCE_SONIFICATION` | Suit la sonnerie coupée. Sur la télé, couper les sons de déplacement du système dans nos vues, sinon Cran s'entend deux fois |
+| Android, Android TV | `SoundPool`, usage `ASSISTANCE_SONIFICATION` | Écrit : `model/UiSounds.kt`, règles et essai à part (`SoundRules.kt`, `SoundRulesTest`) ; pas encore écouté sur un appareil. Suit la sonnerie coupée. Sur la télé, couper les sons de déplacement du système dans nos vues, sinon Cran s'entend deux fois. Pendant une session en 5.1, 7.1 ou Dolby à la télé, ni Toc toc ni Clap, tant que l'auteur ne l'a pas écouté sur sa Shield ; en stéréo, ils se jouent |
 | LG | Une sortie SDL, fermée avant la session | Vérifier d'abord que le téléviseur accepte deux sorties ; sinon, ni Toc toc ni Clap en session |
 | Navigateur | Web Audio, `latencyHint: 'interactive'`, réveillé au premier clic | Avant ce clic, le navigateur retient le son : se taire |
-| Icône de la Station | Le son de la notification : `UNNotificationSound` sur Mac, `PlaySoundW` et notification muette sous Windows, `sound-file` sous Linux | Seulement Toc toc, et aucune session ouverte |
+| Admin, dans un navigateur | Comme le navigateur | Seulement Toc toc, et aucune session ouverte. Ouvert sur l'ordinateur même, il se tait : l'icône s'en charge |
+| Icône de la Station | Le son de la notification : `UNNotificationSound` sur Mac, `PlaySoundW` et notification muette sous Windows, `sound-file` sous Linux | Seulement Toc toc, et aucune session ouverte. Ses autres avis sont muets. Sous Windows, « Ne pas déranger » n'est reconnu que pour une présentation, un plein écran ou la première heure |
 
 Les huit WAV pèsent environ 0,9 Mo, et 0,2 Mo en FLAC. Les pages et Android lisent le FLAC ; les autres prennent le WAV. Pas de MP3 ni d'AAC : ils ajoutent un silence au début.
 

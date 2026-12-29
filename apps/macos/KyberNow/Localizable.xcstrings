@@ -4209,6 +4209,22 @@
         }
       }
     },
+    "Cet écran n'affichait plus l'image. Elle est arrêtée ici : repassez cette fenêtre en plein écran pour réessayer." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This display had stopped showing the picture. It is stopped here: put this window back in full screen to try again."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cet écran n'affichait plus l'image. Elle est arrêtée ici : repassez cette fenêtre en plein écran pour réessayer."
+          }
+        }
+      }
+    },
     "Cet ordinateur" : {
       "localizations" : {
         "en" : {
@@ -12253,6 +12269,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Applications contient déjà une version plus récente, la %@. Ouvrez-la à la place de celle-ci."
+          }
+        }
+      }
+    },
+    "Sans écran virtuel, l'ordinateur garde la fréquence de ses écrans." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without a virtual display, the computer keeps its displays' refresh rate."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans écran virtuel, l'ordinateur garde la fréquence de ses écrans."
+          }
+        }
+      }
+    },
+    "Sans écran virtuel, l'ordinateur garde ses écrans tels quels." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Without a virtual display, the computer keeps its own displays as they are."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans écran virtuel, l'ordinateur garde ses écrans tels quels."
           }
         }
       }

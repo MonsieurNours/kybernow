@@ -156,6 +156,7 @@ build_target() {
     else
         ensure_kynput "$target" "$prefix"
     fi
+    kyber_kynput_bindings "$APPS/target/$target/release" "$(kyber_kynput_stamp "$KYSDK")" || exit 1
     export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
     # Une seule cible de déploiement dans l'environnement : le clang de
     # bindgen refuse d'en voir deux (« conflicting deployment targets »).

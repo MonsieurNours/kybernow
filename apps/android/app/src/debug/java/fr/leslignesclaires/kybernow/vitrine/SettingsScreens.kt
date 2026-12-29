@@ -64,7 +64,7 @@ private fun Computer(s: Shot, d: VitrineData.Lang, tv: Boolean, start: String?, 
 private fun Shown(d: VitrineData.Lang, tv: Boolean, start: String?, aim: Pair<String, String>? = null, choosing: Boolean = false, change: (HostSettings) -> HostSettings = { it }, test: AutoTestState? = null) {
     val mode = if (tv) ScreenMode(1, 3840, 2160, 60) else ScreenMode(1, 2622, 1206, 120)
     val last = LastSession(8.9, 14.2, 2520, System.currentTimeMillis() - 86_400_000, mode.width, mode.height, mode.refresh, "hevc", 49)
-    val host = Host("main", d.name("main"), "192.168.1.24", 8080, "sha256:7f3a91c42d08e65b", "camille", os = "Windows 11 Pro", gpu = "GeForce RTX 3080", paired = true, last = last, settings = change(HostSettings(profile = Profile.GAME, xbox360 = false)))
+    val host = Host("main", d.name("main"), "192.168.1.24", 8080, "sha256:7f3a91c42d08e65b", "camille", os = "Windows 11 Pro", gpu = "GeForce RTX 3080", paired = true, last = last, settings = change(HostSettings(profile = Profile.GAME, padView = "auto")))
     val hevc = DecoderInfo("hevc", 8192, 4320, true)
     val state = HostSettingsState(
         host, HostStatus(true), Screen(mode, listOf(mode), true, false), Decoders(DecoderInfo("avc", 4096, 2304, true), hevc, hevc, true, hevcHdr = true), "https://192.168.1.24:8080/",
@@ -76,13 +76,13 @@ private fun Shown(d: VitrineData.Lang, tv: Boolean, start: String?, aim: Pair<St
 }
 
 /** Les étapes du test : [done] faites, une en cours. Les mesures des maquettes. */
-private fun testSteps(d: VitrineData.Lang, done: Int, measures: List<String>) = listOf("Liaison", "Latence au repos", "Débit vers cet iPhone", "Décodage de cet iPhone", "Encodeur de ${d.name("main")}").mapIndexed { i, x ->
+internal fun testSteps(d: VitrineData.Lang, done: Int, measures: List<String>) = listOf("Liaison", "Latence au repos", "Débit vers cet iPhone", "Décodage de cet iPhone", "Encodeur de ${d.name("main")}").mapIndexed { i, x ->
     AutoStep("$i", x, if (i < done) AutoStep.State.DONE else if (i == done) AutoStep.State.RUNNING else AutoStep.State.WAITING, measures.getOrNull(i)?.takeIf { i < done })
 }
 
-private val AWAY = listOf("Par le relais", "24 ms, gigue 12 ms", "90 Mbit/s", "HEVC 4K : 240 images/s", "")
-private val CABLE = listOf("Câble", "1,1 ms, gigue 0,2 ms", "2 350 Mbit/s", "PyroWave 4K : 180 images/s", "")
-private val PROPOSED = listOf(
+internal val AWAY = listOf("Par le relais", "24 ms, gigue 12 ms", "90 Mbit/s", "HEVC 4K : 240 images/s", "")
+internal val CABLE = listOf("Câble", "1,1 ms, gigue 0,2 ms", "2 350 Mbit/s", "PyroWave 4K : 180 images/s", "")
+internal val PROPOSED = listOf(
     AutoChoice("codec", "Format vidéo", "HEVC", "PyroWave demande un câble"), AutoChoice("def", "Définition", "2622 × 1206 · 120 Hz", "comme cet écran"),
     AutoChoice("mbps", "Débit", "35 Mbit/s", "90 Mbit/s mesurés, avec une marge"), AutoChoice("colour", "Couleurs", "HDR", "cet écran est HDR"),
     AutoChoice("reliable", "Quand une image se perd", "Fiable", "réseau irrégulier"), AutoChoice("adaptive", "Débit adaptatif", "Activé", "suit le réseau pendant la session"),
@@ -99,7 +99,7 @@ private fun App(s: Shot, tv: Boolean, start: String?, aim: String = "", choosing
         listOf(AccountSummary("a", "Camille", "camille@exemple.org", "share.kybernow.app", ""), AccountSummary("b", "Studio Méridien", "camille@meridien.exemple", "relais.exemple.org", "")),
         mics = if (tv) null else emptyList(), shortcuts = ShortcutTexts("Raccourcis", "", "Ctrl+Alt+Maj+/", "Voir les raccourcis", "Rappel à chaque session", "Un avis bref en bas de l’image dit comment ouvrir cette liste.", "Raccourcis", "Fermer"),
         shortcutKeys = ShortcutSection("keyboard", "Clavier", null, listOf("/" to "Tous les raccourcis", "D" to "Se déconnecter", "F" to "Plein écran", "O" to "Ordinateur suivant", "M" to "Souris des jeux ou du bureau", "P" to "Stylet : pression ou souris", "V" to "Micro", "C" to "Caméra", "R" to "Enregistrer ou arrêter", "S" to "Statistiques").map { ShortcutRow("Ctrl+Alt+Maj+" + it.first, it.second, null) }),
-        appearance = if (tv) fr.leslignesclaires.kybernow.ui.cristal.Appearance.DARK else s.appearance, pyrowave = true,
+        appearance = if (tv) fr.leslignesclaires.kybernow.ui.cristal.Appearance.DARK else s.appearance, pyrowave = true, sounds = false,
     )
     val actions = AppSettingsActions({}, {}, {}, {}, {})
     CristalTheme(appearance = s.appearance, alwaysDark = tv) { if (tv) TvUnits(s.width) { AppSettingsContent(state, actions, aim = (start ?: "") to aim, choosing = choosing, list = list) }

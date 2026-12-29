@@ -221,3 +221,18 @@ kyber_kynput_current() {
 kyber_kynput_mark() {
     echo "$2" > "$1/lib/pkgconfig/.kybernow-kynput"
 }
+# kyber_kynput_bindings <target/<cible>/release> <empreinte> : retire de ce
+# dossier de compilation les liaisons de kynput-sys (bindgen) faites contre une
+# autre libkynput. Un cœur recompilé après une libkynput neuve gardait les
+# anciennes et ne trouvait pas ses fonctions, ou s'arrêtait au lancement. À
+# appeler avant chaque compilation du cœur, une fois la libkynput à jour.
+kyber_kynput_bindings() {
+    local release="${1:?dossier release}" stamp="${2:?empreinte}" part
+    [ "$(cat "$release/.kybernow-kynput" 2>/dev/null)" = "$stamp" ] && return 0
+    for part in build .fingerprint; do
+        [ -d "$release/$part" ] || continue
+        find "$release/$part" -maxdepth 1 -type d -name 'kynput-sys-*' -exec rm -rf {} + || return 1
+    done
+    mkdir -p "$release"
+    echo "$stamp" > "$release/.kybernow-kynput"
+}

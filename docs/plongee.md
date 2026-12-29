@@ -345,6 +345,8 @@ Hors des apps livrées, sans Kyber ni `Vendor` ; `--mesure` écrit la cadence et
 | Première seconde après le départ | 7,1 à 7,4 | 6,9 à 7,2 | 32 | 26 |
 | Ensuite | 6,8 à 7,0 | 6,6 à 7,5 | 20 | 21 |
 
+**Sur Mac, une seule couche Metal présente à la fois** (depuis le 29/12/2026, après le blocage d'un écran à 160 Hz). Tant que le bloc couvre la fenêtre, la vidéo se décode sans se présenter. Au passage à la vidéo, la surface du bloc part, sa dernière image devient une couche ordinaire à la même place, et c'est elle qui s'efface en 420 ms. La synchronisation des couches ne change plus en cours de route. Les mesures du tableau datent d'avant : à refaire.
+
 En session, le bloc n'ajoute rien. Une réserve : le tout premier dessin d'un bloc neuf fait manquer une échéance au système, et la vidéo prend alors 40 ms au lieu de 8 pendant une à deux secondes. **Ne jamais créer un bloc juste avant ou pendant une session** : le créer avec l'app. Pas mesuré : la vraie session de bout en bout, l'iPhone et l'Apple TV.
 
 **Un bloc créé au clic, à côté de celui de l'accueil** (l'app Mac). Les programmes et les images sont alors déjà chargés. Même outil, `--avant=<secondes>` avant l'image, en fenêtre, sur un Mac très chargé (charge 47) : seule la comparaison avec le témoin vaut. Moyenne de la première seconde après le départ :

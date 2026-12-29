@@ -10,9 +10,19 @@ import SwiftUI
 /// Un texte et ses boutons face au bloc. Au téléphone, les boutons sont en bas,
 /// à portée de pouce, sur toute la largeur ; ailleurs, sous le texte. Quand le
 /// texte ne tient pas, le bloc rapetisse d'abord ; la page ne défile qu'ensuite.
+/// La place du texte : face au bloc, face au bloc plus petit, ou sans lui.
+enum JourneyRoom { case full, small, alone }
+
 struct Journey<Content: View, Actions: View, Foot: View>: View {
     let layout: TouchLayout
     let stage: StageDirector
+    var room = JourneyRoom.full
+    /// Le haut du texte, s'il n'est pas celui de sa place.
+    var top: CGFloat?
+    /// Ce que d'autres repères prennent en bas.
+    var low: CGFloat = 0
+    /// Sur iPad, tout au milieu (le viseur).
+    var centered = false
     var back: (() -> Void)?
     @ViewBuilder let content: () -> Content
     @ViewBuilder let actions: () -> Actions
@@ -24,13 +34,15 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
     @Environment(\.knUnit) private var u
 
     private func frame(small: Bool) -> CGRect {
-        var r = layout.journey(small: small)
+        var r = room == .alone ? layout.alone(centered) : layout.journey(small: small || room == .small)
+        if let top { let y = layout.point(0, top).y; r.size.height += r.minY - y; r.origin.y = y }
+        r.size.height -= low * u
         r.size.height = min(r.height, max(0, keyboard - 10 * u - r.minY))
         return r
     }
     /// Au téléphone, une page un peu trop longue descend vers le trait d'accueil avant que le bloc rapetisse.
     private var spare: CGFloat { layout.isPhone && keyboard == .infinity ? 20 * u : 0 }
-    private var small: Bool { needed > frame(small: false).height + spare + 1 }
+    private var small: Bool { room == .small || room == .full && needed > frame(small: false).height + spare + 1 }
 
     var body: some View {
         let full = frame(small: small), r = CGRect(origin: full.origin, size: CGSize(width: full.width, height: max(full.height, min(needed, full.height + spare))))
@@ -53,7 +65,7 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .onChange(of: PlaceKey(layout: layout, small: small), initial: true) { _, k in stage.pagePlace(k.layout.block(k.small ? .small : .journey), owner: id) }
+        .onChange(of: PlaceKey(layout: layout, small: small), initial: true) { _, k in stage.pagePlace(room == .alone ? k.layout.away : k.layout.block(k.small ? .small : .journey), owner: id) }
         .onDisappear { stage.pagePlace(nil, owner: id) }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
             guard let f = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue else { return }
@@ -72,7 +84,7 @@ struct Journey<Content: View, Actions: View, Foot: View>: View {
     }
 
     private func wide(_ r: CGRect) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: centered ? .center : .leading, spacing: 0) {
             content()
             HStack(spacing: (layout.form == .lying ? 8 : 10) * u, content: actions).padding(.top, (layout.form == .lying ? 14 : 28) * u)
             foot()
@@ -103,10 +115,12 @@ private struct Needed: ViewModifier {
 struct JourneyTitle: View {
     let text: String
     let layout: TouchLayout
-    init(_ text: String, _ layout: TouchLayout) { self.text = text; self.layout = layout }
+    var large: CGFloat?
+    init(_ text: String, _ layout: TouchLayout, size: CGFloat? = nil) { self.text = text; self.layout = layout; large = size }
     @Environment(\.knUnit) private var u
     var body: some View {
-        let (size, leading): (CGFloat, CGFloat) = switch layout.form { case .phone: (29, 1.08); case .lying: (28, 1.04); default: (44, 1.04) }
+        let (usual, leading): (CGFloat, CGFloat) = switch layout.form { case .phone: (29, 1.08); case .lying: (28, 1.04); default: (44, 1.04) }
+        let size = large ?? usual
         ComputerName(text, size: size, width: layout.journey(small: false).width / u - (layout.isPhone ? 3 : 0), leading: leading, tracking: -0.028, lines: 3)
             .padding(.leading, layout.isPhone ? 0.03 * size * u : 0)
     }
@@ -117,9 +131,11 @@ struct JourneyLead: View {
     let text: String
     let layout: TouchLayout
     var color: Color?
+    var size: CGFloat?
     @Environment(\.knUnit) private var u
     var body: some View {
-        let (size, top): (CGFloat, CGFloat) = switch layout.form { case .phone: (16, 10); case .lying: (15.5, 8); default: (17.5, 14) }
+        let (usual, top): (CGFloat, CGFloat) = switch layout.form { case .phone: (16, 10); case .lying: (15.5, 8); default: (17.5, 14) }
+        let size = self.size ?? usual
         KNText(text, .body(size), color: color)
             .frame(maxWidth: 56 * KNText.width("0", .body(size)) * u, alignment: .leading)
             .padding(.top, top * u)
@@ -133,8 +149,8 @@ struct JourneyButton: View {
     @Environment(\.knUnit) private var u
     var body: some View {
         let phone = layout.isPhone, lying = layout.form == .lying
-        KNButton(action.title, icon: action.icon, kind: action.kind == .primary ? .primary : .outline, size: lying ? .regular : .large,
-                 padding: phone ? 14 : lying ? 16 : nil, height: phone ? 52 : lying ? 44 : nil, wide: phone, action: action.run)
+        KNButton(action.title, icon: action.icon, kind: action.kind == .primary ? .primary : action.kind == .bare ? .bare : .outline, size: lying || action.kind == .bare ? .regular : .large,
+                 padding: phone ? 14 : lying ? 16 : nil, height: phone ? (action.kind == .bare ? 46 : 52) : lying ? 44 : nil, wide: phone, action: action.run)
             .fixedSize(horizontal: !phone, vertical: true)
             .disabled(!action.enabled)
             .modifier(DefaultKey(on: action.kind == .primary))
@@ -152,6 +168,13 @@ struct SessionPage: View {
     var body: some View { StagePageView(page: session.stagePage, titles: session.stageTitles, layout: layout, stage: stage) }
 }
 
+struct ConsolePage: View {
+    @ObservedObject var session: PlayStationSession
+    let layout: TouchLayout
+    let stage: StageDirector
+    var body: some View { StagePageView(page: session.stagePage, titles: false, layout: layout, stage: stage) }
+}
+
 struct StagePageView: View {
     let page: StagePage
     let titles: Bool
@@ -163,8 +186,9 @@ struct StagePageView: View {
             switch page {
             case let .steps(steps): TouchSteps(steps: steps, layout: layout, stage: stage, titles: titles).transition(.opacity)
             case let .problem(problem): TouchProblem(problem: problem, layout: layout, stage: stage).transition(.opacity)
-            // L'emprunt a encore ses écrans d'avant (étape 4).
-            case .none, .ended, .lend, .farewell: Color.clear.allowsHitTesting(false)
+            case let .lend(facts): TouchLendPage(facts: facts, layout: layout, stage: stage).transition(.opacity)
+            case let .farewell(facts, picture): TouchFarewell(facts: facts, picture: picture, layout: layout).transition(.opacity)
+            case .none, .ended: Color.clear.allowsHitTesting(false)
             }
         }
         .animation(.linear(duration: 0.18), value: page.id)
@@ -262,6 +286,7 @@ struct TouchPassword: View {
     @State private var visible = false
     @State private var checking = false
     @State private var refused = false
+    @State private var asked = AskTurn()
     @FocusState private var focused: Bool
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
@@ -288,6 +313,7 @@ struct TouchPassword: View {
                 app.askWithCode(Candidate(name: host.name, address: host.address, port: host.consolePort, expected: host.consoleFingerprint))
             }, layout: layout)
         } foot: { EmptyView() }
+        .onDisappear { asked.leave() }
     }
 
     private var field: some View {
@@ -325,8 +351,11 @@ struct TouchPassword: View {
         guard !password.isEmpty, !checking else { return }
         checking = true
         refused = false
+        let asked = asked, mine = asked.ask()
         Task {
             await app.store.replacePassword(password, for: host)
+            // Revenu en arrière pendant la vérification : la réponse n'ouvre plus rien.
+            guard asked.current(mine), app.homePage == .password(host.id) else { return }
             checking = false
             if app.store.status[host.id]?.problem == .passwordRefused { refused = true; return }
             focused = false
@@ -425,7 +454,7 @@ struct TouchEmpty: View {
                     JourneyButton(action: HomeAction(id: "create", title: Ecran.link("start.account.createAnAccount")) { app.welcome.createAccount() }, layout: layout)
                 }
             } foot: { others }
-            RoundButton(icon: .reglages, label: Ecran.link("home.settings")) { app.sheet = .appSettings }
+            RoundButton(icon: .reglages, label: Ecran.link("home.settings")) { app.openSettings() }
                 .padding(.top, layout.isPhone ? layout.origin.y + 48 * u : max(layout.insets.top, layout.point(0, 14).y))
                 .padding(.trailing, max(layout.insets.trailing, 12 * u))
                 .frame(maxWidth: .infinity, alignment: .topTrailing)

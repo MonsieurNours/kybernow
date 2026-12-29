@@ -63,8 +63,8 @@ The connecting end opens the first bidirectional stream of `kn-ctl/1` (or the fi
 | `reserve` | Station → relay | `req`, `preferred` (wanted code, optional) |
 | `reserved` | relay → Station | `req`, `code` (the wanted code if free, otherwise another) |
 | `release` | Station → relay | `code` |
-| `open_flow` | app → relay | `req`, `key` (the app's flow number, stable while its listening point lives) |
-| `flow_open` | relay → Station | `flow`, `client`, `key`, `ip` (the client's public address) |
+| `open_flow` | app → relay | `req`, `key` (the app's flow number, stable while its listening point lives), and `holder`: whose flow this is (“A flow says whose it is”) |
+| `flow_open` | relay → Station | `flow`, `client`, `key`, `ip` (the client's public address), and `holder` as the app wrote it |
 | `flow_accept` / `flow_refuse` | Station → relay | `flow`; `reason` for a refusal |
 | `flow_ready` / `flow_refused` | relay → app | `req`, `flow`; `reason` for a refusal |
 | `flow_close` | both ways | `flow` (the receiver's flow number) |
@@ -78,7 +78,7 @@ The connecting end opens the first bidirectional stream of `kn-ctl/1` (or the fi
 | `attach_status`, `detach` | Station → relay | Where attaching stands; detached in Admin |
 | `tls_zone` | relay → Station | `zone` (`station.share.kybernow.app`), right after `welcome`: the relay passes the TLS of names `<id>.<zone>` through to the Station (0.11.8; never sent by an older relay, nor with passthrough off) |
 | `admin_status` | Station → relay | `admin_lan`, `remote_admin` (docs/comptes.en.md, “Admin from KyberNow Share”) and, since 0.11.8, `tls_ready`; on each change |
-| `admin_status`, `screen` field | Station → relay | 0.90, the screen in a browser: `open` (`ready`, otherwise `off`, `suspended`, `no_certificate`, `no_key`), `state` (`free`, `busy`, `lent`), `since`, `until`; never who is using it. Absent: a Station that doesn't open its screen in a browser |
+| `admin_status`, `screen` field | Station → relay | 0.90, the screen in a browser: `open` (`ready`, otherwise `off`, `suspended`, `no_certificate`, `no_key`), `state` (`free`, `busy`, `lent`), `since`, `until`, `accounts` (the accounts that have a key; the relay only tells each person whether they have one); never who is using it. Absent: a Station that doesn't open its screen in a browser |
 | `screen_renew` / `screen_renewed` | Station → relay / answer | 0.90: `sessions` (`id`, `account`, `browser`), every 30 s; answer: for each `id`, a “continue” screen token, or nothing (the session ends; `why` is `signed_out` when the relay session is what ended). The token carries the end time of the rights that have one (`ends`). `error` (`other`, `too_many`, `no_accounts`): no answer, to ask again. 64 sessions at most per request |
 | `screen_check` | relay → Station | 0.90: the answer for an ongoing session would change (`account`, or all): ask again right away |
 | `screen_opened` | Station → relay | 0.90: a screen session opens (`id`, `account`, `browser`), for the log |
@@ -98,6 +98,10 @@ The connecting end opens the first bidirectional stream of `kn-ctl/1` (or the fi
 ### Relayed UDP packets
 
 - Opening: the app sends `open_flow {req, key}`; the relay passes `flow_open` to the Station; Admin accepts (authorised client, see “Admin's guard”) or refuses; the app receives `flow_ready {req, flow}` or `flow_refused`. Each end has its own flow numbers; the relay translates them.
+- **A flow says whose it is** (0.90). One app can hold two accesses at once: its session, and an extra display of that computer. Admin gives it a name with each access (`holder` in the answer to `prepare`, and in `kyber` for an extra display, a share or a loan); the app writes it in `open_flow` and when opening `kyber_tcp`, and the relay passes it on in `flow_open` and in the `stream` header.
+  - It is only valid for that relay client, and does not change when Admin restarts. The relay learns nothing from it: neither account nor device. At most 64 letters, digits, `-` or `_`, otherwise `bad_request`.
+  - A named holder that has lost its access: the flow is refused, never given to another. When an access is removed, only its flows close.
+  - Without a name (an older app, Station or relay): the flow stays with its previous holder, otherwise it goes to the latest.
 - Datagram on `kn-media/1`: `[flow number, QUIC variable-length integer][UDP packet]`.
 - **Size rule**: a packet that does not fit in a datagram (`max_datagram_size`) goes, if it is 1200 bytes or less, into a backup unidirectional stream of `kn-media/1` (one packet per stream, same form); larger, it is dropped (Kyber's MTU discovery comes back down on its own). At most 64 backup packets wait to leave on a connection (2 s each); beyond that, the packet is lost, as with UDP.
 - The `kn-media/1` connection starts with a unidirectional stream opened by the connecting end, a frame `{"t":"media"}` (Station, recognised by its certificate) or `{"t":"media","token":"…"}` (app).

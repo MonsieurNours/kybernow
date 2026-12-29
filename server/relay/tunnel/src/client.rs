@@ -90,6 +90,8 @@ enum FlowState {
 struct FlowEntry {
     /// Vers une console (`None` : Kyber).
     to: Option<ConsoleTarget>,
+    /// Vers Kyber : le porteur que la Station a nommé à l'app.
+    holder: Option<String>,
     relay_flow: Option<u64>,
     /// Une demande `open_flow` est partie sur la connexion en cours.
     requested: bool,
@@ -175,19 +177,19 @@ impl Shared {
 
     /// Demande au relais d'ouvrir le flux de cette clé.
     fn request_flow(&self, live: &Live, key: u32) {
-        let to = {
+        let (to, holder) = {
             let mut flows = self.flows.lock().unwrap();
             match flows.by_key.get_mut(&key) {
                 Some(e) if !e.requested => {
                     e.requested = true;
-                    e.to.clone()
+                    (e.to.clone(), e.holder.clone())
                 }
                 _ => return,
             }
         };
         let req = live.req();
         live.open_reqs.lock().unwrap().insert(req, key);
-        let _ = live.ctl.send(Msg::open_flow(req, key, to.as_ref()));
+        let _ = live.ctl.send(Msg::open_flow(req, key, to.as_ref(), holder));
     }
 
     fn reopen_flows(&self, live: &Live) {
@@ -363,17 +365,18 @@ impl Tunnel {
     /// Un flux UDP vers Kyber, de clé `key` (stable tant que la source vit) :
     /// les paquets envoyés avant que la Station l'accepte sont gardés.
     pub fn flow(&self, key: u32) -> Flow {
-        self.flow_to(key, None)
+        self.flow_to(key, None, None)
     }
 
-    /// [`Tunnel::flow`] vers Kyber (`None`) ou un port d'une console.
-    pub fn flow_to(&self, key: u32, to: Option<ConsoleTarget>) -> Flow {
+    /// [`Tunnel::flow`] vers Kyber (`None`) ou un port d'une console. `holder` :
+    /// vers Kyber, à quel porteur est ce flux (`holder` des réponses d'Admin).
+    pub fn flow_to(&self, key: u32, to: Option<ConsoleTarget>, holder: Option<String>) -> Flow {
         let shared = self.shared().clone();
         let (to_local, rx) = mpsc::channel(1024);
         let (state, state_rx) = watch::channel(FlowState::Pending);
         shared.flows.lock().unwrap().by_key.insert(
             key,
-            FlowEntry { to, relay_flow: None, requested: false, to_local: Some(to_local), queued: VecDeque::new(), state },
+            FlowEntry { to, holder, relay_flow: None, requested: false, to_local: Some(to_local), queued: VecDeque::new(), state },
         );
         if let Some(live) = shared.current()
             && live.station_online.load(Ordering::Relaxed)
@@ -403,19 +406,21 @@ impl Tunnel {
     pub async fn listen_admin(&self) -> io::Result<LocalListener> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let addr = listener.local_addr()?;
-        let task = tokio::spawn(accept_tcp(listener, self.clone(), Service::AdminTls));
+        let task = tokio::spawn(accept_tcp(listener, self.clone(), TcpTo::Admin));
         Ok(LocalListener { addr, _tasks: vec![AbortOnDrop(task)] })
     }
 
     /// Point d'écoute vers Kyber : `127.0.0.1:L` en TCP et en UDP, même
     /// numéro (kyclient annonce ce port à Kyber, qui le lui rend pour QUIC).
-    pub async fn listen_kyber(&self) -> io::Result<LocalListener> {
+    /// `holder` : tout ce qui passe par lui est à ce porteur ; `None` : la
+    /// Station choisit (une Station d'avant ne le nomme pas).
+    pub async fn listen_kyber(&self, holder: Option<String>) -> io::Result<LocalListener> {
         let (tcp, udp) = bind_pair()?;
         let addr = tcp.local_addr()?;
         let tcp = TcpListener::from_std(tcp)?;
         let udp = Arc::new(UdpSocket::from_std(udp)?);
-        let t1 = tokio::spawn(accept_tcp(tcp, self.clone(), None));
-        let t2 = tokio::spawn(bridge_udp(udp, self.clone(), None));
+        let t1 = tokio::spawn(accept_tcp(tcp, self.clone(), TcpTo::Kyber(holder.clone())));
+        let t2 = tokio::spawn(bridge_udp(udp, self.clone(), None, holder));
         Ok(LocalListener { addr, _tasks: vec![AbortOnDrop(t1), AbortOnDrop(t2)] })
     }
 
@@ -428,8 +433,8 @@ impl Tunnel {
         let addr = tcp.local_addr()?;
         let tcp = TcpListener::from_std(tcp)?;
         let udp = Arc::new(UdpSocket::from_std(udp)?);
-        let t1 = tokio::spawn(accept_tcp(tcp, self.clone(), Some(target.clone())));
-        let t2 = tokio::spawn(bridge_udp(udp, self.clone(), Some(target)));
+        let t1 = tokio::spawn(accept_tcp(tcp, self.clone(), TcpTo::Console(target.clone())));
+        let t2 = tokio::spawn(bridge_udp(udp, self.clone(), Some(target), None));
         Ok(LocalListener { addr, _tasks: vec![AbortOnDrop(t1), AbortOnDrop(t2)] })
     }
 
@@ -785,15 +790,15 @@ async fn media_loop(shared: Arc<Shared>, mut rx: MediaReceiver) {
 }
 
 /// Chaque connexion TCP devient un flux : `admin_tls` ou `kyber_tcp`
-/// (`Service`), ou `console_tcp` vers cette console.
-async fn accept_tcp(listener: TcpListener, tunnel: Tunnel, to: impl Into<TcpTo>) {
-    let to = to.into();
+/// (pour ce porteur), ou `console_tcp` vers cette console.
+async fn accept_tcp(listener: TcpListener, tunnel: Tunnel, to: TcpTo) {
     while let Ok((mut tcp, _)) = listener.accept().await {
         let (tunnel, to) = (tunnel.clone(), to.clone());
         tokio::spawn(async move {
             let _ = tcp.set_nodelay(true);
             let s = match &to {
-                TcpTo::Service(service) => tunnel.open_stream(*service).await,
+                TcpTo::Admin => tunnel.open_stream(Service::AdminTls).await,
+                TcpTo::Kyber(holder) => tunnel.open_stream_msg(Msg::open_kyber(holder.clone())).await,
                 TcpTo::Console(target) => tunnel.open_console_stream(target).await,
             };
             match s {
@@ -808,24 +813,9 @@ async fn accept_tcp(listener: TcpListener, tunnel: Tunnel, to: impl Into<TcpTo>)
 
 #[derive(Debug, Clone)]
 enum TcpTo {
-    Service(Service),
+    Admin,
+    Kyber(Option<String>),
     Console(ConsoleTarget),
-}
-
-impl From<Service> for TcpTo {
-    fn from(s: Service) -> Self {
-        TcpTo::Service(s)
-    }
-}
-
-/// Un point d'écoute de Kyber (`None`) ou d'une console.
-impl From<Option<ConsoleTarget>> for TcpTo {
-    fn from(t: Option<ConsoleTarget>) -> Self {
-        match t {
-            Some(t) => TcpTo::Console(t),
-            None => TcpTo::Service(Service::KyberTcp),
-        }
-    }
 }
 
 /// TCP puis UDP sur le même numéro, sur la boucle locale (on recommence si
@@ -868,7 +858,7 @@ const CONSOLE_SOURCE_IDLE: Duration = Duration::from_secs(15);
 /// de la console) : les paquets de la Station vont à la dernière source qui
 /// a parlé (la recherche, le réveil et l'association changent de socket à
 /// chaque essai ; Takion n'en a qu'un).
-async fn bridge_udp(udp: Arc<UdpSocket>, tunnel: Tunnel, to: Option<ConsoleTarget>) {
+async fn bridge_udp(udp: Arc<UdpSocket>, tunnel: Tunnel, to: Option<ConsoleTarget>, holder: Option<String>) {
     let mut sources: HashMap<SocketAddr, Source> = HashMap::new();
     let mut buf = vec![0u8; 65_536];
     let mut sweep = tokio::time::interval(Duration::from_secs(5));
@@ -891,7 +881,7 @@ async fn bridge_udp(udp: Arc<UdpSocket>, tunnel: Tunnel, to: Option<ConsoleTarge
                             sources.remove(&oldest);
                         }
                     }
-                    let (sender, mut receiver) = tunnel.flow_to(tunnel.new_key(), to.clone()).into_split();
+                    let (sender, mut receiver) = tunnel.flow_to(tunnel.new_key(), to.clone(), holder.clone()).into_split();
                     let udp = udp.clone();
                     let reply = Arc::new(Mutex::new(real));
                     let reply_to = reply.clone();

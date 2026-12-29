@@ -17,11 +17,22 @@ struct LendDialog<Content: View>: View {
     }
 }
 
+/// Les gestes d'une fenêtre : côte à côte ; dans une feuille de téléphone, l'un sous l'autre, sur toute la largeur.
+struct DialogActions<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    @Environment(\.rgPhone) private var phone
+    @Environment(\.knUnit) private var u
+    var body: some View {
+        if phone { VStack(spacing: 10 * u, content: content).environment(\.knWide, true) } else { HStack(spacing: 10 * u, content: content).fixedSize() }
+    }
+}
+
 struct DialogTitle: View {
     let text: String
     var size: CGFloat
+    @Environment(\.rgPhone) private var phone
     init(_ text: String, size: CGFloat = 29) { self.text = text; self.size = size }
-    var body: some View { KNText(text, .title(size, leading: 1.06, tracking: -0.024), wrap: .balance).accessibilityAddTraits(.isHeader).knItem() }
+    var body: some View { KNText(text, .title(phone ? 25 : size, leading: 1.06, tracking: -0.024), wrap: .balance).accessibilityAddTraits(.isHeader).knItem() }
 }
 
 struct DialogWords: View {
@@ -52,6 +63,36 @@ struct LendDialogs: View {
 
 // MARK: - L'hôte
 
+extension AppModel {
+    /// La fenêtre « Prêter » s'ouvre : son code en cours, les apps permises, les demandes.
+    func prepareLend(_ host: Host) {
+        let m = LendHostModel(console: store.console(for: host)) { [store] in store.lendAvailability(of: host.id) }
+        #if DEBUG
+        m.demo = store.demo
+        #endif
+        lendModel = m
+        lendApps = []
+        guard !store.demo else { return }
+        Task {
+            await m.load()
+            // Sans session, personne d'autre ne redit la vue : le lien « hors de chez
+            // vous » d'un code neuf arrive ainsi, puis les demandes.
+            Task { [weak self, weak m] in
+                while let self, let m, lendModel === m, lending?.id == host.id {
+                    try? await Task.sleep(for: .seconds(2))
+                    if m.relay == .connecting, let view = try? await store.console(for: host)?.lendState() { store.setLend(view, for: host.id) }
+                }
+            }
+            guard let console = store.console(for: host), let data = try? await console.computer("GET", "lend", body: nil) else { return }
+            let j = RgJSON(data: data), shelf = titles.shelves[host.id]
+            var apps = j.list("apps").compactMap { a in a.text("name").map { n in LendAllowed.App(id: a.text("target") ?? n, name: n, cover: shelf?.cover(named: n)) } }
+            // Steam seulement si l'hôte le permet.
+            if j.bool("steam") == true, (store.status[host.id]?.info?.os ?? "").contains("Windows") { apps.insert(.init(id: "steam", name: "Steam", cover: nil, steam: true), at: 0) }
+            if lending?.id == host.id { lendApps = apps }
+        }
+    }
+}
+
 /// « Prêter {ordinateur} » : la durée, le compte Steam, puis le code.
 private struct LendCodeDialog: View {
     @ObservedObject var app: AppModel
@@ -70,6 +111,7 @@ private struct LendCodePage: View {
     let host: Host
     @ObservedObject var model: LendHostModel
     @State private var copied = false
+    @Environment(\.rgPhone) private var phone
     private static var friend: String { Available.everything ? "Sam" : String(localized: "Votre ami") }
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
@@ -81,27 +123,27 @@ private struct LendCodePage: View {
     }
 
     @ViewBuilder private var create: some View {
-        row(lend("duration"), KNChoice(label: lend("duration"), options: LendDuration.allCases.enumerated().map { .init(id: $1, title: lend("dureeV.\($0)")) }, selection: model.duration) { model.duration = $0 })
-        row(lend("steamAccount"), KNChoice(label: lend("steamAccount"), options: LendSteam.allCases.map { .init(id: $0, title: lend("steamV.\($0.rawValue)")) }, selection: model.steam) { model.steam = $0 })
+        row(lend("duration"), KNChoice(label: lend("duration"), options: LendDuration.allCases.enumerated().map { .init(id: $1, title: lend("dureeV.\($0)")) }, selection: model.duration, narrow: phone) { model.duration = $0 })
+        row(lend("steamAccount"), KNChoice(label: lend("steamAccount"), options: LendSteam.allCases.map { .init(id: $0, title: lend("steamV.\($0.rawValue)")) }, selection: model.steam, narrow: phone) { model.steam = $0 })
         KNText(lend("steamT.\(model.steam.rawValue)", ["a": Self.friend]), .body(), color: kn.textSecond).padding(.top, 10 * u)
         LendAllowed(apps: app.lendApps).padding(.top, 18 * u)
         VStack(alignment: .leading, spacing: 14 * u) { kn.line.frame(height: 1); KNText(lend("aGameCanReadYour"), .body(15), color: kn.muted) }.padding(.top, 14 * u)
-        HStack(spacing: 10 * u) {
+        DialogActions {
             KNButton(lend("createACode"), kind: .primary, size: .large) { Task { await model.createCode() } }.disabled(model.busy).keyboardShortcut(.defaultAction)
             KNButton(lend("cancel"), kind: .bare, size: .large) { app.lending = nil }.keyboardShortcut(.cancelAction)
         }
-        .fixedSize().padding(.top, 22 * u)
+        .padding(.top, 22 * u)
     }
 
     @ViewBuilder private func ready(_ code: LendCodeView) -> some View {
-        HStack(alignment: .top, spacing: 24 * u) {
+        RgColumns(spacing: 24, gap: 18) {
             VStack(alignment: .leading, spacing: 0) {
                 KNCodeTiles(Share.formatCode(code.code), size: 33).padding(.bottom, 12 * u)
                 KNText(lend("forOneSessionValidFor"), .body(), color: kn.muted)
                 HStack(spacing: 10 * u) {
                     KNButton(lend(copied ? "linkCopied" : "copyLink"), icon: copied ? .ok : nil, size: .small) {
                         guard let link = model.linkToCopy else { return }
-                        NSPasteboard.general.clearContents(); NSPasteboard.general.setString(link, forType: .string)
+                        PlainCopy.set(link)
                         copied = true
                         Task { try? await Task.sleep(for: .seconds(2)); copied = false }
                     }
@@ -111,7 +153,7 @@ private struct LendCodePage: View {
                 .fixedSize().padding(.top, 22 * u)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let link = model.linkToCopy { SessionQR(link: link, framed: true).frame(width: 152 * u, height: 152 * u) }
+            if let link = model.linkToCopy { SessionQR(link: link, framed: true).frame(width: 152 * u, height: 152 * u).frame(maxWidth: phone ? .infinity : nil) }
         }
         .padding(.top, 20 * u)
         LendAllowed(apps: app.lendApps).padding(.top, 18 * u)
@@ -121,7 +163,7 @@ private struct LendCodePage: View {
     }
 
     private func row(_ name: String, _ choice: some View) -> some View {
-        HStack(spacing: 12 * u) { KNText(name, .body(16, weight: 600), maxLines: 1).frame(width: 150 * u, alignment: .leading).accessibilityHidden(true); choice }.padding(.top, 18 * u).knItem()
+        RgColumns(alignment: .center, spacing: 12, gap: 8) { KNText(name, .body(16, weight: 600), maxLines: 1).frame(width: 150 * u, alignment: .leading).accessibilityHidden(true); choice }.padding(.top, 18 * u).knItem()
     }
 }
 
@@ -129,6 +171,7 @@ private struct LendCodePage: View {
 struct LendAllowed: View {
     struct App: Identifiable { var id: String, name: String, cover: URL?, steam = false }
     let apps: [App]
+    @Environment(\.rgPhone) private var phone
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -147,7 +190,7 @@ struct LendAllowed: View {
                     KNText(Self.words(apps), .body(15, leading: 1.35), color: kn.muted)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                HStack(spacing: 6 * u) {
+                HStack(spacing: (phone ? 3 : 6) * u) {
                     ForEach(apps.prefix(6)) { a in
                         Group {
                             if let c = a.cover { RemotePicture(url: c) } else {
@@ -155,7 +198,7 @@ struct LendAllowed: View {
                                     .overlay { KNIcon(.apps, side: KNIcon.side(for: 15) * u, color: KN.color(0xC9BFFF)) }
                             }
                         }
-                        .frame(width: 32 * u, height: 44 * u).clipShape(RoundedRectangle(cornerRadius: 5 * u, style: .circular))
+                        .frame(width: (phone ? 25 : 32) * u, height: (phone ? 35 : 44) * u).clipShape(RoundedRectangle(cornerRadius: 5 * u, style: .circular))
                     }
                 }
                 .accessibilityHidden(true)
@@ -224,6 +267,7 @@ private struct BorrowPassword: View {
     @State private var remember = true
     @State private var error: String?
     @State private var busy = false
+    @State private var asked = AskTurn()
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -237,15 +281,16 @@ private struct BorrowPassword: View {
                 LendField(lend("password"), text: $password, error: error != nil, secret: true, starts: true) { borrow() }
                 LendCheck(title: lend("rememberThePassword"), on: $remember)
                 if let error { KNText(error, .body(16, weight: 550), color: kn.bad) }
-                HStack(spacing: 10 * u) {
+                DialogActions {
                     KNButton(lend("borrow"), kind: .primary, size: .large, action: borrow).disabled(password.isEmpty || login.isEmpty || busy).keyboardShortcut(.defaultAction)
                     KNButton(lend("cancel"), kind: .bare, size: .large, action: close).keyboardShortcut(.cancelAction)
                 }
-                .fixedSize().padding(.top, 4 * u)
+                .padding(.top, 4 * u)
             }
             .padding(.top, 18 * u).knItem()
         }
         .onChange(of: app.borrowPassword?.id, initial: true) { _, _ in
+            asked.leave()
             guard let n = app.borrowPassword else { return }
             (last, login, password, remember, busy) = (n, n.login, "", n.rememberPassword, false)
             error = nil
@@ -260,10 +305,14 @@ private struct BorrowPassword: View {
     private func borrow() {
         guard !busy, !password.isEmpty, let c = app.borrowPassword else { return }
         busy = true
+        let asked = asked, mine = asked.ask()
         Task {
-            // Refusé : la fenêtre le dit, sans ouvrir de session pour rien.
-            if let why = await app.borrowed.check(password, login: login.trimmed, remember: remember, for: c) { (error, busy) = (why, false); return }
+            let why = await app.borrowed.check(password, login: login.trimmed, remember: remember, for: c)
+            // Fermée pendant la vérification : ni session, ni erreur sur la suivante.
+            guard asked.current(mine), app.borrowPassword?.id == c.id else { return }
             busy = false
+            // Refusé : la fenêtre le dit, sans ouvrir de session pour rien.
+            if let why { error = why; return }
             close()
             if let now = app.borrowed.computer(c.id) { app.borrow(now) }
         }
@@ -283,13 +332,13 @@ private struct LendInvited: View {
                 KNMiniBlock(side: 104 * u).padding(.top, -8 * u).padding(.leading, -8 * u).padding(.bottom, 13 * u).accessibilityHidden(true)
                 DialogTitle((i.name ?? app.borrowed.existing(for: i)?.hostName).map { lend("isLendingYouTheirComputer", ["h": $0]) } ?? lend("withAFriendAccount"))
                 DialogWords(lend("itsAddedToYourHome", ["identifiant": i.login]))
-                HStack(spacing: 10 * u) {
+                DialogActions {
                     KNButton(lend("add"), kind: .primary, size: .large) { 
                         do { let c = try app.borrowed.keep(i); journey.lent = nil; journey.borrowed(c) } catch { journey.lent = nil; app.show(BorrowTrust.changed(app.borrowed.existing(for: i)?.hostName ?? i.host), warning: true) }
                     }.keyboardShortcut(.defaultAction)
                     KNButton(lend("cancel"), kind: .bare, size: .large) { journey.lent = nil }.keyboardShortcut(.cancelAction)
                 }
-                .fixedSize().padding(.top, 22 * u).knItem()
+                .padding(.top, 22 * u).knItem()
             }
         }
         .onChange(of: journey.lent, initial: true) { _, n in if let n { last = n } }
@@ -312,6 +361,7 @@ private struct LendAccount: View {
     /// L'empreinte à comparer, et l'invitation qui la prendra.
     @State private var compare: LendInvite?
     @State private var gate = ListGate()
+    @State private var asked = AskTurn()
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -326,6 +376,7 @@ private struct LendAccount: View {
             if let p = picked, !ids.contains(p.id) { picked = nil }
         }
         .onChange(of: journey.lentAccount, initial: true) { _, on in
+            asked.leave()
             guard on else { return }
             (picked, address, login, password, error, busy, compare) = (nil, "", "", "", nil, false, nil)
             #if DEBUG
@@ -343,16 +394,16 @@ private struct LendAccount: View {
                     .accessibilityElement(children: .contain).accessibilityLabel(Text(verbatim: Ecran.link("start.add.onThisNetwork")))
             }
             if picked == nil { LendField(lend("addressOfTheComputer"), text: $address, prompt: "192.168.1.24:9443", mono: true, starts: near.isEmpty) { add() } }
-            HStack(alignment: .top, spacing: 14 * u) {
-                LendField(lend("username"), text: $login) { add() }.frame(width: 206 * u)
+            RgColumns(spacing: 14, gap: 14) {
+                LendField(lend("username"), text: $login) { add() }.rgWidth(206)
                 LendField(lend("password"), text: $password, error: error != nil, secret: true) { add() }
             }
             if let error { KNText(error, .body(16, weight: 550), color: kn.bad) }
-            HStack(spacing: 10 * u) {
+            DialogActions {
                 KNButton(lend("add"), kind: .primary, size: .large, action: add).disabled(picked == nil && address.trimmed.isEmpty || login.trimmed.isEmpty || password.isEmpty || busy).keyboardShortcut(.defaultAction)
                 KNButton(lend("cancel"), kind: .bare, size: .large, action: close).keyboardShortcut(.cancelAction)
             }
-            .fixedSize().padding(.top, 4 * u)
+            .padding(.top, 4 * u)
         }
         .padding(.top, 18 * u).knItem()
     }
@@ -366,11 +417,11 @@ private struct LendAccount: View {
             KNText(PairText.compare, .body(15), color: kn.muted)
         }
         .padding(.top, 20 * u).knItem()
-        HStack(spacing: 10 * u) {
+        DialogActions {
             KNButton(Ecran.link("start.checkComputer.theyMatch"), kind: .primary, size: .large) { compare = nil; send(i) }
             KNButton(Ecran.link("start.checkComputer.theyreDifferent"), size: .large) { close(); app.show(Ecran.link("start.wrongComputer.thisIsntTheComputerYou"), warning: true) }
         }
-        .fixedSize().padding(.top, 22 * u).knItem()
+        .padding(.top, 22 * u).knItem()
     }
 
     private func close() { journey.lentAccount = false }
@@ -384,22 +435,32 @@ private struct LendAccount: View {
         // Déjà connu : son empreinte aussi.
         if let known = app.borrowed.existing(for: invite)?.invite.fingerprint { return send(invite.with(fingerprint: known)) }
         (busy, error) = (true, nil)
+        let asked = asked, mine = asked.ask()
         Task {
             let seen = await BorrowedStore.probe(invite.host, invite.port)
+            guard asked.current(mine), journey.lentAccount else { return }
             busy = false
-            guard journey.lentAccount else { return }
             if let seen { compare = invite.with(fingerprint: seen) } else { error = nothing }
         }
     }
 
     private func send(_ invite: LendInvite) {
         (busy, error) = (true, nil)
-        let password = password
+        let password = password, asked = asked, mine = asked.ask(), known = app.borrowed.existing(for: invite) != nil
         Task {
-            defer { busy = false }
-            do { let c = try await app.borrowed.add(invite: invite, password: password, remember: true); close(); journey.borrowed(c) } catch LendError.certificateChanged {
-                self.error = BorrowTrust.changed(app.borrowed.existing(for: invite)?.hostName ?? invite.host)
-            } catch { self.error = BorrowFlow.text(error) }
+            let done: Result<BorrowedComputer, Error>
+            do { done = .success(try await app.borrowed.add(invite: invite, password: password, remember: true)) } catch { done = .failure(error) }
+            guard asked.current(mine), journey.lentAccount else {
+                // Annulé pendant cette question : rien n'est ajouté.
+                if case let .success(c) = done, !known { app.borrowed.remove(c) }
+                return
+            }
+            busy = false
+            switch done {
+            case let .success(c): close(); journey.borrowed(c)
+            case .failure(LendError.certificateChanged): error = BorrowTrust.changed(app.borrowed.existing(for: invite)?.hostName ?? invite.host)
+            case let .failure(e): error = BorrowFlow.text(e)
+            }
         }
     }
 }
@@ -457,11 +518,11 @@ private struct LendRedeemPage: View {
         VStack(alignment: .leading, spacing: 14 * u) {
             LendField(lend("password"), text: $invite.password, prompt: InviteText.placeholder, error: invite.failure != nil, secret: true, starts: true) { invite.add(to: app.store) }
             if let e = invite.failure { KNText(e, .body(16, weight: 550), color: kn.bad) }
-            HStack(spacing: 10 * u) {
+            DialogActions {
                 KNButton(lend("addTheComputer"), kind: .primary, size: .large) { invite.add(to: app.store) }.disabled(!invite.canAdd && !Available.everything).keyboardShortcut(.defaultAction)
                 KNButton(lend("cancel"), kind: .bare, size: .large, action: cancel).keyboardShortcut(.cancelAction)
             }
-            .fixedSize().padding(.top, 4 * u)
+            .padding(.top, 4 * u)
         }
         .padding(.top, 18 * u)
         .onChange(of: invite.password) { _, _ in invite.passwordChanged() }
@@ -469,6 +530,18 @@ private struct LendRedeemPage: View {
 }
 
 // MARK: - Les pièces
+
+/// Un texte mis dans le presse-papiers de l'appareil.
+enum PlainCopy {
+    static func set(_ text: String) {
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #else
+        UIPasteboard.general.string = text
+        #endif
+    }
+}
 
 /// Un champ d'une fenêtre du prêt : le même, sans la ligne d'aide dessous.
 struct LendField: View {

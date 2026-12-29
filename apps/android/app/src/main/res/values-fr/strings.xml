@@ -4,14 +4,11 @@
     <string name="app_name">KyberNow</string>
     <string name="tv_channel">Reprendre sur un ordinateur</string>
     <string name="home_connect">Se connecter</string>
-    <string name="home_retry">Réessayer</string>
     <string name="home_app_settings">Réglages de l\'app</string>
     <string name="home_host_settings">Réglages</string>
     <string name="home_add">Ajouter un ordinateur ou une console</string>
     <string name="home_join">Rejoindre avec un code</string>
-    <string name="home_on_network">Sur le réseau</string>
     <string name="home_searching">Recherche…</string>
-    <string name="home_online">En ligne</string>
     <string name="home_offline">Hors ligne</string>
     <string name="home_away">Hors de chez vous</string>
     <string name="home_connecting">Connexion…</string>
@@ -52,41 +49,18 @@
     <string name="audio_stereo">Stéréo</string>
     <string name="audio_bluetooth_delay">En Bluetooth, le son arrive souvent en retard.</string>
     <string name="cancel">Annuler</string>
-    <string name="add_title">Ajouter un ordinateur ou une console</string>
-    <string name="add_tab_network">Réseau</string>
-    <string name="add_tab_code">Code</string>
-    <string name="add_tab_address">Adresse</string>
-    <string name="add_tab_qr">QR code</string>
-    <string name="add_network_help">Les ordinateurs équipés de KyberNow Station s\'annoncent sur le réseau local.</string>
-    <string name="add_network_searching">Recherche sur le réseau…</string>
-    <string name="add_address_help">L\'adresse d\'un ordinateur, ou d\'une console PlayStation (par un VPN ou depuis un autre réseau).</string>
-    <string name="add_address_port_help">Pour un ordinateur : le port de KyberNow Admin, affiché dans Admin. Une console n\'en a pas besoin.</string>
-    <string name="add_address">Adresse</string>
-    <string name="add_port">Port d\'Admin</string>
     <string name="add_continue">Continuer</string>
     <string name="add_contacting">Contact…</string>
     <string name="add_unreachable">Admin ne répond pas à cette adresse.</string>
-    <string name="add_verify_help">Comparez ces quatre groupes à ceux affichés dans KyberNow Admin › Appareils Link.</string>
     <string name="add_verify_same">Ce sont les mêmes</string>
     <string name="add_verify_different">Ils diffèrent</string>
-    <string name="add_account_help">Le compte de KyberNow Admin, ou demandez l\'accès par un code.</string>
     <string name="add_user">Identifiant</string>
-    <string name="add_password">Mot de passe</string>
     <string name="add_save">Enregistrer</string>
     <string name="add_by_code_instead">Avec un code</string>
     <string name="add_account_refused">Admin refuse ce compte.</string>
     <string name="add_certificate_mismatch">Le certificat n\'est pas celui annoncé : ajout arrêté.</string>
-    <string name="add_code_help">Cet appareil affiche un code : acceptez-le dans KyberNow Admin (Appareils Link, ou le panneau de l\'icône près de l\'horloge). Il reçoit un accès à lui, révocable.</string>
-    <string name="add_code_no_station">Aucune Station trouvée sur le réseau pour l\'instant.</string>
-    <string name="add_code_show">Afficher un code</string>
-    <string name="add_code_accept">Acceptez ce code dans KyberNow Admin › Appareils Link.</string>
-    <string name="add_code_refused">Demande refusée dans Admin.</string>
     <string name="add_code_expired">Le code a expiré : recommencez.</string>
     <string name="add_code_update_station">Cette Station ne connaît pas les codes : mettez-la à jour sur l\'ordinateur.</string>
-    <string name="add_qr_help">Dans KyberNow Admin, ouvrez Appareils Link et visez le QR code. L\'empreinte de l\'ordinateur est vérifiée toute seule.</string>
-    <string name="add_qr_permission">La caméra est refusée : autorisez-la dans les réglages d\'Android.</string>
-    <string name="settings_for" formatted="true">Réglages de %1$s</string>
-    <string name="settings_for_elided" formatted="true">Réglages d\'%1$s</string>
     <string name="settings_virtual_display">Écran virtuel</string>
     <string name="settings_virtual_display_help">L\'ordinateur crée un écran à la taille de cet appareil pendant la session ; les siens s\'éteignent, puis reviennent à la fin.</string>
     <string name="settings_virtual_display_none">La Station de cet ordinateur ne crée pas d\'écran virtuel : la session montre ses écrans tels quels.</string>
@@ -141,13 +115,11 @@
     <string name="settings_mac_help">Pour une Station qui ne la donne pas encore : l\'adresse matérielle de la carte réseau de l\'ordinateur, envoyée en plus de celles qu\'Admin donne.</string>
     <string name="settings_mac">Adresse MAC</string>
     <string name="settings_mac_invalid">Cette adresse MAC n\'est pas valable : 12 chiffres et lettres de A à F, comme 3C:7C:3F:1A:2B:4C.</string>
-    <string name="last_title">Dernière session</string>
     <string name="last_median">médiane</string>
     <string name="last_p95" formatted="true">95 %% des images sous %1$s ms</string>
     <string name="last_today">aujourd\'hui</string>
     <string name="last_yesterday">hier</string>
     <string name="last_seconds" formatted="true">%1$d s</string>
-    <string name="last_help">Le délai entre l\'ordinateur et cet écran. Sous un repère, l\'image arrive avant l\'image suivante à cette fréquence.</string>
     <string name="last_none">Pas encore de session sur cet ordinateur.</string>
     <string name="computer_fingerprint">Empreinte</string>
     <string name="computer_fingerprint_help">La Station a été réinstallée. Comparez ces quatre groupes à ceux affichés dans KyberNow Admin › Appareils Link.</string>
@@ -165,7 +137,6 @@
     <string name="station_in_session_update">La mise à jour coupera sa session.</string>
     <string name="station_restart_anyway">Redémarrer quand même</string>
     <string name="station_update_anyway">Mettre à jour quand même</string>
-    <string name="station_updating">Mise à jour de la Station…</string>
     <string name="station_restarted">La Station a redémarré.</string>
     <string name="station_updated" formatted="true">KyberNow Station %1$s est en place.</string>
     <string name="station_too_soon">La Station vient de redémarrer. Réessayez dans une minute.</string>
@@ -178,12 +149,8 @@
     <string name="station_new_password">Nouveau mot de passe</string>
     <string name="station_remove">Retirer cet ordinateur</string>
     <string name="station_remove_yes">Retirer</string>
-    <string name="station_offer_available" formatted="true">KyberNow Station %1$s est disponible pour cet ordinateur. Environ une minute.</string>
     <string name="station_offer_update">Mettre à jour</string>
     <string name="station_offer_later">Plus tard</string>
-    <string name="station_offer_setup" formatted="true">KyberNow Station %1$s est disponible. Elle s\'installe sur l\'ordinateur, avec l\'installateur.</string>
-    <string name="station_offer_away" formatted="true">KyberNow Station %1$s est disponible. Hors de chez vous, l\'app ne peut pas mettre à jour la Station : faites-le une fois rentré.</string>
-    <string name="station_offer_chip" formatted="true">%1$s · Mise à jour</string>
     <string name="station_notice_title_one" formatted="true">%1$s a aussi une mise à jour</string>
     <string name="station_notice_body_one" formatted="true">KyberNow Link est passée en %1$s. Mettez aussi la Station à jour : environ une minute, une session en cours sera coupée.</string>
     <string name="station_notice_title_many">Vos Stations aussi ont une mise à jour</string>
@@ -210,19 +177,14 @@
     <string name="updates_install_failed" formatted="true">Android a refusé l\'installation (%1$s)</string>
     <string name="app_settings_about_body">KyberNow Link, par Les Lignes Claires. Construit sur Kyber, sans affiliation.</string>
     <string name="app_settings_licenses_body">KyberNow et Kyber : AGPL-3.0. Archivo et Martian Mono : SIL OFL 1.1. AndroidX (dont Jetpack Compose et CameraX), Kotlin et kotlinx.coroutines, zxing, JmDNS : Apache 2.0.</string>
-    <string name="gamepads_title">Tester les manettes</string>
-    <string name="gamepads_none">Aucune manette : allumez-en une, ou branchez-la.</string>
-    <string name="gamepads_four">Quatre joueurs au plus sur l\'ordinateur. Une cinquième manette attend la première place libre.</string>
     <string name="gamepads_builtin">Intégrée</string>
-    <string name="gamepads_external">Bluetooth ou USB</string>
-    <string name="gamepads_waiting">en attente</string>
-    <string name="gamepads_player" formatted="true">J%1$d</string>
-    <string name="gamepads_press">Appuyez sur une touche</string>
-    <string name="gamepads_test_rumble">Tester la vibration</string>
     <string name="gamepads_left_low">Gauche · grave</string>
     <string name="gamepads_right_high">Droite · aiguë</string>
     <string name="gamepads_both">Les deux</string>
-    <string name="gamepads_no_rumble">Android ne donne aucun vibreur pour cette manette.</string>
+    <string name="gamepads_no_rumble">Pas de vibrations pour cette manette sur cet appareil.</string>
+    <string name="pad_lightbar">Lumière</string>
+    <string name="pad_not_here">pas sur cet ordinateur</string>
+    <string name="gamepads_no_access">Cet appareil ne donne pas accès aux vibrations de cette manette.</string>
     <string name="gamepads_one_motor_help">Un seul vibreur sur cet appareil : les deux moteurs du jeu y sont réunis.</string>
     <string name="session_failed">La connexion a échoué</string>
     <string name="session_resume">Reprendre</string>
@@ -258,19 +220,11 @@
     <string name="trial_a">A, sans vibrations</string>
     <string name="trial_b">B, sans Wi-Fi rapide</string>
     <string name="trial_c">C, sans les deux</string>
-    <string name="share_join_title">Rejoindre avec un code</string>
-    <string name="share_join_help">Le code d\'un partage, d\'un prêt ou d\'une invitation.</string>
-    <string name="share_join_name">Votre prénom</string>
-    <string name="share_join_button">Rejoindre</string>
-    <string name="share_join_searching">Recherche du partage…</string>
-    <string name="share_join_waiting">En attente de l\'accord de l\'hôte…</string>
     <string name="invite_title" formatted="true">Ajouter %1$s</string>
     <string name="invite_title_unnamed">Ajouter l\'ordinateur</string>
     <string name="invite_help">Cette invitation ajoute l\'ordinateur à vos appareils. Entrez le mot de passe donné avec le code.</string>
     <string name="invite_password">Mot de passe</string>
     <string name="invite_password_placeholder">xxxx-xxxx-xxxx</string>
-    <string name="invite_password_show">Afficher</string>
-    <string name="invite_password_hide">Masquer</string>
     <string name="invite_add">Ajouter l\'ordinateur</string>
     <string name="invite_adding" formatted="true">Ajout de %1$s…</string>
     <string name="invite_adding_unnamed">Ajout de l\'ordinateur…</string>
@@ -283,86 +237,25 @@
     <string name="share_notice_watch">Vous regardez de nouveau.</string>
     <string name="account_sign_in">Connecter un compte</string>
     <string name="account_sign_in_to" formatted="true">Se connecter à %1$s</string>
-    <string name="account_code_title">Connecter un compte KyberNow</string>
     <string name="account_signing_in">Connexion au compte…</string>
     <string name="account_signed_in" formatted="true">Connecté à %1$s.</string>
-    <string name="account_code_step_scan">Scannez le QR code avec votre téléphone,</string>
-    <string name="account_code_step_open" formatted="true">ou ouvrez %1$s et entrez le code,</string>
-    <string name="account_code_step_connect">puis touchez « Connecter ».</string>
-    <string name="account_code_qr">QR code de connexion</string>
-    <string name="account_code_waiting" formatted="true">En attente de votre téléphone… Le code change dans %1$d min.</string>
-    <string name="account_code_relay" formatted="true">Relais : %1$s</string>
-    <string name="account_other_relay">Un autre relais…</string>
-    <string name="account_back">Retour</string>
-    <string name="account_code_denied">Connexion refusée sur le téléphone.</string>
-    <string name="account_code_new">Nouveau code</string>
-    <string name="account_relay_title">Un autre relais</string>
-    <string name="account_relay_field">Relais</string>
-    <string name="account_relay_help">L\'adresse du relais de votre compte, si ce n\'est pas share.kybernow.app.</string>
-    <string name="account_section_help">Créer un compte, changer son mot de passe ou le supprimer : sur la page du compte.</string>
     <string name="account_manage">Gérer le compte</string>
     <string name="account_sign_out">Se déconnecter</string>
     <string name="account_sign_out_confirm" formatted="true">Se déconnecter de %1$s ? Ses ordinateurs quittent cet appareil ; ceux que vous avez appairés restent.</string>
-    <string name="account_add">Ajouter un compte</string>
     <string name="account_none">Aucun compte.</string>
     <string name="account_signed_out">Ce compte a été déconnecté de cet appareil : reconnectez-vous.</string>
     <string name="account_unknown_computer">Cet ordinateur n\'est plus sur votre compte.</string>
     <string name="account_bad_relay">Adresse du relais illisible.</string>
-    <string name="account_probe_checking">Vérification…</string>
-    <string name="account_manage_qr">Scannez ce code avec votre téléphone pour ouvrir la page du compte.</string>
     <string name="account_device_code" formatted="true">Code de cet appareil : %1$s</string>
     <string name="account_device_code_help">Pour un relais privé : son gestionnaire le compare avant d\'accepter cet appareil.</string>
-    <string name="account_request_access">Demander l\'accès</string>
-    <string name="welcome_skip">Passer</string>
-    <string name="welcome_later">Plus tard</string>
-    <string name="welcome_step" formatted="true">Bienvenue · %1$d / 3</string>
-    <string name="welcome_progress" formatted="true">Écran %1$d sur 3</string>
-    <string name="welcome_continue">Continuer</string>
-    <string name="welcome1_title">Votre ordinateur, sur tous vos appareils</string>
-    <string name="welcome1_body">Jouez, travaillez et retrouvez votre bureau depuis un autre écran, comme si vous étiez devant.</string>
-    <string name="welcome2_title">Avec un compte, tout vous suit</string>
-    <string name="welcome2_body">Un compte KyberNow, et vos ordinateurs vous attendent partout.</string>
-    <string name="welcome2_away_title">Hors de chez vous</string>
-    <string name="welcome2_away_body">Rejoignez votre ordinateur de n\'importe où, sans rien régler sur votre box.</string>
-    <string name="welcome2_devices_title">Tous vos appareils</string>
-    <string name="welcome2_devices_body">Vos ordinateurs apparaissent d\'eux-mêmes partout où vous vous connectez.</string>
-    <string name="welcome2_share_title">Partager et prêter</string>
-    <string name="welcome2_share_body">Invitez un ami à jouer, prêtez votre PC, ouvrez-le à la famille ou à votre équipe.</string>
-    <string name="welcome2_settings_title">Vos réglages</string>
-    <string name="welcome2_settings_body">Profil, format et débit vous suivent d\'un appareil à l\'autre.</string>
-    <string name="welcome_create">Créer un compte</string>
-    <string name="welcome_without">Continuer sans compte</string>
-    <string name="welcome2_help" formatted="true">La page de %1$s s\'ouvre : votre mot de passe ne passe jamais par l\'app.</string>
     <string name="welcome_create_notice">Créez votre compte dans le navigateur, puis revenez ici : « Connecter un compte ».</string>
-    <string name="welcome_tv_no_account">Pas encore de compte ? Créez-le sur cette page.</string>
-    <string name="welcome3_title">Ajoutez votre ordinateur</string>
-    <string name="welcome3_body">Installez KyberNow Station sur l\'ordinateur à rejoindre : sur le même réseau, il apparaît ici tout seul. Un ami vous a donné un code ? Entrez-le.</string>
-    <string name="welcome3_in_reach">Ordinateurs à portée</string>
-    <string name="welcome3_on_network">Sur le réseau</string>
-    <string name="welcome3_add">Ajouter</string>
-    <string name="welcome3_code_title">Un code</string>
-    <string name="welcome3_code_body">Un ami vous ouvre son ordinateur : entrez le code qu\'il vous a donné.</string>
-    <string name="welcome3_station_title">Pas encore installé</string>
-    <string name="welcome3_station_body">Téléchargez KyberNow Station sur l\'ordinateur à rejoindre.</string>
     <string name="journal_send">Envoyer le journal</string>
     <string name="journal_preparing">Préparation du journal…</string>
-    <string name="journal_unreachable">Le relais ne répond pas : vérifiez la connexion à Internet, puis réessayez.</string>
-    <string name="account_card_eyebrow">Compte KyberNow</string>
-    <string name="account_card_title">Retrouvez vos ordinateurs partout</string>
-    <string name="account_card_body">Sur tous vos appareils, même hors de chez vous.</string>
-    <string name="account_card_close">Fermer</string>
-    <string name="account_card_never">Ne plus afficher</string>
-    <string name="away_hint_title">Hors de chez vous ?</string>
-    <string name="away_hint_body" formatted="true">%1$s n\'est pas sur ce réseau. Pour le rejoindre d\'où vous êtes, connectez un compte KyberNow : votre ordinateur vous suit partout, sans rien régler sur votre box.</string>
-    <string name="away_hint_not_now">Pas maintenant</string>
-    <string name="paired_hint">Retrouvez-le aussi hors de chez vous et sur vos autres appareils : connectez un compte KyberNow.</string>
-    <string name="share_quality_title">Qualité de l\'image</string>
     <string name="share_quality_auto">Auto</string>
     <string name="share_quality_host">Comme l\'hôte</string>
     <string name="share_quality_2160p60">4K · 60 Hz</string>
     <string name="share_quality_1080p60">1080p · 60 Hz</string>
     <string name="share_quality_720p30">720p · 30 Hz</string>
-    <string name="share_code_label">Code</string>
     <string name="share_help">Sur le même réseau : « Rejoindre avec un code » dans KyberNow Link, ou ce lien dans un navigateur.</string>
     <string name="share_help_relay">Sur le même réseau ou ailleurs : « Rejoindre avec un code » dans KyberNow Link, ou ce lien dans un navigateur. Hors de chez vous, vous acceptez chaque invité.</string>
     <string name="share_relay_preparing">Préparation du lien hors de chez vous…</string>
@@ -407,6 +300,8 @@
     <string name="lend_borrow">Emprunter</string>
     <string name="lend_ask" formatted="true">Demander à %1$s</string>
     <string name="lend_with_account">Avec un compte d\'ami</string>
+    <string name="lend_account_short">Un ami vous en a créé un dans Admin</string>
+    <string name="lend_account_way">L\'identifiant et le mot de passe créés pour vous dans Admin, sur le même réseau que l\'ordinateur.</string>
     <string name="lend_remember">Retenir le mot de passe</string>
     <string name="lend_invited" formatted="true">%1$s vous prête son ordinateur.</string>
     <string name="lend_add">Ajouter</string>
@@ -429,8 +324,6 @@
     <string name="ps_wake_play">Réveiller et jouer</string>
     <string name="ps_waking">Réveil de la console…</string>
     <string name="ps_pair">Associer</string>
-    <string name="ps_auto">Auto</string>
-    <string name="ps_custom">Personnalisé</string>
     <string name="ps_hdr">HDR</string>
     <string name="ps_hdr_on">HDR, allumé</string>
     <string name="ps_hdr_off">HDR, éteint</string>
@@ -438,83 +331,25 @@
     <string name="ps_hdr_needs_hevc">Le HDR demande le format HEVC ou AV1.</string>
     <string name="ps_hdr_no_decoder">Cet appareil ne décode pas le HDR.</string>
     <string name="ps_hdr_ps4">La PS4 n\'envoie que du H.264.</string>
-    <string name="ps_model_line" formatted="true">%1$s · %2$s</string>
-    <string name="ps_tab">PlayStation</string>
-    <string name="ps_accounts_title">Comptes PlayStation Network</string>
-    <string name="ps_no_account">Aucun compte : ajoutez-en un pour associer une console.</string>
     <string name="ps_no_console_of_account">Aucune console</string>
     <string name="ps_one_console">1 console</string>
     <string name="ps_n_consoles" formatted="true">%1$d consoles</string>
-    <string name="ps_rename">Renommer</string>
-    <string name="ps_remove">Retirer</string>
-    <string name="ps_add_account">Ajouter un compte</string>
     <string name="ps_account_exists">Ce compte est déjà là.</string>
     <string name="ps_remove_account_none" formatted="true">Retirer le compte %1$s ?</string>
     <string name="ps_remove_account_one" formatted="true">Retirer le compte %1$s et sa console ?</string>
     <string name="ps_remove_account_many" formatted="true">Retirer le compte %1$s et ses %2$d consoles ?</string>
     <string name="ps_remove_account_body">Ses associations sont effacées de cet appareil. Une console associée aussi avec un autre compte reste, avec cet autre compte.</string>
     <string name="ps_legacy_account">Compte PlayStation</string>
-    <string name="ps_consoles_title">Consoles sur ce réseau</string>
-    <string name="ps_no_console_found">Aucune console trouvée. Allumez-la ou mettez-la en veille, ou saisissez son adresse dans l\'onglet « Adresse ».</string>
-    <string name="ps_paired_with" formatted="true">Associée : %1$s</string>
+    <string name="ps_no_console_found">Allumez-la ou mettez-la en veille. Sur un autre réseau, revenez en arrière et choisissez « Entrer une adresse ».</string>
     <string name="ps_pair_other">Associer avec un autre compte</string>
     <string name="ps_console_unreachable">Console injoignable.</string>
-    <string name="ps_which_account">Avec quel compte ?</string>
-    <string name="ps_account_intro">Connectez-vous au compte PlayStation Network à associer. KyberNow lit seulement l\'identifiant et le pseudo du compte, une seule fois.</string>
-    <string name="ps_sign_in">Se connecter à PlayStation Network</string>
-    <string name="ps_by_hand">Saisir l\'identifiant à la main</string>
-    <string name="ps_account_id">Identifiant du compte</string>
-    <string name="ps_account_name">Nom</string>
-    <string name="ps_account_name_help">Pour le reconnaître dans la liste.</string>
-    <string name="ps_continue">Continuer</string>
-    <string name="ps_id_not_read">Identifiant du compte non lu : réessayez, ou saisissez-le à la main.</string>
-    <string name="ps_account_line" formatted="true">Compte : %1$s</string>
-    <string name="ps_code_help">Sur la console : Réglages › Système › Lecture à distance › Associer un appareil. Saisissez le code affiché.</string>
-    <string name="ps_code_field">Code à 8 chiffres</string>
-    <string name="ps_no_answer">La console ne répond pas : gardez l\'écran « Associer un appareil » ouvert.</string>
-    <string name="ps_wrong_code">Code refusé : il change toutes les 5 minutes.</string>
-    <string name="ps_account_refused">La console refuse ce compte.</string>
-    <string name="ps_send_title">Envoyer à un appareil</string>
-    <string name="ps_send_none">Aucun appareil en attente. Sur la télé ou l\'autre appareil : Ajouter une console › Recevoir d\'un autre appareil.</string>
-    <string name="ps_send_code_help" formatted="true">Saisissez le code affiché sur %1$s.</string>
-    <string name="ps_send_code_field">Code à 6 chiffres</string>
-    <string name="ps_send">Envoyer</string>
-    <string name="ps_sent" formatted="true">Comptes et consoles envoyés à %1$s.</string>
-    <string name="ps_send_refused" formatted="true">Code refusé : vérifiez-le sur %1$s.</string>
-    <string name="ps_send_unreachable" formatted="true">%1$s ne répond plus.</string>
-    <string name="ps_receive_title">Recevoir d\'un autre appareil</string>
-    <string name="ps_receive_help">Sur votre Mac, votre PC ou votre téléphone : Ajouter un ordinateur ou une console › PlayStation › Envoyer à un appareil, puis saisissez ce code.</string>
-    <string name="ps_received" formatted="true">%1$s et %2$s reçus.</string>
+    <string name="ps_two" formatted="true">%1$s et %2$s</string>
+    <string name="ps_received_short">C\'est arrivé</string>
     <string name="ps_received_accounts_one">1 compte</string>
     <string name="ps_received_accounts_many" formatted="true">%1$d comptes</string>
     <string name="ps_received_consoles_one">1 console</string>
     <string name="ps_received_consoles_many" formatted="true">%1$d consoles</string>
-    <string name="ps_code_expired">Code expiré.</string>
-    <string name="ps_new_code">Nouveau code</string>
-    <string name="ps_settings_for" formatted="true">Réglages de %1$s</string>
-    <string name="ps_settings_for_elided" formatted="true">Réglages d\'%1$s</string>
-    <string name="ps_section_picture">Image</string>
-    <string name="ps_resolution">Définition</string>
-    <string name="ps_resolution_auto_help">La plus haute que la console accepte : 1080p.</string>
-    <string name="ps_fps">Images par seconde</string>
-    <string name="ps_fps_n" formatted="true">%1$d i/s</string>
-    <string name="ps_bitrate">Débit</string>
-    <string name="ps_bitrate_auto_help">Suit la définition.</string>
-    <string name="ps_mbps" formatted="true">%1$d Mbit/s</string>
-    <string name="ps_format">Format</string>
-    <string name="ps_format_auto_help">H.265 si cet appareil le lit.</string>
-    <string name="ps_format_h264_help">Sans HDR.</string>
-    <string name="ps_section_controls">Commandes</string>
-    <string name="ps_controls_help">Le clavier et la souris tiennent lieu de manette. Une manette branchée les remplace.</string>
-    <string name="ps_rumble">Vibrations</string>
-    <string name="ps_triggers">Gâchettes adaptatives</string>
-    <string name="ps_intensity_help">Pour la DualSense. Les vibrations HD passent par la manette branchée en USB.</string>
     <string name="ps_android_triggers">Android ne donne pas accès aux gâchettes adaptatives ni aux vibrations HD : la DualSense reçoit des vibrations simples.</string>
-    <string name="ps_percent" formatted="true">%1$d %%</string>
-    <string name="ps_percent_off">Coupé</string>
-    <string name="ps_default_layout">Disposition par défaut</string>
-    <string name="ps_remove_console">Retirer la console</string>
-    <string name="ps_remove_console_confirm" formatted="true">Retirer %1$s de cet appareil ?</string>
     <string name="ps_connecting">Connexion à la console…</string>
     <string name="ps_end_in_use">La console est déjà jouée à distance par un autre appareil.</string>
     <string name="ps_end_not_paired">La console ne reconnaît plus cet appareil : associez-la de nouveau.</string>
@@ -527,29 +362,6 @@
     <string name="ps_stats_losses" formatted="true">Images perdues : %1$d · réparées : %2$d</string>
     <string name="ps_keyboard_banner">Tapez votre texte · Entrée pour valider · Échap pour annuler</string>
     <string name="ps_keyboard_banner_touch">Tapez votre texte · ✓ pour valider · ✕ pour annuler</string>
-    <string name="ps_sign_in_title">PlayStation Network</string>
-    <string name="ps_action_left_stick_up">Stick gauche vers le haut</string>
-    <string name="ps_action_left_stick_down">Stick gauche vers le bas</string>
-    <string name="ps_action_left_stick_left">Stick gauche vers la gauche</string>
-    <string name="ps_action_left_stick_right">Stick gauche vers la droite</string>
-    <string name="ps_action_cross">Croix</string>
-    <string name="ps_action_circle">Rond</string>
-    <string name="ps_action_square">Carré</string>
-    <string name="ps_action_triangle">Triangle</string>
-    <string name="ps_action_l1">L1</string>
-    <string name="ps_action_r1">R1</string>
-    <string name="ps_action_l2">L2</string>
-    <string name="ps_action_r2">R2</string>
-    <string name="ps_action_l3">L3</string>
-    <string name="ps_action_r3">R3</string>
-    <string name="ps_action_dpad_up">Croix directionnelle vers le haut</string>
-    <string name="ps_action_dpad_down">Croix directionnelle vers le bas</string>
-    <string name="ps_action_dpad_left">Croix directionnelle vers la gauche</string>
-    <string name="ps_action_dpad_right">Croix directionnelle vers la droite</string>
-    <string name="ps_action_options">Options</string>
-    <string name="ps_action_create">Create</string>
-    <string name="ps_action_ps">Bouton PS</string>
-    <string name="ps_action_touchpad">Pavé tactile</string>
     <string name="ps_action_right_stick_up">Stick droit vers le haut</string>
     <string name="ps_action_right_stick_down">Stick droit vers le bas</string>
     <string name="ps_action_right_stick_left">Stick droit vers la gauche</string>
@@ -560,18 +372,6 @@
     <string name="ps_input_button4">Bouton 4</string>
     <string name="ps_input_button5">Bouton 5</string>
     <string name="ps_input_space">Espace</string>
-    <string name="ps_input_none">Aucune</string>
-    <string name="ps_press_key">Appuyez sur une touche ou cliquez…</string>
-    <string name="ps_press_key_help">Échap annule, Effacement retire la touche.</string>
-    <string name="ps_mouse_stick">La souris tient le stick droit</string>
-    <string name="ps_sensitivity">Sensibilité</string>
-    <string name="ps_curve">Réactivité au départ</string>
-    <string name="ps_curve_soft">Douce</string>
-    <string name="ps_curve_normal">Normale</string>
-    <string name="ps_curve_brisk">Vive</string>
-    <string name="ps_deadzone">Inclinaison minimale</string>
-    <string name="ps_deadzone_help">Pour passer la zone morte des jeux.</string>
-    <string name="ps_invert_y">Inverser l\'axe vertical</string>
     <string name="camera_indicator">● Caméra</string>
     <string name="camera_front">Caméra avant</string>
     <string name="camera_back">Caméra arrière</string>

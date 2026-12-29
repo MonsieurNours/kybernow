@@ -56,7 +56,7 @@ struct FiguresPanel: View {
     private var path: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 5.25 * u) {
-                KNText(facts.latency.map(Self.number) ?? "–", .custom(49.5, weight: 620, width: 118, leading: 1, tracking: -0.035).looseDigits(), maxLines: 1).fixedSize()
+                KNText(facts.latency.map(Self.number) ?? "–", .custom(49.5, weight: 620, width: 118, leading: 1, tracking: -0.035), maxLines: 1).fixedSize()
                 KNText("ms", .custom(19.5, weight: 560, leading: 1.35), maxLines: 1).fixedSize()
                 KNText(t("statistics.fromCaptureToYourScreen"), .panelText, color: SessionInk.quiet, maxLines: touch == nil ? 1 : 2).padding(.leading, 6 * u)
             }

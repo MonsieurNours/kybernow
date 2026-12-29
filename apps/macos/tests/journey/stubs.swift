@@ -47,6 +47,7 @@ struct Host { static let adminPort: UInt16 = 9443
 }
 
 @MainActor final class Store {
+    let demo = false
     var hosts: [Host] = []
     var passwords: [UUID: String] = [:]
     func add(_ h: Host, password: String) { hosts.append(h); passwords[h.id] = password }
@@ -99,7 +100,7 @@ struct ShareJoinLink {}
     @Published var state = State.idle
     var failure: Failure?, canJoin = true, trimmedName = "", stopped = false
     var onJoined: ((String) -> Void)?, onLend: ((String) -> Void)?, onInvite: ((InviteCodeFound) -> Void)?
-    init(link: ShareJoinLink?, screen: () -> Void) {}
+    init(link: ShareJoinLink?, screen: () -> ShareScreen) {}
     func cancel() {}
     func stop() { stopped = true }
     func start() {}
@@ -111,7 +112,8 @@ struct InviteCodeFound { var demoComputer = "" }
 final class InviteAddModel { var onAdded: ((Host) -> Void)?; init(found: InviteCodeFound) {}; func cancel() {} }
 struct LendInvite: Equatable {}
 struct BorrowedComputer { let id = UUID() }
-enum DisplayInfo { static func shareScreen(_ s: Any?) {} }
+struct ShareScreen {}
+enum DisplayInfo { static func shareScreen(_ s: Any?) -> ShareScreen { ShareScreen() } }
 enum LinkText { static let computersLimit = "" }
 enum LendText { static let badInvite = "" }
 enum ShareText { static func sentence(_ s: String) -> String { s } }

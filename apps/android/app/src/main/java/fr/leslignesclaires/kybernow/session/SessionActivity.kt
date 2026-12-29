@@ -46,6 +46,7 @@ import fr.leslignesclaires.kybernow.core.Lend
 import fr.leslignesclaires.kybernow.core.LendAvailable
 import fr.leslignesclaires.kybernow.core.LendEnd
 import fr.leslignesclaires.kybernow.core.LendRequest
+import fr.leslignesclaires.kybernow.core.LendDuration
 import fr.leslignesclaires.kybernow.core.LendView
 import fr.leslignesclaires.kybernow.core.Loan
 import fr.leslignesclaires.kybernow.core.FormFactor
@@ -62,6 +63,7 @@ import fr.leslignesclaires.kybernow.core.ShortcutContext
 import fr.leslignesclaires.kybernow.core.ShortcutKeys
 import fr.leslignesclaires.kybernow.model.Mic
 import fr.leslignesclaires.kybernow.model.MicPrefs
+import fr.leslignesclaires.kybernow.model.PadExtras
 import fr.leslignesclaires.kybernow.model.AudioOutput
 import fr.leslignesclaires.kybernow.model.AutoProfile
 import fr.leslignesclaires.kybernow.model.AutoSummary
@@ -82,6 +84,7 @@ import fr.leslignesclaires.kybernow.model.Screen
 import fr.leslignesclaires.kybernow.model.ScreenMode
 import fr.leslignesclaires.kybernow.model.SessionMode
 import fr.leslignesclaires.kybernow.model.screenDisplay
+import fr.leslignesclaires.kybernow.model.UiSound
 import fr.leslignesclaires.kybernow.ui.KnTheme
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
@@ -93,7 +96,6 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.FileOutputStream
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 /**
  * La session : l'image plein cadre sur une `SurfaceView` (décodée et rendue
@@ -275,6 +277,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         }
 
         state = SessionState(this, app.gamepads)
+        state.onRequest = { id -> app.sounds.play(UiSound.KNOCK, id) }
         app.gamepads.onRumbleWritten = state.padTimes::rumbleWritten
         app.gamepads.onScreenRumble = { o -> if (ui.padShown) haptics.rumble(o) }
         trial?.let(::applyTrial)
@@ -294,6 +297,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             state.shareQuality.value = app.guestQuality
         }
         pads = PadRouter({ handle }, app.gamepads).apply { guide = host.settings.guide }
+        state.padExtras = PadExtras(pads::sensor, pads::power).also { pads.extras = it }
         remote = RemoteRouter { handle }
         // Un invité : « Invité sur {nom} » (la connexion, le menu), la barre réduite ; qui regarde avec son compte : « Regarder
         // {nom} » (le cœur). Un emprunt : « Ordinateur de {hôte} ».
@@ -657,6 +661,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         // « Stylet : Pression / Souris » de cet ordinateur (« Pression » pour un invité ou un emprunt) : dit au cœur juste
         // après le départ, qui le garde pour chaque chaîne d'entrées de la session.
         Native.sessionSetPenMode(handle, host.settings.pen)
+        // « Manette vue par les jeux » de cet ordinateur ; « Auto » pour un invité ou un emprunt, qui ne la règlent pas.
+        Native.setPadView(handle, host.settings.padView)
         // Micro retenu allumé pour cet ordinateur : dit au cœur juste après le départ ; l'autorisation perdue entre-temps
         // (« Seulement cette fois ») est redemandée, sans avis à l'arrivée.
         if (ui.micChoice) {
@@ -736,6 +742,10 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
                 }
                 if (!tv) launch { grip.follow(ui) }
                 if (ui.micShown) launch { state.mic.collect { onMic(it) } }
+                launch { state.mic.collect { app.sounds.microphone(state, it.lit) } }
+                // Avant que la sortie ne s'ouvre, ce qui est demandé.
+                if (tv) launch { state.audioOutput.collect { app.sounds.wide(state, (it?.first ?: audioChannels()) > 2) } }
+                launch { state.recording.collect { if (it?.active == true && clapping > android.os.SystemClock.uptimeMillis()) { clapping = 0; app.sounds.play(UiSound.CLAP) } } }
                 launch {
                     state.ended.collect { e ->
                         if (e == null) return@collect
@@ -923,6 +933,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         haptics.stop()
         state.rumbleGate.close()
         vsync.stop()
+        pads.setAway(true)
         if (handle != 0L) Native.sessionSetBackground(handle, true)
         pads.mouse.stop()
         wifi.release()
@@ -947,10 +958,12 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             touch.cancel()
             stylus.cancel()
             pads.mouse.stop()
+            pads.setAway(true)
             if (handle != 0L) Native.inputReleaseAll(handle)
             pointerCaptureLost()
         } else {
             state.rumbleGate.open()
+            pads.setAway(false)
             focusPicture()
             updateMouseMode()
         }
@@ -979,11 +992,15 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (!::state.isInitialized) return
         wifi.acquire()
         vsync.start()
-        if (hasWindowFocus()) state.rumbleGate.open()
+        if (hasWindowFocus()) {
+            state.rumbleGate.open()
+            pads.setAway(false)
+        }
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        if (::state.isInitialized) { app.sounds.microphone(state, false); app.sounds.wide(state, false) }
         KyberNowApp.instance.sessions.update { it - 1 }
         wifi.release()
         // `onCreate` s'arrête avant de construire quoi que ce soit quand la remise d'un invité est perdue (processus ou
@@ -1000,6 +1017,9 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         linkWatch = null
         // La manette à l'écran n'existe qu'en session : sa place se libère.
         app.gamepads.setOnScreen(false)
+        state.padExtras?.close()
+        state.padExtras = null
+        pads.extras = null
         state.rumbleGate.close()
         vsync.stop()
         app.gamepads.rumbleOn = true
@@ -1319,6 +1339,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (runCatching { getSystemService(android.net.ConnectivityManager::class.java).registerDefaultNetworkCallback(cb) }.isSuccess) linkWatch = cb
     }
 
+    override fun padChoice(): String? = if (handle != 0L) runCatching { Native.padChoice(handle) }.getOrNull() else null
+
     override fun retestAuto() {
         if (!hostSession) return
         app.autoTestAfterSession(host.id)
@@ -1338,6 +1360,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (now.codec != was.codec) { runCatching { Native.decoderForget() }; hevcInstead = false; ui.pyroChosen = now.codec == "pyrowave" }
         haptics.level = now.padHaptics
         if (now.autoKeyboard != was.autoKeyboard) Native.sessionSetAutoKeyboard(handle, now.autoKeyboard)
+        // La manette se reconnecte un instant.
+        if (now.padView != was.padView) Native.setPadView(handle, now.padView)
         // Le son, lui, se prépare avec la session : il change à la prochaine connexion.
         if (now.codec != was.codec || now.mbps != was.mbps || now.adaptive != was.adaptive || now.transport != was.transport) Native.sessionSetSettings(handle, settingsJson(ui.profile).toString())
     }
@@ -1830,7 +1854,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
         if (!hostSession || ui.lendBusy) return
         app.lendWarned = true
         ui.lendWarning = false
-        lendCall { it.lendCode(ui.lendDuration, ui.lendSteam) }
+        lendCall { it.lendCode(ui.lendDuration ?: state.lend.value?.proposed ?: LendDuration.DEFAULT, ui.lendSteam) }
     }
 
     override fun lendCancelCode() = lendCall { it.lendCancelCode() }
@@ -1851,6 +1875,8 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     /** Un appel à Admin pour l'enregistrement est en cours (un second toucher n'en lance pas un autre). */
     private var recordingBusy = false
+    /** Jusqu'à quand l'enregistrement demandé d'ici peut encore commencer (Clap, une fois) : passé ce délai, un autre l'a lancé. */
+    private var clapping = 0L
 
     /**
      * « Enregistrer » ou « Arrêter l'enregistrement » (docs/link-ui.md, « Enregistrement de la session ») : Admin lance ou
@@ -1865,10 +1891,11 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
             return
         }
         recordingBusy = true
+        clapping = if (r.active) 0 else android.os.SystemClock.uptimeMillis() + 10_000
         lifecycleScope.launch {
             when (val reply = console().use { it.recording(app.device.id, !r.active) }) {
                 is Reply.Ok -> reply.value?.let { state.recording.value = it }
-                is Reply.Failed -> state.show(Capsule.RecordingNotice(reply.message.ifBlank { getString(R.string.add_unreachable) }), 6000)
+                is Reply.Failed -> { clapping = 0; state.show(Capsule.RecordingNotice(reply.message.ifBlank { getString(R.string.add_unreachable) }), 6000) }
             }
             recordingBusy = false
         }

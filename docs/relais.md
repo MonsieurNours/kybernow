@@ -63,8 +63,8 @@ Le bout qui se connecte ouvre le premier flux bidirectionnel de `kn-ctl/1` (ou l
 | `reserve` | Station → relais | `req`, `preferred` (code voulu, facultatif) |
 | `reserved` | relais → Station | `req`, `code` (le code voulu s'il est libre, sinon un autre) |
 | `release` | Station → relais | `code` |
-| `open_flow` | app → relais | `req`, `key` (numéro de flux de l'app, stable tant que son point d'écoute vit) |
-| `flow_open` | relais → Station | `flow`, `client`, `key`, `ip` (adresse publique du client) |
+| `open_flow` | app → relais | `req`, `key` (numéro de flux de l'app, stable tant que son point d'écoute vit), et `holder` : à quel porteur est ce flux (« Un flux dit à qui il est ») |
+| `flow_open` | relais → Station | `flow`, `client`, `key`, `ip` (adresse publique du client), et `holder` tel que l'app l'a écrit |
 | `flow_accept` / `flow_refuse` | Station → relais | `flow` ; `reason` pour un refus |
 | `flow_ready` / `flow_refused` | relais → app | `req`, `flow` ; `reason` pour un refus |
 | `flow_close` | dans les deux sens | `flow` (le numéro de flux de celui qui reçoit) |
@@ -78,7 +78,7 @@ Le bout qui se connecte ouvre le premier flux bidirectionnel de `kn-ctl/1` (ou l
 | `attach_status`, `detach` | Station → relais | Où en est le rattachement ; détachée dans Admin |
 | `tls_zone` | relais → Station | `zone` (`station.share.kybernow.app`), juste après `welcome` : le relais fait passer le TLS des noms `<id>.<zone>` jusqu'à la Station (0.11.8 ; jamais envoyé par un relais d'avant, ni passage coupé) |
 | `admin_status` | Station → relais | `admin_lan`, `remote_admin` (docs/comptes.md, « Admin depuis KyberNow Share ») et, depuis la 0.11.8, `tls_ready` ; à chaque changement |
-| `admin_status`, champ `screen` | Station → relais | 0.90, l'écran dans un navigateur : `open` (`ready`, sinon `off`, `suspended`, `no_certificate`, `no_key`), `state` (`free`, `busy`, `lent`), `since`, `until` ; jamais qui s'en sert. Absent : une Station qui n'ouvre pas son écran dans un navigateur |
+| `admin_status`, champ `screen` | Station → relais | 0.90, l'écran dans un navigateur : `open` (`ready`, sinon `off`, `suspended`, `no_certificate`, `no_key`), `state` (`free`, `busy`, `lent`), `since`, `until`, `accounts` (les comptes qui ont une clé ; le relais dit seulement à chacun s'il en a une) ; jamais qui s'en sert. Absent : une Station qui n'ouvre pas son écran dans un navigateur |
 | `screen_renew` / `screen_renewed` | Station → relais / réponse | 0.90 : `sessions` (`id`, `account`, `browser`), toutes les 30 s ; réponse : pour chaque `id`, un jeton d'écran « continuer », ou rien (la session finit ; `why` vaut `signed_out` quand c'est la session du relais qui est finie). Le jeton porte l'échéance des droits qui en ont une (`ends`). `error` (`other`, `too_many`, `no_accounts`) : pas de réponse, à redemander. 64 sessions au plus par demande |
 | `screen_check` | relais → Station | 0.90 : la réponse d'une session en cours changerait (`account`, ou tous) : redemander tout de suite |
 | `screen_opened` | Station → relais | 0.90 : une session d'écran s'ouvre (`id`, `account`, `browser`), pour le journal |
@@ -98,6 +98,10 @@ Le bout qui se connecte ouvre le premier flux bidirectionnel de `kn-ctl/1` (ou l
 ### Paquets UDP relayés
 
 - Ouverture : l'app envoie `open_flow {req, key}` ; le relais passe `flow_open` à la Station ; Admin accepte (client autorisé, voir « Garde d'Admin ») ou refuse ; l'app reçoit `flow_ready {req, flow}` ou `flow_refused`. Chaque bout a ses propres numéros de flux ; le relais les traduit.
+- **Un flux dit à qui il est** (0.90). Une même app peut tenir deux accès à la fois : sa session, et un écran en plus de cet ordinateur. Admin lui donne un nom avec chaque accès (`holder` dans la réponse de `prepare`, et dans `kyber` pour un écran en plus, un partage ou un prêt) ; l'app l'écrit dans `open_flow` et dans l'ouverture de `kyber_tcp`, et le relais le fait suivre dans `flow_open` et dans l'en-tête `stream`.
+  - Il vaut pour ce client du relais seulement, et ne change pas quand Admin redémarre. Le relais n'en tire rien : ni compte, ni appareil. 64 lettres, chiffres, `-` ou `_` au plus, sinon `bad_request`.
+  - Un porteur nommé qui n'a plus d'accès : le flux est refusé, jamais donné à un autre. Quand un accès se retire, seuls ses flux se ferment.
+  - Sans nom (une app, une Station ou un relais d'avant) : le flux reste à son porteur d'avant, sinon il va au dernier venu.
 - Datagramme sur `kn-media/1` : `[numéro de flux, entier variable de QUIC][paquet UDP]`.
 - **Règle de taille** : un paquet qui ne tient pas dans un datagramme (`max_datagram_size`) part, s'il fait 1200 octets au plus, dans un flux unidirectionnel de secours de `kn-media/1` (un paquet par flux, même forme) ; plus grand, il est jeté (la recherche de MTU de Kyber redescend d'elle-même). 64 paquets de secours au plus attendent de partir sur une connexion (2 s chacun) ; au-delà, le paquet est perdu, comme en UDP.
 - La connexion `kn-media/1` commence par un flux unidirectionnel ouvert par le bout qui se connecte, une trame `{"t":"media"}` (Station, reconnue à son certificat) ou `{"t":"media","token":"…"}` (app).

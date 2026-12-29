@@ -1,19 +1,27 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package fr.leslignesclaires.kybernow.ui.settings
 
+import android.view.InputDevice
+import android.view.KeyEvent
+import fr.leslignesclaires.kybernow.model.realKeyboard
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,39 +32,62 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import fr.leslignesclaires.kybernow.KyberNowApp
 import fr.leslignesclaires.kybernow.R
-import fr.leslignesclaires.kybernow.core.FormFactor
 import fr.leslignesclaires.kybernow.core.PsNative
+import fr.leslignesclaires.kybernow.playstation.PsAccount
 import fr.leslignesclaires.kybernow.playstation.PsConsole
 import fr.leslignesclaires.kybernow.playstation.PsKeys
-import fr.leslignesclaires.kybernow.ui.Body
-import fr.leslignesclaires.kybernow.ui.GlassButton
-import fr.leslignesclaires.kybernow.ui.Kn
-import fr.leslignesclaires.kybernow.ui.LocalForm
-import fr.leslignesclaires.kybernow.ui.LocalScale
-import fr.leslignesclaires.kybernow.ui.Mono
-import fr.leslignesclaires.kybernow.ui.panel
-import fr.leslignesclaires.kybernow.ui.playstation.psSettingsTitle
+import fr.leslignesclaires.kybernow.playstation.PsStatus
+import fr.leslignesclaires.kybernow.ui.KnTokens
+import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
+import fr.leslignesclaires.kybernow.ui.cristal.CutShape
+import fr.leslignesclaires.kybernow.ui.cristal.Dialog
+import fr.leslignesclaires.kybernow.ui.cristal.Dot
+import fr.leslignesclaires.kybernow.ui.cristal.FocusLook
+import fr.leslignesclaires.kybernow.ui.cristal.Form
+import fr.leslignesclaires.kybernow.ui.cristal.JourneyAct
+import fr.leslignesclaires.kybernow.ui.cristal.KButton
+import fr.leslignesclaires.kybernow.ui.cristal.KText
+import fr.leslignesclaires.kybernow.ui.cristal.Kind
+import fr.leslignesclaires.kybernow.ui.cristal.KnStyle
+import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
+import fr.leslignesclaires.kybernow.ui.cristal.LocalTv
+import fr.leslignesclaires.kybernow.ui.cristal.Picto
+import fr.leslignesclaires.kybernow.ui.cristal.Pressable
+import fr.leslignesclaires.kybernow.ui.cristal.Scale
+import fr.leslignesclaires.kybernow.ui.cristal.Tinted
+import fr.leslignesclaires.kybernow.ui.cristal.ground
+import fr.leslignesclaires.kybernow.ui.cristal.texts
+import fr.leslignesclaires.kybernow.ui.gamepads.PadDrawing
+import fr.leslignesclaires.kybernow.ui.gamepads.PadSigns
+import fr.leslignesclaires.kybernow.ui.playstation.accountName
+import fr.leslignesclaires.kybernow.ui.playstation.psStatusLabel
+import java.text.NumberFormat
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.roundToInt
 
-/** Les actions de la manette dans l'ordre du cœur (`Action::ALL`), avec leur texte. */
+/** Les actions de la manette, rangées comme sur la page : leur nom dans le cœur (`Action::ALL`), leur nom à l'écran. */
 private val ACTIONS = listOf(
-    "left_stick_up" to R.string.ps_action_left_stick_up, "left_stick_down" to R.string.ps_action_left_stick_down,
-    "left_stick_left" to R.string.ps_action_left_stick_left, "left_stick_right" to R.string.ps_action_left_stick_right,
-    "cross" to R.string.ps_action_cross, "circle" to R.string.ps_action_circle, "square" to R.string.ps_action_square, "triangle" to R.string.ps_action_triangle,
-    "l1" to R.string.ps_action_l1, "r1" to R.string.ps_action_r1, "l2" to R.string.ps_action_l2, "r2" to R.string.ps_action_r2,
-    "l3" to R.string.ps_action_l3, "r3" to R.string.ps_action_r3,
-    "dpad_up" to R.string.ps_action_dpad_up, "dpad_down" to R.string.ps_action_dpad_down, "dpad_left" to R.string.ps_action_dpad_left, "dpad_right" to R.string.ps_action_dpad_right,
-    "options" to R.string.ps_action_options, "create" to R.string.ps_action_create, "ps" to R.string.ps_action_ps, "touchpad" to R.string.ps_action_touchpad,
-    "right_stick_up" to R.string.ps_action_right_stick_up, "right_stick_down" to R.string.ps_action_right_stick_down,
-    "right_stick_left" to R.string.ps_action_right_stick_left, "right_stick_right" to R.string.ps_action_right_stick_right,
+    listOf("left_stick_up" to "leftStickUp", "left_stick_down" to "leftStickDown", "left_stick_left" to "leftStickLeft", "left_stick_right" to "leftStickRight", "l3" to "l3"),
+    listOf("cross" to "cross", "circle" to "circle", "square" to "square", "triangle" to "triangle", "l1" to "l1", "r1" to "r1"),
+    listOf("l2" to "l2", "r2" to "r2"),
+    listOf("dpad_up" to "up", "dpad_down" to "down", "dpad_left" to "left", "dpad_right" to "right"),
+    listOf("options" to "options", "create" to "create", "ps" to "psButton", "touchpad" to "touchpad"),
+    listOf("right_stick_up" to "", "right_stick_down" to "", "right_stick_left" to "", "right_stick_right" to "", "r3" to "r3"),
+)
+private val RIGHT_STICK = mapOf(
+    "right_stick_up" to R.string.ps_action_right_stick_up, "right_stick_down" to R.string.ps_action_right_stick_down, "right_stick_left" to R.string.ps_action_right_stick_left, "right_stick_right" to R.string.ps_action_right_stick_right,
 )
 
 /** Une entrée de la disposition : `{"key": usage}` ou `{"mouse": bouton}`. */
@@ -79,198 +110,151 @@ private fun inputLabel(i: PsInput): String = when {
 }
 
 /**
- * « Réglages de {nom} » d'une console (docs/link-ui.md, « Réglages de la console »), présentés comme ceux d'un
- * ordinateur : Image (définition, images par seconde, débit, format), Commandes (clavier et souris, intensités de la
- * manette). Pas de plein écran ni d'agrandissement sur Android (toujours en plein écran ; l'agrandissement MetalFX est
- * propre aux appareils Apple).
+ * « Réglages de {nom} » d'une console (docs/link-ui.md, « Réglages de la console ») : la page de réglages commune, à la
+ * teinte des consoles. Image, Clavier et souris, Manette, Console. Sur Android, une partie est toujours en plein écran.
  */
 @Composable
-fun ConsoleSettingsScreen(consoleId: String, onBack: () -> Unit, onRemoved: () -> Unit) {
+fun ConsoleSettingsScreen(consoleId: String, onBack: () -> Unit, onRemoved: () -> Unit, tryPad: () -> Unit = {}, pairOther: (PsConsole) -> Unit = {}) {
     val ps = KyberNowApp.instance.ps
     val consoles by ps.store.consoles.collectAsState()
+    val pairings by ps.store.pairings.collectAsState()
+    // L'état suit les recherches sur le réseau.
+    val found by ps.found.collectAsState()
+    DisposableEffect(Unit) { ps.start(); onDispose { ps.stop() } }
     val c = consoles.firstOrNull { it.id == consoleId } ?: return
+    val accounts = remember(c, pairings) { ps.store.pairedAccounts(c) }
+    ConsoleSettingsContent(
+        c, remember(found, c) { ps.status(c) }, accounts, { f -> ps.store.update(c.id, f) }, onBack, { ps.store.remove(c); onRemoved() }, tryPad,
+        if (ps.store.unpairedAccounts(c.hostId).isNotEmpty() || accounts.isEmpty()) ({ pairOther(c) }) else null,
+    )
+}
+
+/** Les mêmes, sans l'app (essais, vitrine). [start] : la rubrique ouverte. */
+@Composable
+fun ConsoleSettingsContent(
+    c: PsConsole, status: PsStatus?, accounts: List<PsAccount>, update: ((PsConsole) -> PsConsole) -> Unit, onBack: () -> Unit, remove: () -> Unit, tryPad: () -> Unit, pairOther: (() -> Unit)?, start: String? = null,
+) {
+    val t = texts()
+    fun g(k: String, vararg v: Pair<String, String>) = t.games("settings.$k", *v)
+    val tv = LocalTv.current
     val settings = remember(c.settings) { JSONObject(c.settings ?: PsNative.defaultSettings()) }
-    fun save(f: (JSONObject) -> Unit) {
-        val o = JSONObject(settings.toString()).also(f)
-        ps.store.update(c.id) { it.copy(settings = o.toString()) }
-    }
-    var removing by remember { mutableStateOf(false) }
-    Page(psSettingsTitle(c.name), onBack) {
-        Section(stringResource(R.string.ps_section_picture))
-        val res = settings.optString("resolution", "auto")
-        ChoiceRow(
-            stringResource(R.string.ps_resolution), if (res == "auto") stringResource(R.string.ps_resolution_auto_help) else null,
-            listOf("auto" to stringResource(R.string.ps_auto), "p1080" to "1080p", "p720" to "720p", "p540" to "540p", "p360" to "360p"), res,
-        ) { v -> save { it.put("resolution", v) } }
-        ChoiceRow(
-            stringResource(R.string.ps_fps), null, listOf(60 to stringResource(R.string.ps_fps_n, 60), 30 to stringResource(R.string.ps_fps_n, 30)),
-            settings.optInt("fps", 60),
-        ) { v -> save { it.put("fps", v) } }
-        BitrateRow(settings.takeIf { !it.isNull("bitrate_kbps") && it.has("bitrate_kbps") }?.optInt("bitrate_kbps")) { kbps ->
-            save { if (kbps == null) it.put("bitrate_kbps", JSONObject.NULL) else it.put("bitrate_kbps", kbps) }
-        }
-        val codec = settings.optString("codec", "auto")
-        ChoiceRow(
-            stringResource(R.string.ps_format),
-            when {
-                !c.ps5 -> stringResource(R.string.ps_hdr_ps4)
-                codec == "auto" -> stringResource(R.string.ps_format_auto_help)
-                codec == "h264" -> stringResource(R.string.ps_format_h264_help)
-                else -> null
-            },
-            listOf("auto" to stringResource(R.string.ps_auto), "h264" to "H.264", "h265" to "H.265"), codec, enabled = c.ps5,
-        ) { v -> save { it.put("codec", v) } }
-
-        Section(stringResource(R.string.ps_section_controls))
-        Body(stringResource(R.string.ps_controls_help), size = 13f, color = Kn.muted)
-        IntensityRow(stringResource(R.string.ps_rumble), settings.optInt("rumble", 100)) { v -> save { it.put("rumble", v) } }
-        IntensityRow(stringResource(R.string.ps_triggers), settings.optInt("triggers", 100)) { v -> save { it.put("triggers", v) } }
-        Body(stringResource(R.string.ps_intensity_help), size = 13f, color = Kn.muted)
-        Body(stringResource(R.string.ps_android_triggers), size = 13f, color = Kn.muted)
-        // Le clavier et la souris : seulement là où l'on en branche (téléphone, tablette, téléviseur avec un clavier).
-        LayoutRows(c)
-        GlassButton(stringResource(R.string.ps_remove_console), { removing = true })
-    }
-    if (removing) {
-        AlertDialog(
-            onDismissRequest = { removing = false },
-            title = { Text(stringResource(R.string.ps_remove_console_confirm, c.name)) },
-            confirmButton = { TextButton({ removing = false; ps.store.remove(c); onRemoved() }) { Text(stringResource(R.string.ps_remove)) } },
-            dismissButton = { TextButton({ removing = false }) { Text(stringResource(R.string.cancel)) } },
-        )
-    }
-}
-
-@Composable
-private fun BitrateRow(kbps: Int?, onChange: (Int?) -> Unit) {
-    val s = LocalScale.current
-    Column(Modifier.panel().fillMaxWidth().padding(s.dp(16f)), verticalArrangement = Arrangement.spacedBy(s.dp(10f))) {
-        Body(stringResource(R.string.ps_bitrate), size = 16f)
-        Row(horizontalArrangement = Arrangement.spacedBy(s.dp(8f))) {
-            GlassButton(stringResource(R.string.ps_auto), { onChange(null) }, selected = kbps == null)
-            GlassButton(stringResource(R.string.ps_mbps, (kbps ?: 15_000) / 1000), { if (kbps == null) onChange(15_000) }, selected = kbps != null)
-        }
-        if (kbps == null) Body(stringResource(R.string.ps_bitrate_auto_help), size = 13f, color = Kn.muted)
-        else Slider(
-            kbps / 1000f, { v -> onChange((v.roundToInt().coerceIn(2, 100)) * 1000) }, valueRange = 2f..100f, steps = 97,
-            colors = SliderDefaults.colors(thumbColor = Kn.spectre, activeTrackColor = Kn.spectre),
-        )
-    }
-}
-
-@Composable
-private fun IntensityRow(label: String, value: Int, onChange: (Int) -> Unit) {
-    val s = LocalScale.current
-    Column(Modifier.panel().fillMaxWidth().padding(s.dp(16f)), verticalArrangement = Arrangement.spacedBy(s.dp(6f))) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Body(label, size = 16f, modifier = Modifier.weight(1f))
-            Mono(if (value == 0) stringResource(R.string.ps_percent_off) else stringResource(R.string.ps_percent, value), size = 13f, color = Kn.frost)
-        }
-        Slider(
-            value / 10f, { v -> onChange((v.roundToInt() * 10).coerceIn(0, 100)) }, valueRange = 0f..10f, steps = 9,
-            colors = SliderDefaults.colors(thumbColor = Kn.spectre, activeTrackColor = Kn.spectre),
-        )
-    }
-}
-
-/** La disposition du clavier et de la souris de la console : réglages de la souris, puis une ligne par action. */
-@Composable
-private fun LayoutRows(c: PsConsole) {
-    val s = LocalScale.current
-    val ps = KyberNowApp.instance.ps
     val layout = remember(c.layout) { JSONObject(c.layout ?: PsNative.defaultLayout()) }
-    fun save(f: (JSONObject) -> Unit) {
-        val o = JSONObject(layout.toString()).also(f)
-        ps.store.update(c.id) { it.copy(layout = o.toString()) }
-    }
-    val bindings = remember(c.layout) {
-        val a = layout.optJSONArray("bindings") ?: JSONArray()
-        List(a.length()) { a.getJSONArray(it).let { p -> PsInput.parse(p.getJSONObject(0)) to p.getString(1) } }
-    }
-    fun write(list: List<Pair<PsInput, String>>) = save { o -> o.put("bindings", JSONArray().apply { list.forEach { (i, a) -> put(JSONArray().put(i.json()).put(a)) } }) }
+    fun save(f: (JSONObject) -> Unit) { val o = JSONObject(settings.toString()).also(f); update { it.copy(settings = o.toString()) } }
+    fun arrange(f: (JSONObject) -> Unit) { val o = JSONObject(layout.toString()).also(f); update { it.copy(layout = o.toString()) } }
+    val bindings = remember(layout) { val a = layout.optJSONArray("bindings") ?: JSONArray(); List(a.length()) { a.getJSONArray(it).let { p -> PsInput.parse(p.getJSONObject(0)) to p.getString(1) } } }
+    fun bind(list: List<Pair<PsInput, String>>) = arrange { o -> o.put("bindings", JSONArray().apply { list.forEach { (i, a) -> put(JSONArray().put(i.json()).put(a)) } }) }
     var editing by remember { mutableStateOf<Pair<String, PsInput?>?>(null) }
+    var removing by remember { mutableStateOf(false) }
 
-    SwitchRow(stringResource(R.string.ps_mouse_stick), null, layout.optBoolean("mouse_stick", true)) { v -> save { it.put("mouse_stick", v) } }
-    val sens = layout.optDouble("sensitivity", 1.0).toFloat()
-    Column(Modifier.panel().fillMaxWidth().padding(s.dp(16f)), verticalArrangement = Arrangement.spacedBy(s.dp(6f))) {
-        Row { Body(stringResource(R.string.ps_sensitivity), size = 16f, modifier = Modifier.weight(1f)); Mono("%.1f".format(sens), size = 13f, color = Kn.frost) }
-        Slider(sens, { v -> save { it.put("sensitivity", ((v * 10).roundToInt() / 10.0).coerceIn(0.2, 5.0)) } }, valueRange = 0.2f..5f, colors = SliderDefaults.colors(thumbColor = Kn.spectre, activeTrackColor = Kn.spectre))
-    }
-    val curve = layout.optDouble("curve", 0.8)
-    ChoiceRow(
-        stringResource(R.string.ps_curve), null,
-        listOf(1.2 to stringResource(R.string.ps_curve_soft), 1.0 to stringResource(R.string.ps_curve_normal), 0.8 to stringResource(R.string.ps_curve_brisk)),
-        listOf(1.2, 1.0, 0.8).minByOrNull { kotlin.math.abs(it - curve) }!!,
-    ) { v -> save { it.put("curve", v) } }
-    val dz = (layout.optDouble("deadzone", 0.2) * 100).roundToInt()
-    Column(Modifier.panel().fillMaxWidth().padding(s.dp(16f)), verticalArrangement = Arrangement.spacedBy(s.dp(6f))) {
-        Row { Body(stringResource(R.string.ps_deadzone), size = 16f, modifier = Modifier.weight(1f)); Mono(stringResource(R.string.ps_percent, dz), size = 13f, color = Kn.frost) }
-        Body(stringResource(R.string.ps_deadzone_help), size = 13f, color = Kn.muted)
-        Slider(dz / 5f, { v -> save { it.put("deadzone", (v.roundToInt() * 5) / 100.0) } }, valueRange = 0f..10f, steps = 9, colors = SliderDefaults.colors(thumbColor = Kn.spectre, activeTrackColor = Kn.spectre))
-    }
-    SwitchRow(stringResource(R.string.ps_invert_y), null, layout.optBoolean("invert_y", false)) { v -> save { it.put("invert_y", v) } }
+    val drawing: @Composable () -> Unit = { Box(Modifier.fillMaxSize(), Alignment.Center) { PadDrawing(PadSigns.PLAYSTATION, { null }, Modifier.width(820.dp)) } }
 
-    ACTIONS.forEach { (action, label) ->
-        val inputs = bindings.filter { it.second == action }.map { it.first }
-        Row(Modifier.panel().fillMaxWidth().padding(s.dp(12f)), verticalAlignment = Alignment.CenterVertically) {
-            Body(stringResource(label), size = 15f, modifier = Modifier.weight(1f))
-            if (inputs.isEmpty()) Mono(stringResource(R.string.ps_input_none), size = 12f, color = Kn.muted)
-            inputs.forEach { i ->
-                Spacer(Modifier.width(s.dp(6f)))
-                GlassButton(inputLabel(i), { editing = action to i })
+    // Image
+    val sizes = listOf("auto" to g("auto"), "p1080" to "1080p", "p720" to "720p", "p540" to "540p", "p360" to "360p")
+    val size = settings.optString("resolution", "auto")
+    val rates = listOf(60, 30)
+    val kbps = settings.takeIf { !it.isNull("bitrate_kbps") && it.has("bitrate_kbps") }?.optInt("bitrate_kbps")
+    val codecs = listOf("auto" to g("auto"), "h264" to "H.264", "h265" to "H.265")
+    val codec = settings.optString("codec", "auto")
+    val picture = Section("console.image", Icons.ecran, g("picture"), g("theConsoleSends1080pAt"), Side.APP, listOf(SettingGroup(null, listOf(
+        Setting("ps.definition", g("resolution"), g(if (size == "auto" || size == "p1080") "theHighestTheConsoleAccepts" else "lessDetailButLessBitrate"), Control.Choice(sizes.map { Option(it.second) }, sizes.indexOfFirst { it.first == size }) { i -> save { it.put("resolution", sizes[i].first) } }),
+        Setting("ps.images", g("framesPerSecond"), "", Control.Choice(rates.map { Option(g("fps", "x" to "$it")) }, rates.indexOf(settings.optInt("fps", 60))) { i -> save { it.put("fps", rates[i]) } }),
+        Setting("ps.debit", g("bitrate"), g(if (kbps == null) "followsTheResolution" else "setByHand"), Control.Choice(listOf(Option(g("auto")), Option(g("mbitS", "x" to "${(kbps ?: 15_000) / 1000}"))), if (kbps == null) 0 else 1) { i -> save { it.put("bitrate_kbps", if (i == 0) JSONObject.NULL else kbps ?: 15_000) } }),
+    ) + listOfNotNull(
+        kbps?.let { Setting("ps.debit.valeur", "", "", Control.Level(it / 1000, 2, 100, 1, "Mbit/s") { v -> save { o -> o.put("bitrate_kbps", v * 1000) } }) },
+        if (c.ps5) Setting("ps.format", g("videoFormat"), g(when (codec) { "h264" -> "noHdr"; "h265" -> "sharperThanH264At"; else -> "h265IfThisDevice" }), Control.Choice(codecs.map { Option(it.second) }, codecs.indexOfFirst { it.first == codec }) { i -> save { it.put("codec", codecs[i].first) } })
+        else Setting("ps.format", g("videoFormat"), g("thePs4OnlySendsH"), Control.Fact("H.264", mono = true)),
+    ))), card = { TvFacts(g("picture"), listOf(g("resolution") to sizes.first { it.first == size }.second, g("framesPerSecond") to g("fps", "x" to "${settings.optInt("fps", 60)}"), g("bitrate") to if (kbps == null) g("auto") else g("mbitS", "x" to "${kbps / 1000}"))) })
+
+    // Clavier et souris
+    val said = bindings.groupBy({ it.second }, { it.first })
+    fun row(action: String, name: String, words: List<String>) = Setting("ps.$action", name, "", if (tv) Control.Button(words.joinToString(", ").ifEmpty { g("none") }) { editing = action to null } else Control.Own(words.joinToString(", ")) { Keys(name, said[action].orEmpty(), words) { editing = action to it } })
+    val keys = ACTIONS.mapIndexed { i, group ->
+        SettingGroup(t.games("keyGroup.$i"), group.map { (action, key) -> row(action, RIGHT_STICK[action]?.let { stringResource(it) } ?: t.games("consoleButton.$key"), said[action].orEmpty().map { inputLabel(it) }) })
+    }
+    val stick = layout.optBoolean("mouse_stick", true)
+    val curves = listOf(1.2, 1.0, 0.8)
+    val number = NumberFormat.getInstance(LocalConfiguration.current.locales[0]).apply { minimumFractionDigits = 1; maximumFractionDigits = 1 }
+    val percent = if (t.french) "\u00a0%" else "%"
+    val mouse = SettingGroup(g("mouse"), listOf(Setting("ps.souris", g("theMouseHoldsTheRight"), g("toAimAndTurnThe"), Control.Switch(stick) { v -> arrange { it.put("mouse_stick", v) } })) + if (!stick) emptyList() else listOf(
+        Setting("ps.sensibilite", g("sensitivity"), "", Control.Level((layout.optDouble("sensitivity", 1.0) * 10).roundToInt(), 2, 50, 1, "", say = { number.format(it / 10.0) }) { v -> arrange { it.put("sensitivity", v / 10.0) } }),
+        Setting("ps.reactivite", g("startingResponse"), "", Control.Choice((0..2).map { Option(g("react.$it")) }, curves.indices.minByOrNull { abs(curves[it] - layout.optDouble("curve", 0.8)) }!!) { i -> arrange { it.put("curve", curves[i]) } }),
+        Setting("ps.inclinaison", g("minimumTilt"), g("toGetPastGamesDead"), Control.Level((layout.optDouble("deadzone", 0.2) * 100).roundToInt(), 0, 50, 5, percent) { v -> arrange { it.put("deadzone", v / 100.0) } }),
+        Setting("ps.inverser", g("invertVerticalAxis"), "", Control.Switch(layout.optBoolean("invert_y", false)) { v -> arrange { it.put("invert_y", v) } }),
+    ))
+    val back = SettingGroup(null, listOf(Setting("ps.defaut", g("defaultLayout"), "", Control.Button(g("defaultLayout")) { update { it.copy(layout = null) } })))
+    val commands = Section("console.commandes", Icons.clavier2, g("keyboardAndMouse"), g("theKeyboardAndMouseStand"), Side.APP, keys + mouse + back, card = drawing)
+
+    // Manette
+    fun strength(id: String, name: String, key: String) = Setting(id, name, "", Control.Level(settings.optInt(key, 100), 0, 100, 10, percent) { v -> save { it.put(key, v) } })
+    val pad = Section("console.manette", Icons.pad, g("controller"), g("forTheDualsenseHdHaptics"), Side.APP, listOf(SettingGroup(null, listOf(
+        strength("ps.vibrations", g("rumble"), "rumble"), Setting("ps.gachettes", g("adaptiveTriggers"), stringResource(R.string.ps_android_triggers), strength("", "", "triggers").control), Setting("ps.essai", g("tryTheController"), "", Control.Button(g("tryTheController"), go = tryPad)),
+    ))), lead = if (tv) null else ({ PadDrawing(PadSigns.PLAYSTATION, { null }, Modifier.widthIn(max = 430.dp).fillMaxWidth().padding(bottom = 14.dp)) }), card = drawing)
+
+    // Console
+    val console = Section("console.console", Icons.reglages, g("console"), "", Side.APP, listOf(
+        SettingGroup(g("pairedAccounts"), accounts.map { Setting("ps.compte.${it.id}", accountName(it), "", Control.Fact("")) } + listOfNotNull(pairOther?.let { Setting("ps.associer", g("pairWithAnotherAccount"), "", Control.Button(t.games("common.pair"), go = it)) })),
+        SettingGroup(null, listOf(Setting("ps.retirer", g("removeThisConsole"), g("youCanPairItAgain"), Control.Button(t.games("accounts.remove")) { removing = true }))),
+    ), card = { TvFacts(c.name, listOf(g("console") to if (c.ps5) "PS5" else "PS4", g("pairedAccounts") to accounts.map { accountName(it) }.joinToString(", "))) })
+
+    val on = status == PsStatus.ON
+    val subject = Subject(c.name, listOfNotNull(if (c.ps5) "PS5" else "PS4", status?.let { psStatusLabel(it) }).joinToString(" · "), when (status) { PsStatus.ON, PsStatus.AWAY -> Dot.On; PsStatus.STANDBY -> Dot.Waiting; else -> Dot.Off }, KnTokens.Tint.Rubis, on, null, what = t.games("common.consoleSettings"))
+    Tinted(LocalCristal.current.with(KnTokens.Tint.Rubis)) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val form = Form.of(maxWidth, maxHeight, tv)
+            val low = WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
+            val sections = listOf(picture, commands, pad, console)
+            if (tv) TvSettings(subject, sections, onBack, start = start?.let { it to "" }) else SettingsView(subject, sections, onBack, start)
+            Dialog(removing, g("removeFromThisDevice", "n" to c.name), { removing = false }, form, lead = g("youCanPairItAgain"), bottom = low, acts = listOf(JourneyAct(t.games("accounts.remove"), Kind.Outline) { removing = false; remove() }, JourneyAct(t.games("common.cancel"), first = true) { removing = false }))
+            // Une touche à donner : la prochaine frappe, ou un bouton de la souris.
+            val (action, old) = editing ?: ("" to null)
+            val give = { input: PsInput ->
+                // Une touche déjà prise ailleurs change de place.
+                bind(bindings.filterNot { it.first == input || (old != null && it.first == old && it.second == action) } + (input to action))
+                editing = null
             }
-            Spacer(Modifier.width(s.dp(6f)))
-            GlassButton("+", { editing = action to null })
+            val drop = { if (old != null) bind(bindings.filterNot { it.first == old && it.second == action }); editing = null }
+            Dialog(editing != null, g("pressAKeyOrClick"), { editing = null }, form, lead = g("escCancelsBackspaceRemovesThe"), bottom = low, acts = listOfNotNull(if (old != null) JourneyAct(t.games("accounts.remove"), go = drop) else null, JourneyAct(t.games("common.cancel")) { editing = null })) {
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(editing != null) { if (editing != null) runCatching { focus.requestFocus() } }
+                FlowRow(Modifier.focusRequester(focus).onPreviewKeyEvent { e -> pressed(e, give, drop) { editing = null } }.focusTarget(), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+                    if (!tv) (0..2).forEach { b -> val i = PsInput(null, b); KButton(inputLabel(i), { give(i) }, scale = Scale.Small) }
+                }
+            }
         }
     }
-    GlassButton(stringResource(R.string.ps_default_layout), { ps.store.update(c.id) { it.copy(layout = null) } })
+}
 
-    editing?.let { (action, old) ->
-        val focus = remember { FocusRequester() }
-        AlertDialog(
-            onDismissRequest = { editing = null },
-            title = { Text(stringResource(R.string.ps_press_key)) },
-            text = {
-                Column(
-                    Modifier.widthIn(min = s.dp(240f)).focusRequester(focus).focusTarget().onPreviewKeyEvent { e ->
-                        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent true
-                        val native = e.nativeKeyEvent
-                        when (native.keyCode) {
-                            android.view.KeyEvent.KEYCODE_ESCAPE, android.view.KeyEvent.KEYCODE_BACK -> editing = null
-                            android.view.KeyEvent.KEYCODE_DEL -> {
-                                if (old != null) write(bindings.filterNot { it.first == old && it.second == action })
-                                editing = null
-                            }
-                            else -> {
-                                val usage = PsKeys.usage(native)
-                                if (usage >= 0) {
-                                    val input = PsInput(usage, null)
-                                    // Une touche déjà prise ailleurs y est retirée.
-                                    val rest = bindings.filterNot { it.first == input || (old != null && it.first == old && it.second == action) }
-                                    write(rest + (input to action))
-                                    editing = null
-                                }
-                            }
-                        }
-                        true
-                    },
-                ) {
-                    Body(stringResource(R.string.ps_press_key_help), size = 13f, color = Kn.muted)
-                    // Les clics de la souris : un bouton par clic (pas de capture de la souris dans une boîte de dialogue).
-                    if (LocalForm.current != FormFactor.TV) Row(horizontalArrangement = Arrangement.spacedBy(s.dp(6f))) {
-                        (0..2).forEach { b ->
-                            val input = PsInput(null, b)
-                            GlassButton(inputLabel(input), {
-                                val rest = bindings.filterNot { it.first == input || (old != null && it.first == old && it.second == action) }
-                                write(rest + (input to action))
-                                editing = null
-                            })
-                        }
-                    }
-                }
-                androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-            },
-            confirmButton = { TextButton({ editing = null }) { Text(stringResource(R.string.cancel)) } },
-        )
+/** La frappe attendue : Échap annule, Effacement retire, une touche connue est donnée. */
+private fun pressed(e: ComposeKeyEvent, give: (PsInput) -> Unit, drop: () -> Unit, cancel: () -> Unit): Boolean {
+    if (e.type != KeyEventType.KeyDown) return true
+    when (e.nativeKeyEvent.keyCode) {
+        KeyEvent.KEYCODE_ESCAPE, KeyEvent.KEYCODE_BACK -> cancel()
+        KeyEvent.KEYCODE_DEL -> drop()
+        // La télécommande et la manette vont aux boutons de la fenêtre.
+        KeyEvent.KEYCODE_DPAD_CENTER -> return false
+        KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> if (!typed(e.nativeKeyEvent)) return false else PsKeys.usage(e.nativeKeyEvent).takeIf { it >= 0 }?.let { give(PsInput(it, null)) }
+        else -> PsKeys.usage(e.nativeKeyEvent).takeIf { it >= 0 }?.let { give(PsInput(it, null)) }
     }
+    return true
+}
+
+/** Une flèche tapée sur un vrai clavier : elle se donne. Celle d'une télécommande ou d'une manette déplace le focus. */
+private fun typed(e: KeyEvent): Boolean =
+    !e.isFromSource(InputDevice.SOURCE_GAMEPAD) && !e.isFromSource(InputDevice.SOURCE_JOYSTICK) && realKeyboard(e.device)
+
+/** Les touches d'une action, chacune se change ; « + » en ajoute une. */
+@Composable
+private fun Keys(name: String, inputs: List<PsInput>, words: List<String>, edit: (PsInput?) -> Unit) {
+    val t = texts()
+    val p = LocalCristal.current
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        inputs.forEachIndexed { i, k -> Pressable({ edit(k) }, label = t.games("settings.change", "x" to name, "t" to words[i]), focus = FocusLook(8.dp)) { s -> Cap(words[i], if (s.hover || s.pressed) p.accent else p.lineStrong) } }
+        Pressable({ edit(null) }, label = t.games("settings.addAKey", "x" to name), focus = FocusLook(8.dp)) { Box(Modifier.size(44.dp), Alignment.Center) { Picto(Icons.plus, 19.dp, color = p.muted) } }
+    }
+}
+
+@Composable
+private fun Cap(word: String, line: Color) {
+    val p = LocalCristal.current
+    Box(Modifier.heightIn(min = 44.dp).widthIn(min = 44.dp).ground(p.surface, CutShape(8.dp), line).padding(horizontal = 12.dp), Alignment.Center) { KText(word, KnStyle.body(14.5f, 600), maxLines = 1, spoken = "") }
 }

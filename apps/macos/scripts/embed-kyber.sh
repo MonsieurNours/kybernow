@@ -27,6 +27,12 @@ else
     MODE="$IDENTITY"
 fi
 
+# Modules de VLC jamais embarqués : diffusion RTP, flux adaptatif (HLS, DASH) et TLS. Link ne s'en
+# sert pas, et ils cherchent des bibliothèques de Homebrew, absentes d'un autre Mac.
+SANS=(libadaptive_plugin.dylib libgnutls_plugin.dylib librtp_plugin.dylib libstream_out_rtp_plugin.dylib)
+EXCLUS=()
+for m in "${SANS[@]}"; do EXCLUS+=(--exclude "$m"); rm -f "$STAGE/plugins/$m" "$DST/plugins/$m"; done
+
 # 1. Copie de travail : seuls les fichiers plus récents dans Vendor/ sont
 #    recopiés (--update ; une copie signée est datée d'une seconde après sa
 #    source).
@@ -38,7 +44,7 @@ fi
 if [ -f "$STAGE/.sources" ]; then
     comm -13 "$STAGE/.sources" "$STAGE/.sources.new" | awk '{print $2}' | while read -r f; do rm -f "$STAGE/$f"; done
 fi
-CHANGED=$(rsync -a --update --delete --exclude '.signed' --exclude '.sources*' --out-format='%n' "$SRC/" "$STAGE/" | grep '\.dylib$' || true)
+CHANGED=$(rsync -a --update --delete "${EXCLUS[@]}" --exclude '.signed' --exclude '.sources*' --out-format='%n' "$SRC/" "$STAGE/" | grep '\.dylib$' || true)
 mv "$STAGE/.sources.new" "$STAGE/.sources"
 if [ ! -f "$STAMP" ] || [ "$(cat "$STAMP")" != "$MODE" ]; then
     CHANGED=$(cd "$STAGE" && find . -maxdepth 2 -name '*.dylib' -type f | sed 's|^\./||')
@@ -59,3 +65,6 @@ fi
 #    jamais pour un fichier identique.
 # Les frameworks intégrés par Xcode (KyberKit, Sparkle) ne viennent pas de Vendor/ : on n'y touche pas.
 rsync -a --delete --exclude '*.framework' --exclude '.signed' --exclude '.sources*' "$STAGE/" "$DST/"
+
+# 3. Rien ne doit dépendre de ce poste.
+"$SRCROOT/../../scripts/dependances-mac.sh" "$DST"
