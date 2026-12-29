@@ -49,7 +49,7 @@ use crate::console::{
 use crate::i18n::{self, Lang};
 use crate::follow::{Follow, How, Limits, Pending, Reason, Size, Step};
 use crate::idle::{IdleEnd, IdleNotice, IdleReply, IdleReport, IdleWho, JUST_ACTED};
-use crate::adaptive::{AdaptiveBitrate, Load, TargetBitrate, TargetInputs};
+use crate::adaptive::{AdaptiveBitrate, Load, RepairShare, TargetBitrate, TargetInputs, REPAIR_BUDGET};
 use crate::latency::{LatencyTracker, Second};
 use crate::media::{Packet, PacketHandler, StreamLoss, packet_sink, packet_sink_tracked};
 use crate::profile::{Capabilities, Codec, HdrLuminance, SettingsJson, StreamSettings};
@@ -2210,9 +2210,12 @@ struct Worker {
     /// Débit automatique (docs/debit-automatique.md) : part du débit du
     /// profil que le réseau laisse passer.
     adaptive: AdaptiveBitrate,
-    /// Réparation des images que la Station envoie (canal de retour,
+    /// Réparation des images comptée dans le débit demandé (canal de retour,
     /// docs/canal-de-retour.md), rapportée à l'image ; `None` sans canal.
     repair: Option<f64>,
+    /// La même, seconde par seconde : le débit n'est redemandé que quand il
+    /// bouge assez.
+    repair_share: RepairShare,
     /// PyroWave : secondes chargées d'affilée, et l'avis déjà donné.
     pyrowave_strain: u8,
     pyrowave_strain_told: bool,
@@ -2551,6 +2554,7 @@ impl Worker {
             bitrate_cap: None,
             adaptive: AdaptiveBitrate::new(),
             repair: None,
+            repair_share: RepairShare::default(),
             pyrowave_strain: 0,
             pyrowave_strain_told: false,
             picked: None,
@@ -3273,7 +3277,8 @@ impl Worker {
 
     /// Lit ce que la Station annonce du HDR et de PyroWave, au début d'une
     /// session d'hôte dont un écran de l'appareil est HDR, ou qui pourrait
-    /// prendre PyroWave (choisi, ou « Auto » par câble) ; sinon rien à demander.
+    /// prendre PyroWave (choisi, ou « Auto » par câble). Sinon la session
+    /// n'attend rien, et les manettes l'apprennent à côté ([`ask_pads`]).
     fn read_station_hdr(&mut self, console: &Arc<Console>) -> Result<(), Failure> {
         let any_hdr = match &self.screens {
             Some(s) => s.list.iter().any(|d| d.hdr),
@@ -3285,6 +3290,7 @@ impl Worker {
             && self.capabilities().is_some_and(|c| c.pyrowave)
             && (s.codec == Codec::PyroWave || (s.profile.is_some_and(|p| p.takes_pyrowave()) && s.wired));
         if !any_hdr && !pyrowave {
+            ask_pads(console.clone(), self.pads.clone());
             return Ok(());
         }
         let c = console.clone();
@@ -3588,6 +3594,7 @@ impl Worker {
             title: None,
             resize: ResizeAbility::None,
             sizes: Vec::new(),
+            displays_on: false,
         });
         if j.watch.is_some() {
             self.watch_display.store(d.id, Ordering::Relaxed);
@@ -3650,6 +3657,7 @@ impl Worker {
             title: None,
             resize: ResizeAbility::None,
             sizes: Vec::new(),
+            displays_on: false,
         });
         self.apply_borrowed_hdr(d.hdr);
 
@@ -4132,6 +4140,7 @@ impl Worker {
         let tx = self.tx.clone();
         let hb = Heartbeat {
             device_id: self.device_id.clone(),
+            picture: false,
             latency_ms: None,
             profile: Some(self.params.settings.label().to_string()),
             mode_policy: Some(self.params.settings.mode_policy().to_string()),
@@ -4139,6 +4148,7 @@ impl Worker {
         };
         let (presence, warns) = (self.presence.clone(), self.platform.warns_idle());
         let latency = self.last_latency.clone();
+        let has_image = self.has_image.clone();
         let profile = self.profile_label.clone();
         let alive = self.alive.clone();
         let label = journal::current();
@@ -4146,12 +4156,23 @@ impl Worker {
             .name("kybernow-heartbeat".into())
             .spawn(move || {
                 journal::resume(label);
+                let mut told = false;
                 loop {
-                    presence.nap(Duration::from_secs(seconds));
+                    // La première image se dit tout de suite : sans elle, une
+                    // Station Mac rallume ses écrans.
+                    let until = Instant::now() + Duration::from_secs(seconds);
+                    while !told && !has_image.load(Ordering::Relaxed) && alive.load(Ordering::Relaxed) && Instant::now() < until {
+                        std::thread::sleep(Duration::from_millis(250));
+                    }
+                    if told || !has_image.load(Ordering::Relaxed) {
+                        presence.nap(until.saturating_duration_since(Instant::now()));
+                    }
                     if !alive.load(Ordering::Relaxed) {
                         return;
                     }
                     let mut hb = hb.clone();
+                    hb.picture = has_image.load(Ordering::Relaxed);
+                    told |= hb.picture;
                     hb.latency_ms = latency.lock().unwrap().map(|l| (l * 10.0).round() / 10.0);
                     let (label, policy) = profile.lock().unwrap().clone();
                     hb.profile = Some(label);
@@ -4524,23 +4545,24 @@ impl Worker {
 
     /// Canal de retour : la réparation que la Station envoie. Au-delà de la
     /// part que le profil lui laisse (30 %), le débit demandé baisse
-    /// d'autant ([`TargetInputs::repair`]) ; redemandé quand il bouge de
-    /// 5 % ou plus.
+    /// d'autant ([`TargetInputs::repair_pm`]) ; redemandé quand il bouge de
+    /// 5 % ou plus, ou quand la réparation tient de nouveau dans sa part.
     fn follow_repair(&mut self, second: &Second) {
-        let Some(r) = second.feedback.and_then(|f| f.repair_ratio) else {
+        let Some((sent, aimed)) = second.feedback.and_then(|f| Some((f.repair_ratio?, f.repair_aimed))) else {
             return;
         };
+        let share = self.repair_share.second(sent, aimed);
+        let last = self.repair;
         let before = self.effective_bitrate();
-        self.repair = Some(r);
+        self.repair = Some(share);
         let after = self.effective_bitrate();
-        if self.streaming.is_some() && after.abs_diff(before) as f64 >= f64::from(before.max(1)) * 0.05 {
-            info!(
-                "réparation des images à {:.0} % : débit {} → {} Mb/s",
-                r * 100.0,
-                before / 1_000_000,
-                after / 1_000_000
-            );
+        let back = share <= REPAIR_BUDGET && last.is_some_and(|l| l > REPAIR_BUDGET);
+        if after != before && (back || after.abs_diff(before) as f64 >= f64::from(before.max(1)) * 0.05) {
+            info!("réparation des images à {:.0} % : débit {} → {} Mb/s", share * 100.0, before / 1_000_000, after / 1_000_000);
             self.apply_bitrate();
+        } else if after != before {
+            // Trop peu pour le redemander : le débit en place reste le bon.
+            self.repair = last;
         }
     }
 
@@ -4560,7 +4582,7 @@ impl Worker {
         }
         match self.adaptive.watch(second) {
             Load::Loaded | Load::Heavy => self.pyrowave_strain += 1,
-            Load::Clean => self.pyrowave_strain = 0,
+            Load::Clean | Load::Light => self.pyrowave_strain = 0,
             Load::Unknown => {}
         }
         if self.pyrowave_strain >= PYROWAVE_STRAIN {
@@ -6084,7 +6106,7 @@ impl Worker {
             }
             self.size_awaited = None;
         }
-        if self.virtual_display() && usable_count != 1 && !deadline_passed {
+        if self.virtual_display() && usable_count != 1 && !deadline_passed && !self.session_display_known() {
             if self.wait_until.is_none() {
                 self.wait_until = Some(Instant::now() + Duration::from_secs(6));
             }
@@ -6119,6 +6141,13 @@ impl Worker {
                 let _ = self.tx.send(Msg::Fail(Failure::no_image(t("share.display_missing", &[]))));
             }
         }
+    }
+
+    /// Station Mac dont les écrans sont restés allumés : celui de la session
+    /// se reconnaît sans attendre : en haut à gauche, à sa taille.
+    fn session_display_known(&self) -> bool {
+        self.prepared.as_ref().is_some_and(|p| p.displays_on)
+            && self.prepared_size().is_some_and(|(w, h)| self.displays.iter().any(|d| (d.x, d.y) == (0, 0) && (d.width.unsigned_abs(), d.height.unsigned_abs()) == (w, h)))
     }
 
     fn best_display(&self) -> Option<Display> {
@@ -6314,6 +6343,7 @@ impl Worker {
         self.streaming = Some(display.clone());
         self.adaptive.new_path();
         self.repair = None;
+        self.repair_share = RepairShare::default();
         self.last_shown = Some(display);
         self.streaming_fallback = self.fallback;
         self.keyframe = None;
@@ -6539,6 +6569,20 @@ const ENCODER_STEP_MBPS: u32 = 50;
 /// Mbit/s : la Station partage le débit entre eux).
 fn encoder_cap_of(per_screen: u32, streams: usize) -> u32 {
     per_screen.saturating_mul(streams.max(1) as u32).saturating_mul(1_000_000)
+}
+
+/// Ce que l'ordinateur sait faire d'une DualSense (« Manette vue par les
+/// jeux : Auto »), quand rien d'autre ne le demande : à part, la connexion
+/// n'attend pas. Sans réponse, la manette reste une Xbox jusqu'à l'annonce de
+/// la session.
+fn ask_pads(console: Arc<Console>, pads: Arc<crate::input::pad_view::PadSwitch>) {
+    let ask = move || match console.info() {
+        Ok(i) => pads.set_station(i.creates_dualsense()),
+        Err(e) => info!("manettes : annonce de la Station illisible ({e})"),
+    };
+    if let Err(e) = std::thread::Builder::new().name("kybernow-annonce".into()).spawn(ask) {
+        warn!("manettes : annonce de la Station pas demandée ({e})");
+    }
 }
 
 #[cfg(test)]
@@ -6772,6 +6816,7 @@ mod tests {
             title: None,
             resize: ResizeAbility::OnRequest,
             sizes: Vec::new(),
+            displays_on: false,
         }
     }
 
@@ -7197,6 +7242,25 @@ mod tests {
         confirmed_again(&|| session.set_active(false));
         confirmed_again(&|| session.set_active(true));
         session.stop();
+    }
+
+    /// Sans HDR ni PyroWave, l'annonce de la Station est lue quand même, pour
+    /// les manettes, et la connexion ne l'attend pas.
+    #[test]
+    fn la_station_dit_ses_manettes_sans_hdr() {
+        let body = r#"{"os": "Ubuntu 24.04.5 LTS", "gamepads": {"available": true, "dualsense": true}}"#;
+        let (port, seen, fp) = crate::console::tests::fake_admin_pinned(vec![(200, "", body)]);
+        let (mut w, _) = worker(crate::profile::Profile::Bureau, two_screens(0));
+        assert!(!w.params.screen_hdr && w.screens.as_ref().is_none_or(|s| s.list.iter().all(|d| !d.hdr)));
+        assert_eq!(w.pads.choice().dualsense, None);
+        assert!(w.read_station_hdr(&Arc::new(Console::guest("127.0.0.1", port, Some(fp)))).is_ok());
+        assert!(w.station_hdr.is_none(), "le HDR n'est pas demandé");
+        let started = Instant::now();
+        while w.pads.choice().dualsense.is_none() && started.elapsed() < Duration::from_secs(5) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(w.pads.choice().dualsense, Some(true));
+        assert_eq!(seen.lock().unwrap().len(), 1);
     }
 
     #[test]
@@ -7724,6 +7788,27 @@ mod tests {
     }
 
     /// « 1080p » choisi pendant que l'écran change encore de taille.
+    /// Station Mac 0.90, écrans restés allumés : l'image part sans attendre.
+    #[test]
+    fn l_image_n_attend_pas_les_ecrans_du_mac() {
+        let mac = |displays_on| {
+            let (mut w, _) = follower(true);
+            w.streaming = None;
+            w.prepared.as_mut().unwrap().displays_on = displays_on;
+            let (width, height) = w.prepared_size().unwrap();
+            w.displays = vec![display(1, width as i32, 0, 3024, 1964), display(7, 0, 0, width as i32, height as i32)];
+            w
+        };
+        let w = mac(true);
+        assert!(w.session_display_known());
+        assert_eq!(w.best_display().map(|d| d.id), Some(7), "l'écran virtuel, pas celui du Mac");
+        assert!(!mac(false).session_display_known(), "une autre Station : un seul écran attendu, comme avant");
+        // Pas encore annoncé : on attend.
+        let mut w = mac(true);
+        w.displays.pop();
+        assert!(!w.session_display_known());
+    }
+
     #[test]
     fn la_derniere_definition_demandee_gagne() {
         let (mut w, rec) = follower(true);
@@ -8270,8 +8355,9 @@ mod tests {
         w.on_beat(HeartbeatReply { idle: warned(3, 120), ..HeartbeatReply::default() });
         assert!(r.idle.lock().unwrap().is_empty() && w.presence.notice().is_none());
         // Aucun champ `idle` dans son signe de vie : la Station ne la ferme pas.
-        let hb = Heartbeat { device_id: "a".into(), latency_ms: None, profile: None, mode_policy: None, idle: None };
-        assert_eq!(serde_json::to_value(&hb).unwrap(), serde_json::json!({ "device_id": "a" }));
+        let hb = Heartbeat { device_id: "a".into(), picture: false, latency_ms: None, profile: None, mode_policy: None, idle: None };
+        // `picture` part toujours, même faux : la Station reconnaît ainsi une app qui dit si elle a montré une image.
+        assert_eq!(serde_json::to_value(&hb).unwrap(), serde_json::json!({ "device_id": "a", "picture": false }));
         assert_eq!(crate::console::beat_body("guest", "g", None), serde_json::json!({ "guest": "g" }));
         let body = crate::console::beat_body("lend", "l", Some(IdleReport { ms: 5, shown: Some(2) }));
         assert_eq!(body, serde_json::json!({ "lend": "l", "idle": { "ms": 5, "shown": 2 } }));
@@ -8469,6 +8555,37 @@ mod tests {
         // Passé en HEVC : le débit automatique reprend.
         w.params.settings.codec = Codec::Hevc;
         assert!(w.auto_bitrate());
+    }
+
+    /// Une partie de l'auteur, le 29/12 à 12 h 40 (téléviseur, HEVC 4K, réseau
+    /// local, quatre pertes en 95 s) : la part de réparation du journal, seconde
+    /// par seconde. Le débit tombait à 15 et 19 Mbit/s pour des images presque
+    /// vides. Au pire, chaque part sous 100 % est prise ici pour une vraie perte.
+    #[test]
+    fn la_reparation_d_une_vraie_partie_ne_coupe_plus_le_debit() {
+        let log = [(6, 0.91), (7, 3.64), (11, 3.93), (12, 0.07), (24, 0.72), (44, 0.39), (45, 0.59), (46, 0.44), (47, 0.56), (59, 0.51), (74, 3.07)];
+        let (mut w, _) = worker(crate::profile::Profile::Jeu, two_screens(0));
+        w.params.settings.profile = None;
+        w.params.settings.mbps = 60;
+        w.streaming = Some(display(7, 0, 0, 1920, 1080));
+        let need = w.effective_bitrate();
+        assert_eq!(need, 60_000_000);
+        let (mut rates, mut before) = (Vec::new(), Vec::new());
+        for t in 0..95 {
+            let sent = log.iter().find(|(at, _)| *at == t).map_or(0.04, |(_, r)| *r);
+            let aimed = if sent > 1.0 { 0.06 } else { f64::max(sent, 0.06).min(0.5) };
+            let feedback = crate::latency::Feedback { datagrams: 6_000, repair_ratio: Some(sent), repair_aimed: Some(aimed), ..Default::default() };
+            w.follow_repair(&Second { rtt_ms: Some(2.0), bytes: 7_000_000, feedback: Some(feedback), ..Second::default() });
+            rates.push(w.effective_bitrate());
+            // La règle d'avant : la part envoyée, telle quelle.
+            before.push((f64::from(need) * 1.3 / (1.0 + sent)).min(f64::from(need)) as u32);
+        }
+        let turns = |r: &[u32]| r.windows(2).filter(|p| p[0].abs_diff(p[1]) >= need / 20).count();
+        println!("avant : {:?}\naprès : {:?}", before.iter().map(|b| b / 1_000_000).collect::<Vec<_>>(), rates.iter().map(|b| b / 1_000_000).collect::<Vec<_>>());
+        assert!(before.iter().min().unwrap() < &16_000_000 && turns(&before) >= 14, "le journal : {}", turns(&before));
+        assert!(rates.iter().min().unwrap() >= &52_000_000, "{}", rates.iter().min().unwrap());
+        assert!(rates.windows(2).all(|p| p[0].abs_diff(p[1]) <= 8_000_000), "jamais plus de 8 Mbit/s d'un coup");
+        assert_eq!(rates.last(), Some(&need), "et tout revient");
     }
 
     #[test]

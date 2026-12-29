@@ -231,7 +231,7 @@
     },
     "direct": {
       "titre": "Connexion directe",
-      "aide": "Plus rapide quand elle est possible, sans port à ouvrir. L’autre appareil voit votre adresse IP.",
+      "aide": "L’image prend le chemin le plus court. En échange, les appareils que vous avez ajoutés, même par une invitation, peuvent voir l’adresse IP de cet ordinateur.",
       "coupe": "Coupée : hors de chez vous, tout passe par le relais.",
       "avant": "Allumez d’abord l’accès hors de chez vous.",
       "invites": "Vos invités",
@@ -514,7 +514,7 @@
     "offered": "Proposé",
     "notOffered": "Pas proposé",
     "aPictureFormatWithAlmost": "Un format d’image presque sans délai, qui demande cinq à dix fois plus de débit que HEVC. L’app le prend seule quand votre appareil est relié par câble.",
-    "thisComputersGraphicsCardDoesnt": "La carte graphique de cet ordinateur ne le permet pas : il lui faut Vulkan 1.3. HEVC et H.264 marchent normalement.",
+    "thisComputersGraphicsCardDoesnt": "La carte graphique de cet ordinateur, ou son pilote, ne le permet pas : il lui faut Vulkan 1.3. HEVC et H.264 marchent normalement.",
     "virtualMicrophone": "Micro virtuel",
     "vbCableInstalled": "VB-CABLE installé",
     "notInstalled": "Pas installé",

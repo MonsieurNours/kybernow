@@ -168,15 +168,15 @@ fn my_computers(s: &mut Sheet) {
     let state = |dot, words| Some((dot, words));
     let taken = |p: &str| state("veille", txt("admin.features.etat.pris", &[("p", p), ("duree", since)]));
     let off = |more: &str| state("eteint", format!("{}{more}", txt("admin.features.etat.eteint", &[])));
-    let card = |name: &str, online, detail: String, admin, later| ComputerCard { id: "st".into(), name: name.into(), online, detail, manage: true, admin, later };
+    let card = |name: &str, online, detail: String, admin, later| ComputerCard { id: String::new(), name: name.into(), online, detail, manage: true, admin, later };
     let anyway = txt("admin.features.cpt.quand", &[]);
     let wake = txt("admin.features.reveil.reveiller", &[]);
-    let first = card(control, true, String::new(), true, Later { web: true, last: Some(txt("admin.features.cpt.dernier", &[("quand", when), ("duree", "1 h 12")])), ..Later::default() });
+    let first = card(control, true, String::new(), true, Later { web: Some(Right::Session), last: Some(txt("admin.features.cpt.dernier", &[("quand", when), ("duree", "1 h 12")])), ..Later::default() });
     let busy = |ask: bool| card(station, true, String::new(), true, Later { state: taken("Nadia"), button: Some(anyway.clone()), ask: ask.then(|| txt("admin.features.cpt.confirme", &[("n", "Nadia")])), ..Later::default() });
     let seen = l(lang, " · Vu hier", " · Seen yesterday");
     let asleep = card(lobby, false, txt("admin.features.etat.peut", &[("r", control)]), false, Later { state: off(seen), button: Some(wake.clone()), ..Later::default() });
     let asked = card(lobby, false, String::new(), false, Later { state: state("veille", txt("admin.features.reveil.envoye", &[("n", control)])), ..Later::default() });
-    let awake = card(lobby, true, String::new(), false, Later { state: state("", txt("admin.features.reveil.ligne", &[("n", lobby)])), web: true, ..Later::default() });
+    let awake = card(lobby, true, String::new(), false, Later { state: state("", txt("admin.features.reveil.ligne", &[("n", lobby)])), web: Some(Right::Session), ..Later::default() });
     let big = |ask, lobby: &ComputerCard| {
         let mut list = vec![first.clone(), busy(ask), lobby.clone()];
         list.push(card(l(lang, "Mac du plateau", "Set Mac"), true, txt("admin.features.etat.preteA", &[]), false, Later { state: state("veille", txt("admin.features.etat.prete", &[("p", "Sam"), ("heure", till)])), ..Later::default() }));
@@ -187,7 +187,7 @@ fn my_computers(s: &mut Sheet) {
             let later = match i {
                 22 | 31 if (i * 7) % 5 != 3 => Later { state: taken(if i == 22 { "Hugo" } else { "Inès" }), button: Some(anyway.clone()), ..Later::default() },
                 _ if (i * 7) % 5 == 3 => Later { state: off(""), button: Some(wake.clone()), ..Later::default() },
-                _ => Later { web: true, ..Later::default() },
+                _ => Later { web: Some(Right::Session), ..Later::default() },
             };
             let on = (i * 7) % 5 != 3;
             let detail = if on { String::new() } else { txt("admin.features.etat.peut", &[("r", control)]) };
@@ -198,7 +198,7 @@ fn my_computers(s: &mut Sheet) {
     let page = |list: Vec<ComputerCard>, search: &str| {
         let total = list.len();
         let list = if search.is_empty() { list } else { list.into_iter().take(1).collect() };
-        console::computers(&v, &ComputersView { invites: 0, list, total, search: String::new(), shell: shell.clone() }, None)
+        console::computers(&v, &ComputersView { invites: 0, list, total, search: String::new(), drawn: true, shell: shell.clone() }, None)
     };
     let scrolled = |html: &str, to: &str| html.replace("</body>", &format!("<script>{{const e=document.querySelector('.r-autres ul'),b=()=>e.scrollTo(0,{to});b();addEventListener('load',b);document.fonts.ready.then(b)}}</script></body>"));
     let whole = page(big(false, &asleep), "");
@@ -230,7 +230,7 @@ fn management(s: &mut Sheet) {
     let wake = txt("admin.features.reveil.reveiller", &[]);
     let can = txt("admin.features.etat.peut", &[("r", control)]);
     let machine = |id: &str, name: &str, team: &str, live, words: String| Machine { id: id.into(), name: name.into(), team: team.into(), live, words, code: "7KD2-M9QX".into(), ..Machine::default() };
-    let first = Machine { admin: true, later_web: true, ..machine("regie", control, teams[1], Live::Linked, online.clone()) };
+    let first = Machine { admin: true, web: Some(Right::Session), ..machine("regie", control, teams[1], Live::Linked, online.clone()) };
     let second = Machine { admin: true, later_button: anyway.clone(), ..machine("station", station, teams[0], Live::Session, taken("Nadia")) };
     let third = Machine { detail: can.clone(), later_button: wake.clone(), ..machine("accueil", lobby, teams[2], Live::Off, format!("{off}{}", l(lang, " · Vu hier", " · Seen yesterday"))) };
     let few = vec![first.clone(), second.clone(), third.clone()];
@@ -250,7 +250,7 @@ fn management(s: &mut Sheet) {
         } else if i == 22 || i == 31 {
             Machine { later_button: anyway.clone(), ..machine(&id, &name, team, Live::Session, taken(if i == 22 { "Hugo" } else { "Inès" })) }
         } else {
-            Machine { later_web: true, ..machine(&id, &name, team, Live::Linked, online.clone()) }
+            Machine { web: Some(Right::Session), ..machine(&id, &name, team, Live::Linked, online.clone()) }
         });
     }
     let ask = |name: &str, detail: &str, code: &str| Asking { code: code.into(), name: name.into(), detail: detail.into() };
@@ -477,7 +477,8 @@ fn space(s: &mut Sheet) {
         ask_who: None,
         now: NOW,
         shell: shell.clone(),
-        later_web: true,
+        web: Some(Right::Session),
+        no_web: String::new(),
     };
     let page = console::people(&v, &computer, None);
     s.both("espace.ordi", &page);
@@ -512,7 +513,7 @@ fn space(s: &mut Sheet) {
     let member = |i, name: &str, role, two_factor| Member { account: i, name: name.into(), email: String::new(), role, joined_at: 0, two_factor, groups: vec![], mark: String::new() };
     let (image, sound) = (l(lang, "Image", "Picture"), l(lang, "Son", "Sound"));
     let group = |id, name: &str, members: &[&str]| Group { id, name: name.into(), members: members.iter().map(|m| (0, m.to_string())).collect() };
-    let machine = |name: &str, online, closed, access: &str| OrgComputer { id: "st".into(), name: name.into(), online, access: access.into(), closed, admin: false, later_web: !closed };
+    let machine = |name: &str, online, closed, access: &str| OrgComputer { id: "st".into(), name: name.into(), online, access: access.into(), closed, admin: false, web: (!closed).then_some(Right::Session) };
     let picture = l(lang, "Ouvert au groupe Image", "Open to the Picture group");
     let line = |at, text: &str| LogLine { at, kind: text.into(), actor_name: String::new(), detail: serde_json::Value::Null, ip: None };
     let midnight = NOW - NOW.rem_euclid(DAY);

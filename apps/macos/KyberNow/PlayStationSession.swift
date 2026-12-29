@@ -39,7 +39,8 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     /// Le compte de la partie, dit dans la barre.
     let account: String?
     /// Le panneau ouvert sous la barre.
-    @Published var panel: SessionBarPart?
+    @Published var panel: SessionBarPart? { didSet { if panel != oldValue { updateChrome() } } }
+    private var overlayLog = OverlayLog()
     /// La conduite de la barre à la manette.
     let deck = KNDeck()
     /// Les mesures gardées à l'écran, et le débit des trente dernières secondes.
@@ -78,6 +79,8 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     /// La console a ouvert son clavier : les touches y écrivent (bandeau en bas).
     @Published private(set) var consoleKeyboard = false
     private var play: PlayStationPlay?
+    /// Une vraie image, pas une démonstration.
+    var hasPlay: Bool { play != nil }
     private var window: NSWindow?
     private var end: PlayStationPlay.End?
     private var finished = false
@@ -189,6 +192,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         let picture = AppModel.shared.store.imagery.cgImage(console.id)
         stageDark = AppModel.shared.appearance == .dark || (AppModel.shared.appearance == .system && NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
         stageHasPicture = picture != nil
+        scene.owner = self
         scene.stage = { [weak self] in self?.videoArea }
         scene.onGone = { [weak self] in if self?.phase == .streaming { self?.scene.isHidden = true } }
         scene.prepare(BlockScene(id: console.id, stele: true, tint: .rubis, dark: stageDark, picture: picture), kind: .console)
@@ -209,7 +213,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         self.window = window
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(input)
-        if fullScreen { window.toggleFullScreen(nil) }
+        if fullScreen { FullScreenLine.shared.enter(window) }
         steps.onStep = { [weak self] m in if self?.revealed == false { SessionController.announce(ConnectionSteps.spoken(m, first: nil)) } }
         observe()
         guard let asleep else { return begin() }
@@ -232,6 +236,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         input.play = play
         play.onState = { [weak self] in self?.stateChanged($0) }
         play.onMenu = { [weak self] in self?.padCombo() }
+        play.onStuck = { [weak self] in self?.screenStuck() }
         play.onNavigate = { [weak self] in self?.padNavigate($0) }
         play.onKeyboard = { [weak self] in self?.keyboardEvent($0) }
         input.onConsoleKeyboardDone = { [weak self] in self?.consoleKeyboard = false }
@@ -326,7 +331,9 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     func toggleFullScreen() {
-        window?.toggleFullScreen(nil)
+        // Encore en transition : un second appui n'en ajoute pas une autre.
+        guard let window, !FullScreenLine.shared.holds(window) else { return }
+        if window.styleMask.contains(.fullScreen) { FullScreenLine.shared.leave(window) } else { FullScreenLine.shared.enter(window) }
     }
 
     /// « Prendre la souris » / « Rendre la souris » (⌃⌥⌘M).
@@ -515,6 +522,15 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     /// à montrer (l'image va ainsi directement à l'écran) ; le trait de repère
     /// s'allume là où le geste qui ouvre la barre est possible.
     private func updateChrome() {
+        var now: Set<String> = []
+        if phase == .streaming {
+            if barVisible { now.insert("barre") }
+            if let panel { now.insert("panneau \(panel.rawValue)") }
+            if pinned { now.insert("mesures épinglées") }
+            if notice != nil { now.insert("avis") }
+            if shortcuts != nil { now.insert("raccourcis") }
+        }
+        overlayLog.note(now, on: window)
         let needed = phase != .streaming || !revealed || barVisible || pinned || notice != nil || shortcuts != nil
         hideChrome?.cancel()
         hideChrome = nil
@@ -721,25 +737,38 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         streamView.detach()
         // En plein écran : sortie d'abord (sinon un espace noir reste), puis
         // fermeture ; 3 s au plus. La session se retient jusque-là.
-        if let window, window.styleMask.contains(.fullScreen) {
-            closingWindow = { self.dropWindow() }
-            window.toggleFullScreen(nil)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { self.dropWindow() }
+        if let window, window.styleMask.contains(.fullScreen) || FullScreenLine.shared.holds(window) {
+            FullScreenLine.shared.leave(window) { self.dropWindow() }
         } else {
             dropWindow()
         }
     }
 
     /// Une fois sortie du plein écran (ou tout de suite) : fenêtre fermée, fin dite.
-    private var closingWindow: (() -> Void)?
     private func dropWindow() {
-        closingWindow = nil
         guard let window else { return }
         self.window = nil
         window.delegate = nil
         window.orderOut(nil)
         window.close()
         onEnd(self, end)
+    }
+
+    /// L'écran n'affichait plus l'image : elle est arrêtée jusqu'au prochain plein écran.
+    @Published private(set) var stuck = false
+
+    /// Rien ne s'affiche depuis 2 s : comme pour un ordinateur (EcranRegles.swift).
+    private func screenStuck() {
+        let verdict = window.map { ScreenState.now($0).verdict }
+        guard phase == .streaming, let window, verdict == .stop else {
+            play?.setStuck(false, rearm: verdict == .wait)
+            return
+        }
+        KyberLog.app.error("console : rien d'affiché en 2 s (\(OverlayLog.place(window), privacy: .public)), plus d'image, sortie du plein écran")
+        stuck = true
+        setBar(false)
+        updateChrome()
+        FullScreenLine.shared.leave(window)
     }
 
     // MARK: NSWindowDelegate
@@ -767,6 +796,8 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         MainActor.assumeIsolated {
             isFullScreen = true
             onFullScreen(true)
+            // Repassée en plein écran : on réessaie.
+            if stuck { stuck = false; play?.setStuck(false, rearm: true) }
         }
     }
 
@@ -774,7 +805,6 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         MainActor.assumeIsolated {
             isFullScreen = false
             onFullScreen(false)
-            closingWindow?()
         }
     }
 

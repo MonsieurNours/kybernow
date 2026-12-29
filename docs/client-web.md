@@ -42,6 +42,7 @@ Les commandes sont celles de toutes les pages ([apps/cristal](../apps/cristal/RE
 - **Nouveau au clavier** : `B` ouvre la barre, `/` la liste des raccourcis (après Ctrl + Alt + Maj). Ouverte au clavier, la barre prend le focus : Tab, flèches et Échap restent à la page.
 - **La manette conduit la barre** : L1 + R1 + Start + Select, tenues 250 ms, l'ouvrent et la ferment ; croix ou stick gauche pour aller, A choisir, B remonter. Pendant ce temps, et jusqu'à ce que ses touches soient relâchées, le jeu voit une manette au repos.
 - **Une question au centre prend le clavier, la souris et la manette** : rien ne part à l'ordinateur tant qu'elle attend. « La connexion est coupée » propose « Réessayer » (un invité ou un ami, lui, revient par son code).
+- **Les sons de l'interface** ([sons.md](sons.md)) : Passage, Retour, Toc toc, Clé, Clap et Accroc, allumés d'office, muets avant le premier clic. « Sons de l'interface » est dans « Tous les réglages », sous « Général », et vaut pour ce navigateur, Admin compris.
 - **Le stylet est une souris** : ni pression ni inclinaison dans le navigateur (voir [stylet.md](stylet.md)).
 - **Aucun travail en plus pendant l'image** : barre fermée, rien n'est redessiné ; les mesures ne montent à l'écran que si la barre est ouverte ou les chiffres épinglés.
 
@@ -51,6 +52,7 @@ Les commandes sont celles de toutes les pages ([apps/cristal](../apps/cristal/RE
 - **Un échec dit quoi faire** : réessayer, passer en H.264, ouvrir Admin, revenir à l'accueil.
 - **Une Station 0.13.5 marche** : aucune route ne change.
 - **La page ne charge que ses fichiers**, et l'image de l'ordinateur qui la sert : la politique de sécurité (`server/admin/src/assets.rs`) n'ouvre que le WebAssembly du moteur, son `worker` et les ports de cette même adresse.
+- **Ouverte depuis le relais, elle ne garde rien** ([ouvrir-dans-le-navigateur.md](ouvrir-dans-le-navigateur.md)) : tout ce que la page lit ou écrit dans le navigateur passe par `lib/kept.ts`, en mémoire seulement dans ce mode. Un essai refuse tout autre accès.
 - **Elle s'ouvre vite** : une seule langue est lue, la session se lit à part dès que l'entrée est à l'écran.
 - Français et anglais, clair et sombre selon le système, clavier, 320 points de large, mouvement réduit.
 

@@ -1,20 +1,16 @@
 package fr.leslignesclaires.kybernow.session.bar
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -71,8 +67,8 @@ internal val LocalLow = staticCompositionLocalOf { false }
 internal val LocalTight = staticCompositionLocalOf { false }
 
 internal object Glass {
-    /** Les maquettes floutent l'image derrière (88 %) ; Android ne sait pas flouter une vidéo : un peu plus dense. */
-    val pane = Color(0xEB090D12)
+    /** Les maquettes floutent l'image derrière ; Android ne sait pas flouter une vidéo sans la recopier. La même densité, sans le flou. */
+    val pane = Color(0xE0090D12)
     val line = Color(0x26E3EDF0)
     val thin = Color(0x17E3EDF0)
     val light = Color(0x13E3EDF0)
@@ -262,7 +258,7 @@ internal fun Slider(label: String, value: Float, range: ClosedFloatingPointRange
     val p = LocalCristal.current
     val put by rememberUpdatedState { v: Float -> change(((v / step).roundToInt() * step).coerceIn(range)) }
     val end by rememberUpdatedState(done)
-    val out = @Composable { KText(shown, KnStyle.mono(e * 0.84f, leading = 1.35f, tracking = -0.035f), Modifier.width((if (LocalTv.current) 7f else 5.6f).em), Glass.text, align = 1, maxLines = 1, shaded = false) }
+    val out = @Composable { KText(shown, KnStyle.mono(e * 0.84f, leading = 1.35f, tracking = -0.035f), Modifier.width((if (LocalTv.current) 7f else 5.6f).em).padding(end = if (LocalTv.current) 7.dp else 0.dp), Glass.text, align = 1, maxLines = 1, shaded = false) }
     if (LocalTv.current) return Row(modifier, Arrangement.spacedBy(0.5f.em), Alignment.CenterVertically) {
         for ((sign, d) in listOf("−" to -1, "+" to 1)) {
             if (d > 0) out()

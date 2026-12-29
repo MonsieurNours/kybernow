@@ -4,7 +4,6 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -62,7 +60,6 @@ import fr.leslignesclaires.kybernow.ui.cristal.LocalCristal
 import fr.leslignesclaires.kybernow.ui.cristal.LocalReduced
 import fr.leslignesclaires.kybernow.ui.cristal.MiniBlock
 import fr.leslignesclaires.kybernow.ui.cristal.MiniStele
-import fr.leslignesclaires.kybernow.ui.cristal.Picto
 import fr.leslignesclaires.kybernow.ui.cristal.Pressable
 import fr.leslignesclaires.kybernow.ui.cristal.Scale
 import fr.leslignesclaires.kybernow.ui.cristal.StateDot
@@ -70,7 +67,6 @@ import fr.leslignesclaires.kybernow.ui.cristal.Wrap
 import fr.leslignesclaires.kybernow.ui.cristal.command
 import fr.leslignesclaires.kybernow.ui.cristal.ground
 import fr.leslignesclaires.kybernow.ui.cristal.shade
-import fr.leslignesclaires.kybernow.ui.cristal.sideFor
 import fr.leslignesclaires.kybernow.ui.cristal.texts
 import kotlin.math.abs
 

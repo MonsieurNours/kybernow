@@ -21,7 +21,7 @@ use crate::status::State;
 use crate::{TITLE, password, startup, wide};
 
 pub use super::pictures::with_pictures;
-pub use super::toast::{Toasts, prepare};
+pub use super::toast::{Toasts, knock, prepare};
 pub use crate::services::{restart_server, start_server, stop_server};
 
 pub const NAME: &str = "windows";

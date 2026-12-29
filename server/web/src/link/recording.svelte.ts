@@ -4,6 +4,7 @@
 
 import { elapsedNow, readRecording, recordingClock, recordingNotice, type RecordingState } from '../lib/recording'
 import { t } from '../lib/i18n/index.svelte'
+import { play } from '../lib/sounds.svelte'
 import { backend } from './backend'
 import { deviceId } from './prefs'
 import type { LiveSession } from './livesession.svelte'
@@ -48,14 +49,17 @@ export class SessionRecording {
    * (l'infobulle dit pourquoi), la raison en avis au toucher (`touched`). Un refus : le texte d'Admin. */
   async toggle(touched: boolean) {
     const state = this.state
-    if (!state || this.busy || this.s.g || this.s.b) return
+    if (!state || this.busy || !this.s.hosting) return
     if (!state.active && !state.allowed) {
       if (touched) this.s.showNotice(t('recording.disabled'))
       return
     }
     this.busy = true
     try {
-      this.apply(readRecording(await backend.recording(!state.active, deviceId())))
+      const next = readRecording(await backend.recording(!state.active, deviceId()))
+      // « Clap » : l'enregistrement a vraiment commencé, sur l'appareil qui l'a lancé.
+      if (!state.active && next?.active) play('clap')
+      this.apply(next)
     } catch (e) {
       this.s.showNotice(e instanceof Error ? e.message : String(e))
     } finally {

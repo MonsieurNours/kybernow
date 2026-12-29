@@ -178,9 +178,9 @@ private fun Lend(ui: SessionUi) {
         }
         if (code == null) {
             Note(t.session("lend.yourFriendPlaysAloneOn"), Modifier.padding(bottom = 0.7f.em), 1f)
-            Line(t.session("lend.duration"), under = true, first = true) { Segments(t.session("lend.duration"), LendDuration.entries.map { it to durationLabel(it) }, ui.lendDuration) { ui.lendDuration = it } }
+            Line(t.session("lend.duration"), under = true, first = true) { Segments(t.session("lend.duration"), LendDuration.entries.map { it to durationLabel(it) }, ui.lendDuration ?: view?.proposed ?: LendDuration.DEFAULT) { ui.lendDuration = it } }
             Line(t.session("lend.steamAccount"), under = true, first = true) { Segments(t.session("lend.steamAccount"), LendSteam.entries.map { it to steamLabel(it) }, ui.lendSteam) { ui.lendSteam = it } }
-            if (ui.lendWarning && ui.lendWarningText.isNotEmpty()) Note(ui.lendWarningText, Modifier.padding(vertical = 0.5f.em), 0.88f)
+            if (ui.lendWarning && ui.lendWarningText.isNotEmpty()) Note(ui.lendWarningText, Modifier.padding(top = (if (LocalTv.current) 0.8f else 0.5f).em, bottom = (if (LocalTv.current) 0.2f else 0.5f).em), 0.88f)
             Act(t.session("share.createACode"), { ui.actions.lendCreateCode() }, primary = true, enabled = !ui.lendBusy)
         } else {
             CodeBlock(code.codeText, code.link, code.web, t.session("lend.forOneSessionValidFor"), relayPhase(code.code, code.relay, RelayWait.lend), ui.lendCopy, stringResource(R.string.lend_qr_label), { ui.actions.lendCopyLink() }) {

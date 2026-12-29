@@ -69,14 +69,14 @@ import fr.leslignesclaires.kybernow.ui.home.HomeActions
 import fr.leslignesclaires.kybernow.ui.home.HomeContent
 import fr.leslignesclaires.kybernow.ui.home.HomeState
 import fr.leslignesclaires.kybernow.ui.settings.AppSettingsActions
-import fr.leslignesclaires.kybernow.ui.share.JoinContent
 import fr.leslignesclaires.kybernow.ui.settings.AppSettingsContent
 import fr.leslignesclaires.kybernow.ui.settings.AppSettingsState
 import fr.leslignesclaires.kybernow.ui.settings.FingerprintCheck
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsActions
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsContent
 import fr.leslignesclaires.kybernow.ui.settings.HostSettingsState
-import fr.leslignesclaires.kybernow.ui.settings.Rubric
+import fr.leslignesclaires.kybernow.ui.AppFrame
+import fr.leslignesclaires.kybernow.ui.cristal.Appearance
 import fr.leslignesclaires.kybernow.update.UpdateState
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -252,37 +252,33 @@ class Screenshots {
 
     /** Chaque rubrique, et les états de Statistiques et de Station, à une taille. */
     private fun settingsShots(size: String, form: FormFactor) {
-        @Composable fun page(state: HostSettingsState, r: Rubric) = HostSettingsContent(state, settingsActions, start = r, only = r)
-        val names = mapOf(
-            Rubric.PICTURE to "image", Rubric.SOUND to "son", Rubric.CONTROLS to "commandes",
-            Rubric.NETWORK to "reseau", Rubric.STATS to "statistiques", Rubric.STATION to "station",
-        )
-        Rubric.entries.forEach { r -> shot("reglages-${names[r]}", size, form) { page(settings(form), r) } }
+        @Composable fun page(state: HostSettingsState, r: String) = AppFrame(form, Appearance.DARK) { HostSettingsContent(state, settingsActions, start = r) }
+        listOf("image", "son", "commandes", "connexion", "fiche", "maj").forEach { r -> shot("reglages-$r", size, form) { page(settings(form), r) } }
         // Par le relais (« Hors de chez vous ») : ni redémarrage ni mise à jour, et la raison.
-        shot("reglages-station-relais", size, form) { page(settings(form, status = HostStatus(true, away = true)), Rubric.STATION) }
-        shot("reglages-reseau-sans-adresse", size, form) { page(settings(form, host = bureau, status = HostStatus(true, info(station = null))), Rubric.NETWORK) }
-        shot("reglages-reseau-saisie", size, form, listOf("fr")) { page(settings(form, host = bureau.copy(mac = "A1:B2:C3:D4:E5:F6")), Rubric.NETWORK) }
-        shot("reglages-statistiques-vide", size, form) { page(settings(form, host = atelier.copy(last = null, fingerprint = null)), Rubric.STATS) }
+        shot("reglages-station-relais", size, form) { page(settings(form, status = HostStatus(true, away = true)), "maj") }
+        shot("reglages-reseau-sans-adresse", size, form) { page(settings(form, host = bureau, status = HostStatus(true, info(station = null))), "connexion") }
+        shot("reglages-reseau-saisie", size, form, listOf("fr")) { page(settings(form, host = bureau.copy(mac = "A1:B2:C3:D4:E5:F6")), "connexion") }
+        shot("reglages-statistiques-vide", size, form) { page(settings(form, host = atelier.copy(last = null, fingerprint = null)), "fiche") }
         shot("reglages-statistiques-empreinte", size, form, listOf("fr")) {
-            page(settings(form, status = HostStatus(true, null, certificateChanged = true), check = FingerprintCheck("sha256:9f:3c:71:0a:44:e2:5b:c8")), Rubric.STATS)
+            page(settings(form, status = HostStatus(true, null, certificateChanged = true), check = FingerprintCheck("sha256:9f:3c:71:0a:44:e2:5b:c8")), "fiche")
         }
         val available = info(station(update = StationUpdate(available = true, version = "0.5.1", installable = true)))
-        shot("reglages-station-mise-a-jour", size, form) { page(settings(form, status = HostStatus(true, available)), Rubric.STATION) }
+        shot("reglages-station-mise-a-jour", size, form) { page(settings(form, status = HostStatus(true, available)), "maj") }
         shot("reglages-station-installateur", size, form, listOf("fr")) {
-            page(settings(form, status = HostStatus(true, info(station(update = StationUpdate(available = true, version = "0.6.0", requiresSetup = true))))), Rubric.STATION)
+            page(settings(form, status = HostStatus(true, info(station(update = StationUpdate(available = true, version = "0.6.0", requiresSetup = true))))), "maj")
         }
-        shot("reglages-station-confirmation", size, form) { page(settings(form, status = HostStatus(true, available), task = StationTask.Confirm(StationAction.UPDATE, "Pixel 8")), Rubric.STATION) }
-        shot("reglages-station-redemarrage", size, form) { page(settings(form, task = StationTask.Working(StationAction.RESTART, null)), Rubric.STATION) }
+        shot("reglages-station-confirmation", size, form) { page(settings(form, status = HostStatus(true, available), task = StationTask.Confirm(StationAction.UPDATE, "Pixel 8")), "maj") }
+        shot("reglages-station-redemarrage", size, form) { page(settings(form, task = StationTask.Working(StationAction.RESTART, null)), "maj") }
         shot("reglages-station-en-cours", size, form, listOf("fr")) {
-            page(settings(form, status = HostStatus(true, info(station(update = StationUpdate(available = true, version = "0.5.1", installable = true, installing = true))))), Rubric.STATION)
+            page(settings(form, status = HostStatus(true, info(station(update = StationUpdate(available = true, version = "0.5.1", installable = true, installing = true))))), "maj")
         }
-        shot("reglages-station-faite", size, form) { page(settings(form, status = HostStatus(true, info(station("0.5.1"))), task = StationTask.Done(StationAction.UPDATE, "0.5.1")), Rubric.STATION) }
-        shot("reglages-station-trop-tot", size, form, listOf("fr")) { page(settings(form, task = StationTask.Failed(StationFailure.TOO_SOON)), Rubric.STATION) }
-        shot("reglages-station-echec-mise-a-jour", size, form) { page(settings(form, task = StationTask.Failed(StationFailure.UPDATE_FAILED)), Rubric.STATION) }
-        shot("reglages-station-tarde", size, form, listOf("fr")) { page(settings(form, task = StationTask.Failed(StationFailure.NOT_BACK)), Rubric.STATION) }
-        shot("reglages-station-acces-propre", size, form) { page(settings(form, status = HostStatus(true, info().copy(ownDevice = true))), Rubric.STATION) }
-        shot("reglages-station-ancienne", size, form) { page(settings(form, status = HostStatus(true, info(station = null))), Rubric.STATION) }
-        shot("reglages-station-hors-ligne", size, form, listOf("fr")) { page(settings(form, host = portable.copy(paired = true), status = HostStatus(false)), Rubric.STATION) }
+        shot("reglages-station-faite", size, form) { page(settings(form, status = HostStatus(true, info(station("0.5.1"))), task = StationTask.Done(StationAction.UPDATE, "0.5.1")), "maj") }
+        shot("reglages-station-trop-tot", size, form, listOf("fr")) { page(settings(form, task = StationTask.Failed(StationFailure.TOO_SOON)), "maj") }
+        shot("reglages-station-echec-mise-a-jour", size, form) { page(settings(form, task = StationTask.Failed(StationFailure.UPDATE_FAILED)), "maj") }
+        shot("reglages-station-tarde", size, form, listOf("fr")) { page(settings(form, task = StationTask.Failed(StationFailure.NOT_BACK)), "maj") }
+        shot("reglages-station-acces-propre", size, form) { page(settings(form, status = HostStatus(true, info().copy(ownDevice = true))), "maj") }
+        shot("reglages-station-ancienne", size, form) { page(settings(form, status = HostStatus(true, info(station = null))), "maj") }
+        shot("reglages-station-hors-ligne", size, form, listOf("fr")) { page(settings(form, host = portable.copy(paired = true), status = HostStatus(false)), "maj") }
     }
 
     @Test @Config(qualifiers = TV)
@@ -293,7 +289,7 @@ class Screenshots {
 
     /** Le haut de la page, à la taille du téléphone : le titre, le profil, le début de l'image. */
     @Test @Config(qualifiers = PHONE)
-    fun settingsPhoneTop() = shot("reglages", "telephone", FormFactor.PHONE) { HostSettingsContent(settings(FormFactor.PHONE), settingsActions) }
+    fun settingsPhoneTop() = shot("reglages", "telephone", FormFactor.PHONE) { AppFrame(FormFactor.PHONE, Appearance.DARK) { HostSettingsContent(settings(FormFactor.PHONE), settingsActions) } }
 
     @Test @Config(qualifiers = TABLET)
     fun settingsTablet() = settingsShots("tablette", FormFactor.TABLET)
@@ -321,28 +317,28 @@ class Screenshots {
     private val appActions = AppSettingsActions({}, {}, {}, {}, {})
 
     @Test @Config(qualifiers = TV)
-    fun appSettingsTv() = shot("reglages-app", "tv", FormFactor.TV) { AppSettingsContent(appSettings(FormFactor.TV), appActions) }
+    fun appSettingsTv() = shot("reglages-app", "tv", FormFactor.TV) { AppFrame(FormFactor.TV, Appearance.DARK) { AppSettingsContent(appSettings(FormFactor.TV), appActions) } }
 
     @Test @Config(qualifiers = PHONE_TALL)
-    fun appSettingsPhone() = shot("reglages-app", "telephone", FormFactor.PHONE) { AppSettingsContent(appSettings(FormFactor.PHONE), appActions) }
+    fun appSettingsPhone() = shot("reglages-app", "telephone", FormFactor.PHONE) { AppFrame(FormFactor.PHONE, Appearance.DARK) { AppSettingsContent(appSettings(FormFactor.PHONE), appActions) } }
 
     @Test @Config(qualifiers = TABLET)
-    fun appSettingsTablet() = shot("reglages-app", "tablette", FormFactor.TABLET) { AppSettingsContent(appSettings(FormFactor.TABLET), appActions) }
+    fun appSettingsTablet() = shot("reglages-app", "tablette", FormFactor.TABLET) { AppFrame(FormFactor.TABLET, Appearance.DARK) { AppSettingsContent(appSettings(FormFactor.TABLET), appActions) } }
 
     /** « Voir les raccourcis » : toute la liste de l'app, par-dessus les réglages. */
     @Test @Config(qualifiers = TV)
     fun shortcutsTv() = shot("raccourcis", "tv", FormFactor.TV) {
-        AppSettingsContent(appSettings(FormFactor.TV).copy(shortcutSheet = ShortcutsFixtures.sheet(shortcutsCase(FormFactor.TV), shotLang())), appActions)
+        AppFrame(FormFactor.TV, Appearance.DARK) { AppSettingsContent(appSettings(FormFactor.TV).copy(shortcutSheet = ShortcutsFixtures.sheet(shortcutsCase(FormFactor.TV), shotLang())), appActions) }
     }
 
     @Test @Config(qualifiers = PHONE_TALL)
     fun shortcutsPhone() = shot("raccourcis", "telephone", FormFactor.PHONE) {
-        AppSettingsContent(appSettings(FormFactor.PHONE).copy(shortcutSheet = ShortcutsFixtures.sheet(shortcutsCase(FormFactor.PHONE), shotLang())), appActions)
+        AppFrame(FormFactor.PHONE, Appearance.DARK) { AppSettingsContent(appSettings(FormFactor.PHONE).copy(shortcutSheet = ShortcutsFixtures.sheet(shortcutsCase(FormFactor.PHONE), shotLang())), appActions) }
     }
 
     @Test @Config(qualifiers = TV)
     fun tvGamepads() = shot("manettes", "tv", FormFactor.TV) {
-        GamepadsContent(pads, PadLive(1, setOf(Pad.A, Pad.L1), PadAxes(18000, -9000, 0, 0, 23000, 0, 0, 0)), { _, _ -> }, {})
+        AppFrame(FormFactor.TV, Appearance.DARK) { GamepadsContent(pads, { PadLive(1, setOf(Pad.A, Pad.L1), PadAxes(18000, -9000, 0, 0, 23000, 0, 0, 0)) }, { _, _ -> }, {}) }
     }
 
     // MARK: - Connexion et session
@@ -504,9 +500,9 @@ class Screenshots {
     @Test @Config(qualifiers = PHONE_TALL)
     fun settingsPadPhone() {
         val shown = atelier.copy(settings = atelier.settings.copy(onScreenPad = true, padLayout = "simple", padSize = 2, padOpacity = 50, padHaptics = 3))
-        shot("reglages-commandes-manette", "telephone", FormFactor.PHONE) { HostSettingsContent(settings(FormFactor.PHONE, host = shown), settingsActions, Rubric.CONTROLS, only = Rubric.CONTROLS) }
+        shot("reglages-commandes-manette", "telephone", FormFactor.PHONE) { HostSettingsContent(settings(FormFactor.PHONE, host = shown), settingsActions, "commandes") }
         shot("reglages-commandes-sans-vibreur", "telephone", FormFactor.PHONE) {
-            HostSettingsContent(settings(FormFactor.PHONE).copy(vibrator = false), settingsActions, Rubric.CONTROLS, only = Rubric.CONTROLS)
+            HostSettingsContent(settings(FormFactor.PHONE).copy(vibrator = false), settingsActions, "commandes")
         }
     }
 
@@ -708,32 +704,8 @@ class Screenshots {
     /** « Rejoindre avec un code » : le code et le prénom ; lien ouvert ; pavé du téléviseur. */
     private val shareLink = ShareLink(ShareTarget("192.168.1.20", 41234, "sha256:ab:cd:ef:01:23:45:67:89"), "428913")
 
-    @Test @Config(qualifiers = PHONE)
-    fun joinPhone() {
-        shot("rejoindre", "telephone", FormFactor.PHONE) { JoinContent(null, true, "Pixel de Léa", ShareQuality.AUTO, false, null, {}, { _, _, _, _ -> }) }
-        shot("rejoindre-lien", "telephone", FormFactor.PHONE, listOf("fr")) { JoinContent(shareLink, false, "Pixel de Léa", ShareQuality.P1080_60, false, null, {}, { _, _, _, _ -> }) }
-        shot("rejoindre-recherche", "telephone", FormFactor.PHONE, listOf("fr")) { JoinContent(shareLink, false, "Léa", ShareQuality.AUTO, true, null, {}, { _, _, _, _ -> }) }
-        shot("rejoindre-refus", "telephone", FormFactor.PHONE) {
-            val fr = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "fr"
-            JoinContent(shareLink, false, "Léa", ShareQuality.AUTO, false, if (fr) "Aucun partage avec ce code sur le réseau." else "No share with this code on your network.", {}, { _, _, _, _ -> })
-        }
-        // Hors de chez soi : l'hôte doit accepter ; puis ses réponses (textes du cœur).
-        shot("rejoindre-attente", "telephone", FormFactor.PHONE) { JoinContent(null, true, "Léa", ShareQuality.AUTO, true, null, {}, { _, _, _, _ -> }, waiting = true) }
-        shot("rejoindre-refuse-par-l-hote", "telephone", FormFactor.PHONE) {
-            val fr = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "fr"
-            JoinContent(null, true, "Léa", ShareQuality.AUTO, false, if (fr) "L'hôte a refusé." else "The host declined.", {}, { _, _, _, _ -> })
-        }
-    }
-
-    @Test @Config(qualifiers = TV)
-    fun joinTv() {
-        shot("rejoindre", "tv", FormFactor.TV) { JoinContent(null, false, "SHIELD", ShareQuality.AUTO, false, null, {}, { _, _, _, _ -> }) }
-        shot("rejoindre-lien", "tv", FormFactor.TV, listOf("fr")) { JoinContent(shareLink, false, "SHIELD", ShareQuality.P720_30, false, null, {}, { _, _, _, _ -> }) }
-        shot("rejoindre-attente", "tv", FormFactor.TV) { JoinContent(null, false, "SHIELD", ShareQuality.AUTO, true, null, {}, { _, _, _, _ -> }, waiting = true) }
-    }
-
     @Test @Config(qualifiers = TABLET_TALL)
     fun settingsPadTablet() {
-        shot("reglages-commandes", "tablette", FormFactor.TABLET) { HostSettingsContent(settings(FormFactor.TABLET), settingsActions, Rubric.CONTROLS, only = Rubric.CONTROLS) }
+        shot("reglages-commandes", "tablette", FormFactor.TABLET) { HostSettingsContent(settings(FormFactor.TABLET), settingsActions, "commandes") }
     }
 }

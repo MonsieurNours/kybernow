@@ -5,6 +5,7 @@
   import { api, KYBER_VERSION, type GpuVendor, type UpdateChannel } from '../lib/api'
   import { ms } from '../lib/format'
   import { i18n, locale, setLangChoice, t, tn, type LangChoice } from '../lib/i18n/index.svelte'
+  import { setSounds, sounds } from '../lib/sounds.svelte'
   import { poll } from '../lib/poll'
   import { app, errorText, field, loadKyber, notify, setValues, value } from '../lib/store.svelte'
   import { change, computer, readComputer } from './computer.svelte'
@@ -147,6 +148,7 @@
       <Row title={t('system.lang.title')} text={t('system.lang.help')}>
         <Choice label={t('common.language')} options={[{ value: 'auto', label: t('common.langAuto') }, { value: 'fr', label: t('common.langFr') }, { value: 'en', label: t('common.langEn') }]} value={i18n.choice} onpick={(v) => setLangChoice(v as LangChoice)} />
       </Row>
+      <Row title={t('common.sounds')} text={t('common.soundsAdmin')}><Toggle label={t('common.sounds')} on={sounds.on} onchange={setSounds} /></Row>
     </ul>
 
     <h2>{t('cristal.station.facts')}</h2>

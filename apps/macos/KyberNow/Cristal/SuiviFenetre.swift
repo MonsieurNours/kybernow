@@ -11,7 +11,8 @@ import SwiftUI
 final class WindowFollower {
     private var tokens: [NSObjectProtocol] = []
 
-    init(_ window: NSWindow, engine: SessionEngine, pixels: @escaping @MainActor () -> (width: Int, height: Int)) {
+    /// `size` : la taille à montrer pendant le geste ; nil quand il finit.
+    init(_ window: NSWindow, engine: SessionEngine, pixels: @escaping @MainActor () -> (width: Int, height: Int), size show: @escaping @MainActor ((width: Int, height: Int)?) -> Void) {
         func on(_ name: Notification.Name, _ act: @escaping @MainActor () -> Void) {
             tokens.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { _ in MainActor.assumeIsolated(act) })
         }
@@ -19,13 +20,22 @@ final class WindowFollower {
             let size = pixels()
             engine?.windowSize(width: size.width, height: size.height)
         }
-        on(NSWindow.didResizeNotification, tell)
+        var held = false
+        on(NSWindow.didResizeNotification) {
+            tell()
+            if held { show(pixels()) }
+        }
         // Un autre écran n'a pas les mêmes pixels par point.
         on(NSWindow.didChangeBackingPropertiesNotification, tell)
-        on(NSWindow.willStartLiveResizeNotification) { [weak engine] in engine?.windowDragging(true) }
+        on(NSWindow.willStartLiveResizeNotification) { [weak engine] in
+            held = true
+            engine?.windowDragging(true)
+        }
         on(NSWindow.didEndLiveResizeNotification) { [weak engine] in
             tell()
+            held = false
             engine?.windowDragging(false)
+            show(nil)
         }
         // Avant l'animation : ses tailles de passage ne comptent pas.
         on(NSWindow.willEnterFullScreenNotification) { [weak engine] in engine?.windowFullScreen(true) }
@@ -40,6 +50,13 @@ final class WindowFollower {
     deinit { tokens.forEach(NotificationCenter.default.removeObserver) }
 }
 
+/// L'heure et l'attente des avis.
+@MainActor
+final class FollowClock {
+    var now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    var rest: () async -> Void = { try? await Task.sleep(for: .milliseconds(500)) }
+}
+
 /// Ce que le cœur propose ou demande, tant que la fenêtre garde cette taille.
 struct FollowShown: Equatable {
     enum Kind { case offer, question }
@@ -50,6 +67,19 @@ struct FollowShown: Equatable {
 
     static let questionTime = 10.0, offerTime = 12.0
     static var adapt: String { String(localized: "Adapter l'écran") }
+}
+
+/// La taille de la fenêtre qu'on tire.
+struct WindowSizeTag: View {
+    let size: String
+    var body: some View {
+        KNText(size, .custom(13, weight: 500, leading: 1, tracking: -0.035, mono: true), color: KNPalette(dark: true, tint: .spectre).text, maxLines: 1)
+            .fixedSize()
+            .padding(.horizontal, 11.7).padding(.vertical, 6.5)
+            .background(Color(red: 9 / 255, green: 13 / 255, blue: 18 / 255).opacity(0.88), in: RoundedRectangle(cornerRadius: 6))
+            .padding(.bottom, 20)
+            .accessibilityHidden(true)
+    }
 }
 
 extension SessionController {
@@ -71,6 +101,17 @@ extension SessionController {
             guard let self, let screen = self.window?.screen ?? NSScreen.main else { return (0, 0) }
             let m = wantedMode(host.settings, on: screen)
             return (m.width, m.height)
+        } size: { [weak self] in self?.resizing($0) }
+    }
+
+    /// « 1860 × 920 », en bas de l'image : pendant le geste, puis le temps que
+    /// l'ordinateur change ou que la personne réponde.
+    func resizing(_ size: (width: Int, height: Int)?) {
+        followSizeHide?.cancel()
+        if let size { return followSize = LinkFormat.dims(size.width, size.height) }
+        followSizeHide = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            if !Task.isCancelled, self?.followShown?.notice != true { self?.followSize = nil }
         }
     }
 
@@ -90,6 +131,7 @@ extension SessionController {
     func stopFollowing() {
         follower = nil
         followRoom = nil
+        followSize = nil
         show(follow: nil)
     }
 
@@ -110,18 +152,25 @@ extension SessionController {
         // Le même avis, plus tard, attend de nouveau sa demi-seconde.
         followGate.show([])
         withAnimation(shown == nil ? .easeIn(duration: 0.25) : Theme.easeOut) { followShown = shown }
-        if shown?.notice != true { followRect = .zero }
+        if shown?.notice != true {
+            followRect = .zero
+            followSize = nil
+        }
         updateCompositing()
         guard let shown, shown.notice else { return }
         Self.announce((shown.kind == .question ? Ecran.session("taille.matchTheDisplayToThis") + " " : "") + shown.text)
-        followHide = Task { [weak self] in
+        followHide = Task { [weak self, followClock] in
             // Seulement le temps où on le voit : une demande d'invité passe devant,
             // et la manette ou un panneau ouvert laissent le temps de choisir.
             var left = shown.kind == .question ? FollowShown.questionTime : FollowShown.offerTime
+            // Le temps vraiment passé : un Mac chargé dort plus d'une demi-seconde.
+            var last = followClock.now()
             while left > 0 {
-                try? await Task.sleep(for: .milliseconds(500))
+                await followClock.rest()
                 guard !Task.isCancelled, let self else { return }
-                if followSeen { left -= 0.5 }
+                let now = followClock.now()
+                if followSeen { left -= now - last }
+                last = now
             }
             self?.closeFollow()
         }

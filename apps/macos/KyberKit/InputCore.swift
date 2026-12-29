@@ -403,12 +403,28 @@ final class InputPipeline: @unchecked Sendable {
         set { box.lock.withLock { box.connected = newValue } }
     }
 
+    /// Gâchettes adaptatives, lumière et voyants demandés par un jeu de
+    /// l'ordinateur (docs/dualsense.md) : manette, rapport d'effets (47 octets) ;
+    /// nil : plus aucun jeu ne la tient, elle est à rendre à elle-même.
+    var onPadEffect: ((UInt32, [UInt8]?) -> Void)? {
+        get { box.lock.withLock { box.padEffect } }
+        set { box.lock.withLock { box.padEffect = newValue } }
+    }
+
+    /// Les mouvements d'une manette servent, ou ne servent plus.
+    var onPadMotionWanted: ((UInt32, Bool) -> Void)? {
+        get { box.lock.withLock { box.padMotion } }
+        set { box.lock.withLock { box.padMotion = newValue } }
+    }
+
     /// Ce que le cœur rappelle (fils du cœur) : le fil principal pour l'interface.
     private final class Callbacks {
         weak var gamepads: Gamepads?
         let lock = NSLock()
         var rumble: ((GamepadRumble) -> Void)?
         var connected: (() -> Void)?
+        var padEffect: ((UInt32, [UInt8]?) -> Void)?
+        var padMotion: ((UInt32, Bool) -> Void)?
         #if os(macOS)
         let pasteboard = NSPasteboard.general
         #endif
@@ -480,6 +496,16 @@ final class InputPipeline: @unchecked Sendable {
                 DispatchQueue.main.async {
                     Unmanaged<Callbacks>.fromOpaque(UnsafeMutableRawPointer(bitPattern: bits)!).release()
                 }
+            },
+            on_pad_effect: { ud, pad, report, len in
+                guard let ud else { return }
+                let box = Unmanaged<Callbacks>.fromOpaque(ud).takeUnretainedValue()
+                box.lock.withLock { box.padEffect }?(pad, report.map { Array(UnsafeBufferPointer(start: $0, count: Int(len))) })
+            },
+            on_pad_motion_wanted: { ud, pad, wanted in
+                guard let ud else { return }
+                let box = Unmanaged<Callbacks>.fromOpaque(ud).takeUnretainedValue()
+                box.lock.withLock { box.padMotion }?(pad, wanted)
             }
         )
         core = kn_input_new(options, pointer.core, callbacks)
@@ -710,6 +736,29 @@ final class InputPipeline: @unchecked Sendable {
     }
 
     func gamepadUnplug(id: UInt32) { kn_input_gamepad_unplug(core, id) }
+
+    /// Ce que la manette a au-delà de ses touches (`KN_PAD_FEATURE_*`), juste après son branchement.
+    func gamepadFeatures(id: UInt32, _ features: UInt32) { kn_input_gamepad_features(core, id, features) }
+
+    /// Ce qui en passe vraiment vers les jeux.
+    func gamepadWorks(id: UInt32, _ feature: Int32) -> Bool { kn_input_gamepad_works(core, id) & UInt32(feature) != 0 }
+
+    /// Gyroscope (rad/s) ou accéléromètre (m/s²), repère de SDL.
+    func gamepadSensor(id: UInt32, gyro: Bool, _ v: SIMD3<Float>, us: UInt64) {
+        kn_input_gamepad_sensor(core, id, gyro, v.x, v.y, v.z, us)
+    }
+
+    /// Doigt sur le pavé tactile, de 0 à 1 depuis la gauche et le haut ; nil : levé.
+    func gamepadTouch(id: UInt32, finger: UInt32, _ at: SIMD2<Float>?) {
+        kn_input_gamepad_touch(core, id, finger, at != nil, at?.x ?? 0, at?.y ?? 0)
+    }
+
+    func gamepadTouchClick(id: UInt32, pressed: Bool) { kn_input_gamepad_touch_click(core, id, pressed) }
+
+    func gamepadBattery(id: UInt32, percent: UInt8, charging: Bool) { kn_input_gamepad_battery(core, id, percent, charging) }
+
+    /// L'app prend la manette (menu) : plus de doigt posé ni de rotation pour le jeu.
+    func gamepadExtrasRest() { kn_input_gamepad_extras_rest(core) }
 
     func gamepadButton(id: UInt32, _ button: PadButton, pressed: Bool) {
         kn_input_gamepad_button(core, id, button.core, pressed)

@@ -42,6 +42,7 @@ The controls are the ones every page shares ([apps/cristal](../apps/cristal/READ
 - **New on the keyboard**: `B` opens the bar, `/` the list of shortcuts (after Ctrl + Alt + Shift). Opened from the keyboard, the bar takes the focus: Tab, arrows and Esc stay with the page.
 - **The controller drives the bar**: L1 + R1 + Start + Select, held for 250 ms, open and close it; D-pad or left stick to move, A to select, B to go up a level. Meanwhile, and until its buttons are released, the game sees a controller at rest.
 - **A question in the middle takes the keyboard, the mouse and the controller**: nothing goes to the computer while it waits. “The connection dropped” offers “Try again” (a guest or a friend comes back with their code instead).
+- **Interface sounds** ([sons.en.md](sons.en.md)): Crossing, Return, Knock knock, Key, Clapperboard and Snag, on by default, silent before the first click. “Interface sounds” is in “All settings”, under “General”, and applies to this browser, Admin included.
 - **The pen is a mouse**: no pressure or tilt in the browser (see [stylet.md](stylet.md)).
 - **No extra work while the picture runs**: with the bar closed nothing is redrawn; figures only reach the screen when the bar is open or the figures are pinned.
 
@@ -51,6 +52,7 @@ The controls are the ones every page shares ([apps/cristal](../apps/cristal/READ
 - **A failure says what to do**: try again, switch to H.264, open Admin, go back home.
 - **A 0.13.5 Station works**: no route changes.
 - **The page only loads its own files**, and the picture from the computer that serves it: the security policy (`server/admin/src/assets.rs`) only opens the engine's WebAssembly, its `worker` and the ports of that same address.
+- **Opened from the relay, it keeps nothing** ([ouvrir-dans-le-navigateur.en.md](ouvrir-dans-le-navigateur.en.md)): everything the page reads or writes in the browser goes through `lib/kept.ts`, in memory only in this mode. A test refuses any other access.
 - **It opens fast**: only one language is read, and the session is read separately once the entry is on screen.
 - French and English, light and dark following the system, keyboard, 320 points wide, reduced motion.
 

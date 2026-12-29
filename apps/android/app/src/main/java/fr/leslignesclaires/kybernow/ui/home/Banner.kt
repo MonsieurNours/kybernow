@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -96,7 +95,8 @@ fun BannerView(b: Banner, form: Form, modifier: Modifier = Modifier) {
         act?.let { a -> if (tv) TvButton(a.title, a.go, look = TvLook.Action, active = true) else KButton(a.title, a.go, scale = Scale.Small, icon = a.icon, enabled = a.enabled, padding = if (phone) 13.dp else 14.dp, fill = androidx.compose.ui.graphics.Color.Transparent) }
         (b.other.takeIf { !phone && form != Form.PhoneLand } ?: b.close)?.let { a ->
             if (tv) TvButton(a.title, a.go, look = TvLook.Action)
-            else if (phone || whole != null) IconButton(a.icon ?: Icons.non, a.title, a.go, if (phone) Modifier.layout { m, c -> val q = m.measure(c); val l = 6.dp.roundToPx(); layout(q.width - l - 2.dp.roundToPx(), q.height) { q.place(-l, 0) } } else Modifier, text = 14f, radius = 8.dp, color = p.textSecond)
+            // Téléphone couché, grands textes : une croix laisse la place au titre.
+            else if (phone || whole != null || form == Form.PhoneLand && androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f) IconButton(a.icon ?: Icons.non, a.title, a.go, if (phone) Modifier.layout { m, c -> val q = m.measure(c); val l = 6.dp.roundToPx(); layout(q.width - l - 2.dp.roundToPx(), q.height) { q.place(-l, 0) } } else Modifier, text = 14f, radius = 8.dp, color = p.textSecond)
             else KButton(a.title, a.go, kind = Kind.Bare, scale = Scale.Small)
         }
     }
@@ -107,7 +107,7 @@ fun BannerView(b: Banner, form: Form, modifier: Modifier = Modifier) {
 private fun BannerMark(look: Banner.Look, text: Float, tv: Boolean) {
     val p = LocalCristal.current
     when (look) {
-        Banner.Look.Update -> Box(Modifier.size(if (tv) 38.dp else 22.dp).ground(p.fill, if (tv) CutShape(8.dp, 10.dp) else CutShape(5.dp, 6.dp)).drawBehind {
+        Banner.Look.Update -> Box(Modifier.size(if (tv) 38.dp else 22.dp).ground(p.fill, if (tv) CutShape(8.dp, 6.dp) else CutShape(5.dp, 6.dp)).drawBehind {
             // Une flèche vers le haut, en deux traits.
             val u = size.width / 22
             val c = Offset(11 * u, 8.55f * u)

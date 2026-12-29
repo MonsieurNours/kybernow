@@ -311,6 +311,7 @@ struct ComputerSettings: View {
         d.devices = station.devices
         d.chosenDevice = station.chosen.isEmpty ? station.devices.list("devices").first { $0.text("name") == ProcessInfo.processInfo.hostName || $0.text("name") == Foundation.Host.current().localizedName }?.text("id") ?? "" : station.chosen
         d.busy = station.busy
+        d.inSession = AppModel.shared.sessions.live.contains { $0.host.id == host.id }
         d.hostName = station.all.text("lend.host_name").flatMap { $0.isEmpty ? nil : $0 } ?? station.all.text("lend.host_default") ?? ""
         d.freeSpace = station.recordings.any("free").flatMap { ($0 as? NSNumber)?.int64Value }.map { $0.formatted(.byteCount(style: .file)) }
         d.presented = station.presented.map(Fingerprint.short)
@@ -525,6 +526,7 @@ struct AppSettings: View {
     @ObservedObject private var cloud = AppModel.shared.cloud
     @ObservedObject private var playstation = AppModel.shared.playstation
     @ObservedObject private var login = LoginItem.shared
+    @ObservedObject private var sounds = UISounds.shared
     @ObservedObject private var updates = UpdateChannels.shared
     @AppStorage(UpdateChannels.betaKey) private var beta = false
     @AppStorage(Shortcuts.reminderKey) private var reminder = true
@@ -576,6 +578,7 @@ struct AppSettings: View {
         d.language = language == .fr ? 0 : language == .en ? 1 : nil
         d.languageNote = language != Self.launched ? String(localized: "Relancez KyberNow Link pour changer de langue.") : String(localized: "Auto : la langue de macOS. Ce choix ne vaut que pour KyberNow Link.")
         d.appearance = app.appearance
+        d.sounds = sounds.on
         d.opensAtLogin = login.enabled
         d.loginNote = login.needsApproval ? String(localized: "À autoriser dans Réglages Système › Général.") : nil
         d.chip = Self.chip
@@ -631,6 +634,7 @@ struct AppSettings: View {
         case "synchro": accounts.syncSettings = v == 1
         case "langue": language = v == 0 ? .auto : v == 1 ? .fr : .en; LanguageChoice.current = language
         case "apparence": app.appearance = [.system, .light, .dark][v]
+        case "sons": sounds.on = v == 1
         case "ouverture": login.set(v == 1)
         case "quelmicro": microphone = v == 0 ? nil : microphones[safe: v - 1]?.id; MicrophonePrefs.device = microphone; app.sessions.all.forEach { $0.microphoneSettingsChanged() }
         case "echo": echo = v == 1; MicrophonePrefs.voiceProcessing = echo; app.sessions.all.forEach { $0.microphoneSettingsChanged() }

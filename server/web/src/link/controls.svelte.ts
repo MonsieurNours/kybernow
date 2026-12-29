@@ -30,9 +30,9 @@ export class SessionControls {
 
   constructor(s: LiveSession) {
     this.s = s
-    // Un invité ou un ami n'a pas le mode « auto » (il ne sait pas si un jeu est au premier plan).
+    // Seul l'hôte a le mode « auto » (les autres ne savent pas si un jeu est au premier plan).
     const mouse = s.prefs.mouse
-    this.mouseMode = (s.g || s.b) && mouse === 'auto' ? 'bureau' : mouse
+    this.mouseMode = !s.hosting && mouse === 'auto' ? 'bureau' : mouse
   }
 
   // ——— Souris ———
@@ -40,7 +40,7 @@ export class SessionControls {
   /** Choisir la souris l'applique tout de suite et la garde pour cet ordinateur (hôte). */
   setMouseMode(m: MouseMode) {
     this.mouseMode = m
-    if (!this.s.g && !this.s.b) this.s.prefs.mouse = m
+    if (this.s.own) this.s.prefs.mouse = m
     if (!this.pointerAllowed()) releasePointer()
   }
 
@@ -58,7 +58,7 @@ export class SessionControls {
    * pas de compte pour le demander : sa souris reste celle du bureau (ou des jeux, à la main). */
   async pollForeground() {
     const s = this.s
-    if (s.g || s.b || s.phase !== 'live' || this.mouseMode !== 'auto') return
+    if (!s.hosting || s.phase !== 'live' || this.mouseMode !== 'auto') return
     const f = await backend.foreground().catch(() => null)
     const game = !!f?.game
     if (game === this.gameInForeground) return
