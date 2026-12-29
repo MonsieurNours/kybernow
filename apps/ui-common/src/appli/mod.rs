@@ -102,6 +102,10 @@ impl Machine {
     fn card(&self) -> Computer {
         Computer { id: self.id.clone(), name: self.name.clone(), os: self.os.clone(), display: self.display.clone(), tint: self.tint, state: self.state.clone(), picture: self.thumb.clone() }
     }
+    /// « Se connecter » lui convient : ni un voisin à ajouter, ni une console, ni un ordinateur à emprunter ou en session.
+    fn connects(&self) -> bool {
+        !self.door && (self.commands.is_empty() || self.commands.iter().any(|c| c.act == "connecter"))
+    }
     pub fn entries(&self) -> &[Entry] {
         if let Titles::Ready(l) = &self.titles { l } else { &[] }
     }
@@ -119,6 +123,8 @@ pub struct World {
     pub console: Option<(String, String, Option<String>)>,
     /// Le compte : nom, adresse.
     pub account: Option<(String, String)>,
+    /// Les autres comptes de cet appareil, après le premier : nom et adresse, ou relais.
+    pub more_accounts: Vec<(String, String)>,
     /// Les derniers choix de la recherche.
     pub recent: Vec<String>,
     /// Une version de l'app est prête.
@@ -222,7 +228,8 @@ pub enum Order {
     Answer { accept: bool, always: bool },
     /// Une page d'une autre partie de l'app : `reglages`, `ordinateur`, `ajouter`, `rejoindre`, `compte`, `console`…
     Page { name: &'static str, value: String },
-    SignOut,
+    /// Se déconnecter du compte à ce rang.
+    SignOut(usize),
     /// Dans un parcours : la commande choisie et sa valeur.
     Step { act: String, value: String },
     /// Dans un parcours : ce champ vient de changer ([`Journey::form`]).
@@ -1028,7 +1035,7 @@ impl Ui {
             _ if name == "probleme" || self.machine().commands.iter().chain(self.machine().banner.iter().flat_map(|b| &b.acts)).any(|c| c.act == name) => {
                 self.orders.push(Order::Command { machine: self.machine().id.clone(), act: name.into() });
             }
-            "deconnecter" => { self.close(Kind::Account); self.orders.push(Order::SignOut) }
+            "deconnecter" => { self.close(Kind::Account); self.orders.push(Order::SignOut(value.parse().unwrap_or(0))) }
             _ => {
                 let page = match name {
                     "reglages" => "ordinateur",
@@ -1044,7 +1051,7 @@ impl Ui {
                     _ => return,
                 };
                 if let Some(k) = self.top() { self.close(k) }
-                let v = if page.starts_with("ordinateur") { self.machine().id.clone() } else { String::new() };
+                let v = if page.starts_with("ordinateur") { self.machine().id.clone() } else if matches!(page, "compte" | "reglages.comptes") { value.to_string() } else { String::new() };
                 self.orders.push(Order::Page { name: page, value: v });
             }
         }
@@ -1570,7 +1577,7 @@ impl Ui {
     fn layer(&self, k: Kind) -> Layer {
         let (p, f) = (self.place, self.layer_focus.as_str());
         match k {
-            Kind::Account => { let (n, m) = self.world.account.clone().unwrap_or_default(); vue::account_menu(&n, &m) }
+            Kind::Account => vue::account_menu(&self.world.account.iter().chain(&self.world.more_accounts).cloned().collect::<Vec<_>>()),
             Kind::Add => vue::add_menu(),
             Kind::All => if self.desk() { vue::all_desk(&self.all()) } else { vue::all_tv(&self.all()) },
             Kind::Search => self.search_layer(),

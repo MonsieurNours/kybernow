@@ -567,6 +567,8 @@ impl Page {
             html!("<div class=\"q-logo\">{}</div><div class=\"q-pas\">{}</div><ol class=\"q-fil\">{}</ol>", super::logo("link"), if tv { html!("<button class=\"t-it ac\" data-a=\"accueil\">{}</button>", skip) } else { bt(skip, "accueil", "nu", "") }, dots)
         });
         let foot = self.foot.as_ref().and_then(|(t, act)| match act {
+            // Une télé a la même aide qu'un ordinateur quand une connexion échoue : son journal passe par un QR code.
+            Some("journal") if tv => Some(html!("<button class=\"t-it ac q-jnl\" data-a=\"journal\">{}</button>", t)),
             Some(_) if tv => None,
             Some(a) => Some(html!("<button class=\"lien q-pied\" data-a=\"{}\"><span>{}</span></button>", a, t)),
             None => Some(html!("<p class=\"q-pied d2\">{}</p>", t)),

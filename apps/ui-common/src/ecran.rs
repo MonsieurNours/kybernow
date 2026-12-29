@@ -11,7 +11,7 @@ use std::time::Instant;
 use kybernow_block::gl::{Engine, Look, View};
 use kybernow_rules::block::{Frame, Phase, Program};
 
-use crate::appli::Ui;
+use crate::appli::{Mode, Ui};
 use crate::cristal::{Window, load_picture, version_of};
 use crate::images;
 use crate::vues::Place;
@@ -26,8 +26,8 @@ pub trait Card {
     fn destroy(&self, texture: *mut c_void);
     /// `rect` : x, y, largeur, hauteur ; `pitch` : octets par ligne.
     fn update(&self, texture: *mut c_void, rect: [i32; 4], pixels: *const u8, pitch: usize);
-    /// Pose la texture sur toute la fenêtre.
-    fn copy(&self, texture: *mut c_void);
+    /// Pose la texture sur toute la fenêtre. `opacity` : de 0 à 1 ; `down` : décalée vers le bas, en parts de la hauteur.
+    fn copy(&self, texture: *mut c_void, opacity: f32, down: f32);
     /// Remplit la fenêtre, mêlé à ce qui est dessous.
     fn fill(&self, color: [u8; 4]);
     fn say(&self, warn: bool, text: &str);
@@ -88,6 +88,8 @@ pub struct Sheet {
     small: bool,
     frame: Option<Frame>,
     look: Option<Look>,
+    /// Depuis quand le bloc s'ouvre sur l'image : l'interface ne se dessine plus, sa dernière image s'efface.
+    diving: Option<f64>,
     cost: Cost,
 }
 
@@ -107,7 +109,12 @@ struct Cost {
 impl Sheet {
     pub fn new(win: Window, small: bool) -> Sheet {
         prepare(small);
-        Sheet { win, begun: Instant::now(), tex: std::ptr::null_mut(), tex_size: (0, 0), slab: None, broken: false, small, frame: None, look: None, cost: Cost { on: std::env::var_os("KYBERNOW_MESURE").is_some(), ..Cost::default() } }
+        Sheet { win, begun: Instant::now(), tex: std::ptr::null_mut(), tex_size: (0, 0), slab: None, broken: false, small, frame: None, look: None, diving: None, cost: Cost { on: std::env::var_os("KYBERNOW_MESURE").is_some(), ..Cost::default() } }
+    }
+
+    /// De combien la page s'est effacée pendant la plongée : en 180 ms, comme dans la feuille de style.
+    fn gone(&self) -> f32 {
+        self.diving.map_or(0.0, |t| ((self.now() - t) / 180.0).clamp(0.0, 1.0) as f32)
     }
 
     /// L'heure de cet écran, en millisecondes.
@@ -124,7 +131,15 @@ impl Sheet {
     pub fn paint(&mut self, ui: &mut Ui, card: &impl Card) -> bool {
         let begun = Instant::now();
         let now = self.now();
-        let cuts = ui.frame(&mut self.win, now);
+        // La vidéo tourne sur ce fil : pendant la plongée, rien n'y est mis en page ni peint, la carte graphique fait tout.
+        let diving = matches!(ui.block.phase(), Phase::Opening | Phase::Inside | Phase::Handing) && ui.mode != Mode::Display && !self.tex.is_null();
+        self.diving = if diving { Some(self.diving.unwrap_or(now)) } else { None };
+        let cuts = if diving {
+            ui.tick(now);
+            Vec::new()
+        } else {
+            ui.frame(&mut self.win, now)
+        };
         let (w, h) = (self.win.surface.pix.width(), self.win.surface.pix.height());
         let mut whole = false;
         if self.tex.is_null() || self.tex_size != (w, h) {
@@ -263,7 +278,8 @@ impl Sheet {
             _ => {}
         }
         if !self.tex.is_null() && f.phase != Phase::Gone {
-            card.copy(self.tex);
+            let (opacity, down) = (1.0 - self.gone(), 0.0);
+            if opacity > 0.0 { card.copy(self.tex, opacity, down) }
         }
     }
 

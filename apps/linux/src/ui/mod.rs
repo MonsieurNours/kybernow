@@ -183,6 +183,9 @@ pub fn draw_over(app: &App, cv: &mut Canvas) -> Vec<(Target, Rect)> {
     if app.autotest.is_some() {
         autotest::overlay(app, cv, &mut f);
     }
+    if app.journal.is_some() {
+        journal::overlay(app, cv, &mut f);
+    }
     f.hits
 }
 

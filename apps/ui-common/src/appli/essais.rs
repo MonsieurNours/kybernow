@@ -400,3 +400,42 @@ fn le_doigt_defile_touche_et_tient() {
     t.send(Event::Finger(Touch::Up, x + 3.0, y));
     assert!(matches!(&t.orders()[..], [Order::Connect { title: Some(x), .. }] if x == "t12"));
 }
+
+/// La recherche ne connecte que ce qui se connecte : un voisin ouvre la page d'ajout, le reste se montre.
+#[test]
+fn la_recherche_n_ouvre_pas_de_session_vers_un_voisin() {
+    use crate::vues::accueil::Command;
+    let mut w = world();
+    let main = |act: &str| Command { act: act.to_string().leak(), label: "Agir".into(), main: true, ..Command::default() };
+    w.machines.push(Machine { id: "trouve:x@192.0.2.1:9443".into(), name: "Voisin".into(), door: true, ..Machine::default() });
+    w.machines.push(Machine { id: "emprunt".into(), name: "Chez Zoe".into(), commands: vec![main("emprunter")], ..Machine::default() });
+    w.machines.push(Machine { id: "ps:1".into(), name: "Stele".into(), console: true, commands: vec![main("jouer")], ..Machine::default() });
+    for (q, shown) in [("voisin", None), ("zoe", Some("emprunt")), ("stele", Some("ps:1")), ("salon", Some("un"))] {
+        let mut t = Try::new(Place::Desk);
+        t.ui.set_world(w.clone());
+        t.wait(100.0);
+        t.send(Event::Key { key: Key::Char('k'), ctrl: true, shift: false, repeat: false });
+        t.send(Event::Text(q.into()));
+        t.key(Key::Enter);
+        let o = t.orders();
+        assert_eq!(o.iter().any(|o| matches!(o, Order::Connect { .. })), q == "salon", "{q} : {o:?}");
+        assert!(!o.iter().any(|o| matches!(o, Order::Command { .. })), "rien n'est demandé à un ordinateur : {o:?}");
+        match shown { None => assert!(o.iter().any(|o| matches!(o, Order::Page { name: "ajouter", .. })) && t.ui.machine().id == "un"), Some(id) => assert_eq!(t.ui.machine().id, id) }
+    }
+}
+
+/// Plusieurs comptes sur l'appareil : le menu les montre tous, et chaque commande dit lequel.
+#[test]
+fn le_menu_montre_tous_les_comptes() {
+    let mut t = Try::new(Place::Desk);
+    t.ui.set_world(World { more_accounts: vec![("Atelier".into(), "relais.exemple.org".into())], ..world() });
+    t.wait(100.0);
+    for (q, o) in [("[data-a=deconnecter][data-v=\"1\"]", Order::SignOut(1)), ("[data-a=autrecompte][data-v=\"1\"]", Order::Page { name: "compte", value: "1".into() }), ("[data-a=gerercompte][data-v=\"0\"]", Order::Page { name: "reglages.comptes", value: "0".into() })] {
+        t.click("[data-a=menu]");
+        t.wait(400.0);
+        assert!(t.win.text().contains("Atelier") && t.win.text().contains("Camille"));
+        t.click(q);
+        assert_eq!(t.orders(), [o]);
+        t.wait(400.0);
+    }
+}
