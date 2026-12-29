@@ -286,7 +286,9 @@ final class Agent {
     private func prepareSwitchOff(_ ids: [CGDirectDisplayID], primary: CGDirectDisplayID, calm: Double) {
         let screens = MacScreens(primary: primary)
         self.screens = screens
-        extinction = ids.isEmpty || keptOn != nil ? nil : Extinction(ids, calm: calm / 1000, screens)
+        let tool = runningDisplayTool()
+        if let tool, !ids.isEmpty { Journal.write("outil d'écrans : \(tool)") }
+        extinction = ids.isEmpty || keptOn != nil ? nil : Extinction(ids, calm: calm / 1000, tool: tool != nil, screens)
     }
 
     /// Tout pendant l'ouverture, un écran au plus ensuite (`switch_off`), gardien
@@ -886,6 +888,8 @@ desk.thawed = {
     agent.thawed()
     exit(0)
 }
+/// Ces demandes-là ne font que lire : en retard, elles ne finissent pas la session.
+let readings: Set<String> = ["state", "ping", "hdr", "displays"]
 /// Le temps laissé à macOS, toujours moins que ce qu'Admin attend
 /// (`agent_pipe.rs`, `agent_backend.rs`) : c'est l'agent qui dit « figé ».
 func patience(_ command: String?) -> Double {
@@ -917,7 +921,8 @@ while let line = readLine() {
         reply(["ok": false, "error": "requête illisible"])
         continue
     }
-    let answer = desk.run(patience(req["cmd"] as? String)) { Result { try agent.handle(req) } }
+    let command = req["cmd"] as? String
+    let answer = desk.run(patience(command), changes: !readings.contains(command ?? "")) { Result { try agent.handle(req) } }
     switch answer {
     case nil:
         reply(["ok": false, "frozen": true, "error": "macOS ne répond pas"])

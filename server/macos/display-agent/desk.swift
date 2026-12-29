@@ -14,15 +14,16 @@ final class Desk: @unchecked Sendable {
     private let queue = DispatchQueue(label: "fr.leslignesclaires.kybernow.desk")
     private let lock = NSLock()
     private var late = false
-    /// L'appel en retard a fini par revenir (sur la file).
+    /// Un appel en retard qui changeait les écrans a fini par revenir (sur la file).
     var thawed: () -> Void = {}
 
     /// Un appel n'est jamais revenu, ou pas encore.
     var stuck: Bool { lock.withLock { late } }
 
     /// Fait `work`, `seconds` au plus ; nil : macOS ne répond pas. Un travail
-    /// en retard n'est ni arrêté ni refait.
-    func run<T>(_ seconds: Double, _ work: @escaping () -> T) -> T? {
+    /// en retard n'est ni arrêté ni refait. `changes` faux : une lecture ; en
+    /// retard, tout reprend simplement quand elle revient.
+    func run<T>(_ seconds: Double, changes: Bool = true, _ work: @escaping () -> T) -> T? {
         if stuck { return nil }
         let done = DispatchSemaphore(value: 0)
         let box = Box<T>()
@@ -34,7 +35,7 @@ final class Desk: @unchecked Sendable {
             }
             done.signal()
             if wasLate {
-                thawed()
+                if changes { thawed() }
                 lock.withLock { late = false }
             }
         }
@@ -76,6 +77,16 @@ func deskSelfTest() throws {
     try check(asked == 2 && ms < 1000, "ensuite plus rien n'est demandé, et la réponse est immédiate (\(asked), \(Int(ms)) ms)")
     release.signal()
     try check(back.wait(timeout: .now() + 2) == .success, "l'appel revenu est vu")
+
+    // Une lecture lente : la session continue, rien n'est rendu.
+    let reading = Desk(), slow = DispatchSemaphore(value: 0)
+    var ended = false
+    reading.thawed = { ended = true }
+    let late: Int? = reading.run(0.1, changes: false) { slow.wait(); return 1 }
+    try check(late == nil && reading.stuck, "lecture lente : la réponse n'attend pas")
+    slow.signal()
+    waitUntil(seconds: 2) { !reading.stuck }
+    try check(!ended && reading.run(1) { 5 } == 5, "lecture lente : la session continue")
 
     let (a, b) = (ProcessMark(pid: 10, started: 1), ProcessMark(pid: 11, started: 2))
     try check(Verdict.of(ownerAlive: true, desktopThen: a, desktopNow: a) == .leave, "un agent qui vit garde sa liste")

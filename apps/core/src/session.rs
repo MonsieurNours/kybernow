@@ -782,6 +782,12 @@ impl FollowNotice {
     }
 }
 
+/// Ce que le signe de vie dit de l'image. Cachée, l'app n'en montre pas : elle
+/// ne dit rien, et une Station Mac ne rallume pas ses écrans pour autant.
+fn picture_report(seen: bool, hidden: bool) -> Option<bool> {
+    (seen || !hidden).then_some(seen)
+}
+
 /// Ce qu'une session d'invité ne fait jamais : chaque appel à Admin ou à
 /// Kyber qui change l'ordinateur passe par [`Worker::host_only`], qui le
 /// ferme pour un invité (et le note, pour les tests).
@@ -4138,7 +4144,7 @@ impl Worker {
         let tx = self.tx.clone();
         let hb = Heartbeat {
             device_id: self.device_id.clone(),
-            picture: false,
+            picture: None,
             latency_ms: None,
             profile: Some(self.params.settings.label().to_string()),
             mode_policy: Some(self.params.settings.mode_policy().to_string()),
@@ -4146,7 +4152,7 @@ impl Worker {
         };
         let (presence, warns) = (self.presence.clone(), self.platform.warns_idle());
         let latency = self.last_latency.clone();
-        let has_image = self.has_image.clone();
+        let (has_image, hidden) = (self.has_image.clone(), self.hidden.clone());
         let profile = self.profile_label.clone();
         let alive = self.alive.clone();
         let label = journal::current();
@@ -4169,8 +4175,8 @@ impl Worker {
                         return;
                     }
                     let mut hb = hb.clone();
-                    hb.picture = has_image.load(Ordering::Relaxed);
-                    told |= hb.picture;
+                    hb.picture = picture_report(has_image.load(Ordering::Relaxed), hidden.load(Ordering::Relaxed));
+                    told |= hb.picture == Some(true);
                     hb.latency_ms = latency.lock().unwrap().map(|l| (l * 10.0).round() / 10.0);
                     let (label, policy) = profile.lock().unwrap().clone();
                     hb.profile = Some(label);
@@ -7755,6 +7761,14 @@ mod tests {
     /// « 1080p » choisi pendant que l'écran change encore de taille.
     /// Station Mac 0.90, écrans restés allumés : l'image part sans attendre.
     #[test]
+    fn une_app_cachee_ne_dit_pas_qu_il_manque_une_image() {
+        assert_eq!(picture_report(true, false), Some(true));
+        assert_eq!(picture_report(true, true), Some(true), "une image vue le reste");
+        assert_eq!(picture_report(false, false), Some(false));
+        assert_eq!(picture_report(false, true), None);
+    }
+
+    #[test]
     fn l_image_n_attend_pas_les_ecrans_du_mac() {
         let mac = |displays_on| {
             let (mut w, _) = follower(true);
@@ -8320,7 +8334,7 @@ mod tests {
         w.on_beat(HeartbeatReply { idle: warned(3, 120), ..HeartbeatReply::default() });
         assert!(r.idle.lock().unwrap().is_empty() && w.presence.notice().is_none());
         // Aucun champ `idle` dans son signe de vie : la Station ne la ferme pas.
-        let hb = Heartbeat { device_id: "a".into(), picture: false, latency_ms: None, profile: None, mode_policy: None, idle: None };
+        let hb = Heartbeat { device_id: "a".into(), picture: None, latency_ms: None, profile: None, mode_policy: None, idle: None };
         assert_eq!(serde_json::to_value(&hb).unwrap(), serde_json::json!({ "device_id": "a" }));
         assert_eq!(crate::console::beat_body("guest", "g", None), serde_json::json!({ "guest": "g" }));
         let body = crate::console::beat_body("lend", "l", Some(IdleReport { ms: 5, shown: Some(2) }));
