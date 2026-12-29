@@ -356,7 +356,9 @@ final class VitrineData {
 
     func fill(_ app: AppModel) {
         app.demoMenu = nil
+        #if os(macOS)
         app.demoLive = nil
+        #endif
         app.near.offering = false
         app.near.center.show()
         let lists = tree["listes"] as? [String: String] ?? [:]

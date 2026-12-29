@@ -507,7 +507,7 @@ index d5542ff..fda7116 100644
              }
              Command::SetRights { rights } => {
 diff --git a/kynputservice/src/pipeline_state.rs b/kynputservice/src/pipeline_state.rs
-index 84dd663..37af77f 100644
+index 84dd663..fd5dd58 100644
 --- a/kynputservice/src/pipeline_state.rs
 +++ b/kynputservice/src/pipeline_state.rs
 @@ -22,9 +22,11 @@ use std::collections::{HashMap, HashSet};
@@ -690,7 +690,23 @@ index 84dd663..37af77f 100644
      /// KyberNow: with pens injected or not, whatever this build does.
      #[cfg(test)]
      fn with_pen(rights: InputRights, pen_available: bool) -> Self {
-@@ -1331,4 +1430,36 @@ mod tests {
+@@ -1027,6 +1126,7 @@ mod tests {
+         gamepads: true,
+         clipboard: false,
+         system_keys: false,
++        held: false,
+     };
+ 
+     const KEYBOARD: InputRights = InputRights {
+@@ -1034,6 +1134,7 @@ mod tests {
+         gamepads: false,
+         clipboard: false,
+         system_keys: false,
++        held: false,
+     };
+ 
+     fn key(scancode: u16, pressed: bool) -> Packet {
+@@ -1331,4 +1432,36 @@ mod tests {
          passes(&state, &plug(50));
          assert!(state.set_rights(PLAYER).contains(&plug(50)));
      }
