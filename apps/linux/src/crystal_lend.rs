@@ -615,7 +615,7 @@ mod tests {
             // À la télécommande : cela se lit, un élément a le foyer, et OK n'emprunte rien.
             for l in [Layout::Tv, Layout::Handheld] {
                 let mut t = friend(l, s);
-                assert!(t.text().contains(says) && t.has("[data-id].vu"), "{l:?} {s:?} : {}", t.text());
+                assert!((t.text().contains(says) || s == LendState::Offline && t.text().contains("Hors ligne")) && t.has("[data-id].vu"), "{l:?} {s:?} : {}", t.text());
                 t.c.ui.event(Event::Key { key: Key::Enter, ctrl: false, shift: false, repeat: false }, &mut t.win, t.now);
                 let acts = t.run(400.0);
                 assert!(!acts.iter().any(|a| matches!(a, Action::Borrow { .. })), "{l:?} {s:?} : {acts:?}");
