@@ -2,23 +2,28 @@
 
 English · [Français](connexion-directe.md)
 
-**Plan of 29 December 2026, for review. No code yet.** Once the work is written, this document will become its description.
+**Plan of 29 December 2026, revised after two reviews (security, network).** A first draft of the code exists; it will be reworked from this plan. Nothing shows and no app uses it.
 
-Away from the computer's network, the picture goes through the relay today ([relais.en.md](relais.en.md)). The direct connection sends it from one device to the other when their networks allow it. The relay stays there, ready to take over.
+Away from the computer's network, the picture goes through the relay ([relais.en.md](relais.en.md)). The direct connection sends it from one device to the other when their networks allow it. The relay stays there, ready to take over.
+
+**The rule above all others: never a session less smooth than with the relay alone. When in doubt, stay on the relay.**
 
 ## What the person experiences
 
 - The session opens through the relay, as today, with nothing more to wait for.
 - Meanwhile, the two devices look for each other. As soon as the direct path is measured to be better, the picture moves to it, with no picture lost. A notice says so once: “Direct connection: the picture arrives {n} ms sooner.”
-- If that path fails, the relay takes over. If it is impossible, nothing happens and the session stays on the relay.
+- If that path weakens or fails, the relay takes over. If it is impossible, nothing happens and the session stays on the relay.
 - The path can be read under the computer's name and in the statistics.
 
 ## Decided
 
-- **Off by default**, with the sentence saying that the IP address becomes visible to the other device. Admin allows it or not.
-- **Guests always go through the relay**: a share, “Watch”, a friend borrowing the computer, a device added by an invitation, a browser.
+- **Off by default on both sides**: in Link and in Admin. A trusted device turns both on in one go from Link, with a single sentence saying that the device's IP address **and** the computer's become visible to each other.
+- **Always through the relay**: a share, “Watch”, a friend borrowing the computer, a browser.
+- **May use it**, if Admin allows it: an added device, including one added by an invitation, and PlayStation games reached through the Station.
 - **No port opened on the router** (no UPnP, no NAT-PMP), **no outside service**, no extra port on the relay.
-- **Kyber is not modified**: no patch.
+- **Kyber is not modified.**
+- **PyroWave stays on the relay** in 0.90: its bitrates leave no margin. Chosen during a session, it brings the picture back to the relay.
+- **The picture is never sent twice**, hence a short stall when the path dies at once.
 
 ## The principle: the tunnel changes path, Kyber sees nothing
 
@@ -29,31 +34,33 @@ kyclient ─ loopback ─ app tunnel ─┬─ relay ──┬─ Admin agent �
                                   └─ direct ─┘
 ```
 
-A new channel, `kn-direct/1`, joins the two ends of the tunnel. It is QUIC, with the same `[flow][packet]` datagrams as `kn-media/1`. Both paths lead to the **same flows**: the authorisation, the socket to Kyber and the end of the session are today's. Closing a flow closes it on both.
+A new channel, `kn-direct/1`, joins the two ends of the tunnel. It is QUIC. Its datagrams are like those of `kn-media/1`, with two more fields: `[flow][epoch][number][packet]`. The epoch is used to put packets back in order at the change, the number to count losses and to resend. Both paths lead to the same socket to Kyber.
 
 ### Why not QUIC migration inside Kyber
 
-QUIC can change address along the way, and Kyber 0.30 allows it (quinn 0.11.9, default setting). But it has only one path at a time: when the address changes, it forgets its round trip, its send window and its packet size, and starts again cautiously, in the middle of the picture. Kyber would also have to be modified in every app.
-
-Measured on 29 December 2026 over loopback, with simulated delays: QUIC set up like Kyber's, 60 pictures per second in datagrams, moving from a relay at 20 or 45 ms (one way) to a direct path at 7 ms.
-
-| When moving to direct | Longest stall | Pictures lost | Packets thought lost |
-|---|---|---|---|
-| Kyber migrates by itself | 48 to 87 ms | 0 to 2 | 0 to 180 |
-| The tunnel changes, no precaution | 19 to 25 ms | 0 to 1 | 0 to 90 |
-| **The tunnel changes, packets put back in order** | **21 to 28 ms** | **0** | **0** |
-
-At 60 pictures per second, one arrives every 17 ms: 21 to 28 ms cannot be seen. The machine was busy and there was only one kind of traffic: the step 2 bench will tell how it behaves with a real Station. With 0.2% of random losses, the measurement could not separate them: this QUIC runs out of breath even before the change. A direct path that loses more than the relay is therefore worthless, even if shorter.
+QUIC can change address along the way, and Kyber 0.30 allows it (quinn 0.11.9, default setting). But it has only one path at a time: when the address changes, it forgets its round trip, its send window and its packet size, and starts again cautiously, in the middle of the picture (a 48 to 87 ms stall in a first test). Kyber would also have to be modified in every app.
 
 ## Finding each other
 
-1. **The address seen from outside.** The app and the Station each already have a UDP socket open to the relay. The relay tells them the address and port it sees (`observed`), and again if they change. The direct channel uses the **same socket**: the opening in the router already exists.
-2. **IPv6.** A second socket, with the device's public address. Nothing to ask the relay.
-3. **The exchange.** The app gives its addresses to Admin (`POST /api/stream/direct`) over `admin_tls`: encrypted end to end, Admin's certificate pinned, the device's account checked. Admin answers with its own and a secret for this session. The relay carries this exchange without being able to read or change it.
-4. **The probes.** Both ends send each other small packets signed with that secret, at the same time: each one opens its router to the other. A probe from an unexpected port, but correctly signed, gives one more address to try.
-5. **The channel.** A pair of addresses that answers both ways gets `kn-direct/1`. The Station presents its usual identity, the one the app knows; the app, a key drawn for the session and announced in step 3.
+1. **Agreement first.** Admin allows it, the app has it on: before that, neither gives nor looks for an address.
+2. **The address seen from outside.** The app and the Station each already have a UDP socket open to the relay. The relay tells them the address and port it sees (`observed`), and again if they change. The direct channel uses the **same socket**: the opening in the router already exists.
+3. **IPv6.** A second socket, with the device's **temporary** address. If the system has none, or if it belongs to a VPN: no IPv6.
+4. **The exchange.** The app gives its addresses to Admin (`POST /api/stream/direct`) over `admin_tls`: encrypted end to end, Admin's certificate pinned, account checked. Admin answers with its own and a secret for this search. The relay carries this exchange without being able to read or change it.
+5. **The probes.** Both ends send each other small signed packets, at the same time: each one opens its router to the other. A correctly signed probe from an unexpected port gives one more address to try, if it passes the same filter.
+6. **The channel.** An address that answered a challenge gets `kn-direct/1`. The Station presents its usual identity, which the app checks against the 26-character identifier it kept; the app proves that it holds the secret, for this TLS connection only.
 
-Limits: 8 addresses per side, one probe every 50 ms per address, 3 seconds in all. Then another try after 30 seconds, 2 minutes, then every 10 minutes; at once if either address changes.
+### Limits, held by the Station
+
+| What | At most |
+|---|---|
+| Addresses per side, learned ones included | 8 |
+| Probes to an address that does not answer | 5, further and further apart, then dropped |
+| Searches at the same time | one per Station |
+| Between two searches | 30 seconds |
+| Searches per hour | 20 |
+| Length of a search | 3 seconds |
+
+A requested IPv4 address must be the one the relay sees for this app. The app itself tries again after 30 seconds, 2 minutes, then every 10 minutes, and as soon as its network changes, within these limits.
 
 ### Which networks
 
@@ -68,25 +75,66 @@ Limits: 8 addresses per side, one probe every 50 ms per address, 3 seconds in al
 
 No guessing of ports: it is slow, unreliable, and looks like a scan. The bench will count the share of successes per kind of network; this document gives no figure before that.
 
+## What Kyber handles badly: losses
+
+This is what drives the rules for changing path. Kyber slows down at each lost packet (Cubic congestion control), and its send window only reopens slowly. Measured on 29 December 2026 with [`tools/bascule`](../tools/bascule/src/main.rs), 60 pictures per second, relay at 45 ms (one way), direct at 7 ms:
+
+| Situation | 20 Mbit/s | 60 Mbit/s |
+|---|---|---|
+| Return to the relay after 10 s of direct **without loss** | no picture lost | no picture lost |
+| The same, the direct path having lost 0.05% | picture broken for over 7 s | picture broken for over 7 s |
+| The same, bitrate cut to a third at the change | pictures still lost 6 s later | picture broken for over 7 s |
+| Relay alone, 24 ms (one way), 0.05% of losses, with no change of path at all | picture broken | picture broken |
+
+The last line says that it is not the change of path that breaks the picture, but the losses. In a real session, error correction and automatic bitrate soften this: the picture becomes less fine instead of breaking. The bench will measure it with the real Kyber. Consequences:
+
+- **the direct path must be clean**: we do not move to it if it loses, we leave it as soon as it loses more than the relay;
+- **we leave early**: a few losses are enough to shrink the window, and it is then missing on the long path;
+- lowering the bitrate on return helps, but is not enough: it is a precaution, not the solution.
+
+The same test with another of quinn's congestion controls (BBR) holds: 8 to 34 pictures lost out of 480 through the relay alone, instead of nearly all, and 1 at most on return. Kyber would have to be modified, on the Station; it would also help the relay and Wi-Fi. To be studied separately, with a throttled network and the real Kyber: the direct connection does not depend on it.
+
 ## Changing path
 
-**To direct.** It must be *proven* better, not merely open:
+### To direct: prove it
 
-- for 1.5 seconds, the same echoes go through both paths, end to end;
-- the round trip must be at least 2 ms shorter, with no more losses;
-- Kyber's packets must fit. When the direct connection is allowed, the tunnel therefore limits these packets to 1350 bytes from the start of the session, on both paths. A packet that does not fit goes through the relay.
+1. **Echoes**, for a second and a half, through both paths, at the **real size** of the picture's packets. The round trip must be at least 2 ms shorter, with **no loss** on the direct path.
+2. **A short load**, in four 200 ms steps, up to the picture's current bitrate. It stops at the first lost packet or as soon as the round trip grows by 10 ms, on either path: we then stay on the relay, whose picture has not suffered. This is what spots a network that throttles UDP.
+3. **The move.** Each end now sends on the direct path and marks the end on the relay. The other keeps the first direct packets until that mark, then hands them over in order, spread out. The wait follows the measured gap between the two paths, plus half and 20 ms, limited in time (300 ms) and in memory (2 MiB).
+4. **On trial**, the first five seconds: any loss, or a round trip that grows by 10 ms, and the relay takes over.
 
-Each end then moves what it sends to the direct path and marks the end on the relay. The other keeps the first direct packets until that mark, 60 ms at most: they are put back in order. The picture is never sent twice: a limited uplink could not carry it.
+When the direct connection is allowed, the tunnel limits Kyber's packets to 1350 bytes from the start of the session. **A packet that no longer fits makes the session leave the direct path entirely**: never a picture split between the two paths.
 
-**To the relay.** Its connection stays open for the whole session.
+### To the relay
 
-- **Doubt**: with no news from the direct path for 100 ms (or three round trips), the end sends again through the relay whatever was not confirmed, and sends on both paths. Kyber discards the duplicates.
-- **Return**: if the direct path answers again within a second, the doubt is lifted. Otherwise it is closed, and the search starts again later. After three failures in ten minutes, the session stays on the relay.
-- The relay also takes over when it becomes clearly better again (10 ms, for 2 seconds).
+Its connection stays open for the whole session.
 
-**What is true of a failure.** A path that dies without warning is only discovered by its silence. In the same measurement, a 100 ms gap stalls the picture for about 130 ms; thanks to the resending, no picture is lost at 20 Mbit/s, two at 60 Mbit/s. Doing better would mean sending the picture twice all the time. A planned end (setting turned off, relay better) has no stall.
+- **Intended**: setting turned off, PyroWave, relay better by 10 ms for 2 seconds. The picture waits for the difference between the two paths: 47 to 71 ms measured for a relay at 45 ms. It is short, it is not “without a stall”.
+- **It loses**: three packets lost in ten seconds, unless the relay was losing as many just before.
+- **It goes silent**: nothing for a round trip and 100 ms, **while the relay answers**. Everything moves to the relay at once; the direct path only gets probes. Whatever was not confirmed is sent again, three pictures at most, spread out.
+- **Both go silent** (a phone's Wi-Fi pausing): this is not a failure. Nothing changes and nothing is counted.
 
-**The relay restarts.** The picture goes on over the direct path, whereas it stops today. The app's sign of life also goes through `kn-direct/1` until the relay is back. A KyberNow account then lasts only until its token ends (2 minutes): only the relay can renew it.
+After a return, the automatic bitrate is told that the path has changed (`new_path()`), so that it does not mistake the longer round trip for a busy network. If there were losses, the bitrate starts at a third and climbs as long as nothing is lost.
+
+To go back to direct, everything must be proven again. After three failures in ten minutes, the session stays on the relay.
+
+**What a failure costs**, measured, three tries per case, from the last picture received:
+
+| Relay (one way) | Stall | Pictures lost at 20 Mbit/s | at 60 Mbit/s |
+|---|---|---|---|
+| 24 ms | 140 to 155 ms | 4 | 6 to 8 |
+| 45 ms | 160 to 190 ms | 4 | 7 |
+
+Doing better would mean sending the picture twice all the time, which is ruled out.
+
+**Beats**: one every 30 ms while the picture moves, one per second when the screen is still, so as not to wake a phone's radio.
+
+### The relay stops
+
+- **It restarts**: the picture goes on over the direct path, whereas it stops today. Only the app's sign of life goes through `kn-direct/1` until it is back.
+- **A device of the Station** (Kyber account): the Station alone decides, the session goes on.
+- **A KyberNow account**: only the relay renews its token. The session ends exactly when the last one expires, with no tolerance: 2 minutes at most.
+- A removed flow does not survive for all that: it falls with its authorisation.
 
 **Change of network** (Wi-Fi to 4G): the relay follows first, then the search starts again from the new address.
 
@@ -96,11 +144,12 @@ Each end then moves what it sends to the direct path and marks the end on the re
 |---|---|---|
 | `hello.observe` | app, Station → relay | true: wants to know its address |
 | `observed` | relay → app, Station | `ip`, `port`; after `welcome`, then at each change; never on the TCP fallback |
-| `open_flow`, `to: "tunnel"` | app → relay → Station | service flow: echoes through the relay and end mark; Admin answers, nothing reaches Kyber |
-| `access_check` | relay → Station | `account`, or all: a right or an account has changed |
-| `GET /api/stream/info`, `direct` | Station → app | `{"allowed": bool, "reason": null\|"off"\|"guest"\|"relay"}` |
-| `POST /api/stream/direct` | app → Station, over `admin_tls` | `v`, `key` (fingerprint of the app's key), `addresses`; answer: `id`, `secret`, `addresses`, `expires` |
+| `open_flow`, `to: "tunnel"` | app → relay → Station | service flow: echoes and end mark, **signed** (secret, direction, counter); accepted only for an authorised client with a search or a channel in progress |
+| `access_check` | relay → Station | `account` (or all), `at` (the relay's time): a right, a device or an account has changed |
+| `GET /api/stream/info` and `prepare`, `direct` | Station → app | `{"allowed": bool, "reason": null\|"off"\|"guest"\|"relay"}` |
+| `POST /api/stream/direct` | app → Station, over `admin_tls` | `v`, `addresses`; answer: `id`, `secret`, `addresses`, `expires` |
 | `DELETE /api/stream/direct` | app → Station | the session goes back to the relay |
+| `direct_hello`, `direct_ready`, `direct_use` | first stream of `kn-direct/1` | the app's search and proof; this channel's flow numbers; which way to send from now on |
 
 Settings: `[relay] direct` in `kyber-admin.toml`, `PUT /api/relay {"direct"}`, and `PUT /api/computer/away {"direct"}` for a trusted device ([droits.en.md](droits.en.md)).
 
@@ -111,75 +160,98 @@ An unknown message or field is already ignored. All three must be on 0.90:
 | Missing | What happens |
 |---|---|
 | Relay 0.13.5, or someone's own relay not updated | no `observed`: `reason: "relay"`, the app looks for nothing |
-| Station 0.13.5 | no `direct` in `info`: the app looks for nothing and the setting says why |
+| Station 0.13.5 | no `direct`: the app looks for nothing and the setting says why |
 | App 0.13.5 | it asks for nothing, the Station sends nothing |
 
 A relay hosted by someone can do it as soon as it is updated, on the same UDP port. If it is reached over TCP, there is no address to tell: everything goes through it.
 
 ## Security
 
-- **Encryption**: the picture stays encrypted by Kyber end to end, as today. `kn-direct/1` adds TLS 1.3, each end checking the other's key.
-- **Who may use it**: only a device whose session is already authorised to reach Kyber (`grant_device`), and which was not added by an invitation. Never a guest, a friend or a browser. Admin checks again on request and at each sign of life.
-- **What the channel carries**: this session's flows to Kyber, and Admin with the same guard as through the relay. Not the rest of the network, not the consoles.
-- **End of access**: device removed, account blocked in Admin, session ended, “Access away from home” turned off, computer lent: all already go through `revoke_where`, which closes the flow and therefore both paths, at once. If a right or an account changes on the relay, the relay warns the Station (`access_check`): the direct path closes at once and only reopens with a fresh token.
-- **Silent Station**: outside a search in progress, its socket answers no one but the relay. During the search, a packet without a valid signature is dropped without an answer, and QUIC is only open to an address already proven.
-- **Accepted addresses**: public only. Never a local, private, broadcast or reserved address: the app cannot make the Station write to its own network.
-- **Secret**: drawn for each search, kept in memory, expiring with it. A replayed or outdated probe is refused.
-- **Relay**: it learns nothing new, it already sees both addresses. If it gave a false one, the search would fail and the session would stay with it.
-- **IP addresses**: exchanged only between this session's two devices, kept in memory, erased at the end. No log, no statistics, no help file: these say “IPv4” or “IPv6”. A test checks it.
+- **Encryption**: the picture stays encrypted by Kyber end to end, as today. `kn-direct/1` adds TLS 1.3, with fixed roles and ALPN, and no session resumption.
+- **Who may use it**: a request that came over `admin_tls`, from the client whose session (or console game) is in progress, with its account, and never a guest, a friend borrowing the computer or a browser. This is checked on request and at each sign of life.
+- **A channel belongs to an authorisation**, and falls with it. A single function cuts everything an access kept open: device removed or blocked, right lost, account deleted, invitation expired, session ended, start of a loan, “Access away from home” turned off, relay changed, Station detached. In under a second.
+- **A right that changes on the relay**: the Station closes this account's direct path and refuses, for direct, any token issued before the time given by `access_check`. Through the relay, today's rule does not change: the session may last about another 3 minutes 30 (token, clock tolerance, authorisation).
+- **What the channel carries**: this session's flows to Kyber, and those to the consoles the Station has already accepted for this client. The Station gives their numbers, which belong to the channel: they point to nothing else. To Admin, the sign of life and the end of the direct path, nothing more.
+- **Silent Station**: outside a search, its socket listens only to the relay; during one, only to proven addresses. The rest is dropped before QUIC, without an answer.
+- **Allowed addresses**: a single function, the same on both sides, for a given address as for a learned one. It unfolds disguised forms, accepts only ordinary public ranges, and refuses the networks of its own interfaces, its own outside address and ports below 1024.
+- **Probes**: signed over the version, the search, the direction, a counter and a challenge. An answer is never larger than the request. Only the answer to a challenge proves an address.
+- **Memory**: everything that waits or is kept for resending is limited in bytes; a channel that exceeds it closes.
+- **The relay**: it already sees both addresses. It can neither read the exchange nor sign a message of the channel. It could give a false address: at worst, the search fails, or the packets, still encrypted, keep going through it while the path is shown as “direct”. So you choose your relay as you choose whom to trust with your connections. **The agreement does not carry over to another relay**: changing it turns the setting off.
+- **IP addresses**: exchanged only between this session's two devices, kept in memory, erased at the end. No log, no Admin feed, no statistics, no help file, blocking included: these say “IPv4” or “IPv6”. A test checks it.
 
 ## Settings and texts
 
-Those of the mockups ([REGLAGES.md](refonte-0.90/REGLAGES.md), [SESSION.md](refonte-0.90/SESSION.md), in French).
+Those of the mockups ([REGLAGES.md](refonte-0.90/REGLAGES.md), [SESSION.md](refonte-0.90/SESSION.md), in French), except the sentence about the address, to be completed.
 
 | Where | What |
 |---|---|
 | Link, computer settings, Connection | path in use today: “Direct, on your network”, “Direct, over the internet”, “Via the relay” |
-| | “Direct connection away from home”, off; greyed out if Admin does not allow it, with the reason |
+| | “Direct connection away from home”, off. “The picture takes the shortest path, without going through the relay. In return, this device and the computer can see each other's IP address.” Not allowed in Admin: greyed out, with the reason, except for a trusted device |
 | | “Your guests”: “They always go through the relay.” |
 | Session, under the name and in the statistics | “Direct connection” or “Via the relay” |
 | Session, statistics | the switch, taking effect at once; “This network doesn't allow it: the session stays on the relay.” |
-| Notices, once per session each | “Direct connection: the picture arrives {n} ms sooner.”; “The session goes through the relay, without interruption.” |
-| Admin, access away from home | “Direct connection”, under “Access away from home” |
+| Notices, once per session each | “Direct connection: the picture arrives {n} ms sooner.”; “The session goes through the relay.” |
+| Admin, access away from home | “Direct connection”, under “Access away from home”, off |
 
-- **{n}** is measured: the median picture latency over the 2 seconds before, minus that of the 2 seconds after. Below 1 ms, the notice stays silent and only the path line changes.
-- The notice waits for another notice to end, and never appears during the first pictures.
-- No notice for a search or a failure: the session is fine, there is nothing to say.
+- **{n}** is measured: the median picture latency before the move, minus the one after. Below 1 ms, no notice: only the path line changes.
+- “The session goes through the relay, **without interruption**” (mockup) becomes “The session goes through the relay.”: there is a short stall.
+- The notice waits for another notice to end, and never appears during the first pictures. No notice for a search or a failure.
 - In the core, `RouteTransport` gains `direct_away` (“Direct connection”, code 3 of the bridges). `direct` remains the local network: automatic bitrate, PyroWave and the Auto profile still tell “at home” from “away from home”.
 
 ## Web client
 
-**No, it stays on the relay.** A page can neither share the tunnel's socket nor send the probes. WebTransport, which Kyber can serve, needs a Station reachable from the internet, so an open port. That leaves WebRTC, which can cross routers: it would have to be added to the Station next to Kyber, for a second picture path. To be studied separately, not in 0.90.
+**Away from home, it stays on the relay.** On the computer's network, it already reaches it without one. A page can neither share the tunnel's socket nor send the probes. WebTransport, which Kyber can serve, needs a Station reachable from the internet, so an open port. That leaves WebRTC, which can cross routers: it would have to be added to the Station next to Kyber, for a second picture path. To be studied separately, not in 0.90.
 
 ## What is not in it
 
-- PlayStation consoles reached through a Station: through the relay.
-- Kyber's TCP control (`kyber_tcp`): through the relay. Picture, sound, keyboard, mouse and controllers take the direct path.
+- Kyber's TCP control (`kyber_tcp`) and the opening of a console session, over TCP: through the relay. Picture, sound, keyboard, mouse and controllers take the direct path.
 - Returning to the local network mid-session, when coming home: at the next connection.
 
 ## Bench
 
-Two levels, the same cases:
+1. **Measuring program** ([`tools/bascule`](../tools/bascule/src/main.rs), quinn 0.11.9 and quinn-proto 0.11.18, like Kyber): what Kyber's QUIC sees when the path changes. It **does not simulate** QUIC inside QUIC, error correction, recovery after a loss, automatic bitrate, sound, controls or jitter. It ran on a busy Mac: the stalls are orders of magnitude.
+2. **Network simulated in memory** (`server/relay/tests/direct.rs`): the real relay, the agent and the tunnel, behind routers of all kinds. Fast, run at each change.
+3. **Linux VM** (`server/relay/tests/banc-reseaux.sh`): network namespaces, real NAT rules, `netem`, then the **real Kyber**.
 
-1. **In the tests** (`server/relay/tunnel`): a NAT simulated in memory (same port or one port per destination; filter that is open, per address, per address and port), delays, losses, UDP blocked. Fast, run at each change.
-2. **In the Linux VM**: network namespaces, real NAT rules and `netem`, local relay, real test Station.
+### Networks and versions
 
 | Case | Expected |
 |---|---|
 | Two ordinary routers; double NAT; IPv6 only | direct |
 | One port per destination on one side, then both | relay, or direct if the filter allows it; relay |
-| UDP blocked on one side; relay 0.13.5; Station 0.13.5; app 0.13.5 | relay, as today |
-| Losses of 0.5 and 2%, 20 ms jitter | no going back and forth |
-| Direct path cut, then restored | relay without ending the session, then direct |
-| Wi-Fi to 4G; relay restarted | session kept |
-| Device removed, account blocked, switches turned off, in a direct session | direct closed in under a second |
+| UDP blocked on one side; relay, Station or app 0.13.5 | relay, as today |
+| Relay restarted; Wi-Fi to 4G | session kept |
 
-Measured: share of successes per case, time before direct, round trip and picture latency before and after, longest stall, pictures lost, amount sent twice, processor at both ends.
+### Smoothness, with the real Kyber, a limited uplink, at 20 and 60 Mbit/s, three tries
+
+| Case | Expected |
+|---|---|
+| Ten minutes of direct at 0.05, 0.1 and 0.5% of losses, then a cut | direct left early; time before a stable picture and bitrate after 10 s, compared with the relay alone |
+| Direct path shorter, but throttled below the picture's bitrate | no move, or return in under 2 s |
+| Relay at 90 ms (one way), both ways | no picture lost on an intended move |
+| Wi-Fi pausing for 100 to 300 ms on both paths, ten times | no failure counted |
+| Packet size reduced along the way, including IPv6 and VPN | full return to the relay |
+| Still screen, sleep then wake | battery, first picture, session kept |
+| Sound and controllers at each move | gaps, offset from the picture, button delay |
+| Processor on a TV and a TV box, 60 Mbit/s | no more than through the relay |
+
+### Access
+
+| Case | Expected |
+|---|---|
+| Each refused address range and form, given or learned | never a packet to it |
+| Requests one after another, silent addresses | packets sent counted, within the limits |
+| Removal, blocking, loan, expired invitation, switches, end by Admin, detachment, relay changed, with the relay present then silent | channel closed in under a second |
+| Token from before a change of rights; relay stopped | refused; end exactly at expiry |
+| Another client's flow, unknown number, console not accepted, each Admin route through the channel | refused |
+| Probe replayed, from another search or in the other direction; unsigned mark | no effect |
+| Unknown packets, with and without a search | no answer |
+| Browser, guest, friend borrowing | refused |
+| Logs, feed, statistics, help file, blocking included | no address |
 
 ## Steps
 
-Three PRs to `refonte-0.90`, each usable alone and with nothing visible before the last:
-
-1. **Relay and Station**: `observed`, service flow, agent, authorisation in Admin, simulated NAT.
-2. **Core**: search, measurement, moving and returning, path announced, VM bench.
-3. **Texts, settings, display**: French and English catalogues, bridges for every app, complete use in Link for Mac.
+1. **Access**, a small separate PR, useful to the relay as of today: a single cutting function, one key per device, several authorisations per client. Shared with the extra display and sending.
+2. **Relay and Station**: `observed`, service flow, agent, authorisation in Admin, simulated network.
+3. **Core**: search, proof, moving and returning, automatic bitrate told, VM bench with the real Kyber.
+4. **Texts, settings, display**: French and English catalogues, bridges for every app, complete use in Link for Mac.
