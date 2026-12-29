@@ -630,3 +630,35 @@ fn tout_voir_arrive_par_morceaux() {
         assert_eq!(count(&t), 300, "{place:?}");
     }
 }
+
+/// Tout ce qui se choisit à l'accueil tient dans l'écran, avec « Prêter » et sans jeux, sur chaque appareil, dans les deux
+/// langues ; et rien n'annonce d'autres ordinateurs quand il n'y en a pas.
+#[test]
+fn l_accueil_tient_dans_l_ecran() {
+    use crate::vues::accueil::Command;
+    for (place, size) in [(Place::Deck, (1728.0, 1080.0)), (Place::Tv, (1920.0, 1080.0))] {
+        for english in [false, true] {
+            crate::i18n::force_english(english);
+            for titles in [false, true] {
+                let mut w = world();
+                w.machines.truncate(1);
+                (w.console, w.card, w.account) = (None, true, None);
+                let m = &mut w.machines[0];
+                if !titles { m.titles = Titles::Hidden }
+                m.keeps_profiles = true;
+                m.commands = vec![Command { act: "connecter", label: tx("link.tv.home.connect").into(), main: true, ..Command::default() }, Command { act: "preter", label: tx("settings.pret.preter").into(), ..Command::default() }, Command { act: "computer", label: tx("link.tv.home.computer").into(), ..Command::default() }];
+                let mut t = Try::new(place);
+                crate::i18n::force_english(english);
+                t.ui = Ui::new(place, size, w);
+                t.win = Window::new(SHEET, crate::cristal::Screen { w: size.0, h: size.1, k: 1.0, reduced: false });
+                t.wait(600.0);
+                for n in t.win.all(".t-act .t-it,.t-prof .t-it,.q-ban,.q-ban .t-it,.t-haut .t-it", 0) {
+                    let r = t.win.rect(n).unwrap();
+                    assert!(r[0] >= 40.0 && r[0] + r[2] <= size.0 - 40.0, "{place:?}, anglais {english}, titres {titles} : « {} » {r:?}", t.win.dom.text_of(n));
+                }
+                assert!(!t.there(".t-autres"), "aucun autre ordinateur");
+            }
+        }
+    }
+    crate::i18n::force_english(false);
+}
