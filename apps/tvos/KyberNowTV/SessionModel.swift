@@ -428,8 +428,7 @@ class SessionModel: ObservableObject {
             KyberLog.app.notice("caméra : \(offered ? "proposée" : "plus proposée", privacy: .public) par l'ordinateur")
             cameraOffered = offered
             if offered, host.cameraOffered != true, !isVisitor {
-                host.cameraOffered = true
-                store.update(host)
+                commit { $0.cameraOffered = true }
             }
             cameraOfferChanged(offered)
         }
@@ -448,8 +447,7 @@ class SessionModel: ObservableObject {
         engine.onPyroWaveFallback = { [weak self] _, text in self?.pyrowaveFallback(text) }
         engine.onEncoderCeiling = { [weak self] mbps in
             guard let self, !self.isVisitor else { return }
-            self.host.settings.encoderMax = mbps
-            self.store.update(self.host)
+            self.commit { $0.settings.encoderMax = mbps }
         }
         engine.onGameFullscreen = { game in
             KyberLog.app.notice("ordinateur : \(game ? "jeu en plein écran" : "pas de jeu en plein écran", privacy: .public)")
@@ -590,8 +588,7 @@ class SessionModel: ObservableObject {
         }
         startedAt = Date()
         if !isVisitor {
-            host.lastSession = Date()
-            store.update(host)
+            commit { $0.lastSession = Date() }
         }
         revealed()
         padsUnavailableNotice()
@@ -683,6 +680,13 @@ class SessionModel: ObservableObject {
         engine?.restoreMode()
     }
 
+    /// Ce que la session change de son ordinateur, et rien d'autre : sur sa copie, et sur
+    /// celle de la liste. Les réglages s'ouvrent pendant la session : ce qu'on y change reste.
+    func commit(_ change: (inout Host) -> Void) {
+        change(&host)
+        if !isVisitor, let next = SessionRules.committed(change, on: store.host(host.id)) { store.update(next) }
+    }
+
     /// Profil changé en session : le cœur change le débit en direct, ou
     /// relance l'image pour le 4:4:4, le format ou le transport.
     func select(_ profile: Profile) {
@@ -693,8 +697,7 @@ class SessionModel: ObservableObject {
             runAutoTest()
             return
         }
-        host.settings.apply(profile)
-        store.update(host)
+        commit { $0.settings.apply(profile) }
         // Un profil choisi en session reprend la main sur « Passer en HEVC ».
         codecOverride = nil
         engine?.setSettings(engineSettings)
@@ -1018,13 +1021,10 @@ class SessionModel: ObservableObject {
     func recordEnd(last: CGImage?, hdr: Bool) {
         guard !isVisitor else { return }
         if let last { store.imagery.saveLast(last, for: host) }
-        if let revealedAt {
-            let m = streamMode
-            host.recordSession(start: revealedAt, latency: engine?.sessionLatency, width: m.width, height: m.height, refresh: m.refresh,
-                               codec: engineSettings.codec, mbps: host.settings.bitrate(width: m.width, height: m.height, refresh: m.refresh),
-                               route: path.transport, hdr: hdr)
-        }
-        store.update(host)
+        guard let revealedAt else { return }
+        let m = streamMode, latency = engine?.sessionLatency, codec = engineSettings.codec, route = path.transport
+        let mbps = host.settings.bitrate(width: m.width, height: m.height, refresh: m.refresh)
+        commit { $0.recordSession(start: revealedAt, latency: latency, width: m.width, height: m.height, refresh: m.refresh, codec: codec, mbps: mbps, route: route, hdr: hdr) }
     }
 
     // MARK: - Démonstrations

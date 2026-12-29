@@ -177,38 +177,50 @@ struct SessionDrawer: View {
 
     private var head: some View {
         let high: CGFloat = form == .card ? 60 : 52
-        return HStack(spacing: 0) {
-            KNPressable(action: { act(.open(.computer)) }, radius: 9, focusGap: -3) { s in
-                HStack(spacing: 9.3 * u) {
-                    if bar.stele { CrystalBlockImage(shape: .stele, tint: .rubis, side: 32 * u) } else { KNMark(product: .link, side: 26.25 * u) }
-                    VStack(alignment: .leading, spacing: 0) {
-                        KNText(bar.name, .custom(15, weight: 600, leading: 1.22), maxLines: large ? 2 : 1)
-                        KNText(bar.place, .custom(13.05, leading: 1.22), color: SessionInk.quiet, maxLines: large ? 2 : 1)
-                    }
-                }
-                .padding(.horizontal, 9 * u)
-                .frame(maxWidth: .infinity, minHeight: high, alignment: .leading)
-                .background(s.pressed ? SessionInk.medium : .clear)
+        // En grand texte, l'état passe sous le nom : aucun mot coupé.
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                computer(high)
+                if !large { state }
+                PanelIcon(icon: .non, label: t("common.closeTheSessionBar")) { act(.close) }
             }
-            .accessibilityLabel(Text(verbatim: "\(bar.name), \(bar.place)"))
-            KNPressable(action: { act(.open(.state)) }, radius: 8, focusGap: -3) { s in
-                HStack(spacing: 9.3 * u) {
-                    light
-                    VStack(alignment: .leading, spacing: 0) {
-                        KNText(bar.state, .custom(15, weight: 600, leading: 1.22), maxLines: 1).fixedSize()
-                        KNText(bar.latency, .custom(12, leading: 1.22, tracking: -0.035, mono: true), color: SessionInk.quiet, maxLines: 1).fixedSize()
-                    }
-                }
-                .padding(.horizontal, 9 * u)
-                .frame(minHeight: 52)
-                .background(s.pressed ? SessionInk.medium : .clear, in: RoundedRectangle(cornerRadius: 8))
-            }
-            .accessibilityLabel(Text(verbatim: "\(t("group.statistics")), \(bar.state), \(bar.latency)"))
-            PanelIcon(icon: .non, label: t("common.closeTheSessionBar")) { act(.close) }
+            if large { state }
         }
         .padding(EdgeInsets(top: 5.25 * u, leading: 9 * u, bottom: 5.25 * u + 1, trailing: 4.5 * u))
         .background(SessionInk.soft)
         .overlay(alignment: .bottom) { PanelHair(ink: SessionInk.line) }
+    }
+
+    private func computer(_ high: CGFloat) -> some View {
+        KNPressable(action: { act(.open(.computer)) }, radius: 9, focusGap: -3) { s in
+            HStack(spacing: 9.3 * u) {
+                if bar.stele { CrystalBlockImage(shape: .stele, tint: .rubis, side: 32 * u) } else { KNMark(product: .link, side: 26.25 * u) }
+                VStack(alignment: .leading, spacing: 0) {
+                    KNText(bar.name, .custom(15, weight: 600, leading: 1.22), maxLines: large ? 3 : 1)
+                    KNText(bar.place, .custom(13.05, leading: 1.22), color: SessionInk.quiet, maxLines: large ? 2 : 1)
+                }
+            }
+            .padding(.horizontal, 9 * u)
+            .frame(maxWidth: .infinity, minHeight: high, alignment: .leading)
+            .background(s.pressed ? SessionInk.medium : .clear)
+        }
+        .accessibilityLabel(Text(verbatim: "\(bar.name), \(bar.place)"))
+    }
+
+    private var state: some View {
+        KNPressable(action: { act(.open(.state)) }, radius: 8, focusGap: -3) { s in
+            HStack(spacing: 9.3 * u) {
+                light
+                VStack(alignment: .leading, spacing: 0) {
+                    KNText(bar.state, .custom(15, weight: 600, leading: 1.22), maxLines: 1).fixedSize()
+                    KNText(bar.latency, .custom(12, leading: 1.22, tracking: -0.035, mono: true), color: SessionInk.quiet, maxLines: 1).fixedSize()
+                }
+            }
+            .padding(.horizontal, 9 * u)
+            .frame(minHeight: 52)
+            .background(s.pressed ? SessionInk.medium : .clear, in: RoundedRectangle(cornerRadius: 8))
+        }
+        .accessibilityLabel(Text(verbatim: "\(t("group.statistics")), \(bar.state), \(bar.latency)"))
     }
 
     @ViewBuilder private var light: some View {

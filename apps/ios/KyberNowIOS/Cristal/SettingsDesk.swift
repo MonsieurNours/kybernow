@@ -271,10 +271,11 @@ struct ComputerSettings: View {
 
     // MARK: Ce que l'on demande
 
-    /// En session, ce qui peut s'appliquer tout de suite s'applique.
+    /// En session, ce qui peut s'appliquer tout de suite s'applique, à partir de l'ordinateur
+    /// tel que la liste l'a (un nom, une couleur ou un profil y sont peut-être déjà changés).
     private func edit(_ host: Host, _ change: (inout ConnectionSettings) -> Void) {
         let kept = host.settings.keepLastImage
-        if let live = app.session, live.host.id == host.id { live.edit(change) } else if var h = store.host(host.id) { change(&h.settings); store.update(h) }
+        if let live = app.session, live.host.id == host.id { live.settingsReturned(); live.edit(change) } else if var h = store.host(host.id) { change(&h.settings); store.update(h) }
         if kept, store.host(host.id)?.settings.keepLastImage == false { store.imagery.forgetLast(host) }
     }
 
@@ -282,7 +283,7 @@ struct ComputerSettings: View {
         guard !station.act(a, host, store: store, console(host)) else { return }
         let live = app.session.flatMap { $0.host.id == host.id ? $0 : nil }
         switch a {
-        case let .profile(p): app.apply(p, to: host)
+        case let .profile(p): if let live { live.settingsReturned(); live.select(p) } else { app.apply(p, to: host) }
         case .test: if live != nil { live?.runAutoTest() } else { app.autoTest.open(host, origin: .settings) }
         case let .hdr(on): if let live { live.setHDR(on) } else { edit(host) { $0.hdr = on } }
         case .admin: app.openAdmin(host)

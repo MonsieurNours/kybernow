@@ -242,7 +242,7 @@ struct RootStage: View {
         }
         // Le clavier passe par-dessus : une page qui en a besoin fait elle-même de la place.
         .ignoresSafeArea(.keyboard)
-        .knClearEdges()
+        .knPlainEdges()
         .environment(\.knCommands, commands)
         #if DEBUG
         .transformEnvironment(\.knFrozen) { if let i = app.vitrineInstant { $0 = i } }

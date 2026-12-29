@@ -225,7 +225,7 @@ struct KeyRow: View {
             .padding(.vertical, 6).padding(.leading, 8).padding(.trailing, 48)
         }
         .scrollIndicators(.hidden)
-        .knClearEdges()
+        .knPlainEdges()
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
         .overlay(alignment: .trailing) {
             // Ouvert par l'ordinateur, un toucher sur l'image ne le replie plus.

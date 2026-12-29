@@ -17,8 +17,7 @@ extension SessionController {
     func edit(live: Bool = true, _ change: (inout ConnectionSettings) -> Void) {
         guard !isVisitor else { return }
         let codec = host.settings.codec
-        change(&host.settings)
-        store.update(host)
+        commit { change(&$0.settings) }
         if host.settings.codec != codec { codecOverride = nil }
         guard live else { return }
         engine?.setSettings(engineSettings)
@@ -290,7 +289,7 @@ extension SessionController {
         case let .touch(i): setDirectTouch(i == 1)
         case let .autoKeyboard(on): setAutoKeyboard(on)
         case let .screenPad(i): if (i == 0) != (host.settings.screenPadLayout == .full) { toggleScreenPadLayout() }
-        case let .haptics(on): host.settings.screenPadHaptics = on ? .medium : .off; store.update(host)
+        case let .haptics(on): commit { $0.settings.screenPadHaptics = on ? .medium : .off }
         case let .mouse(i): setMouse(MouseChoice.allCases[i])
         case let .pen(i): if pen.choices.indices.contains(i) { setPenMode(pen.choices[i].mode) }
         case .controlIsCommand, .immersive, .menu: break

@@ -245,9 +245,8 @@ final class SessionController: SessionModel {
 
     func setHDR(_ on: Bool) {
         guard !isGuest, hdrState.available, on != host.settings.hdr else { return }
-        host.settings.hdr = on
+        commit { $0.settings.hdr = on }
         hdrAsked = on ? Date() : nil
-        if !isBorrower { store.update(host) }
         engine?.setHDR(on)
     }
 
@@ -295,8 +294,7 @@ final class SessionController: SessionModel {
     }
 
     private func applyMicrophone(_ on: Bool) {
-        host.settings.microphone = on
-        if !isVisitor { store.update(host) }
+        commit { $0.settings.microphone = on }
         if on { UISounds.shared.hush() }
         micUI.set(on)
         refreshMic()
@@ -340,8 +338,7 @@ final class SessionController: SessionModel {
     /// pour l'ordinateur, appliqué tout de suite.
     func setPenMode(_ mode: PenMode) {
         guard mode != host.settings.pen else { return }
-        host.settings.pen = mode
-        if !isVisitor { store.update(host) }
+        commit { $0.settings.pen = mode }
         engine?.setPenMode(mode)
         refreshPen()
     }
@@ -951,10 +948,12 @@ final class SessionController: SessionModel {
         AppModel.shared?.openSettings(host)
     }
 
+    /// Reprend l'ordinateur de la liste tel que les réglages l'ont laissé : nom, couleur, profil et le reste.
     func settingsReturned() {
-        guard !isVisitor, isLive, let saved = store.host(host.id), saved.settings != host.settings else { return }
+        guard !isVisitor, let saved = store.host(host.id), saved != host else { return }
         let old = host.settings
         host = saved
+        guard isLive, saved.settings != old else { return }
         if saved.settings.codec != old.codec { codecOverride = nil }
         engine?.setSettings(engineSettings)
         streamView.mouseMode = saved.settings.mouse.streamMode
@@ -1046,8 +1045,7 @@ final class SessionController: SessionModel {
 
     /// Souris : Auto (jeu en plein écran), Bureau, Jeu.
     func setMouse(_ choice: MouseChoice) {
-        host.settings.mouse = choice
-        store.update(host)
+        commit { $0.settings.mouse = choice }
         streamView.mouseMode = choice.streamMode
     }
 
@@ -1133,8 +1131,8 @@ final class SessionController: SessionModel {
     /// Bouton de la barre : la manette s'affiche (et se branche sur
     /// l'ordinateur) ou se retire (et se débranche) ; retenu pour cet ordinateur.
     func toggleScreenPad() {
-        host.settings.screenPad.toggle()
-        store.update(host)
+        let on = !host.settings.screenPad
+        commit { $0.settings.screenPad = on }
         showScreenPad(host.settings.screenPad)
     }
 
@@ -1149,8 +1147,8 @@ final class SessionController: SessionModel {
     /// Le petit bouton de la manette : Complète ou Simple, retenu pour cet
     /// ordinateur. La manette reste branchée, à la même place.
     func toggleScreenPadLayout() {
-        host.settings.screenPadLayout = host.settings.screenPadLayout == .full ? .simple : .full
-        store.update(host)
+        let layout: ScreenPadLayout = host.settings.screenPadLayout == .full ? .simple : .full
+        commit { $0.settings.screenPadLayout = layout }
     }
 
     /// Pavé tactile ou toucher direct.

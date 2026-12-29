@@ -227,7 +227,8 @@ struct PhoneBar: View {
     var body: some View {
         VStack(spacing: 4 * u) {
             Rectangle().fill(kn.line).frame(height: 1)
-            HStack(spacing: 0) {
+            // En très grand texte, deux par rangée : aucun mot n'est coupé.
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: u > 1.45 ? 2 : Available.extraDisplay ? 4 : 3), spacing: 0) {
                 item(.plus, Ecran.link("tel.add"), Ecran.link("home.add")) { app.add() }
                 item(.code, Ecran.link("tel.join"), Ecran.link("home.join")) { app.join() }
                 item(.scan, Ecran.link("tel.scan"), Ecran.link("phone.home.scan")) { app.scan() }
@@ -601,15 +602,23 @@ struct PhoneTitles: View {
         }
     }
 
+    private func headRow(_ name: String, all: Bool) -> some View {
+        HStack(spacing: 0) {
+            KNText(name, .custom(17, weight: 620, leading: 1.06), maxLines: all ? 1 : 2).accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 8 * u)
+            HStack(spacing: 4 * u) {
+                if all { KNText(Ecran.link("titles.tout"), .body(15, weight: 550), color: kn.muted, maxLines: 1) }
+                KNIcon(.suite, side: KNIcon.side(for: 12) * u, color: kn.muted)
+            }
+        }
+    }
+
     private func head(_ name: String, enabled: Bool) -> some View {
         KNPressable(action: { app.present(.titles(host.id)) }) { _ in
-            HStack(spacing: 0) {
-                KNText(name, .custom(17, weight: 620, leading: 1.06), maxLines: 1).accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 8 * u)
-                HStack(spacing: 4 * u) {
-                    KNText(Ecran.link("titles.tout"), .body(15, weight: 550), color: kn.muted, maxLines: 1)
-                    KNIcon(.suite, side: KNIcon.side(for: 12) * u, color: kn.muted)
-                }
+            // « Tout voir » ne tient pas à côté : sa flèche le dit.
+            ViewThatFits(in: .horizontal) {
+                headRow(name, all: true)
+                headRow(name, all: false)
             }
             .padding(.horizontal, 20 * u)
             .frame(height: 44 * u)

@@ -132,6 +132,11 @@ final class AppModel: ObservableObject {
         borrowed = BorrowedStore(demo: demo)
         playstation = PlayStationStore(demo: demo)
         playstation.woke = { _ in UISounds.shared.play(.lamp) }
+        playstation.staying = { [weak self] in
+            let from = self?.place
+            return { self?.place == from }
+        }
+        playstation.mayOpen = { [weak self] in self?.session == nil && self?.playstation.sessions.isEmpty != false }
         // L'écran du test du profil Auto : celui de l'appareil (« Comme cet écran »).
         autoTest = AutoTestModel(store: store)
         defer { journey.app = self }

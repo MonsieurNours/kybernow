@@ -22,5 +22,7 @@ suit "$MAC/Cristal/PretDialogues.swift" "await app.borrowed.check(" 3 "asked.cur
 suit "$MAC/Cristal/PretDialogues.swift" "try await app.borrowed.add(" 2 "asked.current(mine)"
 suit "$APP/KyberNowIOS/AppModel.swift" "await accounts.beforeSession" 3 "place == from"
 suit "$APP/KyberNowIOS/Cristal/Modele.swift" "for: .milliseconds(900)" 2 "place == from"
-suit "$MAC/PlayStation.swift" "let ready = await wake(" 5 "app.place == from"
+suit "$MAC/PlayStation.swift" "let ready = await wake(" 4 "still?() != false"
+grep -B3 -F "play(c, app: app, remote: remote)" "$MAC/PlayStation.swift" | grep -qF "still?() != false" || { echo "ÉCHEC : une console jointe de loin ouvre la partie sans vérifier où l'on est"; exit 1; }
+grep -qF "playstation.staying = " "$APP/KyberNowIOS/AppModel.swift" && grep -qF "playstation.mayOpen = " "$APP/KyberNowIOS/AppModel.swift" || { echo "ÉCHEC : l'iPhone ne dit plus où l'on est à ses consoles"; exit 1; }
 echo "home-rules : tout est bon"

@@ -615,6 +615,12 @@ final class PlayStationStore: ObservableObject {
     var onChange: (() -> Void)?
     /// La console réveillée répond.
     var woke: ((UUID) -> Void)?
+    /// Retient où en est la personne, et dit plus tard si elle y est encore : une
+    /// console réveillée ou jointe de loin répond parfois après plus d'une minute.
+    /// nil : la partie s'ouvre toujours.
+    var staying: (@MainActor () -> @MainActor () -> Bool)?
+    /// Faux : une session ou une partie est déjà à l'écran, rien ne s'ouvre par-dessus.
+    var mayOpen: (@MainActor () -> Bool)?
     /// La dernière image de cette console s'efface (Mac : HostImagery).
     var forgetPicture: ((UUID) -> Void)?
 
@@ -868,6 +874,7 @@ final class PlayStationStore: ObservableObject {
               let station = awayStation(c), let console = hosts?.console(for: station, route: .relay) else { return }
         reaching.insert(c.id)
         Task {
+            let still = staying?()
             defer { reaching.remove(c.id); waking.remove(c.id) }
             let remote: PlayStation.Remote
             do {
@@ -900,6 +907,8 @@ final class PlayStationStore: ObservableObject {
                 app.show(PSText.end(.unreachable) ?? "", warning: true)
                 return
             }
+            // Parti ailleurs pendant ce temps : la partie ne s'ouvre pas toute seule.
+            guard still?() != false else { return }
             play(c, app: app, remote: remote)
         }
     }
@@ -990,16 +999,12 @@ final class PlayStationStore: ObservableObject {
         #else
         waking.insert(c.id)
         Task {
-            #if os(iOS)
-            let from = app.place
-            #endif
+            let still = staying?()
             let ready = await wake(c, registered: registered)
             waking.remove(c.id)
-            #if os(iOS)
             // Parti ailleurs pendant le réveil : la console est allumée, la partie ne s'ouvre pas toute seule.
-            guard app.place == from else { return }
-            #endif
-            if ready { play(c, app: app) }
+            guard ready, still?() != false else { return }
+            play(c, app: app)
         }
         #endif
     }
@@ -1044,7 +1049,7 @@ final class PlayStationStore: ObservableObject {
             s.bringToFront()
             return
         }
-        guard let registered = registered(c) else { return }
+        guard let registered = registered(c), mayOpen?() != false else { return }
         let address = remote?.address ?? live(c)?.address ?? c.address
         var console = c
         console.lastSession = Date()
