@@ -46,17 +46,35 @@ import SwiftUI
                 try? await Task.sleep(for: .milliseconds(120))
             }
         }
-        func spoken() -> [String] {
-            var names: [String] = [], left = 6000
-            func walk(_ e: Any?) {
-                guard left > 0, let a = e as? NSAccessibilityProtocol else { return }
-                left -= 1
-                if let l = a.accessibilityLabel(), !l.isEmpty { names.append(l) }
-                a.accessibilityChildren()?.forEach(walk)
+        /// Ce que lit un lecteur d'écran : par la même porte que VoiceOver, depuis un autre fil.
+        func spoken() async -> [String] {
+            await withCheckedContinuation { done in
+                Thread.detachNewThread {
+                    var names: [String] = [], left = 3000
+                    func get(_ e: AXUIElement, _ k: String) -> CFTypeRef? { var v: CFTypeRef?; return AXUIElementCopyAttributeValue(e, k as CFString, &v) == .success ? v : nil }
+                    func walk(_ e: AXUIElement) {
+                        guard left > 0 else { return }
+                        left -= 1
+                        let said = [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute].compactMap { get(e, $0) as? String }.first { !$0.isEmpty }
+                        if let said { names.append("\(get(e, kAXRoleAttribute) as? String ?? "?") \(said)") }
+                        for c in get(e, kAXChildrenAttribute) as? [AXUIElement] ?? [] { walk(c) }
+                    }
+                    let app = AXUIElementCreateApplication(getpid())
+                    AXUIElementSetMessagingTimeout(app, 3)
+                    let windows = get(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
+                    (windows.isEmpty ? [app] : windows).forEach(walk)
+                    done.resume(returning: names)
+                }
             }
-            walk(host)
-            return names
         }
+        // La fenêtre existe pour de bon, mais hors de tous les écrans, et l'app ne passe pas devant.
+        let right = NSScreen.screens.map(\.frame.maxX).max() ?? 0, top = NSScreen.screens.map(\.frame.maxY).max() ?? 0
+        window.setFrameOrigin(NSPoint(x: right + 4000, y: top + 4000))
+        func away() -> Bool { !NSScreen.screens.contains { $0.frame.intersects(window.frame) } }
+        guard away() else { print("à voir     la fenêtre d'essai toucherait un écran : pas ouverte"); return }
+        window.orderFrontRegardless()
+        guard away() else { window.orderOut(nil); expect(false, "la fenêtre d'essai est venue sur un écran"); return }
+        defer { window.orderOut(nil) }
         // SwiftUI ne construit son arbre que si quelqu'un l'écoute, comme VoiceOver.
         NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
         // Opaque d'abord : le témoin de l'essai lui-même.
@@ -65,26 +83,29 @@ import SwiftUI
             host.superview?.alphaValue = alpha
             s.openPanel(.state)
             try? await Task.sleep(for: .milliseconds(500))
-            _ = spoken()
+            _ = await spoken()
             try? await Task.sleep(for: .milliseconds(300))
-            let names = spoken()
+            let names = await spoken()
             await click(CGPoint(x: s.panelRect.maxX - 27, y: s.panelRect.minY + 27))
             results.append((s.panel == nil, names))
         }
         print("opaque : clic \(results[0].closed ? "reçu" : "perdu"), \(results[0].names.count) éléments nommés")
-        // Sans fenêtre affichée, SwiftUI peut ne rien recevoir, même opaque : l'essai ne dit alors rien.
-        guard results[0].closed, !results[0].names.isEmpty else {
-            print("à voir     clic et VoiceOver : rien reçu, même opaque ; se vérifie avec une fenêtre affichée (tests/surimpression --usage)")
-            s.toggleBar()
-            s.toggleBar()
-            try? await Task.sleep(for: .milliseconds(300))
-            expect(s.barVisible && s.keyMode, "la barre s'ouvre au clavier")
-            s.openPanel(.state)
-            try? await Task.sleep(for: .milliseconds(500))
-            return
+        guard results[0].closed else { return expect(false, "même opaque, le clic n'arrive pas : l'essai ne dit rien") }
+        expect(results[1].closed, "transparente, un clic sur la croix ferme le panneau")
+        print("lecteur d'écran, opaque : \(results[0].names.count) éléments : \(results[0].names.prefix(10).joined(separator: " | "))")
+        if results[0].names.count < 5 { print("à voir     VoiceOver : rien à lire ici, même opaque") } else {
+            expect(results[1].names == results[0].names, "transparente, le lecteur d'écran lit les mêmes \(results[1].names.count) éléments")
         }
-        expect(results[1].closed == results[0].closed, "transparente, le clic fait la même chose : \(results[1].closed ? "reçu" : "perdu")")
-        expect(results[1].names == results[0].names, "transparente, VoiceOver lit les mêmes \(results[1].names.count) éléments : \(results[1].names.prefix(8).joined(separator: " | "))")
+        // La manette et le clavier passent par la même conduite : aller à une commande, l'ouvrir.
+        s.setBar(false)
+        s.trialPad("combo")
+        try? await Task.sleep(for: .milliseconds(400))
+        s.trialPad("droite"); s.trialPad("a")
+        try? await Task.sleep(for: .milliseconds(400))
+        expect(s.panel != nil, "transparente, une commande choisie sans souris ouvre son panneau (\(s.panel?.rawValue ?? "aucun"))")
+        s.trialPad("combo")
+        try? await Task.sleep(for: .milliseconds(400))
+        s.toggleBar()
         s.openPanel(.state)
         s.toggleBar()
         s.toggleBar()
