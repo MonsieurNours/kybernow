@@ -79,6 +79,7 @@
   }
   p {
     position: absolute;
+    box-sizing: border-box;
     margin: 0;
     left: 50%;
     bottom: 104px;

@@ -123,6 +123,11 @@ struct KNDot: View {
 }
 
 extension View {
+    /// Sans le flou que le système ajoute, depuis iOS 26, là où une vue qui défile passe sous une barre.
+    @ViewBuilder func knPlainEdges() -> some View {
+        if #available(iOS 26, macOS 26, tvOS 26, *) { scrollEdgeEffectHidden(true, for: .all) } else { self }
+    }
+
     /// L'ombre portée d'une surface, comme `box-shadow` : rien sous la surface
     /// elle-même, donc rien ne fonce ses bords ni un fond translucide.
     /// `blur` : le flou des maquettes ; `y` : son décalage.

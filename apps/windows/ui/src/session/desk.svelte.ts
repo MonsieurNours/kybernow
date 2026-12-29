@@ -7,6 +7,7 @@
 import { lang, load, tx } from '$cristal/texts'
 import type { Asks, BarFacts, CardFacts, ConsoleControls, ControlsFacts, NoticeFacts, Panel, PictureFacts, SessionFacts, ShareFacts, ShareTab, ShortcutFacts, SoundFacts, StatsFacts } from '$cristal/session'
 import { available } from '../cristal/available.svelte'
+import { answerBy, noticeBy } from '../lib/arrivals'
 import { tintOf } from '../cristal/tints.svelte'
 import type {
   BarComputer,
@@ -47,6 +48,7 @@ import type {
 import { invoke, leftText, lendDurations, listen, roleKbm, roleOf, rolePads, rolePlays, shareQualities, sinceText, values } from '../lib/api'
 import { setLang, t } from '../lib/i18n/index.svelte'
 import { relayPhase } from '../lib/relay.svelte'
+import { asked, takenBack } from './loan'
 import type { Sign } from './signs'
 
 const s = (k: string, p?: Record<string, string | number>) => tx('session', k, p)
@@ -589,6 +591,7 @@ export class Desk {
       const pads = kind === 'reminder_pad' ? ['L1', 'R1', 'Start', 'Select'] : undefined
       return this.deck.notify({ text: pads ? s(this.handle ? 'arrival.menuAndShortcuts' : 'arrival.barAndShortcuts') : text, icon: pads ? 'pad' : 'clavier', pads, ms: 5000, low: !pads })
     }
+    if (kind === 'loan_end' && this.borrow?.notice) return this.deck.notify(takenBack(this.borrow.host, noticeBy(`${this.id} loan ${this.borrow.notice.at}`, this.borrow.notice.at) * 1000))
     if (kind === 'share' || kind === 'lend') return this.asked(kind, text, live)
     const icons: Record<string, string> = { gamepad: 'pad', mic: 'micro', camera: 'cam', record: 'rond', eye: 'oeil', keyboard: 'clavier', help: 'aide' }
     this.deck.notify({ text, icon: icon ? (icons[icon] ?? icon) : undefined }, live)
@@ -601,6 +604,7 @@ export class Desk {
     const q = kind === 'share' ? this.share?.requests.at(-1) : this.lend?.requests.at(-1)
     const detail = q ? this.from(q) : ''
     this.tab = kind
+    if (kind === 'lend' && q) return this.borrows(q as LendRequest)
     this.deck.notify({
       title: detail ? text : undefined,
       text: detail || text,
@@ -613,6 +617,11 @@ export class Desk {
           ]
         : [{ label: s('common.show'), run: () => this.deck.openBar('share') }],
     })
+  }
+  private borrows(q: LendRequest) {
+    const answer = (yes: boolean) => void this.lendAct('lend_answer', { request: q.id, accept: yes, steam: this.steam ? 'host' : 'friend' })
+    const slot = q.kind === 'slot'
+    this.deck.notify(asked({ name: q.name, app: this.from({ app: q.app, away: false }), away: q.away, slot, ends: answerBy(`${this.id} ${q.id}`) * 1000 }, answer, (n) => this.deck.notify(n)))
   }
   private fail = (e: unknown) => this.deck.notify({ text: String(e), icon: 'aide', tone: 'averti' })
 

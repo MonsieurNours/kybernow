@@ -1,0 +1,144 @@
+{
+ "captures": {
+  "admin.accueil": {
+   "l": 1280,
+   "h": 800,
+   "source": "maquette"
+  },
+  "admin2.compte.oui": {
+   "l": 1280,
+   "h": 750,
+   "source": "maquette"
+  },
+  "admin2.inst.des": {
+   "l": 1280,
+   "h": 750,
+   "source": "maquette"
+  },
+  "admin2.inst.mac": {
+   "l": 1280,
+   "h": 750,
+   "source": "maquette"
+  },
+  "ajouter.ordi.a1": {
+   "l": 1360,
+   "h": 850,
+   "source": "maquette"
+  },
+  "ajouter.tel.a2": {
+   "l": 600,
+   "h": 1298,
+   "source": "maquette"
+  },
+  "ajouter.tele.a2": {
+   "l": 1360,
+   "h": 765,
+   "source": "maquette"
+  },
+  "computer.maj.dispo": {
+   "l": 1360,
+   "h": 850,
+   "source": "maquette"
+  },
+  "computer.pret": {
+   "l": 1360,
+   "h": 850,
+   "source": "maquette"
+  },
+  "computer.test.fin": {
+   "l": 1360,
+   "h": 850,
+   "source": "maquette"
+  },
+  "console.code": {
+   "l": 1360,
+   "h": 850,
+   "source": "maquette"
+  },
+  "deck.accueil": {
+   "l": 1280,
+   "h": 800,
+   "source": "maquette"
+  },
+  "installer.acces": {
+   "l": 1040,
+   "h": 700,
+   "source": "maquette"
+  },
+  "installer.appareil.demande": {
+   "l": 1040,
+   "h": 700,
+   "source": "maquette"
+  },
+  "linkos.boitier": {
+   "l": 1360,
+   "h": 765,
+   "source": "maquette"
+  },
+  "phone.accueil": {
+   "l": 600,
+   "h": 1298,
+   "source": "maquette"
+  },
+  "phone.rejoindre": {
+   "l": 600,
+   "h": 1298,
+   "source": "maquette"
+  },
+  "pret.ami.ordi.lanceur": {
+   "l": 1360,
+   "h": 850,
+   "source": "maquette"
+  },
+  "relais2.espace.eq": {
+   "l": 1280,
+   "h": 750,
+   "source": "maquette"
+  },
+  "relais2.form.proteger": {
+   "l": 1280,
+   "h": 750,
+   "source": "maquette"
+  },
+  "session.bureau.ouvert": {
+   "l": 1360,
+   "h": 850,
+   "source": "maquette"
+  },
+  "session.bureau.pan.commandes": {
+   "l": 1360,
+   "h": 850,
+   "source": "maquette"
+  },
+  "session.bureau.pan.partage.code": {
+   "l": 1360,
+   "h": 850,
+   "source": "maquette"
+  },
+  "session.bureau.pan.son.camera": {
+   "l": 1360,
+   "h": 850,
+   "source": "maquette"
+  },
+  "session.tele.ouvert": {
+   "l": 1360,
+   "h": 765,
+   "source": "maquette"
+  },
+  "session.telephone.ouvert": {
+   "l": 1360,
+   "h": 628,
+   "source": "maquette"
+  },
+  "tv.accueil": {
+   "l": 1360,
+   "h": 765,
+   "source": "maquette"
+  },
+  "web.accueil": {
+   "l": 1280,
+   "h": 716,
+   "source": "maquette"
+  }
+ }
+}

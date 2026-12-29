@@ -1119,7 +1119,17 @@ Contrat d'Admin : `POST /api/stream/station/check` (même droit que « Mettre à
 Les apps Mac et Windows ont une icône près de l'horloge : dans la barre des menus sur Mac, dans la zone de notification sur Windows. Elle reste tant que l'app tourne, fenêtre ouverte ou fermée, et donne accès à tout ce qu'il faut pour se connecter vite.
 
 - **Dessin** : le symbole de KyberNow Link seul (état `now` de [brand/v2](../brand/v2/README.md)), d'une seule couleur : image modèle sur Mac (le système la teinte), blanche ou noire selon le thème de la barre des tâches sur Windows. Il ne ressemble pas à l'icône de KyberNow Station (la tuile en couleur et sa pastille) : sur un PC qui a les deux, deux icônes. En session, le symbole s'allume (variante distincte, lisible en petit). Infobulle : « KyberNow Link », en session « KyberNow Link · en session sur {nom} » / “KyberNow Link · in session on {name}”, sur plusieurs ordinateurs « KyberNow Link · en session sur {n} ordinateurs » / “KyberNow Link · in session on {n} computers”.
-- **Clic** : sur Mac, un clic ouvre le menu. Sur Windows, clic droit ou gauche ouvre le même menu (au clic gauche, après le délai du double clic de Windows) ; un double clic ouvre la fenêtre.
+- **Dessin sur Mac depuis la 0.90** : sept états, d'une seule couleur, lisibles sans elle (`brand/v3/produits/icones-systeme/mac`). Plusieurs à la fois, le premier de cette liste : une demande attend, enregistrement, prêté, en session, mise à jour, aucun ordinateur en ligne, au repos. L'infobulle et VoiceOver disent l'état.
+- **Clic** : sur Mac, un clic ouvre le **panneau**, un clic droit (ou Ctrl + clic) le menu. Sur Windows, clic droit ou gauche ouvre le même menu (au clic gauche, après le délai du double clic de Windows) ; un double clic ouvre la fenêtre.
+
+### Panneau (Mac)
+
+Sous l'icône, 392 points de large, au thème de l'app. Il se ferme par Échap, un clic ailleurs ou une action qui mène ailleurs ; Échap et la flèche gauche remontent d'abord d'un niveau. Les commandes sont celles du menu, avec les mêmes mots.
+
+- **En tête** : « Vos ordinateurs » et leur compte (« Deux en ligne, un hors ligne » / “Two online, one offline”) ; ou la session, ses mesures, son image, « Afficher » et « Se déconnecter » (« Rendre l'ordinateur », « Quitter le partage »).
+- **Une carte**, quand quelque chose attend : d'abord quelqu'un qui demande à rejoindre ou à emprunter (« Afficher » mène à la demande, dans la session ou à l'accueil), sinon une version de l'app, avec « Mettre à jour » et « Plus tard » (jusqu'à la version suivante).
+- **Les ordinateurs** : dernière image, état, un seul bouton (« Se connecter », « Réveiller », « Réessayer », « Afficher », « Reprendre » pour un ordinateur prêté). Le premier ordinateur prêt a le seul bouton plein, si rien d'autre n'attend. Un clic sur la ligne ouvre ses profils, ses réglages, Admin et sa Station.
+- **En bas** : « Commandes de la session » pendant une session, « Ouvrir KyberNow Link », « Ajouter ou rejoindre », « Compte, réglages, quitter ».
 
 ### Menu
 
@@ -1169,6 +1179,8 @@ En bas :
 - La première fois que la fenêtre se ferme, une notification le dit, une seule fois : « KyberNow Link est toujours là » / “KyberNow Link is still here”, « Vos ordinateurs vous attendent dans la barre des menus. » / “Your computers are waiting in the menu bar.” (Windows : « … dans la zone de notification, près de l'horloge (sous la flèche ^ si Windows l'a rangée). » / “… in the notification area, next to the clock (under the ^ arrow if Windows tucked it away).” : Windows 11 range d'abord une nouvelle icône sous cette flèche).
 - Mac : l'icône du Dock n'est là que tant qu'une fenêtre est ouverte (accueil, réglages, session) ; sans fenêtre, l'app ne vit que dans la barre des menus. Rouvrir l'app (Finder, Launchpad, Spotlight) ouvre l'accueil.
 - **Ouvrir à l'ouverture de session** / “Open at login”, dans les Réglages de l'app, coché par défaut (dès le premier lancement de la version qui l'apporte ; une désactivation faite dans le système, Réglages Système ou Gestionnaire des tâches, est respectée). Aide : « KyberNow Link démarre avec votre Mac, sans fenêtre : vos ordinateurs vous attendent dans la barre des menus. » / “KyberNow Link starts with your Mac, without a window: your computers wait for you in the menu bar.” (Windows : « … démarre avec Windows, … dans la zone de notification. » / “… starts with Windows, … in the notification area.”). Lancée ainsi, l'app démarre sans fenêtre, dans l'icône seule.
+- **Démarrage (Mac)** : la fenêtre se montre avec sa première image. Ordinateur en ligne : le bloc s'allume, le trait passe, la dernière image vient, puis l'accueil, en 640 ms ; sinon le bloc reste éteint et l'accueil arrive en 560 ms. Mouvement réduit : un fondu. Rien n'attend le réseau. Les temps sont ceux du cœur (`STARTUP_*`).
+- **Tout premier lancement (Mac)** : trois étapes, « Réseau », « Votre compte », « Vos ordinateurs ». macOS demande l'accès au réseau local à la première recherche : l'app l'explique d'abord et **ne cherche rien avant « Continuer »**. Refusé : la page le dit, avec « Ouvrir Réglages Système » et « Continuer avec un compte ». Ouverte depuis l'image disque : « Copiez KyberNow Link sur ce Mac » passe avant. Qui avait déjà un ordinateur, une console, un compte, ou vu la bienvenue, ne voit pas ces étapes. Un lien ouvert à ce moment passe devant ; abandonné, les étapes reviennent. Une app d'essai ne propose jamais la copie.
 - Fenêtre fermée, l'app continue de suivre vos ordinateurs (moins souvent qu'avec la fenêtre ouverte, et tout de suite à l'ouverture du menu) : le menu et les notifications sont à jour.
 
 ### Notifications
@@ -1423,6 +1435,7 @@ Contrat : [titres.md](titres.md). Textes : `titles` des catalogues `ecrans/link`
 - **Dire où en est le titre**, sans jamais bloquer la session : un avis bref par étape, gardé tant que le titre est en route, en erreur s'il ne s'ouvrira pas. Ouvert : rien, on le voit.
 - **Un invité voit les titres sans pouvoir les ouvrir** : « {nom} vous montre ses jeux et ses apps. » ; pas de bouton, pas de favori, et ordinateur éteint, pas de « Choisissez un titre… ».
 - Un nom de titre ne va ni dans un journal, ni dans une notification du système.
+- **Sans image** : les initiales en blanc sur un dégradé en diagonale, une teinte parmi huit (`tint`), dans cet ordre : `#4A3FA8`→`#231C5E`, `#1F6F8B`→`#0D3242`, `#1E7A5A`→`#0C3527`, `#8A5A1B`→`#3D260A`, `#9A3B4F`→`#451824`, `#7A3C94`→`#351842`, `#3E5C8F`→`#1A2842`, `#5F6B2A`→`#292F10`.
 - L'app Linux a un premier usage sans la rangée : réglages de l'ordinateur, « Jeux et apps », un bouton par titre.
 
 ## Version 0.90 (Cristal)
@@ -1472,6 +1485,18 @@ La version 0.90 a son dessin : les maquettes de `docs/refonte-0.90/cristal`, val
 | Icône près de l'horloge | Une couleur, sept états lisibles sans elle ; un panneau au clic sur Windows et Mac, le menu du système au clic droit et sous Linux |
 
 Le détail est dans `docs/refonte-0.90` : [SESSION.md](refonte-0.90/SESSION.md), [REGLAGES.md](refonte-0.90/REGLAGES.md), [SYSTEME.md](refonte-0.90/SYSTEME.md), [FONCTIONS.md](refonte-0.90/FONCTIONS.md), [DEMARRAGE.md](refonte-0.90/DEMARRAGE.md) (démarrage, Link OS, console portable) et [ECRANS-MANQUANTS.md](refonte-0.90/ECRANS-MANQUANTS.md). Le lot d'une app recopie ici, dans la section concernée, ce qui devient la règle, et retire l'ancienne quand plus aucune app ne la suit.
+
+### Accueil et connexion au toucher
+
+Fait sur iPhone et iPad le 28/12/2026 ([IPHONE-IPAD.md](refonte-0.90/IPHONE-IPAD.md) : où est passé chaque élément).
+
+- **Quatre formes d'écran** : téléphone, téléphone couché, tablette couchée, tablette debout. Une fenêtre étroite, ou un texte très agrandi, prend celle du téléphone.
+- **Au téléphone, le bloc se glisse** d'un ordinateur à l'autre ; au bout de la suite, il résiste. Ses voisins dépassent de chaque côté et se touchent aussi. Les ordinateurs trouvés sur le réseau viennent après les siens.
+- **Hors de chez soi**, l'état reste « En ligne » et la phrase dit le chemin : « Hors de chez vous. La connexion passera par le relais. »
+- **Quand la place manque**, le bloc rapetisse le premier ; la page ne défile qu'ensuite. Deux boutons qui ne tiennent plus côte à côte passent l'un sous l'autre.
+- **Un échec** dit ce qui ne va pas, quoi vérifier, puis quoi faire ; « Revenir à l'accueil » est toujours là, au même endroit.
+- **La fin** ramène droit à l'accueil, sans page « Session terminée » ; une session arrêtée toute seule garde sa page et sa raison.
+- **Une feuille** monte du bas et se referme en la tirant ; sur tablette, un menu naît de son bouton.
 
 ### La session
 

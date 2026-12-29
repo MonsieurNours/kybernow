@@ -28,10 +28,16 @@ object Available {
     val muteHere get() = everything
     /** En session : passer à un autre ordinateur, le réveiller. */
     val otherComputers get() = everything
+    /** Garder ou non la dernière image d'un ordinateur. */
+    val keepPicture get() = everything
     /** Texte net (4:4:4) au choix, à part du profil. */
     val sharpText get() = everything
     /** En session : tous les réglages de l'ordinateur. */
     val settingsInSession get() = everything
+    /** En session : alléger l'image d'un geste, quand le réseau ralentit. */
+    val lighten get() = everything
+    /** En session : couper les vibrations de toutes les manettes. */
+    val rumbleSwitch get() = everything
     /** Vraie DualSense (fonction 5). */
     val realDualSense get() = everything
 }

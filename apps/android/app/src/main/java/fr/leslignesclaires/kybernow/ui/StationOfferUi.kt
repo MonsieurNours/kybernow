@@ -1,5 +1,7 @@
 package fr.leslignesclaires.kybernow.ui
 
+import fr.leslignesclaires.kybernow.ui.cristal.stopsTouch
+import fr.leslignesclaires.kybernow.ui.cristal.mainButton
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.activity.compose.BackHandler
@@ -30,8 +32,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -180,20 +180,11 @@ class StationNoticeActions(val update: (id: String, force: Boolean) -> Unit, val
 fun StationNoticePanel(notice: StationNotice, tasks: Map<String, StationTask>, actions: StationNoticeActions) {
     val s = LocalScale.current
     BackHandler { actions.close() }
-    val first = remember { FocusRequester() }
     val one = notice.entries.singleOrNull()
-    // Le focus revient au bouton principal quand il change (proposition, confirmation, « Fermer »).
-    val phase = when {
-        notice.allDone -> "done"
-        one != null -> tasks[one.id]?.let { it::class.simpleName } ?: "idle"
-        else -> "list"
-    }
-    LaunchedEffect(phase) { runCatching { first.requestFocus() } }
     val tv = s.tv
-    Box(
+    // Rien ne passe à l'écran de dessous, ni au doigt ni à la télécommande.
+    fr.leslignesclaires.kybernow.ui.cristal.Window(modifier = Modifier.fillMaxSize().stopsTouch()) { Box(
         Modifier.fillMaxSize().background(if (tv) Kn.ink else Color.Black.copy(alpha = 0.62f))
-            // Rien ne passe à l'écran de dessous.
-            .clickable(remember { MutableInteractionSource() }, indication = null) {}
             .statusBarsPadding().navigationBarsPadding().padding(s.dp(if (tv) 48f else 16f)),
         contentAlignment = Alignment.Center,
     ) {
@@ -234,14 +225,14 @@ fun StationNoticePanel(notice: StationNotice, tasks: Map<String, StationTask>, a
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(s.dp(10f)), verticalArrangement = Arrangement.spacedBy(s.dp(10f)), itemVerticalAlignment = Alignment.CenterVertically) {
                     when {
-                        done -> GlassButton(stringResource(R.string.session_close), actions.close, Modifier.focusRequester(first), selected = true)
-                        task is StationTask.Working -> GlassButton(stringResource(R.string.station_offer_later), actions.close, Modifier.focusRequester(first))
+                        done -> GlassButton(stringResource(R.string.session_close), actions.close, Modifier.mainButton(), selected = true)
+                        task is StationTask.Working -> GlassButton(stringResource(R.string.station_offer_later), actions.close, Modifier.mainButton())
                         task is StationTask.Confirm -> {
-                            PrimaryButton(stringResource(R.string.station_update_anyway), { actions.update(one.id, true) }, Modifier.focusRequester(first))
+                            PrimaryButton(stringResource(R.string.station_update_anyway), { actions.update(one.id, true) }, Modifier.mainButton())
                             GlassButton(stringResource(R.string.station_offer_later), actions.close)
                         }
                         else -> {
-                            PrimaryButton(stringResource(R.string.station_update), { actions.update(one.id, false) }, Modifier.focusRequester(first))
+                            PrimaryButton(stringResource(R.string.station_update), { actions.update(one.id, false) }, Modifier.mainButton())
                             GlassButton(stringResource(R.string.station_offer_later), actions.close)
                         }
                     }
@@ -252,15 +243,15 @@ fun StationNoticePanel(notice: StationNotice, tasks: Map<String, StationTask>, a
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(s.dp(10f)), verticalArrangement = Arrangement.spacedBy(s.dp(10f)), itemVerticalAlignment = Alignment.CenterVertically) {
                     if (notice.allDone) {
-                        GlassButton(stringResource(R.string.session_close), actions.close, Modifier.focusRequester(first), selected = true)
+                        GlassButton(stringResource(R.string.session_close), actions.close, Modifier.mainButton(), selected = true)
                     } else {
-                        PrimaryButton(stringResource(R.string.station_notice_update_all), actions.updateAll, Modifier.focusRequester(first))
+                        PrimaryButton(stringResource(R.string.station_notice_update_all), actions.updateAll, Modifier.mainButton())
                         GlassButton(stringResource(R.string.station_offer_later), actions.close)
                     }
                 }
             }
         }
-    }
+    } }
 }
 
 /** Une ligne de l'avis : le nom, « Version {v} » (ou le refus, son texte court), puis « Mettre à jour », « Mise à jour… » ou « À jour ». */

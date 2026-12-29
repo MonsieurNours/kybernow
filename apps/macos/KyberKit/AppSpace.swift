@@ -13,6 +13,12 @@ public enum AppSpace {
     /// signées autrement ne se partagent jamais un élément (le système
     /// demanderait le mot de passe du trousseau).
     public static let service = isTrial ? Bundle.main.bundleIdentifier ?? "fr.leslignesclaires.kybernow.essai" : "fr.leslignesclaires.kybernow"
+    /// Le nom d'un essai (« 0.90 essai 1 »), écrit dans son Info.plist par
+    /// apps/ios/scripts/sideload.sh ; nil dans une version livrée.
+    public static let trialName = (Bundle.main.object(forInfoDictionaryKey: "KyberNowTrial") as? String).flatMap { $0.isEmpty ? nil : $0 }
+    /// La version à montrer : celle de l'essai, sinon celle de l'app.
+    /// Les Stations et le cœur reçoivent toujours le vrai numéro.
+    public static var shownVersion: String { trialName ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—" }
     /// Le dossier dans Application Support.
     public static let folder = isTrial ? service : "KyberNow"
 }

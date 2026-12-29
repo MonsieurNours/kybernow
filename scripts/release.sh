@@ -96,6 +96,8 @@ CHANNEL=stable
 # Archive de l'app Mac (flux Sparkle, site) ; KyberNow-macOS.zip, son nom
 # jusqu'à la 0.4.2, est publié en copie pour les liens existants.
 MAC_ZIP=KyberNow-Link-macOS.zip
+# La première installation ; le zip reste l'archive des mises à jour (Sparkle).
+MAC_DMG=KyberNow-Link-macOS.dmg
 # Flux cumulatif des mises à jour de l'app Mac, publié par le site
 # (www.kybernow.app/updates/appcast.xml) : toutes les versions, bêtas comprises.
 SITE_FEED="site/updates/appcast.xml"
@@ -681,7 +683,7 @@ fichiers_de() {
         android) echo "KyberNow-Link-Android.apk" ;;
         webos) echo "KyberNow-Link-webOS.ipk" ;;
         app_mac) echo "app-mac-signee.zip" ;;
-        notarisation) echo "$MAC_ZIP" ;;
+        notarisation) echo "$MAC_ZIP $MAC_DMG" ;;
         tvos) echo "KyberSDK-tvOS.zip" ;;
         ios) echo "KyberSDK-iOS.zip" ;;
         station_mac) echo "KyberNow-Station-Mac.dmg KyberNow-Station-Mac-update.zip" ;;
@@ -838,6 +840,7 @@ construire_notarisation() {
         spctl --assess --type execute -vv "$app"
     fi
     ditto -c -k --keepParent "$app" "$E/$MAC_ZIP"
+    KYBERNOW_DMG_SIGNER=1 KYBERNOW_DMG_NOTARISER="$NOTARISER" "$ROOT/apps/macos/scripts/image-disque.sh" "$app" "$E/$MAC_DMG"
     rm -rf "$w"
 }
 construire_tvos() {
@@ -1075,11 +1078,14 @@ ditto -x -k "$OUT/$MAC_ZIP" "$V/app"
 ditto -x -k "$OUT/KyberNow-Station-Mac-update.zip" "$V/station"
 verifie() { local quoi=$1; shift; if "$@" > "$V/sortie" 2>&1; then echo "  ok   $quoi"; else echo "  NON  $quoi : $(tail -2 "$V/sortie" | tr '\n' ' ')"; VERIF=1; fi; }
 verifie "app Mac : signature Developer ID" codesign --verify --deep --strict "$V/app/KyberNow Link.app"
+verifie "app Mac (.dmg) : signature" codesign --verify "$OUT/$MAC_DMG"
 verifie "Station Mac (mise à jour) : signature" codesign --verify --deep --strict "$V/station/KyberNow Station.app"
 verifie "Station Mac (.dmg) : signature" codesign --verify "$OUT/KyberNow-Station-Mac.dmg"
 if [ "$NOTARISER" = 1 ]; then
     verifie "app Mac : ticket de notarisation agrafé" xcrun stapler validate "$V/app/KyberNow Link.app"
     verifie "app Mac : Gatekeeper" spctl --assess --type execute "$V/app/KyberNow Link.app"
+    verifie "app Mac (.dmg) : ticket agrafé" xcrun stapler validate "$OUT/$MAC_DMG"
+    verifie "app Mac (.dmg) : Gatekeeper" spctl --assess --type open --context context:primary-signature "$OUT/$MAC_DMG"
     verifie "Station Mac (mise à jour) : ticket agrafé" xcrun stapler validate "$V/station/KyberNow Station.app"
     verifie "Station Mac (.dmg) : ticket agrafé" xcrun stapler validate "$OUT/KyberNow-Station-Mac.dmg"
     verifie "Station Mac (.dmg) : Gatekeeper" spctl --assess --type open --context context:primary-signature "$OUT/KyberNow-Station-Mac.dmg"
