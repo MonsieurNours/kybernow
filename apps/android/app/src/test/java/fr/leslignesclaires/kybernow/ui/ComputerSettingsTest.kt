@@ -1,5 +1,9 @@
 package fr.leslignesclaires.kybernow.ui
 
+import fr.leslignesclaires.kybernow.ui.cristal.DrawnText
+import fr.leslignesclaires.kybernow.model.PyroWaveLink
+import fr.leslignesclaires.kybernow.model.PyroWaveChoice
+import androidx.compose.ui.semantics.getOrNull
 import android.app.Application
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
@@ -35,6 +39,7 @@ import fr.leslignesclaires.kybernow.core.ComputerRights
 import fr.leslignesclaires.kybernow.core.DownloadProgress
 import fr.leslignesclaires.kybernow.core.FormFactor
 import fr.leslignesclaires.kybernow.core.HostInfo
+import fr.leslignesclaires.kybernow.core.Reply
 import fr.leslignesclaires.kybernow.core.StationInfo
 import fr.leslignesclaires.kybernow.core.StationKept
 import fr.leslignesclaires.kybernow.core.StationMay
@@ -208,16 +213,99 @@ class ComputerSettingsTest {
         rule.onNodeWithText("Recherche…").assertDoesNotExist()
     }
 
+    /** La page de l'app, hors de chez soi : [reply], ce que l'ordinateur répond par le relais ; le nombre de lectures. */
+    private val reads = ArrayList<Int>()
+    private val sessions = kotlinx.coroutines.flow.MutableStateFlow(0)
+    private var reply: Reply<HostInfo> = Reply.Failed(30, "Le relais ne répond pas.")
+    private fun trusted(settings: String) = info(StationInfo("0.90.0", StationUpdate(), false)).copy(raw = """{"rights":{"settings":"$settings","text":"Prêté.","restart":true,"update":true}}""")
+
+    private fun page() {
+        status = HostStatus(true, away = true)
+        val mode = ScreenMode(1, 1920, 1080, 60)
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            AppFrame(FormFactor.PHONE, Appearance.DARK) {
+                fr.leslignesclaires.kybernow.ui.settings.KeepRead("a", status, computer, sessions, { status }) { reads += 1; status = status.heardAway(reply) }
+                HostSettingsContent(
+                    HostSettingsState(Host("a", "Atelier", "192.168.1.20", 41234, "sha256:ab", "m"), status, Screen(mode, listOf(mode), false, false), Decoders(DecoderInfo("hevc", 4096, 2160, true), null, null, true), "https://192.168.1.20:41234/"),
+                    HostSettingsActions({}, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {}, {}), "veille", computer, status.known?.rights,
+                )
+            }
+        }
+        turn(100)
+    }
+
+    private fun turn(ms: Long) { rule.mainClock.advanceTimeBy(ms); rule.waitForIdle(); rule.mainClock.advanceTimeBy(100); rule.waitForIdle() }
+
+    @Test
+    fun hors_de_chez_soi_la_page_lit_l_ordinateur_par_le_relais_et_reessaie() {
+        page()
+        assertEquals("lu dès l'ouverture", 1, reads.size)
+        rule.onNodeWithText("Le relais ne répond pas.").assertExists()
+        assertTrue("rien demandé sans droit connu", far.asked.isEmpty())
+        // Il répond enfin : l'essai suivant ouvre les réglages, sans rien toucher.
+        reply = Reply.Ok(trusted("open"))
+        turn(10_000)
+        assertEquals(2, reads.size)
+        rule.onNodeWithText("Rester éveillé pendant une session").assertExists()
+        turn(30_000)
+        assertEquals("lu, il ne redemande plus", 2, reads.size)
+    }
+
+    @Test
+    fun hors_de_chez_soi_rien_n_est_lu_pendant_une_session() {
+        sessions.value = 1
+        page()
+        turn(30_000)
+        assertEquals(0, reads.size)
+        reply = Reply.Ok(trusted("open"))
+        sessions.value = 0
+        turn(100)
+        assertEquals(1, reads.size)
+    }
+
+    @Test
+    fun au_retour_dans_l_app_droits_et_reglages_sont_relus() {
+        reply = Reply.Ok(trusted("open"))
+        page()
+        turn(100)
+        val before = far.asked.count { it == "GET" }
+        assertEquals(1, before)
+        far.all.getJSONObject("awake").put("session", false)
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        rule.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        turn(200)
+        assertEquals(2, reads.size)
+        assertFalse("changé ailleurs entre-temps", computer.all!!.getJSONObject("awake").getBoolean("session"))
+    }
+
+    @Test
+    fun une_coupure_garde_ce_qui_a_ete_lu_un_refus_le_ferme() {
+        val st = HostStatus(true, away = true).heardAway(Reply.Ok(trusted("open")))
+        assertTrue(st.known!!.rights.open)
+        assertTrue(st.heardAway(Reply.Failed(30, "Coupé.")).known!!.rights.open)
+        assertNull(st.heardAway(Reply.Failed(-401, "Refusé.")).known)
+        assertEquals("Refusé.", st.heardAway(Reply.Failed(-401, "Refusé.")).farError)
+    }
+
     // 4
 
     @Test
     fun avec_le_profil_bureau_standard_n_est_pas_propose_et_le_dit() {
         set = HostSettings(profile = Profile.DESKTOP, hdr = true)
         show(FormFactor.PHONE, hdr = HdrState(true, true), start = "image")
-        rule.onNodeWithText("Le profil Bureau envoie toujours le texte net.", substring = true).assertExists()
+        rule.onNodeWithText("Avec Bureau, c'est le texte net ou le HDR.", substring = true).assertExists()
         val plain = rule.onNode(hasContentDescription("Standard") or hasText("Standard") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected))
         plain.assertIsNotEnabled()
         assertTrue("le HDR reste", set.hdr)
+    }
+
+    @Test
+    fun avec_bureau_sans_ecran_hdr_la_phrase_ne_parle_pas_de_hdr() {
+        set = HostSettings(profile = Profile.DESKTOP)
+        show(FormFactor.PHONE, start = "image")
+        rule.onNodeWithText("Le profil Bureau envoie toujours le texte net.", substring = true).assertExists()
+        rule.onNodeWithText("le texte net ou le HDR", substring = true).assertDoesNotExist()
     }
 
     // 5 et 6
@@ -337,7 +425,7 @@ class ComputerSettingsTest {
     fun les_sessions_inactives_se_reglent_ici() {
         show(FormFactor.PHONE, start = "veille")
         rule.onNodeWithText("Sessions inactives").performScrollTo()
-        rule.onNode(hasContentDescription("30 min") or hasText("30 min")).performScrollTo().performClick()
+        rule.onNode(hasContentDescription("30\u00a0min") or hasText("30\u00a0min")).performScrollTo().performClick()
         rule.waitForIdle()
         assertTrue("${far.asked}", "PUT idle {\"minutes\":30}" in far.asked)
         assertEquals(30, computer.all!!.getJSONObject("idle").getInt("minutes"))
@@ -355,8 +443,9 @@ class ComputerSettingsTest {
 
     // 14
 
-    private fun pagesAtTwice(form: FormFactor) {
-        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+    /** Toutes les pages de l'ordinateur à [scale] fois la taille des textes : ni mot coupé, ni texte abrégé ou rogné. */
+    private fun pages(form: FormFactor, scale: Float) {
+        org.robolectric.RuntimeEnvironment.setFontScale(scale)
         status = HostStatus(true, info(StationInfo("0.90.0", StationUpdate(true, "0.90.1", installable = true), false)))
         set = HostSettings(profile = Profile.DESKTOP, mbps = 150)
         var page by mutableStateOf("image")
@@ -368,18 +457,37 @@ class ComputerSettingsTest {
             AppFrame(form, Appearance.DARK) {
                 androidx.compose.runtime.key(page) {
                     HostSettingsContent(
-                        HostSettingsState(Host("a", "Atelier", "192.168.1.20", 41234, "sha256:ab", "m", settings = set), status, Screen(mode, listOf(mode, ScreenMode(2, 1280, 720, 120)), false, false), Decoders(hevc, hevc, null, true), "https://192.168.1.20:41234/", hdr = HdrState(true, true), microphone = true),
+                        HostSettingsState(
+                            Host("a", "Atelier", "192.168.1.20", 41234, "sha256:ab", "m", settings = set, av1 = true), status, Screen(mode, listOf(mode, ScreenMode(2, 1280, 720, 120)), false, false), Decoders(hevc, hevc, hevc, true), "https://192.168.1.20:41234/",
+                            hdr = HdrState(true, true), pyrowave = PyroWaveChoice(true, null, PyroWaveLink.WIFI), microphone = true,
+                        ),
                         HostSettingsActions({}, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {}, {}), page, computer, rights,
                     )
                 }
             }
         }
-        val found = listOf("image", "son", "commandes", "connexion", "ecrans", "veille", "apps", "videos", "maj", "fiche").flatMap { id -> page = id; rule.waitForIdle(); LayoutCheck.problems(rule, lines = { true }).map { "$id : $it" } }
+        val found = listOf("image", "son", "commandes", "connexion", "ecrans", "veille", "apps", "videos", "maj", "fiche").flatMap { id ->
+            page = id; rule.waitForIdle()
+            // Les noms des formats restent lisibles : la colonne s'élargit avec les textes.
+            if (id == "image") for (name in listOf("HEVC", "H.264", "PyroWave")) {
+                val drawn = rule.onAllNodes(hasText(name), useUnmergedTree = true).fetchSemanticsNodes().mapNotNull { it.config.getOrNull(DrawnText)?.invoke() }
+                assertTrue("$name à $scale : ${drawn.map { it.scale }}", drawn.isNotEmpty() && drawn.all { it.scale > 0.85f })
+            }
+            LayoutCheck.problems(rule, lines = { true }).map { "$id : $it" }
+        }
         assertEquals(emptyList<String>(), found)
     }
 
-    @Test fun textes_a_200_pour_cent_au_telephone() = pagesAtTwice(FormFactor.PHONE)
-    @Test @Config(qualifiers = "fr-w1280dp-h800dp-land-xhdpi") fun textes_a_200_pour_cent_a_la_tablette() = pagesAtTwice(FormFactor.TABLET)
+    @Test fun textes_a_200_au_telephone() = pages(FormFactor.PHONE, 2f)
+    @Test @Config(qualifiers = "en-w411dp-h891dp-port-xxhdpi") fun textes_a_200_au_telephone_en_anglais() = pages(FormFactor.PHONE, 2f)
+    @Test @Config(qualifiers = "fr-w800dp-h1280dp-port-xhdpi") fun tablette_debout() = pages(FormFactor.TABLET, 1f)
+    @Test @Config(qualifiers = "en-w800dp-h1280dp-port-xhdpi") fun tablette_debout_en_anglais() = pages(FormFactor.TABLET, 1f)
+    @Test @Config(qualifiers = "fr-w800dp-h1280dp-port-xhdpi") fun tablette_debout_a_200() = pages(FormFactor.TABLET, 2f)
+    @Test @Config(qualifiers = "en-w800dp-h1280dp-port-xhdpi") fun tablette_debout_a_200_en_anglais() = pages(FormFactor.TABLET, 2f)
+    @Test @Config(qualifiers = "fr-w1280dp-h800dp-land-xhdpi") fun tablette_couchee_a_130() = pages(FormFactor.TABLET, 1.3f)
+    @Test @Config(qualifiers = "en-w1280dp-h800dp-land-xhdpi") fun tablette_couchee_a_130_en_anglais() = pages(FormFactor.TABLET, 1.3f)
+    @Test @Config(qualifiers = "fr-w1280dp-h800dp-land-xhdpi") fun tablette_couchee_a_200() = pages(FormFactor.TABLET, 2f)
+    @Test @Config(qualifiers = "en-w1280dp-h800dp-land-xhdpi") fun tablette_couchee_a_200_en_anglais() = pages(FormFactor.TABLET, 2f)
 
     // 15
 

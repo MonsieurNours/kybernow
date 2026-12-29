@@ -265,7 +265,7 @@ internal fun computerSections(state: HostSettingsState, actions: HostSettingsAct
         o.optJSONObject("awake")?.let { a -> add(switch("eveille", a.optBoolean("session")) { model.put("awake", of("session" to it)) }) }
         o.optJSONObject("idle")?.let { a ->
             val minutes = a.optJSONArray("choices")?.let { c -> List(c.length()) { c.optInt(it) } } ?: listOf(0, 15, 30, 60)
-            add(choice("inactives", minutes, a.optInt("minutes"), names = minutes.map { if (it == 0) t.settings("value.inactives.0") else t.settings("value.inactives.1", "n" to "$it") }) { model.put("idle", of("minutes" to it)) })
+            add(choice("inactives", minutes, a.optInt("minutes"), names = minutes.map { m -> listOf(0, 15, 30, 60).indexOf(m).let { if (it < 0) "$m\u00a0min" else t.settings("value.inactives.$it") } }) { model.put("idle", of("minutes" to it)) })
         }
         o.optJSONObject("startup")?.let { a -> add(switch("demarrer", a.optBoolean("with_computer")) { model.put("startup", of("with_computer" to it)) }) }
     }))

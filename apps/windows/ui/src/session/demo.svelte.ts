@@ -37,6 +37,8 @@ export class Demo {
   readonly data: Data
   readonly work: boolean
   readonly narrow: boolean
+  /** Au toucher (client web) : le tiroir, le clavier, la manette à l'écran. */
+  readonly touch: null | [number, number, number]
   readonly game: null | { model: string; account: string }
   still: boolean
   width = 1280
@@ -119,11 +121,18 @@ export class Demo {
   private rates = $state.raw<number[]>([])
   private timers: number[] = []
 
-  constructor(fr: boolean, data: Data, o: { work?: boolean; narrow?: boolean; game?: boolean; still?: boolean }) {
+  touchMode = $state('trackpad')
+  autoKeyboard = $state(true)
+  screenPad = $state('full')
+  haptics = $state(true)
+  keyboard = $state(false)
+
+  constructor(fr: boolean, data: Data, o: { touch?: [number, number, number] | null; work?: boolean; narrow?: boolean; game?: boolean; still?: boolean }) {
     this.fr = fr
     this.data = data
     this.work = !!o.work
     this.narrow = !!o.narrow
+    this.touch = o.touch ?? null
     this.still = !!o.still
     this.game = o.game ? { model: 'PS5', account: 'Camille_K' } : null
     if (this.game) this.role = 'console'
@@ -153,9 +162,13 @@ export class Demo {
   get tint(): Tint | 'rubis' {
     return this.game ? 'rubis' : this.work ? 'glacier' : 'spectre'
   }
+  /** Cet écran. */
+  private get own(): [number, number] {
+    return this.touch ? [this.touch[0], this.touch[1]] : [2560, 1440]
+  }
   private get mode(): [number, number, number] {
     if (this.light) return [1920, 1080, 60]
-    let [w, h] = [2560, 1440]
+    let [w, h] = this.touch ?? [2560, 1440]
     if (this.size === 2) [w, h] = SIZES[this.custom]
     if (this.size === 3) [w, h] = [this.width * 2, this.height * 2]
     return [w, h, this.pace === 1 ? 60 : this.pace === 2 ? 30 : 120]
@@ -167,7 +180,7 @@ export class Demo {
     const p = this.profile
     const e = this.load()
     const held = this.relay ? 90 : 480
-    return { format: 'hevc' as Codec, colours: p === 1 ? 1 : 2, mbps: p === 3 ? Math.max(10, Math.round(Math.min(held * 0.5 * 0.7, 300 * this.load([2560, 1440, 120])) / 5) * 5) : Math.round([60, 90, 300][p] * e) }
+    return { format: 'hevc' as Codec, colours: p === 1 ? 1 : 2, mbps: p === 3 ? Math.max(10, Math.round(Math.min(held * 0.5 * 0.7, 300 * this.load(this.touch ?? [2560, 1440, 120])) / 5) * 5) : Math.round([60, 90, 300][p] * e) }
   }
   get codec(): Codec {
     return this.format ?? this.base.format
@@ -206,7 +219,7 @@ export class Demo {
       capture: 0.9 * j(),
       encoding: (this.pyro ? 0.8 : 2.4) * j(),
       sending: 0.5 * j(),
-      network: (weak ? 21 : this.relay ? 9.5 : this.away ? 3.6 : 1.2) * j(),
+      network: (weak ? 21 : this.relay ? 9.5 : this.away ? 3.6 : this.touch ? 2.6 : 1.2) * j(),
       decoding: (this.pyro ? 0.9 : 1.5) * j(),
       display: 2.3 * j(),
     }
@@ -258,7 +271,9 @@ export class Demo {
               : `${s(`profile.${this.changed ? 'custom' : PROFILES[this.profile]}`)} · ${NAMES[this.codec]}`,
         sound: this.muted ? s('common.soundOff') : this.game || !this.channels ? s('channels.stereo') : s(`channels.${['auto', 'stereo', '51', '71', 'onTheComputer'][this.channels]}`),
         muted: this.muted,
-        controls: spectates ? undefined : this.game ? s(this.pad ? 'playstation.dualsense' : 'playstation.keyboardAndMouse') : s({ auto: 'mouse.auto', desktop: 'mouse.desktopMouse', game: 'mouse.gameMouse' }[this.mouse]!),
+        keyboard: this.touch && !spectates && !this.game ? { on: this.keyboard } : undefined,
+        pad: this.touch && !spectates ? { on: this.pad } : undefined,
+        controls: spectates ? undefined : this.touch && !this.game ? s(this.touchMode === 'trackpad' ? 'touch.touchpad' : 'touch.directTouch') : this.game ? s(this.pad ? 'playstation.dualsense' : 'playstation.keyboardAndMouse') : s({ auto: 'mouse.auto', desktop: 'mouse.desktopMouse', game: 'mouse.gameMouse' }[this.mouse]!),
         share: host ? { state: this.asking ? s('count.n1Request') : this.guests.length ? this.guestCount(this.guests.length) : this.code || s('sharePages.withACode'), alert: this.asking } : undefined,
         recording: recording === undefined ? undefined : { time: recording, locked: guest ? s('recording.isRecordingTheSession', { n: this.name }) : undefined },
         mic,
@@ -278,7 +293,7 @@ export class Demo {
         keep: this.opened.length ? { on: this.keep, help: s('garder.thisSessionStaysAudibleWhen') } : undefined,
         mic,
         camera,
-        sources: { options: [s('camera.builtInCamera'), 'Logitech C920'].map((label, i) => ({ value: String(i), label })), value: this.source },
+        sources: { options: (this.touch ? [s('camera.frontCamera'), s('camera.backCamera')] : [s('camera.builtInCamera'), 'Logitech C920']).map((label, i) => ({ value: String(i), label })), value: this.source },
       },
     }
     if (friend) f.friendPicture = { hdr: { on: this.tone === 2, help: s('hdr.richerColoursAndBrighterHighlights') }, received: this.received, restarting: this.restarting }
@@ -316,7 +331,7 @@ export class Demo {
     const off = c === 'h264' || c === 'av1' ? r(`couleursNon.${c}`) : ''
     const refused = ({ h264: [0, 1, 1], av1: [0, 1, 0] } as Record<string, number[]>)[c] ?? [0, 0, 0]
     const [w, h] = this.mode
-    const same = this.size === 3 || w * h >= 2560 * 1440 * 0.96
+    const same = this.size === 3 || w * h >= this.own[0] * this.own[1] * 0.96
     const shaky = this.pyro ? r(`formats.${this.relay ? 'relais' : 'wifi'}`) : ''
     const help = this.format ? r(`formats.${c}`) : r(`formats.autoT.${this.profile > 1 ? 1 : 0}`)
     const settle = (v: number) => ({ value: v, label: r(`value.def.${v}`) })
@@ -331,14 +346,14 @@ export class Demo {
         on: this.upscale,
         sharpness: this.sharp,
         warn: this.cut,
-        help: this.cut ? s('upscaling.turnedItselfOffThisDevice') : same ? s('upscaling.thePictureAlreadyMatchesThis') : this.upscale ? s('upscaling.fromToThisScreens', { n: size(w, h), m: size(2560, 1440) }) : s('upscaling.sharpensThePictureWhenIt'),
+        help: this.cut ? s('upscaling.turnedItselfOffThisDevice') : same ? s('upscaling.thePictureAlreadyMatchesThis') : this.upscale ? s('upscaling.fromToThisScreens', { n: size(w, h), m: size(...this.own) }) : s('upscaling.sharpensThePictureWhenIt'),
       },
       format: { options: [{ value: 'auto', label: s('format.auto') }, ...Object.entries(NAMES).map(([value, label]) => ({ value, label, why: why[value] }))], value: this.format ?? 'auto', help: shaky ? `${help} ${shaky}` : help, warn: !!shaky },
       colours: { options: [0, 1, 2].map((v) => ({ value: v, label: r(`value.couleurs.${v}`), why: refused[v] ? off : undefined })), value: this.tone, help: r(`couleursT.${this.tone}`) + (off ? ` ${off}` : '') },
-      size: { options: [0, 3, 1, 2].map(settle), value: this.size },
+      size: { options: (this.touch ? [0, 1, 2] : [0, 3, 1, 2]).map(settle), value: this.size },
       custom: this.size === 2 ? { options: SIZES.map(([a, b], value) => ({ value, label: size(a, b) })), value: this.custom } : undefined,
       pace: { options: [0, 1, 2].map((v) => ({ value: v, label: r(`value.hz.${v}`) })), value: this.pace },
-      displays: { options: [0, 1, 2].map((v) => ({ value: v, label: r(`value.vus.${v}`) })), value: this.shown },
+      displays: this.touch ? undefined : { options: [0, 1, 2].map((v) => ({ value: v, label: r(`value.vus.${v}`) })), value: this.shown },
     }
   }
 
@@ -348,11 +363,15 @@ export class Demo {
     const view = { auto: s('gamepadView.auto'), ds: s('gamepadView.dualsense'), xbox: s('gamepadView.xbox') }
     return {
       keys: (this.mac ? MAC_KEYS : PC_KEYS).map((k) => k.split(':')).map(([id, does]) => ({ id, name: s(`keys.${id}`), does: s(`keys.${does}`) })),
-      mouse: { options: ['auto', 'desktop', 'game'].map((value) => ({ value, label: s(`mouseChoice.${value}`) })), value: this.mouse },
+      touch: this.touch ? { options: [{ value: 'trackpad', label: s('touch.touchpad') }, { value: 'direct', label: s('touch.directTouch') }], value: this.touchMode } : undefined,
+      autoKeyboard: this.touch ? { on: this.autoKeyboard, help: s('kbAuto.itOpensWhenYouTap') } : undefined,
+      screenPad: this.touch ? { options: ['full', 'simple'].map((value) => ({ value, label: s(`onScreenPad.${value}`) })), value: this.screenPad } : undefined,
+      haptics: this.touch ? { on: this.haptics } : undefined,
+      mouse: this.touch ? undefined : { options: ['auto', 'desktop', 'game'].map((value) => ({ value, label: s(`mouseChoice.${value}`) })), value: this.mouse },
       pen: { options: [{ value: 'p', label: s('statistics.pressure') }, { value: 's', label: s('common.mouse') }], value: this.pen },
       controlIsCommand: this.mac ? { on: this.command, help: s('ctrlCmd.copyPasteAndTheMacs') } : undefined,
-      immersive: { options: [{ value: 'fullscreen', label: s('immersive.inFullScreen') }, { value: 'always', label: s('immersive.always') }, { value: 'never', label: s('immersive.never') }], value: this.immersive },
-      menu: this.menu,
+      immersive: this.touch ? undefined : { options: [{ value: 'fullscreen', label: s('immersive.inFullScreen') }, { value: 'always', label: s('immersive.always') }, { value: 'never', label: s('immersive.never') }], value: this.immersive },
+      menu: this.touch ? undefined : this.menu,
       clipboard: host ? { on: this.clipboard } : undefined,
       padsNote: this.pads ? undefined : s('controllers.controllersUnavailableOnThisComputer'),
       pads: [
@@ -783,11 +802,11 @@ export class Demo {
     const pre = s('shortcuts.ctrlAltShift')
     const pads = this.game ? ['L1', 'R1', 'Options', 'Create'] : ['L1', 'R1', 'Start', 'Select']
     const K: Record<string, string> = { '/': 'allShortcuts', B: 'openOrCloseTheBar', C: 'cameraOnOrOff', D: 'disconnect', F: 'fullScreen', M: 'gameOrDesktopMouse', O: 'displaysAndOtherComputers', P: 'penPressureOrMouse', R: 'recordOrStop', S: 'statistics', V: 'microphoneOnOrOff' }
-    const allowed = (k: string) => !((this.game && 'COPRV'.includes(k)) || (this.role === 'guest' && 'OCR'.includes(k)) || (this.role === 'friend' && 'OR'.includes(k)))
+    const allowed = (k: string) => !((this.touch && 'BFM'.includes(k)) || (this.game && 'COPRV'.includes(k)) || (this.role === 'guest' && 'OCR'.includes(k)) || (this.role === 'friend' && 'OR'.includes(k)))
     this.shortcuts = {
-      left: [{ title: s(this.game ? 'shortcuts.playstationGame' : 'shortcuts.keyboard'), text: this.game ? undefined : s('shortcuts.theseKeysStayWithThe'), items: Object.keys(K).filter(allowed).map((k) => ({ keys: pre + k, label: s(`shortcuts.${this.game && k === 'M' ? 'captureOrReleaseTheMouse' : K[k]}`) })) }],
+      left: [{ title: s(this.game ? 'shortcuts.playstationGame' : 'shortcuts.keyboard'), text: this.game || this.touch ? undefined : s('shortcuts.theseKeysStayWithThe'), items: Object.keys(K).filter(allowed).map((k) => ({ keys: pre + k, label: s(`shortcuts.${this.game && k === 'M' ? 'captureOrReleaseTheMouse' : K[k]}`) })) }],
       right: [
-        ...(this.game
+        ...(this.game || this.touch
           ? []
           : [{ title: s('shortcuts.immersiveMode'), text: s('shortcuts.inFullScreenTheWhole'), items: [{ keys: s('shortcuts.altTabCtrlEsc'), label: s('shortcuts.goToTheComputer') }, { keys: s('shortcuts.ctrlAltDel'), label: s('shortcuts.staysOnThisPcFor') }] }]),
         { title: s('shortcuts.controller'), items: [{ keys: '', pads, label: s('shortcuts.openOrCloseTheBar') }, { keys: s('shortcuts.dPadAB'), label: s('shortcuts.inTheBarOrMenu') }] },
@@ -799,7 +818,7 @@ export class Demo {
     const pads = this.game ? ['L1', 'R1', 'Options', 'Create'] : ['L1', 'R1', 'Start', 'Select']
     if (this.pad) this.say(s(this.menu === 'button' ? 'arrival.menuAndShortcuts' : 'arrival.barAndShortcuts'), 'pad', { pads, ms: 6000 })
     else if (this.game) this.say(s('playstation.clickThePictureToPlay'), 'souris', { ms: 7000, low: true })
-    else this.say(s(this.menu === 'button' ? 'arrival.theMenuIsInThis' : 'arrival.theMenuIsAtThe'))
+    else this.say(s(this.touch ? 'arrival.pullTheMenuInFrom' : this.menu === 'button' ? 'arrival.theMenuIsInThis' : 'arrival.theMenuIsAtThe'))
   }
 
   // ── Les situations de la scène ────────────────────────────────────────────

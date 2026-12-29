@@ -108,7 +108,7 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
     val hdrOn = hdr.on(set.hdr)
     // Bureau et Max envoient toujours le texte net : « Standard » n'y mènerait nulle part, et couperait le HDR pour rien.
     val byProfile = !Available.sharpText
-    val plainOff = if (byProfile && now.sharp) stringResource(R.string.settings_standard_by_profile, profile) else null
+    val plainOff = if (byProfile && now.sharp) stringResource(if (hdr.shown && hdr.available) R.string.settings_sharp_or_hdr else R.string.settings_standard_by_profile, profile) else null
     val sharpOff = if (byProfile && !now.sharp) stringResource(R.string.settings_sharp_by_profile) else null
     val colours = Setting(
         "couleurs", t.settings("setting.couleurs.label"), t.settings("setting.couleurs.help"),

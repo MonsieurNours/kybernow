@@ -110,6 +110,7 @@ pub const SC_RETURN: i32 = 40;
 pub const SC_ESCAPE: i32 = 41;
 pub const SC_BACKSPACE: i32 = 42;
 pub const SC_TAB: i32 = 43;
+pub const SC_SPACE: i32 = 44;
 pub const SC_F11: i32 = 68;
 pub const SC_RIGHT: i32 = 79;
 pub const SC_LEFT: i32 = 80;
@@ -340,6 +341,10 @@ unsafe extern "C" {
     pub fn SDL_GL_SetAttribute(attr: c_int, value: c_int) -> c_int;
     pub fn SDL_RenderCopy(r: *mut SDL_Renderer, t: *mut SDL_Texture, src: *const SDL_Rect, dst: *const SDL_Rect) -> c_int;
     pub fn SDL_RenderPresent(r: *mut SDL_Renderer);
+    pub fn SDL_RenderFlush(r: *mut SDL_Renderer) -> c_int;
+    pub fn SDL_GL_GetProcAddress(name: *const c_char) -> *const c_void;
+    pub fn SDL_SetTextureColorMod(t: *mut SDL_Texture, r: u8, g: u8, b: u8) -> c_int;
+    pub fn SDL_SetTextureAlphaMod(t: *mut SDL_Texture, alpha: u8) -> c_int;
     pub fn SDL_WaitEventTimeout(e: *mut SDL_Event, timeout: c_int) -> c_int;
     pub fn SDL_PollEvent(e: *mut SDL_Event) -> c_int;
     pub fn SDL_PushEvent(e: *mut SDL_Event) -> c_int;

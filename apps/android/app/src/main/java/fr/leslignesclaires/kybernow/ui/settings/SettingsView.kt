@@ -283,13 +283,15 @@ private fun Rail(subject: Subject, sections: List<Section>, at: String, query: S
 
 @Composable
 private fun SectionPage(s: Section, subject: Subject) {
+    // Tablette debout, grands textes : le titre garde sa ligne, à qui la page vaut se lit dans la liste.
+    val roomy = LocalTablet.current && LocalPageWidth.current / LocalDensity.current.fontScale >= 600
     val t = texts()
     val p = LocalCristal.current
     val wide = LocalTablet.current
     Column(Modifier.widthIn(max = 922.dp).fillMaxWidth().semantics { paneTitle = s.title }) {
         Row(Modifier.fillMaxWidth().pageItem(0), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
             KText(s.title, KnStyle(false, 640, 125f, if (wide) 36f else 32f, if (wide) 1.22f else 1.375f, -0.02f), Modifier.weight(1f).offset(x = (-0.6).dp, y = if (wide) 0.dp else 2.dp), wrap = Wrap.Balance, title = true)
-            if (wide && s.side != Side.CARD) Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (roomy && s.side != Side.CARD) Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (s.side != Side.APP) HalfMark(s.side, Modifier.size(18.dp))
                 KText(if (s.side == Side.COMPUTER) t.settings("tousApp") else if (s.side == Side.APP) t.settings("vautApp") else t.settings("seulMoi", "lemoi" to thisDevice(true)), KnStyle.body(14.5f), color = p.muted)
             }

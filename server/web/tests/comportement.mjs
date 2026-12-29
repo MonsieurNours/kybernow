@@ -92,6 +92,25 @@ const essais = {
     await jusqua(() => document.querySelector('.w-info')?.textContent.includes('iPhone'), 'annoncée')
     assert.equal((await envoye()).at(-1), '["POST","/api/relay/keys/k9/confirm",null]')
   },
+  'clés : chacune garde sa place, et celle qui monte à la place d’une autre ne prend pas le clic': async () => {
+    await ouvre('cles.confirmer')
+    const cles = (...l) => js((l) => { const r = vitrine.table['/api/relay']; vitrine.table['/api/relay'] = { ...r, screen: { ...r.screen, keys: l.map(([id, name, code, il_y_a]) => ({ id, name, code, person: 'Léa', added: Date.now() / 1000 - il_y_a, usage: 'admin', confirmed: false })) } } }, l)
+    const lignes = () => js(() => [...document.querySelectorAll('.w-att b')].map((b) => b.textContent))
+    const nombre = (n) => jusqua((n) => document.querySelectorAll('.w-att').length === n, `${n} clés`, 8000, n)
+    // Une nouvelle, donnée en tête par la Station, vient après les deux autres.
+    await cles(['k5', 'Mac', '111 111', 1], ['k4', 'Android', '007 310', 60], ['k3', 'iPhone', '482 916', 60])
+    await nombre(3)
+    assert.deepEqual(await lignes(), ['iPhone · Code 482 916', 'Android · Code 007 310', 'Mac · Code 111 111'])
+    // La première s'en va ; la suivante est cliquée à l'image même où elle prend sa place.
+    await js(() => { window.vu = new Promise((ok) => new MutationObserver(() => { if (document.querySelectorAll('.w-att').length === 2) { document.querySelectorAll('.w-att')[0].querySelectorAll('button').forEach((b) => b.click()); ok(1) } }).observe(document.querySelector('.w-col'), { childList: true, subtree: true })) })
+    await cles(['k5', 'Mac', '111 111', 1], ['k4', 'Android', '007 310', 60])
+    await js(() => window.vu)
+    assert.deepEqual(await envoye(), [])
+    await js(() => { vitrine.table['/api/relay/keys/k4/confirm'] = vitrine.table['/api/relay'] })
+    await pause(900)
+    await clique('Confirmer', '.w-att')
+    assert.deepEqual(await envoye(), ['["POST","/api/relay/keys/k4/confirm",null]'])
+  },
   'clés : reprendre ne vaut que pour les certificats montrés': async () => {
     await ouvre('cles.suspendue')
     const [un, deux] = ['04a1b2c3d4e5f60718293a4b5c6d7e8f9012', '03ffee0011223344556677889900aabbccdd']
@@ -316,6 +335,21 @@ const TITRES = { '': 'Tout va bien', partage: 'Montrer un écran', acces: 'Accè
     await pause(500)
     await js(() => { vitrine.table['/api/relay'] = window.relais })
     await jusqua(() => { const r = document.getElementById('relais')?.getBoundingClientRect(); return r && r.top >= 0 && r.bottom <= innerHeight }, 'relais en vue', 9000)
+  },
+  'barre : le trait suit son onglet quand la police arrive après lui, au téléphone aussi': async () => {
+    for (const w of [1280, 390]) {
+      await taille(w)
+      await ouvre('admin.accueil.session')
+      await va('securite')
+      await jusqua(() => document.querySelector('.w-barre [aria-current=page]')?.textContent === 'Sécurité', 'Sécurité')
+      await pause(600)
+      const ecart = () => js(() => { const a = document.querySelector('.w-barre [aria-current=page]').getBoundingClientRect(), m = document.querySelector('.w-barre .kn-marker').getBoundingClientRect(); return Math.max(Math.abs(a.x - m.x), Math.abs(a.width - m.width)) })
+      assert.ok((await ecart()) < 1, `avant, ${w} : ${await ecart()}`)
+      // Une police plus large prend la place de l'autre : chaque onglet change, la barre non.
+      await js(() => { for (const a of document.querySelectorAll('.w-barre nav a')) a.style.letterSpacing = '0.6px' })
+      await pause(150)
+      assert.ok((await ecart()) < 1, `après, ${w} : ${await ecart()} points`)
+    }
   },
   'contrastes élevés : une case vide n’a pas l’air cochée': async () => {
     await ouvre('admin2.ajouter.choix')

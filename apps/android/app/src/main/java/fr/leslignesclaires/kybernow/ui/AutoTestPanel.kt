@@ -234,8 +234,11 @@ private fun StepRow(step: AutoStep, phone: Boolean, modifier: Modifier) {
         Arrangement.spacedBy(13.dp), Alignment.CenterVertically,
     ) {
         Box(Modifier.size(16.dp), Alignment.Center) { if (done) Picto(KnTokens.Icons.ok, 17.dp, color = p.ok) else HalfBox(step.state == AutoStep.State.RUNNING) }
-        KText(step.title, KnStyle.body(if (phone) 15f else 15.5f, 560), Modifier.weight(1f), if (waits) p.muted else p.text)
-        KText(text, if (done) KnStyle.mono(if (phone) 12f else 13f, tracking = -0.075f) else KnStyle.body(14.5f), Modifier.widthIn(max = if (phone) 232.dp else 300.dp), if (waits || step.state == AutoStep.State.SKIPPED) p.muted else p.text)
+        val title = @Composable { m: Modifier -> KText(step.title, KnStyle.body(if (phone) 15f else 15.5f, 560), m, if (waits) p.muted else p.text) }
+        val measure = @Composable { m: Modifier -> KText(text, if (done) KnStyle.mono(if (phone) 12f else 13f, tracking = -0.075f) else KnStyle.body(14.5f), m, if (waits || step.state == AutoStep.State.SKIPPED) p.muted else p.text) }
+        // Grands textes : la mesure passe dessous, chacune garde toute la ligne.
+        if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f) Column(Modifier.weight(1f)) { title(Modifier); measure(Modifier) }
+        else { title(Modifier.weight(1f)); measure(Modifier.widthIn(max = if (phone) 232.dp else 300.dp)) }
     }
 }
 

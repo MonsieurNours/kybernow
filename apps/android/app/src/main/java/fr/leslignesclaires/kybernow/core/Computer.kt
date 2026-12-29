@@ -38,7 +38,7 @@ data class ComputerRights(
     val readable: Boolean get() = open || settings == "lent"
 
     companion object {
-        fun of(info: HostInfo): ComputerRights = parse(ComputerNative.rights(info.raw))
+        fun of(info: HostInfo): ComputerRights = parse(Core.source.computerRights(info.raw))
 
         fun parse(json: String?): ComputerRights {
             val o = json?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return ComputerRights()

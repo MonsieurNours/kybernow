@@ -377,6 +377,7 @@
     <string name="this_tablet">Cette tablette</string>
     <string name="settings_sharp_by_profile">Vient avec les profils Bureau et Max.</string>
     <string name="settings_standard_by_profile" formatted="true">Le profil %1$s envoie toujours le texte net.</string>
+    <string name="settings_sharp_or_hdr" formatted="true">Avec %1$s, c\'est le texte net ou le HDR.</string>
     <plurals name="share_guests">
         <item quantity="one">%d invité</item>
         <item quantity="many">%d invités</item>
