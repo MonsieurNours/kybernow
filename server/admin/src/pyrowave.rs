@@ -33,23 +33,44 @@ use std::sync::{Mutex, OnceLock};
 
 /// Pourquoi la Station ne propose pas PyroWave (dans l'ordre) : `off` (réglé
 /// sur non), `windows` (ni une Station Windows, ni Mac, ni Linux), `vulkan`
-/// (Windows et Linux : pas de Vulkan 1.3 qui convient sur la carte, ou outil
-/// de vérification absent), `metal` (Mac : puce qui ne convient pas, encodeur
-/// qui ne démarre pas, ou outil absent) ; `None` : proposé.
+/// (Windows et Linux : pas de Vulkan 1.3 qui convient sur la carte), `metal`
+/// (Mac : puce qui ne convient pas, encodeur qui ne démarre pas), `tool`
+/// (l'outil de vérification manque ou ne se lance pas : la carte n'y est pour
+/// rien) ; `None` : proposé.
 pub fn unavailable(enabled: bool, kyber_dir: &Path) -> Option<&'static str> {
     if !enabled {
         return Some("off");
     }
     if cfg!(target_os = "macos") {
-        return (!metal_ok()).then_some("metal");
+        return metal().reason("metal");
     }
     if cfg!(target_os = "linux") {
-        return (!vulkan_ok(kyber_dir, None)).then_some("vulkan");
+        return vulkan(kyber_dir, None).reason("vulkan");
     }
     if !cfg!(windows) {
         return Some("windows");
     }
-    (!vulkan_ok(kyber_dir, crate::gpu::encoding_luid())).then_some("vulkan")
+    vulkan(kyber_dir, crate::gpu::encoding_luid()).reason("vulkan")
+}
+
+/// Ce que la vérification a donné.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Check {
+    Good,
+    /// La carte (ou son pilote) ne convient pas.
+    Card,
+    /// Rien n'a été vérifié : l'outil manque, ou ne se lance pas.
+    NoTool,
+}
+
+impl Check {
+    fn reason(self, card: &'static str) -> Option<&'static str> {
+        match self {
+            Self::Good => None,
+            Self::Card => Some(card),
+            Self::NoTool => Some("tool"),
+        }
+    }
 }
 
 /// Le `pyrowave` de `info` : `{ available }`, `reason` s'il ne l'est pas,
@@ -98,12 +119,12 @@ pub fn max_mbps(setting: &str, link: Option<(crate::wake::Kind, u32)>) -> Option
 /// demande d'`info` n'attend pas l'outil.
 pub fn warm_up(kyber_dir: &Path) {
     if cfg!(target_os = "macos") {
-        std::thread::spawn(metal_ok);
+        std::thread::spawn(metal);
         return;
     }
     let dir = kyber_dir.to_path_buf();
     if cfg!(target_os = "linux") {
-        std::thread::spawn(move || vulkan_ok(&dir, None));
+        std::thread::spawn(move || vulkan(&dir, None));
         return;
     }
     if !cfg!(windows) {
@@ -112,37 +133,37 @@ pub fn warm_up(kyber_dir: &Path) {
     std::thread::spawn(move || {
         // La liste des cartes (et leur LUID) arrive juste après le démarrage.
         std::thread::sleep(std::time::Duration::from_secs(5));
-        vulkan_ok(&dir, crate::gpu::encoding_luid());
+        vulkan(&dir, crate::gpu::encoding_luid());
     });
 }
 
 /// Durée pendant laquelle un échec est gardé avant une nouvelle vérification.
 const FAILURE_KEPT: std::time::Duration = std::time::Duration::from_secs(120);
 
-fn results() -> &'static Mutex<HashMap<Option<u64>, (bool, std::time::Instant)>> {
-    static RESULTS: OnceLock<Mutex<HashMap<Option<u64>, (bool, std::time::Instant)>>> = OnceLock::new();
+fn results() -> &'static Mutex<HashMap<Option<u64>, (Check, std::time::Instant)>> {
+    static RESULTS: OnceLock<Mutex<HashMap<Option<u64>, (Check, std::time::Instant)>>> = OnceLock::new();
     RESULTS.get_or_init(Default::default)
 }
 
 /// Un résultat gardé vaut-il encore ? Une réussite toujours, un échec
 /// [`FAILURE_KEPT`].
-fn still_valid(ok: bool, at: std::time::Instant) -> bool {
-    ok || at.elapsed() < FAILURE_KEPT
+fn still_valid(check: Check, at: std::time::Instant) -> bool {
+    check == Check::Good || at.elapsed() < FAILURE_KEPT
 }
 
 /// Appel bloquant (jusqu'à 20 s la première fois pour une carte).
-fn vulkan_ok(kyber_dir: &Path, luid: Option<u64>) -> bool {
+fn vulkan(kyber_dir: &Path, luid: Option<u64>) -> Check {
     // Verrou tenu pendant l'outil : deux demandes simultanées n'en lancent
     // qu'un.
     let mut results = results().lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(&(ok, at)) = results.get(&luid)
-        && still_valid(ok, at)
+    if let Some(&(check, at)) = results.get(&luid)
+        && still_valid(check, at)
     {
-        return ok;
+        return check;
     }
-    let ok = run_validation(kyber_dir, luid);
-    results.insert(luid, (ok, std::time::Instant::now()));
-    ok
+    let check = run_validation(kyber_dir, luid);
+    results.insert(luid, (check, std::time::Instant::now()));
+    check
 }
 
 /// Arguments de l'outil : l'import D3D11 et un aller-retour, sur la carte
@@ -157,11 +178,11 @@ fn validation_args(luid: Option<u64>) -> Vec<String> {
 }
 
 #[cfg(windows)]
-fn run_validation(kyber_dir: &Path, luid: Option<u64>) -> bool {
+fn run_validation(kyber_dir: &Path, luid: Option<u64>) -> Check {
     let exe = kyber_dir.join("pyrowave-device-validation.exe");
     if !exe.is_file() {
         tracing::warn!("PyroWave : {} introuvable, pas proposé", exe.display());
-        return false;
+        return Check::NoTool;
     }
     let mut output = run_tool(&exe, kyber_dir, validation_args(luid));
     // Code 2 avec un LUID : aucune carte Vulkan ne porte ce LUID. Le service
@@ -178,7 +199,7 @@ fn run_validation(kyber_dir: &Path, luid: Option<u64>) -> bool {
     match output {
         Ok(o) if o.status.success() => {
             tracing::info!("PyroWave : Vulkan convient (carte {luid:x?})");
-            true
+            Check::Good
         }
         // 2 : pas de carte Vulkan 1.3 qui convient ; 3 : délai dépassé ;
         // 4 : pas d'import D3D11 ; 5 : aller-retour faux.
@@ -188,11 +209,11 @@ fn run_validation(kyber_dir: &Path, luid: Option<u64>) -> bool {
                 o.status.code(),
                 tool_said(&o.stdout, &o.stderr)
             );
-            false
+            Check::Card
         }
         Err(e) => {
             tracing::warn!("PyroWave : {} ne se lance pas ({e}), pas proposé", exe.display());
-            false
+            Check::NoTool
         }
     }
 }
@@ -262,10 +283,10 @@ fn linux_validation_args(ids: Option<(u32, u32)>) -> Vec<String> {
 }
 
 #[cfg(target_os = "linux")]
-fn run_validation(_kyber_dir: &Path, _luid: Option<u64>) -> bool {
+fn run_validation(_kyber_dir: &Path, _luid: Option<u64>) -> Check {
     let Some(tool) = validation_tool() else {
         tracing::warn!("PyroWave : pyrowave-device-validation introuvable, pas proposé");
-        return false;
+        return Check::NoTool;
     };
     let node = std::env::var("KYBERNOW_RENDER_NODE").unwrap_or_else(|_| "renderD128".into());
     let node = node.trim_start_matches("/dev/dri/").to_string();
@@ -277,7 +298,7 @@ fn run_validation(_kyber_dir: &Path, _luid: Option<u64>) -> bool {
         Ok(out) => out.code(),
         Err(crate::proc::Failure::Spawn(e)) => {
             tracing::warn!("PyroWave : {} ne se lance pas ({e}), pas proposé", tool.display());
-            return false;
+            return Check::NoTool;
         }
         Err(crate::proc::Failure::Timeout { .. }) => None,
     };
@@ -285,32 +306,32 @@ fn run_validation(_kyber_dir: &Path, _luid: Option<u64>) -> bool {
     match code {
         Some(0) => {
             tracing::info!("PyroWave : Vulkan convient ({node}, {card})");
-            true
+            Check::Good
         }
         // 2 : pas de carte Vulkan 1.3 qui convient ; 3 : délai dépassé ;
         // 4 : pas d'import DMA-BUF ; 5 : aller-retour faux.
         code => {
             tracing::warn!("PyroWave : Vulkan ne convient pas ({node}, {card}, code {code:?}), pas proposé");
-            false
+            Check::Card
         }
     }
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
-fn run_validation(_kyber_dir: &Path, _luid: Option<u64>) -> bool {
-    false
+fn run_validation(_kyber_dir: &Path, _luid: Option<u64>) -> Check {
+    Check::Card
 }
 
 /// Station Mac : `kybernow-pyrowave-check` dit-il que la puce convient et
 /// que l'encodeur démarre ? Une fois par lancement d'Admin (la puce ne
 /// change pas) ; appel bloquant la première fois (1 s environ, 20 s au plus).
-fn metal_ok() -> bool {
-    static OK: OnceLock<bool> = OnceLock::new();
-    *OK.get_or_init(|| match check_tool() {
+fn metal() -> Check {
+    static CHECK: OnceLock<Check> = OnceLock::new();
+    *CHECK.get_or_init(|| match check_tool() {
         Some(tool) => run_check(&tool),
         None => {
             tracing::warn!("PyroWave : kybernow-pyrowave-check introuvable, pas proposé");
-            false
+            Check::NoTool
         }
     })
 }
@@ -325,12 +346,12 @@ fn check_tool() -> Option<std::path::PathBuf> {
         .filter(|p| p.is_file())
 }
 
-fn run_check(tool: &Path) -> bool {
+fn run_check(tool: &Path) -> Check {
     let (code, said) = match crate::proc::run(std::process::Command::new(tool), std::time::Duration::from_secs(20)) {
         Ok(out) => (out.code(), out.stdout),
         Err(crate::proc::Failure::Spawn(e)) => {
             tracing::warn!("PyroWave : {} ne se lance pas ({e}), pas proposé", tool.display());
-            return false;
+            return Check::NoTool;
         }
         Err(crate::proc::Failure::Timeout { .. }) => (None, String::new()),
     };
@@ -338,13 +359,13 @@ fn run_check(tool: &Path) -> bool {
     match code {
         Some(0) => {
             tracing::info!("PyroWave : la puce convient ({said})");
-            true
+            Check::Good
         }
         // 2 : puce qui ne convient pas ; 4 : encodeur qui ne démarre pas ;
         // 5 : aller-retour faux ; None : délai dépassé ou plantage.
         code => {
             tracing::warn!("PyroWave : pas proposé (code {code:?} : {said})");
-            false
+            Check::Card
         }
     }
 }
@@ -358,6 +379,17 @@ mod tests {
         assert_eq!(unavailable(false, Path::new("nulle-part")), Some("off"));
         assert_eq!(info(false, None, Path::new("nulle-part")), serde_json::json!({ "available": false, "reason": "off" }));
         assert_eq!(info(false, Some(500), Path::new("nulle-part")), serde_json::json!({ "available": false, "reason": "off", "max_mbps": 500 }));
+    }
+
+    #[test]
+    fn a_missing_tool_never_blames_the_card() {
+        assert_eq!(Check::Good.reason("vulkan"), None);
+        assert_eq!(Check::Card.reason("vulkan"), Some("vulkan"));
+        assert_eq!(Check::NoTool.reason("vulkan"), Some("tool"));
+        #[cfg(target_os = "macos")]
+        assert_eq!(run_check(Path::new("nulle-part")), Check::NoTool);
+        #[cfg(windows)]
+        assert_eq!(run_validation(Path::new("nulle-part"), None), Check::NoTool);
     }
 
     #[test]
@@ -412,11 +444,11 @@ mod tests {
     #[test]
     fn a_failure_is_checked_again_after_two_minutes() {
         let now = std::time::Instant::now();
-        assert!(still_valid(true, now));
-        assert!(still_valid(false, now), "échec récent : gardé");
+        assert!(still_valid(Check::Good, now));
+        assert!(still_valid(Check::Card, now), "échec récent : gardé");
         if let Some(old) = now.checked_sub(FAILURE_KEPT + std::time::Duration::from_secs(1)) {
-            assert!(!still_valid(false, old), "échec ancien : nouvelle vérification");
-            assert!(still_valid(true, old), "réussite : gardée");
+            assert!(!still_valid(Check::NoTool, old), "échec ancien : nouvelle vérification");
+            assert!(still_valid(Check::Good, old), "réussite : gardée");
         }
     }
 
