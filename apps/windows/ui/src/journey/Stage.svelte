@@ -136,6 +136,7 @@
     margin-top: 24px;
   }
   .error {
+    font-weight: 550;
     margin-top: 14px;
     color: var(--kn-bad);
   }
@@ -177,7 +178,7 @@
     left: 48px;
     top: 60px;
     z-index: 3;
-    font-size: 25px;
+    --logo: 25px;
   }
   .skip {
     position: absolute;

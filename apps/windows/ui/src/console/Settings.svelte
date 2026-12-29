@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import { onDestroy, onMount, tick, untrack } from 'svelte'
-  import { Button, Choice, Dot, Icon, Toggle, type IconName } from '$cristal'
+  import { Button, Choice, Icon, Toggle, type IconName } from '$cristal'
   import { BlockThumb } from '$cristal/thumb'
   import { lang, tx } from '$cristal/texts'
   import { cascade, swap } from '../../../../../brand/v3/produits/web/mouvement.js'
@@ -191,7 +191,6 @@
       error = String(e)
     }
   }
-  const dot = $derived(target.status === 'on' || target.status === 'away' ? 'on' : target.status === 'searching' || target.waking ? 'waiting' : 'off')
 </script>
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && !e.defaultPrevented && onclose()} />
@@ -208,7 +207,7 @@
   <Caption glass={false} />
   <nav aria-label={c('settingsFor', { n: target.name })}>
     <span class="back"><Button kind="bare" size="small" icon="retour" onclick={onclose}>{c('back')}</Button></span>
-    <div class="who"><span class="stele" class:off={target.status === 'offline'}><BlockThumb tint="rubis" /></span><h1>{target.name}</h1><p><Dot state={dot} />{target.model} · {psStatusText(target)}</p></div>
+    <div class="who"><span class="stele" class:off={target.status === 'offline'}><BlockThumb tint="rubis" /></span><h1>{target.name}</h1><p>{target.model} · {psStatusText(target)}</p></div>
     {#each RUBRICS as r (r.id)}<button type="button" class="rubric" aria-current={rubric === r.id ? 'page' : undefined} onclick={() => go(r.id)}><Icon name={r.icon} /><span>{g(r.title)}</span></button>{/each}
   </nav>
   <main tabindex="-1" bind:this={main}>
@@ -300,6 +299,15 @@
     padding-top: 40px;
     background: var(--kn-background);
     color: var(--kn-text);
+    /* Les mêmes contrastes que sur l'accueil d'une console. */
+    --kn-muted: #3e4b55;
+    --kn-line-strong: rgb(11 17 23 / 0.26);
+    --kn-line: rgb(11 17 23 / 0.16);
+  }
+  .ps-settings[data-theme='dark'] {
+    --kn-muted: #c2ced3;
+    --kn-line-strong: rgb(227 237 240 / 0.3);
+    --kn-line: rgb(227 237 240 / 0.16);
   }
   nav {
     padding: 16px 14px 0 26px;
@@ -314,8 +322,9 @@
     padding: 14px 0 24px 8px;
   }
   .stele {
-    display: block;
+    display: grid;
     font-size: 104px;
+    line-height: 1;
   }
   .stele.off {
     filter: grayscale(1) brightness(0.6);
@@ -407,6 +416,8 @@
   .mono,
   output {
     font-family: var(--kn-font-mono);
+    font-size: 0.86em;
+    letter-spacing: -0.02em;
   }
   .slide,
   .rate {

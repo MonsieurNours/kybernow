@@ -118,6 +118,8 @@
   let appCheck = $state(false)
   let update = $state<Update | null>(null)
   let progress = $state<number | null>(null)
+  /** « Version {v} disponible » : la fenêtre qui dit ce qu'elle apporte. */
+  let appUpdate = $state(false)
   /** Un avis de l'app : il reste jusqu'à « OK », réglages ouverts compris. */
   let notice = $state<string | null>(null)
   /** « Sur batterie » des réglages de l'app : l'écran que l'accueil annonce en dépend. */
@@ -165,7 +167,7 @@
   let steps = $state.raw<typeof import('./journey') | null>(null)
   let stepsAsked = false
   $effect(() => {
-    if (!(adding || joining || inviting || lendSheet || asking || pairing || shelf || accountPage || welcomeOpen || awayPrompt || stationNotice || consoleSettingsId) || stepsAsked) return
+    if (!(adding || joining || inviting || lendSheet || asking || pairing || shelf || accountPage || welcomeOpen || awayPrompt || stationNotice || appUpdate || consoleSettingsId) || stepsAsked) return
     stepsAsked = true
     void Promise.all([import('./journey'), load(['settings'], i18n.lang === 'en' ? 'en' : 'fr')]).then(([m]) => (steps = m), (e) => ((stepsAsked = false), console.error(e)))
   })
@@ -1258,7 +1260,7 @@
       shape={stele ? 'stele' : 'block'}
       tint={stele ? 'rubis' : tintOf(selected?.id)}
       dark={theme.now === 'dark'}
-      life={look.now?.life ?? (!selected && !selectedConsole && !selectedFriend ? 0 : problem ? 0.42 : selected && selected.online === false ? 0 : 1)}
+      life={look.now?.life ?? (!selected && !selectedConsole && !selectedFriend ? 0 : selectedConsole ? +(selectedConsole.waking || !['standby', 'offline'].includes(selectedConsole.status)) : selectedFriend ? +!['off', 'offline'].includes(selectedFriend.state) : problem ? 0.42 : selected && selected.online === false ? 0 : 1)}
       picture={behind}
       follow={page}
       onready={(v) => ((dive.view = v), (ready = true))}
@@ -1297,6 +1299,7 @@
             onadd={(found) => (finishWelcome(), (adding = { kind: 'found', found }))}
             onjoin={() => (finishWelcome(), void join())}
             ondone={finishWelcome}
+            onsaid={(text) => (brief = { text, icon: 'navigateur' })}
           />
         {:else if accountPage}
           <steps.Account
@@ -1417,8 +1420,7 @@
         {lendWords}
         {update}
         {progress}
-        oninstall={installUpdate}
-        onnews={() => ((appCheck = false), (appRubric = 'majapp'), (appSheet = true))}
+        onnews={() => (appUpdate = true)}
       />
     {/if}
     {#if pages}
@@ -1476,6 +1478,7 @@
         onaddaccount={() => (pairing = { found: null })}
       />
     {/if}
+    {#if appUpdate && update}<steps.Update {update} {progress} from={() => page?.querySelector<HTMLElement>('.top .new button')} onclose={() => (appUpdate = false)} oninstall={installUpdate} />{/if}
     {#if awayPrompt}
       <steps.Away name={awayPrompt.name} {signInLabel} onsignin={() => void connectAccount()} onsignup={() => void signUp()} onclose={() => (awayPrompt = null)} />
     {/if}

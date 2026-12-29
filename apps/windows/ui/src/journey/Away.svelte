@@ -15,7 +15,7 @@
   }
 </script>
 
-<Surface {open} onclose={() => leave()} place="dialog" labelledby="away-t">
+<Surface {open} onclose={() => leave()} place="dialog" class="away-ask" labelledby="away-t">
   <div class="pass" aria-hidden="true"><Icon name="laptop" /><i></i><BlockThumb off /></div>
   <h2 id="away-t">{f('accountHint.awayFromHome')}</h2>
   <p>{f('accountHint.isntOnThisNetworkTo', { n: name })}</p>
@@ -27,6 +27,10 @@
 </Surface>
 
 <style>
+  /* Les trois réponses tiennent sur une ligne. */
+  :global(.at-dialog > .surface.away-ask) {
+    width: min(640px, 100% - 40px);
+  }
   .pass {
     display: flex;
     align-items: center;
@@ -56,6 +60,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 10px;
-    margin-top: 24px;
+    margin-top: 26px;
   }
 </style>

@@ -90,6 +90,9 @@
     line-height: 1.45;
     color: var(--kn-muted);
   }
+  .acts :global(.kn-bt:not(.primary, :hover)) {
+    background: none;
+  }
   .acts {
     display: flex;
     flex-wrap: wrap;

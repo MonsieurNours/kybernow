@@ -300,7 +300,7 @@ export async function prepare(q: URLSearchParams): Promise<(app: unknown) => voi
     await attend(330)
     await ecran.gestes?.({ clic: (sel) => document.querySelector<HTMLElement>(sel)?.click(), dit, attend, modele })
     // Le banc clique à la souris dans les maquettes : pas d'anneau de focus. Ici, le geste est fait par le code.
-    await attend(ecran.repos ?? 50)
+    await attend(ecran.repos ?? (/^(ajouter|bienvenue|compte|pret|console)/.test(id) ? 620 : 50))
     // Un champ de texte garde le sien, à la souris aussi.
     if (/^(ajouter|compte|pret|console)/.test(id) || !document.activeElement?.matches('input')) (document.activeElement as HTMLElement | null)?.blur()
     document.documentElement.dataset.vitrine = 'prete'

@@ -39,7 +39,7 @@ const decouvre = ({ r, fr }: Decor) => void ((r.snapshot as { discovered: unknow
  * reste sur le même fond.
  */
 function derriere(nom: string) {
-  look.fake = image(nom)
+  look.fake = nom === 'rue' ? '/_vitrine/titre-rue.png' : image(nom)
 }
 const clair = () => (document.activeElement as HTMLElement | null)?.blur()
 
@@ -47,7 +47,7 @@ const clair = () => (document.activeElement as HTMLElement | null)?.blur()
 const accueil = (x: Decor) => void (x.r.welcome_state = { show: true, has_account: false, card: false, card_final: false, relay: 'share.kybernow.app', last_relay: null, last_relay_label: null })
 const continuer = async (g: Gestes) => {
   appuie(S('common.continue'))
-  await g.attend(600)
+  await g.attend(50)
 }
 const offre = (banner: object, plus: object = {}) => (x: Decor) => {
   for (const c of x.m.computers) {
@@ -77,54 +77,68 @@ const bienvenue: Record<string, Ecran> = {
     gestes: async (g) => {
       await continuer(g)
       appuie(S('account.continueWithoutAnAccount'))
-      await g.attend(600)
+      await g.attend(50)
     },
   },
   v1: { prepare: seul },
-  s1: { prepare: ({ m, r }) => ((m.accounts.length = 0), void (r.welcome_state = { show: false, card: true, card_final: true, relay: '' })) },
-  s2: {
+  s1: { pret: '.hero .line', prepare: ({ m, r }) => ((m.accounts.length = 0), void (r.welcome_state = { show: false, card: true, card_final: true, relay: '' })) },
+  s2: { pret: '.hero .line',
     prepare: ({ m, r, fr }) => ((m.accounts.length = 0), (r.welcome_paired_hint = true), (r.pair_start = '482913'), (r.pair_poll = 'main'), void ((r.snapshot as { discovered: unknown[] }).discovered = [trouve(fr)])),
     gestes: async (g) => {
       g.clic('.plus button')
-      await g.attend(300)
+      await g.attend(50)
       document.querySelector<HTMLElement>('.plus-menu button')?.click()
-      await g.attend(700)
+      await g.attend(50)
       g.clic('.page .strong')
-      await g.attend(2300)
+      await g.attend(1560)
       appuie(S('common.backToHome'))
-      await g.attend(700)
+      await g.attend(50)
     },
   },
-  s3: {
-    prepare: ({ m, r }) => ((m.accounts.length = 0), void (r.welcome_away_hint = true)),
+  s3: { pret: '.hero .line',
+    prepare: ({ m, r }) => {
+      m.accounts.length = 0
+      r.welcome_away_hint = true
+      // L'accueil derrière reste celui de la maquette ; seul le nom de la question change.
+      Object.assign(m.computers[0], { online: false, wake: [] })
+    },
+    gestes: (g) => {
+      g.modele.computers[0].name = g.modele.computers[1].name
+      g.dit('computers', structuredClone(g.modele.computers))
+      return g.attend(50).then(() => g.clic('.hero .kn-bt.primary'))
+    },
   },
-  m1: { prepare: offre({ kind: 'update', version: '0.91' }) },
-  m2: { prepare: offre({ kind: 'installing' }, { station_pending: 'update' }) },
-  m3: {
+  m8: {
+    pret: '.hero .line',
+    prepare: ({ r, fr }) => void (r.app_info = { ...(r.app_info as object), update: { version: '0.91', channel: 'stable', notes: ['addingAComputerTakesA', 'aFailedConnectionSaysWhy', 'theTvConnectsToYour'].map((k) => `- **${S(`update.${k}`)}** …`).join('\n'), page: '', file: '', size: 0 }, lang: fr ? 'fr' : 'en' }),
+    gestes: (g) => g.clic('.top .new button'),
+  },
+  m1: { pret: '.hero .line', prepare: offre({ kind: 'update', version: '0.91' }) },
+  m2: { pret: '.hero .line', prepare: offre({ kind: 'installing' }, { station_pending: 'update' }) },
+  m3: { pret: '.hero .line',
     prepare: (x) => (offre({ kind: 'update', version: '0.91' })(x), void (x.r.station_update = () => Promise.reject({ kind: 'in_session', device: x.fr ? 'iPhone de Camille' : 'Camille’s iPhone', message: '', seconds: null }))),
     gestes: async (g) => {
       g.clic('.band button')
-      await g.attend(300)
+      await g.attend(50)
     },
   },
-  m4: {
+  m4: { pret: '.hero .line',
     prepare: offre({ kind: 'update', version: '0.91' }),
     gestes: async (g) => {
       g.dit('station-outcome', { id: 'main', outcome: 'update_failed' })
       await g.attend(100)
     },
   },
-  m5: { prepare: offre({ kind: 'setup', version: '0.91' }) },
-  m6: { prepare: offre({ kind: 'away', version: '0.91' }, { away: true }) },
-  m7: {
+  m5: { pret: '.hero .line', prepare: offre({ kind: 'setup', version: '0.91' }) },
+  m6: { pret: '.hero .line', prepare: offre({ kind: 'away', version: '0.91' }, { away: true }) },
+  m7: { pret: '.hero .line',
     prepare: ({ r, m }) => {
       const s = r.snapshot as { version: string }
       s.version = '0.91'
       r.take_station_notice = { app: '0.91', stations: m.computers.filter((c) => c.online && !c.account).map((c) => ({ id: c.id, name: c.name, version: '0.91' })) }
     },
-    repos: 500,
   },
-  h: {},
+  h: { pret: '.hero .line' },
 }
 
 // ── Ajouter, rejoindre ──────────────────────────────────────────────────────
@@ -141,25 +155,25 @@ const ajoute = (suite?: (g: Gestes) => Promise<void> | void, prepare?: (x: Decor
   },
   gestes: async (g) => {
     g.clic('.plus button')
-    await g.attend(300)
+    await g.attend(50)
     document.querySelector<HTMLElement>('.plus-menu button')?.click()
-    await g.attend(700)
+    await g.attend(50)
     await suite?.(g)
-    await g.attend(600)
+    await g.attend(50)
   },
 })
 const parCode = async (g: Gestes) => {
   g.clic('.page .strong')
-  await g.attend(300)
+  await g.attend(50)
 }
 const parAdresse = async (g: Gestes) => {
   appuie(S('add.enterAnAddress'))
-  await g.attend(600)
+  await g.attend(50)
   await tape(g, '.page input', '192.168.1.24')
 }
 const valide = async (g: Gestes) => {
   g.clic('.page .kn-bt.primary')
-  await g.attend(600)
+  await g.attend(50)
 }
 const rejoint = (suite?: (g: Gestes) => Promise<void> | void, prepare?: (x: Decor) => void): Ecran => ({
   prepare: (x) => {
@@ -168,17 +182,17 @@ const rejoint = (suite?: (g: Gestes) => Promise<void> | void, prepare?: (x: Deco
   },
   gestes: async (g) => {
     g.clic('.plus button')
-    await g.attend(300)
+    await g.attend(50)
     document.querySelectorAll<HTMLElement>('.plus-menu button')[1]?.click()
-    await g.attend(700)
+    await g.attend(50)
     await suite?.(g)
-    await g.attend(400)
+    await g.attend(50)
   },
 })
 const code = async (g: Gestes) => {
   await tape(g, '.page input', '305718')
   g.clic('.page .kn-bt.primary')
-  await g.attend(300)
+  await g.attend(50)
 }
 const attendu = { kind: 'pending', wait: 1 }
 /** Une session d'invité qui finit : `cause`, ce que la Station a dit. */
@@ -193,7 +207,7 @@ const invite = (cause: string): Ecran =>
       g.dit('session-shown', 'guest-1')
       await g.attend(60)
       g.dit('session-ended', { id: 'guest-1', summary: { error: '-', cause, median_ms: null, p95_ms: null, seconds: 60 } })
-      await g.attend(700)
+      await g.attend(50)
       derriere('jeu2')
     },
     ({ r, fr }) => {
@@ -201,19 +215,19 @@ const invite = (cause: string): Ecran =>
       r.share_connect = { screens: 1, windowed: false }
     },
   )
-const connu = (problem: string, plus: object = {}): Ecran => ({ prepare: ({ r, fr }) => void (r.probe_address = { ...candidat(fr), fingerprint_short: EMP }), gestes: echoue('-', { problem, fingerprint_short: 'B21D 6E07 90AF C348', ...plus }).gestes, repos: 700 })
+const connu = (problem: string, plus: object = {}): Ecran => ({ prepare: ({ r, fr }) => void (r.probe_address = { ...candidat(fr), fingerprint_short: EMP }), gestes: echoue('-', { problem, fingerprint_short: 'B21D 6E07 90AF C348', ...plus }).gestes })
 const ajouter: Record<string, Ecran> = {
   a1: ajoute(undefined, (x) => {
     cherche(x)
     x.m.computers[0].away = true
   }),
   a2: ajoute(parCode),
-  a3: ajoute(async (g) => (await parCode(g), await g.attend(1600)), ({ r }) => void (r.pair_poll = 'refused')),
+  a3: ajoute(async (g) => (await parCode(g), await g.attend(1560)), ({ r }) => void (r.pair_poll = 'refused')),
   a4: ajoute(() => appuie(S('add.pasteALink'))),
   'a4.faux': ajoute(
     async (g) => {
       appuie(S('add.pasteALink'))
-      await g.attend(600)
+      await g.attend(50)
       await tape(g, '.page input', 'kybernow://')
       g.clic('.page .kn-bt.primary')
     },
@@ -249,7 +263,7 @@ const ajouter: Record<string, Ecran> = {
   a9: {
     ...ajoute(async (g) => {
       await parCode(g)
-      await g.attend(2200)
+      await g.attend(1560)
     }, ({ r, m, fr, image }) => {
       r.pair_poll = () => {
         m.computers.push({ ...m.computers[0], id: 'salon', name: nom(fr, 'salon'), preview: image('jeu.webp'), account: null })
@@ -264,12 +278,11 @@ const ajouter: Record<string, Ecran> = {
   c2: {
     gestes: async (g) => {
       await relie(g)
-      await g.attend(400)
+      await g.attend(50)
       g.dit('session-status', { id: 'main', phase: 'connecting', detail: null })
-      await g.attend(400)
+      await g.attend(50)
       g.dit('session-status', { id: 'main', phase: 'first_images', detail: null })
     },
-    repos: 8600,
   },
   x4: echoue('-', { problem: 'password_refused', by_code: true }),
   x5: {
@@ -298,7 +311,6 @@ const ajouter: Record<string, Ecran> = {
       await g.attend(60)
       g.dit('session-ended', { id: 'main', summary: { error: S('sessionStopped.hasntAnsweredFor20Seconds', { n: g.modele.computers[0].name as string }), median_ms: null, p95_ms: null, seconds: 60 } })
     },
-    repos: 700,
   },
 }
 /** `computers` après un ajout : posé par la vitrine, qui connaît les écoutes. */
@@ -310,15 +322,15 @@ ajouter.a9.gestes = (g) => ((ecoute = () => g.dit('computers', structuredClone(g
 const relais = (r: object) => (x: Decor) => ((x.m.accounts.length = 0), (x.r.account_sign_in = null), void (x.r.account_probe = r))
 const connecte = async (g: Gestes) => {
   appuie(tx('link', 'home.connectAccount'))
-  await g.attend(700)
+  await g.attend(50)
 }
 const autre = (adresse: string) => async (g: Gestes) => {
   await connecte(g)
   appuie(S('relay.anotherRelay'))
-  await g.attend(600)
+  await g.attend(50)
   if (!adresse) return
   await tape(g, '.page input', adresse)
-  await g.attend(560)
+  await g.attend(480)
 }
 const ok = (relay: string, accounts: boolean, approval = false) => ({ relay, version: '', accounts, approval, sso: [], status: '', help: null })
 const ferme = 'relais.studio-meridien.org'
@@ -327,9 +339,9 @@ const demande = (status: string): Ecran => ({
   gestes: async (g) => {
     await autre(ferme)(g)
     appuie(S('relay.requestAccess'))
-    await g.attend(600)
+    await g.attend(50)
     g.clic('.page .kn-bt.primary')
-    await g.attend(700)
+    await g.attend(50)
   },
 })
 const compte: Record<string, Ecran> = {
@@ -339,7 +351,7 @@ const compte: Record<string, Ecran> = {
     gestes: async (g) => {
       await connecte(g)
       g.dit('account-sign-in', { kind: 'signed_in', account: 'Camille' })
-      await g.attend(700)
+      await g.attend(50)
     },
   },
   r1: { prepare: relais(ok('relais.exemple.org:9443', true)), gestes: autre('relais.exemple.org:9443') },
@@ -352,7 +364,7 @@ const compte: Record<string, Ecran> = {
     gestes: async (g) => {
       await autre(ferme)(g)
       appuie(S('relay.requestAccess'))
-      await g.attend(700)
+      await g.attend(50)
     },
   },
   d2: demande('pending'),
@@ -379,7 +391,6 @@ const prete = (plus: object, gestes?: Ecran['gestes']): Ecran => ({
     await gestes?.(g)
     clair()
   },
-  repos: 300,
 })
 const ami = (state: string, gestes?: Ecran['gestes'], prepare?: (x: Decor) => void): Ecran => ({
   choisi: 'ami',
@@ -394,7 +405,6 @@ const ami = (state: string, gestes?: Ecran['gestes'], prepare?: (x: Decor) => vo
     await gestes?.(g)
     clair()
   },
-  repos: 300,
 })
 function samedi(h: number) {
   const d = new Date()
@@ -404,22 +414,22 @@ function samedi(h: number) {
 }
 const emprunte = async (g: Gestes) => {
   g.clic('.loan .kn-bt.primary')
-  await g.attend(700)
+  await g.attend(50)
 }
 const motDePasse = async (g: Gestes) => {
   await emprunte(g)
   await tape(g, '.borrow input[type=password]', 'meridien')
 }
+let refuse: (() => void) | null = null
 const attente = { kind: 'pending', wait: 1, host: 'Camille' }
 const finit = (lend: object) => ({
   gestes: async (g: Gestes) => {
     g.dit('session-ended', { id: 'loan', summary: { error: null, median_ms: null, p95_ms: null, seconds: 60 }, lend: { host: 'Camille', text: null, come_back: false, left: false, ...lend } })
-    await g.attend(700)
+    await g.attend(50)
   },
 })
 const pose = (ask: object): Ecran => ({
   prepare: ({ m }) => void (m.computers[0].lend_ask = { id: 'r', name: 'Sam', slot: false, app: 'mac', away: true, steam: 'friend', ends: maintenant() + 120, ...ask }),
-  repos: 700,
 })
 const pret: Record<string, Ecran> = {
   'hote.app.demande': pose({}),
@@ -436,7 +446,6 @@ const pret: Record<string, Ecran> = {
   'hote.app.coupure': prete({}, async (g) => {
     g.dit('computers', g.modele.computers.map((c, i) => (i ? c : { ...c, lend: { ...(c.lend as object), connected: false } })))
   }),
-  'hote.app.hors': { choisi: 'attic' },
   'ami.ordi.libre': ami('free'),
   'ami.ordi.occupe': ami('busy'),
   'ami.ordi.ailleurs': ami('lent'),
@@ -447,15 +456,45 @@ const pret: Record<string, Ecran> = {
   'ami.ordi.motdepasse.faux': ami('password', async (g) => {
     await motDePasse(g)
     g.clic('.borrow .kn-bt.primary')
-    await g.attend(500)
+    await g.attend(50)
   }, ({ r }) => void (r.lend_borrow = () => Promise.reject(L('usernameOrPasswordRefused')))),
   'ami.ordi.demande': ami('busy', emprunte, ({ r }) => ((r.lend_borrow = attente), void (r.lend_wait = jamais))),
+  'ami.ordi.muet': ami('busy', async (g) => {
+    await emprunte(g)
+    refuse?.()
+    await g.attend(1160)
+  }, ({ r }) => {
+    r.lend_borrow = attente
+    r.lend_wait = () => new Promise((_, non) => (refuse = () => {
+      // Deux minutes plus tard.
+      const t = Date.now() + 121_000
+      Date.now = () => t
+      setTimeout(() => non(L('didntAnswer', { h: 'Camille' })), 1100)
+    }))
+  }),
+  'ami.ordi.creneau': ami('free', emprunte, ({ r }) => ((r.lend_borrow = jamais), void ((r.snapshot as { sessions: string[] }).sessions = ['studio']))),
+  'ami.ordi.invitation': { ...rejoint(async (g) => (await code(g), await g.attend(50), derriere('jeu2')), ({ r, d }) => void (r.share_join = { kind: 'invite', ticket: 1, computer: d.ordinateurs[0].nom })) },
   'ami.ordi.refus': ami('busy', emprunte, ({ r }) => ((r.lend_borrow = attente), void (r.lend_wait = () => Promise.reject(L('declined', { h: 'Camille' }))))),
   'ami.ordi.fin': ami('free', finit({}).gestes),
   'ami.ordi.rendu': ami('free', finit({ left: true }).gestes),
   'ami.ordi.coupure': ami('free', finit({ come_back: true }).gestes),
   'ami.ordi.lien': { ...ami('free'), prepare: ({ r, fr }) => ((r.take_action = { kind: 'lend_invite', link: 'kybernow://lend' }), void (r.lend_invite = { login: 'sam', host: fr ? 'Camille' : 'Camille', relay: false })) },
 }
+/** La fenêtre du code, ouverte depuis les réglages : la même, posée sur l'accueil. */
+const fenetre = (avec: boolean): Ecran => ({
+  gestes: async (g) => {
+    const [{ mount }, { default: LendCode }, { matrix }] = await Promise.all([import('svelte'), import('../settings/LendCode.svelte'), import('./vitrine-qr')])
+    const target = document.createElement('div')
+    target.className = 'kn over'
+    Object.assign(target.dataset, { theme: document.querySelector<HTMLElement>('.kn')!.dataset.theme, tint: 'spectre' })
+    document.getElementById('app')!.append(target)
+    const code = { code: '724 056', link: '', web: '', duration: 7200, steam: 'friend' as const, expires: 0, relay: null, qr: matrix }
+    mount(LendCode, { target, props: { open: true, name: g.modele.computers[0].name as string, code: avec ? code : null, apps: [{ name: 'Steam', kind: 'steam' }, ...'12345'.split('').map((x) => ({ name: x, kind: 'exe' }))], duration: 7200, steam: 'friend' as const, onclose() {}, oncreate() {}, oncancel() {}, oncopy: async () => true } })
+    await g.attend(50)
+    clair()
+  },
+})
+Object.assign(pret, { 'hote.app.code': fenetre(true), 'hote.app.code.creation': fenetre(false) })
 const preavis = pret['hote.app.preavis'].prepare!
 pret['hote.app.preavis'].prepare = (x) => (preavis(x), void ((x.m.computers[0].lend as { notice_at: number }).notice_at = maintenant() + 118))
 
@@ -488,6 +527,7 @@ const COMPTES = [
   { id: 'c1', name: 'Camille_K', consoles: 2 },
   { id: 'c2', name: 'Leo-du-salon', consoles: 1 },
 ]
+let ps4Seule = false
 const joue = (plus: Partial<PsConsole> = {}, gestes?: Ecran['gestes'], prepare?: (x: Decor) => void): Ecran => ({
   choisi: 'ps-1',
   pret: '.hero h1',
@@ -500,10 +540,9 @@ const joue = (plus: Partial<PsConsole> = {}, gestes?: Ecran['gestes'], prepare?:
     prepare?.(x)
   },
   gestes: async (g) => {
-    derriere('jeu2')
+    derriere(localStorage.getItem('kybernow.selected') === 'ps-4' || ps4Seule ? 'rue' : 'jeu2')
     await gestes?.(g)
   },
-  repos: 400,
 })
 /** Une PS4 du réseau, choisie. */
 const neuve = (gestes?: Ecran['gestes'], prepare?: (x: Decor) => void): Ecran =>
@@ -517,16 +556,16 @@ const associe = (suite?: (g: Gestes) => Promise<void> | void, refus?: string) =>
   neuve(
     async (g) => {
       g.clic('.hero .kn-bt.primary')
-      await g.attend(700)
+      await g.attend(50)
       await suite?.(g)
-      await g.attend(700)
+      await g.attend(50)
       clair()
     },
     ({ r }) => void (r.ps_pair = refus ? () => Promise.reject(G(refus)) : 'ps-4'),
   )
 const avecCode = (chiffres?: string) => async (g: Gestes) => {
   document.querySelector<HTMLElement>('.ps-pair .row')?.click()
-  await g.attend(700)
+  await g.attend(50)
   if (!chiffres) return
   await tape(g, '.ps-pair input', chiffres)
   g.clic('.ps-pair .kn-bt.primary')
@@ -536,9 +575,9 @@ const etagere = (suite?: (g: Gestes) => Promise<void> | void, prepare?: (x: Deco
     {},
     async (g) => {
       appuie(G('common.accountsAndConsoles'))
-      await g.attend(700)
+      await g.attend(50)
       await suite?.(g)
-      await g.attend(700)
+      await g.attend(50)
       clair()
     },
     prepare,
@@ -590,9 +629,9 @@ const regle = (rubrique: number) =>
     {},
     async (g) => {
       appuie(G('common.consoleSettings'))
-      await g.attend(700)
-      if (rubrique) document.querySelectorAll<HTMLElement>('nav [aria-current]')[rubrique]?.click()
-      await g.attend(700)
+      await g.attend(50)
+      if (rubrique) document.querySelectorAll<HTMLElement>('.ps-settings .rubric')[rubrique]?.click()
+      await g.attend(50)
       clair()
     },
     ({ r, fr }) => void (r.ps_settings = disposition(fr)),
@@ -602,9 +641,9 @@ const part = (plus: Partial<PsConsole>): Ecran =>
     plus,
     async (g) => {
       g.clic('.hero .kn-bt.primary')
-      await g.attend(400)
+      await g.attend(50)
       g.dit('session-status', { id: 'ps-1', phase: plus.status ? 'preparing' : 'first_images', detail: null })
-      await g.attend(400)
+      await g.attend(50)
     },
     ({ r }) => void (r.ps_play = { windowed: false }),
   )
@@ -612,19 +651,20 @@ const consoles: Record<string, Ecran> = {
   accueil: joue(),
   ps4: joue({ name: '', model: 'PS4', running_app: null }, undefined, (x) => {
     const c = (x.r.ps_state as { consoles: PsConsole[] }).consoles[0]
+    ps4Seule = true
     c.name = NOMS.ps4[x.fr ? 0 : 1]
     c.running_app = x.fr ? 'Nuit boréale' : 'Northern Night'
     ;(x.r.ps_state as { found: PsFound[] }).found = [{ ...ps4(x.fr), host_id: '5', name: NOMS.ps5[x.fr ? 0 : 1], model: 'PS5' }]
   }),
   veille: joue({ status: 'standby', running_app: null }),
   hors: joue({ status: 'offline', running_app: null }),
-  relais: joue({ status: 'away', running_app: null }, undefined, ({ m }) => void (m.computers[0].online = false)),
+  relais: joue({ status: 'away', running_app: null }, undefined, ({ m }) => void (m.computers[1].away = true)),
   reseau: neuve(),
   comptes: associe(),
   sony: associe((g) => (void g, document.querySelectorAll<HTMLElement>('.ps-pair .row')[2]?.click())),
   main: associe(async (g) => {
     document.querySelectorAll<HTMLElement>('.ps-pair .row')[2]?.click()
-    await g.attend(700)
+    await g.attend(50)
     appuie(G('pairing.enterTheIdByHand'))
   }),
   code: associe(avecCode()),
@@ -638,7 +678,12 @@ const consoles: Record<string, Ecran> = {
     ({ r, d }) => void (r.ps_handoff_discover = [d.appareils[0], d.appareils[3]].map((a, i) => ({ name: a.name, platform: i ? 'macos' : 'tvos', address: String(i) }))),
   ),
   recevoir: etagere(
-    () => appuie(G('accounts.receiveFromAnotherDevice')),
+    () => {
+      // Le temps s'arrête : la maquette est photographiée à 5:00.
+      const t = Date.now()
+      Date.now = () => t
+      appuie(G('accounts.receiveFromAnotherDevice'))
+    },
     ({ r }) => void (r.ps_handoff_receive = '482 913'),
   ),
   image: regle(0),

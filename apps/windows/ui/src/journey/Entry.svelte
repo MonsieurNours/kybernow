@@ -92,6 +92,7 @@
   }
   small.error {
     color: var(--kn-bad);
+    font-weight: 550;
   }
   .tight {
     max-width: none;

@@ -130,6 +130,6 @@
   .acts {
     display: flex;
     gap: 10px;
-    margin-top: 24px;
+    margin-top: 26px;
   }
 </style>

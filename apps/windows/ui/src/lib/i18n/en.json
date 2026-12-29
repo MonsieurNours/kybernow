@@ -32,9 +32,7 @@
     "connection_failed": "The connection failed",
     "connect_failed": "The connection failed: {error}",
     "installed": "KyberNow Link {version} is installed.",
-    "update_ready": "Version {version} available",
-    "install_relaunch": "Install and relaunch",
-    "whats_new": "What's new"
+    "install_relaunch": "Install and relaunch"
   },
   "titlebar": {
     "minimize": "Minimise",

@@ -86,7 +86,6 @@
     onpairedlater,
     update = null,
     progress = null,
-    oninstall,
     onnews,
   }: {
     computers: Computer[]
@@ -155,10 +154,9 @@
     onsignup: () => void
     onclosecard: () => void
     onpairedlater: () => void
-    /** Une version de l'app attend. */
+    /** Une version de l'app attend : `onnews` dit ce qu'elle apporte et l'installe. */
     update?: { version: string } | null
     progress?: number | null
-    oninstall: () => void
     onnews: () => void
   } = $props()
 
@@ -332,7 +330,7 @@
 
   /** Hors de chez soi, une console se joint par un ordinateur : on ne le nomme que s'il n'y en a qu'un. */
   const linkOf = $derived.by(() => {
-    const l = computers.filter((c) => c.online)
+    const l = computers.filter((c) => c.online && c.away)
     return l.length === 1 ? l[0].name : null
   })
 
@@ -408,7 +406,7 @@
 </script>
 
 <div class="top">
-  {#if update}<span class="new"><Button kind="bare" icon="telecharger" disabled={progress !== null} onclick={oninstall}>{progress === null ? t('app.update_ready', { version: update.version }) : `${progress} %`}</Button><Button kind="bare" onclick={onnews}>{t('app.whats_new')}</Button></span>{/if}
+  {#if update}<span class="new"><Button kind="bare" icon="telecharger" aria-haspopup="dialog" onclick={onnews}>{progress === null ? tx('link', 'start.update.versionAvailable', { v: update.version }) : `${progress} %`}</Button></span>{/if}
   {#if selectedConsole}<Button kind="bare" icon="pad" onclick={onconsoles}>{tx('games', 'common.accountsAndConsoles')}</Button>{/if}
   {#if available.palette && some}<span class="search"><Button kind="bare" icon="loupe" aria-haspopup="dialog" aria-keyshortcuts="Control+K" onclick={onpalette}>{tx('link', 'titles.search.ouvrir')}<kbd>Ctrl K</kbd></Button></span>{/if}
   <Button kind="bare" icon="reglages" onclick={onapp}>{h('settings')}</Button>

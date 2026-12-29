@@ -58,7 +58,7 @@
   }
   .logo {
     margin-bottom: 34px;
-    font-size: 22px;
+    --logo: 22px;
   }
   h1 {
     font-size: 58px;

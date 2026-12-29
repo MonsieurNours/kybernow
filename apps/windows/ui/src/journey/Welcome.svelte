@@ -9,7 +9,7 @@
   import Stage from './Stage.svelte'
   import Wait from './Wait.svelte'
 
-  let { discovered, relay, signInLabel, signingIn, error, onsignin, oncancelsignin, onadd, onjoin, ondone }: {
+  let { discovered, relay, signInLabel, signingIn, error, onsignin, oncancelsignin, onadd, onjoin, ondone, onsaid }: {
     /** Les Stations du réseau, sans celles déjà ajoutées. */
     discovered: Found[]
     relay: string
@@ -21,15 +21,16 @@
     onadd: (found: Found) => void
     onjoin: () => void
     ondone: () => void
+    /** Un mot bref en bas de la fenêtre. */
+    onsaid: (text: string) => void
   } = $props()
   const f = (k: string, v = {}) => tx('link', `start.${k}`, v)
   let step = $state(0)
   const still = new Settled()
   $effect(() => still.watch(discovered.map((x) => x.id).join()))
-  let opened = $state(false)
   let failed = $state<string | null>(null)
   const page = (command: string) => invoke(command).then(() => ((failed = null), true), (e) => ((failed = String(e)), false))
-  const signUp = async () => (opened = await page('welcome_sign_up'))
+  const signUp = async () => void ((await page('welcome_sign_up')) && onsaid(f('welcomeScreen2.yourBrowserIsOpeningOnce')))
   const PERKS: { icon: IconName; title: string; text: string }[] = $derived([
     { icon: 'route', title: f('welcomeScreen2.awayFromHome'), text: f('welcomeScreen2.reachYourComputerFromAnywhere') },
     { icon: 'devices', title: f('welcomeScreen2.allYourDevices'), text: f('welcomeScreen2.yourComputersShowUpOn') },
@@ -50,7 +51,7 @@
       title={f('welcomeScreen2.withAnAccountEverythingFollows')}
       lead={f('welcomeScreen2.yourComputersAreWaitingWherever')}
       error={failed ?? error}
-      foot={opened ? f('welcomeScreen2.yourBrowserIsOpeningOnce') : f('welcomeScreen2.youTypeYourPasswordOn', { relais: relay })}
+      foot={f('welcomeScreen2.youTypeYourPasswordOn', { relais: relay })}
       actions={signingIn
         ? [{ label: f('account.signingIn'), main: true, disabled: true }, { label: f('common.cancel'), run: oncancelsignin }]
         : [{ label: signInLabel ?? f('account.connectAnAccount'), main: true, run: onsignin }, { label: f('account.createAnAccount'), run: signUp }, { label: f('account.continueWithoutAnAccount'), bare: true, run: () => (step = 2) }]}
@@ -76,6 +77,7 @@
 
 <style>
   ul {
+    margin-bottom: 6px;
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 24px 34px;
@@ -96,13 +98,13 @@
     margin-top: 3px;
     font-size: 15.5px;
     line-height: 1.4;
-    color: var(--kn-text-second);
+    color: var(--lead, var(--kn-text-second));
   }
   .list {
     display: grid;
     gap: 8px;
   }
   .wait {
-    padding: 14px 0;
+    margin-bottom: -8px;
   }
 </style>

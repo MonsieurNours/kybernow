@@ -335,6 +335,9 @@
     margin: 0 auto;
     padding: 44px 40px 38px;
   }
+  h2 {
+    font-size: 26px;
+  }
   .one h2 {
     font-size: 28px;
   }
@@ -356,7 +359,7 @@
   .acts {
     display: flex;
     gap: 10px;
-    margin-top: 22px;
+    margin-top: 26px;
   }
   .rows {
     display: grid;
@@ -365,10 +368,11 @@
   .row {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 13px;
     min-height: 56px;
-    padding: 0 16px;
+    padding: 0 14px;
     font-size: 17px;
+    font-weight: 550;
     text-align: left;
     box-shadow: inset 0 0 0 1px var(--kn-line);
   }
@@ -404,6 +408,8 @@
   }
   .mono {
     font-family: var(--kn-font-mono);
+    font-size: 0.86em;
+    letter-spacing: -0.02em;
     color: var(--kn-text);
   }
   @media (max-width: 760px) {

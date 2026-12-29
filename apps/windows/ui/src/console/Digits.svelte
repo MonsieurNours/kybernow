@@ -46,9 +46,10 @@
   p {
     margin-top: 9px;
     min-height: 44px;
-    color: var(--kn-muted);
+    color: var(--kn-text-second);
   }
   p.error {
     color: var(--kn-bad);
+    font-weight: 550;
   }
 </style>

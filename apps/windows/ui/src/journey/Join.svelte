@@ -121,7 +121,7 @@
             <p id="join-said" class="said" role="status">{#if searching}<Dot state="waiting" /> {f('join.lookingForTheShare')}{:else if error}<span class="error">{error}</span>{/if}</p>
           </div>
           <div class="who"><Entry label={f('join.yourName')} help={f('join.thePersonSharingWillSee')} maxlength={40} bind:value={name} oninput={() => (touched.name = true)} /></div>
-          <div><small class="label">{f('join.pictureQuality')}</small><Choice label={f('join.pictureQuality')} options={shareQualities.map((value, i) => ({ value, label: f(`join.qualities.${i}`) }))} value={quality} onpick={(q) => ((quality = q), (touched.quality = true))} /></div>
+          <div class="quality"><small class="label">{f('join.pictureQuality')}</small><Choice label={f('join.pictureQuality')} options={shareQualities.map((value, i) => ({ value, label: f(`join.qualities.${i}`) }))} value={quality} onpick={(q) => ((quality = q), (touched.quality = true))} /></div>
         </div>
       {/snippet}
     </Stage>
@@ -193,8 +193,16 @@
     margin-top: 12px;
     font-size: 15px;
   }
+  .quality :global(.choice) {
+    width: max-content;
+    max-width: 100%;
+  }
   .error {
+    font-weight: 550;
     color: var(--kn-bad);
+  }
+  .quality {
+    margin-top: -4px;
   }
   .who {
     max-width: 380px;
