@@ -12,7 +12,7 @@ struct FileLog(Mutex<Option<std::fs::File>>);
 
 impl log::Log for FileLog {
     fn enabled(&self, m: &log::Metadata) -> bool {
-        m.level() <= log::Level::Info && !(m.target().starts_with("mdns_sd") && m.level() > log::Level::Warn)
+        m.level() <= log::Level::Info && !(["mdns_sd", "zbus", "tracing", "ksni"].iter().any(|t| m.target().starts_with(t)) && m.level() > log::Level::Warn)
     }
 
     fn log(&self, r: &log::Record) {

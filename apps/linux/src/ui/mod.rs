@@ -8,7 +8,7 @@ mod account;
 mod autotest;
 pub mod brand;
 pub mod canvas;
-mod home;
+pub mod home;
 pub mod icons;
 mod join;
 mod journal;
@@ -22,7 +22,7 @@ mod pair;
 mod ps;
 mod quality;
 mod session;
-mod settings;
+pub mod settings;
 mod setup;
 mod share;
 mod shortcuts;
@@ -172,6 +172,19 @@ pub fn draw_view(app: &App, cv: &mut Canvas, view: View) -> Vec<(Target, Rect)> 
         && at.elapsed().as_secs_f32() < 4.0
     {
         toast(app, cv, msg, at);
+    }
+    f.hits
+}
+
+/// Ce qui s'ouvre par-dessus un écran de la 0.90 et garde encore son ancien dessin (`crate::crystal::covered`).
+pub fn draw_over(app: &App, cv: &mut Canvas) -> Vec<(Target, Rect)> {
+    let mut f = Frame { hits: Vec::new(), focus: app.focus, show_focus: app.keyboard_focus || app.layout.console(), pointer: app.pointer };
+    cv.clear(Rgba(0, 0, 0, 0));
+    if app.autotest.is_some() {
+        autotest::overlay(app, cv, &mut f);
+    }
+    if app.journal.is_some() {
+        journal::overlay(app, cv, &mut f);
     }
     f.hits
 }

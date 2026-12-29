@@ -14,7 +14,7 @@ kybernow-rules = { path = "../core/rules" }
 serde_json = "1"
 libc = "0.2"
 kybernow-core = { path = "../core", optional = true }
-# La vitrine seule : le bloc hors écran, et les images des maquettes.
+# Le bloc de l'accueil et de la connexion (`bloc`), et les images des maquettes (vitrine).
 kybernow-block = { path = "../block", optional = true }
 image-webp = { version = "0.2", optional = true }
 # Le socle visuel Cristal (src/cristal), en Rust pur : boîtes (flex et grille), lettres des polices variables, formes.
@@ -29,7 +29,9 @@ harfrust = "0.16"
 # La couche appareil de Linux et de LG : les conversions depuis les types du cœur.
 core = ["dep:kybernow-core"]
 # Les écrans des maquettes, joués par les vrais écrans pour le banc (tests/maquettes). Jamais dans une version livrée.
-vitrine = ["dep:kybernow-block", "dep:image-webp"]
+vitrine = ["bloc", "dep:image-webp"]
+# Le bloc dessiné par la carte graphique, dans la fenêtre de l'app.
+bloc = ["dep:kybernow-block"]
 
 [[example]]
 name = "vitrine"
