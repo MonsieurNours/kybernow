@@ -15,7 +15,7 @@
 use std::net::IpAddr;
 
 use super::mail::{self, After, Message};
-use super::pages::{self, AccountView, Forgot, Notice, PASSWORD_PAGE, SessionView, SignUp, SignUpErrors, View};
+use super::pages::{self, AccountView, BeforeReset, Forgot, Notice, PASSWORD_PAGE, SessionView, SignUp, SignUpErrors, View};
 use super::store::{Account, CodeCheck, Session};
 use super::{Accounts, Limited, b64, new_code, new_token, normalize_email, password, token_hash, totp, unb64};
 use crate::pages::{Lang, t};
@@ -1202,6 +1202,21 @@ fn forgot(cx: Cx<'_>, post: bool) -> Reply {
     cx.page(200, page)
 }
 
+/// Ce qu'un nouveau mot de passe changera pour ce compte, à dire avant : seulement s'il retire une passkey.
+fn before_reset(acc: &Accounts, account: i64, now: i64) -> Option<BeforeReset> {
+    let db = acc.db();
+    let keys = db.passkeys(account).unwrap_or_default();
+    let recent = keys.iter().filter(|k| k.created_at >= now - RESET_PASSKEY_SECS).count();
+    if recent == 0 {
+        return None;
+    }
+    Some(match (db.has_codes(account).unwrap_or(false), keys.len() > recent) {
+        (true, _) => BeforeReset::Nothing,
+        (false, true) => BeforeReset::OlderPasskey,
+        (false, false) => BeforeReset::Manager,
+    })
+}
+
 fn new_password(mut cx: Cx<'_>, post: bool) -> Reply {
     let acc = cx.acc;
     let token = if post { cx.req.form("jeton").to_string() } else { cx.req.query("jeton").unwrap_or("").to_string() };
@@ -1216,18 +1231,19 @@ fn new_password(mut cx: Cx<'_>, post: bool) -> Reply {
         );
         return cx.page(400, page);
     };
+    let before = before_reset(acc, account.id, cx.now);
     if !post {
-        let page = pages::new_password(&cx.view(), &token, None, 0);
+        let page = pages::new_password(&cx.view(), &token, None, 0, before);
         return cx.page(200, page);
     }
     let limit = acc.limits.lock().unwrap_or_else(|e| e.into_inner()).forgot(cx.req.ip);
     if let Err(wait) = limit {
-        return cx.limited(wait, |cx, n| pages::new_password(&cx.view(), &token, Some(n), 0));
+        return cx.limited(wait, |cx, n| pages::new_password(&cx.view(), &token, Some(n), 0, before));
     }
     let password = cx.req.form("password");
     if let Err(weak) = password::check_new(password, &account.email) {
         let missing = password::MIN_CHARS.saturating_sub(password.chars().count());
-        let page = pages::new_password(&cx.view(), &token, Some(Notice::Weak(weak)), missing);
+        let page = pages::new_password(&cx.view(), &token, Some(Notice::Weak(weak)), missing, before);
         return cx.page(200, page);
     }
     let hash = acc.hasher.hash(password);

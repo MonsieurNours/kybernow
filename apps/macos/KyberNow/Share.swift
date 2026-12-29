@@ -125,7 +125,9 @@ final class ShareJoinModel: ObservableObject {
     @Published var name = GuestName.proposed
     /// « Qualité de l'image » : « Auto » proposé, retenue pour la fois suivante.
     @Published var quality = GuestQuality.proposed
-    @Published private(set) var state: State = .idle
+    /// Pourquoi, quand `state` est `.failed` et que le cœur le sait.
+    private(set) var failure: ShareJoinError?
+    @Published private(set) var state: State = .idle { didSet { if case .failed = state {} else { failure = nil } } }
     /// Les ordinateurs annoncés sur le réseau, à qui le code est envoyé.
     let discovery = Discovery()
     /// Un lien a donné la Station : le code lui est envoyé, à elle seule.
@@ -260,6 +262,7 @@ final class ShareJoinModel: ObservableObject {
                     onInvite(found)
                     return
                 }
+                self.failure = error as? ShareJoinError
                 self.state = .failed(Self.text(error))
             }
         }
@@ -291,6 +294,7 @@ final class ShareJoinModel: ObservableObject {
             } catch {
                 guard mine == attempt else { return }
                 self.pending = nil
+                failure = error as? ShareJoinError
                 state = .failed(Self.text(error))
                 return
             }
@@ -310,6 +314,12 @@ final class ShareJoinModel: ObservableObject {
     }
 
     #if DEBUG
+    /// Vitrine : un refus.
+    func demoFailed(code: String, _ e: ShareJoinError) {
+        self.code = code
+        failure = e
+        state = .failed(Self.text(e))
+    }
     /// Démonstration : « En attente de l'accord de l'hôte… », sans relais.
     func demoWaiting(code: String) {
         self.code = code

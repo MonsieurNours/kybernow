@@ -1,5 +1,7 @@
 package fr.leslignesclaires.kybernow
 
+import androidx.compose.ui.test.assertIsSelected
+import fr.leslignesclaires.kybernow.session.bar.Panel
 import android.app.Application
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsEnabled
@@ -74,36 +76,28 @@ class HdrUiTest {
         show(FormFactor.TABLET) { HomeContent(state, actions) }
     }
 
-    @Test
-    fun accueil_puce_a_cote_du_profil_et_ligne_ecran_en_hdr() {
+    @Test @Config(qualifiers = "fr-w1280dp-h800dp-land-xhdpi")
+    fun accueil_ligne_ecran_en_hdr() {
         val toggled = mutableListOf<Boolean>()
         home(on, toggled = toggled)
         rule.onNodeWithText("Écran de 3840${nb}×${nb}2160 à 60${nb}Hz, à la taille de cet écran, en HDR").assertExists()
-        // Avec Auto, la puce passe à la ligne : elle reste à portée en faisant défiler.
-        rule.onNodeWithText("HDR").performScrollTo().assertIsEnabled().performClick()
-        assertEquals(listOf(false), toggled)
+        // Le choix lui-même est dans les réglages d'image de l'ordinateur.
+        rule.onNodeWithText("HDR").assertDoesNotExist()
     }
 
-    @Test
+    @Test @Config(qualifiers = "fr-w1280dp-h800dp-land-xhdpi")
     fun accueil_hdr_eteint_pour_cet_ordinateur() {
         home(on, set = host.settings.copy(hdr = false))
-        rule.onNodeWithText("HDR").assertExists()
         rule.onNodeWithText("Écran de 3840${nb}×${nb}2160 à 60${nb}Hz, à la taille de cet écran").assertExists()
     }
 
-    @Test
+    @Test @Config(qualifiers = "fr-w1280dp-h800dp-land-xhdpi")
     fun accueil_rien_sur_un_ecran_sdr() {
         home(HdrState.HIDDEN)
         rule.onNodeWithText("HDR").assertDoesNotExist()
         rule.onNodeWithText("Écran de 3840${nb}×${nb}2160 à 60${nb}Hz, à la taille de cet écran").assertExists()
     }
 
-    @Test
-    fun accueil_puce_inactive() {
-        home(inactive)
-        rule.onNodeWithText("HDR").assertIsNotEnabled()
-        rule.onNodeWithText("Écran de 3840${nb}×${nb}2160 à 60${nb}Hz, à la taille de cet écran").assertExists()
-    }
 
     private fun settings(hdr: HdrState, updates: MutableList<HostSettings> = mutableListOf()) {
         var current = host.settings
@@ -177,16 +171,16 @@ class HdrUiTest {
     @Test
     fun barre_hdr_cochable_pres_du_profil() {
         val actions = Actions()
-        val ui = session(false, actions) { hdrState = on; hdrChoice = true; barOpen = true }
+        val ui = session(false, actions) { settings = HostSettings(); hdrState = on; hdrChoice = true; barOpen = true; panel = Panel.PICTURE }
         show(FormFactor.TABLET) { SessionOverlay(ui) }
-        // Les réglages de la barre défilent : « HDR » suit les profils.
-        rule.onNodeWithText("HDR").performScrollTo().performClick()
+        rule.onNodeWithText("HDR").assertIsSelected()
+        rule.onNodeWithText("Standard").performScrollTo().performClick()
         assertEquals(listOf(false), actions.hdr)
     }
 
     @Test
     fun barre_sans_hdr_sur_un_ecran_sdr() {
-        val ui = session(false, Actions()) { barOpen = true }
+        val ui = session(false, Actions()) { settings = HostSettings(); barOpen = true; panel = Panel.PICTURE }
         show(FormFactor.TABLET) { SessionOverlay(ui) }
         rule.onNodeWithText("Bureau").assertExists()
         rule.onNodeWithText("HDR").assertDoesNotExist()
@@ -195,10 +189,10 @@ class HdrUiTest {
     @Test
     fun menu_du_televiseur_tuile_hdr() {
         val actions = Actions()
-        val ui = session(true, actions) { hdrState = on; hdrChoice = false; menuOpen = true }
+        val ui = session(true, actions) { settings = HostSettings(); hdrState = on; hdrChoice = false; menuOpen = true; panel = Panel.PICTURE }
         show(FormFactor.TV) { SessionOverlay(ui) }
-        rule.onNodeWithText("éteint").assertExists()
-        rule.onNodeWithText("HDR").performClick()
+        rule.onNodeWithText("Standard").assertIsSelected()
+        rule.onNodeWithText("HDR").performScrollTo().performClick()
         assertEquals(listOf(true), actions.hdr)
     }
 

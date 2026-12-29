@@ -273,7 +273,7 @@
   },
   "share": {
     "display": "Display {n}",
-    "disabled": "Sharing is turned off on this computer (Admin › Link devices).",
+    "disabled": "Sharing is turned off on this computer (Admin › Access).",
     "inSession": "{name} is in a session: share from that device.",
     "busy": "A connection is in progress on this computer: share a screen once it has ended.",
     "notInSession": "Only the device in a session can share this computer.",
@@ -338,7 +338,7 @@
   },
   "accounts": {
     "installerOnly": "only available to the KyberNow Station installer",
-    "off": "This computer doesn't accept KyberNow accounts (Admin › KyberNow account).",
+    "off": "This computer doesn't accept KyberNow accounts (Admin › Security).",
     "notAttached": "This computer isn't attached to a KyberNow account.",
     "expired": "Access token expired: the app asks the relay for a new one.",
     "badToken": "Access token refused ({reason}).",
@@ -354,9 +354,9 @@
     "badOrigin": "Unreadable Admin address.",
     "alreadyAttached": "This computer is already attached to a KyberNow account: detach it in Admin first.",
     "badEnrollToken": "Enrollment token refused: it's unknown, revoked, expired or already used for all its Stations.",
-    "remoteAdminOff": "Remote Admin is off on this computer. Turn it on in Admin › Away from home, on the network.",
+    "remoteAdminOff": "Remote Admin is off on this computer. Turn it on in Admin › Security, on the network.",
     "remoteAdminE2e": "This computer only opens remotely end to end: go through “Open Admin” in KyberNow Share.",
-    "remoteAdminSuspended": "Remote Admin is suspended on this computer (end-to-end encryption lost, or unknown certificate). Turn it on in Admin › Away from home, on the network."
+    "remoteAdminSuspended": "Remote Admin is suspended on this computer (end-to-end encryption lost, or unknown certificate). Turn it on in Admin › Security, on the network."
   },
   "linux": {
     "update": {
@@ -372,10 +372,10 @@
     }
   },
   "recording": {
-    "disabled": "Recording is turned off on this computer (Admin › Recordings).",
+    "disabled": "Recording is turned off on this computer (Admin › Troubleshooting › Recordings).",
     "noSession": "No session to record.",
     "notInSession": "Only the device in a session can record.",
-    "folder": "The recordings folder can't be reached (Admin › Recordings).",
+    "folder": "The recordings folder can't be reached (Admin › Troubleshooting › Recordings).",
     "diskFull": "Less than 2 GB free on the computer: can't record.",
     "codec": "PyroWave and AV1 can't be recorded: switch to HEVC or H.264.",
     "failed": "Recording could not start.",
@@ -437,7 +437,7 @@
     "loginButton": "Use my key",
     "loginFailed": "This key doesn't open Admin on this computer: try another one, or add it on site.",
     "loginExpired": "Too late: open Admin again from the KyberNow console.",
-    "none": "No remote Admin key on this computer. Add one on site: Admin › Away from home › Remote Admin, “Add a key”.",
+    "none": "No remote Admin key on this computer. Add one on site: Admin › Security › Remote Admin, “Add a key”.",
     "waiting": "Follow your device's instructions…",
     "cancelled": "Cancelled. Try again whenever you like.",
     "unsupported": "This browser can't use a passkey.",
@@ -451,13 +451,13 @@
     "otherNetwork": "{name} is not on the same network as this computer.",
     "tooSoon": "A request has just been sent. Wait {seconds} s before the next one.",
     "byChanged": "“Woken by” has been changed since: that choice stays.",
-    "rightsUnsure": "This computer no longer knows which devices have which rights: open Admin, “Link devices”.",
+    "rightsUnsure": "This computer no longer knows which devices have which rights: open Admin, “Access”.",
     "outdated": "A more recent statement has already been received.",
     "notSent": "The wake signal could not be sent: check this computer's network.",
     "full": "At most {max} computers: remove one first."
   },
   "rights": {
-    "notTrusted": "This device isn't trusted. In Admin, open “Link devices” and turn on “Trusted device”.",
+    "notTrusted": "This device isn't trusted. In Admin, open “Access” and turn on “Trusted device”.",
     "invited": "This device was added with an invitation: it can connect, but not change the computer's settings.",
     "noRight": "Your KyberNow account isn't allowed to manage this computer.",
     "lent": "The computer is lent to {name}: its settings are on hold until the loan ends.",

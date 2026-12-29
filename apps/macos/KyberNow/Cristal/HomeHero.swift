@@ -200,7 +200,7 @@ extension HomeHero {
         }
         if app.welcome.showsPairedBanner(host, stationBanner: false) {
             return HomeBanner(icon: .account, title: Ecran.link("start.accountHint.findItAwayFromHomeAnd"),
-                              primary: .init(id: "account", title: app.accounts.signInTitle) { app.accounts.signInMain() },
+                              primary: .init(id: "account", title: app.accounts.signInTitle) { app.journey.signIn() },
                               secondary: .init(id: "notnow", title: Ecran.link("start.common.later")) { app.welcome.dismissPairedBanner() })
         }
         return nil

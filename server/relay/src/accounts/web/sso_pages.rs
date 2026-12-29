@@ -270,6 +270,7 @@ pub(super) fn back(mut cx: Cx<'_>) -> Reply {
                     crate::pages::Lang::Fr => crate::pages::t(cx.lang, &format!("Un compte existe déjà à cette adresse. Connectez-vous d’abord avec votre passkey, puis choisissez « Lier à {name} » dans « Compte et sécurité »."), ""),
                     crate::pages::Lang::En => format!("An account already exists at this address. Sign in with your passkey first, then choose “Link to {name}” in “Account and security”."),
                 },
+                SsoRefusal::Awaited => Notice::NeedPasskey.text(cx.lang),
                 SsoRefusal::Domain => cx.tr("Cette adresse n’est pas acceptée par ce relais.", "This address isn’t accepted by this relay."),
                 SsoRefusal::Unverified => cx.tr("Le fournisseur ne dit pas cette adresse vérifiée.", "The provider doesn’t report this address as verified."),
                 _ => cx.tr("Le fournisseur ne donne pas d’adresse e-mail.", "The provider doesn’t give an email address."),

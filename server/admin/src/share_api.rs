@@ -2032,7 +2032,7 @@ mod tests {
         s.kyber.apply(&[("network.multi_client".to_string(), Some(json!(false)))].into_iter().collect()).unwrap();
         let refused = local_open(State(s.clone()), peer(5), admin(s), Json(LocalOpenBody { display: kyber_display_id("\\\\.\\DISPLAY1") })).await.err().unwrap();
         assert_eq!((refused.status, refused.code), (StatusCode::CONFLICT, "disabled"));
-        assert_eq!(refused.error, "Le partage est coupé sur cet ordinateur (Admin › Appareils Link).");
+        assert_eq!(refused.error, "Le partage est coupé sur cet ordinateur (Admin › Accès).");
     }
 
     #[tokio::test]
@@ -2486,7 +2486,7 @@ mod tests {
         s.kyber.apply(&[("network.multi_client".to_string(), Some(json!(false)))].into_iter().collect()).unwrap();
         let (status, v) = body(watch(State(s.clone()), None, token(), watch_req("ios", None)).await).await;
         assert_eq!((status, v["code"].as_str()), (StatusCode::CONFLICT, Some("disabled")));
-        assert_eq!(v["error"], "Le partage est coupé sur cet ordinateur (Admin › Appareils Link).");
+        assert_eq!(v["error"], "Le partage est coupé sur cet ordinateur (Admin › Accès).");
         s.kyber.apply(&[("network.multi_client".to_string(), Some(json!(true)))].into_iter().collect()).unwrap();
         // Les comptes coupés.
         s.settings.lock().unwrap().account.accept = false;
