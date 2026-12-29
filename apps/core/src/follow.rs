@@ -5,9 +5,11 @@
 //! fenêtre, la session demande [`Follow::due`] et agit. Elle garantit :
 //! - rien pendant le geste, ni en plein écran ;
 //! - une taille que l'encodeur et l'échelle acceptent, dans les bornes ;
+//! - un écran qu'il faudrait refaire (Windows, KDE, Station d'avant) ne change
+//!   jamais seul : l'app propose « Adapter l'écran » ;
+//! - une question avant de gêner un jeu, un enregistrement ou un invité ;
 //! - pas d'aller-retour : un délai entre deux changements, et une taille
 //!   refusée n'est pas redemandée ;
-//! - pendant un jeu, une question avant chaque changement ;
 //! - deux échecs de suite, et l'écran ne suit plus jusqu'à ce que la personne
 //!   le redemande.
 
@@ -16,14 +18,10 @@ use std::time::{Duration, Instant};
 /// La fin d'un geste que l'app ne sait pas dire : la fenêtre n'a pas bougé
 /// depuis ce temps.
 pub const SETTLE: Duration = Duration::from_millis(400);
-/// Quand la Station refait l'écran (Windows, KDE, Station d'avant) : quelques
-/// secondes par changement, on s'assure que la taille est la bonne.
-pub const SETTLE_REBUILT: Duration = Duration::from_millis(1200);
 /// L'app a dit la fin du geste (macOS, Windows).
 pub const SETTLE_RELEASED: Duration = Duration::from_millis(80);
 /// Entre la fin d'un changement et le suivant.
 pub const REST: Duration = Duration::from_millis(800);
-pub const REST_REBUILT: Duration = Duration::from_secs(3);
 /// Les bornes d'Admin (`Mode::validate`).
 pub const SMALLEST: Size = Size { width: 640, height: 480 };
 pub const LARGEST: Size = Size { width: 7680, height: 4320 };
@@ -46,8 +44,17 @@ pub struct Limits {
     /// Pixels par point sur l'ordinateur (1 ou 2) : une moitié de point donne
     /// un texte flou.
     pub scale: u32,
-    /// La Station change la taille en direct ; sinon, elle refait l'écran.
-    pub live: bool,
+    pub how: How,
+}
+
+/// Comment l'écran de cet ordinateur change de taille.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum How {
+    /// En direct, à n'importe quelle taille.
+    Live,
+    /// Il faut le refaire, en quelques secondes : seulement si la personne le
+    /// demande. Les tailles qu'il connaît déjà se prennent en direct.
+    OnRequest,
 }
 
 /// La taille d'écran pour une fenêtre de `window` pixels : dans les bornes,
@@ -66,6 +73,32 @@ pub fn screen_size(window: Size, limits: Limits) -> Size {
     Size { width: side(w, SMALLEST.width, max.width), height: side(h, SMALLEST.height, max.height) }
 }
 
+/// Une taille connue de l'écran vaut celle de la fenêtre à un centième près :
+/// l'image s'y ajuste sans que le texte s'en ressente.
+fn close(a: Size, b: Size) -> bool {
+    let near = |a: u32, b: u32| a.abs_diff(b) * 100 <= b;
+    near(a.width, b.width) && near(a.height, b.height)
+}
+
+/// Ce qu'un changement de taille gênerait sur l'ordinateur.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reason {
+    Game,
+    /// L'écran refait, un enregistrement en cours peut s'arrêter.
+    Recording,
+    /// L'écran refait, les invités du partage perdent l'image.
+    Guests,
+}
+
+/// Ce que l'app montre, tant que la fenêtre garde cette taille.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Pending {
+    /// « Adapter l'écran », sans insister.
+    Offer(Size),
+    /// « Adapter l'écran à cette fenêtre ? », et pourquoi on le demande.
+    Question(Size, Vec<Reason>),
+}
+
 /// Ce que la session doit faire maintenant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
@@ -73,13 +106,18 @@ pub enum Step {
     Idle,
     /// Revenir dans ce temps, au plus tard.
     In(Duration),
-    /// Demander cette taille ; `agreed` : la personne a accepté pendant un jeu.
-    Go { size: Size, agreed: bool },
+    /// Proposer « Adapter l'écran » ([`Follow::pending`]).
+    Offer,
+    /// Demander cette taille. `rebuild` : l'écran est à refaire ; `agreed` : la
+    /// personne sait ce que cela gêne.
+    Go { size: Size, rebuild: bool, agreed: bool },
 }
 
 #[derive(Debug)]
 pub struct Follow {
     limits: Limits,
+    /// Tailles que l'écran prend sans être refait ([`How::OnRequest`]).
+    known: Vec<Size>,
     /// La taille de l'écran de l'ordinateur.
     screen: Size,
     /// Celle que la fenêtre demande.
@@ -95,8 +133,9 @@ pub struct Follow {
     rest_until: Option<Instant>,
     /// La taille que l'ordinateur ou la personne a refusée.
     refused: Option<Size>,
-    /// Un jeu est ouvert : la taille sur laquelle porte la question posée.
-    question: Option<Size>,
+    pending: Option<Pending>,
+    /// « Adapter l'écran » choisi pour cette taille.
+    asked: Option<Size>,
     agreed: Option<Size>,
     /// Demandée, puis obtenue : l'ordinateur arrondit autrement que nous.
     rounded: Option<(Size, Size)>,
@@ -108,6 +147,7 @@ impl Follow {
     pub fn new(limits: Limits, screen: Size) -> Self {
         Self {
             limits,
+            known: Vec::new(),
             screen,
             wanted: screen,
             ready_at: None,
@@ -116,20 +156,20 @@ impl Follow {
             changing: None,
             rest_until: None,
             refused: None,
-            question: None,
+            pending: None,
+            asked: None,
             agreed: None,
             rounded: None,
             failures: 0,
         }
     }
 
-    fn settle(&self) -> Duration {
-        if self.limits.live { SETTLE } else { SETTLE_REBUILT }
-    }
-
     /// Une autre Station, un autre format vidéo : d'autres bornes.
-    pub fn set_limits(&mut self, limits: Limits) {
+    pub fn set_limits(&mut self, limits: Limits, known: &[Size]) {
         self.limits = limits;
+        if self.known != known {
+            self.known = known.to_vec();
+        }
     }
 
     /// L'écran de l'ordinateur a changé autrement (reprise de la session,
@@ -140,8 +180,8 @@ impl Follow {
         }
     }
 
-    /// La zone de l'image, en pixels. Vrai si la question posée n'a plus
-    /// d'objet (l'app la retire).
+    /// La zone de l'image, en pixels. Vrai si ce que l'app montre
+    /// ([`Self::pending`]) n'a plus d'objet.
     pub fn window(&mut self, window: Size, now: Instant) -> bool {
         // Une fenêtre réduite ou pas encore posée n'est pas une taille.
         if window.width < 64 || window.height < 64 || self.full_screen {
@@ -150,17 +190,35 @@ impl Follow {
         let wanted = screen_size(window, self.limits);
         // Redemander la même donnerait le même arrondi.
         let wanted = self.rounded.filter(|r| r.0 == wanted).map_or(wanted, |r| r.1);
+        let wanted = self.known_near(wanted).unwrap_or(wanted);
         if wanted == self.wanted {
             // Une fenêtre qui bouge sans changer de taille n'attend pas plus.
             return false;
         }
         self.wanted = wanted;
         self.agreed = None;
+        self.asked = None;
         if self.refused != Some(wanted) {
             self.refused = None;
         }
-        self.ready_at = Some(now + self.settle());
-        self.question.take_if(|q| *q != wanted).is_some()
+        self.ready_at = Some(now + SETTLE);
+        self.pending.take().is_some()
+    }
+
+    /// La taille connue de l'écran la plus proche, si elle tombe juste. Celle
+    /// qu'il a déjà compte : la fenêtre n'a alors rien à demander.
+    fn known_near(&self, wanted: Size) -> Option<Size> {
+        if self.limits.how == How::Live {
+            return None;
+        }
+        let known = self.known.iter().copied().chain([self.screen]);
+        let far = |s: &Size| s.width.abs_diff(wanted.width) + s.height.abs_diff(wanted.height);
+        known.filter(|s| close(*s, wanted) && s.width <= self.limits.max.width && s.height <= self.limits.max.height).min_by_key(far)
+    }
+
+    /// Cette taille demande de refaire l'écran.
+    fn rebuilds(&self, size: Size) -> bool {
+        self.limits.how == How::OnRequest && !self.known.contains(&size)
     }
 
     /// Le geste commence ou finit, quand le système le dit.
@@ -171,16 +229,16 @@ impl Follow {
     }
 
     /// En plein écran, l'écran de l'ordinateur garde sa taille ; au retour, la
-    /// fenêtre redonne la sienne.
-    /// Vrai si la question posée n'a plus d'objet.
+    /// fenêtre redonne la sienne. Vrai si ce que l'app montre n'a plus d'objet.
     pub fn full_screen(&mut self, on: bool) -> bool {
         self.full_screen = on;
         if on {
             self.wanted = self.screen;
             self.ready_at = None;
             self.agreed = None;
+            self.asked = None;
         }
-        on && self.question.take().is_some()
+        on && self.pending.take().is_some()
     }
 
     pub fn due(&mut self, now: Instant) -> Step {
@@ -189,35 +247,37 @@ impl Follow {
             self.ready_at = self.changing.and(self.ready_at);
             return Step::Idle;
         }
-        if self.full_screen || self.dragging || self.changing.is_some() || self.question.is_some() || self.gave_up() {
+        if self.full_screen || self.dragging || self.changing.is_some() || self.pending.is_some() || self.gave_up() {
             return Step::Idle;
         }
         let at = self.rest_until.map_or(ready, |r| r.max(ready));
         if at > now {
             return Step::In(at - now);
         }
-        self.changing = Some(self.wanted);
-        Step::Go { size: self.wanted, agreed: self.agreed == Some(self.wanted) }
+        let (size, rebuild) = (self.wanted, self.rebuilds(self.wanted));
+        if rebuild && self.asked != Some(size) {
+            self.pending = Some(Pending::Offer(size));
+            return Step::Offer;
+        }
+        self.changing = Some(size);
+        Step::Go { size, rebuild, agreed: self.agreed == Some(size) }
     }
 
-    /// Un jeu est ouvert sur l'ordinateur : rien n'a changé, la question se
+    /// Ce changement gênerait quelque chose : rien n'a changé, la question se
     /// pose. Faux si elle n'a plus d'objet (la fenêtre a encore changé).
-    pub fn game(&mut self, now: Instant) -> bool {
+    pub fn ask(&mut self, reasons: Vec<Reason>, now: Instant) -> bool {
         let Some(size) = self.changing.take() else { return false };
         if size != self.wanted || self.full_screen {
             self.ready_at.get_or_insert(now);
             return false;
         }
-        self.question = Some(size);
+        self.pending = Some(Pending::Question(size, reasons));
         true
     }
 
-    pub fn asks(&self) -> bool {
-        self.question.is_some()
-    }
-
-    pub fn question(&self) -> Option<Size> {
-        self.question
+    /// Ce que l'app montre en ce moment.
+    pub fn pending(&self) -> Option<&Pending> {
+        self.pending.as_ref()
     }
 
     /// La session n'était pas prête : à redemander.
@@ -227,12 +287,19 @@ impl Follow {
         }
     }
 
-    /// La réponse de la personne.
+    /// La réponse de la personne, à la proposition ou à la question.
     pub fn answer(&mut self, yes: bool, now: Instant) {
-        let Some(size) = self.question.take() else { return };
+        let (size, agreed) = match self.pending.take() {
+            Some(Pending::Offer(size)) => (size, None),
+            Some(Pending::Question(size, _)) => (size, Some(size)),
+            None => return,
+        };
         if yes {
-            self.agreed = Some(size);
+            self.asked = Some(size);
+            self.agreed = agreed;
             self.ready_at = Some(now);
+            // Elle vient de le demander : tout de suite.
+            self.rest_until = None;
         } else {
             self.refused = Some(size);
         }
@@ -244,6 +311,7 @@ impl Follow {
         self.screen = screen;
         self.failures = 0;
         self.agreed = None;
+        self.asked = None;
         self.rounded = asked.filter(|a| *a != screen).map(|a| (a, screen));
         if asked == Some(self.wanted) {
             self.wanted = screen;
@@ -255,6 +323,7 @@ impl Follow {
     pub fn failed(&mut self, now: Instant) -> bool {
         self.refused = self.changing.take();
         self.agreed = None;
+        self.asked = None;
         self.failures = self.failures.saturating_add(1);
         self.rest(now);
         self.gave_up()
@@ -265,7 +334,7 @@ impl Follow {
     }
 
     fn rest(&mut self, now: Instant) {
-        self.rest_until = Some(now + if self.limits.live { REST } else { REST_REBUILT });
+        self.rest_until = Some(now + REST);
     }
 }
 
@@ -273,7 +342,7 @@ impl Follow {
 mod tests {
     use super::*;
 
-    const LIVE: Limits = Limits { max: Size { width: 3840, height: 2160 }, scale: 1, live: true };
+    const LIVE: Limits = Limits { max: Size { width: 3840, height: 2160 }, scale: 1, how: How::Live };
 
     fn size(width: u32, height: u32) -> Size {
         Size { width, height }
@@ -282,7 +351,7 @@ mod tests {
         Duration::from_millis(n)
     }
     fn go(width: u32, height: u32) -> Step {
-        Step::Go { size: size(width, height), agreed: false }
+        Step::Go { size: size(width, height), rebuild: false, agreed: false }
     }
 
     #[test]
@@ -347,17 +416,59 @@ mod tests {
         assert_eq!(f.due(t + ms(3000)), Step::Idle);
     }
 
+    const ASKED: Limits = Limits { how: How::OnRequest, ..LIVE };
+
     #[test]
-    fn un_ecran_refait_attend_plus_longtemps() {
+    fn un_ecran_a_refaire_ne_change_que_sur_demande() {
         let t = Instant::now();
-        let mut f = Follow::new(Limits { live: false, ..LIVE }, size(1280, 720));
-        f.window(size(1600, 900), t);
-        assert_eq!(f.due(t + SETTLE), Step::In(SETTLE_REBUILT - SETTLE));
-        assert_eq!(f.due(t + SETTLE_REBUILT), go(1600, 900));
-        f.changed(size(1600, 900), t + ms(6000));
-        f.window(size(1700, 900), t + ms(6100));
-        assert_eq!(f.due(t + ms(7500)), Step::In(ms(1500)));
-        assert_eq!(f.due(t + ms(9000)), go(1700, 900));
+        let mut f = Follow::new(ASKED, size(1280, 720));
+        f.window(size(1600, 1000), t);
+        assert_eq!(f.due(t + ms(400)), Step::Offer);
+        assert_eq!(f.pending(), Some(&Pending::Offer(size(1600, 1000))));
+        assert_eq!(f.due(t + ms(60_000)), Step::Idle, "proposé une fois, jamais fait seul");
+        // La fenêtre bouge encore : la proposition suit.
+        assert!(f.window(size(1700, 1000), t + ms(60_000)));
+        assert_eq!(f.due(t + ms(60_400)), Step::Offer);
+        f.answer(true, t + ms(61_000));
+        assert_eq!(f.due(t + ms(61_000)), Step::Go { size: size(1700, 1000), rebuild: true, agreed: false });
+        // Un enregistrement en cours : la question, puis le changement.
+        assert!(f.ask(vec![Reason::Recording], t + ms(61_010)));
+        f.answer(true, t + ms(62_000));
+        assert_eq!(f.due(t + ms(62_000)), Step::Go { size: size(1700, 1000), rebuild: true, agreed: true });
+        f.changed(size(1700, 1000), t + ms(66_000));
+        // La demande ne vaut que pour cette taille.
+        f.window(size(1800, 1000), t + ms(70_000));
+        assert_eq!(f.due(t + ms(70_400)), Step::Offer);
+        f.answer(false, t + ms(71_000));
+        assert_eq!(f.due(t + ms(80_000)), Step::Idle);
+        // Revenue à la taille de l'écran : plus rien à proposer.
+        f.window(size(1900, 1000), t + ms(90_000));
+        assert_eq!(f.due(t + ms(90_400)), Step::Offer);
+        assert!(f.window(size(1700, 1000), t + ms(91_000)));
+        assert_eq!(f.due(t + ms(99_000)), Step::Idle);
+    }
+
+    #[test]
+    fn une_taille_connue_de_l_ecran_se_prend_en_direct() {
+        let t = Instant::now();
+        let mut f = Follow::new(ASKED, size(1600, 1000));
+        f.set_limits(ASKED, &[size(800, 500), size(1200, 750), size(1920, 1080), size(2400, 1500)]);
+        // À un centième près : la taille connue, sans rien demander.
+        f.window(size(1208, 746), t);
+        assert_eq!(f.due(t + ms(400)), Step::Go { size: size(1200, 750), rebuild: false, agreed: false });
+        f.changed(size(1200, 750), t + ms(600));
+        assert_eq!(f.due(t + ms(5000)), Step::Idle);
+        // Plus loin : seulement proposé.
+        f.window(size(1240, 750), t + ms(6000));
+        assert_eq!(f.due(t + ms(6400)), Step::Offer);
+        // Tout près de la taille en place : rien.
+        assert!(f.window(size(1206, 752), t + ms(7000)));
+        assert_eq!(f.due(t + ms(9000)), Step::Idle);
+        // En direct, la taille exacte vaut mieux qu'une taille connue.
+        let mut f = Follow::new(LIVE, size(1600, 1000));
+        f.set_limits(LIVE, &[size(1200, 750)]);
+        f.window(size(1208, 746), t);
+        assert_eq!(f.due(t + ms(400)), go(1208, 746));
     }
 
     #[test]
@@ -395,15 +506,15 @@ mod tests {
         let mut f = Follow::new(LIVE, size(1280, 720));
         f.window(size(1600, 900), t);
         assert_eq!(f.due(t + ms(400)), go(1600, 900));
-        assert!(f.game(t + ms(450)));
+        assert!(f.ask(vec![Reason::Game], t + ms(450)));
         assert_eq!(f.due(t + ms(9000)), Step::Idle, "sans réponse, rien ne change");
         f.answer(true, t + ms(9000));
-        assert_eq!(f.due(t + ms(9000)), Step::Go { size: size(1600, 900), agreed: true });
+        assert_eq!(f.due(t + ms(9000)), Step::Go { size: size(1600, 900), rebuild: false, agreed: true });
         f.changed(size(1600, 900), t + ms(9500));
         // L'accord ne vaut que pour ce changement.
         f.window(size(1700, 900), t + ms(20_000));
         assert_eq!(f.due(t + ms(20_400)), go(1700, 900));
-        assert!(f.game(t + ms(20_450)));
+        assert!(f.ask(vec![Reason::Game], t + ms(20_450)));
         f.answer(false, t + ms(21_000));
         assert_eq!(f.due(t + ms(30_000)), Step::Idle, "« Non » vaut pour cette taille");
         f.window(size(1800, 900), t + ms(31_000));
@@ -416,7 +527,7 @@ mod tests {
         let mut f = Follow::new(LIVE, size(1280, 720));
         f.window(size(1600, 900), t);
         f.due(t + ms(400));
-        assert!(f.game(t + ms(450)));
+        assert!(f.ask(vec![Reason::Game], t + ms(450)));
         assert!(!f.window(size(1600, 900), t + ms(500)));
         assert!(f.window(size(1280, 720), t + ms(600)), "l'app la retire");
         f.answer(true, t + ms(700));
@@ -425,7 +536,7 @@ mod tests {
         f.window(size(1600, 900), t + ms(6000));
         f.due(t + ms(6400));
         f.window(size(1500, 900), t + ms(6410));
-        assert!(!f.game(t + ms(6450)));
+        assert!(!f.ask(vec![Reason::Game], t + ms(6450)));
         assert_eq!(f.due(t + ms(6810)), go(1500, 900));
     }
 

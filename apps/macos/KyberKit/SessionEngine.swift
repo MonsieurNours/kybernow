@@ -399,12 +399,20 @@ public final class SessionEngine: @unchecked Sendable {
     /// redescendre jusqu'à ce plafond (Mbit/s par écran), à garder pour cet
     /// ordinateur (`Settings.encoderMax`) ; rien à l'écran.
     public var onEncoderCeiling: ((Int) -> Void)?
-    /// « Comme la fenêtre » (docs/ecran-fenetre.md) : un jeu est ouvert,
-    /// demander avant de changer la taille de l'écran (`followAnswer`) ; nil :
-    /// la question n'a plus d'objet.
-    public var onFollowQuestion: ((Mode?) -> Void)?
-    /// L'ordinateur a gardé cette taille ; vrai : il ne suit plus la fenêtre.
-    public var onFollowFailed: ((Mode, Bool) -> Void)?
+    /// « Comme la fenêtre » (docs/ecran-fenetre.md), textes dans la langue de l'app.
+    public enum FollowNotice: Equatable, Sendable {
+        /// L'écran est à refaire : « Adapter l'écran », dans un avis discret et
+        /// dans le panneau Image (`followAnswer(true)`). Refermer l'avis n'est
+        /// pas une réponse : le panneau garde la commande.
+        case offer(Mode, text: String)
+        /// « Adapter l'écran à cette fenêtre ? », et ce que cela gêne.
+        case question(Mode, text: String)
+        /// Plus rien à proposer ni à demander.
+        case cleared
+        /// L'ordinateur a gardé cette taille ; `stopped` : il ne suit plus la fenêtre.
+        case failed(Mode, stopped: Bool, text: String)
+    }
+    public var onFollow: ((FollowNotice) -> Void)?
     /// Les écrans annoncés par Kyber (choix dans la barre, sans écran virtuel).
     public var onDisplays: (([KyberDisplay]) -> Void)?
     /// L'écran affiché (aussi quand sa taille change).
@@ -1373,7 +1381,7 @@ public final class SessionEngine: @unchecked Sendable {
         if let s = live { kn_session_window_full_screen(s, on) }
     }
 
-    /// La réponse à `onFollowQuestion`.
+    /// « Adapter l'écran », ou la réponse à la question.
     public func followAnswer(_ yes: Bool) {
         if let s = live { kn_session_follow_answer(s, yes) }
     }
@@ -1756,12 +1764,15 @@ public final class SessionEngine: @unchecked Sendable {
             // À part aussi (`onPyroWaveStrained`), comme `onLowered`.
             DispatchQueue.main.async { [self] in onPyroWaveStrained?() }
             return
-        case KN_NOTICE_FOLLOW_GAME:
-            let size = n.has_mode ? Mode(width: Int(n.width), height: Int(n.height), refresh: 0) : nil
-            return DispatchQueue.main.async { [self] in onFollowQuestion?(size) }
-        case KN_NOTICE_FOLLOW_FAILED:
-            let kept = Mode(width: Int(n.width), height: Int(n.height), refresh: 0), stopped = n.back
-            return DispatchQueue.main.async { [self] in onFollowFailed?(kept, stopped) }
+        case KN_NOTICE_FOLLOW_OFFER, KN_NOTICE_FOLLOW_QUESTION, KN_NOTICE_FOLLOW_CLEARED, KN_NOTICE_FOLLOW_FAILED:
+            let size = Mode(width: Int(n.width), height: Int(n.height), refresh: 0), text = n.error.map { String(cString: $0) } ?? ""
+            let follow: FollowNotice = switch n.kind {
+            case KN_NOTICE_FOLLOW_OFFER: .offer(size, text: text)
+            case KN_NOTICE_FOLLOW_QUESTION: .question(size, text: text)
+            case KN_NOTICE_FOLLOW_FAILED: .failed(size, stopped: n.back, text: text)
+            default: .cleared
+            }
+            return DispatchQueue.main.async { [self] in onFollow?(follow) }
         case KN_NOTICE_ENCODER_CEILING:
             let mbps = Int(n.bitrate_mbps)
             KyberLog.app.notice("plafond de l'encodeur de l'ordinateur : \(mbps) Mbit/s par écran")

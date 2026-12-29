@@ -224,6 +224,44 @@ impl Follow {
     }
 }
 
+/// Ce qu'une session peut demander à son écran (`resize` et `sizes` de `prepare`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ability {
+    /// N'importe quelle taille, en direct.
+    Live,
+    /// L'écran est à refaire, sauf pour ces tailles.
+    OnRequest(Vec<(u32, u32)>),
+    /// Plusieurs écrans, ordinateur prêté.
+    None,
+}
+
+/// Les tailles d'un écran SudoVDA créé à `built`, à sa fréquence : celles que
+/// le pilote annonce à Windows à la création (`s_DefaultModes` et
+/// `mode_scale_factors` de `Driver.cpp`, retrouvés dans la version livrée,
+/// 1.10.9.289). Aucune commande n'en ajoute ensuite.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn sudovda_sizes(built: Mode) -> Vec<(u32, u32)> {
+    const COMMON: [(u32, u32, &[u32]); 6] = [
+        (800, 600, &[30, 60, 72, 90, 120, 144, 240]),
+        (1280, 720, &[30, 60, 72, 90, 120, 144]),
+        (1366, 768, &[30, 60, 72, 90, 120, 144, 240]),
+        (1920, 1080, &[30, 60, 72, 90, 120, 144, 240]),
+        (2560, 1440, &[30, 60, 72, 90, 120, 144, 240]),
+        (3840, 2160, &[30, 60, 72, 90, 120, 144, 240]),
+    ];
+    let scaled = [100, 50, 75, 125, 150].map(|f| (built.width * f / 100, built.height * f / 100));
+    let common = COMMON.iter().filter(|(.., rates)| rates.contains(&built.refresh)).map(|&(w, h, _)| (w, h));
+    let mut sizes: Vec<_> = scaled
+        .into_iter()
+        .chain(common)
+        // Côtés pairs : ce que l'encodeur accepte.
+        .filter(|&(width, height)| width % 2 == 0 && height % 2 == 0 && Mode { width, height, refresh: built.refresh }.validate().is_ok())
+        .collect();
+    sizes.sort_unstable();
+    sizes.dedup();
+    sizes
+}
+
 /// Ce qu'est devenu l'écran ([`Manager::resize`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Resize {
@@ -705,6 +743,8 @@ struct Fix {
 struct Slot {
     guid: [u8; 16],
     created: Created,
+    /// Mode demandé au pilote à la création : ses autres modes en viennent.
+    built: Mode,
     /// Rang de l'écran dans la demande de l'appareil.
     index: usize,
     /// Mode et place obtenus à la création : la référence pour dire que le
@@ -988,6 +1028,11 @@ trait Backend: Send + Sync {
     /// Faux sous Windows : SudoVDA fixe ses modes à la création de l'écran.
     fn resizes(&self) -> bool {
         false
+    }
+    /// Les tailles qu'un écran créé à `built` prend par `set_mode`, à la même
+    /// fréquence, quand il ne les prend pas toutes.
+    fn known_sizes(&self, _built: Mode) -> Vec<(u32, u32)> {
+        Vec::new()
     }
     /// Les écrans actifs de l'ordinateur (partage depuis le PC).
     fn displays(&self) -> Result<Vec<PhysicalDisplay>>;
@@ -2018,7 +2063,7 @@ impl Manager {
         for (i, ((index, guid, created), placed)) in pending.into_iter().zip(placed).enumerate() {
             let gdi_name = gdi_names.get(i).cloned().flatten();
             match placed {
-                Some(placed) => slots.push(Slot { guid, created, index, placed, gdi_name, announced: None, hdr: false, hdr_original: None, luminance: None, color: None, check: None }),
+                Some(placed) => slots.push(Slot { guid, created, built: layout[index].mode(), index, placed, gdi_name, announced: None, hdr: false, hdr_original: None, luminance: None, color: None, check: None }),
                 None => {
                     tracing::warn!("un écran virtuel n'a pas été activé par le système : retiré");
                     let _ = self.backend.remove(guid);
@@ -2145,10 +2190,15 @@ impl Manager {
         *self.follow.lock().unwrap() = follow;
     }
 
-    /// L'écran de `device` peut changer de taille en direct.
-    pub fn resizes(&self, device: &str) -> bool {
+    /// Ce que l'écran de `device` sait faire.
+    pub fn ability(&self, device: &str) -> Ability {
         let session = self.session.lock().unwrap();
-        session.as_ref().is_some_and(|s| s.slots.len() == 1 && !s.keep_others && s.device.as_deref() == Some(device)) && self.backend.resizes()
+        let own = session.as_ref().filter(|s| s.slots.len() == 1 && !s.keep_others && s.device.as_deref() == Some(device));
+        match own {
+            Some(_) if self.backend.resizes() => Ability::Live,
+            Some(s) => Ability::OnRequest(self.backend.known_sizes(s.slots[0].built)),
+            None => Ability::None,
+        }
     }
 
     /// `POST /api/stream/resize` : l'écran de la session de `device` à `mode`,
@@ -2161,7 +2211,12 @@ impl Manager {
         if !self.owned_by(device) {
             return Ok(None);
         }
-        if !self.resizes(device) {
+        let possible = match self.ability(device) {
+            Ability::Live => true,
+            Ability::OnRequest(sizes) => sizes.contains(&(mode.width, mode.height)),
+            Ability::None => false,
+        };
+        if !possible {
             return Ok(Some(Resize::Rebuild));
         }
         let (before, name) = {
@@ -2707,6 +2762,8 @@ struct SimScreen {
     user_restore_fails: bool,
     /// L'écran suit la fenêtre de l'app.
     follow: Option<Follow>,
+    /// Comme SudoVDA : ses modes sont ceux de sa création.
+    fixed_modes: bool,
     /// Attente demandée (`wait_ms`) à chaque pose de profil, et à chaque appel de l'agent de l'utilisateur.
     waits: Vec<Option<u64>>,
     user_waits: Vec<u64>,
@@ -2884,7 +2941,11 @@ impl Backend for Simulated {
         self.screen.lock().unwrap().follow = follow;
     }
     fn resizes(&self) -> bool {
-        self.screen.lock().unwrap().follow.is_some()
+        let screen = self.screen.lock().unwrap();
+        screen.follow.is_some() && !screen.fixed_modes
+    }
+    fn known_sizes(&self, built: Mode) -> Vec<(u32, u32)> {
+        if self.screen.lock().unwrap().fixed_modes { sudovda_sizes(built) } else { Vec::new() }
     }
     fn observe(&self) -> Option<Observed> {
         let mut screen = self.screen.lock().unwrap();
@@ -3368,6 +3429,9 @@ mod windows {
         fn observe(&self) -> Option<Observed> {
             self.watch.observe(&self.data_dir)
         }
+        fn known_sizes(&self, built: Mode) -> Vec<(u32, u32)> {
+            super::sudovda_sizes(built)
+        }
         fn set_mode(&self, gdi_name: &str, mode: Mode) -> Result<Mode> {
             if gdi_name.is_empty() {
                 bail!("écran virtuel introuvable pour remettre son mode");
@@ -3484,7 +3548,7 @@ mod tests {
     fn l_ecran_suit_la_fenetre_sans_etre_refait() {
         let (m, sim, events) = suivi();
         let built = sim.screen.lock().unwrap().isolations;
-        assert!(m.resizes("mac") && !m.resizes("tv"));
+        assert_eq!((m.ability("mac"), m.ability("tv")), (Ability::Live, Ability::None));
         assert_eq!(m.resize("mac", FENETRE).unwrap(), Some(Resize::Changed(FENETRE)));
         assert_eq!(sim.screen.lock().unwrap().isolations, built, "le même écran");
         // « Remettre » tient la nouvelle taille, pas celle du début.
@@ -3508,7 +3572,24 @@ mod tests {
         m.set_follow(Some(PLACE));
         m.start(Origin::App, FENETRE, Some("matthieu".into()), Some("mac".into()), None, None).unwrap();
         assert_eq!(sim.screen.lock().unwrap().isolations, built);
-        assert!(m.resizes("mac"));
+        assert_eq!(m.ability("mac"), Ability::Live);
+    }
+
+    #[test]
+    fn un_ecran_sudovda_ne_prend_que_ses_tailles() {
+        let sizes = sudovda_sizes(Mode { width: 3440, height: 1440, refresh: 60 });
+        assert!([(3440, 1440), (1720, 720), (2580, 1080), (4300, 1800), (5160, 2160), (1920, 1080)].iter().all(|s| sizes.contains(s)), "{sizes:?}");
+        // 165 Hz : les tailles courantes n'y sont pas annoncées ; côtés impairs écartés.
+        assert_eq!(sudovda_sizes(Mode { width: 1922, height: 1082, refresh: 165 }), [(1922, 1082), (2402, 1352)]);
+        let (m, sim, _) = suivi();
+        sim.screen.lock().unwrap().fixed_modes = true;
+        let Ability::OnRequest(sizes) = m.ability("mac") else { panic!("sur demande") };
+        assert!(sizes.contains(&(2880, 1620)));
+        let mode = |width, height| Mode { width, height, refresh: 60 };
+        assert_eq!(m.resize("mac", mode(2880, 1620)).unwrap(), Some(Resize::Changed(mode(2880, 1620))));
+        // Ses tailles restent celles de sa création, pas de la taille en place.
+        assert_eq!(m.ability("mac"), Ability::OnRequest(sizes));
+        assert_eq!(m.resize("mac", mode(2881, 1620)).unwrap(), Some(Resize::Rebuild));
     }
 
     #[test]

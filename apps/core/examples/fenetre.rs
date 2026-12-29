@@ -8,7 +8,8 @@
 //!
 //! `dossier` (ou `-`) reçoit chaque flux (`flux-1.h265`…), à lire avec
 //! `ffprobe` : la taille encodée, pas celle annoncée. `jeu` à la place d'une
-//! taille : la réponse à la prochaine question est « Adapter » ; `pause` : 10 s.
+//! taille : la réponse à la prochaine question est « Adapter » ; `adapte` : « Adapter
+//! l'écran » choisi dès qu'il est proposé ; `pause` : 10 s.
 
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -37,6 +38,8 @@ struct App {
     folder: Option<String>,
     file: Mutex<Option<std::fs::File>>,
     accept: AtomicBool,
+    /// « Adapter l'écran » choisi dès qu'il est proposé.
+    adapt: AtomicBool,
     extension: &'static str,
 }
 
@@ -135,8 +138,18 @@ impl Platform for Shared {
     }
     fn on_follow(&self, notice: &FollowNotice) {
         self.0.say(format!("fenêtre : {notice:?}"));
-        if matches!(notice, FollowNotice::Game { size: Some(_) }) && let Some(s) = self.0.session.lock().unwrap().upgrade() {
-            s.follow_answer(self.0.accept.swap(false, Ordering::Relaxed));
+        if let Some(text) = notice.text(kybernow_core::i18n::Lang::Fr) {
+            self.0.say(format!("          « {text} »"));
+        }
+        // Une proposition attend, comme dans une app ; une question se répond.
+        let answers = match notice {
+            FollowNotice::Offer { .. } => self.0.adapt.load(Ordering::Relaxed),
+            FollowNotice::Question { .. } => true,
+            _ => false,
+        };
+        if answers && let Some(s) = self.0.session.lock().unwrap().upgrade() {
+            let yes = matches!(notice, FollowNotice::Offer { .. }) || self.0.accept.swap(false, Ordering::Relaxed);
+            s.follow_answer(yes);
         }
     }
 }
@@ -204,6 +217,10 @@ fn main() {
     for step in &args[6..] {
         if step == "jeu" {
             app.accept.store(true, Ordering::Relaxed);
+            continue;
+        }
+        if step == "adapte" {
+            app.adapt.store(true, Ordering::Relaxed);
             continue;
         }
         if step == "pause" {

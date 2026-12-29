@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 use crate::audio::AudioSettings;
 use crate::display::hdr::ScreenLuminance;
-use crate::display::{HdrSetting, HdrWish, Mode, Origin, PolicyChoice, Resize, Screen, Trigger, VdSettings};
+use crate::display::{Ability, HdrSetting, HdrWish, Mode, Origin, PolicyChoice, Resize, Screen, Trigger, VdSettings};
 use crate::access::PendingAccess;
 use crate::activity::{self, DeviceInfo, ModeInfo};
 use crate::i18n::{self, Msg};
@@ -1110,7 +1110,7 @@ struct PrepareBody {
     #[serde(default)]
     title_opened: bool,
     /// « Comme la fenêtre » (docs/ecran-fenetre.md) : cet écran changera de
-    /// taille pendant la session. La réponse dit s'il le peut (`resize`).
+    /// taille pendant la session. La réponse dit ce qu'il sait faire (`resize`).
     #[serde(default)]
     follow: Option<crate::display::Follow>,
 }
@@ -1842,11 +1842,17 @@ async fn stream_prepare(
     share_api::refresh_host_display(&s, &device_id).await;
     // L'app de l'appareil s'ouvre sur l'écran virtuel, en fond (elle attend
     // le déverrouillage de Windows s'il le faut).
-    let resize = follow.is_some() && s.display.resizes(&device_id);
+    // Ce que l'écran sait faire de la fenêtre de l'app (docs/ecran-fenetre.md).
+    let (resize, sizes) = match s.display.ability(&device_id) {
+        Ability::Live => ("live", Vec::new()),
+        Ability::OnRequest(sizes) => ("on_request", sizes),
+        Ability::None => ("none", Vec::new()),
+    };
     let title = start(&s, device_id, device_name, title, launch, body.profile.clone());
     relay_ready(&s);
     let mut answer = json!({
         "resize": resize,
+        "sizes": sizes,
         "virtual_display": true, "applied": applied, "audio": audio, "kyber_port": port, "kyber_host": kyber_host, "heartbeat_seconds": 5,
         "kyber_fingerprint": crate::kyber_proxy::kyber_fingerprint(&s),
         "launch": launch_name,

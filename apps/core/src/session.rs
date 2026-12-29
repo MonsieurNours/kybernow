@@ -44,10 +44,10 @@ use crate::journal::{self, Label, jinfo as info, jwarn as warn};
 
 use crate::console::{
     Console, ConsoleError, DeviceInfo, Heartbeat, HeartbeatReply, Mode, PrepareRequest, Prepared,
-    ScreenMode, StationError, FollowAsk, ResizeState, Resized,
+    ScreenMode, StationError, FollowAsk, ResizeAbility, ResizeState, Resized,
 };
 use crate::i18n::{self, Lang};
-use crate::follow::{Follow, Limits, Size, Step};
+use crate::follow::{Follow, How, Limits, Pending, Reason, Size, Step};
 use crate::idle::{IdleEnd, IdleNotice, IdleReply, IdleReport, IdleWho, JUST_ACTED};
 use crate::adaptive::{AdaptiveBitrate, Load, TargetBitrate, TargetInputs};
 use crate::latency::{LatencyTracker, Second};
@@ -718,8 +718,8 @@ pub trait Platform: Send + Sync {
     /// ou [`Self::on_lend_end`], et [`Self::on_ending`] : montrer ce texte et
     /// « Revenir », jamais une panne.
     fn on_idle_end(&self, _end: &crate::idle::IdleEnd) {}
-    /// « Comme la fenêtre » (docs/ecran-fenetre.md) : question à poser, ou
-    /// changement manqué. L'image se fige pendant le changement ; l'app garde
+    /// « Comme la fenêtre » (docs/ecran-fenetre.md) : ce que l'app propose,
+    /// demande ou annonce. L'image se fige pendant le changement ; l'app garde
     /// la dernière jusqu'à la suivante, sans écran de connexion.
     fn on_follow(&self, _notice: &FollowNotice) {}
 }
@@ -732,14 +732,54 @@ struct WindowSeen {
 }
 
 /// Ce que l'app montre quand l'écran suit la fenêtre.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FollowNotice {
-    /// Un jeu est ouvert : « Passer l'ordinateur à {l} × {h} ? »
-    /// ([`Session::follow_answer`]). `None` : la question n'a plus d'objet.
-    Game { size: Option<Size> },
+    /// L'écran est à refaire : « Adapter l'écran », dans un avis discret et
+    /// dans le panneau Image ([`Session::follow_answer`]). Refermer l'avis
+    /// n'est pas une réponse : le panneau garde la commande.
+    Offer { size: Size },
+    /// Ce changement gêne quelque chose : « Adapter l'écran à cette fenêtre ? ».
+    Question { size: Size, reasons: Vec<Reason> },
+    /// Plus rien à proposer ni à demander.
+    Cleared,
     /// L'ordinateur a gardé `kept`. `stopped` : deux échecs de suite, l'écran
     /// ne suit plus la fenêtre pendant cette session.
     Failed { kept: Size, stopped: bool },
+}
+
+impl FollowNotice {
+    /// Le titre d'une question ; une proposition n'en a pas.
+    pub fn title(&self, lang: Lang) -> Option<String> {
+        matches!(self, FollowNotice::Question { .. }).then(|| i18n::tr(lang, "follow.question", &[]))
+    }
+
+    /// Les boutons, celui qui accepte en dernier.
+    pub fn buttons(&self, lang: Lang) -> Vec<String> {
+        let keys: &[&str] = match self {
+            FollowNotice::Offer { .. } => &["follow.adapt"],
+            FollowNotice::Question { .. } => &["follow.keep", "follow.match"],
+            _ => &[],
+        };
+        keys.iter().map(|k| i18n::tr(lang, k, &[])).collect()
+    }
+
+    /// Le texte de l'avis (`None` : à retirer).
+    pub fn text(&self, lang: Lang) -> Option<String> {
+        let tr = |key: &str| i18n::tr(lang, key, &[]);
+        Some(match self {
+            FollowNotice::Offer { .. } => tr("follow.offer"),
+            FollowNotice::Question { reasons, .. } => {
+                let why = |r: &Reason| match r {
+                    Reason::Game => tr("follow.game"),
+                    Reason::Recording => tr("follow.recording"),
+                    Reason::Guests => tr("follow.guests"),
+                };
+                reasons.iter().map(why).collect::<Vec<_>>().join(" ")
+            }
+            FollowNotice::Failed { kept, .. } => i18n::tr(lang, "follow.failed", &[("width", &kept.width.to_string()), ("height", &kept.height.to_string())]),
+            FollowNotice::Cleared => return None,
+        })
+    }
 }
 
 /// Ce qu'une session d'invité ne fait jamais : chaque appel à Admin ou à
@@ -863,8 +903,9 @@ enum Msg {
     WindowDragging(bool),
     WindowFullScreen(bool),
     FollowAnswer(bool),
-    /// Un jeu est-il ouvert ? Demandé avant d'arrêter l'image.
-    FollowChecked(Size, bool),
+    /// Un jeu est-il ouvert ? Demandé avant d'arrêter l'image (`true` : l'écran
+    /// est à refaire).
+    FollowChecked(Size, bool, bool),
     /// Réponse de `POST /api/stream/resize`.
     Resized(Mode, Result<Resized, String>),
     /// Réponses de la console, depuis un fil d'appel (avec les nouveaux
@@ -2034,7 +2075,8 @@ impl Session {
         self.send(Msg::WindowFullScreen(on));
     }
 
-    /// La réponse à [`FollowNotice::Game`].
+    /// « Adapter l'écran » ([`FollowNotice::Offer`]), ou la réponse à
+    /// [`FollowNotice::Question`].
     pub fn follow_answer(&self, yes: bool) {
         self.send(Msg::FollowAnswer(yes));
     }
@@ -2274,6 +2316,8 @@ struct Worker {
     /// Le changement en cours est celui de la fenêtre.
     following: bool,
     follow_checking: bool,
+    /// Ce changement refait l'écran.
+    rebuilding: bool,
     /// L'écran reprend sa taille d'avant, après un échec.
     follow_back: bool,
     /// Taille que Kyber doit annoncer avant que l'image reparte.
@@ -2536,6 +2580,7 @@ impl Worker {
             follow: None,
             following: false,
             follow_checking: false,
+            rebuilding: false,
             follow_back: false,
             size_awaited: None,
             watch_display: Arc::new(AtomicU32::new(0)),
@@ -3501,7 +3546,8 @@ impl Worker {
             hdr: Vec::new(),
             kyber_token: None,
             title: None,
-            resize: false,
+            resize: ResizeAbility::None,
+            sizes: Vec::new(),
         });
         if j.watch.is_some() {
             self.watch_display.store(d.id, Ordering::Relaxed);
@@ -3562,7 +3608,8 @@ impl Worker {
             hdr: vec![d.hdr],
             kyber_token: None,
             title: None,
-            resize: false,
+            resize: ResizeAbility::None,
+            sizes: Vec::new(),
         });
         self.apply_borrowed_hdr(d.hdr);
 
@@ -4597,7 +4644,7 @@ impl Worker {
                 Ok(Msg::Follow) => self.follow_chosen(),
                 Ok(Msg::Window(size)) => {
                     if self.follow.as_mut().is_some_and(|f| f.window(size, Instant::now())) {
-                        self.platform.on_follow(&FollowNotice::Game { size: None });
+                        self.platform.on_follow(&FollowNotice::Cleared);
                     }
                 }
                 Ok(Msg::WindowDragging(on)) => {
@@ -4607,7 +4654,7 @@ impl Worker {
                 }
                 Ok(Msg::WindowFullScreen(on)) => {
                     if self.follow.as_mut().is_some_and(|f| f.full_screen(on)) {
-                        self.platform.on_follow(&FollowNotice::Game { size: None });
+                        self.platform.on_follow(&FollowNotice::Cleared);
                     }
                 }
                 Ok(Msg::FollowAnswer(yes)) => {
@@ -4615,7 +4662,7 @@ impl Worker {
                         f.answer(yes, Instant::now());
                     }
                 }
-                Ok(Msg::FollowChecked(size, game)) => self.follow_checked(size, game),
+                Ok(Msg::FollowChecked(size, rebuild, game)) => self.follow_checked(size, rebuild, game),
                 Ok(Msg::Resized(mode, result)) => self.resized(mode, result),
                 Ok(Msg::SetHdr(hdr)) => {
                     if self.guest.is_none() && self.params.settings.hdr != hdr {
@@ -5341,10 +5388,8 @@ impl Worker {
     /// Choisi au début de la session, en cours de route, ou quitté.
     fn follow_chosen(&mut self) {
         let ask = *self.follow_ask.lock().unwrap();
-        let had_question = self.follow.as_ref().is_some_and(Follow::asks);
-        self.follow = None;
-        if had_question {
-            self.platform.on_follow(&FollowNotice::Game { size: None });
+        if self.follow.take().is_some_and(|f| f.pending().is_some()) {
+            self.platform.on_follow(&FollowNotice::Cleared);
         }
         let Some(ask) = ask.filter(|_| self.host_only(HostOnly::Adapt)) else { return };
         info!("l'écran de l'ordinateur suit la fenêtre ({} × {} au plus, échelle {})", ask.max_width, ask.max_height, ask.scale);
@@ -5363,7 +5408,11 @@ impl Worker {
         if self.params.settings.codec == Codec::H264 {
             max = Size { width: max.width.min(4096), height: max.height.min(4096) };
         }
-        Limits { max, scale: ask.scale.clamp(1, 2), live: self.prepared.as_ref().is_some_and(|p| p.resize) }
+        Limits { max, scale: ask.scale.clamp(1, 2), how: if self.resizes_live() { How::Live } else { How::OnRequest } }
+    }
+
+    fn resizes_live(&self) -> bool {
+        self.prepared.as_ref().is_some_and(|p| p.resize == ResizeAbility::Live)
     }
 
     fn screen_now(&self) -> Size {
@@ -5383,21 +5432,30 @@ impl Worker {
             && self.streaming.is_some()
             && self.has_image.load(Ordering::Relaxed)
             && self.plan.is_empty()
-            && self.virtual_display()
-            // Un enregistrement finit après 3 s sans image (docs/enregistrement.md) :
-            // refaire l'écran en prend plus, la fenêtre attend qu'il soit fini.
-            && (self.last_recording.as_ref().is_none_or(|r| !r.active) || self.prepared.as_ref().is_some_and(|p| p.resize));
+            && self.prepared.as_ref().is_some_and(|p| p.virtual_display && p.resize != ResizeAbility::None);
         if !ready {
             return;
         }
         let limits = (*self.follow_ask.lock().unwrap()).map(|a| self.follow_limits(a));
+        let known: Vec<Size> = self.prepared.as_ref().map(|p| p.sizes.iter().map(|&(width, height)| Size { width, height }).collect()).unwrap_or_default();
         let Some(f) = self.follow.as_mut() else { return };
         if let Some(limits) = limits {
-            f.set_limits(limits);
+            f.set_limits(limits, &known);
         }
-        let Step::Go { size, agreed } = f.due(now) else { return };
+        let (size, rebuild, agreed) = match f.due(now) {
+            Step::Go { size, rebuild, agreed } => (size, rebuild, agreed),
+            Step::Offer => {
+                let size = f.pending().and_then(|p| if let Pending::Offer(s) = p { Some(*s) } else { None });
+                if let Some(size) = size {
+                    info!("« Adapter l'écran » proposé : {} × {}", size.width, size.height);
+                    self.platform.on_follow(&FollowNotice::Offer { size });
+                }
+                return;
+            }
+            Step::Idle | Step::In(_) => return,
+        };
         if agreed {
-            return self.follow_to(size, true);
+            return self.follow_to(size, rebuild, true);
         }
         // Un jeu se demande avant d'arrêter l'image : elle continue si la
         // réponse est non. Sans réponse claire (bureau qui ne dit pas ses
@@ -5411,31 +5469,41 @@ impl Worker {
                 Ok(f) if f.known => f.game,
                 _ => unsure,
             };
-            let _ = tx.send(Msg::FollowChecked(size, game));
+            let _ = tx.send(Msg::FollowChecked(size, rebuild, game));
         });
     }
 
-    fn follow_checked(&mut self, size: Size, game: bool) {
+    fn follow_checked(&mut self, size: Size, rebuild: bool, game: bool) {
         self.follow_checking = false;
-        if !game {
-            return self.follow_to(size, false);
+        let mut reasons = Vec::new();
+        if game {
+            reasons.push(Reason::Game);
         }
-        self.follow_question();
+        // Refaire l'écran prend quelques secondes : un enregistrement finit
+        // après 3 s sans image (docs/enregistrement.md), un invité la perd.
+        if rebuild && self.last_recording.as_ref().is_some_and(|r| r.active) {
+            reasons.push(Reason::Recording);
+        }
+        if rebuild && self.last_share.as_ref().is_some_and(|s| s.open && s.guests.iter().any(|g| !g.pending)) {
+            reasons.push(Reason::Guests);
+        }
+        if reasons.is_empty() {
+            return self.follow_to(size, rebuild, false);
+        }
+        self.follow_question(size, reasons);
     }
 
-    fn follow_question(&mut self) {
+    fn follow_question(&mut self, size: Size, reasons: Vec<Reason>) {
         let Some(f) = self.follow.as_mut() else { return };
-        if f.game(Instant::now()) {
-            info!("un jeu est ouvert : changement de taille à confirmer");
-            let size = f.question();
-            self.platform.on_follow(&FollowNotice::Game { size });
+        if f.ask(reasons.clone(), Instant::now()) {
+            info!("changement de taille à confirmer : {reasons:?}");
+            self.platform.on_follow(&FollowNotice::Question { size, reasons });
         }
     }
 
     /// L'écran de l'ordinateur passe à `size` : en direct, ou refait.
-    fn follow_to(&mut self, size: Size, agreed: bool) {
+    fn follow_to(&mut self, size: Size, rebuild: bool, agreed: bool) {
         let mode = Mode { width: size.width, height: size.height, refresh: self.single_mode.refresh };
-        let live = self.prepared.as_ref().is_some_and(|p| p.resize);
         let console = self.console.clone().filter(|_| self.streaming.is_some() && !self.adapting);
         let Some(console) = console else {
             if let Some(f) = self.follow.as_mut() {
@@ -5443,10 +5511,11 @@ impl Worker {
             }
             return;
         };
-        info!("l'écran suit la fenêtre : {} × {} demandé{}", size.width, size.height, if live { "" } else { ", écran refait" });
+        info!("l'écran suit la fenêtre : {} × {} demandé{}", size.width, size.height, if rebuild { ", écran refait" } else { "" });
         self.following = true;
         self.stop_streaming();
-        if !live {
+        self.rebuilding = rebuild;
+        if rebuild {
             return self.ask_screen(console, mode);
         }
         self.adapting = true;
@@ -5468,18 +5537,21 @@ impl Worker {
                 self.adapted(mode, None, Ok(p));
             }
             (ResizeState::Rebuild, Some(mut p)) => {
-                info!("cet écran ne change pas en direct : refait");
-                p.resize = false;
+                // La Station ne l'avait pas dit : jamais refait sans demander.
+                info!("cet écran ne change pas en direct : proposé à la personne");
+                p.resize = ResizeAbility::OnRequest;
+                p.sizes.clear();
                 self.prepared = Some(p);
-                match self.console.clone() {
-                    Some(console) => self.ask_screen(console, mode),
-                    None => self.adapted(mode, None, Err(String::new())),
+                self.following = false;
+                if let Some(f) = self.follow.as_mut() {
+                    f.postponed(Instant::now());
                 }
+                self.adapted_same();
             }
             (ResizeState::Game, _) => {
                 // Un jeu ouvert entre la question et la demande : l'image reprend.
                 self.following = false;
-                self.follow_question();
+                self.follow_question(Size { width: mode.width, height: mode.height }, vec![Reason::Game]);
                 self.adapted_same();
             }
             _ => self.adapted(mode, None, Err(answer.error.unwrap_or_default())),
@@ -5673,7 +5745,7 @@ impl Worker {
                 if !self.follow_settled(false) {
                     self.follow_back = false;
                     self.notice(Notice::AdaptFailed { error: e });
-                } else if !self.prepared.as_ref().is_some_and(|p| p.resize)
+                } else if std::mem::take(&mut self.rebuilding)
                     && let Some(console) = self.console.clone()
                 {
                     // Refait, et manqué : l'écran d'avant n'est plus là.
@@ -6621,7 +6693,8 @@ mod tests {
             hdr: Vec::new(),
             kyber_token: None,
             title: None,
-            resize: false,
+            resize: ResizeAbility::OnRequest,
+            sizes: Vec::new(),
         }
     }
 
@@ -6777,7 +6850,7 @@ mod tests {
             self.idle.lock().unwrap().push(notice.cloned());
         }
         fn on_follow(&self, notice: &FollowNotice) {
-            self.follow.lock().unwrap().push(*notice);
+            self.follow.lock().unwrap().push(notice.clone());
         }
         fn on_idle_end(&self, end: &IdleEnd) {
             self.events.lock().unwrap().push(format!("inactive {:?} {:?} {}", end.who, end.minutes, end.text(Lang::Fr)));
@@ -7532,7 +7605,7 @@ mod tests {
         assert!(w.plan.is_empty(), "un seul écran suit la fenêtre");
         *w.follow_ask.lock().unwrap() = Some(FOLLOW);
         w.console = Some(Arc::new(Console::guest("127.0.0.1", closed_port(), None)));
-        w.apply_prepared(Prepared { applied: Some(w.single_mode), resize: live, ..prepared(None) });
+        w.apply_prepared(Prepared { applied: Some(w.single_mode), resize: if live { ResizeAbility::Live } else { ResizeAbility::OnRequest }, ..prepared(None) });
         w.streaming = Some(display(1, 0, 0, 1920, 1080));
         w.has_image.store(true, Ordering::Relaxed);
         (w, rec)
@@ -7553,7 +7626,7 @@ mod tests {
         window(&mut w, 1400, 900);
         w.follow_window(Instant::now());
         assert!(w.follow_checking && w.streaming.is_some(), "l'image continue pendant la question du jeu");
-        w.follow_checked(WINDOW, false);
+        w.follow_checked(WINDOW, false, false);
         assert!(w.adapting && w.following && w.streaming.is_none());
         w.resized(Mode { width: 1400, height: 900, refresh: 60 }, Ok(Resized { state: ResizeState::Changed, applied: Some(Mode { width: 1400, height: 896, refresh: 60 }), error: None }));
         assert!(!w.adapting && !w.following);
@@ -7573,7 +7646,7 @@ mod tests {
         let (mut w, rec) = follower(true);
         window(&mut w, 1400, 900);
         w.follow_window(Instant::now());
-        w.follow_checked(WINDOW, false);
+        w.follow_checked(WINDOW, false, false);
         w.resized(Mode { width: 1400, height: 900, refresh: 60 }, Err("refusé".into()));
         assert_eq!(w.prepared_size(), Some((1920, 1080)));
         assert_eq!((w.single_mode.width, w.requested.width), (1920, 1920), "une reprise garde la taille d'avant");
@@ -7582,13 +7655,23 @@ mod tests {
         assert!(rec.notices.lock().unwrap().is_empty(), "un seul avis");
     }
 
+    /// La fenêtre lâchée, puis « Adapter l'écran ».
+    fn adapt_on_request(w: &mut Worker) {
+        window(w, 1400, 900);
+        w.follow_window(Instant::now());
+        assert!(!w.follow_checking && !w.adapting, "jamais refait seul");
+        w.follow.as_mut().unwrap().answer(true, Instant::now());
+        w.follow_window(Instant::now());
+        assert!(w.follow_checking);
+    }
+
     #[test]
     fn un_ecran_refait_et_manque_revient_a_sa_taille() {
         let (mut w, rec) = follower(false);
-        window(&mut w, 1400, 900);
-        w.follow_window(Instant::now());
-        w.follow_checked(WINDOW, false);
-        assert!(w.adapting, "écran refait par `prepare`");
+        adapt_on_request(&mut w);
+        assert_eq!(*rec.follow.lock().unwrap(), [FollowNotice::Offer { size: WINDOW }]);
+        w.follow_checked(WINDOW, true, false);
+        assert!(w.adapting && w.streaming.is_none(), "écran refait par `prepare`");
         w.adapted(Mode { width: 1400, height: 900, refresh: 60 }, None, Err("refusé".into()));
         assert!(w.adapting && w.follow_back, "l'écran d'avant est redemandé");
         w.adapted(w.single_mode, None, Ok(prepared(None)));
@@ -7597,8 +7680,20 @@ mod tests {
         w.displays = vec![display(1, 0, 0, 1024, 768)];
         w.choose_display(false);
         assert!(w.size_awaited.is_some() && w.streaming.is_none());
-        assert_eq!(rec.follow.lock().unwrap().len(), 1);
+        assert_eq!(rec.follow.lock().unwrap().len(), 2, "proposé, puis manqué");
         assert!(rec.notices.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn une_taille_connue_ne_refait_pas_l_ecran() {
+        let (mut w, rec) = follower(false);
+        w.prepared.as_mut().unwrap().sizes = vec![(960, 540), (1440, 810)];
+        w.follow_window(Instant::now());
+        w.follow.as_mut().unwrap().window(Size { width: 1446, height: 812 }, Instant::now() - Duration::from_secs(10));
+        w.follow_window(Instant::now());
+        assert!(w.follow_checking && rec.follow.lock().unwrap().is_empty(), "rien à demander");
+        w.follow_checked(Size { width: 1440, height: 810 }, false, false);
+        assert!(w.adapting && !w.rebuilding);
     }
 
     #[test]
@@ -7606,9 +7701,9 @@ mod tests {
         let (mut w, rec) = follower(true);
         window(&mut w, 1400, 900);
         w.follow_window(Instant::now());
-        w.follow_checked(WINDOW, true);
+        w.follow_checked(WINDOW, false, true);
         assert!(!w.adapting && w.streaming.is_some());
-        assert_eq!(*rec.follow.lock().unwrap(), [FollowNotice::Game { size: Some(WINDOW) }]);
+        assert_eq!(*rec.follow.lock().unwrap(), [FollowNotice::Question { size: WINDOW, reasons: vec![Reason::Game] }]);
         w.follow_window(Instant::now());
         assert!(!w.follow_checking, "pas de nouvelle demande sans réponse");
         w.follow.as_mut().unwrap().answer(true, Instant::now());
@@ -7621,34 +7716,56 @@ mod tests {
     }
 
     #[test]
-    fn une_station_qui_ne_change_pas_en_direct_refait_l_ecran() {
-        let (mut w, _) = follower(true);
+    fn une_station_qui_ne_change_pas_en_direct_le_fait_sur_demande() {
+        let (mut w, rec) = follower(true);
         window(&mut w, 1400, 900);
         w.follow_window(Instant::now());
-        w.follow_checked(WINDOW, false);
+        w.follow_checked(WINDOW, false, false);
         w.resized(Mode { width: 1400, height: 900, refresh: 60 }, Ok(Resized { state: ResizeState::Rebuild, ..Resized::default() }));
-        assert!(w.adapting && w.following);
-        assert!(!w.prepared.as_ref().unwrap().resize, "et la fois suivante aussi");
+        assert!(!w.adapting && !w.following && w.wait_until.is_some(), "l'image reprend");
+        assert!(!w.resizes_live());
+        w.streaming = Some(display(1, 0, 0, 1920, 1080));
+        w.follow_window(Instant::now() + Duration::from_secs(5));
+        assert_eq!(*rec.follow.lock().unwrap(), [FollowNotice::Offer { size: WINDOW }]);
+        // Ce que dit la Station : rien (0.13.5), ou un mot d'une version future.
+        for (answer, ability) in [
+            (r#"{"virtual_display": true}"#, ResizeAbility::OnRequest),
+            (r#"{"virtual_display": true, "resize": "live"}"#, ResizeAbility::Live),
+            (r#"{"virtual_display": true, "resize": "on_request", "sizes": [[1920, 1080]]}"#, ResizeAbility::OnRequest),
+            (r#"{"virtual_display": true, "resize": "plus_tard"}"#, ResizeAbility::OnRequest),
+            (r#"{"virtual_display": false, "resize": "live"}"#, ResizeAbility::None),
+        ] {
+            assert_eq!(crate::console::prepared_from(answer).resize, ability, "{answer}");
+        }
         // Une Station plus récente : un état inconnu vaut un refus.
         let r: Resized = serde_json::from_str(r#"{"state": "plus_tard"}"#).unwrap();
         assert_eq!(r.state, ResizeState::Failed);
     }
 
     #[test]
-    fn un_enregistrement_n_est_jamais_coupe() {
-        let active = crate::recording::from_value(serde_json::json!({ "available": true, "allowed": true, "active": true })).unwrap();
-        for (live, asks) in [(true, true), (false, false)] {
-            let (mut w, _) = follower(live);
-            w.last_recording = Some(active.clone());
-            window(&mut w, 1400, 900);
-            // Refait, l'écran n'est suivi qu'une fois l'enregistrement fini.
-            assert!(asks || w.follow.is_some());
-            w.follow_window(Instant::now());
-            assert_eq!(w.follow_checking, asks);
-            w.last_recording = None;
-            w.follow_window(Instant::now());
-            assert!(w.follow_checking);
-        }
+    fn refaire_l_ecran_demande_avant_de_gener() {
+        let recording = crate::recording::from_value(serde_json::json!({ "available": true, "allowed": true, "active": true })).unwrap();
+        let share: ShareState = serde_json::from_value(serde_json::json!({ "open": true, "guests": [{ "id": "g1", "name": "Léa" }] })).unwrap();
+        let (mut w, rec) = follower(false);
+        w.last_recording = Some(recording.clone());
+        w.last_share = Some(share.clone());
+        adapt_on_request(&mut w);
+        w.follow_checked(WINDOW, true, true);
+        assert!(!w.adapting && w.streaming.is_some(), "l'image continue jusqu'à la réponse");
+        let question = FollowNotice::Question { size: WINDOW, reasons: vec![Reason::Game, Reason::Recording, Reason::Guests] };
+        assert_eq!(rec.follow.lock().unwrap().last(), Some(&question));
+        assert_eq!(question.text(Lang::Fr).unwrap().matches('.').count(), 3, "chaque raison a sa phrase");
+        assert_eq!(FollowNotice::Cleared.text(Lang::Fr), None);
+        assert_eq!((question.title(Lang::Fr).unwrap(), question.buttons(Lang::En)), ("Adapter l’écran à cette fenêtre ?".into(), vec!["Keep".to_string(), "Match".into()]));
+        assert_eq!(FollowNotice::Offer { size: WINDOW }.buttons(Lang::Fr), ["Adapter l’écran"]);
+        // En direct, l'enregistrement et les invités suivent : rien à demander.
+        let (mut w, _) = follower(true);
+        w.last_recording = Some(recording);
+        w.last_share = Some(share);
+        window(&mut w, 1400, 900);
+        w.follow_window(Instant::now());
+        w.follow_checked(WINDOW, false, false);
+        assert!(w.adapting);
     }
 
     #[test]

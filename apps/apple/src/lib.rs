@@ -966,13 +966,19 @@ pub const KN_NOTICE_PYROWAVE_STRAINED: u32 = 10;
 /// comme plafond de cet ordinateur (`encoder_max` des réglages de session,
 /// docs/profil-auto.md, « L'encodeur de l'ordinateur ») ; rien à l'écran.
 pub const KN_NOTICE_ENCODER_CEILING: u32 = 11;
-/// « Comme la fenêtre » (docs/ecran-fenetre.md) : un jeu est ouvert sur
-/// l'ordinateur, demander avant de passer à `width` × `height` (`has_mode`),
-/// puis `kn_session_follow_answer` ; sans `has_mode`, retirer la question.
-pub const KN_NOTICE_FOLLOW_GAME: u32 = 12;
-/// L'ordinateur a gardé `width` × `height` ; `back` : deux échecs de suite,
-/// l'écran ne suit plus la fenêtre pendant cette session.
-pub const KN_NOTICE_FOLLOW_FAILED: u32 = 13;
+/// « Comme la fenêtre » (docs/ecran-fenetre.md) : l'écran de l'ordinateur est à
+/// refaire pour prendre `width` × `height`. Proposer « Adapter l'écran » dans un
+/// avis discret et dans le panneau Image, puis `kn_session_follow_answer`.
+/// `error` : le texte de l'avis.
+pub const KN_NOTICE_FOLLOW_OFFER: u32 = 12;
+/// Demander avant de passer à `width` × `height` : `error` dit ce que cela gêne
+/// (jeu, enregistrement, invités), puis `kn_session_follow_answer`.
+pub const KN_NOTICE_FOLLOW_QUESTION: u32 = 13;
+/// Plus rien à proposer ni à demander.
+pub const KN_NOTICE_FOLLOW_CLEARED: u32 = 14;
+/// L'ordinateur a gardé `width` × `height` (`error` : le texte) ; `back` : deux
+/// échecs de suite, l'écran ne suit plus la fenêtre pendant cette session.
+pub const KN_NOTICE_FOLLOW_FAILED: u32 = 15;
 
 #[repr(C)]
 pub struct KnNotice {
@@ -1539,10 +1545,13 @@ impl Platform for ApplePlatform {
 
     fn on_follow(&self, notice: &FollowNotice) {
         let Some(f) = self.cb.on_notice else { return };
-        let (kind, size, back) = match *notice {
-            FollowNotice::Game { size } => (KN_NOTICE_FOLLOW_GAME, size, false),
-            FollowNotice::Failed { kept, stopped } => (KN_NOTICE_FOLLOW_FAILED, Some(kept), stopped),
+        let (kind, size, back) = match notice {
+            FollowNotice::Offer { size } => (KN_NOTICE_FOLLOW_OFFER, Some(size), false),
+            FollowNotice::Question { size, .. } => (KN_NOTICE_FOLLOW_QUESTION, Some(size), false),
+            FollowNotice::Cleared => (KN_NOTICE_FOLLOW_CLEARED, None, false),
+            FollowNotice::Failed { kept, stopped } => (KN_NOTICE_FOLLOW_FAILED, Some(kept), *stopped),
         };
+        let text = notice.text(i18n::current()).and_then(|t| CString::new(t).ok());
         let n = KnNotice {
             kind,
             width: size.map_or(0, |s| s.width),
@@ -1551,7 +1560,7 @@ impl Platform for ApplePlatform {
             level: 0,
             bitrate_mbps: 0,
             has_mode: size.is_some(),
-            error: std::ptr::null(),
+            error: text.as_ref().map_or(std::ptr::null(), |t| t.as_ptr()),
         };
         unsafe { f(self.cb.userdata, &n) };
     }
@@ -1785,7 +1794,8 @@ pub unsafe extern "C" fn kn_session_window_full_screen(s: *const KnSession, on: 
     })
 }
 
-/// La réponse à `KN_NOTICE_FOLLOW_GAME`.
+/// « Adapter l'écran » (`KN_NOTICE_FOLLOW_OFFER`), ou la réponse à
+/// `KN_NOTICE_FOLLOW_QUESTION`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kn_session_follow_answer(s: *const KnSession, yes: bool) {
     kybernow_core::ffi_guard!({

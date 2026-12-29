@@ -160,6 +160,17 @@
     "failed_try_format": "cet appareil n'arrive pas à afficher l'image en {formats}. Essayez {format} dans les réglages de l'ordinateur (Image, Format vidéo)",
     "failed_try_resolution": "cet appareil n'arrive pas à afficher l'image en {formats}. Essayez une définition plus basse dans les réglages de l'ordinateur (Image, Définition)"
   },
+  "follow": {
+    "offer": "Sur cet ordinateur, changer de taille prend quelques secondes.",
+    "adapt": "Adapter l’écran",
+    "question": "Adapter l’écran à cette fenêtre ?",
+    "keep": "Garder",
+    "match": "Adapter",
+    "game": "Le jeu change de définition : il peut clignoter un instant.",
+    "recording": "L’enregistrement en cours peut s’arrêter.",
+    "guests": "Vos invités perdront l’image quelques secondes.",
+    "failed": "L’ordinateur n’a pas pu prendre cette taille. L’image reste en {width} × {height}."
+  },
   "pyrowave": {
     "lowered": "Définition ramenée à {width} × {height} pour tenir dans {mbps} Mbit/s.",
     "fallback_notice": "Image en {format} : PyroWave n'a pas pu démarrer sur cet appareil."

@@ -713,9 +713,28 @@ pub struct Prepared {
     pub kyber_token: Option<KyberToken>,
     /// Où en est le titre choisi ; la suite vient avec le signe de vie.
     pub title: Option<crate::titles::Progress>,
-    /// L'écran peut changer de taille en direct (`POST /api/stream/resize`) :
-    /// demandé avec `follow`, et ce système sait le faire.
-    pub resize: bool,
+    /// Ce que cette Station sait faire de la taille de l'écran.
+    pub resize: ResizeAbility,
+    /// Les tailles que l'écran prend sans être refait ([`ResizeAbility::OnRequest`]).
+    pub sizes: Vec<(u32, u32)>,
+}
+
+/// `resize` de la réponse de `prepare` (docs/ecran-fenetre.md).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ResizeAbility {
+    /// N'importe quelle taille, en direct (`POST /api/stream/resize`).
+    Live,
+    /// L'écran est à refaire, sauf pour les tailles de `sizes`. Une Station
+    /// qui ne dit rien (0.13.5 et avant) refait toujours l'écran.
+    #[default]
+    OnRequest,
+    /// Rien : pas d'écran virtuel, plusieurs écrans, ordinateur prêté.
+    None,
+}
+
+fn resize_ability<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<ResizeAbility, D::Error> {
+    Ok(ResizeAbility::deserialize(serde_json::Value::deserialize(d)?).unwrap_or_default())
 }
 
 /// Un jeton de Kyber donné par Admin à un compte KyberNow (`prepare`, puis
@@ -750,8 +769,10 @@ struct PreparedWire {
     kyber_token: Option<KyberToken>,
     #[serde(default, deserialize_with = "crate::titles::progress")]
     title: Option<crate::titles::Progress>,
+    #[serde(default, deserialize_with = "resize_ability")]
+    resize: ResizeAbility,
     #[serde(default)]
-    resize: bool,
+    sizes: Vec<(u32, u32)>,
 }
 
 #[derive(Deserialize)]
@@ -770,6 +791,12 @@ pub(crate) fn beat_body(field: &str, id: &str, idle: Option<crate::idle::IdleRep
     body
 }
 
+/// Une réponse de `prepare` telle qu'une session la lit.
+#[cfg(test)]
+pub(crate) fn prepared_from(json: &str) -> Prepared {
+    serde_json::from_str::<PreparedWire>(json).unwrap().prepared()
+}
+
 impl PreparedWire {
     fn prepared(self) -> Prepared {
         let usable = |m: &ScreenMode| m.width > 0 && m.height > 0;
@@ -785,7 +812,8 @@ impl PreparedWire {
             hdr: self.hdr.unwrap_or_default(),
             kyber_token: self.kyber_token.filter(|t| !t.token.is_empty()),
             title: self.title,
-            resize: self.resize,
+            resize: if self.virtual_display { self.resize } else { ResizeAbility::None },
+            sizes: self.sizes,
         }
     }
 }
