@@ -50,6 +50,28 @@ Aucun. « File d'envoi de l'image » (Profonde ou Courte) a disparu d'Admin : il
 
 ## Mesures
 
+### Le vrai transport de Kyber
+
+`tools/retard-reseau/banc.sh`, dans une machine Linux : kyproto et quinn réels entre deux processus, réseau imparfait du système (`netem`), 40 s par essai, 29/12/2026. Image synthétique à 20 Mbit/s et 60 images par seconde, sauf mention ; retard au 95ᵉ centile.
+
+| Situation | Retard avant | Retard après | Arrêts de plus de 100 ms, avant → après | Son avant | Son après | Son perdu ; coupures par minute, avant → après |
+|---|---|---|---|---|---|---|
+| Sans limite, 60 Mbit/s | 5,2 ms | 5,0 ms | 0 → 0 | 1,8 ms | 1,3 ms | 0 → 0 |
+| Sans limite, 150 Mbit/s à 120 images par seconde | 6,1 ms | 5,6 ms | 0 → 0 | 2,9 ms | 2,5 ms | 0 → 0 |
+| Sans limite, PyroWave à 300 Mbit/s | 9,8 ms | 9,9 ms | 1,5 → 0 | 5,2 ms | 4,8 ms | 0 → 0 |
+| 1 Gbit/s, 1 ms, 60 Mbit/s | 7,6 ms | 6,2 ms | 3 → 0 | 3,2 ms | 2,4 ms | 0 ; 3 → 0 |
+| 0,05 % de pertes, 48 ms | 7,4 s | **35 ms** | 10 → 0 | 7,4 s | 30 ms | 16 % → 0 ; 7 → 0 |
+| 0,5 % de pertes, 48 ms | 7,5 s, 1 % des images | **35 ms** | 40 → 0 | 7,5 s | 30 ms | 47 % → 0 ; 63 → 0 |
+| Mêmes 0,05 %, en rafales de dix paquets | 28 ms | 27 ms | 3 → 1,5 | 27 ms | 27 ms | 0 → 0 |
+| Mêmes 0,5 %, en rafales | 4,9 s | **33 ms** | 16 → 18 | 4,8 s | 29 ms | 1 % → 0 ; 4 → 0 |
+| Ligne à 15 Mbit/s | 4,7 s | **144 ms** | 4 → 0 | 4,6 s | 105 ms | 0 ; 4 → 0 |
+| La même, débit automatique coupé | aucune image | **236 ms**, une image sur deux | 60 s → 5 s par minute | 2,2 s | 124 ms | 47 % → 0 ; 126 → 0 |
+| 50 Mbit/s et un envoi de fichiers | 5,9 s | **195 ms** | 3 → 3 (15 s → 1 s par minute) | 6,5 s | 139 ms | 2 % → 0 ; 19 → 0 |
+| 4K à 60 Mbit/s, images clés huit fois plus lourdes, ligne à 80 | 0,7 s | **39 ms** | 0 → 4 | 0,7 s | 32 ms | 0 → 0 |
+| La même, avec 0,05 % de pertes | 2,7 s | **44 ms** | 18 → 12 | 2,6 s | 37 ms | 0 ; 24 → 1,5 |
+
+### La simulation
+
 Simulation (`tools/retard-reseau`), image à 20 Mbit/s et 60 images par seconde, 48 ms d'aller-retour, débit automatique, cinq tirages d'une minute. Retard de l'image, de l'encodeur à l'app, au 95ᵉ centile ; arrêts de plus de 100 ms entre deux images, par minute.
 
 | Situation | Retard avant | Retard après | Son avant | Son après | Arrêts avant | Arrêts après | Débit demandé avant → après |

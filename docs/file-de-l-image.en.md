@@ -50,6 +50,28 @@ None. “Frame send queue” (Deep or Short) is gone from Admin: it chose betwee
 
 ## Measurements
 
+### Kyber's real transport
+
+`tools/retard-reseau/banc.sh`, in a Linux machine: the real kyproto and quinn between two processes, the system's imperfect network (`netem`), 40 s per test, 2026-12-29. Synthetic picture at 20 Mbit/s and 60 images per second, unless stated; 95th percentile delay.
+
+| Situation | Delay before | Delay after | Stops of more than 100 ms, before → after | Sound before | Sound after | Sound lost; gaps per minute, before → after |
+|---|---|---|---|---|---|---|
+| No limit, 60 Mbit/s | 5.2 ms | 5.0 ms | 0 → 0 | 1.8 ms | 1.3 ms | 0 → 0 |
+| No limit, 150 Mbit/s at 120 images per second | 6.1 ms | 5.6 ms | 0 → 0 | 2.9 ms | 2.5 ms | 0 → 0 |
+| No limit, PyroWave at 300 Mbit/s | 9.8 ms | 9.9 ms | 1.5 → 0 | 5.2 ms | 4.8 ms | 0 → 0 |
+| 1 Gbit/s, 1 ms, 60 Mbit/s | 7.6 ms | 6.2 ms | 3 → 0 | 3.2 ms | 2.4 ms | 0; 3 → 0 |
+| 0.05% lost, 48 ms | 7.4 s | **35 ms** | 10 → 0 | 7.4 s | 30 ms | 16% → 0; 7 → 0 |
+| 0.5% lost, 48 ms | 7.5 s, 1% of the frames | **35 ms** | 40 → 0 | 7.5 s | 30 ms | 47% → 0; 63 → 0 |
+| The same 0.05%, in bursts of ten packets | 28 ms | 27 ms | 3 → 1.5 | 27 ms | 27 ms | 0 → 0 |
+| The same 0.5%, in bursts | 4.9 s | **33 ms** | 16 → 18 | 4.8 s | 29 ms | 1% → 0; 4 → 0 |
+| 15 Mbit/s line | 4.7 s | **144 ms** | 4 → 0 | 4.6 s | 105 ms | 0; 4 → 0 |
+| The same, automatic bitrate off | no picture | **236 ms**, one frame in two | 60 s → 5 s per minute | 2.2 s | 124 ms | 47% → 0; 126 → 0 |
+| 50 Mbit/s and a file transfer | 5.9 s | **195 ms** | 3 → 3 (15 s → 1 s per minute) | 6.5 s | 139 ms | 2% → 0; 19 → 0 |
+| 4K at 60 Mbit/s, keyframes eight times heavier, 80 Mbit/s line | 0.7 s | **39 ms** | 0 → 4 | 0.7 s | 32 ms | 0 → 0 |
+| The same, with 0.05% lost | 2.7 s | **44 ms** | 18 → 12 | 2.6 s | 37 ms | 0; 24 → 1.5 |
+
+### The simulation
+
 Simulation (`tools/retard-reseau`), picture at 20 Mbit/s and 60 images per second, 48 ms round trip, automatic bitrate, five draws of one minute. Delay of the picture, from the encoder to the app, 95th percentile; stops of more than 100 ms between two frames, per minute.
 
 | Situation | Delay before | Delay after | Sound before | Sound after | Stops before | Stops after | Bitrate asked for, before → after |

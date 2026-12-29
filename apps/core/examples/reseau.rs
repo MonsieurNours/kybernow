@@ -34,9 +34,12 @@ struct Track {
 impl Track {
     /// Retards (ms) des paquets arrivés après `from`, triés, et arrêts de plus
     /// de 100 ms.
-    fn judge(&self, from: i64) -> (Vec<f64>, u32) {
-        let Some(rest) = self.packets.iter().map(|(at, pts)| at - pts).min() else { return (vec![], 0) };
-        let after: Vec<_> = self.packets.iter().filter(|(at, _)| *at > from).collect();
+    /// `in_samples` : heures en échantillons à 48 kHz, comme le son.
+    fn judge(&self, from: i64, in_samples: bool) -> (Vec<f64>, u32) {
+        let packets: Vec<_> =
+            self.packets.iter().map(|(at, pts)| (*at, if in_samples { pts * 1000 / 48 } else { *pts })).collect();
+        let Some(rest) = packets.iter().map(|(at, pts)| at - pts).min() else { return (vec![], 0) };
+        let after: Vec<_> = packets.iter().filter(|(at, _)| *at > from).collect();
         let mut late: Vec<f64> = after.iter().map(|(at, pts)| (at - pts - rest) as f64 / 1e3).collect();
         late.sort_by(f64::total_cmp);
         let stops = after.windows(2).filter(|w| w[1].0 - w[0].0 > 100_000).count();
@@ -162,6 +165,7 @@ fn main() {
     let caps = Capabilities { hevc: false, ..Default::default() };
     let settings = StreamSettings {
         codec: Codec::H264,
+        profile: None, // débit réglé à la main
         mbps: mbit.parse().expect("Mbit/s"),
         ..StreamSettings::for_profile(Profile::Bureau, caps)
     };
@@ -204,7 +208,7 @@ fn main() {
     let from = now_micros() + 5_000_000;
     std::thread::sleep(Duration::from_secs(5 + seconds));
     let report = |name: &str, track: &Track| {
-        let (late, stops) = track.judge(from);
+        let (late, stops) = track.judge(from, name == "son");
         let at = |p: f64| late.get(((late.len().max(1) - 1) as f64 * p) as usize).copied().unwrap_or(f64::NAN);
         let elapsed = start.elapsed().as_secs_f64();
         format!(
