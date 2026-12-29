@@ -357,6 +357,11 @@ impl Store {
     pub fn put(&mut self, mut c: Computer, at: Option<usize>) -> String {
         let id = if let Some(old) = at.and_then(|i| self.computers.get_mut(i)) {
             c.id = old.id.clone();
+            // L'accès repris ne change ni le nom choisi ici ni ce que ce PC a mesuré.
+            c.name = std::mem::take(&mut old.name);
+            c.auto = old.auto.take();
+            c.encoder_max = old.encoder_max;
+            c.camera_offered = old.camera_offered;
             c.settings = old.settings.clone();
             c.last = old.last.take();
             // Une Station plus ancienne ne donne pas ses cartes : on garde les connues.

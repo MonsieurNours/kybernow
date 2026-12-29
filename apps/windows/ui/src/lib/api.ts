@@ -563,7 +563,7 @@ export type Phase = { id: string; phase: 'preparing' | 'connecting' | 'first_ima
 export type StationRestarting = { id: string }
 
 /** `cause` : `remote_off`, l'accès hors de chez vous est coupé dans Admin. */
-export type Summary = { error: string | null; median_ms: number | null; p95_ms: number | null; seconds: number; cause?: string | null; idle?: { who: string; text: string; come_back: string | null } | null }
+export type Summary = { error: string | null; median_ms: number | null; p95_ms: number | null; seconds: number; /** La fin a été demandée ici. */ requested?: boolean; cause?: string | null; idle?: { who: string; text: string; come_back: string | null } | null }
 
 export type Stats = {
   /** PyroWave : « Définition ramenée à {l} × {h} pour tenir dans {n} Mbit/s. », le texte du cœur. */
@@ -1024,6 +1024,8 @@ export type LendPanel = {
   notice: LendNotice | null
   requests: LendRequest[]
   code: LendCode | null
+  /** La durée que propose l'ordinateur, en secondes ; `null` : jusqu'à ce qu'on reprenne. */
+  duration?: number | null
 }
 
 /** Événements `lend-state` (le panneau de la session d'hôte `id`) et `lend-borrow` (la barre de la session d'emprunt `id`). */

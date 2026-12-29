@@ -190,8 +190,9 @@
   const asking = $derived(passage ? null : (computers.find((c) => c.lend_ask && !sessions.includes(c.id) && !answered.includes(askKey(c))) ?? null))
   // ── Les sons (docs/sons.md) ──────────────────────────────────────────────
   /** Seulement ici : dès qu'une autre session est ouverte, la page se tait. */
+  sounds.free = (mine) => sessions.every((s) => s === mine)
   function heard(sound: Sound, mine = passage?.id) {
-    if (sessions.every((s) => s === mine)) void sounds.play(sound)
+    void sounds.play(sound, mine)
   }
   /** Passage, une fois par connexion. Sans dernière image, le bloc ne s'ouvre pas : il part quand la vidéo arrive. Micro
    *  gardé allumé pour cet ordinateur : rien, il l'entendrait. */
@@ -288,7 +289,7 @@
 
   // Une page en remplace une autre : le focus va à sa commande principale, s'il n'est pas déjà ailleurs.
   $effect(() => {
-    void [dive.scene, failed, ended]
+    void [dive.scene, failed, ended, onPage]
     tick().then(() => {
       if (document.activeElement === document.body && !settingsId && !consoleSettingsId) page?.querySelector<HTMLElement>(':is(.acts, .connecting) button:not([disabled])')?.focus({ preventScroll: true })
     })
@@ -503,6 +504,10 @@
     const timer = setTimeout(() => (planned = null), PLANNED_FOR)
     return () => clearTimeout(timer)
   })
+  // Partie ailleurs entre-temps (réglages, ajout, feuille) : rien ne s'ouvre par-dessus.
+  $effect(() => {
+    if (planned && (away || onPage || lendSheet || inviting)) planned = null
+  })
   let land = () => {}
   function openTitle(id: string, title: Title, art: Element | null) {
     const c = computers.find((x) => x.id === id)
@@ -655,7 +660,8 @@
         else if (summary.idle) finish(id, shown, { failed: { id, name, reason: '', shown, phase, said: true, idle: summary.idle } })
         // Prêté : l'accueil le dit, à la place de « Session finie ».
         else if (lend || lent) finish(id, shown, { quiet: true })
-        else if (!summary.error) finish(id, shown, { again: !guest })
+        // Ni panne ni « Se déconnecter » d'ici : la page dit pourquoi.
+        else if (!summary.error) finish(id, shown, { again: !guest, text: summary.requested || guest || isConsoleId(id) ? undefined : tx('session', 'openElsewhere.anotherDeviceTookOverOr') })
         else finish(id, shown, { failed: { id, name, reason: summary.error, shown, phase, cause: summary.cause, host: passage.guest?.host, said: guest || isConsoleId(id) } })
       }),
     ]
@@ -916,13 +922,15 @@
   /** « Revenir » (carte de fin) : la même demande, pendant 15 min. */
   async function comeBack() {
     const host = lendSheet?.kind === 'end' ? lendSheet.end.host : ''
-    lendSheet = null
     error = null
+    // « Préparation » tant que la Station n'a pas répondu : aucune autre connexion ne part entre-temps.
+    lendSheet = { kind: 'preparing', host }
     try {
       const r = await invoke<BorrowOutcome>('lend_come_back')
       if (r.kind === 'ready') loanReady(r)
       else lendSheet = { kind: 'waiting', wait: r.wait, host: r.host || host }
     } catch (e) {
+      lendSheet = null
       error = String(e)
     }
   }
@@ -1434,7 +1442,7 @@
     {:else if problem}
       <Journey page={problem} />
     {:else if dive.scene === 'end' && ended}
-      <End titles={rowShown} text={ended.text} again={ended.again ? () => reconnect(ended!.id) : undefined} home={goHome} />
+      <End titles={rowShown} game={isConsoleId(ended.id)} text={ended.text} again={ended.again ? () => reconnect(ended!.id) : undefined} home={goHome} />
     {:else}
       <HomeScreen
         {computers}

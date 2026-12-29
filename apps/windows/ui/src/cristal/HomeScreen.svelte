@@ -319,6 +319,10 @@
     return hostLoan(c, { connect: () => (loans.forget(c.id), onconnect(c.id)), settings: () => onsettings(c.id), takeBack: (at) => ontakeback(c.id, at), now, error: c.problem ? t(`home.problem_${c.problem}`) : (error ?? undefined) })
   })
 
+  /** « Se déconnecter » demande d'abord : le focus est sur « Annuler ». */
+  let keeps: HTMLElement | undefined = $state()
+  $effect(() => keeps?.querySelector('button')?.focus({ preventScroll: true }))
+
   const facts = $derived(selectedConsole || selectedFriend || loan ? null : computerFacts)
   /** Quelque chose à montrer : un ordinateur, celui d'un ami, une console. */
   const some = $derived(!!facts || !!loan || !!selectedConsole || !!selectedFriend)
@@ -363,8 +367,10 @@
   })
 
   // Jeux et apps (docs/titres.md) : seulement l'ordinateur choisi, jamais une console ni l'ordinateur d'un ami.
-  const shelfOf = $derived(available.titles && selected && !selectedConsole && !selectedFriend && !watching?.only && !selected.lend ? selected : null)
-  const shelf = $derived(titles.of(shelfOf?.id))
+  const shelfOf = $derived(available.titles && selected && !selectedConsole && !selectedFriend && !watching?.only ? selected : null)
+  // Prêté : ses titres se voient et ne s'ouvrent pas.
+  const kept = $derived(titles.of(shelfOf?.id))
+  const shelf = $derived(selected?.lend ? { ...kept, can_launch: false } : kept)
   const rowShown = $derived(!!shelfOf && shelf.shelf !== 'hidden')
   $effect(() => {
     void i18n.lang
@@ -440,7 +446,8 @@
     onhdr={(on) => void invoke('ps_set_hdr', { id: c.id, on }).catch(() => {})}
   />
 {:else if loan}
-  <Loan facts={loan} {fresh} />
+  <Loan facts={loan} {fresh} titles={rowShown} />
+  {@render row()}
 {:else if facts}
   {#snippet under()}
     {#if hdr}<p class="hdr"><Button size="small" aria-pressed={hdr.on} disabled={!!hdr.why} title={hdr.why ?? undefined} onclick={hdr.toggle}>{hdr.on ? t('hdr.on') : t('hdr.off')}</Button></p>{/if}
@@ -458,13 +465,16 @@
     {/if}
   {/snippet}
   <Hero {facts} titles={rowShown} {fresh} band={hdr || stationBand || invite === 'paired' ? under : undefined} />
-  {#if shelfOf && rowShown}
-    {#key shelfOf.id}<TitleRow computer={shelfOf.id} name={shelfOf.name} view={shelf} picture={shelfOf.preview} off={shelfOf.online === false} planned={planned?.id === shelfOf.id ? planned.title : null} bind:all={allButton} onopen={openTitle} onall={() => (allOpen = true)} onfavourite={favourite} onapps={() => onsettings(shelfOf.id)} />{/key}
-  {/if}
+  {@render row()}
 {:else}
   <Empty {discovered} consoles={unpaired} {signInLabel} {signingIn} {error} {onsignin} {oncancelsignin} {onsignup} {onadd} {onjoin} {onpair} />
 {/if}
 
+{#snippet row()}
+  {#if shelfOf && rowShown}
+    {#key shelfOf.id}<TitleRow computer={shelfOf.id} name={shelfOf.name} view={shelf} picture={shelfOf.preview} off={shelfOf.online === false} planned={planned?.id === shelfOf.id ? planned.title : null} bind:all={allButton} onopen={openTitle} onall={() => (allOpen = true)} onfavourite={favourite} onapps={() => onsettings(shelfOf.id)} />{/key}
+  {/if}
+{/snippet}
 {#snippet invitation()}<AccountCard last={!!welcome?.card_final} disabled={signingIn} {onsignin} onclose={onclosecard} />{/snippet}
 {#if some}<Others {tiles} {lists} {list} {onlist} {plusOpen} onplus={() => (plusOpen = !plusOpen)} bind:plus={plusButton} card={invite === 'card' ? invitation : undefined} />{/if}
 
@@ -475,16 +485,16 @@
     <MenuItem icon="code" label={h('join')} onpick={() => act(onjoin)} />
     {#if available.extraDisplay}<MenuItem icon="ecranplus" label={tx('link', 'titles.useAsDisplay.menu')} onpick={() => act(() => {})} />{/if}
   </Surface>
-  <Surface open={!!accountMenu && accounts.length > 0} onclose={() => (accountMenu = null)} role="menu" label={t('account.button', { name: accountName })} veil={false} from={() => accountButton} class="account-menu">
+  <Surface open={!!accountMenu && accounts.length > 0} onclose={() => (accountMenu = null)} role="menu" label={t('account.button', { name: accountName })} veil={false} focus={accountMenu?.confirm ? '.keeps button' : undefined} from={() => accountButton} class="account-menu">
     {#each accounts as a (a.key)}
       <p class="who"><b>{a.name}</b><small>{a.email}</small></p>
       {#if accountMenu?.confirm === a.key}
         <p class="confirm">{t('account.sign_out_confirm', { account: a.name })}</p>
         <MenuItem icon="retour" label={h('accountMenu.signOut')} danger disabled={signingOut === a.key} onpick={() => act(() => onsignout(a.key))} />
-        <MenuItem icon="non" label={t('common.cancel')} onpick={() => (accountMenu = { confirm: null })} />
+        <div class="keeps" role="none" bind:this={keeps}><MenuItem icon="non" label={t('common.cancel')} onpick={() => (accountMenu = { confirm: null })} /></div>
       {:else}
-        <MenuItem icon="accounts" label={h('accountMenu.switch')} disabled={signingIn || signingOut === a.key} onpick={() => act(() => onswitch(a.key))} />
         <MenuItem icon="reglages" label={h('accountMenu.manage')} onpick={() => act(() => onmanage(a.key))} />
+        <MenuItem icon="accounts" label={h('accountMenu.switch')} disabled={signingIn || signingOut === a.key} onpick={() => act(() => onswitch(a.key))} />
         <MenuItem icon="retour" label={h('accountMenu.signOut')} disabled={signingOut === a.key} onpick={() => (accountMenu = { confirm: a.key })} />
       {/if}
     {/each}

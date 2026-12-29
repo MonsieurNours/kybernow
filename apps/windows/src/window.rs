@@ -3337,6 +3337,10 @@ fn command(app: &Arc<App>, c: usize, arg: isize) {
 /// Première image de ce flux : la fenêtre de l'écran se montre (la première
 /// fois), et l'app le sait, pour le fond de la connexion de cet écran.
 fn first_image(app: &Arc<App>, win: &Arc<ScreenWin>) {
+    // « Annuler » pile à la première image : la session finit, sa fenêtre ne se montre pas.
+    if app.closing.load(Ordering::SeqCst) {
+        return;
+    }
     let hwnd = win.hwnd();
     if !win.shown.swap(true, Ordering::Relaxed) {
         let multi = app.streams.load(Ordering::Relaxed) > 1;
@@ -3387,6 +3391,9 @@ fn reveal(app: &Arc<App>) {
         let _ = KillTimer(Some(app.control()), TIMER_REVEAL);
     }
     if !app.veiled.swap(false, Ordering::Relaxed) {
+        return;
+    }
+    if app.closing.load(Ordering::SeqCst) {
         return;
     }
     let Some(win) = app.primary_window() else { return };

@@ -265,9 +265,9 @@ const essais = {
     assert.deepEqual(vu, { muet: [], lus: 6, faits: ['ouvert', 'joue', 'coupe', 'joue', 'coupe'] })
   },
   'Prêt rendu : l’accueil le dit, puis redevient lui-même': async () => {
-    // Vingt secondes en une demi-seconde.
+    // Une minute en une demi-seconde.
     const [juste, apres, session] = await p.js(`(async () => {
-      const vrai = window.setTimeout; window.setTimeout = (f, ms, ...a) => vrai(f, ms === 20000 ? 500 : ms, ...a)
+      const vrai = window.setTimeout; window.setTimeout = (f, ms, ...a) => vrai(f, ms === 60000 ? 500 : ms, ...a)
       const l = essai.loans, c = { id: 'c', online: true, lend: { name: 'Sam', connected: true, state: 'lent' } }, rendu = { ...c, lend: null }
       l.watch([c]); l.watch([rendu]); const juste = l.shows(rendu)
       await new Promise((r) => vrai(r, 800)); const apres = l.shows(rendu)

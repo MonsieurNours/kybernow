@@ -662,7 +662,12 @@ pub(super) fn is_open(app: &AppHandle, id: &str) -> bool {
 pub(super) fn arrival(app: &AppHandle, id: &str, own: bool) {
     let state = app.state::<UiState>();
     let Some(text) = super::shortcuts::session_reminder(&state) else { return };
+    // Une manette branchée, ou la souris des jeux : le pointeur n'ouvre rien, le rappel dit comment faire.
+    let pads = !kybernow_core::gamepads::pads().is_empty();
+    let captured = state.with_store(|s| s.get(id).is_some_and(|c| c.settings.mouse == "jeu"));
     let told = own
+        && !pads
+        && !captured
         && state
             .with_store(|s| {
                 let c = s.get_mut(id).filter(|c| c.arrivals < 3)?;
@@ -671,8 +676,6 @@ pub(super) fn arrival(app: &AppHandle, id: &str, own: bool) {
                 Some(())
             })
             .is_some();
-    // Une manette branchée, ou la souris des jeux : le pointeur n'ouvre rien, le rappel dit comment faire.
-    let pads = !kybernow_core::gamepads::pads().is_empty();
     let (a, id) = (app.clone(), id.to_string());
     let _ = app.run_on_main_thread(move || {
         let state = a.state::<UiState>();
