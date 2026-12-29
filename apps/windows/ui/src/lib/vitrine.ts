@@ -7,13 +7,13 @@ import { load, tx } from '$cristal/texts'
 import { available } from '../cristal/available.svelte'
 
 type Ordi = { id: string; nom: string; systeme: string; enLigne: boolean; affichage: string; teinte: 'spectre' | 'glacier'; liste: string; image: string }
-type Langue = { personne: string; courriel: string; listes: { maison: string; studio: string }; ordinateurs: Ordi[] }
+type Langue = { personne: string; courriel: string; listes: { maison: string; studio: string }; ordinateurs: Garni[]; titres: Record<string, Titre> }
 
 const images = import.meta.glob('../../../../../docs/refonte-0.90/cristal/img/{jeu,jeu2,pro,pro2}.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>
 const image = (nom: string) => Object.entries(images).find(([p]) => p.endsWith(`/${nom}`))?.[1] ?? null
 
 /** Ce qu'un écran change au modèle, puis les gestes qui y mènent. */
-type Ecran = { choisi?: string; modele?: (m: Modele) => void; gestes?: (g: Gestes) => Promise<void> | void }
+type Ecran = { rangee?: 'reading' | 'empty'; choisi?: string; modele?: (m: Modele) => void; gestes?: (g: Gestes) => Promise<void> | void }
 type Modele = { computers: Record<string, unknown>[]; accounts: Record<string, unknown>[] }
 type Gestes = { clic: (sel: string) => void; dit: (nom: string, charge: unknown) => void; attend: (ms: number) => Promise<void>; modele: Modele }
 
@@ -50,6 +50,8 @@ const relance = (phase: string, encore?: (g: Gestes) => void | Promise<void>): E
   },
 })
 
+/** Le réveil est demandé, par un autre ordinateur. */
+const endort = (m: Modele) => void Object.assign(ordi(m, 'attic'), { waking: true, wake_note: `${tx('link', 'titles.wake.par', { p: m.computers[1].name as string })} ${tx('link', 'titles.wake.attente')}` })
 const ECRANS: Record<string, Ecran | undefined> = {
   'link.sans.accueil': {},
   'link.sans.accueil.bureau': { modele: profil('bureau') },
@@ -58,7 +60,7 @@ const ECRANS: Record<string, Ecran | undefined> = {
   'link.sans.accueil.mac': { choisi: 'studio' },
   'link.sans.travail': { choisi: 'montage' },
   'link.sans.eteint': { choisi: 'attic' },
-  'link.sans.eteint.demande': { choisi: 'attic', modele: (m) => void Object.assign(ordi(m, 'attic'), { waking: true, wake_note: `${tx('link', 'titles.wake.par', { p: m.computers[1].name as string })} ${tx('link', 'titles.wake.attente')}` }) },
+  'link.sans.eteint.demande': { choisi: 'attic', modele: (m) => endort(m) },
   'link.sans.compte': { gestes: (g) => g.clic('.account button') },
   'link.sans.plus': { gestes: (g) => g.clic('.plus button') },
   // Deuxième étape : l'ordinateur a préparé l'écran.
@@ -94,6 +96,79 @@ const ECRANS: Record<string, Ecran | undefined> = {
   }),
   'bienvenue.ordi.v0': { modele: (m) => void ((m.computers.length = 0), (m.accounts.length = 0)) },
 }
+
+/** Les jeux et les apps d'un ordinateur des données de démonstration, comme le cœur les rend (`titles_view`). */
+type Titre = { nom: string; origine: string; origineNom: string; app: boolean; jaquette: string }
+type Garni = Ordi & { titres: string[]; favoris: string[]; quand: Record<string, string> }
+function rangee(o: Garni, titres: Record<string, Titre>, favoris: Set<string>) {
+  const [premier, ...suite] = o.titres
+  const ordre = [premier, ...suite.filter((k) => favoris.has(k)), ...suite.filter((k) => !favoris.has(k))]
+  const apps = ordre.every((k) => titres[k].app)
+  const sources = ['steam', 'epic', 'gog', 'ubisoft', 'app'].filter((x) => ordre.some((k) => titres[k].origine === x))
+  return {
+    shelf: 'ready',
+    heading: tx('link', apps ? 'titles.apps' : 'titles.mixte'),
+    can_launch: true,
+    resume: premier,
+    note: null,
+    sources: sources.map((key) => ({ key, text: tx('link', `titles.sources.${key}`) })),
+    titles: ordre.map((k) => ({ id: k, name: titres[k].nom, game: !titres[k].app, source: titres[k].origine, source_text: titres[k].origineNom, image: `/_vitrine/${titres[k].jaquette}`, favourite: favoris.has(k), when: o.quand[k], drawn: { initials: '', tint: 0 } })),
+  }
+}
+
+const eteint = { choisi: 'attic' }
+const tout = (suite?: (g: Gestes) => void | Promise<void>): Ecran => ({
+  gestes: async (g) => {
+    g.clic('.titles .head button')
+    await g.attend(700)
+    await suite?.(g)
+  },
+})
+const cherche = (q: string) => () => {
+  const i = document.querySelector<HTMLInputElement>('.all input')!
+  i.value = q
+  i.dispatchEvent(new Event('input', { bubbles: true }))
+}
+const jaquette = (nom: string) => `.titles button[title="${nom}"]`
+const etoile = (g: Gestes) => document.querySelector(jaquette('Col de Minuit'))?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })) ?? g
+// Les mêmes écrans, avec la rangée des titres.
+for (const [k, e] of Object.entries(ECRANS)) if (k.startsWith('link.sans.')) ECRANS[k.replace('.sans.', '.')] = e
+Object.assign(ECRANS, {
+  'link.lecture': { rangee: 'reading' },
+  'link.vide': { rangee: 'empty' },
+  'link.eteint': eteint,
+  'link.eteint.titre': { ...eteint, gestes: async (g: Gestes) => {
+      g.clic('.titles .resume button')
+      await g.attend(0)
+      endort(g.modele)
+      g.dit('computers', structuredClone(g.modele.computers))
+    },
+  },
+  'link.tout': tout(),
+  'link.tout.source': tout((g) => {
+    g.clic('.all .src [role=radio]:nth-of-type(2)')
+    ;(document.activeElement as HTMLElement | null)?.blur()
+  }),
+  'link.tout.recherche': tout(cherche('col')),
+  'link.tout.rien': tout(cherche('zzz')),
+  'link.tout.travail': { ...tout(), choisi: 'montage' },
+  'link.tout.studio': { ...tout(), choisi: 'studio' },
+  'link.favori': { gestes: (g: Gestes) => void etoile(g) },
+  'link.favori.enleve': {
+    gestes: async (g: Gestes) => {
+      etoile(g)
+      await g.attend(200)
+      etoile(g)
+    },
+  },
+  'link.connexion.titre': {
+    gestes: async (g: Gestes) => {
+      g.clic(jaquette('Col de Minuit'))
+      await g.attend(400)
+      etape(g, 'connecting')
+    },
+  },
+} satisfies Record<string, Ecran>)
 
 export async function prepare(q: URLSearchParams): Promise<(app: unknown) => void> {
   const id = q.get('vitrine') ?? ''
@@ -147,7 +222,16 @@ export async function prepare(q: URLSearchParams): Promise<(app: unknown) => voi
     home_hdr: false,
     connect: { screens: 1, windowed: false },
   }
+  const favoris = new Map(d.ordinateurs.map((o) => [o.id, new Set(o.favoris)]))
   const invoke = async (cmd: string, args?: Record<string, unknown>) => {
+    if (cmd === 'titles_view' || cmd === 'titles_favourite') {
+      if (id.startsWith('link.sans.') || !id.startsWith('link.')) return null
+      const o = d.ordinateurs.find((x) => x.id === args?.id)!
+      if (ecran?.rangee) return { shelf: ecran.rangee, heading: '', can_launch: true, resume: null, note: null, sources: [], titles: [] }
+      const f = favoris.get(o.id)!
+      if (cmd === 'titles_favourite') f[args?.on ? 'add' : 'delete'](args?.title as string)
+      return rangee(o, d.titres, f)
+    }
     if (cmd === 'displays_info') {
       const c = modele.computers.find((x) => x.id === args?.id)
       return { enabled: true, shown: 'auto', count: 1, virtual_display: true, hdr: { shown: false, available: false, reason: null, kind: null }, hdr_on: false, plan: { custom: false, base: {}, width: 2560, height: 1440, refresh: 120, mbps: 55, label: '' }, line: c?.line }
@@ -179,7 +263,8 @@ export async function prepare(q: URLSearchParams): Promise<(app: unknown) => voi
     await ecran.gestes?.({ clic: (sel) => document.querySelector<HTMLElement>(sel)?.click(), dit, attend, modele })
     // Le banc clique à la souris dans les maquettes : pas d'anneau de focus. Ici, le geste est fait par le code.
     await attend(50)
-    ;(document.activeElement as HTMLElement | null)?.blur()
+    // Un champ de texte garde le sien, à la souris aussi.
+    if (!document.activeElement?.matches('input')) (document.activeElement as HTMLElement | null)?.blur()
     document.documentElement.dataset.vitrine = 'prete'
   }
 }
