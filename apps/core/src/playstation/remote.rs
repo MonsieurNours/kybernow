@@ -72,6 +72,10 @@ pub struct Remote {
     seen: Arc<Mutex<Option<StationConsole>>>,
     alive: Arc<AtomicBool>,
     beat: Arc<Beat>,
+    /// La connexion directe hors de chez soi, si l'app la demande.
+    direct: Mutex<Option<Arc<crate::direct::Pilot>>>,
+    /// Admin par le tunnel, pour elle.
+    admin: Option<Arc<Console>>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -103,7 +107,28 @@ impl Remote {
                 .spawn(move || beat_loop(beat_console, &host_id, &seen, &alive, &beat))
                 .ok()
         };
-        Ok(Remote { tunnel, endpoint, host_id, seen, alive, beat, thread })
+        Ok(Remote { tunnel, endpoint, host_id, seen, alive, beat, direct: Mutex::new(None), admin: console.relay_twin().map(Arc::new), thread })
+    }
+
+    /// « Connexion directe hors de chez vous » de la Station qui joint la
+    /// console (docs/connexion-directe.md) : à dire juste après [`Self::open`],
+    /// avant la partie, puis à chaque changement. Le chemin se lit dans
+    /// [`Self::route_info`] ; la partie ne s'arrête pas.
+    pub fn set_direct(&self, on: bool) {
+        let mut slot = self.direct.lock().unwrap();
+        match (&*slot, &self.admin) {
+            (Some(pilot), _) => pilot.set(on),
+            (None, Some(admin)) if on => {
+                self.tunnel.cap_packets();
+                *slot = Some(self.tunnel.direct(admin.clone(), true));
+            }
+            _ => {}
+        }
+    }
+
+    /// Où en est la connexion directe de cette partie.
+    pub fn direct(&self) -> crate::direct::DirectState {
+        self.direct.lock().unwrap().as_ref().map(|p| p.state()).unwrap_or_default()
     }
 
     /// Où joindre la console : la boucle locale et les ports du tunnel.

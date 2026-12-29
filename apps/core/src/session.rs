@@ -3589,6 +3589,7 @@ impl Worker {
             title: None,
             resize: ResizeAbility::None,
             sizes: Vec::new(),
+            direct: None,
         });
         if j.watch.is_some() {
             self.watch_display.store(d.id, Ordering::Relaxed);
@@ -3651,6 +3652,7 @@ impl Worker {
             title: None,
             resize: ResizeAbility::None,
             sizes: Vec::new(),
+            direct: None,
         });
         self.apply_borrowed_hdr(d.hdr);
 
@@ -6783,6 +6785,7 @@ mod tests {
             title: None,
             resize: ResizeAbility::OnRequest,
             sizes: Vec::new(),
+            direct: None,
         }
     }
 
@@ -7137,6 +7140,7 @@ mod tests {
             capabilities: None,
             account: None,
             title: None,
+            direct: false,
         };
         let recorder = Arc::new(Recorder::default());
         let (tx, rx) = mpsc::channel();
