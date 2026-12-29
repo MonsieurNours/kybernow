@@ -22,7 +22,7 @@ import SwiftUI
         return p.load(as: KyberDisplay.self)
     }
 
-    static func show(_ session: SessionController, _ size: CGSize, snapshot: String? = nil) async {
+    static func show(_ session: SessionController, _ size: CGSize, snapshot: String? = nil, during: (() async -> Void)? = nil) async {
         let host = NSHostingView(rootView: SessionChrome(session: session).frame(width: size.width, height: size.height)
             .background(Color(white: 0.3)))
         host.frame = NSRect(origin: .zero, size: size)
@@ -38,6 +38,8 @@ import SwiftUI
             let lang = Locale.preferredLanguages.first?.prefix(2) ?? "fr"
             try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(snapshot)-\(lang).png"))
         }
+        // Pendant que la vue est là : ses boutons s'en vont avec elle.
+        await during?()
         withExtendedLifetime(window) {}
     }
 
@@ -97,10 +99,13 @@ import SwiftUI
         expect(s.noticeShown?.id == "follow.question", "puis la question revient")
         // La manette : la barre ouverte, le premier choix est celui de la question.
         s.trialPad("combo")
-        await show(s, size)
-        try? await Task.sleep(for: .milliseconds(600))
-        s.trialPad("a")
-        expect(s.followShown == nil, "« Garder » choisi à la manette")
+        await show(s, size) {
+            s.trialPad("a")
+            expect(s.followShown != nil, "à la manette aussi, trop tôt ne compte pas")
+            try? await Task.sleep(for: .milliseconds(600))
+            s.trialPad("a")
+            expect(s.followShown == nil, "« Garder » choisi à la manette")
+        }
         s.trialPad("combo")
         // Le temps passé : rien ne change, la commande reste dans le panneau.
         s.show(follow: FollowShown(kind: .question, text: Ecran.session("taille.theGameChangesResolutionIt")))
@@ -118,6 +123,11 @@ import SwiftUI
         let r = SessionController.largestScreen([(3024, 1964), (3840, 2160), (1080, 2560)])
         expect(r == (3840, 2560), "le plus large et le plus haut des écrans : \(r.width) × \(r.height)")
         expect(SessionController.largestScreen([]) == (0, 0), "aucun écran")
+        // La fenêtre de session : l'image passe sous la barre de titre, sans points noirs.
+        let frame = NSRect(x: 0, y: 0, width: 1200, height: 750)
+        let window = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
+        let area = SessionController.pictureArea(window)
+        expect(area == frame.size && window.contentLayoutRect.height < area.height, "zone dessinée : \(Int(area.width)) × \(Int(area.height)), barre de titre comprise")
     }
 
     static func run() async {

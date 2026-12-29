@@ -1075,6 +1075,9 @@ final class SessionController: NSObject, ObservableObject {
         if isLive { end() } else { dismissFailure() }
     }
 
+    /// Où l'image se dessine vraiment : tout le contenu, barre de titre comprise.
+    static func pictureArea(_ window: NSWindow) -> CGSize { window.contentView?.bounds.size ?? window.frame.size }
+
     /// La définition et la cadence que ces réglages demandent sur cet écran.
     func wantedMode(_ settings: ConnectionSettings, on screen: NSScreen) -> (width: Int, height: Int, refresh: Int) {
         switch settings.display {
@@ -1087,7 +1090,7 @@ final class SessionController: NSObject, ObservableObject {
         case .window:
             // Session fenêtrée : l'écran virtuel prend la taille de l'image, en pixels ; elle passe sous la barre de titre.
             // Pixels de la dalle par point (moins que l'échelle de macOS en mode « plus d'espace »).
-            let content = window?.contentView?.bounds.size ?? screen.frame.size
+            let content = window.map(Self.pictureArea) ?? screen.frame.size
             let scale = CGFloat(DisplayInfo.nativePixels(screen).width) / screen.frame.width
             return (Int(content.width * scale) / 2 * 2, Int(content.height * scale) / 2 * 2, max(30, screen.maximumFramesPerSecond))
         case .match, .physical:
