@@ -83,7 +83,15 @@ struct Scene {
     relay: kybernow_relay::Relay,
     relay_host: SimHost,
     moving: Arc<AtomicBool>,
+    _turn: tokio::sync::SemaphorePermit<'static>,
 }
+
+/// L'attente de son tour comprise.
+const LONG: Duration = Duration::from_secs(300);
+
+/// Deux scènes à la fois : elles mesurent des millisecondes, et un ordinateur
+/// plein fait rester sur le relais, comme il se doit.
+static TURNS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
 
 type Gate = (Mapping, Filter);
 const BOX: Gate = (Mapping::Same, Filter::AddressAndPort);
@@ -113,6 +121,7 @@ fn open_door(relay: &kybernow_relay::Relay, host: &SimHost) -> quinn::Endpoint {
 
 impl Scene {
     async fn new(s: Setup) -> Scene {
+        let turn = TURNS.acquire().await.unwrap();
         let _ = rustls::crypto::ring::default_provider().install_default();
         let pki = pki();
         let relay = relay(&pki, |_| {}).await;
@@ -168,7 +177,7 @@ impl Scene {
                 }
             }
         });
-        Scene { net, app, station, tunnel, seen, door, relay, relay_host, moving }
+        Scene { net, app, station, tunnel, seen, door, relay, relay_host, moving, _turn: turn }
     }
 
     async fn connect(&self) -> Result<Measure, DirectError> {
@@ -256,7 +265,7 @@ macro_rules! direct {
     ($name:ident, $setup:expr) => {
         #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
         async fn $name() {
-            timeout(Duration::from_secs(40), goes_direct(stringify!($name), $setup)).await.expect("délai");
+            timeout(LONG, goes_direct(stringify!($name), $setup)).await.expect("délai");
         }
     };
 }
@@ -284,7 +293,7 @@ macro_rules! relay {
     ($name:ident, $setup:expr, $why:expr) => {
         #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
         async fn $name() {
-            timeout(Duration::from_secs(40), stays(stringify!($name), $setup, $why)).await.expect("délai");
+            timeout(LONG, stays(stringify!($name), $setup, $why)).await.expect("délai");
         }
     };
 }
@@ -301,7 +310,7 @@ macro_rules! essai {
         $(#[$doc])*
         #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
         async fn $name() {
-            timeout(Duration::from_secs(40), async {
+            timeout(LONG, async {
                 let $s = goes_direct(stringify!($name), Setup::default()).await;
                 $body
             })

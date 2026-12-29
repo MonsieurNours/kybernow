@@ -1227,6 +1227,7 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "futures-util",
+ "libc",
  "log",
  "quinn",
  "quinn-proto",
@@ -1240,6 +1241,7 @@ dependencies = [
  "tokio-rustls",
  "tokio-util",
  "webpki-roots",
+ "windows-sys 0.61.2",
  "yamux",
 ]
 
