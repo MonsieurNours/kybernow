@@ -22,7 +22,7 @@ import SwiftUI
         return p.load(as: KyberDisplay.self)
     }
 
-    static func show(_ session: SessionController, _ size: CGSize, snapshot: String? = nil) async {
+    static func show(_ session: SessionController, _ size: CGSize, snapshot: String? = nil, during: (() async -> Void)? = nil) async {
         let host = NSHostingView(rootView: SessionChrome(session: session).frame(width: size.width, height: size.height)
             .background(Color(white: 0.3)))
         host.frame = NSRect(origin: .zero, size: size)
@@ -38,6 +38,8 @@ import SwiftUI
             let lang = Locale.preferredLanguages.first?.prefix(2) ?? "fr"
             try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(snapshot)-\(lang).png"))
         }
+        // Pendant que la vue est là : ses boutons s'en vont avec elle.
+        await during?()
         withExtendedLifetime(window) {}
     }
 
@@ -67,8 +69,71 @@ import SwiftUI
         return s
     }
 
+    /// « Comme la fenêtre » (docs/ecran-fenetre.md) : la proposition et la question sur l'image.
+    static func follow(_ app: AppModel) async {
+        let s = SessionController(host: app.store.ordered.first!, store: app.store, opening: .first(home: nil)) { _ in }
+        s.demoHeadless()
+        let size = CGSize(width: 1280, height: 720), slow = "Sur cet ordinateur, changer de taille prend quelques secondes."
+        s.show(follow: FollowShown(kind: .offer, text: slow))
+        await show(s, size, snapshot: "fenetre-proposee")
+        expect(s.noticeShown?.id == "follow.offer" && s.followRect.width > 0, "proposition sur l'image, à sa place : \(Int(s.followRect.minX)) à \(Int(s.followRect.maxX))")
+        s.closeFollow()
+        expect(s.noticeShown == nil && s.pictureFacts.fit == slow, "refermée, elle reste dans le panneau Image")
+        s.openPanel(.picture)
+        await show(s, CGSize(width: 1280, height: 1150), snapshot: "fenetre-panneau")
+        s.change(PictureAction.fit)
+        expect(s.followShown == nil && s.pictureFacts.fit == nil, "choisie dans le panneau, elle s'en va")
+
+        s.show(follow: FollowShown(kind: .question, text: Ecran.session("taille.theGameChangesResolutionIt")))
+        s.followGate.show(["follow.question"])
+        s.noticeShown?.actions.last?.run()
+        expect(s.followShown != nil, "la question vient d'arriver : le clic ne compte pas")
+        await show(s, size, snapshot: "fenetre-question")
+        expect(s.noticeShown?.id == "follow.question" && s.noticeShown?.actions.count == 2 && s.pictureFacts.fit != nil, "« Garder » et « Adapter », aussi dans le panneau Image")
+        // Une demande d'invité passe devant, puis la question revient.
+        s.share.demoAddGuest(name: "Nadia", app: "ios", pending: true, viaRelay: true)
+        s.showHint(.request(s.share.requests.last!), after: 0, for: 14)
+        try? await Task.sleep(for: .milliseconds(100))
+        expect(s.noticeShown?.id.hasPrefix("ask.") == true, "la demande d'un invité passe devant la question")
+        s.dismissHint()
+        expect(s.noticeShown?.id == "follow.question", "puis la question revient")
+        // La manette : la barre ouverte, le premier choix est celui de la question.
+        s.trialPad("combo")
+        await show(s, size) {
+            s.trialPad("a")
+            expect(s.followShown != nil, "à la manette aussi, trop tôt ne compte pas")
+            try? await Task.sleep(for: .milliseconds(600))
+            s.trialPad("a")
+            expect(s.followShown == nil, "« Garder » choisi à la manette")
+        }
+        s.trialPad("combo")
+        // Le temps passé : rien ne change, la commande reste dans le panneau.
+        s.show(follow: FollowShown(kind: .question, text: Ecran.session("taille.theGameChangesResolutionIt")))
+        try? await Task.sleep(for: .seconds(FollowShown.questionTime + 1.5))
+        expect(s.noticeShown == nil && s.followShown?.kind == .question && s.pictureFacts.fit != nil, "sans réponse, elle s'efface et reste dans le panneau Image")
+        s.show(follow: nil)
+        s.show(follow: FollowShown(kind: .question, text: Ecran.session("taille.theGameChangesResolutionIt")))
+        try? await Task.sleep(for: .milliseconds(600))
+        s.noticeShown?.actions.first?.run()
+        expect(s.followShown == nil && s.noticeShown == nil, "une demi-seconde après, il compte")
+    }
+
+    /// La place annoncée : le plus grand écran branché, dans les deux sens.
+    static func room() {
+        let r = SessionController.largestScreen([(3024, 1964), (3840, 2160), (1080, 2560)])
+        expect(r == (3840, 2560), "le plus large et le plus haut des écrans : \(r.width) × \(r.height)")
+        expect(SessionController.largestScreen([]) == (0, 0), "aucun écran")
+        // La fenêtre de session : l'image passe sous la barre de titre, sans points noirs.
+        let frame = NSRect(x: 0, y: 0, width: 1200, height: 750)
+        let window = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
+        let area = SessionController.pictureArea(window)
+        expect(area == frame.size && window.contentLayoutRect.height < area.height, "zone dessinée : \(Int(area.width)) × \(Int(area.height)), barre de titre comprise")
+    }
+
     static func run() async {
+        room()
         let app = AppModel.shared
+        await follow(app)
         await bar("hôte qui enregistre", await host(app, recording: true, banner: nil))
         await bar("hôte, PyroWave en Wi-Fi", await host(app, recording: false, banner: "pyrowave"))
         for role in [ShareRole.spectator, .playerKbm] {

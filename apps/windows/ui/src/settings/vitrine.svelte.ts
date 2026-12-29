@@ -132,7 +132,7 @@ export async function showSettings(id: string, q: URLSearchParams, all: { fr: Da
     startup: { with_computer: true },
     titles: { show: true, guests: 'none' },
     share: { enabled: true, open: false },
-    lend: { available: true, enabled: true, steam: false, apps: ['Steam', 'Playnite'].map(launch), host_name: d.gens.owner, duration: 7200 },
+    lend: { available: true, enabled: true, steam: true, apps: ['Playnite'].map(launch), host_name: d.gens.owner, duration: 7200 },
     recordings: { allowed: true, keep_days: 30, folder: '', custom_folder: false },
     update: { current: '0.90', channel: 'stable' },
   } as Record<string, any>
