@@ -673,10 +673,11 @@ impl Agent {
         }
     }
 
-    /// Qui a un droit sur cet ordinateur. Un relais d'avant ne répond pas (`Timeout`).
-    pub async fn people(&self) -> Result<Vec<PersonWithRight>, TunnelError> {
+    /// Qui a un droit d'écran sur cet ordinateur, et si d'autres ne sont pas nommés. Un relais d'avant ne
+    /// répond pas (`Timeout`).
+    pub async fn people(&self) -> Result<(Vec<PersonWithRight>, bool), TunnelError> {
         match self.asked(|req| Msg::People { req }).await? {
-            Msg::PeopleList { people, .. } => Ok(people),
+            Msg::PeopleList { people, partial, .. } => Ok((people, partial)),
             Msg::Error(ErrorMsg { code, message, .. }) => Err(TunnelError::Refused(code, message)),
             _ => Err(TunnelError::Closed),
         }

@@ -367,6 +367,20 @@ pub fn open_camera_privacy() {
     }
 }
 
+/// Le dossier Vidéos de la personne.
+pub fn videos_folder() -> Option<PathBuf> {
+    known_folder(&windows::Win32::UI::Shell::FOLDERID_Videos)
+}
+
+/// Ouvre une vidéo que l'app vient d'écrire, avec le lecteur choisi dans Windows.
+pub fn open_file(file: &std::path::Path) -> Result<(), String> {
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    let r = unsafe { ShellExecuteW(None, windows::core::w!("open"), &HSTRING::from(file.as_os_str()), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+    let code = r.0 as isize;
+    if code > 32 { Ok(()) } else { Err(t("errors.open_admin", &[("code", &code.to_string())])) }
+}
+
 pub fn open_url(url: &str) -> Result<(), String> {
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;

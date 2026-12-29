@@ -164,13 +164,16 @@ pub fn extract(path: &Path, arch: Arch, dest: &Path, mut progress: impl FnMut(f3
         if !file {
             continue;
         }
-        done_bytes += size;
+        done_bytes = done_bytes.saturating_add(size);
         count += 1;
         if count % 4 == 0 {
             progress((done_bytes as f32 / part.unpacked_bytes.max(1) as f32).min(1.0), &name);
         }
     }
-    if count != part.files {
+    // La somme de contrôle de l'archive vient après son dernier fichier : lue
+    // jusqu'au bout, un octet changé la fait mentir et rien ne s'installe.
+    std::io::copy(&mut tar.into_inner(), &mut std::io::sink())?;
+    if count != part.files || done_bytes != part.unpacked_bytes {
         return Err(crate::i18n::err("errors.contentIncomplete", &[("count", &count), ("total", &part.files)]));
     }
     progress(1.0, "");
@@ -292,7 +295,39 @@ mod tests {
             header.set_cksum();
             tar.append_data(&mut header, name, body.as_bytes()).unwrap();
         }
-        zstd::encode_all(&tar.into_inner().unwrap()[..], 3).unwrap()
+        // Avec sa somme de contrôle, comme `zstd` en ligne de commande.
+        let mut encoder = zstd::Encoder::new(Vec::new(), 3).unwrap();
+        encoder.include_checksum(true).unwrap();
+        std::io::copy(&mut &tar.into_inner().unwrap()[..], &mut encoder).unwrap();
+        encoder.finish().unwrap()
+    }
+
+    /// Un seul octet retourné dans une archive : refusé, ou sans effet sur ce
+    /// qui s'installe (un octet que personne ne lit).
+    #[test]
+    fn un_octet_abime_ne_s_installe_jamais() {
+        let dir = std::env::temp_dir().join(format!("kn-client-abime-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let x = archive(&[("./kybernow.exe", "x64"), ("./kynput.dll", "dll-x64")]);
+        let footer = Footer { x64: Part { archive_len: x.len() as u64, unpacked_bytes: 10, files: 2 }, ..Default::default() };
+        let mut good = b"MZ-stub".to_vec();
+        good.extend_from_slice(&x);
+        good.extend_from_slice(&footer.to_bytes());
+        let (setup, dest) = (dir.join("setup.exe"), dir.join("x"));
+        let mut accepted = 0;
+        for at in 7..7 + x.len() {
+            let mut bytes = good.clone();
+            bytes[at] ^= 0xFF;
+            std::fs::write(&setup, bytes).unwrap();
+            let _ = std::fs::remove_dir_all(&dest);
+            if extract(&setup, Arch::X64, &dest, |_, _| {}).is_ok() {
+                accepted += 1;
+                assert_eq!(std::fs::read_to_string(dest.join("kybernow.exe")).unwrap(), "x64", "octet {at}");
+                assert_eq!(std::fs::read_to_string(dest.join("kynput.dll")).unwrap(), "dll-x64", "octet {at}");
+            }
+        }
+        assert!(accepted * 10 < x.len(), "{accepted} octets changés sans refus");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

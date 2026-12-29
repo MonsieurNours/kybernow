@@ -50,12 +50,18 @@ export interface SessionView {
   fit(): void
   /** Le champ caché du clavier de l'appareil. */
   textInput(): HTMLTextAreaElement | null
+  /** La dernière image reste, le temps d'une relance ; elle part à la suivante, ou à la fin. */
+  hold(on: boolean): void
   /** Première image de la session : la toile prend le clavier, le pointeur du pavé tactile part du centre. */
   firstImage(): void
   /** Le champ qui a le clavier sur l'ordinateur (docs/clavier-automatique.md). */
   textField(said: Said): void
   /** La session s'arrête : la barre et ses menus se ferment. */
   closeChrome(): void
+  /** Un avis bref sur l'image (écran changé, image relancée…). */
+  notify(text: string, ms: number): void
+  /** Une session PyroWave commence sur un réseau inconnu, ou par le relais. */
+  pyroWarning(kind: 'network' | 'relay'): void
 }
 
 export interface SessionOptions {
@@ -100,12 +106,12 @@ export class LiveSession {
   connectStep = $state<'kyber' | 'image'>('kyber')
   /** L'image est déjà arrivée dans cette session (l'échec n'est plus « de connexion »). */
   wasLive = $state(false)
-  /** Avis bref (écran changé, image relancée…). */
-  notice = $state('')
-  /** Bandeau du début d'une session PyroWave : 8 s, ou jusqu'à la croix. */
-  pyroBanner = $state<'network' | 'relay' | null>(null)
+  /** L'image repart avec d'autres réglages : la dernière reste à l'écran, assombrie, le temps que la nouvelle arrive. */
+  relaunching = $state(false)
   /** La session passe par le relais : puce « Par le relais ». */
   relayed = $state(viaRelay())
+  /** La Station ne sait pas créer de manettes. */
+  padsUnavailable = $state(false)
   /** Face à une Station Mac (`os` de `/api/stream/info`) : menu « Touches » et touches à l'écran du Mac,
    * « Ctrl agit comme ⌘ ». Hôte seulement : un invité ou un ami garde ceux d'un PC. */
   stationMac = $state(false)
@@ -125,15 +131,13 @@ export class LiveSession {
   /** Avis à montrer à la prochaine image (après une relance). */
   pendingNotice = ''
 
-  private noticeTimer: ReturnType<typeof setTimeout> | null = null
   /** Replis pris parce que l'image ne démarrait pas : pour cette session, sans toucher aux réglages. */
   private fallbacks: Fallbacks = NO_FALLBACK
   /** PyroWave : ce que la Station en dit (`/api/stream/info`, relu au démarrage). */
-  private stationInfo: Info | null = null
+  stationInfo = $state.raw<Info | null>(null)
   /** « Passer en HEVC » : PyroWave laissé pour la suite de cette session seulement. */
   private pyrowaveOff = false
   private pyroBannerShown = false
-  private pyroBannerTimer: ReturnType<typeof setTimeout> | null = null
   /** L'écran de cet appareil : la définition ramenée de PyroWave part de lui. */
   private screen: Mode | null = null
   /** Un échec a été dit à la Station : elle apprendra aussi comment l'image est partie. */
@@ -151,8 +155,7 @@ export class LiveSession {
   private stableTimer: ReturnType<typeof setTimeout> | null = null
   /** Manettes vues par le moteur. */
   private gamepads = 0
-  /** La Station ne sait pas créer de manettes : un avis bref, une fois par session. Hôte seulement. */
-  private padsUnavailable = false
+  /** L'avis « manettes indisponibles », une fois par session. Hôte seulement. */
   private padsNoticed = false
   private ticketAt = 0
 
@@ -163,21 +166,6 @@ export class LiveSession {
   /** Droits : un invité a ceux de son rôle, l'hôte et l'ami ont tout. */
   readonly canKbm = $derived.by(() => this.guest ? this.guest.canKbm : true)
   readonly canPlay = $derived.by(() => this.guest ? this.guest.canPlay : true)
-  /** « Jeu », « Bureau », « Max », ou « Personnalisé » quand les réglages s'en écartent. */
-  readonly profileText = $derived(isCustom(this.prefs) ? t('web.profile.custom') : t(`web.profile.${this.prefs.profile}`))
-  /** Le format des mesures de la barre : « 2560 × 1440 · 120 Hz · HEVC » ; un invité, l'image qu'il
-   * reçoit (une image à part est en 4:2:0), une fois que Kyber la dit. */
-  readonly formatText = $derived.by(() => {
-    const mode = this.mode
-    const plan = this.plan
-    if (!mode || !plan) return ''
-    const image = this.guest?.image
-    if (image?.width && image.height) {
-      return `${image.width} × ${image.height} · ${image.fps ?? mode.refresh} Hz · ${formatLabel(image.codec ?? plan.codec, plan.yuv444 && image.follows_host !== false)}`
-    }
-    return `${mode.width} × ${mode.height} · ${mode.refresh} Hz · ${formatLabel(plan.codec, plan.yuv444)}`
-  })
-
   constructor(o: SessionOptions) {
     this.o = o
     this.g = o.guest
@@ -225,11 +213,6 @@ export class LiveSession {
     return this.o.prefs()
   }
 
-  /** « Ctrl + Alt + Maj + D » : un raccourci de la session (docs/link-ui.md, « Barre de session »). */
-  shortcut(key: string): string {
-    return t('session.shortcut', { key })
-  }
-
   stale(gen: number): boolean {
     return gen !== this.generation || this.ended
   }
@@ -255,10 +238,13 @@ export class LiveSession {
   }
 
   showNotice(text: string, duration = 5000) {
-    this.notice = text
-    if (this.noticeTimer) clearTimeout(this.noticeTimer)
-    this.noticeTimer = setTimeout(() => (this.notice = ''), duration)
+    this.said = { text, until: Date.now() + duration }
+    this.o.view.notify(text, duration)
   }
+
+  /** Le dernier avis, et jusqu'à quand il se lit. */
+  private said = { text: '', until: 0 }
+  isSaying = (text: string) => this.said.text === text && Date.now() < this.said.until
 
   /** Un avis tout de suite pendant l'image, sinon à la prochaine image. */
   say(text: string) {
@@ -391,16 +377,8 @@ export class LiveSession {
     const pw = this.plan?.pyrowave
     if (!pw || this.pyroBannerShown) return
     this.pyroBannerShown = true
-    this.pyroBanner = pw.warning
-    if (this.pyroBannerTimer) clearTimeout(this.pyroBannerTimer)
-    this.pyroBannerTimer = setTimeout(() => (this.pyroBanner = null), 8000)
+    this.o.view.pyroWarning(pw.warning)
     if (pw.lowered) this.showNotice(t('session.pyrowave.lowered', { width: pw.lowered.width, height: pw.lowered.height, mbps: pw.lowered.mbps }), 8000)
-  }
-
-  hidePyroBanner() {
-    if (this.pyroBannerTimer) clearTimeout(this.pyroBannerTimer)
-    this.pyroBannerTimer = null
-    this.pyroBanner = null
   }
 
   /** Le format d'Auto, que prend PyroWave en repli (« HEVC », ou « H.264 » si ce navigateur ne lit pas HEVC). */
@@ -411,11 +389,10 @@ export class LiveSession {
   /** « Passer en HEVC » : l'image repart dans le format d'Auto, à la définition de l'écran, pour cette
    * session seulement (les réglages ne changent pas). */
   leavePyroWave() {
-    this.hidePyroBanner()
     if (!this.plan?.pyrowave || this.ended) return
     this.pyrowaveOff = true
     this.pendingNotice = t('session.pyrowave.switched', { format: this.autoFormat() })
-    void this.restart()
+    this.relaunch()
   }
 
   /** La carte graphique perdue pendant une session PyroWave (veille, pilote) : l'image est relancée une
@@ -635,6 +612,8 @@ export class LiveSession {
     this.clearWatches()
     this.guest?.endSwitch()
     this.phase = 'live'
+    if (this.relaunching) this.o.view.hold(false)
+    this.relaunching = false
     this.idle.presence.imageShown()
     this.idle.tell()
     this.reconnecting = ''
@@ -768,6 +747,8 @@ export class LiveSession {
     this.gamepads = 0
     this.controls.soundBlocked = false
     this.error = message
+    if (this.relaunching) this.o.view.hold(false)
+    this.relaunching = false
     this.phase = 'ended'
     this.o.view.closeChrome()
     this.heartbeat.stop()
@@ -848,11 +829,10 @@ export class LiveSession {
     this.clearWatches()
     this.guest?.endSwitch()
     this.mic.stop()
-    if (this.noticeTimer) clearTimeout(this.noticeTimer)
     if (this.stableTimer) clearTimeout(this.stableTimer)
     if (this.pipelineTimer) clearTimeout(this.pipelineTimer)
+    if (this.relaunchTimer) clearTimeout(this.relaunchTimer)
     this.pipelineTimer = null
-    this.hidePyroBanner()
     this.controls.stopProbe()
     if (!this.ended) {
       this.ended = true
@@ -896,10 +876,35 @@ export class LiveSession {
   /** Un profil choisi dans la barre (hôte) : il devient celui de cet ordinateur et s'applique tout de
    * suite, l'image repart avec ses réglages. */
   changeProfile(p: Profile) {
-    if (this.g || this.b || this.phase !== 'live') return
+    if (this.g || this.b) return
     if (this.prefs.profile === p && !isCustom(this.prefs)) return
     pickProfile(this.prefs, p)
-    void this.restart()
+    this.relaunch()
+  }
+
+  /** Les réglages de l'image ont changé (hôte) : elle repart avec eux. Des choix rapprochés ne font qu'une relance. */
+  relaunch() {
+    if (this.phase !== 'live' && !this.relaunching) return
+    this.relaunching = true
+    if (this.relaunchTimer) clearTimeout(this.relaunchTimer)
+    this.relaunchTimer = setTimeout(() => {
+      this.relaunchTimer = null
+      if (this.ended || this.phase === 'ended') return
+      // Une relance déjà partie s'arrête à son prochain `await`.
+      this.generation++
+      this.o.view.hold(true)
+      void this.restart()
+    }, 350)
+  }
+  private relaunchTimer: ReturnType<typeof setTimeout> | null = null
+
+  /** Le débit à la main, ou celui du profil (`null`) : tout de suite, sans relancer l'image si le moteur sait le faire. */
+  setBitrate(mbps: number | null) {
+    this.prefs.bitrate = mbps
+    if (this.g || this.b || !this.plan || !this.mode || this.phase !== 'live') return
+    const next = applyFallbacks(choose(this.sessionPrefs(), this.screen ?? this.mode, this.codecList, this.plan.protocol, this.pyroOffer()), this.fallbacks, this.codecList)
+    this.plan = { ...this.plan, bitrate: next.bitrate, mbps: next.mbps }
+    if (!this.controls.capped && !this.engine?.setBitrate(next.bitrate)) this.relaunch()
   }
 
   /** Une entrée du menu « Touches » : Ctrl + Alt + Suppr par le moteur, le reste tel quel sur la toile. */

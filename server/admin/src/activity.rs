@@ -293,8 +293,6 @@ impl Activity {
         // redémarrage de Kyber. La session continue.
         if let Some(live) = s.live.as_mut().filter(|l| l.device_id == info.id && l.user == user) {
             live.last_beat = now;
-            // Il rejoint Kyber avec son compte.
-            live.kyber_name = user.to_string();
             if mode.is_some() {
                 live.mode = mode;
                 live.screens = screens;
@@ -455,7 +453,8 @@ impl Activity {
     }
 
     /// La session de cet appareil porte un autre nom dans Kyber que son compte.
-    #[cfg_attr(not(test), expect(dead_code, reason = "servira aux sessions passées d'un appareil à l'autre"))]
+    /// Servira aux appareils proches.
+    #[allow(dead_code)]
     pub fn renamed(&self, device_id: &str, kyber_name: &str) {
         if let Some(live) = self.state.lock().unwrap().live.as_mut().filter(|l| l.device_id == device_id) {
             live.kyber_name = kyber_name.to_string();

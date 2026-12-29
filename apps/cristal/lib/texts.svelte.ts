@@ -35,3 +35,6 @@ export function tx(domain: Domain, key: string, params: Params = {}): string {
 
 /** Une liste de choix rangée en objet numéroté. */
 export const txs = (domain: Domain, key: string): string[] => listAt(current.trees[domain], key)
+
+/** Un texte qui peut manquer (mots de recherche) : rien, sans erreur. */
+export const known = (domain: Domain, key: string): string => lookup(current.trees[domain], key) ?? ''

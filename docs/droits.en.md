@@ -206,7 +206,7 @@ N: local network. T: the app's tunnel through the relay, with “Away-from-home 
 
 ## Withdrawal
 
-Everything goes through a single function, `cut::access` (`server/admin/src/cut.rs`): it closes the relay first, then what Admin holds (session, places, loan), then the sessions in Kyber. If Kyber doesn't answer, or restarts and forgets its refusals, the rest is already closed, and it is told again for as long as the device's last token can be used (130 seconds). The withdrawal is decided on the account and the entry of the device in session, and closes the name its session has in Kyber.
+Everything goes through a single function, `cut::access` (`server/admin/src/cut.rs`): it closes the relay first, then what Admin holds (session, places, loan), then the sessions in Kyber. If Kyber doesn't answer, the rest is already closed, and it is told again until it is done. If it restarts and forgets its refusals, it hears them again for as long as the device's last token can be used (130 seconds). A short refusal never shortens a longer one. The withdrawal is decided on the account and the entry of the device in session, and closes the name its session has in Kyber.
 
 - **A right**: every request reads the role again. The next one is refused, current token included.
 - **A device, an account, an expired invitation**: its account is deleted, its session is closed in Kyber, which refuses it until it has read its accounts again (the order is renewed until then, even after Admin restarts: `pending-access.json`); it no longer reaches Kyber or the network's consoles through the relay. Displays and sound come back within 20 seconds.
@@ -214,6 +214,7 @@ Everything goes through a single function, `cut::access` (`server/admin/src/cut.
 - **An account deleted then created again under the same name** is no longer a removed account: it waits for its access, and Kyber refuses the old password until then.
 - **A blocked KyberNow account**, accounts turned off or the Station detached: the session ends, and so do its place in a share and its loan. The same account's other devices may have to wait two minutes before reconnecting.
 - **An end that was asked for** (Admin, another device taking over): the app has 20 seconds to finish, during which its authorisation through the relay is no longer renewed; then it is cut. The device keeps its access and can come back.
+- **A takeover**: the app that hasn't answered within 7 seconds is closed in Kyber, without a refusal.
 - **A loan that starts**: whatever the devices keep open ends, with or without a session in progress. The session has 7 seconds to finish; its last token doesn't bring it back during the loan, and that refusal is lifted when the loan ends.
 - **A device that is no longer trusted**: its session goes on.
 - **A device added again**: its previous access is cut the same way.
