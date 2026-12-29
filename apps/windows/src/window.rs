@@ -3539,6 +3539,7 @@ unsafe fn screen_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                     if let Some(id) = app.focus_id() {
                         focus::activate(id);
                     }
+                    app.events.front();
                     if app.window(RAW_TARGET.load(Ordering::Relaxed)).is_none() {
                         register_raw_input(hwnd);
                     }

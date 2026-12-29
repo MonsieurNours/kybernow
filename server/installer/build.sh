@@ -75,7 +75,7 @@ echo "    $FILES fichiers, $((BYTES / 1048576)) Mo"
 
 echo "==> Compression (zstd)"
 ARCHIVE="$HERE/target/payload.tar.zst"
-COPYFILE_DISABLE=1 tar --no-mac-metadata --format ustar -cf - -C "$STAGE" . | zstd -q -19 -T0 -f -o "$ARCHIVE"
+COPYFILE_DISABLE=1 tar --no-mac-metadata --format ustar -cf - -C "$STAGE" . | zstd -q -19 -T0 --check -f -o "$ARCHIVE"
 ARCHIVE_LEN=$(stat -f %z "$ARCHIVE")
 echo "    $((ARCHIVE_LEN / 1048576)) Mo compressés"
 
@@ -99,10 +99,13 @@ mkdir -p "$DIST"
 OUT="$DIST/KyberNow-Station-Setup.exe"
 cat "$HERE/target/$TARGET/release/KyberNow-Station-Setup.exe" "$ARCHIVE" > "$OUT"
 python3 - "$OUT" "$ARCHIVE_LEN" "$BYTES" "$FILES" <<'EOF'
-import struct, sys
+import hashlib, struct, sys
 out, archive_len, unpacked, files = sys.argv[1], *map(int, sys.argv[2:])
+# Somme de l'exécutable seul (src/payload.rs) : l'archive a déjà la sienne.
+with open(out, "rb") as f:
+    exe = f.read()[:-archive_len]
 with open(out, "ab") as f:
-    f.write(struct.pack("<QQQ", archive_len, unpacked, files) + b"KNPAYLD1")
+    f.write(struct.pack("<QQI", archive_len, unpacked, files) + hashlib.sha1(exe).digest()[:4] + b"KNPAYLD1")
 EOF
 shasum -a 256 "$OUT" | tee "$OUT.sha256"
 ls -lh "$OUT"

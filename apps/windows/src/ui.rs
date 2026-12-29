@@ -2707,6 +2707,12 @@ impl HostEvents for UiEvents {
         desk::again(&self.app, &self.id);
     }
 
+    fn front(&self) {
+        if self.spot.locked().shown {
+            self.title_notice();
+        }
+    }
+
     fn moved(&self, hwnd: isize) {
         desk::follow(&self.app, hwnd);
     }

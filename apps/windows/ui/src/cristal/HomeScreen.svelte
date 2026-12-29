@@ -46,6 +46,7 @@
     onsettings,
     ontitle,
     planned = null,
+    onunplan,
     onnotice,
     onprofile,
     onadd,
@@ -111,6 +112,8 @@
     ontitle: (id: string, title: Title, art: Element | null) => void
     /** Le titre qui s'ouvrira quand l'ordinateur répondra. */
     planned?: { id: string; title: Title } | null
+    /** « Ne plus attendre » : le titre prévu s'oublie aussi. */
+    onunplan: () => void
     /** Un mot bref en bas de la fenêtre. */
     onnotice: (text: string, icon?: IconName) => void
     onprofile: (id: string, p: Settings['profile']) => void
@@ -273,7 +276,7 @@
     const actions: HeroAction[] = []
     if (c.lend && c.online !== false) actions.push({ id: 'back', label: takingBack ? t('lend.take_back_now') : h('takeBack'), main: true, run: () => ontakeback(c.id, !!takingBack) }, settings)
     else if (inSession) actions.push({ id: 'show', label: h('showSession'), main: true, run: () => onshow(c.id) }, settings)
-    else if (c.online === false && wake === 'asked') actions.push({ id: 'stop', label: w('stop'), run: () => (wakeOf = { id: c.id, state: 'left' }) }, settings)
+    else if (c.online === false && wake === 'asked') actions.push({ id: 'stop', label: w('stop'), run: () => (onunplan(), (wakeOf = { id: c.id, state: 'left' })) }, settings)
     else if (c.online === false && (c.wake?.length ?? 0) > 0)
       actions.push({ id: 'wake', label: wake === 'silent' ? w('encore') : tx('link', 'titles.reveiller'), icon: 'power', main: true, disabled: waking, run: () => onwake(c.id) }, wake === 'silent' ? { id: 'computer', label: w('regler'), run: () => onsettings(c.id, 'network') } : settings)
     else if (c.online === false) actions.push({ id: 'retry', label: h('retry'), main: true, disabled: retrying, run: () => onretry(c.id) }, settings)

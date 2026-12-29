@@ -14,7 +14,7 @@
 //! par renommage (`kyber` → `kyber.prev`, `.staging\<version>\kyber` →
 //! `kyber`, de même pour `admin` et `tray`), remet
 //! les droits des services, relance et contrôle la santé : la console doit
-//! répondre sur son port en 60 s avec la nouvelle version. Sinon tout est remis
+//! répondre sur son port en 150 s avec la nouvelle version. Sinon tout est remis
 //! en place. Le résultat va dans `update\resultat.json` et le journal dans
 //! `update\<version>\update.log`.
 //!
@@ -47,7 +47,8 @@ pub const STAGING: &str = ".staging";
 const KYBER_SKIP: [&str; 2] = ["log", "avant-maj"];
 /// Secrets de Kyber : réglages (empreintes des mots de passe), certificat et clé.
 const KYBER_SECRETS: [&str; 3] = ["kyber_config.toml", "kybertest_cert.pem", "kybertest_key.pem"];
-pub const HEALTH_TIMEOUT: Duration = Duration::from_secs(60);
+/// Un ordinateur lent (ou une VM) met plus d'une minute à démarrer Admin : 78 s mesurées.
+pub const HEALTH_TIMEOUT: Duration = Duration::from_secs(150);
 
 #[derive(clap::Subcommand)]
 pub enum Action {
@@ -271,7 +272,8 @@ fn rename_retry(from: &Path, to: &Path) -> Result<()> {
     loop {
         match crate::durable::rename(from, to) {
             Ok(()) => return Ok(()),
-            Err(e) if tries >= 9 => {
+            // Rien à cet endroit : attendre n'y changerait rien.
+            Err(e) if tries >= 9 || e.kind() == std::io::ErrorKind::NotFound => {
                 return Err(e).with_context(|| format!("renommage de {} en {} impossible", from.display(), to.display()));
             }
             Err(_) => {
@@ -582,10 +584,21 @@ fn switch(layout: &Layout, plan: &Plan, old_suffix: &str, swaps: &mut Vec<Swap>,
     Ok(())
 }
 
+/// Comment finit un retour arrière.
+enum Undone {
+    /// Tous les dossiers sont ceux d'avant.
+    Back,
+    /// Un dossier résistait : tous sont restés ceux de la nouvelle version.
+    Kept(anyhow::Error),
+    /// Ni l'un ni l'autre : dossiers à vérifier.
+    Mixed(anyhow::Error),
+}
+
 /// Remet chaque dossier où il était avant la bascule (dans l'ordre inverse).
-/// Va jusqu'au bout même si un dossier résiste, et le dit.
-fn undo(layout: &Layout, swaps: &mut Vec<Swap>, log: &mut Journal) -> Result<()> {
-    let mut failed = Vec::new();
+/// Tous ou aucun : si l'un résiste, ceux déjà remis repartent, pour qu'Admin,
+/// Kyber et l'icône ne finissent jamais dans deux versions.
+fn undo(layout: &Layout, swaps: &mut Vec<Swap>, log: &mut Journal) -> Undone {
+    let mut back = Vec::new();
     while let Some(s) = swaps.pop() {
         let current = layout.part(s.part);
         if let (true, Some(old)) = (s.part == "kyber", &s.old) {
@@ -602,9 +615,50 @@ fn undo(layout: &Layout, swaps: &mut Vec<Swap>, log: &mut Journal) -> Result<()>
             Ok(())
         })();
         match step {
-            Ok(()) => log.line(format!("    {} remis", s.part)),
+            Ok(()) => {
+                log.line(format!("    {} remis", s.part));
+                back.push(s);
+            }
             Err(e) => {
                 log.line(format!("    {} NON remis : {e:#}", s.part));
+                back.push(s);
+                return match redo(layout, back, log) {
+                    Ok(()) => Undone::Kept(e),
+                    Err(r) => Undone::Mixed(r),
+                };
+            }
+        }
+    }
+    Undone::Back
+}
+
+/// Remet en place les dossiers de la nouvelle version après un retour arrière
+/// arrêté en route. Le dernier de la liste est celui qui a résisté.
+fn redo(layout: &Layout, back: Vec<Swap>, log: &mut Journal) -> Result<()> {
+    let mut failed = Vec::new();
+    for s in back.into_iter().rev() {
+        let current = layout.part(s.part);
+        let step = (|| -> Result<()> {
+            if !s.incoming.exists() {
+                // Jamais parti : c'est encore le nouveau.
+                return Ok(());
+            }
+            if let (true, Some(old)) = (current.exists(), &s.old) {
+                if s.part == "kyber" {
+                    move_kyber_log(&current, &s.incoming);
+                }
+                rename_retry(&current, old)?;
+            }
+            rename_retry(&s.incoming, &current)?;
+            if let (true, Some(old)) = (s.part == "kyber", &s.old) {
+                move_kyber_log(old, &current);
+            }
+            Ok(())
+        })();
+        match step {
+            Ok(()) => log.line(format!("    {} : nouvelle version gardée", s.part)),
+            Err(e) => {
+                log.line(format!("    {} : ni remis, ni gardé : {e:#}", s.part));
                 failed.push(s.part);
             }
         }
@@ -724,7 +778,7 @@ pub fn apply(layout: &Layout, sys: &mut dyn System, zip: &Path, version: &str, c
             return Err(e);
         }
     }
-    let (result, undo_failed) = run_switch(layout, sys, &mut log, version, |log| {
+    let (result, mixed) = run_switch(layout, sys, &mut log, version, |log| {
         backup_kyber(layout, &format!("avant la mise à jour {version}"), log);
         let mut plan = Vec::new();
         // Copie du dossier actuel (réglages, certificat), puis le paquet par-dessus.
@@ -761,7 +815,7 @@ pub fn apply(layout: &Layout, sys: &mut dyn System, zip: &Path, version: &str, c
             log.line(format!("    non fait : {failure}"));
         }
     }
-    if undo_failed {
+    if mixed {
         // Les dossiers de la nouvelle version y sont peut-être encore : gardés.
         log.line(format!("    {} gardé pour remettre les dossiers à la main", staged.display()));
     } else {
@@ -878,7 +932,7 @@ fn run_switch(
         }
         Err(e) => {
             log.line(format!("ERREUR : {e:#}"));
-            let (mut rolled_back, mut undo_failed) = (false, false);
+            let (mut rolled_back, mut undo_failed, mut mixed) = (false, false, false);
             if !swaps.is_empty() {
                 log.line("==> Retour à la version qui tournait");
                 // L'icône a pu être relancée par la nouvelle console : elle
@@ -894,12 +948,20 @@ fn run_switch(
                 let undone = undo(layout, &mut swaps, log);
                 flush(layout, log);
                 match undone {
-                    Ok(()) => {
+                    Undone::Back => {
                         rolled_back = true;
                         clear_marker(layout);
                     }
-                    Err(u) => {
+                    Undone::Kept(u) => {
                         undo_failed = true;
+                        clear_marker(layout);
+                        log.line(format!("Retour arrière impossible ({u:#}) : la version {version} reste en place, entière"));
+                        if let Err(e) = record_version(layout, version).and_then(|()| sys.register_version(version)) {
+                            log.line(format!("    version non enregistrée : {e:#}"));
+                        }
+                    }
+                    Undone::Mixed(u) => {
+                        (undo_failed, mixed) = (true, true);
                         log.line(format!("ERREUR pendant le retour arrière : {u:#} ; dossiers à vérifier dans {}", layout.install.display()));
                     }
                 }
@@ -922,9 +984,9 @@ fn run_switch(
             }
             write_result(
                 layout,
-                json!({ "version": version, "ok": false, "rolled_back": rolled_back, "undo_failed": undo_failed, "message": format!("{e:#}"), "log": log.path }),
+                json!({ "version": version, "ok": false, "rolled_back": rolled_back, "undo_failed": undo_failed, "kept_new": undo_failed && !mixed, "message": format!("{e:#}"), "log": log.path }),
             );
-            (Err(e), undo_failed)
+            (Err(e), mixed)
         }
     }
 }
@@ -1388,6 +1450,8 @@ mod tests {
         calls: Vec<String>,
         /// Versions refusées au contrôle de santé.
         unhealthy: Vec<String>,
+        /// Dossier qui disparaît pendant le contrôle : son retour échouera.
+        vanish: Option<PathBuf>,
         tray_running: bool,
         registered: Option<String>,
     }
@@ -1415,6 +1479,9 @@ mod tests {
         }
         fn health(&mut self, address: &str, version: &str, _: Duration) -> Result<()> {
             self.calls.push(format!("health {address} {version}"));
+            if let Some(dir) = self.vanish.take() {
+                fs::remove_dir_all(dir)?;
+            }
             if self.unhealthy.iter().any(|v| v == version) {
                 bail!("la nouvelle console ne répond pas");
             }
@@ -1649,6 +1716,31 @@ mod tests {
         assert!(!bench.layout.staging().join("0.2.6").exists());
     }
 
+    /// Un dossier refuse de revenir : aucun ne revient, jamais deux versions mêlées.
+    #[test]
+    fn a_blocked_rollback_keeps_every_folder_of_the_new_version() {
+        // L'ordre du retour est tray, admin, kyber : le premier, celui du milieu, le dernier.
+        for blocked in PARTS {
+            let bench = Bench::new(&format!("blocked-{blocked}"));
+            let zip = bench.package("0.2.6", &[]);
+            let gone = bench.layout.with_suffix(blocked, "prev");
+            let mut sys = Fake { unhealthy: vec!["0.2.6".into()], vanish: Some(gone), ..Fake::default() };
+            assert!(bench.apply(&mut sys, &zip, "0.2.6").is_err());
+            assert_eq!(bench.read("kyber/kyavserver.exe"), "kyavserver 0.2.6", "{blocked}");
+            assert_eq!(bench.read("admin/kyber-admin.exe"), "kyber-admin 0.2.6", "{blocked}");
+            assert_eq!(bench.read("tray/kybernow-tray.exe"), "tray 0.2.6", "{blocked}");
+            assert_eq!(bench.read("kyber/kyber_config.toml"), "[kycontroller]\nport = 30000\n", "{blocked}");
+            assert_eq!(bench.read("kyber/log/kyber.log"), "ancien journal", "{blocked}");
+            let record: Value = serde_json::from_str(&bench.read("kybernow.json")).unwrap();
+            assert_eq!(record["version"], "0.2.6", "{blocked}");
+            let result = bench.result();
+            assert_eq!((result["rolled_back"].as_bool(), result["undo_failed"].as_bool()), (Some(false), Some(true)), "{blocked}");
+            assert_eq!(result["kept_new"], true, "{blocked}");
+            assert!(read_marker(&bench.layout).is_none(), "{blocked}");
+            assert_eq!(sys.calls.last().map(String::as_str), Some("start"));
+        }
+    }
+
     #[test]
     fn tampered_or_unsigned_packages_change_nothing() {
         let bench = Bench::new("tampered");
@@ -1857,7 +1949,7 @@ mod tests {
     /// caméra tourner pendant les mises à jour).
     #[test]
     fn update_ps1_lists_match_the_shared_ones() {
-        use crate::update::windows_common::{KYBER_PROCESSES, SERVICE_SDDL, SWITCH_MARKER, UPDATE_MUTEX};
+        use crate::update::windows_common::{KYBER_PROCESSES, RECOVERY_ACTIONS, RECOVERY_RESET, SERVICE_SDDL, SWITCH_MARKER, UPDATE_MUTEX};
         let script = include_str!("../../../installer/update.ps1");
         let value = |name: &str| -> String {
             let line = script.lines().find(|l| l.trim_start().starts_with(&format!("${name} ="))).unwrap_or_else(|| panic!("${name} absent de update.ps1"));
@@ -1869,6 +1961,9 @@ mod tests {
         expected.sort();
         assert_eq!(listed, expected);
         assert_eq!(value("sddl").trim_matches('\''), SERVICE_SDDL);
+        assert_eq!(value("recoveryReset").trim_matches('\''), RECOVERY_RESET);
+        assert_eq!(value("recoveryActions").trim_matches('\''), RECOVERY_ACTIONS);
+        assert!(script.contains(&format!("Test-Console $port {}", HEALTH_TIMEOUT.as_secs())));
         assert!(script.contains(&format!("'{UPDATE_MUTEX}'")));
         assert!(script.contains(&format!("'{SWITCH_MARKER}'")));
     }
