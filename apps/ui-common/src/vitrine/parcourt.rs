@@ -97,8 +97,12 @@ impl Show<'_> {
         let mut trail = String::new();
         self.all(Key::Up, &mut trail)?;
         for _ in 0..FAR {
+            let row = self.at();
             let right = self.all(Key::Right, &mut trail)?;
-            for _ in 0..right { self.go(Key::Left, &mut trail)?; }
+            for _ in 0..right { if self.at() != row { self.go(Key::Left, &mut trail)?; } }
+            // Un curseur se règle à gauche : c'est Retour qui en sort.
+            if right > 0 && self.ui.mode == mode && self.at() != row { self.press(Key::Back); trail.push('⏎') }
+            if self.ui.mode != mode || self.at() != row { return Err(format!("de {row}, Droite mène à une impasse : {} (après {trail})", self.at())) }
             if !self.go(Key::Down, &mut trail)? { break }
         }
         self.all(Key::Up, &mut trail)?;
