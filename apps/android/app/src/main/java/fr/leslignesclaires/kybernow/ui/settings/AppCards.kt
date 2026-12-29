@@ -7,10 +7,8 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -276,7 +274,7 @@ internal fun heldKeys(all: List<String>): String =
     all.mapNotNull { k -> Regex("""^((?:Ctrl|Alt|Maj|Shift|Win)\+)+""").find(k)?.value }.groupingBy { it }.eachCount().filter { it.value > 1 }.maxByOrNull { it.value }?.key.orEmpty()
 
 @Composable
-private fun KeyCap(key: String) {
+internal fun KeyCap(key: String) {
     val p = LocalCristal.current
     Box(
         Modifier.size(width = if (key.length > 1) (24 + key.length * 9.6f).coerceAtLeast(38f).dp else 38.dp, height = 38.dp).ground(p.choiceActive, CutShape(7.dp), p.lineStrong)

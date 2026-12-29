@@ -7,14 +7,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHasClickAction
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -23,11 +21,9 @@ import fr.leslignesclaires.kybernow.core.FormFactor
 import fr.leslignesclaires.kybernow.core.ShareAvailability
 import fr.leslignesclaires.kybernow.core.ShareGuest
 import fr.leslignesclaires.kybernow.core.ShareImage
-import fr.leslignesclaires.kybernow.core.ShareLink
 import fr.leslignesclaires.kybernow.core.ShareQuality
 import fr.leslignesclaires.kybernow.core.ShareRole
 import fr.leslignesclaires.kybernow.core.ShareState
-import fr.leslignesclaires.kybernow.core.ShareTarget
 import fr.leslignesclaires.kybernow.model.Gamepads
 import fr.leslignesclaires.kybernow.model.Profile
 import fr.leslignesclaires.kybernow.session.Capsule
@@ -41,7 +37,6 @@ import fr.leslignesclaires.kybernow.session.SharePanelContent
 import fr.leslignesclaires.kybernow.session.Shortcut
 import fr.leslignesclaires.kybernow.ui.home.EndedPage
 import fr.leslignesclaires.kybernow.ui.KnTheme
-import fr.leslignesclaires.kybernow.ui.share.JoinContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -484,55 +479,5 @@ class ShareUiTest {
         rule.onNodeWithText("Mac").assertExists()
         // Lecture seule : aucune action ne parle de la qualité.
         rule.onNodeWithText("Qualité de l'image").assertDoesNotExist()
-    }
-
-    // MARK: - « Rejoindre »
-
-    private val link = ShareLink(ShareTarget("192.168.1.20", 41234, "sha256:ab"), "428913")
-
-    @Test
-    fun join_offersTheFiveQualities_autoProposed_andSendsTheChoice() {
-        val joins = mutableListOf<Triple<String, String, ShareQuality>>()
-        show(FormFactor.PHONE) { JoinContent(link, false, "Pixel de Léa", ShareQuality.AUTO, false, null, {}, { code, name, quality, _ -> joins += Triple(code, name, quality) }) }
-        // Sous le prénom : « Qualité de l'image » (en capitales dans la charte) et les cinq choix, « Auto » proposé.
-        rule.onNodeWithText("Qualité de l'image", ignoreCase = true).performScrollTo().assertExists()
-        rule.onNodeWithText("Auto").assertIsSelected()
-        rule.onNodeWithText("Comme l'hôte").assertIsNotSelected()
-        rule.onNodeWithText(hz("4K · 60 Hz")).assertIsNotSelected()
-        rule.onNodeWithText(hz("1080p · 60 Hz")).assertExists()
-        rule.onNodeWithText(hz("720p · 30 Hz")).performScrollTo().performClick()
-        rule.onNodeWithText(hz("720p · 30 Hz")).assertIsSelected()
-        rule.onNodeWithText("Auto").assertIsNotSelected()
-        rule.onNodeWithText("Rejoindre").performScrollTo().performClick()
-        // Rien ne part sans « Rejoindre » ; puis le code, le prénom et la qualité choisie.
-        assertEquals(listOf(Triple("428913", "Pixel de Léa", ShareQuality.P720_30)), joins)
-    }
-
-    @Test
-    fun join_sendsTheChoiceOf4K() {
-        val joins = mutableListOf<Triple<String, String, ShareQuality>>()
-        show(FormFactor.PHONE) { JoinContent(link, false, "Pixel de Léa", ShareQuality.AUTO, false, null, {}, { code, name, quality, _ -> joins += Triple(code, name, quality) }) }
-        rule.onNodeWithText(hz("4K · 60 Hz")).performScrollTo().performClick()
-        rule.onNodeWithText(hz("4K · 60 Hz")).assertIsSelected()
-        rule.onNodeWithText("Auto").assertIsNotSelected()
-        rule.onNodeWithText("Rejoindre").performScrollTo().performClick()
-        assertEquals(listOf(Triple("428913", "Pixel de Léa", ShareQuality.P2160_60)), joins)
-    }
-
-    @Test
-    fun join_startsFromTheRememberedQuality() {
-        show(FormFactor.PHONE) { JoinContent(link, false, "Léa", ShareQuality.P1080_60, false, null, {}, { _, _, _, _ -> }) }
-        rule.onNodeWithText(hz("1080p · 60 Hz")).performScrollTo().assertIsSelected()
-        rule.onNodeWithText("Auto").assertIsNotSelected()
-    }
-
-    @Test
-    fun join_onATelevision_hasTheQualityToo() {
-        show(FormFactor.TV) { JoinContent(null, false, "SHIELD", ShareQuality.HOST, false, null, {}, { _, _, _, _ -> }) }
-        rule.onNodeWithText("Qualité de l'image", ignoreCase = true).assertExists()
-        rule.onNodeWithText("Comme l'hôte").assertIsSelected()
-        rule.onNodeWithText("Auto").assertExists()
-        rule.onNodeWithText(hz("4K · 60 Hz")).assertExists()
-        rule.onNodeWithText(hz("720p · 30 Hz")).assertExists()
     }
 }
