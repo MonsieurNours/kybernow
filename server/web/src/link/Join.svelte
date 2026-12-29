@@ -13,14 +13,13 @@
 -->
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
+  import { Button, Choice, Dot, Field } from '$cristal'
   import { backend, JoinRefusal, type GuestJoin, type GuestPending } from './backend'
   import { supportedCodecs } from './engine'
   import { isIsolated } from './device'
   import { setRelay } from './plan'
   import { autoCaps, digits, groupCode, joinRefusalText, leaveShare, loadName, loadQuality, QUALITIES, qualityName, saveName, saveQuality, unreadableFormat, type GuestStart } from './share'
   import type { BorrowStart } from './lend'
-  import GateFrame from './GateFrame.svelte'
-  import Segmented from '../lib/Segmented.svelte'
   import type { ShareQuality } from '../lib/api'
   import { t } from '../lib/i18n/index.svelte'
 
@@ -122,9 +121,8 @@
     if (p) void leaveShare(p)
   }
 
-  function onCode(e: Event & { currentTarget: HTMLInputElement }) {
-    typed = groupCode(e.currentTarget.value)
-    e.currentTarget.value = typed
+  function onCode() {
+    typed = groupCode(typed)
     error = ''
   }
 
@@ -188,95 +186,27 @@
   }
 </script>
 
-<GateFrame>
-  {#if pending}
-    <!-- Par le relais : ni le prénom de l'hôte ni le nom de l'ordinateur ne sont connus avant l'accord. -->
-    <div class="head">
-      <h1 class="disp">{t('share.join.waitTitle')}</h1>
-      <p class="waiting" role="status"><span class="dot" aria-hidden="true"></span>{t('share.join.waiting')}</p>
-    </div>
-    <button type="button" class="ghost" onclick={cancelWait}>{t('share.cancel')}</button>
-  {:else}
-    <div class="head">
-      {#if hostname}<span class="lbl host"><span class="dot"></span>{hostname}</span>{/if}
-      <h1 class="disp">{t('share.join.title')}</h1>
-      <p>{t('share.join.lead')}</p>
-    </div>
-    <form onsubmit={submit}>
-      <label class="sr-only" for="share-code">{t('share.codeLabel')}</label>
-      <input
-        id="share-code"
-        class="code mono"
-        bind:this={codeInput}
-        value={typed}
-        oninput={onCode}
-        placeholder="123 456"
-        inputmode="numeric"
-        autocomplete="off"
-        maxlength="7"
-        aria-label={t('share.codeLabel')}
-      />
-      <label class="sr-only" for="share-name">{t('share.join.name')}</label>
-      <input id="share-name" bind:this={nameInput} bind:value={name} placeholder={t('share.join.name')} autocomplete="given-name" maxlength="40" />
-      <div class="quality">
-        <span class="lbl" aria-hidden="true">{t('share.quality.title')}</span>
-        <Segmented label={t('share.quality.title')} options={QUALITIES.map((q) => ({ value: q, label: qualityName(q) }))} value={quality} disabled={busy} onchange={(q: ShareQuality) => (quality = q)} />
+{#if pending}
+  <!-- Par le relais : ni le prénom de l'hôte ni le nom de l'ordinateur ne sont connus avant l'accord. -->
+  <main class="col">
+    <h1 class="ask">{t('share.join.waitTitle')}</h1>
+    <p class="state" role="status"><Dot state="waiting" /><b>{t('share.join.waiting')}</b></p>
+    <div class="acts"><Button size="large" onclick={cancelWait}>{t('share.cancel')}</Button></div>
+  </main>
+{:else}
+  <main class="col">
+    {#if hostname}<p class="state"><Dot /><b>{hostname}</b></p>{/if}
+    <h1 class="ask">{t('share.join.title')}</h1>
+    <p class="kn-second">{t('share.join.lead')}</p>
+    <form class="ask-form" onsubmit={submit} novalidate>
+      <div class="big"><Field label={t('share.codeLabel')} bind:el={codeInput} bind:value={typed} oninput={onCode} placeholder="123 456" inputmode="numeric" autocomplete="off" maxlength={7} /></div>
+      <Field label={t('share.join.name')} bind:el={nameInput} bind:value={name} autocomplete="given-name" maxlength={40} />
+      <div><span class="kn-legend" id="l-qual">{t('share.quality.title')}</span><Choice labelledby="l-qual" options={QUALITIES.map((q) => ({ value: q, label: qualityName(q) }))} value={quality} disabled={busy} onpick={(q) => (quality = q as ShareQuality)} /></div>
+      {#if error}<p class="kn-error" role="alert">{error}</p>{/if}
+      <div class="acts">
+        <Button type="submit" kind="primary" size="large" disabled={!complete || busy || waiting}>{t(busy ? 'share.join.looking' : 'share.join.submit')}</Button>
+        {#if onCancel}<Button kind="bare" disabled={busy} onclick={onCancel}>{t('share.cancel')}</Button>{/if}
       </div>
-      {#if error}<p class="error" role="alert">{error}</p>{/if}
-      <button type="submit" class="primary" disabled={!complete || busy || waiting}>{busy ? t('share.join.looking') : t('share.join.submit')}</button>
-      {#if onCancel}<button type="button" class="ghost" disabled={busy} onclick={onCancel}>{t('share.cancel')}</button>{/if}
     </form>
-  {/if}
-</GateFrame>
-
-<style>
-  .code {
-    font-size: 26px;
-    letter-spacing: 0.12em;
-    text-align: center;
-    height: 60px;
-  }
-
-  .code::placeholder {
-    color: var(--ghost);
-  }
-
-  .ghost {
-    height: 46px;
-  }
-
-  .waiting {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .waiting .dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    flex: none;
-    background: var(--signal);
-    box-shadow: 0 0 10px var(--signal);
-    animation: respire 1.6s ease-in-out infinite;
-  }
-
-  .quality {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    margin-top: 2px;
-  }
-
-  /* Les cinq choix sur la largeur des champs : une ligne sur un ordinateur, des lignes pleines sur un
-     téléphone. */
-  .quality :global(.seg) {
-    display: flex;
-    width: 100%;
-  }
-
-  .quality :global(.seg button) {
-    flex: 1 1 auto;
-    padding: 0 10px;
-  }
-</style>
+  </main>
+{/if}

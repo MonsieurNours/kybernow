@@ -1,0 +1,437 @@
+/* Le client web de la 0.90 (docs/refonte-0.90/cristal/jeux.js, « web ») : la pièce et ses pages. Les couleurs et les
+   commandes viennent de brand/v3 et d'apps/cristal. */
+body {
+  margin: 0;
+}
+.kn.room {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: clip;
+  background: var(--kn-background);
+}
+/* Sur une image, les filets et les textes discrets se lisent un ton plus fort. */
+.room :is(.col, .corner) {
+  --kn-muted: #3e4b55;
+  --kn-line-strong: rgb(11 17 23 / 0.26);
+  --kn-line: rgb(11 17 23 / 0.16);
+}
+.room[data-theme='dark'] :is(.col, .corner) {
+  --kn-muted: #c2ced3;
+  --kn-line-strong: rgb(227 237 240 / 0.3);
+  --kn-line: rgb(227 237 240 / 0.16);
+}
+.kn.room > .block {
+  position: fixed;
+  inset: 0;
+}
+.kn.room.gone {
+  display: none;
+}
+.room > .over {
+  position: relative;
+  z-index: 1;
+  transition: opacity 0.16s;
+}
+.room > .over.covered {
+  opacity: 0;
+}
+.room :is(.col, .corner) .kn-bt:not(.primary, .bare) {
+  background: color-mix(in srgb, var(--kn-background) 42%, transparent);
+}
+.room .col {
+  position: relative;
+  box-sizing: border-box;
+  width: min(690px, 100%);
+  margin: 0 auto;
+  padding: var(--under) 24px 40px;
+}
+.room.wide .col {
+  position: absolute;
+  left: var(--column);
+  top: calc(var(--top) + 112px);
+  width: min(690px, calc(100vw - var(--column) - 28px));
+  margin: 0;
+  padding: 0 0 40px;
+}
+.room .state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+.room .state b {
+  font-weight: 600;
+}
+.room .state .kn-second {
+  margin-left: 4px;
+}
+.room h1 {
+  margin: 10px 0 12px -0.03em;
+  font-size: 50px;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+.room h1.ask {
+  max-width: 15em;
+  margin-top: 14px;
+  font-size: 42px;
+}
+.room .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 22px;
+}
+.room .profile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  margin-top: 18px;
+}
+.room .profile > .pick {
+  flex: none;
+  width: 372px;
+  max-width: 100%;
+}
+.room .profile > p {
+  font-size: 15px;
+}
+.room .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  color: var(--kn-text);
+  text-decoration: underline;
+}
+.room .more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  margin-top: 26px;
+  color: var(--kn-text-second);
+}
+.room .wrong {
+  max-width: 600px;
+  margin-top: 26px;
+}
+.room .wrong > b {
+  font-size: 21px;
+  font-weight: 620;
+}
+.room .wrong > p {
+  margin-top: 8px;
+  color: var(--kn-text-second);
+}
+.room .corner {
+  position: absolute;
+  z-index: 7;
+  right: 12px;
+  top: 14px;
+  display: flex;
+  gap: 2px;
+}
+.room.wide .corner {
+  right: 28px;
+  top: 22px;
+}
+.room .said {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  font-weight: 550;
+}
+.room form .pass {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: 600px;
+  margin: 26px 0 10px;
+}
+/* Un champ nu, sa phrase étant posée sous la rangée : le même que Field.svelte. */
+.room form .pass .field {
+  flex: 1 1 220px;
+}
+.room form .pass .field > span {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.room form .pass .field input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 54px;
+  padding: 0 var(--kn-field-padding);
+  border: 0;
+  border-radius: var(--kn-r-field);
+  background: var(--kn-band);
+  box-shadow: inset 0 0 0 1px var(--kn-line-strong);
+  color: var(--kn-text);
+  font: inherit;
+}
+.room form .pass .field input:focus-visible {
+  outline: 2px solid var(--kn-accent);
+  outline-offset: 1px;
+}
+.room form .pass .field.bad input {
+  box-shadow: inset 0 0 0 1.5px var(--kn-bad);
+}
+@media (forced-colors: active) {
+  .room form .pass .field input {
+    border: 1px solid CanvasText;
+  }
+}
+.room form .link {
+  margin-top: 14px;
+}
+.room .ask-form {
+  display: grid;
+  gap: 18px;
+  max-width: 440px;
+  margin-top: 24px;
+}
+.room .ask-form .big input {
+  height: 60px;
+  font: 500 26px/1 var(--kn-font-mono);
+  letter-spacing: 0.1em;
+}
+.room .ask-form .kn-legend {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.room .check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+.room .check input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--kn-accent);
+}
+/* La connexion : le nom, les étapes, « Annuler ». */
+.room .steps-col {
+  max-width: 640px;
+}
+.room.wide .steps-col {
+  top: calc(var(--top) + 150px);
+}
+.room .steps-col > .name {
+  display: block;
+  font-size: 30px;
+  font-weight: 640;
+  font-stretch: 125%;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.room .steps-col code {
+  font: 400 13.5px/1.5 var(--kn-font-mono);
+  overflow-wrap: anywhere;
+}
+/* Les réglages, et ce que sait ce navigateur. */
+.kn .sheet-side {
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 600px;
+  max-width: 100%;
+  padding: 26px 34px 0;
+  border-radius: 16px 0 0 16px !important;
+}
+.kn .sheet-know {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  box-sizing: border-box;
+  width: 960px;
+  max-width: calc(100% - 32px);
+  max-height: calc(100% - 32px);
+  overflow-y: auto;
+  padding: 30px 38px 34px;
+  transform: translate(-50%, -50%);
+}
+.kn :is(.sheet-side, .sheet-know) > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.kn :is(.sheet-side, .sheet-know) h2 {
+  font-size: 26px;
+}
+.kn .sheet-side > .kept {
+  margin: 2px 0 14px;
+}
+.kn .shut {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 9px;
+  color: var(--kn-text-second);
+}
+.kn .shut:hover {
+  background: color-mix(in srgb, var(--kn-text) 8%, transparent);
+}
+.kn .rows {
+  flex: 1;
+  margin: 0 -34px;
+  padding: 0 34px 30px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.kn .set {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 30px;
+  min-height: 66px;
+  padding: 10px 0;
+  border-top: 1px solid var(--kn-line);
+}
+.kn .set:has(> .choice, > .range, > .pick) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 14px 0 16px;
+}
+.kn .set b {
+  font-weight: 600;
+}
+.kn .set p {
+  max-width: 58ch;
+  margin-top: 2px;
+  font-size: 15px;
+  line-height: 1.35;
+  color: var(--kn-muted);
+}
+.kn .set .choice button {
+  padding: 0 13px;
+}
+.kn .two {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 0;
+  border-top: 1px solid var(--kn-line);
+}
+.kn .rest {
+  margin-top: 34px;
+}
+.kn .rest h3 {
+  margin: 26px 0 8px;
+  font-size: 18px;
+}
+.kn .range {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.kn .range input {
+  flex: 1;
+  accent-color: var(--kn-accent);
+}
+.kn .facts > div {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--kn-line);
+}
+.kn .facts dt {
+  color: var(--kn-muted);
+}
+.kn .facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.kn .know {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 46px;
+  margin-top: 20px;
+}
+.kn .know h3 {
+  margin-bottom: 6px;
+  font-size: 16px;
+  font-weight: 620;
+  font-stretch: 100%;
+  letter-spacing: 0;
+}
+.kn .know ul + h3 {
+  margin-top: 22px;
+}
+.kn .know li {
+  display: flex;
+  gap: 13px;
+  padding: 9px 0;
+  border-top: 1px solid var(--kn-line);
+}
+.kn .know li .kn-pic {
+  flex: none;
+  margin-top: 2px;
+  color: var(--kn-ok);
+}
+.kn .know .half li .kn-pic {
+  color: var(--kn-warn);
+}
+.kn .know .not li .kn-pic {
+  color: var(--kn-muted);
+}
+.kn .know li b {
+  display: block;
+  font-weight: 600;
+}
+.kn .know small {
+  display: block;
+  font-size: 14.5px;
+  line-height: 1.35;
+  color: var(--kn-muted);
+}
+.kn .know .app {
+  margin-top: 22px;
+  padding: 22px 24px;
+  border-radius: 14px;
+  background: var(--kn-band);
+}
+.kn .know .app p {
+  margin: 12px 0 14px;
+}
+@media (max-width: 760px) {
+  .room h1 {
+    font-size: 36px;
+  }
+  .room h1.ask {
+    font-size: 31px;
+  }
+  .kn .sheet-side {
+    padding-inline: 22px;
+    border-radius: 0 !important;
+  }
+  .kn .rows {
+    margin: 0 -22px;
+    padding: 0 22px 30px;
+  }
+  .kn .sheet-know {
+    padding: 24px 22px;
+  }
+  .kn .know {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kn .know section + section {
+    margin-top: 22px;
+  }
+}

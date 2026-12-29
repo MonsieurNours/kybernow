@@ -73,12 +73,14 @@ struct RgPen {
     func icon(_ i: KN.Icon, _ x: CGFloat, _ y: CGFloat, _ k: CGFloat, on: Bool = false) { moved(x, y, k).stroke(i.path, on ? kn.accent : kn.muted, 1.6 / k) }
 
     enum Word { case plain, quiet, strong, measure }
-    func word(_ x: CGFloat, _ y: CGFloat, _ s: String, _ kind: Word = .plain, _ align: TextAlignment = .leading) {
+    func word(_ x: CGFloat, _ y: CGFloat, _ s: String, _ kind: Word = .plain, _ align: TextAlignment = .leading, fit: CGFloat? = nil) {
         guard !s.isEmpty else { return }
         let style = kind == .measure ? KNStyle.custom(12.5, leading: 1, tracking: -0.04, mono: true) : .custom(14, weight: kind == .strong ? 600 : 500, leading: 1)
         let color = switch kind { case .plain: kn.textSecond; case .strong: kn.text; case .quiet, .measure: kn.muted }
         let line = NSAttributedString(string: s, attributes: [.font: style.font(), .kern: style.tracking, .foregroundColor: PlatformColor(color)])
-        let l = CTLineCreateWithAttributedString(line), w = CTLineGetTypographicBounds(l, nil, nil, nil)
+        var l = CTLineCreateWithAttributedString(line), w = CTLineGetTypographicBounds(l, nil, nil, nil)
+        // Un nom trop long pour la scène finit par « … ».
+        if let fit, w > fit, let cut = CTLineCreateTruncatedLine(l, fit, .end, CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: line.attributes(at: 0, effectiveRange: nil)))) { l = cut; w = CTLineGetTypographicBounds(l, nil, nil, nil) }
         c.withCGContext { g in
             g.saveGState()
             g.setShouldSmoothFonts(false)
@@ -389,7 +391,7 @@ extension ComputerDesk {
             p.word(224, 158, a == 0 ? rg("scene.rien") : title, .strong, .center)
             p.wire(720, 330, 76, .back)
             p.icon(icon, 772, 34, 3.4, on: true)
-            p.word(812, 146, who, .strong, .center)
+            p.word(812, 146, who, .strong, .center, fit: 200)
         }
     }
 

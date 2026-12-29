@@ -187,6 +187,8 @@ export function ensureExitPointerLock(doc: { exitPointerLock?: unknown }) {
 
 /** Charge le moteur une fois (fichier JS + WebAssembly). */
 function loadEngine(): Promise<Wasm> {
+  // KYBERNOW_VITRINE : le moteur ne vient jamais (vitrine.ts) ; absent des livraisons.
+  if (import.meta.env.DEV && 'vitrineCodecs' in globalThis) return new Promise(() => {})
   if (!modulePromise) {
     hookConsole()
     ensureExitPointerLock(document)
@@ -211,6 +213,8 @@ function loadEngine(): Promise<Wasm> {
 
 /** Formats que ce navigateur décode (et s'il le fait par la carte graphique). */
 export async function supportedCodecs(): Promise<CodecSupport[]> {
+  // KYBERNOW_VITRINE : pas de moteur dans la vitrine (vitrine.ts) ; absent des livraisons.
+  if (import.meta.env.DEV && 'vitrineCodecs' in globalThis) return (globalThis as any).vitrineCodecs()
   const m = await loadEngine()
   const list = await m.supportedVideoCodecs()
   return (list as any[]).map((c) => ({

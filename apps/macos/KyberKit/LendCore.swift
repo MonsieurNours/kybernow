@@ -310,6 +310,8 @@ public struct LendPending: Sendable {
     /// Le prénom de l'hôte (« En attente de {hôte}… »), sinon l'ordinateur.
     public let host: String
     public let computer: String
+    /// L'adresse de la Station.
+    var address: String { (LendJSON.object(json)?["target"] as? [String: Any])?["host"] as? String ?? "" }
 
     init?(json value: Any) {
         guard let j = value as? [String: Any] else { return nil }
@@ -672,7 +674,7 @@ public enum Lend {
     /// quelques secondes au plus : hors du fil principal.
     public static func status(_ target: LendTarget, login: String, password: String) async throws -> LendStatus {
         let t = target.targetJSON, r = target.routeJSON
-        let result = await blocking { out, error in kn_lend_status(t, r, login, password, &out, &error) }
+        let result = await blocking(target.host) { out, error in kn_lend_status(t, r, login, password, &out, &error) }
         guard result.status == KN_OK else { throw LendError(status: result.status, message: result.message) }
         guard let status = LendStatus(json: result.out) else { throw unexpected }
         return status
@@ -685,7 +687,7 @@ public enum Lend {
         let body = request.json(capabilities: capabilities)
         // Hors de chez soi sur iPhone ou iPad : la radio cellulaire d'abord.
         if r != nil { await Relay.wakeRadio() }
-        let result = await blocking { out, error in kn_lend_borrow(t, r, body, &out, &error) }
+        let result = await blocking(request.target.host) { out, error in kn_lend_borrow(t, r, body, &out, &error) }
         guard result.status == KN_OK else { throw LendError(status: result.status, message: result.message) }
         guard let j = LendJSON.object(result.out) else { throw unexpected }
         if let ready = j["ready"], let loan = LendLoan(json: LendJSON.text(ready)) { return .ready(loan) }
@@ -698,7 +700,7 @@ public enum Lend {
     /// « {hôte} n'a pas répondu. ». Hors du fil principal.
     public static func wait(_ pending: LendPending) async throws -> LendLoan? {
         let text = pending.json
-        let result = await blocking { out, error in kn_lend_wait(text, &out, &error) }
+        let result = await blocking(pending.address) { out, error in kn_lend_wait(text, &out, &error) }
         switch result.status {
         case KN_OK:
             guard let out = result.out, let loan = LendLoan(json: out) else { throw unexpected }
@@ -710,7 +712,7 @@ public enum Lend {
 
     /// « Annuler » la demande en attente : l'hôte ne la voit plus.
     public static func cancel(_ pending: LendPending) {
-        guard RealNetwork.allowed else { return }
+        guard RealNetwork.reaches(pending.address) else { return }
         let text = pending.json
         guard text != "{}" else { return }
         DispatchQueue.global(qos: .utility).async { _ = kn_lend_cancel(text) }
@@ -719,7 +721,7 @@ public enum Lend {
     /// Rendre l'ordinateur hors d'une session (prêt obtenu, session jamais
     /// ouverte) ; en session : `SessionEngine.giveBack()`.
     public static func leave(_ loan: LendLoan) {
-        guard RealNetwork.allowed else { return }
+        guard RealNetwork.reaches(loan.target.host) else { return }
         let text = loan.json
         guard text != "{}" else { return }
         DispatchQueue.global(qos: .utility).async {
@@ -735,9 +737,9 @@ public enum Lend {
 
     /// Un appel bloquant du cœur, sur une file à part : le code de retour, la
     /// réponse et le message.
-    private static func blocking(_ call: @escaping @Sendable (inout UnsafeMutablePointer<CChar>?, inout UnsafeMutablePointer<CChar>?) -> Int32)
+    private static func blocking(_ host: String, _ call: @escaping @Sendable (inout UnsafeMutablePointer<CChar>?, inout UnsafeMutablePointer<CChar>?) -> Int32)
         async -> (status: Int32, out: String?, message: String) {
-        guard RealNetwork.allowed else { return (KN_ERROR, nil, RealNetwork.refusal) }
+        guard RealNetwork.reaches(host) else { return (KN_ERROR, nil, RealNetwork.refusal) }
         return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 var out: UnsafeMutablePointer<CChar>?
