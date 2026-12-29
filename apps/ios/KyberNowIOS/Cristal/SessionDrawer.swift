@@ -1,0 +1,310 @@
+// La session au doigt (maquettes : `session.telephone`, `session.debout`,
+// `session.tablette` ; session.css, « Au pouce ») : une poignée en deux moitiés
+// au bord droit, et le tiroir qui en sort. Rien d'autre n'est posé sur l'image.
+// Les panneaux sont ceux du Mac (SessionPanels.swift…), dans le tiroir.
+//
+// Les cotes sont celles des maquettes à la taille de texte de 15 : `u` vaut
+// 16/15 au doigt (`TouchBoard`).
+
+import KyberKit
+import SwiftUI
+
+private func t(_ key: String, _ values: [String: String] = [:]) -> String { Ecran.session(key, values) }
+
+/// Où se pose le tiroir : le long du bord droit (téléphone couché), au milieu
+/// du bord droit (iPad), en bas (téléphone debout, fenêtre étroite).
+enum DrawerForm {
+    case side, card, sheet
+    init(_ size: CGSize) { self = size.width >= 1000 ? .card : size.width <= 600 ? .sheet : .side }
+}
+
+/// Ce que dit le tiroir.
+struct DrawerFacts {
+    /// Une bascule du haut : allumée, éteinte ou refusée.
+    struct Toggle { var on: Bool; var help: String; var enabled = true }
+    var bar: SessionBarFacts
+    /// nil : cette personne ne l'a pas.
+    var keyboard: Bool?
+    var pad: Bool?
+    /// Un ami : « Rendre l'ordinateur ».
+    var giveBack: String?
+}
+
+enum DrawerAction { case close, open(SessionBarPart), keyboard, pad, microphone, camera, stopRecording, giveBack, end }
+
+// MARK: - La poignée
+
+/// Deux moitiés le long de la couture : le tiroir, et le clavier (ou la
+/// manette à l'écran, tant qu'elle est là).
+struct SessionHandle: View {
+    let keyboard: Bool?
+    let pad: Bool
+    let open: () -> Void
+    let toggle: () -> Void
+
+    static let size = CGSize(width: 44, height: 100)
+
+    var body: some View {
+        let second = pad || keyboard != nil, on = pad || keyboard == true
+        ZStack {
+            Button(action: open) {
+                KNIcon(.retour, side: 21.44, color: KN.color(0xE3EDF0))
+                    .padding(.top, second ? 14 : 28)
+                    .frame(width: Self.size.width, height: Self.size.height, alignment: .top)
+                    .background { half(second ? .top : .whole, ink: 0.62) }
+            }
+            .contentShape(HandleHalf(part: second ? .top : .whole))
+            .accessibilityLabel(Text(verbatim: t("common.openTheSessionBar")))
+            if second {
+                Button(action: toggle) {
+                    KNIcon(pad ? .pad : .sessionClavier, side: 21.44, color: on ? KN.color(0x05070A) : KN.color(0xE3EDF0))
+                        .padding(.bottom, 14)
+                        .frame(width: Self.size.width, height: Self.size.height, alignment: .bottom)
+                        .background { if on { HandleHalf(part: .bottom).fill(KN.color(0xE3EDF0)) } else { half(.bottom, ink: 0.5) } }
+                }
+                .contentShape(HandleHalf(part: .bottom))
+                .accessibilityLabel(Text(verbatim: t(pad ? "common.controller" : "common.keyboard")))
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .buttonStyle(.plain)
+        .frame(width: Self.size.width, height: Self.size.height)
+        // Tirée vers la gauche, elle ouvre le tiroir.
+        .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { if $0.translation.width < -16 { open() } })
+        .accessibilityElement(children: .contain)
+    }
+
+    /// Le verre de la poignée, sans flou : il serait refait à chaque image du
+    /// flux. L'encre est un peu plus dense, pour la même clarté.
+    private func half(_ part: HandleHalf.Part, ink: Double) -> some View {
+        HandleHalf(part: part).fill(KN.color(KN.Fixed.sessionGlass, ink))
+    }
+}
+
+struct HandleHalf: Shape {
+    enum Part { case top, bottom, whole }
+    let part: Part
+    func path(in r: CGRect) -> Path {
+        let w = r.width, p: [(CGFloat, CGFloat)] = switch part {
+        case .top: [(8, 0), (w, 0), (w, 27), (0, 71), (0, 8)]
+        case .bottom: [(w, 31), (w, 100), (8, 100), (0, 92), (0, 75)]
+        case .whole: [(8, 0), (w, 0), (w, 56), (0, 100), (0, 8)]
+        }
+        var path = Path()
+        path.addLines(p.map { CGPoint(x: r.minX + $0.0, y: r.minY + $0.1) })
+        path.closeSubpath()
+        return path
+    }
+}
+
+// MARK: - Le verre du tiroir
+
+/// Le coin haut gauche est coupé, de la même pente que la couture.
+struct DrawerShape: InsettableShape {
+    static let cut: CGFloat = 26
+    var inset: CGFloat = 0
+    func inset(by amount: CGFloat) -> DrawerShape { var s = self; s.inset += amount; return s }
+    func path(in rect: CGRect) -> Path {
+        let b = rect.insetBy(dx: inset, dy: inset), c = max(0, Self.cut - inset * (2 - 2.squareRoot()))
+        var p = Path()
+        p.move(to: CGPoint(x: b.minX + c, y: b.minY))
+        p.addLine(to: CGPoint(x: b.maxX, y: b.minY))
+        p.addLine(to: CGPoint(x: b.maxX, y: b.maxY))
+        p.addLine(to: CGPoint(x: b.minX, y: b.maxY))
+        p.addLine(to: CGPoint(x: b.minX, y: b.minY + c))
+        p.closeSubpath()
+        return p
+    }
+}
+
+struct DrawerGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .background { SessionGlass(shape: DrawerShape(), density: 0.89) }
+            .overlay { DrawerShape().strokeBorder(SessionInk.line, lineWidth: 1).allowsHitTesting(false) }
+            .overlay {
+                Canvas { ctx, _ in
+                    var p = Path()
+                    p.move(to: CGPoint(x: 0, y: DrawerShape.cut))
+                    p.addLine(to: CGPoint(x: DrawerShape.cut, y: 0))
+                    ctx.stroke(p, with: .color(KN.color(KN.Fixed.sessionLine, 0.3)), lineWidth: 2)
+                }
+                .allowsHitTesting(false)
+            }
+            .clipShape(DrawerShape())
+    }
+}
+
+// MARK: - Le tiroir
+
+/// L'ordinateur et son état, quatre bascules, les commandes, partir.
+struct SessionDrawer: View {
+    let facts: DrawerFacts
+    let form: DrawerForm
+    /// Le tiroir remplit le bord : ce qui sert à partir se tient en bas.
+    var fills = false
+    let act: (DrawerAction) -> Void
+    @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
+
+    private var bar: SessionBarFacts { facts.bar }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            head.knPiece()
+            toggles.knPiece()
+            groups
+            if fills { Spacer(minLength: 0) }
+            leave.knPiece()
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: t("common.sessionBar")))
+    }
+
+    // MARK: L'ordinateur
+
+    private var head: some View {
+        let high: CGFloat = form == .card ? 60 : 52
+        return HStack(spacing: 0) {
+            KNPressable(action: { act(.open(.computer)) }, radius: 9, focusGap: -3) { s in
+                HStack(spacing: 9.3 * u) {
+                    KNMark(product: .link, side: 26.25 * u)
+                    VStack(alignment: .leading, spacing: 0) {
+                        KNText(bar.name, .custom(15, weight: 600, leading: 1.22), maxLines: 1)
+                        KNText(bar.place, .custom(13.05, leading: 1.22), color: SessionInk.quiet, maxLines: 1)
+                    }
+                }
+                .padding(.horizontal, 9 * u)
+                .frame(maxWidth: .infinity, minHeight: high, alignment: .leading)
+                .background(s.pressed ? SessionInk.medium : .clear)
+            }
+            .accessibilityLabel(Text(verbatim: "\(bar.name), \(bar.place)"))
+            KNPressable(action: { act(.open(.state)) }, radius: 8, focusGap: -3) { s in
+                HStack(spacing: 9.3 * u) {
+                    light
+                    VStack(alignment: .leading, spacing: 0) {
+                        KNText(bar.state, .custom(15, weight: 600, leading: 1.22), maxLines: 1).fixedSize()
+                        KNText(bar.latency, .custom(12, leading: 1.22, tracking: -0.035, mono: true), color: SessionInk.quiet, maxLines: 1).fixedSize()
+                    }
+                }
+                .padding(.horizontal, 9 * u)
+                .frame(minHeight: 52)
+                .background(s.pressed ? SessionInk.medium : .clear, in: RoundedRectangle(cornerRadius: 8))
+            }
+            .accessibilityLabel(Text(verbatim: "\(t("group.statistics")), \(bar.state), \(bar.latency)"))
+            PanelIcon(icon: .non, label: t("common.closeTheSessionBar")) { act(.close) }
+        }
+        .padding(EdgeInsets(top: 5.25 * u, leading: 9 * u, bottom: 5.25 * u + 1, trailing: 4.5 * u))
+        .background(SessionInk.soft)
+        .overlay(alignment: .bottom) { PanelHair(ink: SessionInk.line) }
+    }
+
+    @ViewBuilder private var light: some View {
+        let r = RoundedRectangle(cornerRadius: 2)
+        switch bar.link {
+        case .ok: r.fill(kn.ok).frame(width: 9.3 * u, height: 9.3 * u)
+        case .weak: r.fill(kn.warn).frame(width: 9.3 * u, height: 9.3 * u)
+        case .lost: r.strokeBorder(kn.bad, lineWidth: 1.5).frame(width: 9.3 * u, height: 9.3 * u)
+        }
+    }
+
+    // MARK: Les bascules
+
+    private var toggles: some View {
+        HStack(spacing: 6 * u) {
+            if let k = facts.keyboard { quick(.sessionClavier, t("common.keyboard"), k) { act(.keyboard) } }
+            if let p = facts.pad { quick(.pad, t("common.controller"), p) { act(.pad) } }
+            if let m = bar.microphone { quick(m.on ? .micro : .microno, t("common.microphone"), m.on, dimmed: !m.enabled, help: m.help) { act(.microphone) } }
+            if let c = bar.camera { quick(c.on ? .cam : .camno, t("common.camera"), c.on, help: c.help) { act(.camera) } }
+        }
+        .padding(EdgeInsets(top: 10.5 * u, leading: 13.5 * u, bottom: 3 * u, trailing: 13.5 * u))
+    }
+
+    private func quick(_ icon: KN.Icon, _ name: String, _ on: Bool, dimmed: Bool = false, help: String = "", action: @escaping () -> Void) -> some View {
+        KNPressable(action: action, radius: 9, focusGap: -3) { s in
+            let ink = on ? KN.color(0x05070A) : kn.textSecond
+            VStack(spacing: 2.64 * u) {
+                KNIcon(icon, side: 21.23 * u, color: ink)
+                KNText(name, .custom(13.2, weight: 560, leading: 1.35), color: ink, maxLines: 1).minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, minHeight: 62)
+            .background(on ? KN.color(0xE3EDF0) : s.pressed ? SessionInk.medium : SessionInk.soft, in: RoundedRectangle(cornerRadius: 9))
+            .opacity(dimmed ? 0.45 : 1)
+        }
+        .accessibilityLabel(Text(verbatim: name))
+        .accessibilityHint(Text(verbatim: help))
+        .accessibilityAddTraits(on ? [.isToggle, .isSelected] : .isToggle)
+    }
+
+    // MARK: Les commandes
+
+    private var groups: some View {
+        let all: [(SessionBarPart, KN.Icon, String, String, Bool, Bool)] = [
+            (.picture, .displays, t("group.picture"), bar.picture, false, bar.pictureWarns),
+            (.sound, bar.muted ? .muet : .sound, t("group.sound"), bar.sound, false, false),
+        ] + (bar.controls.map { [(.controls, .commandes, t("group.controls"), $0, false, false)] } ?? [])
+            + (bar.share.map { [(.share, .sessionPartage, t("group.share"), $0, bar.shareCalls, false)] } ?? [])
+        let columns = form == .card ? 1 : 2
+        return Grid(horizontalSpacing: 6 * u, verticalSpacing: 6 * u) {
+            ForEach(Array(stride(from: 0, to: all.count, by: columns)), id: \.self) { i in
+                GridRow {
+                    ForEach(all[i ..< min(i + columns, all.count)], id: \.0) { g in group(g.0, g.1, g.2, g.3, calls: g.4, warns: g.5) }
+                }
+            }
+        }
+        .padding(.vertical, 7.5 * u).padding(.horizontal, 13.5 * u)
+    }
+
+    private func group(_ part: SessionBarPart, _ icon: KN.Icon, _ name: String, _ detail: String, calls: Bool, warns: Bool) -> some View {
+        KNPressable(action: { act(.open(part)) }, radius: 9, focusGap: -3) { s in
+            HStack(spacing: 9.3 * u) {
+                KNIcon(icon, side: 21.306 * u, color: SessionInk.quiet)
+                VStack(alignment: .leading, spacing: 0) {
+                    KNText(name, .custom(15, weight: 600, leading: 1.22), maxLines: 1)
+                    HStack(spacing: 5.2 * u) {
+                        if calls { RoundedRectangle(cornerRadius: 2).fill(kn.accent).frame(width: 7.2 * u, height: 7.2 * u) }
+                        KNText(detail, .custom(13.05, weight: calls ? 600 : 400, leading: 1.22), color: calls ? kn.text : warns ? kn.warn : SessionInk.quiet, maxLines: 1)
+                    }
+                }
+            }
+            .padding(.horizontal, 12 * u)
+            .frame(maxWidth: .infinity, minHeight: form == .card ? 60 : 58, alignment: .leading)
+            .background(s.pressed ? SessionInk.medium : .clear, in: RoundedRectangle(cornerRadius: 9))
+        }
+        .knPiece()
+        .accessibilityLabel(Text(verbatim: "\(name), \(detail)"))
+    }
+
+    // MARK: Partir
+
+    private var leave: some View {
+        VStack(spacing: 7.5 * u) {
+            if let back = facts.giveBack { PanelButton(title: back, icon: .lend, wide: true) { act(.giveBack) } }
+            HStack(spacing: 7.5 * u) {
+                if let time = bar.recording {
+                    KNPressable(action: { act(.stopRecording) }, radius: 6, focusGap: -3) { _ in
+                        HStack(spacing: 6.75 * u) {
+                            Circle().fill(kn.bad).frame(width: 8.3 * u, height: 8.3 * u)
+                            KNText(time, .figure(12.6), color: SessionInk.recording, maxLines: 1).fixedSize()
+                        }
+                        .padding(.horizontal, 12 * u)
+                        .frame(minHeight: 44)
+                        .background(SessionInk.recordingFill, in: RoundedRectangle(cornerRadius: 6))
+                    }
+                    .padding(.horizontal, 6 * u)
+                    .accessibilityLabel(Text(verbatim: "\(t("recording.stopRecording")), \(time)"))
+                }
+                KNPressable(action: { act(.end) }, radius: 9, focusGap: -3) { s in
+                    HStack(spacing: 9.3 * u) {
+                        KNIcon(.sessionFin, side: 21.306 * u, color: SessionInk.end)
+                        KNText(bar.end, .custom(15, weight: 620, leading: 1.35), color: SessionInk.end, maxLines: 1)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .background(KN.color(0xFF6B6B, s.pressed ? 0.22 : 0.13), in: RoundedRectangle(cornerRadius: 9))
+                }
+                .accessibilityLabel(Text(verbatim: bar.end))
+            }
+        }
+        .padding(EdgeInsets(top: 3 * u, leading: 13.5 * u, bottom: 13.5 * u, trailing: 13.5 * u))
+    }
+}

@@ -59,6 +59,7 @@ struct SharingPanel: View {
         case .record: t("recording.recordTheSession")
         }
     }
+    @Environment(\.knUnit) private var u
 
     var body: some View {
         SessionPanel(title: title, maxHeight: maxHeight, close: close) {
@@ -66,7 +67,7 @@ struct SharingPanel: View {
                 PanelChoice(label: t("group.share"), options: [
                     .init(id: SharingFacts.Tab.share, title: t("sharePages.share")), .init(id: .lend, title: t("sharePages.lend")), .init(id: .record, title: t("sharePages.record")),
                 ], selection: facts.tab, wide: true) { act(.tab($0)) }
-                    .padding(.bottom, 16.5).knPiece()
+                    .padding(.bottom, 16.5 * u).knPiece()
                 if let no = facts.refused {
                     intro(no)
                 } else {
@@ -76,12 +77,12 @@ struct SharingPanel: View {
                     case .record: record.knPiece()
                     }
                 }
-                if let e = facts.error { KNText(e, .custom(13.2, leading: 1.35), color: kn.bad).padding(.top, 9.24) }
+                if let e = facts.error { KNText(e, .custom(13.2, leading: 1.35), color: kn.bad).padding(.top, 9.24 * u) }
             }
         }
     }
 
-    private func intro(_ text: String) -> some View { KNText(text, .panelText, color: SessionInk.quiet).padding(.bottom, 10.5) }
+    private func intro(_ text: String) -> some View { KNText(text, .panelText, color: SessionInk.quiet).padding(.bottom, 10.5 * u) }
 
     // MARK: Partager
 
@@ -94,9 +95,9 @@ struct SharingPanel: View {
                 KNText(t("share.guests"), .part).accessibilityAddTraits(.isHeader)
                 if facts.guests.isEmpty { KNText(t("share.nobodyYet"), .panelText, color: SessionInk.quiet) }
                 ForEach(facts.guests) { g in guest(g) }
-                if let full = facts.full { KNText(full, .custom(13.2, leading: 1.35), color: SessionInk.quiet).padding(.top, 7.5) }
+                if let full = facts.full { KNText(full, .custom(13.2, leading: 1.35), color: SessionInk.quiet).padding(.top, 7.5 * u) }
             }
-            .padding(.top, 13).padding(.bottom, 9)
+            .padding(.top, 12 * u + 1).padding(.bottom, 9 * u)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .top) { PanelHair(ink: SessionInk.line) }
             if let speak = facts.speak {
@@ -113,14 +114,14 @@ struct SharingPanel: View {
         VStack(alignment: .leading, spacing: 0) {
             KNText("*\(g.name)* · \(g.role)", .panelText, maxLines: 2)
             KNText(g.detail, .custom(13.2, leading: 1.35), color: SessionInk.quiet)
-            Flow(spacing: 6, line: 6) {
+            Flow(spacing: 6 * u, line: 6 * u) {
                 PanelPill(title: t("share.controllers"), icon: g.pads ? .ok : .pad, on: g.pads, enabled: !facts.busy) { act(.right(g.id, pads: true, on: !g.pads)) }
                 PanelPill(title: t("share.keyboardAndMouse"), icon: g.keyboard ? .ok : .sessionClavier, on: g.keyboard, enabled: !facts.busy) { act(.right(g.id, pads: false, on: !g.keyboard)) }
                 PanelPill(title: t("share.remove"), bare: true, enabled: !facts.busy) { act(.remove(g.id)) }
             }
-            .padding(.top, 7.5)
+            .padding(.top, 7.5 * u)
         }
-        .padding(.top, 7.5)
+        .padding(.top, 7.5 * u)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: "\(g.name), \(g.role)"))
     }
@@ -140,7 +141,7 @@ struct SharingPanel: View {
                 PanelChoice(label: t("lend.steamAccount"), options: [.init(id: 0, title: t("lend.theirSteamAccount")), .init(id: 1, title: t("lend.yourSteamAccount"))],
                             selection: facts.steam, wide: true) { act(.steam($0)) }
             }
-            KNText(t("lend.theySeeNeitherYourDesktop"), .custom(13.2, leading: 1.35), color: SessionInk.quiet).padding(.top, 9.24)
+            KNText(t("lend.theySeeNeitherYourDesktop"), .custom(13.2, leading: 1.35), color: SessionInk.quiet).padding(.top, 9.24 * u)
             PanelButton(title: t("share.createACode"), kind: .primary, enabled: !facts.busy) { act(.createLend) }
         }
     }
@@ -150,12 +151,12 @@ struct SharingPanel: View {
     @ViewBuilder private var record: some View {
         intro(t("recording.thePictureAndSoundGo"))
         if let time = facts.recording {
-            HStack(spacing: 14.25) {
-                Circle().fill(kn.bad).frame(width: 12.2, height: 12.2).frame(width: 26.73, height: 26.73)
+            HStack(spacing: 14.25 * u) {
+                Circle().fill(kn.bad).frame(width: 12.2 * u, height: 12.2 * u).frame(width: 26.73 * u, height: 26.73 * u)
                 KNText(time, .figure(23.94), color: .white, maxLines: 1)
             }
-            .frame(height: 32.32)
-            .padding(.bottom, 8.55)
+            .frame(height: 32.32 * u)
+            .padding(.bottom, 8.55 * u)
             .accessibilityElement(children: .combine)
         }
         PanelButton(title: t(facts.recording == nil ? "recording.record" : "recording.stopRecording"), icon: facts.recording == nil ? .rec : nil, kind: .primary, enabled: !facts.busy) {
@@ -170,8 +171,9 @@ private struct AskRow: View {
     let enabled: Bool
     let answer: (Bool) -> Void
     @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
     var body: some View {
-        HStack(spacing: 7.5) {
+        HStack(spacing: 7.5 * u) {
             VStack(alignment: .leading, spacing: 0) {
                 KNText(ask.title, .custom(15, weight: 600, leading: 1.25))
                 KNText(ask.detail, .custom(13.05, leading: 1.3), color: SessionInk.quiet)
@@ -182,12 +184,12 @@ private struct AskRow: View {
                 PanelButton(title: t("common.accept"), kind: .primary, enabled: enabled) { answer(true) }
             }
         }
-        .padding(.vertical, 10.5).padding(.horizontal, 12)
+        .padding(.vertical, 10.5 * u).padding(.horizontal, 12 * u)
         .background(KN.color(KN.Fixed.sessionLine, 0.12), in: RoundedRectangle(cornerRadius: 8))
         .overlay(alignment: .leading) { kn.accent.frame(width: 2) }
         .clipShape(RoundedRectangle(cornerRadius: 8))
-        .padding(.horizontal, -3)
-        .padding(.bottom, 13.5)
+        .padding(.horizontal, -3 * u)
+        .padding(.bottom, 13.5 * u)
         .accessibilityElement(children: .contain)
     }
 }
@@ -203,31 +205,32 @@ private struct CodeCard: View {
     let copy: () -> Void
     let other: (title: String, act: () -> Void)
     let enabled: Bool
+    @Environment(\.knUnit) private var u
 
     var body: some View {
-        HStack(alignment: .top, spacing: 18) {
+        HStack(alignment: .top, spacing: 18 * u) {
             Group {
                 if let link, !waiting { SessionQR(link: link) } else {
                     RoundedRectangle(cornerRadius: 8).fill(Color.black.opacity(0.3)).overlay { ProgressView().controlSize(.small) }
                 }
             }
-            .frame(width: 114, height: 114)
+            .frame(width: 114 * u, height: 114 * u)
             VStack(alignment: .leading, spacing: 0) {
                 KNText(code, .custom(26.25, weight: 500, leading: 1, tracking: -0.04, mono: true), color: .white, maxLines: 1)
-                    .padding(.top, 2.625).padding(.bottom, 9.19)
+                    .padding(.top, 2.625 * u).padding(.bottom, 9.19 * u)
                     .accessibilityLabel(Text(verbatim: "\(t("share.code")) \(code)"))
                 KNText(help, .custom(13.2, leading: 1.32), color: SessionInk.quiet)
                 if let note { KNText(note, .custom(13.2, leading: 1.32), color: SessionInk.quiet).padding(.top, 5) }
-                Flow(spacing: 7.5, line: 0) {
+                Flow(spacing: 7.5 * u, line: 0) {
                     PanelButton(title: t("share.copyLink"), inset: 0.85, enabled: enabled && !waiting, action: copy)
                     PanelButton(title: other.title, kind: .bare, inset: 0.85, enabled: enabled, action: other.act)
                 }
-                .padding(.top, 10.5)
+                .padding(.top, 10.5 * u)
                 if let copied { KNText(copied, .custom(13.2, leading: 1.32)).textSelection(.enabled).padding(.top, 5) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.bottom, 13.5)
+        .padding(.bottom, 13.5 * u)
     }
 }
 

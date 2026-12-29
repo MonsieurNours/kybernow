@@ -39,7 +39,10 @@ final class AppModel: ObservableObject {
     }
 
     /// Fiche par-dessus l'accueil.
-    @Published var sheet: Sheet?
+    @Published var sheet: Sheet? {
+        // Les réglages ouverts pendant une session : elle prend ce qui a changé.
+        didSet { if sheet == nil, oldValue != nil { session?.settingsReturned() } }
+    }
     /// L'écran « Réglage du HDR » ouvert depuis l'accueil (démonstration) ;
     /// les réglages l'ouvrent eux-mêmes, par-dessus leur fiche.
     @Published var calibrating = false
@@ -87,6 +90,7 @@ final class AppModel: ObservableObject {
     @Published var vitrineInstant: Double?
     @Published var vitrineBanner: HomeBanner?
     @Published var vitrineState: String?
+    @Published var vitrineSession: TouchVitrineSession?
     #endif
     /// Ordinateur à ouvrir une fois l'accord donné : l'appareil est en
     /// données mobiles et « Sessions en données mobiles » est coupé.

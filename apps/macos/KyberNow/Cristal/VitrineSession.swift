@@ -12,6 +12,7 @@ private func r(_ key: String, _ values: [String: String] = [:]) -> String { Ecra
 enum VitrineSessions {
     private static var french: Bool { LanguageChoice.effective == "fr" }
 
+    #if os(macOS)
     static func scene(_ id: String, _ d: VitrineData) -> VitrineScene? {
         var s = VitrineSession(picture: d.picture("main"))
         let name = d.name("main")
@@ -270,6 +271,7 @@ enum VitrineSessions {
         }
         return s
     }
+    #endif
 
     static func weakBar(_ name: String) -> SessionBarFacts {
         var f = bar(name)
@@ -400,6 +402,7 @@ enum VitrineSessions {
     }
 }
 
+#if os(macOS)
 /// Un geste de la session, figé à l'instant demandé : la barre qui s'ouvre ou se
 /// ferme, un panneau qui naît de sa commande, puis laisse la place à un autre.
 struct VitrineMove: View {
@@ -499,4 +502,5 @@ struct VitrineSession: View {
         .environment(\.colorScheme, .dark)
     }
 }
+#endif
 #endif

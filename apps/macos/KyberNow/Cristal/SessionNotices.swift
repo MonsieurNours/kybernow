@@ -19,6 +19,7 @@ struct NoticeFacts {
     var close: (() -> Void)?
 }
 
+#if os(macOS)
 extension SessionController.Hint {
     /// Ce que VoiceOver lit.
     var spoken: String? {
@@ -160,3 +161,4 @@ struct SessionDialogs: View {
         }
     }
 }
+#endif

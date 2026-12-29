@@ -31,26 +31,47 @@ struct SessionNotice: View {
     var close: (() -> Void)?
     /// La largeur de l'image : l'avis en prend la moitié au plus.
     var room: CGFloat = 1280
+    /// Une fenêtre étroite : toute la largeur, les boutons sous le texte.
+    var wraps = false
     @Environment(\.knUnit) private var u
+    @Environment(\.sessionTouch) private var touch
+    /// Au doigt, seul le texte est plus grand : les coins et les hauteurs gardent leurs points.
+    private var point: CGFloat { touch == nil ? u : 1 }
 
     private var spoken: String { [title, combo, text].compactMap { $0 }.joined(separator: " ") }
 
     var body: some View {
-        NoticeWidth(most: min(690 * u, room - 28, max(room / 2, 480))) {
-            HStack(spacing: 9 * u) {
-                if let icon { KNIcon(icon, side: 22.11 * u, color: tint ?? SessionInk.quiet, filled: icon == .rec) }
-                words.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 6 * u)
-                ForEach(actions) { a in PanelButton(title: a.title, kind: a.primary ? .primary : .outline, action: a.run) }
-                if let close { PanelIcon(icon: .non, label: t("common.close"), action: close).padding(.trailing, -12 * u) }
+        Group {
+            if wraps {
+                card { VStack(alignment: .leading, spacing: 9 * u) { line { EmptyView() }; if !actions.isEmpty { Flow(spacing: 9 * u, line: 9 * u) { buttons } } } }.frame(width: room - 28)
+            } else {
+                NoticeWidth(most: min(690 * u, room - 28, max(room / 2, 480))) { card { line { buttons } } }
             }
-            .padding(.leading, 15.75 * u)
-            .padding(.trailing, 21 * u)
-            .padding(.vertical, 7.5 * u)
-            .frame(minHeight: 48 * u)
-            .background { SessionGlass(shape: KNCutShape(radius: 8 * u, chamfer: 12 * u), density: 0.94) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: spoken))
+    }
+
+    @ViewBuilder private var buttons: some View {
+        ForEach(actions) { a in PanelButton(title: a.title, kind: a.primary ? .primary : .outline, action: a.run) }
+    }
+
+    private func line(@ViewBuilder _ end: () -> some View) -> some View {
+        HStack(spacing: 9 * u) {
+            if let icon { KNIcon(icon, side: 22.11 * u, color: tint ?? SessionInk.quiet, filled: icon == .rec) }
+            words.frame(maxWidth: .infinity, alignment: .leading).padding(.trailing, 6 * u)
+            end()
+            if let close { PanelIcon(icon: .non, label: t("common.close"), action: close).padding(.trailing, -12 * u) }
+        }
+    }
+
+    private func card(@ViewBuilder _ content: () -> some View) -> some View {
+        content()
+            .padding(.leading, 15.75 * u)
+            .padding(.trailing, 21 * u)
+            .padding(.vertical, 7.5 * u)
+            .frame(minHeight: 48 * point)
+            .background { SessionGlass(shape: KNCutShape(radius: 8 * point, chamfer: 12 * point), density: 0.94) }
     }
 
     @ViewBuilder private var words: some View {
@@ -207,6 +228,7 @@ struct SessionDialog: View {
     var keys = true
     let actions: [NoticeAction]
     @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
 
     /// Son coin est plus coupé que celui d'un panneau.
     static let chamfer: CGFloat = 22
@@ -215,10 +237,10 @@ struct SessionDialog: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             KNText(title, .custom(23.25, weight: 640, width: 112, leading: 1.06, tracking: -0.02), wrap: .balance).accessibilityAddTraits(.isHeader)
-            if !text.isEmpty { KNText(text, .custom(15, leading: 1.35), color: SessionInk.quiet).padding(.top, 9) }
-            if let status { KNText(status, .custom(15, weight: 560, leading: 1.35)).padding(.top, 9).accessibilityAddTraits(.updatesFrequently) }
+            if !text.isEmpty { KNText(text, .custom(15, leading: 1.35), color: SessionInk.quiet).padding(.top, 9 * u) }
+            if let status { KNText(status, .custom(15, weight: 560, leading: 1.35)).padding(.top, 9 * u).accessibilityAddTraits(.updatesFrequently) }
             if let extra { extra }
-            HStack(spacing: 7.5) {
+            Flow(spacing: 7.5 * u, line: 7.5 * u) {
                 ForEach(actions) { a in
                     PanelButton(title: a.title, kind: a.primary ? .primary : .outline, ringed: a.primary, action: a.run)
                         .keyboardShortcut(!keys ? nil : a.primary ? .defaultAction : .cancelAction)
@@ -226,12 +248,12 @@ struct SessionDialog: View {
                         .environment(\.knDeckAside, !a.primary && actions.contains(where: \.primary))
                 }
             }
-            .padding(.top, 19.5)
+            .padding(.top, 19.5 * u)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(25.5)
-        .padding(.bottom, -1.5)
-        .frame(width: 450)
+        .padding(25.5 * u)
+        .padding(.bottom, -1.5 * u)
+        .frame(maxWidth: 450 * u)
         .background { SessionGlass(shape: Self.shape, density: 0.97) }
         .overlay { Self.shape.strokeBorder(SessionInk.line, lineWidth: 1).allowsHitTesting(false) }
         .overlay { SessionCutEdge(chamfer: Self.chamfer) }
@@ -264,26 +286,27 @@ struct ShortcutBoard: View {
     var size = CGSize(width: 1280, height: 800)
     let close: () -> Void
     @Environment(\.kn) private var kn
+    @Environment(\.knUnit) private var u
 
     var body: some View {
         let two = size.width > 900
-        SessionPanel(title: facts.title, width: min(855, size.width - 24), maxHeight: size.height - 28, density: 0.97, ringed: true, chamfer: SessionDialog.chamfer, close: close) {
+        SessionPanel(title: facts.title, width: min(855 * u, size.width - 24), maxHeight: size.height - 28, density: 0.97, ringed: true, chamfer: SessionDialog.chamfer, close: close) {
             Group {
                 if two, facts.groups.count > 1 {
-                    HStack(alignment: .top, spacing: 36) { column([facts.groups[0]]); column(Array(facts.groups.dropFirst())) }
+                    HStack(alignment: .top, spacing: 36 * u) { column([facts.groups[0]]); column(Array(facts.groups.dropFirst())) }
                 } else { column(facts.groups) }
             }
-            .padding(.top, 3)
+            .padding(.top, 3 * u)
         }
         .accessibilityAddTraits(.isModal)
     }
 
     private func column(_ groups: [ShortcutBoardFacts.Group]) -> some View {
-        VStack(alignment: .leading, spacing: 19.5) {
+        VStack(alignment: .leading, spacing: 19.5 * u) {
             ForEach(Array(groups.enumerated()), id: \.offset) { _, g in
                 VStack(alignment: .leading, spacing: 0) {
                     KNText(g.title, .custom(15, weight: 620, width: 112, leading: 1.06)).accessibilityAddTraits(.isHeader)
-                    if let note = g.note { KNText(note, .custom(13.5, leading: 1.35), color: SessionInk.quiet).padding(.top, 1.35).padding(.bottom, 5.4) }
+                    if let note = g.note { KNText(note, .custom(13.5, leading: 1.35), color: SessionInk.quiet).padding(.top, 1.35 * u).padding(.bottom, 5.4 * u) }
                     ForEach(Array(g.rows.enumerated()), id: \.offset) { i, r in row(r, first: i == 0) }
                 }
             }
@@ -292,10 +315,10 @@ struct ShortcutBoard: View {
     }
 
     private func row(_ r: ShortcutBoardFacts.Row, first: Bool) -> some View {
-        HStack(spacing: 13.5) {
-            if PadCombo.parts(r.keys) != nil { PadCombo(keys: r.keys, size: 10.08).padding(.horizontal, 1.9) } else {
+        HStack(spacing: 13.5 * u) {
+            if PadCombo.parts(r.keys) != nil { PadCombo(keys: r.keys, size: 10.08).padding(.horizontal, 1.9 * u) } else {
                 KNText(r.keys, .custom(12.6, weight: 500, leading: 1), maxLines: 1).fixedSize()
-                    .padding(.horizontal, 8.19).padding(.vertical, 6.3)
+                    .padding(.horizontal, 8.19 * u).padding(.vertical, 6.3 * u)
                     .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(KN.color(KN.Fixed.sessionLine, 0.3), lineWidth: 1) }
             }
             VStack(alignment: .leading, spacing: 0) {
