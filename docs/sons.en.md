@@ -29,10 +29,10 @@ A sound always goes with something written on screen. It is never the only way t
 
 1. **The setting.** “Interface sounds”, under General, with “You can turn them off at any time.” It applies to this device and does not sync. **On by default**, on a new install and after an update. The plan and the mockup said the opposite: this decision replaces them.
 2. **Silence during a session**, except Knock knock and Clapperboard, 12 dB lower. Clapperboard plays only once, on the device that started the recording, and is not in the video. Crossing is the last sound before the session, Return the first one after it.
-3. **Microphone on: no sound at all**, Knock knock and Clapperboard included. The request is shown, and vibrates if the device can.
+3. **Microphone on: no sound at all**, Knock knock and Clapperboard included; a sound already playing stops, in 8 ms. The request is shown, and vibrates if the device can.
 4. **Never two at once.** A new sound cuts the previous one with an 8 ms fade. Notch does not cut the others: it stays silent. It never repeats within 60 ms.
 5. **No Notch for touch, mouse or keyboard.** None at the end of a list either, when nothing moves.
-6. **Silent mode wins**: the iPhone switch, Do Not Disturb for the Station icon, a muted ringer on Android.
+6. **Silent mode wins**: the iPhone switch, Do Not Disturb for the Station icon, a muted ringer on Android. **On the Mac**: with the app in the background, Knock knock, Lamp and a failed wake's Snag are handed to the notification, which macOS silences; with the app in front, Do Not Disturb does not mute them: macOS only tells this mode to apps that ask for one more permission, and we do not ask.
 7. **Nothing goes to the computer or into a recording.** The app plays its sounds on an output of its own, never through the session's audio engine. The Station captures everything its computer plays, so its icon stays silent whenever a session is open.
 8. **Nothing waits for a sound.** Files are read at launch, off the interface thread, and played in under 20 ms from a separate thread. Output missing or busy: stay silent, with no message and no retry. Never on the path of the picture, the session's audio or the buttons.
 9. **Reduced motion**: sounds remain. Crossing starts with the fade.

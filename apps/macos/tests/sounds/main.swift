@@ -30,6 +30,14 @@ expect(e.hear(.notch) == 1 && e.hear(.notch, after: 0.03) == nil && e.hear(.notc
 expect(e.hear(.lamp) == 1 && e.hear(.notch, after: 0.3) == nil && e.hear(.notch, after: 0.5) == 1, "Cran ne coupe pas un autre son")
 expect(e.hear(.pass) == 1 && e.hear(.snag, after: 0.1) == 1, "les autres se coupent")
 
+e = Ear()
+expect(e.rules.isNew("sam"), "une demande jamais dite")
+_ = e.hear(.knock, on: false, id: "sam")
+expect(!e.rules.isNew("sam"), "dite une fois, même en silence : pas de seconde notification")
+_ = e.hear(.lamp)
+e.rules.hush()
+expect(e.hear(.notch, after: 0.1) == 1, "arrêté par le micro, un son ne retient plus Cran")
+
 // Les fichiers : là, et de la durée annoncée.
 let folder = URL(fileURLWithPath: CommandLine.arguments[1])
 for s in UISound.allCases {

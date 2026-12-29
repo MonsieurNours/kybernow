@@ -24,6 +24,12 @@ struct SoundRules {
     private var last: [UISound: TimeInterval] = [:]
     private var knocked: Set<String> = []
 
+    /// Cette demande n'a pas encore été dite.
+    func isNew(_ id: String) -> Bool { !knocked.contains(id) }
+
+    /// Le micro s'allume : ce qui sonnait s'arrête.
+    mutating func hush() { playing = nil }
+
     /// Le volume du son, ou rien : se taire. `session` : une image est à l'écran ; `id` : la
     /// demande qui frappe, une seule fois chacune.
     mutating func volume(_ s: UISound, on: Bool, session: Bool, microphone: Bool, id: String? = nil, now: TimeInterval) -> Float? {

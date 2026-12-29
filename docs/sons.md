@@ -27,10 +27,10 @@ Un son accompagne toujours quelque chose d'écrit à l'écran. Il n'est jamais l
 
 1. **Le réglage.** « Sons de l'interface », dans Général, avec « Vous pouvez les couper à tout moment. » Il vaut pour cet appareil et ne se synchronise pas. **Allumé d'office**, à l'installation comme après une mise à jour. Le plan et la maquette disaient le contraire : ce choix les remplace.
 2. **Pendant une session, silence**, sauf Toc toc et Clap, 12 dB plus bas. Clap ne se joue qu'une fois, sur l'appareil qui a lancé l'enregistrement, et n'est pas dans la vidéo. Passage est le dernier son avant la session, Retour le premier après.
-3. **Micro allumé : aucun son**, Toc toc et Clap compris. La demande s'affiche, et vibre si l'appareil le peut.
+3. **Micro allumé : aucun son**, Toc toc et Clap compris ; un son déjà parti s'arrête, en 8 ms. La demande s'affiche, et vibre si l'appareil le peut.
 4. **Jamais deux à la fois.** Un nouveau son coupe l'ancien par un fondu de 8 ms. Cran ne coupe pas les autres : il se tait. Il ne se répète pas à moins de 60 ms.
 5. **Pas de Cran au toucher, à la souris ni au clavier.** Pas de Cran non plus au bout d'une liste, quand rien ne bouge.
-6. **Le mode silencieux gagne** : interrupteur de l'iPhone, « Ne pas déranger » pour l'icône de la Station, sonnerie coupée sur Android.
+6. **Le mode silencieux gagne** : interrupteur de l'iPhone, « Ne pas déranger » pour l'icône de la Station, sonnerie coupée sur Android. **Sur Mac** : app au second plan, Toc toc, Lampe et l'Accroc d'un réveil sont confiés à la notification, que macOS fait taire ; app devant, « Ne pas déranger » ne les coupe pas : macOS ne dit ce mode qu'aux apps qui demandent une autorisation de plus, et nous ne la demandons pas.
 7. **Rien ne part vers l'ordinateur ni dans un enregistrement.** L'app joue ses sons sur une sortie à elle, jamais dans le moteur audio de la session. La Station, elle, capte tout ce que joue son ordinateur : son icône reste donc muette dès qu'une session est ouverte.
 8. **Rien n'attend un son.** Fichiers lus au lancement, hors du fil de l'interface ; joués en moins de 20 ms, depuis un fil à part. Sortie absente ou occupée : on se tait, sans message ni nouvel essai. Jamais sur le chemin de l'image, du son de la session ou des boutons.
 9. **Mouvement réduit** : les sons restent. Passage part avec le fondu.

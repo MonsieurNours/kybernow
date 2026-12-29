@@ -552,6 +552,7 @@ final class SessionController: NSObject, ObservableObject {
     }
 
     private func applyMicrophone(_ on: Bool) {
+        if on { UISounds.shared.hush() }
         commit { $0.settings.microphone = on }
         micUI.set(on)
         refreshMic()
@@ -2825,7 +2826,7 @@ final class SessionController: NSObject, ObservableObject {
     /// demande à rejoindre. » (6 s ; la barre, ouverte, montre déjà la pastille).
     private func requestArrived(_ request: ShareGuest) {
         guard isLive, phase != .ending else { return }
-        UISounds.shared.play(.knock, id: request.id)
+        UISounds.shared.knock(request.id, person: request.name, borrows: false, host: host)
         guard panel != .share else { return }
         showHint(.request(request), after: 0, for: 14)
     }
@@ -3243,7 +3244,7 @@ final class SessionController: NSObject, ObservableObject {
     /// haut à droite, deux minutes au plus ; l'image et le clavier restent à l'hôte.
     private func lendRequestArrived(_ request: LendRequest) {
         guard isLive, phase != .ending else { return }
-        if !request.slot { UISounds.shared.play(.knock, id: request.id) }
+        if !request.slot { UISounds.shared.knock(request.id, person: request.name, borrows: true, host: host) }
         lendAsked = request
         Self.announce(request.slot ? LendText.slotStarts(request.name) : LendText.wantsToBorrow(request.name) + " " + lendWords("ifYouAcceptYourSession"))
     }
