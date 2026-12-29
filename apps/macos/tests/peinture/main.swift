@@ -305,13 +305,13 @@ final class Steps: @unchecked Sendable {
         expect(near(at(arrow, 216, 906), [0, 0, 255]) && near(at(arrow, 216, 926), [255, 0, 0]) && near(at(arrow, 240, 916), at(plain, 240, 916), 0), "le pointeur de l'ordinateur est dans l'image, à sa place et à l'endroit")
         renderer.setPointer(nil)
         // Le vrai bloc, sans fenêtre : son image passe dans la vidéo et s'y efface.
-        let block = CrystalBlock(place: HomeLayout(size: size, kind: .alone).block), fade = OverlayFade(), steps = Steps()
+        let block = CrystalBlock(place: HomeLayout(size: size, kind: .alone).block), fade = OverlayFade(), said = Steps()
         block.attach { NSScreen.main?.displayLink(target: $0, selector: $1) }
         block.resize(size, scale: 1)
         block.setPicture(image(1600, 900))
         block.setCarrier { image, at, cover in
             let carried = fade.step(image, at: at, cover: cover)
-            steps.add(cover, carried, at)
+            said.add(cover, carried, at)
             return carried
         }
         var gone = false
@@ -321,17 +321,20 @@ final class Steps: @unchecked Sendable {
         var layerOut = false
         let limit = CACurrentMediaTime() + 12
         while !gone, CACurrentMediaTime() < limit {
-            if steps.all.count > 0 { _ = draw("fondu", [], n: 1, save: false) }
-            if steps.all.contains(where: \.carried) { layerOut = layerOut || (block.layer.sublayers ?? []).allSatisfy(\.isHidden) }
+            if !said.all.isEmpty { _ = draw("fondu", [], n: 1, save: false) }
+            if said.all.contains(where: { $0.carried }) { layerOut = layerOut || (block.layer.sublayers ?? []).allSatisfy(\.isHidden) }
             try? await Task.sleep(for: .milliseconds(12))
         }
-        let all = steps.all, first = all.firstIndex { $0.carried } ?? all.count
+        let all = said.all, first = all.firstIndex { $0.carried } ?? all.count
         print("fondu du bloc : \(all.count) images, portées par la vidéo dès la \(first + 1)e, opacité \(String(format: "%.2f", all.dropFirst(first).first?.cover ?? -1))")
         expect(gone && first < all.count / 3 && layerOut, "l'image du bloc passe dans la vidéo, et sa couche s'en va")
-        expect(all.first.map { abs($0.at.width - size.width) < 1 && abs($0.at.midY - size.height / 2) < 1 } == true, "à la place de l'image")
+        let r = all.first?.at ?? .zero
+        expect(abs(r.width - size.width) < 1 && abs(r.midY - size.height / 2) < 1, "à la place de l'image")
         _ = fade.step(image(1600, 900), at: CGRect(origin: .zero, size: size), cover: 0.5)
         let half = draw("fondu à mi-chemin", []), over = at(plain, 700, 300), under = at(plain, 700, 1400)
-        expect(near(at(half, 700, 300), [over[0] / 2, over[1] / 2, (over[2] + 255) / 2]) && near(at(half, 700, 1400), [(under[0] + 255) / 2, under[1] / 2, under[2] / 2]), "à mi-chemin, moitié bloc, moitié vidéo, à l'endroit")
+        let high: [Int] = [over[0] / 2, over[1] / 2, (over[2] + 255) / 2], low: [Int] = [(under[0] + 255) / 2, under[1] / 2, under[2] / 2]
+        let upright = near(at(half, 700, 300), high) && near(at(half, 700, 1400), low)
+        expect(upright, "à mi-chemin, moitié bloc, moitié vidéo, à l'endroit")
         fade.end()
         expect(draw("fondu fini", [], save: false) == plain, "fini, il ne reste rien dans l'image")
         renderer.setFade(nil)

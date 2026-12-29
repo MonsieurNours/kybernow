@@ -12,9 +12,10 @@ Le 29/12/2026, un écran 4K à 160 Hz s'est bloqué pendant une session. La caus
 2. `SurfacePainter` (`apps/macos/KyberNow/Cristal/SurfacesPeintes.swift`) peint la vue dans une texture quand elle change : une demande, puis deux peintures identiques de suite, et il s'arrête.
 3. Avis, cartes, chiffres gardés à l'écran et raccourcis se trouvent d'après ce qui se voit dans la vue : une surface nouvelle passe d'elle-même dans l'image. Le bouton flottant et les consoles prennent le même chemin.
 4. `VideoRenderer` pose la texture au pixel près, avec l'image de la vidéo. Le front à 45°, son trait de lumière et le flou des maquettes (26 points) sont calculés dans cette passe.
-5. La vidéo mène. L'image affichée n'est redessinée que si la vidéo n'en a pas donné depuis un soixantième de seconde.
+5. Le pointeur de l'ordinateur, en mode jeu, est posé à sa dernière place connue avec chaque image. Au départ d'une session, l'image du bloc s'efface dans la vidéo : sa couche attend au-dessus, le temps que deux images la portent, puis s'en va.
+6. La vidéo mène. L'image affichée n'est redessinée que si la vidéo n'en a pas donné depuis un soixantième de seconde.
 
-Éteint d'office tant que l'essai sur écran n'a pas eu lieu. Un secours sans ligne dans les réglages, lu au départ d'une session : `defaults write <app> surfacesPeintes -bool YES` l'allume, `NO` rend l'ancien affichage. Si l'image s'arrête (écran bloqué), la vue se montre de nouveau.
+Éteint d'office tant que l'essai sur écran n'a pas eu lieu. Un secours sans ligne dans les réglages, lu au départ d'une session : `defaults write <app> surfacesPeintes -bool YES` l'allume, `NO` rend l'ancien affichage. Au lancement, `-surfacesPeintes YES` vaut pour cette fois. Le journal dit au départ de chaque session lequel sert, sur quel écran et à quelle cadence. Si l'image s'arrête (écran bloqué), la vue de cet écran se montre de nouveau ; le bouton flottant reste dans l'image du sien.
 
 ## Mesures (M4 Max, hors écran, 3840 × 2160)
 
@@ -32,10 +33,10 @@ Temps de processeur, code optimisé, Mac pas tout à fait au repos. Entre deux t
 
 ## Pas encore fait
 
-- Le fondu du bloc, 420 ms, une fois au début d'une session : une couche ordinaire au-dessus de la vidéo.
+- Encore au-dessus de la vidéo : la couche du bloc pendant les premières images du fondu, la question de macOS à la fin d'un prêt, et ce que macOS pose lui-même.
 - La connexion, l'image coupée et la fin : aucune vidéo ne bouge, la vue SwiftUI se montre comme avant.
 - L'arrivée des éléments d'un panneau, l'un après l'autre, pendant l'ouverture.
 - Les infobulles sont des fenêtres de macOS, qui feraient composer l'image : retirées quand ce tracé est allumé, leur texte reste au lecteur d'écran. À tracer dans l'image.
 - Sur écran : si une vue à l’opacité 0 laisse l’image directe. Clics, lecteur d’écran et conduite sans souris sont vérifiés, dans une fenêtre hors des écrans.
 
-Essais : `apps/macos/tests/peintre` (le peintre seul, à chaque PR), `apps/macos/tests/peinture` (la vraie interface, hors écran, app construite d'abord), `apps/macos/tests/surimpression` (sur écran, avec l'accord de son utilisateur).
+Essais : `apps/macos/tests/peintre` (le peintre seul, à chaque PR), `apps/macos/tests/peinture` (la vraie interface, hors écran, app construite d'abord), `apps/macos/tests/surimpression` (sur écran, avec l'accord de son utilisateur ; `suite.sh` joue `temoin`, `integree` et `transparente`, les deux derniers 20 s, avec l'enveloppe de l'app).
