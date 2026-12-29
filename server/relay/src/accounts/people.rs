@@ -336,18 +336,26 @@ impl Store {
     /// sources confondues (à lui, à ses organisations, à ses groupes, aux groupes d'ordinateurs) ;
     /// les droits déjà échus n'y sont pas.
     pub fn rights_ends(&self, account: i64, station: &str, now: i64) -> Result<Vec<(Right, Option<i64>)>> {
-        let mut stmt = self.conn.prepare(&format!(
+        self.rights_ends_within(account, station, now, None)
+    }
+
+    /// De même, sans ce qui vient d'une organisation hors de `orgs`.
+    pub fn rights_ends_within(&self, account: i64, station: &str, now: i64, orgs: Option<&[i64]>) -> Result<Vec<(Right, Option<i64>)>> {
+        let orgs = orgs.map(serde_json::to_string).transpose()?;
+        let mut stmt = self.conn.prepare_cached(&format!(
             "SELECT g.rights, g.expires_at, g.right_ends FROM grants g WHERE g.station = ?3 AND {LIVE} AND (
                  g.account = ?1
-                 OR (g.grp IS NULL AND g.org IN (SELECT org FROM org_members WHERE account = ?1))
-                 OR g.grp IN (SELECT grp FROM group_members WHERE account = ?1))
+                 OR (g.grp IS NULL AND g.org IN (SELECT org FROM org_members WHERE account = ?1)
+                     AND (?4 IS NULL OR g.org IN (SELECT value FROM json_each(?4))))
+                 OR g.grp IN (SELECT gm.grp FROM group_members gm JOIN org_groups og ON og.id = gm.grp WHERE gm.account = ?1
+                     AND (?4 IS NULL OR og.org IN (SELECT value FROM json_each(?4)))))
              UNION ALL
              SELECT gg.rights, NULL, NULL FROM group_grants gg JOIN station_groups sg ON sg.id = gg.sgroup
                  JOIN station_group_members m ON m.sgroup = gg.sgroup
                  JOIN stations s ON s.id = m.station AND s.org = sg.org
              WHERE m.station = ?3 AND {GROUP_GRANT_FOR}"
         ))?;
-        let rows = stmt.query_map(params![account, now, station], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<i64>>(1)?, r.get::<_, Option<String>>(2)?)))?;
+        let rows = stmt.query_map(params![account, now, station, orgs], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<i64>>(1)?, r.get::<_, Option<String>>(2)?)))?;
         let mut best: Vec<(Right, Option<i64>)> = Vec::new();
         for row in rows {
             let (text, end, ends) = row?;
@@ -509,9 +517,10 @@ impl Store {
     /// La double authentification du compte : TOTP active, ou une passkey (qui la vaut) ; pas tant
     /// qu'une passkey d'avant un mot de passe refait par e-mail est attendue ([`Store::await_passkey`]).
     pub fn two_factor(&self, account: i64) -> Result<bool> {
-        let n: i64 = self.conn.query_row(
+        let n: i64 = self.conn.prepare_cached(
             "SELECT (SELECT COUNT(*) FROM totp WHERE account = ?1 AND activated_at IS NOT NULL) + (SELECT COUNT(*) FROM passkeys WHERE account = ?1)
              WHERE NOT EXISTS (SELECT 1 FROM passkey_awaited WHERE account = ?1)",
+        )?.query_row(
             [account],
             |r| r.get(0),
         ).optional()?.unwrap_or(0);
@@ -642,27 +651,45 @@ pub struct Standing {
     pub manage: bool,
     /// Le droit Administrer lui est donné, mais il n'a pas la double authentification.
     pub admin_needs_2fa: bool,
+    /// Ceux de ses droits qui ont une échéance, et laquelle.
+    pub ends: Vec<(Right, i64)>,
+    /// Tout lui est ouvert par son rôle : propriétaire, ou il gère l'organisation propriétaire.
+    pub by_role: bool,
 }
 
-impl Accounts {
+impl Store {
     /// Ce qu'un compte peut faire de cette Station (`None` : rien).
-    pub fn standing(&self, account: &Account, station: &StationRow) -> Option<Standing> {
-        let now = self.now();
-        let db = self.db();
+    pub fn standing(&self, account: &Account, station: &StationRow, now: i64) -> Result<Option<Standing>> {
         let mine = station.account == Some(account.id);
-        let two_factor = db.has_two_factor(account);
+        let two_factor = account.sso_session || self.two_factor(account.id)?;
         // Lot 5 : les Propriétaires et Administrateurs de l'organisation propriétaire ont tout, avec la double authentification.
-        let org_admin = station.org.is_some_and(|o| db.org_role(o, account.id).ok().flatten().is_some_and(|r| r.manages())) && two_factor;
-        let mut rights = if mine || org_admin { Rights::new(Right::ALL) } else { db.granted_rights(account.id, &station.id, now).unwrap_or_default() };
+        let role = match station.org {
+            Some(org) => self.org_role(org, account.id)?,
+            None => None,
+        };
+        let org_admin = role.is_some_and(|r| r.manages()) && two_factor;
+        let given = if mine || org_admin { Vec::new() } else { self.rights_ends(account.id, &station.id, now)? };
+        let mut rights = if mine || org_admin { Rights::new(Right::ALL) } else { live_rights(&given, now) };
         let admin_needs_2fa = rights.has(Right::Admin) && !two_factor;
         if admin_needs_2fa {
             rights = rights.iter().filter(|r| *r != Right::Admin).collect();
         }
         if rights.is_empty() {
-            return None;
+            return Ok(None);
         }
         let manage = mine || org_admin || rights.has(Right::Admin);
-        Some(Standing { rights, mine, manage, admin_needs_2fa })
+        let ends = given.into_iter().filter_map(|(r, end)| Some((r, end?))).filter(|(r, _)| rights.has(*r)).collect();
+        Ok(Some(Standing { rights, mine, manage, admin_needs_2fa, ends, by_role: mine || org_admin }))
+    }
+}
+
+impl Accounts {
+    /// Ce qu'un compte peut faire de cette Station (`None` : rien, ou la base ne répond pas).
+    pub fn standing(&self, account: &Account, station: &StationRow) -> Option<Standing> {
+        self.db().standing(account, station, self.now()).unwrap_or_else(|e| {
+            tracing::warn!("droits pas lus : {e:#}");
+            None
+        })
     }
 
     /// Les droits d'un compte sur une Station rattachée.

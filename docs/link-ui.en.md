@@ -306,11 +306,11 @@ iPad: ⌃⌥⌘C, D, R, S and V do the same as on the Mac (added on 02/12/2026; 
 | ⌃⌥⌘F, Ctrl+Alt+Shift+F | « Sortir : quitter le plein écran » | “Exit: leave full screen” | Mac; Windows, Linux |
 | Click another window | « Sortir » | “Exit” | Mac, Windows, Linux |
 
-**3. « Manette » / “Controller”** (computer session; not Windows, where controllers go to the game)
+**3. « Manette » / “Controller”** (computer session; not the Windows app, where controllers go to the game; in the browser, when a controller is connected)
 
 | Keys | Français | English | Apps |
 |---|---|---|---|
-| L1 + R1 + Start + Select (held) | « Barre de session » (Mac, iPhone, iPad, Android except TV); « Menu » (Apple TV, Android TV, Linux, LG); below « Réglage de l'ordinateur » when it can be turned off | “Session bar”; “Menu”; “Computer setting” | Mac, iPhone, iPad, Apple TV, Android, Linux, LG |
+| L1 + R1 + Start + Select (held) | « Barre de session » (Mac, iPhone, iPad, Android except TV); « Ouvrir ou fermer la barre » (browser); « Menu » (Apple TV, Android TV, Linux, LG); below « Réglage de l'ordinateur » when it can be turned off | “Session bar”; “Menu”; “Computer setting” | Mac, iPhone, iPad, Apple TV, Android, Linux, LG, browser |
 | D-pad, A, B | « Dans la barre ou le menu : aller, choisir, fermer » | “In the bar or menu: move, select, close” | the same |
 | Start or Select | « Menu, pour un invité sans les manettes » | “Menu, for a guest without the controllers” | Android, Linux, LG |
 | Start held (Apple TV: Menu or Options held) | « Bouton Guide » (« Si le bouton Guide est sur Appui long ») | “Guide button” (“If the Guide button is set to Long press”) | Apple TV, Android |
