@@ -23,7 +23,7 @@ fn client_cfg(relay: &kybernow_relay::Relay, pki: &Pki, station: &str, force_tcp
 
 /// Écho TCP puis UDP par le point d'écoute Kyber du tunnel (même port).
 async fn echo_through(tunnel: &Tunnel) {
-    let kyber = tunnel.listen_kyber().await.unwrap();
+    let kyber = tunnel.listen_kyber(None).await.unwrap();
     let mut tcp = TcpStream::connect(kyber.addr()).await.unwrap();
     let big: Vec<u8> = (0..200_000u32).map(|i| (i % 251) as u8).collect();
     tcp.write_all(&big).await.unwrap();
@@ -93,7 +93,7 @@ async fn autorisations_refusees_par_la_station() {
             other => panic!("flux accepté : {:?}", other.err()),
         }
         // Le flux TCP vers Kyber est lâché par la Station : fermé chez l'app.
-        let kyber = tunnel.listen_kyber().await.unwrap();
+        let kyber = tunnel.listen_kyber(None).await.unwrap();
         let mut tcp = TcpStream::connect(kyber.addr()).await.unwrap();
         let _ = tcp.write_all(b"bonjour").await;
         let mut buf = [0u8; 16];
@@ -152,7 +152,7 @@ async fn console_par_la_station(client_tcp: bool) {
     let refused = |c: ConsoleTarget| {
         let tunnel = tunnel.clone();
         async move {
-            let mut f = tunnel.flow_to(tunnel.new_key(), Some(c));
+            let mut f = tunnel.flow_to(tunnel.new_key(), Some(c), None);
             match f.receiver.ready().await {
                 Err(TunnelError::FlowRefused(why)) => why,
                 other => panic!("flux accepté : {other:?}"),
@@ -214,7 +214,7 @@ async fn reconnexion_de_la_station() {
         other.joined().await;
         let tunnel = Tunnel::open(client_cfg(&relay, &pki, identity.id(), false)).await.unwrap();
         assert!(tunnel.wait_station(T).await);
-        let kyber = tunnel.listen_kyber().await.unwrap();
+        let kyber = tunnel.listen_kyber(None).await.unwrap();
         let udp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
         udp.connect(kyber.addr()).await.unwrap();
         let mut buf = [0u8; 64];
@@ -652,7 +652,7 @@ async fn le_relais_redemarre() {
         station.joined().await;
         let tunnel = Tunnel::open(client_cfg(&first, &pki, station.id(), false)).await.unwrap();
         assert!(tunnel.wait_station(T).await);
-        let kyber = tunnel.listen_kyber().await.unwrap();
+        let kyber = tunnel.listen_kyber(None).await.unwrap();
         let udp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
         udp.connect(kyber.addr()).await.unwrap();
         let mut buf = [0u8; 64];
@@ -715,7 +715,7 @@ async fn recherches_de_code_limitees() {
 /// Un client occupé : une connexion vers Kyber relayée, gardée ouverte
 /// (l'écho a répondu : le relais la compte).
 async fn busy(tunnel: &Tunnel) -> (kybernow_tunnel::client::LocalListener, TcpStream) {
-    let kyber = tunnel.listen_kyber().await.unwrap();
+    let kyber = tunnel.listen_kyber(None).await.unwrap();
     let mut tcp = TcpStream::connect(kyber.addr()).await.unwrap();
     tcp.write_all(b"x").await.unwrap();
     let mut one = [0u8; 1];
@@ -1631,4 +1631,36 @@ async fn l_ecran_dans_un_navigateur_par_la_connexion_de_controle() {
     })
     .await
     .expect("délai");
+}
+
+/// Deux porteurs sur un même tunnel : chacun son point d'écoute, et la Station
+/// sait à qui est chaque flux, en TCP comme en UDP. Le relais n'y touche pas,
+/// et refuse un nom mal formé.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn chaque_flux_dit_son_porteur() {
+    let pki = pki();
+    let relay = relay(&pki, |_| {}).await;
+    let station = fake_station(relay_addr(&relay), pki.roots.clone(), false, Policy::default());
+    station.joined().await;
+    let tunnel = Tunnel::open(client_cfg(&relay, &pki, station.id(), false)).await.unwrap();
+    assert!(tunnel.wait_station(T).await);
+    for holder in [Some("session"), Some("ecran"), None] {
+        let kyber = tunnel.listen_kyber(holder.map(str::to_string)).await.unwrap();
+        let mut tcp = TcpStream::connect(kyber.addr()).await.unwrap();
+        tcp.write_all(b"tcp").await.unwrap();
+        let mut back = [0u8; 3];
+        timeout(T, tcp.read_exact(&mut back)).await.expect("écho TCP").unwrap();
+        let udp = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        udp.connect(kyber.addr()).await.unwrap();
+        udp.send(b"udp").await.unwrap();
+        timeout(T, udp.recv(&mut back)).await.expect("écho UDP").unwrap();
+        let told = station.headers.lock().unwrap().iter().rfind(|h| h.kind == StreamKind::KyberTcp).unwrap().holder.clone();
+        assert_eq!(told.as_deref(), holder, "TCP");
+        assert_eq!(station.flow_holders.lock().unwrap().last().unwrap().as_deref(), holder, "UDP");
+    }
+    let mut bad = tunnel.flow_to(tunnel.new_key(), None, Some("pas un nom".into()));
+    match bad.receiver.ready().await {
+        Err(TunnelError::FlowRefused(why)) => assert_eq!(why, "bad_request"),
+        other => panic!("flux accepté : {other:?}"),
+    }
 }

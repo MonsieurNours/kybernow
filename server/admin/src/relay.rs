@@ -189,6 +189,8 @@ enum Holder {
 /// une par porteur : en retirer une ne touche pas aux autres.
 struct Grant {
     holder: Holder,
+    /// Le nom que l'app donne aux flux de ce porteur ([`Relay::holder_name`]).
+    name: Option<String>,
     /// Son rang : un flux qui s'ouvre est au dernier porteur venu.
     rank: u64,
     /// Le compte Kyber sous lequel il l'a obtenue (vide pour un invité) : un
@@ -521,18 +523,37 @@ impl Relay {
 
     /// `opens` : le porteur ouvre (ou rouvre) sa session, et les flux qui
     /// suivent sont à lui ; sinon, il prolonge.
-    fn grant(&self, client: &str, holder: Holder, user: &str, opens: bool) {
+    /// Rend le nom à donner à l'app, qui l'écrit sur chacun de ses flux.
+    fn grant(&self, client: &str, holder: Holder, user: &str, opens: bool) -> Option<String> {
+        let name = self.holder_name(client, &holder);
         let mut grants = self.grants.lock().unwrap();
         let mine = grants.entry(client.to_string()).or_default();
         let old = mine.iter().position(|g| g.holder == holder).map(|i| mine.remove(i).rank);
         let rank = old.filter(|_| !opens).unwrap_or_else(|| self.ranks.fetch_add(1, Ordering::Relaxed) + 1);
-        mine.push(Grant { holder, rank, user: user.to_string(), until: Instant::now() + GRANT });
+        mine.push(Grant { holder, name: name.clone(), rank, user: user.to_string(), until: Instant::now() + GRANT });
+        name
     }
 
-    /// À qui est ce flux : au porteur qui l'avait déjà, s'il tient encore,
-    /// sinon au dernier venu. `None` : personne n'est autorisé.
-    fn owner(&self, client: &str, key: Option<u32>) -> Option<Holder> {
+    /// Le nom d'un porteur sur ce client, toujours le même (un redémarrage
+    /// d'Admin ne change rien aux flux de l'app) et qui ne dit rien au relais.
+    fn holder_name(&self, client: &str, holder: &Holder) -> Option<String> {
+        let (kind, id) = match holder {
+            Holder::Guest(id) => ("guest", id),
+            Holder::Device(id) => ("device", id),
+            Holder::Near(id) => ("near", id),
+        };
+        Some(self.identity()?.opaque_name("kn-porteur/1", &[client, kind, id]))
+    }
+
+    /// À qui est ce flux : au porteur que l'app désigne (`wanted`), et à lui
+    /// seul ; sans nom (une app ou un relais d'avant), au porteur qui l'avait
+    /// déjà, s'il tient encore, sinon au dernier venu. `None` : refusé.
+    fn owner(&self, client: &str, key: Option<u32>, wanted: Option<&str>) -> Option<Holder> {
         let now = Instant::now();
+        if let Some(wanted) = wanted {
+            let grants = self.grants.lock().unwrap();
+            return grants.get(client)?.iter().find(|g| g.until > now && g.name.as_deref() == Some(wanted)).map(|g| g.holder.clone());
+        }
         let had = key.and_then(|k| self.kyber_flows.lock().unwrap().get(&(client.to_string(), k)).cloned());
         let grants = self.grants.lock().unwrap();
         let valid = || grants.get(client).into_iter().flatten().filter(|g| g.until > now);
@@ -540,8 +561,8 @@ impl Relay {
     }
 
     /// Un invité accepté joint Kyber par ce client du relais (`wait`, `beat`, `join`).
-    pub fn grant_guest(&self, via: &Via, guest_id: &str) {
-        self.grant(&via.client, Holder::Guest(guest_id.to_string()), "", false);
+    pub fn grant_guest(&self, via: &Via, guest_id: &str) -> Option<String> {
+        self.grant(&via.client, Holder::Guest(guest_id.to_string()), "", false)
     }
 
     /// Un appareil appairé joint Kyber par ce client (`prepare`, signe de vie).
@@ -551,10 +572,15 @@ impl Relay {
     }
 
     /// Un appareil qui n'est pas en session joint Kyber sous ce nom.
-    /// Servira aux appareils proches.
-    #[allow(dead_code)]
-    pub fn grant_near(&self, via: &Via, kyber_name: &str, user: &str) {
-        self.grant(&via.client, Holder::Near(kyber_name.to_string()), user, true);
+    /// Servira à l'écran en plus et à la session qui passe.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn grant_near(&self, via: &Via, kyber_name: &str, user: &str) -> Option<String> {
+        self.grant(&via.client, Holder::Near(kyber_name.to_string()), user, true)
+    }
+
+    /// Le nom que l'app donne aux flux de la session de cet appareil.
+    pub fn device_holder(&self, via: &Via, device_id: &str) -> Option<String> {
+        self.holder_name(&via.client, &Holder::Device(device_id.to_string()))
     }
 
     pub fn authorized(&self, client: &str) -> bool {
@@ -1271,7 +1297,7 @@ fn kyber_tcp<I>(s: &AppState, header: &StreamHeader, mut stream: I)
 where
     I: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
-    let Some(holder) = s.relay.owner(&header.client, None) else {
+    let Some(holder) = s.relay.owner(&header.client, None, header.holder.as_deref()) else {
         tracing::debug!("relais : {} n'est pas autorisé à joindre Kyber", header.client);
         return;
     };
@@ -1302,7 +1328,7 @@ where
 /// Un flux UDP vers Kyber (l'image) : accepté pour un client autorisé, de
 /// l'adresse du réseau local vers Kyber à la même adresse.
 fn kyber_flow(s: &AppState, req: FlowRequest) {
-    let Some(holder) = s.relay.owner(&req.client, Some(req.key)) else {
+    let Some(holder) = s.relay.owner(&req.client, Some(req.key), req.holder.as_deref()) else {
         tracing::debug!("relais : flux UDP refusé à {}", req.client);
         req.refuse("not_authorized");
         return;
@@ -1311,13 +1337,13 @@ fn kyber_flow(s: &AppState, req: FlowRequest) {
         req.refuse("kyber");
         return;
     };
-    let (client, key) = (req.client.clone(), req.key);
+    let (client, key, wanted) = (req.client.clone(), req.key, req.holder.clone());
     // Noté avant : retiré à l'instant, il se ferme avec son porteur.
     s.relay.kyber_flows.lock().unwrap().insert((client.clone(), key), holder.clone());
     if let Err(e) = req.accept(SocketAddr::new(lan, 0), SocketAddr::new(lan, port)) {
         tracing::warn!("relais : flux UDP de {client} vers Kyber impossible : {e}");
     }
-    if s.relay.owner(&client, Some(key)) != Some(holder)
+    if s.relay.owner(&client, Some(key), wanted.as_deref()) != Some(holder)
         && let Some(agent) = s.relay.agent()
     {
         agent.close_flows(&client, &[key]);
@@ -2007,7 +2033,7 @@ mod tests {
         let via = Via { kind: StreamKind::AdminTls, client: "c1".into() };
         let device = || Holder::Device("mac".into());
         let open = |key: u32| {
-            let h = relay.owner("c1", Some(key));
+            let h = relay.owner("c1", Some(key), None);
             if let Some(h) = &h {
                 relay.kyber_flows.lock().unwrap().insert(("c1".into(), key), h.clone());
             }
@@ -2035,6 +2061,31 @@ mod tests {
         assert_eq!(left(), [2, 3]);
         relay.revoke_guest("g1");
         assert!(left().is_empty() && !relay.authorized("c1"));
+    }
+
+    /// L'app désigne son porteur : le flux est à lui ou n'est à personne.
+    #[test]
+    fn un_flux_va_au_porteur_que_l_app_designe() {
+        let dir = std::env::temp_dir().join(format!("kn-porteur-{}", hex::encode(rand::random::<[u8; 6]>())));
+        std::fs::create_dir_all(&dir).unwrap();
+        let relay = Relay::new(&dir);
+        let via = |c: &str| Via { kind: StreamKind::AdminTls, client: c.into() };
+        relay.note_session(&via("c1"), "mac", "mac", "Mac");
+        let session = relay.device_holder(&via("c1"), "mac").expect("nom de la session");
+        let screen = relay.grant_near(&via("c1"), "kn-near-1", "mac").expect("nom de l'écran");
+        assert!(kybernow_tunnel::msg::holder_ok(&session) && session != screen);
+        let own = |key, name: &str| relay.owner("c1", key, Some(name));
+        assert_eq!(own(None, &session), Some(Holder::Device("mac".into())), "même si l'écran est venu après");
+        assert_eq!(own(Some(7), &screen), Some(Holder::Near("kn-near-1".into())));
+        // Le nom vaut sur ce client seulement, et ne change pas avec le temps.
+        relay.grant_near(&via("c2"), "kn-near-1", "mac");
+        assert_eq!(relay.owner("c2", None, Some(&screen)), None);
+        assert_eq!(Relay::new(&dir).device_holder(&via("c1"), "mac"), Some(session.clone()), "après un redémarrage");
+        // Parti ou inconnu : refusé, jamais donné à un autre porteur.
+        relay.revoke_near("kn-near-1");
+        assert_eq!((own(Some(7), &screen), own(None, "inconnu")), (None, None));
+        assert_eq!(own(None, &session), Some(Holder::Device("mac".into())));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

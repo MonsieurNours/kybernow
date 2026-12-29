@@ -197,7 +197,40 @@ async fn une_session_renommee_se_coupe_aussi() {
     s.activity.request_end();
     s.activity.end_asked_long_ago();
     cut::overdue(s).await;
+    let closed = [kyber.closed().await.0, kyber.closed().await.0];
+    assert!(closed.contains(&"kn-near-7".to_string()) && closed.contains(&user), "{closed:?}");
+}
+
+/// Une session passée d'un appareil à l'autre, puis reprise par un troisième :
+/// son nom et son compte se ferment. Le même compte peut revenir aussitôt, et
+/// l'ordre ne se redit pas sur lui.
+#[tokio::test]
+async fn la_reprise_ferme_le_nom_et_le_compte() {
+    let st = station();
+    let s = &st.s;
+    let mut kyber = fake_kyber(&st).await;
+    let passed = || {
+        s.activity.begin(Some(info("id-trusted", "trusted")), "trusted", None, None);
+        s.activity.renamed("id-trusted", "kn-near-7");
+        s.activity.live().unwrap()
+    };
+    for by in ["added", "trusted"] {
+        cut::replaced(s, &passed(), by).await;
+        let closed = [kyber.closed().await, kyber.closed().await];
+        assert_eq!(closed, [("kn-near-7".to_string(), 0), ("trusted".to_string(), 0)], "par {by}");
+    }
+    // Kyber muet : redit pour le nom seulement, jamais pour le compte de celui qui arrive.
+    let port = |p: u16| s.kyber.apply(&std::collections::BTreeMap::from([("network.port".to_string(), Some(json!(p)))])).unwrap();
+    let mute = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    port(mute.local_addr().unwrap().port());
+    cut::replaced(s, &passed(), "trusted").await;
+    drop(mute);
+    let mut kyber = fake_kyber(&st).await;
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    cut::repeat(s).await;
     assert_eq!(kyber.closed().await.0, "kn-near-7");
+    cut::repeat(s).await;
+    assert!(kyber.closed.try_recv().is_err(), "rien pour le compte du nouveau");
 }
 
 /// Plus de confiance : la session continue.
