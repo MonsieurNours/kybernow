@@ -3462,7 +3462,7 @@ mod tests {
     const FENETRE: Mode = Mode { width: 1400, height: 900, refresh: 60 };
     const PLACE: Follow = Follow { max_width: 3024, max_height: 1964, scale: 1 };
 
-    fn suivi() -> (Arc<Manager>, Simulated, Events) {
+    fn suivi() -> (Arc<Manager>, Simulated, Arc<Mutex<Vec<String>>>) {
         let (m, sim, events) = simulated(VdSettings::default());
         m.set_follow(Some(PLACE));
         m.start(Origin::App, TV, Some("matthieu".into()), Some("mac".into()), None, Some(PolicyChoice::Restore)).unwrap();
@@ -3472,10 +3472,10 @@ mod tests {
     #[test]
     fn l_ecran_suit_la_fenetre_sans_etre_refait() {
         let (m, sim, events) = suivi();
-        let created = sim.screen.lock().unwrap().created;
+        let built = sim.screen.lock().unwrap().isolations;
         assert!(m.resizes("mac") && !m.resizes("tv"));
         assert_eq!(m.resize("mac", FENETRE).unwrap(), Some(Resize::Changed(FENETRE)));
-        assert_eq!(sim.screen.lock().unwrap().created, created, "le même écran");
+        assert_eq!(sim.screen.lock().unwrap().isolations, built, "le même écran");
         // « Remettre » tient la nouvelle taille, pas celle du début.
         let fixes = sim.screen.lock().unwrap().mode_fixes;
         m.watch_tick(Instant::now());
@@ -3485,7 +3485,7 @@ mod tests {
         // Une reprise de la session, à la même taille, garde l'écran.
         m.set_follow(Some(PLACE));
         m.start(Origin::App, FENETRE, Some("matthieu".into()), Some("mac".into()), None, None).unwrap();
-        assert_eq!(sim.screen.lock().unwrap().created, created);
+        assert_eq!(sim.screen.lock().unwrap().isolations, built);
         assert!(m.resizes("mac"));
     }
 
