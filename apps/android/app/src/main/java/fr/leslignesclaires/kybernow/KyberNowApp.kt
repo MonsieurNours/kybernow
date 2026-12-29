@@ -23,7 +23,7 @@ internal fun android.content.Context.spokenIn(tag: String): android.content.res.
     createConfigurationContext(Configuration(resources.configuration).apply { setLocale(Locale.forLanguageTag(tag)) }).resources
 
 /** Ce que toute l'app partage : ordinateurs, manettes, découverte, décodeurs. */
-class KyberNowApp : Application() {
+open class KyberNowApp : Application() {
     lateinit var hosts: HostStore
         private set
     lateinit var gamepads: Gamepads
@@ -171,7 +171,7 @@ class KyberNowApp : Application() {
 
     /** `fr` ou `en` : réglage de l'app (Auto / Français / English), sinon le système. */
     fun language(): String {
-        val tag = chosenLanguage.ifEmpty { Locale.getDefault().language }
+        val tag = chosenLanguage.ifEmpty { super.getResources().configuration.locales[0].language }
         return if (tag.startsWith("fr")) "fr" else "en"
     }
 
@@ -189,6 +189,8 @@ class KyberNowApp : Application() {
     fun setLanguage(tag: String) {
         val chosen = if (tag == "auto") "" else tag
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) languages.edit().putString("choisie", chosen).apply()
+        // AppCompat lit la langue du système dans les ressources de l'app : traduites, elles la lui cacheraient (retour à « Auto »).
+        spoken = null
         AppCompatDelegate.setApplicationLocales(if (chosen.isEmpty()) LocaleListCompat.getEmptyLocaleList() else LocaleListCompat.forLanguageTags(chosen))
         speak()
     }
@@ -198,8 +200,11 @@ class KyberNowApp : Application() {
         val chosen = chosenLanguage
         spoken = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU || chosen.isEmpty()) null
         else baseContext.spokenIn(chosen)
-        Native.init(language(), fr.leslignesclaires.kybernow.model.Journal.dir(this).path)
+        tellCore(language())
     }
+
+    /** La langue des phrases du cœur. */
+    protected open fun tellCore(language: String) = Native.init(language, fr.leslignesclaires.kybernow.model.Journal.dir(this).path)
 
     /** Une langue choisie avant que l'app ne la garde elle-même : AppCompat ne la rend qu'au premier écran. */
     fun languageSeen() {
