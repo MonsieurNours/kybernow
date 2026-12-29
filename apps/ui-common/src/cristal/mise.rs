@@ -238,10 +238,8 @@ impl Bx {
     pub fn overflow(&self) -> (f32, f32) {
         let r = &self.layout.scrollable_overflow_rect;
         let (w, h) = (self.w() - self.layout.border.left - self.layout.border.right, self.h() - self.layout.border.top - self.layout.border.bottom);
-        // Le bout de la page moins le bord de la fenêtre, chacun posé sur son pixel, comme dans un navigateur.
-        let (x, y) = (self.x + self.layout.border.left + w, self.y + self.layout.border.top + h);
-        let (dx, dy) = ((r.right() - w).max(0.0), (r.bottom() - h).max(0.0));
-        ((x + dx).round() - x.round(), (y + dy).round() - y.round())
+        // La page moins la fenêtre, chacune arrondie au pixel, comme dans un navigateur.
+        ((r.right().round() - w.round()).max(0.0), (r.bottom().round() - h.round()).max(0.0))
     }
 }
 

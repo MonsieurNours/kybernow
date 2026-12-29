@@ -45,6 +45,8 @@ impl Ui {
     }
     pub(super) fn open_salon(&mut self, page: Page) -> bool {
         let (about, section) = match page { Page::Computer(m, s) => (About::Computer(m), s), Page::App(s) => (About::App, s) };
+        // Tant que l'app n'a rien dit de cette console, sa page s'ouvre ailleurs.
+        if about == About::App && self.world.handheld.version.is_empty() { return false }
         self.show_salon(about, section)
     }
     fn show_salon(&mut self, about: About, section: &str) -> bool {

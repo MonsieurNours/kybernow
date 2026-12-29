@@ -31,13 +31,13 @@ const LIST_TOP: f32 = 206.0;
 impl Ui {
     pub(super) fn open_tele(&mut self, page: Page) -> bool {
         let (machine, app, section) = match page { Page::Computer(m, s) => (m, false, s), Page::App(s) => (String::new(), true, s) };
-        if !app { self.select(&machine) }
-        self.close_all();
-        self.toast = None;
         let list = if app { &self.world.app.sections } else { match self.sheet(&machine) { Some(s) => &s.sections, None => return false } };
         let Some(first) = list.first().map(|s| s.key) else { return false };
         let known = list.iter().any(|s| s.key == section);
         let on = Tele { app, level: known as u8, section: if known { section } else { first }.into(), ..Tele::default() };
+        if !app { self.select(&machine) }
+        self.close_all();
+        self.toast = None;
         self.tele = Some(TvPages { machine: machine.clone(), on, turn: (!self.reduced).then(|| (self.now, false, Html::default())), ..TvPages::default() });
         self.mode = Mode::Settings;
         self.aim(None);
