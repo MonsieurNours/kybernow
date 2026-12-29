@@ -373,8 +373,15 @@
       "pyrowaveWarnNetwork": "Ce navigateur ne sait pas si vous êtes relié par câble. Sans câble Ethernet, PyroWave peut saccader : il lui faut environ 300 Mbit/s en 1080p. Gardez « Auto » si vous n'êtes pas sûr.",
       "pyrowaveWarnRelay": "Hors de chez vous, PyroWave passe par le relais et par votre connexion Internet : l'image risque de saccader. Gardez « Auto » si vous n'êtes pas sûr.",
       "pyrowave444": "Avec PyroWave, presque sans coût : seul le débit monte.",
-      "pyrowaveStation": "{name} ne propose pas PyroWave.",
-      "pyrowaveBrowser": "Ce navigateur ne sait pas décoder PyroWave.",
+      "pyrowaveNo": {
+        "station": "{name} ne propose pas PyroWave.",
+        "off": "PyroWave est coupé sur {name} : Admin, Dépannage, « Réglages avancés ».",
+        "card": "La carte graphique de {name} ne convient pas à PyroWave.",
+        "browser": "Ce navigateur ne sait pas décoder PyroWave.",
+        "webgpu": "PyroWave a besoin de WebGPU : ce navigateur ne l'a pas, ou l'a coupé. Essayez Chrome ou Edge à jour.",
+        "adapter": "Ce navigateur n'a pas accès à la carte graphique, dont PyroWave a besoin. Vérifiez que l'accélération matérielle est allumée.",
+        "engine": "Mettez la Station à jour pour lire PyroWave dans un navigateur."
+      },
       "pyrowaveLowered": "Définition ramenée à {width} × {height} pour tenir dans {mbps} Mbit/s.",
       "journal": "Télécharger le journal",
       "journalHelp": "Si l'app se ferme ou qu'une session se coupe, ce fichier texte raconte ce qui s'est passé. Joignez-le à votre message : vous choisissez à qui l'envoyer."

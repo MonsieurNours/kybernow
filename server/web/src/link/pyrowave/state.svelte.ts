@@ -5,6 +5,7 @@ import { engineKnowsPyroWave } from '../engine'
 import type { Info } from '../backend'
 import type { PyroWaveOffer } from '../plan'
 import type { ProbeResult } from './probe'
+import { t } from '../../lib/i18n/index.svelte'
 import { unavailable, type Unavailable } from './rules'
 
 export const pyrowave = $state<{ probe: ProbeResult | null }>({ probe: null })
@@ -38,6 +39,21 @@ export function browserDecodes(): boolean {
 /** Pourquoi « PyroWave » est inactif ; `null` s'il est offert. */
 export function whyUnavailable(info: Info | null): Unavailable | null {
   return unavailable(info?.pyrowave, browserDecodes())
+}
+
+/**
+ * La même chose, dite à la personne avec ce qui peut l'arranger : coupé dans Admin, carte graphique de l'ordinateur,
+ * WebGPU absent ou coupé, carte graphique refusée par le navigateur, moteur d'une Station trop ancienne. `null` s'il est
+ * offert.
+ */
+export function whyText(info: Info | null, name: string): string | null {
+  const why = whyUnavailable(info)
+  if (!why) return null
+  const reason = info?.pyrowave?.reason
+  if (why === 'station') return t(`web.settings.pyrowaveNo.${reason === 'off' ? 'off' : reason === 'vulkan' || reason === 'metal' ? 'card' : 'station'}`, { name })
+  const failure = pyrowave.probe?.reason
+  if (failure === 'webgpu' || failure === 'adapter') return t(`web.settings.pyrowaveNo.${failure}`)
+  return t(`web.settings.pyrowaveNo.${pyrowave.probe?.ok ? 'engine' : 'browser'}`)
 }
 
 /** Pour `choose()` : PyroWave possible, et le plafond de la Station. */
