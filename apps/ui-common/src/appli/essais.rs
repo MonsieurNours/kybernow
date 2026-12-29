@@ -443,3 +443,26 @@ fn le_menu_montre_tous_les_comptes() {
         t.wait(400.0);
     }
 }
+
+/// À la télé, le bloc refermé avance et se tourne de nouveau vers le bouton choisi.
+#[test]
+fn le_bloc_referme_retrouve_son_bouton() {
+    let mut t = Try::new(Place::Tv);
+    let pose = |t: &mut Try| {
+        let mut l = [0.0; 2];
+        for _ in 0..400 { t.now += 16.0; t.ui.frame(&mut t.win, t.now); let f = t.ui.block.tick(t.now); l = [f.n[12], f.n[13]] }
+        let p = t.ui.block.place();
+        [p.x as f32, p.y as f32, p.side as f32, l[0], l[1]].map(|v| (v * 20.0).round() / 20.0)
+    };
+    let before = pose(&mut t);
+    t.send(Event::Choose("[data-id=connect]".into()));
+    t.wait(1500.0);
+    t.ui.block.set_picture(Some((16.0, 9.0)));
+    t.ui.first_image();
+    pose(&mut t);
+    assert_eq!(t.ui.mode, Mode::Session);
+    t.ui.session_over();
+    let after = pose(&mut t);
+    assert_eq!(t.ui.mode, Mode::Home);
+    assert_eq!(before, after);
+}
