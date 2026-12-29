@@ -3,7 +3,8 @@
 //! impossible et pourquoi ; les mots viennent du catalogue, par la clé du réglage. Les mêmes données servent à la télé
 //! ([`super::reglages_tele`]), à la console portable et au boîtier ([`super::reglages_salon`]).
 
-use super::accueil::{Computer, State, Title, plain};
+use super::accueil::{Computer, State, Title};
+use kybernow_rules::titles::plain;
 use super::dispo::{self, Fonction};
 use super::{Tint, bt, btv, petit, picto, picto_c, repere, symbol, voyant, when, window_bar};
 use crate::cristal::Html;
