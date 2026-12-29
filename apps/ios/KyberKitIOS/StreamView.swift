@@ -94,7 +94,10 @@ public final class StreamView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
         didSet {
             // La barre s'ouvre pendant un glisser : le doigt qui se lève ne
             // passera plus par `held`, le clic ne reste pas enfoncé.
-            if touchesSuspended != oldValue { pointerLockChanged() }
+            if touchesSuspended != oldValue {
+                pointerLockChanged()
+                keyboardMouse.keepsMouse = touchesSuspended
+            }
             guard touchesSuspended, !oldValue else { return }
             releasePointerButtons()
         }

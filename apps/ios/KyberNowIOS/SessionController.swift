@@ -622,6 +622,7 @@ final class SessionController: SessionModel {
         guard on != external, phase != .ending, phase != .ended else { return }
         let display = ExternalDisplay.shared
         external = on
+        keepInputs()
         updateScreenHDR()
         streamView.showImage(in: on ? display.imageHost : nil)
         display.showingImage(on)
@@ -770,10 +771,8 @@ final class SessionController: SessionModel {
 
     func setBar(_ open: Bool) {
         guard phase == .streaming || !open else { return }
-        if !open, padMode {
+        if !open {
             padMode = false
-            GamepadBridge.shared.onCapturedPress = nil
-            GamepadBridge.shared.setCaptured(false)
             deck.clear()
         }
         guard open != barOpen else { return }
@@ -784,7 +783,22 @@ final class SessionController: SessionModel {
         measuresShown()
         refreshSignals()
         // Pupitre : tout l'écran reste le pavé tactile, barre ouverte ou non.
-        streamView.touchesSuspended = open && !external
+        keepInputs()
+    }
+
+    /// Les réglages sont ouverts par-dessus la session.
+    var covered = false { didSet { if covered != oldValue { keepInputs() } } }
+
+    /// Une fenêtre de l'app devant l'image garde le clavier, la souris et la
+    /// manette ; elle fermée, tout revient à l'ordinateur.
+    private func keepInputs() {
+        let keep = SessionRules.keepsInputs(drawer: barOpen, shortcuts: shortcuts != nil, settings: covered, external: external)
+        streamView.keyboardKeptByApp = keep
+        streamView.touchesSuspended = keep
+        // À la manette, le tiroir reste à elle même sur un écran externe.
+        let pad = keep || padMode
+        GamepadBridge.shared.onCapturedPress = pad ? { [weak self] in self?.padPressed($0) } : nil
+        GamepadBridge.shared.setCaptured(pad)
     }
 
     /// L1 + R1 + Start + Select : la barre s'ouvre et la manette la pilote, ou
@@ -792,20 +806,23 @@ final class SessionController: SessionModel {
     private func gamepadCombo() {
         guard phase == .streaming else { return }
         if shortcuts != nil { return closeShortcuts() }
-        if padMode {
+        if padMode || barOpen && !external {
             setBar(false)
         } else {
             deck.clear()
             padMode = true
-            GamepadBridge.shared.onCapturedPress = { [weak self] in self?.padPressed($0) }
-            GamepadBridge.shared.setCaptured(true)
             setBar(true)
+            keepInputs()
         }
     }
 
     /// La manette dans le tiroir : la croix va d'une commande à l'autre, A
     /// choisit, B revient d'un pas.
     private func padPressed(_ button: String) {
+        if covered { return }
+        if shortcuts != nil { return button == PadButton.b.name ? closeShortcuts() : () }
+        // Ouvert au doigt, le tiroir passe à la manette dès qu'elle parle.
+        if barOpen, !padMode { padMode = true }
         switch button {
         case PadButton.dpadLeft.name: deck.move(-1, 0)
         case PadButton.dpadRight.name: deck.move(1, 0)
@@ -955,13 +972,8 @@ final class SessionController: SessionModel {
         setBar(false)
         hideShortcutsReminder()
         if keyboardShown { toggleKeyboard() }
-        streamView.keyboardKeptByApp = true
-        streamView.touchesSuspended = true
-        GamepadBridge.shared.onCapturedPress = { [weak self] button in
-            if button == "b" { self?.closeShortcuts() }
-        }
-        GamepadBridge.shared.setCaptured(true)
         shortcuts = sheet
+        keepInputs()
     }
 
     /// Échap, ⌃⌥⌘/, la croix, un toucher à côté, B : la liste se ferme,
@@ -969,16 +981,19 @@ final class SessionController: SessionModel {
     func closeShortcuts() {
         guard shortcuts != nil else { return }
         shortcuts = nil
-        GamepadBridge.shared.onCapturedPress = nil
-        streamView.keyboardKeptByApp = false
-        streamView.touchesSuspended = barOpen && !external
-        if !padMode { GamepadBridge.shared.setCaptured(false) }
+        keepInputs()
     }
 
     /// ⌃⌥⌘ + touche au clavier de l'iPad : ce que font les tuiles et les
     /// boutons de la barre ; Échap, liste ouverte, la ferme.
     private func keyShortcut(_ key: String) {
-        if key == "escape" { return closeShortcuts() }
+        if key == "escape" {
+            // Échap, d'un pas : la liste, le panneau, puis le tiroir. Les réglages ont le leur.
+            if covered { return }
+            if shortcuts != nil { return closeShortcuts() }
+            if panel != nil { panel = nil } else { setBar(false) }
+            return
+        }
         if key == String(Shortcuts.listKey) { return toggleShortcuts() }
         guard phase == .streaming else { return }
         if shortcuts != nil { closeShortcuts() }

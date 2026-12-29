@@ -39,6 +39,14 @@ enum SessionRules {
         stage == .streaming || stage == .reconnecting
     }
 
+    /// iPhone et iPad : une fenêtre de l'app devant l'image (le tiroir, la liste
+    /// des raccourcis, les réglages) garde pour elle le clavier, la souris et
+    /// la manette ; rien n'agit derrière. Sur un écran externe, le tiroir reste
+    /// sur l'iPhone et ne couvre pas l'image.
+    static func keepsInputs(drawer: Bool, shortcuts: Bool, settings: Bool, external: Bool) -> Bool {
+        shortcuts || settings || drawer && !external
+    }
+
     /// La manette et la télécommande vont au jeu (Retour compris) seulement
     /// pendant l'image ; pendant la reconnexion, Retour revient à l'app.
     static func gameOwnsRemote(_ stage: SessionStep) -> Bool {

@@ -70,6 +70,11 @@ extension AppModel {
         }
     }
 
+    /// Une fenêtre est devant l'accueil : le clavier est à elle, rien n'agit derrière.
+    var windowOpen: Bool {
+        panel != nil || menu != nil || sheet != nil || removing != nil || signingOut != nil || mobileDataAsk != nil || calibrating || store.stationConfirm?.home == true || store.stationNotice != nil
+    }
+
     var selectedID: UUID? {
         get { selected }
         set { selected = newValue }
