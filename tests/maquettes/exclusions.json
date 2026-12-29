@@ -576,6 +576,14 @@
   {"apps": ["windows"], "ecrans": "barre.win.link.reveil.ok", "sel": ".y-h p", "raison": "l’ordinateur est réveillé : l’app en compte un de plus en ligne"},
   {"apps": ["windows"], "ecrans": "barre.win.link.plus*", "sel": ".y-t2,.y-r h2,h2", "raison": "espace fine avant « : » (docs/i18n.md)"},
   {"apps": ["windows"], "ecrans": "barre.win.link.repos,barre.win.link.pret,barre.win.link.connecte,barre.win.link.reveil*", "rect": [14, 300, 92, 98], "raison": "le cadrage de cette image d’exemple : l’app montre la jaquette entière du titre"},
-  {"apps": ["windows"], "ecrans": "barre.win.link.session.invite", "rect": [60, 36, 300, 26], "langue": "en", "raison": "« Spectator », le mot de l’app partout ; cette maquette seule écrit « Viewer »"}
+  {"apps": ["windows"], "ecrans": "barre.win.link.session.invite", "rect": [60, 36, 300, 26], "langue": "en", "raison": "« Spectator », le mot de l’app partout ; cette maquette seule écrit « Viewer »"},
+  {"apps": ["windows"], "ecrans": "session.fenetre.taille", "rect": [0, 0, 240, 108], "raison": "la vidéo étirée ou bordée et l’étiquette de taille : dans l’app Windows, l’image est dessinée hors de la page ; l’avis, lui, reste comparé"},
+  {"apps": ["windows"], "ecrans": "session.fenetre.taille", "rect": [690, 0, 230, 108], "raison": "la vidéo étirée ou bordée et l’étiquette de taille : dans l’app Windows, l’image est dessinée hors de la page ; l’avis, lui, reste comparé"},
+  {"apps": ["windows"], "ecrans": "session.fenetre.taille", "rect": [0, 108, 920, 340], "raison": "la vidéo étirée ou bordée et l’étiquette de taille : dans l’app Windows, l’image est dessinée hors de la page ; l’avis, lui, reste comparé"},
+  {"apps": ["windows"], "ecrans": "session.fenetre.taille", "rect": [230, 0, 460, 14], "raison": "la vidéo étirée ou bordée et l’étiquette de taille : dans l’app Windows, l’image est dessinée hors de la page ; l’avis, lui, reste comparé"},
+  {"apps": ["windows"], "ecrans": "session.fenetre.taille.non", "rect": [0, 0, 240, 72], "raison": "la vidéo étirée ou bordée et l’étiquette de taille : dans l’app Windows, l’image est dessinée hors de la page ; l’avis, lui, reste comparé"},
+  {"apps": ["windows"], "ecrans": "session.fenetre.taille.non", "rect": [690, 0, 230, 72], "raison": "la vidéo étirée ou bordée et l’étiquette de taille : dans l’app Windows, l’image est dessinée hors de la page ; l’avis, lui, reste comparé"},
+  {"apps": ["windows"], "ecrans": "session.fenetre.taille.non", "rect": [0, 72, 920, 376], "raison": "la vidéo étirée ou bordée et l’étiquette de taille : dans l’app Windows, l’image est dessinée hors de la page ; l’avis, lui, reste comparé"},
+  {"apps": ["windows"], "ecrans": "session.fenetre.taille.non", "rect": [230, 0, 460, 14], "raison": "la vidéo étirée ou bordée et l’étiquette de taille : dans l’app Windows, l’image est dessinée hors de la page ; l’avis, lui, reste comparé"}
  ]
 }

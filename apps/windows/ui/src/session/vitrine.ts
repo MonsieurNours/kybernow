@@ -159,7 +159,7 @@ export async function showSession(id: string, q: URLSearchParams, data: { fr: Da
     const s = (k: string, v = {}) => tx('session', `taille.${k}`, v)
     const failed = state === 'tailleNon'
     if (failed || e.etapes?.length) {
-      if (failed) d.hooks.notify(followNotice({ kind: 'failed', title: null, text: s('theComputerCouldntUseThis', { n: '1920\u00a0×\u00a01080' }), buttons: [], command: '' }, () => {}))
+      if (failed) d.hooks.notify(followNotice({ kind: 'failed', title: null, text: s('theComputerCouldntUseThis', { n: '1708\u00a0×\u00a01068' }), buttons: [], command: '' }, () => {}))
     } else d.hooks.notify(followNotice({ kind: 'question', title: s('matchTheDisplayToThis'), text: s('theGameChangesResolutionIt'), buttons: [s('keep'), s('match')], command: '' }, () => {}))
     await wait(900)
     root.dataset.vitrine = 'prete'
