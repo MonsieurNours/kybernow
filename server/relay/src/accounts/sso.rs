@@ -248,6 +248,12 @@ impl Sso {
                 .with_context(|| format!("SSO {} : secret du client {}", cfg.name, cfg.client_secret_file.display()))?;
             providers.push(Provider::new(cfg.clone(), secret.trim().to_string()));
         }
+        // Les parcours (`tests/parcours.mjs`) : un faux fournisseur, sans sortir de la machine.
+        #[cfg(feature = "vitrine")]
+        if let Ok(email) = std::env::var("KYBERNOW_VITRINE_IDP") {
+            let claims = serde_json::json!({ "iss": faux::ISSUER, "aud": "kybernow", "exp": 4_102_444_800i64, "sub": email, "email": email, "email_verified": true, "name": "Nora" });
+            return Ok(Sso { providers, http: faux::FakeIdp::new(claims) });
+        }
         Ok(Sso { providers, http: Arc::new(Https) })
     }
 
@@ -435,9 +441,10 @@ impl SsoHttp for Https {
     }
 }
 
-#[cfg(test)]
-pub mod tests {
-    //! Un faux fournisseur : découverte, clés (P-256), jetons signés ici.
+#[cfg(any(test, feature = "vitrine"))]
+pub mod faux {
+    //! Un faux fournisseur : découverte, clés (P-256), jetons signés ici. Pour les essais et les
+    //! parcours (`--features vitrine`), jamais dans le relais livré.
     use super::*;
     use ring::rand::SystemRandom;
     use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair};
@@ -468,7 +475,7 @@ pub mod tests {
             format!("{h}.{p}.{}", URL_SAFE_NO_PAD.encode(sig.as_ref()))
         }
 
-        fn jwks(&self) -> Value {
+        pub fn jwks(&self) -> Value {
             let pk = self.key.public_key().as_ref();
             serde_json::json!({ "keys": [
                 { "kty": "RSA", "use": "enc", "kid": "chiffrement", "n": "AQAB", "e": "AQAB" },
@@ -501,7 +508,10 @@ pub mod tests {
                 return Ok((400, br#"{"error":"invalid_grant"}"#.to_vec()));
             }
             let mut claims = self.claims.lock().unwrap().clone();
-            claims["nonce"] = Value::String(self.nonce.lock().unwrap().clone());
+            let nonce = self.nonce.lock().unwrap().clone();
+            // Dans un vrai navigateur, la page du faux fournisseur rend le `nonce` à la place du code.
+            let code = form.iter().find(|(k, _)| *k == "code").map(|(_, v)| v.to_string()).unwrap_or_default();
+            claims["nonce"] = Value::String(if nonce.is_empty() { code } else { nonce });
             Ok((200, serde_json::json!({ "id_token": self.token(&claims), "token_type": "Bearer" }).to_string().into_bytes()))
         }
     }
@@ -517,6 +527,12 @@ pub mod tests {
             strict,
         }
     }
+}
+
+#[cfg(test)]
+pub mod tests {
+    pub use super::faux::*;
+    use super::*;
 
     #[test]
     fn jeton_verifie() {

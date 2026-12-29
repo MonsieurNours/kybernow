@@ -76,9 +76,8 @@ pub(super) fn start(cx: Cx<'_>, index: &str) -> Reply {
     begin(cx, n, Purpose::SignIn, None, ask)
 }
 
-/// Le départ : l'échange dans son cookie, puis le navigateur chez le fournisseur. Depuis un
-/// formulaire (confirmer, lier), une page qui y mène (`form-action 'self'` ne laisse pas une
-/// redirection mener ailleurs).
+/// Le départ : l'échange dans son cookie, puis le navigateur chez le fournisseur. Après un
+/// formulaire (confirmer, lier, ou se connecter en chemin), une page qui y mène ([`Cx::leave`]).
 pub(super) fn begin(mut cx: Cx<'_>, n: usize, purpose: Purpose, account: Option<i64>, ask: Ask) -> Reply {
     let acc = cx.acc;
     let provider = &acc.sso.providers[n];
@@ -91,16 +90,12 @@ pub(super) fn begin(mut cx: Cx<'_>, n: usize, purpose: Purpose, account: Option<
     };
     cx.cookies.push(cookie);
     cx.audit(account, "sso_depart");
-    if purpose == Purpose::SignIn {
-        return cx.redirect(url);
-    }
     let title = match cx.lang {
         crate::pages::Lang::Fr => crate::pages::t(cx.lang, &format!("Vers {}", provider.cfg.name), ""),
         crate::pages::Lang::En => format!("To {}", provider.cfg.name),
     };
     let help = cx.tr("Connectez-vous chez votre fournisseur d’identité ; vous revenez ici ensuite.", "Sign in at your identity provider; you come back here afterwards.");
-    let page = pages::go_to(&cx.view(), "/compte/sso", &title, &help, &url, &cx.tr("Continuer", "Continue"));
-    cx.page(200, page)
+    cx.leave(&url, "/compte/connexion", &title, &help)
 }
 
 /// L'adresse chez le fournisseur `n`, et le cookie de l'échange.

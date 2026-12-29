@@ -150,6 +150,22 @@
     "mode": "{width} × {height} à {refresh} Hz"
   },
   "session": {
+    "idle": {
+      "title": "Vous êtes toujours là ?",
+      "away": "{computer} : vous êtes toujours là ?",
+      "host": "Rien n'a bougé depuis {minutes} minutes. Sans réponse, la session se ferme ; vos fenêtres restent ouvertes.",
+      "guest": "Rien n'a bougé depuis {minutes} minutes. Sans réponse, vous quittez le partage.",
+      "borrower": "Rien n'a bougé depuis {minutes} minutes. Sans réponse, l'ordinateur est rendu à {host}.",
+      "recording": "Rien n'a bougé depuis {minutes} minutes. La session reste ouverte tant que l'ordinateur enregistre, et se fermera ensuite.",
+      "stay": "Rester",
+      "left": "Il reste {time}",
+      "comeBack": "Revenir",
+      "ended": {
+        "host": "Session fermée après {minutes} minutes sans activité.",
+        "guest": "Vous avez quitté le partage après {minutes} minutes sans activité.",
+        "borrower": "L'ordinateur a été rendu à {host} après {minutes} minutes sans activité."
+      }
+    },
     "aria": "Session sur {host}",
     "error": {
       "expired": "Votre connexion à KyberNow Admin a expiré (elle dure 12 h). Revenez à l'accueil et saisissez à nouveau le mot de passe.",
@@ -1315,6 +1331,7 @@
           "taken_back": "Repris par vous",
           "time_up": "Fin de la durée",
           "slot_end": "Fin du créneau",
+          "idle": "Rendu faute d'activité",
           "stopped": "Arrêté"
         }
       },

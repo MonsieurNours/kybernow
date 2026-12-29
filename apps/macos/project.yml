@@ -81,7 +81,13 @@ targets:
       # La 0.90 (docs/link-ui.md, « Version 0.90 ») : composants communs aux apps
       # Apple, jetons et images produits par brand/v3, textes des catalogues communs.
       - path: ../apple/Cristal
+      # Le bloc de cristal et la plongée (docs/plongee.md).
+      - path: ../apple/Block
       - path: ../../brand/v3/produits/swift/KyberNowTokens.swift
+      - path: ../../brand/v3/produits/swift/BlockProgram.swift
+      - path: ../../brand/v3/produits/plongee/textures/960
+        excludes: ["*.png"]
+        buildPhase: resources
       - path: ../../brand/v3/produits/plongee/images
         excludes: ["m-*"]
         buildPhase: resources
@@ -137,7 +143,8 @@ targets:
         # Micro de l'appareil vers l'ordinateur (docs/micro.md), demandé au premier allumage.
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "KyberNow Link envoie votre micro à l'ordinateur pendant la session, pour parler dans un jeu, un appel ou une visio."
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/include
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/include $(SRCROOT)/../block/include
+        OTHER_LDFLAGS: "-lkybernow"
         LIBRARY_SEARCH_PATHS: $(SRCROOT)/Vendor/Frameworks
         LD_RUNPATH_SEARCH_PATHS: "@executable_path/../Frameworks"
         # iCloud (ordinateurs publiés pour l'Apple TV) : droits qui exigent un

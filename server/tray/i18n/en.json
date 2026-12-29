@@ -320,6 +320,7 @@
       "takenBack": "{host} took back the computer.",
       "timeUp": "The loan is over.",
       "slotEnd": "Your time slot is over.",
+      "idle": "You were away: the computer was given back.",
       "stopped": "The loan has stopped."
     },
     "opened": "{app} is open. Close it to come back to the launcher.",
