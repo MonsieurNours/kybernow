@@ -4939,6 +4939,8 @@ impl App {
                 }
             }
             Target::VerifyOk => {
+                // Une autre empreinte que celle attendue : rien ne la confirme.
+                if self.add.differs { return Vec::new() }
                 if let AddStep::FriendVerify { fingerprint, .. } = self.add.step.clone() {
                     self.add.step = AddStep::Friend;
                     self.go(Screen::Add);
@@ -10499,6 +10501,7 @@ pub(crate) mod tests {
         (app.friend, app.add.step) = (asked.clone(), AddStep::Friend);
         app.friend_probed("192.168.1.42".into(), 24811, Some("sha256:bb".into()));
         assert!(app.add.differs && app.friend.password.is_empty());
+        assert_eq!(app.activate(Target::VerifyOk), Vec::new());
         // Hors de chez soi : celle que le relais exigera, à comparer aussi.
         (app.friend, app.add.step) = (asked, AddStep::Friend);
         app.friend_probed("192.168.1.42".into(), 24811, None);
