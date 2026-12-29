@@ -46,23 +46,40 @@ Rien des apps actuelles ne disparaît avec la refonte. Cette page suit chaque é
 | Session terminée par soi | Au bureau, « Se reconnecter » ou l'accueil ; à la manette, l'accueil | fait |
 | Partie PlayStation : réveil, connexion, fin | | ancien, étape 4 |
 
-## Prêt et consoles (écrans communs prêts, app à relier)
+## Prêt et consoles
+
+Dans l'app : `crystal_ps.rs` et `crystal_lend.rs`. Le bureau, la console portable et le salon ont les mêmes parcours.
 
 | Avant | Maintenant |
 |---|---|
-| Emprunter, Demander, attente, refus, sans réponse, créneau | Une page par moment, à côté du bloc ; le mot de passe se demande dans une fenêtre |
-| Code d'un prêt, lien reçu, adresse et compte d'ami, invitation | Une fenêtre chacun |
-| Fin d'un prêt, « Vous pouvez revenir pendant 15 min. », Revenir | Une page sur la dernière image, avec le temps qui reste |
-| Prêter l'ordinateur, durée, compte Steam, code, QR code, copier le lien, annuler | Une fenêtre sur la page de l'ordinateur, avec les apps permises |
-| Demandes et créneaux chez l'hôte, Accepter, Refuser, Pas cette fois | Une fenêtre, ou un avis en haut à droite d'une session |
-| Reprendre l'ordinateur, Reprendre tout de suite | La page de l'ordinateur prêté |
-| Lanceur de l'emprunteur | Dessiné, éteint dans l'app : la Station montre le sien dans l'image (`dispo::Fonction::Lanceur`) |
-| Console : état, jeu ouvert, Jouer, Réveiller, compte, HDR, Image personnalisée | La page de la console, avec sa stèle |
-| Associer : compte, page de Sony, adresse à coller, identifiant à la main, code à 8 chiffres | Une feuille en deux colonnes ; au salon, un pavé de chiffres |
+| Carte d'un ordinateur emprunté : état, créneau, Emprunter, Demander, Retirer | L'accueil, comme un autre ordinateur ; la phrase dit pourquoi il n'est pas libre |
+| Préparation, attente de l'accord, refus, sans réponse | Une page par moment, à côté du bloc ; la préparation s'annule aussi |
+| Mot de passe non retenu, compte d'ami, lien reçu, invitation | Une fenêtre chacun ; le compte d'ami s'ouvre de « Ajouter un ordinateur », les ordinateurs trouvés remplissent l'adresse |
+| Code d'un prêt | « Rejoindre avec un code » le reconnaît, puis les pages de l'emprunt |
+| Connexion d'un emprunt | L'arrivée, « Bonne partie », puis l'image. Au bout de cinq secondes, « Annuler » ; Échap et B tout de suite |
+| Fin d'un prêt, « Vous pouvez revenir pendant 15 min. », Revenir, envoyer le journal | Une page, avec le temps qui reste ; la raison du cœur quand ce n'est pas l'hôte qui a repris ; le journal si la connexion n'a pas abouti |
+| Prêter, seulement pendant une session | Aussi depuis l'accueil, à côté de « Se connecter » : durée (« Sans limite » comprise), compte Steam, code, QR code, copier, annuler ; le lien hors de chez soi en préparation se dit |
+| Demandes et créneaux chez l'hôte, seulement pendant une session | Aussi à l'accueil, dans une fenêtre ; le compte Steam proposé se lit avant d'accepter |
+| Reprendre, Reprendre tout de suite | L'accueil, puis la page de la reprise, jusqu'à « L'ordinateur est à vous » |
+| Prêt coupé dans Admin, impossible, ou Station trop ancienne | Pas de « Prêter » à l'accueil ; pendant une session, le panneau dit pourquoi, comme avant |
+| Console : état, jeu ouvert, Jouer, Réveiller, compte, HDR, Image personnalisée | La page de la console, avec sa stèle. Sans ordinateur, elle a aussi les réglages de l'app |
+| Associer : compte, page de Sony, adresse à coller, identifiant à la main, code à 8 chiffres | Une feuille en deux colonnes ; au salon, un pavé de chiffres et le clavier de l'écran |
+| Console à une adresse | « Entrer une adresse », de la feuille « PlayStation » ou de « Ajouter un ordinateur » |
 | Comptes : renommer, retirer (avec confirmation), ajouter ; consoles du réseau | La feuille « PlayStation » |
-| Envoyer à un appareil, recevoir, code expiré, nouveau code | La même feuille |
-| Réglages d'une console : image, touches, manette, retirer | Une page à quatre rubriques ; R3 et le stick droit au clavier sont sous « Regarder », que la maquette oubliait |
-| Partie : barre, statistiques, veille, clavier de la console | L'écran de session, à part |
+| Envoyer à un appareil (bureau), recevoir, code expiré, nouveau code | La même feuille |
+| Réglages d'une console : image, touches, manette | Au bureau, une page à quatre rubriques, avec « Retirer cette console » ; une touche remplace celle sur laquelle on clique. Au salon et pendant une partie, l'ancien dessin |
+| Connexion à une console, échec, fin | Les étapes, puis « Partie terminée » ; un échec se lit sur la page de la console |
+
+Ce qui ne se montre pas (`vues::dispo`) :
+
+- le lanceur de l'emprunteur : la Station montre le sien dans l'image et n'en donne pas la liste ;
+- « Pas cette fois » : la Station sait refuser une demande, pas un créneau ;
+- agrandir l'image d'une console : le client Linux ne le fait pas.
+
+Reste à l'écran de session : l'avis d'une demande et d'un créneau, le préavis de l'emprunteur, « Rendre l'ordinateur »,
+« Vous regardez », la barre d'une partie, sa veille et le clavier de la console. Ses vues existent (`vues::pret`, `View::Playing`,
+`NoticeRequest`, `NoticeSlot`, `Watching`) ; l'ancien dessin les remplace jusque-là. Choisir l'écran avant de regarder demande une
+liste que la Station ne donne qu'une fois la session ouverte.
 
 ## Le reste de l'app Linux
 
@@ -70,7 +87,7 @@ Rien des apps actuelles ne disparaît avec la refonte. Cette page suit chaque é
 |---|---|
 | Session : barre, bouton flottant, menu, statistiques, avis, partage, prêt, caméra, micro, stylet, enregistrement | ancien, étape 3 |
 | Réglages de l'ordinateur et de l'app, manettes, raccourcis, test Auto, envoi du journal | ancien, étape 3 |
-| Lancement, bienvenue, ajout, code, adresse, compte, invitation, rejoindre, consoles, installation et réglages de Link OS | ancien, étape 4 |
+| Lancement, bienvenue, ajout, code, adresse, compte, invitation, rejoindre, installation et réglages de Link OS | ancien, étape 4 |
 
 ## App LG
 

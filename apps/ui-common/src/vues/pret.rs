@@ -351,6 +351,7 @@ fn notice(v: View, l: &Loan, now: f64, since: f64) -> Html {
 // MARK: Chez l'ami
 
 fn yours(l: &Loan) -> Html {
+    if l.mine.is_empty() { return Html::default() }
     html!("<div class=\"h-vos\"><h2>{}</h2><span><span class=\"vg\">{}{}</span><b>{}</b></span></div>", t("yourComputers"), l.thumb.as_ref().map(|i| html!("<img src=\"{}\"></img>", i)), petit(Tint::Spectre, true), l.mine)
 }
 

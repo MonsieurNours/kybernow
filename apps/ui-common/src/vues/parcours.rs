@@ -7,6 +7,7 @@ use super::{dispo, window_bar};
 use super::{Place, bt, picto, picto_c, petit, voyant, when};
 use crate::cristal::Html;
 use crate::html;
+use crate::i18n::tr;
 use crate::textes::{list, tx, txv};
 
 /// Chaque vue, sous le nom que lui donnent les maquettes.
@@ -78,6 +79,8 @@ impl View {
 pub struct Form {
     /// Une console PlayStation peut s'ajouter d'ici.
     pub consoles: bool,
+    /// Un ordinateur s'ajoute aussi avec le compte donné par un ami.
+    pub friends: bool,
     /// L'ordinateur dont on parle.
     pub name: String,
     pub detail: bool,
@@ -341,6 +344,7 @@ pub fn page(v: View, f: &Form, place: Place) -> Page {
             p.title = tx("link.start.add.addAComputer").into();
             let ways: &[(&str, &str, &str, &str)] = &[("biais", tx("link.start.add.pasteALink"), tx("link.start.add.theOneInAdminOn"), "lien"), ("network", tx("link.start.add.enterAnAddress"), tx("link.start.add.throughAVpnOrAnother"), "adresse"), ("accounts", tx("link.start.add.connectAnAccount"), tx("link.start.add.yourComputersArriveByThemselves"), "compte"), ("code", tx("link.start.add.joinWithACode"), tx("link.start.add.someoneIsSharingOrLending"), "joindre")];
             let mut l: Vec<Html> = ways.iter().skip(tv as usize).map(|(i, a, b, act)| way(i, a, b, act)).collect();
+            if f.friends { l.push(way("lend", tx("settings.lend.withAFriendAccount"), tr("Celui que votre ami vous a donné, sur son réseau", "The one your friend gave you, on their network"), "ami")) }
             // La télé n'a pas de pied de page : la console est une ligne de plus.
             if tv && f.consoles { l.push(way("pad", tx("link.start.add.addAPlaystationConsole"), "", "console")) }
             p.body = Some(html!("{}<h2 class=\"q-h2\">{}</h2><div class=\"q-opts\">{}</div>", nearby(f, true), tx("link.start.add.notInTheList"), l));

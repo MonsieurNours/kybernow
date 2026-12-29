@@ -41,6 +41,7 @@ pub fn page(app: &App) -> Option<(View, Form)> {
         known: app.store.hosts.iter().map(|h| card(app, h)).collect(),
         searching: app.found.is_empty(),
         consoles: true,
+        friends: true,
         ..Form::default()
     };
     match app.screen {
@@ -234,6 +235,7 @@ pub fn obey(app: &mut App, act: &str, value: &str, quality: usize) -> Vec<Action
             add(app, AddStep::Address);
             vec![Action::OpenKeyboard(None)]
         }
+        (Screen::Add, "ami", _) => t(app, Target::AddFriend),
         (Screen::Add, "console", _) => {
             app.ps_open_step(crate::ps::PsStep::Tab);
             Vec::new()

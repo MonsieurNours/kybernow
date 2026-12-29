@@ -8,6 +8,7 @@ mod app;
 mod autotest;
 mod country;
 mod crystal;
+mod crystal_lend;
 mod crystal_os;
 mod crystal_ps;
 mod crystal_steps;
