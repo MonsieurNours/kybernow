@@ -1226,6 +1226,35 @@ async fn chaque_fin_de_bureau_ferme_et_change_de_nom() {
     }
 }
 
+/// Rouvrir après une coupure : la personne n'est jamais prise pour quelqu'un d'autre. Bureau encore tenu,
+/// déjà coupé mais pas encore rendu, puis après une nouvelle clé.
+#[tokio::test]
+async fn rouvrir_apres_une_coupure_ne_demande_rien() {
+    let s = station();
+    let mut phone = s.phone();
+    s.add(&phone, Some("lea"), Usage::Screen, true);
+    let cookie = s.open("lea", "nav1", &[Right::Session], &mut phone).await;
+    let user = s.desk(&cookie).await;
+    // La page n'a rien rendu : le même bureau.
+    assert_eq!(s.desk(&cookie).await, user);
+    // Coupé, et Admin le compte encore.
+    s.screens.stand_down(&s.id_of(&cookie));
+    assert_eq!(s.activity.live().unwrap().user, user);
+    assert!(s.get("/api/ecran/session", &cookie).await.json()["occupant"].is_null());
+    let at = Instant::now();
+    let next = s.desk(&cookie).await;
+    assert!(next != user && s.activity.live().unwrap().user == next);
+    assert!(at.elapsed() < Duration::from_secs(10), "{:?}", at.elapsed());
+    // La session s'est tue, et une nouvelle clé en ouvre une autre avant que tout soit rendu.
+    let gone = close(&s, &s.id_of(&cookie), End::Silent).unwrap();
+    assert_eq!(s.activity.live().unwrap().user, next);
+    let again = s.open("lea", "nav1", &[Right::Session], &mut phone).await;
+    let last = s.desk(&again).await;
+    release_soon(&s, vec![gone]);
+    settle(&s).await;
+    assert_eq!(s.activity.live().unwrap().user, last, "la fin de l'ancienne ne touche pas la nouvelle");
+}
+
 /// Le droit baisse après un bureau rendu, et quelqu'un d'autre s'installe : rien d'avant ne reste ouvert.
 #[tokio::test]
 async fn rien_du_bureau_ne_reste_a_qui_regarde() {
