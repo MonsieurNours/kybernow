@@ -78,7 +78,7 @@ async function ouvre({ w = 1280, h = 800, ...plus } = {}) {
 }
 async function clique(t) {
   const r = await jusqua((t) => {
-    const b = [...document.querySelectorAll('button, a')].find((x) => x.textContent.trim().startsWith(t) && x.getClientRects().length && !x.closest('[inert]'))
+    const b = [...document.querySelectorAll('button, a')].find((x) => x.textContent.trim().replaceAll("'", '’').startsWith(t) && x.getClientRects().length && !x.closest('[inert]'))
     if (!b) return null
     b.scrollIntoView({ block: 'nearest' })
     const r = b.getBoundingClientRect()
@@ -173,6 +173,42 @@ const essais = {
     const vus = (await entre({ apercu: false })).filter((v) => v.fondu)
     assert.ok(vus.length >= 1 && vus.every((v) => v.visible && !v.perce), 'pas de fondu sur la session')
     assert.equal(vus[0].fondu, 420)
+  },
+  'arrêtée pendant le fondu, la session suivante revient comme la première': async () => {
+    await ouvre({ apercu: false })
+    await texte('Se connecter')
+    await pause(1200)
+    // Le moteur s'arrête à la première image du fondu.
+    await js(() => {
+      const tour = () => (document.querySelector('.session.through') ? __stub.cb('stopped', { reason: 'essai' }) : requestAnimationFrame(tour))
+      requestAnimationFrame(tour)
+    })
+    await clique('Se connecter')
+    await texte('Se reconnecter')
+    await pause(100)
+    assert.deepEqual(await js(() => [getComputedStyle(document.querySelector('.kn.room')).opacity, document.querySelector('.kn.room').getAnimations().length, !!document.querySelector('.session.through')]), ['1', 0, false])
+    await js(() => {
+      window.fondu = 0
+      const tour = () => ((window.fondu ||= document.querySelector('.kn.room').getAnimations()[0]?.effect.getTiming().duration ?? 0), requestAnimationFrame(tour))
+      requestAnimationFrame(tour)
+    })
+    await clique('Se reconnecter')
+    await jusqua(() => document.querySelector('.kn.room.gone'), 'session', 30_000)
+    assert.equal(await js(() => fondu), 420)
+  },
+  'déconnecté après une session : plus aucune image en mémoire': async () => {
+    await entre({})
+    assert.ok((await ouvertes()) > 0)
+    await js(() => __stub.cb('stopped', { reason: 'essai' }))
+    await clique('Revenir à l’accueil')
+    await texte('Se connecter')
+    await pause(1200)
+    await clique('Réglages')
+    await pause(500)
+    await clique('Se déconnecter')
+    await jusqua(() => document.querySelector('input[type=password]'), 'mot de passe')
+    await pause(900)
+    assert.equal(await ouvertes(), 0)
   },
   'mouvement réduit : l’image vient en 220 ms, sans ouverture': async () => {
     const vus = await entre({}, [{ name: 'prefers-reduced-motion', value: 'reduce' }])
