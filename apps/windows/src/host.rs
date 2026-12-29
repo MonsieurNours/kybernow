@@ -206,6 +206,8 @@ pub trait HostEvents: Send + Sync {
     fn pad_key(&self, _key: kybernow_core::input::PadKey) {}
     /// L'écran de la session a changé d'échelle : ses témoins et son bouton se redessinent.
     fn rescaled(&self) {}
+    /// Une fenêtre de la session vient de passer au premier plan.
+    fn front(&self) {}
     /// La fenêtre `_hwnd` a bougé ou changé de taille : la page de la barre la suit.
     fn moved(&self, _hwnd: isize) {}
     /// Ctrl+Alt+Maj+S sur une fenêtre de la session : la barre et son panneau
@@ -250,6 +252,8 @@ pub trait HostEvents: Send + Sync {
     /// Un avis bref du cœur, dans la langue de l'app (« L'ordinateur n'a pas
     /// pu passer en HDR : image en SDR. », une fois par session).
     fn notice(&self, _text: &str) {}
+    /// Où en est le titre choisi à l'accueil (docs/titres.md).
+    fn title(&self, _progress: &kybernow_core::titles::Progress) {}
     /// Caméra de ce PC (docs/webcam.md) : l'ordinateur la propose pour cette
     /// image, ou plus ; la puce « Caméra » de la barre apparaît ou disparaît.
     fn camera_offer(&self, _offered: bool) {}
@@ -438,6 +442,13 @@ impl SessionHost {
     /// La fenêtre de son écran principal (0 avant sa création).
     pub fn primary_window(&self) -> isize {
         self.app().map_or(0, |a| a.primary_hwnd() as isize)
+    }
+
+    /// Un titre choisi à l'accueil pendant la session (docs/titres.md).
+    pub fn open_title(&self, id: &str) {
+        if let Some(s) = self.app().and_then(|a| a.session.get()) {
+            s.open_title(id);
+        }
     }
 
     /// Plein écran (menu de l'icône : « Plein écran » coché).
@@ -928,6 +939,9 @@ impl Platform for WinPlatform {
             }
             _ => {}
         }
+    }
+    fn on_title(&self, progress: &kybernow_core::titles::Progress) {
+        self.events.title(progress);
     }
     /// PyroWave ne s'ouvre pas sur ce PC (`Session::pyrowave_failed`, dit par
     /// le fil de l'image) : l'image repart dans le format de repli pour cette

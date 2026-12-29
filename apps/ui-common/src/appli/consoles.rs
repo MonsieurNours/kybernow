@@ -81,7 +81,7 @@ pub struct ConsolePage {
     /// Le code affiché vaut jusque-là.
     pub ends: Option<f64>,
     /// Le curseur que l'on tire.
-    drag: Option<String>,
+    pub(super) drag: Option<String>,
 }
 
 const FIRST: &str = ".sf .q-pave .t-it\n.sf .g-dr input,.sf .g-dr .bt.pr:not([disabled]),.sf .g-dr .sf-li,.sf .g-cp input,.sf .g-cp .bt:not([disabled]),.sf .g-cp .sf-li\n.sf .bt:not([disabled])";

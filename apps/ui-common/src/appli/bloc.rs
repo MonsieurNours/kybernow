@@ -57,3 +57,41 @@ pub fn new(d: Device, size: (f32, f32)) -> Block {
     }
     b
 }
+
+/// La taille en points et l'échelle d'une fenêtre de `out` pixels : les maquettes grandissent tout ensemble. `density` :
+/// pixels par point du système ; `text` : l'agrandissement des textes demandé par l'appareil. Une fenêtre plus petite que
+/// la maquette la réduit au lieu de la couper.
+pub fn fit(d: Device, out: (i32, i32), density: f32, text: f32) -> ((f32, f32), f32) {
+    let (w, h) = (out.0.max(1) as f32, out.1.max(1) as f32);
+    let sound = |v: f32| if v.is_finite() && v > 0.0 { v } else { 1.0 };
+    let k = match d {
+        Device::Desk => {
+            let s = sound(density).max(1.0);
+            s * (w / s / 1280.0).min(h / s / 800.0).min(1.6 * sound(text).clamp(1.0, 2.0))
+        }
+        Device::Deck => (w / 1728.0).min(h / 1080.0),
+        _ => (w / 1920.0).min(h / 1080.0),
+    };
+    ((w / k, h / k), k)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn toutes_les_fenetres_contiennent_la_maquette() {
+        for (d, base) in [(Device::Desk, (1280.0, 800.0)), (Device::Tv, (1920.0, 1080.0)), (Device::Deck, (1728.0, 1080.0))] {
+            for out in [(960, 600), (1024, 640), (1280, 720), (1280, 800), (1920, 1080), (3440, 1440), (3840, 2160), (800, 1280)] {
+                for density in [0.0, 1.0, 1.25, 2.0, f32::NAN] {
+                    let ((w, h), k) = fit(d, out, density, 1.0);
+                    assert!(w >= base.0 - 0.5 && h >= base.1 - 0.5, "{d:?} {out:?} à {density} : {w} × {h}");
+                    assert!(k > 0.0 && (w * k - out.0 as f32).abs() < 0.5 && (h * k - out.1 as f32).abs() < 0.5);
+                }
+            }
+        }
+        // Les grands textes ont leur effet dès que la fenêtre leur laisse la place, sans jamais couper la page.
+        let (a, b) = (fit(Device::Desk, (3840, 2160), 1.0, 1.0), fit(Device::Desk, (3840, 2160), 1.0, 1.5));
+        assert!(b.1 > a.1 * 1.4 && b.0.0 >= 1280.0);
+    }
+}

@@ -84,14 +84,14 @@ class PadShape(val control: PadControl, val cx: Float, val cy: Float, val hw: Fl
  */
 class PadGeometry(val u: Float, private val shapes: Map<PadControl, PadShape>) {
     val faceOffset get() = 46 * u
-    val faceRadius get() = 24 * u
-    val knobRadius get() = 25 * u
+    val faceRadius get() = 25 * u
+    val knobRadius get() = 29 * u
     /** Course du bouton du stick dans le dessin. */
-    val knobTravel get() = 31 * u
+    val knobTravel get() = 36 * u
     /** Course du doigt pour un stick à fond. */
     val stickTravel get() = 44 * u
     /** Demi-largeur d'une branche de la croix. */
-    val dpadArm get() = 17 * u
+    val dpadArm get() = 22 * u
     /** Au-delà, un doigt a glissé (toucher, double toucher). */
     val slop get() = 10 * u
 
@@ -118,45 +118,60 @@ class PadGeometry(val u: Float, private val shapes: Map<PadControl, PadShape>) {
 
     companion object {
         val SIZES = floatArrayOf(0.85f, 1f, 1.18f)
-        /** Ce que prend la manette, en u, marges comprises. */
-        const val WIDTH = 632f
-        const val HEIGHT = 328f
+        /** Ce que prend la manette, en u : les deux mains et la rangée du milieu, sans les marges. */
+        const val WIDTH = 746f
+        const val HEIGHT = 330f
+        /** Debout, la rangée du milieu passe sous les deux mains, à cette distance. */
+        const val BELOW = 62f
 
         /**
          * [left], [top], [right], [bottom] : les zones sûres (px) ; [density] : px par dp ;
-         * [size] : 0 petite, 1 moyenne, 2 grande ; [simple] : disposition « Simple ».
+         * [size] : 0 petite, 1 moyenne, 2 grande ; [simple] : disposition « Simple » ; [word] : la largeur du bouton de
+         * disposition, en dp. Les cotes sont celles des maquettes (docs/refonte-0.90/cristal/session.css, « manette »).
          */
-        fun compute(width: Float, height: Float, left: Float, top: Float, right: Float, bottom: Float, density: Float, size: Int, simple: Boolean = false): PadGeometry {
+        fun compute(width: Float, height: Float, left: Float, top: Float, right: Float, bottom: Float, density: Float, size: Int, simple: Boolean = false, word: Float = 70f): PadGeometry {
             val base = density * SIZES[size.coerceIn(0, 2)]
             val availW = max(1f, width - left - right)
             val availH = max(1f, height - top - bottom)
-            val u = base * min(1f, min(availW / (WIDTH * base), availH / (HEIGHT * base)))
-            val m = 10 * u
-            val l = left + m
-            val r = width - right - m
-            // Un écran bien plus haut que la manette : elle remonte, 120 u au plus.
-            val lift = ((availH - HEIGHT * u - 160 * u) * 0.5f).coerceIn(0f, 120 * u)
-            val b = height - bottom - m - lift
-            val y0 = b - 308 * u
+            // Trop étroit pour tout mettre sur une ligne (téléphone debout) : la rangée du milieu descend.
+            val narrow = availW < 600 * density && availH > availW
+            val hands = if (simple) 238f + 24f + 142f else 238f + 12f + 248f
+            val needW = (if (narrow) hands else if (simple) 238f + 250f + 142f else WIDTH) + 16f
+            val needH = HEIGHT - (if (simple) 84f else 0f) + (if (narrow) BELOW else 0f) + 8f
+            val u = base * min(1f, min(availW / (needW * base), availH / (needH * base)))
+            // Les marges des maquettes, 56 sur les côtés et 26 en bas, tant qu'il reste la place.
+            val side = min(56 * u, max(0f, (width - (needW - 16f) * u) / 2))
+            val l = max(side, left + 8 * u)
+            val r = width - max(side, right + 8 * u)
+            // Un écran bien plus haut que la manette : elle remonte vers les pouces.
+            val lift = if (narrow) ((availH - (needH + 160) * u) * 0.5f).coerceIn(0f, 120 * u) else if (width >= 1000 * density) 90 * u else 26 * u
+            val row0 = height - max(16 * u, bottom + 4 * u) - 22 * u
+            val tall = (needH - 8f - if (narrow) BELOW else 0f) * u
+            val b = if (narrow) height - bottom - 8 * u - lift - BELOW * u else max(height - max(lift, bottom + 4 * u), min(top + tall, height - bottom))
+            val row = if (narrow) b + (BELOW - 22) * u else min(row0, b)
             val mid = (l + r) / 2
-            val row = b - 22 * u
+            val y0 = b - HEIGHT * u
             fun rect(c: PadControl, cx: Float, cy: Float, hw: Float, hh: Float, reach: Float) = c to PadShape(c, cx, cy, hw * u, hh * u, false, reach * u)
             fun round(c: PadControl, cx: Float, cy: Float, radius: Float, reach: Float) = c to PadShape(c, cx, cy, radius * u, radius * u, true, reach * u)
+            // La rangée du milieu, centrée : Affichage, Guide, Menu, puis la disposition.
+            val total = (if (simple) 44 + 14 + word else 3 * 44 + 3 * 14 + word) * u
+            val x0 = mid - total / 2
+            val menu = if (simple) x0 + 22 * u else x0 + 138 * u
             return PadGeometry(
                 u,
                 mapOf(
-                    rect(PadControl.LT, l + 25 * u, y0 + 32 * u, 25f, 32f, 12f),
-                    rect(PadControl.LB, l + 108 * u, y0 + 43 * u, 46f, 21f, 12f),
-                    round(PadControl.LEFT_STICK, l + 64 * u, y0 + 142 * u, 56f, 22f),
-                    rect(PadControl.DPAD, l + 156 * u, y0 + 252 * u, 48f, 48f, 16f),
-                    rect(PadControl.RT, r - 25 * u, y0 + 32 * u, 25f, 32f, 12f),
-                    rect(PadControl.RB, r - 108 * u, y0 + 43 * u, 46f, 21f, 12f),
-                    round(PadControl.FACE, r - 64 * u, y0 + 142 * u, 70f, 16f),
-                    round(PadControl.RIGHT_STICK, r - 156 * u, y0 + 252 * u, 56f, 22f),
-                    rect(PadControl.VIEW, mid - 66 * u, row, 24f, 16f, 12f),
-                    round(PadControl.GUIDE, mid, row, 22f, 12f),
-                    rect(PadControl.MENU, if (simple) mid else mid + 66 * u, row, 24f, 16f, 12f),
-                    round(PadControl.SWITCH, mid, row - 56 * u, 15f, 10f),
+                    rect(PadControl.LT, l + 39 * u, y0 + 22 * u, 39f, 22f, 10f),
+                    rect(PadControl.LB, l + 125 * u, y0 + 22 * u, 39f, 22f, 10f),
+                    round(PadControl.LEFT_STICK, l + 56 * u, b - 162 * u, 56f, 22f),
+                    rect(PadControl.DPAD, l + 175 * u, b - 63 * u, 63f, 63f, 10f),
+                    rect(PadControl.RT, r - 39 * u, y0 + 22 * u, 39f, 22f, 10f),
+                    rect(PadControl.RB, r - 125 * u, y0 + 22 * u, 39f, 22f, 10f),
+                    round(PadControl.FACE, r - 71 * u, b - 175 * u, 71f, 14f),
+                    round(PadControl.RIGHT_STICK, r - 192 * u, b - 56 * u, 56f, 22f),
+                    round(PadControl.VIEW, x0 + 22 * u, row, 22f, 7f),
+                    round(PadControl.GUIDE, x0 + 80 * u, row, 22f, 7f),
+                    round(PadControl.MENU, menu, row, 22f, 7f),
+                    rect(PadControl.SWITCH, menu + (22 + 14 + word / 2) * u, row, word / 2, 22f, 7f),
                 ),
             )
         }

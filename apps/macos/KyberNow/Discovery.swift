@@ -46,6 +46,7 @@ final class Discovery: ObservableObject {
 
     func start() {
         guard browser == nil else { return }
+        guard RealNetwork.allowed else { return }
         let browser = NWBrowser(for: .bonjourWithTXTRecord(type: "_kybernow._tcp", domain: nil), using: .tcp)
         browser.browseResultsChangedHandler = { [weak self] results, _ in
             let list = results.compactMap { r -> Found? in
@@ -101,6 +102,7 @@ final class Discovery: ObservableObject {
 
     /// Adresse IPv4 et port d'un service annoncé.
     static func resolve(_ found: Found) async -> Candidate? {
+        guard RealNetwork.allowed else { return nil }
         let params = NWParameters.tcp
         (params.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .v4
         let connection = NWConnection(to: found.endpoint, using: params)

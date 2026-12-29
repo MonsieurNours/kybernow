@@ -65,3 +65,6 @@ input[type=checkbox]{margin:3px 3px 3px 4px}
 .t-rang .t-it.pc b,.l-autres button b{overflow:hidden;text-overflow:ellipsis;max-width:100%}
 /* contraste fort demandé par l'appareil : ni texte ni trait en demi-teinte */
 .contraste :is(.l-ui,.t-ui,.p-ui,.q-ui,.g-ui,.h-ui,.sf){--br:var(--g)!important;--g2:var(--g)!important;--fa:var(--g)!important;--l1:color-mix(in srgb,var(--g) 60%,transparent)!important;--l2:color-mix(in srgb,var(--g) 80%,transparent)!important}
+/* « Envoyer le journal » après un échec, à la télé : sous les boutons, plus discret */
+/* Sous les boutons, sans décaler la page. */
+.t-ui .q-jnl{height:58px;margin:26px 0 -90px -24px;font-size:26px;color:var(--br)}

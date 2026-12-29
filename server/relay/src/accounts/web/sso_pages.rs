@@ -204,6 +204,9 @@ pub(super) fn back(mut cx: Cx<'_>) -> Reply {
                 cx.audit(Some(account.id), "sso_liaison_refusee");
                 return account_page(cx, Some(Notice::SsoTaken(name)));
             }
+            if owner.is_none() && acc.db().passkey_awaited(account.id).unwrap_or(true) {
+                return account_page(cx, Some(Notice::NeedPasskey));
+            }
             if owner.is_none() {
                 if let Err(e) = acc.db().link_external(&identity.issuer, &identity.subject, account.id, cx.now) {
                     tracing::warn!("SSO : liaison : {e:#}");
@@ -245,9 +248,29 @@ pub(super) fn back(mut cx: Cx<'_>) -> Reply {
             tracing::warn!("SSO : base des comptes : {e:#}");
             return cx.failed();
         }
+        // Un compte de cette adresse a une application de codes : son code d'abord, puis l'identité s'y lie.
+        Err(SsoRefusal::Code(account)) => {
+            if acc.db().account(account).ok().flatten().is_none_or(|a| a.suspended()) {
+                let text = Notice::Suspended.text(cx.lang);
+                let mut r = refused(cx, Some(&name), &text);
+                r.status = 403;
+                return r;
+            }
+            let Some(session) = cx.open_session(account, false) else { return cx.failed() };
+            let waiting = crate::accounts::SsoWaiting { account, issuer: identity.issuer.clone(), subject: identity.subject.clone(), token: identity.token.clone(), at: cx.now };
+            acc.sso_waiting.lock().unwrap_or_else(|e| e.into_inner()).insert(session, waiting);
+            cx.audit(Some(account), "sso_code_attendu");
+            let q = cx.q();
+            return cx.redirect(format!("/compte/code{q}"));
+        }
         Err(why) => {
             tracing::info!(fournisseur = %name, "SSO : identité refusée ({why:?})");
             let text = match why {
+                SsoRefusal::Passkey => match cx.lang {
+                    crate::pages::Lang::Fr => crate::pages::t(cx.lang, &format!("Un compte existe déjà à cette adresse. Connectez-vous d’abord avec votre passkey, puis choisissez « Lier à {name} » dans « Compte et sécurité »."), ""),
+                    crate::pages::Lang::En => format!("An account already exists at this address. Sign in with your passkey first, then choose “Link to {name}” in “Account and security”."),
+                },
+                SsoRefusal::Awaited => Notice::NeedPasskey.text(cx.lang),
                 SsoRefusal::Domain => cx.tr("Cette adresse n’est pas acceptée par ce relais.", "This address isn’t accepted by this relay."),
                 SsoRefusal::Unverified => cx.tr("Le fournisseur ne dit pas cette adresse vérifiée.", "The provider doesn’t report this address as verified."),
                 _ => cx.tr("Le fournisseur ne donne pas d’adresse e-mail.", "The provider doesn’t give an email address."),
@@ -275,6 +298,10 @@ pub(super) fn back(mut cx: Cx<'_>) -> Reply {
 pub(super) fn link(cx: Cx<'_>) -> Reply {
     let Some((_, account)) = cx.full_session() else { return to_sign_in(cx) };
     let Some((n, _)) = provider(&cx, cx.req.form("p")) else { return account_page(cx, None) };
+    // Une identité liée vaut double authentification : la passkey d'avant doit d'abord avoir servi.
+    if cx.acc.db().passkey_awaited(account.id).unwrap_or(true) {
+        return account_page(cx, Some(Notice::NeedPasskey));
+    }
     // `prompt=login` : la personne se connecte vraiment chez le fournisseur, pas une session déjà ouverte.
     begin(cx, n, Purpose::Link, Some(account.id), Ask { login: true, select_account: true, max_age: None })
 }

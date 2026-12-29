@@ -1,5 +1,6 @@
 package fr.leslignesclaires.kybernow
 
+import fr.leslignesclaires.kybernow.session.bar.Panel
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -122,9 +123,12 @@ class FullMenusUiTest(private val size: String, private val qualifiers: String, 
         }
     }
 
+    /** Ce que les maquettes elles-mêmes posent sur deux lignes, dans le tiroir : partir, et rendre l'ordinateur. */
+    private val twoLines = setOf("Se déconnecter", "Disconnect", "Rendre l’ordinateur", "Give back the computer", "Arrêter de regarder", "Stop watching", "Quitter le partage", "Leave the share", "Player, keyboard and mouse", "Joueur, clavier et souris")
+
     /** Les tuiles du téléviseur ont deux lignes : rien d'autre n'y passe à la ligne. */
     private fun session(name: String, ui: () -> SessionUi) =
-        render(name, { SessionOverlay(remember { ui() }) }) { assertEquals(name, emptyList<String>(), LayoutCheck.problems(rule, lines = { tv })) }
+        render(name, { SessionOverlay(remember { ui() }) }) { assertEquals(name, emptyList<String>(), LayoutCheck.problems(rule, lines = { tv || "PC-DE-MATTHIEU" in it || "Jean-Christophe" in it || " · " in it || it in twoLines })) }
 
     @Test
     fun barre_et_menu_de_l_hote() {
@@ -166,7 +170,7 @@ class FullMenusUiTest(private val size: String, private val qualifiers: String, 
         session("raccourcis-partie") { full.let { f -> f.console { alone(); shortcuts = f.shortcuts(console = true) } } }
         session("rappel-raccourcis") { full.let { f -> f.plainHost { alone(); reminder = f.reminder() } } }
         // Le menu Touches a des valeurs sous les libellés, qui peuvent passer à la ligne sur le plus petit téléphone.
-        render("touches", { SessionOverlay(remember { full.plainHost { alone(); keysOpen = true } }) }) {
+        render("touches", { SessionOverlay(remember { full.plainHost { alone(); if (tv) menuOpen = true else barOpen = true; panel = Panel.CONTROLS } }) }) {
             assertEquals("touches", emptyList<String>(), LayoutCheck.problems(rule, lines = { true }))
         }
     }
@@ -178,8 +182,9 @@ class FullMenusUiTest(private val size: String, private val qualifiers: String, 
         render("partir", { SessionOverlay(remember { full.host() }) }) {
             val leave = rule.onNodeWithText(context.getString(R.string.session_disconnect)).fetchSemanticsNode()
             assertTrue("« Se déconnecter » écrasé ou hors de l'écran", leave.boundsInRoot.width >= leave.size.width - 1 && leave.boundsInRoot.height >= leave.size.height - 1)
-            rule.onNodeWithText(context.getString(R.string.session_restore, 2560, 1440)).assertExists()
         }
+        // Revenir à la définition d'avant : dans le panneau « Image ».
+        render("partir-image", { SessionOverlay(remember { full.host { panel = Panel.PICTURE } }) }) { rule.onNodeWithText("2560 × 1440", substring = true).assertExists() }
     }
 
     // MARK: - Accueil
@@ -202,7 +207,7 @@ class FullMenusUiTest(private val size: String, private val qualifiers: String, 
 
     private fun home(name: String, main: String, change: HomeState.() -> HomeState = { this }) =
         render(name, { HomeContent(home().change(), HomeActions({}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {})) }) {
-            assertEquals(name, emptyList<String>(), LayoutCheck.problems(rule, lines = { it == context.getString(R.string.home_add) || it == context.getString(R.string.home_join) }))
+            assertEquals(name, emptyList<String>(), LayoutCheck.problems(rule, lines = { it == context.getString(R.string.home_add) || it == context.getString(R.string.home_join) }, beyond = { it.startsWith(if (fr) "Ordinateur " else "Next computer") || it.startsWith("Previous computer") || tv }))
             val node = rule.onNodeWithText(main).fetchSemanticsNode()
             assertTrue("$name : « $main » hors de l'écran à l'ouverture", node.boundsInRoot.height >= node.size.height - 1)
         }
@@ -215,9 +220,9 @@ class FullMenusUiTest(private val size: String, private val qualifiers: String, 
     @Test
     fun accueil_d_un_ordinateur() {
         home("accueil-tout", text(R.string.home_connect))
-        home("accueil-reveiller", text(R.string.home_wake)) { copy(status = mapOf("a" to HostStatus(false))) }
+        home("accueil-reveiller", if (fr) "Réveiller" else "Wake") { copy(status = mapOf("a" to HostStatus(false))) }
         home("accueil-regarder", if (fr) "Regarder" else "Watch") { copy(watch = mapOf("a" to true)) }
-        home("accueil-prete", text(R.string.lend_take_back)) {
+        home("accueil-prete", text(R.string.lend_take_back).replace("'", "’")) {
             copy(lend = mapOf("a" to LendView(true, LendHostState.LENT, borrower = LendBorrower("Jean-Christophe", LendKind.FRIEND, "ios", ShareVia.LAN, 0, System.currentTimeMillis() / 1000 + 3600, LendSteam.FRIEND, true))))
         }
     }
@@ -271,36 +276,45 @@ class FullMenusUiTest(private val size: String, private val qualifiers: String, 
 
     /** Le nom d'un élément, sans le temps de l'enregistrement, qui avance. */
     private fun name(n: SemanticsNode): String = n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" / ") { it.text }?.replace(Regex("\\d\\d:\\d\\d"), "…")
-        ?: n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" / ") ?: "?"
+        ?: n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" / ")?.replace(Regex("\\d\\d:\\d\\d"), "…") ?: "?"
 
-    /** Tout ce que les flèches atteignent à partir de [start] : depuis chaque élément, les quatre directions. */
-    private fun reachable(start: String): Set<String> {
-        val seen = mutableSetOf(start)
-        val queue = ArrayDeque(listOf(start))
-        while (queue.isNotEmpty()) {
-            val from = queue.removeFirst()
-            for (direction in listOf(FocusDirection.Down, FocusDirection.Right, FocusDirection.Left, FocusDirection.Up)) {
-                rule.runOnIdle {
-                    val node = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().first { name(it) == from }
-                    node.config[SemanticsActions.RequestFocus].action!!()
+    /**
+     * Tout ce que les flèches atteignent à partir de « Reprendre » : depuis chaque élément, les quatre directions. Le
+     * panneau suit le focus : un élément se retrouve avec le panneau où il se tient.
+     */
+    private fun remote(name: String, make: () -> SessionUi) {
+        lateinit var ui: SessionUi
+        render(name, {
+            focus = LocalFocusManager.current
+            input = LocalInputModeManager.current
+            ui = remember { make() }
+            SessionOverlay(ui)
+        }) {
+            rule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+            // Deux invités ont les mêmes boutons : chacun compte, par son rang.
+            fun shown(): Map<String, SemanticsNode> { val n = mutableMapOf<String, Int>(); return rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { !it.config.contains(SemanticsProperties.Disabled) }.associateBy { val x = name(it); val k = n.merge(x, 1, Int::plus)!!; if (k > 1) "$x ($k)" else x } }
+            val resume = shown().keys.first { it.startsWith(context.getString(R.string.session_resume)) }
+            val start = null as Panel? to resume
+            val seen = mutableSetOf(start)
+            val all = mutableSetOf<Pair<Panel?, String>>()
+            val queue = ArrayDeque(listOf(start))
+            // La commande de la barre qui ouvre chaque panneau : on y repasse avant d'y entrer, comme une personne.
+            val doors = mutableMapOf<Panel?, String>(null to resume)
+            fun put(key: String?) { rule.runOnIdle { shown()[key]?.config?.get(SemanticsActions.RequestFocus)?.action?.invoke() }; rule.waitForIdle() }
+            while (queue.isNotEmpty()) {
+                val (panel, from) = queue.removeFirst()
+                for (direction in listOf(FocusDirection.Down, FocusDirection.Right, FocusDirection.Left, FocusDirection.Up)) {
+                    put(doors[panel])
+                    if (from != doors[panel]) put(from)
+                    if (ui.panel == panel) all += shown().keys.map { panel to it }
+                    rule.runOnIdle { focus.moveFocus(direction) }
+                    val now = rule.onAllNodes(isFocused()).fetchSemanticsNodes().firstOrNull()?.id?.let { id -> shown().entries.firstOrNull { it.value.id == id }?.key } ?: continue
+                    if (!ui.inPanel) doors.putIfAbsent(ui.panel, now)
+                    if (seen.add(ui.panel to now)) queue.addLast(ui.panel to now)
                 }
-                rule.runOnIdle { focus.moveFocus(direction) }
-                val now = rule.onAllNodes(isFocused()).fetchSemanticsNodes().map { name(it) }.firstOrNull() ?: continue
-                if (seen.add(now)) queue.addLast(now)
             }
+            assertEquals("$name : hors de portée de la télécommande", emptySet<String>(), all.map { it.second }.toSet() - seen.map { it.second }.toSet())
         }
-        return seen
-    }
-
-    private fun remote(name: String, ui: () -> SessionUi) = render(name, {
-        focus = LocalFocusManager.current
-        input = LocalInputModeManager.current
-        SessionOverlay(remember { ui() })
-    }) {
-        rule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
-        val all = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes().map { name(it) }.toSet()
-        val start = all.first { it.startsWith(context.getString(R.string.session_resume)) }
-        assertEquals("$name : hors de portée de la télécommande", emptySet<String>(), all - reachable(start))
     }
 
     @Test

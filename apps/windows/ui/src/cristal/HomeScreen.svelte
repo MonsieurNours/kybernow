@@ -5,11 +5,12 @@
 -->
 <script lang="ts">
   import { onMount, tick } from 'svelte'
-  import { Button, MenuItem, Surface } from '$cristal'
+  import { Button, MenuItem, Surface, type IconName } from '$cristal'
   import { tx } from '$cristal/texts'
   import type { AccountView, Battery, Computer, DisplaysInfo, Found, Friend, PsConsole, PsFound, SessionPlan, Settings, ThisPc, WatchWords, WelcomeView } from '../lib/api'
   import { clock, countdown, friendStateText, invoke, listen, psAccountName, psStatusText, psTarget, slotText, stationBannerFor, values, watchRight } from '../lib/api'
   import { i18n, t } from '../lib/i18n/index.svelte'
+  import AllTitles from './AllTitles.svelte'
   import { available } from './available.svelte'
   import Band from './Band.svelte'
   import Hero, { type HeroAction, type HeroFacts } from './Hero.svelte'
@@ -18,6 +19,8 @@
   import Others, { type Tile } from './Others.svelte'
   import StationBand from './StationBand.svelte'
   import { tintOf } from './tints.svelte'
+  import TitleRow from './TitleRow.svelte'
+  import { titles, type Title } from './titles.svelte'
 
   let {
     computers,
@@ -41,6 +44,10 @@
     onretry,
     onwake,
     onsettings,
+    ontitle,
+    planned = null,
+    onunplan,
+    onnotice,
     onprofile,
     onadd,
     onjoin,
@@ -100,6 +107,14 @@
     onretry: (id: string) => void
     onwake: (id: string) => void
     onsettings: (id: string, rubric?: string) => void
+    /** Un jeu ou une app : la session s'ouvre avec lui ; ordinateur éteint, il l'attend. */
+    ontitle: (id: string, title: Title, art: Element | null) => void
+    /** Le titre qui s'ouvrira quand l'ordinateur répondra. */
+    planned?: { id: string; title: Title } | null
+    /** « Ne plus attendre » : le titre prévu s'oublie aussi. */
+    onunplan: () => void
+    /** Un mot bref en bas de la fenêtre. */
+    onnotice: (text: string, icon?: IconName) => void
     onprofile: (id: string, p: Settings['profile']) => void
     onadd: (found?: Found) => void
     onjoin: () => void
@@ -258,7 +273,7 @@
     const actions: HeroAction[] = []
     if (c.lend && c.online !== false) actions.push({ id: 'back', label: takingBack ? t('lend.take_back_now') : h('takeBack'), main: true, run: () => ontakeback(c.id, !!takingBack) }, settings)
     else if (inSession) actions.push({ id: 'show', label: h('showSession'), main: true, run: () => onshow(c.id) }, settings)
-    else if (c.online === false && wake === 'asked') actions.push({ id: 'stop', label: w('stop'), run: () => (wakeOf = { id: c.id, state: 'left' }) }, settings)
+    else if (c.online === false && wake === 'asked') actions.push({ id: 'stop', label: w('stop'), run: () => (onunplan(), (wakeOf = { id: c.id, state: 'left' })) }, settings)
     else if (c.online === false && (c.wake?.length ?? 0) > 0)
       actions.push({ id: 'wake', label: wake === 'silent' ? w('encore') : tx('link', 'titles.reveiller'), icon: 'power', main: true, disabled: waking, run: () => onwake(c.id) }, wake === 'silent' ? { id: 'computer', label: w('regler'), run: () => onsettings(c.id, 'network') } : settings)
     else if (c.online === false) actions.push({ id: 'retry', label: h('retry'), main: true, disabled: retrying, run: () => onretry(c.id) }, settings)
@@ -278,7 +293,7 @@
       name: c.name,
       line: takingBack ?? (watching?.only ? '' : line),
       // Qui a envoyé la demande, puis quoi vérifier : les mots du cœur (`wake_note`), jamais « réveillé ».
-      wake: wake ? note(wake === 'asked' ? (c.wake_note ?? `${w('moi')} ${w('attente')}`) : (c.wake_note ?? w('rienT', { p: 'KyberNow', n: c.name })), wake === 'asked') : undefined,
+      wake: wake === 'asked' && planned?.id === c.id ? { ...note(c.wake_note ?? w('moi'), true), text: tx('link', 'titles.prevu', { t: planned.title.name, n: c.name }) } : wake ? note(wake === 'asked' ? (c.wake_note ?? `${w('moi')} ${w('attente')}`) : (c.wake_note ?? w('rienT', { p: 'KyberNow', n: c.name })), wake === 'asked') : undefined,
       alert: c.problem ? t(`home.problem_${c.problem}`) : (error ?? undefined),
       actions,
       profile: watching?.only
@@ -383,6 +398,30 @@
     return all.filter((x) => x.id !== here)
   })
 
+  // Jeux et apps (docs/titres.md) : seulement l'ordinateur choisi, jamais une console ni l'ordinateur d'un ami.
+  const shelfOf = $derived(available.titles && selected && !selectedConsole && !selectedFriend && !watching?.only ? selected : null)
+  const shelf = $derived(titles.of(shelfOf?.id))
+  const rowShown = $derived(!!shelfOf && shelf.shelf !== 'hidden')
+  $effect(() => {
+    void i18n.lang
+    if (shelfOf) void titles.read(shelfOf.id)
+  })
+  let allOpen = $state(false)
+  let allButton: HTMLButtonElement | null = $state(null)
+  $effect(() => {
+    if (!rowShown) allOpen = false
+  })
+  function openTitle(t: Title, art: Element | null) {
+    if (!shelfOf) return
+    allOpen = false
+    ontitle(shelfOf.id, t, art)
+  }
+  async function favourite(t: Title) {
+    if (!shelfOf) return
+    const on = !t.favourite
+    const failed = await titles.favourite(shelfOf.id, t, on)
+    onnotice(failed ?? tx('link', on ? 'titles.mis' : 'titles.enleve', { t: t.name }), failed ? 'non' : 'etoile')
+  }
   // Les deux menus de l'accueil.
   let plusOpen = $state(false)
   let plusButton: HTMLButtonElement | null = $state(null)
@@ -436,7 +475,10 @@
       />
     {/if}
   {/snippet}
-  <Hero {facts} titles={false} {fresh} band={under} />
+  <Hero {facts} titles={rowShown} {fresh} band={hdr || stationBand || invite ? under : undefined} />
+  {#if shelfOf && rowShown}
+    {#key shelfOf.id}<TitleRow computer={shelfOf.id} name={shelfOf.name} view={shelf} picture={shelfOf.preview} off={shelfOf.online === false} planned={planned?.id === shelfOf.id ? planned.title : null} bind:all={allButton} onopen={openTitle} onall={() => (allOpen = true)} onfavourite={favourite} onapps={() => onsettings(shelfOf.id)} />{/key}
+  {/if}
 {:else}
   <Journey
     page={{
@@ -468,6 +510,7 @@
 {#if facts}<Others {tiles} {lists} {list} {onlist} {plusOpen} onplus={() => (plusOpen = !plusOpen)} bind:plus={plusButton} />{/if}
 
 <div class="menus">
+  {#if shelfOf && rowShown}<AllTitles open={allOpen} computer={shelfOf.id} name={shelfOf.name} view={shelf} from={() => allButton} onclose={() => (allOpen = false)} onopen={openTitle} onfavourite={favourite} />{/if}
   <Surface open={plusOpen} onclose={() => (plusOpen = false)} role="menu" label={tx('link', 'titles.plus')} veil={false} from={() => plusButton} class="plus-menu">
     <MenuItem icon="plus" label={h('add')} onpick={() => act(() => onadd())} />
     <MenuItem icon="code" label={h('join')} onpick={() => act(onjoin)} />

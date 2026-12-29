@@ -628,6 +628,8 @@ pub struct AccountRow {
     pub suspended: bool,
     /// Une application de codes le protège : elle peut être retirée.
     pub codes: bool,
+    /// Son mot de passe a été refait par e-mail, et sa passkey d'avant est attendue pour gérer ses équipes.
+    pub awaited: bool,
     /// Le compte de la personne qui gère : il ne se suspend pas lui-même.
     pub mine: bool,
 }
@@ -639,6 +641,8 @@ pub struct AccountsView {
     pub deleting: String,
     /// Le compte dont on retire l'application de codes, à confirmer.
     pub uncoding: String,
+    /// Le compte dont on dit avoir vérifié la personne, à confirmer.
+    pub checking: String,
     /// Ce que deviennent ses familles et équipes, en phrases.
     pub fates: Vec<String>,
     /// Un avis : ses mots, et si c'est une réussite.
@@ -665,8 +669,15 @@ pub fn accounts(f: &Frame<'_>, v: &AccountsView) -> String {
                 } else {
                     String::new()
                 };
+                // Les deux à la fois : une application de codes ajoutée depuis n'ôte pas l'attente.
+                let person = if a.awaited {
+                    let label = f.tr("Rendre la gestion de ses équipes", "Give back team management");
+                    icon_link(&format!("{base}&amp;verifier={}", pct(&a.email)), "passkey", &format!("{label}\u{202F}: {}", esc(shown)))
+                } else {
+                    String::new()
+                };
                 format!(
-                    "{}{codes}{}",
+                    "{}{codes}{person}{}",
                     f.form(Tab::Accounts.path(), &[("email", &a.email)], &ui::submit("pt", "", &format!("{}{of}", f.k(key)), action)),
                     trash(&format!("{base}&amp;supprimer={}", pct(&a.email)), &format!("{}\u{202F}: {}", f.k("relay.admin.accounts.delete"), esc(shown))),
                 )
@@ -677,6 +688,17 @@ pub fn accounts(f: &Frame<'_>, v: &AccountsView) -> String {
                     h_with(f.lang, "relay.admin.accounts.deleteConfirm", &[("personne", shown)]),
                     v.fates.iter().map(|w| format!("<br>{}", esc(w))).collect::<String>(),
                     f.form(Tab::Accounts.path(), &[("email", &a.email)], &ui::submit("pt", "", &f.k("relay.admin.accounts.delete"), "supprimer")),
+                    ui::link(&base, "pt nu", "", &f.k("admin.common.cancel")),
+                )
+            } else if !a.mine && a.awaited && v.checking == a.email {
+                let who = esc(shown);
+                format!(
+                    "<div class=\"r-ask\" role=\"cell\"><p>{}</p>{}{}</div>",
+                    f.tr(
+                        &format!("Laisser {who} gérer de nouveau ses équipes sans sa passkey d’avant ? Son mot de passe a été refait par e-mail. Vérifiez d’abord, autrement que par e-mail, que c’est bien cette personne. Elle en sera prévenue."),
+                        &format!("Let {who} manage their teams again without their earlier passkey? Their password was reset by email. First check, other than by email, that it’s really this person. They will be told."),
+                    ),
+                    f.form(Tab::Accounts.path(), &[("email", &a.email)], &ui::submit("pt", "", &f.tr("C’est bien cette personne", "It’s really them"), "verifier")),
                     ui::link(&base, "pt nu", "", &f.k("admin.common.cancel")),
                 )
             } else if !a.mine && a.codes && v.uncoding == a.email {
