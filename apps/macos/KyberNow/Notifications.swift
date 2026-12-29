@@ -26,6 +26,7 @@ final class Notifier: NSObject {
         case sessionStopped = "session-stopped"
         case stationDone = "station-done"
         case stillHere = "still-here"
+        case stillThere = "still-there"
         /// Session d'invité finie par le partage (KyberNow Share), sans bouton.
         case shareEnded = "share-ended"
     }
@@ -161,6 +162,19 @@ final class Notifier: NSObject {
     /// arrêté le partage. »), seule, sans bouton. Un clic ouvre l'app.
     func shareEnded(_ text: String, session: UUID, evenInForeground: Bool = false) {
         post(.shareEnded, host: session, title: text, body: "", always: evenInForeground)
+    }
+
+    /// « {ordinateur} : vous êtes toujours là ? », si les notifications sont déjà
+    /// permises : on ne les demande pas pour cela. Faux : rien n'est parti.
+    func stillThere(_ host: UUID, title: String, text: String) async -> Bool {
+        switch await center.notificationSettings().authorizationStatus {
+        case .notDetermined, .denied: return false
+        default: post(.stillThere, host: host, title: title, body: text, always: true); return true
+        }
+    }
+
+    func forgetStillThere(_ host: UUID) {
+        center.removeDeliveredNotifications(withIdentifiers: ["\(Kind.stillThere.rawValue)-\(host.uuidString)"])
     }
 
     /// Première fermeture de la fenêtre, une seule fois.

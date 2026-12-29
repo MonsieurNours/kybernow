@@ -30,7 +30,7 @@ export const isFirefox = /Firefox\//.test(navigator.userAgent)
 /** Chrome, Edge et les autres Chromium sous Windows : 100 px par cran de molette (`wheel.ts`). */
 export const isWindowsChromium = /Windows NT.*Chrome\//.test(navigator.userAgent)
 
-export const isIsolated = (globalThis as any).crossOriginIsolated === true
+export const isIsolated = (globalThis as any).crossOriginIsolated === true && !(import.meta.env.DEV && /vitrine=web\.iso/.test(location.search))
 export const hasKeyboardLock = typeof (navigator as any).keyboard?.lock === 'function'
 export const canFullscreen = typeof document.documentElement.requestFullscreen === 'function'
 
@@ -89,6 +89,8 @@ const RATES = [50, 60, 75, 90, 100, 120, 144, 165, 240]
 
 /** Fréquence de l'écran, mesurée sur une demi-seconde d'images. */
 export function measureRefresh(): Promise<number> {
+  // KYBERNOW_VITRINE : l'horloge du banc n'a pas de cadence ; absent des livraisons.
+  if (import.meta.env.DEV && 'vitrineCodecs' in globalThis) return Promise.resolve(60)
   return new Promise((resolve) => {
     const times: number[] = []
     const step = (t: number) => {

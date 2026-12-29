@@ -11,6 +11,7 @@ import fr.leslignesclaires.kybernow.model.HostSettings
 import fr.leslignesclaires.kybernow.model.Profile
 import fr.leslignesclaires.kybernow.model.PyroWaveBlock
 import fr.leslignesclaires.kybernow.model.PyroWaveLink
+import fr.leslignesclaires.kybernow.model.Screen
 import fr.leslignesclaires.kybernow.model.SessionMode
 import fr.leslignesclaires.kybernow.ui.KnTokens.Icons
 import fr.leslignesclaires.kybernow.ui.autoChosenBy
@@ -105,18 +106,22 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
     // Couleurs : le texte net vient du profil (Bureau, Max) quand l'appareil le décode ; le HDR allumé l'éteint.
     val hdr = state.hdr
     val hdrOn = hdr.on(set.hdr)
+    // Bureau et Max envoient toujours le texte net : « Standard » n'y mènerait nulle part, et couperait le HDR pour rien.
+    val byProfile = !Available.sharpText
+    val plainOff = if (byProfile && now.sharp) stringResource(R.string.settings_standard_by_profile, profile) else null
+    val sharpOff = if (byProfile && !now.sharp) stringResource(R.string.settings_sharp_by_profile) else null
     val colours = Setting(
         "couleurs", t.settings("setting.couleurs.label"), t.settings("setting.couleurs.help"),
         Control.Choice(
             listOfNotNull(
-                Option(t.settings("value.couleurs.0"), t.settings("couleursT.0")),
-                Option(t.settings("value.couleurs.1"), t.settings("couleursT.1"), if (Available.sharpText || now.sharp) null else stringResource(R.string.settings_sharp_by_profile)),
+                Option(t.settings("value.couleurs.0"), t.settings("couleursT.0"), plainOff),
+                Option(t.settings("value.couleurs.1"), t.settings("couleursT.1"), sharpOff),
                 // Rien d'un HDR sur un écran qui ne l'est pas.
                 if (hdr.shown) Option(t.settings("value.couleurs.2"), t.settings("couleursT.2"), if (hdr.available) null else hdr.reason ?: "") else null,
             ),
             if (hdrOn) 2 else if (now.fullColour) 1 else 0,
         ) { i -> actions.update { it.copy(hdr = i == 2) } },
-        said = if (hdr.shown && !hdr.available) hdr.reason ?: "" else t.settings("couleursT." + if (hdrOn) 2 else if (now.fullColour) 1 else 0),
+        said = listOfNotNull(if (hdr.shown && !hdr.available) hdr.reason else t.settings("couleursT." + if (hdrOn) 2 else if (now.fullColour) 1 else 0), plainOff).joinToString(" "),
     )
     val transport = Setting(
         "transport", t.settings("setting.transport.label"), t.settings("setting.transport.help"),
@@ -132,7 +137,7 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
         Control.Choice(sizes.map { Option(if (it == 0) t.settings("value.def.0") else if (it == 2160) t.settings("value.def.1") else "${it}p") }, sizes.indexOf(set.resolution).coerceAtLeast(0)) { i -> actions.update { it.copy(resolution = sizes[i]) } },
     )
     val best = state.screen.bestRefresh(state.screen.current.width, state.screen.current.height)
-    val rates = (listOf(0, 60, 30) + set.refresh).distinct()
+    val rates = refreshes(state.screen, set.refresh)
     val hz = Setting(
         "hz", t.settings("setting.hz.label"), t.settings("setting.hz.help", "hz" to "$best"),
         Control.Choice(rates.map { Option(if (it == 0) t.settings("value.hz.0") else "$it") }, rates.indexOf(set.refresh).coerceAtLeast(0)) { i -> actions.update { it.copy(refresh = rates[i]) } },
@@ -171,6 +176,17 @@ private fun picture(t: Texts, state: HostSettingsState, actions: HostSettingsAct
         listOf(SettingGroup(t.settings("groupes.0"), chosen), SettingGroup(t.settings("groupes.1"), always)),
         lead = { PictureLead(state, actions, now) },
     )
+}
+
+/**
+ * Les images par seconde à choisir : celles que cet écran sait montrer (120 en 1080p sur une télé 4K, 90, 50…), et toujours
+ * 60 et 30. « Comme cet écran » (0) prend déjà la plus haute à sa définition : elle n'est pas redite. [now] reste, même
+ * venue d'un autre écran.
+ */
+internal fun refreshes(screen: Screen, now: Int): List<Int> {
+    val best = screen.bestRefresh(screen.current.width, screen.current.height)
+    val more = (screen.modes.map { it.refresh }.filter { it >= 30 && it != best } + 60 + 30 + listOf(now).filter { it > 0 }).distinct().sortedDescending()
+    return listOf(0) + more
 }
 
 @Composable

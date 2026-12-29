@@ -1,5 +1,20 @@
 package fr.leslignesclaires.kybernow.ui.settings
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.platform.LocalInputModeManager
+import fr.leslignesclaires.kybernow.ui.cristal.focusRing
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -280,6 +295,7 @@ private fun SectionPage(s: Section, subject: Subject) {
             }
         }
         if (s.help.isNotEmpty()) KText(s.help, KnStyle.body(16f), Modifier.padding(top = 5.dp).pageItem(1), p.muted, Wrap.Plain)
+        if (s.lock == null && s.frozen.isNotEmpty()) KText(s.frozen, KnStyle.body(16f), Modifier.padding(top = 10.dp).pageItem(1), p.warn, Wrap.Plain)
         Spacer(Modifier.height(18.dp))
         if (s.lock != null) return@Column LockView(s.lock)
         s.lead?.let { Box(Modifier.pageItem(2)) { it() } }
@@ -348,6 +364,7 @@ private fun widths(c: Control.Choice, tight: Boolean = c.options.size > 4): List
     return remember(names, d, tight) { names.map { fr.leslignesclaires.kybernow.ui.cristal.textWidth(context, d, it, KnStyle(false, 550, if (tight) 86f else 100f, 14.5f, 1.45f)) + if (tight) 11 else 28 } }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ControlView(x: Setting, c: Control, stretch: Boolean) {
     val p = LocalCristal.current
@@ -366,7 +383,8 @@ private fun ControlView(x: Setting, c: Control, stretch: Boolean) {
         }
         is Control.Switch -> {}
         is Control.Level -> LevelView(x, c)
-        is Control.Button -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Deux boutons trop longs pour une ligne (grands textes) : l'un sous l'autre.
+        is Control.Button -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             if (c.state.isNotEmpty()) KText(c.state, KnStyle.body(15f, 500), Modifier.weight(1f, fill = false).padding(end = 2.dp), p.muted)
             KButton(c.title, c.go, kind = if (c.primary) Kind.Primary else Kind.Outline, scale = Scale.Small, enabled = x.enabled)
             c.more?.let { KButton(it.first, it.second, scale = Scale.Small, enabled = x.enabled) }
@@ -383,11 +401,13 @@ private fun Formats(x: Setting, c: Control.Choice) {
     Column(Modifier.semantics { contentDescription = x.label }) {
         c.options.forEachIndexed { i, o ->
             val on = i == c.at
-            Pressable({ c.go(i) }, Modifier.fillMaxWidth(), o.off == null, Role.RadioButton, focus = FocusLook(8.dp, (-2).dp), align = Alignment.CenterStart, selected = on) { press ->
+            // Rien à en dire (une app) : le nom prend la ligne.
+            val alone = o.off == null && o.help.isEmpty()
+            Pressable({ c.go(i) }, Modifier.fillMaxWidth(), x.enabled && o.off == null, Role.RadioButton, focus = FocusLook(8.dp, (-2).dp), align = Alignment.CenterStart, selected = on) { press ->
                 Row(Modifier.fillMaxWidth().ground(if (on) p.surface else press.wash(p), CutShape(8.dp), if (on) p.line else androidx.compose.ui.graphics.Color.Unspecified).heightIn(min = 54.dp).padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                     CheckMark(on, o.off != null, Modifier.size(16.dp))
-                    KText(o.name, KnStyle.body(15.5f, if (o.off == null) 620 else 500), Modifier.padding(start = 12.dp).width(88.dp), if (o.off == null) p.text else p.muted, maxLines = 1, fit = true)
-                    KText(o.off ?: o.help, KnStyle.body(14.5f, leading = 1.32f), Modifier.weight(1f), if (on) p.textSecond else p.muted)
+                    KText(o.name, KnStyle.body(15.5f, if (o.off == null) 620 else 500), Modifier.padding(start = 12.dp).then(if (alone) Modifier.weight(1f) else Modifier.width(88.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f))), if (o.off == null) p.text else p.muted, maxLines = if (alone) 2 else 1, fit = !alone)
+                    if (!alone) KText(o.off ?: o.help, KnStyle.body(14.5f, leading = 1.32f), Modifier.weight(1f), if (on) p.textSecond else p.muted)
                 }
             }
         }
@@ -427,17 +447,29 @@ private fun LevelView(x: Setting, c: Control.Level) {
             KText(c.unit, KnStyle.mono(16f), Modifier.alignByBaseline().padding(start = 10.dp), p.textSecond)
             if (c.who.isNotEmpty()) KText(c.who, KnStyle.body(14.5f), Modifier.alignByBaseline().padding(start = 16.dp), p.muted)
         }
+        fun step(d: Int) { val q = value((place(draft) + d * 0.025f).coerceIn(0f, 1f)); draft = if (q != draft) q else (draft + d * c.step).coerceIn(c.from.toFloat(), c.to.toFloat()); done(draft.roundToInt()) }
+        val i = remember { MutableInteractionSource() }
+        val focused by i.collectIsFocusedAsState()
         Box(
             Modifier.fillMaxWidth().height(48.dp)
+                .focusRing(focused && LocalInputModeManager.current.inputMode == InputMode.Keyboard, p.accent, 8.dp, 2.dp)
+                // Au clavier : les flèches règlent, Début et Fin vont au bout.
+                .onKeyEvent { e ->
+                    val d = when (e.key) { Key.DirectionLeft, Key.Minus -> -1; Key.DirectionRight, Key.Plus -> 1; Key.PageDown -> -4; Key.PageUp -> 4; Key.MoveHome -> Int.MIN_VALUE; Key.MoveEnd -> Int.MAX_VALUE; else -> return@onKeyEvent false }
+                    if (e.type == KeyEventType.KeyDown) when (d) { Int.MIN_VALUE -> { draft = c.from.toFloat(); done(c.from) }; Int.MAX_VALUE -> { draft = c.to.toFloat(); done(c.to) }; else -> step(d) }
+                    true
+                }
+                .focusable(x.enabled, i)
                 .semantics { contentDescription = x.label; stateDescription = "${c.say(draft.roundToInt())} ${c.unit}".trim(); progressBarRangeInfo = ProgressBarRangeInfo(draft, c.from.toFloat()..c.to.toFloat()); setProgress { v -> draft = value(place(v)); done(draft.roundToInt()); true } }
                 .pointerInput(c.from, c.to) {
                     awaitEachGesture {
                         val d = awaitFirstDown()
                         val w = 20.dp.toPx()
                         fun at(px: Float) { draft = value(((px - w / 2) / (size.width - w)).coerceIn(0f, 1f)) }
-                        at(d.position.x); d.consume()
-                        horizontalDrag(d.id) { at(it.position.x); it.consume() }
-                        done(draft.roundToInt())
+                        // Un doigt posé pour faire défiler la page ne règle rien : il faut glisser de côté, ou toucher sans bouger.
+                        val slide = awaitHorizontalTouchSlopOrCancellation(d.id) { change, _ -> at(change.position.x); change.consume() }
+                        if (slide != null) { horizontalDrag(slide.id) { at(it.position.x); it.consume() }; done(draft.roundToInt()) }
+                        else currentEvent.changes.firstOrNull { it.id == d.id }?.let { if (it.changedToUp()) { at(it.position.x); it.consume(); done(draft.roundToInt()) } }
                     }
                 }.drawBehind {
                     val h = 10.dp.toPx()

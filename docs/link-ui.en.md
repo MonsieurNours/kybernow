@@ -792,7 +792,7 @@ What applies to the whole app (language, iCloud, the app's updates, controller t
 
 | Français | English | Values (FR / EN) |
 |---|---|---|
-| Définition | Resolution | Comme cet écran / Match this display; Au plus 4K / 4K at most; Sur mesure / Custom. Apple TV: no “4K at most” (the TV doesn't go beyond 4K), and “Custom” offers ready-made resolutions there (no text field with the remote). Linux: heights 2160p to 720p instead of “4K at most” and “Custom” (kept by the app) |
+| Définition | Resolution | Comme cet écran / Match this display; Comme la fenêtre / Match the window (Mac, Windows, Linux; if the display has to be rebuilt, the Picture panel offers « Adapter l’écran » / “Match the display”: [ecran-fenetre.en.md](ecran-fenetre.en.md)); Au plus 4K / 4K at most; Sur mesure / Custom. Apple TV: no “4K at most” (the TV doesn't go beyond 4K), and “Custom” offers ready-made resolutions there (no text field with the remote). Linux: heights 2160p to 720p instead of “4K at most” and “Custom” (kept by the app) |
 | Écrans | Displays | Auto ; Cet écran / This display ; Tous les écrans / All displays ; help: « Auto : tous les écrans de cet appareil en Bureau et Max, un seul en Jeu et en Personnalisé. Chaque écran reçoit un écran de l'ordinateur, placé de la même façon. » / “Auto: all of this device's displays in Desktop and Max, one in Game and Custom. Each display gets a display on the computer, laid out the same way.” Inactive, on « Cet écran », with a custom resolution (help: « Avec une définition sur mesure, la session prend un seul écran. » / “With a custom resolution, the session takes a single display.”), with a session in a window (same help as the custom resolution, the window setting the display's size) and without a virtual display (setting off, or a Station without a usable virtual display: then with no help, the greyed row on « Cet écran » stands on its own and the virtual display has its own row; with a custom resolution, the custom resolution's help stays). Mac, Windows and Linux apps ([multi-ecrans.en.md](multi-ecrans.en.md)) |
 | Fréquence | Refresh rate | “120 Hz” |
 | Écran virtuel | Virtual display | help: « L'ordinateur crée un écran à la taille de cet appareil pendant la session ; les siens s'éteignent, puis reviennent à la fin. » / “The computer creates a display sized for this device during the session; its own displays switch off, then come back at the end.” |
@@ -1554,6 +1554,31 @@ Done on Mac on 29/12/2026; the other apps follow with their own lot. Texts: `lin
 **Windows over the home screen**: “Away from home?”, “Your Stations have an update too” (a computer that is off reads “Offline, to do later”), “KyberNow Link {v} is ready”.
 
 **Titles, in the computer's settings** (“Apps”): show titles on the home screen or not; the list by store, a favourite, a hidden title; what guests see. Everything is kept by the Station, for all devices. A Station that doesn't know them doesn't have these lines.
+
+### Lending
+
+Done on Mac on 29/12/2026; the other apps follow with their own lot. Texts: `settings.lend` in `apps/core/src/i18n/ecrans`. Rules: [pret.en.md](pret.en.md).
+
+**A single column**, next to the block, for every moment: who, what is happening, a sentence, the time left (a slanted bar; amber during the notice), one action.
+
+| Moment | At the host's, on the home screen | At the friend's |
+|---|---|---|
+| Before | “Lend the computer”: in the settings, the computer's menu and the session bar. Duration, Steam account, allowed apps, then the code, its link and its QR code | “{host}'s computer”: available, busy, lent to someone else, locked, lending off, offline. One button, or none |
+| Request | “{name} wants to borrow the computer.”: Accept, Decline, two minutes | “Waiting for {host}…”; “{host} declined.”; “{host} didn't answer.”, with “Ask again” |
+| Time slot | “The computer is lent to them in 1:58.”: Got it, Not this time | “Getting the computer ready” |
+| Meanwhile | “Lent to {name}”, “Take back the computer”; then “Taking back in 1:58”, “Take back right now”; “{name} is no longer connected” | their session |
+| End | “The computer is yours again” | full frame, over the blurred last picture: taken back, given back, or “The connection dropped.” with “Come back” for 15 minutes |
+
+- **In a session**, the host reads the request or the time slot on a card, top right, with the same two buttons, for two minutes at most; other notices wait. When they accept, or when the friend arrives with a code, the session closes and the home screen says “Lent to {name}”. For the friend, the notice is large for nine seconds, then the countdown stays in the corner. Neither takes the controller or the keyboard.
+- **A connection lost during a loan** never leads back home without a word: “The connection dropped.”, and the app asks the Station whether the loan still holds. If it is over, it says so and removes “Come back”. A missed answer ends nothing: it asks again for the quarter of an hour.
+- **“The computer is yours again”** stays for a minute, or until another computer is chosen. The Station doesn't say why the loan ended: home doesn't claim the friend gave it back.
+- **“Accept” waits**: the card and the window of a request take neither click nor Enter for half a second, then the card stays until the Station answers. An answer that didn't go through gives its reason.
+- **“Another device took over”** is only said after asking the Station whether the computer is lent.
+- **A friend's password** is checked in the “Borrow from {host}” window, before opening a session. If it has changed, “Borrow” leads there; the old one is no longer sent.
+- **The Station's fingerprint** is kept before any password: given by the link or by the network announcement, otherwise compared by eye. A link never changes a known fingerprint.
+- **“With a friend account”** first shows the computers found on this network, then the address.
+- **A lending link** adds the computer without asking for the password: it comes with “Borrow”.
+- **Lending takes this right** (`access.lend`, [droits.en.md](droits.en.md)); without it, the reason is written.
 
 ### The settings
 

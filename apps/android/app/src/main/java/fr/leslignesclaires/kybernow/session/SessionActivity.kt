@@ -83,6 +83,7 @@ import fr.leslignesclaires.kybernow.model.ScreenMode
 import fr.leslignesclaires.kybernow.model.SessionMode
 import fr.leslignesclaires.kybernow.model.screenDisplay
 import fr.leslignesclaires.kybernow.ui.KnTheme
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -240,6 +241,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        KyberNowApp.instance.sessions.update { it + 1 }
         if (intent.getBooleanExtra(EXTRA_GUEST, false)) {
             // Un invité n'est jamais ajouté aux ordinateurs de l'appareil : un ordinateur d'attente, en mémoire,
             // pour l'adresse et le nom ; rien ne s'en écrit (`saveLast`, `saveSettings`, `quit` testent `guest`). Remise perdue (le processus a été
@@ -981,6 +983,7 @@ class SessionActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionActi
 
     override fun onDestroy() {
         super.onDestroy()
+        KyberNowApp.instance.sessions.update { it - 1 }
         wifi.release()
         // `onCreate` s'arrête avant de construire quoi que ce soit quand la remise d'un invité est perdue (processus ou
         // activité recréés : les jetons ne se gardent pas) ou que l'ordinateur n'existe plus : `onDestroy` suit aussitôt.

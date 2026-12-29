@@ -47,6 +47,18 @@ data class ComputerRights(
     }
 }
 
+/** Les réglages d'un ordinateur, par une console ouverte ([ConsoleClient]) ; un essai en donne une autre. */
+interface ComputerLink : java.io.Closeable {
+    /** Un appel de `/api/computer/` : [path] vide et `GET`, tous les réglages d'un coup ; seuls les champs de [body] changent. */
+    suspend fun computer(method: String = "GET", path: String = "", body: JSONObject? = null): ComputerReply
+
+    /** Télécharge la vidéo [name] (`recordings`, `files`) vers [to], qui n'apparaît qu'entier ; `value` : `done` ou `stopped`. */
+    suspend fun downloadRecording(name: String, to: java.io.File, progress: DownloadProgress): ComputerReply
+
+    /** « Essayer le réveil » : cet ordinateur-ci, allumé, envoie la demande pour [targets] ; la réponse de [wake]. */
+    suspend fun wakeFromHere(targets: List<WakeTarget>, name: String): JSONObject?
+}
+
 /** La réponse d'un réglage de l'ordinateur. */
 sealed interface ComputerReply {
     /** Ce que rend la route (docs/droits.md, « Routes »). */
@@ -83,5 +95,27 @@ data class StationAway(val station: StationInfo?, val canUpdate: Boolean, val me
             val o = json?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return StationAway(null, false, memory)
             return StationAway(o.optJSONObject("station")?.let(StationInfo::parse), o.optBoolean("can_update"), o.optJSONObject("memory")?.toString() ?: memory)
         }
+    }
+}
+
+/** L'annonce d'une Station gardée pour « Hors de chez vous », où l'accueil ne demande au relais que la présence. */
+data class StationKept(val station: StationInfo, val canUpdate: Boolean) {
+    fun json(): JSONObject = JSONObject().put("station", station.json()).put("can_update", canUpdate)
+
+    companion object {
+        fun parse(o: JSONObject) = o.optJSONObject("station")?.let { StationKept(StationInfo.parse(it), o.optBoolean("can_update")) }
+    }
+}
+
+/**
+ * Ce que cet appareil peut demander à la Station par le chemin du moment ([rights], lus par ce chemin ; nuls : pas encore).
+ * De loin, l'annonce gardée dit aussi si la mise à jour passe d'ici.
+ */
+class StationMay(val restart: Boolean, val update: Boolean) {
+    companion object {
+        fun of(rights: ComputerRights?, station: StationInfo?, away: Boolean, kept: StationKept?) = StationMay(
+            restart = rights?.restart ?: (!away && station != null),
+            update = rights?.update ?: if (away) kept?.canUpdate == true else station != null,
+        )
     }
 }

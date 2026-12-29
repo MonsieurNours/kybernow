@@ -258,6 +258,10 @@
       "label": "Stay awake during a session",
       "help": "The computer doesn’t go to sleep while a device is connected."
     },
+    "inactives": {
+      "label": "Inactive sessions",
+      "help": "Closed after this long without any input, so a forgotten session doesn’t keep the computer busy. A notice warns you first."
+    },
     "demarrer": {
       "label": "Start the Station with the computer",
       "help": "Your devices find it as soon as it’s switched on."
@@ -550,6 +554,10 @@
     "batterie": {
       "0": "Lighten",
       "1": "Keep"
+    },
+    "inactives": {
+      "0": "Never",
+      "1": "{n} min"
     }
   },
   "button": {
@@ -673,7 +681,8 @@
     "testpad": "gamepad",
     "rappel": "keys",
     "journal": "bug help support",
-    "canalapp": "beta stable"
+    "canalapp": "beta stable",
+    "inactives": "inactivity idle close forgotten away timer"
   },
   "profils": {
     "titre": "Profile",

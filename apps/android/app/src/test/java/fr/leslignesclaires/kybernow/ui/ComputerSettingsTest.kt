@@ -1,0 +1,402 @@
+package fr.leslignesclaires.kybernow.ui
+
+import android.app.Application
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
+import fr.leslignesclaires.kybernow.FakeCore
+import fr.leslignesclaires.kybernow.LayoutCheck
+import fr.leslignesclaires.kybernow.core.ComputerLink
+import fr.leslignesclaires.kybernow.core.ComputerReply
+import fr.leslignesclaires.kybernow.core.ComputerRights
+import fr.leslignesclaires.kybernow.core.DownloadProgress
+import fr.leslignesclaires.kybernow.core.FormFactor
+import fr.leslignesclaires.kybernow.core.HostInfo
+import fr.leslignesclaires.kybernow.core.StationInfo
+import fr.leslignesclaires.kybernow.core.StationKept
+import fr.leslignesclaires.kybernow.core.StationMay
+import fr.leslignesclaires.kybernow.core.StationUpdate
+import fr.leslignesclaires.kybernow.core.WakeTarget
+import fr.leslignesclaires.kybernow.model.DecoderInfo
+import fr.leslignesclaires.kybernow.model.Decoders
+import fr.leslignesclaires.kybernow.model.HdrState
+import fr.leslignesclaires.kybernow.model.Host
+import fr.leslignesclaires.kybernow.model.HostSettings
+import fr.leslignesclaires.kybernow.model.Profile
+import fr.leslignesclaires.kybernow.model.Screen
+import fr.leslignesclaires.kybernow.model.ScreenMode
+import fr.leslignesclaires.kybernow.ui.cristal.Appearance
+import fr.leslignesclaires.kybernow.ui.cristal.Texts
+import fr.leslignesclaires.kybernow.ui.settings.ComputerModel
+import fr.leslignesclaires.kybernow.ui.settings.HostSettingsActions
+import fr.leslignesclaires.kybernow.ui.settings.HostSettingsContent
+import fr.leslignesclaires.kybernow.ui.settings.HostSettingsState
+import fr.leslignesclaires.kybernow.ui.settings.Video
+import fr.leslignesclaires.kybernow.ui.settings.refreshes
+import fr.leslignesclaires.kybernow.ui.settings.size
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private const val TV = "fr-w960dp-h540dp-land-television-hdpi"
+private const val PHONE = "fr-w411dp-h891dp-port-xxhdpi"
+
+/** Un ordinateur d'essai : ce qu'il a, ce qu'on lui demande ; [hold] retient ses réponses. */
+private class FakeComputer(val all: JSONObject) : ComputerLink {
+    val asked = ArrayList<String>()
+    var hold: CompletableDeferred<Unit>? = null
+    var refuse: ComputerReply.Refused? = null
+    val devices = JSONArray("""[{"id":"tel","name":"Téléphone de Sam","launch":null},{"id":"tele","name":"Télé du salon","launch":null}]""")
+    var download: (DownloadProgress) -> ComputerReply = { ComputerReply.Ok("stopped") }
+
+    override suspend fun computer(method: String, path: String, body: JSONObject?): ComputerReply {
+        asked += "$method $path ${body ?: ""}".trim()
+        if (method != "GET") { hold?.await(); refuse?.let { return it } }
+        return when {
+            method == "GET" && path == "" -> ComputerReply.Ok(JSONObject(all.toString()))
+            path == "apps/devices" -> ComputerReply.Ok(JSONObject().put("devices", JSONArray(devices.toString())))
+            path == "apps" -> ComputerReply.Ok(JSONObject("""{"suggestions":[{"kind":"steam","target":"big","name":"Steam"}]}"""))
+            path == "recordings" && method == "GET" -> ComputerReply.Ok(JSONObject("""{"free":1400000000,"files":[]}"""))
+            method == "PUT" && all.has(path) -> { val o = all.getJSONObject(path); for (k in body!!.keys()) o.put(k, body.get(k)); ComputerReply.Ok(JSONObject().put(path, JSONObject(o.toString()))) }
+            else -> ComputerReply.Ok(JSONObject())
+        }
+    }
+
+    override suspend fun downloadRecording(name: String, to: java.io.File, progress: DownloadProgress) = withContext(Dispatchers.IO) { download(progress) }
+    override suspend fun wakeFromHere(targets: List<WakeTarget>, name: String): JSONObject? = null
+    override fun close() {}
+}
+
+/** Les réglages de l'ordinateur et ceux d'ici, point par point : ce que la relecture de la 0.90 avait trouvé. */
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], application = Application::class, qualifiers = PHONE)
+class ComputerSettingsTest {
+    @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
+
+    @Before fun fakeCore() = FakeCore.install()
+    @After fun realCore() = FakeCore.reset()
+
+    private var set by mutableStateOf(HostSettings())
+    private var status by mutableStateOf(HostStatus(true))
+    private var rights by mutableStateOf<ComputerRights?>(ComputerRights("open", restart = true, update = true))
+    private val asked = ArrayList<String>()
+    private val far = FakeComputer(JSONObject("""{"screen":{"trigger":"apps","on_mode_change":"follow","hdr":"auto"},"sound":{"trigger":"apps","quality":"hd"},"awake":{"session":true},"idle":{"minutes":0,"choices":[0,15,30,60]},"titles":{"show":true,"guests":"none"},"recordings":{"allowed":true,"keep_days":30,"folder":"KyberNow"},"update":{"channel":"stable"}}"""))
+    private val refusals = ArrayList<Int>()
+    private val computer = ComputerModel(MainScope(), { refusals += 1 }) { far }
+
+    private fun show(form: FormFactor, hdr: HdrState = HdrState.HIDDEN, start: String? = null, read: Boolean = true) {
+        val mode = ScreenMode(1, 1920, 1080, 60)
+        val hevc = DecoderInfo("hevc", 4096, 2160, true)
+        if (read) { computer.load(); rule.waitForIdle() }
+        rule.setContent {
+            if (form == FormFactor.TV) LocalInputModeManager.current.requestInputMode(InputMode.Keyboard)
+            AppFrame(form, Appearance.DARK) {
+                HostSettingsContent(
+                    HostSettingsState(Host("a", "Atelier", "192.168.1.20", 41234, "sha256:ab", "m", settings = set), status, Screen(mode, listOf(mode), false, false), Decoders(hevc, hevc, null, true), "https://192.168.1.20:41234/", hdr = hdr),
+                    HostSettingsActions({ f -> set = f(set) }, { _, _ -> }, {}, {}, { a, force -> asked += "$a $force" }, {}, {}, {}, {}), start, computer, rights,
+                )
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun key(k: Key) { rule.onNode(isFocused()).performKeyInput { pressKey(k) }; rule.waitForIdle() }
+    /** À la télé : descend jusqu'à la ligne [name]. */
+    private fun aim(name: String) { repeat(20) { if (rule.onAllNodes(isFocused() and hasContentDescription(name, substring = true)).fetchSemanticsNodes().isNotEmpty()) return; key(Key.DirectionDown) }; rule.onNode(hasContentDescription(name, substring = true)).assertIsFocused() }
+
+    // 1
+
+    @Test @Config(qualifiers = TV)
+    fun a_la_tele_viser_un_appareil_change_celui_la_et_lui_seul() {
+        show(FormFactor.TV)
+        aim("Applications"); key(Key.DirectionCenter)
+        aim("Télé du salon"); key(Key.DirectionCenter)
+        aim("Steam"); key(Key.DirectionCenter)
+        val sent = far.asked.filter { it.startsWith("PUT") }
+        assertEquals(1, sent.size)
+        assertTrue("$sent", sent[0].startsWith("PUT apps/devices/tele "))
+        // Et le retour vise toujours cette ligne.
+        rule.onNode(isFocused() and hasContentDescription("Télé du salon", substring = true)).assertExists()
+    }
+
+    // 2
+
+    @Test @Config(qualifiers = TV)
+    fun a_la_tele_une_ligne_inactive_se_vise_mais_n_agit_pas() {
+        rights = ComputerRights("lent", "L'ordinateur est prêté : ses réglages attendent la fin du prêt.")
+        show(FormFactor.TV)
+        aim("Veille et réveil"); key(Key.DirectionCenter)
+        rule.onNode(isFocused() and hasContentDescription("Rester éveillé", substring = true)).assertExists().assertIsNotEnabled()
+        // L'aperçu dit pourquoi.
+        rule.onNodeWithText("L'ordinateur est prêté", substring = true).assertExists()
+        key(Key.DirectionCenter)
+        assertTrue(far.asked.none { it.startsWith("PUT") })
+        aim("Sessions inactives"); key(Key.DirectionCenter)
+        rule.onNode(isFocused() and hasContentDescription("Sessions inactives", substring = true)).assertExists()
+    }
+
+    @Test @Config(qualifiers = TV)
+    fun a_la_tele_redemarrer_sans_le_droit_ne_fait_rien() {
+        rights = ComputerRights("not_trusted", "Faites-en un appareil de confiance.")
+        status = HostStatus(true, info(StationInfo("0.90.0", StationUpdate(true, "0.90.1", installable = true), false)))
+        show(FormFactor.TV)
+        aim("Mise à jour"); key(Key.DirectionCenter)
+        aim("Redémarrer la Station"); key(Key.DirectionCenter)
+        assertEquals(emptyList<String>(), asked)
+    }
+
+    private fun info(station: StationInfo?) = HostInfo("atelier", "Windows 11", null, false, "0.90.0", true, true, station)
+
+    // 3
+
+    @Test
+    fun hors_de_chez_soi_ce_que_l_ordinateur_dit_par_le_relais_ouvre_ses_reglages() {
+        status = HostStatus(true, away = true)
+        rights = null
+        show(FormFactor.PHONE, start = "veille", read = false)
+        rule.onNodeWithText("Recherche…").assertExists()
+        // Pas joint : la raison remplace l'attente.
+        status = status.copy(farError = "Le relais ne répond pas.")
+        rule.onNodeWithText("Le relais ne répond pas.").assertExists()
+        // Lu : tout s'ouvre, comme chez soi.
+        status = HostStatus(true, away = true, far = info(StationInfo("0.90.0", StationUpdate(), false)))
+        rights = ComputerRights("open")
+        computer.load()
+        rule.waitForIdle()
+        rule.onNodeWithText("Rester éveillé pendant une session").assertExists()
+        rule.onNodeWithText("Recherche…").assertDoesNotExist()
+    }
+
+    // 4
+
+    @Test
+    fun avec_le_profil_bureau_standard_n_est_pas_propose_et_le_dit() {
+        set = HostSettings(profile = Profile.DESKTOP, hdr = true)
+        show(FormFactor.PHONE, hdr = HdrState(true, true), start = "image")
+        rule.onNodeWithText("Le profil Bureau envoie toujours le texte net.", substring = true).assertExists()
+        val plain = rule.onNode(hasContentDescription("Standard") or hasText("Standard") and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected))
+        plain.assertIsNotEnabled()
+        assertTrue("le HDR reste", set.hdr)
+    }
+
+    // 5 et 6
+
+    @Test
+    fun de_loin_la_mise_a_jour_passe_si_la_station_le_permet_par_ce_chemin() {
+        status = HostStatus(true, away = true, far = info(StationInfo("0.90.0", StationUpdate(true, "0.90.1", installable = true), false)))
+        show(FormFactor.PHONE, start = "maj")
+        rule.onNodeWithText("Il sera injoignable quelques minutes.", substring = true).assertExists()
+        rule.onNode(hasContentDescription("Mettre à jour") or hasText("Mettre à jour")).performClick()
+        assertEquals(listOf("UPDATE false"), asked)
+    }
+
+    @Test
+    fun de_loin_sans_le_droit_la_raison_est_ecrite_et_aucun_bouton_n_agit() {
+        rights = ComputerRights("open")
+        status = HostStatus(true, away = true, far = info(StationInfo("0.90.0", StationUpdate(true, "0.90.1", installable = true), false)))
+        show(FormFactor.PHONE, start = "maj")
+        rule.onAllNodes(hasText("Hors de chez vous", substring = true))[0].assertExists()
+        rule.onNode(hasText("Mettre à jour")).assertDoesNotExist()
+        rule.onNode((hasContentDescription("Redémarrer") or hasText("Redémarrer")) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun ce_que_la_station_permet_vient_de_ses_droits_puis_de_l_annonce_gardee() {
+        val station = StationInfo("0.90.0", StationUpdate(true, "0.90.1", installable = true), false)
+        fun may(r: ComputerRights?, away: Boolean, kept: Boolean?) = StationMay.of(r, station, away, kept?.let { StationKept(station, it) }).run { restart to update }
+        assertEquals(true to false, may(ComputerRights("open", restart = true), away = false, kept = true))
+        assertEquals("pas encore lue, de loin", false to true, may(null, away = true, kept = true))
+        assertEquals(false to false, may(null, away = true, kept = null))
+        assertEquals(StationKept(station, true), StationKept.parse(StationKept(station, true).json()))
+    }
+
+    // 7
+
+    @Test
+    fun deux_changements_rapproches_se_voient_tout_de_suite_et_arrivent_dans_l_ordre() {
+        computer.load(); rule.waitForIdle()
+        far.asked.clear()
+        val gate = CompletableDeferred<Unit>()
+        far.hold = gate
+        computer.put("screen", JSONObject().put("trigger", "all"))
+        computer.put("screen", JSONObject().put("hdr", "never"))
+        rule.waitForIdle()
+        assertEquals("un seul appel à la fois", 1, far.asked.size)
+        assertEquals("all", computer.all!!.getJSONObject("screen").getString("trigger"))
+        assertEquals("never", computer.all!!.getJSONObject("screen").getString("hdr"))
+        gate.complete(Unit)
+        rule.waitForIdle()
+        assertEquals(listOf("PUT screen {\"trigger\":\"all\"}", "PUT screen {\"hdr\":\"never\"}"), far.asked)
+        assertEquals("all never", computer.all!!.getJSONObject("screen").run { getString("trigger") + " " + getString("hdr") })
+    }
+
+    // 8
+
+    @Test
+    fun un_refus_ne_defait_que_son_changement_et_fait_relire_les_droits() {
+        computer.load(); rule.waitForIdle()
+        far.refuse = ComputerReply.Refused("not_trusted", "Ce droit a été retiré.", true, null, null)
+        computer.put("awake", JSONObject().put("session", false))
+        rule.waitForIdle()
+        assertTrue(computer.all!!.getJSONObject("awake").getBoolean("session"))
+        assertEquals("Ce droit a été retiré.", computer.locked)
+        assertEquals(1, refusals.size)
+        // Relu avec succès : le verrou se lève.
+        computer.load(); rule.waitForIdle()
+        assertNull(computer.locked)
+    }
+
+    // 9
+
+    @Test
+    fun au_clavier_les_fleches_reglent_le_debit() {
+        show(FormFactor.PHONE, start = "image")
+        val rate = rule.onNode(hasContentDescription("Débit") and SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
+        rate.performScrollTo().performSemanticsAction(SemanticsActions.RequestFocus)
+        rate.assertIsFocused()
+        rate.performKeyInput { pressKey(Key.DirectionRight) }
+        val more = set.mbps
+        assertTrue("$more", more > 0)
+        rate.performKeyInput { pressKey(Key.DirectionLeft); pressKey(Key.DirectionLeft) }
+        assertTrue("${set.mbps} < $more", set.mbps < more)
+        rate.performKeyInput { pressKey(Key.MoveHome) }
+        assertEquals(5, set.mbps)
+    }
+
+    // 13
+
+    @Test
+    fun faire_defiler_la_page_depuis_la_regle_ne_change_pas_le_debit() {
+        show(FormFactor.PHONE, start = "image")
+        val rate = rule.onNode(hasContentDescription("Débit") and SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
+        rate.performScrollTo()
+        rate.performTouchInput { swipe(Offset(width * 0.8f, centerY), Offset(width * 0.8f, centerY - 500f), 300) }
+        assertEquals(0, set.mbps)
+        rate.performScrollTo()
+        rate.performTouchInput { swipe(Offset(width * 0.3f, centerY), Offset(width * 0.7f, centerY), 300) }
+        val slid = set.mbps
+        assertTrue("$slid", slid > 0)
+        rate.performTouchInput { click(Offset(width * 0.1f, centerY)) }
+        assertTrue("${set.mbps} < $slid", set.mbps < slid)
+    }
+
+    // 10
+
+    @Test
+    fun les_frequences_de_l_ecran_sont_toutes_la() {
+        fun screen(vararg m: ScreenMode) = Screen(m[0], m.toList(), false, false)
+        assertEquals("télé 4K, 120 en 1080p", listOf(0, 120, 60, 50, 30), refreshes(screen(ScreenMode(1, 3840, 2160, 60), ScreenMode(2, 3840, 2160, 50), ScreenMode(3, 1920, 1080, 120), ScreenMode(4, 1920, 1080, 24)), 0))
+        assertEquals("téléphone 120", listOf(0, 90, 60, 30), refreshes(screen(ScreenMode(1, 1080, 2400, 120), ScreenMode(2, 1080, 2400, 90), ScreenMode(3, 1080, 2400, 60)), 0))
+        assertEquals("un choix fait reste", listOf(0, 120, 60, 30), refreshes(screen(ScreenMode(1, 1080, 2400, 120)), 120))
+    }
+
+    // 11
+
+    @Test
+    fun les_sessions_inactives_se_reglent_ici() {
+        show(FormFactor.PHONE, start = "veille")
+        rule.onNodeWithText("Sessions inactives").performScrollTo()
+        rule.onNode(hasContentDescription("30 min") or hasText("30 min")).performScrollTo().performClick()
+        rule.waitForIdle()
+        assertTrue("${far.asked}", "PUT idle {\"minutes\":30}" in far.asked)
+        assertEquals(30, computer.all!!.getJSONObject("idle").getInt("minutes"))
+    }
+
+    // 12
+
+    @Test
+    fun les_tailles_suivent_la_langue() {
+        val assets = rule.activity.assets
+        assertEquals("1,4\u00a0Go", size(Texts(assets, "fr"), 1_400_000_000))
+        assertEquals("1.4\u00a0GB", size(Texts(assets, "en"), 1_400_000_000))
+        assertEquals("820\u00a0MB", size(Texts(assets, "en"), 820_000_000))
+    }
+
+    // 14
+
+    private fun pagesAtTwice(form: FormFactor) {
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        status = HostStatus(true, info(StationInfo("0.90.0", StationUpdate(true, "0.90.1", installable = true), false)))
+        set = HostSettings(profile = Profile.DESKTOP, mbps = 150)
+        var page by mutableStateOf("image")
+        val mode = ScreenMode(1, 1920, 1080, 60)
+        val hevc = DecoderInfo("hevc", 4096, 2160, true)
+        computer.load(); rule.waitForIdle()
+        computer.videos = listOf(Video("a.mp4", 1_790_000_000, 3725, 1_400_000_000))
+        rule.setContent {
+            AppFrame(form, Appearance.DARK) {
+                androidx.compose.runtime.key(page) {
+                    HostSettingsContent(
+                        HostSettingsState(Host("a", "Atelier", "192.168.1.20", 41234, "sha256:ab", "m", settings = set), status, Screen(mode, listOf(mode, ScreenMode(2, 1280, 720, 120)), false, false), Decoders(hevc, hevc, null, true), "https://192.168.1.20:41234/", hdr = HdrState(true, true), microphone = true),
+                        HostSettingsActions({}, { _, _ -> }, {}, {}, { _, _ -> }, {}, {}, {}, {}), page, computer, rights,
+                    )
+                }
+            }
+        }
+        val found = listOf("image", "son", "commandes", "connexion", "ecrans", "veille", "apps", "videos", "maj", "fiche").flatMap { id -> page = id; rule.waitForIdle(); LayoutCheck.problems(rule, lines = { true }).map { "$id : $it" } }
+        assertEquals(emptyList<String>(), found)
+    }
+
+    @Test fun textes_a_200_pour_cent_au_telephone() = pagesAtTwice(FormFactor.PHONE)
+    @Test @Config(qualifiers = "fr-w1280dp-h800dp-land-xhdpi") fun textes_a_200_pour_cent_a_la_tablette() = pagesAtTwice(FormFactor.TABLET)
+
+    // 15
+
+    @Test
+    fun une_video_attend_la_fin_de_la_session() {
+        var inSession = true
+        var pieces = 0
+        far.download = { p -> while (pieces < 5 && p.onProgress(pieces.toLong(), 5)) pieces++; ComputerReply.Ok("stopped") }
+        val model = ComputerModel(MainScope(), asleep = { inSession }) { far }
+        MainScope().launch { model.download(rule.activity, Video("a.mp4", 0, 0, 5)) }
+        rule.waitForIdle()
+        Thread.sleep(600)
+        assertEquals("rien ne passe pendant la session", 0, pieces)
+        inSession = false
+        rule.waitUntil(5_000) { pieces == 5 }
+        // Le fil principal d'un essai n'avance que si on le lui demande.
+        rule.waitUntil(5_000) { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle(); model.loading == null }
+        assertFalse(java.io.File(rule.activity.cacheDir, "video-${"a.mp4".hashCode()}.mp4").exists())
+    }
+}

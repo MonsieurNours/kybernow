@@ -76,7 +76,20 @@
     "keys": {
       "added": "Ajoutée le {date}",
       "used": "utilisée {when}",
-      "never": "jamais utilisée"
+      "never": "jamais utilisée",
+      "confirmTitle": "À confirmer",
+      "waiting": "Pour {person} · ajoutée à {time}",
+      "anyone": "tout compte qui administre cet ordinateur",
+      "code": "Code {code}",
+      "confirm": "Confirmer",
+      "confirmHelp": "Confirmez seulement si l’appareil qui vient d’ajouter la clé affiche le même code : elle ne sert à rien avant.",
+      "password": "Pour ajouter une clé, donnez d’abord le mot de passe d’Admin.",
+      "detached": "n’ouvre plus rien depuis que l’ordinateur a été détaché de votre compte : retirez-la, puis ajoutez-la de nouveau",
+      "suspended": "L’ouverture de l’écran dans un navigateur est suspendue.",
+      "suspendedForeign": "Des certificats que cet ordinateur n’a pas demandés existent pour son nom. Voici leurs numéros : reprenez seulement si vous savez d’où ils viennent.",
+      "suspendedLost": "Le relais ne faisait plus passer la connexion chiffrée jusqu’à cet ordinateur. Reprenez seulement si vous faites confiance à ce relais.",
+      "resume": "Reprendre",
+      "onSite": "Cela se fait sur place, dans Admin ouvert sur le même réseau."
     },
     "help": {
       "image": "Écrans, son, manettes, jeux et apps de cet ordinateur.",
@@ -118,6 +131,14 @@
       "title": "L’écran de l’ordinateur",
       "alt": "Ce que l’ordinateur montre",
       "share": "Un ami peut le regarder, avec un code."
+    },
+    "web": {
+      "noHdrCamera": "Dans un navigateur : ni HDR, ni caméra.",
+      "more": "Tous les réglages",
+      "less": "Moins de réglages",
+      "softwareText": "Le processeur s’en charge : plus de délai, et l’appareil chauffe davantage.",
+      "camera": "Caméra vers l’ordinateur",
+      "onMac": "{browser} sur ce Mac"
     },
     "requests": {
       "one": "{n} appareil demande l’accès",
@@ -204,9 +225,6 @@
       "ended": "Session terminée",
       "reconnect": "Se reconnecter",
       "home": "Revenir à l'accueil",
-      "preparing": "Préparation de l'écran",
-      "connecting": "Connexion",
-      "firstImages": "Premières images",
       "cancel": "Annuler",
       "failed": "La connexion a échoué"
     },
