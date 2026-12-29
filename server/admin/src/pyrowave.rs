@@ -35,8 +35,8 @@ use std::sync::{Mutex, OnceLock};
 /// sur non), `windows` (ni une Station Windows, ni Mac, ni Linux), `vulkan`
 /// (Windows et Linux : pas de Vulkan 1.3 qui convient sur la carte), `metal`
 /// (Mac : puce qui ne convient pas, encodeur qui ne démarre pas), `tool`
-/// (l'outil de vérification manque ou ne se lance pas : la carte n'y est pour
-/// rien) ; `None` : proposé.
+/// (l'outil de vérification manque, ne se lance pas ou s'arrête avant d'avoir
+/// répondu : la carte n'y est pour rien) ; `None` : proposé.
 pub fn unavailable(enabled: bool, kyber_dir: &Path) -> Option<&'static str> {
     if !enabled {
         return Some("off");
@@ -59,11 +59,25 @@ enum Check {
     Good,
     /// La carte (ou son pilote) ne convient pas.
     Card,
-    /// Rien n'a été vérifié : l'outil manque, ou ne se lance pas.
+    /// Rien n'a été vérifié : l'outil manque, ne se lance pas, s'arrête faute
+    /// d'une bibliothèque, plante ou dépasse le délai.
     NoTool,
 }
 
 impl Check {
+    /// Le code de sortie des outils : 2 (pas de carte ou de puce qui convient),
+    /// 4 (import, ou encodeur qui ne démarre pas) et 5 (aller-retour faux)
+    /// parlent de la carte. Le reste (3 : délai ; 127 : bibliothèque absente
+    /// sous Linux ; 0xC0000135 : DLL absente ; aucun code : plantage ou
+    /// arrêté), non.
+    fn from_code(code: Option<i32>) -> Self {
+        match code {
+            Some(0) => Self::Good,
+            Some(2 | 4 | 5) => Self::Card,
+            _ => Self::NoTool,
+        }
+    }
+
     fn reason(self, card: &'static str) -> Option<&'static str> {
         match self {
             Self::Good => None,
@@ -202,14 +216,14 @@ fn run_validation(kyber_dir: &Path, luid: Option<u64>) -> Check {
             Check::Good
         }
         // 2 : pas de carte Vulkan 1.3 qui convient ; 3 : délai dépassé ;
-        // 4 : pas d'import D3D11 ; 5 : aller-retour faux.
+        // 4 : pas d'import D3D11 ; 5 : aller-retour faux ([`Check::from_code`]).
         Ok(o) => {
             tracing::warn!(
                 "PyroWave : Vulkan ne convient pas (carte {luid:x?}, code {:?}), pas proposé ; l'outil dit : {}",
                 o.status.code(),
                 tool_said(&o.stdout, &o.stderr)
             );
-            Check::Card
+            Check::from_code(o.status.code())
         }
         Err(e) => {
             tracing::warn!("PyroWave : {} ne se lance pas ({e}), pas proposé", exe.display());
@@ -238,7 +252,7 @@ fn pci_validation_args(ids: (u16, u16)) -> Vec<String> {
 
 /// Les dernières lignes que l'outil a écrites (sortie d'erreur d'abord), sur
 /// une ligne, pour le journal : pourquoi Vulkan ne convient pas.
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn tool_said(stdout: &[u8], stderr: &[u8]) -> String {
     let text = format!("{}\n{}", String::from_utf8_lossy(stderr), String::from_utf8_lossy(stdout));
     let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
@@ -271,6 +285,16 @@ fn render_node_ids(sys: &Path) -> Option<(u32, u32)> {
     Some((read("vendor")?, read("device")?))
 }
 
+/// Où l'outil trouve les bibliothèques de la Station : `runtime/lib` et ses
+/// sous-dossiers, à côté de `runtime/bin`, puis ce que l'environnement donnait.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn library_path(tool: &Path, before: Option<std::ffi::OsString>) -> Option<std::ffi::OsString> {
+    let runtime = tool.parent()?.parent()?;
+    let ours = ["lib", "lib/x86_64-linux-gnu", "lib/aarch64-linux-gnu", "lib64"].map(|d| runtime.join(d));
+    let before = before.filter(|b| !b.is_empty());
+    std::env::join_paths(ours.into_iter().chain(before.iter().flat_map(std::env::split_paths))).ok()
+}
+
 /// Arguments de l'outil sous Linux : l'import des DMA-BUF et un aller-retour,
 /// sur la carte `ids` (la première carte Vulkan sinon).
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
@@ -294,13 +318,18 @@ fn run_validation(_kyber_dir: &Path, _luid: Option<u64>) -> Check {
     // L'outil peut rester bloqué dans un pilote : 20 s au plus, puis arrêté.
     let mut cmd = std::process::Command::new(&tool);
     cmd.args(linux_validation_args(ids));
-    let code = match crate::proc::run(cmd, std::time::Duration::from_secs(20)) {
-        Ok(out) => out.code(),
+    // Les bibliothèques de la Station, comme pour Kyber (kybernow-kyber.service) : sinon l'outil prend le chargeur
+    // Vulkan du système, et sans lui il dirait qu'aucune carte ne convient (code 2).
+    if let Some(libs) = library_path(&tool, std::env::var_os("LD_LIBRARY_PATH")) {
+        cmd.env("LD_LIBRARY_PATH", libs);
+    }
+    let (code, said) = match crate::proc::run(cmd, std::time::Duration::from_secs(20)) {
+        Ok(out) => (out.code(), tool_said(out.stdout.as_bytes(), out.stderr.as_bytes())),
         Err(crate::proc::Failure::Spawn(e)) => {
             tracing::warn!("PyroWave : {} ne se lance pas ({e}), pas proposé", tool.display());
             return Check::NoTool;
         }
-        Err(crate::proc::Failure::Timeout { .. }) => None,
+        Err(crate::proc::Failure::Timeout { stderr }) => (None, tool_said(b"", stderr.as_bytes())),
     };
     let card = ids.map(|(v, d)| format!("{v:04x}:{d:04x}")).unwrap_or_else(|| "première carte Vulkan".into());
     match code {
@@ -311,8 +340,8 @@ fn run_validation(_kyber_dir: &Path, _luid: Option<u64>) -> Check {
         // 2 : pas de carte Vulkan 1.3 qui convient ; 3 : délai dépassé ;
         // 4 : pas d'import DMA-BUF ; 5 : aller-retour faux.
         code => {
-            tracing::warn!("PyroWave : Vulkan ne convient pas ({node}, {card}, code {code:?}), pas proposé");
-            Check::Card
+            tracing::warn!("PyroWave : Vulkan ne convient pas ({node}, {card}, code {code:?}), pas proposé ; l'outil dit : {said}");
+            Check::from_code(code)
         }
     }
 }
@@ -365,7 +394,7 @@ fn run_check(tool: &Path) -> Check {
         // 5 : aller-retour faux ; None : délai dépassé ou plantage.
         code => {
             tracing::warn!("PyroWave : pas proposé (code {code:?} : {said})");
-            Check::Card
+            Check::from_code(code)
         }
     }
 }
@@ -386,10 +415,44 @@ mod tests {
         assert_eq!(Check::Good.reason("vulkan"), None);
         assert_eq!(Check::Card.reason("vulkan"), Some("vulkan"));
         assert_eq!(Check::NoTool.reason("vulkan"), Some("tool"));
+        assert_eq!(Check::from_code(Some(0)), Check::Good);
+        for code in [2, 4, 5] {
+            assert_eq!(Check::from_code(Some(code)), Check::Card, "{code}");
+        }
+        // Mauvais argument, délai, bibliothèque absente (Linux, Windows), plantage.
+        for code in [Some(1), Some(3), Some(127), Some(0xC000_0135_u32 as i32), None] {
+            assert_eq!(Check::from_code(code), Check::NoTool, "{code:?}");
+        }
         #[cfg(target_os = "macos")]
         assert_eq!(run_check(Path::new("nulle-part")), Check::NoTool);
         #[cfg(windows)]
         assert_eq!(run_validation(Path::new("nulle-part"), None), Check::NoTool);
+    }
+
+    /// Un outil qui démarre puis s'arrête, pour de bon, avec chaque code.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_tool_that_stops_early_is_told_apart_from_a_bad_chip() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("kn-pyrowave-outil-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for (body, expected) in [("exit 0", Check::Good), ("exit 2", Check::Card), ("exit 127", Check::NoTool), ("kill -SEGV $$", Check::NoTool)] {
+            let tool = dir.join("outil");
+            std::fs::write(&tool, format!("#!/bin/sh\n{body}\n")).unwrap();
+            std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+            assert_eq!(run_check(&tool), expected, "{body}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_tool_reads_the_libraries_of_the_station_first() {
+        let tool = Path::new("/usr/lib/kybernow-station/runtime/bin/outil");
+        let path = library_path(tool, Some("/ailleurs".into())).unwrap().into_string().unwrap();
+        assert!(path.starts_with("/usr/lib/kybernow-station/runtime/lib:/usr/lib/kybernow-station/runtime/lib/x86_64-linux-gnu:"), "{path}");
+        assert!(path.ends_with(":/ailleurs"), "{path}");
+        assert!(!library_path(tool, Some("".into())).unwrap().into_string().unwrap().ends_with(':'));
     }
 
     #[test]
