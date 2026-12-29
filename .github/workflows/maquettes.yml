@@ -52,6 +52,8 @@ jobs:
         run: |
           node apps/cristal/tests/fidelite.mjs
           node apps/cristal/tests/comportement.mjs
+      - name: Pages d'Admin, ce qu'elles garantissent
+        run: node server/web/tests/comportement.mjs
       - name: Panneau de la Station, ce qu'il garantit
         run: node server/tray/panel/tests/comportement.mjs
       - name: Apps déclarées finies

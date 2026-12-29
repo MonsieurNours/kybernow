@@ -52,14 +52,15 @@ function jeu(p) {
       await presse('#b-dialog')
       await calme()
       const vus = [await actif()]
-      for (let i = 0; i < 7; i++) {
+      for (let i = 0; i < 9; i++) {
         await touche('Tab')
         vus.push(await actif())
       }
-      assert.deepEqual(vus, ['d-un', 'd-liste', 'd-texte', 'd-dernier', 'd-long', 'd-dedans', 'd-un', 'd-liste'])
+      assert.deepEqual(vus, ['d-un', 'd-liste', 'd-texte', 'd-dernier', 'd-long', 'd-dedans', 'd-ailleurs', 'd-fin', 'd-un', 'd-liste'])
+      // Le dernier est une liste : oubliée de la tabulation, elle ne se verrait pas au milieu.
       await touche('Tab', true)
       await touche('Tab', true)
-      assert.equal(await actif(), 'd-dedans')
+      assert.equal(await actif(), 'd-fin')
     },
     '2. dialogue, menu, feuille et avis restent dans la fenêtre d’une page longue, et défilent': async () => {
       for (const [ouvre, nom] of [['#b-dialog', 'dialogue'], ['#b-menu', 'menu'], ['#b-sheet', 'feuille']]) {
@@ -89,7 +90,11 @@ function jeu(p) {
       await calme()
       const a = await rect('.say p')
       assert.ok(a.y > 600 && a.b <= 800, JSON.stringify(a))
-      assert.ok(await p.js(`document.elementFromPoint(${a.x + 20}, ${a.y + 20}).closest('.say') !== null`), 'l’avis est devant le dialogue')
+      // L'avis laisse passer les clics : ce qu'il couvre répond. Rendu cliquable le temps de voir qui est devant.
+      const dessus = () => p.js(`document.elementFromPoint(${a.x + 20}, ${a.y + 20})?.closest('.say') != null`)
+      assert.equal(await dessus(), false, 'l’avis prend les clics')
+      await p.js("document.querySelector('.say p').style.pointerEvents = 'auto'")
+      assert.equal(await dessus(), true, 'l’avis est derrière le dialogue')
     },
     '3a. un clic sur le voile ferme et rend le focus à la commande': async () => {
       await presse('#b-dialog')
@@ -123,6 +128,34 @@ function jeu(p) {
       await calme()
       assert.equal(await actif(), 'd-dedans')
       assert.ok(await p.js("document.querySelector('#b-after').closest('[inert]') !== null"))
+      await touche('Escape')
+      await calme()
+      assert.equal(await p.js("document.querySelectorAll('main [inert]').length"), 0)
+    },
+    '3d. une surface ouverte depuis une autre, ailleurs dans la page, répond ; puis tout revient': async () => {
+      const inerte = (s) => p.js(`document.querySelector(${JSON.stringify(s)}).closest('[inert]') !== null`)
+      const ouvre = async () => {
+        await presse('#b-dialog')
+        await calme()
+        await presse('#d-ailleurs')
+        await calme()
+        assert.equal(await inerte('#a-un'), false, 'elle naît inerte')
+        assert.equal(await actif(), 'a-un')
+        for (const s of ['#d-un', '#b-voisin', '#b-after']) assert.equal(await inerte(s), true, `${s} répond derrière elle`)
+      }
+      await ouvre()
+      await touche('Escape')
+      await calme()
+      assert.equal(await actif(), 'd-ailleurs')
+      assert.deepEqual([await inerte('#d-un'), await inerte('#b-voisin'), await inerte('#b-after')], [false, true, true])
+      await touche('Escape')
+      await calme()
+      assert.equal(await p.js("document.querySelectorAll('main [inert]').length"), 0)
+      // Le dialogue de dessous se ferme le premier.
+      await ouvre()
+      await p.js('epreuve.close()')
+      await calme()
+      assert.deepEqual([await inerte('#a-un'), await inerte('#b-voisin'), await inerte('#b-after')], [false, true, true])
       await touche('Escape')
       await calme()
       assert.equal(await p.js("document.querySelectorAll('main [inert]').length"), 0)
@@ -171,14 +204,36 @@ function jeu(p) {
     '10. un avis reçu pendant une fermeture se montre et reste': async () => {
       await p.js("epreuve.say('Premier')")
       await calme()
-      await p.js("(async () => { epreuve.say(null); await new Promise((r) => setTimeout(r, 60)); epreuve.say('Second') })()")
-      await pause(500)
-      assert.equal(await p.js("document.querySelector('.say p')?.textContent.trim()"), 'Second')
-      assert.equal(await css('.say p', 'opacity'), '1')
-      assert.equal(await p.js("document.querySelector('.say p').style.clipPath"), '')
-      assert.equal(await p.js("document.querySelector('[role=status]').textContent"), 'Second')
+      // Tout se relève dans la page, image par image : l'avis s'efface seul au bout de 3,4 s, et une machine chargée
+      // répond trop lentement pour le regarder de dehors.
+      const vu = await p.js(`(async () => {
+        const image = () => new Promise((r) => requestAnimationFrame(r))
+        const avis = () => document.querySelector('.say p')
+        const opacite = () => { const e = avis(); return e ? Number(getComputedStyle(e).opacity) : 0 }
+        epreuve.say(null)
+        // Au milieu de la fermeture, à une image où l'avis se voit encore.
+        for (let i = 0; i < 60 && !avis()?.getAnimations().length; i++) await image()
+        const anims = avis().getAnimations()
+        for (const a of anims) { a.pause(); a.currentTime = a.effect.getComputedTiming().endTime * 0.5 }
+        await image()
+        const avant = opacite()
+        for (const a of anims) a.play()
+        epreuve.say('Second')
+        let creux = 1
+        for (let i = 0, bon = 0; i < 300; i++) {
+          await image()
+          const e = avis()
+          creux = Math.min(creux, opacite())
+          bon = e?.textContent.trim() === 'Second' && !e.getAnimations().length && !e.querySelector('.kn-front') ? bon + 1 : 0
+          if (bon === 2) return { avant, creux, opacite: opacite(), coupe: e.style.clipPath, dit: document.querySelector('[role=status]').textContent }
+        }
+        return { avant, creux }
+      })()`)
+      const { avant, creux, ...fin } = vu
+      assert.deepEqual(fin, { opacite: 1, coupe: '', dit: 'Second' })
+      assert.ok(avant > 0.5 && creux > avant - 0.1, `l’avis s’efface avant de revenir : ${avant}, puis ${creux}`)
       await p.js('epreuve.say(null)')
-      await pause(500)
+      for (let i = 0; i < 60 && (await p.js("document.querySelectorAll('.say p').length")); i++) await pause(50)
       assert.equal(await p.js("document.querySelectorAll('.say p').length"), 0)
     },
     '11. une vignette suit le thème de sa zone ; en Rubis, la stèle': async () => {
@@ -216,6 +271,17 @@ function jeu(p) {
       await calme()
       assert.equal(await p.js("document.querySelectorAll('.surface').length"), 0)
       assert.equal(await actif(), 'b-dialog')
+    },
+    '15b2. le repère suit une police arrivée tard, dans un groupe à largeur fixe': async () => {
+      const g = '[aria-label=Profil]'
+      const ecart = () => p.js(`(() => { const g = document.querySelector(${JSON.stringify(g)}), a = g.querySelector('.kn-marker').getBoundingClientRect(), b = g.querySelector('[aria-checked=true]').getBoundingClientRect(); return Math.max(Math.abs(a.x - b.x), Math.abs(a.width - b.width)) })()`)
+      await p.js(`document.querySelector(${JSON.stringify(g)}).style.width = '420px'`)
+      await pause(120)
+      assert.ok((await ecart()) < 0.6)
+      // Une autre police : les choix changent de largeur, pas le groupe.
+      await p.js(`document.querySelectorAll('${g} [role=radio]').forEach((b, i) => (b.style.letterSpacing = i ? '0' : '6px'))`)
+      await pause(120)
+      assert.ok((await ecart()) < 0.6, `repère à ${await ecart()} points de son choix`)
     },
     '15c. un choix impossible et sa raison au clavier ; un groupe impossible se lit': async () => {
       await p.js("document.querySelector('[aria-label=Profil] [aria-checked=true]').focus()")

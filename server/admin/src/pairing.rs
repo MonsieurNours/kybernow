@@ -340,6 +340,20 @@ mod tests {
         assert!(matches!(p.request("123456", nameless, PEER), Err(RequestError::Invalid(_))));
     }
 
+    /// Accepter vaut pour le code que la page a montré : l'appareil qui en change a une autre demande, et
+    /// l'identifiant de la précédente n'ouvre plus rien.
+    #[test]
+    fn un_autre_code_demande_un_autre_accord() {
+        let p = Pairing::new();
+        let shown = p.request("111111", tv("a"), PEER).unwrap();
+        let changed = p.request("222222", tv("a"), PEER).unwrap();
+        assert_ne!(shown, changed);
+        assert!(p.device(&shown).is_none());
+        assert!(!p.accept(&shown, "tv-a".into(), "secret".into()));
+        assert_eq!(p.status(&shown), Status::Expired);
+        assert_eq!(p.status(&changed), Status::Pending);
+    }
+
     #[test]
     fn limites_anti_abus() {
         let p = Pairing::new();
