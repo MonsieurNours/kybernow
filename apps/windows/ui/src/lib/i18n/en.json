@@ -234,7 +234,8 @@
     "remove_confirm": "Remove {host}'s computer from this device?",
     "enter_password": "Enter your password to borrow.",
     "brand": "KyberNow Share",
-    "your_friend": "Your friend"
+    "your_friend": "Your friend",
+    "over": "The loan is over."
   },
   "invite": {
     "title": "Add {name}",

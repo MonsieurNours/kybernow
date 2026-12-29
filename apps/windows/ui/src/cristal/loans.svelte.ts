@@ -12,13 +12,13 @@ const KEPT = 900
 /** « L'ordinateur est à vous » se lit au retour, pas le lendemain. */
 const FRESH = 600
 
-type Seen = { name: string; connected: boolean; notice: boolean }
+type Seen = { connected: boolean }
 class Loans {
   private seen = new Map<string, Seen>()
   /** Depuis quand l'ami n'est plus connecté, par ordinateur (secondes). */
   lost = $state<Record<string, number>>({})
-  /** L'ordinateur vient de revenir : à qui il était prêté, et si l'ami l'a rendu de lui-même. */
-  back = $state<Record<string, { name: string; given: boolean; at: number }>>({})
+  /** L'ordinateur vient de revenir. La Station ne dit pas pourquoi (rendu, repris, durée passée) : l'app non plus. */
+  back = $state<Record<string, { at: number }>>({})
 
   watch(computers: Computer[], now = Date.now() / 1000) {
     for (const c of computers) {
@@ -28,11 +28,11 @@ class Loans {
         delete this.back[c.id]
         if (l.connected || l.state !== 'lent') delete this.lost[c.id]
         else if (was?.connected) this.lost[c.id] = now
-        this.seen.set(c.id, { name: l.name, connected: l.connected || (was?.connected ?? false), notice: !!l.notice_at })
+        this.seen.set(c.id, { connected: l.connected || (was?.connected ?? false) })
       } else if (was && c.online) {
         delete this.lost[c.id]
         this.seen.delete(c.id)
-        this.back[c.id] = { name: was.name, given: !was.notice, at: now }
+        this.back[c.id] = { at: now }
       }
     }
   }
@@ -53,8 +53,7 @@ export function hostLoan(c: Computer, h: Host): LoanFacts {
   const l = c.lend
   const base = { dot: 'on' as const, state: c.name, error: h.error }
   if (!l) {
-    const b = loans.back[c.id]
-    return { ...base, key: `${c.id} back`, title: L('theComputerIsYoursAgain'), text: `${b?.given ? `${L('gaveTheComputerBack', { a: b.name })} ` : ''}${L('yourWindowsSessionStayedOpen')}`, actions: [{ id: 'connect', label: L('connect'), main: true, run: h.connect }, settings] }
+    return { ...base, key: `${c.id} back`, title: L('theComputerIsYoursAgain'), text: L('yourWindowsSessionStayedOpen'), actions: [{ id: 'connect', label: L('connect'), main: true, run: h.connect }, settings] }
   }
   if (l.state === 'preparing') return { ...base, key: `${c.id} preparing`, dot: 'waiting', title: L('gettingTheComputerReadyFor', { a: l.name }), actions: [] }
   if (l.notice_at && l.notice_at > h.now) {

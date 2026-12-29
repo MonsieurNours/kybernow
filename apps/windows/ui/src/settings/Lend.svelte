@@ -1,6 +1,6 @@
 <!-- « Prêt » : prêter l'ordinateur ou le reprendre, ce que l'ami y trouve, et les créneaux des habitués. -->
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { Button, Choice, Dot, Icon } from '$cristal'
   import { clock, invoke, type LendPanel } from '../lib/api'
   import { from } from './guests'
@@ -23,7 +23,10 @@
   let lender: HTMLButtonElement | null = $state(null)
   let naming = $state(false)
   const lent = $derived(panel && panel.state !== 'free' ? panel : null)
-  const steam = $derived(l?.steam ? 'host' : 'friend')
+  /** Le compte Steam proposé au prochain prêt, retenu par cette app : la Station n'en garde pas (son « steam » dit si Steam est permis). */
+  const KEY = untrack(() => `kn.lend.steam.${room.computer.id}`)
+  let steam = $state<'friend' | 'host'>(localStorage.getItem(KEY) === 'host' ? 'host' : 'friend')
+  const allowed = $derived([...(l?.steam ? [{ kind: 'steam', target: '', name: 'Steam' }] : []), ...(l?.apps ?? [])])
   // Une Station d'avant ne dit pas la durée : 2 heures, comme avant.
   const duration = $derived(l && 'duration' in l ? (l.duration ?? null) : 7200)
 
@@ -78,7 +81,7 @@
     open={coding && !lent}
     name={room.computer.name}
     code={panel?.code ?? null}
-    apps={l.apps}
+    apps={allowed}
     {duration}
     {steam}
     {working}
@@ -113,10 +116,10 @@
   <ul class="rg-ls">
     <Row id="pretok" on={l.enabled} onchange={(enabled) => station.put('lend', { enabled })} />
     {#if 'duration' in l}<Row id="duree" off={!l.enabled}><Choice label={T('setting.duree.label')} options={DURATIONS.map((value, i) => ({ value: i, label: T(`value.duree.${i}`) }))} value={DURATIONS.indexOf(duration)} onpick={(i) => station.put('lend', { duration: DURATIONS[i] })} /></Row>{/if}
-    <Row id="steam" off={!l.enabled}><Choice label={T('setting.steam.label')} options={[0, 1].map((value) => ({ value, label: T(`value.steam.${value}`) }))} value={l.steam ? 1 : 0} onpick={(v) => station.put('lend', { steam: v === 1 })} /></Row>
+    <Row id="steam" off={!l.enabled}><Choice label={T('setting.steam.label')} options={[0, 1].map((value) => ({ value, label: T(`value.steam.${value}`) }))} value={steam === 'host' ? 1 : 0} onpick={(v) => localStorage.setItem(KEY, (steam = v === 1 ? 'host' : 'friend'))} /></Row>
     <Row id="permises" off={!l.enabled}>
-      <span class="rg-puces">{#each l.apps as a (a.kind + a.target)}<button type="button" aria-label={T('pret.retireApp', { a: a.name })} onclick={() => send(l.apps.filter((x) => x !== a))}>{a.name}<Icon name="non" /></button>{/each}</span>
-      <Dropdown icon="plus" label={T('pret.app')} options={others.map((a) => a.name)} value={-1} onpick={(i) => send([...(l.apps as Launch[]), others[i]])}>{T('pret.app')}</Dropdown>
+      <span class="rg-puces">{#each allowed as a (a.kind + a.target)}<button type="button" aria-label={T('pret.retireApp', { a: a.name })} onclick={() => (a.kind === 'steam' && !a.target ? station.put('lend', { steam: false }) : send(l.apps.filter((x) => x !== a)))}>{a.name}<Icon name="non" /></button>{/each}</span>
+      <Dropdown icon="plus" label={T('pret.app')} options={[...(l.steam ? [] : ['Steam']), ...others.map((a) => a.name)]} value={-1} onpick={(i) => (!l.steam && i === 0 ? station.put('lend', { steam: true }) : send([...(l.apps as Launch[]), others[i - (l.steam ? 0 : 1)]]))}>{T('pret.app')}</Dropdown>
     </Row>
     <Row id="prenom" help={T('setting.prenom.help', { personne: l.host_name || t('settings.your_name') })} off={!l.enabled}>
       {#if naming}

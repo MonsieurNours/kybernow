@@ -158,6 +158,14 @@ pub fn id_for(friends: &[Friend], f: &Friend) -> String {
     friends.iter().find(|o| same_friend(o, f)).map_or_else(|| f.id.clone(), |o| o.id.clone())
 }
 
+/// Ce lien parle d'un ordinateur déjà connu, avec une autre empreinte : le nom de son hôte, pour le refus.
+pub fn other_computer(friends: &[Friend], f: &Friend) -> Option<String> {
+    friends
+        .iter()
+        .find(|o| same_friend(o, f) && matches!((&o.fingerprint, &f.fingerprint), (Some(a), Some(b)) if !a.eq_ignore_ascii_case(b)))
+        .map(|o| o.owner_name().to_string())
+}
+
 /// Ajoute ou remplace (même Station, même compte : même adresse, même port, même
 /// identifiant) ; rend l'identifiant gardé. Le prénom et le nom déjà appris restent
 /// tant que le nouvel ajout ne les dit pas.
@@ -705,6 +713,11 @@ mod tests {
         let again = Friend { id: "b".into(), host: "192.168.1.100".to_uppercase(), ..a.clone() };
         assert_eq!(id_for(&list, &again), "a");
         assert_eq!(id_for(&list, &Friend { login: "hugo".into(), ..again.clone() }), "b");
+        // Un lien ne change jamais une empreinte connue.
+        let new = Friend { fingerprint: Some("sha256:ff".into()), ..a.clone() };
+        assert!(other_computer(&list, &new).is_some());
+        assert_eq!(other_computer(&list, &a), None);
+        assert_eq!(other_computer(&list, &Friend { login: "hugo".into(), ..new }), None);
         // Le même compte sur la même Station : remplacé, l'identifiant et le prénom appris restent.
         list[0].owner = "Matthieu".into();
         let again = Friend { id: "b".into(), remember: true, relay: None, sid: None, ..a.clone() };

@@ -3100,7 +3100,9 @@ impl HostEvents for UiEvents {
         // Un autre appareil a pris la main, ou Admin y a mis fin : la dernière image reste, avec la question
         // (docs/link-ui.md, « Session finie d'ailleurs »). Un invité et un ami gardent leur propre fin.
         let own = self.guest.is_none() && self.borrow.is_none();
-        let elsewhere = self.first && s.shown && remaining == 0 && !quitting && !s.requested && s.error.is_none() && own && s.idle.is_none() && shell::app_in_front() && desk::ask_elsewhere(&self.app, &self.id, &self.connexion.name, s);
+        // La session de l'hôte se ferme quand son ami arrive : l'accueil dit « Prêté à {prénom} ».
+        let lent = if own && !quitting && !s.requested && s.error.is_none() && s.idle.is_none() { self.lent_now() } else { None };
+        let elsewhere = self.first && s.shown && remaining == 0 && !quitting && !s.requested && s.error.is_none() && own && lent.is_none() && s.idle.is_none() && shell::app_in_front() && desk::ask_elsewhere(&self.app, &self.id, &self.connexion.name, s);
         if elsewhere {
             // L'accueil attend la réponse (`session_elsewhere`).
         } else if remaining == 0 {
@@ -3159,6 +3161,7 @@ impl HostEvents for UiEvents {
             match &s.error {
                 // Fermée faute d'activité : ce n'est ni une panne ni un autre appareil.
                 _ if s.idle.is_some() => shell::notify_to(&home, &name, s.idle.as_ref().and_then(|i| i["text"].as_str()).unwrap_or_default(), Some((&t("notify.resume", &[]), &again))),
+                _ if lent.is_some() => shell::notify_to(&home, &name, &t("lend.lent_to", &[("name", lent.as_deref().unwrap_or_default())]), None),
                 Some(e) => shell::notify_to(&home, &t("notify.stopped_title", &[("name", &name)]), e, Some((&t("notify.resume", &[]), &again))),
                 None => shell::notify_to(
                     &home,
@@ -3174,13 +3177,15 @@ impl HostEvents for UiEvents {
             summary: &'a Summary,
             /// Session d'emprunt : la carte de fin, ou l'avis de l'ordinateur rendu (absente : pas un emprunt).
             lend: Option<crate::lending::EndView>,
+            /// Session de l'hôte : elle s'est fermée parce que l'ordinateur est prêté.
+            lent: bool,
             /// « Réessayer » sur une liaison coupée : l'accueil enchaîne sur la connexion.
             resume: bool,
         }
         // La nouvelle dernière image d'abord : l'accueil la montre en recevant la fin.
         emit_computers(&self.app);
         if !elsewhere {
-            let _ = self.app.emit("session-ended", Ended { id: &self.id, summary: s, lend: lend_end, resume: self.again.load(std::sync::atomic::Ordering::Relaxed) && !quitting });
+            let _ = self.app.emit("session-ended", Ended { id: &self.id, summary: s, lend: lend_end, lent: lent.is_some(), resume: self.again.load(std::sync::atomic::Ordering::Relaxed) && !quitting });
         }
         emit_sessions(&self.app);
         // L'app se fermait : la console est prévenue, on peut partir quand la
@@ -4898,6 +4903,7 @@ pub fn run(args: Vec<String>) {
             lend::lend_wait,
             lend::lend_cancel,
             lend::lend_come_back,
+            lend::lend_still,
             lend::lend_connect,
             lend::lend_give_back,
             lend::lend_state,

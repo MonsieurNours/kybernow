@@ -50,7 +50,7 @@
     padding: 0 16px;
     border: 0;
     border-radius: 10px;
-    background: var(--kn-band);
+    background: var(--entry, var(--kn-band));
     box-shadow: inset 0 0 0 1px var(--kn-line-strong);
     font-size: 17px;
   }

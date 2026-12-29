@@ -11,6 +11,7 @@
   .code {
     display: inline-flex;
     gap: 5px;
+    color: var(--kn-text);
     font: 500 26px/1 var(--kn-font-mono);
   }
   i {

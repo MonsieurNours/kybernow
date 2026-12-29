@@ -1058,6 +1058,7 @@ const commands: Record<string, (a: Record<string, unknown>) => unknown> = {
     console.info(`lend_cancel : la demande n°${a.wait} est retirée chez l'hôte`)
     return null
   },
+  lend_still: async () => true,
   lend_come_back: async () => {
     await sleep(1500)
     return loanReady()

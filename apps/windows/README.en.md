@@ -249,6 +249,11 @@ Lend your PC to a friend, and borrow a friend's (contract: [docs/pret.en.md](../
 - **Host home screen** (`cristal/loans.svelte.ts`, `cristal/Loan.svelte`, the same column as on the friend's side): for a computer where lending is on, polling also asks for the loan (`GET /api/lend`, `lend::home_view`). The page says where it stands: “Getting the computer ready for {name}”, “Lent to {name}” with the time left and “Take back the computer” (`lend_take_back`, 2-minute notice), “Taking back in 1:42” and “Take back right now”, “{name} is no longer connected” (the Station keeps their place for fifteen minutes), then “The computer is yours again”. A request to borrow or a time slot about to start asks its question on the home screen (`journey/LendAsk.svelte`, `HomeAsk`), with “Not this time” for a slot.
 - **The code** is created in a window of the settings, “Lending” (`settings/LendCode.svelte`), or in the session bar.
 - **In a session**, a request shows for twenty seconds in the corner of the picture, with its two buttons; the bar keeps it afterwards, so no page stays in front of the picture while you play.
+- **Fingerprint first, password next**: a password only goes to a computer whose fingerprint the app holds (from the link, from the network announcement, or compared by eye). A link never changes a known fingerprint: it is refused, with the reason. A refused password doesn't go out again by itself: “Borrow” asks for it again. An invitation link is added without a password, asked for on the first loan.
+- **A question can't be answered by accident**: for half a second after it arrives, its buttons ignore clicks. It stays until the Station answers, with the reason if the answer didn't go through.
+- **The host's session ends because their friend arrives** (`UiEvents::lent_now`): the app asks the Station whether the computer is lent, for three seconds when a loan is expected. The home screen then says “Lent to {name}”, not that another device took over.
+- **Dropped at the friend's**: “Come back” for a quarter of an hour; with a friend account, the app asks every twenty seconds whether the loan still stands (`lend_still`), and “Come back” goes away once it is over.
+- **Steam** in “Allowed apps” follows the Station's `lend.steam`. The Steam account (“Their Steam account” or “Your Steam account”) is chosen for each loan: the settings remember the one to suggest.
 
 ### Session recording
 
@@ -285,7 +290,8 @@ Signing in to a KyberNow account and finding on the home screen your computers a
 | “With a friend account” (add sheet) | “Your access to {name}”, the link below the fields |
 | “PlayStation” tab of the add sheet | “Accounts and consoles” |
 | “By address” for a console | “Enter an address”, the same as for a computer |
-| “Join a share” and invitation sheets | Pages |
+| “Join a share” sheet | A page |
+| Invitation to a computer | A window over the home screen |
 | Lending sheets: invitation, password | Windows over the home screen |
 | Waiting for the host, end card | Pages, with the time left |
 | “Password refused”, “Station reinstalled” banners | A page that fixes it |

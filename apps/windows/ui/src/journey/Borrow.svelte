@@ -146,7 +146,7 @@
   .duo {
     display: flex;
     font-size: 104px;
-    margin: -11px 0 14px -8px;
+    margin: -7px 0 13.2px -8px;
   }
   .no {
     font-weight: 550;

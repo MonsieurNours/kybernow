@@ -598,7 +598,7 @@
         passage.opening = true
         dive.entered()
       }),
-      listen<{ id: string; summary: Summary; lend?: LendEnd | null; resume?: boolean }>('session-ended', ({ id, summary, lend, resume }) => {
+      listen<{ id: string; summary: Summary; lend?: LendEnd | null; lent?: boolean; resume?: boolean }>('session-ended', ({ id, summary, lend, lent, resume }) => {
         // Une session d'emprunt : sa carte de fin (texte du prêt, ou « Revenir » pendant 15 min) ;
         // l'ordinateur rendu aussi. Rendu faute d'activité : la page de fin le dit.
         if (lend && !summary.idle) lendSheet = { kind: 'end', end: lend }
@@ -612,7 +612,8 @@
         // Un invité ou un ami : la raison du partage ou du prêt, telle quelle (« Léa a arrêté le partage. »).
         if (resume) finish(id, shown, { quiet: true }).then(() => connect(id))
         else if (summary.idle) finish(id, shown, { failed: { id, name, reason: '', shown, phase, said: true, idle: summary.idle } })
-        else if (lend) finish(id, shown, { quiet: true })
+        // Prêté : l'accueil le dit, à la place de « Session finie ».
+        else if (lend || lent) finish(id, shown, { quiet: true })
         else if (!summary.error) finish(id, shown, { again: !guest })
         else finish(id, shown, { failed: { id, name, reason: summary.error, shown, phase, cause: summary.cause, host: passage.guest?.host, said: guest || isConsoleId(id) } })
       }),
@@ -809,8 +810,8 @@
     error = null
     lastBorrow = { source, host, busy }
     const friend = friends.find((f) => f.id === source.friend)
-    if (friend && friend.state === 'password' && !source.password) {
-      lendSheet = { kind: 'password', friend }
+    if (friend && (friend.state === 'password' || friend.state === 'refused') && !source.password) {
+      lendSheet = { kind: 'password', friend, refused: friend.state === 'refused' ? t('lend.refused_credentials') : undefined }
       return
     }
     lendSheet = null
@@ -828,8 +829,8 @@
     } catch (e) {
       if (passage?.id === pendingId) passage = null
       if (preparing && lendSheet === preparing) lendSheet = null
-      // Le mot de passe est refusé : il se corrige là où on l'a donné.
-      if (friend && source.password && String(e) === t('lend.refused_credentials')) lendSheet = { kind: 'password', friend, refused: String(e) }
+      // Le mot de passe est refusé, donné à l'instant ou retenu : il se corrige dans sa fenêtre.
+      if (friend && String(e) === t('lend.refused_credentials')) lendSheet = { kind: 'password', friend, refused: String(e) }
       else error = String(e)
     }
   }
@@ -1561,6 +1562,10 @@
     --kn-line-strong: rgb(227 237 240 / 0.3);
     --kn-line: rgb(227 237 240 / 0.16);
     text-shadow: 0 1px 14px rgb(5 7 10 / 0.45);
+  }
+  /* Un champ de la page laisse deviner l'image ; ceux d'une fenêtre restent pleins. */
+  .pictured > :global(.page) {
+    --entry: color-mix(in srgb, var(--kn-band) 82%, transparent);
   }
   .pictured :global(:not(.loan) > .acts .kn-bt.outline) {
     background: color-mix(in srgb, var(--kn-background) 42%, transparent);

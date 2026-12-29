@@ -234,7 +234,8 @@
     "remove_confirm": "Retirer l'ordinateur de {host} de cet appareil ?",
     "enter_password": "Entrez votre mot de passe pour emprunter.",
     "brand": "KyberNow Share",
-    "your_friend": "Votre ami"
+    "your_friend": "Votre ami",
+    "over": "Le prêt est terminé."
   },
   "invite": {
     "title": "Ajouter {name}",

@@ -412,6 +412,10 @@
   {"apps": ["windows"], "ecrans": "console.ps4,console.reseau", "rect": [940, 400, 110, 50], "raison": "derrière, le flou de l’image de la partie : trois à quatre niveaux d’écart, invisibles"},
   {"apps": ["windows"], "ecrans": "pret.hote.app.code", "sel": ".qr", "raison": "QR code d’exemple dans la maquette ; l’app encode un vrai lien"},
   {"apps": ["windows"], "ecrans": "pret.hote.app.code*", "sel": ".h-col", "raison": "derrière la fenêtre, l’app garde ses réglages ou son accueil"},
-  {"apps": ["windows"], "ecrans": "pret.hote.app.code*", "sel": ".h-per .v", "raison": "les apps permises n’ont pas encore d’image dans l’app : leur pictogramme"}
+  {"apps": ["windows"], "ecrans": "pret.hote.app.code*", "sel": ".h-per .v", "raison": "les apps permises n’ont pas encore d’image dans l’app : leur pictogramme"},
+  {"apps": ["windows"], "ecrans": "pret.ami.ordi.invitation", "rect": [396, 236, 16, 24], "raison": "l’angle de la fenêtre laisse voir l’accueil derrière elle, qui garde ses vrais textes"},
+  {"apps": ["windows"], "ecrans": "pret.ami.ordi.invitation", "rect": [860, 236, 24, 24], "raison": "l’angle de la fenêtre laisse voir l’accueil derrière elle, qui garde ses vrais textes"},
+  {"apps": ["windows"], "ecrans": "pret.ami.ordi.lien", "rect": [860, 562, 24, 24], "raison": "l’angle de la fenêtre laisse voir l’accueil derrière elle, qui garde ses vrais textes"},
+  {"apps": ["windows"], "ecrans": "pret.ami.ordi.lien", "sel": ".h-dia", "theme": "clair", "raison": "en clair, le bord de la fenêtre se mesure mal sur l’accueil derrière elle ; la même fenêtre est comparée en sombre"}
  ]
 }

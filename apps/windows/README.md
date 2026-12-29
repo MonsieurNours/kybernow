@@ -249,6 +249,11 @@ Confier son PC à un ami, et emprunter celui d'un ami (contrat : [docs/pret.md](
 - **Accueil de l'hôte** (`cristal/loans.svelte.ts`, `cristal/Loan.svelte`, la même colonne que chez l'ami) : pour un ordinateur où le prêt est activé, le relevé demande aussi le prêt (`GET /api/lend`, `lend::home_view`). La page dit où il en est : « Préparation de l'ordinateur pour {prénom} », « Prêté à {prénom} » avec le temps qui reste et « Reprendre l'ordinateur » (`lend_take_back`, préavis de 2 min), « Reprise dans 1:42 » et « Reprendre tout de suite », « {prénom} n'est plus connecté » (la Station lui garde sa place quinze minutes), puis « L'ordinateur est à vous ». Une demande d'emprunt ou un créneau qui commence posent leur question à l'accueil (`journey/LendAsk.svelte`, `HomeAsk`), avec « Pas cette fois » pour un créneau.
 - **Le code** se crée dans une fenêtre des réglages, rubrique « Prêt » (`settings/LendCode.svelte`), ou dans la barre de session.
 - **En session**, une demande s'affiche vingt secondes dans le coin de l'image, avec ses deux boutons ; ensuite la barre la garde, pour qu'aucune page ne reste devant l'image pendant qu'on joue.
+- **L'empreinte d'abord, le mot de passe ensuite** : un mot de passe ne part que vers un ordinateur dont l'app tient l'empreinte (celle du lien, de l'annonce du réseau, ou comparée à l'œil). Un lien ne change jamais une empreinte connue : il est refusé, avec la raison. Un mot de passe refusé ne repart pas tout seul : « Emprunter » le redemande. Un lien d'invitation s'ajoute sans mot de passe, demandé au premier emprunt.
+- **Une question ne se répond pas par accident** : pendant la demi-seconde après son arrivée, ses boutons ignorent le clic. Elle reste jusqu'à la réponse de la Station, avec la raison si la réponse n'est pas partie.
+- **La session de l'hôte finit parce que son ami arrive** (`UiEvents::lent_now`) : l'app demande à la Station si l'ordinateur est prêté, pendant trois secondes si un prêt est attendu. L'accueil dit alors « Prêté à {prénom} », et non qu'un autre appareil a pris la main.
+- **Coupé chez l'ami** : « Revenir » pendant un quart d'heure ; avec un compte d'ami, l'app demande toutes les vingt secondes si le prêt tient toujours (`lend_still`), et « Revenir » s'en va s'il est fini.
+- **Steam** dans « Apps permises » suit `lend.steam` de la Station. Le compte Steam proposé (« Son compte Steam » ou « Votre compte Steam ») se choisit à chaque prêt : les réglages retiennent celui à proposer.
 
 ### Enregistrement de la session
 
@@ -285,7 +290,8 @@ Se connecter à un compte KyberNow et retrouver à l'accueil ses ordinateurs et 
 | « Avec un compte d'ami » (feuille d'ajout) | « Votre accès à {nom} », le lien sous les champs |
 | Onglet « PlayStation » de l'ajout | « Comptes et consoles » |
 | « Par adresse » d'une console | « Entrer une adresse », la même que pour un ordinateur |
-| Feuilles « Rejoindre un partage », invitation | Des pages |
+| Feuille « Rejoindre un partage » | Une page |
+| Invitation d'un ordinateur | Une fenêtre sur l'accueil |
 | Feuilles du prêt : invitation, mot de passe | Des fenêtres sur l'accueil |
 | Attente de l'hôte, carte de fin | Des pages, avec le temps qui reste |
 | Bandeau « Mot de passe refusé », « Station réinstallée » | Une page qui le règle |
