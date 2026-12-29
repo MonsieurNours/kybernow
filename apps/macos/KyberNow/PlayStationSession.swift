@@ -142,7 +142,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         self.layout = layout
         #if DEBUG
         // Une démonstration reste dans sa fenêtre.
-        self.fullScreen = fullScreen && RealNetwork.allowed
+        self.fullScreen = fullScreen && RealNetwork.allowed  // Démonstration : le verrou est dans l'appel.
         #else
         self.fullScreen = fullScreen
         #endif
@@ -224,7 +224,7 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     private func begin() {
         steps.at(.connecting)
         #if DEBUG
-        if !RealNetwork.allowed { return demoPlay() }
+        if !RealNetwork.allowed { return demoPlay() }  // Démonstration : le verrou est dans l'appel.
         #endif
         let play = PlayStationPlay(view: streamView)
         input.play = play

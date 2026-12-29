@@ -103,7 +103,7 @@ final class ConsoleSheets: ObservableObject {
     func associate() {
         guard digits.count == 8, !busy, let found = target?.found, let account, let id = store.accountID(account), let pin = UInt32(digits) else { return }
         #if DEBUG
-        guard RealNetwork.allowed else { return }
+        guard RealNetwork.allowed else { return }  // Démonstration : le verrou est dans l'appel.
         #endif
         (busy, error) = (true, nil)
         turn += 1

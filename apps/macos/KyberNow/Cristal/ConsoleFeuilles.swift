@@ -313,6 +313,7 @@ private struct SonyWindow: View {
 private struct AccountsList: View {
     @ObservedObject var model: ConsoleSheets
     @ObservedObject var store: PlayStationStore
+    @State private var gate = ListGate()
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
 
@@ -351,6 +352,7 @@ private struct AccountsList: View {
             .background(kn.band, in: RoundedRectangle(cornerRadius: 14 * u, style: .circular))
         }
         .padding(EdgeInsets(top: 30 * u, leading: 40 * u, bottom: 34 * u, trailing: 40 * u))
+        .onChange(of: near.map(\.hostID), initial: true) { _, ids in gate.show(ids) }
     }
 
     /// Les siennes d'abord.
@@ -414,7 +416,7 @@ private struct AccountsList: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if with.isEmpty || !store.unpairedAccounts(hostID: f.hostID).isEmpty {
                 let target = kept.map { PairTarget(console: $0, live: f) } ?? PairTarget(found: f)
-                KNButton(gm(with.isEmpty ? "common.pair" : "settings.pairWithAnotherAccount"), kind: with.isEmpty ? .primary : .bare, size: .small) { model.start(target) }.fixedSize()
+                KNButton(gm(with.isEmpty ? "common.pair" : "settings.pairWithAnotherAccount"), kind: with.isEmpty ? .primary : .bare, size: .small) { gate.run { model.start(target) } }.fixedSize()
             }
         }
     }
@@ -425,6 +427,7 @@ private struct AccountsList: View {
 private struct HandoffPage: View {
     @ObservedObject var model: ConsoleSheets
     let page: ConsoleSheets.Accounts
+    @State private var gate = ListGate()
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
     private var to: String { model.handoff.chosen?.name ?? "" }
@@ -438,7 +441,8 @@ private struct HandoffPage: View {
                 words(gm("send.goTogetherEncryptedOverYour", ["x": model.load]))
                 KNText(gm("send.devicesWaiting"), .body(16, weight: 620, leading: 1.06)).padding(.top, 24 * u).accessibilityAddTraits(.isHeader)
                 if model.handoff.waiting.isEmpty { KNText(gm("send.noDeviceWaiting"), .body(), color: kn.muted).padding(.vertical, 10 * u) } else {
-                    ConsoleRows(rows: model.handoff.waiting.map { w in .init(id: w.address, icon: Self.icon(w.platform), title: w.name) { model.handoff.choose(w); model.show(.sendCode) } }).padding(.top, 6 * u)
+                    ConsoleRows(rows: model.handoff.waiting.map { w in .init(id: w.address, icon: Self.icon(w.platform), title: w.name) { gate.run { model.handoff.choose(w); model.show(.sendCode) } } }).padding(.top, 6 * u)
+                        .onChange(of: model.handoff.waiting.map(\.address), initial: true) { _, ids in gate.show(ids) }
                 }
                 KNText(gm("send.onTheTvOrThe"), .custom(15), color: kn.muted).padding(.top, 12 * u)
                 foot { KNButton(gm("common.back")) { model.show(.list, back: true) }.keyboardShortcut(.cancelAction) }
