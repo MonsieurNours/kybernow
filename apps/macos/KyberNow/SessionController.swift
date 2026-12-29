@@ -1050,9 +1050,7 @@ final class SessionController: NSObject, ObservableObject {
         chrome.session = self
         chrome.frame = container.bounds
         chrome.autoresizingMask = [.width, .height]
-        container.addSubview(chrome)
-        self.chrome = chrome
-        if SurfacePainter.on { preparePainter(chrome) }
+        mount(chrome, in: container, painted: SurfacePainter.on)
         // Le bouton flottant, au-dessus de tout, caché tant qu'il n'a pas lieu d'être.
         let button = FloatingMenuButton(hostID: host.id, tint: host.crystal)
         button.onClick = { [weak self] in self?.floatingButtonClicked() }
@@ -1235,7 +1233,7 @@ final class SessionController: NSObject, ObservableObject {
             }
         }
         noteOverlays()
-        followPainter(streaming && !stageLeaving && engine != nil)
+        followPainter(streaming && !stageLeaving)
         // Trait de repère de la barre, tracé dans l'image : là où le geste qui
         // ouvre la barre est possible (app au premier plan, session active,
         // souris du bureau, barre fermée), pas ailleurs.
@@ -1281,7 +1279,17 @@ final class SessionController: NSObject, ObservableObject {
         }
     }
 
-    private func preparePainter(_ chrome: NSView) {
+    /// La vue de l'interface, ou l'enveloppe qui la rend transparente quand la vidéo la dessine.
+    private var chromeBody: NSView? { chromeVeil ?? chrome }
+    private var chromeVeil: PaintVeil?
+
+    /// Pose l'interface dans la fenêtre ; `painted` : dessinée dans l'image (docs/surimpressions-mac.md).
+    private func mount(_ chrome: ChromeHostingView, in container: NSView, painted: Bool) {
+        self.chrome = chrome
+        guard painted else { return container.addSubview(chrome) }
+        let veil = PaintVeil(chrome)
+        container.addSubview(veil)
+        chromeVeil = veil
         let p = SurfacePainter(chrome, tint: host.crystal)
         p.wanted = { [weak self] in
             guard let self else { return [] }
@@ -1289,22 +1297,60 @@ final class SessionController: NSObject, ObservableObject {
                     .init(id: "panneau", frame: panelRect, shown: barVisible && panel != nil, command: panelCommand)] + (floatingButton?.painted ?? [])
         }
         p.scale = { [weak self] in self?.chromeSurface?.streamView.pixelsPerPoint ?? 1 }
-        p.push = { [weak self] in
-            guard let self, let surface = self.chromeSurface else { return }
-            self.engine?.setOverlays($0, on: surface.streamView)
+        p.push = { [weak self] here, home in
+            guard let self, let main = self.mainSurface else { return }
+            self.engine?.setOverlays([((self.chromeSurface ?? main).streamView, here), (main.streamView, home)])
         }
         painter = p
     }
 
-    /// Pendant l'image, tout ce que montre la vue passe dans l'image ; hors d'elle (connexion, fin), la vue se montre.
-    private func followPainter(_ paints: Bool) {
+    /// Pendant l'image, tout ce que montre la vue passe dans l'image ; hors d'elle (connexion, fin),
+    /// ou quand elle est arrêtée (écran bloqué), la vue se montre.
+    private func followPainter(_ streaming: Bool) {
         guard let painter, let chrome else { return }
-        // Transparente, elle garde clics, clavier et VoiceOver.
-        if (chrome.alphaValue == 0) != paints { chrome.alphaValue = paints ? 0 : 1 }
-        floatingButton?.isPainted = paints
+        #if DEBUG
+        let picture = engine != nil || trialPicture
+        #else
+        let picture = engine != nil
+        #endif
+        let stuck = chromeSurface.map { stuckSurfaces[ObjectIdentifier($0)] != nil } ?? false
+        let paints = streaming && picture && !stuck
+        chromeVeil?.isClear = paints
+        // Le bouton reste sur l'écran principal, où que soit la barre.
+        floatingButton?.isPainted = streaming && picture && mainSurface.map { stuckSurfaces[ObjectIdentifier($0)] == nil } ?? true
         // Rien d'ouvert : rien à peindre, aucun coût.
         if !paints { painter.clear() } else if chrome.isHidden == false || floatingButton?.isHidden == false || painter.showing { painter.poke() }
     }
+
+    #if DEBUG
+    /// Essai hors écran (tests/peinture) : l'interface posée comme dans l'app, une image supposée là.
+    private var trialPicture = false
+    func trialMount(in container: NSView, button on: Bool, push: @escaping ([OverlayPiece], [OverlayPiece]) -> Void) -> ChromeHostingView {
+        trialPicture = true
+        let chrome = ChromeHostingView(rootView: SessionChrome(session: self))
+        chrome.session = self
+        chrome.frame = container.bounds
+        chrome.autoresizingMask = [.width, .height]
+        mount(chrome, in: container, painted: true)
+        let button = FloatingMenuButton(hostID: host.id, tint: host.crystal)
+        button.isHidden = true
+        button.onRedraw = { [weak self] in self?.painter?.poke() }
+        container.addSubview(button)
+        floatingButton = button
+        setBar(false)
+        menuChanged(on ? .button : .bar)
+        painter?.push = push
+        painter?.scale = { 3840.0 / 3008 }
+        compositing = objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.updateCompositing() }
+        updateCompositing()
+        return chrome
+    }
+    var trialVeil: NSView? { chromeVeil }
+    /// L'ancien affichage, pour comparer.
+    func trialUnpaint() { trialPicture = false; updateCompositing() }
+    /// La carte d'une demande de prêt, puis son départ.
+    func trialLendCard(gone: Bool = false) { lendAsked = gone ? nil : lend.view?.requests.last }
+    #endif
 
     private var overlayLog = OverlayLog()
     private var chromeHide: Task<Void, Never>?
@@ -1370,6 +1416,7 @@ final class SessionController: NSObject, ObservableObject {
             surface.backdrop.isHidden = true
             engine?.setScreenStuck(false, screen: index, rearm: true)
             engine?.refreshScreen(index)
+            updateCompositing()
         }
         guard multiScreen, let index = deviceIndex(of: surface) else { return }
         KyberLog.app.notice("fenêtre de l'écran \(index) en plein écran")
@@ -1397,6 +1444,8 @@ final class SessionController: NSObject, ObservableObject {
         surface.installBackdrop()
         surface.backdrop.message = LinkText.screenStuck
         surface.backdrop.isHidden = false
+        // Plus d'image pour porter l'interface : elle se montre de nouveau.
+        updateCompositing()
         FullScreenLine.shared.leave(window)
     }
 
@@ -1664,13 +1713,13 @@ final class SessionController: NSObject, ObservableObject {
 
     /// La couche SwiftUI (connexion, barre, rappels, mesures) passe sur cette surface.
     private func moveChrome(to surface: ScreenSurface) {
-        guard let chrome, chrome.superview !== surface.container else {
+        guard let body = chromeBody, body.superview !== surface.container else {
             chromeSurface = surface
             return
         }
-        chrome.removeFromSuperview()
-        chrome.frame = surface.container.bounds
-        surface.container.addSubview(chrome, positioned: .above, relativeTo: nil)
+        body.removeFromSuperview()
+        body.frame = surface.container.bounds
+        surface.container.addSubview(body, positioned: .above, relativeTo: nil)
         chromeSurface = surface
     }
 
@@ -3408,8 +3457,9 @@ final class SessionController: NSObject, ObservableObject {
         steps.stop()
         sceneHide?.cancel()
         // Seules les moitiés du passage restent à l'écran pendant la fermeture.
-        chrome?.removeFromSuperview()
+        chromeBody?.removeFromSuperview()
         chrome = nil
+        chromeVeil = nil
         screenObservers.forEach { NotificationCenter.default.removeObserver($0) }
         screenObservers = []
         activeObservers.forEach { NotificationCenter.default.removeObserver($0) }

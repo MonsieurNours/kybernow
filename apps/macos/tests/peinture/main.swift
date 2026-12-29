@@ -138,7 +138,7 @@ import SwiftUI
         painter.scale = { CGFloat(scale) }
         painter.wanted = { [.init(id: "barre", frame: s.barRect, shown: s.barVisible), .init(id: "panneau", frame: s.panelRect, shown: s.panel != nil, command: s.panelCommand)] }
         // Sans moteur, le témoin du micro se dessine dans la vue : pas dans l'app, pas ici.
-        painter.push = { pieces = $0.filter { !($0.frame.minX < 14 && $0.frame.width < 60) } }
+        painter.push = { here, _ in pieces = here.filter { !($0.frame.minX < 14 && $0.frame.width < 60) } }
         /// Tours de boucle jusqu'à ce que la peinture soit à jour ; le temps de chacun.
         func settle() -> [Double] {
             var turns: [Double] = [], quiet = 0
@@ -308,8 +308,117 @@ import SwiftUI
         expect(off * 1000 < seen, "la passe rend la peinture telle quelle : \(off) écarts de plus de 2 niveaux sur \(seen), au pire \(worst)")
     }
 
+    /// Le vrai chemin de l'app : `mount`, `updateCompositing`, `followPainter`, les horloges du peintre. Chaque
+    /// surface paraît dans l'image, telle que la vue la dessine, puis en part.
+    static func whole(_ app: AppModel) async {
+        let s = SessionController(host: app.store.ordered.first!, store: app.store, opening: .first(home: nil)) { _ in }
+        s.share.demo = true
+        await s.share.openIfNeeded()
+        s.demoHeadless()
+        s.figuresPinned = false
+        let box = NSView(frame: CGRect(origin: .zero, size: size)), window = NSWindow(contentRect: box.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = box
+        var here: [OverlayPiece] = [], home: [OverlayPiece] = []
+        let host = s.trialMount(in: box, button: false) { here = $0; home = $1 }
+        func wait(_ seconds: Double) async {
+            let end = CACurrentMediaTime() + seconds
+            while CACurrentMediaTime() < end { box.layoutSubtreeIfNeeded(); try? await Task.sleep(for: .milliseconds(30)) }
+        }
+        await wait(1)
+        expect(s.trialVeil?.alphaValue == 0 && host.alphaValue == 1, "l'enveloppe est transparente, la vue reste entière")
+        expect(here.isEmpty, "rien d'ouvert, rien dans l'image")
+        /// L'encre d'une surface : part de pixels peints, et écart avec la vue.
+        func look(_ p: OverlayPiece) -> (ink: Int, off: Int) {
+            let w = p.texture.width, h = p.texture.height
+            let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+            c.translateBy(x: 0, y: CGFloat(h)); c.scaleBy(x: scale, y: -scale); c.translateBy(x: -p.frame.minX, y: -p.frame.minY)
+            host.layer?.render(in: c)
+            var got = [UInt8](repeating: 0, count: w * h * 4)
+            p.texture.getBytes(&got, bytesPerRow: w * 4, from: MTLRegionMake2D(0, 0, w, h), mipmapLevel: 0)
+            let want = UnsafeRawBufferPointer(start: c.data!, count: w * h * 4)
+            var ink = 0, off = 0
+            for i in 0..<got.count { if i % 4 == 3, got[i] > 0 { ink += 1 }; if abs(Int(got[i]) - Int(want[i])) > 12 { off += 1 } }
+            return (ink * 100 / max(1, w * h), off)
+        }
+        func surface(_ name: String, count: Int = 1, _ show: () async -> Void, _ hide: () -> Void) async {
+            await show()
+            await wait(1.6)
+            let seen = here.filter { $0.gesture?.opening != false }.map { ($0.frame, look($0)) }
+            expect(seen.count == count && seen.allSatisfy { $0.1.ink > 40 && $0.1.off <= 40 }, "\(name) : \(seen.map { "\(Int($0.0.width)) × \(Int($0.0.height)), encre \($0.1.ink) %, \($0.1.off) écarts" })")
+            hide()
+            await wait(2.2)
+            expect(here.isEmpty, "\(name) : parti de l'image (\(here.count))")
+        }
+        await surface("un avis", { s.showHint(.notice("L'image a été relancée.", .displays), after: 0, for: 60) }, { s.dismissHint() })
+        await surface("l'avis d'un titre", { s.showHint(.notice("Hades II s'ouvre sur Tour du bureau.", .pad), after: 0, for: 60) }, { s.dismissHint() })
+        await surface("« Le réseau ralentit »", { s.showHint(.weak(80, 24), after: 0, for: 60) }, { s.dismissHint() })
+        await surface("la demande d'un invité", {
+            s.share.demoAddGuest(name: "Nadia", app: "ios", pending: true, viaRelay: true)
+            if let g = s.share.requests.last { s.showHint(.request(g), after: 0, for: 60) }
+        }, { s.dismissHint() })
+        await surface("la question de la fenêtre", { s.show(follow: FollowShown(kind: .question, text: Ecran.session("taille.theGameChangesResolutionIt"))) }, { s.show(follow: nil) })
+        await surface("la taille de la fenêtre", { s.followSize = "2560 × 1440" }, { s.followSize = nil })
+        await surface("les chiffres gardés", { s.figuresPinned = true }, { s.figuresPinned = false })
+        await surface("les raccourcis", { s.toggleShortcuts() }, { s.toggleShortcuts() })
+        await surface("la barre et les statistiques", count: 2, { s.openPanel(.state) }, { s.setBar(false) })
+        await surface("la barre et le partage", count: 2, { s.openPanel(.share) }, { s.setBar(false) })
+        await surface("une demande de prêt", { s.demoLendRequest(name: "Léa"); s.trialLendCard() }, { s.trialLendCard(gone: true) })
+        withExtendedLifetime(window) {}
+
+        // Le bouton flottant, dans sa propre vue et sur l'écran principal.
+        let b = SessionController(host: app.store.ordered.first!, store: app.store, opening: .first(home: nil)) { _ in }
+        b.demoHeadless()
+        let other = NSView(frame: box.frame), second = NSWindow(contentRect: box.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        second.contentView = other
+        _ = b.trialMount(in: other, button: true) { here = $0; home = $1 }
+        await wait(1.5)
+        expect(home.count == 1 && home[0].frame.width > 40, "le bouton flottant, sur l'écran principal : \(home.map(\.frame))")
+        var bytes = [UInt8](repeating: 0, count: (home.first?.texture.width ?? 1) * (home.first?.texture.height ?? 1) * 4)
+        home.first?.texture.getBytes(&bytes, bytesPerRow: home[0].texture.width * 4, from: MTLRegionMake2D(0, 0, home[0].texture.width, home[0].texture.height), mipmapLevel: 0)
+        expect(bytes.enumerated().filter { $0.offset % 4 == 3 && $0.element > 0 }.count * 100 / max(1, bytes.count / 4) > 60, "et il se voit")
+        withExtendedLifetime(second) {}
+    }
+
+    /// La souris et le clavier partent du fil principal : combien attendent-ils, statistiques ouvertes ?
+    static func delay(_ app: AppModel) async {
+        func measure(_ name: String, painted: Bool, panel: Bool) async {
+            let s = SessionController(host: app.store.ordered.first!, store: app.store, opening: .first(home: nil)) { _ in }
+            s.demoHeadless()
+            let box = NSView(frame: CGRect(origin: .zero, size: size)), window = NSWindow(contentRect: box.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.contentView = box
+            _ = s.trialMount(in: box, button: false) { _, _ in }
+            if !painted { s.trialUnpaint() }
+            if panel { s.openPanel(.state) }
+            try? await Task.sleep(for: .seconds(1.5))
+            let lock = NSLock()
+            nonisolated(unsafe) var waits: [Double] = [], live = true
+            // Mille fois par seconde, comme une souris de jeu.
+            Thread.detachNewThread {
+                while live {
+                    let t = CACurrentMediaTime()
+                    DispatchQueue.main.async { let w = (CACurrentMediaTime() - t) * 1000; lock.lock(); waits.append(w); lock.unlock() }
+                    usleep(1000)
+                }
+            }
+            var turns = 0, spent = 0.0
+            s.painter?.measure = { turns += 1; spent += $0 }
+            for i in 0..<6 { s.trialMeasures(9 + Double(i) * 1.7); try? await Task.sleep(for: .seconds(1)) }
+            live = false
+            try? await Task.sleep(for: .milliseconds(100))
+            lock.lock(); let o = waits.sorted(); lock.unlock()
+            print(String(format: "attente de la souris, %@ : médiane %.2f ms, 99 %% sous %.1f, au plus %.1f ; peintre : %d tours et %.1f ms par seconde", name, o[o.count / 2], o[o.count * 99 / 100], o.last ?? 0, turns / 6, spent / 6))
+            if painted, panel { expect(turns < 6 * 60, "une seconde de mesures ne fait pas tourner le peintre sans arrêt") }
+            withExtendedLifetime(window) {}
+        }
+        await measure("rien d'ouvert", painted: true, panel: false)
+        await measure("statistiques, ancien affichage", painted: false, panel: true)
+        await measure("statistiques, dans l'image", painted: true, panel: true)
+    }
+
     static func run() async {
         let app = AppModel.shared
+        await Paint.whole(app)
+        await Paint.delay(app)
         let s = SessionController(host: app.store.ordered.first!, store: app.store, opening: .first(home: nil)) { _ in }
         s.demoHeadless()
         s.demoEverything(recording: false)

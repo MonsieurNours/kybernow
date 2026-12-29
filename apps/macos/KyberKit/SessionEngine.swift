@@ -545,7 +545,7 @@ public final class SessionEngine: @unchecked Sendable {
     /// Vue encore derrière le bloc de cristal : son rendu attend (`setCovered`).
     private weak var coveredView: StreamView?
     #if os(macOS)
-    private var overlays: (pieces: [OverlayPiece], surface: StreamView)?
+    private var overlays: [(surface: StreamView, pieces: [OverlayPiece])] = []
     #endif
     private var input: InputPipeline?
     private var lastDisplay: KyberDisplay?
@@ -1558,15 +1558,17 @@ public final class SessionEngine: @unchecked Sendable {
     }
 
     #if os(macOS)
-    /// La barre, les panneaux et les avis de la session, tracés dans l'image de `surface`
-    /// (docs/surimpressions-mac.md) ; les autres écrans n'en ont pas.
-    public func setOverlays(_ pieces: [OverlayPiece], on surface: StreamView) {
+    /// La barre, les panneaux et les avis de la session, tracés dans l'image de leur
+    /// vue (docs/surimpressions-mac.md) ; les autres écrans n'en ont pas.
+    public func setOverlays(_ all: [(surface: StreamView, pieces: [OverlayPiece])]) {
         lock.lock()
-        overlays = (pieces, surface)
-        let renderers = videos.map { ($0.value.renderer, shows(streamScreens[$0.key], surface)) }
+        overlays = all
+        let renderers = videos.map { ($0.value.renderer, overlays(for: streamScreens[$0.key])) }
         lock.unlock()
-        for (renderer, here) in renderers { renderer.setOverlays(here ? pieces : []) }
+        for (renderer, pieces) in renderers { renderer.setOverlays(pieces) }
     }
+    /// Sous `lock`.
+    private func overlays(for screen: Int?) -> [OverlayPiece] { overlays.filter { shows(screen, $0.surface) }.flatMap(\.pieces) }
     public static var overlaysWork: Bool { VideoRenderer.overlaysWork }
     #endif
 
@@ -1918,7 +1920,8 @@ public final class SessionEngine: @unchecked Sendable {
         if let upscale { pipeline.renderer.setUpscale(upscale, screen: screen) }
         if signals != nil { pipeline.renderer.setSignals(signals, top: signalsTop) }
         #if os(macOS)
-        if let overlays, shows(screen, overlays.surface) { pipeline.renderer.setOverlays(overlays.pieces) }
+        let mine = overlays(for: screen)
+        if !mine.isEmpty { pipeline.renderer.setOverlays(mine) }
         #endif
         if primary {
             pipeline.renderer.latency = self

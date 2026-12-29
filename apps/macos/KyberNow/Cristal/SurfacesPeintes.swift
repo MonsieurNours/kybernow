@@ -49,13 +49,21 @@ struct LayerScan {
             let inner = CGPoint(x: place.minX - b.x, y: place.minY - b.y)
             // SwiftUI pose ses textes dans des couches sans taille, découpées dans une planche : la zone est celle du parent.
             let own = l.contents != nil && (place.width < 1 || place.height < 1) ? around : place
-            var area = own, inside = l.masksToBounds ? clip.intersection(place) : clip
-            let dim = l.isHidden ? 0 : alpha * l.opacity
-            if let m = l.mask { inside = inside.intersection(visit(m, inner, place, .null, 0, id, -1)) }
-            for (i, c) in (l.sublayers ?? []).enumerated() where !l.isHidden { area = area.union(visit(c, inner, place, inside, dim, id, i)) }
             let shape = l as? CAShapeLayer
+            // Un tracé se dessine où il est, même dans une couche sans taille : c'est le cas des découpes.
+            let traced = shape?.path.map { $0.boundingBoxOfPath }.flatMap { $0.isNull || $0.isInfinite ? nil : $0.offsetBy(dx: inner.x, dy: inner.y).insetBy(dx: -(shape?.lineWidth ?? 0) / 2, dy: -(shape?.lineWidth ?? 0) / 2) }
+            let drawn = traced.map { own.width < 1 || own.height < 1 ? $0 : own.union($0) } ?? own
+            var area = drawn, inside = l.masksToBounds ? clip.intersection(place) : clip
+            // La vue relevée compte entière : c'est son enveloppe qui la rend transparente.
+            let dim = l.isHidden ? 0 : parent == nil ? 1 : alpha * l.opacity
+            if let m = l.mask {
+                // Une découpe dont on ne sait pas la taille ne cache rien au relevé.
+                let hole = visit(m, inner, place, .null, 0, id, -1)
+                if hole.width >= 1, hole.height >= 1 { inside = inside.intersection(hole) }
+            }
+            for (i, c) in (l.sublayers ?? []).enumerated() where !l.isHidden { area = area.union(visit(c, inner, place, inside, dim, id, i)) }
             if dim > 0.02, l.contents != nil || (l.backgroundColor?.alpha ?? 0) > 0 || shape?.path != nil && ((shape?.fillColor?.alpha ?? 0) > 0 || (shape?.strokeColor?.alpha ?? 0) > 0) {
-                let r = own.intersection(inside)
+                let r = drawn.intersection(inside)
                 if r.width > 0.5, r.height > 0.5 { seen.append(r) }
             }
             let mark = Mark(layer: l, contents: l.contents.map { $0 as AnyObject }, frame: f, cut: l.contentsRect, origin: b, opacity: l.opacity, hidden: l.isHidden, radius: l.cornerRadius,
@@ -105,6 +113,37 @@ struct LayerScan {
     mutating func forget() { (marks, ink) = ([:], []) }
 }
 
+/// Ce qui rend une vue transparente sans la toucher : la vue, dessous, reste entière pour qui la
+/// peint. Transparente elle-même, elle ne montrerait plus rien au relevé, et rien ne serait tracé.
+final class PaintVeil: NSView {
+    let inside: NSView
+
+    init(_ view: NSView) {
+        inside = view
+        super.init(frame: view.frame)
+        wantsLayer = true
+        autoresizingMask = view.autoresizingMask
+        view.frame = bounds
+        view.autoresizingMask = [.width, .height]
+        addSubview(view)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Dessinée dans l'image : la vue ne montre rien, et garde clics, clavier et VoiceOver.
+    var isClear: Bool {
+        get { alphaValue == 0 }
+        set { if newValue != isClear { alphaValue = newValue ? 0 : 1 } }
+    }
+
+    /// Jamais la cible elle-même : ce qui n'est pas à la vue va dessous.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === self ? nil : hit
+    }
+}
+
 @MainActor
 final class SurfacePainter {
     /// Une surface à peindre : sa place dans la vue, montrée ou non, et la commande d'où elle naît.
@@ -113,6 +152,8 @@ final class SurfacePainter {
         var command: CGRect?
         /// Une autre vue que celle de la session (le bouton flottant) ; `frame` est alors sa place entière.
         var view: NSView?
+        /// Sur l'écran principal de la session, où que soit la barre.
+        var home = false
     }
 
     private final class Surface {
@@ -126,10 +167,14 @@ final class SurfacePainter {
         /// La zone de la vue, en pixels, et sa place dans l'image, en points.
         var at = CGRect.zero, place = CGPoint.zero, scale: CGFloat = 1
         var todo: [CGRect] = []
+        var home = false
     }
 
-    /// Éteinte d'office tant que l'essai sur écran n'a pas eu lieu : `-surfacesPeintes YES`.
-    static var on: Bool { UserDefaults.standard.bool(forKey: "surfacesPeintes") && SessionEngine.overlaysWork }
+    /// Éteint d'office tant que l'essai sur écran n'a pas eu lieu.
+    static let byDefault = false
+    /// Le secours, sans ligne dans les réglages : `defaults write <app> surfacesPeintes -bool NO` rend
+    /// l'ancien affichage, `YES` donne celui-ci. Lu au départ d'une session.
+    static var on: Bool { (UserDefaults.standard.object(forKey: "surfacesPeintes") as? Bool ?? byDefault) && SessionEngine.overlaysWork }
     /// Le temps de fil principal d'une tranche, en ms : au-delà, la suite attend le tour de boucle d'après.
     static let slice = 1.2
     /// Une bande : tant de pixels en tout, large ou haute selon la zone.
@@ -149,10 +194,14 @@ final class SurfacePainter {
     private var resumed = false
     /// Relevés de suite sans rien de neuf, depuis la dernière demande.
     private var same = 0
+    /// Les dessins animés se repeignent deux fois par demande, et une dernière avant de s'arrêter.
+    private var live = 0
+    private var closing = false
     private var events: Any?
     /// Ce qui est demandé en ce moment, et où va le résultat.
     var wanted: () -> [Wanted] = { [] }
-    var push: ([OverlayPiece]) -> Void = { _ in }
+    /// `home` : ce qui va sur l'écran principal de la session ; `here` : là où est la barre.
+    var push: (_ here: [OverlayPiece], _ home: [OverlayPiece]) -> Void = { _, _ in }
     /// Pixels par point de l'image, relus à chaque peinture.
     var scale: () -> CGFloat = { 1 }
     var beam: (core: SIMD3<Float>, glow: SIMD3<Float>) = (.one, .one)
@@ -179,6 +228,8 @@ final class SurfacePainter {
     func poke() {
         until = CACurrentMediaTime() + 0.35
         same = 0
+        live = 2
+        closing = false
         guard clock == nil else { return }
         let t = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.tick() } }
         RunLoop.main.add(t, forMode: .common)
@@ -215,7 +266,7 @@ final class SurfacePainter {
         guard !surfaces.isEmpty else { return }
         surfaces = [:]
         order = []
-        push([])
+        push([], [])
     }
 
     /// Un tour : ce qui a changé, une tranche de peinture, puis ce qui s'ouvre ou se ferme. Vrai si l'image a changé.
@@ -225,13 +276,15 @@ final class SurfacePainter {
         defer { measure?((Self.busy() - began) * 1000) }
         let k = scale()
         var list = wanted(), changed = false, busy = false, moved = false, fresh = false
+        let animated = live > 0 && !resumed
+        if animated { live -= 1 }
         var zones: [ObjectIdentifier: [CGRect]] = [:]
         func look(_ v: NSView) {
             guard let root = v.layer, zones[ObjectIdentifier(v)] == nil else { return }
-            let (new, live) = scans[ObjectIdentifier(v), default: LayerScan()].changes(of: root)
+            let (new, moving) = scans[ObjectIdentifier(v), default: LayerScan()].changes(of: root)
             if !new.isEmpty { fresh = true }
-            // Un dessin animé se repeint à chaque relevé, sans compter pour un changement : sinon on n'arrêterait pas.
-            zones[ObjectIdentifier(v)] = new + (resumed ? [] : live)
+            // Une file d'images change sans le dire. La repeindre ne compte pas pour un changement : sinon on n'arrêterait pas.
+            zones[ObjectIdentifier(v)] = new + (animated ? moving : [])
         }
         look(host)
         for w in list { if let v = w.view, w.shown { look(v) } }
@@ -242,6 +295,7 @@ final class SurfacePainter {
             let s = surfaces[w.id], view = w.view ?? host
             if w.shown, w.frame.width > 1, w.frame.height > 1, let scan = scans[ObjectIdentifier(view)], let root = view.layer {
                 let surface = s ?? { let n = Surface(); surfaces[w.id] = n; order.append(w.id); return n }()
+                surface.home = w.home
                 let slid = prepare(surface, w, k, zones[ObjectIdentifier(view)] ?? [])
                 if paint(surface, scan, root, since: began) || slid {
                     changed = true
@@ -273,14 +327,19 @@ final class SurfacePainter {
             }
         }
         if changed {
-            push(order.compactMap { id in surfaces[id].flatMap { $0.shown || $0.piece?.gesture != nil ? $0.piece : nil } })
-            until = max(until, now + 0.1)
+            give()
+            if moved || fresh { until = max(until, now + 0.1) }
         }
         if busy { resume() }
         // Une surface qui part ne se repeint plus : seule la fin de son geste reste à attendre.
         let leaving = surfaces.values.contains { !$0.shown }
         same = moved || busy || fresh ? 0 : same + 1
-        if !leaving, same >= 2 || now > until, !busy {
+        if !leaving, same >= 2, !busy, !closing, !surfaces.isEmpty {
+            // Un dernier regard aux dessins animés : leur image a pu arriver après coup.
+            closing = true
+            live = 1
+            same = 1
+        } else if !leaving, same >= 2 || now > until, !busy {
             clock?.invalidate()
             clock = nil
             if surfaces.isEmpty { clear() }
@@ -304,6 +363,13 @@ final class SurfacePainter {
         for o in left { out.append(Wanted(id: o.id, frame: o.frame, shown: false)) }
         others = next
         return out
+    }
+
+    private func give() {
+        func pieces(_ home: Bool) -> [OverlayPiece] {
+            order.compactMap { id in surfaces[id].flatMap { $0.home == home && ($0.shown || $0.piece?.gesture != nil) ? $0.piece : nil } }
+        }
+        push(pieces(false), pieces(true))
     }
 
     /// La tranche suivante au tour de boucle d'après : la souris et le clavier passent entre deux.
@@ -344,7 +410,7 @@ final class SurfacePainter {
         DispatchQueue.main.asyncAfter(deadline: .now() + ms / 1000 - 0.01) { [weak self, weak s] in
             guard let self, let s, s.shown, s.piece?.gesture?.start == start else { return }
             s.piece?.gesture = nil
-            self.push(self.order.compactMap { self.surfaces[$0]?.piece })
+            self.give()
         }
     }
 

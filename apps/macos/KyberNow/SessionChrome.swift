@@ -92,7 +92,7 @@ struct SessionChrome: View {
         .coordinateSpace(.named("kn.session"))
         .environment(\.kn, KNPalette(dark: true, tint: session.host.crystal))
         // Sur la vidéo, aucun geste ne se redessine à la cadence de l'écran.
-        .environment(\.knCalm, streaming && !session.engineless)
+        .environment(\.knCalm, streaming && (!session.engineless || session.painter != nil))
         .environment(\.knPainted, streaming && session.painter != nil)
         .environment(\.knDeck, session.padMode || session.keyMode ? session.deck : nil)
         .preferredColorScheme(.dark)

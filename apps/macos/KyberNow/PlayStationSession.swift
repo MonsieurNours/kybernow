@@ -207,13 +207,15 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
         chrome.session = self
         chrome.frame = container.bounds
         chrome.autoresizingMask = [.width, .height]
-        container.addSubview(chrome)
         self.chrome = chrome
-        if SurfacePainter.on {
+        if !SurfacePainter.on { container.addSubview(chrome) } else {
+            let veil = PaintVeil(chrome)
+            container.addSubview(veil)
+            chromeVeil = veil
             let p = SurfacePainter(chrome, tint: .rubis)
             p.wanted = { [weak self] in self.map { [.init(id: "barre", frame: $0.barRect, shown: $0.barVisible)] } ?? [] }
             p.scale = { [weak self] in self?.streamView.pixelsPerPoint ?? 1 }
-            p.push = { [weak self] in self?.play?.setOverlays($0) }
+            p.push = { [weak self] here, home in self?.play?.setOverlays(here + home) }
             painter = p
             // Chaque changement d'état : ce qui se voit a pu changer.
             painting = objectWillChange.receive(on: RunLoop.main).sink { [weak self] _ in self?.followPainter() }
@@ -776,12 +778,13 @@ final class PlayStationSession: NSObject, ObservableObject, NSWindowDelegate {
     /// La barre, les panneaux et les avis, tracés dans l'image au lieu d'une couche par-dessus.
     private(set) var painter: SurfacePainter?
     private var painting: AnyCancellable?
+    private var chromeVeil: PaintVeil?
 
     private func followPainter() {
         guard let painter, let chrome else { return }
         // Arrêtée (`stuck`), l'image ne porterait plus rien : la vue se montre.
         let paints = phase == .streaming && revealed && hasPlay && !stuck
-        if (chrome.alphaValue == 0) != paints { chrome.alphaValue = paints ? 0 : 1 }
+        chromeVeil?.isClear = paints
         if !paints { painter.clear() } else if !chrome.isHidden || painter.showing { painter.poke() }
     }
 
