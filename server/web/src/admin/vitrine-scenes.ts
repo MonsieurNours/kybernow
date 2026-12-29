@@ -149,6 +149,14 @@ export function scenes(d: Json, lang: 'fr' | 'en'): Record<string, Scene> {
   }
   const held = (id: string, name: string, person: string | null, code: string) => ({ id, name, added: now - 60, usage: 'admin', confirmed: false, person, code })
   const screen = (patch: Json) => (x: Json) => { const d = keys(KEYS)(x); return { ...d, '/api/relay': { ...d['/api/relay'], screen: { suspended: null, certificates: [], keys: [], ...patch } } } }
+  /** Les clés d'écran, et les navigateurs qui l'ont ouvert. */
+  const people = { people: [{ account: 'c1', name: d.gens.owner }, { account: 'c2', name: d.gens.friend }], partial: true }
+  const browser2 = (id: string, person: string, name: string, patch: Json = {}) => ({ id, account: `c-${person}`, person, name, last: at(29, 9), blocked: false, account_blocked: false, open: false, ...patch })
+  const away = (x: Json) => {
+    const v = screen({ keys: [{ ...held('k5', 'iPhone', d.gens.friend, ''), usage: 'screen', confirmed: true, code: null, used: at(29, 9), current: true }], browsers: [browser2('n1', d.gens.owner, 'Safari · Mac', { open: true }), browser2('n2', d.gens.friend, 'Chrome · Windows'), browser2('n3', 'Hugo', 'Firefox · Linux', { blocked: true })] })(x)
+    v['/api/relay'].remote_keys = [{ ...KEYS[0], person: d.gens.owner }, KEYS[1]]
+    return { ...v, '/api/relay/people': people }
+  }
   const addKey = { '/api/relay/keys': { url: 'https://share.kybernow.app/admin/ajout', expires: now + 583 } }
   const friends = (x: Json) => {
     const f = (id: string, name: string, slots: Json[]) => ({ id, name, login: id, steam: 'friend', slots, enabled: true, last_used: null })
@@ -256,6 +264,9 @@ export function scenes(d: Json, lang: 'fr' | 'en'): Record<string, Scene> {
     // Pas dessinés : la clé qui attend, le mot de passe, la suspension (docs/ouvrir-dans-le-navigateur.md).
     'cles.confirmer': { path: 'securite/cles', api: screen({ keys: [held('k3', 'iPhone', d.gens.friend, '482 916'), held('k4', 'Android', null, '007 310')] }) },
     'cles.motdepasse': { path: 'securite/cles', api: keys(KEYS, () => addKey), then: (t) => t.click(T('Ajouter une clé', 'Add a key')) },
+    'cles.ecran': { path: 'securite/cles', api: away },
+    'cles.ecran.ajout': { path: 'securite/cles', api: (x) => ({ ...away(x), ...addKey }), then: (t) => t.click(T('Ajouter une clé', 'Add a key')) },
+    'cles.ecran.bloquer': { path: 'securite/cles', api: away, then: (t) => t.click(/^(Bloquer|Block)\s*Chrome/), focus: true },
     'cles.suspendue': { path: 'securite/cles', api: screen({ suspended: 'foreign', certificates: ['04a1b2c3d4e5f60718293a4b5c6d7e8f9012', '03ffee0011223344556677889900aabbccdd'] }) },
     'admin2.ami.liste': { path: 'acces/pret', api: friends },
     'admin2.ami.fiche': { path: 'acces/pret/sam', api: friends },

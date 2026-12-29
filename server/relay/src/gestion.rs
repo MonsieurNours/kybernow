@@ -18,6 +18,7 @@ use crate::accounts::orgs::Kind as OrgKind;
 use crate::accounts::pages::{console, esc};
 use crate::accounts::{Accounts, store};
 use crate::approval::{Approvals, Device, Status};
+use crate::accounts::pages::console::Later;
 use crate::config::AccessConfig;
 use crate::gestion_pages::{self as view, AccountRow, AccountsView, App, Asking, DevicesView, Frame, Health, HomeView, List, Live, Machine, SsoView, Tab, TeamCard, Trial, VersionView};
 use crate::hub::Linked;
@@ -430,10 +431,15 @@ impl Ctx<'_> {
                 (Some(me), Some(r), Some(a)) => a.standing(me, r).is_some_and(|s| s.rights.has(kybernow_tunnel::access::Right::Admin)),
                 _ => false,
             };
+            // La même chose que dans son espace : rien de plus parce qu'il gère le relais.
+            let web = match (&me, row, self.accounts) {
+                (Some(me), Some(r), Some(a)) => a.screen_view(me, r).and_then(|s| Later::of(self.lang, &s, a.now()).web),
+                _ => None,
+            };
             let (name, group) = match (team, row) {
                 (Some(team), Some(r)) => (r.name.clone(), team.name.clone()),
                 // Le sien, ou celui dont on lui a donné la charge : il en voit déjà le nom dans son espace.
-                (None, Some(r)) if admin => (r.name.clone(), self.tr("Aucune", "None")),
+                (None, Some(r)) if admin || web.is_some() => (r.name.clone(), self.tr("Aucune", "None")),
                 (_, Some(_)) => (self.numbered(self.tr("Ordinateur personnel", "Personal computer"), &l.code), self.tr("Aucune", "None")),
                 _ => (self.numbered(self.tr("Ordinateur", "Computer"), &l.code), self.tr("Aucune", "None")),
             };
@@ -446,6 +452,7 @@ impl Ctx<'_> {
                 words,
                 code: accepted(&l.code).map(|d| d.code.clone()).unwrap_or_default(),
                 admin,
+                web,
                 ..Machine::default()
             });
             known.push(l.code.clone());

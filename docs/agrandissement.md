@@ -4,7 +4,7 @@
 
 Quand l'image arrive plus petite que l'écran ou la fenêtre, KyberNow Link l'agrandit à ses pixels, puis la rend plus nette. Pour un ordinateur comme pour une console PlayStation.
 
-Quand cela sert avec un ordinateur : « Définition » « Sur mesure », ou « Au plus 4K » sur un écran 6K ; image allégée quand le réseau ralentit ; définition ramenée en PyroWave ; invité, spectateur ou ami devant un écran plus grand que celui de l'hôte.
+Quand cela sert avec un ordinateur : « Définition » « Sur mesure », ou « Au plus 4K » sur un écran 6K ; image allégée quand le réseau ralentit ; définition ramenée en PyroWave.
 
 La règle est dans le cœur (`apps/core/src/upscale.rs`), la même pour toutes les apps. L'app dit la taille de chaque image et ce que le dessin a coûté ; elle ne décide de rien.
 

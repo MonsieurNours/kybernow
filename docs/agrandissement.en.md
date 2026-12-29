@@ -4,7 +4,7 @@ English · [Français](agrandissement.md)
 
 When the picture arrives smaller than the screen or the window, KyberNow Link upscales it to its pixels, then sharpens it. For a computer as for a PlayStation console.
 
-When it helps with a computer: “Resolution” on “Custom”, or on “4K at most” on a 6K screen; a picture lightened when the network slows down; a resolution lowered with PyroWave; a guest, a viewer or a friend in front of a larger screen than the host's.
+When it helps with a computer: “Resolution” on “Custom”, or on “4K at most” on a 6K screen; a picture lightened when the network slows down; a resolution lowered with PyroWave.
 
 The rule is in the core (`apps/core/src/upscale.rs`), the same for every app. The app gives the size of each picture and what drawing it cost; it decides nothing.
 

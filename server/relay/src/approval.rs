@@ -99,8 +99,8 @@ impl Approvals {
             std::fs::create_dir_all(dir).with_context(|| format!("dossier des appareils {}", dir.display()))?;
         }
         let conn = Connection::open(path).with_context(|| format!("base des appareils {}", path.display()))?;
-        conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.busy_timeout(std::time::Duration::from_secs(2))?;
+        crate::accounts::store::wal(&conn).with_context(|| format!("base des appareils {}", path.display()))?;
         conn.execute_batch(SCHEMA)?;
         Ok(Approvals { conn: Mutex::new(conn) })
     }
