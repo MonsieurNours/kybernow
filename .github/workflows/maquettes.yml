@@ -69,7 +69,9 @@ jobs:
           node apps/cristal/tests/fidelite.mjs
           node apps/cristal/tests/comportement.mjs
       - name: Parcours de Link pour Windows, ce qu'ils garantissent
-        run: node apps/windows/tests/parcours.mjs
+        run: |
+          node apps/windows/tests/parcours.mjs
+          node apps/windows/tests/installateur.mjs
       - name: Pages d'Admin, ce qu'elles garantissent
         run: node server/web/tests/comportement.mjs
       - name: Client web, ce qu'il garantit
