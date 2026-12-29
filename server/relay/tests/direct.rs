@@ -38,9 +38,15 @@ fn way(delay: u64) -> Path {
 /// Le débit de l'image : 60 fois 20 paquets de 1200 octets.
 const KBPS: u32 = 11_520;
 
+/// L'horloge des images, la même pour les deux bouts.
+fn began() -> Instant {
+    static AT: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    *AT.get_or_init(Instant::now)
+}
+
 /// Un Kyber de pacotille : à la première demande, 60 images par seconde vers
-/// qui l'a appelé, vingt paquets par image.
-async fn kyber(moving: Arc<AtomicBool>) -> SocketAddr {
+/// qui l'a appelé, chacune avec son heure de départ.
+async fn kyber(moving: Arc<AtomicBool>, pieces: u8) -> SocketAddr {
     let s = Arc::new(UdpSocket::bind("127.0.0.1:0").await.unwrap());
     let addr = s.local_addr().unwrap();
     tokio::spawn(async move {
@@ -54,10 +60,12 @@ async fn kyber(moving: Arc<AtomicBool>) -> SocketAddr {
                 continue;
             }
             image += 1;
-            for i in 0..20u8 {
+            let at = began().elapsed().as_micros() as u64;
+            for i in 0..pieces {
                 let mut p = vec![0u8; 1200];
                 p[..4].copy_from_slice(&image.to_be_bytes());
                 p[4] = i;
+                p[5..13].copy_from_slice(&at.to_be_bytes());
                 let _ = s.send_to(&p, to).await;
             }
         }
@@ -68,7 +76,9 @@ async fn kyber(moving: Arc<AtomicBool>) -> SocketAddr {
 /// Ce que l'app a reçu : quand chaque image a été entière, et l'ordre.
 #[derive(Default)]
 struct Seen {
-    images: BTreeMap<u32, (u32, Option<Instant>)>,
+    images: BTreeMap<u32, (u128, Option<Instant>)>,
+    /// Le retard de chaque image entière.
+    delays: BTreeMap<u32, Duration>,
     last: (u32, u8),
     late: u32,
 }
@@ -104,11 +114,13 @@ struct Setup {
     direct: Path,
     /// Entre le relais et chacun.
     relay: Path,
+    /// Les paquets d'une image.
+    pieces: u8,
 }
 
 impl Default for Setup {
     fn default() -> Self {
-        Setup { home: vec![BOX], away: vec![BOX], v6: false, direct: way(7), relay: way(12) }
+        Setup { home: vec![BOX], away: vec![BOX], v6: false, direct: way(7), relay: way(12), pieces: 20 }
     }
 }
 
@@ -150,7 +162,7 @@ impl Scene {
         let cert = CertificateDer::from_pem_file(&pki.cert).unwrap();
         let addr = RelayAddr { host: RELAY.to_string(), port: 443, pin: Some(id::fingerprint(&cert)) };
         let moving = Arc::new(AtomicBool::new(true));
-        let policy = Policy { net: Arc::new(home.clone()), kyber: Some(kyber(moving.clone()).await), ..Policy::default() };
+        let policy = Policy { net: Arc::new(home.clone()), kyber: Some(kyber(moving.clone(), s.pieces).await), ..Policy::default() };
         let station = fake_station(addr.clone(), pki.roots.clone(), false, policy);
         station.joined().await;
         let tunnel = Tunnel::open(ClientConfig { net: Arc::new(app.clone()), ..ClientConfig::new(addr, station.id()) }).await.unwrap();
@@ -160,11 +172,12 @@ impl Scene {
         let mut flow = tunnel.open_flow(tunnel.new_key()).await.unwrap();
         flow.send(b"image");
         let seen: Arc<Mutex<Seen>> = Arc::default();
-        let s2 = seen.clone();
+        let (s2, whole) = (seen.clone(), (1u128 << s.pieces) - 1);
         tokio::spawn(async move {
             while let Some(p) = flow.recv().await {
                 let (image, i) = (u32::from_be_bytes(p[..4].try_into().unwrap()), p[4]);
-                let mut s = s2.lock().unwrap();
+                let mut seen = s2.lock().unwrap();
+                let s = &mut *seen;
                 if (image, i) < s.last {
                     s.late += 1;
                 } else {
@@ -172,8 +185,10 @@ impl Scene {
                 }
                 let e = s.images.entry(image).or_default();
                 e.0 |= 1 << i;
-                if e.0 == (1 << 20) - 1 && e.1.is_none() {
+                if e.0 == whole && e.1.is_none() {
                     e.1 = Some(Instant::now());
+                    let at = Duration::from_micros(u64::from_be_bytes(p[5..13].try_into().unwrap()));
+                    s.delays.insert(image, began().elapsed().saturating_sub(at));
                 }
             }
         });
@@ -214,6 +229,14 @@ impl Scene {
             }
         }
         (lost, stall, s.late)
+    }
+
+    /// Le retard médian des trente dernières images.
+    fn delay(&self) -> Duration {
+        let s = self.seen.lock().unwrap();
+        let mut last: Vec<_> = s.delays.values().rev().take(30).copied().collect();
+        last.sort();
+        last[last.len() / 2]
     }
 
     async fn until(&self, want: impl Fn(Option<Way>) -> bool, within: Duration) -> bool {
@@ -275,6 +298,27 @@ direct!(double_nat, Setup { home: vec![BOX, BOX], away: vec![BOX, BOX], ..Setup:
 direct!(telephone_vers_une_box_large, Setup { home: vec![(Mapping::Same, Filter::Address)], away: vec![PHONE], ..Setup::default() });
 direct!(relais_lointain, Setup { relay: way(45), ..Setup::default() });
 direct!(ipv6_quand_l_ipv4_ne_passe_pas, Setup { home: vec![PHONE], away: vec![PHONE], v6: true, ..Setup::default() });
+
+/// À 60 Mbit/s aussi, l'image gagne ce que le chemin gagne : la file du passage
+/// se vide, au lieu de la retarder pour toute la session.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn grosse_image() {
+    let s = Scene::new(Setup { pieces: 104, ..Setup::default() }).await;
+    sleep(ms(800)).await;
+    let relayed = s.delay();
+    s.connect().await.expect("direct");
+    sleep(ms(1500)).await;
+    let direct = s.delay();
+    println!("grosse image : {relayed:?} par le relais, {direct:?} en direct");
+    assert_eq!(s.tunnel.direct_way(), Some(Way::Direct));
+    assert!(direct < relayed, "{direct:?} en direct, {relayed:?} par le relais");
+    let from = s.mark();
+    s.tunnel.direct_leave().await;
+    sleep(ms(1500)).await;
+    let back = s.delay();
+    println!("grosse image, de retour au relais : {back:?}, perdues {}", s.since(from).0);
+    assert!(back < relayed + ms(12), "{back:?} au retour, {relayed:?} avant");
+}
 
 /// Pas de chemin, ou pas mieux : la session reste sur le relais, intacte.
 async fn stays(name: &str, s: Setup, why: DirectError) {

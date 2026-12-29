@@ -207,9 +207,13 @@ impl Seal {
     }
 }
 
-/// Une file rendue peu à peu : d'un bloc, elle déborderait les tampons.
+/// Une file rendue peu à peu : d'un bloc, elle déborderait les tampons. Elle a
+/// une fin : 20 ms, et 1 ms de plus par 64 Kio. Rendue à un rythme fixe, elle ne
+/// se vidait jamais sous une image de 60 Mbit/s, qui restait en retard d'autant.
 #[derive(Default)]
 struct Paced {
+    /// Depuis quand elle se vide, en combien de temps, et ses paquets d'alors.
+    since: Option<(Instant, Duration, usize)>,
     q: VecDeque<(u32, Bytes)>,
     bytes: usize,
     /// Elle se vide : ce qui suit attend derrière.
@@ -227,11 +231,19 @@ impl Paced {
         true
     }
 
-    fn some(&mut self) -> Vec<(u32, Bytes)> {
-        let n = self.q.len().div_ceil(10).max(8).min(self.q.len());
+    /// Ce qui part maintenant. Ce qui arrive entre-temps pousse d'autant ce qui
+    /// attendait : seul le retard du début se rattrape, à vitesse égale.
+    fn some(&mut self, now: Instant) -> Vec<(u32, Bytes)> {
+        let (since, span, at_first) = *self.since.get_or_insert((now, ms(20 + self.bytes as u64 / 65_536), self.q.len()));
+        let left = span.saturating_sub(now.saturating_duration_since(since));
+        let keep = (at_first as u128 * left.as_micros() / span.as_micros()) as usize;
+        let n = self.q.len().saturating_sub(keep).max(8).min(self.q.len());
         let out: Vec<_> = self.q.drain(..n).collect();
         self.bytes -= out.iter().map(|(_, p)| p.len()).sum::<usize>();
         self.draining = !self.q.is_empty();
+        if !self.draining {
+            self.since = None;
+        }
         out
     }
 
@@ -576,7 +588,7 @@ impl Link {
                 {
                     let mut st = me.st.lock().unwrap();
                     let q = if out { &mut st.out } else { &mut st.inn };
-                    for (key, p) in q.some() {
+                    for (key, p) in q.some(Instant::now()) {
                         if out { me.ends.relay(key, &p) } else { me.ends.deliver(key, p) }
                     }
                     if !(if out { st.out.draining } else { st.inn.draining }) {
@@ -1044,6 +1056,37 @@ mod tests {
         assert_eq!(station.open(&p), Some(&[MARK, 1][..]));
         assert_eq!(station.open(&p), None, "rejoué");
         assert_eq!(station.open(b""), None);
+    }
+
+    /// 60 Mbit/s : cent quatre paquets par image, soixante fois par seconde.
+    #[test]
+    fn la_file_se_vide_meme_sous_une_grosse_image() {
+        // Un pas de 2 ms, et les 16 ms d'une horloge de Windows.
+        for step in [2, 16] {
+            let start = Instant::now();
+            let mut q = Paced { draining: true, ..Paced::default() };
+            let (mut next, mut came, mut most, mut took) = (0u32, 0, 0, 0);
+            for t in (0..200).step_by(step) {
+                // L'image de chaque instant, après 60 ms d'attente au départ.
+                while came * 167 <= (t + 60) * 10 {
+                    for _ in 0..104 {
+                        assert!(q.push(next, Bytes::from_static(&[0; 1200])));
+                        next += 1;
+                    }
+                    came += 1;
+                }
+                let out = q.some(start + ms(t as u64));
+                assert!(out.windows(2).all(|w| w[0].0 + 1 == w[1].0), "dans l'ordre");
+                most = most.max(out.len());
+                if !q.draining {
+                    took = t;
+                    break;
+                }
+            }
+            assert!(q.q.is_empty() && q.bytes == 0 && q.since.is_none());
+            assert!((1..=48).contains(&took), "pas de {step} ms : vide après {took} ms");
+            assert!(step > 2 || most < 220, "jamais d'un bloc : {most}");
+        }
     }
 
     #[test]
