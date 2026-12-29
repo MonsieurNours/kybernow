@@ -165,3 +165,11 @@ extension DynamicTypeSize {
         }
     }
 }
+
+extension View {
+    /// iOS 26 floute le bord des zones qui défilent près du bas de l'écran : les
+    /// dernières lignes, et la rangée de touches, s'y lisaient mal.
+    @ViewBuilder func knClearEdges() -> some View {
+        if #available(iOS 26, *) { scrollEdgeEffectHidden(true, for: .all) } else { self }
+    }
+}

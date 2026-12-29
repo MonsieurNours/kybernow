@@ -70,6 +70,7 @@
   {"apps": ["iphone", "ipad"], "ecrans": "session.*", "sel": ".ks-qr", "raison": "QR code d'exemple dessiné à la main dans la maquette ; l'app encode un vrai lien"},
   {"apps": ["iphone", "ipad"], "ecrans": "session.*", "sel": ".ki-rond", "raison": "point d'enregistrement qui clignote : la maquette et l'app sont photographiées à un autre instant"},
   {"apps": ["iphone", "ipad"], "ecrans": "session.*.clavier", "sel": ".ks-sys", "raison": "clavier du système : iOS le dessine, l'app n'ajoute que la rangée au-dessus"},
+  {"apps": ["iphone", "ipad"], "ecrans": "session.telephone.clavier,session.tablette.clavier", "sel": ".ks-clavier", "raison": "la maquette laisse tomber « Ctrl + Alt + Suppr » sur le clavier d'iOS ; l'app la garde dans la rangée, dont les touches se partagent alors la largeur autrement"},
   {"apps": ["iphone"], "ecrans": "session.telephone.etat.faible", "sel": ".ks-avis", "raison": "couché, la maquette serre la phrase sur dix lignes et couvre l'image ; l'app lui donne la largeur de l'avis"},
   {"apps": ["iphone"], "ecrans": "session.telephone.etat.autre,session.telephone.etat.reprise", "sel": ".ks-poignee", "raison": "la poignée s'assombrit avec l'image derrière la question posée ; la maquette la laisse claire"},
   {"apps": ["iphone"], "ecrans": "session.debout.etat.quatre", "sel": ".ks-x[data-a=retour]", "raison": "repère du clavier : au doigt, rien n'est choisi d'avance"},

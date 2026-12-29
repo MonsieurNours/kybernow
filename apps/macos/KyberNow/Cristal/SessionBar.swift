@@ -81,9 +81,10 @@ struct SessionGlass<S: Shape>: View {
         let through = (1 - density) / 0.54
         func ink(_ shift: UInt32) -> Double {
             // Le matériau du système tire un peu vers le rouge : un niveau de vert, un et demi de bleu.
-            // Sur iOS il est plus clair : deux à quatre niveaux de trop, mesurés sur les captures.
+            // Sur iOS il est plus clair : deux à quatre niveaux de trop au verre du tiroir (0,89), mesurés
+            // sur les captures ; d'autant moins que le verre est plus dense.
             #if os(iOS)
-            let c = Double(KN.Fixed.sessionGlass >> shift & 0xFF) + (shift == 8 ? -3.4 : shift == 0 ? -1.8 : -2.2)
+            let c = Double(KN.Fixed.sessionGlass >> shift & 0xFF) + (shift == 8 ? -3.4 : shift == 0 ? -1.8 : -2.2) * min(1, through / 0.204)
             #else
             let c = Double(KN.Fixed.sessionGlass >> shift & 0xFF) + (shift == 8 ? 1 : shift == 0 ? 1.6 : 0)
             #endif

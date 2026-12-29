@@ -85,7 +85,7 @@ struct TouchVitrineSession {
         case "arrivee": notice(nil, t("arrival.pullTheMenuInFrom"))
         case "ouvert": open()
         case "ouvert.travail": open(bar(V.bar(d.name("montage"), desktop: true)))
-        case "clavier": s.keyboard = true; s.keys = AnyView(KeyRow(mac: false, held: []) { _ in }.environment(\.knUnit, 1).padding(.bottom, tablet ? 0 : 175))
+        case "clavier": s.keyboard = true; s.keys = AnyView(KeyRow(mac: false, held: []) { _ in }.environment(\.knUnit, 1).padding(.bottom, tablet ? 263 : 175))
         // Debout, la manette à l’écran couche l’app : cet écran n’y est pas.
         case "manette" where !full.contains(".debout."): s.pad = .full
         case "manette.complete" where !full.contains(".debout."): s.pad = .simple
