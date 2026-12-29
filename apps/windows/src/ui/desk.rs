@@ -11,7 +11,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, DeleteObject, HGDIOBJ, RGN_OR, SetWindowRgn};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
-use windows::Win32::UI::WindowsAndMessaging::{GWL_STYLE, GetWindowLongPtrW, STYLESTRUCT, SetWindowLongPtrW, WINDOW_STYLE, WM_NCACTIVATE, WM_NCPAINT, WM_STYLECHANGING, WS_CAPTION, WS_SYSMENU, WS_THICKFRAME};
+use windows::Win32::UI::WindowsAndMessaging::{GWL_STYLE, GetWindowLongPtrW, STYLESTRUCT, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowLongPtrW, SetWindowPos, WINDOW_STYLE, WM_DPICHANGED, WM_NCACTIVATE, WM_NCPAINT, WM_STYLECHANGING, WS_CAPTION, WS_SYSMENU, WS_THICKFRAME};
 
 use super::{BarLabel, BarShown, GuestBar, UiState, bar_computer_list, bar_hdr, battery_choice, computer_os, displays_info, emit_computers, lend, pen, playstation, recording, relais, save_settings, session_plan, share};
 use crate::floating::{Bitmap, Face};
@@ -21,8 +21,9 @@ use crate::overlay::{Corner, Glass, Layer};
 use crate::pc;
 use crate::store::Settings;
 use crate::sync::Locked;
-use crate::window::{self, Command};
+use crate::window::{self, BarHold, Command};
 use kybernow_core::console::Mode;
+use kybernow_core::input::PadKey;
 
 /// Où la page de la barre est posée : la fenêtre de la session (pixels de l'écran) et l'échelle.
 #[derive(Clone, Copy, PartialEq)]
@@ -168,6 +169,15 @@ unsafe extern "system" fn without_caption(hwnd: HWND, msg: u32, wparam: WPARAM, 
             // Le thème garde la légende d'avant en mémoire et la repeint quand la fenêtre devient active.
             WM_NCPAINT | WM_NCUAHDRAWCAPTION | WM_NCUAHDRAWFRAME => return LRESULT(0),
             WM_NCACTIVATE => return LRESULT(1),
+            // Un écran d'une autre échelle : la bibliothèque de fenêtres garde la taille en points, la page garde
+            // celle de l'image.
+            WM_DPICHANGED => {
+                let done = DefSubclassProc(hwnd, msg, wparam, lparam);
+                if let Some(p) = *PLACE.locked() {
+                    let _ = SetWindowPos(hwnd, None, p.left, p.top, p.right - p.left, p.bottom - p.top, SWP_NOZORDER | SWP_NOACTIVATE);
+                }
+                return done;
+            }
             _ => {}
         }
         DefSubclassProc(hwnd, msg, wparam, lparam)
@@ -300,17 +310,20 @@ pub(super) fn again(app: &AppHandle, id: &str) {
 
 /// La barre se referme (son geste finit derrière) : le clavier revient tout de suite à la session.
 #[tauri::command(async)]
-pub fn bar_closed(app: AppHandle, id: String) {
+pub fn bar_closed(app: AppHandle, id: String, focus: bool) {
     let state = app.state::<UiState>();
     if crate::consoles::host_of(&id).is_some() {
-        playstation::bar_hidden(&app, &id, true);
+        playstation::bar_hidden(&app, &id, focus);
         return;
     }
     let session = state.with_session(&id, |r| {
-        r.host.command(Command::Focus);
+        // Ouverte au pointeur, elle ne l'avait pas pris ; et une autre app a pu passer devant.
+        if focus {
+            r.host.command(Command::Focus);
+        }
         r.host.id()
     });
-    window::set_bar_shown(session, false);
+    window::set_bar_shown(session, BarHold::default());
 }
 
 // ── Ouvrir ──────────────────────────────────────────────────────────────────
@@ -318,7 +331,10 @@ pub fn bar_closed(app: AppHandle, id: String) {
 /// Ce que la page montre en s'ouvrant.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Open<'a> {
-    Bar,
+    /// La barre, au pointeur : le clavier reste à l'ordinateur jusqu'à ce qu'on clique dedans.
+    Pointer,
+    /// La barre, par la combinaison de la manette, qui la pilote.
+    Pad,
     /// Un panneau : `stats`, `shortcuts`, `share`, `lend`, `computer`.
     Panel(&'static str),
     /// La liaison est coupée : la question au centre, sans la barre.
@@ -363,10 +379,11 @@ pub(super) fn open(app: &AppHandle, id: &str, hwnd: isize, what: Open) {
     if let Some(prev) = before.filter(|p| p != id && crate::consoles::host_of(p).is_some()) {
         playstation::bar_hidden(app, &prev, false);
     }
-    let quiet = matches!(what, Open::Notice { .. });
+    let open = !matches!(what, Open::Notice { .. });
+    let keys = open && what != Open::Pointer;
     // Avant qu'elle prenne le clavier : ouverte par Ctrl+Alt+Maj, le mode immersif croirait à un Alt+Tab pris par Windows.
-    window::set_bar_shown(Some(session), !quiet);
-    show(&bar, quiet);
+    window::set_bar_shown(Some(session), BarHold { open, keys, pads: matches!(what, Open::Pad | Open::Cut) });
+    show(&bar, !keys);
     let (notice, notice_kind, notice_icon) = match what {
         Open::Notice { text, kind, icon } => (Some(text.to_string()), Some(kind), icon),
         _ => (None, None, None),
@@ -399,12 +416,89 @@ pub(super) fn open(app: &AppHandle, id: &str, hwnd: isize, what: Open) {
         panel: match what {
             Open::Panel(p) => Some(p),
             Open::Cut => Some("cut"),
+            // La même barre, ouverte sans la souris : son premier bouton prend le focus.
+            Open::Pad => Some("bar"),
             _ => None,
         },
         view: view_width(),
     };
     let _ = app.emit_to("bar", "bar-shown", shown);
     let _ = app.emit_to("bar", "bar-computers", bar_computer_list(app));
+}
+
+/// Un avis que la page demande d'elle-même (« Le réseau ralentit », le relais, « C'est reparti ») : elle se montre pour
+/// lui. Pas pendant qu'elle sert une autre session, ni derrière une autre app.
+pub(super) fn tell(app: &AppHandle, id: &str, kind: &'static str, text: String) {
+    let (a, id) = (app.clone(), id.to_string());
+    let _ = app.run_on_main_thread(move || {
+        let state = a.state::<UiState>();
+        let there = a.get_webview_window("bar").and_then(|b| b.is_visible().ok()).unwrap_or(false);
+        if there {
+            if is_open(&a, &id) {
+                let _ = a.emit_to("bar", "share-request", Told { id: &id, text: &text, panel: kind });
+            }
+            return;
+        }
+        let Some((front, hwnd)) = state.with_session(&id, |r| (r.host.window_app().is_some_and(|w| w.is_front()), r.host.bar_window())) else { return };
+        if front {
+            open(&a, &id, hwnd, Open::Notice { text: &text, kind, icon: None });
+        }
+    });
+}
+
+/// `share-request` : un avis pour la page déjà là.
+#[derive(Serialize, Clone)]
+struct Told<'a> {
+    id: &'a str,
+    text: &'a str,
+    panel: &'a str,
+}
+
+#[tauri::command(async)]
+pub fn bar_tell(app: AppHandle, id: String, kind: String, text: String) {
+    let kind = match kind.as_str() {
+        "relay" => "relay",
+        "back" => "back",
+        _ => return,
+    };
+    tell(&app, &id, kind, text);
+}
+
+/// Une touche de la manette qui pilote la page.
+pub(super) fn navigate(app: &AppHandle, id: &str, key: PadKey) {
+    let _ = app.emit_to("bar", "ps-bar-nav", playstation::NavEvent { id, key: playstation::pad_key_name(key) });
+}
+
+/// Devant « Reprendre la main », la session est finie : ses entrées aussi. La manette conduit la question toute seule,
+/// lue directement tant qu'elle attend.
+fn follow_pads(app: &AppHandle, id: &str) {
+    use kybernow_core::input::PadButton;
+    let pads = kybernow_core::gamepads::global();
+    if pads.pads().is_empty() || !kybernow_core::gamepads::start_sdl() {
+        return;
+    }
+    const KEYS: [(PadButton, PadKey); 6] = [
+        (PadButton::DpadLeft, PadKey::Left),
+        (PadButton::DpadRight, PadKey::Right),
+        (PadButton::DpadUp, PadKey::Up),
+        (PadButton::DpadDown, PadKey::Down),
+        (PadButton::A, PadKey::Accept),
+        (PadButton::B, PadKey::Back),
+    ];
+    let (app, id) = (app.clone(), id.to_string());
+    let _ = std::thread::Builder::new().name("kybernow-question".into()).spawn(move || {
+        let held = || pads.pads().iter().flat_map(|p| pads.pressed(p.id)).collect::<std::collections::HashSet<_>>();
+        // Ce qui était tenu en jeu ne répond pas à la question.
+        let mut before = held();
+        while app.state::<UiState>().held.locked().is_some() {
+            std::thread::sleep(std::time::Duration::from_millis(16));
+            let now = held();
+            for (_, key) in KEYS.iter().filter(|(b, _)| now.contains(b) && !before.contains(b)) {
+                navigate(&app, &id, *key);
+            }
+            before = now;
+        }
+    });
 }
 
 pub(super) fn show(bar: &tauri::WebviewWindow, quiet: bool) {
@@ -474,6 +568,7 @@ pub(super) fn ask_elsewhere(app: &AppHandle, id: &str, name: &str, summary: &Sum
     let Some(hwnd) = Some(window_app.primary_hwnd() as isize).filter(|h| place_of(*h).is_some()) else { return false };
     window_app.hold(true);
     *state.held.locked() = Some((id.to_string(), summary.clone()));
+    follow_pads(app, id);
     let (app2, id, name) = (app.clone(), id.to_string(), name.to_string());
     let _ = app.run_on_main_thread(move || {
         let shown = app2.get_webview_window("bar").filter(|bar| lay(bar, hwnd)).map(|bar| {
@@ -535,7 +630,11 @@ pub(super) fn arrival(app: &AppHandle, id: &str, own: bool) {
         if is_open(&a, &id) || !crate::shell::app_in_front() {
             return;
         }
-        let kind = if told && !pads { "arrival" } else { "reminder" };
+        let kind = match (told, pads) {
+            (true, false) => "arrival",
+            (false, false) => "reminder",
+            _ => "reminder_pad",
+        };
         open(&a, &id, hwnd, Open::Notice { text: &text, kind, icon: None });
     });
 }

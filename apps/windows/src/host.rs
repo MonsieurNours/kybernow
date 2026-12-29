@@ -102,6 +102,8 @@ pub struct Summary {
     pub median_ms: Option<f64>,
     pub p95_ms: Option<f64>,
     pub seconds: u64,
+    /// Ce que l'accueil sait expliquer lui-même : `remote_off`, l'accès hors de chez vous est coupé dans Admin.
+    pub cause: Option<&'static str>,
     /// Dernière image de la session (JPEG), pour l'accueil.
     #[serde(skip)]
     pub last_image: Option<Vec<u8>>,
@@ -198,6 +200,10 @@ pub trait HostEvents: Send + Sync {
     /// Ctrl+Alt+Maj+B : la barre s'ouvre ou se ferme ; Ctrl+Alt+Maj+O : ses écrans et les autres ordinateurs.
     fn toggle_bar(&self, _hwnd: isize) {}
     fn computers(&self, _hwnd: isize) {}
+    /// L1 + R1 + Start + Select : la barre s'ouvre, conduite à la manette, ou se referme.
+    fn pad_combo(&self, _hwnd: isize) {}
+    /// Une touche de la manette qui pilote la barre.
+    fn pad_key(&self, _key: kybernow_core::input::PadKey) {}
     /// L'écran de la session a changé d'échelle : ses témoins et son bouton se redessinent.
     fn rescaled(&self) {}
     /// La fenêtre `_hwnd` a bougé ou changé de taille : la page de la barre la suit.
@@ -407,7 +413,10 @@ impl SessionHost {
     /// Ses fenêtres ferment tout de suite, sans attendre la fin du cœur (une
     /// session que l'app abandonne parce qu'elle ne finit pas).
     pub fn close_windows(&self) {
-        self.post(Command::Close, 0);
+        match self.app() {
+            Some(a) => a.vanish(),
+            None => self.post(Command::Close, 0),
+        }
     }
 
     /// Le clavier va à cette fenêtre de session (celle où la barre s'ouvre ;
@@ -659,12 +668,23 @@ impl SessionHost {
     }
 }
 
-/// Rappels du module d'entrées : rien à faire sous Windows (manettes lues et
-/// vibrations jouées par le lecteur du cœur, `kybernow_core::gamepads`, pas
-/// de combinaison de manette).
-struct WinInputs;
+/// Rappels du module d'entrées. Les manettes sont lues, et leurs vibrations jouées, par le lecteur du cœur
+/// (`kybernow_core::gamepads`) ; ici, leur combinaison et ce qu'elles font pendant qu'elles pilotent la barre.
+struct WinInputs(Weak<App>);
 
-impl InputPlatform for WinInputs {}
+impl InputPlatform for WinInputs {
+    fn combo_formed(&self, _pad: kybernow_core::input::PadId) {
+        if let Some(app) = self.0.upgrade() {
+            app.pad_combo();
+        }
+    }
+
+    fn navigate(&self, key: kybernow_core::input::PadKey) {
+        if let Some(app) = self.0.upgrade() {
+            app.pad_key(key);
+        }
+    }
+}
 
 /// Une chaîne d'entrées remplacée ou finie : plus rien n'en part (FlushKeys,
 /// pertes au journal) et kynput arrête ses gestionnaires.
@@ -785,12 +805,14 @@ impl Platform for WinPlatform {
                 gamepads_from_app: false,
             },
             pointer,
-            Arc::new(WinInputs),
+            Arc::new(WinInputs(Arc::downgrade(&self.app))),
             self.app.clock.clone(),
         );
         input.set_screens(self.app.targets());
         input.set_control_as_command(self.app.control_as_command());
         input.assume_reversed_wheel();
+        // La combinaison L1 + R1 + Start + Select, et la manette prise par la barre.
+        input.install_gamepad_gate();
         if let Err(e) = input.spawn_driver() {
             log::error!("entrées : fil des réessais refusé ({e})");
         }
@@ -1164,6 +1186,7 @@ fn run(
     // Par le relais, l'échec dit le nom de l'ordinateur (docs/link-ui.md, « Hors de
     // chez vous ») : le texte vient de l'erreur typée du cœur, pas de celui d'Admin.
     let error = crate::relais::failure_text(platform.relay_error.locked().as_ref(), app.error.locked().clone(), &computer, crate::i18n::lang());
+    let cause = matches!(*platform.relay_error.locked(), Some(RelayError::AccessOff)).then_some("remote_off");
     *platform.session.locked() = None;
     let last_image = app.take_last_image();
     let (requested, shown, was_front) = (app.user_ended(), app.ever_shown(), app.was_front());
@@ -1177,6 +1200,7 @@ fn run(
         median_ms,
         p95_ms,
         seconds: started.elapsed().as_secs(),
+        cause,
         last_image,
         requested,
         shown,

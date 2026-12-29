@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { elides, fill, listAt, lookup, strong } from '../lib/format.ts'
-import { step } from '../lib/keys.ts'
+import { nearest, step } from '../lib/keys.ts'
 import { beside } from '../lib/layer.ts'
 import { shelf } from '../lib/shelf.ts'
 
@@ -100,4 +100,17 @@ test('chaque jeton cité existe dans brand/v3', () => {
 test('chaque composant est donné par une entrée', () => {
   const index = ['index', 'block', 'thumb', 'texts'].map((f) => readFileSync(join(here, `../${f}.ts`), 'utf8')).join()
   for (const [name] of sources) if (name.endsWith('.svelte')) assert.ok(index.includes(`./lib/${name}`), name)
+})
+
+test('la croix va à la commande la plus proche, dans son sens', () => {
+  const at = (name, left, top, width = 40, height = 40) => ({ name, getBoundingClientRect: () => ({ left, top, width, height, right: left + width, bottom: top + height }) })
+  const a = at('a', 0, 0)
+  const all = [at('b', 50, 0), at('c', 100, 0), at('d', 0, 60), at('large', 0, 120, 300)]
+  const from = (x) => x.getBoundingClientRect()
+  assert.equal(nearest(all, from(a), 'right').name, 'b')
+  assert.equal(nearest(all, from(a), 'down').name, 'd')
+  assert.equal(nearest(all, from(a), 'left'), null)
+  assert.equal(nearest([a, ...all], from(all[3]), 'up').name, 'd')
+  // Une ligne plus bas, décalée : on y va quand même, sans la confondre avec un voisin de la même ligne.
+  assert.equal(nearest([at('b', 50, 0), at('e', 90, 60)], from(a), 'down').name, 'e')
 })

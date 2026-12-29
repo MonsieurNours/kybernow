@@ -6,7 +6,7 @@
   "tools/source.mjs": "9c3994922769aecb",
   "tools/icones-systeme.mjs": "0f9d0c2380622c20",
   "tools/emet/svg.mjs": "1853eab78d6029d2",
-  "tools/images.mjs": "f331812bfeed3524"
+  "tools/images.mjs": "9069c900c101cd43"
  },
  "images": {
   "android/res/drawable-xhdpi/tv_banner.png": "16d4cac6917fa641",
@@ -272,6 +272,7 @@
   "logos-png/link-spectre-light-144.png": "b05649f106cddde0",
   "logos-png/link-spectre-light-48.png": "d0b4e52fdc5a4567",
   "logos-png/link-spectre-light-72.png": "b718ed97b09f13b3",
-  "logos-png/link-spectre-light-96.png": "3ebabaecaf430c70"
+  "logos-png/link-spectre-light-96.png": "3ebabaecaf430c70",
+  "logos-png/share-symbole-69.png": "ee10492a59f3d480"
  }
 }

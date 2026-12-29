@@ -16,6 +16,7 @@
 #   ~/.local/lib/kybernow-station/current, previous     liens vers une version
 #   ~/.config/systemd/user/kybernow-*.service           services du paquet, chemins réécrits vers current
 #   ~/.local/share/applications/…display.desktop        droit de l'agent des écrans chez KWin (chemin réel)
+#   ~/.local/share/icons/hicolor/                       icônes de la Station
 #   ~/.local/share/kybernow/station/                    données (les mêmes que celles du paquet)
 #
 # `update` et `rollback` sont lancés par Admin (applicateur des mises à jour,
@@ -34,6 +35,7 @@ BASE="${KYBERNOW_HOME_DIR:-$HOME/.local/lib/kybernow-station}"
 VERSIONS="$BASE/versions"
 UNITS="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+ICONS="${XDG_DATA_HOME:-$HOME/.local/share}/icons"
 # Chemin fixe, comme les services et kybernow-station-setup (STLIN-19).
 DATA="$HOME/.local/share/kybernow/station"
 MARK="# KyberNow Station, installée dans le dossier de l'utilisateur (kybernow-station-home)"
@@ -116,6 +118,11 @@ write_desktop() {
         { say "$MARK"; sed "s|/usr/lib/kybernow-station|$real|g" "$f"; } > "$APPS/$(basename "$f")"
     done
     command -v update-desktop-database >/dev/null && update-desktop-database "$APPS" 2>/dev/null || true
+    # Les icônes de la Station (absentes d'une version d'avant la 0.90).
+    if [ -d "$dir/share/icons" ]; then
+        mkdir -p "$ICONS"
+        cp -R "$dir/share/icons/." "$ICONS/"
+    fi
 }
 
 stop_services() {
@@ -423,6 +430,7 @@ cmd_uninstall() {
     for f in "$APPS"/fr.leslignesclaires.kybernow.*.desktop; do
         [ -f "$f" ] && grep -qF "$MARK" "$f" && rm -f "$f"
     done
+    find "$ICONS" -name 'fr.leslignesclaires.kybernow.station*' -type f -delete 2>/dev/null || true
     systemctl --user daemon-reload 2>/dev/null || true
     rm -rf "$BASE"
     say "KyberNow Station est retirée de votre dossier."

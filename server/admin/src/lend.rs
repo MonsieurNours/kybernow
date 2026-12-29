@@ -602,6 +602,8 @@ pub enum Reason {
     SlotStart,
     /// L'ami a rendu l'ordinateur.
     Left,
+    /// Rendu faute d'activité (docs/sessions-inactives.md).
+    Idle,
     /// Arrêté autrement (prêt coupé, ami parti 15 min, agent perdu, redémarrage).
     Stopped,
 }
@@ -1320,6 +1322,9 @@ impl Lending {
                     "via": if r.who.via_relay { "relay" } else { "lan" },
                     "since": r.since,
                     "steam": r.steam,
+                    // La fin d'un créneau, ou la durée qui partira de l'accord (icône : « Jusqu'à 18 h »).
+                    "until": r.until,
+                    "duration": r.duration,
                     "slot": r.auto_at.is_some(),
                 })
             })

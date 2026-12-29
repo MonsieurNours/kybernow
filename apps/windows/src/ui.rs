@@ -844,6 +844,7 @@ fn watch_end(app: &AppHandle, session: u64) {
             END_WITHIN.as_secs()
         );
         events.ended(&Summary { requested: true, ..Default::default() });
+        events.gone();
     });
     if let Err(e) = spawned {
         log::error!("surveillance de la fin : fil refusé ({e})");
@@ -2231,6 +2232,14 @@ struct UiEvents {
     /// ([`show_pending_strained`]), oublié si la session finit ou si l'image
     /// est déjà en HEVC.
     pyrowave_strained_pending: std::sync::atomic::AtomicBool,
+    /// Toutes ses fenêtres sont parties, l'accueil a repris sa place (une fois par session).
+    gone_told: std::sync::atomic::AtomicBool,
+    /// Le débit suit-il celui voulu : « Le réseau ralentit ».
+    slow: Mutex<crate::notice::Slow>,
+    /// « Réessayer » : cette fin est suivie d'une connexion.
+    again: std::sync::atomic::AtomicBool,
+    /// Une coupure pendant qu'une autre app est devant : dite une fois par une notification.
+    cut_told: std::sync::atomic::AtomicBool,
     /// Profil Auto : le test gardé et le réseau de ce PC au lancement (nom du
     /// Wi-Fi, « Ethernet ») ; le bandeau « Autre réseau que celui du test »
     /// au début de la session (`autotest::tell_other_network`).
@@ -2339,6 +2348,8 @@ struct BarLabelEvent {
 #[derive(Clone, Serialize)]
 struct StatsEvent<'a> {
     id: &'a str,
+    /// Le débit reste loin de celui voulu : l'état et le témoin de la barre le disent.
+    slow: bool,
     #[serde(flatten)]
     stats: &'a Stats,
 }
@@ -2400,15 +2411,26 @@ impl HostEvents for UiEvents {
         }
         let _ = self.app.emit("session-status", Phase { id: self.id.clone(), phase, detail });
         // La liaison décroche en session : la question au centre de l'image, qui reste figée.
+        // Devant une autre app, ou une autre session : une notification, une fois ; la question se montre à l'essai
+        // suivant, dès que la personne est revenue.
         if matches!(s, Status::Reconnecting { .. }) && self.spot.locked().shown {
-            let (app, id) = (self.app.clone(), self.id.clone());
+            let (app, id, name) = (self.app.clone(), self.id.clone(), self.connexion.name.clone());
+            let told = self.cut_told.load(std::sync::atomic::Ordering::Relaxed);
             let _ = self.app.run_on_main_thread(move || {
                 if desk::is_open(&app, &id) {
                     return;
                 }
-                let hwnd = app.state::<UiState>().with_session(&id, |r| r.host.bar_window()).unwrap_or(0);
-                desk::open(&app, &id, hwnd, desk::Open::Cut);
+                let state = app.state::<UiState>();
+                let Some((front, hwnd)) = state.with_session(&id, |r| (r.host.window_app().is_some_and(|a| a.is_front()), r.host.bar_window())) else { return };
+                if front {
+                    desk::open(&app, &id, hwnd, desk::Open::Cut);
+                } else if !told {
+                    shell::notify_to(&format!("kybernow://open?id={id}"), &t("notify.cut_title", &[("name", &name)]), &t("notify.cut_body", &[]), None);
+                }
             });
+            self.cut_told.store(true, std::sync::atomic::Ordering::Relaxed);
+        } else if matches!(s, Status::Streaming) {
+            self.cut_told.store(false, std::sync::atomic::Ordering::Relaxed);
         }
         if matches!(s, Status::StationRestarting) {
             // Dernier recours de la connexion : « La Station redémarre… »
@@ -2431,7 +2453,8 @@ impl HostEvents for UiEvents {
             sent.mode.width = s.width;
             sent.mode.height = s.height;
         }
-        let _ = self.app.emit_to("bar", "stats", StatsEvent { id: &self.id, stats: s });
+        let slow = self.watch_network(s);
+        let _ = self.app.emit_to("bar", "stats", StatsEvent { id: &self.id, slow, stats: s });
         *self.stats.locked() = Some(s.clone());
         self.tell_pads_off();
         self.tell_pyrowave(s);
@@ -2457,6 +2480,10 @@ impl HostEvents for UiEvents {
     }
 
     fn gone(&self) {
+        // Déjà dit par `watch_end` : sa vraie fin, plus tard, ne touche ni à l'accueil ni à la session suivante.
+        if self.gone_told.swap(true, std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
         *self.app.state::<UiState>().leaving.locked() = None;
         // La dernière session fermée ramène l'accueil au premier plan.
         if self.app.state::<UiState>().sessions.locked().is_empty() {
@@ -2574,7 +2601,7 @@ impl HostEvents for UiEvents {
         let app = self.app.clone();
         let id = self.id.clone();
         // Sur le fil de Tauri : la fenêtre de la session ne doit pas attendre.
-        let _ = self.app.run_on_main_thread(move || desk::open(&app, &id, hwnd, desk::Open::Bar));
+        let _ = self.app.run_on_main_thread(move || desk::open(&app, &id, hwnd, desk::Open::Pointer));
     }
 
     fn menu_button(&self, hwnd: isize, _button: crate::floating::Rect, _image: crate::floating::Rect) {
@@ -2586,7 +2613,7 @@ impl HostEvents for UiEvents {
             if desk::is_open(&app, &id) {
                 let _ = app.emit_to("bar", "bar-close", &id);
             } else {
-                desk::open(&app, &id, hwnd, desk::Open::Bar);
+                desk::open(&app, &id, hwnd, desk::Open::Pointer);
             }
         });
     }
@@ -2619,6 +2646,21 @@ impl HostEvents for UiEvents {
     fn computers(&self, hwnd: isize) {
         let (app, id) = (self.app.clone(), self.id.clone());
         let _ = self.app.run_on_main_thread(move || show_bar_notice(&app, &id, hwnd, None, Some("computer"), None));
+    }
+
+    fn pad_combo(&self, hwnd: isize) {
+        let (app, id) = (self.app.clone(), self.id.clone());
+        let _ = self.app.run_on_main_thread(move || {
+            if desk::is_open(&app, &id) && window::bar_is_open(hwnd) {
+                let _ = app.emit_to("bar", "bar-close", &id);
+            } else {
+                desk::open(&app, &id, hwnd, desk::Open::Pad);
+            }
+        });
+    }
+
+    fn pad_key(&self, key: kybernow_core::input::PadKey) {
+        desk::navigate(&self.app, &self.id, key);
     }
 
     fn rescaled(&self) {
@@ -2944,7 +2986,7 @@ impl HostEvents for UiEvents {
         // Un autre appareil a pris la main, ou Admin y a mis fin : la dernière image reste, avec la question
         // (docs/link-ui.md, « Session finie d'ailleurs »). Un invité et un ami gardent leur propre fin.
         let own = self.guest.is_none() && self.borrow.is_none();
-        let elsewhere = self.first && s.shown && remaining == 0 && !quitting && !s.requested && s.error.is_none() && own && desk::ask_elsewhere(&self.app, &self.id, &self.connexion.name, s);
+        let elsewhere = self.first && s.shown && remaining == 0 && !quitting && !s.requested && s.error.is_none() && own && shell::app_in_front() && desk::ask_elsewhere(&self.app, &self.id, &self.connexion.name, s);
         if elsewhere {
             // L'accueil attend la réponse (`session_elsewhere`).
         } else if remaining == 0 {
@@ -3016,11 +3058,13 @@ impl HostEvents for UiEvents {
             summary: &'a Summary,
             /// Session d'emprunt : la carte de fin, ou l'avis de l'ordinateur rendu (absente : pas un emprunt).
             lend: Option<crate::lending::EndView>,
+            /// « Réessayer » sur une liaison coupée : l'accueil enchaîne sur la connexion.
+            resume: bool,
         }
         // La nouvelle dernière image d'abord : l'accueil la montre en recevant la fin.
         emit_computers(&self.app);
         if !elsewhere {
-            let _ = self.app.emit("session-ended", Ended { id: &self.id, summary: s, lend: lend_end });
+            let _ = self.app.emit("session-ended", Ended { id: &self.id, summary: s, lend: lend_end, resume: self.again.load(std::sync::atomic::Ordering::Relaxed) && !quitting });
         }
         emit_sessions(&self.app);
         // L'app se fermait : la console est prévenue, on peut partir quand la
@@ -3048,6 +3092,22 @@ fn expected_screens(spec: Spec, this_screen: Option<String>, settings: &kybernow
 }
 
 impl UiEvents {
+    /// Le débit suit-il celui voulu ? Rend vrai s'il en reste loin ; le dit de temps en temps (`notice::Slow`), jamais à
+    /// un invité ni à un ami.
+    fn watch_network(&self, s: &Stats) -> bool {
+        if self.guest.is_some() || self.borrow.is_some() || !self.spot.locked().shown {
+            return false;
+        }
+        let Some(target) = &s.target else { return false };
+        let mut slow = self.slow.locked();
+        let tell = slow.second(target.wanted, target.mbps.round() as u32, Instant::now());
+        if let Some((wanted, now)) = tell {
+            log::info!("[{}] réseau : {now} Mbit/s sur {wanted} voulus depuis 3 s", self.connexion.name);
+            desk::tell(&self.app, &self.id, "slow", format!("{wanted} {now}"));
+        }
+        slow.is_slow()
+    }
+
     /// Une fois par session, à l'image montrée avec une manette branchée (ou
     /// dès que la première se branche) : l'ordinateur ne la verra pas
     /// (docs/link-ui.md, « Manettes indisponibles »). Vu à chaque mesure.
@@ -3827,6 +3887,10 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
         pads_told: std::sync::atomic::AtomicBool::new(false),
         pyrowave_told: std::sync::atomic::AtomicBool::new(false),
         pyrowave_strained_pending: std::sync::atomic::AtomicBool::new(false),
+        gone_told: std::sync::atomic::AtomicBool::new(false),
+        slow: Mutex::default(),
+        again: std::sync::atomic::AtomicBool::new(false),
+        cut_told: std::sync::atomic::AtomicBool::new(false),
         auto_check,
         auto_told: std::sync::atomic::AtomicBool::new(false),
         recording: Mutex::new(None),
@@ -3906,6 +3970,12 @@ fn session_command(app: AppHandle, id: String, command: String) {
     let c = match command.as_str() {
         "disconnect" => {
             end_session(&app, &id, "« Se déconnecter » de la barre, ou « Annuler » du passage de l'accueil");
+            return;
+        }
+        // La liaison est coupée : une connexion neuve, sans attendre l'essai suivant.
+        "again" => {
+            state.with_session(&id, |r| r.events.again.store(true, std::sync::atomic::Ordering::Relaxed));
+            end_session(&app, &id, "« Réessayer » sur la liaison coupée");
             return;
         }
         "fullscreen" => Command::Fullscreen,
@@ -4182,7 +4252,7 @@ pub(crate) fn show_bar_notice(app: &AppHandle, id: &str, hwnd: isize, notice: Op
     let what = match (&notice, panel) {
         (Some(text), kind) => desk::Open::Notice { text, kind: kind.unwrap_or(""), icon },
         (None, Some(p)) => desk::Open::Panel(p),
-        (None, None) => desk::Open::Bar,
+        (None, None) => desk::Open::Pointer,
     };
     desk::open(app, id, hwnd, what);
 }
@@ -4635,6 +4705,7 @@ pub fn run(args: Vec<String>) {
             desk::bar_scale,
             desk::bar_button,
             desk::bar_closed,
+            desk::bar_tell,
             desk::bar_info,
             desk::bar_settings,
             desk::session_settings,

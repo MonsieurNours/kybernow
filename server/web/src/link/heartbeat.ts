@@ -7,7 +7,7 @@
 // Worker, ou s'il n'a jamais de réponse, la page envoie elle-même.
 
 import HeartbeatWorker from './heartbeat.worker?worker&inline'
-import { HOST_TARGET, sendHeartbeat, type HeartbeatResult, type HeartbeatTarget } from './heartbeat-call'
+import { HOST_TARGET, sendHeartbeat, withIdle, type HeartbeatResult, type HeartbeatTarget, type IdleSince } from './heartbeat-call'
 
 export type { HeartbeatResult }
 
@@ -15,6 +15,7 @@ export class Heartbeat {
   private worker: Worker | null = null
   private timer: ReturnType<typeof setInterval> | null = null
   private body: unknown = {}
+  private since: IdleSince | null = null
   /** Le Worker a-t-il déjà eu une réponse de la console ? */
   private answered = false
   private silent = 0
@@ -44,6 +45,7 @@ export class Heartbeat {
       w.onerror = () => this.fallback()
       w.postMessage({ type: 'start', origin: location.origin, body, period: this.period, target: this.target })
       this.worker = w
+      if (this.since) this.idle(performance.now() - this.since.since, this.since.shown)
     } catch {
       this.fallback()
     }
@@ -53,6 +55,12 @@ export class Heartbeat {
   update(body: unknown) {
     this.body = body
     this.worker?.postMessage({ type: 'body', body })
+  }
+
+  /** Sessions inactives : sans action depuis `ms`, avis `shown` à l'écran ; joint à chaque signal. */
+  idle(ms: number, shown: number | null) {
+    this.since = { since: performance.now() - ms, shown }
+    this.worker?.postMessage({ type: 'idle', ms, shown })
   }
 
   /** Un signal tout de suite (onglet qui passe en arrière-plan). */
@@ -92,7 +100,7 @@ export class Heartbeat {
     if (this.beating) return
     this.beating = true
     try {
-      this.onResult(await sendHeartbeat(location.origin, this.body, this.target, this.period))
+      this.onResult(await sendHeartbeat(location.origin, withIdle(this.body, this.since), this.target, this.period))
     } finally {
       this.beating = false
     }
