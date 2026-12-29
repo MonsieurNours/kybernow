@@ -632,7 +632,11 @@ public final class StreamView: UIView, UIKeyInput, UIGestureRecognizerDelegate {
 
     /// Rangée de touches au-dessus du clavier (fournie par l'app).
     public var keyboardAccessory: UIView?
-    public override var inputAccessoryView: UIView? { keyboardAccessory }
+    /// Le pavé d'un code PIN, à la place du clavier d'iOS (fourni par l'app).
+    public var pinPad: UIView?
+    private var showsPinPad: Bool { keys == .pin && pinPad != nil }
+    public override var inputAccessoryView: UIView? { showsPinPad ? nil : keyboardAccessory }
+    public override var inputView: UIView? { showsPinPad ? pinPad : nil }
 
     public var hasText: Bool { true }
 

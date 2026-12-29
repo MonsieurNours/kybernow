@@ -85,11 +85,12 @@ struct LeavePanel: View {
     let facts: LeaveFacts
     let close: () -> Void
     let act: (_ leave: Bool) -> Void
+    @Environment(\.knUnit) private var u
     var body: some View {
         SessionPanel(title: facts.title, close: close) {
-            VStack(alignment: .leading, spacing: 15) {
-                VStack(alignment: .leading, spacing: 9) { ForEach(facts.lines, id: \.self) { KNText($0, .panelText, color: SessionInk.quiet) } }
-                HStack(spacing: 7.5) {
+            VStack(alignment: .leading, spacing: 15 * u) {
+                VStack(alignment: .leading, spacing: 9 * u) { ForEach(facts.lines, id: \.self) { KNText($0, .panelText, color: SessionInk.quiet) } }
+                HStack(spacing: 7.5 * u) {
                     PanelButton(title: facts.first.title, icon: facts.first.icon) { act(false) }
                     PanelButton(title: facts.leave, kind: .primary) { act(true) }
                 }

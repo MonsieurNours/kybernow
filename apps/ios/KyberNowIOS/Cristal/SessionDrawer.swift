@@ -278,13 +278,14 @@ struct SessionDrawer: View {
     // MARK: Partir
 
     private var leave: some View {
-        VStack(spacing: 7.5 * u) {
-            if let back = facts.giveBack { PanelButton(title: back, icon: .lend, wide: true) { act(.giveBack) } }
+        Group {
             HStack(spacing: 7.5 * u) {
+                // Rendre et partir côte à côte ; les deux mots de l'autre passent à la ligne.
+                if let back = facts.giveBack { PanelButton(title: back, icon: .lend) { act(.giveBack) }.layoutPriority(1) }
                 if let time = bar.recording {
                     KNPressable(action: { act(.stopRecording) }, radius: 6, focusGap: -3) { _ in
                         HStack(spacing: 6.75 * u) {
-                            Circle().fill(kn.bad).frame(width: 8.3 * u, height: 8.3 * u)
+                            Circle().fill(kn.bad).frame(width: 8.3 * u, height: 8.3 * u).frame(width: 18 * u)
                             KNText(time, .figure(12.6), color: SessionInk.recording, maxLines: 1).fixedSize()
                         }
                         .padding(.horizontal, 12 * u)
@@ -297,7 +298,7 @@ struct SessionDrawer: View {
                 KNPressable(action: { act(.end) }, radius: 9, focusGap: -3) { s in
                     HStack(spacing: 9.3 * u) {
                         KNIcon(.sessionFin, side: 21.306 * u, color: SessionInk.end)
-                        KNText(bar.end, .custom(15, weight: 620, leading: 1.35), color: SessionInk.end, maxLines: 1)
+                        KNText(bar.end, .custom(15, weight: 620, leading: 1.2867), color: SessionInk.end, maxLines: facts.giveBack == nil ? 1 : 2)
                     }
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .background(KN.color(0xFF6B6B, s.pressed ? 0.22 : 0.13), in: RoundedRectangle(cornerRadius: 9))
