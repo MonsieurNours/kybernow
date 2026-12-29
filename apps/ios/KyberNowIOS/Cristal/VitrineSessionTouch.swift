@@ -140,7 +140,7 @@ struct TouchVitrineBoard: View {
             }
             if let pad = s.pad { ScreenPadOverlay(layout: pad, size: .medium, opacity: 0.6, haptics: .off) {} }
             if let signals = s.signals { SessionSignals(facts: signals).padding(.leading, 14).padding(.top, form == .sheet ? 54 : 14) }
-            if s.over == nil, s.dialog == nil {
+            if s.handle, s.over == nil, s.dialog == nil {
                 let high = s.keyboard || s.pad != nil
                 SessionHandle(keyboard: s.keyboard, pad: s.pad != nil, open: {}, toggle: {})
                     .position(x: size.width - 22, y: high ? 62 : (form == .sheet ? 0.58 : 0.5) * size.height)
