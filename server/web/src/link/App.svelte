@@ -303,7 +303,7 @@
   {:else if loadError}
     <main class="col"><p role="alert">{t('web.app.noConsole')}</p><div class="acts"><Button size="large" onclick={() => location.reload()}>{t('web.home.retry')}</Button></div></main>
   {:else if asScreen}
-    {#if !starting}<FromRelay info={screen} end={screenEnd} text={screenText} busy={screenBusy} onopen={(what) => (what === 'desk' ? (desk = true) : void sit(what))} onquit={quitScreen} />{/if}
+    {#if !starting && !desk && !seat}<FromRelay info={screen} end={screenEnd} text={screenText} busy={screenBusy} onopen={(what) => (what === 'desk' ? (desk = true) : void sit(what))} onquit={quitScreen} />{/if}
   {:else if borrowLogin !== null}
     <Borrow login={lastAccount?.login ?? borrowLogin} password={lastAccount?.password ?? ''} hostname={session && !session.relay ? (session.hostname ?? null) : null} error={borrowError} onBorrow={(start) => startBorrow(start, 'card')} />
   {:else if joining || session?.relay}
