@@ -554,7 +554,10 @@ export class Desk {
     this.cut = false
     this.card = null
     this.dim = this.restarting = false
-    if (was && tell) void invoke('bar_tell', { id: this.id, kind: 'back', text: String(Math.max(1, Math.round((Date.now() - this.cutAt) / 1000))) })
+    if (!was) return
+    // L'image est revenue : le clavier et les manettes aussi, sans attendre l'avis qui suit.
+    if (!this.deck.isOpen()) void invoke('bar_closed', { id: this.id, focus: document.hasFocus() })
+    if (tell) void invoke('bar_tell', { id: this.id, kind: 'back', text: String(Math.max(1, Math.round((Date.now() - this.cutAt) / 1000))) })
   }
 
   // ── Les avis ──────────────────────────────────────────────────────────────
