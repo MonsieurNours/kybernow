@@ -2393,6 +2393,8 @@ struct UiEvents {
     /// Le micro de la session : choix, état du cœur, allumage à annoncer.
     mic: Mutex<kybernow_core::micro::MicUi>,
     /// Le titre choisi à l'accueil (docs/titres.md), et ce qu'il reste à en dire.
+    /// « Comme la fenêtre » : ce qui attend une réponse, pour la page qui s'ouvre après.
+    follow: Mutex<Option<serde_json::Value>>,
     title: Mutex<Option<String>>,
     title_text: Mutex<Option<titles::Said>>,
 }
@@ -2786,6 +2788,25 @@ impl HostEvents for UiEvents {
     fn computers(&self, hwnd: isize) {
         let (app, id) = (self.app.clone(), self.id.clone());
         let _ = self.app.run_on_main_thread(move || show_bar_notice(&app, &id, hwnd, None, Some("computer"), None));
+    }
+
+    fn follow(&self, notice: &kybernow_core::session::FollowNotice) {
+        use kybernow_core::session::FollowNotice as N;
+        let lang = i18n::lang();
+        let kind = match notice {
+            N::Offer { .. } => "offer",
+            N::Question { .. } => "question",
+            N::Cleared => "cleared",
+            N::Failed { .. } => "failed",
+        };
+        log::info!("[{}] écran comme la fenêtre : {kind}", self.connexion.name);
+        let told = serde_json::json!({ "kind": kind, "title": notice.title(lang), "text": notice.text(lang), "buttons": notice.buttons(lang) });
+        *self.follow.locked() = matches!(notice, N::Offer { .. } | N::Question { .. }).then(|| told.clone());
+        if kind == "cleared" {
+            let _ = self.app.emit_to("bar", "share-request", desk::Told { id: &self.id, text: &told.to_string(), panel: "follow" });
+        } else {
+            desk::tell(&self.app, &self.id, "follow", told.to_string());
+        }
     }
 
     /// La session à l'écran : la question au centre de l'image. Une autre de l'app à l'écran : la même question
@@ -3480,7 +3501,7 @@ fn session_plan(
         yuv444: s.yuv444,
         mbps: s.mbps,
         reliable: s.reliable,
-        max_4k: s.max_4k && s.custom.is_none(),
+        max_4k: s.max_4k && s.custom.is_none() && !s.window,
         size: window.or_else(|| custom_mode(s)),
         lighten,
         auto: c.auto.clone(),
@@ -3497,7 +3518,7 @@ fn session_plan(
 
 /// La définition sur mesure choisie, si elle est utilisable.
 fn custom_mode(s: &Settings) -> Option<kybernow_core::console::Mode> {
-    s.custom.filter(|m| m.width >= 640 && m.height >= 360 && m.refresh >= 24)
+    s.custom.filter(|_| !s.window).filter(|m| m.width >= 640 && m.height >= 360 && m.refresh >= 24)
 }
 
 /// Ce qui décide du nombre d'écrans d'une session, d'après les réglages de
@@ -3508,8 +3529,9 @@ fn custom_mode(s: &Settings) -> Option<kybernow_core::console::Mode> {
 fn displays_spec(s: &Settings, info: Option<&Info>, lighten: bool, pc: &ThisPc) -> Spec {
     Spec {
         setting: DisplaysSetting::parse(&s.displays).unwrap_or_default(),
-        limit_4k: s.max_4k && s.custom.is_none(),
-        custom_resolution: custom_mode(s).is_some(),
+        limit_4k: s.max_4k && s.custom.is_none() && !s.window,
+        // « Comme la fenêtre » : un seul écran, à sa taille.
+        custom_resolution: s.window || custom_mode(s).is_some(),
         max_screens: displays::max_screens(info.map_or(1, |i| i.virtual_display.max_screens())),
         lighten,
         virtual_display_available: info.is_none_or(|i| i.virtual_display.available),
@@ -4119,6 +4141,7 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
         auto_check,
         auto_told: std::sync::atomic::AtomicBool::new(false),
         recording: Mutex::new(None),
+        follow: Mutex::default(),
         title: Mutex::new(title),
         title_text: Mutex::new(None),
         mic: Mutex::new(kybernow_core::micro::MicUi::new(s.microphone)),
@@ -4148,6 +4171,8 @@ fn connect(app: AppHandle, id: String, title: Option<String>) -> Result<ConnectI
             button_at: c.button_at,
             microphone: s.microphone,
             pen: s.pen_mode(),
+            // Une session de plus garde sa taille.
+            follow_window: s.window && first,
         },
         events.clone(),
     ) {
@@ -4995,6 +5020,7 @@ pub fn run(args: Vec<String>) {
             desk::bar_button,
             desk::bar_closed,
             desk::bar_tell,
+            desk::follow_answer,
             desk::idle_shown,
             desk::session_stay,
             desk::bar_info,

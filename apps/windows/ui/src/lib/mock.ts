@@ -132,6 +132,7 @@ const settings = {
   mbps: null,
   reliable: null,
   max_4k: false,
+  window: false,
   custom: null,
   displays: 'auto',
   vsync: true,

@@ -55,6 +55,8 @@ export type Settings = {
   /** « Débit adaptatif » (carte « Débit ») : hors du profil ; absent des fichiers d'avant : allumé. */
   adaptive?: boolean
   max_4k: boolean
+  /** « Comme la fenêtre » (docs/ecran-fenetre.md). */
+  window?: boolean
   /** Écran virtuel sur mesure ; sinon comme cet écran. */
   custom: { width: number; height: number; refresh: number } | null
   /** Écrans de ce PC pris par la session : Auto (tous en Bureau et Max, un seul en Jeu et en Personnalisé), Cet écran, Tous les écrans. */

@@ -208,6 +208,8 @@ pub trait HostEvents: Send + Sync {
     fn computers(&self, _hwnd: isize) {}
     /// « Vous êtes toujours là ? » : à montrer, puis à confirmer (`SessionHost::idle_warned`) ; rien : à enlever.
     fn idle(&self, _notice: Option<&kybernow_core::idle::IdleNotice>) {}
+    /// « Comme la fenêtre » : ce que le cœur propose, demande ou annonce (docs/ecran-fenetre.md).
+    fn follow(&self, _notice: &kybernow_core::session::FollowNotice) {}
     /// L1 + R1 + Start + Select : la barre s'ouvre, conduite à la manette, ou se referme.
     fn pad_combo(&self, _hwnd: isize) {}
     /// Une touche de la manette qui pilote la barre.
@@ -333,6 +335,8 @@ pub struct HostOptions {
     /// « Stylet » au départ (choix retenu pour l'ordinateur, « Pression » par
     /// défaut) ; ensuite [`SessionHost::set_pen_mode`].
     pub pen: PenMode,
+    /// « Comme la fenêtre » : l'ordinateur prend la taille de la fenêtre ; ensuite [`SessionHost::follow_window`].
+    pub follow_window: bool,
 }
 
 pub struct SessionHost {
@@ -506,6 +510,23 @@ impl SessionHost {
         s.set_screens(app.set_spec(spec));
         s.set_mode(mode);
         true
+    }
+
+    /// « Comme la fenêtre » choisi ou quitté pendant la session.
+    pub fn follow_window(&self, on: bool) -> bool {
+        let (Some(app), Some(s)) = (self.app(), self.session()) else { return false };
+        app.follow_window(&s, on);
+        true
+    }
+
+    /// La taille de l'image dans sa fenêtre ; rien en plein écran.
+    pub fn windowed_size(&self) -> Option<(u32, u32)> {
+        self.app().and_then(|a| a.windowed_size())
+    }
+
+    /// « Adapter l'écran », ou la réponse à la question.
+    pub fn follow_answer(&self, yes: bool) -> bool {
+        self.session().map(|s| s.follow_answer(yes)).is_some()
     }
 
     /// Le mode demandé à l'ordinateur, pour cette session.
@@ -1022,6 +1043,9 @@ impl Platform for WinPlatform {
     fn on_idle(&self, notice: Option<&kybernow_core::idle::IdleNotice>) {
         self.events.idle(notice);
     }
+    fn on_follow(&self, notice: &kybernow_core::session::FollowNotice) {
+        self.events.follow(notice);
+    }
     fn on_idle_end(&self, end: &kybernow_core::idle::IdleEnd) {
         *self.idle_end.locked() = Some(end.clone());
     }
@@ -1179,6 +1203,10 @@ fn run(
     // « Stylet » retenu pour l'ordinateur (« Pression » par défaut) : le cœur le
     // donne à chaque chaîne d'entrées de la session.
     session.set_pen_mode(opts.pen);
+    // Avant le premier `prepare`, qui réserve la plus grande taille.
+    if opts.follow_window {
+        app.follow_window(&session, true);
+    }
     // Plusieurs ordinateurs : inscrite au registre des sessions du cœur, elle
     // devient active, comme sa fenêtre qui s'ouvre par-dessus (le cœur trouve
     // lui-même sa chaîne d'entrées et son moteur de son). Au-delà de quatre

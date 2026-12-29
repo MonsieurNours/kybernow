@@ -47,6 +47,7 @@ import type {
 import { invoke, leftText, lendDurations, listen, roleKbm, roleOf, rolePads, rolePlays, shareQualities, sinceText, values } from '../lib/api'
 import { setLang, t } from '../lib/i18n/index.svelte'
 import { relayPhase } from '../lib/relay.svelte'
+import { followNotice, type Follow } from './follow'
 import { asked, takenBack } from './loan'
 import type { Sign } from './signs'
 
@@ -56,6 +57,7 @@ const r = (k: string, p?: Record<string, string | number>) => tx('settings', k, 
 /** Ce que l'app sait de l'ordinateur de la session, relu à l'ouverture d'un panneau et après chaque changement. */
 export type BarInfo = {
   settings: Settings
+  follow?: Follow | null
   /** Le mode de l'écran de ce PC, sans plafond. */
   screen: { width: number; height: number; refresh: number }
   pc: ThisPc | null
@@ -175,6 +177,8 @@ export class Desk {
   /** Le nom dans l'app, sans « Invité sur ». */
   name = $derived.by(() => this.computers.find((c) => c.id === this.id)?.name || this.console?.name || this.title)
   info = $state.raw<BarInfo | null>(null)
+  /** « Comme la fenêtre » : la proposition ou la question en cours. */
+  private fit = $state.raw<Follow | null>(null)
   stats = $state.raw<Stats | null>(null)
   seconds = $state.raw<Stats[]>([])
   profile = $state<Kept>('jeu')
@@ -409,7 +413,12 @@ export class Desk {
   private reread = () => {
     const id = this.id
     if (!this.host) return
-    invoke<BarInfo | null>('bar_info', { id }).then((i) => id === this.id && (this.info = i), () => {})
+    invoke<BarInfo | null>('bar_info', { id }).then((i) => {
+      if (id !== this.id) return
+      this.info = i
+      // La question attend toujours : elle revient avec la page.
+      if (i?.follow && !this.fit) this.follows(i.follow, i.follow.kind === 'question')
+    }, () => {})
   }
 
   private second(x: SessionStats) {
@@ -583,6 +592,7 @@ export class Desk {
       })
     if (kind === 'arrival') return this.deck.notify({ text: s(this.handle ? 'arrival.theMenuIsInThis' : 'arrival.theMenuIsAtThe'), ms: 5000 })
     if (kind === 'slow') return this.slows(text)
+    if (kind === 'follow') return this.follows(JSON.parse(text) as Follow)
     if (kind === 'relay') return this.deck.notify({ text: s('relayNotice.awayFromHomeThePicture'), icon: 'globe' }, true)
     if (kind === 'back') return this.deck.notify({ text: s('connectionLost.youreBackAfterAS', { n: text }), icon: 'ok' })
     if (kind === 'reminder' || kind === 'reminder_pad') {
@@ -594,6 +604,19 @@ export class Desk {
     if (kind === 'share' || kind === 'lend') return this.asked(kind, text, live)
     const icons: Record<string, string> = { gamepad: 'pad', mic: 'micro', camera: 'cam', record: 'rond', eye: 'oeil', keyboard: 'clavier', help: 'aide' }
     this.deck.notify({ text, icon: icon ? (icons[icon] ?? icon) : undefined }, live)
+  }
+
+  /** L'écran suit la fenêtre (docs/ecran-fenetre.md) : textes et boutons du cœur. Refermer l'avis n'est pas répondre. */
+  private follows(f: Follow, tell = true) {
+    const was = this.fit
+    this.fit = f.kind === 'offer' || f.kind === 'question' ? f : null
+    if (f.kind === 'cleared') return void (was && this.deck.endNotice())
+    if (!tell || !f.text) return
+    this.deck.notify(followNotice(f, (yes) => this.fits(yes)))
+  }
+  private fits(yes: boolean) {
+    this.fit = null
+    void invoke('follow_answer', { id: this.id, yes })
   }
 
   /** Une demande à rejoindre ou à emprunter se règle dans l'avis même. */
@@ -757,7 +780,7 @@ export class Desk {
     const tone = i.plan.hdr_on ? 2 : (c.yuv444 ?? base.yuv444) && !deep ? 1 : 0
     const own = i.screen
     const same = !!c.custom && c.custom.width === own.width && c.custom.height === own.height
-    const shape = c.custom && !same ? 2 : c.max_4k && !c.custom ? 1 : 0
+    const shape = c.window ? 3 : c.custom && !same ? 2 : c.max_4k && !c.custom ? 1 : 0
     const at = SIZES.findIndex(([w, h]) => w === c.custom?.width && h === c.custom?.height)
     const changed = +!!c.codec + +(c.yuv444 !== null) + +(c.mbps !== null) + +(c.reliable !== null)
     const fixed = c.virtual_display === false
@@ -776,8 +799,9 @@ export class Desk {
         help: r(`couleursT.${tone}`),
       },
       size: { options: (available.followsWindow ? [0, 3, 1, 2] : [0, 1, 2]).map((v) => ({ value: v, label: r(`value.def.${v}`) })), value: fixed ? null : shape },
+      fit: this.fit?.kind === 'offer' ? this.fit.buttons[0] : undefined,
       custom: shape === 2 ? { options: SIZES.map(([w, h], value) => ({ value, label: size(w, h) })), value: at < 0 ? null : at } : undefined,
-      pace: { options: [0, 1, 2].map((v) => ({ value: v, label: r(`value.hz.${v}`) })), value: fixed ? null : !c.custom || c.custom.refresh === own.refresh ? 0 : c.custom.refresh === 60 ? 1 : c.custom.refresh === 30 ? 2 : null },
+      pace: { options: [0, 1, 2].map((v) => ({ value: v, label: r(`value.hz.${v}`) })), value: fixed ? null : c.window || !c.custom || c.custom.refresh === own.refresh ? 0 : c.custom.refresh === 60 ? 1 : c.custom.refresh === 30 ? 2 : null },
       displays: i.monitors > 1 && i.plan.enabled ? { options: [0, 1, 2].map((v) => ({ value: v, label: r(`value.vus.${v}`) })), value: ['auto', 'this', 'all'].indexOf(c.displays) } : undefined,
     }
   }
@@ -1045,8 +1069,9 @@ export class Desk {
   }
   private shape(value: number) {
     const own = this.info!.screen
-    if (value === 2) return this.set({ custom: { width: 1920, height: 1080, refresh: Math.min(60, own.refresh) } })
-    return this.set({ custom: null, max_4k: value === 1 })
+    if (value === 3) return this.set({ window: true, custom: null, max_4k: false })
+    if (value === 2) return this.set({ window: false, custom: { width: 1920, height: 1080, refresh: Math.min(60, own.refresh) } })
+    return this.set({ window: false, custom: null, max_4k: value === 1 })
   }
   private pace(value: number) {
     const i = this.info!
@@ -1055,7 +1080,7 @@ export class Desk {
     const now = i.settings.custom ?? (i.settings.max_4k && own.width > 3840 ? { width: 3840, height: 2160 } : { width: own.width, height: own.height })
     const custom = { width: now.width, height: now.height, refresh }
     // La taille et la cadence de cet écran : plus rien n'est sur mesure.
-    return this.set({ custom: value === 0 && custom.width === own.width && custom.height === own.height ? null : custom })
+    return this.set({ window: false, custom: value === 0 && custom.width === own.width && custom.height === own.height ? null : custom })
   }
 
   /** Une action du partage ou du prêt : Admin répond avec l'état à jour. */
@@ -1169,8 +1194,10 @@ export class Desk {
         return void this.shape(a.value)
       case 'custom': {
         const [width, height] = SIZES[a.value]
-        return void this.set({ custom: { width, height, refresh: this.info!.settings.custom?.refresh ?? 60 } })
+        return void this.set({ window: false, custom: { width, height, refresh: this.info!.settings.custom?.refresh ?? 60 } })
       }
+      case 'fit':
+        return this.fits(true)
       case 'pace':
         return void this.pace(a.value)
       case 'displays':

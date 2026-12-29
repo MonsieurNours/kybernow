@@ -451,10 +451,10 @@ pub(super) fn tell(app: &AppHandle, id: &str, kind: &'static str, text: String) 
 
 /// `share-request` : un avis pour la page déjà là.
 #[derive(Serialize, Clone)]
-struct Told<'a> {
-    id: &'a str,
-    text: &'a str,
-    panel: &'a str,
+pub(super) struct Told<'a> {
+    pub id: &'a str,
+    pub text: &'a str,
+    pub panel: &'a str,
 }
 
 #[tauri::command(async)]
@@ -465,6 +465,15 @@ pub fn bar_tell(app: AppHandle, id: String, kind: String, text: String) {
         _ => return,
     };
     tell(&app, &id, kind, text);
+}
+
+/// « Adapter l'écran », ou la réponse à la question (docs/ecran-fenetre.md).
+#[tauri::command(async)]
+pub fn follow_answer(app: AppHandle, id: String, yes: bool) {
+    app.state::<UiState>().with_session(&id, |r| {
+        r.events.follow.locked().take();
+        r.host.follow_answer(yes)
+    });
 }
 
 /// `bar-idle` : l'avis de la session `id` à montrer ou à recaler (`IdleNotice::ui_json`), ou à enlever.
@@ -688,6 +697,8 @@ pub struct BarInfo {
     pads: Vec<PadView>,
     pads_ok: bool,
     muted: bool,
+    /// « Comme la fenêtre » : la proposition ou la question qui attend.
+    follow: Option<serde_json::Value>,
 }
 
 /// Les réglages lus au départ de la session, qu'elle garde jusqu'à sa fin.
@@ -736,6 +747,7 @@ pub fn bar_info(app: AppHandle, id: String) -> Result<Option<BarInfo>, String> {
         pads: kybernow_core::gamepads::pads().into_iter().map(|p| PadView { sony: p.vendor == Some(0x054C), name: p.name }).collect(),
         pads_ok: info.as_ref().is_none_or(|i| i.gamepads_available()),
         muted,
+        follow: state.with_session(&id, |r| r.events.follow.locked().clone()).flatten(),
         pc,
         settings,
     }))
@@ -751,7 +763,7 @@ pub fn session_settings(app: AppHandle, id: String, settings: Settings) -> Resul
     let before = state.with_store(|s| s.get(&id).map(|c| c.settings.clone())).ok_or_else(|| t("errors.unknown_computer", &[]))?;
     save_settings(app.clone(), id.clone(), settings.clone())?;
     let picture = |s: &Settings| (s.profile.clone(), s.codec.clone(), s.yuv444, s.mbps, s.reliable);
-    let shape = |s: &Settings| (s.max_4k, s.custom, s.displays.clone());
+    let shape = |s: &Settings| (s.max_4k, s.custom, s.displays.clone(), s.window);
     if picture(&before) != picture(&settings) {
         let c = state.with_store(|s| s.get(&id).cloned()).ok_or_else(|| t("errors.unknown_computer", &[]))?;
         super::apply_to_session(&app, &id, &c)?;
@@ -771,9 +783,13 @@ fn reshape(app: &AppHandle, id: &str) -> Result<(), String> {
     let lighten = battery_choice(&state) == "alleger" && pc::on_battery();
     let info = state.live.locked().get(id).and_then(|l| l.info.clone());
     let spec = super::displays_spec(&c.settings, info.as_ref(), lighten, &pc);
-    let (_, mode, _) = session_plan(&c, &pc, lighten, None);
     let done = state.with_session(id, |r| {
+        // « Comme la fenêtre », choisi maintenant : l'écran se refait tout de suite à sa taille, sauf en plein écran.
+        let size = c.settings.window.then(|| r.host.windowed_size()).flatten();
+        let refresh = crate::system::screen_mode().refresh;
+        let (_, mode, _) = session_plan(&c, &pc, lighten, size.map(|(w, h)| Mode { width: w / 2 * 2, height: h / 2 * 2, refresh }));
         r.sent.locked().mode = mode;
+        r.host.follow_window(c.settings.window && r.events.first);
         r.host.set_shape(spec, mode)
     });
     if done == Some(true) { Ok(()) } else { Err(t("errors.session_not_ready", &[])) }

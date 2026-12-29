@@ -2,10 +2,11 @@
 // la situation et les gestes, rejoués ici sur les vrais composants. Développement seulement.
 
 import type { NoticeFacts } from '$cristal/session'
+import { followNotice } from './follow'
 import { asked, cancelled, takenBack } from './loan'
 import { mount } from 'svelte'
 import { setAppearance } from '$cristal'
-import { load } from '$cristal/texts'
+import { load, tx } from '$cristal/texts'
 import type { Panel } from '$cristal/session'
 import catalogue from '../../../../../tests/maquettes/catalogue/session.json'
 import moves from '../../../../../tests/maquettes/mouvements.json'
@@ -134,7 +135,7 @@ export async function showSession(id: string, q: URLSearchParams, data: { fr: Da
   const e = unfold((move?.depuis ?? id).replace(/^session\./, ''))
   const p = new URLSearchParams(e?.params)
   const state = p.get('etat') ?? 'normal'
-  if (!e || state === 'ecrans' || state.startsWith('taille')) return void (root.dataset.vitrine = 'inconnue')
+  if (!e || state === 'ecrans') return void (root.dataset.vitrine = 'inconnue')
   const fr = q.get('langue') !== 'en'
   root.lang = fr ? 'fr' : 'en'
   setAppearance('dark')
@@ -154,6 +155,16 @@ export async function showSession(id: string, q: URLSearchParams, data: { fr: Da
   await Promise.all([...document.images].map((i) => i.decode().catch(() => {})))
 
   const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+  if (state.startsWith('taille')) {
+    const s = (k: string, v = {}) => tx('session', `taille.${k}`, v)
+    const failed = state === 'tailleNon'
+    if (failed || e.etapes?.length) {
+      if (failed) d.hooks.notify(followNotice({ kind: 'failed', title: null, text: s('theComputerCouldntUseThis', { n: '1920\u00a0×\u00a01080' }), buttons: [] }, () => {}))
+    } else d.hooks.notify(followNotice({ kind: 'question', title: s('matchTheDisplayToThis'), text: s('theGameChangesResolutionIt'), buttons: [s('keep'), s('match')] }, () => {}))
+    await wait(900)
+    root.dataset.vitrine = 'prete'
+    return
+  }
   if (state !== 'normal') d.situation(state, still)
   if (state === 'manette') {
     document.querySelector<HTMLElement>('.ks-ml')?.click()

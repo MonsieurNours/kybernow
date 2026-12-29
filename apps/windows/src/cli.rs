@@ -402,6 +402,7 @@ pub fn main() -> i32 {
             button_at: None,
             microphone: false,
             pen: Default::default(),
+            follow_window: false,
             // Pas de barre ni de liste en ligne de commande : pas d'avis.
             layout,
         },

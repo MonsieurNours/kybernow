@@ -980,6 +980,8 @@ pub struct App {
     grabbed: Mutex<Vec<u32>>,
     /// Fin demandée par l'utilisateur (« Se déconnecter », fermeture d'une
     /// fenêtre, Ctrl+Alt+Maj+D) : pas de notification de fin.
+    /// « Comme la fenêtre » : le cœur apprend chaque taille de l'image (docs/ecran-fenetre.md).
+    follows: AtomicBool,
     user_ended: AtomicBool,
     /// La fenêtre de l'écran principal s'est montrée (première image).
     ever_shown: AtomicBool,
@@ -1130,6 +1132,7 @@ impl App {
             last_active: AtomicIsize::new(0),
             hidden_cap: AtomicBool::new(false),
             grabbed: Mutex::new(Vec::new()),
+            follows: AtomicBool::new(false),
             user_ended: AtomicBool::new(false),
             ever_shown: AtomicBool::new(false),
             was_front: AtomicBool::new(false),
@@ -1300,6 +1303,48 @@ impl App {
 
     /// Écrans de la session (flux en cours) ; avec plusieurs, pas de « Plein
     /// écran » : les fenêtres y restent.
+    /// Cette fenêtre donne sa taille à l'ordinateur : le réglage, et un seul écran.
+    fn follows(&self, win: &ScreenWin) -> bool {
+        self.follows.load(Ordering::Relaxed) && self.streams.load(Ordering::Relaxed) <= 1 && win.is_primary()
+    }
+
+    /// La taille de l'image, en pixels. Réduite, elle est vide : le cœur l'ignore.
+    fn tell_window(&self, win: &ScreenWin) {
+        if let Some(s) = self.session.get().filter(|_| self.follows(win)) {
+            let (w, h) = client_size(win.hwnd());
+            s.window_size(w, h);
+        }
+    }
+
+    fn tell_full_screen(&self, on: bool) {
+        if let Some(s) = self.session.get().filter(|_| self.follows.load(Ordering::Relaxed)) {
+            s.window_full_screen(on);
+        }
+    }
+
+    /// « Comme la fenêtre » choisi ou quitté (docs/ecran-fenetre.md) : la plus grande taille est celle de l'écran où est
+    /// la fenêtre, l'échelle celle de ses textes.
+    pub fn follow_window(&self, session: &Session, on: bool) {
+        self.follows.store(on, Ordering::Relaxed);
+        let win = self.primary_window().filter(|_| on);
+        let Some(win) = win else { return session.follow(None) };
+        let (w, h) = monitor_size(win.hwnd());
+        session.follow(Some(kybernow_core::console::FollowAsk { max_width: w, max_height: h, scale: if unsafe { GetDpiForWindow(win.hwnd()) } >= 144 { 2 } else { 1 } }));
+        // Pas encore montrée : elle le sera en plein écran, et l'image a déjà cette taille.
+        let full = win.is_fullscreen() || (self.fullscreen && !self.ever_shown.load(Ordering::Relaxed));
+        session.window_full_screen(full);
+        if !full {
+            let (w, h) = client_size(win.hwnd());
+            session.window_size(w, h);
+        }
+    }
+
+    /// La taille de l'image, hors plein écran et fenêtre réduite.
+    pub fn windowed_size(&self) -> Option<(u32, u32)> {
+        let win = self.primary_window().filter(|w| !w.is_fullscreen())?;
+        Some(client_size(win.hwnd())).filter(|(w, h)| *w > 0 && *h > 0)
+    }
+
     pub fn stream_count(&self) -> usize {
         self.streams.load(Ordering::Relaxed)
     }
@@ -1924,12 +1969,27 @@ pub fn run_loop() {
 }
 
 /// Taille de la zone cliente d'une fenêtre, dite à son fil de l'image.
-fn update_size(shared: &Shared, hwnd: HWND) {
+fn client_size(hwnd: HWND) -> (u32, u32) {
     let mut r = RECT::default();
     unsafe {
         let _ = GetClientRect(hwnd, &mut r);
     }
-    shared.set_client_size((r.right - r.left) as u32, (r.bottom - r.top) as u32);
+    ((r.right - r.left) as u32, (r.bottom - r.top) as u32)
+}
+
+/// L'écran où est la fenêtre, en pixels.
+fn monitor_size(hwnd: HWND) -> (u32, u32) {
+    let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let r = unsafe {
+        let _ = GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut mi);
+        mi.rcMonitor
+    };
+    ((r.right - r.left) as u32, (r.bottom - r.top) as u32)
+}
+
+fn update_size(shared: &Shared, hwnd: HWND) {
+    let (w, h) = client_size(hwnd);
+    shared.set_client_size(w, h);
 }
 
 fn update_client_size(app: &App, win: &ScreenWin) {
@@ -1941,6 +2001,7 @@ fn update_client_size(app: &App, win: &ScreenWin) {
     }
     // Un changement d'écran change l'échelle du trait du bord haut.
     app.refresh_hints();
+    app.tell_window(win);
 }
 
 /// Met la fenêtre au premier plan. Windows le refuse à un fil qui n'a pas
@@ -2281,7 +2342,15 @@ fn toggle_fullscreen(app: &Arc<App>) {
     }
     let Some(win) = app.primary_window() else { return };
     let full = win.saved_placement.locked().is_some();
+    // Plein écran : l'ordinateur garde sa taille. Dit avant de grandir, et après être revenu.
+    if !full {
+        app.tell_full_screen(true);
+    }
     set_fullscreen(&win, !full, true);
+    if full {
+        app.tell_full_screen(false);
+        app.tell_window(&win);
+    }
 }
 
 fn shortcut_held() -> bool {
@@ -3347,6 +3416,14 @@ unsafe fn screen_proc_body(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM)
                 follow_minimized(&app);
                 app.post(WM_APP_SIGNS);
                 LRESULT(0)
+            }
+            // Le bord de la fenêtre pris, puis lâché : la taille finale d'abord.
+            WM_ENTERSIZEMOVE | WM_EXITSIZEMOVE => {
+                app.tell_window(&win);
+                if let Some(s) = app.session.get().filter(|_| app.follows(&win)) {
+                    s.window_dragging(msg == WM_ENTERSIZEMOVE);
+                }
+                DefWindowProcW(hwnd, msg, wparam, lparam)
             }
             WM_ERASEBKGND => LRESULT(1),
             WM_DISPLAYCHANGE => {

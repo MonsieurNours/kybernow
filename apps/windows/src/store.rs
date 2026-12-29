@@ -40,6 +40,8 @@ pub struct Settings {
     /// couper ne rend pas « Personnalisé »).
     pub adaptive: bool,
     pub max_4k: bool,
+    /// « Comme la fenêtre » (docs/ecran-fenetre.md) : l'écran de l'ordinateur prend la taille de la fenêtre.
+    pub window: bool,
     /// Écran virtuel sur mesure (définition et fréquence) ; sinon comme cet écran.
     pub custom: Option<kybernow_core::console::Mode>,
     /// Multi-écrans, réglage « Écrans » : `auto`, `this` (Cet écran) ou `all`
@@ -113,6 +115,7 @@ impl Default for Settings {
             reliable: None,
             adaptive: true,
             max_4k: false,
+            window: false,
             custom: None,
             displays: "auto".into(),
             vsync: true,

@@ -14,7 +14,7 @@ export const available = $state({
   /** Connexion directe hors de chez soi (fonction 4). */
   directPath: false,
   /** L'écran suit la fenêtre (fonction 8). */
-  followsWindow: false,
+  followsWindow: true,
   /** Agrandissement net (fonction 10). */
   sharpUpscale: false,
   /** Vraie DualSense (fonction 5). */
