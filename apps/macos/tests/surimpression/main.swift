@@ -192,6 +192,7 @@ final class Film: @unchecked Sendable {
     private var lags: [Bool: [Double]] = [true: [], false: []]
 
     init() throws {
+        let device = device
         queue = device.makeCommandQueue()!
         let lib = try device.makeLibrary(source: Self.source, options: nil)
         func pipe(_ name: String) throws -> MTLRenderPipelineState {
@@ -200,7 +201,8 @@ final class Film: @unchecked Sendable {
             d.colorAttachments[0].pixelFormat = .bgra8Unorm
             return try device.makeRenderPipelineState(descriptor: d)
         }
-        main = try pipe("f"); over = try pipe("g")
+        main = try pipe("f")
+        over = try pipe("g")
         judge = Judge(start: CACurrentMediaTime())
     }
 
