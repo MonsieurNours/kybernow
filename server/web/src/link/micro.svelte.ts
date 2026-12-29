@@ -137,10 +137,7 @@ export class SessionMic {
   readonly reason = $derived(this.refusal ? t(`micro.${this.refusal}`) : '')
   /** Allumé dans la barre : choisi, et pas refusé par l'ordinateur (allumé aussi avant sa réponse). */
   readonly lit = $derived(this.wanted && !this.refusal)
-  readonly tip = $derived.by(() => this.reason || t(this.lit ? 'micro.tooltip_on' : 'micro.tooltip_off', { shortcut: this.s.shortcut('V') }))
   readonly status = $derived(micStatus(this.wanted, this.engine))
-  /** Sous-titre au toucher : « Envoi… » jusqu'à la réponse, puis « Envoyé », ou la raison du refus. */
-  readonly statusText = $derived(this.status === 'refused' ? this.reason : t(`micro.status_${this.status}`))
 
   constructor(s: LiveSession) {
     this.s = s
