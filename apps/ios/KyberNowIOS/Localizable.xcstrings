@@ -65,22 +65,6 @@
         }
       }
     },
-    "%@ a aussi une mise à jour" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ has an update too"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ a aussi une mise à jour"
-          }
-        }
-      }
-    },
     "%@ a refusé l'accès." : {
       "localizations" : {
         "en" : {
@@ -193,22 +177,6 @@
         }
       }
     },
-    "%@ est ajouté." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ has been added."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ est ajouté."
-          }
-        }
-      }
-    },
     "%@ est connecté" : {
       "localizations" : {
         "en" : {
@@ -285,22 +253,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ gauche"
-          }
-        }
-      }
-    },
-    "%@ n'est pas sur ce réseau. Pour le rejoindre d'où vous êtes, connectez un compte KyberNow : votre ordinateur vous suit partout, sans rien régler sur votre box." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ isn't on this network. To reach it from where you are, connect a KyberNow account: your computer follows you everywhere, with nothing to set up on your router."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ n'est pas sur ce réseau. Pour le rejoindre d'où vous êtes, connectez un compte KyberNow : votre ordinateur vous suit partout, sans rien régler sur votre box."
           }
         }
       }
@@ -833,22 +785,6 @@
         }
       }
     },
-    "%lld trous" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld gaps"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld trous"
-          }
-        }
-      }
-    },
     "%lld écrans" : {
       "localizations" : {
         "en" : {
@@ -897,18 +833,30 @@
         }
       }
     },
+<<<<<<< HEAD
     "1 compte" : {
+=======
+    "%lld trous" : {
+>>>>>>> claude/refonte-ios-session
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
+<<<<<<< HEAD
             "value" : "1 account"
+=======
+            "value" : "%lld gaps"
+>>>>>>> claude/refonte-ios-session
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
+<<<<<<< HEAD
             "value" : "1 compte"
+=======
+            "value" : "%lld trous"
+>>>>>>> claude/refonte-ios-session
           }
         }
       }
@@ -1073,22 +1021,6 @@
         }
       }
     },
-    "30 images par seconde. En 1080p, la caméra demande environ 4 Mbit/s vers l'ordinateur." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "30 frames per second. In 1080p, the camera needs about 4 Mbit/s towards the computer."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "30 images par seconde. En 1080p, la caméra demande environ 4 Mbit/s vers l'ordinateur."
-          }
-        }
-      }
-    },
     "4 heures" : {
       "localizations" : {
         "en" : {
@@ -1117,6 +1049,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "95 %% des images sous %@"
+          }
+        }
+      }
+    },
+    "aujourd'hui, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "today, %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "aujourd'hui, %@"
           }
         }
       }
@@ -1329,22 +1277,6 @@
         }
       }
     },
-    "Afficher" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Afficher"
-          }
-        }
-      }
-    },
     "Afficher la barre de session" : {
       "localizations" : {
         "en" : {
@@ -1421,54 +1353,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "AirPods, enceintes Bluetooth, AirPlay : une alerte au-delà de 40 ms ajoutées."
-          }
-        }
-      }
-    },
-    "Ajout d'%@…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adding %@…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajout d'%@…"
-          }
-        }
-      }
-    },
-    "Ajout de %@…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adding %@…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajout de %@…"
-          }
-        }
-      }
-    },
-    "Ajout de l'ordinateur…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adding the computer…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajout de l'ordinateur…"
           }
         }
       }
@@ -1569,22 +1453,6 @@
         }
       }
     },
-    "Ajoutez votre ordinateur" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add your computer"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajoutez votre ordinateur"
-          }
-        }
-      }
-    },
     "Aller-retour" : {
       "localizations" : {
         "en" : {
@@ -1613,22 +1481,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Allume l'ordinateur à distance quand il est en veille. Il faut aussi l'autoriser sur l'ordinateur (Admin › Système)."
-          }
-        }
-      }
-    },
-    "Allumer la caméra" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn on camera"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Allumer la caméra"
           }
         }
       }
@@ -1965,22 +1817,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun compte : ajoutez-en un pour associer une console."
-          }
-        }
-      }
-    },
-    "Aucun compte." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No account."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aucun compte."
           }
         }
       }
@@ -2449,22 +2285,6 @@
         }
       }
     },
-    "Avec un compte KyberNow, vos ordinateurs et ceux qu'on vous a ouverts arrivent ici, où que vous soyez." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "With a KyberNow account, your computers and the ones opened to you show up here, wherever you are."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Avec un compte KyberNow, vos ordinateurs et ceux qu'on vous a ouverts arrivent ici, où que vous soyez."
-          }
-        }
-      }
-    },
     "Avec un compte d'ami" : {
       "localizations" : {
         "en" : {
@@ -2481,22 +2301,6 @@
         }
       }
     },
-    "Avec un compte, tout vous suit" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "With an account, everything follows you"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Avec un compte, tout vous suit"
-          }
-        }
-      }
-    },
     "Avec une définition sur mesure, la session prend un seul écran." : {
       "localizations" : {
         "en" : {
@@ -2509,6 +2313,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Avec une définition sur mesure, la session prend un seul écran."
+          }
+        }
+      }
+    },
+    "à l'instant" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "just now"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "à l'instant"
           }
         }
       }
@@ -2577,22 +2397,6 @@
         }
       }
     },
-    "Bienvenue · %lld / 3" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Welcome · %lld / 3"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bienvenue · %lld / 3"
-          }
-        }
-      }
-    },
     "Blanc du bureau" : {
       "localizations" : {
         "en" : {
@@ -2657,6 +2461,270 @@
         }
       }
     },
+    "Cet appareil ne décode pas l'AV1 en matériel." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device can't decode AV1 in hardware."
+          }
+        }
+      }
+    },
+    "Cet appareil ne décode pas l'HEVC en matériel." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This device can't decode HEVC in hardware."
+          }
+        }
+      }
+    },
+    "Chez vous" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "At home"
+          }
+        }
+      }
+    },
+    "Clavier complet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Full keyboard"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clavier complet"
+          }
+        }
+      }
+    },
+    "Code de cet appareil : %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code of this device: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code de cet appareil : %@"
+          }
+        }
+      }
+    },
+    "Comparez avec ce qu’affiche Admin" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare with what Admin shows"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparez avec ce qu’affiche Admin"
+          }
+        }
+      }
+    },
+    "Décompression de l'image par cet appareil" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Decompression of the picture by this device"
+          }
+        }
+      }
+    },
+    "Demander l'accès" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request access"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demander l'accès"
+          }
+        }
+      }
+    },
+    "Entrée" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entrée"
+          }
+        }
+      }
+    },
+    "hier, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "yesterday, %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "hier, %@"
+          }
+        }
+      }
+    },
+    "KyberNow Link" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Link"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Link"
+          }
+        }
+      }
+    },
+    "L'enregistrement demande une KyberNow Station plus récente." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recording needs a newer KyberNow Station."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'enregistrement demande une KyberNow Station plus récente."
+          }
+        }
+      }
+    },
+    "La demande a expiré" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The request has expired"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La demande a expiré"
+          }
+        }
+      }
+    },
+    "la Station ne répond pas" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "the Station isn't responding"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "la Station ne répond pas"
+          }
+        }
+      }
+    },
+    "Ouvrir le clavier tout seul" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open the keyboard automatically"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir le clavier tout seul"
+          }
+        }
+      }
+    },
+    "Personne ne l’a acceptée à temps sur %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nobody accepted it in time on %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Personne ne l’a acceptée à temps sur %@."
+          }
+        }
+      }
+    },
+    "Pour un relais privé : son gestionnaire le compare avant d'accepter cet appareil." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For a private relay: its manager compares it before accepting this device."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour un relais privé : son gestionnaire le compare avant d'accepter cet appareil."
+          }
+        }
+      }
+    },
+    "bureau" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "desktop"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "bureau"
+          }
+        }
+      }
+    },
     "C'est bien cet ordinateur ?" : {
       "localizations" : {
         "en" : {
@@ -2705,22 +2773,6 @@
         }
       }
     },
-    "Caméra…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Camera…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Caméra…"
-          }
-        }
-      }
-    },
     "Capture" : {
       "localizations" : {
         "en" : {
@@ -2733,6 +2785,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Capture"
+          }
+        }
+      }
+    },
+    "capture" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "screenshot"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "capture"
           }
         }
       }
@@ -2781,22 +2849,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Carte graphique"
-          }
-        }
-      }
-    },
-    "Ce QR code a expiré." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This QR code has expired."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ce QR code a expiré."
           }
         }
       }
@@ -2897,6 +2949,22 @@
         }
       }
     },
+    "Ce QR code a expiré." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This QR code has expired."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce QR code a expiré."
+          }
+        }
+      }
+    },
     "Ce que le clavier de l'appareil ne sait pas faire" : {
       "localizations" : {
         "en" : {
@@ -2957,42 +3025,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Celui choisi à l'installation de KyberNow Station sur cet ordinateur. Il est gardé dans le Trousseau de cet iPhone."
-          }
-        }
-      }
-    },
-    "Celui du système" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "System default"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Celui du système"
-          }
-        }
-      }
-    },
-    "Cet appareil ne décode pas l'AV1 en matériel." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This device can't decode AV1 in hardware."
-          }
-        }
-      }
-    },
-    "Cet appareil ne décode pas l'HEVC en matériel." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This device can't decode HEVC in hardware."
           }
         }
       }
@@ -3205,22 +3237,6 @@
         }
       }
     },
-    "Cette invitation ajoute l'ordinateur à vos appareils. Entrez le mot de passe donné avec le code." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This invitation adds the computer to your devices. Enter the password given with the code."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cette invitation ajoute l'ordinateur à vos appareils. Entrez le mot de passe donné avec le code."
-          }
-        }
-      }
-    },
     "Changer d'app" : {
       "localizations" : {
         "en" : {
@@ -3233,6 +3249,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Changer d'app"
+          }
+        }
+      }
+    },
+    "changer d'app" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "switch apps"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "changer d'app"
           }
         }
       }
@@ -3301,16 +3333,6 @@
         }
       }
     },
-    "Chez vous" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "At home"
-          }
-        }
-      }
-    },
     "Chiffré sur cet appareil : seul ce QR code l'ouvre. Il sert une fois, pendant une heure." : {
       "localizations" : {
         "en" : {
@@ -3339,22 +3361,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choisi par le test du %@ (%@)."
-          }
-        }
-      }
-    },
-    "Choisir un iPhone ou un iPad…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choose an iPhone or iPad…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choisir un iPhone ou un iPad…"
           }
         }
       }
@@ -3419,22 +3425,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clavier Apple européen (touche @# ou §± sous Échap) : la touche sous Échap et celle près de Maj retrouvent leur place sur l'ordinateur."
-          }
-        }
-      }
-    },
-    "Clavier complet" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Full keyboard"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Clavier complet"
           }
         }
       }
@@ -3547,22 +3537,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Code %@"
-          }
-        }
-      }
-    },
-    "Code de cet appareil : %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Code of this device: %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Code de cet appareil : %@"
           }
         }
       }
@@ -3775,22 +3749,6 @@
         }
       }
     },
-    "Comparez avec ce qu’affiche Admin" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Compare with what Admin shows"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comparez avec ce qu’affiche Admin"
-          }
-        }
-      }
-    },
     "Comparez ces quatre groupes avec ceux de KyberNow Admin (Appareils Link › Ajouter un appareil). Ils sont l'empreinte du certificat de l'ordinateur." : {
       "localizations" : {
         "en" : {
@@ -3903,22 +3861,6 @@
         }
       }
     },
-    "Compte KyberNow" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow account"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Compte KyberNow"
-          }
-        }
-      }
-    },
     "Compte PlayStation" : {
       "localizations" : {
         "en" : {
@@ -3947,22 +3889,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Compte Steam"
-          }
-        }
-      }
-    },
-    "Comptes" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Accounts"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comptes"
           }
         }
       }
@@ -3999,38 +3925,6 @@
         }
       }
     },
-    "Connecter un compte" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect an account"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connecter un compte"
-          }
-        }
-      }
-    },
-    "Connecter un compte KyberNow" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect a KyberNow account"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connecter un compte KyberNow"
-          }
-        }
-      }
-    },
     "Connectez-vous au compte PlayStation Network à associer. KyberNow lit seulement l'identifiant et le pseudo du compte, une seule fois." : {
       "localizations" : {
         "en" : {
@@ -4047,22 +3941,6 @@
         }
       }
     },
-    "Connecté à %@." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signed in to %@."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connecté à %@."
-          }
-        }
-      }
-    },
     "Connexion" : {
       "localizations" : {
         "en" : {
@@ -4075,22 +3953,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connexion"
-          }
-        }
-      }
-    },
-    "Connexion au compte…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Signing in…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connexion au compte…"
           }
         }
       }
@@ -4219,22 +4081,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Continuer"
-          }
-        }
-      }
-    },
-    "Continuer sans compte" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Continue without an account"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Continuer sans compte"
           }
         }
       }
@@ -4447,50 +4293,18 @@
         }
       }
     },
-    "Créer un compte" : {
+    "Câble Ethernet : jusqu'à 900 Mbit/s sur un réseau Gigabit." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Create an account"
+            "value" : "Ethernet cable: up to 900 Mbit/s on a Gigabit network."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Créer un compte"
-          }
-        }
-      }
-    },
-    "Créer un compte, changer son mot de passe ou le supprimer : sur la page du compte." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Create an account, change its password or delete it: on the account's page."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Créer un compte, changer son mot de passe ou le supprimer : sur la page du compte."
-          }
-        }
-      }
-    },
-    "Créez votre compte dans le navigateur, puis revenez ici : « Connecter un compte »." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Create your account in the browser, then come back here: “Connect an account”."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Créez votre compte dans le navigateur, puis revenez ici : « Connecter un compte »."
+            "value" : "Câble Ethernet : jusqu'à 900 Mbit/s sur un réseau Gigabit."
           }
         }
       }
@@ -4527,22 +4341,6 @@
         }
       }
     },
-    "Câble Ethernet : jusqu'à 900 Mbit/s sur un réseau Gigabit." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ethernet cable: up to 900 Mbit/s on a Gigabit network."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Câble Ethernet : jusqu'à 900 Mbit/s sur un réseau Gigabit."
-          }
-        }
-      }
-    },
     "De la capture de l'image au début de son encodage" : {
       "localizations" : {
         "en" : {
@@ -4555,22 +4353,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "De la capture de l'image au début de son encodage"
-          }
-        }
-      }
-    },
-    "Demander l'accès" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Request access"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Demander l'accès"
           }
         }
       }
@@ -4975,16 +4757,6 @@
         }
       }
     },
-    "Décompression de l'image par cet appareil" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Decompression of the picture by this device"
-          }
-        }
-      }
-    },
     "Décompression de l'image par cet iPad" : {
       "localizations" : {
         "en" : {
@@ -5029,22 +4801,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Définition"
-          }
-        }
-      }
-    },
-    "Définition de la caméra" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Camera resolution"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Définition de la caméra"
           }
         }
       }
@@ -5113,6 +4869,7 @@
         }
       }
     },
+<<<<<<< HEAD
     "Elle ne s'installe pas d'ici. Ouvrez Admin pour en savoir plus." : {
       "localizations" : {
         "en" : {
@@ -5145,6 +4902,8 @@
         }
       }
     },
+=======
+>>>>>>> claude/refonte-ios-session
     "Empreinte" : {
       "localizations" : {
         "en" : {
@@ -5305,22 +5064,6 @@
         }
       }
     },
-    "En attente de votre téléphone… Le code change dans %lld min." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Waiting for your phone… The code changes in %lld min."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En attente de votre téléphone… Le code change dans %lld min."
-          }
-        }
-      }
-    },
     "En attente des premières mesures de l'image." : {
       "localizations" : {
         "en" : {
@@ -5397,22 +5140,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En ligne"
-          }
-        }
-      }
-    },
-    "En plein écran" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "In full screen"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En plein écran"
           }
         }
       }
@@ -5529,22 +5256,6 @@
         }
       }
     },
-    "Entrée" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enter"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Entrée"
-          }
-        }
-      }
-    },
     "Environ 30 secondes. Une session en cours sera coupée." : {
       "localizations" : {
         "en" : {
@@ -5593,22 +5304,6 @@
         }
       }
     },
-    "Envoie le micro de cet appareil à l'ordinateur pendant la session, pour parler dans un jeu, un appel ou une visio." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sends this device's microphone to the computer during the session, to talk in a game, a call or a video meeting."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Envoie le micro de cet appareil à l'ordinateur pendant la session, pour parler dans un jeu, un appel ou une visio."
-          }
-        }
-      }
-    },
     "Envoyer" : {
       "localizations" : {
         "en" : {
@@ -5625,22 +5320,6 @@
         }
       }
     },
-    "Envoyer le journal" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Send the log"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Envoyer le journal"
-          }
-        }
-      }
-    },
     "Envoyer à un appareil" : {
       "localizations" : {
         "en" : {
@@ -5653,6 +5332,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Envoyer à un appareil"
+          }
+        }
+      }
+    },
+    "Envoyer le journal" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send the log"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyer le journal"
           }
         }
       }
@@ -5717,6 +5412,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fermer"
+          }
+        }
+      }
+    },
+    "fermer la fenêtre" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "close the window"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "fermer la fenêtre"
           }
         }
       }
@@ -5945,22 +5656,6 @@
         }
       }
     },
-    "Gérer le compte" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Manage account"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gérer le compte"
-          }
-        }
-      }
-    },
     "H.265 si cet appareil le lit." : {
       "localizations" : {
         "en" : {
@@ -6021,22 +5716,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hors de chez vous"
-          }
-        }
-      }
-    },
-    "Hors de chez vous ?" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Away from home?"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hors de chez vous ?"
           }
         }
       }
@@ -6425,22 +6104,6 @@
         }
       }
     },
-    "Installez KyberNow Station sur l'ordinateur à rejoindre : sur le même réseau, il apparaît ici tout seul. Un ami vous a donné un code ? Entrez-le." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Install KyberNow Station on the computer you want to reach: on the same network, it shows up here by itself. A friend gave you a code? Enter it."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Installez KyberNow Station sur l'ordinateur à rejoindre : sur le même réseau, il apparaît ici tout seul. Un ami vous a donné un code ? Entrez-le."
-          }
-        }
-      }
-    },
     "Inverser l'axe vertical" : {
       "localizations" : {
         "en" : {
@@ -6453,22 +6116,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inverser l'axe vertical"
-          }
-        }
-      }
-    },
-    "Invitez un ami à jouer, prêtez votre PC, ouvrez-le à la famille ou à votre équipe." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Invite a friend to play, lend your PC, open it to your family or your team."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Invitez un ami à jouer, prêtez votre PC, ouvrez-le à la famille ou à votre équipe."
           }
         }
       }
@@ -6501,22 +6148,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Invités"
-          }
-        }
-      }
-    },
-    "Jamais" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Never"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jamais"
           }
         }
       }
@@ -6565,22 +6196,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Joueur"
-          }
-        }
-      }
-    },
-    "Jouez, travaillez et retrouvez votre bureau depuis un autre écran, comme si vous étiez devant." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Play, work and get back to your desktop from another screen, as if you were sitting in front of it."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jouez, travaillez et retrouvez votre bureau depuis un autre écran, comme si vous étiez devant."
           }
         }
       }
@@ -6649,22 +6264,6 @@
         }
       }
     },
-    "KyberNow Link" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Link"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Link"
-          }
-        }
-      }
-    },
     "KyberNow Link continue en arrière-plan" : {
       "localizations" : {
         "en" : {
@@ -6677,54 +6276,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "KyberNow Link continue en arrière-plan"
-          }
-        }
-      }
-    },
-    "KyberNow Link est passée en %@. Mettez aussi la Station à jour : environ une minute, une session en cours sera coupée." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Link is now %@. Update the Station too: about a minute, a session in progress will be cut off."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Link est passée en %@. Mettez aussi la Station à jour : environ une minute, une session en cours sera coupée."
-          }
-        }
-      }
-    },
-    "KyberNow Link est passée en %@. Mettez aussi vos ordinateurs à jour : environ une minute chacun, une session en cours sera coupée." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Link is now %@. Update your computers too: about a minute each, a session in progress will be cut off."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Link est passée en %@. Mettez aussi vos ordinateurs à jour : environ une minute chacun, une session en cours sera coupée."
-          }
-        }
-      }
-    },
-    "KyberNow Link n'a pas accès au micro. Autorisez-le dans les Réglages." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Link can't access the microphone. Allow it in Settings."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Link n'a pas accès au micro. Autorisez-le dans les Réglages."
           }
         }
       }
@@ -6773,54 +6324,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "KyberNow Link pour l'iPhone et l'iPad"
-          }
-        }
-      }
-    },
-    "KyberNow Station %@ est disponible pour cet ordinateur. Environ une minute." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Station %@ is available for this computer. About a minute."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Station %@ est disponible pour cet ordinateur. Environ une minute."
-          }
-        }
-      }
-    },
-    "KyberNow Station %@ est disponible. Elle s'installe sur l'ordinateur, avec l'installateur." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Station %@ is available. It installs on the computer, with the installer."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Station %@ est disponible. Elle s'installe sur l'ordinateur, avec l'installateur."
-          }
-        }
-      }
-    },
-    "KyberNow Station %@ est disponible. Hors de chez vous, l'app ne peut pas mettre à jour la Station : faites-le une fois rentré." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Station %@ is available. Away from home, the app can't update the Station: do it once you're back."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "KyberNow Station %@ est disponible. Hors de chez vous, l'app ne peut pas mettre à jour la Station : faites-le une fois rentré."
           }
         }
       }
@@ -6885,38 +6388,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "L'adresse d'un ordinateur, ou d'une console PlayStation (par un VPN ou depuis un autre réseau)."
-          }
-        }
-      }
-    },
-    "L'adresse du relais de votre compte, si ce n'est pas share.kybernow.app." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your account's relay address, if it isn't share.kybernow.app."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L'adresse du relais de votre compte, si ce n'est pas share.kybernow.app."
-          }
-        }
-      }
-    },
-    "L'enregistrement demande une KyberNow Station plus récente." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recording needs a newer KyberNow Station."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L'enregistrement demande une KyberNow Station plus récente."
           }
         }
       }
@@ -7497,22 +6968,6 @@
         }
       }
     },
-    "La demande a expiré" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The request has expired"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La demande a expiré"
-          }
-        }
-      }
-    },
     "La meilleure image que cet appareil affiche." : {
       "localizations" : {
         "en" : {
@@ -7557,38 +7012,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La mise à jour n'a pas abouti. Ouvrez Admin pour en savoir plus."
-          }
-        }
-      }
-    },
-    "La page de %@ s'ouvre : votre mot de passe ne passe jamais par l'app." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@'s page opens: your password never goes through the app."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La page de %@ s'ouvre : votre mot de passe ne passe jamais par l'app."
-          }
-        }
-      }
-    },
-    "La page du relais s'ouvre : mot de passe, passkey ou double authentification s'y font, jamais dans l'app. Pas encore de compte : « Créer un compte » sur cette page." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The relay's page opens: password, passkey or two-factor authentication happen there, never in the app. No account yet: “Create an account” on that page."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La page du relais s'ouvre : mot de passe, passkey ou double authentification s'y font, jamais dans l'app. Pas encore de compte : « Créer un compte » sur cette page."
           }
         }
       }
@@ -7669,22 +7092,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La version %@ s'installe sur l'ordinateur, avec KyberNow-Station-Setup.exe."
-          }
-        }
-      }
-    },
-    "Laisser les invités parler" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Let guests speak"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Laisser les invités parler"
           }
         }
       }
@@ -7845,22 +7252,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le clavier et la souris tiennent lieu de manette. Une manette branchée les remplace."
-          }
-        }
-      }
-    },
-    "Le code d'un partage, d'un prêt ou d'une invitation." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The code of a share, a loan or an invitation."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le code d'un partage, d'un prêt ou d'une invitation."
           }
         }
       }
@@ -8169,22 +7560,6 @@
         }
       }
     },
-    "Le relais ne répond pas : vérifiez la connexion à Internet, puis réessayez." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The relay isn't answering: check the internet connection, then try again."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le relais ne répond pas : vérifiez la connexion à Internet, puis réessayez."
-          }
-        }
-      }
-    },
     "Le réglage vaudra à la prochaine session." : {
       "localizations" : {
         "en" : {
@@ -8201,18 +7576,18 @@
         }
       }
     },
-    "Le réseau sature" : {
+    "Le relais ne répond pas : vérifiez la connexion à Internet, puis réessayez." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The network is saturated"
+            "value" : "The relay isn't answering: check the internet connection, then try again."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le réseau sature"
+            "value" : "Le relais ne répond pas : vérifiez la connexion à Internet, puis réessayez."
           }
         }
       }
@@ -8293,22 +7668,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le texte copié ici se colle sur l'ordinateur, et inversement."
-          }
-        }
-      }
-    },
-    "Le traitement voix de l'appareil retire le son de l'ordinateur et le bruit autour de vous. Coupez-le pour un micro de studio." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "The device's voice processing removes the computer's sound and the noise around you. Turn it off for a studio microphone."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le traitement voix de l'appareil retire le son de l'ordinateur et le bruit autour de vous. Coupez-le pour un micro de studio."
           }
         }
       }
@@ -8405,22 +7764,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les écrans de l'ordinateur, tels quels"
-          }
-        }
-      }
-    },
-    "Leur micro arrive sur l'ordinateur, pour un jeu ou un appel." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Their microphone reaches the computer, for a game or a call."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Leur micro arrive sur l'ordinateur, pour un jeu ou un appel."
           }
         }
       }
@@ -8649,22 +7992,6 @@
         }
       }
     },
-    "Masquer" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hide"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Masquer"
-          }
-        }
-      }
-    },
     "Masquer la barre" : {
       "localizations" : {
         "en" : {
@@ -8677,6 +8004,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Masquer la barre"
+          }
+        }
+      }
+    },
+    "menu Démarrer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start menu"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "menu Démarrer"
           }
         }
       }
@@ -8729,22 +8072,6 @@
         }
       }
     },
-    "Mettre à jour" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Update"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mettre à jour"
-          }
-        }
-      }
-    },
     "Mettre à jour la Station" : {
       "localizations" : {
         "en" : {
@@ -8777,22 +8104,6 @@
         }
       }
     },
-    "Micro" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Microphone"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Micro"
-          }
-        }
-      }
-    },
     "Mise en paquets et départ sur le réseau" : {
       "localizations" : {
         "en" : {
@@ -8809,22 +8120,6 @@
         }
       }
     },
-    "Mise à jour" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Update"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mise à jour"
-          }
-        }
-      }
-    },
     "Mise à jour de la Station…" : {
       "localizations" : {
         "en" : {
@@ -8837,22 +8132,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mise à jour de la Station…"
-          }
-        }
-      }
-    },
-    "Mise à jour…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Updating…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mise à jour…"
           }
         }
       }
@@ -8969,22 +8248,6 @@
         }
       }
     },
-    "Mot de passe refusé." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Password refused."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mot de passe refusé."
-          }
-        }
-      }
-    },
     "Moyen" : {
       "localizations" : {
         "en" : {
@@ -9029,22 +8292,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Navigateur"
-          }
-        }
-      }
-    },
-    "Ne plus afficher" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Don't show again"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ne plus afficher"
           }
         }
       }
@@ -9113,22 +8360,6 @@
         }
       }
     },
-    "Nouveau QR code" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New QR code"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nouveau QR code"
-          }
-        }
-      }
-    },
     "Nouveau code" : {
       "localizations" : {
         "en" : {
@@ -9157,6 +8388,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Nouveau mot de passe"
+          }
+        }
+      }
+    },
+    "Nouveau QR code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New QR code"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouveau QR code"
           }
         }
       }
@@ -9289,22 +8536,6 @@
         }
       }
     },
-    "Ordinateurs à portée" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Computers in reach"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ordinateurs à portée"
-          }
-        }
-      }
-    },
     "Ou collez le lien kybernow:// copié depuis KyberNow Admin." : {
       "localizations" : {
         "en" : {
@@ -9401,22 +8632,6 @@
         }
       }
     },
-    "Ouvrir le clavier tout seul" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open the keyboard automatically"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ouvrir le clavier tout seul"
-          }
-        }
-      }
-    },
     "Ouvrir les Réglages" : {
       "localizations" : {
         "en" : {
@@ -9497,22 +8712,6 @@
         }
       }
     },
-    "Partager et prêter" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Share and lend"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Partager et prêter"
-          }
-        }
-      }
-    },
     "Pas de caméra disponible sur cet appareil. Collez le lien copié depuis KyberNow Admin." : {
       "localizations" : {
         "en" : {
@@ -9577,22 +8776,6 @@
         }
       }
     },
-    "Pas encore de compte ? Créez-le sur cette page." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No account yet? Create it on this page."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pas encore de compte ? Créez-le sur cette page."
-          }
-        }
-      }
-    },
     "Pas encore de session" : {
       "localizations" : {
         "en" : {
@@ -9625,22 +8808,6 @@
         }
       }
     },
-    "Pas encore installé" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Not installed yet"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pas encore installé"
-          }
-        }
-      }
-    },
     "Pas encore joignable hors de chez vous." : {
       "localizations" : {
         "en" : {
@@ -9657,6 +8824,7 @@
         }
       }
     },
+<<<<<<< HEAD
     "Pas maintenant" : {
       "localizations" : {
         "en" : {
@@ -9709,6 +8877,8 @@
         }
       }
     },
+=======
+>>>>>>> claude/refonte-ios-session
     "Passer en HEVC" : {
       "localizations" : {
         "en" : {
@@ -9821,22 +8991,6 @@
         }
       }
     },
-    "Personne ne l’a acceptée à temps sur %@." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nobody accepted it in time on %@."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Personne ne l’a acceptée à temps sur %@."
-          }
-        }
-      }
-    },
     "Personne pour l'instant." : {
       "localizations" : {
         "en" : {
@@ -9917,6 +9071,22 @@
         }
       }
     },
+    "plein écran" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "full screen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "plein écran"
+          }
+        }
+      }
+    },
     "Plus de débit" : {
       "localizations" : {
         "en" : {
@@ -9929,22 +9099,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plus de débit"
-          }
-        }
-      }
-    },
-    "Plus tard" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Later"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Plus tard"
           }
         }
       }
@@ -10077,22 +9231,6 @@
         }
       }
     },
-    "Pour un relais privé : son gestionnaire le compare avant d'accepter cet appareil." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "For a private relay: its manager compares it before accepting this device."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pour un relais privé : son gestionnaire le compare avant d'accepter cet appareil."
-          }
-        }
-      }
-    },
     "Pour une séance, valable 24 h." : {
       "localizations" : {
         "en" : {
@@ -10137,6 +9275,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prendre la souris"
+          }
+        }
+      }
+    },
+    "Préparation du journal…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing the log…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Préparation du journal…"
           }
         }
       }
@@ -10205,22 +9359,6 @@
         }
       }
     },
-    "Profil, format et débit vous suivent d'un appareil à l'autre." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Profile, format and bitrate follow you from one device to another."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Profil, format et débit vous suivent d'un appareil à l'autre."
-          }
-        }
-      }
-    },
     "Préparation de l'ordinateur" : {
       "localizations" : {
         "en" : {
@@ -10249,22 +9387,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Préparation de l'écran"
-          }
-        }
-      }
-    },
-    "Préparation du journal…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Preparing the log…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Préparation du journal…"
           }
         }
       }
@@ -10413,6 +9535,22 @@
         }
       }
     },
+    "Le réseau sature" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The network is saturated"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le réseau sature"
+          }
+        }
+      }
+    },
     "PyroWave en Wi-Fi" : {
       "localizations" : {
         "en" : {
@@ -10473,22 +9611,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "QR code d'appairage"
-          }
-        }
-      }
-    },
-    "QR code de connexion" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "QR code to sign in"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "QR code de connexion"
           }
         }
       }
@@ -10813,22 +9935,6 @@
         }
       }
     },
-    "Rejoignez votre ordinateur de n'importe où, sans rien régler sur votre box." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reach your computer from anywhere, with nothing to set up on your router."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rejoignez votre ordinateur de n'importe où, sans rien régler sur votre box."
-          }
-        }
-      }
-    },
     "Rejoindre" : {
       "localizations" : {
         "en" : {
@@ -10861,34 +9967,18 @@
         }
       }
     },
-    "Relais" : {
+    "relais.exemple.org:9443" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Relay"
+            "value" : "relay.example.org:9443"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Relais"
-          }
-        }
-      }
-    },
-    "Relais : %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Relay: %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Relais : %@"
+            "value" : "relais.exemple.org:9443"
           }
         }
       }
@@ -11309,54 +10399,6 @@
         }
       }
     },
-    "Retrouvez vos ordinateurs" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Find your computers"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Retrouvez vos ordinateurs"
-          }
-        }
-      }
-    },
-    "Retrouvez vos ordinateurs partout" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Find your computers everywhere"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Retrouvez vos ordinateurs partout"
-          }
-        }
-      }
-    },
-    "Retrouvez-le aussi hors de chez vous et sur vos autres appareils : connectez un compte KyberNow." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Find it away from home and on your other devices too: connect a KyberNow account."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Retrouvez-le aussi hors de chez vous et sur vos autres appareils : connectez un compte KyberNow."
-          }
-        }
-      }
-    },
     "Revenir" : {
       "localizations" : {
         "en" : {
@@ -11385,22 +10427,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Revenir au réglage automatique"
-          }
-        }
-      }
-    },
-    "Revoir l'accueil" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show the welcome again"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Revoir l'accueil"
           }
         }
       }
@@ -11465,22 +10491,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Réactivité au départ"
-          }
-        }
-      }
-    },
-    "Réduire l'écho et le bruit" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reduce echo and noise"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Réduire l'écho et le bruit"
           }
         }
       }
@@ -11853,22 +10863,6 @@
         }
       }
     },
-    "Scannez ce QR code avec votre téléphone, puis enregistrez ou partagez le journal." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scan this QR code with your phone, then save or share the log."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scannez ce QR code avec votre téléphone, puis enregistrez ou partagez le journal."
-          }
-        }
-      }
-    },
     "Scannez ce code avec votre téléphone pour ouvrir Admin." : {
       "localizations" : {
         "en" : {
@@ -11901,18 +10895,18 @@
         }
       }
     },
-    "Scannez le QR code avec votre téléphone," : {
+    "Scannez ce QR code avec votre téléphone, puis enregistrez ou partagez le journal." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scan the QR code with your phone,"
+            "value" : "Scan this QR code with your phone, then save or share the log."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scannez le QR code avec votre téléphone,"
+            "value" : "Scannez ce QR code avec votre téléphone, puis enregistrez ou partagez le journal."
           }
         }
       }
@@ -11997,6 +10991,7 @@
         }
       }
     },
+<<<<<<< HEAD
     "Se déconnecter de %@ ? Ses ordinateurs quittent cet appareil ; ceux que vous avez appairés restent." : {
       "localizations" : {
         "en" : {
@@ -12045,6 +11040,8 @@
         }
       }
     },
+=======
+>>>>>>> claude/refonte-ios-session
     "Sensibilité" : {
       "localizations" : {
         "en" : {
@@ -12185,6 +11182,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Son"
+          }
+        }
+      }
+    },
+    "son %@%@ après l'image" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sound %@%@ after the picture"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "son %@%@ après l'image"
           }
         }
       }
@@ -12813,22 +11826,6 @@
         }
       }
     },
-    "Sur tous vos appareils, même hors de chez vous." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "On all your devices, even away from home."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sur tous vos appareils, même hors de chez vous."
-          }
-        }
-      }
-    },
     "Sur votre Mac, votre PC ou votre téléphone : Ajouter un ordinateur ou une console › PlayStation › Envoyer à un appareil, puis saisissez ce code." : {
       "localizations" : {
         "en" : {
@@ -12973,6 +11970,22 @@
         }
       }
     },
+    "tampon %@ · sortie %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "buffer %@ · output %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tampon %@ · sortie %@"
+          }
+        }
+      }
+    },
     "Tampon son" : {
       "localizations" : {
         "en" : {
@@ -13021,22 +12034,6 @@
         }
       }
     },
-    "Terminer" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Done"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Terminer"
-          }
-        }
-      }
-    },
     "Terminé" : {
       "localizations" : {
         "en" : {
@@ -13049,6 +12046,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Terminé"
+          }
+        }
+      }
+    },
+    "Terminer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Done"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminer"
           }
         }
       }
@@ -13101,22 +12114,6 @@
         }
       }
     },
-    "Touche %lld" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Key %lld"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Touche %lld"
-          }
-        }
-      }
-    },
     "Touche ⊞ seule" : {
       "localizations" : {
         "en" : {
@@ -13129,6 +12126,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Touche ⊞ seule"
+          }
+        }
+      }
+    },
+    "Touche %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Key %lld"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touche %lld"
           }
         }
       }
@@ -13213,22 +12226,6 @@
         }
       }
     },
-    "Toujours" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Always"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Toujours"
-          }
-        }
-      }
-    },
     "Toujours autoriser" : {
       "localizations" : {
         "en" : {
@@ -13261,22 +12258,6 @@
         }
       }
     },
-    "Tous vos appareils" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All your devices"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tous vos appareils"
-          }
-        }
-      }
-    },
     "Tout l'iPad est le pavé tactile : un doigt déplace le pointeur, toucher clique, deux doigts pour le clic droit et la molette. Le trackpad et le clavier vont aussi à l'ordinateur." : {
       "localizations" : {
         "en" : {
@@ -13305,22 +12286,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tout l'iPhone est le pavé tactile : un doigt déplace le pointeur, toucher clique, deux doigts pour le clic droit et la molette."
-          }
-        }
-      }
-    },
-    "Tout mettre à jour" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Update all"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tout mettre à jour"
           }
         }
       }
@@ -13485,6 +12450,7 @@
         }
       }
     },
+<<<<<<< HEAD
     "Téléchargement : %@" : {
       "localizations" : {
         "en" : {
@@ -13517,6 +12483,8 @@
         }
       }
     },
+=======
+>>>>>>> claude/refonte-ios-session
     "Téléviseur LG" : {
       "localizations" : {
         "en" : {
@@ -13533,22 +12501,6 @@
         }
       }
     },
-    "Un ami vous ouvre son ordinateur : entrez le code qu'il vous a donné." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A friend opens their computer to you: enter the code they gave you."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un ami vous ouvre son ordinateur : entrez le code qu'il vous a donné."
-          }
-        }
-      }
-    },
     "Un appareil" : {
       "localizations" : {
         "en" : {
@@ -13561,38 +12513,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Un appareil"
-          }
-        }
-      }
-    },
-    "Un autre relais" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Another relay"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un autre relais"
-          }
-        }
-      }
-    },
-    "Un autre relais…" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Another relay…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un autre relais…"
           }
         }
       }
@@ -13625,54 +12545,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Un clic à chaque appui ; un tic quand un stick quitte le centre, change de direction ou arrive en butée."
-          }
-        }
-      }
-    },
-    "Un code" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A code"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un code"
-          }
-        }
-      }
-    },
-    "Un code s'affiche : vous l'approuvez depuis votre téléphone." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A code appears: you approve it from your phone."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un code s'affiche : vous l'approuvez depuis votre téléphone."
-          }
-        }
-      }
-    },
-    "Un compte KyberNow, et vos ordinateurs vous attendent partout." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A KyberNow account, and your computers wait for you everywhere."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un compte KyberNow, et vos ordinateurs vous attendent partout."
           }
         }
       }
@@ -13757,6 +12629,54 @@
         }
       }
     },
+    "Verrouiller" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lock"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verrouiller"
+          }
+        }
+      }
+    },
+    "verrouiller" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lock"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "verrouiller"
+          }
+        }
+      }
+    },
+    "verrouiller, changer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lock, switch user"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "verrouiller, changer"
+          }
+        }
+      }
+    },
     "VPN ou réseau sans découverte" : {
       "localizations" : {
         "en" : {
@@ -13789,6 +12709,7 @@
         }
       }
     },
+<<<<<<< HEAD
     "Verrouiller" : {
       "localizations" : {
         "en" : {
@@ -13821,6 +12742,8 @@
         }
       }
     },
+=======
+>>>>>>> claude/refonte-ios-session
     "Version" : {
       "localizations" : {
         "en" : {
@@ -13833,22 +12756,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Version"
-          }
-        }
-      }
-    },
-    "Version %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Version %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Version %@"
           }
         }
       }
@@ -13981,6 +12888,7 @@
         }
       }
     },
+<<<<<<< HEAD
     "Vos Stations aussi ont une mise à jour" : {
       "localizations" : {
         "en" : {
@@ -14013,6 +12921,8 @@
         }
       }
     },
+=======
+>>>>>>> claude/refonte-ios-session
     "Vos ordinateurs" : {
       "localizations" : {
         "en" : {
@@ -14025,22 +12935,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vos ordinateurs"
-          }
-        }
-      }
-    },
-    "Vos ordinateurs apparaissent d'eux-mêmes partout où vous vous connectez." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your computers show up by themselves wherever you sign in."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vos ordinateurs apparaissent d'eux-mêmes partout où vous vous connectez."
           }
         }
       }
@@ -14077,6 +12971,7 @@
         }
       }
     },
+<<<<<<< HEAD
     "Vos réglages" : {
       "localizations" : {
         "en" : {
@@ -14109,6 +13004,8 @@
         }
       }
     },
+=======
+>>>>>>> claude/refonte-ios-session
     "Votre ami entre ce code avec « Rejoindre avec un code » dans KyberNow Link, ou ouvre ce lien dans un navigateur." : {
       "localizations" : {
         "en" : {
@@ -14185,22 +13082,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Votre créneau, jusqu'à %@"
-          }
-        }
-      }
-    },
-    "Votre ordinateur, sur tous vos appareils" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your computer, on all your devices"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Votre ordinateur, sur tous vos appareils"
           }
         }
       }
@@ -14397,54 +13278,6 @@
         }
       }
     },
-    "aujourd'hui, %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "today, %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "aujourd'hui, %@"
-          }
-        }
-      }
-    },
-    "bureau" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "desktop"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "bureau"
-          }
-        }
-      }
-    },
-    "capture" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "screenshot"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "capture"
-          }
-        }
-      }
-    },
     "casque" : {
       "localizations" : {
         "en" : {
@@ -14457,22 +13290,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "casque"
-          }
-        }
-      }
-    },
-    "changer d'app" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "switch apps"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "changer d'app"
           }
         }
       }
@@ -14509,22 +13326,6 @@
         }
       }
     },
-    "fermer la fenêtre" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "close the window"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "fermer la fenêtre"
-          }
-        }
-      }
-    },
     "haut-parleur" : {
       "localizations" : {
         "en" : {
@@ -14553,22 +13354,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "hier"
-          }
-        }
-      }
-    },
-    "hier, %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "yesterday, %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "hier, %@"
           }
         }
       }
@@ -14685,22 +13470,6 @@
         }
       }
     },
-    "la Station ne répond pas" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "the Station isn't responding"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "la Station ne répond pas"
-          }
-        }
-      }
-    },
     "le %@" : {
       "localizations" : {
         "en" : {
@@ -14713,22 +13482,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "le %@"
-          }
-        }
-      }
-    },
-    "menu Démarrer" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Start menu"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "menu Démarrer"
           }
         }
       }
@@ -14797,54 +13550,6 @@
         }
       }
     },
-    "ou ouvrez %@ et entrez le code," : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "or open %@ and enter the code,"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ou ouvrez %@ et entrez le code,"
-          }
-        }
-      }
-    },
-    "ou sans compte" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "or without an account"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ou sans compte"
-          }
-        }
-      }
-    },
-    "plein écran" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "full screen"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "plein écran"
-          }
-        }
-      }
-    },
     "pointillé : une image à %lld i/s" : {
       "localizations" : {
         "en" : {
@@ -14857,38 +13562,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "pointillé : une image à %lld i/s"
-          }
-        }
-      }
-    },
-    "puis touchez « Connecter »." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "then tap “Connect”."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "puis touchez « Connecter »."
-          }
-        }
-      }
-    },
-    "relais.exemple.org:9443" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "relay.example.org:9443"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "relais.exemple.org:9443"
           }
         }
       }
@@ -14957,22 +13630,6 @@
         }
       }
     },
-    "son %@%@ après l'image" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "sound %@%@ after the picture"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "son %@%@ après l'image"
-          }
-        }
-      }
-    },
     "sur l'ordinateur" : {
       "localizations" : {
         "en" : {
@@ -14985,22 +13642,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "sur l'ordinateur"
-          }
-        }
-      }
-    },
-    "tampon %@ · sortie %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "buffer %@ · output %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "tampon %@ · sortie %@"
           }
         }
       }
@@ -15021,6 +13662,7 @@
         }
       }
     },
+<<<<<<< HEAD
     "verrouiller" : {
       "localizations" : {
         "en" : {
@@ -15069,6 +13711,8 @@
         }
       }
     },
+=======
+>>>>>>> claude/refonte-ios-session
     "« Comme cet écran » demande cette définition à l'ordinateur." : {
       "localizations" : {
         "en" : {
@@ -15325,38 +13969,6 @@
         }
       }
     },
-    "Éteindre la caméra" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn off camera"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Éteindre la caméra"
-          }
-        }
-      }
-    },
-    "à l'instant" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "just now"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "à l'instant"
-          }
-        }
-      }
-    },
     "⌃⌥⌘M pour rendre la souris" : {
       "localizations" : {
         "en" : {
@@ -15369,22 +13981,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "⌃⌥⌘M pour rendre la souris"
-          }
-        }
-      }
-    },
-    "⌘ Espace" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "⌘ Space"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "⌘ Espace"
           }
         }
       }
@@ -15405,6 +14001,22 @@
         }
       }
     },
+    "⌘ Espace" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘ Space"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "⌘ Espace"
+          }
+        }
+      }
+    },
     "⌥ ⌘ Échap" : {
       "localizations" : {
         "en" : {
@@ -15421,6 +14033,1526 @@
         }
       }
     },
+    "Cette invitation ajoute l'ordinateur à vos appareils. Entrez le mot de passe donné avec le code." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This invitation adds the computer to your devices. Enter the password given with the code."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette invitation ajoute l'ordinateur à vos appareils. Entrez le mot de passe donné avec le code."
+          }
+        }
+      }
+    },
+    "Ajout de l'ordinateur…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adding the computer…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajout de l'ordinateur…"
+          }
+        }
+      }
+    },
+    "Ajout d'%@…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adding %@…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajout d'%@…"
+          }
+        }
+      }
+    },
+    "Ajout de %@…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adding %@…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajout de %@…"
+          }
+        }
+      }
+    },
+    "%@ est ajouté." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ has been added."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ est ajouté."
+          }
+        }
+      }
+    },
+    "Mot de passe refusé." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password refused."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mot de passe refusé."
+          }
+        }
+      }
+    },
+    "Le code d'un partage, d'un prêt ou d'une invitation." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The code of a share, a loan or an invitation."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le code d'un partage, d'un prêt ou d'une invitation."
+          }
+        }
+      }
+    },
+    "Afficher" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher"
+          }
+        }
+      }
+    },
+    "Masquer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer"
+          }
+        }
+      }
+    },
+    "Retrouvez vos ordinateurs" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find your computers"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retrouvez vos ordinateurs"
+          }
+        }
+      }
+    },
+    "Avec un compte KyberNow, vos ordinateurs et ceux qu'on vous a ouverts arrivent ici, où que vous soyez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With a KyberNow account, your computers and the ones opened to you show up here, wherever you are."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec un compte KyberNow, vos ordinateurs et ceux qu'on vous a ouverts arrivent ici, où que vous soyez."
+          }
+        }
+      }
+    },
+    "La page du relais s'ouvre : mot de passe, passkey ou double authentification s'y font, jamais dans l'app. Pas encore de compte : « Créer un compte » sur cette page." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The relay's page opens: password, passkey or two-factor authentication happen there, never in the app. No account yet: “Create an account” on that page."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La page du relais s'ouvre : mot de passe, passkey ou double authentification s'y font, jamais dans l'app. Pas encore de compte : « Créer un compte » sur cette page."
+          }
+        }
+      }
+    },
+    "Un code s'affiche : vous l'approuvez depuis votre téléphone." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A code appears: you approve it from your phone."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un code s'affiche : vous l'approuvez depuis votre téléphone."
+          }
+        }
+      }
+    },
+    "ou sans compte" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "or without an account"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ou sans compte"
+          }
+        }
+      }
+    },
+    "Connexion au compte…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signing in…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connexion au compte…"
+          }
+        }
+      }
+    },
+    "Connecté à %@." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signed in to %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecté à %@."
+          }
+        }
+      }
+    },
+    "Scannez le QR code avec votre téléphone," : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan the QR code with your phone,"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scannez le QR code avec votre téléphone,"
+          }
+        }
+      }
+    },
+    "ou ouvrez %@ et entrez le code," : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "or open %@ and enter the code,"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ou ouvrez %@ et entrez le code,"
+          }
+        }
+      }
+    },
+    "puis touchez « Connecter »." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "then tap “Connect”."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "puis touchez « Connecter »."
+          }
+        }
+      }
+    },
+    "QR code de connexion" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR code to sign in"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR code de connexion"
+          }
+        }
+      }
+    },
+    "En attente de votre téléphone… Le code change dans %lld min." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for your phone… The code changes in %lld min."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente de votre téléphone… Le code change dans %lld min."
+          }
+        }
+      }
+    },
+    "Relais : %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relay: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relais : %@"
+          }
+        }
+      }
+    },
+    "Un autre relais…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another relay…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un autre relais…"
+          }
+        }
+      }
+    },
+    "Un autre relais" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Another relay"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un autre relais"
+          }
+        }
+      }
+    },
+    "Relais" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relay"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relais"
+          }
+        }
+      }
+    },
+    "L'adresse du relais de votre compte, si ce n'est pas share.kybernow.app." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your account's relay address, if it isn't share.kybernow.app."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'adresse du relais de votre compte, si ce n'est pas share.kybernow.app."
+          }
+        }
+      }
+    },
+    "Comptes" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accounts"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comptes"
+          }
+        }
+      }
+    },
+    "Créer un compte, changer son mot de passe ou le supprimer : sur la page du compte." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create an account, change its password or delete it: on the account's page."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Créer un compte, changer son mot de passe ou le supprimer : sur la page du compte."
+          }
+        }
+      }
+    },
+    "Gérer le compte" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manage account"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gérer le compte"
+          }
+        }
+      }
+    },
+    "Se déconnecter de %@ ? Ses ordinateurs quittent cet appareil ; ceux que vous avez appairés restent." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign out of %@? Its computers leave this device; the ones you paired stay."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se déconnecter de %@ ? Ses ordinateurs quittent cet appareil ; ceux que vous avez appairés restent."
+          }
+        }
+      }
+    },
+    "Aucun compte." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No account."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun compte."
+          }
+        }
+      }
+    },
+    "Se déconnecter du compte" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign out"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se déconnecter"
+          }
+        }
+      }
+    },
+    "En plein écran" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In full screen"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En plein écran"
+          }
+        }
+      }
+    },
+    "Toujours" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toujours"
+          }
+        }
+      }
+    },
+    "Jamais" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Never"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jamais"
+          }
+        }
+      }
+    },
+    "KyberNow Station %@ est disponible pour cet ordinateur. Environ une minute." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Station %@ is available for this computer. About a minute."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Station %@ est disponible pour cet ordinateur. Environ une minute."
+          }
+        }
+      }
+    },
+    "KyberNow Station %@ est disponible. Elle s'installe sur l'ordinateur, avec l'installateur." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Station %@ is available. It installs on the computer, with the installer."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Station %@ est disponible. Elle s'installe sur l'ordinateur, avec l'installateur."
+          }
+        }
+      }
+    },
+    "KyberNow Station %@ est disponible. Hors de chez vous, l'app ne peut pas mettre à jour la Station : faites-le une fois rentré." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Station %@ is available. Away from home, the app can't update the Station: do it once you're back."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Station %@ est disponible. Hors de chez vous, l'app ne peut pas mettre à jour la Station : faites-le une fois rentré."
+          }
+        }
+      }
+    },
+    "Mettre à jour" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mettre à jour"
+          }
+        }
+      }
+    },
+    "Plus tard" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Later"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus tard"
+          }
+        }
+      }
+    },
+    "Mise à jour" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mise à jour"
+          }
+        }
+      }
+    },
+    "%@ a aussi une mise à jour" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ has an update too"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ a aussi une mise à jour"
+          }
+        }
+      }
+    },
+    "KyberNow Link est passée en %@. Mettez aussi la Station à jour : environ une minute, une session en cours sera coupée." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Link is now %@. Update the Station too: about a minute, a session in progress will be cut off."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Link est passée en %@. Mettez aussi la Station à jour : environ une minute, une session en cours sera coupée."
+          }
+        }
+      }
+    },
+    "Vos Stations aussi ont une mise à jour" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your Stations have an update too"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos Stations aussi ont une mise à jour"
+          }
+        }
+      }
+    },
+    "KyberNow Link est passée en %@. Mettez aussi vos ordinateurs à jour : environ une minute chacun, une session en cours sera coupée." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Link is now %@. Update your computers too: about a minute each, a session in progress will be cut off."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Link est passée en %@. Mettez aussi vos ordinateurs à jour : environ une minute chacun, une session en cours sera coupée."
+          }
+        }
+      }
+    },
+    "Version %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version %@"
+          }
+        }
+      }
+    },
+    "Tout mettre à jour" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update all"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tout mettre à jour"
+          }
+        }
+      }
+    },
+    "Mise à jour…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Updating…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mise à jour…"
+          }
+        }
+      }
+    },
+    "Connecter un compte" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect an account"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecter un compte"
+          }
+        }
+      }
+    },
+    "Connecter un compte KyberNow" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect a KyberNow account"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connecter un compte KyberNow"
+          }
+        }
+      }
+    },
+    "Bienvenue · %lld / 3" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Welcome · %lld / 3"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bienvenue · %lld / 3"
+          }
+        }
+      }
+    },
+    "Passer" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skip"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passer"
+          }
+        }
+      }
+    },
+    "Votre ordinateur, sur tous vos appareils" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your computer, on all your devices"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre ordinateur, sur tous vos appareils"
+          }
+        }
+      }
+    },
+    "Jouez, travaillez et retrouvez votre bureau depuis un autre écran, comme si vous étiez devant." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play, work and get back to your desktop from another screen, as if you were sitting in front of it."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jouez, travaillez et retrouvez votre bureau depuis un autre écran, comme si vous étiez devant."
+          }
+        }
+      }
+    },
+    "Avec un compte, tout vous suit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With an account, everything follows you"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec un compte, tout vous suit"
+          }
+        }
+      }
+    },
+    "Un compte KyberNow, et vos ordinateurs vous attendent partout." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A KyberNow account, and your computers wait for you everywhere."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un compte KyberNow, et vos ordinateurs vous attendent partout."
+          }
+        }
+      }
+    },
+    "Rejoignez votre ordinateur de n'importe où, sans rien régler sur votre box." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reach your computer from anywhere, with nothing to set up on your router."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rejoignez votre ordinateur de n'importe où, sans rien régler sur votre box."
+          }
+        }
+      }
+    },
+    "Tous vos appareils" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All your devices"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tous vos appareils"
+          }
+        }
+      }
+    },
+    "Vos ordinateurs apparaissent d'eux-mêmes partout où vous vous connectez." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your computers show up by themselves wherever you sign in."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos ordinateurs apparaissent d'eux-mêmes partout où vous vous connectez."
+          }
+        }
+      }
+    },
+    "Partager et prêter" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share and lend"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partager et prêter"
+          }
+        }
+      }
+    },
+    "Invitez un ami à jouer, prêtez votre PC, ouvrez-le à la famille ou à votre équipe." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invite a friend to play, lend your PC, open it to your family or your team."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitez un ami à jouer, prêtez votre PC, ouvrez-le à la famille ou à votre équipe."
+          }
+        }
+      }
+    },
+    "Vos réglages" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your settings"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos réglages"
+          }
+        }
+      }
+    },
+    "Profil, format et débit vous suivent d'un appareil à l'autre." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profile, format and bitrate follow you from one device to another."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil, format et débit vous suivent d'un appareil à l'autre."
+          }
+        }
+      }
+    },
+    "Créer un compte" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create an account"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Créer un compte"
+          }
+        }
+      }
+    },
+    "Continuer sans compte" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue without an account"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuer sans compte"
+          }
+        }
+      }
+    },
+    "La page de %@ s'ouvre : votre mot de passe ne passe jamais par l'app." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@'s page opens: your password never goes through the app."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La page de %@ s'ouvre : votre mot de passe ne passe jamais par l'app."
+          }
+        }
+      }
+    },
+    "Créez votre compte dans le navigateur, puis revenez ici : « Connecter un compte »." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create your account in the browser, then come back here: “Connect an account”."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Créez votre compte dans le navigateur, puis revenez ici : « Connecter un compte »."
+          }
+        }
+      }
+    },
+    "Pas encore de compte ? Créez-le sur cette page." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No account yet? Create it on this page."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas encore de compte ? Créez-le sur cette page."
+          }
+        }
+      }
+    },
+    "Ajoutez votre ordinateur" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add your computer"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajoutez votre ordinateur"
+          }
+        }
+      }
+    },
+    "Installez KyberNow Station sur l'ordinateur à rejoindre : sur le même réseau, il apparaît ici tout seul. Un ami vous a donné un code ? Entrez-le." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Install KyberNow Station on the computer you want to reach: on the same network, it shows up here by itself. A friend gave you a code? Enter it."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Installez KyberNow Station sur l'ordinateur à rejoindre : sur le même réseau, il apparaît ici tout seul. Un ami vous a donné un code ? Entrez-le."
+          }
+        }
+      }
+    },
+    "Ordinateurs à portée" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Computers in reach"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordinateurs à portée"
+          }
+        }
+      }
+    },
+    "Un code" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A code"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un code"
+          }
+        }
+      }
+    },
+    "Un ami vous ouvre son ordinateur : entrez le code qu'il vous a donné." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A friend opens their computer to you: enter the code they gave you."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un ami vous ouvre son ordinateur : entrez le code qu'il vous a donné."
+          }
+        }
+      }
+    },
+    "Pas encore installé" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not installed yet"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas encore installé"
+          }
+        }
+      }
+    },
+    "Téléchargez KyberNow Station sur l'ordinateur à rejoindre." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download KyberNow Station on the computer you want to reach."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Téléchargez KyberNow Station sur l'ordinateur à rejoindre."
+          }
+        }
+      }
+    },
+    "Revoir l'accueil" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the welcome again"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revoir l'accueil"
+          }
+        }
+      }
+    },
+    "Compte KyberNow" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow account"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compte KyberNow"
+          }
+        }
+      }
+    },
+    "Retrouvez vos ordinateurs partout" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find your computers everywhere"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retrouvez vos ordinateurs partout"
+          }
+        }
+      }
+    },
+    "Sur tous vos appareils, même hors de chez vous." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On all your devices, even away from home."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur tous vos appareils, même hors de chez vous."
+          }
+        }
+      }
+    },
+    "Ne plus afficher" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don't show again"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne plus afficher"
+          }
+        }
+      }
+    },
+    "Hors de chez vous ?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Away from home?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hors de chez vous ?"
+          }
+        }
+      }
+    },
+    "%@ n'est pas sur ce réseau. Pour le rejoindre d'où vous êtes, connectez un compte KyberNow : votre ordinateur vous suit partout, sans rien régler sur votre box." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ isn't on this network. To reach it from where you are, connect a KyberNow account: your computer follows you everywhere, with nothing to set up on your router."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n'est pas sur ce réseau. Pour le rejoindre d'où vous êtes, connectez un compte KyberNow : votre ordinateur vous suit partout, sans rien régler sur votre box."
+          }
+        }
+      }
+    },
+    "Pas maintenant" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not now"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas maintenant"
+          }
+        }
+      }
+    },
+    "Retrouvez-le aussi hors de chez vous et sur vos autres appareils : connectez un compte KyberNow." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Find it away from home and on your other devices too: connect a KyberNow account."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retrouvez-le aussi hors de chez vous et sur vos autres appareils : connectez un compte KyberNow."
+          }
+        }
+      }
+    },
+    "Micro" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Microphone"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Micro"
+          }
+        }
+      }
+    },
+    "Envoie le micro de cet appareil à l'ordinateur pendant la session, pour parler dans un jeu, un appel ou une visio." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sends this device's microphone to the computer during the session, to talk in a game, a call or a video meeting."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoie le micro de cet appareil à l'ordinateur pendant la session, pour parler dans un jeu, un appel ou une visio."
+          }
+        }
+      }
+    },
+    "Celui du système" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "System default"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Celui du système"
+          }
+        }
+      }
+    },
+    "Réduire l'écho et le bruit" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reduce echo and noise"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réduire l'écho et le bruit"
+          }
+        }
+      }
+    },
+    "Le traitement voix de l'appareil retire le son de l'ordinateur et le bruit autour de vous. Coupez-le pour un micro de studio." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The device's voice processing removes the computer's sound and the noise around you. Turn it off for a studio microphone."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le traitement voix de l'appareil retire le son de l'ordinateur et le bruit autour de vous. Coupez-le pour un micro de studio."
+          }
+        }
+      }
+    },
+    "Laisser les invités parler" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let guests speak"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laisser les invités parler"
+          }
+        }
+      }
+    },
+    "Leur micro arrive sur l'ordinateur, pour un jeu ou un appel." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Their microphone reaches the computer, for a game or a call."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leur micro arrive sur l'ordinateur, pour un jeu ou un appel."
+          }
+        }
+      }
+    },
+    "KyberNow Link n'a pas accès au micro. Autorisez-le dans les Réglages." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Link can't access the microphone. Allow it in Settings."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KyberNow Link n'a pas accès au micro. Autorisez-le dans les Réglages."
+          }
+        }
+      }
+    },
+    "Caméra…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caméra…"
+          }
+        }
+      }
+    },
+    "Allumer la caméra" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on camera"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allumer la caméra"
+          }
+        }
+      }
+    },
+    "Éteindre la caméra" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn off camera"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Éteindre la caméra"
+          }
+        }
+      }
+    },
     "● Caméra" : {
       "localizations" : {
         "en" : {
@@ -15433,6 +15565,70 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "● Caméra"
+          }
+        }
+      }
+    },
+    "Définition de la caméra" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera resolution"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Définition de la caméra"
+          }
+        }
+      }
+    },
+    "30 images par seconde. En 1080p, la caméra demande environ 4 Mbit/s vers l'ordinateur." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30 frames per second. In 1080p, the camera needs about 4 Mbit/s towards the computer."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "30 images par seconde. En 1080p, la caméra demande environ 4 Mbit/s vers l'ordinateur."
+          }
+        }
+      }
+    },
+    "Choisir un iPhone ou un iPad…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose an iPhone or iPad…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir un iPhone ou un iPad…"
+          }
+        }
+      }
+    },
+    "Elle ne s'installe pas d'ici. Ouvrez Admin pour en savoir plus." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It can't be installed from here. Open Admin to learn more."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elle ne s'installe pas d'ici. Ouvrez Admin pour en savoir plus."
           }
         }
       }
