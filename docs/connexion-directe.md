@@ -2,7 +2,7 @@
 
 [English](connexion-directe.en.md) · Français
 
-**Écrit** (29/12/2026) : le relais, la Station et le tunnel (`server/relay/tunnel/src/direct`), le cœur (`apps/core/src/direct.rs`), Admin, et Link pour Mac. Les autres apps ont leurs ponts, et leur interrupteur vient avec leurs lots. **Pas encore essayé avec le vrai Kyber ni sur de vrais réseaux** : tant que ce n'est pas fait, le réglage reste éteint d'office.
+**Écrit** (29/12/2026) : le relais, la Station et le tunnel (`server/relay/tunnel/src/direct`), le cœur (`apps/core/src/direct.rs`) et Admin. Les apps ont leurs ponts ; leur interrupteur vient ensuite, Link pour Mac d'abord. **Essayé** dans des réseaux Linux simulés, avec le vrai transport de Kyber ([Mesuré le 29/12/2026](#mesuré-le-29122026)). **Pas encore essayé** avec une vraie Station, de vraies box ni un réseau mobile : tant que ce n'est pas fait, le réglage reste éteint d'office.
 
 Hors du réseau de l'ordinateur, l'image passe par le relais ([relais.md](relais.md)). La connexion directe la fait passer d'un appareil à l'autre quand leurs réseaux le permettent. Le relais reste là, prêt à reprendre.
 
@@ -127,7 +127,7 @@ Faire mieux demanderait d'envoyer l'image en double en permanence, ce qui est ex
 
 - **Il redémarre** : l'image continue par le direct, alors qu'elle s'arrête aujourd'hui. Seul le signe de vie de l'app passe par `kn-direct/1` jusqu'à son retour.
 - **Un appareil de la Station** (compte Kyber) : elle seule en décide, la session continue.
-- **Un compte KyberNow** : seul le relais renouvelle son jeton. La session s'arrête à l'échéance exacte du dernier, sans tolérance : 2 minutes au plus. L'autorisation est raccourcie dès que le relais manque.
+- **Un compte KyberNow** : seul le relais renouvelle son jeton. La session s'arrête à l'échéance exacte du dernier, sans tolérance : 2 minutes au plus. L'autorisation d'un appareil en direct est raccourcie dès que le relais manque ; par le relais, après 25 secondes seulement, pour qu'une courte coupure ne coûte rien.
 - **Une partie sur une console** : elle finit si le relais manque plus de 30 secondes, comme aujourd'hui.
 - Un flux retiré ne survit pas pour autant : il tombe avec son autorisation.
 
@@ -169,7 +169,7 @@ Un relais hébergé chez quelqu'un sait le faire dès sa mise à jour, sur le m�
 
 - **Chiffrement** : l'image reste chiffrée par Kyber de bout en bout, comme aujourd'hui. `kn-direct/1` ajoute TLS 1.3, ses rôles et son ALPN fixés, sans reprise de session.
 - **Qui y a droit** : une demande venue par `admin_tls`, du client dont la session (ou la partie sur console) est en cours, avec son compte, et jamais un invité, l'ami d'un prêt ni un navigateur. Le critère est vérifié à la demande et à chaque signe de vie.
-- **Seuls y passent** les flux de la session d'un appareil et ceux des consoles. Un invité, qui joue ou qui regarde, l'emprunteur d'un prêt, un navigateur, un écran en plus et un envoi entre appareils gardent leur chemin habituel, même à côté d'une session en direct. La Station le dit flux par flux, et jette ce qui arriverait autrement.
+- **Seuls y passent** les flux de la session d'un appareil et ceux des consoles. Un invité, qui joue ou qui regarde, l'emprunteur d'un prêt, un navigateur, un écran en plus et un envoi entre appareils gardent leur chemin habituel, même à côté d'une session en direct. La Station le dit flux par flux, et jette ce qui arriverait autrement. Si un relais ne passe pas ce qu'elle dit, l'app ne cherche pas ; et un flux pas permis qui lui arrive en direct la ramène au relais : l'image ne se fige pas.
 - **Un canal appartient à une autorisation**, et tombe avec elle : il se ferme dès qu'il ne reste ni session d'appareil, ni console. Une seule fonction coupe tout ce qu'un accès tenait ouvert : appareil retiré ou bloqué, droit perdu, compte supprimé, invitation échue, session finie, début d'un prêt, « Accès hors de chez vous » coupé, relais changé, Station détachée. En moins d'une seconde.
 - **Un prêt qui commence** ferme tous les canaux directs, et aucun ne s'ouvre pendant le prêt. Une partie sur une console n'est pas à l'ordinateur prêté : elle continue par le relais, sans s'arrêter.
 - **Une invitation** : son échéance ferme le canal à l'heure juste. Un appareil qu'elle a ajouté ne joint aucune console, par aucun chemin.
