@@ -497,7 +497,9 @@ struct SessionBarView<Slot: View>: View {
 private struct RecordingDot: View {
     @Environment(\.kn) private var kn
     @Environment(\.knUnit) private var u
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.knCalm) private var calm
+    private var reduce: Bool { reduceMotion || calm }
     @State private var dim = false
     var body: some View {
         Circle().fill(kn.bad).frame(width: 8.3 * u, height: 8.3 * u)

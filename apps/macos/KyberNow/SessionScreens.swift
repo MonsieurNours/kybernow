@@ -30,11 +30,15 @@ struct OverlayLog {
         }
     }
 
-    /// « écran 5, 160 Hz, plein écran ».
+    /// « écran 5, 48 à 160 Hz variable, 6016 × 3384 réduit à 3840 × 2160, plein écran ».
     static func place(_ window: NSWindow?) -> String {
         guard let window else { return "sans fenêtre" }
         guard let screen = window.screen else { return "hors écran" }
-        return "écran \(DisplayInfo.displayID(screen) ?? 0), \(screen.maximumFramesPerSecond) Hz, \(window.styleMask.contains(.fullScreen) ? "plein écran" : "fenêtre")"
+        let slow = screen.maximumRefreshInterval > 0 ? Int((1 / screen.maximumRefreshInterval).rounded()) : 0
+        let rate = slow > 0 && slow < screen.maximumFramesPerSecond ? "\(slow) à \(screen.maximumFramesPerSecond) Hz variable" : "\(screen.maximumFramesPerSecond) Hz fixe"
+        let native = DisplayInfo.nativePixels(screen), drawn = (Int(screen.frame.width * screen.backingScaleFactor), Int(screen.frame.height * screen.backingScaleFactor))
+        let pixels = drawn.0 == native.width ? "\(native.width) × \(native.height) natif" : "\(drawn.0) × \(drawn.1) réduit à \(native.width) × \(native.height)"
+        return "écran \(DisplayInfo.displayID(screen) ?? 0), \(rate), \(pixels), \(window.styleMask.contains(.fullScreen) ? "plein écran" : "fenêtre")"
     }
 }
 
