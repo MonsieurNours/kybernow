@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use kybernow_core::console::{DeviceInfo, Mode};
 use kybernow_core::input::keymap;
+use kybernow_core::input::pad_extras::EFFECT_SIZE;
 use kybernow_core::input::{Clock, GamepadRumble, InputPipeline, InputPlatform, MonotonicClock, Options, PadId, PadKey, Pasteboard, PointerLayer, ScreenTarget};
 use kybernow_core::kynput_rs::Pipeline;
 use kybernow_core::latency::Second;
@@ -730,6 +731,10 @@ struct InputCallbacks(Arc<Shared>);
 impl InputPlatform for InputCallbacks {
     fn rumble(&self, r: GamepadRumble) {
         self.0.send(SessionEvent::Rumble(r));
+    }
+
+    fn pad_effect(&self, pad: PadId, report: &[u8; EFFECT_SIZE]) {
+        self.0.send(SessionEvent::PadEffect(pad, *report));
     }
 
     fn combo_formed(&self, _pad: PadId) {

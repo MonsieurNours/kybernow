@@ -47,7 +47,7 @@ internal fun LendPanelContent(
     val was = remember { arrayOf<Any>(duration, steam) }
     val why = LendAvailable.entries.map { lendUnavailableText(it) }
     Frame(computer, tv, actions, warningText) {
-        if (was[0] != lendDuration && lendDuration != LendDuration.DEFAULT) { was[0] = lendDuration; onDuration(lendDuration) }
+        lendDuration?.let { if (was[0] != it && it != LendDuration.DEFAULT) { was[0] = it; onDuration(it) } }
         if (was[1] != lendSteam && lendSteam != LendSteam.FRIEND) { was[1] = lendSteam; onSteam(lendSteam) }
         state.lend.value = view; lendBusy = busy; lendError = error; lendCopy = copy; lendWarning = warning; shareTab = 1
         if (unavailable != null) lendAvailable = LendAvailable.entries.first { it == LendAvailable.OFF || why[it.ordinal] == unavailable }

@@ -99,6 +99,7 @@
 		6FDCDCDBBE4CBF939CD1AF71 /* KyberKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 99A7F2997495AE8E0846FCF2 /* KyberKit.framework */; };
 		70A90A7DC86CAD4E9EB20F3E /* SessionMenuParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4DF20352169E9E3E065AE14 /* SessionMenuParts.swift */; };
 		70C72FBFA5D4292DC710A915 /* CrystalBlockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75C0EFFD1940104A390D7BC4 /* CrystalBlockView.swift */; };
+		71C1D5CBEFA16D6BEF8B5E33 /* PadTraits.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EA9FE2405CE8DB4B7E6DBDF /* PadTraits.swift */; };
 		72E9242B4F7DCC758E7412EA /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0E4AFD0C75F8B87AA9B1CE5 /* Theme.swift */; };
 		73E7C2E5A5EC5FF6E2CE896C /* KyberNowTVApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12EDC65E3A8F60627A1FDE7A /* KyberNowTVApp.swift */; };
 		753A4BDC09BBBF5A5410BA02 /* CrystalBlock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30DC05B920CA4539A4470E75 /* CrystalBlock.swift */; };
@@ -386,6 +387,7 @@
 		99A7F2997495AE8E0846FCF2 /* KyberKit.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = KyberKit.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		99E0EECB23161913D6E07AE1 /* ShortcutsList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutsList.swift; sourceTree = "<group>"; };
 		9D4C7D00D61D4DFD1B56106D /* AddHostView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddHostView.swift; sourceTree = "<group>"; };
+		9EA9FE2405CE8DB4B7E6DBDF /* PadTraits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PadTraits.swift; sourceTree = "<group>"; };
 		A15CC8AD37C29A6268D6F1A1 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		A19F4EA9662B59217966495B /* LatencyReporting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LatencyReporting.swift; sourceTree = "<group>"; };
 		A26CF11E5B808D35095F1072 /* d-eteint-jour.webp */ = {isa = PBXFileReference; path = "d-eteint-jour.webp"; sourceTree = "<group>"; };
@@ -584,6 +586,7 @@
 				BF924BDB17D639C4D686F6D3 /* KeyboardMouse.swift */,
 				7D19025864917F11AC048351 /* KeymapTV.swift */,
 				7A5D35E1D1F39460ADA6CF27 /* MetalSurface.swift */,
+				9EA9FE2405CE8DB4B7E6DBDF /* PadTraits.swift */,
 				2B84B4A8A400002BE10F65BA /* PrivacyInfo.xcprivacy */,
 				244CC1D072B43F4A58082CF6 /* StreamView.swift */,
 			);
@@ -1254,6 +1257,7 @@
 				00722BFAA10040A920BCD6D1 /* MetalSurface.swift in Sources */,
 				EED3E920F231B71EDC66827C /* MicUI.swift in Sources */,
 				CB38A8D03002E45E77403280 /* Motion.swift in Sources */,
+				71C1D5CBEFA16D6BEF8B5E33 /* PadTraits.swift in Sources */,
 				3CE9B57C5767BD6DFC105230 /* PlayStationCore.swift in Sources */,
 				E1F9855C1A43A620CB6CE31A /* PlayStationPart.swift in Sources */,
 				0FBBBDD54F9DA62037A2AA30 /* PyroWaveConfig.swift in Sources */,

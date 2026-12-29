@@ -202,6 +202,8 @@ Shortcuts: ⌃⌥⌘ + letter on the Mac, Ctrl+Alt+Shift + letter on Windows and
 
 A share guest or a borrowing friend does not see this notice (their app does not read the host's `/api/stream/info`).
 
+**Controller seen by games**: “Auto”, “DualSense”, “Xbox”, kept for each computer; “Auto” by default. In a session the change is immediate (“The controller reconnects for a moment.”), and the line says what works with this choice, as told by the core (`Session::pad_choice`): never a promise written in the app. Rules: [dualsense.en.md](dualsense.en.md).
+
 **Brief notices** (« Léa demande à rejoindre. », « Vous pouvez jouer à la manette. », « Image allégée pour suivre. »…): a small capsule centred at the top of the picture, without the bar, with its icon, for a few seconds; it does not take the keyboard from the session. A request's capsule can be picked: the bar opens with the « Partager » or « Prêter l'ordinateur… » panel. With the bar open, no capsule: the pills and chips already show it. Only the shortcuts notice, when the picture arrives, is at the bottom (see “Shortcuts”).
 
 With touch (iPhone, iPad, Android outside the TV):

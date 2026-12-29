@@ -109,8 +109,15 @@ fn words(cx: &Cx<'_>, account: &Account, why: Closed) -> Option<(u16, String)> {
         Closed::NoKey => (
             409,
             cx.tr(
-                "Cet ordinateur n’a encore aucune clé pour s’ouvrir dans un navigateur. Elle s’ajoute dans Admin, sur place.",
-                "This computer has no key yet to open in a browser. It is added in Admin, on site.",
+                "Vous n’avez pas encore de clé pour ouvrir cet ordinateur dans un navigateur. Elle s’ajoute dans Admin, sur place.",
+                "You don’t have a key yet to open this computer in a browser. It is added in Admin, on site.",
+            ),
+        ),
+        Closed::Lent => (
+            409,
+            cx.tr(
+                "Cet ordinateur est prêté en ce moment. Il s’ouvrira ici une fois rendu.",
+                "This computer is lent right now. It will open here once it is given back.",
             ),
         ),
     })
