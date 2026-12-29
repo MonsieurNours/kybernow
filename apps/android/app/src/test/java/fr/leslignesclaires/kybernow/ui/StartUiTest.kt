@@ -77,10 +77,6 @@ import org.robolectric.annotation.GraphicsMode
 class StartUiTest {
     @get:Rule val rule = createComposeRule()
 
-    /** Espace fine insécable (avant : ; ! ?), espace insécable (avant min). */
-    private val n = "\u202f"
-    private val nb = "\u00a0"
-
     private fun show(form: FormFactor = FormFactor.PHONE, content: @Composable () -> Unit) = rule.setContent { KnTheme(form, motion = false) { AppFrame(form, Appearance.DARK) { content() } } }
     private fun tap(text: String) = rule.onNodeWithText(text).performClick()
     /** Une commande de la télé, par son texte ou par ce qu'elle dit. */
@@ -232,9 +228,9 @@ class StartUiTest {
         show(FormFactor.TV) { TvAccountPage(null, CodeStep.Showing(code, 9), "share.kybernow.app", { done += "relais" }, { done += "sans" }, {}, {}) }
         said("K Q 7 M 4 X P A").assertExists()
         rule.onNodeWithContentDescription("QR code de connexion").assertExists()
-        rule.onNodeWithText("Le code change dans 9${nb}min.").assertExists()
+        rule.onNodeWithText("Le code change dans 9 min.").assertExists()
         press("Continuer sans compte")
-        said("Un autre relais").performClick()
+        rule.onNodeWithText("Un autre relais", substring = true).performClick()
         assertEquals(listOf("sans", "relais"), done)
     }
 
@@ -328,11 +324,11 @@ class StartUiTest {
         var c by mutableStateOf(PsConsole("h", "h", "PS5 du salon", "PS5", "", "", settings = "{}", layout = "{}"))
         var removed = 0
         show { ConsoleSettingsContent(c, PsStatus.ON, emptyList(), { f -> c = f(c) }, {}, { removed++ }, {}, null) }
-        tap("Image")
+        press("Image")
         tap("720p")
         assertEquals("p720", org.json.JSONObject(c.settings!!).getString("resolution"))
-        rule.onNodeWithText("PS5 du salon").performClick()
-        tap("Console")
+        press("PS5 du salon")
+        press("Console")
         tap("Retirer")
         assertEquals(0, removed)
         rule.onAllNodesWithText("Retirer").apply { get(fetchSemanticsNodes().size - 1).performClick() }

@@ -80,9 +80,10 @@ private sealed class Step {
     /** La demande n'a pas abouti. */
     data class Declined(val target: Target, val title: String, val why: String, val known: Boolean = false) : Step()
     data object Scan : Step()
-    data object Address : Step()
+    /** [friend] : l'ordinateur d'un ami, qui n'est pas dans la liste. */
+    data class Address(val friend: Boolean = false) : Step()
     /** Premier contact par adresse, ou sans être devant : l'empreinte vue, à confirmer. */
-    data class Verify(val target: Target, val seen: String) : Step()
+    data class Verify(val target: Target, val seen: String, val friend: Boolean = false) : Step()
     data object Wrong : Step()
     data class Account(val target: Target, val known: Boolean = false) : Step()
     data class Added(val host: Host) : Step()
@@ -177,7 +178,7 @@ fun AddHostScreen(
         Step.Choose -> AddListPage(
             block, announced.map { a -> Seen(a.serviceName, a.name, a.address, hosts.any { h -> h.fingerprint != null && h.fingerprint == a.fingerprint || h.address == a.address && h.port == a.port }) },
             { s -> announced.firstOrNull { it.serviceName == s.id }?.let { a -> to(Step.Code(Target(a.address, a.port, a.name, a.fingerprint))) } },
-            AddWays(if (hasCamera) ({ to(Step.Scan) }) else null, { to(Step.Address) }, account, join, { to(Step.FriendList) }, { psStep = PsStep.Tab; to(Step.PlayStation) }), onBack,
+            AddWays(if (hasCamera) ({ to(Step.Scan) }) else null, { to(Step.Address()) }, account, join, { to(Step.FriendList) }, { psStep = PsStep.Tab; to(Step.PlayStation) }), onBack,
         )
         is Step.Code -> {
             var attempt by remember(st) { mutableIntStateOf(0) }
@@ -229,11 +230,11 @@ fun AddHostScreen(
             // Le QR code d'un partage mène à « Rejoindre avec un code » ; celui d'une invitation, au compte d'ami.
             ScanPage(
                 block, if (granted) ({ m -> QrScanner(m) { text -> PairingLink.parse(text)?.let { to(Step.Account(it, known = true)) } ?: Share.parseLink(text)?.let(onShareLink) ?: Lend.parseInvite(text)?.let { to(Step.Friend.of(it)) } } }) else null,
-                t.link("start.scan.scanTheQrCode"), t.link("start.scan.onTheComputerOpenAdmin"), JourneyAct(t.link("start.add.enterAnAddress")) { to(Step.Address) }, back,
+                t.link("start.scan.scanTheQrCode"), t.link("start.scan.onTheComputerOpenAdmin"), JourneyAct(t.link("start.add.enterAnAddress")) { to(Step.Address()) }, back,
             )
         }
-        Step.Address -> AddressPage(block, "", busy, error, { typed -> busy = true; error = null; scope.launch { find(typed, { f -> psStep = startPairing(app.ps, f); to(Step.PlayStation) }, { g, seen -> to(Step.Verify(g, seen)) }) { busy = false; error = t.link("start.address.nothingAnswersAtThisAddress") } } }, back)
-        is Step.Verify -> CheckPage(block, st.target.name, Core.shortFingerprint(st.seen), { to(Step.Account(st.target.copy(fingerprint = st.seen))) }, { to(Step.Wrong) }, back)
+        is Step.Address -> AddressPage(block, "", busy, error, { typed -> busy = true; error = null; scope.launch { find(typed, { f -> psStep = startPairing(app.ps, f); to(Step.PlayStation) }, { g, seen -> to(Step.Verify(g, seen, st.friend)) }) { busy = false; error = t.link("start.address.nothingAnswersAtThisAddress") } } }, back)
+        is Step.Verify -> CheckPage(block, st.target.name, Core.shortFingerprint(st.seen), { to(if (st.friend) Step.Friend(ShareTarget(st.target.address, st.target.port, st.seen), st.target.name) else Step.Account(st.target.copy(fingerprint = st.seen))) }, { to(Step.Wrong) }, back)
         Step.Wrong -> WrongPage(block, list, back)
         is Step.Account -> AccessPage(
             block, t.link("start.credentials.yourAccessTo", "n" to st.target.name), t.link("start.credentials.theUsernameAndPasswordChosen"), if (busy) stringResource(R.string.add_contacting) else t.link("start.credentials.addTheComputer"), "", busy, error,
@@ -260,7 +261,7 @@ fun AddHostScreen(
         Step.PlayStation -> PlayStationPages(block, psStep, { psStep = it }, back, onConsolePaired)
         Step.FriendList -> AddListPage(
             block, announced.map { Seen(it.serviceName, it.name, it.address, false) }, { s -> announced.firstOrNull { it.serviceName == s.id }?.let { a -> to(Step.Friend(ShareTarget(a.address, a.port, a.fingerprint), a.name)) } },
-            null, back, stringResource(R.string.lend_with_account), if (inviteUnreadable) stringResource(R.string.lend_invite_unreadable) else stringResource(R.string.lend_account_way),
+            null, back, stringResource(R.string.lend_with_account), if (inviteUnreadable) stringResource(R.string.lend_invite_unreadable) else stringResource(R.string.lend_account_way), address = { to(Step.Address(friend = true)) },
         )
         is Step.Friend -> {
             var keep by remember(st) { mutableStateOf(true) }

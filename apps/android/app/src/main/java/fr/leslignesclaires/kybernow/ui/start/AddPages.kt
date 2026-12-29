@@ -76,7 +76,7 @@ class AddWays(val scan: (() -> Unit)?, val address: () -> Unit, val account: (()
 
 /** « Ajouter un ordinateur » : ceux du réseau d'abord, puis les autres façons ; [ways] nul : seulement ceux du réseau ([title], [lead]). */
 @Composable
-fun AddListPage(block: HomeBlock?, found: List<Seen>, add: (Seen) -> Unit, ways: AddWays?, back: () -> Unit, title: String = "", lead: String = "") = StartPage(block, Mood(size = if (LocalConfiguration.current.let { it.screenWidthDp >= 600 && it.screenHeightDp >= 520 }) JourneyBlock.Small else null)) { x ->
+fun AddListPage(block: HomeBlock?, found: List<Seen>, add: (Seen) -> Unit, ways: AddWays?, back: () -> Unit, title: String = "", lead: String = "", address: (() -> Unit)? = null) = StartPage(block, Mood(size = if (LocalConfiguration.current.let { it.screenWidthDp >= 600 && it.screenHeightDp >= 520 }) JourneyBlock.Small else null)) { x ->
     val t = texts()
     fun a(k: String) = t.link("start.add.$k")
     val first = remember { FocusRequester() }
@@ -94,7 +94,9 @@ fun AddListPage(block: HomeBlock?, found: List<Seen>, add: (Seen) -> Unit, ways:
                 found.forEach { s -> Way(Icons.laptop, s.name, if (s.known) a("alreadyAdded") else s.where, { add(s) }, if (s.id == at) Modifier.focusRequester(first) else Modifier, act = if (s.known) "" else a("add"), enabled = !s.known) }
             }
         }
-        if (ways != null) Small(a("notInTheList"))
+        if (ways != null || address != null) Small(a("notInTheList"))
+        // L'ordinateur d'un ami, d'un autre réseau ou derrière un VPN : son adresse, puis son empreinte avant tout mot de passe.
+        if (address != null) Ways { Way(Icons.network, a("enterAnAddress"), a("throughAVpnOrAnother"), address) }
         if (ways != null) WayGrid(listOfNotNull(
             ways.scan?.let { go -> { m -> Way(Icons.scan, a("scanAQrCode"), a("theOneInAdminOn"), go, m) } },
             { m -> Way(Icons.network, a("enterAnAddress"), a("throughAVpnOrAnother"), ways.address, if (found.none { !it.known }) m.focusRequester(first) else m) },
