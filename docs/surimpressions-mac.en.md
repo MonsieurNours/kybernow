@@ -39,4 +39,4 @@ CPU time, optimised code, Mac not quite at rest. Between two slices, mouse and k
 - Tooltips are macOS windows, which would make it compose the picture: removed when this is on, their text stays with the screen reader. To be drawn in the picture.
 - On screen: whether a view at opacity 0 keeps the picture direct. Clicks, screen reader and mouse-free control are verified, in a window placed off the displays.
 
-Tests: `apps/macos/tests/peintre` (the painter alone, on every PR), `apps/macos/tests/peinture` (the real interface, off screen, app built first), `apps/macos/tests/surimpression` (on screen, with its user's agreement; `suite.sh` plays `temoin`, `integree` and `transparente`, the last two for 20 s, with the app's envelope).
+Tests: `apps/macos/tests/peintre` (the painter alone, on every PR), `apps/macos/tests/peinture` (the real interface, off screen, app built first), `apps/macos/tests/surimpression` (on screen, with its user's agreement; `suite.sh` plays `temoin` at 60 then 160 frames per second, `integree` and `transparente`, the last two for 20 s, with the app's envelope).

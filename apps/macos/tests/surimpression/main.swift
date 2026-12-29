@@ -25,6 +25,9 @@ struct Judge {
     /// Les lignes qui ont précédé ou accompagné le blocage du 29/12/2026. Comptées ; elles
     /// n'arrêtent l'essai que si la vidéo seule (`temoin`) ne les produit pas.
     static let signs = ["Invalid actual_host_time", "timed out fence", "failed set_cursor_surface"]
+    /// Combien il en faut pour s'arrêter. L'essai 13, sans blocage, a donné deux « timed out fence » en
+    /// quatre minutes et des dizaines de « failed set_cursor_surface » : ceux-ci se comptent seulement.
+    static let enough = ["Invalid actual_host_time": 1, "timed out fence": 5, "failed set_cursor_surface": Int.max]
     /// Celles que `temoin` a déjà montrées sur cet écran, ou toutes pendant `temoin`.
     var normal: Set<String> = []
     /// L'écran essayé, comme l'écrit le journal (« 0x5 ») ; vide : tous.
@@ -46,7 +49,7 @@ struct Judge {
             // L'horloge d'un autre écran n'est pas la nôtre ; les autres lignes ne nomment pas le leur.
             if line.contains("display: 0x"), !display.isEmpty, !line.contains("display: \(display) ") { continue }
             counts[s, default: 0] += 1
-            if !normal.contains(s) { stop("WindowServer : \(s), absent de la vidéo seule") }
+            if !normal.contains(s), counts[s]! >= Self.enough[s]! { stop("WindowServer : \(s), absent de la vidéo seule") }
         }
     }
     /// La première seconde ne compte pas : la fenêtre s'installe.
@@ -78,6 +81,12 @@ func verify() -> Never {
     expect(d.reason == nil && d.counts.isEmpty, "l'horloge d'un autre écran ne compte pas")
     d.log("Invalid actual_host_time received from display: 0x5  new time: 1")
     expect(d.reason != nil && d.counts.count == 1, "horloge de cet écran déréglée, absente de la vidéo seule : arrêt")
+    var g = Judge(start: 0)
+    for _ in 0..<200 { g.log("failed set_cursor_surface") }
+    for _ in 0..<4 { g.log("timed out fence") }
+    expect(g.reason == nil && g.counts["failed set_cursor_surface"] == 200, "ce que l'essai 13 a montré sans blocage : compté, sans arrêt")
+    g.log("timed out fence")
+    expect(g.reason != nil, "les barrières expirées s'accumulent : arrêt")
     var e = Judge(start: 0)
     e.normal = ["Invalid actual_host_time"]
     e.log("Invalid actual_host_time received from display: 0x5  new time: 1")

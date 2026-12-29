@@ -39,4 +39,4 @@ Temps de processeur, code optimisé, Mac pas tout à fait au repos. Entre deux t
 - Les infobulles sont des fenêtres de macOS, qui feraient composer l'image : retirées quand ce tracé est allumé, leur texte reste au lecteur d'écran. À tracer dans l'image.
 - Sur écran : si une vue à l’opacité 0 laisse l’image directe. Clics, lecteur d’écran et conduite sans souris sont vérifiés, dans une fenêtre hors des écrans.
 
-Essais : `apps/macos/tests/peintre` (le peintre seul, à chaque PR), `apps/macos/tests/peinture` (la vraie interface, hors écran, app construite d'abord), `apps/macos/tests/surimpression` (sur écran, avec l'accord de son utilisateur ; `suite.sh` joue `temoin`, `integree` et `transparente`, les deux derniers 20 s, avec l'enveloppe de l'app).
+Essais : `apps/macos/tests/peintre` (le peintre seul, à chaque PR), `apps/macos/tests/peinture` (la vraie interface, hors écran, app construite d'abord), `apps/macos/tests/surimpression` (sur écran, avec l'accord de son utilisateur ; `suite.sh` joue `temoin` à 60 puis 160 images par seconde, `integree` et `transparente`, les deux derniers 20 s, avec l'enveloppe de l'app).
