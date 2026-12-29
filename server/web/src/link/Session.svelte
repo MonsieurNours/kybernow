@@ -581,7 +581,7 @@
 </script>
 
 <div class="legacy">
-<div class="session" class:touch={isTouch} class:under={room.scene !== 'session'} style:--under-bar="{underBar}px" style:--panel-top={panelTop != null ? `${panelTop}px` : null} style:--panel-left={columnPanel?.x != null ? `${columnPanel.x}px` : null} style:--panel-shift={columnPanel?.shift ?? null} style:--panel-room={columnPanel?.room != null ? `${columnPanel.room}px` : null} bind:clientWidth={bar.hostWidth} bind:clientHeight={bar.hostHeight} style:--keys-open={keyboardOpen ? 'calc(100% - var(--vv-h, 100%) - var(--vv-top, 0px) + var(--keys-h))' : null} bind:this={sessionEl} onpointermove={(e) => bar.onPointerMove(e)} onpointerdown={(e) => bar.onPointerDown(e)} onpointerleave={(e) => bar.onPointerLeave(e)} role="application" aria-label={t('session.aria', { host: s.hostname })}>
+<div class="session" class:touch={isTouch} class:under={room.scene !== 'session'} class:through={room.through} style:--under-bar="{underBar}px" style:--panel-top={panelTop != null ? `${panelTop}px` : null} style:--panel-left={columnPanel?.x != null ? `${columnPanel.x}px` : null} style:--panel-shift={columnPanel?.shift ?? null} style:--panel-room={columnPanel?.room != null ? `${columnPanel.room}px` : null} bind:clientWidth={bar.hostWidth} bind:clientHeight={bar.hostHeight} style:--keys-open={keyboardOpen ? 'calc(100% - var(--vv-h, 100%) - var(--vv-top, 0px) + var(--keys-h))' : null} bind:this={sessionEl} onpointermove={(e) => bar.onPointerMove(e)} onpointerdown={(e) => bar.onPointerDown(e)} onpointerleave={(e) => bar.onPointerLeave(e)} role="application" aria-label={t('session.aria', { host: s.hostname })}>
   <div class="stage" class:kb={keyboardOpen} bind:this={stage.el} oncontextmenu={(e) => e.preventDefault()} role="presentation">
     <div class="canvas-box" bind:this={stage.box}></div>
     <div class="touch-layer" class:active={hasTouchScreen && s.phase === 'live' && s.canKbm} bind:this={stage.touchLayer}></div>
@@ -760,6 +760,9 @@
   .session.under {
     opacity: 0;
     pointer-events: none;
+  }
+  .session.through {
+    opacity: 1;
   }
 
   .stage {

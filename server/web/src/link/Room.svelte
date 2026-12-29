@@ -4,10 +4,9 @@
   Étroite, elle met le bloc en haut et la page dessous.
 -->
 <script lang="ts">
-  import { untrack, type Snippet } from 'svelte'
+  import { onMount, untrack, type Snippet } from 'svelte'
   import { theme } from '$cristal'
   import { Block } from '$cristal/block'
-  import type { BlockView } from '../../../../brand/v3/produits/web/plongee.js'
   import { again, attach, phase, room } from './dive.svelte'
 
 
@@ -23,24 +22,25 @@
   /** Entre 900 et 1280 points, tout se resserre vers la gauche. */
   const squeeze = $derived(wide && width < 1280 ? (width - 900) / 380 : 1)
   const small = $derived(Math.min(170, Math.max(96, height * 0.2)))
-  const place = $derived(wide ? { x: left + 160 + 102 * squeeze, y: top + 300, side: 230 + 100 * squeeze } : { x: width / 2, y: 74 + small / 2, side: small })
+  /** Étroite, la page défile : le bloc part avec elle, jamais sous un nom qui monte. */
+  let scrolled = $state(0)
+  const off = $derived(wide || room.scene !== 'page' ? 0 : scrolled)
+  const place = $derived(wide ? { x: left + 160 + 102 * squeeze, y: top + 300, side: 230 + 100 * squeeze } : { x: width / 2, y: 74 + small / 2 - off, side: small })
   // Le fond est cadré et teinté une fois : il se refait quand le thème ou la fenêtre change.
   $effect(() => {
     void [theme.now, width, height]
     const timer = setTimeout(() => untrack(again), 250)
     return () => clearTimeout(timer)
   })
-  /** Le bloc en images (docs/plongee.md, « Repli », niveau 2), comme dans les maquettes du client web : la carte graphique
-      reste à la vidéo. */
-  function ready(v: BlockView) {
-    v.block.setPictures(true)
-    attach(v)
-  }
+  // La page d'abord ; les images du bloc se lisent une fois qu'elle est à l'écran.
+  let painted = $state(false)
+  onMount(() => void requestAnimationFrame(() => requestAnimationFrame(() => (painted = true))))
 </script>
 
-<svelte:window bind:innerWidth={width} bind:innerHeight={height} />
+<svelte:window bind:innerWidth={width} bind:innerHeight={height} bind:scrollY={scrolled} />
 
 <div class="kn room" class:wide class:gone={room.scene === 'session'} data-theme={theme.now} data-tint="spectre" bind:this={el} style:--left="{left}px" style:--top="{top}px" style:--column="{left + 330 + 202 * squeeze}px" style:--under="{74 + small + 34}px">
-  <Block {place} tint="spectre" dark={theme.now === 'dark'} life={room.life} picture={room.behind} follow={el} onready={ready} onphase={phase} />
+  <!-- En images, comme dans les maquettes du client web : la carte graphique reste à la vidéo. -->
+  {#if painted}<Block pictures {place} tint="spectre" dark={theme.now === 'dark'} life={room.life} picture={room.behind} follow={el} onready={(v) => attach(v, el)} onphase={phase} />{/if}
   <div class="over" class:covered={room.covered} inert={room.covered}>{@render children()}</div>
 </div>
