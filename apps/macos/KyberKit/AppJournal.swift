@@ -186,6 +186,7 @@ public enum AppJournal {
     /// compte KyberNow de l'appareil, sinon le relais public). Hors du fil
     /// principal, 30 s au plus.
     public static func upload(relay: String?) async -> Result<Deposit, Failure> {
+        guard RealNetwork.allowed else { return .failure(.unreachable) }
         let (header, body) = await collect()
         let relay = relay ?? ""
         return await Task.detached(priority: .userInitiated) {

@@ -6,6 +6,7 @@
   {"app": "client-web-toucher", "ecrans": "session.*"},
   {"app": "station-windows", "ecrans": "barre.win.*"},
   {"app": "station-mac", "ecrans": "barre.mac.station.*"},
-  {"app": "station-linux", "ecrans": "barre.gnome.station.*,barre.kde.station.*"}
+  {"app": "station-linux", "ecrans": "barre.gnome.station.*,barre.kde.station.*"},
+  {"app": "installateur-station", "ecrans": "installer.*,admin2.inst.*"}
  ]
 }

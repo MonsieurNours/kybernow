@@ -25,12 +25,17 @@ struct BlockScene: Equatable {
     var faded = false
     var dark = true
     var picture: CGImage?
+    /// Les premiers pas : la part éclairée de la coupe, son ouverture, et une vie à part.
+    var beam = 0.0
+    var opening = 0.0
+    var glow: Double?
 
-    var life: Double { !alive ? 0 : faded ? Self.fadedLife : 1 }
+    var life: Double { glow ?? (!alive ? 0 : faded ? Self.fadedLife : 1) }
     static let fadedLife = 0.42
 
     static func == (a: BlockScene, b: BlockScene) -> Bool {
         a.id == b.id && a.stele == b.stele && a.tint == b.tint && a.alive == b.alive && a.faded == b.faded && a.dark == b.dark && a.picture === b.picture
+            && a.beam == b.beam && a.opening == b.opening && a.glow == b.glow
     }
 }
 
@@ -54,6 +59,9 @@ final class BlockDriver: ObservableObject {
         if old?.dark != scene.dark { block.setDark(scene.dark) }
         if old?.picture !== scene.picture || old == nil { block.setPicture(scene.picture) }
         if old?.life != scene.life { block.setLife(scene.life, ms: old == nil ? 0 : 700) }
+        if old == nil || scene.opening != old!.opening {
+            if scene.beam > 0 || scene.opening > 0 || old != nil { block.pose(beam: scene.beam, opening: scene.opening) }
+        } else if old!.beam != scene.beam { block.beam(scene.beam, ms: 480) }
         if animated, let old, old.id != scene.id, old.id != nil {
             block.setPlace(.init(x: place.x, y: place.y + 14, side: place.side * 0.9))
             block.move(to: place, ms: 520)

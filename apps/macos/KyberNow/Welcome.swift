@@ -269,19 +269,27 @@ final class WelcomeStore: ObservableObject {
 
     /// Un ordinateur appairé ne répond pas sur ce réseau et n'a pas de route
     /// par le relais : « Hors de chez vous ? », une fois par jour au plus.
-    /// Vrai si la fenêtre s'ouvre (l'appelant ne fait rien d'autre).
+    /// Vrai si la fenêtre s'ouvre (l'appelant ne fait rien d'autre) ; sans
+    /// `ask`, l'appelant le dit lui-même.
     @discardableResult
-    func offerAway(_ host: Host, status: HostStatus?) -> Bool {
+    func offerAway(_ host: Host, status: HostStatus?, ask: Bool = true) -> Bool {
         guard host.account == nil, status?.online == false, Relay.mode == .off || host.relayRoute == nil else { return false }
         var s = state
         let take = WelcomeCore.takeAwayHint(&s, hasAccount: hasAccount, computer: host.id.uuidString)
         state = s
         save()
-        if take { away = host }
+        if take, ask { away = host }
         return take
     }
 
     // MARK: Démonstration
+
+    #if DEBUG
+    /// Vitrine : un écran de l'accueil, ou aucun ; la carte du compte ; le bandeau après un ajout.
+    func show(page p: Page) { (page, showing) = (p, true) }
+    func hide() { (showing, demoCard, pairedBanner, pairedPending, away) = (false, false, nil, nil, nil) }
+    func demo(card: Bool = false, paired: UUID? = nil) { (demoCard, pairedBanner) = (card, paired); if card { state = WelcomeCore.done("") } }
+    #endif
 
     /// `-demoWelcome 1|2|3` (l'accueil à cet écran), `-demoAccountCard YES`
     /// (la carte du compte ; `final` : revenue, « Ne plus afficher »),
