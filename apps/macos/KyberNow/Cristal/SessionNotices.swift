@@ -26,7 +26,6 @@ extension SessionController.Hint {
         case .mouse: String(localized: "Souris des jeux.")
         case let .fallback(s), let .notice(s, _), let .gamepads(s), let .arrival(s): s
         case let .request(g): t("share.wantsToJoin2", ["n": g.name])
-        case let .lendRequest(q): LendText.wantsToBorrow(q.name)
         case let .weak(from, to): t("weakNetwork.theNetworkIsSlowingDown") + ". " + t("weakNetwork.theBitrateWentFromTo", ["n": "\(from)", "m": "\(to)"])
         }
     }
@@ -66,9 +65,6 @@ extension SessionController {
         case let .request(g):
             return NoticeFacts(id: "ask." + g.id, icon: .sessionPartage, title: t("share.wantsToJoin", ["n": g.name]), text: ShareText.requestDetail(g),
                                actions: [NoticeAction("no", t("common.decline")) { [weak self] in self?.answer(g, false) }, NoticeAction("yes", t("common.accept"), primary: true) { [weak self] in self?.answer(g, true) }])
-        case let .lendRequest(q):
-            return NoticeFacts(id: "lend." + q.id, icon: .lend, title: LendText.wantsToBorrow(q.name), text: [LendText.requestDetail(q), LendText.acceptCloses].compactMap { $0 }.joined(separator: " · "),
-                               actions: [NoticeAction("no", t("common.decline")) { [weak self] in self?.answer(q, false) }, NoticeAction("yes", t("common.accept"), primary: true) { [weak self] in self?.answer(q, true) }])
         case let .weak(from, to):
             var actions = [NoticeAction("why", t("weakNetwork.seeWhy")) { [weak self] in self?.dismissHint(); self?.openPanel(.state) }]
             if lighterMode != nil { actions.append(NoticeAction("lighten", t("weakNetwork.lightenThePicture"), primary: true) { [weak self] in self?.lighten() }) }
@@ -79,11 +75,6 @@ extension SessionController {
     private func answer(_ g: ShareGuest, _ yes: Bool) {
         dismissHint()
         Task { await share.answer(g, accept: yes) }
-    }
-
-    private func answer(_ q: LendRequest, _ yes: Bool) {
-        dismissHint()
-        Task { await lend.answer(q, accept: yes) }
     }
 }
 

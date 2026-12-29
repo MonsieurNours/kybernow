@@ -1529,6 +1529,25 @@ Faits sur Mac le 29/12/2026 ; les autres apps suivent avec leur lot. Textes : `l
 
 **Titres, dans les réglages de l'ordinateur** (« Applications ») : montrer ou non les titres à l'accueil ; la liste par magasin, un favori, un titre caché ; ce que voient les invités. Tout est dans la Station, pour tous les appareils. Une Station qui ne les connaît pas n'a pas ces lignes.
 
+### Le prêt
+
+Fait sur Mac le 29/12/2026 ; les autres apps suivent avec leur lot. Textes : `settings.lend` dans `apps/core/src/i18n/ecrans`. Règles : [pret.md](pret.md).
+
+**Une seule colonne**, à côté du bloc, pour tous les moments : qui, ce qui se passe, une phrase, le temps qui reste (une barre en biais ; ambre pendant le préavis), un geste.
+
+| Moment | Chez l'hôte, à l'accueil | Chez l'ami |
+|---|---|---|
+| Avant | « Prêter l'ordinateur » : dans les réglages, le menu de l'ordinateur et la barre de session. Durée, compte Steam, apps permises, puis le code, son lien et son QR code | « Ordinateur de {hôte} » : disponible, occupé, prêté à quelqu'un d'autre, verrouillé, prêt coupé, hors ligne. Un seul bouton, ou aucun |
+| Demande | « {prénom} veut emprunter l'ordinateur. » : Accepter, Refuser, deux minutes | « En attente de {hôte}… » ; « {hôte} a refusé. » ; « {hôte} n'a pas répondu. », avec « Demander à nouveau » |
+| Créneau | « L'ordinateur lui est prêté dans 1:58. » : Compris, Pas cette fois | « Préparation de l'ordinateur » |
+| Pendant | « Prêté à {prénom} », « Reprendre l'ordinateur » ; puis « Reprise dans 1:58 », « Reprendre tout de suite » ; « {prénom} n'est plus connecté » | sa session |
+| Fin | « L'ordinateur est à vous » | plein cadre, sur la dernière image floue : repris, rendu, ou « La connexion s'est coupée. » avec « Revenir » pendant 15 minutes |
+
+- **En session**, l'hôte lit la demande dans l'avis de la barre, pas dans une fenêtre.
+- **Le mot de passe d'un ami** est vérifié dans la fenêtre « Emprunter à {hôte} », avant d'ouvrir une session.
+- **Un lien de prêt** ajoute l'ordinateur sans demander le mot de passe : il viendra à « Emprunter ».
+- **Prêter demande ce droit** (`access.lend`, [droits.md](droits.md)) ; sans lui, la raison est écrite.
+
 ### Les réglages
 
 Faits sur Mac le 28/12/2026 ; les autres apps suivent avec leur lot. Textes : `settings` dans `apps/core/src/i18n/ecrans`.

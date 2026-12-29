@@ -11969,22 +11969,6 @@
         }
       }
     },
-    "Se prête depuis une session : ouvrez-la, puis « Partager » dans la barre." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lent from a session: open it, then “Share” in the bar."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se prête depuis une session : ouvrez-la, puis « Partager » dans la barre."
-          }
-        }
-      }
-    },
     "Vidéos › KyberNow" : {
       "localizations" : {
         "en" : {
@@ -12109,6 +12093,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce fichier n'est pas une vidéo MP4 : KyberNow Link ne l'ouvre pas."
+          }
+        }
+      }
+    },
+    "Votre ami" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your friend"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre ami"
+          }
+        }
+      }
+    },
+    "votre ami" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "your friend"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "votre ami"
           }
         }
       }

@@ -696,7 +696,10 @@ final class LendHostModel: ObservableObject {
 extension HostStore {
     /// « Prêter l'ordinateur… » avec cet ordinateur.
     func lendAvailability(of id: UUID) -> LendHostAvailability {
-        LendHostAvailability.of(status[id]?.info)
+        // La Station dit aussi si cet appareil a le droit de prêter (docs/droits.md).
+        let known = LendHostAvailability.of(status[id]?.info)
+        guard known.isAvailable, let host = host(id), let r = rights(host), !r.lend else { return known }
+        return .unavailable(r.text.isEmpty ? LendText.notPossible : r.text)
     }
 
     /// Répondre à une demande depuis l'accueil, sans session ouverte. Rend le texte d'un refus.

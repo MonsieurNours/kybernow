@@ -100,13 +100,13 @@ final class SessionController: NSObject, ObservableObject {
     /// Rappel affiché quelques secondes, sur un événement de la session (jamais à
     /// l'arrivée de l'image, sauf les manettes indisponibles).
     enum Hint: Equatable {
-        case mouse, fallback(String), notice(String, KN.Icon = .displays), request(ShareGuest), lendRequest(LendRequest), gamepads(String), arrival(String)
+        case mouse, fallback(String), notice(String, KN.Icon = .displays), request(ShareGuest), gamepads(String), arrival(String)
         /// « Le réseau ralentit » : le débit d'avant et celui d'à présent (Mbit/s).
         case weak(Int, Int)
-        /// Les avis d'une demande se choisissent (panneau du partage, du prêt).
+        /// L'avis d'une demande se choisit.
         var takesClick: Bool {
             switch self {
-            case .request, .lendRequest, .weak: return true
+            case .request, .weak: return true
             default: return false
             }
         }
@@ -140,6 +140,9 @@ final class SessionController: NSObject, ObservableObject {
     /// L'avis d'une demande (« Léa demande à rejoindre. »), dans le repère de la
     /// vue de session : il se choisit, il ouvre le panneau du partage.
     var hintRect: CGRect = .zero
+    /// La demande d'emprunt ou le créneau qui attend l'hôte (`SessionLend`), et sa place.
+    @Published private var lendAsked: LendRequest?
+    var lendAskedRect: CGRect = .zero
     /// Le bandeau de PyroWave (« Passer en HEVC », croix), dans le repère de
     /// la vue de session : il prend les clics.
     var pyrowaveBannerRect: CGRect = .zero
@@ -3122,17 +3125,32 @@ final class SessionController: NSObject, ObservableObject {
         openPanel(.share)
     }
 
-    /// Une demande d'emprunt pendant la session : « {prénom} veut emprunter
-    /// l'ordinateur. » (8 s ; le choisir ouvre le panneau) ; un créneau qui
-    /// commence : « Créneau de {prénom} : l'ordinateur lui est prêté dans 2 min. »
+    /// Une demande d'emprunt ou un créneau pendant la session : une carte en
+    /// haut à droite, deux minutes au plus ; l'image et le clavier restent à l'hôte.
     private func lendRequestArrived(_ request: LendRequest) {
         guard isLive, phase != .ending else { return }
-        if request.slot {
-            showHint(.notice(LendText.slotStarts(request.name), .lend), after: 0, for: 8)
-        } else if panel != .share {
-            showHint(.lendRequest(request), after: 0, for: 14)
+        lendAsked = request
+        Self.announce(request.slot ? LendText.slotStarts(request.name) : LendText.wantsToBorrow(request.name) + " " + lendWords("ifYouAcceptYourSession"))
+    }
+
+    /// La carte à montrer : la demande tient encore, et le panneau du prêt ne la dit pas déjà.
+    var lendShown: LendRequest? {
+        guard let asked = lendAsked, phase == .streaming, panel != .share, lend.requests.contains(where: { $0.id == asked.id }) else { return nil }
+        return asked
+    }
+
+    /// nil : compris, le créneau suit son cours.
+    func answerLend(_ request: LendRequest, _ yes: Bool?) {
+        lendAsked = nil
+        guard let yes else { return }
+        Task {
+            await lend.answer(request, accept: yes)
+            if !yes, isLive { showHint(.notice(request.slot ? lendWords("timeSlotCancelled") : lendWords("youDeclinedSRequest", ["a": request.name]), .lend), after: 0, for: 4) }
         }
     }
+
+    /// Les textes du prêt ; ici, `lend` est le modèle.
+    private func lendWords(_ key: String, _ values: [String: String] = [:]) -> String { Ecran.settings("lend." + key, values) }
 
     // MARK: Enregistrement de la session
 
@@ -3197,8 +3215,10 @@ final class SessionController: NSObject, ObservableObject {
     /// restant de la barre suit la fin du préavis.
     private func lendNoticed(_ notice: LendNotice, text: String) {
         guard isBorrower, isLive, phase != .ending else { return }
+        // `LendLeaving` le montre jusqu'au bout ; VoiceOver le lit une fois.
+        let known = lendNotice == notice
         lendNotice = notice
-        if !text.isEmpty { showHint(.notice(text, .lend), after: 0, for: 10) }
+        if !text.isEmpty, !known { Self.announce(text) }
     }
 
     /// La fin par le prêt, dite juste avant `.ending` : rendu (« Vous avez rendu

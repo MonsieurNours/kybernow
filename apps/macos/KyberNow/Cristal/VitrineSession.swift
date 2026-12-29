@@ -452,6 +452,8 @@ struct VitrineSession: View {
     var panel: AnyView?
     var notice: AnyView?
     var foot: AnyView?
+    /// En haut à droite : la carte et le préavis du prêt.
+    var corner: AnyView?
     var noticeTop: CGFloat = 14
     var signals: SignalFacts?
     /// L'image assombrie ; vrai : fendue.
@@ -481,6 +483,7 @@ struct VitrineSession: View {
             } else if let facts { SessionBarView(facts: facts, slot: { _, label in label }, open: open) }
             if let panel, let open, let from = frames[open] { SessionPanelPlace(from: from, column: button == nil ? nil : column, bar: (frames[.end]?.maxX ?? 0) + 3 - (frames[.computer]?.minX ?? 0)) { panel } }
             if let notice { notice.padding(.top, noticeTop) }
+            if let corner { corner.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing) }
             if let foot { foot.padding(.bottom, 16).frame(maxHeight: .infinity, alignment: .bottom) }
         }
         .coordinateSpace(.named(SessionBoardSpace.name))

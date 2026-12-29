@@ -11,10 +11,10 @@ enum VitrinePret {
 
     /// Dessinés ailleurs : le lanceur et l'écran couvert sont à la Station ; « Rejoindre
     /// avec un code » est la page des premiers pas ; l'accueil est comparé avec
-    /// `link.accueil` ; en session, les avis sont ceux de la barre.
+    /// `link.accueil` ; un créneau annulé se dit d'un mot, dans l'avis de la barre.
     static func absent(_ id: String) -> Bool {
-        id.hasPrefix("pret.") && (id.contains("lanceur") && id.hasPrefix("pret.ami") || [".arrivee", ".jeu", ".preavis", ".code", ".regarder", ".regarde", ".annule"].contains { id == "pret.ami.ordi" + $0 }
-            || id.hasPrefix("pret.hote.session") || ["pret.hote.app.libre", "pret.hote.app.hors"].contains(id))
+        id.hasPrefix("pret.") && (id.contains("lanceur") && id.hasPrefix("pret.ami") || [".arrivee", ".jeu", ".code", ".regarder", ".regarde", ".annule"].contains { id == "pret.ami.ordi" + $0 }
+            || ["pret.hote.session.annule", "pret.hote.session.occupe", "pret.hote.app.libre", "pret.hote.app.hors"].contains(id))
     }
 
     /// nil : l'accueil, posé.
@@ -51,6 +51,14 @@ enum VitrinePret {
             default: break
             }
             return nil
+        }
+        if id.hasPrefix("pret.hote.session.") {
+            let slot = id.hasSuffix("creneau")
+            let q = LendRequest(id: "sam", name: "Sam", app: "mac", viaRelay: true, since: Date().addingTimeInterval(slot ? -2.4 : -0.4), slot: slot)
+            return VitrineScene(view: AnyView(VitrineSession(picture: d.image("jeu.webp"), corner: AnyView(LendAskCard(request: q) { _ in }.padding(24)))))
+        }
+        if id == "pret.ami.ordi.preavis" {
+            return VitrineScene(view: AnyView(VitrineSession(picture: d.game("cap"), corner: AnyView(LendLeaving(notice: LendNotice(reason: .takenBack, at: at), host: "Camille")))))
         }
         guard id.hasPrefix("pret.ami.ordi.") else { return nil }
         let what = String(id.dropFirst("pret.ami.ordi.".count)), h = "Camille", computer = LendText.computerOf(h)

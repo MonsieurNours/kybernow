@@ -17,13 +17,14 @@ struct LendDialog<Content: View>: View {
     }
 }
 
-private struct DialogTitle: View {
+struct DialogTitle: View {
     let text: String
-    init(_ text: String) { self.text = text }
-    var body: some View { KNText(text, .title(29, leading: 1.06, tracking: -0.024), wrap: .balance).accessibilityAddTraits(.isHeader).knItem() }
+    var size: CGFloat
+    init(_ text: String, size: CGFloat = 29) { self.text = text; self.size = size }
+    var body: some View { KNText(text, .title(size, leading: 1.06, tracking: -0.024), wrap: .balance).accessibilityAddTraits(.isHeader).knItem() }
 }
 
-private struct DialogWords: View {
+struct DialogWords: View {
     let text: String
     var small = false
     @Environment(\.kn) private var kn
@@ -172,8 +173,6 @@ private struct LendAsked: View {
     @State private var last: Asked?
     @State private var seen: Set<String> = []
     @State private var busy = false
-    @Environment(\.kn) private var kn
-    @Environment(\.knUnit) private var u
 
     private struct Asked: Equatable { var host: Host, request: LendRequest }
 
@@ -189,33 +188,8 @@ private struct LendAsked: View {
         let now = asked, a = now ?? last
         LendDialog(shown: now != nil, cancel: { if let r = now?.request { seen.insert(r.id) } }) {
             if let a {
-                let end = (a.request.since ?? .now).addingTimeInterval(120)
-                TimelineView(.periodic(from: .now, by: 1)) { t in
-                    let left = LendClock(end: end, total: 120)
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack(spacing: 10 * u) {
-                            KNDot(state: .waiting, text: 16 * u)
-                            if a.request.slot { KNText(lend("sTimeSlot", ["a": a.request.name]), .body(16, weight: 600), maxLines: 1) } else {
-                                let from = ShareText.app(a.request.app) ?? String(localized: "Un appareil")
-                                KNText(a.request.viaRelay ? lend("awayFromHome", ["d": from]) : from, .body(), color: kn.muted, maxLines: 1)
-                            }
-                        }
-                        .padding(.bottom, 8 * u)
-                        DialogTitle(a.request.slot ? lend("theComputerIsLentTo", ["t": LinkFormat.countdown(left.left(t.date).rounded(.up))]) : lend("wantsToBorrowTheComputer", ["a": a.request.name]))
-                        DialogWords(lend(a.request.slot ? "yourSessionWillCloseNot" : "ifYouAcceptYourSession"))
-                        LendBar(part: left.part(t.date)).frame(height: 12 * u).padding(.top, 18 * u)
-                    }
-                }
-                HStack(spacing: 10 * u) {
-                    if a.request.slot {
-                        KNButton(lend("gotIt"), kind: .primary, size: .large) { seen.insert(a.request.id) }.keyboardShortcut(.defaultAction)
-                        KNButton(lend("notThisTime"), size: .large) { answer(a, false) }
-                    } else {
-                        KNButton(lend("accept"), kind: .primary, size: .large) { answer(a, true) }
-                        KNButton(lend("decline"), size: .large) { answer(a, false) }
-                    }
-                }
-                .fixedSize().disabled(busy).padding(.top, 22 * u)
+                LendAskWords(request: a.request)
+                LendAskActions(request: a.request, keys: true) { yes in if let yes { answer(a, yes) } else { seen.insert(a.request.id) } }.disabled(busy)
             }
         }
         .onChange(of: now) { _, n in if let n { last = n } }
@@ -224,7 +198,10 @@ private struct LendAsked: View {
     private func answer(_ a: Asked, _ yes: Bool) {
         busy = true
         Task {
-            if let why = await store.answerLend(a.host, a.request, accept: yes) { app.show(why, warning: true) } else { seen.insert(a.request.id) }
+            if let why = await store.answerLend(a.host, a.request, accept: yes) { app.show(why, warning: true) } else {
+                seen.insert(a.request.id)
+                if !yes { app.show(a.request.slot ? lend("timeSlotCancelled") : lend("youDeclinedSRequest", ["a": a.request.name])) }
+            }
             busy = false
         }
     }

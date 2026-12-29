@@ -323,6 +323,9 @@ private struct HomeStage: View {
             if !app.store.watchOnly(h) { out.append(HomeAction(id: "connect", title: Ecran.link("home.connect"), enabled: on) { app.connect(h) }) }
             if app.store.canWatch(h) || app.store.watchOnly(h) { out.append(HomeAction(id: "watch", title: Share.watchWord(.action), enabled: on) { app.watch(h) }) }
         }
+        if app.sessions.session(for: h.id) == nil, app.store.lendAvailability(of: h.id).isAvailable {
+            out.append(HomeAction(id: "lend", title: lend("lendTheComputer"), enabled: app.store.status[h.id]?.online == true) { select(h.id); app.lending = h })
+        }
         out.append(HomeAction(id: "settings", title: LinkText.settingsTitle(h.name)) { app.openSettings(h) })
         return out
     }

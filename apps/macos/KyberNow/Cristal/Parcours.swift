@@ -698,12 +698,3 @@ struct JourneyField: View {
     }
 }
 
-/// Une phrase et son interrupteur, dans une colonne de parcours.
-struct KNSwitchRow: View {
-    let title: String
-    @Binding var on: Bool
-    @Environment(\.knUnit) private var u
-    var body: some View {
-        HStack(spacing: 14 * u) { RgSwitch(label: title, on: on) { on = $0 }; KNText(title, .body()).accessibilityHidden(true) }
-    }
-}
