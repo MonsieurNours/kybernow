@@ -34,7 +34,7 @@ compteurs() {
     for ns in h relais a; do
         echo "             $ns : $(ip netns exec "$1$ns" awk '/^Udp:/ { if (n++) for (i = 2; i <= NF; i++) { if (k[i] ~ /Errors|OutDatagrams/) printf "%s=%s ", k[i], $i } else for (i = 2; i <= NF; i++) k[i] = $i }' /proc/net/snmp)"
         # Par socket : port local, paquets jetés, octets en attente.
-        ip netns exec "$1$ns" awk 'NR > 1 && $NF > 0 { split($2, a, ":"); print "               socket " a[2] " (hexa) : " $NF " jetés" }' /proc/net/udp /proc/net/udp6
+        ip netns exec "$1$ns" awk 'FNR > 1 && $NF > 0 { print "               socket " $2 " vers " $3 " (hexa) : " $NF " jetés" }' /proc/net/udp /proc/net/udp6
         for pid in $(ip netns pids "$1$ns"); do echo "               $(ps -o pcpu=,nlwp=,args= -p "$pid" | cut -c1-90)"; done
         ip netns exec "$1$ns" tc -s qdisc show | awk '/^qdisc/ { q = $2 " " $5 } /dropped/ { split($0, d, "dropped "); if (d[2] + 0 > 0) print "               " q " : " d[2] + 0 " jetés" }'
     done
