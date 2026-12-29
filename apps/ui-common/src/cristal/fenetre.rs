@@ -18,9 +18,11 @@ struct Scroll {
 }
 
 const SCROLL_MS: f64 = 220.0;
-/// Au-delà, un mouvement se voit saccader ; et combien d'images de suite.
+/// Au-delà, un mouvement se voit saccader ; et combien d'images de suite avant de s'en passer : moins quand le geste
+/// d'avant n'a pas suivi non plus.
 const SLOW_MS: f64 = 45.0;
 const SLOW_RUN: u32 = 4;
+const SLOW_AGAIN: u32 = 2;
 /// Un écran qui vient de s'arrêter se redessine à la lettre par morceaux de cette surface, un par image : un geste qui
 /// arrive entre-temps n'attend pas.
 const FINE: i64 = 1 << 18;
@@ -67,10 +69,18 @@ pub struct Window {
     /// Un défilement vient d'être posé ; les images que l'on connaissait.
     rolled: bool,
     pictures: u64,
+    /// Quelque chose a bougé depuis le dernier arrêt.
+    moved: bool,
     pub exact: Exact,
-    /// Images d'un mouvement trop longues à dessiner, de suite ; au bout de quelques-unes, les gestes se passent de
-    /// mouvement (Raspberry Pi 3) : l'écran d'arrivée vient tout de suite.
+    /// Images d'un mouvement trop longues, de suite, mise en page comprise ; au bout de quelques-unes, le geste en cours se
+    /// passe de mouvement (Raspberry Pi 3) : l'écran d'arrivée vient tout de suite. Le geste suivant réessaie.
     slow: u32,
+    patience: u32,
+    /// Ce que la mise en page de cette image a déjà coûté, en millisecondes.
+    spent: f64,
+    /// Un retard de plus par image (essais).
+    #[cfg(test)]
+    lag: f64,
     /// Le mouvement ne se coupe jamais (mesures, essais).
     pub keep_moving: bool,
     /// Pose la classe `vu` sur l'élément qui a le foyer.
@@ -113,9 +123,14 @@ impl Window {
             quick: false,
             held: HashSet::new(),
             rolled: false,
+            moved: false,
             pictures: 0,
             exact: Exact::Settled,
             slow: 0,
+            patience: SLOW_RUN,
+            spent: 0.0,
+            #[cfg(test)]
+            lag: 0.0,
             keep_moving: false,
             mark_focus: false,
         }
@@ -144,7 +159,7 @@ impl Window {
     pub fn reset(&mut self) {
         let mut old = std::mem::replace(self, Window::new("", self.screen));
         std::mem::swap(&mut self.styler, &mut old.styler);
-        (self.exact, self.slow, self.mark_focus, self.keep_moving) = (old.exact, old.slow, old.mark_focus, old.keep_moving);
+        (self.exact, self.patience, self.mark_focus, self.keep_moving) = (old.exact, old.patience, old.mark_focus, old.keep_moving);
     }
 
     /// Une autre image est attendue, sans qu'il se passe rien.
@@ -152,9 +167,9 @@ impl Window {
         self.moving
     }
 
-    /// L'appareil ne suit pas : les gestes se font sans mouvement.
+    /// L'appareil ne suit pas : ce geste finit sans mouvement.
     pub fn calm(&self) -> bool {
-        !self.keep_moving && self.slow >= SLOW_RUN
+        !self.keep_moving && self.slow >= self.patience
     }
 
     fn id_of(&self, key: u64) -> Id {
@@ -170,6 +185,7 @@ impl Window {
     /// Met l'écran en page. Rien n'est refait si rien n'a changé.
     pub fn lay(&mut self, html: &Html, now: f64) {
         super::step!(Parse);
+        let begun = std::time::Instant::now();
         super::lettres::set_scale(self.screen.k);
         if self.html != html.0 {
             self.html.clone_from(&html.0);
@@ -196,6 +212,7 @@ impl Window {
                 if !self.mark(now, true) { break }
             }
         }
+        self.spent += begun.elapsed().as_secs_f64() * 1e3;
         super::step!(Html);
     }
 
@@ -290,9 +307,17 @@ impl Window {
         super::step!(Html);
         self.moving = self.anim.moving || rolling || self.sliding || carried || !self.rough.is_empty();
         self.drawn = true;
+        let spent = std::mem::take(&mut self.spent) + begun.elapsed().as_secs_f64() * 1e3;
+        #[cfg(test)]
+        let spent = spent + self.lag;
         if settled && self.anim.moving && !self.calm() {
-            self.slow = if begun.elapsed().as_secs_f64() * 1e3 > SLOW_MS { self.slow + 1 } else { 0 };
+            self.slow = if spent > SLOW_MS { self.slow + 1 } else { 0 };
+        } else if !self.anim.moving && !self.moving {
+            // Arrêté : le geste suivant réessaie, avec moins de patience si celui-ci n'a pas suivi.
+            if self.calm() { self.patience = SLOW_AGAIN } else if self.moved { self.patience = SLOW_RUN }
+            (self.slow, self.moved) = (0, false);
         }
+        self.moved |= self.anim.moving;
         // Ce qui est sous le pointeur a pu changer sans qu'il bouge.
         if let Some(p) = self.pointer { self.point(Some(p)); }
         cuts
@@ -605,6 +630,44 @@ mod tests {
         w.scroll_to(p, (0.0, 9999.0), None);
         w.draw(&Html(format!("<html><body>{html}</body></html>")), 2.0);
         assert_eq!(w.scrolled(p).1, 220.0);
+    }
+
+    /// Un geste : la boîte glisse. Combien d'images de mouvement avant qu'il s'arrête ?
+    fn slid(w: &mut Window, to: f32, now: &mut f64) -> usize {
+        let html = Html(format!("<html><body><div class=\"b\" style=\"transform:translateX({to}px)\"></div></body></html>"));
+        let mut n = 0;
+        for _ in 0..80 {
+            *now += 1000.0 / 60.0;
+            w.draw(&html, *now);
+            if !w.moving() { break }
+            n += w.anim.moving as usize;
+        }
+        assert!(!w.moving() && dot(w, to as usize + 5, 5) == [255, 0, 0, 255] && dot(w, 199, 5)[3] == 0, "arrivée");
+        n
+    }
+
+    #[test]
+    fn un_appareil_lent_reessaie_au_geste_suivant() {
+        let mut w = Window::new("html,body{margin:0;padding:0;display:block}.b{width:20px;height:20px;background:#f00;transition:transform .3s linear}", Screen { w: 200.0, h: 200.0, k: 1.0, reduced: false });
+        let mut now = 0.0;
+        slid(&mut w, 0.0, &mut now);
+        w.lag = 200.0;
+        assert_eq!(slid(&mut w, 100.0, &mut now), SLOW_RUN as usize, "quatre images lentes, puis l'arrivée");
+        assert_eq!(slid(&mut w, 0.0, &mut now), SLOW_AGAIN as usize, "un second essai, plus court");
+        // La machine respire : le mouvement revient, en entier.
+        w.lag = 0.0;
+        assert!(slid(&mut w, 100.0, &mut now) >= 17);
+        w.lag = 200.0;
+        assert_eq!(slid(&mut w, 0.0, &mut now), SLOW_RUN as usize);
+    }
+
+    #[test]
+    fn la_mise_en_page_compte_dans_la_mesure() {
+        let mut w = page(".b{width:10px}", "<div class=\"b\"></div>");
+        w.lay(&Html("<html><body><div class=\"b\">x</div></body></html>".into()), 1.0);
+        assert!(w.spent > 0.0);
+        w.paint(1.0);
+        assert_eq!(w.spent, 0.0);
     }
 
     #[test]

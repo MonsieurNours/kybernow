@@ -5,14 +5,15 @@ use super::aire;
 use super::couches::{self, Couche};
 use super::css::Pseudo;
 use super::dom::{Dom, Id, NONE};
+use super::galerie::{cover, layer, sample};
+pub use super::galerie::{load_picture, pictures_changed, resize, set_loader, set_picture, set_picture_once, size_of, version_of};
 use super::lettres;
 use super::lignes::Item;
 use super::mise::{Kind, Page, Screen};
-use super::pixels::{blend_row, blur_edges, blur_mask, blur_pix, filter, half, over, stretch, tint_row};
+use super::pixels::{blend_row, blur_edges, blur_mask, blur_pix, filter, over, stretch, tint_row};
 use super::style::{BgSize, Blend, Clip, Computed, Filter, Fit, FontSpec, Image, Ink, Layer, Len, Line, RadialSize, Rgba, Shadow, Stop, TextAlign, Transform as Move};
 use super::trait_svg;
-use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 use taffy::Overflow;
@@ -1247,10 +1248,6 @@ impl Walk<'_> {
     }
 }
 
-thread_local! {
-    static PICTURES: RefCell<Pictures> = RefCell::default();
-}
-
 /// `pathLength` : les tirets se comptent en parts du tracé.
 fn path_scale(x: &super::dom::Node, p: &Path) -> f32 {
     match x.attr("pathLength").and_then(|v| v.parse::<f32>().ok()) {
@@ -1365,7 +1362,7 @@ fn stroke_op(out: &mut Vec<Op>, path: Rc<Path>, color: Rgba, stroke: Stroke, t: 
 
 fn picture_op(out: &mut Vec<Op>, name: Rc<str>, dst: [f32; 4], shape: Rc<Path>, t: Transform) {
     let frame = frame_of(&shape, t, 0.0);
-    let ready = size_of(&name).is_some() as u64 + (PICTURES.with_borrow(|p| p.versions.get(&*name).copied().unwrap_or(0)) << 1);
+    let ready = size_of(&name).is_some() as u64 + (version_of(&name) << 1);
     let sig = Sig::new(4).s(&name).n(ready).f(&dst).path(&shape).t(t);
     out.push(Op { frame, sig, t, what: What::Picture { name, dst, shape } });
 }
@@ -1441,176 +1438,6 @@ thread_local! {
 /// Une image d'un mouvement : quelques calculs se font au pixel près. L'image d'arrivée est toujours exacte.
 pub fn set_quick(on: bool) {
     QUICK.set(on);
-}
-
-/// Des calculs gardés tant qu'ils servent, les moins récents rendus les premiers. Leur nom ne dit pas où ils se posent : le
-/// même texte, la même ombre servent partout.
-pub(super) struct Kept<T> {
-    list: HashMap<(u64, i32, i32), (Rc<T>, usize, u64)>,
-    bytes: usize,
-    clock: u64,
-}
-impl<T> Default for Kept<T> {
-    fn default() -> Self {
-        Kept { list: HashMap::new(), bytes: 0, clock: 0 }
-    }
-}
-impl<T> Kept<T> {
-    fn get(&mut self, k: &(u64, i32, i32)) -> Option<Rc<T>> {
-        self.clock += 1;
-        let e = self.list.get_mut(k)?;
-        e.2 = self.clock;
-        Some(e.0.clone())
-    }
-    fn put(&mut self, k: (u64, i32, i32), v: Rc<T>, bytes: usize, most: usize) {
-        self.clock += 1;
-        if let Some(e) = self.list.insert(k, (v, bytes, self.clock)) { self.bytes -= e.1 }
-        self.bytes += bytes;
-        if self.bytes > most {
-            // D'un coup jusqu'aux trois quarts : le tri ne revient pas à chaque ajout.
-            let mut l: Vec<_> = self.list.iter().map(|(k, e)| (e.2, e.1, *k)).collect();
-            l.sort_unstable_by_key(|e| e.0);
-            for (_, n, k) in l {
-                if self.bytes <= most / 4 * 3 || self.list.len() < 2 { break }
-                self.list.remove(&k);
-                self.bytes -= n;
-            }
-        }
-    }
-}
-
-/// Les images connues, et celles déjà mises à leur taille.
-#[derive(Default)]
-struct Pictures {
-    sizes: HashMap<Rc<str>, Option<(u32, u32)>>,
-    whole: HashMap<Rc<str>, Rc<Pixmap>>,
-    versions: HashMap<Rc<str>, u64>,
-    changes: u64,
-    halves: Vec<((Rc<str>, u32), Rc<Pixmap>)>,
-    layers: Kept<Pixmap>,
-    covers: Kept<Mask>,
-    loader: Option<Rc<dyn Fn(&str) -> Option<Pixmap>>>,
-    /// Celles que `loader` a lues, de la plus ancienne à la plus récente : au-delà d'une vingtaine, elles se relisent.
-    read: std::collections::VecDeque<Rc<str>>,
-}
-
-/// D'où viennent les images : un nom, une image prémultipliée.
-pub fn set_loader(f: impl Fn(&str) -> Option<Pixmap> + 'static) {
-    PICTURES.with_borrow_mut(|p| {
-        *p = Pictures::default();
-        p.loader = Some(Rc::new(f));
-    });
-}
-
-/// Pose ou remplace une image (dernière image d'un ordinateur, jaquette reçue).
-pub fn set_picture(name: &str, p: Option<Pixmap>) {
-    PICTURES.with_borrow_mut(|s| {
-        s.halves.retain(|((n, _), _)| &**n != name);
-        *s.versions.entry(name.into()).or_default() += 1;
-        s.changes += 1;
-        s.sizes.insert(name.into(), p.as_ref().map(|p| (p.width(), p.height())));
-        match p { Some(p) => { s.whole.insert(name.into(), Rc::new(p)); } None => { s.whole.remove(name); } }
-    });
-}
-
-/// Une image que l'app dessine elle-même, refaite seulement quand `key` change.
-pub fn set_picture_once(name: &str, key: u32, draw: impl FnOnce() -> Option<Pixmap>) {
-    thread_local!(static KEYS: RefCell<HashMap<String, u32>> = RefCell::default());
-    if KEYS.with_borrow_mut(|k| k.insert(name.into(), key)) != Some(key) { set_picture(name, draw()) }
-}
-
-fn whole(name: &str) -> Option<Rc<Pixmap>> {
-    if let Some(p) = PICTURES.with_borrow(|s| s.whole.get(name).cloned()) {
-        return Some(p);
-    }
-    let l = PICTURES.with_borrow(|s| s.loader.clone())?;
-    let p = Rc::new(l(name)?);
-    PICTURES.with_borrow_mut(|s| {
-        s.whole.insert(name.into(), p.clone());
-        s.read.push_back(name.into());
-        if s.read.len() > 24 && let Some(old) = s.read.pop_front() { s.whole.remove(&old); }
-    });
-    Some(p)
-}
-
-/// Change chaque fois que l'image de ce nom est remplacée.
-pub fn version_of(name: &str) -> u64 {
-    PICTURES.with_borrow(|s| s.versions.get(name).copied().unwrap_or(0))
-}
-
-/// Change chaque fois qu'une image est posée ou remplacée.
-pub fn pictures_changed() -> u64 {
-    PICTURES.with_borrow(|s| s.changes)
-}
-
-/// Une image entière, par son nom.
-pub fn load_picture(name: &str) -> Option<Rc<Pixmap>> {
-    whole(name)
-}
-
-pub fn size_of(name: &str) -> Option<(u32, u32)> {
-    if let Some(s) = PICTURES.with_borrow(|s| s.sizes.get(name).copied()) {
-        return s;
-    }
-    let s = whole(name).map(|p| (p.width(), p.height()));
-    PICTURES.with_borrow_mut(|p| p.sizes.insert(name.into(), s));
-    s
-}
-
-/// Une image réduite `level` fois de moitié, comme Chrome la prépare : sa taille s'arrondit au-dessus, et elle se tire de
-/// la moitié exacte la plus proche. Mesuré sur les maquettes : tout autre filtre s'écarte davantage.
-fn reduced(name: &Rc<str>, level: u32) -> Option<Rc<Pixmap>> {
-    let (w, h) = size_of(name)?;
-    let (tw, th) = (w.div_ceil(1 << level), h.div_ceil(1 << level));
-    let base = (0.5 * ((w as f64 / tw as f64).log2() + (h as f64 / th as f64).log2()) + 1e-9).floor() as u32;
-    keep((name.clone(), level), || {
-        let q = halved(name, base)?;
-        if (q.width(), q.height()) == (tw, th) { Some(q) } else { stretch(&q, Transform::from_scale(tw as f32 / q.width() as f32, th as f32 / q.height() as f32), Frame { x0: 0, y0: 0, x1: tw as i32, y1: th as i32 }).map(Rc::new) }
-    })
-}
-
-/// Des moitiés successives.
-fn halved(name: &Rc<str>, level: u32) -> Option<Rc<Pixmap>> {
-    if level == 0 {
-        return whole(name);
-    }
-    // Rangées à part des images préparées.
-    keep((name.clone(), 100 + level), || half(&*halved(name, level - 1)?).map(Rc::new))
-}
-
-fn keep(key: (Rc<str>, u32), make: impl FnOnce() -> Option<Rc<Pixmap>>) -> Option<Rc<Pixmap>> {
-    if let Some(p) = PICTURES.with_borrow(|s| s.halves.iter().find(|(k, _)| *k == key).map(|e| e.1.clone())) {
-        return Some(p);
-    }
-    let p = make()?;
-    PICTURES.with_borrow_mut(|s| {
-        s.halves.push((key, p.clone()));
-        while s.halves.len() > 64 || s.halves.iter().map(|(_, p)| p.data().len()).sum::<usize>() > 12 << 20 && s.halves.len() > 4 {
-            s.halves.remove(0);
-        }
-    });
-    Some(p)
-}
-
-/// Une image à sa place dans l'écran, comme les navigateurs la réduisent : par moitiés tant que l'on reste au-dessus de
-/// la taille voulue, puis une interpolation à la position exacte.
-fn sample(name: &Rc<str>, dst: &[f32; 4], t: Transform, f: Frame) -> Option<Pixmap> {
-    let (w, h) = size_of(name)?;
-    let (kx, ky) = (dst[2] * t.sx.hypot(t.ky) / w as f32, dst[3] * t.sy.hypot(t.kx) / h as f32);
-    if kx <= 0.0 || ky <= 0.0 {
-        return None;
-    }
-    let level = (1.0 / kx.max(ky)).log2().floor().max(0.0) as u32;
-    let q = reduced(name, level)?;
-    stretch(&q, t.pre_translate(dst[0], dst[1]).pre_scale(dst[2] / q.width() as f32, dst[3] / q.height() as f32), f)
-}
-
-/// Une copie à une autre taille (image rangée dans un fichier, vignette).
-pub fn resize(p: &Pixmap, w: u32, h: u32) -> Option<Pixmap> {
-    set_picture("\u{1}copie", Some(p.clone()));
-    let o = sample(&"\u{1}copie".into(), &[0.0, 0.0, w as f32, h as f32], Transform::identity(), Frame { x0: 0, y0: 0, x1: w as i32, y1: h as i32 });
-    set_picture("\u{1}copie", None);
-    o
 }
 
 /// Une image où l'on dessine, posée à `(ox, oy)` dans l'écran.
@@ -2354,24 +2181,6 @@ fn exact_mask(p: &Path, f: Frame) -> Option<Mask> {
     let d = m.data_mut();
     aire::spans(&aire::flatten(p, Transform::identity()), false, &f, |y, a, b, c| d[(y - f.y0) as usize * w + (a - f.x0) as usize..(y - f.y0) as usize * w + (b - f.x0) as usize].fill(c));
     Some(m)
-}
-
-/// Un calque coûteux (image à sa taille, dégradé, flou), gardé tant qu'il sert.
-fn layer(sig: u64, f: Frame, make: impl FnOnce() -> Option<Pixmap>) -> Option<Rc<Pixmap>> {
-    let k = (sig, f.w(), f.h());
-    if let Some(p) = PICTURES.with_borrow_mut(|s| s.layers.get(&k)) { return Some(p) }
-    let p = Rc::new(make()?);
-    PICTURES.with_borrow_mut(|s| s.layers.put(k, p.clone(), p.data().len(), 24 << 20));
-    Some(p)
-}
-
-/// De même pour une couverture : une ombre, un halo.
-fn cover(sig: u64, w: i32, h: i32, make: impl FnOnce() -> Option<Mask>) -> Option<Rc<Mask>> {
-    let k = (sig, w, h);
-    if let Some(p) = PICTURES.with_borrow_mut(|s| s.covers.get(&k)) { return Some(p) }
-    let p = Rc::new(make()?);
-    PICTURES.with_borrow_mut(|s| s.covers.put(k, p.clone(), p.data().len(), 8 << 20));
-    Some(p)
 }
 
 /// Un nombre au 256e : une même place se retrouve d'un bout à l'autre de l'écran, sans la poussière des calculs.
