@@ -42,7 +42,7 @@ Une vraie action, même brève, compte toujours : une touche, un clic, un touche
 Ne comptent pas :
 
 - une touche tenue qui se répète (l'appui et le relâchement, si) ;
-- une souris posée qui tremble : le pointeur doit s'éloigner de 6 points en moins d'une seconde, et aller quelque part. Des petits pas au hasard finissent par s'éloigner eux aussi : un geste doit aller cinq fois plus loin qu'eux ;
+- une souris posée qui tremble : le pointeur doit s'éloigner de 6 points en moins d'une seconde, et aller quelque part. Des petits pas au hasard finissent par s'éloigner eux aussi : un geste doit aller cinq fois plus loin qu'eux. **Avis affiché, 6 points suffisent** : une souris rapide à peine poussée le lève ;
 - un pointeur qui dérive, d'une traite ou par à-coups : 5 secondes tout droit, ou cinq élans de suite dans le même sens, et le mouvement est retiré du compte. Au premier changement de cap, il compte de nouveau ;
 - une manette posée, même au stick usé : un stick ou une gâchette doit bouger d'un quart de sa course, d'un coup ou en douceur, en 6 secondes au plus.
 

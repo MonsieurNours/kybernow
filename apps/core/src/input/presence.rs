@@ -23,7 +23,8 @@ const MOVED: f64 = 6.0;
 const MOVED_WITHIN: u64 = 1_000;
 /// Un capteur posé va au hasard, par pas de cette taille au plus : il s'éloigne
 /// alors comme la racine du nombre de pas. Un geste va quelque part : il doit
-/// s'éloigner [`DIRECT`] fois plus que ce hasard.
+/// s'éloigner [`DIRECT`] fois plus que ce hasard. Avis affiché, plus de doute à
+/// avoir : la personne qui pousse à peine sa souris le lève.
 const SMALL_STEP: f64 = 3.0;
 const DIRECT: f64 = 5.0;
 /// Sans mouvement compté pendant ce temps, le suivant est un autre élan.
@@ -191,7 +192,7 @@ impl Presence {
         let now = millis(&self.clock);
         let mut m = self.motions.lock().unwrap();
         let at = (m.relative.at.0 + dx, m.relative.at.1 + dy);
-        let counted = m.relative.go(at, now, &self.moved);
+        let counted = m.relative.go(at, now, &self.moved, self.notice().is_some());
         drop(m);
         if counted {
             self.answer();
@@ -204,7 +205,7 @@ impl Presence {
         let mut m = self.motions.lock().unwrap();
         let a = &mut m.absolute;
         let counted = match a.screen.replace(screen) {
-            Some(s) if s == screen => a.go((x, y), now, &self.moved),
+            Some(s) if s == screen => a.go((x, y), now, &self.moved, self.notice().is_some()),
             // La première position ne dit pas que la souris a bougé ; passer
             // d'un écran à l'autre, si.
             other => {
@@ -308,8 +309,9 @@ impl Presence {
 }
 
 impl Motion {
-    /// Vrai si le mouvement compte (`moved` est alors à jour).
-    fn go(&mut self, to: (f64, f64), now: u64, moved: &AtomicU64) -> bool {
+    /// Vrai si le mouvement compte (`moved` est alors à jour). `asked` : l'avis
+    /// est affiché, [`MOVED`] suffit.
+    fn go(&mut self, to: (f64, f64), now: u64, moved: &AtomicU64, asked: bool) -> bool {
         let step = (to.0 - self.at.0).hypot(to.1 - self.at.1);
         // D'un seul coup : aucun tremblement ne va si loin.
         let mut gone = (step >= MOVED).then(|| ((to.0 - self.at.0) / step, (to.1 - self.at.1) / step));
@@ -323,7 +325,7 @@ impl Motion {
             }
             let (dx, dy) = (to.0 - span.from.0, to.1 - span.from.1);
             let far = dx.hypot(dy);
-            if gone.is_none() && far >= MOVED && far >= DIRECT * span.noise.sqrt() {
+            if gone.is_none() && far >= MOVED && (asked || far >= DIRECT * span.noise.sqrt()) {
                 gone = Some((dx / far, dy / far));
             }
         }
@@ -559,6 +561,32 @@ mod tests {
 
     /// Conduire en douceur : le stick ne fait jamais un quart de sa course en
     /// une seconde.
+    /// Une souris à 1 000 Hz à peine poussée : des pas d'un point, qui seuls
+    /// ressemblent au hasard, lèvent l'avis affiché.
+    #[test]
+    fn avis_affiche_six_points_suffisent() {
+        for (dx, dy, screen) in [(1.0, 0.0, false), (0.0, -1.0, false), (1.0, 0.0, true)] {
+            let (clock, p) = away();
+            p.moved_to(1, 0.0, 0.0);
+            let mut x = 0.0;
+            let mut nudge = |points: u32| {
+                for _ in 0..points {
+                    clock.advance(ms(1));
+                    x += 1.0;
+                    if screen { p.moved_to(1, x, 0.0) } else { p.moved_by(dx, dy) }
+                }
+            };
+            nudge(8);
+            assert!(p.idle() >= 10 * MIN, "sans avis, trop peu pour savoir");
+            clock.advance(ms(2_000));
+            p.notify(3);
+            nudge(5);
+            assert_eq!(p.notice(), Some(3));
+            nudge(1);
+            assert_eq!((p.notice(), p.idle()), (None, Duration::ZERO));
+        }
+    }
+
     #[test]
     fn un_stick_pousse_doucement_compte() {
         for seconds in [2, 5, 12] {
