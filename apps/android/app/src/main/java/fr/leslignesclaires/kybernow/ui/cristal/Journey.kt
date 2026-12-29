@@ -103,8 +103,8 @@ fun Journey(
     Box(modifier.fillMaxSize().semantics { paneTitle = title }) {
         val upper = phone || form == Form.TabletPortrait
         Column(
-            // Le clavier ouvert, la page défile au-dessus de lui : le champ reste visible.
-            Modifier.fillMaxSize().then(if (tv) Modifier else Modifier.imePadding().verticalScroll(rememberScrollState())).padding(pad.start, pad.top, pad.end, pad.bottom),
+            // Le clavier ouvert, la page se tient au-dessus de lui, et défile s'il le faut : le champ reste visible.
+            Modifier.fillMaxSize().imePadding().then(if (tv) Modifier else Modifier.verticalScroll(rememberScrollState())).padding(pad.start, pad.top, pad.end, pad.bottom),
             if (upper) Arrangement.Top else Arrangement.Center,
         ) {
             if (who != null) Row(Modifier.padding(bottom = if (tv) 18.dp else 12.dp), Arrangement.spacedBy(if (tv) 16.dp else 10.dp), Alignment.CenterVertically) {
