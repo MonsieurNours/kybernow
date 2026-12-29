@@ -135,6 +135,12 @@ class CrystalBlockView(
 
     /** Le trait seul, jusqu'à une part de la coupe, à vitesse égale. */
     fun beam(share: Double, ms: Double) = change { NativeBlock.beam(h, share, ms) }
+    /** La coupe s'écarte d'une part sur l'image, et y reste (test du profil Auto). */
+    fun split(share: Double, ms: Double) = change { NativeBlock.split(h, share, ms) }
+    /** Un bloc d'illustration, dans une fenêtre : ses images, sans reflet de ce qui l'entoure. */
+    fun setFixed(on: Boolean) = change { NativeBlock.fixed(h, on) }
+    /** La dernière image derrière le bloc, ou rien. */
+    fun setBackdrop(on: Boolean) = change { NativeBlock.backdrop(h, on) }
     fun open() = change { NativeBlock.open(h) }
     /** Avant, pendant ou après l'ouverture : retenu jusqu'à [close]. */
     fun videoReady() = change { NativeBlock.videoReady(h) }
