@@ -110,7 +110,7 @@ Sa connexion reste ouverte pendant toute la session.
 
 Après un retour, le débit automatique est prévenu que le chemin a changé (`new_path()`), pour ne pas prendre l'aller-retour plus long pour un réseau chargé.
 
-Pour revenir au direct, tout est à prouver de nouveau. Après trois chutes en dix minutes, la session reste sur le relais.
+Pour revenir au direct, tout est à prouver de nouveau. Quitté pendant ses premières secondes, il n'est pas retenté avant 2 minutes, puis 10 : un chemin trop étroit le serait encore. Après trois chutes en dix minutes, la session reste sur le relais.
 
 **Ce que coûte une chute**, mesuré, trois essais par cas, à partir de la dernière image reçue :
 

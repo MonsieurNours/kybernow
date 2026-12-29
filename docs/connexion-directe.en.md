@@ -110,7 +110,7 @@ Its connection stays open for the whole session.
 
 After a return, the automatic bitrate is told that the path has changed (`new_path()`), so that it does not mistake the longer round trip for a busy network.
 
-To go back to direct, everything must be proven again. After three failures in ten minutes, the session stays on the relay.
+To go back to direct, everything must be proven again. Left during its first seconds, it is not tried again for 2 minutes, then 10: a path that is too narrow would still be. After three failures in ten minutes, the session stays on the relay.
 
 **What a failure costs**, measured, three tries per case, from the last picture received:
 

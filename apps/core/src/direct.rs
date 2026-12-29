@@ -109,6 +109,8 @@ pub(crate) struct Pace {
     again: [Duration; 3],
     /// Après une chute.
     after_drop: Duration,
+    /// Quitté avant ce temps : l'essai a échoué, ce n'est pas une chute.
+    trial: Duration,
     later: Duration,
     /// Trois chutes dans ce délai : plus rien sur ce réseau.
     window: Duration,
@@ -118,6 +120,7 @@ const PACE: Pace = Pace {
     look: Duration::from_millis(250),
     again: [Duration::from_secs(30), Duration::from_secs(120), Duration::from_secs(600)],
     after_drop: Duration::from_secs(30),
+    trial: Duration::from_secs(8),
     later: Duration::from_secs(3),
     window: Duration::from_secs(600),
 };
@@ -206,7 +209,7 @@ async fn fly(road: Arc<dyn Road>, mut want: watch::Receiver<bool>, say: watch::S
             let wait = match found {
                 Ok(()) => {
                     tell(DirectState::On);
-                    misses = 0;
+                    let begun = Instant::now();
                     loop {
                         tokio::select! {
                             _ = tokio::time::sleep(pace.look) => if !road.up() { break },
@@ -216,11 +219,20 @@ async fn fly(road: Arc<dyn Road>, mut want: watch::Receiver<bool>, say: watch::S
                             }
                         }
                     }
-                    tell(DirectState::Dropped);
-                    let now = Instant::now();
-                    drops.push(now);
-                    drops.retain(|t| now.duration_since(*t) < pace.window);
-                    (drops.len() < MAX_DROPS).then_some(pace.after_drop)
+                    if begun.elapsed() < pace.trial {
+                        // Bon à la mesure, pas avec l'image : un chemin trop étroit
+                        // le serait encore dans une minute.
+                        tell(DirectState::NotWorth);
+                        misses += 1;
+                        Some(pace.again[misses.min(2)])
+                    } else {
+                        tell(DirectState::Dropped);
+                        misses = 0;
+                        let now = Instant::now();
+                        drops.push(now);
+                        drops.retain(|t| now.duration_since(*t) < pace.window);
+                        (drops.len() < MAX_DROPS).then_some(pace.after_drop)
+                    }
                 }
                 Err(Miss::Later) if later < MAX_LATER => {
                     later += 1;
@@ -331,6 +343,7 @@ mod tests {
         look: Duration::from_millis(5),
         again: [Duration::from_millis(60), Duration::from_millis(120), Duration::from_millis(2000)],
         after_drop: Duration::from_millis(30),
+        trial: Duration::from_millis(40),
         later: Duration::from_millis(10),
         window: Duration::from_secs(60),
     };
@@ -441,11 +454,29 @@ mod tests {
         let p = Pilot::start(road.clone(), true, FAST);
         for _ in 0..3 {
             reaches(&p, DirectState::On).await;
+            pause(60).await;
             road.up.store(false, Ordering::SeqCst);
             reaches(&p, DirectState::Dropped).await;
         }
         pause(300).await;
         assert_eq!((road.tries(), p.state()), (3, DirectState::Dropped));
+    }
+
+    /// Bon à la mesure, quitté dès les premières secondes : on n'insiste pas.
+    #[tokio::test]
+    async fn un_essai_rate_s_espace() {
+        let road = Fake::new(&[Ok(())]);
+        let p = Pilot::start(road.clone(), true, FAST);
+        reaches(&p, DirectState::On).await;
+        road.up.store(false, Ordering::SeqCst);
+        reaches(&p, DirectState::NotWorth).await;
+        pause(70).await;
+        assert_eq!(road.tries(), 1, "pas après 30 ms, comme pour une chute");
+        reaches(&p, DirectState::On).await;
+        road.up.store(false, Ordering::SeqCst);
+        reaches(&p, DirectState::NotWorth).await;
+        pause(500).await;
+        assert_eq!(road.tries(), 2, "puis la longue attente");
     }
 
     #[tokio::test]
