@@ -135,7 +135,8 @@ extern "C" fn trampoline(packet: *const MediaPacket, userdata: *mut c_void) {
     });
     // `Closed` a rendu `userdata` : rien à y lire après lui.
     if fell && !packet.is_null() && !userdata.is_null() && unsafe { (*packet).kind } != MediaPacketKind::Closed {
-        unsafe { (*(userdata as *const Sink)).life.stop(StreamEnd::Panicked) };
+        let sink = unsafe { &*(userdata as *const Sink) };
+        sink.life.stop(StreamEnd::Panicked);
     }
 }
 
@@ -150,11 +151,13 @@ unsafe fn trampoline_inner(packet: *const MediaPacket, userdata: *mut c_void) {
         // Dernier appel pour ce flux : on libère la référence.
         MediaPacketKind::Closed => unsafe {
             // Rendu pendant une panique : c'est le fil de Kyber qui tombe.
-            (*sink).life.stop(if std::thread::panicking() { StreamEnd::Fell } else { StreamEnd::Closed });
+            let life = &(*sink).life;
+            life.stop(if std::thread::panicking() { StreamEnd::Fell } else { StreamEnd::Closed });
             drop(Box::from_raw(sink))
         },
         MediaPacketKind::Codec => unsafe {
-            (*sink).life.begun.store(true, Ordering::Release);
+            let life = &(*sink).life;
+            life.begun.store(true, Ordering::Release);
             *(*sink).state.lock().unwrap() = SinkState { codec: p.codec, number: None };
             (*sink).loss.reset();
             (*sink).handler.packet_from(source, Packet::Codec { codec: p.codec })
