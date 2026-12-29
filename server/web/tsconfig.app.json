@@ -15,7 +15,10 @@
      */
     "allowJs": true,
     "checkJs": true,
-    "moduleDetection": "force"
+    "moduleDetection": "force",
+    /* apps/cristal n'a pas de dépendances à elle : elle se vérifie avec celles d'ici. */
+    "resolveJsonModule": true,
+    "paths": { "$cristal": ["../../apps/cristal/index.ts"], "$cristal/*": ["../../apps/cristal/*"], "svelte": ["./node_modules/svelte"], "svelte/*": ["./node_modules/svelte/*"], "vite/*": ["./node_modules/vite/*"] }
   },
   "include": ["src/**/*.ts", "src/**/*.js", "src/**/*.svelte"]
 }
