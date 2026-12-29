@@ -37,6 +37,7 @@ mod screens;
 mod session;
 mod system;
 mod titles;
+mod theme;
 mod video;
 
 use std::collections::HashMap;
@@ -1119,6 +1120,8 @@ pub fn run(args: &[String]) {
     let mut dirty = true;
     let mut present = true;
     let mut quit = false;
+    theme::start();
+    app.desk_light = theme::light();
     // Ce que les écrans de la 0.90 ont demandé au tour d'avant.
     let mut asked: Vec<Action> = Vec::new();
 
@@ -1198,6 +1201,7 @@ pub fn run(args: &[String]) {
             }
             handle_event(e, &mut app, &mut pads, &mut lives, &mut wins, &mut actions, &mut pairing, &tx);
         }
+        app.desk_light = theme::light();
         for a in actions.drain(..) {
             if let Some(a) = route_ps(a, &mut ps, &mut app, &mut pads, &mut wins) {
                 perform(a, &mut app, &mut pads, &mut lives, &mut wins, &tx, &mut pairing, &mut quit);
@@ -1415,6 +1419,7 @@ pub fn run(args: &[String]) {
 
         // Les images décodées qui attendent partent à la texture de leur fenêtre.
         let mut new_frames: Vec<(SessionId, (u64, i64, i64))> = Vec::new();
+        let mut opened: Vec<(SessionId, Option<tiny_skia::Pixmap>)> = Vec::new();
         for l in lives.iter_mut() {
             let primary = l.handle.shared.primary();
             for w in wins.list.iter_mut().filter(|w| w.session == Some(l.id) && !w.hidden) {
@@ -1432,6 +1437,7 @@ pub fn run(args: &[String]) {
                         if l.decoded != Some((f.width, f.height)) {
                             l.decoded = Some((f.width, f.height));
                             l.handle.session.decoded_size(f.width, f.height);
+                            if let Some(s) = app.session_by_mut(l.id) { s.picture_size = l.decoded }
                         }
                         new_frames.push((l.id, (f.pts, f.received, f.decoded)));
                     }
@@ -1439,10 +1445,19 @@ pub fn run(args: &[String]) {
                     // La première image de cet écran : sa fenêtre passe du fond de la connexion à l'image.
                     if first {
                         dirty = true;
+                        opened.push((l.id, l.snapshot.clone()));
                     }
                 }
                 latest.give_back(f);
             }
+        }
+        // La première image : la session est ouverte, le bloc s'écarte dessus, et l'avis des raccourcis passe (une fois
+        // par session, `App::first_image`).
+        for (id, picture) in opened {
+            let Some(s) = app.session_by_mut(id).filter(|s| s.opened_at.is_none()) else { continue };
+            s.opened_at = Some(Instant::now());
+            s.first_picture = picture.map(std::sync::Arc::new);
+            app.first_image(id);
         }
 
         if animating {
@@ -1455,7 +1470,7 @@ pub fn run(args: &[String]) {
         if dirty && wins.list.iter().any(|w| w.front.as_ref().is_some_and(|f| f.on)) {
             app.pads = pads.infos();
         }
-        asked.extend(front_step(&mut app, &lives, &mut wins, &mut dirty));
+        asked.extend(front_step(&mut app, &mut wins, &mut dirty));
         let covered = crate::crystal::covered(&app);
         let views: Vec<(ui::View, bool, bool)> = wins
             .list
@@ -1749,7 +1764,7 @@ fn front_event(ev: &sdl::SDL_Event, app: &mut App, lives: &Lives, wins: &mut Win
 }
 
 /// Chaque fenêtre qui montre un écran de la 0.90 : il suit l'app, se dessine s'il a changé, et rend ce qu'il demande.
-fn front_step(app: &mut App, lives: &Lives, wins: &mut Wins, dirty: &mut bool) -> Vec<Action> {
+fn front_step(app: &mut App, wins: &mut Wins, dirty: &mut bool) -> Vec<Action> {
     let mut acts = Vec::new();
     for w in wins.list.iter_mut().filter(|w| !w.hidden && !w.extra) {
         let session = w.session.filter(|id| app.session_by(*id).is_some());
@@ -1758,7 +1773,7 @@ fn front_step(app: &mut App, lives: &Lives, wins: &mut Wins, dirty: &mut bool) -
         let shows = match &w.front {
             Some(f) => f.shows(app, s),
             None => crate::crystal::owns(app, s),
-        } && (s.is_some() || app.sessions.is_empty() || app.screen == Screen::Home) && lives.iter().all(|l| Some(l.id) != session || !l.multi || s.is_some_and(|s| s.opened_at.is_none()));
+        } && (s.is_some() || app.sessions.is_empty() || app.screen == Screen::Home);
         if !shows {
             if let Some(f) = w.front.as_mut().filter(|f| f.on) {
                 f.rest();
@@ -3553,7 +3568,6 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
             let is_active = app.active == Some(id);
             let s = &mut app.sessions[si];
             let was_streaming = matches!(s.phase, Phase::Streaming | Phase::Reconnecting { .. });
-            let mut first_image = false;
             s.phase = match st {
                 Status::Preparing => Phase::Preparing,
                 // La Station redémarre (dernier recours) : « Connexion » en attendant de le montrer.
@@ -3567,8 +3581,6 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
                     if s.phase != Phase::Streaming && is_active {
                         app.focus = Target::Menu(crate::app::MenuItem::Resume);
                     }
-                    s.opened_at.get_or_insert_with(Instant::now);
-                    first_image = true;
                     Phase::Streaming
                 }
                 Status::Reconnecting { attempt, max } => Phase::Reconnecting { attempt, max },
@@ -3611,10 +3623,6 @@ fn session_event(id: SessionId, e: SessionEvent, app: &mut App, pads: &mut pads:
             // L'image arrive : les manettes indisponibles sur l'ordinateur se disent, si une manette est branchée.
             if s.phase == Phase::Streaming {
                 app.pads_unavailable_notice(id, pads.count());
-            }
-            // La première image : l'avis des raccourcis (une fois par session, `App::first_image`).
-            if first_image {
-                app.first_image(id);
             }
             // Un ordinateur d'un compte KyberNow : la session de l'appareil fermée (le compte est oublié), ou un
             // ordinateur qui n'est plus au compte (il quitte l'accueil).

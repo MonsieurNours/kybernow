@@ -427,6 +427,7 @@ impl Ui {
             held: None,
             now: 0.0,
         };
+        u.block.set_dark(true);
         for i in (0..u.world.machines.len()).rev() {
             let l = u.world.machines[i].list;
             if let Some(x) = u.last.get_mut(l) { *x = i }
@@ -453,6 +454,15 @@ impl Ui {
         if self.mode == Mode::Journey { self.light(false) } else {
             let home = bloc::home(self.place, size, self.wide());
             self.block.set_place(if self.desk() { home } else { bloc::near(home, self.focus == "connect", self.low) });
+        }
+    }
+
+    /// Le thème : l'interface et le bloc en changent ensemble. Ailleurs qu'au bureau, toujours sombre.
+    pub fn set_dark(&mut self, dark: bool) {
+        let dark = dark || !self.desk();
+        if self.dark != dark {
+            self.dark = dark;
+            self.block.set_dark(dark);
         }
     }
 

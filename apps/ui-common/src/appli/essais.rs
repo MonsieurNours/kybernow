@@ -234,3 +234,20 @@ fn les_textes_existent_dans_les_deux_langues() {
     }
     crate::i18n::force_english(false);
 }
+
+/// Au repos, rien ne se redessine : ni l'interface, ni le bloc.
+#[test]
+fn l_accueil_au_repos_ne_bouge_pas() {
+    for place in [Place::Desk, Place::Tv] {
+        let mut b = Try::new(place);
+        b.wait(4000.0);
+        let mut moved = Vec::new();
+        for _ in 0..40 {
+            b.now += 50.0;
+            let cuts = b.ui.frame(&mut b.win, b.now);
+            let f = b.ui.block.tick(b.now);
+            if !cuts.is_empty() || f.moving || b.win.moving() { moved.push((cuts.len(), f.moving, b.win.moving(), b.ui.next())) }
+        }
+        assert!(moved.is_empty(), "{place:?} {moved:?}");
+    }
+}

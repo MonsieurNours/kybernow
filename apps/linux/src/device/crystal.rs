@@ -4,6 +4,7 @@
 use std::ffi::{CStr, c_int, c_void};
 
 use kybernow_ui::appli::{Event, Key};
+use kybernow_rules::block::Rect;
 use kybernow_ui::cristal::{Screen as Surface, Window};
 use kybernow_ui::ecran::{self, Sheet};
 use kybernow_ui::images;
@@ -118,6 +119,14 @@ impl Front {
         self.sheet.win.resize(Surface { w: out.0 as f32, h: out.1 as f32, k, reduced: app.reduce_motion });
         self.crystal.ui.resize(size, k);
         let s = session.and_then(|id| app.session_by(id));
+        // La plongée finit là où la vidéo se pose, bandes noires comprises.
+        let stage = s.and_then(|s| s.picture_size).map(|size| {
+            let r = super::video::fit(size, out);
+            Rect { x: r.x as f64 / k as f64, y: r.y as f64 / k as f64, width: r.w as f64 / k as f64, height: r.h as f64 / k as f64 }
+        });
+        if s.is_some() {
+            self.crystal.ui.block.set_stage(stage);
+        }
         self.crystal.sync(app, s, now);
         self.crystal.orders(app, session)
     }

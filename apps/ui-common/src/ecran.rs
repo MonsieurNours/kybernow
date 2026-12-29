@@ -68,6 +68,14 @@ struct Slab {
     warm: bool,
 }
 
+/// Ce qui se verrait changer d'une image du bloc : sa lumière d'attente avance avec l'heure, même éteinte.
+fn drawn(f: Frame) -> (Phase, [f32; 36]) {
+    const LIGHT: usize = 32;
+    let mut n = f.n;
+    if !f.moving { n[LIGHT] = 0.0 }
+    (f.phase, n)
+}
+
 /// L'écran dans sa fenêtre.
 pub struct Sheet {
     pub win: Window,
@@ -92,6 +100,8 @@ struct Cost {
     worst: f64,
     last: Option<Instant>,
     gap: f64,
+    /// Ce qui a fait redessiner : l'interface, le bloc, tout.
+    why: [u32; 3],
 }
 
 impl Sheet {
@@ -136,7 +146,13 @@ impl Sheet {
         }
         let was = self.frame;
         self.advance(ui, card, now);
-        let changed = !cuts.is_empty() || self.frame.is_some_and(|f| f.moving) || was.map(|f| (f.phase, f.n)) != self.frame.map(|f| (f.phase, f.n));
+        if self.cost.on {
+            let c = &mut self.cost;
+            c.why[0] += !cuts.is_empty() as u32;
+            c.why[1] += self.frame.is_some_and(|f| f.moving) as u32;
+            c.why[2] += whole as u32;
+        }
+        let changed = !cuts.is_empty() || self.frame.is_some_and(|f| f.moving) || was.map(drawn) != self.frame.map(drawn);
         self.measure(card, begun, changed);
         changed
     }
@@ -156,7 +172,7 @@ impl Sheet {
         }
         c.last = Some(Instant::now());
         if c.frames == 60 {
-            card.say(false, &format!("accueil : 60 images, {:.1} ms en moyenne, {:.1} au plus, {:.1} entre deux au plus", c.total / 60.0, c.worst, c.gap));
+            card.say(false, &format!("accueil : 60 images, {:.1} ms en moyenne, {:.1} au plus, {:.1} entre deux au plus ; {} pour l'interface, {} pour le bloc", c.total / 60.0, c.worst, c.gap, c.why[0], c.why[1]));
             *c = Cost { on: true, last: c.last, ..Cost::default() };
         }
     }

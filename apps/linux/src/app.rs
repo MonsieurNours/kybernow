@@ -1432,6 +1432,10 @@ pub struct SessionUi {
     /// La première image : l'image seule à partir d'elle ; sans elle, une
     /// fin sur erreur est un échec de la connexion.
     pub opened_at: Option<Instant>,
+    /// La première image, réduite : la plongée s'ouvre dessus quand l'ordinateur n'en a pas encore laissé.
+    pub first_picture: Option<std::sync::Arc<tiny_skia::Pixmap>>,
+    /// La taille des images de l'écran principal : la plongée finit là où la vidéo se pose.
+    pub picture_size: Option<(u32, u32)>,
     /// Écrans pris par la session (multi-écrans), tels que le cœur les a
     /// annoncés : 1 tant qu'il ne l'a pas fait. Le même compte partout : les
     /// statistiques de la barre, la dernière session (docs/link-ui.md,
@@ -1617,6 +1621,8 @@ impl SessionUi {
             started: Instant::now(),
             ending_since: None,
             opened_at: None,
+            first_picture: None,
+            picture_size: None,
             screens: 1,
             expected_screens,
             keep_sound: false,
@@ -2790,6 +2796,8 @@ pub struct App {
     /// Le nom de cet appareil pour Admin (« Steam Deck », nom de la machine).
     pub device_name: String,
     /// KyberNow Link OS : ce que l'app sait de l'OS (`None` ailleurs).
+    /// Le bureau est en thème clair.
+    pub desk_light: bool,
     pub os: Option<OsInfo>,
     pub setup: SetupState,
     /// Rubrique des réglages de l'appareil.
@@ -3083,6 +3091,7 @@ impl App {
             reduce_motion: false,
             device_name: String::new(),
             os: None,
+            desk_light: false,
             setup: SetupState::default(),
             device_section: 0,
             os_update: OsUpdate::default(),
@@ -3176,6 +3185,11 @@ impl App {
                 acts
             }
         }
+    }
+
+    /// Le thème de l'app : celui choisi dans ses réglages, sinon celui du bureau.
+    pub fn light(&self) -> bool {
+        match self.store.app.appearance.as_str() { "light" => true, "dark" => false, _ => self.desk_light }
     }
 
     /// KyberNow Link OS.
