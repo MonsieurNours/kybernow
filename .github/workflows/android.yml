@@ -9,10 +9,10 @@ name: App Android
 on:
   push:
     branches: [main, refonte-0.90]
-    paths: ['apps/android/**', 'apps/core/src/i18n/**', '.github/workflows/android.yml']
+    paths: ['apps/android/**', 'apps/core/src/i18n/**', 'brand/v3/produits/**', '.github/workflows/android.yml']
   pull_request:
     branches: [main, refonte-0.90]
-    paths: ['apps/android/**', 'apps/core/src/i18n/**', '.github/workflows/android.yml']
+    paths: ['apps/android/**', 'apps/core/src/i18n/**', 'brand/v3/produits/**', '.github/workflows/android.yml']
   workflow_dispatch:
 
 permissions:
