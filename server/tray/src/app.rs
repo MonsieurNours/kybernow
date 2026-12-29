@@ -167,7 +167,8 @@ fn tray(panel: &Panel) -> Result<TrayIcon> {
     // Linux : le menu fait l'icône ; il se remplit au premier relevé.
     #[cfg(target_os = "linux")]
     let tray = {
-        let tray = tray.with_menu(Box::new(Menu::new())).with_title(TITLE);
+        let tray = tray.with_menu(Box::new(Menu::new()));
+        // Sans titre ici : GNOME l'écrirait en toutes lettres à côté de l'icône (vu le 29/12/2026).
         // Le dossier « temporaire » de tray-icon est celui où le bureau cherche les
         // dessins ; rien n'y est écrit, l'icône n'est donnée que par son nom.
         match os::icon_folder() {
