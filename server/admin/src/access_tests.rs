@@ -401,6 +401,34 @@ async fn qui_revient_apres_un_renoncement_continue() {
     assert!(!live.end_requested && live.end_since.is_none() && live.taking_over.is_none());
 }
 
+/// « Terminer » dans Admin : l'appareil a beau se préparer de nouveau, la fin
+/// tient, et il est coupé à l'heure ; même si un autre voulait aussi la main.
+#[tokio::test]
+async fn une_fin_demandee_par_admin_tient() {
+    for other in [false, true] {
+        let st = station();
+        let s = &st.s;
+        let mut kyber = fake_kyber(&st).await;
+        let begin = || s.activity.begin(Some(info("id-trusted", "trusted")), "trusted", None, None);
+        begin();
+        if other {
+            // Il a demandé la main, puis renoncé.
+            let _waits = s.activity.waits();
+            s.activity.claim("id-added", "added", "Tablette");
+        }
+        assert!(s.activity.request_end());
+        s.activity.end_asked_long_ago();
+        for _ in 0..3 {
+            begin();
+        }
+        let live = s.activity.live().unwrap();
+        assert!(live.end_requested && live.end_since == Some(0) && live.taking_over.is_none(), "{other}");
+        cut::overdue(s).await;
+        assert!(s.activity.live().is_none());
+        assert_eq!(kyber.closed().await.0, "trusted");
+    }
+}
+
 /// Un refus tient pendant tout le prêt ; hors d'un prêt, il passe.
 #[tokio::test]
 async fn un_refus_dure_autant_que_le_pret() {

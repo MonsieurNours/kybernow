@@ -119,6 +119,10 @@ pub struct Live {
     /// Depuis quand (secondes Unix) : une app qui n'en tient pas compte est coupée.
     #[serde(skip)]
     pub end_since: Option<u64>,
+    /// Demandée par Admin, ou faute d'activité : elle tient, même si l'appareil
+    /// se prépare de nouveau. Sinon, c'est qu'un autre voulait la main.
+    #[serde(skip)]
+    pub end_holds: bool,
     /// Nom de l'appareil qui prend la main (la fin a été demandée pour lui).
     #[serde(default)]
     pub taking_over: Option<String>,
@@ -312,9 +316,12 @@ impl Activity {
         if let Some(live) = s.live.as_mut().filter(|l| l.device_id == info.id && l.user == user) {
             live.last_beat = now;
             // On lui avait demandé de finir pour un appareil qui a renoncé
-            // depuis : revenu, il continue.
+            // depuis : revenu, il continue. Une fin demandée par Admin tient.
             if !waiting {
-                (live.end_requested, live.end_since, live.taking_over) = (false, None, None);
+                live.taking_over = None;
+                if !live.end_holds {
+                    (live.end_requested, live.end_since) = (false, None);
+                }
             }
             if mode.is_some() {
                 live.mode = mode;
@@ -374,6 +381,7 @@ impl Activity {
             latency_ms: None,
             end_requested: false,
             end_since: None,
+            end_holds: false,
             taking_over: None,
             last_beat: now,
         });
@@ -461,6 +469,7 @@ impl Activity {
     pub fn end_idle(&self, user: &str, device_id: Option<&str>, minutes: u32) -> bool {
         let mut s = self.state.lock().unwrap();
         let Some(live) = s.live.as_mut().filter(|l| Self::is_live(l, user, device_id)) else { return false };
+        live.end_holds = true;
         live.end_requested = true;
         live.end_since.get_or_insert_with(now_secs);
         let name = live.name.clone();
@@ -495,6 +504,7 @@ impl Activity {
         self.expire();
         let mut s = self.state.lock().unwrap();
         let Some(live) = s.live.as_mut() else { return false };
+        live.end_holds = true;
         live.end_requested = true;
         live.end_since.get_or_insert_with(now_secs);
         let name = live.name.clone();
