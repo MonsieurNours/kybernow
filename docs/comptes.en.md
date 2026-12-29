@@ -119,9 +119,9 @@ Decided on 25/11/2026.
 Decided on 25/11/2026.
 
 **Invitations** (a person added to a computer by their address, a member invited to a family or team):
-- A pending invitation **expires after 30 days**; the rights it carried no longer pass to the account. It stays in the list, “Invitation expired”, until it is resent or removed.
+- A pending invitation **expires after 30 days**; the rights it carried no longer pass to the account. The hourly clean-up erases it, address included: to invite them again, add them again. The family's or team's log keeps the line, with “(address erased)” if nobody has an account with that address.
 - Under the address: “Invitation sent on {date} · expires on {date}”; expired: “Invitation expired on {date}”.
-- **“Resend the invitation”**: sends the e-mail again and restarts the 30 days (also for an expired invitation); at most once an hour per invitation (“Invitation already resent less than an hour ago.”); notice “Invitation resent to {address}.”; a line in the log.
+- **“Resend the invitation”**: sends the e-mail again and restarts the 30 days; at most once an hour per invitation (“Invitation already resent less than an hour ago.”); notice “Invitation resent to {address}.”; a line in the log.
 - French: « Invitation envoyée le {date} · expire le {date} », « Invitation expirée le {date} », « Renvoyer l'invitation », « Invitation déjà renvoyée il y a moins d'une heure. », « Invitation renvoyée à {adresse}. ».
 
 **Adding someone** (“Add a person”, “Invite a member”, “Open a group” to a member):
@@ -453,12 +453,12 @@ Gaps of this step:
 | Email, Argon2 hash of the password, TOTP secret (encrypted), passkeys (public keys) | Signing in | Lifetime of the account |
 | Signed-in devices (name, kind, last visit) | Device sessions, revocation | Until signed out, or 90 days unused |
 | Attached Stations (identifier, name) | The account's computers | Until detached |
-| Given rights (person or invited address, rights, end date) | Added people | Until removed or detached; an expired invitation goes after 7 days |
+| Given rights (person or invited address, rights, end date) | Added people | Until removed or detached; an unanswered invitation goes after 30 days, an ended right 7 days later |
 | Organizations, members, invitations, groups, rights | Fleet | Lifetime of the organization |
 | Enrollment tokens (hash, start, number) | Deploying a fleet | Lifetime of the organization |
 | Synced settings (per account and per computer, 4 KB at most) | Settings that follow the person | As long as the account has rights on the computer |
 | Log (accesses, changes; organization log) | Security, fleet | 12 months (IP addresses: 7 days) |
-| IP addresses | Security, limits | A few days (logs), as today |
+| IP addresses | Security, limits | 7 days in the accounts' log, 30 days at most in the technical logs (`RELAY_LOG_DAYS`) |
 
 Deleted account: erased within 30 days (backups included). Data export from the console.
 

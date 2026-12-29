@@ -278,7 +278,7 @@ docker compose up -d relay
 
 ## Operations
 
-- **Logs**: `docker compose logs relay`, rotated by Docker (20 MB × 5). They keep Stations' IP addresses and connection times, never a share code nor a page path. `RUST_LOG=debug` says more.
+- **Logs**: `docker compose logs relay`, rotated by Docker (20 MB × 5) and kept for 30 days at most (`RELAY_LOG_DAYS` in `.env`): Docker only erases them with their container, so `updater` recreates the relay's the night before, with the same image, at the time of the nightly update. A few seconds of interruption, once a month at most, even with `RELAY_AUTO_UPDATE=no`; `0`: never. They keep Stations' IP addresses and connection times, never a share code nor a page path. `RUST_LOG=debug` says more.
 - **Metrics** (Prometheus, `http://127.0.0.1:9464/metrics`): `relay_stations_connected{transport}`, `relay_clients_connected{kind}`, `relay_sessions_active`, `relay_bytes_total{leg,dir}`, `relay_datagrams_total{result}`, `relay_code_lookups_total{result}`, `relay_codes_active`, `relay_handshakes_total{alpn,result}`, `relay_rtt_seconds{peer}`, `relay_limit_hits_total{limit}`, `relay_tls_cert_expiry_seconds`, `relay_egress_mbps`, `relay_journals_total{result}`, `relay_journals_waiting`, `relay_journal_bytes` (dropped logs). An alert on `relay_tls_cert_expiry_seconds < 1209600` (14 days) warns of an expired Gandi token. `relay_handshakes_total{alpn="browser_tls"}` counts browsers passed through end to end (`refused`: Station away or too old).
 - **Banning**: one address or network per line in `config/banlist.txt` (`203.0.113.0/24`, `#` for a comment); taken into account within 30 seconds.
 - **Health**: `docker compose ps` shows the health check's state (`kybernow-relay --healthcheck`).

@@ -73,10 +73,13 @@ Attendu : `('ok',) (14,)`. Noter les nombres de comptes et d'ordinateurs. Autre 
 
 ```sh
 # mettre dans .env : RELAY_IMAGE=ghcr.io/monsieurnours/kybernow-relay:0.90.0
+sh update.sh compose                          # les fichiers du compose de la 0.90, puis tout repart
 docker compose up -d --no-build               # sans nom de service ; la coupure finit ici
 docker compose ps                             # relay : healthy
 docker compose logs --since 5m relay
 ```
+
+`sh update.sh compose` reprend d'abord les fichiers du compose de la 0.90, puis relance tout : c'est avec eux que les journaux du relais ne restent que 30 jours. Un fichier retouché à la main est laissé, et la commande le dit : reporter ses changements dans le nouveau ([README du relais](../server/relay/README.md), « Mettre à jour »).
 
 Le journal ne doit montrer ni erreur, ni « plus ancien que le relais ».
 
@@ -107,7 +110,7 @@ docker compose up -d --no-build
 docker compose exec relay kybernow-relay --version
 ```
 
-Si le compose a changé entre-temps, remettre aussi `docker-compose.yml.avant-0.90`, `update.sh.avant-0.90` et `lego.sh.avant-0.90` à leur place avant `up -d`.
+Les fichiers du compose de la 0.90 vont aussi avec la 0.13.5 : les laisser. Ceux d'avant sont là si besoin (`docker-compose.yml.avant-0.90`, `update.sh.avant-0.90`, `lego.sh.avant-0.90`).
 
 Ce que la 0.13.5 ne sait pas faire, tant qu'elle est là :
 
@@ -168,5 +171,6 @@ Ne jamais mélanger une base et des clés de dates différentes : la double auth
 ## Après
 
 - **Répétée le 29/12/2026** sur un relais d'essai, commande par commande, retours en arrière compris : `.github/workflows/relais-repetition.yml` lit cette page et la rejoue à chaque changement. Coupures de 10 à 12 secondes, avec une base presque vide : celle du relais public sera plus longue. Restent à la main les points de l'étape 5 qui demandent une app, un e-mail ou le vrai nom.
+- **Dès que la 0.90 est fusionnée dans `main`**, retirer le déclenchement `pull_request` de `.github/workflows/relais-repetition.yml` : la répétition ne se lance plus alors qu'à la main.
 - Effacer `data.abimee-…` s'il existe, au plus tard 30 jours après.
 - Noter ici la date, la durée de la coupure et ce qui a surpris.

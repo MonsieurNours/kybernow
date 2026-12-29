@@ -73,10 +73,13 @@ Expected: `('ok',) (14,)`. Write down the numbers of accounts and computers. Any
 
 ```sh
 # set in .env: RELAY_IMAGE=ghcr.io/monsieurnours/kybernow-relay:0.90.0
+sh update.sh compose                          # 0.90's compose files, then everything restarts
 docker compose up -d --no-build               # no service name; the interruption ends here
 docker compose ps                             # relay: healthy
 docker compose logs --since 5m relay
 ```
+
+`sh update.sh compose` first takes 0.90's compose files, then restarts everything: they are what keeps the relay's logs for 30 days only. A file edited by hand is left alone, and the command says so: carry its changes over to the new one ([relay README](../server/relay/README.en.md), “Updating”).
 
 The log must show neither an error nor “plus ancien que le relais”.
 
@@ -107,7 +110,7 @@ docker compose up -d --no-build
 docker compose exec relay kybernow-relay --version
 ```
 
-If the compose changed meanwhile, also put `docker-compose.yml.avant-0.90`, `update.sh.avant-0.90` and `lego.sh.avant-0.90` back in place before `up -d`.
+0.90's compose files also work with 0.13.5: leave them. The earlier ones are there if needed (`docker-compose.yml.avant-0.90`, `update.sh.avant-0.90`, `lego.sh.avant-0.90`).
 
 What 0.13.5 can't do while it is there:
 
@@ -168,5 +171,6 @@ Never mix a database and keys from different dates: every account's two-step ver
 ## Afterwards
 
 - **Rehearsed on 29/12/2026** on a test relay, command by command, going back included: `.github/workflows/relais-repetition.yml` reads this page and replays it on every change. Interruptions of 10 to 12 seconds, with an almost empty database: the public relay's will be longer. The points of step 5 that need an app, an email or the real name remain manual.
+- **As soon as 0.90 is merged into `main`**, remove the `pull_request` trigger from `.github/workflows/relais-repetition.yml`: the rehearsal then only runs by hand.
 - Erase `data.abimee-…` if it exists, within 30 days at most.
 - Note here the date, the length of the interruption and anything surprising.

@@ -946,6 +946,41 @@ mod tests {
         assert!(s.org_invites(org.id).unwrap().is_empty());
     }
 
+    /// À 30 jours, une invitation sans réponse s'efface ; le journal garde la ligne, sans l'adresse de qui n'a pas de compte.
+    #[test]
+    fn invitation_sans_reponse_effacee_adresse_comprise() {
+        let s = Store::memory(0).unwrap();
+        let a = s.create_account("a@exemple.org", "A", "h", "fr", Some(0), 0).unwrap().unwrap();
+        s.create_account("c@exemple.org", "C", "h", "fr", Some(0), 0).unwrap().unwrap();
+        let org = s.create_org("Org", Kind::Team, a, 10).unwrap();
+        s.invite_member(org.id, "z@exemple.org", Role::Member, a, 100).unwrap();
+        for (kind, detail) in [
+            ("membre_invite", json!({ "email": "z@exemple.org", "role": "member" })),
+            ("membre_invite", json!({ "email": "c@exemple.org", "role": "member" })),
+            ("droits_donnes", json!({ "to": "z@exemple.org", "station": "PC", "rights": "session" })),
+            ("droits_donnes", json!({ "to": "Zoé Martin", "station": "PC", "rights": "session" })),
+            ("ordinateur_deplace", json!({ "to": "studio@home", "station": "PC" })),
+        ] {
+            s.org_log(org.id, None, kind, detail, None, 100).unwrap();
+        }
+        let who = |s: &Store| {
+            let mut all: Vec<String> = s.org_log_of(org.id, 10).unwrap().iter().map(|l| l.detail["email"].as_str().or(l.detail["to"].as_str()).unwrap().to_string()).collect();
+            all.sort();
+            all
+        };
+        let before = who(&s);
+        s.sweep(100 + INVITE_SECS - 1).unwrap();
+        assert_eq!((s.org_invites(org.id).unwrap().len(), who(&s)), (1, before));
+        s.sweep(100 + INVITE_SECS).unwrap();
+        assert!(s.org_invites(org.id).unwrap().is_empty());
+        assert_eq!(who(&s), ["", "", "Zoé Martin", "c@exemple.org", "studio@home"]);
+        // Invitée de nouveau depuis : l'adresse sert encore, elle reste.
+        s.org_log(org.id, None, "membre_invite", json!({ "email": "y@exemple.org" }), None, 100).unwrap();
+        s.invite_member(org.id, "y@exemple.org", Role::Member, a, 100 + INVITE_SECS).unwrap();
+        s.sweep(200 + INVITE_SECS).unwrap();
+        assert!(who(&s).contains(&"y@exemple.org".to_string()));
+    }
+
     #[test]
     fn jetons_d_enrolement() {
         let s = Store::memory(0).unwrap();

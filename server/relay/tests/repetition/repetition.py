@@ -339,6 +339,9 @@ def repete():
 
     bloc("4. Passer en 0.90")
     dit(f"étape 4 : relais en {APRES} ; coupure des étapes 3 et 4 : {coupure(t)}")
+    for f in ("docker-compose.yml", "update.sh", "lego.sh"):
+        assert (R / f).read_bytes() == (RELAIS / f).read_bytes(), f"{f} : pas repris de l'image de la {APRES}"
+    dit("fichiers du compose de la 0.90 en place")
     verifie(APRES, camille, station)
     # Ce qui n'existe qu'en 0.90 : « Ouvrir dans le navigateur », avec un certificat de l'autorité de test.
     certificat()
@@ -354,6 +357,7 @@ def repete():
     olga = compte("olga@exemple.org", "Olga")
     assert olga > 1_000_000, f"après une base d'avant, les numéros repartent bien plus loin : {olga}"
     avec_la_sauvegarde(camille, station, olga)
+    journaux(station)
     station.arrete()
 
     oublies = {(t, i) for t, l in BLOCS.items() for i in range(len(l))} - faits
@@ -375,6 +379,24 @@ def avec_la_sauvegarde(camille: Navigateur, station: Station, olga: int):
     neuf = compte("paul@exemple.org", "Paul")
     assert neuf > olga, f"un numéro déjà donné ressert : {neuf}, après {olga}"
     dit("comptes d'avant la sauvegarde retrouvés, sessions fermées ; le compte suivant ne reprend le numéro de personne, pas même du compte perdu avec la base")
+
+
+def journaux(station: Station):
+    """Les journaux du relais à leur échéance : son conteneur est refait, avec la même image, et eux avec."""
+    ident = lambda: lance("docker", "compose", "ps", "-q", "relay").strip()  # noqa: E731
+    lignes = lambda: lance("docker", "compose", "logs", "--no-color", "--timestamps", "relay").splitlines()  # noqa: E731
+    avant, premiere = ident(), lignes()[0]
+    lance("sh", "update.sh", "journaux")
+    assert ident() == avant and lignes()[0] == premiere, "des journaux du jour ont été effacés"
+    env = (R / ".env").read_text()
+    (R / ".env").write_text(env + "RELAY_LOG_DAYS=1\n")
+    t = time.monotonic()
+    lance("sh", "update.sh", "journaux")
+    fini = coupure(t)
+    (R / ".env").write_text(env)
+    assert ident() != avant and premiere not in lignes(), "les journaux sont restés"
+    verifie(APRES, Navigateur().connecte("camille@exemple.org"), station)
+    dit(f"journaux du relais effacés à l'échéance, pas avant ; coupure {fini}")
 
 
 def certificat():

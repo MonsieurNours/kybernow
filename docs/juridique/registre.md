@@ -41,7 +41,7 @@
 | Données | Stations (identifiant, nom, propriétaire) ; droits (compte ou groupe, ordinateur, droits, échéance) ; e-mail des personnes ajoutées sans compte ; jetons d'accès (identifiant, compte, appareil, Station, droits, dates) |
 | Destinataires | Les Lignes Claires ; le propriétaire de l'ordinateur (nom, e-mail, droits et accès des personnes à qui il l'a ouvert) ; la Station elle-même (liste locale des comptes et appareils entrés) ; prestataire d'e-mails |
 | Transferts hors UE | Aucun |
-| Durées | Stations : jusqu'au détachement ; droits : jusqu'au retrait ou à l'échéance ; personnes ajoutées sans compte : `[À DÉCIDER : 30 jours]` ; jetons : 5 minutes, identifiant gardé `[À PRÉCISER]` pour empêcher le rejeu |
+| Durées | Stations : jusqu'au détachement ; droits : jusqu'au retrait ou à l'échéance ; personnes ajoutées sans compte : 30 jours après le dernier envoi de l'invitation ; jetons : 5 minutes, identifiant gardé `[À PRÉCISER]` pour empêcher le rejeu |
 | Sécurité | Jetons Ed25519 de 5 minutes, clé épinglée par la Station, `jti` jamais rejoué ; interrupteur, liste locale et blocage dans Admin ; avis à chaque nouvel appareil ; tunnel chiffré de bout en bout entre les apps et la Station |
 
 ### T3. Sécurité du service et prévention des abus
@@ -54,7 +54,7 @@
 | Données | Journal de sécurité du compte (type d'événement, date, adresse IP) ; journaux techniques du relais (adresses IP, heures de connexion, identifiants de Station et de client, débits ; jamais les codes de partage ni les e-mails) |
 | Destinataires | Les Lignes Claires ; autorités sur réquisition |
 | Transferts hors UE | Aucun |
-| Durées | Journal de sécurité : 12 mois, adresse IP effacée après 7 jours ; journaux techniques : quelques jours, tournés par taille `[À PRÉCISER : durée maximale]` |
+| Durées | Journal de sécurité : 12 mois, adresse IP effacée après 7 jours ; journaux techniques : 30 jours au plus |
 | Sécurité | Accès aux journaux réservé à l'éditeur ; `[À COMPLÉTER : où sont les journaux, chiffrement du disque]` |
 | Note | `[À TRANCHER : application du décret n° 2021-1362 (conservation des données d'identification et de connexion)]` |
 

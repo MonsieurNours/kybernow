@@ -119,9 +119,9 @@ Décidé le 25/11/2026.
 Décidé le 25/11/2026.
 
 **Invitations** (une personne ajoutée à un ordinateur par son adresse, un membre invité dans une famille ou une équipe) :
-- Une invitation en attente **expire après 30 jours** ; les droits qu'elle portait ne passent plus au compte. Elle reste dans la liste, « Invitation expirée », jusqu'à ce qu'on la renvoie ou la retire.
+- Une invitation en attente **expire après 30 jours** ; les droits qu'elle portait ne passent plus au compte. Le ménage l'efface dans l'heure, et l'adresse avec : pour l'inviter encore, on l'ajoute de nouveau. Le journal de la famille ou de l'équipe garde la ligne, avec « (adresse effacée) » si personne n'a de compte à cette adresse.
 - Sous l'adresse : « Invitation envoyée le {date} · expire le {date} » ; expirée : « Invitation expirée le {date} ».
-- **« Renvoyer l'invitation »** : renvoie l'e-mail et repart pour 30 jours (aussi pour une invitation expirée) ; une fois par heure au plus et par invitation (« Invitation déjà renvoyée il y a moins d'une heure. ») ; avis « Invitation renvoyée à {adresse}. » ; une ligne au journal.
+- **« Renvoyer l'invitation »** : renvoie l'e-mail et repart pour 30 jours ; une fois par heure au plus et par invitation (« Invitation déjà renvoyée il y a moins d'une heure. ») ; avis « Invitation renvoyée à {adresse}. » ; une ligne au journal.
 - Anglais : “Invitation sent on {date} · expires on {date}”, “Invitation expired on {date}”, “Resend the invitation”, “Invitation already resent less than an hour ago.”, “Invitation resent to {address}.”.
 
 **Ajouter quelqu'un** (« Ajouter une personne », « Inviter un membre », « Ouvrir un groupe » à un membre) :
@@ -467,12 +467,12 @@ Maquette : rangée « Installateurs ». Code : `server/installer/src/account.rs`
 | E-mail, empreinte Argon2 du mot de passe, secret TOTP (chiffré), passkeys (clés publiques) | Se connecter | Vie du compte |
 | Appareils connectés (nom, sorte, dernière venue) | Sessions d'appareil, révocation | Jusqu'à la déconnexion, ou 90 jours sans servir |
 | Stations rattachées (identifiant, nom) | Ordinateurs du compte | Jusqu'au détachement |
-| Droits donnés (personne ou adresse invitée, droits, échéance) | Personnes ajoutées | Jusqu'au retrait ou au détachement ; une invitation échue part après 7 jours |
+| Droits donnés (personne ou adresse invitée, droits, échéance) | Personnes ajoutées | Jusqu'au retrait ou au détachement ; une invitation sans réponse part à 30 jours, un droit échu 7 jours après |
 | Organisations, membres, invitations, groupes, droits | Flotte | Vie de l'organisation |
 | Jetons d'enrôlement (empreinte, début, nombre) | Déployer une flotte | Vie de l'organisation |
 | Réglages synchronisés (par compte et par ordinateur, 4 Ko au plus) | Les réglages qui suivent la personne | Tant que le compte a des droits sur l'ordinateur |
 | Journal (accès, changements ; journal de l'organisation) | Sécurité, flotte | 12 mois (adresses IP : 7 jours) |
-| Adresses IP | Sécurité, limites | Quelques jours (journaux), comme aujourd'hui |
+| Adresses IP | Sécurité, limites | 7 jours dans le journal des comptes, 30 jours au plus dans les journaux techniques (`RELAY_LOG_DAYS`) |
 
 Compte supprimé : effacé sous 30 jours (sauvegardes comprises). Export des données depuis la console.
 

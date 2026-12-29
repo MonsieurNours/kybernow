@@ -6,6 +6,8 @@
 # Tout vit et meurt sur la machine jetable de GitHub : domaine « relais.test », aucun secret, rien de publié, aucun
 # lien avec un vrai relais.
 #
+# « pull_request » est à retirer dès que la 0.90 est fusionnée dans main (docs/relais-public-0-90.md, « Après »).
+#
 # À lancer à la main (GitHub ne le propose que lorsque ce fichier est aussi dans `main`), et de lui-même dans une pull
 # request qui touche à la page, à la répétition ou aux fichiers du compose.
 name: Répétition du relais

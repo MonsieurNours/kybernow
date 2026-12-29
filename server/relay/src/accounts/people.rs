@@ -119,7 +119,8 @@ pub(super) fn ends_columns(ends: &[(Right, Option<i64>)]) -> (String, Option<i64
     (rights_text(&rights), line_end, text)
 }
 
-/// Une invitation en attente expire après ce temps sans être reprise.
+/// Une invitation en attente expire après ce temps sans être reprise ; le ménage l'efface alors
+/// ([`Store::sweep_invites`]).
 pub const INVITE_SECS: i64 = 30 * 86_400;
 /// « Renvoyer l'invitation » : une fois par heure au plus, par invitation.
 pub const RESEND_GAP_SECS: i64 = 3600;
@@ -257,6 +258,29 @@ impl Store {
         }
         self.conn.execute("UPDATE grants SET sent_at = ?2, resent_at = ?2 WHERE id = ?1", params![id, now])?;
         Ok(Resend::Done(email))
+    }
+
+    /// Le ménage des invitations : 30 jours après leur dernier envoi, elles s'effacent, et l'adresse avec. Le journal
+    /// des organisations garde ses lignes, sans l'adresse de qui n'a pas de compte (docs/juridique/confidentialite.md).
+    pub fn sweep_invites(&self, now: i64) -> Result<()> {
+        let live = invite_live("grants", "?1");
+        self.conn.execute(&format!("DELETE FROM grants WHERE email IS NOT NULL AND NOT ({live})"), [now])?;
+        let live = invite_live("org_invites", "?1");
+        self.conn.execute(&format!("DELETE FROM org_invites WHERE NOT ({live})"), [now])?;
+        for (field, kinds) in [("$.email", "'membre_invite', 'invitation_renvoyee', 'invitation_annulee'"), ("$.to", "'invitation_renvoyee', 'droits_donnes', 'droits_retires'")] {
+            self.conn.execute(
+                &format!(
+                    "UPDATE org_log SET detail = json_set(detail, '{field}', '')
+                     WHERE at <= ?1 AND kind IN ({kinds}) AND json_valid(detail)
+                       AND json_extract(detail, '{field}') LIKE '%_@_%' AND json_extract(detail, '{field}') NOT LIKE '% %'
+                       AND NOT EXISTS (SELECT 1 FROM accounts WHERE email = json_extract(org_log.detail, '{field}'))
+                       AND NOT EXISTS (SELECT 1 FROM grants WHERE email = json_extract(org_log.detail, '{field}'))
+                       AND NOT EXISTS (SELECT 1 FROM org_invites WHERE email = json_extract(org_log.detail, '{field}'))"
+                ),
+                [now - INVITE_SECS],
+            )?;
+        }
+        Ok(())
     }
 
     /// Les droits donnés sur une Station : personnes, invitations, organisations, groupes.
@@ -789,6 +813,27 @@ mod tests {
         assert!(s.granted_rights(b, "st1", 50).unwrap().is_empty());
         assert!(s.detach_station("st1", None).unwrap());
         assert!(s.grants_of("st1").unwrap().is_empty());
+    }
+
+    /// Le ménage : à 30 jours, l'invitation et son adresse s'effacent ; renvoyée, elle repart pour autant.
+    #[test]
+    fn invitations_sans_reponse_effacees_a_30_jours() {
+        let s = Store::memory(0).unwrap();
+        let a = s.create_account("a@exemple.org", "A", "h", "fr", Some(0), 0).unwrap().unwrap();
+        let d = s.create_account("d@exemple.org", "D", "h", "fr", Some(0), 0).unwrap().unwrap();
+        s.attach_station("st1", "PC", a, a, 10).unwrap();
+        s.grant_person("st1", d, &rights(&[Right::Session]), None, a, 100).unwrap();
+        let e = s.grant_invite("st1", "e@exemple.org", &rights(&[Right::Lend]), None, a, 100).unwrap();
+        s.grant_invite("st1", "f@exemple.org", &rights(&[Right::Lend]), None, a, 100).unwrap();
+        assert_eq!(s.resend_grant_invite("st1", e, 100 + 86_400).unwrap(), Resend::Done("e@exemple.org".into()));
+        let waiting = |at: i64| {
+            s.sweep(at).unwrap();
+            s.conn.query_row("SELECT group_concat(email) FROM (SELECT email FROM grants WHERE email IS NOT NULL ORDER BY email)", [], |r| r.get::<_, Option<String>>(0)).unwrap()
+        };
+        assert_eq!(waiting(100 + INVITE_SECS - 1).as_deref(), Some("e@exemple.org,f@exemple.org"));
+        assert_eq!(waiting(100 + INVITE_SECS).as_deref(), Some("e@exemple.org"));
+        assert_eq!(waiting(100 + 86_400 + INVITE_SECS), None);
+        assert_eq!(s.granted_rights(d, "st1", 100 + 86_400 + INVITE_SECS).unwrap(), rights(&[Right::Session]), "un droit donné à un compte reste");
     }
 
     #[test]

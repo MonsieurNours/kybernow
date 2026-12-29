@@ -101,10 +101,10 @@ Nous n'utilisons pas vos données pour de la publicité, du profilage ou des dé
 | Ordinateurs rattachés | Jusqu'au détachement |
 | Droits | Jusqu'à leur retrait ou leur échéance |
 | Organisations, membres, groupes | Vie de l'organisation ; un membre retiré disparaît tout de suite |
-| Personnes ajoutées sans compte | L'invitation vaut 30 jours ; l'adresse reste ensuite dans la liste jusqu'à ce que la personne soit retirée `[À DÉCIDER : ou effacée d'elle-même à 30 jours]` |
+| Personnes ajoutées sans compte | 30 jours après le dernier envoi de l'invitation : l'adresse est alors effacée, dans le journal aussi |
 | Journal (sécurité, accès, droits) | **12 mois** ; l'adresse IP en est effacée après **7 jours** |
 | Écrans ouverts dans un navigateur | 15 minutes si l'écran ne s'ouvre pas, 9 heures sinon |
-| Journaux techniques du relais (adresses IP, heures de connexion) | **Quelques jours** (journaux tournés par taille) `[À PRÉCISER : durée maximale en jours]` |
+| Journaux techniques du relais (adresses IP, heures de connexion) | **30 jours** au plus, souvent moins (journaux tournés aussi par taille) |
 | Codes de partage | Le temps du partage ; jamais dans les journaux |
 | Comptes jamais vérifiés | 7 jours |
 | Comptes inactifs | `[À DÉCIDER : 3 ans sans connexion, après deux e-mails d'avertissement]` |
@@ -171,9 +171,14 @@ La console dépose seulement les cookies nécessaires au service, qui ne demande
 | `__Host-kn_suite` | Revenir à ce que vous faisiez après la connexion | 15 minutes, 1 heure après un lien d'accès |
 | `__Host-kn_reconnexion` | Après une déconnexion, redemander une vraie connexion | 1 an, ou jusqu'à la connexion suivante |
 | `__Host-kn_envoi` | Aller au bout d'un formulaire qui demande d'abord de se connecter | 1 minute |
+| `__Host-kn_sso` (relais relié à une entreprise) | Se connecter avec le compte de son entreprise | 10 minutes |
+| `__Host-kn_gestion` | Garder connecté le gestionnaire du relais | 12 heures |
 | `__Host-kn_ecran` | Relier l'ouverture d'un ordinateur dans ce navigateur à la page qui l'a demandée | 5 minutes |
 | `__Host-kn_navigateur` | Reconnaître ce navigateur, pour que l'hôte d'un ordinateur puisse le bloquer | 400 jours après la dernière ouverture |
 | `__Host-kybernow_ecran` (écran ouvert dans un navigateur, posé par l'ordinateur) | Garder l'écran ouvert | Durée de la session, 8 heures au plus |
+| `__Host-kybernow_ecran_n`, `__Host-kybernow_ecran_o` (posés par l'ordinateur) | Aller au bout de l'ouverture de l'écran : retour du relais, puis demande de la clé | 5 minutes, 2 minutes |
+| `__Host-kyber_admin_session` (Admin à distance, posé par l'ordinateur) | Garder Admin ouvert | 8 heures au plus ; 30 minutes sans activité |
+| `__Host-kyber_admin_kn`, `__Host-kyber_admin_key` (posés par l'ordinateur) | Aller au bout de l'ouverture d'Admin : retour du relais, puis demande de la clé | 10 minutes, 2 minutes |
 | `__Host-kybernow_guest` (partage dans un navigateur) | Vous reconnaître comme invité d'un partage | 12 heures au plus |
 | `__Host-kybernow_lend` (prêt dans un navigateur) | Vous reconnaître comme l'ami à qui l'ordinateur est prêté | 12 heures au plus |
 
