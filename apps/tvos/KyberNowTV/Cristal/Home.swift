@@ -18,6 +18,8 @@ import SwiftUI
     var deep = false
     /// L'élément laissé dans la rangée des titres : on y revient.
     var kept: String?
+    /// Le dernier qui a eu le focus : une fenêtre fermée le lui rend.
+    @ObservationIgnored var last: String?
 }
 
 struct TVHome: View {
@@ -26,6 +28,7 @@ struct TVHome: View {
     @ObservedObject var titles: TitleStore
     @ObservedObject var accounts: AccountStore
     @ObservedObject var welcome: WelcomeStore
+    @ObservedObject var auto: AutoTestModel
     let layout: TVLayout
     let stage: StageDirector
     @State private var state = TVHomeState()
@@ -35,6 +38,11 @@ struct TVHome: View {
 
     private var shelf: TitleStore.Shelf? { board.shelf }
     private var withTitles: Bool { shelf != nil }
+    /// Une fenêtre ou une question est ouverte devant : l'accueil ne réclame rien.
+    private var covered: Bool {
+        app.allTitles != nil || auto.panel != nil || app.accountMenu || app.removing != nil || app.signingOut != nil || welcome.away != nil
+            || app.store.stationConfirm != nil || app.store.stationNotice != nil
+    }
 
     var body: some View {
         if let hero = board.hero {
@@ -64,7 +72,7 @@ struct TVHome: View {
             .environment(\.tvFocus, tv)
             .modifier(TVHomeExit(state: state) { focus = main(hero) })
             .defaultFocus($focus, main(hero))
-            .tvKeepsFocus($focus, main(hero), takes: false)
+            .tvKeepsFocus($focus, covered ? nil : main(hero), takes: false) { state.last }
             .modifier(TVHomeQuestions(app: app, store: app.store, accounts: accounts, welcome: welcome))
             .modifier(TVFocusWatch(focus: tv) { id, on in focused(id, on, hero: hero, place: place) })
             .onChange(of: board.index, initial: true) { _, i in app.lastIndex = i }
@@ -72,6 +80,7 @@ struct TVHome: View {
                 // Celui que l'on regardait a disparu : le suivant ne prend pas un appui déjà parti.
                 if let id, id != app.selected { app.selected = id; tv.settles() }
                 state.kept = nil
+                state.last = nil
                 state.shift = 0
                 focus = main(hero)
             }
@@ -120,6 +129,7 @@ struct TVHome: View {
             if state.title == id { state.title = nil }
             return
         }
+        state.last = id
         let title = id.hasPrefix("ti-"), low = id.hasPrefix("pc-"), first = hero.actions.first
         let row = title || id == "tout" || id == "apps"
         state.level = low ? 2 : row ? 1 : 0

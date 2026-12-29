@@ -131,6 +131,76 @@ final class RemoteNavigationTests: XCTestCase {
     func testHomeWalkOffline() { walk(["-demoTitles", "YES", "-demoState", "offline"], start: "Réveiller", rows: 3) }
     func testHomeWalkWithConsoles() { walk(["-demoTitles", "YES", "-demoPlayStation", "YES"], rows: 3) }
 
+    /// Une fenêtre ouverte garde toutes les touches : toutes les directions, et
+    /// OK sur son bouton ; dessous, l'accueil n'a pas bougé (ni focus, ni place,
+    /// ni profil), et le focus revient d'où l'on venait.
+    private func holdsEverything(_ args: [String], from: String, moves: [XCUIRemote.Button], window: String,
+                                 file: StaticString = #filePath, line: UInt = #line) {
+        let app = launch(args)
+        XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 8), window, file: file, line: line)
+        sleep(1)
+        let place = app.buttons["Se connecter"].frame, profile = app.buttons["Jeu"].isSelected
+        for m in moves { remote.press(m); usleep(450_000) }
+        XCTAssertEqual(focused(app).label, from, file: file, line: line)
+        remote.press(.select)
+        let mark = app.descendants(matching: .any)[window].firstMatch
+        XCTAssertTrue(mark.waitForExistence(timeout: 5), "\(window) ne s'ouvre pas", file: file, line: line)
+        sleep(1)
+        let screen = app.windows.firstMatch.frame
+        for b: XCUIRemote.Button in [.up, .up, .left, .left, .down, .down, .down, .right, .right, .up, .left] {
+            remote.press(b)
+            usleep(350_000)
+            let f = focused(app)
+            XCTAssertTrue(f.exists, "\(window) : focus perdu", file: file, line: line)
+            guard f.exists else { continue }
+            XCTAssertFalse(["Se connecter", "Votre ordinateur", "Bureau", "Rejoindre avec un code"].contains(f.label), "\(window) : le focus est passé dessous (\(f.label))", file: file, line: line)
+            XCTAssertTrue(screen.contains(f.frame), "\(window) : \(f.label) coupé", file: file, line: line)
+        }
+        XCTAssertTrue(mark.exists, "\(window) reste ouverte", file: file, line: line)
+        remote.press(.menu)
+        sleep(2)
+        XCTAssertFalse(mark.exists, "\(window) se ferme", file: file, line: line)
+        XCTAssertEqual(focused(app).label, from, "le focus revient d'où l'on venait", file: file, line: line)
+        XCTAssertEqual(app.buttons["Se connecter"].frame.midY, place.midY, accuracy: 6, "l'accueil n'a pas bougé", file: file, line: line)
+        XCTAssertEqual(app.buttons["Jeu"].isSelected, profile, "le profil n'a pas changé", file: file, line: line)
+        app.terminate()
+    }
+
+    func testAllTitlesHoldsEverything() {
+        let app = launch(["-demoTitles", "YES"])
+        XCTAssertTrue(app.buttons["Se connecter"].waitForExistence(timeout: 8))
+        sleep(1)
+        let place = app.buttons["Se connecter"].frame
+        XCTAssertTrue(reach("Reprendre, Valrouge", by: .down, limit: 3, in: app))
+        XCTAssertTrue(reach("Tout voir", by: .right, limit: 12, in: app))
+        remote.press(.select)
+        sleep(2)
+        let screen = app.windows.firstMatch.frame
+        for b: XCUIRemote.Button in [.up, .right, .right, .down, .down, .down, .left, .left, .left, .up, .up, .up, .up] {
+            remote.press(b)
+            usleep(400_000)
+            let f = focused(app)
+            XCTAssertTrue(f.exists, "focus perdu")
+            guard f.exists else { continue }
+            XCTAssertFalse(["Se connecter", "Votre ordinateur", "Bureau", "Ajouter un ordinateur"].contains(f.label), "le focus est passé dessous (\(f.label))")
+            XCTAssertTrue(screen.contains(f.frame), "\(f.label) coupé, \(f.frame)")
+        }
+        remote.press(.menu)
+        sleep(1)
+        XCTAssertEqual(focused(app).label, "Tout voir")
+        remote.press(.menu)
+        sleep(1)
+        XCTAssertEqual(focused(app).label, "Se connecter")
+        XCTAssertEqual(app.buttons["Se connecter"].frame.midY, place.midY, accuracy: 6)
+    }
+
+    /// Test Auto, choisi depuis l'accueil : « Réglages proposés » remplace les étapes pendant qu'on appuie.
+    func testAutoTestHoldsEverything() { holdsEverything([], from: "Auto", moves: [.down, .right, .right, .right], window: "Annuler") }
+    /// « {appareil} est connecté », après « Mettre à jour » du bandeau.
+    func testUpdateQuestionHoldsEverything() {
+        holdsEverything(["-demoStation", "update", "-stationInSession", "YES"], from: "Mettre à jour", moves: [.down, .down], window: "Mettre à jour quand même")
+    }
+
     /// Test Auto (`-demoAutoTest done`) : quand « Réglages proposés » remplace
     /// les étapes, « Appliquer » a le focus et répond ; l'accueil reprend le sien.
     func testAutoTestEndsOnApply() {

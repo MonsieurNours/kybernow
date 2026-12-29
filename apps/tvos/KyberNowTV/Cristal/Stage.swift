@@ -233,7 +233,7 @@ struct TVStageView: View {
             case let .reinstalled(id) where store.host(id) != nil: TVReinstalled(host: store.host(id)!, app: app, layout: layout, stage: stage)
             default:
                 if board.empty { TVEmpty(app: app, accounts: app.accounts, found: found.newcomers(store).first, layout: layout, stage: stage) }
-                else { TVHome(board: board, app: app, titles: app.titles, accounts: app.accounts, welcome: app.welcome, layout: layout, stage: stage) }
+                else { TVHome(board: board, app: app, titles: app.titles, accounts: app.accounts, welcome: app.welcome, auto: app.autoTest, layout: layout, stage: stage) }
             }
         }
         .opacity(stage.homeShown ? 1 : 0)

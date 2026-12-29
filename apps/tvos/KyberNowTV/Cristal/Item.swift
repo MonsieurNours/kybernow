@@ -104,6 +104,8 @@ struct TVKeepsFocus<ID: Hashable>: ViewModifier {
     let first: ID?
     /// Faux : un changement de `first` laisse la personne où elle est (accueil, liste vivante).
     var takes = true
+    /// D'où l'on vient, au retour d'une fenêtre : essayé d'abord.
+    var last: () -> ID? = { nil }
 
     private struct Turn: Equatable { var first: ID?; var lost: Bool }
 
@@ -112,11 +114,13 @@ struct TVKeepsFocus<ID: Hashable>: ViewModifier {
             guard let first else { return }
             let from = focus.wrappedValue
             guard takes || from == nil else { return }
-            for _ in 0 ..< 12 {
+            let back = from == nil ? last() : nil
+            for i in 0 ..< 12 {
+                let wanted = i < 4 ? back ?? first : first
                 let now = focus.wrappedValue
                 // Déjà là, ou la personne a bougé entre-temps.
-                if now == first || (now != nil && now != from) { return }
-                focus.wrappedValue = first
+                if now == wanted || (now != nil && now != from) { return }
+                focus.wrappedValue = wanted
                 do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
             }
         }
@@ -124,8 +128,9 @@ struct TVKeepsFocus<ID: Hashable>: ViewModifier {
 }
 
 extension View {
-    func tvKeepsFocus<ID: Hashable>(_ focus: FocusState<ID?>.Binding, _ first: ID?, takes: Bool = true) -> some View {
-        modifier(TVKeepsFocus(focus: focus, first: first, takes: takes))
+    /// `first` nil : une fenêtre est ouverte devant, rien ici ne réclame le focus.
+    func tvKeepsFocus<ID: Hashable>(_ focus: FocusState<ID?>.Binding, _ first: ID?, takes: Bool = true, last: @escaping () -> ID? = { nil }) -> some View {
+        modifier(TVKeepsFocus(focus: focus, first: first, takes: takes, last: last))
     }
 }
 
