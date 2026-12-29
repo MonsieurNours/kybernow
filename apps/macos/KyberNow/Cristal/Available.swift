@@ -7,14 +7,17 @@ enum Available {
     #if DEBUG
     /// Posé par la vitrine avant la première vue.
     nonisolated(unsafe) static var everything = false
+    /// Vitrine : des planches d'avant la recherche.
+    nonisolated(unsafe) static var searching = true
     #else
     static let everything = false
+    static let searching = true
     #endif
 
     /// Jeux et apps à l'accueil (fonction 3).
     static var titles: Bool { everything }
     /// Recherche ⌘K (fonction 11).
-    static var palette: Bool { everything }
+    static var palette: Bool { everything && searching }
     /// Cet appareil comme écran en plus (fonction 6).
     static var extraDisplay: Bool { everything }
     /// Continuer sur un autre appareil (fonction 7).

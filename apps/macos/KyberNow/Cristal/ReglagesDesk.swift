@@ -97,6 +97,8 @@ struct ComputerDesk {
     var friends = RgJSON()
     var share = RgJSON()
     var recordings = RgJSON()
+    /// Les jeux et les apps ; nil : cette Station ne les donne pas.
+    var titles: RgTitles?
     /// Ce qui est en cours (« essai », « relance », « version »).
     var busy = ""
     /// Vitrine : l'agrandissement, coupé ou non, et sa netteté.
@@ -156,7 +158,8 @@ struct ComputerDesk {
         case tryScreen, restoreScreens, restart, update, check, tryWake(String)
         case shareStart, shareStop, shareCode, shareCopy, guest(String, String), guestRole(String, String), guestOut(String)
         case lend, takeBack, launch(device: String, [String: Any]?), friendSlots(String, [[String: Any]])
-        case play(String), download(String), stopDownload(String), deleteRecording(String), folder(String), accessibility, wokenBy(String?), refresh(RgSection)
+        case play(String), download(String), stopDownload(String), deleteRecording(String), folder(String), accessibility, wokenBy(String?), refresh(RgSection), open(RgSection)
+        case titlesShow(Bool), titlesGuests(Int), titleShown(String, Bool), titleFavourite(String, Bool)
     }
 
     func t(_ key: String, _ more: [String: String] = [:]) -> String {
@@ -255,7 +258,7 @@ struct ComputerDesk {
         switch id {
         case "agrandir", "nettete": return Available.sharpUpscale
         case "directe": return Available.directPath
-        case "titres", "catalogue", "titresinv", "titrespret": return Available.titles
+        case "titres", "catalogue", "titresinv", "titrespret": return titles != nil
         case "cmd": return !isMac
         case "gamma": return Available.everything ? isWindows : json.has("screen.hdr_desktop_gamma")
         case "demarrer": return json.has("startup.with_computer") || lock != nil
