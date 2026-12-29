@@ -509,7 +509,11 @@ fn cell(html: &str) -> String {
 }
 
 fn trash(href: &str, label: &str) -> String {
-    format!("<a class=\"o-ic\" href=\"{href}\" title=\"{label}\" aria-label=\"{label}\">{}</a>", ui::pic("corbeille"))
+    icon_link(href, "corbeille", label)
+}
+
+fn icon_link(href: &str, pic: &str, label: &str) -> String {
+    format!("<a class=\"o-ic\" href=\"{href}\" title=\"{label}\" aria-label=\"{label}\">{}</a>", ui::pic(pic))
 }
 
 pub fn devices(f: &Frame<'_>, v: &DevicesView) -> String {
@@ -622,6 +626,8 @@ pub struct AccountRow {
     pub teams: String,
     pub seen: String,
     pub suspended: bool,
+    /// Une application de codes le protège : elle peut être retirée.
+    pub codes: bool,
     /// Le compte de la personne qui gère : il ne se suspend pas lui-même.
     pub mine: bool,
 }
@@ -631,6 +637,8 @@ pub struct AccountsView {
     pub rows: Vec<AccountRow>,
     /// Le compte que l'on supprime, à confirmer.
     pub deleting: String,
+    /// Le compte dont on retire l'application de codes, à confirmer.
+    pub uncoding: String,
     /// Ce que deviennent ses familles et équipes, en phrases.
     pub fates: Vec<String>,
     /// Un avis : ses mots, et si c'est une réussite.
@@ -651,8 +659,14 @@ pub fn accounts(f: &Frame<'_>, v: &AccountsView) -> String {
             } else {
                 let (action, key) = if a.suspended { ("reprendre", "relay.admin.accounts.resume") } else { ("suspendre", "relay.admin.accounts.suspend") };
                 let of = format!("<span class=\"sr\">\u{202F}: {}</span>", esc(shown));
+                let codes = if a.codes {
+                    let label = f.tr("Retirer l’application de codes", "Remove the code app");
+                    icon_link(&format!("{base}&amp;codes={}", pct(&a.email)), "code", &format!("{label}\u{202F}: {}", esc(shown)))
+                } else {
+                    String::new()
+                };
                 format!(
-                    "{}{}",
+                    "{}{codes}{}",
                     f.form(Tab::Accounts.path(), &[("email", &a.email)], &ui::submit("pt", "", &format!("{}{of}", f.k(key)), action)),
                     trash(&format!("{base}&amp;supprimer={}", pct(&a.email)), &format!("{}\u{202F}: {}", f.k("relay.admin.accounts.delete"), esc(shown))),
                 )
@@ -663,6 +677,17 @@ pub fn accounts(f: &Frame<'_>, v: &AccountsView) -> String {
                     h_with(f.lang, "relay.admin.accounts.deleteConfirm", &[("personne", shown)]),
                     v.fates.iter().map(|w| format!("<br>{}", esc(w))).collect::<String>(),
                     f.form(Tab::Accounts.path(), &[("email", &a.email)], &ui::submit("pt", "", &f.k("relay.admin.accounts.delete"), "supprimer")),
+                    ui::link(&base, "pt nu", "", &f.k("admin.common.cancel")),
+                )
+            } else if !a.mine && a.codes && v.uncoding == a.email {
+                let who = esc(shown);
+                format!(
+                    "<div class=\"r-ask\" role=\"cell\"><p>{}</p>{}{}</div>",
+                    f.tr(
+                        &format!("Retirer l’application de codes de {who} et ses codes de secours ? Vérifiez d’abord, autrement que par e-mail, que la demande vient bien de cette personne. Elle en sera prévenue."),
+                        &format!("Remove {who}’s code app and recovery codes? First check, other than by email, that this person really asked for it. They will be told."),
+                    ),
+                    f.form(Tab::Accounts.path(), &[("email", &a.email)], &ui::submit("pt", "", &f.tr("Retirer", "Remove"), "retirer-codes")),
                     ui::link(&base, "pt nu", "", &f.k("admin.common.cancel")),
                 )
             } else {

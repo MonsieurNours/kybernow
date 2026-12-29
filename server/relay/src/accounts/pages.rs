@@ -151,6 +151,8 @@ pub enum Notice {
     NameAddress,
     Weak(Weak),
     PasswordChanged,
+    /// De même, et la connexion demandera un code : quoi faire si l'on ne reconnaît pas l'application.
+    PasswordChangedCodes,
     Verified,
     BadPassword,
     /// Compte pas encore vérifié, et le relais n'envoie pas d'e-mails.
@@ -240,6 +242,7 @@ impl Notice {
             Notice::Resent
                 | Notice::Renamed
                 | Notice::PasswordChanged
+                | Notice::PasswordChangedCodes
                 | Notice::Verified
                 | Notice::TotpOn
                 | Notice::TotpOff
@@ -302,6 +305,10 @@ impl Notice {
             Notice::NameAddress => tr("Un nom ne peut pas contenir d’adresse web (« :// » ou « www. »).", "A name can’t contain a web address (“://” or “www.”)."),
             Notice::Weak(w) => weak_text(lang, *w),
             Notice::PasswordChanged => tr("Mot de passe changé : connectez-vous avec le nouveau.", "Password changed: sign in with the new one."),
+            Notice::PasswordChangedCodes => tr(
+                "Mot de passe changé : connectez-vous avec le nouveau, puis avec un code de votre application. Vous ne reconnaissez pas cette application ? Écrivez au gestionnaire de ce relais : il peut la retirer, après avoir vérifié que c’est bien vous.",
+                "Password changed: sign in with the new one, then with a code from your app. You don’t recognize this app? Write to the manager of this relay: they can remove it, once they have checked it’s really you.",
+            ),
             Notice::Verified => tr("Adresse vérifiée : connectez-vous.", "Address verified: sign in."),
             Notice::BadPassword => tr("Mot de passe incorrect.", "Incorrect password."),
             Notice::UseSso => tr(
@@ -1725,6 +1732,7 @@ mod tests {
             Notice::NameMissing,
             Notice::NameAddress,
             Notice::PasswordChanged,
+            Notice::PasswordChangedCodes,
             Notice::Verified,
             Notice::BadPassword,
             Notice::UnverifiedNoMail,
