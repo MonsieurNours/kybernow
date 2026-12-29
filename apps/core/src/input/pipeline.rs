@@ -62,12 +62,8 @@ use super::packet_queue::{Hooks, PacketQueue};
 use super::gamepad_gate::{GamepadGate, GateHook};
 use super::pad_combo::{PadAxis, PadButton, PadCombo, PadId, PadKey};
 use super::pad_extras::{self, EFFECT_SIZE, PadExtras, PadModel, PadReport};
-<<<<<<< HEAD
 use super::pad_view::{PadIds, PadView, XBOX};
-=======
-use super::pad_view::{PadIds, PadView};
 use super::pad_zone;
->>>>>>> origin/refonte-0.90
 use super::pointer_layer::{PointerLayer, RemoteCursor, Shape};
 use super::release_all::{Release, ReleaseAll};
 use crate::journal::{self, Label};
