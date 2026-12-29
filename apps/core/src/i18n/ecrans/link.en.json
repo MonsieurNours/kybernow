@@ -173,7 +173,7 @@
     "ami": "Lent by {personne} until {heure}",
     "amiT": "{personne} chose what you can open.",
     "invite": "Shared by {personne}",
-    "inviteT": "{personne} lets you open these two games.",
+    "inviteT": "{personne} shows you their games and apps.",
     "rendre": "Give back the computer",
     "quitter": "Leave the share",
     "plus": "Add or join",
