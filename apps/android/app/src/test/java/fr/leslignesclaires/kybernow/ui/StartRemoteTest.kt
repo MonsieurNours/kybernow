@@ -198,6 +198,30 @@ class StartRemoteTest {
         assertTrue(at(), at().startsWith("PC du salon"))
     }
 
+    /** Un ordinateur apparaît pendant qu'on lit : le focus reste où il était, et OK ne lui envoie pas le code. */
+    @Test
+    fun un_ordinateur_qui_apparait_ne_prend_pas_le_focus() {
+        val seen = mutableStateOf(emptyList<Announced>())
+        val done = mutableListOf<String>()
+        page { WelcomePages(null, WelcomeUi(2, seen.value), WelcomeActions(join = { done += "code" }, addAnnounced = { done += it.name })) }
+        assertTrue(at(), at().startsWith("Un ami vous a donné un code"))
+        val salon = found[0]
+        for (list in listOf(listOf(salon), listOf(Announced("b", "Atelier", "192.168.1.31", 47990, "sha256:bb"), salon))) {
+            seen.value = list
+            rule.waitForIdle()
+            assertTrue("${list.size} : ${at()}", at().startsWith("Un ami vous a donné un code"))
+        }
+        android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 600)
+        press(Key.DirectionCenter)
+        assertEquals(listOf("code"), done)
+        // Sur un ordinateur : un autre qui se range devant ne le remplace pas sous le focus.
+        repeat(3) { if (!at().startsWith("PC du salon")) press(Key.DirectionUp) }
+        assertTrue(at(), at().startsWith("PC du salon"))
+        seen.value = listOf(Announced("a", "Acier", "192.168.1.32", 47990, "sha256:cc")) + seen.value
+        rule.waitForIdle()
+        assertTrue(at(), at().startsWith("PC du salon"))
+    }
+
     /** Deux OK de suite : le second ne répond pas à la page qui vient d'arriver, jamais lue. */
     @Test
     fun un_double_ok_n_accepte_pas_l_empreinte() {
