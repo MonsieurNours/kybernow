@@ -449,5 +449,20 @@ EOF
 python3 -I "$ROOT/scripts/release-verifie.py" manifeste "$T/dist" 1.2.3 stable > "$T/msg" && R=0 || R=$?
 MSG="fichier publié absent du manifeste : refusé" vrai grep -q "manifeste : KyberNow-Link-Android.apk manque" "$T/msg"
 
+if [ "$(uname)" = Darwin ]; then
+    echo; echo "== Dépendances propres à ce poste (scripts/dependances-mac.sh)"
+    D="$T/Essai.app/Contents/Frameworks"; mkdir -p "$D" "$T/ailleurs"
+    echo 'int un(void) { return 1; }' > "$T/un.c"
+    echo 'int un(void); int deux(void) { return un() + 1; }' > "$T/deux.c"
+    # Une bibliothèque dont l'identité est un chemin du poste, sans rien demander à personne : permise.
+    clang -dynamiclib -install_name "$T/ailleurs/libun.dylib" -o "$D/libun.dylib" "$T/un.c"
+    MSG="app sans dépendance étrangère acceptée" vrai "$ROOT/scripts/dependances-mac.sh" "$T/Essai.app"
+    clang -dynamiclib -install_name /opt/homebrew/opt/un/lib/libun.dylib -o "$T/ailleurs/libun.dylib" "$T/un.c"
+    clang -dynamiclib -install_name @rpath/libdeux.dylib -o "$D/libdeux.dylib" "$T/deux.c" "$T/ailleurs/libun.dylib"
+    "$ROOT/scripts/dependances-mac.sh" "$T/Essai.app" 2> "$T/msg" && R=0 || R=$?
+    MSG="bibliothèque de Homebrew refusée, et nommée" vrai test "$R" = 1 -a "$(grep -c 'libdeux.dylib a besoin de /opt/homebrew/opt/un/lib/libun.dylib' "$T/msg")" = 1
+    MSG="dossier vide : une erreur, pas un accord" faux "$ROOT/scripts/dependances-mac.sh" "$T/ailleurs/rien"
+fi
+
 echo
 if [ "$ECHECS" = 0 ]; then echo "Tous les essais passent."; else echo "$ECHECS essai(s) en échec."; exit 1; fi

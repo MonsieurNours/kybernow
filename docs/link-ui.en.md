@@ -1435,7 +1435,7 @@ Contract: [titres.en.md](titres.en.md). Wording: `titles` in the `ecrans/link` a
 - **One row under the chosen computer**: "Continue" (the last one opened, with its date and length), the favourites, the recent ones. "See all": search, and a filter by source when there are two or more.
 - **One click opens the session and starts the title**, ahead of the "At session start" app. Computer off: wake it, keep the title, open it once it answers.
 - **No row**: older Station, titles turned off, nothing allowed. The block takes the space.
-- **Say where the title is**, without ever holding up the session: a short notice per step, kept while the title is on its way, shown as an error if it won't open. Open: nothing, you can see it.
+- **Say where the title is**, without ever holding up the session: a short notice per step (five seconds, never kept over the picture), shown as an error if it won't open. Open: nothing, you can see it.
 - **A guest sees the titles but can't open them**: "{name} shows you their games and apps."; no button, no favourite, and with the computer off, no "Choose a title…".
 - A title's name never goes into a log or a system notification.
 - **No picture**: the initials in white on a diagonal gradient, one tint out of eight (`tint`), in this order: `#4A3FA8`→`#231C5E`, `#1F6F8B`→`#0D3242`, `#1E7A5A`→`#0C3527`, `#8A5A1B`→`#3D260A`, `#9A3B4F`→`#451824`, `#7A3C94`→`#351842`, `#3E5C8F`→`#1A2842`, `#5F6B2A`→`#292F10`.

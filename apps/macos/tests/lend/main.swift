@@ -18,9 +18,14 @@ import Foundation
         let i = LendInvite(host: "10.0.0.1", port: 9443, fingerprint: nil, login: "sam")
         let c = try! await store.add(invite: i, password: "bon", remember: true)
         check("ajouté : l'empreinte est retenue", store.computer(c.id)?.invite.fingerprint == "AA" && s.passwords == ["bon"])
+        // Ses apps : à une Station reconnue seulement, le mot de passe part avec la demande.
+        let apps = await store.titles(c.id)
+        check("disponible : ses apps se demandent", (apps == HomeTitles(ids: ["app-1"])) == (store.states[c.id]?.canBorrow == true) && LendTarget.titlesAsked == (apps == nil ? 0 : 1))
         // Un autre ordinateur prend cette adresse.
         s.print = "ZZ"
         await store.refresh(store.computer(c.id)!)
+        let asked = LendTarget.titlesAsked, none = await store.titles(c.id)
+        check("une autre empreinte : ses apps ne se demandent plus", none == nil && LendTarget.titlesAsked == asked)
         check("une autre empreinte à la même adresse ne reçoit jamais le mot de passe", s.passwords == ["bon"])
         if case .refused? = store.states[c.id] { check("et la carte le dit", true) } else { check("et la carte le dit", false) }
         check("ce n'est pas un mot de passe à retaper, mais un ordinateur à retirer", !store.needsPassword.contains(c.id) && store.changed.contains(c.id))
