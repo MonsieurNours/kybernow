@@ -174,6 +174,9 @@ export function swap(el, render, { direction = 1, items } = {}) {
   ghost.setAttribute("aria-hidden", "true");
   for (const n of el.childNodes) ghost.append(n.cloneNode(true));
   ghost.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"));
+  // Le clone d'une toile est vide : son image se copie.
+  const drawn = el.querySelectorAll("canvas");
+  ghost.querySelectorAll("canvas").forEach((c, i) => { if (drawn[i].width && drawn[i].height) c.getContext("2d")?.drawImage(drawn[i], 0, 0); });
   render();
   const h1 = el.offsetHeight, w1 = el.offsetWidth, incoming = pick(el, items);
   el.append(ghost);

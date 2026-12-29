@@ -57,7 +57,7 @@
       flushSync()
       view.scrollTop = 0
     }, { direction, items: ITEMS })
-    // Celle qui part reste où on la lisait ; ses images se copient, un clone de toile est vide.
+    // Celle qui part reste où on la lisait.
     const ghost = sheet.querySelector<HTMLElement>(':scope > .kn-ghost')
     if (ghost && from) ghost.style.top = `${-from}px`
     if (aim) reveal(aim)
