@@ -12,7 +12,7 @@ const flatten = (node, prefix = '', out = {}) => {
 }
 const vars = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',')
 
-for (const folder of ['lib', 'win']) {
+for (const folder of ['station']) {
   const fr = flatten(load(folder, 'fr'))
   const en = flatten(load(folder, 'en'))
   const problems = [

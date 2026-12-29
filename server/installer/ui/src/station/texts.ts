@@ -1,5 +1,5 @@
 // Les textes de la fenêtre : ceux des maquettes (catalogue commun `installer`), et à côté, dans i18n/, ceux qu'elles
-// n'ont pas : ports, autre relais, désinstallation de Windows. Le catalogue commun est produit depuis les maquettes
+// n'ont pas : ports, autre relais, choix et tâches du Mac, mise à jour, désinstallation. Le catalogue commun est produit depuis les maquettes
 // (brand/v3/tools/textes.mjs) : rien ne s'y ajoute à la main.
 
 import { lang, tx as common, type Domain } from '$cristal/texts'

@@ -3,7 +3,7 @@
   import { tx } from './texts'
   import Options from './Options.svelte'
   import Problems from './Problems.svelte'
-  import { app, begin, CHECKS } from './state.svelte'
+  import { app, begin, checks } from './state.svelte'
 
   const issue = $derived(app.checked && app.problems.length > 0)
 </script>
@@ -20,7 +20,7 @@
     </button>
     <Expand open={app.detail} id="checks">
       <dl>
-        {#each Object.entries(CHECKS) as [id, name] (id)}
+        {#each Object.entries(checks()) as [id, name] (id)}
           <div><dt>{tx('installer', `checks.items.${name}.label`)}</dt><dd>{app.checks[id]?.value ?? ''}</dd></div>
         {/each}
       </dl>

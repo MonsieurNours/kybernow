@@ -104,7 +104,17 @@ pub fn wallpaper() -> Option<PathBuf> {
         // Une image, d'une taille raisonnable ; un aplat de couleur n'en a pas.
         (ok != 0 && end > 0 && std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() < 40_000_000)).then_some(path)
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        // Seulement les images de macOS : une image de la personne, dans son Bureau ou ses Documents, ferait demander
+        // un accord par macOS au beau milieu de l'installation.
+        let script = "ObjC.import('AppKit'); $.NSWorkspace.sharedWorkspace.desktopImageURLForScreen($.NSScreen.mainScreen).path.js";
+        let out = Command::new("/usr/bin/osascript").args(["-l", "JavaScript", "-e", script]).output().ok()?;
+        let path = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
+        let system = path.starts_with("/System/Library") || path.starts_with("/Library");
+        (system && std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() < 40_000_000)).then_some(path)
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
     None
 }
 
@@ -113,6 +123,7 @@ pub fn image_type(bytes: &[u8]) -> Option<&'static str> {
     match bytes {
         [0xFF, 0xD8, 0xFF, ..] => Some("image/jpeg"),
         [0x89, b'P', b'N', b'G', ..] => Some("image/png"),
+        [_, _, _, _, b'f', b't', b'y', b'p', b'h' | b'm', ..] => Some("image/heic"),
         [b'B', b'M', ..] => Some("image/bmp"),
         [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => Some("image/webp"),
         _ => None,

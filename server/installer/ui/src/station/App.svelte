@@ -1,4 +1,4 @@
-<!-- L'installateur de la Station (Windows), fenêtre de 1040 sur 700. Cotes et ordre : docs/refonte-0.90/cristal. -->
+<!-- L'installateur de la Station (Windows et Mac), fenêtre de 1040 sur 700. Cotes et ordre : docs/refonte-0.90/cristal. -->
 <script lang="ts">
   import { tick, untrack } from 'svelte'
   import { BlockThumb } from '$cristal/thumb'
@@ -13,7 +13,8 @@
   import Done from './Done.svelte'
   import TitleBar from './TitleBar.svelte'
   import Welcome from './Welcome.svelte'
-  import { app, phase, PHASES, start } from './state.svelte'
+  import { host, mode } from './bridge'
+  import { allGranted, app, phase, phases, start } from './state.svelte'
 
   let { frozen = false }: { frozen?: boolean } = $props()
   if (!untrack(() => frozen)) start()
@@ -67,8 +68,8 @@
     } else requestAnimationFrame(run)
   }
 
-  const now = $derived(PHASES.find((p) => phase(p.tasks) === 'now') ?? PHASES.find((p) => phase(p.tasks) === 'todo') ?? PHASES[5])
-  const showProgress = $derived(app.started && ((step > 0 && step < 3 && !app.finished) || step === 1))
+  const now = $derived(phases().find((p) => phase(p.tasks) === 'now') ?? phases().find((p) => phase(p.tasks) === 'todo') ?? phases()[5])
+  const showProgress = $derived(app.started && mode !== 'first' && ((step > 0 && step < 3 && !app.finished) || step === 1))
 
   // Un nouvel écran : son titre reçoit le focus, le lecteur d'écran le lit.
   const face = $derived(app.screen + (app.screen === 'device' ? (app.device ? ' ok' : app.request ? ' ask' : '') : ''))
@@ -83,8 +84,8 @@
   })
 </script>
 
-<div class="kn window" data-tint="spectre">
-  <TitleBar />
+<div class="kn window" class:framed={host.linux} data-tint="spectre">
+  {#if !host.linux}<TitleBar />{/if}
   <main class="stage" bind:this={scene}>
     <div class="scene" class:gone={!main && !alone}>
       <Block place={alone ? SIDE : HOME} at={alone ? 'alone' : 'home'} tint="spectre" dark={theme.now === 'dark'} life={app.started ? 1 : 0} picture={opened ? picture : null} follow={scene} onready={(v) => { v.block.setFixed(true); v.block.setVeil(0); v.block.setPart(0, 0); view = v }} />
@@ -93,7 +94,7 @@
       <div class="under" class:shown={showProgress} aria-live="polite">
         {#if app.started}
           {#if app.finished}<b><Dot />{tx('installer', 'progress.done')}</b>
-          {:else}<b>{tx('installer', `progress.tasks.${now.id}`)}</b><span>{tx('installer', app.percent < 55 ? 'progress.minute' : 'progress.seconds')}</span>{/if}
+          {:else}<b>{tx('installer', now.id.startsWith('mac.') ? `progress.${now.id}` : `progress.tasks.${now.id}`)}</b><span>{tx('installer', app.percent < 55 ? 'progress.minute' : 'progress.seconds')}</span>{/if}
         {/if}
       </div>
       <div class="logo"><Logo product="station" /></div>
@@ -111,7 +112,7 @@
       {/key}
     {:else}
       <div class="logo aside"><Logo product="station" /></div>
-      {#if !alone}<div class="thumb"><BlockThumb off /></div>{/if}
+      {#if !alone}<div class="thumb"><BlockThumb off={!(app.screen === 'permissions' && allGranted())} /></div>{/if}
       {#key face}<Aside />{/key}
     {/if}
   </main>
@@ -128,6 +129,10 @@
   .stage {
     position: absolute;
     inset: 0;
+  }
+  /* Le bureau dessine la barre de titre : la page se passe de la place de la sienne. */
+  .framed .stage {
+    top: -40px;
   }
   .scene {
     position: absolute;

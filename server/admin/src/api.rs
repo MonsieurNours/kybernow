@@ -334,7 +334,7 @@ async fn setup(
         }
     };
     s.auth.note_success(peer.ip());
-    s.update_settings(|st| st.admin_password_hash = Some(hash))?;
+    s.save_password(hash)?;
     tracing::info!("mot de passe administrateur défini");
     Ok(with_new_session(&s))
 }
@@ -406,7 +406,7 @@ async fn change_password(State(s): State<AppState>, ConnectInfo(peer): ConnectIn
         }
     };
     s.auth.note_success(peer.ip());
-    s.update_settings(|st| st.admin_password_hash = Some(hash))?;
+    s.save_password(hash)?;
     Ok(with_new_session(&s))
 }
 

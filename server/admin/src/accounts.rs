@@ -712,7 +712,7 @@ pub async fn local_password(State(s): State<AppState>, ConnectInfo(peer): Connec
         Ok(hash) => hash,
         Err(e) => return crate::api::ApiError::from(e).into_response(),
     };
-    if let Err(e) = s.update_settings(|st| st.admin_password_hash = Some(hash)) {
+    if let Err(e) = s.save_password(hash) {
         return crate::api::ApiError::from(e).into_response();
     }
     let account = s.settings.lock().unwrap().install_account.clone();
@@ -1947,9 +1947,15 @@ mod tests {
         assert!(!body(ask(here(), local(s), "court").await).await.0.is_success());
         assert!(!s.auth.verify("soleil-bleu-14"));
         assert_eq!(s.kyber.login_hash("legacy"), before);
+        // Station Linux : le mot de passe tiré au hasard reste tant qu'aucun autre n'est pris.
+        let random = s.data_dir.join("mot-de-passe");
+        std::fs::write(&random, "tiré au hasard").unwrap();
+        assert!(!body(ask(here(), local(s), "court").await).await.0.is_success());
+        assert!(random.exists());
         let role = s.rights.role(s, "legacy");
         assert_eq!(body(ask(here(), local(s), "soleil-bleu-14").await).await.0, StatusCode::OK);
         assert!(s.auth.verify("soleil-bleu-14"));
+        assert!(!random.exists());
         assert_ne!(s.kyber.login_hash("legacy"), before);
         assert_eq!(s.rights.role(s, "legacy"), role, "son rôle ne change pas");
     }

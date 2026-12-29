@@ -2,8 +2,8 @@
 // (tests/maquettes). Chargé seulement par Vite en développement (main.ts) : absent des livraisons.
 
 import { load } from '$cristal/texts'
-import { i18n } from '../lib/i18n/index.svelte'
 import { theme } from '$cristal'
+import { host } from './bridge'
 import { app, type Screen } from './state.svelte'
 
 type Donnees = { personne: string; version: string; installee: string; relais: string; codes: { appairage: string } }
@@ -90,6 +90,10 @@ const SCREENS: Record<string, (() => void) | undefined> = {
   'installer.fini.sans': () => (linked(100, ''), go('done')),
   // Au repos sur la bienvenue ; le geste part au signal (vitrine/CONTRAT.md, règle 5).
   'mouvement.installateur': ready,
+  'admin2.inst.mac': () => go('permissions'),
+  'admin2.inst.macOk': () => ((app.granted = { screen: true, accessibility: true, microphone: true }), go('permissions')),
+  'admin2.inst.des': () => go('removal'),
+  'admin2.inst.desOk': () => go('removed'),
   'admin2.inst.bloque': () => {
     ready()
     app.blocked = { required: '551', current: '537' }
@@ -111,7 +115,7 @@ const SCREENS: Record<string, (() => void) | undefined> = {
 /** À appeler avant le montage. Rend la fonction qui annonce que l'écran est prêt. */
 export async function prepare(q: URLSearchParams): Promise<() => Promise<void>> {
   const id = q.get('vitrine') ?? ''
-  lang = i18n.lang = q.get('langue') === 'en' ? 'en' : 'fr'
+  lang = q.get('langue') === 'en' ? 'en' : 'fr'
   theme.now = q.get('theme') === 'clair' ? 'light' : 'dark'
   document.documentElement.dataset.theme = theme.now
   document.documentElement.lang = lang
@@ -119,6 +123,7 @@ export async function prepare(q: URLSearchParams): Promise<() => Promise<void>> 
   d = (await (await fetch('/_vitrine/donnees.json')).json())[lang]
   app.version = d.version
   // Les maquettes nomment le relais officiel.
+  host.mac = /inst\.(mac|des)/.test(id)
   SCREENS[id]?.()
   // admin2 pose la fenêtre de 1000 sur 680 sur un bureau de 1440 sur 900.
   if (id.startsWith('admin2.')) document.head.append(Object.assign(document.createElement('style'), { textContent: DESKTOP }))

@@ -8,9 +8,8 @@
 //! - **Rattachement** : dès qu'Admin a démarré (tâche « admin » finie), le
 //!   relais choisi est réglé et le rattachement demandé par les routes
 //!   locales d'Admin (`/api/local/account…`, jeton local, certificat
-//!   épinglé) ; la page du relais s'affiche dans la fenêtre de l'installateur
-//!   (vue enfant, posée par l'hôte), puis l'installateur suit Admin jusqu'au
-//!   rattachement.
+//!   épinglé) ; la page du relais s'ouvre dans le navigateur, puis
+//!   l'installateur suit Admin jusqu'au rattachement.
 //! - **Enrôlement** ([`enroll`]) : le jeton passe à Admin, qui le donne au
 //!   relais par sa connexion de contrôle (`enroll`).
 
@@ -235,7 +234,17 @@ fn locate_files() -> Result<(String, u16, std::path::PathBuf)> {
     Ok((fingerprint, record.console_port, crate::mac::admin_dir().join("local-token")))
 }
 
-#[cfg(not(target_os = "macos"))]
+/// La fiche posée par `kybernow-station-setup`, où Admin note l'empreinte de son certificat.
+#[cfg(target_os = "linux")]
+fn locate_files() -> Result<(String, u16, std::path::PathBuf)> {
+    let dir = crate::linux::station_dir();
+    let record: Value = serde_json::from_slice(&std::fs::read(dir.join("kybernow.json")).context("KyberNow Station n'est pas installée")?)?;
+    let fingerprint = record["console_fingerprint"].as_str().context("certificat d'Admin inconnu (Admin n'a pas encore démarré)")?;
+    let port = record["console_port"].as_u64().and_then(|p| u16::try_from(p).ok()).context("port d'Admin inconnu")?;
+    Ok((fingerprint.to_string(), port, dir.join("admin/local-token")))
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn locate_files() -> Result<(String, u16, std::path::PathBuf)> {
     let record = crate::install::read_record(&crate::sys::install_dir()).context("KyberNow Station n'est pas installée")?;
     let fingerprint = record.console_fingerprint.context("certificat d'Admin inconnu (Admin n'a pas encore démarré)")?;
@@ -299,48 +308,6 @@ pub enum AccountCommand {
     AccountLater { relay: String },
     /// « Retour » depuis la page du relais.
     AccountCancel,
-}
-
-/// Ce que la fenêtre demande à l'hôte pour la page du relais (vue enfant).
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(tag = "cmd", rename_all = "camelCase", rename_all_fields = "camelCase")]
-pub enum ViewCommand {
-    /// Afficher `url` dans le cadre donné (points CSS, depuis le coin de la
-    /// fenêtre) ; `signup` : aller à l'inscription plutôt qu'à la connexion.
-    AccountView { url: String, x: f64, y: f64, width: f64, height: f64, #[serde(default)] signup: bool },
-    AccountViewHide,
-}
-
-/// La page du relais ne quitte pas le relais : tout autre lien part dans le
-/// navigateur. Avec `signup`, la première page de connexion est remplacée par
-/// l'inscription (le cookie de suite, posé par le relais, ramène ensuite au
-/// rattachement). Rend l'adresse à charger à la place, le cas échéant.
-pub fn view_navigation(url: &str, origin: &str, signup: &AtomicBool) -> Navigation {
-    let same = url == origin || url.starts_with(&format!("{origin}/")) || url.starts_with(&format!("{origin}?"));
-    if !same {
-        return if url.starts_with("https://") || url.starts_with("http://") { Navigation::External } else { Navigation::Block };
-    }
-    let path = &url[origin.len()..];
-    if path.starts_with("/compte/connexion") && signup.swap(false, Ordering::SeqCst) {
-        return Navigation::Redirect(format!("{origin}/compte/inscription"));
-    }
-    Navigation::Allow
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Navigation {
-    Allow,
-    /// Ouvrir dans le navigateur, pas dans la fenêtre.
-    External,
-    Block,
-    Redirect(String),
-}
-
-/// `https://hôte[:port]` d'une adresse (l'origine de la page du relais).
-pub fn origin_of(url: &str) -> Option<String> {
-    let rest = url.strip_prefix("https://")?;
-    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    (end > 0).then(|| format!("https://{}", &rest[..end]))
 }
 
 // --- Le déroulé, côté installateur ------------------------------------------------------
@@ -551,32 +518,10 @@ mod tests {
     }
 
     #[test]
-    fn la_page_du_relais_reste_sur_le_relais() {
-        let origin = origin_of("https://share.kybernow.app/compte/rattacher?code=abc").unwrap();
-        assert_eq!(origin, "https://share.kybernow.app");
-        assert_eq!(origin_of("https://relais.exemple.org:9443?x").as_deref(), Some("https://relais.exemple.org:9443"));
-        let signup = AtomicBool::new(false);
-        assert_eq!(view_navigation("https://share.kybernow.app/compte/connexion", &origin, &signup), Navigation::Allow);
-        assert_eq!(view_navigation("https://share.kybernow.app.evil.test/", &origin, &signup), Navigation::External);
-        assert_eq!(view_navigation("https://www.leslignesclaires.fr/", &origin, &signup), Navigation::External);
-        assert_eq!(view_navigation("javascript:alert(1)", &origin, &signup), Navigation::Block);
-        // « Créer un compte » : la connexion demandée par le rattachement devient l'inscription, une fois.
-        let signup = AtomicBool::new(true);
-        assert_eq!(view_navigation("https://share.kybernow.app/compte/rattacher?code=abc", &origin, &signup), Navigation::Allow);
-        assert_eq!(
-            view_navigation("https://share.kybernow.app/compte/connexion", &origin, &signup),
-            Navigation::Redirect("https://share.kybernow.app/compte/inscription".into())
-        );
-        assert_eq!(view_navigation("https://share.kybernow.app/compte/connexion", &origin, &signup), Navigation::Allow);
-    }
-
-    #[test]
     fn messages_de_la_fenetre() {
         let c: AccountCommand = serde_json::from_str(r#"{"cmd":"accountStart","relay":"share.kybernow.app"}"#).unwrap();
         assert_eq!(c, AccountCommand::AccountStart { relay: "share.kybernow.app".into() });
         assert!(serde_json::from_str::<AccountCommand>(r#"{"cmd":"install"}"#).is_err());
-        let v: ViewCommand = serde_json::from_str(r#"{"cmd":"accountView","url":"https://x","x":1,"y":2,"width":3,"height":4}"#).unwrap();
-        assert!(matches!(v, ViewCommand::AccountView { signup: false, .. }));
         let probed = AccountEvent::RelayProbed {
             input: "x".into(),
             probe: RelayProbe { address: "x".into(), ok: true, version: Some("0.9.10".into()), accounts: true, error: None },

@@ -5,6 +5,6 @@
   {"app": "station-windows", "ecrans": "barre.win.*"},
   {"app": "station-mac", "ecrans": "barre.mac.station.*"},
   {"app": "station-linux", "ecrans": "barre.gnome.station.*,barre.kde.station.*"},
-  {"app": "installateur-station", "ecrans": "installer.*,admin2.inst.bloque,admin2.inst.echec,admin2.inst.deja"}
+  {"app": "installateur-station", "ecrans": "installer.*,admin2.inst.*"}
  ]
 }

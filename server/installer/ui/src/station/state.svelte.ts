@@ -1,10 +1,10 @@
-// L'état de la fenêtre de l'installateur (Windows), rempli par ses événements.
+// L'état de la fenêtre de l'installateur (Windows et Mac), rempli par ses événements.
 // Les écrans : docs/refonte-0.90/cristal/installer.js et portail.js (« inst »).
 
 import { tx } from './texts'
-import { onEvent, resuming, send, uninstalling, type CheckStatus, type Event, type Existing, type TaskStatus } from './bridge'
+import { host, mode, onEvent, resuming, send, type CheckStatus, type Event, type Existing, type TaskStatus } from './bridge'
 
-export type Screen = 'welcome' | 'blocked' | 'existing' | 'access' | 'device' | 'progress' | 'failed' | 'done' | 'removal' | 'removed'
+export type Screen = 'welcome' | 'blocked' | 'existing' | 'access' | 'device' | 'progress' | 'failed' | 'done' | 'removal' | 'removed' | 'permissions' | 'update'
 
 export const DEFAULT_RELAY = 'share.kybernow.app'
 export const DOWNLOAD = { fr: 'https://www.kybernow.app/telecharger/', en: 'https://www.kybernow.app/en/download/' }
@@ -21,10 +21,16 @@ export const PHASES: { id: string; tasks: string[] }[] = [
   { id: 'start', tasks: ['admin', 'power', 'finish'] },
 ]
 
+/** Les mêmes sur Mac : ce que l'analyse et l'installation y font d'autre. */
+const MAC_CHECKS = { chip: 'chip', macos: 'macos', network: 'network', ports: 'ports', displays: 'displays', audio: 'sound' } as const
+const MAC_PHASES = ['kyber', 'cert', 'audio', 'startup', 'admin', 'firewall'].map((id) => ({ id: `mac.${id}`, tasks: [id] }))
+export const checks = (): Record<string, string> => (host.mac ? MAC_CHECKS : CHECKS)
+export const phases = () => (host.mac ? MAC_PHASES : PHASES)
+
 export type Problem = 'driver' | 'network' | 'sound'
 
 export const app = $state({
-  screen: (uninstalling ? 'removal' : 'welcome') as Screen,
+  screen: ({ install: 'welcome', first: 'access', uninstall: 'removal', permissions: 'permissions', update: 'update' } as const)[mode] as Screen,
   /** Banc d'essai : la version des maquettes. */
   version: '',
   // Bienvenue
@@ -39,18 +45,20 @@ export const app = $state({
   /** Réglages gardés dès le départ : l'accès existe déjà. */
   asIs: false,
   blocked: null as { required: string; current: string } | null,
+  /** Mac : pourquoi la Station ne peut pas y tourner. */
+  unfit: '',
   problems: [] as Problem[],
   steam: true,
-  options: { virtualDisplay: true, gamepads: true, virtualAudio: true, startWithWindows: true, maxPerformance: true },
+  options: { virtualDisplay: true, gamepads: true, virtualAudio: true, startWithWindows: true, maxPerformance: true, keepReachable: true },
   ports: { stream: 0, console: 0 },
-  // Installation
-  started: false,
+  // Installation (déjà faite au premier lancement sous Linux)
+  started: mode === 'first',
   installing: false,
-  percent: 0,
+  percent: mode === 'first' ? 100 : 0,
   tasks: {} as Record<string, TaskStatus>,
   log: [] as string[],
   failure: null as { task: string; message: string; reboot: boolean } | null,
-  finished: false,
+  finished: mode === 'first',
   needReboot: false,
   // Accès
   access: '' as '' | 'account' | 'local' | 'done',
@@ -75,6 +83,13 @@ export const app = $state({
   trust: true,
   device: '',
   deviceError: '',
+  /** Le premier appareil est passé : accepté, ou remis à plus tard. */
+  deviceDone: false,
+  // Accords de macOS
+  granted: null as { screen: boolean; accessibility: boolean; microphone: boolean } | null,
+  asked: false,
+  // Mise à jour (fenêtre du Mac)
+  update: { info: null as Extract<Event, { type: 'updateInfo' }> | null, phase: '' as '' | 'download' | 'install' | 'restart' | 'done' | 'failed', error: '' },
   // Retrait
   removing: false,
   kept: true,
@@ -101,6 +116,14 @@ export function handle(e: Event) {
       if (e.existing) Object.assign(app.options, e.existing.options)
       app.keep = !!e.existing?.settings
       if (app.started) break
+      if (host.mac) {
+        // Puce Intel, macOS trop ancien : la Station ne peut pas y tourner.
+        app.unfit = Object.values(app.checks).find((c) => c.status === 'error')?.value ?? ''
+        if (app.unfit) {
+          app.screen = 'blocked'
+          break
+        }
+      }
       // Après un redémarrage demandé par l'installation : elle reprend, l'accès reste à choisir.
       if (resuming && e.existing?.settings) {
         install()
@@ -137,7 +160,7 @@ export function handle(e: Event) {
       app.finished = true
       app.percent = 100
       app.needReboot = e.needReboot
-      if (app.screen === 'progress') app.screen = 'done'
+      if (app.screen === 'progress') advance()
       break
     case 'uninstalled':
       app.removing = false
@@ -188,6 +211,7 @@ export function handle(e: Event) {
       break
     case 'deviceAdded':
       app.device = e.name
+      app.deviceDone = true
       app.answering = false
       setTimeout(finish, 900)
       break
@@ -195,12 +219,35 @@ export function handle(e: Event) {
       app.answering = false
       app.deviceError = e.message
       break
+    case 'permissions': {
+      const first = !app.granted
+      app.granted = { screen: e.screen, accessibility: e.accessibility, microphone: e.microphone === 'granted' }
+      // Réinstallée par-dessus, macOS se souvient des trois accords : rien à montrer.
+      if (first && mode === 'install' && allGranted()) permissionsDone()
+      break
+    }
+    case 'updateInfo':
+      app.update.info = e
+      break
+    case 'updateProgress':
+      app.update.phase = e.phase
+      app.percent = Math.max(app.percent, e.percent)
+      break
+    case 'updateDone':
+      app.update.phase = 'done'
+      break
+    case 'updateFailed':
+      app.update.phase = 'failed'
+      app.update.error = e.message
+      break
   }
 }
 
 export function start() {
   onEvent(handle)
-  if (!uninstalling) check()
+  if (mode === 'install') check()
+  else if (mode === 'permissions') send({ cmd: 'watchPermissions', on: true })
+  else if (mode === 'update') send({ cmd: 'updateCheck' })
 }
 
 export function check() {
@@ -237,8 +284,8 @@ export function begin() {
 export function retry() {
   const { task } = app.failure ?? { task: '' }
   if (task === 'uninstall') return remove()
-  if (app.tasks.service === 'done') {
-    app.existing ??= { version: '', streamPort: app.ports.stream, consolePort: app.ports.console, settings: true, attached: false, removed: false, options: app.options }
+  if (app.tasks.service === 'done' || app.tasks.admin === 'done') {
+    app.existing ??= { version: '', streamPort: app.ports.stream, consolePort: app.ports.console, settings: true, attached: false, removed: false, options: { ...app.options } }
     app.existing.settings = true
     app.existing.streamPort = app.ports.stream
     app.existing.consolePort = app.ports.console
@@ -272,12 +319,35 @@ export function setPassword() {
   send({ cmd: 'localPassword', password: app.password })
   // Un autre relais choisi avant ce mot de passe reste celui de la Station.
   if (app.relay !== DEFAULT_RELAY) send({ cmd: 'accountLater', relay: app.relay })
-  toDevice()
+  afterAccess()
 }
 
 export function afterAccess() {
   if (app.accountOnly) app.screen = 'done'
+  // Sur Mac, les accords passent avant le premier appareil, et se donnent à l'app installée.
+  else if (host.mac) advance()
   else toDevice()
+}
+
+/** La suite du parcours : la fin de la copie, les accords du Mac, le premier appareil, « C'est fait ». */
+export function advance() {
+  if (!app.finished) app.screen = 'progress'
+  else if (host.mac && !app.asked) {
+    app.screen = 'permissions'
+    send({ cmd: 'watchPermissions', on: true })
+  } else if (host.mac && !app.asIs && !app.deviceDone) toDevice()
+  else app.screen = 'done'
+}
+
+export const allGranted = () => !!app.granted && app.granted.screen && app.granted.accessibility && app.granted.microphone
+
+export function permissionsDone() {
+  app.asked = true
+  send({ cmd: 'watchPermissions', on: false })
+  // La Station relit ses accords.
+  send({ cmd: 'permissionsDone' })
+  if (mode === 'permissions') send({ cmd: 'close' })
+  else advance()
 }
 
 export function toDevice() {
@@ -297,7 +367,8 @@ export function answer(accept: boolean) {
 /** Vers « C'est fait », ou la suite de la copie si elle n'est pas finie. */
 export function finish() {
   send({ cmd: 'deviceWatch', on: false })
-  app.screen = app.finished ? 'done' : 'progress'
+  app.deviceDone = true
+  advance()
 }
 
 export function remove() {
