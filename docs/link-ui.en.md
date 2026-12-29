@@ -1435,6 +1435,7 @@ Contract: [titres.en.md](titres.en.md). Wording: `titles` in the `ecrans/link` a
 - **Say where the title is**, without ever holding up the session: a short notice per step, kept while the title is on its way, shown as an error if it won't open. Open: nothing, you can see it.
 - **A guest sees the titles but can't open them**: "{name} shows you their games and apps."; no button, no favourite, and with the computer off, no "Choose a title…".
 - A title's name never goes into a log or a system notification.
+- **No picture**: the initials in white on a diagonal gradient, one tint out of eight (`tint`), in this order: `#4A3FA8`→`#231C5E`, `#1F6F8B`→`#0D3242`, `#1E7A5A`→`#0C3527`, `#8A5A1B`→`#3D260A`, `#9A3B4F`→`#451824`, `#7A3C94`→`#351842`, `#3E5C8F`→`#1A2842`, `#5F6B2A`→`#292F10`.
 - The Linux app has a first use without the row: the computer's settings, "Games and apps", one button per title.
 
 ## Version 0.90 (Crystal)
@@ -1484,6 +1485,18 @@ Version 0.90 has its own design: the mockups in `docs/refonte-0.90/cristal`, app
 | Icon near the clock | One colour, seven states readable without it; a panel on click on Windows and Mac, the system menu on right click and on Linux |
 
 The details are in `docs/refonte-0.90` (in French): [SESSION.md](refonte-0.90/SESSION.md), [REGLAGES.md](refonte-0.90/REGLAGES.md), [SYSTEME.md](refonte-0.90/SYSTEME.md), [FONCTIONS.md](refonte-0.90/FONCTIONS.md), [DEMARRAGE.md](refonte-0.90/DEMARRAGE.md) (startup, Link OS, handheld) and [ECRANS-MANQUANTS.md](refonte-0.90/ECRANS-MANQUANTS.md). Each app's batch copies here, in the relevant section, what becomes the rule, and removes the old one once no app follows it.
+
+### Home and connection on touch screens
+
+Done on iPhone and iPad on 28/12/2026 ([IPHONE-IPAD.md](refonte-0.90/IPHONE-IPAD.md), in French: where each item went).
+
+- **Four screen shapes**: phone, phone in landscape, tablet in landscape, tablet in portrait. A narrow window, or very large text, takes the phone's.
+- **On a phone, the block is dragged** from one computer to the next; at either end it resists. Its neighbours peek in on each side and can be tapped too. Computers found on the network come after your own.
+- **Away from home**, the state stays “Online” and the line gives the path: “Away from home. The connection will go through the relay.”
+- **When space runs out**, the block shrinks first; the page scrolls only after that. Two buttons that no longer fit side by side stack.
+- **A failure** says what is wrong, what to check, then what to do; “Back to home” is always there, in the same place.
+- **The end** goes straight back to the home screen, without a “Session ended” page; a session that stopped by itself keeps its page and its reason.
+- **A sheet** rises from the bottom and closes when pulled down; on a tablet, a menu grows from its button.
 
 ### The session
 

@@ -42,7 +42,10 @@ class SessionModel: ObservableObject {
     /// La veille (et l'économiseur de l'Apple TV) est retenue tant que la
     /// session vit (`SessionRules.keepsAwake`).
     @Published var phase: Phase = .preparing {
-        didSet { SleepGuard.hold(self, SessionRules.keepsAwake(phase.stage)) }
+        didSet {
+            SleepGuard.hold(self, SessionRules.keepsAwake(phase.stage))
+            stepChanged()
+        }
     }
     @Published var host: Host
     /// Instant où l'image est apparue (le passage s'ouvre).
@@ -50,7 +53,7 @@ class SessionModel: ObservableObject {
     /// Dernier recours du cœur : l'image ne venait pas, il redémarre la
     /// Station et attend son retour (« La Station redémarre… »), jusqu'à
     /// l'état suivant.
-    @Published var stationRestarting = false
+    @Published var stationRestarting = false { didSet { stepChanged() } }
     @Published var route = AudioRoute.current
     /// Par où passe la session (docs/relais.md) : direct sur le réseau, ou par
     /// le relais hors de chez soi (puce « Par le relais », « Chemin » des
@@ -61,6 +64,10 @@ class SessionModel: ObservableObject {
     /// Capsule d'information en haut de l'image (mode changé, image relancée…).
     @Published var notice: String?
     @Published var noticeIcon: String?
+    /// Le jeu ou l'app choisi à l'accueil : ouvert au début de la session (docs/titres.md).
+    var openedTitle: GameTitle?
+    /// Le dernier avis du titre : retiré quand il est ouvert.
+    private var titleNotice: String?
     /// La capsule ouvre le panneau du partage (une demande pour rejoindre),
     /// celui du prêt (une demande d'emprunt), ou porte « Ouvrir les Réglages »
     /// (caméra ou micro refusés). Au toucher seulement (pas à la télécommande).
@@ -96,6 +103,9 @@ class SessionModel: ObservableObject {
     private var padsUnavailableShown = false
     private var fallbackNoteClose: DispatchWorkItem?
     static let revealDelay: TimeInterval = 0.9
+    /// La première image est vraiment affichée (`SessionEngine.onPicture`) : le
+    /// cœur annonce le flux avant elle, plusieurs secondes parfois.
+    private var pictureSeen = false
 
     // MARK: KyberNow Share
 
@@ -225,6 +235,10 @@ class SessionModel: ObservableObject {
     func end() { preconditionFailure("SessionController.end") }
     func fail(_ message: String) { preconditionFailure("SessionController.fail") }
     func finish() { preconditionFailure("SessionController.finish") }
+    /// La session d'un invité ou d'un ami vient de finir sans raison : un avis bref, à l'accueil.
+    func onStopped() {}
+    /// Admin ou un autre appareil a fermé la session, sans donner de raison.
+    func closedElsewhere() { end() }
     /// Le panneau du partage, ou celui du prêt, est ouvert : une demande s'y voit déjà.
     var sharePanelOpen: Bool { false }
     var lendPanelOpen: Bool { false }
@@ -237,6 +251,11 @@ class SessionModel: ObservableObject {
     var tellsAdaptation: Bool { true }
     /// La première image est apparue (après le passage).
     func revealed() {}
+    /// L'étape de la connexion a changé (ou la Station redémarre).
+    func stepChanged() {}
+    /// On entre dans l'image dès qu'elle existe, sans délai ajouté : le bloc de
+    /// cristal couvre ses premiers instants. Sinon, après `revealDelay`.
+    var entersOnPicture: Bool { false }
     /// Les droits de l'invité ont changé : le clavier, la souris, la manette à l'écran suivent.
     func rightsChanged(_ role: ShareRole) {}
     /// L'ordinateur propose la caméra (liste de l'appareil à relire).
@@ -392,6 +411,11 @@ class SessionModel: ObservableObject {
     func wire(_ engine: SessionEngine) {
         engine.onPhase = { [weak self] in self?.phaseChanged($0) }
         engine.onNotice = { [weak self] in self?.notice($0) }
+        engine.onTitle = { [weak self] in self?.titleProgress($0) }
+        engine.onPicture = { [weak self] in
+            self?.pictureSeen = true
+            self?.revealIfReady()
+        }
         engine.onCameraOffer = { [weak self] offered in
             guard let self else { return }
             KyberLog.app.notice("caméra : \(offered ? "proposée" : "plus proposée", privacy: .public) par l'ordinateur")
@@ -476,7 +500,22 @@ class SessionModel: ObservableObject {
         params.computerName = host.name
         params.autoReconnect = settings.autoReconnect
         params.gamepadAsXbox360 = settings.gamepad == .xbox360
+        params.title = openedTitle?.id
         return params
+    }
+
+    /// Où en est le titre choisi : un avis par étape, gardé tant qu'il est en
+    /// route ; ouvert, on le voit, l'avis part.
+    private func titleProgress(_ p: TitleProgress) {
+        guard let title = openedTitle else { return }
+        let said = p.said(title: title.name, computer: host.name)
+        guard !said.text.isEmpty else {
+            if let titleNotice, notice == titleNotice { notice = nil; noticeIcon = nil }
+            titleNotice = nil
+            return
+        }
+        titleNotice = said.text
+        show(notice: said.text, for: said.waiting ? 600 : said.problem ? 8 : 4, icon: said.problem ? "exclamationmark.triangle.fill" : nil)
     }
 
     // MARK: - États du cœur
@@ -499,34 +538,41 @@ class SessionModel: ObservableObject {
                 return
             }
             phase = .starting
+            if entersOnPicture { return revealIfReady() }
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.revealDelay) { [weak self] in
-                guard let self, self.revealedAt == nil, self.engineStreaming, self.engine != nil else { return }
+                guard let self, self.revealedAt == nil, self.engineStreaming, self.engine != nil, self.isLive else { return }
                 self.reveal()
             }
         case let .reconnecting(attempt, _):
             phase = .reconnecting(attempt)
         case .ending:
-            // Un invité dont l'hôte a arrêté ou retiré le partage : la raison
-            // reste à l'écran (jamais « Reprendre la main »).
-            if isGuest, revealedAt != nil, let reason = shareEndText, phase != .ending, phase != .ended {
-                fail(reason)
-                return
-            }
-            // Un ami : la fin du prêt (« {hôte} a repris l'ordinateur. ») reste à
-            // l'écran, avec « Fermer » ; rendu, la session se ferme.
-            if isBorrower, let reason = lendEndText, phase != .ending, phase != .ended {
-                fail(reason)
-                return
-            }
-            // Fin demandée par Admin : comme une fin voulue.
-            if phase != .ending, phase != .ended { end() }
+            // La raison est déjà là : « terminée », qui suit, n'apprendrait plus rien.
+            over(reason: engine?.endingError)
         case let .ended(error, _):
-            if let error, phase != .ending, phase != .ended {
-                fail(error)
-                return
-            }
-            if phase != .ending, phase != .ended { end() }
+            over(reason: error)
         }
+    }
+
+    /// La session se termine : `SessionFate` dit s'il faut en montrer la raison.
+    private func over(reason: String?) {
+        switch SessionFate.decide(phase.stage, share: isGuest ? shareEndText : nil, lend: isBorrower ? lendEndText : nil, reason: reason,
+                                 givingBack: givingBack, visitor: isVisitor, comesBack: canComeBack) {
+        case nil: break
+        case .leave: end()
+        case .stopped:
+            end()
+            onStopped()
+        case let .fail(why): fail(why)
+        case .lost: fail(String(localized: "l'ordinateur prêté ne répond plus"))
+        case .elsewhere: closedElsewhere()
+        }
+    }
+
+    /// La première image et le flux sont là tous les deux, dans un ordre ou dans l'autre.
+    private func revealIfReady() {
+        // Annulée au même instant : l'image n'ouvre plus rien.
+        guard entersOnPicture, pictureSeen, revealedAt == nil, engineStreaming, engine != nil, isLive else { return }
+        reveal()
     }
 
     /// La première image : le passage s'ouvre sur elle, et rien d'autre.
@@ -953,9 +999,9 @@ class SessionModel: ObservableObject {
 
     /// Les statistiques de la dernière session d'au moins 3 s (pas pour un
     /// visiteur, qui ne laisse rien sur cet appareil), et sa dernière image.
-    func recordEnd(snapshotWidth: Int, hdr: Bool) {
+    func recordEnd(last: CGImage?, hdr: Bool) {
         guard !isVisitor else { return }
-        if let last = engine?.snapshot(maxWidth: snapshotWidth) { store.imagery.saveLast(last, for: host) }
+        if let last { store.imagery.saveLast(last, for: host) }
         if let revealedAt {
             let m = streamMode
             host.recordSession(start: revealedAt, latency: engine?.sessionLatency, width: m.width, height: m.height, refresh: m.refresh,

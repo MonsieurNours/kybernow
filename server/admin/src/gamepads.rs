@@ -7,6 +7,11 @@
 //! `kybernow-gamepads --check` le dit, une fois par lancement d'Admin (le droit
 //! ne change qu'avec une mise à jour de l'app).
 //!
+//! `dualsense` : les jeux y voient une vraie DualSense (docs/dualsense.md) :
+//! sur Mac avec ces manettes, sous Linux quand `/dev/uhid` est ouvert à cet
+//! utilisateur (règle udev du paquet), pas encore sous Windows, où une manette
+//! PlayStation devient une DualShock 4.
+//!
 //! `reason` quand elles manquent : `helper` (aide absente : Mac de
 //! développement, app incomplète), `entitlement` (macOS refuse : Apple n'a
 //! pas encore accordé le droit).
@@ -15,8 +20,17 @@ use serde_json::{json, Value};
 
 pub fn info() -> Value {
     match unavailable() {
-        None => json!({ "available": true, "reason": null }),
-        Some(reason) => json!({ "available": false, "reason": reason }),
+        None => json!({ "available": true, "reason": null, "dualsense": dualsense() }),
+        Some(reason) => json!({ "available": false, "reason": reason, "dualsense": false }),
+    }
+}
+
+/// Appelé quand les manettes sont là.
+fn dualsense() -> bool {
+    if cfg!(target_os = "linux") {
+        std::fs::OpenOptions::new().write(true).open("/dev/uhid").is_ok()
+    } else {
+        cfg!(target_os = "macos")
     }
 }
 
@@ -87,6 +101,8 @@ mod tests {
         let v = info();
         let available = v["available"].as_bool().unwrap();
         assert_eq!(available, v["reason"].is_null());
+        let dualsense = v["dualsense"].as_bool().unwrap();
+        assert!(!dualsense || (available && !cfg!(windows)));
         if !available {
             assert!(["helper", "entitlement"].contains(&v["reason"].as_str().unwrap()));
         }

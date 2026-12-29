@@ -6,6 +6,7 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 
 ## Next version
 
+- **iPhone and iPad: a new home, with your games and apps.** Swipe from one computer to the next; under the one you pick, the game you left off, your favourites and the last ones opened. One tap opens the session and starts it; if the computer is asleep, the app wakes it first. Connecting shows its three steps, and a failure says why and what to do. Light or dark, like your device. For the games, update the Station too.
 - **PlayStation account: a more discreet log.** When the network dropped while signing in to Sony, the app's log could keep a temporary sign-in token. It now only records the kind of failure.
 - **Windows: your games and apps on the home screen.** Under each computer, the one you just left, your favourites, then the last ones you opened. One click opens the session and launches the title. Is the computer off? The app wakes it, and the title opens once it answers. “See all” gives the whole list, with a search. Update the Station too.
 - **Windows: every setting, sorted by place.** This device on one side, the computer on the other: picture, sound, controls, games and apps, sharing, lending, videos, its Station's update. Diagrams show what each choice changes. Ctrl + K finds a computer, a game or a setting. Away from home too: if the computer allows it, its Station updates from afar. The app follows the Windows theme, or the one you choose.
@@ -22,6 +23,7 @@ English translation of `CHANGELOG.md`. The release notes published on GitHub, an
 - **Statistics: the computer's times and the latency show again** when they stayed empty (“0% of frames”).
 - **Android: a “Controller” line in Statistics** shows the time the device adds to your commands.
 - **Linux Station: the mouse wheel and two-finger scrolling respond.** On recent systems, Fedora 45 first among them, nothing scrolled, from any device. The touchpad now scrolls smoothly instead of jumping notch by notch. Updating the Station is enough.
+- **Linux Station: a PlayStation controller's buttons are right in more games.** In some, cross came as square. Just update the Station.
 - **Linux Station: clicks land where you aim, with their key.** A quick click or tap could go to the pointer's previous place, and Ctrl + click arrive as a plain click. Updating the Station is enough.
 - **A click no longer goes to the old place when the network struggles.** In every app, the pointer's last position now goes along with the click. Updating the app is enough.
 - **Web client: one wheel notch makes a real notch.** In Chrome and Edge on Windows, it took six to make five on the computer.
